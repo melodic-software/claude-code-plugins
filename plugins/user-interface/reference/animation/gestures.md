@@ -77,8 +77,7 @@ rarely needed.
 **Bounce rules:** default to `animation.spring.bounce.default` in product UI. Add bounce only for
 playful, physical interactions (drag-to-dismiss release, a toy-like toggle), starting small (0.1 is
 an example), never above `animation.spring.bounce.playful_max`. Default spring: duration
-`animation.spring.duration_s.default`, bounce `animation.spring.bounce.default`; the `bounce: 0.2`
-above shows the form for a playful case, not the default.
+`animation.spring.duration_s.default`, bounce `animation.spring.bounce.default`.
 
 Whatever form the library takes, think in two parameters:
 

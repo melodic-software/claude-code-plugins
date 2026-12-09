@@ -77,6 +77,11 @@ each discovered file. Apply by entity type:
   `bash "<skill-dir>/scripts/orphan-rule-check.sh"` and fold each WARN
   line into the report. Do not re-derive by hand. Each line already carries the file's
   provenance and the matching fix route
+- **RF1/RF2**: Rule front matter Claude Code ignores (deterministic-FAIL): a scoping key other than
+  `paths:` with no `paths:` (RF1), or front matter that does not parse (RF2). Run
+  `bash "<skill-dir>/scripts/rule-frontmatter-check.sh"` and fold each FAIL line into the report.
+  Do not re-derive by hand. Each line carries the file's provenance and fix route; the check
+  rewrites nothing
 - **N1**: Nested `AGENTS.md` reachability (deterministic-FAIL). Run
   `bash "<skill-dir>/scripts/nested-agents-check.sh"` and fold each FAIL
   line into the report. Do not re-derive by hand. Discovery stays depth-1 for the C-checks; this
@@ -90,7 +95,7 @@ each discovered file. Apply by entity type:
   `bash "<skill-dir>/scripts/file-provenance.sh" <path>`. A `synced` file
   keeps its finding, and the fix line names the sync's source (criteria.md, "Provenance routing")
 - **One invocation for the whole spine**: `bash "<skill-dir>/scripts/audit-spine.sh"`
-  (`--repo <dir>` audits a directory other than the working one) prints the header the skill pre-computes plus every spine finding (N1, RD1, M2) in one block. It
+  (`--repo <dir>` audits a directory other than the working one) prints the header the skill pre-computes plus every spine finding (N1, RD1, M2, RF1, RF2) in one block. It
   is the same output as the per-check scripts above, so re-running it after a fix is the cheapest
   way to confirm the spine is clean. `--json --unattended` prints the same findings as a
   `candidate-handoff/v1` envelope for a ranking consumer
@@ -101,7 +106,7 @@ each discovered file. Apply by entity type:
 For each check, record PASS or a FAIL/WARN/INFO finding with the evidence its criteria row asks
 for: the line count, file path, or contradicting text.
 
-**Be mechanical on the deterministic spine (C1/M1/RD1/N1, and M2's script-backed half).** The
+**Be mechanical on the deterministic spine (C1/M1/RD1/RF1/RF2/N1, and M2's script-backed half).** The
 criteria file defines what passes and fails there, so same criteria = same results. M2's other
 half stays judgment (the script checks existence, not content; see its criteria row). The
 judgment-tier checks (C2-C9, R1-R4, M3-M4)

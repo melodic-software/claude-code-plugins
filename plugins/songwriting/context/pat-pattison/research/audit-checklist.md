@@ -85,9 +85,8 @@ different jobs. Auditing a refrain like a chorus is the wrong test.
       (same chapter)
 - [ ] closes down
 <!-- SYNTHESIS, not a Ch 5 claim: "develops, not restates (verse 2 vs verse 1)"
-     was listed here as a verse-identification test. It is really the travelogue
-     test from Writing Better Lyrics (2009) Ch 8, and it belongs in the
-     per-section pass, where it already appears. Removed from the diagnosis. -->
+     is the travelogue test from Writing Better Lyrics (2009) Ch 8, not a
+     verse-identification test; it belongs in the per-section pass. -->
 
 **Chorus?** Pat's list, verbatim:
 
@@ -390,8 +389,8 @@ inside a phrase:
       your feelings. What did your lover say? Where were you? What kind of car?
       What was the texture of the upholstery in the backseat? You get the idea."
 - [ ] no predictable rhyme pair (his CLICHÉ RHYMES list, quoted above)
-- [ ] no cliche metaphor used unreframed. Pat's CLICHÉ METAPHORS list is longer
-      than the five this checklist named. His full set is: storm for anger ·
+- [ ] no cliche metaphor used unreframed. Pat's full CLICHÉ METAPHORS list:
+      storm for anger ·
       darkness for ignorance, sadness, and loneliness · fire for love or
       passion · rain for tears · seasons for stages of life or relationships ·
       prison/prisoner especially for love · cold for emotional indifference ·
@@ -422,9 +421,8 @@ inside a phrase:
       affect your audience on two levels simultaneously, rather than just on
       the level of meaning." (same chapter)
 <!-- SYNTHESIS: "tone-of-voice stable: same speaker, same emotional register."
-     The phrase "tone of voice" returns ZERO hits across all four books; a
-     sibling audit of `stable-unstable-meta.md` found the same and removed it
-     there. Keep it as a habit if useful, but it is not Pat's. -->
+     The phrase "tone of voice" returns ZERO hits across all four books.
+     Keep it as a habit if useful, but it is not Pat's. -->
 <!-- SYNTHESIS: "structure at line boundary aligns with content tension
      (closure / forward push)" restates his stable/unstable material in this
      file's own vocabulary; see `stable-unstable-meta.md` for the sourced
@@ -506,7 +504,7 @@ chapter per box, not Chapter 9 for all three)**
 
 ## Pre-lock-title checklist
 
-**Sound: this file's own title workflow, built on Pat's material**
+### Sound: this file's own title workflow, built on Pat's material
 
 Pat has no "pre-lock the title" checklist. These boxes are this repo's routine;
 what is his are the underlying tools they invoke: the rhyme conditions and
@@ -523,7 +521,7 @@ cite it here.
 - [ ] front-heavy or back-heavy noted (phrasing.md)
 - [ ] stress pattern named (per `meter.md` paradigms)
 
-**Meaning: this file's own, no book source**
+### Meaning: this file's own, no book source
 
 - [ ] central idea named in one sentence, the one box with a book anchor:
       "The CENTRAL IDEA is the main message of the lyric."
@@ -532,7 +530,7 @@ cite it here.
 - [ ] POV implied (who says this, to whom)
 - [ ] one paragraph of "what the song is about" written before drafting
 
-**Form fit: this file's synthesis; the underlying distinctions are Pat's**
+### Form fit: this file's synthesis; the underlying distinctions are Pat's
 
 <!-- The "does the title repeat well? → chorus form / does it live once? →
      verse/refrain or AABA" decision procedure is not in Essential Guide to

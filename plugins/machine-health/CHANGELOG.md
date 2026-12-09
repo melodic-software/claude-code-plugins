@@ -3,6 +3,24 @@
 All notable changes to the `machine-health` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.30.8] - 2026-12-09
+
+### Added
+
+- A scheduled checkup lists each denied or failed step and each missing file under a `## Problems` heading at the end of its research notes file.
+
+## [0.30.7] - 2026-12-08
+
+### Fixed
+
+- The audit's reference docs now match what the checks actually do: temperature graded against each drive's reported maximum, lettered-volume filtering, the WinGet module path for upgrades, the per-user KEV cache, the enforced CheckResult schema file, the real test layout, and a pointer to the enforced egress allowlist.
+
+## [0.30.6] - 2026-12-07
+
+### Fixed
+
+- Add fenced-code language identifiers (MD040) and replace emphasis-as-heading lines (MD036) across plugin markdown so standards can re-enable MD025, MD036, and MD040.
+
 ## [0.30.5] - 2026-12-06
 
 ### Changed

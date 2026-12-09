@@ -38,7 +38,7 @@ Successful collaboration requires giving up specialized jargon. Technical jargon
 
 "The Picture That Explains Everything" (process modeling version) is the reference. Keep it visible on a flip chart throughout the session.
 
-```
+```text
 [Read Model] → [Actor] → [Command] → [System/Aggregate] → [Domain Event] → [Policy] → [Command] ...
 ```
 
@@ -189,11 +189,11 @@ No clear winner. Strategies can be combined. "Be ready to react to the signals f
 
 The core progression for refining process models, each pass increasing precision:
 
-**Pass 1: Rush to the Goal**
+#### Pass 1: Rush to the Goal
 
 Build a baseline happy path as quickly as possible using the color grammar. Follow the grammar strictly (lilac between orange and blue) but don't discuss, don't try to reach agreement on perfect wording. Speak Out Loud while building. Once the end state is reached, flood the model with Hotspots capturing everything you don't like about it: "the problem is too hard to find the perfect solution at first attempt, so I don't even try. I just need a solution, not a good one. Then I'll improve it till it makes everybody happy."
 
-**Pass 2: Speak Out Loud**
+#### Pass 2: Speak Out Loud
 
 Read each policy aloud in full sentence form. Two things happen:
 
@@ -208,7 +208,7 @@ Capture feedback with hotspots, add Read Models (information needed for decision
 - Round 2: Add customer info and availability checks. "Whenever we receive a room hold request, if the customer provided their full name and phone number, and there's room availability, we just do it."
 - Round 3: Apply Magic Keywords → discover only trusted regulars can hold; default is polite no. Policy splits into two.
 
-**Pass 3: Magic Keywords ("Always" / "Immediately")**
+#### Pass 3: Magic Keywords ("Always" / "Immediately")
 
 Repeat each policy sentence prepending **"Always"** and/or **"Immediately"**: "We always, immediately do X whenever Y." Then enjoy the show. Your brain or your team will immediately surface exceptions and corner cases that were hidden. This breaks approximately 50%+ of policies that seemed solid after Pass 2.
 

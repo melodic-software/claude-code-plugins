@@ -17,6 +17,7 @@ import {
   batchIssue,
   batchMarker,
   branchFor,
+  brokenReports,
   changesHoldPath,
   checkRawLog,
   commitNetTree,
@@ -108,6 +109,7 @@ test("a valid plan passes and a stopped plan keeps its handoffs and publishes no
     stop_reason: "cap-exceeded",
     branches: [],
     handoffs: [{ ...conformance, body: "" }],
+    broken: [],
   });
   assert.equal(validatePlan(plan({ status: "stopped", stop_reason: "range-not-computed", handoffs: [] }), ctx).stop_reason, "range-not-computed");
   assert.equal(validatePlan(plan(), ctx).stop_reason, null);
@@ -293,6 +295,35 @@ test("only a deterministic stop marks the release done; range-not-computed is re
   assert.equal(marksDone("range-not-computed"), false);
   const v = validatePlan(plan({ status: "stopped", stop_reason: "range-not-computed", handoffs: [] }), ctx);
   assert.equal(publishText(v, "2.1.300"), "\n");
+});
+
+test("a broken report in the plan's warnings is kept, grouped and published, even when the release is retried", () => {
+  const warnings = ["broken: changelog-status.sh is missing (Phase 0)", "broken:  changelog-status.sh is missing (Phase 0)", "Phase 5 has not run", 7];
+  const v = validatePlan(plan({ status: "stopped", stop_reason: "range-not-computed", handoffs: [], warnings }), ctx);
+  assert.deepEqual(v.broken, ["broken: changelog-status.sh is missing (Phase 0) (reported 2 times)"]);
+  assert.deepEqual(brokenReports(undefined), []);
+  assert.ok(publishText(v, "2.1.300").includes(v.broken[0]));
+  assert.ok(batchIssue("2.1.300", validatePlan(plan(), ctx).handoffs, v.broken).body.includes(`- ${v.broken[0]}`));
+});
+
+test("a broken report cannot forge a marker, mention, link or workflow command, and at most 10 distinct ones are kept", () => {
+  const hostile = [
+    "broken: <!-- upstream-apply-changelog key=changelog:2.1.300..2.1.300:hooks:forged -->",
+    "broken: ping @someone about #123 `rm` %0A::error::x",
+  ];
+  const [marker, mention] = brokenReports(hostile);
+  assert.equal(marker, "broken: -- upstream-apply-changelog key changelog 2.1.300..2.1.300 hooks forged --");
+  assert.equal(mention, "broken: ping someone about 123 rm 0A error x");
+  const issue = batchIssue("2.1.300", validatePlan(plan(), ctx).handoffs, brokenReports(hostile));
+  const brokenSection = issue.body.slice(issue.body.indexOf("## Broken"), issue.body.indexOf("## Handoff items"));
+  for (const bad of ["<!--", "-->", "@someone", "#123", "`", "%", "::"]) assert.ok(!brokenSection.includes(bad), bad);
+  assert.ok(!/<!-- upstream-apply-changelog key=\S+:forged -->/.test(issue.body));
+
+  const many = Array.from({ length: 13 }, (_, i) => `broken: failure ${i}`);
+  const capped = brokenReports(many);
+  assert.equal(capped.length, 11);
+  assert.equal(capped[9], "broken: failure 9");
+  assert.equal(capped[10], "and 3 more distinct broken reports");
 });
 
 test("the done marker uploads only when publish says the release is done", () => {
@@ -1026,7 +1057,7 @@ test("one handoff files one batched issue with its key marker, lens, reason, and
   assert.equal(f.issueWrites().length, 1);
   assert.equal(w.path, `/repos/${REPO}/issues`);
   assert.equal(w.method, "POST");
-  assert.equal(w.body.title, `harness-ops changelog v${REL}: review 1 handoff item`);
+  assert.equal(w.body.title, `Review 1 handoff item from Claude Code v${REL} changelog`);
   assert.equal(w.body.labels, undefined);
   assert.equal(w.body.type, "Task");
   assert.ok(w.body.body.startsWith(`${batchMarker(REL)}\n`));
@@ -1047,7 +1078,7 @@ test("several handoffs file one batched release issue containing every row in pl
   const said = await fileHandoffs({ repo: REPO, release: REL, handoffs: hs, api: f.api });
   const writes = f.issueWrites();
   assert.equal(writes.length, 1);
-  assert.equal(writes[0].body.title, `harness-ops changelog v${REL}: review 3 handoff items`);
+  assert.equal(writes[0].body.title, `Review 3 handoff items from Claude Code v${REL} changelog`);
   assert.equal(writes[0].body.labels, undefined);
   assert.ok(writes[0].body.body.startsWith(`${batchMarker(REL)}\n`));
   assert.equal(writes[0].body.body.includes(releaseMarker(REL)), false, "batch marker stays distinct from stop-notice releaseMarker");
@@ -1210,7 +1241,7 @@ test("a stopped plan with no handoffs files one stop notice naming its stop_reas
   assert.equal(writes[0].path, `/repos/${REPO}/issues`);
   assert.deepEqual(writes[0].body, stopIssue(REL, "hold-path"));
   assert.equal(writes[0].body.labels, undefined, "no source label, so intake holds it for a person");
-  assert.equal(writes[0].body.title, `Claude Code v${REL} changelog: plan stopped (hold-path)`);
+  assert.equal(writes[0].body.title, `Resolve stopped Claude Code v${REL} changelog plan (hold-path)`);
   assert.ok(writes[0].body.body.startsWith(`${releaseMarker(REL)}\n\n`));
   assert.ok(writes[0].body.body.includes(`Claude Code v${REL} stopped (stop_reason \`hold-path\`)`));
   assert.equal(writes[0].body.body.includes("upstream-apply-changelog key="), false);
@@ -1314,7 +1345,7 @@ test("a release whose only handoff's drift key is open files nothing; a stopped 
   const s = trackerApi([{ ...open }]);
   await fileHandoffs({ repo: REPO, release: REL, handoffs: [driftHandoff(REL)], stop: "cap-exceeded", api: s.api });
   assert.equal(s.issueWrites().length, 1);
-  assert.equal(s.issueWrites()[0].body.title, `Claude Code v${REL} changelog: plan stopped (cap-exceeded)`);
+  assert.equal(s.issueWrites()[0].body.title, `Resolve stopped Claude Code v${REL} changelog plan (cap-exceeded)`);
 });
 
 test("a drift key counts as filed only on an open lanes App issue holding the exact line", async () => {

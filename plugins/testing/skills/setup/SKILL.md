@@ -9,7 +9,7 @@ disable-model-invocation: true
 
 ## Purpose
 
-`/testing:audit` and the opt-in `test-weaken` hook find tests by the shipped adapters' filename globs
+`/testing:audit` and the opt-in `test-weaken` hook (in the `testing-hooks` plugin) find tests by the shipped adapters' filename globs
 and judge them by the shipped rule levels. This skill shows what a repository changed about that
 through the testing config, and writes it. `check` changes nothing; `apply` runs `check`,
 asks, writes, and runs `check` again. No argument means `check`.
@@ -49,7 +49,7 @@ rules:
   test-weaken-block: error       # test-weaken hook: deny an added skip or a removed test
 ```
 
-The opt-in `test-weaken` hook runs before a Write or Edit to a test file and names what it removes:
+The opt-in `test-weaken` hook, shipped by the `testing-hooks` plugin, runs before a Write or Edit to a test file and names what it removes:
 test blocks, assertions, a changed expected value, or an added skip. By default it only tells the
 agent. With `test-weaken-block: error`, an added skip or a removed test block is
 denied until the edit carries a `test-change: <reason>` comment; removed assertions and changed
@@ -132,11 +132,6 @@ It exits 0 with no finding, 1 when a test-lint rule is missing, 2 when a layer d
    per-edit hook, then, when a consumer glob matches no shipped `test-weaken` row, a line naming
    those globs: the audit scans them, `test-weaken` skips them. No settings entry is printed.
 
-Then probe the hook launcher, which the script does not: run `command -v node` via Bash and report
-`node` as a FAIL row when it is absent. Every hook row launches through `node hooks/exec-bash.mjs`,
-so a missing `node` is a hook launch error, not a skip notice, and a hook cannot report its own
-missing launcher.
-
 ## `apply`
 
 1. Run `check` and summarize the effective config before proposing a change. Nothing already
@@ -144,10 +139,10 @@ missing launcher.
 2. Ask only what the repository cannot answer: folders or files to leave out, test files the
    shipped globs miss (and which adapter reads them), adapters to turn off, rule levels.
 3. Write the team layer with the answers. The script writes the team file in use:
-   `docs/conventions/testing.yaml` whole (keeping its `e2e_driver`, `reuse_running_instance`, `browser_driver`,
+   `<home>/testing.yaml` whole (keeping its `e2e_driver`, `reuse_running_instance`, `browser_driver`,
    `map_unit`, `map_entry_points`, `map_report_order`, `file_findings`, `file_findings_floor`,
-   `tdd_refactor_step` and `first_test` lines), else the body of the `yaml config` block in `docs/conventions/testing.md` (the rest of
-   that file stays); with neither, it creates `docs/conventions/testing.yaml`. It keeps the result
+   `tdd_refactor_step` and `first_test` lines and its `pixel_tolerance` block), else the body of the `yaml config` block in `<home>/testing.md` (the rest of
+   that file stays); with neither, it creates `<home>/testing.yaml`. It keeps the result
    only when it resolves and writes nothing else; pass every value the team layer should hold, the
    existing ones included:
 

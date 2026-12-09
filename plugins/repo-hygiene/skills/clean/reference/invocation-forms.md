@@ -21,14 +21,11 @@ this surface.
 
 ## Interpreter-led form: bundled `context/*.md`
 
-The six routed detail files invoke through the interpreter-led form:
+Every `context/*.md` file that runs a bundled script invokes it through the interpreter-led form:
 
 ```bash
 bash <skill-dir>/scripts/<name>.sh
 ```
-
-Files: `context/action-router.md`, `context/clean-batch.md`, `context/git-branch-cleanup.md`,
-`context/git-tree-reset.md`, `context/git-tree-reset-batch.md`, `context/preflight.md`.
 
 They load on demand when `SKILL.md` routes into a step and reach the model through the Read tool.
 We never put a `${…}` token in them: we do not rely on one being substituted in a file read

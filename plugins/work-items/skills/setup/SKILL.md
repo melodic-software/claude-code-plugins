@@ -188,10 +188,10 @@ skipped first-time `apply` leaves `{"items": []}` on disk, so a file-absence gat
 seeding path unreachable by re-running:
 
 - **Schedule carries ≥1 item**. Summarize it, infer candidates, and interview against that baseline
-  (steps 7–9), offering updates. `--seed-schedule` is a no-op here; this branch already interviews.
+  (steps 6–8), offering updates. `--seed-schedule` is a no-op here; this branch already interviews.
 - **Schedule absent, or present with an empty `items` array**. Write only the minimum viable config:
   the provider binding, the role-label pass, and the empty `{"items": []}` skeleton so `due` /
-  `recheck` / `work` stop degrading to "no recurring schedule configured". Steps 4–5 do not run: no
+  `recheck` / `work` stop degrading to "no recurring schedule configured". Steps 7–8 do not run: no
   candidate inference, no per-item interview. **This is the default.**
 - **Schedule present but not parseable as the `{"items": [ ... ]}` root**, no `items` key, a null or
   non-array `items`, a non-object root, or invalid JSON. This is a `check` FAIL, not a zero-row
@@ -204,7 +204,7 @@ the schedule to be seeded (e.g. "seed a sensible recurring schedule for this rep
 request is the opt-in, so honor it without re-asking. Otherwise offer exactly once, before step 7, as a
 single yes/no with **skip marked RECOMMENDED**: name that seeding walks them through one interview per
 candidate item, that the skeleton alone already stops the degradation, and that re-running `apply` (or
-`apply --seed-schedule`) bulk-seeds later at any time. On skip, say so plainly and go to step 10.
+`apply --seed-schedule`) bulk-seeds later at any time. On skip, say so plainly and go to step 9.
 
 ### Autonomous invocation (no interactive user)
 

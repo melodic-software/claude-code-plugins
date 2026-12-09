@@ -57,8 +57,8 @@ document says "per the convention", that file is the contract.
 Launch interactively via `/loop` with the interval omitted (self-paced). At the end of every cycle
 that does not exit, schedule the next one with `ScheduleWakeup`. Short delays under queue
 pressure, backing off toward the ceiling when idle. Pacing semantics, the `/loop` expiry
-([Seven-day expiry](https://code.claude.com/docs/en/scheduled-tasks#seven-day-expiry)), and cycle-budget behavior are owned by
-the convention (§4); on a budget or expiry hit, write a
+([Recurring task expiry](https://code.claude.com/docs/en/scheduled-tasks#recurring-task-expiry)), and cycle-budget behavior are owned by
+the convention (§4). This lane sets no cycle budget, so on a `/loop` expiry hit, write a
 restart-request into the telemetry state block and stop the loop cleanly. A headless launch never
 blocks on an interview (headless-config floor) and never guesses its stop mode
 ([reference/invocation-argv.md](reference/invocation-argv.md) "Headless launches"). A scheduled `claude -p` launch also passes [`--single-pass`](reference/invocation-argv.md) and ends itself.
@@ -73,10 +73,10 @@ block every cycle as a report; run config is never read back from it (that file 
 ## Telemetry and durable loop state
 
 The telemetry home is a **per-lane tracking issue in the target repository**, resolved from launch
-config; default: the open issue titled `Lane telemetry: work-loop` (exact match) whose author is the
-lane's write identity (the login the upsert script resolves), created through the seam `create-item`
-verb when none is left (announce the creation). Anyone can open an issue with that title, so skip an
-exact-title match by any other author and name it in the cycle report. Maintain exactly one status
+config; default: the open `recurring`-labeled issue with body line 1
+`<!-- harness-ops:lane-telemetry marker=work-loop -->` (title `Track work-loop loop-lane telemetry`) authored by the lane's write identity (the login the upsert script resolves), created via the seam `create-item`
+verb when absent (announce creation). Anyone can open an issue with that marker, so skip matches
+by other authors and name them in the cycle report. Maintain exactly one status
 comment on it **per lane instance**, sentinel-identified and edited in place (the `harness-ops`
 lane-telemetry contract; one writer identity owns a marker). The upsert itself, lane-instance
 validation, the singleton lookup, the body gate, the write-status check and read-back, the
@@ -108,15 +108,15 @@ the source of truth for these counters):
 `null`) record the resolved invocation surface for the operator, output only: each cycle resolves
 them from its invocation line, never from this block or launch-prompt prose.
 
-`loop_started_at` makes the approaching `/loop` expiry visible; `restart_request` is where a
-budget/expiry hit records the relaunch ask; `guard_mode` is recorded every cycle. `latched_account`
+`loop_started_at` makes the approaching `/loop` expiry visible; `restart_request` is where an
+expiry hit records the relaunch ask; `guard_mode` is recorded every cycle. `latched_account`
 is the tripping account's fingerprint (see [reference/paused-wait.md](reference/paused-wait.md)).
 `effort` is the level that ran, which can differ from the launch `--effort`: at each cycle start run `printenv CLAUDE_EFFORT` through Bash and record its output, or `"unset"` when it prints nothing. Pointer: for the `CLAUDE_EFFORT` variable, see the `effort` row of [Common input fields](https://code.claude.com/docs/en/hooks#common-input-fields).
 
 Every counter here is **per-instance**, the marker partitions the block, so `item_cap`,
 `clean_streak`, `no_progress_streak`, and `rate_limit_latch` measure *this* instance's experience.
 The block is lane-writable, so it may throttle or report but never widen autonomy: no admission
-gate reads it.
+gate reads it. Read the clock per [reference/telemetry-upsert.md](reference/telemetry-upsert.md) "Clock reads".
 
 **Instance-collision check (cycle start, before any write).** After the re-read, compare
 `writer_nonce` and `heartbeat_at` and adopt, hand off, or stop per

@@ -73,5 +73,10 @@ if [[ $rc -eq 0 && "$(cat "$gh_out")" == "runner-root=/opt/actions-runner" ]] &&
 else
   fail "policy write failed: rc=$rc out='$out' gh_out='$(cat "$gh_out")'"
 fi
+if jq -e '.permissions.disableBypassPermissionsMode == "disable"' "$policy" >/dev/null; then
+  ok "policy disables bypassPermissions mode"
+else
+  fail "policy lacks disableBypassPermissionsMode: $(cat "$policy")"
+fi
 
 test_harness::report

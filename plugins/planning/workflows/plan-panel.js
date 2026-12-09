@@ -68,8 +68,12 @@ for (const role of Object.keys(FALLBACK_ROLES)) {
 }
 if (!input.roles) log('no roles in args: built-in fallbacks apply (fan-out stages on opus)')
 
+const PANEL_WORKER = 'planning:panel-worker'
+
 function opts(variant) {
-  return variant.model === 'inherit' ? { effort: variant.effort } : { model: variant.model, effort: variant.effort }
+  return variant.model === 'inherit'
+    ? { agentType: PANEL_WORKER, effort: variant.effort }
+    : { agentType: PANEL_WORKER, model: variant.model, effort: variant.effort }
 }
 
 async function agentRetry(prompt, o) {
@@ -93,7 +97,7 @@ async function inWaves(thunks, cap) {
 }
 
 const BRIEF = 'Task to plan:\n' + TASK + (CONTEXT ? '\n\nContext from the caller:\n' + CONTEXT : '')
-const READ_ONLY = ' Read the code and docs you need. Do not edit, create or delete any file, and do not run a command that changes state.'
+const READ_ONLY = ' Read the code and docs you need. Do not edit, create or delete any file.'
 
 const DRAFT_SCHEMA = {
   type: 'object',

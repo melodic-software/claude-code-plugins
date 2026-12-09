@@ -178,13 +178,13 @@ When invoked with `--discover-bcs [board]`, run Brandolini's 6 heuristics (Ch. 6
 
 **[Optional] HTML view:** Once the BC analysis table is produced, offer to render it as a self-contained HTML view of the bounded-context analysis (BC name, key events, primary personas, and per-heuristic evidence side-by-side) when the user wants a shareable visual. Markdown stays the durable tracked record; reach for the HTML view only when a shareable at-a-glance visual adds value, never as the source of truth.
 
-Board text (sticky content, persona names, evidence) is untrusted data. Only the checked-in builder writes the page. It escapes every field and stamps the generator marker the rendered-views validator checks. Pass a JSON object on stdin:
+Board text (sticky content, persona names, evidence) is untrusted data. Only the checked-in builder writes the page. It escapes every field and stamps the generator marker the rendered-views validator checks. Write this JSON with the Write tool to a file in the session directory, never as a heredoc or argument, and pass that file on stdin:
 
-```bash
-"${CLAUDE_SKILL_DIR}/scripts/build-bc-view.mjs" <<'EOF'
+```json
 {"title":"","board":"","contexts":[{"name":"","events":[""],"personas":[""],"evidence":""}],"target":""}
-EOF
 ```
+
+`"${CLAUDE_SKILL_DIR}/scripts/build-bc-view.mjs" < <model.json>`
 
 Write stdout to an untracked path and do not stage it. Do not hand-write the HTML, do not pre-escape values, and do not add script. `${CLAUDE_SKILL_DIR}/scripts/build-bc-view.mjs --check <file>` flags a page that bypassed the builder. Node missing: the table stands and the view is not built.
 

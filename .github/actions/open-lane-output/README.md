@@ -49,6 +49,31 @@ A record re-read at another run attempt of the same run opens, so re-running a f
 - One key pair per repository, its private key in one environment secret; never share it across an
   organization.
 
+## Key holders in this repository
+
+The private key is the `pr-pipeline-scan-carrier` environment's `SCAN_CARRIER_PRIVATE_KEY`. Three
+jobs may hold it, each by owner decision:
+
+- `upstream-apply-changelog.yml`'s `scan` job (owner decision, 2026-11-02);
+- `maintenance-tidy-code-upkeep.yml`'s `scan` job
+  ([owner decision, 2026-11-03](https://github.com/melodic-software/claude-code-plugins/issues/12475)),
+  which runs no model;
+- `maintenance-scan-architecture.yml`'s `scan` job (owner decision, 2026-12-09), which runs no
+  model.
+
+Each holder runs after its workflow's main-only gate job, names exactly
+`environment: { name: pr-pipeline-scan-carrier, deployment: false }` (the environment admits `main`
+only), holds `permissions: contents: read` alone and no `id-token`, sets `cache-mode: read`, and
+names the key once, as
+`private-key: ${{ secrets.SCAN_CARRIER_PRIVATE_KEY }}` on its
+[`setup-maintenance-scan`](../setup-maintenance-scan/action.yml) step, whose one open step passes
+it to this action. Any other holder needs an owner decision first.
+
+GitHub gives the environment's value only to the job that names the environment
+([Reuse workflows](https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows));
+anywhere else the name resolves to a repository or organization secret of that name, so none may
+exist ([key generation](#key-generation) names the check).
+
 ## Setup order
 
 Set up the opening job's environment in this order, from the repository root (`gh api` fills in

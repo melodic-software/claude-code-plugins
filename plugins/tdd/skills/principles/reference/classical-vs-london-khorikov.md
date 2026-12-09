@@ -53,7 +53,7 @@ Khorikov defines a precise hierarchy of dependency types. Understanding these is
 
 ### The Hierarchy (Figure 2.4)
 
-```
+```text
 Dependency
 ├── Shared ←── Classical school replaces these
 │                ← London school also replaces these
@@ -88,7 +88,7 @@ A unit of behavior may span multiple classes or live in a single method. The num
 
 The dog analogy:
 
-```
+```text
 // Good test (unit of behavior)
 When I call my dog, he comes right to me.
 

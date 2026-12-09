@@ -1,7 +1,7 @@
 import type { EngineInterface, PromptOrigin, Register, SessionRateLimit, Timer } from 'claude-code'
 
-import { desktopNotice, type DesktopChange } from './desktop-notice.tsx'
-import { readTiers } from './levels.ts'
+import { desktopNotice, type DesktopChange } from './desktop-notice.js'
+import { readTiers } from './levels.js'
 
 const CONTRACT_DIR = 'rate-limits'
 const SNAPSHOT_FILE = 'rate-limits.json'

@@ -50,6 +50,13 @@
       "goal": "While another session is away (an away/ folder exists) the step-away Stop row costs a session with no away state only node: plugins/session-flow/hooks/away-gate.mjs finds no away/<session>/state.json and exits before the launcher, bash or Python start. The UserPromptSubmit, PermissionRequest and Elicitation rows share the gate. Stop and UserPromptSubmit fire on every turn in every session. Counted from the code, not yet measured. Correlation: unproven: not measured"
     },
     {
+      "name": "session-flow-pretooluse-agent-brief-check-spawns",
+      "command": "bash scripts/hook-census.sh session-flow PreToolUse agent-brief-check.mjs '{\"session_id\":\"census\",\"hook_event_name\":\"PreToolUse\",\"cwd\":\"@DIR@\",\"tool_name\":\"Agent\",\"tool_input\":{\"description\":\"Find endpoints\",\"subagent_type\":\"Explore\",\"prompt\":\"Find all API endpoints\"}}' --check 'grep -q additionalContext \"$HOOK_STDOUT\"'",
+      "field": "spawns",
+      "ceiling": 1,
+      "goal": "An Agent spawn whose prompt lacks every brief part /session-flow:orchestrate imperative 2 asks for costs only node: plugins/session-flow/hooks/agent-brief-check.mjs resolves agent_brief_check_enabled with no process, matches the prompt in-process and writes its advisory note; with HOOK_TELEMETRY_SINK unset it starts no sink. The row matches every Agent call and has no if, so this is what every spawn costs. Measured 1 locally with hook-census.sh on 2026-12-08. Correlation: unproven: not measured"
+    },
+    {
       "name": "python-format-posttooluse-option-off-spawns",
       "command": "bash scripts/hook-census.sh python-format PostToolUse python-format.sh '{\"session_id\":\"census\",\"hook_event_name\":\"PostToolUse\",\"cwd\":\"@DIR@\",\"tool_name\":\"Edit\",\"tool_input\":{\"file_path\":\"@DIR@/main.py\"},\"tool_use_id\":\"toolu_census\"}' --env CLAUDE_PLUGIN_OPTION_PYTHON_FORMAT_ENABLED=false --check 'test ! -s \"$HOOK_STDOUT\"'",
       "field": "spawns",
@@ -69,6 +76,13 @@
       "field": "spawns",
       "ceiling": 1,
       "goal": "A Bash call outside a discovery:docs-fetcher subagent costs only node, which reads the payload, finds another agent_type and stays quiet; the row has no if, so this is what every Bash call costs. Not yet measured with this row: the ceiling is the node-launcher count (1), and the first CI run corrects it with propose-tighten. Correlation: unproven: not measured"
+    },
+    {
+      "name": "review-pretooluse-write-edit-memory-write-gate-spawns",
+      "command": "bash scripts/hook-census.sh review PreToolUse memory-write-gate.mjs '{\"session_id\":\"census\",\"hook_event_name\":\"PreToolUse\",\"cwd\":\"@DIR@\",\"tool_name\":\"Write\",\"tool_input\":{\"file_path\":\"@DIR@/notes.txt\",\"content\":\"hello world\\n\"}}' --check 'test ! -s \"$HOOK_STDOUT\"'",
+      "field": "spawns",
+      "ceiling": 1,
+      "goal": "A Write or Edit outside the six review memory agents costs only node, which reads the payload, finds another agent_type and stays quiet before it resolves the memory_write_gate_enabled option; the row has no if, so this is what every Write and Edit costs. A denied Edit inside review:code-reviewer also measured 1. Measured 1 on WSL2 Ubuntu with strace; the ratchet step prints the current versions. Correlation: unproven: not measured"
     },
     {
       "name": "js-complexity-share",
@@ -150,7 +164,7 @@
       "command": "python3 scripts/github-workflow-loc.py",
       "field": "workflows",
       "goal": "Total lines across tracked .github/workflows/*.yml and *.yaml files stay at or below this ceiling (#20855).",
-      "ceiling": 14652
+      "ceiling": 14479
     },
     {
       "name": "github-actions-loc",

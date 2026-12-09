@@ -174,10 +174,9 @@ keeps no list of them:
 
 ## Consume restart-requests
 
-A lane that hits its cycle budget or the `/loop` expiry (30 days for a loop
-created on Claude Code 2.1.330 or later, 7 days for an older one;
-[scheduled tasks: seven-day expiry](https://code.claude.com/docs/en/scheduled-tasks#seven-day-expiry),
-[2.1.330 changelog](https://code.claude.com/docs/en/changelog#2-1-330)) writes a
+A lane that hits its cycle budget or the `/loop` expiry (for how long a loop
+lives, read [scheduled tasks: expiry](https://code.claude.com/docs/en/scheduled-tasks#recurring-task-expiry)
+live) writes a
 `restart_request` into its telemetry state block and stops. It cannot relaunch
 itself. The consumer is the reader that closes that gap, meant to run unattended
 on an **OS-owned schedule** (its `print-schedule` action emits the registration
@@ -189,7 +188,8 @@ bash "${CLAUDE_PLUGIN_ROOT}/skills/lanes/scripts/restart-consumer.sh" --data-dir
 
 The script strips the leading `consume-restarts` token itself; the next token is
 its sub-action. `check` (read-only report, the default), `run` (relaunch), or
-`print-schedule` (emit the registration commands), and later tokens its options.
+`print-schedule` (emit the registration commands; `--write-script` also writes
+the tick script they run), and later tokens its options.
 Print the output verbatim. Only telemetry comments written by the lanes' own
 account count; when the lanes write under a GitHub App token, the `lane_app_slug`
 option supplies `--app-slug` above (an `--app-slug` in the arguments wins, since

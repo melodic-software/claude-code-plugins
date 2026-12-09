@@ -68,7 +68,8 @@ that improvises an "improvement sweep" without the skill's contract is worse tha
 
 ### Prerequisite: `node` on PATH to file
 
-Unattended filing runs `scripts/filing-plan.mjs` with `node`. Without `node` on PATH the run
+Unattended filing runs `scripts/filing-plan.mjs` and the dismissal circuit breaker's
+`skills/find/scripts/dismissal-breaker.mjs` with `node`. Without `node` on PATH the run
 still persists its report but files nothing, and says so in a `gap:` line.
 
 ### Recommended Routine prompt (weekly)

@@ -273,7 +273,7 @@ api_budget_stop_until() {
   fi
   if [[ -d $file ]] || ! { : <"$file"; } 2>/dev/null; then
     echo "::error::the rate guard's stop file $file cannot be read, so every GitHub API pool counts as stopped" >&2
-    echo 999999999999
+    echo $((1000000000000 - 1))
     return 0
   fi
   {
@@ -388,7 +388,7 @@ API_BUDGET_CLASSIFY='def num: if type == "string" and test("^[0-9]{1,12}$") then
     | (if ($c | length) > 0 then ($c | reduce .[1:][] as $x (.[0]; if $x[0] > .[0] then $x else . end)) else null end) as $best
     | (if $best != null and $best[0] > $n then $best
        else [$n + (if $best != null or $secondary then 60 else 3600 end), "fallback"] end
-       | .[0] |= ([., 999999999999] | min)) as $at
+       | .[0] |= ([., (1000000000000 - 1)] | min)) as $at
     | (($h["x-ratelimit-resource"] // "") | tostring) as $res
     | {latched: true, low: $low, reset_source: $at[1], reset: $at[0],
        pool: (if $ra != null or $secondary or (($msg or $many) and $rem != 0) then "*" elif ($res | test("^[a-z_]+$")) then $res else $in.pool end)}

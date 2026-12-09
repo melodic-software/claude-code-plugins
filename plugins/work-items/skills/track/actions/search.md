@@ -4,7 +4,7 @@ Full-text search across work items (open and closed).
 
 ## Usage
 
-```
+```text
 /work-items:track search "<query>"
 ```
 

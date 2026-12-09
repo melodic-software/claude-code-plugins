@@ -4,7 +4,7 @@ Smooth jazz / vocal jazz default. Standards-leaning ballad in Bb major.
 
 ## Style prompt
 
-```
+```text
 smooth jazz, upright bass walk, brushed drums,
 breathy tenor sax solo, intimate male crooner,
 90 BPM swing feel, Bb major,
@@ -13,7 +13,7 @@ vintage tube warmth, no electronic elements
 
 ## Lyrics shell
 
-```
+```text
 [Intro]
 [Piano Solo]
 Brief solo intro — 8 bars
@@ -37,6 +37,7 @@ Develop the imagery from verse 1
 Slightly more vulnerable
 
 [Chorus]
+Chorus lyrics written out in full
 
 [Bridge]
 Key change up a half step

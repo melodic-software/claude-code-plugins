@@ -62,7 +62,7 @@ No workflow holds the App key. A write activity gets its token from a broker:
    structural, so it stays. (Amended 2026-10-11 below: a separate job now calls the broker.)
 
 The contract, including every deny reason, is in
-[`pr-run-activity.md`](../conventions/pr-pipeline/pr-run-activity.md#the-lane-token-broker).
+[`request-lane-token`](../../.github/actions/request-lane-token/README.md#the-broker).
 github-iac
 [ADR 0015](https://github.com/melodic-software/github-iac/blob/main/docs/adr/0015-oidc-token-broker-for-pr-pipeline-lane-app-tokens.md)
 records the GitHub-side trust and declares the variables.
@@ -152,7 +152,7 @@ endpoint, which mints and reserves nothing. The run job `needs` it, fails red un
 from its own run attempt, and still holds no key and no OIDC token, so the structural guarantee of
 point 6 holds for the job that runs head code. Any broker answer but an allow fails the check.
 `scripts/check-read-caller-keys.sh` allows `id-token` in the read file only in that job and checks
-its shape. The contract is in `pr-run-activity.md`, "The broker-check job".
+its shape. The contract was in [`pr-run-activity.md`, "The check-broker job"](https://github.com/melodic-software/claude-code-plugins/blob/e2cc5dacdc81aab3bd786992a91aaab9140bb78b/docs/conventions/pr-pipeline/pr-run-activity.md#the-check-broker-job).
 
 ## Amendment (2026-10-12): the revoke step never fails the job
 
@@ -167,4 +167,4 @@ each red only on this step.
 A green lane check is therefore no proof the token was revoked. Annotations report only failure
 or uncertainty: a DELETE other than 204 is a warning, and a 204 whose read-back is not 401 is a
 notice. A confirmed revoke, 204 then 401, raises no annotation and is recorded in the step log.
-The contract is in `pr-run-activity.md`, run job step 14.
+The contract is in [`request-lane-token`, "Revoking the token"](../../.github/actions/request-lane-token/README.md#revoking-the-token).

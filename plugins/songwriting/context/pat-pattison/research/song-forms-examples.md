@@ -28,10 +28,13 @@ The analysis is about where specific stresses, rhymes, and phrase lengths
 fall, so the lines are quoted rather than described. A summary of a
 scansion argument is not usable.
 
-Everything under a "Coaching use" heading, the "Why the contrast works"
-block, and the "Common threads across all four" list are this file's own
-synthesis, not claims Chapter 6 makes. Everything else is Pat's text as
-printed.
+The lyrics, figures and exercises, and the passages quoted and attributed
+to Pat, are his text as printed. Everything else is this file's own
+synthesis or connecting notes, not claims the book makes. That includes
+the cross-book warning, the "Coaching use" paragraphs, the "Why the
+contrast works" block, the "Common threads across all four" list, the
+scansion gloss, the label and printing notes, the addendum framing, and
+the Cross-references and When-to-load sections.
 
 `song-forms.md` covers the principles; this file is the worked-example
 companion (load via `/songwriting:song-form song-forms`) for Pat's

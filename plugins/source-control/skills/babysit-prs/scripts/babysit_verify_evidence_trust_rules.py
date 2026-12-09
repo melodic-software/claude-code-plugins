@@ -12,7 +12,7 @@ from typing import Any
 from babysit_util import is_json_array, json_array, json_object
 from babysit_verify_evidence_constants import (
     ACTIONS_BOT_ID,
-    DRIFT_TITLE_RE,
+    DRIFT_MARKER_RE,
     MAIN_RED_MARKER_RE,
     MAIN_RED_TITLE,
     PIN_MARKER_RE,
@@ -77,15 +77,20 @@ def actions_bot_only(issue: Any) -> bool:
 def drift_issue(issue: Any) -> tuple[str, str] | None:
     """resolve-pr.mjs driftSpec's issue half (admit.mjs driftIssue): the
     upstream id and kind when `issue` is one github-actions[bot] wrote and
-    nobody else last edited, titled `Upstream drift: <id>`, whose first body
-    line is one of the two leads scripts/upstream-drift-issues.sh writes."""
+    nobody else last edited, whose line 1 carries the upstream-drift marker
+    and line 2 is one of the two leads scripts/upstream-drift-issues.sh writes."""
     issue = json_object(issue)
-    title = issue.get("title")
     body = issue.get("body")
-    match = DRIFT_TITLE_RE.fullmatch(title) if isinstance(title, str) else None
-    if match is None or not actions_bot_only(issue) or not isinstance(body, str):
+    if not actions_bot_only(issue) or not isinstance(body, str):
         return None
-    lead = body.split("\n", 1)[0].removesuffix("\r")
+    lines = body.split("\n", 2)
+    if len(lines) < 2:
+        return None
+    marker_line = lines[0].removesuffix("\r")
+    match = DRIFT_MARKER_RE.fullmatch(marker_line)
+    if match is None:
+        return None
+    lead = lines[1].removesuffix("\r")
     kinds = {
         f"Upstream `{match[1]}` changed since the pin on its docs/upstream page.": "pinned",
         f"Upstream `{match[1]}` no longer matches the copy vendored here.": "vendored",

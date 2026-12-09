@@ -195,7 +195,7 @@ claude --agent=<your-agent-name>
 - **Pointer**: for how `--agent` runs a defined agent as the main session, see
   [Invoke subagents explicitly](https://code.claude.com/docs/en/sub-agents#invoke-subagents-explicitly).
 
-See also: [Section 22: Agents](customization.md)
+See also: [Section 19: Custom Agents](customization.md#19-custom-agents)
 
 Source: https://x.com/bcherny/status/2038454360418787764
 

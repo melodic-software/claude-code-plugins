@@ -28,6 +28,7 @@ already in context, read the file directly.
 | `.claude/rules/mod-authoring.md` | `plugins/*/hooks/**` | Before adding or changing a hooks module, load built-in plugin-authoring and follow docs/contracts/mod-authoring/README.md, ADR 0052, and docs/review/hooks.md |
 | `.claude/rules/skill-bodies-state-current-rules.md` | `plugins/*/skills/**, plugins/*/agents/**, plugins/playbooks/reference/model-adaptation/**` | Skill and agent bodies point at live upstream sections instead of restating volatile behavior, offer one matching ## Next item without auto-running it, and follow docs/review/skills-and-agents.md; read before editing skill or agent text |
 | `docs/adr/AGENTS.md` | `docs/adr/**` | ADRs: retired records live in git history |
+| `plugins/harness-config/skills/audit-instructions/AGENTS.md` | `plugins/harness-config/skills/audit-instructions/**` | audit-instructions skill: contributor conventions |
 | `plugins/machine-health/skills/audit/AGENTS.md` | `plugins/machine-health/skills/audit/**` | machine-health audit skill: contributor conventions |
 
 <!-- END GENERATED: instruction-placement rules index -->

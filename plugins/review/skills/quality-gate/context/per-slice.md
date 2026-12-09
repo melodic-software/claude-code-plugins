@@ -25,6 +25,7 @@ Read in order:
 4. <plugin-root>/skills/quality-gate/context/loosened-check.md: the bundled
    criterion "Fail a change that loosens a check", with the resolved settings
    <the three value lines>. The spec, the issue the change resolves: <its text or "none">.
+   The pull request body's `## Loosened checks` section: <its text or "none">.
    It always applies; the slice's criteria add findings beside it.
 
 Review every changed file against only that slice's criteria and that bundled criterion.

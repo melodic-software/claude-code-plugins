@@ -87,6 +87,17 @@ test('unknown session (no roles passed): fan-out agents get opus and the fallbac
   assert.ok(logs.some(l => l.includes('built-in fallbacks')))
 })
 
+test('every agent runs as the read-only planning:panel-worker', async () => {
+  for (const roles of [FRONTIER, NON_FRONTIER, undefined]) {
+    const { calls } = await run({ task: 't', roles })
+    assert.equal(calls.length, 8)
+    for (const c of calls) assert.equal(c.opts.agentType, 'planning:panel-worker', c.opts.label)
+  }
+  const def = readFileSync(join(here, '..', 'agents', 'panel-worker.md'), 'utf8')
+  assert.match(def, /^name: panel-worker$/m)
+  assert.match(def, /^tools: "Read, Grep, Glob"$/m)
+})
+
 test('effort is explicit everywhere: drafters medium, judges high, synthesis high', async () => {
   const { calls } = await run({ task: 't' })
   for (const c of drafters(calls)) assert.equal(c.opts.effort, 'medium')

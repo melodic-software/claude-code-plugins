@@ -4,7 +4,7 @@ Neo-soul leaning by default. For modern R&B / 90s R&B / alt R&B variants, swap d
 
 ## Style prompt
 
-```
+```text
 neo-soul, smooth and warm, soulful female vocals
 with breathy delivery and ad-libs, vintage Rhodes piano,
 laid-back groove, 78 BPM, Eb major,
@@ -13,7 +13,7 @@ no autotune, intimate room mic warmth
 
 ## Lyrics shell
 
-```
+```text
 [Intro]
 [Verse 1]
 Conversational, intimate first-person
@@ -35,7 +35,10 @@ Deepen the emotional stakes from verse 1
 More vulnerable, more confessional
 
 [Pre-Chorus]
+Pre-chorus lyrics written out in full
+
 [Chorus]
+Chorus lyrics written out in full
 
 [Bridge]
 [Belted]

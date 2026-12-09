@@ -3,6 +3,12 @@
 All notable changes to the `engineering-concepts` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.0.9] - 2026-12-08
+
+### Changed
+
+- Sync the bundled standards contract reference with its canonical text.
+
 ## [1.0.8] - 2026-12-02
 
 ### Changed

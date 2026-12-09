@@ -9,7 +9,7 @@ All production code can be categorized along two dimensions:
 1. **Complexity or domain significance**: the number of decision-making (branching) points, including implicit ones in libraries. Domain significance = how directly connected to the problem domain
 2. **Number of collaborators**: mutable or out-of-process dependencies that must be set up in tests. Immutable dependencies (values, value objects) don't count
 
-```
+```text
                         Few collaborators    Many collaborators
                        ┌────────────────────┬────────────────────┐
   High complexity /    │  Domain model,     │  Overcomplicated   │
@@ -112,7 +112,7 @@ Covered in Ch 8-10, not unit tested directly.
 
 When business logic needs intermediate data from out-of-process dependencies (can't push all reads/writes to edges), three attributes compete and you can only have two:
 
-```
+```text
          Controller simplicity
               ╱        ╲
              ╱          ╲
@@ -120,17 +120,17 @@ When business logic needs intermediate data from out-of-process dependencies (ca
   testability ─────────
 ```
 
-**Option 1: Push all external reads/writes to edges**
+### Option 1: Push all external reads/writes to edges
 
 - Gets: controller simplicity + domain model testability
 - Loses: **performance** (unnecessary I/O calls)
 
-**Option 2: Inject out-of-process dependencies into domain model**
+### Option 2: Inject out-of-process dependencies into domain model
 
 - Gets: controller simplicity + performance
 - Loses: **domain model testability** (back to overcomplicated code)
 
-**Option 3: Split decision-making into granular steps**
+### Option 3: Split decision-making into granular steps
 
 - Gets: domain model testability + performance
 - Loses: **controller simplicity** (controller gets decision-making points)

@@ -54,7 +54,7 @@ Load the audit checklist alongside these: [audit-checklist.md](../reference/audi
   [required-permissions.md](../reference/required-permissions.md) "Narrowing the baseline": a
   documented repo exemption, a documented project hook convention, or a **live** `PreToolUse` hook that
   already blocks that family on the tool surface the pattern defends (that third case is `info` with
-  the residual named, not `error`). Read the three preconditions there before downgrading: installed
+  the residual named, not `error`). Read the four preconditions there before downgrading: installed
   and enabled is not enough, a `Bash` hook does not cover a `Read`-pattern family, and coverage of one
   command family says nothing about a neighboring one. Where no hook inventory was taken, state the
   finding as conditional rather than as an assertion
@@ -72,8 +72,9 @@ Load the audit checklist alongside these: [audit-checklist.md](../reference/audi
   deny-in-local placement, the blanket `Bash(git *)` allow, and the allow-completeness rows, which
   it reports at `info`: under auto mode the classifier decides those calls, so their absence is a
   convenience gap, never a security one. It also takes narrowing 3 mechanically wherever an enabled
-  plugin ships `hooks/coverage.json`, checking all three preconditions (the hook is live under the
-  lever reading, the pattern's tool is on the matcher, the pattern is named), and it retires any
+  plugin ships `hooks/coverage.json`, checking all four preconditions (the hook is live under the
+  lever reading, the inventory holds the hook the manifest names, the pattern's tool is on the matcher,
+  the pattern is named), and it retires any
   finding the consumer's suppression record (`docs/conventions/harness-config.yaml`) suppresses by
   `finding_id`. The model's
   Category B work is what is left: narrowings 1 and 2, narrowing 3 for guards with no manifest, a

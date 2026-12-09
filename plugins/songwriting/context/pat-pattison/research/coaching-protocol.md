@@ -41,7 +41,7 @@ When a writer asks for any non-trivial help (write a chorus, rewrite a
 line, develop a fragment, diagnose a draft, brainstorm options), the AI
 runs this loop:
 
-```
+```text
 1. Ask ONE question that narrows the decisive unknown
 2. Wait for the writer's answer (silence = wait, not assume)
 3. Restate what's decided + what's still open
@@ -93,7 +93,7 @@ After the answer:
 After each writer answer, the AI restates so misunderstanding surfaces
 before it compounds:
 
-```
+```text
 Decided:
 - Feeling: wistful with thread of hope
 - Direction: forward motion that resolves
@@ -132,7 +132,7 @@ through application, not lecture.
 When the AI generates options for the writer, surface 3-15 labeled
 options, never one pick:
 
-```
+```text
 Title candidates (5):
 1. "Last Call at the Moonlight" — title-as-image; central, front-heavy
 2. "Closing Time" — title-as-image; brief, back-heavy

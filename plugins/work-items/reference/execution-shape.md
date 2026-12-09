@@ -139,7 +139,7 @@ A node in the dependency graph, phase-agnostic. It exists identically through pl
 implementation, and review. *Ticket* and *issue* are first-class invocation synonyms, not separate
 concepts.
 
-**Checkpoint**
+### Checkpoint
 
 An item closed within a shared-branch (`integration branch → single PR`) flow: progress durably
 recorded on the branch and in the tracker, safe to clear context and resume, from any machine.

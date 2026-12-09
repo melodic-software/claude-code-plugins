@@ -1,0 +1,26 @@
+# GENERATED from plugins/testing/skills/audit/adapters/bash-harness.yaml by scripts/sync-shared-copies.sh. Do not edit this copy:
+# edit the canonical source, then rerun the script.
+id: bash-harness
+language: bash
+block_model: file
+advisory: true
+files: ['*.test.sh']
+assertion:
+  calls:
+    - '(^|[^A-Za-z0-9_])(pass|fail|assert_[A-Za-z0-9_]*)([^A-Za-z0-9_]|$)'
+  idioms:
+    - '(echo|printf).*FAIL.*exit[[:space:]]+[1-9]'
+    - 'FAIL"?[[:space:]]*(-eq|==)[[:space:]]*0'
+    - 'exit[[:space:]]+"?\$\(\([[:space:]]*\$?FAIL[[:space:]]*>[[:space:]]*0[[:space:]]*\)\)'
+    - 'exit[[:space:]]+"?\$[{]?(FAIL(ED|S|URES)?|fail(ed|s|ures)?|rc)[}]?"?([[:space:];]|$)'
+    - 'if[[:space:]]*\(\(?[[:space:]]*\$?[A-Za-z_]*(fail|FAIL)[A-Za-z_]*[^)]*\)\)?.*(exit[[:space:]]+[1-9]|process\.exit\([1-9])'
+    - 'process\.exit\([A-Za-z_]*fail'
+delegation:
+  - '(^|[[:space:];&|])(source|\.)[[:space:]].*test-(helpers|harness)'
+  - '(^|[[:space:];&|])(node|python3?|pytest|exec|pwsh)[[:space:]].*(test|spec)'
+  - '(^|[[:space:];&|])exec[[:space:]]+(bash|sh|node|python3?|pwsh|"?\$)[[:space:]"{A-Za-z_]'
+  - '(^|\n|[;&|])[[:space:]]*(bash|sh|node|python3?|pwsh|"?\$[{]?[A-Za-z_][A-Za-z0-9_]*[}]?"?)([[:space:]][^;&|\n]*)?(\n|;)[[:space:]]*exit[[:space:]]+"?\$\?"?([[:space:];]|$)'
+  - '(^|[[:space:];&|])"\$(PYTHON|PY)"[[:space:]]'
+equality:
+  call2: [assert_eq, assert_equal, assert_equals, assert_same]
+suppress_marker: 'cant-fail-ok:'

@@ -1,5 +1,11 @@
 # Changelog for the standards convention
 
+## 2.0.3 - 2026-12-08
+
+Clarification. The index example's frontmatter names a current contract version, and the
+user-global layer and review-criteria text drop version-relative wording. The layers, the schema,
+the index shape and the rungs are unchanged.
+
 ## 2.0.2 - 2026-12-02
 
 Clarification. A linked `## Contents` block lists the contract's sections. The layers, the

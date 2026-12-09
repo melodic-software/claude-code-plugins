@@ -52,7 +52,7 @@ plugins/code-tidying/skills/tidy-diff/SKILL.md 334
 plugins/code-tidying/skills/tidy/SKILL.md 339
 plugins/codebase-health/skills/audit/SKILL.md 343
 plugins/computer-use/skills/diagnose/SKILL.md 406
-plugins/context-budget/skills/audit/SKILL.md 348
+plugins/context-budget/skills/audit/SKILL.md 347
 plugins/context7/skills/lookup/SKILL.md 347
 plugins/corrections/skills/codify/SKILL.md 349
 plugins/coupling/skills/reduce/SKILL.md 344
@@ -87,7 +87,7 @@ plugins/docs-hygiene/skills/audit-progressive-disclosure/SKILL.md 414
 plugins/docs-hygiene/skills/compress/SKILL.md 343
 plugins/docs-hygiene/skills/extract-ssot/SKILL.md 535
 plugins/docs-hygiene/skills/rename-references/SKILL.md 342
-plugins/docs-hygiene/skills/write-for-agents/SKILL.md 637
+plugins/docs-hygiene/skills/write-for-agents/SKILL.md 630
 plugins/docs-hygiene/skills/write-for-humans/SKILL.md 409
 plugins/docs-naming/skills/audit-file-names/SKILL.md 345
 plugins/docs-naming/skills/generate-file-name-gate/SKILL.md 342
@@ -101,7 +101,7 @@ plugins/engineering-guidance/skills/check/SKILL.md 309
 plugins/engineering-guidance/skills/load/SKILL.md 387
 plugins/evals/skills/audit/SKILL.md 346
 plugins/evals/skills/design/SKILL.md 346
-plugins/evals/skills/methodology/SKILL.md 417
+plugins/evals/skills/methodology/SKILL.md 412
 plugins/evals/skills/plugin-eval/SKILL.md 346
 plugins/evals/skills/validate/SKILL.md 314
 plugins/event-storming/skills/methodology/SKILL.md 348
@@ -115,7 +115,7 @@ plugins/gaming/skills/dlss5/SKILL.md 336
 plugins/github/skills/advise/SKILL.md 345
 plugins/github/skills/audit/SKILL.md 348
 plugins/harness-config/skills/audit-automation-gaps/SKILL.md 345
-plugins/harness-config/skills/audit-instructions/SKILL.md 344
+plugins/harness-config/skills/audit-instructions/SKILL.md 341
 plugins/harness-config/skills/audit-pass/SKILL.md 346
 plugins/harness-config/skills/audit-permission-grants/SKILL.md 347
 plugins/harness-config/skills/audit-permission-state/SKILL.md 342
@@ -190,7 +190,7 @@ plugins/planning/skills/plan/SKILL.md 350
 plugins/planning/skills/prd/SKILL.md 350
 plugins/planning/skills/wayfind/SKILL.md 323
 plugins/playbooks/skills/boris/SKILL.md 349
-plugins/playbooks/skills/fable-5/SKILL.md 343
+plugins/playbooks/skills/fable-5/SKILL.md 342
 plugins/playbooks/skills/repo-sweep/SKILL.md 320
 plugins/playbooks/skills/skill-authoring/SKILL.md 347
 plugins/playgrounds/skills/use/SKILL.md 393

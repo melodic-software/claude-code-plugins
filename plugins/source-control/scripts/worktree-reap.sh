@@ -524,7 +524,7 @@ held_check() {
   fi
   case "$rc" in
     0) ;;
-    1) DETAIL["$1"]="$(printf '%s\n' "$out" | grep -c .) held file(s), first $(printf '%s\n' "$out" | head -n 1)" ;;
+    1) DETAIL["$1"]="$(printf '%s\n' "$out" | grep -c .) held file(s), first ${out%%$'\n'*}" ;;
     *) DETAIL["$1"]="held-file check unreadable (exit $rc): $(printf '%s\n' "$out" | tail -n 1)" ;;
   esac
 }
@@ -744,9 +744,9 @@ for repo in "${repo_list[@]}"; do
     INC_OUT["$path"]="$inc_out"
     set_fact "$path" worktree-include carried_rc "$inc_rc"
     if ((inc_rc == 1)); then
-      set_fact "$path" worktree-include carried_status "$(printf '%s\n' "$inc_out" | head -n 1 | cut -f1)"
+      set_fact "$path" worktree-include carried_status "$(cut -f1 <<<"${inc_out%%$'\n'*}")"
       [[ -z "${FACT["$path|held_files_rc"]+x}" ]] && held_check "$path"
-      first_rel="$(printf '%s\n' "$inc_out" | head -n 1 | cut -f2)"
+      first_rel="$(cut -f2 <<<"${inc_out%%$'\n'*}")"
       DETAIL["$path"]="${first_rel:-carried file} differs from the main checkout"
     elif ((inc_rc != 0)); then
       DETAIL["$path"]="worktree-include diff unreadable (exit $inc_rc)"

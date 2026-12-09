@@ -5,7 +5,7 @@
     "name": "Melodic Software",
     "email": "info@melodicsoftware.com"
   },
-  "version": "17.1.4",
+  "version": "17.2.1",
   "license": "MIT",
   "keywords": [
     "work-items",
@@ -30,14 +30,14 @@
     "triage_repro_count": {
       "type": "number",
       "title": "Triage repro count",
-      "description": "Independent reproductions /work-items:triage needs, each with evidence in its comment, before it marks a bug confirmed. Default 2. The repository's docs/conventions/work-items.yaml overrides this per repo.",
+      "description": "Independent reproductions /work-items:triage needs, each with evidence in its comment, before it marks a bug confirmed. Default 2. The repository's work-items.yaml in its convention home (default docs/conventions) overrides this per repo.",
       "default": 2,
       "min": 1
     },
     "triage_objection_window_hours": {
       "type": "number",
       "title": "Triage objection window (hours)",
-      "description": "Hours after triage makes an item autonomous-eligible during which the work-loop lane skips it, so a person can object in a reply. 0 (the default) is off. The repository's docs/conventions/work-items.yaml overrides this per repo.",
+      "description": "Hours after triage makes an item autonomous-eligible during which the work-loop lane skips it, so a person can object in a reply. 0 (the default) is off. The repository's work-items.yaml in its convention home (default docs/conventions) overrides this per repo.",
       "default": 0,
       "min": 0
     },

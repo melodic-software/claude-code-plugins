@@ -4,7 +4,7 @@
 frame is measured by registering the frame against the capture it samples (normalized
 cross-correlation over zoom and position, caption band left out), never read from the EDL; the
 render log only names which capture a frame samples, and a frame that does not match it fails
-`capture-match`. This is the answer to producer metrics that disagreed with the frames.
+`capture-match`. Producer metrics can disagree with the frames, so the frames decide.
 
 All thresholds live in one place, `scripts/defaults.json` (`quality_control` and `motion`, with `camera` and
 `captions` for the geometry). Override any of them with `--config FILE` holding the same shape

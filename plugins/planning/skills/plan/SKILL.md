@@ -1,6 +1,6 @@
 ---
 description: "Produce structured implementation plans (goal, approach, test strategy, blast radius, parallelism, approval gate before code) in PLAN.md for fresh-session handoff, plus `review` (audit existing plan) and `close-out`. Use to write implementation plan/approach ('plan this', 'architect this', 'review this plan'). Not for options: /planning:brainstorm."
-argument-hint: "[task description|review|close-out] [--unattended] [--reader guardrails|standard|step-by-step]"
+argument-hint: "[task|review|close-out|ready <plan>] [--unattended] [--reader guardrails|standard|step-by-step]"
 user-invocable: true
 disable-model-invocation: false
 metadata:
@@ -11,7 +11,7 @@ allowed-tools: ["Workflow(planning:plan-panel)", 'Bash(node "${CLAUDE_PLUGIN_ROO
 
 # Plan
 
-**Arguments.** `[task description|review|close-out] [--unattended] [--reader guardrails|standard|step-by-step]`. e.g., /planning:plan add caching to query handlers, /planning:plan #`<map>`, /planning:plan review, /planning:plan close-out --reader guardrails. Take `--reader <depth>` out of `$ARGUMENTS` before routing; it sets the "Reader depth" of the published copy.
+**Arguments.** `[task|review|close-out|ready <plan>] [--unattended] [--reader guardrails|standard|step-by-step]`. e.g., /planning:plan add caching to query handlers, /planning:plan #`<map>`, /planning:plan review, /planning:plan close-out --reader guardrails, /planning:plan ready .work/retry/PLAN.md. Take `--reader <depth>` out of `$ARGUMENTS` before routing; it sets the "Reader depth" of the published copy.
 
 ## Repository context. Gather first
 
@@ -31,7 +31,7 @@ Arguments: `$ARGUMENTS`
 
 ## Purpose
 
-Every implementation starts with a clear design, evidence, a test strategy, and user sign-off before any code is written. This is **not** Claude Code's built-in plan mode (what that mode does: [Analyze before you edit with plan mode](https://code.claude.com/docs/en/permission-modes#analyze-before-you-edit-with-plan-mode)); this skill is a separate *planning discipline* that can run inside it. It consumes exploration, research, and `/planning:design` (types, interface contracts, module boundaries, package topology) and produces a plan the user approves before execution. A 2-minute plan prevents a 20-minute rework cycle. Match planning depth to blast radius: a one-file fix gets a brief plan; a cross-cutting architecture change gets a full plan with stress-testing and research-iterate loops.
+Every implementation starts with a clear design, evidence, a test strategy, and user sign-off before any code is written. This is **not** Claude Code's built-in plan mode (what that mode does: [Analyze before you edit with plan mode](https://code.claude.com/docs/en/permission-modes#analyze-before-you-edit-with-plan-mode)); this skill is a separate *planning discipline* that can run inside it. It consumes exploration, research, and `/planning:design` (types, interface contracts, module boundaries, package topology) and produces a plan the user approves before execution. Match planning depth to blast radius: a one-file fix gets a brief plan; a cross-cutting architecture change gets a full plan with stress-testing and research-iterate loops.
 
 **Level this skill decides: files and symbols**, which files change and which functions, types and tests each phase touches; behavior is the interview's Brief, and interfaces and interface contracts are `/planning:design`'s.
 
@@ -59,6 +59,7 @@ Parse `$ARGUMENTS` to determine the action, after taking out `--unattended` wher
 | `#<map> [task description]` | **Plan from a map issue** | Full planning with a tracker item (`#<n>`, qualified ID or URL) as its source; Step 1 reads its decisions |
 | `review` | **Plan review** | Critique an existing plan for completeness, feasibility, and alignment with the project's conventions |
 | `close-out` | **Close-out** | Run the PR-time close-out (below) for an approved plan: publish PLAN.md to the PR body and the linked issue, record durable decisions as an ADR, file follow-ups to the tracker |
+| `ready <PLAN.md> [--ledger <ledger>]` | **Readiness check** | Run before implementation starts: `bash "${CLAUDE_PLUGIN_ROOT}/scripts/check-plan-ready.sh" [--ledger <ledger>] <PLAN.md>` (criteria: its `--help`), then report its `criterion=` lines and last line verbatim and stop. Exit 0 means ready; non-zero means not ready, and `failing=` names each failed criterion |
 
 ## Planning Process
 
@@ -69,7 +70,7 @@ These hold after a compaction re-attach. Later steps say how to carry them out.
 **Verification.** These gates sit near the top so they stay inside the part of this skill that is re-attached after auto-compaction; `tests/reattach-slice.test.sh` stands in for that part with the first 20,000 bytes. How much is re-attached: [Skill content lifecycle](https://code.claude.com/docs/en/skills#skill-content-lifecycle).
 
 - **Reviewer.** Before presenting, dispatch a fresh-context plan-reviewer sub-agent only when the first matching rule says so: the `verification` level (Step 3) `light` or `off` skips it, unless the user's own words in this request ask for a plan review or stress-test (a `/planning:plan review` re-plan, or a request to run numbered steps, is not such a request); `plan_stress_test` (Step 3) `devils-advocate` for the draft's mode skips it; `reviewer` or `both`, or the `verification` level `strict`, runs it; under `auto` it runs when the Step 3b blast radius is MEDIUM or higher, any stress-test trigger matches, or the user asks for a plan review or stress-test (here a `/planning:plan review` re-plan counts as asking), and is skipped otherwise. A skip is stated, never filled by the producing thread self-attacking the plan inline. A change skipped under the one-sentence rule (Purpose) has no plan to review.
-- **Hard-to-reverse decisions escalate EARLY** regardless of confidence. Below-bar judgment calls go to an interview round before the plan locks.
+- **Hard-to-reverse decisions escalate early**, regardless of confidence, before dependent plan work is authored. Below-bar judgment calls go to an interview round before the plan locks.
 - **Agent teams.** Route a phase to an agent team only when the parallel-safe workers must message each other and agent teams are enabled; otherwise use sub-agent workers or sequential. Disjoint file ownership between teammates is mandatory; for why, see [agent teams: avoid file conflicts](https://code.claude.com/docs/en/agent-teams#avoid-file-conflicts).
 
 ### Step 4.7: Outcome gate (before Step 5. Verify the PLAN, not a recap)
@@ -134,7 +135,7 @@ Step 5, the approval gate, is placed with the gates above so a compaction re-att
 
 ### Steps 1 to 4.6: the create route
 
-Full planning and plan-from-a-map run Steps 1 to 4.6 before Step 4.7: read [context/create.md](context/create.md) now and follow it, in order: Step 1 (Prerequisite Check), Step 2 (Formulate the Plan), Step 3 (Plan Stress-Test), Step 3b (Assess Blast Radius), Step 4 (Formal Stress-Test and Research-Iterate), "Plan changes after the Brief", Step 4.5 (Execution-Shape Analysis) and Step 4.6 (Tag unilateral decisions). `review` and `close-out` skip it.
+Full planning and plan-from-a-map run Steps 1 to 4.6 before Step 4.7: read [context/create.md](context/create.md) now and follow it, in order: Step 1 (Prerequisite Check), Step 2 (Formulate the Plan), Step 3 (Plan Stress-Test), Step 3b (Assess Blast Radius), Step 4 (Formal Stress-Test and Research-Iterate), "Plan changes after the Brief", Step 4.5 (Execution-Shape Analysis) and Step 4.6 (Tag unilateral decisions). `review`, `close-out` and `ready` skip it.
 
 Step 2 starts with "Ground in consumer standards": the binding's Resolution ladder in [`${CLAUDE_PLUGIN_ROOT}/reference/standards-contract.md`](${CLAUDE_PLUGIN_ROOT}/reference/standards-contract.md), and its "Guidance layer (every rung)".
 
@@ -232,7 +233,7 @@ Write the plan even for small changes; only the one-sentence skip (Purpose) writ
 ## Gotchas
 
 - **The Step 3 reviewer brief is the lever, not the step.** If the user finds a gap in 5 seconds that the fresh-context reviewer missed, tighten the reviewer brief rather than adding an inline self-critique
-- **Don't skip the prerequisite check.** Plans built without exploration miss existing patterns; plans without research repeat solved mistakes. The prerequisite check is 30 seconds; the rework is 30 minutes
+- **Don't skip the prerequisite check.** Plans built without exploration miss existing patterns; plans without research repeat solved mistakes
 - **Scale the plan to the task.** A 50-line plan for a typo fix is over-engineering; a 3-bullet plan for a cross-cutting refactor is under-engineering
 - **Don't confuse this skill with built-in plan mode.** If a user types "plan this", they want the discipline, not the permission mode
 - **Research-iterate has a ceiling.** 3 iterations max before escalating to the user. If 3 rounds can't resolve it, the approach may need to change, not just the evidence

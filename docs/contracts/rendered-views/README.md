@@ -441,10 +441,10 @@ helper owns how.
 
 ## Shipped fallback chain and its reconciliation
 
-The shipped fallback chain for the existing emitting surfaces that publish
-(`adhd:clarify`, `visualization:visualize`) stays **published artifact, then local file,
-then terminal**, exactly as those surfaces and their evals ship today; the other existing
-emitters keep the local default each one ships.
+Existing emitting surfaces that can publish, among them `visualization:visualize` and
+`adhd:clarify`, default to **a local file or the terminal, picked by content**, and publish
+through the Artifact tool only when `medium` resolves to `artifact` (each reads `hosted` as
+`artifact`); the other existing emitters keep the local default each one ships.
 Two sentences reconcile this with the local-first residence decision:
 
 1. Local-first governs new rendered-view producers and any operator's personal environment:
@@ -452,9 +452,9 @@ Two sentences reconcile this with the local-first residence decision:
    [Disable artifacts](https://code.claude.com/docs/en/artifacts#disable-artifacts))
    are the sanctioned day-one flip that makes the local file the first
    reachable medium for every producer, with zero plugin changes.
-2. An existing publishing surface starts at the published artifact only by default: each one
-   reads `medium` from the argument and the cascade first (see Wave-1 adoption and
-   grandfathered surfaces).
+2. An existing surface that can publish starts at the published artifact only when the reader
+   asks for it: each one reads `medium` from the argument and the cascade first (see Wave-1
+   adoption and grandfathered surfaces).
 
 One new producer is an exception to sentence 1, recorded here: the pull-request digest
 producer (`/review:explain-change`) ships `medium: artifact` as its default. Its page is

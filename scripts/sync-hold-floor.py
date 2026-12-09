@@ -133,6 +133,7 @@ def path_holds() -> bool:
     return value == "true"
 
 
+# magic-id: allow GitHub platform dependabot[bot] user ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
 DEPENDABOT_ID = "49699333"
 
 

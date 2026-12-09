@@ -10,7 +10,7 @@
 set -u
 
 reads_version=8
-max_reset=999999999999
+max_reset=$((1000000000000 - 1))
 all_pools='core graphql search code_search'
 
 fieldq() { [[ $1 == query=* ]] && q=${1#query=} && [[ $q == @* && -r ${q#@} ]] && q=$(head -c 400 -- "${q#@}"); }

@@ -91,8 +91,9 @@ python3 "${CLAUDE_PLUGIN_ROOT}/skills/audit-native-overlap/scripts/overlap.py" d
   --component naming:name-it-better --reason "shared word only: ..."
 ```
 
-`--repo`, `--store`, `--view`, and `--pairs` are flags with repo-relative defaults, so a consumer
-repository with a different layout points them wherever its files live. `detect` also takes
+`--repo` (default: the current directory), `--store` and `--view` (defaults under `--repo`) let a
+consumer repository with a different layout point them wherever its files live; `detect`'s
+`--pairs` defaults to the seeded file beside this skill. `detect` also takes
 `--threshold` (lowest discovery score kept, default `0.30`) and `--top-k` (most components kept per
 native surface, default `3`; `0` turns discovery off). Lower the threshold to `0.25` for a
 recall-first sweep; below that, most added pairs share one incidental word.
@@ -155,7 +156,7 @@ Three rules:
 
 ## Report structure (bare invocation)
 
-```
+```markdown
 # Native overlap — <repo>, <date>
 
 ## Detection integrity

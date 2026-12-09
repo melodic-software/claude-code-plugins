@@ -36,7 +36,7 @@ Tools (in priority order):
 
 For artist sonic profile, the canonical query shape:
 
-```
+```text
 "Describe the sonic signature of <artist>: typical instrumentation,
 production style, vocal characteristics, signature BPM range, key
 preferences, mix philosophy, era/influences. Cite primary sources."
@@ -44,7 +44,7 @@ preferences, mix philosophy, era/influences. Cite primary sources."
 
 For current-trend research:
 
-```
+```text
 Search restricted to the past month or year:
 "Current trends in <genre> production 2026: instrumentation,
 BPM ranges, vocal styles, common signature elements"
@@ -96,7 +96,7 @@ Return:
 
 **Phase 2 translation:**
 
-```
+```text
 blues-rock pop, warm and contemplative,
 fingerpicked Stratocaster with light overdrive on leads,
 warm acoustic guitar layered, upright bass, brushed drums,
@@ -124,7 +124,7 @@ no autotune, no electronic instruments
 
 **Phase 2 translation:**
 
-```
+```text
 dream-pop synth-pop fusion, 80s-inspired with modern polish,
 nostalgic and euphoric, shimmering reverb-soaked guitar,
 warm analog Moog bass, gated drum machine, lush layered synth pads,
@@ -166,7 +166,7 @@ enabled is reported as missing, never worked around silently.
 
 Always return:
 
-```
+```markdown
 ## Research findings
 <bullet list of facts gathered>
 

@@ -30,8 +30,10 @@ disable-model-invocation: false
   whose delete or update action cascades from it. The row check counts only the target table, so
   rows a trigger or cascade changes are not counted and only this preview shows them.
 - Before the call, show the person the environment, the database, the statement, `expectedRows`
-  with the query that counted it, and what `preview_write` listed. A person approves every `write`
-  call, and this is what they need to judge it.
+  with the query that counted it, and what `preview_write` listed. Claude Code asks the person to
+  approve each `write` call, except on a registration where `--no-approval` took effect (README
+  "The server"); there this summary is their only look before the write commits. Either way, this
+  is what they need to judge it.
 - When the count is above the most the environment lets one write expect, split the write by key
   into calls that each stay within it.
 

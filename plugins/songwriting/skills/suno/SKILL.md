@@ -67,7 +67,7 @@ Sweet spot: **5–8 distinct tags**. Fewer than 4 → generic. More than 10 → 
 | Field | Limit | Notes |
 |-------|-------|-------|
 | Style prompt (v5/v5.5) | **~1,000 chars** | Up from ~200 in v4. Late-prompt attention may decay; silent truncation is unverified. Front-load critical content. |
-| Lyrics | **5,000-char hard cap** (v4.5/v5/v5.5) | 3,000 was the v4-era cap. Quality sweet spot stays **~3,000** (~40-60 lines / 200-300 words). Past that Suno rushes, skips sections, or cuts output short. |
+| Lyrics | **5,000-char hard cap** (v4.5/v5/v5.5) | 3,000 was the v4-era cap. Quality sweet spot stays **~3,000** (line counts: [context/lyrics.md](context/lyrics.md#best-practices)). Past that Suno rushes, skips sections, or cuts output short. |
 | Title | **~100 chars** | Up from ~80 in v4. Minimal or no known effect on musical output; community reports differ |
 | Exclude field | Free-text in Advanced Options (Custom mode) | Same vocabulary as inline negatives |
 
@@ -86,7 +86,7 @@ production section by section, which the global style prompt cannot. Without the
 sounds the same density; with them you build verse-chorus contrast, strip the bridge, blow up the
 final chorus.
 
-```
+```text
 [Verse: piano only, no drums, intimate]
 First narrative beat...
 The vocals carry the weight...
@@ -118,7 +118,7 @@ Keep modifiers short (2-4 words each). Match section to tone: "explosive drop" o
 
 **Style prompt:**
 
-```
+```text
 synth-pop, 80s-inspired, nostalgic and hopeful,
 shimmering analog synths, warm Moog bass, punchy drum machine,
 ethereal female vocals with reverb tail, 95 BPM,
@@ -127,7 +127,7 @@ polished radio-ready production, no autotune
 
 **Lyrics (skeleton):**
 
-```
+```text
 [Intro]
 [Verse 1]
 First narrative beat, present tense, concrete imagery...
@@ -212,7 +212,7 @@ syntax example.
    `witch house`, `gqom`, `phonk`, `slowcore`, `vaporwave`, `nu-disco`):
    - Check [context/genre-taxonomy.md](context/genre-taxonomy.md) first; if cataloged, build a Suno
      prompt from the catalog entry.
-   - If not cataloged, invoke the `research` action's Phase 1 (WebFetch / Perplexity) for BPM
+   - If not cataloged, invoke the `research` action's Phase 1 for BPM
      range, instrumentation, vocal style, production character.
    - Synthesize into the standard template format: style prompt block + lyrics shell + 3 tweak
      knobs + 2-3 common variants. Cite sources.

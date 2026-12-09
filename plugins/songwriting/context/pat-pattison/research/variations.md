@@ -6,7 +6,7 @@
 - [Axes for variation](#axes-for-variation)
 - [Step 1: Pick the axis](#step-1-pick-the-axis)
 - [Step 2: Generate 4-6 labeled variations](#step-2-generate-4-6-labeled-variations)
-- [Presenting the candidates: chat vs file (writer-requested, 2026-08-12)](#presenting-the-candidates-chat-vs-file-writer-requested-2026-08-12)
+- [Presenting the candidates: chat vs file](#presenting-the-candidates-chat-vs-file)
 - [Step 3: Highlight the trade-offs](#step-3-highlight-the-trade-offs)
 - [Step 4: Do not pick a winner](#step-4-do-not-pick-a-winner)
 - [Artifact pattern](#artifact-pattern)
@@ -120,7 +120,7 @@ Each variation gets an explicit label naming what changed and why.
 
 Format:
 
-```
+```text
 ORIGINAL: <the line as written>
   vowel: <stressed vowel>
   stress: <count>
@@ -160,7 +160,7 @@ VARIATION 6 — [axis: tone-of-voice shift, controlled → raw]
 If the writer chose one axis in Step 1, do not span 6 axes. Generate 4-6
 variations within that axis.
 
-## Presenting the candidates: chat vs file (writer-requested, 2026-08-12)
+## Presenting the candidates: chat vs file
 
 *This file's own additions, not book claims:* everything in this section is
 the writer's own stated convention, set so that every candidate shown can be
@@ -208,7 +208,7 @@ nothing singable in it has not been delivered.
 
 Placeholder content, invented here for the shape only:
 
-```
+```text
 A. (image axis — what she counts)
   the porch light gave up around ten
 ► she counted the cars in the drive
@@ -243,9 +243,9 @@ them later.
 ### Scope of this section
 
 This governs only the shape of what is shown. Whether a candidate is *ready*
-to be shown is [line-edit-rubric.md](line-edit-rubric.md), the per-edit cycle the
-writer requested in the same 2026-08-12 breath, whose pass 1 must be clean before
-anything reaches the menu, and whose closing sing-check is always the final gate.
+to be shown is [line-edit-rubric.md](line-edit-rubric.md), the per-edit cycle
+whose pass 1 must be clean before anything reaches the menu, and whose closing
+sing-check is always the final gate.
 Do not read this section as authorizing emission of a line that has not been
 through it.
 
@@ -278,7 +278,7 @@ diff, so the writer can choose later.
 
 Example file structure:
 
-```
+```text
 # Chorus L3 — variations
 
 ORIGINAL (locked Wed): "..."

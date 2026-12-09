@@ -164,13 +164,13 @@ while [[ "$attempt" -lt "$max_attempts" ]]; do
       echo "$head_sha: #$pr is verified Dependabot auto-tier; not blocking on in-progress .github/workflows/factory-pr-pipeline.yml ($url)."
       exit 0
     fi
-    echo "::error::$head_sha: .github/workflows/factory-pr-pipeline.yml is $status ($url) and did not complete with success yet; Factory PR Pipeline Merge will re-run CI Status when it completes."
+    echo "::error::$head_sha: .github/workflows/factory-pr-pipeline.yml is $status ($url) and did not complete with success yet; Factory PR Pipeline Merge re-runs CI Status only when that run concludes 'success', lists this pull request and passes its verdict checks, so if CI Status is still red after the run completes, re-run CI Status on this head."
     exit 1
   elif [[ "$dependabot_auto" == true ]]; then
     echo "$head_sha: #$pr is verified Dependabot auto-tier; exempt from Factory PR Pipeline AI review."
     exit 0
   elif [[ "$EVENT_NAME" == pull_request && "$attempt" -ge "$max_attempts" ]]; then
-    echo "::error::$head_sha: no .github/workflows/factory-pr-pipeline.yml run started on this head (fork PR or review kill switch active); refusing merge."
+    echo "::error::$head_sha: no .github/workflows/factory-pr-pipeline.yml run started on this head that matches the trusted path, event, head repository, pull request and ci-workflows pin after $max_attempts reads 5s apart (a run not registered yet, a disabled workflow, or an untrusted run); refusing merge."
     exit 1
   elif [[ "$EVENT_NAME" != pull_request ]]; then
     echo "::error::$head_sha: .github/workflows/factory-pr-pipeline.yml did not complete with success; refusing merge."

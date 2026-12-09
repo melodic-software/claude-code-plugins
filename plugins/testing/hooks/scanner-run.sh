@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# shellcheck disable=SC2034,SC2154 # HOOK_DIR and SCANNER come from the hook; DATA, PKEY and SCAN_RC go back to it
+# shellcheck disable=SC2034,SC2154 # HOOK_DIR and SCANNER come from the hook; DATA and SCAN_RC go back to it
 
 case "${TESTING_OSTYPE:-${OSTYPE:-}}" in
   msys* | cygwin*) type -P jq >/dev/null && jq() { command jq -b "$@"; } ;;
@@ -13,15 +13,6 @@ testing::fields() {
   FIELDS=()
   while IFS= read -r -d '' v; do FIELDS+=("$v"); done < <(jq -j "$prog" <<<"$in" 2>/dev/null)
   ((${#FIELDS[@]} == $#))
-}
-
-testing::pkey() {
-  local sum sha=(sha256sum)
-  PKEY=""
-  [[ -n "$1" && -n "$2" ]] || return 1
-  command -v sha256sum >/dev/null || sha=(shasum -a 256)
-  sum="$(printf '%s\n%s' "$1" "${2%[/\\]*}" | "${sha[@]}")" || return 1
-  PKEY="${sum:0:16}"
 }
 
 testing::data_dir() {
@@ -82,58 +73,4 @@ testing::run_bounded() {
     rm -f "$out.timeout"
     ((SCAN_RC > 128)) || SCAN_RC=143
   fi
-}
-
-testing::norm_copy_path() {
-  local v="$2"
-  case "${TESTING_OSTYPE:-${OSTYPE:-}}" in
-    msys* | cygwin* | win32)
-      v="${v//\\//}"
-      v="${v,,}"
-      ;;
-    *) ;;
-  esac
-  v="${v%/}"
-  printf -v "$1" '%s' "$v"
-}
-
-testing::under_copy_root() {
-  local p="$1" root="$2"
-  [[ -n "$root" && "$root" != / ]] || return 1
-  [[ "$p" == "$root" || "${p#"$root"/}" != "$p" ]]
-}
-
-testing::record_skip() {
-  local p raw root out form seen="|"
-  local -a raws=() dirs=() cyg_lines=()
-  testing::norm_copy_path p "$1"
-  [[ -n "$p" ]] || return 1
-  [[ "$p" =~ (^|/)claude/[^/]+/[^/]+/scratchpad/ ]] && return 0
-  if [[ -n "${TEST_SCAN_SKIP_ROOT+x}" ]]; then
-    raws=("$TEST_SCAN_SKIP_ROOT")
-  else
-    raws=("${TMPDIR:-}" "${TMP:-}" "${TEMP:-}" /tmp /var/tmp)
-  fi
-  for raw in "${raws[@]}"; do
-    [[ -n "$raw" && "$seen" != *"|$raw|"* ]] || continue
-    seen+="$raw|"
-    testing::norm_copy_path root "$raw"
-    testing::under_copy_root "$p" "$root" && return 0
-    [[ -d "$raw" && "$raw" != *$'\n'* ]] && dirs+=("$raw")
-  done
-  case "${TESTING_OSTYPE:-${OSTYPE:-}}" in
-    msys* | cygwin* | win32) ;;
-    *) return 1 ;;
-  esac
-  ((${#dirs[@]})) && command -v cygpath >/dev/null 2>&1 || return 1
-  for form in -l -s; do
-    out="$(cygpath "$form" -m -- "${dirs[@]}" 2>/dev/null)" || continue
-    mapfile -t cyg_lines <<<"$out"
-    ((${#cyg_lines[@]} == ${#dirs[@]})) || continue
-    for root in "${cyg_lines[@]}"; do
-      testing::norm_copy_path root "$root"
-      testing::under_copy_root "$p" "$root" && return 0
-    done
-  done
-  return 1
 }

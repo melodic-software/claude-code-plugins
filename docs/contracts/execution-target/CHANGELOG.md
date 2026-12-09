@@ -1,5 +1,11 @@
 # Changelog for the execution-target convention
 
+## 2.0.3 - 2026-12-08
+
+Clarification. "What protects the file" and "Residual risks" state that the PR pipeline does not
+force this path, without issue or ADR back-references. The policy file, its readers and stage
+placement are unchanged.
+
 ## 2.0.2 - 2026-11-18
 
 The routine-triggers pointer no longer restates the Routines page's events or connector default;

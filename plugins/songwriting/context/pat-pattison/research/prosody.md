@@ -36,7 +36,7 @@ Pat Pattison - *Writing Better Lyrics* (2009), Chapters 18-19; extended via
 (Structural Pentad); Berklee Online "Prosody in Music and Songwriting"
 article (motion controllers, tone-of-voice); patpattison.com
 "Language and Songwriting" (greedy spots in the melody frame);
-American Songwriter "Motion Creates E-Motion" column (4-controller framework).
+American Songwriter "Motion Creates E-Motion" column.
 
 Audited against *Writing Better Lyrics* (2009) Chapters 18-19, and against
 *Essential Guide to Lyric Form and Structure* (1991) Chapters 3 **and 4**, both
@@ -69,7 +69,7 @@ distillations nobody has checked against their originals. Two passages rest on
 those sources alone and stay paraphrased: tone of voice as a stability lever,
 and the third phrasing type. (`tone of voice` is also plugin-authored shorthand
 with 0 corpus hits, see
-[book-references](book-references.md) "Plugin-authored vocabulary".) Where this
+[book-references](book-references.md) "Vocabulary that is not in the four books".) Where this
 file's wording and the 1991 chapter's wording diverge, the divergence is marked
 in place rather than silently reconciled.
 

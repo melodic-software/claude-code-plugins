@@ -110,6 +110,19 @@ zero_out="$(cd "$repo" && bash "$EMIT" --phrase "phrase that matches nothing at 
 assert_exit "zero-match run exits 0" 0 "$zero_rc"
 assert_contains "zero-match instance count" "$zero_out" "Instance hit count: 0"
 
+cat >"$repo/docs/delta.md" <<'EOF'
+Canonical per `naming.md` "Casing" applies here.
+Canonical per naming.md "Casing" applies here too.
+Settings live per `config.yaml` "Keys", which is not a markdown citation.
+EOF
+git -C "$repo" add -A
+git -C "$repo" commit -qm citation-fixture
+cite_out="$(cd "$repo" && bash "$EMIT" --phrase "$phrase")"
+assert_contains "backticked and bare citations both counted" "$cite_out" "Citation pattern hit count: 3"
+assert_contains "backticked citation sampled" "$cite_out" "Citation sample: docs/delta.md:1:"
+assert_contains "bare citation beside it sampled" "$cite_out" "Citation sample: docs/delta.md:2:"
+assert_not_contains "backticked non-markdown path not counted" "$cite_out" "docs/delta.md:3:"
+
 if [[ $FAILED -eq 0 ]]; then
   printf '\nAll %d checks passed.\n' "$CASE"
   exit 0

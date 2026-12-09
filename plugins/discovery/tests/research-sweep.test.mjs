@@ -130,6 +130,22 @@ test('session model unknown (no roles passed): every fan-out stage gets opus', a
   assert.ok(logs.some(l => l.includes('built-in fallbacks')))
 })
 
+test('fetchers run on the retrieval role fan-out variant, sonnet by default', async () => {
+  const bare = await run({ question: 'q' })
+  assert.ok(by(bare.calls, 'fetch:').length > 0)
+  for (const c of by(bare.calls, 'fetch:')) {
+    assert.equal(c.opts.model, 'sonnet', c.opts.label)
+    assert.equal(c.opts.effort, 'medium', c.opts.label)
+  }
+  assert.deepEqual(bare.result.roles.fetch, { model: 'sonnet', effort: 'medium' })
+  const roles = { ...FRONTIER_ROLES, retrieval: { single: { model: 'inherit', effort: 'low' }, fanout: { model: 'opus', effort: 'low' } } }
+  const passed = await run({ question: 'q', roles })
+  for (const c of by(passed.calls, 'fetch:')) {
+    assert.equal(c.opts.model, 'opus', c.opts.label)
+    assert.equal(c.opts.effort, 'low', c.opts.label)
+  }
+})
+
 test('a malformed role variant falls back and is logged', async () => {
   const roles = { verifier: { fanout: { model: 'claude-opus-5-5', effort: 'high' } } }
   const { calls, logs } = await run({ question: 'q', roles })
@@ -475,21 +491,24 @@ test('string args are parsed as JSON', async () => {
   assert.equal(result.question, 'q')
 })
 
-test('a reader may request its origin sitemap to date an undated page, and dated_by reaches consolidation and synthesis', async () => {
+test('a code.claude.com /docs/en/ reader may request the docs sitemap to date an undated page, and dated_by reaches consolidation and synthesis', async () => {
+  const page = 'https://code.claude.com/docs/en/hooks'
+  const sitemap = 'https://code.claude.com/docs/sitemap.xml'
   const reply = (p, o, d) => {
     if (o.label.startsWith('fetch:')) return { output: rawPage(data(p, 'url'), 'text of ' + data(p, 'url')) }
     if (o.label === 'read:1' || o.label === 'read:1:r2') {
       const base = d(p, o)
-      if (!p.includes('last round')) return { ...base, published: 'undated', requests: [{ url: 'https://docs.example/sitemap.xml' }] }
+      if (!p.includes('last round')) return { ...base, published: 'undated', requests: [{ url: sitemap }] }
       return { ...base, published: '2026-09-30', dated_by: 'sitemap-lastmod' }
     }
+    if (o.label === 'consolidate') return { claims: [{ claim: 'A', urls: [page], loadBearing: true }] }
     return d(p, o)
   }
-  const { calls } = await run({ question: 'q' }, { reply })
+  const { calls } = await run({ question: 'q', sources: [page] }, { reply })
   const own = sourceUrl(one(calls, 'read:1').prompt)
-  assert.equal(own, 'https://docs.example/1')
-  assert.ok(by(calls, 'fetch:').some(c => data(c.prompt, 'url') === 'https://docs.example/sitemap.xml'), 'the origin sitemap is fetched for the reader')
-  assert.ok(data(one(calls, 'read:1:r2').prompt, 'slices').some(s => s.url === 'https://docs.example/sitemap.xml'))
+  assert.equal(own, page)
+  assert.ok(by(calls, 'fetch:').some(c => data(c.prompt, 'url') === sitemap), 'the docs sitemap is fetched for the reader')
+  assert.ok(data(one(calls, 'read:1:r2').prompt, 'slices').some(s => s.url === sitemap))
   assert.ok(one(calls, 'read:1').prompt.includes('sitemap-lastmod'), 'the read prompt names the dating methods')
   assert.equal(data(one(calls, 'consolidate').prompt, 'evidence').find(e => e.url === own).dated_by, 'sitemap-lastmod')
   const brief = data(one(calls, 'synthesize').prompt, 'survived').flatMap(c => c.sources)
@@ -506,6 +525,17 @@ test('a code.claude.com /docs/en/ reader may request the docs sitemap, but not o
   const fetched = by(calls, 'fetch:').map(c => data(c.prompt, 'url'))
   assert.ok(fetched.includes('https://code.claude.com/docs/sitemap.xml'))
   assert.ok(!fetched.includes('https://code.claude.com/blog/sitemap.xml'))
+})
+
+test('a reader of a page outside code.claude.com /docs/en/ may not request any sitemap', async () => {
+  const reply = (p, o, d) => (o.label === 'read:1'
+    ? { ...d(p, o), published: 'undated', requests: [{ url: 'https://docs.example/sitemap.xml' }, { url: 'https://code.claude.com/docs/sitemap.xml' }] }
+    : d(p, o))
+  const { calls } = await run({ question: 'q' }, { reply })
+  assert.equal(sourceUrl(one(calls, 'read:1').prompt), 'https://docs.example/1')
+  const fetched = by(calls, 'fetch:').map(c => data(c.prompt, 'url'))
+  assert.ok(!fetched.includes('https://docs.example/sitemap.xml'))
+  assert.ok(!fetched.includes('https://code.claude.com/docs/sitemap.xml'))
 })
 
 test('a dated_by naming a serve-time header is dropped and the source stays undated', async () => {

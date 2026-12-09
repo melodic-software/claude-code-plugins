@@ -161,8 +161,8 @@ it structurally rather than by heuristic:
   that starts writing between two paths cannot be covered by an earlier path's approval.
 
 Two consequences worth stating plainly. First, on Windows and macOS the engine returns
-`execution-platform-unsupported`, so a Windows temp root, where this growth was measured, is a
-manual-lane job under the per-item human prompt, never an engine apply. Second, the honest posture
+`execution-platform-unsupported`, so a Windows temp root goes through the per-tier `handoff-apply`
+Recycle Bin lane and a macOS one through the manual lane, never an engine `apply`. Second, the honest posture
 here is that a temp root is a *low*-confidence target however large it looks: the tier is set by what
 can be proven quiescent, not by how much space would be reclaimed.
 
@@ -626,15 +626,15 @@ remain. The plugin answers with a notice, not a gate: the `UserPromptExpansion` 
 `/disk-hygiene:clean`, and a `PreToolUse` hook on the `Skill` tool for a model load of it, each write a per-session marker (`clean-invoked/<session_id>.launched` under the
 plugin data directory, through the launcher's `--launch-marker`), and on a `SessionStart` whose `source`
 is `resume` the plugin's existing `SessionStart` entry (`hooks/resume-notice.mjs`) finds that marker and
-tells the model to make no delete or overwrite until the user types `/disk-hygiene:clean` again, which
-registers the belt again. It relies on the model following the notice. Both paths are needed: a typed
-command fires `UserPromptExpansion` and skips `PreToolUse`, and a Skill-tool load fires only
-`PreToolUse`. The `Skill` row writes the marker only when `tool_input.skill` names
-`disk-hygiene:clean`, launches nothing else and prints nothing, so it makes no permission decision.
-The marker is written before
-the launcher resolves Python, so an expansion blocked for want of an interpreter still leaves it, and a
-later resume still warns; that errs toward no deletes. The marker is keyed on the session id, so a
-session that starts under a new id gets no notice.
+tells the model, until the user types `/disk-hygiene:clean` again (which registers the belt again), to run no Bash or
+PowerShell delete, recycle, move or overwrite, directly or through a subagent, of any path inside a directory a
+disk-hygiene audit scanned in this session, including through a parent directory, glob or wildcard, whether or not the
+audit list is still visible, and no `hygiene.py` removal (`apply` or `handoff-apply`); Edit and Write, which the belt
+never matched, stay outside it. It relies on the model following the notice. Both paths are needed: a typed command
+fires `UserPromptExpansion` and skips `PreToolUse`, and a Skill-tool load fires only `PreToolUse`. The `Skill` row writes
+the marker only when `tool_input.skill` names `disk-hygiene:clean`, launches nothing else and prints nothing, so it makes
+no permission decision. The marker is written before the launcher resolves Python, so an expansion blocked for want of an
+interpreter still leaves it, and a later resume still warns; that errs toward no deletes. The marker is keyed on the session id, so a session that starts under a new id gets no notice.
 
 - **Pointer**: the probe (runs b, c and e) in
   <https://github.com/melodic-software/claude-code-plugins/issues/5609#issuecomment-6388935329> and
@@ -689,7 +689,7 @@ Even when the switch resolves enabled, the PowerShell lane is a raised bar, not 
 mutation spelling passes it, so the engine's own containment, revalidation, and platform gates remain the
 deletion authority, except inside the [opt-in elevated script](#opt-in-elevation).
 
-**Hook launch form, and what it does and does not bound.** All three registrations use **exec form**:
+**Hook launch form, and what it does and does not bound.** All three guard surfaces use **exec form**:
 the engine gate on `PreToolUse`, its detector on `Stop`, and the skill-frontmatter belt in the clean
 skill's frontmatter. In each, `command` is `node` and `args` names `hooks/exec-bash.mjs`, then
 `hooks/run-python-hook.sh` and that script's arguments. Bare `"command": "bash"` resolves to the WSL

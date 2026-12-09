@@ -47,6 +47,11 @@ themselves. Every skill also works standalone.
   through the skill's reviewer and approval gate. When the Workflow tool is
   absent, `/planning:plan` formulates the single plan as before.
 
+## Agents
+
+- **`planning:panel-worker`** (`agents/panel-worker.md`). Runs each plan-panel stage with
+  Read, Grep and Glob only, on the model the workflow passes or the session's.
+
 ## Works in any repo
 
 - **Reads your conventions, assumes none.** Project rules, naming conventions,

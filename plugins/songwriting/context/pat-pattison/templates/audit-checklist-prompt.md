@@ -17,7 +17,7 @@ skip is fine; silent skips are not.
 
 Confirm scope first:
 
-```
+```text
 What are you pre-locking?
 - [a] A single line
 - [b] A section (verse / chorus / bridge / refrain / TB)
@@ -30,41 +30,44 @@ Or paste what you want audited.
 
 ## Per-line audit walkthrough
 
-For the chosen line, walk through each cluster aloud with the writer:
+For the chosen line, walk through each cluster aloud with the writer. The
+quotes behind each box, and which boxes are Pat's, are in `audit-checklist.md`,
+"Per-line checklist"; a box marked *(habit)* is that file's own addition, not a
+book claim.
 
-```
+```text
 **Line:** "<the line>"
 
 **Stress & meter** (*Essential Guide to Lyric Form and Structure* (1991), Chapter 3; *Songwriting Without Boundaries* (2011), Challenge 4)
-- [ ] Every stressed syllable on a strong beat?
-- [ ] No greedy spots? (unstressed forced to strong beat, or stressed to weak)
+- [ ] Too hot? No stressed syllable in an unstressed position ("greed")?
+- [ ] Too cold? Important positions carry important words, not filler?
 - [ ] "into" handled per ínto rule (*Songwriting Without Boundaries* (2011), Challenge 4)?
 - [ ] Compound words primary-stressed on first syllable?
-- [ ] Gray-area stress flagged, not silently resolved?
-- [ ] Sing-check passed?
+- [ ] *(habit)* Gray-area stress flagged, not silently resolved?
+- [ ] *(habit)* Sing-check passed?
 
 **Rhyme stability** (*Essential Guide to Lyric Form and Structure* (1991), Chapter 4; *Writing Better Lyrics* (2009), Chapter 4; *Essential Guide to Rhyming* (2014), Chapters 4-6), if rhyme position
 - [ ] Identity check: pre-vowel consonants differ?
 - [ ] Stability tier chosen by emotional intent?
 - [ ] No automatic cliche pair?
 - [ ] Family-rhyme partners/companions inversion respected?
-- [ ] Sing-check on rhyme position?
+- [ ] *(habit)* Sing-check on rhyme position?
 
-**Hot spots** (*Essential Guide to Lyric Form and Structure* (1991), Chapter 7)
-- [ ] Section line 1: strong content word at start?
-- [ ] Section last line: title or punchline-grade?
-- [ ] Within phrase: second-most-important at start, most-important at end?
-- [ ] No important content in unimportant grammatical positions?
+**Hot spots** (*Essential Guide to Lyric Form and Structure* (1991), Chapter 7; *Writing Better Lyrics* (2009), Chapter 7)
+- [ ] Section's opening line carries an idea worth the spotlight?
+- [ ] Section's closing line (the trigger position) carries the idea the next section should be read in the light of?
+- [ ] *(habit)* Within phrase: second-most-important at start, most-important at end?
+- [ ] *(habit)* No important content in unimportant grammatical positions?
 
 **POV / address** (*Writing Better Lyrics* (2009), Chapters 10-13)
 - [ ] Speaker consistent with section?
-- [ ] No pronoun bouncing 1st/2nd/3rd?
+- [ ] One of the four points of view chosen on purpose, and any shift deliberate?
 - [ ] Hangman test passed? (direct address not telling "you" what "you" know)
 - [ ] Camera distance matches section role?
 
 **Image specificity** (*Writing Better Lyrics* (2009), Chapters 1-2)
 - [ ] Rusty's-collar image before any telling line?
-- [ ] No generic label substituting for concrete image?
+- [ ] *(habit)* No generic label substituting for concrete image?
 - [ ] At least one sense in play?
 - [ ] Verb doing the work (strong verb > adjective)?
 
@@ -74,10 +77,10 @@ For the chosen line, walk through each cluster aloud with the writer:
 - [ ] No cliche metaphor family unreframed?
 - [ ] If cliche used: is it "friendly" (earned by context)?
 
-**Prosody** (*Writing Better Lyrics* (2009), Chapters 18-21)
+**Prosody** (*Writing Better Lyrics* (2009), Chapters 18-19)
 - [ ] Motion (stable/unstable) supports emotion at this moment?
-- [ ] Structure at line boundary aligns with content tension?
-- [ ] Tone-of-voice stable?
+- [ ] *(habit)* Structure at line boundary aligns with content tension?
+- [ ] *(habit)* Tone-of-voice stable?
 
 Surface the first checkbox that isn't checked. Don't run the whole list to
 the writer at once unless asked.
@@ -87,7 +90,7 @@ the writer at once unless asked.
 
 After running per-line on the section's lines, zoom out:
 
-```
+```text
 **Section:** <type, one of verse / chorus / bridge / refrain / TB>
 
 **Section type diagnosis** (*Essential Guide to Lyric Form and Structure* (1991), Chapter 5)
@@ -115,7 +118,7 @@ After running per-line on the section's lines, zoom out:
 
 ## Pre-lock-title walkthrough
 
-```
+```text
 **Sound**
 - [ ] Stressed vowel identified?
 - [ ] Family rhymes plausible? (internal generation + optional Datamuse)
@@ -137,18 +140,18 @@ After running per-line on the section's lines, zoom out:
 
 ## Pre-lock-form walkthrough
 
-```
+```text
 - [ ] Central section chosen (chorus or refrain)?
 - [ ] Title position decided?
 - [ ] Repetition strategy: chorus repaints? refrain exact?
-- [ ] Bridge present? Fulfills at least one *Essential Guide to Lyric Form and Structure* (1991), Chapter 6 function?
+- [ ] Bridge present? Does it do the three things *Essential Guide to Lyric Form and Structure* (1991), Chapter 6 gives a bridge, together: break the monotony, vary the Song System sizes, let the verse ideas breathe from a new angle?
 - [ ] "Four times is a lot" risk checked (*Writing Better Lyrics* (2009), Chapter 22)?
 - [ ] Verse-job division clear (box model)?
 ```
 
 ## After the walkthrough
 
-```
+```text
 Unresolved items:
 - <item 1>
 - <item 2>

@@ -3,6 +3,18 @@
 All notable changes to the `bash-format` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [5.1.2] - 2026-12-09
+
+### Fixed
+
+- A git-hook check that cannot create its temp directory now says the check did not run and how to fix `TMPDIR`, instead of passing silently.
+
+## [5.1.1] - 2026-12-08
+
+### Fixed
+
+- The setup skill now says ShellCheck falls back to the standards repository's `.shellcheckrc` before its own defaults, and that a clone with the retired `lint-full` entry still runs it at pre-push.
+
 ## [5.1.0] - 2026-12-05
 
 ### Changed

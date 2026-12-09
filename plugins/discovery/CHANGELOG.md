@@ -1,5 +1,46 @@
 # Changelog: discovery plugin
 
+## [4.1.13] - 2026-12-09
+
+### Changed
+
+- The report return contract, the researcher and research verifier agents, and the deep-tier brief keep the 4,096-byte ceiling on a returned message and no longer state a 3,400-byte target.
+
+### Fixed
+
+- The verification level reader labels its invalid-value fallback as the floor for an invalid or unparsable value, not the default.
+
+- The `verification` row in the configuration reference says that an invalid value, a list or map, a key set twice, or a file that does not parse resolves `standard`, as the reader does, not the default or the plugin value.
+
+- `discovery:research-sweep` runs its `docs-fetcher` agents on the retrieval role's fan-out variant (`sonnet` at `medium` when no roles are passed) instead of the worker role's, and the result's `roles` names the `fetch` variant.
+
+## [4.1.12] - 2026-12-08
+
+### Fixed
+
+- The claim-eligibility check now runs, and its allow rules match, as the script path itself instead of `python3 <script>`, the same direct shape as the other acceptance gates, so auto mode keeps the rules.
+
+- The research sweep dates a page by `sitemap-lastmod` only for code.claude.com `/docs/en/` pages, matching the dating table in `artifact-shape.md`; a reader of any other page can no longer request a sitemap.
+
+## [4.1.11] - 2026-12-08
+
+### Changed
+
+- The explore skill's verification record describes the built-in Explore agent as excluding the edit tools (Edit, Write, NotebookEdit) but holding Bash and MCP tools, not as read-only.
+
+## [4.1.10] - 2026-12-08
+
+### Fixed
+
+- The deep-tier research sweep now asks for HIGH confidence only when the eligibility check's three-pool rule allows it and ranks source code and specs as Tier 1 like the research skill does; the skeptic prompt no longer shouts REFUTE.
+- Discovery agents and the research and report contracts now agree: the parent writes the artifact's verification line from the verifier's grade rather than its run verdict, the deep-tier error and ladder wording matches the code, and stale history notes are gone.
+
+## [4.1.9] - 2026-12-08
+
+### Changed
+
+- Sync the bundled standards contract reference with its canonical text.
+
 ## [4.1.8] - 2026-12-06
 
 ### Changed

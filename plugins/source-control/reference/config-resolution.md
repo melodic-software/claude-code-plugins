@@ -8,7 +8,7 @@
 - [Loop-lane keys (`babysit_loop_*`)](#loop-lane-keys-babysit_loop_)
 - [babysit-prs repository-policy keys](#babysit-prs-repository-policy-keys)
 - [Trust and cost settings](#trust-and-cost-settings)
-- [The three layers](#the-three-layers)
+- [The layers](#the-layers)
 - [Merge semantics: per-key override](#merge-semantics-per-key-override)
 - [Drafting vs enforcement](#drafting-vs-enforcement)
 - [Consumer `.gitignore`](#consumer-gitignore)
@@ -19,7 +19,7 @@ surface carries three key families: the tracked commit-subject / PR-title conven
 `/source-control:commit`, `/source-control:pull-request`, and `/source-control:setup`, the
 loop-lane keys, read by `/source-control:babysit-loop`, and the babysit-prs repository-policy keys,
 read by `/source-control:babysit-prs`. Every consumer reads this one document; none bakes its own
-layering rules, and the three layers and per-key merge below govern the first two families. The
+layering rules, and the layers and per-key merge below govern the first two families. The
 repository-policy keys resolve per target repository under their own section.
 
 Implements the tracked-rich-config extensibility contract in
@@ -111,27 +111,17 @@ repository-policy keys (`babysit_merge_method`, `babysit_merge_block_labels`,
   or keyword whole.
 - `branch_issue_pattern`: a drafting key, the POSIX ERE `/source-control:pull-request create` uses
   to parse the work-item reference from the branch name; its LAST capture group holds the
-  reference, an issue number or a tracker key such as `SW2-1234`, e.g. `^[^/]+/([0-9]+)-` for `alice/1234-slug`. The value is the section's first
-  non-blank line, surrounding backticks stripped, or, when that line opens a code fence, the first
-  non-blank line inside the fence. A plain scalar under per-key override;
-  `parse-branch-issue.sh` reads the three layers itself. Every note it prints on stderr names the
-  file and the reason, never the pattern. Parsing rules:
-  - A leading UTF-8 BOM and CRLF line endings are accepted, and so are trailing whitespace and a
-    closing `#` sequence on the heading (`## branch_issue_pattern ##`). Headings inside fenced
-    blocks are ignored.
-  - A layer whose section exists but yields no usable pattern **stops resolution**. The script
-    prints a note containing `resolution stopped` and no issue number, and exits 1. It does not
-    fall back to a lower layer, the userConfig, or the default, because any of those could close
-    the wrong issue; `create` relays the note on the existing no-number path. A higher-precedence
-    layer that already supplied a valid pattern wins, since the lower layer is never read. The stop
-    reasons:
-    - a **near-miss heading**: an H2 outside a fence whose text contains `branch_issue_pattern` in
-      any case but is not the exact heading (`## branch_issue_pattern:`, `## Branch_Issue_Pattern`,
-      `## branch_issue_pattern (ERE)`);
-    - a section with no value before the next H2 or the end of the file;
-    - a first value line that is a heading or an HTML comment (`<!--`);
-    - an empty or unterminated fence;
-    - a pattern that fails validation.
+  reference, an issue number or a tracker key such as `SW2-1234`, e.g. `^[^/]+/([0-9]+)-` for `alice/1234-slug`. The value is the YAML
+  scalar at `branch_issue_pattern`, a plain scalar under per-key override.
+  `parse-branch-issue.sh` reads both layers itself: the personal override first, then the tracked
+  team YAML. Every note it prints on stderr names the file and the reason, never the pattern.
+  Parsing rules:
+  - A layer that does not set the key is skipped. A higher-precedence layer that already supplied
+    a valid pattern wins, since the lower layer is never read.
+  - A layer the shared YAML reader cannot parse, or whose value fails validation, **stops
+    resolution**. The script prints a note containing `resolution stopped` and no issue id, and
+    exits 1. It does not fall back to a lower layer, the userConfig, or the default, because any
+    of those could close the wrong issue; `create` relays the note on the existing no-number path.
 
     This diverges from the config-cascade rule to degrade soft on a malformed layer, and this repo's
     `config-cascade` convention records it as a declared deviation. A userConfig value that fails
@@ -141,8 +131,9 @@ repository-policy keys (`babysit_merge_method`, `babysit_merge_block_labels`,
   before compiling: at most 200 characters, every `{m}`, `{m,}`, or `{m,n}` bound at
   most 16, no quantifier on a group whose body already holds a quantifier (`(a+)+`,
   `([a-z]+-)*`, `(x{0,5}){0,5}`), and no backreference. The deprecated userConfig value goes
-  through the same checks. A pattern with no capture group, or a last capture that is not all
-  digits, yields no issue number. Absent everywhere → the plugin's
+  through the same checks. A pattern with no capture group, or a last capture that is neither all
+  digits nor a tracker key (a letter, then letters, digits or underscores, a hyphen and digits,
+  such as `SW2-1234`), yields no issue id. Absent everywhere → the plugin's
   `branch_issue_pattern` userConfig, then the built-in `<type>/<N>-<slug>` (and
   `routine-issue-<N>`) convention. That userConfig twin is deprecated: it is still read as a
   fallback, with a deprecation note on stderr, until a later minor release removes it, no earlier
@@ -518,10 +509,9 @@ lane with a per-domain `--settings` file. Which keys stay in
 [0039-keep-babysit-identity-keys-in-userconfig-and-move-repository-keys-to-the-cascade.md](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/adr/0039-keep-babysit-identity-keys-in-userconfig-and-move-repository-keys-to-the-cascade.md). Loop keys carry the `babysit_loop_` prefix so the two key
 families sharing one file stay distinguishable.
 
-In the personal YAML a loop key is a YAML key, and in an old markdown location one `## <key>` H2
-per key, exactly like the convention keys above. Every value is a scalar except
-`babysit_loop_trusted_internal_bot_logins`, a closed list like `pr_body_required_sections` (a YAML
-sequence in the team YAML, a bullet list in an H2), so the per-key override semantics below apply
+In the personal YAML a loop key is a YAML key, exactly like the convention keys above. Every value
+is a scalar except `babysit_loop_trusted_internal_bot_logins`, a closed list like
+`pr_body_required_sections` (a YAML sequence), so the per-key override semantics below apply
 unchanged (a closed list is taken whole from its one binding layer, never unioned).
 
 **The team layer of every loop key is the YAML.** Each key in the table below takes its team value
@@ -562,7 +552,7 @@ whose value is empty, non-scalar or unknown.
 | `babysit_loop_grace_window_minutes` | positive integer, the concurrency-safety activity grace window | `30` |
 | `babysit_loop_cycle_budget` | positive integer, cycles per session before the budget-hit stop | none, meaning no per-session budget |
 | `babysit_loop_no_progress_threshold` | positive integer, consecutive no-progress cycles (open PRs in view, none merged, materially changed, or escalated; cycles held by the rate-limits floor are not counted) before the lane raises its stall escalation; it escalates and keeps looping, never stops | `3` |
-| `babysit_loop_trusted_internal_bot_logins` | a YAML sequence (in an H2, a flat bullet list, `- <login>` per line) of exact GitHub App bot logins the repository attests as its own internal automation, the C5 trust test's reviewed internal-bot trust signal; **honored in the team-tracked layer only** ("the C5 trust test's one reviewed widening" below) | none, the empty set: the trust test accepts `OWNER`/`MEMBER` only |
+| `babysit_loop_trusted_internal_bot_logins` | a YAML sequence of exact GitHub App bot logins the repository attests as its own internal automation, the C5 trust test's reviewed internal-bot trust signal; **honored in the team-tracked layer only** ("the C5 trust test's one reviewed widening" below) | none, the empty set: the trust test accepts `OWNER`/`MEMBER` only |
 
 No key, `babysit_loop_merge` included, sets an approval count: how many approving reviews a merge needs comes from the repository
 ruleset's `required_approving_review_count`, which the merge gate reads, and a repository with two
@@ -576,7 +566,7 @@ ladder ([`docs/contracts/loop-lane/README.md`](https://raw.githubusercontent.com
 
 **Precedence: invocation arguments win, except for the two policy-floor keys.** For every loop key
 above but `babysit_loop_merge` and `babysit_loop_trusted_internal_bot_logins`, an invocation
-argument overrides all three layers, as an explicit skill argument outranks stored config everywhere
+argument overrides both layers, as an explicit skill argument outranks stored config everywhere
 in this plugin. `babysit_loop_trusted_internal_bot_logins` is the stricter of the two: it binds from
 the target repository's team-tracked layer **only**. An invocation argument or any other layer
 supplying it, in any direction, is ignored and reported, never merged, never honored (its own
@@ -584,7 +574,7 @@ section below owns the full rule). `babysit_loop_merge` is the other policy-floo
 surface (the consumer-config layering convention's sanctioned policy-floor class, declared here next
 to its key): **raises bind from the team-tracked layer only**. Every increase in *standing* merge
 authority is a reviewable, versioned config change, per the loop-lane convention's "Merge-rung
-raises are seam-only" rule. The user-global layer, the personal override, and an invocation argument may
+raises are seam-only" rule. The personal override and an invocation argument may
 each select a *lower* (safer) rung than the effective team-tracked value, never a higher one; a
 raise supplied by any of them is ignored and reported.
 
@@ -671,7 +661,7 @@ the two, and every rule below is fail-closed:
   checkout's current branch, and a checkout on a bot-authored branch would let the very PR under
   classification supply its own trust grant. Never read this key from any working tree. A trust
   grant is a recorded, reviewable, versioned config change, like every other trust grant on this
-  surface; an appearance in the user-global layer, the personal override, or an invocation argument is
+  surface; an appearance in the personal override or an invocation argument is
   ignored and reported (see the precedence exception above), and a PR branch editing the tracked
   file can never self-grant, because resolution reads no branch but the default.
 - **Unset is the empty set.** Absent, unreadable, or malformed → no trusted internal bots → the
@@ -709,8 +699,8 @@ and the CI and review gate contexts. `/source-control:babysit-prs` resolves them
 **per target repository, on every fleet cycle**, from that repository's tracked
 `docs/conventions/source-control.yaml` on its **default branch**, read through the contents API
 (`gh api repos/<owner>/<repo>/contents/docs/conventions/source-control.yaml`) with no `ref`. It
-never reads the launching checkout's working tree, the user-global layer, or the personal override, so
-the layers of "The three layers" below do not apply to these keys: the repository's default-branch
+never reads the launching checkout's working tree or the personal override, so
+the layers of "The layers" below do not apply to these keys: the repository's default-branch
 YAML is the one repository layer, and the plugin's `userConfig` value (the matching `babysit-prs`
 CLI flag) is a deprecated fallback merged per key as below. In the YAML, a list value is a sequence
 and every other value a scalar, as the schema declares.
@@ -721,7 +711,7 @@ file, so it is an error like any other failure. Any other failure to fetch or pa
 (another HTTP status, a timeout, a YAML the shared reader rejects, a key holding the wrong shape, an
 invalid value) is a repository config error: the merge gate and `request_review` refuse for that repository, and the
 snapshot marks its PRs unclassified with an `errors` entry, never merge-ready. Identity and trust keys stay in
-`userConfig` permanently, and `branch_issue_pattern` resolves through the three layers below. The
+`userConfig` permanently, and `branch_issue_pattern` resolves through the layers below. The
 split and its rationale are in
 [0039-keep-babysit-identity-keys-in-userconfig-and-move-repository-keys-to-the-cascade.md](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/adr/0039-keep-babysit-identity-keys-in-userconfig-and-move-repository-keys-to-the-cascade.md).
 
@@ -790,14 +780,14 @@ value grammar. A CI job that runs these scripts from a checkout writes the value
 the default branch, into a root-owned `managed-settings.d/` drop-in before runner isolation, so a
 pull request's own head never supplies them.
 
-## The three layers
+## The layers
 
 Resolve every read from the repo root: `${CLAUDE_PROJECT_DIR}` when set, otherwise
 `git rev-parse --show-toplevel`. A cwd-relative read from a nested directory finds
 `<subdir>/docs/conventions/source-control.yaml`, misses the repo-root config, and silently degrades.
 
 When that root is `$HOME` or an ancestor of `$HOME`, or is not inside a git working
-tree, team and personal override are **not applicable** (config-cascade #4672): report both with
+tree, team and personal override are **not applicable**: report both with
 that reason and skip both repo layers. `parse-branch-issue.sh`
 skips both layers and prints `team and personal override not applicable: project root is the
 home directory (or an ancestor of it)` or `... project root is not inside a git
@@ -854,12 +844,12 @@ pattern does not use. Conversely, an effective Conventional-Commits pattern with
 any layer resolves to the bundled 11-type list.
 
 `pr_title_pattern` resolving to `Same as \`subject_pattern\`.` expands against the **effective**
-`subject_pattern` after all three layers merge, not against the pattern in its own layer.
+`subject_pattern` after both layers merge, not against the pattern in its own layer.
 
 ## Drafting vs enforcement
 
 This document owns **drafting** resolution: how `/source-control:commit` and `/source-control:pull-request`
-compose a compliant subject/title, reading all three layers with the per-key merge above. A separate
+compose a compliant subject/title, reading both layers with the per-key merge above. A separate
 concern owns **enforcement**: how a zero-dependency guardrails hook decides whether an
 *already-formed* subject/title is allowed. Both read the team values in
 `docs/conventions/source-control.yaml` (enforcement also reads the git-tracked
@@ -896,8 +886,8 @@ never edits it and fails with a recommendation when the personal override is exp
   is personal by contract; a committed one leaks a per-operator deviation into team history. Fix a
   missing ignore rule with the `.gitignore` line, and an already-tracked personal override by untracking it,
   since an ignore rule never applies to a file already in the index.
-- **A layer is malformed** (a non-machine-checkable `subject_pattern`, an unparsable section) →
-  surface the error, name the layer, and resolve as if that layer were absent. Unknown H2 sections
-  are inert. Two exceptions stop instead of falling back: a team YAML the shared reader rejects
-  stops the lookup for that key ([The config files](#the-config-files)), and a malformed
-  `branch_issue_pattern` section stops resolution.
+- **A layer is malformed** (a non-machine-checkable `subject_pattern`, for example) →
+  surface the error, name the layer, and resolve as if that layer were absent. Two exceptions stop
+  instead of falling back: a team YAML the shared reader rejects stops the lookup for that key
+  ([The config files](#the-config-files)), and a `branch_issue_pattern` layer whose YAML cannot be
+  parsed or whose pattern fails validation stops resolution.

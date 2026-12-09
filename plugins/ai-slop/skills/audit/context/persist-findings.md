@@ -61,7 +61,9 @@ the script cannot run (no bash), on a small run, following "What each cell says"
   the excerpt. No rubric reasoning in the cell.
 - **`Action`** states the remediation shape the crosswalk row implies: the reworded sentence for
   style rules (judgment; the fix action owns it), the parameter strip for
-  `rule-utm-params`, the delete-or-source decision for the two IMPORTANT residue rules.
+  `rule-utm-params`, and for the three IMPORTANT residue rules (`rule-knowledge-cutoff-disclaimer`,
+  `rule-llm-citation-artifacts`, `rule-chatbot-artifacts`) the decision to delete the residue,
+  source it, or keep its real content in document register.
 - **Cell-escape** `Finding` and `Action` per the shape's rule (`\|`, newlines to spaces). The
   detector's excerpts already replace `|` with `/`, but the composed cells must be re-checked.
 - **`Tier`** is looked up from the rule's crosswalk row, then mapped to the consuming project's

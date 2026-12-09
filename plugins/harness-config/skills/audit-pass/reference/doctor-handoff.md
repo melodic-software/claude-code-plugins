@@ -17,7 +17,8 @@ the operator's behalf.
 **The handoff is therefore an operator instruction.** The pass finishes its own phases, then tells
 the operator to run `/doctor` themselves. Nothing in this pass invokes it, waits on it, or drives it.
 `/doctor prompt-audit` is handed off the same way, as an operator-run instruction-file audit this
-pass never dispatches.
+pass never dispatches, and only when the bundled `claude-api` skill also resolves
+([gate](../../audit-instructions/reference/native-doctor.md)).
 
 - **Pointer**: for its scope, write posture and version floor, see
   <https://code.claude.com/docs/en/memory#audit-your-instruction-files>.

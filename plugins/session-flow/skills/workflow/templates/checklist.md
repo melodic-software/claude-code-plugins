@@ -7,8 +7,8 @@ and `/session-flow:retro` analysis.
 
 ## Stages
 
-- [ ] 1. Interview: goal, constraints, acceptance criteria locked in the Brief (SKIP when intent
-  is already crisp from the user's request)
+- [ ] 1. Interview: goal, constraints, acceptance criteria locked in the Brief (SKIP only when
+  the task's row in `/session-flow:workflow`'s Task kinds table skips it)
 - [ ] 2. Explore (conditional): the code each open question turns on read → findings noted
 - [ ] 3. Research (conditional): the claims the work depends on verified against current
   authoritative sources
@@ -36,7 +36,7 @@ and `/session-flow:retro` analysis.
 ## Skip criteria
 
 A stage may be SKIPPED with explicit justification recorded next to its box. Typical skips: stage 1
-when intent is already crisp; stages 2, 3, 4 and 7 when their triggers do not hold; stage 9 for
+as above; stages 2, 3, 4 and 7 when their triggers do not hold; stage 9 for
 doc-only changes with no behavior delta. On the full path, never skip stages 5, 6, 10, or 11 for code changes; stage
 5 on work with no design question is its recorded early exit, not a skip.
 

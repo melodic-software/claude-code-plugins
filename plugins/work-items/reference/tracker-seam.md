@@ -57,8 +57,7 @@ routes rather than halting unconditionally.
   plugin install is incomplete: stop and surface that the plugin must be reinstalled or repaired,
   rather than improvising provider commands. `/work-items:setup` binds the provider and configures the
   recurring schedule and label remaps but does not create the seam.
-- **The provider binding** (the `tracker` key of `<home>/work-items.yaml`, else the legacy
-  repo-root JSON binding `/work-items:setup` writes). Unlike the two above, a missing binding has a legitimate recovery path, so it is
+- **The provider binding** (the `tracker` key of `<home>/work-items.yaml`). Unlike the two above, a missing binding has a legitimate recovery path, so it is
   **loud and actionable, never a silent default and never a raw mid-flow `exit 3`**, but it does not halt the
   invocation unconditionally:
   - **Seam coordination verbs** (`create-item`, `get-item`, `claim`, `renew-lease`, `release`, `reclaim`,
@@ -188,15 +187,14 @@ from the tracker binding's `config.role_labels` (defaults `agent-ready` / `needs
 | Area | `area:` | repo-specific | the consuming repo's architecture surface, see [`${CLAUDE_PLUGIN_ROOT}/reference/label-taxonomy.md`](${CLAUDE_PLUGIN_ROOT}/reference/label-taxonomy.md) |
 | Category | `category:` | repo-specific | the consuming repo's domain categorization, see [`${CLAUDE_PLUGIN_ROOT}/reference/label-taxonomy.md`](${CLAUDE_PLUGIN_ROOT}/reference/label-taxonomy.md) |
 | Ecosystem | `ecosystem:` | repo-specific | the consuming repo's language/toolchain mix, see [`${CLAUDE_PLUGIN_ROOT}/reference/label-taxonomy.md`](${CLAUDE_PLUGIN_ROOT}/reference/label-taxonomy.md) |
-| Cadence | `cadence:` | repo-specific | e.g. `cadence:weekly`, `cadence:monthly`, members from the live set |
+| Cadence | `cadence:` | universal | recurrence period for maintenance items, members from the live set |
 | Work class | `work-class:` | universal | C1–C4 work-class record no work-items skill stamps or reads; C5 is `provenance: untrusted`; members in [`${CLAUDE_PLUGIN_ROOT}/reference/work-class-labels.md`](${CLAUDE_PLUGIN_ROOT}/reference/work-class-labels.md) |
 | Capability tier | `capability-tier:` | universal | frontier quota-guard tier, canonical members and migration in [`${CLAUDE_PLUGIN_ROOT}/reference/capability-tier-labels.md`](${CLAUDE_PLUGIN_ROOT}/reference/capability-tier-labels.md); absent = general tier |
 
 ## Role-label resolution is an action-entry invariant
 
 At the start of every action that queries, creates, or filters items by a canonical role, read
-the binding the seam resolves (the `tracker` mapping of `<home>/work-items.yaml`, else the legacy
-repo-root JSON binding) and resolve each role the action uses from `config.role_labels`; an absent
+the binding the seam resolves (the `tracker` mapping of `<home>/work-items.yaml`) and resolve each role the action uses from `config.role_labels`; an absent
 file or absent entry falls back to the documented default silently (setup omits default entries on
 purpose). Keep
 those resolved strings for that invocation and
@@ -227,7 +225,7 @@ never restate it. Verb forms are in `${CLAUDE_PLUGIN_ROOT}/tools/work-item-track
    A hold label holds nothing on field storage; to hold an item, set its Work status. Those states
    are Work status option names and take no `config.role_labels` remap. On `labels` storage the
    human-gated role label (resolved as in "Role-label resolution is an action-entry invariant"
-   above) or a `WIT_HOLD_STATE_LABELS` label holds it.
+   above) or a `hold_labels` label holds it.
 5. **Who set the value.** Decision readers (the autonomous frontier, the work-loop's drain-terminal
    test) take setter trust from `get-statuses`, which counts only trusted setters when the binding
    configures it (GitHub: `${CLAUDE_PLUGIN_ROOT}/tools/work-item-tracker/adapters/github/README.md`
@@ -277,7 +275,7 @@ periodic check.
 
 ## Memory-tier writes
 
-Memory-tier writes (checklists, ad-hoc notes such as an unfiled item draft) go to `<memory_dir>/<slug>/`:
+Memory-tier writes (ad-hoc notes such as an unfiled item draft) go to `<memory_dir>/<slug>/`:
 `<memory_dir>` is `.work/` unless the project's instructions declare another root, and it is never
 committed. `<slug>` is the topic: the explicit argument, else the Brief or PRD topic, else the current
 branch name, kebab-case `[a-z0-9-]`, at most 40 characters. On the session's first memory-tier write,
@@ -349,7 +347,7 @@ operations reference. For GitHub, that is
   `.github/recurring-schedule.json`. It's version-controlled and shared. The consuming repo's
   recurring-issues automation reads it; the `/work-items:track recheck` action updates it.
 - **Multi-turn shared artifacts: re-read from disk, then append.** Immediately before writing any
-  shared artifact that outlives a single turn (the recurring schedule, the checklist ledger, an
+  shared artifact that outlives a single turn (the recurring schedule or an
   out-of-scope concept file), re-read it from disk, because another session may have written since it was
   last in context, and append or merge into what's there rather than rewriting the whole file from
   memory.

@@ -1,6 +1,6 @@
 import type { EngineInterface } from 'claude-code'
 
-import { DEFAULT_STATE, type State, type Titles } from '../scene/lib.ts'
+import { DEFAULT_STATE, type State, type Titles } from '../scene/lib.js'
 
 /** The key the bedroom's settings are stored under in the themes plugin's store, named for the theme so another theme's cannot collide. */
 export const STORE_KEY = 'bedroom:saved'

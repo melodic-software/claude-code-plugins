@@ -88,8 +88,7 @@ wall time: process spawn is most expensive there, and the fleet's reference meas
 disk-hygiene engine gate) measures ≈ 5.9 s parallel wall and the per-Write set (two formatters +
 three guardrails verifiers) ≈ 1.9 s. #1809's single-writer change removes per-Write work only in
 repos without a markdownlint config; in an opted-in repo the per-Write set is unchanged (spelling
-then scanned each edit; it now reports at commit time), so these figures remain the reference accounting until
-re-measured.
+then scanned each edit; it now reports at commit time). The next section's figures replace these as the reference.
 
 ## Reference figures (2026-09-02, after the hook-performance program)
 
@@ -148,8 +147,8 @@ Every shipped hook row, except the shell-form rows named under "Scope", is exec 
   carries `args` and `"command": "node"`. Option gates
   that used to be shell tests are launcher flags (`--require-true`, `--run-if-unset-or-true`).
   Another flag skips the bash start on a row whose script would exit at once:
-  `--skip-unless-stdin-contains TEXT` buffers stdin and skips a payload without TEXT (the testing
-  `Bash` row). It is advisory-only and must never gate a blocking
+  `--skip-unless-stdin-contains TEXT` buffers stdin and skips a payload without TEXT (the
+  disk-hygiene `Skill` row and the session-flow `UserPromptSubmit` rows). It is advisory-only and must never gate a blocking
   guard row: a stdin stall past the idle bound exits 0 without running the script, so a guard
   behind it would fail open. The flag list is under
   [The `exec-bash.mjs` launcher](#the-exec-bashmjs-launcher). Two
@@ -173,9 +172,9 @@ Every shipped hook row, except the shell-form rows named under "Scope", is exec 
   [Which rows set `onFailure: "block"`](#which-rows-set-onfailure-block)). With node present and bash
   unresolvable, the launcher exits 1: a non-blocking hook error and not a guard block, and the guard
   script does not run ([The `exec-bash.mjs` launcher](#the-exec-bashmjs-launcher)).
-- **Scope.** These rows stay shell form: the fleet's one `SessionStart` node-notice row and the `hook-failure-audit` Stop row, both in `harness-ops`, so they can report a missing `node` (the [prerequisites convention](../prerequisites/README.md#hook-notices)); harness-ops' `refresh-sink-launcher.sh` row; and every row that starts its script through `lib/node-or-skip.sh` (`git grep -n 'node-or-skip.sh' -- 'plugins/*/hooks/hooks.json'` lists them).
+- **Scope.** These rows stay shell form: the fleet's one `SessionStart` node-notice row and the `hook-failure-audit` Stop row, both in `plugin-diagnostics`, so they can report a missing `node` (the [prerequisites convention](../prerequisites/README.md#hook-notices)); and every row that starts its script through `lib/node-or-skip.sh` (`git grep -n 'node-or-skip.sh' -- 'plugins/*/hooks/hooks.json'` lists them).
   Neither check script inspects a shell-form row; `scripts/node-notice-rows.test.sh` pins the node-notice
-  row (and the matcher that skips it on compaction) and the hook test of `harness-ops` pins its Stop row, so a sweep back to `node` fails them. A plugin hook config carries no
+  row (and the matcher that skips it on compaction) and the hook test of `plugin-diagnostics` pins its Stop row, so a sweep back to `node` fails them. A plugin hook config carries no
   `${user_config.*}` token (the [philosophy Hooks row](../../plugin-philosophy.md#component-stances)),
   so no `userConfig` rule requires exec form and exec form fleet-wide is this sweep's choice.
 - **Measurement.** The reference figures above (Windows, 2026-07-31 and 2026-09-02) were taken before
@@ -322,7 +321,7 @@ them, and `plugins/guardrails/hooks/onfailure-rows.test.sh` fails when a row gai
 The docs-fetcher, registry-fetcher and drift-checker gates match every `Bash` or `WebFetch` call in every session,
 and outside their agent they allow every call. With `block`, a gate that cannot start or times out
 (10 s) denies the main thread's call too. A host with no `node` loses its guardrails `Bash` the
-same way. With harness-ops enabled, its `SessionStart` node notice says `node` is missing and names
+same way. With plugin-diagnostics enabled, its `SessionStart` node notice says `node` is missing and names
 `/harness-ops:prerequisites`. That skill's own `Bash` call is denied too, and the denial names the missing
 `node`.
 
@@ -332,7 +331,7 @@ These rows do not set `block`:
 | --- | --- |
 | Every `SessionStart` row, the shell-form node-notice row included | `SessionStart` cannot block: exit 2 only shows stderr to the user, so the key changes nothing. The node-notice row has to stay a notice so that it can report a missing `node` |
 | `Stop` rows, such as disk-hygiene's guard-launch monitor, autonomy's lane-stop gate and toolchain's `enforce` result gate, and rows with `async` or `asyncRewake`, such as the go-format and powershell-format end-of-turn checks, and plugin-diagnostics' hook-failure audit | The hooks page lists `Stop`, `SubagentStop`, `TaskCompleted`, `TeammateIdle` and background hooks as ignoring the key |
-| Advisory rows: guardrails `Workflow`, discovery's `PostToolUse` `WebFetch` truncation note, disk-hygiene's `PreToolUse` `Skill` marker row, and disk-hygiene's `UserPromptExpansion` engine-context row | These rows judge nothing. With `block`, a row that only adds context or writes a marker would deny the call or expansion it was meant to annotate. The `Skill` row matches every Skill call. The engine-context row hands the skill its interpreter, and the `hygiene.py` rows above deny the engine call |
+| Advisory rows: guardrails `Workflow`, discovery's `PostToolUse` `WebFetch` truncation note, session-flow's `PreToolUse` `Agent` brief check, disk-hygiene's `PreToolUse` `Skill` marker row, and disk-hygiene's `UserPromptExpansion` engine-context row | These rows judge nothing. With `block`, a row that only adds context or writes a marker would deny the call or expansion it was meant to annotate. The `Agent` row matches every Agent call and the `Skill` row every Skill call. The engine-context row hands the skill its interpreter, and the `hygiene.py` rows above deny the engine call |
 | guardrails `PreToolUse` `Monitor`, the PR-poller row | It guards the GitHub API budget, not a security boundary, and the guard fails open by design. With `block`, a launch failure would deny every Monitor call |
 | disk-hygiene `PreToolUse` `PowerShell(*python*$*)` and `PowerShell(*& $*)` | These rows match commands that do not name the engine. With no Python, the launcher lets such a call go ahead with a notice, because denying every `& $` call on a host without Python stops work. `block` would deny them on every launch failure |
 | The `disk-hygiene:clean` skill-frontmatter belt | It is not a `hooks.json` row, and no probe has run a skill-frontmatter hook with the key set |

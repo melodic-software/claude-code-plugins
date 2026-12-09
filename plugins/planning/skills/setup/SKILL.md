@@ -28,7 +28,7 @@ an update rather than overwriting blind.
 
 ## `check` (read-only)
 
-Report a PASS/FAIL/INFO table with one remediation line per FAIL. Modify nothing, and do not run a
+Report a PASS/WARN/INFO table with one remediation line per WARN. Modify nothing, and do not run a
 planning stage. Those are the pipeline skills.
 
 1. **Standards index**. The index presence test at the resolved `<standards_dir>/README.md`

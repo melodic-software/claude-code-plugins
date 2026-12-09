@@ -3,6 +3,24 @@
 All notable changes to the `harness-memory` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.8.0] - 2026-12-08
+
+### Added
+
+- `/harness-memory:audit` reports two deterministic FAIL findings from the new `scripts/rule-frontmatter-check.sh`: RF1, a `.claude/rules/` file scoped with `globs`, `applyTo`, `alwaysApply` or `path` and no `paths`, and RF2, rule front matter that does not parse. Claude Code loads either rule in every session. Each finding names the file and line, carries the file's provenance, and rewrites nothing. `audit-spine.sh` runs the check, counts it in its header, and emits both findings in its `--json` envelope.
+
+## [2.7.2] - 2026-12-08
+
+### Fixed
+
+- The audit's official-guidance record now names the `@claude` PR mention instead of a nonexistent `@.claude` tag, and the update workflow now points to the M1 check for the MEMORY.md load limits instead of repeating the figures.
+
+## [2.7.1] - 2026-12-07
+
+### Fixed
+
+- Add fenced-code language identifiers (MD040) and replace emphasis-as-heading lines (MD036) across plugin markdown so standards can re-enable MD025, MD036, and MD040.
+
 ## [2.7.0] - 2026-12-05
 
 ### Added

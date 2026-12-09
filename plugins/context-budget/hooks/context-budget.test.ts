@@ -43,13 +43,16 @@ const breakdown = (threshold: boolean, skills?: number) => ({
   apiUsage: null,
 })
 
-const world = (on: any, usage: Usage = 'breakdown', held?: { call: number; until: Promise<void> }) => {
+const world = (on: any, usage: Usage = 'breakdown', held?: { call: number; until: Promise<void>; reached?: () => void }) => {
   const w = { open: [] as string[], registered: [] as unknown[], usageCalls: 0, toasts: [] as string[], surfaces: ['terminal'] }
   on('session.surfaces', () => ({ value: w.surfaces }))
   on('session.usage', async ($: unknown, e: { breakdown?: string }) => {
     w.usageCalls += 1
     const older = held?.call === w.usageCalls
-    if (older) await held?.until
+    if (older) {
+      held?.reached?.()
+      await held?.until
+    }
     if (usage === 'rejected' || (usage === 'breakdown-rejected' && e.breakdown !== undefined)) return { deny: 'usage unavailable' }
     const context = usage === 'empty' ? { window: 1_000_000 } : { window: 1_000_000, tokens: 88_000, percent: 9 }
     const plain = usage === 'no-breakdown' || e.breakdown === undefined
@@ -438,9 +441,11 @@ for (const reason of ['clear', 'resume'] as const) {
 
 test('band: a refresh in flight when the session ends writes nothing', { options: { live_display: 'band' } }, async ($, on) => {
   let release = () => {}
-  const w = world(on, 'breakdown', { call: 1, until: new Promise<void>(resolve => (release = resolve)) })
+  let reached = () => {}
+  const held = new Promise<void>(resolve => (reached = resolve))
+  world(on, 'breakdown', { call: 1, until: new Promise<void>(resolve => (release = resolve)), reached })
   const inFlight = measure($)
-  while (w.usageCalls === 0) await new Promise(resolve => setTimeout(resolve, 1))
+  await held
   await $.session.end({ reason: 'clear', sessionId: 's1' } as any)
   release()
   await inFlight

@@ -23,7 +23,7 @@ Tick only after verification evidence. Criteria SSOT: `quality-gates.md` (the `/
 - [ ] **0b.2** Companion URL(s) deep-fetched. Verify: full page per URL by the fetch-route rungs (`companion-primary-sources.md`); not surface skim
 - [ ] **0b.3** Section fan-out complete. Verify: `source/companion-digest/<section-slug>.md` for every row in brief
 - [ ] **0b.4** Hub digest written. Verify: `source/companion-digest/README.md` links all section shards
-- [ ] **0b.5** `mark-phase <slice-dir> companion` only after 0b.1–0b.4. Verify: `watch.json`; run before Phase 1 on fresh watch
+- [ ] **0b.5** `mark-phase <slice-dir> companion` only after 0b.1–0b.4, once Phase 1 has written `watch.json`; on a fresh watch, 0b.1–0b.4 still run before Phase 1. Verify: `watch.json`
 
 ## Phase 1: CLI bootstrap
 
@@ -117,6 +117,6 @@ Tick only after verification evidence. Criteria SSOT: `quality-gates.md` (the `/
 
 *Evidence citations (command outputs, paths, subagent IDs) for ticks:*
 
-```
+```text
 (paste verification evidence as you tick)
 ```

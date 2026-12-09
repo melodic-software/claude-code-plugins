@@ -22,7 +22,7 @@
       "reason": "Legacy >500L workflow pending #20855."
     },
     ".github/workflows/pr-require-checks.yml": {
-      "maxLines": 3480,
+      "maxLines": 3479,
       "reason": "Legacy >500L workflow pending #20855."
     },
     ".github/workflows/pr-run-plugin-evals-leg.yml": {
@@ -30,7 +30,7 @@
       "reason": "Legacy >500L workflow pending #20855."
     },
     ".github/workflows/pr-run-plugin-evals.yml": {
-      "maxLines": 898,
+      "maxLines": 735,
       "reason": "Legacy >500L workflow pending #20855."
     },
     ".github/workflows/pr-test-platforms.yml": {

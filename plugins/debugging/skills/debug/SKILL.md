@@ -400,8 +400,9 @@ session misbehaving) rather than the user's code, offer it to the person.
 **Native suggestions** are on unless `native_suggestions` resolves `off`: a personal `<home>/debugging.local.yaml` value wins over the team `<home>/debugging.yaml` value (`<home>` resolved, and both files skipped, as for `always_on_signal` in Phase 6), which wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset); with none set they are on. A value other than `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. When off, skip the offer below and write nothing in its place, not even a note that it was skipped or why.
 
 If /debug is available in your session (gate basis: `disableBundledSkills` or a `skillOverrides`
-entry can hide it; records in [reference/native-debug.md](reference/native-debug.md)) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), you can run
-it instead of or alongside this skill. Make the offer at Phase 1, before building a loop against the
+entry can hide it; records in [reference/native-debug.md](reference/native-debug.md)) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), offer
+it to the person as a command they can run instead of or alongside this skill. Make the offer at
+Phase 1, before building a loop against the
 application. When the caller passes `--unattended`, omit the offer, write `Withheld suggestion (unattended): /debug` in the output, and do not ask; without that flag it asks.
 
 **Mutation gate.** `debug` changes the session's logging (row above). This skill never runs it

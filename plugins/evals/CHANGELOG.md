@@ -1,5 +1,25 @@
 # Changelog: evals
 
+## [0.31.11] - 2026-12-09
+
+### Fixed
+
+- count denials no grader reads in CI's compare and suite passes
+
+## [0.31.10] - 2026-12-09
+
+### Fixed
+
+- `plugin-eval`'s decision run no longer has the tested model judge itself: when the model under test resolves to the model `--judge-model opus` names, the run uses a different, calibrated `--judge-model`.
+
+- run-validity marks each run that ends on its turn cap as "capped at max turns" and counts those runs in the `check run errors` FAIL summary; the verdict is unchanged.
+
+## [0.31.9] - 2026-12-08
+
+### Fixed
+
+- The `methodology` description names `claude-api` as a bundled skill, the provenance class the native-references contract requires in a native-surface gate.
+
 ## [0.31.8] - 2026-12-06
 
 ### Changed

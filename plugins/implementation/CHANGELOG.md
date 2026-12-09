@@ -3,6 +3,31 @@
 All notable changes to the `implementation` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.1.7] - 2026-12-09
+
+### Changed
+
+- `/implementation:implement-dispatch` names the `testing-hooks` plugin as the home of the `test_guards_enabled` option it recommends for an unattended run.
+
+## [1.1.6] - 2026-12-09
+
+### Changed
+
+- The report return contract keeps the 4,096-byte ceiling on a returned message and no longer states a 3,400-byte target.
+
+### Fixed
+
+- The verification level reader labels its invalid-value fallback as the floor for an invalid or unparsable value, not the default.
+
+- The `verification` row in the configuration reference says that an invalid value, a list or map, a key set twice, or a file that does not parse resolves `standard`, as the reader does, not the default or the plugin value.
+
+## [1.1.5] - 2026-12-08
+
+### Fixed
+
+- The implement skill's refactor and phase-review notes now point at the passages that actually hold the `refactor_compat` placeholder and the `Review:` tag table.
+- The shipped `report` return-contract copy now has the parent write the artifact's verification line from the verifier's grade rather than its run verdict.
+
 ## [1.1.4] - 2026-12-05
 
 ### Fixed

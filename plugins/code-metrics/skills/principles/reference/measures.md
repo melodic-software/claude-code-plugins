@@ -107,7 +107,7 @@ duplication percentage is only comparable against another run with the same floo
 sanctioned-replication registry is dropped from the debt total and listed under `excluded[]` with
 the registry line that sanctioned it. That is a fact about the target repository, derived from a
 file the repository maintains. Suppression, by contrast, is an operator judgment recorded against a
-finding, and this plugin emits no findings, so it has no suppression surface.
+finding, and no measure in this plugin emits a finding, so duplication has no suppression surface.
 
 ## Coverage, per file and per function
 
@@ -176,8 +176,9 @@ comparable to a ratio. No standard and no CWE anchors any of this; see [threshol
 - **Start-line-only collectors cost the CRAP join.** `shellmetrics`, `gocyclo`, `gocognit`, and the
   ESLint rules report where a function starts and not where it ends. Without an end line there is no
   range to join coverage against, so that language's CRAP row is `not-applicable` with the reason stated
-  rather than a silent null. `lizard` and `radon` report both lines, and coverage.py and Go cover
-  profiles carry their own regions.
+  rather than a silent null. `lizard` and `radon` report both lines, and coverage.py JSON
+  `functions`, Cobertura `method` elements and lcov function records that carry an end line hold
+  their own regions; a Go cover profile names no function and carries none.
 
 Which tool is tried in which order per language is data, not prose:
 `<plugin-root>/scripts/collector-ladder.tsv`, with the per-tool stamps in

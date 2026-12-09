@@ -10,6 +10,7 @@ plugins:
   - overengineering@melodic-software
   - performance@melodic-software
   - review@melodic-software
+  - testing-hooks@melodic-software
   - testing@melodic-software
   - toolchain@melodic-software
   - verification@melodic-software

@@ -1,6 +1,7 @@
-import { U, f, pts, unit, type Part, type State, DEFAULT_STATE } from '../lib.ts'
+import { U, f, pts, unit, type Part, type State, DEFAULT_STATE } from '../lib.js'
 
 type Pt = [number, number]
+type Quad = [Pt, Pt, Pt, Pt]
 type Stop = [number, string, number?]
 
 const D = 144
@@ -27,7 +28,7 @@ const ell = (cx: number, cy: number, rx: number, ry: number, fill: string, x = '
 const op = (o: number): string => ` opacity="${n(+o.toFixed(2))}"`
 const use = (id: string, fill: string, x = ''): string => `<use href="#desk-${id}" fill="${fill}"${x}/>`
 
-function box(x0: number, x1: number, s: number, h: number, depth: number) {
+function box(x0: number, x1: number, s: number, h: number, depth: number): { yb: number; yt: number; front: Quad; top: Quad; side: Quad } {
   const yb = deskY(s)
   const yt = yb - h * U * s
   const s2 = sBack(s, depth)
@@ -37,9 +38,9 @@ function box(x0: number, x1: number, s: number, h: number, depth: number) {
   return {
     yb,
     yt,
-    front: [[x0, yt], [x1, yt], [x1, yb], [x0, yb]] as Pt[],
-    top: [[x0, yt], [x1, yt], tr, tl] as Pt[],
-    side: [[x1, yt], tr, br, [x1, yb]] as Pt[],
+    front: [[x0, yt], [x1, yt], [x1, yb], [x0, yb]],
+    top: [[x0, yt], [x1, yt], tr, tl],
+    side: [[x1, yt], tr, br, [x1, yb]],
   }
 }
 
@@ -60,7 +61,7 @@ function A(x: number, y: number, z: number): string {
   const o = T(x, y, z)
   const p = T(x + 10, y, z)
   const q = T(x, y + 10, z)
-  const m = [(p[0] - o[0]) / 10, (p[1] - o[1]) / 10, (q[0] - o[0]) / 10, (q[1] - o[1]) / 10]
+  const m = [(p[0] - o[0]) / 10, (p[1] - o[1]) / 10, (q[0] - o[0]) / 10, (q[1] - o[1]) / 10] as const
   return ` transform="matrix(${m.map((v) => +v.toFixed(4)).join(' ')} ${f(o[0] - m[0] * x - m[2] * y)} ${f(o[1] - m[1] * x - m[3] * y)})"`
 }
 
@@ -167,7 +168,7 @@ export function part(state: State = DEFAULT_STATE): Part {
     `<path id="desk-cb" d="${tp('M336 601C336 585 349 576.5 370 575C396 573 462 573 488 575C509 576.5 523 585 523 601L522 631C521 652 517 668 517 684C517 702 520 718 519 729C518 741 507 747.5 492 748L366 748C351 747.5 340 741 339 729C338 718 341 702 341 684C341 668 337 652 336 631Z')}"/>` +
     `<path id="desk-cu" d="M336 774C335 766 342 763 352 763L506 763C517 763 523 767 522 775L521 789C520 797 512 801 500 801L350 801C338 801 336 797 336 790Z"/>`
   let sg = ''
-  for (const [z, o] of [[1.2, 1], [2.4, 0.5], [3.5, 0.2]]) {
+  for (const [z, o] of [[1.2, 1], [2.4, 0.5], [3.5, 0.2]] as const) {
     const a = T(523, 660, 0)
     const b = T(523, 660, z)
     sg += `<use href="#desk-cb" transform="translate(${f(b[0] - a[0])} ${f(b[1] - a[1])})"${o < 1 ? op(o) : ''}/>`

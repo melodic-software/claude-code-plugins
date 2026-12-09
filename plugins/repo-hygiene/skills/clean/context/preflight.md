@@ -32,7 +32,7 @@ Pass the repositories about to be cleaned as ROOTs. With no ROOT the scope is th
 
 ## Report format when risks fire
 
-```
+```markdown
 ## Pre-flight: runtime risks detected
 
 **Active runtimes:**

@@ -18,7 +18,7 @@ Read the project's domain glossary, if it keeps one: invoke `/domain-driven-desi
 
 Also read the architecture decision records in the area being examined ("Recorded decisions").
 
-Walk the codebase through the Agent tool (`subagent_type=Explore`, or any read-only exploration subagent available). Brief each scan subagent with the canonical template in [../research/deepening/scan-briefing.md](../research/deepening/scan-briefing.md): vocabulary primer, friction checklist, dependency categories, the two badge-acceptance heuristics, and the per-candidate return schema. Briefing from it keeps scan quality from varying run-to-run and calibrates confidence against the heuristics at scan time, not leaving it to Phase 2. The scan follows what it finds rather than a fixed route, and records friction wherever it shows up:
+Walk the codebase through the Agent tool (`subagent_type=Explore`, which excludes the edit tools but holds Bash per its live tool list in [built-in subagents](https://code.claude.com/docs/en/sub-agents#built-in-subagents), or any other exploration subagent available). Brief each scan subagent with the canonical template in [../research/deepening/scan-briefing.md](../research/deepening/scan-briefing.md): vocabulary primer, friction checklist, dependency categories, the two badge-acceptance heuristics, and the per-candidate return schema. Briefing from it keeps scan quality from varying run-to-run and calibrates confidence against the heuristics at scan time, not leaving it to Phase 2. The scan follows what it finds rather than a fixed route, and records friction wherever it shows up:
 
 - Code with no tests, or code whose current **interface** makes it hard to test.
 - Modules that are **shallow**: the interface asks almost as much of a caller as the implementation does.
@@ -131,7 +131,7 @@ Side effects inline as decisions crystallize:
 - **New concept or sharpened term?** Invoke `/domain-driven-design:ubiquitous-language curate` via the Skill tool immediately
   when that skill is available in the current session; it owns active glossary maintenance and
   known-context routing.
-  Otherwise preserve the existing fallback: update a consumer-declared ubiquitous-language glossary
+  Otherwise update a consumer-declared ubiquitous-language glossary
   in its own shape. If no convention exists, offer discovery-first lazy creation without prescribing
   a filename.
 - **User rejects a candidate with a substantive reason?** Offer to record it as an architecture decision, but only when the reason would help a future explorer avoid re-suggesting it.

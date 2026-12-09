@@ -239,7 +239,7 @@ jobs:
               exit 1
             fi
           done
-          title_re="^Post-merge revert( of #[1-9][0-9]*(, #[1-9][0-9]*)*)? at ${RUN_SHA:0:12}: unattended merging demoted\$"
+          title_re="^Restore unattended merging after revert( of #[1-9][0-9]*(, #[1-9][0-9]*)*)? at ${RUN_SHA:0:12}\$"
           if ((${#commits[@]} == 0)) || [[ ! "$REVERT_TITLE" =~ $title_re ||
               "${REVERT_BODY%%$'\n'*}" != "<!-- babysit-merge-demotion sha=$RUN_SHA signal=revert -->" ]]; then
             echo "::error::the file-demotion-issue job handed over no well-formed revert record for ${RUN_SHA:0:12}"
@@ -275,7 +275,7 @@ jobs:
             echo "every revert commit at ${RUN_SHA:0:12} is already listed on a revert record: nothing to file"
             exit 0
           fi
-          filed="$(gh api -X POST "repos/$GITHUB_REPOSITORY/issues" -f type=Bug \
+          filed="$(gh api -X POST "repos/$GITHUB_REPOSITORY/issues" -f type=Bug -f 'labels[]=recurring' \
             -f title="$REVERT_TITLE" -f body="$REVERT_BODY" --jq '"\(.number) \(.type.name // "")"')" || filed=''
           record="${filed%% *}"
           if [[ ! "$record" =~ ^[1-9][0-9]*$ ]]; then
@@ -286,7 +286,9 @@ jobs:
           if [[ "${filed#* }" != Bug ]]; then
             echo "::warning::revert record #$record came back without Issue Type Bug"
           fi
-          if ! jq -n '{issue_field_values: [{field_id: 48484079, value: "needs-human"}, {field_id: 49622037, value: "critical"}]}' |
+          work_status_field_id=48484079 # magic-id: allow GitHub Work status issue field ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
+          priority_field_id=49622037 # magic-id: allow GitHub Priority issue field ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
+          if ! jq -n --argjson status_id "$work_status_field_id" --argjson priority_id "$priority_field_id" '{issue_field_values: [{field_id: $status_id, value: "needs-human"}, {field_id: $priority_id, value: "critical"}]}' |
             gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$record/issue-field-values" \
               -H 'X-GitHub-Api-Version: 2026-03-10' --input - >/dev/null; then
             echo "::error::revert record #$record was filed without Work status needs-human"

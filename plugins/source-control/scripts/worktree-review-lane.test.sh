@@ -26,7 +26,9 @@ case "\$mode:\$n" in
   invalid-first:1) ok '{"verdict":"delete","keep_reason":"none","why":"x","evidence":[]}' ;;
   limit-after-1:1 | invalid-first:* | release:*) ok '{"verdict":"release","keep_reason":"none","why":"already on main","evidence":["git cherry -v: - abc st"]}' ;;
   limit-after-1:*) jq -c '.is_error = true | del(.structured_output) | .result = "Claude AI usage limit reached, try again later"' "$JUDGE_RESULT" ;;
+  weekly-limit:*) jq -c '.is_error = true | del(.structured_output) | .result = "You'"'"'ve hit your weekly limit · resets Dec 8, 7pm (America/New_York)"' "$JUDGE_RESULT"; exit 1 ;;
   crash:*) printf 'segfault\n' >&2; exit 1 ;;
+  turn-limit:*) jq -c '.is_error = true | del(.structured_output) | .result = "Reached the turn limit for this session"' "$JUDGE_RESULT"; exit 1 ;;
   api-error:*) jq -c '.is_error = true | del(.structured_output) | .result = "API Error: 500 overloaded"' "$JUDGE_RESULT"; exit 1 ;;
   publish:*) ok '{"verdict":"publish","keep_reason":"distinct-change","why":"new feature","evidence":["git log: abc feat"]}' ;;
   uncited:*) ok '{"verdict":"release","keep_reason":"none","why":"looks done","evidence":[]}' ;;
@@ -69,6 +71,12 @@ case "\$1 \$2" in
   "api user") printf 'lane-bot\n' ;;
   "label list") [[ -e "$STUB/no-label" ]] || printf 'do-not-merge\n' ;;
   "pr list") printf '[]\n' ;;
+  "pr view")
+    jq -c --arg s "\$(cat "$STUB/pr-view-state" 2>/dev/null || printf OPEN)" \
+      --arg o "\$(cat "$STUB/pr-view-oid" 2>/dev/null || git -C "$(cd "$TEST_TMPDIR" && pwd -P)/root-lane/pub-a" rev-parse HEAD)" \
+      '.state = \$s | .commits[-1].oid = \$o' "$SCRIPT_DIR/fixtures/worktree-review-lane/pr-view-state-commits.json"
+    ;;
+  "api repos/"*"/pulls") cat "$STUB/commit-pulls" 2>/dev/null || printf '[]\n' ;;
   "issue create")
     [[ -e "$STUB/issue-fail" ]] && { printf 'HTTP 410: issues are disabled\n' >&2; exit 1; }
     n=\$((\$(find "$STUB" -maxdepth 1 -name 'issue.*' | wc -l) + 1))
@@ -160,7 +168,7 @@ lane() {
     WORKTREE_REVIEW_PUSH="$STUB/push" GHX_BIN="$STUB/gh" \
     WORKTREE_REVIEW_PRE_READY="$STUB/pre-ready" WORKTREE_REVIEW_VENUE="$STUB/venue" \
     CLAUDE_PLUGIN_OPTION_WORKTREE_REVIEW_PUBLISH_OWNERS="${OWNERS-}" WORKTREE_REAP_NOW="${LANE_NOW:-$NOW_TS}" \
-    bash "$LANE" "$@" >"$STUB/out" 2>&1
+    bash ${LANE_SIGPIPE:+-c 'trap "" PIPE; exec bash "$0" "$@"'} "$LANE" "$@" >"$STUB/out" 2>&1
 }
 reset_stub() {
   rm -rf "${VERDICTS:?}" "$STUB"/argv.* "$STUB"/cwd.* "$STUB"/prompt.* "$STUB/count"
@@ -222,6 +230,21 @@ assert_eq "lane: nothing is judged after the limit" "2" "$(calls)"
 assert_eq "lane: the status line records the limit" '{"judged":2,"release":1,"stopped_on":"limit","errors":{"limit":1}}' \
   "$(lane_line '{judged, release, stopped_on, errors}')"
 
+mkdir -p "$ROOT/st-mid/.work"
+LONG="$(printf 'n%.0s' $(seq 1 120))"
+for i in $(seq 1 1500); do printf 'x\n' >"$ROOT/st-mid/.work/held-$i-$LONG.md"; done
+reset_stub keep
+LANE_SIGPIPE=ignore lane --cap 5
+assert_eq "lane: the prompt lists at most 100 held files" "100" \
+  "$(grep -h -c '\.work/held-' "$STUB"/prompt.* | sort -n | tail -n 1)"
+assert_not_contains "lane: a long held-file list logs no write error" "$(cat "$STUB/out")" "Broken pipe"
+rm -rf "${ROOT:?}/st-mid/.work"
+
+reset_stub weekly-limit
+lane --cap 5
+assert_exit "lane: a weekly limit stops the run with exit 0" 0 "$?"
+assert_eq "lane: a weekly limit is recorded as a limit" '"limit"' "$(lane_line .stopped_on)"
+
 reset_stub invalid-first
 lane --cap 5
 assert_eq "lane: an answer outside the schema writes no verdict and the run goes on" '{"judged":3,"release":2,"schema_invalid":1}' \
@@ -237,6 +260,11 @@ reset_stub api-error
 lane --cap 5
 assert_exit "lane: a judge error answer stops the run with exit 1" 1 "$?"
 assert_contains "lane: a judge error with empty stderr logs the judge's own message" "$(cat "$STUB/out")" "API Error: 500 overloaded"
+
+reset_stub turn-limit
+lane --cap 5
+assert_exit "lane: a turn limit is not a usage limit and exits 1" 1 "$?"
+assert_eq "lane: a turn limit is recorded as an error" '"error"' "$(lane_line .stopped_on)"
 
 mkwt pub-a $((OLD_TS + 10))
 mkwt pub-b $((OLD_TS + 20))
@@ -268,12 +296,18 @@ creates() { find "$STUB" -maxdepth 1 -name 'create.*' | wc -l | tr -d ' '; }
 issues() { find "$STUB" -maxdepth 1 -name 'issue.*' | wc -l | tr -d ' '; }
 publish_reset() {
   reset_stub "$1"
-  rm -f "$STUB"/push.* "$STUB"/create.* "$STUB"/body.* "$STUB"/issue.* "$STUB"/issue-body.* "$STUB"/gl.* "$STUB"/gl-ignore.* "$STUB/gl-count"
+  rm -f "$STUB"/push.* "$STUB"/create.* "$STUB"/body.* "$STUB"/issue.* "$STUB"/issue-body.* "$STUB"/gl.* "$STUB"/gl-ignore.* "$STUB/gl-count" "$STUB/commit-pulls" "$STUB/pr-view-state" "$STUB/pr-view-oid"
   printf '%s' "${2:-clean}" >"$STUB/gl-mode"
   printf covered >"$STUB/pre-mode"
   printf ci >"$STUB/venue-mode"
 }
 plane() { OWNERS="${OWNERS-acme}" lane "$@"; }
+commit_pulls() {
+  jq -nc --slurpfile f "$SCRIPT_DIR/fixtures/worktree-review-lane/commit-pulls.json" \
+    '$f[0][0] as $pr | [$ARGS.positional[] | split(" ") | $pr + {html_url: .[0]} +
+      if .[1] == "merged" then {state: "closed", merged_at: "2026-01-01T00:00:00Z"} else {state: .[1], merged_at: null} end]' \
+    --args "$@" >"$STUB/commit-pulls"
+}
 
 write_run pub-a
 publish_reset publish
@@ -499,6 +533,60 @@ if command -v gitleaks >/dev/null 2>&1; then
 else
   printf 'SKIP real gitleaks cases: gitleaks not installed\n'
 fi
+
+git -C "$REPO" worktree add -q -b feat/pub-dup "$ROOT/pub-dup" feat/pub-a >/dev/null 2>&1
+write_run pub-a pub-dup
+publish_reset publish
+plane --cap 2
+assert_eq "publish: two worktrees at one commit publish it once" "1 1" "$(pushes) $(creates)"
+assert_eq "publish: the second worktree at a published commit is released" "publish release" \
+  "$(printf '%s\n' "$(verdict_of pub-a .verdict)" "$(verdict_of pub-dup .verdict)" | sort | paste -sd ' ')"
+DUP_WHY="$(verdict_of pub-a .why)$(verdict_of pub-dup .why)"
+assert_contains "publish: the release names the PR that already holds the commit" "$DUP_WHY" "already in open or merged pull request https://github.com/acme/demo/pull/1"
+
+rm -f "$(bash -c '. "$1/lib/worktree-verdicts.sh"; lane_verdict_file "$2" "$3"' _ "$SCRIPT_DIR" "$STATE" "$ROOT/pub-dup")" "$STUB"/push.* "$STUB"/create.* "$STUB/count"
+printf CLOSED >"$STUB/pr-view-state"
+write_run pub-dup
+plane --cap 1
+assert_eq "publish: a PR closed unmerged does not count as published" "publish 1" "$(verdict_of pub-dup .verdict) $(pushes)"
+
+publish_reset publish
+commit_pulls "https://github.com/acme/demo/pull/9 closed" "https://github.com/other/fork/pull/3 open" "https://github.com/acme/demo/pull/8 open"
+write_run pub-dup
+plane --cap 1
+assert_eq "publish: an open PR GitHub lists for the commit releases with no verdict file" "release 0" "$(verdict_of pub-dup .verdict) $(pushes)"
+assert_contains "publish: the release names the open PR in this repository" "$(verdict_of pub-dup .why)" "pull request https://github.com/acme/demo/pull/8"
+
+publish_reset publish
+commit_pulls "https://github.com/acme/demo/pull/9 closed"
+write_run pub-dup
+plane --cap 1
+assert_eq "publish: a commit whose only PR closed unmerged publishes" "publish 1" "$(verdict_of pub-dup .verdict) $(pushes)"
+
+publish_reset publish
+commit_pulls "https://github.com/acme/demo/pull/7 merged"
+write_run pub-dup
+plane --cap 1
+assert_eq "publish: a merged PR GitHub lists for the commit releases" "release 0" "$(verdict_of pub-dup .verdict) $(pushes)"
+
+write_run pub-a pub-dup
+publish_reset publish
+printf '%s' 0000000000000000000000000000000000000000 >"$STUB/pr-view-oid"
+plane --cap 2
+assert_eq "publish: a sibling's PR that no longer holds the commit does not count" "2" "$(pushes)"
+
+publish_reset publish
+commit_pulls "https://github.com/acme/demo/pull/8 open"
+write_run pub-dup
+OWNERS="" plane --cap 1
+assert_eq "publish: with publishing off, a commit already in an open PR keeps publish-disabled" "keep publish-disabled" \
+  "$(verdict_of pub-dup '"\(.verdict) \(.keep_reason)"')"
+publish_reset publish
+commit_pulls "https://github.com/acme/demo/pull/8 open"
+write_run pub-dup
+OWNERS="other-org" plane --cap 1
+assert_eq "publish: for a foreign owner, a commit already in an open PR keeps foreign-owner" "keep foreign-owner" \
+  "$(verdict_of pub-dup '"\(.verdict) \(.keep_reason)"')"
 
 OCFG="$TEST_TMPDIR/owners-cfg"
 mkdir -p "$OCFG"

@@ -1,0 +1,41 @@
+# GENERATED from plugins/testing/skills/audit/adapters/go-testing.yaml by scripts/sync-shared-copies.sh. Do not edit this copy:
+# edit the canonical source, then rerun the script.
+id: go-testing
+language: go
+block_model: brace
+files: ['*_test.go']
+test_start:
+  - '^func[[:space:]]+(Test|Fuzz)([A-Z0-9_][A-Za-z0-9_]*)?[[:space:]]*\([^)]*\*[[:space:]]*testing[[:space:]]*\.[[:space:]]*(T|F)[[:space:]]*\)'
+body_skip:
+  - '\.[[:space:]]*(Skip|Skipf|SkipNow)[[:space:]]*\('
+assertion:
+  calls:
+    - '\.[[:space:]]*(Error|Errorf|Fatal|Fatalf|Fail|FailNow)[[:space:]]*\('
+    - 'panic[[:space:]]*\('
+    - '[(,][[:space:]]*t[[:space:]]*[,)]'
+    - '[Aa]ssert'
+    - '(require|Require)'
+    - '[Ee]xpect'
+    - 'EXPECT'
+    - '[Vv]erify'
+    - '[Cc]heck'
+    - '[Ee]nsure'
+    - '[Vv]alidate'
+  inert:
+    - 'if[[:space:]][^{]*(!=|==)[^{]*\{[[:space:]]*\}$'
+    - 'if[[:space:]]+(([^{]*[^A-Za-z0-9_.])?(got|want|expected|actual|result)[A-Za-z0-9_]*[^{]*(!=|==)|[^{]*(!=|==)([^{]*[^A-Za-z0-9_.])?(got|want|expected|actual|result)[A-Za-z0-9_]*)[^{]*\{[[:space:]]*(t[[:space:]]*\.[[:space:]]*Logf?[[:space:]]*\([^{}]*\)[[:space:]]*;?[[:space:]]*)+\}$'
+  weak:
+    - '^if[[:space:]]+[A-Za-z_][A-Za-z0-9_.]*[[:space:]]*==[[:space:]]*nil[[:space:]]*\{[[:space:]]*t[[:space:]]*\.[[:space:]]*(Fatal|Fatalf|Error|Errorf|Fail|FailNow)[[:space:]]*\([^{}]*\)[[:space:]]*;?[[:space:]]*\}$'
+  count:
+    - '(^|[^A-Za-z0-9_])len[[:space:]]*\('
+  fail:
+    - '\.[[:space:]]*(Error|Errorf|Fatal|Fatalf|Fail|FailNow)[[:space:]]*\('
+snapshot:
+  - '(snaps[[:space:]]*\.[[:space:]]*Match[A-Za-z]*|cupaloy[[:space:]]*\.[[:space:]]*Snapshot[A-Za-z]*|\.[[:space:]]*SnapshotT)[[:space:]]*\([^()]*(\([^()]*\)[^()]*)*\)'
+property_markers:
+  - '(^|[^A-Za-z0-9_])quick[[:space:]]*\.[[:space:]]*(Check|CheckEqual)[[:space:]]*\('
+  - '(^|[^A-Za-z0-9_])rapid[[:space:]]*\.[[:space:]]*(Check|MakeCheck|MakeFuzz)[[:space:]]*\('
+equality:
+  call2: [reflect.DeepEqual, cmp.Equal, cmp.Diff, bytes.Equal, slices.Equal, maps.Equal, errors.Is, strings.EqualFold]
+rules_off: [constant-restatement]
+suppress_marker: 'cant-fail-ok:'

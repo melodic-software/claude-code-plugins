@@ -150,8 +150,7 @@ directory of the plugin in question (its `installPath` in `plugins/installed_plu
 config directory), never the whole plugin cache; search transcripts with Grep rooted at one session
 directory; bound any shell walk with `timeout` below the Bash tool's own. Put this rule in every
 verifier brief: a recursive search of `~/.claude/plugins/cache` walks every marketplace and cached
-version. The orphaned-search report behind this rule:
-[#20533](https://github.com/melodic-software/claude-code-plugins/issues/20533).
+version.
 
 **A run with no proposed addition still runs Phase D, on the verdicts.** Refuting proposals can only
 remove findings, so on a clean run the same verifier is prompted the other way: "argue that a
@@ -227,7 +226,7 @@ to evaluate. Derive the key from a command you run.
 
 **Open the report with a three-line header**, so a file that survives is self-describing:
 
-```
+```text
 Resolved root: <absolute path audited>
 Scope filter:  <the scope argument this run used, or "all">
 Run (UTC):     <ISO-8601 timestamp>

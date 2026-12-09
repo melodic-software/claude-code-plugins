@@ -16,7 +16,7 @@ Composes with `decision-framework.md` (gate before extraction), `citation-form.m
 
 ## Pre-extraction (before writing or extending the SSOT)
 
-Run ALL of these. Any failure means STOP. Do not proceed to writing or extending the SSOT.
+Run every check below before writing or extending the SSOT; together they keep an extraction from being premature, wrong-shaped or unreviewed.
 
 | # | Check | Evidence required | Source |
 |---|-------|-------------------|--------|
@@ -25,9 +25,9 @@ Run ALL of these. Any failure means STOP. Do not proceed to writing or extending
 | 3 | Output type chosen | Consolidate-into-existing-home / rule file / skill / new action decided; rationale recorded in the working notes | `decision-framework.md` "Output type: rule file vs skill" |
 | 4 | Stable headings list drafted | Headings the SSOT will expose are pre-named; the working notes capture them so callers can be migrated atomically | `citation-form.md` "Rename discipline" |
 | 5 | Encapsulation classification done | Each consumer marked as "vocabulary citer" (cite-by-name OK) vs "behavior caller" (route via `/name` needed) | `/docs-hygiene:audit-encapsulation` |
-| 6 | User has reviewed the plan | Phase-boundary user gate: the user diff-reviewed the plan before execute; never auto-stage or auto-commit | SKILL.md "What this skill does NOT do" |
+| 6 | User has reviewed the plan (`plan`/`execute` path) | Phase-boundary user gate: the user diff-reviewed the plan before execute; never auto-stage or auto-commit. Under `batch` the opt-in replaces this gate: mark it N/A, and the batch commits as its `--commit-mode` sets | `anti-patterns.md` #8 (self-generated SSOT); `orchestrated-mode.md` "Cadence and commits" for `batch` |
 
-If any check fails, record a defer decision in the working notes and stop. Do NOT silently proceed.
+If any check fails, record a defer decision in the working notes and stop without writing or extending the SSOT.
 
 ## Per-callsite (during migration of each consumer)
 
@@ -62,7 +62,7 @@ After every callsite is migrated, run the rename sweep across the WHOLE repo to 
 
 ## Post-extraction (before declaring done)
 
-Final gates before the phase-boundary user gate.
+Final gates before the phase-boundary user gate (on `batch`, before the wave's commit).
 
 | # | Check | Evidence | Source |
 |---|-------|----------|--------|

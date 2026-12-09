@@ -155,7 +155,9 @@ ISSUES="$(jq -s --arg bot "$BOT" 'add // [] | map(select(.pull_request == null a
 }
 
 bot_issue() {
-  jq -r --arg t "$1" '[.[] | select(.title == $t)] | (map(select(.state == "open")) + sort_by(-.number))
+  local marker="<!-- upstream-drift: $1 -->"
+  jq -r --arg m "$marker" '[.[] | select((((.body // "") | split("\n")[0] // "") | sub("\r$"; "")) == $m)]
+    | (map(select(.state == "open")) + sort_by(-.number))
     | first // empty | "\(.number) \(.state) \(.state_reason // "none")"' <<<"$ISSUES"
 }
 
@@ -168,7 +170,7 @@ write_body() {
     lead="no longer matches the copy vendored here."
     footer="A clean run closes this issue."
   fi
-  body="Upstream $(span "${REPOS[$1]}") $lead"$'\n\n'"Run: $RUN_DATE, $RUN_URL"$'\n'"${DETAIL[$1]}"$'\n'"$footer"$'\n'
+  body="<!-- upstream-drift: ${REPOS[$1]} -->"$'\n'"Upstream $(span "${REPOS[$1]}") $lead"$'\n\n'"Run: $RUN_DATE, $RUN_URL"$'\n'"${DETAIL[$1]}"$'\n'"$footer"$'\n'
   if ((${#body} > CAP)); then
     note=$'\n'"Cut at $CAP characters. The full report is in the run's job summary: $RUN_URL"$'\n'
     body="${body:0:$((CAP - ${#note}))}"
@@ -180,10 +182,10 @@ write_body() {
 
 for i in "${!REPOS[@]}"; do
   repo="${REPOS[i]}"
-  title="Upstream drift: $repo"
+  title="Review upstream drift in $repo"
   action=none
   if [[ "${STATE[i]}" != none ]]; then
-    if ! found="$(bot_issue "$title")" || ! read -r num issue_state reason <<<"$found" ||
+    if ! found="$(bot_issue "$repo")" || ! read -r num issue_state reason <<<"$found" ||
       [[ -n "$num" && ! "$num" =~ ^[0-9]+$ ]]; then
       fail "unreadable issue list for $repo"
       continue
@@ -206,7 +208,7 @@ for i in "${!REPOS[@]}"; do
   case "$action" in
     create)
       write_body "$i" "$body_file"
-      if url="$(gh issue create --title "$title" --body-file "$body_file")"; then
+      if url="$(gh issue create --title "$title" --label recurring --body-file "$body_file")"; then
         [[ "$url" =~ /issues/([0-9]+)$ ]] && ! gh api -X PATCH "repos/{owner}/{repo}/issues/${BASH_REMATCH[1]}" -f type=Task >/dev/null &&
           printf '%s: could not set the Issue Type on %s\n' "$SELF" "$url" >&2
       else
@@ -215,13 +217,13 @@ for i in "${!REPOS[@]}"; do
       ;;
     edit)
       write_body "$i" "$body_file"
-      gh issue edit "$num" --body-file "$body_file" >/dev/null || fail "issue edit failed for $repo"
+      gh issue edit "$num" --add-label recurring --body-file "$body_file" >/dev/null || fail "issue edit failed for $repo"
       ;;
     reopen)
       write_body "$i" "$body_file"
       if ! gh issue reopen "$num" >/dev/null; then
         fail "issue reopen failed for $repo"
-      elif ! gh issue edit "$num" --body-file "$body_file" >/dev/null; then
+      elif ! gh issue edit "$num" --add-label recurring --body-file "$body_file" >/dev/null; then
         fail "issue edit failed for $repo"
       fi
       ;;
@@ -233,8 +235,10 @@ for i in "${!REPOS[@]}"; do
   esac
 done
 
-rows="$(jq -r '.[] | select(.state == "open" and (.title | startswith("Upstream drift: ")))
-  | [.number, (.title | ltrimstr("Upstream drift: "))] | @tsv' <<<"$ISSUES")" || {
+rows="$(jq -r '.[] | select(.state == "open")
+  | (((.body // "") | split("\n")[0] // "") | sub("\r$"; "")) as $first
+  | select($first | test("^<!-- upstream-drift: [A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+ -->$"))
+  | [.number, ($first | sub("^<!-- upstream-drift: "; "") | sub(" -->$"; ""))] | @tsv' <<<"$ISSUES")" || {
   printf '%s: unreadable issue list for the sweep\n' "$SELF" >&2
   exit 1
 }

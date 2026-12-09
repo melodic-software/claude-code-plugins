@@ -267,6 +267,22 @@ test('AC3: on a tie, lists tied vendors with token counts and keeps claude', (t)
   assert.equal(codexTie.tokens[0].value, 90000)
 })
 
+test('security: tie token figures carry no page text into the Decision', (t) => {
+  const records = tieWithTokensRecords().map((r, idx) => ({
+    ...r,
+    tokens: { ...r.tokens, source: 'Avg Tokens; rm -rf ~', unit: idx === 0 ? 'tokens per task; rm -rf ~' : r.tokens.unit },
+  }))
+  const res = twoBoards(t, records)
+  assert.equal(res.code, 0, res.stderr)
+  assert.equal(res.stdout.includes('rm -rf ~'), false)
+  const claudeTie = res.json.ties.find((x) => x.vendor === 'claude')
+  assert.equal(claudeTie.tokens.length, 1)
+  for (const tie of res.json.ties) {
+    for (const figure of tie.tokens) assert.equal(figure.source, figure.source_id)
+  }
+  assert.ok(res.json.notes.includes("dropped token figure for 'board-a': unit is not a plain label"))
+})
+
 test('AC7: stale cached page is stamped cached-stale, shown as support-only with age, and cannot form consensus', (t) => {
   const res = makeFixture(t, {
     registry: { version: 1, rows: [row('board-a'), row('board-stale')] },
@@ -946,7 +962,7 @@ test('AC8/AC20: image routes to capable vendor with claude-cannot; every capable
   assert.ok(resAllFailed.json.notes.some((n) => /every image-capable vendor failed/i.test(n) && /user chooses/i.test(n)))
 })
 
-test('caller contract: the decision is the same with auto-delegation on or off', (t) => {
+test('the decision is the same with auto-delegation on or off', (t) => {
   const off = twoBoards(t, codexLeadRecords(), { settings: { vendors: { routing: true, auto_delegation: false } } })
   const on = twoBoards(t, codexLeadRecords(), { settings: { vendors: { routing: true, auto_delegation: true } } })
   assert.equal(off.code, 0, off.stderr)

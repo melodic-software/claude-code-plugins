@@ -211,8 +211,7 @@ not run reports `unverified`, **never** `dead`. Schemes: [reference/name-schemes
 its growth to `claude purge <path>`. What the command removes, how it confirms, and what the
 retention sweep leaves alone are read live from
 [claude directory: clear local data](https://code.claude.com/docs/en/claude-directory#clear-local-data)
-and the purge pointer in [reference/surfaces.md](reference/surfaces.md#home-root-state-outside-the-swept-tree)
-(as of 2026-11-03; recheck when that section renames the command or changes what it deletes).
+and the purge pointer in [reference/surfaces.md](reference/surfaces.md#home-root-state-outside-the-swept-tree).
 `.claude.json.tmp.<n>.<hash>` siblings are failed atomic-write remnants whose number is unverified,
 so the engine marks it `unknown` and attempts no lookup.
 

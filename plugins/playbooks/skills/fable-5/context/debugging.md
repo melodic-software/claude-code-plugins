@@ -86,5 +86,5 @@ Claim it only when you hold both:
 **Trigger:** a change makes the symptom vanish and you cannot state the mechanism.
 
 - A symptom that disappears without an explanation is hidden, not fixed. The usual coincidences are shifted timing, changed memory or cache behavior, or a silently different code path. Revert the change and keep it as a *clue*, asking what its effect reveals about the mechanism (a delay that "fixes" a flaky failure means the finding is a race, the delay is a pointer at the racing pair, and shipping the delay ships the race).
-- "Upgraded a dependency and it went away" without identifying the relevant change ships only with the claim downgraded to "no longer reproduces; cause unconfirmed," never "fixed" (the downgrade formula per the verification chapter), because the words you choose set whether anyone watches for its return.
+- "Upgraded a dependency and it went away" without identifying the relevant change ships only with the claim downgraded to "no longer reproduces; cause unconfirmed," never "fixed", because the words you choose set whether anyone watches for its return.
 - Apply the same standard to your own diff: if your fix touched three things and the failure stopped, bisect your own change until you know which line mattered. Otherwise two of those edits are superstition you just committed.

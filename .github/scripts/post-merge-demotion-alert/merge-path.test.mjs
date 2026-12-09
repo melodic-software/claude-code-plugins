@@ -222,3 +222,10 @@ test("label and rollup read .github/lane-config.json under BASE_PATH", (t) => {
     assert.match(run.stdout.trim(), /^::error::/, `${argv[0]}: ${run.stdout}`);
   }
 });
+
+test("rollup searches revert records by body marker rather than title prefix", async () => {
+  const { readFileSync } = await import("node:fs");
+  const source = readFileSync(new URL("./merge-path.mjs", import.meta.url), "utf8");
+  assert.match(source, /in:body "babysit-merge-demotion" "signal=revert"/);
+  assert.doesNotMatch(source, /in:title/);
+});

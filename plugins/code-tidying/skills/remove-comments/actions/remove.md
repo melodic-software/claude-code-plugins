@@ -82,7 +82,7 @@ absent, and no move dissolves a *why* ("Apply capacity" in dissolving-moves.md).
 3. **Re-run `comment-tooling-probe.sh`** and state the layer it reports. The layer sets the
    ceiling: at grep precision a language with heredocs or block comments gets no applied edits,
    with tree-sitter absent no deletion or rename carries a proof, with `pwsh` absent no
-   `.ps1`/`.psm1` edit does, and the 10 extensions neither backend reads stay proposals
+   `.ps1`/`.psm1` edit does, and the extensions neither backend reads stay proposals
    ([../reference/safety.md](../reference/safety.md)). Name each absent layer's lost capability as
    the probe phrases it. Done when it is in the report.
 4. **Self-parse, then baseline the census.** Run `<skill-dir>/scripts/change-shape.sh <file> <file>`

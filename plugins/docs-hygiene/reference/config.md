@@ -26,10 +26,10 @@ that supplied it.
 A key that is present without a valid value in any layer (outside the key's values, empty, null,
 a map or list, set twice, or in a file that does not parse) is reported, naming the layer's file
 (or `userConfig`), the key and the value, and that layer is dropped: a valid higher layer still
-wins, and with none the key resolves to its default; a lower layer's value is never used in its
-place. The run never stops on an invalid value. A `userConfig` value equal to the default is
-reported as the default level, since the two cannot be told apart, and a literal unexpanded
-`${user_config.<key>}` means the layer is unset.
+wins, and with none the key resolves to its default (`verification` excepted: see its row); a
+lower layer's value is never used in its place. The run never stops on an invalid value. A
+`userConfig` value equal to the default is reported as the default level, since the two cannot be
+told apart, and a literal unexpanded `${user_config.<key>}` means the layer is unset.
 
 A key the schema does not list is reported as a warning and does not drop the layer for the other
 keys: a valid `compress_articles` beside it still applies, both in `compress` and in what
@@ -42,7 +42,7 @@ the asked-for key and keeps the unknown key's line as written.
 |---|---|---|---|
 | `compress_articles` | `keep`, `cut` | `keep` | `/docs-hygiene:compress`. `keep` leaves every `a`, `an` and `the` in place and runs the in-session Edit backend with the batch path's word-level cuts only: no sentence or restatement is deleted, and `/caveman:caveman-compress` is not used even when enabled, because it always removes articles ([caveman's Remove list](#caveman-removes-articles)). `cut` treats articles as flavor: the caveman backend when enabled, otherwise the Edit backend with the full flavor matrix. |
 | `compress_revert_below_pct` | a whole number from `0` to `100` | `3` | `/docs-hygiene:compress`. A result that compresses the target by less than this percent with zero semantic loss is reverted, on any file. `0` turns the auto-revert off. A run's `--force` flag beats every layer. Read from the repository file with the plugin's copy of `lib/parse-concern-value.sh`, under the same layer rules as `compress_articles`. |
-| `verification`, `verification_skills.<skill>` | `off`, `light`, `standard`, `strict` | `light` | `/docs-hygiene:compress` (the semantic-diff dispatch), `/docs-hygiene:audit-derivability` (the spot-test), `/docs-hygiene:audit-noise` (the verification pass) and `/docs-hygiene:extract-ssot` (the adversarial-review round), through `lib/read-verification.sh`. Repository file only, read from the default branch; no user option; a skill entry beats the plugin value ([verification level](../../../docs/contracts/verification-level/README.md)). |
+| `verification`, `verification_skills.<skill>` | `off`, `light`, `standard`, `strict` | `light` | `/docs-hygiene:compress` (the semantic-diff dispatch), `/docs-hygiene:audit-derivability` (the spot-test), `/docs-hygiene:audit-noise` (the verification pass) and `/docs-hygiene:extract-ssot` (the adversarial-review round), through `lib/read-verification.sh`. Repository file only, read from the default branch; no user option; a skill entry beats the plugin value. Unlike the dropped-layer rule above, an invalid value at either key, a list or map, a key set twice, or a file that does not parse resolves `standard` (the floor for an invalid or unparsable value), not the default or the plugin value ([verification level](../../../docs/contracts/verification-level/README.md#resolution)). |
 
 ### caveman removes articles
 

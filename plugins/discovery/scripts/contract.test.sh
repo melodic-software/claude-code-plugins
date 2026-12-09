@@ -1059,7 +1059,7 @@ assert_present 'artifact-shape names the eligibility checker' \
 assert_present 'dispatch.md runs both checks fail-closed at the researcher' \
   'skills/research/context/dispatch.md' '^\*\*They fail closed at the researcher\.\*\*'
 assert_present 'dispatch.md runs the eligibility check as one plain command' \
-  'skills/research/context/dispatch.md' '^python3 "<plugin-root>/scripts/check-claim-eligibility\.py" <that index.s directory>$'
+  'skills/research/context/dispatch.md' '^"<plugin-root>/scripts/check-claim-eligibility\.py" <that index.s directory>$'
 assert_present 'the hub runs both checks as acceptance-gate step 5' \
   'skills/research/SKILL.md' '^5\. \*\*Restatements and claim eligibility are graded by script'
 assert_present 'the researcher requires both checks to exit 0 before hand-back' \
@@ -1095,7 +1095,7 @@ assert_present 'the hub exempts a claim-free, ID-only synthesis from the verifie
 assert_absent 'no file sends a claim-free synthesis to the verifier on row 12 alone' \
   'takes the verifier on row 12 only|for row 12 alone when it adds no claims'
 assert_present 'setup prints the eligibility checker allow rule' \
-  'skills/setup/SKILL.md' 'Bash\(python3 "\$\{CLAUDE_PLUGIN_ROOT\}/scripts/check-claim-eligibility\.py" \*\)'
+  'skills/setup/SKILL.md' 'Bash\("\$\{CLAUDE_PLUGIN_ROOT\}/scripts/check-claim-eligibility\.py" \*\)'
 assert_present 'parent-contract lists the eligibility checker allow rule' \
   'reference/parent-contract.md' 'check-claim-eligibility\.py'
 assert_present 'research evals cover internal-tier verification' \

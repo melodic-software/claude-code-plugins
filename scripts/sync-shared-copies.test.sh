@@ -326,6 +326,19 @@ out="$(run --check)"
 expect "--check passes on a generated env-file copy" 0 $? "$out"
 
 fixture
+printf 'id: x\n' >"$root/lib/adapter.yaml"
+printf 'lib/adapter.yaml plugins/alpha/adapters/adapter.yaml\n' >"$root/scripts/shared-copies.txt"
+run >/dev/null
+want=$'# GENERATED from lib/adapter.yaml by scripts/sync-shared-copies.sh. Do not edit this copy:\n# edit the canonical source, then rerun the script.\nid: x'
+if [[ "$(cat "$root/plugins/alpha/adapters/adapter.yaml")" == "$want" ]]; then
+  pass "a YAML copy opens with a # header"
+else
+  bad "a YAML copy opens with a # header" "got: $(cat "$root/plugins/alpha/adapters/adapter.yaml" 2>&1)"
+fi
+out="$(run --check)"
+expect "--check passes on a generated YAML copy" 0 $? "$out"
+
+fixture
 printf 'lib/b.sh plugins/beta/hooks/b.sh\n' >>"$root/scripts/shared-copies.txt"
 printf 'echo b\n' >"$root/lib/b.sh"
 out="$(run --print-manifest)"

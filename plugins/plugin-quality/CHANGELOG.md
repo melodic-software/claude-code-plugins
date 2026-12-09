@@ -5,6 +5,42 @@ All notable changes to the `plugin-quality` plugin.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.23] - 2026-12-09
+
+### Changed
+
+- The report return contract keeps the 4,096-byte ceiling on a returned message and no longer states a 3,400-byte target.
+
+### Fixed
+
+- The verification level reader labels its invalid-value fallback as the floor for an invalid or unparsable value, not the default.
+
+- `/plugin-quality:audit` runs moderate dispatch when no fresh context snapshot exists, with a notice; `zone_behavior: always-conservative` forces the heavy row with its own notice.
+
+## [1.0.22] - 2026-12-08
+
+### Fixed
+
+- `/plugin-quality:audit`'s evidence-packet reference describes `markdown-format` as the per-edit `PostToolUse` hook on `Write|Edit` it registers, not a `PostToolBatch` hook.
+
+## [1.0.21] - 2026-12-08
+
+### Fixed
+
+- The plugin's copy of the `report` return contract (`skills/report/SKILL.md`) is synced from discovery: the parent now writes the artifact's verification line from the verifier's grade rather than its run verdict.
+
+## [1.0.20] - 2026-12-08
+
+### Fixed
+
+- Audits now record their research sources and draft ledgers inside the evidence packet, so the category collector stops rejecting tier-0 and tier-1 findings. Setup check and the config reference also cover the resolver's declined and not-applicable exits, and the local fallback writes item.md inside the packet.
+
+## [1.0.19] - 2026-12-07
+
+### Changed
+
+- Synced shared `context-zone.fixtures.mjs` constant cleanup for enforcing `no-magic-ids` with no behavior change.
+
 ## [1.0.18] - 2026-12-05
 
 ### Changed

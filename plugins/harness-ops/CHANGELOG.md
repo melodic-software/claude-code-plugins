@@ -3,6 +3,66 @@
 All notable changes to the `harness-ops` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.2.2] - 2026-12-09
+
+### Changed
+
+- Behavior-probe records 18, 20 and 21 are refreshed from a Claude Code 2.1.340 live rerun and are current again. Record 17 stays expired: on 2.1.340 a Grep of `/proc/self/environ` by direct path was stopped as an error result with no permission denial recorded, and no run kept the error text, so the record no longer shows the write lane's `Read(//proc/**)` deny rule covering that call; the glob forms and the `.git` cases still deny.
+
+## [13.2.1] - 2026-12-09
+
+### Fixed
+
+- Behavior-probe records last run before Claude Code 2.1.320 are marked expired, a record last run on 2.1.320 or later stays current until the expiry date, and the records file says an expired record is evidence of its own runs, not current behavior, until a live rerun of every case it lists refreshes it.
+
+## [13.2.0] - 2026-12-09
+
+### Added
+
+- `consume-restarts print-schedule --write-script` writes a tick script that runs the restart reader with no model turn, and the printed Task Scheduler and cron commands run it; the headless `claude -p` form stays printed as the paid alternative. The tick keeps only the absolute entries of the writing session's `PATH`, and exits 4 when its `claude plugin list --json` lookup gives no answer within 20 s where `timeout` exists.
+- Under `--ci`, `/harness-ops:changelog` reports a broken task or environment as a `broken:` entry in the plan's `warnings`, which the workflow publishes in the run summary and the release's tracking issue: at most 10 distinct entries plus an "and N more" line, with markup, mention and link characters replaced by spaces.
+
+### Fixed
+
+- The verification level reader labels its invalid-value fallback as the floor for an invalid or unparsable value, not the default.
+
+- The changelog skill's read-marker precompute shows "(status script unavailable)" when the status script is missing, instead of rendering empty.
+- The changelog CI mode describes the one batched tracking issue per release that the workflow files.
+- The restart-consumer doc says scheduler history shows the reader's exit code only under the offline script form; under the headless form the signal is the telemetry `flags:` line or a stale `last-cycle:`.
+
+- `native_drift.py diff` writes each item's `plan_segment`, and the `--ci` changelog run copies it into the native-drift plan key instead of deriving the key by hand.
+
+## [13.1.11] - 2026-12-08
+
+### Fixed
+
+- The plugins sync reference, setup skill and prerequisites skill now match what the scripts do: the report is rendered by the script, the setup check lists all its statuses and every option with team-file layers, apply keeps its per-finding confirmations, and the prerequisites fallback reads the session and managed settings.
+- Skill instructions now cite paths, flags and owners that exist (hold-path globs, hook-timing history via observability hooks, the project memory folder name, the token-leak runbook order with the pool-tag capture before any reboot) and drop version-gated loop expiry counts and stale recorded claims.
+
+## [13.1.10] - 2026-12-08
+
+### Changed
+
+- Discover loop-lane telemetry issues via the `recurring` label and hidden body marker instead of `in:title` search.
+
+## [13.1.9] - 2026-12-07
+
+### Changed
+
+- Use plain verb-first issue titles and body-marker identity (`<!-- upstream-drift: <repo> -->` + `recurring` label) for upstream-drift and changelog issues.
+
+## [13.1.8] - 2026-12-07
+
+### Changed
+
+- Synced shared `gh-reads.sh` sentinel cleanup and replaced bare numeric literals for enforcing `no-magic-ids` with no behavior change.
+
+## [13.1.7] - 2026-12-07
+
+### Fixed
+
+- Add fenced-code language identifiers (MD040) and replace emphasis-as-heading lines (MD036) across plugin markdown so standards can re-enable MD025, MD036, and MD040.
+
 ## [13.1.6] - 2026-12-06
 
 ### Changed

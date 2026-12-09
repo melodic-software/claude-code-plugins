@@ -175,7 +175,7 @@ for i in "${!IDS[@]}"; do
       drift "$id" "$url" "$quote" "(the page has no section #$anchor)"
       continue
     fi
-    section="$(bash "$DOCS_CACHE" --escalate-percent 100 --escalate-bytes 999999999999999999 \
+    section="$(bash "$DOCS_CACHE" --escalate-percent 100 --escalate-bytes $((10 ** 18 - 1)) \
       slice --file "$file" "$sid" 2>/dev/null)"
   fi
   result="$(printf '%s\n' "$section" | QC_QUOTE="$quote" awk "$COMPARE_AWK")"

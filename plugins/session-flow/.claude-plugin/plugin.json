@@ -5,7 +5,7 @@
     "name": "Melodic Software",
     "email": "info@melodicsoftware.com"
   },
-  "version": "11.2.1",
+  "version": "11.3.1",
   "license": "MIT",
   "engines": {
     "claude-code": ">=2.1.331"
@@ -531,6 +531,12 @@
       "type": "boolean",
       "title": "Resume-context hook",
       "description": "When a pasted resume prompt starts with its handoff directive, adds the resume procedure to that turn once per session: raise due reminders, reconcile recorded off-thread work, re-arm loops, cron tasks and monitors. On by default. Your own value wins over docs/conventions/session-flow.yaml.",
+      "default": true
+    },
+    "agent_brief_check_enabled": {
+      "type": "boolean",
+      "title": "Agent brief-check hook",
+      "description": "Before each Agent spawn, adds an advisory note naming the brief parts /session-flow:orchestrate imperative 2 (SPEC EVERY SPAWN) asks for that the prompt lacks. Never blocks a spawn. On by default. Your own value wins over docs/conventions/session-flow.yaml.",
       "default": true
     },
     "away_orchestrate": {

@@ -230,7 +230,7 @@ rows_outside() {
 brief_bounds() {
   local brief_h2 brief_h2_status
   brief_lo=0
-  brief_hi=999999999
+  brief_hi=$((1000000000 - 1))
   brief_h2="$(heading_matches '^##[[:space:]]' "$brief")"
   brief_h2_status=$?
   if [[ "$brief_h2_status" -eq 4 ]]; then

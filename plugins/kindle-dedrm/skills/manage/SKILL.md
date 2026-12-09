@@ -70,7 +70,7 @@ Sequence:
 1. Verify state via status.sh. Abort if firewall rule absent or ICACLS deny missing (run `setup` first).
 2. **Disable firewall block** (`scripts/firewall.ps1 disable`).
 3. **User opens Kindle for PC, syncs, double-clicks new books, quits Kindle.** Agent cannot drive GUI; pause for user confirmation.
-4. **Delete any newly-staged installer** at `%LOCALAPPDATA%\Amazon\Kindle\updates\*` (`scripts/sync-finalize.sh`). ICACLS deny prevents *future* writes but doesn't stop one that lands during the brief firewall-disabled window.
+4. **Delete the newly-staged installer** `%LOCALAPPDATA%\Amazon\Kindle\updates\KindleForPC-installer.exe` (`scripts/sync-finalize.sh`); the script lists any other file in that directory for inspection and leaves it in place. ICACLS deny prevents *future* writes but doesn't stop one that lands during the brief firewall-disabled window.
 5. **Re-enable firewall block** (`scripts/firewall.ps1 enable`).
 6. **Re-run keyfinder** (`~/Tools/Kindle_Key_Finder/Run_keyfinder_admin.vbs`). Saved config auto-loads; tool processes only new books.
 7. **Verify new EPUBs** under Calibre Library.
@@ -91,14 +91,14 @@ Sources monitored:
 |---|---|---|
 | `kindleforpc.s3.amazonaws.com/70980/KindleForPC-installer-2.8.70980.exe` | HEAD request returns non-200 | URL pinned in `reference/versions.md`; alternate mirror needed if revoked |
 | `github.com/Satsuoni/DeDRM_tools` releases | Newest pre-release tag differs from baseline | Last-known-good tag in `reference/versions.md` |
-| `techy-notes.com/drm-removal-from-kindle-ebook-purchases-old-method/` article (subscriber-gated) | HEAD non-200 (article moved again) | Slug + status in `reference/sources.md` |
+| `techy-notes.com/drm-removal-from-kindle-ebook-purchases-old-method/` article (removed upstream) | HEAD non-200 | Slug + status in `reference/sources.md` |
 | `techy-notes.com/content/files/<YYYY>/<MM>/Kindle_Key_Finder_<YYYY.MM.DD>.JH.zip` | HEAD non-200 on the pinned direct URL (revoked / rolled) | Pinned direct URL in `reference/versions.md` |
 
 Two further sources are tracked in `reference/sources.md` but have no automated probe: the epubor
 companion article, and the supported-version list in Kindle_Key_Finder's `code/modules/utils.py`.
 Check those by hand when a drift report leaves a question open.
 
-Output: drift report listing each source's status (`[OK]` / `[STALE]` / `[UNREACH]`) and recommended action (`re-download` / `update version pin` / `manual review`). User decides what to act on; update action itself does not apply changes.
+Output: drift report listing each source's status (`[OK]` / `[STALE]` / `[UNREACH]`), with a free-text note under most stale or unreachable entries saying what to update, and a closing "Action items" line. User decides what to act on; update action itself does not apply changes.
 
 When the user accepts a drift recommendation, the re-pin edit is **maintainer work, gated
 on a working-tree checkout**: applying it requires `${CLAUDE_PLUGIN_ROOT}` to be inside a
@@ -123,8 +123,8 @@ Reverse every mutation made by this skill. Per-item confirmation by default.
 
 ```bash
 bash "${CLAUDE_PLUGIN_ROOT}/skills/manage/scripts/cleanup.sh"           # confirm-each (default)
-bash "${CLAUDE_PLUGIN_ROOT}/skills/manage/scripts/cleanup.sh --soft"    # tools + downloads only
-bash "${CLAUDE_PLUGIN_ROOT}/skills/manage/scripts/cleanup.sh --full"    # everything including Kindle for PC + Calibre plugins
+bash "${CLAUDE_PLUGIN_ROOT}/skills/manage/scripts/cleanup.sh" --soft    # tools + downloads only
+bash "${CLAUDE_PLUGIN_ROOT}/skills/manage/scripts/cleanup.sh" --full    # everything including Kindle for PC + Calibre plugins
 ```
 
 Reversal matrix (every row maps a mutation made by setup/sync to its compensating reversal):

@@ -21,10 +21,9 @@ silence (there is no expiry key, per the trade recorded at the bottom).
 
 ## Where the record lives
 
-`.claude/<surface-name>.md` in the consuming repository, layered across the three cascade layers, or,
-for the team layer, the `suppressions` mapping of the consuming plugin's concern file
-`<home>/<concern>.yaml` ([ADR 0064](../../adr/0064-home-plugin-customization-in-docs-conventions-yaml.md)).
-The consuming plugin names its own surface. The first adopter, `harness-config`'s `audit` and
+The record is layered across the cascade layers
+([ADR 0075](../../adr/0075-resolve-plugin-settings-through-one-four-layer-cascade-and-a-bound-convention-home.md);
+[config locations](../config-cascade/locations.md)); the consuming plugin names its own surface. The first adopter, `harness-config`'s `audit` and
 `audit-pass` skills, uses:
 
 | Order | Layer | Path |
@@ -170,8 +169,7 @@ which layer supplied each entry has not met the class.
 constituents-hash-to-the-key rule means two entries sharing a `finding_id` have identical `check`,
 `claim`, and `sites` by construction. The only fields that can differ are `reason` and `date`. So
 the inversion protects the team's recorded *justification* for an accepted finding. Which findings
-are visible is condition 2's rule, not the inversion's; attributing it to the inversion is what let
-the gap sit unnoticed.
+are visible is condition 2's rule, not the inversion's.
 
 A personal layer is therefore a **draft** surface on this contract: an entry there is read, reported,
 and attributed, and takes effect only once promoted to the team layer.

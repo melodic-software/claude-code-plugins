@@ -288,8 +288,8 @@ check each dispatched agent's echo against the envelope it was sent, per topic, 
 
 Every dispatched agent that holds a shell inherits a `Bash` pool (and, run in the background, a
 `PowerShell` one) with no read boundary, and Phase 1 of each skill asks the producing agent to take
-stock of what is connected this session. That probe is where a researcher once ran
-`git credential fill` and captured a live GitHub token into its transcript. The rule for every
+stock of what is connected this session. During that probe an agent can run a command that prints a
+live token into its transcript, such as `git credential fill`. The rule for every
 shell-holding agent this plugin spawns: the three producing agents, the per-gap workers Phase 2
 dispatches, and the `general-purpose` sibling verifier. `discovery:research-verifier` holds no
 shell, and its definition bars a credential file from `Read`.
@@ -331,8 +331,7 @@ of the [manifest reference, archived 2026-10-30](https://web.archive.org/web/202
 
 ## Read each file once, stated once
 
-A re-read spends a turn of the agent's limit on content already in its context, and issue #4258
-measured 8 redundant full reads in one explorer run. The rule for the explorer, intent-tracer and researcher agents and for
+A re-read spends a turn of the agent's limit on content already in its context. The rule for the explorer, intent-tracer and researcher agents and for
 `discovery:research-verifier`:
 
 > **Read each file once.** A file you have already read in this run is still in your context; read
@@ -747,13 +746,12 @@ Anything that lets the run proceed without a script exit reintroduces the defect
 
 ### The gate ships no permission grant, and the un-run case is a halt
 
-Neither skill declares `allowed-tools`, and that is a conclusion rather than an omission. Three
-legs:
+No entry skill grants the gate scripts through `allowed-tools`, and that is a conclusion rather
+than an omission. Three legs:
 
-1. **`${CLAUDE_PLUGIN_ROOT}` substitutes in plugin-skill `allowed-tools` Bash rules.** That removes
-   the old "token cannot name these scripts" leg. It does **not** confirm that a
-   `${CLAUDE_PLUGIN_ROOT}`-bearing rule matches at runtime on every host. Treat the docs change as
-   necessary but not sufficient, and do not ship a grant on docs alone.
+1. **`${CLAUDE_PLUGIN_ROOT}` substitutes in plugin-skill `allowed-tools` Bash rules.** It does **not**
+   confirm that a `${CLAUDE_PLUGIN_ROOT}`-bearing rule matches at runtime on every host. Treat the
+   docs change as necessary but not sufficient, and do not ship a grant on docs alone.
 2. **An interpreter-led rule is still an anti-pattern in this repo.** A grant shaped like
    `bash` wrapping the script path names the interpreter and is dropped under auto mode. See
    `docs/contracts/permission-rule-hygiene/README.md`, anti-pattern 1. A direct-path rule that
@@ -796,8 +794,8 @@ path this plugin's skills render for `${CLAUDE_PLUGIN_ROOT}`:
       "Bash(<plugin root>/scripts/check-source-applicability.py *)",
       "Bash(<plugin root>/scripts/check-restatement-labels.py *)",
       "Bash(<plugin root>/scripts/check-author-kind.py *)",
-      "Bash(python3 \"<plugin root>/scripts/check-claim-eligibility.py\" *)",
-      "Bash(python3 <plugin root>/scripts/check-claim-eligibility.py *)"
+      "Bash(\"<plugin root>/scripts/check-claim-eligibility.py\" *)",
+      "Bash(<plugin root>/scripts/check-claim-eligibility.py *)"
     ]
   }
 }
@@ -943,8 +941,8 @@ older run, still cannot be told apart from a complete one by reading it.
 
 **`truncated` still means the turn-budget stop**, and nothing here widens it. That is the invariant
 the `persistence:` axis was built around: a run that finished its work and could not save it is
-`status: complete` + `persistence: by-value`, and its rung comes before this one in both ladders,
-because the payload has already said why the disk is empty.
+`status: complete` + `persistence: by-value`, and its rung comes before this one in each family's
+ladder, because the payload has already said why the disk is empty.
 
 The three per-family files at the top of this document carry the full per-family ladders, including
 the by-value rung that precedes the resume rung and research's clear-the-slice rule.

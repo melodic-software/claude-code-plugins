@@ -5,6 +5,49 @@ All notable changes to the `harness-config` plugin are documented here. Format f
 
 Versions 0.51.8 to 0.51.9 and 0.51.11 to 0.51.14 were reserved by parallel branches and never released.
 
+## [7.3.19] - 2026-12-09
+
+### Fixed
+
+- The verification level reader labels its invalid-value fallback as the floor for an invalid or unparsable value, not the default.
+
+## [7.3.18] - 2026-12-08
+
+### Fixed
+
+- The `audit-instructions` description names `claude-api` as a bundled skill, the provenance class the native-references contract requires in a native-surface gate.
+
+## [7.3.17] - 2026-12-08
+
+### Changed
+
+- The audit-instructions criteria catalog no longer carries this repository's own coverage measurements for rows I17, I17-b, I18 and I18-a, so a lane auditing another repository does not read them; they moved to the skill's contributor `AGENTS.md`, and I17-b gained its re-measure trigger.
+
+### Fixed
+
+- `/harness-config:audit-permission-state` no longer reports a deny rule that only `settings.local.json` contributes as enforced, matching `/harness-config:audit`, while upstream issue #8961 stays open.
+
+- `/harness-config:audit` counts the hook-coverage narrowing's preconditions as four, matching the four it lists, and names the coverage manifest's inventory check among those the engine takes.
+
+## [7.3.16] - 2026-12-08
+
+### Changed
+
+- Sync the bundled detector-findings contract reference with its canonical text.
+
+## [7.3.15] - 2026-12-08
+
+### Fixed
+
+- `setup` and `audit` now describe the plugin's tool needs and its read paths as they are: missing curl also stops the docs fetcher, hook coverage is read from the engine's inventory state, and a run with undecided rows is no longer reported as clean.
+- Audit skills now match the enforcement ladder's order, the check-placement and verification-level rules, the convention-home exit codes, the postures lane's interface and the `/doctor prompt-audit` gate; they also drop incident links and a grep instruction that broke the read-only plugin-file rule.
+
+## [7.3.14] - 2026-12-07
+
+### Fixed
+
+- Add fenced-code language identifiers (MD040) and replace emphasis-as-heading lines (MD036) across plugin markdown so standards can re-enable MD025, MD036, and MD040.
+
 ## [7.3.13] - 2026-12-05
 
 ### Fixed

@@ -23,7 +23,7 @@ A Dependabot pull request body quotes upstream release notes and changelogs. ADR
 wrote, in the same class as web pages. A model that reviews such a pull request reads that text,
 and the release notes it fetches, on every run. A token with both `contents: write` and
 `pull-requests: write` can enqueue a pull request
-([`pr-run-activity.md`, "prepare: review-threads"](../conventions/pr-pipeline/pr-run-activity.md#prepare-review-threads)),
+([`pr-run-activity.md`, "prepare: review-threads"](https://github.com/melodic-software/claude-code-plugins/blob/e2cc5dacdc81aab3bd786992a91aaab9140bb78b/docs/conventions/pr-pipeline/pr-run-activity.md#prepare-review-threads)),
 and `pr-unblock` never merges
 (`lane-rules.json`).
 
@@ -71,7 +71,7 @@ and `pr-unblock` never merges
   runs them on every pushed head.
 - **A schedule on the dispatcher.** Left out of this decision. ADR 0071 later added a half-hourly
   schedule, which the broker accepts
-  ([`pr-run-activity.md`, "The lane token broker"](../conventions/pr-pipeline/pr-run-activity.md#the-lane-token-broker)).
+  ([`pr-run-activity.md`, "The lane token broker"](https://github.com/melodic-software/claude-code-plugins/blob/e2cc5dacdc81aab3bd786992a91aaab9140bb78b/docs/conventions/pr-pipeline/pr-run-activity.md#the-lane-token-broker)).
 
 ## Consequences
 

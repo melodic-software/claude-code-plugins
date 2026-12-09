@@ -1,5 +1,5 @@
 ---
-standards-contract: 2.0.2
+standards-contract: 2.0.3
 ---
 
 # Standards Convention
@@ -79,7 +79,7 @@ in the index itself. A short scope preamble is allowed.
 
 ```markdown
 ---
-standards-contract: 1.1.0
+standards-contract: 2.0.3
 ---
 
 # Standards index
@@ -236,7 +236,7 @@ of working the way out from the code each time.
 - `~/.claude/standards/`: optional own `README.md` index (same schema,
   same frontmatter key); when absent, degrade to glob discovery of
   `*.md` files there.
-- Location fixed in v1; relocation is deferred until a real need appears.
+- The location is fixed.
 - **Accepted cost:** this location sits outside the working directory, so
   the first read may raise a permission prompt (working-directory reads
   are prompt-free; outside reads are not). Consumers who want it silent
@@ -478,7 +478,7 @@ additions), in that order:
 - **Complete override:** a repository `REVIEW.md` whose first non-blank line
   is exactly `<!-- review-base: replace -->` is the whole criteria; the org
   file is not read.
-- **No org layer:** the repository `REVIEW.md` alone, as before.
+- **No org layer:** the repository `REVIEW.md` alone.
 - **Subscriptions:** a subscribed repository adds no `REVIEW.md`.
 
 `org-standards.sh review` prints the composed criteria. A review that runs

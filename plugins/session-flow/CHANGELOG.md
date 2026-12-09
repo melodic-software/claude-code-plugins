@@ -1,5 +1,57 @@
 # Changelog: session-flow plugin
 
+## [11.3.1] - 2026-12-09
+
+### Fixed
+
+- `hop_chain.py` live hops run in `--permission-mode auto` with `--strict-mcp-config` and an OS sandbox with no network host allowed and no unsandboxed retry. A hop refuses to start where the sandbox should exist but cannot; native Windows has none, so live hops there refuse to run unless the operator passes `--allow-unsandboxed-windows` (WSL2 runs them sandboxed), and with it they run unsandboxed with a notice and `sandbox off` in their TSV row. Live hops require Claude Code 2.1.219 or later. A hop can no longer write the plugin under test, and a change to the plugin tree fails the hop and stops the run. A hop also stops before it starts when the fixture holds Claude Code project config. Stored credentials (`~/.ssh`, `~/.aws`, `~/.azure`, the gh config, git's credential stores, `~/.netrc`, `~/.docker/config.json`, Claude's credential file) are unreadable to the file tools everywhere and to shell commands on sandboxed platforms, and gh and git get empty configs with no terminal prompt. Each row notes its permission-denial count and the last stderr line of output that could not be parsed. The harness checks the plugin tree before it runs any plugin code after a hop, runs `save_point.py` with the allowlisted environment and no bytecode cache from the plugin tree, and on an interrupt kills the hop's process tree and still cleans up unless `--keep`.
+
+## [11.3.0] - 2026-12-09
+
+### Added
+
+- `/session-flow:audit-friction`'s `friction.py mine` writes a `priority` and an `automated_count` for each key and shows priority in its table; the plan step ranks fixes by that priority.
+
+- An advisory `PreToolUse` hook on `Agent` (`hooks/agent-brief-check.mjs`) names the brief parts `/session-flow:orchestrate` imperative 2 (SPEC EVERY SPAWN) asks for that a spawn prompt lacks, as context next to the result; it never denies a spawn. Turn it off with the `agent_brief_check_enabled` on/off setting (user option, or `docs/conventions/session-flow.yaml` while the option is unset). With `HOOK_TELEMETRY_SINK` set, each verdict sends one `agent-brief-check` telemetry envelope carrying the missing part ids, never the prompt.
+
+### Fixed
+
+- The verification level reader labels its invalid-value fallback as the floor for an invalid or unparsable value, not the default.
+- The observer's rate-limit finding says no action is needed now and that the person decides whether to wait, instead of telling the model to wrap up before the limit.
+- The observer check prompt states the finding length cap as the lower of 200 and `observer_field_max`, the cap its reply parser applies.
+
+- `/session-flow:orchestrate` shifts toward delegation only in a `heavy` or `unknown` zone.
+- The workflow continuation router treats an absent or `unknown` zone as unmeasured room and routes on response quality alone, never on the model's own window estimate.
+- The running-retro observer records an analysis run that times out or cannot start as an `analysis_runs` entry (`failed`, `timeout_secs`).
+
+- The `verification` row in the configuration reference says that an invalid value, a list or map, a key set twice, or a file that does not parse resolves `standard`, as the reader does, not the default or the plugin value.
+
+## [11.2.4] - 2026-12-08
+
+### Fixed
+
+- Links to the scheduled-tasks expiry section point at its current `#recurring-task-expiry` anchor.
+
+- `/session-flow:setup check` and `apply` accept `extra_concern_dirs` in `session-flow.yaml`, the list of extra concern directories `/session-flow:tidy-work` reads, and `reference/config.md` lists it.
+
+## [11.2.3] - 2026-12-08
+
+### Changed
+
+- Shared `context-zone-reader.ts` synced where this plugin carries it (it now passes `claude plugin validate --strict`); no other change to this plugin.
+
+### Fixed
+
+- The session observer's hooks module type-checks under `claude plugin validate --strict`: its relative imports use the `.js` form, the reply parser narrows the finding category before returning it, and the observer tests type their engine, hooks and mocks from `claude-code` and `claude-code/testing` instead of `any`. The shared `hooks/context-zone-reader.ts` copy still reports one error until its canonical `lib/` file is fixed.
+
+## [11.2.2] - 2026-12-08
+
+### Fixed
+
+- `/session-flow:setup check` reports the `away_orchestrate` setting, setup's prerequisites name `gh` for `/session-flow:tidy-work`, its repository-settings note points at the settings table, and the workflow checklist and review handoff follow the Task kinds table and the verification level.
+- Handoff, find-handoff, reanchor and the save-point references now cover the default shape-5 handoff and describe the current in-region `/loop` re-arm, and clean-stop opens pull requests through `/source-control:pull-request create --unattended` when that skill is enabled.
+- The handoff structure reference no longer claims a complete list of `new` refusals: it gives examples, and says a missing or unreadable predecessor with a handoff file name is a broken link, not a refusal.
+
 ## [11.2.1] - 2026-12-06
 
 ### Changed

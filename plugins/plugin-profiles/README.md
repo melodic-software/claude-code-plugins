@@ -78,7 +78,10 @@ Claude Code itself has no `--profile` flag; the function adds it:
   with its candidates, and one that is not installed with its `claude plugin install` line. A later
   `claude --resume <id>` of that conversation keeps the plugin; `claude -c` (in the profile alone),
   new sessions and handoffs start without it. In a one-session profile the session-start hook tells the model this
-  line, again after compaction, so a pointer to an off plugin leads to the offer. Its start notice
+  line, again after compaction, so a pointer to an off plugin leads to the offer; a resume that
+  keeps the same profile and added plugins does not repeat it. In a `claude -p` or Agent SDK run,
+  where nobody can answer mid-run, it asks the model instead to name the off plugin, what it
+  blocked and this line in its result. Its start notice
   also says that plugins outside the profile are off and prints this line with the session's id.
   Claude Code answers a typed `/plugin:skill` from an off plugin with `Unknown command` before any
   hook runs, so ask for the plugin in words or copy that line.

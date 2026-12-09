@@ -3,6 +3,65 @@
 All notable changes to the `work-items` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [17.2.1] - 2026-12-09
+
+### Fixed
+
+- `/work-items:morning-brief` names its one outbound exception in the lethal-trifecta table: it publishes a page through the Artifact tool only after confirming in the upstream docs that the page is seen by the operator's account alone, and never shares it, so the outbound leg stays cut. Each run publishes a new artifact and never updates an earlier one the operator may have shared.
+
+## [17.2.0] - 2026-12-09
+
+### Added
+
+- `/work-items:track release <item> --lease-comment-id <n>` ends a session's own lease early through the seam's `release` verb, so the item rejoins the frontier without waiting out the TTL.
+
+### Removed
+
+- The tracker binding key `config.hold_state_labels` is removed; a binding that still sets it is read as before and the key is ignored. It only exempted labels-storage items from the Work status hold, and labels-storage items carry no status, so it never changed the frontier answer. Drop the key from any binding that sets it.
+
+### Fixed
+
+- The verification level reader labels its invalid-value fallback as the floor for an invalid or unparsable value, not the default.
+
+- `/work-items:work` and `/work-items:track` no longer copy a checklist into `<memory_dir>/<slug>/work-items-checklist.md`, and `templates/checklist.md` is removed.
+
+- `/work-items:work-loop` no longer names a cycle-budget stop, which no work-items setting configures; a `/loop` expiry hit still writes a restart-request and stops the loop cleanly.
+
+- `/work-items:work-loop` and `/work-items:attend-queue` compute the rate-limit snapshot age with `jq` from the same snapshot copy instead of estimating it.
+- `/work-items:work-loop` reads the clock with `date -u` at each cycle start for the ages it judges, and again before it writes `heartbeat_at`, `paused_until` or an escalation record's `written_at`.
+
+## [17.1.9] - 2026-12-08
+
+### Fixed
+
+- Links to the scheduled-tasks expiry section point at its current `#recurring-task-expiry` anchor, named "Recurring task expiry".
+
+## [17.1.8] - 2026-12-08
+
+### Fixed
+
+- The tracker contract now matches what the code and manifests do: field-storage holds follow the Work status field alone (session-owned and provenance labels still exclude the item), a tracker.sources key is rejected, and the jira, gitea, linear and local-markdown verb lists match their manifests.
+- Fixed several work-items instructions so they match the code: setup's apply step numbers and skipped-seeding route, triage reading its settings from the convention home's work-items.yaml and pointing at the tracker seam for rate-limit handling, the capability-tier backfill running `apply --yes` after you agree, the adapter spec listing `set-native-status` and the `raw` auth scheme, morning-brief's trifecta table now naming all its local writes, and the CI-mode `summary` example no longer capping it at two or three sentences, since a verify-close run writes one line per checked item.
+- The `triage_repro_count` and `triage_objection_window_hours` option descriptions now name the convention home's work-items.yaml as the repository layer.
+
+## [17.1.7] - 2026-12-08
+
+### Changed
+
+- Discover loop-lane telemetry issues via the `recurring` label and hidden body marker in `morning-brief` and lane skill docs.
+
+## [17.1.6] - 2026-12-07
+
+### Changed
+
+- Synced shared `gh-reads.sh` sentinel cleanup and annotated GitHub actor IDs for enforcing `no-magic-ids` with no behavior change.
+
+## [17.1.5] - 2026-12-07
+
+### Fixed
+
+- Add fenced-code language identifiers (MD040) and replace emphasis-as-heading lines (MD036) across plugin markdown so standards can re-enable MD025, MD036, and MD040.
+
 ## [17.1.4] - 2026-12-06
 
 ### Changed

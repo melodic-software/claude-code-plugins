@@ -3,6 +3,48 @@
 All notable changes to the `songwriting` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.0.17] - 2026-12-09
+
+### Fixed
+
+- The bridge prompt requires all three of Pat Pattison's structural contrasts (rhyme scheme, line count, line length) and caps only the 2-3 additional axes picked beyond them, so the synthesis heuristic no longer undercuts his rule.
+- The bridge prompt's "another verse" recovery names structural contrast as Function 1 (break monotony), matching its Step 3 list.
+
+## [3.0.16] - 2026-12-09
+
+### Fixed
+
+- The bridge prompt and bridge failure-mode table label the 2-3 contrast axis limit as a synthesis heuristic rather than Pat Pattison's rule.
+- The Suno advanced reference no longer tells the style prompt to hold positives only; it points to style.md's Negative prompts section, where inline `no X` is primary and the Exclude field is the fallback.
+
+## [3.0.15] - 2026-12-09
+
+### Fixed
+
+- The verification level reader labels its invalid-value fallback as the floor for an invalid or unparsable value, not the default.
+
+## [3.0.14] - 2026-12-08
+
+### Fixed
+
+- The audit checklist prompt template now matches `audit-checklist.md`: the too-hot/too-cold stress boxes replace the greedy-spot box, hot spots name the opening and trigger lines, a deliberate POV choice replaces the pronoun-bouncing ban, the bridge box asks for Pat's three functions together, and boxes that are the checklist's own habits are marked as such.
+
+## [3.0.13] - 2026-12-08
+
+### Fixed
+
+- Suno genre templates now write out every repeated chorus or hook and use only recognized section labels, the workflow router sends metaphor requests to /songwriting:metaphor, and the Suno style and workflow-recipe guidance gives one lyric-length source and confidence labels that match the skill's ladder.
+- Suno tips no longer recommend mid-line square-bracket cues or the unrecognized `[Final Chorus]` label; they point at the lyrics reference.
+- Songwriting references now agree with each other: the bridge template hands line-writing to co-write, family rhyme counts as near-stable, the No-Free Zone means nobody says no, revise builds a missing voiceprint before skipping the register gate, Suno examples use recognized section labels and own-line effect tags, and the eight metaphor moves are credited as the plugin's checklist rather than Pat Pattison's.
+- Pat Pattison reference files now give matching citations and counts: Chapter 4 for the rhyme stability scale, 4-6 variation alternates, rhyme candidate counts set by rhyme-generation, and 'balancing position' and the five elements correctly attributed. History notes are gone, and an outdated retreat link is marked as a past edition.
+- Pat Pattison reference files no longer misattribute plugin framing, undefined terms or a four-controller framework to Pat, no longer present mosaic as a third rhyme category or list single-word rhymes as mosaic options, and resolve conflicting mosaic, title-count, vowel-color and rhyme-worksheet format instructions.
+
+## [3.0.12] - 2026-12-07
+
+### Fixed
+
+- Add fenced-code language identifiers (MD040) and replace emphasis-as-heading lines (MD036) across plugin markdown so standards can re-enable MD025, MD036, and MD040.
+
 ## [3.0.11] - 2026-12-02
 
 ### Fixed
@@ -1410,7 +1452,7 @@ of those rungs describes a writer driving the product and watching what
 happened. So `SKILL.md` gains one bullet placing these **off** the ladder, with
 a fixed label carried at every claim site:
 
-```
+```text
 writer-observed, single session (2026-08-12), n=1 — not externally corroborated
 ```
 

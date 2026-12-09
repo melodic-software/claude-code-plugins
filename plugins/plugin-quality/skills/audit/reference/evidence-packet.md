@@ -164,13 +164,11 @@ exists to outlive. This is the record the `auditor` agent and `scripts/packet-se
   keys on, fetch [PostToolUse](https://code.claude.com/docs/en/hooks#posttooluse) and
   [Matcher patterns](https://code.claude.com/docs/en/hooks#matcher-patterns) live.
 
-**Accurate scope (event and path scoping verified 2026-11-10 against
-`plugins/markdown-format/hooks/hooks.json`, `markdown-format.sh` and `hook::read_file_path_to` in
-the shared `hooks/hook-utils.sh`; config discovery and the residual verified 2026-09-02; recheck
-when that `hooks.json` or the shared lib's path scoping changes).** `markdown-format` is not a
-per-edit `Write|Edit` hook: its `PostToolBatch` row takes the `.md` and `.mdc` paths that the
-batch's Write, Edit and MultiEdit calls name. Each goes through `hook::read_file_path_to`,
-which scopes to `CLAUDE_PROJECT_DIR`, else the git worktree, and **fails closed**. A packet
+**Accurate scope (config discovery and the residual verified 2026-09-02; recheck when
+`plugins/markdown-format/hooks/hooks.json` or the path scoping in the shared `lib/hook-file-path.sh`
+changes).** `markdown-format` is a per-edit `PostToolUse` hook on `Write|Edit`, whose `if` rules
+admit `.md` and `.mdc` paths, so it does reach a packet write. Each path goes through
+`hook::read_file_path_to`, which scopes to `CLAUDE_PROJECT_DIR`, else the git worktree, and **fails closed**. A packet
 outside both is not rewritten. Its config discovery is file-anchored, not cwd-anchored.
 Residual: a `$HOME`-rooted session with a home-level markdownlint config, where `--fix` still
 rewrites, including leading-character normalization of a quoted line. Keep the full apparatus against that residual (a

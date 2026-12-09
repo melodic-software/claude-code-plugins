@@ -58,7 +58,7 @@ inputs:
     default: ${{ github.triggering_actor }}
   dispatcher-run-id:
     description: >
-      On a workflow_dispatch sent by github-actions[bot] (id 41898282), the
+      On a workflow_dispatch sent by github-actions[bot], the
       id of the dispatcher run that sent it. Empty keeps the bot unlisted, so
       such a dispatch stops with untrusted-actor.
     required: false

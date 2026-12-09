@@ -60,9 +60,10 @@ segment.
 
 Without a merge queue, `landing` is `squash` when the repository allows squash, otherwise
 `keeps-commits` when it allows a merge or a rebase. Repository settings are read through
-`gh repo view --json`, with the default branch, in one call. `babysit_merge_method` is not read: it
-is deprecated. Configured extra dependency-manager and bot logins are not read either; `managed_head`
-uses the built-in list and `human_review` the account type and `[bot]` suffix.
+`gh repo view --json`, with the default branch, in one call. `babysit_merge_method` is not read:
+`landing` comes from the repository's own merge settings. Configured extra dependency-manager and
+bot logins are not read either; `managed_head` uses the built-in list and `human_review` the account
+type and `[bot]` suffix.
 
 - **Pointer**: when the JSON fields are in question, fetch
   [gh repo view: JSON fields](https://cli.github.com/manual/gh_repo_view#json-fields) live.

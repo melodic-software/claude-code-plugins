@@ -431,7 +431,7 @@ bcd::deny_document() {
 bcd::deny() {
   local d others=""
   for d in "${BCD_DENY[@]}"; do others+="${others:+, }'$d'"; done
-  bcd::deny_document "guardrails block-cross-domain: denied. This session's directory is in identity domain '$BCD_CWD_DOMAIN', and the command names a path the domain map gives to another domain ($others). Reading a path there is denied too. Run the command from a session in that domain. If the map is wrong, fix $BCD_MAP; to turn the guard off, set block_cross_domain_enabled to false."
+  bcd::deny_document "guardrails block-cross-domain: denied. This session's directory is in identity domain '$BCD_CWD_DOMAIN', and the command names a path the domain map gives to another domain ($others). Reading a path there is denied too. Run the command from a session in that domain. If the map is wrong, the user fixes $BCD_MAP. Only the user can turn the guard off (block_cross_domain_enabled)."
 }
 
 # shellcheck disable=SC2154  # HOOK_NOTICE_TO_USER is set by hook::notice_once
@@ -641,7 +641,7 @@ bcd::identity_deny() {
   local p list=""
   for p in "${BCD_IDENTITY_DENY[@]}"; do list+="${list:+, }$p"; done
   bcd::emit_tel identity-deny blocked
-  bcd::deny_document "BLOCKED by guardrails block-cross-domain: this session's directory is in one identity domain, and this command puts another domain's identity marker in an identity position ($list). Run it from a session in that domain's tree, or turn the guard off with the block_cross_domain_enabled option."
+  bcd::deny_document "BLOCKED by guardrails block-cross-domain: this session's directory is in one identity domain, and this command puts another domain's identity marker in an identity position ($list). Run it from a session in that domain's tree. Only the user can turn the guard off (block_cross_domain_enabled)."
   exit 0
 }
 
@@ -774,7 +774,7 @@ bcd::config_deny() {
   local m list=""
   for m in "${BCD_CONFIG_DENY[@]}"; do list+="${list:+; it }$m"; done
   bcd::emit_tel config-deny blocked
-  bcd::deny_document "guardrails block-cross-domain: denied. This session's directory is in identity domain '$BCD_CWD_DOMAIN', and the command $list. Set GH_CONFIG_DIR or AZURE_CONFIG_DIR in the command to this domain's directory, or leave it unset where this domain uses the default. If the map is wrong, fix $BCD_MAP; to turn the guard off, set block_cross_domain_enabled to false."
+  bcd::deny_document "guardrails block-cross-domain: denied. This session's directory is in identity domain '$BCD_CWD_DOMAIN', and the command $list. Set GH_CONFIG_DIR or AZURE_CONFIG_DIR in the command to this domain's directory, or leave it unset where this domain uses the default. If the map is wrong, the user fixes $BCD_MAP. Only the user can turn the guard off (block_cross_domain_enabled)."
   exit 0
 }
 
@@ -882,7 +882,7 @@ bcd::auth_deny() {
   local m list=""
   for m in "${BCD_AUTH_DENY[@]}"; do list+="${list:+; }$m"; done
   bcd::emit_tel auth-deny blocked
-  bcd::deny_document "guardrails block-cross-domain: denied. This session's directory is in identity domain '$BCD_CWD_DOMAIN', which gives gh its own GH_CONFIG_DIR, and the command switches gh's account or removes GH_TOKEN ($list). Either one lets gh act as an account other than this session's. Ask the user to make the change. If the map is wrong, fix $BCD_MAP; to turn the guard off, set block_cross_domain_enabled to false."
+  bcd::deny_document "guardrails block-cross-domain: denied. This session's directory is in identity domain '$BCD_CWD_DOMAIN', which gives gh its own GH_CONFIG_DIR, and the command switches gh's account or removes GH_TOKEN ($list). Either one lets gh act as an account other than this session's. Ask the user to make the change. If the map is wrong, the user fixes $BCD_MAP. Only the user can turn the guard off (block_cross_domain_enabled)."
   exit 0
 }
 
@@ -1101,7 +1101,7 @@ bcd::write_deny() {
   local p list=""
   for p in "${BCD_WRITE_DENY[@]}"; do list+="${list:+; }$p"; done
   bcd::emit_tel identity-write-deny blocked
-  bcd::deny_document "guardrails block-cross-domain: denied. This command writes this machine's git identity ($list). The global, system and identity-file values of user.email, user.signingkey, user.useConfigOnly, credential.helper, core.sshCommand, core.hooksPath and includeIf, and the identity files themselves (~/.gitconfig*, *.gitconfig and the domain map's identity_files), decide which identity every repository on this machine commits and pushes as, so no session writes them, from any directory. Set a value for this repository alone with git config --local, or ask the user to make the change. To turn the guard off, set block_cross_domain_enabled to false."
+  bcd::deny_document "guardrails block-cross-domain: denied. This command writes this machine's git identity ($list). The global, system and identity-file values of user.email, user.signingkey, user.useConfigOnly, credential.helper, core.sshCommand, core.hooksPath and includeIf, and the identity files themselves (~/.gitconfig*, *.gitconfig and the domain map's identity_files), decide which identity every repository on this machine commits and pushes as, so no session writes them, from any directory. Set a value for this repository alone with git config --local, or ask the user to make the change. Only the user can turn the guard off (block_cross_domain_enabled)."
   exit 0
 }
 

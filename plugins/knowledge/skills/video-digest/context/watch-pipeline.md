@@ -34,8 +34,8 @@ Runs before CLI bootstrap, when `source/companion-sources.md` exists. **SSOT:**
 
 Read companion URL(s) by the fetch-route rungs → subagent fan-out per section table → `source/companion-digest/<section-slug>.md`
 plus hub `source/companion-digest/README.md`. Once the CLI bootstrap has written `watch.json`,
-`mark-phase <slice-dir> companion` (it fails without `watch.json`). No surface
-reads; use deep external research per section. Downstream phases frame against the digest (claim
+`mark-phase <slice-dir> companion` (it fails without `watch.json`). Use deep
+external research per section. Downstream phases frame against the digest (claim
 inventory, research agenda, vision, synthesis).
 
 On resume: if companion is unmarked, run 0b before vision even when CLI phases already exist.

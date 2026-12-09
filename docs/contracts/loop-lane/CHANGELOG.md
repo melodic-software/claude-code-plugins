@@ -5,6 +5,29 @@ topology, the escalation contract, the capability-tier vocabulary, or any loop-l
 major bump, and additive guidance is a minor bump. A new model release re-audits the capability-tier
 table (§3); drift found by that audit is recorded here.
 
+## [21.4.3] - 2026-12-08
+
+Patch. The cross-lane hold notes no longer describe the retired eval-hold add and release step
+(`work-resolve-issue`, the pr-merge release step, `release-eval-hold.mjs`): no workflow adds or
+removes that hold, and the person who added `do-not-merge` removes it when the evals rules let the
+PR merge. The intake injection hold names its current home, rule 1 of the ci-workflows intake
+prompt, in place of the retired `intake-triage.yml` and `apply-verdict.mjs`.
+
+## [21.4.2] - 2026-12-08
+
+Patch. Some spokes name current CI workflows: the posting-lanes table lists the `factory-*`
+callers in place of the retired pr-unblock, pr-refine, pr-merge, intake-reenter and work-unblock
+rows and their details; the merge holds, cost hold, autonomy ladder and scheduled reader cite the
+`babysit-prs` gate, `merge-holds.mjs` and the factory callers; the telemetry, pacing, cycle-budget
+and stall invariants name the telemetry comment's durable-state block instead of issue numbers;
+the lane-output surfaces drop pinned line links; and the rate-limits binding names its one
+launch-prompt template and what `--list` and `--check` print. No topology, escalation contract,
+capability tier or invariant changes.
+
+## [21.4.1] - 2026-12-07
+
+Patch. Updated operator steering docs for plugin evals to document `workflow_dispatch` after retiring the `eval: run` label relay workflow.
+
 ## [21.4.0] - 2026-12-03
 
 Minor. Layout and discovery update; no topology, escalation-contract mechanism, capability-tier, or loop-layer invariant changed.

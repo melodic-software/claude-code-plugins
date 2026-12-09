@@ -1,8 +1,9 @@
-import { expect, test as kitTest } from 'claude-code/testing'
+import type { ModelForkResult } from 'claude-code'
+import { type Engine, expect, test as kitTest } from 'claude-code/testing'
 
-import { buildPrompt, checksToSkipAfterIgnored, isResolved, parseReply, summarize } from './observer-live.ts'
-import { BAND, DATA, FINDING, LIVE, PROJECT, SID, USAGE, type World, answer, bash, complete, ledgerFiles, live, person, settle, start, step, steps, test, turn, world } from './observer-live-test-helpers.ts'
-import { addItems, collisions, peerInitial, peerKey } from './observer-peers.ts'
+import { buildPrompt, checksToSkipAfterIgnored, isResolved, parseReply, summarize } from './observer-live.js'
+import { BAND, DATA, FINDING, LIVE, PROJECT, SID, TYPED, USAGE, type World, answer, bash, complete, ledgerFiles, ledgerOf, live, person, settle, start, step, steps, test, turn, world } from './observer-live-test-helpers.js'
+import { addItems, collisions, type Peer, peerInitial, peerKey } from './observer-peers.js'
 
 test('step trigger: checks on steps 6 and 12 of the main thread only', async ($, on) => {
   const w = world(on)
@@ -16,7 +17,7 @@ test('step trigger: checks on steps 6 and 12 of the main thread only', async ($,
 
 test('never two checks at once: a step while one is in flight starts none', async ($, on) => {
   const w = world(on)
-  let release = (_: object) => {}
+  let release = (_: ModelForkResult) => {}
   w.replies.push(() => new Promise(r => (release = r)))
   await start($)
   await turn($, 't1')
@@ -30,7 +31,7 @@ test('never two checks at once: a step while one is in flight starts none', asyn
 
 test('a reply that arrives after the next turn started is dropped as stale', async ($, on) => {
   const w = world(on)
-  let release = (_: object) => {}
+  let release = (_: ModelForkResult) => {}
   w.replies.push(() => new Promise(r => (release = r)))
   await start($)
   await turn($, 't1')
@@ -79,7 +80,7 @@ test('a finding lands in a new self-ignored ledger and the band, and Send fills 
   await start($)
   await turn($, 't1')
   await steps($, 't1', 6)
-  const [ledger] = ledgerFiles(w).filter(f => f.endsWith('.md'))
+  const ledger = ledgerOf(w)
   expect(ledger).toMatch(/-running-retro-session\.md$/)
   expect(w.files[ledger]).toContain(`session_id: ${SID}`)
   expect(w.files[ledger]).toContain('- **verification**: Merged without reading the pr-verify verdict.')
@@ -126,7 +127,7 @@ test('the ledger and usage file are only appended to, never rewritten, so a chec
   await start($)
   await turn($, 't1')
   await steps($, 't1', 6)
-  const [ledger] = ledgerFiles(w).filter(f => f.endsWith('.md'))
+  const ledger = ledgerOf(w)
   w.files[ledger] += '\n## Checkpoint written by running-retro\n'
   await steps($, 't1', 12)
   expect(w.files[ledger]).toContain('## Checkpoint written by running-retro')
@@ -143,7 +144,7 @@ test('Noted records the finding as confirmed and says so', async ($, on) => {
   const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
   await ui.press({ key: 'noted' })
   await ui.unmount()
-  const [ledger] = ledgerFiles(w).filter(f => f.endsWith('.md'))
+  const ledger = ledgerOf(w)
   expect(w.files[ledger]).toContain('- Confirmed ')
   expect(w.toasts).toEqual(['observer: noted in the running-retro ledger'])
 })
@@ -155,7 +156,7 @@ test('without process.run, appends fall back to read-and-write, so later finding
   await start($)
   await turn($, 't1')
   await steps($, 't1', 12)
-  const [ledger] = ledgerFiles(w).filter(f => f.endsWith('.md'))
+  const ledger = ledgerOf(w)
   expect(w.files[ledger]).toContain('Pushed without reading')
   expect(live(w).map(r => r.outcome)).toEqual(['shown', 'shown'])
   const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
@@ -269,7 +270,7 @@ test('the next check clears a finding the assistant has fixed, and the ledger sa
   await turn($, 't1')
   await steps($, 't1', 12)
   expect(w.forks[1]).toContain('The person is being shown this earlier finding: "Merged without reading the pr-verify verdict."')
-  const [ledger] = ledgerFiles(w).filter(f => f.endsWith('.md'))
+  const ledger = ledgerOf(w)
   expect(w.files[ledger]).toContain('- Resolved by the assistant ')
   const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
   expect(await ui.find({ key: 'send' })).toBeUndefined()
@@ -280,13 +281,13 @@ test('the next check clears a finding the assistant has fixed, and the ledger sa
 test('/observer off pauses live checks on this machine and /observer on resumes them', async ($, on) => {
   const w = world(on)
   await start($)
-  const off = await $.command.run({ command: 'observer', args: 'off' })
+  const off = await $.command.run({ command: 'observer', args: 'off', ...TYPED })
   expect(off.text).toContain('paused')
   expect(w.store.paused).toBe(true)
   await turn($, 't1')
   await steps($, 't1', 12)
   expect(w.forks.length).toBe(0)
-  await $.command.run({ command: 'observer', args: 'on' })
+  await $.command.run({ command: 'observer', args: 'on', ...TYPED })
   await turn($, 't2')
   await steps($, 't2', 6)
   expect(w.forks.length).toBe(1)
@@ -294,12 +295,12 @@ test('/observer off pauses live checks on this machine and /observer on resumes 
 
 test('a check still in flight when /observer off runs shows nothing', async ($, on) => {
   const w = world(on)
-  let release = (_: object) => {}
+  let release = (_: ModelForkResult) => {}
   w.replies.push(() => new Promise(r => (release = r)))
   await start($)
   await turn($, 't1')
   await steps($, 't1', 6)
-  await $.command.run({ command: 'observer', args: 'off' })
+  await $.command.run({ command: 'observer', args: 'off', ...TYPED })
   release({ isAnswered: true, text: FINDING, usage: USAGE })
   await settle()
   expect(ledgerFiles(w).filter(f => f.endsWith('.md'))).toEqual([])
@@ -317,12 +318,12 @@ test('/observer reports this session and the last day from the usage files', asy
   await start($)
   await turn($, 't1')
   await steps($, 't1', 6)
-  const r = await $.command.run({ command: 'observer', args: '' })
+  const r = await $.command.run({ command: 'observer', args: '', ...TYPED })
   expect(r.text).toContain('live checks: on; step on, turn end off')
   expect(r.text).toContain('This session:\n1 checks (step 1); outcomes: none 1')
   expect(r.text).toContain('Last 24 hours, all sessions:\n2 checks (turn-end 1, step 1)')
   expect(r.text).toContain('latency: 4s total, 2s per check')
-  const bad = await $.command.run({ command: 'observer', args: 'sideways' })
+  const bad = await $.command.run({ command: 'observer', args: 'sideways', ...TYPED })
   expect(bad.text).toContain('Usage: /observer [on|off]')
 })
 
@@ -354,7 +355,7 @@ test('Dispute marks the ledger and suppresses the finding for good', async ($, o
   const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
   await ui.press({ key: 'dispute' })
   await ui.unmount()
-  const [ledger] = ledgerFiles(w).filter(f => f.endsWith('.md'))
+  const ledger = ledgerOf(w)
   expect(w.files[ledger]).toContain('- Disputed ')
   expect(w.store.disputed).toEqual(['Merged without reading the pr-verify verdict.'])
 })
@@ -383,7 +384,7 @@ test('a finding is redacted before the ledger write', async ($, on) => {
   await start($)
   await turn($, 't1')
   await steps($, 't1', 6)
-  const [ledger] = ledgerFiles(w).filter(f => f.endsWith('.md'))
+  const ledger = ledgerOf(w)
   expect(w.files[ledger]).toContain('curl -H <REDACTED: API key> ran')
   expect(w.files[ledger]).not.toContain('sk-abc123')
 })
@@ -397,7 +398,7 @@ test('after /clear the checks write under the new session id', async ($, on) => 
   await steps($, 't1', 6)
   expect(w.files[`${DATA}/session-flow-observer/live-sess-2.jsonl`]).toBeDefined()
   expect(w.files[LIVE]).toBeUndefined()
-  const [ledger] = ledgerFiles(w).filter(f => f.endsWith('.md'))
+  const ledger = ledgerOf(w)
   expect(w.files[ledger]).toContain('session_id: sess-2')
 })
 
@@ -466,11 +467,13 @@ kitTest('parseReply cuts an overlong rule or evidence to the cap and keeps the f
   expect(parseReply('finding: abcdef\ncategory: process\nrule: abcdefgh\nevidence: 123456', 5)).toEqual({ kind: 'unparsable', reason: 'field_too_long:finding', lengths: { finding: 6, rule: 8, evidence: 6 } })
 })
 
-kitTest('buildPrompt states the field cap for rule and evidence and keeps the finding at 200', async () => {
+kitTest('buildPrompt states the field cap for rule and evidence and caps the finding at the lower of 200 and that cap', async () => {
   const p = buildPrompt([], [], undefined, [], false, { fieldMax: 120 })
   expect(p).toContain('where it is written, at most 120 characters>')
   expect(p).toContain('the act in this session that breaks it, at most 120 characters>')
-  expect(p).toContain('finding: <one sentence of at most 200 characters')
+  expect(p).toContain('finding: <one sentence of at most 120 characters')
+  expect(buildPrompt([], [], undefined, [], false, { fieldMax: 300 })).toContain('finding: <one sentence of at most 200 characters')
+  expect(buildPrompt([], [])).toContain('finding: <one sentence of at most 200 characters')
   expect(buildPrompt([], [])).toContain('the act in this session that breaks it, at most 240 characters>')
 })
 
@@ -481,7 +484,7 @@ kitTest('parseReply stays linear on a long run of asterisks', async () => {
 })
 
 kitTest('checksToSkipAfterIgnored: free for two ignores, then doubles to a cap of 16', async () => {
-  expect([0, 1, 2, 3, 4, 5, 6, 7, 8].map(checksToSkipAfterIgnored)).toEqual([0, 0, 0, 1, 2, 4, 8, 16, 16])
+  expect([0, 1, 2, 3, 4, 5, 6, 7, 8].map(n => checksToSkipAfterIgnored(n))).toEqual([0, 0, 0, 1, 2, 4, 8, 16, 16])
 })
 
 test('each optional kind is asked only when on, and parses', () => {
@@ -595,7 +598,7 @@ test('the band keeps a blank line above it', async ($, on) => {
 
 const AUTO = { options: { observer_auto_send: true } }
 const AUTO_IDLE = { options: { observer_auto_send: true, observer_turn_end_check: true } }
-const idleFinding = async ($: any, w: World, turnId: string) => {
+const idleFinding = async ($: Engine, w: World, turnId: string) => {
   w.replies.push(answer(FINDING))
   await turn($, turnId)
   await bash($)
@@ -627,7 +630,7 @@ test('auto-send during a running turn appends the plugin-voice note and starts n
   expect(w.forks[0]).toContain('sent to the assistant as a note')
   const row = live(w).find(r => r.answer === 'auto_sent')
   expect(row).toMatchObject({ delivery: 'append', stepsLate: 1 })
-  const [ledger] = ledgerFiles(w).filter(f => f.endsWith('.md'))
+  const ledger = ledgerOf(w)
   expect(w.files[ledger]).toContain('- Auto-sent ')
   expect(w.files[ledger]).toContain('(append): Merged without reading')
   const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
@@ -643,7 +646,7 @@ test('auto-send while idle starts one observer turn, and a finding after it star
   await idleFinding($, w, 't1')
   expect(w.submits.length).toBe(1)
   expect(live(w).find(r => r.answer === 'auto_sent')).toMatchObject({ delivery: 'submit' })
-  await $.turn.start({ turnId: 't2', text: w.submits[0] })
+  await $.turn.start({ turnId: 't2', text: w.submits[0] ?? '' })
   w.replies.push(answer(FINDING.replace('Merged without reading the pr-verify verdict.', 'Pushed without running the tests.')))
   await bash($)
   await complete($, 't2', { usage: { input_tokens: 1, output_tokens: 2, cache_read_input_tokens: 3, cache_creation_input_tokens: 0, model: 'm' } })
@@ -657,10 +660,10 @@ test('/observer off stops an observer turn not yet run', AUTO_IDLE, async ($, on
   const w = world(on)
   await start($)
   await idleFinding($, w, 't1')
-  await $.command.run({ command: 'observer', args: 'off' })
+  await $.command.run({ command: 'observer', args: 'off', ...TYPED })
   const r = await $.prompt.submit({ text: 'note', wait: false, origin: { kind: 'plugin', name: 'session-flow' } })
   expect(r).toMatchObject({ drop: 'observer off' })
-  await $.turn.start({ turnId: 't2', text: w.submits[0] })
+  await $.turn.start({ turnId: 't2', text: w.submits[0] ?? '' })
   expect(w.aborts).toEqual(['t2'])
 })
 
@@ -668,7 +671,7 @@ test('a person turn is never taken for an observer turn', AUTO_IDLE, async ($, o
   const w = world(on)
   await start($)
   await idleFinding($, w, 't1')
-  await $.command.run({ command: 'observer', args: 'off' })
+  await $.command.run({ command: 'observer', args: 'off', ...TYPED })
   await $.turn.start({ turnId: 't2', text: 'something else' })
   expect(w.aborts).toEqual([])
 })
@@ -702,7 +705,7 @@ test('a sent finding clears after two prompts without counting as ignored', AUTO
 })
 
 
-const push = ($: any) => $.tool.call({ tool: 'Bash', command: 'git push origin feat/x' })
+const push = ($: Engine) => $.tool.call({ tool: 'Bash', command: 'git push origin feat/x' })
 const GATE = { options: { observer_gate_check: true } }
 const GATE_BLOCKING = { options: { observer_gate_check: true, observer_gate_refusals: 1 } }
 
@@ -866,7 +869,7 @@ test('the change check runs after a step that edited a file, not after one that 
   await $.tool.call({ tool: 'Read', file_path: '/x' })
   await step($, 't1', 1)
   expect(w.forks.length).toBe(0)
-  await $.tool.call({ tool: 'Edit', file_path: '/x' })
+  await $.tool.call({ tool: 'Edit', file_path: '/x', old_string: 'a', new_string: 'b' })
   await step($, 't1', 2)
   expect(w.forks.length).toBe(1)
   expect(live(w).find(r => r.trigger === 'change')).toMatchObject({ step: 2 })
@@ -949,7 +952,7 @@ test('a live finding routed to a session gets a ready command and is never auto-
   await turn($, 't1')
   await steps($, 't1', 6)
   expect(w.appends).toEqual([])
-  const [ledger] = ledgerFiles(w).filter(f => f.endsWith('.md'))
+  const ledger = ledgerOf(w)
   expect(w.files[ledger]).toMatch(/- Fix: take it to a dedicated session: cd '\/proj' && claude -n merged-without-reading-the-pr-verify-ver "An observer in another session found: /)
   w.replies.push(answer(`${FINDING.replace('Merged without', 'Pushed without')}\nfix: issue`))
   await steps($, 't1', 12)
@@ -963,7 +966,7 @@ const SHARED = `${PROJECT}/src/x.ts`
 const peerRecord = (w: World, path: string) => {
   w.store[peerKey(PEER)] = addItems(peerInitial(PEER, PROJECT, '/wt-2', w.clock.now()), [{ kind: 'file', value: path }], w.clock.now())
 }
-const write = ($: any, path: string) => $.tool.call({ tool: 'Write', file_path: path, content: 'x' }).then(settle)
+const write = ($: Engine, path: string) => $.tool.call({ tool: 'Write', file_path: path, content: 'x' }).then(settle)
 const collisionFindings = (w: World) => ledgerFiles(w).flatMap(f => w.files[f]!.match(/Another live session \(sess-\d\b/g) ?? [])
 
 test('two sessions writing the same file over one store each get one finding naming the other, at no model or process cost', COLLIDE, async ($, on) => {
@@ -973,7 +976,7 @@ test('two sessions writing the same file over one store each get one finding nam
   const runs = w.runs.length
   await write($, SHARED)
   expect(collisionFindings(w)).toEqual(['Another live session (sess-2'])
-  const ledger = w.files[ledgerFiles(w).find(f => f.endsWith('.md'))!]!
+  const ledger = w.files[ledgerOf(w)]!
   expect(ledger).toContain('/wt-2')
   expect(ledger).toContain("$.session.send({ to: { sessionId: 'sess-2' }, text })")
   expect(w.forks).toEqual([])
@@ -982,7 +985,7 @@ test('two sessions writing the same file over one store each get one finding nam
   expect(w.appends).toEqual([])
   const mine = w.store[peerKey(SID)] as { files: string[]; cwd: string }
   expect(mine.files).toEqual([SHARED])
-  const forPeer = collisions(w.store[peerKey(PEER)] as any, Object.entries(w.store).map(([key, value]) => ({ key, value })), w.clock.now(), [])
+  const forPeer = collisions(w.store[peerKey(PEER)] as Peer, Object.entries(w.store).map(([key, value]) => ({ key, value })), w.clock.now(), [])
   expect(forPeer.findings.map(f => f.finding)).toEqual([expect.stringContaining(`(${SID}, in ${PROJECT})`)])
 })
 
@@ -1000,10 +1003,10 @@ test('a collision first met while paused is reported after /observer on', COLLID
   const w = world(on)
   peerRecord(w, SHARED)
   await start($)
-  await $.command.run({ command: 'observer', args: 'off' })
+  await $.command.run({ command: 'observer', args: 'off', ...TYPED })
   await write($, SHARED)
   expect(collisionFindings(w)).toEqual([])
-  await $.command.run({ command: 'observer', args: 'on' })
+  await $.command.run({ command: 'observer', args: 'on', ...TYPED })
   await write($, SHARED)
   expect(collisionFindings(w)).toEqual(['Another live session (sess-2'])
 })
@@ -1025,7 +1028,7 @@ test('session end deletes its own record, and a stale peer record is pruned', CO
   await write($, SHARED)
   expect(collisionFindings(w)).toEqual([])
   expect(peerKey(PEER) in w.store).toBe(false)
-  await $.session.end({ reason: 'exit', sessionId: SID })
+  await $.session.end({ reason: 'prompt_input_exit', sessionId: SID, resume: { id: SID } })
   expect(peerKey(SID) in w.store).toBe(false)
 })
 

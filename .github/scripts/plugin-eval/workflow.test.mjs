@@ -35,7 +35,7 @@ test("a pull request run denies reads of /proc and runner state before sudo is r
   assert.match(denyScript, /--arg runner "Read\(\/\$runner_root\/\*\*\)" --arg temp "Read\(\/\$work\/_temp\/\*\*\)" --arg actions "Read\(\/\$work\/_actions\/\*\*\)"/);
   assert.match(denyScript, /if \[\[ -z "\$runner_root" \]\]; then\n\s+echo "::error::[^"]+"\n\s+exit 1/);
   assert.match(denyScript, /sudo install -D -m 0644 -o root -g root "\$policy" \/etc\/claude-code\/managed-settings\.json/);
-  assert.match(denyScript, /jq -e '\.permissions\.deny \| index\("Read\(\/\/proc\/\*\*\)"\)'/);
+  assert.match(denyScript, /jq -e '\(\.permissions\.deny \| index\("Read\(\/\/proc\/\*\*\)"\)\) and \.permissions\.disableBypassPermissionsMode == "disable"'/);
   assert.ok(legText.indexOf("- name: Deny the eval's reads") < legText.indexOf("- name: Isolate the runner"));
   assert.ok(legText.indexOf("- name: Deny the eval's reads") < legText.indexOf("- name: Run the plugin eval"));
 });
@@ -45,7 +45,7 @@ test("a pull request run proves the policy denies the reads before any case runs
   assert.match(probe, /if: steps\.credential\.outputs\.present == 'true' && \(inputs\.mode == 'pass' \|\| steps\.stage\.outputs\.go == 'true' && inputs\.event-name == 'workflow_run'\)\n/);
   assert.match(probe, /RUNNER_ROOT: \$\{\{ steps\.deny\.outputs\.runner-root \}\}/);
   assert.match(probe, /\n {8}run: bash \.base\/\.github\/scripts\/plugin-eval\/probe-policy\.sh\n/);
-  assert.match(probeScript, /--allowedTools Read,Grep,Glob /);
+  assert.match(probeScript, /--tools Read,Grep,Glob --permission-mode dontAsk --allowedTools Read,Grep,Glob /, "only the three read tools exist, the mode is fixed, and allow rules leave every denial to the deny rules");
   const judge = 'reason=$(env -u ANTHROPIC_API_KEY -u CLAUDE_CODE_OAUTH_TOKEN PROBE="$out" node .base/.github/scripts/plugin-eval/policy-probe.mjs) || judged=$?';
   assert.ok(probeScript.includes(judge), "the judge runs from the base checkout without the credential");
   assert.match(probeScript, /\ncase \$judged in\n {2}0\) echo "\$reason" ;;\n {2}3\)\n {4}echo "::error::[^\n]*"\n {4}exit 1\n {4};;\n {2}\*\)\n {4}echo "::error::[^\n]*"\n {4}exit 1\n {4};;\nesac\n/);
@@ -78,15 +78,15 @@ test("a red summary names the failed cases or the suite that did not run in one 
   assert.match(summarizeScript, /echo "::error title=Plugin eval did not run%3A \$\{name\/\/\[\$'\\r\\n%:,'\]\/_\}::No result was written/);
   assert.match(summarizeScript, /elif \[\[ ! -e "\$annotation" \]\]; then\n\s+echo "::error title=Plugin eval did not run%3A [^\n]*::The result could not be read\."/);
   const { job } = workflowText(text);
-  assert.match(job("run-eval"), /advisory: \$\{\{ github\.event_name == 'workflow_dispatch' && inputs\.advisory == true \}\}/);
-  assert.match(job("run-eval-subscription"), /advisory: \$\{\{ github\.event_name == 'workflow_dispatch' && inputs\.advisory == true \}\}/);
+  assert.match(job("run-eval"), /advisory: \$\{\{ inputs\.advisory == true \}\}/);
+  assert.match(job("run-eval-subscription"), /advisory: \$\{\{ inputs\.advisory == true \}\}/);
 });
 
 test("a dispatched run writes the validity bash ran and verdict lines and the noise report into its uploaded results", () => {
   const summarize = step("Summarize the results");
   assert.match(summarize, /DISPATCHED: \$\{\{ inputs\.event-name == 'workflow_dispatch' \}\}\n/);
   assert.match(summarize, /RUNS: \$\{\{ inputs\.runs \}\}\n/);
-  assert.match(summarizeScript, /if \[\[ "\$DISPATCHED" == true \]\]; then\n\s+validity=\$\(python3 \.base\/plugins\/evals\/skills\/plugin-eval\/scripts\/run-validity\.py "\$results" --runs "\$RUNS" --scaffolded --own-copy-search-warns\) \|\| true\n/);
+  assert.match(summarizeScript, /if \[\[ "\$DISPATCHED" == true \]\]; then\n\s+validity=\$\(python3 \.base\/plugins\/evals\/skills\/plugin-eval\/scripts\/run-validity\.py "\$results" --runs "\$RUNS" --scaffolded --own-copy-search-warns --count-unread-denials\) \|\| true\n/);
   assert.match(summarizeScript, /bash_ran=\$\(printf '%s\\n' "\$validity" \| tail -n 2 \| head -n 1 \| grep -xE 'bash ran: \(n\/a\|\[a-z-\]\+ /);
   assert.match(summarizeScript, /\(, unknown \[0-9\]\+\)\?\)\(, absent tool \[0-9\]\+\)\?' \|\| true\)\n/);
   assert.match(summarizeScript, /verdict=\$\(printf '%s\\n' "\$validity" \| tail -n 1\)\n/);
@@ -103,7 +103,7 @@ test("both legs of a dispatched suite run keep each run's final reply beside its
   assert.equal(summarizeScript.match(capture)?.length, 1);
   const { job } = workflowText(text);
   assert.match(job("check-key-credit"), /inputs\.mode != 'compare'/);
-  assert.match(job("run-eval"), /needs: \[check-key-credit, check-trigger\]\n[\s\S]*needs\.check-key-credit\.result == 'success'/);
+  assert.match(job("run-eval"), /needs: check-key-credit\n[\s\S]*needs\.check-key-credit\.result == 'success'/);
   assert.match(job("run-eval"), /uses: \.\/\.github\/workflows\/pr-run-plugin-evals-leg\.yml /);
   assert.match(job("run-eval-subscription"), /inputs\.mode != 'compare'/);
   assert.match(job("run-eval-subscription"), /uses: \.\/\.github\/workflows\/pr-run-plugin-evals-leg\.yml /);
@@ -207,7 +207,7 @@ test("only the compare record job writes, after the verdict and a fresh head che
 });
 
 test("compare mode leaves the suite legs out and formats the compare run name", () => {
-  assert.match(text, /name: Check Key Credit\n(?: {4}#[^\n]*\n)* {4}if: >-\n {6}vars\.CLAUDE_EVALS_DISABLED == 'false' && \(\(github\.event_name == 'workflow_dispatch' && inputs\.mode != 'compare'\n/);
+  assert.match(text, /name: Check Key Credit\n(?: {4}#[^\n]*\n)* {4}if: >-\n {6}vars\.CLAUDE_EVALS_DISABLED == 'false' && github\.event_name == 'workflow_dispatch' && inputs\.mode != 'compare'\n/);
   assert.match(job("compare-prepare"), /if: >-\n {6}vars\.CLAUDE_EVALS_DISABLED == 'false'\n {6}&& github\.event_name == 'workflow_dispatch' && inputs\.mode == 'compare'\n/);
   assert.match(text, /format\('eval-compare pr=\{0\} head=\{1\} target=\{2\}', inputs\.pr, inputs\.head-sha, inputs\.target\)/);
 });

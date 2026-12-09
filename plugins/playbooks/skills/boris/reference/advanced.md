@@ -8,7 +8,7 @@ Power features and automation: Parts 7–8 (Mar 13, Mar 23–26, 2026).
 
 Set effort to 'max'. Claude reasons longer, uses as many tokens as needed. Burns usage limits faster; activate per session.
 
-```
+```text
 > /effort max
 ```
 
@@ -79,7 +79,7 @@ Source: https://x.com/trq212/status/2032632602629386348
 
 Change prompt input color via `/color`. With 3-5 sessions open in different terminals, color-coding makes it clear which is which.
 
-```
+```text
 > /color
 ```
 
@@ -125,7 +125,7 @@ Source: https://x.com/bcherny/status/2036555259997462541
 
 `/schedule` creates recurring cloud-based jobs from the terminal. Unlike `/loop` (session-scoped on your machine), scheduled jobs run in the cloud and work even when your laptop is closed.
 
-```
+```text
 > /schedule a daily job that looks at all PRs shipped since yesterday
   and update our docs based on the changes. Use the Slack MCP to
   message #docs-update with the changes

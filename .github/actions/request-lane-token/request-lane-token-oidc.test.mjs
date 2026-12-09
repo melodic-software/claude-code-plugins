@@ -82,8 +82,8 @@ const MINT = {
   mint_id: "5550001-1",
   effect: "mutate-branch",
   permissions: { contents: "write", pull_requests: "read", issues: "read" },
-  lane: "work-resolve-issue",
-  activity: "resolve-issue",
+  lane: "maintenance-tidy-code-upkeep",
+  activity: "push-upkeep-branch",
   repository_ids: [Number(REPO_ID)],
 };
 
@@ -113,14 +113,11 @@ function request({ oidc = [], broker = [{ status: "200", body: MINT }], inputs =
     encoding: "utf8",
     env: {
       PATH: `${bin}:${process.env.PATH}`,
-      MODE: "token",
       BROKER_URL: "https://broker.example.net/api/token",
       AUDIENCE: "melodic-lanes-token-broker",
-      LANE: "work-resolve-issue",
-      ACTIVITY: "resolve-issue",
+      LANE: "maintenance-tidy-code-upkeep",
+      ACTIVITY: "push-upkeep-branch",
       PR_NUMBER: "",
-      ISSUE_NUMBER: "77",
-      DISPATCHER_RUN_ID: "",
       EFFECT: "mutate-branch",
       CONTENTS: "write",
       PULL_REQUESTS: "read",
@@ -238,18 +235,6 @@ test("a curl failure after an OIDC 503 with a 45 s Retry-After waits full jitter
     if (run.status === 0) minted += 1;
   }
   assert.equal(minted, 1, "a fitting jitter wait mints within 40 runs");
-});
-
-test("check mode retries a transient OIDC failure and then gets the allow", () => {
-  const run = request({
-    oidc: [http(502), OK],
-    broker: [{ status: "200", body: { decision: "allow", lane: "work-resolve-issue", activity: "resolve-issue" } }],
-    inputs: { MODE: "check", ISSUE_NUMBER: "", EFFECT: "", CONTENTS: "", PULL_REQUESTS: "", ISSUES: "" },
-  });
-  assert.equal(run.status, 0, run.log);
-  assert.equal(run.oidcRequests, 2);
-  assert.equal(run.brokerRequests, 1);
-  assert.match(run.output, /^allowed=true$/m);
 });
 
 test("an OIDC timeout on every attempt fails red after three requests, naming the curl exit", () => {

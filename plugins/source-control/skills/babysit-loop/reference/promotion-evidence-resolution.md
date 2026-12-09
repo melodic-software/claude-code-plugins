@@ -52,10 +52,8 @@ effective-unpromoted** and autonomous merge stays off regardless of tracked rung
 Operators keep `--merge human-only` on launch lines; lifting it is the owner's call.
 The resolver passes `--credential-roots` to the checker when the operator sets
 `promotion_evidence_credential_roots`; unset, a binding whose L2 proof rests on a filesystem
-credential probe fails closed even with a compliant bootstrap. [#4588](https://github.com/melodic-software/claude-code-plugins/issues/4588)
-tracked the seam's phases and closed as superseded on 2026-10-17: in the marketplace repository,
-the CI `pr-merge` lane merges lane PRs without this seam, and reviving a babysit-loop merge lane
-there takes a fresh issue. The unattended merge gate (`/source-control:babysit-prs`, `--unattended`) needs the effective rung's cells from
+credential probe fails closed even with a compliant bootstrap. Reviving a babysit-loop merge lane
+in the marketplace repository takes a fresh issue. The unattended merge gate (`/source-control:babysit-prs`, `--unattended`) needs the effective rung's cells from
 the table above, read by rung and never by work class, and also refuses any option value or
 settings file the lane can write, so on a single-user
 host user-scope settings never qualify there; only managed settings and surfaces owned by someone

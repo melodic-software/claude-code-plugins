@@ -3,6 +3,18 @@
 All notable changes to the `github` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.7.4] - 2026-12-08
+
+### Changed
+
+- The method ladder now explains why it asks before an all-area organization sweep: the sweep spends the shared API rate limit and can run long.
+
+## [0.7.3] - 2026-12-07
+
+### Fixed
+
+- Add fenced-code language identifiers (MD040) and replace emphasis-as-heading lines (MD036) across plugin markdown so standards can re-enable MD025, MD036, and MD040.
+
 ## [0.7.2] - 2026-12-03
 
 ### Fixed

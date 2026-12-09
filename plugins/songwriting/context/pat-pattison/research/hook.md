@@ -353,8 +353,8 @@ The printed section (fig `image_rsrc34D`):
 ```
 <!-- spellchecker:on -->
 
-The figure prints `(balancing position)` as an annotation, although Pat's prose
-never names it as a second position; see "Strategic position" below.
+The figure prints `(balancing position)` as an annotation, although Pat's Chapter 7
+prose never names it as a second position; see "Strategic position" below.
 
 > "You could have prevented a match in line four by adding two shorter phrases
 > instead of a 5-stress phrase. Like this:"
@@ -711,8 +711,9 @@ the chorus of "I CAN'T FIGHT THIS FEELING ANY MORE." His analysis of the second:
 ## Strategic position
 
 Pat names exactly **one** position in Chapter 7, and this is it.
-"Balancing position" is not a second Pat term: he describes the later phrase
-as the thing that *balances*, never as a named position.
+Here he describes the later phrase as the thing that *balances*, not as a named
+position; he names "the balancing position" in other chapters (see
+[form.md](form.md)).
 
 > "I thought you'd never ask ... A strategic position is a place you have to
 > match in order to balance a section. In Common Meter, this is a strategic

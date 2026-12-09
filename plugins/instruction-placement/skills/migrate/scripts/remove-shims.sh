@@ -211,7 +211,7 @@ on_exit() {
   local rc=$?
   ((CLEANUP_STARTED == 1)) && return
   CLEANUP_STARTED=1
-  rm -f "$PLAN" "${AGENTS_LINES:-}"
+  rm -f "$PLAN" "${AGENTS_LINES:-}" "${CANARY_ERR:-}"
   if ((${#REMOVED[@]} > 0)) && ((CANARY_PASSED == 0)); then
     printf '\nexiting with shims removed and unverified; restoring:\n'
     restore_all || :
@@ -251,6 +251,7 @@ done <"$PLAN"
 }
 
 AGENTS_LINES="$(mktemp)"
+CANARY_ERR="$(mktemp)"
 
 INDEX_PRUNED=".git node_modules"
 
@@ -362,11 +363,13 @@ for dir in "${SHIM_DIRS[@]}"; do
   line="${CANARY_LINE[$dir]}"
   probe="${line:0:30}"
   rc=0
-  reply="$(cd "$(dir_path "$dir")" && "$CLAUDE_BIN" -p \
+  reply="$({ cd "$(dir_path "$dir")" && "$CLAUDE_BIN" -p \
     "Quote back, verbatim, every line of your project instructions that contains \"$probe\". If there are none, say NONE." \
-    --model sonnet --tools "" </dev/null 2>/dev/null)" || rc=$?
+    --model sonnet --tools "" </dev/null; } 2>"$CANARY_ERR")" || rc=$?
   if ((rc != 0)); then
-    echo "  $dir: UNREACH, the CLI exited $rc"
+    cause="$(head -c 200 "$CANARY_ERR" | tr '\n' ' ')"
+    (($(wc -c <"$CANARY_ERR") > 200)) && cause+=" [stderr cut at 200 bytes]"
+    echo "  $dir: UNREACH, the CLI exited $rc: ${cause:-nothing on stderr}"
     MISS=$((MISS + 1))
     continue
   fi

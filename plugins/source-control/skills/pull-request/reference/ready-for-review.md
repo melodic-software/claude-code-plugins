@@ -46,8 +46,7 @@ Still a draft: refuse a held or superseded one before touching the branch
 ([GitHub](../../../reference/providers/github/pull-request/ready-for-review.md#check-for-a-hold)).
 Held means a WIP marker in the title; superseded means an issue the PR closes is already closed.
 The `do-not-merge` label holds the merge only, never the flip: flip a labeled draft with the label
-on, and leave the label for whoever set it to take off, except an eval-only hold, which pr-merge's
-release step (`release-eval-hold.mjs`) takes off once a no-loss eval record for the current head is posted. An unattended
+on, and leave the label for whoever set it to take off. An unattended
 run (invoked as `ready --unattended`, or no person drives it: a loop lane, a CI lane, a `dontAsk`
 session, a dispatched worker) passes `--unattended`, which also holds a draft whose body has a
 line starting `Draft:` (any case, such as create's `Draft: requested early look` or
@@ -641,8 +640,7 @@ and, when this run flipped it, a CI run created after the flip exists for the he
 
 Step `evidence`. It runs after the flip, so nothing it finds can hold the PR in draft, and for a PR
 already out of draft at 2.5.1 it runs after 2.5.3. A PR this run left in draft skips it. An
-unattended run also skips it as a built-in condition, since unattended runs get the comment from
-the pr-merge lane in CI ([evidence.md](evidence.md)). Each check below that fails posts nothing,
+unattended run also skips it as a built-in condition ([evidence.md](evidence.md)). Each check below that fails posts nothing,
 and the report names which one failed:
 
 1. **A verify result that lets the flip through.** The flip reads the same record, so

@@ -2,7 +2,10 @@
 
 The key contract for the repository layer of the `education` plugin. Every key is optional: with
 nothing set, each skill runs on the defaults below. The plugin's other `userConfig` options
-(`quiz_policy`, `report_library_dir`, `workspace_root`) are per-user only and are not keys here.
+(`medium`, `branding`, `quiz_policy`, `report_library_dir`, `workspace_root`) are not keys here.
+`quiz_policy`, `report_library_dir` and `workspace_root` are per-user only; `medium` and `branding`
+also interact with the repository's rendered-views convention files, as their `userConfig`
+descriptions say.
 
 ## Layers
 
@@ -34,4 +37,4 @@ the default level, since the two cannot be told apart, and a literal unexpanded
 | Key | Values | Default | Reader and effect |
 |---|---|---|---|
 | `explain_starting_rung` | `plain`, `peer` | `plain` | `/education:explain`. `plain` starts at rung 1, an everyday analogy with no jargon, and offers the next rung up. `peer` starts at rung 3: one precise sentence of definition, then full detail, and offers the plain version instead of a higher rung. Either way the skill climbs or drops a rung only when the reader asks. |
-| `verification`, `verification_skills.<skill>` | `off`, `light`, `standard`, `strict` | `light` | `/education:quiz-me`: the fresh-context answer-key pass, through `lib/read-verification.sh`. Repository file only, read from the default branch; no user option; a skill entry beats the plugin value ([verification level](../../../docs/contracts/verification-level/README.md)). |
+| `verification`, `verification_skills.<skill>` | `off`, `light`, `standard`, `strict` | `light` | `/education:quiz-me`: the fresh-context answer-key pass, through `lib/read-verification.sh`. Repository file only, read from the default branch; no user option; a skill entry beats the plugin value. Unlike the dropped-layer rule above, an invalid value at either key, a list or map, a key set twice, or a file that does not parse resolves `standard` (the floor for an invalid or unparsable value), not the default or the plugin value ([verification level](../../../docs/contracts/verification-level/README.md#resolution)). |

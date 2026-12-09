@@ -71,7 +71,7 @@ Per-bucket confirmation flow:
 Phase 6 subtracts those spans from the actionable count. Without the record the same declined
 match re-enters Outcome B on every re-sweep and the loop cannot terminate. See Phase 6.
 
-If user picks "abort" at any prompt, halt and report partial state (no matches edited yet, since the Edit phase has not started).
+If user picks "abort" at any prompt, halt and report partial state: the edits earlier Phase 5 passes applied (none on the first pass; an Outcome B or C loop-back returns here after edits).
 
 ### Phase 5: Apply
 
@@ -149,7 +149,7 @@ residue aggregate: residue was never proposed, a skip was proposed and declined.
 
 Three possible outcomes:
 
-**Outcome A, actionable count == 0:** rename complete. Proceed to Phase 7. Deliberate skips and
+**Outcome A, actionable count == 0:** run the completion check in [audit-modes.md](audit-modes.md) "Audit Orphans", then proceed to Phase 7. Deliberate skips and
 residue may both be non-zero here; that is completion, not a partial result.
 
 **Outcome B, actionable count > 0, all in already-triaged buckets:** Phase 4 user choices missed some matches. Re-present bucket counts and re-confirm. Loop back to Phase 4. **Confirmed skips are excluded before this test**, so a match the user declined never re-enters the loop.

@@ -304,3 +304,12 @@ test("load_records and close-cleared extract agentIdentity identically", () => {
   assert.equal(checks[0].replace(/lane_filer/, "identity"), checks[2]);
   assert.equal(checks[1].replace(/REVERT_FILER/, "identity"), checks[2]);
 });
+
+test("file-revert uses plain verb-first title, body marker, and recurring label", () => {
+  const revertJob = text.slice(text.indexOf("\n  file-revert:\n"), text.indexOf("\n  report-red-main:\n"));
+  assert.match(revertJob, /title_re="\^Restore unattended merging after revert/);
+  assert.doesNotMatch(revertJob, /Post-merge revert/);
+  assert.match(revertJob, /-f 'labels\[\]=recurring'/);
+  assert.match(filer, /revert-title=Restore unattended merging after revert/);
+  assert.doesNotMatch(filer, /Post-merge revert/);
+});

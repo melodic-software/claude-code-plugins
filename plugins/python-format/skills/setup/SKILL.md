@@ -168,8 +168,10 @@ Principles, in order. They decide every case, whatever the tool:
    manager's record-only mode when it has one and hand the sync/install step to the
    consumer as their own command; when the manager's add command cannot avoid
    creating/instantiating an environment, don't run it. Give it as guidance instead.
-4. **Only where the adapter resolves.** The adapter resolves repo-ancestor `.venv` interpreters
-   or `PATH`, nothing else (`${CLAUDE_PLUGIN_ROOT}/git-hooks/adapters.sh`). A manager that defaults
+4. **Only where the adapter resolves.** The adapter resolves a `ruff` binary in an untracked `.venv`
+   (`.venv/bin/ruff` or `.venv/Scripts/ruff.exe`) in the file's directory or an ancestor up to the
+   repository root, or `ruff` on `PATH`, nothing else
+   (`${CLAUDE_PLUGIN_ROOT}/git-hooks/adapters.sh`). A manager that defaults
    its environment to a cache directory must have an in-project environment confirmed first, from
    the manager's own config; otherwise guide (enable in-project mode and recreate, or put the tool
    on `PATH`) rather than installing somewhere the adapter never looks.

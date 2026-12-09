@@ -3,6 +3,30 @@
 All notable changes to the `improvement` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.3.5] - 2026-12-09
+
+### Changed
+
+- `/improvement:find`'s unattended dismissal-rate circuit breaker takes its per-signal tally (grouped by producer and dimension, deduplicated by `issue_ref`, minimum sample 10, rate against `find_dismissal_breaker_percent`) from `skills/find/scripts/dismissal-breaker.mjs` instead of counting by hand; a run whose breaker command fails files nothing.
+
+## [1.3.4] - 2026-12-09
+
+### Fixed
+
+- `/improvement:find` in unattended runs falls back to the inline report when a permission rule or sandbox refuses a read or write under the plugin data directory, not only when the variable is unset.
+
+## [1.3.3] - 2026-12-08
+
+### Fixed
+
+- `/improvement:find` now always runs its four shipped Stage 1 scripts, and unattended runs dispatch `/architecture:improve` only through the capped Stage 2 selection; `/improvement:setup apply` now cleans retired conventions that `check` reports.
+
+## [1.3.2] - 2026-12-08
+
+### Changed
+
+- Sync the bundled PR scope budget and standards contract references with their canonical text.
+
 ## [1.3.1] - 2026-12-03
 
 ### Changed

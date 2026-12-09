@@ -76,7 +76,8 @@ OUTPUT, one record per line, `<key> <tab> <value>`:
   rules.<slug>        off | warn | error (test-weaken-block: the test-weaken
                       hook denies an added skip or a removed test at error)
   hook.uncovered      a consumer basename glob (extend.*.files, a consumer
-                      adapter's files:) no shipped hook row matches. Never a
+                      adapter's files:) no shipped adapter glob matches, so
+                      no testing-hooks test-weaken row matches it. Never a
                       paths.include glob: it adds no basename an adapter
                       does not already claim, and the hook rows match
                       basenames in any directory.
@@ -135,7 +136,7 @@ Usage:
   --root  the repository root the team layer, the personal override and
           relative paths resolve against. Default: the current directory's git toplevel,
           else $CLAUDE_PROJECT_DIR.
-  --quick skip the adapter load and hook.uncovered: the test-scan.sh path,
+  --quick skip the adapter load and hook.uncovered: the cant-fail-scan.sh --file path,
           where the scanner's own adapter load still refuses a bad extend.
           Adapter ids are still checked, against the adapter files' id: lines.
 
@@ -447,7 +448,7 @@ while IFS=$'\t' read -r id key val; do
   [[ "$key" == files && -z "${shipped[$id]:-}" ]] && consumer_globs+=("$val")
 done <<<"$table"
 
-mapfile -t hook_globs < <(sed -n 's/^ *"if": "Write(\(.*\))",*$/\1/p' "$PLUGIN/hooks/hooks.json")
+mapfile -t hook_globs < <(awk -f "$LOADER" "$PLUGIN"/skills/audit/adapters/*.yaml | awk -F'\t' '$2 == "files" { print $3 }')
 declare -A reported=()
 for g in ${consumer_globs[@]+"${consumer_globs[@]}"}; do
   [[ -z "${reported[$g]:-}" ]] || continue

@@ -89,15 +89,15 @@ assert_eq "another skill's entry leaves the plugin value" \
 
 repo=$(fixture invalid $'verification: Strict\n')
 assert_eq "an invalid value is named and keeps the standard floor" \
-  "verification: standard (default; $F verification=Strict is not off, light, standard or strict $(at "$repo"))" "$(run "$repo")"
+  "verification: standard (floor for an invalid or unparsable value; $F verification=Strict is not off, light, standard or strict $(at "$repo"))" "$(run "$repo")"
 
 repo=$(fixture invalid-skill $'verification: strict\nverification_skills:\n  confirm: lite\n')
 assert_eq "an invalid skill entry keeps the standard floor, not the plugin value" \
-  "verification: standard (default; $F verification_skills.confirm=lite is not off, light, standard or strict $(at "$repo"))" "$(run "$repo")"
+  "verification: standard (floor for an invalid or unparsable value; $F verification_skills.confirm=lite is not off, light, standard or strict $(at "$repo"))" "$(run "$repo")"
 
 repo=$(fixture unparsable $'verification: |\n  strict\n')
 assert_eq "a file that does not parse is named and keeps the standard floor" \
-  "verification: standard (default; $F does not parse or repeats a key $(at "$repo"))" "$(run "$repo")"
+  "verification: standard (floor for an invalid or unparsable value; $F does not parse or repeats a key $(at "$repo"))" "$(run "$repo")"
 
 repo=$(fixture no-key $'proof_level: live\n')
 assert_eq "a file that sets no level resolves light" \
@@ -105,15 +105,15 @@ assert_eq "a file that sets no level resolves light" \
 
 repo=$(fixture repeated $'verification: strict\nverification: off\n')
 assert_eq "a repeated key is named and keeps the standard floor" \
-  "verification: standard (default; $F does not parse or repeats a key $(at "$repo"))" "$(run "$repo")"
+  "verification: standard (floor for an invalid or unparsable value; $F does not parse or repeats a key $(at "$repo"))" "$(run "$repo")"
 
 repo=$(fixture slash $'verification: off/\n')
 assert_eq "a value with a trailing slash is named, never read as off" \
-  "verification: standard (default; $F verification=off/ is not off, light, standard or strict $(at "$repo"))" "$(run "$repo")"
+  "verification: standard (floor for an invalid or unparsable value; $F verification=off/ is not off, light, standard or strict $(at "$repo"))" "$(run "$repo")"
 
 repo=$(fixture list-skill $'verification: strict\nverification_skills:\n  confirm: [strict]\n')
 assert_eq "a list-valued skill entry is named and keeps the standard floor" \
-  "verification: standard (default; $F verification_skills.confirm is a list or map, not off, light, standard or strict $(at "$repo"))" "$(run "$repo")"
+  "verification: standard (floor for an invalid or unparsable value; $F verification_skills.confirm is a list or map, not off, light, standard or strict $(at "$repo"))" "$(run "$repo")"
 
 # gitrevisions resolves refs/tags/<name> before refs/remotes/<name>:
 # https://git-scm.com/docs/gitrevisions
@@ -178,7 +178,7 @@ assert_eq "a usage error still exits 0" 0 "$rc"
 repo=$(fixture selector $'--worktree\n')
 printf 'verification: off\n' >"$repo/$F"
 assert_eq "team file text cannot select the working-tree copy" \
-  "verification: standard (default; $F does not parse or repeats a key $(at "$repo"))" "$(run "$repo" | head -n 1)"
+  "verification: standard (floor for an invalid or unparsable value; $F does not parse or repeats a key $(at "$repo"))" "$(run "$repo" | head -n 1)"
 
 repo=$(fixture stale $'verification: strict\n')
 origin="$TEST_TMPDIR/stale/origin.git"

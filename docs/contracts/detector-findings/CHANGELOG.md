@@ -4,6 +4,15 @@ Notable changes to the detector-findings contract (SemVer). Changing a producer-
 the coexistence obligations, or an enforceability verdict is a major bump; additive guidance or a new
 adopter row is a minor bump; docs-only clarification is a patch.
 
+## [3.12.2] - 2026-12-08
+
+**Patch, docs-only.** The severity crosswalk states that a producer's rows carry different tiers
+only where its rules make different claims, and names the row whose tier depends on where the
+finding sits. The producer-owned remediation section names the two adopters that persist without
+reading a bundled copy of this contract. The remedy-assertion and emitter-code paragraphs match
+what ships, and the `ai-slop:audit` row cites `skills/audit/reference/rewrite-guide.md`. No
+producer-owned field's rule, coexistence obligation or enforceability verdict moves.
+
 ## [3.12.1] - 2026-12-02
 
 **Patch, docs-only.** The three `harness-config/audit-instructions` rows that linked the skill's

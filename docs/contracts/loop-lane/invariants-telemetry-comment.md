@@ -1,6 +1,6 @@
 # Loop-layer invariants: telemetry and instance identity: comment
 
-**Telemetry comment (#502).** Each lane **instance** maintains exactly **one** status comment on a
+**Telemetry comment.** Each lane **instance** maintains exactly **one** status comment on a
 tracking item, identified by a machine sentinel marker and **edited in place** every cycle, never a
 second comment for that instance. The unit is the writer identity, not the lane type: N concurrent
 instances of one lane legitimately hold N sentinel-identified comments on that lane's telemetry
@@ -10,7 +10,7 @@ item, one each, and no instance ever edits another's.
 script, so each lane **inlines** the small `gh api` upsert and the coupling to `harness-ops` stays
 one-directional. An inlined upsert is bound by the `@path`-as-body rule in `/harness-ops:lanes`,
 section "Never pass a body as an `@path` string" of its `context/per-cycle-scripts.md`, and encodes that rule mechanically in its own
-block (#943) as three checks. A **pre-write gate** refuses a body that is empty, a literal `@path`,
+block as three checks. A **pre-write gate** refuses a body that is empty, a literal `@path`,
 not sentinel-prefixed, or under a 16-byte payload floor measured below the sentinel line, before any
 API call. The **write's own exit status** is then checked, because a failed write leaves the previous
 cycle's body in place, which a read-back running regardless would accept. A **post-write read-back**
@@ -23,7 +23,7 @@ proves *some* well-formed telemetry is present, not *this* cycle's. Not replicat
 64 KiB cap, the body-file containment checks, retries, and the wrapper's distinct non-zero exits.
 Every inline branch exits 0.
 
-**Lane-instance identity (#1295).** The marker names the **writer**, not the lane type. A marker
+**Lane-instance identity.** The marker names the **writer**, not the lane type. A marker
 that names only the lane makes two concurrent instances resolve one comment and clobber each other's
 durable state under last-writer-wins, so one machine's adaptive cap and streaks overwrite
 another's. The marker therefore carries a lane-instance suffix, the lane-type marker becoming its prefix:

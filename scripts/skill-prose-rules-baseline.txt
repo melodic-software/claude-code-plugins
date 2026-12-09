@@ -11,10 +11,14 @@ plugins/knowledge/skills/video-digest/SKILL.md 1
 plugins/multi-agent/skills/route/SKILL.md 1
 plugins/performance/skills/go-faster/SKILL.md 1
 plugins/planning/skills/audit-answers/SKILL.md 1
+plugins/planning/skills/design/SKILL.md 1
 plugins/planning/skills/wayfind/SKILL.md 1
 plugins/playgrounds/skills/use/SKILL.md 1
 plugins/repo-fleet-hygiene/skills/audit/SKILL.md 1
 plugins/repo-hygiene/skills/clean/SKILL.md 1
+plugins/source-control/skills/babysit-loop/SKILL.md 1
 plugins/testing/skills/fix-failing/SKILL.md 1
 plugins/testing/skills/run-e2e/SKILL.md 1
 plugins/testing/skills/write/SKILL.md 1
+plugins/work-items/skills/attend-queue/SKILL.md 1
+plugins/work-items/skills/work-loop/SKILL.md 1

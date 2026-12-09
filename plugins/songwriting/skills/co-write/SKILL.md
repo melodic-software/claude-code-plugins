@@ -54,8 +54,9 @@ No action → open the co-write protocol (No-Free-Zone session opener).
 
 ## Handlers
 
-- Facilitate a co-write as coaching, not monologue, under No-Free-Zone discipline: no idea is
-  free, every suggestion earns its place; surface choice points, do not decide for the writers.
+- Facilitate a co-write as coaching, not monologue, under No-Free-Zone discipline: nobody says
+  no, silence asks for more, and every idea goes on the page before anyone judges it; surface
+  choice points, do not decide for the writers.
 - **Line and section brainstorms: the dump goes to the file; the menu goes to chat.** The 30-50+
   columns go to a labeled menu in `variations/` or `worksheets/`, never inline, and the display cap
   never lowers the generated volume. Chat gets 3-4 candidates, each a full section block in context

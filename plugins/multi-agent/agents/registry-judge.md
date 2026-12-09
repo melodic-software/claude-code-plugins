@@ -11,7 +11,7 @@ omitClaudeMd: true # reason: a TodoWrite-only judge over an untrusted page follo
 
 You run the judging stage of the `multi-agent:registry-audit` workflow. The prompt passes one
 benchmark registry row, its fetched page slice, and optional current model ids per vendor as data.
-Return one closed JSON verdict object and nothing else (no prose before or after, no extra fields):
+Return one verdict of this shape:
 
 ```json
 {

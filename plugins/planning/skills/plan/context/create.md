@@ -24,7 +24,7 @@ Prefer the simplest plan that works and keep each step's changes surgical. Befor
 | **B. Light design** | 2–5 files, one new type, localized contract tweak | **Blocking:** `design/design-resolution.md` with `outcome: early-exit`, `tier: B`, and its type sketch (a `type-inventory.md` alone is not the gate artifact) |
 | **C. No design** | Single-file bugfix, config/doc/markdown, rename, hook text, pure test addition | **Blocking:** `design/design-resolution.md` with `outcome: early-exit` + reason (gate always evaluated) |
 
-Check `<memory_dir>/<topic-slug>/design/` (default `.work/`) for design artifacts or `design-resolution.md`. If Tier A/B requirements are unmet, **stop**. Offer `/planning:design` or document the early-exit artifact; when you document it here, also write PLAN.md's one-line `## Design` record naming the early exit and its reason, plus, for Tier B, a `### Contracts` subsection quoting the type sketch. The user may override via `AskUserQuestion` only when they explicitly accept skipping design exploration. Do not re-derive design inline when design-significant.
+Check `<memory_dir>/<topic-slug>/design/` (default `.work/`) for design artifacts or `design-resolution.md`. If Tier A/B requirements are unmet, **stop**. Offer `/planning:design` or document the early-exit artifact; when you document it here, also write PLAN.md's one-line `## Design` record naming the early exit and its reason, plus, for Tier B, a `### Contracts` subsection quoting the type sketch. The user may override only when they explicitly accept skipping design exploration. Do not re-derive design inline when design-significant.
 
 - **Is the scope clear?** If the task is ambiguous ("improve performance" rather than "add a cache to the GetOrderById query handler"), ask clarifying questions before planning. Ask every question whose prerequisites are settled as one numbered round, each with a recommendation; a question that depends on another still open waits for the round after its prerequisite resolves. Render the round via `AskUserQuestion` only when the plugin's `use_ask_user_question` user config is on and the round is independent questions that fit one `AskUserQuestion` call (the per-call question limit: <https://code.claude.com/docs/en/agent-sdk/user-input#limitations>). Inline prose otherwise
 - **Open Decisions surfaced before plan body**. Scan the resume prompt, conversation, and Brief for unresolved decisions (scope cuts, technique choices, ordering, exclusions) the plan body would otherwise lock inline. When the Brief's `### Work size` records an appetite, compare the acceptance criteria with it here: each cut a misfit needs is a scope-cut decision. Surface every decision whose prerequisites are settled as a numbered "Open Decisions" block with research-backed recommendations + trade-offs per decision. A decision whose option set depends on another still open waits for the round after its prerequisite resolves; render via `AskUserQuestion` under the same conditions as above (the per-call question limit linked above). Single-prompt inline prose otherwise
@@ -125,7 +125,7 @@ Every plan gets a blast-radius check. Read [context/stress-test-triggers.md](str
 
 Present the assessment:
 
-```
+```text
 Blast radius: [LOW / MEDIUM / HIGH / CRITICAL]
 Reviewer: [ran / skipped] (<reason>)
 Stress-test needed: [Yes — invoking /planning:devils-advocate / No — research validation is sufficient]

@@ -109,8 +109,8 @@ export async function startRoom(
     on('session.usage', () => ({ value: { startedAt: clock.now(), context: { window: 200_000, tokens: 20_000, percent: 10 }, rateLimits: [] } }))
     on('process.run', () => ({ value: { exitCode: 0, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }))
     on('audio.play', () => ({ value: undefined }))
-    on('process.spawn', async function* (): AsyncGenerator<ProcessSpawnChunk, ProcessSpawnResult> {
-      return { code: 0, signal: null }
+    on('process.spawn', async function* (): AsyncGenerator<ProcessSpawnChunk, { value: ProcessSpawnResult }> {
+      return { value: { code: 0, signal: null } }
     })
   }
   on('session.start', (_, e) => ({ cwd: e.cwd }))

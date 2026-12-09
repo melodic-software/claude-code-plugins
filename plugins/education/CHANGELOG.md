@@ -3,6 +3,20 @@
 All notable changes to the `education` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.3.4] - 2026-12-09
+
+### Fixed
+
+- The verification level reader labels its invalid-value fallback as the floor for an invalid or unparsable value, not the default.
+
+- The `verification` row in the configuration reference says that an invalid value, a list or map, a key set twice, or a file that does not parse resolves `standard`, as the reader does, not the default or the plugin value.
+
+## [3.3.3] - 2026-12-08
+
+### Fixed
+
+- Setup and the config reference now list every userConfig option, including medium and branding, and the teach skill's lesson-placement guidance no longer calls every lesson machine state.
+
 ## [3.3.2] - 2026-12-06
 
 ### Changed

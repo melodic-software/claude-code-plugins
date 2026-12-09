@@ -426,7 +426,7 @@
             "type": "object",
             "required": ["text"],
             "additionalProperties": false,
-            "properties": {"text": {"type": "string"}, "by": {"$ref": "#/$defs/by"}, "edited": {"enum": [true]}, "askedClaude": {"enum": [true]}}
+            "properties": {"text": {"type": "string"}, "clipped": {"enum": [true]}, "by": {"$ref": "#/$defs/by"}, "edited": {"enum": [true]}, "askedClaude": {"enum": [true]}}
           }
         },
         "discussionMore": {"description": "How many earlier comments the digest leaves out.", "type": "string"},
@@ -480,7 +480,8 @@
                       "edited": {"$ref": "#/$defs/edited"}
                     }
                   }
-                }
+                },
+                "topMore": {"description": "How many ranked answers the digest leaves out of `top`.", "type": "string"}
               }
             },
             {

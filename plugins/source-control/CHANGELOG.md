@@ -3,6 +3,92 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [19.4.14] - 2026-12-09
+
+### Fixed
+
+- The babysit safety reference now says when `/source-control:pull-request` arms auto-merge (pinned to the head, after the user approves the merge or its merge-after-AI-review rules pass), as its merge phase already does, and names the merge pipeline that arms lane pull requests natively in place of merge scripts and branch writers that no longer exist. Babysit itself still never arms auto-merge.
+
+## [19.4.13] - 2026-12-09
+
+### Fixed
+
+- The readiness gate credits a classification row whose disposition is `INTENTIONAL` and strips it from the worker's own replies before counting severity markers, so a finding answered `INTENTIONAL` no longer holds the gate.
+- Every readiness-gate verdict line ends with `counter=python` or `counter=bash`, so a reader can tell when the thread-blind bash count produced it.
+
+- `pull-request` no longer asks a run to copy a lifecycle checklist into working notes, and `templates/checklist.md` is removed.
+- `pull-request` monitor watch lines no longer carry comment text: a `COMMENT`, `INLINE-COMMENT` or `REVIEW` line names the author, the review state and the item id, so a newline in a commenter's body can no longer forge a watch line.
+- `pull-request` monitor check and status lines show a check-run name or status context that holds a control character or backslash JSON-escaped, so a crafted name cannot forge a watch line either, while checks are still grouped by their raw names.
+
+- The pull-request merge reference no longer sends the merge session to the retired `pr-rate-merge-risk.yml` workflow for an unarmed pull request's rating.
+- The review discipline says what the readiness gate counts: totals, only severity-marked findings, and severity words in your own replies outside a classification row.
+
+- `pull-request` readiness Gate 5 reads the cooldown's elapsed time as `seconds_since` from a GitHub read of the newest check-run completion, commit status, review or comment, instead of estimating it; a failed read reports `last_activity=unknown` and leaves the gate not met.
+
+- `/source-control:babysit-loop` computes the rate-limit snapshot age with `jq` from the same snapshot copy instead of estimating it.
+
+## [19.4.12] - 2026-12-08
+
+### Fixed
+
+- The config-resolution reference, the `commit` and `pull-request` pointers into it, and the PR-body convention contract now describe the convention keys' two layers (team and personal override) instead of three, and the section is named "The layers".
+
+## [19.4.11] - 2026-12-08
+
+### Changed
+
+- `stacked-prs.md` cites `check-trusted-trigger`'s Base rule for how this marketplace's lanes treat a native stack layer, in place of the retired `pr-run-activity.md`.
+
+## [19.4.10] - 2026-12-08
+
+### Fixed
+
+- The worktree review lane checks for a pull request already holding a worktree's commit only after the publish owner checks, so with publishing off or a foreign owner such a worktree stays kept as `publish-disabled` or `foreign-owner` instead of being released for removal.
+
+## [19.4.9] - 2026-12-08
+
+### Fixed
+
+- The worktree review lane treats a judge's "hit your weekly limit" (or session, daily, monthly) message as a usage limit, so the nightly reap exits 0 instead of failing with a toast.
+- The worktree review lane releases a worktree whose commit already has an open or merged pull request in its repository, found from another worktree's publish verdict or GitHub's list of the commit's pull requests, instead of opening a second pull request for the same commit; a pull request closed unmerged does not count.
+- The worktree reap and the review lane read the first or first 100 held files without a `printf | head` pipe, which logged hundreds of `printf: Broken pipe` lines per run.
+
+## [19.4.8] - 2026-12-08
+
+### Changed
+
+- `/source-control:babysit-prs` now escalates `CHANGES_REQUESTED` and security/P1 findings in every tier, `autopilot` included.
+
+### Fixed
+
+- The setup and worktree skills now describe the convention resolver, the merged-PR lookup's gh call count, in-progress bisect, the reap's local-scope records, and the worktree skill's push and publish behavior as the scripts actually run them.
+- Fixed babysit and config references that contradicted each other or the code: config-resolution now gives only the YAML grammar the scripts read, the Python-free degrade loop applies to the safe tier only, the degraded merge handoff command now includes --self-logins, and stale cross-references and history notes are gone.
+- The commit and pull-request skills now agree on the current config file, the babysit-prs merge tiers, the fetch-logs flags, review-fix commits, approval pauses (human reviewer comments), resolved remotes instead of a hardcoded origin, and never stashing another session's work; `ready` no longer names an eval-only hold release script that does not exist.
+
+## [19.4.7] - 2026-12-08
+
+### Changed
+
+- Update `babysit-loop` telemetry tracking issue contract to use the `recurring` label and hidden body marker.
+
+## [19.4.6] - 2026-12-07
+
+### Changed
+
+- Use plain verb-first issue titles and body-marker identity (`<!-- upstream-drift: <repo> -->` + `recurring` label) for upstream-drift and changelog issues.
+
+## [19.4.5] - 2026-12-07
+
+### Changed
+
+- Synced shared `gh-reads.sh` and `merge-readiness.sh` sentinel cleanup and annotated GitHub actor IDs for enforcing `no-magic-ids` with no behavior change.
+
+## [19.4.4] - 2026-12-07
+
+### Fixed
+
+- Add fenced-code language identifiers (MD040) and replace emphasis-as-heading lines (MD036) across plugin markdown so standards can re-enable MD025, MD036, and MD040.
+
 ## [19.4.3] - 2026-12-06
 
 ### Changed

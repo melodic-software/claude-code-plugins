@@ -947,7 +947,8 @@ reverts() {
   if [[ "$RC" -eq 0 && "$(posts)" -eq 1 && "$(fixes)$(dispatches)" == 00 ]] &&
     grep -qx 'POST repos/o/r/issues' <<<"$LOG" &&
     [[ "$body" == "<!-- babysit-merge-demotion sha=$HEAD_SHA signal=revert -->"$'\n'* &&
-      "$fields" == *"title=Post-merge revert of #$n at ${HEAD_SHA:0:12}: unattended merging demoted"* &&
+      "$fields" == *"labels[]=recurring"* &&
+      "$fields" == *"title=Restore unattended merging after revert of #$n at ${HEAD_SHA:0:12}"* &&
       "$body" == *"- Reverted pull request: https://github.com/o/r/pull/$n"$'\n'* &&
       "$body" == *"- Revert commit: \`$commit\`"$'\n'* && "$body" == *"- Main at the push: \`$HEAD_SHA\`"* &&
       "$body" == *"- Canary run: $RUN_URL/attempts/1"* &&
@@ -1002,7 +1003,7 @@ A push to main reverted a pull request the lanes App put in the merge queue, or 
 - Canary run: $RUN_URL/attempts/1
 
 Find out why the pull request was reverted, then reference this record from the pull request that re-lands it or confirms the revert."
-if [[ "$RC" -eq 0 && "$(out_value revert-title)" == "Post-merge revert of #1234 at ${HEAD_SHA:0:12}: unattended merging demoted" &&
+if [[ "$RC" -eq 0 && "$(out_value revert-title)" == "Restore unattended merging after revert of #1234 at ${HEAD_SHA:0:12}" &&
 "$(out_value revert-body)" == "$expected_body" && "$(out_value revert-commits)" == "$HEAD_SHA" &&
 "$(out_value revert-filer)" == 'melodic-automation-lanes[bot]' && "$(out_value reverted-prs)" == 1234 ]]; then
   ok "a lane revert's record is unchanged, and its number still reaches the merge-path labels"
@@ -1041,7 +1042,7 @@ if [[ "$FILER_RC" -eq 0 && "$FILER_OUT" == *"could not read"* && "$FILER_OUT" ==
 else
   fail "filer failed re-read: rc=$FILER_RC log='$LOG' out='$FILER_OUT'"
 fi
-for bad in "title:Post-merge revert of #1234 at ${HEAD_SHA:0:12}: anything" "commits:${HEAD_SHA:0:12}" \
+for bad in "title:Restore unattended merging after revert of #1234 at ${HEAD_SHA:0:12}: anything" "commits:${HEAD_SHA:0:12}" \
   "body:<!-- babysit-merge-demotion sha=$OTHER signal=revert -->" "sha:${HEAD_SHA:0:12}"; do
   t="$title" b="$rbody" c="$HEAD_SHA" s="$HEAD_SHA"
   case "${bad%%:*}" in
@@ -1178,7 +1179,7 @@ fi
 FAIL_COMMIT_READ=1 GRAPHQL="$LANE" run_push
 fields="$(post_fields 2>/dev/null)"
 if [[ "$RC" -eq 0 && "$(posts)" -eq 1 && "$fields" == *"<!-- babysit-merge-demotion sha=$HEAD_SHA signal=revert -->"* &&
-"$fields" == *"title=Post-merge revert at ${HEAD_SHA:0:12}: unattended merging demoted"* &&
+"$fields" == *"title=Restore unattended merging after revert at ${HEAD_SHA:0:12}"* &&
 "$fields" == *"- Reverted pull request could not be read: commit \`$OUTSIDE\`"* &&
 "$fields" == *"- Revert commit: \`$HEAD_SHA\`"* ]] && ! grep -qx 'GET graphql' <<<"$LOG"; then
   ok "a reverted commit whose pull request cannot be read files a revert record"

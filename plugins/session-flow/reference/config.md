@@ -9,7 +9,7 @@ file after validating it against the schema; `/session-flow:setup check` validat
 `userConfig` only; the README's Options reference lists them. So are `cloud_route` (`offer` or
 `off`, default `offer`: under `off`, `/session-flow:workflow continue` never mentions a cloud
 session) and `retro_offer` (`offer` or `off`, default `offer`: under `off`,
-`/session-flow:workflow wrap-up` offers no retrospective). The five `away_*` keys below are
+`/session-flow:workflow wrap-up` offers no retrospective). The six `away_*` keys below are
 `userConfig` only too.
 
 | Key | Values | Default | Reader | Level rule |
@@ -22,15 +22,18 @@ session) and `retro_offer` (`offer` or `off`, default `offer`: under `off`,
 | `recall_report_kinds` | comma-separated issue types or labels | `Bug` | `/session-flow:recall` (Steps 2 and 5, the Still reported section) | repository file over user option over default |
 | `recall_doc_paths` | comma-separated git pathspecs | `*.md` | `/session-flow:recall` (Steps 2 and 5, the postmortem search) | repository file over user option over default |
 | `native_suggestions` | `on`, `off` | `on` | `/session-flow:audit-sessions`, `/session-flow:clean-stop`, `/session-flow:continue-in-background`, `/session-flow:handoff`, `/session-flow:orient`, `/session-flow:retro`: whether each suggests a Claude Code command only the person can run (`/export`, `/insights`, `/background`, `/fork`, `/subtask`, `/recap`). A run called with `--unattended` never suggests one and writes `Withheld suggestion (unattended): /<name>` instead | repository file over user option over default |
-| `verification`, `verification_skills.<skill>` | `off`, `light`, `standard`, `strict` | `light` | `/session-flow:orchestrate` (imperative 3), `/session-flow:workflow pre-pr` (step 2) and `/session-flow:retro` session mode (the `retro_lenses: 1` pass), through `lib/read-verification.sh` | repository file only, read from the default branch; no user option; a skill entry beats the plugin value ([verification level](../../../docs/contracts/verification-level/README.md)) |
-| `observer.skill_check`, `observer.improvement_check`, `observer.defer_kinds`, `observer.codify_threshold` | as the `observer_` user option of the same name (`defer_kinds` a YAML list) | the user option | the session observer's live checks, through `lib/observer-team.mjs` at session start ([observer.md](observer.md), "Repository layer"); the `## Observer guidance` section of `session-flow.md` beside this file is added to every check | repository file, read from the default branch, over user option over default; an invalid repository value is dropped |
+| `verification`, `verification_skills.<skill>` | `off`, `light`, `standard`, `strict` | `light` | `/session-flow:orchestrate` (imperative 3), `/session-flow:workflow pre-pr` (step 2) and `/session-flow:retro` session mode (the `retro_lenses: 1` pass), through `lib/read-verification.sh` | repository file only, read from the default branch; no user option; a skill entry beats the plugin value; unlike the dropped-layer rule below, an invalid value at either key, a list or map, a key set twice, or a file that does not parse resolves `standard` (the floor for an invalid or unparsable value), not the default or the plugin value ([verification level](../../../docs/contracts/verification-level/README.md#resolution)) |
+| `observer.skill_check`, `observer.improvement_check`, `observer.defer_kinds`, `observer.codify_threshold` | as the `observer_` user option of the same name (`defer_kinds` a YAML list) | the user option | the session observer's live checks, through `lib/observer-team.mjs` at session start ([observer.md](observer.md), "Repository layer"); the `## Observer guidance` section of `session-flow.md` beside the repository's `session-flow.yaml` is added to every check | repository file, read from the default branch, over user option over default; an invalid repository value is dropped |
+| `extra_concern_dirs` | a YAML list of bare directory names (no `/` or `\`; not `.`, `..`, `.git`, `handoffs` or `running-retros`) | empty | `scripts/tidy_work.py`: `/session-flow:tidy-work` classifies each as a concern directory beside its built-in list | repository file only; no user option; adds to the run's `--extra-concern-dir` values, and an invalid entry is skipped |
 | `compact_focus_enabled` | an unquoted `true` or `false` | `true` | `scripts/focus.py`: the compact-focus hook (PreCompact, and UserPromptSubmit on a typed `/goal`) and every `focus.py set` | user option over repository file over default ([hook enablement](../../../docs/contracts/hook-enablement/README.md#the-per-hook-setting)) |
 | `resume_context_enabled` | an unquoted `true` or `false` | `true` | `scripts/resume_hook.py`: the resume-context hook (UserPromptSubmit on a pasted resume directive) | user option over repository file over default ([hook enablement](../../../docs/contracts/hook-enablement/README.md#the-per-hook-setting)) |
+| `agent_brief_check_enabled` | an unquoted `true` or `false` | `true` | `hooks/agent-brief-check.mjs`: the agent brief-check hook (PreToolUse on `Agent`) | user option over repository file over default ([hook enablement](../../../docs/contracts/hook-enablement/README.md#the-per-hook-setting)) |
 | `away_night_start` | `HH:MM`, machine local time | `21:00` | `/session-flow:step-away` (`bed` launch; the night window runs from here to the next report-by time) | launch words over user option over default |
 | `away_report_by_workday` | `HH:MM`, machine local time | `09:00` | `/session-flow:step-away` (report-by time when the report day is not a day off) | launch words over user option over default |
 | `away_report_by_day_off` | `HH:MM`, machine local time | `10:00` | `/session-flow:step-away` (report-by time when the report day is a day off) | launch words over user option over default |
 | `away_days_off` | comma-separated three-letter weekday names | `Sat,Sun` | `/session-flow:step-away` (picks which report-by time applies) | user option over default |
 | `away_watched_folders` | comma-separated folder paths; empty means the home folder | empty | `/session-flow:step-away` (the files-written scan; dot folders and git work trees are skipped) | user option over default |
+| `away_orchestrate` | an unquoted `true` or `false` | `false` | `/session-flow:step-away` (runs every absence as an orchestrator that keeps only briefs, verdicts and state in its context; launch words such as "delegate", "orchestrate" or "no delegation" set it for one run) | launch words over user option over default |
 
 `transcript_scope` bounds which project directories `/session-flow:find-handoff` and
 `/session-flow:recall` read transcripts from, through `scripts/transcript_dirs.sh`. `worktree`
@@ -83,6 +86,15 @@ records the resumed handoff in the focus file only while `compact_focus_enabled`
 is what keeps the injection to once per session: with `compact_focus_enabled` off, each matching
 resume paste injects `resume.md` again.
 
+`agent_brief_check_enabled` turns the agent brief-check hook on or off. Before each `Agent` spawn,
+`hooks/agent-brief-check.mjs` reads `tool_input.prompt` and, when it finds no cue for one or more
+brief parts `/session-flow:orchestrate` imperative 2 asks for, adds one advisory note naming them.
+Its cues are keyword matches, so a part can be present in other words and still be named. It never
+denies a spawn, and a non-`Agent` call passes untouched. With `HOOK_TELEMETRY_SINK` set, each
+verdict sends one [hook-telemetry](../../../docs/contracts/hook-telemetry/README.md) envelope
+(`hook` `agent-brief-check`) carrying the missing part ids and the prompt length, never the prompt.
+The hook resolves the key through `lib/hook-enabled.mjs`.
+
 `resume` keeps a worker across related units, as imperative 4 of the orchestration brief says.
 `respawn` gives each new unit (a fix round, a follow-up, a retry, the next queue item) a fresh
 worker whose brief consolidates the original brief, every later directive, the prior worker's
@@ -122,7 +134,7 @@ unset, so the result is `worktree`. An invalid repository value is named and dro
 resolves its default, `worktree`, not the user's value. The report line names the layer whose value
 won, for example `transcript_scope: repo (user option; docs/conventions/session-flow.yaml says all)`.
 
-**`compact_focus_enabled` and `resume_context_enabled` are the other exception.** A user option the user set wins over the
+**`compact_focus_enabled`, `resume_context_enabled` and `agent_brief_check_enabled` are the other exception.** A user option the user set wins over the
 repository file, so a repository never turns a hook back on for a user who turned it off; the
 repository file decides only while the user option is unset.
 

@@ -36,7 +36,7 @@ whether a move is safe.
 |---|---|---|---|
 | Root `CLAUDE.md` (cwd + ancestors) | Session start, in full *(doc MS-1, MS-29)* | Re-read from disk and re-injected *(doc MS-6, MS-8)* | **Yes** for general-purpose and custom subagents *(doc MS-12, measured 2.1.238)*; **No** for Explore, Plan, `web-fetch`, and an agent whose definition sets `omitClaudeMd`, which keeps only managed policy files, or none when its definition comes from managed settings *(doc MS-13)*; a fork inherits the parent conversation *(doc MS-14)* |
 | `@import` from root `CLAUDE.md` | Session start, inlined *(doc MS-3)* | With its parent *(inferred)* | With its parent, so as the row above *(doc MS-3, MS-12, measured 2.1.238)* |
-| Unscoped `.claude/rules/*.md` | Session start, priced as `.claude/CLAUDE.md` *(doc MS-4)* | Re-injected *(doc MS-8)* | **Yes**, with the same exceptions as root `CLAUDE.md` *(doc MS-12, MS-13)*; supersedes the **No** measured on 2.1.238 |
+| Unscoped `.claude/rules/*.md` | Session start, priced as `.claude/CLAUDE.md` *(doc MS-4)* | Re-injected *(doc MS-8)* | **Yes**, with the same exceptions as root `CLAUDE.md` *(doc MS-12, MS-13)* |
 | Path-scoped rule (`paths:`) | When Read, Write or Edit targets a matching file, on 2.1.288 and later *(doc MS-5)*; on Read only before 2.1.288 *(changelog 2.1.288, measured 2.1.268)* | Reloads when a match recurs; compaction summarizes the earlier load away *(doc MS-7, MS-9)* | **Yes, on a matching read inside the subagent itself** *(measured 2.1.268)*, Explore, Plan and `omitClaudeMd` agents included *(doc MS-16)*, and on a matching Write or Edit there, after the tool runs *(measured 2.1.312)* |
 | Nested `CLAUDE.md` | On Read, Write or Edit of another file in that subtree *(doc MS-2)*; Read measured *(measured 2.1.238)*; Write and Edit from 2.1.288 *(changelog 2.1.288, measured 2.1.312)* | Reloads when the subtree is touched again *(doc MS-7, MS-9)* | **Yes, on a matching read inside the subagent itself** *(measured 2.1.268)*, Explore, Plan and `omitClaudeMd` agents included *(doc MS-16)*, and on a Write or Edit there, after the tool runs *(measured 2.1.312)* |
 | `@import` from a **nested** `CLAUDE.md` | With its parent, deferred *(measured 2.1.238)* | With its parent *(inferred)* | **Yes, with its parent, inside the subagent itself** *(measured 2.1.268)* |
@@ -187,9 +187,9 @@ Both were measured first-party on **2.1.238** with the same canary method, so bo
 
 ## Subagent visibility, re-measured on 2.1.268
 
-The 2.1.238 run measured what a subagent **inherits**, and this plugin read that as what a subagent
-can **receive**. Those are different questions, and on **2.1.268** the second one answers the other
-way: a deferred surface loads inside a subagent, on that subagent's own read.
+The 2.1.238 run measured what a subagent **inherits**, not what it can **receive**. On **2.1.268**
+the second question answers the other way: a deferred surface loads inside a subagent, on that
+subagent's own read.
 
 **The repro.** A general-purpose subagent dispatched into this repository, which carries a
 path-scoped rule globbing `**/*.py` (then `.claude/rules/ruff-pin.md`) and a nested

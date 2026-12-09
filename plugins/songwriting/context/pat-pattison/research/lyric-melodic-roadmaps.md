@@ -307,9 +307,7 @@ The writer picks one. The skill does not pick for them.
   break. Overuse turns it into filler.
 - **Co-writing without speaking-and-singing each line**: mismatches are
   audible and hard to see; planning a roadmap silently misses them.
-  <!-- The figure "misses 80% of mismatches" was here. Invented. No book states
-       any such proportion, and round-number thresholds in this plugin have been
-       invented every time one has been checked. -->
+  <!-- No book states a proportion for this; cite a source before adding a figure. -->
 
 ## When a roadmap mismatch is good
 

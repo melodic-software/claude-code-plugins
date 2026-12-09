@@ -4,7 +4,7 @@ Modern trap with 808 sub-bass and triplet hi-hats. For boom-bap or conscious hip
 
 ## Style prompt
 
-```
+```text
 trap hip-hop, deep 808 sub-bass, hi-hat rolls and triplets,
 mumbling melodic flow, 140 BPM, F# minor,
 sidechain on pads, modern hyper-compressed mix,
@@ -13,9 +13,8 @@ no live guitars, no acoustic instruments
 
 ## Lyrics shell
 
-```
-[Intro]
-[Producer Tag]
+```text
+[Intro: producer tag]
 One-line ad-lib — usually a name or signature phrase
 
 [Hook]
@@ -32,6 +31,7 @@ Ad-libs in parentheses (skrrt) (ooh) (yeah)
 End on a setup for the hook
 
 [Hook]
+Hook lyrics written out in full
 
 [Verse 2]
 [Trap Flow]
@@ -39,7 +39,10 @@ Same flow, different topic
 Switch up cadence in second half — double-time
 
 [Hook]
+Hook lyrics written out in full
+
 [Hook]
+Hook lyrics written out in full
 [Outro]
 [Fade Out]
 ```

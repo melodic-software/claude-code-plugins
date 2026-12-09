@@ -3,6 +3,36 @@
 All notable changes to the `guardrails` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [6.5.4] - 2026-12-09
+
+### Fixed
+
+- A git-hook check that cannot create its temp directory now says the check did not run and how to fix `TMPDIR`, instead of passing silently.
+- `commit-msg-convention` says when its resolver is missing instead of passing silently, and marks a resolver diagnostic cut at 300 bytes.
+- The content scan names each file over 1 MiB that it did not read, so a large file is not committed or pushed unscanned without notice.
+- `reference-verify.sh` fails and says nothing was checked when `hooks/run-guards.sh` is missing.
+- The cli-flag refusal says the decline key clears this clone only, and that a CI job running the check reads no clone setting.
+
+- block-cross-domain deny reasons say that only the user fixes the domain map or turns the guard off (`block_cross_domain_enabled`).
+
+## [6.5.3] - 2026-12-08
+
+### Fixed
+
+- `block-root-delete-target` now binds `D=/path; rm -rf "$D/docs"` when the assigned path holds a folder named like a shell keyword, such as `x-eval-y` or `x-set-y`, and judges the delete or move the way it judges a plain path. Before, the keyword stopped the variable from binding and the hook let the delete through without a prompt.
+
+## [6.5.2] - 2026-12-08
+
+### Fixed
+
+- The setup skill's list of the only writes it makes now includes git-hook entry declines and the entry removals you approve, matching the steps it runs.
+
+## [6.5.1] - 2026-12-07
+
+### Changed
+
+- Synced shared `gh-reads.sh` and `merge-readiness.sh` sentinel cleanup for enforcing `no-magic-ids` with no behavior change.
+
 ## [6.5.0] - 2026-12-06
 
 ### Added
@@ -5260,7 +5290,7 @@ Not released as its own version; see 0.38.0.
   plus a `python3 - <<PY` stdin heredoc and left both notes unchanged. Emitted now, verified by
   invoking the hook:
 
-  ```
+  ```text
   Scope: only this command string is inspected — known shell file-write forms plus inline python
   code (python/python3/py/pypy with -c, or a program read from stdin as python3 - <<PY) only. POSIX
   tee pipe writes, other inline-interpreter writes (e.g. node -e, sed -i), a stdin heredoc with no -
@@ -5283,7 +5313,7 @@ Not released as its own version; see 0.38.0.
   hook invoked as a decision function on a `PreToolUse` Bash payload, with `rc=2` blocked and
   `rc=0` allowed:
 
-  ```
+  ```text
   rc=0 :: python -c "open('f','w').write('x')"
   rc=0 :: py -c "open('f','w').write('x')"
   rc=0 :: python3.11 -c "open('f','w').write('x')"
@@ -5404,7 +5434,7 @@ Not released as its own version; see 0.38.0.
   Measured at `56f5cd21` (0.25.3), hook invoked as a decision function on a `PreToolUse` Bash
   payload, with `rc=2` blocked and `rc=0` allowed:
 
-  ```
+  ```text
   rc=0 :: echo x > "/dev/null ../../etc/pw"        # exempted on the word /dev/null
   rc=0 :: echo x > "/dev/null;/../../etc/passwd"
   rc=0 :: echo x > '/dev/null ../../etc/pw'

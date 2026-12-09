@@ -145,7 +145,7 @@ const prEvent = (action, number = 5) => ({
   event: { action, pull_request: { number, head: { repo: { full_name: "o/r" } } }, changes: {} },
 });
 
-test("pr-require-checks.yml holds main's dispatches in one group that cancels nothing", () => {
+test("pr-require-checks.yml isolates main dispatches by run_id under concurrency-policy", () => {
   const { checks, block, group, cancel } = checksConcurrency();
   const on = checks.slice(checks.indexOf("\non:\n"), checks.indexOf("\npermissions:\n"));
   assert.doesNotMatch(on, /\n {2}push:/);
@@ -158,8 +158,9 @@ test("pr-require-checks.yml holds main's dispatches in one group that cancels no
     run_attempt,
     event: { pull_request: { head: { repo: {} } }, changes: {} },
   });
-  assert.equal(group(main(1)), group(main(2)));
-  assert.equal(cancel(main(1)), false);
+  assert.equal(group(main(1)), "PR Require Checks-1");
+  assert.equal(group(main(2)), "PR Require Checks-2");
+  assert.equal(cancel(main(1)), true);
   assert.equal(group(main(3, 2)), "PR Require Checks-3");
   assert.equal(cancel(main(3, 2)), true);
 });

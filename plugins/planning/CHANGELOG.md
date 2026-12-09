@@ -3,6 +3,53 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.7.2] - 2026-12-09
+
+### Fixed
+
+- `/planning:prd` lists creating or appending a `docs/out-of-scope/<concept>.md` file in the consuming repo's rejected-concept ledger among the writes it makes outside the topic's memory slice, and its Non-goals graduation edge now says to record a non-goal the user confirms as permanently rejected there once the PRD locks, appending to an existing concept file without rewriting it, when the repo keeps that ledger.
+
+## [8.7.1] - 2026-12-09
+
+### Fixed
+
+- The verification level reader labels its invalid-value fallback as the floor for an invalid or unparsable value, not the default.
+- The shared session digest marks a Discussion comment it cut with `clipped: true` and counts an open question's answers left out of `top` in `topMore`.
+
+- `/planning:wayfind`'s human-gated back-off releases its lease through `/work-items:track release` instead of naming a seam verb no action exposed; the session clears its own assignee only when the provider cannot release.
+
+- The `verification` row in the configuration reference says that an invalid value, a list or map, a key set twice, or a file that does not parse resolves `standard`, as the reader does, not the default or the plugin value.
+- The shared lane's wake steps drop a timed-out re-arm branch the watcher never reaches, and re-arm `watch.sh` alone after exit 4.
+- The Trust section notes that an `ask` or `research` answer can reach guests without owner review when the session does not review answers first.
+- The page surface's wake steps cover the watcher's exit 4.
+
+- Every `plan-panel` stage runs as the new `planning:panel-worker` agent, which holds Read, Grep and Glob only, so the panel is read-only by its tools rather than by prompt text.
+
+## [8.7.0] - 2026-12-08
+
+### Added
+
+- `/planning:plan ready <PLAN.md>` runs `scripts/check-plan-ready.sh`, a readiness check for implementation: it exits non-zero and names each failing criterion unless the plan records an `Approval:` line (through `check-plan-outcome.sh --approval-only`), its interview ledger has no open question, `check-plan-outcome.sh` passes, and a MEDIUM or higher blast radius did not skip the plan review.
+
+## [8.6.27] - 2026-12-08
+
+### Fixed
+
+- Planning instructions now drop stale citations, history notes and unsupported timing claims: the shared-page docs list the `logs --summary` command, the snapshot map stops claiming the page reads a theme, and the settings reference points to the pre-confirmed rule for where the trusted-actor list lives.
+- Corrected stale section pointers, check-table statuses, and wording conflicts in the plan, prd, setup and wayfind skills: plan skill pointers now name context/create.md, setup reports PASS/WARN/INFO, a PRD start-fresh always records a restart note, and wayfind's dossier-branch deletion follows work step 8.
+
+## [8.6.26] - 2026-12-08
+
+### Changed
+
+- Sync the bundled standards contract reference with its canonical text.
+
+## [8.6.25] - 2026-12-07
+
+### Fixed
+
+- Add fenced-code language identifiers (MD040) and replace emphasis-as-heading lines (MD036) across plugin markdown so standards can re-enable MD025, MD036, and MD040.
+
 ## [8.6.24] - 2026-12-06
 
 ### Changed

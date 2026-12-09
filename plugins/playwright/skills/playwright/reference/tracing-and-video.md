@@ -207,7 +207,7 @@ the file stays small.
 
 ## Known costs
 
-- Tracing adds ~50-150ms/action overhead
+- Tracing adds per-action overhead
 - Video adds real-time encoding overhead. WebM file size scales with frame area and with how much of
   the screen moves, so raising `--size` raises cost roughly in proportion. Measure your own flow
   rather than budgeting from a rule of thumb

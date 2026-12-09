@@ -3,6 +3,38 @@
 All notable changes to the `instruction-placement` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.3.1] - 2026-12-09
+
+### Added
+
+- `verify-load.sh` prints a `USAGE` row with the probe session's models, token counts, turns and duration, read from the CLI's JSON result, so each probe's cost is recorded next to its verdict.
+
+### Fixed
+
+- A git-hook check that cannot create its temp directory now says the check did not run and how to fix `TMPDIR`, instead of passing silently.
+- `verify-load.sh` reports UNKNOWN (exit 3) instead of FAIL when an expectation is unmet and the probe session never called Read on the trigger file. It also reports the CLI's real exit status: a probe cut by `--timeout` says it timed out, and a stderr excerpt over 200 bytes is marked as cut.
+- The `remove-shims.sh` canary's UNREACH line includes the start of the CLI's stderr (or "nothing on stderr"), so a rate limit or crash can be told apart from other failures.
+
+- On an agent-reviewed `realign` run, a finding whose `Mechanics` field names a `drift` or `unverified` record gets no reviewer: it stays `pending` and is reported with those record ids.
+
+- The `verify-load.sh` probe session offers only the Read tool, loads no MCP servers, and refuses any tool call outside its allow list, so its read-only promise no longer rests on the prompt alone.
+
+## [3.3.0] - 2026-12-08
+
+### Added
+
+- `scripts/check-rule-globs.sh`, and with it the `glob-check` pre-commit entry and the `rule-globs` CI gate, fails on a `.claude/rules/` file whose front matter scopes it with `globs`, `applyTo`, `alwaysApply` or `path` and has no `paths`, naming the file, line and key, and on front matter that does not parse, naming the file. Claude Code reads only `paths` and ignores front matter it cannot parse, so either rule loads in every session. A defect already present on the base passes, as a pre-existing invalid glob does. `description` stays allowed.
+
+### Changed
+
+- The front matter screen moved from `scripts/lib/discover.sh` to the shared `scripts/lib/rule-frontmatter.awk`, which the `glob-check` entry now installs beside its other assets; `glob-tools.sh rules` output is unchanged.
+
+## [3.2.1] - 2026-12-08
+
+### Fixed
+
+- Skill guidance now uses current facts: a directly read AGENTS.md (NATIVE) is proven loaded by the token canary rather than verify-load.sh, deferred rules load on Write and Edit as well as Read, setup no longer suggests a CLAUDE.md symlink or a nonexistent suppression migration, and stale counts and paths are corrected.
+
 ## [3.2.0] - 2026-12-06
 
 ### Added

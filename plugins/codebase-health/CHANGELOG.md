@@ -3,6 +3,30 @@
 All notable changes to the `codebase-health` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.0.13] - 2026-12-09
+
+### Removed
+
+- **The `/multi-agent:route` caller-contract sentence.** `audit` dispatches its per-file discovery agents on Claude again, as before the pilot, which showed no saving.
+
+## [2.0.12] - 2026-12-09
+
+### Fixed
+
+- The verification level reader labels its invalid-value fallback as the floor for an invalid or unparsable value, not the default.
+
+## [2.0.11] - 2026-12-08
+
+### Fixed
+
+- `/codebase-health:audit` Phase 0 now reads each audited repository's `CLAUDE.md` and `AGENTS.md` along with its `.claude/rules/` files, so a cross-repository run no longer misses those conventions.
+
+## [2.0.10] - 2026-12-07
+
+### Fixed
+
+- Add fenced-code language identifiers (MD040) and replace emphasis-as-heading lines (MD036) across plugin markdown so standards can re-enable MD025, MD036, and MD040.
+
 ## [2.0.9] - 2026-12-06
 
 ### Changed

@@ -3,6 +3,24 @@
 All notable changes to the `autonomy` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [6.0.11] - 2026-12-09
+
+### Fixed
+
+- The runner escalation contract routes a `cap-exceeded` stop's `runner-cap-exceeded` item to the lane that owns the work, human-gated only under the guardrail stop rule, as a failed gate already is. `runner-needs-human` stays a kept control that always stops for a person, and the guardrail escalation contract points at the runner escalation leaf for both.
+
+## [6.0.10] - 2026-12-09
+
+### Fixed
+
+- The isolation ladder names no vendor again: its host-platform rules are stated in surface classes, and the WSL and Windows-only level guidance now lives in guided setup's Windows surface records.
+
+## [6.0.9] - 2026-12-08
+
+### Fixed
+
+- Autonomy setup and runner references now agree with their owning contracts: setup persists inferred conventions only after the operator confirms, the runner's `escalated` state files the escalation item and leaves its outcome, route, human gate and severity to the escalation leaf, and the stale stamps and overclaims about the security binding, schedule registration, promotion and L2 containers are gone.
+
 ## [6.0.8] - 2026-12-04
 
 ### Fixed

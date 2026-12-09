@@ -3,6 +3,12 @@
 All notable changes to the `docs-naming` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.10.8] - 2026-12-08
+
+### Fixed
+
+- The config reference now says the `links-and-paths` form also rewrites absolute GitHub URLs, matching what the realign sweep actually edits.
+
 ## [0.10.7] - 2026-12-03
 
 ### Fixed

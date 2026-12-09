@@ -28,9 +28,9 @@ emits each one's raw URL. `**` spans directories; `*` and `?` stay inside one pa
 refuses a ref that is not a full commit SHA, a listing the forge marked truncated, and a glob set
 that selects no file.
 
-Fetching is the skill's job (WebFetch/curl per the skill's own text, channel recorded); parsing
-the snapshots is `parse_discovery.py`'s job and is deterministic: same snapshot bytes, same
-output bytes.
+Fetching is the skill's job (raw bytes, by curl or another byte-exact channel, channel recorded);
+parsing the snapshots is `parse_discovery.py`'s job and is deterministic: same snapshot bytes,
+same output bytes.
 
 WebFetch only finds which page to read; read the page itself by the [fetch-route rungs](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/upstream-drift/README.md#the-rungs).
 

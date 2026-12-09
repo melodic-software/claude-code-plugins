@@ -64,6 +64,7 @@ jobs:
     with:
       runner: ubuntu-24.04
       role: automations
+      max-concurrent: 8
       issue-number: ${{ inputs.issue-number || (github.event_name == 'issues' && format('{0}', github.event.issue.number) || '') }}
       lane-transcript-public-key: ${{ vars.LANE_TRANSCRIPT_PUBLIC_KEY }}
       broker-url: ${{ vars.LANES_BROKER_URL }}

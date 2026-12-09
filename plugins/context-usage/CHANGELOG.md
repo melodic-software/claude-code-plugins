@@ -5,6 +5,36 @@ All notable changes to the `context-usage` plugin.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.1.5] - 2026-12-09
+
+### Fixed
+
+- The reader contract says `unknown` is no reading, evidence of neither a full nor an empty window; each consumer states its own handling, and none substitutes its own estimate.
+
+## [8.1.4] - 2026-12-08
+
+### Changed
+
+- The reader contract states that a mod's `$.session.usage()` carries part of the prompt cache state as `promptCache` from Claude Code 2.1.333 on, without the hit ratio or miss counts, and is rechecked against Claude Code 2.1.339.
+
+## [8.1.3] - 2026-12-08
+
+### Fixed
+
+- `claude plugin validate --strict` passes: the hooks import sibling modules by their `.js` names, the tests type their bodies and guard the shipped band rows, a declaration file types the shared reader fixture, and the shared `context-zone-reader.ts` narrows the zone word it publishes. No hook or test behavior changes.
+
+## [8.1.2] - 2026-12-08
+
+### Fixed
+
+- The setup check and reader contract now match the module: `staleness_seconds` alone in zones.json loads silently, an unreadable zones.json shows a `head:` error, old key names carry no end date, and the cloud note says only the module (not the plugin's hooks) is untested there.
+
+## [8.1.1] - 2026-12-07
+
+### Changed
+
+- Synced shared `context-zone.fixtures.mjs` constant cleanup for enforcing `no-magic-ids` with no behavior change.
+
 ## [8.1.0] - 2026-12-05
 
 ### Changed
@@ -2312,7 +2342,7 @@ write-ordering fix.
   happened, unless the session first escalated all the way to `dumb`. Reproduced against the shipped
   hook side by side with the structurally identical `dumb` sequence, which did re-inject:
 
-  ```
+  ```text
   acceptable -> INJECTED   armed=acceptable        dumb  -> INJECTED   armed=dumb
   smart      -> silent     armed=acceptable        smart -> silent     armed=smart
   acceptable -> silent     armed=acceptable        dumb  -> INJECTED   armed=dumb

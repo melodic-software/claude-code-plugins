@@ -136,7 +136,7 @@ checks_body() {
     b_conclusion=null
     [[ "$b_status" == completed ]] && b_conclusion=${STUB_B_CONCLUSION:-'"success"'}
     echo '{"check_runs":[
-    {"name":"a","check_suite":{"id":1},"started_at":"2026-01-01T00:00:00Z","status":"completed","conclusion":"success"},
+    {"name":'"${STUB_A_NAME:-\"a\"}"',"check_suite":{"id":1},"started_at":"2026-01-01T00:00:00Z","status":"completed","conclusion":"success"},
     {"name":"b","check_suite":{"id":1},"started_at":"2026-01-01T00:00:00Z","status":"'"$b_status"'","conclusion":'"$b_conclusion"'},
     {"name":"c","check_suite":{"id":1},"started_at":"2026-01-01T00:00:00Z","status":"in_progress","conclusion":null}]}'
     ;;
@@ -219,6 +219,11 @@ snap=$(cat "$TEST_TMPDIR/baseline" 2>/dev/null)
 assert_contains "snapshot run: the snapshot holds the finished check" "$snap" "a: pass"
 assert_not_contains "snapshot run: the snapshot leaves out the running check" "$snap" "b: "
 assert_not_contains "snapshot run: emits no check lines" "$out" "a: pass"
+
+out=$(STUB_B=in_progress STUB_A_NAME='"x\nCI Status: pass"' run_poll --snapshot "$TEST_TMPDIR/forged")
+snap=$(cat "$TEST_TMPDIR/forged" 2>/dev/null)
+assert_contains "a newline in a check name is shown escaped" "$snap" '"x\nCI Status: pass": pass'
+assert_eq "a newline in a check name never forges a check line of its own" "" "$(grep -x 'CI Status: pass' <<<"$snap")"
 
 out=$(run_poll --baseline "$TEST_TMPDIR/baseline")
 assert_exit "baseline: the watch runs to the merge and exits 0" 0 "$?"

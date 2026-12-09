@@ -76,11 +76,12 @@ and note that re-enabling restores the FAIL semantics.
    unexpanded `${user_config.…}` token or empty means the default, read from
    `${CLAUDE_PLUGIN_ROOT}/.claude-plugin/plugin.json` `userConfig`, never from memory):
    `${user_config.away_night_start}`, `${user_config.away_report_by_workday}`,
-   `${user_config.away_report_by_day_off}`, `${user_config.away_days_off}` and
-   `${user_config.away_watched_folders}`, one INFO row each. For the watched folders, test each
-   listed folder with a read-only `test -d`: PASS when every watched folder exists, WARN naming each
-   missing one (the scan skips a missing folder, so files written there go unreported), INFO when
-   the value is empty (the home folder is scanned). Nothing is written.
+   `${user_config.away_report_by_day_off}`, `${user_config.away_days_off}`,
+   `${user_config.away_watched_folders}` and `${user_config.away_orchestrate}`, one INFO row each.
+   For the watched folders, test each listed folder with a read-only `test -d`: PASS when every
+   watched folder exists, WARN naming each missing one (the scan skips a missing folder, so files
+   written there go unreported), INFO when the value is empty (the home folder is scanned). Nothing
+   is written.
 
 ## `apply` (writes `docs/conventions/session-flow.yaml` only)
 
@@ -160,14 +161,12 @@ reads `retro_lenses`; `/session-flow:handoff`, which reads
 ## Gotchas
 
 - **Prerequisites are the observer's, plus `jq` for retro's docs reads and `gh` for
-  `/session-flow:recall`'s pull request reads.**
+  `/session-flow:recall`'s pull request reads and `/session-flow:tidy-work`'s issue and PR
+  lookups (without `gh`, `clean` keeps every attributed item).**
   `/session-flow:find-handoff` uses Python 3.10+ when present and lists fewer transcript
-  directories without it. The other session-flow skills need no installed tool. The repository settings are `worker_continuation`,
-  read by `/session-flow:orchestrate`, `retro_lenses`, read by `/session-flow:retro` session mode,
-  `wip_commit`, read by `/session-flow:handoff`, and
-  `transcript_scope`, read by `/session-flow:find-handoff` and `/session-flow:recall`, where the
-  narrower layer wins, `recall_report_kinds` and `recall_doc_paths`, read by
-  `/session-flow:recall`, and `implementation_route`, read by `/session-flow:workflow`.
+  directories without it. The repository settings, their values and the skill that reads each are
+  the rows of the table in `${CLAUDE_PLUGIN_ROOT}/reference/config.md` whose level rule names the
+  repository file; for `transcript_scope` the narrower layer wins, as that file says.
 - **The repository file reaches the team only once committed.** `apply` leaves it uncommitted on
   purpose, and the tracked-file pair says so.
 - **`observer_analysis_bare` and auth.** Leave it off unless auth is an env-var API key (why: the

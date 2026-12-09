@@ -45,7 +45,7 @@ export function modelJobViolations(workflow, expand = (step) => [step], callerSe
       const uses = String(step.uses ?? "");
       const input = step.with ?? {};
       if (/create-github-app-token/.test(uses)) bad("write credential", uses);
-      if (/\/request-lane-token$/.test(uses.split("@")[0]) && input.mode !== "check") bad("write credential", `request-lane-token mode ${input.mode ?? "mint"}`);
+      if (/\/request-lane-token$/.test(uses.split("@")[0])) bad("write credential", "request-lane-token");
       if (runsModel(step) && ("github_token" in input || "github-token" in input)) bad("write credential", "a GitHub token input to the model");
       if (/^actions\/cache(\/(restore|save))?@/.test(uses)) bad("dependency cache", uses);
       if (/\/setup-[\w-]+(@|$)/.test(uses) && !OFF.includes(input.cache)) bad("dependency cache", `${uses} cache: ${input.cache}`);
@@ -64,7 +64,7 @@ const CASES = {
   "a read-only model job": [flow(), []],
   "a write job that runs no model": [flow({ permissions: { contents: "write" }, steps: [NODE] }), []],
   "a job read-all overriding workflow write-all": [flow({ permissions: "read-all" }, { permissions: "write-all" }), []],
-  "a broker check": [withStep({ uses: "./.base/.github/actions/request-lane-token", with: { mode: "check" } }), []],
+  "a lane token request with a stale mode input": [withStep({ uses: "./.base/.github/actions/request-lane-token", with: { mode: "check" } }), ["write credential"]],
   "a quoted package-manager-cache false": [withStep({ uses: "actions/setup-node@abc", with: { "package-manager-cache": "false" } }), []],
   "a job write scope": [flow({ permissions: { contents: "read", "pull-requests": "write" } }), ["write scope"]],
   "a claude -p step with a write scope": [flow({ permissions: { issues: "write" }, steps: [{ run: "claude -p hi" }] }), ["write scope"]],

@@ -3,6 +3,12 @@
 All notable changes to the `visualization` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.4.4] - 2026-12-08
+
+### Fixed
+
+- The visualize skill no longer says its Mermaid catalog records checked families; it points to the stable set, and the code-shape catalog points to Step 3 for the untrusted-input rule instead of keeping a conditional copy of it.
+
 ## [2.4.3] - 2026-12-06
 
 ### Changed

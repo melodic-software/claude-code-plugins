@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
-import { AUTO_NOTE, buildPrompt, findingKey, ledgerLine, noteFor, summarize, type Finding } from './observer-live.ts'
-import { initial, readOptions, step } from './observer-machine.ts'
+import { AUTO_NOTE, buildPrompt, findingKey, ledgerLine, noteFor, summarize, type Finding } from './observer-live.js'
+import { initial, readOptions, step } from './observer-machine.js'
 
 const F: Finding = { finding: 'Merged without the verdict.', category: 'verification', rule: 'R6', evidence: 'gh pr merge ran first' }
 

@@ -293,7 +293,7 @@ For the option fields, the picker and where a value is stored, see
 ## Spoke paths
 
 The `context/` files write this skill's directory as `<skill-dir>`, which is `${CLAUDE_SKILL_DIR}`:
-put that path in its place before running a command or writing it into a brief. Those files carry
+put that path in its place before running a command or writing it into a brief. Their commands carry
 no `${…}` token, since we rely on neither substitution in a Read result nor `CLAUDE_SKILL_DIR` in
 the Bash tool's environment.
 

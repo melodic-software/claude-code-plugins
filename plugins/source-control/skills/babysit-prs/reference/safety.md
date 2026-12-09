@@ -941,15 +941,20 @@ so it binds none. The lost-run reconciler still reruns no review run.
   class token or changes publish-review's failure line, a change to GitHub's rate-limit messages, or a change to the
   plan's session-limit window.
 
-Auto-merge stays off because `ci-status` is the only required check and does not wait on the
-review workflows, so an armed auto-merge could merge before AI review posts. None of these enables
-it: the merge lane, a Worker Contract subagent (`orchestration.md`), a work-items worker lane, a
-standalone invocation, `/source-control:pull-request`. The one thing that does is pr-merge.yml's
-`enable-auto-merge.mjs`, which arms the lanes App's own pull requests natively and re-arms one
-whose auto-merge an App turned off; a person's disarm keeps it off.
+Babysit never arms auto-merge, because `ci-status` is the only required check and does not wait
+on the review workflows, so an armed auto-merge could merge before AI review posts. None of these
+enables it: the merge lane, a Worker Contract subagent (`orchestration.md`), a work-items worker
+lane, a standalone invocation of this skill. `/source-control:pull-request` arms `--auto` only
+pinned to a head on which that gap is closed: after the user approves the merge, or under its
+[merge after AI review](../../pull-request/reference/merge.md#421-merge-after-ai-review) rules
+(both AI review lanes passed on the pinned head, no unresolved thread, a merge-risk rating where
+required). It never arms at `ready`, disarms before any push, and re-arms only after the reviews
+pass on the new head. A repository's own merge pipeline can also arm its lane pull requests
+natively (claude-code-plugins: `factory-pr-pipeline-merge.yml`, through ci-workflows'
+`reconcile-auto-merge` action).
 
-A push by a writer leaves an auto-merge armed (by a person, or by `enable-auto-merge.mjs`), and the new head
-would merge on `CI Status` alone.
+A push by a writer leaves an auto-merge armed (by a person, `/source-control:pull-request` or a
+merge pipeline), and the new head would merge on `CI Status` alone.
 Verified 2026-09-26 against GitHub's [Automatically merging a pull request](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/incorporating-changes-from-a-pull-request/automatically-merging-a-pull-request),
 which disables auto-merge only when "someone without write permissions pushes new changes to the
 head branch or switches the base branch". Recheck when that page names another event that disables
@@ -958,9 +963,8 @@ So every babysit push path disarms it: `refresh_pr_branch.py` before updating th
 `lane_push` before and after each lane push in [loop.md](loop.md), and in
 [orchestration.md](orchestration.md) the fix worker (Worker Contract and Worker Prompt Template)
 and the orchestrator's conflict-resolution push (Orchestrator Contract) before and after pushing.
-The pr-unblock lane's branch writers (`address-feedback.mjs` and `apply-patch.mjs`, which move the
-head ref with the App token) do not disarm, and `enable-auto-merge.mjs` re-arms after a babysit
-disarm, so a lanes App pull request's new head can merge natively (see the post-merge residuals).
+A writer outside these paths that moves the head ref without disarming leaves the new head free to
+merge natively (see the post-merge residuals).
 
 ### Security/P1 escalation has no exception; the pre-escalation resolver is bound by it too
 
@@ -1244,20 +1248,18 @@ Named residuals:
   pull request no later than its enqueue, and did not disarm since, needs no read-back: it
   verifies on the dispatch and canary runs alone.
 - Arming a pull request that is already mergeable enqueues it at once, and GitHub records only
-  the identity's `AddedToMergeQueueEvent`, no auto-merge event. `enable-auto-merge.mjs` therefore
-  posts the gate's pin for the head before it arms, and arms nothing when the pin fails to post,
-  so such a merge reads back against its pin, and a push after the arm fails the read-back. A
+  the identity's `AddedToMergeQueueEvent`, no auto-merge event. An identity arm that posts the
+  gate's pin for the head first, and arms nothing when the pin fails to post, therefore reads back
+  against its pin, and a push after the arm fails the read-back. A
   merge of that shape with no pin is still native when every enqueue on the pull request is the
   identity's, the read holds the whole enqueue history, and `merge.lane-prs` is `native` at the
   merge commit's first parent; a config that cannot be read there keeps the read-back. Even then,
   an unedited identity pin that stands is read back: a match verifies and a mismatch fails. Only
-  a merge of that shape with no unedited pin skips the read-back, and since pin-before-arm that
-  means one armed before it shipped, or one whose pin was edited or deleted after the enqueue.
-- A native merge's head is compared with no vetted head: a writer's push after the arm (the
-  pr-unblock writers above) leaves auto-merge armed, and that head merges natively with no
-  read-back. `ci-status` still runs the hold rules on the merge-group head. The pending
-  synchronize disarm in [#9450](https://github.com/melodic-software/claude-code-plugins/pull/9450)
-  closes this once it lands.
+  a merge of that shape with no unedited pin skips the read-back: one armed with no pin posted
+  first, or one whose pin was edited or deleted after the enqueue.
+- A native merge's head is compared with no vetted head: a writer's push after the arm (a
+  writer outside the disarming push paths above) leaves auto-merge armed, and that head merges natively with no
+  read-back. `ci-status` still runs the hold rules on the merge-group head.
 - Event times have one-second resolution, so an identity arm in the same second as a gate enqueue
   counts as at or before it, and that gate merge reads as native and skips its read-back. So does
   an arm between the gate's disarm check and its enqueue.
@@ -1320,13 +1322,8 @@ gate which guard, and where each refusal is enforced. Those facts are in
 a row cannot silently outlive the guard it cites. Cite a row ID; do not restate the behavior in
 the consuming configuration.
 
-**Classifier denials are not settled.** A classifier verdict may not carry the same finality as a
-rules-layer denial: a retried classifier denial can succeed. Nothing in this file resolves whether
-that makes a retry appropriate, so follow the never-retry bullet above for classifier denials too,
-and report the denial rather than reasoning about the classifier. The Lane-Script Reachability
-section that follows is about whether the lane's own scripts are reachable at all, not about what
-to do after a denial; read its restatement of the denial contract as inherited from the bullet
-above, not as fresh confirmation of it.
+**Classifier denials follow the same rule.** A retried classifier denial can succeed, but
+follow the never-retry bullet above for classifier denials too: report the denial, never retry it.
 
 ### Lane-Script Reachability (operator prerequisite)
 
@@ -1407,7 +1404,7 @@ narrow allow rule.
 For a merge:
 
 ```text
-gh pr checks 42 -R owner/repo --required && bash "<plugin-root>/scripts/source-control-babysit-merge" owner/repo#42 --allowed-owners <watched-owners> --merge --expected-head <post-push-head-sha> --method <merge-method> --extra-dependency-manager-logins <extra-dependency-manager-logins> --review-bot-logins <review-bot-logins> --review-settle-minutes <review-settle-minutes> --state-dir <state-dir>
+gh pr checks 42 -R owner/repo --required && bash "<plugin-root>/scripts/source-control-babysit-merge" owner/repo#42 --allowed-owners <watched-owners> --self-logins @me,<self-logins> --merge --expected-head <post-push-head-sha> --method <merge-method> --extra-dependency-manager-logins <extra-dependency-manager-logins> --review-bot-logins <review-bot-logins> --review-settle-minutes <review-settle-minutes> --state-dir <state-dir>
 ```
 
 When the autopilot merge tier is enabled, this degraded handoff carries the tier flags too:
@@ -1500,8 +1497,7 @@ as done and re-running the gate.
 Classify every human comment, reply with evidence per the shared review discipline
 (`<plugin-root>/reference/review-discipline.md`), and surface it in the report. Never
 auto-fix human feedback, and never resolve a human-authored thread, outside autopilot's
-addressed-thread widening. `CHANGES_REQUESTED`, explicit blocking language, and unresolved inline
-human threads are stop-and-ask conditions until GitHub state resolves them (`feedback.md`).
+addressed-thread widening. Stop-and-ask conditions: `feedback.md`, "Human Feedback".
 
 ## Comment Policy
 

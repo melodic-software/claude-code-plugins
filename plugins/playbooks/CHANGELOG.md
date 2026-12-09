@@ -4,6 +4,43 @@ All notable changes to the `playbooks` plugin are recorded here. The `version` i
 `.claude-plugin/plugin.json` is the delivery vehicle. A consumer receives a change
 only after that version increases.
 
+## [0.37.22] - 2026-12-09
+
+### Fixed
+
+- The verification level reader labels its invalid-value fallback as the floor for an invalid or unparsable value, not the default.
+
+- The Fable 5.2 chapter no longer lets consistency across a large set justify a spawn on its own, and the fable-5 orchestration and verification chapters require one fresh-context verifier on the finished result instead of one after every multi-file batch.
+
+- The `verification` row in the configuration reference says that an invalid value, a list or map, a key set twice, or a file that does not parse resolves `standard`, as the reader does, not the default or the plugin value.
+- The repo-sweep hygiene catalog asks the user to type `/instruction-placement:realign`, which is user-only, instead of running it through the Skill tool.
+
+## [0.37.21] - 2026-12-08
+
+### Fixed
+
+- Links to the scheduled-tasks expiry section point at its current `#recurring-task-expiry` anchor, named "Recurring task expiry".
+
+- The `fable-5` description names `claude-api` as a bundled skill, the provenance class the native-references contract requires in a native-surface gate.
+
+## [0.37.20] - 2026-12-08
+
+### Fixed
+
+- `/playbooks:repo-sweep` `plan` and `next` name their script and catalog paths through `<skill-dir>`, which `SKILL.md` now renders, instead of a substitution variable that does not resolve in a procedure file.
+
+## [0.37.19] - 2026-12-08
+
+### Fixed
+
+- Playbook guidance now matches the repository: fixed a wrong boris cross-reference, stale history in the fable-5 chapters, repo-sweep exit-code and focus-area wording, the Opus 5.5 stop rule (now pointing to the consent gate and the permanent tier), the Sonnet 5.5 carried rules, and the update skill's description of vendored baselines and fable-5 update triggers.
+
+## [0.37.18] - 2026-12-07
+
+### Fixed
+
+- Add fenced-code language identifiers (MD040) and replace emphasis-as-heading lines (MD036) across plugin markdown so standards can re-enable MD025, MD036, and MD040.
+
 ## [0.37.17] - 2026-12-06
 
 ### Changed

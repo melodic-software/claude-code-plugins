@@ -171,9 +171,9 @@ form, nothing in this skill changes. What differs here:
   repository's Phase 1 file agents and Phase 2 validator. When it cannot spawn agents of its own,
   run that repository's Phases 1 and 2 from the main thread with its root anchored. Never let one
   context both discover and validate the findings.
-- **Phase 0 and the config are resolved per repository.** Read the `.claude/rules/` files of each
-  repository's tree. Resolve `<home>` and the team config layer (`<home>/codebase-health.md`) from
-  that tree. Read the personal layer (`<home>/codebase-health.local.md`) from the
+- **Phase 0 and the config are resolved per repository.** Read Phase 0's instruction files from
+  each repository's tree. Resolve `<home>` and the team config layer
+  (`<home>/codebase-health.md`) from that tree. Read the personal layer (`<home>/codebase-health.local.md`) from the
   clone's own root, never from a scratch worktree: it is gitignored, so a detached worktree of
   `origin/HEAD` never holds it, and reading it there would drop a clone's override only because
   the clone is behind or dirty. The `userConfig` layer is shared by all repositories. Run `read-verification.sh` as
@@ -215,10 +215,10 @@ delegated to the `implementation`/`verification` skills and is not part of this 
 
 Before auditing, load what "correct" looks like in this repo:
 
-1. **Read the consuming repo's `.claude/rules/` files** (where present). Conventions, naming rules,
-   enforcement expectations. Read every one of them here, whether or not it is already in context:
-   a path-scoped rule may not have loaded yet, and this phase needs the whole convention set before
-   any file is opened. Do not assume a dispatched agent carries the instruction files either; which
+1. **Read the consuming repo's `CLAUDE.md`, `AGENTS.md` and `.claude/rules/` files**
+   (where present). Conventions, naming rules, enforcement expectations. Read every one of them
+   here, whether or not it is already in context: a path-scoped rule may not have loaded yet, and
+   this phase needs the whole convention set before any file is opened. Do not assume a dispatched agent carries the instruction files either; which
    ones reach it depends on the agent. Pointers: when a rule file loads,
    [Path-specific rules](https://code.claude.com/docs/en/memory#path-specific-rules); what a
    dispatched agent receives,
@@ -241,8 +241,7 @@ Discovery runs as a **parallel subagent fan-out. One agent per primary-source fi
 sequential pass. A single context skips claims as it fills, which is the most common way an audit
 misses drift; a fresh context per file does not. Each agent applies the claim-extraction method
 (read top-to-bottom → extract every factual claim → verify each independently → record), fenced per
-the scope-fencing rules of the discovery method linked below. Route these per-file agents per the
-caller contract of `/multi-agent:route` (if enabled); otherwise run them here as before.
+the scope-fencing rules of the discovery method linked below.
 
 **Scope first (cost gate):** require a `[scope]` or dimension filter (`--docs-only`
 etc.) for large targets; if the enumerated list exceeds ~20 files, confirm with the user before

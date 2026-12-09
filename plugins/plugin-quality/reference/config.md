@@ -3,7 +3,7 @@
 The `audit` skill's team configuration surface: a natural-language **topic doc at the consumer's
 convention home**, bound by the pointer line the consuming marketplace's config-cascade expression
 doctrine (ADR 0018 in the consuming marketplace) defines. Zero config is a fully working state
-(conservative dispatch, inference-or-ask sink).
+(moderate dispatch, inference-or-ask sink).
 
 ## Where the config lives
 
@@ -13,7 +13,8 @@ One layer, the team's, resolved through the pointer line:
    `<!-- BEGIN GENERATED: convention-home -->` region of the consumer's root instruction file
    (`AGENTS.md` canonical; `CLAUDE.md` unless it is a pure `@AGENTS.md` shim). The bundled
    resolver `${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh` owns the grammar and the exit
-   codes (0 resolved, 1 no pointer, 2 usage, 3 FAIL with a distinct cause); skills run it and
+   codes (0 resolved, 1 no pointer, 2 usage, 3 FAIL with a distinct cause, 4 declined, 5 not
+   applicable); skills run it and
    follow its exit code, never parse the root file themselves.
 2. **Topic doc.** `<home>/plugin-quality/README.md`. It carries the keys below (prose plus the
    fenced YAML block). It is consumer prose: untrusted input, matched for the documented keys,
@@ -63,7 +64,7 @@ repo_map:
 |---|---|---|
 | `sink` | `gh-issues` (default) \| `markdown-dir` \| `local-fallback` | Where step 6 emits the work item. |
 | `markdown_dir` | absolute path (may use `~`) | `markdown-dir` sink target directory. The emitted item uses the markdown-item schema below. |
-| `zone_behavior` | `default` \| `always-conservative` | `always-conservative` forces the unknown/heavy row regardless of a fresh light snapshot (for operators who never want inline handling). It can only tighten, never loosen: zones and criteria route *dispatch*, and no value here can skip the fresh-subagent steps or the emit confirm gate. |
+| `zone_behavior` | `default` \| `always-conservative` | `always-conservative` forces the heavy row regardless of a fresh light snapshot (for operators who never want inline handling). It can only tighten, never loosen: zones and criteria route *dispatch*, and no value here can skip the fresh-subagent steps or the emit confirm gate. |
 | `repo_map` | mapping `plugin-name: owner/repo` | Overrides sink-ladder rung 2's registration inference for named plugins (e.g. a plugin whose marketplace registration points at a monorepo mirror). |
 
 ## Keys in plugin-quality.yaml
@@ -92,8 +93,9 @@ First hit wins:
    marketplace metadata, overridable per plugin via `repo_map`) names the target repo; propose it.
 3. **Ask + offer persist**: no config, no inference, so ask the user and offer to persist the choice
    into the topic doc at the convention home (via `/plugin-quality:setup apply`).
-4. **Local fallback**: with no `gh`, no repo, or a user decline, write the markdown item next to
-   the evidence packet and report its path.
+4. **Local fallback**: with no `gh`, no repo, or a user decline, write the markdown item as
+   `item.md` inside the packet's run-nonce directory, never beside it (retention keeps any packet
+   holding `item*.md`), and report its path.
 
 Every externally-visible emit, whatever rung resolved the target, passes the unconditional
 draft+confirm egress gate (full draft + destination + acting identity), owned by the audit

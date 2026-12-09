@@ -139,8 +139,8 @@ for the user.
   `Merge-Risk:` line naming that head, with its reasons in the `pr-merge-risk-<pr>-<head>` artifact
   ([`docs/conventions/pr-pipeline/README.md` § The Merge-Risk line](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/conventions/pr-pipeline/README.md#the-merge-risk-line)).
   The App writes the line only when it arms auto-merge, so on a pull request it has not armed the
-  rating is that artifact itself, from a `pr-rate-merge-risk.yml` run on the default branch, named
-  for the pull request and the head you pin.
+  rating is that artifact itself, named for the pull request and the head you pin; the linked
+  section names the pipeline stage that writes it.
   Never merge, enqueue or arm `--auto` without a rating: an `unrated` line, neither a line nor an
   artifact, or a rating of an earlier head holds. With `demote=true` (`max` HIGH or CRITICAL; `/review:merge-risk` § What
   `demote` may do), read the HIGH and CRITICAL rows' `why`. A reason you cannot read holds. A
@@ -229,17 +229,18 @@ if [ -n "$(git status --porcelain)" ]; then
   echo "Stashed uncommitted changes before worktree reuse."
 fi
 
-# 2. Get the latest default branch
-git fetch origin "$DEFAULT_BRANCH"
+# 2. Get the latest default branch from the fetch remote (create.md §2.2 resolver)
+REMOTE=$(bash "<skill-dir>/scripts/resolve-remote.sh") || exit 1
+git fetch "$REMOTE" "$DEFAULT_BRANCH"
 
 # 3. Create new branch from it (NOT checkout of the default branch — that's blocked in a worktree)
-git checkout --no-track -b <new-type>/<new-desc> "origin/$DEFAULT_BRANCH"
+git checkout --no-track -b <new-type>/<new-desc> "$REMOTE/$DEFAULT_BRANCH"
 
 # 4. Delete old merged branch (squash merge needs -D not -d)
 git branch -D <old-branch>
 ```
 
-`--no-track` keeps the new branch from tracking `origin/$DEFAULT_BRANCH`, which git sets by default when `-b` starts from a remote-tracking ref; its first `git push -u` then sets `origin/<new-type>/<new-desc>`.
+`--no-track` keeps the new branch from tracking `$REMOTE/$DEFAULT_BRANCH`, which git sets by default when `-b` starts from a remote-tracking ref; its first push then sets its own upstream.
 
 If a stash was created, report it and tell the user to inspect it with `git stash list` and restore it on an appropriate branch with `git stash pop`. Then report the transition and suggest `/clear` for fresh conversation context (`/clear` fires any SessionStart hooks the project registers; for the matcher values, read [hooks: SessionStart](https://code.claude.com/docs/en/hooks#sessionstart) live). Use `-D` not `-d` because squash merge changes the commit SHA.
 

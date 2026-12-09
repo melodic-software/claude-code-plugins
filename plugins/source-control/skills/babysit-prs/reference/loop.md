@@ -13,7 +13,7 @@
 Multi-PR iteration layer wrapping the per-PR review discipline defined in the plugin-scope reference
 ([`../../../reference/review-discipline.md`](../../../reference/review-discipline.md)).
 Designed for `/loop /source-control:babysit-prs` (dynamic, self-pacing via ScheduleWakeup).
-This is the safe tier's core loop and the Python-free degrade path for every tier: discover the
+This is the safe tier's core loop and its Python-free degrade path: discover the
 in-scope PRs, check out, monitor, fix, move to next. This loop never merges; merge authority
 exists only behind the `worker`/`autopilot` pinned gate in SKILL.md, and those tiers run their
 per-PR work through dispatched workers per [orchestration.md](orchestration.md) rather than

@@ -5,9 +5,7 @@ runs on the defaults below.
 
 ## Layers
 
-The keys in the "Keys" table below resolve in these layers, lowest first; a later layer wins
-([ADR 0064](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/adr/0064-home-plugin-customization-in-docs-conventions-yaml.md)
-Decision 8):
+The keys in the "Keys" table below resolve in these layers, lowest first; a later layer wins:
 
 | Order | Layer | Where |
 |---|---|---|
@@ -63,7 +61,7 @@ never used in its place. An invalid value never stops the run.
 | `shared_session.accent` | `teal`, `indigo`, `violet`, `amber` | `teal` | retired: no effect. The page offers one theme choice, the canonical chrome's System/Light/Dark toggle, so no session or team setting sets its accent; a file that still sets the key stays valid | none |
 | `shared_session.prototype_tiers` | a list of `screenshot`, `snapshot`, `live`, each at most once; `[]` shows prototype questions as text | `[screenshot, snapshot]` | same: which prototype views guests get | repository file over default |
 | `shared_session_open_browser` | `true`, `false` | `true` | same: opens the owner's page in the browser at start | user config over default |
-| `verification`, `verification_skills.<skill>` | `off`, `light`, `standard`, `strict` | `light` | `/planning:plan` Step 3: the plan-reviewer dispatch, through `lib/read-verification.sh`; a user's explicit request for a review or stress-test runs it under `light` | repository file only, read from the default branch; no user option; a skill entry beats the plugin value ([verification level](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/contracts/verification-level/README.md)) |
+| `verification`, `verification_skills.<skill>` | `off`, `light`, `standard`, `strict` | `light` | `/planning:plan` Step 3: the plan-reviewer dispatch, through `lib/read-verification.sh`; a user's explicit request for a review or stress-test runs it under `light` | repository file only, read from the default branch; no user option; a skill entry beats the plugin value; unlike the dropped-layer rule above, an invalid value at either key, a list or map, a key set twice, or a file that does not parse resolves `standard` (the floor for an invalid or unparsable value), not the default or the plugin value ([verification level](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/contracts/verification-level/README.md)) |
 
 `phase_order` values, in phase order:
 
@@ -97,13 +95,8 @@ ordinary not-implemented form. When the stubs leave the build red, that phase ca
 a comment on the item with a line that reads exactly
 `Pre-confirmed: a person confirms this item's problem`, outside any quote or fenced block. It
 counts only when the run verifies that its author is a user listed as `kind: human` on the
-repository's trusted-actor list read from the default branch (matched by numeric account id;
-`.github/standards/trusted-actors/trusted-actors.json` in this marketplace, or
-`components/trusted-actors/trusted-actors.json` in the repository `standards_repository` names, at
-its main commit, where `docs/conventions/source-control.yaml` sets
-`trusted_actors_source: standards`), that the
-comment was
-not posted through an App, that the author has `admin` or `write` permission
+repository's trusted-actor list (matched by numeric account id; where the list lives is in the
+rule linked below), that the comment was not posted through an App, that the author has `admin` or `write` permission
 (`gh api repos/<owner>/<repo>/collaborators/<login>/permission` on GitHub), that every edit to the
 comment is the author's, and that the item's body is unedited since. A marker by an agent, an App
 or any other account never counts. The full rule is in

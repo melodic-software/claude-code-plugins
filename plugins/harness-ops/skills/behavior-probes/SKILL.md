@@ -25,7 +25,7 @@ as it happens. Probe observation: a plugin eval case listing only `Read`, `Glob`
 probe `plugin-eval/unlisted-tools-offered`, has which calls ran).
 **Pointer**: whether plugin eval can now carry these cases, fetch
 <https://code.claude.com/docs/en/plugin-evals#grant-tools> live and read record 21. **As of**:
-2026-11-03 (record 21 on Claude Code 2.1.318). **Recheck trigger**: a release note adding per-case
+2026-12-09 (record 21 on Claude Code 2.1.340). **Recheck trigger**: a release note adding per-case
 settings or permission mode to plugin eval, that section changing which tools a run allows, or
 record 21's recheck trigger.
 
@@ -72,8 +72,8 @@ The `lane-permissions` area runs the CI write lane's tool lists under `dontAsk`:
 its Read deny rules keep Grep, Glob and Read out of `/proc/*/environ` and the checkout's `.git`, and
 two controls Grep and Read a file inside the checkout. Its cases are verdict-only, because a failed
 deny can return process environment or git config. The lists live once, in
-`cases/lib/lane-write-tools.json`, copied from this marketplace repository's `collect-base-activity`
-action; when the lane's lists change, change that file.
+`cases/lib/lane-write-tools.json`, copied from the CI write lane's `--allowedTools` and
+`--disallowedTools`; when the lane's lists change, change that file.
 
 The `intake-permissions` area runs under `dontAsk` with only `Bash(gh issue view *)` allowed, the
 rule shape a read-only issue lane grants. A control runs a plain `gh issue view 1`, and four cases
@@ -193,7 +193,7 @@ Each case's `docs` names the section that states its expected outcome.
 
 | Verdict | Meaning | Do |
 |---|---|---|
-| `pass` | The target call's outcome matched `expect.json` | Refresh the case's row in records.md with the date and version |
+| `pass` | The target call's outcome matched `expect.json` | Refresh the case's row in records.md with the date and version; once every case a record lists has passed on a current version, remove its **Expired** line |
 | `fail` | It did not | Platform behavior moved. Update the record and every convention that cites it |
 | `inconclusive` | The model never attempted the call or made fewer than the case's `count`, a `prints` case's command printed nothing, a tool result was not of the case's `result_match`, the CLI did not start, a `transcript-grep` session saved no transcript or a compaction case has no PostCompact record, a `reply` case got no reply, the account hit its usage limit (a `rate_limit_event` whose status is `rejected`; `allowed` is informational), which also skips every case after it, or a case's control did not pass or did not run | Rerun with `--retries 1`; never read it as pass or fail |
 | `error` | The scaffold or case is broken | Fix the case; a fixture failure says nothing about the platform |

@@ -5,7 +5,7 @@
     "name": "Melodic Software",
     "email": "info@melodicsoftware.com"
   },
-  "version": "0.31.21",
+  "version": "0.31.24",
   "license": "MIT",
   "keywords": [
     "re-anchor",
@@ -66,7 +66,7 @@
     "lever_scope": {
       "type": "string",
       "title": "Lever scope",
-      "description": "When a change repeated across many sites gets a script or tool. deterministic (default): only for a mechanical transformation. non-trivial: for any non-trivial repeated change, using an established codemod tool. A repository's docs/conventions/discipline.yaml lever_scope key overrides it.",
+      "description": "When a change repeated across many sites gets a script or tool. deterministic (default): only for a mechanical transformation. non-trivial: for any non-trivial repeated change, using an established codemod tool. A repository's <home>/discipline.yaml lever_scope key overrides it.",
       "default": "deterministic",
       "options": ["deterministic", "non-trivial"]
     }

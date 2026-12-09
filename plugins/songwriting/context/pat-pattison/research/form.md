@@ -1336,11 +1336,8 @@ See [bridge](bridge.md).
 <!-- unaudited: "A bridge that serves only one function may still work. A bridge
 that serves none should be cut" is editorial; neither chapter states it. -->
 
-<!-- ai-slop-ignore-start: quoted retired attribution tag -->
-On the bridge having to differ from the verses, Pat's actual sentence from
-*Writing Better Lyrics* (2009), Chapter 23, quoted in full rather than clipped
-to a bare "— Pat" tag:
-<!-- ai-slop-ignore-end -->
+On the bridge having to differ from the verses, Pat's sentence from
+*Writing Better Lyrics* (2009), Chapter 23:
 
 <!-- ai-slop-ignore-start: verbatim quote from Writing Better Lyrics, Chapter 23 -->
 > Again, be careful. A bridge isn't a verse — it doesn't do the same job or use

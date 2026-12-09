@@ -21,10 +21,8 @@ concurrency:
 jobs:
   generate-changelog-fragments:
     name: Generate Changelog Fragments
-    if: >-
-      github.ref == 'refs/heads/main'
-      && (github.event_name != 'push'
-      || contains(github.event.commits.*.author.email, '49699333+dependabot[bot]@users.noreply.github.com'))
+    # magic-id: allow GitHub platform dependabot[bot] noreply commit author email (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
+    if: github.ref == 'refs/heads/main' && (github.event_name != 'push' || contains(github.event.commits.*.author.email, '49699333+dependabot[bot]@users.noreply.github.com'))
     environment:
       name: plugin-release
       deployment: false
