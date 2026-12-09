@@ -1,20 +1,13 @@
 # shellcheck shell=bash
-# shellcheck disable=SC2034,SC2154 # globals shared with the sourcing hook
+# shellcheck disable=SC2034,SC2154 # globals shared with the sourcing script
 
 judge::num() {
   if [[ "$2" =~ ^[0-9]{1,6}$ ]]; then printf -v "$1" '%d' "$((10#$2))"; else printf -v "$1" '%d' "$3"; fi
 }
-JUDGE_RUN_TIMEOUT="" JUDGE_DEBOUNCE="" JUDGE_TIMEOUT="" JUDGE_SCAN_TIMEOUT=""
+JUDGE_RUN_TIMEOUT="" JUDGE_SCAN_TIMEOUT=""
 judge::num JUDGE_RUN_TIMEOUT "${TEST_JUDGE_RUN_TIMEOUT:-}" 150
-judge::num JUDGE_DEBOUNCE "${TEST_JUDGE_DEBOUNCE:-}" 20
-judge::num JUDGE_TIMEOUT "${TEST_JUDGE_TIMEOUT:-}" 180
 judge::num JUDGE_SCAN_TIMEOUT "${TEST_SCAN_TIMEOUT:-}" 8
-JUDGE_STALE=$((JUDGE_RUN_TIMEOUT + 30))
-JUDGE_SLOTS=3
-JUDGE_HOST="${HOSTNAME:-localhost}"
 JUDGE_LOG="$DATA/test-judge.log"
-JUDGE_RULE=testing/judge/rule-restated-expectation
-case "${OSTYPE:-}" in msys* | cygwin*) JUDGE_AGE_ONLY=1 ;; *) JUDGE_AGE_ONLY=0 ;; esac
 SCANNER="${TEST_SCAN_SCANNER:-$HOOK_DIR/../skills/audit/scripts/cant-fail-scan.sh}"
 
 case "${TESTING_OSTYPE:-${OSTYPE:-}}" in msys* | cygwin*) JUDGE_WIN=1 ;; *) JUDGE_WIN=0 ;; esac
@@ -79,63 +72,6 @@ judge::file_repo() {
 judge::log() { printf '%s %s\n' "$(date -u +%FT%TZ)" "$*" >>"$JUDGE_LOG" 2>/dev/null; }
 judge::now() { NOW="${EPOCHSECONDS:-$(date +%s)}"; }
 judge::sha() { if command -v sha256sum >/dev/null; then sha256sum -- "$@"; else shasum -a 256 -- "$@"; fi; }
-
-judge::records_json() {
-  local f
-  jq -cn '[inputs | objects | . + {sid: (input_filename | split("/") | .[-2])}]' "$@" 2>/dev/null && return
-  for f in "$@"; do
-    jq -c 'objects | . + {sid: (input_filename | split("/") | .[-2])}' "$f" 2>/dev/null
-  done | jq -cs .
-}
-
-judge::last_write() {
-  local d="$DATA/sessions/$PKEY/$1" last='[.[] | objects | .written_at? | strings | fromdate?] | max'
-  compgen -G "$d/*.json" >/dev/null || return 1
-  jq -en "[inputs] | $last" "$d"/*.json 2>/dev/null ||
-    judge::records_json "$d"/*.json | jq -e "$last" 2>/dev/null
-}
-
-judge::session_set() {
-  local m="$DATA/successors/$PKEY/$SID" t="" d s last
-  SESSIONS=("$SID")
-  [[ -f "$m" ]] && read -r t <"$m"
-  [[ "$t" =~ ^[0-9]+$ ]] || return 0
-  for d in "$DATA/sessions/$PKEY"/*/; do
-    s="${d%/}" && s="${s##*/}"
-    [[ -d "$d" && "$s" != "$SID" ]] || continue
-    last="$(judge::last_write "$s")" || continue
-    ((last <= t && last > t - 3600)) && SESSIONS+=("$s")
-  done
-}
-
-judge::load() {
-  # shellcheck disable=SC2016 # $skip and $a are jq variables
-  local s f files=() out i fa group='map(select(.file | type == "string"))
-    | group_by(.file)[]
-    | select(all(.[]; (.agent_id // "" | tostring) as $a | $a == "" or ($skip | contains(" \($a) ") | not)))
-    | {
-      file: .[0].file,
-      repo: (map(.repo | strings) | .[0] // null),
-      whole: any(.[]; .blocks == null),
-      names: ([.[].blocks | arrays | .[] | "\(.ordinal) \(.name)"] | unique),
-      base_ok: (sort_by(.written_at) | .[0] | if .create == true then 0 else .ok_markers // 0 end),
-      lines: ([.[].lines | arrays | .[]] | unique),
-      writers: ([.[] | {sid, agent: (.agent_id // "")}] | unique),
-      owner: (sort_by(.written_at) | .[-1].sid)} | (.file | gsub("[\r\n]"; "")), tojson'
-  INFOS=() IFILES=()
-  for s in "${SESSIONS[@]}"; do
-    for f in "$DATA/sessions/$PKEY/$s"/*.json; do [[ -f "$f" ]] && files+=("$f"); done
-  done
-  ((${#files[@]})) || return 0
-  fa=(--arg skip " ${JUDGE_AGENT_SKIP:-} ")
-  out="$(jq -rn "${fa[@]}" "[inputs | objects | . + {sid: (input_filename | split(\"/\") | .[-2])}] | $group" "${files[@]}" 2>/dev/null)" ||
-    out="$(judge::records_json "${files[@]}" | jq -r "${fa[@]}" "$group" 2>/dev/null)"
-  mapfile -t f <<<"$out"
-  for ((i = 0; i + 1 < ${#f[@]}; i += 2)); do
-    IFILES+=("${f[i]}")
-    INFOS+=("${f[i + 1]}")
-  done
-}
 
 judge::drop() {
   # shellcheck disable=SC2016 # $f is a jq variable
@@ -235,105 +171,10 @@ judge::derive() {
   fi
 }
 
-judge::verdict() {
-  local s
-  VERDICT="" VOWNER=""
-  for s in "${SESSIONS[@]}"; do
-    if [[ -f "$DATA/verdicts/$PKEY/$s/$1.json" ]]; then
-      VERDICT="$DATA/verdicts/$PKEY/$s/$1.json" VOWNER="$s"
-      return 0
-    fi
-  done
-  return 1
-}
-
-judge::relayed() {
-  local s
-  for s in "${SESSIONS[@]}"; do [[ -e "$DATA/relayed/$PKEY/$s/$1" ]] && return 0; done
-  return 1
-}
-
-judge::mark() {
-  local pid="${2:-$BASHPID}"
-  judge::now
-  (set -o noclobber && printf '%s %s %s\n' "$pid" "$JUDGE_HOST" "$NOW" >"$1") 2>/dev/null
-}
-
-judge::stale() {
-  local pid="" host="" start=""
-  [[ -e "$1" ]] || return 0
-  read -r pid host start <"$1" 2>/dev/null
-  [[ -n "$pid" ]] || {
-    [[ -n "$(find "$1" -mmin +3 2>/dev/null)" ]]
-    return
-  }
-  judge::now
-  [[ "$start" =~ ^[0-9]+$ ]] && ((NOW - start <= $2)) || return 0
-  ((JUDGE_AGE_ONLY == 0)) && [[ "$host" == "$JUDGE_HOST" ]] && ! kill -0 "$pid" 2>/dev/null && return 0
-  return 1
-}
-
 judge::fail() {
   mkdir -p "$DATA/attempts"
   printf '%s\n' "$2" >>"$DATA/attempts/$1"
   judge::log "attempt failed: $1: $2"
-}
-judge::spent() {
-  local a=()
-  [[ -f "$DATA/attempts/$1" ]] && mapfile -t a <"$DATA/attempts/$1"
-  ((${#a[@]} >= 2))
-}
-
-judge::lock() {
-  local l="$DATA/locks/$1"
-  mkdir -p "$DATA/locks"
-  judge::mark "$l" && return 0
-  judge::stale "$l" "$JUDGE_STALE" || return 1
-  judge::fail "$1" "stale lock broken"
-  rm -f "$l"
-  judge::mark "$l"
-}
-
-judge::wait_lock() {
-  local l="$DATA/locks/$1" until
-  judge::now
-  until=$((NOW + JUDGE_STALE))
-  while [[ -e "$l" ]] && ! judge::stale "$l" "$JUDGE_STALE"; do
-    judge::now
-    ((NOW < until)) || return 1
-    sleep 1
-  done
-}
-
-judge::slot() {
-  local i s
-  SLOT=""
-  mkdir -p "$DATA/slots"
-  while :; do
-    for ((i = 0; i < JUDGE_SLOTS; i++)); do
-      s="$DATA/slots/$i"
-      if judge::mark "$s" || { judge::stale "$s" "$JUDGE_STALE" && rm -f "$s" && judge::mark "$s"; }; then
-        SLOT="$s"
-        return 0
-      fi
-    done
-    judge::now
-    ((NOW < $1)) || return 1
-    sleep 1
-  done
-}
-
-judge::busy() {
-  local s p f
-  for s in "${SESSIONS[@]}"; do
-    for p in "$DATA/pending/$PKEY/$s"/*; do
-      [[ -f "$p" ]] || continue
-      f=""
-      { read -r _ && IFS= read -r f; } <"$p"
-      [[ "$f" == "$1" ]] && ! judge::stale "$p" "$((JUDGE_DEBOUNCE + JUDGE_STALE + 60))" && return 0
-    done
-  done
-  [[ -e "$DATA/locks/$2" ]] && ! judge::stale "$DATA/locks/$2" "$JUDGE_STALE"
 }
 
 judge::reserve_run() {
@@ -433,17 +274,6 @@ judge::harvest() {
     [[ "$kh" == '!' ]] && JUDGE_MUTED=1 && continue
     printf '%s\n' "$json" >"$dir/.$kh.tmp" && mv -f "$dir/.$kh.tmp" "$dir/$kh.json"
   done <<<"$out"
-}
-
-judge::harvest_orphans() {
-  local s r
-  for s in "${SESSIONS[@]}"; do
-    for r in "$DATA/verdicts/$PKEY/$s"/.run-*.keys; do
-      [[ -f "$r" ]] || continue
-      r="${r%.keys}"
-      [[ -s "$r" ]] && judge::harvest "$r" && rm -f "$r" "$r.keys" "$r.err" "$r.prompt"
-    done
-  done
 }
 
 judge::reuse() {
@@ -652,9 +482,7 @@ judge::quoted_in_repo() {
   done
 }
 
-judge::relay_reset() {
-  RELAY="" RELAY_REPOS=() RELAY_N=0 RELAY_F=0 RELAY_P=0 RELAY_U=0 RELAY_UF=0
-}
+judge::relay_reset() { RELAY=""; }
 judge::relay_reset
 
 judge::comment_only() {
@@ -742,7 +570,7 @@ judge::grounded() {
 }
 
 judge::validate() {
-  local v="$1" file="${2:-}" json="" repo verdict ev diff why="" kind="" origin blob reused snap="" p n=0 known=0 text=(--arg text "")
+  local v="$1" file="${2:-}" json="" repo verdict ev diff why="" kind="" origin blob reused snap="" p n=0 text=(--arg text "")
   IFS= read -r -d '' json <"$v"
   json="${json%%$'\n'*}"
   if [[ -z "$file" ]]; then
@@ -792,60 +620,10 @@ judge::validate() {
       why="the proposed diff changes only comments or blank lines" kind=comment-only
   fi
   if [[ -n "$why" ]]; then
-    verdict=UNKNOWN
     json="$(jq -c --arg why "$why" --arg kind "$kind" --arg origin "$origin" '.verdict = "UNKNOWN" | .reason = $why
       | .reason_kind = $kind | .origin = $origin | .evidence = [] | .source = "" | .diff = ""' <<<"$json")" || return 0
   fi
   RELAY+="$json"$'\n'
-  RELAY_N=$((RELAY_N + 1))
-  case "$verdict" in
-    FLAG) RELAY_F=$((RELAY_F + 1)) ;;
-    PASS) RELAY_P=$((RELAY_P + 1)) ;;
-    *)
-      RELAY_U=$((RELAY_U + 1))
-      [[ "$origin" == FLAG ]] && RELAY_UF=$((RELAY_UF + 1))
-      ;;
-  esac
-  for p in ${RELAY_REPOS[@]+"${RELAY_REPOS[@]}"}; do [[ "$p" == "${FIELDS[0]}" ]] && known=1 && break; done
-  ((known)) || RELAY_REPOS+=("${FIELDS[0]}")
-}
-
-judge::slug() {
-  local s="${1,,}"
-  s="${s//[!a-z0-9-]/-}"
-  while [[ "$s" == *--* ]]; do s="${s//--/-}"; done
-  s="${s#-}" && s="${s%-}"
-  if ((${#s} > 40)); then
-    s="${s:0:40}"
-    [[ "$s" == *-* ]] && s="${s%-*}"
-  fi
-  case "$s" in
-    con | prn | aux | nul | com[1-9] | lpt[1-9]) s+=-x ;;
-    *) ;;
-  esac
-  SLUG="${s:-detached}"
-}
-
-judge::findings_dir() {
-  local repo="$1" branch="$2" mem target
-  FDIR="$DATA/findings"
-  if [[ -n "$branch" ]]; then
-    mem="$repo/.work"
-    judge::slug "$branch"
-    target="$mem/reviews/$SLUG"
-    if judge::inside "$repo" "$mem" && judge::inside "$repo" "$target" &&
-      { [[ -d "$target" ]] || mkdir -p "$target"; } &&
-      judge::inside "$repo" "$mem" && judge::inside "$repo" "$target" && judge::self_ignore "$mem"; then
-      FDIR="$target"
-    fi
-  fi
-}
-
-judge::inside() {
-  local top r p="$2"
-  while [[ ! -e "$p" && ! -L "$p" && "$p" == */* ]]; do p="${p%/*}"; done
-  judge::phys top "$1" && judge::phys r "$p" || return 1
-  [[ "$r" == "$top/"?* ]] || [[ "$p" != "$2" && "$r" == "$top" ]]
 }
 
 judge::phys() {
@@ -864,98 +642,4 @@ judge::excl() {
   rc=$?
   set +o noclobber
   return "$rc"
-}
-
-judge::self_ignore() {
-  [[ -L "$1/.gitignore" ]] && return 1
-  [[ -f "$1/.gitignore" ]] && return 0
-  judge::excl "$1/.gitignore" '*'
-}
-
-judge::findings() {
-  local all="$RELAY" repo dir ts path i branch content tmp p base="${CLAUDE_PROJECT_DIR:-${pcwd:-}}"
-  FINDINGS="" FINDINGS_SHOWN=""
-  TZ=UTC0 printf -v ts '%(%Y%m%dT%H%M%SZ)T' -1
-  for repo in ${RELAY_REPOS[@]+"${RELAY_REPOS[@]}"}; do
-    branch=""
-    [[ -z "$repo" || ! -d "$repo" ]] || branch="$(git -C "$repo" branch --show-current 2>/dev/null)"
-    judge::findings_dir "$repo" "$branch"
-    content="$(jq -rs --arg win "$JUDGE_WIN" --arg repo "$repo" --arg branch "$branch" --arg rule "$JUDGE_RULE" '
-      def cap($n): tostring | if length > $n then .[:$n] + " [cut at \($n) characters]" else . end;
-      def esc: tostring | gsub("\\|"; "\\|") | gsub("[\r\n]+"; " ") | cap(500);
-      def slash: if $win == "1" then gsub("\\\\"; "/") else . end;
-      def norm: slash | if $win == "1" then ascii_downcase | sub("^/(?<d>[a-z])/"; "\(.d):/") else . end;
-      def rel: (.file | slash) as $f
-        | if ($f | norm | startswith(($repo | norm) + "/")) then $f[($repo | length) + 1:] else $f end;
-      def tname: "\(.name)\(if .ordinal > 1 then " #\(.ordinal)" else "" end)";
-      # A frontmatter value is quoted exactly when its plain form would
-      # misparse, the predicate testing:audit and the other findings producers
-      # share, so an ordinary branch stays a plain scalar the consumer matches.
-      def yscalar:
-        if test("^[-?:,\\[\\]{}#&*!|>%@`\"\u0027]") or test(": | #") or . == "" or test("[ \t]$")
-          or test("^(true|True|TRUE|false|False|FALSE|yes|Yes|YES|no|No|NO|on|On|ON|off|Off|OFF|null|Null|NULL|~)$")
-          or test("^[+-]?[0-9]+$") or test("^[+-]?[0-9]*\\.[0-9]+([eE][+-]?[0-9]+)?$")
-          or test("^[0-9]{4}-[0-9]{2}-[0-9]{2}") or test("^0[xXoObB][0-9a-fA-F_]+$")
-        then "\"" + (gsub("\\\\"; "\\\\") | gsub("\""; "\\\"")) + "\""
-        else . end;
-      map(select((.repo // "") == $repo)) as $v
-      | ($v | map(select(.verdict == "FLAG"))) as $f
-      | "---\ntype: review-findings\ndate: \(now | todate)\nbranch: \(if $branch == "" then "none" else ($branch | yscalar) end)\n---\n\n## Findings\n\n"
-      + "| Rank | Tier | Confidence | Location | Surface(s) | Finding | Action |\n|------|------|------------|----------|------------|---------|--------|\n"
-      + ([$f | to_entries[] | "| \(.key + 1) | SUGGESTION |  | \(.value | rel | esc):\(.value.start | esc) | testing:test-judge | \($rule): test \(.value | tname | esc) takes its expected value from the implementation: \(.value.source | esc) (threshold: a FLAG verdict, every quote found in the test file or its repository, its diff applies to the test file alone) | Replace the expected value with one from an independent source; the proposed diff (not applied) is under Verdicts, \(.value | rel | esc) \(.value | tname | esc) |\n"] | join(""))
-      + "\n## Surfaces\n\nRan: [testing:test-judge — \($v | length) test block(s) judged; findings: \($rule) \($f | length); declined (judged PASS): \($rule) \($v | map(select(.verdict == "PASS")) | length); UNKNOWN: \($v | map(select(.verdict == "UNKNOWN")) | length)]. Returned no result: [none].\n"
-      + "\n## Verdicts\n\nEach verdict below is the judge'"'"'s output, quoted as data. Nothing here has been applied.\n"
-      + ([$v[] | "\n### \(.verdict | esc) \(rel | esc) \(tname | esc) (lines \(.start | esc)-\(.end | esc))\n\n"
-        + (if (.reason // "") != "" then "Reason: \(.reason | esc)\n\n" else "" end)
-        + (if .verdict == "UNKNOWN" and ((.origin // "") | IN("FLAG", "PASS")) then "The judge said \(.origin); validation made it UNKNOWN.\n\n" else "" end)
-        + "Judge: \(.model | esc) at \(.effort | esc) effort.\n\n"
-        + (if (.source // "") != "" then "Where the expected value came from: \(.source | esc)\n\n" else "" end)
-        + ([(.evidence // [])[:20][] | "> " + esc + "\n"] | join(""))
-        + (if .verdict == "FLAG" and (.diff // "") != "" then
-            (.diff | cap(20000) | rtrimstr("\n")) as $d
-            | ("`" * ([4, ([$d | scan("`+") | length] | max // 0) + 1] | max)) as $fence
-            | "\nProposed diff, not applied:\n\n\($fence)diff\n\($d)\n\($fence)\n" else "" end)
-        + (if .verdict == "FLAG" and (.diff // "") == "" and (.reused_from | type) == "object" then
-            "\nThis test has the same body as \(.reused_from | rel | esc) \(.reused_from | tname | esc), judged in the same run; the proposed diff is under that test'"'"'s verdict and edits that file only.\n"
-          else "" end)] | join(""))
-      ' <<<"$all" 2>/dev/null)" || continue
-    path=""
-    for dir in "$FDIR" "$DATA/findings"; do
-      [[ -d "$dir" ]] || mkdir -p "$dir" || continue
-      [[ "$dir" == "$DATA/findings" ]] || judge::inside "$repo" "$dir" || continue
-      tmp="$dir/.test-judge.$BASHPID.$RANDOM.tmp"
-      judge::excl "$tmp" "$content" || continue
-      if [[ "$dir" == "$DATA/findings" ]] || judge::inside "$repo" "$dir"; then
-        for ((i = 1; i <= 20; i++)); do
-          p="$dir/$ts-test-judge.md"
-          ((i == 1)) || p="$dir/$ts-test-judge-$i.md"
-          [[ -e "$p" || -L "$p" ]] && continue
-          mv -n -- "$tmp" "$p" 2>/dev/null
-          [[ -e "$tmp" ]] || {
-            path="$p"
-            break
-          }
-        done
-      fi
-      [[ -e "$tmp" ]] && rm -f -- "$tmp"
-      [[ -n "$path" ]] && break
-    done
-    [[ -n "$path" ]] || continue
-    FINDINGS+="${FINDINGS:+, }$path"
-    [[ -n "$base" && "$path" == "${base%/}/"* ]] && path="${path#"${base%/}"/}"
-    FINDINGS_SHOWN+="${FINDINGS_SHOWN:+, }$path"
-  done
-}
-
-judge::mark_relayed() {
-  local m dirs=()
-  for m in "$@"; do dirs+=("$DATA/relayed/$PKEY/${m%/*}"); done
-  ((${#dirs[@]})) && mkdir -p "${dirs[@]}" || return 0
-  for m in "$@"; do : >"$DATA/relayed/$PKEY/$m"; done
-}
-
-judge::counts() {
-  local s=s
-  ((RELAY_N == 1)) && s=""
-  COUNTS="$RELAY_N test$s ($RELAY_F FLAG, $RELAY_P PASS, $RELAY_U UNKNOWN)"
 }
