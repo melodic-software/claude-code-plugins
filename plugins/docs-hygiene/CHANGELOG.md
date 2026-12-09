@@ -1,5 +1,13 @@
 # Changelog: docs-hygiene plugin
 
+## [5.0.24] - 2026-12-09
+
+### Fixed
+
+- The verification level reader labels its invalid-value fallback as the floor for an invalid or unparsable value, not the default.
+
+- The `verification` row in the configuration reference says that an invalid value, a list or map, a key set twice, or a file that does not parse resolves `standard`, as the reader does, not the default or the plugin value.
+
 ## [5.0.23] - 2026-12-08
 
 ### Changed

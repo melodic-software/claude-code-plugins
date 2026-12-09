@@ -5,6 +5,18 @@ All notable changes to the `plugin-quality` plugin.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.23] - 2026-12-09
+
+### Changed
+
+- The report return contract keeps the 4,096-byte ceiling on a returned message and no longer states a 3,400-byte target.
+
+### Fixed
+
+- The verification level reader labels its invalid-value fallback as the floor for an invalid or unparsable value, not the default.
+
+- `/plugin-quality:audit` runs moderate dispatch when no fresh context snapshot exists, with a notice; `zone_behavior: always-conservative` forces the heavy row with its own notice.
+
 ## [1.0.22] - 2026-12-08
 
 ### Fixed

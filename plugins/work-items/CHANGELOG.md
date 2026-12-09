@@ -3,6 +3,27 @@
 All notable changes to the `work-items` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [17.2.0] - 2026-12-09
+
+### Added
+
+- `/work-items:track release <item> --lease-comment-id <n>` ends a session's own lease early through the seam's `release` verb, so the item rejoins the frontier without waiting out the TTL.
+
+### Removed
+
+- The tracker binding key `config.hold_state_labels` is removed; a binding that still sets it is read as before and the key is ignored. It only exempted labels-storage items from the Work status hold, and labels-storage items carry no status, so it never changed the frontier answer. Drop the key from any binding that sets it.
+
+### Fixed
+
+- The verification level reader labels its invalid-value fallback as the floor for an invalid or unparsable value, not the default.
+
+- `/work-items:work` and `/work-items:track` no longer copy a checklist into `<memory_dir>/<slug>/work-items-checklist.md`, and `templates/checklist.md` is removed.
+
+- `/work-items:work-loop` no longer names a cycle-budget stop, which no work-items setting configures; a `/loop` expiry hit still writes a restart-request and stops the loop cleanly.
+
+- `/work-items:work-loop` and `/work-items:attend-queue` compute the rate-limit snapshot age with `jq` from the same snapshot copy instead of estimating it.
+- `/work-items:work-loop` reads the clock with `date -u` at each cycle start for the ages it judges, and again before it writes `heartbeat_at`, `paused_until` or an escalation record's `written_at`.
+
 ## [17.1.9] - 2026-12-08
 
 ### Fixed

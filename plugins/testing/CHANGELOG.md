@@ -3,6 +3,18 @@
 All notable changes to the `testing` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [9.0.0] - 2026-12-09
+
+### Changed
+
+- **Breaking:** `/testing:fix-failing` reads the `verification` level before it launches `fix-until-green` and passes `finalVerify: false` under `light` (the default) and `off`, so the final verifier runs only under `standard` and `strict`; the per-round weakening check and the base re-run run at every level.
+
+### Fixed
+
+- The verification level reader labels its invalid-value fallback as the floor for an invalid or unparsable value, not the default.
+
+- `testing:green-fixer` and `testing:green-verifier` state their `maxTurns` limits and keep enough turns to return their structure.
+
 ## [8.0.13] - 2026-12-08
 
 ### Fixed

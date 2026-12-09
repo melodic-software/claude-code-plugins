@@ -3,6 +3,22 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.7.1] - 2026-12-09
+
+### Fixed
+
+- The verification level reader labels its invalid-value fallback as the floor for an invalid or unparsable value, not the default.
+- The shared session digest marks a Discussion comment it cut with `clipped: true` and counts an open question's answers left out of `top` in `topMore`.
+
+- `/planning:wayfind`'s human-gated back-off releases its lease through `/work-items:track release` instead of naming a seam verb no action exposed; the session clears its own assignee only when the provider cannot release.
+
+- The `verification` row in the configuration reference says that an invalid value, a list or map, a key set twice, or a file that does not parse resolves `standard`, as the reader does, not the default or the plugin value.
+- The shared lane's wake steps drop a timed-out re-arm branch the watcher never reaches, and re-arm `watch.sh` alone after exit 4.
+- The Trust section notes that an `ask` or `research` answer can reach guests without owner review when the session does not review answers first.
+- The page surface's wake steps cover the watcher's exit 4.
+
+- Every `plan-panel` stage runs as the new `planning:panel-worker` agent, which holds Read, Grep and Glob only, so the panel is read-only by its tools rather than by prompt text.
+
 ## [8.7.0] - 2026-12-08
 
 ### Added

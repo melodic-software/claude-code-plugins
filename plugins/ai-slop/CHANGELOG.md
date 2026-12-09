@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.22.14] - 2026-12-09
+
+### Fixed
+
+- The verification level reader labels its invalid-value fallback as the floor for an invalid or unparsable value, not the default.
+
 ## [0.22.13] - 2026-12-08
 
 ### Fixed

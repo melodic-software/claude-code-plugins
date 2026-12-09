@@ -3,6 +3,24 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [19.4.13] - 2026-12-09
+
+### Fixed
+
+- The readiness gate credits a classification row whose disposition is `INTENTIONAL` and strips it from the worker's own replies before counting severity markers, so a finding answered `INTENTIONAL` no longer holds the gate.
+- Every readiness-gate verdict line ends with `counter=python` or `counter=bash`, so a reader can tell when the thread-blind bash count produced it.
+
+- `pull-request` no longer asks a run to copy a lifecycle checklist into working notes, and `templates/checklist.md` is removed.
+- `pull-request` monitor watch lines no longer carry comment text: a `COMMENT`, `INLINE-COMMENT` or `REVIEW` line names the author, the review state and the item id, so a newline in a commenter's body can no longer forge a watch line.
+- `pull-request` monitor check and status lines show a check-run name or status context that holds a control character or backslash JSON-escaped, so a crafted name cannot forge a watch line either, while checks are still grouped by their raw names.
+
+- The pull-request merge reference no longer sends the merge session to the retired `pr-rate-merge-risk.yml` workflow for an unarmed pull request's rating.
+- The review discipline says what the readiness gate counts: totals, only severity-marked findings, and severity words in your own replies outside a classification row.
+
+- `pull-request` readiness Gate 5 reads the cooldown's elapsed time as `seconds_since` from a GitHub read of the newest check-run completion, commit status, review or comment, instead of estimating it; a failed read reports `last_activity=unknown` and leaves the gate not met.
+
+- `/source-control:babysit-loop` computes the rate-limit snapshot age with `jq` from the same snapshot copy instead of estimating it.
+
 ## [19.4.12] - 2026-12-08
 
 ### Fixed

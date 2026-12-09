@@ -4,6 +4,16 @@ All notable changes to the `knowledge` plugin are recorded here. The `version` i
 `.claude-plugin/plugin.json` is the delivery vehicle. A consumer receives a change
 only after that version increases.
 
+## [3.7.19] - 2026-12-09
+
+### Fixed
+
+- The verification level reader labels its invalid-value fallback as the floor for an invalid or unparsable value, not the default.
+
+- `video-digest`'s HTTP 403 gotcha now starts its fix path with updating yt-dlp, ahead of moving machines, cookies and proof-of-origin tokens, matching the YouTube source's stale-client decision; the source points at the gotcha for the order.
+
+- The `verification` row in the configuration reference says that an invalid value, a list or map, a key set twice, or a file that does not parse resolves `standard`, as the reader does, not the default or the plugin value.
+
 ## [3.7.18] - 2026-12-08
 
 ### Fixed

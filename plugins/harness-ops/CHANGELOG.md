@@ -3,6 +3,23 @@
 All notable changes to the `harness-ops` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.2.0] - 2026-12-09
+
+### Added
+
+- `consume-restarts print-schedule --write-script` writes a tick script that runs the restart reader with no model turn, and the printed Task Scheduler and cron commands run it; the headless `claude -p` form stays printed as the paid alternative. The tick keeps only the absolute entries of the writing session's `PATH`, and exits 4 when its `claude plugin list --json` lookup gives no answer within 20 s where `timeout` exists.
+- Under `--ci`, `/harness-ops:changelog` reports a broken task or environment as a `broken:` entry in the plan's `warnings`, which the workflow publishes in the run summary and the release's tracking issue: at most 10 distinct entries plus an "and N more" line, with markup, mention and link characters replaced by spaces.
+
+### Fixed
+
+- The verification level reader labels its invalid-value fallback as the floor for an invalid or unparsable value, not the default.
+
+- The changelog skill's read-marker precompute shows "(status script unavailable)" when the status script is missing, instead of rendering empty.
+- The changelog CI mode describes the one batched tracking issue per release that the workflow files.
+- The restart-consumer doc says scheduler history shows the reader's exit code only under the offline script form; under the headless form the signal is the telemetry `flags:` line or a stale `last-cycle:`.
+
+- `native_drift.py diff` writes each item's `plan_segment`, and the `--ci` changelog run copies it into the native-drift plan key instead of deriving the key by hand.
+
 ## [13.1.11] - 2026-12-08
 
 ### Fixed

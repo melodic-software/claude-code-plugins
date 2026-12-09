@@ -1,5 +1,19 @@
 # Changelog: discovery plugin
 
+## [4.1.13] - 2026-12-09
+
+### Changed
+
+- The report return contract, the researcher and research verifier agents, and the deep-tier brief keep the 4,096-byte ceiling on a returned message and no longer state a 3,400-byte target.
+
+### Fixed
+
+- The verification level reader labels its invalid-value fallback as the floor for an invalid or unparsable value, not the default.
+
+- The `verification` row in the configuration reference says that an invalid value, a list or map, a key set twice, or a file that does not parse resolves `standard`, as the reader does, not the default or the plugin value.
+
+- `discovery:research-sweep` runs its `docs-fetcher` agents on the retrieval role's fan-out variant (`sonnet` at `medium` when no roles are passed) instead of the worker role's, and the result's `roles` names the `fetch` variant.
+
 ## [4.1.12] - 2026-12-08
 
 ### Fixed

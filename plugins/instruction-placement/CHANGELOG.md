@@ -3,6 +3,22 @@
 All notable changes to the `instruction-placement` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.3.1] - 2026-12-09
+
+### Added
+
+- `verify-load.sh` prints a `USAGE` row with the probe session's models, token counts, turns and duration, read from the CLI's JSON result, so each probe's cost is recorded next to its verdict.
+
+### Fixed
+
+- A git-hook check that cannot create its temp directory now says the check did not run and how to fix `TMPDIR`, instead of passing silently.
+- `verify-load.sh` reports UNKNOWN (exit 3) instead of FAIL when an expectation is unmet and the probe session never called Read on the trigger file. It also reports the CLI's real exit status: a probe cut by `--timeout` says it timed out, and a stderr excerpt over 200 bytes is marked as cut.
+- The `remove-shims.sh` canary's UNREACH line includes the start of the CLI's stderr (or "nothing on stderr"), so a rate limit or crash can be told apart from other failures.
+
+- On an agent-reviewed `realign` run, a finding whose `Mechanics` field names a `drift` or `unverified` record gets no reviewer: it stays `pending` and is reported with those record ids.
+
+- The `verify-load.sh` probe session offers only the Read tool, loads no MCP servers, and refuses any tool call outside its allow list, so its read-only promise no longer rests on the prompt alone.
+
 ## [3.3.0] - 2026-12-08
 
 ### Added

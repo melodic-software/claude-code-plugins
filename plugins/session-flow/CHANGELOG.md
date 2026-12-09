@@ -1,5 +1,25 @@
 # Changelog: session-flow plugin
 
+## [11.3.0] - 2026-12-09
+
+### Added
+
+- `/session-flow:audit-friction`'s `friction.py mine` writes a `priority` and an `automated_count` for each key and shows priority in its table; the plan step ranks fixes by that priority.
+
+- An advisory `PreToolUse` hook on `Agent` (`hooks/agent-brief-check.mjs`) names the brief parts `/session-flow:orchestrate` imperative 2 (SPEC EVERY SPAWN) asks for that a spawn prompt lacks, as context next to the result; it never denies a spawn. Turn it off with the `agent_brief_check_enabled` on/off setting (user option, or `docs/conventions/session-flow.yaml` while the option is unset). With `HOOK_TELEMETRY_SINK` set, each verdict sends one `agent-brief-check` telemetry envelope carrying the missing part ids, never the prompt.
+
+### Fixed
+
+- The verification level reader labels its invalid-value fallback as the floor for an invalid or unparsable value, not the default.
+- The observer's rate-limit finding says no action is needed now and that the person decides whether to wait, instead of telling the model to wrap up before the limit.
+- The observer check prompt states the finding length cap as the lower of 200 and `observer_field_max`, the cap its reply parser applies.
+
+- `/session-flow:orchestrate` shifts toward delegation only in a `heavy` or `unknown` zone.
+- The workflow continuation router treats an absent or `unknown` zone as unmeasured room and routes on response quality alone, never on the model's own window estimate.
+- The running-retro observer records an analysis run that times out or cannot start as an `analysis_runs` entry (`failed`, `timeout_secs`).
+
+- The `verification` row in the configuration reference says that an invalid value, a list or map, a key set twice, or a file that does not parse resolves `standard`, as the reader does, not the default or the plugin value.
+
 ## [11.2.4] - 2026-12-08
 
 ### Fixed

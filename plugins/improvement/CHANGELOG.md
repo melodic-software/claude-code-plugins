@@ -3,6 +3,12 @@
 All notable changes to the `improvement` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.3.4] - 2026-12-09
+
+### Fixed
+
+- `/improvement:find` in unattended runs falls back to the inline report when a permission rule or sandbox refuses a read or write under the plugin data directory, not only when the variable is unset.
+
 ## [1.3.3] - 2026-12-08
 
 ### Fixed
