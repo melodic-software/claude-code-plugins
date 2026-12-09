@@ -2052,6 +2052,26 @@ class RunValidityTest(unittest.TestCase):
         self.assertDenials(proc, "FAIL")
         self.assertNotIn(self.COUNTED, proc.stdout)
 
+    def test_a_grader_file_with_a_flow_map_reads_the_denial(self):
+        graders = self.dir / "suite" / load(CLEAN)["cases"][1]["dir"] / "graders"
+        graders.mkdir(parents=True, exist_ok=True)
+        for name, body in (
+            ("o", "type: tool_order\nbefore: { tool: Write }\nafter: Read\n"),
+            ("s", "type: regex\ntarget: { source: file, path: a.md }\npattern: z\n"),
+        ):
+            (graders / (name + ".md")).write_text("---\n%s---\n" % body, encoding="utf-8")
+            proc = self.counted_write(({"name": name, "type": body.split()[1]},))
+            self.assertDenials(proc, "FAIL")
+            self.assertNotIn(self.COUNTED, proc.stdout)
+
+    def test_a_grader_file_aimed_at_the_final_message_leaves_the_denial_unread(self):
+        graders = self.dir / "suite" / load(CLEAN)["cases"][1]["dir"] / "graders"
+        graders.mkdir(parents=True, exist_ok=True)
+        (graders / "j.md").write_text("---\ntype: llm\narm: both\n---\nPASS if ok.\n", encoding="utf-8")
+        proc = self.counted_write(({"name": "j", "type": "llm"},))
+        self.assertDenials(proc, "WARN")
+        self.assertIn(self.COUNTED, proc.stdout)
+
     def test_a_grader_aimed_elsewhere_leaves_the_denial_unread(self):
         for grader in (
             {"name": "m", "type": "regex", "config": {"pattern": "improvement"}},

@@ -2523,7 +2523,9 @@ def grader_settings(case, grader, root):
     for line in parts[1].splitlines():
         pair = re.match(r"(\w+):\s*(.*?)\s*$", line)
         if pair:
-            fields[pair.group(1)] = pair.group(2).strip("'\"")
+            value = pair.group(2)
+            nested = not value or value[0] in "{[|>"
+            fields[pair.group(1)] = None if nested else value.strip("'\"")
     return fields or None
 
 
