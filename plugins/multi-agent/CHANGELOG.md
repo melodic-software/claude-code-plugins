@@ -3,6 +3,12 @@
 All notable changes to the `multi-agent` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [7.1.1] - 2026-12-09
+
+### Fixed
+
+- `route` runs `delegate` calls in the background and waits for the exit notification instead of a foreground call that can time out first.
+
 ## [7.1.0] - 2026-12-09
 
 ### Removed

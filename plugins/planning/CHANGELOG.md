@@ -3,6 +3,13 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.7.6] - 2026-12-09
+
+### Fixed
+
+- `/planning:plan` no longer writes a plan checklist file; the section is now "Design defaults against the plan".
+- The plan-panel context says the panel is read-only by the `planning:panel-worker` agent's tools.
+
 ## [8.7.5] - 2026-12-09
 
 ### Fixed

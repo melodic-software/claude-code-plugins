@@ -5,6 +5,12 @@ All notable changes to the `discipline` plugin are documented here. Format follo
 
 Entries below `0.9.0` were released under the plugin's former name, `re-anchor`.
 
+## [0.31.27] - 2026-12-09
+
+### Fixed
+
+- `/discipline:sweep-all` no longer forks an audit for `tighten-your-output`; it runs that corrector last, on the main thread, after the other corrections land.
+
 ## [0.31.26] - 2026-12-09
 
 ### Fixed

@@ -3,6 +3,13 @@
 All notable changes to the `implementation` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.1.8] - 2026-12-09
+
+### Fixed
+
+- `implement-dispatch` in autonomous mode may run a main-window phase too small to repay a worker inline, at or above the implementer tier, in the worktree the run already has for that phase; `code_writing: dispatch` still dispatches every phase.
+- `/implementation:implement` uses the harness task list only in an interactive session that has the task tools; otherwise the plan's step boxes carry the same marks.
+
 ## [1.1.7] - 2026-12-09
 
 ### Changed

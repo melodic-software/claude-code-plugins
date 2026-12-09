@@ -3,6 +3,12 @@
 All notable changes to the `app-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.34.0] - 2026-12-09
+
+### Changed
+
+- `/app-control:map refresh` started off a ticket branch (the default branch, the upkeep branch or a detached HEAD at the tip) no longer switches the checkout it started in. It finds or adds a worktree on `control-skill-upkeep/control-<slug>` under the root the `worktreeroot.path` git key names (the plugin data directory when the key is unset), runs the source wave, live pass, commit and pull request there, and leaves the starting checkout's branch and status unchanged. An uncommitted change outside the control skill no longer blocks the pass, and an untracked control skill is copied into the worktree. A ticket-branch pass still commits on its branch and pushes nothing.
+
 ## [0.33.3] - 2026-12-08
 
 ### Fixed
