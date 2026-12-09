@@ -223,8 +223,10 @@ above the plugin's directory, or with no absolute path or no known plugin direct
 
 A run with a denied tool call that no grader of its case reads is counted: it stays in the score,
 not excluded, and each such call is listed in the record the result is reported in. The gate
-still prints `verdict: INVALID` for these runs; this rule is how a report reads that verdict, and
-it overrides the FAIL rules in [Denials](#denials), the plugin-directory FAIL included, for such
+prints `verdict: INVALID` for these runs unless it runs with `--count-unread-denials`, which CI's
+compare and dispatched suite passes pass: the gate then applies this rule itself, warns, and lists
+each counted call on its `permission denials` line. Without the flag this rule is how a report
+reads that verdict, and it overrides the FAIL rules in [Denials](#denials), the plugin-directory FAIL included, for such
 a call.
 
 - **When it applies**: the only failing check is `permission denials`, none of its calls is a

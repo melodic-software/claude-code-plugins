@@ -1946,6 +1946,8 @@ class RunValidityTest(unittest.TestCase):
         path=TEAM_FILE,
         input_match=None,
         command=None,
+        extra_graders=(),
+        flags=(),
     ):
         """The clean result at one run per arm with the plugin as a suite.plugins
         path, measurable-criterion's `arm` run denied a Write to `path` (or, with
@@ -1979,9 +1981,68 @@ class RunValidityTest(unittest.TestCase):
         row = case["arms"][arm][0]
         row["tracePath"], row["score"] = str(trace), 0
         row["graders"][-1]["passed"] = passed
+        case["graders"].extend(extra_graders)
         result = self.dir / "aggregate-result.json"
         result.write_text(json.dumps(data), encoding="utf-8")
-        return self.run_script(result, "--runs", "1")
+        return self.run_script(result, "--runs", "1", *flags)
+
+    COUNTED = "1 denied call no grader of its case reads, counted in the score"
+    UNREAD = {"passed": True, "config": {"tool": "Edit", "max": 0}}
+    COUNT = ("--count-unread-denials",)
+
+    def test_an_unread_denial_is_counted_only_under_the_flag(self):
+        for arm in ("with", "without"):
+            proc = self.forbidden_write(arm, **self.UNREAD)
+            self.assertDenials(proc, "FAIL")
+            self.assertNotIn(self.COUNTED, proc.stdout)
+            proc = self.forbidden_write(arm, flags=self.COUNT, **self.UNREAD)
+            self.assertDenials(proc, "WARN")
+            self.assertIn(self.COUNTED, proc.stdout)
+
+    def test_a_denial_a_grader_reads_stays_a_fail_under_the_flag(self):
+        for grader in (
+            {"name": "w", "type": "tool_used", "config": {"tool": "Write", "min": 1}},
+            {
+                "name": "o",
+                "type": "tool_order",
+                "config": {"before": {"tool": "Write"}, "after": "Read"},
+            },
+            {
+                "name": "t",
+                "type": "regex",
+                "config": {"target": "trace", "pattern": "improvement"},
+            },
+            {"name": "j", "type": "llm", "config": {"focus": "trace"}},
+            {"name": "f", "type": "llm", "config": {"focus": "files"}},
+            {"name": "e", "type": "file_exists", "config": {"path": "improvement.md"}},
+            {"name": "b", "type": "baseline", "config": {}},
+        ):
+            proc = self.forbidden_write(
+                extra_graders=(grader,), flags=self.COUNT, **self.UNREAD
+            )
+            self.assertDenials(proc, "FAIL")
+            self.assertNotIn(self.COUNTED, proc.stdout)
+
+    def test_a_grader_aimed_elsewhere_leaves_the_denial_unread(self):
+        for grader in (
+            {"name": "m", "type": "regex", "config": {"pattern": "improvement"}},
+            {
+                "name": "t",
+                "type": "regex",
+                "config": {"target": "trace", "pattern": "settings"},
+            },
+            {
+                "name": "o",
+                "type": "tool_order",
+                "config": {"before": "Read", "after": "Grep"},
+            },
+            {"name": "e", "type": "file_exists", "config": {"path": "other.md"}},
+        ):
+            proc = self.forbidden_write(
+                extra_graders=(grader,), flags=self.COUNT, **self.UNREAD
+            )
+            self.assertDenials(proc, "WARN")
+            self.assertIn(self.COUNTED, proc.stdout)
 
     def test_a_denied_call_its_failed_max_0_grader_forbids_is_a_warning(self):
         for arm in ("with", "without"):
