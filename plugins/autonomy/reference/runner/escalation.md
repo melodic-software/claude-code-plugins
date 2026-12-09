@@ -22,9 +22,10 @@ terminal outcome, carried in the structured-output envelope's `outcome` field
 | `needs-human` | the run cannot proceed without human judgment or intervention |
 | `cap-exceeded` | a turn, budget, or wall-clock cap bounded the drain before completion |
 
-**Non-success outcomes file the escalation item.** `needs-human` and `cap-exceeded` each file
-a human-gated work item on the governed queue; `gate-failed` files its item on the
-`gate-failure` class's route, human-gated only under the
+**Non-success outcomes file the escalation item.** `needs-human` files a human-gated work item
+on the governed queue: its class, `runner-needs-human`, is a kept control and stops for a person
+whatever the reason. `cap-exceeded` and `gate-failed` file their items on the route of the lane
+that owns the work, human-gated only under the
 [guardrail stop rule](../guardrails.md#escalation). Each item carries the evidence bundle: a failure summary, the run-transcript link, the run cost, the trace link, and the
 `resume_handle`. Human takeover is not a distinct API. It resumes the persisted session behind
 the `resume_handle` ([session-and-resume seam](seams.md)), so the escalation item is a
@@ -109,7 +110,7 @@ required governance: at launch the runner verifies that `runner-needs-human` and
 dispatch, when either is absent, exactly as it does for an absent security binding
 ([topology leaf](topology.md)). Every `needs-human` and `cap-exceeded` stop maps to one of
 these classes, so a runner without their routes would have no queue destination for its
-human-gated handoff; a `gate-failed` stop takes the `gate-failure` class's own route. The requirement binds the RUNNER, not the binding: a binding without the runner keys
+handoff; a `gate-failed` stop takes the `gate-failure` class's own route. The requirement binds the RUNNER, not the binding: a binding without the runner keys
 stays valid for every pre-runner surface, which is why the static checker cannot enforce this
 (no binding key says a runner is enabled) and the launch gate does.
 
