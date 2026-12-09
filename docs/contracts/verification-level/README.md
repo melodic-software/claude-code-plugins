@@ -110,6 +110,7 @@ every run.
 | `/docs-hygiene:audit-noise` | the fresh-context verification pass over the merged verdicts |
 | `/docs-hygiene:extract-ssot` | the adversarial-review round for a `WARN-borderline` cluster |
 | `/code-tidying:batch-simplify` | the per-group refutation verifier (Phase 6, "The verification level") |
+| `/code-tidying:tidy` | the Phase G step 3 fresh-context reviewer for scope creep and unlinted conventions; `strict` adds accidental behavior change; the Phase F build, test and lint gate runs at every level |
 | `/ai-slop:audit` | the fix flow's semantic-diff subagent |
 | `/attribution:audit` | the review pass, the refutation pass, and the fix flow's semantic-diff subagent; not the judges |
 | `/explainer-video:produce` | the step 7 fresh-context frame judge on the delivery render: `light` reports the frames as not independently judged |
