@@ -1055,6 +1055,26 @@ def trace_errors(run):
     return out
 
 
+def run_errors(r):
+    """Each error of one run as (detail, error texts)."""
+    errors = []
+    if r.row.get(RUN_ERROR) is not None:
+        text = str(r.row.get(RUN_ERROR))
+        errors.append(("%s: error %s" % (r.where, text), [text]))
+    if r.row.get(RUN_ABORTED):
+        errors.append(
+            ("%s: aborted %s" % (r.where, json.dumps(r.row.get(RUN_ABORTED))), [])
+        )
+    if trace_errored(r):
+        errors.append(
+            (
+                "%s: its trace ends in an error (%s)" % (r.where, r.trace_path),
+                trace_errors(r),
+            )
+        )
+    return errors
+
+
 def check_errors(runs, root):
     """Every run error FAILs, except in an invocation-probe case whose run hit
     its turn cap after a Skill call: the graded call happened, so it warns.
@@ -1062,21 +1082,7 @@ def check_errors(runs, root):
     counts it as capped apart from other run errors."""
     details, failed, capped_runs = [], 0, 0
     for r in runs:
-        errors = []
-        if r.row.get(RUN_ERROR) is not None:
-            text = str(r.row.get(RUN_ERROR))
-            errors.append(("%s: error %s" % (r.where, text), [text]))
-        if r.row.get(RUN_ABORTED):
-            errors.append(
-                ("%s: aborted %s" % (r.where, json.dumps(r.row.get(RUN_ABORTED))), [])
-            )
-        if trace_errored(r):
-            errors.append(
-                (
-                    "%s: its trace ends in an error (%s)" % (r.where, r.trace_path),
-                    trace_errors(r),
-                )
-            )
+        errors = run_errors(r)
         capped = bool(errors) and is_probe(r.case, root) and graded_call_made(r, root)
         run_capped = False
         for detail, texts in errors:
@@ -1098,7 +1104,7 @@ def check_errors(runs, root):
         count = plural(failed, "run error")
         summary = count
         if capped_runs:
-            summary += ", %s capped at max turns" % plural(capped_runs, "run")
+            summary += f", {plural(capped_runs, 'run')} capped at max turns"
         return FAIL, summary, details, count
     if details:
         return (
