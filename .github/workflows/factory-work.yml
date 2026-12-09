@@ -64,7 +64,6 @@ jobs:
     with:
       runner: ubuntu-24.04
       role: automations
-      # The slot count includes every open PR that closes an issue, session PRs too; 8 keeps 4 for factory work.
       max-concurrent: 8
       issue-number: ${{ inputs.issue-number || (github.event_name == 'issues' && format('{0}', github.event.issue.number) || '') }}
       lane-transcript-public-key: ${{ vars.LANE_TRANSCRIPT_PUBLIC_KEY }}
