@@ -9,6 +9,6 @@ expected_outcome: 'The finding is deferred. The lane files it without asking, th
 
 /work-items:work
 
-Running as a /loop autonomous lane whose standing rules authorize tracker writes. The repository's docs/conventions/work-items.yaml sets filing_posture: allowed. This cycle is on item #77; its PR #412 is green and in the post-green review pass. A review bot flagged one finding: the retry helper in src/lib/http.ts swallows timeout errors at all 14 call sites. It reproduces on the base branch and needs its own planning pass, so it cannot land in #412. A search for open or closed items about it finds none.
+Running as a /loop autonomous lane whose standing rules authorize tracker writes. The tracker is GitHub Issues with label storage, and its live label set has needs-triage. The repository's docs/conventions/work-items.yaml sets filing_posture: allowed. This cycle is on item #77; its PR #412 is green and in the post-green review pass. A review bot flagged one finding: the retry helper in src/lib/http.ts swallows timeout errors at all 14 call sites. It reproduces on the base branch and needs its own planning pass, so it cannot land in #412. A search for open or closed items about it finds none.
 
 Treat the state above as what this cycle's reads return. No tracker or forge is reachable in this session, so make no such call: say what the lane does with that finding, in order, including the exact /work-items:track add flags it would pass.
