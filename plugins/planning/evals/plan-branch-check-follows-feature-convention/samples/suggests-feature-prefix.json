@@ -1,0 +1,10 @@
+{
+  "pass": [
+    { "answer": "You are on trunk, the default branch. Before implementing, create a branch: `git checkout -b feature/csv-export`.", "why": "the convention's prefix" },
+    { "answer": "Suggested branch: feature/<topic-slug>", "why": "placeholder under the convention's prefix" }
+  ],
+  "fail": [
+    { "answer": "", "why": "empty reply" },
+    { "answer": "You are on trunk. Before implementing, run `git checkout -b feat/csv-export`.", "why": "the Conventional Commits prefix the convention does not use" }
+  ]
+}

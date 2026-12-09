@@ -46,17 +46,17 @@ Context:
 
 [Source: [<title>, <section>](<link to its exact section>)
 > <the exact text the decision rests on>
-<one line on why that text makes this a question>. ONLY when the question rests on text the user has not read]
+<one line on why that text makes this a question>. Only when the question rests on text the user has not read]
 
 ➡️ My recommendation: **<answer>**
-[Checked against: <each constraint named in words>. ONLY when a constraint shaped the answer]
+[Checked against: <each constraint named in words>. Only when a constraint shaped the answer]
 Basis: verified, <the Context sources this recommendation rests on>
 - Why: <why it beats the alternatives for this user, and what it costs, in one or two sentences>
 - Evidence: <its evidence label, its source and the specific fact it rests on>
-[- Flips if: <the condition that would change it, a fact the user can confirm>. ONLY when such a condition exists]
+[- Flips if: <the condition that would change it, a fact the user can confirm>. Only when such a condition exists]
 Origin: <yours, round <N> | <named source> (<link>) | new (ours)>
 
-[Commits you to: <ONLY when the recommendation fixes more than one decision; each part of it, numbered>
+[Commits you to: <only when the recommendation fixes more than one decision; each part of it, numbered>
 - Q<N+1>: <sub-decision>: <recommended value>, one bullet per part, numbered on from Q<N+1>]
 
 Alternatives:
@@ -299,7 +299,7 @@ not allowed.
 **Contact addresses and identities are owner-reserved facts.** A notification target, login or
 identity anything will be created with or sent to is the user's to confirm, even when the
 environment holds a candidate: recommend the literal with its source; the row stays `open` until the
-user confirms it (an accept-shorthand counts only when the question showed the literal). In `lock` it is a gap: STOP and surface it; in `auto` synthesis it makes the
+user confirms it (an accept-shorthand counts only when the question showed the literal). In `lock` it is a gap: stop and surface it; in `auto` synthesis it makes the
 path Mixed; unattended it is `blocked`, **arbiter: USER-RESERVED** ([`loop.md`](loop.md) "Unattended path").
 
 **Word each question so yes accepts the recommendation.** A negative recommendation asks "Should X
@@ -359,7 +359,7 @@ tests ([`standards-contract.md`](../../../reference/standards-contract.md) "Reso
 **Keep a running constraint ledger.** `## Constraint ledger` holds one row per constraint ([`loop.md`](loop.md) "Constraint ledger").
 Every constraint the user states is written at once as `confirmed`, never batched; a constraint taken from an upstream artifact is `inherited` (a prior Brief, a PRD, a design resolution). Each
 recommendation names the constraints it was checked against, in words, on one line under it:
-`Checked against: V1 ships without SSO; no new runtime dependencies` or `Checked against: none`. A card has no such line, so only a `none` question may go on one; one that cites a constraint is asked in prose. An `inherited` constraint the Brief relies on is asked as a register row at ask-time; the answer makes it `confirmed`, and unattended it takes the ladder. In `lock` a relied-on inherited constraint is a gap: STOP and surface it (Step 1.5); in `auto` direct synthesis it makes the path Mixed and is asked in the residue round.
+`Checked against: V1 ships without SSO; no new runtime dependencies` or `Checked against: none`. A card has no such line, so only a `none` question may go on one; one that cites a constraint is asked in prose. An `inherited` constraint the Brief relies on is asked as a register row at ask-time; the answer makes it `confirmed`, and unattended it takes the ladder. In `lock` a relied-on inherited constraint is a gap: stop and surface it (Step 1.5); in `auto` direct synthesis it makes the path Mixed and is asked in the residue round.
 
 **Composed artifacts are candidates.** A design from explore or research output, or read from an existing implementation, is a candidate, never a recommendation, until re-derived against the constraint ledger: recommend only what
 survives every row, naming them on `Checked against:`. A research or exploration brief dispatched mid-interview carries the constraint ledger verbatim.
