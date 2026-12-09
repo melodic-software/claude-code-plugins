@@ -3,6 +3,12 @@
 All notable changes to the `implementation` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.1.9] - 2026-12-09
+
+### Fixed
+
+- `/implementation:implement-dispatch` now says autonomous mode *may* run a small phase inline, and never under `code_writing: dispatch`, matching its Autonomous rule.
+
 ## [1.1.8] - 2026-12-09
 
 ### Fixed
