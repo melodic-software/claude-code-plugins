@@ -3,6 +3,12 @@
 All notable changes to the `work-items` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [17.3.3] - 2026-12-09
+
+### Fixed
+
+- `work` says the orchestrator never edits source in its own checkout, matching `implement-dispatch`'s small-phase carve-out.
+
 ## [17.3.2] - 2026-12-09
 
 ### Fixed

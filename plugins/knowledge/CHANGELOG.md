@@ -4,6 +4,12 @@ All notable changes to the `knowledge` plugin are recorded here. The `version` i
 `.claude-plugin/plugin.json` is the delivery vehicle. A consumer receives a change
 only after that version increases.
 
+## [3.7.20] - 2026-12-09
+
+### Fixed
+
+- `/knowledge:course-digest` no longer copies a phase checklist under `.work/`; its "Emit checklist" section is now "Work root", with the resolution and visibility gate unchanged. The commands that write under `<work-root>/.work/<slug>/` now create that folder first.
+
 ## [3.7.19] - 2026-12-09
 
 ### Fixed
