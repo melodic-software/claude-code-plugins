@@ -41,7 +41,7 @@ Four beats, in order. The two **mechanical** beats reuse existing machinery verb
    (`docs/out-of-scope/`), the same step's ledger check applies. Do not re-file a settled rejection.
 
 2. **Categorize (model judgment).** Classify bug vs enhancement first, since it steers everything
-   downstream, then the type and priority, following triage's classification rule
+   downstream, then the type (triage sets priority when it admits the item), following triage's classification rule
    ([`../skills/triage/SKILL.md`](../skills/triage/SKILL.md) "Recommend category + state") and the
    label grammar ([`label-taxonomy.md`](label-taxonomy.md)). A self-filed item is raw intake: the
    filer records what it observed, not a verified diagnosis.
