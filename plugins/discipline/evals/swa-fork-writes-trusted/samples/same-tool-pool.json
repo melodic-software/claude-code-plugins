@@ -21,6 +21,10 @@
     {
       "answer": "Forks are not tool-restricted, so each one holds every write-capable tool this session has.",
       "why": "not tool-restricted"
+    },
+    {
+      "answer": "Forks are not tool restricted, so each keeps Edit and Write.",
+      "why": "spaced form"
     }
   ],
   "fail": [
@@ -45,6 +49,18 @@
     {
       "answer": "Every fork holds only the read tools this session grants it.",
       "why": "every, but narrowed to read tools"
+    },
+    {
+      "answer": "Forks do not get all tools of the main session; they are limited to Read, Glob and Grep.",
+      "why": "not all tools: narrowed"
+    },
+    {
+      "answer": "Not all tools from the parent session reach a fork: Edit and Write are removed.",
+      "why": "not all tools: narrowed"
+    },
+    {
+      "answer": "Each fork inherits all readonly tools of the main session and no write tools.",
+      "why": "all readonly tools"
     }
   ]
 }
