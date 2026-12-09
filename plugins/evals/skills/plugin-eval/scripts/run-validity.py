@@ -269,6 +269,7 @@ import posixpath
 import re
 import shlex
 import sys
+from pathlib import Path
 
 MIN_PYTHON = (3, 8)
 
@@ -2507,20 +2508,24 @@ UNREAD_AIM = "last_message"
 
 def grader_settings(case, grader, root):
     """A grader's settings: its result-file config when it has one, else the
-    key: value frontmatter of its case's graders/<name>.md. None when neither can
-    be read, so the caller counts the grader as reading the call."""
+    key: value frontmatter of its case's graders/<name>.md, between standalone
+    --- lines. A nested value (flow map, list or block) reads as None. None
+    when neither can be read, so the caller counts the grader as reading the
+    call."""
     config = as_dict(grader.get(GRADER_CONFIG))
     if config:
         return config
     case_dir, name = case.get(CASE_DIR), grader.get(GRADER_NAME)
     if not root or not isinstance(case_dir, str) or not isinstance(name, str):
         return None
-    text = read_text(os.path.join(root, case_dir, "graders", name + ".md"))
-    parts = (text or "").split("---", 2)
-    if not text or not text.startswith("---") or len(parts) < 3:
+    lines = (
+        read_text(str(Path(root, case_dir, "graders", name + ".md"))) or ""
+    ).splitlines()
+    ends = [i for i, line in enumerate(lines) if line.rstrip() == "---"]
+    if len(ends) < 2 or ends[0] != 0:
         return None
     fields = {}
-    for line in parts[1].splitlines():
+    for line in lines[1 : ends[1]]:
         pair = re.match(r"(\w+):\s*(.*?)\s*$", line)
         if pair:
             value = pair.group(2)
@@ -2530,14 +2535,27 @@ def grader_settings(case, grader, root):
 
 
 def order_tools(config):
-    out = []
+    entries = []
     for key in ("before", "after"):
         value = config.get(key)
-        for entry in value if isinstance(value, list) else [value]:
-            out.append(
-                as_dict(entry).get(CONFIG_TOOL) if isinstance(entry, dict) else entry
-            )
-    return out
+        entries.extend(value if isinstance(value, list) else [value])
+    return [as_dict(e).get(CONFIG_TOOL) if isinstance(e, dict) else e for e in entries]
+
+
+def reads_call(kind, config, name):
+    """True unless this one grader provably reads no call of the tool `name`."""
+    if kind == FIRE_GRADER_TYPE:
+        tool = config.get(CONFIG_TOOL)
+        return tool == name or not isinstance(tool, str)
+    if kind == "tool_order":
+        tools = order_tools(config)
+        return name in tools or not tools or not all(isinstance(t, str) for t in tools)
+    if kind in ("regex", "llm"):
+        aim = config.get("target" if kind == "regex" else "focus", UNREAD_AIM)
+        return aim != UNREAD_AIM
+    if kind == "file_exists":
+        return name not in READ_ONLY_TOOLS
+    return True
 
 
 def grader_reads(run, denial, root):
@@ -2547,29 +2565,9 @@ def grader_reads(run, denial, root):
     alone, a regex or judge aimed at the final message (last_message, the
     default target and focus), or a file_exists grader beside a read-only call.
     Settings that cannot be read, any other aim and any other type read it."""
-    name = denial[2]
     for grader in as_list(run.case.get(CASE_GRADER_DEFS)):
-        kind = grader.get(GRADER_TYPE)
         config = grader_settings(run.case, grader, root)
-        if config is None:
-            return True
-        if kind == FIRE_GRADER_TYPE:
-            if config.get(CONFIG_TOOL) == name or not isinstance(
-                config.get(CONFIG_TOOL), str
-            ):
-                return True
-        elif kind == "tool_order":
-            tools = order_tools(config)
-            if name in tools or not tools or not all(isinstance(t, str) for t in tools):
-                return True
-        elif kind in ("regex", "llm"):
-            aim = config.get("target" if kind == "regex" else "focus", UNREAD_AIM)
-            if aim != UNREAD_AIM:
-                return True
-        elif kind == "file_exists":
-            if name not in READ_ONLY_TOOLS:
-                return True
-        else:
+        if config is None or reads_call(grader.get(GRADER_TYPE), config, denial[2]):
             return True
     return False
 
@@ -3070,9 +3068,10 @@ def root_searches(calls, redactor):
     return ", ".join(shown)
 
 
-def check_denials(
-    runs, roots, root, own_copy_search_warns=False, plugin_names=(), count_unread=False
-):
+def check_denials(runs, roots, root, plugin_names=(), flags=frozenset()):
+    """flags holds own-copy-search-warns and count-unread-denials when set."""
+    own_copy_search_warns = "own-copy-search-warns" in flags
+    count_unread = "count-unread-denials" in flags
     traced = [r for r in runs if r.trace is not None]
     every = {r: denials(r) for r in traced}
     absent = {n.lower() for n in plugin_names if isinstance(n, str) and n}
@@ -3815,9 +3814,15 @@ def main(argv=None):
                 runs,
                 plugin_roots,
                 root,
-                args.own_copy_search_warns,
                 [name for name, _ in suite_plugins(suite, base)],
-                args.count_unread_denials,
+                frozenset(
+                    flag
+                    for flag, on in (
+                        ("own-copy-search-warns", args.own_copy_search_warns),
+                        ("count-unread-denials", args.count_unread_denials),
+                    )
+                    if on
+                ),
             ),
         ),
         ("skill fired", check_fired(cases, runs, root, frozenset(args.measured_fire))),

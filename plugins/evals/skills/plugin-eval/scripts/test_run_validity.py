@@ -2081,6 +2081,7 @@ class RunValidityTest(unittest.TestCase):
         for name, body in (
             ("o", "type: tool_order\nbefore: { tool: Write }\nafter: Read\n"),
             ("s", "type: regex\ntarget: { source: file, path: a.md }\npattern: z\n"),
+            ("d", "type: regex\npattern: 'secret|---'\ntarget: trace\n"),
         ):
             (graders / (name + ".md")).write_text(
                 "---\n%s---\n" % body, encoding="utf-8"
