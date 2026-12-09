@@ -2534,7 +2534,9 @@ def order_tools(config):
     for key in ("before", "after"):
         value = config.get(key)
         for entry in value if isinstance(value, list) else [value]:
-            out.append(as_dict(entry).get(CONFIG_TOOL) if isinstance(entry, dict) else entry)
+            out.append(
+                as_dict(entry).get(CONFIG_TOOL) if isinstance(entry, dict) else entry
+            )
     return out
 
 
@@ -3295,7 +3297,10 @@ def check_denials(
         summary += (
             "; %s no grader of its case reads, counted in the score"
             " (--count-unread-denials): %s"
-            % (plural(len(counted), "denied call"), named_calls(counted, load_redactor()))
+            % (
+                plural(len(counted), "denied call"),
+                named_calls(counted, load_redactor()),
+            )
         )
     warned_cases = sorted({r.case.get(CASE_NAME) for r in warned}, key=str)
     probe_cases = []

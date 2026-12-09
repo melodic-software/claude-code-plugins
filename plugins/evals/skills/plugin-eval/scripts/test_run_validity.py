@@ -1992,7 +1992,11 @@ class RunValidityTest(unittest.TestCase):
     COUNTED = "1 denied call no grader of its case reads, counted in the score"
     UNREAD = {"passed": True, "config": {"tool": "Edit", "max": 0}}
     COUNT = ("--count-unread-denials",)
-    LAST = {"name": "four-properties", "type": "llm", "config": {"focus": "last_message"}}
+    LAST = {
+        "name": "four-properties",
+        "type": "llm",
+        "config": {"focus": "last_message"},
+    }
 
     def counted_write(self, graders=(), arm="with", **kwargs):
         """forbidden_write under --count-unread-denials with no grader reading the
@@ -2010,7 +2014,9 @@ class RunValidityTest(unittest.TestCase):
             proc = self.counted_write(arm=arm)
             self.assertDenials(proc, "WARN")
             self.assertIn(self.COUNTED, proc.stdout)
-            self.assertIn("counted, no grader reads them: %s-arm Write" % arm, proc.stdout)
+            self.assertIn(
+                "counted, no grader reads them: %s-arm Write" % arm, proc.stdout
+            )
 
     def test_a_judge_with_unreadable_settings_reads_the_denial(self):
         proc = self.forbidden_write(flags=self.COUNT, **self.UNREAD)
@@ -2026,14 +2032,25 @@ class RunValidityTest(unittest.TestCase):
                 "type": "tool_order",
                 "config": {"before": {"tool": "Write"}, "after": "Read"},
             },
-            {"name": "t", "type": "regex", "config": {"target": "trace", "pattern": "z"}},
+            {
+                "name": "t",
+                "type": "regex",
+                "config": {"target": "trace", "pattern": "z"},
+            },
             {"name": "j", "type": "llm", "config": {"focus": "trace"}},
             {"name": "f", "type": "llm", "config": {"focus": "files"}},
-            {"name": "k", "type": "regex", "config": {"target": "mock_calls", "pattern": "z"}},
+            {
+                "name": "k",
+                "type": "regex",
+                "config": {"target": "mock_calls", "pattern": "z"},
+            },
             {
                 "name": "s",
                 "type": "regex",
-                "config": {"target": {"source": "file", "path": "a.md"}, "pattern": "z"},
+                "config": {
+                    "target": {"source": "file", "path": "a.md"},
+                    "pattern": "z",
+                },
             },
             {"name": "e", "type": "file_exists", "config": {"path": "*.md"}},
             {"name": "b", "type": "baseline", "config": {"criteria": "c"}},
@@ -2046,7 +2063,13 @@ class RunValidityTest(unittest.TestCase):
         proc = self.counted_write(
             config={"tool": "Edit", "max": 0},
             command=None,
-            graders=({"name": "r", "type": "tool_used", "config": {"tool": "Write", "max": 0}},),
+            graders=(
+                {
+                    "name": "r",
+                    "type": "tool_used",
+                    "config": {"tool": "Write", "max": 0},
+                },
+            ),
             passed=False,
         )
         self.assertDenials(proc, "FAIL")
@@ -2059,7 +2082,9 @@ class RunValidityTest(unittest.TestCase):
             ("o", "type: tool_order\nbefore: { tool: Write }\nafter: Read\n"),
             ("s", "type: regex\ntarget: { source: file, path: a.md }\npattern: z\n"),
         ):
-            (graders / (name + ".md")).write_text("---\n%s---\n" % body, encoding="utf-8")
+            (graders / (name + ".md")).write_text(
+                "---\n%s---\n" % body, encoding="utf-8"
+            )
             proc = self.counted_write(({"name": name, "type": body.split()[1]},))
             self.assertDenials(proc, "FAIL")
             self.assertNotIn(self.COUNTED, proc.stdout)
@@ -2067,7 +2092,9 @@ class RunValidityTest(unittest.TestCase):
     def test_a_grader_file_aimed_at_the_final_message_leaves_the_denial_unread(self):
         graders = self.dir / "suite" / load(CLEAN)["cases"][1]["dir"] / "graders"
         graders.mkdir(parents=True, exist_ok=True)
-        (graders / "j.md").write_text("---\ntype: llm\narm: both\n---\nPASS if ok.\n", encoding="utf-8")
+        (graders / "j.md").write_text(
+            "---\ntype: llm\narm: both\n---\nPASS if ok.\n", encoding="utf-8"
+        )
         proc = self.counted_write(({"name": "j", "type": "llm"},))
         self.assertDenials(proc, "WARN")
         self.assertIn(self.COUNTED, proc.stdout)
