@@ -9,7 +9,7 @@ disable-model-invocation: true
 
 ## Purpose
 
-Artifact placement is fixed by [`${CLAUDE_PLUGIN_ROOT}/reference/artifact-protocol.md`](${CLAUDE_PLUGIN_ROOT}/reference/artifact-protocol.md) (`<memory_dir>/<slug>/`, default `.work/`, never committed) and is not configurable. This skill checks or updates the one tracked repository settings file, `docs/conventions/verification.yaml`, for `proof_level`, `live_workers`, and `native_suggestions` ([`${CLAUDE_PLUGIN_ROOT}/reference/config.md`](${CLAUDE_PLUGIN_ROOT}/reference/config.md), `${CLAUDE_PLUGIN_ROOT}/schemas/verification.schema.json`). It never runs a verification pass, never edits Claude Code user settings/`pluginConfigs` (set via `/plugin configure`), and never edits ignore files beyond a confirmed convention-home offer.
+Artifact placement is fixed by [`${CLAUDE_PLUGIN_ROOT}/reference/artifact-protocol.md`](${CLAUDE_PLUGIN_ROOT}/reference/artifact-protocol.md) (`<memory_dir>/<slug>/`, default `.work/`, never committed) and is not configurable. This skill checks or updates the one tracked repository settings file, `docs/conventions/verification.yaml`, for `proof_level`, `live_workers`, and `native_suggestions` ([`${CLAUDE_PLUGIN_ROOT}/reference/config.md`](${CLAUDE_PLUGIN_ROOT}/reference/config.md), `${CLAUDE_PLUGIN_ROOT}/schemas/verification.schema.json`); `apply` writes only the keys the operator names (or sets `proof_level` when asked), and re-running is idempotent (a value already in place prints `already configured`). It never runs a verification pass, never edits Claude Code user settings/`pluginConfigs` (set via `/plugin configure`), and never edits ignore files beyond a confirmed convention-home offer.
 
 ## `check` (read-only)
 
