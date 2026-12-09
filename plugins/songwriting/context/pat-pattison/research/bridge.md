@@ -437,7 +437,7 @@ set of diagnostic claims was found in the four specified chapters. -->
 |---|---|---|
 | "Bridge that's another verse" | uses verse structure + verse angle | rewrite for the new angle + contrasting structure |
 | "Bridge that's a chorus restatement" | repeats chorus content with different words | replace with the song's missing angle |
-| "Bridge that doesn't connect" | contrasts on every axis, chorus return feels jarring | reduce contrast to 2-3 axes (a synthesis heuristic, not Pat's rule) |
+| "Bridge that doesn't connect" | contrasts on every axis, chorus return feels jarring | reduce contrast to 2-3 additional axes (listed in `bridge-writing-prompt.md` Step 4) beyond Pat's rhyme scheme, line count and line length (a synthesis heuristic, not Pat's rule) |
 | "Bridge that's too long" | takes over the song's emotional weight | trim; the bridge serves the chorus, not the other way around |
 | "Bridge that's too short" | 2 lines but doing full-bridge work | extend or demote to transitional bridge |
 

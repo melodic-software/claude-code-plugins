@@ -56,28 +56,32 @@ Rewrite or remove.
 
 ## Step 4: Choose contrast axes (writer-facing)
 
-The 2-3 axis limit used here, in Step 7, in the Step 8 audit and in the
-failure modes is a synthesis heuristic, not a rule Pat states. Pat requires
-a different rhyme scheme, number of lines and line lengths, plus something
-different to say (`bridge.md`, Chapter 23 Option 1); the count is a
-starting point.
+Pat requires the bridge to differ from the verse and chorus in rhyme
+scheme, number of lines and line lengths, and to say something different
+(`bridge.md`, Chapter 23 Option 1). The limit of 2-3 additional axes
+beyond those three, used here, in Step 7, in the Step 8 audit and in the
+failure modes, is a synthesis heuristic, not a rule Pat states; the count
+is a starting point.
 
 ```text
-Pick 2-3 axes to contrast against the verses:
+Contrast all three of Pat's structural axes against the verses and chorus:
 
-- **Phrase length**: verses 4-stress → bridge 5-stress (slowdown) or 3-stress (speedup)
-- **Line count**: different number of lines per system
+- **Line length**: verses 4-stress → bridge 5-stress (slowdown) or 3-stress (speedup)
+- **Line count**: a different number of lines than the verse and chorus
 - **Rhyme scheme**: verses xaxa → bridge aabb (tighter), or verses tight → loose
+
+Then add up to 2-3 more axes if the angle calls for them:
+
 - **Rhyme type**: verses perfect → bridge consonance (less closure)
 - **Tempo/rhythm**: verses duple → bridge triple, or steady → syncopated
 - **POV**: verses 3rd person → bridge 1st person (perspective shift)
 - **Tense**: verses present → bridge past or future
 - **Tone-of-voice**: verses controlled → bridge raw (or vice versa)
 
-Pick 2-3. Not all 8. That overshoots into chaos. (A synthesis heuristic,
-not Pat's rule.)
+Pick at most 2-3 of these five, not all of them. Stacking every axis on top of
+Pat's three overshoots into chaos. (A synthesis heuristic, not Pat's rule.)
 
-Which axes match the perspective shift?
+Which additional axes match the perspective shift?
 ```
 
 ## Step 5: Object-write the missing angle (writer-facing)
@@ -96,7 +100,8 @@ will recycle verse vocabulary.
 The bridge's lines are written by `/songwriting:co-write` line-brainstorm,
 not here. Hand it the missing angle (Step 2), the contrast axes chosen
 (Step 4) and the object-write material (Step 5), and say that the bridge
-must not reuse the verses' phrase length, rhyme scheme or rhythm. If the
+must not reuse the verse's or chorus's line length, line count or rhyme
+scheme, and must carry any additional axes chosen in Step 4. If the
 returned draft looks like a verse, re-examine whether the contrast axes
 actually contrast.
 
@@ -111,7 +116,7 @@ Sing the transition aloud:
 
 If the return doesn't feel earned → bridge didn't depart far enough.
 If the return feels jarring → bridge contrasted too aggressively; reduce
-to 2 axes.
+to 2 additional axes beyond Pat's rhyme scheme, line count and line length.
 ```
 
 ## Step 8: Pre-lock bridge audit
@@ -120,7 +125,8 @@ Run per-line and per-section audit (per `audit-checklist.md`). Key bridge
 items:
 
 - Bridge serves at least one *Essential Guide to Lyric Form and Structure* (1991), Chapter 6 function?
-- Contrasts on 2-3 axes (not all 8)?
+- Differs from verse and chorus in rhyme scheme, line count and line length, and says something different?
+- Adds no more than 2-3 axes beyond those three (not all five)?
 - Bridge → next section feels like arrival?
 - Sing-check passed?
 
@@ -128,13 +134,14 @@ items:
 
 ```text
 "Bridge that's another verse" → uses verse structure + verse angle
-  → rewrite for new angle (Function 3) + structural contrast (Function 2)
+  → rewrite for new angle (Function 3) + structural contrast (Function 1)
 
 "Bridge that's a chorus restatement" → repeats chorus content differently
   → replace with song's missing angle
 
 "Bridge that doesn't connect" → contrasts on every axis, return feels jarring
-  → reduce contrast to 2-3 axes
+  → reduce contrast to 2-3 additional axes beyond Pat's rhyme scheme,
+    line count and line length
 
 "Bridge too long" → takes over song's emotional weight
   → trim; bridge serves chorus, not vice versa
