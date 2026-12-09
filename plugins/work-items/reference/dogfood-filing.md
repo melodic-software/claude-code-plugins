@@ -50,7 +50,9 @@ Four beats, in order. The two **mechanical** beats reuse existing machinery verb
    builds the body from the issue-body contract ([`issue-body-contract.json`](issue-body-contract.json))
    and owns the argv-safe `create-item` write ([`../skills/track/actions/add.md`](../skills/track/actions/add.md)
    "Build body", "Create the item"). The shape is not restated here: the contract is its source of
-   truth, so a change to the template lands in one place. The item **title** follows the convention
+   truth, so a change to the template lands in one place. A filing through `--body-file`, which carries
+   an autonomous lane's AI disclaimer, writes the contract type's sections and the "Metadata"
+   section into that file itself. The item **title** follows the convention
    in [`issue-conventions.md`](issue-conventions.md).
 
 4. **Label `needs-triage`, then hand off (mechanical label + policy).** Apply `needs-triage` when that exact name exists in the live set ([`label-taxonomy.md`](label-taxonomy.md)), except on Work status field storage ([`tracker-seam.md`](tracker-seam.md) "Reading an item's status"), where the unset field is the floor and no label is applied. **The filer does not self-triage.** Filing surfaces the problem into raw intake; triage verifies,
