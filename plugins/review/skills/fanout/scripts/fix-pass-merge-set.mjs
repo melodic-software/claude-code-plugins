@@ -6,20 +6,20 @@ import { readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const TIERS = ["CRITICAL", "IMPORTANT", "SUGGESTION"];
+const DEFAULT_TIERS = ["CRITICAL", "IMPORTANT", "SUGGESTION"];
 const CONFIDENCES = ["high", "medium", "low", "unscored"];
 const DIGEST_CHARS = 12;
 const CONTRACT_HEADINGS = ["Findings", "By dimension", "By axis", "Unparsed", "Surfaces", "Dismissed", "Evidence"];
 const COLUMNS = { rank: "Rank", tier: "Tier", confidence: "Confidence", location: "Location", surfaces: "Surface(s)", finding: "Finding", action: "Action" };
 
 function usage(message) {
-  process.stderr.write(`fix-pass-merge-set: ${message}\nusage: fix-pass-merge-set.mjs --dir <findings directory> (--checkout <worktree> | --branch <branch name>)\n`);
+  process.stderr.write(`fix-pass-merge-set: ${message}\nusage: fix-pass-merge-set.mjs --dir <findings directory> (--checkout <worktree> | --branch <branch name>) [--tiers <most severe first, comma-separated>]\n`);
   process.exit(2);
 }
 
 function parseArgs(argv) {
   const opts = {};
-  const names = { "--dir": "dir", "--branch": "branch", "--checkout": "checkout" };
+  const names = { "--dir": "dir", "--branch": "branch", "--checkout": "checkout", "--tiers": "tiers" };
   for (let i = 0; i < argv.length; i++) {
     const name = names[argv[i]];
     if (!name) usage(`unknown argument ${JSON.stringify(argv[i])}`);
@@ -28,6 +28,10 @@ function parseArgs(argv) {
   }
   if (!opts.dir) usage("--dir is required");
   if (!opts.branch === !opts.checkout) usage("give exactly one of --checkout and --branch");
+  if (opts.tiers !== undefined) {
+    opts.tiers = opts.tiers.split(",").map((t) => t.trim()).filter(Boolean);
+    if (!opts.tiers.length) usage("--tiers needs at least one tier");
+  }
   if (opts.checkout) {
     const git = spawnSync("git", ["-C", opts.checkout, "branch", "--show-current"], { encoding: "utf8" });
     opts.branch = git.status === 0 ? git.stdout.trim() : "";
@@ -196,19 +200,19 @@ function findingsTable(lines) {
     if (!line.trim().startsWith("|")) continue;
     const c = cells(line);
     if (!header) {
-      header = c;
+      header = c.map((x) => x.trim());
       continue;
     }
-    if (c.every((x) => /^:?-+:?$/.test(x))) continue;
+    if (c.every((x) => /^:?-+:?$/.test(x.trim()))) continue;
     const at = (key) => c[header.indexOf(COLUMNS[key])] ?? "";
     rows.push({
-      rank: Number(at("rank")),
-      tier: at("tier"),
-      confidence: at("confidence"),
+      rank: Number(at("rank").trim()),
+      tier: at("tier").trim(),
+      confidence: at("confidence").trim(),
       location: at("location"),
       surfaces: at("surfaces").split(",").map((s) => s.trim()).filter(Boolean),
       finding: at("finding"),
-      action: at("action"),
+      action: at("action").trim(),
     });
   }
   const parsed = header !== null && ["location", "finding"].every((k) => header.includes(COLUMNS[k]));
@@ -238,7 +242,7 @@ const level = (order, value) => {
 };
 const higher = (order, a, b) => (level(order, b) < level(order, a) ? b : a);
 
-export function buildMergeSet(dir, branch) {
+export function buildMergeSet(dir, branch, { tiers = DEFAULT_TIERS } = {}) {
   const result = { branch, searched: dir, directoryFound: false, set: [], unadmitted: [], skipped: [], subtracted: [], rows: [], unparsed: [], surfaces: [], dismissedUnmatched: [] };
   const names = readDir(dir, result.skipped);
   result.directoryFound = names !== null;
@@ -297,7 +301,7 @@ export function buildMergeSet(dir, branch) {
         });
         continue;
       }
-      m.tier = higher(TIERS, m.tier, r.tier);
+      m.tier = higher(tiers, m.tier, r.tier);
       m.confidence = higher(CONFIDENCES, m.confidence, r.confidence);
       for (const s of r.surfaces) if (!m.surfaces.includes(s)) m.surfaces.push(s);
       if (r.action && !m.actions.includes(r.action)) m.actions.push(r.action);
@@ -312,7 +316,7 @@ export function buildMergeSet(dir, branch) {
   });
 
   result.rows = [...merged.values()]
-    .sort((a, b) => level(TIERS, a.tier) - level(TIERS, b.tier) || level(CONFIDENCES, a.confidence) - level(CONFIDENCES, b.confidence) || a.order[0] - b.order[0] || a.order[1] - b.order[1])
+    .sort((a, b) => level(tiers, a.tier) - level(tiers, b.tier) || level(CONFIDENCES, a.confidence) - level(CONFIDENCES, b.confidence) || a.order[0] - b.order[0] || a.order[1] - b.order[1])
     .map(({ order, ...row }, i) => ({ rank: i + 1, ...row }));
   return result;
 }
@@ -320,7 +324,7 @@ export function buildMergeSet(dir, branch) {
 if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   const opts = parseArgs(process.argv.slice(2));
   try {
-    process.stdout.write(`${JSON.stringify(buildMergeSet(opts.dir, opts.branch), null, 2)}\n`);
+    process.stdout.write(`${JSON.stringify(buildMergeSet(opts.dir, opts.branch, { tiers: opts.tiers }), null, 2)}\n`);
   } catch (err) {
     process.stderr.write(`fix-pass-merge-set: could not read ${JSON.stringify(opts.dir)}: ${err.code ?? err.message}\n`);
     process.exit(1);

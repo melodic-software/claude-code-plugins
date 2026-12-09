@@ -305,6 +305,32 @@ describe("second review hardening", () => {
   });
 });
 
+describe("review thread fixes", () => {
+  test("column-padded header cells still admit the table, and padded Tier and Confidence cells still rank", () => {
+    const d = dir({
+      "1.md": "---\ntype: review-findings\nbranch: feat/x\n---\n\n## Findings\n\n| Rank | Tier       | Confidence | Location    | Surface(s) | Finding    | Action |\n|------|------------|------------|-------------|------------|------------|--------|\n| 1    | CRITICAL   | high       | a:1 | s | f1 | x |\n| 2    | SUGGESTION | low        | a:2 | s | f2 | x |\n",
+    });
+    const r = buildMergeSet(d, "feat/x");
+    assert.deepEqual([r.unadmitted, r.rows.map((row) => [row.tier, row.confidence, row.finding])], [[], [["CRITICAL", "high", "f1"], ["SUGGESTION", "low", "f2"]]]);
+  });
+
+  test("a severity order passed with tiers sets the max tier and the rank order", () => {
+    const d = dir({
+      "1.md": findings({ rows: [["1", "P2", "high", "a:1", "s", "same", "x"], ["2", "P3", "high", "a:3", "s", "minor", "x"]] }),
+      "2.md": findings({ rows: [["1", "P0", "high", "a:1", "t", "same", "y"], ["2", "P1", "high", "a:2", "t", "other", "y"]] }),
+    });
+    const rows = buildMergeSet(d, "feat/x", { tiers: ["P0", "P1", "P2", "P3"] }).rows;
+    assert.deepEqual(rows.map((row) => [row.rank, row.tier, row.finding]), [[1, "P0", "same"], [2, "P1", "other"], [3, "P3", "minor"]]);
+  });
+
+  test("the CLI passes --tiers through", () => {
+    const d = dir({ "1.md": findings({ rows: [["1", "P2", "high", "a:1", "s", "low", "x"], ["2", "P0", "high", "a:2", "s", "top", "x"]] }) });
+    const out = spawnSync(process.execPath, [SCRIPT, "--dir", d, "--branch", "feat/x", "--tiers", "P0,P1,P2"], { encoding: "utf8" });
+    assert.equal(out.status, 0, out.stderr);
+    assert.deepEqual(JSON.parse(out.stdout).rows.map((row) => row.finding), ["top", "low"]);
+  });
+});
+
 describe("CLI", () => {
   test("prints the merge set as JSON", () => {
     const d = dir({ "f.md": SAMPLE });
