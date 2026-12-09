@@ -3,6 +3,12 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.7.3] - 2026-12-09
+
+### Fixed
+
+- `/planning:design` at a prototype quality bar no longer calls decisions one-way or two-way doors; the first round says the reversibility pass is skipped and deferred.
+
 ## [8.7.2] - 2026-12-09
 
 ### Fixed
