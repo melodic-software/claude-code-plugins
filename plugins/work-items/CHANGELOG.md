@@ -3,6 +3,12 @@
 All notable changes to the `work-items` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [17.2.1] - 2026-12-09
+
+### Fixed
+
+- `/work-items:morning-brief` names its one outbound exception in the lethal-trifecta table: it publishes a page through the Artifact tool only after confirming in the upstream docs that the page is seen by the operator's account alone, and never shares it, so the outbound leg stays cut. Each run publishes a new artifact and never updates an earlier one the operator may have shared.
+
 ## [17.2.0] - 2026-12-09
 
 ### Added
