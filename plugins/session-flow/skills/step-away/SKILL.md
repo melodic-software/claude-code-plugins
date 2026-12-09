@@ -1,6 +1,6 @@
 ---
 description: "Run this session alone while the person is away (AFK): refuse prompts, park their decisions, and keep a return report."
-argument-hint: "[until <time>|<trip>|fresh session] [scope ...]"
+argument-hint: "[until <time>|<trip>|fresh session|stale] [scope ...]"
 user-invocable: true
 disable-model-invocation: true
 metadata:
@@ -10,7 +10,7 @@ metadata:
 
 # Step away
 
-**Arguments.** `[until <time>|<trip>|fresh session] [scope ...]`. e.g., /step-away, /step-away until 7am, /step-away driving all day, /step-away fresh session finish the parser plan
+**Arguments.** `[until <time>|<trip>|fresh session|stale] [scope ...]`. e.g., /step-away, /step-away until 7am, /step-away driving all day, /step-away fresh session finish the parser plan
 
 The person is leaving and wants to come back to finished safe work and a short report that shows
 first what needs them. When the two conflict, never choosing at a fork without the person beats
@@ -155,6 +155,15 @@ A parked Needs-you item runs only once the person accepts it, by naming it or th
 `/session-flow:go-with-recommendations`; until then, answer the person and wait, ending each
 answer with the open Needs-you items and their `Recommendation:` lines, so that skill finds them in
 your latest message.
+
+## Stale absences
+
+When the argument is `stale`, launch nothing. Run
+`python3 "${CLAUDE_PLUGIN_ROOT}/scripts/away.py" stale --data-root "${CLAUDE_PLUGIN_DATA}"` and
+show its `session=` lines: each is an entry no hook acts on (no state, a report-by time more than
+a day past, or an ended absence left for over a day). When `stale=0`, say so and stop. Otherwise
+ask once whether to clear them, and only on a yes run the same command with `--clear --yes`, then
+give the person each `report=` path it prints. Never pass `--yes` without that answer.
 
 ## Next
 

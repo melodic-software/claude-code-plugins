@@ -11,13 +11,17 @@ CLI, every command keyed by `--session <id>`:
 
     start --kind bed|break|trip|until [--until ISO] [--scope TEXT] [--task-file PATH]
     status | refresh | check | end | deliver
+    stale [--clear [--yes]]   (no --session: every entry under away/)
     hook PermissionRequest|Elicitation|Stop|UserPromptSubmit   (hook input on stdin)
 
 Settings come from `--setting key=value`, else `CLAUDE_PLUGIN_OPTION_<KEY>`, else the defaults
 below. The plugin root is the directory above this script. The data root is `--data-root` when
 given (skills pass the hooks' `CLAUDE_PLUGIN_DATA`, which the Bash tool's environment lacks), else
-`plugin_paths.data_root`. `hook` always exits 0 and prints nothing unless the session is away; every
-hook decision refuses, declines, records or holds the run, and none grants a permission.
+`plugin_paths.data_root`. An active absence whose report-by time passed more than EXPIRES_AFTER
+ago is expired: its hooks stay silent as if it had no state, and only `stale --clear --yes`
+removes it, so no hook deletes state on its own. `hook` always exits 0 and prints nothing unless
+the session is away; every hook decision refuses, declines, records or holds the run, and none
+grants a permission.
 Exit codes elsewhere: 0 done, 1 refused move or failed check, 2 usage or no data root.
 Stdlib only; Python 3.10+.
 """
@@ -57,6 +61,7 @@ FIELD_LIMIT = 200
 FILES_LIMIT = 200
 LIST_LIMIT = 10
 SCAN_BUDGET_SECONDS = 60.0
+EXPIRES_AFTER = timedelta(days=1)
 
 NEEDS_YOU, FOUND, NOTES = "Needs you", "Found", "Additional notes"
 HEADINGS = (NEEDS_YOU, "Decided while you were away", "Waiting on me", "Done", FOUND, NOTES)
@@ -272,6 +277,16 @@ def update_state(paths: Paths, change: Callable[[dict], T]) -> T:
 
 def status_of(state: Mapping | None) -> Status | None:
     return Status(state["status"]) if state else None
+
+
+def expired(state: Mapping, now: datetime) -> bool:
+    """Active with a report-by time more than EXPIRES_AFTER past; hooks/away-gate.mjs mirrors this."""
+    if state.get("status") != Status.ACTIVE.value or not isinstance(state.get("report_by"), str):
+        return False
+    try:
+        return parse_instant(state["report_by"]) + EXPIRES_AFTER < now
+    except ValueError:
+        return False
 
 
 def move(state: Mapping | None, target: Status) -> None:
@@ -1118,6 +1133,8 @@ def run_hook(argv: list[str]) -> int:
         if found is None:
             return 0
         paths, state = found
+        if expired(state, datetime.now(timezone.utc)):
+            return 0
         output = handler(Hook(payload, paths, state))
         if output is not None:
             sys.stdout.write(json.dumps(output) + "\n")
@@ -1149,6 +1166,10 @@ def build_parser() -> argparse.ArgumentParser:
     refresh_parser.add_argument("--files", action="store_true", help="also rescan the watched folders now")
     for name in ("status", "check", "end", "deliver"):
         commands.add_parser(name, parents=[common])
+    stale = commands.add_parser("stale", help="list away entries no hook acts on")
+    stale.add_argument("--data-root", default="", help="the plugin data directory the hooks use; skills pass it")
+    stale.add_argument("--clear", action="store_true", help="remove the listed entries, keeping their reports")
+    stale.add_argument("--yes", action="store_true", help="the person confirmed the clear")
     return parser
 
 
@@ -1171,6 +1192,10 @@ def main(argv: list[str] | None = None) -> int:
             file=sys.stderr,
         )
         return 2
+    if args.command == "stale":
+        import away_stale
+
+        return away_stale.cmd_stale(args, root)
     paths = session_paths(root, args.session, DEFAULT_PLUGIN_ROOT)
     try:
         return COMMANDS[args.command](args, paths)
