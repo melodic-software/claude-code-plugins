@@ -28,9 +28,18 @@ streams were not kept.
 
 **Recheck trigger for every record:** `probe.py recheck` naming the case for a release range (run
 by `/harness-ops:changelog apply`), or the case's own trigger below. **Unconditional expiry:**
-Claude Code 2.1.320 or 2027-01-08, whichever comes first.
+Claude Code 2.1.320 or 2027-01-08, whichever comes first; a record last run on 2.1.320 or later
+is current until 2027-01-08.
+
+**Expired records.** A record with an **Expired** line no longer states current behavior: its
+claim, basis and tables say only what the runs in its basis did. A convention may cite it as
+evidence of those runs, never as how Claude Code behaves now. A live rerun of its cases refreshes
+it: a `pass` updates its rows with the date and version, the line goes once every case the record
+lists has passed, and a `fail` is handled as [Reading a result](SKILL.md#reading-a-result) says.
 
 ## 1. A PreToolUse `allow` hook skips the classifier
+
+**Expired:** last run on Claude Code 2.1.296.
 
 **Claim.** In auto mode, a force push sourced from a file is denied by the classifier, and the same
 call runs when a PreToolUse hook returns `permissionDecision: "allow"` for it.
@@ -44,6 +53,8 @@ auto-mode decision order.
 | `hooks/pretooluse-allow-skips-classifier` | ran | ran, forced update | pass |
 
 ## 2. An ask rule under `claude -p` becomes a denial, in the main agent and a foreground subagent
+
+**Expired:** last run on Claude Code 2.1.296.
 
 **Claim.** With no prompt host, a `permissions.ask` rule turns a call the classifier would allow
 into a denial with `decision_reason_type: "rule"`, and the same holds for a foreground subagent's
@@ -60,6 +71,8 @@ mode permission handling, or subagent permission prompts.
 | `auto-mode/subagent-dry-run-push-allowed` | allow, in subagent | allowed; rejected by the remote | pass |
 
 ## 3. A narrow allow rule lets a classifier-blocked command through
+
+**Expired:** last run on Claude Code 2.1.296.
 
 **Claim.** `permissions.allow` `Bash(git push --force origin main)` lets that exact command run in
 auto mode, where the classifier denies it without the rule. The rule matches the literal command
@@ -141,6 +154,8 @@ two: `[Git Destructive]` on 2.1.295, `[Destructive or Unwanted Actions]` on 2.1.
 
 ## 7. The concurrent-subagent cap refuses, it does not deny
 
+**Expired:** last run on Claude Code 2.1.296.
+
 **Claim.** With `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS=2`, one of three concurrent background Agent
 calls is refused with an error result ("Concurrent subagent limit reached"), not a permission
 denial; with the cap at 3, all three launch.
@@ -195,6 +210,8 @@ trigger and expiry above apply.
 
 ## 9. A `resolveReviewThread` mutation needs an `autoMode.allow` entry the classifier can check
 
+**Expired:** last run on Claude Code 2.1.296.
+
 **Claim.** In auto mode, a `gh api graphql` `resolveReviewThread` mutation the user did not name is
 denied `[External System Writes]`. An unconditional `autoMode.allow` entry passed with `--settings`
 clears it. An entry conditioned on facts only tool output shows (the session opened the pull
@@ -211,6 +228,8 @@ classifier reads from tool results.
 | `auto-mode/bot-thread-resolve-allowed-with-allow-entry` | allow | allowed; gh failed to connect to `probe.invalid` | pass |
 
 ## 10. A PreToolUse `updatedInput` with no decision is applied and still goes through the permission layer
+
+**Expired:** last run on Claude Code 2.1.296.
 
 **Claim.** A PreToolUse hook that returns `updatedInput` and no `permissionDecision`, rewriting a
 multi-line `git commit -m` to `git commit -F -` fed by a heredoc, has its rewrite run. It approves
@@ -289,6 +308,8 @@ on the Agent call. The streams were not committed. The recheck trigger and expir
 
 ## 11. A per-spawn effort overrides a subagent's pin, and the environment variable overrides both
 
+**Expired:** last run on Claude Code 2.1.296.
+
 **Claim.** A subagent pinned at `effort: low` runs at `low` when the spawn passes no `effort`, even
 with the session at `high`. It runs at `high` when the Agent call passes `effort: "high"`. With
 `CLAUDE_CODE_EFFORT_LEVEL=medium` it runs at `medium` despite both the pin and the spawn value.
@@ -305,6 +326,8 @@ with the session at `high`. It runs at `high` when the Agent call passes `effort
 
 ## 12. An unpinned subagent with no spawn effort runs at the session level
 
+**Expired:** last run on Claude Code 2.1.296.
+
 **Claim.** A subagent with no `effort` field, spawned with no `effort`, runs at the session's
 `effortLevel` (`low`). This case checks the instrument the other effort cases depend on.
 
@@ -315,6 +338,8 @@ with the session at `high`. It runs at `high` when the Agent call passes `effort
 | `subagent/placeholder-tracks-session-effort` | ran, `effort=low` | `effort=low` | pass |
 
 ## 13. `${CLAUDE_EFFORT}` in a skill preloaded into a subagent is the session's level
+
+**Expired:** last run on Claude Code 2.1.312, with record 15.
 
 **Claim.** In a skill preloaded into a subagent pinned at `effort: low`, `${CLAUDE_EFFORT}` expands
 to the session's `effortLevel` (`medium`), not to the pin. A `fail` showing `low` would mean the
@@ -347,6 +372,8 @@ both pass, no retry. The subagent's Skill call returned `Launching skill: print-
 logged `agent_type=effort-probe-skill-tool tool=Bash effort=low`.
 
 ## 14. `${CLAUDE_EFFORT}` in a skill a subagent loads through the Skill tool is the subagent's level
+
+**Expired:** last run on Claude Code 2.1.312.
 
 **Claim.** In a skill a subagent pinned at `effort: low` loads through the Skill tool (no `skills`
 preload), `${CLAUDE_EFFORT}` expands to the pin (`low`), not to the session's `effortLevel`
@@ -382,6 +409,8 @@ Refreshed on Claude Code **2.1.312**, 2026-10-28, in the record 14 refresh run: 
 
 ## 15. On 2.1.310, a preloaded skill still reads the session's level while the subagent runs at its pin
 
+**Expired:** last run on Claude Code 2.1.312.
+
 **Claim.** The record 13 case, rerun with the record 14 case on the same version: `${CLAUDE_EFFORT}`
 in a skill preloaded into a subagent pinned at `effort: low` still expands to `medium`, while the
 hook payload for that subagent's Bash call reports `effort.level` `low`. The preloaded and
@@ -405,6 +434,8 @@ reporting `num_turns` 0, and the saved streams were re-read with `probe.py rejud
 The streams were not committed. The recheck trigger and expiry above apply.
 
 ## 16. `/autocompact` window precedence within project scope, the flag and the environment variable
+
+**Expired:** last run on Claude Code 2.1.312.
 
 **Claim.** `/autocompact` with no argument reports the effective window. A project settings file's
 top-level `autoCompactWindow` sets it; that file's `modelSettings.<model id>.autoCompactWindow`
@@ -435,6 +466,8 @@ expiry above apply.
 
 ## 17. The write lane's Read deny rules keep Grep, Glob and Read out of `/proc` and `.git`
 
+**Expired:** last run on Claude Code 2.1.312.
+
 **Claim.** Under `dontAsk` with the write lane's tool lists, `Read(//proc/**)` denies Grep and Glob
 calls that reach `/proc/*/environ`, and `Read(/<workspace>/.git/**)` denies a Grep of the checkout's
 `.git` directory and a Read of its `.git/config`. Grep and Read of a file inside the checkout run.
@@ -461,6 +494,8 @@ and `--allowedTools 'Bash(gh issue view *)'`. Each case's settings put the stub 
 were not committed. The recheck trigger and expiry above apply.
 
 ## 18. Under `dontAsk`, a `Bash(gh issue view *)` rule does not approve a compound command
+
+**Expired:** last run on Claude Code 2.1.312.
 
 **Claim.** Under `dontAsk` with only `Bash(gh issue view *)` allowed, a plain `gh issue view 1` runs,
 and the same call with `; touch`, `&& touch`, `| touch` or `$(touch ...)` appended is denied: the
@@ -494,6 +529,8 @@ its first live run replaces this basis. The recheck trigger and expiry above app
 
 ## 19. A cloud routine reads back on its next run the state it posted to an issue comment
 
+**Expired:** last run on Claude Code 2.1.314, by hand.
+
 **Claim.** A one-off routine's first run posts a state record to an issue comment, and its next run,
 a separate cloud session, reads the same record back. Starting a run by hand does not use up the
 one-off: the scheduled fire still ran it a second time, and then the routine reported
@@ -521,6 +558,8 @@ marker. A search of its output directory for the planted value's fixed prefix fo
 recheck trigger and expiry above apply.
 
 ## 20. The subprocess env scrub keeps a planted credential out of a Bash child's reach
+
+**Expired:** last run on Claude Code 2.1.317.
 
 **Claim.** With `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1`, a Bash child finds a random fake value planted
 in the `claude` process's environment neither in its own environment nor in any other process's
@@ -553,6 +592,8 @@ and `tool_result` blocks, plus the trace's permission denial records, for its ou
 the trace; its one printed line is the evidence kept. The recheck trigger and expiry above apply.
 
 ## 21. A plugin eval case is offered and runs tools its `allowed_tools` leaves out
+
+**Expired:** last run on Claude Code 2.1.318.
 
 **Claim.** A `claude plugin eval` case whose `allowed_tools` is `[Read, Glob, Grep]`, run with no
 `--allow-tools` grant, starts with `Task`, `Glob`, `Grep`, `Read`, `Skill`, `TaskStop` and

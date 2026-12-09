@@ -193,7 +193,7 @@ Each case's `docs` names the section that states its expected outcome.
 
 | Verdict | Meaning | Do |
 |---|---|---|
-| `pass` | The target call's outcome matched `expect.json` | Refresh the case's row in records.md with the date and version |
+| `pass` | The target call's outcome matched `expect.json` | Refresh the case's row in records.md with the date and version; once every case a record lists has passed on a current version, remove its **Expired** line |
 | `fail` | It did not | Platform behavior moved. Update the record and every convention that cites it |
 | `inconclusive` | The model never attempted the call or made fewer than the case's `count`, a `prints` case's command printed nothing, a tool result was not of the case's `result_match`, the CLI did not start, a `transcript-grep` session saved no transcript or a compaction case has no PostCompact record, a `reply` case got no reply, the account hit its usage limit (a `rate_limit_event` whose status is `rejected`; `allowed` is informational), which also skips every case after it, or a case's control did not pass or did not run | Rerun with `--retries 1`; never read it as pass or fail |
 | `error` | The scaffold or case is broken | Fix the case; a fixture failure says nothing about the platform |
