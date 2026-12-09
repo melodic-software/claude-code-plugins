@@ -1166,7 +1166,7 @@ def build_parser() -> argparse.ArgumentParser:
     refresh_parser.add_argument("--files", action="store_true", help="also rescan the watched folders now")
     for name in ("status", "check", "end", "deliver"):
         commands.add_parser(name, parents=[common])
-    stale = commands.add_parser("stale", help="list away entries no hook acts on")
+    stale = commands.add_parser("stale", help="list leftover away entries")
     stale.add_argument("--data-root", default="", help="the plugin data directory the hooks use; skills pass it")
     stale.add_argument("--clear", action="store_true", help="remove the listed entries, keeping their reports")
     stale.add_argument("--yes", action="store_true", help="the person confirmed the clear")

@@ -1,6 +1,5 @@
-#!/usr/bin/env python3
-"""`away.py stale`: list the entries under `<plugin data>/away/` that no hook acts on, and clear
-them, keeping each report as `deliver` does, only when the caller passes --yes."""
+"""`away.py stale`: list the leftover entries under `<plugin data>/away/`, and clear them,
+keeping each report as `deliver` does, only when the caller passes --yes."""
 
 from __future__ import annotations
 
@@ -35,14 +34,22 @@ def _stale_reason(state: Mapping | None, age: timedelta, now: datetime) -> str |
         return "no-state"
     if away.expired(state, now):
         return "report-by-passed"
-    if state.get("status") != away.Status.ACTIVE.value and age > away.EXPIRES_AFTER:
-        return "untouched"
-    return None
+    status = state.get("status")
+    if status == away.Status.ACTIVE.value or age <= away.EXPIRES_AFTER:
+        return None
+    # An ended absence still has its report shown on the next prompt; only a returning person
+    # reaches that, so one left for over a day is listed with that reason, not as untouched.
+    return "report-not-shown" if status == away.Status.ENDED.value else "untouched"
+
+
+def _status_text(state: Mapping | None) -> str:
+    return str(state.get("status", "none")) if state else "none"
 
 
 def stale_entries(root: Path, plugin_root: Path) -> list[StaleEntry]:
-    """Entries under away/ no hook acts on: no state, an expired absence, or an ended or delivered
-    one untouched for over a day. A live absence is never listed."""
+    """Leftover entries under away/: no state, an expired absence, an ended one whose report was
+    not shown for over a day, or any other one untouched for over a day. A live absence is never
+    listed."""
     try:
         directories = sorted(
             p
@@ -71,7 +78,7 @@ def stale_entries(root: Path, plugin_root: Path) -> list[StaleEntry]:
             found.append(
                 StaleEntry(
                     directory.name,
-                    str(state["status"]) if state else "none",
+                    _status_text(state),
                     reason,
                     age,
                 )
@@ -91,20 +98,26 @@ def _age_text(age: timedelta) -> str:
 
 def clear_entry(root: Path, plugin_root: Path, session: str) -> Path | None:
     """Remove one stale entry, keeping its report as `deliver` does; a report.md with no state
-    moves to away-reports/ through the same path. None, and nothing removed, when the absence is
-    live again."""
+    moves to away-reports/ through the same path. None, and nothing removed, when the entry is no
+    longer stale under the lock (live again, or touched since it was listed)."""
     paths = away.session_paths(root, session, plugin_root)
+    now = datetime.now(timezone.utc)
+    # Measured before locking: taking the lock may create the lock file and reset the age.
+    age = _age(paths.dir, now.timestamp())
     with away.locked(paths.lock, wait=0):
         try:
             state = away.read_state(paths)
         except ValueError:
             state = None
-        live = state is not None and state.get("status") == away.Status.ACTIVE.value
-        if live and not away.expired(state, datetime.now(timezone.utc)):
+        if _stale_reason(state, age, now) is None:
             return None
-        report = away._clear_held(
-            paths, state or {"report_path": str(paths.dir / "report.md")}
+        beside = str(paths.dir / "report.md")
+        report_path = state.get("report_path") if state else None
+        held = dict(
+            state or {},
+            report_path=report_path if isinstance(report_path, str) and report_path else beside,
         )
+        report = away._clear_held(paths, held)
     away._remove_dirs(paths)
     return report
 
@@ -128,12 +141,12 @@ def cmd_stale(args: argparse.Namespace, root: Path) -> int:
     for entry in entries:
         try:
             report = clear_entry(root, away.DEFAULT_PLUGIN_ROOT, entry.session)
-        except (OSError, TimeoutError) as exc:
+        except (OSError, TimeoutError, KeyError, TypeError, ValueError) as exc:
             failed += 1
             print(f"kept={entry.session} error={type(exc).__name__}")
             continue
         if report is None:
-            print(f"kept={entry.session} reason=live")
+            print(f"kept={entry.session} reason=no-longer-stale")
             continue
         print(f"cleared={entry.session} report={report}")
     return 1 if failed else 0

@@ -1,4 +1,4 @@
-# test-scope: plugins/session-flow/scripts/away_stale.py plugins/session-flow/hooks/away-gate.mjs plugins/session-flow/hooks/run-away-hook.sh
+# test-scope: plugins/session-flow/scripts/away_stale.py plugins/session-flow/hooks/away-gate.mjs plugins/session-flow/hooks/run-away-hook.sh plugins/session-flow/hooks/exec-bash.mjs plugins/session-flow/lib/python-probe.sh
 """Expired away states and the stale-entry listing: an absence whose report-by time passed more
 than a day ago is silent in the gate and in away.py, a live absence decides as before, and
 `away.py stale` clears leftover entries only with --yes. Every run uses test_away's temp HOME,
@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import os
 import time
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -55,20 +55,20 @@ def gate_started_hook(ctx: Away, event: str) -> bool:
 
 def test_expired_absence_starts_no_process_after_the_gate(ctx):
     ctx.start()
-    set_report_by(ctx, datetime.now() - timedelta(days=8))
+    set_report_by(ctx, datetime.now(timezone.utc) - timedelta(days=8))
     for event in HOOK_EVENTS:
         assert not gate_started_hook(ctx, event), (
             f"{event}: an expired absence starts nothing"
         )
 
-    set_report_by(ctx, datetime.now() - timedelta(hours=1))
+    set_report_by(ctx, datetime.now(timezone.utc) - timedelta(hours=1))
     assert gate_started_hook(ctx, "Stop"), (
         "within a day of report-by the absence is still live"
     )
     set_report_by(ctx, None)
     assert gate_started_hook(ctx, "Stop"), "an absence with no report-by never expires"
 
-    set_report_by(ctx, datetime.now() - timedelta(days=8))
+    set_report_by(ctx, datetime.now(timezone.utc) - timedelta(days=8))
     ctx.cli("end")
     assert gate_started_hook(ctx, "UserPromptSubmit"), (
         "an ended absence has a report pending"
@@ -77,7 +77,7 @@ def test_expired_absence_starts_no_process_after_the_gate(ctx):
 
 def test_expired_absence_is_silent_in_away_py(ctx):
     ctx.start()
-    set_report_by(ctx, datetime.now() - timedelta(days=8))
+    set_report_by(ctx, datetime.now(timezone.utc) - timedelta(days=8))
     for event, fixture in HOOK_EVENTS.items():
         assert ctx.hook(event, fixture) == "", (
             f"{event}: an expired absence decides nothing"
@@ -88,7 +88,7 @@ def test_expired_absence_is_silent_in_away_py(ctx):
 
 def test_live_absence_decides_the_same_through_the_gate(ctx):
     started_with_tasks(ctx, "# Tasks\n\n- [ ] write the docs\n")
-    set_report_by(ctx, datetime.now() - timedelta(hours=2))
+    set_report_by(ctx, datetime.now(timezone.utc) - timedelta(hours=2))
     tail = [str(HOOKS / "exec-bash.mjs"), str(HOOKS / "run-away-hook.sh")]
     for event in ("UserPromptSubmit", "Stop"):
         direct = ctx.hook(event, HOOK_EVENTS[event])
@@ -115,7 +115,7 @@ def stale_lines(result) -> dict[str, str]:
 
 def test_stale_lists_and_clears_only_with_yes(ctx):
     ctx.start()
-    set_report_by(ctx, datetime.now() - timedelta(days=8))
+    set_report_by(ctx, datetime.now(timezone.utc) - timedelta(days=8))
     assert (
         ctx.run("start", "--session", OTHER_SESSION, "--kind", "trip").returncode == 0
     )
@@ -153,3 +153,50 @@ def test_stale_lists_and_clears_only_with_yes(ctx):
         "both reports kept beside their state are kept"
     )
     assert ctx.run("stale").stdout.strip() == "stale=0"
+
+
+def write_entry(ctx: Away, session: str, state_text: str, age_seconds: float) -> Path:
+    directory = ctx.data / "away" / session
+    directory.mkdir(parents=True)
+    (directory / "lock").write_text("", encoding="utf-8")
+    (directory / "state.json").write_text(state_text, encoding="utf-8")
+    age_dir(directory, age_seconds)
+    return directory
+
+
+def test_stale_lists_left_entries_by_reason_and_skips_recent_ones(ctx):
+    (ctx.data / "away").mkdir(parents=True)
+    old, recent = 2 * DAY, 3600
+    write_entry(ctx, "old-delivered", json.dumps({"status": "delivered"}), old)
+    write_entry(ctx, "old-ended", json.dumps({"status": "ended"}), old)
+    write_entry(ctx, "no-status", json.dumps({"report_path": None}), old)
+    write_entry(ctx, "recent-delivered", json.dumps({"status": "delivered"}), recent)
+    write_entry(ctx, "recent-ended", json.dumps({"status": "ended"}), recent)
+
+    listed = ctx.run("stale")
+    assert listed.returncode == 0, listed.stderr
+    entries = stale_lines(listed)
+    assert set(entries) == {"old-delivered", "old-ended", "no-status"}, listed.stdout
+    assert entries["old-delivered"]["reason"] == "untouched"
+    assert entries["old-ended"]["reason"] == "report-not-shown"
+    assert entries["no-status"]["status"] == "none"
+
+    cleared = ctx.run("stale", "--clear", "--yes")
+    assert cleared.returncode == 0, cleared.stdout + cleared.stderr
+    for session in ("old-delivered", "old-ended", "no-status"):
+        assert not (ctx.data / "away" / session).exists(), session
+    for session in ("recent-delivered", "recent-ended"):
+        assert (ctx.data / "away" / session / "state.json").exists(), session
+
+
+def test_stale_lists_and_clears_an_unreadable_state(ctx):
+    (ctx.data / "away").mkdir(parents=True)
+    corrupt = write_entry(ctx, "corrupt-state", "{not json", 0)
+
+    entries = stale_lines(ctx.run("stale"))
+    assert entries["corrupt-state"]["reason"] == "unreadable-state"
+    assert entries["corrupt-state"]["status"] == "unreadable"
+
+    cleared = ctx.run("stale", "--clear", "--yes")
+    assert cleared.returncode == 0, cleared.stdout + cleared.stderr
+    assert not corrupt.exists(), "the corrupt state.json is removed with its folder"

@@ -160,8 +160,9 @@ your latest message.
 
 When the argument is `stale`, launch nothing. Run
 `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/away.py" stale --data-root "${CLAUDE_PLUGIN_DATA}"` and
-show its `session=` lines: each is an entry no hook acts on (no state, a report-by time more than
-a day past, or an ended absence left for over a day). When `stale=0`, say so and stop. Otherwise
+show its `session=` lines: each is a leftover entry, by reason: no or unreadable state, a report-by
+time more than a day past, an ended absence whose report was not shown for over a day, or a
+delivered one untouched for over a day. When `stale=0`, say so and stop. Otherwise
 ask once whether to clear them, and only on a yes run the same command with `--clear --yes`, then
 give the person each `report=` path it prints. Never pass `--yes` without that answer.
 
