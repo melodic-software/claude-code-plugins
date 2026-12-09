@@ -3,6 +3,12 @@
 All notable changes to the `debugging` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.3.10] - 2026-12-09
+
+### Fixed
+
+- The `check-shaped-prevention-without-owner-plugins` eval grader now accepts a prevention check drafted as "a draft issue", "tracker drafts" or "a ready-to-file draft".
+
 ## [3.3.9] - 2026-12-09
 
 ### Fixed
