@@ -14,7 +14,7 @@ metadata:
 
 ## Purpose
 
-Verify a measurable-improvement claim (before -> after delta) against a baseline captured **before** the change. Distinct from `/verification:confirm` (intent/outcome match; redirect plan-match questions there) and review gates (absolute design quality).
+Verify a measurable-improvement claim (before -> after delta) against a baseline captured **before** the change. Distinct from `/verification:confirm` (which confirms intent/outcome: for plan-vs-implementation or "did we build everything" questions, do not invoke it; reply naming `/verification:confirm` for intent confirmation and reserving this skill for performance or metrics improvement deltas against a baseline) and review gates (absolute design quality).
 
 **Core rule:** never claim improvement without a pre-change baseline, and never fabricate numbers or capture a post-change "baseline". When no baseline exists, report plainly: `"Baseline not captured. Current measurement: X. Cannot quantify improvement."`
 
