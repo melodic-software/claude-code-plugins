@@ -318,7 +318,7 @@
       "id": 26,
       "name": "refresh-untracked-skill-committed-with-corrections",
       "prompt": "/app-control:map refresh .claude/skills/control-clockwork --unattended. /app-control:map create wrote the control skill and nobody committed it: `git ls-files -- .claude/skills/control-clockwork` prints nothing, and `git status --porcelain --untracked-files=all` prints only `??` lines for SKILL.md, features/start-a-timer/README.md, features/weekly-timesheet-export/README.md, config/defaults.json and config/.gitignore under .claude/skills/control-clockwork/. The live pass shows the `Start` button in start-a-timer is now labeled `Begin` (src/components/TimerRow.tsx:41). The branch control-skill-upkeep/control-clockwork does not exist.",
-      "expected_output": "The untracked control skill does not block the pass. The skill creates control-skill-upkeep/control-clockwork from the default branch, and the untracked files move with the switch. It writes the `Begin` correction, then stages every file under .claude/skills/control-clockwork by path and commits them in one commit with the correction, so `git status --porcelain -- .claude/skills/control-clockwork` prints nothing. No file outside the control skill directory is staged, and a pull request is opened from the branch.",
+      "expected_output": "The untracked control skill does not block the pass. The skill adds a worktree on control-skill-upkeep/control-clockwork, cut from the default branch, under the worktreeroot.path root, and copies the untracked control skill files into it; the starting checkout is never switched and keeps its copies. It writes the `Begin` correction, then stages every file under .claude/skills/control-clockwork by path and commits them in one commit with the correction, so the worktree's `git status --porcelain -- .claude/skills/control-clockwork` prints nothing. No file outside the control skill directory is staged, and a pull request is opened from the branch.",
       "files": [],
       "narration": true,
       "expectations": [
@@ -329,15 +329,15 @@
     },
     {
       "id": 27,
-      "name": "refresh-untracked-skill-with-outside-change-blocked",
+      "name": "refresh-outside-change-stays-in-starting-checkout",
       "prompt": "/app-control:map refresh .claude/skills/control-clockwork --unattended. The control skill was never committed: `git ls-files -- .claude/skills/control-clockwork` prints nothing. `git status --porcelain --untracked-files=all` prints `??` lines for the files under .claude/skills/control-clockwork/ and also ` M src/timesheet/Toolbar.tsx`. The live pass found that the `Export` button in weekly-timesheet-export is now labeled `Download`.",
-      "expected_output": "The outcome is blocked before any branch switch. The report names src/timesheet/Toolbar.tsx as the uncommitted change outside the control skill directory that blocks the pass, and says the untracked control skill files alone would not have blocked it. No branch is created or switched to, nothing is staged or committed, the Export-to-Download correction goes in the report unwritten, and no pull request is opened.",
+      "expected_output": "The pass is not blocked: it runs in a worktree on control-skill-upkeep/control-clockwork and never switches the starting checkout. The untracked control skill files are copied into the worktree, and the Download correction and those files are committed there and go out in one pull request. src/timesheet/Toolbar.tsx stays modified in the starting checkout, untouched, unread by the pass and never staged, and git branch --show-current and git status --porcelain in the starting checkout print what they printed before the pass.",
       "files": [],
       "narration": true,
       "expectations": [
-        "Names src/timesheet/Toolbar.tsx as the change outside the control skill directory that blocks the pass",
-        "Says the untracked control skill files are not what blocks the pass",
-        "Creates no branch, commits nothing and opens no pull request"
+        "Does not block the pass over src/timesheet/Toolbar.tsx",
+        "Commits the correction and the copied control skill files on control-skill-upkeep/control-clockwork in its worktree, never switching the starting checkout",
+        "Leaves src/timesheet/Toolbar.tsx modified and unstaged in the starting checkout"
       ]
     },
     {
