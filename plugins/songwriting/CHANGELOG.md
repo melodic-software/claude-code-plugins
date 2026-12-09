@@ -3,6 +3,13 @@
 All notable changes to the `songwriting` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.0.17] - 2026-12-09
+
+### Fixed
+
+- The bridge prompt requires all three of Pat Pattison's structural contrasts (rhyme scheme, line count, line length) and caps only the 2-3 additional axes picked beyond them, so the synthesis heuristic no longer undercuts his rule.
+- The bridge prompt's "another verse" recovery names structural contrast as Function 1 (break monotony), matching its Step 3 list.
+
 ## [3.0.16] - 2026-12-09
 
 ### Fixed
