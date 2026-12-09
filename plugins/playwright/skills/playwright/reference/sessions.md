@@ -128,8 +128,8 @@ playwright-cli -s=site3 close
 ```bash
 playwright-cli -s=variant-a open "https://app.com?variant=a"
 playwright-cli -s=variant-b open "https://app.com?variant=b"
-playwright-cli -s=variant-a screenshot --filename=variant-a.png
-playwright-cli -s=variant-b screenshot --filename=variant-b.png
+playwright-cli -s=variant-a screenshot --filename=<artifacts>/variant-a.png
+playwright-cli -s=variant-b screenshot --filename=<artifacts>/variant-b.png
 ```
 
 ## Naming discipline
