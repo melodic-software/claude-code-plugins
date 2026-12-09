@@ -323,7 +323,8 @@ failed deployment.
 scanner's explicit filing argument, such as `/bugs:scan --track`. With
 `manual-only`, the default, the scanner files nothing and says why, and a
 standing autonomous lane must not file into the tracker. `allowed` lets the
-explicit argument file. Neither value makes a bare invocation file. The key
+explicit argument file, and lets an autonomous lane file what it observed itself
+under the [`track add` Authorization gate](skills/track/actions/add.md#workflow). Neither value makes a bare invocation file. The key
 used to live in `docs/conventions/bugs.yaml`; `/bugs:scan` ignores it there.
 
 Everything else is project-specific behavior that routes through the consuming

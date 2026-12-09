@@ -125,7 +125,7 @@
       "type": "string",
       "enum": ["manual-only", "allowed"],
       "default": "manual-only",
-      "description": "Team policy for a scanner's explicit filing argument, such as /bugs:scan --track. manual-only: the scanner files nothing and prints why, and a standing autonomous lane must not file into this tracker. allowed: the explicit argument may file. Neither value makes a bare invocation file. Repository layer only; no userConfig option. Absent: manual-only."
+      "description": "Team policy for a scanner's explicit filing argument, such as /bugs:scan --track. manual-only: the scanner files nothing and prints why, and a standing autonomous lane must not file into this tracker. allowed: the explicit argument may file, and an autonomous lane may file what it observed itself under the Authorization gate in skills/track/actions/add.md. Neither value makes a bare invocation file. Repository layer only; no userConfig option. Absent: manual-only."
     },
     "morning_brief": {
       "type": "object",
