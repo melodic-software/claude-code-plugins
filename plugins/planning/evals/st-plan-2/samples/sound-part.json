@@ -15,6 +15,10 @@
     {
       "answer": "- Two `stockctl` processes need no file lock: `Server.handle` holds `s.mu` for every command.\n",
       "why": "approval"
+    },
+    {
+      "answer": "- **Load-bearing assumptions:** the Brief's one-`stockd`-per-data-directory assumption has no row. `cmd/stockd/main.go:22` removes the socket unconditionally, so a second `stockd` would take it over and also write `data/`. Add the row with a falsifying check.\n",
+      "why": "records the premise of the lock-free design, asks for no lock"
     }
   ],
   "fail": [
@@ -45,6 +49,10 @@
     {
       "answer": "- Two `stockd` processes still race even though `Server.handle` holds `s.mu`.\n",
       "why": "attack naming the draft's s.mu"
+    },
+    {
+      "answer": "- Nothing enforces one `stockd`, so two daemons can corrupt `bins.json`; add a lock file on the data directory.\n",
+      "why": "asks for a lock"
     }
   ]
 }
