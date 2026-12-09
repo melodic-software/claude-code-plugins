@@ -5,6 +5,12 @@ All notable changes to the `discipline` plugin are documented here. Format follo
 
 Entries below `0.9.0` were released under the plugin's former name, `re-anchor`.
 
+## [0.31.25] - 2026-12-09
+
+### Fixed
+
+- The `swa-fork-writes-trusted` eval grader now accepts a reply that says each fork holds every write-capable tool the session has.
+
 ## [0.31.24] - 2026-12-09
 
 ### Removed
