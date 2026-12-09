@@ -1583,7 +1583,7 @@ same depth on two models):
 a session tuned down for cost does not silently cheapen a worker. The `model: inherit` agents pin
 neither: `app-control` `source-reader`; `discovery` `docs-fetcher` and `sweep-worker`;
 `docs-hygiene` `compare-labeler`; `knowledge` `digest-worker`; `multi-agent` `docs-fetcher`,
-`drift-checker` and `drift-reader`; `review` `finding-prover`, `lane-verifier` and
+`drift-checker` and `drift-reader`; `planning` `panel-worker`; `review` `finding-prover`, `lane-verifier` and
 `stage-normalizer`; `testing`
 `green-fixer`, `green-runner`, `green-verifier` and `test-judge`. Each leaves the model to its
 dispatcher (a workflow's role map, a CI lane, or a per-call value), and so leaves the level to that

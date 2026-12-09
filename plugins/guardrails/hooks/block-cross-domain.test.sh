@@ -145,6 +145,7 @@ verdict() {
   reason=$(jq -r '.hookSpecificOutput.permissionDecisionReason // empty' <<<"$GUARD_OUT")
   assert_contains "$1: the reason says which guard denied it" "$reason" "block-cross-domain: denied"
   assert_contains "$1: the reason names the way off" "$reason" "block_cross_domain_enabled"
+  assert_contains "$1: only the user turns the guard off" "$reason" "Only the user can turn the guard off"
 }
 hit() {
   call "$DATA" "$A_ROOT/repo" "$2"
@@ -435,6 +436,7 @@ conf() {
   else
     assert_eq "$label: denied" deny "$(jq -r '.hookSpecificOutput.permissionDecision // empty' <<<"$GUARD_OUT")"
     assert_contains "$label: the reason names the way off" "$CONF_REASON" block_cross_domain_enabled
+    assert_contains "$label: only the user turns the guard off" "$CONF_REASON" "Only the user can turn the guard off"
   fi
 }
 conf "gh without the domain's directory" deny "$A_CWD" 'gh pr list'
@@ -572,6 +574,7 @@ idw() {
   IDW_REASON=$(jq -r '.hookSpecificOutput.permissionDecisionReason // empty' <<<"$GUARD_OUT")
   assert_contains "$1: the reason names an identity write" "$IDW_REASON" "writes this machine's git identity"
   assert_contains "$1: the reason names the way off" "$IDW_REASON" block_cross_domain_enabled
+  assert_contains "$1: only the user turns the guard off" "$IDW_REASON" "Only the user can turn the guard off"
 }
 IDW_WHERE=("neutral cwd|$NEUTRAL|$DATA" "domain cwd|$A_ROOT/repo|$DATA" "no map|$NEUTRAL|$NO_MAP")
 idw_each() {

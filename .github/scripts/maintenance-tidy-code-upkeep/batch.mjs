@@ -98,7 +98,9 @@ Change only lines listed in \`${POST_MERGE_LINES_PATH}\`, plus a changelog fragm
   }
   return `You run the daily code-tidying upkeep batch. ${sections.join("\n\n")}
 
-Then write ${PLAN_PATH} as JSON, one sweeps entry per area${postMerge ? ` (and \`${POST_MERGE_SLUG}\`)` : ""} you finished or found blocked:
+The run can stop at its turn or time limit at any step, and only the plan on disk is published. So
+after each area${postMerge ? ` (and the \`${POST_MERGE_SLUG}\` pass)` : ""} you finish or find blocked, rewrite ${PLAN_PATH} whole as JSON,
+one sweeps entry per area finished or found blocked so far:
 
 {"schema":"${SCHEMA}","base_sha":"${baseSha}","sweeps":[
   {"slug":"<slug from the branch name>","outcome":"clean"},

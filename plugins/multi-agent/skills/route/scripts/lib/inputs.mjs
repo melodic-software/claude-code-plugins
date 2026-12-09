@@ -53,6 +53,7 @@ const VERDICT_REQUIRED_KEYS = [
   'read',
 ]
 const TOKENS_KEYS = new Set(['value', 'unit', 'source'])
+const TOKEN_UNIT_RE = /^[A-Za-z][A-Za-z0-9_./-]{0,31}$/
 const WRAPPER_KEYS = new Set(['records', 'findings', 'unmatched'])
 const SETTINGS_KEYS = new Set([
   'routing',
@@ -565,6 +566,14 @@ export function loadBoundRecords(recordSpecs, disabledRows, manifestById, rowByI
         read: stampedRead,
       }
       if (stamped.workload !== taskType) continue
+      if (stamped.tokens) {
+        if (TOKEN_UNIT_RE.test(stamped.tokens.unit)) {
+          stamped.tokens = { value: stamped.tokens.value, unit: stamped.tokens.unit, source: sid }
+        } else {
+          delete stamped.tokens
+          notes.push(`dropped token figure for '${sid}': unit is not a plain label`)
+        }
+      }
       if (!recordsBySource.has(sid)) recordsBySource.set(sid, [])
       recordsBySource.get(sid).push(stamped)
     }
