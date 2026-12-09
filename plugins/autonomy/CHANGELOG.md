@@ -3,6 +3,12 @@
 All notable changes to the `autonomy` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [6.0.11] - 2026-12-09
+
+### Fixed
+
+- The runner escalation contract routes a `cap-exceeded` stop's `runner-cap-exceeded` item to the lane that owns the work, human-gated only under the guardrail stop rule, as a failed gate already is. `runner-needs-human` stays a kept control that always stops for a person, and the guardrail escalation contract points at the runner escalation leaf for both.
+
 ## [6.0.10] - 2026-12-09
 
 ### Fixed

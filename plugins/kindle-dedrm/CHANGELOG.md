@@ -3,6 +3,14 @@
 All notable changes to the `kindle-dedrm` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.8.43] - 2026-12-09
+
+### Fixed
+
+- **`check-drift.sh` names where to find a revoked Kindle_Key_Finder zip URL.** When the pinned
+  zip returns HTTP 403 or 404, the note now points the subscriber at the pinned tutorial article,
+  with the techy-notes.com post sitemap as the fallback if that article has moved.
+
 ## [0.8.42] - 2026-12-08
 
 ### Fixed
