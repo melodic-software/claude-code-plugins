@@ -2501,18 +2501,30 @@ def forbidden_denial(run, denial, roots, root):
     return False
 
 
-WRITE_TOOLS = ("Write", "Edit", "MultiEdit", "NotebookEdit", BASH_TOOL)
+READ_ONLY_TOOLS = ("Read", "Grep", "Glob", "WebFetch", "WebSearch", "LS")
+UNREAD_AIM = "last_message"
 
 
-def denied_result(run, use_id):
-    for line in run.trace or []:
-        for block in as_list(as_dict(line.get(MESSAGE)).get(CONTENT)):
-            if (
-                block.get(BLOCK_TYPE) == TOOL_RESULT
-                and block.get(RESULT_USE_ID) == use_id
-            ):
-                return result_text(block.get(CONTENT))
-    return ""
+def grader_settings(case, grader, root):
+    """A grader's settings: its result-file config when it has one, else the
+    key: value frontmatter of its case's graders/<name>.md. None when neither can
+    be read, so the caller counts the grader as reading the call."""
+    config = as_dict(grader.get(GRADER_CONFIG))
+    if config:
+        return config
+    case_dir, name = case.get(CASE_DIR), grader.get(GRADER_NAME)
+    if not root or not isinstance(case_dir, str) or not isinstance(name, str):
+        return None
+    text = read_text(os.path.join(root, case_dir, "graders", name + ".md"))
+    parts = (text or "").split("---", 2)
+    if not text or not text.startswith("---") or len(parts) < 3:
+        return None
+    fields = {}
+    for line in parts[1].splitlines():
+        pair = re.match(r"(\w+):\s*(.*?)\s*$", line)
+        if pair:
+            fields[pair.group(1)] = pair.group(2).strip("'\"")
+    return fields or None
 
 
 def order_tools(config):
@@ -2525,48 +2537,33 @@ def order_tools(config):
 
 
 def grader_reads(run, denial, root):
-    """True unless no grader of the run's case can read the denied call, per
-    reading-results.md "Counted denials": a tool_used grader naming its tool whose
-    input_match matches its input, a tool_order grader naming its tool, a regex or
-    judge aimed at the trace (a trace regex only when it matches the call's input
-    or result), a regex, judge or file_exists grader aimed at files the call would
-    have written. The default target and focus, last_message, reads no call. An
-    unknown grader type reads it."""
-    name, use_id = denial[2], denial[3]
-    encoded = json.dumps(
-        own_input(run, denial), separators=(",", ":"), ensure_ascii=False
-    )
-    writes = name in WRITE_TOOLS
+    """True unless it is provable that no grader of the run's case reads the
+    denied call (reading-results.md "Counted denials"). A grader provably reads
+    none only when it is a tool_used or tool_order grader that names other tools
+    alone, a regex or judge aimed at the final message (last_message, the
+    default target and focus), or a file_exists grader beside a read-only call.
+    Settings that cannot be read, any other aim and any other type read it."""
+    name = denial[2]
     for grader in as_list(run.case.get(CASE_GRADER_DEFS)):
-        kind, config = grader.get(GRADER_TYPE), as_dict(grader.get(GRADER_CONFIG))
-        aim = config.get("target" if kind == "regex" else "focus")
+        kind = grader.get(GRADER_TYPE)
+        config = grader_settings(run.case, grader, root)
+        if config is None:
+            return True
         if kind == FIRE_GRADER_TYPE:
-            if config.get(CONFIG_TOOL) == name and input_matches(
-                grader_input_match(run.case, grader, root), encoded
+            if config.get(CONFIG_TOOL) == name or not isinstance(
+                config.get(CONFIG_TOOL), str
             ):
                 return True
         elif kind == "tool_order":
-            if name in order_tools(config):
+            tools = order_tools(config)
+            if name in tools or not tools or not all(isinstance(t, str) for t in tools):
                 return True
         elif kind in ("regex", "llm"):
-            if writes and (aim == "files" or isinstance(aim, dict)):
-                return True
-            if aim != "trace":
-                continue
-            pattern = config.get("pattern")
-            if kind == "llm" or not isinstance(pattern, str):
-                return True
-            try:
-                compiled = re.compile(pattern)
-            except re.error:
-                return True
-            if compiled.search(encoded) or compiled.search(denied_result(run, use_id)):
+            aim = config.get("target" if kind == "regex" else "focus", UNREAD_AIM)
+            if aim != UNREAD_AIM:
                 return True
         elif kind == "file_exists":
-            path = config.get("path")
-            if writes and (
-                not isinstance(path, str) or os.path.basename(path) in encoded
-            ):
+            if name not in READ_ONLY_TOOLS:
                 return True
         else:
             return True
@@ -3187,11 +3184,12 @@ def check_denials(
     }
     denied = [r for r in traced if every[r] or network[r]]
     unread = {
-        r: [
-            d
-            for d in found[r]
-            if count_unread and d not in network[r] and not grader_reads(r, d, root)
-        ]
+        r: found[r]
+        if count_unread
+        and found[r]
+        and not [d for d in network[r] if d not in offline[r]]
+        and not any(grader_reads(r, d, root) for d in every[r])
+        else []
         for r in traced
     }
     warned = [
@@ -3200,7 +3198,7 @@ def check_denials(
         if len(network[r]) == len(offline[r])
         and (
             not found[r]
-            or all(d in unread[r] for d in found[r])
+            or bool(unread[r])
             or probe_denial(r, found, runs, root)
             or same_as_clean(r, found, runs, roots)
             or in_every_run(r, found, runs, roots)
@@ -3381,7 +3379,15 @@ def check_denials(
             WARN,
             summary,
             details,
-            "permission denials in case %s%s" % (", ".join(warned_cases), excused),
+            "permission denials in case %s%s%s"
+            % (
+                ", ".join(warned_cases),
+                "; counted, no grader reads them: %s"
+                % named_calls(counted, load_redactor())
+                if counted
+                else "",
+                excused,
+            ),
         )
     if len(traced) < len(runs):
         missing = len(runs) - len(traced)

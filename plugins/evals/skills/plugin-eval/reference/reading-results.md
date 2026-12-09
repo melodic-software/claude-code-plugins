@@ -225,7 +225,10 @@ A run with a denied tool call that no grader of its case reads is counted: it st
 not excluded, and each such call is listed in the record the result is reported in. The gate
 prints `verdict: INVALID` for these runs unless it runs with `--count-unread-denials`, which CI's
 compare and dispatched suite passes pass: the gate then applies this rule itself, warns, and lists
-each counted call on its `permission denials` line. Without the flag this rule is how a report
+each counted call on its verdict line. It counts a run only when it can prove no grader reads any
+of its denied calls: each grader is a `tool_used` or `tool_order` grader naming other tools alone,
+a `regex` or `llm` grader aimed at `last_message` (the default), or a `file_exists` grader beside a
+read-only call; a grader whose settings it cannot read reads them all. Without the flag this rule is how a report
 reads that verdict, and it overrides the FAIL rules in [Denials](#denials), the plugin-directory FAIL included, for such
 a call.
 
