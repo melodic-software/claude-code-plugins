@@ -13,7 +13,7 @@ it.** When the task applies a settled shape across a corpus (every document in a
 matching a pattern, every page of a spec), the output is the few genuinely contested decisions,
 decided the normal way, plus one **execution contract** line in the session's output (the Brief's
 `### Acceptance criteria`, or the shared-understanding summary) naming the per-unit close-out loop
-(one unit at a time: apply, verify, close) and what *closed* means for a unit. NEVER enumerate the
+(one unit at a time: apply, verify, close) and what *closed* means for a unit. Never enumerate the
 per-unit applications as decision rows: the corpus's size would become the session's length.
 **Tripwire:** when the candidate question count scales with the number of source units rather than
 with genuine forks, collapse the per-unit rows into the loop, keep only the forks, and say what you
