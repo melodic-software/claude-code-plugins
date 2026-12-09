@@ -134,7 +134,7 @@ items:
 
 ```text
 "Bridge that's another verse" → uses verse structure + verse angle
-  → rewrite for new angle (Function 3) + structural contrast (Function 2)
+  → rewrite for new angle (Function 3) + structural contrast (Function 1)
 
 "Bridge that's a chorus restatement" → repeats chorus content differently
   → replace with song's missing angle
