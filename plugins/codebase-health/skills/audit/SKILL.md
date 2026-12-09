@@ -239,7 +239,8 @@ independently → record), fenced per the scope-fencing rules of the discovery m
 
 **Scope first (cost gate):** require a `[scope]` or dimension filter (`--docs-only`
 etc.) for large targets; if the enumerated list exceeds ~20 files, confirm with the user before
-dispatching. Never fan out the whole repo unprompted: one subagent per doc, config, and source
+auditing any of them, fanned out or inline: a scope over the gate never runs inline unconfirmed, and
+the inline pass is only for a few short files. Never fan out the whole repo unprompted: one subagent per doc, config, and source
 file is a very large token cost. Across repositories, the ~20-file threshold applies to the file
 lists of all repositories added together. A target form names repositories but does not confirm
 the cost.

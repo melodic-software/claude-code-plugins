@@ -51,7 +51,7 @@ git op.
 2. **Scope first (mandatory, cost gate).** An unscoped run fans out one subagent per doc, config,
    and source file, a very large token cost. Require a `[scope]` or dimension filter
    (`--docs-only` etc.) for large targets. If the enumerated list exceeds ~20 files, confirm scope
-   with the user before dispatching. Never fan out the whole repo unprompted.
+   with the user before auditing any of them, fanned out or inline. Never fan out the whole repo unprompted.
 3. **Dispatch**: one subagent per file. Each agent's allowed surface = its one assigned file
    (read) + all verification-sources (read-only). Verification-sources stay read-only allowed even
    when the same path also appears as another dimension's primary-source. Forbidden = every other
