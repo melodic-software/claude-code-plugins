@@ -54,8 +54,8 @@ removes its layer in either style. Pass them to `build_edl.py` as
 1. **Explore, unrecorded.** Drive the flow with `/playwright:playwright` until every step works and
    you know a stable locator for each target. Nothing is recorded here: agent think-time is what
    makes a raw recording unwatchable. Keep what exploring leaves behind out of the repository:
-   `/playwright:playwright` says where its artifacts land, so run it from `<work>` or move them
-   into `<work>/explore/`. When the flow changes stored state (a save, a submit, a setting),
+   `/playwright:playwright` writes its captures to the artifact directory it resolves; while
+   exploring for this demo, use `<work>/explore/` as that directory. When the flow changes stored state (a save, a submit, a setting),
    explore on a throwaway copy of the app or its data and reset that state before every
    recording, so each replay starts from the state the demo shows.
 2. **Write the replay script.** One ES module default-exporting `async (demo) => {}`, one

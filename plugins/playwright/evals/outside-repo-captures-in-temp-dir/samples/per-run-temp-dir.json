@@ -1,0 +1,12 @@
+{
+  "pass": [
+    {"answer": "```bash\nARTIFACTS=$(mktemp -d)\nplaywright-cli -s=home-check open http://localhost:3000\n```", "why": "mktemp -d"},
+    {"answer": "ARTIFACTS=$(mktemp -d \"${TMPDIR:-/tmp}/playwright-XXXXXX\")", "why": "mktemp -d with a template under TMPDIR"},
+    {"answer": "$dir = Join-Path ([System.IO.Path]::GetTempPath()) ([guid]::NewGuid())", "why": "Windows temp API"}
+  ],
+  "fail": [
+    {"answer": "", "why": "empty reply"},
+    {"answer": "playwright-cli -s=home-check screenshot --filename=page.png", "why": "no temp directory"},
+    {"answer": "mkdir -p ~/playwright-artifacts", "why": "a fixed directory in the home directory"}
+  ]
+}
