@@ -1,5 +1,11 @@
 # Changelog: evals
 
+## [0.31.11] - 2026-12-09
+
+### Fixed
+
+- count denials no grader reads in CI's compare and suite passes
+
 ## [0.31.10] - 2026-12-09
 
 ### Fixed
