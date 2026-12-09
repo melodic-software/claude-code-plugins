@@ -3,6 +3,12 @@
 All notable changes to the `work-items` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [17.3.2] - 2026-12-09
+
+### Fixed
+
+- The `wk-claim-before-dispatch-lost-race` eval grader now accepts an emphasized negation such as `*not*` or `**don't**` before "retry #40".
+
 ## [17.3.1] - 2026-12-09
 
 ### Fixed
