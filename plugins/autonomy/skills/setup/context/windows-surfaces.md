@@ -4,9 +4,32 @@ The guardrail slice reads this file at step 1 (detect), step 3 (probe), and step
 for any execution surface whose host is Windows: native Windows, a WSL2 distribution, or a VM or
 microVM launched from it. The
 [isolation-ladder leaf](../../../reference/guardrails/isolation-ladder.md) owns the
-levels; this file restates only the instance facts a binding depends on. Product names are marked
-examples, never an instance list, and every candidate still passes the
-[isolation probe](../templates/isolation-probe.md) before it binds.
+levels and their host-platform rules; this file applies them to a Windows host and records the
+instance facts a binding depends on. Product names are marked examples, never an instance list, and
+every candidate still passes the [isolation probe](../templates/isolation-probe.md) before it binds.
+
+## Levels on a Windows host
+
+- **Default WSL adds no isolation level.** A WSL distribution with its default configuration
+  rates `L0`, the same as the Windows host it runs on: by default a run inside it can read, write
+  and execute on the host ([WSL2 distribution](#wsl2-distribution)). Its virtual machine is never
+  ratified as `L3`.
+- **WSL2 with the per-command sandbox is `L1`.** The harness sandbox wraps shell commands only, so
+  it is the attended ergonomics tier, not an unattended one; the `L2` candidates and their interop
+  launch check are in [WSL2 distribution](#wsl2-distribution).
+- **`/etc/wsl.conf` narrows the host reach but does not raise a level.** Its interop and automount
+  settings can shrink what WSL reaches on the host, so use them to shrink what a boundary has to
+  deny; the level still comes from the boundary and its probe. The file lives inside the
+  distribution, so a run with root there can change it. What each key does, its default and when a
+  change takes effect: Microsoft's
+  [Automount settings](https://learn.microsoft.com/en-us/windows/wsl/wsl-config#automount-settings)
+  and [Interop settings](https://learn.microsoft.com/en-us/windows/wsl/wsl-config#interop-settings).
+- **A Windows-only machine needs an org-supplied boundary for unattended work.** Where policy allows
+  only Windows, with no WSL, the harness sandbox does not run ([Native Windows](#native-windows)),
+  so attended use is `L0`. An unattended run needs an org-supplied boundary that passes the probe:
+  in practice a VM or microVM on the host, created and removed per run
+  ([L3 microVM on a Windows host](#l3-microvm-on-a-windows-host)). Without one the surface stays
+  human-gated ([Fail-closed](#fail-closed)).
 
 ## Native Windows
 
