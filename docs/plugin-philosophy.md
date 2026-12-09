@@ -1591,9 +1591,9 @@ dispatch or the session. Every other agent pins the level its lane rule above gi
 `plugins/implementation`, `phase-verifier` pins `high`; `implementer` pins `medium`, because a phase
 brief is scoped feature work and its verifier runs at `high`; and `scoped-implementer` pins
 `medium`, because a plan routes only well-scoped work to it. The per-pin rows below give every other
-pin and its reason. No pin goes below `medium`, because in this repository's judgment a low-effort
-executor stops detecting that it is stuck (the upstream pointers are under the
-[effort floor](#effort-floor)). A pin holds for every dispatch that passes no `effort` of its own
+pin and its reason. No pin goes below `medium` except a read-only bulk mechanical sweep's (the lane
+rule above), because in this repository's judgment a low-effort executor stops detecting that it is
+stuck (the upstream pointers are under the [effort floor](#effort-floor)). A pin holds for every dispatch that passes no `effort` of its own
 (see "Where per-task effort is set" below).
 
 - **Pointer:** the agent definitions themselves, listed by
