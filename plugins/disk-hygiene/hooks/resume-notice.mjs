@@ -10,8 +10,10 @@ export const NOTICE =
   'disk-hygiene: this session was resumed after /disk-hygiene:clean ran in it. ' +
   "The clean skill's guard (its PowerShell deletion prompts and deny-by-default Bash lane) " +
   'is registered only in the process that invoked the skill, so it is not active now. ' +
-  'Until the user types /disk-hygiene:clean again, make no delete, move to the Recycle Bin, ' +
-  'or overwrite of any file through any tool, even one the user approved before the resume. ' +
+  'Until the user types /disk-hygiene:clean again, run no Bash or PowerShell command that deletes, ' +
+  'moves to the Recycle Bin, moves or overwrites a path a disk-hygiene audit listed, and run no ' +
+  'hygiene.py removal (apply or handoff-apply), even one the user approved before the resume. ' +
+  'Edits through the Edit and Write tools are outside this rule. ' +
   'If a cleanup step is pending, ask the user to type /disk-hygiene:clean to re-arm the guard first.'
 
 export function markerCandidates(session, { markerRoot, env, platform }) {

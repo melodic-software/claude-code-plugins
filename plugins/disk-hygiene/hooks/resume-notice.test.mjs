@@ -38,6 +38,15 @@ test('a resume with the clean marker for this session gets the notice', (t) => {
   assert.match(NOTICE, /\/disk-hygiene:clean again/)
 })
 
+test('the notice bans Bash and PowerShell removal of audited paths and leaves Edit and Write alone', () => {
+  for (const term of [/Bash or PowerShell/, /deletes/, /Recycle Bin/, /moves/, /overwrites/, /disk-hygiene audit/]) {
+    assert.match(NOTICE, term, `names ${term}`)
+  }
+  assert.match(NOTICE, /hygiene\.py removal \(apply or handoff-apply\)/, 'names the engine removal')
+  assert.match(NOTICE, /Edit and Write tools are outside this rule/, 'exempts Edit and Write')
+  assert.doesNotMatch(NOTICE, /through any tool/, 'no longer bans every tool')
+})
+
 test('a resume without the marker stays quiet', (t) => {
   const root = scratch(t)
   assert.equal(decide({ session_id: 'sess-1', source: 'resume' }, ctxFor(root)), null)
