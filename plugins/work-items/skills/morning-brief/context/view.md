@@ -37,8 +37,11 @@ Deliver by the JSON line's `page` and `publishes`:
 - `page` false or absent: the brief only. Build nothing.
 - `publishes` true: build the page (below) to an untracked temp file, then publish that file with
   the Artifact tool when it is available, as a new artifact each run, never an update to an earlier
-  one, which the operator may have shared. When the tool cannot create a new artifact, or is
-  unavailable, give the path instead and say why in one line.
+  one, which the operator may have shared. Before publishing, confirm in
+  [Share an artifact](https://code.claude.com/docs/en/artifacts#share-an-artifact) that a new
+  artifact is seen by the operator's account alone; the skill never shares it. When that cannot be
+  confirmed, the tool cannot create a new artifact, or it is unavailable, give the path instead and
+  say why in one line.
   Publishing does not lower the page's class.
 - Otherwise: build the page to an untracked temp file and give the path.
 
