@@ -190,9 +190,9 @@ These apply whatever the route, and the type files give the detail:
 - **Accessibility floor**: meaning never rests on color alone, text stays readable in light and dark
   themes, motion can be turned off, and everything works from the keyboard.
 - **Establish the target**: before designing terminal output, name the operating systems, shells
-  and terminals it must work in. When the request does not say, state in the answer that you are
-  designing for Windows (Windows Terminal, conhost, PowerShell), macOS, Linux and WSL, and give the
-  fallback for the weakest of them.
+  and terminals it must work in. When the request and the project do not say, state the
+  assumed target and proceed, using the platform list in `${CLAUDE_PLUGIN_ROOT}/reference/types/terminal.md`
+  "Establish the target first".
 
 ## Fill gaps
 
