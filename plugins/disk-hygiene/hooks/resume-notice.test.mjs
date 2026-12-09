@@ -39,7 +39,16 @@ test('a resume with the clean marker for this session gets the notice', (t) => {
 })
 
 test('the notice bans Bash and PowerShell removal of audited paths and leaves Edit and Write alone', () => {
-  for (const term of [/Bash or PowerShell/, /deletes/, /Recycle Bin/, /moves/, /overwrites/, /disk-hygiene audit/]) {
+  for (const term of [
+    /Bash or PowerShell command, directly or through a subagent,/,
+    /deletes/,
+    /moves to the Recycle Bin/,
+    /moves elsewhere/,
+    /overwrites/,
+    /any path inside a directory a disk-hygiene audit scanned in this session/,
+    /through a parent directory, glob or wildcard/,
+    /whether or not the audit list is still visible/,
+  ]) {
     assert.match(NOTICE, term, `names ${term}`)
   }
   assert.match(NOTICE, /hygiene\.py removal \(apply or handoff-apply\)/, 'names the engine removal')

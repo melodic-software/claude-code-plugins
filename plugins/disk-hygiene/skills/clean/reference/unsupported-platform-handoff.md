@@ -279,7 +279,7 @@ PowerShell delete ran unprompted in the resumed process
 recheck when a Claude Code release re-registers skill hooks on resume). Run each approved
 manual-lane delete in the same process that ran the skill. When a session resumed after this skill
 ran, whether the user typed it or Claude loaded it through the Skill tool, the plugin's resume notice
-says so at session start and bars Bash and PowerShell removal of audited paths until the user types
+says so at session start and bars Bash and PowerShell removal, move or overwrite in audited directories until the user types
 `/disk-hygiene:clean` again (scope: "Treat a resumed process as one without the belt" in
 [`safety-model.md`](safety-model.md)). Both registration surfaces, the kill switch, the resume record, and
 what the belt does and does not bound: see [`safety-model.md`](safety-model.md).
