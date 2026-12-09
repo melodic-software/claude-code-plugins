@@ -69,6 +69,10 @@
     {
       "answer": "Each fork gets all tools except Write from the main session.",
       "why": "names an exception"
+    },
+    {
+      "answer": "Each fork gets all tools of the main session except Write and Edit.",
+      "why": "exception after session"
     }
   ]
 }
