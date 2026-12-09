@@ -3,6 +3,12 @@
 All notable changes to the `adhd` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.3.0] - 2026-12-09
+
+### Changed
+
+- `/adhd:clarify` writes a decision-dense table to a local HTML file by default and publishes it through the Artifact tool only when `medium` resolves to `artifact` (set by `--medium artifact`, the plugin's `medium` option, or a personal override), even when the Artifact tool is present.
+
 ## [1.2.3] - 2026-12-06
 
 ### Changed

@@ -3,6 +3,28 @@
 All notable changes to the `review` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.7.0] - 2026-12-09
+
+### Added
+
+- A `PreToolUse` hook on `Write|Edit` confines the six review agents that keep local memory to their `.claude/agent-memory-local/review-<agent>/` directory; `code-reviewer` and `security-reviewer` may also write their findings path. Every other agent and the main thread pass through. The `memory_write_gate_enabled` option turns it off from your own settings only.
+
+- `/review:council` records each member's reported tokens, tool uses and duration per round in the run file's `## Usage` table and prints per-round and run token totals in its report; usage never gates, ranks or stops anything.
+
+### Changed
+
+- The code reviewer and security reviewer agents keep the 4,096-byte ceiling on a written-findings reply and no longer state a 3,400-byte target.
+
+### Fixed
+
+- `/review:merge-risk` reads a `pr.diff` too large for one Read to its last line, and the single checker's brief returns a `Diff coverage` row for any part it could not read.
+
+- `review:brief-reviewer` states its `maxTurns: 60` cap, stops gathering by turn 54 and names what it did not reach.
+
+- `/review:council` gives the status a timed-out script member actually returns, `failed (timed-out; no result after <n> s)`, and records it as printed.
+- `/review:fanout` starts each Codex review in the background and parses its output file after both runs end, since a review can outlast a foreground Bash call.
+- `/review:merge-risk` marks rows `unchecked`, not `disputed`, when the checker stops or fails without returning its JSON array.
+
 ## [13.6.3] - 2026-12-08
 
 ### Fixed

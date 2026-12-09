@@ -4,6 +4,17 @@ All notable changes to the `playbooks` plugin are recorded here. The `version` i
 `.claude-plugin/plugin.json` is the delivery vehicle. A consumer receives a change
 only after that version increases.
 
+## [0.37.22] - 2026-12-09
+
+### Fixed
+
+- The verification level reader labels its invalid-value fallback as the floor for an invalid or unparsable value, not the default.
+
+- The Fable 5.2 chapter no longer lets consistency across a large set justify a spawn on its own, and the fable-5 orchestration and verification chapters require one fresh-context verifier on the finished result instead of one after every multi-file batch.
+
+- The `verification` row in the configuration reference says that an invalid value, a list or map, a key set twice, or a file that does not parse resolves `standard`, as the reader does, not the default or the plugin value.
+- The repo-sweep hygiene catalog asks the user to type `/instruction-placement:realign`, which is user-only, instead of running it through the Skill tool.
+
 ## [0.37.21] - 2026-12-08
 
 ### Fixed

@@ -3,6 +3,12 @@
 All notable changes to the `plugin-profiles` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.16.0] - 2026-12-09
+
+### Changed
+
+- The build, ci-lane, harness-upkeep, improve, interface-design, planning and review profiles enable `testing-hooks` beside `testing`, so the test edit guard stays available where it was.
+
 ## [0.15.0] - 2026-12-07
 
 ### Added

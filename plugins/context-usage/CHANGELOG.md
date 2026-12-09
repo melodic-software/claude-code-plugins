@@ -5,6 +5,12 @@ All notable changes to the `context-usage` plugin.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.1.5] - 2026-12-09
+
+### Fixed
+
+- The reader contract says `unknown` is no reading, evidence of neither a full nor an empty window; each consumer states its own handling, and none substitutes its own estimate.
+
 ## [8.1.4] - 2026-12-08
 
 ### Changed

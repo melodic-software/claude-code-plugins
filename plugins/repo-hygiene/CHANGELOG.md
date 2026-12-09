@@ -3,6 +3,16 @@
 All notable changes to the `repo-hygiene` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.0.8] - 2026-12-09
+
+### Fixed
+
+- `/repo-hygiene:clean` git tier: a failed `git worktree prune` or `git gc --auto` prints `OpFailed: <op>`, and a fleet batch `pruned` row carries the child's `RemoteUnreachable:` and `OpFailed:` lines.
+- `/repo-hygiene:clean` tree batch: a `done` reason names a failed fetch and restored tracked files, and an unexpected child exit records `blocked` with the tree state unverified and the child output shown.
+- `/repo-hygiene:clean` tree dry run prints `PlannedCleanCount: <n>`, and a preview cut at 200 paths says how many more were not shown.
+
+- The clean skill notes that on a host without `jq` the destructive guard blocks destructive commands whether or not a run is open, with no acknowledgement path.
+
 ## [1.0.7] - 2026-12-08
 
 ### Fixed

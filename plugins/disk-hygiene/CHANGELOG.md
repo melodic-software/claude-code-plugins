@@ -3,6 +3,13 @@
 All notable changes to the `disk-hygiene` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.1.2] - 2026-12-09
+
+### Fixed
+
+- In audit-only mode, the `/disk-hygiene:clean` belt's Bash denial says the belt holds whether or not a clean run is open for as long as execution stays disabled, and names non-Bash read-only tools for inspection.
+- `/disk-hygiene:clean` apply no longer aborts when the git or open-handle probe raises on a later candidate. That candidate is skipped as `vcs-state-unverified` or `handle-state-unverified`, nothing it could not verify is removed, and the report still lists the paths already removed.
+
 ## [2.1.1] - 2026-12-08
 
 ### Fixed

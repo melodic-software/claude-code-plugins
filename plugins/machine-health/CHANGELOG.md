@@ -3,6 +3,12 @@
 All notable changes to the `machine-health` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.30.8] - 2026-12-09
+
+### Added
+
+- A scheduled checkup lists each denied or failed step and each missing file under a `## Problems` heading at the end of its research notes file.
+
 ## [0.30.7] - 2026-12-08
 
 ### Fixed
