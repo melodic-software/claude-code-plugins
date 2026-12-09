@@ -88,4 +88,3 @@ stub_calls() { find "$STUB_DIR" -name 'call-*.args' | wc -l; }
 stub_args() { tr '\0' '\n' <"$(find "$STUB_DIR" -name 'call-*.args' | sort | sed -n "${1}p")"; }
 stub_stdin() { cat "$(find "$STUB_DIR" -name 'call-*.stdin' | sort | sed -n "${1}p")"; }
 stub_reset() { rm -f "$STUB_DIR"/call-*; }
-
