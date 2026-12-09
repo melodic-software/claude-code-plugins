@@ -3,6 +3,12 @@
 All notable changes to the `disk-hygiene` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.1.4] - 2026-12-09
+
+### Changed
+
+- The clean safety model now records as an accepted residual that the resume notice covers Bash and PowerShell removals only inside scanned directories, narrower than the guard while a run is open (which denies all Bash but the engine and read-only commands, and gates PowerShell deletion, at any path), because the notice is advisory, not a gate.
+
 ## [2.1.3] - 2026-12-09
 
 ### Fixed
