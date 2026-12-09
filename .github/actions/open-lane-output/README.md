@@ -51,13 +51,15 @@ A record re-read at another run attempt of the same run opens, so re-running a f
 
 ## Key holders in this repository
 
-The private key is the `pr-pipeline-scan-carrier` environment's `SCAN_CARRIER_PRIVATE_KEY`. Two jobs
-may hold it, each by owner decision:
+The private key is the `pr-pipeline-scan-carrier` environment's `SCAN_CARRIER_PRIVATE_KEY`. Three
+jobs may hold it, each by owner decision:
 
 - `upstream-apply-changelog.yml`'s `scan` job (owner decision, 2026-11-02);
 - `maintenance-tidy-code-upkeep.yml`'s `scan` job
   ([owner decision, 2026-11-03](https://github.com/melodic-software/claude-code-plugins/issues/12475)),
-  which runs no model.
+  which runs no model;
+- `maintenance-scan-architecture.yml`'s `scan` job (owner decision, 2026-12-09), which runs no
+  model.
 
 Each holder runs after its workflow's main-only gate job, names exactly
 `environment: { name: pr-pipeline-scan-carrier, deployment: false }` (the environment admits `main`
