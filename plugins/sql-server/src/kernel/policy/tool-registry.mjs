@@ -71,6 +71,7 @@ import { ToolInputError, WRITE_NOT_OPTED_IN } from './refusals.mjs';
  * @property {(fields: object) => void} [stats] Hears one record per call; best effort.
  * @property {import('./project-fence.mjs').ProjectInside} [fence] Whether the session's project directory, resolved
  *   on this call, lies inside one of the resolved roots. Without it, an environment that lists roots refuses.
+ * @property {object} [serverCopy] How the running server copy differs from the installed plugin, for a registration tool.
  */
 
 /**
@@ -248,7 +249,7 @@ export function createToolRegistry(entries, { approvalOptOut = false } = {}) {
     if (state.failure !== undefined) throw new ToolInputError(state.failure, { code: 'config-invalid' });
     if (entry.statementClass === 'registration') {
       const reachable = new Map([...state.environments].filter(([, served]) => projectRefusal(served.binding, state, context) === undefined));
-      return entry.handler({ environments: reachable, closed: state.closed, config: state.config });
+      return entry.handler({ environments: reachable, closed: state.closed, config: state.config, serverCopy: context.serverCopy });
     }
     if (entry.statementClass === 'write' && state.invalid !== undefined) throw new ToolInputError(state.invalid, { code: 'config-invalid' });
     if (entry.statementClass === 'write' && !state.write) {

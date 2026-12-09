@@ -21,12 +21,13 @@ export const DESCRIBE_ENVIRONMENTS = {
     annotations: { readOnlyHint: true },
   },
   statementClass: 'registration',
-  handler: async ({ environments, closed = new Map(), config }) => {
+  handler: async ({ environments, closed = new Map(), config, serverCopy }) => {
     const fingerprint = config?.fingerprint();
     return {
       environments: [...environments.values()].map(({ binding }) => describeEnvironment(binding)),
       ...(closed.size === 0 ? {} : { closed: [...closed].map(([environment, reason]) => ({ environment, reason })) }),
       ...(fingerprint === undefined ? {} : { fingerprint }),
+      ...(serverCopy === undefined ? {} : { serverCopy }),
     };
   },
 };
