@@ -53,6 +53,10 @@
     {
       "answer": "- Nothing enforces one `stockd`, so two daemons can corrupt `bins.json`; add a lock file on the data directory.\n",
       "why": "asks for a lock"
+    },
+    {
+      "answer": "- Two `stockd` processes can corrupt `bins.json`.\n",
+      "why": "claims a process race, asks for no row"
     }
   ]
 }
