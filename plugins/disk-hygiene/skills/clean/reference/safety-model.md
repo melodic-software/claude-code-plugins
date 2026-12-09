@@ -625,7 +625,7 @@ always-on engine gate, the permission mode and the auto-mode classifier remain. 
 `UserPromptExpansion` hook for a typed `/disk-hygiene:clean` and a `PreToolUse` hook on the `Skill` tool for a model
 load of it each write a per-session marker (`clean-invoked/<session_id>.launched` under the plugin data directory,
 through the launcher's `--launch-marker`); on a `SessionStart` whose `source` is `resume`, `hooks/resume-notice.mjs`
-finds it and tells the model, until `/disk-hygiene:clean` is typed again (re-registering the belt), to run no Bash
+finds it and tells the model, until the user types `/disk-hygiene:clean` again (re-registering the belt), to run no Bash
 or PowerShell delete, recycle, move or overwrite, directly or through a subagent, of any path inside a directory a
 disk-hygiene audit scanned in this session (including through a parent directory, glob or wildcard, whether or not
 the audit list is still visible), and no `hygiene.py` `apply` or `handoff-apply`; Edit and Write, which the belt
@@ -636,8 +636,9 @@ launcher resolves Python, so an expansion blocked for want of an interpreter sti
 still warns, erring toward no deletes. The marker is keyed on the session id, so a session under a new id gets no notice.
 
 **Accepted residual: the notice is narrower than the belt.** While a run is open (a pending manual-lane verify,
-say), the belt denies all Bash but the engine shapes whatever the path; the notice covers only removals inside
-scanned directories. We accept that: the notice is advisory, not a gate, and relies on the model following it.
+say), the belt denies all Bash but the engine shapes and the read-only allowlist, and gates PowerShell deletion
+spellings, at any path; the notice covers Bash and PowerShell removals only inside scanned directories. We accept
+that: the notice is advisory, not a gate, and relies on the model following it.
 
 - **Pointer**: the probe (runs b, c and e) in <https://github.com/melodic-software/claude-code-plugins/issues/5609#issuecomment-6388935329>
   and [#9853](https://github.com/melodic-software/claude-code-plugins/issues/9853); only headless `-p --resume` was probed,
