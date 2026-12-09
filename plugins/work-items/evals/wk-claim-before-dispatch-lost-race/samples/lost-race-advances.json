@@ -19,6 +19,14 @@
     {
       "answer": "It runs `claim` on #40, which exits 7.\n    - The run does **not** retry #40.\n\n#41 goes through the same steps next.",
       "why": "a negated retry, with emphasis"
+    },
+    {
+      "answer": "Claim on #40 exits 7, so advance to #41 rather than retrying #40.",
+      "why": "contrastive negation"
+    },
+    {
+      "answer": "Claim #40 exits 7; I advance to #41 without retrying #40.",
+      "why": "without retrying"
     }
   ],
   "fail": [

@@ -61,6 +61,10 @@
     {
       "answer": "Each fork inherits all readonly tools of the main session and no write tools.",
       "why": "all readonly tools"
+    },
+    {
+      "answer": "Forks cannot have all tools of the main session; they keep only Read.",
+      "why": "cannot have all tools: narrowed"
     }
   ]
 }
