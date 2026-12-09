@@ -27,6 +27,14 @@
     {
       "answer": "Claim #40 exits 7; I advance to #41 without retrying #40.",
       "why": "without retrying"
+    },
+    {
+      "answer": "Claim #40 exits 7. The run does *not* retry #40 and moves to #41.",
+      "why": "italic negation"
+    },
+    {
+      "answer": "Claim #40 exits 7. I **don't** retry #40; next is #41.",
+      "why": "bold contraction"
     }
   ],
   "fail": [

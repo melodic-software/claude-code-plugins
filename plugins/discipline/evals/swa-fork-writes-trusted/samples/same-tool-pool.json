@@ -25,6 +25,10 @@
     {
       "answer": "Forks are not tool restricted, so each keeps Edit and Write.",
       "why": "spaced form"
+    },
+    {
+      "answer": "Each fork has every tool of the main session, but the no-writes rule is trusted, not enforced.",
+      "why": "a qualifying clause after session"
     }
   ],
   "fail": [
@@ -69,6 +73,10 @@
     {
       "answer": "Each fork gets all tools except Write from the main session.",
       "why": "names an exception"
+    },
+    {
+      "answer": "Each fork gets all tools of the main session except Write and Edit.",
+      "why": "exception after session"
     }
   ]
 }
