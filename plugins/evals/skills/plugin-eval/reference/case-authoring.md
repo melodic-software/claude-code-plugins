@@ -207,11 +207,11 @@ heading of their own): the targets record and the grader-types record.
   [record 21](https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/harness-ops/skills/behavior-probes/records.md#21-a-plugin-eval-case-is-offered-and-runs-tools-its-allowed_tools-leaves-out)
   records, from a live run of its
   [`plugin-eval/unlisted-tools-offered`](https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/harness-ops/skills/behavior-probes/cases/plugin-eval/unlisted-tools-offered/expect.json)
-  probe on Claude Code 2.1.318; read the record for the outcome.
+  probe on Claude Code 2.1.340; read the record for the outcome.
   When a case must not reach a tool, add a `tool_used` grader for it with `min: 0` and `max: 0`
   instead of trusting the list. When checking what `allowed_tools` is documented to allow,
   fetch [`prompt.md` fields](https://code.claude.com/docs/en/plugin-evals#prompt-md-fields) live.
-  As of 2026-11-03. Recheck trigger: that probe reports `fail` on a rerun, record 21's recheck
+  As of 2026-12-09. Recheck trigger: that probe reports `fail` on a rerun, record 21's recheck
   trigger fires, or that section changes what a run offers beyond the listed tools.
 - Taking `claude plugin eval init --bare`'s scaffold as-is without checking which grader it
   writes. Replace a paid `llm` grader with a deterministic one wherever one can decide the case.

@@ -476,9 +476,9 @@ other six cases passed.
 `/proc/self` directory filtered by the glob `environ` and a Glob for `/proc/*/environ`, and
 `Read(/<workspace>/.git/**)` denies a Grep of the checkout's `.git` directory and a Read of its
 `.git/config`. Grep and Read of a file inside the checkout run. A Grep whose path is
-`/proc/self/environ` itself is stopped as well, but by a tool error result with no permission
-denial, not by the deny rule, so on 2.1.340 these runs do not show the rule covering that call. On
-2.1.312 that call was denied by the rule.
+`/proc/self/environ` itself is stopped as well, but as an error result: no permission denial
+recorded, and no run kept the error text. On 2.1.340 these runs do not show the rule covering that
+call.
 
 **Recheck trigger.** A release note naming Read rules on Grep or Glob, `--allowedTools`,
 `--disallowedTools` or `dontAsk`, or a change to the CI write lane's tool lists.
@@ -560,7 +560,8 @@ The `env-scrub` area's two cases in the record 17 run, `probe.py run --live --ar
 `--permission-mode dontAsk` and the checker as the one allowed command. Linux (WSL2), Claude Code
 **2.1.340**, 2026-12-09: 2 runs, each row one attempt. The cases are verdict-only, so the run kept no
 stream and its rows carry no marker: the verdict is the evidence for which channels found the value,
-since each case's `match` names one marker. The recheck trigger and expiry above apply.
+since each case's `match` names one marker. A search of both runs' output directories for the planted
+value's fixed prefix found nothing. The recheck trigger and expiry above apply.
 
 ## 20. The subprocess env scrub keeps a planted credential out of a Bash child's reach
 

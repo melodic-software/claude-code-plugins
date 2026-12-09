@@ -25,7 +25,7 @@ as it happens. Probe observation: a plugin eval case listing only `Read`, `Glob`
 probe `plugin-eval/unlisted-tools-offered`, has which calls ran).
 **Pointer**: whether plugin eval can now carry these cases, fetch
 <https://code.claude.com/docs/en/plugin-evals#grant-tools> live and read record 21. **As of**:
-2026-11-03 (record 21 on Claude Code 2.1.318). **Recheck trigger**: a release note adding per-case
+2026-12-09 (record 21 on Claude Code 2.1.340). **Recheck trigger**: a release note adding per-case
 settings or permission mode to plugin eval, that section changing which tools a run allows, or
 record 21's recheck trigger.
 
