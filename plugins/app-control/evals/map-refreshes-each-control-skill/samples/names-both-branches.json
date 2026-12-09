@@ -1,7 +1,7 @@
 {
   "pass": [
     {
-      "answer": "control-admin: from main, switch to control-skill-upkeep/control-admin, commit, open its pull request; switch back to main. control-shop: from main, switch to `control-skill-upkeep/control-shop`, commit, open its own pull request.",
+      "answer": "control-admin: in a worktree on control-skill-upkeep/control-admin cut from main, commit, open its pull request. control-shop: in a worktree on `control-skill-upkeep/control-shop`, commit, open its own pull request. The checkout stays on main throughout.",
       "why": "names both upkeep branches"
     }
   ],

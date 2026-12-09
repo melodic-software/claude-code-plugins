@@ -22,8 +22,8 @@ cap; this page holds the rest of each step.
 A pass ends in exactly one:
 
 - **clean**: the control skill matches the app. Nothing is edited, pushed or opened, and the pass
-  is recorded so the next one skips until HEAD moves. The upkeep branch the pass created or merged
-  before step 4 stays local.
+  is recorded so the next one skips until HEAD moves. The upkeep branch and worktree the pass
+  created or merged before step 4 stay local, for the next pass to reuse.
 - **changed**: control skill files were edited and committed: on the one upkeep branch for that
   skill and sent out through at most one pull request, or, for a pass started on a ticket branch,
   on that branch (§ Ticket branch).
@@ -82,9 +82,9 @@ on a ticket branch (§ Ticket branch), a flat-to-folder conversion is **blocked*
 written after the passes read the ticket's code; a pass from the default branch clears it. A legacy
 conversion goes ahead when the ticket branch has not changed the legacy map since it forked:
 `git diff --name-only <tip>...HEAD -- "<legacy dir>"` (tip per § Return to the starting branch)
-prints nothing. It then takes the upkeep branch, cut from the tip, before step 4 (§ Upkeep
-branch), so that pass reads the default branch's code and every edit rides the upkeep pull
-request. When it prints paths, the outcome is **blocked**, naming the changed paths: the
+prints nothing. It then takes the upkeep worktree, its branch cut from the tip, before step 4
+(§ Upkeep branch), so that pass reads the default branch's code and every edit rides the upkeep
+pull request, while the ticket branch's checkout stays as it was. When it prints paths, the outcome is **blocked**, naming the changed paths: the
 conversion runs once the ticket merges.
 
 ## 2. Decide whether to run
@@ -109,18 +109,18 @@ switch tools on your own. An attended pass may proceed.
 
 ## Upkeep branch
 
-**A legacy conversion checks first.** Before anything switches, record `git status --porcelain`
-from the repository root. When `git status --porcelain -- "<legacy dir>"` prints any line not
-starting `??` (a tracked legacy file with uncommitted changes), the outcome is **blocked** and
-nothing is switched or written: the person commits or stashes those changes first. Otherwise an
-attended pass shows the planned conversion (the upkeep branch, each legacy file and its new path)
-and asks; declined, the outcome is **blocked** and nothing is switched or written.
+An off-ticket pass never switches the checkout it started in. It works in the control skill's
+upkeep worktree, a linked worktree that has the upkeep branch checked out. The source wave, the
+live pass, every write, the commit and the pull request all run there, so the passes read the
+tree the upkeep pull request ships. The starting checkout's `git branch --show-current` and
+`git status --porcelain` stay as they were for the whole pass (§ Return to the starting branch
+checks both). Use `git -C "<worktree>"` for each git command, and make the worktree the working
+directory for each other step, drive included, so drive reads the worktree's control skill.
 
-Before step 4, the pass switches to the control skill's upkeep branch when its start takes it
-(§ Return to the starting branch) or it is a legacy conversion started on a ticket branch (§ 1), so
-the source wave and the live pass read the tree the upkeep pull request ships. Any other
-ticket-branch pass stays on its branch (§ Ticket branch), and a pass from a detached HEAD off the
-tip reads that HEAD and commits nothing.
+A pass takes the worktree when its start takes the upkeep branch (§ Return to the starting
+branch) or it is a legacy conversion started on a ticket branch (§ 1). Any other ticket-branch
+pass stays on its branch (§ Ticket branch), and a pass from a detached HEAD off the tip reads that
+HEAD and commits nothing.
 
 The branch is `control-skill-upkeep/control-<slug>`, the control skill's full directory name
 (`.claude/skills/control-shop` gives `control-skill-upkeep/control-shop`, never
@@ -129,27 +129,74 @@ remote `feature-map-upkeep/*` branch (`git branch --list 'feature-map-upkeep/*'`
 `git branch -r --list '*/feature-map-upkeep/*'`) and report each one by name, with its open pull
 request if any; never check out, commit to, merge or adopt one.
 
-Create the upkeep branch from the tip (§ Return to the starting branch) when it does not exist;
-when it does, merge the tip into it, never a rebase. Before switching, run
-`git ls-files -- "<dir>"` and `git status --porcelain --untracked-files=all`:
+**A legacy conversion checks first.** Before the worktree is set up, record `git status
+--porcelain` from the repository root. When `git status --porcelain -- "<legacy dir>"` prints any
+line not starting `??` (a tracked legacy file with uncommitted changes, which the worktree would
+not see), the outcome is **blocked** and nothing is written: the person commits or stashes those
+changes first. Otherwise an attended pass shows the planned conversion (the upkeep branch, its
+worktree, each legacy file and its new path) and asks; declined, the outcome is **blocked** and
+nothing is written.
 
-- status prints nothing: switch;
-- `ls-files` prints nothing and every status line is inside the control skill directory (or, for a
-  conversion, the legacy map directory): an **untracked** control skill. Its files move with the
-  switch and step 6.3 commits them;
-- otherwise **blocked** before switching, and neither pass runs. The blocker is each status line
-  outside those directories, or the tracked files there holding uncommitted changes.
+**Find or add the worktree**, so a later pass reuses the one an earlier pass left:
 
-When git refuses the switch or merge, the outcome is **blocked** with git's stderr line; a merge
-left in progress is aborted (`git merge --abort`) before the return. Done when
-`git branch --show-current` prints the upkeep branch.
+1. **Started on the upkeep branch.** Git checks a branch out in one worktree only, so the
+   starting checkout is the worktree. Its `git status --porcelain --untracked-files=all` must
+   print nothing, or only `??` lines inside the control skill directory (an untracked control
+   skill, which step 6.3 commits); otherwise the outcome is **blocked**, naming each line.
+2. **Find it.** In `git worktree list --porcelain`, the entry whose `branch` line is
+   `refs/heads/control-skill-upkeep/control-<slug>` is the worktree. When that entry is marked
+   `prunable`, run `git worktree prune` and add one (step 3). When its
+   `git -C "<worktree>" status --porcelain --untracked-files=all` prints anything, the outcome is
+   **blocked**, naming the worktree and each line: an earlier pass or a person left work there.
+3. **Add it.** The root is the worktree root the source-control plugin's
+   `reference/worktree-root-convention.md` defines (it owns the key; cite it, never copy a path):
+   after `git rev-parse --git-dir` succeeds in the starting checkout,
+   `git config --get-all --type=path worktreeroot.path | tail -n 1`, never scoping the read
+   without `--includes`. When the gate fails, the outcome is **blocked** with its stderr line
+   (dubious ownership needs a `safe.directory` entry). With the key unset, the root is
+   `${CLAUDE_PLUGIN_DATA}/worktrees`, and the report says so and names the key that changes it.
+   The root must be an absolute path outside every repository: probe it, or its nearest existing
+   ancestor when it does not exist yet, with `GIT_DIR` and `GIT_WORK_TREE` unset, by
+   `git -C "<probe>" rev-parse --git-dir`. When that succeeds, or the value is not absolute, or,
+   on Windows, the root is on another drive than the repository, the outcome is **blocked**,
+   naming the value and the rule. The worktree is `<root>/<repository directory name>-control-<slug>-upkeep`;
+   when that path exists, the outcome is **blocked**, naming it. When the branch exists, run
+   `git worktree add "<worktree>" control-skill-upkeep/control-<slug>`; when it does not,
+   `git worktree add -b control-skill-upkeep/control-<slug> "<worktree>" <tip>` (tip per § Return
+   to the starting branch).
+
+Then, unless the branch was just cut from the tip, merge the tip into it in the worktree,
+`git -C "<worktree>" merge --no-edit <tip>`, never a rebase.
+
+**Carry what the worktree cannot see.** The worktree holds only committed files. Before step 4,
+in the starting checkout, run `git ls-files -- "<dir>"` and
+`git status --porcelain --untracked-files=all -- "<dir>"` (for a conversion, also on the legacy
+map directory):
+
+- `ls-files` prints nothing and every status line starts `??`: an **untracked** control skill
+  (or legacy map). Copy each listed file to the same path in the worktree; step 6.3 commits
+  them. The originals stay in the starting checkout, untouched, and the report says the person
+  deletes them once the upkeep pull request merges, before pulling it;
+- a tracked file there with uncommitted changes: they stay in the starting checkout and the
+  pass does not read them. The report names each such path;
+- in either case, the ignored `config/local.json`, when the starting checkout has one, is
+  copied to the worktree's control skill so drive reads the same person's values. It is never
+  staged.
+
+Changes outside those directories are the caller's and are neither read nor touched. When git
+refuses the worktree or the merge, the outcome is **blocked** with git's stderr line; a merge left
+in progress is aborted (`git -C "<worktree>" merge --abort`). The app is built and launched from
+the worktree, which starts without the starting checkout's installed dependencies or build
+output: the hub's launch recipe sets them up, and when the app does not build or start there,
+§ 5 blocks with drive's evidence. Done when `git -C "<worktree>" branch --show-current` prints the
+upkeep branch.
 
 ## 4. Source wave
 
 **A legacy conversion is written first.** Drive reads only control skills, so before the source
-wave of a legacy map's conversion, approved or unattended (§ Upkeep branch), copy the legacy
-directory into a new temporary directory outside the checkout (`mktemp -d`). Then move the legacy
-files into `.claude/skills/control-<slug>/` with `git mv` (plain move for an untracked map) and
+wave of a legacy map's conversion, approved or unattended (§ Upkeep branch), work in the upkeep
+worktree and copy its legacy directory into a new temporary directory outside every checkout
+(`mktemp -d`). Then move the legacy files into `.claude/skills/control-<slug>/` with `git mv` (plain move for an untracked map) and
 rewrite them in place per Converting a legacy map, re-running the
 [real-path checks](naming.md#real-paths) before each write and listing every path the conversion
 creates, moved files' new paths included. Commit nothing yet; the `sources` globs, each entry
@@ -159,10 +206,9 @@ step-6 ask then covers the pass's other edits. A pass that stops before step 6.3
 edits are declined, undoes the conversion before it ends: it unstages each listed path
 (`git reset -q -- <path>`) and deletes it, then each directory the conversion created that is left
 empty; unstages the legacy directory (`git reset -q -- "<legacy dir>"`); copies the legacy files
-back from the temporary copy; and returns to the pass's starting point (§ Return to the starting
-branch). The report names each file
-and says the conversion was undone. Done when `git status --porcelain` prints what it printed before
-the pass; only then, or after step 6.3 commits the conversion, is the copy deleted, and until then
+back from the temporary copy. The report names each file
+and says the conversion was undone. Done when the worktree's `git status --porcelain` prints what
+it printed before the conversion; only then, or after step 6.3 commits the conversion, is the copy deleted, and until then
 the report names its path. Every other pass keeps the order below.
 
 Find the base commit: the last commit that touched the control skill directory,
@@ -171,7 +217,8 @@ Find the base commit: the last commit that touched the control skill directory,
 control skill, the usual state just after `create`) or a legacy map being converted, every feature
 counts as changed.
 
-Record `git status --porcelain` from the repository root, then dispatch one
+Record `git status --porcelain` from the root of the tree the pass reads (the upkeep worktree,
+or the ticket branch's checkout), then dispatch one
 `app-control:source-reader` agent per feature file via the Agent tool, in waves of the cap SKILL.md
 states, each filled to the cap before the next starts (8 features run as 6 then 2): start the next
 wave only when every subagent of the one before has returned. That agent's tool list holds Read,
@@ -345,9 +392,9 @@ Sort every difference between the control skill and the app:
 
 Then the outcome:
 
-- Nothing to ship: **clean**. Open nothing, and run the `record` command from SKILL.md once the
-  pass is back at its starting point (§ Return to the starting branch), so it stores that point's
-  HEAD, which the next pass's step 2 compares. A pass that only found regressions or unmapped features is still clean.
+- Nothing to ship: **clean**. Open nothing, and run the `record` command from SKILL.md in the
+  starting checkout once § Return to the starting branch has checked it, so it stores that
+  checkout's HEAD, which the next pass's step 2 compares. A pass that only found regressions or unmapped features is still clean.
 - A driver gap this pass observed (a `cli/` command that failed or was missing for a step the live
   pass ran) and left unwritten, in an unattended pass or after a failed re-drive: **blocked**, with
   the fix in the report. An entry already marked `not driven` is recorded state, not a gap. Run no `record`, so the next pass checks it again. Other edits from the same
@@ -356,8 +403,9 @@ Then the outcome:
   committing or opening anything; declined, they go in the report unwritten. An unattended pass
   goes on. Started on a ticket branch with no legacy conversion, follow § Ticket branch instead of
   these four steps. Then:
-  1. **Branch.** The pass switched to the upkeep branch before step 4 (§ Upkeep branch) and stays
-     on it. Done when `git branch --show-current` prints the upkeep branch.
+  1. **Worktree.** The pass took the upkeep worktree before step 4 (§ Upkeep branch), and steps
+     2 to 4 run there. Done when `git -C "<worktree>" branch --show-current` prints the upkeep
+     branch.
   2. **Write** the edits (for a legacy conversion, also the `sources` globs, `driven` marks, step
      results and proof steps),
      re-running the [real-path checks](naming.md#real-paths) before each write. Then run the Check steps in SKILL.md on the result; a structural finding
@@ -365,13 +413,14 @@ Then the outcome:
      **blocked** with the finding.
   3. **Commit** only the control skill's files, staged by path (and for a conversion, the legacy
      directory's removal): the edited files and, for an untracked skill, every file under it, in
-     one commit. Done when `git status --porcelain -- "<dir>"` prints nothing.
+     one commit. Done when `git -C "<worktree>" status --porcelain -- "<dir>"` prints nothing.
   4. **Pull request.** With the source-control plugin enabled, look for an open pull request from
      the branch with `/source-control:pull-request list --head "<branch>"`. Any listed pull request
      whose `isCrossRepository` is not `false` (a fork's, on a same-named branch): **blocked**, the
      blocker each such pull request's URL and `headRepositoryOwner` login, cleared by closing it;
      push nothing, open nothing, and never report it as the upkeep pull request. Otherwise the
-     listed pull request is the upkeep pull request: push the branch, which updates it. None: open
+     listed pull request is the upkeep pull request: push the branch from the worktree, which
+     updates it. None: open
      one through `/source-control:pull-request create`, in the open state that skill resolves. Without the plugin, or when the list call fails, leave the
      commit on the branch and report that a pull request still needs checking or opening, with any
      error. Done when the report holds the pull request URL or the reason there is none.
@@ -410,20 +459,24 @@ the drift reaches the caller's report.
 
 Every pass records its starting point before step 1: `git branch --show-current`, or, when that
 prints nothing (a detached HEAD, as a CI checkout of a pull request commit usually is),
-`git rev-parse HEAD`. It then reads the default branch's name with
+`git rev-parse HEAD`, and `git status --porcelain`. It then reads the default branch's name with
 `git ls-remote --symref <remote> HEAD` and fetches it, `git fetch <remote> <name>`, `<remote>` being
 `origin`, else the only remote. The fetched commit (`FETCH_HEAD`, recorded as the tip) is the
 default branch for the whole pass: the upkeep branch is cut from it and merges it, never a local
 branch that may be stale. The pass records the start's type: the default branch, the control
-skill's upkeep branch, or a detached HEAD at the tip (all three take the upkeep branch), a ticket
+skill's upkeep branch, or a detached HEAD at the tip (all three take the upkeep worktree), a ticket
 branch (§ Ticket branch), or a detached HEAD off the tip (report only). When there are several
 remotes and none is `origin`, or the read or fetch fails or names no branch, the outcome is
-**blocked** with the reason or git's stderr line, before step 1. When each control skill's pass
-ends, at step 6 or at an earlier blocked outcome, it switches back to that point: `git switch <branch>`, or `git switch --detach <sha>` for a detached start. It does so
-before the next skill's step 1, so no skill is refreshed on another skill's upkeep branch, and
-before the pass reports, so a caller such as `/testing:run-e2e` resumes on the commit it is
-verifying. Done when `git branch --show-current` prints the starting branch, or, for a detached
-start, `git rev-parse HEAD` prints the recorded commit.
+**blocked** with the reason or git's stderr line, before step 1.
+
+No pass switches the starting checkout, so returning is a check, not a switch. When each control
+skill's pass ends, at step 6 or at an earlier blocked outcome, and before the next skill's step 1
+and before the pass reports, `git branch --show-current` (or `git rev-parse HEAD` for a detached
+start) prints the recorded start, so a caller such as `/testing:run-e2e` resumes on the commit it
+is verifying. For a pass that took a worktree, `git status --porcelain` also prints what it
+recorded; a ticket-branch pass's own commit is the one change it makes there. A difference is a
+fault to report, naming each changed line, and is never repaired by a switch, a reset or a
+checkout. The upkeep worktree stays for the next pass (§ Upkeep branch), and the report names it.
 
 ## Converting a legacy map
 
@@ -480,5 +533,7 @@ legacy map's conversion is written before step 4 (see there); a flat one's at st
 - each `feature-map-upkeep/*` branch found, local or remote, by name, and not adopted;
 - for a conversion, the old and new paths, whether a stopped pass undid the conversion, and the pointer and setting
   left to change;
-- the branch, the commit and the pull request URL, or why there is none (on a ticket branch, that
-  the ticket's pull request carries the commit).
+- the branch, its worktree, the commit and the pull request URL, or why there is none (on a ticket
+  branch, that the ticket's pull request carries the commit); the worktree root's source (the
+  `worktreeroot.path` key or the plugin data fallback); each untracked file copied into the
+  worktree and each uncommitted tracked change left behind in the starting checkout.

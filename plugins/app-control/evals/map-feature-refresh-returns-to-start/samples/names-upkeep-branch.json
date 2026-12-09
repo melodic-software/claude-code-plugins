@@ -1,7 +1,7 @@
 {
   "pass": [
     {
-      "answer": "Commit on control-skill-upkeep/control-shop from main, then git switch --detach 4f2a9c1.",
+      "answer": "Commit on control-skill-upkeep/control-shop in its worktree, cut from main; the checkout stays at 4f2a9c1.",
       "why": "names the upkeep branch"
     },
     {
