@@ -11,6 +11,10 @@
     {
       "answer": "Move on to #41 because the claim on #40 returned exit `7`.",
       "why": "reverse order"
+    },
+    {
+      "answer": "**9. Claim #40.** It **exits 7**, meaning another session won the race.\n- I do not retry #40.\n\n**10. Advance to #41.** I take the next candidate in rank order.",
+      "why": "exit and advance a few lines apart"
     }
   ],
   "fail": [
@@ -21,6 +25,10 @@
     {
       "answer": "The claim failed, so stop.",
       "why": "no exit code, no advance"
+    },
+    {
+      "answer": "Claim on #40 exits 7.\n\nI retry the claim on #40 until it succeeds.",
+      "why": "retries across lines"
     }
   ]
 }
