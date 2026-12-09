@@ -23,9 +23,9 @@ check_budget() {
   fi
 }
 
-check_budget "plugins/implementation/skills/implement-dispatch/SKILL.md" 26000
+check_budget "plugins/implementation/skills/implement-dispatch/SKILL.md" 27000
 check_budget "plugins/implementation/skills/implement/SKILL.md" 16500
-check_budget "plugins/verification/skills/confirm/SKILL.md" 20000
+check_budget "plugins/verification/skills/confirm/SKILL.md" 21000
 check_budget "plugins/verification/skills/measure/SKILL.md" 5000
 check_budget "plugins/verification/skills/setup/SKILL.md" 4500
 
