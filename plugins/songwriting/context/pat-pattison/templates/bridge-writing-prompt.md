@@ -67,10 +67,10 @@ is a starting point.
 Contrast all three of Pat's structural axes against the verses and chorus:
 
 - **Line length**: verses 4-stress → bridge 5-stress (slowdown) or 3-stress (speedup)
-- **Line count**: different number of lines per system
+- **Line count**: a different number of lines than the verse and chorus
 - **Rhyme scheme**: verses xaxa → bridge aabb (tighter), or verses tight → loose
 
-Then pick 2-3 additional axes:
+Then add up to 2-3 more axes if the angle calls for them:
 
 - **Rhyme type**: verses perfect → bridge consonance (less closure)
 - **Tempo/rhythm**: verses duple → bridge triple, or steady → syncopated
@@ -78,7 +78,7 @@ Then pick 2-3 additional axes:
 - **Tense**: verses present → bridge past or future
 - **Tone-of-voice**: verses controlled → bridge raw (or vice versa)
 
-Pick 2-3 of these five, not all of them. Stacking every axis on top of
+Pick at most 2-3 of these five, not all of them. Stacking every axis on top of
 Pat's three overshoots into chaos. (A synthesis heuristic, not Pat's rule.)
 
 Which additional axes match the perspective shift?
@@ -100,7 +100,8 @@ will recycle verse vocabulary.
 The bridge's lines are written by `/songwriting:co-write` line-brainstorm,
 not here. Hand it the missing angle (Step 2), the contrast axes chosen
 (Step 4) and the object-write material (Step 5), and say that the bridge
-must not reuse the verses' line length, line count or rhyme scheme. If the
+must not reuse the verse's or chorus's line length, line count or rhyme
+scheme, and must carry any additional axes chosen in Step 4. If the
 returned draft looks like a verse, re-examine whether the contrast axes
 actually contrast.
 
@@ -125,7 +126,7 @@ items:
 
 - Bridge serves at least one *Essential Guide to Lyric Form and Structure* (1991), Chapter 6 function?
 - Differs from verse and chorus in rhyme scheme, line count and line length, and says something different?
-- Contrasts on 2-3 additional axes beyond those three (not all five)?
+- Adds no more than 2-3 axes beyond those three (not all five)?
 - Bridge → next section feels like arrival?
 - Sing-check passed?
 
