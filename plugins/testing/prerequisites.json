@@ -5,14 +5,14 @@
       "kind": "runtime",
       "need": "required",
       "for": [
-        "plugin"
+        "skill:check-visual-parity"
       ],
       "detect": {
         "any": [
           "node"
         ]
       },
-      "degrade": "Without node, the testing hooks cannot launch, so they do nothing.",
+      "degrade": "Without node, /testing:check-visual-parity cannot compare screenshots, so compare stops and counts nothing.",
       "install": {
         "docs": "https://nodejs.org/en/download"
       }
@@ -22,14 +22,15 @@
       "kind": "cli",
       "need": "required",
       "for": [
-        "hook:test-weaken.sh"
+        "skill:audit",
+        "skill:run-e2e"
       ],
       "detect": {
         "any": [
           "jq"
         ]
       },
-      "degrade": "Without jq, the testing hooks skip their work.",
+      "degrade": "Without jq, the /testing:audit judge pass and the /testing:run-e2e map pass comparison cannot run.",
       "install": {
         "docs": "https://jqlang.org/download/"
       }

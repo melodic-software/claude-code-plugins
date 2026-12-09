@@ -686,11 +686,9 @@ plugins/speech/scripts/test_assets.py 1
 plugins/speech/scripts/test_elevenlabs.py 1
 plugins/speech/scripts/test_narrate.py 1
 plugins/speech/scripts/test_speech_pydeps.py 6
-plugins/testing/hooks/test-scan.test.sh 11
+plugins/testing/hooks/judge-lib.test.sh 1
 plugins/testing-hooks/hooks/test-weaken.test.sh 6
 plugins/testing-hooks/scripts/gen-hook-filters.test.sh 1
-plugins/testing/hooks/test-weaken.test.sh 6
-plugins/testing/scripts/gen-hook-filters.test.sh 1
 plugins/testing/scripts/resolve-config.test.sh 3
 plugins/testing/skills/audit/evals/judge-calibration/metrics.test.sh 6
 plugins/testing/skills/audit/scripts/cant-fail-scan.test.sh 200

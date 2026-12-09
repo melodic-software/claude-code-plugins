@@ -61,8 +61,6 @@ EOF
 chmod +x "$TMP/bin/claude"
 export PATH="$TMP/bin:$PATH"
 export CLAUDE_PLUGIN_DATA="$TMP/data" CLAUDE_PROJECT_DIR="$REPO" HOME="$TMP/home"
-export TEST_SCAN_SKIP_ROOT="$TMP/judge-skip-root"
-export CLAUDE_PLUGIN_OPTION_TEST_GUARDS_ENABLED=true
 export TEST_JUDGE_DEBOUNCE=0 TEST_JUDGE_CMD="$TMP/judge-stub.sh" STUB_DIR="$TMP/stub"
 export TEST_JUDGE_REUSE=0
 DATA="$TMP/data"
@@ -187,12 +185,6 @@ blocks() {
     out="$(jq -c --arg n "$n" --argjson o "$o" --argjson s "$s" --argjson e "$e" '. + [{name: $n, ordinal: $o, start: $s, end: $e}]' <<<"$out")"
   done
   printf '%s' "$out"
-}
-
-payload() {
-  MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' jq -cn --arg s "$1" --arg u "$2" --arg f "$3" --arg t "$TDIR/$1.jsonl" --arg c "$REPO" --argjson x "${4:-{\}}" \
-    '{hook_event_name: "PostToolUse", tool_name: "Edit", session_id: $s, tool_use_id: $u, transcript_path: $t,
-      cwd: $c, tool_input: {file_path: $f}, stop_hook_active: false} + $x'
 }
 
 verdict_files() { find "$DATA/verdicts/$PKEY/$1" -name '*.json' 2>/dev/null; }

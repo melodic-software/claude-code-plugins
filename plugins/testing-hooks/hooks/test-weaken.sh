@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# GENERATED from plugins/testing/hooks/test-weaken.sh by scripts/sync-shared-copies.sh. Do not edit this copy:
-# edit the canonical source, then rerun the script.
 set -uo pipefail
 
 [[ "${CLAUDE_PLUGIN_OPTION_TEST_GUARDS_ENABLED:-false}" == "true" ]] || exit 0

@@ -9,7 +9,7 @@ disable-model-invocation: true
 
 ## Purpose
 
-`/testing:audit` and the opt-in `test-weaken` hook find tests by the shipped adapters' filename globs
+`/testing:audit` and the opt-in `test-weaken` hook (in the `testing-hooks` plugin) find tests by the shipped adapters' filename globs
 and judge them by the shipped rule levels. This skill shows what a repository changed about that
 through the testing config, and writes it. `check` changes nothing; `apply` runs `check`,
 asks, writes, and runs `check` again. No argument means `check`.
@@ -49,7 +49,7 @@ rules:
   test-weaken-block: error       # test-weaken hook: deny an added skip or a removed test
 ```
 
-The opt-in `test-weaken` hook runs before a Write or Edit to a test file and names what it removes:
+The opt-in `test-weaken` hook, shipped by the `testing-hooks` plugin, runs before a Write or Edit to a test file and names what it removes:
 test blocks, assertions, a changed expected value, or an added skip. By default it only tells the
 agent. With `test-weaken-block: error`, an added skip or a removed test block is
 denied until the edit carries a `test-change: <reason>` comment; removed assertions and changed
@@ -131,11 +131,6 @@ It exits 0 with no finding, 1 when a test-lint rule is missing, 2 when a layer d
 4. **hook-entry**: a `none:` line saying test-quality findings come from `/testing:audit`, not a
    per-edit hook, then, when a consumer glob matches no shipped `test-weaken` row, a line naming
    those globs: the audit scans them, `test-weaken` skips them. No settings entry is printed.
-
-Then probe the hook launcher, which the script does not: run `command -v node` via Bash and report
-`node` as a FAIL row when it is absent. Every hook row launches through `node hooks/exec-bash.mjs`,
-so a missing `node` is a hook launch error, not a skip notice, and a hook cannot report its own
-missing launcher.
 
 ## `apply`
 

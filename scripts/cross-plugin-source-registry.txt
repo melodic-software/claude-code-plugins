@@ -1178,14 +1178,6 @@ lib/ratchet.py -> plugins/performance/scripts/ratchet.py plugins/toolchain/skill
 # duplication audit: the root canonical and the copies.
 lib/yaml_subset.py -> plugins/code-metrics/scripts/yaml_subset.py plugins/planning/surface/yaml_subset.py plugins/disk-hygiene/lib/yaml_subset.py
 
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/rewrite-guard.sh.
-hooks/rewrite-guard.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/hook-lifecycle.sh.
-hooks/hook-lifecycle.sh
-
 # Dedicated check: scripts/sync-shared-copies.sh --check.
 # Cluster line for the duplication audit: the root canonical and the copies.
 lib/hook-lifecycle.sh -> plugins/*/hooks/hook-lifecycle.sh
@@ -1242,7 +1234,3 @@ plugins/testing/skills/audit/adapters/pwsh-pester.yaml -> plugins/testing-hooks/
 plugins/testing/skills/audit/adapters/py-pytest.yaml -> plugins/testing-hooks/skills/audit/adapters/py-pytest.yaml
 # Dedicated check: scripts/sync-shared-copies.sh --check.
 plugins/testing/skills/audit/adapters/py-unittest.yaml -> plugins/testing-hooks/skills/audit/adapters/py-unittest.yaml
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-plugins/testing/hooks/test-weaken.sh -> plugins/testing-hooks/hooks/test-weaken.sh
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-plugins/testing/hooks/hooks.json -> plugins/testing-hooks/hooks/hooks.json

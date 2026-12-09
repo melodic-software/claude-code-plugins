@@ -35,10 +35,6 @@
   "stdin_read_timeout": {
     "title": "Stdin read timeout (seconds)"
   },
-  "test_guards_enabled": {
-    "title": "Test guard hooks",
-    "description": "Adds an advisory note when an edit removes tests or assertions, adds a skip or changes an expected value, and, only with rules test-weaken-block: error, denies an added skip or removed test block that adds no test-change: marker; it never asks, and is off by default."
-  },
   "time_units": {
     "title": "Time units in estimates"
   },
