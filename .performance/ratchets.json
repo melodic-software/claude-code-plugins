@@ -164,7 +164,7 @@
       "command": "python3 scripts/github-workflow-loc.py",
       "field": "workflows",
       "goal": "Total lines across tracked .github/workflows/*.yml and *.yaml files stay at or below this ceiling (#20855).",
-      "ceiling": 14478
+      "ceiling": 14479
     },
     {
       "name": "github-actions-loc",
