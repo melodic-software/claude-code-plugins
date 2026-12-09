@@ -68,6 +68,15 @@ config, those actions write it directly once rerun with `--yes`, keeping the rep
 plugin's data directory and with it the server copy every registration names; uninstall with
 `--keep-data` to keep it. `check` fails a registration whose server is missing.
 
+A plugin update does not refresh the server copy; `init --yes` does, on each OS that runs the
+registration. At start, a server running the data directory's copy reads the installed plugin
+version from `installed_plugins.json` (the user-scope record, else a lone record). When the two
+differ it writes one stderr line, `event=server-copy-<state>`, and `describe_environments` adds
+`serverCopy`: `state` (`older`, `newer`, `other-version`, `no-version`, or `rolled-back` when
+`server.previous` holds the plugin version), `running`, `plugin`, and `next`, the command that
+refreshes the copy (for a rollback, how to return to the plugin version). Matching versions add
+nothing.
+
 Optional per-environment gate: every data tool takes an `environment` argument, so a consumer
 [PreToolUse hook](https://code.claude.com/docs/en/hooks#pretooluse) with the matcher
 `mcp__sql-server__.*` can read `tool_input.environment` and answer `ask` or `deny` for the
@@ -97,7 +106,7 @@ config reload included; only a valid `--no-approval` changes the `_meta` of `wri
 
 | Tool | Arguments | Returns |
 | --- | --- | --- |
-| `describe_environments` | none | Each allowed environment's database names and patterns, default database, read mode, `local`, whether reads go through the reject list, write and script modes, and the limits in force; and the `fingerprint` of the config in force |
+| `describe_environments` | none | Each allowed environment's database names and patterns, default database, read mode, `local`, whether reads go through the reject list, write and script modes, and the limits in force; the `fingerprint` of the config in force; and `serverCopy` when the server copy it runs differs from the installed plugin |
 | `query` | `sql` (one `SELECT`, optionally led by `WITH`), `environment`, `database` | The rows |
 | `list_databases` | `environment` | `databases`: the names on the environment's server its allow-list admits, sorted; `complete`, false with a `reason` when the server may hold more: the row cap stopped the list; off Azure SQL Database, the login holds none of `ALTER ANY DATABASE`, `VIEW ANY DATABASE` or `CREATE DATABASE` in `master`; on Azure SQL Database, where it reads `master`, the login cannot sign in to `master`. A list read from `master` on Azure SQL Database counts as complete: there `sys.databases` holds every database on the server ([Remarks](https://learn.microsoft.com/en-us/sql/relational-databases/system-catalog-views/sys-databases-transact-sql#remarks)), and the `public` role's default `VIEW ANY DATABASE` shows them to every login ([Permissions](https://learn.microsoft.com/en-us/sql/relational-databases/system-catalog-views/sys-databases-transact-sql#permissions)). The plugin does not check that permission there, so a login without it, or an offline database a low-privileged login cannot see, still reads as complete. It runs in the default database, so an environment without one refuses it |
 | `list_objects` | `environment`, `database`, `schema`, `schemas` (1 to 50 names, plus `schema` when given; duplicates dropped) | Schemas, tables and views, in the named schemas when either is given |

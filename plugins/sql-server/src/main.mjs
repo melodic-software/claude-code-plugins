@@ -9,6 +9,7 @@ import { createFileConfigSource, parseConfigBytes, projectDirOf, projectInsideRo
 import { createTediousDriver, tediousDriver } from './adapters/driver/tedious.mjs';
 import { createEntraDefaultIdentity } from './adapters/identity/entra-default.mjs';
 import { createSqlLoginIdentity } from './adapters/identity/sql-login.mjs';
+import { serverCopyNotice } from './adapters/plugin/server-copy.mjs';
 import { createSecretCache } from './adapters/secret/cache.mjs';
 import { allowedEnvTag, createCommandSecretProvider } from './adapters/secret/command.mjs';
 import { createEnvSecretProvider } from './adapters/secret/env.mjs';
@@ -277,6 +278,7 @@ export function createTediousExecutor(
  * @param {{ protectDirectory: (dir: string) => Promise<void>, protectFile: (file: string) => Promise<void> }} [options.ownerOnly]
  *   Makes the audit and stats sinks' own subdirectory and each new file in it owner-only; on Windows the ACL helper when
  *   omitted, elsewhere nothing beyond the 0700 and 0600 modes they are created with.
+ * @param {string} [options.copyRoot] The root this server runs from, checked against the installed plugin when it is the data dir's live copy.
  */
 export async function main({
   argv = process.argv.slice(2),
@@ -291,6 +293,7 @@ export async function main({
   stderr = process.stderr,
   projectDir = projectDirOf(env),
   ownerOnly,
+  copyRoot = fileURLToPath(new URL('../', import.meta.url)),
 } = {}) {
   /** The Windows ACL helper, made on the first file a sink protects, so a start that writes no file needs no SystemRoot. */
   let acl = ownerOnly;
@@ -403,6 +406,8 @@ export async function main({
   if (initial.failure !== undefined) writeLine(`sql-server: ${initial.failure}`);
   const scanned = reportUnresolved(startConfig === undefined ? undefined : auditFor(startConfig), writeLine);
   const toolRegistry = registryFor(launch, startConfig, writeLine);
+  const serverCopy = serverCopyNotice({ dataDir, copyRoot, runningVersion: version, configPath: launch.configPath });
+  if (serverCopy !== undefined) writeLine(formatEvent({ event: `server-copy-${serverCopy.state}`, running: serverCopy.running, plugin: serverCopy.plugin, next: serverCopy.next }));
   const skills = loadSkillCatalog(fileURLToPath(new URL('../skills/', import.meta.url)), { log: writeLine });
   const server = createMcpServer({
     registry: toolRegistry,
@@ -413,6 +418,7 @@ export async function main({
     skills,
     stats: { record: (fields) => stats?.record(fields) },
     fence: (roots) => projectInsideRoots(projectDir, roots),
+    serverCopy,
   });
   try {
     await serveStdio(server, { input, output, redact: redactor.redact, redactValues: redactor.redactValues });
