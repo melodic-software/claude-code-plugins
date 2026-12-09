@@ -26,9 +26,16 @@ prompt=${prompt//HEAD_SHA/$HEAD_SHA}
 prompt=${prompt//DIFF_TARGET/$DIFF_TARGET}
 prompt=${prompt//EXECUTED_FILE/mutation-data/executed.json}
 if [[ $stage == triage ]]; then
+  [[ $prompt == *VERIFICATION_LINE* ]] || {
+    echo "::error::triage.prompt.md has no VERIFICATION_LINE placeholder"
+    exit 1
+  }
   level=$(bash .base/plugins/mutation-testing/lib/read-verification.sh --plugin mutation-testing \
     --skill audit --file docs/conventions/mutation-testing.yaml)
-  prompt=${prompt//VERIFICATION_LINE/${level%%$'\n'*}}
+  level=${level%%$'\n'*}
+  echo "$level"
+  [[ $level != *"team layer skipped"* ]] || echo "::warning::the verification level fell back to light: $level"
+  prompt=${prompt//VERIFICATION_LINE/"$level"}
 fi
 printf '%s\n' "$prompt" >"$PROMPT_FILE"
 jq -c 'walk(if type == "object" then del(.pattern, .minimum, .maximum) else . end)' \
