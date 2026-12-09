@@ -3,6 +3,12 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.7.5] - 2026-12-09
+
+### Fixed
+
+- The interview round check's `undefined=` fix hint now points at `check-round-codes.sh --help` "ledger terms", which lists the definition shapes that count, so an agent no longer reads the script's source to learn them.
+
 ## [8.7.4] - 2026-12-09
 
 ### Fixed
