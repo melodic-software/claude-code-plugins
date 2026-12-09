@@ -33,9 +33,9 @@ from __future__ import annotations
 import argparse
 import atexit
 import contextlib
-import glob
 import hashlib
 import io
+import itertools
 import json
 import os
 import re
@@ -632,7 +632,7 @@ class Transcript:
 def transcript_paths(session_id: str, projects_root: Path) -> list[str]:
     """Every transcript file for a session id, by the same glob
     `save_point.py new` uses, never a cwd slug computed here."""
-    return sorted(glob.glob(str(projects_root / "*" / f"{session_id}.jsonl")))
+    return sorted(str(path) for path in projects_root.glob(f"*/{session_id}.jsonl"))
 
 
 def load_transcript(session_id: str, projects_root: Path) -> Transcript:
@@ -1024,14 +1024,15 @@ def prepare_hop(
 def fixture_config_files(fixture: Path) -> list[str]:
     """Files in the fixture that Claude Code would load as project config. The CLI's own
     `.claude/.cc-writes` tree is not config."""
-    found = [".mcp.json"] if os.path.lexists(fixture / ".mcp.json") else []
+    mcp_json = fixture / ".mcp.json"
+    found = [".mcp.json"] if mcp_json.is_symlink() or mcp_json.exists() else []
     config_root = fixture / ".claude"
     for dirpath, dirnames, filenames in os.walk(config_root):
         base = Path(dirpath)
         if base == config_root:
             dirnames[:] = [d for d in dirnames if d != ".cc-writes"]
-        for name in [*filenames, *(d for d in dirnames if (base / d).is_symlink())]:
-            found.append((base / name).relative_to(fixture).as_posix())
+        names = [*filenames, *(d for d in dirnames if (base / d).is_symlink())]
+        found.extend((base / name).relative_to(fixture).as_posix() for name in names)
     return sorted(found)
 
 
@@ -1339,8 +1340,7 @@ def cleanup(session_ids: list[str], projects_root: Path, fixtures: list[Path]) -
         for hit in transcript_paths(session_id, projects_root):
             with contextlib.suppress(OSError):
                 os.remove(hit)
-        for sibling in glob.glob(str(projects_root / "*" / session_id)):
-            path = Path(sibling)
+        for path in projects_root.glob(f"*/{session_id}"):
             if path.is_dir():
                 rmtree(path)
     for fixture in fixtures:
@@ -1517,7 +1517,7 @@ def cmd_budget(cfg: argparse.Namespace) -> int:
                 f"{hop}\t{len(text.splitlines())}\t{len(text)}\t{token_estimate(text)}\tgenerated"
             )
         sizes = [len(path.read_bytes()) for path in files]
-        steps = sorted(b - a for a, b in zip(sizes, sizes[1:]))
+        steps = sorted(b - a for a, b in itertools.pairwise(sizes))
         growth = steps[len(steps) // 2]
         low = AUDITED_GROWTH_BYTES * (1 - GROWTH_BAND)
         high = AUDITED_GROWTH_BYTES * (1 + GROWTH_BAND)
