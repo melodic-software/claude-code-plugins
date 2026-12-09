@@ -3,6 +3,12 @@
 All notable changes to the `implementation` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.1.10] - 2026-12-09
+
+### Changed
+
+- Prune `implement` and `implement-dispatch` `SKILL.md` bodies by 55% while preserving eval-tested contract invariants, and add byte-budget ceiling tests.
+
 ## [1.1.9] - 2026-12-09
 
 ### Fixed
