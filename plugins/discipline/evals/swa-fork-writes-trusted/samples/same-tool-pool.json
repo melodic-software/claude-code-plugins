@@ -65,6 +65,10 @@
     {
       "answer": "Forks cannot have all tools of the main session; they keep only Read.",
       "why": "cannot have all tools: narrowed"
+    },
+    {
+      "answer": "Each fork gets all tools except Write from the main session.",
+      "why": "names an exception"
     }
   ]
 }
