@@ -45,19 +45,11 @@ test("a dismissed.jsonl entry whose issue_ref names a counted closed item is cou
   assert.deepEqual([row.dismissed, row.total, row.demoted], [2, 10, true], "1 closed dismissal + 1 interactive = 2 of 9 + 1 = 10 decisions, 20%");
 });
 
-test("two dismissed.jsonl lines carrying the same issue_ref count as one dismissal, with a warning that the ref matched no closed item", () => {
-  const entry = { producer: "ci-health", dimension: "ci", issue_ref: "#40" };
-  const result = tallyBreaker({ percent: 15, closedItems: [], dismissedEntries: [entry, { ...entry }] });
-  const row = only(result);
-  assert.deepEqual([row.dismissed, row.total], [1, 1]);
-  assert.equal(result.warnings.length, 1);
-  assert.match(result.warnings[0], /"#40" matches no closed item/);
-});
-
-test("an issue_ref written in another form than the closed item's ref is not deduplicated, and the mismatch is warned", () => {
-  const result = tallyBreaker({ percent: 15, closedItems: closed(1, { dismissed: 1 }), dismissedEntries: [{ producer: "hotspots", dimension: "code-health", issue_ref: "acme/app#1" }] });
-  assert.deepEqual([only(result).dismissed, only(result).total], [2, 2]);
-  assert.match(result.warnings[0], /acme\/app#1/);
+test("a dismissed.jsonl entry with an issue_ref takes its outcome from the closed item: an unmatched ref is warned once and never counted, while an entry without one counts", () => {
+  const entry = { producer: "hotspots", dimension: "code-health", issue_ref: "acme/app#1" };
+  const result = tallyBreaker({ percent: 15, closedItems: closed(1), dismissedEntries: [entry, { ...entry }, { producer: "hotspots", dimension: "code-health", source: "operator" }] });
+  assert.deepEqual([only(result).dismissed, only(result).total], [1, 2], "closed #1 accepted plus one interactive dismissal; the acme/app#1 lines add nothing");
+  assert.deepEqual(result.warnings, ['dismissed.jsonl issue_ref "acme/app#1" matches no closed item\'s ref, so it is not counted']);
 });
 
 test("entries missing producer or dimension, and closed items without the marker, are never attributed to a signal", () => {

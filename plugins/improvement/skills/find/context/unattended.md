@@ -338,9 +338,11 @@ entries, improves the producer, or tunes `find_dismissal_breaker_percent`.
 
 `node <plugin-root>/skills/find/scripts/dismissal-breaker.mjs` computes this tally; run it before
 filing-flow step 5. Pipe it one JSON request with `percent` (the resolved
-`find_dismissal_breaker_percent`, a JSON integer), `closedItems` (each closed filed item as
-`{ "ref", "body", "dismissed" }`, `dismissed` true when it closed as won't-fix/not-planned, `ref` in
-the same form `dismissed.jsonl` records as `issue_ref`) and `dismissedJsonl` (the text of
+`find_dismissal_breaker_percent`, a JSON integer), `closedItems` (every closed item under the
+source labels, paged past the tracker's default list limit, each as `{ "ref", "body", "dismissed" }`,
+`dismissed` true when it closed as won't-fix/not-planned, `ref` in the same form `dismissed.jsonl`
+records as `issue_ref`; a `dismissed.jsonl` entry whose `issue_ref` matches no `ref` is not counted
+and comes back as a warning) and `dismissedJsonl` (the text of
 `dismissed.jsonl`, or `""` when it does not exist). Each `demoted` entry names a signal to hold back
 from filing and carries its `breaker:` line in `notice`; every `warnings` entry goes in the run
 report. A command that exits non-zero or prints no JSON result leaves the breaker unevaluated: file

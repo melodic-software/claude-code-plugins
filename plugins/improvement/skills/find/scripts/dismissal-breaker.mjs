@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 
 export const MIN_DECISIONS = 10;
 
-const MARKER = /<!--\s*improvement-signal:\s*producer=(\S+)\s+dimension=(\S+)\s*-->/;
+const MARKER = /<!--\s*improvement-signal:\s*producer=([\w:.-]+)\s+dimension=([\w:.-]+)\s*-->/;
 
 export function signalMarker(body) {
   const match = typeof body === "string" ? MARKER.exec(body) : null;
@@ -30,6 +30,7 @@ export function tallyBreaker({ percent, closedItems, dismissedEntries }) {
   };
   const countedRefs = new Set();
   const warnings = [];
+  const warnedRefs = new Set();
   for (const item of closedItems) {
     if (!item || !isText(item.ref) || typeof item.dismissed !== "boolean") throw new Error("each closed item needs a ref and a dismissed true or false");
     const marker = signalMarker(item.body);
@@ -45,9 +46,11 @@ export function tallyBreaker({ percent, closedItems, dismissedEntries }) {
     if (!line || !isText(line.producer) || !isText(line.dimension)) continue;
     if (isText(line.issue_ref)) {
       const ref = line.issue_ref.trim();
-      if (countedRefs.has(ref)) continue;
-      countedRefs.add(ref);
-      warnings.push(`dismissed.jsonl issue_ref ${JSON.stringify(ref)} matches no closed item's ref, so it counts as its own dismissal`);
+      if (!countedRefs.has(ref) && !warnedRefs.has(ref)) {
+        warnedRefs.add(ref);
+        warnings.push(`dismissed.jsonl issue_ref ${JSON.stringify(ref)} matches no closed item's ref, so it is not counted`);
+      }
+      continue;
     }
     const entry = signal(line.producer, line.dimension);
     entry.total += 1;
