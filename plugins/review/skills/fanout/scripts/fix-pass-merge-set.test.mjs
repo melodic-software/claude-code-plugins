@@ -6,6 +6,8 @@ import { dirname, join } from "node:path";
 import { after, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { buildMergeSet, cells, strictlyOlder } from "./fix-pass-merge-set.mjs";
+process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
+process.env.GIT_CONFIG_NOSYSTEM = "1";
 
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), "fix-pass-merge-set.mjs");
 const TMP = mkdtempSync(join(tmpdir(), "fix-pass-merge-set-"));
@@ -228,7 +230,7 @@ describe("review hardening", () => {
       "badhead.md": "---\ntype: review-findings\nbranch: feat/x\n---\n\n## Findings\n\n| Where | What |\n|---|---|\n| a:1 | x |\n",
     });
     const r = buildMergeSet(d, "feat/x");
-    assert.deepEqual([r.set.map((f) => f.name), r.unadmitted.map((f) => f.name).sort()], [["ok.md"], ["badhead.md", "none.md"]]);
+    assert.deepEqual([r.set.map((f) => f.name), r.unadmitted.map((f) => f.name)], [["ok.md"], ["badhead.md", "none.md"]]);
   });
 
   test("a Dismissed line naming no row, or not in the rank-Location shape, surfaces as unmatched", () => {
@@ -276,6 +278,30 @@ describe("review hardening", () => {
   test("fractions of any length compare as instants, so an equal instant is never older", () => {
     assert.equal(strictlyOlder("2026-08-15T04:45:01.1000000000000000000Z", "2026-08-15T04:45:01.1Z"), false);
     assert.equal(strictlyOlder("2026-08-15T04:45:01.1Z", "2026-08-15T04:45:01.1000000000000000000Z"), false);
+  });
+});
+
+describe("second review hardening", () => {
+  test("a Dismissed line matches a column-padded Location cell", () => {
+    const d = dir({ "1.md": findings({ rows: [["1", "IMPORTANT", "high", "src/a.ts:42   ", "s", "f1", "x"]], extra: "\n## Dismissed\n\n- 1, src/a.ts:42: refuted\n" }) });
+    assert.equal(buildMergeSet(d, "feat/x").rows[0].dismissed, true);
+  });
+
+  test("--checkout resolves the branch from git instead of taking it as an argument", () => {
+    const repo = join(TMP, `repo${n++}`);
+    mkdirSync(repo);
+    const git = (...args) => spawnSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", ...args], { encoding: "utf8" });
+    git("init", "-q", "-b", "feat/x");
+    git("commit", "-q", "--allow-empty", "-m", "base");
+    const d = dir({ "f.md": SAMPLE });
+    const out = spawnSync(process.execPath, [SCRIPT, "--dir", d, "--checkout", repo], { encoding: "utf8" });
+    assert.equal(out.status, 0, out.stderr);
+    assert.deepEqual([JSON.parse(out.stdout).branch, JSON.parse(out.stdout).set.length], ["feat/x", 1]);
+  });
+
+  test("giving both --checkout and --branch is a usage error", () => {
+    const out = spawnSync(process.execPath, [SCRIPT, "--dir", TMP, "--branch", "x", "--checkout", TMP], { encoding: "utf8" });
+    assert.equal(out.status, 2);
   });
 });
 

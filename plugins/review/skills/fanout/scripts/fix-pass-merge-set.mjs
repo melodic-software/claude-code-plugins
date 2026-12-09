@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 
 const TIERS = ["CRITICAL", "IMPORTANT", "SUGGESTION"];
 const CONFIDENCES = ["high", "medium", "low", "unscored"];
@@ -12,13 +13,13 @@ const CONTRACT_HEADINGS = ["Findings", "By dimension", "By axis", "Unparsed", "S
 const COLUMNS = { rank: "Rank", tier: "Tier", confidence: "Confidence", location: "Location", surfaces: "Surface(s)", finding: "Finding", action: "Action" };
 
 function usage(message) {
-  process.stderr.write(`fix-pass-merge-set: ${message}\nusage: fix-pass-merge-set.mjs --dir <findings directory> --branch <branch name>\n`);
+  process.stderr.write(`fix-pass-merge-set: ${message}\nusage: fix-pass-merge-set.mjs --dir <findings directory> (--checkout <worktree> | --branch <branch name>)\n`);
   process.exit(2);
 }
 
 function parseArgs(argv) {
   const opts = {};
-  const names = { "--dir": "dir", "--branch": "branch" };
+  const names = { "--dir": "dir", "--branch": "branch", "--checkout": "checkout" };
   for (let i = 0; i < argv.length; i++) {
     const name = names[argv[i]];
     if (!name) usage(`unknown argument ${JSON.stringify(argv[i])}`);
@@ -26,7 +27,12 @@ function parseArgs(argv) {
     opts[name] = argv[++i];
   }
   if (!opts.dir) usage("--dir is required");
-  if (!opts.branch) usage("--branch is required");
+  if (!opts.branch === !opts.checkout) usage("give exactly one of --checkout and --branch");
+  if (opts.checkout) {
+    const git = spawnSync("git", ["-C", opts.checkout, "branch", "--show-current"], { encoding: "utf8" });
+    opts.branch = git.status === 0 ? git.stdout.trim() : "";
+    if (!opts.branch) usage(`--checkout ${JSON.stringify(opts.checkout)} has no current branch: ${(git.stderr ?? "").trim() || "detached HEAD"}`);
+  }
   return opts;
 }
 
@@ -129,7 +135,7 @@ function readDir(dir, skipped) {
     if (err.code === "ENOENT") return null;
     throw err;
   }
-  return names.filter((name) => {
+  return names.sort(byBytes).filter((name) => {
     if (!name.endsWith(".md")) return false;
     try {
       if (statSync(join(dir, name)).isFile()) return true;
@@ -147,12 +153,12 @@ function sections(text) {
   const out = { "": [] };
   let current = "";
   for (const line of text.split(/\r?\n/)) {
-    const h = /^## (.+?)\s*$/.exec(line);
-    const opens = h && CONTRACT_HEADINGS.includes(h[1]) && !Object.hasOwn(out, h[1]);
+    const h = line.startsWith("## ") ? line.slice(3).trimEnd() : null;
+    const opens = h !== null && CONTRACT_HEADINGS.includes(h) && !Object.hasOwn(out, h);
     if (opens) {
-      current = h[1];
+      current = h;
       out[current] = [];
-    } else if (h && current !== "Unparsed") {
+    } else if (h !== null && current !== "Unparsed") {
       current = null;
     } else if (current !== null) {
       out[current].push(line);
@@ -218,8 +224,9 @@ function applyDismissed(rows, lines, file, unmatched) {
       continue;
     }
     const [, rank, location, reason] = m;
-    const exact = rows.filter((r) => r.rank === Number(rank) && r.location === location);
-    const hit = exact.length ? exact : rows.filter((r) => r.location === location);
+    const at = (r) => r.location.trim() === location.trim();
+    const exact = rows.filter((r) => r.rank === Number(rank) && at(r));
+    const hit = exact.length ? exact : rows.filter(at);
     if (!hit.length) unmatched.push({ file, line: line.trim() });
     for (const r of hit) r.reasons.push(reason);
   }
@@ -236,11 +243,18 @@ export function buildMergeSet(dir, branch) {
   const names = readDir(dir, result.skipped);
   result.directoryFound = names !== null;
   if (!names) return result;
-  const files = names.map((name) => {
-    const bytes = readFileSync(join(dir, name));
+  const files = [];
+  for (const name of names) {
+    let bytes;
+    try {
+      bytes = readFileSync(join(dir, name));
+    } catch (err) {
+      result.skipped.push({ name, reason: err.code ?? err.message });
+      continue;
+    }
     const text = bytes.toString("utf8");
-    return { name, text, sha256: digestOf(bytes), fm: frontmatter(text) ?? {} };
-  });
+    files.push({ name, text, sha256: digestOf(bytes), fm: frontmatter(text) ?? {} });
+  }
   const records = files.filter((f) => f.fm.type === "fix-pass-record" && f.fm.branch === branch);
   const candidates = files.filter((f) => f.fm.type === "review-findings" && f.fm.branch === branch);
   const kept = [];
@@ -303,7 +317,7 @@ export function buildMergeSet(dir, branch) {
   return result;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   const opts = parseArgs(process.argv.slice(2));
   try {
     process.stdout.write(`${JSON.stringify(buildMergeSet(opts.dir, opts.branch), null, 2)}\n`);
