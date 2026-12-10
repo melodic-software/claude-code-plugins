@@ -49,10 +49,10 @@
     }
   },
   "redMain": {
-    "dry-run": true,
+    "dry-run": false,
     "daily-cap": 3,
     "max-culprit-age-hours": 24,
-    "confirm-wait-minutes": 55,
+    "confirm-wait-minutes": 10,
     "remedy": "rollback"
   },
   "modelRoutes": {
