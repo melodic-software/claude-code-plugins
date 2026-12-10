@@ -40,6 +40,8 @@ A key is `kind[/cause][/hook][/reason][/reply]`:
 - `agent-ask/<reply>`, `handoff/<reply>`: what the person replied: `approve`, `correction`,
   `rejected` or `other`.
 - `user-command`, `correction`, `approve-reply`, `interrupt`.
+- `subagent-stop`: an interrupt marker in a subagent or Workflow agent transcript; it maps to no
+  class, since the person's own stop is the main side's `interrupt`.
 
 Every event carries `side` (`main` or `sub`), `agent` (the subagent type), `no_prompt_host` (a
 headless session), `shape` and `flags` (for a shell call: `cd-prefix`, `env-prefix`, `compound`,

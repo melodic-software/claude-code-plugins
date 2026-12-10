@@ -17,7 +17,9 @@ then each Workflow agent, and keeps one event per friction moment:
 - `handoff`: the agent handed a step to the person (a command to run, text to paste), with `reply`.
 - `user-command`: the person ran a `!` shell command.
 - `correction` and `approve-reply`: a short typed turn of that class that answered no detected ask.
-- `interrupt`: the person interrupted a turn.
+- `interrupt`: the person interrupted a main-transcript turn, or a `system` `agents_killed` record
+  stopped running agents.
+- `subagent-stop`: an interrupt marker inside a subagent or Workflow agent transcript.
 
 A Workflow agent's events carry side `sub` and `workflow`, its `wf_*` directory name.
 A `denied` or `prompt-approved` event carries the call's `tool_use_id`, and a session keeps one such
@@ -61,8 +63,8 @@ HANDOFF_RE = re.compile(
     r"\b((you('ll| will)? )?need to (run|paste|apply|approve|merge|click)|please (run|paste|apply|approve|merge|click)|"
     r"run (this|these|it|the (following|command|script)) yourself|your step\b|paste (this|it|the following) into|"
     r"(in|from) your (own )?(terminal|shell)|on your side|you('ll| will)? have to (run|do)|"
-    r"(?<!nothing )(?<!nothing is )(?<!nothing's )waiting on you|"
-    r"needs? your (approval|review|action))"
+    r"(?<!nothing )(?<!nothing is )(?<!nothing's )(?<!nothing else is )(?<!nothing new is )waiting on you|"
+    r"(?<!nothing )(?<!nothing else )needs? your (approval|review|action))"
     r"|`!\s?[\w./~-]",
     re.I,
 )
@@ -72,8 +74,11 @@ APPROVE_RE = re.compile(
     re.I,
 )
 POLL_RE = re.compile(
-    r"\bsleep\s+\d|\buntil\b.*\bdo\b|\bwhile\b.*\bdo\b|--watch\b|\bwatch\s", re.S
+    r"\bsleep\s+\d|\buntil\b.*\bdo\b|"
+    r"\bwhile\b(?!\s+(?:IFS=(?:'[^']*'|\"[^\"]*\"|\S*)\s+)?read\b).*\bdo\b|--watch\b|\bwatch\s",
+    re.S,
 )
+RECOMMEND_RE = re.compile(r"recom+e?n?d", re.I)
 CI_WAIT_RE = re.compile(
     r"\bgh\s+(run\s+watch|pr\s+checks\b.*--watch)|\bglab\s+ci\s+status\b.*--live", re.S
 )
@@ -277,6 +282,8 @@ class FrictionScan:
             self._assistant(record, ts)
         elif kind == "user":
             self._user(record, ts)
+        elif kind == "system" and record.get("subtype") == "agents_killed":
+            self._event("interrupt", ts)
         elif kind == "result":
             for denial in transcript_reader.permission_denials(record):
                 if denial["tool_use_id"] in self.denied_ids:
@@ -360,7 +367,7 @@ class FrictionScan:
         if text is None:
             return
         if transcript_reader.INTERRUPT_RE.match(text):
-            self._event("interrupt", ts)
+            self._event("interrupt" if self.side == "main" else "subagent-stop", ts)
             return
         if self.side != "main":
             return
@@ -377,13 +384,16 @@ class FrictionScan:
 
     def typed_turn(self, text: str, ts: float | None, correction: bool) -> None:
         """Called by session_record.py for each typed turn of the main transcript, with its correction flag."""
-        reply = (
-            "correction"
-            if correction
-            else "approve"
-            if len(text.split()) <= 60 and APPROVE_RE.search(text)
-            else "other"
+        words = text.split()
+        approve = (
+            len(words) <= 60
+            and APPROVE_RE.search(text)
+            and (
+                (len(words) <= 12 and not text.rstrip().endswith("?"))
+                or RECOMMEND_RE.search(text)
+            )
         )
+        reply = "correction" if correction else "approve" if approve else "other"
         asked = self.last_text
         self.last_text = None
         tail = asked[-ASK_TAIL_CHARS:] if asked else ""

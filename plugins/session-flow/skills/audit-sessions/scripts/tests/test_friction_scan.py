@@ -489,8 +489,69 @@ def test_a_reply_saying_nothing_is_waiting_on_you_is_not_a_handoff(text):
     assert reply_after(text) == []
 
 
-def test_a_reply_saying_a_step_is_waiting_on_you_is_a_handoff():
-    assert reply_after("The approval step is waiting on you.") == ["handoff"]
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Nothing else is waiting on you.",
+        "Nothing new is waiting on you.",
+        "Nothing needs your action.",
+        "Nothing else needs your review.",
+    ],
+)
+def test_a_negated_waiting_or_needs_your_phrase_is_not_a_handoff(text):
+    assert reply_after(text) == []
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["The approval step is waiting on you.", "Still waiting on you:\n- merge PR 7"],
+)
+def test_a_reply_saying_a_step_is_waiting_on_you_is_a_handoff(text):
+    assert reply_after(text) == ["handoff"]
+
+
+@pytest.mark.parametrize(
+    ("text", "kinds"),
+    [
+        ("OK so which ones am I launching in order?", []),
+        ("go with your recommendation", ["approve-reply"]),
+        ("ok", ["approve-reply"]),
+    ],
+)
+def test_a_typed_turn_is_an_approve_reply_only_when_short_and_not_a_question(
+    text, kinds
+):
+    scan = friction_scan.FrictionScan("/w/repo")
+    scan.start_file("main", None)
+    scan.typed_turn(text, None, correction=False)
+    assert [e["kind"] for e in scan.events] == kinds
+
+
+def interrupt_record() -> dict:
+    return {
+        "type": "user",
+        "message": {"role": "user", "content": "[Request interrupted by user]"},
+    }
+
+
+def test_a_subagent_side_interrupt_records_a_subagent_stop():
+    scan = friction_scan.FrictionScan("/w/repo")
+    scan.start_file("main", None)
+    scan.add(interrupt_record())
+    scan.start_file("sub", "a")
+    scan.add(interrupt_record())
+    assert [(e["side"], e["kind"]) for e in scan.events] == [
+        ("main", "interrupt"),
+        ("sub", "subagent-stop"),
+    ]
+
+
+def test_an_agents_killed_system_record_records_an_interrupt():
+    scan = friction_scan.FrictionScan("/w/repo")
+    scan.start_file("main", None)
+    scan.add({"type": "system", "subtype": "agents_killed"})
+    scan.add({"type": "system", "subtype": "other"})
+    assert [e["kind"] for e in scan.events] == ["interrupt"]
 
 
 def test_next_tool_is_read_per_file_and_only_for_hook_denials():
@@ -589,6 +650,13 @@ def test_a_result_denial_after_its_tool_result_denial_counts_as_a_duplicate():
         ("Monitor", "while true; do gh pr view 7 --json state; sleep 30; done", 1),
         ("Bash", "sleep 60; gh pr view 7 --json state", 1),
         ("Bash", "gh pr view 7 --json state", 0),
+        ("Bash", "ls | while read p; do echo $p; done", 0),
+        ("Bash", "while IFS=' ' read -r a; do :; done", 0),
+        (
+            "Bash",
+            "x | while read -r a; do :; done; while true; do gh pr view 7; sleep 5; done",
+            1,
+        ),
     ],
 )
 def test_polling_calls_counts_poll_loops_not_event_waits(name, command, polling):
