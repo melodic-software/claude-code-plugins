@@ -79,7 +79,6 @@ repo_identity() {
   fi
 }
 
-# A check that cannot run: a gap envelope under --json, else the usual exit 2.
 gap_or_die() {
   [[ "$JSON" -eq 1 ]] || die "$3"
   printf '{"schema_version":"candidate-handoff/v1","producer":{"plugin":"docs-naming","skill":"audit-file-names","script":"%s"},"repo":"%s","status":"gap","elapsed_ms":%s,"candidates":[],"gaps":[{"code":"%s","surface":"%s","detail":"%s"}]}\n' \
@@ -192,8 +191,6 @@ EXEMPT_BY_ROOT="$(LC_ALL=C comm -23 <(printf '%s\n' "$ALL_PATHS" | LC_ALL=C sort
 
 TRACKED="$(git -C "$ROOT" ls-files)"
 
-# One pass over tagged streams: P exempt_paths, R root exempt_paths, T every tracked path,
-# A each path to judge. Hash sets keep it linear in the path count.
 rows="$(
   {
     printf '%s\n' "$EXEMPT_BY_PATH" | awk 'length {print "P\t" $0}'
