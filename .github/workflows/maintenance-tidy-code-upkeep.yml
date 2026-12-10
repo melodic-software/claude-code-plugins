@@ -1,8 +1,6 @@
 name: Maintenance Tidy Code Upkeep
 
 on:
-  push:
-    branches: [main]
   schedule:
     - cron: "27 5 * * *"
   workflow_dispatch:
@@ -10,7 +8,7 @@ on:
 permissions: {}
 
 concurrency:
-  group: maintenance-tidy-code-upkeep-${{ github.event_name == 'push' && github.sha || 'batch' }}
+  group: maintenance-tidy-code-upkeep-batch
   cancel-in-progress: false
 
 defaults:
@@ -18,40 +16,9 @@ defaults:
     shell: bash
 
 jobs:
-  detect:
-    name: Detect
-    if: github.event_name == 'push'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      contents: read
-    steps:
-      - name: Check out the pushed commit's scripts
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-          filter: blob:none
-          sparse-checkout: |
-            /.github/scripts/maintenance-tidy-code-upkeep/
-            /.node-version
-          sparse-checkout-cone-mode: false
-
-      - name: Set up Node
-        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
-        with:
-          node-version-file: .node-version
-
-      - name: Name the changed areas
-        env:
-          BEFORE: ${{ github.event.before }}
-          AFTER: ${{ github.event.after }}
-        run: |
-          [[ $BEFORE =~ ^[0-9a-f]{40}$ ]] && git fetch --quiet --no-tags --depth=1 --filter=blob:none origin "$BEFORE" || true
-          node .github/scripts/maintenance-tidy-code-upkeep/upkeep.mjs detect --before "$BEFORE" --after "$AFTER"
-
   select-areas:
     name: Select Areas
-    if: github.ref == 'refs/heads/main' && github.event_name != 'push'
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -121,6 +88,7 @@ jobs:
         working-directory: .base
         env:
           GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
         run: node .github/scripts/maintenance-tidy-code-upkeep/upkeep.mjs gate --root "$PWD"
 
       - name: Read the key's credit history
@@ -172,6 +140,7 @@ jobs:
     outputs:
       next-leg: ${{ steps.next.outputs.next-leg }}
       next-reason: ${{ steps.next.outputs.next-reason }}
+      lane-class: ${{ steps.run.outputs.lane-class }}
       sealed-length: ${{ steps.seal.outputs.sealed-length }}
       sealed-1: ${{ steps.seal.outputs.sealed-1 }}
       sealed-2: ${{ steps.seal.outputs.sealed-2 }}
@@ -456,6 +425,7 @@ jobs:
       next-leg: ${{ steps.next.outputs.next-leg }}
       next-reason: ${{ steps.next.outputs.next-reason }}
       credential-present: ${{ steps.credential.outputs.present }}
+      lane-class: ${{ steps.run.outputs.lane-class }}
       sealed-length: ${{ steps.seal.outputs.sealed-length }}
       sealed-1: ${{ steps.seal.outputs.sealed-1 }}
       sealed-2: ${{ steps.seal.outputs.sealed-2 }}
@@ -704,6 +674,7 @@ jobs:
       GIT_CONFIG_GLOBAL: /dev/null
       GIT_CONFIG_NOSYSTEM: "1"
     outputs:
+      lane-class: ${{ steps.run.outputs.lane-class }}
       sealed-length: ${{ steps.seal.outputs.sealed-length }}
       sealed-1: ${{ steps.seal.outputs.sealed-1 }}
       sealed-2: ${{ steps.seal.outputs.sealed-2 }}
@@ -1186,3 +1157,24 @@ jobs:
         uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           tokens: lanes-app github-token
+
+  record-failure:
+    name: Record Failure
+    needs: [select-areas, sweep-areas, sweep-areas-subscription, sweep-areas-fallback, scan]
+    if: always() && !cancelled() && needs.select-areas.outputs.proceed == 'true' && needs.scan.result != 'success' && (needs.sweep-areas.result != 'skipped' || needs.sweep-areas-subscription.result != 'skipped' || needs.sweep-areas-fallback.result != 'skipped')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Write failure checkpoint
+        id: fail
+        env: { BASE_SHA: "${{ needs.select-areas.outputs.base-sha }}", AREAS: "${{ needs.select-areas.outputs.areas }}", POST_MERGE: "${{ needs.select-areas.outputs.post-merge }}", LANE_CLASS: "${{ needs.sweep-areas-fallback.result != 'skipped' && needs.sweep-areas-fallback.outputs.lane-class || needs.sweep-areas-subscription.result != 'skipped' && needs.sweep-areas-subscription.outputs.lane-class || needs.sweep-areas.outputs.lane-class }}" }
+        run: |
+          case "$LANE_CLASS" in rate-limit|overloaded|credit-stop|auth) exit 0 ;; esac
+          slugs=$(jq -nc --argjson a "${AREAS:-[]}" --arg pm "$POST_MERGE" '[$a[].slug] + (if $pm != "" then ["post-merge"] else [] end)')
+          mkdir -p "$RUNNER_TEMP/f" && jq -n --argjson at "$(date +%s)" --arg sha "$BASE_SHA" --argjson slugs "$slugs" --arg c "$LANE_CLASS" --arg id "$GITHUB_RUN_ID" '{at:$at,base_sha:$sha,slugs:$slugs,lane_class:$c,run_id:$id}' >"$RUNNER_TEMP/f/failure.json"
+          echo "record=true" >>"$GITHUB_OUTPUT"
+      - name: Upload failure checkpoint
+        if: steps.fail.outputs.record == 'true'
+        uses: actions/upload-artifact@v7
+        with: { name: tidy-code-upkeep-failed, path: "${{ runner.temp }}/f/failure.json", retention-days: 30, if-no-files-found: error }

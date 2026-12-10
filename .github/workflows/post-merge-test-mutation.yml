@@ -67,6 +67,7 @@ jobs:
       - name: Check the kill switch and the lane's settings
         id: kill
         uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        env: { FAILED_HEAD_SHA: "${{ github.event_name == 'schedule' && github.sha || '' }}" }
         with:
           value: ${{ vars.FACTORY_LANES_ENABLED }}
           repo-value: ${{ vars.FACTORY_LANES_REPO_ENABLED }}
@@ -779,6 +780,17 @@ jobs:
           REPOSITORY: ${{ github.repository }}
           GITHUB_TOKEN: ${{ github.token }}
         run: node .base/.github/scripts/post-merge-test-mutation/comment.mjs
+
+      - name: Write failure checkpoint
+        id: fail-checkpoint
+        if: always() && !cancelled() && steps.report.outcome == 'failure'
+        env: { BEFORE: "${{ needs.check-range.outputs.before }}", AFTER: "${{ needs.check-range.outputs.after }}" }
+        run: mkdir -p "$RUNNER_TEMP/f" && jq -n --arg before "$BEFORE" --arg after "$AFTER" --arg id "$GITHUB_RUN_ID" '{before:$before,after:$after,run_id:$id}' >"$RUNNER_TEMP/f/failure.json"
+      - name: Upload failure checkpoint
+        if: always() && steps.fail-checkpoint.outcome == 'success'
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with: { name: "post-merge-test-mutation-failed-${{ needs.check-range.outputs.after }}", path: "${{ runner.temp }}/f/failure.json", retention-days: 30, if-no-files-found: error }
 
       - name: Log the API budget at the end
         if: always()

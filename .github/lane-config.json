@@ -59,13 +59,13 @@
     "resolve-issue": {
       "profile": "code-fix",
       "model": "opus",
-      "effort": "high",
+      "effort": "medium",
       "max-turns": 75
     },
     "verify-pr": {
       "profile": "review",
       "model": "opus",
-      "effort": "high",
+      "effort": "medium",
       "max-turns": 60
     },
     "apply-changelog": {

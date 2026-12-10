@@ -16,7 +16,26 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export const branchFor = (plugin, release) => `changelog/${plugin}/v${release}`;
 export const STARTED_ARTIFACT = "upstream-apply-changelog-started";
 export const doneArtifact = (release) => `upstream-apply-changelog-done-${release}`;
+export const failedArtifact = (release) => `upstream-apply-changelog-failed-${release}`;
+export const maxTurnsArtifact = (release) => `upstream-apply-changelog-failed-${release}-max-turns`;
+export const FAILURE_STRIKE_LIMIT = 2;
 export const alreadyProcessed = (artifacts) => (artifacts?.total_count ?? 0) > 0;
+
+function validMainArtifacts(listing) {
+  return (listing?.artifacts ?? []).filter(
+    (a) =>
+      !a?.expired &&
+      (!a.workflow_run || (a.workflow_run.head_branch === "main" && a.workflow_run.head_repository_id === a.workflow_run.repository_id)),
+  );
+}
+
+export function circuitBreakerReason({ failedArtifacts, maxTurnsArtifacts, limit = FAILURE_STRIKE_LIMIT }) {
+  const maxTurns = validMainArtifacts(maxTurnsArtifacts).length;
+  if (maxTurns >= 1) return { tripped: true, reason: "max-turns", strikes: maxTurns };
+  const failures = validMainArtifacts(failedArtifacts).length;
+  if (failures >= limit) return { tripped: true, reason: "repeated-failure", strikes: failures };
+  return { tripped: false, reason: null, strikes: failures };
+}
 export const handoffMarker = (key) => `<!-- upstream-apply-changelog key=${key} -->`;
 export const releaseMarker = (release) => `<!-- upstream-apply-changelog release=${release} -->`;
 export const batchMarker = (release) => `<!-- upstream-apply-changelog batch=${release} -->`;
@@ -618,13 +637,29 @@ async function gate(env) {
     candidates = scheduledCandidates(readFileSync(env.STATUS_FILE, "utf8"));
   }
   let release = "";
+  const isManual = env.EVENT_NAME === "workflow_dispatch";
   for (const candidate of candidates) {
     const done = await api(`/repos/${repo}/actions/artifacts?per_page=1&name=${doneArtifact(candidate)}`);
-    if (!alreadyProcessed(done)) {
-      release = candidate;
-      break;
+    if (alreadyProcessed(done)) {
+      console.log(`Claude Code ${candidate} was already processed`);
+      continue;
     }
-    console.log(`Claude Code ${candidate} was already processed`);
+    if (!isManual) {
+      const [maxTurnsArtifacts, failedArtifacts] = await Promise.all([
+        api(`/repos/${repo}/actions/artifacts?per_page=100&name=${maxTurnsArtifact(candidate)}`),
+        api(`/repos/${repo}/actions/artifacts?per_page=100&name=${failedArtifact(candidate)}`),
+      ]);
+      const breaker = circuitBreakerReason({ failedArtifacts, maxTurnsArtifacts });
+      if (breaker.tripped) {
+        const detail = breaker.reason === "max-turns" ? "hit max-turns (1-strike stop)" : `failed ${breaker.strikes} times (limit ${FAILURE_STRIKE_LIMIT})`;
+        const line = `Claude Code ${candidate} skipped by circuit breaker: ${detail}; run manual workflow_dispatch to override`;
+        console.log(`::notice::${line}`);
+        if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, `- ${line}\n`);
+        continue;
+      }
+    }
+    release = candidate;
+    break;
   }
   if (!release) {
     console.log("no unprocessed Claude Code release; nothing to do");

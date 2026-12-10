@@ -45,10 +45,6 @@ const ALLOWED = new Map([
   ],
   ["maintenance-audit-test-selection.yml:audit-test-selection", NO_LOG],
   [
-    "maintenance-tidy-code-upkeep.yml:detect",
-    `${NO_LOG}; .github/scripts/maintenance-tidy-code-upkeep/upkeep.mjs counts its gh calls only under API_BUDGET_TOKEN`,
-  ],
-  [
     "post-merge-file-demotion-issues.yml:file-demotion-issue",
     ".github/scripts/post-merge-demotion-alert/failing-checks.mjs runs gh outside a counted helper (1 call site)",
   ],

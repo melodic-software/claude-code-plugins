@@ -1775,7 +1775,6 @@ jobs:
           timeout 4m npm install --registry=https://registry.npmjs.org/ --save-exact --no-audit --no-fund --prefix "$PREFIX" "@anthropic-ai/claude-code@$RELEASE"
           timeout 2m npm audit signatures --registry=https://registry.npmjs.org/ --prefix "$PREFIX"
 
-
       - name: Extract and compare native surfaces
         if: steps.kill.outputs.proceed == 'true'
         working-directory: .base
@@ -2115,6 +2114,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
+    outputs: { done: "${{ steps.publish.outputs.done }}" }
     env:
       GIT_CONFIG_GLOBAL: /dev/null
       GIT_CONFIG_NOSYSTEM: "1"
@@ -2181,3 +2181,24 @@ jobs:
         uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           tokens: lanes-app github-token
+
+  record-failure:
+    name: Record Failure
+    needs: [select-release, apply-changelog, apply-changelog-subscription, apply-changelog-fallback, scan, publish]
+    if: always() && !cancelled() && needs.select-release.outputs.proceed == 'true' && needs.publish.outputs.done != 'true' && (needs.apply-changelog.result != 'skipped' || needs.apply-changelog-subscription.result != 'skipped' || needs.apply-changelog-fallback.result != 'skipped')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Classify failure
+        id: fail
+        env: { RELEASE: "${{ needs.select-release.outputs.release }}", LANE_CLASS: "${{ needs.apply-changelog-fallback.result != 'skipped' && needs.apply-changelog-fallback.outputs.lane-class || needs.apply-changelog-subscription.result != 'skipped' && needs.apply-changelog-subscription.outputs.lane-class || needs.apply-changelog.outputs.lane-class }}" }
+        run: |
+          case "$LANE_CLASS" in rate-limit|overloaded|credit-stop|auth) exit 0 ;; esac
+          suffix=""; [ "$LANE_CLASS" = max-turns ] && suffix="-max-turns"
+          mkdir -p "$RUNNER_TEMP/f" && jq -n --arg r "$RELEASE" --arg c "$LANE_CLASS" --arg id "$GITHUB_RUN_ID" '{release:$r,lane_class:$c,run_id:$id}' >"$RUNNER_TEMP/f/failure.json"
+          printf 'record=true\nsuffix=%s\n' "$suffix" >>"$GITHUB_OUTPUT"
+      - name: Upload failure checkpoint
+        if: steps.fail.outputs.record == 'true'
+        uses: actions/upload-artifact@v7
+        with: { name: "upstream-apply-changelog-failed-${{ needs.select-release.outputs.release }}${{ steps.fail.outputs.suffix }}", path: "${{ runner.temp }}/f/failure.json", retention-days: 30, if-no-files-found: error }
