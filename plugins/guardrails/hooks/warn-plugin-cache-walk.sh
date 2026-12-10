@@ -18,9 +18,23 @@ source "$_HOOK_SELF/hook-stdin.sh" || exit 70
 source "$_HOOK_SELF/hook-output.sh" || exit 70
 
 hook::buffer_stdin_to INPUT || exit 0
-PCW_RAW=${INPUT,,}
-[[ "$PCW_RAW" == *.claude[/\\]* || "$PCW_RAW" == *claude_config_dir* ]] || exit 0
-unset PCW_RAW
+
+pcw::command_may_name_config() {
+  local s=${1,,} v
+  local esc='(^|[^\\])(\\\\)*\\u' re='^[[:space:]]*:[[:space:]]*"(([^"\\]|\\.)*)"'
+  if [[ "$s" =~ $esc ]]; then
+    [[ "$s" == *.claude[/\\]* || "$s" == *claude_config_dir* ]]
+    return
+  fi
+  while [[ "$s" == *'"command"'* ]]; do
+    s=${s#*'"command"'}
+    [[ "$s" =~ $re ]] || continue
+    v=${BASH_REMATCH[1]}
+    [[ "$v" == *.claude[/\\]* || "$v" == *claude_config_dir* ]] && return 0
+  done
+  return 1
+}
+pcw::command_may_name_config "$INPUT" || exit 0
 
 hook::require jq "PreToolUse" guardrails "$INPUT"
 
