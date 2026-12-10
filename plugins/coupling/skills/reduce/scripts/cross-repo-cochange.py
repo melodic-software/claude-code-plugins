@@ -59,6 +59,7 @@ import re
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 DEFAULT_BOTS = (
     r"\[bot\]|(^|[^a-z0-9])bot([^a-z0-9]|$)|dependabot|renovate|github-actions"
@@ -86,7 +87,7 @@ def label_for(path: str) -> str:
         m = re.search(r"[:/]([^/:]+/[^/]+?)(\.git)?/?$", out.strip())
         if m:
             return m.group(1)
-    return os.path.basename(os.path.abspath(path))
+    return Path(path).resolve().name
 
 
 def resolve_ref(path: str, ref: str | None) -> str | None:
@@ -147,7 +148,7 @@ def read_commits(
         message, _, files = rest.partition("\x1d")
         subject = message.split("\n", 1)[0]
         bump = bool(BUMP_SUBJECT.search(subject)) or any(
-            LOCK_FILE.search(os.path.basename(f)) for f in files.split("\n") if f
+            LOCK_FILE.search(Path(f).name) for f in files.split("\n") if f
         )
         commits.append(
             Commit(int(when), identity(name, email), references(message, label), bump)
@@ -212,9 +213,16 @@ def positive_int(val: str) -> int:
 def read_specs(a: argparse.Namespace) -> list[str]:
     specs = list(a.repos)
     if a.repos_from:
-        fh = sys.stdin if a.repos_from == "-" else open(a.repos_from, encoding="utf-8")
-        with fh:
-            specs += [ln.strip() for ln in fh if ln.strip() and not ln.startswith("#")]
+        text = (
+            sys.stdin.read()
+            if a.repos_from == "-"
+            else Path(a.repos_from).read_text(encoding="utf-8")
+        )
+        specs += [
+            ln.strip()
+            for ln in text.splitlines()
+            if ln.strip() and not ln.startswith("#")
+        ]
     return specs
 
 
@@ -244,8 +252,7 @@ def candidate(row: dict[str, object], a: argparse.Namespace) -> dict[str, object
     }
 
 
-def main() -> int:
-    started = time.monotonic()
+def parse_args() -> argparse.Namespace:
     ap = argparse.ArgumentParser(add_help=True)
     ap.add_argument("--ref")
     ap.add_argument("--repos-from")
@@ -258,23 +265,12 @@ def main() -> int:
     ap.add_argument("--json", action="store_true", dest="as_json")
     ap.add_argument("--unattended", action="store_true")
     ap.add_argument("repos", nargs="*")
-    a = ap.parse_args()
+    return ap.parse_args()
 
-    patterns = ([] if a.all_authors else [DEFAULT_BOTS]) + a.exclude_author
-    try:
-        excluded = (
-            re.compile("|".join(f"(?:{p})" for p in patterns), re.I)
-            if patterns
-            else None
-        )
-        specs = read_specs(a)
-    except (re.error, OSError) as e:
-        print(f"cross-repo-cochange.py: {e}", file=sys.stderr)
-        return 2
-    if len(specs) < 2:
-        print("cross-repo-cochange.py: need at least 2 repositories", file=sys.stderr)
-        return 2
 
+def load_history(
+    specs: list[str], a: argparse.Namespace, excluded: re.Pattern[str] | None
+) -> tuple[list[tuple[str, str]], list[dict[str, str]], dict[str, list[Commit]]]:
     refs: list[tuple[str, str]] = []
     gaps: list[dict[str, str]] = []
     history: dict[str, list[Commit]] = {}
@@ -282,7 +278,7 @@ def main() -> int:
         label, sep, path = spec.partition("=")
         if not sep:
             label, path = "", spec
-        if not os.path.isdir(path):
+        if not Path(path).is_dir():
             gaps.append(
                 {
                     "code": "not-a-repository",
@@ -323,7 +319,12 @@ def main() -> int:
             )
         refs.append((label, used))
         history[label] = commits
+    return refs, gaps, history
 
+
+def build_rows(
+    history: dict[str, list[Commit]], a: argparse.Namespace
+) -> list[dict[str, object]]:
     rows: list[dict[str, object]] = []
     labels = sorted(history)
     window = a.window_hours * 3600
@@ -351,6 +352,31 @@ def main() -> int:
                 }
             )
     rows.sort(key=lambda r: (r["kind"] != "cochange", -r["coupling"], r["a"], r["b"]))
+    return rows
+
+
+def main() -> int:
+    started = time.monotonic()
+    a = parse_args()
+
+    patterns = ([] if a.all_authors else [DEFAULT_BOTS]) + a.exclude_author
+    try:
+        excluded = (
+            re.compile("|".join(f"(?:{p})" for p in patterns), re.I)
+            if patterns
+            else None
+        )
+        specs = read_specs(a)
+    except (re.error, OSError) as e:
+        print(f"cross-repo-cochange.py: {e}", file=sys.stderr)
+        return 2
+    if len(specs) < 2:
+        print("cross-repo-cochange.py: need at least 2 repositories", file=sys.stderr)
+        return 2
+
+    refs, gaps, history = load_history(specs, a, excluded)
+    labels = sorted(history)
+    rows = build_rows(history, a)
 
     if a.as_json:
         envelope = {
