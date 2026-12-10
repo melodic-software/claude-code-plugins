@@ -521,7 +521,7 @@ False positives are the failure mode. Each case below is either suppressed by th
 | # | Case | Dropped by | Gate |
 |---|---|---|---|
 | 1 | Two directives in the **same file** | pre-scan | not cross-surface by construction |
-| 1a | Two surfaces with **disjoint active scopes** (two skills, rules with no shared `paths` glob) | pre-scan | 1 |
+| 1a | Two **path-scoped rules** whose `paths` globs cannot match one file | pre-scan | 1 |
 | 2 | A mandate conditioned on an explicit **user-config opt-in** | pre-scan | 4, since the opt-in is arbitration |
 | 3 | A prohibition trailing the entity **past a sentence break**, governing a different object | pre-scan | 2 |
 | 4 | A prohibition **distant** from the entity on a long line | pre-scan | 2 |
@@ -559,11 +559,15 @@ polarity, and the opt-in filter. It emits `fileA:lineA|fileB:lineB|entity|flags`
 scan, 2 only when `awk` or `sort` is absent.
 
 The active scope comes from each file's path and front matter. A file under a `skills/<name>/`
-directory is scoped to that skill, and a file under a `rules/` directory is scoped to its `paths`
-globs. Every other file, and a rule with no `paths`, is always loaded. A pair is compared only when
-either side is always loaded or both share a scope, meaning the same skill or a `paths` glob both
-rules declare verbatim. Two different skills, or two rules with no glob in common, never pair. The
-fixture set under `scripts/tests/fixtures/conflict-scope/` pins both directions.
+directory is scoped to that skill, keyed on its full path through `skills/<name>`, and a file under a
+`rules/` directory is scoped to its `paths` globs. Every other file, and a rule with no `paths`, is
+always loaded. Only rule-vs-rule pairs are filtered, because only there do the `paths` triggers decide
+residency: two path-scoped rules pair when the literal part of either glob before its first wildcard
+is a prefix of the other's, so `src/**` and `src/api/**/*.ts` pair while `web/**` and `src/**` do not.
+A skill body stays resident once invoked (see the co-residency table), so a pair with a skill side is
+kept. Any pair with a side that is not always loaded carries the `conditional` flag, per the
+conditional-pairs rule above. The fixture set under `scripts/tests/fixtures/conflict-scope/` pins
+both directions.
 
 An entity is a CamelCase identifier anywhere, or a single capitalized word **inside backticks**. The
 second form is what reaches single-word tools (`Bash`, `Read`, `Edit`); requiring the backticks is what

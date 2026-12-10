@@ -15,8 +15,9 @@ Advisory — always exits 0 (candidates never fail the run). Requires awk and
 sort (exit 2 when either is absent). Seeds the mechanical tier of the
 audit-instructions cross-surface conflict pass; the lane refines every candidate
 against reference/conflict-criteria.md. A pair is a candidate, never a finding.
-Files pair only when their active scopes overlap: either is always loaded, or
-both sit in one skill directory or are rules sharing a paths glob.
+Two path-scoped rules pair only when their paths globs can overlap; every other
+pair is kept. A pair with a side that is not always loaded (a skill file or a
+path-scoped rule) carries the "conditional" flag.
 EOF
 }
 
@@ -84,12 +85,15 @@ mapfile -t rows < <(
     }
     # Scope kind from the path alone: the LAST skills/<name>/ or rules/ directory
     # wins, so a fixture under a skill directory still reads as the rule it is.
-    function path_kind(file,   n, parts, i, kind) {
+    # A skill is keyed on its full path through skills/<name>, so same-named
+    # skills in different trees stay distinct.
+    function path_kind(file,   n, parts, i, kind, prefix) {
       n = split(file, parts, "/")
-      kind = "always"
+      kind = "always"; prefix = ""
       for (i = 1; i < n; i++) {
-        if (parts[i] == "skills" && i + 1 < n) kind = "skill:" parts[++i]
+        if (parts[i] == "skills" && i + 1 < n) kind = "skill:" prefix "skills/" parts[i + 1]
         else if (parts[i] == "rules") kind = "rule"
+        prefix = prefix parts[i] "/"
       }
       return kind
     }
@@ -113,12 +117,28 @@ mapfile -t rows < <(
         g = ""
       }
     }
-    # Two files share an active scope when either is always loaded, or they share
-    # a conditional token (same skill, or a rule glob both declare).
-    function overlap(a, b,   n, t, i) {
+    # Literal part of a glob before its first wildcard or brace.
+    function glob_lit(g,   i) {
+      i = match(g, /[*?[{]/)
+      return i ? substr(g, 1, i - 1) : g
+    }
+    # Two globs can match one file when either literal prefix is a prefix of the
+    # other. Conservative: "src/**" and "src/api/**/*.ts" overlap, "web/**" and
+    # "src/**" do not.
+    function globs_overlap(a, b,   la, lb) {
+      la = glob_lit(a); lb = glob_lit(b)
+      return index(la, lb) == 1 || index(lb, la) == 1
+    }
+    # Only rule-vs-rule pairs are filtered: their paths triggers decide residency.
+    # A skill body stays resident for the rest of the session once invoked, so
+    # any pair with a skill side can co-reside and is kept (flagged conditional).
+    function overlap(a, b,   na, nb, ta, tb, i, j) {
       if (a == "always" || b == "always") return 1
-      n = split(a, t, " ")
-      for (i = 1; i <= n; i++) if (index(" " b " ", " " t[i] " ")) return 1
+      if (a ~ /^skill:/ || b ~ /^skill:/) return 1
+      na = split(a, ta, " "); nb = split(b, tb, " ")
+      for (i = 1; i <= na; i++)
+        for (j = 1; j <= nb; j++)
+          if (globs_overlap(substr(ta[i], 6), substr(tb[j], 6))) return 1
       return 0
     }
     function classify(file, lineno, ent, prewindow, postwindow, window,   pol, exc, key) {
@@ -222,11 +242,12 @@ mapfile -t rows < <(
             # Cross-surface by definition: a pair inside one file is not a
             # finding here.
             if (a[1] == b[1]) continue
-            # A rule only bites where it is loaded: two disjoint scopes (two
-            # different skills, rules with no glob in common) never co-reside.
+            # A path-scoped rule only bites where it is loaded: two rules whose
+            # globs cannot match one file never co-reside.
             if (!overlap(scope[a[1]], scope[b[1]])) continue
             flags = ""
-            if (a[3] == "yes") flags = "exception-A"
+            if (scope[a[1]] != "always" || scope[b[1]] != "always") flags = "conditional"
+            if (a[3] == "yes") flags = (flags == "") ? "exception-A" : flags "+exception-A"
             if (b[3] == "yes") flags = (flags == "") ? "exception-B" : flags "+exception-B"
             if (flags == "") flags = "-"
             print a[1] ":" a[2] "|" b[1] ":" b[2] "|" ent "|" flags

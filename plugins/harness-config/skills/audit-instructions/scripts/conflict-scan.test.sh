@@ -303,6 +303,10 @@ while IFS=$'\t' read -r mand proh ent rel; do
     assert_eq "overlapping-scope pair $mand|$proh|$ent still fires" "1" "$fired"
   fi
 done <"$SCOPE_DIR/expected.tsv"
+assert_contains "a skill-vs-skill pair is flagged conditional" "$SCOPE_OUT" \
+  ".claude/skills/alpha/SKILL.md|.claude/skills/beta/SKILL.md|WebFetch|conditional"
+assert_contains "the worked example's always-loaded pair is not flagged conditional" \
+  "$(bash "$SCRIPT" "$MANDATE" "$PROHIBIT")" "|AskUserQuestion|exception-B"
 assert_eq "fixture set has disjoint pairs to measure" "1" "$((disjoint_total > 0))"
 assert_eq "disjoint-scope false-positive rate is under 10%" "1" \
   "$((disjoint_fired * 10 < disjoint_total))"
@@ -317,6 +321,18 @@ Never use `WebFetch` for documentation lookups.
 EOF
 assert_eq "two files of one skill share its scope" "1" \
   "$(bash "$SCRIPT" --count "$SAMESKILL/SKILL.md" "$SAMESKILL/reference/lookups.md")"
+
+TWINA="$TEST_TMPDIR/a/skills/epsilon"
+TWINB="$TEST_TMPDIR/b/skills/epsilon"
+mkdir -p "$TWINA" "$TWINB"
+cat >"$TWINA/SKILL.md" <<'EOF'
+Always use `WebFetch` for documentation lookups.
+EOF
+cat >"$TWINB/SKILL.md" <<'EOF'
+Never use `WebFetch` for documentation lookups.
+EOF
+assert_contains "same-named skills in different trees still pair, flagged conditional" \
+  "$(bash "$SCRIPT" "$TWINA/SKILL.md" "$TWINB/SKILL.md")" "|WebFetch|conditional"
 
 real_bash=$(command -v bash)
 empty_path_dir="$TEST_TMPDIR/empty-path"
