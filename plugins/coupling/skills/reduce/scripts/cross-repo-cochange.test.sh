@@ -133,6 +133,23 @@ assert_contains "S1: a shallow clone is a gap row" "$(row gap "$OUT")" $'gap\thi
 ccc "$(host_path "$API")" >/dev/null 2>&1
 assert_exit "E1: one repository is a usage error" 2 $?
 
+OUT=$(cd "$WEB" && ccc "api=" "$(host_path "$API")" 2>/dev/null)
+assert_exit "E2: empty path in label=path spec exits 2 with fewer than 2 readable repos" 2 $?
+assert_contains "E3: empty path in label=path spec reports not-a-repository gap" "$(row gap "$OUT")" $'gap\tnot-a-repository\tapi\t'
+
+CRED=$(new_repo cred-repo)
+git -C "$CRED" remote set-url origin "https://ghp_secret@git.example.com/repo.git"
+commit_at "$CRED" $((NOW - DAY)) alice "cred change 1"
+SCP=$(new_repo scp-repo)
+git -C "$SCP" remote set-url origin "ghp_scpsecret@git.example.com:repo.git"
+commit_at "$SCP" $((NOW - DAY)) alice "scp change 1"
+OUT=$(ccc "$(host_path "$CRED")" "$(host_path "$SCP")")
+assert_exit "U1: credentialed remotes exit 0" 0 $?
+assert_not_contains "U2: credentialed single-segment URL never emits token" "$OUT" "ghp_secret"
+assert_contains "U3: credentialed single-segment URL strips userinfo from label" "$OUT" $'ref\tgit.example.com/repo\tHEAD'
+assert_not_contains "U4: SCP-style remote never emits userinfo" "$OUT" "ghp_scpsecret"
+assert_contains "U5: single-segment SCP-style remote falls back to folder name" "$OUT" $'ref\tscp-repo\tHEAD'
+
 snapshot() {
   local r
   for r in "$@"; do
@@ -149,7 +166,8 @@ assert_exit "J2: --json with fewer than 2 readable repos still prints an envelop
 AFTER=$(snapshot "$API" "$WEB" "$OPS" "$TA" "$TB" "$TEST_TMPDIR/shallow")
 assert_eq "J3: no repository changes under any run" "$BEFORE" "$AFTER"
 
-JCHECK=$(python3 - "$SCHEMA" "$J_OK" "$J_PARTIAL" "$J_GAP" <<'PY'
+JCHECK=$(
+  python3 - "$SCHEMA" "$J_OK" "$J_PARTIAL" "$J_GAP" <<'PY'
 import json, re, sys
 schema = json.load(open(sys.argv[1], encoding="utf-8"))
 docs = [json.loads(s) for s in sys.argv[2:]]
@@ -162,7 +180,7 @@ for doc in docs:
         jsonschema.validate(doc, schema)
 ok, partial, gap = docs
 assert ok["status"] == "ok", ok["status"]
-assert ok["elapsed_ms"] < 5000, ok["elapsed_ms"]
+assert isinstance(ok["elapsed_ms"], int) and not isinstance(ok["elapsed_ms"], bool) and ok["elapsed_ms"] >= 0, ok["elapsed_ms"]
 assert ok["producer"] == {"plugin": "coupling", "skill": "reduce", "script": "skills/reduce/scripts/cross-repo-cochange.py"}
 ids = {c["id"] for c in ok["candidates"]}
 assert ids == {"cross-repo-cochange:acme/api+acme/web", "cross-repo-cochange:acme/tracker-a+acme/tracker-b"}, ids

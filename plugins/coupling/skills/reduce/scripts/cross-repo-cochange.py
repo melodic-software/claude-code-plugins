@@ -60,6 +60,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from urllib.parse import urlsplit, urlunsplit
 
 DEFAULT_BOTS = (
     r"\[bot\]|(^|[^a-z0-9])bot([^a-z0-9]|$)|dependabot|renovate|github-actions"
@@ -81,10 +82,18 @@ def git(path: str, *args: str) -> tuple[int, str]:
     return r.returncode, r.stdout.decode("utf-8", "replace")
 
 
+def strip_userinfo(url: str) -> str:
+    if "://" in url:
+        parts = urlsplit(url)
+        host = re.sub(r":\d+$", "", parts.netloc.rsplit("@", 1)[-1])
+        return urlunsplit((parts.scheme, host, parts.path, "", ""))
+    return re.sub(r"^[^/]+@(?=[^/:]+:)", "", url)
+
+
 def label_for(path: str) -> str:
     rc, out = git(path, "remote", "get-url", "origin")
     if rc == 0:
-        m = re.search(r"[:/]([^/:]+/[^/]+?)(\.git)?/?$", out.strip())
+        m = re.search(r"[:/]([^/:]+/[^/]+?)(\.git)?/?$", strip_userinfo(out.strip()))
         if m:
             return m.group(1)
     return Path(path).resolve().name
@@ -278,12 +287,16 @@ def load_history(
         label, sep, path = spec.partition("=")
         if not sep:
             label, path = "", spec
-        if not Path(path).is_dir():
+        if not path or not Path(path).is_dir():
             gaps.append(
                 {
                     "code": "not-a-repository",
-                    "surface": label or path,
-                    "detail": f"{path} is not a directory",
+                    "surface": label or path or spec or "(empty)",
+                    "detail": (
+                        f"{path} is not a directory"
+                        if path
+                        else f"{spec!r} has no repository path"
+                    ),
                 }
             )
             continue
