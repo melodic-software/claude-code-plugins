@@ -27,8 +27,9 @@ Blocked = a CLAUDE.md, .claude/CLAUDE.md or CLAUDE.local.md in its own
 directory or any directory above it; Claude Code reads those instead of the
 AGENTS.md. Wired = one of them is the AGENTS.md (symlink) or imports it within
 four hops. A nested AGENTS.md nothing blocks is read directly and is not a
-finding. Root-level AGENTS.md, the .claude, .codex, .cursor, .github,
-node_modules, vendor, and .git trees, and test-data trees (fixtures,
+finding. Root-level AGENTS.md, the .claude, .codex, .cursor, .gemini,
+.github, node_modules, vendor, and .git trees, their chezmoi source trees
+(dot_claude, private_dot_claude, and so on), and test-data trees (fixtures,
 __fixtures__, evals, testdata) are not examined. With --json, a directory
 outside any git repository, or a git index that cannot be read, is a gaps[]
 entry, not an error; without --json, an unreadable index exits 1.
@@ -95,6 +96,8 @@ nested_agents() {
       if (seg[n] != "AGENTS.md") next
       for (i = 1; i < n; i++) {
         if (seg[i] == ".claude" || seg[i] == ".codex" || seg[i] == ".cursor" ||
+            seg[i] == ".gemini" ||
+            seg[i] ~ /^((exact|external|private|readonly|remove)_)*dot_(claude|codex|cursor|gemini)$/ ||
             seg[i] == ".github" || seg[i] == "node_modules" ||
             seg[i] == "vendor" || seg[i] == ".git" ||
             seg[i] == "fixtures" || seg[i] == "__fixtures__" ||
