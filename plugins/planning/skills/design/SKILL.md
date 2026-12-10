@@ -70,6 +70,12 @@ These hold after a compaction re-attach. Later sections say how to carry them ou
   shared infrastructure, irreversible, or security) is grounded before it is presented; one
   research cannot settle is withheld, recorded as a `deferred` thread whose research tag names
   the evidence that would settle it.
+- **A quality requirement the Brief records is settled.** A `Quality requirement:` line under
+  `### Constraints` (or a `target assumed` line) is an input: design to it, cite it, and never ask
+  it again, nor a question that narrows it (what a latency target measures, what a logging rule
+  allows). Where its wording leaves a gap, design to the plainest reading and state it with its
+  `Basis:` line. Full rule: [`reference/design-defaults.md`](reference/design-defaults.md)
+  "Quality requirements (NFRs)".
 
 ## Action Router
 
@@ -287,7 +293,8 @@ Each round:
 3. Present findings ordered by tweak likelihood (the presentation default `/planning:plan` Step 5
    documents): public contracts, data shapes, and user-facing surfaces lead; settled-looking
    mechanical threads sit at the bottom. Order only; thread dependencies still govern what can
-   resolve when.
+   resolve when. Drop any question that re-opens or narrows a quality requirement the Brief records
+   (Gates); state the reading you designed to instead.
 4. For each project-wide principle discussion surfaces, when `/corrections:codify` (if enabled) is among the
    available skills, hand it the choice of mechanism; it picks the strongest rung of the
    enforcement ladder that can decide the rule and proves the check. Call it as
