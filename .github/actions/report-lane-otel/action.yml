@@ -1,4 +1,4 @@
-name: Report Lane Outcome and Emit OTel
+name: Report Lane Otel
 description: Report a Claude lane leg outcome and publish correlated factory-otel telemetry.
 inputs:
   outcome: { description: Leg step outcome, required: true }
