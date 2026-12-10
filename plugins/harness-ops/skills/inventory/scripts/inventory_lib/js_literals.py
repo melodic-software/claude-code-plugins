@@ -7,7 +7,16 @@ import re
 from collections.abc import Mapping
 from types import MappingProxyType
 
-from inventory_lib.brace_map import _ID_CHARS, BraceMap, _chunk_span
+from inventory_lib.brace_map import (
+    _ID_CHARS,
+    _REGEX_KEYWORDS,
+    _REGEX_PRECEDERS,
+    BraceMap,
+    _chunk_span,
+    _scan_identifier,
+    _skip_comment,
+    _skip_regex,
+)
 
 _IDENT = r"[A-Za-z_$][A-Za-z0-9_$]*"
 _STR = r'"((?:[^"\\]|\\.)*)"'
@@ -293,25 +302,55 @@ def _ident_end(src: str, i: int) -> int:
     return i
 
 
+def _skip_slash(
+    src: str, i: int, n: int, prev_sig: str, prev_word: str
+) -> tuple[int, str, str]:
+    comment_end = _skip_comment(src, i, n)
+    if comment_end is not None:
+        return comment_end, prev_sig, prev_word
+    if prev_word in _REGEX_KEYWORDS or prev_sig in _REGEX_PRECEDERS:
+        return _skip_regex(src, i, n), "/", ""
+    return i + 1, "/", ""
+
+
+def _advance_group_token(
+    src: str, braces: BraceMap, i: int, n: int, prev: tuple[str, str]
+) -> tuple[int, str, str] | None:
+    prev_sig, prev_word = prev
+    ch = src[i]
+    if ch in " \t\r\n":
+        return i + 1, prev_sig, prev_word
+    if ch in _QUOTES:
+        return _read_literal(src, i, n)[1], ch, ""
+    if ch == "/":
+        return _skip_slash(src, i, n, prev_sig, prev_word)
+    if ch == "{":
+        close = braces.pairs.get(i)
+        if close is None:
+            raise ValueError("unmatched brace")
+        return close + 1, "}", ""
+    if ch in _ID_CHARS:
+        return _scan_identifier(src, i, n, prev_sig, prev_word)
+    return None
+
+
 def _match_close(src: str, braces: BraceMap, i: int, n: int) -> int:
     depth = 0
+    prev_sig = "("
+    prev_word = ""
     while i < n:
+        step = _advance_group_token(src, braces, i, n, (prev_sig, prev_word))
+        if step is not None:
+            i, prev_sig, prev_word = step
+            continue
         ch = src[i]
-        if ch in _QUOTES:
-            i = _read_literal(src, i, n)[1]
-            continue
-        if ch == "{":
-            close = braces.pairs.get(i)
-            if close is None:
-                raise ValueError("unmatched brace")
-            i = close + 1
-            continue
         if ch in "([":
             depth += 1
         elif ch in ")]":
             depth -= 1
             if depth == 0:
                 return i + 1
+        prev_sig, prev_word = ch, ""
         i += 1
     raise ValueError("unterminated group")
 
@@ -320,17 +359,14 @@ def _split_args(src: str, braces: BraceMap, i: int) -> list[int]:
     n = len(src)
     starts = [_skip_ws(src, i, n)]
     depth = 0
+    prev_sig = "("
+    prev_word = ""
     while i < n:
+        step = _advance_group_token(src, braces, i, n, (prev_sig, prev_word))
+        if step is not None:
+            i, prev_sig, prev_word = step
+            continue
         ch = src[i]
-        if ch in _QUOTES:
-            i = _read_literal(src, i, n)[1]
-            continue
-        if ch == "{":
-            close = braces.pairs.get(i)
-            if close is None:
-                raise ValueError("unmatched brace")
-            i = close + 1
-            continue
         if ch in "([":
             depth += 1
         elif ch in ")]":
@@ -339,5 +375,6 @@ def _split_args(src: str, braces: BraceMap, i: int) -> list[int]:
             depth -= 1
         elif ch == "," and depth == 0:
             starts.append(_skip_ws(src, i + 1, n))
+        prev_sig, prev_word = ch, ""
         i += 1
     raise ValueError("unterminated call")

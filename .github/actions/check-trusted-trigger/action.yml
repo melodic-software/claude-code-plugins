@@ -207,6 +207,13 @@ inputs:
       Empty keeps every require-pr false workflow_run stopped.
     required: false
     default: ""
+  trusted-workflow-run-job:
+    description: >
+      Optional job name (exact match or `<name> / ...` for a reusable workflow
+      job) that must have completed with conclusion `success` on the trusted
+      workflow_run attempt.
+    required: false
+    default: ""
   issue-author:
     description: >
       `true`, with require-pr false: an issues event starts the lane only
@@ -237,7 +244,7 @@ outputs:
     description: "`true` when the lane may proceed, otherwise `false`."
     value: ${{ steps.check.outputs.proceed }}
   reason:
-    description: "`ok`, `fork`, `no-pr`, `head-lag`, `untrusted-base`, `bot-actor`, `untrusted-actor`, `untrusted-rerunner`, `untrusted-author`, `list-unreadable`, or `read-fault` with fault-reason `true`."
+    description: "`ok`, `fork`, `no-pr`, `head-lag`, `untrusted-base`, `bot-actor`, `untrusted-actor`, `untrusted-rerunner`, `untrusted-author`, `list-unreadable`, `upstream-job-skipped`, or `read-fault` with fault-reason `true`."
     value: ${{ steps.check.outputs.reason }}
   pr-number:
     description: The resolved PR number; empty unless proceed is `true`.
@@ -293,6 +300,7 @@ runs:
         REQUIRE_PR: ${{ inputs.require-pr }}
         BOT_SENDER_IDS: ${{ inputs.bot-sender-ids }}
         TRUSTED_WORKFLOW_RUN_PATH: ${{ inputs.trusted-workflow-run-path }}
+        TRUSTED_WORKFLOW_RUN_JOB: ${{ inputs.trusted-workflow-run-job }}
         ISSUE_AUTHOR: ${{ inputs.issue-author }}
         FAULT_REASON: ${{ inputs.fault-reason }}
         REPOSITORY: ${{ github.repository }}

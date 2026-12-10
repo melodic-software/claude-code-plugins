@@ -103,12 +103,18 @@ on:
         required: false
         type: boolean
         default: true
+      ablation:
+        description: Suite mode ablation arm mode (none runs with-plugin only; with-without runs both arms).
+        required: false
+        type: choice
+        options: [none, with-without]
+        default: none
 
 permissions: {}
 
 concurrency:
-  group: eval-run-${{ github.run_id }}
-  cancel-in-progress: false
+  group: ${{ inputs.mode == 'compare' && format('eval-compare-{0}-{1}-{2}', inputs.pr, inputs.target, inputs.cases || inputs.case || inputs.tag || 'all') || format('eval-run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ inputs.mode == 'compare' }}
 
 jobs:
   check-key-credit:
@@ -186,6 +192,7 @@ jobs:
       model: ${{ inputs.model }}
       effort: ${{ inputs.effort }}
       advisory: ${{ inputs.advisory == true }}
+      ablation: ${{ inputs.ablation }}
     secrets:
       credential: ${{ secrets.EVALS_CLAUDE_API_KEY }}
 
@@ -223,6 +230,7 @@ jobs:
       model: ${{ inputs.model }}
       effort: ${{ inputs.effort }}
       advisory: ${{ inputs.advisory == true }}
+      ablation: ${{ inputs.ablation }}
     secrets:
       credential: ${{ secrets.EVALS_CLAUDE_CODE_OAUTH_TOKEN }}
 
@@ -257,16 +265,13 @@ jobs:
           ref: ${{ github.sha }}
           path: .base
           persist-credentials: false
-
       - name: Download standards
         id: standards
         uses: melodic-software/ci-workflows/.github/actions/download-standards@main
-
       - name: Set up Node
         uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
         with:
           node-version-file: .base/.node-version
-
       - name: Check the kill switch
         id: kill
         uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
@@ -274,7 +279,6 @@ jobs:
           value: ${{ vars.FACTORY_LANES_ENABLED }}
           repo-value: ${{ vars.FACTORY_LANES_REPO_ENABLED }}
           lane: pr-run-plugin-evals
-
       - name: Stop when the kill switch is on
         if: steps.kill.outputs.proceed != 'true'
         env:
@@ -282,7 +286,6 @@ jobs:
         run: |
           echo "::error::the lanes kill switch stops this run (reason: ${REASON:-unreadable})"
           exit 1
-
       - name: Check the dispatcher is a trusted human
         env:
           LIST: ${{ steps.standards.outputs.path }}/components/trusted-actors/trusted-actors.json
@@ -342,7 +345,6 @@ jobs:
             case "$value" in -*) echo "::error::a case, cases name or tag must not start with -"; exit 1 ;; esac
           done
           echo "plugin=${target#plugins/}" >>"$GITHUB_OUTPUT"
-
       - name: Check the pull request head
         env:
           GH_TOKEN: ${{ github.token }}
@@ -350,7 +352,6 @@ jobs:
           HEAD_SHA: ${{ inputs.head-sha }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: bash .base/.github/scripts/plugin-eval/compare-head.sh
-
       - name: Check the pull request author
         id: author
         uses: ./.base/.github/actions/check-trusted-trigger # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
@@ -358,14 +359,12 @@ jobs:
           standards-path: ${{ steps.standards.outputs.path }}
           pr-number: ${{ inputs.pr }}
           triggering-actor: ${{ github.triggering_actor }}
-
       - name: Note an untrusted pull request author
         if: steps.author.outputs.proceed != 'true'
         env:
           REASON: ${{ steps.author.outputs.reason }}
         run: |
           echo "::notice::${REASON:-unreadable}: the subscription token runs only for a pull request whose author is a trusted actor, so the arms run on the API key alone"
-
       - name: Check a listed human wrote the pull request
         id: human
         if: steps.author.outputs.proceed == 'true'
@@ -397,7 +396,6 @@ jobs:
           path: .head
           fetch-depth: 0
           persist-credentials: false
-
       - name: Build the arm patches
         id: arms
         env:
@@ -458,7 +456,6 @@ jobs:
         with:
           gate-path: .base/lib/publish-gate.mjs
           path: ${{ runner.temp }}/arms/before/edit.patch
-
       - name: Scan the after patch for credentials
         id: scan-after
         if: steps.arms.outputs.after-sha256 != ''
@@ -466,7 +463,6 @@ jobs:
         with:
           gate-path: .base/lib/publish-gate.mjs
           path: ${{ runner.temp }}/arms/after/edit.patch
-
       - name: Stop on a patch the scan did not clear
         if: >-
           (steps.arms.outputs.before-sha256 != '' && steps.scan-before.outputs.clean != 'true')
@@ -474,7 +470,6 @@ jobs:
         run: |
           echo "::error::the credential scan did not clear the arm patches; no arm runs"
           exit 1
-
       - name: Upload the before patch
         id: before
         if: (steps.arms.outputs.before-sha256 != '') && steps.scan-before.outputs.clean == 'true'
@@ -484,7 +479,6 @@ jobs:
           path: ${{ runner.temp }}/arms/before/edit.patch
           retention-days: 1
           if-no-files-found: error
-
       - name: Upload the after patch
         id: after
         if: (steps.arms.outputs.after-sha256 != '') && steps.scan-after.outputs.clean == 'true'
@@ -494,7 +488,6 @@ jobs:
           path: ${{ runner.temp }}/arms/after/edit.patch
           retention-days: 1
           if-no-files-found: error
-
       - name: Log the API budget at the end
         if: always()
         continue-on-error: true
@@ -597,12 +590,10 @@ jobs:
           ref: ${{ needs.compare-prepare.outputs.base-sha }}
           path: .base
           persist-credentials: false
-
       - name: Set up Node
         uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
         with:
           node-version-file: .base/.node-version
-
       - name: Stop on an arm that uploaded no result
         env:
           BEFORE_ID: ${{ needs.compare-before.outputs.artifact-id }}
@@ -612,19 +603,16 @@ jobs:
             echo "::error::an arm uploaded no result (its credential stopped or was empty); no record is posted"
             exit 1
           fi
-
       - name: Download the before arm
         uses: actions/download-artifact@v8
         with:
           artifact-ids: ${{ needs.compare-before.outputs.artifact-id }}
           path: ${{ runner.temp }}/before
-
       - name: Download the after arm
         uses: actions/download-artifact@v8
         with:
           artifact-ids: ${{ needs.compare-after.outputs.artifact-id }}
           path: ${{ runner.temp }}/after
-
       - name: Judge the compare
         id: verdict
         env:
@@ -677,12 +665,10 @@ jobs:
           ref: ${{ needs.compare-prepare.outputs.base-sha }}
           path: .base
           persist-credentials: false
-
       - name: Set up Node
         uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
         with:
           node-version-file: .base/.node-version
-
       - name: Check the kill switch
         id: kill
         uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores

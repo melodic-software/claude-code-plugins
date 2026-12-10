@@ -3,6 +3,18 @@
 All notable changes to the `work-items` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [17.3.5] - 2026-12-10
+
+### Fixed
+
+- `create-item` on GitHub keeps a status hold when the `Work status` field write fails after the issue is created: it applies the dropped status names as labels and exits `0`, and when that label write also fails it prints the created item and exits `1`, not the retryable `8`, so a retry no longer files a duplicate.
+
+## [17.3.4] - 2026-12-10
+
+### Fixed
+
+- morning-brief: a failed native-status read now prints an `UNREADABLE` or `PARTIAL` line instead of dropping the block; only a `404`, or a `403` that is not a rate limit, from `planning-statuses` omits it quietly.
+
 ## [17.3.3] - 2026-12-09
 
 ### Fixed
