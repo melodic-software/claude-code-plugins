@@ -3,6 +3,12 @@
 All notable changes to the `github` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.7.5] - 2026-12-10
+
+### Fixed
+
+- An attended `/github:advise` walkthrough with no way to run `gh` now still writes out the exact proposed `gh api` call, with only the fields the request names, for the person to run, instead of a Settings-page outline.
+
 ## [0.7.4] - 2026-12-08
 
 ### Changed
