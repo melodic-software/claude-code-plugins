@@ -1,44 +1,37 @@
-# test-scope: plugins/harness-ops/skills/inventory/scripts/inventory_lib/*.py
+# test-scope: plugins/harness-ops/skills/inventory/scripts/inventory_lib/*.py plugins/harness-ops/skills/inventory/scripts/fixtures/claude-2.1.340-bun-aot.json plugins/harness-ops/skills/inventory/scripts/fixtures/claude-2.1.337-bun-js.json
 """Regression tests for Bun AOT binary detection and JS regex literal skipping."""
 
 from __future__ import annotations
 
 import contextlib
 import io
+import json
 import pathlib
-import struct
 import tempfile
 import unittest
 
 import inventory as inv
+from inventory_lib.binary_bundle import _is_bun_aot
 from inventory_lib.js_literals import _match_close, _split_args
 
+FIXTURES_DIR = pathlib.Path(__file__).resolve().parent / "fixtures"
 
-def _build_bun_aot_binary(runtime_prefix: bytes) -> bytes:
-    """Build a synthetic ELF binary with a BUNAOT01 standalone module graph."""
-    name = b"/$bunfs/root/cli"
-    payload = b"\x00" * 64 + b"BUNAOT01" + b"\x00" * 512
-    name_at = len(payload)
-    body_at = name_at + len(name)
-    table_at = body_at
-    rec = struct.pack(
-        "<13I", name_at, len(name), body_at, 0, 0, 0, 0, 0, 0, 0, 0, 0, 65793
-    )
-    graph = payload + name + rec
-    offsets = struct.pack("<QIIIIII", len(graph), table_at, len(rec), 0, 0, 0, 0x417F)
-    return runtime_prefix + graph + offsets + inv._GRAPH_TRAILER
+
+def _load_fixture_bytes(name: str) -> bytes:
+    payload = json.loads((FIXTURES_DIR / name).read_text(encoding="utf-8"))
+    return bytes.fromhex(payload["minimized_binary_hex"])
 
 
 class TestBunAotDetection(unittest.TestCase):
-    def test_read_bundle_detects_bun_aot_without_scraping_runtime_strings(self) -> None:
-        runtime_prefix = (
-            b"\x7fELF" + b"\x00" * 16 + b"// @bun\n" + b"a" * 1_100_000 + b"\x00" * 16
-        )
+    def test_read_bundle_detects_bun_aot_from_captured_2_1_340_sample(self) -> None:
+        raw = _load_fixture_bytes("claude-2.1.340-bun-aot.json")
+        self.assertTrue(_is_bun_aot(raw))
         with tempfile.TemporaryDirectory() as tmp:
-            binary = pathlib.Path(tmp) / "claude"
-            binary.write_bytes(_build_bun_aot_binary(runtime_prefix))
+            binary = pathlib.Path(tmp) / "claude-2.1.340"
+            binary.write_bytes(raw)
             src, meta = inv.read_bundle(binary)
             self.assertIsNone(src)
+            self.assertEqual(meta.get("container"), "ELF")
             self.assertEqual(meta.get("format"), "bun-aot")
             self.assertIn("BUNAOT01", meta.get("error", ""))
 
@@ -48,6 +41,18 @@ class TestBunAotDetection(unittest.TestCase):
             self.assertEqual(code, 1)
             self.assertIn("BUNAOT01", out.getvalue())
             self.assertNotIn("cli None", out.getvalue())
+
+    def test_captured_2_1_337_embedded_js_graph_is_not_flagged_as_bun_aot(
+        self,
+    ) -> None:
+        raw = _load_fixture_bytes("claude-2.1.337-bun-js.json")
+        self.assertFalse(_is_bun_aot(raw))
+        with tempfile.TemporaryDirectory() as tmp:
+            binary = pathlib.Path(tmp) / "claude-2.1.337"
+            binary.write_bytes(raw)
+            _, meta = inv.read_bundle(binary)
+            self.assertEqual(meta.get("container"), "ELF")
+            self.assertNotEqual(meta.get("format"), "bun-aot")
 
 
 class TestRegexBraceSkipping(unittest.TestCase):
