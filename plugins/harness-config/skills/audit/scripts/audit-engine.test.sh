@@ -585,6 +585,19 @@ assert_eq "case 7: enableAllProjectMcpServers is an error" "error" "$(jq -r '.fi
 assert_eq "case 7: unlisted servers are errors" "3" "$(jq '[.findings[] | select(.identity.claim | startswith("unlisted-server:"))] | length' <<<"$out")"
 assert_eq "case 7: unknown listed server is an error" "error" "$(jq -r '.findings[] | select(.identity.claim=="unknown-server:ghost") | .severity' <<<"$out")"
 
+m="$(make_machine mcp-shim)"
+mkdir -p "$m/bin"
+printf '@echo off\r\n' >"$m/bin/fakeshim.cmd"
+chmod +x "$m/bin/fakeshim.cmd"
+printf '%s\n' "$CLEAN_SETTINGS" >"$m/project/.claude/settings.json"
+printf '%s\n' '{"mcpServers":{"shim":{"command":"fakeshim"},"gone":{"command":"fakeshim-absent"}}}' >"$m/project/.mcp.json"
+shim_status() { jq -r --arg c "$1" '[.rows[] | select(.claim==$c) | .status] | first // "none"' <<<"$2"; }
+out=$(OSTYPE=msys PATH="$m/bin:$PATH" run "$m" --json 2>&1)
+assert_eq "case 7b: a .cmd shim resolves on Windows" "ok" "$(shim_status command-resolves:shim "$out")"
+assert_eq "case 7b: an absent bare command is missing on Windows" "error" "$(jq -r '.findings[] | select(.identity.claim=="command-missing:gone") | .severity' <<<"$out")"
+out=$(OSTYPE=linux-gnu PATH="$m/bin:$PATH" run "$m" --json 2>&1)
+assert_eq "case 7b: a .cmd shim does not resolve off Windows" "error" "$(jq -r '.findings[] | select(.identity.claim=="command-missing:shim") | .severity' <<<"$out")"
+
 m="$(make_machine hooks)"
 printf '#!/usr/bin/env bash\nexit 0\n' >"$m/project/fmt.sh"
 mkdir -p "$m/project/my hooks"
