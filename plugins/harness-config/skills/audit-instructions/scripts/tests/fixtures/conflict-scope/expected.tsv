@@ -1,0 +1,8 @@
+# mandate-file	prohibit-file	entity	scope-relation
+# Paths are relative to repo/. "overlap" pairs must fire; "disjoint" pairs must not.
+.claude/skills/alpha/SKILL.md	.claude/skills/beta/SKILL.md	WebFetch	disjoint
+.claude/skills/alpha/SKILL.md	.claude/skills/beta/SKILL.md	AskUserQuestion	disjoint
+.claude/skills/alpha/SKILL.md	.claude/skills/gamma/SKILL.md	WebFetch	disjoint
+.claude/rules/api.md	.claude/rules/web.md	Bash	disjoint
+.claude/rules/api.md	.claude/rules/api-strict.md	Bash	overlap
+.claude/skills/alpha/SKILL.md	.claude/rules/global.md	TodoWrite	overlap

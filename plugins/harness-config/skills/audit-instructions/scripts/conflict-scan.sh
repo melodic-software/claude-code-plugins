@@ -15,6 +15,8 @@ Advisory — always exits 0 (candidates never fail the run). Requires awk and
 sort (exit 2 when either is absent). Seeds the mechanical tier of the
 audit-instructions cross-surface conflict pass; the lane refines every candidate
 against reference/conflict-criteria.md. A pair is a candidate, never a finding.
+Files pair only when their active scopes overlap: either is always loaded, or
+both sit in one skill directory or are rules sharing a paths glob.
 EOF
 }
 
@@ -80,6 +82,45 @@ mapfile -t rows < <(
       if (off > 0) t = substr(t, off + 1)
       return t
     }
+    # Scope kind from the path alone: the LAST skills/<name>/ or rules/ directory
+    # wins, so a fixture under a skill directory still reads as the rule it is.
+    function path_kind(file,   n, parts, i, kind) {
+      n = split(file, parts, "/")
+      kind = "always"
+      for (i = 1; i < n; i++) {
+        if (parts[i] == "skills" && i + 1 < n) kind = "skill:" parts[++i]
+        else if (parts[i] == "rules") kind = "rule"
+      }
+      return kind
+    }
+    # Appends each glob in a frontmatter paths value as a path:<glob> token. Commas
+    # split globs only outside braces, so src/*.{ts,tsx} stays one glob.
+    function add_globs(v,   i, c, depth, g) {
+      gsub(/\r/, "", v)
+      sub(/^[ ]*\[/, "", v)
+      sub(/\][ ]*$/, "", v)
+      v = v ","
+      depth = 0; g = ""
+      for (i = 1; i <= length(v); i++) {
+        c = substr(v, i, 1)
+        if (c == "{") depth++
+        else if (c == "}") depth--
+        if (c != "," || depth > 0) { g = g c; continue }
+        gsub(/^[ "\047]+|[ "\047]+$/, "", g)
+        sub(/^\.\//, "", g)
+        gsub(/ /, "\001", g)
+        if (g != "") globs = globs " path:" g
+        g = ""
+      }
+    }
+    # Two files share an active scope when either is always loaded, or they share
+    # a conditional token (same skill, or a rule glob both declare).
+    function overlap(a, b,   n, t, i) {
+      if (a == "always" || b == "always") return 1
+      n = split(a, t, " ")
+      for (i = 1; i <= n; i++) if (index(" " b " ", " " t[i] " ")) return 1
+      return 0
+    }
     function classify(file, lineno, ent, prewindow, postwindow, window,   pol, exc, key) {
       # Every test here reads `window`, which the caller builds from the
       # sentence-bounded halves plus the mention itself. Nothing classifies an
@@ -110,6 +151,14 @@ mapfile -t rows < <(
       while ((getline line < file) > 0) {
         lineno++
         gsub(/\t/, " ", line)
+        if (lineno == 1) {
+          infm = (line ~ /^---[ \r]*$/); inpaths = 0; globs = ""
+        } else if (infm) {
+          if (line ~ /^---[ \r]*$/) infm = 0
+          else if (line ~ /^paths:/) { inpaths = 1; v = line; sub(/^paths:/, "", v); add_globs(v) }
+          else if (inpaths && line ~ /^ *- /) { v = line; sub(/^ *- /, "", v); add_globs(v) }
+          else inpaths = 0
+        }
         pad = " " tolower(line) " "
         rest = line
         base = 0
@@ -158,7 +207,11 @@ mapfile -t rows < <(
         }
       }
       close(file)
-      lineno = 0
+      # An unscoped rule (no paths frontmatter) is always loaded.
+      kind = path_kind(file)
+      if (kind == "rule") kind = (globs != "") ? substr(globs, 2) : "always"
+      scope[file] = kind
+      lineno = 0; globs = ""
     }
     END {
       for (ent in entities) {
@@ -169,6 +222,9 @@ mapfile -t rows < <(
             # Cross-surface by definition: a pair inside one file is not a
             # finding here.
             if (a[1] == b[1]) continue
+            # A rule only bites where it is loaded: two disjoint scopes (two
+            # different skills, rules with no glob in common) never co-reside.
+            if (!overlap(scope[a[1]], scope[b[1]])) continue
             flags = ""
             if (a[3] == "yes") flags = "exception-A"
             if (b[3] == "yes") flags = (flags == "") ? "exception-B" : flags "+exception-B"

@@ -521,6 +521,7 @@ False positives are the failure mode. Each case below is either suppressed by th
 | # | Case | Dropped by | Gate |
 |---|---|---|---|
 | 1 | Two directives in the **same file** | pre-scan | not cross-surface by construction |
+| 1a | Two surfaces with **disjoint active scopes** (two skills, rules with no shared `paths` glob) | pre-scan | 1 |
 | 2 | A mandate conditioned on an explicit **user-config opt-in** | pre-scan | 4, since the opt-in is arbitration |
 | 3 | A prohibition trailing the entity **past a sentence break**, governing a different object | pre-scan | 2 |
 | 4 | A prohibition **distant** from the entity on a long line | pre-scan | 2 |
@@ -553,9 +554,16 @@ exception only a human can trigger is not reachable by an invoked skill, so the 
 ## Deterministic pre-scan
 
 `scripts/conflict-scan.sh` narrows the quadratic search space to a review queue. It decides only the
-four gates a text scan can decide: distinct files, same entity, opposed polarity, and the opt-in
-filter. It emits `fileA:lineA|fileB:lineB|entity|flags` and exits 0 on every scan, 2 only when `awk`
-or `sort` is absent.
+five gates a text scan can decide: distinct files, overlapping active scope, same entity, opposed
+polarity, and the opt-in filter. It emits `fileA:lineA|fileB:lineB|entity|flags` and exits 0 on every
+scan, 2 only when `awk` or `sort` is absent.
+
+The active scope comes from each file's path and front matter. A file under a `skills/<name>/`
+directory is scoped to that skill, and a file under a `rules/` directory is scoped to its `paths`
+globs. Every other file, and a rule with no `paths`, is always loaded. A pair is compared only when
+either side is always loaded or both share a scope, meaning the same skill or a `paths` glob both
+rules declare verbatim. Two different skills, or two rules with no glob in common, never pair. The
+fixture set under `scripts/tests/fixtures/conflict-scope/` pins both directions.
 
 An entity is a CamelCase identifier anywhere, or a single capitalized word **inside backticks**. The
 second form is what reaches single-word tools (`Bash`, `Read`, `Edit`); requiring the backticks is what
