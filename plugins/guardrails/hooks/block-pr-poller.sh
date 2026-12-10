@@ -19,6 +19,7 @@ hook::buffer_stdin_to INPUT || exit 0
 
 PRP_EVENTS="${SOURCE_CONTROL_PR_EVENT_TYPES:-com.github.pull_request.review.submitted.v1,com.github.pull_request.state.changed.v1,com.github.pull_request.head.changed.v1,com.github.pull_request.merge_conflict.v1,com.github.pull_request.check_suite.status.changed.v1}"
 PRP_EVENTS_HINT="wait with \`gh event listen --resource <pull request URL> --event $PRP_EVENTS\` and read the checks, labels and review threads after each event; pass the same \`--event\` list on every wait: each different event set opens another subscription, and each account has a limited number"
+PRP_NO_PREVIEW_HINT="If \`gh event listen\` fails with \"not enabled for this account\" (it needs the GitHub Event Streams preview), run \`gh run watch <run-id> --exit-status\` in the background instead and read the checks, labels and review threads once when it ends."
 
 if [[ "$INPUT" == *"event listen"* && "$INPUT" == */pull/* ]]; then
   hook::require jq "PreToolUse" guardrails "$INPUT"
@@ -30,7 +31,7 @@ if [[ "$INPUT" == *"event listen"* && "$INPUT" == */pull/* ]]; then
     PRP_GOT="$(grep -oE 'com\.github\.[A-Za-z0-9_.]+' <<<"$PRP_LISTEN" | sort -u | paste -sd, -)"
     PRP_WANT="$(tr ',' '\n' <<<"$PRP_EVENTS" | sort -u | paste -sd, -)"
     if [[ "$PRP_GOT" != "$PRP_WANT" ]]; then
-      echo "BLOCKED: this gh event listen on a pull request does not pass the full event set, so it sleeps through a check finishing, a hold label clearing or a new push, and each different set opens another subscription. Use /source-control:pull-request monitor, or $PRP_EVENTS_HINT." >&2
+      echo "BLOCKED: this gh event listen on a pull request does not pass the full event set, so it sleeps through a check finishing, a hold label clearing or a new push, and each different set opens another subscription. Use /source-control:pull-request monitor, or $PRP_EVENTS_HINT. $PRP_NO_PREVIEW_HINT" >&2
       exit 2
     fi
   fi
@@ -86,5 +87,5 @@ if [[ "$PRP_TOOL" == Bash ]]; then
   [[ "${HOOK_JQ_FIELDS[0]-}" == true ]] || exit 0
 fi
 
-echo "BLOCKED: This loop polls a pull request and sleeps between reads, which spends the GitHub API budget. Watch a pull request with /source-control:pull-request monitor (it reports checks, review threads and the pr-verify verdict, and waits on one fixed event set). Without that skill, $PRP_EVENTS_HINT." >&2
+echo "BLOCKED: This loop polls a pull request and sleeps between reads, which spends the GitHub API budget. Watch a pull request with /source-control:pull-request monitor (it reports checks, review threads and the pr-verify verdict, and waits on one fixed event set). Without that skill, $PRP_EVENTS_HINT. $PRP_NO_PREVIEW_HINT" >&2
 exit 2

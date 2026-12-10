@@ -16,6 +16,7 @@ unset CLAUDE_PLUGIN_OPTION_BLOCK_PR_POLLER_ENABLED
 
 REASON='BLOCKED: This loop polls a pull request and sleeps between reads, which spends the GitHub API budget. Watch a pull request with /source-control:pull-request monitor'
 EVENT_SET_REASON='pass the same `--event` list on every wait: each different event set opens another subscription, and each account has a limited number.'
+NO_PREVIEW_REASON='If `gh event listen` fails with "not enabled for this account" (it needs the GitHub Event Streams preview), run `gh run watch <run-id> --exit-status` in the background instead and read the checks, labels and review threads once when it ends.'
 NL=$'\n'
 
 bg() {
@@ -30,6 +31,7 @@ deny() {
     assert_exit "$label ($via)" 2 "$GUARD_RC"
     assert_contains "$label ($via): reason" "$GUARD_ERR" "$REASON"
     assert_contains "$label ($via): event-set reason" "$GUARD_ERR" "$EVENT_SET_REASON"
+    assert_contains "$label ($via): no-preview fallback" "$GUARD_ERR" "$NO_PREVIEW_REASON"
   done
 }
 deny_monitor() { deny "$1 (Monitor)" --tool Monitor --command "$2"; }
@@ -43,6 +45,7 @@ deny_listen() {
     assert_contains "$label ($via): reason" "$GUARD_ERR" "$LISTEN_REASON"
     assert_contains "$label ($via): names the check-suite event" "$GUARD_ERR" "com.github.pull_request.check_suite.status.changed.v1"
     assert_contains "$label ($via): event-set reason" "$GUARD_ERR" "$EVENT_SET_REASON"
+    assert_contains "$label ($via): no-preview fallback" "$GUARD_ERR" "$NO_PREVIEW_REASON"
   done
 }
 deny_bg() { deny "$1 (background Bash)" --payload "$(bg "$2")"; }
@@ -121,6 +124,7 @@ expect_both "an override event set is the one required" 0 --tool Monitor \
   -- SOURCE_CONTROL_PR_EVENT_TYPES=com.github.pull_request.state.changed.v1
 deny_monitor "poll loop that only echoes a listen command" 'while true; do echo "next: event listen on https://github.com/o/r/pull/7"; gh pr checks 7; sleep 30; done'
 allow_bg "gh event listen on a resource that is not a pull request" 'gh event listen --resource https://github.com/o/r/issues/7 --event com.github.issue.closed.v1'
+allow_bg "the no-preview fallback it names" 'gh run watch 123 --exit-status'
 allow_monitor "loop with no gh call" 'while true; do tail -n 1 build.log; sleep 5; done'
 allow_bg "loop with no gh call" 'until test -f done.flag; do sleep 1; done'
 allow_monitor "loop over an unrelated gh read" 'while true; do gh run list -L 1; sleep 60; done'
