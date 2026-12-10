@@ -81,7 +81,13 @@ full convention: `docs/contracts/recommendation-basis/README.md` in the marketpl
   team convention without naming the conflict.
 - **Walkthrough**: for "walk me through" requests, hand-hold step by step, each step carrying its
   doc citation; the change itself is emitted as an exact proposed command or settings path.
-  **Proposed only, never executed** on a bare invocation.
+  **Proposed only, never executed** on a bare invocation. When `gh` cannot run (not installed,
+  no shell tool, or a denied read), still write out the exact proposed call for the person to
+  run: the `gh api` command with the concrete owner/repo path, its method, and a payload holding
+  only the fields the request names (one approving review is one required-approval-count field
+  set to `1`). Label the mechanics you could not ground as unverified (step 2's Refusal branch)
+  and note that current state was not read. A settings path may follow the call; it is a
+  supplement, not a settings-page outline in place of the call.
 - **Decision points**: where the right answer depends on the consumer's context (plan, team size,
   risk posture), present the options and the tradeoff instead of silently picking.
 
