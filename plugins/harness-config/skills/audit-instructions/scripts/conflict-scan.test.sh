@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# test-scope: plugins/harness-config/skills/audit-instructions/scripts/tests/fixtures/conflict-scope/*
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -284,6 +285,54 @@ Always use `Grep` for file inspection.
 EOF
 assert_contains "a bare 'and' does not strip the token governing the second object" \
   "$(bash "$SCRIPT" "$BAREAND" "$GREPYES")" "|Grep|"
+
+SCOPE_DIR="$SCRIPT_DIR/tests/fixtures/conflict-scope"
+mapfile -t scope_files < <(cd "$SCOPE_DIR/repo" && find . -type f -name '*.md' | sed 's|^\./||' | sort)
+SCOPE_OUT=$(cd "$SCOPE_DIR/repo" && bash "$SCRIPT" "${scope_files[@]}" | sed -E 's/:[0-9]+\|/|/g')
+disjoint_total=0
+disjoint_fired=0
+while IFS=$'\t' read -r mand proh ent rel; do
+  [[ -z "$mand" || "$mand" == \#* ]] && continue
+  fired=0
+  grep -qF -- "$mand|$proh|$ent|" <<<"$SCOPE_OUT" && fired=1
+  if [[ "$rel" == "disjoint" ]]; then
+    disjoint_total=$((disjoint_total + 1))
+    disjoint_fired=$((disjoint_fired + fired))
+    assert_eq "disjoint-scope pair $mand|$proh|$ent raises no conflict" "0" "$fired"
+  else
+    assert_eq "overlapping-scope pair $mand|$proh|$ent still fires" "1" "$fired"
+  fi
+done <"$SCOPE_DIR/expected.tsv"
+assert_contains "a skill-vs-skill pair is flagged conditional" "$SCOPE_OUT" \
+  ".claude/skills/alpha/SKILL.md|.claude/skills/beta/SKILL.md|WebFetch|conditional"
+assert_contains "the worked example's always-loaded pair is not flagged conditional" \
+  "$(bash "$SCRIPT" "$MANDATE" "$PROHIBIT")" "|AskUserQuestion|exception-B"
+assert_eq "fixture set has disjoint pairs to measure" "1" "$((disjoint_total > 0))"
+assert_eq "disjoint-scope false-positive rate is under 10%" "1" \
+  "$((disjoint_fired * 10 < disjoint_total))"
+
+SAMESKILL="$TEST_TMPDIR/skills/delta"
+mkdir -p "$SAMESKILL/reference"
+cat >"$SAMESKILL/SKILL.md" <<'EOF'
+Always use `WebFetch` for documentation lookups.
+EOF
+cat >"$SAMESKILL/reference/lookups.md" <<'EOF'
+Never use `WebFetch` for documentation lookups.
+EOF
+assert_eq "two files of one skill share its scope" "1" \
+  "$(bash "$SCRIPT" --count "$SAMESKILL/SKILL.md" "$SAMESKILL/reference/lookups.md")"
+
+TWINA="$TEST_TMPDIR/a/skills/epsilon"
+TWINB="$TEST_TMPDIR/b/skills/epsilon"
+mkdir -p "$TWINA" "$TWINB"
+cat >"$TWINA/SKILL.md" <<'EOF'
+Always use `WebFetch` for documentation lookups.
+EOF
+cat >"$TWINB/SKILL.md" <<'EOF'
+Never use `WebFetch` for documentation lookups.
+EOF
+assert_contains "same-named skills in different trees still pair, flagged conditional" \
+  "$(bash "$SCRIPT" "$TWINA/SKILL.md" "$TWINB/SKILL.md")" "|WebFetch|conditional"
 
 real_bash=$(command -v bash)
 empty_path_dir="$TEST_TMPDIR/empty-path"
