@@ -946,33 +946,62 @@ search_zero_unconfirmed() {
 }
 
 NATIVE_STATUS_PAGE_LIMIT=10
+native_unreadable() { echo "  UNREADABLE: native statuses: ${1:-data source failed}"; }
+
+native_not_enrolled() {
+  [[ "$LAST_ERR" != *"rate limit"* ]] || return 1
+  [[ "$LAST_ERR" == *"Not Found"* || "$LAST_ERR" == *"HTTP 404"* || "$LAST_ERR" == *"HTTP 403"* ]]
+}
+
 print_native_statuses() {
-  local defs_file="$WORK/native-defs.json" issues_file="$WORK/native-issues.json" capped=0
+  local defs_file="$WORK/native-defs.json" issues_file="$WORK/native-issues.json" capped=0 partial=""
   if [[ -n "$NATIVE_STATUS_JSON" ]]; then
     if jq -e 'type == "object" and has("issues")' "$NATIVE_STATUS_JSON" >/dev/null 2>&1; then
-      jq -c '.statuses // []' "$NATIVE_STATUS_JSON" >"$defs_file" 2>/dev/null || return 0
-      jq -c '.issues // []' "$NATIVE_STATUS_JSON" >"$issues_file" 2>/dev/null || return 0
+      if ! jq -c '.statuses // []' "$NATIVE_STATUS_JSON" >"$defs_file" 2>/dev/null ||
+        ! jq -c '.issues // []' "$NATIVE_STATUS_JSON" >"$issues_file" 2>/dev/null; then
+        native_unreadable "--native-status-json could not be parsed"
+        return 0
+      fi
       jq -e '.capped == true' "$NATIVE_STATUS_JSON" >/dev/null 2>&1 && capped=1
     elif jq -e 'type == "array"' "$NATIVE_STATUS_JSON" >/dev/null 2>&1; then
       printf '[]\n' >"$defs_file"
       cp "$NATIVE_STATUS_JSON" "$issues_file"
     else
+      native_unreadable "--native-status-json is neither an object {statuses, issues} nor an array"
       return 0
     fi
   elif [[ -n "$COUNTS_JSON" || -z "$REPO" ]]; then
     return 0
   else
-    gh_read "$defs_file" api "repos/$REPO/planning-statuses" || return 0
-    jq -e 'type == "array" and length > 0' "$defs_file" >/dev/null 2>&1 || return 0
+    gh_read "$defs_file" api "repos/$REPO/planning-statuses" || {
+      native_not_enrolled || native_unreadable "$LAST_ERR"
+      return 0
+    }
+    jq -e 'type == "array"' "$defs_file" >/dev/null 2>&1 || {
+      native_unreadable "could not parse the planning-statuses response"
+      return 0
+    }
+    jq -e 'length > 0' "$defs_file" >/dev/null 2>&1 || return 0
     local page=1 page_len url
     printf '[]\n' >"$issues_file"
     while :; do
       url="repos/$REPO/issues?state=open&per_page=100"
       ((page > 1)) && url+="&page=$page"
-      gh_read "$WORK/native.page" api "$url" || return 0
-      page_len="$(jq -e 'if type == "array" then length else error end' "$WORK/native.page" 2>/dev/null)" || return 0
-      jq -cs '.[0] + [.[1][] | select(has("pull_request") | not) | {number, status: (.status // null), sub_issues_summary: (.sub_issues_summary // null)}]' \
-        "$issues_file" "$WORK/native.page" >"$issues_file.next" 2>/dev/null || return 0
+      if ! gh_read "$WORK/native.page" api "$url"; then
+        :
+      elif ! page_len="$(jq -e 'if type == "array" then length else error end' "$WORK/native.page" 2>/dev/null)" ||
+        ! jq -cs '.[0] + [.[1][] | select(has("pull_request") | not) | {number, status: (.status // null), sub_issues_summary: (.sub_issues_summary // null)}]' \
+          "$issues_file" "$WORK/native.page" >"$issues_file.next" 2>/dev/null; then
+        LAST_ERR="could not parse open-issue page $page"
+      fi
+      if [[ -n "$LAST_ERR" ]]; then
+        ((page == 1)) && {
+          native_unreadable "$LAST_ERR"
+          return 0
+        }
+        partial="the native-status open-issue read failed at page $page ($LAST_ERR); counts may be low"
+        break
+      fi
       mv "$issues_file.next" "$issues_file"
       ((page_len == 100)) || break
       if ((page >= NATIVE_STATUS_PAGE_LIMIT)); then
@@ -1012,8 +1041,14 @@ print_native_statuses() {
         | ($rows + (if $unset_total > 0 then [{name: "unset", text: (if $unset_parents > 0 then "\($unset_leaf) (+\($unset_parents) with open sub-issues)" else "\($unset_leaf)" end)}] else [] end))
         | .[] | "\(.name)\t\(.text)"
       end
-  ' "$issues_file" 2>/dev/null)" || return 0
-  [[ -n "$out" ]] || return 0
+  ' "$issues_file" 2>/dev/null)" || {
+    native_unreadable "could not tally the open issues by native status"
+    return 0
+  }
+  [[ -n "$out" ]] || {
+    [[ -z "$partial" ]] || echo "  PARTIAL: $partial"
+    return 0
+  }
   echo "  Native statuses (open):"
   local sname stext
   while IFS=$'\t' read -r sname stext; do
@@ -1021,6 +1056,7 @@ print_native_statuses() {
     printf '    %-22s %s\n' "$sname" "$stext"
   done <<<"$out"
   ((capped)) && echo "  PARTIAL: the native-status open-issue read reached its $((NATIVE_STATUS_PAGE_LIMIT * 100))-issue cap; counts may be low"
+  [[ -z "$partial" ]] || echo "  PARTIAL: $partial"
 }
 
 print_queues() {
