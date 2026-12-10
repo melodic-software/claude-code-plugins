@@ -3,6 +3,12 @@
 All notable changes to the `harness-ops` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.2.6] - 2026-12-10
+
+### Fixed
+
+- `/harness-ops:known-issues` no longer names `/debug` in a reply when `native_suggestions` resolves `off`: the off rule now applies before any reply is written and in the search output's suggested actions, not only in the Boundary offer.
+
 ## [13.2.5] - 2026-12-10
 
 ### Changed
