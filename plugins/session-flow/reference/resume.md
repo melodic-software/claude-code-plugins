@@ -65,6 +65,11 @@ line `- Off-thread work: none recorded.`, or no such entry), print
 
 Confirm the Original goal still governs the remaining actions, then continue them in order.
 
+Before dispatching an eval compare for a PR, read that PR's comments for an `eval-pair` record at
+its current head, and the workflow's queued or in-progress runs named `eval-compare pr=<n>` at that
+head (`gh run list --workflow <file> --json databaseId,displayTitle,status`). When either exists,
+skip the dispatch and report `eval compare pr=<n>: skipped (<record or run id> at <head>)`.
+
 ## 6. Re-arm recurring work, last
 
 `## Environment to re-establish` records each recurring item:

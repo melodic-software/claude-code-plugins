@@ -24,3 +24,17 @@ alive.
   `--unattended` no one is asked: take the third option and say so.
 
 A user who asked to hand off now, without waiting, gets the third option for every dependent item.
+
+## Dispatched workflow runs
+
+When this session dispatched workflow runs (eval compares, suites, re-runs), list every one,
+finished runs included, under Environment to re-establish. Read them from GitHub, never from the
+transcript, so a crash that cut the transcript cannot drop one: for each workflow file the
+session dispatched, run
+`gh run list --workflow <file> --user <login> --created ">=<session start UTC ISO>" --json databaseId,displayTitle,status,conclusion`.
+Write one entry per run with its run id, the PR or target it covers (an eval compare's
+`displayTitle` reads `eval-compare pr=<n> head=<sha> target=<t>`), and its state:
+`- [off-thread] workflow-run <run id> <file>: <status> <conclusion> · kept because it covers <PR or target>`.
+Sessions sharing a login share that list, so keep only runs whose PR or target is one this session
+worked on; list a kept run whose dispatcher stays unclear with its state marked
+`UNVERIFIED (dispatcher unknown)`.
