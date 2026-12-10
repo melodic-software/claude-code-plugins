@@ -363,6 +363,18 @@ msys* | cygwin*) JQ_LF=(-b) ;;
 esac
 ejq() { MSYS2_ARG_CONV_EXCL='*' jq ${JQ_LF[@]+"${JQ_LF[@]}"} "$@" 2>/dev/null; }
 
+windows_shim_on_path() {
+  local ext
+  case "${OSTYPE:-}" in
+  msys* | cygwin*) ;;
+  *) return 1 ;;
+  esac
+  for ext in cmd bat exe; do
+    command -v "$1.$ext" >/dev/null 2>&1 && return 0
+  done
+  return 1
+}
+
 E_DEFS='
 def obj: if type == "object" then . else {} end;
 def mk: split("@") | last // "";
@@ -1271,7 +1283,7 @@ if [[ $MCP_OK -eq 1 ]]; then
         else
           row C server-command finding error "$SURF_MCP" "command-missing:$srv" "$cmd does not exist" "/mcpServers/$srv/command"
         fi
-      elif command -v "$cmd" >/dev/null 2>&1; then
+      elif command -v "$cmd" >/dev/null 2>&1 || windows_shim_on_path "$cmd"; then
         row C server-command ok none "$SURF_MCP" "command-resolves:$srv" "$cmd is on PATH" -
       else
         row C server-command finding error "$SURF_MCP" "command-missing:$srv" "$cmd is not on PATH here" "/mcpServers/$srv/command"
