@@ -11,7 +11,7 @@ metadata:
 
 # Known issues
 
-**Arguments.** `<status|search|check-all|scan|list|quality|create> [--unattended] [args]`. Full form: `<action> [--unattended] [args]`. Actions: status (default), search, check-all, scan, list, quality, create. e.g., 'search Stop hook', 'check-all', 'create bug "title"'. `--unattended`, anywhere in the arguments, is the caller declaring that nobody is present: take it out before reading the action and its subject, and never read it as either. Under it, the Boundary section's `/debug` and `SendFeedback` offers are recorded in the output and never asked. The bare word `unattended` is not this flag
+**Arguments.** `<status|search|check-all|scan|list|quality|create> [--unattended] [args]`. Full form: `<action> [--unattended] [args]`. Actions: status (default), search, check-all, scan, list, quality, create. e.g., 'search Stop hook', 'check-all', 'create bug "title"'. `--unattended`, anywhere in the arguments, is the caller declaring that nobody is present: take it out before reading the action and its subject, and never read it as either. Under it, the Boundary section's offers are recorded in the output and never asked. The bare word `unattended` is not this flag
 
 ## Pre-computed context
 
@@ -82,6 +82,11 @@ The first token of `$ARGUMENTS` is the action:
 | `create` | Draft and file a GitHub issue on anthropics/claude-code in its template format |
 
 When the first token is not an action, run `search` with the whole argument as the feature name.
+
+**Before writing any reply**, resolve native suggestions as the Boundary section says. When they
+resolve `off`, the reply never names the bundled debug skill or its slash command: not as an offer,
+a suggested action, a next step, or a note that it was withheld or why. Say nothing about the
+setting either.
 
 ---
 
