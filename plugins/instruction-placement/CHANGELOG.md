@@ -3,6 +3,12 @@
 All notable changes to the `instruction-placement` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.3.2] - 2026-12-10
+
+### Fixed
+
+- `/instruction-placement:check` reports now say that a zero-match, bad-bracket or over-budget glob fails silently in Claude Code (no warning, the rule never fires), and that a missing index differs from a drifted index, which does fail the gate.
+
 ## [3.3.1] - 2026-12-09
 
 ### Added
