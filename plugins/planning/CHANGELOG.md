@@ -3,6 +3,36 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.7.8] - 2026-12-10
+
+### Fixed
+
+- `/planning:design` now treats a quality requirement the Brief records as settled in every discussion round: a gate and a per-round step say not to re-ask it or narrow it with a question, and to state the reading the design uses instead.
+
+## [8.7.7] - 2026-12-09
+
+### Fixed
+
+- `/planning:setup`'s "does not do" list now names the convention-home offer's personal-override line in the root `.gitignore` as the one exception, matching what `apply` writes.
+- `/planning:plan`'s branch-name check reads the repository's default branch from `origin/HEAD` instead of assuming `main` or `master`, advises a new branch instead of stopping, and takes the suggested name from the consumer's declared branch convention, falling back to `<type>/<topic-slug>`.
+- `/planning:wayfind` and the config reference drop the owner-decision ids and dates from the `wayfind_*` settings tables.
+- The `planning:plan-reviewer` agent no longer instructs a reasoning length.
+- `/planning:interview` states its rules without all-caps pressure words; literal values keep their case.
+- `/planning:devils-advocate` labels its example tables as illustrative rows and draws them from data, deployment and third-party API assumptions instead of hooks only.
+
+## [8.7.6] - 2026-12-09
+
+### Fixed
+
+- `/planning:plan` no longer writes a plan checklist file; the section is now "Design defaults against the plan".
+- The plan-panel context says the panel is read-only by the `planning:panel-worker` agent's tools.
+
+## [8.7.5] - 2026-12-09
+
+### Fixed
+
+- The interview round check's `undefined=` fix hint now points at `check-round-codes.sh --help` "ledger terms", which lists the definition shapes that count, so an agent no longer reads the script's source to learn them.
+
 ## [8.7.4] - 2026-12-09
 
 ### Fixed

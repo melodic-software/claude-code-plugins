@@ -719,9 +719,9 @@ async function checkAppLabel({ github, repository, event, list, deniedIds, lanes
   return { ...stopped("ok"), proceed: "true" };
 }
 
-async function evaluateActors({ github, repository, eventName, event, list, deniedIds, requireKind, lanesAppId, appLabel, appField, appFieldName = null, appFieldConfig = "", botSenderIds = new Set(), trustedWorkflowRunPath = "", issueAuthor = false, runId, runAttempt }) {
+async function evaluateActors({ github, repository, eventName, event, list, deniedIds, requireKind, lanesAppId, appLabel, appField, appFieldName = null, appFieldConfig = "", botSenderIds = new Set(), trustedWorkflowRunPath = "", trustedWorkflowRunJob = "", issueAuthor = false, runId, runAttempt }) {
   if (eventName === "workflow_run" && trustedWorkflowRunPath !== "") {
-    return checkTrustedWorkflowRun({ github, repository, event, list, deniedIds, requireKind, lanesAppId, trustedWorkflowRunPath, runId, runAttempt, helpers: { readOrRefuse, requireOnDefaultBranch, readRerunner, Stop, stopped } });
+    return checkTrustedWorkflowRun({ github, repository, event, list, deniedIds, requireKind, lanesAppId, trustedWorkflowRunPath, trustedWorkflowRunJob, runId, runAttempt, helpers: { readOrRefuse, requireOnDefaultBranch, readRerunner, Stop, stopped } });
   }
   if (eventName !== "workflow_dispatch" && eventName !== "issues" && eventName !== "push") {
     throw new Stop("no-pr");
@@ -777,6 +777,7 @@ export async function evaluateTrigger({
   appFieldConfig = "",
   botSenderIds = new Set(),
   trustedWorkflowRunPath = "",
+  trustedWorkflowRunJob = "",
   issueAuthor = false,
   runId = "",
   runAttempt = "",
@@ -792,7 +793,7 @@ export async function evaluateTrigger({
     throw new Stop("no-pr");
   }
   if (requirePr === "false") {
-    return evaluateActors({ github, repository, eventName, event, list, deniedIds, requireKind, lanesAppId, appLabel, appField, appFieldName, appFieldConfig, botSenderIds, trustedWorkflowRunPath, issueAuthor, runId, runAttempt });
+    return evaluateActors({ github, repository, eventName, event, list, deniedIds, requireKind, lanesAppId, appLabel, appField, appFieldName, appFieldConfig, botSenderIds, trustedWorkflowRunPath, trustedWorkflowRunJob, issueAuthor, runId, runAttempt });
   }
   if (requirePr !== "true") {
     throw new Stop("no-pr");
@@ -985,6 +986,7 @@ export async function main({ env = process.env, github, sleep = defaultSleep, at
       appFieldConfig: (env.APP_FIELD_CONFIG ?? "").trim(),
       botSenderIds,
       trustedWorkflowRunPath: (env.TRUSTED_WORKFLOW_RUN_PATH ?? "").trim(),
+      trustedWorkflowRunJob: (env.TRUSTED_WORKFLOW_RUN_JOB ?? "").trim(),
       issueAuthor: env.ISSUE_AUTHOR === "true",
       dispatchedWorkflow: env.DISPATCHED_WORKFLOW ?? "",
       runId: env.GITHUB_RUN_ID ?? "",

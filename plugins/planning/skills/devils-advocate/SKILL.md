@@ -112,12 +112,16 @@ whenever its trigger matches regardless of how quiet Rounds 1-3 were.
 
 ### Round 1: Assumption Identification
 
-Extract every assumption in the plan, explicit and implicit, as a table:
+Extract every assumption in the plan, explicit and implicit, as a table, drawing rows from the
+plan's own domain.
+
+Illustrative rows:
 
 | # | Assumption | Explicit? | Category | Risk if wrong |
 |---|-----------|-----------|----------|---------------|
-| 1 | `transcript_path` is in all hook stdin | Yes | API contract | Hooks can't track state |
-| 2 | Temp files survive session duration | Implicit | Platform | State lost mid-session |
+| 1 | The `orders.customer_id` index covers the new report query | Implicit | Performance | Full table scan on every report |
+| 2 | The rolling deploy keeps old and new versions able to read the same queue messages | Implicit | Platform | Messages dropped mid-deploy |
+| 3 | The payment provider's webhook delivers each event once | Yes | API contract | Duplicate charges |
 
 **Categories**: API contract, platform behavior, performance, security, extensibility, dependency
 stability, cross-platform, convention compliance
@@ -147,10 +151,13 @@ Check for:
   trigger the review never fired still counts (when each loads:
   [path-specific rules](https://code.claude.com/docs/en/memory#path-specific-rules))
 
+Illustrative rows:
+
 | # | Assumption | Verified? | Evidence | Impact |
 |---|-----------|-----------|----------|--------|
-| 1 | `transcript_path` in stdin | YES | Official docs confirm base field | None. Assumption holds |
-| 2 | `if` field fires under skip-perms | NO | silently no-ops (issue `#<number>`, linked) | CRITICAL. Use explicit guards |
+| 1 | `orders.customer_id` index covers the query | YES | `EXPLAIN` shows an index scan | None. Assumption holds |
+| 2 | Old and new versions read the same queue messages | NO | the new consumer rejects the old message schema (`consumer/schema.py:42`) | CRITICAL. Ship the schema change before the consumer |
+| 3 | Webhook delivers each event once | NO | provider docs promise at-least-once delivery (linked) | CRITICAL. Deduplicate on the event id |
 
 **Incumbency-only support fails this check.** An assumption whose *only* backing is that the status
 quo already relies on it ("we already use X", no requirement, benchmark, or doc behind the original

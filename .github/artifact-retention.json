@@ -11,14 +11,6 @@
       "reason": "The marker only says EVALS_CLAUDE_API_KEY hit a credit stop, in any job of this repository that runs it (written by .github/workflows/pr-run-plugin-evals-leg.yml and .github/workflows/maintenance-measure-skill-edit.yml); the gate counts it for its window, an hour by default, so a day covers any window up to 24 hours and an expired marker runs the key.",
       "scan": "upload"
     },
-    "mutation-range": {
-      "retention-days": 7,
-      "readers": [
-        ".github/workflows/post-merge-test-mutation.yml downloads it from the triggering run on workflow_run"
-      ],
-      "reason": "Read by the run its workflow_run event starts; 7 days covers a manual re-run of that run.",
-      "scan": "none"
-    },
     "post-merge-test-mutation-leg-*": {
       "retention-days": 1,
       "readers": [
@@ -108,6 +100,14 @@
         ".github/workflows/pr-run-plugin-evals.yml a person reading a manual eval run's results"
       ],
       "reason": "Manual inspection only; no workflow reads it after the run. A person reads a dispatched eval's results soon after starting it, and 3 days covers a weekend.",
+      "scan": "upload"
+    },
+    "factory-otel-evals-*": {
+      "retention-days": 7,
+      "readers": [
+        ".github/workflows/pr-run-plugin-evals-leg.yml factory-monitor collects factory-otel-* artifacts for eval spend and outcome telemetry across a 7-day window"
+      ],
+      "reason": "Structured lane-outcome JSONL telemetry for plugin eval legs (costUsd, usage, models, credential role/kind, outcome, durationMs); 7 days covers weekly spend rollups and daemon restarts, and scan-upload clears it before upload.",
       "scan": "upload"
     },
     "eval-compare-*": {

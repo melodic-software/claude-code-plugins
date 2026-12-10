@@ -3,6 +3,12 @@
 All notable changes to the `sql-server` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.12.0] - 2026-12-09
+
+### Added
+
+- A server running a copy older (or otherwise different) than the installed plugin now says so at start: one stderr line, and a `serverCopy` field in `describe_environments` naming both versions and the `init --yes` command that refreshes the copy. A rolled-back copy is reported as a rollback. Matching versions add nothing.
+
 ## [0.11.3] - 2026-12-09
 
 ### Changed

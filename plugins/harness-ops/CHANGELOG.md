@@ -3,6 +3,24 @@
 All notable changes to the `harness-ops` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.2.5] - 2026-12-10
+
+### Changed
+
+- `/harness-ops:prerequisites` states that it does not read the `requiredByOrganization` field that Claude Code 2.1.335 adds to `claude plugin list --json`. A plugin the organization requires is reported only when its winning row is enabled. A test holds that behavior in place.
+
+## [13.2.4] - 2026-12-10
+
+### Fixed
+
+- Detect Bun AOT (`BUNAOT01`) native binaries cleanly in `inventory.py` and skip JS regex literals in `_match_close` and `_split_args` so quantifier braces do not crash built-in agent extraction.
+
+## [13.2.3] - 2026-12-09
+
+### Fixed
+
+- The lanes skill describes the periodic restart as what gives a long-running lane a fresh session and newly installed plugin versions, not as relief from degraded compacted context.
+
 ## [13.2.2] - 2026-12-09
 
 ### Changed

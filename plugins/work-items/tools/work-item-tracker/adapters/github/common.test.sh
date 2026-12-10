@@ -2,7 +2,7 @@
 # test-scope: docs/conventions/work-items.yaml
 # shellcheck disable=SC2154  # FAILED/CASE_NUM initialized by the sourced lib
 set -uo pipefail
-unset RUNNER_TEMP GITHUB_ACTIONS
+unset RUNNER_TEMP GITHUB_ACTIONS "${!GHX_@}"
 
 TMP_ROOT="$(mktemp -d)"
 trap 'rm -rf "$TMP_ROOT"' EXIT

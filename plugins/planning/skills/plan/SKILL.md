@@ -22,6 +22,7 @@ Unless this section says otherwise, treat a failure (not a repository, git unava
 <!-- END GENERATED: gather-block -->
 
 - Current branch, `git branch --show-current`
+- Default branch, `git symbolic-ref --short refs/remotes/origin/HEAD` (strip the remote prefix; on a failure use `git config init.defaultBranch`, else unknown)
 - Recent commits, `git log --oneline -5`
 - Working tree status (empty = clean), `git status --porcelain | head -10`
 
@@ -37,14 +38,10 @@ Every implementation starts with a clear design, evidence, a test strategy, and 
 
 **Skip the plan when one sentence covers the change.** First try to write the whole diff as one sentence. The test passes when no design question is open and that sentence describes every edit. A behavior choice the request or Brief leaves unsaid (when, how often or under what condition the changed code acts, such as whether a cache entry is refreshed on read or on write) is an open design question even when you would pick an answer or the sentence covers both options: the test fails, and the choice goes to Step 4.6 as a question or a tagged decision. Names, formatting and which file or function holds an edit are the sentence's own detail, not such a choice. How this skill was reached decides what happens next:
 
-- **Invoked proactively** (nobody asked for a plan): say the change fits one sentence, give the sentence, and skip the plan. No checklist, no plan-reviewer, no PLAN.md draft.
+- **Invoked proactively** (nobody asked for a plan): say the change fits one sentence, give the sentence, and skip the plan. No plan-reviewer, no PLAN.md draft.
 - **Invoked on an explicit request** (`/planning:plan`, "plan this"): say the change fits one sentence, give the sentence, and ask whether to plan it anyway. Write a plan only after a yes; then the Trivial row of the Step 2 scale table applies. A run with nobody to ask records the sentence and skips the plan.
 
-## Emit checklist
-
-For multi-step planning (almost always steps 1-5), copy `${CLAUDE_PLUGIN_ROOT}/skills/plan/templates/checklist.md` to `<memory_dir>/<topic-slug>/plan-checklist.md` (default `.work/`) by reading the template with the Read tool and writing the copy with the Write tool, never `cp`, `sed` or a shell redirect from a plugin file, and tick each `- [ ]` as its step completes. Step 5 (present for approval) is a non-negotiable tick. Step 3 is ticked once the reviewer rule (Gates) is applied: the reviewer ran, or its skip and reason are recorded.
-
-**Skip when:** the one-sentence skip (Purpose) applied, so no plan is written. On a mid-flight `review` replan, append a dated scope-change note and revise the PLAN phases instead; do not spawn a second checklist file.
+## Design defaults against the plan
 
 For **non-trivial / multi-layer** plans, Step 2 walks its design-default checklist **against the plan**: confirm the plan carries the resolved threads in PLAN.md's `## Design` section (and the design artifacts behind it) rather than re-deriving the axes. Configurability, extension points, observability, and testability are design threads owned by `/planning:design`'s "Design defaults"; type-collaboration shape is its type modeling. The principle and lifecycle-and-reversibility threads `/planning:design-handoff` requires are audited the same way: resolved, directional or tagged-deferred (at quality bar `prototype`, named as deferred); a missing one routes back through `/planning:design-handoff`, except under an early-exit `design-resolution.md`, which carries neither. Audit that the plan carries their resolutions, don't re-open them. When a phase is tagged for a phase-boundary review, confirm the Brief carries a `Quality bar:` line: that review rates at it ([context/plan-template.md](context/plan-template.md) "Phase Review tags"). Magic-literal hygiene stays plan's own review check against the consuming project's review conventions when it declares them.
 
@@ -119,15 +116,16 @@ The plan is a proposal, not a commitment. The user approves, modifies, or reject
 
 If 2–4 named alternatives surfaced during the stress-test, present them side by side via `AskUserQuestion` when the plugin's `use_ask_user_question` user config (`${user_config.use_ask_user_question}`; unexpanded or empty means off) is on, numbered inline prose otherwise. For open-ended approval (single proposal, no alternatives) use prose.
 
-**After approval. Branch-name check:** verify the branch name matches the approved scope before handing off.
+**After approval. Branch-name check:** verify the branch name matches the approved scope before handing off. Take the suggested name from the consumer's branch convention when one is declared (a branch-name rule in `CONTRIBUTING.md`, `AGENTS.md`, `CLAUDE.md` or `.claude/rules/`, a branch-name check in its CI, or `worktree_branch_naming` in `docs/conventions/source-control.yaml`), with its prefixes and shape; with none declared, use `<type>/<topic-slug>`.
 
 | Current branch | Action |
 |----------------|--------|
-| `main` or `master` | Stop. Cannot implement on the default branch. Suggest `git checkout -b <type>/<topic-slug>` derived from the plan topic + conventional prefix |
-| Auto-generated or placeholder name | Derive the name from the plan: `<type>/<topic-slug>` (`feat/`, `fix/`, `refactor/`, `chore/`, etc.). Suggest the rename; let the user execute unless the environment is isolated (worktree or remote session), where renaming directly is safe |
-| Matches a conventional prefix (`feat/`, `fix/`, etc.) | OK. No action needed |
+| The repository's default branch (gathered above; when unknown, `main` or `master`) | Advise a new branch before implementing, so the work can be reviewed before it reaches the default branch. Suggest `git checkout -b <name>` with the name derived as below; the person decides whether to switch |
+| Auto-generated or placeholder name | Suggest the rename to a name derived as below; let the user execute unless the environment is isolated (worktree or remote session), where renaming directly is safe |
+| Matches the consumer's convention, or with none declared a conventional prefix (`feat/`, `fix/`, etc.) | OK. No action needed |
+| Any other name the person chose | OK. Name the convention it departs from in one line, if one is declared; do not suggest a rename |
 
-Derive the type from plan content: new capability → `feat/`, bug fix → `fix/`, restructuring → `refactor/`, tooling/maintenance → `chore/`, docs-only → `docs/`, tests-only → `test/`, build config → `build/`, performance → `perf/`.
+Derive `<type>` from plan content: new capability → `feat/`, bug fix → `fix/`, restructuring → `refactor/`, tooling/maintenance → `chore/`, docs-only → `docs/`, tests-only → `test/`, build config → `build/`, performance → `perf/`. A declared convention's own prefix for that kind of change replaces it (`feature/` where the convention names `feature/`).
 
 **After approval:** suggest the consuming environment's implementation workflow (a skill like `/implementation:implement` (if enabled) if it ships one, otherwise structured inline execution reading PLAN.md). If implementation diverges from the plan, chain back to `/planning:plan review` to re-plan rather than pushing through a broken approach.
 
@@ -170,7 +168,7 @@ Make the suggestion and the offer only when that line prints `on`; when it print
 
 **Routing.** Where Plan Mode Integration says to suggest plan mode, offer it to the person: If /plan is available in your session (gate basis: the records in [reference/native-plan.md](reference/native-plan.md)) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), you can run it alongside this skill (other ways to switch modes: [Switch permission modes](https://code.claude.com/docs/en/permission-modes#switch-permission-modes)). Prefer this skill for the plan itself. When the caller passes `--unattended`, omit the offer, write `Withheld suggestion (unattended): /plan` in the output, and do not ask; without that flag it asks.
 
-**Mutation gate.** This skill writes PLAN.md and its checklist; `/plan` changes the permission mode. This skill never toggles the mode on the person's behalf.
+**Mutation gate.** This skill writes PLAN.md; `/plan` changes the permission mode. This skill never toggles the mode on the person's behalf.
 
 **Availability is never assumed.** This section states what to do when the person can run `/plan`, never that it is present. The four-part records live in [reference/native-plan.md](reference/native-plan.md).
 
@@ -183,7 +181,7 @@ Both produce an implementation plan, so "plan this" can also route to the subage
 
 **Routing.** When the built-in `Plan` agent resolves in this session, dispatch it for a throwaway approach sketch or read-only context-gathering whose result feeds other work; use this skill when the plan needs the person's approval or must outlive the session. This skill may dispatch `Plan` to gather context, but the plan it presents is its own.
 
-**Mutation gate.** This skill writes PLAN.md and its checklist; a dispatched `Plan` agent never writes them.
+**Mutation gate.** This skill writes PLAN.md; a dispatched `Plan` agent never writes it.
 
 The four-part records live in [reference/native-plan-agent.md](reference/native-plan-agent.md).
 

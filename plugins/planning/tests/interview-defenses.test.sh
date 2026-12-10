@@ -181,29 +181,29 @@ if [[ -n "$CASE_A" ]]; then
 fi
 
 pin "router \`lock\` row carries STOP-on-gap" "$SKILL" \
-  "If a real gap surfaces during synthesis, STOP and surface it (do not fudge)"
+  "If a real gap surfaces during synthesis, stop and surface it (do not fudge)"
 within "router \`lock\` row sits in the Action Router table" "$SKILL" \
-  "If a real gap surfaces during synthesis, STOP and surface it (do not fudge)" \
+  "If a real gap surfaces during synthesis, stop and surface it (do not fudge)" \
   "## Action Router" \
   "## Stance: supportive, depth-first, opinionated"
 
 pin_once "Step 1.5 routes \`lock\` with the halt attached" "$SKILL" \
-  "If a gap surfaces mid-synthesis, STOP and surface; do not fudge."
+  "If a gap surfaces mid-synthesis, stop and surface; do not fudge."
 within "the Step 1.5 \`lock\` routing line sits inside Step 1.5" "$SKILL" \
-  "If a gap surfaces mid-synthesis, STOP and surface; do not fudge." \
+  "If a gap surfaces mid-synthesis, stop and surface; do not fudge." \
   "### Step 1.5. Auto-detect (default action only)" \
   "### Step 2. Drive the rounds of ready questions"
 
 pin_once "\"does NOT do\" list names the fudge prohibition" "$SKILL" \
   "**Does not fudge gaps in \`lock\` mode**"
 pin "the fudge prohibition names the halt and the fallback, not just the ban" "$SKILL" \
-  "STOP and surface it. Fall back to \`auto\` instead of guessing"
+  "stop and surface it. Fall back to \`auto\` instead of guessing"
 
 pin "confirmation-gate exemption preserves STOP-on-gap" "$CONFIRM" \
-  "its invocation confirms the rest (its STOP-on-gap rule still applies)"
+  "its invocation confirms the rest (its stop-on-gap rule still applies)"
 
 pin "loop.md carries the STOP-and-surface offer" "$LOOP" \
-  "STOP and surface: *\"Found gap: \`<X>\`. Want me to ask, or capture as assumption with recheck trigger?\"* Never fudge."
+  "stop and surface: *\"Found gap: \`<X>\`. Want me to ask, or capture as assumption with recheck trigger?\"* Never fudge."
 
 pin "the register carve-out stays scoped to the absence of questions" "$CONFIRM" \
   "The carve-out is about the absence of questions, never about which action produced it"
@@ -213,11 +213,11 @@ pin "loop.md binds \`lock\`'s surfaced gap into the register" "$LOOP" \
 pin "loop.md fires the out-of-band check on non-user content" "$LOOP" \
   "non-user content reaching the transcript while a round is open"
 pin "loop.md keys the out-of-band check on relevance, not arrival" "$LOOP" \
-  "The trigger is RELEVANCE, not arrival"
+  "The trigger is relevance, not arrival"
 pin "loop.md names a contradicted recommendation as superseded" "$LOOP" \
   "naming the superseded recommendation as superseded"
 pin "loop.md resolves an environment-answered open row" "$LOOP" \
-  "Resolve it and STATE the answer"
+  "Resolve it and state the answer"
 pin "loop.md re-sends only a changed question while a round waits" "$LOOP" \
   "**A waiting round is never re-sent.**"
 pin "loop.md re-sends a changed question alone, in full, marked changed" "$LOOP" \
@@ -234,7 +234,7 @@ pin "replies.md carries the out-of-band check beside the register rule" "$REPLIE
 pin "question-shape.md lists every part of a bundled recommendation" "$QSHAPE" \
   "**A recommendation that fixes more than one decision lists every part.**"
 pin "question-shape.md per-question template carries the commitment block" "$QSHAPE" \
-  "[Commits you to: <ONLY when the recommendation fixes more than one decision"
+  "[Commits you to: <only when the recommendation fixes more than one decision"
 pin "question-shape.md: an unlisted sub-decision is not decided by the headline" "$QSHAPE" \
   "is not decided by any answer to the headline"
 pin "question-shape.md: an accept-shorthand that resolved commitment rows names them" "$QSHAPE" \
@@ -293,7 +293,7 @@ pin "question-shape.md: a question citing a constraint is never asked on a card"
 pin "question-shape.md: a relied-on inherited constraint is asked as a register row" "$QSHAPE" \
   "An \`inherited\` constraint the Brief relies on is asked as a register row at ask-time"
 pin "question-shape.md: in lock a relied-on inherited constraint is a gap that STOPs" "$QSHAPE" \
-  "In \`lock\` a relied-on inherited constraint is a gap: STOP and surface it (Step 1.5)"
+  "In \`lock\` a relied-on inherited constraint is a gap: stop and surface it (Step 1.5)"
 pin "question-shape.md: in auto synthesis a relied-on inherited constraint makes the path Mixed" "$QSHAPE" \
   "in \`auto\` direct synthesis it makes the path Mixed and is asked in the residue round"
 pin "question-shape.md: composed artifacts are candidates" "$QSHAPE" \
@@ -341,7 +341,7 @@ pin "confirm.md: the confirmation shows no Checks part" "$CONFIRM" \
 pin "replies.md: a correction re-sends only the changed question" "$REPLIES" \
   "correction that changes a question shows it again, alone, in full"
 pin "confirm.md: a non-zero procedure exit halts the confirmation request" "$CONFIRM" \
-  "A non-zero exit HALTS the confirmation request"
+  "A non-zero exit halts the confirmation request"
 pin "confirm.md: Step 3 names the model-judgment items the procedure check does not verify" "$CONFIRM" \
   "whether the Step 1 survey grounded the questions, whether the domain was classified, whether register rows were written at ask-time rather than answer-time, and whether the ready questions were recomputed between rounds"
 pin "lane-terminal.md: the terminal round prints its citations in the resolved citation_links form" "$LANE_TERMINAL" \
@@ -424,15 +424,15 @@ pin "surface.md: the page's Brief cross-check adds --surface" "$PLUGIN_DIR/skill
   "On this lane, pass \`--surface '<data_dir>'\` to the Step 4 \`--brief --procedure\` gate"
 
 pin_exact "router \`lock\` row is byte-identical to the pinned defense" "$SKILL" \
-  '| `lock` | **Force synthesis, one problem question** | "Stop asking, just write it", "I'"'"'m clear, lock the brief". Skip auto-detect, confirm the one-line problem with one question, synthesize directly. If a real gap surfaces during synthesis, STOP and surface it (do not fudge) |'
+  '| `lock` | **Force synthesis, one problem question** | "Stop asking, just write it", "I'"'"'m clear, lock the brief". Skip auto-detect, confirm the one-line problem with one question, synthesize directly. If a real gap surfaces during synthesis, stop and surface it (do not fudge) |'
 pin_exact "Step 1.5 \`lock\` routing line is byte-identical to the pinned defense" "$SKILL" \
-  'For `lock`: skip Step 1.5 AND Step 2, synthesize directly. If a gap surfaces mid-synthesis, STOP and surface; do not fudge.'
+  'For `lock`: skip Step 1.5 and Step 2, synthesize directly. If a gap surfaces mid-synthesis, stop and surface; do not fudge.'
 pin_exact "the confirmation-gate paragraph is byte-identical to the pinned defense" "$CONFIRM" \
-  '**Confirmation gate (`auto`):** that no question is left to ask does not end the interview on its own. Before persisting the contract or handing off, restate the shared understanding, opening with the one-line problem, and get the user'"'"'s explicit confirmation that it is reached. Do not act on the interview'"'"'s output until they confirm. `lock` confirms the problem with one question, registered like any row; its invocation confirms the rest (its STOP-on-gap rule still applies).'
+  '**Confirmation gate (`auto`):** that no question is left to ask does not end the interview on its own. Before persisting the contract or handing off, restate the shared understanding, opening with the one-line problem, and get the user'"'"'s explicit confirmation that it is reached. Do not act on the interview'"'"'s output until they confirm. `lock` confirms the problem with one question, registered like any row; its invocation confirms the rest (its stop-on-gap rule still applies).'
 pin_exact "the fudge-prohibition bullet is byte-identical to the pinned defense" "$SKILL" \
-  '- **Does not fudge gaps in `lock` mode**. If a true unknown surfaces during synthesis, STOP and surface it. Fall back to `auto` instead of guessing'
+  '- **Does not fudge gaps in `lock` mode**. If a true unknown surfaces during synthesis, stop and surface it. Fall back to `auto` instead of guessing'
 pin_exact "loop.md's \`lock\` STOP-on-gap line is byte-identical to the pinned defense" "$LOOP" \
-  'When `lock` is invoked explicitly, skip auto-detect and synthesize. If a true gap is detected during synthesis, STOP and surface: *"Found gap: `<X>`. Want me to ask, or capture as assumption with recheck trigger?"* Never fudge.'
+  'When `lock` is invoked explicitly, skip auto-detect and synthesize. If a true gap is detected during synthesis, stop and surface: *"Found gap: `<X>`. Want me to ask, or capture as assumption with recheck trigger?"* Never fudge.'
 
 echo
 echo "--- Case B: auto-detect auto-guard ---"
@@ -481,11 +481,11 @@ within "the auto-guard sits inside Step 1.5" "$SKILL" \
   "### Step 2. Drive the rounds of ready questions"
 
 pin "the guard licenses only facts and unambiguous conventional defaults" "$SKILL" \
-  "applies ONLY to decisions with a verifiable answer (codebase-resolvable) or an unambiguous conventional default"
+  "applies only to decisions with a verifiable answer (codebase-resolvable) or an unambiguous conventional default"
 pin "the guard forbids folding a user decision into the Brief" "$SKILL" \
-  "do NOT fold it into the Brief"
+  "stays out of the Brief, because the user owns decisions"
 pin "the guard names the ask-or-switch remedy" "$SKILL" \
-  "STOP and either ask it inline (a residue round) or offer to switch"
+  "stop and either ask it inline (a residue round) or offer to switch"
 pin "the guard names the silent capture as the failure it prevents" "$SKILL" \
   "Silently capturing such a choice as an assumption is the failure mode this guard prevents."
 
@@ -499,7 +499,7 @@ pin "silence is never confirmation" "$SKILL" \
   "never read absence of objection as confirmation"
 
 pin "the guard holds inside rounds (no silent resolve-to-recommendation)" "$REPLIES" \
-  "NEVER silently resolve an unanswered question to its recommendation; the auto-guard applies inside rounds too"
+  "Never silently resolve an unanswered question to its recommendation; the auto-guard applies inside rounds too"
 
 pin "ask_when: stop-list keeps the stop list's choices the user's" "$SKILL" \
   "a decision is the user's only when it is on the stop list: an intent or foundational-design change; a requirement that cannot be met as written; a secret, permission or trust-boundary change; a concrete secret, account or charge exposure"
@@ -507,9 +507,9 @@ pin "a decided line can be reopened by its id" "$SKILL" \
   "a reply naming a decided \`Q<N>\` reopens its row, asked in full in the next round"
 
 pin "loop.md restates the auto-guard's licensed territory" "$LOOP" \
-  "A decision genuinely the user's (real tradeoffs, no codebase answer) is never synthesized silently"
+  "A decision with a live alternative and no environment answer goes to the user, because the user owns decisions"
 pin "loop.md's unattended ladder never assumes a user decision" "$LOOP" \
-  "**A decision that is genuinely the user's**, with real tradeoffs and no codebase answer, is NEVER assumed."
+  "**A decision that is genuinely the user's**, with real tradeoffs and no codebase answer, is never assumed, because the user owns decisions."
 pin "loop.md's ladder tags the deferred question USER-RESERVED" "$LOOP" \
   "tagged **arbiter: USER-RESERVED**"
 pin "loop.md's ladder refuses to idle-wait" "$LOOP" \
@@ -520,13 +520,13 @@ pin "loop.md binds the unattended blocker into the register" "$LOOP" \
   "a genuine user decision reached with nobody to answer is registered \`blocked\`"
 
 pin_exact "the auto-guard paragraph is byte-identical to the pinned defense" "$SKILL" \
-  '**Auto-guard. Never decide an interactive choice for the user.** Synthesize-directly (and the Mixed path'"'"'s "synthesize the rest") applies ONLY to decisions with a verifiable answer (codebase-resolvable) or an unambiguous conventional default. When a remaining decision is genuinely the user'"'"'s, a design choice with real tradeoffs and no codebase answer, do NOT fold it into the Brief. STOP and either ask it inline (a residue round) or offer to switch: *"This is a real design decision, not mine to pick. Answer it, or want me to switch to the full interview and drive every open branch to a decision?"* Silently capturing such a choice as an assumption is the failure mode this guard prevents. Under `ask_when: stop-list`, a choice off the stop list is not the user'"'"'s to answer here: it is decided and shown as the first Gate says, never captured silently.'
+  '**Auto-guard. Never decide an interactive choice for the user.** Synthesize-directly (and the Mixed path'"'"'s "synthesize the rest") applies only to decisions with a verifiable answer (codebase-resolvable) or an unambiguous conventional default. A remaining decision that is genuinely the user'"'"'s, a design choice with real tradeoffs and no codebase answer, stays out of the Brief, because the user owns decisions: stop and either ask it inline (a residue round) or offer to switch: *"This is a real design decision, not mine to pick. Answer it, or want me to switch to the full interview and drive every open branch to a decision?"* Silently capturing such a choice as an assumption is the failure mode this guard prevents. Under `ask_when: stop-list`, a choice off the stop list is not the user'"'"'s to answer here: it is decided and shown as the first Gate says, never captured silently.'
 pin_exact "the unattended-path paragraph is byte-identical to the pinned defense" "$SKILL" \
   '**Unattended path: the guard holds, the run does not idle.** `/planning:interview` can be reached with no human to answer (a loop, a spawned worker, another skill'"'"'s chain). The condition is **declared by the caller, never sniffed**: the caller knows whether a person is there to answer, and the skill would only be guessing. Unattended, codebase-resolvable and unambiguous-conventional decisions resolve as usual and are recorded `auto-resolved (unattended)`; a decision genuinely the user'"'"'s is recorded `blocked` in the register, written to the Brief'"'"'s `### Deferred questions` with **arbiter: USER-RESERVED**, and named as a blocker in the output. That extends the auto-guard rather than excepting it. The guard forbids the choice *disappearing*, and a named blocker is the choice made maximally visible. Stop on blockers; never wait indefinitely, and never read absence of objection as confirmation. Full ladder: [`context/loop.md`](context/loop.md) "Unattended path".'
 pin_exact "loop.md's auto-guard line is byte-identical to the pinned defense" "$LOOP" \
-  '**Auto-guard:** synthesize-directly applies ONLY to codebase-resolvable answers or unambiguous conventional defaults. A decision genuinely the user'"'"'s (real tradeoffs, no codebase answer) is never synthesized silently. Ask it inline or offer the full interview. Under `ask_when: stop-list`, which choices are the user'"'"'s is the first SKILL.md Gate'"'"'s stop list. See SKILL.md Step 1.5 "Auto-guard".'
+  '**Auto-guard:** synthesize-directly applies only to codebase-resolvable answers or unambiguous conventional defaults. A decision with a live alternative and no environment answer goes to the user, because the user owns decisions. Ask it inline or offer the full interview. Under `ask_when: stop-list`, which choices are the user'"'"'s is the first SKILL.md Gate'"'"'s stop list. See SKILL.md Step 1.5 "Auto-guard".'
 pin_exact "loop.md's unattended ladder rung 3 is byte-identical to the pinned defense" "$LOOP" \
-  '3. **A decision that is genuinely the user'"'"'s**, with real tradeoffs and no codebase answer, is NEVER assumed. Record the row `blocked`, write the question into the Brief'"'"'s `### Deferred questions` led by its `Q<N>` id and tagged **arbiter: USER-RESERVED**, and name it as a blocker in the run'"'"'s output.'
+  '3. **A decision that is genuinely the user'"'"'s**, with real tradeoffs and no codebase answer, is never assumed, because the user owns decisions. Record the row `blocked`, write the question into the Brief'"'"'s `### Deferred questions` led by its `Q<N>` id and tagged **arbiter: USER-RESERVED**, and name it as a blocker in the run'"'"'s output.'
 pin_exact "loop.md's unattended ladder rung 4 is byte-identical to the pinned defense" "$LOOP" \
   '4. **Never idle-wait.** A run with nobody to answer stops on its blockers rather than holding the lane.'
 pin_exact "loop.md's unattended confirmation rung is byte-identical to the pinned defense" "$LOOP" \

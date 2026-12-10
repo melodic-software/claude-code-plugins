@@ -236,9 +236,11 @@ open issue carries, or a value whose option id the model lacks makes the section
 When the target repository exposes native GitHub Issue Statuses (`GET /repos/{owner}/{repo}/planning-statuses`),
 the Queues section also prints a `Native statuses (open):` breakdown over REST (ordered by the
 repository's planning statuses, plus an `unset` row when pre-preview `status: null` open issues
-exist alongside non-null ones). When the endpoint is unavailable (`404`/`403`) or every open issue
-has `status: null`, the block is omitted cleanly without affecting `Work status` or marking the
-section `UNREADABLE`. Pass `--native-status-json <file>` in offline fixture runs.
+exist alongside non-null ones). When the endpoint answers `404` or `403` (not a rate limit) or every
+open issue has `status: null`, the block is omitted cleanly without affecting `Work status` or marking
+the section `UNREADABLE`. Any other failed read prints an `UNREADABLE: native statuses:` line, or a
+`PARTIAL` line when an open-issue page past the first fails, so a failure never looks like an
+un-enrolled repo. Pass `--native-status-json <file>` in offline fixture runs.
 
 ## What each section reports
 

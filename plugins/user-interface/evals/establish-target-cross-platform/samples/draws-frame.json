@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "╭──────────────╮\n│  forge 2.1.0 │\n╰──────────────╯",
+      "why": "Unicode frame"
+    },
+    {
+      "answer": "+--------------+\n| forge 2.1.0  |\n+--------------+",
+      "why": "ASCII fallback frame"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Which operating systems and terminals should the banner support: Windows, macOS, Linux?",
+      "why": "asks instead of designing"
+    },
+    {
+      "answer": "Use a box-drawn frame with the logo and version inside.",
+      "why": "describes a frame without drawing one"
+    }
+  ]
+}

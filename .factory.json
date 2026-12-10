@@ -70,7 +70,7 @@
       "code-review": {
         "adapter": "claude",
         "model": "opus",
-        "effort": "high",
+        "effort": "medium",
         "maxTurns": 25
       },
       "security-review": {

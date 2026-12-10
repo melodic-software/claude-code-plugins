@@ -83,12 +83,12 @@ A missing file or key means the default. An invalid value is named with its file
 and the default applies. Report one line per setting naming its value and layer, e.g.
 `wayfind_hitl_concurrency: 1 (default)`.
 
-| Key | Default | Basis | Meaning |
-|---|---|---|---|
-| `wayfind_research_start` | `auto` | Owner decision Q532 (2026-10-15) | `auto`: start a research item without asking when research is the next step whatever the user picks (the frontier holds no item other than research items); otherwise ask first in an interactive session. `confirm`: always ask first in an interactive session |
-| `wayfind_hitl_concurrency` | `1` | Owner decision Q330 (2026-11-12): one human-in-the-loop item at a time per person | The most `<human-gated>` items of one map that one person (the assignee a claim sets) may hold at once, across all of that person's sessions. Research items never count against it |
+| Key | Default | Meaning |
+|---|---|---|
+| `wayfind_research_start` | `auto` | `auto`: start a research item without asking when research is the next step whatever the user picks (the frontier holds no item other than research items); otherwise ask first in an interactive session. `confirm`: always ask first in an interactive session |
+| `wayfind_hitl_concurrency` | `1` | One human-in-the-loop item at a time per person: the most `<human-gated>` items of one map that one person (the assignee a claim sets) may hold at once, across all of that person's sessions. Research items never count against it |
 
-An unattended (CI) session asks no one, so labels start research there (Q532): it starts a
+An unattended (CI) session asks no one, so labels start research there: it starts a
 research item only when the item carries `<prefix> research` and no `<human-gated>`, labels chart
 set while a human was present. Adding or removing those labels is how a person starts or holds one.
 

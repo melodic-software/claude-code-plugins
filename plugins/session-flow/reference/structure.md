@@ -448,7 +448,8 @@ re-arms it without the user re-pasting a command
   prompt the same way;
 - `` - [monitor] <description> · since <UTC ISO> · command: `<cmd>` ``;
 - `- [off-thread] <kind> <name>: <state read this turn> · kept because <why>` for each subagent,
-  background command, peer session or lane still open, or the single line
+  background command, peer session or lane still open, and for each workflow run this session
+  dispatched (the handoff skill's `reference/settle-in-flight.md`), or the single line
   `- Off-thread work: none recorded.`, which lets the resumed session skip reconcile.
 
 Enumerate the loops as the engine doc's "Loop-aware re-arm" bullet says (every surviving launch,
