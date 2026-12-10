@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
+import sys
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -15,6 +17,11 @@ from pathlib import Path
 import pytest
 from test_away import SESSION, Away, started_with_tasks
 from test_away_gate import HOOK_EVENTS, HOOKS, OTHER_SESSION, payload_for, run_gate
+
+SCRIPTS = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(SCRIPTS))
+import away  # noqa: E402
+import away_stale  # noqa: E402
 
 DAY = 24 * 3600
 
@@ -37,6 +44,7 @@ def age_dir(directory: Path, seconds: float) -> None:
     then = time.time() - seconds
     for path in directory.iterdir():
         os.utime(path, (then, then))
+    os.utime(directory, (then, then))
 
 
 def gate_started_hook(ctx: Away, event: str) -> bool:
@@ -191,12 +199,68 @@ def test_stale_lists_left_entries_by_reason_and_skips_recent_ones(ctx):
 
 def test_stale_lists_and_clears_an_unreadable_state(ctx):
     (ctx.data / "away").mkdir(parents=True)
-    corrupt = write_entry(ctx, "corrupt-state", "{not json", 0)
+    corrupt = write_entry(ctx, "corrupt-state", "{not json", 2 * DAY)
+    fresh_corrupt = write_entry(ctx, "fresh-corrupt", "{not json", 0)
 
     entries = stale_lines(ctx.run("stale"))
+    assert set(entries) == {"corrupt-state"}, entries
     assert entries["corrupt-state"]["reason"] == "unreadable-state"
     assert entries["corrupt-state"]["status"] == "unreadable"
+    assert entries["corrupt-state"]["age"] == "2d"
 
     cleared = ctx.run("stale", "--clear", "--yes")
     assert cleared.returncode == 0, cleared.stdout + cleared.stderr
     assert not corrupt.exists(), "the corrupt state.json is removed with its folder"
+    assert fresh_corrupt.exists(), "a fresh unreadable folder is left alone"
+
+
+def test_stale_skips_brand_new_folder_without_state_and_clears_old_orphan(ctx):
+    away_root = ctx.data / "away"
+    starting = away_root / "starting-session"
+    starting.mkdir(parents=True)
+    locking = away_root / "locking-session"
+    locking.mkdir()
+    (locking / "lock").write_text("", encoding="utf-8")
+    old_orphan = away_root / "old-orphan"
+    old_orphan.mkdir()
+    age_dir(old_orphan, 2 * DAY)
+
+    listed = ctx.run("stale")
+    assert listed.returncode == 0, listed.stderr
+    entries = stale_lines(listed)
+    assert set(entries) == {"old-orphan"}, listed.stdout
+    assert entries["old-orphan"]["status"] == "none"
+    assert entries["old-orphan"]["reason"] == "no-state"
+    assert entries["old-orphan"]["age"] == "2d"
+
+    cleared = ctx.run("stale", "--clear", "--yes")
+    assert cleared.returncode == 0, cleared.stdout + cleared.stderr
+    assert not old_orphan.exists(), "the old orphan folder is removed"
+    assert starting.exists(), "a brand-new empty folder is left alone"
+    assert locking.exists(), "a brand-new locking folder is left alone"
+    assert (
+        away_stale.clear_entry(ctx.data, away.DEFAULT_PLUGIN_ROOT, "starting-session")
+        is None
+    )
+    assert starting.exists(), "clear_entry keeps a brand-new folder without state"
+
+
+def test_stale_skips_disappeared_folder(ctx, monkeypatch):
+    away_root = ctx.data / "away"
+    vanished = away_root / "vanished-session"
+    vanished.mkdir(parents=True)
+    old_orphan = away_root / "old-orphan"
+    old_orphan.mkdir()
+    age_dir(old_orphan, 2 * DAY)
+
+    real_age = away_stale._age
+
+    def age_removing_vanished(directory: Path, now: float) -> timedelta:
+        if directory == vanished:
+            shutil.rmtree(directory)
+        return real_age(directory, now)
+
+    monkeypatch.setattr(away_stale, "_age", age_removing_vanished)
+
+    entries = away_stale.stale_entries(ctx.data, away.DEFAULT_PLUGIN_ROOT)
+    assert [entry.session for entry in entries] == ["old-orphan"], entries

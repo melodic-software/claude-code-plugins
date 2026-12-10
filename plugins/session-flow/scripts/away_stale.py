@@ -30,12 +30,14 @@ def _age(directory: Path, now: float) -> timedelta:
 
 
 def _stale_reason(state: Mapping | None, age: timedelta, now: datetime) -> str | None:
+    if state is not None and away.expired(state, now):
+        return "report-by-passed"
+    if age <= away.EXPIRES_AFTER:
+        return None
     if state is None:
         return "no-state"
-    if away.expired(state, now):
-        return "report-by-passed"
     status = state.get("status")
-    if status == away.Status.ACTIVE.value or age <= away.EXPIRES_AFTER:
+    if status == away.Status.ACTIVE.value:
         return None
     return "report-not-shown" if status == away.Status.ENDED.value else "untouched"
 
@@ -45,9 +47,9 @@ def _status_text(state: Mapping | None) -> str:
 
 
 def stale_entries(root: Path, plugin_root: Path) -> list[StaleEntry]:
-    """Leftover entries under away/: no state, an expired absence, an ended one whose report was
-    not shown for over a day, or any other one untouched for over a day. A live absence is never
-    listed."""
+    """Leftover entries under away/: an expired absence, or any non-live entry untouched for over
+    a day (no or unreadable state, ended without showing the report, or delivered). A live absence
+    is never listed."""
     try:
         directories = sorted(
             p
@@ -61,15 +63,26 @@ def stale_entries(root: Path, plugin_root: Path) -> list[StaleEntry]:
     for directory in directories:
         try:
             age = _age(directory, now.timestamp())
-            state = away.read_state(
-                away.session_paths(root, directory.name, plugin_root)
-            )
-        except (OSError, ValueError):
+        except FileNotFoundError:
+            continue
+        except OSError:
             found.append(
                 StaleEntry(
                     directory.name, "unreadable", "unreadable-state", timedelta(0)
                 )
             )
+            continue
+        try:
+            state = away.read_state(
+                away.session_paths(root, directory.name, plugin_root)
+            )
+        except (OSError, ValueError):
+            if age > away.EXPIRES_AFTER:
+                found.append(
+                    StaleEntry(directory.name, "unreadable", "unreadable-state", age)
+                )
+            continue
+        if state is None and not directory.exists():
             continue
         reason = _stale_reason(state, age, now)
         if reason:
@@ -100,11 +113,14 @@ def clear_entry(root: Path, plugin_root: Path, session: str) -> Path | None:
     longer stale under the lock (live again, or touched since it was listed)."""
     paths = away.session_paths(root, session, plugin_root)
     now = datetime.now(timezone.utc)
-    age_before_lock_resets_it = _age(paths.dir, now.timestamp())
+    try:
+        age_before_lock_resets_it = _age(paths.dir, now.timestamp())
+    except FileNotFoundError:
+        return None
     with away.locked(paths.lock, wait=0):
         try:
             state = away.read_state(paths)
-        except ValueError:
+        except (OSError, ValueError):
             state = None
         if _stale_reason(state, age_before_lock_resets_it, now) is None:
             return None
@@ -112,7 +128,9 @@ def clear_entry(root: Path, plugin_root: Path, session: str) -> Path | None:
         report_path = state.get("report_path") if state else None
         held = dict(
             state or {},
-            report_path=report_path if isinstance(report_path, str) and report_path else beside,
+            report_path=report_path
+            if isinstance(report_path, str) and report_path
+            else beside,
         )
         report = away._clear_held(paths, held)
     away._remove_dirs(paths)
