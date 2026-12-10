@@ -3,6 +3,12 @@
 All notable changes to the `harness-ops` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.2.7] - 2026-12-10
+
+### Fixed
+
+- `/harness-ops:plugins sync` reports a failed project-scope rollback (`--allow-downgrade`) at its own scope instead of `user`, and an `--only-install` re-entry no longer also lists an in-repo update as updated when the first pass reported it failed.
+
 ## [13.2.6] - 2026-12-10
 
 ### Fixed
