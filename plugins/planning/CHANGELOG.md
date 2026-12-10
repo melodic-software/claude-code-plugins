@@ -3,6 +3,12 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.7.8] - 2026-12-10
+
+### Fixed
+
+- `/planning:design` now treats a quality requirement the Brief records as settled in every discussion round: a gate and a per-round step say not to re-ask it or narrow it with a question, and to state the reading the design uses instead.
+
 ## [8.7.7] - 2026-12-09
 
 ### Fixed
