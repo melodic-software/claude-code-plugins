@@ -37,8 +37,6 @@ def _stale_reason(state: Mapping | None, age: timedelta, now: datetime) -> str |
     status = state.get("status")
     if status == away.Status.ACTIVE.value or age <= away.EXPIRES_AFTER:
         return None
-    # An ended absence still has its report shown on the next prompt; only a returning person
-    # reaches that, so one left for over a day is listed with that reason, not as untouched.
     return "report-not-shown" if status == away.Status.ENDED.value else "untouched"
 
 
@@ -102,14 +100,13 @@ def clear_entry(root: Path, plugin_root: Path, session: str) -> Path | None:
     longer stale under the lock (live again, or touched since it was listed)."""
     paths = away.session_paths(root, session, plugin_root)
     now = datetime.now(timezone.utc)
-    # Measured before locking: taking the lock may create the lock file and reset the age.
-    age = _age(paths.dir, now.timestamp())
+    age_before_lock_resets_it = _age(paths.dir, now.timestamp())
     with away.locked(paths.lock, wait=0):
         try:
             state = away.read_state(paths)
         except ValueError:
             state = None
-        if _stale_reason(state, age, now) is None:
+        if _stale_reason(state, age_before_lock_resets_it, now) is None:
             return None
         beside = str(paths.dir / "report.md")
         report_path = state.get("report_path") if state else None
