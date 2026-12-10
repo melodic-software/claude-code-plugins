@@ -105,11 +105,12 @@ probe, never from `list`/`details` text.
 
 - **Recorded output**: `claude plugin list`, `claude plugin list --json` and `claude plugin list --help`
   on Claude Code 2.1.341, read 2026-12-10 (`--help` still names no scope or project filter, and the
-  text form still omits project paths and current-directory markers). The
-  [2.1.335 changelog entry](https://code.claude.com/docs/en/changelog#2-1-335) adds
-  `requiredByOrganization` to `--json` and fixes managed on/off status display (neither observed on
-  this host, which has no managed-scope plugins); this skill's read-only treatment of `managed` and
-  its mutation paths are unchanged.
+  text form still omits project paths and current-directory markers). This host has no
+  managed-scope plugins, so no managed rows or organization-required fields were observed; this
+  skill treats `managed` as read-only and its mutation paths are unchanged. Before relying on
+  managed-scope rows or `--json` fields this probe did not observe, read the
+  [2.1.335 changelog entry](https://code.claude.com/docs/en/changelog#2-1-335) and re-probe on a
+  host with managed-scope plugins.
 - **Recheck trigger**: a release note that changes `claude plugin list` or `claude plugin details`
   output, or adds a scope or project column to the text form.
 
