@@ -144,5 +144,89 @@ assert_eq "an unimplemented rule exits 2 rather than guessing" "2" "$(
   printf '%s' "$?"
 )"
 
+SCHEMA="$SCRIPT_DIR/../../../../../docs/contracts/candidate-handoff/candidate-handoff.schema.json"
+validator="${CHECK_JSONSCHEMA_BIN:-check-jsonschema}"
+assert_handoff_valid() {
+  local file="$TEST_TMPDIR/envelope-$CASES.json" verdict
+  printf '%s\n' "$2" >"$file"
+  if ! command -v "$validator" >/dev/null 2>&1 || [[ ! -f "$SCHEMA" ]]; then
+    printf 'skip: %s (%s or the schema is missing)\n' "$1" "$validator"
+    return
+  fi
+  verdict="$("$validator" --schemafile "$SCHEMA" "$file" 2>&1)" && verdict=valid
+  assert_eq "$1" "valid" "$verdict"
+}
+
+root="$(new_fixture)"
+tsv="$(bash "$SUT" --root "$root")"
+json="$(bash "$SUT" --repo "$root" --json --unattended)"
+assert_eq "--json prints one JSON document" "candidate-handoff/v1" "$(jq -r '.schema_version' <<<"$json")"
+assert_handoff_valid "the --json envelope validates against candidate-handoff/v1" "$json"
+assert_eq "the envelope names its producer" "docs-naming/audit-file-names/skills/audit-file-names/scripts/inventory.sh" \
+  "$(jq -r '.producer | "\(.plugin)/\(.skill)/\(.script)"' <<<"$json")"
+assert_eq "a clean run's status is ok" "ok" "$(jq -r '.status' <<<"$json")"
+assert_eq "each OFFENDER row is one candidate, in TSV order" \
+  "$(printf '%s\n' "$tsv" | awk -F'\t' '$1 == "OFFENDER" {print $2 "\t" $3}')" \
+  "$(jq -r '.candidates[] | "\(.locations[0].path)\t\(.metrics.proposed)"' <<<"$json")"
+assert_eq "an offender candidate has a stable id and its dimension" "file-name-rule:docs/Alpha-One.md file-name-rule" \
+  "$(jq -r '.candidates[0] | "\(.id) \(.dimension)"' <<<"$json")"
+assert_eq "the envelope reports the scanned count" "9" "$(jq -r '.candidates[0].metrics.scanned' <<<"$json")"
+assert_eq "the tree is byte-identical after a --json --unattended run" "" "$(git -C "$root" status --porcelain)"
+
+root="$(new_fixture collision)"
+json="$(bash "$SUT" --repo "$root" --json)"
+assert_handoff_valid "a collision envelope validates" "$json"
+assert_eq "a collision is a human-gated candidate and no offender is proposed" "file-name-collision:docs/beta.md true" \
+  "$(jq -r '[.candidates[] | "\(.id) \(.human_gated)"] | join(",")' <<<"$json")"
+
+root="$(new_fixture)"
+bash "$EDIT_CONFIG" "$root" '.file_names.roots = ["nowhere"]'
+json="$(bash "$SUT" --repo "$root" --json 2>/dev/null)"
+assert_handoff_valid "an empty-root envelope validates" "$json"
+assert_eq "an empty root is a gap, not a clean tree" "gap root-empty" "$(jq -r '"\(.status) \(.gaps[0].code)"' <<<"$json")"
+
+json="$(bash "$SUT" --repo "$TEST_TMPDIR" --json --unattended)"
+rc=$?
+assert_eq "a --json run outside a git repository still exits 0" "0" "$rc"
+assert_handoff_valid "a not-a-repository envelope validates" "$json"
+assert_eq "a --json run outside a git repository is a gap" "gap not-a-repository" "$(jq -r '"\(.status) \(.gaps[0].code)"' <<<"$json")"
+assert_eq "an unreadable --repo is a usage error" "2" "$(
+  bash "$SUT" --repo "$TEST_TMPDIR/missing" --json >/dev/null 2>&1
+  printf '%s' "$?"
+)"
+
+root="$TEST_TMPDIR/scale"
+mkdir -p "$root/docs/frozen" "$root/tools/kept"
+jq '.file_names.roots = ["docs", {"path": "tools", "extensions": ["md"], "exempt_paths": ["tools/kept/**"]}]' \
+  "$SCRIPT_DIR/fixtures/config.json" >"$root/config.json"
+for i in $(seq 1 2500); do
+  : >"$root/docs/frozen/Frozen_$i.md"
+  : >"$root/tools/kept/Kept_$i.md"
+  : >"$root/docs/name-$i.md"
+  : >"$root/docs/Off_$i.md"
+done
+git -C "$root" init -q
+git -C "$root" add -A
+git -C "$root" -c user.email=f@example.invalid -c user.name=f -c commit.gpgsign=false commit -qm scale
+start="$(date +%s%N)"
+out="$(bash "$SUT" --root "$root" --config "$root/config.json")"
+end="$(date +%s%N)"
+assert_contains "the scale tree scans every path" "$out" "SCANNED	10000	docs,tools (*.md)"
+assert_eq "thousands of exempt_paths matches are classified" "2500" "$(printf '%s\n' "$out" | grep -c '	exempt_paths$')"
+assert_eq "thousands of root exempt_paths matches are classified" "2500" "$(printf '%s\n' "$out" | grep -c '	root exempt_paths$')"
+assert_eq "thousands of offenders are proposed" "2500" "$(printf '%s\n' "$out" | grep -c '^OFFENDER')"
+assert_contains "a scale offender is proposed in lower kebab" "$out" "OFFENDER	docs/Off_2500.md	docs/off-2500.md"
+assert_eq "thousands of legal names stay silent" "0" "$(printf '%s\n' "$out" | grep -c 'docs/name-')"
+if [[ "$start$end" =~ ^[0-9]+$ ]]; then
+  elapsed_ms=$(((end - start) / 1000000))
+  if [[ "$elapsed_ms" -lt 1000 ]]; then
+    pass "ten thousand paths with thousands of exemptions classify in under one second (${elapsed_ms}ms)"
+  else
+    fail "ten thousand paths with thousands of exemptions classify in under one second" "<1000ms" "${elapsed_ms}ms"
+  fi
+else
+  printf 'skip: date has no nanosecond clock; the scale timing did not run\n'
+fi
+
 printf '\nPASS=%d FAIL=%d\n' "$((CASES - FAILED))" "$FAILED"
 [[ "$FAILED" -eq 0 ]] || exit 1
