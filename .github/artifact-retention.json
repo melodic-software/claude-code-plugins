@@ -11,6 +11,14 @@
       "reason": "The marker only says EVALS_CLAUDE_API_KEY hit a credit stop, in any job of this repository that runs it (written by .github/workflows/pr-run-plugin-evals-leg.yml and .github/workflows/maintenance-measure-skill-edit.yml); the gate counts it for its window, an hour by default, so a day covers any window up to 24 hours and an expired marker runs the key.",
       "scan": "upload"
     },
+    "mutation-range": {
+      "retention-days": 7,
+      "readers": [
+        ".github/workflows/post-merge-test-mutation.yml downloads it from the triggering run on workflow_run"
+      ],
+      "reason": "Read by the run its workflow_run event starts; 7 days covers a manual re-run of that run.",
+      "scan": "none"
+    },
     "post-merge-test-mutation-leg-*": {
       "retention-days": 1,
       "readers": [

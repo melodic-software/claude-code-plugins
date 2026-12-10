@@ -245,7 +245,7 @@ test("the mutation lane's cap is read before its first model step: every model j
   const { jobs } = workflow("post-merge-test-mutation.yml");
   assert.equal(killStep(jobs["check-range"]).with.lane, "post-merge-test-mutation");
   const range = jobs["check-range"].steps.find((step) => step.id === "range");
-  assert.match(range.if, /^steps\.kill\.outputs\.proceed == 'true'(?:\s|$)/, "proceed is written only past the gate");
+  assert.equal(range.if, "steps.kill.outputs.proceed == 'true'", "proceed is written only past the gate");
   for (const id of ["check-key-credit", "generate", "generate-subscription", "generate-fallback", "run-mutants"]) {
     assert.match(jobs[id].if, /needs\.check-range\.outputs\.proceed == 'true'/, id);
   }

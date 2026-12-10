@@ -16,6 +16,7 @@ const KEY = "AUTOMATIONS_CLAUDE_API_KEY";
 const TOKEN = "AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN";
 const FALLBACK = "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN";
 const LEG_SECRET = { key: KEY, subscription: TOKEN, fallback: FALLBACK };
+const SAME_REPO = "github.event.workflow_run.head_repository.full_name == github.repository";
 
 const CHAINS = {
   generate: {
@@ -37,7 +38,7 @@ const CHAINS = {
 
 const OLD = (stage) => {
   const [key, sub] = [stage, `${stage}-subscription`];
-  const head = `!cancelled() && ${CHAINS[stage].upstream}`;
+  const head = `!cancelled() && ${CHAINS[stage].upstream} && ${SAME_REPO}`;
   return {
     key: `\${{ ${head} }}`,
     sub: `\${{ ${head} && (needs.${key}.outputs.handoff == 'true' || needs.${key}.outputs.credential-present == 'false' || needs.key-credit.outputs.skip-${stage}-key == 'true') }}`,
@@ -61,6 +62,8 @@ const record = (failAt, { model, failed, ready, reason }) => ({
 
 const baseContext = (stage, s) => ({
   ...CHAINS[stage].context(s.head === "open"),
+  "github.event.workflow_run.head_repository.full_name": "o/r",
+  "github.repository": s.head === "other-repo" ? "x/y" : "o/r",
 });
 
 function oldChain(stage, s) {
@@ -199,7 +202,7 @@ function newChain(stage, s) {
 const FAILS = ["before-credential", "before-run", "after-run"];
 
 function* states() {
-  for (const head of ["open", "closed"])
+  for (const head of ["open", "closed", "other-repo"])
     for (const gate of ["ok", "skip", "failed"])
       for (const key of [true, false])
         for (const sub of [true, false])

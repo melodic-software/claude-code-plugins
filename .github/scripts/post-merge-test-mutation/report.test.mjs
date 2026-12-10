@@ -199,20 +199,21 @@ const permissionsOf = (block) => {
   assert.ok(match, "the job names its permissions");
   return Object.fromEntries([...(match[1] ?? "").matchAll(/ {6}([a-z-]+): ([a-z]+)/g)].map((m) => [m[1], m[2]]));
 };
+const GATE = read("post-merge-select-mutation-range.yml");
 const LANE = read("post-merge-test-mutation.yml");
 const LEG = read("post-merge-test-mutation-leg.yml");
 const LEG_USES = "./.github/workflows/post-merge-test-mutation-leg.yml";
 const triggersOf = (text) => [...text.split("\non:\n")[1].split("\npermissions:")[0].matchAll(/^ {2}([a-z_]+):/gm)].map((m) => m[1]);
 
-test("only a daily schedule or manual dispatch starts the lane, and only the lane calls the leg", () => {
-  for (const text of [LANE, LEG]) {
+test("only a push to main starts the gate, and only the gate's run starts the lane", () => {
+  for (const text of [GATE, LANE, LEG]) {
     assert.doesNotMatch(text, /pull_request/);
     assert.match(text, /\npermissions: \{\}\n/);
   }
-  assert.deepEqual(triggersOf(LANE), ["schedule", "workflow_dispatch"]);
+  assert.deepEqual(triggersOf(GATE), ["push"]);
+  assert.deepEqual(triggersOf(LANE), ["workflow_run"]);
   assert.deepEqual(triggersOf(LEG), ["workflow_call"], "the leg runs only when the lane calls it");
-  assert.match(LANE, /\n {4}if: github\.ref == 'refs\/heads\/main'\n/);
-  assert.match(LANE, /\n {10}done-job: Report\n/);
+  assert.match(LANE, /\n {4}workflows: \[Post Merge Select Mutation Range\]\n/);
 });
 
 const MODEL_JOBS = ["generate", "generate-subscription", "generate-fallback", "triage", "triage-subscription", "triage-fallback"];
@@ -246,7 +247,7 @@ test("only the model-free report job writes, the model jobs read contents only, 
   assert.deepEqual(Object.keys(jobs), ["check-range", "check-key-credit", "generate", "generate-handoff", "generate-subscription", "generate-fallback", "build-shards", "run-mutant-shards", "run-mutants", "triage", "triage-handoff", "triage-subscription", "triage-fallback", "report"]);
   assert.deepEqual(Object.keys(jobsOf(LEG)), ["leg"]);
   const leg = legJob();
-  for (const block of [jobs["check-range"], jobs["check-key-credit"], jobs["build-shards"], jobs["run-mutant-shards"], jobs["run-mutants"], ...MODEL_JOBS.map((id) => jobs[id]), ...HANDOFF_JOBS.map((id) => jobs[id]), leg]) {
+  for (const block of [...Object.values(jobsOf(GATE)), jobs["check-range"], jobs["check-key-credit"], jobs["build-shards"], jobs["run-mutant-shards"], jobs["run-mutants"], ...MODEL_JOBS.map((id) => jobs[id]), ...HANDOFF_JOBS.map((id) => jobs[id]), leg]) {
     assert.ok(Object.values(permissionsOf(block)).every((value) => value === "read"), block.split("\n")[0]);
   }
   for (const id of MODEL_JOBS) {
@@ -275,7 +276,7 @@ test("only the model-free report job writes, the model jobs read contents only, 
   assert.doesNotMatch(`${LANE}${LEG}`, /anthropics\/claude-code-action@/);
   assert.equal(LANE.match(/\/run-claude-cli@/g), null, "the lane runs the model only through the leg workflow");
   assert.equal(LEG.match(/\/run-claude-cli@/g).length, 1);
-  assert.doesNotMatch(`${LANE}${LEG}`, /id-token|request-lane-token|persist-credentials: true/);
+  assert.doesNotMatch(`${GATE}${LANE}${LEG}`, /id-token|request-lane-token|persist-credentials: true/);
   for (const text of [LANE, LEG]) assert.equal(text.match(/actions\/checkout@/g).length, text.match(/persist-credentials: false/g).length);
 });
 
@@ -334,24 +335,12 @@ test("the run-mutants jobs apply mutants under the config's mutate globs across 
   assert.match(stepOf(jobs.report, "report"), /pinned "\$EXECUTED" "\$EXECUTED_SUM"/);
 });
 
-test("check-range skips when main has not advanced past the last Report run and proceeds otherwise", () => {
-  const step = stepOf(jobsOf(LANE)["check-range"], "range");
-  const runRange = (env) => {
-    const dir = tempDir("mutation-range-");
-    const output = join(dir, "output");
-    const res = spawnSync("bash", ["-e", "-c", script(step)], {
-      env: { PATH: process.env.PATH, GITHUB_OUTPUT: output, ...env },
-      encoding: "utf8",
-    });
-    return { code: res.status, stdout: res.stdout, output: existsSync(output) ? readFileSync(output, "utf8") : "" };
-  };
-  const same = runRange({ HEAD_SHA: AFTER, LAST_RUN: JSON.stringify({ sha: AFTER, at: 1, run: 9 }) });
-  assert.equal(same.code, 0);
-  assert.equal(same.output, "");
-  assert.match(same.stdout, /no new commits on main/);
-  const moved = runRange({ HEAD_SHA: AFTER, LAST_RUN: JSON.stringify({ sha: BEFORE, at: 1, run: 9 }) });
-  assert.equal(moved.code, 0);
-  assert.equal(moved.output, `before=${BEFORE}\nafter=${AFTER}\nproceed=true\n`);
+test("the gate's path filter equals the config's mutate globs", () => {
+  const config = readFileSync(new URL("../../../docs/conventions/mutation-testing.yaml", import.meta.url), "utf8");
+  const mutate = [...config.split("\nmutate:\n")[1].split("\n\n")[0].matchAll(/^ {2}- "([^"]+)"$/gm)].map((m) => m[1]);
+  const paths = [...GATE.split("\n    paths:\n")[1].split("\n\n")[0].matchAll(/^ {6}- "([^"]+)"$/gm)].map((m) => m[1]);
+  assert.ok(mutate.length > 0);
+  assert.deepEqual(paths, mutate);
 });
 
 test("the comment step runs only on report.mjs's pull output, after a failed report too, and takes its body from the file", () => {

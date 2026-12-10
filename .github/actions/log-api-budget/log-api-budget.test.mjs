@@ -1295,7 +1295,7 @@ test("each shell step in the file-demotion-issue job that calls gh wraps it firs
   }
 });
 
-test("post-merge-test-mutation's check-range job ends with the log step", () => {
+test("post-merge-test-mutation's check-range job ends with the log step, naming the range download", () => {
   const text = readFileSync(new URL("../../workflows/post-merge-test-mutation.yml", import.meta.url), "utf8");
   const block = /\n  check-range:\n([\s\S]*?)(?=\n  [a-z0-9-]+:\n|$)/.exec(text)?.[1] ?? "";
   assert.match(block, /\n {12}\/\.github\/actions\/log-api-budget\/\n/, "the sparse checkout holds the action");
@@ -1303,7 +1303,8 @@ test("post-merge-test-mutation's check-range job ends with the log step", () => 
   assert.equal(
     last,
     "Log the API budget at the end\n        if: always()\n        continue-on-error: true\n        timeout-minutes: 1\n" +
-      "        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores\n        with:\n          tokens: github-token",
+      "        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores\n        with:\n          tokens: github-token\n" +
+      "          outside: ${{ steps.download-range.outcome != 'skipped' && 'download-range:actions/runs/artifacts' || '' }}",
   );
 });
 
