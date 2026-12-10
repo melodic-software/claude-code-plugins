@@ -3,6 +3,12 @@
 All notable changes to the `harness-ops` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.2.5] - 2026-12-10
+
+### Changed
+
+- `/harness-ops:prerequisites` states that it does not read the `requiredByOrganization` field that Claude Code 2.1.335 adds to `claude plugin list --json`. A plugin the organization requires is reported only when its winning row is enabled. A test holds that behavior in place.
+
 ## [13.2.4] - 2026-12-10
 
 ### Fixed
