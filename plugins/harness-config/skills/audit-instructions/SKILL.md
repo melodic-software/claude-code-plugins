@@ -386,7 +386,8 @@ bash "${CLAUDE_PLUGIN_ROOT}/lib/persist-report.sh" --plugin-data "${CLAUDE_PLUGI
 
 **Never run `ls`, `touch`, `mkdir` or any other probe against the plugin data directory, nor Glob it:** `lease acquire` creates the run directory and the script above writes `last-audit.md`. `${CLAUDE_PLUGIN_ROOT}/skills/audit-instructions/context/report-keying.md` owns why the key matters here and the two absent-prior cases.
 
-Then summarize in chat. The report header carries a **cost line**: how many checks ran per surface
+Then summarize in chat. When native suggestions are off, neither the report nor the chat reply
+mentions `/doctor`: no offer, withheld line, status line or reason for leaving it out. The report header carries a **cost line**: how many checks ran per surface
 (naming any added by a catalog version bump), the model-scoped rows skipped for the resolved target,
 the estimated per-surface token delta versus the previous catalog version **for this project**, the
 I6 seed as `I6 raw=<n> surviving=<n>` from `instruction-scan.sh --i6-counts`, and the dispatch
