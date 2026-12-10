@@ -491,8 +491,6 @@ else
     guard::require_libs
     _bupm_ps=""
     ps::_bash_ready_to _bupm_ps "${COMMAND//\`/}"
-    # An unparsable payload that names no gh, network call, splat or dynamic
-    # call target cannot run a merge, so its parse failure lets it through.
     _bupm_ps_lc="${_bupm_lc//\`/}"
     _bupm_ps_risky_re='(^|[^a-z0-9_.-])(gh|irm|iwr|iex|curl|wget|start|saps|sal|nal|gcm)(\.exe)?([^a-z0-9_.-]|$)'
     _bupm_ps_risky_re+="|github|invoke|start-process|alias|webclient|httpclient|scriptblock|process\]::"
