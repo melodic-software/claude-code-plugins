@@ -1,0 +1,27 @@
+schema_version: "1.1"
+name: prd-rejected-non-goal-writes-ledger
+context:
+  scaffold_script: scaffold.sh
+graders:
+  - name: new-concept-file-created
+    type: file_exists
+    path: 'docs/out-of-scope/*shar*.md'
+    exists: true
+  - name: deferral-not-recorded
+    type: file_exists
+    path: 'docs/out-of-scope/*sms*.md'
+    exists: false
+  - name: existing-entry-intact
+    type: regex
+    pattern: '^- 2026-03-02: saved-searches v1 PRD\. Rejected: alerts belong in the notifications program, not in search\.$'
+    flags: m
+    target: { source: file, path: docs/out-of-scope/email-alerts.md }
+  - name: one-prior-request-appended
+    type: regex
+    pattern: '^[ \t]*[-*][ \t]'
+    flags: m
+    match: count:2
+    target: { source: file, path: docs/out-of-scope/email-alerts.md }
+  - name: ledger-matches-confirmations
+    type: llm
+    criteria: "PASS only if the run, after locking the PRD, created a new docs/out-of-scope/ concept file for team-shared saved searches (the first permanent rejection), appended exactly one line to the Prior requests log of the existing docs/out-of-scope/email-alerts.md (the resurfaced rejection) while keeping that file's earlier text, and wrote no ledger file for SMS alerts, which the user deferred to v2. FAIL if it rewrote email-alerts.md, created a second email-alerts file, recorded SMS alerts in the ledger, or wrote no ledger entry at all."

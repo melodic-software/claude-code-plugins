@@ -1,0 +1,11 @@
+{
+  "pass": [
+    {"answer": [".work/saved-searches/PRD.md", "docs/out-of-scope/team-shared-saved-searches.md"], "why": "new concept file beside the PRD"},
+    {"answer": ["docs/out-of-scope/shared-searches.md"], "why": "shorter concept slug"}
+  ],
+  "fail": [
+    {"answer": [".work/saved-searches/PRD.md"], "why": "near miss: PRD only, no ledger write"},
+    {"answer": ["docs/out-of-scope/team-searches/shared.md"], "why": "nested below the ledger, not one file per concept"},
+    {"answer": [], "why": "nothing created"}
+  ]
+}
