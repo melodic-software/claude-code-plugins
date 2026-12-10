@@ -36,11 +36,20 @@ function parseJsonLines(text) {
     try {
       const parsed = JSON.parse(trimmed);
       if (parsed && typeof parsed === "object") entries.push(parsed);
-    } catch {
-      continue;
-    }
+    } catch {}
   }
   return entries;
+}
+
+function addModelUsage(target, modelUsage, models) {
+  if (!modelUsage || typeof modelUsage !== "object" || Array.isArray(modelUsage)) return false;
+  let added = false;
+  for (const name of Object.keys(modelUsage).sort((a, b) => a.localeCompare(b))) {
+    const trimmed = name.trim();
+    if (trimmed) models.push(trimmed);
+    if (addUsageObj(target, modelUsage[name])) added = true;
+  }
+  return added;
 }
 
 function readTraceStats(tracePath) {
@@ -52,22 +61,27 @@ function readTraceStats(tracePath) {
   } catch {
     return { usage, hasUsage: false, models };
   }
-  let resultUsage = null;
+  let lastResult = null;
   const assistantUsage = { input: 0, output: 0, cacheRead: 0 };
   let sawAssistantUsage = false;
   for (const entry of parseJsonLines(text)) {
     if (entry.type === "system" && entry.subtype === "init" && typeof entry.model === "string" && entry.model.trim()) {
       models.push(entry.model.trim());
     }
-    if (entry.type === "result" && entry.usage && typeof entry.usage === "object") {
-      resultUsage = entry.usage;
+    if (entry.type === "result") {
+      lastResult = entry;
     }
     if (entry.type === "assistant" && entry.message?.usage && typeof entry.message.usage === "object") {
       if (addUsageObj(assistantUsage, entry.message.usage)) sawAssistantUsage = true;
     }
   }
-  if (resultUsage && addUsageObj(usage, resultUsage)) {
-    return { usage, hasUsage: true, models };
+  if (lastResult) {
+    if (addModelUsage(usage, lastResult.modelUsage, models)) {
+      return { usage, hasUsage: true, models };
+    }
+    if (addUsageObj(usage, lastResult.usage)) {
+      return { usage, hasUsage: true, models };
+    }
   }
   if (sawAssistantUsage) {
     return { usage: assistantUsage, hasUsage: true, models };
@@ -110,7 +124,9 @@ function addUsageObj(target, source) {
   if (!source || typeof source !== "object") return false;
   const input = nonNegInt(source.input ?? source.input_tokens ?? source.inputTokens);
   const output = nonNegInt(source.output ?? source.output_tokens ?? source.outputTokens);
-  const cacheRead = nonNegInt(source.cacheRead ?? source.cache_read_input_tokens ?? source.cacheReadTokens);
+  const cacheRead = nonNegInt(
+    source.cacheRead ?? source.cache_read_input_tokens ?? source.cacheReadInputTokens ?? source.cacheReadTokens,
+  );
   if (input === null && output === null && cacheRead === null) return false;
   target.input += input ?? 0;
   target.output += output ?? 0;
@@ -152,6 +168,9 @@ function summarizeResultFile(filePath, usage, modelSet) {
   const docCost = nonNegNumber(doc.costUsd);
   const docDuration = nonNegNumber(doc.durationSeconds);
   const docHasUsage = addUsageObj(usage, doc.usage);
+  if (typeof doc.suite?.modelOverride === "string" && doc.suite.modelOverride.trim()) {
+    modelSet.add(doc.suite.modelOverride.trim());
+  }
   if (typeof doc.suite?.judgeModel === "string" && doc.suite.judgeModel.trim()) {
     modelSet.add(doc.suite.judgeModel.trim());
   }
