@@ -23,4 +23,8 @@ assert_contains "an undeclared hold removal is a finding at its own line" \
 assert_contains "the takeover-set carve-out stays" \
   "or on a file in the declared takeover set, is never a friction hold"
 
-exit "$FAILED"
+if ((FAILED)); then
+  printf '%d assertion(s) failed\n' "$FAILED" >&2
+  exit 1
+fi
+echo "All owner-threat-model assertions passed"
