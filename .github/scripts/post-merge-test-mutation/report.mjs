@@ -2,7 +2,7 @@ import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
-import { commitPulls, createGitHub, graphQLReader } from "../lib/github-client.mjs";
+import { commitPulls, createGitHub, graphQLReader, paginate } from "../lib/github-client.mjs";
 import { violations as validateSchema } from "./schema-check.mjs";
 
 export const MARKER = "<!-- post-merge-test-mutation -->";
@@ -67,6 +67,40 @@ export async function rangePulls({ github, repository, before, after }) {
     pulls.forEach((n) => numbers.add(n));
   }
   return [...numbers].sort((a, b) => a - b);
+}
+
+export async function pullFiles({ github, repository, pull }) {
+  try {
+    const files = await paginate(github, `/repos/${repository}/pulls/${pull}/files`, 10);
+    return new Set(files.map((file) => file?.filename).filter((name) => typeof name === "string" && name.length > 0));
+  } catch {
+    return null;
+  }
+}
+
+export async function scopedPullComments({ github, repository, pulls, parsed, context, runId }) {
+  const matched = [];
+  for (const pull of pulls) {
+    const files = await pullFiles({ github, repository, pull });
+    if (files === null) {
+      console.log(`::notice::no pull request comment for #${pull}: could not read changed files`);
+      continue;
+    }
+    const scopedMutants = parsed.result.mutants.filter((m) => files.has(m.path));
+    const { count } = scores(scopedMutants);
+    if (count.survived + count["no-coverage"] === 0) continue;
+    matched.push({
+      pull,
+      body: commentBody({
+        ...parsed,
+        result: { ...parsed.result, mutants: scopedMutants },
+        ...context,
+        pulls: [pull],
+        runId,
+      }),
+    });
+  }
+  return matched;
 }
 
 const fenced = (text) => {
@@ -151,6 +185,8 @@ export async function main(env = process.env, { github } = {}) {
   const context = { before: env.BEFORE, after: env.AFTER, mode: env.RANGE_MODE, pulls, repository: env.REPOSITORY };
   appendFileSync(env.GITHUB_STEP_SUMMARY, render({ ...parsed, ...context }));
   const { result } = parsed;
+  const audited = !parsed.error && !parsed.stop && Boolean(result) && (result.outcome !== "restore-failed" || env.RESTORED === "true");
+  if (env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT, `audited=${audited ? "true" : "false"}\n`);
   let actionable = false;
   if (result) {
     const { count } = scores(result.mutants);
@@ -158,11 +194,24 @@ export async function main(env = process.env, { github } = {}) {
   }
   if (!actionable) {
     console.log("::notice::no pull request comment: no surviving or uncovered mutant needs action");
-  } else if (pulls?.length !== 1) {
-    console.log(`::notice::no pull request comment: ${pulls === null ? "the merged pull request lookup failed" : `${pulls.length} pull requests merged the ${env.RANGE_MODE === "range" ? "range" : "head"}`}`);
+  } else if (!pulls?.length) {
+    console.log(`::notice::no pull request comment: ${pulls === null ? "the merged pull request lookup failed" : `0 pull requests merged the ${env.RANGE_MODE === "range" ? "range" : "head"}`}`);
+  } else if (pulls.length === 1) {
+    if (env.COMMENT_PATH && env.GITHUB_OUTPUT) {
+      writeFileSync(env.COMMENT_PATH, commentBody({ ...parsed, ...context, runId: env.GITHUB_RUN_ID }));
+      appendFileSync(env.GITHUB_OUTPUT, `pull=${pulls[0]}\n`);
+    }
   } else if (env.COMMENT_PATH && env.GITHUB_OUTPUT) {
-    writeFileSync(env.COMMENT_PATH, commentBody({ ...parsed, ...context, runId: env.GITHUB_RUN_ID }));
-    appendFileSync(env.GITHUB_OUTPUT, `pull=${pulls[0]}\n`);
+    const matched = await scopedPullComments({ github: client, repository: env.REPOSITORY, pulls, parsed, context, runId: env.GITHUB_RUN_ID });
+    if (matched.length === 0) {
+      console.log(`::notice::no pull request comment: no surviving or uncovered mutant matched the changed files of ${pulls.length} merged pull requests`);
+    } else if (matched.length === 1) {
+      writeFileSync(env.COMMENT_PATH, matched[0].body);
+      appendFileSync(env.GITHUB_OUTPUT, `pull=${matched[0].pull}\n`);
+    } else {
+      for (const item of matched) writeFileSync(`${env.COMMENT_PATH}.${item.pull}`, item.body);
+      appendFileSync(env.GITHUB_OUTPUT, `pull=${matched.map((item) => item.pull).join(",")}\n`);
+    }
   }
   if (result) {
     const { outcome, mutants } = result;

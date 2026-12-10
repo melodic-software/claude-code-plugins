@@ -119,7 +119,7 @@ test("mergedPulls keeps the merged pull requests into main and falls back to Gra
   }
 });
 
-function run(env, pulls = [], commits = [AFTER]) {
+function run(env, pulls = [], commits = [AFTER], prFiles = {}) {
   const dir = tempDir("mutation-report-");
   const summary = join(dir, "summary.md");
   const comment = join(dir, "comment.md");
@@ -130,11 +130,24 @@ function run(env, pulls = [], commits = [AFTER]) {
   const read = (path) => (existsSync(path) ? readFileSync(path, "utf8") : null);
   const github = async (method, path) => {
     if (path.includes("/compare/")) return { total_commits: commits.length, commits: commits.map((sha) => ({ sha })) };
+    const filesMatch = /\/pulls\/([0-9]+)\/files\b/.exec(path);
+    if (filesMatch) {
+      const entry = prFiles[Number(filesMatch[1])];
+      if (entry instanceof Error) throw entry;
+      return (entry ?? []).map((filename) => ({ filename }));
+    }
     if (pulls instanceof Error) throw pulls;
     return Array.isArray(pulls) ? pulls : pulls[path.split("/").at(-2)];
   };
   return main({ REPOSITORY: "o/r", AFTER, BEFORE, RANGE_MODE: "range", GITHUB_STEP_SUMMARY: summary, COMMENT_PATH: comment, GITHUB_OUTPUT: output, GITHUB_RUN_ID: "77", ...env }, { github })
-    .then((code) => ({ code, lines, summary: read(summary), comment: read(comment), output: read(output) }))
+    .then((code) => ({
+      code,
+      lines,
+      summary: read(summary),
+      comment: read(comment),
+      commentFor: (pull) => read(`${comment}.${pull}`),
+      output: read(output),
+    }))
     .finally(() => {
       console.log = original;
     });
@@ -180,13 +193,16 @@ test("a usage or capacity limit stop passes with a notice, and any other class s
     assert.ok(out.lines.some((line) => line.startsWith("::notice::") && line.includes(STOP_CLASS)));
     assert.match(out.summary, new RegExp(`Outcome: stopped on class ${STOP_CLASS}`));
     assert.equal(out.comment, null, "a stop posts no comment");
+    assert.equal(out.output, "audited=false\n", `${STOP_CLASS} must not mark audit complete`);
   }
   for (const STOP_CLASS of ["max-turns", "other", "auth"]) {
     const out = await run({ AUDIT_RESULT: "success", RESTORED: "true", STOP_CLASS, STRUCTURED_OUTPUT: "" });
     assert.equal(out.code, 1, STOP_CLASS);
+    assert.equal(out.output, "audited=false\n", STOP_CLASS);
   }
   const edited = await run({ AUDIT_RESULT: "success", RESTORED: "false", STOP_CLASS: "rate-limit", STRUCTURED_OUTPUT: "" });
   assert.equal(edited.code, 1, "a limit stop never covers an edited checkout");
+  assert.equal(edited.output, "audited=false\n");
 });
 
 const read = (name) => readFileSync(new URL(`../../workflows/${name}`, import.meta.url), "utf8");
@@ -212,7 +228,8 @@ test("only a daily schedule or manual dispatch starts the lane, and only the lan
   assert.deepEqual(triggersOf(LANE), ["schedule", "workflow_dispatch"]);
   assert.deepEqual(triggersOf(LEG), ["workflow_call"], "the leg runs only when the lane calls it");
   assert.match(LANE, /\n {4}if: github\.ref == 'refs\/heads\/main'\n/);
-  assert.match(LANE, /\n {10}done-job: Report\n/);
+  assert.match(LANE, /\n {10}done-job: Audit Complete\n/);
+  assert.match(LANE, /\n {2}audit-complete:\n {4}name: Audit Complete\n {4}needs: report\n {4}if: needs\.report\.outputs\.audited == 'true'\n/);
 });
 
 const MODEL_JOBS = ["generate", "generate-subscription", "generate-fallback", "triage", "triage-subscription", "triage-fallback"];
@@ -243,12 +260,13 @@ const legJob = () => jobsOf(LEG).leg;
 
 test("only the model-free report job writes, the model jobs read contents only, and the mutants run in a job with no secret", () => {
   const jobs = jobsOf(LANE);
-  assert.deepEqual(Object.keys(jobs), ["check-range", "check-key-credit", "generate", "generate-handoff", "generate-subscription", "generate-fallback", "build-shards", "run-mutant-shards", "run-mutants", "triage", "triage-handoff", "triage-subscription", "triage-fallback", "report"]);
+  assert.deepEqual(Object.keys(jobs), ["check-range", "check-key-credit", "generate", "generate-handoff", "generate-subscription", "generate-fallback", "build-shards", "run-mutant-shards", "run-mutants", "triage", "triage-handoff", "triage-subscription", "triage-fallback", "report", "audit-complete"]);
   assert.deepEqual(Object.keys(jobsOf(LEG)), ["leg"]);
   const leg = legJob();
-  for (const block of [jobs["check-range"], jobs["check-key-credit"], jobs["build-shards"], jobs["run-mutant-shards"], jobs["run-mutants"], ...MODEL_JOBS.map((id) => jobs[id]), ...HANDOFF_JOBS.map((id) => jobs[id]), leg]) {
+  for (const block of [jobs["check-range"], jobs["check-key-credit"], jobs["build-shards"], jobs["run-mutant-shards"], jobs["run-mutants"], jobs["audit-complete"], ...MODEL_JOBS.map((id) => jobs[id]), ...HANDOFF_JOBS.map((id) => jobs[id]), leg]) {
     assert.ok(Object.values(permissionsOf(block)).every((value) => value === "read"), block.split("\n")[0]);
   }
+  assert.deepEqual(permissionsOf(jobs["audit-complete"]), {});
   for (const id of MODEL_JOBS) {
     assert.deepEqual(permissionsOf(jobs[id]), { contents: "read" }, id);
     assert.match(jobs[id], new RegExp(`\\n {4}uses: ${LEG_USES.replace(/[./]/g, "\\$&")} `), `${id} calls the leg workflow`);
@@ -371,7 +389,7 @@ test("the comment step runs only on report.mjs's pull output, after a failed rep
 test("main writes the comment body and the pull output for exactly one merged pull request", async () => {
   const out = await run({ AUDIT_RESULT: "success", RESTORED: "true", STRUCTURED_OUTPUT: JSON.stringify(result([mutant({ state: "survived" })], { detail: "free text" })) }, [merged(42)]);
   assert.equal(out.code, 0);
-  assert.equal(out.output, "pull=42\n");
+  assert.equal(out.output, "audited=true\npull=42\n");
   assert.ok(out.comment.startsWith(`${MARKER}\n## Post-merge mutation testing\n`));
   assert.match(out.comment, /\[The run's summary\]\(https:\/\/github\.com\/o\/r\/actions\/runs\/77\)/);
   assert.doesNotMatch(out.comment, /free text/);
@@ -380,7 +398,7 @@ test("main writes the comment body and the pull output for exactly one merged pu
 
 test("main comments on the merged pull request when another closed unmerged on the head", async () => {
   const out = await run({ AUDIT_RESULT: "success", RESTORED: "true", STRUCTURED_OUTPUT: JSON.stringify(result([mutant({ state: "survived" })])) }, [merged(42), merged(43, { merged_at: null })]);
-  assert.equal(out.output, "pull=42\n");
+  assert.equal(out.output, "audited=true\npull=42\n");
   assert.notEqual(out.comment, null);
 });
 
@@ -400,7 +418,7 @@ for (const [label, output, comments, warning] of OUTCOMES) {
     assert.equal(out.code, 0);
     assert.ok(out.summary.includes("Post-merge mutation testing"), "the summary is written for every outcome");
     assert.equal(out.comment !== null, comments);
-    assert.equal(out.output, comments ? "pull=42\n" : null);
+    assert.equal(out.output, comments ? "audited=true\npull=42\n" : "audited=true\n");
     const warned = out.lines.filter((line) => line.startsWith("::warning::"));
     if (warning) assert.ok(warned.some((line) => warning.test(line)), `warning ${warning}`);
     else assert.equal(warned.length, 0);
@@ -411,39 +429,72 @@ test("main writes no comment for a run with no valid result, and fails it", asyn
   const out = await run({ AUDIT_RESULT: "success", RESTORED: "true", STRUCTURED_OUTPUT: "{}" }, [merged(42)]);
   assert.equal(out.code, 1);
   assert.equal(out.comment, null);
-  assert.equal(out.output, null);
+  assert.equal(out.output, "audited=false\n");
   assert.match(out.summary, /Outcome: no result/);
 });
 
-test("main writes no comment and no pull output for no, several or an unread merged pull request", async () => {
+test("main writes no comment and no pull output for no or an unread merged pull request", async () => {
   const ok = { AUDIT_RESULT: "success", RESTORED: "true", STRUCTURED_OUTPUT: JSON.stringify(result([mutant({ state: "survived" })])) };
   for (const [label, pulls, notice] of [
     ["a direct push", [], /0 pull requests merged the range/],
     ["a direct push with a pull request closed unmerged on the head", [merged(3, { merged_at: null })], /0 pull requests merged the range/],
-    ["several", [merged(1), merged(2)], /2 pull requests merged the range/],
+    ["several with no matching files", [merged(1), merged(2)], /no surviving or uncovered mutant matched the changed files of 2 merged pull requests/],
     ["a failed lookup", new Error("down"), /lookup failed/],
   ]) {
     const out = await run(ok, pulls);
     assert.equal(out.comment, null, label);
-    assert.equal(out.output, null, label);
+    assert.equal(out.output, "audited=true\n", label);
     assert.ok(out.lines.some((line) => notice.test(line)), label);
   }
 });
 
-test("main names every pull request of a batched push and comments on none of them", async () => {
+test("main maps findings across a batched daily range to each owning pull request", async () => {
   const first = "c".repeat(40);
-  const ok = { AUDIT_RESULT: "success", RESTORED: "true", STRUCTURED_OUTPUT: JSON.stringify(result([mutant({ state: "survived" })])) };
-  const out = await run(ok, { [first]: [merged(13675)], [AFTER]: [merged(13669)] }, [first, AFTER]);
-  assert.equal(out.comment, null);
-  assert.equal(out.output, null);
-  assert.match(out.summary, /Merged pull request: \[#13669\]\([^)]*\), \[#13675\]/);
-  assert.ok(out.lines.some((line) => /2 pull requests merged the range/.test(line)));
+  const payload = result([
+    mutant({ path: "scripts/a.sh", line: 5, state: "survived", disposition: "productive", cause: "input-gap" }),
+    mutant({ path: "scripts/b.sh", line: 9, state: "no-coverage" }),
+    mutant({ path: "scripts/c.sh", line: 12, state: "killed" }),
+  ]);
+  const ok = { AUDIT_RESULT: "success", RESTORED: "true", STRUCTURED_OUTPUT: JSON.stringify(payload) };
+  const out = await run(
+    ok,
+    { [first]: [merged(13675)], [AFTER]: [merged(13669), merged(13680)] },
+    [first, AFTER],
+    {
+      13669: ["scripts/a.sh"],
+      13675: ["scripts/b.sh"],
+      13680: ["scripts/c.sh"],
+    },
+  );
+  assert.equal(out.code, 0);
+  assert.equal(out.output, "audited=true\npull=13669,13675\n");
+  assert.match(out.summary, /Merged pull request: \[#13669\]\([^)]*\), \[#13675\]\([^)]*\), \[#13680\]/);
+  assert.match(out.commentFor(13669), /scripts\/a\.sh/);
+  assert.doesNotMatch(out.commentFor(13669), /scripts\/b\.sh/);
+  assert.match(out.commentFor(13675), /scripts\/b\.sh/);
+  assert.doesNotMatch(out.commentFor(13675), /scripts\/a\.sh/);
+  assert.equal(out.commentFor(13680), null);
+});
+
+test("main writes a single scoped comment when only one PR in a batched range owns findings", async () => {
+  const first = "c".repeat(40);
+  const ok = { AUDIT_RESULT: "success", RESTORED: "true", STRUCTURED_OUTPUT: JSON.stringify(result([mutant({ path: "scripts/a.sh", state: "survived" })])) };
+  const out = await run(
+    ok,
+    { [first]: [merged(13675)], [AFTER]: [merged(13669)] },
+    [first, AFTER],
+    { 13669: ["scripts/a.sh"], 13675: ["scripts/other.sh"] },
+  );
+  assert.equal(out.code, 0);
+  assert.equal(out.output, "audited=true\npull=13669\n");
+  assert.match(out.comment, /scripts\/a\.sh/);
+  assert.match(out.comment, /\[#13669\]/);
 });
 
 test("main reads only the head's pull requests when the push had no usable previous head", async () => {
   const ok = { AUDIT_RESULT: "success", RESTORED: "true", RANGE_MODE: "commit", STRUCTURED_OUTPUT: JSON.stringify(result([mutant({ state: "survived" })])) };
   const out = await run(ok, { [AFTER]: [merged(42)] }, []);
-  assert.equal(out.output, "pull=42\n");
+  assert.equal(out.output, "audited=true\npull=42\n");
 });
 
 test("a range the compare read does not list in full names no pull request", async () => {

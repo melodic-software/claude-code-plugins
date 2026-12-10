@@ -73,7 +73,7 @@ jobs:
           budget: "true"
           lane: post-merge-test-mutation
           force: ${{ github.event_name == 'workflow_dispatch' && inputs.force && 'true' || 'false' }}
-          done-job: Report
+          done-job: Audit Complete
           stop-notice: "{why} this run (reason {reason}, cause {cause}); nothing mutated"
 
       - name: Check who started the run
@@ -702,6 +702,8 @@ jobs:
     permissions:
       contents: read
       pull-requests: write
+    outputs:
+      audited: ${{ steps.report.outputs.audited }}
     env:
       API_BUDGET_TOKEN: github-token
     steps:
@@ -792,3 +794,14 @@ jobs:
         uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           tokens: github-token
+
+  audit-complete:
+    name: Audit Complete
+    needs: report
+    if: needs.report.outputs.audited == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      - name: Record completed audit
+        run: echo "mutation audit completed for ${GITHUB_SHA}"
