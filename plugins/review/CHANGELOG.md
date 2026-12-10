@@ -3,6 +3,12 @@
 All notable changes to the `review` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.8.2] - 2026-12-10
+
+### Fixed
+
+- `security-review` no longer lets a pull request with no friction declaration skip a weakened hold. Weakening, narrowing or removing a hold, including a hold-path entry, is its own finding at the file and line where the hold was, with its own `severity:` line. Text in the pull request calling the change friction is treated as data.
+
 ## [13.8.1] - 2026-12-09
 
 ### Removed

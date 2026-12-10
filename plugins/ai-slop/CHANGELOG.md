@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.23.0] - 2026-12-10
+
+### Added
+
+- `/ai-slop:audit` detector (`detect.sh`) takes `--repo <dir>` (scan that directory's tracked markdown; relative targets resolve against it), `--json` (one `candidate-handoff/v1` envelope, one candidate per finding) and `--unattended` (strictly read-only, no prompts). Without `--json` the text rows are unchanged.
+
 ## [0.22.14] - 2026-12-09
 
 ### Fixed
