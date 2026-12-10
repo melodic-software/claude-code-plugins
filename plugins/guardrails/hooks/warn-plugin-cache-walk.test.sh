@@ -73,6 +73,62 @@ quiet "grep for the plugins path as a pattern" 'grep -rn "~/.claude/plugins" plu
 quiet "grep -e with the cache path as the pattern" 'grep -r -e ~/.claude/plugins/cache docs'
 quiet "find with the cache path in an expression" "find . -path '*/.claude/plugins/*'"
 
+TRANSCRIPT='/home/<user>/.claude/projects/-home-user-repo/0b7c5e1a.jsonl'
+realistic_payload() {
+  jq -n --arg c "$1" --arg t "$TRANSCRIPT" --arg d "${2:-/home/<user>/repo}" \
+    '{session_id:"0b7c5e1a",transcript_path:$t,cwd:$d,permission_mode:"default",
+      hook_event_name:"PreToolUse",tool_name:"Bash",
+      tool_input:{command:$c,description:"run it"},tool_use_id:"toolu_01"}'
+}
+real() {
+  local label="$1" verdict="$2" command="$3" via
+  for via in direct dispatched; do
+    guard_invoke --via "$via" --payload "$(realistic_payload "$command" "${4-}")"
+    assert_exit "$label with a transcript path ($via)" 0 "$GUARD_RC" "$GUARD_ERR"
+    if [[ "$verdict" == warn ]]; then
+      assert_contains "$label with a transcript path ($via): warns" "$GUARD_OUT" "$WARNING"
+    else
+      assert_silent "$label with a transcript path ($via): no output" "$GUARD_OUT"
+    fi
+  done
+}
+real "grep -rl over the cache" warn 'grep -rl foo ~/.claude/plugins/cache'
+real "the config directory variable" warn 'grep -r foo "${CLAUDE_CONFIG_DIR}/plugins/cache"'
+real "a recursive grep of the repository" quiet 'grep -r foo plugins/guardrails'
+real "one installed version" quiet "grep -rl foo $VERSION_DIR"
+real "a cwd under the config directory" quiet 'grep -r foo .' '/home/<user>/.claude/plugins/cache'
+
+HIDE_JQ="$TEST_TMPDIR/hide-jq.sh"
+printf '%s\n' \
+  'command() { local a; for a in "$@"; do [[ "$a" == jq ]] && return 1; done; builtin command "$@"; }' \
+  'jq() { return 127; }' >"$HIDE_JQ"
+fast_exit() {
+  local label="$1" expect="$2" payload="$3" out
+  out=$(env BASH_ENV="$HIDE_JQ" bash "$GUARD_UNDER_TEST" <<<"$payload" 2>&1)
+  if [[ "$expect" == before-jq ]]; then
+    assert_silent "$label: exits before jq" "$out"
+  else
+    assert_contains "$label: reaches the jq check" "$out" "jq"
+  fi
+}
+fast_exit "an unrelated command beside a transcript path" before-jq \
+  "$(realistic_payload 'git status')"
+fast_exit "a cwd under the config directory" before-jq \
+  "$(realistic_payload 'ls' '/home/<user>/.claude')"
+fast_exit "a command with an escaped quote before .claude/" reaches-jq \
+  "$(realistic_payload 'echo "x" ~/.claude/plugins')"
+fast_exit "a PowerShell backslash path" reaches-jq \
+  "$(realistic_payload 'dir $env:USERPROFILE\.claude\plugins')"
+fast_exit "the config directory variable" reaches-jq \
+  "$(realistic_payload 'ls "$CLAUDE_CONFIG_DIR"')"
+BS=$'\x5c'
+fast_exit "a Windows transcript path" before-jq \
+  "$(TRANSCRIPT="C:${BS}Users${BS}<user>${BS}.claude${BS}projects${BS}x.jsonl" realistic_payload 'git status')"
+KEY=""
+for hex in 63 6f 6d 6d 61 6e 64; do KEY+="${BS}u00$hex"; done
+fast_exit "a unicode-escaped key falls back to the whole payload" reaches-jq \
+  "{\"transcript_path\":\"$TRANSCRIPT\",\"tool_input\":{\"$KEY\":\"git status\"}}"
+
 expect_both "kill switch off: silent" 0 --command 'grep -rl foo ~/.claude/plugins/cache' \
   -- CLAUDE_PLUGIN_OPTION_WARN_PLUGIN_CACHE_WALK_ENABLED=false
 guard_invoke --command 'grep -rl foo ~/.claude/plugins/cache' -- CLAUDE_PLUGIN_OPTION_WARN_PLUGIN_CACHE_WALK_ENABLED=false
