@@ -101,6 +101,24 @@ if command -v git >/dev/null 2>&1; then
   assert_not_contains "embedded repo: its files are not walked" "$OUT" "Bash(sh -c*)"
   assert_not_contains "embedded repo: the gitignored clone is still skipped" "$OUT" "Bash(python*)"
   assert_contains "embedded repo: the outer project's skill is scanned" "$OUT" "Bash(node *)"
+  assert_contains "embedded repo: the coverage block counts the gitlink as a nested repo not walked" "$OUT" "nested repositories: 1 not walked"
+
+  git -C "$GNEST" init -q untracked-clone
+  skill_with "$GNEST/untracked-clone/.claude/skills/u" 'Bash(bash -c*)'
+  OUT=$(flag_run --root "$GNEST")
+  assert_not_contains "untracked nested repo: its files are not walked" "$OUT" "Bash(bash -c*)"
+  assert_contains "untracked nested repo: the coverage block counts it with the gitlink" "$OUT" "nested repositories: 2 not walked"
+
+  git -C "$GNEST/.claude/skills" init -q cloned-skill
+  skill_with "$GNEST/.claude/skills/cloned-skill" 'Bash(perl *)'
+  git -C "$GNEST/.claude/skills/cloned-skill" add -A
+  git -C "$GNEST/.claude/skills/cloned-skill" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false commit -q -m init
+  OUT=$(flag_run --root "$GNEST")
+  assert_contains "nested repo under .claude/skills: an untracked clone's skill is scanned" "$OUT" "Bash(perl *)"
+  git -C "$GNEST" add .claude/skills/cloned-skill 2>/dev/null
+  OUT=$(flag_run --root "$GNEST")
+  assert_contains "nested repo under .claude/skills: a gitlinked clone's skill is scanned" "$OUT" "Bash(perl *)"
+  assert_contains "nested repo under .claude/skills: it is not counted as skipped" "$OUT" "nested repositories: 2 not walked"
 
   NOGIT="$TEST_TMPDIR/no-git"
   skill_with "$NOGIT/.claude/skills/real" 'Bash(node *)'
