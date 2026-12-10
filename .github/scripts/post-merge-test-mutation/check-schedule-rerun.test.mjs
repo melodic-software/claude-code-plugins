@@ -1,3 +1,4 @@
+// test-scope: .github/actions/check-trusted-trigger/fixtures/api-run-reconciler-schedule.json .github/actions/check-trusted-trigger/fixtures/trusted-actors.json .github/workflows/post-merge-test-mutation.yml
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
