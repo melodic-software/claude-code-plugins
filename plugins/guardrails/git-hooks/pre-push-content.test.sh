@@ -90,6 +90,13 @@ expect "a pushed commit that adds a home path blocks" \
 $HINT" "$(new_push)"
 
 new_repo
+commit_text notes.md $'line one\nline two\ntoken='"$FAKE_GHP"' see '"$FAKE_LINUX"$'\n' "both"
+expect "a pushed line holding a token and a home path reports both findings" \
+  "1|notes.md:3: machine-specific path (Linux user path detected) (commit $(short HEAD))
+notes.md:3: secret or credential pattern: GitHub PAT (commit $(short HEAD))
+$HINT" "$(new_push)"
+
+new_repo
 commit_text notes.md $'line one\nline two\ntoken='"$FAKE_GHP"$'\n' "plant"
 planted="$(short HEAD)"
 commit_text notes.md $'line one\nline two\n' "unplant"

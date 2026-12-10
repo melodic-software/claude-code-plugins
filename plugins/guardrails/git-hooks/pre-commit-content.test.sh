@@ -72,6 +72,13 @@ expect "a home path on an added line blocks, naming that line" "1|notes.md:3: ma
 $HINT" "$(check "$REPO")"
 
 new_repo
+printf 'line one\ntoken=%s see %s\n' "$FAKE_GHP" "$FAKE_LINUX" >"$REPO/notes.md"
+git -C "$REPO" add notes.md
+expect "a line holding a token and a home path reports both findings" "1|notes.md:2: machine-specific path (Linux user path detected)
+notes.md:2: secret or credential pattern: GitHub PAT
+$HINT" "$(check "$REPO")"
+
+new_repo
 printf 'line one\nline two\n"cwd": "%s"\nsee %s here\n' "${SL}home${SL}runner" "${SL}home${SL}runner${SL}work${SL}demo${SL}demo" >"$REPO/notes.md"
 git -C "$REPO" add notes.md
 expect "the hosted runner's home on an added line passes" "0|" "$(check "$REPO")"

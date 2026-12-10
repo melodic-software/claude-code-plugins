@@ -481,7 +481,7 @@ content_scan() {
     awk -F "$tab" '$2 != 1' "$out" | untag - | checks_filter_findings
     awk -F "$tab" '$2 == 1' "$out" | untag - | checks_filter_findings "$CHECKS_TMP/path-ranges"
     untag "$whole"
-  } | sort -u -t: -k1,1 -k2,2n >"$result"
+  } | sort -t: -k1,1 -k2,2n | scan_tool uniq >"$result"
 }
 
 scan_raw() {
