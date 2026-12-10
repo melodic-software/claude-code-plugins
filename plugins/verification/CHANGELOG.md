@@ -3,6 +3,12 @@
 All notable changes to the `verification` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.31.9] - 2026-12-10
+
+### Fixed
+
+- With `native_suggestions` off, `/verification:confirm` no longer lists the withheld `/verify` offer among Stage 2's gaps or not-run items: the off rule now also sits in Stage 2's report step and the `outcome.md` report template, where the gap list is written.
+
 ## [0.31.8] - 2026-12-09
 
 ### Changed
