@@ -70,13 +70,13 @@
       "code-review": {
         "adapter": "claude",
         "model": "opus",
-        "effort": "high",
+        "effort": "medium",
         "maxTurns": 25
       },
       "security-review": {
         "adapter": "claude",
         "model": "best",
-        "effort": "high",
+        "effort": "medium",
         "maxTurns": 25
       },
       "unblock": {

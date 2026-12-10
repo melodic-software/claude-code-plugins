@@ -5,6 +5,26 @@ const ACTIONS_BOT_ID = 41898282; // magic-id: allow GitHub platform github-actio
 
 const isPlainObject = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 
+async function requireSucceededUpstreamJob({ github, repository, runId, attempt, jobName, readOrRefuse, Stop }) {
+  const body = await readOrRefuse(
+    github,
+    `/repos/${repository}/actions/runs/${runId}/attempts/${attempt}/jobs?per_page=100`,
+  );
+  const jobs = Array.isArray(body?.jobs) ? body.jobs : [];
+  const matched = jobs.filter(
+    (job) =>
+      typeof job?.name === "string" &&
+      (job.name === jobName || job.name.startsWith(`${jobName} / `)),
+  );
+  const passed =
+    matched.length > 0 &&
+    matched.some((job) => job.status === "completed" && job.conclusion === "success") &&
+    matched.every((job) => job.status === "completed" && (job.conclusion === "success" || job.conclusion === "skipped"));
+  if (!passed) {
+    throw new Stop("upstream-job-skipped");
+  }
+}
+
 export async function checkTrustedWorkflowRun({
   github,
   repository,
@@ -14,6 +34,7 @@ export async function checkTrustedWorkflowRun({
   requireKind,
   lanesAppId,
   trustedWorkflowRunPath,
+  trustedWorkflowRunJob = "",
   runId,
   runAttempt,
   helpers: { readOrRefuse, requireOnDefaultBranch, readRerunner, Stop, stopped },
@@ -46,6 +67,18 @@ export async function checkTrustedWorkflowRun({
     upstream.conclusion !== "success"
   ) {
     throw new Stop("untrusted-actor");
+  }
+  if (trustedWorkflowRunJob !== "") {
+    const attempt = Number.isInteger(upstream.run_attempt) && upstream.run_attempt >= 1 ? upstream.run_attempt : 1;
+    await requireSucceededUpstreamJob({
+      github,
+      repository,
+      runId: String(run.id),
+      attempt,
+      jobName: trustedWorkflowRunJob,
+      readOrRefuse,
+      Stop,
+    });
   }
   await requireOnDefaultBranch(github, repository, defaultBranch, upstream.head_sha, "untrusted-actor");
   const rerunnerId = await readRerunner(github, repository, runId, runAttempt);

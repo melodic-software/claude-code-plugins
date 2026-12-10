@@ -46,7 +46,9 @@ if [[ ! $head_sha =~ ^[0-9a-f]{40}$ ]]; then
   echo "::error::head SHA '$head_sha' is not a 40-hex commit SHA; refusing fail-closed."
   exit 1
 fi
-dependabot_auto=false
+MELODIC_RELEASE_BOT_ID="337859524" # magic-id: allow melodic-release[bot] user ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
+ai_review_exempt=false
+exempt_label=""
 if [[ "$pr_author" == "dependabot[bot]" ]]; then
   if [[ ! $changed_files =~ ^[0-9]+$ || "$changed_files" -eq 0 ]]; then
     echo "::error::#$pr by dependabot[bot] has invalid changed_files count '$changed_files'; refusing fail-closed."
@@ -97,7 +99,8 @@ if [[ "$pr_author" == "dependabot[bot]" ]]; then
     tier=$(jq -r '.tier // "review"' <<<"$tier_json")
     tier_reasons=$(jq -r '(.reasons // []) | join(", ")' <<<"$tier_json")
     if [[ "$tier" == auto ]]; then
-      dependabot_auto=true
+      ai_review_exempt=true
+      exempt_label="Dependabot auto-tier"
       echo "#$pr by dependabot[bot] verified auto-tier ($seen_files file(s) checked); AI review is not required."
     else
       echo "#$pr by dependabot[bot] classified review-tier (${tier_reasons:-policy}); requiring Factory PR Pipeline verdict."
@@ -105,10 +108,32 @@ if [[ "$pr_author" == "dependabot[bot]" ]]; then
   else
     echo "#$pr by dependabot[bot] has no local policy checkout; requiring Factory PR Pipeline verdict."
   fi
+elif [[ "$pr_author" == "melodic-release[bot]" ]]; then
+  pr_detail=$(gh_read "repos/$GITHUB_REPOSITORY/pulls/$pr") || {
+    echo "::error::could not read melodic-release[bot] PR #$pr details; refusing fail-closed."
+    exit 1
+  }
+  release_verified=$(jq -r --arg repo "$GITHUB_REPOSITORY" --arg sha "$head_sha" --argjson bot_id "$MELODIC_RELEASE_BOT_ID" '
+    (.user.login // "") == "melodic-release[bot]"
+    and (.user.id // 0) == $bot_id
+    and ((.head.ref // "") | startswith("release/"))
+    and (.head.sha // "") == $sha
+    and (.head.repo.full_name // "") == $repo
+  ' <<<"$pr_detail") || {
+    echo "::error::could not parse melodic-release[bot] PR #$pr details; refusing fail-closed."
+    exit 1
+  }
+  if [[ "$release_verified" == true ]]; then
+    ai_review_exempt=true
+    exempt_label="melodic-release[bot] release PR"
+    echo "#$pr by melodic-release[bot] verified release branch; AI review is not required."
+  else
+    echo "#$pr by melodic-release[bot] failed verified release-branch check; requiring Factory PR Pipeline verdict."
+  fi
 fi
 runs_query="repos/$GITHUB_REPOSITORY/actions/workflows/factory-pr-pipeline.yml/runs?head_sha=$head_sha&per_page=20"
 max_attempts=1
-if [[ "$EVENT_NAME" == pull_request && "$dependabot_auto" != true ]]; then
+if [[ "$EVENT_NAME" == pull_request && "$ai_review_exempt" != true ]]; then
   max_attempts=3
 fi
 attempt=0
@@ -152,22 +177,22 @@ while [[ "$attempt" -lt "$max_attempts" ]]; do
       echo "::error::$head_sha: Factory PR Pipeline run ($url) did not execute a passing 'PR Pipeline / Publish Pipeline Verdict' job (status='${verdict_status:-missing}', conclusion='${verdict_conclusion:-missing}'); refusing merge."
       exit 1
     fi
-    if [[ "$status" == completed && "$conclusion" == skipped && "$dependabot_auto" == true ]]; then
-      echo "$head_sha: #$pr is verified Dependabot auto-tier; accepting skipped .github/workflows/factory-pr-pipeline.yml run ($url)."
+    if [[ "$status" == completed && "$conclusion" == skipped && "$ai_review_exempt" == true ]]; then
+      echo "$head_sha: #$pr is verified $exempt_label; accepting skipped .github/workflows/factory-pr-pipeline.yml run ($url)."
       exit 0
     fi
     if [[ "$status" == completed ]]; then
       echo "::error::$head_sha: .github/workflows/factory-pr-pipeline.yml completed with conclusion '$conclusion' ($url); refusing merge."
       exit 1
     fi
-    if [[ "$dependabot_auto" == true ]]; then
-      echo "$head_sha: #$pr is verified Dependabot auto-tier; not blocking on in-progress .github/workflows/factory-pr-pipeline.yml ($url)."
+    if [[ "$ai_review_exempt" == true ]]; then
+      echo "$head_sha: #$pr is verified $exempt_label; not blocking on in-progress .github/workflows/factory-pr-pipeline.yml ($url)."
       exit 0
     fi
     echo "::error::$head_sha: .github/workflows/factory-pr-pipeline.yml is $status ($url) and did not complete with success yet; Factory PR Pipeline Merge re-runs CI Status only when that run concludes 'success', lists this pull request and passes its verdict checks, so if CI Status is still red after the run completes, re-run CI Status on this head."
     exit 1
-  elif [[ "$dependabot_auto" == true ]]; then
-    echo "$head_sha: #$pr is verified Dependabot auto-tier; exempt from Factory PR Pipeline AI review."
+  elif [[ "$ai_review_exempt" == true ]]; then
+    echo "$head_sha: #$pr is verified $exempt_label; exempt from Factory PR Pipeline AI review."
     exit 0
   elif [[ "$EVENT_NAME" == pull_request && "$attempt" -ge "$max_attempts" ]]; then
     echo "::error::$head_sha: no .github/workflows/factory-pr-pipeline.yml run started on this head that matches the trusted path, event, head repository, pull request and ci-workflows pin after $max_attempts reads 5s apart (a run not registered yet, a disabled workflow, or an untrusted run); refusing merge."
