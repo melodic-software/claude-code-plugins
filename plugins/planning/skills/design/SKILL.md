@@ -70,6 +70,12 @@ These hold after a compaction re-attach. Later sections say how to carry them ou
   shared infrastructure, irreversible, or security) is grounded before it is presented; one
   research cannot settle is withheld, recorded as a `deferred` thread whose research tag names
   the evidence that would settle it.
+- **A quality requirement the Brief records is settled.** A `Quality requirement:` line under
+  `### Constraints` (or a `target assumed` line) is an input: design to it, cite it, and never ask
+  it again, nor a question that narrows it (what a latency target measures, what a logging rule
+  allows). Where its wording leaves a gap, design to the plainest reading and state it with its
+  `Basis:` line. Full rule: [`reference/design-defaults.md`](reference/design-defaults.md)
+  "Quality requirements (NFRs)".
 
 ## Action Router
 
@@ -287,7 +293,8 @@ Each round:
 3. Present findings ordered by tweak likelihood (the presentation default `/planning:plan` Step 5
    documents): public contracts, data shapes, and user-facing surfaces lead; settled-looking
    mechanical threads sit at the bottom. Order only; thread dependencies still govern what can
-   resolve when.
+   resolve when. Drop any question that re-opens or narrows a quality requirement the Brief records
+   (Gates); state the reading you designed to instead.
 4. For each project-wide principle discussion surfaces, when `/corrections:codify` (if enabled) is among the
    available skills, hand it the choice of mechanism; it picks the strongest rung of the
    enforcement ladder that can decide the rule and proves the check. Call it as
@@ -310,20 +317,6 @@ record the thread it names.
 
 The round that first calls a decision a one-way door recommends, in that question, an ADR once
 the thread resolves: `/architecture:adr` (if enabled), otherwise one the person writes.
-
-## Terminology pass (`terminology` action)
-
-Over the full type inventory, once type modeling stabilizes:
-
-1. Check interface-naming form and context-relative naming against the project's conventions
-2. Check collisions with common library/framework type names (e.g. a bare `Result<T>` when the
-   stack already ships one)
-3. Check overloaded-term disambiguation and domain accuracy against the project's domain
-   vocabulary
-4. Record decisions in a terminology table inside `type-inventory.md`
-5. Invoke `/domain-driven-design:ubiquitous-language curate` (if enabled) via the Skill tool to sync resolved
-   terms and rejected synonyms into the project's glossary; the table above is the standalone
-   fallback
 
 ## Handoff gate (`handoff` action)
 
@@ -357,6 +350,20 @@ declare (types, function and method signatures, exported constants), from the re
 inventory and contracts. Each stub body is the language's ordinary not-implemented form, with no
 per-language reference file. After the gate passes, the handoff output names those files and
 signatures so `/planning:plan` can place the stub phase. With `false`, write no such section and name no stubs.
+
+## Terminology pass (`terminology` action)
+
+Over the full type inventory, once type modeling stabilizes:
+
+1. Check interface-naming form and context-relative naming against the project's conventions
+2. Check collisions with common library/framework type names (e.g. a bare `Result<T>` when the
+   stack already ships one)
+3. Check overloaded-term disambiguation and domain accuracy against the project's domain
+   vocabulary
+4. Record decisions in a terminology table inside `type-inventory.md`
+5. Invoke `/domain-driven-design:ubiquitous-language curate` (if enabled) via the Skill tool to sync resolved
+   terms and rejected synonyms into the project's glossary; the table above is the standalone
+   fallback
 
 ## Scope-specific artifacts
 
