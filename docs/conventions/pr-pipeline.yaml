@@ -306,8 +306,7 @@ models:
     apply-changelog:
       role: worker
       workload: code
-      effort-role: verifier
-      max-turns: 150
+      max-turns: 90
     code-xhigh:
       model: opus
       effort: xhigh

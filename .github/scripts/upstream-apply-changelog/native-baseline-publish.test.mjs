@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 
-import { BASELINE, publishBaseline, pushBaseline } from "./native-baseline-publish.mjs";
+import { BASELINE, publishBaseline, pushBaseline, skippedNotice } from "./native-baseline-publish.mjs";
 
 const repository = "owner/repo";
 const release = "2.1.330";
@@ -104,4 +106,17 @@ test("publishes a ready pull request with the scripted report at the pushed head
   const moved = fake({ ref: { object: { sha: base } } });
   await assert.rejects(publishBaseline(moved.read, repository, input), /branch moved/);
   assert.deepEqual(moved.calls, []);
+});
+
+test("skippedNotice reports a Bun AOT skip marker and stays null when summary.json exists", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "native-skip-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  assert.equal(skippedNotice(dir, "2.1.341"), null);
+  writeFileSync(join(dir, "skipped.json"), JSON.stringify({ skipped: true, reason: "bun-aot" }));
+  assert.equal(
+    skippedNotice(dir, "2.1.341"),
+    "Native surface extraction skipped for 2.1.341: binary uses unsupported format (bun-aot).\n",
+  );
+  writeFileSync(join(dir, "summary.json"), "{}");
+  assert.equal(skippedNotice(dir, "2.1.341"), null);
 });

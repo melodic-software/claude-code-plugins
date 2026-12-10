@@ -1103,7 +1103,7 @@ jobs:
       - name: Resolve the model
         id: models
         if: steps.kill.outputs.proceed == 'true'
-        run: node .base/.github/scripts/lib/lane-config.mjs model-route apply-changelog
+        run: node .base/.github/scripts/lib/lane-config.mjs model-route verify-env-scrub
 
       - name: Check the credential
         id: credential
@@ -1309,7 +1309,7 @@ jobs:
       - name: Resolve the model
         id: models
         if: steps.kill.outputs.proceed == 'true'
-        run: node .base/.github/scripts/lib/lane-config.mjs model-route apply-changelog
+        run: node .base/.github/scripts/lib/lane-config.mjs model-route verify-env-scrub
 
       - name: Check the credential
         id: credential
@@ -1514,7 +1514,7 @@ jobs:
       - name: Resolve the model
         id: models
         if: steps.kill.outputs.proceed == 'true'
-        run: node .base/.github/scripts/lib/lane-config.mjs model-route apply-changelog
+        run: node .base/.github/scripts/lib/lane-config.mjs model-route verify-env-scrub
 
       - name: Check the credential
         id: credential

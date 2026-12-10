@@ -100,12 +100,13 @@ if ((status_named)); then
   if [[ -n "$fields" ]]; then
     status_field="${fields%% *}"
     options="$(cut -d' ' -f2- <<<"$fields")"
-    kept="" held="" picked=""
+    kept="" dropped="" held="" picked=""
     IFS=',' read -ra requested <<<"$labels"
     for label in "${requested[@]+"${requested[@]}"}"; do
       state="${label#status: }"
       if grep -qxF -- "$state" <<<"$options"; then
         [[ -n "$picked" ]] || picked="$state"
+        dropped="${dropped:+$dropped,}$label"
         if [[ -z "$held" ]] && grep -qxF -- "$state" <<<"$(printf '%s\n' "${WIT_HUMAN_FLOOR_STATUS_STATES[@]}")"; then
           held="$state"
         fi
@@ -205,11 +206,24 @@ if ((! native)); then
 fi
 
 if [[ -n "$status_value" ]]; then
-  jq -n -c --argjson field "$status_field" --arg value "$status_value" '{issue_field_values: [{field_id: $field, value: $value}]}' |
-    wit_run_gh write api -X POST -H "X-GitHub-Api-Version: 2026-03-10" "repos/$target_repo/issues/$number/issue-field-values" --input - || {
-    printf 'create-item: created %s#%s but could not set its Work status to %s; set it by hand\n' "$target_repo" "$number" "$status_value" >&2
-    exit "$EX_UNAVAILABLE"
-  }
+  field_body="$(jq -n -c --argjson field "$status_field" --arg value "$status_value" '{issue_field_values: [{field_id: $field, value: $value}]}')" ||
+    exit "$EX_INTERNAL"
+  if ! wit_gh_capture write api -X POST -H "X-GitHub-Api-Version: 2026-03-10" \
+    "repos/$target_repo/issues/$number/issue-field-values" --input - <<<"$field_body"; then
+    printf 'create-item: created %s#%s but could not set its Work status to %s (%s); applying %s as labels\n' \
+      "$target_repo" "$number" "$status_value" "${WIT_GH_ERR:0:300}" "$dropped" >&2
+    label_args=()
+    IFS=',' read -ra dropped_list <<<"$dropped"
+    for label in "${dropped_list[@]}"; do
+      label_args+=(-f "labels[]=$label")
+    done
+    if ! wit_gh_capture write api --method POST "repos/$target_repo/issues/$number/labels" "${label_args[@]}"; then
+      printf 'create-item: could not apply %s as labels either (%s); set the Work status of %s#%s by hand and do not retry the create\n' \
+        "$dropped" "${WIT_GH_ERR:0:300}" "$target_repo" "$number" >&2
+      wit_emit_item "${target_repo%%/*}" "${target_repo##*/}" "$number"
+      exit "$EX_INTERNAL"
+    fi
+  fi
 fi
 
 labels="$requested_labels"

@@ -3,6 +3,12 @@
 All notable changes to the `user-interface` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.29.2] - 2026-12-09
+
+### Fixed
+
+- Terminal design guidance gives one rule for unnamed target platforms: state the assumed cross-platform target and proceed instead of asking. The terminal type reference holds the rule and its platform list, and the design skill points at it.
+
 ## [0.29.1] - 2026-12-08
 
 ### Fixed

@@ -9,101 +9,36 @@ disable-model-invocation: true
 
 ## Purpose
 
-Artifact placement is fixed by the plugin's lifecycle artifact protocol
-([`${CLAUDE_PLUGIN_ROOT}/reference/artifact-protocol.md`](${CLAUDE_PLUGIN_ROOT}/reference/artifact-protocol.md)):
-`/verification:confirm` writes its evidence manifest and `/verification:measure` its baselines and
-raw captures into the memory slice `<memory_dir>/<slug>/`, never committed. `<memory_dir>` is `.work/`
-unless the project's own instructions declare another root. Nothing about placement is configured.
-
-The plugin owns one tracked settings file, `docs/conventions/verification.yaml`, the repository
-layer of its settings, `proof_level`, `live_workers=<n>` and `native_suggestions` (values, layers and the level rules:
-[`${CLAUDE_PLUGIN_ROOT}/reference/config.md`](${CLAUDE_PLUGIN_ROOT}/reference/config.md); schema:
-`${CLAUDE_PLUGIN_ROOT}/schemas/verification.schema.json`). `check` reports it; `apply` writes it
-only when the operator names the key or asks to set the proof level. Idempotent: re-running reads
-the current state again.
+Artifact placement is fixed by [`${CLAUDE_PLUGIN_ROOT}/reference/artifact-protocol.md`](${CLAUDE_PLUGIN_ROOT}/reference/artifact-protocol.md) (`<memory_dir>/<slug>/`, default `.work/`, never committed) and is not configurable. This skill checks or updates the one tracked repository settings file, `docs/conventions/verification.yaml`, for `proof_level`, `live_workers`, and `native_suggestions` ([`${CLAUDE_PLUGIN_ROOT}/reference/config.md`](${CLAUDE_PLUGIN_ROOT}/reference/config.md), `${CLAUDE_PLUGIN_ROOT}/schemas/verification.schema.json`); `apply` writes only the keys the operator names (or sets `proof_level` when asked), and re-running is idempotent (a value already in place prints `already configured`). It never runs a verification pass, never edits Claude Code user settings/`pluginConfigs` (set via `/plugin configure`), and never edits ignore files beyond a confirmed convention-home offer.
 
 ## `check` (read-only)
 
-Report a PASS/INFO/WARN table. Do not write anything.
+Report a PASS/INFO/WARN table without writing any files:
 
-1. **Memory root.** Look for a working-docs root declared in the repo's own `CLAUDE.md`, `AGENTS.md`,
-   or `.claude/rules`. Report the declared root, or `.work/` when none is declared, as INFO.
-2. **Ignore state.** Run `git check-ignore -v <memory_dir>/probe/baselines/x` on a representative
-   file path (a bare directory misses `**` patterns). A match is PASS and names the rule. No match is
-   INFO: the memory root's own self-ignoring `.gitignore` is created by the first memory-slice
-   write, announced, so an absent guard before any run is expected.
-3. **Settings file.** Run `node "${CLAUDE_SKILL_DIR}/scripts/setup-apply.mjs" --check` from the
-   project root and add each line it prints with its own prefix: INFO when the file is absent
-   (`proof_level`, `live_workers` and `native_suggestions` come from `userConfig` or their defaults), PASS with each
-   key's value when it validates, WARN when it does not (a `proof_level` outside `path`, `live`,
-   `strict`, a `live_workers` that is not a whole number of at least 1, a `native_suggestions` outside `on`, `off`, a key set twice, an empty
-   value, null, a key the schema does not list, a file that does not parse, a list or map, a
-   symlink or hard link), quoting the file, key and value. A key the schema does not list is
-   ignored: the other keys keep their PASS lines, so a valid `proof_level` floor beside it counts.
-   A WARN never stops `/verification:confirm`: it names the value and
-   drops the layer; `proof_level` then takes the user option, else `path`, `live_workers`
-   resolves `1`, and `native_suggestions` resolves `on` ([config.md](${CLAUDE_PLUGIN_ROOT}/reference/config.md)). `apply` is the fix. `/verification:confirm` reads the default
-   branch's committed copy, so say that a working-tree value takes effect once it is merged there.
+1. **Memory root:** check repo `CLAUDE.md`, `AGENTS.md`, and `.claude/rules` for a declared working-docs root; report it (or `.work/` if none) as INFO.
+2. **Ignore state:** run `git check-ignore -v <memory_dir>/probe/baselines/x` (file path, not bare dir). Match = PASS (name rule). No match = INFO (first memory-slice write creates the self-ignoring `.gitignore`, so absence before any run is expected; do not write `.gitignore`).
+3. **Settings file:** run `node "${CLAUDE_SKILL_DIR}/scripts/setup-apply.mjs" --check` from project root and include each printed line (`INFO` when absent, `PASS` per valid key, `WARN` per invalid/unknown key quoting file, key, value). Unknown keys do not invalidate valid keys. A WARN never stops `/verification:confirm` (invalid layer is dropped -> `proof_level` uses user option else `path`, `live_workers` -> `1`, `native_suggestions` -> `on`; fix via `apply`). Note that `/verification:confirm` reads the default branch's committed copy, so working-tree edits take effect after merge.
 
 ## `apply`
 
-1. **Resolve the values.** Take each key the arguments name, `proof_level`, `live_workers`, `native_suggestions` or
-   any combination, and use a complete `<key>=<value>` as given. For each named key without a value, ask once,
-   recommendation first:
-   - `proof_level`: `path`, the default, unless the team wants every runnable change driven live
-     (`live`) or per-phase unit, live and performance proof (`strict`). Before recommending `live`
-     or `strict`, say that a member on an older verification release does not read this file, so
-     the level only holds once every member has upgraded.
-   - `live_workers`: `1`, the default, unless the team wants the live drive split across workers
-     by feature-map entry point.
-   - `native_suggestions`: `on`, the default, unless the team wants no line suggesting a Claude Code
-     command only the person can run.
-
-   Never invent a key the schema does not list, and never adjust a value: the script decides
-   whether it is allowed.
-2. **Write.** One call carrying every resolved key, each `<key>=<value>` as one quoted argument:
+1. **Resolve values:** use given `<key>=<value>` pairs for `proof_level`, `live_workers`, `native_suggestions`. For any named key without a value, ask once (recommendation first):
+   - `proof_level`: `path` (default), `live`, or `strict` (before recommending `live`/`strict`, note older plugin releases ignore this file until upgraded).
+   - `live_workers`: `1` (default) or integer `>= 1` to split live drives by feature-map entry point.
+   - `native_suggestions`: `on` (default) or `off`.
+   Never invent keys outside the schema and never adjust/substitute invalid values: let `setup-apply.mjs` validate and refuse them.
+2. **Write:** run one call with each `<key>=<value>` quoted (or `--default <key>` per `${CLAUDE_PLUGIN_ROOT}/reference/setup-apply.md` "Defaults"):
 
    ```bash
-   node "${CLAUDE_SKILL_DIR}/scripts/setup-apply.mjs" "proof_level=live"
-   node "${CLAUDE_SKILL_DIR}/scripts/setup-apply.mjs" "live_workers=3"
    node "${CLAUDE_SKILL_DIR}/scripts/setup-apply.mjs" "proof_level=live" "live_workers=3"
    ```
 
-   Pass `--default <key>` as `${CLAUDE_PLUGIN_ROOT}/reference/setup-apply.md` "Defaults" says.
-
-   The script checks each value against the schema (`live_workers` takes an unquoted whole number
-   of at least 1, so `0`, `1.5` and `'2'` are refused), refuses a key given twice, validates the
-   existing file, and validates the whole resulting document before it writes. In the existing file
-   it overwrites only a value outside the key's values, an empty value or null; it refuses a key set
-   twice, a map or list in block or flow form, an empty quoted string, an unknown key set twice or
-   holding a map or list, or a file that does not parse; any other unknown key is named in one
-   warning and its line kept as written. It writes only
-   `<git toplevel>/docs/conventions/verification.yaml`. It resolves a symlinked root first, then
-   refuses a root that is `$HOME` or an ancestor of it, a symlinked `docs`, `docs/conventions` or
-   target, a hard-linked target, or a `docs/conventions` that resolves outside the repository,
-   checked again before each directory it creates and right before the write. Every refusal is
-   one line, exits 1 and leaves the file as it
-   was; a failed write removes only its own temp file. A missing file is created; a value already
-   in place prints `already configured`.
-3. **Diff, convention-home offer and verify.** Follow `${CLAUDE_PLUGIN_ROOT}/reference/setup-apply.md` from "A file that would
-   change" through "Verify", with `<file>` = `docs/conventions/verification.yaml` and `<apply-script>` =
-   `"${CLAUDE_SKILL_DIR}/scripts/setup-apply.mjs"`.
+   `setup-apply.mjs` enforces schema validation (`live_workers` unquoted integer `>= 1`, `proof_level` in `path|live|strict`, `native_suggestions` in `on|off`), symlink/root guards, and atomic writes, exiting 1 without modifying the file on any refusal.
+3. **Diff, convention-home offer, and verify:** follow `${CLAUDE_PLUGIN_ROOT}/reference/setup-apply.md` ("A file that would change" through "Verify") with `<file>` = `docs/conventions/verification.yaml` and `<apply-script>` = `"${CLAUDE_SKILL_DIR}/scripts/setup-apply.mjs"` (show diff and wait for confirmation before `--yes`, re-read with `--check`, report whether tracked).
 
 ## Output
 
-The `check` table. After `apply`: the diff shown, the written path, the value `check` reads back
-for each key written, and whether the file is tracked.
+The `check` table. After `apply`: diff shown, written path, `check` read-back values, and whether the file is tracked.
 
 ## Next
 
 `/verification:confirm`, which resolves `proof_level` from this file on the default branch.
-
-## What this skill does NOT do
-
-- Run a verification pass. That is the plugin's verification skills (`/verification:confirm`,
-  `/verification:measure`).
-- Write any settings file other than `docs/conventions/verification.yaml`, edit any ignore file
-  beyond the personal override line the operator confirms in the convention-home offer, or write the plugin directory or the plugin data directory (`${CLAUDE_PLUGIN_DATA}` is for caches
-  and generated state only).
-- Write Claude Code user settings or `pluginConfigs`. The per-user `proof_level`,
-  `live_workers` and `native_suggestions` options are set through `/plugin configure`, not here.

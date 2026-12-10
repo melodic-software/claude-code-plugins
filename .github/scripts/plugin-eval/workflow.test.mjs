@@ -626,3 +626,63 @@ test("model and effort dispatch inputs reach both suite legs through env, keep w
     assert.match(res.stdout, /^::error::/, badEffort);
   }
 });
+
+test("compare mode cancels superseded PR heads while suite mode isolates parallel runs by run_id", () => {
+  const block = /\nconcurrency:\n {2}group: (.*)\n {2}cancel-in-progress: (.*)\n/.exec(text);
+  assert.ok(block, "top-level concurrency block");
+  const [, groupExpr, cancelExpr] = block;
+  assert.equal(
+    evaluate(groupExpr, { "inputs.mode": "compare", "inputs.pr": "21322", "inputs.target": "plugins/testing", "inputs.cases": "c1 c2", "inputs.case": "", "inputs.tag": "", "github.run_id": "999" }),
+    "eval-compare-21322-plugins/testing-c1 c2",
+  );
+  assert.equal(
+    evaluate(groupExpr, { "inputs.mode": "compare", "inputs.pr": "21434", "inputs.target": "plugins/review", "inputs.cases": "", "inputs.case": "p1-*", "inputs.tag": "", "github.run_id": "999" }),
+    "eval-compare-21434-plugins/review-p1-*",
+  );
+  assert.equal(
+    evaluate(groupExpr, { "inputs.mode": "compare", "inputs.pr": "21434", "inputs.target": "plugins/review", "inputs.cases": "", "inputs.case": "", "inputs.tag": "smoke", "github.run_id": "999" }),
+    "eval-compare-21434-plugins/review-smoke",
+  );
+  assert.equal(
+    evaluate(groupExpr, { "inputs.mode": "compare", "inputs.pr": "21434", "inputs.target": "plugins/review", "inputs.cases": "", "inputs.case": "", "inputs.tag": "", "github.run_id": "999" }),
+    "eval-compare-21434-plugins/review-all",
+  );
+  assert.equal(evaluate(cancelExpr, { "inputs.mode": "compare" }), true);
+  assert.equal(
+    evaluate(groupExpr, { "inputs.mode": "suite", "inputs.pr": "", "inputs.target": "plugins/testing", "inputs.cases": "", "inputs.case": "", "inputs.tag": "", "github.run_id": "12345" }),
+    "eval-run-12345",
+  );
+  assert.equal(evaluate(cancelExpr, { "inputs.mode": "suite" }), false);
+});
+
+test("suite mode defaults ablation to none, wires ablation to both legs, and keeps EVAL_JUDGE_MODEL at claude-sonnet-5-5", () => {
+  assert.match(text, /\n {6}ablation:\n(?: {8}[^\n]*\n)*? {8}type: choice\n {8}options: \[none, with-without\]\n {8}default: none\n/);
+  const wf = workflowText(text);
+  for (const id of ["run-eval", "run-eval-subscription"]) {
+    assert.match(wf.job(id), /\n {6}ablation: \$\{\{ inputs\.ablation \}\}\n/, id);
+  }
+  const leg = workflowText(legText);
+  assert.equal(leg.step("run-eval", "eval").env.ABLATION, "${{ inputs.ablation }}");
+  assert.match(legText, /\nenv:\n {2}EVAL_MODEL: claude-sonnet-5-5\n {2}EVAL_JUDGE_MODEL: claude-sonnet-5-5\n/);
+  assert.doesNotMatch(legText, /EVAL_JUDGE_MODEL:\s*.*haiku/i);
+});
+
+test("eval leg emits, scans, and uploads factory-otel-evals telemetry with 7-day retention", () => {
+  const emit = step("Emit eval telemetry");
+  const scan = step("Scan eval telemetry for credentials");
+  const upload = step("Upload eval telemetry");
+  assert.match(emit, /if: always\(\) && steps\.judge\.outcome == 'success'\n/);
+  assert.match(emit, /OUT_FILE: \$\{\{ runner\.temp \}\}\/factory-otel-evals\/telemetry\.jsonl\n/);
+  assert.match(emit, /\n {8}run: node \.base\/\.github\/scripts\/plugin-eval\/emit-eval-otel\.mjs$/m);
+  assert.match(scan, /uses: melodic-software\/ci-workflows\/\.github\/actions\/scan-upload@main\n/);
+  assert.match(scan, /path: \$\{\{ runner\.temp \}\}\/factory-otel-evals\/$/m);
+  assert.match(upload, /if: \(always\(\) && steps\.eval-otel\.outcome == 'success'\) && steps\.eval-otel-scan\.outputs\.clean == 'true'\n/);
+  assert.match(upload, /name: factory-otel-evals-\$\{\{ github\.run_id \}\}-\$\{\{ github\.run_attempt \}\}-\$\{\{ inputs\.pass \|\| inputs\.mode \}\}-\$\{\{ inputs\.leg \}\}\n/);
+  assert.match(upload, /retention-days: 7\n/);
+  assert.match(upload, /if-no-files-found: ignore$/m);
+  assert.ok(legText.indexOf("- name: Emit eval telemetry") < legText.indexOf("- name: Scan eval telemetry for credentials"));
+  assert.ok(legText.indexOf("- name: Scan eval telemetry for credentials") < legText.indexOf("- name: Upload eval telemetry"));
+  const retention = JSON.parse(readFileSync(new URL("../../artifact-retention.json", import.meta.url), "utf8"));
+  assert.equal(retention.families["factory-otel-evals-*"]?.["retention-days"], 7);
+  assert.equal(retention.families["factory-otel-evals-*"]?.scan, "upload");
+});

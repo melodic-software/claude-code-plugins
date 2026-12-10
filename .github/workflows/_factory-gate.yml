@@ -1,5 +1,4 @@
 name: Factory Gate
-
 on:
   workflow_call:
     inputs:
@@ -28,13 +27,16 @@ on:
         required: false
         type: string
         default: ""
+      trusted-workflow-run-job:
+        description: Optional upstream job name (or reusable job prefix) that must succeed on the trusted workflow_run attempt.
+        required: false
+        type: string
+        default: ""
     outputs:
       proceed:
         description: "`true` when the trigger passes trusted-actor checks."
         value: ${{ jobs.gate.outputs.proceed }}
-
 permissions: {}
-
 jobs:
   gate:
     name: Gate
@@ -84,6 +86,7 @@ jobs:
           app-field-config: .base/.github/lane-config.json
           bot-sender-ids: ${{ inputs.bot-sender-ids }}
           trusted-workflow-run-path: ${{ inputs.trusted-workflow-run-path }}
+          trusted-workflow-run-job: ${{ inputs.trusted-workflow-run-job }}
       - name: Log the API budget at the end
         if: always()
         continue-on-error: true

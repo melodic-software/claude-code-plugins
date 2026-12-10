@@ -322,7 +322,10 @@ that names one of its options (bare, or as `status: <option>`) to that field ins
 a hold state first, else the first such entry. Every other label is applied as given. It reads the
 field only when an entry is a known status name (a hold state, `agent-ready`, `needs-triage`,
 `confirmed`, `ready`, `deferred`, or any `status: <name>`); a failed read other than a 404 then
-creates nothing and exits with the mapped error code (`4` on a 401 or 403).
+creates nothing and exits with the mapped error code (`4` on a 401 or 403). When the field write
+fails after the issue is created, it applies those entries as labels instead and exits `0`; when
+that label write fails too, it prints the created item and exits `1`, never the retryable `8`, so a
+retry cannot file a duplicate.
 
 `create-item --parent <id>` creates nothing when the parent already has a child with the same
 title (exact after trimming leading and trailing whitespace from both) that is open, or
