@@ -40,7 +40,8 @@ def classify_block($d):
   ($d.mode == "audit") as $audit
   | (.in_repo.updated + .user_sweep.updated) as $updated
   | (.in_repo.would_update + (.user_sweep.would_update | map(. + {scope: "user"}))) as $would
-  | (.in_repo.failed + (.user_sweep.failed | map(. + {scope: "user"}))) as $failed
+  # A sweep row without a scope is a user-scope call; a rollback row carries its own.
+  | (.in_repo.failed + (.user_sweep.failed | map({scope: "user"} + .))) as $failed
   | .user_sweep.withheld_downgrades as $withheld
   | .other_paths as $op
   | ([.installed[] | select(.predicted == true)]) as $would_install

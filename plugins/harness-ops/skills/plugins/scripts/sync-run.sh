@@ -1429,8 +1429,8 @@ withheld_add() {
 us_failed_add() {
   local reason
   reason=$(cli_outcome_line "$CLI_OUT")
-  US_FAILED+=("$(jq -c -n --argjson call "$CLI_ROW" --arg id "$1" --arg reason "$reason" \
-    '$call + {id: $id, reason: $reason}')")
+  US_FAILED+=("$(jq -c -n --argjson call "$CLI_ROW" --arg id "$1" --arg sc "${2:-user}" --arg reason "$reason" \
+    '$call + {id: $id, scope: $sc, reason: $reason}')")
 }
 
 ir_stopped_add() {
@@ -1654,7 +1654,7 @@ step_user_sweep() {
       cli_call "claude plugin update $id -s $scope --json   # downgrade $old -> $new" \
         plugin update "$id" -s "$scope" --json
       if ((CLI_RC != 0)); then
-        us_failed_add "$id"
+        us_failed_add "$id" "$scope"
         continue
       fi
       local applied=""
@@ -1989,9 +1989,14 @@ finalize_moves() {
     return 0
   fi
   joined="${joined//$'\r'/}"
+  local ir_failed_keys=""
+  if ((${#IR_FAILED[@]} > 0)); then
+    jq_to ir_failed_keys -r '"\(.id)\t\(.scope)"' <<<"$(printf '%s\n' "${IR_FAILED[@]}")" || ir_failed_keys=""
+  fi
   while IFS=$'\x1f' read -r line post_v ncat nlabel d_post_cat d_old_post d_old_new; do
     IFS=$'\t' read -r kind id scope old new result <<<"$line"
     [[ -n "$id" ]] || continue
+    [[ "$kind" != "in_repo" || $'\n'"$ir_failed_keys"$'\n' != *$'\n'"$id"$'\t'"$scope"$'\n'* ]] || continue
     [[ "$old" == "-" ]] && old=""
     [[ "$new" == "-" ]] && new=""
     if [[ "$result" == "noop" ]]; then
