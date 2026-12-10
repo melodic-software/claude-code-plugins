@@ -5,6 +5,12 @@ All notable changes to the `harness-config` plugin are documented here. Format f
 
 Versions 0.51.8 to 0.51.9 and 0.51.11 to 0.51.14 were reserved by parallel branches and never released.
 
+## [7.3.21] - 2026-12-10
+
+### Fixed
+
+- The `audit-instructions` conflict pre-scan drops a pair of path-scoped rules whose `paths` globs cannot match one file (judged conservatively by literal glob prefix, so `src/**` and `src/api/**/*.ts` still pair). Pairs with a skill side are kept, since an invoked skill stays resident, and every pair with a side that is not always loaded now carries a `conditional` flag.
+
 ## [7.3.20] - 2026-12-10
 
 ### Fixed
