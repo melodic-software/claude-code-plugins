@@ -71,8 +71,14 @@
     "apply-changelog": {
       "profile": "apply-changelog",
       "model": "opus",
-      "effort": "high",
-      "max-turns": 150
+      "effort": "medium",
+      "max-turns": 90
+    },
+    "verify-env-scrub": {
+      "profile": "summary",
+      "model": "sonnet",
+      "effort": "medium",
+      "max-turns": 6
     }
   },
   "lanes": {
