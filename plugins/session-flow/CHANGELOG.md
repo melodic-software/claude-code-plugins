@@ -1,5 +1,11 @@
 # Changelog: session-flow plugin
 
+## [11.4.1] - 2026-12-10
+
+### Fixed
+
+- `/session-flow:audit-sessions` now reads `native_suggestions` as a step of its own before it writes the reply, and `trends` takes that step last. When the setting resolves `off`, the reply leaves out any `/insights` suggestion and writes nothing in its place. The overview no longer names `/insights`.
+
 ## [11.4.0] - 2026-12-10
 
 ### Added
