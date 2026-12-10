@@ -47,6 +47,7 @@ if [[ ! $head_sha =~ ^[0-9a-f]{40}$ ]]; then
   exit 1
 fi
 MELODIC_RELEASE_BOT_ID="337859524" # magic-id: allow melodic-release[bot] user ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
+WEB_FLOW_BOT_ID="19864447"         # magic-id: allow GitHub platform web-flow committer user ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
 ai_review_exempt=false
 exempt_label=""
 if [[ "$pr_author" == "dependabot[bot]" ]]; then
@@ -109,26 +110,85 @@ if [[ "$pr_author" == "dependabot[bot]" ]]; then
     echo "#$pr by dependabot[bot] has no local policy checkout; requiring Factory PR Pipeline verdict."
   fi
 elif [[ "$pr_author" == "melodic-release[bot]" ]]; then
+  if [[ ! $changed_files =~ ^[0-9]+$ || "$changed_files" -eq 0 ]]; then
+    echo "::error::#$pr by melodic-release[bot] has invalid changed_files count '$changed_files'; refusing fail-closed."
+    exit 1
+  fi
+  if [[ -s "$RUNNER_TEMP/pr-files.json" ]]; then
+    pr_files_json=$(<"$RUNNER_TEMP/pr-files.json")
+  else
+    pr_files_json=$(gh_read "repos/$GITHUB_REPOSITORY/pulls/$pr/files?per_page=100" --paginate) || {
+      echo "::error::could not read files of melodic-release[bot] PR #$pr; refusing fail-closed."
+      exit 1
+    }
+  fi
+  all_files=$(jq -sc 'if all(.[]; type == "array") then add // [] else error("non-array page") end' <<<"$pr_files_json") || {
+    echo "::error::could not parse paginated files of melodic-release[bot] PR #$pr; refusing fail-closed."
+    exit 1
+  }
+  seen_files=$(jq -r 'length' <<<"$all_files") || {
+    echo "::error::could not count files of melodic-release[bot] PR #$pr; refusing fail-closed."
+    exit 1
+  }
+  if [[ "$seen_files" -ne "$changed_files" ]]; then
+    echo "::error::#$pr by melodic-release[bot] returned $seen_files file(s) vs changed_files=$changed_files (truncated); refusing fail-closed."
+    exit 1
+  fi
   pr_detail=$(gh_read "repos/$GITHUB_REPOSITORY/pulls/$pr") || {
     echo "::error::could not read melodic-release[bot] PR #$pr details; refusing fail-closed."
     exit 1
   }
-  release_verified=$(jq -r --arg repo "$GITHUB_REPOSITORY" --arg sha "$head_sha" --argjson bot_id "$MELODIC_RELEASE_BOT_ID" '
+  commits_pages=$(gh_read "repos/$GITHUB_REPOSITORY/pulls/$pr/commits?per_page=100" --paginate) || {
+    echo "::error::could not read commits of melodic-release[bot] PR #$pr; refusing fail-closed."
+    exit 1
+  }
+  all_commits=$(jq -sc 'if all(.[]; type == "array") then add // [] else error("non-array page") end' <<<"$commits_pages") || {
+    echo "::error::could not parse paginated commits of melodic-release[bot] PR #$pr; refusing fail-closed."
+    exit 1
+  }
+  release_verified=$(jq -r \
+    --arg repo "$GITHUB_REPOSITORY" \
+    --arg sha "$head_sha" \
+    --argjson bot_id "$MELODIC_RELEASE_BOT_ID" \
+    --argjson web_flow_id "$WEB_FLOW_BOT_ID" \
+    --argjson changed_files "$changed_files" \
+    --argjson commits "$all_commits" \
+    --argjson files "$all_files" '
     (.user.login // "") == "melodic-release[bot]"
     and (.user.id // 0) == $bot_id
     and ((.head.ref // "") | startswith("release/"))
     and (.head.sha // "") == $sha
     and (.head.repo.full_name // "") == $repo
+    and (.commits // -1) > 0
+    and (($commits | length) == (.commits // -1))
+    and (($commits | last | .sha // "") == $sha)
+    and all($commits[];
+      (.author.id // 0) == $bot_id
+      and (.author.login // "") == "melodic-release[bot]"
+      and ((.committer.id // 0) == $bot_id or (.committer.id // 0) == $web_flow_id)
+      and (.commit.verification.verified // false) == true
+      and (.commit.verification.reason // "") == "valid"
+    )
+    and ((.changed_files // -1) == $changed_files)
+    and (($files | length) == $changed_files)
+    and all($files[];
+      ((.status == "modified") and (
+        ((.filename // "") | test("^plugins/[^/]+/\\.claude-plugin/plugin\\.json$"))
+        or ((.filename // "") | test("^(?:plugins|docs/contracts|docs/conventions)/[^/]+/CHANGELOG\\.md$"))
+        or ((.filename // "") == ".claude-plugin/marketplace.json")
+      ))
+      or ((.status == "removed") and ((.filename // "") | test("^\\.changes/[^/]+/[^/]+\\.md$")))
+    )
   ' <<<"$pr_detail") || {
-    echo "::error::could not parse melodic-release[bot] PR #$pr details; refusing fail-closed."
+    echo "::error::could not verify melodic-release[bot] PR #$pr provenance and files; refusing fail-closed."
     exit 1
   }
   if [[ "$release_verified" == true ]]; then
     ai_review_exempt=true
     exempt_label="melodic-release[bot] release PR"
-    echo "#$pr by melodic-release[bot] verified release branch; AI review is not required."
+    echo "#$pr by melodic-release[bot] verified release branch ($seen_files file(s) and commit provenance checked); AI review is not required."
   else
-    echo "#$pr by melodic-release[bot] failed verified release-branch check; requiring Factory PR Pipeline verdict."
+    echo "#$pr by melodic-release[bot] failed verified release-branch provenance or file allowlist check; requiring Factory PR Pipeline verdict."
   fi
 fi
 runs_query="repos/$GITHUB_REPOSITORY/actions/workflows/factory-pr-pipeline.yml/runs?head_sha=$head_sha&per_page=20"

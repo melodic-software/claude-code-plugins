@@ -107,10 +107,17 @@ DEP_PR_REVIEW_ONLY='{"user":{"login":"dependabot[bot]","id":49699333},"title":"c
 DEP_COMMITS_REVIEW_ONLY='[{"sha":"'"$HEAD"'","author":{"id":49699333,"login":"dependabot[bot]"},"committer":{"id":19864447},"commit":{"message":"chore(deps): Bump tedious from 18.0.0 to 18.0.1\n\nBumps [tedious](https://example.invalid/tedious) from 18.0.0 to 18.0.1.\n\n---\nupdated-dependencies:\n- dependency-name: tedious\n  dependency-version: 18.0.1\n  update-type: version-update:semver-patch\n...","verification":{"verified":true,"reason":"valid"}}}]'
 DEP_PR_MAJOR='{"user":{"login":"dependabot[bot]","id":49699333},"title":"chore(deps): Bump mermaid from 12.4.0 to 13.0.0","body":"","head":{"ref":"dependabot/npm_and_yarn/mermaid-13.0.0"},"commits":1,"changed_files":1}'
 DEP_COMMITS_MAJOR='[{"sha":"'"$HEAD"'","author":{"id":49699333,"login":"dependabot[bot]"},"committer":{"id":19864447},"commit":{"message":"chore(deps): Bump mermaid from 12.4.0 to 13.0.0\n\nBumps [mermaid](https://example.invalid/mermaid) from 12.4.0 to 13.0.0.\n\n---\nupdated-dependencies:\n- dependency-name: mermaid\n  dependency-version: 13.0.0\n  update-type: version-update:semver-major\n...","verification":{"verified":true,"reason":"valid"}}}]'
-RELEASE_PR_VALID='{"user":{"login":"melodic-release[bot]","id":337859524},"head":{"ref":"release/plugins","sha":"'"$HEAD"'","repo":{"full_name":"o/r"}}}'
-RELEASE_PR_SPOOF_ID='{"user":{"login":"melodic-release[bot]","id":999999},"head":{"ref":"release/plugins","sha":"'"$HEAD"'","repo":{"full_name":"o/r"}}}'
-RELEASE_PR_WRONG_BRANCH='{"user":{"login":"melodic-release[bot]","id":337859524},"head":{"ref":"feat/not-release","sha":"'"$HEAD"'","repo":{"full_name":"o/r"}}}'
-RELEASE_PR_FORK_REPO='{"user":{"login":"melodic-release[bot]","id":337859524},"head":{"ref":"release/plugins","sha":"'"$HEAD"'","repo":{"full_name":"evil/r"}}}'
+RELEASE_PR_VALID='{"user":{"login":"melodic-release[bot]","id":337859524},"head":{"ref":"release/plugins","sha":"'"$HEAD"'","repo":{"full_name":"o/r"}},"commits":1,"changed_files":3}'
+RELEASE_PR_SPOOF_ID='{"user":{"login":"melodic-release[bot]","id":999999},"head":{"ref":"release/plugins","sha":"'"$HEAD"'","repo":{"full_name":"o/r"}},"commits":1,"changed_files":3}'
+RELEASE_PR_WRONG_BRANCH='{"user":{"login":"melodic-release[bot]","id":337859524},"head":{"ref":"feat/not-release","sha":"'"$HEAD"'","repo":{"full_name":"o/r"}},"commits":1,"changed_files":3}'
+RELEASE_PR_FORK_REPO='{"user":{"login":"melodic-release[bot]","id":337859524},"head":{"ref":"release/plugins","sha":"'"$HEAD"'","repo":{"full_name":"evil/r"}},"commits":1,"changed_files":3}'
+RELEASE_PR_TWO_COMMITS='{"user":{"login":"melodic-release[bot]","id":337859524},"head":{"ref":"release/plugins","sha":"'"$HEAD"'","repo":{"full_name":"o/r"}},"commits":2,"changed_files":3}'
+RELEASE_COMMITS_VALID='[{"sha":"'"$HEAD"'","author":{"id":337859524,"login":"melodic-release[bot]"},"committer":{"id":19864447,"login":"web-flow"},"commit":{"verification":{"verified":true,"reason":"valid"}}}]'
+RELEASE_COMMITS_HUMAN='[{"sha":"'"$HEAD"'","author":{"id":153232337,"login":"kyle-sexton"},"committer":{"id":19864447,"login":"web-flow"},"commit":{"verification":{"verified":true,"reason":"valid"}}}]'
+RELEASE_COMMITS_UNVERIFIED='[{"sha":"'"$HEAD"'","author":{"id":337859524,"login":"melodic-release[bot]"},"committer":{"id":19864447,"login":"web-flow"},"commit":{"verification":{"verified":false,"reason":"unsigned"}}}]'
+RELEASE_FILES_VALID='[{"filename":".changes/user-interface/fix-a.md","status":"removed"},{"filename":"plugins/user-interface/.claude-plugin/plugin.json","status":"modified"},{"filename":"plugins/user-interface/CHANGELOG.md","status":"modified"}]'
+RELEASE_FILES_NON_RELEASE='[{"filename":".changes/user-interface/fix-a.md","status":"removed"},{"filename":"plugins/user-interface/.claude-plugin/plugin.json","status":"modified"},{"filename":"plugins/user-interface/hooks/run.sh","status":"modified"}]'
+RELEASE_FILES_MODIFIED_FRAGMENT='[{"filename":".changes/user-interface/fix-a.md","status":"modified"},{"filename":"plugins/user-interface/.claude-plugin/plugin.json","status":"modified"},{"filename":"plugins/user-interface/CHANGELOG.md","status":"modified"}]'
 
 run_case() {
   local label="$1" want_rc="$2" event="$3" runs_json="$4"
@@ -200,20 +207,32 @@ CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":"plugins/s
   "Publish Pipeline Verdict passed"
 CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":"package-lock.json"}]' CASE_PR_DETAIL="$DEP_PR_MAJOR" CASE_COMMITS="$DEP_COMMITS_MAJOR" run_case "dependabot major bump fails closed on skipped pipeline run" 1 pull_request "$SKIPPED_RUN" \
   "semver-major"
-CASE_AUTHOR="melodic-release[bot]" CASE_PR_DETAIL="$RELEASE_PR_VALID" run_case "melodic-release[bot] release PR passes when no pipeline run exists" 0 pull_request "$EMPTY_RUNS" \
+CASE_AUTHOR="melodic-release[bot]" CASE_CHANGED=3 CASE_PR_DETAIL="$RELEASE_PR_VALID" CASE_COMMITS="$RELEASE_COMMITS_VALID" CASE_FILES="$RELEASE_FILES_VALID" run_case "melodic-release[bot] release PR passes when no pipeline run exists" 0 pull_request "$EMPTY_RUNS" \
   "verified release branch"
-CASE_AUTHOR="melodic-release[bot]" CASE_PR_DETAIL="$RELEASE_PR_VALID" run_case "melodic-release[bot] release PR passes when Factory PR Pipeline conclusion is skipped" 0 pull_request "$SKIPPED_RUN" \
+CASE_AUTHOR="melodic-release[bot]" CASE_CHANGED=3 CASE_PR_DETAIL="$RELEASE_PR_VALID" CASE_COMMITS="$RELEASE_COMMITS_VALID" CASE_FILES="$RELEASE_FILES_VALID" run_case "melodic-release[bot] release PR passes when Factory PR Pipeline conclusion is skipped" 0 pull_request "$SKIPPED_RUN" \
   "accepting skipped .github/workflows/factory-pr-pipeline.yml"
-CASE_PULL_AUTHOR="melodic-release[bot]" CASE_PR_DETAIL="$RELEASE_PR_VALID" run_case "melodic-release[bot] release PR passes in merge_group when Factory PR Pipeline is skipped" 0 merge_group "$SKIPPED_RUN" \
+CASE_PULL_AUTHOR="melodic-release[bot]" CASE_CHANGED=3 CASE_PR_DETAIL="$RELEASE_PR_VALID" CASE_COMMITS="$RELEASE_COMMITS_VALID" CASE_FILES="$RELEASE_FILES_VALID" run_case "melodic-release[bot] release PR passes in merge_group when Factory PR Pipeline is skipped" 0 merge_group "$SKIPPED_RUN" \
   "accepting skipped .github/workflows/factory-pr-pipeline.yml"
-CASE_AUTHOR="melodic-release[bot]" CASE_PR_DETAIL="$RELEASE_PR_VALID" CASE_CHECKS="$FAILED_CHECKS" run_case "melodic-release[bot] release PR still fails closed when Factory PR Pipeline failed without passing verdict" 1 pull_request "$FAILED_RUN" \
+CASE_AUTHOR="melodic-release[bot]" CASE_CHANGED=3 CASE_PR_DETAIL="$RELEASE_PR_VALID" CASE_COMMITS="$RELEASE_COMMITS_VALID" CASE_FILES="$RELEASE_FILES_VALID" CASE_CHECKS="$FAILED_CHECKS" run_case "melodic-release[bot] release PR still fails closed when Factory PR Pipeline failed without passing verdict" 1 pull_request "$FAILED_RUN" \
   "conclusion='failure'"
-CASE_AUTHOR="melodic-release[bot]" CASE_PR_DETAIL="$RELEASE_PR_SPOOF_ID" run_case "melodic-release[bot] with spoofed user ID fails closed on skipped pipeline run" 1 pull_request "$SKIPPED_RUN" \
-  "failed verified release-branch check"
-CASE_AUTHOR="melodic-release[bot]" CASE_PR_DETAIL="$RELEASE_PR_WRONG_BRANCH" run_case "melodic-release[bot] on non-release branch fails closed on skipped pipeline run" 1 pull_request "$SKIPPED_RUN" \
-  "failed verified release-branch check"
-CASE_AUTHOR="melodic-release[bot]" CASE_PR_DETAIL="$RELEASE_PR_FORK_REPO" run_case "melodic-release[bot] with mismatched head repo fails closed on skipped pipeline run" 1 pull_request "$SKIPPED_RUN" \
-  "failed verified release-branch check"
+CASE_AUTHOR="melodic-release[bot]" CASE_CHANGED=3 CASE_PR_DETAIL="$RELEASE_PR_VALID" CASE_COMMITS="$RELEASE_COMMITS_VALID" CASE_FILES="$RELEASE_FILES_NON_RELEASE" run_case "melodic-release[bot] PR touching non-release file fails closed on skipped pipeline run" 1 pull_request "$SKIPPED_RUN" \
+  "failed verified release-branch provenance or file allowlist check"
+CASE_AUTHOR="melodic-release[bot]" CASE_CHANGED=3 CASE_PR_DETAIL="$RELEASE_PR_VALID" CASE_COMMITS="$RELEASE_COMMITS_VALID" CASE_FILES="$RELEASE_FILES_MODIFIED_FRAGMENT" run_case "melodic-release[bot] PR modifying instead of removing .changes fragment fails closed" 1 pull_request "$SKIPPED_RUN" \
+  "failed verified release-branch provenance or file allowlist check"
+CASE_AUTHOR="melodic-release[bot]" CASE_CHANGED=3 CASE_PR_DETAIL="$RELEASE_PR_VALID" CASE_COMMITS="$RELEASE_COMMITS_HUMAN" CASE_FILES="$RELEASE_FILES_VALID" run_case "melodic-release[bot] PR with non-release commit author fails closed" 1 pull_request "$SKIPPED_RUN" \
+  "failed verified release-branch provenance or file allowlist check"
+CASE_AUTHOR="melodic-release[bot]" CASE_CHANGED=3 CASE_PR_DETAIL="$RELEASE_PR_VALID" CASE_COMMITS="$RELEASE_COMMITS_UNVERIFIED" CASE_FILES="$RELEASE_FILES_VALID" run_case "melodic-release[bot] PR with unverified commit fails closed" 1 pull_request "$SKIPPED_RUN" \
+  "failed verified release-branch provenance or file allowlist check"
+CASE_AUTHOR="melodic-release[bot]" CASE_CHANGED=3 CASE_PR_DETAIL="$RELEASE_PR_TWO_COMMITS" CASE_COMMITS="$RELEASE_COMMITS_VALID" CASE_FILES="$RELEASE_FILES_VALID" run_case "melodic-release[bot] PR with truncated commits fails closed" 1 pull_request "$SKIPPED_RUN" \
+  "failed verified release-branch provenance or file allowlist check"
+CASE_AUTHOR="melodic-release[bot]" CASE_CHANGED=4 CASE_PR_DETAIL="$RELEASE_PR_VALID" CASE_COMMITS="$RELEASE_COMMITS_VALID" CASE_FILES="$RELEASE_FILES_VALID" run_case "melodic-release[bot] PR with truncated files fails closed" 1 pull_request "$SKIPPED_RUN" \
+  "returned 3 file(s) vs changed_files=4 (truncated)"
+CASE_AUTHOR="melodic-release[bot]" CASE_CHANGED=3 CASE_PR_DETAIL="$RELEASE_PR_SPOOF_ID" CASE_COMMITS="$RELEASE_COMMITS_VALID" CASE_FILES="$RELEASE_FILES_VALID" run_case "melodic-release[bot] with spoofed user ID fails closed on skipped pipeline run" 1 pull_request "$SKIPPED_RUN" \
+  "failed verified release-branch provenance or file allowlist check"
+CASE_AUTHOR="melodic-release[bot]" CASE_CHANGED=3 CASE_PR_DETAIL="$RELEASE_PR_WRONG_BRANCH" CASE_COMMITS="$RELEASE_COMMITS_VALID" CASE_FILES="$RELEASE_FILES_VALID" run_case "melodic-release[bot] on non-release branch fails closed on skipped pipeline run" 1 pull_request "$SKIPPED_RUN" \
+  "failed verified release-branch provenance or file allowlist check"
+CASE_AUTHOR="melodic-release[bot]" CASE_CHANGED=3 CASE_PR_DETAIL="$RELEASE_PR_FORK_REPO" CASE_COMMITS="$RELEASE_COMMITS_VALID" CASE_FILES="$RELEASE_FILES_VALID" run_case "melodic-release[bot] with mismatched head repo fails closed on skipped pipeline run" 1 pull_request "$SKIPPED_RUN" \
+  "failed verified release-branch provenance or file allowlist check"
 run_case "dual-event skipped twin with higher id does not shadow passing pull_request_target run" 0 pull_request "$DUAL_EVENT_SKIPPED_NEWER" \
   "Publish Pipeline Verdict passed"
 run_case "non-dependabot PR fails closed when all Factory PR Pipeline runs are skipped" 1 pull_request "$SKIPPED_RUN" \

@@ -45,6 +45,8 @@ export async function checkTrustedWorkflowRun({
     !trustedWorkflowRunPath ||
     !isPlainObject(run) ||
     !RUN_ID.test(String(run.id ?? "")) ||
+    !Number.isInteger(run.run_attempt) ||
+    run.run_attempt < 1 ||
     typeof defaultBranch !== "string" ||
     !HEAD_REF.test(defaultBranch) ||
     run.repository?.full_name !== repository ||
@@ -64,17 +66,17 @@ export async function checkTrustedWorkflowRun({
     upstream.path !== trustedWorkflowRunPath ||
     upstream.head_branch !== defaultBranch ||
     upstream.head_sha !== run.head_sha ||
+    upstream.run_attempt !== run.run_attempt ||
     upstream.conclusion !== "success"
   ) {
     throw new Stop("untrusted-actor");
   }
   if (trustedWorkflowRunJob !== "") {
-    const attempt = Number.isInteger(upstream.run_attempt) && upstream.run_attempt >= 1 ? upstream.run_attempt : 1;
     await requireSucceededUpstreamJob({
       github,
       repository,
       runId: String(run.id),
-      attempt,
+      attempt: run.run_attempt,
       jobName: trustedWorkflowRunJob,
       readOrRefuse,
       Stop,

@@ -391,6 +391,30 @@ test("trusted-workflow-run-job: proceeds only when the named upstream job or reu
 
   assert.deepEqual(
     await runGate({
+      event: wfEvent({ run_attempt: 0 }),
+      trustedWorkflowRunPath: MERGE_PATH,
+      trustedWorkflowRunJob: "Merge",
+      triggeringActor: "github-actions[bot]",
+      github: routes(),
+    }),
+    STOPPED("untrusted-actor"),
+    "invalid event run_attempt stops fail-closed",
+  );
+
+  assert.deepEqual(
+    await runGate({
+      event: wfEvent({ run_attempt: 1 }),
+      trustedWorkflowRunPath: MERGE_PATH,
+      trustedWorkflowRunJob: "Merge",
+      triggeringActor: "github-actions[bot]",
+      github: routes({ attempt: 2 }),
+    }),
+    STOPPED("untrusted-actor"),
+    "mismatched upstream run_attempt stops fail-closed",
+  );
+
+  assert.deepEqual(
+    await runGate({
       event: wfEvent(),
       trustedWorkflowRunPath: MERGE_PATH,
       trustedWorkflowRunJob: "Merge",

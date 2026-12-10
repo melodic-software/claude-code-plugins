@@ -76,7 +76,7 @@
       "security-review": {
         "adapter": "claude",
         "model": "best",
-        "effort": "medium",
+        "effort": "high",
         "maxTurns": 25
       },
       "unblock": {
