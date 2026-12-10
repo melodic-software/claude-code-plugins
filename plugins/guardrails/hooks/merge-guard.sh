@@ -491,7 +491,17 @@ else
     guard::require_libs
     _bupm_ps=""
     ps::_bash_ready_to _bupm_ps "${COMMAND//\`/}"
+    # An unparsable payload that names no gh, network call, splat or dynamic
+    # call target cannot run a merge, so its parse failure lets it through.
+    _bupm_ps_lc="${_bupm_lc//\`/}"
+    _bupm_ps_risky_re='(^|[^a-z0-9_.-])(gh|irm|iwr|iex|curl|wget|start|saps|sal|nal|gcm)(\.exe)?([^a-z0-9_.-]|$)'
+    _bupm_ps_risky_re+="|github|invoke|start-process|alias|webclient|httpclient|scriptblock|process\]::"
+    _bupm_ps_risky_re+="|&[[:space:]]*[\$('\"{@]|(^|[[:space:];|({])\.[[:space:]]+[\$('\"{]|(^|[[:space:]])@[a-z_]"
+    [[ "$_bupm_ps_lc" =~ $_bupm_ps_risky_re || "${_bupm_ps_lc//[\"\']/}" =~ $_bupm_ps_risky_re ]] ||
+      HOOK_BPS_FAIL_OPEN=1
     guard::ps_parse_segments "$_bupm_ps" "$COMMAND" _bupm_segment
+    # shellcheck disable=SC2034  # read by hook::_bps_refuse in hook-bash-parse.sh
+    HOOK_BPS_FAIL_OPEN=0
   else
     hook::bash_parse_segments "$COMMAND" _bupm_segment
   fi
