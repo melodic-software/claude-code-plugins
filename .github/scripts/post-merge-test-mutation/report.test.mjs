@@ -418,7 +418,8 @@ for (const [label, output, comments, warning] of OUTCOMES) {
     assert.equal(out.code, 0);
     assert.ok(out.summary.includes("Post-merge mutation testing"), "the summary is written for every outcome");
     assert.equal(out.comment !== null, comments);
-    assert.equal(out.output, comments ? "audited=true\npull=42\n" : "audited=true\n");
+    const audited = output.outcome === "refused" ? "false" : "true";
+    assert.equal(out.output, comments ? `audited=${audited}\npull=42\n` : `audited=${audited}\n`);
     const warned = out.lines.filter((line) => line.startsWith("::warning::"));
     if (warning) assert.ok(warned.some((line) => warning.test(line)), `warning ${warning}`);
     else assert.equal(warned.length, 0);

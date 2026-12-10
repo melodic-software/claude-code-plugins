@@ -109,10 +109,7 @@ jobs:
           [[ -z $LAST_RUN ]] || before=$(jq -r '.sha // ""' <<<"$LAST_RUN")
           [[ $HEAD_SHA =~ ^[0-9a-f]{40}$ ]] || { echo "::error::the run names no head SHA"; exit 1; }
           [[ -z $before || $before =~ ^[0-9a-f]{40}$ ]] || { echo "::error::the last run's head is not a SHA"; exit 1; }
-          if [[ -n $before && $before == "$HEAD_SHA" ]]; then
-            echo "::notice::no new commits on main since $before; nothing mutated"
-            exit 0
-          fi
+          if [[ -n $before && $before == "$HEAD_SHA" ]]; then echo "::notice::no new commits on main since $before; nothing mutated"; exit 0; fi
           printf 'before=%s\nafter=%s\nproceed=true\n' "$before" "$HEAD_SHA" >>"$GITHUB_OUTPUT"
 
       - name: Log the API budget at the end
@@ -765,11 +762,7 @@ jobs:
             triage=()
             if pinned "$TRIAGE" "$TRIAGE_SUM"; then triage=("$TRIAGE"); fi
             if result=$(node "$tool/assemble.mjs" "$EXECUTED" "${triage[@]}"); then
-              if [ -z "$MUTATE_RESULT" ] || [ "$MUTATE_RESULT" = success ]; then
-                audit=success
-              else
-                audit=$MUTATE_RESULT
-              fi
+              if [ -z "$MUTATE_RESULT" ] || [ "$MUTATE_RESULT" = success ]; then audit=success; else audit=$MUTATE_RESULT; fi
             fi
           elif [ -f "$EXECUTED" ]; then
             echo "::error::executed.json does not match the SHA-256 the run-mutants job recorded"

@@ -69,7 +69,7 @@ export async function rangePulls({ github, repository, before, after }) {
   return [...numbers].sort((a, b) => a - b);
 }
 
-export async function pullFiles({ github, repository, pull }) {
+async function pullFiles({ github, repository, pull }) {
   try {
     const files = await paginate(github, `/repos/${repository}/pulls/${pull}/files`, 10);
     return new Set(files.map((file) => file?.filename).filter((name) => typeof name === "string" && name.length > 0));
@@ -78,7 +78,7 @@ export async function pullFiles({ github, repository, pull }) {
   }
 }
 
-export async function scopedPullComments({ github, repository, pulls, parsed, context, runId }) {
+async function scopedPullComments({ github, repository, pulls, parsed, context, runId }) {
   const matched = [];
   for (const pull of pulls) {
     const files = await pullFiles({ github, repository, pull });
@@ -185,7 +185,12 @@ export async function main(env = process.env, { github } = {}) {
   const context = { before: env.BEFORE, after: env.AFTER, mode: env.RANGE_MODE, pulls, repository: env.REPOSITORY };
   appendFileSync(env.GITHUB_STEP_SUMMARY, render({ ...parsed, ...context }));
   const { result } = parsed;
-  const audited = !parsed.error && !parsed.stop && Boolean(result) && (result.outcome !== "restore-failed" || env.RESTORED === "true");
+  const audited =
+    !parsed.error &&
+    !parsed.stop &&
+    Boolean(result) &&
+    result.outcome !== "refused" &&
+    (result.outcome !== "restore-failed" || env.RESTORED === "true");
   if (env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT, `audited=${audited ? "true" : "false"}\n`);
   let actionable = false;
   if (result) {
