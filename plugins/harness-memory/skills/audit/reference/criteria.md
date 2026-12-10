@@ -481,8 +481,10 @@ nested `AGENTS.md` with none of those files above it is read directly and is not
 **How to check**: run
 `bash "<skill-dir>/scripts/nested-agents-check.sh"` and fold each FAIL line
 into the report. The script enumerates tracked `**/AGENTS.md` below the root (skipping `.claude`,
-`.codex`, `.cursor`, `.github`, `node_modules`, `vendor`, and `.git` trees, so another tool's own
-instruction files are never reported as a missing Claude shim, and `fixtures`, `__fixtures__`,
+`.codex`, `.cursor`, `.gemini`, `.github`, `node_modules`, `vendor`, and `.git` trees, so another tool's own
+instruction files are never reported as a missing Claude shim; the chezmoi source trees of the tool
+directories, such as `dot_gemini` or `private_dot_claude`, which chezmoi renders outside the
+repository; and `fixtures`, `__fixtures__`,
 `evals`, and `testdata` trees, whose `AGENTS.md` files are test data), and for each asks first whether any
 `CLAUDE.md` or `CLAUDE.local.md` on its path displaces it, and then whether one of them is the file
 (symlink) or imports it within four hops, using the same import parser C1's expansion uses. The root
