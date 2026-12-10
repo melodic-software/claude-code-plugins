@@ -103,8 +103,13 @@ scope. Never treat either output as "what's running here." Derive effective-vers
 `fleet-state.sh`'s scope-by-cwd resolution (via `currentProject` + scope precedence) or a functional
 probe, never from `list`/`details` text.
 
-- **Recorded output**: `claude plugin list` and `claude plugin list --help` on Claude Code 2.1.322,
-  read 2026-11-11 (`--help` names no scope or project filter).
+- **Recorded output**: `claude plugin list`, `claude plugin list --json` and `claude plugin list --help`
+  on Claude Code 2.1.341, read 2026-12-10 (`--help` still names no scope or project filter, and the
+  text form still omits project paths and current-directory markers). The
+  [2.1.335 changelog entry](https://code.claude.com/docs/en/changelog#2-1-335) adds
+  `requiredByOrganization` to `--json` and fixes managed on/off status display (neither observed on
+  this host, which has no managed-scope plugins); this skill's read-only treatment of `managed` and
+  its mutation paths are unchanged.
 - **Recheck trigger**: a release note that changes `claude plugin list` or `claude plugin details`
   output, or adds a scope or project column to the text form.
 
