@@ -1,0 +1,5 @@
+# ai-slop
+
+| Skill | Status |
+|---|---|
+| `/ai-slop:audit` | Direct emission via `--json` on `skills/audit/scripts/detect.sh`: one candidate per `Finding:` row, in the text output's order, with the rule slug (such as `rule-em-dash`) as the dimension and `<slug>:<path>:<line>` as the id. Candidates are Rung 3 at that step's highest confidence, size hint `S`, not human-gated, with `fired` and `excerpt` in `metrics`. It accepts `--repo` (the read root; relative targets resolve against it), `--json`, and `--unattended`. A target outside the read root is located at `.`, with its path kept in `metrics.path`. It fails open into `gaps[]` when git is missing (`tool-missing`), the read root is not a git work tree (`not-a-repository`), there is no scratch directory (`scratch-unavailable`), prose extraction fails (`extraction-failed`), or no markdown file is left to scan (`no-markdown`). `--json` with `--show-config` or `--list-targets` is a usage error. Without `--json` it prints the text rows unchanged |
