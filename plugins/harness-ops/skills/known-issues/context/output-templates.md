@@ -32,3 +32,6 @@
 - Add to the consumer project's quirks/workarounds doc: (issues not yet documented)
 - Add to the work-item tracker: (monitoring items)
 ```
+
+The Boundary section's debug offer joins Suggested Actions only when native suggestions are on;
+when they are off, leave it and any mention of it out.
