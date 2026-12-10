@@ -3076,6 +3076,39 @@ assert_contains "native status rest: live REST path surfaces unset for pre-previ
   "$(section "$OUT_REST_NATIVE" "== Queues")" "    unset                  1"
 assert_not_contains "native status rest: un-enrolled repo (no planning-statuses fixture) omits block" \
   "$(section "$OUT_REST" "== Queues")" "Native statuses (open):"
+assert_not_contains "native status rest: a 404 planning-statuses read is not UNREADABLE" \
+  "$(section "$OUT_REST" "== Queues")" "UNREADABLE"
+
+native_fail_stub() {
+  local dir="$TMP/rest-native-$1"
+  cp -R "$TMP/rest-native" "$dir"
+  rm -f "$dir/$(rest_key "$2").json"
+  printf '%s\n' "$3" >"$dir/$(rest_key "$2").err"
+  section "$(MB_GH_FIXTURES="$dir" run_stub rest)" "== Queues"
+}
+NATIVE_403_Q="$(native_fail_stub 403 "$R/planning-statuses" "gh: Resource not accessible by integration (HTTP 403)")"
+assert_not_contains "native status rest: a 403 planning-statuses read omits the block" "$NATIVE_403_Q" "Native statuses"
+assert_not_contains "native status rest: a 403 planning-statuses read is not UNREADABLE" "$NATIVE_403_Q" "UNREADABLE"
+NATIVE_500_Q="$(native_fail_stub 500 "$R/planning-statuses" "gh: Server Error (HTTP 500)")"
+assert_contains "native status rest: a 500 planning-statuses read is UNREADABLE" "$NATIVE_500_Q" \
+  "  UNREADABLE: native statuses: Server Error (HTTP 500)"
+NATIVE_RL_Q="$(native_fail_stub ratelimit "$R/planning-statuses" "gh: API rate limit exceeded for installation (HTTP 403)")"
+assert_contains "native status rest: a rate-limited 403 planning-statuses read is UNREADABLE" "$NATIVE_RL_Q" \
+  "  UNREADABLE: native statuses: API rate limit exceeded"
+NATIVE_PAGE_Q="$(native_fail_stub page "$R/issues?state=open&per_page=100" "gh: Bad Gateway (HTTP 502)")"
+assert_contains "native status rest: a failed open-issue page read is UNREADABLE" "$NATIVE_PAGE_Q" \
+  "  UNREADABLE: native statuses: Bad Gateway (HTTP 502)"
+cp -R "$TMP/rest-native" "$TMP/rest-native-page2"
+jq -n '[range(1; 101) | {number: ., status: {id: 2, name: "Backlog", category: "backlog"}}]' \
+  >"$TMP/rest-native-page2/$(rest_key "$R/issues?state=open&per_page=100").json"
+NATIVE_PAGE2_Q="$(section "$(MB_GH_FIXTURES="$TMP/rest-native-page2" run_stub rest)" "== Queues")"
+assert_contains "native status rest: a failed later page keeps the rows read so far" "$NATIVE_PAGE2_Q" "    Backlog                100"
+assert_contains "native status rest: a failed later page is PARTIAL" "$NATIVE_PAGE2_Q" \
+  "  PARTIAL: the native-status open-issue read failed at page 2 ("
+printf 'not json\n' >"$TMP/native-garbage.json"
+assert_contains "native status: a malformed --native-status-json is UNREADABLE" \
+  "$(section "$(run_status --native-status-json "$TMP/native-garbage.json")" "== Queues")" \
+  "  UNREADABLE: native statuses: --native-status-json is neither an object {statuses, issues} nor an array"
 
 SEAM_LOG="$TMP/seam-gh.log"
 SEAM_STATE="$TMP/seam-state"
