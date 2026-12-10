@@ -108,7 +108,8 @@ checks still decide the verdict.
 case, and 3 means "nothing to compare", not "broken". Report it as a recommendation. The index is
 what names every deferred rule, since no deferred surface announces that it exists. Leave the
 gate's verdict to the glob checks. Only a repository that *has* an index and has let it drift
-fails on that check.
+fails on that check. The recommendation line says so: a missing index differs from a drifted
+index, which does fail the gate.
 
 ### Escalating to empirical verification
 
@@ -169,14 +170,15 @@ A `FRONTMATTER` row counts toward `invalid`. It is a static screen, not a YAML p
 gate does not prove the YAML is valid. To see the parser's own error, follow the
 [rule frontmatter reference](https://code.claude.com/docs/en/memory#rules-frontmatter-reference).
 
-Report per failing pattern: the rule file, the pattern, the status, and **what the operator should
-do about it**. The three failure statuses have different fixes and saying "invalid" helps nobody.
+Report per failing pattern: the rule file, the pattern, the status, **that Claude Code loads the
+rule silently (no warning, the rule just never fires)**, and **what the operator should do about
+it**. The three failure statuses have different fixes and saying "invalid" helps nobody.
 
 | Status | What actually happened | Fix |
 |---|---|---|
-| `zero-match` | No tracked file under the rule's base directory matches | The glob is wrong, or the code it described was moved or deleted. Correct the pattern, or retire the rule |
-| `bad-bracket` | A `[` cannot be read as a bracket expression | Escape it as `\[` if it is a literal, or close the expression |
-| `over-budget` | Expansion exceeded the brace budget ([Path-specific rules](https://code.claude.com/docs/en/memory#path-specific-rules)) | Split the rule, or replace brace groups with a broader pattern |
+| `zero-match` | No tracked file under the rule's base directory matches. Silent: no warning, the rule never fires | The glob is wrong, or the code it described was moved or deleted. Correct the pattern, or retire the rule |
+| `bad-bracket` | A `[` cannot be read as a bracket expression. Silent: no warning, the pattern matches nothing | Escape it as `\[` if it is a literal, or close the expression |
+| `over-budget` | Expansion exceeded the brace budget ([Path-specific rules](https://code.claude.com/docs/en/memory#path-specific-rules)). Silent: no warning, the braces match nothing | Split the rule, or replace brace groups with a broader pattern |
 | `unparsable` (`FRONTMATTER`) | The YAML between the `---` markers will not parse | Quote the offending value (`paths: "**/*.<ext>"`), fix the indentation, then rerun. The rule is loading unscoped until then |
 | `over-broad` | Matches most of the rule's base: the repository for a root rule, its subtree for a nested one | Advisory. Narrow it, or accept it and raise `--breadth-max` |
 
