@@ -8,7 +8,7 @@ const DAY_MS = 86_400_000;
 const SHA40 = /^[0-9a-f]{40}$/;
 const OPEN_KINDS = ["issues", "all"];
 const KIND_NOUNS = { issues: "issue(s)", all: "issue(s) and pull request(s)" };
-export const failedHeadArtifact = (lane, sha) => `${lane}-failed-${sha}`;
+const failedHeadArtifact = (lane, sha) => `${lane}-failed-${sha}`;
 
 const dayOf = (ms) => Math.floor(ms / DAY_MS);
 const isCount = (value) => Number.isSafeInteger(value) && value >= 0;
@@ -76,7 +76,7 @@ export async function lastRun(call, repository, { workflow, doneJob, perPage = R
   return null;
 }
 
-export async function hasFailedHead(call, repository, lane, sha) {
+async function hasFailedHead(call, repository, lane, sha) {
   if (!call || !repository || !lane || !SHA40.test(sha ?? "")) return false;
   const listing = await call("GET", `/repos/${repository}/actions/artifacts?per_page=100&name=${encodeURIComponent(failedHeadArtifact(lane, sha))}`);
   return (listing?.artifacts ?? []).some(

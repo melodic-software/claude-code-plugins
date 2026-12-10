@@ -32,6 +32,7 @@ jobs:
       date: ${{ steps.gate.outputs.date }}
       spec-issue: ${{ steps.gate.outputs.spec-issue }}
       base-sha: ${{ github.sha }}
+      base-at: ${{ steps.gate.outputs.base-at }}
       next-leg: ${{ steps.credit.outputs.next-leg }}
       next-reason: ${{ steps.credit.outputs.next-reason }}
       credit-marker: ${{ steps.credit.outputs.marker }}
@@ -1168,11 +1169,12 @@ jobs:
     steps:
       - name: Write failure checkpoint
         id: fail
-        env: { BASE_SHA: "${{ needs.select-areas.outputs.base-sha }}", AREAS: "${{ needs.select-areas.outputs.areas }}", POST_MERGE: "${{ needs.select-areas.outputs.post-merge }}", LANE_CLASS: "${{ needs.sweep-areas-fallback.result != 'skipped' && needs.sweep-areas-fallback.outputs.lane-class || needs.sweep-areas-subscription.result != 'skipped' && needs.sweep-areas-subscription.outputs.lane-class || needs.sweep-areas.outputs.lane-class }}" }
+        env: { BASE_SHA: "${{ needs.select-areas.outputs.base-sha }}", BASE_AT: "${{ needs.select-areas.outputs.base-at }}", AREAS: "${{ needs.select-areas.outputs.areas }}", POST_MERGE: "${{ needs.select-areas.outputs.post-merge }}", LANE_CLASS: "${{ needs.sweep-areas-fallback.result != 'skipped' && needs.sweep-areas-fallback.outputs.lane-class || needs.sweep-areas-subscription.result != 'skipped' && needs.sweep-areas-subscription.outputs.lane-class || needs.sweep-areas.outputs.lane-class }}" }
         run: |
           case "$LANE_CLASS" in rate-limit|overloaded|credit-stop|auth) exit 0 ;; esac
           slugs=$(jq -nc --argjson a "${AREAS:-[]}" --arg pm "$POST_MERGE" '[$a[].slug] + (if $pm != "" then ["post-merge"] else [] end)')
-          mkdir -p "$RUNNER_TEMP/f" && jq -n --argjson at "$(date +%s)" --arg sha "$BASE_SHA" --argjson slugs "$slugs" --arg c "$LANE_CLASS" --arg id "$GITHUB_RUN_ID" '{at:$at,base_sha:$sha,slugs:$slugs,lane_class:$c,run_id:$id}' >"$RUNNER_TEMP/f/failure.json"
+          at="${BASE_AT:-}"; [[ "$at" =~ ^[1-9][0-9]*$ ]] || at=$(date +%s)
+          mkdir -p "$RUNNER_TEMP/f" && jq -n --argjson at "$at" --arg sha "$BASE_SHA" --argjson slugs "$slugs" --arg c "$LANE_CLASS" --arg id "$GITHUB_RUN_ID" '{at:$at,base_sha:$sha,slugs:$slugs,lane_class:$c,run_id:$id}' >"$RUNNER_TEMP/f/failure.json"
           echo "record=true" >>"$GITHUB_OUTPUT"
       - name: Upload failure checkpoint
         if: steps.fail.outputs.record == 'true'

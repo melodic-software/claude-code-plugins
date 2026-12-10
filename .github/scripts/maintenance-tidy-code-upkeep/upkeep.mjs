@@ -414,13 +414,14 @@ async function gate(root, now, env = process.env) {
   const mergedPulls = fetchMergedPulls(root, pmSince, { now });
   const selectedPulls = selectPostMergePulls({ mergedPulls, since: pmSince, openPulls });
   const baseSha = run(root, "git", ["rev-parse", "HEAD"]).trim();
+  const baseAt = Number(run(root, "git", ["show", "-s", "--format=%ct", baseSha]).trim());
   const postMergeRaw = await postMergeLines(root, baseSha, selectedPulls);
   const postMerge = postMergeRaw ? { ...postMergeRaw, since: new Date(pmSince).toISOString(), sinceSource: pmSinceSource } : null;
   const since = new Date(lookbackStart(sweeps, now)).toISOString();
   const commits = parseLog(run(root, "git", ["log", `--since=${since}`, "--no-renames", "--name-only", "--format=%x00%H %ct"]));
   const paths = run(root, "git", ["ls-files"]).split("\n").filter(Boolean);
   const result = plan({ paths, commits, pulls: [...sweeps, ...openPulls], cleanSweeps, failedSweeps, baseSha, ignoreFailures, postMerge, cadence: cadence.value, backstop: backstop.value, ...count, now });
-  return { ...result, settings: { upkeep_cadence: cadence, upkeep_backstop: backstop, upkeep_max_open: count.limit, upkeep_spec_issue: specIssue }, open: count.open };
+  return { ...result, baseAt, settings: { upkeep_cadence: cadence, upkeep_backstop: backstop, upkeep_max_open: count.limit, upkeep_spec_issue: specIssue }, open: count.open };
 }
 
 function detect(root, before, after) {
@@ -463,7 +464,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
           const pmOut = result.postMerge
             ? JSON.stringify({ slug: result.postMerge.slug, since: result.postMerge.since, prs: result.postMerge.prs, files: result.postMerge.files })
             : "";
-          appendFileSync(process.env.GITHUB_OUTPUT, `proceed=${result.proceed}\nareas=${JSON.stringify(result.areas)}\npost-merge=${pmOut}\ndate=${date}\nspec-issue=${result.settings.upkeep_spec_issue.value}\n`);
+          appendFileSync(process.env.GITHUB_OUTPUT, `proceed=${result.proceed}\nareas=${JSON.stringify(result.areas)}\npost-merge=${pmOut}\ndate=${date}\nspec-issue=${result.settings.upkeep_spec_issue.value}\nbase-at=${result.baseAt}\n`);
         }
       })
       .catch((error) => {

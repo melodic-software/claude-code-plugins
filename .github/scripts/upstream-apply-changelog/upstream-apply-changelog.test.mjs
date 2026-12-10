@@ -1,4 +1,4 @@
-// test-scope: scripts/sync-credential-legs.mjs scripts/credential-legs/*
+// test-scope: scripts/sync-credential-legs.mjs scripts/credential-legs/* .github/actions/check-trusted-trigger/fixtures/api-run-dispatcher-artifacts.json plugins/harness-ops/skills/changelog/scripts/changelog-status.sh plugins/harness-ops/lib/opt-value.sh plugins/harness-ops/skills/changelog/evals/fixtures/*
 import assert from "node:assert/strict";
 import { execFile, execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -1395,57 +1395,78 @@ test("a drift key outside the searchable shape is not searched, and its handoff 
   assert.equal(f.issueWrites().length, 1);
 });
 
+const CAPTURED_ARTIFACTS = JSON.parse(
+  readFileSync(new URL("../../actions/check-trusted-trigger/fixtures/api-run-dispatcher-artifacts.json", import.meta.url), "utf8"),
+);
+const CHANGELOG_STATUS_SCRIPT = fileURLToPath(new URL("../../../plugins/harness-ops/skills/changelog/scripts/changelog-status.sh", import.meta.url));
+const CHANGELOG_FIXTURE = fileURLToPath(new URL("../../../plugins/harness-ops/skills/changelog/evals/fixtures/changelog-sample.md", import.meta.url));
+const LEDGER_FIXTURE = fileURLToPath(new URL("../../../plugins/harness-ops/skills/changelog/evals/fixtures/ledger-marker.md", import.meta.url));
+const artifactFromCapture = (name, overrides = {}) => ({
+  ...structuredClone(CAPTURED_ARTIFACTS.artifacts[0]),
+  name,
+  ...overrides,
+  workflow_run: { ...CAPTURED_ARTIFACTS.artifacts[0].workflow_run, ...overrides.workflow_run },
+});
+
 test("circuitBreakerReason stops immediately on 1 max-turns artifact, after 2 general failures, and ignores expired or non-main artifacts", () => {
-  const mainRun = { head_branch: "main", repository_id: 1, head_repository_id: 1 };
-  const ok = { expired: false, workflow_run: mainRun };
+  const ok = artifactFromCapture(failedArtifact("2.1.340"));
   const ignored = [
-    { expired: true, workflow_run: mainRun },
-    { expired: false, workflow_run: { ...mainRun, head_branch: "feat/x" } },
-    { expired: false, workflow_run: { ...mainRun, head_repository_id: 9 } },
+    artifactFromCapture(failedArtifact("2.1.340"), { expired: true }),
+    artifactFromCapture(failedArtifact("2.1.340"), { workflow_run: { head_branch: "feat/x" } }),
+    artifactFromCapture(failedArtifact("2.1.340"), { workflow_run: { head_repository_id: 9 } }),
   ];
   assert.equal(FAILURE_STRIKE_LIMIT, 2);
-  assert.deepEqual(circuitBreakerReason({ failedArtifacts: { artifacts: ignored }, maxTurnsArtifacts: { artifacts: ignored } }), {
+  assert.deepEqual(circuitBreakerReason({ failedArtifacts: { ...CAPTURED_ARTIFACTS, total_count: ignored.length, artifacts: ignored }, maxTurnsArtifacts: { ...CAPTURED_ARTIFACTS, total_count: ignored.length, artifacts: ignored } }), {
     tripped: false,
     reason: null,
     strikes: 0,
   });
-  assert.deepEqual(circuitBreakerReason({ failedArtifacts: { artifacts: [ok] }, maxTurnsArtifacts: { artifacts: [] } }), {
+  assert.deepEqual(circuitBreakerReason({ failedArtifacts: { ...CAPTURED_ARTIFACTS, total_count: 1, artifacts: [ok] }, maxTurnsArtifacts: { ...CAPTURED_ARTIFACTS, total_count: 0, artifacts: [] } }), {
     tripped: false,
     reason: null,
     strikes: 1,
   });
-  assert.deepEqual(circuitBreakerReason({ failedArtifacts: { artifacts: [ok, ok] }, maxTurnsArtifacts: { artifacts: [] } }), {
+  assert.deepEqual(circuitBreakerReason({ failedArtifacts: { ...CAPTURED_ARTIFACTS, total_count: 2, artifacts: [ok, ok] }, maxTurnsArtifacts: { ...CAPTURED_ARTIFACTS, total_count: 0, artifacts: [] } }), {
     tripped: true,
     reason: "repeated-failure",
     strikes: 2,
   });
-  assert.deepEqual(circuitBreakerReason({ failedArtifacts: { artifacts: [] }, maxTurnsArtifacts: { artifacts: [ok] } }), {
-    tripped: true,
-    reason: "max-turns",
-    strikes: 1,
-  });
+  assert.deepEqual(
+    circuitBreakerReason({
+      failedArtifacts: { ...CAPTURED_ARTIFACTS, total_count: 0, artifacts: [] },
+      maxTurnsArtifacts: { ...CAPTURED_ARTIFACTS, total_count: 1, artifacts: [artifactFromCapture(maxTurnsArtifact("2.1.341"))] },
+    }),
+    {
+      tripped: true,
+      reason: "max-turns",
+      strikes: 1,
+    },
+  );
 });
 
 test("gate skips tripped releases on schedule with summary details, advances to the next candidate, and allows manual workflow_dispatch override", async (t) => {
-  const mainRun = { head_branch: "main", repository_id: 1, head_repository_id: 1 };
-  const hit = { expired: false, workflow_run: mainRun };
   const byName = new Map([
-    [maxTurnsArtifact("2.1.341"), [hit]],
-    [failedArtifact("2.1.340"), [hit, hit]],
-    [failedArtifact("2.1.339"), [hit]],
+    [maxTurnsArtifact("2.1.263"), [artifactFromCapture(maxTurnsArtifact("2.1.263"))]],
+    [failedArtifact("2.1.261"), [artifactFromCapture(failedArtifact("2.1.261")), artifactFromCapture(failedArtifact("2.1.261"), { id: 11751846073 })]],
+    [failedArtifact("2.1.260"), [artifactFromCapture(failedArtifact("2.1.260"))]],
   ]);
   const server = createServer((req, res) => {
     const name = new URL(req.url, "http://x").searchParams.get("name");
     const artifacts = byName.get(name) ?? [];
     res.writeHead(200, { "content-type": "application/json" });
-    res.end(JSON.stringify({ total_count: artifacts.length, artifacts }));
+    res.end(JSON.stringify({ ...CAPTURED_ARTIFACTS, total_count: artifacts.length, artifacts }));
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   t.after(() => server.close());
   const dir = mkdtempSync(join(tmpdir(), "breaker-gate-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const statusFile = join(dir, "status.txt");
-  writeFileSync(statusFile, "range: 2.1.339..2.1.341 (3 releases, 5 core items)\nreleases: 2.1.339 2.1.340 2.1.341\ncap: within budget (3 releases / 5 items)\n");
+  const statusText = execFileSync(
+    "bash",
+    [CHANGELOG_STATUS_SCRIPT, "--ledger", LEDGER_FIXTURE, "--changelog", CHANGELOG_FIXTURE, "--range", "2.1.260..2.1.263"],
+    { cwd: dir, encoding: "utf8" },
+  );
+  writeFileSync(statusFile, statusText);
   const scriptPath = new URL("./upstream-apply-changelog.mjs", import.meta.url).pathname;
   const runGate = async (extraEnv) => {
     const out = join(dir, `out-${Math.random().toString(36).slice(2)}`);
@@ -1469,13 +1490,13 @@ test("gate skips tripped releases on schedule with summary details, advances to 
   };
 
   const scheduled = await runGate({ EVENT_NAME: "schedule" });
-  assert.match(scheduled.out, /^release=2\.1\.339$/m);
+  assert.match(scheduled.out, /^release=2\.1\.260$/m);
   assert.match(scheduled.out, /^proceed=true$/m);
-  assert.match(scheduled.summary, /Claude Code 2\.1\.341 skipped by circuit breaker: hit max-turns/);
-  assert.match(scheduled.summary, /Claude Code 2\.1\.340 skipped by circuit breaker: failed 2 times/);
+  assert.match(scheduled.summary, /Claude Code 2\.1\.263 skipped by circuit breaker: hit max-turns/);
+  assert.match(scheduled.summary, /Claude Code 2\.1\.261 skipped by circuit breaker: failed 2 times/);
 
-  const manual = await runGate({ EVENT_NAME: "workflow_dispatch", RELEASE_INPUT: "2.1.341" });
-  assert.match(manual.out, /^release=2\.1\.341$/m);
+  const manual = await runGate({ EVENT_NAME: "workflow_dispatch", RELEASE_INPUT: "2.1.263" });
+  assert.match(manual.out, /^release=2\.1\.263$/m);
   assert.match(manual.out, /^proceed=true$/m);
   assert.equal(manual.summary, "");
 });

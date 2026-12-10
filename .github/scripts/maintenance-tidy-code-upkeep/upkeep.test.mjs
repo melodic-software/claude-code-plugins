@@ -655,6 +655,8 @@ test("gate emits post-merge output for untidied merged PRs and skips tidied ones
   assert.deepEqual(out.postMerge.prs, [{ number: 301, sha: untidiedSha }]);
   assert.deepEqual(out.postMerge.files, ["plugins/a/x"]);
   const ghOut = readFileSync(outputFile, "utf8");
+  const expectedBaseAt = git(repo, "show", "-s", "--format=%ct", tidiedSha);
+  assert.match(ghOut, new RegExp(`^base-at=${expectedBaseAt}$`, "m"));
   const pmLine = ghOut.split("\n").find((l) => l.startsWith("post-merge="));
   assert.ok(pmLine, ghOut);
   const parsedPm = JSON.parse(pmLine.slice("post-merge=".length));
@@ -721,6 +723,23 @@ test("plan circuit breaker skips an area on 1 max-turns strike or 2 general fail
     ["plugins/b", "plugins/a"],
   );
 
+  const inFlightBaseAt = daysAgo(3);
+  const inFlightCommitAt = inFlightBaseAt + 60_000;
+  const inFlightFail = [{ slug: "plugins-a", at: inFlightBaseAt, baseSha: sha1, laneClass: "max-turns" }];
+  assert.deepEqual(
+    plan({
+      ...base,
+      paths: ["plugins/a/x"],
+      commits: [
+        { sha: sha1, at: inFlightBaseAt, paths: ["plugins/a/x"] },
+        { sha: sha2, at: inFlightCommitAt, paths: ["plugins/a/x"] },
+      ],
+      failedSweeps: inFlightFail,
+      baseSha: sha2,
+    }).areas.map((r) => r.area),
+    ["plugins/a"],
+  );
+
   assert.deepEqual(
     plan({ ...base, paths, commits, failedSweeps: maxTurns, baseSha: sha1, ignoreFailures: true }).areas.map((r) => r.area),
     ["plugins/a", "plugins/b"],
@@ -741,6 +760,9 @@ test("maintenance-tidy-code-upkeep.yml removes the dead push trigger and detect 
   assert.match(triggerBlock, /^ {2}workflow_dispatch:/m);
   assert.doesNotMatch(wf, /^ {2}detect:/m);
   assert.match(wf, /^ {2}record-failure:/m);
+  assert.match(wf, /^\s+base-at: \$\{\{ steps\.gate\.outputs\.base-at \}\}$/m);
+  assert.match(wf, /BASE_AT: "\$\{\{ needs\.select-areas\.outputs\.base-at \}\}"/);
+  assert.match(wf, /at="\$\{BASE_AT:-\}"/);
   assert.match(wf, new RegExp(`name: ${FAILED_ARTIFACT}\\b`));
   assert.match(wf, /retention-days: 30/);
 });

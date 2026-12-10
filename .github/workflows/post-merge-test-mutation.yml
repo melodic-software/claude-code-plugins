@@ -700,8 +700,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: write
-    outputs:
-      audited: ${{ steps.report.outputs.audited }}
+    outputs: { audited: "${{ steps.report.outputs.audited }}" }
     env:
       API_BUDGET_TOKEN: github-token
     steps:
@@ -719,26 +718,17 @@ jobs:
             /.github/scripts/post-merge-test-mutation/
             /.node-version
           sparse-checkout-cone-mode: false
-
       - name: Set up Node
         uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
-        with:
-          node-version-file: .base/.node-version
-
+        with: { node-version-file: .base/.node-version }
       - name: Download the executed mutants
         if: needs.run-mutants.outputs.artifact-id != ''
         uses: actions/download-artifact@v8
-        with:
-          artifact-ids: ${{ needs.run-mutants.outputs.artifact-id }}
-          path: ${{ runner.temp }}/executed
-
+        with: { artifact-ids: "${{ needs.run-mutants.outputs.artifact-id }}", path: "${{ runner.temp }}/executed" }
       - name: Download the triage verdicts
         if: (needs.triage-fallback.outputs.artifact-id || needs.triage-subscription.outputs.artifact-id || needs.triage.outputs.artifact-id) != ''
         uses: actions/download-artifact@v8
-        with:
-          artifact-ids: ${{ needs.triage-fallback.outputs.artifact-id || needs.triage-subscription.outputs.artifact-id || needs.triage.outputs.artifact-id }}
-          path: ${{ runner.temp }}/triage
-
+        with: { artifact-ids: "${{ needs.triage-fallback.outputs.artifact-id || needs.triage-subscription.outputs.artifact-id || needs.triage.outputs.artifact-id }}", path: "${{ runner.temp }}/triage" }
       - name: Write the report
         id: report
         env:
@@ -771,7 +761,6 @@ jobs:
             audit=$MUTATE_RESULT
           fi
           STRUCTURED_OUTPUT=$result AUDIT_RESULT=$audit node "$tool/report.mjs"
-
       - name: Comment the report on the merged pull request
         if: ${{ !cancelled() && steps.report.outputs.pull != '' }}
         env:
@@ -791,7 +780,6 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@v7
         with: { name: "post-merge-test-mutation-failed-${{ needs.check-range.outputs.after }}", path: "${{ runner.temp }}/f/failure.json", retention-days: 30, if-no-files-found: error }
-
       - name: Log the API budget at the end
         if: always()
         continue-on-error: true

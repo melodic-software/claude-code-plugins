@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 
 import { main } from "./check-kill-switch.mjs";
 import { readOutputs } from "./fixtures/read-outputs.mjs";
-import { failedHeadArtifact, hasFailedHead, laneGate, laneSettings, stopNotice } from "./lane-gate.mjs";
+import { laneGate, laneSettings, stopNotice } from "./lane-gate.mjs";
 import { tempDir } from "../../../lib/test-tmp.mjs";
 import { forge, run } from "../../scripts/maintenance-scan-architecture/forge.fixtures.mjs";
 
@@ -267,10 +267,11 @@ test("a gate counting open-kind all holds pull-requests read, since the issues l
 test("laneGate stops a scheduled lane on a recorded failed head SHA until main advances or workflow_dispatch overrides", async () => {
   const sha1 = "a".repeat(40);
   const sha2 = "b".repeat(40);
+  const sha3 = "d".repeat(40);
   const mainRun = { head_branch: "main", repository_id: 1, head_repository_id: 1 };
   const byName = new Map([
     [
-      failedHeadArtifact("maintenance-scan-architecture", sha1),
+      `maintenance-scan-architecture-failed-${sha1}`,
       [
         { expired: true, workflow_run: mainRun },
         { expired: false, workflow_run: { ...mainRun, head_branch: "feat/x" } },
@@ -278,7 +279,14 @@ test("laneGate stops a scheduled lane on a recorded failed head SHA until main a
       ],
     ],
     [
-      failedHeadArtifact("post-merge-test-mutation", sha2),
+      `maintenance-scan-architecture-failed-${sha3}`,
+      [
+        { expired: true, workflow_run: mainRun },
+        { expired: false, workflow_run: { ...mainRun, head_branch: "feat/x" } },
+      ],
+    ],
+    [
+      `post-merge-test-mutation-failed-${sha2}`,
       [{ expired: false, workflow_run: { ...mainRun, head_repository_id: 9 } }],
     ],
   ]);
@@ -291,8 +299,6 @@ test("laneGate stops a scheduled lane on a recorded failed head SHA until main a
     }
     return baseFake.call(method, url);
   };
-  assert.equal(await hasFailedHead(call, "o/r", "maintenance-scan-architecture", sha1), true);
-  assert.equal(await hasFailedHead(call, "o/r", "post-merge-test-mutation", sha2), false);
 
   const settings = laneSettings(CONFIG, "maintenance-scan-architecture");
   const blocked = await laneGate({
@@ -308,6 +314,30 @@ test("laneGate stops a scheduled lane on a recorded failed head SHA until main a
   assert.equal(blocked.cause, "not-due");
   assert.equal(blocked.failedSha, sha1);
   assert.match(stopNotice(blocked.cause, "maintenance-scan-architecture", settings, blocked), /already failed on a{40}; scheduled runs skip this head until main advances or manual workflow_dispatch overrides/);
+
+  const ignored = await laneGate({
+    settings,
+    force: false,
+    call,
+    repository: "o/r",
+    workflow: "maintenance-scan-architecture.yml",
+    doneJob: "Scan",
+    now: NOW,
+    failedHeadSha: sha3,
+  });
+  assert.equal(ignored.cause, null);
+
+  const forkOnly = await laneGate({
+    settings: laneSettings(CONFIG, "post-merge-test-mutation"),
+    force: false,
+    call,
+    repository: "o/r",
+    workflow: "post-merge-test-mutation.yml",
+    doneJob: "Audit Complete",
+    now: NOW,
+    failedHeadSha: sha2,
+  });
+  assert.equal(forkOnly.cause, null);
 
   const moved = await laneGate({
     settings,
