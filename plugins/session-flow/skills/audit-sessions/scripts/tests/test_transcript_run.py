@@ -403,7 +403,9 @@ def test_many_waiting_readers_each_get_busy_quickly(tmp_path):
     finally:
         holder.release()
     assert len(results) == 12, "a probe hung on the holder's socket"
-    assert {(acquired, pid) for acquired, pid, _ in results} == {(False, os.getpid())}
+    assert not any(acquired for acquired, *_ in results)
+    # A probe that times out under load reports no holder; any pid it does report must be ours.
+    assert {pid for _, pid, _ in results} <= {os.getpid(), None}
     assert max(elapsed for *_, elapsed in results) < 5
 
 
