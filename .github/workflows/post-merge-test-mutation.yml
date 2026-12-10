@@ -1,16 +1,19 @@
 name: Post Merge Test Mutation
 
 on:
-  # The triggering run is main's own gate workflow; this file runs main's code only.
-  workflow_run: # zizmor: ignore[dangerous-triggers]
-    workflows: [Post Merge Select Mutation Range]
-    types: [completed]
-    branches: [main]
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Mutate while the lane is off or not yet due
+        type: boolean
+        default: false
 
 permissions: {}
 
 concurrency:
-  group: post-merge-test-mutation-${{ github.event.workflow_run.head_sha }}
+  group: post-merge-test-mutation
   cancel-in-progress: false
 
 defaults:
@@ -20,11 +23,7 @@ defaults:
 jobs:
   check-range:
     name: Check Range
-    if: >-
-      github.event.workflow_run.event == 'push'
-      && github.event.workflow_run.conclusion == 'success'
-      && github.event.workflow_run.head_branch == 'main'
-      && github.event.workflow_run.head_repository.full_name == github.repository
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -37,6 +36,8 @@ jobs:
       before: ${{ steps.range.outputs.before }}
       after: ${{ steps.range.outputs.after }}
       standards-sha: ${{ steps.standards.outputs.sha }}
+    env:
+      API_BUDGET_TOKEN: github-token
     steps:
       - name: Check out main
         uses: actions/checkout@v7
@@ -46,6 +47,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             /.github/actions/check-kill-switch/
+            /.github/actions/check-trusted-trigger/
             /.github/actions/log-api-budget/
             /.github/lane-config.json
             /.github/scripts/lib/github-client.mjs
@@ -71,37 +73,38 @@ jobs:
           repo-value: ${{ vars.FACTORY_LANES_REPO_ENABLED }}
           budget: "true"
           lane: post-merge-test-mutation
+          force: ${{ github.event_name == 'workflow_dispatch' && inputs.force && 'true' || 'false' }}
+          done-job: Report
           stop-notice: "{why} this run (reason {reason}, cause {cause}); nothing mutated"
 
-      - name: Download the range
-        id: download-range
-        if: steps.kill.outputs.proceed == 'true'
-        uses: actions/download-artifact@v8
+      - name: Check who started the run
+        id: who
+        if: steps.kill.outputs.proceed == 'true' && (github.event_name == 'workflow_dispatch' || github.run_attempt != '1')
+        uses: ./.base/.github/actions/check-trusted-trigger # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
-          name: mutation-range
-          path: ${{ runner.temp }}/mutation-range
-          run-id: ${{ github.event.workflow_run.id }}
-          github-token: ${{ github.token }}
+          denied-actor-ids: ${{ vars.AUTOMATION_LANES_APP_SENDER_ID }}
+          require-pr: "false"
+          require-kind: human
+          standards-path: ${{ steps.standards.outputs.path }}
 
       - name: Check the range
         id: range
-        if: steps.kill.outputs.proceed == 'true'
+        if: >-
+          steps.kill.outputs.proceed == 'true'
+          && (steps.who.outcome == 'skipped' || steps.who.outputs.proceed == 'true')
         env:
-          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          HEAD_SHA: ${{ github.sha }}
+          LAST_RUN: ${{ steps.kill.outputs.last-run }}
         run: |
-          file="$RUNNER_TEMP/mutation-range/range.json"
-          if ! before=$(jq -r '.before // ""' "$file") || ! after=$(jq -r '.after // ""' "$file"); then
-            echo "::error::the range artifact is not readable"
-            exit 1
+          before=""
+          [[ -z $LAST_RUN ]] || before=$(jq -r '.sha // ""' <<<"$LAST_RUN")
+          [[ $HEAD_SHA =~ ^[0-9a-f]{40}$ ]] || { echo "::error::the run names no head SHA"; exit 1; }
+          [[ -z $before || $before =~ ^[0-9a-f]{40}$ ]] || { echo "::error::the last run's head is not a SHA"; exit 1; }
+          if [[ -n $before && $before == "$HEAD_SHA" ]]; then
+            echo "::notice::no new commits on main since $before; nothing mutated"
+            exit 0
           fi
-          [[ $after =~ ^[0-9a-f]{40}$ && $after == "$HEAD_SHA" ]] ||
-            { echo "::error::the range's head is not the triggering run's head"; exit 1; }
-          [[ -z $before || $before =~ ^[0-9a-f]{40}$ ]] || { echo "::error::the range's base is not a SHA"; exit 1; }
-          {
-            echo "before=$before"
-            echo "after=$after"
-            echo "proceed=true"
-          } >>"$GITHUB_OUTPUT"
+          printf 'before=%s\nafter=%s\nproceed=true\n' "$before" "$HEAD_SHA" >>"$GITHUB_OUTPUT"
 
       - name: Log the API budget at the end
         if: always()
@@ -110,7 +113,6 @@ jobs:
         uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           tokens: github-token
-          outside: ${{ steps.download-range.outcome != 'skipped' && 'download-range:actions/runs/artifacts' || '' }}
 
   check-key-credit:
     name: Check Key Credit
@@ -181,9 +183,7 @@ jobs:
   generate:
     name: Generate
     needs: [check-range, check-key-credit]
-    if: >-
-      ${{ !cancelled() && needs.check-range.outputs.proceed == 'true'
-      && github.event.workflow_run.head_repository.full_name == github.repository }}
+    if: ${{ !cancelled() && needs.check-range.outputs.proceed == 'true' }}
     cache-mode: read
     permissions:
       contents: read
@@ -205,7 +205,6 @@ jobs:
     needs: [check-range, check-key-credit, generate]
     if: >-
       ${{ !cancelled() && needs.check-range.outputs.proceed == 'true'
-      && github.event.workflow_run.head_repository.full_name == github.repository
       && (needs.generate.outputs.next-leg == 'subscription' || needs.check-key-credit.outputs.generate-next-leg == 'subscription') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -224,7 +223,6 @@ jobs:
     needs: [check-range, check-key-credit, generate, generate-handoff]
     if: >-
       ${{ !cancelled() && needs.check-range.outputs.proceed == 'true'
-      && github.event.workflow_run.head_repository.full_name == github.repository
       && (needs.generate.outputs.next-leg == 'subscription' || needs.check-key-credit.outputs.generate-next-leg == 'subscription') }}
     cache-mode: read
     permissions:
@@ -247,7 +245,6 @@ jobs:
     needs: [check-range, check-key-credit, generate-subscription]
     if: >-
       ${{ !cancelled() && needs.check-range.outputs.proceed == 'true'
-      && github.event.workflow_run.head_repository.full_name == github.repository
       && needs.generate-subscription.outputs.next-leg == 'fallback' }}
     cache-mode: read
     permissions:
@@ -603,8 +600,7 @@ jobs:
     name: Triage
     needs: [check-range, check-key-credit, run-mutants]
     if: >-
-      ${{ !cancelled() && needs.run-mutants.result == 'success' && needs.run-mutants.outputs.survivors != '' && needs.run-mutants.outputs.survivors != '0'
-      && github.event.workflow_run.head_repository.full_name == github.repository }}
+      ${{ !cancelled() && needs.run-mutants.result == 'success' && needs.run-mutants.outputs.survivors != '' && needs.run-mutants.outputs.survivors != '0' }}
     cache-mode: read
     permissions:
       contents: read
@@ -628,7 +624,6 @@ jobs:
     needs: [check-range, check-key-credit, run-mutants, triage]
     if: >-
       ${{ !cancelled() && needs.run-mutants.result == 'success' && needs.run-mutants.outputs.survivors != '' && needs.run-mutants.outputs.survivors != '0'
-      && github.event.workflow_run.head_repository.full_name == github.repository
       && (needs.triage.outputs.next-leg == 'subscription' || needs.check-key-credit.outputs.triage-next-leg == 'subscription') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -647,7 +642,6 @@ jobs:
     needs: [check-range, check-key-credit, run-mutants, triage, triage-handoff]
     if: >-
       ${{ !cancelled() && needs.run-mutants.result == 'success' && needs.run-mutants.outputs.survivors != '' && needs.run-mutants.outputs.survivors != '0'
-      && github.event.workflow_run.head_repository.full_name == github.repository
       && (needs.triage.outputs.next-leg == 'subscription' || needs.check-key-credit.outputs.triage-next-leg == 'subscription') }}
     cache-mode: read
     permissions:
@@ -672,7 +666,6 @@ jobs:
     needs: [check-range, check-key-credit, run-mutants, triage-subscription]
     if: >-
       ${{ !cancelled() && needs.run-mutants.result == 'success' && needs.run-mutants.outputs.survivors != '' && needs.run-mutants.outputs.survivors != '0'
-      && github.event.workflow_run.head_repository.full_name == github.repository
       && needs.triage-subscription.outputs.next-leg == 'fallback' }}
     cache-mode: read
     permissions:

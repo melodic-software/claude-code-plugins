@@ -7,8 +7,6 @@ workflows:
         - 'actions/download-artifact@v8'
     '.github/workflows/post-merge-detect-silent-revert.yml':
         - 'actions/checkout@v7'
-    '.github/workflows/post-merge-select-mutation-range.yml':
-        - 'actions/upload-artifact@v7'
     '.github/workflows/pr-test-platforms.yml':
         - 'actions/checkout@v7'
         - 'actions/setup-python@v7'

@@ -95,8 +95,7 @@ So the table has only the step and what it produces.
 | Label merge paths | step in `post-merge-file-demotion-issues.yml` | git host | no | the silent-revert canary completes on main | the commits the push brought | merge-path labels on the merged and reverted PRs | no record of its own; the whole `post-merge-file-demotion-issues.yml` run: 1086 runs, median 1.7 min per run | none: no model |
 | Report a red main | step in `post-merge-file-demotion-issues.yml` | observability | no | a scheduled or dispatched PR Require Checks run fails on main | the failed run and its re-run | red-main log issue naming the culprit | no record of its own; the whole `post-merge-file-demotion-issues.yml` run: 1086 runs, median 1.7 min per run | none: no model |
 | Close cleared records | step in `post-merge-file-demotion-issues.yml` | tracker | no | a scheduled PR Require Checks run completes on main; `workflow_dispatch` with `close-cleared` | open records; main's run results | records main has cleared, closed | no record of its own; the whole `post-merge-file-demotion-issues.yml` run: 1086 runs, median 1.7 min per run | none: no model |
-| Select a mutation range (`post-merge-select-mutation-range.yml`) | own run | orchestrator | no | push to main that changes source | push SHAs | range artifact, whose completion starts the mutation lane | 538 runs, median 0.3 min per run; no lane-outcome record (Actions runs API) | none: no model |
-| Mutation test the change (`post-merge-test-mutation.yml`, calling `post-merge-test-mutation-leg.yml`) | own run after `post-merge-select-mutation-range.yml` | runner | yes | the range run completes on main | range artifact; pushed head | job summary; one comment on the merging PR | 538 runs, median 23.8 min per run; per run, median of 3 read: 40 turns, 2.4 min in the model, 737k tokens; claude-opus-5-5 | `generate`: 528 transcripts: skills mutation-testing:audit ×528; `triage`: 206 transcripts: skills mutation-testing:audit ×206; subagents general-purpose ×156 |
+| Mutation test the change (`post-merge-test-mutation.yml`, calling `post-merge-test-mutation-leg.yml`) | own run | runner | yes | schedule, daily; `workflow_dispatch` | last completed `Report` SHA; `main` head | job summary; one comment on the merging PR | 538 runs, median 23.8 min per run; per run, median of 3 read: 40 turns, 2.4 min in the model, 737k tokens; claude-opus-5-5 | `generate`: 528 transcripts: skills mutation-testing:audit ×528; `triage`: 206 transcripts: skills mutation-testing:audit ×206; subagents general-purpose ×156 |
 | Audit test selection (`maintenance-audit-test-selection.yml`) | own run, or after `pr-require-checks.yml` | observability | no | schedule; `workflow_dispatch`; PR Require Checks completes on main | suite traces; selector replays | job summary and artifact | 24 runs, median 0.1 min per run; no lane-outcome record (Actions runs API) | none: no model |
 
 ## Release
@@ -215,8 +214,7 @@ cadence. That block lands with
 the date above. A lane that opens pull
 requests from issues also passes `check-wip-cap`. The model lanes a merge starts:
 
-- `factory-work`, through `factory-work.yml`'s `workflow_run` trigger when `Factory PR Pipeline Merge` completes successfully on `main`; its `work` job runs only while `FACTORY_LANES_ENABLED` and `FACTORY_LANES_REPO_ENABLED` read `true`;
-- `post-merge-test-mutation`, through `post-merge-select-mutation-range.yml` on push to main.
+- `factory-work`, through `factory-work.yml`'s `workflow_run` trigger when `Factory PR Pipeline Merge` completes successfully on `main`; its `work` job runs only while `FACTORY_LANES_ENABLED` and `FACTORY_LANES_REPO_ENABLED` read `true`.
 
 ## Is a lifecycle UI needed?
 
