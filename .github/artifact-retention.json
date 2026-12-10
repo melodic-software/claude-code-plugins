@@ -162,6 +162,30 @@
       "reason": "A clean sweep opens no pull request, so this is its only record. It must cover the gate's 90-day lookback for an area with no pull request sweep, which is more than twice the longest backstop. It holds only a commit time and slugs of areas the gate chose, never model text, so it is not scanned.",
       "scan": "none"
     },
+    "tidy-code-upkeep-failed": {
+      "retention-days": 30,
+      "readers": [
+        ".github/scripts/maintenance-tidy-code-upkeep/upkeep.mjs gate skips scheduled retries for failing areas after a max-turns stop or 2 failed runs until a newer commit touches the area"
+      ],
+      "reason": "Bounded 30-day circuit breaker checkpoint for failed upkeep runs; holds only a timestamp, base SHA, area slugs, failure class and run id from a permissions: {} job, never model text, so it is not scanned.",
+      "scan": "none"
+    },
+    "maintenance-scan-architecture-failed-*": {
+      "retention-days": 30,
+      "readers": [
+        ".github/actions/check-kill-switch/lane-gate.mjs skips scheduled retries on a failed head SHA until main advances or manual workflow_dispatch overrides"
+      ],
+      "reason": "Bounded 30-day circuit breaker checkpoint keyed to a failed head SHA; holds only base SHA and run id from a permissions: {} job, never model text, so it is not scanned.",
+      "scan": "none"
+    },
+    "post-merge-test-mutation-failed-*": {
+      "retention-days": 30,
+      "readers": [
+        ".github/actions/check-kill-switch/lane-gate.mjs skips scheduled retries on a failed head SHA until main advances or manual workflow_dispatch overrides"
+      ],
+      "reason": "Bounded 30-day circuit breaker checkpoint keyed to a failed head SHA; holds only before/after SHAs and run id from the model-free report job, never model text, so it is not scanned.",
+      "scan": "none"
+    },
     "maintenance-scan-architecture-findings-*": {
       "retention-days": 1,
       "readers": [
@@ -209,6 +233,14 @@
       ],
       "max-reader": ".github/scripts/upstream-apply-changelog/upstream-apply-changelog.mjs",
       "reason": "The marker is the only record that a release was processed: once it expires a schedule run takes the release again, so it keeps the longest retention. It holds the plan the scan job cleared and publish posted, downloaded by id and hash; the publish job runs no scan of its own.",
+      "scan": "none"
+    },
+    "upstream-apply-changelog-failed-*": {
+      "retention-days": 30,
+      "readers": [
+        ".github/scripts/upstream-apply-changelog/upstream-apply-changelog.mjs gate skips scheduled retries for a release after a max-turns stop or 2 failed runs"
+      ],
+      "reason": "Bounded 30-day circuit breaker checkpoint per Claude Code release; holds only release version, failure class and run id from a permissions: {} job, never model text, so it is not scanned.",
       "scan": "none"
     },
     "upstream-drift-report": {

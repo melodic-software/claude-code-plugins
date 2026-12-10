@@ -12,6 +12,9 @@ const WINDOW_DAYS = { daily: 1, weekly: 7, monthly: 30 };
 const PULL_LIST_LIMIT = 1000;
 const NEVER_SWEPT_DAYS = 90;
 export const SWEEP_ARTIFACT = "tidy-code-upkeep-sweeps";
+export const FAILED_ARTIFACT = "tidy-code-upkeep-failed";
+export const FAILURE_STRIKE_LIMIT = 2;
+const TRANSIENT_CLASSES = new Set(["rate-limit", "overloaded", "credit-stop", "auth"]);
 export const POST_MERGE_SLUG = "post-merge";
 export const POST_MERGE_FALLBACK_DAYS = 2;
 export const POST_MERGE_MAX_LOOKBACK_DAYS = 14;
@@ -215,7 +218,38 @@ export async function postMergeLines(root, baseSha, pulls, { run: runCmd = run, 
   return { slug: POST_MERGE_SLUG, prs, files, rows };
 }
 
-export function plan({ paths, commits, pulls, cleanSweeps = [], postMerge = undefined, cadence, backstop, limit, open, throttled, now }) {
+export function blockedFailureWatermarks(failedSweeps, { limit = FAILURE_STRIKE_LIMIT } = {}) {
+  const bySlug = new Map();
+  for (const row of failedSweeps ?? []) {
+    if (!row || !/^[a-z0-9-]+$/.test(row.slug ?? "") || !Number.isFinite(row.at) || row.at <= 0) continue;
+    const laneClass = typeof row.laneClass === "string" ? row.laneClass : "";
+    if (TRANSIENT_CLASSES.has(laneClass)) continue;
+    if (!bySlug.has(row.slug)) bySlug.set(row.slug, []);
+    bySlug.get(row.slug).push({ at: row.at, baseSha: SHA40.test(row.baseSha ?? "") ? row.baseSha : "", laneClass });
+  }
+  const tripped = new Map();
+  for (const [slug, rows] of bySlug) {
+    const maxTurns = rows.filter((r) => r.laneClass === "max-turns");
+    if (maxTurns.length > 0) {
+      tripped.set(slug, {
+        at: Math.max(...maxTurns.map((r) => r.at)),
+        reason: "max-turns",
+        strikes: maxTurns.length,
+        baseShas: new Set(maxTurns.map((r) => r.baseSha).filter(Boolean)),
+      });
+    } else if (rows.length >= limit) {
+      tripped.set(slug, {
+        at: Math.max(...rows.map((r) => r.at)),
+        reason: "repeated-failure",
+        strikes: rows.length,
+        baseShas: new Set(rows.map((r) => r.baseSha).filter(Boolean)),
+      });
+    }
+  }
+  return tripped;
+}
+
+export function plan({ paths, commits, pulls, cleanSweeps = [], failedSweeps = [], baseSha = "", ignoreFailures = false, postMerge = undefined, cadence, backstop, limit, open, throttled, now }) {
   const withPostMerge = postMerge !== undefined;
   const stop = (reason) => (withPostMerge ? { proceed: false, reason, areas: [], postMerge: null } : { proceed: false, reason, areas: [] });
   const windowDays = WINDOW_DAYS[backstop];
@@ -227,12 +261,15 @@ export function plan({ paths, commits, pulls, cleanSweeps = [], postMerge = unde
   const slots = Math.max(0, limit - open);
   if (throttled || slots === 0) return stop("cap");
 
+  const tripped = ignoreFailures ? new Map() : blockedFailureWatermarks(failedSweeps);
   const rows = new Map();
   for (const path of paths) {
     const found = areaOf(path);
     if (!found || rows.has(found.area)) continue;
     const slug = slugOf(found.area);
-    rows.set(found.area, { ...found, slug, swept: last.get(slug) ?? 0, unswept: Infinity });
+    const fail = tripped.get(slug);
+    const failBlocked = Boolean(fail && baseSha && fail.baseShas.has(baseSha));
+    rows.set(found.area, { ...found, slug, swept: Math.max(last.get(slug) ?? 0, fail?.at ?? 0), failBlocked, unswept: Infinity });
   }
   for (const commit of commits) {
     if (merges.has(commit.sha)) continue;
@@ -243,9 +280,11 @@ export function plan({ paths, commits, pulls, cleanSweeps = [], postMerge = unde
   }
 
   const overdue = (row) => dayOf(now) - dayOf(row.unswept) >= windowDays;
-  const eligible = [...rows.values()].filter((row) => row.unswept !== Infinity && !openSlugs.has(row.slug));
+  const eligible = [...rows.values()].filter((row) => !row.failBlocked && row.unswept !== Infinity && !openSlugs.has(row.slug));
   eligible.sort((a, b) => Number(overdue(b)) - Number(overdue(a)) || a.unswept - b.unswept || a.area.localeCompare(b.area));
-  const pm = withPostMerge && postMerge?.rows?.length > 0 ? postMerge : null;
+  const pmFail = tripped.get(POST_MERGE_SLUG);
+  const pmBlocked = Boolean(pmFail && (!baseSha || pmFail.baseShas.has(baseSha)));
+  const pm = withPostMerge && !pmBlocked && postMerge?.rows?.length > 0 ? postMerge : null;
   const areaSlots = pm ? slots - 1 : slots;
   const areas = eligible.slice(0, areaSlots).map((row) => ({ area: row.area, glob: row.glob, slug: row.slug, overdue: overdue(row) }));
   const proceed = areas.length > 0 || pm !== null;
@@ -270,6 +309,27 @@ export function readCleanSweeps(artifacts, read) {
     }
   }
   return sweeps;
+}
+
+export function readFailureCheckpoints(artifacts, read) {
+  const failures = [];
+  for (const artifact of artifacts) {
+    const run = artifact.workflow_run;
+    if (artifact.expired || run?.head_branch !== "main" || run.head_repository_id !== run.repository_id) continue;
+    let record;
+    try {
+      record = JSON.parse(read(artifact));
+    } catch {
+      continue;
+    }
+    const laneClass = typeof record?.lane_class === "string" ? record.lane_class : "";
+    if (TRANSIENT_CLASSES.has(laneClass) || !Number.isSafeInteger(record?.at) || record.at <= 0 || !Array.isArray(record.slugs)) continue;
+    const baseSha = SHA40.test(record.base_sha ?? "") ? record.base_sha : "";
+    for (const slug of record.slugs) {
+      if (/^[a-z0-9-]+$/.test(slug)) failures.push({ slug, at: record.at * 1000, baseSha, laneClass });
+    }
+  }
+  return failures;
 }
 
 export function parseCount(text) {
@@ -312,17 +372,17 @@ function setting(root, key) {
   return { value, source };
 }
 
-function downloadRecord(root, artifact) {
+function downloadRecord(root, artifact, name = SWEEP_ARTIFACT, file = "sweeps.json") {
   const dir = mkdtempSync(join(tmpdir(), "upkeep-record-"));
   try {
-    gh(root, ["run", "download", String(artifact.workflow_run.id), "--name", SWEEP_ARTIFACT, "--dir", dir]);
-    return readFileSync(join(dir, "sweeps.json"), "utf8");
+    gh(root, ["run", "download", String(artifact.workflow_run.id), "--name", name, "--dir", dir]);
+    return readFileSync(join(dir, file), "utf8");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 }
 
-async function gate(root, now) {
+async function gate(root, now, env = process.env) {
   const specIssue = setting(root, "upkeep_spec_issue");
   if (!specIssue.value) throw new Error(`upkeep_spec_issue is not set (${specIssue.source}); every upkeep pull request links it as its spec, so the batch opens none`);
   const cadence = setting(root, "upkeep_cadence");
@@ -332,6 +392,16 @@ async function gate(root, now) {
   const openPulls = JSON.parse(gh(root, ["pr", "list", "--state", "open", "--limit", String(PULL_LIST_LIMIT), "--json", "headRefName,createdAt,state"]));
   const records = JSON.parse(gh(root, ["api", `repos/{owner}/{repo}/actions/artifacts?name=${SWEEP_ARTIFACT}&per_page=100`])).artifacts ?? [];
   const cleanSweeps = readCleanSweeps(records, (artifact) => downloadRecord(root, artifact));
+  const ignoreFailures = env.EVENT_NAME === "workflow_dispatch";
+  const failedRecords = ignoreFailures ? [] : (JSON.parse(gh(root, ["api", `repos/{owner}/{repo}/actions/artifacts?name=${FAILED_ARTIFACT}&per_page=100`])).artifacts ?? []);
+  const failedSweeps = readFailureCheckpoints(failedRecords, (artifact) => downloadRecord(root, artifact, FAILED_ARTIFACT, "failure.json"));
+  const tripped = ignoreFailures ? new Map() : blockedFailureWatermarks(failedSweeps);
+  if (tripped.size > 0) {
+    const detail = [...tripped].map(([slug, info]) => `${slug} (${info.reason}, ${info.strikes})`).join(", ");
+    const notice = `maintenance-tidy-code-upkeep circuit breaker skips failing areas until they change or manual workflow_dispatch overrides: ${detail}`;
+    console.log(`::notice::${notice}`);
+    if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, `${notice}\n`);
+  }
   const scheduleRuns = JSON.parse(gh(root, ["api", "repos/{owner}/{repo}/actions/workflows/maintenance-tidy-code-upkeep.yml/runs?event=schedule&status=success&per_page=20"])).workflow_runs ?? [];
   const dispatchRuns = JSON.parse(gh(root, ["api", "repos/{owner}/{repo}/actions/workflows/maintenance-tidy-code-upkeep.yml/runs?event=workflow_dispatch&status=success&per_page=20"])).workflow_runs ?? [];
   const { since: pmSince, source: pmSinceSource } = postMergeSince({
@@ -339,18 +409,19 @@ async function gate(root, now) {
     cleanSweeps,
     runs: [...scheduleRuns, ...dispatchRuns],
     now,
-    currentRunId: process.env.GITHUB_RUN_ID ?? "",
+    currentRunId: env.GITHUB_RUN_ID ?? "",
   });
   const mergedPulls = fetchMergedPulls(root, pmSince, { now });
   const selectedPulls = selectPostMergePulls({ mergedPulls, since: pmSince, openPulls });
   const baseSha = run(root, "git", ["rev-parse", "HEAD"]).trim();
+  const baseAt = Number(run(root, "git", ["show", "-s", "--format=%ct", baseSha]).trim());
   const postMergeRaw = await postMergeLines(root, baseSha, selectedPulls);
   const postMerge = postMergeRaw ? { ...postMergeRaw, since: new Date(pmSince).toISOString(), sinceSource: pmSinceSource } : null;
   const since = new Date(lookbackStart(sweeps, now)).toISOString();
   const commits = parseLog(run(root, "git", ["log", `--since=${since}`, "--no-renames", "--name-only", "--format=%x00%H %ct"]));
   const paths = run(root, "git", ["ls-files"]).split("\n").filter(Boolean);
-  const result = plan({ paths, commits, pulls: [...sweeps, ...openPulls], cleanSweeps, postMerge, cadence: cadence.value, backstop: backstop.value, ...count, now });
-  return { ...result, settings: { upkeep_cadence: cadence, upkeep_backstop: backstop, upkeep_max_open: count.limit, upkeep_spec_issue: specIssue }, open: count.open };
+  const result = plan({ paths, commits, pulls: [...sweeps, ...openPulls], cleanSweeps, failedSweeps, baseSha, ignoreFailures, postMerge, cadence: cadence.value, backstop: backstop.value, ...count, now });
+  return { ...result, baseAt, settings: { upkeep_cadence: cadence, upkeep_backstop: backstop, upkeep_max_open: count.limit, upkeep_spec_issue: specIssue }, open: count.open };
 }
 
 function detect(root, before, after) {
@@ -393,7 +464,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
           const pmOut = result.postMerge
             ? JSON.stringify({ slug: result.postMerge.slug, since: result.postMerge.since, prs: result.postMerge.prs, files: result.postMerge.files })
             : "";
-          appendFileSync(process.env.GITHUB_OUTPUT, `proceed=${result.proceed}\nareas=${JSON.stringify(result.areas)}\npost-merge=${pmOut}\ndate=${date}\nspec-issue=${result.settings.upkeep_spec_issue.value}\n`);
+          appendFileSync(process.env.GITHUB_OUTPUT, `proceed=${result.proceed}\nareas=${JSON.stringify(result.areas)}\npost-merge=${pmOut}\ndate=${date}\nspec-issue=${result.settings.upkeep_spec_issue.value}\nbase-at=${result.baseAt}\n`);
         }
       })
       .catch((error) => {

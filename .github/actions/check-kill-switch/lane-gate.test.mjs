@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 
 import { main } from "./check-kill-switch.mjs";
 import { readOutputs } from "./fixtures/read-outputs.mjs";
-import { laneSettings } from "./lane-gate.mjs";
+import { laneGate, laneSettings, stopNotice } from "./lane-gate.mjs";
 import { tempDir } from "../../../lib/test-tmp.mjs";
 import { forge, run } from "../../scripts/maintenance-scan-architecture/forge.fixtures.mjs";
 
@@ -262,4 +262,131 @@ test("a gate counting open-kind all holds pull-requests read, since the issues l
     assert.ok(["read", "write"].includes(workflow(file).jobs[id].permissions?.["pull-requests"]), `${at} holds pull-requests read`);
   }
   assert.deepEqual(needing, []);
+});
+
+test("laneGate stops a scheduled lane on a recorded failed head SHA until main advances or workflow_dispatch overrides", async () => {
+  const sha1 = "a".repeat(40);
+  const sha2 = "b".repeat(40);
+  const sha3 = "d".repeat(40);
+  const mainRun = { head_branch: "main", repository_id: 1, head_repository_id: 1 };
+  const byName = new Map([
+    [
+      `maintenance-scan-architecture-failed-${sha1}`,
+      [
+        { expired: true, workflow_run: mainRun },
+        { expired: false, workflow_run: { ...mainRun, head_branch: "feat/x" } },
+        { expired: false, workflow_run: mainRun },
+      ],
+    ],
+    [
+      `maintenance-scan-architecture-failed-${sha3}`,
+      [
+        { expired: true, workflow_run: mainRun },
+        { expired: false, workflow_run: { ...mainRun, head_branch: "feat/x" } },
+      ],
+    ],
+    [
+      `post-merge-test-mutation-failed-${sha2}`,
+      [{ expired: false, workflow_run: { ...mainRun, head_repository_id: 9 } }],
+    ],
+  ]);
+  const baseFake = forge({ open: 0, runs: [{ at: NOW - 2 * DAY, sha: "c".repeat(40) }] });
+  const call = async (method, url) => {
+    if (url.includes("/actions/artifacts?")) {
+      const name = decodeURIComponent(/[?&]name=([^&]+)/.exec(url)[1]);
+      const artifacts = byName.get(name) ?? [];
+      return { total_count: artifacts.length, artifacts };
+    }
+    return baseFake.call(method, url);
+  };
+
+  const settings = laneSettings(CONFIG, "maintenance-scan-architecture");
+  const blocked = await laneGate({
+    settings,
+    force: false,
+    call,
+    repository: "o/r",
+    workflow: "maintenance-scan-architecture.yml",
+    doneJob: "Scan",
+    now: NOW,
+    failedHeadSha: sha1,
+  });
+  assert.equal(blocked.cause, "not-due");
+  assert.equal(blocked.failedSha, sha1);
+  assert.match(stopNotice(blocked.cause, "maintenance-scan-architecture", settings, blocked), /already failed on a{40}; scheduled runs skip this head until main advances or manual workflow_dispatch overrides/);
+
+  const ignored = await laneGate({
+    settings,
+    force: false,
+    call,
+    repository: "o/r",
+    workflow: "maintenance-scan-architecture.yml",
+    doneJob: "Scan",
+    now: NOW,
+    failedHeadSha: sha3,
+  });
+  assert.equal(ignored.cause, null);
+
+  const forkOnly = await laneGate({
+    settings: laneSettings(CONFIG, "post-merge-test-mutation"),
+    force: false,
+    call,
+    repository: "o/r",
+    workflow: "post-merge-test-mutation.yml",
+    doneJob: "Audit Complete",
+    now: NOW,
+    failedHeadSha: sha2,
+  });
+  assert.equal(forkOnly.cause, null);
+
+  const moved = await laneGate({
+    settings,
+    force: false,
+    call,
+    repository: "o/r",
+    workflow: "maintenance-scan-architecture.yml",
+    doneJob: "Scan",
+    now: NOW,
+    failedHeadSha: sha2,
+  });
+  assert.equal(moved.cause, null);
+
+  const manual = await laneGate({
+    settings,
+    force: false,
+    call,
+    repository: "o/r",
+    workflow: "maintenance-scan-architecture.yml",
+    doneJob: "Scan",
+    now: NOW,
+    failedHeadSha: "",
+  });
+  assert.equal(manual.cause, null);
+
+  const forced = await laneGate({
+    settings,
+    force: true,
+    call,
+    repository: "o/r",
+    workflow: "maintenance-scan-architecture.yml",
+    doneJob: "Scan",
+    now: NOW,
+    failedHeadSha: sha1,
+  });
+  assert.equal(forced.cause, null);
+});
+
+test("maintenance-scan-architecture and post-merge-test-mutation wire FAILED_HEAD_SHA on schedule and upload 30-day failure checkpoints", () => {
+  const arch = workflow("maintenance-scan-architecture.yml");
+  assert.equal(killStep(arch.jobs.gate).env?.FAILED_HEAD_SHA, "${{ github.event_name == 'schedule' && github.sha || '' }}");
+  assert.deepEqual(arch.jobs["record-failure"].permissions, {});
+  const archUpload = arch.jobs["record-failure"].steps.find((s) => /^actions\/upload-artifact@/.test(s.uses ?? ""));
+  assert.equal(archUpload.with.name, "maintenance-scan-architecture-failed-${{ needs.gate.outputs.base-sha }}");
+  assert.equal(archUpload.with["retention-days"], 30);
+
+  const mut = workflow("post-merge-test-mutation.yml");
+  assert.equal(killStep(mut.jobs["check-range"]).env?.FAILED_HEAD_SHA, "${{ github.event_name == 'schedule' && github.sha || '' }}");
+  const mutUpload = mut.jobs.report.steps.find((s) => /^actions\/upload-artifact@/.test(s.uses ?? ""));
+  assert.equal(mutUpload.with.name, "post-merge-test-mutation-failed-${{ needs.check-range.outputs.after }}");
+  assert.equal(mutUpload.with["retention-days"], 30);
 });
