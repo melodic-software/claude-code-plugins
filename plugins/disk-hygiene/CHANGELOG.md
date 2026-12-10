@@ -3,6 +3,12 @@
 All notable changes to the `disk-hygiene` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.1.5] - 2026-12-10
+
+### Fixed
+
+- The `UserPromptExpansion` hook that hands `/disk-hygiene:clean` its engine context now matches `^/?disk-hygiene:clean$`, anchored at both ends, so a longer command name ending in `disk-hygiene:clean` no longer fires it and `/harness-config:audit` no longer reports `D/matcher-anchoring` for it.
+
 ## [2.1.4] - 2026-12-09
 
 ### Changed

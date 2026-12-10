@@ -3,6 +3,16 @@
 All notable changes to the `guardrails` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [6.5.6] - 2026-12-10
+
+### Changed
+
+- `warn-plugin-cache-walk` now exits before its `jq` check when the Bash or PowerShell command names neither `.claude/` nor `CLAUDE_CONFIG_DIR`. The quick test used to read the whole payload, whose `transcript_path` always sits under `~/.claude`, so the early exit never fired. Warnings are unchanged.
+
+### Fixed
+
+- The `block-pr-poller` refusals name a wait that works without the GitHub Event Streams preview: when `gh event listen` fails with "not enabled for this account", run `gh run watch <run-id> --exit-status` in the background and read the checks, labels and review threads once when it ends.
+
 ## [6.5.5] - 2026-12-10
 
 ### Fixed
