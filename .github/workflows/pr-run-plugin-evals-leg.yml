@@ -154,7 +154,7 @@ on:
         type: boolean
         default: false
       ablation:
-        description: Empty runs both arms in pass mode; none runs with-plugin arm only.
+        description: Ablation arm mode (none for with-plugin only, with-without for both arms; suite defaults to none, pass empty runs both).
         required: false
         type: string
         default: ""
@@ -185,7 +185,7 @@ permissions: {}
 
 env:
   EVAL_MODEL: claude-sonnet-5-5
-  EVAL_JUDGE_MODEL: claude-opus-5-5
+  EVAL_JUDGE_MODEL: claude-sonnet-5-5
 
 jobs:
   run-eval:
@@ -239,12 +239,10 @@ jobs:
         id: standards
         if: inputs.mode == 'suite' && inputs.event-name == 'workflow_dispatch'
         uses: melodic-software/ci-workflows/.github/actions/download-standards@main
-
       - name: Set up Node
         uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
         with:
           node-version-file: .base/.node-version
-
       - name: Check the kill switch
         id: kill
         uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
@@ -252,14 +250,12 @@ jobs:
           value: ${{ vars.FACTORY_LANES_ENABLED }}
           repo-value: ${{ vars.FACTORY_LANES_REPO_ENABLED }}
           lane: ${{ inputs.lane-block }}
-
       - name: Check upstream status
         id: upstream
         if: inputs.mode == 'suite' && steps.kill.outputs.proceed == 'true'
         continue-on-error: true
         timeout-minutes: 2
         uses: ./.base/.github/actions/check-upstream-status # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
-
       - name: Stop when the kill switch is on
         if: steps.kill.outputs.proceed != 'true'
         env:
@@ -267,7 +263,6 @@ jobs:
         run: |
           echo "::error::the lanes kill switch stops this run (reason: ${REASON:-unreadable})"
           exit 1
-
       - name: Stop while upstream is degraded
         if: inputs.mode == 'suite' && steps.upstream.outputs.degraded == 'true'
         env:
@@ -275,7 +270,6 @@ jobs:
         run: |
           echo "::error::upstream-degraded: ${REASON} on its status page stops this run; dispatch it again once it recovers"
           exit 1
-
       - name: Check the dispatcher is a trusted human
         if: inputs.mode == 'suite' && inputs.event-name == 'workflow_dispatch'
         env:
@@ -313,7 +307,6 @@ jobs:
           credential-set: ${{ secrets.credential != '' }}
           selected: ${{ inputs.credit-next-leg }}
           key-off: ${{ vars.CLAUDE_API_KEYS_DISABLED == 'true' }}
-
       - name: Check the OAuth token
         id: credential-subscription
         if: inputs.leg == 'subscription'
@@ -323,7 +316,6 @@ jobs:
           role: evals
           credential-set: ${{ secrets.credential != '' }}
           reason: ${{ inputs.prev-reason }}
-
       - name: Record the credential
         id: credential
         env:
@@ -334,14 +326,12 @@ jobs:
         run: |
           printf 'present=%s\nstate=%s\nfallback-ready=%s\nfallback-reason=%s\n' \
             "$PRESENT" "$STATE" "$FALLBACK_READY" "$FALLBACK_REASON" >>"$GITHUB_OUTPUT"
-
       - name: Download the edit
         if: steps.credential.outputs.present == 'true' && inputs.mode == 'pass' && inputs.edit-artifact-id != ''
         uses: actions/download-artifact@v8
         with:
           artifact-ids: ${{ inputs.edit-artifact-id }}
           path: ${{ runner.temp }}/edit
-
       - name: Apply the edit
         if: steps.credential.outputs.present == 'true' && inputs.mode == 'pass' && inputs.edit-artifact-id != ''
         env:
@@ -359,7 +349,6 @@ jobs:
           fi
           git -C .base apply --check "$PATCH"
           git -C .base apply "$PATCH"
-
       - name: Stage the suite
         id: stage-pass
         if: steps.credential.outputs.present == 'true' && inputs.mode == 'pass'
@@ -369,7 +358,6 @@ jobs:
           CASES: ${{ inputs.cases }}
           COMPARE: ${{ inputs.lane == 'eval-compare' }}
         run: bash .base/.github/scripts/plugin-eval/stage-pass.sh
-
       - name: Check out the pull request head
         if: steps.credential.outputs.present == 'true' && inputs.mode == 'suite' && inputs.event-name == 'workflow_run'
         uses: actions/checkout@v7
@@ -378,7 +366,6 @@ jobs:
           path: .head
           fetch-depth: 0
           persist-credentials: false
-
       - name: Choose the plugins
         id: plugins
         if: steps.credential.outputs.present == 'true' && inputs.mode == 'suite'
@@ -388,7 +375,6 @@ jobs:
           BASE_SHA: ${{ inputs.pr-base-sha }}
           HEAD_SHA: ${{ inputs.pr-head-sha }}
         run: bash .base/.github/scripts/plugin-eval/choose-plugins.sh
-
       - name: Validate and stage the suites
         id: stage
         if: inputs.mode == 'suite' && steps.plugins.outputs.go == 'true'
@@ -399,7 +385,6 @@ jobs:
           CASES: ${{ inputs.cases }}
           RUN_STAGE_HOOKS: ${{ inputs.event-name != 'workflow_run' }}
         run: bash .base/.github/scripts/plugin-eval/stage-suites.sh
-
       - name: Derive the tool grant from the selected cases
         id: grant
         if: inputs.mode == 'suite' && steps.stage.outputs.go == 'true' && inputs.event-name == 'workflow_dispatch'
@@ -414,11 +399,9 @@ jobs:
           tools=$(node .base/.github/scripts/plugin-eval/suite-grant.mjs --case "$CASE" --tags "$TAGS" --grant "$ALLOW_TOOLS" --env-scrub "$ENV_SCRUB" --dispatcher "$DISPATCHER" <<<"$SUITES")
           echo "granted: ${tools:-the read-only set only}"
           echo "tools=$tools" >>"$GITHUB_OUTPUT"
-
       - name: Create the tool directories
         if: steps.credential.outputs.present == 'true' && (inputs.mode == 'pass' || steps.stage.outputs.go == 'true')
         run: sudo install -d -o "$(id -u)" -g "$(id -g)" /opt/tools /opt/pw
-
       - name: Deny the eval's reads of process and runner state
         id: deny
         if: steps.credential.outputs.present == 'true' && (inputs.mode == 'pass' || steps.stage.outputs.go == 'true' && inputs.event-name == 'workflow_run')
@@ -429,7 +412,6 @@ jobs:
         uses: ./.base/.github/actions/setup-runner-isolation # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           install-subprocess-isolation: "true"
-
       - name: Install the locked root toolchain
         timeout-minutes: 5
         if: steps.credential.outputs.present == 'true' && (inputs.mode == 'pass' || steps.stage.outputs.go == 'true')
@@ -437,7 +419,6 @@ jobs:
           cp .base/package.json .base/package-lock.json /opt/tools/
           npm ci --prefix /opt/tools
           echo "/opt/tools/node_modules/.bin" >> "$GITHUB_PATH"
-
       - name: Install ffmpeg for eval scaffolds
         if: >-
           inputs.mode == 'suite' && steps.stage.outputs.go == 'true' &&
@@ -445,7 +426,6 @@ jobs:
           contains(steps.plugins.outputs.list, 'plugins/knowledge'))
         timeout-minutes: 3
         run: bash .base/.github/scripts/lib/install-pinned-ffmpeg.sh /opt/tools/bin
-
       # Each plugin's prerequisites.json shfmt entry:
       # https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/repo-hygiene/prerequisites.json
       - name: Install pinned shfmt for shell-reading plugins
@@ -458,12 +438,10 @@ jobs:
         uses: ./.base/.github/actions/setup-pinned-shfmt # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           bin-dir: /opt/tools/bin
-
       - name: Install pinned goimports for go-format
         if: inputs.mode == 'suite' && steps.stage.outputs.go == 'true' && contains(steps.plugins.outputs.list, 'plugins/go-format')
         timeout-minutes: 5
         run: bash .base/.github/scripts/lib/install-pinned-goimports.sh /opt/tools/bin
-
       - name: Install pinned typos for spelling
         if: inputs.mode == 'suite' && steps.stage.outputs.go == 'true' && contains(steps.plugins.outputs.list, 'plugins/spelling')
         uses: melodic-software/ci-workflows/.github/actions/typos@main
@@ -471,13 +449,11 @@ jobs:
           config: .base/_typos.toml
           paths: .base/_typos.toml
           annotations: 'false'
-
       - name: Put typos where eval runs can read it
         if: inputs.mode == 'suite' && steps.stage.outputs.go == 'true' && contains(steps.plugins.outputs.list, 'plugins/spelling')
         run: |
           install -D -m 0755 "$(command -v typos)" /opt/tools/bin/typos
           echo /opt/tools/bin >>"$GITHUB_PATH"
-
       - name: Check out the launcher's classifier
         if: steps.credential.outputs.present == 'true' && (inputs.mode == 'pass' || steps.stage.outputs.go == 'true')
         uses: actions/checkout@v7
@@ -504,7 +480,6 @@ jobs:
             .github/actions/select-model-credential/select.cjs
             .github/scripts/resolve-npm-tool-version.cjs
           sparse-checkout-cone-mode: false
-
       - name: Probe that the policy denies those reads
         id: probe
         if: steps.credential.outputs.present == 'true' && (inputs.mode == 'pass' || steps.stage.outputs.go == 'true' && inputs.event-name == 'workflow_run')
@@ -525,11 +500,9 @@ jobs:
         run: |
           node /opt/tools/node_modules/playwright/cli.js install chromium
           command -v playwright-cli claude
-
       - name: Check bwrap starts a sandbox
         if: inputs.mode == 'suite' && steps.stage.outputs.go == 'true' && inputs.event-name == 'workflow_dispatch'
         run: bash .base/.github/scripts/plugin-eval/check-bwrap.sh
-
       - name: Run the pass
         id: eval-pass
         if: inputs.mode == 'pass' && steps.probe.outcome == 'success' && steps.probe.outputs.handoff != 'true'
@@ -544,7 +517,6 @@ jobs:
           ABLATION: ${{ inputs.ablation }}
           OUT: ${{ runner.temp }}/pass
         run: bash .base/.github/scripts/plugin-eval/run-pass.sh
-
       - name: Run the plugin eval
         id: eval
         if: inputs.mode == 'suite' && steps.stage.outputs.go == 'true' && steps.probe.outputs.handoff != 'true'
@@ -563,6 +535,7 @@ jobs:
           REAL_SERVERS: ${{ inputs.allow-real-servers }}
           MODEL: ${{ inputs.model }}
           EFFORT: ${{ inputs.effort }}
+          ABLATION: ${{ inputs.ablation }}
           OUT: ${{ runner.temp }}/eval-results
         run: bash .base/.github/scripts/plugin-eval/run-plugin-eval.sh
 
@@ -731,7 +704,45 @@ jobs:
           handoff: ${{ steps.judge.outputs.handoff }}
           known-failure-class: ${{ steps.judge.outputs.lane-class }}
           fallback-reason: ${{ inputs.leg == 'subscription' && steps.credential.outputs.fallback-reason || '' }}
-
+      - name: Emit eval telemetry
+        id: eval-otel
+        if: always() && steps.judge.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 1
+        env:
+          MODE: ${{ inputs.mode }}
+          LEG: ${{ inputs.leg }}
+          PASS: ${{ inputs.pass }}
+          JOB_ID: ${{ inputs.job-id }}
+          SUITES: ${{ steps.stage.outputs.suites }}
+          OUT: ${{ inputs.mode == 'pass' && format('{0}/pass', runner.temp) || format('{0}/eval-results', runner.temp) }}
+          OUT_FILE: ${{ runner.temp }}/factory-otel-evals/telemetry.jsonl
+          OUTCOME: ${{ steps.judge.outputs.outcome }}
+          FAILURE_CLASS: ${{ steps.judge.outputs.lane-class }}
+          MODEL: ${{ inputs.model }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+          REPOSITORY: ${{ github.repository }}
+        run: node .base/.github/scripts/plugin-eval/emit-eval-otel.mjs
+      - name: Scan eval telemetry for credentials
+        id: eval-otel-scan
+        if: always() && steps.eval-otel.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: melodic-software/ci-workflows/.github/actions/scan-upload@main
+        with:
+          gate-path: .base/lib/publish-gate.mjs
+          path: ${{ runner.temp }}/factory-otel-evals/
+      - name: Upload eval telemetry
+        if: (always() && steps.eval-otel.outcome == 'success') && steps.eval-otel-scan.outputs.clean == 'true'
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: actions/upload-artifact@v7
+        with:
+          name: factory-otel-evals-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.pass || inputs.mode }}-${{ inputs.leg }}
+          path: ${{ runner.temp }}/factory-otel-evals/
+          retention-days: 7
+          if-no-files-found: ignore
       - name: Pick the next leg
         id: next
         if: ${{ always() && inputs.leg == 'key' }}
