@@ -9,6 +9,9 @@ DETECT="$SCRIPT_DIR/detect.sh"
 TEST_TMPDIR="$(mktemp -d)"
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
+# The validator is a `pip --user` install whose site-packages live under the real
+# HOME, so it runs with the caller's HOME while everything else sees the sandbox.
+REAL_HOME="${HOME:-}"
 export HOME="$TEST_TMPDIR/home"
 export CLAUDE_PROJECT_DIR="$TEST_TMPDIR/noconfig"
 mkdir -p "$HOME" "$CLAUDE_PROJECT_DIR"
@@ -1326,7 +1329,7 @@ assert_handoff_valid() {
     skip "$1" "$validator or the schema is missing"
     return
   fi
-  verdict="$("$validator" --schemafile "$HANDOFF_SCHEMA" "$file" 2>&1)" && verdict=valid
+  verdict="$(HOME="$REAL_HOME" "$validator" --schemafile "$HANDOFF_SCHEMA" "$file" 2>&1)" && verdict=valid
   assert_eq "$1" "valid" "$verdict"
 }
 assert_jq() {
