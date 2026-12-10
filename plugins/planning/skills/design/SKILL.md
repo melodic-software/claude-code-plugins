@@ -318,20 +318,6 @@ record the thread it names.
 The round that first calls a decision a one-way door recommends, in that question, an ADR once
 the thread resolves: `/architecture:adr` (if enabled), otherwise one the person writes.
 
-## Terminology pass (`terminology` action)
-
-Over the full type inventory, once type modeling stabilizes:
-
-1. Check interface-naming form and context-relative naming against the project's conventions
-2. Check collisions with common library/framework type names (e.g. a bare `Result<T>` when the
-   stack already ships one)
-3. Check overloaded-term disambiguation and domain accuracy against the project's domain
-   vocabulary
-4. Record decisions in a terminology table inside `type-inventory.md`
-5. Invoke `/domain-driven-design:ubiquitous-language curate` (if enabled) via the Skill tool to sync resolved
-   terms and rejected synonyms into the project's glossary; the table above is the standalone
-   fallback
-
 ## Handoff gate (`handoff` action)
 
 Invoke `/planning:design-handoff` via the Skill tool. It is the only gate implementation: it checks
@@ -364,6 +350,20 @@ declare (types, function and method signatures, exported constants), from the re
 inventory and contracts. Each stub body is the language's ordinary not-implemented form, with no
 per-language reference file. After the gate passes, the handoff output names those files and
 signatures so `/planning:plan` can place the stub phase. With `false`, write no such section and name no stubs.
+
+## Terminology pass (`terminology` action)
+
+Over the full type inventory, once type modeling stabilizes:
+
+1. Check interface-naming form and context-relative naming against the project's conventions
+2. Check collisions with common library/framework type names (e.g. a bare `Result<T>` when the
+   stack already ships one)
+3. Check overloaded-term disambiguation and domain accuracy against the project's domain
+   vocabulary
+4. Record decisions in a terminology table inside `type-inventory.md`
+5. Invoke `/domain-driven-design:ubiquitous-language curate` (if enabled) via the Skill tool to sync resolved
+   terms and rejected synonyms into the project's glossary; the table above is the standalone
+   fallback
 
 ## Scope-specific artifacts
 
