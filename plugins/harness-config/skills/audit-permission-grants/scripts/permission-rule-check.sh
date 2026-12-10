@@ -382,9 +382,6 @@ git_ls() {
   git -C "$ROOT" -c core.quotePath=false ls-files -z "$@" 2>>"$WALK_ERR" | tr '\0' '\n'
 }
 if [[ "$GIT_FILTER" == 1 ]]; then
-  # git ls-files shows a nested repository as one 'dir/' entry (untracked) or a
-  # gitlink (mode 160000) and never lists its files. Claude Code loads the
-  # project's own .claude/ whatever git says, so that subtree is walked with find.
   GIT_LISTED="$(git_ls --cached --others --exclude-standard | grep -v '^\.claude/')"
   GITLINKS="$(git -C "$ROOT" -c core.quotePath=false ls-files -z -s 2>>"$WALK_ERR" | tr '\0' '\n' |
     awk '$1 == "160000" { sub(/^[^\t]*\t/, ""); print }' | grep -v '^\.claude/')"
