@@ -712,6 +712,10 @@ EXTRA_ENV=(CLAUDE_PROJECT_DIR="$case_dir" CLAUDE_STUB_NEW_VERSION=0.2.0
 out=$(run_sync "$case_dir" --marketplace market1 --allow-downgrade --install-new none --journal-root "$case_dir/journal")
 assert_eq "failed project rollback: it is the failed row" "1" \
   "$(jq -r '.marketplaces[0].user_sweep.failed[] | select(.id == "alpha@market1") | .rc' <<<"$out")"
+assert_eq "failed project rollback: the row carries the failed call's scope" "project" \
+  "$(jq -r '.marketplaces[0].user_sweep.failed[] | select(.id == "alpha@market1") | .scope' <<<"$out")"
+assert_eq "failed project rollback: the verdict reports it at that scope" "update failed (exit 1): alpha@market1 -s project" \
+  "$(jq -r '.marketplaces[0].verdict.actions[] | select(.kind == "update_failed") | .lines[0] | split(": ✘")[0]' <<<"$out")"
 assert_eq "failed project rollback: the id's user update is still updated" "alpha@market1" \
   "$(jq -r '.marketplaces[0].user_sweep.updated | map(.id) | join(" ")' <<<"$out")"
 
@@ -1016,6 +1020,11 @@ assert_eq "misfire: it is reported as its own failed row" "alpha@market1" \
   "$(jq -r '.marketplaces[0].in_repo.failed[0].id' <<<"$out")"
 assert_contains "misfire: the reason names the sibling worktree's path" \
   "$(jq -r '.marketplaces[0].in_repo.failed[0].reason' <<<"$out")" "updated \"$sibling\" instead"
+out2=$(run_sync "$case_dir" --only-install '' --run-dir "$(jq -r '.run_dir' <<<"$out")")
+assert_eq "misfire, re-entry: the restored failed row is kept" "alpha@market1" \
+  "$(jq -r '.marketplaces[0].in_repo.failed | map(.id) | join(" ")' <<<"$out2")"
+assert_eq "misfire, re-entry: the id is not also updated" "0" \
+  "$(jq -r '[.marketplaces[0].in_repo.updated[] | select(.id == "alpha@market1")] | length' <<<"$out2")"
 
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(new_case_dir)
