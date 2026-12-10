@@ -192,8 +192,10 @@ rebuilds only on the events in
 [Environment caching](https://code.claude.com/docs/en/cloud-environments#environment-caching), so after a standards bump, force a rebuild with any trivial edit to the script field.
 
 **Connectors** (account owner, once per account): add Context7, Ref, Firecrawl and Perplexity
-as OAuth claude.ai connectors at [claude.ai/customize/connectors](https://claude.ai/customize/connectors); the cloud
-host passes them into every cloud session on the account. Add one only on a vendor plan with a
+as OAuth claude.ai connectors at [claude.ai/customize/connectors](https://claude.ai/customize/connectors);
+the owner can also add each connector with `claude mcp add --web <name> <url>`
+([Add a connector from your terminal](https://code.claude.com/docs/en/mcp#add-a-connector-from-your-terminal)).
+The cloud host passes them into every cloud session on the account. Add one only on a vendor plan with a
 set cost and no automatic overage or automatic top-up, so more usage happens only when the
 account owner buys it by hand. Context7, Ref and Firecrawl are confirmed; Perplexity waits
 until the owner confirms its plan. The endpoints, the vendors' plan pages, and how Miro
