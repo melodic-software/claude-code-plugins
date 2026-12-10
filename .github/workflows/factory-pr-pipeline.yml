@@ -2,10 +2,10 @@ name: Factory PR Pipeline
 
 on:
   pull_request:
-    types: [opened, synchronize, ready_for_review, reopened]
+    types: [opened, synchronize, ready_for_review, reopened, unlabeled]
   # pull_request_target runs main's workflow so Dependabot PRs get read-only review secrets.
   pull_request_target: # zizmor: ignore[dangerous-triggers]
-    types: [opened, synchronize, ready_for_review, reopened]
+    types: [opened, synchronize, ready_for_review, reopened, unlabeled]
 
 permissions:
   contents: read
@@ -17,7 +17,7 @@ jobs:
       group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
       cancel-in-progress: true
     # magic-id: allow dependabot[bot] (49699333) and melodic-release[bot] (337859524) user IDs (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
-    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.id == github.repository_id && !github.event.pull_request.draft && !contains(github.event.pull_request.labels.*.name, 'do-not-merge') && !(github.event.pull_request.user.login == 'melodic-release[bot]' && github.event.pull_request.user.id == 337859524 && startsWith(github.event.pull_request.head.ref, 'release/')) && vars.FACTORY_REVIEW_DISABLED != 'true' && vars.FACTORY_SECURITY_REVIEW_DISABLED != 'true' && ((github.event_name == 'pull_request' && github.event.sender.id != 49699333) || (github.event_name == 'pull_request_target' && github.event.sender.id == 49699333 && github.event.pull_request.user.id == 49699333))
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.id == github.repository_id && !github.event.pull_request.draft && (github.event.action != 'unlabeled' || github.event.label.name == 'do-not-merge') && !contains(github.event.pull_request.labels.*.name, 'do-not-merge') && !(github.event.pull_request.user.login == 'melodic-release[bot]' && github.event.pull_request.user.id == 337859524 && startsWith(github.event.pull_request.head.ref, 'release/')) && vars.FACTORY_REVIEW_DISABLED != 'true' && vars.FACTORY_SECURITY_REVIEW_DISABLED != 'true' && ((github.event_name == 'pull_request' && github.event.sender.id != 49699333) || (github.event_name == 'pull_request_target' && github.event.sender.id == 49699333 && github.event.pull_request.user.id == 49699333))
     cache-mode: none
     permissions:
       contents: read
