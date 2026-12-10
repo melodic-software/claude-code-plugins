@@ -6,6 +6,7 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 
 const OUTCOMES = new Set(["success", "failure", "timeout", "skip", "cancellation"]);
+const CLOSED_TOKEN_PATTERN = /^[a-z0-9][a-z0-9_:-]{0,63}$/iu;
 
 function nonNegNumber(value) {
   return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
@@ -13,6 +14,26 @@ function nonNegNumber(value) {
 
 function nonNegInt(value) {
   return typeof value === "number" && Number.isFinite(value) && value >= 0 ? Math.round(value) : null;
+}
+
+function parseOptionalInt(raw) {
+  const trimmed = String(raw ?? "").trim();
+  if (!/^\d{1,6}$/u.test(trimmed)) return null;
+  const parsed = Number.parseInt(trimmed, 10);
+  return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : null;
+}
+
+function parseOptionalBool(raw) {
+  const trimmed = String(raw ?? "").trim().toLowerCase();
+  if (trimmed === "true") return true;
+  if (trimmed === "false") return false;
+  return null;
+}
+
+function sanitizeClosedToken(raw) {
+  if (typeof raw !== "string") return "";
+  const trimmed = raw.trim();
+  return CLOSED_TOKEN_PATTERN.test(trimmed) ? trimmed : "";
 }
 
 function sha256Hex(input, length) {
@@ -52,17 +73,28 @@ function addModelUsage(target, modelUsage, models) {
   return added;
 }
 
+function extractTraceStopReason(lastResult, lastAssistant) {
+  const subtype =
+    typeof lastResult?.subtype === "string" && lastResult.subtype !== "success" ? lastResult.subtype : "";
+  for (const candidate of [lastResult?.stop_reason, lastAssistant?.message?.stop_reason, subtype]) {
+    const clean = sanitizeClosedToken(candidate);
+    if (clean) return clean;
+  }
+  return "";
+}
+
 function readTraceStats(tracePath) {
-  const usage = { input: 0, output: 0, cacheRead: 0 };
+  const usage = { input: 0, output: 0, cacheRead: 0, cacheCreation: 0 };
   const models = [];
   let text;
   try {
     text = readFileSync(tracePath, "utf8");
   } catch {
-    return { usage, hasUsage: false, models };
+    return { usage, hasUsage: false, models, stopReason: "" };
   }
   let lastResult = null;
-  const assistantUsage = { input: 0, output: 0, cacheRead: 0 };
+  let lastAssistant = null;
+  const assistantUsage = { input: 0, output: 0, cacheRead: 0, cacheCreation: 0 };
   let sawAssistantUsage = false;
   for (const entry of parseJsonLines(text)) {
     if (entry.type === "system" && entry.subtype === "init" && typeof entry.model === "string" && entry.model.trim()) {
@@ -71,22 +103,26 @@ function readTraceStats(tracePath) {
     if (entry.type === "result") {
       lastResult = entry;
     }
-    if (entry.type === "assistant" && entry.message?.usage && typeof entry.message.usage === "object") {
-      if (addUsageObj(assistantUsage, entry.message.usage)) sawAssistantUsage = true;
+    if (entry.type === "assistant") {
+      lastAssistant = entry;
+      if (entry.message?.usage && typeof entry.message.usage === "object") {
+        if (addUsageObj(assistantUsage, entry.message.usage)) sawAssistantUsage = true;
+      }
     }
   }
+  const stopReason = extractTraceStopReason(lastResult, lastAssistant);
   if (lastResult) {
     if (addModelUsage(usage, lastResult.modelUsage, models)) {
-      return { usage, hasUsage: true, models };
+      return { usage, hasUsage: true, models, stopReason };
     }
     if (addUsageObj(usage, lastResult.usage)) {
-      return { usage, hasUsage: true, models };
+      return { usage, hasUsage: true, models, stopReason };
     }
   }
   if (sawAssistantUsage) {
-    return { usage: assistantUsage, hasUsage: true, models };
+    return { usage: assistantUsage, hasUsage: true, models, stopReason };
   }
-  return { usage, hasUsage: false, models };
+  return { usage, hasUsage: false, models, stopReason };
 }
 
 function pickResultFile(dir) {
@@ -127,25 +163,34 @@ function addUsageObj(target, source) {
   const cacheRead = nonNegInt(
     source.cacheRead ?? source.cache_read_input_tokens ?? source.cacheReadInputTokens ?? source.cacheReadTokens,
   );
-  if (input === null && output === null && cacheRead === null) return false;
+  const cacheCreation = nonNegInt(
+    source.cacheCreation ??
+      source.cache_creation_input_tokens ??
+      source.cacheCreationInputTokens ??
+      source.cacheCreationTokens,
+  );
+  if (input === null && output === null && cacheRead === null && cacheCreation === null) return false;
   target.input += input ?? 0;
   target.output += output ?? 0;
   target.cacheRead += cacheRead ?? 0;
+  target.cacheCreation += cacheCreation ?? 0;
   return true;
 }
 
 function readRunTrace(run, baseDir, needUsage, usage, modelSet) {
   const rawTrace = typeof run?.tracePath === "string" ? run.tracePath.trim() : "";
-  if (!rawTrace) return;
+  if (!rawTrace) return "";
   const tracePath = isAbsolute(rawTrace) ? rawTrace : resolve(baseDir, rawTrace);
-  if (!existsSync(tracePath)) return;
+  if (!existsSync(tracePath)) return "";
   const stats = readTraceStats(tracePath);
   if (needUsage && stats.hasUsage) {
     usage.input += stats.usage.input;
     usage.output += stats.usage.output;
     usage.cacheRead += stats.usage.cacheRead;
+    usage.cacheCreation += stats.usage.cacheCreation;
   }
   for (const m of stats.models) modelSet.add(m);
+  return stats.stopReason;
 }
 
 function collectRuns(doc) {
@@ -158,15 +203,36 @@ function collectRuns(doc) {
   return allRuns;
 }
 
+function resolveMaxTurns(caps) {
+  const valid = caps.filter((cap) => typeof cap === "number" && Number.isInteger(cap) && cap > 0);
+  if (valid.length === 0) return null;
+  const unique = [...new Set(valid)];
+  return unique.length === 1 ? unique[0] : Math.max(...unique);
+}
+
+function collectCaseMaxTurns(doc) {
+  const caps = [];
+  for (const kase of Array.isArray(doc.cases) ? doc.cases : []) {
+    const cap = nonNegInt(kase?.maxTurns);
+    if (cap !== null && cap > 0) caps.push(cap);
+  }
+  if (caps.length === 0) {
+    const fallback = nonNegInt(doc.suite?.maxTurns ?? doc.maxTurns);
+    if (fallback !== null && fallback > 0) caps.push(fallback);
+  }
+  return caps;
+}
+
 function summarizeResultFile(filePath, usage, modelSet) {
   const doc = readJson(filePath);
   if (!doc || typeof doc !== "object") {
-    return { costUsd: 0, durationMs: 0, turns: null };
+    return { costUsd: 0, durationMs: 0, turns: null, caseMaxTurns: [], stopReason: "" };
   }
 
   const baseDir = dirname(filePath);
   const docCost = nonNegNumber(doc.costUsd);
   const docDuration = nonNegNumber(doc.durationSeconds);
+  const caseMaxTurns = collectCaseMaxTurns(doc);
   const docHasUsage = addUsageObj(usage, doc.usage);
   if (typeof doc.suite?.modelOverride === "string" && doc.suite.modelOverride.trim()) {
     modelSet.add(doc.suite.modelOverride.trim());
@@ -178,19 +244,25 @@ function summarizeResultFile(filePath, usage, modelSet) {
   let runCostSum = 0;
   let runDurationMsSum = 0;
   let runTurns = null;
+  let stopReason = "";
   for (const run of collectRuns(doc)) {
     runCostSum += nonNegNumber(run?.costUsd) ?? 0;
     runDurationMsSum += (nonNegNumber(run?.durationSeconds) ?? 0) * 1000;
     const t = nonNegInt(run?.turns);
     if (t !== null) runTurns = (runTurns ?? 0) + t;
     const runHasUsage = !docHasUsage && addUsageObj(usage, run?.usage);
-    readRunTrace(run, baseDir, !docHasUsage && !runHasUsage, usage, modelSet);
+    const traceStop = readRunTrace(run, baseDir, !docHasUsage && !runHasUsage, usage, modelSet);
+    if (traceStop && (!stopReason || traceStop !== "end_turn")) {
+      stopReason = traceStop;
+    }
   }
 
   return {
     costUsd: docCost !== null ? docCost : runCostSum,
     durationMs: docDuration !== null ? docDuration * 1000 : runDurationMsSum,
     turns: runTurns,
+    caseMaxTurns,
+    stopReason,
   };
 }
 
@@ -199,10 +271,89 @@ function positiveIntOr(raw, fallback) {
   return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback;
 }
 
+function otlpAttributes(entries) {
+  return entries.map(([key, value]) => {
+    if (typeof value === "boolean") return { key, value: { boolValue: value } };
+    if (typeof value === "number") {
+      return Number.isInteger(value)
+        ? { key, value: { intValue: String(value) } }
+        : { key, value: { doubleValue: value } };
+    }
+    return { key, value: { stringValue: String(value) } };
+  });
+}
+
+export function buildEvalSpanRecord(record, now = new Date()) {
+  const endMs = now.getTime();
+  const durationMs = nonNegNumber(record.durationMs) ?? 0;
+  const startMs = Math.max(0, endMs - durationMs);
+  const taskResult =
+    record.outcome === "skip"
+      ? "skipped"
+      : record.outcome === "cancellation"
+        ? "cancelled"
+        : record.outcome === "success"
+          ? "success"
+          : "failure";
+  const attrs = [
+    ["cicd.pipeline.name", "plugin-eval"],
+    ["cicd.pipeline.task.name", record.lane],
+    ["cicd.pipeline.run.id", String(record.runId)],
+    ["cicd.pipeline.task.run.result", taskResult],
+    ["cicd.pipeline.stage", record.stage],
+    ["gen_ai.system", "anthropic"],
+  ];
+  if (Array.isArray(record.models) && record.models.length > 0) {
+    attrs.push(["gen_ai.request.model", record.models[0]]);
+  }
+  if (record.credential?.secret) {
+    attrs.push(["factory.credential.name", record.credential.secret]);
+  }
+  if (record.stopReason) {
+    attrs.push(["gen_ai.response.finish_reason", record.stopReason]);
+  }
+  if (record.fallbackReason) {
+    attrs.push(["factory.fallback.reason", record.fallbackReason]);
+  }
+  if (record.usage) {
+    attrs.push(["gen_ai.usage.input_tokens", record.usage.input]);
+    attrs.push(["gen_ai.usage.output_tokens", record.usage.output]);
+    attrs.push(["gen_ai.usage.cache_read.input_tokens", record.usage.cacheRead]);
+    attrs.push(["gen_ai.usage.cache_creation.input_tokens", record.usage.cacheCreation]);
+  }
+  return {
+    resourceSpans: [
+      {
+        resource: {
+          attributes: [{ key: "service.name", value: { stringValue: "factory-core" } }],
+        },
+        scopeSpans: [
+          {
+            scope: { name: "factory-core" },
+            spans: [
+              {
+                traceId: record.traceId,
+                spanId: record.spanId,
+                name: `factory.${record.stage}.${record.lane}`,
+                kind: 1,
+                startTimeUnixNano: `${Math.trunc(startMs)}000000`,
+                endTimeUnixNano: `${Math.trunc(endMs)}000000`,
+                attributes: otlpAttributes(attrs),
+                status: { code: record.outcome === "failure" || record.outcome === "timeout" ? 2 : 1 },
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  };
+}
+
 export function buildEvalTelemetryRecord(env, now = new Date()) {
   const mode = (env.MODE ?? "suite").trim() || "suite";
   const leg = (env.LEG ?? "key").trim() === "subscription" ? "subscription" : "key";
   const pass = (env.PASS ?? "").trim();
+  const lane = (env.LANE ?? "").trim() || "plugin-eval";
   const legId = `${pass || mode}-${leg}`;
   const safeRunId = positiveIntOr(env.RUN_ID, 1);
   const safeRunAttempt = positiveIntOr(env.RUN_ATTEMPT, 1);
@@ -211,9 +362,9 @@ export function buildEvalTelemetryRecord(env, now = new Date()) {
   const credentialKind = leg === "key" ? "api-key" : "oauth-token";
 
   const traceId = sha256Hex(`lane-outcome:${safeRunId}:${safeRunAttempt}`, 32);
-  const spanId = sha256Hex(`${traceId}:${jobId}:plugin-eval:${legId}:${secretName}`, 16);
+  const spanId = sha256Hex(`${traceId}:${jobId}:${lane}:${legId}:${secretName}`, 16);
 
-  const usage = { input: 0, output: 0, cacheRead: 0 };
+  const usage = { input: 0, output: 0, cacheRead: 0, cacheCreation: 0 };
   const modelSet = new Set();
   const configuredModel = (env.MODEL ?? "").trim() || (env.EVAL_MODEL ?? "").trim();
   if (configuredModel) modelSet.add(configuredModel);
@@ -223,31 +374,47 @@ export function buildEvalTelemetryRecord(env, now = new Date()) {
   let totalCostUsd = 0;
   let totalDurationMs = 0;
   let totalTurns = null;
+  const collectedMaxTurns = [];
+  let detectedStopReason = "";
   for (const filePath of resolveResultPaths(env)) {
     const summary = summarizeResultFile(filePath, usage, modelSet);
     totalCostUsd += summary.costUsd;
     totalDurationMs += summary.durationMs;
     if (summary.turns !== null) totalTurns = (totalTurns ?? 0) + summary.turns;
+    collectedMaxTurns.push(...summary.caseMaxTurns);
+    if (summary.stopReason && (!detectedStopReason || summary.stopReason !== "end_turn")) {
+      detectedStopReason = summary.stopReason;
+    }
   }
 
-  const failureClass = (env.FAILURE_CLASS ?? "").trim();
+  const failureClass = sanitizeClosedToken(env.FAILURE_CLASS);
+  const maxTurns = parseOptionalInt(env.MAX_TURNS) ?? resolveMaxTurns(collectedMaxTurns);
+  const handoff = parseOptionalBool(env.HANDOFF);
+  const handoffReason = sanitizeClosedToken(env.HANDOFF_REASON);
+  const fallbackReason = sanitizeClosedToken(env.FALLBACK_REASON);
+  const stopReason = sanitizeClosedToken(env.STOP_REASON) || detectedStopReason;
   const repository = (env.REPOSITORY ?? "").trim();
 
   return {
     schemaVersion: 1,
     kind: "lane-outcome",
     recordedAt: now.toISOString(),
-    lane: "plugin-eval",
+    lane,
     stage: "evals",
     legId,
     outcome: normalizeOutcome(env.OUTCOME),
     ...(failureClass ? { failureClass } : {}),
+    ...(handoff !== null ? { handoff } : {}),
+    ...(handoffReason ? { handoffReason } : {}),
+    ...(fallbackReason ? { fallbackReason } : {}),
+    ...(stopReason ? { stopReason } : {}),
     traceId,
     spanId,
     runId: safeRunId,
     runAttempt: safeRunAttempt,
     durationMs: Math.round(totalDurationMs),
     ...(totalTurns !== null ? { turns: totalTurns } : {}),
+    ...(maxTurns !== null ? { maxTurns } : {}),
     models: [...modelSet].slice(0, 8),
     usage,
     costUsd: Number(totalCostUsd.toFixed(6)),
@@ -264,8 +431,9 @@ export function writeEvalTelemetry(env, now = new Date()) {
   const outFile = (env.OUT_FILE ?? "").trim();
   if (!outFile) throw new Error("OUT_FILE is required");
   const record = buildEvalTelemetryRecord(env, now);
+  const span = buildEvalSpanRecord(record, now);
   mkdirSync(dirname(outFile), { recursive: true });
-  writeFileSync(outFile, `${JSON.stringify(record)}\n`, "utf8");
+  writeFileSync(outFile, `${JSON.stringify(span)}\n${JSON.stringify(record)}\n`, "utf8");
   return record;
 }
 

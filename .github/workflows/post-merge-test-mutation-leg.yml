@@ -335,17 +335,18 @@ jobs:
           retention-days: 1
 
       - name: Record the leg
-        if: always() && steps.run.outcome != 'skipped' && steps.run.outcome != ''
+        if: always() && !cancelled() && steps.run.outcome != 'skipped' && steps.run.outcome != ''
         continue-on-error: true
-        uses: melodic-software/ci-workflows/.github/actions/report-lane-outcome@main
+        uses: ./.base/.github/actions/report-lane-otel # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           outcome: ${{ steps.run.outcome }}
           execution-file: ${{ steps.run.outputs.execution-file }}
           log-file: ${{ steps.run.outputs.log-file }}
           lane: post-merge-test-mutation
-          lane-id: post-merge-test-mutation
+          leg-id: ${{ inputs.job-id }}
           credential: ${{ steps.run.outputs.credential }}
           handoff: ${{ steps.run.outputs.handoff }}
+          handoff-reason: ${{ steps.run.outputs.handoff-reason }}
           known-failure-class: ${{ steps.run.outputs.lane-class }}
           max-turns: ${{ steps.models.outputs.max-turns }}
           fallback-reason: ${{ inputs.leg != 'key' && steps.credential.outputs.fallback-reason || '' }}

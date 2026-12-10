@@ -706,19 +706,23 @@ jobs:
           fallback-reason: ${{ inputs.leg == 'subscription' && steps.credential.outputs.fallback-reason || '' }}
       - name: Emit eval telemetry
         id: eval-otel
-        if: always() && steps.judge.outcome == 'success'
+        if: always() && !cancelled()
         continue-on-error: true
         timeout-minutes: 1
         env:
           MODE: ${{ inputs.mode }}
           LEG: ${{ inputs.leg }}
           PASS: ${{ inputs.pass }}
+          LANE: ${{ inputs.lane }}
           JOB_ID: ${{ inputs.job-id }}
           SUITES: ${{ steps.stage.outputs.suites }}
           OUT: ${{ inputs.mode == 'pass' && format('{0}/pass', runner.temp) || format('{0}/eval-results', runner.temp) }}
           OUT_FILE: ${{ runner.temp }}/factory-otel-evals/telemetry.jsonl
-          OUTCOME: ${{ steps.judge.outputs.outcome }}
+          OUTCOME: ${{ steps.judge.outputs.outcome || (job.status == 'failure' && 'failure') || (inputs.mode == 'pass' && steps.eval-pass.outcome || steps.eval.outcome) || 'failure' }}
           FAILURE_CLASS: ${{ steps.judge.outputs.lane-class }}
+          HANDOFF: ${{ steps.judge.outputs.handoff }}
+          HANDOFF_REASON: ${{ steps.judge.outputs.handoff-reason }}
+          FALLBACK_REASON: ${{ inputs.leg == 'subscription' && steps.credential.outputs.fallback-reason || '' }}
           MODEL: ${{ inputs.model }}
           RUN_ID: ${{ github.run_id }}
           RUN_ATTEMPT: ${{ github.run_attempt }}
@@ -726,7 +730,7 @@ jobs:
         run: node .base/.github/scripts/plugin-eval/emit-eval-otel.mjs
       - name: Scan eval telemetry for credentials
         id: eval-otel-scan
-        if: always() && steps.eval-otel.outcome == 'success'
+        if: always() && !cancelled() && steps.eval-otel.outcome == 'success'
         continue-on-error: true
         timeout-minutes: 1
         uses: melodic-software/ci-workflows/.github/actions/scan-upload@main
@@ -734,7 +738,7 @@ jobs:
           gate-path: .base/lib/publish-gate.mjs
           path: ${{ runner.temp }}/factory-otel-evals/
       - name: Upload eval telemetry
-        if: (always() && steps.eval-otel.outcome == 'success') && steps.eval-otel-scan.outputs.clean == 'true'
+        if: (always() && !cancelled() && steps.eval-otel.outcome == 'success') && steps.eval-otel-scan.outputs.clean == 'true'
         continue-on-error: true
         timeout-minutes: 1
         uses: actions/upload-artifact@v7

@@ -1,40 +1,43 @@
-// test-scope: .github/scripts/plugin-eval/emit-eval-otel.mjs .github/scripts/plugin-eval/fixtures/captured-results.json .github/workflows/pr-run-plugin-evals-leg.yml
+// test-scope: .github/scripts/plugin-eval/emit-eval-otel.mjs .github/scripts/plugin-eval/fixtures/captured-results.json .github/scripts/plugin-eval/fixtures/dispatched-results.json .github/workflows/pr-run-plugin-evals-leg.yml plugins/session-flow/skills/running-retro/scripts/fixtures/claude-p-result.json plugins/source-control/scripts/fixtures/worktree-review-lane/judge-result-release.json plugins/evals/skills/plugin-eval/scripts/fixtures/run-validity/traces/IF6xuu.jsonl
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { buildEvalTelemetryRecord, writeEvalTelemetry } from "./emit-eval-otel.mjs";
+import { buildEvalSpanRecord, buildEvalTelemetryRecord, writeEvalTelemetry } from "./emit-eval-otel.mjs";
 
 const SCRIPT = fileURLToPath(new URL("./emit-eval-otel.mjs", import.meta.url));
+const REPO_ROOT = new URL("../../../", import.meta.url);
 const CAPTURED_FIXTURE = JSON.parse(
   readFileSync(new URL("./fixtures/captured-results.json", import.meta.url), "utf8"),
+);
+const DISPATCHED_FIXTURE = JSON.parse(
+  readFileSync(new URL("./fixtures/dispatched-results.json", import.meta.url), "utf8"),
+);
+const CAPTURED_CLAUDE_RESULT = JSON.parse(
+  readFileSync(new URL("plugins/session-flow/skills/running-retro/scripts/fixtures/claude-p-result.json", REPO_ROOT), "utf8"),
+);
+const CAPTURED_JUDGE_RESULT = JSON.parse(
+  readFileSync(new URL("plugins/source-control/scripts/fixtures/worktree-review-lane/judge-result-release.json", REPO_ROOT), "utf8"),
+);
+const CAPTURED_EVAL_TRACE = fileURLToPath(
+  new URL("plugins/evals/skills/plugin-eval/scripts/fixtures/run-validity/traces/IF6xuu.jsonl", REPO_ROOT),
 );
 
 function cloneCaptured() {
   return structuredClone(CAPTURED_FIXTURE);
 }
 
-test("emits a standard lane-outcome record from captured claude plugin eval results.json and trace usage", () => {
+test("emits paired OTLP resourceSpans and lane-outcome records with cases[].maxTurns and captured Claude usage", () => {
   const work = mkdtempSync(join(tmpdir(), "eval-otel-suite-"));
   try {
     const suiteDir = join(work, "eval-results/multi-agent");
     mkdirSync(suiteDir, { recursive: true });
     const tracePath = join(suiteDir, "trace-1.jsonl");
-    writeFileSync(
-      tracePath,
-      [
-        JSON.stringify({ type: "system", subtype: "init", model: "claude-sonnet-5-5" }),
-        JSON.stringify({
-          type: "result",
-          subtype: "success",
-          usage: { input_tokens: 1200, output_tokens: 340, cache_read_input_tokens: 5600 },
-        }),
-      ].join("\n"),
-    );
+    writeFileSync(tracePath, `${JSON.stringify(CAPTURED_CLAUDE_RESULT)}\n`);
 
     const captured = cloneCaptured();
     captured.cases[0].arms.with[0].tracePath = tracePath;
@@ -61,20 +64,24 @@ test("emits a standard lane-outcome record from captured claude plugin eval resu
     );
 
     const lines = readFileSync(outFile, "utf8").trim().split("\n");
-    assert.equal(lines.length, 1);
-    const parsed = JSON.parse(lines[0]);
+    assert.equal(lines.length, 2);
+    const spanDoc = JSON.parse(lines[0]);
+    const parsed = JSON.parse(lines[1]);
     assert.deepEqual(parsed, record);
+    assert.deepEqual(spanDoc, buildEvalSpanRecord(record, fixedNow));
     assert.equal(parsed.schemaVersion, 1);
     assert.equal(parsed.kind, "lane-outcome");
     assert.equal(parsed.lane, "plugin-eval");
     assert.equal(parsed.stage, "evals");
     assert.equal(parsed.legId, "suite-key");
     assert.equal(parsed.outcome, "success");
+    assert.equal(parsed.stopReason, "end_turn");
+    assert.equal(parsed.maxTurns, 15);
     assert.equal(parsed.costUsd, 0.838009);
     assert.equal(parsed.durationMs, 122000);
     assert.equal(parsed.turns, 32);
-    assert.deepEqual(parsed.usage, { input: 1200, output: 340, cacheRead: 5600 });
-    assert.deepEqual(parsed.models, ["claude-sonnet-5-5", "claude-opus-5-5"]);
+    assert.deepEqual(parsed.usage, { input: 2, output: 4, cacheRead: 0, cacheCreation: 98015 });
+    assert.deepEqual(parsed.models, ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"]);
     assert.deepEqual(parsed.credential, {
       role: "EVALS",
       kind: "api-key",
@@ -86,59 +93,64 @@ test("emits a standard lane-outcome record from captured claude plugin eval resu
     assert.match(parsed.spanId, /^[0-9a-f]{16}$/);
     assert.equal(parsed.recordedAt, "2026-12-10T01:02:03.000Z");
     assert.equal(parsed.repository, "melodic-software/claude-code-plugins");
+
+    const span = spanDoc.resourceSpans[0].scopeSpans[0].spans[0];
+    assert.equal(span.traceId, parsed.traceId);
+    assert.equal(span.spanId, parsed.spanId);
+    assert.equal(span.name, "factory.evals.plugin-eval");
+    assert.equal(span.status.code, 1);
+    const attrMap = Object.fromEntries(
+      span.attributes.map((a) => [a.key, a.value.stringValue ?? a.value.intValue ?? a.value.doubleValue ?? a.value.boolValue]),
+    );
+    assert.equal(attrMap["cicd.pipeline.name"], "plugin-eval");
+    assert.equal(attrMap["cicd.pipeline.task.name"], "plugin-eval");
+    assert.equal(attrMap["cicd.pipeline.stage"], "evals");
+    assert.equal(attrMap["cicd.pipeline.task.run.result"], "success");
+    assert.equal(attrMap["factory.credential.name"], "EVALS_CLAUDE_API_KEY");
+    assert.equal(attrMap["gen_ai.response.finish_reason"], "end_turn");
+    assert.equal(attrMap["gen_ai.usage.cache_creation.input_tokens"], "98015");
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
 });
 
-test("aggregates modelUsage across subagents without double-counting top-level usage", () => {
+test("aggregates modelUsage across captured multi-model results and resolves differing cases[].maxTurns", () => {
   const work = mkdtempSync(join(tmpdir(), "eval-otel-model-usage-"));
   try {
-    const suiteDir = join(work, "eval-results/multi-agent");
-    mkdirSync(suiteDir, { recursive: true });
-    const traceWithSubagent = join(suiteDir, "trace-subagent.jsonl");
-    writeFileSync(
-      traceWithSubagent,
-      [
-        JSON.stringify({ type: "system", subtype: "init", model: "claude-sonnet-5-5" }),
-        JSON.stringify({
-          type: "result",
-          subtype: "success",
-          usage: { input_tokens: 900, output_tokens: 200, cache_read_input_tokens: 4000 },
-          modelUsage: {
-            "claude-sonnet-5-5": { inputTokens: 900, outputTokens: 200, cacheReadInputTokens: 4000, costUSD: 0.08 },
-            "claude-opus-5-5": { inputTokens: 300, outputTokens: 150, cacheReadInputTokens: 1000, costUSD: 0.04 },
-          },
-        }),
-      ].join("\n"),
-    );
-    const traceFallback = join(suiteDir, "trace-fallback.jsonl");
-    writeFileSync(
-      traceFallback,
-      [
-        JSON.stringify({ type: "system", subtype: "init", model: "claude-sonnet-5-5" }),
-        JSON.stringify({
-          type: "result",
-          subtype: "success",
-          usage: { input_tokens: 50, output_tokens: 25, cache_read_input_tokens: 100 },
-          modelUsage: { "claude-sonnet-5-5": {} },
-        }),
-      ].join("\n"),
-    );
+    const suiteA = join(work, "eval-results/multi-agent");
+    const suiteB = join(work, "eval-results/wizard");
+    mkdirSync(suiteA, { recursive: true });
+    mkdirSync(suiteB, { recursive: true });
+
+    const combinedResult = structuredClone(CAPTURED_CLAUDE_RESULT);
+    combinedResult.modelUsage = {
+      ...CAPTURED_CLAUDE_RESULT.modelUsage,
+      ...CAPTURED_JUDGE_RESULT.modelUsage,
+    };
+    const traceMultiModel = join(suiteA, "trace-multi.jsonl");
+    writeFileSync(traceMultiModel, `${JSON.stringify(combinedResult)}\n`);
+
+    const fallbackResult = structuredClone(CAPTURED_JUDGE_RESULT);
+    fallbackResult.modelUsage = { "claude-opus-5-5": {} };
+    const traceFallback = join(suiteA, "trace-fallback.jsonl");
+    writeFileSync(traceFallback, `${JSON.stringify(fallbackResult)}\n`);
 
     const captured = cloneCaptured();
     captured.suite.judgeModel = "claude-sonnet-5-5";
     captured.cases[0].arms.with = captured.cases[0].arms.with.slice(0, 2);
-    captured.cases[0].arms.with[0].tracePath = traceWithSubagent;
+    captured.cases[0].arms.with[0].tracePath = traceMultiModel;
     captured.cases[0].arms.with[1].tracePath = traceFallback;
     captured.cases[0].arms.without = [];
-    writeFileSync(join(suiteDir, "results.json"), JSON.stringify(captured));
+    writeFileSync(join(suiteA, "results.json"), JSON.stringify(captured));
+
+    const dispatched = structuredClone(DISPATCHED_FIXTURE);
+    writeFileSync(join(suiteB, "results.json"), JSON.stringify(dispatched));
 
     const rec = buildEvalTelemetryRecord(
       {
         MODE: "suite",
         LEG: "key",
-        SUITES: "plugins/multi-agent\tevals-selected\n",
+        SUITES: "plugins/multi-agent\tevals-selected\nplugins/wizard\tevals-selected\n",
         OUT: join(work, "eval-results"),
         OUTCOME: "success",
         EVAL_MODEL: "claude-sonnet-5-5",
@@ -149,33 +161,25 @@ test("aggregates modelUsage across subagents without double-counting top-level u
       new Date("2026-12-10T01:30:00.000Z"),
     );
 
-    assert.deepEqual(rec.usage, { input: 1250, output: 375, cacheRead: 5100 });
-    assert.deepEqual(rec.models, ["claude-sonnet-5-5", "claude-opus-5-5"]);
+    assert.deepEqual(rec.usage, {
+      input: 2 + 2 + 2,
+      output: 4 + 676 + 676,
+      cacheRead: 0 + 4544 + 4544,
+      cacheCreation: 98015 + 2015 + 2015,
+    });
+    assert.deepEqual(rec.models, ["claude-sonnet-5-5", "claude-haiku-5-5", "claude-opus-5-5"]);
+    assert.equal(rec.maxTurns, 25);
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
 });
 
-test("falls back to aggregate-result.json and per-run cost/duration without double-counting judgeCostUsd", () => {
+test("reads captured assistant-level eval trace usage and supports LANE and MAX_TURNS overrides on pass runs", () => {
   const work = mkdtempSync(join(tmpdir(), "eval-otel-pass-"));
   try {
     const passDir = join(work, "pass");
     mkdirSync(passDir, { recursive: true });
-    const traceA = join(passDir, "a.jsonl");
-    writeFileSync(
-      traceA,
-      [
-        JSON.stringify({ type: "system", subtype: "init", model: "claude-opus-5-5" }),
-        JSON.stringify({
-          type: "assistant",
-          message: { usage: { input_tokens: 500, output_tokens: 100, cache_read_input_tokens: 900 } },
-        }),
-        JSON.stringify({
-          type: "assistant",
-          message: { usage: { input_tokens: 200, output_tokens: 50, cache_read_input_tokens: 100 } },
-        }),
-      ].join("\n"),
-    );
+    copyFileSync(CAPTURED_EVAL_TRACE, join(passDir, "IF6xuu.jsonl"));
 
     const captured = cloneCaptured();
     delete captured.costUsd;
@@ -183,7 +187,7 @@ test("falls back to aggregate-result.json and per-run cost/duration without doub
     captured.suite.judgeModel = "claude-sonnet-5-5";
     captured.cases[0].arms.with = captured.cases[0].arms.with.slice(0, 2);
     captured.cases[0].arms.with[0].judgeCostUsd = 0.04;
-    captured.cases[0].arms.with[0].tracePath = "a.jsonl";
+    captured.cases[0].arms.with[0].tracePath = "IF6xuu.jsonl";
     captured.cases[0].arms.with[1].judgeCostUsd = 0.06;
     captured.cases[0].arms.without = [];
     writeFileSync(join(passDir, "aggregate-result.json"), JSON.stringify(captured));
@@ -192,10 +196,15 @@ test("falls back to aggregate-result.json and per-run cost/duration without doub
       {
         MODE: "pass",
         PASS: "compare-before",
+        LANE: "eval-compare",
         LEG: "subscription",
         JOB_ID: "run-eval-subscription",
         OUT: passDir,
         OUTCOME: "success",
+        MAX_TURNS: "40",
+        HANDOFF: "false",
+        FALLBACK_REASON: "credit-stop",
+        STOP_REASON: "end_turn",
         EVAL_MODEL: "claude-sonnet-5-5",
         EVAL_JUDGE_MODEL: "claude-sonnet-5-5",
         RUN_ID: "9001",
@@ -207,23 +216,42 @@ test("falls back to aggregate-result.json and per-run cost/duration without doub
     const expectedCost = Number(
       (CAPTURED_FIXTURE.cases[0].arms.with[0].costUsd + CAPTURED_FIXTURE.cases[0].arms.with[1].costUsd).toFixed(6),
     );
+    assert.equal(rec.lane, "eval-compare");
     assert.equal(rec.legId, "compare-before-subscription");
+    assert.equal(rec.maxTurns, 40);
+    assert.equal(rec.handoff, false);
+    assert.equal(rec.fallbackReason, "credit-stop");
+    assert.equal(rec.stopReason, "end_turn");
     assert.equal(rec.costUsd, expectedCost);
     assert.equal(rec.durationMs, 29000);
     assert.equal(rec.turns, 10);
-    assert.deepEqual(rec.usage, { input: 700, output: 150, cacheRead: 1000 });
+    assert.deepEqual(rec.usage, { input: 2, output: 17, cacheRead: 6696, cacheCreation: 414 });
     assert.deepEqual(rec.models, ["claude-sonnet-5-5", "claude-opus-5-5"]);
     assert.deepEqual(rec.credential, {
       role: "EVALS",
       kind: "oauth-token",
       secret: "EVALS_CLAUDE_CODE_OAUTH_TOKEN",
     });
+
+    const fromCaseCap = buildEvalTelemetryRecord(
+      {
+        MODE: "pass",
+        PASS: "compare-before",
+        LEG: "subscription",
+        OUT: passDir,
+        OUTCOME: "success",
+        RUN_ID: "9001",
+        RUN_ATTEMPT: "1",
+      },
+      new Date("2026-12-10T02:00:00.000Z"),
+    );
+    assert.equal(fromCaseCap.maxTurns, 15);
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
 });
 
-test("records zero cost and failureClass when results.json is absent, and CLI exits non-zero without OUT_FILE", () => {
+test("records zero cost, failureClass, handoff, error OTLP span when results.json is absent, and CLI exits non-zero without OUT_FILE", () => {
   const work = mkdtempSync(join(tmpdir(), "eval-otel-miss-"));
   try {
     const outFile = join(work, "otel/telemetry.jsonl");
@@ -237,6 +265,9 @@ test("records zero cost and failureClass when results.json is absent, and CLI ex
         OUT_FILE: outFile,
         OUTCOME: "failure",
         FAILURE_CLASS: "credit-stop",
+        HANDOFF: "true",
+        HANDOFF_REASON: "credit-stop",
+        STOP_REASON: "error_max_turns",
         EVAL_MODEL: "claude-sonnet-5-5",
         EVAL_JUDGE_MODEL: "claude-sonnet-5-5",
         RUN_ID: "77",
@@ -245,12 +276,21 @@ test("records zero cost and failureClass when results.json is absent, and CLI ex
       encoding: "utf8",
     });
     assert.equal(okRun.status, 0, okRun.stderr);
-    const parsed = JSON.parse(readFileSync(outFile, "utf8").trim());
+    const lines = readFileSync(outFile, "utf8").trim().split("\n");
+    assert.equal(lines.length, 2);
+    const spanDoc = JSON.parse(lines[0]);
+    const parsed = JSON.parse(lines[1]);
+    assert.equal(spanDoc.resourceSpans[0].scopeSpans[0].spans[0].status.code, 2);
+    assert.equal(spanDoc.resourceSpans[0].scopeSpans[0].spans[0].traceId, parsed.traceId);
+    assert.equal(spanDoc.resourceSpans[0].scopeSpans[0].spans[0].spanId, parsed.spanId);
     assert.equal(parsed.outcome, "failure");
     assert.equal(parsed.failureClass, "credit-stop");
+    assert.equal(parsed.handoff, true);
+    assert.equal(parsed.handoffReason, "credit-stop");
+    assert.equal(parsed.stopReason, "error_max_turns");
     assert.equal(parsed.costUsd, 0);
     assert.equal(parsed.durationMs, 0);
-    assert.deepEqual(parsed.usage, { input: 0, output: 0, cacheRead: 0 });
+    assert.deepEqual(parsed.usage, { input: 0, output: 0, cacheRead: 0, cacheCreation: 0 });
 
     const badRun = spawnSync(process.execPath, [SCRIPT], {
       env: { PATH: process.env.PATH, MODE: "suite", LEG: "key" },
