@@ -124,10 +124,13 @@ mapfile -t rows < <(
     }
     # Two globs can match one file when either literal prefix is a prefix of the
     # other. Conservative: "src/**" and "src/api/**/*.ts" overlap, "web/**" and
-    # "src/**" do not.
+    # "src/**" do not. A glob led by a wildcard or brace ("**/*.ts", "{a,b}/**")
+    # has an empty literal prefix and overlaps everything. substr, not index:
+    # index(s, "") is 0 in some awks, which would wrongly drop those pairs.
     function globs_overlap(a, b,   la, lb) {
       la = glob_lit(a); lb = glob_lit(b)
-      return index(la, lb) == 1 || index(lb, la) == 1
+      if (la == "" || lb == "") return 1
+      return substr(la, 1, length(lb)) == lb || substr(lb, 1, length(la)) == la
     }
     # Only rule-vs-rule pairs are filtered: their paths triggers decide residency.
     # A skill body stays resident for the rest of the session once invoked, so

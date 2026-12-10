@@ -563,7 +563,8 @@ directory is scoped to that skill, keyed on its full path through `skills/<name>
 `rules/` directory is scoped to its `paths` globs. Every other file, and a rule with no `paths`, is
 always loaded. Only rule-vs-rule pairs are filtered, because only there do the `paths` triggers decide
 residency: two path-scoped rules pair when the literal part of either glob before its first wildcard
-is a prefix of the other's, so `src/**` and `src/api/**/*.ts` pair while `web/**` and `src/**` do not.
+is a prefix of the other's, so `src/**` and `src/api/**/*.ts` pair while `web/**` and `src/**` do not. A glob that starts with a
+wildcard or brace (`**/*.ts`, `{src,lib}/**`) has no literal prefix and pairs with every glob.
 A skill body stays resident once invoked (see the co-residency table), so a pair with a skill side is
 kept. Any pair with a side that is not always loaded carries the `conditional` flag, per the
 conditional-pairs rule above. The fixture set under `scripts/tests/fixtures/conflict-scope/` pins
