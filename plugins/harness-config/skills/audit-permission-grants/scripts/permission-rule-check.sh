@@ -34,9 +34,13 @@ paths) and P4 (inert substitution tokens), and plugin settings.json for P3
 (unsupported self-granted `permissions`). With the root taken from git, a run
 started in a subdirectory also reads that directory's .claude/settings.json, and
 a run in a linked worktree also reads the main checkout's
-.claude/settings.local.json, the files Claude Code reads there. The walk never
-enters a .git directory, and when the root is a git working tree's top level it
-skips git-ignored paths (scratch copies, build output).
+.claude/settings.local.json, the files Claude Code reads there. When the root is a
+git working tree's top level, the file list comes from git ls-files (tracked plus
+untracked, not ignored), so git-ignored paths and nested repositories are
+skipped; the coverage block counts both. The project's own .claude/ is always
+walked with find (pruning .git), so a skill cloned or added as a submodule under
+.claude/skills/ is still scanned. Otherwise a find walk lists the tree and
+prunes every .git directory.
 
 Every run ends with a COVERAGE BLOCK giving the denominator: how many
 allowed-tools blocks and allow rules were actually read, per settings scope; how
@@ -373,17 +377,37 @@ GIT_FILTER=0
 git_top="$(git -C "$ROOT" rev-parse --show-toplevel 2>/dev/null | tr -d '\r')"
 [[ -n "$git_top" && "$(cd "$git_top" && pwd -P)" == "$ROOT_REAL" ]] && GIT_FILTER=1
 git_ignored_skipped=0
+nested_repos_skipped=0
+git_ls() {
+  git -C "$ROOT" -c core.quotePath=false ls-files -z "$@" 2>>"$WALK_ERR" | tr '\0' '\n'
+}
+if [[ "$GIT_FILTER" == 1 ]]; then
+  GIT_LISTED="$(git_ls --cached --others --exclude-standard | grep -v '^\.claude/')"
+  GITLINKS="$(git -C "$ROOT" -c core.quotePath=false ls-files -z -s 2>>"$WALK_ERR" | tr '\0' '\n' |
+    awk '$1 == "160000" { sub(/^[^\t]*\t/, ""); print }' | grep -v '^\.claude/')"
+  NESTED_REPOS="$({
+    printf '%s\n' "$GIT_LISTED" | grep '/$'
+    printf '%s\n' "$GITLINKS"
+  } | grep -v '^$' | sort -u)"
+  nested_repos_skipped="$(printf '%s\n' "$NESTED_REPOS" | grep -c .)"
+  ROOT_FILES="$({
+    printf '%s\n' "$GIT_LISTED" | grep -v '/$' | grep -vxF -f <(printf '%s\n' "$GITLINKS" | grep . || printf '\n')
+    [[ -d "$ROOT/.claude" ]] &&
+      (cd "$ROOT" && find .claude -name .git -prune -o -type f -print 2>>"$WALK_ERR")
+  } | grep -v '^$' | sort -u)"
+  GIT_IGNORED="$(git_ls --others --ignored --exclude-standard | grep -v '^\.claude/')"
+  git_ignored_skipped="$(printf '%s\n' "$GIT_IGNORED" | grep -c '/$')"
+else
+  ROOT_FILES="$(cd "$ROOT" && find . -name .git -prune -o -type f -print 2>>"$WALK_ERR" | sed 's|^\./||' | sort -u)"
+fi
 walk_root() {
-  WALKED="$(find "$ROOT" -name .git -prune -o -type f \( "$@" \) -print 2>>"$WALK_ERR" | sort -u)"
-  [[ "$GIT_FILTER" == 1 && -n "$WALKED" ]] || return 0
-  local rel ignored
-  rel="$(printf '%s\n' "$WALKED" | while IFS= read -r f; do printf '%s\n' "${f#"$ROOT"/}"; done)"
-  ignored="$(printf '%s\n' "$rel" | git -C "$ROOT" -c core.quotePath=false check-ignore --stdin 2>/dev/null |
-    grep -v '^\.claude/')"
-  [[ -n "$ignored" ]] || return 0
-  git_ignored_skipped=$((git_ignored_skipped + $(printf '%s\n' "$ignored" | awk 'END{print NR}')))
-  WALKED="$(printf '%s\n' "$rel" | grep -vxF -f <(printf '%s\n' "$ignored") |
-    while IFS= read -r f; do printf '%s/%s\n' "$ROOT" "$f"; done)"
+  local ere="$1" f
+  WALKED="$(printf '%s\n' "$ROOT_FILES" | grep -E "$ere" | while IFS= read -r f; do
+    f="${ROOT%/}/$f"
+    [[ -f "$f" && ! -L "$f" ]] && printf '%s\n' "$f"
+  done)"
+  [[ "$GIT_FILTER" == 1 ]] || return 0
+  git_ignored_skipped=$((git_ignored_skipped + $(printf '%s\n' "$GIT_IGNORED" | grep -cE "$ere")))
 }
 under_user_plugins() {
   [[ -n "$USER_PLUGINS_REAL" && "$ROOT_REAL/$1" == "$USER_PLUGINS_REAL"/* ]]
@@ -418,7 +442,7 @@ frontmatter_is_loadable() {
       ;;
   esac
 }
-walk_root -name 'SKILL.md' -o \( -name '*.md' -path '*/agents/*' \) -o \( -name '*.md' -path '*/commands/*' \)
+walk_root '(^|/)SKILL\.md$|(^|/)(agents|commands)/(.*/)?[^/]*\.md$'
 while IFS= read -r file; do
   [[ -n "$file" ]] || continue
   fm_candidates=$((fm_candidates + 1))
@@ -493,7 +517,7 @@ else
   echo "NOTE: user-global scope not scanned — neither CLAUDE_CONFIG_DIR nor HOME is set, so ~/.claude could not be resolved." >&2
 fi
 
-walk_root -path '*/.claude-plugin/plugin.json'
+walk_root '(^|/)\.claude-plugin/plugin\.json$'
 while IFS= read -r manifest; do
   [[ -n "$manifest" ]] || continue
   plugin_manifests=$((plugin_manifests + 1))
@@ -540,7 +564,8 @@ coverage_block() {
   printf '\nScan coverage (the denominator — what this run actually read):\n'
   printf '  root: %s (resolved from %s)\n' "$ROOT" "$ROOT_SOURCE"
   if [[ "$GIT_FILTER" == 1 ]]; then
-    printf '  git working tree: %d git-ignored path(s) skipped; .git directories are never walked\n' "$git_ignored_skipped"
+    printf '  git working tree: %d git-ignored path(s) skipped (a gitignored nested repository counts once); files listed by git ls-files, the project'"'"'s own .claude/ walked with find\n' "$git_ignored_skipped"
+    printf '  nested repositories: %d not walked (untracked nested repository or submodule/gitlink outside the project'"'"'s own .claude/)\n' "$nested_repos_skipped"
   fi
   printf '  DENOMINATOR = %d input(s) successfully examined: %d frontmatter file(s) + %d settings scope(s) + %d plugin settings.json. The unit on every axis is "read and examined", never "produced a finding".\n' \
     "$audited" "$fm_examined" "$scopes_read" "$plugin_settings_parsed"

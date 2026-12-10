@@ -69,6 +69,64 @@ if command -v git >/dev/null 2>&1; then
   assert_not_contains "git tree: a trailing-slash root still skips ignored copies" "$OUT" "Bash(python*)"
   OUT=$(flag_run --root "$GIGN/.work/copy")
   assert_contains "an ignored directory named as the root is still scanned" "$OUT" "Bash(python*)"
+
+  GNEST="$TEST_TMPDIR/git-nested"
+  git -C "$TEST_TMPDIR" init -q git-nested
+  printf 'vendored-clone/\n' >"$GNEST/.gitignore"
+  skill_with "$GNEST/.claude/skills/real" 'Bash(node *)'
+  git -C "$GNEST" init -q vendored-clone
+  skill_with "$GNEST/vendored-clone/plugins/p/skills/cloned" 'Bash(python*)'
+  skill_with "$GNEST/vendored-clone/.claude/skills/cloned" 'Bash(npx *)'
+  mkdir -p "$GNEST/vendored-clone/plugins/p/.claude-plugin"
+  printf '{}\n' >"$GNEST/vendored-clone/plugins/p/.claude-plugin/plugin.json"
+  printf '{"permissions":{}}\n' >"$GNEST/vendored-clone/plugins/p/settings.json"
+  git -C "$GNEST/vendored-clone" add -A
+  git -C "$GNEST/vendored-clone" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false commit -q -m init
+  OUT=$(flag_run --root "$GNEST")
+  assert_contains "nested clone: the outer project's skill is scanned" "$OUT" "Bash(node *)"
+  assert_not_contains "nested clone: a gitignored clone's plugin skill is skipped" "$OUT" "Bash(python*)"
+  assert_not_contains "nested clone: a gitignored clone's .claude skill is skipped" "$OUT" "Bash(npx *)"
+  assert_not_contains "nested clone: a gitignored clone's plugin settings.json is skipped" "$OUT" "[P3]"
+  assert_contains "nested clone: the coverage block counts the ignored clone once" "$OUT" "1 git-ignored path(s) skipped"
+  assert_contains "nested clone: only the outer skill is a candidate" "$OUT" "from 1 candidate file(s)"
+
+  git -C "$GNEST" init -q embedded
+  skill_with "$GNEST/embedded/skills/emb" 'Bash(sh -c*)'
+  mkdir -p "$GNEST/embedded/.claude-plugin"
+  printf '{}\n' >"$GNEST/embedded/.claude-plugin/plugin.json"
+  git -C "$GNEST/embedded" add -A
+  git -C "$GNEST/embedded" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false commit -q -m init
+  git -C "$GNEST" add embedded 2>/dev/null
+  OUT=$(flag_run --root "$GNEST")
+  assert_not_contains "embedded repo: its files are not walked" "$OUT" "Bash(sh -c*)"
+  assert_not_contains "embedded repo: the gitignored clone is still skipped" "$OUT" "Bash(python*)"
+  assert_contains "embedded repo: the outer project's skill is scanned" "$OUT" "Bash(node *)"
+  assert_contains "embedded repo: the coverage block counts the gitlink as a nested repo not walked" "$OUT" "nested repositories: 1 not walked"
+
+  git -C "$GNEST" init -q untracked-clone
+  skill_with "$GNEST/untracked-clone/.claude/skills/u" 'Bash(bash -c*)'
+  OUT=$(flag_run --root "$GNEST")
+  assert_not_contains "untracked nested repo: its files are not walked" "$OUT" "Bash(bash -c*)"
+  assert_contains "untracked nested repo: the coverage block counts it with the gitlink" "$OUT" "nested repositories: 2 not walked"
+
+  git -C "$GNEST/.claude/skills" init -q cloned-skill
+  skill_with "$GNEST/.claude/skills/cloned-skill" 'Bash(perl *)'
+  git -C "$GNEST/.claude/skills/cloned-skill" add -A
+  git -C "$GNEST/.claude/skills/cloned-skill" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false commit -q -m init
+  OUT=$(flag_run --root "$GNEST")
+  assert_contains "nested repo under .claude/skills: an untracked clone's skill is scanned" "$OUT" "Bash(perl *)"
+  git -C "$GNEST" add .claude/skills/cloned-skill 2>/dev/null
+  OUT=$(flag_run --root "$GNEST")
+  assert_contains "nested repo under .claude/skills: a gitlinked clone's skill is scanned" "$OUT" "Bash(perl *)"
+  assert_contains "nested repo under .claude/skills: it is not counted as skipped" "$OUT" "nested repositories: 2 not walked"
+
+  NOGIT="$TEST_TMPDIR/no-git"
+  skill_with "$NOGIT/.claude/skills/real" 'Bash(node *)'
+  skill_with "$NOGIT/.git/info/r/.claude/skills/remote" 'Bash(npx *)'
+  OUT=$(flag_run --root "$NOGIT")
+  assert_contains "outside git: the walk scans the tree" "$OUT" "Bash(node *)"
+  assert_not_contains "outside git: the walk prunes .git" "$OUT" "Bash(npx *)"
+  assert_not_contains "outside git: no git working tree line" "$OUT" "git working tree:"
 else
   fail "git-ignored walk" "git is not on PATH, so the git working tree cases could not run"
 fi
