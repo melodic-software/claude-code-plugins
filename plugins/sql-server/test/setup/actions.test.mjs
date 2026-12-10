@@ -214,6 +214,37 @@ describe('rollback restores the previous server copy and check reports its versi
   });
 });
 
+describe('init without --yes reports the server copy state status reads, and changes nothing', () => {
+  const placeCopy = (box, copyVersion, dependencies = {}) => {
+    mkdirSync(join(box.dirs.data, 'server', '.claude-plugin'), { recursive: true });
+    writeFileSync(join(box.dirs.data, 'server', '.claude-plugin', 'plugin.json'), JSON.stringify({ version: copyVersion }));
+    writeFileSync(join(box.dirs.data, 'server', 'package.json'), JSON.stringify({ dependencies }));
+  };
+  const cases = [
+    { name: 'none', place: () => {}, verdict: /^INFO {2}server copy: none in /m, askYes: true },
+    { name: 'current', place: (box) => placeCopy(box, version), verdict: /^PASS {2}server copy: .* holds /m, askYes: false },
+    { name: 'other-version', place: (box) => placeCopy(box, '0.0.1'), verdict: /^FAIL {2}server copy: .* holds 0\.0\.1, the plugin is /m, askYes: true },
+    { name: 'current', missing: true, place: (box) => placeCopy(box, version, { tedious: '1.0.0' }), verdict: /^FAIL {2}server copy: tedious not installed in /m, askYes: true },
+  ];
+  for (const { name, missing, place, verdict, askYes } of cases) {
+    it(`says ${name}${missing ? ' with a dependency missing' : ''} and ${askYes ? 'names' : 'does not ask for'} --yes`, async () => {
+      const box = sandbox();
+      place(box);
+      const before = [treeDigest(box.dirs.data), treeDigest(box.dirs.claude)];
+      const init = await box.run('init');
+      assert.equal(init.status, 0, init.stderr);
+      assert.match(init.stdout, verdict);
+      assert.doesNotMatch(init.stdout, /^Not installed: rerun with --yes/m);
+      assert.equal(/rerun with --yes to install/i.test(init.stdout), askYes, init.stdout);
+      const status = await box.run('status');
+      const line = status.stdout.split('\n').map((text) => JSON.parse(text)).find(({ kind }) => kind === 'server-copy');
+      assert.equal(line.state, name);
+      assert.deepEqual([treeDigest(box.dirs.data), treeDigest(box.dirs.claude)], before);
+      assert.equal(box.calls.resolveClaude + box.calls.registerServer.length, 0);
+    });
+  }
+});
+
 describe('an unresolved pending audit record fails check until resolve-pending closes it (S98 (6))', () => {
   it('lists it, appends exactly one resolution line, and leaves earlier lines byte-identical', async () => {
     const auditDir = freshDir('audit');
