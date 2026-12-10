@@ -1,4 +1,4 @@
-// test-scope: .github/actions/report-lane-otel/action.yml .github/actions/report-lane-otel/extract.mjs .github/workflows/upstream-apply-changelog.yml .github/workflows/post-merge-test-mutation-leg.yml .github/workflows/maintenance-tidy-code-upkeep.yml .github/workflows/maintenance-scan-architecture-find-leg.yml .github/workflows/maintenance-measure-skill-edit.yml
+// test-scope: .github/actions/report-lane-otel/action.yml .github/actions/report-lane-otel/extract.mjs .github/workflows/upstream-apply-changelog.yml .github/workflows/post-merge-test-mutation-leg.yml .github/workflows/maintenance-tidy-code-upkeep.yml .github/workflows/maintenance-scan-architecture-find-leg.yml .github/workflows/maintenance-measure-skill-edit.yml plugins/session-flow/skills/running-retro/scripts/fixtures/claude-p-result.json plugins/source-control/scripts/fixtures/worktree-review-lane/judge-result-release.json plugins/evals/skills/plugin-eval/scripts/fixtures/run-validity/traces/IF6xuu.jsonl
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -12,27 +12,28 @@ import { extractTelemetryMeta } from "./extract.mjs";
 const SCRIPT = fileURLToPath(new URL("./extract.mjs", import.meta.url));
 const ACTION = readFileSync(new URL("./action.yml", import.meta.url), "utf8");
 const WORKFLOWS_DIR = new URL("../../workflows/", import.meta.url);
+const REPO_ROOT = new URL("../../../", import.meta.url);
+const CAPTURED_CLAUDE_RESULT = JSON.parse(
+  readFileSync(new URL("plugins/session-flow/skills/running-retro/scripts/fixtures/claude-p-result.json", REPO_ROOT), "utf8"),
+);
+const CAPTURED_JUDGE_RESULT = JSON.parse(
+  readFileSync(new URL("plugins/source-control/scripts/fixtures/worktree-review-lane/judge-result-release.json", REPO_ROOT), "utf8"),
+);
+const CAPTURED_EVAL_TRACE = fileURLToPath(
+  new URL("plugins/evals/skills/plugin-eval/scripts/fixtures/run-validity/traces/IF6xuu.jsonl", REPO_ROOT),
+);
 
-test("extracts turns, models, stop-reason, credential name, and factory-otel artifact slug from execution file", () => {
+test("extracts turns, models, stop-reason, credential name, and factory-otel artifact slug from captured Claude execution fixtures", () => {
   const work = mkdtempSync(join(tmpdir(), "report-lane-otel-"));
   try {
+    const combinedResult = structuredClone(CAPTURED_CLAUDE_RESULT);
+    combinedResult.modelUsage = {
+      ...CAPTURED_CLAUDE_RESULT.modelUsage,
+      ...CAPTURED_JUDGE_RESULT.modelUsage,
+    };
     const execFile = join(work, "execution.json");
-    writeFileSync(
-      execFile,
-      JSON.stringify([
-        { type: "system", subtype: "init", model: "claude-sonnet-5-5" },
-        { type: "assistant", message: { stop_reason: "end_turn" } },
-        {
-          type: "result",
-          subtype: "success",
-          num_turns: 14,
-          modelUsage: {
-            "claude-sonnet-5-5": { inputTokens: 1000, outputTokens: 200 },
-            "claude-opus-5-5": { inputTokens: 500, outputTokens: 100 },
-          },
-        },
-      ]),
-    );
+    writeFileSync(execFile, JSON.stringify([combinedResult]));
+
     const outFile = join(work, "github-output");
     writeFileSync(outFile, "");
     const run = spawnSync(process.execPath, [SCRIPT], {
@@ -68,11 +69,23 @@ test("extracts turns, models, stop-reason, credential name, and factory-otel art
       "fallback-reason": "credit-stop",
       "stop-reason": "end_turn",
       credential: "AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN",
-      turns: "14",
-      models: "claude-sonnet-5-5,claude-opus-5-5",
+      turns: "1",
+      models: "claude-haiku-5-5,claude-opus-5-5",
       "artifact-name": "factory-otel-post-merge-test-mutation-generate-subscription-2",
       "file-stem": "post-merge-test-mutation-generate-subscription-2",
     });
+
+    const jsonlMeta = extractTelemetryMeta({
+      EXECUTION_FILE: CAPTURED_EVAL_TRACE,
+      LANE: "maintenance-scan-architecture",
+      JOB_ID: "find-candidates",
+      RUN_ATTEMPT: "1",
+      OUTCOME: "success",
+      CREDENTIAL: "AUTOMATIONS_CLAUDE_API_KEY",
+    });
+    assert.equal(jsonlMeta.turns, "3");
+    assert.equal(jsonlMeta.models, "claude-opus-5-5");
+    assert.equal(jsonlMeta["artifact-name"], "factory-otel-maintenance-scan-architecture-find-candidates-1");
   } finally {
     rmSync(work, { recursive: true, force: true });
   }

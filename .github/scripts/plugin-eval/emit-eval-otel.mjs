@@ -203,16 +203,36 @@ function collectRuns(doc) {
   return allRuns;
 }
 
+function resolveMaxTurns(caps) {
+  const valid = caps.filter((cap) => typeof cap === "number" && Number.isInteger(cap) && cap > 0);
+  if (valid.length === 0) return null;
+  const unique = [...new Set(valid)];
+  return unique.length === 1 ? unique[0] : Math.max(...unique);
+}
+
+function collectCaseMaxTurns(doc) {
+  const caps = [];
+  for (const kase of Array.isArray(doc.cases) ? doc.cases : []) {
+    const cap = nonNegInt(kase?.maxTurns);
+    if (cap !== null && cap > 0) caps.push(cap);
+  }
+  if (caps.length === 0) {
+    const fallback = nonNegInt(doc.suite?.maxTurns ?? doc.maxTurns);
+    if (fallback !== null && fallback > 0) caps.push(fallback);
+  }
+  return caps;
+}
+
 function summarizeResultFile(filePath, usage, modelSet) {
   const doc = readJson(filePath);
   if (!doc || typeof doc !== "object") {
-    return { costUsd: 0, durationMs: 0, turns: null, maxTurns: null, stopReason: "" };
+    return { costUsd: 0, durationMs: 0, turns: null, caseMaxTurns: [], stopReason: "" };
   }
 
   const baseDir = dirname(filePath);
   const docCost = nonNegNumber(doc.costUsd);
   const docDuration = nonNegNumber(doc.durationSeconds);
-  const docMaxTurns = nonNegInt(doc.suite?.maxTurns ?? doc.maxTurns);
+  const caseMaxTurns = collectCaseMaxTurns(doc);
   const docHasUsage = addUsageObj(usage, doc.usage);
   if (typeof doc.suite?.modelOverride === "string" && doc.suite.modelOverride.trim()) {
     modelSet.add(doc.suite.modelOverride.trim());
@@ -241,7 +261,7 @@ function summarizeResultFile(filePath, usage, modelSet) {
     costUsd: docCost !== null ? docCost : runCostSum,
     durationMs: docDuration !== null ? docDuration * 1000 : runDurationMsSum,
     turns: runTurns,
-    maxTurns: docMaxTurns,
+    caseMaxTurns,
     stopReason,
   };
 }
@@ -354,21 +374,21 @@ export function buildEvalTelemetryRecord(env, now = new Date()) {
   let totalCostUsd = 0;
   let totalDurationMs = 0;
   let totalTurns = null;
-  let detectedMaxTurns = null;
+  const collectedMaxTurns = [];
   let detectedStopReason = "";
   for (const filePath of resolveResultPaths(env)) {
     const summary = summarizeResultFile(filePath, usage, modelSet);
     totalCostUsd += summary.costUsd;
     totalDurationMs += summary.durationMs;
     if (summary.turns !== null) totalTurns = (totalTurns ?? 0) + summary.turns;
-    if (detectedMaxTurns === null && summary.maxTurns !== null) detectedMaxTurns = summary.maxTurns;
+    collectedMaxTurns.push(...summary.caseMaxTurns);
     if (summary.stopReason && (!detectedStopReason || summary.stopReason !== "end_turn")) {
       detectedStopReason = summary.stopReason;
     }
   }
 
   const failureClass = sanitizeClosedToken(env.FAILURE_CLASS);
-  const maxTurns = parseOptionalInt(env.MAX_TURNS) ?? detectedMaxTurns;
+  const maxTurns = parseOptionalInt(env.MAX_TURNS) ?? resolveMaxTurns(collectedMaxTurns);
   const handoff = parseOptionalBool(env.HANDOFF);
   const handoffReason = sanitizeClosedToken(env.HANDOFF_REASON);
   const fallbackReason = sanitizeClosedToken(env.FALLBACK_REASON);
