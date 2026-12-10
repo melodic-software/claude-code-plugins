@@ -349,17 +349,17 @@ jobs:
           echo "$line" >>"$GITHUB_STEP_SUMMARY"
 
       - name: Record the leg
-        if: always() && steps.run.outcome != 'skipped'
+        if: always() && !cancelled() && steps.run.outcome != 'skipped'
         continue-on-error: true
-        uses: melodic-software/ci-workflows/.github/actions/report-lane-outcome@main
+        uses: ./.lane-trusted/.github/actions/report-lane-otel # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           outcome: ${{ steps.run.outcome }}
           execution-file: ${{ steps.run.outputs.execution-file }}
           log-file: ${{ steps.run.outputs.log-file }}
           lane: maintenance-tidy-code-upkeep
-          lane-id: maintenance-tidy-code-upkeep
           credential: ${{ steps.run.outputs.credential }}
           handoff: ${{ steps.run.outputs.handoff }}
+          handoff-reason: ${{ steps.run.outputs.handoff-reason }}
           known-failure-class: ${{ steps.run.outputs.lane-class }}
           max-turns: ${{ steps.models.outputs.max-turns }}
           fallback-reason: ""
@@ -601,17 +601,17 @@ jobs:
           echo "$line" >>"$GITHUB_STEP_SUMMARY"
 
       - name: Record the leg
-        if: always() && steps.run.outcome != 'skipped'
+        if: always() && !cancelled() && steps.run.outcome != 'skipped'
         continue-on-error: true
-        uses: melodic-software/ci-workflows/.github/actions/report-lane-outcome@main
+        uses: ./.lane-trusted/.github/actions/report-lane-otel # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           outcome: ${{ steps.run.outcome }}
           execution-file: ${{ steps.run.outputs.execution-file }}
           log-file: ${{ steps.run.outputs.log-file }}
           lane: maintenance-tidy-code-upkeep
-          lane-id: maintenance-tidy-code-upkeep
           credential: ${{ steps.run.outputs.credential }}
           handoff: ${{ steps.run.outputs.handoff }}
+          handoff-reason: ${{ steps.run.outputs.handoff-reason }}
           known-failure-class: ${{ steps.run.outputs.lane-class }}
           max-turns: ${{ steps.models.outputs.max-turns }}
           fallback-reason: ${{ steps.credential.outputs.fallback-reason }}
@@ -837,17 +837,17 @@ jobs:
           job-id: ${{ github.job }}
 
       - name: Record the leg
-        if: always() && steps.run.outcome != 'skipped'
+        if: always() && !cancelled() && steps.run.outcome != 'skipped'
         continue-on-error: true
-        uses: melodic-software/ci-workflows/.github/actions/report-lane-outcome@main
+        uses: ./.lane-trusted/.github/actions/report-lane-otel # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           outcome: ${{ steps.run.outcome }}
           execution-file: ${{ steps.run.outputs.execution-file }}
           log-file: ${{ steps.run.outputs.log-file }}
           lane: maintenance-tidy-code-upkeep
-          lane-id: maintenance-tidy-code-upkeep
           credential: ${{ steps.run.outputs.credential }}
           handoff: ${{ steps.run.outputs.handoff }}
+          handoff-reason: ${{ steps.run.outputs.handoff-reason }}
           known-failure-class: ${{ steps.run.outputs.lane-class }}
           max-turns: ${{ steps.models.outputs.max-turns }}
           fallback-reason: ${{ steps.credential.outputs.fallback-reason }}

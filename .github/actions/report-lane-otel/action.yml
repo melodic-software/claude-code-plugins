@@ -1,0 +1,47 @@
+name: Report Lane Outcome and Emit OTel
+description: Report a Claude lane leg outcome and publish correlated factory-otel telemetry.
+inputs:
+  outcome: { description: Leg step outcome, required: true }
+  execution-file: { description: Claude execution transcript path }
+  log-file: { description: Credential-scanned leg JSONL log path }
+  lane: { description: Human-readable lane name, required: true }
+  lane-id: { description: Stable machine lane identifier; defaults to lane }
+  leg-id: { description: Unique leg identifier; defaults to github.job }
+  credential: { description: Credential secret name, never its value }
+  handoff: { description: Whether the leg requested credential handoff }
+  handoff-reason: { description: Closed handoff reason token }
+  known-failure-class: { description: Caller-decided failure class }
+  max-turns: { description: Leg turn cap }
+  turns: { description: Optional turn count override }
+  models: { description: Optional comma-separated model identifiers }
+  fallback-reason: { description: Closed fallback reason token }
+runs:
+  using: composite
+  steps:
+    - name: Report lane outcome
+      id: report
+      continue-on-error: true
+      uses: melodic-software/ci-workflows/.github/actions/report-lane-outcome@main
+      with:
+        outcome: ${{ inputs.outcome }}
+        execution-file: ${{ inputs.execution-file }}
+        log-file: ${{ inputs.log-file }}
+        lane: ${{ inputs.lane }}
+        lane-id: ${{ inputs.lane-id || inputs.lane }}
+        credential: ${{ inputs.credential }}
+        handoff: ${{ inputs.handoff }}
+        known-failure-class: ${{ inputs.known-failure-class }}
+        max-turns: ${{ inputs.max-turns }}
+        fallback-reason: ${{ inputs.fallback-reason }}
+    - name: Extract OTel telemetry metadata
+      id: meta
+      if: always() && !cancelled()
+      continue-on-error: true
+      shell: bash
+      env: { EXECUTION_FILE: "${{ inputs.execution-file }}", RECORD_JSON: "${{ steps.report.outputs.record }}", LANE: "${{ inputs.lane }}", LANE_ID: "${{ inputs.lane-id }}", LEG_ID: "${{ inputs.leg-id }}", JOB_ID: "${{ github.job }}", RUN_ATTEMPT: "${{ github.run_attempt }}", OUTCOME: "${{ inputs.outcome }}", FAILURE_CLASS: "${{ steps.report.outputs.failure-class }}", KNOWN_FAILURE_CLASS: "${{ inputs.known-failure-class }}", FALLBACK_REASON: "${{ inputs.fallback-reason }}", REPORT_FALLBACK_REASON: "${{ steps.report.outputs.fallback-reason }}", STOP_REASON: "${{ steps.report.outputs.stop-reason }}", CREDENTIAL: "${{ inputs.credential }}", TURNS_INPUT: "${{ inputs.turns }}", MODELS_INPUT: "${{ inputs.models }}" }
+      run: node "$GITHUB_ACTION_PATH/extract.mjs"
+    - name: Publish leg trace telemetry
+      if: always() && !cancelled() && steps.meta.outputs.artifact-name != ''
+      continue-on-error: true
+      uses: melodic-software/ci-workflows/.github/actions/publish-stage-telemetry@main
+      with: { pipeline-name: agent-leg, task-name: "${{ steps.meta.outputs.lane-id }}", stage: agent-leg, lane: "${{ steps.meta.outputs.lane-id }}", leg-id: "${{ steps.meta.outputs.leg-id }}", task-result: "${{ steps.meta.outputs.task-result }}", failure-class: "${{ steps.meta.outputs.failure-class }}", handoff: "${{ inputs.handoff }}", handoff-reason: "${{ inputs.handoff-reason }}", fallback-reason: "${{ steps.meta.outputs.fallback-reason }}", stop-reason: "${{ steps.meta.outputs.stop-reason }}", credential: "${{ steps.meta.outputs.credential }}", models: "${{ steps.meta.outputs.models }}", turns: "${{ steps.meta.outputs.turns }}", max-turns: "${{ inputs.max-turns }}", duration-ms: "${{ steps.report.outputs.duration-ms }}", input-tokens: "${{ steps.report.outputs.input-tokens }}", output-tokens: "${{ steps.report.outputs.output-tokens }}", cache-read-tokens: "${{ steps.report.outputs.cache-read-tokens }}", cache-creation-tokens: "${{ steps.report.outputs.cache-creation-tokens }}", cost-usd: "${{ steps.report.outputs.cost-usd }}", artifact-name: "${{ steps.meta.outputs.artifact-name }}", file-stem: "${{ steps.meta.outputs.file-stem }}", include-rollup: "true", retention-days: "7" }

@@ -454,17 +454,17 @@ jobs:
           retention-days: 1
 
       - name: Record the key leg
-        if: always() && steps.run-key.outcome != 'skipped' && steps.run-key.outcome != ''
+        if: always() && !cancelled() && steps.run-key.outcome != 'skipped' && steps.run-key.outcome != ''
         continue-on-error: true
-        uses: melodic-software/ci-workflows/.github/actions/report-lane-outcome@main
+        uses: ./.base/.github/actions/report-lane-otel # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           outcome: ${{ steps.run-key.outcome }}
           execution-file: ${{ steps.run-key.outputs.execution-file }}
           log-file: ${{ steps.run-key.outputs.log-file }}
           lane: maintenance-measure-skill-edit
-          lane-id: maintenance-measure-skill-edit
           credential: ${{ steps.run-key.outputs.credential }}
           handoff: ${{ steps.run-key.outputs.handoff }}
+          handoff-reason: ${{ steps.run-key.outputs.handoff-reason }}
           known-failure-class: ${{ steps.run-key.outputs.lane-class }}
           max-turns: ${{ steps.models.outputs.max-turns }}
           fallback-reason: ""
