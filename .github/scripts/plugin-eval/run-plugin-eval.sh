@@ -13,6 +13,7 @@ TAGS="${TAGS:-}"
 CASE="${CASE:-}"
 CASES="${CASES:-}"
 REAL_SERVERS="${REAL_SERVERS:-}"
+ABLATION="${ABLATION:-}"
 SUITES="${SUITES:-}"
 OUT="${OUT:-}"
 
@@ -55,6 +56,14 @@ args=(
   --max-cost-usd "$MAX_COST"
   --keep-temp
 )
+ablation="${ABLATION:-none}"
+case "$ablation" in
+  none | with-without) args+=(--ablation "$ablation") ;;
+  *)
+    echo "::error::ablation must be none or with-without"
+    exit 1
+    ;;
+esac
 if [[ "$DISPATCH" == true ]]; then
   if ! [[ $RUNS =~ ^[1-9][0-9]*$ ]]; then
     echo "::error::runs must be a positive integer"

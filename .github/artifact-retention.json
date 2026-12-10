@@ -110,6 +110,14 @@
       "reason": "Manual inspection only; no workflow reads it after the run. A person reads a dispatched eval's results soon after starting it, and 3 days covers a weekend.",
       "scan": "upload"
     },
+    "factory-otel-evals-*": {
+      "retention-days": 7,
+      "readers": [
+        ".github/workflows/pr-run-plugin-evals-leg.yml factory-monitor collects factory-otel-* artifacts for eval spend and outcome telemetry across a 7-day window"
+      ],
+      "reason": "Structured lane-outcome JSONL telemetry for plugin eval legs (costUsd, usage, models, credential role/kind, outcome, durationMs); 7 days covers weekly spend rollups and daemon restarts, and scan-upload clears it before upload.",
+      "scan": "upload"
+    },
     "eval-compare-*": {
       "retention-days": 1,
       "readers": [
