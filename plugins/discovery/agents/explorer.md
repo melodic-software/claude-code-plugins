@@ -81,17 +81,8 @@ scope, testing conventions when the scope involves tests. Skip any that do not e
 path. Skipping this is what makes an otherwise-thorough exploration convention-blind, and
 convention-blind findings are how a downstream edit lands against the project's declared direction.
 
-The record for that harness behavior. We rely on a non-fork subagent inheriting none of its
-parent's on-demand instruction surfaces: it receives a path-scoped `.claude/rules/` file, or a
-nested `CLAUDE.md` and the `AGENTS.md` that shim imports, only when it reads a path the surface
-covers, and the glob is matched against the requested path, so even a read that finds no file
-fires it.
-
-- **Pointer**: for that behavior, see our own probe, recorded in pull request
-  [#4157](https://github.com/melodic-software/claude-code-plugins/pull/4157) ("The confirmed
-  harness claim"): run inside a dispatched general-purpose subagent on the harness
-  `claude --version` reports as `2.1.268 (Claude Code)`, it observed the `Contents of <path>:`
-  block appended to `Read` tool results.
+The record for that harness behavior: the parent contract's "A non-fork subagent receives
+path-scoped instructions only on a covered read", under "Harness facts the dispatch design rests on".
 
 ## Preload liveness: the first thing you do
 

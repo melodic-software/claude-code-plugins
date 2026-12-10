@@ -1162,6 +1162,22 @@ assert_present 'parent-contract lists the quoted author-kind allow rule' \
   'reference/parent-contract.md' '"Bash\(\\"<plugin root>/scripts/check-author-kind\.py\\" \*\)",$'
 assert_present 'parent-contract lists the unquoted author-kind allow rule' \
   'reference/parent-contract.md' '"Bash\(<plugin root>/scripts/check-author-kind\.py \*\)",$'
+assert_absent 'no spawn passes model only when a config layer moves the role off its pin' \
+  'moves the [a-z-]+.s role off its pin'
+for skill in explore research trace-intent; do
+  assert_present "$skill SKILL.md passes the routed model and effort on every spawn" \
+    "skills/$skill/SKILL.md" 'routed `model` and `effort`'
+done
+assert_present 'parent contract passes the routed effort on every spawn' \
+  'reference/parent-contract.md' "variant's .effort. as .effort., and its model as .model. unless its .omit_model. is true"
+assert_present 'parent contract cost note links the costs doc' \
+  'reference/parent-contract.md' '\[Manage costs\]\(https://code\.claude\.com/docs/en/costs\)'
+assert_absent_in 'explorer.md names no pull request number' \
+  'agents/explorer.md' '#[0-9]{3,}'
+assert_absent_in 'explorer.md names no harness version' \
+  'agents/explorer.md' '[0-9]+\.[0-9]+\.[0-9]+ \(Claude Code\)'
+assert_present 'parent contract harness facts hold the path-scoped instructions probe' \
+  'reference/parent-contract.md' '^### A non-fork subagent receives path-scoped instructions only on a covered read$'
 for script in check-author-kind.py check-author-kind.test.sh; do
   if [[ -f "$PLUGIN_ROOT/scripts/$script" ]]; then
     pass "$script ships"
