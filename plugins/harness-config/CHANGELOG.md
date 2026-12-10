@@ -5,6 +5,14 @@ All notable changes to the `harness-config` plugin are documented here. Format f
 
 Versions 0.51.8 to 0.51.9 and 0.51.11 to 0.51.14 were reserved by parallel branches and never released.
 
+## [7.3.22] - 2026-12-10
+
+### Fixed
+
+- On Windows (Git Bash), the audit's `server-command` check now also resolves a stdio MCP server's bare `command` through `.cmd`, `.bat` and `.exe` shims on PATH, so a server launched through a shim such as `dnx` (`dnx.cmd`) is no longer reported `command-missing`. Linux and macOS resolution is unchanged.
+
+- `/harness-config:audit-instructions` with `native_suggestions: off` no longer notes in its report or reply that it left out the `/doctor prompt-audit` offer; the off rule is restated where the chat summary is written.
+
 ## [7.3.21] - 2026-12-10
 
 ### Fixed
