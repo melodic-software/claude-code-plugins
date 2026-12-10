@@ -14,9 +14,9 @@ Record for the loop-lane [confirm-then-record pattern](README.md#confirm-then-re
 | `maintenance-file-upstream-drift-issues` | files issues (`file` job only) | concurrency: `maintenance-file-upstream-drift-issues` |
 | `maintenance-file-recurring-issues` | files/edits/closes issues & comments | concurrency: workflow name, `cancel-in-progress: false` |
 | `post-merge-file-demotion-issues` | alert issue or comment | concurrency: per workflow, event and head sha |
-| `post-merge-test-mutation` | one PR comment on surviving/uncovered mutants (`report` job) | concurrency: `post-merge-test-mutation-<head sha>`, `cancel-in-progress: false`; [details](posting-lanes-details.md#post-merge-and-release) |
+| `post-merge-test-mutation` | one PR comment on surviving/uncovered mutants (`report` job) | concurrency: `post-merge-test-mutation`, `cancel-in-progress: false`; [details](posting-lanes-details.md#post-merge-and-release) |
 | `release-publish-plugins` | release commit/branch/PR, auto-merge | concurrency: `release-plugins`; [details](posting-lanes-details.md#post-merge-and-release) |
-| `pr-run-plugin-evals`, `maintenance-check-links-online` (standards-synced), `maintenance-audit-test-selection`, `factory-pr-pipeline-review-signal`, `post-merge-detect-silent-revert`, `post-merge-select-mutation-range`, `pr-test-platforms` | none (read-only token) | not a posting lane |
+| `pr-run-plugin-evals`, `maintenance-check-links-online` (standards-synced), `maintenance-audit-test-selection`, `factory-pr-pipeline-review-signal`, `post-merge-detect-silent-revert`, `pr-test-platforms` | none (read-only token) | not a posting lane |
 
 ## Local loop lanes
 
