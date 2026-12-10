@@ -368,7 +368,7 @@ omits it is denied. The engine itself never reads `CLAUDE_PLUGIN_DATA` for gener
 state: only the `--data-root` the guard validated may place it.
 
 **Handing the values over up front.** A plugin `UserPromptExpansion` hook matching
-`disk-hygiene:clean$` runs `engine_context.py` through the same launcher, with the same
+`^/?disk-hygiene:clean$` runs `engine_context.py` through the same launcher, with the same
 `--plugin-root` argument, when the command expands. It prints the guard's interpreter, engine
 path and `resolve_authorized_data_root()` result as `additionalContext`, so the skill needs no
 denied call to learn them, and the guard's denials need not repeat them. It grants nothing: the guard still judges every call, and a hook that fails prints
@@ -378,7 +378,7 @@ belt share the same three channels, so a `--plugin-dir` session with no marketpl
 reports `data_root: none` on both sides. **Pointer:** when checking which invocations fire the
 event, what its matcher reads, and where `additionalContext` goes, fetch
 [UserPromptExpansion](https://code.claude.com/docs/en/hooks#userpromptexpansion) live.
-Whether `command_name` carries the leading `/` was not observed, so the matcher admits both.
+Whether `command_name` carries the leading `/` was not observed, so the matcher admits both; it is anchored at both ends so no longer command name ending in `disk-hygiene:clean` fires it.
 
 The hook is the chosen primary delivery path for both values. The one denied bare-python probe in
 the no-hook path is an accepted residual: the probe cannot supply `hook_python` to itself.
