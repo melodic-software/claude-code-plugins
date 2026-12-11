@@ -272,7 +272,7 @@ def test_permission_denials_reads_a_stream_json_result_record():
         ("", "", []),
     ],
 )
-def test_command_shape(command, shape, flags):
+def test_command_shape(command: str, shape: str, flags: list[str]):
     assert friction_scan.command_shape(command) == (shape, flags)
 
 
@@ -485,12 +485,73 @@ def reply_after(text: str) -> list[str]:
         "All green; nothing waiting on you right now.",
     ],
 )
-def test_a_reply_saying_nothing_is_waiting_on_you_is_not_a_handoff(text):
+def test_a_reply_saying_nothing_is_waiting_on_you_is_not_a_handoff(text: str):
     assert reply_after(text) == []
 
 
-def test_a_reply_saying_a_step_is_waiting_on_you_is_a_handoff():
-    assert reply_after("The approval step is waiting on you.") == ["handoff"]
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Nothing else is waiting on you.",
+        "Nothing new is waiting on you.",
+        "Nothing needs your action.",
+        "Nothing else needs your review.",
+    ],
+)
+def test_a_negated_waiting_or_needs_your_phrase_is_not_a_handoff(text: str):
+    assert reply_after(text) == []
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["The approval step is waiting on you.", "Still waiting on you:\n- merge PR 7"],
+)
+def test_a_reply_saying_a_step_is_waiting_on_you_is_a_handoff(text: str):
+    assert reply_after(text) == ["handoff"]
+
+
+@pytest.mark.parametrize(
+    ("text", "kinds"),
+    [
+        ("OK so which ones am I launching in order?", []),
+        ("go with your recommendation", ["approve-reply"]),
+        ("ok", ["approve-reply"]),
+    ],
+)
+def test_a_typed_turn_is_an_approve_reply_only_when_short_and_not_a_question(
+    text: str, kinds: list[str]
+):
+    scan = friction_scan.FrictionScan("/w/repo")
+    scan.start_file("main", None)
+    scan.typed_turn(text, None, correction=False)
+    assert [e["kind"] for e in scan.events] == kinds
+
+
+def interrupt_record() -> dict[str, object]:
+    return {
+        "type": "user",
+        "message": {"role": "user", "content": "[Request interrupted by user]"},
+    }
+
+
+def test_a_subagent_side_interrupt_records_a_subagent_stop():
+    scan = friction_scan.FrictionScan("/w/repo")
+    scan.start_file("main", None)
+    scan.add(interrupt_record())
+    scan.start_file("sub", "a")
+    scan.add(interrupt_record())
+    assert [(e["side"], e["kind"]) for e in scan.events] == [
+        ("main", "interrupt"),
+        ("sub", "subagent-stop"),
+    ]
+
+
+def test_an_agents_killed_system_record_records_an_interrupt():
+    scan = friction_scan.FrictionScan("/w/repo")
+    scan.start_file("main", None)
+    scan.add({"type": "system", "subtype": "agents_killed"})
+    scan.add({"type": "system", "subtype": "other"})
+    assert [e["kind"] for e in scan.events] == ["interrupt"]
 
 
 def test_next_tool_is_read_per_file_and_only_for_hook_denials():
@@ -519,7 +580,9 @@ def test_next_tool_is_read_per_file_and_only_for_hook_denials():
         {"decision": "reject", "source": "config", "reasonType": "rule"},
     ],
 )
-def test_a_repeated_tool_result_record_is_one_event_and_counts_as_a_duplicate(decision):
+def test_a_repeated_tool_result_record_is_one_event_and_counts_as_a_duplicate(
+    decision: dict[str, str],
+):
     scan = friction_scan.FrictionScan("/w/repo")
     scan.start_file("main", None)
     scan.add(call("t1", "Bash", command="git push"))
@@ -589,9 +652,18 @@ def test_a_result_denial_after_its_tool_result_denial_counts_as_a_duplicate():
         ("Monitor", "while true; do gh pr view 7 --json state; sleep 30; done", 1),
         ("Bash", "sleep 60; gh pr view 7 --json state", 1),
         ("Bash", "gh pr view 7 --json state", 0),
+        ("Bash", "ls | while read p; do echo $p; done", 0),
+        ("Bash", "while IFS=' ' read -r a; do :; done", 0),
+        (
+            "Bash",
+            "x | while read -r a; do :; done; while true; do gh pr view 7; sleep 5; done",
+            1,
+        ),
     ],
 )
-def test_polling_calls_counts_poll_loops_not_event_waits(name, command, polling):
+def test_polling_calls_counts_poll_loops_not_event_waits(
+    name: str, command: str, polling: int
+):
     scan = friction_scan.FrictionScan("/w/repo")
     scan.start_file("main", None)
     scan.add(call("t1", name, command=command))
@@ -641,7 +713,7 @@ CONFLICT_TEXT = "Auto-merging a.py\nCONFLICT (content): Merge conflict in a.py\n
     ],
 )
 def test_merge_conflicts_counts_only_git_commands_that_can_conflict(
-    name, tool_input, conflicts
+    name: str, tool_input: dict[str, str], conflicts: int
 ):
     scan = friction_scan.FrictionScan("/w/repo")
     scan.start_file("main", None)
@@ -664,7 +736,7 @@ def test_merge_conflicts_counts_only_git_commands_that_can_conflict(
 
 
 @pytest.mark.parametrize("group", [" --git-dir -P", ' -C "a"', " -C 'a'"])
-def test_conflict_command_match_stays_linear_on_long_option_runs(group):
+def test_conflict_command_match_stays_linear_on_long_option_runs(group: str):
     command = "git" + group * 40 + " status"
     start = time.perf_counter()
     assert friction_scan.CONFLICT_COMMAND_RE.search(command) is None
@@ -682,7 +754,9 @@ def test_conflict_command_match_stays_linear_on_long_option_runs(group):
         ({"decision": "accept", "source": "user_temporary", "reasonType": "rule"}, []),
     ],
 )
-def test_an_allow_rule_match_is_not_an_approved_prompt(decision, kinds):
+def test_an_allow_rule_match_is_not_an_approved_prompt(
+    decision: dict[str, str], kinds: list[str]
+):
     scan = friction_scan.FrictionScan("/w/repo")
     scan.start_file("sub", "a")
     scan.add(
