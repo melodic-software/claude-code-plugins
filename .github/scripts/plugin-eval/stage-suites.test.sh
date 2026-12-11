@@ -46,6 +46,17 @@ else
   fail "calibrate cases: rc=$rc generated=$generated out='$out' output='$(cat "$TMP_ROOT/output")'"
 fi
 
+printf 'claude-opus-5-5\n' >"$WORK/plugins/demo/evals/judge-model"
+rm -rf "$TMP_ROOT/calibrate"
+out="$(stage env CALIBRATE=true CASE="" CASES="" TAGS="")"
+rc=$?
+if [[ $rc -eq 0 ]] && [[ "$(cat "$TMP_ROOT/calibrate/demo/evals/judge-model" 2>/dev/null)" == claude-opus-5-5 ]]; then
+  ok "calibrate mode carries the suite's judge-model file into the generated suite"
+else
+  fail "calibrate judge-model: rc=$rc out='$out'"
+fi
+rm -f "$WORK/plugins/demo/evals/judge-model"
+
 out="$(stage env CALIBRATE=true CASE="no-such-case" TAGS="")"
 rc=$?
 if [[ $rc -ne 0 && "$out" == *"::error::calibrate-judge.py build wrote no calibration suite for plugins/demo"* ]] &&

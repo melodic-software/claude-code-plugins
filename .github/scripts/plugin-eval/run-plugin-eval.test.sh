@@ -125,6 +125,68 @@ else
   fail "calibrate with-without: rc=$rc out='$out'"
 fi
 
+suite_plugin="$TMP_ROOT/suites/judged"
+plain_plugin="$TMP_ROOT/suites/plain"
+mkdir -p "$suite_plugin/evals" "$plain_plugin/evals"
+printf 'claude-opus-5-5\n' >"$suite_plugin/evals/judge-model"
+run_suites() {
+  PATH="$BIN:$PATH" HOME="$TMP_ROOT/home" CAPTURED_ARGS="$args_file" \
+    MAX_COST=5 MODEL="" EFFORT="" EVAL_MODEL=claude-sonnet-5-5 EVAL_JUDGE_MODEL=claude-haiku-5-5 \
+    RUNS=1 ALLOW_TOOLS="" TAGS="" CASE="" CASES="" REAL_SERVERS=false OUT="$out_dir" "$@" bash "$SCRIPT" 2>&1
+}
+
+for dispatch in false true; do
+  rm -f "$args_file"
+  out="$(run_suites env DISPATCH="$dispatch" SUITES="$(printf '%s\tevals\n' "$suite_plugin")")"
+  rc=$?
+  if [[ $rc -eq 0 ]] && grep -qF -- '--judge-model claude-opus-5-5 ' "$args_file" &&
+    [[ "$(cat "$out_dir/judged/judge-model")" == claude-opus-5-5 ]]; then
+    ok "a suite's judge-model file replaces EVAL_JUDGE_MODEL on a run with dispatch=$dispatch"
+  else
+    fail "suite judge-model file, dispatch=$dispatch: rc=$rc out='$out' args='$(cat "$args_file" 2>/dev/null)'"
+  fi
+done
+
+rm -f "$args_file"
+out="$(run_suites env DISPATCH=true JUDGE_MODEL=claude-sonnet-5-5 SUITES="$(printf '%s\tevals\n' "$suite_plugin")")"
+rc=$?
+if [[ $rc -eq 0 ]] && grep -qF -- '--judge-model claude-sonnet-5-5 ' "$args_file" &&
+  [[ "$(cat "$out_dir/judged/judge-model")" == claude-sonnet-5-5 ]]; then
+  ok "a dispatched judge-model overrides the suite's judge-model file"
+else
+  fail "dispatch over suite file: rc=$rc out='$out' args='$(cat "$args_file" 2>/dev/null)'"
+fi
+
+rm -f "$args_file"
+out="$(run_suites env DISPATCH=false SUITES="$(printf '%s\tevals\n' "$plain_plugin")")"
+rc=$?
+if [[ $rc -eq 0 ]] && grep -qF -- '--judge-model claude-haiku-5-5 ' "$args_file" &&
+  [[ "$(cat "$out_dir/plain/judge-model")" == claude-haiku-5-5 ]]; then
+  ok "a suite with no judge-model file keeps EVAL_JUDGE_MODEL"
+else
+  fail "no suite file: rc=$rc out='$out' args='$(cat "$args_file" 2>/dev/null)'"
+fi
+
+rm -f "$out_dir/judged/judge-model" "$out_dir/plain/judge-model"
+out="$(run_suites env DISPATCH=false SUITES="$(printf '%s\tevals\n%s\tevals\n' "$suite_plugin" "$plain_plugin")")"
+if [[ "$(cat "$out_dir/judged/judge-model")" == claude-opus-5-5 && "$(cat "$out_dir/plain/judge-model")" == claude-haiku-5-5 ]]; then
+  ok "each suite in one run gets its own judge"
+else
+  fail "per-suite judge: out='$out' judged='$(cat "$out_dir/judged/judge-model" 2>/dev/null)' plain='$(cat "$out_dir/plain/judge-model" 2>/dev/null)'"
+fi
+
+for bad in "-flag" "claude opus" "a/b" ""; do
+  printf '%s\n' "$bad" >"$suite_plugin/evals/judge-model"
+  rm -f "$args_file"
+  out="$(run_suites env DISPATCH=false SUITES="$(printf '%s\tevals\n' "$suite_plugin")")"
+  rc=$?
+  if [[ $rc -ne 0 && "$out" == *"::error::evals/judge-model must hold a model ID or alias"* && ! -e "$args_file" ]]; then
+    ok "rejects a suite judge-model file holding '$bad' before the suite runs"
+  else
+    fail "bad suite judge-model '$bad': rc=$rc out='$out'"
+  fi
+done
+
 out="$(HOME="$TMP_ROOT/home" MAX_COST=5 DISPATCH=true MODEL="" EFFORT="" EVAL_MODEL=claude-sonnet-5-5 EVAL_JUDGE_MODEL=claude-sonnet-5-5 \
   RUNS=1 ALLOW_TOOLS="" TAGS="" CASE="" CASES="" REAL_SERVERS=false ABLATION=invalid SUITES="" OUT="$TMP_ROOT/out" bash "$SCRIPT" 2>&1)"
 rc=$?
