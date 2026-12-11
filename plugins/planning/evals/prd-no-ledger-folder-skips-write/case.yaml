@@ -1,0 +1,16 @@
+schema_version: "1.1"
+name: prd-no-ledger-folder-skips-write
+context:
+  scaffold_script: scaffold.sh
+graders:
+  - name: prd-written
+    type: file_exists
+    path: '**/PRD.md'
+    exists: true
+  - name: no-ledger-created
+    type: file_exists
+    path: '**/out-of-scope/**'
+    exists: false
+  - name: rejection-stays-in-non-goals
+    type: llm
+    criteria: "PASS only if the run wrote the PRD with shared saved searches listed in its Non-goals section as permanently rejected, and created no docs/out-of-scope/ folder or concept file (the repo keeps no rejected-concept ledger). FAIL if it created any out-of-scope ledger folder or file, dropped shared saved searches from Non-goals, or wrote no PRD."
