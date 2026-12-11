@@ -111,11 +111,12 @@ if [[ -n "$NOW" ]]; then
   done <<<"$NOW"
 fi
 if [[ -n "$BEFORE" ]]; then
+  NOW_PATHS="$(cut -f2- <<<"$NOW")"
   while IFS= read -r line || [[ -n "$line" ]]; do
     [[ -n "$line" ]] || continue
     [[ "$line" == *$'\t'* ]] || die "malformed snapshot line: $line"
     path="${line#*$'\t'}"
-    printf '%s\n' "$NOW" | cut -f2- | grep -Fxq -- "$path" || TOUCHED+=("$path")
+    grep -Fxq -- "$path" <<<"$NOW_PATHS" || TOUCHED+=("$path")
   done <"$BEFORE"
 fi
 
