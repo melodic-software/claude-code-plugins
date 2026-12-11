@@ -57,7 +57,8 @@ remediation line per FAIL or WARN. Write nothing except the userConfig file abov
   not show that the user set the option.
 - **Layers.** Each layer's `state`. `invalid`, and every entry in a layer's `errors`, is a FAIL
   naming the file and key: the lower layer kept that key. A `routing` key outside the team layer is
-  one of these; routing is team-only. Every entry in a layer's `warnings` is a WARN: the value was
+  one of these, except `routing.deny` in the personal file: it is listed in `config.personal_deny`
+  and only removes routes. Every entry in a layer's `warnings` is a WARN: the value was
   kept, and the note says what to check (such as a routing concern no bundled row has).
 - **Convention home.** When `config.home_error` is set, FAIL quoting it: the convention home did
   not resolve, so the team and personal layers were not read. A `FAIL:` line in it means the
@@ -83,7 +84,8 @@ remediation line per FAIL or WARN. Write nothing except the userConfig file abov
    Also stop when the target layer's `errors` say its file is a symlink or resolves outside the
    project: a write would land outside the checkout.
 2. Settle the key and value. Refuse a key the schema does not have, a value outside its `enum`, and
-   `routing` outside the team layer. `routing` rows are edited by hand; `check` validates them.
+   `routing` outside the team layer, but for `routing.deny` with `--local`. `routing` rows are edited
+   by hand; `check` validates them.
 3. Write one key in the layer's YAML file, nesting a dotted key one level per segment as
    `${CLAUDE_PLUGIN_ROOT}/reference/values.md` "Setting a key" says. Create the file when absent
    with `version: 1` first. Change only that key and keep every other key, comment and blank line. Block style only: one

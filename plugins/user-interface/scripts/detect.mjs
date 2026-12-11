@@ -5,7 +5,7 @@ import { homedir, tmpdir } from "node:os";
 import { dirname, extname, isAbsolute, join, relative, resolve as resolvePath, sep } from "node:path";
 import { parseArgs } from "node:util";
 import { fileURLToPath } from "node:url";
-import { resolve } from "./lib/config-cascade.mjs";
+import { readLayers, resolve } from "./lib/config-cascade.mjs";
 import { installed } from "./lib/installed.mjs";
 import { validate } from "./lib/routing-validate.mjs";
 import { parse as parseYaml } from "./lib/yaml-subset.mjs";
@@ -271,6 +271,33 @@ function checkRouting(out, bundledRows) {
   return problems;
 }
 
+/** The personal layer's `routing.deny`, read in place of the cascade's one "routing" error on that
+ * layer, with every other routing key but `version` still team-only. A personal deny only removes
+ * routes, so it can never add, re-rank or re-enable one the team set. */
+function personalDeny(out, home, names) {
+  const local = out.layers.find((l) => l.name === "local");
+  const at = local.error_keys.indexOf("routing");
+  if (at < 0) return [];
+  const routing = { type: "object", additionalProperties: false, properties: { version: { enum: [1] }, rows: {}, disable: {}, deny: { type: "array" } } };
+  const read = readLayers({ plugin: PLUGIN, projectRoot: opts.project, home, schema: { type: "object", properties: { routing } }, teamOnly: ["routing.rows", "routing.disable"], userHome: opts.home });
+  const own = read.layers.find((l) => l.name === "local");
+  local.errors.splice(at, 1);
+  local.error_keys.splice(at, 1);
+  own.errors.forEach((e, i) => {
+    if (!own.error_keys[i]?.startsWith("routing")) return;
+    local.errors.push(relabel(e, names));
+    local.error_keys.push(own.error_keys[i]);
+  });
+  return (own.values["routing.deny"] ?? []).filter((v, i) => {
+    const errors = validate({ type: "string", minLength: 1 }, v, `routing.deny[${i}]`);
+    for (const e of errors) {
+      local.errors.push(`local (${local.path}): ${e}`);
+      local.error_keys.push("routing.deny");
+    }
+    return errors.length === 0;
+  });
+}
+
 function config(bundled) {
   const { home, error, skipped } = conventionHome();
   const user = readUserConfig(opts["user-config"]);
@@ -299,7 +326,8 @@ function config(bundled) {
       }
     }
     const routingProblems = checkRouting(out, bundled);
-    return { resolved: { ...out, home, ...(error && { home_error: error }), ...(skipped && { home_skipped: skipped }) }, routingProblems };
+    const personal_deny = personalDeny(out, seam?.dir ?? home, seam?.names ?? new Map());
+    return { resolved: { ...out, personal_deny, home, ...(error && { home_error: error }), ...(skipped && { home_skipped: skipped }) }, routingProblems };
   } finally {
     if (seam) rmSync(seam.dir, { recursive: true, force: true });
   }
@@ -348,8 +376,7 @@ function applyRouting(bundled, cfg, routingProblems, presence) {
   if (n > 0) {
     notes.push(`${team.path} has ${n} problem${n === 1 ? "" : "s"} (see config.layers); built-in routes are used for any team routing it could not supply, so those overrides and deny entries were not applied. Run /user-interface:setup check`);
   }
-  const routing = cfg.values.routing;
-  if (!isMapping(routing)) return { rows: bundled, skipped: [], notes };
+  const routing = isMapping(cfg.values.routing) ? cfg.values.routing : {};
 
   const source = team?.path ?? "the team file";
   const full = rowSchema();
@@ -376,12 +403,17 @@ function applyRouting(bundled, cfg, routingProblems, presence) {
   }
   const disabled = new Set((routing.disable ?? []).map(key));
   const deny = new Set(routing.deny ?? []);
+  const personal = new Set(cfg.personal_deny);
+  const local = cfg.layers.find((l) => l.name === "local")?.path;
   const rows = [];
   const skipped = [];
   for (const r of byKey.values()) {
-    const name = [r.id, r.detect, nameOf(r.detect)].find((n) => deny.has(n));
+    const names = [r.id, r.detect, nameOf(r.detect)];
+    const name = names.find((n) => deny.has(n));
+    const mine = names.find((n) => personal.has(n));
     if (disabled.has(key(r))) skipped.push({ concern: r.concern, id: r.id, by: "disable", source });
     else if (name) skipped.push({ concern: r.concern, id: r.id, by: "deny", name, source });
+    else if (mine) skipped.push({ concern: r.concern, id: r.id, by: "deny", name: mine, source: local });
     else rows.push(r);
   }
   return { rows, skipped, notes };

@@ -109,8 +109,6 @@ Run the steps in order before writing CSS: step 3 needs what steps 1 and 2 found
 ## Always-on rules
 
 Each applies only where the project is silent, and `css.rules.disable` turns one off by its id.
-Provisional: each stays here until the three-arm eval measures it; a rule with no measured gain
-moves to its topic reference.
 
 - `hover`: every `:hover` rule sits inside `@media (hover: hover) and (pointer: fine)`.
 - `logical`: inline and block properties and start and end values, never left, right, top, bottom.

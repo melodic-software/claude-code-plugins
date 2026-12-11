@@ -150,7 +150,7 @@ order. Keys and allowed values are in [`reference/team.schema.json`](reference/t
 | `touch.both_axes_activation` | `tap-to-activate` | `tap-to-activate`, `always-active`: whether a touch element that needs both axes waits for a tap before it takes gestures |
 | `touch.check_width_px`, `.fixed_width_hunt_px` | `375`, `340` | px: the narrow width a page is checked at, and the width above which a fixed width is a finding |
 | `touch.target_desktop_px` | `40` | px, at least `24`: the hit area on a fine-pointer desktop |
-| `routing` | none | route rows, `disable` and `deny`, team layer only |
+| `routing` | none | route rows, `disable` and `deny`, team layer; the personal file may set only `deny` |
 
 The `css` keys are read by `/user-interface:write-css`; its
 [`configuration.md`](skills/write-css/reference/configuration.md) says what each one changes. The
@@ -171,7 +171,11 @@ spacing tokens for controls. How a skill writes any key's value is in
 `routing` is validated and shown by `/user-interface:setup check`, and `/user-interface:design`
 routes from the bundled rows with it applied: a row with a bundled concern and id overrides that
 row key by key, a new row adds a route, and `disable` and `deny` skip routes (a `deny` skip names
-the team file). A team file that cannot be read leaves the bundled routes, with a disclosure.
+the file that denied it). A team file that cannot be read leaves the bundled routes, with a disclosure.
+A personal `routing.deny` in `<home>/user-interface.local.yaml` skips routes for you alone, on top
+of the team's: list a row id or a name its `detect` names, such as `Artifact` to keep pages as local
+files instead of publishing them to claude.ai. It only removes routes; `rows` and `disable` there
+are refused.
 
 **Provenance.** `scripts/detect.mjs --config` prints every resolved value with the layer that
 supplied it, and `/user-interface:setup check` shows them as a table. A `css_*` option counts only once you store a
@@ -190,8 +194,9 @@ Test D).
   records the layers and paths.
 - A design system the project already has outranks every configured value: the plugin's job is to
   keep the project's look.
-- `routing` is accepted only in the team file: a personal layer must not change which tool a whole
-  team's agents use without review.
+- `routing` rows and `disable` are accepted only in the team file: a personal layer must not change
+  which tool a whole team's agents use without review. A personal `routing.deny` only adds to the
+  team's deny, so it removes routes for one user and never adds, re-ranks or re-enables one.
 - `*.disable` lists add up across layers: a personal file cannot quietly re-enable what the team
   turned off.
 - Block-style YAML only: the bundled parser rejects flow mappings (`{`), so a file using them is
