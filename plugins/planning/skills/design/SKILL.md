@@ -427,6 +427,9 @@ For a scope whose row names a typed artifact, read [`${CLAUDE_SKILL_DIR}/referen
   standards, the Brief's quality requirements, generalize-now-or-wait, per-tenant configurability
   as vendor guidance), then recommend from every principle
   [`design-principles.md`](${CLAUDE_PLUGIN_ROOT}/reference/design-principles.md) lists.
+- **Never browse the plugin's own folder.** Open a plugin file only at the path this skill
+  names, with Read. Never list, search or run a shell command on the plugin root, and never read
+  its `evals/`.
 
 ## What this skill does not do
 
