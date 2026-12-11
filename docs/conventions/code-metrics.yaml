@@ -8,6 +8,7 @@ scope:
     - "**/CHANGELOG.md"
     - "plugins/themes/hooks/bedroom/lights.ts"
     - "scripts/shared-copies.txt"
+    - "scripts/cross-plugin-source-registry.txt"
     - "scripts/skill-links.json"
     - "lib/fixtures/bps-corpus.jsonl"
   registries: [scripts/cross-plugin-source-registry.txt]
