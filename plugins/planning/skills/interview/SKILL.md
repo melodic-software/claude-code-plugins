@@ -130,11 +130,11 @@ For `lock`: skip Step 1.5 and Step 2, synthesize directly. If a gap surfaces mid
 
 ### Step 2. Drive the rounds of ready questions
 
-Before the first question, resolve the lane ("Question lanes") once, then read its files, [`context/question-shape.md`](context/question-shape.md) and [`context/routing.md`](context/routing.md) together, as parallel Reads in one message. Pick the ready questions up to the cap, write and ask the round, capture the answers, recompute what is ready; persist each answer as it locks, to the ledger and, in an engineering session other than `scope`, to its PLAN.md Brief section. Read each file at its point, not before:
+Before the first question, resolve the lane ("Question lanes") once, then read its files, [`context/question-shape.md`](context/question-shape.md) and [`context/routing.md`](context/routing.md) together, as parallel Reads. Pick the ready questions up to the cap, write and ask the round, capture the answers, recompute what is ready; persist each answer as it locks, to the ledger and, in an engineering session other than `scope`, to its PLAN.md Brief section. Read each file at its point:
 
 1. Read [`context/domain.md`](context/domain.md) now, before the first question that relies on a domain term.
 2. Read [`context/lookups.md`](context/lookups.md) now, when the first lookup starts.
-3. Read [`context/replies.md`](context/replies.md) now, before handling the first reply, a correction included, or resuming a ledger.
+3. Read [`context/replies.md`](context/replies.md) before the first reply or ledger resume. A correction re-sends just the changed question, `(changed)`.
 4. **Acceptance-criteria capture.** Read [`context/coverage-prompt.md`](context/coverage-prompt.md) and [`context/ears.md`](context/ears.md) now, once the first acceptance criterion is known; `<project-root>` there is `${CLAUDE_PROJECT_DIR}` (unexpanded or empty: unset).
 5. Read [`context/prototype-questions.md`](context/prototype-questions.md) once the bar is a throwaway prototype or the next step builds one, and [`context/term-clash.md`](context/term-clash.md) when a term clashes with one the code or glossary names.
 
