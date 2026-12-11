@@ -2,7 +2,7 @@
 description: "CI code-review lane for a GitHub PR: high-signal correctness and maintainability criteria (excludes security if a dedicated lane exists). If bundled code-review resolves in this session, prefer it for local diff/PR passes. Use when: 'CI code review', 'claude-review lane', '/review:code-review', or a reusable workflow invokes the org command."
 user-invocable: true
 disable-model-invocation: false
-allowed-tools: ["Bash(gh pr diff:*)", "Bash(gh pr view:*)", "Bash(gh pr comment:*)", "Bash(gh pr review:*)", "Read", "Glob", "Grep"]
+allowed-tools: ["Bash(gh pr diff:*)", "Bash(gh pr view:*)", "Read", "Glob", "Grep"]
 metadata:
   workflow-stage: review
   summary: Org CI code-review lane command for a GitHub pull request
@@ -12,9 +12,9 @@ metadata:
 
 Org-owned review logic for the `claude-review` reusable workflow. The lane's
 workflow wrapper supplies `REPO` / `PR NUMBER` /
-`HEAD SHA` and the event-class reporting mechanics (inline-comment MCP on
-`pull_request`, `gh pr review`/`gh pr comment` on `workflow_dispatch`). This
-skill owns **what to look for**; the wrapper owns **how to post**.
+`HEAD SHA` and the reporting mechanics (the inline-comment MCP server it grants,
+and any verdict comment its trusted publish step writes). This skill grants no
+`gh` posting command; it owns **what to look for**; the wrapper owns **how to post**.
 
 ## Boundary, the bundled `code-review` skill
 

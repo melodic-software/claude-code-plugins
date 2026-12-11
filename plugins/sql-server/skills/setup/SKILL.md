@@ -65,7 +65,8 @@ conversation. Two rules hold whatever `--yes` says:
 - **`apply`** `--proposed <file>` (writes nothing): prints the `apply_config` arguments, or that a
   widening change is a hand edit.
 - **`init`**: with no config yet, writes the first one from `--proposed <file>` after
-  confirmation; installs the server copy with `--yes`; then offers the registration. After an
+  confirmation; installs the server copy with `--yes` (without it, prints the copy's `check` row
+  and names `--yes` only when the copy is not current); then offers the registration. After an
   install, tell the person to reconnect running registrations (`/mcp`), since a running server
   loads some files from the new copy.
 - **`add-environment <name> --entry <json>`**, **`edit-environment <name> --entry <json>`**,

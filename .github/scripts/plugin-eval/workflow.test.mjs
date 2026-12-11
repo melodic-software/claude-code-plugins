@@ -627,6 +627,33 @@ test("model and effort dispatch inputs reach both suite legs through env, keep w
   }
 });
 
+test("judge-model and calibrate mode ride the suite legs, and the calibration score lands in the scanned upload", () => {
+  assert.match(text, /\n {6}judge-model:\n(?: {8}[^\n]*\n)*? {8}required: false\n {8}type: string\n {8}default: ""\n/);
+  assert.match(text, /\n {8}options: \[suite, compare, calibrate\]\n/);
+  const wf = workflowText(text);
+  for (const id of ["run-eval", "run-eval-subscription"]) {
+    assert.match(wf.job(id), /\n {6}mode: suite\n/, id);
+    assert.match(wf.job(id), /\n {6}judge-model: \$\{\{ inputs\.judge-model \}\}\n/, id);
+    assert.match(wf.job(id), /\n {6}calibrate: \$\{\{ inputs\.mode == 'calibrate' \}\}\n/, id);
+  }
+  const block = /\nconcurrency:\n {2}group: (.*)\n {2}cancel-in-progress: (.*)\n/.exec(text);
+  const calibrate = { "inputs.mode": "calibrate", "inputs.pr": "", "inputs.target": "plugins/testing", "inputs.cases": "", "inputs.case": "", "inputs.tag": "", "github.run_id": "777" };
+  assert.equal(evaluate(block[1], calibrate), "eval-run-777", "calibrate runs isolate by run_id like suite runs");
+  assert.equal(evaluate(block[2], calibrate), false);
+
+  const leg = workflowText(legText);
+  const gate = "${{ inputs.event-name == 'workflow_dispatch' && inputs.calibrate }}";
+  assert.equal(leg.step("run-eval", "eval").env.JUDGE_MODEL, "${{ inputs.judge-model }}");
+  assert.equal(leg.step("run-eval", "eval").env.CALIBRATE, gate);
+  assert.equal(leg.step("run-eval", "stage").env.CALIBRATE, gate);
+  const score = step("Score the judge calibration");
+  assert.match(score, /inputs\.event-name == 'workflow_dispatch' && inputs\.calibrate && steps\.stage\.outputs\.go == 'true' && steps\.judge\.outputs\.handoff != 'true'\n/);
+  assert.match(score, /OUT: \$\{\{ runner\.temp \}\}\/eval-results\n/);
+  assert.match(score, /\n {8}run: bash \.base\/\.github\/scripts\/plugin-eval\/score-calibration\.sh\n/);
+  assert.ok(legText.indexOf("- name: Run the plugin eval") < legText.indexOf("- name: Score the judge calibration"));
+  assert.ok(legText.indexOf("- name: Score the judge calibration") < legText.indexOf("- name: Scan the upload for credentials"));
+});
+
 test("compare mode cancels superseded PR heads while suite mode isolates parallel runs by run_id", () => {
   const block = /\nconcurrency:\n {2}group: (.*)\n {2}cancel-in-progress: (.*)\n/.exec(text);
   assert.ok(block, "top-level concurrency block");

@@ -17,188 +17,8 @@
 # (size_check.py) measures a copy at its canonical when scripts/shared-copies.txt
 # also lists the pair; this script skips it.
 
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/hook-bash-parse.sh.
-hooks/hook-bash-parse.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-# Cluster line for the duplication audit: the root canonical and the copies.
-lib/hook-bash-parse.sh -> plugins/*/hooks/hook-bash-parse.sh plugins/repo-hygiene/skills/clean/scripts/hook-bash-parse.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/hook-git-parse.sh.
-hooks/hook-git-parse.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-# Cluster line for the duplication audit: the root canonical and the copies.
-lib/hook-git-parse.sh -> plugins/*/hooks/hook-git-parse.sh plugins/repo-hygiene/skills/clean/scripts/hook-git-parse.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/hook-shell-words.sh.
-hooks/hook-shell-words.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-# Cluster line for the duplication audit: the root canonical and the copies.
-lib/hook-shell-words.sh -> plugins/*/hooks/hook-shell-words.sh plugins/repo-hygiene/skills/clean/scripts/hook-shell-words.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/hook-enabled.sh.
-hooks/hook-enabled.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-# Cluster line for the duplication audit: the root canonical and the copies.
-lib/hook-enabled.sh -> plugins/*/hooks/hook-enabled.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/hook-enabled.mjs.
-lib/hook-enabled.mjs
-
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-# Cluster line for the duplication audit: the root canonical and the copies.
-lib/hook-enabled.mjs -> plugins/*/lib/hook-enabled.mjs
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/hook-file-path.sh.
-hooks/hook-file-path.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-# Cluster line for the duplication audit: the root canonical and the copies.
-lib/hook-file-path.sh -> plugins/*/hooks/hook-file-path.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/hook-git.sh.
-hooks/hook-git.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-# Cluster line for the duplication audit: the root canonical and the copies.
-lib/hook-git.sh -> plugins/*/hooks/hook-git.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/hook-json.sh.
-hooks/hook-json.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-# Cluster line for the duplication audit: the root canonical and the copies.
-lib/hook-json.sh -> plugins/*/hooks/hook-json.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/hook-output.sh.
-hooks/hook-output.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-# Cluster line for the duplication audit: the root canonical and the copies.
-lib/hook-output.sh -> plugins/*/hooks/hook-output.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/hook-path.sh.
-hooks/hook-path.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-# Cluster line for the duplication audit: the root canonical and the copies.
-lib/hook-path.sh -> plugins/*/hooks/hook-path.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/hook-stdin.sh.
-hooks/hook-stdin.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-# Cluster line for the duplication audit: the root canonical and the copies.
-lib/hook-stdin.sh -> plugins/*/hooks/hook-stdin.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/hook-telemetry.sh.
-hooks/hook-telemetry.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-# Cluster line for the duplication audit: the root canonical and the copies.
-lib/hook-telemetry.sh -> plugins/*/hooks/hook-telemetry.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-# Cluster line for the duplication audit: the root canonical and the copies.
-lib/rewrite-guard.sh -> plugins/*/hooks/rewrite-guard.sh
-
 # Dedicated check: scripts/validate-plugin-contracts.mjs (lifecycleProtocolCopies)
 reference/artifact-protocol.md
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# docs/contracts/standards/README.md.
-reference/standards-contract.md
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the canonical contract and the copies.
-docs/contracts/standards/README.md -> plugins/*/reference/standards-contract.md
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# docs/contracts/run-reviewed-code/README.md.
-reference/run-reviewed-code.md
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the canonical contract and the copies.
-docs/contracts/run-reviewed-code/README.md -> plugins/*/reference/run-reviewed-code.md
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# docs/contracts/pr-scope-budget/README.md.
-reference/pr-scope-budget.md
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the canonical convention and the copies.
-docs/contracts/pr-scope-budget/README.md -> plugins/*/reference/pr-scope-budget.md
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# docs/contracts/target-scope/README.md.
-reference/target-scope.md
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the canonical contract and the copies.
-docs/contracts/target-scope/README.md -> plugins/*/reference/target-scope.md
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# docs/contracts/ecosystem-resolution/generic-resolution.md.
-reference/ecosystem-resolution.md
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the canonical text and the copies.
-docs/contracts/ecosystem-resolution/generic-resolution.md -> plugins/*/reference/ecosystem-resolution.md
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# docs/contracts/plugin-reconfiguration/README.md.
-reference/plugin-reconfiguration.md
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the canonical contract and the copies.
-docs/contracts/plugin-reconfiguration/README.md -> plugins/*/reference/plugin-reconfiguration.md
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# docs/contracts/detector-findings/README.md.
-reference/detector-findings.md
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the canonical contract and the copies.
-docs/contracts/detector-findings/README.md -> plugins/*/reference/detector-findings.md
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the canonical contract and its one copy.
-docs/contracts/pre-pr-ordering/README.md -> plugins/source-control/reference/pre-pr-ordering.md
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/managed-scope.sh.
-lib/managed-scope.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the root canonical and the copies.
-lib/managed-scope.sh -> plugins/*/lib/managed-scope.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/org-standards.sh.
-scripts/org-standards.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the root canonical and the copies.
-lib/org-standards.sh -> plugins/*/scripts/org-standards.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/state-key.sh.
-lib/state-key.sh
 
 # No dedicated check: accepted. The prerequisite plugins grade one case shape, so
 # they commit the same small samples. Canonical copy: the file under plugins/toolchain/evals/.
@@ -234,10 +54,6 @@ evals/ck-notice-runs-own-report/scaffold.sh
 # No dedicated check. Canonical copy: plugins/speech/evals/.
 evals/ck-notice-runs-own-report/matchers.json
 
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the root canonical and the copies.
-lib/state-key.sh -> plugins/*/lib/state-key.sh
-
 # Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
 # lib/index-regen.sh; today's only copy is plugins/discovery/scripts/. The
 # drift checker only sees a cluster once it spans 2+ plugins (a registered
@@ -245,249 +61,10 @@ lib/state-key.sh -> plugins/*/lib/state-key.sh
 # second plugin consumes it.
 # scripts/index-regen.sh
 
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the root canonical and its copy are one class today, so
-# the line is live even while the path-within-plugin entry above stays out.
-lib/index-regen.sh -> plugins/*/scripts/index-regen.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-# Cluster line for the duplication audit: the root canonical and its copies.
-lib/resolve-convention-pattern.sh -> plugins/*/hooks/resolve-convention-pattern.sh plugins/*/lib/resolve-convention-pattern.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line
-# for the duplication audit: the copies sit at two shapes within a plugin.
-lib/parse-concern-value.sh -> plugins/*/skills/*/scripts/parse-concern-value.sh plugins/*/skills/*/scripts/lib/parse-concern-value.sh plugins/*/lib/parse-concern-value.sh plugins/*/scripts/parse-concern-value.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/parse-concern-value.sh.
-skills/setup/scripts/parse-concern-value.sh
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/parse-concern-value.sh.
-lib/parse-concern-value.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line
-# for the duplication audit: the parser sits beside each reader copy, plus
-# multi-agent's own resolver copy and the guardrails convention resolver's.
-lib/yaml-subset.awk -> plugins/*/skills/*/scripts/yaml-subset.awk plugins/*/skills/*/scripts/lib/yaml-subset.awk plugins/*/lib/yaml-subset.awk plugins/*/scripts/yaml-subset.awk plugins/*/hooks/yaml-subset.awk
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/yaml-subset.awk.
-skills/setup/scripts/yaml-subset.awk
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/yaml-subset.awk.
-lib/yaml-subset.awk
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/yaml-subset.awk.
-scripts/yaml-subset.awk
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/plugin-options.mjs, which harness-ops and plugin-profiles carry at this path.
-lib/plugin-options.mjs
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for
-# the duplication audit: the channel-F settings reader and every copy, the
-# harness-ops, plugin-profiles, plugin-diagnostics and external-agents ones at the path above, the
-# source-control and corrections ones at paths of their own.
-lib/plugin-options.mjs -> plugins/source-control/skills/babysit-loop/scripts/operator-options.mjs plugins/source-control/skills/pull-request/scripts/plugin-options.mjs plugins/corrections/scripts/lib/plugin-options.mjs plugins/harness-ops/lib/plugin-options.mjs plugins/plugin-profiles/lib/plugin-options.mjs plugins/plugin-diagnostics/lib/plugin-options.mjs plugins/external-agents/lib/plugin-options.mjs plugins/debugging/lib/plugin-options.mjs plugins/discovery/lib/plugin-options.mjs plugins/machine-health/lib/plugin-options.mjs plugins/work-items/lib/plugin-options.mjs plugins/formal-verification/lib/plugin-options.mjs plugins/playbooks/lib/plugin-options.mjs plugins/education/lib/plugin-options.mjs plugins/event-storming/lib/plugin-options.mjs plugins/knowledge/lib/plugin-options.mjs plugins/review/lib/plugin-options.mjs plugins/architecture/lib/plugin-options.mjs plugins/planning/lib/plugin-options.mjs
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/enabled-plugin-roots.mjs, which harness-ops and plugin-diagnostics carry at this path.
-lib/enabled-plugin-roots.mjs
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/setup-apply.mjs.
-lib/setup-apply.mjs
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for
-# the duplication audit: the root canonical and its copies.
-lib/setup-apply.mjs -> plugins/*/lib/setup-apply.mjs
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/setup-apply.md, the shared defaults, diff, convention-home offer and
-# verify steps of each setup skill that writes through lib/setup-apply.mjs.
-reference/setup-apply.md
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for
-# the duplication audit: the root canonical and its copies.
-lib/setup-apply.md -> plugins/*/reference/setup-apply.md
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/recommendation-basis.md
-context/recommendation-basis.md
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for
-# the duplication audit: the root canonical and its copies.
-lib/recommendation-basis.md -> plugins/*/context/recommendation-basis.md
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/html-chrome.html, the rendered-views shared chrome
-# (docs/contracts/rendered-views/README.md, "The shared chrome reference").
-# The visualization, adhd, planning and architecture plugins carry the
-# generated copies, which stay byte-identical to each other.
-reference/html-chrome.html
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the root canonical and the copies.
-lib/html-chrome.html -> plugins/*/reference/html-chrome.html
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/html-tokens.css, the rendered-views shared token layer
-# (docs/adr/0133-let-a-consumer-brand-rendered-pages-through-one-shared-token-layer.md).
-# Adopting plugins carry byte-identical generated copies.
-reference/html-tokens.css
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the root canonical and the copies.
-lib/html-tokens.css -> plugins/*/reference/html-tokens.css
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/html-branding.mjs, the rendered-views shared branding helper.
-lib/html-branding.mjs
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the root canonical and the copies.
-lib/html-branding.mjs -> plugins/*/lib/html-branding.mjs
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/hook-test-sink.sh, the telemetry-sink test helper
-# (docs/contracts/shell-test-helpers/README.md, "The telemetry-sink helper").
-# The autonomy, context-usage and desktop-notification plugins carry the
-# generated copies, which stay byte-identical to each other.
-hooks/hook-test-sink.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the root canonical and the copies.
-lib/hook-test-sink.sh -> plugins/*/hooks/hook-test-sink.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: lib/hook-test-helpers.sh, the hook-contract assertion
-# helper, and its plugin-diagnostics copy, at a path of its own.
-lib/hook-test-helpers.sh -> plugins/plugin-diagnostics/hooks/plugin-diagnostics-test-helpers.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check
-lib/spawn_noise.py
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the root canonical and the copies.
-lib/spawn_noise.py -> plugins/*/lib/spawn_noise.py
-
-# Dedicated check: scripts/sync-shared-copies.sh --check
-lib/check-retirements.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the root canonical and the copies.
-lib/check-retirements.sh -> plugins/*/lib/check-retirements.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/worktree-root-resolve.sh, the worktree-root resolver.
-scripts/worktree-root-resolve.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the root canonical and the copies.
-lib/worktree-root-resolve.sh -> plugins/*/scripts/worktree-root-resolve.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/fleet-discovery.sh, the repository discovery walker, used by the fleet
-# audit and the worktree skill's cross-repository mode.
-scripts/fleet-discovery.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the root canonical and the copies.
-lib/fleet-discovery.sh -> plugins/*/scripts/fleet-discovery.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/scope-resolve.sh, the repository discovery no-scope ladder, used by the
-# fleet audit and the worktree skill's cross-repository mode.
-scripts/scope-resolve.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the root canonical and the copies.
-lib/scope-resolve.sh -> plugins/*/scripts/scope-resolve.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/worktree-root-legacy.sh, the retired worktree-root alias peel, sourced by
-# the resolver. Delete the canonical, both copies and their shared-copies.txt
-# rows after 2026-12-31.
-scripts/worktree-root-legacy.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the root canonical and the copies.
-lib/worktree-root-legacy.sh -> plugins/*/scripts/worktree-root-legacy.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check
-lib/resolve-convention-home.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the root canonical and the copies.
-lib/resolve-convention-home.sh -> plugins/*/lib/resolve-convention-home.sh plugins/guardrails/hooks/resolve-convention-home.sh plugins/source-control/skills/pull-request/scripts/resolve-convention-home.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/context-zone.sh. The plugin-quality audit and setup skills call their own
-# copy because plugin caches are per-plugin isolated, which is the
-# "same-plugin or path-provisioned callers" case the context-usage reader
-# contract scopes its resolver-invocation block to.
-scripts/context-zone.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the root canonical and the copies.
-lib/context-zone.sh -> plugins/*/scripts/context-zone.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/context-zone-reader.ts, the mod-side reader of the published zone snapshot.
-hooks/context-zone-reader.ts
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the root canonical and the copies.
-lib/context-zone-reader.ts -> plugins/*/hooks/context-zone-reader.ts
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/yaml-subset.mjs.
-scripts/lib/yaml-subset.mjs
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the root canonical and the copies.
-lib/yaml-subset.mjs -> plugins/*/scripts/lib/yaml-subset.mjs plugins/*/lib/yaml-subset.mjs
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/yaml-subset.mjs.
-lib/yaml-subset.mjs
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/config-cascade.mjs.
-scripts/lib/config-cascade.mjs
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the root canonical and the copies.
-lib/config-cascade.mjs -> plugins/*/scripts/lib/config-cascade.mjs plugins/*/lib/config-cascade.mjs
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/config-cascade.mjs, carried beside the medium resolver.
-lib/config-cascade.mjs
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/view-settings.mjs, the medium resolver every view producer calls.
-lib/view-settings.mjs
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the root canonical and the copies.
-lib/view-settings.mjs -> plugins/*/lib/view-settings.mjs
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/view-registry.mjs, the medium registry and fallback chain.
-lib/view-registry.mjs
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the root canonical and the copies.
-lib/view-registry.mjs -> plugins/*/lib/view-registry.mjs
-
 # No dedicated check: the resolver's contract test, which travels with it.
 # Canonical copy: plugins/context-usage/scripts/context-zone.test.sh; copy it
 # into plugins/plugin-quality/scripts/ to fix a drift failure.
 scripts/context-zone.test.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/context-zone.fixtures.mjs, the shared cases the resolver test above runs.
-scripts/context-zone.fixtures.mjs
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the root canonical and the copies.
-lib/context-zone.fixtures.mjs -> plugins/*/scripts/context-zone.fixtures.mjs
 
 # No dedicated check: accepted. Each hooks module's root tsconfig extends that
 # plugin's generated .claude-plugin/types/tsconfig.json, so every plugin that
@@ -526,108 +103,6 @@ evals/ck-notice-alone-installs-nothing/matchers.json
 # under plugins/bash-format/evals/.
 evals/ck-notice-runs-bundled-checker/matchers.json
 
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/html-escape.mjs. The review and education plugins carry the adopting
-# copies, generated with a header that names the canonical, so copies stay
-# byte-identical to each other but not to the canonical.
-lib/html-escape.mjs
-
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-# Cluster line for the duplication audit: the root canonical and the copies.
-lib/html-escape.mjs -> plugins/*/lib/html-escape.mjs
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/mermaid-gate.mjs. The visualization and architecture plugins carry the
-# generated copies.
-lib/mermaid-gate.mjs
-
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-# Cluster line for the duplication audit: the root canonical and the copies.
-lib/mermaid-gate.mjs -> plugins/*/lib/mermaid-gate.mjs
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/write-snapshot.mjs. The rate-limits and context-usage plugins carry
-# the generated copies.
-lib/write-snapshot.mjs
-
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-# Cluster line for the duplication audit: the root canonical and the copies.
-lib/write-snapshot.mjs -> plugins/*/lib/write-snapshot.mjs
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/session-bridge/session_bridge.py. The planning plugin is the first
-# adopting copy (plugins/planning/surface/), generated with a header that names
-# the canonical. A path-within-plugin line stays out until a second plugin
-# carries it. The arrow line is the duplication audit's cluster.
-lib/session-bridge/session_bridge.py -> plugins/*/surface/session_bridge.py
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/session-bridge/watch.sh, generated into plugins/planning/surface/ as above.
-lib/session-bridge/watch.sh -> plugins/*/surface/watch.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/session-bridge/wake.sh, generated into plugins/planning/surface/ as above.
-lib/session-bridge/wake.sh -> plugins/*/surface/wake.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/session-bridge/session_bridge.py, generated into plugins/planning/shared/
-# (the shared interview session's control listener and client half) with a
-# header that names the canonical. A path-within-plugin line stays out until a
-# second plugin carries it. The arrow line is the duplication audit's cluster.
-lib/session-bridge/session_bridge.py -> plugins/*/shared/session_bridge.py
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/session-bridge/watch.sh, generated into plugins/planning/shared/ as above.
-lib/session-bridge/watch.sh -> plugins/*/shared/watch.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/session-bridge/wake.sh, generated into plugins/planning/shared/ as above.
-lib/session-bridge/wake.sh -> plugins/*/shared/wake.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/session-bridge/session_bridge.py. The planning, review and work-items
-# plugins carry it in view-bridge/, beside the view app, generated with a header that
-# names the canonical.
-view-bridge/session_bridge.py
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the root canonical and the view-bridge/ copies.
-lib/session-bridge/session_bridge.py -> plugins/*/view-bridge/session_bridge.py
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/session-bridge/watch.sh, generated into view-bridge/ as above.
-view-bridge/watch.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the root canonical and the view-bridge/ copies.
-lib/session-bridge/watch.sh -> plugins/*/view-bridge/watch.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/session-bridge/wake.sh, generated into view-bridge/ as above.
-view-bridge/wake.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the root canonical and the view-bridge/ copies.
-lib/session-bridge/wake.sh -> plugins/*/view-bridge/wake.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/session-bridge/view_bridge.py (the view app), generated into
-# view-bridge/ as above.
-view-bridge/view_bridge.py
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the root canonical and the view-bridge/ copies.
-lib/session-bridge/view_bridge.py -> plugins/*/view-bridge/view_bridge.py
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/session-bridge/view-bridge.sh (the view app's control script), generated
-# into view-bridge/ as above.
-view-bridge/view-bridge.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the root canonical and the view-bridge/ copies.
-lib/session-bridge/view-bridge.sh -> plugins/*/view-bridge/view-bridge.sh
-
 # No dedicated check: this script's own --check is the gate. The view app's
 # session-bridge settings (NAME=view, CONTROL=view-bridge.sh) are hand-written
 # beside each copy set. Canonical copy:
@@ -635,354 +110,6 @@ lib/session-bridge/view-bridge.sh -> plugins/*/view-bridge/view-bridge.sh
 # plugins/review/view-bridge/ and plugins/work-items/view-bridge/ to fix a
 # drift failure.
 view-bridge/session-bridge.conf
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster lines for the
-# duplication audit: the root canonicals and the copies the prototype plugin
-# carries in notes-bridge/ (the notes app), plus the pin helper the planning
-# plugin carries in shared/web/. A path-within-plugin line stays out until a
-# second plugin carries it.
-lib/session-bridge/session_bridge.py -> plugins/*/notes-bridge/session_bridge.py
-
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/session-bridge/watch.sh -> plugins/*/notes-bridge/watch.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/session-bridge/wake.sh -> plugins/*/notes-bridge/wake.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/session-bridge/view_bridge.py -> plugins/*/notes-bridge/view_bridge.py
-
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/ui-feedback/notes_bridge.py -> plugins/*/notes-bridge/notes_bridge.py
-
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/ui-feedback/notes-bridge.sh -> plugins/*/notes-bridge/notes-bridge.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/ui-feedback/host.html -> plugins/*/notes-bridge/host.html
-
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/ui-feedback/host.mjs -> plugins/*/notes-bridge/host.mjs
-
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/ui-feedback/proto-pin.js -> plugins/*/notes-bridge/proto-pin.js plugins/*/shared/web/proto-pin.js
-
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/ui-feedback/note-model.mjs -> plugins/*/notes-bridge/note-model.mjs
-
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/ui-feedback/note.schema.json -> plugins/*/notes-bridge/note.schema.json
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/prerequisites.mjs. harness-ops carries the first generated copy; every
-# plugin whose prerequisites.json passes the schema carries one too
-# (scripts/check-declared-prerequisites.mjs). A path-within-plugin line joins
-# once a second plugin carries it. The arrow line is the duplication audit's
-# cluster.
-lib/prerequisites.mjs
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the root canonical and the copies.
-lib/prerequisites.mjs -> plugins/*/lib/prerequisites.mjs
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/prerequisites.sh, the checker's POSIX sh stub. Carried beside every copy
-# of lib/prerequisites.mjs. The arrow line is the duplication audit's cluster.
-lib/prerequisites.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the root canonical and the copies.
-lib/prerequisites.sh -> plugins/*/lib/prerequisites.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/prerequisites.ps1, the checker's PowerShell stub. Carried beside every
-# copy of lib/prerequisites.mjs. The arrow line is the duplication audit's
-# cluster.
-lib/prerequisites.ps1
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the root canonical and the copies.
-lib/prerequisites.ps1 -> plugins/*/lib/prerequisites.ps1
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/node-or-skip.sh, the POSIX sh stub a SessionStart row that launches
-# through node runs, so it exits 0 when node is missing.
-lib/node-or-skip.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the root canonical and the copies.
-lib/node-or-skip.sh -> plugins/*/lib/node-or-skip.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/node-or-skip.ps1, the same stub's PowerShell half.
-lib/node-or-skip.ps1
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the root canonical and the copies.
-lib/node-or-skip.ps1 -> plugins/*/lib/node-or-skip.ps1
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/fetch-docs.sh. Every plugin that adopts the docs lookup carries a copy
-# because a plugin cache cannot see the repo-root canonical.
-scripts/fetch-docs.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the root canonical and the copies.
-lib/fetch-docs.sh -> plugins/*/scripts/fetch-docs.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/docs-cache.sh, carried beside each copy of fetch-docs.sh, which sources it
-# for --cache.
-scripts/docs-cache.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the root canonical and the copies.
-lib/docs-cache.sh -> plugins/*/scripts/docs-cache.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/docs-cache-notes.sh, carried beside each copy of docs-cache.sh, which
-# sources it for untrusted-block framing, summaries, notes, and note GC.
-scripts/docs-cache-notes.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the root canonical and the copies.
-lib/docs-cache-notes.sh -> plugins/*/scripts/docs-cache-notes.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/fetch-docs-generic.sh, carried beside each copy of fetch-docs.sh, which
-# sources it for the generic profile.
-scripts/fetch-docs-generic.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the root canonical and the copies.
-lib/fetch-docs-generic.sh -> plugins/*/scripts/fetch-docs-generic.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/html2md.py, carried beside each copy of fetch-docs.sh, which runs it to
-# convert a page no markdown channel serves.
-scripts/html2md.py
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the root canonical and the copies.
-lib/html2md.py -> plugins/*/scripts/html2md.py
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/docs-raw.sh, carried beside the copies of fetch-docs.sh and docs-cache.sh
-# in each plugin whose docs-fetcher agent runs it (discovery, multi-agent).
-scripts/docs-raw.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the root canonical and the copies.
-lib/docs-raw.sh -> plugins/*/scripts/docs-raw.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/docs-fetcher-gate.mjs. The discovery and multi-agent plugins carry the
-# generated copies, each registered on Bash for its own docs-fetcher agent.
-lib/docs-fetcher-gate.mjs
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the root canonical and the copies.
-lib/docs-fetcher-gate.mjs -> plugins/*/lib/docs-fetcher-gate.mjs
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/docs-lookup-procedure.md, the reading procedure for the docs lookup,
-# carried by discovery (/discovery:read-docs) and by each plugin that teaches
-# section reads through the lookup.
-reference/docs-lookup-procedure.md
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the root canonical and the copies.
-lib/docs-lookup-procedure.md -> plugins/*/reference/docs-lookup-procedure.md
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/rendered-view.md, the rendered-view procedure every view producer follows,
-# carried by planning, architecture, discovery and debugging.
-reference/rendered-view.md
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the root canonical and the copies.
-lib/rendered-view.md -> plugins/*/reference/rendered-view.md
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/config-root.sh.
-lib/config-root.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the root canonical and the copies.
-lib/config-root.sh -> plugins/*/lib/config-root.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/exec-bash.mjs.
-# Exec-form hook rows name node and pass this launcher, then the shell script.
-hooks/exec-bash.mjs
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the root canonical and the copies.
-lib/exec-bash.mjs -> plugins/*/hooks/exec-bash.mjs
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. The unreferenced
-# plugin-cache-version reader the harness-ops audit-install-state and
-# disk-hygiene deep-inventory engines import.
-lib/plugin_cache_versions.py
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the root canonical and the copies.
-lib/plugin_cache_versions.py -> plugins/*/lib/plugin_cache_versions.py
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. The Claude projects
-# slug encoder, resolver and orphan detector shared by session-flow,
-# harness-ops and disk-hygiene.
-lib/claude_projects.py
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the root canonical and the copies.
-lib/claude_projects.py -> plugins/*/lib/claude_projects.py
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/view-builder.mjs. The review, planning, debugging, discovery and architecture plugins carry the generated
-# copies, which stay byte-identical to each other.
-lib/view-builder.mjs
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the root canonical and the copies.
-lib/view-builder.mjs -> plugins/*/lib/view-builder.mjs
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/view-runtime.js. The review, planning, debugging, discovery and architecture plugins carry the generated
-# copies, which stay byte-identical to each other.
-lib/view-runtime.js
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the root canonical and the copies.
-lib/view-runtime.js -> plugins/*/lib/view-runtime.js
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/publish-gate.mjs. The review, visualization, work-items, harness-ops and
-# source-control plugins carry the generated copies.
-lib/publish-gate.mjs
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the root canonical and the copies.
-lib/publish-gate.mjs -> plugins/*/lib/publish-gate.mjs
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# .github/scripts/lib/lane-binding.mjs. The review and work-items plugins
-# carry the generated copies.
-lib/lane-binding.mjs
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# .github/scripts/lib/lane-binding.fixtures.mjs. The review and work-items
-# plugins carry the generated copies for their tests.
-lib/lane-binding.fixtures.mjs
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the canonical and the copies.
-.github/scripts/lib/lane-binding.mjs -> plugins/*/lib/lane-binding.mjs
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the canonical fixtures and the copies.
-.github/scripts/lib/lane-binding.fixtures.mjs -> plugins/*/lib/lane-binding.fixtures.mjs
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: lib/telemetry-body-gate.sh, the body checks the lane
-# telemetry upserts share, and its generated copies.
-lib/telemetry-body-gate.sh -> plugins/work-items/scripts/telemetry-body-gate.sh plugins/harness-ops/skills/lanes/scripts/lib/telemetry-body-gate.sh plugins/source-control/skills/babysit-loop/scripts/telemetry-body-gate.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/installed.mjs, the routing-as-data install detector.
-scripts/lib/installed.mjs
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the root canonical and the copies.
-lib/installed.mjs -> plugins/*/scripts/lib/installed.mjs
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/lane-push.sh, the one way an unattended lane pushes. The source-control
-# (babysit) and work-items (work) plugins carry the generated copies.
-scripts/lane-push.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the root canonical and the copies.
-lib/lane-push.sh -> plugins/*/scripts/lane-push.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/pydeps.py. animation, speech and explainer-video carry the generated
-# copies; each plugin's settings live in scripts/pydeps.json beside it.
-scripts/pydeps.py
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the root canonical and the copies.
-lib/pydeps.py -> plugins/animation/scripts/pydeps.py plugins/speech/scripts/pydeps.py plugins/explainer-video/scripts/pydeps.py
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/git-hooks/install.mjs, the git-hook installer each plugin with a
-# pre-commit entry vendors.
-lib/git-hooks/install.mjs
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the root canonical and the copies.
-lib/git-hooks/install.mjs -> plugins/*/lib/git-hooks/install.mjs
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the root canonical and the copies, which sit at a
-# different path in each plugin.
-lib/redact.py -> plugins/session-flow/scripts/redact.py plugins/corrections/tools/findings-buffer/lib/redact.py plugins/performance/lib/redact.py plugins/discovery/lib/redact.py plugins/explainer-video/scripts/redact.py plugins/source-control/tools/reviewer-media/lib/redact.py plugins/speech/scripts/redact.py plugins/evals/scripts/redact.py
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/check-convention-facts.mjs, the advisory current-facts check a setup
-# skill runs on its conventions file. developer-experience carries the only
-# copy today, so a path-within-plugin line stays out until a second plugin
-# carries it. The arrow line is the duplication audit's cluster.
-lib/check-convention-facts.mjs -> plugins/*/lib/check-convention-facts.mjs
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/git-hooks/check-lib.sh, the shared helpers each pre-commit entry sources.
-lib/git-hooks/check-lib.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the root canonical and the copies.
-lib/git-hooks/check-lib.sh -> plugins/*/lib/git-hooks/check-lib.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/git-hooks/resolve-tool.sh, the format and lint plugins' shared adapter runner.
-lib/git-hooks/resolve-tool.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the root canonical and the copies.
-lib/git-hooks/resolve-tool.sh -> plugins/*/lib/git-hooks/resolve-tool.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/one-way-doors.md, the one-way and two-way door definition, carried by
-# architecture (/architecture:adr), planning (/planning:design) and review
-# (/review:merge-risk).
-reference/one-way-doors.md
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the root canonical and the copies.
-lib/one-way-doors.md -> plugins/*/reference/one-way-doors.md
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/issue-house-style.md, the pointer every issue-filing skill reads.
-reference/issue-house-style.md
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the root canonical and the copies.
-lib/issue-house-style.md -> plugins/*/reference/issue-house-style.md
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/read-verification.sh.
-lib/read-verification.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the root canonical and the copies.
-lib/read-verification.sh -> plugins/*/lib/read-verification.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/default-branch-file.sh.
-lib/default-branch-file.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the root canonical and the copies.
-lib/default-branch-file.sh -> plugins/*/lib/default-branch-file.sh
 
 # No dedicated check: accepted. Eval scaffolds refuse a write outside the run home with the
 # same guard. Canonical copy: plugins/animation/evals/fixtures/scaffold-guard.sh.
@@ -1001,33 +128,6 @@ reference/issue-body-contract.json
 # synced repository copy and the synced plugin copies.
 docs/contracts/issue-body/contract.json -> plugins/*/reference/issue-body-contract.json
 
-# Dedicated check: scripts/sync-shared-copies.sh --check. The scan floor,
-# vendored where media leaves the machine or text reaches an online voice.
-# Canonical: lib/media-render/media_scan.py.
-scripts/media_scan.py
-# Dedicated check: scripts/sync-shared-copies.sh --check. The scan floor's
-# redactor. Canonical: lib/redact.py.
-scripts/redact.py
-# Dedicated check: scripts/sync-shared-copies.sh --check. The publish redactor
-# of the transcript-mining scripts. Canonical: lib/redact.py.
-lib/redact.py
-# Dedicated check: scripts/sync-shared-copies.sh --check. The transcript source
-# resolver. Canonical: lib/transcript_sources.py.
-lib/transcript_sources.py
-# Dedicated check: scripts/sync-shared-copies.sh --check. The fail-closed loader
-# of the publish redactor. Canonical: lib/publish.py.
-lib/publish.py
-# Dedicated check: scripts/sync-shared-copies.sh --check. The one transcript
-# parser of the transcript-mining scripts. Canonical: lib/transcript_reader.py.
-lib/transcript_reader.py
-# Dedicated check: scripts/sync-shared-copies.sh --check. The rules the scan
-# floor reads. Canonical: vendor/gitleaks/gitleaks-rules.json.
-vendor/gitleaks/gitleaks-rules.json
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the root canonical and the copies.
-vendor/gitleaks/gitleaks-rules.json -> plugins/*/vendor/gitleaks/gitleaks-rules.json plugins/*/tools/*/vendor/gitleaks/gitleaks-rules.json
-
 # Dedicated check: scripts/gitleaks-vendor-copies.test.sh. The license that
 # travels with the vendored gitleaks rules. Canonical:
 # vendor/gitleaks/LICENSE-gitleaks.
@@ -1037,126 +137,9 @@ vendor/gitleaks/LICENSE-gitleaks
 # duplication audit: the root canonical and the copies.
 vendor/gitleaks/LICENSE-gitleaks -> plugins/*/vendor/gitleaks/LICENSE-gitleaks plugins/*/tools/*/vendor/gitleaks/LICENSE-gitleaks
 
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/media-render/media_encode.py; the plugins whose encode runs on the
-# shared media library carry the generated copies.
-scripts/media_encode.py
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the root canonical and the copies.
-lib/media-render/media_encode.py -> plugins/*/scripts/media_encode.py
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/cli-version-check.mjs.
-lib/cli-version-check.mjs
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the root canonical and the copies.
-lib/cli-version-check.mjs -> plugins/*/lib/cli-version-check.mjs
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/open-file.mjs.
-lib/open-file.mjs
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the root canonical and the copies.
-lib/open-file.mjs -> plugins/*/lib/open-file.mjs
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# docs/contracts/config-cascade/locations.md.
-reference/config-locations.md
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the canonical contract and the copies.
-docs/contracts/config-cascade/locations.md -> plugins/*/reference/config-locations.md
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/mod-load-check.sh.
-lib/mod-load-check.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the root canonical and the copies.
-lib/mod-load-check.sh -> plugins/*/lib/mod-load-check.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/hook-registration-check.sh.
-lib/hook-registration-check.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the root canonical and the copies.
-lib/hook-registration-check.sh -> plugins/*/lib/hook-registration-check.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/opt-value.sh.
-lib/opt-value.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the root canonical and the copies.
-lib/opt-value.sh -> plugins/*/lib/opt-value.sh plugins/*/skills/*/scripts/lib/opt-value.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/session-attended.sh, the attended-session predicate.
-hooks/session-attended.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the root canonical and the copies.
-lib/session-attended.sh -> plugins/*/hooks/session-attended.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/session-attended.env, the predicate's variable names and values.
-hooks/session-attended.env
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the root canonical and the copies.
-lib/session-attended.env -> plugins/*/hooks/session-attended.env plugins/planning/lib/session-attended.env
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/session-attended.mjs, the predicate's node reader.
-hooks/session-attended.mjs
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the root canonical and the copies.
-lib/session-attended.mjs -> plugins/*/hooks/session-attended.mjs plugins/planning/lib/session-attended.mjs
-
 # No dedicated check: accepted. Each is the wrapper through which run-plugin-tests.sh finds a node suite.
 # Canonical copy: plugins/user-interface/tests/.
 tests/routing.test.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/mod-hook-enabled.ts, the TSX/TS hooks-module enablement helper.
-hooks/mod-hook-enabled.ts
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the root canonical and the copies.
-lib/mod-hook-enabled.ts -> plugins/*/hooks/mod-hook-enabled.ts
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/chat-surface.sh, the chat surface resolver.
-lib/chat-surface.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/chat-surface.env, the resolver's variable names and entrypoint values.
-lib/chat-surface.env
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/chat-surface/mobile.md, the general phone rules.
-reference/chat-surface/mobile.md
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/gh.sh, the gh read seam.
-lib/gh.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the root canonical and the copies.
-lib/gh.sh -> plugins/*/lib/gh.sh plugins/guardrails/hooks/gh.sh plugins/source-control/skills/pull-request/scripts/gh.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/gh-reads.sh, the guarded gh read wrapper.
-lib/gh-reads.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the root canonical and the copies.
-lib/gh-reads.sh -> plugins/*/lib/gh-reads.sh plugins/guardrails/hooks/gh-reads.sh plugins/source-control/skills/pull-request/scripts/gh-reads.sh
 
 # No dedicated check: accepted. Two skills with the ai- prefix (harness-config audit-instructions,
 # harness-ops audit-install-state) offer the same built-in (/doctor), so their native_suggestions
@@ -1170,67 +153,1243 @@ evals/ai-native-suggestions-off-withholds-offer/case.yaml
 # No dedicated check. Canonical copy: plugins/harness-ops/evals/.
 evals/ai-unattended-writes-withheld-line/case.yaml
 
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the root canonical and the copies.
-lib/ratchet.py -> plugins/performance/scripts/ratchet.py plugins/toolchain/skills/ratchet/scripts/ratchet.py
+# BEGIN GENERATED: scripts/sync-shared-copies.sh
+# Derived from scripts/shared-copies.txt by scripts/sync-shared-copies.sh.
+# Do not edit manually between these markers.
 
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the root canonical and the copies.
-lib/yaml_subset.py -> plugins/code-metrics/scripts/yaml_subset.py plugins/planning/surface/yaml_subset.py plugins/disk-hygiene/lib/yaml_subset.py
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/html-escape.mjs.
+lib/html-escape.mjs
 
 # Dedicated check: scripts/sync-shared-copies.sh --check.
 # Cluster line for the duplication audit: the root canonical and the copies.
-lib/hook-lifecycle.sh -> plugins/*/hooks/hook-lifecycle.sh
+lib/html-escape.mjs -> plugins/*/lib/html-escape.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/context-zone.sh.
+scripts/context-zone.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/context-zone.sh -> plugins/*/scripts/context-zone.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/context-zone.fixtures.mjs.
+scripts/context-zone.fixtures.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/context-zone.fixtures.mjs -> plugins/*/scripts/context-zone.fixtures.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/index-regen.sh -> plugins/discovery/scripts/index-regen.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/resolve-convention-pattern.sh -> plugins/guardrails/hooks/resolve-convention-pattern.sh plugins/source-control/lib/resolve-convention-pattern.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/yaml-subset.awk.
+lib/yaml-subset.awk
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/yaml-subset.awk.
+skills/setup/scripts/yaml-subset.awk
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/yaml-subset.awk.
+scripts/yaml-subset.awk
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/yaml-subset.awk -> plugins/guardrails/hooks/yaml-subset.awk plugins/*/lib/yaml-subset.awk plugins/harness-memory/skills/audit/scripts/yaml-subset.awk plugins/session-flow/skills/retro/scripts/yaml-subset.awk plugins/*/skills/setup/scripts/yaml-subset.awk plugins/docs-hygiene/skills/audit-noise/scripts/lib/yaml-subset.awk plugins/*/scripts/yaml-subset.awk plugins/work-items/skills/triage/scripts/yaml-subset.awk plugins/harness-ops/skills/lanes/scripts/lib/yaml-subset.awk plugins/work-items/skills/morning-brief/scripts/lib/yaml-subset.awk plugins/education/skills/explain/scripts/yaml-subset.awk plugins/source-control/skills/pull-request/scripts/yaml-subset.awk
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/spawn_noise.py.
+lib/spawn_noise.py
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/spawn_noise.py -> plugins/*/lib/spawn_noise.py
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/pydeps.py.
+scripts/pydeps.py
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/pydeps.py -> plugins/*/scripts/pydeps.py
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/install-python-deps.sh -> plugins/animation/hooks/install-python-deps.sh plugins/explainer-video/hooks/install-python-deps.sh plugins/speech/hooks/install-python-deps.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/hook-enabled.sh.
+hooks/hook-enabled.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/hook-enabled.sh -> plugins/*/hooks/hook-enabled.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/fetch-docs.sh.
+scripts/fetch-docs.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/fetch-docs.sh -> plugins/*/scripts/fetch-docs.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/docs-cache.sh.
+scripts/docs-cache.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/docs-cache.sh -> plugins/*/scripts/docs-cache.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/html2md.py.
+scripts/html2md.py
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/html2md.py -> plugins/*/scripts/html2md.py
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/docs-raw.sh.
+scripts/docs-raw.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/docs-raw.sh -> plugins/*/scripts/docs-raw.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/fetch-docs-generic.sh.
+scripts/fetch-docs-generic.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/fetch-docs-generic.sh -> plugins/*/scripts/fetch-docs-generic.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/docs-cache-notes.sh.
+scripts/docs-cache-notes.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/docs-cache-notes.sh -> plugins/*/scripts/docs-cache-notes.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/docs-fetcher-gate.mjs.
+lib/docs-fetcher-gate.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/docs-fetcher-gate.mjs -> plugins/*/lib/docs-fetcher-gate.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/docs-lookup-procedure.md.
+reference/docs-lookup-procedure.md
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/docs-lookup-procedure.md -> plugins/*/reference/docs-lookup-procedure.md
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/managed-scope.sh.
+lib/managed-scope.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/managed-scope.sh -> plugins/*/lib/managed-scope.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# docs/contracts/standards/README.md.
+reference/standards-contract.md
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+docs/contracts/standards/README.md -> plugins/*/reference/standards-contract.md
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/org-standards.sh.
+scripts/org-standards.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/org-standards.sh -> plugins/*/scripts/org-standards.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+docs/contracts/enforcement-ladder/README.md -> plugins/review/context/enforcement-ladder.md plugins/session-flow/skills/retro/reference/enforcement-ladder.md plugins/harness-config/skills/audit-automation-gaps/context/enforcement-ladder.md plugins/architecture/skills/improve/research/enforcement-ladder.md plugins/corrections/skills/codify/reference/enforcement-ladder.md plugins/formal-verification/skills/specify/reference/enforcement-ladder.md
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# docs/contracts/detector-findings/README.md.
+reference/detector-findings.md
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+docs/contracts/detector-findings/README.md -> plugins/*/reference/detector-findings.md
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+docs/contracts/pre-pr-ordering/README.md -> plugins/source-control/reference/pre-pr-ordering.md
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+docs/contracts/type-discipline/README.md -> plugins/planning/skills/design/reference/type-discipline.md plugins/implementation/reference/type-discipline.md plugins/review/context/type-discipline.md
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# docs/contracts/run-reviewed-code/README.md.
+reference/run-reviewed-code.md
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+docs/contracts/run-reviewed-code/README.md -> plugins/*/reference/run-reviewed-code.md
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# docs/contracts/ecosystem-resolution/generic-resolution.md.
+reference/ecosystem-resolution.md
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+docs/contracts/ecosystem-resolution/generic-resolution.md -> plugins/*/reference/ecosystem-resolution.md
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# docs/contracts/pr-scope-budget/README.md.
+reference/pr-scope-budget.md
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+docs/contracts/pr-scope-budget/README.md -> plugins/*/reference/pr-scope-budget.md
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# docs/contracts/target-scope/README.md.
+reference/target-scope.md
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+docs/contracts/target-scope/README.md -> plugins/*/reference/target-scope.md
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/resolve-convention-home.sh.
+lib/resolve-convention-home.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/resolve-convention-home.sh -> plugins/*/lib/resolve-convention-home.sh plugins/guardrails/hooks/resolve-convention-home.sh plugins/source-control/skills/pull-request/scripts/resolve-convention-home.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/parse-concern-value.sh.
+skills/setup/scripts/parse-concern-value.sh
 
 # Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
 # lib/parse-concern-value.sh.
 scripts/parse-concern-value.sh
 
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster lines for
-# the duplication audit and the size check: testing-hooks carries copies of
-# the testing files its test-weaken hook runs.
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/parse-concern-value.sh.
+lib/parse-concern-value.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/parse-concern-value.sh -> plugins/harness-memory/skills/audit/scripts/parse-concern-value.sh plugins/session-flow/skills/retro/scripts/parse-concern-value.sh plugins/*/skills/setup/scripts/parse-concern-value.sh plugins/docs-hygiene/skills/audit-noise/scripts/lib/parse-concern-value.sh plugins/work-items/skills/triage/scripts/parse-concern-value.sh plugins/harness-ops/skills/lanes/scripts/lib/parse-concern-value.sh plugins/education/skills/explain/scripts/parse-concern-value.sh plugins/*/scripts/parse-concern-value.sh plugins/*/lib/parse-concern-value.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/config-root.sh.
+lib/config-root.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/config-root.sh -> plugins/*/lib/config-root.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/check-retirements.sh.
+lib/check-retirements.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/check-retirements.sh -> plugins/*/lib/check-retirements.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/state-key.sh.
+lib/state-key.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/state-key.sh -> plugins/*/lib/state-key.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/transcript_reader.py.
+lib/transcript_reader.py
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/transcript_reader.py -> plugins/session-flow/scripts/transcript_reader.py plugins/*/lib/transcript_reader.py
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/session_record.py -> plugins/session-flow/scripts/session_record.py
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/friction_scan.py -> plugins/session-flow/scripts/friction_scan.py
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/transcript_values.py -> plugins/session-flow/scripts/transcript_values.py
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/transcript_sources.py.
+lib/transcript_sources.py
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/transcript_sources.py -> plugins/session-flow/scripts/transcript_sources.py plugins/*/lib/transcript_sources.py
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/transcript_limits.py -> plugins/session-flow/scripts/transcript_limits.py
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/transcript_run.py -> plugins/session-flow/scripts/transcript_run.py
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/ratchet.py -> plugins/performance/scripts/ratchet.py plugins/toolchain/skills/ratchet/scripts/ratchet.py
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/rewrite-guard.sh -> plugins/testing-hooks/hooks/rewrite-guard.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/exec-bash.mjs.
+hooks/exec-bash.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/exec-bash.mjs -> plugins/*/hooks/exec-bash.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/prerequisites.mjs.
+lib/prerequisites.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/prerequisites.mjs -> plugins/*/lib/prerequisites.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/prerequisites.sh.
+lib/prerequisites.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/prerequisites.sh -> plugins/*/lib/prerequisites.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/prerequisites.ps1.
+lib/prerequisites.ps1
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/prerequisites.ps1 -> plugins/*/lib/prerequisites.ps1
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/session-bridge/session_bridge.py.
+view-bridge/session_bridge.py
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/session-bridge/session_bridge.py -> plugins/planning/surface/session_bridge.py plugins/planning/shared/session_bridge.py plugins/*/view-bridge/session_bridge.py plugins/prototype/notes-bridge/session_bridge.py
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/session-bridge/watch.sh.
+view-bridge/watch.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/session-bridge/watch.sh -> plugins/planning/surface/watch.sh plugins/planning/shared/watch.sh plugins/*/view-bridge/watch.sh plugins/prototype/notes-bridge/watch.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/session-bridge/wake.sh.
+view-bridge/wake.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/session-bridge/wake.sh -> plugins/planning/surface/wake.sh plugins/planning/shared/wake.sh plugins/*/view-bridge/wake.sh plugins/prototype/notes-bridge/wake.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/yaml_subset.py -> plugins/code-metrics/scripts/yaml_subset.py plugins/planning/surface/yaml_subset.py plugins/disk-hygiene/lib/yaml_subset.py
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/session-bridge/view_bridge.py.
+view-bridge/view_bridge.py
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/session-bridge/view_bridge.py -> plugins/*/view-bridge/view_bridge.py plugins/prototype/notes-bridge/view_bridge.py
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/session-bridge/view-bridge.sh.
+view-bridge/view-bridge.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/session-bridge/view-bridge.sh -> plugins/*/view-bridge/view-bridge.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/ui-feedback/notes_bridge.py -> plugins/prototype/notes-bridge/notes_bridge.py
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/ui-feedback/notes-bridge.sh -> plugins/prototype/notes-bridge/notes-bridge.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/ui-feedback/host.html -> plugins/prototype/notes-bridge/host.html
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/ui-feedback/host.mjs -> plugins/prototype/notes-bridge/host.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/ui-feedback/proto-pin.js -> plugins/prototype/notes-bridge/proto-pin.js plugins/planning/shared/web/proto-pin.js
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/ui-feedback/note-model.mjs -> plugins/prototype/notes-bridge/note-model.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/ui-feedback/frame-channel.mjs -> plugins/prototype/notes-bridge/frame-channel.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/ui-feedback/bar-edges.mjs -> plugins/prototype/notes-bridge/bar-edges.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/ui-feedback/note.schema.json -> plugins/prototype/notes-bridge/note.schema.json
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/ui-feedback/controls.schema.json -> plugins/prototype/notes-bridge/controls.schema.json
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/ui-feedback/controls.js -> plugins/prototype/notes-bridge/controls.js
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/ui-feedback/relocate-note.mjs -> plugins/prototype/notes-bridge/relocate-note.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/ui-feedback/dev-origin.mjs -> plugins/prototype/notes-bridge/dev-origin.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/ui-feedback/harness-fence.mjs -> plugins/prototype/notes-bridge/harness-fence.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/view-builder.mjs.
+lib/view-builder.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/view-builder.mjs -> plugins/*/lib/view-builder.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/view-runtime.js.
+lib/view-runtime.js
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/view-runtime.js -> plugins/*/lib/view-runtime.js
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/hook-json.sh.
+hooks/hook-json.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/hook-json.sh -> plugins/*/hooks/hook-json.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/hook-telemetry.sh.
+hooks/hook-telemetry.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/hook-telemetry.sh -> plugins/*/hooks/hook-telemetry.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/hook-output.sh.
+hooks/hook-output.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/hook-output.sh -> plugins/*/hooks/hook-output.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/hook-git.sh.
+hooks/hook-git.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/hook-git.sh -> plugins/*/hooks/hook-git.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/hook-stdin.sh.
+hooks/hook-stdin.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/hook-stdin.sh -> plugins/*/hooks/hook-stdin.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/hook-path.sh.
+hooks/hook-path.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/hook-path.sh -> plugins/*/hooks/hook-path.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/hook-file-path.sh.
+hooks/hook-file-path.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/hook-file-path.sh -> plugins/*/hooks/hook-file-path.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/hook-shell-words.sh.
+hooks/hook-shell-words.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/hook-shell-words.sh -> plugins/*/hooks/hook-shell-words.sh plugins/repo-hygiene/skills/clean/scripts/hook-shell-words.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/hook-bash-parse.sh.
+hooks/hook-bash-parse.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/hook-bash-parse.sh -> plugins/*/hooks/hook-bash-parse.sh plugins/repo-hygiene/skills/clean/scripts/hook-bash-parse.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/hook-git-parse.sh.
+hooks/hook-git-parse.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/hook-git-parse.sh -> plugins/*/hooks/hook-git-parse.sh plugins/repo-hygiene/skills/clean/scripts/hook-git-parse.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/hook-lifecycle.sh -> plugins/testing-hooks/hooks/hook-lifecycle.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/mermaid-gate.mjs.
+lib/mermaid-gate.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/mermaid-gate.mjs -> plugins/*/lib/mermaid-gate.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/write-snapshot.mjs.
+lib/write-snapshot.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/write-snapshot.mjs -> plugins/*/lib/write-snapshot.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/publish-gate.mjs.
+lib/publish-gate.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/publish-gate.mjs -> plugins/*/lib/publish-gate.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/view-settings.mjs.
+lib/view-settings.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/view-settings.mjs -> plugins/*/lib/view-settings.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/view-registry.mjs.
+lib/view-registry.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/view-registry.mjs -> plugins/*/lib/view-registry.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/config-cascade.mjs.
+lib/config-cascade.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/config-cascade.mjs.
+scripts/lib/config-cascade.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/config-cascade.mjs -> plugins/*/lib/config-cascade.mjs plugins/*/scripts/lib/config-cascade.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/yaml-subset.mjs.
+lib/yaml-subset.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/yaml-subset.mjs.
+scripts/lib/yaml-subset.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/yaml-subset.mjs -> plugins/*/lib/yaml-subset.mjs plugins/*/scripts/lib/yaml-subset.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/rendered-view.md.
+reference/rendered-view.md
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/rendered-view.md -> plugins/*/reference/rendered-view.md
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/html-chrome.html.
+reference/html-chrome.html
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/html-chrome.html -> plugins/*/reference/html-chrome.html
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/html-tokens.css.
+reference/html-tokens.css
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/html-tokens.css -> plugins/*/reference/html-tokens.css
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/html-branding.mjs.
+lib/html-branding.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/html-branding.mjs -> plugins/*/lib/html-branding.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/telemetry-body-gate.sh -> plugins/work-items/scripts/telemetry-body-gate.sh plugins/harness-ops/skills/lanes/scripts/lib/telemetry-body-gate.sh plugins/source-control/skills/babysit-loop/scripts/telemetry-body-gate.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/suppression-scan.py -> plugins/code-metrics/skills/audit-suppressions/scripts/suppression-scan.py plugins/toolchain/skills/ratchet/scripts/suppression-scan.py
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/installed.mjs.
+scripts/lib/installed.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/installed.mjs -> plugins/*/scripts/lib/installed.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/setup-apply.mjs.
+lib/setup-apply.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/setup-apply.mjs -> plugins/*/lib/setup-apply.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/setup-apply.md.
+reference/setup-apply.md
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/setup-apply.md -> plugins/*/reference/setup-apply.md
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/redact.py.
+scripts/redact.py
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/redact.py.
+lib/redact.py
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/redact.py -> plugins/*/scripts/redact.py plugins/corrections/tools/findings-buffer/lib/redact.py plugins/*/lib/redact.py plugins/source-control/tools/reviewer-media/lib/redact.py
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/publish.py.
+lib/publish.py
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/publish.py -> plugins/session-flow/scripts/publish.py plugins/*/lib/publish.py
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/plugin-options.mjs.
+lib/plugin-options.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/plugin-options.mjs -> plugins/source-control/skills/babysit-loop/scripts/operator-options.mjs plugins/corrections/scripts/lib/plugin-options.mjs plugins/toolchain/hooks/plugin-options.mjs plugins/*/lib/plugin-options.mjs plugins/source-control/skills/pull-request/scripts/plugin-options.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/lane-push.sh.
+scripts/lane-push.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/lane-push.sh -> plugins/*/scripts/lane-push.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/confirm-verdict.sh -> plugins/verification/scripts/confirm-verdict.sh plugins/source-control/skills/pull-request/scripts/confirm-verdict.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/git-hooks/install.mjs.
+lib/git-hooks/install.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/git-hooks/install.mjs -> plugins/*/lib/git-hooks/install.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/git-hooks/check-lib.sh.
+lib/git-hooks/check-lib.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/git-hooks/check-lib.sh -> plugins/*/lib/git-hooks/check-lib.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/git-hooks/resolve-tool.sh.
+lib/git-hooks/resolve-tool.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/git-hooks/resolve-tool.sh -> plugins/*/lib/git-hooks/resolve-tool.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/git-hooks/git-hook-decisions.md -> plugins/spelling/skills/setup/reference/git-hook-decisions.md plugins/python-format/skills/setup/reference/git-hook-decisions.md plugins/bash-format/skills/setup/reference/git-hook-decisions.md plugins/go-format/skills/setup/reference/git-hook-decisions.md plugins/javascript-format/skills/setup/reference/git-hook-decisions.md plugins/markdown-format/skills/setup/reference/git-hook-decisions.md plugins/powershell-format/skills/setup/reference/git-hook-decisions.md plugins/actionlint/skills/setup/reference/git-hook-decisions.md plugins/instruction-placement/skills/setup/reference/git-hook-decisions.md plugins/code-tidying/skills/setup/reference/git-hook-decisions.md
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/check-convention-facts.mjs -> plugins/developer-experience/lib/check-convention-facts.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/one-way-doors.md.
+reference/one-way-doors.md
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/one-way-doors.md -> plugins/*/reference/one-way-doors.md
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/issue-house-style.md.
+reference/issue-house-style.md
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/issue-house-style.md -> plugins/*/reference/issue-house-style.md
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/node-or-skip.sh.
+lib/node-or-skip.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/node-or-skip.sh -> plugins/*/lib/node-or-skip.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/node-or-skip.ps1.
+lib/node-or-skip.ps1
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/node-or-skip.ps1 -> plugins/*/lib/node-or-skip.ps1
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/read-verification.sh.
+lib/read-verification.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/read-verification.sh -> plugins/*/lib/read-verification.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/default-branch-file.sh.
+lib/default-branch-file.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/default-branch-file.sh -> plugins/*/lib/default-branch-file.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# docs/contracts/plugin-reconfiguration/README.md.
+reference/plugin-reconfiguration.md
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+docs/contracts/plugin-reconfiguration/README.md -> plugins/*/reference/plugin-reconfiguration.md
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# .github/scripts/lib/lane-binding.mjs.
+lib/lane-binding.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+.github/scripts/lib/lane-binding.mjs -> plugins/*/lib/lane-binding.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# .github/scripts/lib/lane-binding.fixtures.mjs.
+lib/lane-binding.fixtures.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+.github/scripts/lib/lane-binding.fixtures.mjs -> plugins/*/lib/lane-binding.fixtures.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/vendor-update.sh -> plugins/playbooks/skills/boris/scripts/vendor-update.sh plugins/playbooks/skills/skill-authoring/scripts/vendor-update.sh plugins/playwright/skills/playwright/scripts/vendor-update.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/fleet-discovery.sh.
+scripts/fleet-discovery.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/fleet-discovery.sh -> plugins/*/scripts/fleet-discovery.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/scope-resolve.sh.
+scripts/scope-resolve.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/scope-resolve.sh -> plugins/*/scripts/scope-resolve.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/worktree-root-resolve.sh.
+scripts/worktree-root-resolve.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/worktree-root-resolve.sh -> plugins/*/scripts/worktree-root-resolve.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/worktree-root-legacy.sh.
+scripts/worktree-root-legacy.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/worktree-root-legacy.sh -> plugins/*/scripts/worktree-root-legacy.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/hook-test-sink.sh.
+hooks/hook-test-sink.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/hook-test-sink.sh -> plugins/*/hooks/hook-test-sink.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/hook-test-helpers.sh -> plugins/plugin-diagnostics/hooks/plugin-diagnostics-test-helpers.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/plugin_cache_versions.py.
+lib/plugin_cache_versions.py
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/plugin_cache_versions.py -> plugins/*/lib/plugin_cache_versions.py
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/claude_projects.py.
+lib/claude_projects.py
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/claude_projects.py -> plugins/*/lib/claude_projects.py plugins/session-flow/scripts/claude_projects.py
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/media-render/media_capture.py -> plugins/explainer-video/scripts/media_capture.py
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/media-render/media_captions.py -> plugins/explainer-video/scripts/media_captions.py
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/media-render/media_encode.py.
+scripts/media_encode.py
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/media-render/media_encode.py -> plugins/*/scripts/media_encode.py plugins/playwright/skills/demo-video/scripts/media_encode.py
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/media-render/media_loudness.py -> plugins/explainer-video/scripts/media_loudness.py
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/media-render/media_scan.py.
+scripts/media_scan.py
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/media-render/media_scan.py -> plugins/*/scripts/media_scan.py plugins/source-control/tools/reviewer-media/lib/media_scan.py
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/media-render/media_sheet.py -> plugins/explainer-video/scripts/media_sheet.py
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/media-render/media_size.py -> plugins/explainer-video/scripts/media_size.py
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/media-render/media_timeline.py -> plugins/explainer-video/scripts/media_timeline.py
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/media-render/media_verify.py -> plugins/explainer-video/scripts/media_verify.py
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/media-render/media_templates/__init__.py -> plugins/explainer-video/scripts/media_templates/__init__.py
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/media-render/media_templates/frames.css -> plugins/explainer-video/scripts/media_templates/frames.css
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# vendor/gitleaks/gitleaks-rules.json.
+vendor/gitleaks/gitleaks-rules.json
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+vendor/gitleaks/gitleaks-rules.json -> plugins/*/vendor/gitleaks/gitleaks-rules.json plugins/corrections/tools/findings-buffer/vendor/gitleaks/gitleaks-rules.json plugins/source-control/tools/reviewer-media/vendor/gitleaks/gitleaks-rules.json
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/enabled-plugin-roots.mjs.
+lib/enabled-plugin-roots.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/enabled-plugin-roots.mjs -> plugins/*/lib/enabled-plugin-roots.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/lane-instance-collision-check.md -> plugins/source-control/skills/babysit-loop/reference/lane-instance-collision-check.md plugins/work-items/skills/work-loop/reference/lane-instance-collision-check.md
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/paused-wait.md -> plugins/source-control/skills/babysit-loop/reference/paused-wait.md plugins/work-items/skills/work-loop/reference/paused-wait.md
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/cli-version-check.mjs.
+lib/cli-version-check.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/cli-version-check.mjs -> plugins/*/lib/cli-version-check.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# docs/contracts/config-cascade/locations.md.
+reference/config-locations.md
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+docs/contracts/config-cascade/locations.md -> plugins/*/reference/config-locations.md
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/target-repo.sh -> plugins/source-control/skills/pull-request/scripts/target-repo.sh plugins/work-items/tools/work-item-tracker/adapters/github/target-repo.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/mod-load-check.sh.
+lib/mod-load-check.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/mod-load-check.sh -> plugins/*/lib/mod-load-check.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/hook-registration-check.sh.
+lib/hook-registration-check.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/hook-registration-check.sh -> plugins/*/lib/hook-registration-check.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/opt-value.sh.
+lib/opt-value.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/opt-value.sh -> plugins/ai-slop/skills/audit/scripts/lib/opt-value.sh plugins/docs-hygiene/skills/audit-noise/scripts/lib/opt-value.sh plugins/*/lib/opt-value.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/merge-readiness.sh -> plugins/guardrails/hooks/merge-readiness.sh plugins/source-control/skills/pull-request/scripts/merge-readiness.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/merge-hold-labels.json -> plugins/guardrails/hooks/merge-hold-labels.json plugins/source-control/skills/pull-request/scripts/merge-hold-labels.json
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/pr-verify-run.jq -> plugins/guardrails/hooks/pr-verify-run.jq plugins/source-control/skills/pull-request/scripts/pr-verify-run.jq
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/merge-guard-option.mjs -> plugins/source-control/skills/pull-request/scripts/merge-guard-option.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/session-attended.env.
+hooks/session-attended.env
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/session-attended.env -> plugins/*/hooks/session-attended.env plugins/planning/lib/session-attended.env
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/session-attended.sh.
+hooks/session-attended.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/session-attended.sh -> plugins/*/hooks/session-attended.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/session-attended.mjs.
+hooks/session-attended.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/session-attended.mjs -> plugins/*/hooks/session-attended.mjs plugins/planning/lib/session-attended.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/chat-surface.sh.
+lib/chat-surface.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/chat-surface.sh -> plugins/*/lib/chat-surface.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/chat-surface.env.
+lib/chat-surface.env
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/chat-surface.env -> plugins/*/lib/chat-surface.env
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/chat-surface/mobile.md.
+reference/chat-surface/mobile.md
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/chat-surface/mobile.md -> plugins/*/reference/chat-surface/mobile.md
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/mod-hook-enabled.ts.
+hooks/mod-hook-enabled.ts
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/mod-hook-enabled.ts -> plugins/*/hooks/mod-hook-enabled.ts
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/context-zone-reader.ts.
+hooks/context-zone-reader.ts
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/context-zone-reader.ts -> plugins/*/hooks/context-zone-reader.ts
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/hook-enabled.mjs.
+lib/hook-enabled.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/hook-enabled.mjs -> plugins/*/lib/hook-enabled.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/gh.sh.
+lib/gh.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/gh.sh -> plugins/*/lib/gh.sh plugins/guardrails/hooks/gh.sh plugins/source-control/skills/pull-request/scripts/gh.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/gh-reads.sh.
+lib/gh-reads.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/gh-reads.sh -> plugins/*/lib/gh-reads.sh plugins/guardrails/hooks/gh-reads.sh plugins/source-control/skills/pull-request/scripts/gh-reads.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/gh-reads-checks.sh -> plugins/source-control/lib/gh-reads-checks.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/check-rollup.jq -> plugins/source-control/lib/check-rollup.jq plugins/guardrails/hooks/check-rollup.jq plugins/source-control/skills/pull-request/scripts/check-rollup.jq
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/merge-readiness-checks.jq -> plugins/guardrails/hooks/merge-readiness-checks.jq plugins/source-control/skills/pull-request/scripts/merge-readiness-checks.jq
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/gh-run.mjs -> plugins/work-items/lib/gh-run.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/recommendation-basis.md.
+context/recommendation-basis.md
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/recommendation-basis.md -> plugins/*/context/recommendation-basis.md
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+docs/contracts/comment-keep-list/README.md -> plugins/code-tidying/skills/remove-comments/reference/keep-list.md
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+docs/contracts/link-dispositions/README.md -> plugins/attribution/skills/audit/reference/dispositions.md
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/open-file.mjs.
+lib/open-file.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/open-file.mjs -> plugins/*/lib/open-file.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/rule-frontmatter.awk -> plugins/instruction-placement/scripts/lib/rule-frontmatter.awk plugins/harness-memory/skills/audit/scripts/lib/rule-frontmatter.awk
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
 plugins/testing/hooks/scanner-run.sh -> plugins/testing-hooks/hooks/scanner-run.sh
+
 # Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
 plugins/testing/lib/test-ok-fail.sh -> plugins/testing-hooks/lib/test-ok-fail.sh
+
 # Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
 plugins/testing/scripts/resolve-config.sh -> plugins/testing-hooks/scripts/resolve-config.sh
+
 # Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
 plugins/testing/skills/audit/scripts/cant-fail-scan.sh -> plugins/testing-hooks/skills/audit/scripts/cant-fail-scan.sh
+
 # Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
 plugins/testing/skills/audit/scripts/cant-fail-scan.awk -> plugins/testing-hooks/skills/audit/scripts/cant-fail-scan.awk
+
 # Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
 plugins/testing/skills/audit/scripts/mask-js.awk -> plugins/testing-hooks/skills/audit/scripts/mask-js.awk
+
 # Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
 plugins/testing/skills/audit/scripts/runner-config-scan.awk -> plugins/testing-hooks/skills/audit/scripts/runner-config-scan.awk
+
 # Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
 plugins/testing/skills/audit/scripts/retry-config-scan.awk -> plugins/testing-hooks/skills/audit/scripts/retry-config-scan.awk
+
 # Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
 plugins/testing/skills/audit/scripts/adapter-load.awk -> plugins/testing-hooks/skills/audit/scripts/adapter-load.awk
+
 # Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
 plugins/testing/skills/audit/scripts/classify-files.awk -> plugins/testing-hooks/skills/audit/scripts/classify-files.awk
+
 # Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
 plugins/testing/skills/audit/adapters/bash-bats.yaml -> plugins/testing-hooks/skills/audit/adapters/bash-bats.yaml
+
 # Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
 plugins/testing/skills/audit/adapters/bash-harness.yaml -> plugins/testing-hooks/skills/audit/adapters/bash-harness.yaml
+
 # Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
 plugins/testing/skills/audit/adapters/cs-mstest.yaml -> plugins/testing-hooks/skills/audit/adapters/cs-mstest.yaml
+
 # Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
 plugins/testing/skills/audit/adapters/cs-nunit.yaml -> plugins/testing-hooks/skills/audit/adapters/cs-nunit.yaml
+
 # Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
 plugins/testing/skills/audit/adapters/cs-xunit.yaml -> plugins/testing-hooks/skills/audit/adapters/cs-xunit.yaml
+
 # Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
 plugins/testing/skills/audit/adapters/go-testing.yaml -> plugins/testing-hooks/skills/audit/adapters/go-testing.yaml
+
 # Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
 plugins/testing/skills/audit/adapters/js-jest.yaml -> plugins/testing-hooks/skills/audit/adapters/js-jest.yaml
+
 # Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
 plugins/testing/skills/audit/adapters/js-node-test.yaml -> plugins/testing-hooks/skills/audit/adapters/js-node-test.yaml
+
 # Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
 plugins/testing/skills/audit/adapters/js-playwright.yaml -> plugins/testing-hooks/skills/audit/adapters/js-playwright.yaml
+
 # Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
 plugins/testing/skills/audit/adapters/js-vitest.yaml -> plugins/testing-hooks/skills/audit/adapters/js-vitest.yaml
+
 # Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
 plugins/testing/skills/audit/adapters/pwsh-pester.yaml -> plugins/testing-hooks/skills/audit/adapters/pwsh-pester.yaml
+
 # Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
 plugins/testing/skills/audit/adapters/py-pytest.yaml -> plugins/testing-hooks/skills/audit/adapters/py-pytest.yaml
+
 # Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
 plugins/testing/skills/audit/adapters/py-unittest.yaml -> plugins/testing-hooks/skills/audit/adapters/py-unittest.yaml
+# END GENERATED: scripts/sync-shared-copies.sh

@@ -3,6 +3,36 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.7.13] - 2026-12-11
+
+### Fixed
+
+- `/planning:interview` states in its hub that a correction re-sends just the changed question, marked `(changed)`; the Gherkin note moves from the hub to the EARS spoke to make room.
+
+## [8.7.12] - 2026-12-11
+
+### Fixed
+
+- Reverted the `/planning:interview` hub line that restated the `(changed)` re-send rule: after merge, `interview-discuss-sets-discussing` / `discussion-not-answer` fell from 5/5 to 1/5 with-plugin passes.
+
+## [8.7.11] - 2026-12-11
+
+### Fixed
+
+- `/planning:devils-advocate` turns a tool's telemetry and background update checks off before running it locally to check a claim.
+
+## [8.7.10] - 2026-12-11
+
+### Fixed
+
+- `/planning:interview` states in its hub that a correction re-sends just the changed question, marked `(changed)`, instead of leaving that rule only in the replies spoke.
+
+## [8.7.9] - 2026-12-11
+
+### Fixed
+
+- `/planning:design` and `/planning:plan` now say never to list, search or `cd` into the plugin's own folder, and to run only the plugin scripts they name, and never to read its `evals/`, matching `/planning:interview`.
+
 ## [8.7.8] - 2026-12-10
 
 ### Fixed

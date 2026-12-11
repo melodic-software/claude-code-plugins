@@ -21,10 +21,23 @@ repositories.
    - `--json` emits the same rows as a JSON array of objects.
 
    The script's docstring has the full row format.
-3. **Verify in phase C.** Each row is a candidate. Identical bytes can still encode different
+3. **Measure co-change.** Run `cross-repo-cochange.py` once, with the same repository roots, in
+   the command SKILL.md phase B gives. It reads each repository's history at the same ref, from
+   its object store only, and prints a `cochange` row per repository pair whose commits change
+   together: the same author within `--window-hours` (default `48`), or the same issue or PR
+   cited, over `--since` (default `90 days ago`). Each row carries both commit counts, the
+   co-changing count, the coupling ratio (co-changing / the smaller count), shared references and
+   lockstep pin bumps. Bot authors are left out unless `--all-authors`; pairs under
+   `--min-commits` (default `5`) or `--min-coupling` (default `0.30`) print as `below` rows. A
+   shallow clone prints a `gap` row. No row names a person. `--json` prints a
+   `candidate-handoff/v1` envelope of Rung 2 candidates. The script's docstring has the full row
+   format. A copy from step 2 in a pair that also co-changes is evidence the copies really must
+   track each other; a pair that co-changes with no copy is a coupling between the repositories
+   for phase C to explain (a shared contract, a pinned dependency, one person's habit).
+4. **Verify in phase C.** Each row is a candidate. Identical bytes can still encode different
    knowledge (a stock license header, a `.gitignore`): a row is a finding only when the copies
    must change together. A managed copy that differs from its source is a finding for the
    mechanism that owns it, not a new copy.
-4. **Route.** A confirmed copy is a route-step entry whose remediation is "Point, don't copy" in
+5. **Route.** A confirmed copy is a route-step entry whose remediation is "Point, don't copy" in
    [remediations.md](remediations.md), ledgered and filed in the repository that holds the
    source. The copies change to point at it in their own repositories' pull requests.

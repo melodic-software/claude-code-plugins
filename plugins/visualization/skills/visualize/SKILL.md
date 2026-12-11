@@ -178,14 +178,23 @@ node "${CLAUDE_PLUGIN_ROOT}/lib/mermaid-gate.mjs" [--svg-dir "<dir>"] <file>...
 ```
 
 Stdout is one JSON report; each block has `file`, `line`, `status` (`ok` or `error`) and `render`
-(`svg` or `source`). Exit 1 means a block failed to parse. For a local file, pass `--svg-dir` and
-embed the SVG a block names in place of the fence. For an Artifact, omit `--svg-dir` and run the parse
+(`svg` or `source`). Exit 1 means a block failed to parse. For a local file, first run
+`node "${CLAUDE_PLUGIN_ROOT}/lib/mermaid-inline.mjs" status --data-dir "${CLAUDE_PLUGIN_DATA}"`.
+If it exits 0, the embedded renderer is the default: run the gate without `--svg-dir` and embed
+as the embedded-renderer bullet below says. Otherwise pass `--svg-dir` and embed the SVG a block names in
+place of the fence. For an Artifact, omit `--svg-dir` and run the parse
 only (why: [the catalog's Published Artifact entry](context/decision-matrix.md#published-artifact)).
 
 - `status: error`: do not write the page. Report the block's `file`, `line` and `error`, fix the
   diagram, run the gate again.
-- `render: source`: keep the mermaid source and print the block's `reason` beside it. Never call
-  such a page rendered.
+- Embedded renderer (local file, `status` exit 0): write the page to `<echoed dir>/draft.html`
+  with `<!-- mermaid: <.mmd path> -->` where each diagram goes, then run
+  `node "${CLAUDE_PLUGIN_ROOT}/lib/mermaid-inline.mjs" embed --data-dir "${CLAUDE_PLUGIN_DATA}" --in "<draft>" --out "<echoed dir>/visualize.html"`.
+  It checks the stored bundle's hash against the pin, inlines the bundle and writes the page; open
+  that page. A non-zero exit writes nothing: treat the diagram as `render: source`. Never install
+  the bundle yourself; installing is the person's one-time setup, named in `status`'s `reason`.
+- `render: source`: keep the mermaid source and print the block's `reason` (and any `status`
+  reason) beside it. Never call such a page rendered.
 - Without `mmdc` the parse is a structural check (unknown diagram type, unterminated quote,
   unbalanced flowchart brackets), so say an `ok` does not prove every syntax error is absent.
 - The gate uses `mmdc` only at the minimum version in `prerequisites.json` or newer, found on PATH

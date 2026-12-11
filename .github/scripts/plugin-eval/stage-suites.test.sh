@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# test-scope: .github/scripts/plugin-eval/stage-suites.sh .github/workflows/pr-run-plugin-evals-leg.yml plugins/evals/skills/plugin-eval/scripts/calibrate-judge.py plugins/evals/skills/plugin-eval/scripts/fixtures/calibrate-judge/suite/capital-city/graders/*.md plugins/evals/skills/plugin-eval/scripts/fixtures/calibrate-judge/suite/capital-city/samples/*.json
+set -uo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
+SCRIPT="$ROOT/.github/scripts/plugin-eval/stage-suites.sh"
+FIXTURE="$ROOT/plugins/evals/skills/plugin-eval/scripts/fixtures/calibrate-judge/suite"
+
+# shellcheck source=../../../scripts/lib/test-harness.sh
+. "$ROOT/scripts/lib/test-harness.sh"
+
+TMP_ROOT="$(mktemp -d)"
+trap 'rm -rf "$TMP_ROOT"' EXIT
+
+WORK="$TMP_ROOT/work"
+mkdir -p "$WORK/plugins/demo/.claude-plugin" "$WORK/plugins/demo/evals"
+ln -s "$ROOT" "$WORK/.base"
+printf '{"name":"demo"}\n' >"$WORK/plugins/demo/.claude-plugin/plugin.json"
+cp -R "$FIXTURE/capital-city" "$WORK/plugins/demo/evals/"
+
+stage() {
+  : >"$TMP_ROOT/output"
+  (cd "$WORK" && LIST=plugins/demo ROOT=. DETERMINISTIC=false CASES="" RUN_STAGE_HOOKS=false \
+    CALIBRATE_ROOT="$TMP_ROOT/calibrate" GITHUB_OUTPUT="$TMP_ROOT/output" "$@" bash "$SCRIPT" 2>&1)
+}
+
+out="$(stage env CALIBRATE=true CASE="capital-*" TAGS="")"
+rc=$?
+generated=$(find "$TMP_ROOT/calibrate/demo/evals" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | wc -l)
+if [[ $rc -eq 0 && -f "$TMP_ROOT/calibrate/demo/manifest.json" && -f "$TMP_ROOT/calibrate/demo/.claude-plugin/plugin.json" &&
+  "$generated" -eq 4 ]] && grep -qx 'go=true' "$TMP_ROOT/output" &&
+  grep -qxF "$TMP_ROOT/calibrate/demo"$'\t'evals "$TMP_ROOT/output"; then
+  ok "calibrate mode stages the generated suite (two must-pass, two judged must-fail samples) in place of the plugin"
+else
+  fail "calibrate staging: rc=$rc generated=$generated out='$out' output='$(cat "$TMP_ROOT/output")'"
+fi
+
+rm -rf "$TMP_ROOT/calibrate"
+out="$(stage env CALIBRATE=true CASE="" CASES="capital-city" TAGS="")"
+rc=$?
+generated=$(find "$TMP_ROOT/calibrate/demo/evals" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | wc -l)
+if [[ $rc -eq 0 && -f "$TMP_ROOT/calibrate/demo/manifest.json" && "$generated" -eq 4 ]] &&
+  grep -qxF "$TMP_ROOT/calibrate/demo"$'\t'evals "$TMP_ROOT/output"; then
+  ok "calibrate mode builds from a cases selection, whose copy keeps the judged case and its samples"
+else
+  fail "calibrate cases: rc=$rc generated=$generated out='$out' output='$(cat "$TMP_ROOT/output")'"
+fi
+
+out="$(stage env CALIBRATE=true CASE="no-such-case" TAGS="")"
+rc=$?
+if [[ $rc -ne 0 && "$out" == *"::error::calibrate-judge.py build wrote no calibration suite for plugins/demo"* ]] &&
+  ! grep -q 'go=true' "$TMP_ROOT/output"; then
+  ok "calibrate mode stops when the selection holds no labeled sample"
+else
+  fail "empty selection: rc=$rc out='$out'"
+fi
+
+out="$(stage env CALIBRATE=true CASE="" TAGS="smoke")"
+rc=$?
+if [[ $rc -ne 0 && "$out" == *"::error::calibrate mode selects source cases with case or cases, not tag"* ]]; then
+  ok "calibrate mode refuses a tag filter it cannot apply"
+else
+  fail "calibrate tag: rc=$rc out='$out'"
+fi
+
+out="$(cd "$WORK" && LIST=plugins/demo ROOT=. DETERMINISTIC=true CASES="" RUN_STAGE_HOOKS=false CALIBRATE=true TAGS="" \
+  GITHUB_OUTPUT="$TMP_ROOT/output" bash "$SCRIPT" 2>&1)"
+rc=$?
+if [[ $rc -ne 0 && "$out" == *"::error::calibrate mode scores llm graders, so it cannot run deterministic-only"* ]]; then
+  ok "calibrate mode refuses deterministic-only"
+else
+  fail "calibrate deterministic: rc=$rc out='$out'"
+fi
+
+test_harness::report

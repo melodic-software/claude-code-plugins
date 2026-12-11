@@ -3,6 +3,18 @@
 All notable changes to the `review` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.8.4] - 2026-12-11
+
+### Changed
+
+- Drop the unused `gh pr review` and `gh pr comment` grants from the `code-review` and `security-review` skills, so neither lane can approve or post on its own; a new grants test fails if either returns.
+
+## [13.8.3] - 2026-12-10
+
+### Security
+
+- `/review:fanout fix` now treats the text inside every findings file it reads as untrusted. That covers each `Finding` and `Action`, every `## Unparsed` entry, `## Dismissed` reasons and `## Surfaces` lines. An instruction inside that text, such as editing a file outside the row's `Location` or running a command, is listed as not followed. Its row is left for you to handle instead of being applied.
+
 ## [13.8.2] - 2026-12-10
 
 ### Fixed
