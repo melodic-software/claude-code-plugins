@@ -216,12 +216,18 @@ build_registry_section() {
 
   shopt -s nullglob
   for rel in "${!rel_count[@]}"; do
+    case "${rel##*/}" in
+      SKILL.md | README.md | plugin.json | CHANGELOG.md | evals.json | hooks.json | .gitignore)
+        continue
+        ;;
+      *) ;;
+    esac
     ((rel_count["$rel"] >= 2)) || continue
     [[ "${rel_canon[$rel]}" != "__CONFLICT__" ]] || continue
     disk_matches=(plugins/*/"$rel")
     rel_clean_plugins=1
     for p in ${disk_matches[@]+"${disk_matches[@]}"}; do
-      [[ -f "$p" && ! -L "$p" ]] || continue
+      [[ -e "$p" ]] || continue
       if [[ "${src_of[$p]:-}" != "${rel_canon[$rel]}" ]]; then
         rel_clean_plugins=0
         break
@@ -273,7 +279,7 @@ build_registry_section() {
           disk_matches=(plugins/*/"$rel")
           shopt -u nullglob
           for p in ${disk_matches[@]+"${disk_matches[@]}"}; do
-            [[ -f "$p" && ! -L "$p" ]] || continue
+            [[ -e "$p" ]] || continue
             if [[ "${src_of[$p]:-}" != "$src" ]]; then
               wildcard_clean=0
               break
@@ -304,16 +310,28 @@ render_full_registry() {
       close(sec)
     }
     BEGIN {
-      has_begin = 0
-      has_end = 0
+      begin_count = 0
+      end_count = 0
+      order_bad = 0
+      aborted = 0
       while ((getline line < ARGV[1]) > 0) {
         sub(/\r$/, "", line)
-        if (line == begin) has_begin = 1
-        else if (has_begin && line == end) has_end = 1
+        if (line == begin) {
+          begin_count++
+        } else if (line == end) {
+          end_count++
+          if (begin_count < end_count) order_bad = 1
+        }
       }
       close(ARGV[1])
-      marked = (has_begin && has_end)
+      if (begin_count != end_count || begin_count > 1 || order_bad) {
+        aborted = 1
+        printf "error: incomplete or malformed generated markers in %s\n", ARGV[1] > "/dev/stderr"
+        exit 2
+      }
+      marked = (begin_count == 1)
       in_gen = 0
+      dropping = 0
       comment_buf = ""
       out_count = 0
     }
@@ -333,10 +351,12 @@ render_full_registry() {
         next
       }
       if ($0 ~ /^[[:space:]]*#/) {
+        dropping = 0
         comment_buf = comment_buf $0 "\n"
         next
       }
       if ($0 ~ /^[[:space:]]*$/) {
+        dropping = 0
         if (comment_buf != "") {
           out_lines[++out_count] = comment_buf
           comment_buf = ""
@@ -345,8 +365,10 @@ render_full_registry() {
         }
         next
       }
+      if (dropping) next
       if (comment_buf ~ /Dedicated check:[[:space:]]*scripts\/sync-shared-copies\.sh/) {
         comment_buf = ""
+        dropping = 1
         next
       }
       if (comment_buf != "") {
@@ -356,6 +378,7 @@ render_full_registry() {
       out_lines[++out_count] = $0
     }
     END {
+      if (aborted) exit 2
       if (marked) exit 0
       if (comment_buf != "" && comment_buf !~ /Dedicated check:[[:space:]]*scripts\/sync-shared-copies\.sh/) {
         out_lines[++out_count] = comment_buf

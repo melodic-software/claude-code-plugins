@@ -533,6 +533,7 @@ evals/custom.yaml
 # Dedicated check: scripts/sync-shared-copies.sh --check.
 # Stale hand-written block that regeneration replaces cleanly.
 old/stale.sh
+old/stale-second.sh
 EOF
 }
 
@@ -545,16 +546,31 @@ assert_output_contains "--check names registry drift" "DRIFT: scripts/cross-plug
 out="$(run)"
 expect "regen updates copies and registry exits 0" 0 $? "$out"
 reg_text="$(cat "$root/scripts/cross-plugin-source-registry.txt")"
-LAST_OUTPUT="$reg_text"
-assert_output_contains "hand-written non-manifest entry preserved" "evals/custom.yaml"
-if grep -qx 'old/stale\.sh' <<<"$reg_text"; then
-  bad "stale legacy dedicated entry removed" "old/stale.sh remained"
+if grep -qx 'evals/custom\.yaml' <<<"$reg_text"; then
+  pass "hand-written non-manifest entry preserved"
 else
-  pass "stale legacy dedicated entry removed"
+  bad "hand-written non-manifest entry preserved" "evals/custom.yaml missing"
 fi
-assert_output_contains "generated plain rel emitted for >=2 same-rel plugins" "lib/esc.mjs"
-assert_output_contains "generated wildcard cluster emitted for >=2 same-rel plugins" "lib/esc.mjs -> plugins/*/lib/esc.mjs"
-assert_output_contains "generated mixed cluster emitted" "lib/solo.sh -> plugins/alpha/scripts/solo.sh plugins/beta/hooks/solo.sh"
+if grep -qE '^old/stale(-second)?\.sh$' <<<"$reg_text"; then
+  bad "stale legacy dedicated entries removed" "legacy entry remained"
+else
+  pass "stale legacy dedicated entries removed"
+fi
+if grep -qx 'lib/esc\.mjs' <<<"$reg_text"; then
+  pass "generated plain rel emitted for >=2 same-rel plugins"
+else
+  bad "generated plain rel emitted for >=2 same-rel plugins" "plain line lib/esc.mjs missing"
+fi
+if grep -qx 'lib/esc\.mjs -> plugins/\*/lib/esc\.mjs' <<<"$reg_text"; then
+  pass "generated wildcard cluster emitted for >=2 same-rel plugins"
+else
+  bad "generated wildcard cluster emitted for >=2 same-rel plugins" "wildcard cluster line missing"
+fi
+if grep -qx 'lib/solo\.sh -> plugins/alpha/scripts/solo\.sh plugins/beta/hooks/solo\.sh' <<<"$reg_text"; then
+  pass "generated mixed cluster emitted"
+else
+  bad "generated mixed cluster emitted" "mixed cluster line missing"
+fi
 if grep -qx 'scripts/solo\.sh' <<<"$reg_text"; then
   bad "single-plugin rel omitted from plain lines" "scripts/solo.sh emitted"
 else
@@ -617,6 +633,17 @@ if grep -qx 'lib/esc\.mjs -> plugins/alpha/lib/esc\.mjs plugins/beta/lib/esc\.mj
 else
   bad "bespoke file at shared rel narrows cluster to explicit registered copies" \
     "$(grep '^lib/esc\.mjs -> ' "$root/scripts/cross-plugin-source-registry.txt")"
+fi
+
+printf '\n# BEGIN GENERATED: scripts/sync-shared-copies.sh\n# broken without end\n' \
+  >>"$root/scripts/cross-plugin-source-registry.txt"
+before_broken="$(cat "$root/scripts/cross-plugin-source-registry.txt")"
+out="$(run)"
+expect "incomplete generated markers refuse cleanly with exit 2" 2 $? "$out"
+if [[ "$(cat "$root/scripts/cross-plugin-source-registry.txt")" == "$before_broken" ]]; then
+  pass "incomplete generated markers leave registry uncorrupted"
+else
+  bad "incomplete generated markers leave registry uncorrupted" "file was mutated"
 fi
 
 test_harness::report
