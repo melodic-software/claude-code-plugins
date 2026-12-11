@@ -8,7 +8,7 @@
     "node": ">=24"
   },
   "devDependencies": {
-    "@anthropic-ai/claude-code": "2.1.337",
+    "@anthropic-ai/claude-code": "2.1.341",
     "@biomejs/biome": "2.6.10",
     "@playwright/cli": "0.1.25",
     "@playwright/mcp": "0.0.86",
