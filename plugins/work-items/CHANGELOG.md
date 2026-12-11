@@ -3,6 +3,23 @@
 All notable changes to the `work-items` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [17.3.7] - 2026-12-11
+
+### Fixed
+
+- skip the interactive duplicate steps for a lane self-filing
+
+  The track add Authorization gate already says the lane's contract dedupe
+  stands in for the Duplicate check and that doubts go to the local note.
+  The Duplicate-check and No-ticket steps now say they skip in that case
+  instead of asking "Add anyway, merge, or skip?".
+
+## [17.3.6] - 2026-12-11
+
+### Fixed
+
+- `/work-items:work` names where the `track add` Authorization gate's local note lives (the topic's memory slice, `<memory_dir>/<slug>/`, default `.work/`), and the run's report names that location.
+
 ## [17.3.5] - 2026-12-10
 
 ### Fixed

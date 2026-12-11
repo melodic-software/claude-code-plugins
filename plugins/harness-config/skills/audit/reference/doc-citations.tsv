@@ -30,7 +30,7 @@ settings	You, in this one project only
 permissions	are fragile
 permissions	The space before a trailing `*` is part of the rule
 permissions	such as `cat`
-permissions	arbitrary subprocesses
+permissions	A subprocess that reads or writes files indirectly
 permissions	Use PreToolUse hooks
 hooks	Seconds before canceling
 hooks	exec form requires

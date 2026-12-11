@@ -51,7 +51,8 @@ guard that `context/*.md` never carry a `${…}` token for a script path.
 
 ## The host permission layer above the ack
 
-`CLEAN_GUARD_ACK=1` satisfies only this skill's own PreToolUse guard. Claude Code evaluates its
+`CLEAN_GUARD_ACK=1` satisfies only this skill's own PreToolUse guard, and even there it turns the
+block into an `ask` decision that the user answers, not an allow. Claude Code evaluates its
 permission layer independently of that guard, so a confirmed apply can still be denied or prompt:
 
 - A matching permission rule is not lifted by this guard's ack, and how rules are ordered and how a

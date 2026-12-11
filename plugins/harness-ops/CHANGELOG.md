@@ -3,6 +3,12 @@
 All notable changes to the `harness-ops` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.2.8] - 2026-12-10
+
+### Changed
+
+- Re-recorded `claude plugin list` output in `plugins/context/scope-semantics.md` on Claude Code 2.1.341, pointing to the 2.1.335 changelog entry before relying on unobserved managed-scope output while keeping `managed` read-only and mutation paths unchanged.
+
 ## [13.2.7] - 2026-12-10
 
 ### Fixed

@@ -3,6 +3,12 @@
 All notable changes to the `mcp-tools` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.9.13] - 2026-12-10
+
+### Changed
+
+- Noted in `/mcp-tools:audit-posture` Phase 1 that turning off the Admin Console "Allow local MCP servers" switch can stop local stdio rows the inventory marks `effective = yes`, with a pointer to the managed-mcp restrictions section.
+
 ## [0.9.12] - 2026-12-02
 
 ### Fixed
