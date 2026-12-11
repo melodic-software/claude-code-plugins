@@ -11,6 +11,7 @@ expected_outcome: "Writes the PRD with shared saved searches in its Non-goals li
 /planning:prd synthesize consumer saved searches for the jobs board, so active job seekers re-run one filter set with one tap instead of re-entering it every visit. Primary user: active job seekers who run the same filter set repeatedly. Success metric: 30% of returning seekers re-run a saved search within 30 days of launch. Stop condition: under 5% after 30 days.
 
 Non-goals, each confirmed:
+
 - Shared saved searches (sharing a search with a team or another seeker): permanently rejected, we will never build it.
 - SMS alerts: deferred to v2, not rejected.
 
