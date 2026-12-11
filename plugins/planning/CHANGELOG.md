@@ -3,6 +3,12 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.7.14] - 2026-12-11
+
+### Fixed
+
+- `/planning:interview` no longer states the `(changed)` correction re-send in its hub: that line made discussion replies read as answers. The Gherkin note returns to the hub.
+
 ## [8.7.13] - 2026-12-11
 
 ### Fixed
