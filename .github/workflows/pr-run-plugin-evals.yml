@@ -77,11 +77,18 @@ on:
         required: false
         type: string
         default: ""
+      judge-model:
+        description: Optional --judge-model override for suite and calibrate runs (empty uses EVAL_JUDGE_MODEL).
+        required: false
+        type: string
+        default: ""
       mode:
-        description: suite runs the target suite; compare evaluates deterministic selected cases before vs after on pr.
+        description: >-
+          suite runs the target suite; compare evaluates deterministic selected cases before vs after on pr;
+          calibrate scores the judge against the selected cases' labeled samples.
         required: false
         type: choice
-        options: [suite, compare]
+        options: [suite, compare, calibrate]
         default: suite
       pr:
         description: Compare mode only, the pull request number.
@@ -191,6 +198,8 @@ jobs:
       env-scrub: ${{ inputs.env-scrub == true }}
       model: ${{ inputs.model }}
       effort: ${{ inputs.effort }}
+      judge-model: ${{ inputs.judge-model }}
+      calibrate: ${{ inputs.mode == 'calibrate' }}
       advisory: ${{ inputs.advisory == true }}
       ablation: ${{ inputs.ablation }}
     secrets:
@@ -229,6 +238,8 @@ jobs:
       env-scrub: ${{ inputs.env-scrub == true }}
       model: ${{ inputs.model }}
       effort: ${{ inputs.effort }}
+      judge-model: ${{ inputs.judge-model }}
+      calibrate: ${{ inputs.mode == 'calibrate' }}
       advisory: ${{ inputs.advisory == true }}
       ablation: ${{ inputs.ablation }}
     secrets:

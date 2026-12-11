@@ -55,6 +55,75 @@ else
   fail "explicit ablation failed: rc=$rc out='$out' args='$(cat "$args_file" 2>/dev/null)'"
 fi
 
+run_dispatch() {
+  PATH="$BIN:$PATH" HOME="$TMP_ROOT/home" CAPTURED_ARGS="$args_file" \
+    MAX_COST=5 DISPATCH=true MODEL="" EFFORT="" EVAL_MODEL=claude-sonnet-5-5 EVAL_JUDGE_MODEL=claude-sonnet-5-5 \
+    RUNS=3 ALLOW_TOOLS="" TAGS="" CASE="" CASES="" REAL_SERVERS=false \
+    SUITES="$(printf 'plugins/demo\tevals\n')" OUT="$out_dir" "$@" bash "$SCRIPT" 2>&1
+}
+
+rm -f "$args_file"
+out="$(run_dispatch env JUDGE_MODEL=claude-opus-5-5)"
+rc=$?
+if [[ $rc -eq 0 ]] && grep -qF -- '--judge-model claude-opus-5-5 ' "$args_file" && grep -qF -- '--model claude-sonnet-5-5 ' "$args_file"; then
+  ok "a dispatched judge-model replaces EVAL_JUDGE_MODEL and leaves the agent model alone"
+else
+  fail "judge-model override: rc=$rc out='$out' args='$(cat "$args_file" 2>/dev/null)'"
+fi
+
+rm -f "$args_file"
+out="$(run_dispatch env JUDGE_MODEL="")"
+rc=$?
+if [[ $rc -eq 0 ]] && grep -qF -- '--judge-model claude-sonnet-5-5 ' "$args_file"; then
+  ok "an empty judge-model keeps EVAL_JUDGE_MODEL"
+else
+  fail "empty judge-model: rc=$rc out='$out' args='$(cat "$args_file" 2>/dev/null)'"
+fi
+
+for bad in "-flag" "opus;id" "claude opus" "a/b"; do
+  rm -f "$args_file"
+  out="$(run_dispatch env JUDGE_MODEL="$bad")"
+  rc=$?
+  if [[ $rc -ne 0 && "$out" == *"::error::judge-model must be a model ID or alias"* && ! -e "$args_file" ]]; then
+    ok "rejects judge-model '$bad' before any eval starts"
+  else
+    fail "bad judge-model '$bad': rc=$rc out='$out'"
+  fi
+done
+
+rm -f "$args_file"
+out="$(PATH="$BIN:$PATH" HOME="$TMP_ROOT/home" CAPTURED_ARGS="$args_file" \
+  MAX_COST=5 DISPATCH=false MODEL="" EFFORT="" JUDGE_MODEL=claude-opus-5-5 CALIBRATE=true EVAL_MODEL=sonnet EVAL_JUDGE_MODEL=haiku \
+  RUNS=1 ALLOW_TOOLS="" TAGS="" CASE="" CASES="" REAL_SERVERS=false \
+  SUITES="$(printf 'plugins/demo\tevals-deterministic\n')" OUT="$out_dir" bash "$SCRIPT" 2>&1)"
+rc=$?
+if [[ $rc -eq 0 ]] && grep -qF -- '--judge-model haiku ' "$args_file" && ! grep -qF -- '--threshold' "$args_file"; then
+  ok "a pull request run ignores the dispatch judge-model and calibrate inputs"
+else
+  fail "workflow_run lock: rc=$rc out='$out' args='$(cat "$args_file" 2>/dev/null)'"
+fi
+
+rm -f "$args_file"
+out="$(run_dispatch env CALIBRATE=true JUDGE_MODEL=claude-opus-5-5 CASE="capital-*" TAGS="smoke")"
+rc=$?
+args="$(cat "$args_file" 2>/dev/null)"
+if [[ $rc -eq 0 && " $args " == *" --threshold 0 "* && " $args " == *" --ablation none "* && " $args " == *" --runs 3 "* &&
+  " $args " == *" --judge-model claude-opus-5-5 "* && " $args " == *" --keep-temp "* &&
+  " $args " != *" --case "* && " $args " != *" --tag "* ]]; then
+  ok "calibrate mode runs the generated suite at threshold 0 with no ablation and no source case or tag filter"
+else
+  fail "calibrate args: rc=$rc out='$out' args='$args'"
+fi
+
+rm -f "$args_file"
+out="$(run_dispatch env CALIBRATE=true ABLATION=with-without)"
+rc=$?
+if [[ $rc -ne 0 && "$out" == *"::error::calibrate mode runs --ablation none"* && ! -e "$args_file" ]]; then
+  ok "calibrate mode refuses the with-without ablation"
+else
+  fail "calibrate with-without: rc=$rc out='$out'"
+fi
+
 out="$(HOME="$TMP_ROOT/home" MAX_COST=5 DISPATCH=true MODEL="" EFFORT="" EVAL_MODEL=claude-sonnet-5-5 EVAL_JUDGE_MODEL=claude-sonnet-5-5 \
   RUNS=1 ALLOW_TOOLS="" TAGS="" CASE="" CASES="" REAL_SERVERS=false ABLATION=invalid SUITES="" OUT="$TMP_ROOT/out" bash "$SCRIPT" 2>&1)"
 rc=$?
