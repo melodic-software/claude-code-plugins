@@ -152,7 +152,9 @@ def test_user_rejection_is_its_own_cause():
     "decision",
     [None, {"decision": "reject", "source": "config", "reasonType": "rule"}],
 )
-def test_a_cancelled_call_is_its_own_cause(decision):
+def test_a_cancelled_call_is_its_own_cause(
+    decision: dict[str, str] | None,
+) -> None:
     record = denial_record(
         "User rejected tool use", kind="cancelled", decision=decision
     )
