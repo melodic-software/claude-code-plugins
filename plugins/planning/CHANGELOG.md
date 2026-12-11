@@ -3,6 +3,12 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.7.11] - 2026-12-11
+
+### Fixed
+
+- `/planning:devils-advocate` turns a tool's telemetry and background update checks off before running it locally to check a claim.
+
 ## [8.7.10] - 2026-12-11
 
 ### Fixed
