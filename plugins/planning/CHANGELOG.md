@@ -3,6 +3,12 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.7.9] - 2026-12-11
+
+### Fixed
+
+- `/planning:design` and `/planning:plan` now say never to list, search or `cd` into the plugin's own folder, and to run only the plugin scripts they name, and never to read its `evals/`, matching `/planning:interview`.
+
 ## [8.7.8] - 2026-12-10
 
 ### Fixed
