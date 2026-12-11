@@ -148,6 +148,16 @@ on:
         required: false
         type: string
         default: ""
+      judge-model:
+        description: Optional --judge-model override for suite dispatch runs (empty uses EVAL_JUDGE_MODEL).
+        required: false
+        type: string
+        default: ""
+      calibrate:
+        description: Suite dispatch only; run calibrate-judge.py's generated suite for the selected cases and score the judge.
+        required: false
+        type: boolean
+        default: false
       advisory:
         description: Warn without failing when a workflow_dispatch suite run writes a valid FAIL verdict.
         required: false
@@ -384,6 +394,9 @@ jobs:
           DETERMINISTIC: ${{ inputs.event-name == 'workflow_run' || inputs.deterministic-only }}
           CASES: ${{ inputs.cases }}
           RUN_STAGE_HOOKS: ${{ inputs.event-name != 'workflow_run' }}
+          CALIBRATE: ${{ inputs.event-name == 'workflow_dispatch' && inputs.calibrate }}
+          CASE: ${{ inputs.case }}
+          TAGS: ${{ inputs.tags }}
         run: bash .base/.github/scripts/plugin-eval/stage-suites.sh
       - name: Derive the tool grant from the selected cases
         id: grant
@@ -535,6 +548,8 @@ jobs:
           REAL_SERVERS: ${{ inputs.allow-real-servers }}
           MODEL: ${{ inputs.model }}
           EFFORT: ${{ inputs.effort }}
+          JUDGE_MODEL: ${{ inputs.judge-model }}
+          CALIBRATE: ${{ inputs.event-name == 'workflow_dispatch' && inputs.calibrate }}
           ABLATION: ${{ inputs.ablation }}
           OUT: ${{ runner.temp }}/eval-results
         run: bash .base/.github/scripts/plugin-eval/run-plugin-eval.sh
@@ -632,6 +647,14 @@ jobs:
           ADVISORY: ${{ inputs.advisory == true }}
           RUNS: ${{ inputs.runs }}
         run: bash .base/.github/scripts/plugin-eval/summarize-results.sh
+
+      - name: Score the judge calibration
+        if: always() && inputs.mode == 'suite' && inputs.event-name == 'workflow_dispatch' && inputs.calibrate && steps.stage.outputs.go == 'true' && steps.judge.outputs.handoff != 'true'
+        env:
+          SUITES: ${{ steps.stage.outputs.suites }}
+          OUT: ${{ runner.temp }}/eval-results
+          ADVISORY: ${{ inputs.advisory == true }}
+        run: bash .base/.github/scripts/plugin-eval/score-calibration.sh
 
       - name: Print Bash error excerpts
         if: always() && inputs.mode == 'suite' && inputs.event-name == 'workflow_dispatch' && inputs.debug-errors && steps.stage.outputs.go == 'true' && steps.judge.outputs.handoff != 'true'

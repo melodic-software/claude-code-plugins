@@ -1,6 +1,16 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2154,SC2292 # the step's body verbatim; the step env sets LIST, ROOT, DETERMINISTIC, CASES and RUN_STAGE_HOOKS, and the runner GITHUB_OUTPUT
+# shellcheck disable=SC2154,SC2292 # the step's body verbatim; the step env sets LIST, ROOT, DETERMINISTIC, CASES, RUN_STAGE_HOOKS, CALIBRATE, CASE and TAGS, and the runner GITHUB_OUTPUT
 set -e
+if [ "${CALIBRATE:-}" = true ]; then
+  if [ "$DETERMINISTIC" = true ]; then
+    echo "::error::calibrate mode scores llm graders, so it cannot run deterministic-only; no eval runs"
+    exit 1
+  fi
+  if [[ "${TAGS:-}" =~ [^[:space:]] ]]; then
+    echo "::error::calibrate mode selects source cases with case or cases, not tag; no eval runs"
+    exit 1
+  fi
+fi
 staged=""
 while IFS= read -r plugin; do
   [ -n "$plugin" ] || continue
@@ -38,6 +48,19 @@ while IFS= read -r plugin; do
     split=$(node .base/.github/scripts/plugin-eval/deterministic-suite.mjs "$dir" evals-selected --cases "$CASES" --keep-judged)
     echo "$split"
     eval_dir=evals-selected
+  fi
+  if [ "${CALIBRATE:-}" = true ]; then
+    out="${CALIBRATE_ROOT:-$HOME/.ep-calibrate}/$(basename "$plugin")"
+    rm -rf "${out:?}"
+    build=(--suite "$dir/$eval_dir" --out "$out")
+    if [ -n "${CASE:-}" ]; then build+=("--case=$CASE"); fi
+    echo "== calibrate-judge build $plugin/$eval_dir"
+    if ! python3 .base/plugins/evals/skills/plugin-eval/scripts/calibrate-judge.py build "${build[@]}"; then
+      echo "::error::calibrate-judge.py build wrote no calibration suite for $plugin/$eval_dir (no labeled sample in the selected cases, or the generated suite failed validation); no eval runs"
+      exit 1
+    fi
+    staged+="$out"$'\t'evals$'\n'
+    continue
   fi
   dir=$(bash .base/.github/scripts/plugin-eval/copy-plugin.sh "$dir")
   staged+="$dir"$'\t'"$eval_dir"$'\n'
