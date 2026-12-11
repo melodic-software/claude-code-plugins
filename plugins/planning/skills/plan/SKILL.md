@@ -236,6 +236,7 @@ Write the plan even for small changes; only the one-sentence skip (Purpose) writ
 - **Don't confuse this skill with built-in plan mode.** If a user types "plan this", they want the discipline, not the permission mode
 - **Research-iterate has a ceiling.** 3 iterations max before escalating to the user. If 3 rounds can't resolve it, the approach may need to change, not just the evidence
 - **The plan is a proposal.** Never start executing without user approval
+- **Never browse the plugin's own folder.** Open a plugin file only at the path this skill names, and run only the plugin scripts it names. Never list, search or `cd` into the plugin root, and never read its `evals/`
 - **Step 4.5 (Execution shape) is default on for ≥2-phase plans.** Skip explicitly only for single-phase plans or trivial fixes, stated in one line
 - **Open Decisions resolved before the plan body is authored.** Surfacing them mid-plan-body forces re-iteration during Step 5
 - **Sanity Check criteria are mechanically verifiable.** Write the exact command a reviewer would run (grep, Read assertion, build/test exit)
