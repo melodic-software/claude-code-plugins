@@ -11,6 +11,7 @@ scope:
     - "scripts/cross-plugin-source-registry.txt"
     - "scripts/skill-links.json"
     - "lib/fixtures/bps-corpus.jsonl"
+    - ".github/lint-ratchets.json"
   registries: [scripts/cross-plugin-source-registry.txt]
 size:
   check: crossing
