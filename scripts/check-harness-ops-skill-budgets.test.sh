@@ -24,7 +24,7 @@ check_budget() {
 }
 
 check_budget "plugins/harness-ops/skills/audit-performance/SKILL.md" 16500
-check_budget "plugins/harness-ops/skills/audit-skill-visibility/SKILL.md" 15000
+check_budget "plugins/harness-ops/skills/audit-skill-visibility/SKILL.md" 15500
 check_budget "plugins/harness-ops/skills/audit-native-overlap/SKILL.md" 14500
 check_budget "plugins/harness-ops/skills/inventory/SKILL.md" 12200
 

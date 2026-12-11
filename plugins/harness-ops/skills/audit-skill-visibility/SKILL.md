@@ -14,7 +14,7 @@ metadata:
 
 ## Run-start suggestion
 
-**Native suggestions** are on unless `native_suggestions` resolves `off`: personal `<home>/harness-ops.local.yaml` beats team `<home>/harness-ops.yaml` (`<home>` from `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh"`, fallback `docs/conventions` on exit 1; skip both on any other exit as `${CLAUDE_PLUGIN_ROOT}/scripts/registry-dir.mjs` does), which beats `${user_config.native_suggestions}` (literal unexpanded token = unset); default `on`. Name and drop any value other than `on`/`off` (a valid higher layer still wins, else `on`, never a lower layer). When `off`, omit the sentence below and write nothing in its place.
+**Native suggestions** are on unless `native_suggestions` resolves `off`: a personal `<home>/harness-ops.local.yaml` value wins over the team `<home>/harness-ops.yaml` value (`<home>` is what `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh"` prints, `docs/conventions` on exit 1; on any other exit skip both files, as `${CLAUDE_PLUGIN_ROOT}/scripts/registry-dir.mjs` does), which wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset); with none set they are on. A value other than `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. When off, skip the sentence below and write nothing in its place, not even a note that it was skipped or why.
 
 Relay the sentence below to the user and do not run `/skill-doctor` yourself: it is the user's command to type (what it reports: [find unused skills](https://code.claude.com/docs/en/skills#find-unused-skills)).
 
@@ -106,7 +106,7 @@ Read-only: never disables, deletes, or edits a skill, and never recommends delet
 
 ## Run-end suggestion
 
-**Native suggestions** follow the same resolution and `off`-omission rule as Run-start suggestion above.
+**Native suggestions** are on unless `native_suggestions` resolves `off`: a personal `<home>/harness-ops.local.yaml` value wins over the team `<home>/harness-ops.yaml` value (`<home>` is what `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh"` prints, `docs/conventions` on exit 1; on any other exit skip both files, as `${CLAUDE_PLUGIN_ROOT}/scripts/registry-dir.mjs` does), which wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset); with none set they are on. A value other than `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. When off, skip the sentence below and write nothing in its place, not even a note that it was skipped or why.
 
 Relay the sentence below to the user and do not run `/doctor` yourself: it is reserved for the person to run.
 

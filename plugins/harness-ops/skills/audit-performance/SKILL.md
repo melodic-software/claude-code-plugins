@@ -97,7 +97,7 @@ Cross-cutting: `sessions.active_last_hour`, `sessions.largest_transcript` (grows
 
 ## Run-end suggestion
 
-**Native suggestions** are on unless `native_suggestions` resolves `off`: personal `<home>/harness-ops.local.yaml` beats team `<home>/harness-ops.yaml` (`<home>` from `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh"`, fallback `docs/conventions` on exit 1; skip both on any other exit as `${CLAUDE_PLUGIN_ROOT}/scripts/registry-dir.mjs` does), which beats `${user_config.native_suggestions}` (literal unexpanded token = unset); default `on`. Name and drop any value other than `on`/`off` (a valid higher layer still wins, else `on`, never a lower layer). When `off`, omit the sentences below and write nothing in their place.
+**Native suggestions** are on unless `native_suggestions` resolves `off`: personal `<home>/harness-ops.local.yaml` beats team `<home>/harness-ops.yaml` (`<home>` from `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh"`, fallback `docs/conventions` on exit 1; skip both on any other exit as `${CLAUDE_PLUGIN_ROOT}/scripts/registry-dir.mjs` does), which beats `${user_config.native_suggestions}` (literal unexpanded token = unset); default `on`. Name and drop any value other than `on`/`off` (a valid higher layer still wins, else `on`, never a lower layer). When off, skip the sentences below and write nothing in their place, not even a note that they were skipped or why.
 
 Relay the sentence below to the user and do not run `/doctor` yourself: it is reserved for the person to run.
 
