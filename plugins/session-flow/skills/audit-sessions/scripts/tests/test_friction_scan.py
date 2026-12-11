@@ -148,6 +148,25 @@ def test_user_rejection_is_its_own_cause():
     assert denied_event(record)["cause"] == "user-rejected"
 
 
+@pytest.mark.parametrize(
+    "decision",
+    [None, {"decision": "reject", "source": "config", "reasonType": "rule"}],
+)
+def test_a_cancelled_call_is_its_own_cause(
+    decision: dict[str, str] | None,
+) -> None:
+    record = denial_record(
+        "User rejected tool use", kind="cancelled", decision=decision
+    )
+    event = denied_event(record)
+    assert (event["outcome"], event["cause"], event["reason"], event["hook"]) == (
+        "denied",
+        "cancelled",
+        None,
+        None,
+    )
+
+
 def test_only_the_persons_own_rejection_counts_as_user_rejected():
     lines = (
         (FIXTURES / "friction" / "user-rejected-kinds.jsonl")

@@ -614,6 +614,16 @@ def test_cause_hint_names_an_observer_flag_not_an_unmatched_rule():
     )
 
 
+def test_cause_hint_names_a_cancelled_call_a_person_interruption():
+    sys.path.insert(0, str(SCRIPTS))
+    import friction as friction_module
+
+    assert (
+        friction_module.cause_hint("denied", "cancelled", set(), [], False)
+        == "person-interrupted"
+    )
+
+
 def test_cause_without_merge_input_warns(store, tmp_path):
     mined = tmp_path / "friction.json"
     friction("mine", "--data-dir", str(store), *WINDOW, "--out", str(mined))

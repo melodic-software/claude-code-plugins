@@ -44,6 +44,7 @@ from collections import Counter, defaultdict
 from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from typing import Any
 
 SKILL_DIR = Path(__file__).resolve().parents[1]
 COLLECTOR = SKILL_DIR.parents[1] / "scripts"
@@ -525,7 +526,11 @@ def rule_matches(rule: dict, tool: str | None, text: str | None) -> bool:
 
 
 def cause_hint(
-    kind: str, cause: str | None, flags: set[str], matched: list[dict], no_host: bool
+    kind: str,
+    cause: str | None,
+    flags: set[str],
+    matched: list[dict[str, Any]],
+    no_host: bool,
 ) -> str:
     kinds = {m["kind"] for m in matched}
     if kind == "prompt-approved":
@@ -542,6 +547,8 @@ def cause_hint(
         return cause
     if cause == "user-rejected":
         return "person-declined"
+    if cause == "cancelled":
+        return "person-interrupted"
     if "deny" in kinds:
         return "deny-rule"
     if "ask" in kinds:
