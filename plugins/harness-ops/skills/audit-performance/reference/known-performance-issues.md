@@ -32,9 +32,10 @@ before any reinstall. Our reading of why each matters, in our words:
 | [v2.1.203](https://code.claude.com/docs/en/changelog#2-1-203) | A per-turn CPU and memory regression |
 | [v2.1.221](https://code.claude.com/docs/en/changelog#2-1-221) | Event-loop stalls and Windows startup |
 | [v2.1.333](https://code.claude.com/docs/en/changelog#2-1-333) | Idle CPU, memory growth, freezes and input lag across many paths: below it, upgrade before attributing any of the four to configuration |
+| [v2.1.336](https://code.claude.com/docs/en/changelog#2-1-336) | Waits on a slow `git status` (subagents, `/clear`, worktree exit), a slow HTTP MCP tool list, freezes on very large edits, and tool results kept in memory after `/clear` or compaction |
 
 - **Pointer**: when telling an operator what a release fixed, fetch its linked changelog entry
-  live. **As of**: 2026-12-02. **Recheck trigger**: a later release note names a performance
+  live. **As of**: 2026-12-11. **Recheck trigger**: a later release note names a performance
   regression in one of these areas, or the changelog drops a version anchor.
 
 - **The probed binary may not be your daily `claude`.** `cli.version` is whatever
@@ -86,7 +87,9 @@ claim that rests on one of its timings or counts is re-derived against the runni
     live.
 - **Resumed mega-sessions:** we read `--continue`/`--resume` as mounting the whole transcript and
   Windows builds as repainting the full viewport, so per-keystroke render cost scales with mounted
-  transcript size. Session hygiene (fresh sessions, `/clear`) bounds it.
+  transcript size. Session hygiene (fresh sessions, `/clear`) bounds it; below
+  [v2.1.336](https://code.claude.com/docs/en/changelog#2-1-336), `/clear` left old tool results in
+  memory, so prefer a fresh session there.
   - **Basis**: our source-level reading of the v2.1.228 bundle, no probe script; no docs section
     states it.
 
@@ -751,5 +754,7 @@ coverage is unmeasured until someone takes readings there.
 - Below [v2.1.333](https://code.claude.com/docs/en/changelog#2-1-333), upgrade before taking a
   Windows hook or shell spawn cost as given; that release entry names the fixes.
 - Claude **Desktop** (Electron) has its own distinct lag bugs (unbounded LocalStorage sync,
-  anthropics/claude-code#55149; idle disk-write churn, anthropics/claude-code#58799). Do not import Desktop evidence into a CLI diagnosis
+  anthropics/claude-code#55149; idle disk-write churn, anthropics/claude-code#58799; below
+  [v2.1.336](https://code.claude.com/docs/en/changelog#2-1-336), a Windows memory-filling loop when
+  `%LOCALAPPDATA%\Temp\claude` is a junction or symlink, anthropics/claude-code#95489). Do not import Desktop evidence into a CLI diagnosis
   or vice versa; say which surface the symptom was observed on.
