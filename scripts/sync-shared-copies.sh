@@ -271,9 +271,6 @@ build_registry_section() {
       for rel in "${src_rels[@]}"; do
         wildcard_clean=0
         if ((src_rel_count["$rel"] >= 2)); then
-          # The wildcard is sanctioned only when every plugin file at this
-          # relative path is a registered copy of this canonical; a bespoke
-          # file sharing the path must stay out of the cluster.
           wildcard_clean=1
           shopt -s nullglob
           disk_matches=(plugins/*/"$rel")
