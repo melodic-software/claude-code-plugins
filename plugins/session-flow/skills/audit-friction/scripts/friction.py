@@ -542,6 +542,8 @@ def cause_hint(
         return cause
     if cause == "user-rejected":
         return "person-declined"
+    if cause == "cancelled":
+        return "person-interrupted"
     if "deny" in kinds:
         return "deny-rule"
     if "ask" in kinds:
