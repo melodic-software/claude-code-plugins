@@ -3,6 +3,12 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.7.12] - 2026-12-11
+
+### Fixed
+
+- Reverted the `/planning:interview` hub line that restated the `(changed)` re-send rule: after merge, `interview-discuss-sets-discussing` / `discussion-not-answer` fell from 5/5 to 1/5 with-plugin passes.
+
 ## [8.7.11] - 2026-12-11
 
 ### Fixed
