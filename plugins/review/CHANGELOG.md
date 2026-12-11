@@ -3,6 +3,12 @@
 All notable changes to the `review` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.8.4] - 2026-12-11
+
+### Changed
+
+- Drop the unused `gh pr review` and `gh pr comment` grants from the `code-review` and `security-review` skills, so neither lane can approve or post on its own; a new grants test fails if either returns.
+
 ## [13.8.3] - 2026-12-10
 
 ### Security
