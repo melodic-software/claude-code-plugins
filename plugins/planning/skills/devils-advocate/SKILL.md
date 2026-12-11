@@ -140,6 +140,13 @@ you looked. Match research depth to risk:
 - **Medium risk**: a targeted search or single authoritative doc fetch
 - **Low risk**: codebase grep/read
 
+A local toolchain run that checks a claim (`node -e`, `dotnet --version`, a test command) stays
+offline: install or fetch nothing, and turn the tool's telemetry and background update checks off
+first. For .NET that is `DOTNET_CLI_TELEMETRY_OPTOUT=1`, `DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE=1`
+and `DOTNET_SDK_VULNERABILITY_CHECK_DISABLE=1`
+([.NET environment variables](https://learn.microsoft.com/dotnet/core/tools/dotnet-environment-variables)).
+A claim that needs a download to check is marked unconfirmed.
+
 Check for:
 
 - **Known bugs** affecting the plan's mechanisms (search the relevant issue trackers)
