@@ -1,5 +1,11 @@
 # Changelog: discovery plugin
 
+## [4.2.1] - 2026-12-11
+
+### Fixed
+
+- `transcript_reader.permission_event` now gives a tool call the person cancelled while it was in flight (`toolDenialKind: cancelled`) its own cause, `cancelled`, instead of `rule` or `user-rejected`.
+
 ## [4.2.0] - 2026-12-10
 
 ### Changed
