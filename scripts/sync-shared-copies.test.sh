@@ -506,4 +506,111 @@ expect "--check-bump outside any work tree exits 2" 2 $? "$out"
 LAST_OUTPUT="$out"
 assert_output_contains "--check-bump outside any work tree is refused, with the reason" "refused: --check-bump"
 
+fixture_with_registry() {
+  fixture_tree::build root --sut sync-shared-copies.sh --label shared-copies-reg || exit 2
+  mkdir -p "$root/lib" "$root/plugins/alpha/lib" "$root/plugins/beta/lib" \
+    "$root/plugins/alpha/scripts" "$root/plugins/beta/hooks" \
+    "$root/plugins/alpha/.claude-plugin" "$root/plugins/beta/.claude-plugin" \
+    "$root/plugins/gamma/.claude-plugin"
+  printf 'export const esc = (s) => String(s);\n' >"$root/lib/esc.mjs"
+  printf '#!/usr/bin/env bash\necho ok\n' >"$root/lib/solo.sh"
+  chmod +x "$root/lib/solo.sh"
+  printf '{"name":"alpha","version":"0.1.0"}\n' >"$root/plugins/alpha/.claude-plugin/plugin.json"
+  printf '{"name":"beta","version":"0.1.0"}\n' >"$root/plugins/beta/.claude-plugin/plugin.json"
+  printf '{"name":"gamma","version":"0.1.0"}\n' >"$root/plugins/gamma/.claude-plugin/plugin.json"
+  cat >"$root/scripts/shared-copies.txt" <<'EOF'
+lib/esc.mjs plugins/alpha/lib/esc.mjs
+lib/esc.mjs plugins/beta/lib/esc.mjs
+lib/solo.sh plugins/alpha/scripts/solo.sh
+lib/solo.sh plugins/beta/hooks/solo.sh
+EOF
+  cat >"$root/scripts/cross-plugin-source-registry.txt" <<'EOF'
+# Registry header comment
+
+# No dedicated check: accepted. Canonical copy: plugins/alpha/evals/custom.yaml.
+evals/custom.yaml
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Stale hand-written block that regeneration replaces cleanly.
+old/stale.sh
+EOF
+}
+
+fixture_with_registry
+out="$(run --check)"
+expect "--check fails when registry generated block is missing or stale" 1 $? "$out"
+LAST_OUTPUT="$out"
+assert_output_contains "--check names registry drift" "DRIFT: scripts/cross-plugin-source-registry.txt"
+
+out="$(run)"
+expect "regen updates copies and registry exits 0" 0 $? "$out"
+reg_text="$(cat "$root/scripts/cross-plugin-source-registry.txt")"
+LAST_OUTPUT="$reg_text"
+assert_output_contains "hand-written non-manifest entry preserved" "evals/custom.yaml"
+if grep -qx 'old/stale\.sh' <<<"$reg_text"; then
+  bad "stale legacy dedicated entry removed" "old/stale.sh remained"
+else
+  pass "stale legacy dedicated entry removed"
+fi
+assert_output_contains "generated plain rel emitted for >=2 same-rel plugins" "lib/esc.mjs"
+assert_output_contains "generated wildcard cluster emitted for >=2 same-rel plugins" "lib/esc.mjs -> plugins/*/lib/esc.mjs"
+assert_output_contains "generated mixed cluster emitted" "lib/solo.sh -> plugins/alpha/scripts/solo.sh plugins/beta/hooks/solo.sh"
+if grep -qx 'scripts/solo\.sh' <<<"$reg_text"; then
+  bad "single-plugin rel omitted from plain lines" "scripts/solo.sh emitted"
+else
+  pass "single-plugin rel omitted from plain lines"
+fi
+
+git_init_test_repo "$root" >/dev/null || exit 2
+git -C "$root" add -A && git -C "$root" commit -qm base
+out="$(run)"
+if [[ -z "$(git -C "$root" status --porcelain)" && -z "$out" ]]; then
+  pass "registry regen is idempotent"
+else
+  bad "registry regen is idempotent" "status: $(git -C "$root" status --porcelain) out: $out"
+fi
+
+out="$(run --check)"
+expect "--check passes once registry is in sync" 0 $? "$out"
+
+printf '# Extra custom\n# No dedicated check: kept. Canonical copy: plugins/beta/evals/other.yaml.\nevals/other.yaml\n' \
+  >>"$root/scripts/cross-plugin-source-registry.txt"
+out="$(run --check)"
+expect "--check ignores hand-written additions outside generated markers" 0 $? "$out"
+out="$(run)"
+expect "regen preserves trailing hand-written entries" 0 $? "$out"
+if grep -qx 'evals/other\.yaml' "$root/scripts/cross-plugin-source-registry.txt"; then
+  pass "regen keeps hand-written trailing entry verbatim"
+else
+  bad "regen keeps hand-written trailing entry verbatim" "missing evals/other.yaml"
+fi
+
+awk '!/^lib\/solo\.sh -> /' "$root/scripts/cross-plugin-source-registry.txt" >"$root/scripts/cross-plugin-source-registry.tmp"
+mv "$root/scripts/cross-plugin-source-registry.tmp" "$root/scripts/cross-plugin-source-registry.txt"
+before_reg="$(cat "$root/scripts/cross-plugin-source-registry.txt")"
+out="$(run --check)"
+expect "--check fails when a generated manifest line is deleted or drifted" 1 $? "$out"
+LAST_OUTPUT="$out"
+assert_output_contains "--check reports drifted registry on removed manifest cluster" "DRIFT: scripts/cross-plugin-source-registry.txt"
+if [[ "$(cat "$root/scripts/cross-plugin-source-registry.txt")" == "$before_reg" ]]; then
+  pass "--check does not rewrite drifted registry"
+else
+  bad "--check does not rewrite drifted registry" "file was mutated"
+fi
+
+run >/dev/null
+mkdir -p "$root/plugins/gamma/lib"
+printf 'export const unrelated = true;\n' >"$root/plugins/gamma/lib/esc.mjs"
+run >/dev/null
+if grep -qx 'lib/esc\.mjs' "$root/scripts/cross-plugin-source-registry.txt"; then
+  bad "unregistered bespoke file at shared rel suppresses plain drift trap" "lib/esc.mjs was emitted"
+else
+  pass "unregistered bespoke file at shared rel suppresses plain drift trap"
+fi
+if grep -q '^lib/esc\.mjs -> ' "$root/scripts/cross-plugin-source-registry.txt"; then
+  pass "cluster line still kept when bespoke rel exists"
+else
+  bad "cluster line still kept when bespoke rel exists" "cluster line missing"
+fi
+
 test_harness::report

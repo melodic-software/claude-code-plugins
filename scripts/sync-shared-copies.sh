@@ -20,6 +20,9 @@ fi
 . "$script_dir/lib/read-list.sh" || exit 2
 
 registry="scripts/shared-copies.txt"
+cluster_registry="scripts/cross-plugin-source-registry.txt"
+begin_marker="# BEGIN GENERATED: scripts/sync-shared-copies.sh"
+end_marker="# END GENERATED: scripts/sync-shared-copies.sh"
 self="scripts/sync-shared-copies.sh"
 
 srcs=()
@@ -146,7 +149,9 @@ render() {
 }
 
 rendered="$(mktemp)"
-trap 'rm -f "$rendered"' EXIT
+reg_section="$(mktemp)"
+reg_full="$(mktemp)"
+trap 'rm -f "$rendered" "$reg_section" "$reg_full"' EXIT
 each_copy() {
   local fn="$1" src copy
   for src in "${srcs[@]}"; do
@@ -185,6 +190,186 @@ check_copy() {
   fi
   if [[ -x "$src" && ! -x "$copy" ]] || [[ ! -x "$src" && -x "$copy" ]]; then
     echo "DRIFT: $copy has a different executable bit than $src" >&2
+    drifted=1
+  fi
+}
+
+build_registry_section() {
+  local out_file="$1" src copy rel p
+  local -A rel_count=() rel_canon=() seen_rel=() emit_plain=() src_rel_count=() src_rel_first=()
+  local -a src_rels=() members=() disk_matches=()
+  local rel_clean_plugins=1
+
+  for src in "${srcs[@]}"; do
+    while IFS= read -r copy; do
+      [[ -n "$copy" ]] || continue
+      rel="${copy#plugins/}"
+      rel="${rel#*/}"
+      rel_count["$rel"]=$((${rel_count["$rel"]:-0} + 1))
+      if [[ -z "${rel_canon[$rel]:-}" ]]; then
+        rel_canon["$rel"]="$src"
+      elif [[ "${rel_canon[$rel]}" != "$src" ]]; then
+        rel_canon["$rel"]="__CONFLICT__"
+      fi
+    done <<<"${copies_of[$src]}"
+  done
+
+  shopt -s nullglob
+  for rel in "${!rel_count[@]}"; do
+    ((rel_count["$rel"] >= 2)) || continue
+    [[ "${rel_canon[$rel]}" != "__CONFLICT__" ]] || continue
+    disk_matches=(plugins/*/"$rel")
+    rel_clean_plugins=1
+    for p in ${disk_matches[@]+"${disk_matches[@]}"}; do
+      [[ -f "$p" && ! -L "$p" ]] || continue
+      if [[ "${src_of[$p]:-}" != "${rel_canon[$rel]}" ]]; then
+        rel_clean_plugins=0
+        break
+      fi
+    done
+    ((rel_clean_plugins)) && emit_plain["$rel"]=1
+  done
+  shopt -u nullglob
+
+  {
+    printf '%s\n' "$begin_marker"
+    printf '# Derived from %s by %s.\n' "$registry" "$self"
+    printf '# Do not edit manually between these markers.\n'
+    for src in "${srcs[@]}"; do
+      src_rels=()
+      src_rel_count=()
+      src_rel_first=()
+      while IFS= read -r copy; do
+        [[ -n "$copy" ]] || continue
+        rel="${copy#plugins/}"
+        rel="${rel#*/}"
+        if [[ -z "${src_rel_count[$rel]:-}" ]]; then
+          src_rels+=("$rel")
+          src_rel_first["$rel"]="$copy"
+          src_rel_count["$rel"]=1
+        else
+          src_rel_count["$rel"]=$((src_rel_count["$rel"] + 1))
+        fi
+      done <<<"${copies_of[$src]}"
+
+      for rel in "${src_rels[@]}"; do
+        if [[ -n "${emit_plain[$rel]:-}" && -z "${seen_rel[$rel]:-}" ]]; then
+          seen_rel["$rel"]=1
+          printf '\n# Dedicated check: %s --check. Canonical:\n# %s.\n%s\n' \
+            "$self" "$src" "$rel"
+        fi
+      done
+
+      members=()
+      for rel in "${src_rels[@]}"; do
+        if ((src_rel_count["$rel"] >= 2)); then
+          members+=("plugins/*/$rel")
+        else
+          members+=("${src_rel_first[$rel]}")
+        fi
+      done
+      if ((${#members[@]} > 0)); then
+        printf '\n# Dedicated check: %s --check.\n# Cluster line for the duplication audit: the root canonical and the copies.\n%s -> %s\n' \
+          "$self" "$src" "${members[*]}"
+      fi
+    done
+    printf '%s\n' "$end_marker"
+  } >"$out_file"
+}
+
+render_full_registry() {
+  local section_file="$1" out_file="$2"
+  awk -v begin="$begin_marker" -v end="$end_marker" -v sec="$section_file" '
+    function append_sec(   line) {
+      while ((getline line < sec) > 0) print line
+      close(sec)
+    }
+    BEGIN {
+      has_begin = 0
+      has_end = 0
+      while ((getline line < ARGV[1]) > 0) {
+        sub(/\r$/, "", line)
+        if (line == begin) has_begin = 1
+        else if (has_begin && line == end) has_end = 1
+      }
+      close(ARGV[1])
+      marked = (has_begin && has_end)
+      in_gen = 0
+      comment_buf = ""
+      out_count = 0
+    }
+    {
+      sub(/\r$/, "")
+      if (marked) {
+        if ($0 == begin) {
+          append_sec()
+          in_gen = 1
+          next
+        }
+        if (in_gen) {
+          if ($0 == end) in_gen = 0
+          next
+        }
+        print $0
+        next
+      }
+      if ($0 ~ /^[[:space:]]*#/) {
+        comment_buf = comment_buf $0 "\n"
+        next
+      }
+      if ($0 ~ /^[[:space:]]*$/) {
+        if (comment_buf != "") {
+          out_lines[++out_count] = comment_buf
+          comment_buf = ""
+        } else if (out_count > 0 && out_lines[out_count] != "") {
+          out_lines[++out_count] = ""
+        }
+        next
+      }
+      if (comment_buf ~ /Dedicated check:[[:space:]]*scripts\/sync-shared-copies\.sh/) {
+        comment_buf = ""
+        next
+      }
+      if (comment_buf != "") {
+        out_lines[++out_count] = comment_buf
+        comment_buf = ""
+      }
+      out_lines[++out_count] = $0
+    }
+    END {
+      if (marked) exit 0
+      if (comment_buf != "" && comment_buf !~ /Dedicated check:[[:space:]]*scripts\/sync-shared-copies\.sh/) {
+        out_lines[++out_count] = comment_buf
+      }
+      while (out_count > 0 && out_lines[out_count] == "") out_count--
+      for (i = 1; i <= out_count; i++) {
+        line = out_lines[i]
+        sub(/\n$/, "", line)
+        print line
+      }
+      if (out_count > 0) print ""
+      append_sec()
+    }
+  ' "$cluster_registry" >"$out_file"
+}
+
+sync_cluster_registry() {
+  local mode="$1"
+  [[ -e "$cluster_registry" || -L "$cluster_registry" ]] || return 0
+  # shellcheck disable=SC2310  # the non-zero return IS the answer
+  if ! inside_root "$cluster_registry" || [[ ! -f "$cluster_registry" || -L "$cluster_registry" ]]; then
+    echo "error: $cluster_registry is not a regular file inside the checkout (no symbolic link)." >&2
+    exit 2
+  fi
+  build_registry_section "$reg_section"
+  render_full_registry "$reg_section" "$reg_full"
+  if [[ "$mode" == sync ]]; then
+    if ! cmp -s "$reg_full" "$cluster_registry"; then
+      cat "$reg_full" >"$cluster_registry"
+      echo "generated: $cluster_registry"
+    fi
+  elif ! cmp -s "$reg_full" "$cluster_registry"; then
+    echo "DRIFT: $cluster_registry differs from generated section for $registry" >&2
     drifted=1
   fi
 }
@@ -278,10 +463,12 @@ case "$mode" in
   sync)
     load_registry
     each_copy write_copy
+    sync_cluster_registry sync
     ;;
   --check)
     load_registry
     each_copy check_copy
+    sync_cluster_registry check
     if ((drifted)); then
       echo "Run $self and commit the result." >&2
       exit 1
