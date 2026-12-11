@@ -238,7 +238,9 @@ class FrictionScan:
         self.side, self.agent, self.workflow = side, agent, workflow
         self.awaiting_next = []
 
-    def _event(self, kind: str, ts: float | None, **fields) -> dict:
+    def _event(
+        self, kind: str, ts: float | None, **fields: object
+    ) -> dict[str, object]:
         event = {
             "ts": datetime.fromtimestamp(ts, timezone.utc).strftime(
                 "%Y-%m-%dT%H:%M:%SZ"
