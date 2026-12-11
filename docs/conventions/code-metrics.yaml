@@ -8,7 +8,6 @@ scope:
     - "**/CHANGELOG.md"
     - "plugins/themes/hooks/bedroom/lights.ts"
     - "scripts/shared-copies.txt"
-    # Generated/manifest registry derived from scripts/shared-copies.txt; line count scales with shared-file entries.
     - "scripts/cross-plugin-source-registry.txt"
     - "scripts/skill-links.json"
     - "lib/fixtures/bps-corpus.jsonl"
