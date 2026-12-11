@@ -140,6 +140,11 @@ you looked. Match research depth to risk:
 - **Medium risk**: a targeted search or single authoritative doc fetch
 - **Low risk**: codebase grep/read
 
+Before a local toolchain run that checks a claim (a version query, a one-line script, a test
+command), turn the tool's telemetry and background update checks off. Take the opt-out settings from
+the consuming repository's own configuration and the tool's current official documentation, not
+from memory.
+
 Check for:
 
 - **Known bugs** affecting the plan's mechanisms (search the relevant issue trackers)
