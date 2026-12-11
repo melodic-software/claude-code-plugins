@@ -2,7 +2,7 @@
 description: "CI security lane for a GitHub PR: logic, trust-boundary, and Actions security findings static analysis misses. If built-in security-review resolves in this session, prefer it for a branch pass. Use when: 'CI security review', 'claude-security-review lane', '/review:security-review', or a workflow invokes the org command."
 user-invocable: true
 disable-model-invocation: false
-allowed-tools: ["Bash(gh pr diff:*)", "Bash(gh pr view:*)", "Bash(gh pr comment:*)", "Bash(gh pr review:*)", "Read", "Glob", "Grep"]
+allowed-tools: ["Bash(gh pr diff:*)", "Bash(gh pr view:*)", "Read", "Glob", "Grep"]
 metadata:
   workflow-stage: review
   summary: Org CI security-review lane command for a GitHub pull request

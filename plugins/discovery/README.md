@@ -149,17 +149,19 @@ keys:
 corroborator floor (default 2) and its recency windows (14, 30 and 90 days). They resolve through
 the same layers, and each run reports the values and the layer that supplied them.
 
-**Agent models.** `explorer` runs on `sonnet`; `researcher`, `intent-tracer` and
-`research-verifier` run on `opus`. With the `multi-agent` plugin enabled, a model set in one of its
-config layers for the agent's role replaces that pin on the spawn: `retrieval` for `explorer`,
-`worker` for `researcher` and `intent-tracer`, `verifier` for `research-verifier`. Set it on the
+**Agent models.** `explorer` is pinned to `sonnet` at `medium` effort; `researcher`,
+`intent-tracer` and `research-verifier` to `opus` at `high`. With the `multi-agent` plugin enabled,
+every spawn passes the model and effort `/multi-agent:route` resolves for the agent's role, bundled
+default or config layer alike: `retrieval` for `explorer`, `worker` for `researcher` and
+`intent-tracer`, `verifier` for `research-verifier`. Set it on the
 `research` workload to move these agents and the `research-sweep` stages without moving other
 plugins' agents in that role, for example
 `roles.worker.workloads.research.model: sonnet` in `docs/conventions/multi-agent.local.yaml`. Layers and
-keys: the multi-agent plugin's `reference/config.md`. A layer value of `inherit` keeps the pin,
-because a spawn's `model` takes an alias only
-([sub-agents: choose a model](https://code.claude.com/docs/en/sub-agents#choose-a-model)). With no such layer, or without `multi-agent`, the
-pins apply. The rule: `reference/parent-contract.md`, "The worker's model is the parent's call".
+keys: the multi-agent plugin's `reference/config.md`. A routed model of `inherit` keeps the model
+pin, because a spawn's `model` takes an alias only
+([sub-agents: choose a model](https://code.claude.com/docs/en/sub-agents#choose-a-model)); the
+routed effort still applies. Without `multi-agent`, the pins apply. The rule:
+`reference/parent-contract.md`, "The worker's model and effort are the parent's call".
 
 <!-- BEGIN GENERATED: plugin options. Edit plugin.json, then run scripts/sync-plugin-options-docs.py -->
 

@@ -16,7 +16,16 @@
       "yaml"
     ],
     "affectedTestCommand": "scripts/check-affected.sh --tests",
-    "tools": ["shfmt", "typos", "ruff", "shellcheck", "zip"],
+    "tools": [
+      "shfmt",
+      "typos",
+      "ruff",
+      "shellcheck",
+      "zip",
+      "markdownlint-cli2",
+      "pyright",
+      "pytest"
+    ],
     "ratchets": {
       "maxInlineRunLines": 25,
       "maxParams": 5,

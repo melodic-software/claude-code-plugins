@@ -10,6 +10,8 @@ allowed-tools:
     "Bash(${CLAUDE_PLUGIN_ROOT}/scripts/glob-tools.sh:*)",
     "Bash(${CLAUDE_PLUGIN_ROOT}/scripts/render-index.sh:*)",
     "Bash(${CLAUDE_PLUGIN_ROOT}/scripts/verify-load.sh:*)",
+    "Bash(${CLAUDE_PLUGIN_ROOT}/scripts/review-verdict.sh:*)",
+    "Bash(${CLAUDE_PLUGIN_ROOT}/scripts/move-scope-check.sh:*)",
     "Agent(instruction-placement:placement-reviewer)",
     "Read",
     "Edit",
@@ -252,7 +254,19 @@ Per accepted finding, in ranked order, following the recipe for its destination:
    the write updates the existing block instead of adding a second one.
 
 4. Verify statically: the destination file's frontmatter parses, its glob resolves, the index is in
-   sync and its target is reachable, and the source no longer carries the moved content.
+   sync and its target is reachable, and the source no longer carries the moved content. Then check
+   the move touched nothing else:
+
+   ```bash
+   "${CLAUDE_PLUGIN_ROOT}/scripts/move-scope-check.sh" check --root <worktree> \
+     --source <source> --destination <destination> --index <index-file> [--shim <shim>] \
+     [--before <snapshot>]
+   ```
+
+   When earlier moves in this run are still uncommitted, take
+   `move-scope-check.sh snapshot --root <worktree>` into a temporary file before step 2 and pass it
+   as `--before`. Exit 1 names each `out-of-scope` path: the finding is `blocked`, as for any
+   failed verification.
 5. Verify empirically when the operator wants proof, or when the destination is one you are unsure
    of:
 

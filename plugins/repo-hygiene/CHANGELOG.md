@@ -3,6 +3,12 @@
 All notable changes to the `repo-hygiene` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.0.9] - 2026-12-11
+
+### Changed
+
+- The clean skill's destructive guard no longer lets a `CLEAN_GUARD_ACK=1` (or PowerShell `$env:CLEAN_GUARD_ACK=1;`) prefix run a destructive command on the model's word alone. It now returns a PreToolUse `ask` decision, so Claude Code shows the user the exact command to approve, and a non-interactive session fails closed. Unacknowledged destructive commands are still blocked, and safe commands are still allowed with no prompt.
+
 ## [1.0.8] - 2026-12-09
 
 ### Fixed

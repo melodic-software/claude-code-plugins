@@ -138,12 +138,12 @@ every return payload is `topic_as_received`. A fourth label for the same envelop
 family's name for its input in one place and the field that verifies it in another, which is exactly
 the drift this file exists to close.
 
-**The worker's model is the parent's call, and it is not an envelope field.** It travels as the
-Agent tool's per-invocation `model` parameter, not as a line the agent parses, which is why it is
-named here rather than in the template above. Each worker definition pins a default model:
-`explorer` runs on `sonnet`; `researcher`, `intent-tracer` and `research-verifier` run on `opus`.
-A consumer moves a worker off its pin through the multi-agent role map, by the role this table
-names:
+**The worker's model and effort are the parent's call, and neither is an envelope field.** They
+travel as the Agent tool's per-invocation `model` and `effort` parameters, not as lines the agent
+parses, which is why they are named here rather than in the template above. Each worker definition
+pins a fallback: `explorer` runs on `sonnet` at `effort: medium`, the effort floor, because its
+turns go almost entirely to reading; `researcher`, `intent-tracer` and `research-verifier` run on
+`opus` at `effort: high`. Each worker is routed by the multi-agent role this table names:
 
 | Worker | Role |
 |---|---|
@@ -154,17 +154,19 @@ names:
 When `/multi-agent:route` resolves in this session, run
 `/multi-agent:route all research session=<this session's model alias>` once per run (the deep
 tier's own call serves) and read the worker's role: its `fanout` variant on the deep tier's
-N-topic fan-out, its `single` variant for every other spawn. Pass that variant's model as `model`
-only when a consumer layer set it, meaning its basis (`basis.fanout_model` for `fanout`,
-`basis.model` for `single`) is `config`, and `omit_model` is false. Otherwise, and whenever
-`/multi-agent:route` does not resolve, **pass nothing**, and the pin applies. Pass no `effort`:
-each worker keeps its pinned level. Beyond that, supply the parameter only for a run whose scope
-earns a different model; it replaces the pin in either direction. Every producing worker
-spends `maxTurns: 40`: `researcher` and `intent-tracer` at `effort: high`, and `explorer` at
-`effort: medium`, the effort floor, because its turns go almost entirely to reading. Why 40 stays
-is the harness-facts record "`maxTurns` is set per definition, so 40 is a checkpoint, not a
-completion budget". How the pin and the per-call parameter rank against the consumer's
-subagent-model environment settings is not restated here. Record:
+N-topic fan-out, its `single` variant for every other spawn. **On every spawn, pass that
+variant's `effort` as `effort`, and its model as `model` unless its `omit_model` is true**, whatever
+its basis: a bundled default is passed the same way a consumer layer's value is. An `omit_model`
+variant (`inherit`) passes no `model`, because a spawn's `model` takes an alias only, so the
+model pin applies while the routed effort still travels. Whenever `/multi-agent:route` does not
+resolve, **pass neither**, and the definition's pins are the fallback. Cost: a routed model or
+effort can differ from the pin in either direction, and what that does to spend is the
+[Manage costs](https://code.claude.com/docs/en/costs) page's to state, not this file's.
+
+Every producing worker spends `maxTurns: 40`. Why 40 stays is the harness-facts record
+"`maxTurns` is set per definition, so 40 is a checkpoint, not a completion budget". How the pins
+and the per-call parameters rank against the consumer's subagent-model environment settings is not
+restated here. Record:
 [Harness facts the dispatch design rests on](#harness-facts-the-dispatch-design-rests-on),
 "A per-invocation `model` outranks a subagent's frontmatter".
 
@@ -418,17 +420,17 @@ findings returned in place of an artifact are a failed dispatch, not a fallback.
 
 ## Harness facts the dispatch design rests on
 
-Twelve harness behaviors this plugin's dispatch design depends on, each with one record here
+Thirteen harness behaviors this plugin's dispatch design depends on, each with one record here
 instead of an undated restatement at every site that relies on it. A skill, context file, or agent
 definition keeps its own one-sentence operative rule and cites this section by heading; none of
 them repeats a pointer. Each record states what we rely on in our words and points at the section
 that carries the detail; none restates the page.
 
-- **Recheck trigger**, shared by all twelve: a record's pointer stops supporting it, a release note
+- **Recheck trigger**, shared by all thirteen: a record's pointer stops supporting it, a release note
   names subagent tool filtering, skill preloading, background execution, subagent spawn
   permissions, effort substitution, built-in subagent capabilities, subagent model resolution,
-  per-invocation subagent parameters, turn-limit output or partial marking, or `SendMessage`
-  resume, or the CLI major version moves. On any of those, re-read the pointer before restating
+  per-invocation subagent parameters, path-scoped instruction loading, turn-limit output or
+  partial marking, or `SendMessage` resume, or the CLI major version moves. On any of those, re-read the pointer before restating
   the record.
 
 ### A preloaded skill that does not load
@@ -501,10 +503,11 @@ case `subagent/preloaded-skill-placeholder-reflects-session-effort`,
 run on Claude Code 2.1.296, is the record. *As of:* 2026-10-10. *Recheck trigger:* that probe case
 fails, or a docs page starts stating which level a preloaded skill's placeholder expands.
 *Why the plugin cares.* `/discovery:research` scales source breadth by caller effort, and
-`discovery:researcher` is pinned `high` so reasoning does not degrade inside a session tuned down
-for cost. The pin is not absolute: what overrides an agent's `effort` is
+`discovery:researcher` runs at the routed `worker` effort, or at its `high` pin when
+`/multi-agent:route` does not resolve, never at the session's level. Neither is absolute: what
+overrides an agent's `effort` is
 [subagents: choose an effort level](https://code.claude.com/docs/en/sub-agents#choose-an-effort-level)'s
-to state. The worker's substituted value is therefore the session's level, not the pin it runs
+to state. The worker's substituted value is therefore the session's level, not the level it runs
 at. The parent writes `Source breadth:` from its own load, so the table follows the caller either
 way.
 
@@ -650,6 +653,20 @@ preload and payload half of this record changes nothing in the dispatch envelope
 `MISSING` or absent, while the debug log shows the preload line; or the CLI minor version moves past
 2.1.286; or a release note names agent-definition loading, `skills:` preload or hand-back delivery.
 In the first case capture the debug log and the agent's first message before any resume.
+
+### A non-fork subagent receives path-scoped instructions only on a covered read
+
+*What we rely on.* A non-fork subagent inherits none of its parent's on-demand instruction
+surfaces: it receives a path-scoped `.claude/rules/` file, or a nested `CLAUDE.md` and the
+`AGENTS.md` that shim imports, only when it reads a path the surface covers, and the glob is
+matched against the requested path, so even a read that finds no file fires it.
+*Probe.* [#4157](https://github.com/melodic-software/claude-code-plugins/pull/4157) ("The confirmed
+harness claim"): run inside a dispatched general-purpose subagent on the harness
+`claude --version` reports as `2.1.268 (Claude Code)`, it observed the `Contents of <path>:` block
+appended to `Read` tool results.
+*Why the plugin cares.* `discovery:explorer` reads the consuming project's rule files that bear on
+its scope before any scope-relevant work, because waiting for the injection explores a scope whose
+conventions it has not seen.
 
 ## Running the acceptance gate
 

@@ -5,6 +5,18 @@ All notable changes to the `harness-config` plugin are documented here. Format f
 
 Versions 0.51.8 to 0.51.9 and 0.51.11 to 0.51.14 were reserved by parallel branches and never released.
 
+## [7.3.24] - 2026-12-11
+
+### Changed
+
+- Refresh the stale `permissions` page citation and wording in `skills/audit/reference/doc-citations.tsv` and `skills/audit/reference/required-permissions.md` to match the live `"A subprocess that reads or writes files indirectly, like a Python or Node script that opens files itself"` phrasing.
+
+## [7.3.23] - 2026-12-10
+
+### Changed
+
+- Re-derived the `claude-api` subcommands row in `audit-instructions/reference/bundled-claude-api.md` against Claude Code 2.1.335: routing stays on `prompt-audit` only, agent harness code stays out of scope alongside application code, and the `As of` date is refreshed.
+
 ## [7.3.22] - 2026-12-10
 
 ### Fixed

@@ -436,8 +436,10 @@ from the two together (see
 Context7, Ref, Firecrawl and Perplexity reach cloud sessions as OAuth claude.ai connectors, added
 once per account at
 [claude.ai/customize/connectors](https://claude.ai/customize/connectors) by the account owner
-([#7006](https://github.com/melodic-software/claude-code-plugins/issues/7006)). Agents do not
-add them.
+([#7006](https://github.com/melodic-software/claude-code-plugins/issues/7006)). The account owner
+can also add each connector from a terminal with `claude mcp add --web <name> <url>`
+([Add a connector from your terminal](https://code.claude.com/docs/en/mcp#add-a-connector-from-your-terminal)).
+Agents do not add them.
 
 - **Endpoints.** Context7: `https://mcp.context7.com/mcp/oauth`, the OAuth endpoint on
   [Set Up OAuth](https://context7.com/docs/howto/oauth). Ref: `https://api.ref.tools/mcp` with no
