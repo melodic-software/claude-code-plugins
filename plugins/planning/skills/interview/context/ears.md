@@ -37,7 +37,7 @@ owed a sixth pattern.
 
 The bullet stays a plain bullet in both formats, never a checkbox: `- [ ]` is
 `/work-items:decompose`'s slice shape, and a `[pattern]` prefix on a checkbox line is ambiguous
-with an unchecked box. The interview does not export Gherkin: a tag is a prefix, not a step grammar.
+with an unchecked box.
 
 Where the tags travel: they land in the Brief's `### Acceptance criteria`, and a consumer that
 publishes the Brief verbatim as a tracker container body carries them with it. They do not reach
