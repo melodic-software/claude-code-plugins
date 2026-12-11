@@ -223,7 +223,7 @@ lib/pydeps.py -> plugins/*/scripts/pydeps.py
 
 # Dedicated check: scripts/sync-shared-copies.sh --check.
 # Cluster line for the duplication audit: the root canonical and the copies.
-lib/install-python-deps.sh -> plugins/*/hooks/install-python-deps.sh
+lib/install-python-deps.sh -> plugins/animation/hooks/install-python-deps.sh plugins/explainer-video/hooks/install-python-deps.sh plugins/speech/hooks/install-python-deps.sh
 
 # Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
 # lib/hook-enabled.sh.
@@ -891,7 +891,7 @@ lib/git-hooks/resolve-tool.sh -> plugins/*/lib/git-hooks/resolve-tool.sh
 
 # Dedicated check: scripts/sync-shared-copies.sh --check.
 # Cluster line for the duplication audit: the root canonical and the copies.
-lib/git-hooks/git-hook-decisions.md -> plugins/*/skills/setup/reference/git-hook-decisions.md
+lib/git-hooks/git-hook-decisions.md -> plugins/spelling/skills/setup/reference/git-hook-decisions.md plugins/python-format/skills/setup/reference/git-hook-decisions.md plugins/bash-format/skills/setup/reference/git-hook-decisions.md plugins/go-format/skills/setup/reference/git-hook-decisions.md plugins/javascript-format/skills/setup/reference/git-hook-decisions.md plugins/markdown-format/skills/setup/reference/git-hook-decisions.md plugins/powershell-format/skills/setup/reference/git-hook-decisions.md plugins/actionlint/skills/setup/reference/git-hook-decisions.md plugins/instruction-placement/skills/setup/reference/git-hook-decisions.md plugins/code-tidying/skills/setup/reference/git-hook-decisions.md
 
 # Dedicated check: scripts/sync-shared-copies.sh --check.
 # Cluster line for the duplication audit: the root canonical and the copies.

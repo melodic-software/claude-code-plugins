@@ -196,9 +196,9 @@ check_copy() {
 
 build_registry_section() {
   local out_file="$1" src copy rel p
-  local -A rel_count=() rel_canon=() seen_rel=() emit_plain=() src_rel_count=() src_rel_first=()
-  local -a src_rels=() members=() disk_matches=()
-  local rel_clean_plugins=1
+  local -A rel_count=() rel_canon=() seen_rel=() emit_plain=() src_rel_count=() src_rel_copies=()
+  local -a src_rels=() members=() disk_matches=() rel_copies=()
+  local rel_clean_plugins=1 wildcard_clean=1
 
   for src in "${srcs[@]}"; do
     while IFS= read -r copy; do
@@ -238,16 +238,17 @@ build_registry_section() {
     for src in "${srcs[@]}"; do
       src_rels=()
       src_rel_count=()
-      src_rel_first=()
+      src_rel_copies=()
       while IFS= read -r copy; do
         [[ -n "$copy" ]] || continue
         rel="${copy#plugins/}"
         rel="${rel#*/}"
         if [[ -z "${src_rel_count[$rel]:-}" ]]; then
           src_rels+=("$rel")
-          src_rel_first["$rel"]="$copy"
+          src_rel_copies["$rel"]="$copy"
           src_rel_count["$rel"]=1
         else
+          src_rel_copies["$rel"]+=$'\n'"$copy"
           src_rel_count["$rel"]=$((src_rel_count["$rel"] + 1))
         fi
       done <<<"${copies_of[$src]}"
@@ -262,10 +263,28 @@ build_registry_section() {
 
       members=()
       for rel in "${src_rels[@]}"; do
+        wildcard_clean=0
         if ((src_rel_count["$rel"] >= 2)); then
+          # The wildcard is sanctioned only when every plugin file at this
+          # relative path is a registered copy of this canonical; a bespoke
+          # file sharing the path must stay out of the cluster.
+          wildcard_clean=1
+          shopt -s nullglob
+          disk_matches=(plugins/*/"$rel")
+          shopt -u nullglob
+          for p in ${disk_matches[@]+"${disk_matches[@]}"}; do
+            [[ -f "$p" && ! -L "$p" ]] || continue
+            if [[ "${src_of[$p]:-}" != "$src" ]]; then
+              wildcard_clean=0
+              break
+            fi
+          done
+        fi
+        if ((wildcard_clean)); then
           members+=("plugins/*/$rel")
         else
-          members+=("${src_rel_first[$rel]}")
+          mapfile -t rel_copies <<<"${src_rel_copies[$rel]}"
+          members+=("${rel_copies[@]}")
         fi
       done
       if ((${#members[@]} > 0)); then

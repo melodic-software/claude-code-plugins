@@ -612,5 +612,11 @@ if grep -q '^lib/esc\.mjs -> ' "$root/scripts/cross-plugin-source-registry.txt";
 else
   bad "cluster line still kept when bespoke rel exists" "cluster line missing"
 fi
+if grep -qx 'lib/esc\.mjs -> plugins/alpha/lib/esc\.mjs plugins/beta/lib/esc\.mjs' "$root/scripts/cross-plugin-source-registry.txt"; then
+  pass "bespoke file at shared rel narrows cluster to explicit registered copies"
+else
+  bad "bespoke file at shared rel narrows cluster to explicit registered copies" \
+    "$(grep '^lib/esc\.mjs -> ' "$root/scripts/cross-plugin-source-registry.txt")"
+fi
 
 test_harness::report
