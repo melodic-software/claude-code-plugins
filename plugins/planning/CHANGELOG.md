@@ -3,6 +3,12 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.7.10] - 2026-12-11
+
+### Fixed
+
+- `/planning:interview` states in its hub that a correction re-sends just the changed question, marked `(changed)`, instead of leaving that rule only in the replies spoke.
+
 ## [8.7.9] - 2026-12-11
 
 ### Fixed
