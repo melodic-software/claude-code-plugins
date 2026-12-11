@@ -19,5 +19,5 @@ Policy for when plugin evals run, which cases run, and how results gate merges. 
 
 - **Loss floor:** `2 / min(runs_before, runs_after)` (`0.67` at 3 runs, `0.40` at 5 runs; `<3` runs is `VOID`). A grader with base pass rate below the loss floor cannot show a loss; graders marked `cannot pass with the granted tools` in `results.json` advisories are `VOID` (`.github/scripts/plugin-eval/compare-verdict.mjs`).
 - Prefer deterministic tool-call graders. Judged graders count only after calibration against owner-labeled `samples/`; the dispatching session posts judged eval-pair records manually.
-- Calibrate in CI with `mode: calibrate` and the `judge-model` to trust, scoped by `case` or `cases`; the job summary and `calibration.txt` carry `calibrate-judge.py score` ([calibrating a judge](../../plugins/evals/skills/plugin-eval/reference/calibrating-a-judge.md)).
+- Calibrate in CI with `mode: calibrate` and the `judge-model` to trust, scoped by `case` or `cases`, with `advisory: false` so a judge under 90% fails the run; the job summary and `calibration.txt` carry `calibrate-judge.py score` ([calibrating a judge](../../plugins/evals/skills/plugin-eval/reference/calibrating-a-judge.md)).
 - Eval cases hold no raw session or product transcripts ([rule](../../.claude/rules/eval-case-transcripts.md)).

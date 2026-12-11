@@ -106,7 +106,7 @@ on:
         type: string
         default: ""
       advisory:
-        description: Compare and workflow_dispatch suite modes; when true, LOSS, VOID, or suite FAIL warns and exits 0.
+        description: Compare, workflow_dispatch suite and calibrate modes; when true, LOSS, VOID, suite FAIL, or a judge under 90% agreement warns and exits 0.
         required: false
         type: boolean
         default: true

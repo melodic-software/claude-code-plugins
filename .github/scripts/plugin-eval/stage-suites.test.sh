@@ -35,6 +35,17 @@ else
   fail "calibrate staging: rc=$rc generated=$generated out='$out' output='$(cat "$TMP_ROOT/output")'"
 fi
 
+rm -rf "$TMP_ROOT/calibrate"
+out="$(stage env CALIBRATE=true CASE="" CASES="capital-city" TAGS="")"
+rc=$?
+generated=$(find "$TMP_ROOT/calibrate/demo/evals" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | wc -l)
+if [[ $rc -eq 0 && -f "$TMP_ROOT/calibrate/demo/manifest.json" && "$generated" -eq 4 ]] &&
+  grep -qxF "$TMP_ROOT/calibrate/demo"$'\t'evals "$TMP_ROOT/output"; then
+  ok "calibrate mode builds from a cases selection, whose copy keeps the judged case and its samples"
+else
+  fail "calibrate cases: rc=$rc generated=$generated out='$out' output='$(cat "$TMP_ROOT/output")'"
+fi
+
 out="$(stage env CALIBRATE=true CASE="no-such-case" TAGS="")"
 rc=$?
 if [[ $rc -ne 0 && "$out" == *"::error::calibrate-judge.py build wrote no calibration suite for plugins/demo"* ]] &&

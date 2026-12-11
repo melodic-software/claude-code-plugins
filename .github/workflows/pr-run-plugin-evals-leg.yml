@@ -653,7 +653,6 @@ jobs:
         env:
           SUITES: ${{ steps.stage.outputs.suites }}
           OUT: ${{ runner.temp }}/eval-results
-          JUDGE_MODEL: ${{ inputs.judge-model }}
           ADVISORY: ${{ inputs.advisory == true }}
         run: bash .base/.github/scripts/plugin-eval/score-calibration.sh
 

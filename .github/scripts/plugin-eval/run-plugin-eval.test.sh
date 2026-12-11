@@ -65,8 +65,9 @@ run_dispatch() {
 rm -f "$args_file"
 out="$(run_dispatch env JUDGE_MODEL=claude-opus-5-5)"
 rc=$?
-if [[ $rc -eq 0 ]] && grep -qF -- '--judge-model claude-opus-5-5 ' "$args_file" && grep -qF -- '--model claude-sonnet-5-5 ' "$args_file"; then
-  ok "a dispatched judge-model replaces EVAL_JUDGE_MODEL and leaves the agent model alone"
+if [[ $rc -eq 0 ]] && grep -qF -- '--judge-model claude-opus-5-5 ' "$args_file" && grep -qF -- '--model claude-sonnet-5-5 ' "$args_file" &&
+  [[ "$(cat "$out_dir/demo/judge-model")" == claude-opus-5-5 ]]; then
+  ok "a dispatched judge-model replaces EVAL_JUDGE_MODEL, is recorded beside the results, and leaves the agent model alone"
 else
   fail "judge-model override: rc=$rc out='$out' args='$(cat "$args_file" 2>/dev/null)'"
 fi

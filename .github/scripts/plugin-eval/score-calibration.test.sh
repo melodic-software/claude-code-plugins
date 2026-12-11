@@ -26,11 +26,12 @@ suites="$TMP_ROOT/calibrate/demo"$'\t'evals
 
 score() {
   : >"$TMP_ROOT/summary.md"
-  (cd "$WORK" && SUITES="$suites" OUT="$TMP_ROOT/out" EVAL_JUDGE_MODEL=claude-sonnet-5-5 \
+  (cd "$WORK" && SUITES="$suites" OUT="$TMP_ROOT/out" \
     GITHUB_STEP_SUMMARY="$TMP_ROOT/summary.md" "$@" bash "$SCRIPT" 2>&1)
 }
 
-out="$(score env SCORE_EXIT=0 JUDGE_MODEL=claude-opus-5-5 ADVISORY=false)"
+printf '%s\n' claude-opus-5-5 >"$TMP_ROOT/out/demo/judge-model"
+out="$(score env SCORE_EXIT=0 ADVISORY=false)"
 rc=$?
 if [[ $rc -eq 0 && "$out" == *"::notice title=Judge calibrated%3A demo::"*"judge claude-opus-5-5"* ]] &&
   grep -qxF "argv: score --manifest $TMP_ROOT/calibrate/demo/manifest.json $TMP_ROOT/out/demo/results.json" "$TMP_ROOT/out/demo/calibration.txt" &&
@@ -47,15 +48,16 @@ else
   fail "report not fenced: out='$out'"
 fi
 
-out="$(score env SCORE_EXIT=1 JUDGE_MODEL="" ADVISORY=true)"
+printf '%s\n' claude-sonnet-5-5 >"$TMP_ROOT/out/demo/judge-model"
+out="$(score env SCORE_EXIT=1 ADVISORY=true)"
 rc=$?
 if [[ $rc -eq 0 && "$out" == *"::warning title=Judge not calibrated%3A demo::"*"judge claude-sonnet-5-5"* ]]; then
-  ok "an advisory run warns on a grader under 90% and names EVAL_JUDGE_MODEL when judge-model is empty"
+  ok "an advisory run warns on a grader under 90% and names the judge the run recorded"
 else
   fail "advisory FAIL: rc=$rc out='$out'"
 fi
 
-out="$(score env SCORE_EXIT=1 JUDGE_MODEL="" ADVISORY=false)"
+out="$(score env SCORE_EXIT=1 ADVISORY=false)"
 rc=$?
 if [[ $rc -eq 1 && "$out" == *"::error title=Judge not calibrated%3A demo::"* ]]; then
   ok "a non-advisory run fails on a grader under 90%"
@@ -63,7 +65,7 @@ else
   fail "non-advisory FAIL: rc=$rc out='$out'"
 fi
 
-out="$(score env SCORE_EXIT=2 JUDGE_MODEL="" ADVISORY=true)"
+out="$(score env SCORE_EXIT=2 ADVISORY=true)"
 rc=$?
 if [[ $rc -eq 1 && "$out" == *"::error title=Judge not calibrated%3A demo::calibrate-judge.py score exited 2"* ]]; then
   ok "an unreadable input fails even an advisory run"
@@ -71,8 +73,17 @@ else
   fail "usage error: rc=$rc out='$out'"
 fi
 
+printf '%s\n' 'bad judge::x' >"$TMP_ROOT/out/demo/judge-model"
+out="$(score env SCORE_EXIT=0 ADVISORY=false)"
+rc=$?
+if [[ $rc -eq 0 && "$out" == *"under judge (unknown)"* ]] && grep -qF '### Judge calibration: demo (judge (unknown))' "$TMP_ROOT/summary.md"; then
+  ok "a recorded judge that is not a model ID is labeled (unknown), never echoed"
+else
+  fail "unsafe judge label: rc=$rc out='$out'"
+fi
+
 rm -f "$TMP_ROOT/out/demo/results.json"
-out="$(score env SCORE_EXIT=0 JUDGE_MODEL="" ADVISORY=true)"
+out="$(score env SCORE_EXIT=0 ADVISORY=true)"
 rc=$?
 if [[ $rc -eq 1 && "$out" == *"::error title=Judge not calibrated%3A demo::"* ]] &&
   grep -qF 'no results.json was written' "$TMP_ROOT/out/demo/calibration.txt"; then

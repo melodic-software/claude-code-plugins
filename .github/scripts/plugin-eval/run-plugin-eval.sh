@@ -130,4 +130,5 @@ while IFS=$'\t' read -r dir eval_dir; do
     claude plugin eval "$dir" --eval-dir "$eval_dir" --output-dir "$out" --json "$out/results.json" "${args[@]}" >"$out/console.log" 2>&1 || status=$?
   fi
   echo "exit $status" >"$out/exit-code"
+  printf '%s\n' "$judge_model" >"$out/judge-model"
 done <<<"$SUITES"

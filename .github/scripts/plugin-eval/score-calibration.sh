@@ -3,13 +3,9 @@ set -euo pipefail
 
 SUITES="${SUITES:-}"
 OUT="${OUT:-}"
-JUDGE_MODEL="${JUDGE_MODEL:-}"
-EVAL_JUDGE_MODEL="${EVAL_JUDGE_MODEL:-}"
 ADVISORY="${ADVISORY:-}"
 GITHUB_STEP_SUMMARY="${GITHUB_STEP_SUMMARY:-/dev/null}"
 
-judge="${JUDGE_MODEL:-$EVAL_JUDGE_MODEL}"
-if ! [[ $judge =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$ ]]; then judge="(invalid judge-model)"; fi
 failed=0
 while IFS=$'\t' read -r dir _; do
   [[ -n "$dir" ]] || continue
@@ -17,6 +13,9 @@ while IFS=$'\t' read -r dir _; do
   results="$OUT/$name/results.json"
   report="$OUT/$name/calibration.txt"
   mkdir -p "$OUT/$name"
+  judge="(unknown)"
+  if [[ -f "$OUT/$name/judge-model" ]]; then judge=$(<"$OUT/$name/judge-model"); fi
+  [[ $judge =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$ ]] || judge="(unknown)"
   status=0
   if [[ -f "$results" ]]; then
     python3 .base/plugins/evals/skills/plugin-eval/scripts/calibrate-judge.py score \
