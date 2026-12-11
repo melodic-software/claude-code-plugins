@@ -59,6 +59,7 @@ while IFS= read -r plugin; do
       echo "::error::calibrate-judge.py build wrote no calibration suite for $plugin/$eval_dir (no labeled sample in the selected cases, or the generated suite failed validation); no eval runs"
       exit 1
     fi
+    if [ -f "$dir/$eval_dir/judge-model" ]; then cp "$dir/$eval_dir/judge-model" "$out/evals/judge-model"; fi
     staged+="$out"$'\t'evals$'\n'
     continue
   fi
