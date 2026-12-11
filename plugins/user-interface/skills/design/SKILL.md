@@ -36,11 +36,11 @@ Every measurement a spoke names by key is picked and written as
 It prints JSON:
 
 - `routes`: the routing rows to use, the plugin's bundled routing rows with the team file's
-  `routing` already applied (an overriding row, an added row, `disable` and `deny`). Step 4 routes
-  from these.
-- `skipped`: each route the team file removed, `{concern, id, by, name?, source}`. When Step 4 would
-  have considered a skipped route, say it was skipped by `deny` (or `disable`) and name its `source`,
-  the team file, in the answer.
+  `routing` already applied (an overriding row, an added row, `disable` and `deny`) and the
+  personal file's `routing.deny`. Step 4 routes from these.
+- `skipped`: each route the team or personal file removed, `{concern, id, by, name?, source}`. When
+  Step 4 would have considered a skipped route, say it was skipped by `deny` (or `disable`) and name
+  its `source`, the file that removed it, in the answer.
 - `routing_notes`: read it whenever present. It says the team file or its routing could not be
   applied in full (unreadable file, unresolved convention home, a row that fails the row schema);
   tell the user once that built-in routes were used for that part, and suggest
