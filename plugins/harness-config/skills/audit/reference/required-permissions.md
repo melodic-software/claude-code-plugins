@@ -74,9 +74,7 @@ Report a spelling or file those sources do not name for that version as uncovere
 or `mv` reads stays with the commands under "Unverified" below until the permissions page names
 it.
 
-**Not covered.** The same page: the rules "don't apply to arbitrary subprocesses that read or write
-files indirectly, like a Python or Node script that opens files itself." Any script that opens the
-path, one-liners included, reads a `Read`-denied file with no deny firing. That is the real
+**Not covered.** The same page: Read and Edit deny rules can still be bypassed by "A subprocess that reads or writes files indirectly, like a Python or Node script that opens files itself." Any script that opens the path, one-liners included, reads a `Read`-denied file with no deny firing. That is the real
 gap, and it is reached *routinely*: an agent blocked on `Read` reaches for an interpreter one-liner
 as an ordinary next step, not as an attack. This plugin's own `scripts/check-structure.sh` is an
 instance: it opens `settings.local.json` from inside a subprocess, and its safety comes from what it
