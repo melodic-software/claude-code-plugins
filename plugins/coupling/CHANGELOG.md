@@ -3,6 +3,12 @@
 All notable changes to the `coupling` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.2.0] - 2026-12-11
+
+### Added
+
+- **`cross-repo-cochange.py` measures which repositories change together.** Over two or more repositories, `/coupling:reduce` phase B now counts, per repository pair, the commits that change together (the same author within `--window-hours`, default `48`, or a shared issue or PR reference), the coupling ratio, shared references and lockstep pin bumps, reading history from each object store only. Bot authors are excluded by default, no output names a person, and `--json` prints a `candidate-handoff/v1` envelope of Rung 2 candidates.
+
 ## [1.1.4] - 2026-12-08
 
 ### Changed
