@@ -171,7 +171,7 @@ above the plugin's directory, or with no absolute path or no known plugin direct
   `local-command-stderr` (a slash-invoked skill), in the result of a Skill call, or at the start of
   the last message of a run at 0 turns (the result line's text, else the last assistant text, as
   `last-messages.jsonl` records it). A run that took a turn and only quotes the text passes. The second text
-  is what a case with no Bash grant gets. The skill-fired grader passes such a run because the call
+  is what a run with no Bash grant gets. The skill-fired grader passes such a run because the call
   was made, so the gate names it as failed to load, not as unfired. In an invocation probe or a
   `--measured-fire` case, where the call is the measure, a failed Skill call warns; a failed slash
   command made no call and still fails. Any run fails `session started`

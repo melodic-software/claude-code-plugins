@@ -26,11 +26,28 @@ makes.
 A case whose prompt starts with `/<plugin>:<skill>`, or whose tags (prompt.md
 or case.yaml) name a skill, is a WARN when that skill's SKILL.md
 (`<eval-dir>/../skills/<skill>/`) holds a pre-computed context line and the
-case's `allowed_tools` lacks Bash: the line needs Bash, so the skill fails to
-load. A line counts the way Claude Code reads it: !`command` with the `!` at the
-start of a line or right after whitespace, code spans included, or a line
-opening a ```! block. A !`command` right after another character, such as a
-backtick, is literal text and loads.
+case's `allowed_tools` lacks Bash. The line runs through the shell tool, and a
+denied or failed command aborts the skill load. Whether Bash is there is set by
+the run's `--allow-tools`, not by the case: a case cannot grant Bash itself, and
+a skill's `allowed-tools` cannot widen the run's grant. So the warning claims
+only that the load then depends on the run: a run granting just what its
+selected cases declare has no Bash unless another case declares it. A line
+counts the way Claude Code reads it: !`command` with the `!` at the start of a
+line or right after whitespace, code spans included, or a line opening a ```!
+block. A !`command` right after another character, such as a backtick, is
+literal text and loads.
+
+Basis for the skill-load warning: the skills page says injected commands run
+through the shell tool (Bash under the default shell) and a failed or
+not-allowed command aborts the whole invocation
+(https://code.claude.com/docs/en/skills#how-injected-commands-run,
+#when-an-injected-command-fails, #permission-checks-on-injected-commands); the
+plugin-evals page says a run removes Bash unless `--allow-tools` grants it
+(https://code.claude.com/docs/en/plugin-evals#grant-tools) and that a case's
+`allowed_tools` or a skill's `allowed-tools` cannot widen that
+(https://code.claude.com/docs/en/plugin-evals#trust-the-plugin-directory).
+Recheck when either page changes how injected commands are permission-checked
+or how runs grant tools.
 
 Output is one finding per line, `<FAIL|WARN> <case>/<file>: <message>`, sorted by
 case then file. A finding about the suite as a whole carries the eval dir in
@@ -1156,8 +1173,10 @@ def check_skill_bash(plugin_root, fields, prompt, tags, case, home, findings):
                     case,
                     path,
                     "skills/%s/SKILL.md has a pre-computed context line, which "
-                    "needs Bash; without it in allowed_tools the skill fails to "
-                    "load, so the run scores the model without the skill" % skill,
+                    "loads only when the run grants Bash (--allow-tools); this "
+                    "case does not declare Bash, so a run granting only what its "
+                    "selected cases declare fails the skill load unless another "
+                    "case declares Bash" % skill,
                 )
             )
             return
