@@ -4,6 +4,7 @@
 
 import json
 import re
+from collections.abc import Callable
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -32,7 +33,7 @@ def _skill_text(skill: Path) -> str:
     return "\n".join(p.read_text(encoding="utf-8") for p in docs if p.is_file())
 
 
-def _consumers(uses) -> set[str]:
+def _consumers(uses: Callable[[str], bool]) -> set[str]:
     return {
         f"skill:{d.name}"
         for d in SKILLS.iterdir()
@@ -51,23 +52,33 @@ def test_config_reference_and_setup_name_every_schema_key():
 
 
 def test_python3_scopes_cover_every_skill_running_a_plugin_script():
-    runs_python = _consumers(
-        lambda text: any(n in PY_SCRIPTS for n in re.findall(r"[\w-]+\.py\b", text))
-    )
+    def runs_a_plugin_script(text: str) -> bool:
+        return any(n in PY_SCRIPTS for n in re.findall(r"[\w-]+\.py\b", text))
+
+    runs_python = _consumers(runs_a_plugin_script)
     assert runs_python <= _scopes("python3"), sorted(runs_python - _scopes("python3"))
 
 
 def test_gh_scopes_match_the_skills_that_call_gh():
-    calls_gh = _consumers(GH_CALL.search)
+    calls_gh = _consumers(lambda text: GH_CALL.search(text) is not None)
     assert {s for s in _scopes("gh") if s.startswith("skill:")} == calls_gh
 
 
 def test_every_declared_skill_scope_exists():
     manifest = json.loads((ROOT / "prerequisites.json").read_text(encoding="utf-8"))
-    for entry in manifest["requires"]:
-        for scope in entry["for"]:
-            kind, _, name = scope.partition(":")
-            if kind == "skill":
-                assert (SKILLS / name / "SKILL.md").is_file(), f"{entry['id']}: {scope}"
-            elif kind == "hook":
-                assert (ROOT / "hooks" / name).is_file(), f"{entry['id']}: {scope}"
+    targets: dict[str, Callable[[str], Path]] = {
+        "skill": lambda n: SKILLS / n / "SKILL.md",
+        "hook": lambda n: ROOT / "hooks" / n,
+    }
+    declared: list[tuple[str, str, Path]] = [
+        (entry["id"], scope, targets[kind](name))
+        for entry in manifest["requires"]
+        for scope in entry["for"]
+        for kind, _, name in [scope.partition(":")]
+        if kind in targets
+    ]
+    assert declared, "prerequisites.json declares no skill: or hook: scope"
+    missing = [
+        f"{tool}: {scope}" for tool, scope, path in declared if not path.is_file()
+    ]
+    assert missing == [], missing
