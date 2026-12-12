@@ -31,6 +31,7 @@ WHOLE = None
 Entry = Tuple[str, Optional[str]]
 Sections = Optional[FrozenSet[str]]
 Hunk = Tuple[int, int, int, int]
+NO_SECTIONS: FrozenSet[str] = frozenset()
 
 
 def parse_covers(text: str) -> List[Entry]:
@@ -125,7 +126,7 @@ def affected_sections(text: str) -> List[FrozenSet[str]]:
                 before = found[prior][0]
         by_heading.append(frozenset(names))
     return [
-        by_heading[owner] if owner >= 0 and found[owner][0] > 1 else frozenset()
+        by_heading[owner] if owner >= 0 and found[owner][0] > 1 else NO_SECTIONS
         for owner in owners
     ]
 
@@ -150,7 +151,7 @@ def cut_sections(
         for per_line, offset in sides:
             start, count = hunk[offset], hunk[offset + 1]
             for index in range(start - 1, start - 1 + count):
-                names = per_line[index] if 0 <= index < len(per_line) else frozenset()
+                names = per_line[index] if 0 <= index < len(per_line) else NO_SECTIONS
                 if not names:
                     return WHOLE
                 found.update(names)
