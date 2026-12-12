@@ -503,31 +503,6 @@ def compare_refusals(repo_root, merge_base, diff_paths):
 CutGroups = Optional[List[Tuple[str, FrozenSet[str]]]]
 
 
-def _uncovered_cuts(
-    plugin: str,
-    skill: str,
-    skill_cases: List[Any],
-    cut_groups: Dict[str, CutGroups],
-) -> Set[str]:
-    """`<plugin>:<skill>(covers:<path>[#<section>])` for each cut section of `skill`
-    no case covers; a whole-file cut is named by its path."""
-    found: Set[str] = set()
-    for path, groups in sorted(cut_groups.items()):
-        cuts: List[Tuple[str, Optional[FrozenSet[str]]]] = (
-            [(path, None)]
-            if groups is None
-            else [("%s#%s" % (path, name), reach) for name, reach in groups]
-        )
-        for label, reach in cuts:
-            if not any(
-                case.plugin != plugin
-                or case_covers.covers_change(case.covers, skill, {path: reach})
-                for case in skill_cases
-            ):
-                found.add("%s:%s(covers:%s)" % (plugin, skill, label))
-    return found
-
-
 def select_cases(repo_root, diff_base, merge_base, refusals=True):
     """Compute affected cases per plugin for `diff_base...HEAD`."""
     entries = select_mapping.changed_entries(repo_root, diff_base)
@@ -845,7 +820,7 @@ def select_cases(repo_root, diff_base, merge_base, refusals=True):
         }
         if "body_cut" in reasons:
             if skill_cases:
-                uncovered_cuts = _uncovered_cuts(
+                uncovered_cuts = select_mapping.uncovered_cuts(
                     cast(str, plugin),
                     cast(str, skill),
                     cast(List[Any], skill_cases),

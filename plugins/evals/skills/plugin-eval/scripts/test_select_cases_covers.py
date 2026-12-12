@@ -355,8 +355,10 @@ class SelectCasesCoversTest(unittest.TestCase):
         self.assertIn("c-ask", run)
 
 
-def load_selector() -> ModuleType:
-    spec = importlib.util.spec_from_file_location("select_cases_under_test", SCRIPT)
+def load_mapping() -> ModuleType:
+    spec = importlib.util.spec_from_file_location(
+        "select_mapping_under_test", SCRIPT.with_name("select_mapping.py")
+    )
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -365,20 +367,20 @@ def load_selector() -> ModuleType:
 
 class UncoveredCutsTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.selector: Any = load_selector()
+        self.mapping: Any = load_mapping()
         self.case = SimpleNamespace(
             plugin="p", covers=[("skills/demo/SKILL.md", "Step 1. Ask")]
         )
 
     def test_a_path_with_no_cut_section_reports_nothing(self) -> None:
-        found = self.selector._uncovered_cuts(
+        found = self.mapping.uncovered_cuts(
             "p", "demo", [self.case], {"skills/demo/SKILL.md": []}
         )
         self.assertEqual(set(), found)
 
     def test_a_cut_section_the_case_does_not_list_is_reported(self) -> None:
         reach = frozenset(["Demo", "Step 3. Close"])
-        found = self.selector._uncovered_cuts(
+        found = self.mapping.uncovered_cuts(
             "p",
             "demo",
             [self.case],

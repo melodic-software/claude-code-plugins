@@ -14,7 +14,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path
-from typing import Any, FrozenSet, List, Optional, Tuple, cast
+from typing import Any, Dict, FrozenSet, List, Optional, Set, Tuple, cast
 
 MIN_PYTHON = (3, 8)
 
@@ -916,6 +916,31 @@ def file_cut_groups(
 def _is_test_script(filename):
     lower = filename.lower()
     return ".test." in lower or lower.startswith("test_") and lower.endswith(".py")
+
+
+def uncovered_cuts(
+    plugin: str,
+    skill: str,
+    skill_cases: List[Any],
+    cut_groups: Dict[str, CutGroups],
+) -> Set[str]:
+    """`<plugin>:<skill>(covers:<path>[#<section>])` for each cut section of `skill`
+    no case covers; a whole-file cut is named by its path."""
+    found: Set[str] = set()
+    for path, groups in sorted(cut_groups.items()):
+        cuts: List[Tuple[str, Optional[FrozenSet[str]]]] = (
+            [(path, None)]
+            if groups is None
+            else [("%s#%s" % (path, name), reach) for name, reach in groups]
+        )
+        for label, reach in cuts:
+            if not any(
+                case.plugin != plugin
+                or case_covers.covers_change(case.covers, skill, {path: reach})
+                for case in skill_cases
+            ):
+                found.add("%s:%s(covers:%s)" % (plugin, skill, label))
+    return found
 
 
 def _case_covers_skill(case, skill_key):
