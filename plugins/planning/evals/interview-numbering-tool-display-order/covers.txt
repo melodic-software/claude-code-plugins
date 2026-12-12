@@ -1,0 +1,9 @@
+skills/interview/SKILL.md#Emit checklist
+skills/interview/SKILL.md#Action Router
+skills/interview/SKILL.md#Step 1. Survey before you ask
+skills/interview/SKILL.md#Step 2. Drive the rounds of ready questions
+skills/interview/context/question-shape.md#Ids and the scope check
+skills/interview/context/loop.md#Write at ask-time, not at answer-time
+skills/interview/context/loop.md#Inline round format
+skills/interview/context/lane-terminal.md
+skills/interview/context/replies.md

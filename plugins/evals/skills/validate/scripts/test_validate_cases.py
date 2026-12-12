@@ -2,6 +2,7 @@
 # test-scope: plugins/evals/skills/*/SKILL.md
 # test-scope: plugins/evals/evals/*
 # test-scope: plugins/evals/scripts/case_skills.py
+# test-scope: plugins/evals/scripts/case_covers.py
 """Fixture suite for validate-cases.py.
 
 Every fixture is built in a temporary directory from the inline strings here, so
@@ -36,7 +37,7 @@ PILOT_SUITE = REPO_ROOT / "plugins" / "evals" / "evals"
 FAIL_LINE = re.compile(
     r"^FAIL .*(unknown frontmatter key|duplicate grader|no grader|runs|not parsed"
     r"|not loadable|schema_version|is required|requires|no prompt|sample"
-    r"|JavaScript|is not a value|history_file|names no|does not exist)",
+    r"|JavaScript|is not a value|history_file|names no|does not exist|covers)",
     re.MULTILINE,
 )
 
@@ -2184,6 +2185,67 @@ def load_validator():
 
 
 VALIDATOR = load_validator()
+
+
+class CoversFile(ValidatorTestCase):
+    """covers.txt entries resolve against plugins/demo: skill `real` with a section."""
+
+    def setUp(self):
+        super().setUp()
+        self.eval_dir = Path(self._tmp) / "plugins" / "demo" / "evals"
+        self.eval_dir.mkdir(parents=True)
+        write(
+            Path(self._tmp) / "plugins" / "demo" / "skills" / "real" / "SKILL.md",
+            "---\nname: real\n---\n\n# Real\n\n## Step 1. Ask\n\nAsk.\n\n"
+            "```md\n## Fenced\n```\n",
+        )
+        write(
+            Path(self._tmp) / "plugins" / "demo" / "skills" / "real" / "context"
+            / "spoke.md",
+            "# Spoke\n",
+        )
+
+    def covers(self, text):
+        write(StaleReferences.ref_case(self) / "covers.txt", text)
+        return self.validate_without_node()
+
+    def test_entries_that_resolve_pass(self):
+        result = self.covers(
+            "# what this case guards\n\nskills/real/SKILL.md#Step 1. Ask\n"
+            "skills/real/context/spoke.md\n"
+        )
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertNotIn("covers.txt", result.stdout)
+
+    def test_a_missing_file_fails(self):
+        self.assert_fail(
+            self.covers("skills/real/context/gone.md\n"),
+            'FAIL refs/covers.txt: "skills/real/context/gone.md" names no file: '
+            "plugins/demo/skills/real/context/gone.md does not exist",
+        )
+
+    def test_a_missing_or_fenced_heading_fails(self):
+        self.assert_fail(
+            self.covers(
+                "skills/real/SKILL.md#Step 2. Answer\nskills/real/SKILL.md#Fenced\n"
+            ),
+            'FAIL refs/covers.txt: "skills/real/SKILL.md#Step 2. Answer" names no '
+            "heading of plugins/demo/skills/real/SKILL.md",
+            'FAIL refs/covers.txt: "skills/real/SKILL.md#Fenced" names no heading',
+        )
+
+    def test_a_path_outside_a_skill_fails(self):
+        self.assert_fail(
+            self.covers("reference/shared.md\n"),
+            "FAIL refs/covers.txt: line 1: 'reference/shared.md' is not a "
+            "plugin-relative path under skills/<skill>/",
+        )
+
+    def test_an_empty_list_fails(self):
+        self.assert_fail(
+            self.covers("# nothing yet\n"),
+            "FAIL refs/covers.txt: no entry; delete the file to cover everything",
+        )
 
 
 class BlockScalars(unittest.TestCase):

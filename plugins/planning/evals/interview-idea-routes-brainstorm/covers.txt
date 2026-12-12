@@ -1,0 +1,7 @@
+skills/interview/SKILL.md#Gates
+skills/interview/SKILL.md#Step 1.5. Auto-detect (default action only)
+skills/interview/SKILL.md#Step 2. Drive the rounds of ready questions
+skills/interview/context/question-shape.md#Round 1
+skills/interview/SKILL.md#Related
+skills/interview/SKILL.md#Spoke paths
+skills/interview/context/composition.md

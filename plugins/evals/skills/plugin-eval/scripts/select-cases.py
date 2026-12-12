@@ -363,7 +363,8 @@ def load_case(repo_root, plugin, eval_dir, case_dir):
                 unread_graders.append("%s/%s" % (name, gname))
 
     try:
-        covers = case_covers.read_covers(case_dir)
+        entries = case_covers.read_covers(case_dir)
+        covers = None if entries is None else tuple(entries)
     except (OSError, ValueError):
         covers = None
 

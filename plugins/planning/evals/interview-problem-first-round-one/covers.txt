@@ -1,0 +1,9 @@
+skills/interview/SKILL.md#Variables
+skills/interview/SKILL.md#Action Router
+skills/interview/SKILL.md#Step 1. Survey before you ask
+skills/interview/SKILL.md#Step 1.5. Auto-detect (default action only)
+skills/interview/SKILL.md#Step 2. Drive the rounds of ready questions
+skills/interview/context/loop.md#Step 1.5. Auto-detect: gap analysis without asking
+skills/interview/context/loop.md#Rounds
+skills/interview/context/question-shape.md#Round 1
+skills/interview/context/lane-terminal.md

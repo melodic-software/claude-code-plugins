@@ -1,0 +1,12 @@
+skills/plan/SKILL.md#Action Router
+skills/plan/SKILL.md#Gates
+skills/plan/SKILL.md#Steps 1 to 4.6: the create route
+skills/plan/context/create.md#Step 3: Plan Stress-Test
+skills/plan/context/create.md#Step 3b: Assess Blast Radius
+skills/plan/context/create.md#Step 4: Formal Stress-Test and Research-Iterate (conditional)
+skills/plan/context/plan-reviewer.md
+skills/plan/context/stress-test-triggers.md
+skills/devils-advocate/SKILL.md#Purpose
+skills/devils-advocate/SKILL.md#Input Resolution
+skills/devils-advocate/SKILL.md#Analysis Process
+skills/devils-advocate/SKILL.md#Output Format

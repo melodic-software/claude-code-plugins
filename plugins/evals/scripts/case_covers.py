@@ -31,7 +31,6 @@ WHOLE = None
 Entry = Tuple[str, Optional[str]]
 Sections = Optional[FrozenSet[str]]
 Hunk = Tuple[int, int, int, int]
-EMPTY: Tuple[str, ...] = ()
 
 
 def parse_covers(text: str) -> List[Entry]:
@@ -79,21 +78,20 @@ def _heading_text(raw: str) -> str:
     return CLOSING_HASHES_RE.sub("", raw).strip()
 
 
-def section_chains(text: str) -> List[Tuple[str, ...]]:
-    """Per line (0-based), the tuple of enclosing heading texts, outermost first.
-
-    A heading line belongs to its own section. Lines inside fenced code blocks are never
-    headings, and a leading YAML frontmatter block sits before every heading."""
-    chains: List[Tuple[str, ...]] = []
-    stack: List[Tuple[int, str]] = []
-    fence: Optional[str] = None
+def _outline(text: str) -> Tuple[List[int], List[Tuple[int, str]]]:
+    """Per line (0-based), the index of its innermost heading in the returned heading list
+    (-1 before the first heading), and that list of (level, text). Lines inside fenced code
+    blocks are never headings, and a leading YAML frontmatter block sits before them all."""
+    owners: List[int] = []
+    found: List[Tuple[int, str]] = []
     lines = text.splitlines()
     start = 0
     if lines and lines[0].strip() == "---":
         end = next((i for i in range(1, len(lines)) if lines[i].strip() == "---"), None)
         if end is not None:
-            chains.extend(EMPTY for _ in range(end + 1))
+            owners.extend(-1 for _ in range(end + 1))
             start = end + 1
+    fence: Optional[str] = None
     for line in lines[start:]:
         fence_match = FENCE_RE.match(line)
         if fence is not None:
@@ -104,36 +102,59 @@ def section_chains(text: str) -> List[Tuple[str, ...]]:
         else:
             match = HEADING_RE.match(line)
             if match:
-                level = len(match.group(1))
-                stack = [item for item in stack if item[0] < level]
-                stack.append((level, _heading_text(match.group(2))))
-        chains.append(tuple(name for _, name in stack))
-    return chains
+                found.append((len(match.group(1)), _heading_text(match.group(2))))
+        owners.append(len(found) - 1)
+    return owners, found
+
+
+def affected_sections(text: str) -> List[FrozenSet[str]]:
+    """Per line (0-based), the heading texts a change to that line touches: every enclosing
+    section, and every subsection of the innermost one, whose own text governs them. Empty
+    before the first subsection: a file's title and preamble govern all of it."""
+    owners, found = _outline(text)
+    by_heading: List[FrozenSet[str]] = []
+    for index, (level, _) in enumerate(found):
+        names = {found[index][1]}
+        after = index + 1
+        while after < len(found) and found[after][0] > level:
+            names.add(found[after][1])
+            after += 1
+        before = level
+        for prior in range(index - 1, -1, -1):
+            if found[prior][0] < before:
+                names.add(found[prior][1])
+                before = found[prior][0]
+        by_heading.append(frozenset(names))
+    return [
+        by_heading[owner] if owner >= 0 and found[owner][0] > 1 else frozenset()
+        for owner in owners
+    ]
 
 
 def headings(text: str) -> FrozenSet[str]:
     """Every heading text in a Markdown text."""
-    return frozenset(name for chain in section_chains(text) for name in chain)
+    return frozenset(name for _, name in _outline(text)[1])
 
 
 def cut_sections(
     base_text: Optional[str], head_text: Optional[str], hunks: Sequence[Hunk]
 ) -> Sections:
-    """The heading texts enclosing every line `hunks` touch, or WHOLE when a touched line sits
-    before the first heading. `hunks` are `(old_start, old_count, new_start, new_count)`."""
+    """The heading texts every line `hunks` touch reaches (see `affected_sections`), or WHOLE
+    when a touched line sits in the file's title or preamble. `hunks` are
+    `(old_start, old_count, new_start, new_count)`."""
     sides = (
-        (section_chains(base_text or ""), 0),
-        (section_chains(head_text or ""), 2),
+        (affected_sections(base_text or ""), 0),
+        (affected_sections(head_text or ""), 2),
     )
     found: Set[str] = set()
     for hunk in hunks:
-        for chains, offset in sides:
+        for per_line, offset in sides:
             start, count = hunk[offset], hunk[offset + 1]
             for index in range(start - 1, start - 1 + count):
-                chain = chains[index] if 0 <= index < len(chains) else EMPTY
-                if not chain:
+                names = per_line[index] if 0 <= index < len(per_line) else frozenset()
+                if not names:
                     return WHOLE
-                found.update(chain)
+                found.update(names)
     return frozenset(found)
 
 
@@ -143,11 +164,14 @@ def covers_change(
     """True when a case with `entries` (None: no covers.txt) covers the cuts `changes` make
     to `skill`: a mapping of plugin-relative path to the set of cut heading texts or WHOLE.
 
-    A cut to a path outside `skills/<skill>/`, or a list naming no file of `skill`, covers."""
+    A cut to a path outside `skills/<skill>/`, a whole-file cut to its SKILL.md, or a list
+    naming no file of `skill`, covers."""
     prefix = "%s%s/" % (COVER_ROOT, skill)
+    hub = prefix + "SKILL.md"
     if (
         entries is None
         or not changes
+        or (hub in changes and changes[hub] is None)
         or any(not path.startswith(prefix) for path in changes)
         or not any(path.startswith(prefix) for path, _ in entries)
     ):

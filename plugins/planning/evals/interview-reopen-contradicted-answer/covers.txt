@@ -1,0 +1,9 @@
+skills/interview/SKILL.md#Action Router
+skills/interview/SKILL.md#Step 1. Survey before you ask
+skills/interview/SKILL.md#Step 2. Drive the rounds of ready questions
+skills/interview/context/lane-terminal.md
+skills/interview/context/lookups.md
+skills/interview/context/replies.md
+skills/interview/context/loop.md#Rounds
+skills/interview/context/loop.md#Out-of-band drift: a return that lands before the reply
+skills/interview/templates/checklist.md

@@ -1,0 +1,5 @@
+skills/interview/SKILL.md#Step 1. Survey before you ask
+skills/interview/SKILL.md#Step 2. Drive the rounds of ready questions
+skills/interview/context/loop.md#Engineering defaults: standards, intent, quality requirements
+skills/interview/context/question-shape.md#Round 1
+skills/interview/context/nfr-prompts.md

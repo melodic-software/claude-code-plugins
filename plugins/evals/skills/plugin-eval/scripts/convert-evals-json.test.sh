@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# test-scope: plugins/evals/skills/validate/scripts/validate-cases.py
+# test-scope: plugins/evals/skills/validate/scripts/validate-cases.py plugins/evals/scripts/case_covers.py
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

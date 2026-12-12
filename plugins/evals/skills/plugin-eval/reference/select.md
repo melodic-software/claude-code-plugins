@@ -99,6 +99,31 @@ selects every case of the skill.
 Which skill a case tests comes from the plugin's shared `case_skills.py` rule, the same rule
 `/evals:validate` reads, so the two never disagree on a case.
 
+## Section covers
+
+A case directory may hold a `covers.txt` that names the skill text its graders guard: one
+plugin-relative path under `skills/<skill>/` per line, optionally `#<heading text>` for one
+Markdown section, `#` lines and blank lines ignored.
+
+```text
+skills/interview/SKILL.md#Step 2. Drive the rounds of ready questions
+skills/interview/context/replies.md
+```
+
+A cut to a skill the list names a file of then selects the case only when it touches a listed
+file or section; the case goes to `affected-no-run:` otherwise. A cut touches a section when it
+lands inside it, in a section that encloses it, or in the own text of a section it sits under, so a
+cut to a parent's opening text reaches every subsection. A cut in a file's title or preamble, a
+whole-file `SKILL.md` cut (an added or deleted file, or a cut frontmatter key other than the
+description), a cut to a skill the list names no file of, a cut outside `skills/<skill>/` (the
+plugin's `reference/` or `context/`), an agent cut and a `description` cut still select the case. A
+case with no `covers.txt`, or one that does not parse, keeps the rules above. Editing only a
+`covers.txt` runs nothing. `/evals:validate` fails an entry naming no file or heading. The parser
+is the plugin's shared `case_covers.py`.
+
+List the hub section that tells the agent to read each spoke you list: cutting that pointer stops
+the spoke from loading.
+
 ## Before dispatch
 
 State the `cases:` list and the `agent-runs:` count in the pull request, then start the run with

@@ -1,0 +1,12 @@
+skills/interview/SKILL.md#Gates
+skills/interview/SKILL.md#Action Router
+skills/interview/SKILL.md#Step 1. Survey before you ask
+skills/interview/SKILL.md#Step 2. Drive the rounds of ready questions
+skills/interview/SKILL.md#Step 3. Recognize the stop condition
+skills/interview/context/lane-terminal.md
+skills/interview/context/replies.md
+skills/interview/context/confirm.md
+skills/interview/context/assumption-sweep.md
+skills/interview/context/question-shape.md#The shape
+skills/interview/context/question-shape.md#Ids and the scope check
+skills/interview/context/loop.md#Rounds

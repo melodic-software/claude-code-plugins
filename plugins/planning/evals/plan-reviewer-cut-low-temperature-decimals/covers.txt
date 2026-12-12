@@ -1,0 +1,12 @@
+skills/plan/SKILL.md#Action Router
+skills/plan/SKILL.md#Gates
+skills/plan/SKILL.md#Step 4.7: Outcome gate (before Step 5. Verify the PLAN, not a recap)
+skills/plan/SKILL.md#Steps 1 to 4.6: the create route
+skills/plan/context/create.md#Step 2: Formulate the Plan
+skills/plan/context/create.md#Step 3: Plan Stress-Test
+skills/plan/context/create.md#Step 3b: Assess Blast Radius
+skills/plan/context/stress-test-triggers.md
+skills/plan/context/plan-reviewer.md
+skills/plan/templates/plan-md-anatomy.md
+skills/plan/context/plan-template.md#Sanity-Check Format (per-phase)
+skills/plan/context/plan-template.md#Criterion ids (traced to phases)

@@ -1,0 +1,3 @@
+skills/interview/SKILL.md#Action Router
+skills/interview/SKILL.md#Stance: supportive, depth-first, opinionated
+skills/interview/SKILL.md#Step 1.5. Auto-detect (default action only)
