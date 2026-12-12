@@ -1,5 +1,11 @@
 # Changelog: session-flow plugin
 
+## [11.5.4] - 2026-12-12
+
+### Changed
+
+- Shared `exec-bash.mjs` synced where this plugin carries it (it gains the `--skip-unless-eol-work` flag for eol-normalizer's row); no other change to this plugin.
+
 ## [11.5.3] - 2026-12-12
 
 ### Changed

@@ -3,6 +3,12 @@
 All notable changes to the `eol-normalizer` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.1.2] - 2026-12-12
+
+### Changed
+
+- A `Write`, `Edit` or `MultiEdit` of a file whose line endings already satisfy every `eol=` rule that could apply to it now costs one `node` launcher and nothing else: the launcher's new `--skip-unless-eol-work` gate reads the file and the repository's attribute and config files in-process and starts no bash, `jq` or `git`. A file that may need a rewrite, or anything the gate cannot read or rule out, runs the script as before, and the rewrite is unchanged.
+
 ## [2.1.1] - 2026-12-08
 
 ### Fixed
