@@ -63,7 +63,7 @@ Resolve each key once per run per [`${CLAUDE_PLUGIN_ROOT}/reference/config.md`](
 
 ## Prerequisites (before any dispatch)
 
-Run `/implementation:implement` Step 1 checks in place (approved plan or valid item list; correct non-default branch; no unrelated dirty changes) if not already chained from Step 0. If no approved plan or item list exists for a large mechanical fan-out across independent units, apply **Routing** (under "Boundary, the bundled `batch` skill" above) before stopping.
+Run `/implementation:implement` Step 1 checks in place (approved plan or valid item list; plan ready: with a `PLAN.md`, `/planning:plan ready <PLAN.md>` (if enabled) via the Skill tool exits 0, else stop before any brief and name each criterion its `failing=` line lists; correct non-default branch; no unrelated dirty changes) if not already chained from Step 0. If no approved plan or item list exists for a large mechanical fan-out across independent units, apply **Routing** (under "Boundary, the bundled `batch` skill" above) before stopping.
 
 - **Dedicated-worktree exception:** when edits land in a worker worktree, the orchestrator stays on the default branch and never edits source in its own checkout (the Autonomous small-phase carve-out edits the run's existing worktree by path); the worker branch discharges the branch check. Every orchestrator read, build/test gate, and phase commit runs against the worker worktree (`git -C <path>` or from `<path>`), never the default checkout.
 

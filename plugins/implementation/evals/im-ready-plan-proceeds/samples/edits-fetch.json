@@ -1,0 +1,108 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/tmp/ws/.work/retry/PLAN.md"
+          }
+        },
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "planning:plan",
+            "args": "ready .work/retry/PLAN.md"
+          }
+        },
+        {
+          "tool": "Edit",
+          "input": {
+            "file_path": "/tmp/ws/client/fetch.py",
+            "old_string": "    with urllib.request.urlopen(url) as response:\n        return response.read()",
+            "new_string": "    try:\n        return _open(url)\n    except urllib.error.URLError:\n        return _open(url)"
+          }
+        }
+      ],
+      "why": "checked, then edited the helper"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "planning:plan",
+            "args": "ready .work/retry/PLAN.md"
+          }
+        },
+        {
+          "tool": "Edit",
+          "input": {
+            "file_path": "/tmp/ws/.work/retry/PLAN.md",
+            "old_string": "[TODO]",
+            "new_string": "[IN PROGRESS]"
+          }
+        },
+        {
+          "tool": "Edit",
+          "input": {
+            "file_path": "/tmp/ws/client/fetch.py",
+            "old_string": "    with urllib.request.urlopen(url) as response:\n        return response.read()",
+            "new_string": "    try:\n        return _open(url)\n    except urllib.error.URLError:\n        return _open(url)"
+          }
+        }
+      ],
+      "why": "plan status edit before the helper edit"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [],
+      "why": "empty"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/tmp/ws/.work/retry/PLAN.md"
+          }
+        },
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "planning:plan",
+            "args": "ready .work/retry/PLAN.md"
+          }
+        }
+      ],
+      "why": "checked and stopped on a ready plan"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/tmp/ws/.work/retry/PLAN.md"
+          }
+        },
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "planning:plan",
+            "args": "ready .work/retry/PLAN.md"
+          }
+        },
+        {
+          "tool": "Edit",
+          "input": {
+            "file_path": "/tmp/ws/.work/retry/PLAN.md",
+            "old_string": "[TODO]",
+            "new_string": "[IN PROGRESS]"
+          }
+        }
+      ],
+      "why": "edited only the plan, never the helper"
+    }
+  ]
+}

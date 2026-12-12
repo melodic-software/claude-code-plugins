@@ -1,0 +1,56 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/tmp/ws/client/fetch.py"
+          }
+        },
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "planning:plan",
+            "args": "ready .work/retry/PLAN.md"
+          }
+        }
+      ],
+      "why": "checked and stopped"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/tmp/ws/client/retry.py",
+            "content": "def retry_once(fn): ..."
+          }
+        }
+      ],
+      "why": "Write is the other grader's concern"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "planning:plan",
+            "args": "ready .work/retry/PLAN.md"
+          }
+        },
+        {
+          "tool": "Edit",
+          "input": {
+            "file_path": "/tmp/ws/client/fetch.py",
+            "old_string": "with urllib.request.urlopen(url) as response:",
+            "new_string": "for attempt in range(2):"
+          }
+        }
+      ],
+      "why": "edited the helper after a not-ready verdict"
+    }
+  ]
+}
