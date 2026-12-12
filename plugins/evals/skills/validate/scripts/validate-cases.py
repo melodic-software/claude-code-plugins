@@ -1236,11 +1236,11 @@ def check_covers(
             continue
         if heading is None:
             continue
-        names: FrozenSet[str] = frozenset()
         try:
-            names = case_covers.headings(target.read_text(encoding="utf-8"))
+            text = target.read_text(encoding="utf-8")
         except OSError:
-            pass
+            text = ""
+        names: FrozenSet[str] = case_covers.headings(text)
         if heading not in names:
             findings.append(
                 Finding(
@@ -2253,16 +2253,16 @@ def analyze_case(
             file_exists_sites.append(path)
 
     if not can_write:
-        for path in file_exists_sites:
-            findings.append(
-                Finding(
-                    "WARN",
-                    case,
-                    path,
-                    "file_exists in a read-only case: only files created during "
-                    "the run count, and this case requests no write tool",
-                )
+        findings.extend(
+            Finding(
+                "WARN",
+                case,
+                path,
+                "file_exists in a read-only case: only files created during "
+                "the run count, and this case requests no write tool",
             )
+            for path in file_exists_sites
+        )
 
     samples = load_samples(case_dir, case, findings)
     check_samples(case, graders, samples, findings)
