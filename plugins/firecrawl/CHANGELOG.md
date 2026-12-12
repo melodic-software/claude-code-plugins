@@ -3,6 +3,12 @@
 All notable changes to the `firecrawl` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.10.0] - 2026-12-12
+
+### Changed
+
+- `/firecrawl:firecrawl` now uses the CLI by default for every call, one page and one search included. The Firecrawl MCP tools are optional: a session that already has the server connected may use them for one page or one search, and a session with only the MCP server still uses them. `context/mcp-or-cli.md` no longer says to keep both, and states that a registered MCP server costs idle memory in every session, pointing at Claude Code's costs page.
+
 ## [0.9.12] - 2026-12-08
 
 ### Fixed

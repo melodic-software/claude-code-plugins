@@ -3,6 +3,12 @@
 All notable changes to the `implementation` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.2.0] - 2026-12-12
+
+### Changed
+
+- `/implementation:implement` and `/implementation:implement-dispatch` run `/planning:plan ready` before starting against a PLAN.md, and stop, naming the failing criterion, when the plan is not ready. The no-plan path for a small change is unchanged.
+
 ## [1.1.10] - 2026-12-09
 
 ### Changed
