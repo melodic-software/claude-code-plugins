@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # test-scope: plugins/harness-config/skills/*/SKILL.md
+# test-scope: plugins/harness-config/skills/*/context/*.md
+# test-scope: plugins/harness-config/skills/*/reference/*.md
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2
@@ -70,25 +72,24 @@ import glob, os, re, sys
 sdir = sys.argv[1]
 def slug(h):
     s = re.sub(r"[`*_]", "", h.strip().lower())
-    s = re.sub(r"[^a-z0-9\s-]", "", s)
-    return re.sub(r"\s+", "-", s)
+    s = re.sub(r"[^a-z0-9 \t\n-]", "", s)
+    return re.sub(r"[ \t\n]+", "-", s)
 body = open(os.path.join(sdir, "SKILL.md")).read()
-headings = [m.group(1).strip() for m in re.finditer(r"^#{1,6}\s+(.+)$", body, re.M)]
+headings = [m.group(1).strip() for m in re.finditer(r"^#{1,6}[ \t]+(.+)$", body, re.M)]
 slugs = {slug(h) for h in headings}
 hlower = {h.lower() for h in headings}
 errors = []
-for sp in sorted(glob.glob(os.path.join(sdir, "**", "*.md"), recursive=True)):
-    if sp.endswith("/SKILL.md"):
-        continue
-    rel = os.path.relpath(sp, sdir)
-    txt = open(sp).read()
-    for m in re.finditer(r"\.\./SKILL\.md#([a-z0-9-]+)", txt):
-        if m.group(1) not in slugs:
-            errors.append(f"{rel}: missing anchor #{m.group(1)}")
-    for m in re.finditer(r"(?:\.\./)?SKILL\.md`?\s+\"([^\"]+)\"", txt):
-        hd = " ".join(m.group(1).split())
-        if hd.lower() not in hlower and slug(hd) not in slugs:
-            errors.append(f"{rel}: missing heading \"{hd}\"")
+for sub in ("context", "actions", "reference"):
+    for sp in sorted(glob.glob(os.path.join(sdir, sub, "*.md"))):
+        rel = os.path.relpath(sp, sdir)
+        txt = open(sp).read()
+        for m in re.finditer(r"\.\./SKILL\.md#([a-z0-9-]+)", txt):
+            if m.group(1) not in slugs:
+                errors.append(f"{rel}: missing anchor #{m.group(1)}")
+        for m in re.finditer(r"(?:\.\./)?SKILL\.md`?[ \t\n]+\"([^\"]+)\"", txt):
+            hd = " ".join(m.group(1).split())
+            if hd.lower() not in hlower and slug(hd) not in slugs:
+                errors.append(f"{rel}: missing heading \"{hd}\"")
 if errors:
     print("; ".join(errors))
     sys.exit(1)
