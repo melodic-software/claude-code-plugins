@@ -183,8 +183,8 @@ CASE_SKILLS_PY = os.path.join(
 )
 
 
-def _load_case_skills(path=CASE_SKILLS_PY):
-    spec = importlib.util.spec_from_file_location("evals_case_skills", path)
+def _load_case_skills(path=CASE_SKILLS_PY, name="evals_case_skills"):
+    spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
@@ -192,6 +192,10 @@ def _load_case_skills(path=CASE_SKILLS_PY):
 
 
 case_skills = _load_case_skills()
+case_covers = _load_case_skills(
+    os.path.join(os.path.dirname(CASE_SKILLS_PY), "case_covers.py"),
+    "evals_case_covers",
+)
 REFERENCE_KINDS = case_skills.REFERENCE_KINDS
 
 PROMPT_KEYS = frozenset(
@@ -1199,6 +1203,48 @@ def check_context_paths(case_dir, context, case, findings):
             )
 
 
+def check_covers(case_dir, eval_dir, root, case, findings):
+    """FAIL a covers.txt that does not parse, or whose entry names no file or heading."""
+    try:
+        entries = case_covers.read_covers(case_dir)
+    except (OSError, ValueError) as error:
+        findings.append(Finding("FAIL", case, case_covers.COVERS_FILE, str(error)))
+        return
+    if entries is None or root is None:
+        return
+    plugin = os.path.relpath(eval_dir, root).split(os.sep)[0]
+    plugin_dir = os.path.join(root, plugin)
+    for path, heading in entries:
+        target = os.path.join(plugin_dir, *path.split("/"))
+        if not os.path.isfile(target):
+            findings.append(
+                Finding(
+                    "FAIL",
+                    case,
+                    case_covers.COVERS_FILE,
+                    '"%s" names no file: plugins/%s/%s does not exist'
+                    % (path, plugin, path),
+                )
+            )
+            continue
+        if heading is None:
+            continue
+        try:
+            names = case_covers.headings(read_text(target))
+        except OSError:
+            names = frozenset()
+        if heading not in names:
+            findings.append(
+                Finding(
+                    "FAIL",
+                    case,
+                    case_covers.COVERS_FILE,
+                    '"%s#%s" names no heading of plugins/%s/%s'
+                    % (path, heading, plugin, path),
+                )
+            )
+
+
 def check_references(root, prompt, prompt_file, tag_sources, graders, case, findings):
     for ref in case_skills.references(prompt, prompt_file, tag_sources, ()):
         if ref.form != "literal":
@@ -2159,6 +2205,7 @@ def analyze_case(
         check_plugins(case_dir, containment, eval_dir, value, case, path, findings)
 
     graders = collect_graders(case_dir, case, yaml_data, findings)
+    check_covers(case_dir, eval_dir, references, case, findings)
     if references is not None:
         prompt_file = "prompt.md" if os.path.isfile(prompt_path) else "case.yaml"
         check_references(

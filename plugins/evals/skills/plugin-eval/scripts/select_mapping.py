@@ -77,6 +77,12 @@ def _load_module(name, path):
 validate_cases = _load_module("evals_validate_cases", VALIDATE_CASES_PY)
 no_run_text = _load_module("evals_no_run_text", os.path.join(HERE, "no_run_text.py"))
 suite_refs = _load_module("evals_suite_refs", os.path.join(HERE, "suite_refs.py"))
+case_covers = _load_module(
+    "evals_case_covers",
+    os.path.normpath(
+        os.path.join(HERE, os.pardir, os.pardir, os.pardir, "scripts", "case_covers.py")
+    ),
+)
 DIRNAME_INNER_RE = suite_refs.DIRNAME_INNER_RE
 HIDDEN_SCRIPT_EXTS = suite_refs.HIDDEN_SCRIPT_EXTS
 _parse_case_yaml_text = suite_refs._parse_case_yaml_text
@@ -845,6 +851,56 @@ def _is_plugin_wide(rel_in_plugin):
     ):
         return True
     return False
+
+
+def skill_md_cut_sections(repo_root, diff_base, merge_base, rel_path):
+    """The sections of a SKILL.md that its body cut touches, as `case_covers.cut_sections`
+    returns them; WHOLE when the file is added or deleted, a frontmatter key other than the
+    description is cut, or git cannot diff it."""
+    base_text = git_show(repo_root, merge_base, rel_path)
+    head_text = git_show(repo_root, "HEAD", rel_path)
+    if base_text is None or head_text is None:
+        return case_covers.WHOLE
+    base_fm_raw, base_body = _split_frontmatter_loose(base_text)
+    head_fm_raw, head_body = _split_frontmatter_loose(head_text)
+    pairs = decided_term_pairs(repo_root, merge_base)
+    if (
+        _classify_other_frontmatter(
+            _parse_frontmatter_loose(base_fm_raw),
+            _parse_frontmatter_loose(head_fm_raw),
+            pairs,
+        )
+        == "cut"
+    ):
+        return case_covers.WHOLE
+    if base_body == head_body:
+        return frozenset()
+    hunks = diff_cut_hunks(
+        repo_root,
+        diff_base,
+        rel_path,
+        skip_old_lines_upto=_frontmatter_end_line(base_text),
+        skip_old_ranges=no_run_text._no_run_section_lines(base_text),
+        allow_heading_renames=True,
+    )
+    if hunks is None:
+        return case_covers.WHOLE
+    return case_covers.cut_sections(base_text, head_text, hunks)
+
+
+def file_cut_sections(repo_root, diff_base, merge_base, rel_path):
+    """The sections of a Markdown skill file that its cut touches; WHOLE for any other file,
+    an added or deleted one, or one git cannot diff."""
+    if not rel_path.endswith(".md"):
+        return case_covers.WHOLE
+    base_text = git_show(repo_root, merge_base, rel_path)
+    head_text = git_show(repo_root, "HEAD", rel_path)
+    if base_text is None or head_text is None:
+        return case_covers.WHOLE
+    hunks = diff_cut_hunks(repo_root, diff_base, rel_path)
+    if hunks is None:
+        return case_covers.WHOLE
+    return case_covers.cut_sections(base_text, head_text, hunks)
 
 
 def _is_test_script(filename):
