@@ -1151,10 +1151,10 @@ class SkillBashGrant(ValidatorTestCase):
         self.assertEqual(0, result.returncode, result.stdout)
         self.assertIn(
             "WARN setup-check/prompt.md: skills/setup/SKILL.md has a pre-computed "
-            "context line, which needs Bash",
+            "context line, which loads only when the run grants Bash (--allow-tools)",
             result.stdout,
         )
-        self.assertIn("the skill fails to load", result.stdout)
+        self.assertNotIn("the skill fails to load", result.stdout)
 
     def test_prose_mention_after_whitespace_warns(self):
         self.skill(
