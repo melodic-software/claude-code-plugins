@@ -1154,6 +1154,11 @@ class SkillBashGrant(ValidatorTestCase):
             "context line, which loads only when the run grants Bash (--allow-tools)",
             result.stdout,
         )
+        self.assertIn(
+            "this case does not declare Bash, so a run granting only what its "
+            "selected cases declare fails the skill load",
+            result.stdout,
+        )
         self.assertNotIn("the skill fails to load", result.stdout)
 
     def test_prose_mention_after_whitespace_warns(self):

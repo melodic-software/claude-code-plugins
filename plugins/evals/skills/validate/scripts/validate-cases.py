@@ -26,7 +26,7 @@ makes.
 A case whose prompt starts with `/<plugin>:<skill>`, or whose tags (prompt.md
 or case.yaml) name a skill, is a WARN when that skill's SKILL.md
 (`<eval-dir>/../skills/<skill>/`) holds a pre-computed context line and the
-case's `allowed_tools` lacks Bash. The line runs through the Bash tool, and a
+case's `allowed_tools` lacks Bash. The line runs through the shell tool, and a
 denied or failed command aborts the skill load. Whether Bash is there is set by
 the run's `--allow-tools`, not by the case: a case cannot grant Bash itself, and
 a skill's `allowed-tools` cannot widen the run's grant. So the warning claims
@@ -38,12 +38,14 @@ block. A !`command` right after another character, such as a backtick, is
 literal text and loads.
 
 Basis for the skill-load warning: the skills page says injected commands run
-through the Bash tool and a failed or not-allowed command aborts the whole
-invocation (https://code.claude.com/docs/en/skills#how-injected-commands-run,
+through the shell tool (Bash under the default shell) and a failed or
+not-allowed command aborts the whole invocation
+(https://code.claude.com/docs/en/skills#how-injected-commands-run,
 #when-an-injected-command-fails, #permission-checks-on-injected-commands); the
-plugin-evals page says a run removes Bash unless `--allow-tools` grants it and
-that a case's `allowed_tools` or a skill's `allowed-tools` cannot widen that
-(https://code.claude.com/docs/en/plugin-evals#grant-tools). Run evidence: PR
+plugin-evals page says a run removes Bash unless `--allow-tools` grants it
+(https://code.claude.com/docs/en/plugin-evals#grant-tools) and that a case's
+`allowed_tools` or a skill's `allowed-tools` cannot widen that
+(https://code.claude.com/docs/en/plugin-evals#trust-the-plugin-directory). Run evidence: PR
 Run Plugin Evals run 48803763415 passed `--allow-tools Bash,Write,Edit` to the
 whole run, and `interview-discuss-sets-discussing`, which declares no Bash,
 reported `skill loaded: yes` in 5 of 5 runs. Recheck when either page changes
