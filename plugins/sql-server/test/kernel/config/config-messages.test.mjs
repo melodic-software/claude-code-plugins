@@ -79,6 +79,7 @@ const INVALID = {
   'limits.maxDop': withAlpha({ limits: { maxDop: SENTINEL } }),
   'limits.maxGrantPercent': withAlpha({ limits: { maxGrantPercent: NUMBER } }),
   'limits.maxQueue': withAlpha({ limits: { maxQueue: SENTINEL } }),
+  'limits.maxInFlight': withAlpha({ limits: { maxInFlight: SENTINEL } }),
   'limits.maxResultChars': withAlpha({ limits: { maxResultChars: SENTINEL } }),
   'retry.maxRetries': withAlpha({ retry: { maxRetries: NUMBER } }),
   'retry.baseDelayMs': withAlpha({ retry: { baseDelayMs: SENTINEL } }),
