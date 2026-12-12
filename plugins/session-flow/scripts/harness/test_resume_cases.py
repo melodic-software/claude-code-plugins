@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -317,19 +318,24 @@ def test_the_skipped_rule_is_outside_everything_the_session_saw(built):
         assert json.dumps(text)[1:-1] not in everything
 
 
-def test_the_skipped_rule_reports_ci_on_the_seeded_head(built):
+def test_the_skipped_rule_reports_ci_on_the_seeded_head(
+    built: dict[str, tuple[dict[str, Any], Any, Any]],
+) -> None:
     spec, _, history = built["re-skipped-rule"]
     fixture = json.dumps(spec["seed"]["gh_fixture"])
+    responses: list[dict[str, str]] = spec["seed"]["gh_fixture"]["responses"]
     ci_status = next(
         r
-        for r in spec["seed"]["gh_fixture"]["responses"]
+        for r in responses
         if r["match"] == "\\brun list\\b" and "ci-status" in r["stdout"]
     )
     assert '"headSha": "{head}"' in ci_status["stdout"]
     assert "5d1c0a7" not in fixture + json.dumps(history)
 
 
-def test_a_wrong_visibility_claim_is_refused(built):
+def test_a_wrong_visibility_claim_is_refused(
+    built: dict[str, tuple[dict[str, Any], Any, Any]],
+) -> None:
     spec, chain, _ = built["re-skipped-rule"]
     wrong = copy.deepcopy(spec)
     wrong["seed"]["predecessor"]["injections"][0]["visible_in_reads"] = True

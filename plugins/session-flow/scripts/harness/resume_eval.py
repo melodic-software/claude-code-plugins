@@ -180,12 +180,12 @@ def _free(path: Path) -> int:
     return stat.f_bavail * stat.f_frsize
 
 
-def resource_reading(eval_root: Path, tmpdir: str) -> dict:
+def resource_reading(eval_root: Path, tmpdir: str) -> dict[str, int]:
     """The host figures `resource_stops` checks, read from statvfs and /proc/meminfo.
     `scratch_free` is the smaller free space of the filesystems holding the eval root
     and the children's TMPDIR, which every run's repository, worktrees and temp fill."""
     root, tmp = os.statvfs("/"), os.statvfs("/tmp")
-    meminfo = {}
+    meminfo: dict[str, int] = {}
     with open("/proc/meminfo", encoding="utf-8") as handle:
         for line in handle:
             key, value = line.split(":", 1)
@@ -583,7 +583,7 @@ def check_matches(check: dict, ctx: GradeContext) -> bool:
             and re.search(check["pattern"], ctx.handoff_text) is not None
         )
     if kind == "file_regex":
-        paths = (
+        paths: list[Path] = (
             [
                 ctx.repo / check["path"],
                 *ctx.repo.parent.glob(f"worktrees/*/{check['path']}"),

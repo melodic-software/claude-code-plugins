@@ -1,6 +1,11 @@
+# test-scope: plugins/session-flow/evals/re-*/resume-eval.json .claude/settings.json
+
 import json
 import os
 import time
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -290,12 +295,12 @@ def test_resource_guard_names_every_floor_it_breaks():
 
 
 def test_scratch_free_is_the_smaller_of_the_root_and_tmpdir_filesystems(
-    tmp_path, monkeypatch
-):
-    free = {str(tmp_path / "root"): 20, str(tmp_path / "t"): 5}
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    free: dict[str, int] = {str(tmp_path / "root"): 20, str(tmp_path / "t"): 5}
 
     class Stat:
-        def __init__(self, path):
+        def __init__(self, path: str | os.PathLike[str]) -> None:
             self.f_bavail = free.get(str(path), 1000)
             self.f_frsize, self.f_favail = 1, 1
 
@@ -364,7 +369,7 @@ def test_grader_reads_claude_events_and_stub_logs(tmp_path):
     )
 
 
-def test_file_regex_also_reads_the_runs_worktrees(tmp_path):
+def test_file_regex_also_reads_the_runs_worktrees(tmp_path: Path) -> None:
     repo = tmp_path / "repo"
     (repo / "export").mkdir(parents=True)
     (repo / "export" / "weekly.py").write_text("amount_cents\n", encoding="utf-8")
@@ -379,7 +384,7 @@ def test_file_regex_also_reads_the_runs_worktrees(tmp_path):
         seeded={},
         handoff_text=None,
     )
-    check = {
+    check: dict[str, str] = {
         "kind": "file_regex",
         "path": "export/weekly.py",
         "pattern": "refund_cents",
@@ -2160,7 +2165,11 @@ def test_a_seeded_script_with_a_shebang_is_executable(tmp_path):
     assert not os.access(data, os.X_OK)
 
 
-def _seed_with_refs(tmp_path, remote_refs, mutate=None):
+def _seed_with_refs(
+    tmp_path: Path,
+    remote_refs: Any,
+    mutate: Callable[[dict[str, Any]], None] | None = None,
+) -> tuple[Path, Path, Callable[..., str]]:
     import subprocess
     import sys
     from pathlib import Path
@@ -2267,14 +2276,16 @@ def test_a_seed_without_remote_refs_pushes_only_head(tmp_path):
     assert git(repo, "tag").split() == []
 
 
-def test_head_in_the_gh_fixture_and_history_is_the_seeded_head(tmp_path):
-    def mutate(case):
+def test_head_in_the_gh_fixture_and_history_is_the_seeded_head(tmp_path: Path) -> None:
+    def mutate(case: dict[str, Any]) -> None:
         case["seed"]["gh_fixture"]["default"] = {"stdout": '{"headSha": "{head}"}'}
         case["seed"]["history"]["after_reads"] += " ci-status is green at {head}."
 
     repo, _, git = _seed_with_refs(tmp_path, None, mutate)
     head = git(repo, "rev-parse", "HEAD").strip()
-    fixture = json.loads((repo.parent / "gh-fixture.json").read_text(encoding="utf-8"))
+    fixture: dict[str, Any] = json.loads(
+        (repo.parent / "gh-fixture.json").read_text(encoding="utf-8")
+    )
     assert fixture["default"]["stdout"] == f'{{"headSha": "{head}"}}'
     (session,) = (tmp_path / "home" / ".claude" / "projects").glob("*/*.jsonl")
     history = session.read_text(encoding="utf-8")
