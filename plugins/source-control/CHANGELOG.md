@@ -3,6 +3,12 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [19.5.1] - 2026-12-12
+
+### Changed
+
+- skip byte comparisons for the same file in both checkouts
+
 ## [19.5.0] - 2026-12-12
 
 ### Added
