@@ -261,7 +261,7 @@ printf '{"workflow_runs":[%s,%s]}' "$(wr 100 1 completed)" "$(wr 200 2 completed
 echo 5 >"$FXSUP/merged_at"
 outsup="$(run_poll "$FXSUP")"
 assert_eq "superseded status-only fail: labeled once while the full run is in flight" "1" \
-  "$(grep -c '^CI Status: fail (superseded) — PR Require Checks run 100 on this head is still in progress' <<<"$outsup")"
+  "$(grep -c '^CI Status: fail (superseded). PR Require Checks run 100 on this head is still in progress' <<<"$outsup")"
 assert_eq "superseded status-only fail: the full run's own fail is emitted plainly, once" "1" \
   "$(grep -c '^CI Status: fail$' <<<"$outsup")"
 assert_eq "superseded status-only fail: a fail from the in-flight run itself is not labeled" "1" \

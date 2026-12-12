@@ -398,7 +398,7 @@ emit_checks() {
     if [[ "$line" == *": fail" ]] && superseder "$line"; then
       held_now+="$line"$'\t'"$sup_run"$'\n'
       grep -qxF -- "$line"$'\t'"$sup_run" <<<"$held" && continue
-      line="$line (superseded) — $sup_wf run $sup_run on this head is still in progress; its own result for this check follows"
+      line="$line (superseded). $sup_wf run $sup_run on this head is still in progress; its own result for this check follows"
     fi
     printf '%s%s\n' "$pfx" "$line"
     emitted=1

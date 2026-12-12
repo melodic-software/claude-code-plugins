@@ -97,6 +97,27 @@
       "check": "/harness-ops:prerequisites"
     },
     {
+      "id": "curl",
+      "kind": "cli",
+      "need": "optional",
+      "for": [
+        "skill:pull-request"
+      ],
+      "detect": {
+        "any": [
+          "curl"
+        ]
+      },
+      "degrade": "Without curl, the monitor watch cannot read githubstatus.com, so its NO-CHECK-RUNS line says the status page could not be read instead of naming open Actions or Webhooks incidents; the rest of the watch runs.",
+      "install": {
+        "docs": "https://curl.se/download.html",
+        "brew": "curl",
+        "winget": "cURL.cURL",
+        "apt": "curl"
+      },
+      "check": "/harness-ops:prerequisites"
+    },
+    {
       "id": "npm",
       "kind": "cli",
       "need": "optional",

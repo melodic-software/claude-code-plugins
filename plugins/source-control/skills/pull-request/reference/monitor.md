@@ -198,7 +198,7 @@ The poll keeps its 90s cadence: readiness needs every check terminal, the curren
      from a REST read that reports the same rows and buckets as the CLI's checks list, commit
      statuses included. A check that finishes `skipping` (skipped or neutral) gets a line only with
      `--include-skipped`.
-   - Labels a check run's `fail` as `<name>: fail (superseded) — <workflow> run <id> on this head is
+   - Labels a check run's `fail` as `<name>: fail (superseded). <workflow> run <id> on this head is
      still in progress; …` when another in-flight run of the same workflow on the same head will
      report that check again, as a status-only run's `CI Status` does while the full run is going. The
      label prints once, and the check's next result prints as a plain line, even when it is the same
