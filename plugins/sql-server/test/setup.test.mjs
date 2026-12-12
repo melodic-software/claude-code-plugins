@@ -1,5 +1,6 @@
 // test-scope: plugins/sql-server/.claude-plugin/plugin.json plugins/sql-server/README.md plugins/sql-server/package-lock.json
 // test-scope: plugins/sql-server/skills/** plugins/sql-server/src/**
+// test-scope: plugins/sql-server/* # the installed-copy test copies the whole plugin root (copySet lists its '' target)
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
