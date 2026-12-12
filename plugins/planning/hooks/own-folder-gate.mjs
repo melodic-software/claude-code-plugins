@@ -96,17 +96,24 @@ function expand(word, ctx) {
 }
 
 export function splitCommand(command) {
-  const segments = [[]]
+  return splitSegments(command).map(seg => seg.words)
+}
+
+function splitSegments(command) {
+  const segments = [{ words: [], sep: null }]
   const heredocs = []
   let word = null
   let quote = null
   const push = () => {
-    if (word !== null) segments.at(-1).push(word)
+    if (word !== null) segments.at(-1).words.push(word)
     word = null
   }
-  const breakSegment = () => {
+  const breakSegment = sep => {
     push()
-    if (segments.at(-1).length) segments.push([])
+    if (segments.at(-1).words.length) {
+      segments.at(-1).sep = sep
+      segments.push({ words: [], sep: null })
+    } else if (segments.length > 1) segments.at(-2).sep = 'mixed'
   }
   const s = String(command)
   for (let i = 0; i < s.length; i++) {
@@ -119,7 +126,7 @@ export function splitCommand(command) {
       else if (ch === '\\' && i + 1 < s.length && '"\\$`'.includes(s[i + 1])) word += s[++i]
       else if (ch === '`' || (ch === '$' && s[i + 1] === '(')) {
         quote = null
-        breakSegment()
+        breakSegment(ch)
       } else word += ch
     } else if (ch === "'" || ch === '"') {
       quote = ch
@@ -134,7 +141,7 @@ export function splitCommand(command) {
         i += m[0].length - 1
       } else i++
     } else if (ch === '\n' && heredocs.length) {
-      breakSegment()
+      breakSegment(ch)
       while (heredocs.length && i < s.length) {
         const { tag, strip } = heredocs[0]
         const next = s.indexOf('\n', i + 1)
@@ -142,8 +149,14 @@ export function splitCommand(command) {
         i = next < 0 ? s.length : next
         if ((strip ? line.replace(/^\t+/, '') : line) === tag) heredocs.shift()
       }
+    } else if (ch === '&' && s[i + 1] === '&') {
+      breakSegment('&&')
+      i++
+    } else if (ch === '|' && s[i + 1] === '|') {
+      breakSegment('||')
+      i++
     } else if (';&|()`\n'.includes(ch) || (ch === '$' && s[i + 1] === '(')) {
-      breakSegment()
+      breakSegment(ch)
     } else if (ch === '<' || ch === '>' || /\s/.test(ch)) {
       push()
     } else {
@@ -151,7 +164,7 @@ export function splitCommand(command) {
     }
   }
   push()
-  return segments.filter(seg => seg.length)
+  return segments.filter(seg => seg.words.length)
 }
 
 function commandStart(words) {
@@ -212,19 +225,45 @@ function segmentTouchesRoot(words, ctx, pattern) {
   })
 }
 
-function leavesForOutside(words, ctx) {
+function cdTarget(words, ctx) {
   const i = commandStart(words)
-  if (words[i] !== 'cd' && words[i] !== 'pushd') return false
-  const target = words.slice(i + 1).find(w => !w.startsWith('-')) ?? ctx.home
-  return underRoot(target, ctx) === null
+  if (words[i] !== 'cd' && words[i] !== 'pushd') return null
+  return words.slice(i + 1).find(w => !w.startsWith('-')) ?? ctx.home
+}
+
+function leavesForOutside(words, ctx) {
+  const target = cdTarget(words, ctx)
+  return target !== null && underRoot(target, ctx) === null
+}
+
+// Where later segments run after a `cd` that left the plugin. Only an
+// unconditional `cd` (start of the command, or after `;` or `&&`) followed by
+// `&&` is tracked: the next segment then runs only if the `cd` succeeded.
+// Anything else (`||`, a pipe, a subshell boundary, `cd -`, `pushd +N`, a
+// target with an unexpanded variable or glob) keeps the original directory.
+function directoryAfter(words, ctx) {
+  const target = cdTarget(words, ctx)
+  if (target === null || words.includes('-') || /^[-+]|[$`*?[{]/.test(target)) return null
+  if (!ctx.cwd && !ctx.pathApi.isAbsolute(fromMsys(target, ctx.pathApi))) return null
+  return absolute(target, ctx)
 }
 
 function bashTouchesRoot(command, ctx) {
   const pattern = rootPattern(ctx)
-  return splitCommand(command).some(raw => {
-    const words = raw.map(w => expand(w, ctx))
-    if (leavesForOutside(words, ctx)) return false
-    return segmentTouchesRoot(raw, ctx, pattern) && !runsPluginScript(words, ctx)
+  let segCtx = ctx
+  let prevSep = null
+  return splitSegments(command).some(({ words: raw, sep }) => {
+    const words = raw.map(w => expand(w, segCtx))
+    const here = segCtx
+    const unconditional = prevSep === null || prevSep === ';' || prevSep === '&&'
+    prevSep = sep
+    if (leavesForOutside(words, here)) {
+      const next = unconditional && sep === '&&' ? directoryAfter(words, here) : null
+      segCtx = next === null ? ctx : { ...ctx, cwd: next }
+      return false
+    }
+    if (sep !== '&&') segCtx = ctx
+    return segmentTouchesRoot(raw, here, pattern) && !runsPluginScript(words, here)
   })
 }
 

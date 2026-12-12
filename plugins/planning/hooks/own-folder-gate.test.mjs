@@ -99,6 +99,14 @@ test('a working directory inside an installed copy makes relative reads and path
   assert.match(on(bash('cd ../scripts', cwd)) ?? '', DENIED)
   assert.equal(on(bash('cd /tmp', cwd)), null, 'cd out of the folder passes')
   assert.equal(on(bash('cd', cwd)), null, 'cd home passes')
+  for (const command of ['cd /tmp && ls', 'cd /tmp && cat README.md', 'cd && ls -la', 'cd /tmp && ls && cat a.txt', 'cd /tmp; cd /var && ls']) {
+    assert.equal(on(bash(command, cwd)), null, `${command}: later segments run in the new directory`)
+  }
+  assert.match(on(bash(`cd /tmp && cat ${INSTALLED}/README.md`, cwd)) ?? '', DENIED, 'an absolute path into the folder is still denied')
+  assert.match(on(bash('cd /tmp && cd - && ls', cwd)) ?? '', DENIED, 'cd - returns to the folder')
+  for (const command of ['cd /tmp; ls', 'cd /tmp || ls', 'cd /tmp | ls', '(cd /tmp) && ls', 'cd /tmp && ls || cat x', 'false || cd /tmp && ls', 'cd $DIR && ls']) {
+    assert.match(on(bash(command, cwd)) ?? '', DENIED, `${command}: later segment keeps the original directory`)
+  }
   assert.match(on(bash(`ls ../..${INSTALLED}`, '/tmp/x')) ?? '', DENIED)
 })
 
