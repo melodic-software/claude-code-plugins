@@ -215,7 +215,12 @@ otherwise. The recognized-command list is also introduced with "such as" and is 
 
 ## destructive-bash-deny (Bash deny)
 
-Bash deny patterns for destructive git operations, the universal baseline.
+Bash and PowerShell deny patterns for destructive git operations, the universal baseline. The
+force-push rows cover the flag before an operand, the flag after one (`git push origin main --force`,
+`git push -u origin -f`), a forced `+refspec` (`git push origin +main`) and the same spellings behind
+`git -C <dir>`. Every `--force-with-lease` and `--force-if-includes` form is left unmatched on purpose:
+no row has `--force` or `-f` followed by anything but a space or the end of the command, so the
+lease-checked push stays available.
 
 | Pattern | Blocks |
 | --- | --- |
@@ -223,6 +228,42 @@ Bash deny patterns for destructive git operations, the universal baseline.
 | `Bash(git push --force)` | Force push without args |
 | `Bash(git push -f *)` | Short flag force push with args |
 | `Bash(git push -f)` | Short flag force push without args |
+| `Bash(git push * --force)` | Force flag after an operand, last |
+| `Bash(git push * --force *)` | Force flag after an operand, more args follow |
+| `Bash(git push * -f)` | Short force flag after an operand, last |
+| `Bash(git push * -f *)` | Short force flag after an operand, more args follow |
+| `Bash(git push +*)` | Forced refspec as the first operand |
+| `Bash(git push * +*)` | Forced refspec after an operand |
+| `Bash(git -C * push --force *)` | Force push with args, via `git -C <dir>` |
+| `Bash(git -C * push --force)` | Force push without args, via `git -C <dir>` |
+| `Bash(git -C * push -f *)` | Short flag force push with args, via `git -C <dir>` |
+| `Bash(git -C * push -f)` | Short flag force push without args, via `git -C <dir>` |
+| `Bash(git -C * push * --force)` | Force flag after an operand, last, via `git -C <dir>` |
+| `Bash(git -C * push * --force *)` | Force flag after an operand, more args follow, via `git -C <dir>` |
+| `Bash(git -C * push * -f)` | Short force flag after an operand, last, via `git -C <dir>` |
+| `Bash(git -C * push * -f *)` | Short force flag after an operand, more args follow, via `git -C <dir>` |
+| `Bash(git -C * push +*)` | Forced refspec as the first operand, via `git -C <dir>` |
+| `Bash(git -C * push * +*)` | Forced refspec after an operand, via `git -C <dir>` |
+| `PowerShell(git push --force *)` | Force push with args, PowerShell tool |
+| `PowerShell(git push --force)` | Force push without args, PowerShell tool |
+| `PowerShell(git push -f *)` | Short flag force push with args, PowerShell tool |
+| `PowerShell(git push -f)` | Short flag force push without args, PowerShell tool |
+| `PowerShell(git push * --force)` | Force flag after an operand, last, PowerShell tool |
+| `PowerShell(git push * --force *)` | Force flag after an operand, more args follow, PowerShell tool |
+| `PowerShell(git push * -f)` | Short force flag after an operand, last, PowerShell tool |
+| `PowerShell(git push * -f *)` | Short force flag after an operand, more args follow, PowerShell tool |
+| `PowerShell(git push +*)` | Forced refspec as the first operand, PowerShell tool |
+| `PowerShell(git push * +*)` | Forced refspec after an operand, PowerShell tool |
+| `PowerShell(git -C * push --force *)` | Force push with args, via `git -C <dir>`, PowerShell tool |
+| `PowerShell(git -C * push --force)` | Force push without args, via `git -C <dir>`, PowerShell tool |
+| `PowerShell(git -C * push -f *)` | Short flag force push with args, via `git -C <dir>`, PowerShell tool |
+| `PowerShell(git -C * push -f)` | Short flag force push without args, via `git -C <dir>`, PowerShell tool |
+| `PowerShell(git -C * push * --force)` | Force flag after an operand, last, via `git -C <dir>`, PowerShell tool |
+| `PowerShell(git -C * push * --force *)` | Force flag after an operand, more args follow, via `git -C <dir>`, PowerShell tool |
+| `PowerShell(git -C * push * -f)` | Short force flag after an operand, last, via `git -C <dir>`, PowerShell tool |
+| `PowerShell(git -C * push * -f *)` | Short force flag after an operand, more args follow, via `git -C <dir>`, PowerShell tool |
+| `PowerShell(git -C * push +*)` | Forced refspec as the first operand, via `git -C <dir>`, PowerShell tool |
+| `PowerShell(git -C * push * +*)` | Forced refspec after an operand, via `git -C <dir>`, PowerShell tool |
 | `Bash(git reset --hard *)` | Hard reset with args |
 | `Bash(git reset --hard)` | Hard reset without args |
 | `Bash(git clean -f *)` | Force clean |
@@ -238,9 +279,12 @@ saying so ships the false confidence the `sensitive-file-deny` section refuses t
 prefix-based, per the page's wildcard table, and *"The space before a trailing `*` is part of the
 rule"* (same page), so `Bash(ls *)` does not match `lsof`. By the
 same rule, `Bash(git push --force *)` matches `git push --force origin main` and does **not** match
-`git push origin main --force`, which is the ordinary spelling. Flag-position variants, `--force-with-lease`,
-`-f` bundled into another short-flag cluster, and `git push` aliases all pass the same way. These
-patterns raise the cost of an accidental force push; they do not bound a determined one.
+`git push origin main --force`, which is the ordinary spelling. That is why the table also carries the
+flag-after-operand, `+refspec` and `git -C` rows: each covers a spelling the prefix rows miss. What
+still passes: `-f` bundled into another short-flag cluster (`git push -uf origin`), `--force` behind
+other global options (`git -c x=y push --force`), `git push` aliases, a refspec held in a variable,
+and any wrapper script. These patterns raise the cost of an accidental force push; they do not bound
+a determined one.
 
 **What the ranking is here, and what it is not.** Do not import the Read-deny section's "rank the hook
 below the sandbox": the sandbox constrains filesystem paths and network hosts and has no expression
@@ -305,11 +349,14 @@ This baseline is the smaller set the audit flags when absent. Where the two diff
   pattern and more credential files: other SSH key types (`id_dsa`, `id_ecdsa`, `id_ed25519`, plus
   `id_ecdsa_sk` and `id_ed25519_sk`), `*.ppk`, `.credentials.json`, `secrets.json` and
   `.azure-cli/**`. It also carries more
-  destructive git spellings: the flag after an operand (`git push * --force`), `--mirror`, `--delete`,
-  `--no-verify`, `git clean --force` and `-fdx`. The README says the floor writes these in both
-  `Bash()` and `PowerShell()` forms. All eight `destructive-bash-deny` rows above appear in the floor
-  exactly as written. The baseline stays the common minimum, so a project without the floor is not
-  flagged for every extra. A project that adopts the floor's extras declares them in its own rules
+  destructive git spellings: `--mirror`, `--delete`, `--no-verify`, `git clean --force` and `-fdx`.
+  The README says the floor writes these in both `Bash()` and `PowerShell()` forms. The baseline
+  carries the floor's flag-after-operand spelling (`git push * --force`) itself, with the `+refspec`
+  and `git -C` force-push rows, because the prefix rows miss the ordinary spelling. The baseline's
+  original eight `Bash()` rows appear in the floor exactly as written; a project whose floor lacks
+  one of the newer force-push rows gets a `missing-pattern` row for it, which is a real gap, not a
+  spelling difference. Otherwise the baseline stays the common minimum, so a project without the
+  floor is not flagged for every other extra. A project that adopts the floor's extras declares them in its own rules
   files, and Category B checks them there.
 - **`git push` is an ask rule here and an allow rule there.** The floor allows `Bash(git push *)` and
   `Bash(git push)` and has no `ask` list. The baseline keeps `Bash(git push *)` as an ask rule, because

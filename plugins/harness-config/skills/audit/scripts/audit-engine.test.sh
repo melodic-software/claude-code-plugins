@@ -1538,6 +1538,7 @@ for lane in c3-autonomous adopted human-only none; do
       ;;
     *)
       assert_eq "case 49 ($lane): ask row stays warning" "warning" "$(ask_row "$out" severity)"
+      assert_contains "case 49 ($lane): ask row asks about auto-mode sessions" "$(ask_row "$out" detail)" "if this repository runs auto-mode or unattended sessions"
       ;;
   esac
 done
@@ -1782,5 +1783,18 @@ for c in A B C D E F G H I J K; do
 done
 assert_eq "case 55: stderr carries a progress line for every category" "" "$missing"
 assert_eq "case 55: PROGRESS=0 silences stderr" "" "$(run "$small" --json --docs-dir "$DOCS" 2>&1 >/dev/null)"
+
+m="$(make_machine real-baseline)"
+printf '%s\n' '{"$schema":"https://json.schemastore.org/claude-code-settings.json","permissions":{"deny":["Bash(git push --force-with-lease *)"]}}' >"$m/project/.claude/settings.json"
+out="$(BASELINE="$SCRIPT_DIR/../reference/required-permissions.md" run "$m" --json 2>/dev/null)"
+for pat in "git push * --force" "git push * --force *" "git push * -f" "git push * -f *" "git push +*" "git push * +*" \
+  "git -C * push --force *" "git -C * push * --force" "git -C * push * -f *" "git -C * push * +*"; do
+  for tool in Bash PowerShell; do
+    assert_eq "case 56: the shipped baseline reports a missing $tool($pat)" "error" \
+      "$(jq -r --arg c "missing-pattern:$tool($pat)" '.findings[] | select(.identity.claim == $c) | .severity' <<<"$out")"
+  done
+done
+assert_eq "case 56: no baseline row names --force-with-lease" "0" \
+  "$(jq '[.rows[] | select(.check | endswith("/baseline-destructive-bash-deny")) | select(.claim | contains("lease"))] | length' <<<"$out")"
 
 report_and_exit
