@@ -70,9 +70,21 @@ const LIVE_CASES = [
     "mutate-issue",
     { contents: "read", "pull-requests": "read", issues: "write" },
   ],
+  [
+    "post-merge-file-demotion-issues",
+    "push-red-main-revert",
+    "mutate-branch",
+    { contents: "write", "pull-requests": "read", issues: "read" },
+  ],
+  [
+    "post-merge-file-demotion-issues",
+    "open-red-main-revert-pr",
+    "publish-pr",
+    { contents: "read", "pull-requests": "write", issues: "write" },
+  ],
 ];
 
-test("live .factory.json resolves all 10 maintenance and upstream activities with canonical grants", () => {
+test("live .factory.json resolves all 12 maintenance, upstream, and post-merge activities with canonical grants", () => {
   const outDir = tempDir("factory-grant-live-");
   for (const [lane, activity, effect, grant] of LIVE_CASES) {
     assert.deepEqual(

@@ -1,0 +1,276 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { chmodSync, mkdtempSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import process from "node:process";
+import { test } from "node:test";
+
+import { revertMarker } from "./red-main.mjs";
+import {
+  armAutoMerge,
+  computeRevertTree,
+  escalateRevertFailure,
+  findExistingRevertPr,
+  openRevertPr,
+  pushRevertBranch,
+} from "./revert.mjs";
+
+const REPO = "melodic-software/claude-code-plugins";
+const SHA_A = "a".repeat(40);
+const SHA_H = "f".repeat(40);
+
+function makeRepo(t) {
+  const dir = mkdtempSync(join(tmpdir(), "red-main-revert-repo-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const gitConfig = join(dir, ".gitconfig");
+  writeFileSync(gitConfig, "");
+  const env = {
+    ...process.env,
+    GIT_CONFIG_GLOBAL: gitConfig,
+    GIT_CONFIG_NOSYSTEM: "1",
+    GIT_AUTHOR_NAME: "Test",
+    GIT_AUTHOR_EMAIL: "test@example.test",
+    GIT_COMMITTER_NAME: "Test",
+    GIT_COMMITTER_EMAIL: "test@example.test",
+  };
+  const git = (...args) =>
+    execFileSync("git", ["-C", dir, "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", ...args], {
+      env,
+      encoding: "utf8",
+    }).trim();
+  git("init", "-b", "main");
+  writeFileSync(join(dir, "keep.txt"), "v1\n");
+  writeFileSync(join(dir, "tool.sh"), "#!/bin/sh\necho v1\n");
+  chmodSync(join(dir, "tool.sh"), 0o755);
+  writeFileSync(join(dir, "removed.txt"), "present\n");
+  git("add", ".");
+  git("commit", "-m", "base");
+  return { dir, git };
+}
+
+test("computeRevertTree computes clean revert changes for modified, added, deleted, and executable files", (t) => {
+  const { dir, git } = makeRepo(t);
+  writeFileSync(join(dir, "keep.txt"), "v2-broken\n");
+  writeFileSync(join(dir, "added.txt"), "oops\n");
+  unlinkSync(join(dir, "removed.txt"));
+  git("add", "-A");
+  git("commit", "-m", "feat: break main (#101)");
+  const culpritSha = git("rev-parse", "HEAD");
+
+  writeFileSync(join(dir, "unrelated.txt"), "ok\n");
+  git("add", "unrelated.txt");
+  git("commit", "-m", "docs: unrelated (#102)");
+
+  const result = computeRevertTree(dir, culpritSha);
+  assert.equal(result.ok, true);
+  assert.match(result.baseSha, /^[0-9a-f]{40}$/);
+  assert.match(result.baseTree, /^[0-9a-f]{40}$/);
+  assert.match(result.revertTree, /^[0-9a-f]{40}$/);
+  const byPath = new Map(result.changes.map((c) => [c.path, c]));
+  assert.equal(byPath.get("keep.txt").content.toString("utf8"), "v1\n");
+  assert.equal(byPath.get("added.txt").content, null);
+  assert.equal(byPath.get("removed.txt").content.toString("utf8"), "present\n");
+  assert.equal(byPath.has("unrelated.txt"), false);
+});
+
+test("computeRevertTree reports ok:false cleanly when reverting conflicts with HEAD", (t) => {
+  const { dir, git } = makeRepo(t);
+  writeFileSync(join(dir, "keep.txt"), "v2\n");
+  git("add", "keep.txt");
+  git("commit", "-m", "feat: change keep (#101)");
+  const culpritSha = git("rev-parse", "HEAD");
+
+  writeFileSync(join(dir, "keep.txt"), "v3-conflicting\n");
+  git("add", "keep.txt");
+  git("commit", "-m", "feat: overwrite keep (#102)");
+
+  const result = computeRevertTree(dir, culpritSha);
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /conflict|does not apply/i);
+});
+
+test("pushRevertBranch creates a signed Git Data API commit and reuses an identical existing branch", async (t) => {
+  const { dir, git } = makeRepo(t);
+  writeFileSync(join(dir, "keep.txt"), "v2-broken\n");
+  git("add", "keep.txt");
+  git("commit", "-m", "feat: break (#101)");
+  const culpritSha = git("rev-parse", "HEAD");
+  const expected = computeRevertTree(dir, culpritSha);
+
+  const calls = [];
+  const makeGitApi = ({ existingSha = null, existingTree = null } = {}) => ({
+    readBranch: async (branch) => {
+      calls.push(["readBranch", branch]);
+      if (!existingSha) throw Object.assign(new Error("GET git/ref/heads/... returned 404"), { status: 404 });
+      return existingSha;
+    },
+    getCommit: async (sha) => {
+      calls.push(["getCommit", sha]);
+      return { sha, tree: { sha: existingTree } };
+    },
+    createBlob: async (b64) => {
+      calls.push(["createBlob", Buffer.from(b64, "base64").toString("utf8")]);
+      return "1".repeat(40);
+    },
+    createTree: async (baseTree, entries) => {
+      calls.push(["createTree", baseTree, entries]);
+      return expected.revertTree;
+    },
+    createCommit: async (message, tree, parents) => {
+      calls.push(["createCommit", message, tree, parents]);
+      return "2".repeat(40);
+    },
+    createRef: async (ref, sha) => {
+      calls.push(["createRef", ref, sha]);
+    },
+  });
+
+  const pushed = await pushRevertBranch({
+    branch: `red-main-revert/${culpritSha.slice(0, 12)}`,
+    culpritSha,
+    basePath: dir,
+    message: "revert: feat: break",
+    gitApi: makeGitApi(),
+  });
+  assert.equal(pushed.status, "pushed");
+  assert.equal(pushed.headSha, "2".repeat(40));
+  assert.ok(calls.some((c) => c[0] === "createCommit" && c[2] === expected.revertTree && c[3][0] === expected.baseSha));
+  assert.ok(calls.some((c) => c[0] === "createRef" && c[1] === `refs/heads/red-main-revert/${culpritSha.slice(0, 12)}`));
+
+  calls.length = 0;
+  const reused = await pushRevertBranch({
+    branch: `red-main-revert/${culpritSha.slice(0, 12)}`,
+    culpritSha,
+    basePath: dir,
+    message: "revert: feat: break",
+    gitApi: makeGitApi({ existingSha: "3".repeat(40), existingTree: expected.revertTree }),
+  });
+  assert.equal(reused.status, "reused");
+  assert.equal(reused.headSha, "3".repeat(40));
+  assert.equal(calls.some((c) => c[0] === "createRef" || c[0] === "createCommit"), false);
+
+  await assert.rejects(
+    pushRevertBranch({
+      branch: `red-main-revert/${culpritSha.slice(0, 12)}`,
+      culpritSha,
+      basePath: dir,
+      message: "revert: feat: break",
+      gitApi: makeGitApi({ existingSha: "4".repeat(40), existingTree: "9".repeat(40) }),
+    }),
+    /already exists with a different tree/i,
+  );
+});
+
+test("openRevertPr creates PR with label, culprit notice, and reinstate issue, and is idempotent on duplicates", async () => {
+  const writes = [];
+  const existingPrs = [];
+  const existingIssues = [];
+  const culpritComments = [];
+  const call = async (method, path, body) => {
+    if (method === "GET") {
+      if (path.includes("/pulls?state=all&head=")) return existingPrs;
+      if (path.includes("labels=auto-revert")) return existingPrs.map((p) => ({ ...p, pull_request: {} }));
+      if (path.includes("/issues/101/comments")) return culpritComments;
+      if (path.includes("/issues?state=all&per_page=100")) return existingIssues;
+      throw new Error(`unexpected GET ${path}`);
+    }
+    writes.push({ method, path, body });
+    if (path === `/repos/${REPO}/pulls`) {
+      const pr = { number: 700, html_url: `https://github.com/${REPO}/pull/700`, state: "open", node_id: "PR_700", head: { sha: SHA_H }, body: body.body };
+      existingPrs.push(pr);
+      return pr;
+    }
+    if (path === `/repos/${REPO}/issues`) {
+      const issue = { number: 701, html_url: `https://github.com/${REPO}/issues/701`, body: body.body };
+      existingIssues.push(issue);
+      return issue;
+    }
+    if (path === `/repos/${REPO}/issues/101/comments`) {
+      culpritComments.push({ body: body.body });
+      return { id: 1 };
+    }
+    return {};
+  };
+
+  const first = await openRevertPr({
+    call,
+    repo: REPO,
+    branch: `red-main-revert/${SHA_A.slice(0, 12)}`,
+    culpritSha: SHA_A,
+    culpritNumber: 101,
+    title: "revert: fix(x): y",
+    body: `## Summary\n\n${revertMarker(SHA_A)}\n\nRefs: #42`,
+    runUrl: "https://example.test/runs/500",
+    reinstateTitle: "Reinstate #101 after its red-main revert",
+  });
+  assert.equal(first.status, "opened");
+  assert.equal(first.prNumber, 700);
+  assert.deepEqual(
+    writes.map((w) => `${w.method} ${w.path}`),
+    [
+      `POST /repos/${REPO}/pulls`,
+      `POST /repos/${REPO}/issues/700/labels`,
+      `POST /repos/${REPO}/issues/101/comments`,
+      `POST /repos/${REPO}/issues`,
+    ],
+  );
+  assert.deepEqual(writes[1].body, { labels: ["auto-revert"] });
+
+  const found = await findExistingRevertPr(call, REPO, { culpritSha: SHA_A, branch: `red-main-revert/${SHA_A.slice(0, 12)}` });
+  assert.equal(found?.number, 700);
+
+  writes.length = 0;
+  const second = await openRevertPr({
+    call,
+    repo: REPO,
+    branch: `red-main-revert/${SHA_A.slice(0, 12)}`,
+    culpritSha: SHA_A,
+    culpritNumber: 101,
+    title: "revert: fix(x): y",
+    body: `## Summary\n\n${revertMarker(SHA_A)}\n\nRefs: #42`,
+    runUrl: "https://example.test/runs/500",
+    reinstateTitle: "Reinstate #101 after its red-main revert",
+  });
+  assert.equal(second.status, "existing");
+  assert.equal(second.prNumber, 700);
+  assert.deepEqual(writes, []);
+});
+
+test("armAutoMerge uses SHA-bound SQUASH enablePullRequestAutoMerge and never uses admin merge", async () => {
+  const seen = [];
+  const graphql = async (query, variables) => {
+    seen.push({ query, variables });
+    return { enablePullRequestAutoMerge: { pullRequest: { id: variables.pullRequestId, autoMergeRequest: { enabledAt: "2026-10-20T12:00:00Z" } } } };
+  };
+  const armed = await armAutoMerge(graphql, { pullRequestId: "PR_700", expectedHeadOid: SHA_H });
+  assert.equal(armed.status, "armed");
+  assert.match(seen[0].query, /enablePullRequestAutoMerge/);
+  assert.match(seen[0].query, /mergeMethod: SQUASH/);
+  assert.doesNotMatch(seen[0].query, /admin/i);
+  assert.deepEqual(seen[0].variables, { pullRequestId: "PR_700", expectedHeadOid: SHA_H });
+
+  await assert.rejects(armAutoMerge(graphql, { pullRequestId: "PR_700", expectedHeadOid: "not-a-sha" }), /40-hex/);
+});
+
+test("escalateRevertFailure posts a structured escalation comment on the log issue", async () => {
+  const writes = [];
+  const call = async (method, path, body) => {
+    writes.push({ method, path, body });
+    return { id: 55 };
+  };
+  await escalateRevertFailure({
+    call,
+    repo: REPO,
+    logNumber: 77,
+    culprit: { sha: SHA_A, number: 101 },
+    revert: { branch: `red-main-revert/${SHA_A.slice(0, 12)}` },
+    run: { id: 500, attempt: 2, url: "https://example.test/runs/500" },
+    stage: "publish",
+    error: "HTTP 403 forbidden",
+  });
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].path, `/repos/${REPO}/issues/77/comments`);
+  assert.match(writes[0].body.body, new RegExp(`<!-- red-main-revert-failed culprit=${SHA_A} stage=publish -->`));
+  assert.match(writes[0].body.body, /HTTP 403 forbidden/);
+});

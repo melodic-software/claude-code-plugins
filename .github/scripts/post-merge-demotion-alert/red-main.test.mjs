@@ -8,13 +8,20 @@ import {
   attribute,
   commitStatus,
   confirm,
+  countRevertsToday,
   decide,
+  extractRevertCulprit,
   failingChecks,
   firstParentRange,
   isRevert,
   plannedRevert,
   RENAMED_JOBS,
+  renderReport,
+  renderRevertCommitMessage,
+  renderRevertFailureEscalation,
+  renderRevertPrBody,
   resolveRedMain,
+  revertMarker,
 } from "./red-main.mjs";
 
 const job = (id, name, conclusion, failedSteps = ["Run tests"]) => ({
@@ -312,4 +319,115 @@ test("a failed guard plans no revert; the bot's goes through the merge queue", (
   assert.equal(bot.command, `git revert --no-edit ${A}`);
   assert.equal(bot.title, "revert: fix(x): y");
   assert.match(bot.merge, /merge queue/);
+});
+
+test("countRevertsToday deduplicates the same culprit SHA across ownReverts and log decisions", () => {
+  const since = Date.parse("2026-10-19T12:00:00Z");
+  const recent = "2026-10-20T09:00:00Z";
+  const old = "2026-10-18T09:00:00Z";
+  assert.equal(extractRevertCulprit(`intro\n${revertMarker(A)}\nend`), A);
+  assert.equal(extractRevertCulprit("no marker here"), null);
+  assert.equal(
+    countRevertsToday({
+      ownReverts: [
+        { number: 301, created_at: recent, body: `Revert\n${revertMarker(A)}` },
+        { number: 302, created_at: recent, body: "Legacy revert without marker" },
+        { number: 303, created_at: old, body: `Old\n${revertMarker(B)}` },
+      ],
+      decided: [
+        { at: recent, match: ["", "11", "2", A, "auto-revert"] },
+        { at: recent, match: ["", "12", "2", H, "auto-revert"] },
+        { at: old, match: ["", "13", "2", B, "auto-revert"] },
+      ],
+      since,
+    }),
+    3,
+  );
+});
+
+test("renderRevertCommitMessage and renderRevertPrBody satisfy signing, linkage, and revert markers", () => {
+  const culprit = laneMerge();
+  const run = { id: 500, attempt: 2, sha: H, url: "https://example.test/runs/500" };
+  const verdict = { confirmed: true, reason: "attempts 1 and 2 both failed", checks: ["Test Node"] };
+  const message = renderRevertCommitMessage({ culprit, runUrl: run.url, checks: verdict.checks });
+  assert.match(message, /^revert: fix\(x\): y\n/);
+  assert.match(message, new RegExp(`This reverts commit ${A}\\.`));
+  assert.match(message, new RegExp(revertMarker(A)));
+
+  const withRecord = renderRevertPrBody({ culprit, run, verdict, record: 42, log: 77 });
+  for (const heading of ["## Summary", "## Fix", "## Verification", "## Related"]) {
+    assert.ok(withRecord.includes(heading), `missing ${heading}`);
+  }
+  assert.match(withRecord, /^Refs: #42$/m);
+  assert.doesNotMatch(withRecord, /\b(?:Closes|Fixes|Resolves)\s+#/i);
+  assert.ok(withRecord.includes(revertMarker(A)));
+  assert.doesNotMatch(withRecord, /^committer /m);
+
+  const withoutRecord = renderRevertPrBody({ culprit, run, verdict, record: null, log: 77 });
+  assert.match(withoutRecord, /^Refs: #77$/m);
+});
+
+test("renderRevertFailureEscalation and live renderReport format live outcomes cleanly", () => {
+  const culprit = laneMerge();
+  const run = { id: 500, attempt: 2, sha: H, url: "https://example.test/runs/500" };
+  const verdict = { confirmed: true, reason: "attempts 1 and 2 both failed", checks: ["Test Node"] };
+  const revert = plannedRevert(culprit, "auto-revert", run.url);
+  const escalation = renderRevertFailureEscalation({
+    culprit,
+    revert,
+    run,
+    stage: "push",
+    error: "HTTP 403\nforbidden",
+  });
+  assert.match(escalation, new RegExp(`^<!-- red-main-revert-failed culprit=${A} stage=push -->`));
+  assert.match(escalation, /HTTP 403 forbidden/);
+
+  const base = { sha: BASE, url: "https://example.test/runs/400" };
+  const livePrepared = renderReport({
+    run,
+    verdict,
+    base,
+    range: [{ sha: A, number: 101, enqueuer: LANES, evidence: "run", status: "red" }],
+    attribution: { culprit: A, transitions: [A], untested: [], reason: "" },
+    culprit,
+    decision: { decision: "auto-revert", reasons: [] },
+    revert,
+    config: resolveRedMain({ "dry-run": false }),
+    record: 42,
+    execution: { status: "prepared" },
+  });
+  assert.match(livePrepared, /Mode: live auto-revert;/);
+  assert.doesNotMatch(livePrepared, /this version only reports/);
+
+  const liveOpened = renderReport({
+    run,
+    verdict,
+    base,
+    range: [{ sha: A, number: 101, enqueuer: LANES, evidence: "run", status: "red" }],
+    attribution: { culprit: A, transitions: [A], untested: [], reason: "" },
+    culprit,
+    decision: { decision: "auto-revert", reasons: [] },
+    revert,
+    config: resolveRedMain({ "dry-run": false }),
+    record: 42,
+    execution: { status: "opened", prNumber: 888, prUrl: "https://example.test/pull/888" },
+  });
+  assert.match(liveOpened, /#888/);
+  assert.match(liveOpened, /https:\/\/example\.test\/pull\/888/);
+
+  const liveFailed = renderReport({
+    run,
+    verdict,
+    base,
+    range: [{ sha: A, number: 101, enqueuer: LANES, evidence: "run", status: "red" }],
+    attribution: { culprit: A, transitions: [A], untested: [], reason: "" },
+    culprit,
+    decision: { decision: "auto-revert", reasons: [] },
+    revert,
+    config: resolveRedMain({ "dry-run": false }),
+    record: 42,
+    execution: { status: "failed", stage: "push", error: "tree conflict" },
+  });
+  assert.match(liveFailed, /failed/i);
+  assert.match(liveFailed, /tree conflict/);
 });

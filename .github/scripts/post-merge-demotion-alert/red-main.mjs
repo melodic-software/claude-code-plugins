@@ -162,6 +162,25 @@ export const reportMarker = ({ runId, attempt, culprit, decision }) =>
 export const MARKER_PATTERN =
   /^<!-- red-main-report run=(\d+) attempt=(\d+) culprit=([0-9a-f]{40}|none) decision=(auto-revert|fix-forward|human|none) -->$/;
 
+export const revertMarker = (sha) => `<!-- red-main-revert culprit=${sha} -->`;
+export const CULPRIT_MARKER_PATTERN = /<!-- red-main-revert culprit=([0-9a-f]{40}) -->/;
+export const extractRevertCulprit = (body) => CULPRIT_MARKER_PATTERN.exec(String(body ?? ""))?.[1] ?? null;
+
+export function countRevertsToday({ ownReverts = [], decided = [], since }) {
+  const keys = new Set();
+  for (const item of ownReverts) {
+    if (!(Date.parse(item.created_at) > since)) continue;
+    const sha = extractRevertCulprit(item.body);
+    keys.add(sha ? `sha:${sha}` : `pr:${item.number ?? item.id ?? item.created_at}`);
+  }
+  for (const marker of decided) {
+    if (!(Date.parse(marker.at) > since)) continue;
+    const sha = marker.match?.[3];
+    keys.add(sha && sha !== "none" ? `sha:${sha}` : `run:${marker.match?.[1] ?? marker.at}`);
+  }
+  return keys.size;
+}
+
 export const noteMarker = ({ runId, attempt }) => `<!-- red-main-unreported-note run=${runId} attempt=${attempt} -->`;
 const unreportedList = (unreported) => unreported.map((r) => `${r.url} at \`${r.sha.slice(0, 12)}\``).join(", ");
 export const renderUnreportedNote = ({ run, unreported }) =>
@@ -172,6 +191,12 @@ export const renderUnreportedNote = ({ run, unreported }) =>
   ].join("\n");
 
 const inert = (text) => String(text ?? "").replaceAll("`", "'").split("\n")[0];
+const oneLine = (text, limit = 300) =>
+  String(text ?? "")
+    .replace(/[\r\n]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, limit);
 
 const SUBJECT_PR = /\s*\(#(\d+)\)$/;
 
@@ -184,14 +209,114 @@ export function plannedRevert(culprit, decision, runUrl) {
     command: `git revert --no-edit ${culprit.sha}`,
     title: `revert: ${subject}`,
     labels: ["auto-revert"],
-    bodyMarker: `<!-- red-main-revert culprit=${culprit.sha} -->`,
+    bodyMarker: revertMarker(culprit.sha),
     reinstate: `Reinstate ${pr} after its red-main revert`,
     notify: culprit.number ? `a comment on #${culprit.number} linking ${runUrl}` : "none: the merge names no pull request",
     merge: "the bot enqueues it in the merge queue once its checks pass",
   };
 }
 
-export function renderReport({ run, verdict, base, range, attribution, culprit, decision, revert, config, record, unreported = [] }) {
+export function renderRevertCommitMessage({ culprit, runUrl, checks = [] }) {
+  const subject = inert(culprit.message).replace(SUBJECT_PR, "");
+  const checkList = checks.length > 0 ? checks.map((c) => inert(c)).join(", ") : "confirmed failure";
+  return [
+    `revert: ${subject}`,
+    "",
+    `This reverts commit ${culprit.sha}.`,
+    "",
+    `Failing run: ${runUrl}`,
+    `Failing checks: ${checkList}`,
+    revertMarker(culprit.sha),
+  ].join("\n");
+}
+
+export function renderRevertPrBody({ culprit, run, verdict, record, log }) {
+  const refIssue = record || log;
+  const culpritRef = culprit.number ? `#${culprit.number} (\`${culprit.sha.slice(0, 12)}\`)` : `\`${culprit.sha}\``;
+  const checks = (verdict?.checks ?? []).map((c) => `\`${inert(c)}\``).join(", ") || "confirmed failure";
+  const lines = [
+    revertMarker(culprit.sha),
+    "",
+    "## Summary",
+    "",
+    `Reverts ${culpritRef} after confirmed red-main run ${run.url}/attempts/${run.attempt}.`,
+    "",
+    "## Fix",
+    "",
+    `- Reverts commit \`${culprit.sha}\` cleanly against \`main\` using the Git Data API.`,
+    `- Failing in both attempts: ${checks}.`,
+    "",
+    "## Verification",
+    "",
+    `- Confirmed failure on attempts 1 and ${run.attempt} (${verdict?.reason ?? "confirmed red"}).`,
+    "- Clean revert tree verified with `git merge-tree --write-tree` before branch creation; required CI checks and the native merge queue gate landing.",
+    "",
+    "## Related",
+    "",
+    `- Failing run: ${run.url}/attempts/${run.attempt}`,
+  ];
+  if (culprit.number) lines.push(`- Reverted pull request: #${culprit.number}`);
+  if (refIssue) lines.push("", `Refs: #${refIssue}`);
+  return lines.join("\n");
+}
+
+export function renderCulpritNotification({ culprit, revertPrUrl, runUrl }) {
+  return [
+    `<!-- red-main-revert-notice culprit=${culprit.sha} -->`,
+    "",
+    `An automated red-main rollback opened ${revertPrUrl} for commit \`${culprit.sha.slice(0, 12)}\` after confirmed failing run ${runUrl}.`,
+  ].join("\n");
+}
+
+export function renderReinstateIssue({ culprit, revertPrUrl, runUrl }) {
+  const pr = culprit.number ? `#${culprit.number}` : culprit.sha.slice(0, 12);
+  return {
+    title: `Reinstate ${pr} after its red-main revert`,
+    body: [
+      `<!-- red-main-reinstate culprit=${culprit.sha} -->`,
+      "",
+      `Automated red-main rollback ${revertPrUrl} reverted ${pr} (\`${culprit.sha}\`) after confirmed failing run ${runUrl}.`,
+      "",
+      "Fix the underlying failure and re-land the change in a follow-up pull request.",
+    ].join("\n"),
+  };
+}
+
+export function renderRevertFailureEscalation({ culprit, revert, run, stage, error }) {
+  const safeStage = oneLine(stage || "unknown", 60);
+  const safeError = oneLine(error || "unknown error", 300);
+  return [
+    `<!-- red-main-revert-failed culprit=${culprit.sha} stage=${safeStage} -->`,
+    "",
+    `Automated rollback failed at stage \`${safeStage}\` for culprit \`${culprit.sha.slice(0, 12)}\`${culprit.number ? ` (#${culprit.number})` : ""} (branch \`${inert(revert?.branch ?? "")}\`, run ${run.url}/attempts/${run.attempt}).`,
+    "",
+    `- Error: ${safeError}`,
+    "- Fallback: fix-forward / human follow-up is required; no merge-queue bypass was used.",
+  ].join("\n");
+}
+
+function reportHeading(decision, config, execution) {
+  if (!decision) return "no culprit";
+  if (decision.decision !== "auto-revert") return "fixed forward, no revert";
+  if (config["dry-run"]) return "the bot would auto-revert";
+  if (execution?.status === "opened") return `auto-revert opened (#${execution.prNumber})`;
+  if (execution?.status === "existing") return `auto-revert already open (#${execution.prNumber})`;
+  if (execution?.status === "failed") return "auto-revert failed, escalated";
+  return "auto-revert prepared";
+}
+
+function reportModeLine(decision, config, execution) {
+  if (config["dry-run"]) return "Mode: dry-run; nothing was pushed, opened or merged.";
+  if (execution?.status === "opened") return `Mode: live auto-revert; opened ${execution.prUrl} (#${execution.prNumber}).`;
+  if (execution?.status === "existing") return `Mode: live auto-revert; reused existing revert ${execution.prUrl} (#${execution.prNumber}).`;
+  if (execution?.status === "failed") {
+    return `Mode: live auto-revert; rollback failed at \`${oneLine(execution.stage || "unknown", 60)}\` (${oneLine(execution.error || "unknown error", 300)}) and escalated to this log.`;
+  }
+  if (decision?.decision === "auto-revert") return "Mode: live auto-revert; queued for split push and publish jobs.";
+  return "Mode: live auto-revert; no revert opened.";
+}
+
+export function renderReport({ run, verdict, base, range, attribution, culprit, decision, revert, config, record, unreported = [], execution = null }) {
   const lines = [
     reportMarker({
       runId: run.id,
@@ -200,9 +325,9 @@ export function renderReport({ run, verdict, base, range, attribution, culprit, 
       decision: decision?.decision ?? "none",
     }),
     "",
-    `### Red main at \`${run.sha.slice(0, 12)}\`: ${decision ? (decision.decision === "auto-revert" ? "the bot would auto-revert" : "fixed forward, no revert") : "no culprit"}`,
+    `### Red main at \`${run.sha.slice(0, 12)}\`: ${reportHeading(decision, config, execution)}`,
     "",
-    `Mode: ${config["dry-run"] ? "dry-run" : "dry-run off, but this version only reports"}; nothing was pushed, opened or merged.`,
+    reportModeLine(decision, config, execution),
     "",
     `- Failing run: ${run.url}/attempts/${run.attempt} (${verdict.reason})`,
     `- Failing in both attempts: ${verdict.checks.map((c) => `\`${inert(c)}\``).join(", ")}`,
@@ -245,7 +370,7 @@ export function renderReport({ run, verdict, base, range, attribution, culprit, 
   if (revert) {
     lines.push(
       "",
-      "The revert it would open:",
+      config["dry-run"] ? "The revert it would open:" : "Planned revert:",
       "",
       "```text",
       `branch:    ${revert.branch}`,
