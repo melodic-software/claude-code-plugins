@@ -42,11 +42,7 @@ and what reaches the model.
    to the model each edit is still misplaced; a silent check that costs seconds per edit is too.
 6. **One local place per report-only check.** Each report-only check runs in exactly one local
    place, and CI re-runs it on the change only. Formatters are the one exception: they run after
-   each matching edit in session (when within the ceiling below) and again at `pre-commit`. go-format's
-   opt-in end-of-turn row is a second exception: go-format has no lint, and the row runs its
-   `format` entry over uncommitted files so a file `goimports` cannot parse is reported before
-   the commit. powershell-format's row has no `pre-commit` counterpart, so it is not an
-   exception.
+   each matching edit in session (when within the ceiling below) and again at `pre-commit`.
 
    Blocking guards that stop a tool call are a separate class and are not counted here.
 7. **CI never skips a check because a local hook reported a pass.** A hook can be missing,
@@ -85,22 +81,20 @@ and [permissions: how path patterns match](https://code.claude.com/docs/en/permi
 
 - The `pre-commit` gate blocks only on findings in changed lines, and only once setup installed
   it. A finding on a line the commit did not touch never blocks.
-- **End-of-turn report mode, only where no lint runs at pre-commit.** A plugin whose `pre-commit`
-  hook runs its lint, from a `lint` entry or a `format` entry that carries it (markdown-format),
-  has no `Stop` row
-  ([#20550](https://github.com/melodic-software/claude-code-plugins/issues/20550#issuecomment-7368791255)).
-  go-format (no lint at all; its row reports a file `goimports` cannot parse before it is
-  committed) and powershell-format (its lint is too slow for the git-hook duration budget) keep
-  one, behind a `<plugin>_end_of_turn` userConfig boolean, default `false`. The check script runs
-  with `--worktree` (changed lines in the uncommitted diff against `HEAD`) in the background
-  (`asyncRewake`), and a finding exits 2 and wakes the model. It does not wake it again for the
-  same findings in that session until a clean check clears the record (`lib/end-of-turn-seen.sh`).
+- **No end-of-turn report mode.** No format or lint plugin ships a `Stop` row
+  ([#20550](https://github.com/melodic-software/claude-code-plugins/issues/20550#issuecomment-7368791255),
+  [#20858](https://github.com/melodic-software/claude-code-plugins/issues/20858)). A plugin whose
+  `pre-commit` hook runs its lint, from a `lint` entry or a `format` entry that carries it
+  (markdown-format), is checked at commit. go-format has no lint: its `pre-commit` `format` entry
+  blocks a staged file `goimports` cannot parse. powershell-format's whole-file analysis is too
+  slow for the git-hook duration budget, so CI is its only full lint check; its `lint` script
+  still runs by hand, with `--worktree` for the uncommitted changes.
 
 ### Where verification blocks
 
 No `TaskCompleted` gate is used. In-session blocking verification, where a plugin has it, runs
 from `Stop`; for report-only checks the `pre-commit` gate stays the blocking point, and the two
-remaining `Stop` rows stay opt-in and in the background as stated above. Reason: in the
+no format or lint plugin runs from `Stop`, as stated above. Reason: in the
 [spelling pilot](#spelling-pilot-2026-10-15) the end-of-turn check never fired, because
 the `pre-commit` hook caught every finding first, so a per-task gate has no measured catch to earn
 its cost. Revisit when a finding reaches a commit that no hook caught.
@@ -238,7 +232,7 @@ beside each installed entry). A file no adapter's config governs gets nothing.
 | Item | Rule |
 | --- | --- |
 | Shell | `#!/bin/sh`, and POSIX sh until the script sources the check lib, its first step. The lib puts it under bash: under bash already, in POSIX mode when it started as sh, it turns POSIX mode off; under another sh it reruns the script under the first `bash` on `PATH` outside System32, Sysnative and WindowsApps, and with none, bash is a missing tool (below). A bash script the check runs itself starts through `checks_bash_run`. No hook file, dispatcher or run line names `bash` as a command: on Windows that can resolve to System32's WSL launcher. A script that needs no bash, such as guardrails' `commit-msg-convention`, stays POSIX sh throughout, so it needs no bash beside git's sh |
-| Args | none from git; optional `--worktree` for the end-of-turn mode |
+| Args | none from git; optional `--worktree` for a manual run over the uncommitted changes |
 | Inputs | pre-commit: `git diff --cached --raw --diff-filter=ACMR -z` plus `-U0` hunks; `checks_files` leaves out an exact rename (same blob and mode, new path), in every mode; `checks_files --include-exact-renames` lists through `git diff --name-only --diff-filter=ACMR -z` instead, keeping it, for a check whose verdict depends on a file's name or location (the guardrails content scan and reference verify, the spelling lint, which checks file names); while a merge is in progress, an entry that lists files through `checks_files` skips a path whose staged entry (mode and blob) equals a merge head's; pre-push: refs on stdin, range `<remote-sha>..<local-sha>`, merge-base with `<remote>/HEAD` for a new branch, deletions skipped |
 | Scope of findings | changed lines only; in a check that passes `--skip-reindent` (the comment lint, and the guardrails content scans for machine-specific paths), an added line equal, leading and trailing whitespace aside, to a line its file's diff removes is unchanged (a reindent, or a move within the file), each removed line matching one added line. The comment lint also passes a changed line whose trailing comment text equals that of the base line it replaces (paired in order within a hunk of equal size, else by the one removed code line in the hunk with the same comment, when no other added code line of the hunk holds it). Only a check whose loosening has a recorded owner decision passes it (`checks_changed_lines --skip-reindent <out>`, or `checks_added_ranges --skip-reindent`), and it filters its findings with `checks_filter_findings <out>`, the ranges file it built; in a pre-commit merge, only the lines that differ from every parent. A file both sides changed, or whose mode differs from every head, is still listed, and a rewriting entry formats it whole |
 | Missing tool | named in `git config --get checks.skipmissing` (comma list, whole-name match) and absent: `SKIPPED: <tool> (missing)` on stderr, exit 0. Otherwise an agent (`CLAUDECODE=1` or `AI_AGENT`) gets `FAIL: <tool> missing. Install: <cmd>` plus the skip line, exit 1; a human gets a one-line notice, exit 0 |
