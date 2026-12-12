@@ -105,7 +105,7 @@ for operators: uninstalling the plugin from its last scope deletes this whole tr
 - Evidence sources probed: Tier 0 <which ran>; Tier 1 <present/absent>; Tier 2 <configured/none>
 - GitHub access path: <mcp | gh | none>
 - Windows used: <churn window; CI windows>
-- Filing: tracker <present/absent>; per source label: <present/missing>, open <n> of open cap
+- Filing: posture <allowed | manual-only> (<layer>); tracker <present/absent>; per source label: <present/missing>, open <n> of open cap
   <n>, filed <n> (ids); run cap in effect <n>; dedupe skips <n>; dismissed suppressed <n>;
   cold-code report-only <n>; breaker-demoted signals <n>; architecture candidates not filed as
   unverified <n>
@@ -193,6 +193,10 @@ architecture setting the invocation prompt names.
 
 Steps 2 and 3 run once per source label the ranked candidates need ("Source label" below).
 
+0. **Filing posture `allowed`?** Resolve `filing_posture` per `<plugin-root>/reference/config.md`
+   "Filing posture". `manual-only` (the default) → file nothing, keep every candidate in the
+   report, and write `filing skipped: filing_posture is manual-only (<layer>); report-only` in the
+   run's final output and the report's Filing line.
 1. **Tracker present?** `work-items:track` enabled and bound → file; absent → report only,
    noted in the report's Filing line. Never file by improvising a `gh issue create` outside the
    tracker.

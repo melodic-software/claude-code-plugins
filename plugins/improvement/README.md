@@ -179,6 +179,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | `find_suppress_dismissed` | boolean | *(none)* | Whether an unattended run leaves out candidates an operator dismissed before. Unset: true. |
 | `find_dismissal_breaker_percent` | number, *min 5, max 100* | *(none)* | Per-signal dismissal-rate percentage above which unattended /improvement:find demotes a signal to report-only once 10 decisions exist (5 to 100). Unset: 15. |
 | `find_stage2_lane_cap` | number, *min 1, max 10* | *(none)* | Maximum number of Stage 2 owning-skill subagents /improvement:find dispatches per run, in both interactive and unattended modes, unless --deep or --dimension overrides. Unset: 3. |
+| `publish_posture` | string | *(none)* | How /improvement:improve publishes its fix: pr pushes and opens a PR; local commits on a new local branch and never pushes or opens a PR. A repository's docs/conventions/improvement.yaml overrides it. Unset: pr. |
 | `evidence_sources_file` | file | *(none)* | A YAML file of yours whose evidence_sources key declares Tier 2 telemetry sources (MCP server, kind, scope, hints) for every repository. A repository's own declarations merge over it per source name. |
 
 ### How to set these
