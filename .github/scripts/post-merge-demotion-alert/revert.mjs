@@ -6,7 +6,7 @@ import { pathToFileURL } from "node:url";
 
 import { rateLimitLatch } from "../../actions/log-api-budget/rate-guard.mjs";
 import { createGitHubApi } from "../lib/github-git-api.mjs";
-import { budgetedClient } from "../lib/github-rest.mjs";
+import { budgetedClient, pages } from "../lib/github-rest.mjs";
 import { readRedMain } from "../lib/lane-config.mjs";
 import {
   extractRevertCulprit,
@@ -148,21 +148,25 @@ async function ensureLabels({ call, repo, prNumber, existingLabels = [], labels 
   }
 }
 
-async function notifyCulpritPr({ call, repo, culpritSha, culpritNumber, revertPrUrl, runUrl }) {
+const matchesAuthor = (user, agentIdentity) =>
+  !agentIdentity || (user?.login ?? "").toLowerCase() === agentIdentity.toLowerCase();
+
+async function notifyCulpritPr({ call, repo, culpritSha, culpritNumber, revertPrUrl, runUrl, agentIdentity }) {
   if (!culpritNumber) return;
   const marker = `<!-- red-main-revert-notice culprit=${culpritSha} -->`;
-  const comments = (await call("GET", `/repos/${repo}/issues/${culpritNumber}/comments?per_page=100`)) ?? [];
-  if (comments.some((c) => String(c?.body ?? "").includes(marker))) return;
+  const comments = await pages(call, `/repos/${repo}/issues/${culpritNumber}/comments`, { max: 10 });
+  if (comments.some((c) => matchesAuthor(c?.user, agentIdentity) && String(c?.body ?? "").includes(marker))) return;
   await call("POST", `/repos/${repo}/issues/${culpritNumber}/comments`, {
     body: renderCulpritNotification({ culprit: { sha: culpritSha, number: culpritNumber }, revertPrUrl, runUrl }),
   });
 }
 
-async function ensureReinstateIssue({ call, repo, culpritSha, culpritNumber, revertPrUrl, runUrl, reinstateTitle }) {
+async function ensureReinstateIssue({ call, repo, culpritSha, culpritNumber, revertPrUrl, runUrl, reinstateTitle, agentIdentity }) {
   if (!reinstateTitle) return;
   const marker = `<!-- red-main-reinstate culprit=${culpritSha} -->`;
-  const issues = (await call("GET", `/repos/${repo}/issues?state=all&per_page=100`)) ?? [];
-  if (issues.some((i) => !i.pull_request && String(i?.body ?? "").includes(marker))) return;
+  const query = agentIdentity ? `?state=all&creator=${encodeURIComponent(agentIdentity)}` : "?state=all";
+  const issues = await pages(call, `/repos/${repo}/issues${query}`, { max: 10 });
+  if (issues.some((i) => !i.pull_request && matchesAuthor(i?.user, agentIdentity) && String(i?.body ?? "").includes(marker))) return;
   const payload = renderReinstateIssue({ culprit: { sha: culpritSha, number: culpritNumber }, revertPrUrl, runUrl });
   await call("POST", `/repos/${repo}/issues`, { title: reinstateTitle || payload.title, body: payload.body });
 }
@@ -185,8 +189,8 @@ export async function openRevertPr({
     existing ??
     (await call("POST", `/repos/${repo}/pulls`, { title, body, head: branch, base: "main", draft: false }));
   await ensureLabels({ call, repo, prNumber: pr.number, existingLabels: existing ? (pr.labels ?? []) : [], labels });
-  await notifyCulpritPr({ call, repo, culpritSha, culpritNumber, revertPrUrl: pr.html_url, runUrl });
-  await ensureReinstateIssue({ call, repo, culpritSha, culpritNumber, revertPrUrl: pr.html_url, runUrl, reinstateTitle });
+  await notifyCulpritPr({ call, repo, culpritSha, culpritNumber, revertPrUrl: pr.html_url, runUrl, agentIdentity });
+  await ensureReinstateIssue({ call, repo, culpritSha, culpritNumber, revertPrUrl: pr.html_url, runUrl, reinstateTitle, agentIdentity });
   return {
     status: existing ? "existing" : "opened",
     prNumber: pr.number,

@@ -340,7 +340,7 @@ test("split red-main revert jobs hold only contents:read and id-token:write, min
   assert.match(openJob, /revoke-lane-token\.sh/);
 
   assert.match(escalateJob, /needs\.push-red-main-revert\.result == 'failure' \|\| needs\.open-red-main-revert-pr\.result == 'failure'/);
-  assert.match(escalateJob, /needs\.push-red-main-revert\.outputs\.skip-reason != '' \|\| needs\.open-red-main-revert-pr\.outputs\.skip-reason != ''/);
+  assert.match(escalateJob, /needs\.push-red-main-revert\.outputs\.skip-reason != '' \|\| needs\.open-red-main-revert-pr\.outputs\.skip-reason != '' \|\| needs\.push-red-main-revert\.outputs\.head-sha == ''/);
   assert.match(escalateJob, /run: node \.base\/\.github\/scripts\/post-merge-demotion-alert\/revert\.mjs escalate\n/);
   assert.doesNotMatch(escalateJob, /id-token|request-lane-token|setup-maintenance-write|secrets\./);
 

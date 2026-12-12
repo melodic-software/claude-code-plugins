@@ -186,7 +186,7 @@ test("openRevertPr creates PR with captured-shape responses, reconciles partial 
       if (path.includes("/pulls?state=all&head=")) return existingPrs;
       if (path.includes("labels=auto-revert")) return existingPrs.map((p) => ({ ...p, pull_request: {} }));
       if (path.includes("/issues/101/comments")) return culpritComments;
-      if (path.includes("/issues?state=all&per_page=100")) return existingIssues;
+      if (path.includes("/issues?state=all")) return existingIssues;
       throw new Error(`unexpected GET ${path}`);
     }
     writes.push({ method, path, body });
@@ -212,12 +212,13 @@ test("openRevertPr creates PR with captured-shape responses, reconciles partial 
         html_url: `https://github.com/${REPO}/issues/701`,
         title: body.title,
         body: body.body,
+        user: { login: LANES },
       });
       existingIssues.push(issue);
       return issue;
     }
     if (path === `/repos/${REPO}/issues/101/comments`) {
-      culpritComments.push({ body: body.body });
+      culpritComments.push({ user: { login: LANES }, body: body.body });
       return { id: 1 };
     }
     return {};
@@ -268,10 +269,11 @@ test("openRevertPr creates PR with captured-shape responses, reconciles partial 
   assert.equal(second.prNumber, 700);
   assert.deepEqual(writes, [], "fully reconciled existing PR triggers zero writes");
 
-  // Simulate a prior run that created the PR but failed before labeling, notifying, or opening the reinstate issue.
   existingPrs[0].labels = [];
   culpritComments.length = 0;
+  culpritComments.push({ user: { login: "outside-contributor" }, body: `<!-- red-main-revert-notice culprit=${SHA_A} -->` });
   existingIssues.length = 0;
+  existingIssues.push(sampleIssue({ number: 702, user: { login: "outside-contributor" }, body: `<!-- red-main-reinstate culprit=${SHA_A} -->` }));
   writes.length = 0;
   const repaired = await openRevertPr({
     call,

@@ -1,6 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { appendFileSync } from "node:fs";
 import process from "node:process";
 import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
@@ -17,8 +16,6 @@ import {
   MARKER_PATTERN,
   plannedRevert,
   renderReport,
-  renderRevertCommitMessage,
-  renderRevertPrBody,
   renderUnreportedNote,
   resolveRedMain,
   revertMarker,
@@ -27,7 +24,6 @@ import { budgetedClient, pages } from "../lib/github-rest.mjs";
 import { readRedMain } from "../lib/lane-config.mjs";
 import { ACTIONS_BOT_ID as BOT_ID } from "../lib/lane-vocabulary.mjs";
 import { KINDS, parseRecordMarker, recordPrefix } from "./demotion-record.mjs";
-import { escalateRevertFailure } from "./revert.mjs";
 
 const DAY_MS = 86_400_000;
 const FULL_EVENTS = new Set(["schedule", "workflow_dispatch"]);
@@ -143,7 +139,7 @@ async function noteUnreported(call, repo, { log, run, unreported, summary }) {
   return { posted: false, summary: `${summary} Noted ${unreported.length} unreported red ${unreported.length === 1 ? "run" : "runs"} on #${log.number}.` };
 }
 
-export async function report(env, { call, sleep, clock, loadConfig, revertApplies, executeRevert = null }) {
+export async function report(env, { call, sleep, clock, loadConfig, revertApplies }) {
   const repo = env.REPOSITORY;
   if (!/^[0-9a-f]{40}$/.test(env.RUN_SHA ?? "") || !/^[1-9][0-9]*$/.test(env.RUN_ID ?? "") || !Number.isFinite(Date.parse(env.RUN_CREATED))) {
     throw new Error("RUN_SHA, RUN_ID and RUN_CREATED must be a full commit SHA, a run id and a time");
@@ -273,8 +269,6 @@ export async function report(env, { call, sleep, clock, loadConfig, revertApplie
       culpritNumber: culprit.number ?? "",
       branch: revert.branch,
       title: revert.title,
-      commitMessage: renderRevertCommitMessage({ culprit, runUrl, checks: verdict.checks }),
-      prBody: renderRevertPrBody({ culprit, run: runInfo, verdict, record, log: target }),
       reinstateTitle: revert.reinstate,
       failingChecks: verdict.checks.join(", "),
       runAttempt: String(runInfo.attempt),
@@ -282,38 +276,7 @@ export async function report(env, { call, sleep, clock, loadConfig, revertApplie
       logNumber: target,
       recordNumber: record ?? "",
     };
-    if (typeof executeRevert === "function") {
-      try {
-        execution = await executeRevert(revertPlan);
-        if (execution?.status === "failed") {
-          await escalateRevertFailure({
-            call,
-            repo,
-            logNumber: target,
-            culprit,
-            revert,
-            run: runInfo,
-            stage: execution.stage || "revert",
-            error: execution.error || "rollback failed",
-          });
-        }
-      } catch (error) {
-        const message = String(error.message ?? error);
-        execution = { status: "failed", stage: "revert", error: message };
-        await escalateRevertFailure({
-          call,
-          repo,
-          logNumber: target,
-          culprit,
-          revert,
-          run: runInfo,
-          stage: "revert",
-          error: message,
-        });
-      }
-    } else {
-      execution = { status: "prepared" };
-    }
+    execution = { status: "prepared" };
   }
 
   const body = renderReport({
@@ -336,33 +299,27 @@ export async function report(env, { call, sleep, clock, loadConfig, revertApplie
 
 export function writeReportOutputs(result, env = process.env) {
   const plan = result?.revertPlan;
-  const shouldRevert = Boolean(plan?.shouldRevert && result?.execution?.status !== "failed");
-  if (env.GITHUB_OUTPUT) {
-    const pairs = {
-      "should-revert": shouldRevert ? "true" : "false",
-      "log-number": result?.target ?? "",
-    };
-    if (shouldRevert) {
-      pairs["culprit-sha"] = plan.culpritSha;
-      pairs["culprit-number"] = plan.culpritNumber;
-      pairs["revert-branch"] = plan.branch;
-      pairs["revert-title"] = plan.title;
-      pairs["reinstate-title"] = plan.reinstateTitle;
-      pairs["failing-checks"] = plan.failingChecks;
-      pairs["run-attempt"] = plan.runAttempt;
-      pairs["verdict-reason"] = plan.verdictReason;
-      pairs["record-number"] = plan.recordNumber;
-    }
-    const lines = Object.entries(pairs)
-      .map(([key, value]) => `${key}=${String(value ?? "").replace(/[\r\n]+/g, " ")}\n`)
-      .join("");
-    appendFileSync(env.GITHUB_OUTPUT, lines);
+  const shouldRevert = Boolean(plan?.shouldRevert);
+  if (!env.GITHUB_OUTPUT) return;
+  const pairs = {
+    "should-revert": shouldRevert ? "true" : "false",
+    "log-number": result?.target ?? "",
+  };
+  if (shouldRevert) {
+    pairs["culprit-sha"] = plan.culpritSha;
+    pairs["culprit-number"] = plan.culpritNumber;
+    pairs["revert-branch"] = plan.branch;
+    pairs["revert-title"] = plan.title;
+    pairs["reinstate-title"] = plan.reinstateTitle;
+    pairs["failing-checks"] = plan.failingChecks;
+    pairs["run-attempt"] = plan.runAttempt;
+    pairs["verdict-reason"] = plan.verdictReason;
+    pairs["record-number"] = plan.recordNumber;
   }
-  if (shouldRevert && env.REVERT_OUT_DIR) {
-    mkdirSync(env.REVERT_OUT_DIR, { recursive: true });
-    writeFileSync(join(env.REVERT_OUT_DIR, "revert-body.md"), `${plan.prBody}\n`);
-    writeFileSync(join(env.REVERT_OUT_DIR, "revert-commit-message.txt"), `${plan.commitMessage}\n`);
-  }
+  const lines = Object.entries(pairs)
+    .map(([key, value]) => `${key}=${String(value ?? "").replace(/[\r\n]+/g, " ")}\n`)
+    .join("");
+  appendFileSync(env.GITHUB_OUTPUT, lines);
 }
 
 async function main(env = process.env) {

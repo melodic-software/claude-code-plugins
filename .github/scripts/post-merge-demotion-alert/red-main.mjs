@@ -171,7 +171,6 @@ export function countRevertsToday({ ownReverts = [], decided = [], since }) {
   for (const item of ownReverts) {
     if (!(Date.parse(item.created_at) > since)) continue;
     const sha = extractRevertCulprit(item.body);
-    // Legacy revert PRs without a culprit marker fall back to PR number (conservative over-count during migration).
     keys.add(sha ? `sha:${sha}` : `pr:${item.number ?? item.id ?? item.created_at}`);
   }
   for (const marker of decided) {

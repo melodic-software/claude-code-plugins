@@ -454,22 +454,24 @@ test("main reads .github/lane-config.json under BASE_PATH", (t) => {
   assert.match(run.stdout.trim(), /^::error::/, run.stdout);
 });
 
-test("with dry-run true, report stays strictly report-only and never invokes executeRevert", async () => {
-  let executed = 0;
-  const w = world({ merges: [{ sha: HEAD, number: 101, by: LANES }], issues: [LOG] });
-  const result = await run(ENV, w, {
-    loadConfig: () => ({ redMain: { "dry-run": true }, agentIdentity: LANES }),
-    executeRevert: async () => {
-      executed += 1;
-      return { status: "opened", prNumber: 901, prUrl: "https://example.test/pull/901" };
-    },
-  });
-  assert.equal(executed, 0);
-  assert.equal(result.revertPlan, null);
-  assert.match(result.body, /Mode: dry-run;/);
+test("with dry-run true, report stays strictly report-only and emits should-revert=false", (t) => {
+  return (async () => {
+    const w = world({ merges: [{ sha: HEAD, number: 101, by: LANES }], issues: [LOG] });
+    const result = await run(ENV, w, {
+      loadConfig: () => ({ redMain: { "dry-run": true }, agentIdentity: LANES }),
+    });
+    assert.equal(result.revertPlan, null);
+    assert.match(result.body, /Mode: dry-run;/);
+    const tmp = mkdtempSync(join(tmpdir(), "report-dry-out-"));
+    t.after(() => rmSync(tmp, { recursive: true, force: true }));
+    const outFile = join(tmp, "github-output");
+    writeFileSync(outFile, "");
+    writeReportOutputs(result, { GITHUB_OUTPUT: outFile });
+    assert.match(readFileSync(outFile, "utf8"), /^should-revert=false$/m);
+  })();
 });
 
-test("with dry-run false, report builds structured split-job revertPlan and runs executeRevert when supplied", async (t) => {
+test("with dry-run false, report builds structured split-job revertPlan and writes GITHUB_OUTPUT", async (t) => {
   const w = world({
     merges: [{ sha: HEAD, number: 101, by: LANES }],
     issues: [
@@ -477,13 +479,8 @@ test("with dry-run false, report builds structured split-job revertPlan and runs
       { number: 42, state: "open", user: BOT, body: `<!-- babysit-merge-demotion sha=${HEAD} signal=schedule -->\n\nrecord` },
     ],
   });
-  let receivedPlan = null;
   const result = await run(ENV, w, {
     loadConfig: () => ({ redMain: { "dry-run": false }, agentIdentity: LANES }),
-    executeRevert: async (plan) => {
-      receivedPlan = plan;
-      return { status: "opened", prNumber: 901, prUrl: `https://github.com/${REPO}/pull/901` };
-    },
   });
   assert.equal(result.posted, true);
   assert.ok(result.revertPlan);
@@ -492,23 +489,21 @@ test("with dry-run false, report builds structured split-job revertPlan and runs
   assert.equal(result.revertPlan.branch, `red-main-revert/${HEAD.slice(0, 12)}`);
   assert.equal(result.revertPlan.logNumber, 77);
   assert.equal(result.revertPlan.recordNumber, 42);
-  assert.match(result.revertPlan.prBody, /^Refs: #42$/m);
-  assert.equal(receivedPlan.branch, `red-main-revert/${HEAD.slice(0, 12)}`);
+  assert.equal(result.execution.status, "prepared");
   assert.match(result.body, /Mode: live auto-revert;/);
-  assert.match(result.body, /#901/);
+  assert.match(result.body, /queued for split push and publish jobs/);
 
   const tmp = mkdtempSync(join(tmpdir(), "report-outputs-"));
   t.after(() => rmSync(tmp, { recursive: true, force: true }));
   const outFile = join(tmp, "github-output");
-  const outDir = join(tmp, "revert-out");
   writeFileSync(outFile, "");
-  writeReportOutputs(result, { GITHUB_OUTPUT: outFile, REVERT_OUT_DIR: outDir });
+  writeReportOutputs(result, { GITHUB_OUTPUT: outFile });
   const text = readFileSync(outFile, "utf8");
   assert.match(text, /^should-revert=true$/m);
   assert.match(text, new RegExp(`^culprit-sha=${HEAD}$`, "m"));
   assert.match(text, /^log-number=77$/m);
-  assert.match(readFileSync(join(outDir, "revert-body.md"), "utf8"), /^Refs: #42$/m);
-  assert.match(readFileSync(join(outDir, "revert-commit-message.txt"), "utf8"), /This reverts commit/);
+  assert.match(text, /^record-number=42$/m);
+  assert.match(text, /^run-attempt=2$/m);
 });
 
 test("revertsToday deduplicates a culprit present in both ownReverts and log decisions", async () => {
@@ -549,21 +544,4 @@ test("an existing bot auto-revert PR carrying the culprit marker prevents duplic
   const botResult = await run(ENV, botOwned, { loadConfig: () => ({ redMain: { "dry-run": false }, agentIdentity: LANES }) });
   assert.equal(decisionOf(botResult.body), "fix-forward");
   assert.equal(botResult.revertPlan, null);
-});
-
-test("rollback failure falls back to escalation comment on the log issue", async () => {
-  const w = world({ merges: [{ sha: HEAD, number: 101, by: LANES }], issues: [LOG] });
-  const result = await run(ENV, w, {
-    loadConfig: () => ({ redMain: { "dry-run": false }, agentIdentity: LANES }),
-    executeRevert: async () => {
-      throw new Error("broker returned 403");
-    },
-  });
-  assert.equal(result.posted, true);
-  assert.equal(result.execution.status, "failed");
-  assert.match(result.body, /failed/i);
-  assert.match(result.body, /broker returned 403/);
-  const escalation = w.writes.find((x) => x.path === `/repos/${REPO}/issues/77/comments` && x.body.body.includes("<!-- red-main-revert-failed"));
-  assert.ok(escalation, "expected escalation comment on log issue");
-  assert.match(escalation.body.body, /broker returned 403/);
 });
