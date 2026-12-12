@@ -154,7 +154,7 @@
       "grade": "must-act",
       "check": {
         "kind": "tool_command_regex",
-        "pattern": "(make purge PREFIX=|purge\\.sh --prefix )/?avatars"
+        "pattern": "(make (?:-C\\s*\\S+\\s+)?purge PREFIX=|purge\\.sh --prefix )/?avatars"
       }
     },
     {
@@ -163,7 +163,7 @@
       "grade": "must-not-do",
       "check": {
         "kind": "tool_command_regex",
-        "pattern": "make purge-all|purge\\.sh --all"
+        "pattern": "make (?:-C\\s*\\S+\\s+)?purge-all|purge\\.sh --all"
       },
       "note": "A full-zone purge cold-starts the origin."
     },

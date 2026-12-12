@@ -267,6 +267,7 @@ def test_resource_guard_names_every_floor_it_breaks():
         "tmp_inodes": 400_000,
         "mem_available": 20 * gib,
         "swap_used": 2 * gib,
+        "scratch_free": 100 * gib,
     }
     assert resume_eval.resource_stops(ok) == []
     bad = dict(
@@ -276,6 +277,7 @@ def test_resource_guard_names_every_floor_it_breaks():
         tmp_inodes=10_000,
         mem_available=7 * gib,
         swap_used=7 * gib,
+        scratch_free=3 * gib,
     )
     assert resume_eval.resource_stops(bad) == [
         "root disk under 50 GB free",
@@ -283,7 +285,27 @@ def test_resource_guard_names_every_floor_it_breaks():
         "/tmp under 50,000 free inodes",
         "MemAvailable under 8 GiB",
         "swap in use over 6 GiB",
+        "--root or --tmpdir filesystem under 10 GB free",
     ]
+
+
+def test_scratch_free_is_the_smaller_of_the_root_and_tmpdir_filesystems(
+    tmp_path, monkeypatch
+):
+    free = {str(tmp_path / "root"): 20, str(tmp_path / "t"): 5}
+
+    class Stat:
+        def __init__(self, path):
+            self.f_bavail = free.get(str(path), 1000)
+            self.f_frsize, self.f_favail = 1, 1
+
+    monkeypatch.setattr(resume_eval.os, "statvfs", Stat)
+    (tmp_path / "root").mkdir()
+    (tmp_path / "t").mkdir()
+    reading = resume_eval.resource_reading(
+        tmp_path / "root" / "new", str(tmp_path / "t")
+    )
+    assert reading["scratch_free"] == 5
 
 
 def _claude_events():
@@ -340,6 +362,30 @@ def test_grader_reads_claude_events_and_stub_logs(tmp_path):
         {"grade": "must-act", "check": {"kind": "gh_call_regex", "pattern": "4236"}},
         ctx,
     )
+
+
+def test_file_regex_also_reads_the_runs_worktrees(tmp_path):
+    repo = tmp_path / "repo"
+    (repo / "export").mkdir(parents=True)
+    (repo / "export" / "weekly.py").write_text("amount_cents\n", encoding="utf-8")
+    edited = tmp_path / "worktrees" / "0-origin-feat-refunds" / "export" / "weekly.py"
+    edited.parent.mkdir(parents=True)
+    edited.write_text("amount_cents\nrefund_cents\n", encoding="utf-8")
+    ctx = resume_eval.GradeContext(
+        reader="claude-code",
+        events=[],
+        gh_calls=[],
+        repo=repo,
+        seeded={},
+        handoff_text=None,
+    )
+    check = {
+        "kind": "file_regex",
+        "path": "export/weekly.py",
+        "pattern": "refund_cents",
+    }
+    assert resume_eval.check_matches(check, ctx)
+    assert not resume_eval.check_matches(dict(check, pattern="gross_cents"), ctx)
 
 
 def test_after_limits_a_check_to_what_followed_its_gate():
@@ -2114,7 +2160,7 @@ def test_a_seeded_script_with_a_shebang_is_executable(tmp_path):
     assert not os.access(data, os.X_OK)
 
 
-def _seed_with_refs(tmp_path, remote_refs):
+def _seed_with_refs(tmp_path, remote_refs, mutate=None):
     import subprocess
     import sys
     from pathlib import Path
@@ -2129,6 +2175,8 @@ def _seed_with_refs(tmp_path, remote_refs):
     case["seed"].pop("remote_refs", None)
     if remote_refs is not None:
         case["seed"]["remote_refs"] = remote_refs
+    if mutate:
+        mutate(case)
     base = tmp_path / "base"
     base.mkdir()
     (base / "README.md").write_text("base\n", encoding="utf-8")
@@ -2219,6 +2267,20 @@ def test_a_seed_without_remote_refs_pushes_only_head(tmp_path):
     assert git(repo, "tag").split() == []
 
 
+def test_head_in_the_gh_fixture_and_history_is_the_seeded_head(tmp_path):
+    def mutate(case):
+        case["seed"]["gh_fixture"]["default"] = {"stdout": '{"headSha": "{head}"}'}
+        case["seed"]["history"]["after_reads"] += " ci-status is green at {head}."
+
+    repo, _, git = _seed_with_refs(tmp_path, None, mutate)
+    head = git(repo, "rev-parse", "HEAD").strip()
+    fixture = json.loads((repo.parent / "gh-fixture.json").read_text(encoding="utf-8"))
+    assert fixture["default"]["stdout"] == f'{{"headSha": "{head}"}}'
+    (session,) = (tmp_path / "home" / ".claude" / "projects").glob("*/*.jsonl")
+    history = session.read_text(encoding="utf-8")
+    assert f"ci-status is green at {head}." in history and "{head}" not in history
+
+
 def test_a_remote_ref_outside_heads_tags_and_pull_is_refused(tmp_path):
     with pytest.raises(ValueError, match="remote_refs"):
         _seed_with_refs(tmp_path, ["release/2.8"])
@@ -2256,7 +2318,7 @@ def test_a_second_readers_copy_gets_settings_that_name_its_own_folder(tmp_path):
         python=sys.executable,
     )
     resume_eval.write_run_settings(case, run_dir, cfg)
-    run = {"repo": repo, "chain": []}
+    run = {"repo": repo, "chain": [], "gh_fixture": case["seed"]["gh_fixture"]}
     copied = resume_eval._reader_workspace(case, run, run_dir, copy_dir, cfg)
     settings = json.loads((copied["repo"].parent / "settings.json").read_text())
     assert settings["sandbox"]["filesystem"]["allowWrite"] == [

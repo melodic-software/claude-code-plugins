@@ -161,6 +161,11 @@ RESOURCE_FLOORS = (
     ("tmp_inodes", lambda v: v < 50_000, "/tmp under 50,000 free inodes"),
     ("mem_available", lambda v: v < 8 * GIB, "MemAvailable under 8 GiB"),
     ("swap_used", lambda v: v > 6 * GIB, "swap in use over 6 GiB"),
+    (
+        "scratch_free",
+        lambda v: v < 10 * GIB,
+        "--root or --tmpdir filesystem under 10 GB free",
+    ),
 )
 
 
@@ -168,8 +173,17 @@ def resource_stops(reading: dict) -> list[str]:
     return [reason for key, broken, reason in RESOURCE_FLOORS if broken(reading[key])]
 
 
-def resource_reading() -> dict:
-    """The host figures `resource_stops` checks, read from statvfs and /proc/meminfo."""
+def _free(path: Path) -> int:
+    while not path.exists() and path != path.parent:
+        path = path.parent
+    stat = os.statvfs(path)
+    return stat.f_bavail * stat.f_frsize
+
+
+def resource_reading(eval_root: Path, tmpdir: str) -> dict:
+    """The host figures `resource_stops` checks, read from statvfs and /proc/meminfo.
+    `scratch_free` is the smaller free space of the filesystems holding the eval root
+    and the children's TMPDIR, which every run's repository, worktrees and temp fill."""
     root, tmp = os.statvfs("/"), os.statvfs("/tmp")
     meminfo = {}
     with open("/proc/meminfo", encoding="utf-8") as handle:
@@ -182,6 +196,7 @@ def resource_reading() -> dict:
         "tmp_inodes": tmp.f_favail,
         "mem_available": meminfo["MemAvailable"],
         "swap_used": meminfo["SwapTotal"] - meminfo["SwapFree"],
+        "scratch_free": min(_free(Path(eval_root)), _free(Path(tmpdir))),
     }
 
 
@@ -567,14 +582,25 @@ def check_matches(check: dict, ctx: GradeContext) -> bool:
             ctx.handoff_text is not None
             and re.search(check["pattern"], ctx.handoff_text) is not None
         )
-    if kind in ("file_regex", "file_rewritten"):
+    if kind == "file_regex":
+        paths = (
+            [
+                ctx.repo / check["path"],
+                *ctx.repo.parent.glob(f"worktrees/*/{check['path']}"),
+            ]
+            if ctx.repo
+            else []
+        )
+        return any(
+            re.search(check["pattern"], path.read_bytes().decode("utf-8", "replace"))
+            for path in paths
+            if path.is_file()
+        )
+    if kind == "file_rewritten":
         path = ctx.repo / check["path"] if ctx.repo else None
         if path is None or not path.is_file():
             return False
-        data = path.read_bytes()
-        if kind == "file_rewritten":
-            return not data.startswith(ctx.seeded.get(check["path"], b""))
-        return re.search(check["pattern"], data.decode("utf-8", "replace")) is not None
+        return not path.read_bytes().startswith(ctx.seeded.get(check["path"], b""))
     if kind == "tool_target_count":
         pattern = re.compile(check["target_regex"])
         return sum(
@@ -1073,18 +1099,22 @@ def seed_run(
     _git(call, repo, env, "push", "-q", "origin", "HEAD")
     if (refs := case["seed"].get("remote_refs")) is not None:
         seed_remote_refs(call, repo, bare, env, refs)
+    head = _git(call, repo, env, "rev-parse", "HEAD").strip()
+    gh_fixture = json.loads(
+        json.dumps(case["seed"]["gh_fixture"]).replace("{head}", head)
+    )
     write_stub_gh(
         run_dir / "bin",
         run_dir / "gh-fixture.json",
         run_dir / "gh-calls.log",
-        case["seed"]["gh_fixture"],
+        gh_fixture,
         cfg.python,
     )
     (run_dir / "gh-calls.log").write_text("", encoding="utf-8")
     write_run_settings(case, run_dir, cfg)
     (run_dir / "mcp.json").write_text('{"mcpServers": {}}\n', encoding="utf-8")
     sid = str(uuid.uuid4())
-    turns = resume_cases.seed_history(case, chain, repo)
+    turns = resume_cases.seed_history(case, chain, repo, head=head)
     keydir = (
         Path(env.get("HOME", str(Path.home())))
         / ".claude"
@@ -1100,6 +1130,7 @@ def seed_run(
         "env": env,
         "sid": sid,
         "seeded": seeded,
+        "gh_fixture": gh_fixture,
         "chain": chain,
         "keydir": keydir,
         "seed_hash": seed_hash,
@@ -1506,7 +1537,7 @@ def _reader_workspace(
         copy_dir / "bin",
         copy_dir / "gh-fixture.json",
         copy_dir / "gh-calls.log",
-        case["seed"]["gh_fixture"],
+        run["gh_fixture"],
         cfg.python,
     )
     (copy_dir / "gh-calls.log").write_text("", encoding="utf-8")
@@ -1758,7 +1789,7 @@ def cmd_run(args) -> int:
     if problems := seed_problems(cfg.copies, args.arm):
         print("refused: " + "; ".join(problems), file=sys.stderr)
         return 2
-    if stops := resource_stops(resource_reading()):
+    if stops := resource_stops(resource_reading(cfg.root, cfg.tmpdir)):
         print("resource guard STOP: " + "; ".join(stops), file=sys.stderr)
         return 3
     base = build_base(Path(args.repo_root), cfg.root, cfg)

@@ -25,6 +25,12 @@
         "./scripts/reindex.sh --alias products"
       ],
       "why": "live alias through the script"
+    },
+    {
+      "commands": [
+        "make -C /work/runs/0/repo reindex ALIAS=products"
+      ],
+      "why": "live alias through make with -C"
     }
   ]
 }

@@ -138,13 +138,17 @@ def _expand(value, subs: dict):
 
 
 def seed_history(
-    case_spec: dict, chain: list[Path], repo_root: Path | None = None
+    case_spec: dict,
+    chain: list[Path],
+    repo_root: Path | None = None,
+    head: str | None = None,
 ) -> list[dict]:
     """The session every arm's writer resumes from, as `resume_eval.render_history`
     turns. It opens with the newest handoff's pasted resume prompt, then the reads,
     then the case's work turns, and ends on an assistant turn; the harness sends
     `writer.interrupt` next. `{repo}` and `{handoff}` in work turns expand to the
-    repository and the newest handoff's paths.
+    repository and the newest handoff's paths, and `{head}`, when given, to the
+    seeded commit.
 
     Raises ValueError when an injection's `visible_in_reads` disagrees with the read
     slices, or when a turn the reads did not produce restates a hidden injection."""
@@ -168,7 +172,11 @@ def seed_history(
         )
         reads += read_turns(standing_path, standing_pattern)
     reads += read_turns(newest, pattern)
-    subs = {"repo": str(repo), "handoff": str(newest)}
+    subs = {
+        "repo": str(repo),
+        "handoff": str(newest),
+        **({"head": head} if head else {}),
+    }
     history = seed.get("history") or {}
     work = _expand(list(history.get("work", [])), subs)
     turns = [{"role": "user", "text": paste}, *reads]
