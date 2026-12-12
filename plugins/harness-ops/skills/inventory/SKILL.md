@@ -96,8 +96,20 @@ Name, description/search hint, `deferred`/`always_load` (null = per-session), ga
 ## Docs cross-check (--docs only)
 Counts per status, non-`documented`/`alias` names + docs text, kind/alias mismatches, note changelog heuristic; nested `tools` block same way.
 
-## Plugin components / Project scope / Instruction files (<n>) / MCP coverage / Provenance
-Installed plugins by marketplace (catalog-only separate); project `.claude` skills/agents/wired hook events; `instruction_files` in array order (path, scope, kind, loads, bytes); MCP posture + connectors note; source provenance & unresolved items.
+## Plugin components
+Installed plugins by marketplace (catalog-only separate).
+
+## Project scope
+Project `.claude` skills, agents, and wired hook events.
+
+## Instruction files (<n>)
+`instruction_files` in array order: path, scope, kind, loads, bytes.
+
+## MCP coverage
+MCP posture + runtime connectors note.
+
+## Provenance
+Source provenance and unresolved items.
 ```
 
 Never merge sections into one list (different namespacing, updates, and removal paths).
@@ -112,15 +124,15 @@ Never merge sections into one list (different namespacing, updates, and removal 
 - **Dynamic text**: report `_source` (`unresolved` = computed at runtime, never blank; ellipsis = runtime substitution; `integrity.undetermined` lists null/unresolved entries).
 - **Docs classify; binary decides**: `docs_crosscheck` statuses and `kind_mismatch` are informational; report the binary's kind.
 - **Agents & tools**: `roster` != availability; `deferred: null` = getter; state named tools exclude `factory_definitions`.
-- **Built-in plugins have three independent switches**: `load` (+ `load_guards`), `gated`/`gate_flags`, and `default_enabled`. Never collapse them into "on"/"off". In `builtin_plugin_state`, `cached` is `~/.claude.json`'s `cachedGrowthBookFeatures` (`cached_present: false` -> binary default; `null` -> unread) and may differ from a running session's per-process pin: **always say "cached", never "live"**. Scope precedence ([settings: settings precedence](https://code.claude.com/docs/en/settings#settings-precedence)): local > project > user (`enabled_plugins_rejected` drops a whole file with non-Boolean values; name offending keys).
-- **Three distinct plugin sets**: cached marketplace catalog != `disk.installed_plugins` (`temp_git_*` ignored) != `enabledPlugins`.
+- **Built-in plugins have three independent switches**: `load` (+ `load_guards`), `gated`/`gate_flags`, and `default_enabled`. Never collapse them into "on"/"off". In `builtin_plugin_state`, `cached` is `cachedGrowthBookFeatures` (`~/.claude.json`, or `.claude.json` in a custom config dir; full runs only, absent with `--binary-only`; `cached_present: false` -> binary default; `null` -> unread) and may differ from a running session's per-process pin: **always say "cached", never "live"**. Scope precedence ([settings: settings precedence](https://code.claude.com/docs/en/settings#settings-precedence)): local > project > user (`enabled_plugins_rejected` drops a whole file with non-Boolean values; name offending keys).
+- **Three distinct plugin sets**: cached marketplace catalog != `disk.installed_plugins` (`temp_git_*` ignored) != `enabledPlugins`; report the set the question is about and name which one you used.
 - **Hook script on disk != wired hook**: report declared hook events only.
 
 ## Instruction files, skills index & MCP
 
 - **`instruction_files`**: relative paths (`$MANAGED_POLICY_DIR/CLAUDE.md`, `~/` or `$CLAUDE_CONFIG_DIR/`, repo-relative), `scope`, `kind`, `loads`, `bytes`, `sha256` (default loading only; ignores `@path`, `claudeMdExcludes`, Project instructions; docs: [choose where to put CLAUDE.md files](https://code.claude.com/docs/en/memory#choose-where-to-put-claude-md-files), [how CLAUDE.md files load](https://code.claude.com/docs/en/memory#how-claude-md-files-load), [when Claude Code reads AGENTS.md](https://code.claude.com/docs/en/memory#when-claude-code-reads-agents-md)). Diff two hosts with `python3 "${CLAUDE_PLUGIN_ROOT}/skills/inventory/scripts/compare_reports.py" <first> <second>`.
 - **Skills index (`--skills-index`)**: read [`${CLAUDE_SKILL_DIR}/reference/skills-index.md`](reference/skills-index.md) (`<plugin-root>` = `${CLAUDE_PLUGIN_ROOT}`).
-- **MCP servers**: invoke `/mcp-tools:audit-posture` (if enabled) via Skill tool; with `--out`, save `mcp-posture-<YYYY-MM-DD>.md` in the `--out` dir (passing newest prior file if present). If disabled, print `MCP coverage: mcp-tools is not enabled`. Always note claude.ai connectors arrive at runtime and never appear in static reads. Never read `CLAUDE_PLUGIN_DATA` from Bash env for saving files (`--deps-dir` uses load-time `${CLAUDE_PLUGIN_DATA}` only).
+- **MCP servers**: invoke `/mcp-tools:audit-posture` (if enabled) via Skill tool; without `--out`, show the report and save nothing; saved files go only to the operator-named `--out` dir or the current directory (with `--out`, save `mcp-posture-<YYYY-MM-DD>.md` in the `--out` dir, passing newest prior file if present). If disabled, print `MCP coverage: mcp-tools is not enabled`. Always note claude.ai connectors arrive at runtime and never appear in static reads. Never read `CLAUDE_PLUGIN_DATA` from Bash env for saving files (`--deps-dir` uses load-time `${CLAUDE_PLUGIN_DATA}` only).
 
 ## Extraction, upstream claims & drift check
 

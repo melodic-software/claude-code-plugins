@@ -11,7 +11,7 @@ metadata:
 
 # Audit performance
 
-**Arguments.** `[--unattended] [--root <path>] [--session-id <id>] [--note <fact>]`. `--root` defaults to the first local transcript source's config dir (`transcript_sources_file` option), else `$CLAUDE_CONFIG_DIR`, else `~/.claude`. Pass current session id via `--session-id` when known and each operator fact via repeated `--note`. Strip `--unattended` anywhere in arguments before parsing the rest: never pass it to the engine or read it as a root or `--note` value; under `--unattended`, omit `/doctor` and `/heapdump` suggestions and run neither. The bare word `unattended` is not this flag: stop and name `--unattended`.
+**Arguments.** `[--unattended] [--root <path>] [--session-id <id>] [--note <fact>]`. `--root` defaults to the first local transcript source's config dir (`transcript_sources_file` option), else `$CLAUDE_CONFIG_DIR`, else `~/.claude`. Pass current session id via `--session-id` when known and pass **one `--note` per fact** (repeat `--note` for each distinct operator fact; never merge multiple facts into one `--note`). Strip `--unattended` anywhere in arguments before parsing the rest: never pass it to the engine or read it as a root or `--note` value; under `--unattended`, omit `/doctor` and `/heapdump` suggestions and run neither. The bare word `unattended` is not this flag: stop and name `--unattended`.
 
 ## Purpose
 
@@ -61,15 +61,16 @@ Enumerate hooks and the statusline command; never run them (third-party side eff
 ```bash
 python3 "${CLAUDE_PLUGIN_ROOT}/skills/audit-performance/scripts/audit_performance.py" \
   --session-id "<current-session-id-if-known>" \
-  --note "<one operator fact; repeat the flag per fact>" \
+  --note "<first operator fact>" \
+  --note "<second operator fact; repeat one --note per fact>" \
   --project-dir "${CLAUDE_PROJECT_DIR:-.}" --sources-file '${user_config.transcript_sources_file}' --diagnostics-dir "${CLAUDE_PLUGIN_DATA}/diagnostics" > ./claude-performance-report.json
 ```
 
 - `--sources-file`: `transcript_sources_file` option (`''` if literal `${user_config.…}`); config dir falls back to `$CLAUDE_CONFIG_DIR`, then `~/.claude`. Name any `header` gaps and their retry commands at the top of the report.
 - Always pass `--project-dir` when known (otherwise project-scope hooks are omitted and counts are a floor).
 - Write output **outside** the install root. Python 3.11+ stdlib only. Report `timings_seconds` prominently.
-- Contended-host escape hatches (in order; name every flag passed): `--subprocess-timeout <s` (default 20 s; timeouts are findings, not dropped), `--spawn-samples <n>`, `--population-gap 0`, `--skip-fan-out`, `--skip-processes`.
-- Pass known facts via repeated `--note` (what lagged, terminal count, session activity, Windows Defender / disk saturation) and `--note-source`; `operator_context` marks omitted facts `absent`.
+- Contended-host escape hatches (in order; name every flag passed): `--subprocess-timeout <seconds>` (default 20 s; timeouts are findings, not dropped), `--spawn-samples <n>`, `--population-gap 0`, `--skip-fan-out`, `--skip-processes`.
+- Pass **one `--note` per fact** (repeat `--note` separately for each known fact: what lagged, terminal count, session activity, Windows Defender / disk saturation; never combine facts into one `--note`) plus `--note-source`; `operator_context` marks omitted facts `absent`.
 
 ## Reading the report. Separate the four suspects
 
