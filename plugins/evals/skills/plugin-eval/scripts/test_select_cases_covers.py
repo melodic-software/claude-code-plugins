@@ -2,6 +2,7 @@
 # test-scope: plugins/evals/skills/plugin-eval/scripts/select-cases.py plugins/evals/skills/plugin-eval/scripts/select_mapping.py plugins/evals/skills/plugin-eval/scripts/suite_refs.py plugins/evals/skills/plugin-eval/scripts/eval_visibility.py plugins/evals/skills/plugin-eval/scripts/no_run_text.py plugins/evals/scripts/case_skills.py plugins/evals/scripts/case_covers.py plugins/evals/skills/validate/scripts/validate-cases.py
 """covers.txt narrowing tests for plugins/evals/skills/plugin-eval/scripts/select-cases.py."""
 
+import importlib.util
 import json
 import os
 import subprocess
@@ -10,7 +11,8 @@ import tempfile
 import unittest
 from pathlib import Path
 from textwrap import dedent
-from typing import Dict, List, Optional, Set, Tuple
+from types import ModuleType, SimpleNamespace
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 SCRIPT = Path(__file__).resolve().parent / "select-cases.py"
 
@@ -351,6 +353,38 @@ class SelectCasesCoversTest(unittest.TestCase):
         self.edit("plugins/p/skills/demo/SKILL.md", "Confirm before writing", "Write")
         run, _ = self.selection()
         self.assertIn("c-ask", run)
+
+
+def load_selector() -> ModuleType:
+    spec = importlib.util.spec_from_file_location("select_cases_under_test", SCRIPT)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class UncoveredCutsTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.selector: Any = load_selector()
+        self.case = SimpleNamespace(
+            plugin="p", covers=[("skills/demo/SKILL.md", "Step 1. Ask")]
+        )
+
+    def test_a_path_with_no_cut_section_reports_nothing(self) -> None:
+        found = self.selector._uncovered_cuts(
+            "p", "demo", [self.case], {"skills/demo/SKILL.md": []}
+        )
+        self.assertEqual(set(), found)
+
+    def test_a_cut_section_the_case_does_not_list_is_reported(self) -> None:
+        reach = frozenset(["Demo", "Step 3. Close"])
+        found = self.selector._uncovered_cuts(
+            "p",
+            "demo",
+            [self.case],
+            {"skills/demo/SKILL.md": [("Step 3. Close", reach)]},
+        )
+        self.assertEqual({"p:demo(covers:skills/demo/SKILL.md#Step 3. Close)"}, found)
 
 
 if __name__ == "__main__":

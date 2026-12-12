@@ -510,12 +510,12 @@ def _uncovered_cuts(
     cut_groups: Dict[str, CutGroups],
 ) -> Set[str]:
     """`<plugin>:<skill>(covers:<path>[#<section>])` for each cut section of `skill`
-    no case covers; a whole-file or section-less cut is named by its path."""
+    no case covers; a whole-file cut is named by its path."""
     found: Set[str] = set()
     for path, groups in sorted(cut_groups.items()):
         cuts: List[Tuple[str, Optional[FrozenSet[str]]]] = (
-            [(path, case_covers.merge_groups(groups))]
-            if not groups
+            [(path, None)]
+            if groups is None
             else [("%s#%s" % (path, name), reach) for name, reach in groups]
         )
         for label, reach in cuts:
