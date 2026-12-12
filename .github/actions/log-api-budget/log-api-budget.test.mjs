@@ -1237,7 +1237,13 @@ test("each heavy lane job names its API_BUDGET_TOKEN and ends with the log-api-b
   const jobs = {
     "intake-label-outside-actor-activity.yml": { "label-outside-actor": "github-token" },
     "post-merge-test-mutation.yml": { report: "github-token" },
-    "post-merge-file-demotion-issues.yml": { "file-demotion-issue": "github-token", "report-red-main": "github-token" },
+    "post-merge-file-demotion-issues.yml": {
+      "file-demotion-issue": "github-token",
+      "report-red-main": "github-token",
+      "push-red-main-revert": ["lanes-app", "lanes-app github-token"],
+      "open-red-main-revert-pr": ["lanes-app", "lanes-app github-token"],
+      "escalate-red-main-revert": "github-token",
+    },
     "maintenance-tidy-code-upkeep.yml": {
       "select-areas": "github-token",
       scan: "github-token",

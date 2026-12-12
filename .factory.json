@@ -207,6 +207,14 @@
       "activities": {
         "file-architecture-findings": { "enabled": true, "effect": "mutate-issue" }
       }
+    },
+    "post-merge-file-demotion-issues": {
+      "enabled": true,
+      "allowedEffects": ["mutate-branch", "publish-pr"],
+      "activities": {
+        "push-red-main-revert": { "enabled": true, "effect": "mutate-branch" },
+        "open-red-main-revert-pr": { "enabled": true, "effect": "publish-pr" }
+      }
     }
   },
   "conveyor": {

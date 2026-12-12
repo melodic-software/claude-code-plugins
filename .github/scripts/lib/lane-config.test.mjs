@@ -23,6 +23,7 @@ test("the shipped .github/lane-config.json holds valid issueStatus, postMerge, r
   assert.deepEqual(postMerge.paths["owner-agent"], { mode: "record", enqueuers: ["kyle-sexton"] });
   const redMain = readRedMain(REPO);
   assert.equal(redMain.agentIdentity, config.agentIdentity);
+  assert.equal(redMain.redMain["dry-run"], false);
   assert.equal(redMain.redMain["confirm-wait-minutes"], 55);
   assert.deepEqual(readModelRoute(REPO, "resolve-issue"), { profile: "code-fix", model: "opus", effort: "medium", "max-turns": "75" });
   assert.deepEqual(readModelRoute(REPO, "verify-pr"), { profile: "review", model: "opus", effort: "medium", "max-turns": "60" });

@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { LOG_MARKER, MARKER_PATTERN } from "./red-main.mjs";
-import { report } from "./report.mjs";
+import { LOG_MARKER, MARKER_PATTERN, revertMarker } from "./red-main.mjs";
+import { report, writeReportOutputs } from "./report.mjs";
 
 const REPO = "melodic-software/claude-code-plugins";
 const LANES = "melodic-automation-lanes[bot]";
@@ -452,4 +452,95 @@ test("main reads .github/lane-config.json under BASE_PATH", (t) => {
   });
   assert.equal(run.status, 1, run.stderr);
   assert.match(run.stdout.trim(), /^::error::/, run.stdout);
+});
+
+test("with dry-run true, report stays strictly report-only and emits should-revert=false", (t) => {
+  return (async () => {
+    const w = world({ merges: [{ sha: HEAD, number: 101, by: LANES }], issues: [LOG] });
+    const result = await run(ENV, w, {
+      loadConfig: () => ({ redMain: { "dry-run": true }, agentIdentity: LANES }),
+    });
+    assert.equal(result.revertPlan, null);
+    assert.match(result.body, /Mode: dry-run;/);
+    const tmp = mkdtempSync(join(tmpdir(), "report-dry-out-"));
+    t.after(() => rmSync(tmp, { recursive: true, force: true }));
+    const outFile = join(tmp, "github-output");
+    writeFileSync(outFile, "");
+    writeReportOutputs(result, { GITHUB_OUTPUT: outFile });
+    assert.match(readFileSync(outFile, "utf8"), /^should-revert=false$/m);
+  })();
+});
+
+test("with dry-run false, report builds structured split-job revertPlan and writes GITHUB_OUTPUT", async (t) => {
+  const w = world({
+    merges: [{ sha: HEAD, number: 101, by: LANES }],
+    issues: [
+      LOG,
+      { number: 42, state: "open", user: BOT, body: `<!-- babysit-merge-demotion sha=${HEAD} signal=schedule -->\n\nrecord` },
+    ],
+  });
+  const result = await run(ENV, w, {
+    loadConfig: () => ({ redMain: { "dry-run": false }, agentIdentity: LANES }),
+  });
+  assert.equal(result.posted, true);
+  assert.ok(result.revertPlan);
+  assert.equal(result.revertPlan.shouldRevert, true);
+  assert.equal(result.revertPlan.culpritSha, HEAD);
+  assert.equal(result.revertPlan.branch, `red-main-revert/${HEAD.slice(0, 12)}`);
+  assert.equal(result.revertPlan.logNumber, 77);
+  assert.equal(result.revertPlan.recordNumber, 42);
+  assert.match(result.body, /Mode: live auto-revert;/);
+  assert.match(result.body, /queued for split push and publish jobs/);
+
+  const tmp = mkdtempSync(join(tmpdir(), "report-outputs-"));
+  t.after(() => rmSync(tmp, { recursive: true, force: true }));
+  const outFile = join(tmp, "github-output");
+  writeFileSync(outFile, "");
+  writeReportOutputs(result, { GITHUB_OUTPUT: outFile });
+  const text = readFileSync(outFile, "utf8");
+  assert.match(text, /^should-revert=true$/m);
+  assert.match(text, new RegExp(`^culprit-sha=${HEAD}$`, "m"));
+  assert.match(text, /^log-number=77$/m);
+  assert.match(text, /^record-number=42$/m);
+  assert.match(text, /^run-attempt=2$/m);
+});
+
+test("revertsToday deduplicates a culprit present in both ownReverts and log decisions", async () => {
+  const w = world({
+    merges: [{ sha: HEAD, number: 101, by: LANES }],
+    issues: [LOG],
+    comments: [
+      logged(sha("1"), "auto-revert", "2026-10-20T01:00:00Z", 11),
+      logged(sha("2"), "auto-revert", "2026-10-20T02:00:00Z", 12),
+    ],
+    autoReverts: [
+      { number: 301, pull_request: {}, user: { login: LANES }, created_at: "2026-10-20T01:01:00Z", body: revertMarker(sha("1")) },
+      { number: 302, pull_request: {}, user: { login: LANES }, created_at: "2026-10-20T02:01:00Z", body: revertMarker(sha("2")) },
+    ],
+  });
+  const result = await run(ENV, w, { loadConfig: () => ({ redMain: { "dry-run": false }, agentIdentity: LANES }) });
+  assert.equal(decisionOf(result.body), "auto-revert", "two deduplicated reverts stay under daily-cap 3");
+});
+
+test("an existing bot auto-revert PR carrying the culprit marker prevents duplicate revert PR creation, while a spoofed non-bot PR does not", async () => {
+  const spoofed = world({
+    merges: [{ sha: HEAD, number: 101, by: LANES }],
+    issues: [LOG],
+    autoReverts: [
+      { number: 305, pull_request: {}, user: { login: "someone-else" }, created_at: "2026-10-20T10:00:00Z", body: `PR\n${revertMarker(HEAD)}` },
+    ],
+  });
+  const spoofedResult = await run(ENV, spoofed, { loadConfig: () => ({ redMain: { "dry-run": false }, agentIdentity: LANES }) });
+  assert.equal(decisionOf(spoofedResult.body), "auto-revert");
+
+  const botOwned = world({
+    merges: [{ sha: HEAD, number: 101, by: LANES }],
+    issues: [LOG],
+    autoReverts: [
+      { number: 306, pull_request: {}, user: { login: LANES }, created_at: "2026-10-20T10:00:00Z", body: `PR\n${revertMarker(HEAD)}` },
+    ],
+  });
+  const botResult = await run(ENV, botOwned, { loadConfig: () => ({ redMain: { "dry-run": false }, agentIdentity: LANES }) });
+  assert.equal(decisionOf(botResult.body), "fix-forward");
+  assert.equal(botResult.revertPlan, null);
 });
