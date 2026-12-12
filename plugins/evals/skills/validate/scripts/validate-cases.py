@@ -171,6 +171,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any, FrozenSet, List, Optional
 
 MIN_PYTHON = (3, 8)
 
@@ -184,8 +185,8 @@ CASE_SKILLS_PY = os.path.join(
 )
 
 
-def _load_case_skills(path=CASE_SKILLS_PY, name="evals_case_skills"):
-    spec = importlib.util.spec_from_file_location(name, path)
+def _load_case_skills(path=CASE_SKILLS_PY):
+    spec = importlib.util.spec_from_file_location("evals_case_skills", path)
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
@@ -193,9 +194,13 @@ def _load_case_skills(path=CASE_SKILLS_PY, name="evals_case_skills"):
 
 
 case_skills = _load_case_skills()
-case_covers = _load_case_skills(
-    str(Path(CASE_SKILLS_PY).with_name("case_covers.py")), "evals_case_covers"
+_covers_spec = importlib.util.spec_from_file_location(
+    "evals_case_covers", Path(CASE_SKILLS_PY).with_name("case_covers.py")
 )
+assert _covers_spec is not None and _covers_spec.loader is not None
+case_covers: Any = importlib.util.module_from_spec(_covers_spec)
+sys.modules[_covers_spec.name] = case_covers
+_covers_spec.loader.exec_module(case_covers)
 REFERENCE_KINDS = case_skills.REFERENCE_KINDS
 
 PROMPT_KEYS = frozenset(
@@ -1203,7 +1208,9 @@ def check_context_paths(case_dir, context, case, findings):
             )
 
 
-def check_covers(case_dir, eval_dir, root, case, findings):
+def check_covers(
+    case_dir: str, eval_dir: str, root: Optional[str], case: str, findings: List[Any]
+) -> None:
     """FAIL a covers.txt that does not parse, or whose entry names no file or heading."""
     try:
         entries = case_covers.read_covers(case_dir)
@@ -1229,10 +1236,11 @@ def check_covers(case_dir, eval_dir, root, case, findings):
             continue
         if heading is None:
             continue
+        names: FrozenSet[str] = frozenset()
         try:
-            names = case_covers.headings(read_text(str(target)))
+            names = case_covers.headings(target.read_text(encoding="utf-8"))
         except OSError:
-            names = frozenset()
+            pass
         if heading not in names:
             findings.append(
                 Finding(
@@ -2084,8 +2092,14 @@ def check_samples(case, graders, samples, findings):
 
 
 def analyze_case(
-    case_dir, case, findings, eval_dir, containment, references, js_jobs_out
-):
+    case_dir: str,
+    case: str,
+    findings: List[Any],
+    eval_dir: str,
+    containment: Optional[str],
+    references: Optional[str],
+    js_jobs_out: List[Any],
+) -> None:
     plugin_root = os.path.dirname(eval_dir)
     fields = {}
     tags = None

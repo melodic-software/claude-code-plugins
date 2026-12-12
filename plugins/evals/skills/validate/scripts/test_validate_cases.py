@@ -37,7 +37,7 @@ PILOT_SUITE = REPO_ROOT / "plugins" / "evals" / "evals"
 FAIL_LINE = re.compile(
     r"^FAIL .*(unknown frontmatter key|duplicate grader|no grader|runs|not parsed"
     r"|not loadable|schema_version|is required|requires|no prompt|sample"
-    r"|JavaScript|is not a value|history_file|names no|does not exist|covers)",
+    r"|JavaScript|is not a value|history_file|names no|does not exist)",
     re.MULTILINE,
 )
 
@@ -2187,29 +2187,47 @@ def load_validator():
 VALIDATOR = load_validator()
 
 
-class CoversFile(ValidatorTestCase):
+class CoversFile(unittest.TestCase):
     """covers.txt entries resolve against plugins/demo: skill `real` with a section."""
 
-    def setUp(self):
-        super().setUp()
-        self.eval_dir = Path(self._tmp) / "plugins" / "demo" / "evals"
-        self.eval_dir.mkdir(parents=True)
-        write(
-            Path(self._tmp) / "plugins" / "demo" / "skills" / "real" / "SKILL.md",
+    def setUp(self) -> None:
+        self.root = Path(tempfile.mkdtemp(prefix="validate-covers-"))
+        self.addCleanup(shutil.rmtree, self.root, True)
+        self.eval_dir = self.root / "plugins" / "demo" / "evals"
+        skill = self.root / "plugins" / "demo" / "skills" / "real"
+        (skill / "context").mkdir(parents=True)
+        (skill / "SKILL.md").write_text(
             "---\nname: real\n---\n\n# Real\n\n## Step 1. Ask\n\nAsk.\n\n"
             "```md\n## Fenced\n```\n",
+            encoding="utf-8",
         )
-        write(
-            Path(self._tmp) / "plugins" / "demo" / "skills" / "real" / "context"
-            / "spoke.md",
-            "# Spoke\n",
+        (skill / "context" / "spoke.md").write_text("# Spoke\n", encoding="utf-8")
+        self.case_dir = self.eval_dir / "refs"
+        self.case_dir.mkdir(parents=True)
+        (self.case_dir / "case.yaml").write_text(
+            'schema_version: "1.1"\nname: refs\nexecution:\n  prompt: "/demo:real go"\n'
+            "graders:\n  - name: says-done\n    type: regex\n    pattern: done\n",
+            encoding="utf-8",
         )
 
-    def covers(self, text):
-        write(StaleReferences.ref_case(self) / "covers.txt", text)
-        return self.validate_without_node()
+    def covers(self, text: str) -> "subprocess.CompletedProcess[str]":
+        (self.case_dir / "covers.txt").write_text(text, encoding="utf-8")
+        return subprocess.run(
+            [sys.executable, str(SCRIPT), str(self.eval_dir)],
+            capture_output=True,
+            text=True,
+            env={"PATH": ""},
+            check=False,
+        )
 
-    def test_entries_that_resolve_pass(self):
+    def expect_fail(
+        self, result: "subprocess.CompletedProcess[str]", *lines: str
+    ) -> None:
+        self.assertEqual(1, result.returncode, result.stdout + result.stderr)
+        for line in lines:
+            self.assertIn(line, result.stdout)
+
+    def test_entries_that_resolve_pass(self) -> None:
         result = self.covers(
             "# what this case guards\n\nskills/real/SKILL.md#Step 1. Ask\n"
             "skills/real/context/spoke.md\n"
@@ -2217,15 +2235,15 @@ class CoversFile(ValidatorTestCase):
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         self.assertNotIn("covers.txt", result.stdout)
 
-    def test_a_missing_file_fails(self):
-        self.assert_fail(
+    def test_a_missing_file_fails(self) -> None:
+        self.expect_fail(
             self.covers("skills/real/context/gone.md\n"),
             'FAIL refs/covers.txt: "skills/real/context/gone.md" names no file: '
             "plugins/demo/skills/real/context/gone.md does not exist",
         )
 
-    def test_a_missing_or_fenced_heading_fails(self):
-        self.assert_fail(
+    def test_a_missing_or_fenced_heading_fails(self) -> None:
+        self.expect_fail(
             self.covers(
                 "skills/real/SKILL.md#Step 2. Answer\nskills/real/SKILL.md#Fenced\n"
             ),
@@ -2234,15 +2252,15 @@ class CoversFile(ValidatorTestCase):
             'FAIL refs/covers.txt: "skills/real/SKILL.md#Fenced" names no heading',
         )
 
-    def test_a_path_outside_a_skill_fails(self):
-        self.assert_fail(
+    def test_a_path_outside_a_skill_fails(self) -> None:
+        self.expect_fail(
             self.covers("reference/shared.md\n"),
             "FAIL refs/covers.txt: line 1: 'reference/shared.md' is not a "
             "plugin-relative path under skills/<skill>/",
         )
 
-    def test_an_empty_list_fails(self):
-        self.assert_fail(
+    def test_an_empty_list_fails(self) -> None:
+        self.expect_fail(
             self.covers("# nothing yet\n"),
             "FAIL refs/covers.txt: no entry; delete the file to cover everything",
         )

@@ -30,6 +30,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any, DefaultDict, Dict, FrozenSet, List, Optional, Set, Tuple, cast
 
 MIN_PYTHON = (3, 8)
 DEFAULT_RUNS = 3
@@ -83,7 +84,7 @@ def _load_module(name, path):
 
 
 case_skills = _load_module("evals_case_skills", CASE_SKILLS_PY)
-case_covers = _load_module("evals_case_covers", CASE_COVERS_PY)
+case_covers: Any = _load_module("evals_case_covers", CASE_COVERS_PY)
 validate_cases = _load_module("evals_validate_cases", VALIDATE_CASES_PY)
 select_mapping = _load_module("evals_select_mapping", SELECT_MAPPING_PY)
 eval_visibility = _load_module("evals_eval_visibility", EVAL_VISIBILITY_PY)
@@ -526,7 +527,9 @@ def select_cases(repo_root, diff_base, merge_base, refusals=True):
     unread_graders = collections.defaultdict(set)
 
     changed_skills = collections.defaultdict(set)
-    cut_files = collections.defaultdict(dict)
+    cut_files: DefaultDict[Tuple[str, str], Dict[str, Optional[FrozenSet[str]]]] = (
+        collections.defaultdict(dict)
+    )
     flag_cuts = collections.defaultdict(set)
     script_only_skills = set()
     changed_agents = {}
@@ -626,10 +629,10 @@ def select_cases(repo_root, diff_base, merge_base, refusals=True):
                     repo_root, diff_base, merge_base, rel_path
                 )
                 if cut_flags or body_cls == "cut":
-                    cut_files[(plugin, skill)][
-                        rel_in_plugin
-                    ] = select_mapping.skill_md_cut_sections(
-                        repo_root, diff_base, merge_base, rel_path
+                    cut_files[(plugin, skill)][rel_in_plugin] = (
+                        select_mapping.skill_md_cut_sections(
+                            repo_root, diff_base, merge_base, rel_path
+                        )
                     )
                 if cut_flags:
                     changed_skills[(plugin, skill)].add("flag_cut")
@@ -655,10 +658,10 @@ def select_cases(repo_root, diff_base, merge_base, refusals=True):
                 )
                 changed_skills[(plugin, skill)].add(reason)
                 if reason == "body_cut":
-                    cut_files[(plugin, skill)][
-                        rel_in_plugin
-                    ] = select_mapping.file_cut_sections(
-                        repo_root, diff_base, merge_base, rel_path
+                    cut_files[(plugin, skill)][rel_in_plugin] = (
+                        select_mapping.file_cut_sections(
+                            repo_root, diff_base, merge_base, rel_path
+                        )
                     )
                 skill_or_agent_plugins.add(plugin)
             continue
@@ -734,9 +737,7 @@ def select_cases(repo_root, diff_base, merge_base, refusals=True):
                 if (
                     inner.startswith("samples/")
                     or inner == case_covers.COVERS_FILE
-                    or no_run_edit(
-                        code, rel_path, eval_abs, sharing, owning_case
-                    )
+                    or no_run_edit(code, rel_path, eval_abs, sharing, owning_case)
                 ):
                     no_run_cases[plugin].add(owning_case)
                 elif inner in (
@@ -793,16 +794,17 @@ def select_cases(repo_root, diff_base, merge_base, refusals=True):
             c for c in cases_by_plugin.get(plugin, []) if c.is_trigger_or_no_fire
         ]
         changes = cut_files.get(skill_key, {})
-        uncovering = {
+        uncovering: Set[Any] = {
             c
-            for c in skill_cases
+            for c in cast(List[Any], skill_cases)
             if c.plugin == plugin
             and not case_covers.covers_change(c.covers, skill, changes)
         }
         if "body_cut" in reasons:
-            for case in skill_cases:
-                target = no_run_cases if case in uncovering else run_cases
-                target[case.plugin].add(case)
+            for case in cast(List[Any], skill_cases):
+                (no_run_cases if case in uncovering else run_cases)[case.plugin].add(
+                    case
+                )
         elif "flag_cut" in reasons:
             flags = flag_cuts[skill_key]
             reached = [
