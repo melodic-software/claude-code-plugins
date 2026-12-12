@@ -236,11 +236,6 @@ function leavesForOutside(words, ctx) {
   return target !== null && underRoot(target, ctx) === null
 }
 
-// Where later segments run after a `cd` that left the plugin. Only an
-// unconditional `cd` (start of the command, or after `;` or `&&`) followed by
-// `&&` is tracked: the next segment then runs only if the `cd` succeeded.
-// Anything else (`||`, a pipe, a subshell boundary, `cd -`, `pushd +N`, a
-// target with an unexpanded variable or glob) keeps the original directory.
 function directoryAfter(words, ctx) {
   const target = cdTarget(words, ctx)
   if (target === null || words.includes('-') || /^[-+]|[$`*?[{]/.test(target)) return null
