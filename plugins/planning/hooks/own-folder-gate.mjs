@@ -71,7 +71,7 @@ function underRoot(p, ctx) {
 }
 
 function segmentRegex(seg, flags) {
-  const body = seg.replace(/[.+^${}()|\\]/g, '\\$&').replaceAll('*', '[^/]*').replaceAll('?', '[^/]')
+  const body = seg.replace(/[.+^${}()|[\]\\]/g, '\\$&').replaceAll('*', '[^/]*').replaceAll('?', '[^/]')
   return new RegExp(`^${body}$`, flags)
 }
 
@@ -167,19 +167,19 @@ function splitSegments(command) {
   return segments.filter(seg => seg.words.length)
 }
 
+const WRAPPER_VALUE_FLAGS = { env: /^-[uC]$/, nice: /^-n$/, timeout: /^-[sk]$/, command: null, exec: /^-a$/, nohup: null }
+
 function commandStart(words) {
   let i = 0
   for (;;) {
     while (i < words.length && ASSIGNMENT.test(words[i])) i++
     const w = words[i]
-    if (w === 'env' || w === 'command' || w === 'exec' || w === 'nohup' || w === 'nice') {
-      i++
-      while (i < words.length && words[i].startsWith('-')) i++
-    } else if (w === 'timeout') {
-      i++
-      while (i < words.length && words[i].startsWith('-')) i++
-      i++
-    } else return i
+    if (!Object.hasOwn(WRAPPER_VALUE_FLAGS, w)) return i
+    const valueFlag = WRAPPER_VALUE_FLAGS[w]
+    for (i++; i < words.length && words[i].startsWith('-'); i++) {
+      if (valueFlag?.test(words[i])) i++
+    }
+    if (w === 'timeout') i++
   }
 }
 

@@ -38,6 +38,8 @@ test('Bash calls outside the plugin root pass, including its parent and a siblin
     `ls /srv/cfg/.claude/plugins/cache/mkt/planning/8.7.140`,
     `grep -rn x /srv/cfg/.claude/plugins/cache/mkt/review/1.0.0`,
     'cat README.md',
+    "grep 'a*[' f.txt",
+    'echo "ok?["',
   ]) assert.equal(on(bash(command)), null, command)
 })
 
@@ -55,6 +57,8 @@ test('a plugin script run through bash, sh, node or python3 passes, other args u
     'X="$(node "${CLAUDE_PLUGIN_ROOT}/scripts/setting.mjs" get medium)"',
     `echo "$(bash ${INSTALLED}/scripts/x.sh)"`,
     `timeout 60 bash ${INSTALLED}/scripts/x.sh`,
+    `timeout -s KILL 60 bash ${INSTALLED}/scripts/x.sh`,
+    `nice -n 5 node ${INSTALLED}/scripts/x.mjs`,
     `env FOO=1 node ${INSTALLED}/scripts/x.mjs`,
     `bash -o pipefail ${INSTALLED}/scripts/x.sh`,
     `node ${INSTALLED}/scripts/build-view.mjs --data - <<'JSON'\n{"template": "${INSTALLED}/skills/plan/templates/plan-view.html", "note": "it's"}\nJSON\necho done`,
