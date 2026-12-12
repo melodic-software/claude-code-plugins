@@ -1302,6 +1302,7 @@ lib/hook-enabled.mjs plugins/toolchain/lib/hook-enabled.mjs
 lib/hook-enabled.mjs plugins/review/lib/hook-enabled.mjs
 lib/hook-enabled.mjs plugins/improvement/lib/hook-enabled.mjs
 lib/hook-enabled.mjs plugins/session-flow/lib/hook-enabled.mjs
+lib/hook-enabled.mjs plugins/planning/lib/hook-enabled.mjs
 lib/config-cascade.mjs plugins/improvement/lib/config-cascade.mjs
 lib/yaml-subset.mjs plugins/improvement/lib/yaml-subset.mjs
 lib/gh.sh plugins/source-control/lib/gh.sh

@@ -52,6 +52,32 @@ themselves. Every skill also works standalone.
 - **`planning:panel-worker`** (`agents/panel-worker.md`). Runs each plan-panel stage with
   Read, Grep and Glob only, on the model the workflow passes or the session's.
 
+## Hook
+
+- **Own-folder gate** (`hooks/own-folder-gate.mjs`, `PreToolUse` on `Bash|Glob|Grep`). Denies a
+  call aimed at this plugin's own folder (a path under it in a Bash command, or a Glob or Grep
+  `path` or absolute pattern under it) and tells the agent to open the file the skill names with
+  Read. A Bash call that runs one of the plugin's scripts through `bash`, `sh`, `node` or
+  `python3`, or runs the script directly, still runs; one under `evals/` or `tests/` does not.
+  Read, and every call outside the folder, pass. A session whose working directory contains the
+  plugin's source, or sits inside it, passes too, unless the plugin is an installed copy under
+  `plugins/cache`, so a session developing this plugin with `--plugin-dir` is not gated. The
+  `own_folder_gate_enabled` option turns it off. It guards eval validity, not security: a path
+  reached through a glob, a variable other than `CLAUDE_PLUGIN_ROOT` or `HOME`, or command
+  substitution, or a command fed to an interpreter through a heredoc, is not matched. From a working directory inside the folder, only a `cd` or `pushd`
+  out of it passes.
+- **Cost.** Exec-form `node` with no `if`, so every Bash, Glob and Grep call costs k = 1 process,
+  measured 1 with strace on WSL2 Ubuntu (`.performance/ratchets.json`). No wall-clock figure in S
+  has been taken.
+- **Tested in.** Unit and process tests on Linux; Windows path forms are tested through
+  `path.win32`, and a live Windows session has not been verified.
+- An installed mod can stop this hook from running, and can approve a call it blocked.
+  - **Pointer**: when checking where settings hooks run relative to mods, or whether a mod can
+    overrule a hook's verdict, fetch
+    [Where settings hooks run in the order](https://code.claude.com/docs/en/plugins/mods/events#where-settings-hooks-run-in-the-order)
+    and [Approve or refuse a tool call before the user is asked](https://code.claude.com/docs/en/plugins/mods/events#approve-or-refuse-a-tool-call-before-the-user-is-asked)
+    live.
+
 ## Works in any repo
 
 - **Reads your conventions, assumes none.** Project rules, naming conventions,
@@ -174,6 +200,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | `time_units` | boolean | `false` | When on, the planning skills may state an estimate or budget of work in hours, days or weeks; when off they use the work_size levels instead. Practice cadence and measurement windows are not affected. Default: off. A repository's docs/conventions/planning.yaml time_units key overrides this value. |
 | `medium` | string | `"auto"` | Where planning views go. auto (default): plan, brainstorm and design views go to a private Artifact, kept by the publish gate for a non-public repository or credential-shaped record; PRD and interview views stay local. terminal: no page; file: local; artifact: publish anyway; hosted = artifact. |
 | `branding` | string | *(none)* | Palette, type and logo overrides for rendered HTML pages as one JSON object matching branding in docs/conventions/rendered-views.yaml. Empty (default): shipped look. Repository team and personal override files win; invalid values are reported and ignored. |
+| `own_folder_gate_enabled` | boolean | `true` | Deny a Bash, Glob or Grep call aimed at this plugin's own folder and point the agent at Read; the plugin's scripts still run. Default true. A repository's docs/conventions/planning.yaml own_folder_gate_enabled key sets it for contributors who have not set their own. |
 | `native_suggestions` | string | `"on"` | Whether skills suggest Claude Code commands only you can run, such as /goal or /plan. on (default) shows them in attended runs; off hides them. A repository's native_suggestions in planning.yaml beats this option. |
 
 ### How to set these

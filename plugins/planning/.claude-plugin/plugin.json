@@ -144,6 +144,12 @@
       "description": "Palette, type and logo overrides for rendered HTML pages as one JSON object matching branding in docs/conventions/rendered-views.yaml. Empty (default): shipped look. Repository team and personal override files win; invalid values are reported and ignored.",
       "default": ""
     },
+    "own_folder_gate_enabled": {
+      "type": "boolean",
+      "title": "Own-folder gate hook",
+      "description": "Deny a Bash, Glob or Grep call aimed at this plugin's own folder and point the agent at Read; the plugin's scripts still run. Default true. A repository's docs/conventions/planning.yaml own_folder_gate_enabled key sets it for contributors who have not set their own.",
+      "default": true
+    },
     "native_suggestions": {
       "type": "string",
       "title": "Native command suggestions",
