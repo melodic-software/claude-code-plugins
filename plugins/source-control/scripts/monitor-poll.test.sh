@@ -74,7 +74,10 @@ case "$args" in
     case "$args" in
       *"/actions/runs?head_sha="*)
         [ "$(cat "$FX/fault.$n" 2>/dev/null)" = actions ] && { echo "boom: transient" >&2; exit 1; }
-        echo '{"workflow_runs":[]}' ;;
+        # wfruns.<n>: the head's workflow runs, read from that poll on (the newest such file at or below n).
+        wf='{"workflow_runs":[]}'
+        for f in "$FX"/wfruns.*; do [ -e "$f" ] && [ "${f##*.}" -le "$n" ] && wf=$(cat "$f"); done
+        echo "$wf" ;;
       *"/check-runs?"*)
         [ "$(cat "$FX/fault.$n" 2>/dev/null)" = ratelimit ] && { echo "API rate limit exceeded" >&2; exit 1; }
         # checks8.<n>: PR 8's check runs, read at its head.
@@ -124,6 +127,14 @@ case "$args" in
     reply "$(jq -c --arg n "$name" --argjson r "$run" --argjson live "$live" \
       'if $live == 1 then .artifacts[0] |= (.name = $n | .workflow_run.id = $r) else .total_count = 0 | .artifacts = [] end' \
       "$MP_FIXTURES/artifacts-pass-notes.json")" ;;
+  *"/actions/runs?head_sha="*)
+    n=$(cat "$FX/poll")
+    wf='{"workflow_runs":[]}'
+    for f in "$FX"/wfruns.*; do [ -e "$f" ] && [ "${f##*.}" -le "$n" ] && wf=$(cat "$f"); done
+    reply "$wf" ;;
+  *"/check-runs/"[0-9]*)
+    # One check run by id, as the poll's checks.<n> holds it.
+    reply "$(jq -c --argjson id "${args##*/}" '.check_runs[] | select(.id == $id)' "$FX/checks.$(cat "$FX/poll")")" ;;
   *"/actions/runs/"[0-9]*)
     # The captured pr-verify run fixtures/monitor-poll/run-pr-verify.json, moved to this repository;
     # run.<id>, when present, is a jq edit that forges one field.
@@ -168,6 +179,14 @@ touch "$FX/threads-read"
 echo "THREADS_OK unresolved=0"
 STUB
 chmod +x "$BIN/gh"
+cat >"$BIN/curl" <<'STUB'
+#!/usr/bin/env bash
+# Stub curl: logs each call to $FX/curl-calls and answers githubstatus.com from $FX/incidents.json.
+echo "$*" >>"$FX/curl-calls"
+[ -e "$FX/incidents.json" ] || { echo "curl: (6) Could not resolve host" >&2; exit 6; }
+cat "$FX/incidents.json"
+STUB
+chmod +x "$BIN/curl"
 
 runs_json() {
   local out="" n
@@ -214,6 +233,70 @@ echo 3 >"$FX3/merged_at"
 out3="$(run_poll "$FX3")"
 assert_not_contains "clean polls: baseline check a not emitted" "$out3" "a: pass"
 assert_eq "clean polls: b is emitted once" "1" "$(grep -c '^b: pass$' <<<"$out3")"
+
+FXS="$TEST_TMPDIR/fx-skip"
+mkdir -p "$FXS"
+runs_json a >"$FXS/checks.1"
+runs_json a b s | sed 's/"name":"s","check_suite":{"id":1},"started_at":"t","status":"completed","conclusion":"success"/"name":"s","check_suite":{"id":1},"started_at":"t","status":"completed","conclusion":"skipped"/' >"$FXS/checks.2"
+echo 3 >"$FXS/merged_at"
+outs="$(run_poll "$FXS")"
+assert_eq "skipped check: b is emitted once" "1" "$(grep -c '^b: pass$' <<<"$outs")"
+assert_not_contains "skipped check: no line for a skipped check by default" "$outs" "s: skipping"
+rm -f "$FXS/poll"
+outs="$(run_poll "$FXS" --include-skipped)"
+assert_eq "skipped check: --include-skipped emits it once" "1" "$(grep -c '^s: skipping$' <<<"$outs")"
+
+FXSUP="$TEST_TMPDIR/fx-superseded"
+mkdir -p "$FXSUP"
+cr() { printf '{"id":%s,"name":"%s","check_suite":{"id":%s},"started_at":"t","status":"%s","conclusion":%s}' "$@"; }
+wr() { printf '{"id":%s,"name":"PR Require Checks","event":"pull_request","check_suite_id":%s,"status":"%s"}' "$@"; }
+printf '{"check_runs":[%s]}' "$(cr 11 Lint 1 in_progress null)" >"$FXSUP/checks.1"
+for n in 2 3; do
+  printf '{"check_runs":[%s,%s]}' "$(cr 11 Lint 1 completed '"failure"')" "$(cr 20 'CI Status' 2 completed '"failure"')" >"$FXSUP/checks.$n"
+done
+printf '{"check_runs":[%s,%s,%s]}' "$(cr 11 Lint 1 completed '"failure"')" "$(cr 20 'CI Status' 2 completed '"failure"')" \
+  "$(cr 30 'CI Status' 1 completed '"failure"')" >"$FXSUP/checks.4"
+printf '{"workflow_runs":[%s,%s]}' "$(wr 100 1 in_progress)" "$(wr 200 2 completed)" >"$FXSUP/wfruns.1"
+printf '{"workflow_runs":[%s,%s]}' "$(wr 100 1 completed)" "$(wr 200 2 completed)" >"$FXSUP/wfruns.4"
+echo 5 >"$FXSUP/merged_at"
+outsup="$(run_poll "$FXSUP")"
+assert_eq "superseded status-only fail: labeled once while the full run is in flight" "1" \
+  "$(grep -c '^CI Status: fail (superseded). PR Require Checks run 100 on this head is still in progress' <<<"$outsup")"
+assert_eq "superseded status-only fail: the full run's own fail is emitted plainly, once" "1" \
+  "$(grep -c '^CI Status: fail$' <<<"$outsup")"
+assert_eq "superseded status-only fail: a fail from the in-flight run itself is not labeled" "1" \
+  "$(grep -c '^Lint: fail$' <<<"$outsup")"
+
+FXOUT="$TEST_TMPDIR/fx-outage"
+mkdir -p "$FXOUT"
+for n in 1 2 3; do echo '{"check_runs":[]}' >"$FXOUT/checks.$n"; done
+cat >"$FXOUT/incidents.json" <<'JSON'
+{"incidents":[{"id":"121bhnw0ptrb","name":"Incident with Webhooks and Actions","status":"investigating","shortlink":"https://stspg.io/x","components":[{"name":"Webhooks"},{"name":"Actions"}]},
+{"id":"zzz","name":"Disruption with Codespaces","status":"investigating","shortlink":"https://stspg.io/y","components":[{"name":"Codespaces"}]}]}
+JSON
+echo 4 >"$FXOUT/merged_at"
+outo="$(MONITOR_POLL_OUTAGE_AFTER=0 run_poll "$FXOUT")"
+assert_eq "no check run: one outage line" "1" "$(grep -c '^NO-CHECK-RUNS ' <<<"$outo")"
+assert_contains "no check run: the line names the open Actions incident" "$outo" \
+  '121bhnw0ptrb "Incident with Webhooks and Actions" (investigating) https://stspg.io/x'
+assert_not_contains "no check run: an incident outside Actions and Webhooks is not named" "$outo" "Codespaces"
+assert_eq "no check run: githubstatus.com is read once" "1" "$(grep -c githubstatus.com "$FXOUT/curl-calls")"
+rm -f "$FXOUT/poll" "$FXOUT/curl-calls"
+echo '{"incidents":[]}' >"$FXOUT/incidents.json"
+outo="$(MONITOR_POLL_OUTAGE_AFTER=0 run_poll "$FXOUT")"
+assert_contains "no check run, no incident: the line says so" "$outo" "githubstatus.com lists no open Actions or Webhooks incident"
+rm -f "$FXOUT/poll" "$FXOUT/incidents.json"
+outo="$(MONITOR_POLL_OUTAGE_AFTER=0 run_poll "$FXOUT")"
+assert_contains "no check run, githubstatus.com unreachable: the line says so" "$outo" "githubstatus.com unread: curl: (6)"
+rm -f "$FXOUT/poll" "$FXOUT/curl-calls"
+outo="$(run_poll "$FXOUT")"
+assert_not_contains "no check run: nothing before the default delay" "$outo" "NO-CHECK-RUNS"
+assert_eq "no check run: githubstatus.com is not read before the default delay" "absent" \
+  "$([[ -e "$FXOUT/curl-calls" ]] && echo present || echo absent)"
+rm -f "$FXOUT/poll"
+for n in 1 2 3; do runs_json a >"$FXOUT/checks.$n"; done
+outo="$(MONITOR_POLL_OUTAGE_AFTER=0 run_poll "$FXOUT")"
+assert_not_contains "a check run on the head: no outage read" "$outo" "NO-CHECK-RUNS"
 
 FX8="$TEST_TMPDIR/fx8"
 mkdir -p "$FX8"
