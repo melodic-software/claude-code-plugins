@@ -173,6 +173,7 @@ empty, or a literal `${user_config.…}` placeholder, means unset:
 | `find_suppress_dismissed` | `${user_config.find_suppress_dismissed}` |
 | `find_dismissal_breaker_percent` | `${user_config.find_dismissal_breaker_percent}` |
 | `find_stage2_lane_cap` | `${user_config.find_stage2_lane_cap}` |
+| `publish_posture` | `${user_config.publish_posture}` |
 | `evidence_sources_file` | `${user_config.evidence_sources_file}` |
 
 **GitHub access-path probe ladder.** For CI and repo-platform data, probe in order: GitHub MCP
