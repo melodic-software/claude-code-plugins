@@ -33,6 +33,13 @@ export const READ_TOOLS = [
     statementClass: 'read',
     handler: async ({ executor, binding, database, args, signal, startedAt }) => {
       let { sql } = args;
+      const { maxStatementChars } = binding.limits;
+      if (maxStatementChars !== undefined && sql.length > maxStatementChars) {
+        throw new ToolInputError(`the statement holds ${sql.length} characters, more than limits.maxStatementChars (${maxStatementChars})`, {
+          code: 'statement-too-long',
+          environment: binding.environment,
+        });
+      }
       if (binding.read.validate) {
         const verdict = checkStatement(sql);
         if (!verdict.ok) {

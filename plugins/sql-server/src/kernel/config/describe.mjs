@@ -42,6 +42,7 @@ function describeSettings({ limits, connection }) {
       maxDop: limits.maxDop ?? null,
       maxGrantPercent: limits.maxGrantPercent ?? null,
       maxQueue: limits.maxQueue ?? null,
+      maxStatementChars: limits.maxStatementChars ?? null,
     },
     connection: {
       encrypt: connection.encrypt,

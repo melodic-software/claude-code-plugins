@@ -49,6 +49,7 @@
         "maxGrantPercent": { "$ref": "#/$defs/limits/properties/maxGrantPercent" },
         "maxQueue": { "$ref": "#/$defs/limits/properties/maxQueue" },
         "maxResultChars": { "$ref": "#/$defs/limits/properties/maxResultChars" },
+        "maxStatementChars": { "$ref": "#/$defs/limits/properties/maxStatementChars" },
         "limits": { "$ref": "#/$defs/limits" },
         "readMode": { "$ref": "#/$defs/readMode" },
         "read": { "$ref": "#/$defs/read" },
@@ -157,6 +158,11 @@
         },
         "maxResultChars": {
           "description": "The most characters of JSON text one query result may hold; a longer result stops at the row that crosses it, with truncatedBy chars.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "maxStatementChars": {
+          "description": "The most characters one query statement may hold; a longer one is refused with statement-too-long before any connection. Left out, statements are not capped.",
           "type": "integer",
           "minimum": 1
         }

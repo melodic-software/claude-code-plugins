@@ -128,6 +128,7 @@ const RAISED = {
       database: 'app',
     }),
   'statement-refused': () => toolResult(stack(), 'query', { sql: 'DELETE FROM shop_orders' }),
+  'statement-too-long': () => toolResult(stack({ environments: { alpha: { limits: { maxStatementChars: 8 } } } }), 'query', { sql: 'SELECT 1 AS n' }),
   committed: () => writeResult(),
   'failed-before-send': () => writeResult({ guard: serverError(207, 'Invalid column name.') }),
   refused: () => writeResult({ write: serverError(GUARD_REFUSALS.insteadOf.number, GUARD_REFUSALS.insteadOf.text) }),
