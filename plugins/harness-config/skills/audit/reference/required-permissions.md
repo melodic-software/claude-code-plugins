@@ -110,18 +110,20 @@ sandbox.
 | --- | --- | --- |
 | `allowUnsandboxedCommands` | A command that fails under the sandbox may be retried with `dangerouslyDisableSandbox`, which runs it outside | set to `false` |
 | `failIfUnavailable` | A missing dependency or an unsupported platform leaves commands with no sandbox. From v2.1.328 the next sandboxed Bash command is refused with a message that the sandbox is off for the session ([changelog 2.1.328](https://code.claude.com/docs/en/changelog#2-1-328)); the sandboxing page still says commands run unsandboxed. Before v2.1.328, it warned and then ran commands unsandboxed | set to `true` |
-| `excludedCommands` | A matching command runs outside the sandbox, but some calls stay sandboxed, such as a redirect to a file, a `cd` or a command substitution; the list is in [sandboxing: excludedCommands](https://code.claude.com/docs/en/sandboxing#run-commands-outside-the-sandbox-with-excludedcommands). An excluded command whose permission check relied on the sandbox can also stay in it, and from v2.1.327 Claude is told when that happens ([changelog 2.1.327](https://code.claude.com/docs/en/changelog#2-1-327)); the sandboxing page does not name this case yet. Which scopes' entries still apply when the sandbox is admin-required is in the pointer below the table | kept narrow, and reviewed in every scope that still applies |
+| `excludedCommands` | A matching command runs outside the sandbox, but some calls stay sandboxed, such as a redirect to a file, a `cd` or a command substitution; the list is in [sandboxing: excludedCommands](https://code.claude.com/docs/en/sandbox-setup#run-commands-outside-the-sandbox-with-excludedcommands). An excluded command whose permission check relied on the sandbox can also stay in it, and from v2.1.327 Claude is told when that happens ([changelog 2.1.327](https://code.claude.com/docs/en/changelog#2-1-327)); the sandboxing page does not name this case yet. From v2.1.345 the managed setting `sandbox.allowManagedExcludedCommandsOnly` means only admins can exclude commands from the sandbox ([changelog 2.1.345](https://code.claude.com/docs/en/changelog#2-1-345)); with it set on a client at v2.1.345 or later, treat the managed list as the one in force and do not report a user or project entry as live; on an older client, user and project entries still apply. Which scopes' entries still apply when the sandbox is admin-required is in the pointer below the table | kept narrow, and reviewed in every scope that still applies |
 | PermissionRequest `updatedInput` | A [PermissionRequest hook](https://code.claude.com/docs/en/hooks#permissionrequest) that allows a call can rewrite its input. From v2.1.328 a shell command it rewrites into one `excludedCommands` matches runs outside the sandbox ([changelog 2.1.328](https://code.claude.com/docs/en/changelog#2-1-328)); the sandboxing page does not name this path yet | each PermissionRequest hook that returns `updatedInput` for Bash read against the `excludedCommands` list |
 | `filesystem.disabled` | Turning the filesystem layer off lifts the `denyRead` and `credentials.files` read protections entirely | not set |
 | `!` shell mode | Commands typed at the `!` prompt run outside the sandbox by design, even when `allowUnsandboxedCommands` is `false`. Interactive sessions only: a background session, and a Linux session with `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` set, still sandbox shell-mode commands. Before v2.1.260, strict mode sandboxed shell-mode commands in every session | not treated as closed by strict mode in an interactive session |
 | Claude-written mods | A [mod runs outside the sandbox](https://code.claude.com/docs/en/sandboxing#what-runs-outside-the-sandbox). From v2.1.321 mods Claude writes turn on without asking in auto and bypass modes, even with managed `allowUnsandboxedCommands: false` or `allowManagedDomainsOnly`, and do not load in `dontAsk` mode ([changelog 2.1.321](https://code.claude.com/docs/en/changelog#2-1-321)) | not treated as closed by strict mode in any mode; which mods can run is `/harness-ops:audit-mod-posture`'s check |
 
 **Claim, basis, as of, recheck:** the `excludedCommands`, PermissionRequest and mod rows,
-[sandboxing: excludedCommands](https://code.claude.com/docs/en/sandboxing#run-commands-outside-the-sandbox-with-excludedcommands),
+[sandboxing: excludedCommands](https://code.claude.com/docs/en/sandbox-setup#run-commands-outside-the-sandbox-with-excludedcommands),
 [sandboxing: what runs outside the sandbox](https://code.claude.com/docs/en/sandboxing#what-runs-outside-the-sandbox),
 the [hooks reference](https://code.claude.com/docs/en/hooks#permissionrequest) and changelog 2.1.321,
-2.1.327 and 2.1.328, 2026-11-21, and the sandboxing page naming the permission-check case, the
-hook rewrite or Claude-written mods turning on unasked, or a release note changing any of them.
+2.1.327 and 2.1.328, 2026-11-21, with changelog 2.1.345 for `allowManagedExcludedCommandsOnly`,
+2026-12-11, and the sandboxing page naming the permission-check case, the hook rewrite,
+Claude-written mods turning on unasked or `allowManagedExcludedCommandsOnly`, or a release note
+changing any of them.
 
 Report an enabled-but-default sandbox as partial, not as protection. Recommending it without these is
 the same defect as recommending the deny globs without their scope. Strict mode
@@ -308,6 +310,17 @@ because pushes carry intent the agent should not infer.
 We keep one row because we read a trailing space and `*` as also covering the bare command, so a project
 with this rule is not flagged for lacking a bare `Bash(git push)` rule.
 
+**One managed setting lets an allow rule win over an ask rule, for WebFetch only.** From v2.1.345,
+with `permissions.webFetchAllowRulesSkipAsk` in managed settings, Claude fetches the sites an allow
+rule names without asking, even if a rule makes it ask about all others
+([changelog 2.1.345](https://code.claude.com/docs/en/changelog#2-1-345)). Under it, a broad
+`WebFetch` ask rule no longer gates an allowed site, so on a client at v2.1.345 or later, do not
+report it as one; on an older client the ask rule still gates. The release note names only
+WebFetch, so the deny-then-ask-then-allow order still holds for this section's `Bash` ask rules.
+**Claim, basis, as of, recheck:** that paragraph, changelog 2.1.345, 2026-12-11, and the
+permissions or settings-reference page documenting the setting, or a release note widening it to
+another tool.
+
 - **Pointer**: when deciding whether a rule covers the bare command, fetch
   [permissions: wildcard patterns](https://code.claude.com/docs/en/permissions#wildcard-patterns)
   live.
@@ -362,8 +375,10 @@ This baseline is the smaller set the audit flags when absent. Where the two diff
   `Bash(git push)` and has no `ask` list. The baseline keeps `Bash(git push *)` as an ask rule, because
   a push carries intent the agent should not infer. Carrying both does not cancel the ask rule: Claude
   Code evaluates deny, then ask, then allow, and a matching ask rule prompts even when an allow rule
-  matches too. A project that takes the floor's allow without the ask rule gets the `ask-rules`
-  warning. Narrowing 1 below covers a project that pushes unattended.
+  matches too. The managed `permissions.webFetchAllowRulesSkipAsk` exception in "ask-rules" above
+  covers WebFetch only and does not reach a `Bash` ask rule. A project that takes the floor's allow
+  without the ask rule gets the `ask-rules` warning. Narrowing 1 below covers a project that pushes
+  unattended.
 
 The record for this comparison:
 
