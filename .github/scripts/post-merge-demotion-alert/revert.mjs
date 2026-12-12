@@ -93,7 +93,20 @@ export async function commitRevertTree(changes, { message, baseSha, baseTree, re
   return gitApi.createCommit(message, createdTree, [baseSha]);
 }
 
+function assertRevertRef({ culpritSha, branch }) {
+  if (!SHA.test(culpritSha ?? "")) {
+    throw new Error("culpritSha must be a 40-hex commit SHA");
+  }
+  const expected = `red-main-revert/${culpritSha.slice(0, 12)}`;
+  if (branch !== expected) {
+    throw new Error(`revert branch ${branch ?? ""} must equal ${expected}`);
+  }
+}
+
+const isActiveOrMerged = (pr) => pr?.state === "open" || Boolean(pr?.merged_at || pr?.pull_request?.merged_at);
+
 export async function pushRevertBranch({ branch, culpritSha, basePath, message, gitApi }) {
+  assertRevertRef({ culpritSha, branch });
   const computed = computeRevertTree(basePath, culpritSha);
   if (!computed.ok) {
     throw new Error(computed.reason);
@@ -125,18 +138,23 @@ export async function pushRevertBranch({ branch, culpritSha, basePath, message, 
 export async function findExistingRevertPr(call, repo, { culpritSha, branch, agentIdentity = "" }) {
   const owner = String(repo).split("/")[0];
   const byBranch = (await call("GET", `/repos/${repo}/pulls?state=all&head=${encodeURIComponent(`${owner}:${branch}`)}&per_page=20`)) ?? [];
-  const branchMatch = byBranch.find((pr) => pr?.head?.ref === branch);
-  if (branchMatch) return branchMatch;
-  if (!agentIdentity) return null;
-  const byLabel = (await call("GET", `/repos/${repo}/issues?state=all&labels=auto-revert&sort=created&direction=desc&per_page=100`)) ?? [];
-  return (
-    byLabel.find(
+  const branchMatches = byBranch.filter((pr) => pr?.head?.ref === branch);
+  const activeBranchMatch = branchMatches.find(isActiveOrMerged);
+  if (activeBranchMatch) return activeBranchMatch;
+  let closedMatch = branchMatches[0] ?? null;
+  if (agentIdentity) {
+    const byLabel = (await call("GET", `/repos/${repo}/issues?state=all&labels=auto-revert&sort=created&direction=desc&per_page=100`)) ?? [];
+    const labelMatches = byLabel.filter(
       (i) =>
         i.pull_request &&
         (i.user?.login ?? "").toLowerCase() === agentIdentity.toLowerCase() &&
         extractRevertCulprit(i.body) === culpritSha,
-    ) ?? null
-  );
+    );
+    const activeLabelMatch = labelMatches.find(isActiveOrMerged);
+    if (activeLabelMatch) return activeLabelMatch;
+    closedMatch ??= labelMatches[0] ?? null;
+  }
+  return closedMatch;
 }
 
 async function ensureLabels({ call, repo, prNumber, existingLabels = [], labels = [] }) {
@@ -164,8 +182,14 @@ async function notifyCulpritPr({ call, repo, culpritSha, culpritNumber, revertPr
 async function ensureReinstateIssue({ call, repo, culpritSha, culpritNumber, revertPrUrl, runUrl, reinstateTitle, agentIdentity }) {
   if (!reinstateTitle) return;
   const marker = `<!-- red-main-reinstate culprit=${culpritSha} -->`;
-  const query = agentIdentity ? `?state=all&creator=${encodeURIComponent(agentIdentity)}` : "?state=all";
-  const issues = await pages(call, `/repos/${repo}/issues${query}`, { max: 10 });
+  const authorFilter = agentIdentity
+    ? agentIdentity.endsWith("[bot]")
+      ? ` author:app/${agentIdentity.slice(0, -"[bot]".length)}`
+      : ` author:${agentIdentity}`
+    : "";
+  const q = encodeURIComponent(`repo:${repo} is:issue${authorFilter} in:body "${culpritSha}"`);
+  const found = await call("GET", `/search/issues?q=${q}&per_page=100`);
+  const issues = found?.items ?? [];
   if (issues.some((i) => !i.pull_request && matchesAuthor(i?.user, agentIdentity) && String(i?.body ?? "").includes(marker))) return;
   const payload = renderReinstateIssue({ culprit: { sha: culpritSha, number: culpritNumber }, revertPrUrl, runUrl });
   await call("POST", `/repos/${repo}/issues`, { title: reinstateTitle || payload.title, body: payload.body });
@@ -184,7 +208,11 @@ export async function openRevertPr({
   agentIdentity = "",
   labels = ["auto-revert"],
 }) {
+  assertRevertRef({ culpritSha, branch });
   const existing = await findExistingRevertPr(call, repo, { culpritSha, branch, agentIdentity });
+  if (existing && !isActiveOrMerged(existing)) {
+    throw new Error(`previous revert PR #${existing.number} was closed without merging; escalating instead of reusing`);
+  }
   const pr =
     existing ??
     (await call("POST", `/repos/${repo}/pulls`, { title, body, head: branch, base: "main", draft: false }));

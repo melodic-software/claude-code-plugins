@@ -394,40 +394,23 @@ test("renderRevertFailureEscalation and live renderReport format live outcomes c
     revert,
     config: resolveRedMain({ "dry-run": false }),
     record: 42,
-    execution: { status: "prepared" },
   });
-  assert.match(livePrepared, /Mode: live auto-revert;/);
+  assert.match(livePrepared, /auto-revert prepared/);
+  assert.match(livePrepared, /Mode: live auto-revert; queued for split push and publish jobs\./);
   assert.doesNotMatch(livePrepared, /this version only reports/);
 
-  const liveOpened = renderReport({
+  const liveFixForward = renderReport({
     run,
     verdict,
     base,
-    range: [{ sha: A, number: 101, enqueuer: LANES, evidence: "run", status: "red" }],
+    range: [{ sha: A, number: 101, enqueuer: "kyle-sexton", evidence: "run", status: "red" }],
     attribution: { culprit: A, transitions: [A], untested: [], reason: "" },
-    culprit,
-    decision: { decision: "auto-revert", reasons: [] },
-    revert,
+    culprit: laneMerge({ enqueuer: "kyle-sexton" }),
+    decision: { decision: "fix-forward", reasons: ["the culprit was merged by kyle-sexton"] },
+    revert: null,
     config: resolveRedMain({ "dry-run": false }),
     record: 42,
-    execution: { status: "opened", prNumber: 888, prUrl: "https://example.test/pull/888" },
   });
-  assert.match(liveOpened, /#888/);
-  assert.match(liveOpened, /https:\/\/example\.test\/pull\/888/);
-
-  const liveFailed = renderReport({
-    run,
-    verdict,
-    base,
-    range: [{ sha: A, number: 101, enqueuer: LANES, evidence: "run", status: "red" }],
-    attribution: { culprit: A, transitions: [A], untested: [], reason: "" },
-    culprit,
-    decision: { decision: "auto-revert", reasons: [] },
-    revert,
-    config: resolveRedMain({ "dry-run": false }),
-    record: 42,
-    execution: { status: "failed", stage: "push", error: "tree conflict" },
-  });
-  assert.match(liveFailed, /failed/i);
-  assert.match(liveFailed, /tree conflict/);
+  assert.match(liveFixForward, /fixed forward, no revert/);
+  assert.match(liveFixForward, /Mode: live auto-revert; no revert opened\./);
 });

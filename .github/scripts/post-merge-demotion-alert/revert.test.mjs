@@ -186,7 +186,13 @@ test("openRevertPr creates PR with captured-shape responses, reconciles partial 
       if (path.includes("/pulls?state=all&head=")) return existingPrs;
       if (path.includes("labels=auto-revert")) return existingPrs.map((p) => ({ ...p, pull_request: {} }));
       if (path.includes("/issues/101/comments")) return culpritComments;
-      if (path.includes("/issues?state=all")) return existingIssues;
+      if (path.startsWith("/search/issues?q=")) {
+        const decoded = decodeURIComponent(path);
+        assert.match(decoded, /is:issue/);
+        assert.match(decoded, /author:app\/melodic-automation-lanes/);
+        assert.match(decoded, new RegExp(SHA_A));
+        return { items: existingIssues };
+      }
       throw new Error(`unexpected GET ${path}`);
     }
     writes.push({ method, path, body });
@@ -328,6 +334,104 @@ test("findExistingRevertPr ignores spoofed non-bot auto-revert PRs and only matc
   };
   const matched = await findExistingRevertPr(callTrusted, REPO, { culpritSha: SHA_A, branch, agentIdentity: LANES });
   assert.equal(matched?.number, 705);
+});
+
+test("pushRevertBranch and openRevertPr reject invalid culpritSha or non-canonical branch names before API calls", async (t) => {
+  const { dir } = makeRepo(t);
+  let called = false;
+  const failApi = {
+    readBranch: async () => {
+      called = true;
+      return null;
+    },
+  };
+  await assert.rejects(
+    pushRevertBranch({ branch: "main", culpritSha: SHA_A, basePath: dir, message: "revert", gitApi: failApi }),
+    /must equal red-main-revert\//,
+  );
+  await assert.rejects(
+    pushRevertBranch({ branch: "red-main-revert/notasha", culpritSha: "notasha", basePath: dir, message: "revert", gitApi: failApi }),
+    /40-hex/,
+  );
+  await assert.rejects(
+    openRevertPr({
+      call: async () => {
+        called = true;
+        return [];
+      },
+      repo: REPO,
+      branch: "main",
+      culpritSha: SHA_A,
+      title: "revert",
+      body: "body",
+      runUrl: "https://example.test/runs/500",
+    }),
+    /must equal red-main-revert\//,
+  );
+  assert.equal(called, false);
+});
+
+test("openRevertPr escalates on a closed unmerged revert PR and reuses a merged revert PR", async () => {
+  const branch = `red-main-revert/${SHA_A.slice(0, 12)}`;
+  const writes = [];
+  const closedUnmerged = samplePr({
+    number: 710,
+    state: "closed",
+    merged_at: null,
+    head: { ref: branch, sha: SHA_H },
+    user: { login: LANES },
+  });
+  await assert.rejects(
+    openRevertPr({
+      call: async (method, path) => {
+        if (method !== "GET") writes.push({ method, path });
+        if (path.includes("/pulls?state=all&head=")) return [closedUnmerged];
+        if (path.includes("labels=auto-revert")) return [];
+        throw new Error(`unexpected ${method} ${path}`);
+      },
+      repo: REPO,
+      branch,
+      culpritSha: SHA_A,
+      title: "revert: fix(x): y",
+      body: `## Summary\n\n${revertMarker(SHA_A)}`,
+      runUrl: "https://example.test/runs/500",
+      agentIdentity: LANES,
+    }),
+    /closed without merging/,
+  );
+  assert.deepEqual(writes, []);
+
+  const closedMerged = samplePr({
+    number: 711,
+    state: "closed",
+    merged_at: "2026-10-20T11:00:00Z",
+    labels: [{ name: "auto-revert" }],
+    head: { ref: branch, sha: SHA_H },
+    user: { login: LANES },
+  });
+  const reused = await openRevertPr({
+    call: async (method, path) => {
+      if (method !== "GET") writes.push({ method, path });
+      if (path.includes("/pulls?state=all&head=")) return [closedUnmerged, closedMerged];
+      if (path.includes("/issues/101/comments")) return [{ user: { login: LANES }, body: `<!-- red-main-revert-notice culprit=${SHA_A} -->` }];
+      if (path.startsWith("/search/issues?q=")) {
+        return { items: [sampleIssue({ user: { login: LANES }, body: `<!-- red-main-reinstate culprit=${SHA_A} -->` })] };
+      }
+      throw new Error(`unexpected ${method} ${path}`);
+    },
+    repo: REPO,
+    branch,
+    culpritSha: SHA_A,
+    culpritNumber: 101,
+    title: "revert: fix(x): y",
+    body: `## Summary\n\n${revertMarker(SHA_A)}`,
+    runUrl: "https://example.test/runs/500",
+    reinstateTitle: "Reinstate #101 after its red-main revert",
+    agentIdentity: LANES,
+  });
+  assert.equal(reused.status, "existing");
+  assert.equal(reused.prNumber, 711);
+  assert.deepEqual(writes, []);
 });
 
 test("escalateRevertFailure posts a structured escalation comment on the log issue", async () => {

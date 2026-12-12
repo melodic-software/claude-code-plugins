@@ -295,28 +295,20 @@ export function renderRevertFailureEscalation({ culprit, revert, run, stage, err
   ].join("\n");
 }
 
-function reportHeading(decision, config, execution) {
+function reportHeading(decision, config) {
   if (!decision) return "no culprit";
   if (decision.decision !== "auto-revert") return "fixed forward, no revert";
   if (config["dry-run"]) return "the bot would auto-revert";
-  if (execution?.status === "opened") return `auto-revert opened (#${execution.prNumber})`;
-  if (execution?.status === "existing") return `auto-revert already open (#${execution.prNumber})`;
-  if (execution?.status === "failed") return "auto-revert failed, escalated";
   return "auto-revert prepared";
 }
 
-function reportModeLine(decision, config, execution) {
+function reportModeLine(decision, config) {
   if (config["dry-run"]) return "Mode: dry-run; nothing was pushed, opened or merged.";
-  if (execution?.status === "opened") return `Mode: live auto-revert; opened ${execution.prUrl} (#${execution.prNumber}).`;
-  if (execution?.status === "existing") return `Mode: live auto-revert; reused existing revert ${execution.prUrl} (#${execution.prNumber}).`;
-  if (execution?.status === "failed") {
-    return `Mode: live auto-revert; rollback failed at \`${oneLine(execution.stage || "unknown", 60)}\` (${oneLine(execution.error || "unknown error", 300)}) and escalated to this log.`;
-  }
   if (decision?.decision === "auto-revert") return "Mode: live auto-revert; queued for split push and publish jobs.";
   return "Mode: live auto-revert; no revert opened.";
 }
 
-export function renderReport({ run, verdict, base, range, attribution, culprit, decision, revert, config, record, unreported = [], execution = null }) {
+export function renderReport({ run, verdict, base, range, attribution, culprit, decision, revert, config, record, unreported = [] }) {
   const lines = [
     reportMarker({
       runId: run.id,
@@ -325,9 +317,9 @@ export function renderReport({ run, verdict, base, range, attribution, culprit, 
       decision: decision?.decision ?? "none",
     }),
     "",
-    `### Red main at \`${run.sha.slice(0, 12)}\`: ${reportHeading(decision, config, execution)}`,
+    `### Red main at \`${run.sha.slice(0, 12)}\`: ${reportHeading(decision, config)}`,
     "",
-    reportModeLine(decision, config, execution),
+    reportModeLine(decision, config),
     "",
     `- Failing run: ${run.url}/attempts/${run.attempt} (${verdict.reason})`,
     `- Failing in both attempts: ${verdict.checks.map((c) => `\`${inert(c)}\``).join(", ")}`,

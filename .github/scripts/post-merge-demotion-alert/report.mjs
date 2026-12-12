@@ -261,7 +261,6 @@ export async function report(env, { call, sleep, clock, loadConfig, revertApplie
   }
 
   let revertPlan = null;
-  let execution = null;
   if (!config["dry-run"] && decision?.decision === "auto-revert" && revert && culprit) {
     revertPlan = {
       shouldRevert: true,
@@ -276,7 +275,6 @@ export async function report(env, { call, sleep, clock, loadConfig, revertApplie
       logNumber: target,
       recordNumber: record ?? "",
     };
-    execution = { status: "prepared" };
   }
 
   const body = renderReport({
@@ -291,10 +289,9 @@ export async function report(env, { call, sleep, clock, loadConfig, revertApplie
     config,
     record,
     unreported,
-    execution,
   });
   await call("POST", `/repos/${repo}/issues/${target}/comments`, { body });
-  return { posted: true, target, body, summary: body, revertPlan, execution };
+  return { posted: true, target, body, summary: body, revertPlan };
 }
 
 export function writeReportOutputs(result, env = process.env) {

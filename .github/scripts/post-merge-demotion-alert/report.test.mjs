@@ -489,7 +489,6 @@ test("with dry-run false, report builds structured split-job revertPlan and writ
   assert.equal(result.revertPlan.branch, `red-main-revert/${HEAD.slice(0, 12)}`);
   assert.equal(result.revertPlan.logNumber, 77);
   assert.equal(result.revertPlan.recordNumber, 42);
-  assert.equal(result.execution.status, "prepared");
   assert.match(result.body, /Mode: live auto-revert;/);
   assert.match(result.body, /queued for split push and publish jobs/);
 
