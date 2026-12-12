@@ -3,6 +3,24 @@
 All notable changes to the `improvement` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.4.0] - 2026-12-12
+
+### Added
+
+- **`publish_posture` controls how `improve` publishes.** `pr`, the default, keeps today's push
+  and PR. `local` commits on a new local branch and never pushes or opens a PR; on the default
+  branch, an interactive run asks for a branch or worktree instead of creating one.
+  `/improvement:setup check` reports the key and its layer.
+
+### Changed
+
+- **Unattended filing reads the work-items `filing_posture`, as `bugs` scan does.** Unattended
+  `find` candidates and `improve` overflow are filed only under `filing_posture: allowed`. Under
+  `manual-only`, the default, the run files nothing and its report says filing was skipped and why.
+- **The `improve` commit fallback follows the repository's convention.** Without
+  `source-control`, the commit subject follows the repository's documented convention, else the
+  style of recent `git log` subjects, instead of always Conventional Commits.
+
 ## [1.3.5] - 2026-12-09
 
 ### Changed
