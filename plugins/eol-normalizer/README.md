@@ -77,7 +77,12 @@ no process for a `Read`, `Grep`, `Glob`, `Bash`, `NotebookEdit` or any other too
 and one `node` launcher per write. The row has no `if`, and that is deliberate (#3411): which files
 it normalizes is decided by the consuming repository's `.gitattributes` through
 `git check-attr eol text`, not by file type, so the set an `if` would have to reproduce is every
-file, which the matcher already gives. Parallel writes to one file in a single batch can see a
+file, which the matcher already gives. The launcher's `--skip-unless-eol-work` gate reads the
+written file and the attribute and config files `git check-attr` would consult, in node, and starts
+no bash when the file's endings already satisfy every `eol=` value that could apply, so an edit
+that keeps the right endings costs one process; anything it cannot rule out runs the script.
+The row runs synchronously, not `async`, because a later `Edit` of the same file must read the
+rewritten bytes. Parallel writes to one file in a single batch can see a
 rewrite between them; see
 [ADR 0072's 2026-12-03 addendum](../../docs/adr/0072-place-each-check-by-coverage-cost-and-model-facing-output.md#addendum-2026-12-03-formatters-run-per-matching-edit).
 Measured on WSL2 Ubuntu (bash 5.3.9, node 24, jq 1.8.2) on 2026-10-15, ten fires, repository
@@ -86,6 +91,9 @@ Measured on WSL2 Ubuntu (bash 5.3.9, node 24, jq 1.8.2) on 2026-10-15, ten fires
 | Fire | Median wall | Min-max | Spawns |
 | --- | --- | --- | --- |
 | One `Edit` of a CRLF file that needs a rewrite | 0.078 s | 0.068-0.094 s | 16 |
+
+An `Edit` or `Write` of a file that already has the `eol=lf` endings costs 1 spawn (11 before the
+gate), checked by `hooks/eol-normalizer.test.sh` with `scripts/hook-census.sh`.
 
 The ceiling for an in-session formatter is 1 s median per fire. Fences:
 `.performance/ratchets.json` holds a `Write` with `eol_normalizer_enabled` off at 1 spawn, and

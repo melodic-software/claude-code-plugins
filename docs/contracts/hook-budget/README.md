@@ -107,7 +107,9 @@ markdown-format, javascript-format and python-format each carry `PostToolUse` ha
 `Write|Edit`, one per tool and extension, gated by an `if` such as `Edit(//**/*.py)`, so a tool
 call that is not an edit of that type starts no process (k = 0) and a matching edit starts one
 `node` launcher per plugin; eol-normalizer carries one `PostToolUse` row on exactly
-`Write|Edit|MultiEdit`, since its file set is every file; powershell-format runs only from its
+`Write|Edit|MultiEdit`, since its file set is every file, and its `--skip-unless-eol-work` gate
+stops at that launcher when the written file already has the endings its `eol=` rules ask for, so
+such an edit starts one process and no bash; powershell-format runs only from its
 `Stop` row. `scripts/formatter-hook-rows.test.mjs` checks which tool calls each handler admits,
 since the census below fires a command directly and cannot see `if`.
 
@@ -193,6 +195,7 @@ or starting bash.
 | `--run-if-unset-or-true NAME` | Run unless that variable is set to something other than `true` (a default-on option). |
 | `--skip-unless-stdin-contains TEXT` | Buffer stdin; skip when the payload lacks TEXT, else pass the same bytes to the script. Advisory rows only: a stdin stall exits 0 without running the script. |
 | `--skip-unless-batch-writes REGEX` | For a `PostToolBatch` row: buffer stdin; run only when a `Write`, `Edit` or `MultiEdit` call in `tool_calls` names a `tool_input.file_path` the regular expression matches (`^` matches any), so a batch of reads starts no bash. An unparsable payload runs the script; a stall exits 0 without running it. Advisory rows only. No shipped row passes it: a `PostToolUse` handler's `if` keeps the process from starting at all. |
+| `--skip-unless-eol-work TOOLS` | For eol-normalizer's `PostToolUse` row: buffer stdin; skip when every `tool_input.file_path` a call to one of TOOLS (comma-separated) names is a readable absolute file whose bytes already satisfy every `eol=lf` or `eol=crlf` value that could apply to it (no CR where only `lf` can apply; every LF preceded by CR, a final LF and no NUL where only `crlf` can), read in node from each `.gitattributes` from its directory up to the repository root, `info/attributes`, the global and system attributes files, and with no repository or no `eol=` value at all. An unreadable file or source, a config that may name another attributes file or worktree (`attributesFile`, `worktree`, `[include`), a `GIT_DIR`-style override, an unparsable payload or a stall runs the script. |
 | `--run-if-any-set A,B,...` | Run when any named variable is non-empty. |
 | `--run-if-settings-mention TEXT` | Run when TEXT appears in the user `settings.json` of a `plugins/cache` install (found from the launcher's own path) or in `managed-settings.json` or a `managed-settings.d/*.json` drop-in. With `--run-if-any-set` it forms one any-of gate. |
 | `--skip-unless-marker SUBDIR` | Buffer stdin and read `session_id`; skip only when `<marker-root>/SUBDIR` exists and neither it nor the tmp fallback `disk-hygiene-SUBDIR` holds `<session>.launched`, or when each `<session>.launched` holds a launch token its `<session>.seen` repeats byte for byte. Anything missing, unreadable or malformed, or a stall, runs the script. |
