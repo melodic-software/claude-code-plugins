@@ -121,10 +121,11 @@ case with no `covers.txt`, one that does not parse, or one the change adds, edit
 the rules above, so a change cannot narrow the cases that judge its own cut. Editing only a
 `covers.txt` runs nothing. Each cut section no case covers prints
 `<plugin>:<skill>(covers:<path>#<heading>)` under `uncovered:`, even when another case covers a
-different cut in the same change; a whole-file cut prints `<plugin>:<skill>(covers:<path>)`. The
-named section is the innermost one holding the cut, in the `covers.txt` entry form. A
-flag-conditioned cut no passing case covers prints `<plugin>:<skill>(covers)`. `/evals:validate` fails an entry naming no file or heading. The parser
-is the plugin's shared `case_covers.py`.
+different cut in the same change. The named section is the innermost one holding the cut, in the
+`covers.txt` entry form. A cut in a spoke's title or preamble, or to a skill file that is not
+Markdown, names no section and prints `<plugin>:<skill>(covers:<path>)`. A flag-conditioned cut no
+passing case covers prints `<plugin>:<skill>(covers)`. `/evals:validate` fails an entry naming no
+file or heading. The parser is the plugin's shared `case_covers.py`.
 
 List the hub section that tells the agent to read each spoke you list: cutting that pointer stops
 the spoke from loading.

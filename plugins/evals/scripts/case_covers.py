@@ -30,6 +30,7 @@ WHOLE = None
 
 Entry = Tuple[str, Optional[str]]
 Sections = Optional[FrozenSet[str]]
+Groups = Optional[List[Tuple[str, FrozenSet[str]]]]
 Hunk = Tuple[int, int, int, int]
 NO_SECTIONS: FrozenSet[str] = frozenset()
 
@@ -146,12 +147,12 @@ def headings(text: str) -> FrozenSet[str]:
 
 def cut_groups(
     base_text: Optional[str], head_text: Optional[str], hunks: Sequence[Hunk]
-) -> Optional[Dict[str, FrozenSet[str]]]:
-    """Per section a line `hunks` touch sits in (its innermost heading text), the
-    heading texts those lines reach (see `affected_sections`), or WHOLE when a touched
-    line sits in the file's title or preamble. `hunks` are
-    `(old_start, old_count, new_start, new_count)`."""
-    found: Dict[str, Set[str]] = {}
+) -> Groups:
+    """One (innermost heading text, heading texts reached) pair per section a line
+    `hunks` touch sits in (see `affected_sections`), so two sections sharing a heading
+    text stay apart; WHOLE when a touched line sits in the file's title or preamble.
+    `hunks` are `(old_start, old_count, new_start, new_count)`."""
+    found: Dict[Tuple[int, int], Tuple[str, Set[str]]] = {}
     for text, offset in ((base_text or "", 0), (head_text or "", 2)):
         per_line = affected_sections(text)
         owners, outline = _outline(text)
@@ -161,15 +162,18 @@ def cut_groups(
                 names = per_line[index] if 0 <= index < len(per_line) else NO_SECTIONS
                 if not names:
                     return WHOLE
-                found.setdefault(outline[owners[index]][1], set()).update(names)
-    return {section: frozenset(names) for section, names in found.items()}
+                owner = owners[index]
+                found.setdefault((offset, owner), (outline[owner][1], set()))[1].update(
+                    names
+                )
+    return [(section, frozenset(names)) for section, names in found.values()]
 
 
-def merge_groups(groups: Optional[Mapping[str, FrozenSet[str]]]) -> Sections:
+def merge_groups(groups: Groups) -> Sections:
     """Every heading text `groups` (as `cut_groups` returns them) reach, or WHOLE."""
     if groups is None:
         return WHOLE
-    return frozenset(name for names in groups.values() for name in names)
+    return frozenset(name for _, names in groups for name in names)
 
 
 def covers_change(

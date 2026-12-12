@@ -500,11 +500,14 @@ def compare_refusals(repo_root, merge_base, diff_paths):
     return refused
 
 
+CutGroups = Optional[List[Tuple[str, FrozenSet[str]]]]
+
+
 def _uncovered_cuts(
     plugin: str,
     skill: str,
     skill_cases: List[Any],
-    cut_groups: Dict[str, Optional[Dict[str, FrozenSet[str]]]],
+    cut_groups: Dict[str, CutGroups],
 ) -> Set[str]:
     """`<plugin>:<skill>(covers:<path>[#<section>])` for each cut section of `skill`
     no case covers; a whole-file or section-less cut is named by its path."""
@@ -513,7 +516,7 @@ def _uncovered_cuts(
         cuts: List[Tuple[str, Optional[FrozenSet[str]]]] = (
             [(path, case_covers.merge_groups(groups))]
             if not groups
-            else [("%s#%s" % (path, name), reach) for name, reach in groups.items()]
+            else [("%s#%s" % (path, name), reach) for name, reach in groups]
         )
         for label, reach in cuts:
             if not any(
@@ -564,9 +567,9 @@ def select_cases(repo_root, diff_base, merge_base, refusals=True):
     unread_graders = collections.defaultdict(set)
 
     changed_skills = collections.defaultdict(set)
-    cut_groups: DefaultDict[
-        Tuple[str, str], Dict[str, Optional[Dict[str, FrozenSet[str]]]]
-    ] = collections.defaultdict(dict)
+    cut_groups: DefaultDict[Tuple[str, str], Dict[str, CutGroups]] = (
+        collections.defaultdict(dict)
+    )
     flag_cuts = collections.defaultdict(set)
     script_only_skills = set()
     changed_agents = {}

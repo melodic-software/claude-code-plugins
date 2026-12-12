@@ -107,7 +107,7 @@ class Sections(unittest.TestCase):
         self.assertIsNone(case_covers.cut_groups(DOC, DOC, [(line, 1, line, 1)]))
         beta = DOC.splitlines().index("Beta text.") + 1
         self.assertEqual(
-            {"Beta": frozenset(["Title", "Beta"])},
+            [("Beta", frozenset(["Title", "Beta"]))],
             case_covers.cut_groups(DOC, DOC, [(beta, 1, beta, 0)]),
         )
 
@@ -119,10 +119,10 @@ class Sections(unittest.TestCase):
             DOC, DOC, [(child, 1, child, 0), (beta, 1, beta, 0)]
         )
         self.assertEqual(
-            {
-                "Alpha child": frozenset(["Title", "Alpha", "Alpha child"]),
-                "Beta": frozenset(["Title", "Beta"]),
-            },
+            [
+                ("Alpha child", frozenset(["Title", "Alpha", "Alpha child"])),
+                ("Beta", frozenset(["Title", "Beta"])),
+            ],
             groups,
         )
         self.assertEqual(
@@ -130,6 +130,19 @@ class Sections(unittest.TestCase):
             case_covers.merge_groups(groups),
         )
         self.assertIsNone(case_covers.merge_groups(None))
+
+    def test_cut_groups_keeps_same_named_sections_apart(self) -> None:
+        doc = "# T\n\n## A\n\n### Ex\n\nOne.\n\n## B\n\n### Ex\n\nTwo.\n"
+        lines = doc.splitlines()
+        one = lines.index("One.") + 1
+        two = lines.index("Two.") + 1
+        self.assertEqual(
+            [
+                ("Ex", frozenset(["T", "A", "Ex"])),
+                ("Ex", frozenset(["T", "B", "Ex"])),
+            ],
+            case_covers.cut_groups(doc, doc, [(one, 1, one, 0), (two, 1, two, 0)]),
+        )
 
 
 if __name__ == "__main__":

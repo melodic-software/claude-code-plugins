@@ -14,9 +14,11 @@ import re
 import subprocess
 import sys
 from pathlib import Path
-from typing import Any, Dict, FrozenSet, Optional, Tuple, cast
+from typing import Any, FrozenSet, List, Optional, Tuple, cast
 
 MIN_PYTHON = (3, 8)
+
+CutGroups = Optional[List[Tuple[str, FrozenSet[str]]]]
 
 DESC_TOKEN_RE = re.compile(r"\w+|[^\w\s]")
 YAML_TOP_KEY_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_.\-]*)[ \t]*:(?:[ \t]+(.*))?$")
@@ -855,7 +857,7 @@ def _is_plugin_wide(rel_in_plugin):
 
 def skill_md_cut_groups(
     repo_root: str, diff_base: str, merge_base: str, rel_path: str
-) -> Optional[Dict[str, FrozenSet[str]]]:
+) -> CutGroups:
     """The sections of a SKILL.md that its body cut touches, as `case_covers.cut_groups`
     returns them; None (the whole file) when it is added or deleted, a frontmatter key other
     than the description is cut, or git cannot diff it."""
@@ -872,7 +874,7 @@ def skill_md_cut_groups(
     if other == "cut":
         return None
     if base[1] == head[1]:
-        return {}
+        return []
     skip_upto: Any = _frontmatter_end_line(base_text)
     skip_ranges: Any = no_run_text._no_run_section_lines(base_text)
     hunks = cast(
@@ -888,15 +890,13 @@ def skill_md_cut_groups(
     )
     if hunks is None:
         return None
-    groups: Optional[Dict[str, FrozenSet[str]]] = case_covers.cut_groups(
-        base_text, head_text, hunks
-    )
+    groups: CutGroups = case_covers.cut_groups(base_text, head_text, hunks)
     return groups
 
 
 def file_cut_groups(
     repo_root: str, diff_base: str, merge_base: str, rel_path: str
-) -> Optional[Dict[str, FrozenSet[str]]]:
+) -> CutGroups:
     """The sections of a Markdown skill file that its cut touches, as
     `case_covers.cut_groups` returns them; None (the whole file) for
     any other file, an added or deleted one, or one git cannot diff."""
@@ -909,9 +909,7 @@ def file_cut_groups(
     hunks = cast(Any, diff_cut_hunks(repo_root, diff_base, rel_path))
     if hunks is None:
         return None
-    groups: Optional[Dict[str, FrozenSet[str]]] = case_covers.cut_groups(
-        base_text, head_text, hunks
-    )
+    groups: CutGroups = case_covers.cut_groups(base_text, head_text, hunks)
     return groups
 
 

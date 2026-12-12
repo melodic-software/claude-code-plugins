@@ -101,7 +101,7 @@ class SelectCasesCoversTest(unittest.TestCase):
         write(
             self.repo,
             "plugins/p/skills/demo/context/spoke.md",
-            "# Spoke\n\nKeep rows short.\n",
+            "# Spoke\n\nKeep rows short.\n\n## Rows\n\nNumber each row.\n",
         )
         write(
             self.repo,
@@ -224,12 +224,14 @@ class SelectCasesCoversTest(unittest.TestCase):
         run, _ = self.selection()
         self.assertIn("c-ask", run)
 
-    def narrow_unlisted_cases(self) -> None:
-        for name in ("c-plain", "c-other"):
+    def narrow_unlisted_cases(self, *more: str) -> None:
+        for name in ("c-plain", "c-other") + more:
             write(
                 self.repo,
                 "plugins/p/evals/%s/covers.txt" % name,
-                "skills/demo/SKILL.md#Step 2. Answer\n",
+                "skills/demo/SKILL.md#Step 1. Ask\n"
+                if more
+                else "skills/demo/SKILL.md#Step 2. Answer\n",
             )
         commit_all(self.repo, "annotate")
         git(self.repo, "branch", "-f", "base")
@@ -266,20 +268,40 @@ class SelectCasesCoversTest(unittest.TestCase):
             ["p:demo(covers:skills/demo/SKILL.md#Step 3. Close)"], block["uncovered"]
         )
 
-    def test_a_spoke_cut_no_case_lists_is_reported_by_its_path(self) -> None:
-        self.narrow_unlisted_cases()
-        write(
-            self.repo,
-            "plugins/p/evals/c-spoke/covers.txt",
-            "skills/demo/SKILL.md#Step 1. Ask\n",
-        )
-        commit_all(self.repo, "narrow spoke case")
-        git(self.repo, "branch", "-f", "base")
+    def test_a_whole_file_cut_no_case_covers_is_reported_by_its_path(self) -> None:
+        self.narrow_unlisted_cases("c-spoke")
         self.edit("plugins/p/skills/demo/context/spoke.md", "Keep rows short.", "Rows.")
         block = self.block()
         self.assertEqual([], block["cases"])
         self.assertEqual(
             ["p:demo(covers:skills/demo/context/spoke.md)"], block["uncovered"]
+        )
+
+    def test_a_spoke_section_cut_no_case_covers_is_reported_by_its_heading(
+        self,
+    ) -> None:
+        self.narrow_unlisted_cases("c-spoke")
+        self.edit(
+            "plugins/p/skills/demo/context/spoke.md", "Number each row.", "Number."
+        )
+        block = self.block()
+        self.assertEqual([], block["cases"])
+        self.assertEqual(
+            ["p:demo(covers:skills/demo/context/spoke.md#Rows)"], block["uncovered"]
+        )
+
+    def test_a_nested_cut_is_reported_by_its_innermost_section(self) -> None:
+        self.narrow_unlisted_cases("c-answer", "c-correct")
+        self.edit(
+            "plugins/p/skills/demo/SKILL.md",
+            "Re-send only the changed question.",
+            "Re-send the round.",
+        )
+        block = self.block()
+        self.assertEqual([], block["cases"])
+        self.assertEqual(
+            ["p:demo(covers:skills/demo/SKILL.md#Step 2.1. Corrections)"],
+            block["uncovered"],
         )
 
     def test_a_flag_cut_no_passing_case_covers_is_reported_as_covers(self) -> None:
