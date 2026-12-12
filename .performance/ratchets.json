@@ -78,6 +78,13 @@
       "goal": "A Bash call outside a discovery:docs-fetcher subagent costs only node, which reads the payload, finds another agent_type and stays quiet; the row has no if, so this is what every Bash call costs. Not yet measured with this row: the ceiling is the node-launcher count (1), and the first CI run corrects it with propose-tighten. Correlation: unproven: not measured"
     },
     {
+      "name": "planning-pretooluse-bash-glob-grep-own-folder-gate-spawns",
+      "command": "bash scripts/hook-census.sh planning PreToolUse own-folder-gate.mjs '{\"session_id\":\"census\",\"hook_event_name\":\"PreToolUse\",\"cwd\":\"@DIR@\",\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"true\"}}' --check 'test ! -s \"$HOOK_STDOUT\"'",
+      "field": "spawns",
+      "ceiling": 1,
+      "goal": "A Bash, Glob or Grep call that does not reach the planning plugin's folder costs only node, which reads the payload, finds no path under the plugin root and stays quiet before it resolves the own_folder_gate_enabled option; the row has no if, so this is what every Bash, Glob and Grep call costs. Measured 1 on WSL2 Ubuntu with strace; the ratchet step prints the current versions. Correlation: unproven: not measured"
+    },
+    {
       "name": "review-pretooluse-write-edit-memory-write-gate-spawns",
       "command": "bash scripts/hook-census.sh review PreToolUse memory-write-gate.mjs '{\"session_id\":\"census\",\"hook_event_name\":\"PreToolUse\",\"cwd\":\"@DIR@\",\"tool_name\":\"Write\",\"tool_input\":{\"file_path\":\"@DIR@/notes.txt\",\"content\":\"hello world\\n\"}}' --check 'test ! -s \"$HOOK_STDOUT\"'",
       "field": "spawns",

@@ -85,6 +85,11 @@
       "minimum": 0,
       "default": 2
     },
+    "own_folder_gate_enabled": {
+      "description": "Turns the own-folder gate hook on or off for contributors who have not set the own_folder_gate_enabled userConfig option. The hook denies a Bash, Glob or Grep call aimed at the planning plugin's own folder and points the agent at Read. A quoted \"true\" or \"false\" is a string, not a boolean, and is invalid.",
+      "type": "boolean",
+      "default": true
+    },
     "native_suggestions": {
       "description": "Whether skills suggest Claude Code commands only the person can run (on, the default) or hide them (off). Beats the native_suggestions userConfig option; the personal override beats it. Unattended runs never suggest them.",
       "enum": ["on", "off"],
