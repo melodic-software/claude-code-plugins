@@ -27,7 +27,7 @@ Unless this section says otherwise, treat a failure (not a repository, git unava
 
 ## Purpose
 
-Token-only grep (`/old`) misses references hiding in chain prose (`-> old ->`), comma-lists, numbered table rows, frontmatter descriptions/globs (`{a,b,old,c}`), cross-skill modes, and content paths (`context/old.md`). This skill runs the full pattern library in one pass, triages into 3 buckets, and gates ambiguous English-verb collisions for user confirmation. Requires only git + Grep; read consumer conventions from CLAUDE.md/rules.
+Token-only grep (`/old`) misses references hiding in chain prose (`-> old ->`), comma-lists, numbered table rows, frontmatter descriptions/globs (`{a,b,old,c}`), cross-skill modes, and content paths (`context/<old>.md`). This skill runs the full pattern library in one pass, triages into 3 buckets, and gates ambiguous English-verb collisions for user confirmation. Requires only git + Grep; read consumer conventions from CLAUDE.md/rules.
 
 ## Action router & pattern library
 
