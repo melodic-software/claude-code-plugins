@@ -45,11 +45,9 @@ not-allowed command aborts the whole invocation
 plugin-evals page says a run removes Bash unless `--allow-tools` grants it
 (https://code.claude.com/docs/en/plugin-evals#grant-tools) and that a case's
 `allowed_tools` or a skill's `allowed-tools` cannot widen that
-(https://code.claude.com/docs/en/plugin-evals#trust-the-plugin-directory). Run evidence: PR
-Run Plugin Evals run 48803763415 passed `--allow-tools Bash,Write,Edit` to the
-whole run, and `interview-discuss-sets-discussing`, which declares no Bash,
-reported `skill loaded: yes` in 5 of 5 runs. Recheck when either page changes
-how injected commands are permission-checked or how runs grant tools.
+(https://code.claude.com/docs/en/plugin-evals#trust-the-plugin-directory).
+Recheck when either page changes how injected commands are permission-checked
+or how runs grant tools.
 
 Output is one finding per line, `<FAIL|WARN> <case>/<file>: <message>`, sorted by
 case then file. A finding about the suite as a whole carries the eval dir in
