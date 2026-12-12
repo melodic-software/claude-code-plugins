@@ -94,9 +94,9 @@ Tick in the response (alongside the engine doc's save-point items):
 - [ ] Explicit user intent verified (absent -> save-point + `/clear`-then-paste, no launch)
 - [ ] Position panel emitted ahead of rails prompt (or units-unresolved line) and excluded from `/goal` payload; purpose applied per engine doc and never embedded in launch command
 - [ ] Worktree claims handed over before `check-enter` (or none held)
-- [ ] Dirty-tree gate run (`git rev-parse --is-inside-work-tree`, `-uall` when `true`, `worktree.bgIsolation` checked files-only); non-clean / unknown -> no launch + `/clear`-then-paste
+- [ ] Dirty-tree gate run (not on a successful desktop start): `git rev-parse --is-inside-work-tree`, `-uall` when `true`, `worktree.bgIsolation` checked files-only; non-clean / unknown -> no launch + `/clear`-then-paste
 - [ ] Completion condition settled (active goal -> `/goal clear` advised; drafted -> confirmed; none -> no launch)
-- [ ] Launch executed (`claude --bg --name ... --permission-mode auto`, validated/counted payload, `--effort` for verify/unattended, denial statement + full `sessionId` from `claude agents --json --all`, or desktop/`--cloud` variant rules), else fallback to `/clear`-then-paste
+- [ ] Launch executed (not on a successful desktop start): `claude --bg --name ... --permission-mode auto`, validated/counted payload, `--effort` for verify/unattended, denial statement + full `sessionId` from `claude agents --json --all`, or desktop/`--cloud` variant rules, else fallback to `/clear`-then-paste
 - [ ] **Execution stops here**: no monitoring, babysitting, or new work items
 
 ## Boundary, native Claude Code surfaces
