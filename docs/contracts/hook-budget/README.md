@@ -330,7 +330,7 @@ These rows do not set `block`:
 | Row | Why not |
 | --- | --- |
 | Every `SessionStart` row, the shell-form node-notice row included | `SessionStart` cannot block: exit 2 only shows stderr to the user, so the key changes nothing. The node-notice row has to stay a notice so that it can report a missing `node` |
-| `Stop` rows, such as disk-hygiene's guard-launch monitor, autonomy's lane-stop gate and toolchain's `enforce` result gate, and rows with `async` or `asyncRewake`, such as the go-format and powershell-format end-of-turn checks, and plugin-diagnostics' hook-failure audit | The hooks page lists `Stop`, `SubagentStop`, `TaskCompleted`, `TeammateIdle` and background hooks as ignoring the key |
+| `Stop` rows, such as disk-hygiene's guard-launch monitor, autonomy's lane-stop gate and toolchain's `enforce` result gate, and rows with `async` or `asyncRewake`, such as plugin-diagnostics' hook-failure audit | The hooks page lists `Stop`, `SubagentStop`, `TaskCompleted`, `TeammateIdle` and background hooks as ignoring the key |
 | Advisory rows: guardrails `Workflow`, discovery's `PostToolUse` `WebFetch` truncation note, session-flow's `PreToolUse` `Agent` brief check, disk-hygiene's `PreToolUse` `Skill` marker row, and disk-hygiene's `UserPromptExpansion` engine-context row | These rows judge nothing. With `block`, a row that only adds context or writes a marker would deny the call or expansion it was meant to annotate. The `Agent` row matches every Agent call and the `Skill` row every Skill call. The engine-context row hands the skill its interpreter, and the `hygiene.py` rows above deny the engine call |
 | guardrails `PreToolUse` `Monitor`, the PR-poller row | It guards the GitHub API budget, not a security boundary, and the guard fails open by design. With `block`, a launch failure would deny every Monitor call |
 | disk-hygiene `PreToolUse` `PowerShell(*python*$*)` and `PowerShell(*& $*)` | These rows match commands that do not name the engine. With no Python, the launcher lets such a call go ahead with a notice, because denying every `& $` call on a host without Python stops work. `block` would deny them on every launch failure |
@@ -410,28 +410,13 @@ unless its output is a person-facing safety alert:
   spelling and markdown-format, and their `<plugin>_end_of_turn` options. Each plugin's git
   `pre-commit` entry, once `/<plugin>:setup apply install-git-hooks` installs it, runs the same
   lint (markdown-format's `format` entry carries its lint), so a turn end starts no process for
-  them.
-- **Background:** go-format's and powershell-format's end-of-turn rows run with `async` and
-  `asyncRewake`: a finding still exits 2 and wakes Claude, once per distinct set of findings in
-  a session: the hooks docs do not say whether a rewake turn carries `stop_hook_active`, so each
-  script records
-  a hash of the findings it last reported per session (`lib/end-of-turn-seen.sh`, in
-  `CLAUDE_PLUGIN_DATA` or else the git dir) and exits 0 on a repeat, so a finding Claude cannot
-  fix does not wake it at every turn end. A clean check clears the record, so a finding that
-  comes back wakes Claude again, and a run that skipped a missing tool leaves it. Two known
-  limits, kept because ordering runs by time broke more than it fixed (wrong wakes and hidden
-  findings on bash 3.2 and when the clock moves): runs are not serialized, so a late, older clean
-  run can clear a newer record, which costs at most one repeat wake for the same findings; a slow
-  older run can wake Claude once about findings a newer run already saw fixed, or overwrite a
-  newer run's record of other findings, so those wake Claude a second time; after such a stale
-  wake, a Stop row that exits early on `stop_hook_active` never reaches the clear, so the next
-  return of those exact findings stays quiet until a clean check clears the record; and a
-  hook cannot see whether its wake was delivered, so a wake lost at a `-p` teardown or a session
-  exit still counts as reported, and resuming that session does not repeat it until the findings
-  change or a clean check clears the record. Neither plugin has a `pre-commit` lint entry: go-format's
-  row reports a file `goimports` cannot parse before it is committed, and powershell-format's
-  whole-file analysis exceeds the 3 s git-hook budget. plugin-diagnostics' hook-failure audit and
-  toolchain's `advisory` result gate run with `async: true`.
+  them. go-format's and powershell-format's end-of-turn rows and options are removed too
+  ([#20858](https://github.com/melodic-software/claude-code-plugins/issues/20858)): go-format has
+  no lint, and its `pre-commit` `format` entry blocks a staged file `goimports` cannot parse;
+  powershell-format's whole-file analysis exceeds the 3 s git-hook budget, so CI is its only full
+  lint check (`plugins/powershell-format/README.md`).
+- **Background:** plugin-diagnostics' hook-failure audit and toolchain's `advisory` result gate
+  run with `async: true`.
 - **Synchronous:** autonomy's lane-stop gate (a lane's Stop decision must block), toolchain's
   `enforce` result gate (it blocks once on a recorded `FAIL`), session-flow's step-away row, and
   disk-hygiene's guard-launch monitor: its `systemMessage` tells the person that the destructive
@@ -483,8 +468,7 @@ registers its own `hooks.json`.
   its floor removes.
 - **Scope:** a synchronous row only while its gate is closed. A consumer who sets
   `turn_end_result_gate` to `enforce` pays that check's own work on every Stop, and Rule 1
-  applies to that work; go-format's and powershell-format's enabled checks run in the
-  background.
+  applies to that work.
 - **Recheck trigger:** the hooks docs stop running an event's matching hooks in parallel, change
   what `async` or `asyncRewake` deliver, or let a Stop row's `if` field run; or a gated Stop row
   starts a process before its gate, or a per-Stop breakdown shows gated rows setting the wall.
