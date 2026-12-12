@@ -4,3 +4,4 @@ skills/interview/SKILL.md#Step 2. Drive the rounds of ready questions
 skills/interview/context/lightning.md
 skills/interview/context/lane-terminal.md
 skills/interview/context/replies.md
+skills/interview/SKILL.md#Spoke paths

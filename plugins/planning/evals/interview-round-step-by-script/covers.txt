@@ -6,3 +6,4 @@ skills/interview/context/lane-terminal.md
 skills/interview/context/question-shape.md#Ids and the scope check
 skills/interview/context/loop.md#Write at ask-time, not at answer-time
 skills/interview/templates/checklist.md
+skills/interview/SKILL.md#Spoke paths

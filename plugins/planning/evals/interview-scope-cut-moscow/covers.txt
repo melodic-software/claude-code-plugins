@@ -7,3 +7,4 @@ skills/interview/context/routing.md
 skills/interview/context/question-shape.md#Round 1
 skills/interview/context/question-shape.md#Ids and the scope check
 skills/interview/context/question-shape.md#Layout rules
+skills/interview/SKILL.md#Spoke paths

@@ -9,3 +9,5 @@ skills/plan/context/stress-test-triggers.md
 skills/plan/context/plan-reviewer.md
 skills/plan/templates/plan-md-anatomy.md
 skills/plan/context/plan-template.md#Full Template
+skills/plan/SKILL.md#Final step: persist the approved plan for handoff
+skills/plan/context/create.md#Step 1: Prerequisite Check

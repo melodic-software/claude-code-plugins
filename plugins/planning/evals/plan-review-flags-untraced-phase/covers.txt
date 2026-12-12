@@ -6,3 +6,4 @@ skills/plan/context/review-mode.md
 skills/plan/context/plan-template.md#Criterion ids (traced to phases)
 skills/plan/context/create.md#Step 3: Plan Stress-Test
 skills/plan/context/plan-reviewer.md
+skills/plan/SKILL.md#Steps 1 to 4.6: the create route

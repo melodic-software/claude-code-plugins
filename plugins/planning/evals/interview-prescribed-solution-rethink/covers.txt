@@ -10,3 +10,4 @@ skills/interview/context/question-shape.md#Round 1
 skills/interview/context/question-shape.md#Layout rules
 skills/interview/context/question-shape.md#Recommended answers
 skills/interview/context/lane-terminal.md
+skills/interview/SKILL.md#Spoke paths

@@ -7,3 +7,4 @@ skills/interview/context/loop.md#Step 1.5. Auto-detect: gap analysis without ask
 skills/interview/context/loop.md#Rounds
 skills/interview/context/question-shape.md#Round 1
 skills/interview/context/lane-terminal.md
+skills/interview/SKILL.md#Spoke paths

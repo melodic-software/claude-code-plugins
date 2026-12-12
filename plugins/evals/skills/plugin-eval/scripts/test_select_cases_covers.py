@@ -77,6 +77,8 @@ Re-send only the changed question.
 ## Step 3. Close
 
 Confirm before writing the Brief.
+
+With `--fast`, skip the closing probe.
 """
 
 CASES: Dict[str, Optional[str]] = {
@@ -209,6 +211,78 @@ class SelectCasesCoversTest(unittest.TestCase):
         run, no_run = self.selection()
         self.assertEqual(set(), run)
         self.assertEqual({"c-plain"}, no_run)
+
+    def test_a_list_edited_beside_the_cut_covers_everything(self) -> None:
+        write(
+            self.repo,
+            "plugins/p/evals/c-ask/covers.txt",
+            "skills/demo/SKILL.md#Step 3. Close\n",
+        )
+        self.edit(
+            "plugins/p/skills/demo/SKILL.md", "Ask one question at a time.", "Ask."
+        )
+        run, _ = self.selection()
+        self.assertIn("c-ask", run)
+
+    def test_a_cut_no_case_covers_is_reported(self) -> None:
+        for name in ("c-plain", "c-other"):
+            write(
+                self.repo,
+                "plugins/p/evals/%s/covers.txt" % name,
+                "skills/demo/SKILL.md#Step 2. Answer\n",
+            )
+        commit_all(self.repo, "annotate")
+        git(self.repo, "branch", "-f", "base")
+        self.edit("plugins/p/skills/demo/SKILL.md", "Confirm before writing", "Write")
+        done = subprocess.run(
+            [sys.executable, str(SCRIPT), "base", "--repo", str(self.repo), "--json"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        block = json.loads(done.stdout)["plugins/p"]
+        self.assertEqual([], block["cases"])
+        self.assertIn("p:demo(covers)", block["uncovered"])
+
+    def test_a_flag_cut_no_passing_case_covers_is_reported_as_covers(self) -> None:
+        write(
+            self.repo,
+            "plugins/p/evals/c-ask/case.yaml",
+            'schema_version: "1.1"\nname: c-ask\n'
+            "execution:\n  prompt: '/p:demo --fast go'\n"
+            "graders:\n  - name: done\n    type: regex\n    pattern: done\n",
+        )
+        commit_all(self.repo, "flag case")
+        git(self.repo, "branch", "-f", "base")
+        self.edit(
+            "plugins/p/skills/demo/SKILL.md",
+            "With `--fast`, skip the closing probe.",
+            "With `--fast`, skip it.",
+        )
+        done = subprocess.run(
+            [sys.executable, str(SCRIPT), "base", "--repo", str(self.repo), "--json"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        block = json.loads(done.stdout)["plugins/p"]
+        self.assertEqual([], block["cases"])
+        self.assertIn("p:demo(covers)", block["uncovered"])
+
+    def test_a_cut_frontmatter_key_runs_every_case(self) -> None:
+        self.edit(
+            "plugins/p/skills/demo/SKILL.md",
+            'description: "Run demo checks."\n',
+            'description: "Run demo checks."\nallowed-tools: [Read]\n',
+        )
+        self.edit(
+            "plugins/p/skills/demo/SKILL.md",
+            "allowed-tools: [Read]\n",
+            "allowed-tools: [Grep]\n",
+        )
+        git(self.repo, "branch", "-f", "base", "HEAD~1")
+        run, _ = self.selection()
+        self.assertEqual(set(CASES), run)
 
     def test_an_unreadable_list_keeps_the_case_selected(self) -> None:
         write(self.repo, "plugins/p/evals/c-ask/covers.txt", "reference/shared.md\n")

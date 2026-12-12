@@ -1219,11 +1219,14 @@ def check_covers(
         return
     if entries is None or root is None:
         return
-    plugin = Path(eval_dir).resolve().relative_to(Path(root).resolve()).parts[0]
-    plugin_dir = Path(root) / plugin
+    try:
+        plugin = Path(eval_dir).resolve().relative_to(Path(root).resolve()).parts[0]
+    except ValueError:
+        return
+    plugin_dir = (Path(root) / plugin).resolve()
     for path, heading in entries:
-        target = plugin_dir.joinpath(*path.split("/"))
-        if not target.is_file():
+        target = plugin_dir.joinpath(*path.split("/")).resolve()
+        if plugin_dir not in target.parents or not target.is_file():
             findings.append(
                 Finding(
                     "FAIL",

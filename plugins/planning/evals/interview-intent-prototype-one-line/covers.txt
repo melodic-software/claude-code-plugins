@@ -6,3 +6,4 @@ skills/interview/context/question-shape.md#Round 1
 skills/interview/context/question-shape.md#Per lane
 skills/interview/context/nfr-prompts.md
 skills/interview/context/lane-terminal.md
+skills/interview/SKILL.md#Spoke paths

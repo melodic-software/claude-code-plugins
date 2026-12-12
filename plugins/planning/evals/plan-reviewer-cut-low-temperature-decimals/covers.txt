@@ -10,3 +10,6 @@ skills/plan/context/plan-reviewer.md
 skills/plan/templates/plan-md-anatomy.md
 skills/plan/context/plan-template.md#Sanity-Check Format (per-phase)
 skills/plan/context/plan-template.md#Criterion ids (traced to phases)
+skills/plan/SKILL.md#Final step: persist the approved plan for handoff
+skills/plan/context/create.md#Step 1: Prerequisite Check
+skills/plan/SKILL.md#Gotchas

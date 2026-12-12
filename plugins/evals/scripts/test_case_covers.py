@@ -67,6 +67,7 @@ class ParseCovers(unittest.TestCase):
             "skills/s/../t/SKILL.md\n",
             "/skills/s/SKILL.md\n",
             "context/x.md\n",
+            "skills/s/C:/x.md\n",
         ):
             with self.subTest(text=text), self.assertRaises(ValueError):
                 case_covers.parse_covers(text)
@@ -77,6 +78,14 @@ class Sections(unittest.TestCase):
         self.assertEqual(
             frozenset(["Title", "Alpha", "Alpha child", "Beta"]),
             case_covers.headings(DOC),
+        )
+
+    def test_a_nested_fence_closes_only_on_its_own_length(self) -> None:
+        text = "# T\n\n## Real\n\n````md\n```\n## Fake\n```\n````\n\nAfter.\n"
+        self.assertEqual(frozenset(["T", "Real"]), case_covers.headings(text))
+        lines = text.splitlines()
+        self.assertIn(
+            "Real", case_covers.affected_sections(text)[lines.index("After.")]
         )
 
     def test_a_line_reaches_its_ancestors_and_its_section_s_subsections(self) -> None:

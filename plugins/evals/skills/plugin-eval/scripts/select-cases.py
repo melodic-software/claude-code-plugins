@@ -514,6 +514,18 @@ def select_cases(repo_root, diff_base, merge_base, refusals=True):
         )
         refused = {}
     eval_dirs, cases_by_plugin = load_all_suites(repo_root)
+    edited_covers: Set[str] = set()
+    for entry in cast(List[Tuple[str, str, Optional[str]]], entries):
+        edited_covers.update(
+            path
+            for path in entry[1:]
+            if path is not None and path.endswith("/" + case_covers.COVERS_FILE)
+        )
+    suites = cast(Dict[str, List[Any]], cases_by_plugin)
+    for cases in suites.values():
+        for index, case in enumerate(cases):
+            if case.rel_dir + "/" + case_covers.COVERS_FILE in edited_covers:
+                cases[index] = case._replace(covers=None)
     all_cases = [c for cases in cases_by_plugin.values() for c in cases]
     fixture_ref_cache = {}
 
@@ -801,23 +813,23 @@ def select_cases(repo_root, diff_base, merge_base, refusals=True):
             and not case_covers.covers_change(c.covers, skill, changes)
         }
         if "body_cut" in reasons:
+            if skill_cases and len(uncovering) == len(skill_cases):
+                uncovered[plugin].add("%s:%s(covers)" % (plugin, skill))
             for case in cast(List[Any], skill_cases):
                 (no_run_cases if case in uncovering else run_cases)[case.plugin].add(
                     case
                 )
         elif "flag_cut" in reasons:
             flags = flag_cuts[skill_key]
-            reached = [
-                c
-                for c in skill_cases
-                if select_mapping.case_passes_flag(c, flags) and c not in uncovering
+            passing = [
+                c for c in skill_cases if select_mapping.case_passes_flag(c, flags)
             ]
+            reached = [c for c in passing if c not in uncovering]
             for case in skill_cases:
                 (run_cases if case in reached else no_run_cases)[case.plugin].add(case)
             if skill_cases and not reached:
-                uncovered[plugin].add(
-                    "%s:%s(%s)" % (plugin, skill, ",".join(sorted(flags)))
-                )
+                why = "covers" if passing else ",".join(sorted(flags))
+                uncovered[plugin].add("%s:%s(%s)" % (plugin, skill, why))
         elif "body_additive" in reasons:
             for case in skill_cases:
                 no_run_cases[case.plugin].add(case)

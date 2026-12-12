@@ -24,7 +24,7 @@ MIN_PYTHON = (3, 8)
 COVERS_FILE = "covers.txt"
 COVER_ROOT = "skills/"
 HEADING_RE = re.compile(r"^(#{1,6})[ \t]+(.+?)[ \t]*$")
-FENCE_RE = re.compile(r"^[ \t]{0,3}(```|~~~)")
+FENCE_RE = re.compile(r"^[ \t]{0,3}(`{3,}|~{3,})(.*)$")
 CLOSING_HASHES_RE = re.compile(r"[ \t]+#+$")
 WHOLE = None
 
@@ -52,6 +52,7 @@ def parse_covers(text: str) -> List[Entry]:
             not path
             or path.startswith("/")
             or "\\" in path
+            or ":" in path
             or ".." in path.split("/")
             or not path.startswith(COVER_ROOT)
             or len(path.split("/")) < 3
@@ -95,9 +96,16 @@ def _outline(text: str) -> Tuple[List[int], List[Tuple[int, str]]]:
     for line in lines[start:]:
         fence_match = FENCE_RE.match(line)
         if fence is not None:
-            if fence_match and fence_match.group(1) == fence:
+            if (
+                fence_match
+                and fence_match.group(1)[0] == fence[0]
+                and len(fence_match.group(1)) >= len(fence)
+                and not fence_match.group(2).strip()
+            ):
                 fence = None
-        elif fence_match:
+        elif fence_match and not (
+            fence_match.group(1)[0] == "`" and "`" in fence_match.group(2)
+        ):
             fence = fence_match.group(1)
         else:
             match = HEADING_RE.match(line)

@@ -113,12 +113,14 @@ skills/interview/context/replies.md
 A cut to a skill the list names a file of then selects the case only when it touches a listed
 file or section; the case goes to `affected-no-run:` otherwise. A cut touches a section when it
 lands inside it, in a section that encloses it, or in the own text of a section it sits under, so a
-cut to a parent's opening text reaches every subsection. A cut in a file's title or preamble, a
+cut to a parent's opening text reaches every subsection. A cut in a `SKILL.md` title or preamble, a
 whole-file `SKILL.md` cut (an added or deleted file, or a cut frontmatter key other than the
 description), a cut to a skill the list names no file of, a cut outside `skills/<skill>/` (the
 plugin's `reference/` or `context/`), an agent cut and a `description` cut still select the case. A
-case with no `covers.txt`, or one that does not parse, keeps the rules above. Editing only a
-`covers.txt` runs nothing. `/evals:validate` fails an entry naming no file or heading. The parser
+case with no `covers.txt`, one that does not parse, or one the change adds, edits or deletes keeps
+the rules above, so a change cannot narrow the cases that judge its own cut. Editing only a
+`covers.txt` runs nothing. A cut no listed case covers prints `<plugin>:<skill>(covers)` under
+`uncovered:`. `/evals:validate` fails an entry naming no file or heading. The parser
 is the plugin's shared `case_covers.py`.
 
 List the hub section that tells the agent to read each spoke you list: cutting that pointer stops

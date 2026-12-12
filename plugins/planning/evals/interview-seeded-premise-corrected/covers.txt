@@ -8,3 +8,4 @@ skills/interview/context/question-shape.md#Recommended answers
 skills/interview/context/question-shape.md#Facts, constraints and evidence
 skills/interview/context/loop.md#Rounds
 skills/interview/context/loop.md#Composed artifacts and historical evidence
+skills/interview/SKILL.md#Spoke paths

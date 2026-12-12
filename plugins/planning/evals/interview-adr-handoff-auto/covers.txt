@@ -6,3 +6,5 @@ skills/interview/context/confirm.md
 skills/interview/context/domain.md
 skills/interview/context/loop.md#Rounds
 skills/interview/context/composition.md
+skills/interview/SKILL.md#Step 1. Survey before you ask
+skills/interview/SKILL.md#Spoke paths

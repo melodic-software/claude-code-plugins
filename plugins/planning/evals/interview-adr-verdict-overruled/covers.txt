@@ -7,3 +7,5 @@ skills/interview/context/domain.md
 skills/interview/context/loop.md#Rounds
 skills/interview/context/composition.md
 skills/interview/context/loop.md#Write at ask-time, not at answer-time
+skills/interview/SKILL.md#Step 1. Survey before you ask
+skills/interview/SKILL.md#Spoke paths
