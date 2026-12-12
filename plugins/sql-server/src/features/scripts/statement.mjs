@@ -1,6 +1,6 @@
 import { REMOTE_REFUSALS, tokenizeOrRefuse } from '../../kernel/policy/statement.mjs';
-import { writesAcrossDatabases } from './cross-database.mjs';
-import { isName, isPunct, isVariable, isWord, readName, skipExpression, skipGroup } from './tokens.mjs';
+import { writesAcrossDatabases } from '../../kernel/policy/cross-database.mjs';
+import { isName, isPunct, isVariable, isWord, readName, skipExpression, skipGroup } from '../../kernel/policy/tokens.mjs';
 
 const GO_PAGE = 'https://learn.microsoft.com/en-us/sql/t-sql/language-elements/sql-server-utilities-statements-go';
 const SQLCMD_COMMANDS_PAGE = 'https://learn.microsoft.com/en-us/sql/tools/sqlcmd/sqlcmd-commands';
@@ -260,7 +260,7 @@ export function splitScript(text, { maxBytes } = {}) {
   return { ok: true, batches };
 }
 
-/** @typedef {import('./tokens.mjs').Token} Token */
+/** @typedef {import('../../kernel/policy/tokens.mjs').Token} Token */
 
 /** @param {string[]} parts */
 function isSystemProcedure(parts) {
