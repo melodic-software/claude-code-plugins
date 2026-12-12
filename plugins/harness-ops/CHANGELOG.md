@@ -3,6 +3,12 @@
 All notable changes to the `harness-ops` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.2.11] - 2026-12-12
+
+### Changed
+
+- Prune `observability/SKILL.md` (`25,305 B -> 14,042 B`, `-44.5%`) via Wave 1 blinded ablation, restore `one --note per fact` emphasis and `--subprocess-timeout <seconds>` in `audit-performance/SKILL.md`, fold `#21676` review polish into `inventory`, `audit-native-overlap`, and `audit-skill-visibility`, and expand `scripts/check-harness-ops-skill-budgets.test.sh` with `observability` budget ceiling and invariant checks.
+
 ## [13.2.10] - 2026-12-11
 
 ### Changed
