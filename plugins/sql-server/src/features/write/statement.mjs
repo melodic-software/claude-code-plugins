@@ -8,6 +8,7 @@ import {
   tokenizeOrRefuse,
 } from '../../kernel/policy/statement.mjs';
 import { WRITE_MAX_ROWS_CEILING } from '../../kernel/config/semantics.mjs';
+import { writesAcrossDatabases } from '../../kernel/policy/cross-database.mjs';
 
 const DML_WORDS = new Set(['INSERT', 'UPDATE', 'DELETE', 'MERGE']);
 
@@ -24,6 +25,10 @@ const WRITE_REFUSALS = new Map([
   ['OUTPUT', 'an OUTPUT clause returns rows; the write tool returns only the row count'],
   ...REMOTE_REFUSALS,
 ]);
+
+/** The script tier's cross-database-write rule: a target outside the target database would escape the allow-list. */
+const CROSS_DATABASE_REFUSAL =
+  'cross-database-write: a write to an object named with a database part, or to an alias or common table expression over one, is not allowed; name the table with at most two parts in the target database';
 
 export function checkWriteStatement(sql) {
   const { tokens, refusal } = tokenizeOrRefuse(sql);
@@ -75,6 +80,7 @@ export function checkWriteStatement(sql) {
   }
   if (depth !== 0) return refuse('unbalanced parentheses');
   if (main === undefined) return refuse('a WITH must lead an INSERT, UPDATE, DELETE or MERGE');
+  if (writesAcrossDatabases(tokens)) return refuse(CROSS_DATABASE_REFUSAL);
   return { ok: true, terminated };
 }
 

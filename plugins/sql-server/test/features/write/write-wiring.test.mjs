@@ -162,6 +162,17 @@ describe('the preview token, accepted clients and stats', () => {
     assert.equal(refused.structuredContent.code, 'statement-refused');
   });
 
+  for (const tool of ['write', 'preview_write']) {
+    it(`${tool} refuses a write to a name with a database part before any connection`, async () => {
+      const s = stack({ driver: verdicts });
+      const named = tool === 'preview_write' ? { name: 'shop_orders' } : {};
+      const refused = await resultOf(s, tool, { ...WRITE, sql: 'DELETE FROM other_db.dbo.shop_orders WHERE id = 1', ...named });
+      assert.equal(refused.structuredContent.code, 'statement-refused');
+      assert.match(refused.content[0].text, /cross-database-write/);
+      assert.equal(s.fake.connects(), 0);
+    });
+  }
+
   it('acceptedClients takes the name from each 2026-07-28 request and from initialize on 2025-11-25, and refuses a missing one', async () => {
     const environments = { alpha: { acceptedClients: ['listed-client'] } };
     const s = stack({ driver: verdicts, environments });

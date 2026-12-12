@@ -27,6 +27,11 @@ describe('checkWriteStatement accepts', () => {
   it('an INSERT TOP (n) INTO ... SELECT', () => accepts('INSERT TOP (5) INTO t (a) SELECT a FROM s'));
   it('reports a trailing semicolon after a comment', () => accepts('DELETE FROM t WHERE id = 1; -- done', true));
   it('a keyword inside a comment or string', () => accepts("UPDATE t SET note = 'COMMIT; EXEC x' /* ROLLBACK */ WHERE id = 1"));
+  it('a write to a two-part name in the target database', () => {
+    accepts('INSERT INTO dbo.Orders (id) VALUES (1)');
+    accepts('UPDATE dbo.Orders SET status = 2 WHERE id = 1');
+    accepts('DELETE FROM dbo.Orders WHERE id = 1;', true);
+  });
 });
 
 describe('checkWriteStatement refuses', () => {
@@ -57,6 +62,18 @@ describe('checkWriteStatement refuses', () => {
   it('an INSERT ... EXEC', () => refuses('INSERT INTO t EXEC dbo.p', /EXEC is not allowed/));
   it('an OUTPUT clause', () => refuses('DELETE FROM t OUTPUT deleted.* WHERE id = 1', /OUTPUT clause/));
   it('OPENROWSET', () => refuses("INSERT INTO t SELECT * FROM OPENROWSET('x', 'y', 'z')", /OPENROWSET/));
+  it('a write to a name with a database part, by the script tier\'s cross-database-write rule', () => {
+    for (const sql of [
+      'INSERT INTO zeta_db.dbo.zeta_t VALUES (1)',
+      'UPDATE [zeta_db].[dbo].[zeta_t] SET a = 1',
+      'DELETE FROM zeta_db..zeta_t WHERE a = 1;',
+      'MERGE INTO zeta_db.dbo.zeta_t AS t USING dbo.s ON t.id = s.id WHEN MATCHED THEN DELETE;',
+      'UPDATE t SET a = 1 FROM zeta_db.dbo.zeta_t AS t',
+      'WITH c AS (SELECT a FROM zeta_db.dbo.zeta_t) DELETE FROM c',
+    ]) {
+      refuses(sql, /cross-database-write/);
+    }
+  });
   it('a WITH that leads no write', () => refuses('WITH c AS (SELECT 1 AS a) SELECT a FROM c', /top-level SELECT/));
   it('a lone WITH', () => refuses('WITH c AS (SELECT 1 AS a)', /a WITH must lead/));
   it('unbalanced parentheses', () => refuses('DELETE FROM t WHERE id IN (1, 2', /unbalanced/));
