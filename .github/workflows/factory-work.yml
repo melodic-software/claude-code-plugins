@@ -33,8 +33,9 @@ jobs:
       actions: read
       contents: read
       issues: read
-    uses: $/.github/workflows/_factory-gate.yml
+    uses: melodic-software/ci-workflows/.github/workflows/_factory-gate.yml@main
     with:
+      runner: ubuntu-24.04
       app-field-name: Work status
       app-field-option-name: agent-ready
       trusted-workflow-run-path: .github/workflows/factory-pr-pipeline-merge.yml
