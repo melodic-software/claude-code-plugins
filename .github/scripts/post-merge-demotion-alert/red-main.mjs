@@ -163,7 +163,7 @@ export const MARKER_PATTERN =
   /^<!-- red-main-report run=(\d+) attempt=(\d+) culprit=([0-9a-f]{40}|none) decision=(auto-revert|fix-forward|human|none) -->$/;
 
 export const revertMarker = (sha) => `<!-- red-main-revert culprit=${sha} -->`;
-export const CULPRIT_MARKER_PATTERN = /<!-- red-main-revert culprit=([0-9a-f]{40}) -->/;
+const CULPRIT_MARKER_PATTERN = /<!-- red-main-revert culprit=([0-9a-f]{40}) -->/;
 export const extractRevertCulprit = (body) => CULPRIT_MARKER_PATTERN.exec(String(body ?? ""))?.[1] ?? null;
 
 export function countRevertsToday({ ownReverts = [], decided = [], since }) {
@@ -171,6 +171,7 @@ export function countRevertsToday({ ownReverts = [], decided = [], since }) {
   for (const item of ownReverts) {
     if (!(Date.parse(item.created_at) > since)) continue;
     const sha = extractRevertCulprit(item.body);
+    // Legacy revert PRs without a culprit marker fall back to PR number (conservative over-count during migration).
     keys.add(sha ? `sha:${sha}` : `pr:${item.number ?? item.id ?? item.created_at}`);
   }
   for (const marker of decided) {
@@ -212,7 +213,7 @@ export function plannedRevert(culprit, decision, runUrl) {
     bodyMarker: revertMarker(culprit.sha),
     reinstate: `Reinstate ${pr} after its red-main revert`,
     notify: culprit.number ? `a comment on #${culprit.number} linking ${runUrl}` : "none: the merge names no pull request",
-    merge: "the bot enqueues it in the merge queue once its checks pass",
+    merge: "Factory PR Pipeline Merge arms auto-merge into the merge queue once CI Status and Factory PR Pipeline pass",
   };
 }
 

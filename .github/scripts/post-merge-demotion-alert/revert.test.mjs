@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { chmodSync, mkdtempSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
@@ -8,7 +8,6 @@ import { test } from "node:test";
 
 import { revertMarker } from "./red-main.mjs";
 import {
-  armAutoMerge,
   computeRevertTree,
   escalateRevertFailure,
   findExistingRevertPr,
@@ -17,8 +16,22 @@ import {
 } from "./revert.mjs";
 
 const REPO = "melodic-software/claude-code-plugins";
+const LANES = "melodic-automation-lanes[bot]";
 const SHA_A = "a".repeat(40);
 const SHA_H = "f".repeat(40);
+const CAPTURED = JSON.parse(readFileSync(new URL("./fixtures/github-pr-and-issue.json", import.meta.url), "utf8"));
+
+const samplePr = (overrides = {}) => ({
+  ...structuredClone(CAPTURED.pullRequest),
+  state: "open",
+  ...overrides,
+});
+
+const sampleIssue = (overrides = {}) => ({
+  ...structuredClone(CAPTURED.issue),
+  state: "open",
+  ...overrides,
+});
 
 function makeRepo(t) {
   const dir = mkdtempSync(join(tmpdir(), "red-main-revert-repo-"));
@@ -162,7 +175,8 @@ test("pushRevertBranch creates a signed Git Data API commit and reuses an identi
   );
 });
 
-test("openRevertPr creates PR with label, culprit notice, and reinstate issue, and is idempotent on duplicates", async () => {
+test("openRevertPr creates PR with captured-shape responses, reconciles partial failures, and is idempotent when complete", async () => {
+  const branch = `red-main-revert/${SHA_A.slice(0, 12)}`;
   const writes = [];
   const existingPrs = [];
   const existingIssues = [];
@@ -177,12 +191,28 @@ test("openRevertPr creates PR with label, culprit notice, and reinstate issue, a
     }
     writes.push({ method, path, body });
     if (path === `/repos/${REPO}/pulls`) {
-      const pr = { number: 700, html_url: `https://github.com/${REPO}/pull/700`, state: "open", node_id: "PR_700", head: { sha: SHA_H }, body: body.body };
+      const pr = samplePr({
+        number: 700,
+        html_url: `https://github.com/${REPO}/pull/700`,
+        title: body.title,
+        body: body.body,
+        labels: [],
+        head: { ref: body.head, sha: SHA_H },
+      });
       existingPrs.push(pr);
       return pr;
     }
+    if (path === `/repos/${REPO}/issues/700/labels`) {
+      existingPrs[0].labels.push(...body.labels.map((name) => ({ name })));
+      return existingPrs[0].labels;
+    }
     if (path === `/repos/${REPO}/issues`) {
-      const issue = { number: 701, html_url: `https://github.com/${REPO}/issues/701`, body: body.body };
+      const issue = sampleIssue({
+        number: 701,
+        html_url: `https://github.com/${REPO}/issues/701`,
+        title: body.title,
+        body: body.body,
+      });
       existingIssues.push(issue);
       return issue;
     }
@@ -196,13 +226,14 @@ test("openRevertPr creates PR with label, culprit notice, and reinstate issue, a
   const first = await openRevertPr({
     call,
     repo: REPO,
-    branch: `red-main-revert/${SHA_A.slice(0, 12)}`,
+    branch,
     culpritSha: SHA_A,
     culpritNumber: 101,
     title: "revert: fix(x): y",
     body: `## Summary\n\n${revertMarker(SHA_A)}\n\nRefs: #42`,
     runUrl: "https://example.test/runs/500",
     reinstateTitle: "Reinstate #101 after its red-main revert",
+    agentIdentity: LANES,
   });
   assert.equal(first.status, "opened");
   assert.equal(first.prNumber, 700);
@@ -217,40 +248,84 @@ test("openRevertPr creates PR with label, culprit notice, and reinstate issue, a
   );
   assert.deepEqual(writes[1].body, { labels: ["auto-revert"] });
 
-  const found = await findExistingRevertPr(call, REPO, { culpritSha: SHA_A, branch: `red-main-revert/${SHA_A.slice(0, 12)}` });
+  const found = await findExistingRevertPr(call, REPO, { culpritSha: SHA_A, branch, agentIdentity: LANES });
   assert.equal(found?.number, 700);
 
   writes.length = 0;
   const second = await openRevertPr({
     call,
     repo: REPO,
-    branch: `red-main-revert/${SHA_A.slice(0, 12)}`,
+    branch,
     culpritSha: SHA_A,
     culpritNumber: 101,
     title: "revert: fix(x): y",
     body: `## Summary\n\n${revertMarker(SHA_A)}\n\nRefs: #42`,
     runUrl: "https://example.test/runs/500",
     reinstateTitle: "Reinstate #101 after its red-main revert",
+    agentIdentity: LANES,
   });
   assert.equal(second.status, "existing");
   assert.equal(second.prNumber, 700);
-  assert.deepEqual(writes, []);
+  assert.deepEqual(writes, [], "fully reconciled existing PR triggers zero writes");
+
+  // Simulate a prior run that created the PR but failed before labeling, notifying, or opening the reinstate issue.
+  existingPrs[0].labels = [];
+  culpritComments.length = 0;
+  existingIssues.length = 0;
+  writes.length = 0;
+  const repaired = await openRevertPr({
+    call,
+    repo: REPO,
+    branch,
+    culpritSha: SHA_A,
+    culpritNumber: 101,
+    title: "revert: fix(x): y",
+    body: `## Summary\n\n${revertMarker(SHA_A)}\n\nRefs: #42`,
+    runUrl: "https://example.test/runs/500",
+    reinstateTitle: "Reinstate #101 after its red-main revert",
+    agentIdentity: LANES,
+  });
+  assert.equal(repaired.status, "existing");
+  assert.deepEqual(
+    writes.map((w) => `${w.method} ${w.path}`),
+    [
+      `POST /repos/${REPO}/issues/700/labels`,
+      `POST /repos/${REPO}/issues/101/comments`,
+      `POST /repos/${REPO}/issues`,
+    ],
+  );
 });
 
-test("armAutoMerge uses SHA-bound SQUASH enablePullRequestAutoMerge and never uses admin merge", async () => {
-  const seen = [];
-  const graphql = async (query, variables) => {
-    seen.push({ query, variables });
-    return { enablePullRequestAutoMerge: { pullRequest: { id: variables.pullRequestId, autoMergeRequest: { enabledAt: "2026-10-20T12:00:00Z" } } } };
+test("findExistingRevertPr ignores spoofed non-bot auto-revert PRs and only matches trusted branch or agentIdentity PRs", async () => {
+  const branch = `red-main-revert/${SHA_A.slice(0, 12)}`;
+  const spoofed = samplePr({
+    number: 999,
+    user: { login: "outside-contributor" },
+    head: { ref: "spoof-branch", sha: SHA_H },
+    body: `Spoof\n${revertMarker(SHA_A)}`,
+    pull_request: {},
+  });
+  const callSpoofed = async (method, path) => {
+    if (path.includes("/pulls?state=all&head=")) return [];
+    if (path.includes("labels=auto-revert")) return [spoofed];
+    throw new Error(`unexpected ${method} ${path}`);
   };
-  const armed = await armAutoMerge(graphql, { pullRequestId: "PR_700", expectedHeadOid: SHA_H });
-  assert.equal(armed.status, "armed");
-  assert.match(seen[0].query, /enablePullRequestAutoMerge/);
-  assert.match(seen[0].query, /mergeMethod: SQUASH/);
-  assert.doesNotMatch(seen[0].query, /admin/i);
-  assert.deepEqual(seen[0].variables, { pullRequestId: "PR_700", expectedHeadOid: SHA_H });
+  assert.equal(await findExistingRevertPr(callSpoofed, REPO, { culpritSha: SHA_A, branch, agentIdentity: LANES }), null);
 
-  await assert.rejects(armAutoMerge(graphql, { pullRequestId: "PR_700", expectedHeadOid: "not-a-sha" }), /40-hex/);
+  const botPr = samplePr({
+    number: 705,
+    user: { login: LANES },
+    head: { ref: "other-bot-branch", sha: SHA_H },
+    body: `Bot revert\n${revertMarker(SHA_A)}`,
+    pull_request: {},
+  });
+  const callTrusted = async (method, path) => {
+    if (path.includes("/pulls?state=all&head=")) return [];
+    if (path.includes("labels=auto-revert")) return [spoofed, botPr];
+    throw new Error(`unexpected ${method} ${path}`);
+  };
+  const matched = await findExistingRevertPr(callTrusted, REPO, { culpritSha: SHA_A, branch, agentIdentity: LANES });
+  assert.equal(matched?.number, 705);
 });
 
 test("escalateRevertFailure posts a structured escalation comment on the log issue", async () => {

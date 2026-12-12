@@ -247,7 +247,7 @@ export async function report(env, { call, sleep, clock, loadConfig, revertApplie
       revertsToday: countRevertsToday({ ownReverts, decided, since }),
       culpritDecided:
         decided.some((m) => m.match[3] === culprit.sha) ||
-        reverts.some((i) => i.pull_request && (i.body ?? "").includes(culpritTag)),
+        ownReverts.some((i) => (i.body ?? "").includes(culpritTag)),
       platformFault: canary ? `canary record #${canary.number} is open on a merge in the range` : null,
       revertApplies: revertApplies(culprit.sha),
     });
@@ -298,7 +298,7 @@ export async function report(env, { call, sleep, clock, loadConfig, revertApplie
           });
         }
       } catch (error) {
-        const message = String(error?.message ?? error);
+        const message = String(error.message ?? error);
         execution = { status: "failed", stage: "revert", error: message };
         await escalateRevertFailure({
           call,

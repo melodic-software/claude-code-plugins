@@ -7,6 +7,7 @@ import { pathToFileURL } from "node:url";
 import { rateLimitLatch } from "../../actions/log-api-budget/rate-guard.mjs";
 import { createGitHubApi } from "../lib/github-git-api.mjs";
 import { budgetedClient } from "../lib/github-rest.mjs";
+import { readRedMain } from "../lib/lane-config.mjs";
 import {
   extractRevertCulprit,
   renderCulpritNotification,
@@ -19,30 +20,6 @@ import {
 const SHA = /^[0-9a-f]{40}$/;
 const ALLOWED_MODES = new Set(["000000", "100644", "100755", "120000"]);
 const MAX_BLOB = 64 * 1024 * 1024;
-
-export const ENABLE_AUTO_MERGE_MUTATION = `
-  mutation($pullRequestId: ID!, $expectedHeadOid: GitObjectID!) {
-    enablePullRequestAutoMerge(input: { pullRequestId: $pullRequestId, mergeMethod: SQUASH, expectedHeadOid: $expectedHeadOid }) {
-      pullRequest {
-        id
-        autoMergeRequest {
-          enabledAt
-        }
-      }
-    }
-  }
-`.trim();
-
-export const ENQUEUE_PULL_REQUEST_MUTATION = `
-  mutation($pullRequestId: ID!, $expectedHeadOid: GitObjectID!) {
-    enqueuePullRequest(input: { pullRequestId: $pullRequestId, expectedHeadOid: $expectedHeadOid }) {
-      mergeQueueEntry {
-        id
-        position
-      }
-    }
-  }
-`.trim();
 
 const gitText = (repo, args) =>
   execFileSync("git", ["-C", repo, ...args], {
@@ -125,7 +102,7 @@ export async function pushRevertBranch({ branch, culpritSha, basePath, message, 
   try {
     existingSha = await gitApi.readBranch(branch);
   } catch (error) {
-    if (error?.status !== 404) throw error;
+    if (error.status !== 404) throw error;
   }
   if (existingSha) {
     const existingCommit = await gitApi.getCommit(existingSha);
@@ -145,13 +122,30 @@ export async function pushRevertBranch({ branch, culpritSha, basePath, message, 
   return { status: "pushed", branch, headSha, baseSha: computed.baseSha, revertTree: computed.revertTree };
 }
 
-export async function findExistingRevertPr(call, repo, { culpritSha, branch }) {
+export async function findExistingRevertPr(call, repo, { culpritSha, branch, agentIdentity = "" }) {
   const owner = String(repo).split("/")[0];
   const byBranch = (await call("GET", `/repos/${repo}/pulls?state=all&head=${encodeURIComponent(`${owner}:${branch}`)}&per_page=20`)) ?? [];
-  const branchMatch = byBranch.find((pr) => pr?.head?.ref === branch || extractRevertCulprit(pr?.body) === culpritSha);
+  const branchMatch = byBranch.find((pr) => pr?.head?.ref === branch);
   if (branchMatch) return branchMatch;
+  if (!agentIdentity) return null;
   const byLabel = (await call("GET", `/repos/${repo}/issues?state=all&labels=auto-revert&sort=created&direction=desc&per_page=100`)) ?? [];
-  return byLabel.find((i) => i.pull_request && extractRevertCulprit(i.body) === culpritSha) ?? null;
+  return (
+    byLabel.find(
+      (i) =>
+        i.pull_request &&
+        (i.user?.login ?? "").toLowerCase() === agentIdentity.toLowerCase() &&
+        extractRevertCulprit(i.body) === culpritSha,
+    ) ?? null
+  );
+}
+
+async function ensureLabels({ call, repo, prNumber, existingLabels = [], labels = [] }) {
+  if (labels.length === 0) return;
+  const present = new Set(existingLabels.map((l) => (typeof l === "string" ? l : l?.name)).filter(Boolean));
+  const missing = labels.filter((name) => !present.has(name));
+  if (missing.length > 0) {
+    await call("POST", `/repos/${repo}/issues/${prNumber}/labels`, { labels: missing });
+  }
 }
 
 async function notifyCulpritPr({ call, repo, culpritSha, culpritNumber, revertPrUrl, runUrl }) {
@@ -183,41 +177,24 @@ export async function openRevertPr({
   body,
   runUrl,
   reinstateTitle = "",
+  agentIdentity = "",
   labels = ["auto-revert"],
 }) {
-  const existing = await findExistingRevertPr(call, repo, { culpritSha, branch });
-  if (existing) {
-    return {
-      status: "existing",
-      prNumber: existing.number,
-      prUrl: existing.html_url,
-      state: existing.state,
-      nodeId: existing.node_id ?? null,
-      headSha: existing.head?.sha ?? null,
-    };
-  }
-  const pr = await call("POST", `/repos/${repo}/pulls`, { title, body, head: branch, base: "main", draft: false });
-  if (labels.length > 0) {
-    await call("POST", `/repos/${repo}/issues/${pr.number}/labels`, { labels });
-  }
+  const existing = await findExistingRevertPr(call, repo, { culpritSha, branch, agentIdentity });
+  const pr =
+    existing ??
+    (await call("POST", `/repos/${repo}/pulls`, { title, body, head: branch, base: "main", draft: false }));
+  await ensureLabels({ call, repo, prNumber: pr.number, existingLabels: existing ? (pr.labels ?? []) : [], labels });
   await notifyCulpritPr({ call, repo, culpritSha, culpritNumber, revertPrUrl: pr.html_url, runUrl });
   await ensureReinstateIssue({ call, repo, culpritSha, culpritNumber, revertPrUrl: pr.html_url, runUrl, reinstateTitle });
   return {
-    status: "opened",
+    status: existing ? "existing" : "opened",
     prNumber: pr.number,
     prUrl: pr.html_url,
+    state: pr.state ?? "open",
     nodeId: pr.node_id ?? null,
     headSha: pr.head?.sha ?? null,
   };
-}
-
-export async function armAutoMerge(graphql, { pullRequestId, expectedHeadOid }) {
-  const id = typeof pullRequestId === "string" ? pullRequestId.trim() : "";
-  if (!id) throw new Error("pullRequestId must be a non-empty string");
-  if (!SHA.test(expectedHeadOid ?? "")) throw new Error("expectedHeadOid must be a 40-hex commit SHA");
-  const data = await graphql(ENABLE_AUTO_MERGE_MUTATION, { pullRequestId: id, expectedHeadOid });
-  const enabledAt = data?.enablePullRequestAutoMerge?.pullRequest?.autoMergeRequest?.enabledAt ?? null;
-  return { status: "armed", enabledAt };
 }
 
 export async function escalateRevertFailure({ call, repo, logNumber, culprit, revert, run, stage, error }) {
@@ -274,6 +251,7 @@ async function runPublish(env) {
     { ...env, GITHUB_TOKEN: env.GH_TOKEN || env.GITHUB_TOKEN },
     { budget: Number(env.CALL_BUDGET ?? 50), pace: () => delay(300) },
   );
+  const { agentIdentity } = readRedMain(env.BASE_PATH || ".base");
   const culpritNumber = Number(env.CULPRIT_NUMBER) || null;
   const body = env.REVERT_BODY_FILE
     ? readFileSync(env.REVERT_BODY_FILE, "utf8")
@@ -295,6 +273,7 @@ async function runPublish(env) {
     body,
     runUrl: env.RUN_URL,
     reinstateTitle: env.REINSTATE_TITLE || "",
+    agentIdentity,
   });
   emitOutput(env, { "pr-status": result.status, "pr-number": result.prNumber, "pr-url": result.prUrl });
   console.log(`red-main revert publish: ${result.status} #${result.prNumber} (${result.prUrl})`);
@@ -325,7 +304,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   Promise.resolve()
     .then(() => fn(process.env))
     .catch((error) => {
-      const msg = String(error?.message ?? error).replace(/[\r\n]+/g, " ");
+      const msg = String(error.message ?? error).replace(/[\r\n]+/g, " ");
       console.log(`::error::${msg}`);
       process.exitCode = 1;
     });

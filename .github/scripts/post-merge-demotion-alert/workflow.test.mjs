@@ -329,17 +329,18 @@ test("split red-main revert jobs hold only contents:read and id-token:write, min
   assert.deepEqual(permsOf(escalateJob), { contents: "read", issues: "write" });
 
   assert.match(pushJob, /needs\.report-red-main\.outputs\.should-revert == 'true'/);
-  assert.match(pushJob, /\n {10}lane: post-merge-file-demotion-issues\n {10}activity: push-red-main-revert\n/);
+  assert.match(pushJob, /lane: post-merge-file-demotion-issues,\s*activity: push-red-main-revert\b/);
   assert.match(pushJob, /run: node \.base\/\.github\/scripts\/post-merge-demotion-alert\/revert\.mjs push\n/);
   assert.match(pushJob, /revoke-lane-token\.sh/);
 
   assert.match(openJob, /needs\.report-red-main\.outputs\.should-revert == 'true'/);
   assert.match(openJob, /needs\.push-red-main-revert\.result == 'success'/);
-  assert.match(openJob, /\n {10}lane: post-merge-file-demotion-issues\n {10}activity: open-red-main-revert-pr\n/);
+  assert.match(openJob, /lane: post-merge-file-demotion-issues,\s*activity: open-red-main-revert-pr\b/);
   assert.match(openJob, /run: node \.base\/\.github\/scripts\/post-merge-demotion-alert\/revert\.mjs publish\n/);
   assert.match(openJob, /revoke-lane-token\.sh/);
 
   assert.match(escalateJob, /needs\.push-red-main-revert\.result == 'failure' \|\| needs\.open-red-main-revert-pr\.result == 'failure'/);
+  assert.match(escalateJob, /needs\.push-red-main-revert\.outputs\.skip-reason != '' \|\| needs\.open-red-main-revert-pr\.outputs\.skip-reason != ''/);
   assert.match(escalateJob, /run: node \.base\/\.github\/scripts\/post-merge-demotion-alert\/revert\.mjs escalate\n/);
   assert.doesNotMatch(escalateJob, /id-token|request-lane-token|setup-maintenance-write|secrets\./);
 

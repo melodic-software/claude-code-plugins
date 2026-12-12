@@ -465,7 +465,7 @@ wip:
   pause-from: "2026-10-22T00:00:00Z"
 
 red-main:
-  dry-run: true
+  dry-run: false
   daily-cap: 3
   max-culprit-age-hours: 24
   confirm-wait-minutes: 55

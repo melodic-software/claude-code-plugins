@@ -528,17 +528,27 @@ test("revertsToday deduplicates a culprit present in both ownReverts and log dec
   assert.equal(decisionOf(result.body), "auto-revert", "two deduplicated reverts stay under daily-cap 3");
 });
 
-test("an existing auto-revert PR carrying the culprit marker prevents duplicate revert PR creation", async () => {
-  const w = world({
+test("an existing bot auto-revert PR carrying the culprit marker prevents duplicate revert PR creation, while a spoofed non-bot PR does not", async () => {
+  const spoofed = world({
     merges: [{ sha: HEAD, number: 101, by: LANES }],
     issues: [LOG],
     autoReverts: [
       { number: 305, pull_request: {}, user: { login: "someone-else" }, created_at: "2026-10-20T10:00:00Z", body: `PR\n${revertMarker(HEAD)}` },
     ],
   });
-  const result = await run(ENV, w, { loadConfig: () => ({ redMain: { "dry-run": false }, agentIdentity: LANES }) });
-  assert.equal(decisionOf(result.body), "fix-forward");
-  assert.equal(result.revertPlan, null);
+  const spoofedResult = await run(ENV, spoofed, { loadConfig: () => ({ redMain: { "dry-run": false }, agentIdentity: LANES }) });
+  assert.equal(decisionOf(spoofedResult.body), "auto-revert");
+
+  const botOwned = world({
+    merges: [{ sha: HEAD, number: 101, by: LANES }],
+    issues: [LOG],
+    autoReverts: [
+      { number: 306, pull_request: {}, user: { login: LANES }, created_at: "2026-10-20T10:00:00Z", body: `PR\n${revertMarker(HEAD)}` },
+    ],
+  });
+  const botResult = await run(ENV, botOwned, { loadConfig: () => ({ redMain: { "dry-run": false }, agentIdentity: LANES }) });
+  assert.equal(decisionOf(botResult.body), "fix-forward");
+  assert.equal(botResult.revertPlan, null);
 });
 
 test("rollback failure falls back to escalation comment on the log issue", async () => {
