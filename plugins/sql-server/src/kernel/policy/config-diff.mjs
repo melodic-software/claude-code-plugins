@@ -6,6 +6,7 @@ import {
   SCRIPT_MAX_BYTES,
   SCRIPT_TOTAL_MS,
   effectiveSettings,
+  writeSettings,
 } from '../config/defaults.mjs';
 import { mergeDefaults, tierDefaultReaches } from '../config/merge.mjs';
 import { compileAllowList, isPattern } from './patterns.mjs';
@@ -75,6 +76,21 @@ function fed({ previous, next, segments }, key) {
 const limit = (key) => (_before, _after, context) => {
   const rises = fed(context, key).some((name) => ceiling(effectiveLimits(context.next, name)[key]) > ceiling(effectiveLimits(context.previous, name)[key]));
   return rises ? [WIDENING, 'limit-raised'] : [NARROWING, 'limit-lowered'];
+};
+
+/**
+ * A write limit is a ceiling, judged like limit on the write limits each reached environment
+ * gets: write.limits over its read limits, the server's defaults filling the rest.
+ *
+ * @returns {DirectionRule}
+ */
+const writeLimit = (key) => (_before, _after, context) => {
+  const { segments } = context;
+  const shared = sharedEnvironments(context);
+  const reached = segments[0] === 'environments' ? shared.filter((name) => name === segments[1]) : shared;
+  const of = (config, name) => writeSettings(merged(config, name)).limits[key];
+  const rises = reached.some((name) => ceiling(of(context.next, name)) > ceiling(of(context.previous, name)));
+  return rises ? [WIDENING, 'write-limit-raised'] : [NARROWING, 'write-limit-lowered'];
 };
 
 const resolvedDefault = (entry) => entry.defaultDatabase ?? (isPattern(entry.databases[0]) ? undefined : entry.databases[0]);
@@ -280,6 +296,8 @@ const breakerRows = (prefix) => blockRows(prefix, ['enabled', 'failureThreshold'
 const tierRows = (prefix) => ({
   [`${prefix}/write/maxRows`]: inherited(maxRows),
   [`${prefix}/write/confirmAbove`]: inherited(confirmAbove),
+  [`${prefix}/write/limits`]: LEAVES,
+  ...Object.fromEntries(['requestTimeoutMs', 'lockTimeoutMs', 'wallClockMs'].map((key) => [`${prefix}/write/limits/${key}`, writeLimit(key)])),
   [`${prefix}/acceptedClients`]: inherited(acceptedClients),
   [`${prefix}/audit`]: LEAVES,
   [`${prefix}/audit/keepText`]: inherited(keepText),
@@ -296,6 +314,7 @@ const tierRows = (prefix) => ({
 /** Widening rules a pointer may still apply alone: judged per environment, one held key can be what raises an environment. */
 const TRIED_ALONE = new Set([
   'limit-raised',
+  'write-limit-raised',
   'max-rows-raised',
   'confirm-above-raised',
   'accepted-clients-added',

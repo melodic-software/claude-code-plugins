@@ -24,7 +24,8 @@ import { ConfigError } from './model.mjs';
  *   What the config sets; the server's defaults fill the rest at use.
  * @property {{ maxRetries?: number, baseDelayMs?: number, maxDelayMs?: number }} [retry]
  * @property {{ enabled?: boolean, failureThreshold?: number, breakMs?: number, maxBreakMs?: number }} [breaker]
- * @property {{ auth: object, mode?: string, maxRows?: number, confirmAbove?: number, previewTokenLifetimeMs?: number }} [write]
+ * @property {{ auth: object, mode?: string, maxRows?: number, confirmAbove?: number, previewTokenLifetimeMs?: number,
+ *   limits?: { requestTimeoutMs?: number, lockTimeoutMs?: number, wallClockMs?: number } }} [write]
  *   Present only when bound with --write.
  * @property {readonly string[]} [allowedProjectRoots] The roots a session's project directory must lie inside: the
  *   environment's own list, else the top-level one; absent when neither is set.
@@ -90,12 +91,13 @@ export function bindRegistration(config, environment, { write = false } = {}) {
 
 const deepFrozen = ({ limits, ...rest }) => Object.freeze({ ...rest, ...(limits === undefined ? {} : { limits: Object.freeze({ ...limits }) }) });
 
-const boundWrite = ({ auth, mode, maxRows, confirmAbove, previewTokenLifetimeMs }) => ({
+const boundWrite = ({ auth, mode, maxRows, confirmAbove, previewTokenLifetimeMs, limits }) => ({
   auth,
   mode,
   maxRows,
   ...(confirmAbove === undefined ? {} : { confirmAbove }),
   ...(previewTokenLifetimeMs === undefined ? {} : { previewTokenLifetimeMs }),
+  ...(limits === undefined ? {} : { limits: Object.freeze({ ...limits }) }),
 });
 
 /**

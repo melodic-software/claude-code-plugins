@@ -106,7 +106,7 @@ config reload included; only a valid `--no-approval` changes the `_meta` of `wri
 
 | Tool | Arguments | Returns |
 | --- | --- | --- |
-| `describe_environments` | none | Each allowed environment's database names and patterns, default database, read mode, `local`, whether reads go through the reject list, write and script modes, and the limits in force; the `fingerprint` of the config in force; and `serverCopy` when the server copy it runs differs from the installed plugin |
+| `describe_environments` | none | Each allowed environment's database names and patterns, default database, read mode, `local`, whether reads go through the reject list, write and script modes, and the limits in force, with the write limits under `write.limits` when the environment takes writes; the `fingerprint` of the config in force; and `serverCopy` when the server copy it runs differs from the installed plugin |
 | `query` | `sql` (one `SELECT`, optionally led by `WITH`), `environment`, `database` | The rows |
 | `list_databases` | `environment` | `databases`: the names on the environment's server its allow-list admits, sorted; `complete`, false with a `reason` when the server may hold more: the row cap stopped the list; off Azure SQL Database, the login holds none of `ALTER ANY DATABASE`, `VIEW ANY DATABASE` or `CREATE DATABASE` in `master`; on Azure SQL Database, where it reads `master`, the login cannot sign in to `master`. A list read from `master` on Azure SQL Database counts as complete: there `sys.databases` holds every database on the server ([Remarks](https://learn.microsoft.com/en-us/sql/relational-databases/system-catalog-views/sys-databases-transact-sql#remarks)), and the `public` role's default `VIEW ANY DATABASE` shows them to every login ([Permissions](https://learn.microsoft.com/en-us/sql/relational-databases/system-catalog-views/sys-databases-transact-sql#permissions)). The plugin does not check that permission there, so a login without it, or an offline database a low-privileged login cannot see, still reads as complete. It runs in the default database, so an environment without one refuses it |
 | `list_objects` | `environment`, `database`, `schema`, `schemas` (1 to 50 names, plus `schema` when given; duplicates dropped) | Schemas, tables and views, in the named schemas when either is given |
@@ -597,7 +597,8 @@ Each call has one time budget, `limits.wallClockMs` (left out, `requestTimeoutMs
 connection, resolving its credentials, the connect and the request. The request's own timer is the
 smaller of `requestTimeoutMs` and the budget left, and cancels the running request when it fires.
 A call that outruns its budget fails with `busy` (still waiting for a connection) or `timeout`,
-naming the phase.
+naming the phase. A `write` takes `requestTimeoutMs`, `lockTimeoutMs` and `wallClockMs` from
+`write.limits` where it sets them.
 The row cap counts rows as they stream: the first row past `rowCap` cancels the request, and the
 call returns the rows it kept with `truncated: true` and `truncatedBy: "rows"`. A `query` result
 is also bounded in size: the row that would take its JSON text past `limits.maxResultChars`
@@ -763,7 +764,7 @@ is 5000 or half of `requestTimeoutMs`, whichever is smaller), `rowCap`,
 `maxQueue`, `maxInFlight` and `maxResultChars`. `defaults` takes the same limits, at its top level or under
 `limits`, plus `readMode`, `read`, `connection`, `retry` and `breaker`; an environment's own value
 wins. `defaults` also takes the write and script settings an environment would otherwise repeat:
-`write.maxRows`, `write.confirmAbove`, `acceptedClients` and `audit.keepText` reach each
+`write.maxRows`, `write.confirmAbove`, `write.limits`, `acceptedClients` and `audit.keepText` reach each
 environment that has its own `write` block, and `scripts.maxBytes`, `scripts.limits` and
 `audit.scripts.keepText` each one that has its own `scripts` block. No default turns a tier on:
 `defaults` refuses `write.mode`, `write.auth`, `write.previewTokenLifetimeMs` and `scripts.mode`,
@@ -814,6 +815,7 @@ The rest of an environment's keys are optional:
 | `write.maxRows` | The most rows one write may expect to affect: a `write` whose `expectedRows` is larger is refused before connecting. At most `expectedRows`'s own ceiling. |
 | `write.confirmAbove` | A `write` expecting more rows than this needs a `previewToken` from `preview_write`. |
 | `write.previewTokenLifetimeMs` | How long a preview token stays good (default `PREVIEW_TOKEN_LIFETIME_MS`). |
+| `write.limits` | `requestTimeoutMs`, `lockTimeoutMs` and `wallClockMs` for each `write`, which runs as the write principal; `preview_write` is a read and keeps the read limits. Each left out takes the environment's read limit, and the same rules hold across them as under `limits`. |
 | `acceptedClients` | The client names a `write` is taken from, as each client reports its own name: a heuristic, never a control. |
 | `audit.keepText` | `true` keeps each write's statement text in its audit line beside the digest; the text can hold row values. Off by default. |
 | `allowedProjectRoots` | This environment's project fence; it replaces the top-level list for this environment (see [Project fence](#project-fence)). |

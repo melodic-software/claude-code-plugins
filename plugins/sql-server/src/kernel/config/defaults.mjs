@@ -53,6 +53,14 @@ export function scriptSettings(binding) {
 }
 
 /**
+ * The per-call settings of a bound environment's write tier: write.limits over its read limits,
+ * the server defaults filling the rest, so an unset write limit is the read one.
+ *
+ * @param {import('./registration.mjs').BoundEnvironment} binding
+ */
+export const writeSettings = (binding) => effectiveSettings({ ...binding, limits: { ...binding.limits, ...binding.write?.limits } });
+
+/**
  * Every per-call setting of a bound environment, its own values over the server defaults.
  * Filled at use, never written into the binding.
  *
