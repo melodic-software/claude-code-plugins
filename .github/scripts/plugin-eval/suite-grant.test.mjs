@@ -1,4 +1,4 @@
-// test-scope: plugins/evals/skills/validate/scripts/validate-cases.py
+// test-scope: plugins/evals/skills/validate/scripts/validate-cases.py plugins/evals/scripts/case_covers.py
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

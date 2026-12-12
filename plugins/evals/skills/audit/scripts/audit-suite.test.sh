@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/evals/scripts/case_skills.py plugins/evals/skills/validate/scripts/validate-cases.py plugins/evals/evals/* plugins/evals/.claude-plugin/plugin.json
+# test-scope: plugins/evals/scripts/case_skills.py plugins/evals/skills/validate/scripts/validate-cases.py plugins/evals/evals/* plugins/evals/.claude-plugin/plugin.json plugins/evals/scripts/case_covers.py
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

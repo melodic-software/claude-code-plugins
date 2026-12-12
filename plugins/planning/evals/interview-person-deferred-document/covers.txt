@@ -1,0 +1,7 @@
+skills/interview/SKILL.md#Gates
+skills/interview/SKILL.md#Action Router
+skills/interview/SKILL.md#Step 5. Hand off
+skills/interview/SKILL.md#Next
+skills/interview/SKILL.md#Spoke paths
+skills/interview/context/handoff.md
+skills/interview/context/composition.md

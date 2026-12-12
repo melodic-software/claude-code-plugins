@@ -1,0 +1,9 @@
+skills/plan/SKILL.md#Action Router
+skills/plan/SKILL.md#Gates
+skills/plan/SKILL.md#Plan Review Mode
+skills/plan/SKILL.md#Step 4.7: Outcome gate (before Step 5. Verify the PLAN, not a recap)
+skills/plan/context/review-mode.md
+skills/plan/context/plan-template.md#Criterion ids (traced to phases)
+skills/plan/context/create.md#Step 3: Plan Stress-Test
+skills/plan/context/plan-reviewer.md
+skills/plan/SKILL.md#Steps 1 to 4.6: the create route

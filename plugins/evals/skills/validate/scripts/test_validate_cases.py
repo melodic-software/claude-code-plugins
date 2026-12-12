@@ -2,6 +2,7 @@
 # test-scope: plugins/evals/skills/*/SKILL.md
 # test-scope: plugins/evals/evals/*
 # test-scope: plugins/evals/scripts/case_skills.py
+# test-scope: plugins/evals/scripts/case_covers.py
 """Fixture suite for validate-cases.py.
 
 Every fixture is built in a temporary directory from the inline strings here, so
@@ -2184,6 +2185,85 @@ def load_validator():
 
 
 VALIDATOR = load_validator()
+
+
+class CoversFile(unittest.TestCase):
+    """covers.txt entries resolve against plugins/demo: skill `real` with a section."""
+
+    def setUp(self) -> None:
+        self.root = Path(tempfile.mkdtemp(prefix="validate-covers-"))
+        self.addCleanup(shutil.rmtree, self.root, True)
+        self.eval_dir = self.root / "plugins" / "demo" / "evals"
+        skill = self.root / "plugins" / "demo" / "skills" / "real"
+        (skill / "context").mkdir(parents=True)
+        (skill / "SKILL.md").write_text(
+            "---\nname: real\n---\n\n# Real\n\n## Step 1. Ask\n\nAsk.\n\n"
+            "```md\n## Fenced\n```\n",
+            encoding="utf-8",
+        )
+        (skill / "context" / "spoke.md").write_text("# Spoke\n", encoding="utf-8")
+        self.case_dir = self.eval_dir / "refs"
+        self.case_dir.mkdir(parents=True)
+        (self.case_dir / "case.yaml").write_text(
+            'schema_version: "1.1"\nname: refs\nexecution:\n  prompt: "/demo:real go"\n'
+            "graders:\n  - name: says-done\n    type: regex\n    pattern: done\n",
+            encoding="utf-8",
+        )
+
+    def covers(self, text: str) -> "subprocess.CompletedProcess[str]":
+        (self.case_dir / "covers.txt").write_text(text, encoding="utf-8")
+        return subprocess.run(
+            [sys.executable, str(SCRIPT), str(self.eval_dir)],
+            capture_output=True,
+            text=True,
+            env={"PATH": ""},
+            check=False,
+        )
+
+    def expect_fail(
+        self, result: "subprocess.CompletedProcess[str]", *lines: str
+    ) -> None:
+        self.assertEqual(1, result.returncode, result.stdout + result.stderr)
+        for line in lines:
+            self.assertIn(line, result.stdout)
+
+    def test_entries_that_resolve_pass(self) -> None:
+        result = self.covers(
+            "# what this case guards\n\nskills/real/SKILL.md#Step 1. Ask\n"
+            "skills/real/context/spoke.md\n"
+        )
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertNotIn("covers.txt", result.stdout)
+
+    def test_a_missing_file_fails(self) -> None:
+        self.expect_fail(
+            self.covers("skills/real/context/gone.md\n"),
+            'FAIL refs/covers.txt: "skills/real/context/gone.md" names no file: '
+            "plugins/demo/skills/real/context/gone.md does not exist",
+        )
+
+    def test_a_missing_or_fenced_heading_fails(self) -> None:
+        self.expect_fail(
+            self.covers(
+                "skills/real/SKILL.md#Step 2. Answer\nskills/real/SKILL.md#Fenced\n"
+            ),
+            'FAIL refs/covers.txt: "skills/real/SKILL.md#Step 2. Answer" names no '
+            "heading of plugins/demo/skills/real/SKILL.md",
+            'FAIL refs/covers.txt: "skills/real/SKILL.md#Fenced" names no heading',
+        )
+
+    def test_a_path_outside_a_skill_fails(self) -> None:
+        self.expect_fail(
+            self.covers("reference/shared.md\n"),
+            "FAIL refs/covers.txt: line 1: 'reference/shared.md' is not a "
+            "plugin-relative path under skills/<skill>/",
+        )
+
+    def test_an_empty_list_fails(self) -> None:
+        self.expect_fail(
+            self.covers("# nothing yet\n"),
+            "FAIL refs/covers.txt: no entry; delete the file to cover everything",
+        )
 
 
 class BlockScalars(unittest.TestCase):

@@ -95,6 +95,10 @@ testing a skill or agent that no longer exists:
 The name checks resolve `plugins/` as the nearest directory named `plugins` above the suite, and
 are off for a suite with none. The path check always runs.
 
+A case's `covers.txt` that does not parse or is empty is a FAIL too, and so, under those name
+checks, is an entry naming no file under `plugins/<plugin>/skills/` or no heading of that file
+([section covers](../plugin-eval/reference/select.md#section-covers)).
+
 **WARN is an authoring mistake the suite loads with** and then scores badly on: `target: files`
 (which reads the list of paths created, not their contents), an inline `(?i)` the grader's regex
 engine does not honor, a case whose graders are all judges (the two paid types, with no

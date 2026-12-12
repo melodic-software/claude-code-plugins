@@ -1,0 +1,11 @@
+skills/interview/SKILL.md#Step 2. Drive the rounds of ready questions
+skills/interview/context/replies.md
+skills/interview/context/loop.md#Write at ask-time, not at answer-time
+skills/interview/context/loop.md#Drift check: a reply that does not answer is not an answer
+skills/interview/context/loop.md#Dialogue + recommendation revision
+skills/interview/context/question-shape.md#Recommended answers
+skills/interview/SKILL.md#Step 1. Survey before you ask
+skills/interview/context/lane-terminal.md
+skills/interview/context/question-shape.md#The shape
+skills/interview/SKILL.md#Spoke paths
+skills/interview/SKILL.md#Action Router
