@@ -136,8 +136,9 @@ while IFS= read -r -d '' line; do
   [[ "$ct" =~ ^[0-9]+$ ]] || die "unreadable ctime for $rel"
   ((ct >= birth)) || continue
   [[ -z "${carried[$rel]+x}" && "$rel" != .claude/settings.local.json ]] || continue
-  if [[ -f "$main_root/$rel" && ! -L "$wt/$rel" ]] && cmp -s -- "$main_root/$rel" "$wt/$rel"; then
-    continue
+  if [[ -f "$main_root/$rel" && ! -L "$wt/$rel" ]]; then
+    [[ "$main_root/$rel" -ef "$wt/$rel" && -r "$main_root/$rel" && -r "$wt/$rel" ]] && continue
+    cmp -s -- "$main_root/$rel" "$wt/$rel" && continue
   fi
   printf '%s\n' "$rel"
   held=1
