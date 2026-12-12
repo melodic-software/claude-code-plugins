@@ -170,6 +170,7 @@ import re
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 
 MIN_PYTHON = (3, 8)
 
@@ -193,8 +194,7 @@ def _load_case_skills(path=CASE_SKILLS_PY, name="evals_case_skills"):
 
 case_skills = _load_case_skills()
 case_covers = _load_case_skills(
-    os.path.join(os.path.dirname(CASE_SKILLS_PY), "case_covers.py"),
-    "evals_case_covers",
+    str(Path(CASE_SKILLS_PY).with_name("case_covers.py")), "evals_case_covers"
 )
 REFERENCE_KINDS = case_skills.REFERENCE_KINDS
 
@@ -1212,11 +1212,11 @@ def check_covers(case_dir, eval_dir, root, case, findings):
         return
     if entries is None or root is None:
         return
-    plugin = os.path.relpath(eval_dir, root).split(os.sep)[0]
-    plugin_dir = os.path.join(root, plugin)
+    plugin = Path(eval_dir).resolve().relative_to(Path(root).resolve()).parts[0]
+    plugin_dir = Path(root) / plugin
     for path, heading in entries:
-        target = os.path.join(plugin_dir, *path.split("/"))
-        if not os.path.isfile(target):
+        target = plugin_dir.joinpath(*path.split("/"))
+        if not target.is_file():
             findings.append(
                 Finding(
                     "FAIL",
@@ -1230,7 +1230,7 @@ def check_covers(case_dir, eval_dir, root, case, findings):
         if heading is None:
             continue
         try:
-            names = case_covers.headings(read_text(target))
+            names = case_covers.headings(read_text(str(target)))
         except OSError:
             names = frozenset()
         if heading not in names:

@@ -13,6 +13,7 @@ import os
 import re
 import subprocess
 import sys
+from pathlib import Path
 
 MIN_PYTHON = (3, 8)
 
@@ -79,9 +80,7 @@ no_run_text = _load_module("evals_no_run_text", os.path.join(HERE, "no_run_text.
 suite_refs = _load_module("evals_suite_refs", os.path.join(HERE, "suite_refs.py"))
 case_covers = _load_module(
     "evals_case_covers",
-    os.path.normpath(
-        os.path.join(HERE, os.pardir, os.pardir, os.pardir, "scripts", "case_covers.py")
-    ),
+    str(Path(HERE).resolve().parents[2] / "scripts" / "case_covers.py"),
 )
 DIRNAME_INNER_RE = suite_refs.DIRNAME_INNER_RE
 HIDDEN_SCRIPT_EXTS = suite_refs.HIDDEN_SCRIPT_EXTS

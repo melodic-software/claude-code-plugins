@@ -29,6 +29,7 @@ import re
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 
 MIN_PYTHON = (3, 8)
 DEFAULT_RUNS = 3
@@ -46,7 +47,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 CASE_SKILLS_PY = os.path.normpath(
     os.path.join(HERE, os.pardir, os.pardir, os.pardir, "scripts", "case_skills.py")
 )
-CASE_COVERS_PY = os.path.join(os.path.dirname(CASE_SKILLS_PY), "case_covers.py")
+CASE_COVERS_PY = str(Path(CASE_SKILLS_PY).with_name("case_covers.py"))
 VALIDATE_CASES_PY = os.path.normpath(
     os.path.join(HERE, os.pardir, os.pardir, "validate", "scripts", "validate-cases.py")
 )

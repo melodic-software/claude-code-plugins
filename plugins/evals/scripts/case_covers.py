@@ -15,8 +15,8 @@ of; a case with no `covers.txt` covers everything, as does any cut outside those
 Python 3.8+, standard library only.
 """
 
-import os
 import re
+from pathlib import Path
 from typing import FrozenSet, List, Mapping, Optional, Sequence, Set, Tuple
 
 MIN_PYTHON = (3, 8)
@@ -67,11 +67,10 @@ def parse_covers(text: str) -> List[Entry]:
 
 def read_covers(case_dir: str) -> Optional[List[Entry]]:
     """The case's entries, or None when it has no covers.txt. Raises ValueError or OSError."""
-    path = os.path.join(case_dir, COVERS_FILE)
-    if not os.path.isfile(path):
+    path = Path(case_dir) / COVERS_FILE
+    if not path.is_file():
         return None
-    with open(path, "r", encoding="utf-8") as handle:
-        return parse_covers(handle.read())
+    return parse_covers(path.read_text(encoding="utf-8"))
 
 
 def _heading_text(raw: str) -> str:
