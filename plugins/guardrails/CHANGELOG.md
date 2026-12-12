@@ -3,6 +3,12 @@
 All notable changes to the `guardrails` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [6.5.7] - 2026-12-12
+
+### Fixed
+
+- `merge-guard` lets an unparsable PowerShell command through when it names no `gh`, `github`, network cmdlet (`Invoke-RestMethod`, `Invoke-WebRequest`, `irm`, `iwr`, `curl`), splat or dynamic call target, so a command that names merge only in other text, such as an Excel file path, runs. An unparsable command that names any of them, including `& gh`, a quoted `gh` and `& gh @args`, is still refused.
+
 ## [6.5.6] - 2026-12-10
 
 ### Changed
