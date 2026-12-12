@@ -320,6 +320,19 @@ jobs:
     concurrency:
       group: red-main-report
       cancel-in-progress: false
+    outputs:
+      tip: ${{ steps.tip.outputs.sha }}
+      should-revert: ${{ steps.report.outputs.should-revert }}
+      log-number: ${{ steps.report.outputs.log-number }}
+      record-number: ${{ steps.report.outputs.record-number }}
+      culprit-sha: ${{ steps.report.outputs.culprit-sha }}
+      culprit-number: ${{ steps.report.outputs.culprit-number }}
+      revert-branch: ${{ steps.report.outputs.revert-branch }}
+      revert-title: ${{ steps.report.outputs.revert-title }}
+      reinstate-title: ${{ steps.report.outputs.reinstate-title }}
+      failing-checks: ${{ steps.report.outputs.failing-checks }}
+      run-attempt: ${{ steps.report.outputs.run-attempt }}
+      verdict-reason: ${{ steps.report.outputs.verdict-reason }}
     steps:
       - name: Resolve main's tip
         id: tip
@@ -348,6 +361,7 @@ jobs:
           stop-notice: "the lanes kill switch stops this report (reason {reason}); nothing read or written"
 
       - name: Report the culprit and the revert it would open
+        id: report
         if: steps.kill.outputs.proceed == 'true'
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -361,6 +375,196 @@ jobs:
           RUN_WORKFLOW_ID: ${{ needs.file-demotion-issue.outputs.workflow-id }}
           RUN_CREATED: ${{ needs.file-demotion-issue.outputs.created }}
         run: node .base/.github/scripts/post-merge-demotion-alert/report.mjs
+
+      - name: Log the API budget at the end
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        with:
+          tokens: github-token
+
+  push-red-main-revert:
+    name: Push Red-Main Revert Branch
+    needs: [file-demotion-issue, report-red-main]
+    if: ${{ !cancelled() && needs.report-red-main.outputs.should-revert == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    concurrency:
+      group: red-main-revert-push-${{ needs.report-red-main.outputs.culprit-sha }}
+      cancel-in-progress: false
+    outputs:
+      head-sha: ${{ steps.push.outputs.head-sha }}
+      push-status: ${{ steps.push.outputs.push-status }}
+      skip-reason: ${{ steps.prepare.outputs.skip-reason }}
+    steps:
+      - name: Check out the default branch tip
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.report-red-main.outputs.tip }}
+          path: .base
+          fetch-depth: 0
+          persist-credentials: false
+          set-safe-directory: false
+
+      - name: Setup the revert branch push
+        id: prepare
+        uses: ./.base/.github/actions/setup-maintenance-write # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        with:
+          lane: post-merge-file-demotion-issues
+          activity: push-red-main-revert
+          kill-switch-value: ${{ vars.FACTORY_LANES_ENABLED }}
+          kill-switch-repo-value: ${{ vars.FACTORY_LANES_REPO_ENABLED }}
+          broker-url: ${{ vars.LANES_BROKER_URL }}
+          broker-audience: ${{ vars.LANES_BROKER_AUDIENCE }}
+
+      - name: Push the signed revert branch
+        id: push
+        if: steps.prepare.outputs.token != ''
+        env:
+          GH_TOKEN: ${{ steps.prepare.outputs.token }}
+          API_BUDGET_TOKEN: lanes-app
+          REPOSITORY: ${{ github.repository }}
+          BASE_PATH: .base
+          CULPRIT_SHA: ${{ needs.report-red-main.outputs.culprit-sha }}
+          REVERT_BRANCH: ${{ needs.report-red-main.outputs.revert-branch }}
+          REVERT_TITLE: ${{ needs.report-red-main.outputs.revert-title }}
+          RUN_URL: ${{ needs.file-demotion-issue.outputs.url }}
+          FAILING_CHECKS: ${{ needs.report-red-main.outputs.failing-checks }}
+        run: node .base/.github/scripts/post-merge-demotion-alert/revert.mjs push
+
+      - name: Revoke the lane token
+        if: always() && steps.prepare.outputs.token != ''
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ steps.prepare.outputs.token }}
+        run: bash .base/.github/scripts/lib/revoke-lane-token.sh
+
+      - name: Log the API budget at the end
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        with:
+          tokens: lanes-app github-token
+
+  open-red-main-revert-pr:
+    name: Open Red-Main Revert Pull Request
+    needs: [file-demotion-issue, report-red-main, push-red-main-revert]
+    if: >-
+      ${{ !cancelled() && needs.report-red-main.outputs.should-revert == 'true'
+      && needs.push-red-main-revert.result == 'success'
+      && needs.push-red-main-revert.outputs.skip-reason == ''
+      && needs.push-red-main-revert.outputs.head-sha != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    concurrency:
+      group: red-main-revert-publish-${{ needs.report-red-main.outputs.culprit-sha }}
+      cancel-in-progress: false
+    steps:
+      - name: Check out the default branch tip
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.report-red-main.outputs.tip }}
+          path: .base
+          persist-credentials: false
+          set-safe-directory: false
+
+      - name: Setup the revert pull request publish
+        id: prepare
+        uses: ./.base/.github/actions/setup-maintenance-write # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        with:
+          lane: post-merge-file-demotion-issues
+          activity: open-red-main-revert-pr
+          kill-switch-value: ${{ vars.FACTORY_LANES_ENABLED }}
+          kill-switch-repo-value: ${{ vars.FACTORY_LANES_REPO_ENABLED }}
+          broker-url: ${{ vars.LANES_BROKER_URL }}
+          broker-audience: ${{ vars.LANES_BROKER_AUDIENCE }}
+
+      - name: Open the revert pull request
+        id: publish
+        if: steps.prepare.outputs.token != ''
+        env:
+          GH_TOKEN: ${{ steps.prepare.outputs.token }}
+          API_BUDGET_TOKEN: lanes-app
+          REPOSITORY: ${{ github.repository }}
+          REVERT_BRANCH: ${{ needs.report-red-main.outputs.revert-branch }}
+          CULPRIT_SHA: ${{ needs.report-red-main.outputs.culprit-sha }}
+          CULPRIT_NUMBER: ${{ needs.report-red-main.outputs.culprit-number }}
+          REVERT_TITLE: ${{ needs.report-red-main.outputs.revert-title }}
+          REINSTATE_TITLE: ${{ needs.report-red-main.outputs.reinstate-title }}
+          FAILING_CHECKS: ${{ needs.report-red-main.outputs.failing-checks }}
+          RUN_ID: ${{ needs.file-demotion-issue.outputs.id }}
+          RUN_ATTEMPT: ${{ needs.report-red-main.outputs.run-attempt }}
+          RUN_URL: ${{ needs.file-demotion-issue.outputs.url }}
+          VERDICT_REASON: ${{ needs.report-red-main.outputs.verdict-reason }}
+          RECORD_NUMBER: ${{ needs.report-red-main.outputs.record-number }}
+          LOG_NUMBER: ${{ needs.report-red-main.outputs.log-number }}
+        run: node .base/.github/scripts/post-merge-demotion-alert/revert.mjs publish
+
+      - name: Revoke the lane token
+        if: always() && steps.prepare.outputs.token != ''
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ steps.prepare.outputs.token }}
+        run: bash .base/.github/scripts/lib/revoke-lane-token.sh
+
+      - name: Log the API budget at the end
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        with:
+          tokens: lanes-app github-token
+
+  escalate-red-main-revert:
+    name: Escalate Failed Red-Main Revert
+    needs: [file-demotion-issue, report-red-main, push-red-main-revert, open-red-main-revert-pr]
+    if: >-
+      ${{ always() && !cancelled()
+      && needs.report-red-main.outputs.should-revert == 'true'
+      && needs.report-red-main.outputs.log-number != ''
+      && (needs.push-red-main-revert.result == 'failure' || needs.open-red-main-revert-pr.result == 'failure') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Check out the default branch tip
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.report-red-main.outputs.tip }}
+          path: .base
+          persist-credentials: false
+          set-safe-directory: false
+
+      - name: Set up Node
+        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
+        with:
+          node-version-file: .base/.node-version
+
+      - name: Escalate rollback failure to the red-main log
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          API_BUDGET_TOKEN: github-token
+          REPOSITORY: ${{ github.repository }}
+          LOG_NUMBER: ${{ needs.report-red-main.outputs.log-number }}
+          CULPRIT_SHA: ${{ needs.report-red-main.outputs.culprit-sha }}
+          CULPRIT_NUMBER: ${{ needs.report-red-main.outputs.culprit-number }}
+          REVERT_BRANCH: ${{ needs.report-red-main.outputs.revert-branch }}
+          RUN_ID: ${{ needs.file-demotion-issue.outputs.id }}
+          RUN_ATTEMPT: ${{ needs.report-red-main.outputs.run-attempt }}
+          RUN_URL: ${{ needs.file-demotion-issue.outputs.url }}
+          STAGE: ${{ needs.push-red-main-revert.result == 'failure' && 'push' || 'publish' }}
+          ERROR_MESSAGE: ${{ needs.push-red-main-revert.result == 'failure' && 'push-red-main-revert failed' || 'open-red-main-revert-pr failed' }}
+        run: node .base/.github/scripts/post-merge-demotion-alert/revert.mjs escalate
 
       - name: Log the API budget at the end
         if: always()

@@ -559,7 +559,7 @@ const GATES = {
   "maintenance-scan-architecture.yml": { gate: "start", "file-findings": "switch" },
   "maintenance-scan-architecture-find-leg.yml": { leg: "switch" },
   "maintenance-tidy-code-upkeep.yml": { "select-areas": "start", "sweep-areas": "switch", "sweep-areas-subscription": "switch", "sweep-areas-fallback": "switch", "push-branches": "switch", publish: "switch" },
-  "post-merge-file-demotion-issues.yml": { "report-red-main": "switch" },
+  "post-merge-file-demotion-issues.yml": { "report-red-main": "switch", "push-red-main-revert": "switch", "open-red-main-revert-pr": "switch" },
   "post-merge-test-mutation.yml": { "check-range": "start" },
   "upstream-apply-changelog.yml": {
     "select-release": "start",
