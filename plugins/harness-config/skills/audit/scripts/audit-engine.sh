@@ -1205,6 +1205,7 @@ c2-mechanical | c3-autonomous | full-autonomy)
 *) ;;
 esac
 ASK_BLOCKS_LANES="an ask rule prompts even in auto mode and is auto-denied under dontAsk, so it blocks an unattended lane's pushes"
+ASK_AUTO_MODE_ALT="if this repository runs auto-mode or unattended sessions, deny the risky push spellings (the destructive-bash-deny rows) or leave pushes to the auto-mode classifier instead of this ask rule"
 
 progress B "permissions (${#BASELINE_ORDER[@]} baseline patterns)"
 
@@ -1221,6 +1222,7 @@ if [[ $PROJECT_OK -eq 1 && ${#BASELINE_ORDER[@]} -gt 0 ]]; then
     target=deny sev=error lane_note=""
     if [[ "$fam" == "ask-rules" ]]; then
       target=ask sev=warning lane_note="; $ASK_BLOCKS_LANES"
+      [[ -n "$UNATTENDED_LANE" ]] || lane_note+="; $ASK_AUTO_MODE_ALT"
     fi
     if [[ "${b_present[b_i]:-}" == "true" ]]; then
       row B "baseline-$fam" ok none "$SURF_SETTINGS" "present-pattern:$pat" "$target carries $pat" -
