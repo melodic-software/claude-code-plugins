@@ -65,9 +65,9 @@ check_contains "plugins/harness-config/skills/audit-prompting-postures/SKILL.md"
 check_spoke_cites() {
   local skill="$1"
   local sdir="$ROOT/plugins/harness-config/skills/$skill"
-  local out
+  local out rc=0
   out="$(
-    python3 - "$sdir" <<'PY'
+    python3 - "$sdir" 2>&1 <<'PY'
 import glob, os, re, sys
 sdir = sys.argv[1]
 def slug(h):
@@ -94,11 +94,11 @@ if errors:
     print("; ".join(errors))
     sys.exit(1)
 PY
-  )"
-  if [[ -z "$out" ]]; then
+  )" || rc=$?
+  if ((rc == 0)) && [[ -z "$out" ]]; then
     ok "plugins/harness-config/skills/$skill spoke SKILL.md heading/anchor cites resolve"
   else
-    bad "plugins/harness-config/skills/$skill spoke cites" "$out"
+    bad "plugins/harness-config/skills/$skill spoke cites" "${out:-validator exited $rc}"
   fi
 }
 
