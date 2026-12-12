@@ -10,6 +10,8 @@ allowed-tools:
     "Bash(${CLAUDE_PLUGIN_ROOT}/scripts/glob-tools.sh:*)",
     "Bash(${CLAUDE_PLUGIN_ROOT}/scripts/render-index.sh:*)",
     "Bash(${CLAUDE_PLUGIN_ROOT}/scripts/verify-load.sh:*)",
+    "Bash(${CLAUDE_PLUGIN_ROOT}/scripts/review-verdict.sh:*)",
+    "Bash(${CLAUDE_PLUGIN_ROOT}/scripts/move-scope-check.sh:*)",
     "Agent(instruction-placement:placement-reviewer)",
     "Read",
     "Edit",
@@ -37,9 +39,8 @@ several repositories" below. `--agent-review`: "Agent-reviewed acceptance" below
 
 Execute what the audit found, one finding at a time, with the operator deciding each one (or, on an
 agent-reviewed run, two independent reviews of each one). This is the mutating surface for audit
-findings (`/instruction-placement:migrate` is the other mutating skill, and it owns a repository's
-move to `AGENTS.md`), and the per-item gate below is the entire reason it is safe to point at a
-repository nobody has reviewed.
+findings (`/instruction-placement:migrate` owns a repository's move to `AGENTS.md`), and the
+per-item gate below is the entire reason it is safe to point at a repository nobody has reviewed.
 
 What makes these edits unusual is their target: every file this skill touches is a file that steers
 the agent's own behavior. A bad code edit fails a test. A bad instruction edit quietly changes what
@@ -253,7 +254,19 @@ Per accepted finding, in ranked order, following the recipe for its destination:
    the write updates the existing block instead of adding a second one.
 
 4. Verify statically: the destination file's frontmatter parses, its glob resolves, the index is in
-   sync and its target is reachable, and the source no longer carries the moved content.
+   sync and its target is reachable, and the source no longer carries the moved content. Then check
+   the move touched nothing else:
+
+   ```bash
+   "${CLAUDE_PLUGIN_ROOT}/scripts/move-scope-check.sh" check --root <worktree> \
+     --source <source> --destination <destination> --index <index-file> [--shim <shim>] \
+     [--before <snapshot>]
+   ```
+
+   When earlier moves in this run are still uncommitted, take
+   `move-scope-check.sh snapshot --root <worktree>` into a temporary file before step 2 and pass it
+   as `--before`. Exit 1 names each `out-of-scope` path: the finding is `blocked`, as for any
+   failed verification.
 5. Verify empirically when the operator wants proof, or when the destination is one you are unsure
    of:
 
@@ -312,7 +325,6 @@ the plugins reference,
 
 - No audit artifact exists for this branch: /instruction-placement:audit.
 - Migrating CLAUDE.md content home to AGENTS.md: /instruction-placement:migrate.
-- Migrating legacy suppression config files: /instruction-placement:setup.
 - Opening a PR for applied moves: /source-control:pull-request.
 
 ## Gotchas

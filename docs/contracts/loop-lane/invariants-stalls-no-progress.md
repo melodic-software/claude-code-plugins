@@ -5,7 +5,9 @@ lane cycling repeatedly with no aggregate progress goes undetected: each gate co
 spend a worker, and nothing counts the aggregate. Each unattended
 lane (worker and merge; the attended queue is exempt, its operator being present by definition)
 therefore persists a consecutive-no-progress counter, `no_progress_streak`, beside its other
-durable counters in the #502 state block (a counter absent from a re-read block counts as 0). What counts as a
+durable counters in its telemetry comment's durable state block
+([invariants-telemetry-collision.md](invariants-telemetry-collision.md), "Durable loop state"; a
+counter absent from a re-read block counts as 0). What counts as a
 qualifying progress event is lane-specific and defined in each lane body; the semantics here are
 shared. A cycle whose cycle-start snapshot held actionable work for the lane and that ended with no
 qualifying progress increments the counter; an idle cycle, with nothing actionable in view, leaves it

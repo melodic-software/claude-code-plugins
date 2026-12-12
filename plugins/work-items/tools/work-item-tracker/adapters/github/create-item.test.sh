@@ -92,6 +92,12 @@ api)
       exit 1
     fi
     ;;
+  *"--method POST repos/o/r/issues/42/labels"*)
+    if [[ -n "${GH_STUB_ADD_LABELS_ERR:-}" ]]; then
+      printf '%s\n' "$GH_STUB_ADD_LABELS_ERR" >&2
+      exit 1
+    fi
+    ;;
   *"--method POST"*) printf '42\n' ;;
   *"/labels?"*) printf '%b' "${GH_STUB_LABELS-type: bug\ntype: feature\ntype: task\n}" ;;
   *"repos/{owner}/{repo}"*) printf 'o/r\n' ;;
@@ -139,8 +145,15 @@ EOF
   assert_contains "create-item with a Work status field writes the hold state to the field" "$CALLS" \
     "api -X POST -H X-GitHub-Api-Version: 2026-03-10 repos/o/r/issues/42/issue-field-values --input -"
   assert_eq "create-item with a Work status field writes needs-human, the hold, as the value" "needs-human" "$(jq -r '.issue_field_values[0].value' "$STUB/field.json")"
-  GH_STUB_VERSION=2.45.0 GH_STUB_FIELDS='48484079 agent-ready\n' GH_STUB_FIELD_WRITE_ERR='gh: Server Error (HTTP 502)' run_create --title t --body b --labels agent-ready --repo o/r >/dev/null 2>&1
-  assert_eq "create-item exits 8 when the Work status write fails" "8" "$?"
+  OUT="$(GH_STUB_VERSION=2.45.0 GH_STUB_FIELDS='48484079 needs-human\n' GH_STUB_FIELD_WRITE_ERR='gh: Server Error (HTTP 502)' run_create --title t --body b --labels a,needs-human --repo o/r 2>/dev/null)"
+  assert_eq "create-item exits 0 when the Work status write fails and the label fallback lands" "0" "$?"
+  assert_eq "create-item emits the created item after a failed Work status write" "github:o/r#42" "$(jq -r '.id' <<<"$OUT")"
+  assert_contains "create-item applies the dropped status names as labels when the Work status write fails" "$(<"$STUB/calls.log")" \
+    "api --method POST repos/o/r/issues/42/labels -f labels[]=needs-human"
+  OUT="$(GH_STUB_VERSION=2.45.0 GH_STUB_FIELDS='48484079 needs-human\n' GH_STUB_FIELD_WRITE_ERR='gh: Server Error (HTTP 502)' GH_STUB_ADD_LABELS_ERR='gh: Server Error (HTTP 502)' run_create --title t --body b --labels needs-human --repo o/r 2>/dev/null)"
+  rc=$?
+  assert_eq "create-item exits 1, not the retryable 8, when the Work status write and the label fallback both fail" "1" "$rc"
+  assert_eq "create-item still emits the created item when the hold could not be kept" "github:o/r#42" "$(jq -r '.id' <<<"$OUT")"
   OUT="$(GH_STUB_VERSION=2.45.0 run_create --title t --body b --labels a,agent-ready --repo o/r)"
   CALLS="$(<"$STUB/calls.log")"
   assert_contains "create-item with no Work status field applies a status label as a label" "$CALLS" \

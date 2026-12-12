@@ -25,7 +25,7 @@ This file documents the working pipeline schema + commands. For brand spec, slid
 |---|---|---|
 | `run.js` | **Orchestrator.** Chains emit → build (pptx+html+pdf) → validate. Single entrypoint | drives the chain |
 | `emit-slides-data.js` | **Emitter.** Reads briefing markdown + state, writes `slides-data.js`. Pre-flight provider-logo resolution. Zod schema validates before writing | `slides-data.js` |
-| `slides-data.js` | **Generated.** Slide content per current meeting. Do not hand-edit; re-run emitter. | data module consumed by build-* scripts |
+| `slides-data.js` | **Generated.** Slide content per current meeting. Review edits rebuild with `run.js --skip-emit`; re-running the emitter overwrites them. | data module consumed by build-* scripts |
 | `lib/parse-briefing.js` | Markdown AST parser (remark + remark-gfm). H2 buckets → H3 tiers → bullet items | n/a |
 | `lib/emit-slides.js` | Items → slide objects (canonical order, HIGH≤5 split, MED≤14 split, cross-provider clusters, patterns synthesis) | n/a |
 | `lib/schema.js` | Zod discriminated union: 11 slide types, meta, theme, providerLogos | n/a |
@@ -247,8 +247,7 @@ root, `document.fonts.ready`, and two animation frames before printing.
 
 ## validate.js gates
 
-The gate list, and which gates block versus warn, live in the header comment of
-`output/build/validate.js`. Read it there; it changes with the script.
+Which gates block versus warn: see [Per-meeting build sequence](#per-meeting-build-sequence).
 
 Outputs:
 
@@ -312,18 +311,9 @@ Default brand tokens (colors, fonts, logo paths) live in `output/build/brand.js`
 
 **Fallback path** (`/document-skills:pptx` skill): only when in-tree pipeline cannot run (Node missing, etc.). See `slide-generation.md` "Fallback skill paths" for skill-stack delegation. Default = in-tree.
 
-### Slide structure (mirrors the source deck)
+### Slide structure
 
-1. Title slide (Engineering AI Meeting #N, Date)
-2. AI Meeting Agenda
-3. Welcome / Goals
-4. AI Generative Levels (reference slide)
-5. AI Latest News, one slide per provider with bullet points
-6. AI Tools / Discussions
-7. AI Tips & Tricks / Show N Tell
-8. AI Problems?
-9. AI Task Force Update
-10. Feedback / Review Q&A
+The deck follows `slide-generation.md` "Canonical slide order"; `output/build/lib/emit-slides.js` is the authority for the slide order and the title slide text.
 
 If the in-tree pipeline cannot run and no PPTX-generation skill is enabled either, report the gap and emit markdown only; `slide-generation.md` "PPTX fallback" states the brand-token caveat for when one is.
 

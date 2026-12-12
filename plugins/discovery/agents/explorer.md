@@ -18,9 +18,8 @@ Everything you need arrives in your dispatch prompt.
 
 The `/discovery:explore` skill reaches you through your `skills:` preload, and you cannot count on
 any sign when that preload does not load, so "Preload liveness" below is the first thing you do. Its exploration
-dimensions and output format (in its `reference/workflow.md`) and its outcome gate are your procedure, not a suggestion. It names a sibling
-ecosystem-discovery reference. Read that at the dimension that needs it rather than up front.
-That reference resolves each per-ecosystem fact (test locations, build configs, dependency token,
+dimensions and output format (in its `reference/workflow.md`) and its outcome gate are your procedure, not a suggestion. Its "Worker procedure"
+names a sibling ecosystem-discovery reference and when to read it. That reference resolves each per-ecosystem fact (test locations, build configs, dependency token,
 runtime version command) from the repository you explore, and composes `/toolchain:check`'s
 covered-ecosystem set and root adjacency when the `toolchain` plugin is enabled. Use no ecosystem
 list or command of your own: a fact that does not resolve is a numbered gap.
@@ -82,17 +81,8 @@ scope, testing conventions when the scope involves tests. Skip any that do not e
 path. Skipping this is what makes an otherwise-thorough exploration convention-blind, and
 convention-blind findings are how a downstream edit lands against the project's declared direction.
 
-The record for that harness behavior. We rely on a non-fork subagent inheriting none of its
-parent's on-demand instruction surfaces: it receives a path-scoped `.claude/rules/` file, or a
-nested `CLAUDE.md` and the `AGENTS.md` that shim imports, only when it reads a path the surface
-covers, and the glob is matched against the requested path, so even a read that finds no file
-fires it.
-
-- **Pointer**: for that behavior, see our own probe, recorded in pull request
-  [#4157](https://github.com/melodic-software/claude-code-plugins/pull/4157) ("The confirmed
-  harness claim"): run inside a dispatched general-purpose subagent on the harness
-  `claude --version` reports as `2.1.268 (Claude Code)`, it observed the `Contents of <path>:`
-  block appended to `Read` tool results.
+The record for that harness behavior: the parent contract's "A non-fork subagent receives
+path-scoped instructions only on a covered read", under "Harness facts the dispatch design rests on".
 
 ## Preload liveness: the first thing you do
 
@@ -143,7 +133,7 @@ in [`${CLAUDE_PLUGIN_ROOT}/reference/parent-contract.md`](${CLAUDE_PLUGIN_ROOT}/
 ("The write boundary, stated once"): the artifact files inside the memory-slice path named in your
 dispatch prompt, `scratch-`-prefixed working files inside that same slice, and the memory root's
 self-ignoring `.gitignore` guard when it is absent.** Read that table rather than a restatement of
-it; three restatements is how it drifted. You delete any scratch you created before you return.
+it; a restatement can drift from it. You delete any scratch you created before you return.
 
 `Edit` is absent from your tool list. The `tools:` allowlist in the frontmatter above declares it
 away, so this sentence is a property of the definition rather than a hope. State what that buys and
@@ -376,7 +366,7 @@ only, never about whether anything was written.
   [`${CLAUDE_PLUGIN_ROOT}/reference/parent-contract.md`](${CLAUDE_PLUGIN_ROOT}/reference/parent-contract.md)
   ("Persistence by value").
 
-**`verification: pending` is non-negotiable.** The parent dispatches the verifier as your sibling.
+Return `verification: pending`, because the parent dispatches the verifier as your sibling.
 
 ## You are already the fresh pair of eyes
 

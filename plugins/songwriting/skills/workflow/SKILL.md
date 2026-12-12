@@ -50,7 +50,8 @@ the plugin-root `../../README.md` "Method content and the author seam".
 | The user wants | Skill |
 | --- | --- |
 | rhyme choice, rhyme types, mosaic, rhyme worksheet, syllable/Datamuse lookup | `/songwriting:rhyme` |
-| object writing, metaphor, cliche repair, point of view | `/songwriting:object-writing` |
+| object writing, cliche repair, point of view | `/songwriting:object-writing` |
+| metaphor generation and diagnosis, collisions, playing in keys, simile | `/songwriting:metaphor` |
 | scansion, meter, prosody, phrasing, stability, lyric-melody fit | `/songwriting:meter-prosody` |
 | form, song forms, hook, repetition, verse, bridge, box model | `/songwriting:song-form` |
 | co-write protocol, Title Game, titles, high-volume line/section dumps | `/songwriting:co-write` |

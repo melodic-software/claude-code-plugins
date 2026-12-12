@@ -3,6 +3,100 @@
 All notable changes to the `work-items` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [17.3.7] - 2026-12-11
+
+### Fixed
+
+- skip the interactive duplicate steps for a lane self-filing
+
+  The track add Authorization gate already says the lane's contract dedupe
+  stands in for the Duplicate check and that doubts go to the local note.
+  The Duplicate-check and No-ticket steps now say they skip in that case
+  instead of asking "Add anyway, merge, or skip?".
+
+## [17.3.6] - 2026-12-11
+
+### Fixed
+
+- `/work-items:work` names where the `track add` Authorization gate's local note lives (the topic's memory slice, `<memory_dir>/<slug>/`, default `.work/`), and the run's report names that location.
+
+## [17.3.5] - 2026-12-10
+
+### Fixed
+
+- `create-item` on GitHub keeps a status hold when the `Work status` field write fails after the issue is created: it applies the dropped status names as labels and exits `0`, and when that label write also fails it prints the created item and exits `1`, not the retryable `8`, so a retry no longer files a duplicate.
+
+## [17.3.4] - 2026-12-10
+
+### Fixed
+
+- morning-brief: a failed native-status read now prints an `UNREADABLE` or `PARTIAL` line instead of dropping the block; only a `404`, or a `403` that is not a rate limit, from `planning-statuses` omits it quietly.
+
+## [17.3.3] - 2026-12-09
+
+### Fixed
+
+- `work` says the orchestrator never edits source in its own checkout, matching `implement-dispatch`'s small-phase carve-out.
+
+## [17.3.2] - 2026-12-09
+
+### Fixed
+
+- The `wk-claim-before-dispatch-lost-race` eval grader now accepts an emphasized negation such as `*not*` or `**don't**` before "retry #40".
+
+## [17.3.1] - 2026-12-09
+
+### Fixed
+
+- The `wk-claim-before-dispatch-lost-race` eval grader now accepts a reply that names the advance to the next candidate a few lines after the exit 7.
+
+## [17.3.0] - 2026-12-09
+
+### Changed
+
+- The `/work-items:track add` authorization gate now holds the one exception for an autonomous lane: where the repository's `filing_posture` resolves `allowed`, it may file a problem it observed itself without asking, along with the contract's dedupe comment or reopen, using only the flags that keep the item raw intake on the `needs-triage` floor. No step of that filing asks the user: the contract's dedupe step replaces the duplicate and rejected-concept checks, and any doubt goes to a local note. Filing grants the lane no authority to act on the item, and the lane never triages or admits it. Under `manual-only` the lane writes a local note instead, and `/work-items:work` records a deferred finding in that note and the PR's `## Related` section in place of a filed issue. The README and the `filing_posture` schema description say `allowed` also permits this filing. The self-observation filing contract points at that gate instead of carrying its own exception.
+
+## [17.2.1] - 2026-12-09
+
+### Fixed
+
+- `/work-items:morning-brief` names its one outbound exception in the lethal-trifecta table: it publishes a page through the Artifact tool only after confirming in the upstream docs that the page is seen by the operator's account alone, and never shares it, so the outbound leg stays cut. Each run publishes a new artifact and never updates an earlier one the operator may have shared.
+
+## [17.2.0] - 2026-12-09
+
+### Added
+
+- `/work-items:track release <item> --lease-comment-id <n>` ends a session's own lease early through the seam's `release` verb, so the item rejoins the frontier without waiting out the TTL.
+
+### Removed
+
+- The tracker binding key `config.hold_state_labels` is removed; a binding that still sets it is read as before and the key is ignored. It only exempted labels-storage items from the Work status hold, and labels-storage items carry no status, so it never changed the frontier answer. Drop the key from any binding that sets it.
+
+### Fixed
+
+- The verification level reader labels its invalid-value fallback as the floor for an invalid or unparsable value, not the default.
+
+- `/work-items:work` and `/work-items:track` no longer copy a checklist into `<memory_dir>/<slug>/work-items-checklist.md`, and `templates/checklist.md` is removed.
+
+- `/work-items:work-loop` no longer names a cycle-budget stop, which no work-items setting configures; a `/loop` expiry hit still writes a restart-request and stops the loop cleanly.
+
+- `/work-items:work-loop` and `/work-items:attend-queue` compute the rate-limit snapshot age with `jq` from the same snapshot copy instead of estimating it.
+- `/work-items:work-loop` reads the clock with `date -u` at each cycle start for the ages it judges, and again before it writes `heartbeat_at`, `paused_until` or an escalation record's `written_at`.
+
+## [17.1.9] - 2026-12-08
+
+### Fixed
+
+- Links to the scheduled-tasks expiry section point at its current `#recurring-task-expiry` anchor, named "Recurring task expiry".
+
+## [17.1.8] - 2026-12-08
+
+### Fixed
+
+- The tracker contract now matches what the code and manifests do: field-storage holds follow the Work status field alone (session-owned and provenance labels still exclude the item), a tracker.sources key is rejected, and the jira, gitea, linear and local-markdown verb lists match their manifests.
+- Fixed several work-items instructions so they match the code: setup's apply step numbers and skipped-seeding route, triage reading its settings from the convention home's work-items.yaml and pointing at the tracker seam for rate-limit handling, the capability-tier backfill running `apply --yes` after you agree, the adapter spec listing `set-native-status` and the `raw` auth scheme, morning-brief's trifecta table now naming all its local writes, and the CI-mode `summary` example no longer capping it at two or three sentences, since a verify-close run writes one line per checked item.
+- The `triage_repro_count` and `triage_objection_window_hours` option descriptions now name the convention home's work-items.yaml as the repository layer.
+
 ## [17.1.7] - 2026-12-08
 
 ### Changed

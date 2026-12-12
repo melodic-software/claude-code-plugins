@@ -31,6 +31,7 @@ assert_exit "--help exit 0" 0 "$?"
 assert_contains "--help describes the gate" "$help_out" "block readiness"
 assert_contains "--help documents the env-var override" "$help_out" "FETCH_COMMENTS_OWNER"
 assert_contains "--help documents --repo" "$help_out" "--repo <owner/repo>"
+assert_contains "--help documents the counter field" "$help_out" "counter=bash: the Python counter did not run"
 
 bash "$GATE" 123 --bogus >/dev/null 2>&1
 assert_exit "unknown flag exit 3" 3 "$?"
@@ -245,6 +246,22 @@ r=$(run_gate "$F")
 assert_contains "documented dispositions -> classified=3" "$r" "classified=3"
 assert_contains "documented dispositions -> READINESS_OK" "$r" "READINESS_OK"
 
+F=$(mkjson intentional-disposition '[
+  {author:"claude[bot]", body:"### 1. [IMPORTANT] a\n### 2. [SUGGESTION] b"},
+  {author:"me[bot]", body:"| 1 | a | VALID | fixed |\n| 2 | IMPORTANT: b | INTENTIONAL | deliberate |"}
+]')
+r=$(run_gate "$F")
+assert_contains "INTENTIONAL disposition -> findings=2 classified=2" "$r" "findings=2 classified=2"
+assert_contains "INTENTIONAL disposition -> READINESS_OK" "$r" "READINESS_OK"
+
+F=$(mkjson intentionally-prose '[
+  {author:"claude[bot]", body:"### 1. [IMPORTANT] a"},
+  {author:"me[bot]", body:"| 1 | a | Intentionally left as is | noted |"}
+]')
+r=$(run_gate "$F")
+assert_contains "intentionally prose is not a classification -> classified=0" "$r" "classified=0"
+assert_contains "intentionally prose is not a classification -> BLOCKED" "$r" "READINESS_BLOCKED reason=under-decomposed"
+
 F=$(mkjson bold-classify '[
   {author:"claude[bot]", body:"### 1. [CRITICAL] a"},
   {author:"me[bot]", body:"| 1 | a | **VALID** | fixed |"}
@@ -283,6 +300,14 @@ F=$(mkjson plain-pseverity-out-of-range '[
 r=$(run_gate "$F")
 assert_contains "out-of-range [P-num] -> findings=0" "$r" "findings=0"
 assert_contains "out-of-range [P-num] -> OK" "$r" "READINESS_OK"
+
+F=$(mkjson counter-degrade '[{author:"claude[bot]", body:"[CRITICAL] a"}]')
+r=$(BABYSIT_READINESS_BASH_ONLY=1 run_gate "$F")
+assert_contains "bash-only run names the degrade counter" "$r" "counter=bash"
+assert_contains "bash-only run still blocks" "$r" "READINESS_BLOCKED reason=under-decomposed"
+F=$(mkjson counter-degrade-ok '[{author:"me[bot]", body:"no findings"}]')
+r=$(BABYSIT_READINESS_BASH_ONLY=1 run_gate "$F")
+assert_contains "bash-only OK verdict names the degrade counter" "$r" "checklist=n/a counter=bash"
 
 probe_py() {
   "$@" -c 'import sys; raise SystemExit(0 if sys.version_info[:2] >= (3, 11) else 1)' \
@@ -330,6 +355,7 @@ if ((HAVE_PY311)); then
   r=$(run_gate "$F")
   assert_contains "#465 lifetime discount -> findings=1 (only open)" "$r" "findings=1"
   assert_contains "#465 lifetime discount -> READINESS_OK" "$r" "READINESS_OK"
+  assert_contains "#465 lifetime discount names the python counter" "$r" "counter=python"
 else
   pass "#465 lifetime discount skipped (no Python 3.11+; bash degrade counts lifetime)"
 fi
@@ -434,6 +460,11 @@ F=$(mkjson conv-documented '[
   {author:"me[bot]", body:"| 1 | a | VALID — fixing | x |\n| 2 | b | Valid (defer) | y |"}
 ]')
 converge "documented-dispositions" "$F"
+F=$(mkjson conv-intentional '[
+  {author:"claude[bot]", body:"CRITICAL a\nCRITICAL b"},
+  {author:"me[bot]", body:"| 1 | a | VALID | x |\n| 2 | CRITICAL: b | INTENTIONAL | y |"}
+]')
+converge "intentional-disposition" "$F"
 
 NOREPO_BIN="$TEST_TMPDIR/bin-norepo"
 mkdir -p "$NOREPO_BIN"

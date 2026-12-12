@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Exit codes: 0 = allow, 2 = block (stderr reason returned to Claude)
+# Exit codes: 0 = allow (an acknowledged destructive command also prints a PreToolUse "ask" decision), 2 = block (stderr reason returned to Claude)
 
 set -uo pipefail
 
@@ -11,14 +11,14 @@ source "$SCRIPT_DIR/lib/run-marker.sh"
 
 if [[ "${1:-}" == "--help" || "${1:-}" == "-h" ]]; then
   cat <<'TXT'
-PreToolUse guard that blocks destructive Bash and PowerShell commands during a clean run unless acknowledged.
+PreToolUse guard that blocks destructive Bash and PowerShell commands during a clean run and asks the user to confirm acknowledged ones.
 
 Usage: destructive-guard.sh [--help]   (the hook runner passes PreToolUse JSON on stdin)
   Bash tool ack:        CLEAN_GUARD_ACK=1 <command>
   PowerShell tool ack:  $env:CLEAN_GUARD_ACK=1; <command>
   --help                print this help
 
-Exit 0 allow; 2 block (the reason on stderr).
+Exit 0 allow (an acknowledged destructive command prints a PreToolUse "ask" decision on stdout); 2 block (the reason on stderr).
 TXT
   exit 0
 fi
@@ -575,9 +575,9 @@ is_acknowledged() {
   esac
 }
 
+ACKED=0
 if is_acknowledged "$CMD" "$TOOL"; then
-  refresh_marker
-  exit 0
+  ACKED=1
 fi
 
 command_is_destructive() {
@@ -585,6 +585,11 @@ command_is_destructive() {
 }
 if command_is_destructive; then
   refresh_marker
+  if ((ACKED)); then
+    jq -n --arg cmd "$CMD" '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "ask",
+      permissionDecisionReason: ("The clean skill'"'"'s destructive guard needs your confirmation for this acknowledged destructive command: " + $cmd)}}'
+    exit 0
+  fi
   # shellcheck disable=SC2016  # literal `$env:` is the PowerShell spelling
   case "$TOOL" in
     Bash) ack_form='CLEAN_GUARD_ACK=1 <command>' ;;
@@ -603,4 +608,5 @@ if command_is_destructive; then
   exit 2
 fi
 
+((ACKED)) && refresh_marker
 exit 0

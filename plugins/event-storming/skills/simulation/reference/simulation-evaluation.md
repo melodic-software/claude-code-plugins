@@ -98,11 +98,11 @@ Run these checks before starting any simulation:
 
 | Criterion | Source Reference | Expected | How to Check | Weight |
 |-----------|----------------|----------|--------------|--------|
-| Events-only notation | Ch. 4, Ch. 7 | Only orange stickies during this phase | Board color audit: `count(non-orange) == 0` | Critical |
+| Events-only notation | Ch. 4, Ch. 7 | Only `event` stickies during this phase | Kind audit: no sticky of a kind other than `event` | Critical |
 | Event brevity | Ch. 1 examples | 2-5 words per event, past tense | Word count analysis on all stickies | Critical |
 | Event count | Ch. 9 visual check | 100-200 after cool-down | `event` stickies counted in `read_board` | High |
-| Persona differentiation | Ch. 2-3 (siloed knowledge) | Remove [PersonaName] prefix. Can you tell who wrote it? | Manual vocabulary analysis | High |
-| Natural duplicates | Ch. 6 (divergence = BC signal) | 3+ events where different personas name same moment differently | Scan for overlapping events across y-rows | High |
+| Persona differentiation | Ch. 2-3 (siloed knowledge) | Hide who placed each sticky (`by`; on Miro, the `[Persona]` content prefix). Can you tell who wrote it? | Manual vocabulary analysis | High |
+| Natural duplicates | Ch. 6 (divergence = BC signal) | 3+ events where different personas name same moment differently | Scan for the same moment named differently by different personas (`by`) | High |
 | Phase names detected | Ch. 1, Ch. 7 | 0-3 stickies flagged as "not an event" | Scan for stickies without past-tense verbs | Medium |
 | Convergence broken | Ch. 4 (committee circles) | No 3+ identical phrasings across personas after the committee-breaking round | Pairwise event name comparison | Medium |
 | Legend updated | Ch. 8 (visible legend) | Legend shows Domain Event at minimum | Visual check | Critical |
@@ -117,7 +117,7 @@ trusting this line.
 | Criterion | Source Reference | Expected | How to Check | Weight |
 |-----------|----------------|----------|--------------|--------|
 | Sorting strategy chosen | Ch. 4-5 | Pivotal Events, Temporal Milestones, Chapters, or Swimlanes selected with rationale | Document the choice and why | High |
-| Pivotal Events identified | Ch. 4 | 4-5 major phase transitions marked with dark_blue | Board check for dark_blue stickies | High |
+| Pivotal Events identified | Ch. 4 | 4-5 major phase transitions marked as `pivotal` stickies | Board check for `pivotal` stickies | High |
 | Divergent phrasings preserved | Ch. 6 | Near-duplicate events placed side-by-side, not merged | Visual check: duplicates visible | Critical |
 | Hot spots facilitator-only | Ch. 4 | No personas prompted for problems yet | Check hot spot attribution | High |
 | Events physically sorted | Ch. 4-5 | Events repositioned into timeline zones | Board check: events grouped by milestone | Medium |
@@ -147,23 +147,23 @@ trusting this line.
 | Criterion | Source Reference | Expected | How to Check | Weight |
 |-----------|----------------|----------|--------------|--------|
 | Non-financial currencies | Ch. 5 | PRIDE, ANXIETY, TIME, STRESS, etc., not just money | Check currency labels on stickies | High |
-| Green = created, Pink = destroyed | Ch. 5 | Correct color usage | Board color check | Medium |
+| Value kinds correct | Ch. 5 | `value-created` for gains, `value-destroyed` for losses | Kind check | Medium |
 | Contrasting perspectives | Ch. 5 | Same event = value for one, loss for another | Check for contrast hot spots | High |
 
 ### Big Picture: Problems, Opportunities, Voting
 
 | Criterion | Source Reference | Expected | How to Check | Weight |
 |-----------|----------------|----------|--------------|--------|
-| 3 problems + 2 opportunities per persona | Ch. 4 | 3 red problems and 2 green opportunities from each persona | Count by color and persona | Medium |
-| Arrow voting | Ch. 4 | 2 votes per persona, light_blue stickies | Count votes | Medium |
+| 3 problems + 2 opportunities per persona | Ch. 4 | 3 `hot-spot` problems and 2 `opportunity` stickies from each persona | Count by kind and `by` | Medium |
+| Arrow voting | Ch. 4 | 2 votes per persona, `vote` stickies | Count votes | Medium |
 | Winner identified | Ch. 4 | Clear winner marked, scopes Process Modeling | Check for winner marker | Critical |
 
 ### Big Picture: Meta-Outputs (structural, not stickies)
 
 | Criterion | Source Reference | Expected | How to Check | Weight |
 |-----------|----------------|----------|--------------|--------|
-| Ubiquitous Language captured | Ch. 1, Ch. 6 | 5-15 domain terms with precise definitions (gray stickies) | Board check for gray stickies | High |
-| Bounded Context candidates labeled | Ch. 6, Ch. 9 | 3-5 BC boundaries identified from divergence signals (cyan labels) | Board check for cyan rectangles | High |
+| Ubiquitous Language captured | Ch. 1, Ch. 6 | 5-15 domain terms with precise definitions (`term` stickies) | Board check for `term` stickies | High |
+| Bounded Context candidates labeled | Ch. 6, Ch. 9 | 3-5 BC boundaries identified from divergence signals (groups in Bounded contexts) | Board check for groups in the Bounded contexts section | High |
 | Exploration map artifact | Post-workshop | Board traceability: BP→PM→DL path + unexplored BCs | Check for exploration map sticky | Medium |
 | Complete legend | Ch. 8 | All building block types in legend | Count legend entries vs building block types used | Critical |
 
@@ -173,11 +173,11 @@ trusting this line.
 
 | Criterion | Source Reference | Expected | How to Check | Weight |
 |-----------|----------------|----------|--------------|--------|
-| Color grammar strict | Ch. 13-14 | Policy (violet) between every Event→Command | Visual audit of flow | Critical |
+| Color grammar strict | Ch. 13-14 | A `policy` between every Event→Command | Visual audit of flow | Critical |
 | Three passes completed | Ch. 14-15 | Rush to Goal → Speak Out Loud → Magic Words | Check for corrected policies on the Flow's `corrections` row | Critical |
 | "Always/Immediately" applied | Ch. 14 | Magic Words challenge breaks 50%+ of policies | Count corrected vs original policies | High |
 | Alternative paths modeled | Ch. 15 | Failure events on the Flow's `exceptions` / `alternatives` rows for each command | Count failure events | High |
-| Read models present | Ch. 14 | light_green stickies showing info needed for decisions | Board check | High |
+| Read models present | Ch. 14 | `read-model` stickies showing info needed for decisions | Board check | High |
 | Win conditions met (4/4) | Ch. 13 | All paths complete, grammar preserved, hot spots addressed, stakeholders happy | Explicit win condition assessment | Critical |
 | Legend complete | Ch. 14 | Full color grammar shown | Count legend entries | Medium |
 
@@ -185,12 +185,12 @@ trusting this line.
 
 | Criterion | Source Reference | Expected | How to Check | Weight |
 |-----------|----------------|----------|--------------|--------|
-| Blank Aggregates technique used | Ch. 17, Ch. 20 | Empty stickies first, rules written, then named | Check for gray business rule stickies | Critical |
+| Blank Aggregates technique used | Ch. 17, Ch. 20 | Empty stickies first, rules written, then named | Check for unnamed `aggregate` (business rule) stickies | Critical |
 | Aggregate consolidation | Ch. 20 | Aggregates <= Commands | Count aggregates vs commands | Critical |
 | Invariants documented | Ch. 20 | Each aggregate has explicit rules | Check for invariant stickies | High |
 | Alternative outcomes modeled | Ch. 17 | Rejection events for each command | Count failure events | High |
-| "What if?" challenges | Ch. 17 | Concurrency, edge cases, scale scenarios | Check for red hot spots | High |
-| Bounded context contracts | Ch. 17 | Published events (outbound) + consumed events (inbound) | Check for cyan contract stickies | High |
+| "What if?" challenges | Ch. 17 | Concurrency, edge cases, scale scenarios | Check for `hot-spot` stickies on the `what-if` row | High |
+| Bounded context contracts | Ch. 17 | Published events (outbound) + consumed events (inbound) | Check for stickies on the `contracts-in` and `contracts-out` rows | High |
 | Naming postponed | Ch. 20 | Aggregates named last, not first | Verify blank→named sequence in transcript | Medium |
 | Legend complete | Ch. 17 | Includes Aggregate, Business Rule, BC Contract | Count legend entries | Medium |
 
@@ -200,7 +200,7 @@ trusting this line.
 |-----------|--------------|----------|--------------|--------|
 | Partial views, no comprehensive coverage | #1 Completeness | Each persona covers only their domain; visible gaps between personas | Check if any single persona wrote events spanning the entire flow | Critical |
 | Divergent vocabulary | #2 Convergence | 3+ moments where personas used different words for the same business event | Pairwise scan of event names near shared focal moments | Critical |
-| Genuine pushback / challenges | #3 Politeness | 3+ hot spots from inter-persona disagreement (facilitator-authored ones do not count; persona disagreements the facilitator prompted for still do) | Count hot spots with "[PersonaName] disagrees" attribution | High |
+| Genuine pushback / challenges | #3 Politeness | 3+ hot spots from inter-persona disagreement (facilitator-authored ones do not count; persona disagreements the facilitator prompted for still do) | Count `hot-spot` stickies whose `by` is a persona and that record a disagreement with another persona | High |
 | Messy organic output | #4 Clean flows | Chaotic Exploration produces unordered clusters, not a clean timeline | Visual check: events should not read as a process document | High |
 | Sticky note brevity | #5 Verbosity | 90%+ of events are 2-5 words, past tense | Word count analysis; flag any >7 words | Critical |
 | Participant mode (no explaining) | #6 Expert/Teacher | Agents place stickies and react, not write explanations | Check agent output for paragraphs of explanation vs sticky-format events | Medium |
@@ -288,7 +288,7 @@ After every simulation run, answer these questions:
 ### Simulation Realism
 
 1. Would Brandolini recognize this as his method?
-2. Are personas genuinely differentiated? (Remove prefixes. Can you tell who wrote what?)
+2. Are personas genuinely differentiated? (Hide who placed each sticky. Can you tell who wrote what?)
 3. Did the facilitator break committee circles when needed?
 4. Is the event count in the healthy 100-200 range?
 

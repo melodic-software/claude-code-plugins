@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { DEFAULT_STATE } from '../scene/lib.ts'
+import { DEFAULT_STATE } from '../scene/lib.js'
 import { QUIET, startRoom } from './testing.js'
 import { REASK_MS, commandSwitch, encodeWorld, nextValues, pumpScreen, rebuild, startShader, want } from './values.js'
 

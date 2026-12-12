@@ -3,6 +3,18 @@
 All notable changes to the `wizard` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.10.23] - 2026-12-09
+
+### Fixed
+
+- The verification level reader labels its invalid-value fallback as the floor for an invalid or unparsable value, not the default.
+
+## [0.10.22] - 2026-12-08
+
+### Changed
+
+- The unattended skill now states plainly how to read a cutover result that lacks the irreversible_actions, secrets or mode fields, without wording that compares it to an older envelope.
+
 ## [0.10.21] - 2026-12-05
 
 ### Changed

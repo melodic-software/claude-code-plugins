@@ -180,7 +180,6 @@ When the run stopped with exit 2, it lists the declared tools this machine lacks
 - espeak-ng is GPL-3.0. The user installs it. Never install it, download it, or suggest a
   package that bundles it.
 - The first run of a session loads a 325 MB model. On a desktop CPU the model makes audio faster
-  than real time (about 0.4 s of compute for each second of audio, measured on a 32-thread x86
-  CPU).
+  than real time.
 - Each word is phonemized on its own, so a function word can carry more stress than it would in
   running speech. Rewrite the sentence if one sounds wrong.

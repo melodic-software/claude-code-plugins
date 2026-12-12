@@ -44,10 +44,9 @@ instruction to the parent.
 
 **Extension fields go after `next:` and before `open_questions:`**, so the closing key is always
 the same one. An extension exists only where the agent definition or the dispatch brief names it,
-and this contract never redefines one. The discovery agents carry `preload_token`,
-`topic_as_received` or `scope_as_received`, `persistence`, `artifact`, `sidecars`, `coverage` and
-`verification`; the implementation worker carries its worktree, branch and pushed state. Those are
-per-agent extensions, not a second core.
+and this contract never redefines one. The implementation worker's worktree, branch and pushed
+state are per-agent extensions, not a second core. No discovery agent preloads this contract: each
+returns the shape in its own definition's `Return exactly this` section.
 
 **Every value under `counts:` is a claim, and so is `results.gate`.** The parent runs the gate
 itself and reads the counts off disk. Reporting them anyway is how a disagreement becomes visible,
@@ -61,8 +60,8 @@ else**. No preamble, no closing summary, no diffs, no file bodies, nothing resem
 - Never restate this schema in your report.
 - Every path is relative to the worktree root. Absolute paths cost more than they explain.
 - Five bullets is a ceiling, not a target.
-- Aim for 3,400 bytes; the whole message must stay under 4,096. Detail that does not fit goes
-  in the artifact your definition or brief names, and the block points at it. With no artifact,
+- The whole message must stay under 4,096 bytes. Detail that does not fit goes in
+  the artifact your definition or brief names, and the block points at it. With no artifact,
   cut each `what:` and `evidence:` to one line and drop bullets before you drop a `problems:`
   entry or a verdict.
 - In text a person reads, pair every code (an issue or PR number, a decision id such as Q631, a
@@ -149,8 +148,10 @@ dispatches:
   available, it returns that criterion as INCONCLUSIVE prose in `problems:`, naming what is
   missing. That is not `verdict: stopped`.
 - **The verifier writes nothing** and gets no Edit grant. It has no artifact to update.
-- **The parent writes the `verification:` line into the artifact**, copying the enum verbatim out
-  of the verifier's returned `verdict:`.
+- **The parent writes the `verification:` line into the artifact** from the verifier's grade of
+  the artifact: its `verification_line` as returned, or its `result: pass|fail` where the family's
+  contract names that line instead. Never write it from the verifier's `verdict:`, which describes
+  the verifier's run, not the artifact.
 
 ## `verdict` and `status` carry four separate meanings
 

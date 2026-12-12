@@ -43,6 +43,7 @@ Parse `$ARGUMENTS`. Each value names one reference spoke; there are exactly thre
 | `empty capture (0x0)` | Environment, not a tool bug. Walk the ladder → [failure-diagnostics.md](reference/failure-diagnostics.md) |
 | Input returns a UIPI error | An elevated or secure-desktop process holds the foreground. Not recoverable by retrying. |
 | "not in the allowed applications and is currently in front" | A background app stole focus. Retry with `screenshot` as the batch's first action → [failure-diagnostics.md](reference/failure-diagnostics.md#x-is-not-in-the-allowed-applications-and-is-currently-in-front) |
+| Previously approved app refused mid-run after a long pause or a day | Approval may have expired; re-approve the app rather than treating it as a tool bug → [approve apps per session](https://code.claude.com/docs/en/computer-use#approve-apps-per-session) |
 | Session died partway through a long task | Idle timeout. Claude's own input does **not** reset it → [failure-diagnostics.md](reference/failure-diagnostics.md#the-idle-timer-does-not-see-claude) |
 | A synthesized key does nothing in a menu | Shell-owned surfaces differ from in-app menus → your OS's quirks file |
 

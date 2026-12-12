@@ -56,7 +56,7 @@ bash "<plugin-root>/scripts/check-open-questions.sh" \
 ```
 
 Exit 1 (a row is `open`, `discussing` or `superseded-by-plan`, or the verdict carries `stale=<n>`)
-and exit 2 (ungradeable) both HALT. Resolve or explicitly retire an `open` row and re-run; a
+and exit 2 (ungradeable) both halt. Resolve or explicitly retire an `open` row and re-run; a
 `stale=<n>` row, of any status, was not checked against the constraints its `stale::` tail names, so
 revise or reconfirm it against them, export the ledger again and re-run; a `superseded-by-plan` row
 leaves only on the user's reply to it, an "approve" of the approval request that listed it included
@@ -68,7 +68,7 @@ not a question for this purpose, and no question asked beside it or later shares
 
 ## Confirmation gate
 
-**Confirmation gate (`auto`):** that no question is left to ask does not end the interview on its own. Before persisting the contract or handing off, restate the shared understanding, opening with the one-line problem, and get the user's explicit confirmation that it is reached. Do not act on the interview's output until they confirm. `lock` confirms the problem with one question, registered like any row; its invocation confirms the rest (its STOP-on-gap rule still applies).
+**Confirmation gate (`auto`):** that no question is left to ask does not end the interview on its own. Before persisting the contract or handing off, restate the shared understanding, opening with the one-line problem, and get the user's explicit confirmation that it is reached. Do not act on the interview's output until they confirm. `lock` confirms the problem with one question, registered like any row; its invocation confirms the rest (its stop-on-gap rule still applies).
 
 **Where the one-line problem comes from.** The ledger's `## Problems` section or a register answer
 that states it; with neither, say the problem is not stated, never write one of your own. With no
@@ -119,7 +119,7 @@ bash "<plugin-root>/scripts/check-open-questions.sh" \
   --ledger <memory_dir>/<topic-slug>/interview-checklist.md --procedure --engineering
 ```
 
-A non-zero exit HALTS the confirmation request; stderr names each defect (a round missing from the
+A non-zero exit halts the confirmation request; stderr names each defect (a round missing from the
 register, a retired row with no resolution): fix the ledger and re-run. One exception, only on a lane
 whose spoke says its restatement box offers commitment ticks: an exit 1 whose only `open` rows are
 accepted questions held open by unticked commitments lets the restate go out; any other defect still
@@ -146,7 +146,7 @@ or linked issue, an ADR, or a tracker item (`/planning:plan` closes out), and wh
 where to keep something, name one of those, never the slice.
 
 **General sessions** persist a shared-understanding summary (decisions and rationale) to the slice,
-or inline when the user wants no artifact; NEVER a PLAN.md Brief. **Engineering sessions** write the
+or inline when the user wants no artifact; never a PLAN.md Brief. **Engineering sessions** write the
 Brief section into `PLAN.md`; the Plan section stays empty for `/planning:plan`.
 
 **`scope` action.** Never create or edit `PLAN.md`. After the register gate passes, emit a

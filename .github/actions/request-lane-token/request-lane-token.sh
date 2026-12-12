@@ -3,19 +3,12 @@
 set -euo pipefail
 umask 077
 
-MODE="${MODE:-}"
 BROKER_URL="${BROKER_URL:-}"
 AUDIENCE="${AUDIENCE:-}"
 LANE="${LANE:-}"
 ACTIVITY="${ACTIVITY:-}"
 PR_NUMBER="${PR_NUMBER:-}"
-ISSUE_NUMBER="${ISSUE_NUMBER:-}"
-CALLER_WORKFLOW_REF="${CALLER_WORKFLOW_REF:-}"
-CALLER_EVENT="${CALLER_EVENT:-}"
 RELEASE="${RELEASE:-}"
-DISPATCHER_RUN_ID="${DISPATCHER_RUN_ID:-}"
-EXPECTED_UPSTREAM_HEAD="${EXPECTED_UPSTREAM_HEAD:-}"
-PUSHED_COMMIT="${PUSHED_COMMIT:-}"
 EFFECT="${EFFECT:-}"
 CONTENTS="${CONTENTS:-}"
 PULL_REQUESTS="${PULL_REQUESTS:-}"
@@ -60,54 +53,21 @@ PR_WORKFLOW_CHANGE_OK=${PR_WORKFLOW_CHANGE_OK:-false}
 [[ $PR_WORKFLOW_CHANGE_OK == true || $PR_WORKFLOW_CHANGE_OK == false ]] ||
   fail "pr-workflow-change-ok must be true or false"
 if [[ "$PR_WORKFLOW_CHANGE_OK" == true ]]; then
-  [[ $MODE == token && -n $PR_NUMBER && $HEAD_SHA =~ ^[0-9a-f]{40}$ &&
+  [[ -n $PR_NUMBER && $HEAD_SHA =~ ^[0-9a-f]{40}$ &&
     $DEFAULT_BRANCH =~ ^[A-Za-z0-9._-]+$ && -n $API_TOKEN ]] ||
-    fail "pr-workflow-change-ok needs token mode, a PR number, a head SHA, the default branch and a GitHub token"
+    fail "pr-workflow-change-ok needs a PR number, a head SHA, the default branch and a GitHub token"
 fi
-case "$MODE" in
-  token)
-    [[ $EFFECT =~ $name ]] || fail "the effect must be a kebab-case name"
-    for value in "$CONTENTS" "$PULL_REQUESTS" "$ISSUES"; do
-      [[ $value == read || $value == write ]] ||
-        fail "the resolved grant must be read or write for contents, pull-requests and issues"
-    done
-    [[ -z $ACTIONS || $ACTIONS == read ]] || fail "the resolved grant's actions must be read or empty"
-    [[ -z $ACTIONS_VARIABLES || $ACTIONS_VARIABLES == write ]] || fail "the resolved grant's actions-variables must be write or empty"
-    [[ -z $PR_NUMBER || $PR_NUMBER =~ ^[1-9][0-9]{0,9}$ ]] || fail "the PR number is malformed"
-    [[ -z $ISSUE_NUMBER || $ISSUE_NUMBER =~ ^[1-9][0-9]{0,9}$ ]] || fail "the issue number is malformed"
-    [[ -z $ISSUE_NUMBER || -z $PR_NUMBER$DISPATCHER_RUN_ID ]] ||
-      fail "an issue number goes without a PR number or dispatcher run id"
-    [[ -z $RELEASE || $RELEASE =~ ^(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,5})$ ]] ||
-      fail "the release must be one MAJOR.MINOR.PATCH"
-    [[ -z $RELEASE || -z $PR_NUMBER$ISSUE_NUMBER$DISPATCHER_RUN_ID ]] ||
-      fail "a release goes without a PR number, issue number or dispatcher run id"
-    [[ -z $DISPATCHER_RUN_ID || $DISPATCHER_RUN_ID =~ ^[1-9][0-9]{0,14}$ ]] ||
-      fail "the dispatcher run id is malformed"
-    [[ -z $EXPECTED_UPSTREAM_HEAD || ($EXPECTED_UPSTREAM_HEAD =~ ^[0-9a-f]{40}$ && -n $DISPATCHER_RUN_ID) ]] ||
-      fail "the expected upstream head must be a commit SHA and ride with a dispatcher run id"
-    [[ -z $PUSHED_COMMIT || ($PUSHED_COMMIT =~ ^[0-9a-f]{40}$ && -n $EXPECTED_UPSTREAM_HEAD) ]] ||
-      fail "the pushed commit must be a commit SHA and ride with an expected upstream head"
-    ;;
-  check)
-    [[ -z $EFFECT$CONTENTS$PULL_REQUESTS$ISSUES$ACTIONS$ACTIONS_VARIABLES$PR_NUMBER$RELEASE$DISPATCHER_RUN_ID$EXPECTED_UPSTREAM_HEAD$PUSHED_COMMIT ]] ||
-      fail "check mode takes no effect, grant, PR number, release, or dispatcher run id"
-    caller=$CALLER_WORKFLOW_REF
-    caller_file=${caller%@*}
-    caller_file=${caller_file##*/}
-    intake_check=false
-    [[ $caller_file == intake-triage.yml && ${caller##*@} == refs/heads/main && $CALLER_EVENT == workflow_dispatch ]] && intake_check=true
-    if [[ $intake_check == true ]]; then
-      [[ $ISSUE_NUMBER =~ ^[1-9][0-9]{0,9}$ ]] ||
-        fail "an intake-triage.yml check sends the dispatched issue number as issue_number"
-    else
-      [[ -z $ISSUE_NUMBER ]] || fail "check mode sends issue_number only from an intake-triage.yml dispatch on refs/heads/main"
-    fi
-    [[ $BROKER_URL =~ ^https://[^/]+/(.+/)?token$ ]] ||
-      fail "lane-token-unconfigured: LANES_BROKER_URL does not end in a /token path segment, so it names no check endpoint"
-    BROKER_URL="${BROKER_URL%/token}/check"
-    ;;
-  *) fail "mode must be token or check" ;;
-esac
+[[ $EFFECT =~ $name ]] || fail "the effect must be a kebab-case name"
+for value in "$CONTENTS" "$PULL_REQUESTS" "$ISSUES"; do
+  [[ $value == read || $value == write ]] ||
+    fail "the resolved grant must be read or write for contents, pull-requests and issues"
+done
+[[ -z $ACTIONS || $ACTIONS == read ]] || fail "the resolved grant's actions must be read or empty"
+[[ -z $ACTIONS_VARIABLES || $ACTIONS_VARIABLES == write ]] || fail "the resolved grant's actions-variables must be write or empty"
+[[ -z $PR_NUMBER || $PR_NUMBER =~ ^[1-9][0-9]{0,9}$ ]] || fail "the PR number is malformed"
+[[ -z $RELEASE || $RELEASE =~ ^(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,5})$ ]] ||
+  fail "the release must be one MAJOR.MINOR.PATCH"
+[[ -z $RELEASE || -z $PR_NUMBER ]] || fail "a release goes without a PR number"
 [[ -n ${ACTIONS_ID_TOKEN_REQUEST_URL:-} && -n ${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-} ]] ||
   fail "the job cannot request an OIDC token; it needs permissions id-token: write"
 
@@ -131,16 +91,10 @@ cleanup() {
 }
 trap cleanup EXIT
 
-body=$(jq -cn --arg lane "$LANE" --arg activity "$ACTIVITY" --arg pr "$PR_NUMBER" \
-  --arg issue "$ISSUE_NUMBER" --arg release "$RELEASE" --arg dispatcher "$DISPATCHER_RUN_ID" --arg upstream "$EXPECTED_UPSTREAM_HEAD" \
-  --arg pushed "$PUSHED_COMMIT" \
+body=$(jq -cn --arg lane "$LANE" --arg activity "$ACTIVITY" --arg pr "$PR_NUMBER" --arg release "$RELEASE" \
   '{lane: $lane, activity: $activity}
     + (if $pr == "" then {} else {pr_number: ($pr | tonumber)} end)
-    + (if $issue == "" then {} else {issue_number: ($issue | tonumber)} end)
-    + (if $release == "" then {} else {release: $release} end)
-    + (if $dispatcher == "" then {} else {dispatcher_run_id: ($dispatcher | tonumber)} end)
-    + (if $upstream == "" then {} else {expected_upstream_head: $upstream} end)
-    + (if $pushed == "" then {} else {pushed_commit: $pushed} end)')
+    + (if $release == "" then {} else {release: $release} end)')
 
 field_of() { jq -r --arg key "$1" 'if type == "object" and (.[$key] | type) == "string" then .[$key] else "" end' "$response"; }
 reason_of() { field_of reason 2>/dev/null || true; }
@@ -239,8 +193,6 @@ done
 if [[ "$status" == 000 ]]; then
   fail "broker-unreachable: the lanes token broker gave no response${retried:+, after $retried}"
 fi
-denied=lane-token-denied
-[[ "$MODE" == token ]] || denied=lane-check-denied
 if [[ "$status" != 200 ]]; then
   reason=$(reason_of)
   [[ $reason =~ ^[a-z]+(-[a-z]+)*$ ]] || reason=unknown
@@ -256,8 +208,6 @@ if [[ "$status" != 200 ]]; then
   fi
   if [[ $KILL_SWITCH_OK == true && $status == 403 && $reason == kill-switch ]]; then
     msg="lane-token-stopped: the broker refused the token because a lanes kill switch is on, a designed stop; this run takes no token and skips the rest"
-    [[ "$MODE" == token ]] ||
-      msg="lane-check-stopped: the broker refused the check because a lanes kill switch is on, a designed stop; this run runs no lane and skips the rest"
     echo "::notice::$msg"
     skip "$msg" kill-switch
   fi
@@ -302,18 +252,7 @@ if [[ "$status" != 200 ]]; then
     fi
     detail="$detail; not skipped: $why"
   fi
-  fail "$denied: the broker answered $status with reason $reason${detail:+: $detail}"
-fi
-
-if [[ "$MODE" == check ]]; then
-  allowed=$(jq --arg lane "$LANE" --arg activity "$ACTIVITY" \
-    'type == "object" and .decision == "allow" and .lane == $lane and .activity == $activity' \
-    "$response" 2>/dev/null) || allowed=false
-  [[ "$allowed" == true ]] || fail "$denied: the broker's 200 is not an allow for this lane and activity"
-  # shellcheck disable=SC2016 # backticks are Markdown, not command substitution
-  printf -- '- Broker check allowed: lane `%s`, activity `%s`\n' "$LANE" "$ACTIVITY" >>"$GITHUB_STEP_SUMMARY"
-  echo "allowed=true" >>"$GITHUB_OUTPUT"
-  exit 0
+  fail "lane-token-denied: the broker answered $status with reason $reason${detail:+: $detail}"
 fi
 
 token=$(field_of token) || token=""

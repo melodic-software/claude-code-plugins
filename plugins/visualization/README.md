@@ -65,6 +65,21 @@ local HTML file instead, and if no page surface is available it degrades visibly
 the terminal. A ` ```mermaid ` fence in the terminal is shown as source, not a
 rendered diagram. These facts and their sources are documented in the catalog.
 
+### Mermaid on a local page
+
+A local page renders Mermaid with no `mmdc` (and no Chrome) once you install the pinned Mermaid
+browser bundle into the plugin's data directory, once:
+
+```bash
+node "<plugin root>/lib/mermaid-inline.mjs" install --data-dir "<plugin data dir>"
+```
+
+It fetches the one file `PIN` in `lib/mermaid-inline.mjs` names and stores it only if its hash is
+the pinned one. Each page then carries the bundle inline and loads nothing from the network; a
+stored bundle whose hash no longer matches is refused, and the reply carries the Mermaid source
+instead. `PIN` follows the marketplace's `lib/cdn-pins/pins.json`, whose sync verifies the file
+against the npm tarball the lockfile pins. `mmdc` stays the optional path to static SVG.
+
 ## Configuration
 
 - **`medium`** (`userConfig`, string, default `auto`). Preferred delivery medium:
@@ -104,8 +119,9 @@ medium=<value>`. Against an already-installed plugin that prints `already
 installed` and still writes the value. Never uninstall to reconfigure: that drops
 the whole stored `pluginConfigs` entry and resets every option to its manifest
 default. The verified-version record lives in the
-[plugin-reconfiguration convention](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/plugin-reconfiguration/README.md). No persistent state; no external prerequisites; no network calls of
-its own.
+[plugin-reconfiguration convention](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/plugin-reconfiguration/README.md). No external prerequisites. Its one persistent state and its one
+network call of its own are the optional Mermaid bundle below, fetched only when you run its
+install.
 
 ### Option details
 

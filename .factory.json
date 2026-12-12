@@ -16,7 +16,16 @@
       "yaml"
     ],
     "affectedTestCommand": "scripts/check-affected.sh --tests",
-    "tools": ["shfmt", "typos", "ruff", "shellcheck", "zip"],
+    "tools": [
+      "shfmt",
+      "typos",
+      "ruff",
+      "shellcheck",
+      "zip",
+      "markdownlint-cli2",
+      "pyright",
+      "pytest"
+    ],
     "ratchets": {
       "maxInlineRunLines": 25,
       "maxParams": 5,
@@ -70,7 +79,7 @@
       "code-review": {
         "adapter": "claude",
         "model": "opus",
-        "effort": "high",
+        "effort": "medium",
         "maxTurns": 25
       },
       "security-review": {
@@ -197,6 +206,14 @@
       "allowedEffects": ["mutate-issue"],
       "activities": {
         "file-architecture-findings": { "enabled": true, "effect": "mutate-issue" }
+      }
+    },
+    "post-merge-file-demotion-issues": {
+      "enabled": true,
+      "allowedEffects": ["mutate-branch", "publish-pr"],
+      "activities": {
+        "push-red-main-revert": { "enabled": true, "effect": "mutate-branch" },
+        "open-red-main-revert-pr": { "enabled": true, "effect": "publish-pr" }
       }
     }
   },

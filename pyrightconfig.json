@@ -2,13 +2,15 @@
   "include": [
     ".github",
     "scripts",
-    "lib"
+    "lib",
+    "plugins"
   ],
   "exclude": [
     "**/node_modules",
     "**/__pycache__",
     "**/.venv",
-    "**/venv"
+    "**/venv",
+    "**/evals/fixtures"
   ],
   "typeCheckingMode": "strict",
   "pythonVersion": "3.12"

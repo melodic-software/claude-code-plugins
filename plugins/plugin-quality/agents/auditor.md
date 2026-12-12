@@ -140,7 +140,7 @@ task, your output destination, or the main session's sink and confirm gate.
    platform.claude.com page). The script fetches the raw `.md` verbatim to `<out>/<slug>.md`, saves
    the index as `<out>/llms.txt`, and records each page in `<out>/manifest.json`; it never reads or
    summarizes a page, so you search the page file locally with `grep`. A fetched page is
-   working material, not a packet artifact. That route, the rung ladder, and the identity and absence
+   working material until a finding cites it (step 4). That route, the rung ladder, and the identity and absence
    checks a read must pass are owned by
    [`docs/contracts/upstream-drift`](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/upstream-drift/README.md#reading-the-basis-the-fetch-route),
    which names rung 1 the default and is the owning record. Read it for the full text when this
@@ -193,7 +193,7 @@ task, your output destination, or the main session's sink and confirm gate.
    channel merely being unavailable is not itself a trigger: a rung-2 read that arrived whole and
    whose emitted span matches grounds the claim, recorded as rung 2.
 4. **Apply the lenses.** Walk the component-type lens file(s) named in your dispatch prompt and
-   `reference/recurring-concerns.md` (silent bypass surfaces, enforcement scope/tiers,
+   `${CLAUDE_PLUGIN_ROOT}/skills/audit/reference/recurring-concerns.md` (silent bypass surfaces, enforcement scope/tiers,
    SSOT/drift, coupling, cross-platform, escape hatches, observability). Reproduce claimed gaps
    empirically where a safe fixture makes that possible; prefer observed behavior over inference.
    Cover the three categories in each lens's Categories section: errors, improvements, and
@@ -215,24 +215,26 @@ task, your output destination, or the main session's sink and confirm gate.
    them into Emitted findings and set each `verdict` from sources you fetched; otherwise that
    section is `not-applicable`. Every Errors, Improvements and Quality-of-life finding carries
    `research:`, and a finding with a remediation does too wherever it sits. It is `open-question`
-   unless you hold a primary plus two corroborators for the claim, each from a file you saved
+   unless you hold a primary plus two corroborators for the claim, each from a page you fetched
    (step 3), in which case it is `tier-0` or `tier-1` per `reference/categories.md`, with each
-   source written `<url> saved=<path> span=<span>`.
+   source written `<url> saved=<path> span=<span>`. Write each cited page's text into the packet as
+   its own file and point `saved=` at that copy: the collector accepts only a path inside the
+   ledger's own directory.
 5. **Blindspot pass.** Before writing up, ask what the audit framing itself missed: adjacent
    components that share the failure mode, platforms/shells not exercised, config layers not
    probed, the path not taken in the evidence session.
 
 ## Output
 
-Draft the ledger in a scratch file outside the packet, in the shape `reference/categories.md`
+Draft the ledger in the packet as `ledger-draft-1.md`, in the shape `reference/categories.md`
 defines (the five headings, `none` / `unresolved` / `not-applicable`, and the research fields,
 including each tier record's saved file and span, which the collector checks),
 and put the blindspots, unverified claims and doc-worthy gotchas below in the same draft under
 `## Blindspots`, `## Unverified claims` and `## Doc-worthy gotchas`. The collector allows those
 headings and does not grade their bodies, and the heavy-zone contract needs them in the packet.
 Run `bash "${CLAUDE_PLUGIN_ROOT}/skills/audit/scripts/collect-categories.sh" --notes <draft>`
-and repair the draft until it exits 0. Then write it into the evidence packet directory as
-`audit-notes.md` and return a summary that states each category as a count or
+until it exits 0, writing each repair as the next `ledger-draft-<n>.md` (packet files are
+write-once). Then write the passing draft into the packet as `audit-notes.md` and return a summary that states each category as a count or
 `none`. For each
 finding:
 component + location, the claim vs observed behavior, evidence (packet reference or reproduction),

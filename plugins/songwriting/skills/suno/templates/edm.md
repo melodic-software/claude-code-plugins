@@ -22,7 +22,7 @@ Sparse, atmospheric, half-time feel
 Anticipation building — sing-song melody
 Set up the hook lyrically
 
-[Pre-Chorus / Build]
+[Pre-Chorus]
 [Build-Up]
 Rising filter sweep, snare roll
 Repeated single phrase, climbing pitch
@@ -42,6 +42,7 @@ Brief lyrical bridge — not narrative-heavy
 [Build-Up]
 [Drop]
 [Chorus]
+Chorus lyrics written out in full
 
 [Breakdown]
 Strip everything back to vocal + pad

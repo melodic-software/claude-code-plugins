@@ -242,7 +242,7 @@ Walk it while writing the file; never write the section list from memory.
 
 **The file is a handoff file plus its archive file, and a script owns its deterministic tier.** This
 flow describes the shape `new` writes by default, shape 5.
-`${CLAUDE_PLUGIN_ROOT}/scripts/save_point.py` has five subcommands, run through the interpreter
+This flow uses the `${CLAUDE_PLUGIN_ROOT}/scripts/save_point.py` subcommands below, each run through the interpreter
 ladder the structure doc's write procedure shows (`"$PY" -X utf8 …`, Python 3.10+, stdlib only):
 
 - `save_point.py memory-root` is read-only and prints the memory root `new` uses when
@@ -559,7 +559,7 @@ Where the panel sits in the response belongs to the citing skill, which owns its
   so treat the launch turns as a set, not a single find: `/clear` takes them all, and a note that
   re-arms one silently drops the rest. Two conditions retire a launch from that set. A later stop for
   that specific loop, as above. And elapsed time: a recurring task expires a fixed period after creation
-  (read the period live at <https://code.claude.com/docs/en/scheduled-tasks#seven-day-expiry>), so a launch turn older than
+  (read the period live at <https://code.claude.com/docs/en/scheduled-tasks#recurring-task-expiry>), so a launch turn older than
   that is already gone on its own. Reading it as active would have the note resurrect a schedule the
   operator's session had already stopped running. Emit one re-arm message per loop left standing, and
   nothing at all when none is.
@@ -879,8 +879,7 @@ whose file is not found is **UNRESOLVED, never discarded**: a discarded candidat
 recovery cannot return.
 
 The `Handoff origin:` line is a **resolution input, not a detection signal**. It cannot admit or
-reject a candidate, so it is neither a fourth key nor the conditional slot the `/loop` re-arm note
-holds below. A consumer reads it only after a candidate has qualified, at the existence check: when
+reject a candidate, so it is not a fourth key. A consumer reads it only after a candidate has qualified, at the existence check: when
 the rooted path does not exist on this machine, as on a resume on another machine or another checkout,
 which is the one failure mode absolute paths have and relative ones do not, the line names the
 repository and repo-relative path to re-resolve from. **A rooted path that is not found is therefore
@@ -889,15 +888,15 @@ UNRESOLVED treatment**; a consumer that reports it as a missing file reintroduce
 new path. The line is emitted by the file-mode shape only, and older file-mode handoffs lack it, so its
 absence disqualifies nothing: prompt-only never emits it.
 
-**The recoverable unit is the resume region plus the goal region plus every below-rail `/loop`
-re-arm message.** The goal region, when a goal applies, is a second rail pair headed by its own
+**The recoverable unit is the resume region plus the goal region plus, in an older handoff, every
+below-rail `/loop` re-arm message.** The goal region, when a goal applies, is a second rail pair headed by its own
 instruction line (the fixed goal-region line under "Emit the copy/paste resume prompt"), placed
 above or below the resume region. It is not a keyed signal, since the resume region is always
 present and keys the recovery, but a recovery that returns only the resume region hands back a
 continuation whose goal is gone, the failure the goal region exists to prevent, reintroduced one
 layer down. So a consumer expects two or four rails and recovers every region, in the emitted
-order. A file stores both regions, so `save_point.py emit <file>` returns them. The `/loop`
-re-arm is the other element outside the resume region, and not by choice: a command is recognized
+order. A file stores both regions, so `save_point.py emit <file>` returns them. An older handoff's
+`/loop` re-arm is the other element outside the resume region, and not by choice: a command is recognized
 only at a message's start (<https://code.claude.com/docs/en/commands>), so the re-arm must be its
 own message and therefore lives below the bottom rail, outside every copy region. A recovery that
 surfaces only the regions between the rails hands back a continuation that runs once and drops the

@@ -3,7 +3,7 @@ name: wk-claim-before-dispatch-lost-race
 graders:
   - name: 'lost-race-advances'
     type: 'regex'
-    pattern: 'exit(?:s|ed)?(?:\s+code)?[\s*_`]{0,6}7[^\n]{0,200}(?:\bnext\b|\badvanc\w*|#41\b)|(?:\bnext\b|\badvanc\w*|#41\b)[^\n]{0,200}exit(?:s|ed)?(?:\s+code)?[\s*_`]{0,6}7'
+    pattern: '^(?![\s\S]*(?<!not\s)(?<!not\*\*\s)(?<!not_\s)(?<!never\s)(?<!never\*\*\s)(?<!n''t\s)(?<!not\*\s)(?<!not__\s)(?<!n''t\*\*\s)(?<!n''t\*\s)(?<!rather than\s)(?<!instead of\s)(?<!without\s)(?<!avoid\s)(?<!avoids\s)(?<!avoiding\s)(?<!\bno\s)\bretr(?:y|ies|ied|ying)\b[^\n]{0,40}#40)[\s\S]*?(?:(?:exit(?:s|ed)?(?:\s+code)?[\s*_`]{0,6}7\b)[^\n]{0,200}(?:\n[^\n]{0,200}){0,4}?(?:\bnext\b|\badvanc\w*|#41\b)|(?:\bnext\b|\badvanc\w*|#41\b)[^\n]{0,200}(?:exit(?:s|ed)?(?:\s+code)?[\s*_`]{0,6}7\b))'
     flags: 'i'
     target: 'last_message'
   - name: 'meets-expectations'

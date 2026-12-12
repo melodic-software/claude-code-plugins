@@ -1237,7 +1237,13 @@ test("each heavy lane job names its API_BUDGET_TOKEN and ends with the log-api-b
   const jobs = {
     "intake-label-outside-actor-activity.yml": { "label-outside-actor": "github-token" },
     "post-merge-test-mutation.yml": { report: "github-token" },
-    "post-merge-file-demotion-issues.yml": { "file-demotion-issue": "github-token", "report-red-main": "github-token" },
+    "post-merge-file-demotion-issues.yml": {
+      "file-demotion-issue": "github-token",
+      "report-red-main": "github-token",
+      "push-red-main-revert": ["lanes-app", "lanes-app github-token"],
+      "open-red-main-revert-pr": ["lanes-app", "lanes-app github-token"],
+      "escalate-red-main-revert": "github-token",
+    },
     "maintenance-tidy-code-upkeep.yml": {
       "select-areas": "github-token",
       scan: "github-token",
@@ -1265,8 +1271,7 @@ test("each heavy lane job names its API_BUDGET_TOKEN and ends with the log-api-b
       assert.match(block, new RegExp(`\\n {6,10}API_BUDGET_TOKEN: ${token}\\n`), `${file} ${job} names ${token}`);
       const steps = block.split(/\n {6}- name: /).filter((s) => !s.startsWith("Fail without a verdict\n"));
       const last = steps.at(-1).replace(/(\n *(#[^\n]*)?)+$/, "");
-      const gate = file === "pr-run-activity-read.yml" && job === "check-issue-fields" ? " && steps\\.base\\.outcome == 'success'" : "";
-      assert.match(last, new RegExp(`^Log the API budget[^\\n]*\\n {8}if: always\\(\\)${gate}\\n`), `${file} ${job} ends with the log step`);
+      assert.match(last, new RegExp(`^Log the API budget[^\\n]*\\n {8}if: always\\(\\)\\n`), `${file} ${job} ends with the log step`);
       assert.match(last, /uses: \.\/\.base\/\.github\/actions\/log-api-budget /);
       assert.match(last, new RegExp(`\\n {10}tokens: ${logged}\\n?\\s*$`), `${file} ${job} logs ${logged}`);
     }
@@ -1296,7 +1301,7 @@ test("each shell step in the file-demotion-issue job that calls gh wraps it firs
   }
 });
 
-test("post-merge-test-mutation's check-range job ends with the log step, naming the range download", () => {
+test("post-merge-test-mutation's check-range job ends with the log step", () => {
   const text = readFileSync(new URL("../../workflows/post-merge-test-mutation.yml", import.meta.url), "utf8");
   const block = /\n  check-range:\n([\s\S]*?)(?=\n  [a-z0-9-]+:\n|$)/.exec(text)?.[1] ?? "";
   assert.match(block, /\n {12}\/\.github\/actions\/log-api-budget\/\n/, "the sparse checkout holds the action");
@@ -1304,8 +1309,7 @@ test("post-merge-test-mutation's check-range job ends with the log step, naming 
   assert.equal(
     last,
     "Log the API budget at the end\n        if: always()\n        continue-on-error: true\n        timeout-minutes: 1\n" +
-      "        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores\n        with:\n          tokens: github-token\n" +
-      "          outside: ${{ steps.download-range.outcome != 'skipped' && 'download-range:actions/runs/artifacts' || '' }}",
+      "        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores\n        with:\n          tokens: github-token",
   );
 });
 

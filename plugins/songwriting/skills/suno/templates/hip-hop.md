@@ -37,6 +37,7 @@ Vary cadence — slow it down, speed it up
 End on a setup line for the next hook
 
 [Hook]
+Hook lyrics written out in full
 
 [Bridge]
 [Melodic Rap]
@@ -44,6 +45,7 @@ Brief melodic moment
 Stripped beat, signal section change
 
 [Hook]
+Hook lyrics written out in full
 [Outro]
 ```
 

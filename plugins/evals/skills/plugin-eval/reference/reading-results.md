@@ -171,7 +171,7 @@ above the plugin's directory, or with no absolute path or no known plugin direct
   `local-command-stderr` (a slash-invoked skill), in the result of a Skill call, or at the start of
   the last message of a run at 0 turns (the result line's text, else the last assistant text, as
   `last-messages.jsonl` records it). A run that took a turn and only quotes the text passes. The second text
-  is what a case with no Bash grant gets. The skill-fired grader passes such a run because the call
+  is what a run with no Bash grant gets. The skill-fired grader passes such a run because the call
   was made, so the gate names it as failed to load, not as unfired. In an invocation probe or a
   `--measured-fire` case, where the call is the measure, a failed Skill call warns; a failed slash
   command made no call and still fails. Any run fails `session started`
@@ -223,8 +223,13 @@ above the plugin's directory, or with no absolute path or no known plugin direct
 
 A run with a denied tool call that no grader of its case reads is counted: it stays in the score,
 not excluded, and each such call is listed in the record the result is reported in. The gate
-still prints `verdict: INVALID` for these runs; this rule is how a report reads that verdict, and
-it overrides the FAIL rules in [Denials](#denials), the plugin-directory FAIL included, for such
+prints `verdict: INVALID` for these runs unless it runs with `--count-unread-denials`, which CI's
+compare and dispatched suite passes pass: the gate then applies this rule itself, warns, and lists
+each counted call on its verdict line. It counts a run only when it can prove no grader reads any
+of its denied calls: each grader is a `tool_used` or `tool_order` grader naming other tools alone,
+a `regex` or `llm` grader aimed at `last_message` (the default), or a `file_exists` grader beside a
+read-only call; a grader whose settings it cannot read reads them all. Without the flag this rule is how a report
+reads that verdict, and it overrides the FAIL rules in [Denials](#denials), the plugin-directory FAIL included, for such
 a call.
 
 - **When it applies**: the only failing check is `permission denials`, none of its calls is a

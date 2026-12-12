@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# test-scope: plugins/evals/skills/plugin-eval/scripts/select-cases.py plugins/evals/skills/plugin-eval/scripts/select_mapping.py
+# test-scope: plugins/evals/skills/plugin-eval/scripts/select-cases.py plugins/evals/skills/plugin-eval/scripts/select_mapping.py plugins/evals/scripts/case_covers.py
 """Tests for how select-cases maps a SKILL.md cut that applies only under a flag: it selects the
 cases whose prompt passes that flag, and reports the skill as uncovered when none does."""
 

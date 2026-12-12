@@ -4,10 +4,16 @@ set -uo pipefail
 self="$(basename "$0")"
 SCRIPT_DIR="$(CDPATH='' cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2
 
+usage_line="usage: $self [-C <dir>] [--stdin] [--carriers-of <canonical>]... [<plugin>...] <major|minor|patch|none>"
 usage() {
-  echo "usage: $self [-C <dir>] [--stdin] [--carriers-of <canonical>]... [<plugin>...] <major|minor|patch|none>" >&2
+  echo "$usage_line" >&2
   exit 2
 }
+
+if [[ "${1:-}" == --help || "${1:-}" == -h ]]; then
+  echo "$usage_line"
+  exit 0
+fi
 
 if [[ "${1:-}" == -C ]]; then
   (($# >= 2)) || usage

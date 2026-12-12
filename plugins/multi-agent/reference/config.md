@@ -186,7 +186,7 @@ writing.
   repository, is ignored with a note.
 - `vendors.auto_delegation` for `coding`, `web-ui` and `knowledge` work: `true`
   runs a caller's brief through route's `delegate` script (`--use investigate`
-  read-only, or `--use task --mode write`) per the Caller contract in `vendors.md`.
+  read-only, or `--use task --mode write`).
 - `vendors.sources.<id>.enabled: false`: disables a shipped or team benchmark
   row during fetch and decision.
 

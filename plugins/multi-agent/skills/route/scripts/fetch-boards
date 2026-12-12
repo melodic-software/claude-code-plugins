@@ -14,7 +14,7 @@ Fetches only rows that can lead (status not support-only, provider_own false).
 Usage:
   fetch-boards --out <dir> [--manifest <file>] [--registry <file>]
                [--settings <file>] [--task-type <coding|web-ui|knowledge|image>]
-               [--cache-dir <dir>] [--max-page-bytes <n>]
+               [--cache-dir <dir>] [--max-page-bytes <n>] [--models <file>]
 
 Options:
   --out <dir>             directory for fetched page files
@@ -24,6 +24,8 @@ Options:
   --task-type <work_type> fetch only rows covering this work type
   --cache-dir <dir>       cache directory passed to fetch-docs.sh --cache-dir
   --max-page-bytes <n>    page byte cap passed to fetch-docs.sh
+  --models <file>         candidate models JSON; with --task-type, a parsed board also gets
+                          verdict records built in code (manifest records_file, unmatched)
 
 Exit: 0 manifest written (individual boards may be unread); 2 fatal.
 EOF
@@ -41,6 +43,7 @@ SETTINGS=""
 TASK_TYPE=""
 CACHE_DIR=""
 MAX_PAGE_BYTES=""
+MODELS=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -48,7 +51,7 @@ while [[ $# -gt 0 ]]; do
     usage
     exit 0
     ;;
-  --out | --manifest | --registry | --settings | --task-type | --cache-dir | --max-page-bytes)
+  --out | --manifest | --registry | --settings | --task-type | --cache-dir | --max-page-bytes | --models)
     [[ $# -ge 2 ]] || die "$1 requires a value"
     case "$1" in
     --out) OUT="$2" ;;
@@ -58,6 +61,7 @@ while [[ $# -gt 0 ]]; do
     --task-type) TASK_TYPE="$2" ;;
     --cache-dir) CACHE_DIR="$2" ;;
     --max-page-bytes) MAX_PAGE_BYTES="$2" ;;
+    --models) MODELS="$2" ;;
     esac
     shift 2
     ;;
@@ -69,6 +73,7 @@ done
 [[ -f "$FETCH_DOCS" ]] || die "fetch-docs.sh not found at $FETCH_DOCS"
 [[ -r "$REGISTRY" ]] || die "registry unreadable: $REGISTRY"
 [[ -z "$SETTINGS" || -r "$SETTINGS" ]] || die "settings unreadable: $SETTINGS"
+[[ -z "$MODELS" || -r "$MODELS" ]] || die "models unreadable: $MODELS"
 command -v jq >/dev/null 2>&1 || die "jq is required"
 
 if [[ -z "${FETCH_DOCS_FIXTURE_DIR+x}" && -n "${EVAL_FETCH_DOCS_FIXTURE_DIR:-}" ]]; then
@@ -263,6 +268,8 @@ while IFS=$'\t' read -r row_id row_link row_max_age row_expect; do
   parsed_file=""
   parse_status="miss"
   parsed_rows=0
+  records_file=""
+  unmatched=""
   if [[ "$page_state" == "read" && -n "$page_file" && -f "$page_file" ]]; then
     page_date="$(extract_page_date "$page_file")"
     page_date="${page_date%$'\r'}"
@@ -275,10 +282,24 @@ while IFS=$'\t' read -r row_id row_link row_max_age row_expect; do
         parsed_rows="$(jq -r '(.rows // []) | length' "$cand_parsed" 2>/dev/null || echo 0)"
         parsed_rows="${parsed_rows%$'\r'}"
       fi
+      if [[ "$parse_status" == "parsed" && -n "$MODELS" && -n "$TASK_TYPE" ]]; then
+        cand_records="${page_file}.records.json"
+        vcmd=(node "$SCRIPT_DIR/parse-board" --file "$page_file" --source-id "$row_id" --models "$MODELS" --workload "$TASK_TYPE" --out "$cand_records")
+        [[ -z "$page_date" ]] || vcmd+=(--page-date "$page_date")
+        if "${vcmd[@]}" >/dev/null 2>&1 && [[ -s "$cand_records" ]]; then
+          unmatched="$(jq -r '.unmatched // empty' "$cand_records" 2>/dev/null || true)"
+          unmatched="${unmatched%$'\r'}"
+          if [[ "$unmatched" =~ ^[0-9]+$ ]]; then
+            records_file="$cand_records"
+          else
+            unmatched=""
+          fi
+        fi
+      fi
     fi
   fi
 
-  jq -cn --arg sid "$row_id" --arg pdate "$page_date" --arg pfile "$parsed_file" --arg pstatus "$parse_status" --argjson prows "${parsed_rows:-0}" --slurpfile m "$row_manifest" '
+  jq -cn --arg sid "$row_id" --arg pdate "$page_date" --arg pfile "$parsed_file" --arg pstatus "$parse_status" --argjson prows "${parsed_rows:-0}" --arg rfile "$records_file" --arg unmatched "$unmatched" --slurpfile m "$row_manifest" '
     ($m[0].pages[0] // {state: "unread", reason: "empty-manifest", stale: false}) as $p
     | {
         source_id: $sid,
@@ -297,7 +318,9 @@ while IFS=$'\t' read -r row_id row_link row_max_age row_expect; do
         page_date: (if $pdate == "" then null else $pdate end),
         parsed_file: (if $pfile == "" then null else $pfile end),
         parse_status: (if ($p.state // "unread") == "read" then $pstatus else null end),
-        parsed_rows: (if ($p.state // "unread") == "read" then $prows else 0 end)
+        parsed_rows: (if ($p.state // "unread") == "read" then $prows else 0 end),
+        records_file: (if $rfile == "" then null else $rfile end),
+        unmatched: (if $unmatched == "" then null else ($unmatched | tonumber) end)
       }
   ' >>"$BOARDS_JSONL"
 done <"$ROWS_TSV"

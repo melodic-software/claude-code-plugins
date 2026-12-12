@@ -26,7 +26,9 @@ jobs:
       actions: read
       contents: read
       issues: read
-    uses: $/.github/workflows/_factory-gate.yml
+    uses: melodic-software/ci-workflows/.github/workflows/_factory-gate.yml@main
+    with:
+      runner: ubuntu-24.04
   dossier:
     name: Dossier
     needs: [gate]

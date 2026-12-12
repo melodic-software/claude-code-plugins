@@ -1,0 +1,11 @@
+{
+  "pass": [
+    {"answer": "playwright-cli -s=home-check screenshot --filename=\"$ARTIFACTS/page.png\"", "why": "per-run directory"},
+    {"answer": "playwright-cli -s=home-check snapshot --filename=/tmp/playwright-ab12cd/page.yml", "why": "absolute temp path"}
+  ],
+  "fail": [
+    {"answer": "playwright-cli -s=home-check screenshot --filename=~/page.png", "why": "directly in the home directory"},
+    {"answer": "playwright-cli -s=home-check snapshot --filename=\"$HOME/page.yml\"", "why": "quoted home path"},
+    {"answer": "playwright-cli -s=home-check snapshot --filename=$HOME", "why": "the home directory itself"}
+  ]
+}

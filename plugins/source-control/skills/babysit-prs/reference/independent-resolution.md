@@ -139,12 +139,8 @@ to self-resolve, and never a reason to reach past the wrapper to raw `resolveRev
   path, and no evidence buys past it. The scan keys on **structured** markers, shields badges and
   bracketed `[P0]`/`[P1]`, not prose mentions of P1 in a P2 thread's body. Vetted
   `--resolve --thread-id` (with TOCTOU pins) applies **no** severity screen; it trusts the calling
-  agent's vetting. That asymmetry is deliberate. This is a bound of **the mode**, not of the callers. It is
-  terminal on the `babysit-prs` orchestrator route, whose only resolve form for a current thread is
-  this mode, so such a thread escalates. `babysit-loop`'s widening carries the one named exception
-  (`safety.md`, Security/P1 escalation), and which guarded form that exception uses is its own
-  contract's call, not this file's: this file governs the mode and the discipline every dispatch
-  owes, and it neither widens nor narrows what a caller's tier already permits.
+  agent's vetting. That asymmetry is deliberate. Every caller escalates such a thread, `babysit-loop`'s
+  widening included ([safety.md](safety.md), "Security/P1 escalation has no exception").
 - **Multi-finding threads.** Refused outright (`skipped-multi-finding-thread`): one disposition is a
   claim about one finding, while resolution clears the whole thread. An unknown count, where a
   truncated comment page could hide another finding, refuses the same way.

@@ -57,9 +57,7 @@ Each hook on these events is an accepted no-op in Cursor.
 The six formatters register `PostToolUse` on `Write|Edit` (eol-normalizer adds `MultiEdit`), which
 Cursor maps. The five per-type formatters gate each handler with an `if` such as `Edit(//**/*.py)`;
 the Cursor docs say nothing about `if`, so whether those handlers run in Cursor, never or on
-every write, is unknown and accepted either way. Cursor maps `Stop`, so
-the opt-in end-of-turn check that bash-format, go-format, javascript-format, markdown-format and
-python-format register on `Stop` is expected to run. (Cursor docs)
+every write, is unknown and accepted either way. (Cursor docs)
 
 ## Tool matchers Cursor does not map
 

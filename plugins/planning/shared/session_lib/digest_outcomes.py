@@ -108,7 +108,10 @@ class DigestOutcomesMixin:
             return {"kind": "unanswered"}
         ranked.sort(key=lambda pair: pair[0])
         keep = 3 if q["format"]["kind"] == "text" else 6
-        return {"kind": "open", "top": [entry for _, entry in ranked[:keep]]}
+        out = {"kind": "open", "top": [entry for _, entry in ranked[:keep]]}
+        if len(ranked) > keep:
+            out["topMore"] = f"{len(ranked) - keep} more answers on the page"
+        return out
 
     def _outcome(self, q, by):
         st, qid = self.state, q["id"]

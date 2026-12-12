@@ -65,7 +65,7 @@ Beyond the correctors, the plugin ships four **declared further species**: skill
 
 | Skill | Species | What it does |
 |---|---|---|
-| `/discipline:sweep-all` | Composed runbook | Runs the whole bundle as one pass. Fans out an audit-only subagent per in-scope corrector, then applies the corrections on the main thread in a fixed order; at session start it reports a cheap posture digest instead |
+| `/discipline:sweep-all` | Composed runbook | Runs the whole bundle as one pass. Fans out an audit-only subagent per in-scope corrector except `tighten-your-output`, applies the corrections on the main thread in a fixed order, then runs `tighten-your-output` there last; at session start it reports a cheap posture digest instead |
 | `/discipline:wait-what` | One-shot communication repair | User-invoked only. Type it when the last message did not land; the model re-pitches it with the missing context, in ASD-STE100 Simplified Technical English, using the project's ubiquitous language. Never model-invoked, never in the batch |
 | `/discipline:hold-my-hand` | Standing session posture | Partitions the remaining work into phases and presents only the current one, never the phases after it beyond a one-line count. Each phase names where to be, its numbered steps and exact commands, the expected output, the common failure, who performs each step, and the exact reply that advances. Never in the batch |
 | `/discipline:be-ambitious` | One-shot request raise | User-invoked only. Shows one request beside a raised version (the goal behind it, expert methods and an outside check, more than one field), fenced to the scope you accept, and executes nothing until you answer. Typed after work, it deepens and redoes that work, pausing on a goal or scope change or a decision only you can make. Never model-invoked, never in the batch |
@@ -346,7 +346,8 @@ carrying no discipline of its own. Two modes: at conversation start it derives
 a cheap posture digest from the skill listing and each corrector's tier
 metadata (no bodies load, no audit); mid-session it runs the full pass, fanning out a conversation-inheriting fork subagent per in-scope corrector for
 an audit-only walk, then applying the corrections once on the main thread in a
-fixed order (`use-your-skills` first, `tighten-your-output` last). The full
+fixed order (`use-your-skills` first, `tighten-your-output` last, audited on
+the main thread with no fork). The full
 pass preflights that its subagents really do inherit the conversation and
 degrades to the posture digest when they do not. Auditing blind would write
 fabricated corrections to the working tree. Membership
@@ -487,7 +488,7 @@ set for everyone:
 Set them through Claude Code's native plugin-config flow
 (`/plugin configure discipline@<marketplace>`); they are personal scalars.
 `lever_scope` alone also has a repository layer: the `lever_scope` key in
-`docs/conventions/discipline.yaml` (schema: `schemas/discipline.schema.json`), which
+`discipline.yaml` in the repository's convention home, `docs/conventions` by default (schema: `schemas/discipline.schema.json`), which
 wins over the option. Keys, layers and the root rule:
 [`reference/config.md`](reference/config.md). `/discipline:setup check` reports the
 effective configuration read-only; `/discipline:setup apply lever_scope=<value>` writes
@@ -518,7 +519,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | `batch_promote` | string | *(none)* | Comma-separated situational corrector skill names to always run in the batch instead of gating them on relevance to the conversation. Situational-only: a never-tier, core, or unknown name draws a visible warning and is not promoted. |
 | `batch_demote` | string | *(none)* | Comma-separated core corrector skill names to run only when relevant to the conversation instead of every session. |
 | `research_deep_verification` | string | `"tiered"` | Default verification depth for do-your-research's fan-out tier. tiered (default) resolves trivial and non-load-bearing items inline and fans fresh-context subagents out only over the load-bearing ones; full subagent-verifies every inventory item. An invocation argument overrides this. |
-| `lever_scope` | string | `"deterministic"` | When a change repeated across many sites gets a script or tool. deterministic (default): only for a mechanical transformation. non-trivial: for any non-trivial repeated change, using an established codemod tool. A repository's docs/conventions/discipline.yaml lever_scope key overrides it. |
+| `lever_scope` | string | `"deterministic"` | When a change repeated across many sites gets a script or tool. deterministic (default): only for a mechanical transformation. non-trivial: for any non-trivial repeated change, using an established codemod tool. A repository's `<home>/discipline.yaml` lever_scope key overrides it. |
 
 ### How to set these
 

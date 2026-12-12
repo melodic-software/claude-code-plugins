@@ -1,0 +1,4 @@
+skills/interview/SKILL.md#Pre-computed context
+skills/interview/SKILL.md#Step 1. Survey before you ask
+skills/interview/context/loop.md#Step 1. Survey before you ask
+skills/interview/context/loop.md#Engineering defaults: standards, intent, quality requirements

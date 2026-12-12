@@ -344,9 +344,10 @@ about fourfold without the `--settings` pin and returned to the `low` range with
 
 ## When a run counts as failed
 
-The observations are kept, and nothing is written to the ledger, when the run exits non-zero, its JSON
-body reports `is_error`, its output is not JSON, `terminal_reason` (when present) is not `completed`,
-`subtype` is not `success`, `permission_denials` is non-empty, or the result text is empty.
+The observations are kept, and nothing is written to the ledger, when the run times out or cannot
+start, exits non-zero, its JSON body reports `is_error`, its output is not JSON, `terminal_reason`
+(when present) is not `completed`, `subtype` is not `success`, `permission_denials` is non-empty, or
+the result text is empty.
 The status file then records `state: retained` and `failed_attempts`; the next start's catch-up
 retries the analysis once over the kept observations, so a span is analyzed at most twice until its
 transcript grows again.
@@ -365,7 +366,9 @@ sweep is far shorter.
 Each run that returns JSON, failed runs included, records the `usage` token counts it reports
 (`input_tokens`, `cache_creation_input_tokens`, `cache_read_input_tokens`, `output_tokens`), plus
 `duration_ms` and `total_cost_usd` when present, and logs one `analysis usage:` line. Those are the
-run's own figures, read back for measurement. Every run and skip is one timestamped entry in the
+run's own figures, read back for measurement. A run cut by the observer's
+`--analysis-timeout-seconds`, or one the operating system could not start, records `failed` (the
+exception name) and `timeout_secs` instead. Every run and skip is one timestamped entry in the
 status file's `analysis_runs` list, which every status write carries, including a later catch-up of
 the same session.
 

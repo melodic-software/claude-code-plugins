@@ -7,7 +7,7 @@ every restated-fact verdict takes.
 Contents: [framing](#the-framing-every-dispatch-carries-required),
 [neutral labels](#neutral-labels-required), [case block](#the-case-block-required),
 [nomination](#nomination), [judgment](#judgment), [review](#review-optional),
-[refutation](#refutation-restated-fact-on-by-default),
+[refutation](#refutation-restated-fact),
 [returns](#what-every-dispatch-returns).
 
 Each template is a shape to fill, not a script to paste. What must survive filling is marked
@@ -274,9 +274,10 @@ forces the finding's disposition to `leave-with-reason` and routes it to the hum
 finding stays visible on every surface and stops being fix-eligible. Record the outcome in the
 finding's `review` block, which mirrors `rubric`.
 
-## Refutation (restated-fact, on by default)
+## Refutation (restated-fact)
 
-Runs on every restated-fact STANDS verdict, whatever `accuracy.review_agents` is set to, and does
+Runs on every restated-fact STANDS verdict when the verification level dispatches it (SKILL.md
+step 9), whatever `accuracy.review_agents` is set to, and does
 not stack on the review pass: for this class it is the review pass with the burden reversed. A
 passage restating a fact has no lexical evidence to check a panel against, and three judges
 applying one rubric can share a misreading, so an adversary told to break the finding is the
@@ -316,8 +317,8 @@ finding's disposition to `leave-with-reason` and routes it to the human, as a re
 so the finding stays on the human report and stays off the relay. SURVIVES leaves the finding
 eligible for the relay under its own rule and changes nothing else: the tier is as mapped, and
 the finding is still not fix-eligible. Record the outcome in the finding's `review` block
-(`agents` 1, `verdict` `SURVIVES` or `REFUTED`, and the evidence). The block is present on every
-restated-fact finding, including when `review_agents` is 0.
+(`agents` 1, `verdict` `SURVIVES` or `REFUTED`, and the evidence), including when `review_agents`
+is 0.
 
 ## What every dispatch returns
 

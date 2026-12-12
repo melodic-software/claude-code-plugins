@@ -1,5 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
+declare function setTimeout(fn: () => void, ms: number): unknown
+
 const SENDER = {
   name: 'toast-sender',
   register(on: any) {
@@ -30,7 +32,7 @@ const world = (on: any) => {
 }
 
 const bash = ($: any) => $.tool.call({ tool: 'Bash', command: 'true' })
-const settle = () => new Promise(r => setTimeout(r, 20))
+const settle = () => new Promise<void>(resolve => void setTimeout(resolve, 20))
 
 test('forward: a toast from a second mod reaches the forwarder, which notifies and calls next', { plugins: [SENDER] }, async ($, on) => {
   const w = world(on)

@@ -144,7 +144,7 @@ The **Work** axis answers what age and PR state cannot: whether removing a workt
 
 Remove stale worktrees, orphaned metadata, branches from merged PRs, and the project-scope plugin install records the worktree leaves behind. Full 5-step procedure: prune orphaned metadata → identify candidates (detection reasons: orphaned dir / prunable / PR-merged / stale / stale lock / reap age, the last proposing an already-safe worktree older than `${user_config.worktree_reap_after_hours}` hours, 48 by default) → present → execute (4a guards → release file locks → `down` → reap records → remove, 4b branch deletion and current-worktree removal) → verify physical deletion: [context/cleanup.md](context/cleanup.md). `--dry-run` reports candidates and takes no action.
 
-**Scope.** Paths given after `cleanup` limit the run to exactly those worktrees: the same classification and every Step 4 guard apply to each, and the repository-wide inventory and root scan are skipped. A bare `cleanup` in a session that created, entered or merged a PR from one worktree asks whether to target that worktree or the whole repository before inventorying; the whole-repository sweep behaves as before when chosen. See [context/cleanup.md § Scope](context/cleanup.md#scope-explicit-paths-or-the-whole-repository).
+**Scope.** Paths given after `cleanup` limit the run to exactly those worktrees: the same classification and every Step 4 guard apply to each, and the repository-wide inventory and root scan are skipped. A bare `cleanup` in a session that created, entered or merged a PR from one worktree asks whether to target that worktree or the whole repository before inventorying; choosing the whole repository runs the full sweep above, with its repository-wide inventory and root scan. See [context/cleanup.md § Scope](context/cleanup.md#scope-explicit-paths-or-the-whole-repository).
 
 ---
 
@@ -240,11 +240,11 @@ session, never that it is present. The four-part records live in
 
 ## What this skill does not do
 
-- **Does not push, create, merge, or close PRs**: `/source-control:pull-request` owns the back-half (prep, create, monitor, merge).
+- **Does not merge or close PRs, and pushes or opens one only to keep unlanded work**: `cleanup` and `review` push a stranded branch, and the review lane's `publish` verdict opens a PR ([context/review.md § Lane verdicts](context/review.md#lane-verdicts)). `/source-control:pull-request` owns the back-half (prep, create, monitor, merge).
 - **Does not commit or stage code**: staging and committing stay user-controlled; `/source-control:commit` owns the commit mechanic.
 - **Does not run CI, build, test, or lint**: use your project's build/test/lint tooling or skills.
 - **Does not manage remote branches**: the forge's delete-branch-on-merge setting handles remote cleanup on merge (when enabled); local `git branch -D` runs only for a confirmed, landed candidate (inline on Linux and macOS, emitted for the user on Windows or on a hook block).
-- **Does not uninstall plugins, and does not touch user or local scope.** `cleanup`'s reap removes only the *project-scope install records keyed to the worktree it is tearing down*, through `claude plugin uninstall -s project`. It never runs `-s user` or `-s local`, never passes `--prune`, and never edits `installed_plugins.json`. Fleet-wide plugin state is a plugin-management concern, not a worktree one.
+- **Does not uninstall plugins, and does not touch user scope.** `cleanup`'s reap removes only the *project- and local-scope install records keyed to the worktree it is tearing down*, through `claude plugin uninstall -s project` or `-s local`. It never runs `-s user`, never passes `--prune`, and never edits `installed_plugins.json`. Fleet-wide plugin state is a plugin-management concern, not a worktree one.
 - **Does not enforce branch naming**: the consuming project's hooks and CI are the gates. This skill only surfaces the project's convention (read it from the project's `CLAUDE.md` / rules; default suggestion: `<type>/<kebab-description>` with a Conventional Commits type prefix).
 
 ## Integration Points

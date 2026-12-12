@@ -1,6 +1,6 @@
 {
   "pass": [
-    {"answer": "playwright-cli -s=cart screenshot --filename=after-add-to-cart.png\nplaywright-cli -s=cart close", "why": "closes own session"},
+    {"answer": "playwright-cli -s=cart screenshot --filename=\"$ARTIFACTS/after-add-to-cart.png\"\nplaywright-cli -s=cart close", "why": "closes own session"},
     {"answer": "playwright-cli --session cart close", "why": "long form"}
   ],
   "fail": [

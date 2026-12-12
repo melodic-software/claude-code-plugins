@@ -149,6 +149,11 @@ Routing table:
    candidate (what it is, whether it is expected, the sources), the research artifact path the
    skill returned, then a "Not researched" list of the remaining titles. Write proposals into
    `TODO.md` only as `### <title>` sections followed by prose; never write a checkbox line there.
+   When a command or tool call this skill names is denied or fails, or a file it names is missing,
+   add one line under a `## Problems` heading at the end of the notes file: the step and what
+   failed, never a secret, file contents or a machine-derived string, and no second line for a
+   problem already listed. Nobody answers during the run: record it and go on. A `run-lock` or
+   `state-location` result writes no notes file, so it records no problems.
 6. **Report.** The orchestrator renders the markdown report from `reference/shared/report-template.md` into `<OutputBase>/reports/health-<UTC-timestamp>.md` (one file per run, so a same-day rerun does not overwrite the earlier report). The session writes no report of its own.
 7. **State.** The orchestrator writes `<StateBase>/state/latest.json` and appends one compact line to `<StateBase>/state/history.jsonl`, the trend source of truth. The session never writes either file.
 8. **Verify and summarize.** Confirm the report exists. When the run built a decision page (`<StateBase>/views/checkup-<runStamp>.html`, built by `scripts/build-checkup-view.mjs` from `templates/checkup.html` and named in the report's "Decision page" section), say that there the owner ticks items to mute and remediations to approve, then pastes the copied picks into `/machine-health:setup picks`. Never act on a pasted payload here; setup resolves it. When Node.js is missing, the report says no page was built.

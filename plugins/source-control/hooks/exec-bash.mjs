@@ -67,6 +67,11 @@ function pattern(value) {
 
 const WRITE_TOOLS = new Set(["Write", "Edit", "MultiEdit"]);
 
+function callList(calls) {
+  if (Array.isArray(calls)) return calls;
+  return calls && typeof calls === "object" ? Object.values(calls) : [];
+}
+
 export function batchWrites(re, input) {
   let calls;
   try {
@@ -74,11 +79,127 @@ export function batchWrites(re, input) {
   } catch {
     return true;
   }
-  const list = Array.isArray(calls) ? calls : calls && typeof calls === "object" ? Object.values(calls) : [];
-  return list.some((call) => {
+  return callList(calls).some((call) => {
     const file = WRITE_TOOLS.has(call?.tool_name) ? call.tool_input?.file_path : undefined;
     return typeof file === "string" && re.test(file);
   });
+}
+
+function writtenPaths(tools, input) {
+  const payload = JSON.parse(input.toString("utf8"));
+  const list = callList(payload?.tool_calls);
+  return (list.length > 0 ? list : [payload])
+    .filter((call) => tools.includes(call?.tool_name))
+    .map((call) => call.tool_input?.file_path)
+    .filter((file) => typeof file === "string");
+}
+
+const EOL_ENV_UNKNOWN = ["GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_ATTR_SOURCE", "GIT_CONFIG", "GIT_CONFIG_COUNT", "GIT_CONFIG_PARAMETERS"];
+const CONFIG_REDIRECT = /^\s*(?:attributesfile|worktree)\s*=|^\s*\[\s*include/im;
+const EOL_VALUE = /eol=(crlf|lf)(?=\s|$)/gi;
+
+function readKnown(file, ctx) {
+  if (!ctx.fs.isFile(file)) return "";
+  return ctx.fs.read(file)?.toString("latin1") ?? null;
+}
+
+function gitDirOf(dir, ctx) {
+  const dotGit = path.join(dir, ".git");
+  const st = ctx.fs.lstat(dotGit);
+  if (st?.isDirectory()) return ctx.fs.isFile(path.join(dotGit, "HEAD")) ? dotGit : undefined;
+  if (!st) return undefined;
+  const target = /^gitdir: (.+?)\s*$/m.exec(readKnown(dotGit, ctx) ?? "")?.[1];
+  return target ? path.resolve(dir, target) : null;
+}
+
+function repoSources(file, ctx) {
+  let dir;
+  try {
+    dir = realpathSync(path.dirname(file));
+  } catch {
+    return null;
+  }
+  const attrs = [];
+  for (;;) {
+    attrs.push(path.join(dir, ".gitattributes"));
+    const gitDir = gitDirOf(dir, ctx);
+    if (gitDir === null) return null;
+    if (gitDir) {
+      const common = readKnown(path.join(gitDir, "commondir"), ctx)?.trim();
+      const dirs = common ? [gitDir, path.resolve(gitDir, common)] : [gitDir];
+      attrs.push(...dirs.map((d) => path.join(d, "info", "attributes")));
+      return { attrs, configs: dirs.flatMap((d) => [path.join(d, "config"), path.join(d, "config.worktree")]) };
+    }
+    const up = path.dirname(dir);
+    if (up === dir) return { attrs: [], configs: [] };
+    dir = up;
+  }
+}
+
+function systemEtcDirs(ctx) {
+  const api = pathApi(ctx.platform);
+  const bins = pathCandidates(ctx.env, ctx.platform, "git").filter(ctx.fs.isFile).map((git) => api.dirname(git));
+  const bash = resolveBash(ctx.env, ctx.platform, ctx.fs.isFile);
+  if (bash) bins.push(api.dirname(bash));
+  const etc = bins.flatMap((bin) => [api.join(bin, "..", "etc"), api.join(bin, "..", "..", "etc")]);
+  if (ctx.platform === "win32") return ctx.env.ProgramData ? [...etc, api.join(ctx.env.ProgramData, "Git")] : etc;
+  return [...etc, "/etc", "/usr/local/etc", "/opt/homebrew/etc"];
+}
+
+function userSources(ctx) {
+  const { env } = ctx;
+  const named = [env.HOME, env.USERPROFILE, env.XDG_CONFIG_HOME, env.GIT_CONFIG_GLOBAL, env.GIT_CONFIG_SYSTEM];
+  if (ctx.platform === "win32" && named.some((v) => v?.startsWith("/"))) return null;
+  const homes = [env.HOME, env.USERPROFILE].filter(Boolean);
+  const xdg = env.XDG_CONFIG_HOME ? [env.XDG_CONFIG_HOME] : homes.map((h) => path.join(h, ".config"));
+  const attrs = xdg.map((x) => path.join(x, "git", "attributes"));
+  const configs = env.GIT_CONFIG_GLOBAL ? [env.GIT_CONFIG_GLOBAL] : [...homes.map((h) => path.join(h, ".gitconfig")), ...xdg.map((x) => path.join(x, "git", "config"))];
+  const etc = env.GIT_CONFIG_NOSYSTEM && env.GIT_ATTR_NOSYSTEM ? [] : systemEtcDirs(ctx);
+  if (!env.GIT_ATTR_NOSYSTEM) attrs.push(...etc.map((d) => path.join(d, "gitattributes")));
+  if (env.GIT_CONFIG_SYSTEM) configs.push(env.GIT_CONFIG_SYSTEM);
+  else if (!env.GIT_CONFIG_NOSYSTEM) configs.push(...etc.flatMap((d) => [path.join(d, "gitconfig"), path.join(d, "config")]));
+  return { attrs, configs };
+}
+
+function eolRules(file, ctx) {
+  if (EOL_ENV_UNKNOWN.some((key) => ctx.env[key] !== undefined)) return null;
+  const repo = repoSources(file, ctx);
+  if (repo === null) return null;
+  if (repo.configs.length === 0) return new Set();
+  const user = userSources(ctx);
+  if (user === null) return null;
+  const configs = [...repo.configs, ...user.configs].map((f) => readKnown(f, ctx));
+  if (configs.some((text) => text === null || CONFIG_REDIRECT.test(text))) return null;
+  const rules = new Set();
+  for (const text of [...repo.attrs, ...user.attrs].map((f) => readKnown(f, ctx))) {
+    if (text === null) return null;
+    for (const m of text.matchAll(EOL_VALUE)) rules.add(m[1].toLowerCase());
+  }
+  return rules;
+}
+
+function crlfOnly(body) {
+  if (body.includes(0) || (body.length > 0 && body.at(-1) !== 0x0a)) return false;
+  return body.every((byte, i) => byte !== 0x0a || body[i - 1] === 0x0d);
+}
+
+export function eolWorkPossible(file, ctx) {
+  if (!pathApi(ctx.platform).isAbsolute(file) || !ctx.fs.isFile(file)) return true;
+  const body = ctx.fs.read(file);
+  const rules = body === null ? null : eolRules(file, ctx);
+  if (rules === null) return true;
+  if (rules.size === 0 || (!rules.has("crlf") && !body.includes(0x0d))) return false;
+  return rules.has("lf") || !crlfOnly(body);
+}
+
+export function eolWork(tools, input, ctx) {
+  let files;
+  try {
+    files = writtenPaths(tools, input);
+  } catch {
+    return true;
+  }
+  return files.some((file) => eolWorkPossible(file, ctx));
 }
 
 const optionValues = (names, env) => names.map((name) => env[`CLAUDE_PLUGIN_OPTION_${name}`]);
@@ -122,6 +243,13 @@ const FLAGS = {
     problem: "needs a regular expression for the written file paths",
     onStall: false,
     open: (re, input) => batchWrites(re, input),
+  },
+  "--skip-unless-eol-work": {
+    phase: "stdin",
+    parse: (value) => (value && /^[A-Za-z]+(,[A-Za-z]+)*$/.test(value) ? value.split(",") : null),
+    problem: "needs a comma-separated list of the tool names whose tool_input.file_path the script normalizes",
+    onStall: true,
+    open: (tools, input, ctx) => eolWork(tools, input, ctx),
   },
   "--skip-unless-marker": {
     phase: "stdin",

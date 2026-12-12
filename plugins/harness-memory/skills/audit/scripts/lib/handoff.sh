@@ -75,6 +75,18 @@ handoff_from_line() {
       "${BASH_REMATCH[1]} is an always-loaded rule that nothing describes or references" "$line" true
     return
   fi
+  re='^FAIL \[RF1\]: (.+):[0-9]+ scopes with ([^:]+):,'
+  if [[ "$line" =~ $re ]]; then
+    handoff_candidate "rule-ignored-key:${BASH_REMATCH[1]}:${BASH_REMATCH[2]}" "${BASH_REMATCH[1]}" \
+      "${BASH_REMATCH[1]} scopes with ${BASH_REMATCH[2]}:, which Claude Code ignores, so it loads in every session" "$line" true
+    return
+  fi
+  re='^FAIL \[RF2\]: (.+):[0-9]+ front matter does not parse'
+  if [[ "$line" =~ $re ]]; then
+    handoff_candidate "rule-frontmatter-unparsable:${BASH_REMATCH[1]}" "${BASH_REMATCH[1]}" \
+      "${BASH_REMATCH[1]} has front matter Claude Code cannot parse, so it loads in every session" "$line" true
+    return
+  fi
   re='^WARN \[M2-missing\]: MEMORY\.md links (.+) but the file does not exist'
   if [[ "$line" =~ $re ]]; then
     handoff_candidate "memory-index-missing:${BASH_REMATCH[1]}" "." \

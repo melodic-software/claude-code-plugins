@@ -59,8 +59,9 @@ valid layer wins. Layers:
    placeholder means unset. The option's default is `run`, so a user value of `run` cannot be told
    from an unset one and reads as the default.
 3. `downstream_probe` in the repository's `docs/conventions/review.yaml`, read from the **default
-   branch**, never from the working tree or the branch under review. Apply SKILL.md's root rule
-   first: when the root (`CLAUDE_PROJECT_DIR`, else `git rev-parse --show-toplevel`) is not in a
+   branch**, never from the working tree or the branch under review. Apply the root rule in
+   [`reference/config.md`](../../../reference/config.md) ("Root rule") first: when the root
+   (`CLAUDE_PROJECT_DIR`, else `git rev-parse --show-toplevel`) is not in a
    git working tree, or is `$HOME` or an ancestor of it, skip this layer and say so. With `--base`,
    skip it and treat the floor as `report` ([phase-boundary.md](phase-boundary.md)). Otherwise
    resolve `<default>` from `git ls-remote --symref origin HEAD` (the name after `refs/heads/` on

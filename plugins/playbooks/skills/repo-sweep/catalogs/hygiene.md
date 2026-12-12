@@ -281,13 +281,16 @@ migrations in the working tree for the step commit.
 
 #### Notes
 
-One step: audit, then realign, then check.
+One step: audit, then realign, then check. Realign is user-only (its frontmatter sets
+`disable-model-invocation: true`): run audit and check yourself, and leave realign to the user.
 
-Run realign whenever the audit reported a finding the user decided, accepted or declined, so it can
-offer the `<home>/instruction-placement.yaml` suppression entry for each decline. When realign writes
+When the audit reported a finding the user decided, accepted or declined, ask the user to type
+`/instruction-placement:realign` before check, so realign can offer the
+`<home>/instruction-placement.yaml` suppression entry for each decline. When realign writes
 that file, the change is the step commit even if every finding was declined. When there are no
-findings, realign is skipped: the checklist done line and the `Playbook-Step` trailers list only
-the skills that ran (audit and check), because `history.sh` reads each listed `skill@version` as run.
+findings, or the user did not run realign, the checklist done line and the `Playbook-Step` trailers
+list only the skills that ran (audit and check), because `history.sh` reads each listed
+`skill@version` as run.
 
 Claim: `instruction-placement:realign` writes a declined finding to the tracked
 `<home>/instruction-placement.yaml` (default home `docs/conventions`), on an explicit yes. Basis:

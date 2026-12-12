@@ -1,5 +1,43 @@
 # Changelog: evals
 
+## [0.32.2] - 2026-12-12
+
+### Fixed
+
+- `select-cases.py` now lists each cut section no case's `covers.txt` reaches under `uncovered:`, as `<plugin>:<skill>(covers:<path>#<heading>)`, even when another case covers a different cut in the same change. Which cases run is unchanged.
+
+## [0.32.1] - 2026-12-12
+
+### Fixed
+
+- `/evals:validate` no longer claims a case whose skill has a pre-computed context line fails to load when its `allowed_tools` lacks Bash. The run's `--allow-tools` decides whether Bash is there, so the warning now says the load depends on the run's grant, and a run that grants only what its selected cases declare has no Bash unless another case declares it. The validator's docstring cites the skills and plugin-evals pages.
+
+## [0.32.0] - 2026-12-12
+
+### Added
+
+- `/evals:plugin-eval select` reads an optional `covers.txt` in a case directory naming the skill files and Markdown sections the case guards, and runs the case for a cut to that skill only when the cut touches one of them; `/evals:validate` fails an entry that names no file or heading.
+
+## [0.31.11] - 2026-12-09
+
+### Fixed
+
+- count denials no grader reads in CI's compare and suite passes
+
+## [0.31.10] - 2026-12-09
+
+### Fixed
+
+- `plugin-eval`'s decision run no longer has the tested model judge itself: when the model under test resolves to the model `--judge-model opus` names, the run uses a different, calibrated `--judge-model`.
+
+- run-validity marks each run that ends on its turn cap as "capped at max turns" and counts those runs in the `check run errors` FAIL summary; the verdict is unchanged.
+
+## [0.31.9] - 2026-12-08
+
+### Fixed
+
+- The `methodology` description names `claude-api` as a bundled skill, the provenance class the native-references contract requires in a native-surface gate.
+
 ## [0.31.8] - 2026-12-06
 
 ### Changed

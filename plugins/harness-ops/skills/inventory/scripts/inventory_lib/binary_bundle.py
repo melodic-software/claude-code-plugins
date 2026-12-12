@@ -22,6 +22,7 @@ NATIVE_BINARY_MIN_BYTES = 20_000_000
 MIN_BUNDLE_BYTES = 1_000_000
 MIN_CLI_VERSION_OCCURRENCES = 20
 _GRAPH_TRAILER = b"\n---- Bun! ----\n"
+_BUN_AOT_MAGIC = b"BUNAOT01"
 _GRAPH_OFFSETS_BYTES = 32
 _GRAPH_RECORD_BYTES = 52
 _LAUNCHER_RUNTIME_RE = re.compile(r"(node|nodejs|bun)(\.exe)?$")
@@ -179,6 +180,15 @@ def _record_module_metadata(
     return outside
 
 
+def _is_bun_aot(data: bytes) -> bool:
+    graph, sources = _graph_modules(data)
+    if not graph or not sources:
+        return False
+    if data.find(_BUN_AOT_MAGIC, graph.start, graph.stop) < 0:
+        return False
+    return data.find(BUNDLE_MARKERS[-1], graph.start, graph.stop) < 0
+
+
 def _select_region(
     data: bytes,
     meta: dict[str, Any],
@@ -187,6 +197,13 @@ def _select_region(
 ) -> tuple[str | None, dict[str, Any]]:
     """Apply the region rule to raw bytes; fallback to legacy longest-run."""
     started = time.perf_counter()
+    if _is_bun_aot(data):
+        meta["format"] = "bun-aot"
+        meta["error"] = (
+            "binary uses Bun AOT format (BUNAOT01) with no embedded JS source bundle"
+        )
+        meta["elapsed_seconds"] = round(time.perf_counter() - started, 3)
+        return None, meta
     first, marker_used = _first_bundle_marker(data)
     if first < 0:
         src, meta = _select_longest_run(data, meta)

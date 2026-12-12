@@ -42,12 +42,4 @@ readonly WIT_HUMAN_FLOOR_STATUS_STATES=(
 )
 
 # shellcheck disable=SC2034
-readonly WIT_HOLD_STATE_LABELS=(
-  "needs-human"
-  "$WIT_DEFAULT_OWNER_DECISION_LABEL"
-  "needs-reporter-info"
-  "needs-spec"
-)
-
-# shellcheck disable=SC2034
 readonly WIT_DEFAULT_READY_STATE="agent-ready"

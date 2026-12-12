@@ -119,10 +119,9 @@ that looks templated or AI-generated).
 
 ## Underneath
 
-Run beneath the others. Reach for them when the **words**, not the work, are the problem. Both
-exist because a vague prompt gets a vague interface. Getting the term right before asking for the
-thing is the cheapest quality win available. Here both lookups, a visual concept and a behavior,
-are `/user-interface:glossary`.
+Run beneath the others. Reach for `/user-interface:glossary` when the **words**, not the work, are
+the problem: it names both a visual concept and a behavior. A vague prompt gets a vague interface,
+so getting the term right before asking for the thing is the cheapest quality win available.
 
 ## Overlaps
 

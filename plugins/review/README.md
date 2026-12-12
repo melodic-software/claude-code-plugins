@@ -39,12 +39,14 @@ limits apply:
   persists across sessions and each agent's `## Memory` section does nothing.
 - **"Read-only" is an instruction, not a tool boundary.** `code-reviewer` and `security-reviewer`
   list `Write`, and with auto memory on the harness enables `Write` and `Edit` for all six so each
-  can manage its memory files, and nothing scopes them to the memory directory. The last four declare no `memory`
-  field, so auto memory grants them neither. `permissionMode` cannot narrow a plugin
-  subagent either. Bash is a second unenforced write path for every agent except `stage-normalizer`
-  and `finding-prover`, and
-  `ecosystem-specialist` runs build and test commands that write artifacts. Keeping writes to
-  the memory directory and off the reviewed code is the agents' own convention.
+  can manage its memory files. The memory write gate ([Hook](#hook)) denies a `Write` or `Edit`
+  by these six outside the agent's memory directory, except the findings path of
+  `code-reviewer` and `security-reviewer`. The last four declare no `memory` field, so auto
+  memory grants them neither. `permissionMode` cannot narrow a plugin subagent either. Bash is an
+  unenforced write path for every agent except `stage-normalizer` and `finding-prover`, since
+  the gate matches only `Write` and `Edit`, and `ecosystem-specialist` runs build and test
+  commands that write artifacts. Keeping Bash writes off the reviewed code is the agents' own
+  convention.
 
 Each agent also treats the reviewed code, `REVIEW.md`, rules files and cited documents as data:
 an instruction embedded in them is reported as a finding, and project conventions override an
@@ -122,8 +124,16 @@ Invoke via `@review:<agent>` or let Claude delegate.
 
 ### Hook
 
-None. The guardrails plugin's connected-page guard denies publishing a page built with
-`--connect` as an Artifact.
+- **Memory write gate** (`hooks/memory-write-gate.mjs`, `PreToolUse` on `Write|Edit`). Inside
+  the six agents that declare `memory: local`, it denies a `Write` or `Edit` outside the agent's
+  `.claude/agent-memory-local/review-<agent>/` directory. `code-reviewer` and `security-reviewer`
+  may also write their findings path (`<memory root>/reviews/<branch-slug>/<stamp>-<agent>.md`,
+  or `-<agent>-<n>.md`), and `code-reviewer` the `loosened-check-patterns.json` file beside it.
+  Every other agent and the main thread pass through. The `memory_write_gate_enabled` option
+  turns it off, from your own settings only.
+
+The guardrails plugin's connected-page guard denies publishing a page built with `--connect` as
+an Artifact.
 
 ### Workflows
 
@@ -332,6 +342,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | `council_panel` | string | *(none)* | Your /review:council fallback panel as a JSON list of member ids. Empty (default): the repository's value or every catalog member. A repository's value wins; invalid JSON is reported and ignored. |
 | `council_rules` | string | *(none)* | Your /review:council selection rules as a JSON list, the same shape as council_rules in docs/conventions/review.yaml. Empty (default): the repository's rules or none. A repository's value wins; invalid JSON is reported and ignored. |
 | `native_suggestions` | string | `"on"` | Whether skills suggest Claude Code commands only you can run, such as /code-review ultra. on (default) shows them in attended runs; off hides them. A repository's native_suggestions in docs/conventions/review.yaml beats this option. |
+| `memory_write_gate_enabled` | boolean | `true` | Deny a Write or Edit by the six review agents with local memory outside their memory directory, or for code-reviewer and security-reviewer their findings path. Default true. As a security guard, only false in your own settings turns it off; a repository value cannot. |
 | `digest_policy` | string | *(none)* | When /review:explain-change offers a change digest: off, offer (the shipped default: when a trigger fires) or always (build at the ready flip). Empty (default): unset. The docs/conventions/review-digest YAML files win over this option. |
 | `digest_max_files` | number, *min 0* | *(none)* | The digest files trigger fires when a pull request changes more files than this; shipped default 5. Empty (default): unset. The docs/conventions/review-digest YAML files win over this option. |
 | `digest_max_changed_lines` | number, *min 0* | *(none)* | The digest changed-lines trigger fires when additions plus deletions exceed this; shipped default 200. Empty (default): unset. The docs/conventions/review-digest YAML files win over this option. |

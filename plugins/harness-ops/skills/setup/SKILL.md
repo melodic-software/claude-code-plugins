@@ -11,13 +11,14 @@ disable-model-invocation: true
 ## Purpose
 
 Setup under the uniform setup contract (`docs/plugin-philosophy.md` "Setup is explicit and
-repeatable" in the marketplace repository). This plugin's configuration is native
-`userConfig` scalars that Claude Code owns (`registry_dir` and the sync options). How Claude Code
-prompts for options, where it stores them and which scopes it reads are in the official contract
-below. `registry_dir` alone also has repository layers: the team file `<home>/harness-ops.yaml`
-(convention home, default `docs/conventions`) beats the option, and the personal override
-`<home>/harness-ops.local.yaml` beats the team file (config-cascade convention). This skill never
-writes any of them.
+repeatable" in the marketplace repository). This plugin's configuration is native `userConfig`
+options that Claude Code owns; the plugin README's Configuration section lists them. How Claude
+Code prompts for options, where it stores them and which scopes it reads are in the official
+contract below. `registry_dir`, `probe_state_issue` and `native_suggestions` also have repository
+layers: the team file `<home>/harness-ops.yaml` (convention home, default `docs/conventions`) beats
+the option, and the personal override `<home>/harness-ops.local.yaml` beats the team file
+(config-cascade convention). `check` resolves `registry_dir` only. This skill never writes any of
+them.
 
 `apply` writes nothing of its own: it runs the retired-convention cleanup below, each step
 confirmed by the operator. The consumer's root `.gitignore` is never touched.
@@ -27,13 +28,13 @@ Official contract: when stating how `userConfig` values are prompted for or stor
 <https://code.claude.com/docs/en/plugins/manifest-reference#where-values-are-stored> live.
 
 Action routing: no argument or `check` runs the check; `apply` runs the check first, then the
-bounded cleanup below. Non-interactive, never prompts.
+bounded cleanup below. `check` never prompts.
 
 ## `check` (read-only)
 
 Read the rendered `${user_config.registry_dir}` value, never inspect or edit settings files or
-`pluginConfigs` directly. Report a PASS/FAIL/INFO table, one remediation line per FAIL. Do not
-modify anything.
+`pluginConfigs` directly. Report a PASS/FAIL/WARN/INFO/UNKNOWN table, one remediation line per
+FAIL, WARN or UNKNOWN. Do not modify anything.
 
 1. **`registry_dir`**. Resolve it with
    `node "${CLAUDE_PLUGIN_ROOT}/scripts/registry-dir.mjs" --project "${CLAUDE_PROJECT_DIR}" --user-registry-dir '${user_config.registry_dir}'`,
@@ -51,19 +52,17 @@ modify anything.
      remediation is to fix that file or the option.
    - `home_skipped`: INFO, the reason the repository files were not read.
    - the script cannot run: UNKNOWN, with probe 4's remediation, never green.
-2. **Personal-vs-project**. INFO: every option is a personal, user-scoped preference, not tracked
-   team policy; `registry_dir` alone can also be set for everyone in the repository by its team file.
-   Note the per-machine-vs-repository-resident tradeoff so the reader can choose a destination via
-   the guidance below.
+2. **Personal-vs-project**. INFO: every option is a personal, user-scoped preference; the options
+   with repository layers (Purpose above) can also be set for everyone in the repository by its team
+   file. Note the per-machine-vs-repository-resident tradeoff so the reader
+   can choose a destination via the guidance below.
 3. **Retired conventions**, when this plugin ships `retirements.yaml`: run
    `bash "${CLAUDE_PLUGIN_ROOT}/lib/check-retirements.sh" --manifest "${CLAUDE_PLUGIN_ROOT}/retirements.yaml"`.
    Exit 0 → PASS. Exit 1 → one finding per TSV row: `migrate` is FAIL, `delete`/`remove-line`
    WARN, `report-only` INFO; remediation is `apply`. Exit 2 → FAIL, never silent. Bash unavailable
    → report the step UNKNOWN with remediation, never green.
-   In this plugin's manifest the records the removed session-telemetry plugin left, the hook log
-   root `.observability/claude` and the skill-usage store under `.claude/observability/`, are
-   WARN `delete` findings while they exist. The OTEL store under `.claude/observability/otel` is
-   not retired and produces no finding.
+   Each finding's path, action, status and note come from `retirements.yaml`. The OTEL store under
+   `.claude/observability/otel` is not retired and produces no finding.
 4. **Node.js.** Probe 1's script and other harness-ops scripts run on `node`. Probe it through the
    Bash tool with `command -v node`. Resolves: PASS. Does not resolve: FAIL; the remediation is
    the person installing Node.js (this skill installs nothing) and starting a fresh session.

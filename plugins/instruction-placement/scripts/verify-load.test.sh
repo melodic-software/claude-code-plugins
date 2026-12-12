@@ -70,6 +70,84 @@ else
   pass "an unmeasurable run never reports PASS"
 fi
 
+stub_cli_firing_settings_hooks() {
+  cat >"$1" <<'STUB'
+#!/usr/bin/env bash
+settings=""
+while [[ $# -gt 0 ]]; do
+  [[ "$1" == --settings ]] && settings="$2"
+  shift
+done
+loaded="$(jq -r '.hooks.InstructionsLoaded[0].hooks[0].command' "$settings")"
+jq -cn --arg f "$PWD/AGENTS.md" '{file_path: $f, load_reason: "session_start"}' | bash -c "$loaded"
+if [[ -n "${READ_PATH:-}" ]]; then
+  read_hook="$(jq -r '.hooks.PostToolUse[] | select(.matcher == "Read") | .hooks[0].command' "$settings")"
+  jq -cn --arg f "$READ_PATH" '{tool_name: "Read", tool_input: {file_path: $f}}' | bash -c "$read_hook"
+fi
+if [[ -n "${RESULT_JSON:-}" ]]; then printf '%s\n' "$RESULT_JSON"; else echo DONE; fi
+STUB
+  chmod +x "$1"
+}
+
+if command -v jq >/dev/null 2>&1; then
+  slow_cli="$SCRATCH/slow-cli"
+  printf '#!/usr/bin/env bash\nsleep 5\n' >"$slow_cli"
+  chmod +x "$slow_cli"
+  out="$(run --root "$repo" --trigger src/Invoice.cs --claude "$slow_cli" --timeout 1)"
+  assert_contains "a probe cut by --timeout is reported as timed out" "$out" "timed out after 1s"
+
+  failing_cli="$SCRATCH/failing-cli"
+  printf '#!/usr/bin/env bash\necho boom >&2\nexit 7\n' >"$failing_cli"
+  chmod +x "$failing_cli"
+  out="$(run --root "$repo" --trigger src/Invoice.cs --claude "$failing_cli")"
+  assert_contains "a failing CLI is reported with its own exit status" "$out" "the CLI exited 7: boom"
+  if [[ "$out" == *"stderr cut"* ]]; then
+    fail "a short stderr excerpt carries no cut marker" "no cut marker" "$out"
+  else
+    pass "a short stderr excerpt carries no cut marker"
+  fi
+
+  noisy_cli="$SCRATCH/noisy-cli"
+  printf '#!/usr/bin/env bash\nprintf "%%0300d" 0 >&2\nexit 7\n' >"$noisy_cli"
+  chmod +x "$noisy_cli"
+  out="$(run --root "$repo" --trigger src/Invoice.cs --claude "$noisy_cli")"
+  assert_contains "a stderr excerpt over 200 bytes is marked as cut" "$out" "[stderr cut at 200 bytes]"
+
+  stub="$SCRATCH/stub-cli"
+  stub_cli_firing_settings_hooks "$stub"
+  out="$(run --root "$repo" --trigger src/Invoice.cs --claude "$stub" --expect .claude/rules/csharp.md)"
+  rc=$?
+  assert_eq "an unmet expectation with no Read of the trigger exits 3" "3" "$rc"
+  assert_contains "and is UNKNOWN, naming the missing Read" "$out" \
+    "$(printf 'VERDICT\tUNKNOWN\tthe probe session never called Read on src/Invoice.cs')"
+
+  out="$(READ_PATH="$repo/src/client.ts" run --root "$repo" --trigger src/Invoice.cs --claude "$stub" \
+    --expect .claude/rules/csharp.md)"
+  assert_eq "a Read of another file does not count as reading the trigger" "3" "$?"
+
+  out="$(READ_PATH="$repo/src/Invoice.cs" run --root "$repo" --trigger src/Invoice.cs --claude "$stub" \
+    --expect .claude/rules/csharp.md)"
+  rc=$?
+  assert_eq "an unmet expectation after a Read of the trigger exits 1" "1" "$rc"
+  assert_contains "and is a FAIL" "$out" "$(printf 'VERDICT\tFAIL\t1 expected surface(s)')"
+
+  out="$(run --root "$repo" --trigger src/Invoice.cs --claude "$stub" --expect AGENTS.md)"
+  assert_eq "a met expectation passes without a Read of the trigger" "0" "$?"
+
+  result_json='{"type":"result","num_turns":2,"duration_ms":1500,"usage":{"input_tokens":10,"cache_creation_input_tokens":20,"cache_read_input_tokens":30,"output_tokens":4},"modelUsage":{"claude-x":{}}}'
+  out="$(RESULT_JSON="$result_json" run --root "$repo" --trigger src/Invoice.cs --claude "$stub" --expect AGENTS.md)"
+  assert_eq "a JSON result keeps the PASS exit" "0" "$?"
+  assert_contains "the probe's usage prints as one USAGE row" "$out" \
+    "$(printf 'USAGE\tclaude-x\t10\t20\t30\t4\t2\t1500')"
+  if [[ "$(run --root "$repo" --trigger src/Invoice.cs --claude "$stub" --expect AGENTS.md)" == *USAGE* ]]; then
+    fail "output that is not JSON prints no USAGE row" "no USAGE row" "$out"
+  else
+    pass "output that is not JSON prints no USAGE row"
+  fi
+else
+  skip "probe failure reasons and the Read check" "jq is not installed"
+fi
+
 CLI=""
 for candidate in \
   "${VERIFY_LOAD_CLAUDE_BIN:-}" \

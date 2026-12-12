@@ -79,6 +79,11 @@
       "maximum": 10,
       "default": 3
     },
+    "publish_posture": {
+      "description": "How /improvement:improve publishes its fix: pr pushes and opens a PR; local commits on a new local branch and never pushes or opens a PR.",
+      "enum": ["pr", "local"],
+      "default": "pr"
+    },
     "evidence_sources": {
       "description": "Tier 2 application-telemetry declarations, one entry per source name. A null or empty entry in a later layer removes the inherited source.",
       "type": "object",

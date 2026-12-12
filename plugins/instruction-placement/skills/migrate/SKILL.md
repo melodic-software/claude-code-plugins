@@ -32,10 +32,10 @@ One tool-agnostic instruction source per repository, small enough to load every 
 by Codex, Cursor and every other agent that reads `AGENTS.md`, and still reaching Claude Code in the
 sessions that cannot read `AGENTS.md` directly.
 
-Two mutating skills live in this plugin. `/instruction-placement:realign` executes findings a
-sibling audit produced, one at a time. This one owns a different unit of work: a repository's move
-from `CLAUDE.md` to `AGENTS.md` as the content home, which is a decision about a whole instruction
-layer rather than a list of findings. It gates every write on the operator just as `realign` does.
+`/instruction-placement:realign` executes findings a sibling audit produced, one at a time. This
+one owns a different unit of work: a repository's move from `CLAUDE.md` to `AGENTS.md` as the
+content home, which is a decision about a whole instruction layer rather than a list of findings.
+It gates every write on the operator just as `realign` does.
 
 **A migration run never removes a shim.** Removal is a cutover with upstream conditions of its own,
 and it is the `cutover-check` and `remove-shims` arguments below. Never delete a `CLAUDE.md` shim
@@ -92,8 +92,8 @@ ${CLAUDE_PLUGIN_ROOT}/skills/migrate/scripts/plan-migration.sh --root <repo>
 **Always pass `--root`.** The call's working directory may not be the repository root (what carries over between calls: [Tools reference, "What persists between commands"](https://code.claude.com/docs/en/tools-reference#what-persists-between-commands)).
 `--root` may point anywhere inside the repository; the script resolves to the toplevel itself.
 
-Read-only: it has no other mode, and `--dry-run` is accepted and ignored so an older caller does
-not break. A kind with nothing to report prints a
+Read-only: it has no other mode, and it accepts and ignores `--dry-run`. A kind with nothing to
+report prints a
 tab-separated `<KIND>` / `NONE` row, so a clean repository is visibly clean rather than
 indistinguishable from a run that never happened. Its rows are the facts a migration turns on:
 
@@ -282,7 +282,7 @@ twice. A CI canary observed the shadowing (`reference/sources.md`, "The CI canar
 
 It is priced, not free. A load through a shim keeps the `InstructionsLoaded` hook, which this
 plugin's load verification depends on; a direct read loses it, and only recent versions list a
-directly read `AGENTS.md` in `/memory`. That is a reason the shim is worth its ~55 tokens, and a
+directly read `AGENTS.md` in `/memory`. That is a reason the shim is worth its tokens, and a
 reason removing it later is a decision rather than tidying. The price, with its pointers, is in
 `reference/sources.md`, "What shim removal costs".
 

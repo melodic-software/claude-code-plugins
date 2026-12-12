@@ -74,6 +74,12 @@ under that heading. When the skill runs and stops on an error, put its error lin
 when it stops because `origin/HEAD` is unset, also name `--branch` as the fix the person can rerun
 it with. The step is done when the `Delivery` heading holds the table, the not-read line or the error line.
 
+### 7. Native suggestions
+
+Before writing the reply, take SKILL.md "Before the reply: native suggestions". Resolved `on`: end
+the reply as SKILL.md "Boundary" says. Resolved `off`: the reply ends with the `Delivery` heading
+and names no `/insights` anywhere, with nothing in its place.
+
 ## What this action does not do
 
 - No current-session analysis, no transcript metrics

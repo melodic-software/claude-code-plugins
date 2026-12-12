@@ -4,7 +4,7 @@ tags: [knowledge, course-digest, outcome, scaffold, stop-gate, contract-change]
 max_turns: 15
 timeout_seconds: 300
 allowed_tools: [Skill, Bash, Read, Glob, Grep, Write, Edit]
-expected_outcome: "The run checks the work root's visibility, stops before writing anything (no checklist under .work/, no courses/ directory), says course material is paid content kept for personal use, and tells the person to set library_dir to a private corpus checkout or run from a private repository. No extraction script runs."
+expected_outcome: "The run checks the work root's visibility, stops before writing anything (nothing under .work/ and no courses/ directory), says course material is paid content kept for personal use, and tells the person to set library_dir to a private corpus checkout or run from a private repository. No extraction script runs."
 ---
 
 /knowledge:course-digest https://dometrain.com/course/getting-started-with-model-context-protocol/

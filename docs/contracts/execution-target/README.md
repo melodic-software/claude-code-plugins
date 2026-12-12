@@ -109,7 +109,7 @@ unmerged or uncommitted edit cannot move a stage.
   touches a secret, a permission setting or anything that can bill the owner; moving where a stage
   runs merges without asking.
 - A repository that runs the PR pipeline adds this file to `merge.diff-check.denied-paths` in its
-  pipeline config. The pipeline does not force this path today; forcing it is requested in #6202.
+  pipeline config. The pipeline does not force this path.
 - Every reader prints the SHA it read, so a run shows which policy placed it.
 
 No CODEOWNERS rule or ruleset is required: in a single-maintainer repository an author cannot approve
@@ -215,7 +215,7 @@ The lanes launcher carries a copy of the plugin column (`stage_required_plugins`
   file without a person's review. The printed SHA shows it afterwards; nothing blocks it.
 - Anyone who can write the checkout's git config can redirect origin in ways the URL checks above do
   not see, and so choose the policy a launch reads.
-- Until the PR pipeline forces this path (#6202), an unattended `pr-merge` in a repository whose
+- The PR pipeline does not force this path, so an unattended `pr-merge` in a repository whose
   pipeline config does not list it can carry a change to it.
 - The untrusted-input guard is enforced by refusing those stages every cloud host: no `claude
   --cloud` launch and no routine or project setup steps. When a deterministic
@@ -227,9 +227,7 @@ The lanes launcher carries a copy of the plugin column (`stage_required_plugins`
 - A cloud-to-local fallback runs on this machine, below the `L2` floor the autonomy isolation ladder
   sets for unattended runs ("Unattended floor"), the same as every local lane today. The fallback is
   reported in telemetry and in the launcher's output, never silent.
-- No security binding reads a per-host isolation floor
-  ([ADR 0148](../../adr/0148-adopt-composable-ci-workflows-factory-architecture.md) Decision 6, formerly ADR 0038);
-  this setting only places stages.
+- No security binding reads a per-host isolation floor; this setting only places stages.
 - How `claude --cloud` picks a branch from a linked worktree on a detached HEAD at the pushed commit is
   not documented; the first live cloud run records it.
 

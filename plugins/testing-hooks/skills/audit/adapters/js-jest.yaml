@@ -1,0 +1,100 @@
+# GENERATED from plugins/testing/skills/audit/adapters/js-jest.yaml by scripts/sync-shared-copies.sh. Do not edit this copy:
+# edit the canonical source, then rerun the script.
+id: js-jest
+language: js
+block_model: brace
+files:
+  - '*.test.js'
+  - '*.test.jsx'
+  - '*.test.ts'
+  - '*.test.tsx'
+  - '*.test.mjs'
+  - '*.test.cjs'
+  - '*.test.mts'
+  - '*.test.cts'
+  - '*.spec.js'
+  - '*.spec.jsx'
+  - '*.spec.ts'
+  - '*.spec.tsx'
+  - '*.spec.mjs'
+  - '*.spec.cjs'
+  - '*.spec.mts'
+  - '*.spec.cts'
+detect:
+  any_regex:
+    - '@jest/globals'
+    - 'jest\.(fn|mock|spyOn)'
+test_start:
+  - '(^|[^A-Za-z0-9_$.])(it|test)[[:space:]]*(\.[[:space:]]*(only|concurrent|failing|sequential))*[[:space:]]*(\.[[:space:]]*each[[:space:]]*\([^)]*\)[[:space:]]*)?\('
+test_skip:
+  - '(^|[^A-Za-z0-9_$.])(xit|xtest)[[:space:]]*\('
+  - '(^|[^A-Za-z0-9_$.])(it|test)[[:space:]]*\.[[:space:]]*(skip|todo)'
+suite_skip:
+  - '(^|[^A-Za-z0-9_$.])(xdescribe|(describe|context|suite)[[:space:]]*\.[[:space:]]*skip)[[:space:]]*\('  # spellchecker:disable-line
+assertion:
+  calls:
+    - 'expect[[:space:]]*\('
+    - 'expect[[:space:]]*\.[[:space:]]*(poll|soft)[[:space:]]*\('
+    - '[Aa]ssert'
+    - '[Ss]hould'  # spellchecker:disable-line
+    - '[Vv]erify'
+    - '[Tt]hrows'
+    - 'rejects'
+    - 'resolves'
+    - '[Ss]napshot'
+    - '[Cc]heck([^o]|$)'
+    - '[Ee]nsure'
+    - '[Vv]alidate'
+    - 'fail[[:space:]]*\('
+    - '(^|[^A-Za-z0-9_$.])t[[:space:]]*\.[[:space:]]*(is|not|deepEqual|notDeepEqual|like|equal|notEqual|same|notSame|strictSame|has|ok|notOk|truthy|falsy|true|false|pass|fail|throws|throwsAsync|notThrows|notThrowsAsync|regex|notRegex|match|snapshot|plan|end|type|emits)([^A-Za-z0-9_]|$)'  # spellchecker:disable-line
+  async:
+    - 'expect[[:space:]]*\(.*\)[[:space:]]*\.[[:space:]]*(resolves|rejects)[[:space:]]*\.'
+    - 'expect[[:space:]]*\.[[:space:]]*poll[[:space:]]*\('
+  inert:
+    - 'expect[[:space:]]*\([^()]*(\([^()]*\)[^()]*)*\)[[:space:]]*;$'
+    - 'expect[[:space:]]*\([^()]*(\([^()]*\)[^()]*)*\)[[:space:]]*(\.[[:space:]]*(not|resolves|rejects)[[:space:]]*)?\.[[:space:]]*to[A-Za-z]*[[:space:]]*;$'
+  weak:
+    - 'expect[[:space:]]*\([^()]*(\([^()]*\)[^()]*)*\)[[:space:]]*\.[[:space:]]*(toBeDefined|toBeTruthy|not[[:space:]]*\.[[:space:]]*(toBeNull|toBeUndefined))[[:space:]]*\([[:space:]]*\)'
+    - 'expect[[:space:]]*\([^()]*(\([^()]*\)[^()]*)*\)[[:space:]]*\.[[:space:]]*(rejects[[:space:]]*\.[[:space:]]*)?(toThrow|toThrowError)[[:space:]]*\([[:space:]]*\)'
+    - 'expect[[:space:]]*\([^()]*(\([^()]*\)[^()]*)*\)[[:space:]]*\.[[:space:]]*not[[:space:]]*\.[[:space:]]*(toThrow|toThrowError)[[:space:]]*\([[:space:]]*\)'
+    - 'expect[[:space:]]*\([^()]*(\([^()]*\)[^()]*)*\)[[:space:]]*\.[[:space:]]*toBeGreaterThan[[:space:]]*\([[:space:]]*0[[:space:]]*\)'
+    - 'expect[[:space:]]*\(([^()]*\([^()]*\))*[^()=>]*>[[:space:]]*0[[:space:]]*\)[[:space:]]*\.[[:space:]]*(toBe|toEqual|toStrictEqual)[[:space:]]*\([[:space:]]*true[[:space:]]*\)'
+  count:
+    - 'toHaveLength'
+    - 'toHaveCount'
+    - '\.[[:space:]]*(length|size)([^A-Za-z0-9_$]|$)'
+  fail:
+    - '(^|[^A-Za-z0-9_$.])fail[[:space:]]*\('
+    - 'assert[[:space:]]*\.[[:space:]]*fail[[:space:]]*\('
+mock:
+  create:
+    - 'jest\.(mock|fn|spyOn)'
+    - 'vi\.(mock|fn|spyOn)'
+    - 'sinon\.(stub|spy|fake|mock)'
+    - 'createMock'
+    - '\.mockReturnValue'
+    - '\.mockResolvedValue'
+    - '\.mockImplementation'
+  verify:
+    - 'toHaveBeenCalled'
+    - 'toBeCalled'
+    - 'toHaveReturned'
+    - 'toHaveBeenNth'
+    - 'toHaveBeenLast'
+    - 'sinon\.assert'
+    - 'calledOnce'
+    - 'calledTwice'
+    - 'calledThrice'
+    - 'calledWith'
+    - 'callCount'
+  strip:
+    - 'expect[[:space:]]*\([^()]*(\([^()]*\)[^()]*)*\)[[:space:]]*(\.[[:space:]]*not)?[[:space:]]*\.[[:space:]]*(toHaveBeenCalled|toBeCalled|toHaveReturned|toHaveBeenNth|toHaveBeenLast)[A-Za-z]*[[:space:]]*\([^()]*(\([^()]*\)[^()]*)*\)'
+    - 'sinon\.assert\.[A-Za-z]+[[:space:]]*\([^()]*(\([^()]*\)[^()]*)*\)'
+snapshot:
+  - 'expect[[:space:]]*\([^()]*(\([^()]*\)[^()]*)*\)[[:space:]]*\.[[:space:]]*(toMatchSnapshot|toMatchInlineSnapshot|toMatchFileSnapshot|toThrowErrorMatchingSnapshot|toThrowErrorMatchingInlineSnapshot)[[:space:]]*\('
+property_markers:
+  - 'fc[[:space:]]*\.[[:space:]]*(assert|property|asyncProperty)[[:space:]]*\('
+equality:
+  call2: [assert.equal, assert.strictEqual, assert.deepEqual, assert.deepStrictEqual, assertEqual, assertEquals, assertAlmostEqual, Assert.Equal, Assert.StrictEqual, Assert.Same, Assert.AreEqual, Assert.AreSame]
+  receiver: [expect.toBe, expect.toEqual, expect.toStrictEqual]
+suppress_marker: 'cant-fail-ok:'

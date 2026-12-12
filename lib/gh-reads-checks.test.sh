@@ -239,6 +239,11 @@ assert_eq "winner: a lower-id run queued after a failure does not hide it" "101 
 assert_eq "winner: a lower-id queued run does not hide a failure from either position" "101 fail" \
   "$(winner_of '[{"id":"100","status":"queued"},{"id":"101","conclusion":"failure","started_at":"2026-10-14T10:00:00Z"}]')"
 
+rows_prog="$(sed -n "/^rows_prog='/,/^ *created_at: (.created_at | s)})]'/p" "$CHECKS" | sed "1s/^rows_prog='//; \$s/'\$//")"
+raw="$(jq -c "$rows_prog" <<<'[{"check_runs":[{"name":"security scan","check_suite":{"id":1},"id":2},{"name":"security\tscan","check_suite":{"id":1},"id":3}]}]')"
+assert_eq "check names keep their raw identity, so two names that differ by a control character stay two rows" \
+  '["security scan","security\tscan"]' "$(jq -c '[.[].name]' <<<"$raw")"
+
 assert_eq "no case-modifying expansion, which bash 3.2 lacks (lib/config-root.sh supports 3.2)" "" \
   "$(grep -n -e ',,}' -e '\^\^}' "$CHECKS" "${BASH_SOURCE[0]}" | grep -v 'grep -n -e')"
 

@@ -1,10 +1,10 @@
 export const meta = {
   name: 'registry-audit',
-  description: 'Read-only recheck of benchmark registry rows: a fetcher reads each row\'s page, a no-tool judge returns a JSON verdict, and changes come back as a proposed diff',
+  description: 'Read-only recheck of benchmark registry rows: a fetcher reads each row\'s page, a TodoWrite-only judge returns a JSON verdict, and changes come back as a proposed diff',
   whenToUse: 'Run by /multi-agent:audit-defaults registry. Invoked with no args, do not call Workflow: tell the user to run /multi-agent:audit-defaults registry.',
   phases: [
     { title: 'Fetch', detail: 'one registry-fetcher per allowlisted row page reads it fresh and raw through docs-raw.sh, and a page too large to return whole is read again by its sections' },
-    { title: 'Judge', detail: 'one no-tool registry-judge per read row inspects the slice as data and returns a closed JSON verdict' },
+    { title: 'Judge', detail: 'one TodoWrite-only registry-judge (no shell, web or file access) per read row inspects the slice as data and returns a closed JSON verdict' },
   ],
 }
 

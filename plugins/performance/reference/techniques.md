@@ -448,8 +448,8 @@ unexplained or misses the arithmetic. Used by: `/performance:target` Inputs; `/d
 **Speculative loading as a cause class.** A page the browser prepares before the user navigates can
 be laid out for a viewport different from the one it is shown in, then resized after first paint.
 When: a layout defect appears only on some navigations. Counter: shifts on prerendered loads. Fails
-when: the lab never prerenders, so the class is invisible. Used by: `/performance:target` cause
-checklist.
+when: the lab never prerenders, so the class is invisible. Used by: `/performance:target` "Measure
+the layers".
 
 - **Pointer**: when a layout defect appears only on some navigations, fetch the post's [Guardrails section][guard] live.
 

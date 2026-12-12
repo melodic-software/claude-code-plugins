@@ -408,7 +408,7 @@ results, not omissions; the trigger, never the date, is what obliges re-deriving
 | [MCP servers](https://code.claude.com/docs/en/mcp) | Adopt on need | Clears the plugin-acceptance security review for egress and trust delegation. Also the only component type that can cost a consumer their prompt cache: every other kind only appends to the request, while enabling or disabling a plugin that provides an MCP server forces a full re-read whenever the server's tools load into the prefix instead of being deferred by tool search (pointer: [actions that invalidate the cache](https://code.claude.com/docs/en/prompt-caching#actions-that-invalidate-the-cache)). | 2026-08-10 |
 | [LSP servers](https://code.claude.com/docs/en/plugins/components#lsp-servers) | Adopt on need | Consumer must have the language-server binary; declare the prerequisite per the failure-behavior rules. | 2026-07-17 |
 | [Output styles](https://code.claude.com/docs/en/plugins/components#themes-and-output-styles) | Adopt on need | No additional constraints. | 2026-07-17 |
-| [`bin/`](https://code.claude.com/docs/en/plugins/components#executables) | Decline | claude.ai organization plugin sync rejects a plugin with a top-level `bin/` (#5850), and `scripts/check-plugin-manifest-presence.sh` fails any plugin that adds one. Put executables under `scripts/` and invoke them via `${CLAUDE_PLUGIN_ROOT}/scripts/`. Bare-name invocation was never dependable either: `PATH` delivery is per-session and can silently fail ([anthropics/claude-code#68066](https://github.com/anthropics/claude-code/issues/68066)), and a `bash "…/x"` invocation does not match a `Bash(x:*)` allow rule. One exception: `external-agents` ships its public command in `bin/`, the gate exempts it by name, and organization sync skips that plugin ([ADR 0118](adr/0118-ship-the-external-agents-command-in-bin-and-exempt-it-from-the-no-bin-gate.md)). | 2026-11-21 |
+| [`bin/`](https://code.claude.com/docs/en/plugins/components#executables) | Decline | claude.ai organization plugin sync rejects a plugin with a top-level `bin/` (#5850), and `scripts/check-plugin-manifest-presence.sh` fails any plugin that adds one. Put executables under `scripts/` and invoke them via `${CLAUDE_PLUGIN_ROOT}/scripts/`. Bare-name invocation was never dependable either: `PATH` delivery is per-session and can silently fail ([anthropics/claude-code#68066](https://github.com/anthropics/claude-code/issues/68066)), and a `bash "…/x"` invocation does not match a `Bash(x:*)` allow rule. One exception: `external-agents` ships its public command in `bin/`, the gate and `--strict` validation exempt it by name, and organization sync skips that plugin ([ADR 0118](adr/0118-ship-the-external-agents-command-in-bin-and-exempt-it-from-the-no-bin-gate.md)). | 2026-11-21 |
 | Plugin `settings.json` ([changelog 2.1.323](https://code.claude.com/docs/en/changelog#2-1-323)) | `agent` prohibited by default | `agent` takes over the main thread, a consumer-hostile default for a marketplace plugin; any exception requires documented justification in the plugin README. | 2026-11-17 |
 | [Monitors](https://code.claude.com/docs/en/plugins/components#monitors) | Wait | Experimental (`experimental.monitors`); interactive-CLI-only, unsandboxed at hook trust level, no `${user_config.*}` and no `CLAUDE_PLUGIN_OPTION_*` in monitor processes; keep running after mid-session disable. Re-verify before each audit. | 2026-07-17 |
 | [Themes](https://code.claude.com/docs/en/plugins/components#themes-and-output-styles) | Wait | Experimental (`experimental.themes`); schema may change between releases. Re-verify before each audit. | 2026-07-17 |
@@ -1583,7 +1583,7 @@ same depth on two models):
 a session tuned down for cost does not silently cheapen a worker. The `model: inherit` agents pin
 neither: `app-control` `source-reader`; `discovery` `docs-fetcher` and `sweep-worker`;
 `docs-hygiene` `compare-labeler`; `knowledge` `digest-worker`; `multi-agent` `docs-fetcher`,
-`drift-checker` and `drift-reader`; `review` `finding-prover`, `lane-verifier` and
+`drift-checker` and `drift-reader`; `planning` `panel-worker`; `review` `finding-prover`, `lane-verifier` and
 `stage-normalizer`; `testing`
 `green-fixer`, `green-runner`, `green-verifier` and `test-judge`. Each leaves the model to its
 dispatcher (a workflow's role map, a CI lane, or a per-call value), and so leaves the level to that
@@ -1591,9 +1591,9 @@ dispatch or the session. Every other agent pins the level its lane rule above gi
 `plugins/implementation`, `phase-verifier` pins `high`; `implementer` pins `medium`, because a phase
 brief is scoped feature work and its verifier runs at `high`; and `scoped-implementer` pins
 `medium`, because a plan routes only well-scoped work to it. The per-pin rows below give every other
-pin and its reason. No pin goes below `medium`, because in this repository's judgment a low-effort
-executor stops detecting that it is stuck (the upstream pointers are under the
-[effort floor](#effort-floor)). A pin holds for every dispatch that passes no `effort` of its own
+pin and its reason. No pin goes below `medium` except a read-only bulk mechanical sweep's (the lane
+rule above), because in this repository's judgment a low-effort executor stops detecting that it is
+stuck (the upstream pointers are under the [effort floor](#effort-floor)). A pin holds for every dispatch that passes no `effort` of its own
 (see "Where per-task effort is set" below).
 
 - **Pointer:** the agent definitions themselves, listed by

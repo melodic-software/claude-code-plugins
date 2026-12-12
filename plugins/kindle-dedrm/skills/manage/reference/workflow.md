@@ -12,7 +12,7 @@ Run `scripts/status.sh` and confirm:
 |---|---|
 | Calibre installed | yes (any recent version) |
 | Python on PATH | yes (3.6+, not WindowsApps stub) |
-| pwsh available | yes (PowerShell 7.x or 5.x both work) |
+| pwsh available | yes (PowerShell 7.x; the firewall wrapper and `cleanup.sh` call `pwsh`) |
 | Existing Kindle for PC install | absent OR exactly 2.8.0.70980 |
 | Existing firewall rule | absent (will be created) |
 | Existing ICACLS deny | absent (will be applied) |

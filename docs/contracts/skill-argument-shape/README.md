@@ -88,8 +88,8 @@ and clarity is what grounds 2 to 4 test for.
 
 | Skill | `argument-hint` | Why it conforms |
 |---|---|---|
-| `disk-hygiene:clean` | `[--execute] [--policy <policy.json>] [--max-depth <N>] [--sizes-only] <target-directory>` | Every flag is `hygiene.py` argv (ground 1). `--execute` is also destructive (ground 2). One trailing subject. The rest of the parser's flags are in the body's Arguments line. |
-| `repo-hygiene:clean` | `[scan\|caches\|build\|git\|stash\|tree\|all\|<tier>-batch\|aliases…]` | Action words only; each selects a named routine, so none needs a flag. `<tier>-batch` stands for the five fleet forms the body lists. The body states the bare form. |
+| `disk-hygiene:clean` | `[--execute] [--deep] [--max-depth <N>] [--sizes-only] [--policy <file>] [--quiet] <target-directory>` | Every flag is `hygiene.py` argv (ground 1). `--execute` is also destructive (ground 2). One trailing subject. The rest of the parser's flags are in the body's Arguments line. |
+| `repo-hygiene:clean` | `[scan\|caches\|build\|git\|stash\|tree\|all\|<tier>-batch\|aliases…] [--repo <repo> ...]` | Each action word selects a named routine, so none needs a flag. `--repo` is argv of the batch and audit scripts (ground 1), which also accept it repeated; the other repo-selection flags are in the body's Arguments line. `<tier>-batch` stands for the five fleet forms the body lists. The body states the bare form. |
 
 ## `argument-hint` is bound to the shape
 

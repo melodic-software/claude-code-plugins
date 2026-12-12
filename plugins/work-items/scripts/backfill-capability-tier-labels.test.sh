@@ -12,15 +12,13 @@ fail() {
   printf 'FAIL: %s\n' "$1" >&2
 }
 
-chmod +x "$BACKFILL" "$LIB_TEST"
-
 if bash "$LIB_TEST"; then
   pass "legacy signal unit tests"
 else
   fail "legacy signal unit tests"
 fi
 
-if "$BACKFILL" apply --dry-run 2>/dev/null; then
+if bash "$BACKFILL" apply --dry-run 2>/dev/null; then
   fail "apply without gh should not succeed"
 else
   pass "apply without gh exits non-zero"
@@ -43,7 +41,7 @@ exit 1
 EOF
 chmod +x "$STUB_BIN/gh"
 
-out="$(PATH="$STUB_BIN:$PATH" "$BACKFILL" check 2>&1)"
+out="$(PATH="$STUB_BIN:$PATH" bash "$BACKFILL" check 2>&1)"
 rc=$?
 if [[ $rc -eq 0 && "$out" != *"unbound variable"* ]]; then
   pass "check without --repo expands empty repo_args without aborting"
@@ -51,7 +49,7 @@ else
   fail "check without --repo must not abort on empty repo_args: rc=$rc out=$out"
 fi
 
-out="$(PATH="$STUB_BIN:$PATH" "$BACKFILL" apply --dry-run --yes 2>&1)"
+out="$(PATH="$STUB_BIN:$PATH" bash "$BACKFILL" apply --dry-run --yes 2>&1)"
 rc=$?
 if [[ $rc -eq 0 && "$out" != *"unbound variable"* && "$out" == *"No legacy frontier-tier body stamps need backfill."* ]]; then
   pass "apply without --repo expands empty repo_args without aborting"
@@ -59,7 +57,7 @@ else
   fail "apply without --repo must not abort on empty repo_args: rc=$rc out=$out"
 fi
 
-out="$(PATH="$STUB_BIN:$PATH" "$BACKFILL" check --repo owner/repo 2>&1)"
+out="$(PATH="$STUB_BIN:$PATH" bash "$BACKFILL" check --repo owner/repo 2>&1)"
 rc=$?
 if [[ $rc -eq 0 && "$out" != *"unbound variable"* ]]; then
   pass "check with --repo still expands a populated repo_args"

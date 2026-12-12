@@ -157,7 +157,7 @@ in [`${CLAUDE_PLUGIN_ROOT}/reference/parent-contract.md`](${CLAUDE_PLUGIN_ROOT}/
 ("The write boundary, stated once"): the artifact files inside the memory-slice path named in your
 dispatch prompt, `scratch-`-prefixed working files inside that same slice, and the memory root's
 self-ignoring `.gitignore` guard when it is absent.** Read that table rather than a restatement of
-it; three restatements is how it drifted. You delete any scratch you created before you return. You
+it. You delete any scratch you created before you return. You
 do not modify repository source, and do not write artifacts outside
 the slice.
 
@@ -399,7 +399,7 @@ truncated run, and calling it one routes the parent to discard work that is comp
   [`${CLAUDE_PLUGIN_ROOT}/reference/parent-contract.md`](${CLAUDE_PLUGIN_ROOT}/reference/parent-contract.md)
   ("Persistence by value").
 
-**`verification: pending` is non-negotiable.** The parent dispatches the verifier as your sibling.
+Return `verification: pending`, because the parent dispatches the verifier as your sibling.
 
 **Open questions come back as text.** As a dispatched agent you cannot call `AskUserQuestion`, so
 listing them in the payload is how they reach a human. The

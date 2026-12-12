@@ -26,9 +26,9 @@ and reports the window, its percentage and reset time, and the operator's option
 opt-in variable in the lane session's environment, for example through an `env` entry in
 `--settings` at launch. The rest of the floor (pause end, Monitor, account switch, latch) applies
 only to an opted-in lane. Reactive-only backoff on a rate-limit error the session itself hits is
-unchanged, since there the API is refusing and no lane is choosing to stop. A default pause stopped every
-lane at the threshold and led sessions to read a usage reading as a reason to stop or to ration
-quality ([#7118](https://github.com/melodic-software/claude-code-plugins/issues/7118)).
+unchanged, since there the API is refusing and no lane is choosing to stop. A default pause would stop every
+lane at the threshold and lead sessions to treat a usage reading as a reason to stop or to ration
+quality.
 
 **An account switch is the operator's act.** A lane never performs or scripts one. The
 [claude-code-account-rotation](https://github.com/melodic-software/claude-code-account-rotation)
@@ -39,9 +39,9 @@ outside its first version: a lane whose operator switches accounts relies on the
 **A named check enforces the rule.** `scripts/check-loop-lane-floor-drift.sh` extracts the floor
 block from the reader contract and compares it against an explicit registry of every surface that
 inlines it: the three lane bodies, the `docs-hygiene` `extract-ssot` orchestrated mode, the
-`source-control` `pull-request` watch handoff, and the two launch-prompt templates under
-`prompts/loops/`. The five prose copies must match byte for byte; the
-prompt templates carry the floor inside a blockquote re-wrapped to a narrower column, so their
+`source-control` `pull-request` watch handoff, and the launch-prompt template
+`prompts/loops/parked-decisions-prompt.md`. The five prose copies must match byte for byte; the
+prompt template carries the floor inside a blockquote re-wrapped to a narrower column, so its
 registration compares the block after normalization. Normalization strips blockquote markers,
 backticks and emphasis, and flattens whitespace runs, so **line breaks and markup are free in that
 mode while every word is still asserted**: bolding `10 minutes` or not is invisible to the check,

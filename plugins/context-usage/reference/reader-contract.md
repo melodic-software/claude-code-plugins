@@ -72,8 +72,9 @@ same triggers. These stamps are probe results with a date, not standing facts.
 - **Evidence-degraded marker (fixed path, optional):**
   `~/.claude/context-usage/context/<session_id>.compacted`. Presence means the session was
   compacted. It is read beside the zone, which reports room only; it never changes the zone.
-- **Zone vocabulary:** `light` / `moderate` / `heavy` / `unknown`. `unknown` is the conservative
-  word; consumers treat it as "assume degraded".
+- **Zone vocabulary:** `light` / `moderate` / `heavy` / `unknown`. `unknown` means there is no
+  reading: evidence of neither a full window nor an empty one. Each consumer states what it does
+  with `unknown`, and none replaces the missing reading with its own estimate of the window.
 
 ## Snapshot file shape
 
@@ -203,14 +204,14 @@ file without `valid_until` (an older module) is stale: the module rewrites it wi
 
 > **Why the module computes the percentage.** The status line's `used_percentage` changed basis
 > in Claude Code 2.1.336, from `context_window_size` to the auto-compact window, while on
-> 2.1.337 the mods API's `$.session.usage()` `percent` still reads against the model's window. A
+> 2.1.339 the mods API's `$.session.usage()` `percent` still reads against the model's window. A
 > percentage computed from the counts and published beside its window keeps the snapshot's
 > meaning fixed whichever basis an upstream percentage moves to.
 >
 > - **Pointer**: when deciding what the status line's percentage is measured against, fetch
 >   [status line: context window fields](https://code.claude.com/docs/en/statusline#context-window-fields)
 >   live; for the mods API's `percent`, the per-build mod types (`SessionContextUsage`).
-> - **As of**: 2026-12-04, Claude Code 2.1.337
+> - **As of**: 2026-12-08, Claude Code 2.1.339
 > - **Recheck trigger**: a release note touches the status line's `context_window` fields or
 >   `$.session.usage()`.
 >
@@ -674,20 +675,22 @@ compaction-timing choice on its own terms.
 
 ## Prompt cache
 
-The statusline payload's `prompt_cache` object is the only first-party source of the main
-conversation's cache state (warm or cold, expiry, re-cache size, hit ratio, misses and the last
-miss's cause). A mod's `$.session.usage()` does not carry it, so the module neither reads nor
-snapshots it: the snapshot carries `context_window` only. `plugins/context-usage/scripts/cache-line.mjs`
+The statusline payload's `prompt_cache` object carries the main conversation's cache state (warm
+or cold, expiry, re-cache size, hit ratio, misses and the last miss's cause). A mod's
+`$.session.usage()` carries part of it as `promptCache` (warm, expiry, TTL, re-cache size and the
+last miss's causes; no hit ratio or miss counts) from Claude Code 2.1.333 on. The module neither
+reads nor snapshots either: the snapshot carries `context_window` only. `plugins/context-usage/scripts/cache-line.mjs`
 reads the object from a statusline JSON payload on stdin and prints one status-line segment, or
 nothing when the object is absent. It prints whatever cause names `last_miss_cause.causes` carries,
 with no fixed list of its own. The segment covers the main conversation only: the object leaves
 out subagent and workflow requests, and a status line does not run in cloud or `-p` sessions
 (see `reference/cloud-headless-capture.md`). Pointer: for the object, its fields and the
 `expires_at` re-run, see <https://code.claude.com/docs/en/statusline#prompt-cache-fields> and
-<https://code.claude.com/docs/en/statusline#last-miss-cause>; for what a mod receives, see
-<https://code.claude.com/docs/en/plugins/mods/reference>. Recheck trigger: the mods reference adds
-prompt-cache state to `$.session.usage()`, at which point the band row can carry this line
-instead.
+<https://code.claude.com/docs/en/statusline#last-miss-cause>; for what a mod receives, the
+`SessionPromptCache` type the [mods reference](https://code.claude.com/docs/en/plugins/mods/reference)
+points to, and [changelog 2.1.333](https://code.claude.com/docs/en/changelog#2-1-333). Recheck
+trigger: `promptCache` gains the hit ratio and miss counts, at which point the band row can carry
+this line instead.
 
 ## Zones (machine-scope tuning, optional)
 
@@ -717,9 +720,9 @@ Validity is **per shape, independently**:
 - **Percentage keys:** both values numeric, `0 < light_max < moderate_max ≤ 100`. Malformed
   (unparsable file, not an object, non-numeric, inverted, out of range, one key without the
   other, or both absent from an object holding a key outside `token_bands`, `actions`,
-  `approach_margin` and `thresholds`) → shipped percentage defaults with a visible toast from
-  the module. An object with neither key and only those four keys keeps the shipped
-  percentage defaults silently. The two percentage keys are overridden together.
+  `approach_margin`, `thresholds` and `staleness_seconds`) → shipped percentage defaults with a
+  visible toast from the module. An object with neither key and only those five keys keeps the
+  shipped percentage defaults silently. The two percentage keys are overridden together.
 - **`token_bands` (optional):** when present, an object whose every key is a decimal window-class
   string and every value carries numeric `light_max_tokens` and `moderate_max_tokens` with
   `0 < light < moderate ≤ class`. Malformed as a whole → shipped token bands with its own
@@ -813,7 +816,7 @@ not run:
   PostCompact marker, a settings hook, still runs there wherever settings hooks do.
 - **Where the plugin is not enabled** for the session, for example a project that disables it in
   `enabledPlugins`, or a cloud session the plugin does not reach. A cloud session that does load
-  the plugin runs its hooks, per the table at the pointer below; no run of this plugin in a cloud
+  the plugin runs its hooks, per the table at the pointer below; no run of the module in a cloud
   session has been made.
 
 - **Pointer**: [mods overview: where mods run](https://code.claude.com/docs/en/plugins/mods/overview#where-mods-run)

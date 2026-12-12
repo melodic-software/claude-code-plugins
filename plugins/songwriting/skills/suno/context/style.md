@@ -8,7 +8,7 @@ The style/genre prompt tells Suno **what kind of song to make**. v5/v5.5 expande
 |-------|-------|-------|
 | Style prompt (v5/v5.5) | **~1,000 chars** | Late-prompt attention may decay; silent truncation is unverified. Front-load critical content. |
 | Style prompt (v4 legacy) | ~200 chars | Out of scope for this skill, noted for orientation |
-| Lyrics | **5,000-char hard cap** (v4.5/v5/v5.5) | 3,000 was the v4-era cap. Quality sweet spot stays **~3,000** (~40-60 lines / 200-300 words). Past that Suno rushes, skips sections, or cuts output short. |
+| Lyrics | **5,000-char hard cap** (v4.5/v5/v5.5) | 3,000 was the v4-era cap. Quality sweet spot stays **~3,000** (line counts: [lyrics.md](lyrics.md#best-practices)). Past that Suno rushes, skips sections, or cuts output short. |
 | Title | **~100 chars** | Up from ~80 in v4. Minimal or no known effect on musical output; community reports differ |
 | Exclude (Custom mode Advanced Options) | Free-text box | Same vocabulary as inline negatives |
 
@@ -61,7 +61,7 @@ Bad (zero effect): `amazing`, `epic`, `beautiful`, `incredible`, `perfect`, `stu
 
 ### Layer 5: BPM (numeric)
 
-**Numbers beat descriptors.** Numeric BPM adherence is reported as high on v5.5 and better than on v4, but **no adherence rate is stated here**: no source states one, and this skill does not restore a percentage without a citation. Descriptors like "fast" drift ±20 BPM.
+**Numbers beat descriptors.** Numeric BPM adherence is reported as high on v5.5 and better than on v4; no source publishes a rate, so state none. Descriptors like "fast" drift ±20 BPM.
 
 **Recheck trigger:** a first-party Suno page or a community source states a measured BPM adherence rate together with its method. Not a date.
 

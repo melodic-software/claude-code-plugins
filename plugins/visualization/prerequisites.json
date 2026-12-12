@@ -22,7 +22,7 @@
         "local_bin": ["node_modules/.bin/mmdc"],
         "version": { "args": ["--version"], "pattern": "([0-9]+\\.[0-9]+\\.[0-9]+)", "min": "11.17.0" }
       },
-      "degrade": "Without mmdc 11.17.0 or newer, the gate runs its structural check only and a local page carries the Mermaid source with a note saying why instead of an SVG. A published Artifact renders Mermaid natively either way.",
+      "degrade": "Without mmdc 11.17.0 or newer, the gate runs its structural check only and writes no static SVG. A local page still renders Mermaid once the pinned bundle is installed (node lib/mermaid-inline.mjs install --data-dir <plugin data dir>); otherwise the reply carries the Mermaid source with a note saying why. A published Artifact renders Mermaid natively either way.",
       "install": { "docs": "https://github.com/mermaid-js/mermaid-cli", "npm": "npm install -g @mermaid-js/mermaid-cli@11.17.0" },
       "check": "/visualization:visualize"
     }

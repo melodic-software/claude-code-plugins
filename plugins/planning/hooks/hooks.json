@@ -1,0 +1,18 @@
+{
+  "description": "Denies a Bash, Glob or Grep call aimed at the planning plugin's own folder and points the agent at Read, unless the Bash call runs one of the plugin's scripts through bash, sh, node or python3. A session whose working directory contains the plugin's source, or sits inside it, passes through, as does every call outside the folder.",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Glob|Grep",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/own-folder-gate.mjs"],
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -371,37 +371,37 @@ the shape of Pat's constructions. None of these pairs appear in
 *Essential Guide to Rhyming*. Pat's actual pairs are in the reference table
 near the top of this file. Run the identity check and the meter scan on any
 candidate below before using it; several are deliberately included at varying
-quality so the tiering is visible.
+quality.
 
 ### Common nouns
 
 | Source | Mosaic options (generated; check identity + meter per song) |
 |---|---|
-| `mother` | `another`, `smother her`, `recover`, `discover` (non-mosaic), `love her`, `above her`, `shove her` |
-| `morning` | `warning`, `forming`, `storming`, `for me`, `floor me`, `more please`, `for any` |
-| `silence` | `defiance` (non-mosaic), `find us`, `behind us`, `try us`, `fly us`, `science class`, `try once` |
+| `mother` | `smother her`, `love her`, `above her`, `shove her` |
+| `morning` | `for me`, `floor me`, `more please`, `for any` |
+| `silence` | `find us`, `behind us`, `try us`, `fly us`, `science class`, `try once` |
 
 ### Abstract nouns
 
 | Source | Mosaic options |
 |---|---|
-| `love` | `enough`, `tough`, `above`, `shove`, `cuff`, `huff`, `out of`, `done with`, `had enough of` |
-| `time` | `rhyme`, `prime`, `chime`, `crime`, `find me`, `mind me`, `behind me`, `dime store`, `climb fence` |
-| `hope` | `slope`, `rope`, `scope`, `nope`, `pope`, `mope`, `going to cope`, `start to grope`, `at the end of our rope` |
+| `love` | `out of`, `done with`, `had enough of` |
+| `time` | `find me`, `mind me`, `behind me`, `dime store`, `climb fence` |
+| `hope` | `going to cope`, `start to grope`, `at the end of our rope` |
 
 ### Proper nouns (place)
 
 | Source | Mosaic options |
 |---|---|
 | `Nashville` | `cash bill`, `last drill`, `bash will`, `dash, still`, `mash skill`, `crash hill` |
-| `Texas` | `wrecks us`, `vexed us`, `next bus`, `check fuss`, `Lexus` (single-word), `complex thus` |
+| `Texas` | `wrecks us`, `vexed us`, `next bus`, `check fuss`, `complex thus` |
 | `New Orleans` | `you been means`, `you've been screens`, `blue jeans`, `clue queens`, `you sing leans` (forced) |
 
 ### Proper nouns (person)
 
 | Source | Mosaic options |
 |---|---|
-| `Mary` | `weary`, `dreary`, `dairy`, `marry me`, `parry me`, `tarry, leave`, `bury me`, `it scary` |
+| `Mary` | `marry me`, `parry me`, `tarry, leave`, `bury me`, `it scary` |
 
 Proper nouns in rhyme position lock the song's world to a specific place
 / person. This is a feature when the world is established; a liability

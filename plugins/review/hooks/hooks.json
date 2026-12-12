@@ -1,0 +1,19 @@
+{
+  "description": "Inside one of the six review agents that keep local memory (architecture-guardian, ci-log-auditor, code-reviewer, doc-drift-detector, ecosystem-specialist, security-reviewer), denies a Write or Edit outside the agent's .claude/agent-memory-local/review-<agent>/ directory, except the findings path code-reviewer and security-reviewer write. Every other agent and the main thread pass through.",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Write|Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/memory-write-gate.mjs"],
+            "timeout": 10,
+            "statusMessage": "Checking the review agent's write path..."
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -3,6 +3,48 @@
 All notable changes to the `improvement` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.4.0] - 2026-12-12
+
+### Added
+
+- **`publish_posture` controls how `improve` publishes.** `pr`, the default, keeps today's push
+  and PR. `local` commits on a new local branch and never pushes or opens a PR; on the default
+  branch, an interactive run asks for a branch or worktree instead of creating one.
+  `/improvement:setup check` reports the key and its layer.
+
+### Changed
+
+- **Unattended filing reads the work-items `filing_posture`, as `bugs` scan does.** Unattended
+  `find` candidates and `improve` overflow are filed only under `filing_posture: allowed`. Under
+  `manual-only`, the default, the run files nothing and its report says filing was skipped and why.
+- **The `improve` commit fallback follows the repository's convention.** Without
+  `source-control`, the commit subject follows the repository's documented convention, else the
+  style of recent `git log` subjects, instead of always Conventional Commits.
+
+## [1.3.5] - 2026-12-09
+
+### Changed
+
+- `/improvement:find`'s unattended dismissal-rate circuit breaker takes its per-signal tally (grouped by producer and dimension, deduplicated by `issue_ref`, minimum sample 10, rate against `find_dismissal_breaker_percent`) from `skills/find/scripts/dismissal-breaker.mjs` instead of counting by hand; a run whose breaker command fails files nothing.
+
+## [1.3.4] - 2026-12-09
+
+### Fixed
+
+- `/improvement:find` in unattended runs falls back to the inline report when a permission rule or sandbox refuses a read or write under the plugin data directory, not only when the variable is unset.
+
+## [1.3.3] - 2026-12-08
+
+### Fixed
+
+- `/improvement:find` now always runs its four shipped Stage 1 scripts, and unattended runs dispatch `/architecture:improve` only through the capped Stage 2 selection; `/improvement:setup apply` now cleans retired conventions that `check` reports.
+
+## [1.3.2] - 2026-12-08
+
+### Changed
+
+- Sync the bundled PR scope budget and standards contract references with their canonical text.
+
 ## [1.3.1] - 2026-12-03
 
 ### Changed

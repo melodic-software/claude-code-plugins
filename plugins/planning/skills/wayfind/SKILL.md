@@ -1,5 +1,5 @@
 ---
-description: "Chart a large, foggy effort as a map of decision items on the work-item tracker and work its frontier one decision at a time toward a PRD or work items. Use when an effort outgrew one session: 'turn this into a map', 'map this out', 'plan-the-plan'. Not for new efforts (/planning:interview) or sharp tickets (/work-items)."
+description: "Chart a large, foggy effort as a map of decision items on the tracker and work its frontier one decision at a time toward a PRD or work items. Use when an effort outgrew one session: 'turn this into a map', 'map this out', 'plan-the-plan'. Not for new efforts (/planning:interview) or sharp tickets (/work-items:decompose)."
 argument-hint: "[chart|work|<item link>] [topic|map] [item]"
 user-invocable: true
 disable-model-invocation: false
@@ -83,12 +83,12 @@ A missing file or key means the default. An invalid value is named with its file
 and the default applies. Report one line per setting naming its value and layer, e.g.
 `wayfind_hitl_concurrency: 1 (default)`.
 
-| Key | Default | Basis | Meaning |
-|---|---|---|---|
-| `wayfind_research_start` | `auto` | Owner decision Q532 (2026-10-15) | `auto`: start a research item without asking when research is the next step whatever the user picks (the frontier holds no item other than research items); otherwise ask first in an interactive session. `confirm`: always ask first in an interactive session |
-| `wayfind_hitl_concurrency` | `1` | Owner decision Q330 (2026-11-12): one human-in-the-loop item at a time per person | The most `<human-gated>` items of one map that one person (the assignee a claim sets) may hold at once, across all of that person's sessions. Research items never count against it |
+| Key | Default | Meaning |
+|---|---|---|
+| `wayfind_research_start` | `auto` | `auto`: start a research item without asking when research is the next step whatever the user picks (the frontier holds no item other than research items); otherwise ask first in an interactive session. `confirm`: always ask first in an interactive session |
+| `wayfind_hitl_concurrency` | `1` | One human-in-the-loop item at a time per person: the most `<human-gated>` items of one map that one person (the assignee a claim sets) may hold at once, across all of that person's sessions. Research items never count against it |
 
-An unattended (CI) session asks no one, so labels start research there (Q532): it starts a
+An unattended (CI) session asks no one, so labels start research there: it starts a
 research item only when the item carries `<prefix> research` and no `<human-gated>`, labels chart
 set while a human was present. Adding or removing those labels is how a person starts or holds one.
 
@@ -129,9 +129,8 @@ items add no branch of their own. The branch name stays keyed by the map's track
 writes only its own folder on it, one folder per item named `<item key>-<item slug>` the same way.
 Every push to it is: fetch the branch, rebase your commit onto it, push without force; on a
 rejection, fetch, rebase and push again. No force or lease is needed, because no two items write
-the same folder. The branch is never merged and gets no pull request; it is deleted when the
-destination's container closes, not when the map closes, and the map's closing comment names it
-(work step 8). A file only one session reads stays in the memory slice.
+the same folder. The branch is never merged and gets no pull request; work step 8 sets when
+it is deleted, by destination, and the map's closing comment names it. A file only one session reads stays in the memory slice.
 
 ## Refer by name, link by URL
 

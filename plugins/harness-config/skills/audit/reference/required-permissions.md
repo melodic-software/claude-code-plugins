@@ -45,15 +45,13 @@ to the standards permission floor" below.
 
 These entries are a guardrail against routine access, not a containment boundary. Category B checks
 that the rules are present; presence is not evidence the file is unreachable. Say so whenever the
-category is reported, in either direction. Verified 2026-09-28 against
+category is reported, in either direction. Verified against
 [permissions](https://code.claude.com/docs/en/permissions),
-[sandboxing](https://code.claude.com/docs/en/sandboxing), and
+[sandboxing](https://code.claude.com/docs/en/sandboxing) and
 [settings reference](https://code.claude.com/docs/en/settings-reference#permissions-blockreadsoutsideworkingdirectories)
-(that anchor re-checked 2026-10-11). Re-checked 2026-11-21 against
+on 2026-09-28 (the settings-reference anchor on 2026-10-11), and against
 [permissions: block file-tool reads and writes outside the working directories](https://code.claude.com/docs/en/permissions#block-file-tool-reads-and-writes-outside-the-working-directories)
-and [changelog 2.1.327](https://code.claude.com/docs/en/changelog#2-1-327), which has the block ask
-about more Bash commands in bypass and auto modes, deny some in auto mode, and refuse more Bash
-commands that name a Read- or Edit-denied path; nothing in this section needed changing.
+and [changelog 2.1.327](https://code.claude.com/docs/en/changelog#2-1-327) on 2026-11-21.
 Recheck when a release note changes Read/Edit deny coverage, Bash redirect checks, sandbox
 shell-mode, or `permissions.blockReadsOutsideWorkingDirectories`.
 
@@ -76,13 +74,12 @@ Report a spelling or file those sources do not name for that version as uncovere
 or `mv` reads stays with the commands under "Unverified" below until the permissions page names
 it.
 
-**Not covered.** The same page: the rules "don't apply to arbitrary subprocesses that read or write
-files indirectly, like a Python or Node script that opens files itself." Any script that opens the
-path, one-liners included, reads a `Read`-denied file with no deny firing. That is the real
+**Not covered.** The same page: Read and Edit deny rules can still be bypassed by "A subprocess that reads or writes files indirectly, like a Python or Node script that opens files itself." Any script that opens the path, one-liners included, reads a `Read`-denied file with no deny firing. That is the real
 gap, and it is reached *routinely*: an agent blocked on `Read` reaches for an interpreter one-liner
 as an ordinary next step, not as an attack. This plugin's own `scripts/check-structure.sh` is an
-instance: it opens `settings.local.json` from inside a subprocess, and its safety comes from emitting
-only counts, never from the deny rule.
+instance: it opens `settings.local.json` from inside a subprocess, and its safety comes from what it
+prints (counts, plus the model and effort keys by value, never an env value or permission entry),
+never from the deny rule.
 
 **Do not try to close the gap with `Bash(...)` deny globs.** The permissions page warns that "Bash
 permission patterns that try to constrain command arguments are fragile", and the set of programs
@@ -113,18 +110,20 @@ sandbox.
 | --- | --- | --- |
 | `allowUnsandboxedCommands` | A command that fails under the sandbox may be retried with `dangerouslyDisableSandbox`, which runs it outside | set to `false` |
 | `failIfUnavailable` | A missing dependency or an unsupported platform leaves commands with no sandbox. From v2.1.328 the next sandboxed Bash command is refused with a message that the sandbox is off for the session ([changelog 2.1.328](https://code.claude.com/docs/en/changelog#2-1-328)); the sandboxing page still says commands run unsandboxed. Before v2.1.328, it warned and then ran commands unsandboxed | set to `true` |
-| `excludedCommands` | A matching command runs outside the sandbox, but some calls stay sandboxed, such as a redirect to a file, a `cd` or a command substitution; the list is in [sandboxing: excludedCommands](https://code.claude.com/docs/en/sandboxing#run-commands-outside-the-sandbox-with-excludedcommands). An excluded command whose permission check relied on the sandbox can also stay in it, and from v2.1.327 Claude is told when that happens ([changelog 2.1.327](https://code.claude.com/docs/en/changelog#2-1-327)); the sandboxing page does not name this case yet. Which scopes' entries still apply when the sandbox is admin-required is in the pointer below the table | kept narrow, and reviewed in every scope that still applies |
+| `excludedCommands` | A matching command runs outside the sandbox, but some calls stay sandboxed, such as a redirect to a file, a `cd` or a command substitution; the list is in [sandboxing: excludedCommands](https://code.claude.com/docs/en/sandbox-setup#run-commands-outside-the-sandbox-with-excludedcommands). An excluded command whose permission check relied on the sandbox can also stay in it, and from v2.1.327 Claude is told when that happens ([changelog 2.1.327](https://code.claude.com/docs/en/changelog#2-1-327)); the sandboxing page does not name this case yet. From v2.1.345 the managed setting `sandbox.allowManagedExcludedCommandsOnly` means only admins can exclude commands from the sandbox ([changelog 2.1.345](https://code.claude.com/docs/en/changelog#2-1-345)); with it set on a client at v2.1.345 or later, treat the managed list as the one in force and do not report a user or project entry as live; on an older client, user and project entries still apply. Which scopes' entries still apply when the sandbox is admin-required is in the pointer below the table | kept narrow, and reviewed in every scope that still applies |
 | PermissionRequest `updatedInput` | A [PermissionRequest hook](https://code.claude.com/docs/en/hooks#permissionrequest) that allows a call can rewrite its input. From v2.1.328 a shell command it rewrites into one `excludedCommands` matches runs outside the sandbox ([changelog 2.1.328](https://code.claude.com/docs/en/changelog#2-1-328)); the sandboxing page does not name this path yet | each PermissionRequest hook that returns `updatedInput` for Bash read against the `excludedCommands` list |
 | `filesystem.disabled` | Turning the filesystem layer off lifts the `denyRead` and `credentials.files` read protections entirely | not set |
 | `!` shell mode | Commands typed at the `!` prompt run outside the sandbox by design, even when `allowUnsandboxedCommands` is `false`. Interactive sessions only: a background session, and a Linux session with `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` set, still sandbox shell-mode commands. Before v2.1.260, strict mode sandboxed shell-mode commands in every session | not treated as closed by strict mode in an interactive session |
 | Claude-written mods | A [mod runs outside the sandbox](https://code.claude.com/docs/en/sandboxing#what-runs-outside-the-sandbox). From v2.1.321 mods Claude writes turn on without asking in auto and bypass modes, even with managed `allowUnsandboxedCommands: false` or `allowManagedDomainsOnly`, and do not load in `dontAsk` mode ([changelog 2.1.321](https://code.claude.com/docs/en/changelog#2-1-321)) | not treated as closed by strict mode in any mode; which mods can run is `/harness-ops:audit-mod-posture`'s check |
 
 **Claim, basis, as of, recheck:** the `excludedCommands`, PermissionRequest and mod rows,
-[sandboxing: excludedCommands](https://code.claude.com/docs/en/sandboxing#run-commands-outside-the-sandbox-with-excludedcommands),
+[sandboxing: excludedCommands](https://code.claude.com/docs/en/sandbox-setup#run-commands-outside-the-sandbox-with-excludedcommands),
 [sandboxing: what runs outside the sandbox](https://code.claude.com/docs/en/sandboxing#what-runs-outside-the-sandbox),
 the [hooks reference](https://code.claude.com/docs/en/hooks#permissionrequest) and changelog 2.1.321,
-2.1.327 and 2.1.328, 2026-11-21, and the sandboxing page naming the permission-check case, the
-hook rewrite or Claude-written mods turning on unasked, or a release note changing any of them.
+2.1.327 and 2.1.328, 2026-11-21, with changelog 2.1.345 for `allowManagedExcludedCommandsOnly`,
+2026-12-11, and the sandboxing page naming the permission-check case, the hook rewrite,
+Claude-written mods turning on unasked or `allowManagedExcludedCommandsOnly`, or a release note
+changing any of them.
 
 Report an enabled-but-default sandbox as partial, not as protection. Recommending it without these is
 the same defect as recommending the deny globs without their scope. Strict mode
@@ -218,7 +217,12 @@ otherwise. The recognized-command list is also introduced with "such as" and is 
 
 ## destructive-bash-deny (Bash deny)
 
-Bash deny patterns for destructive git operations, the universal baseline.
+Bash and PowerShell deny patterns for destructive git operations, the universal baseline. The
+force-push rows cover the flag before an operand, the flag after one (`git push origin main --force`,
+`git push -u origin -f`), a forced `+refspec` (`git push origin +main`) and the same spellings behind
+`git -C <dir>`. Every `--force-with-lease` and `--force-if-includes` form is left unmatched on purpose:
+no row has `--force` or `-f` followed by anything but a space or the end of the command, so the
+lease-checked push stays available.
 
 | Pattern | Blocks |
 | --- | --- |
@@ -226,6 +230,42 @@ Bash deny patterns for destructive git operations, the universal baseline.
 | `Bash(git push --force)` | Force push without args |
 | `Bash(git push -f *)` | Short flag force push with args |
 | `Bash(git push -f)` | Short flag force push without args |
+| `Bash(git push * --force)` | Force flag after an operand, last |
+| `Bash(git push * --force *)` | Force flag after an operand, more args follow |
+| `Bash(git push * -f)` | Short force flag after an operand, last |
+| `Bash(git push * -f *)` | Short force flag after an operand, more args follow |
+| `Bash(git push +*)` | Forced refspec as the first operand |
+| `Bash(git push * +*)` | Forced refspec after an operand |
+| `Bash(git -C * push --force *)` | Force push with args, via `git -C <dir>` |
+| `Bash(git -C * push --force)` | Force push without args, via `git -C <dir>` |
+| `Bash(git -C * push -f *)` | Short flag force push with args, via `git -C <dir>` |
+| `Bash(git -C * push -f)` | Short flag force push without args, via `git -C <dir>` |
+| `Bash(git -C * push * --force)` | Force flag after an operand, last, via `git -C <dir>` |
+| `Bash(git -C * push * --force *)` | Force flag after an operand, more args follow, via `git -C <dir>` |
+| `Bash(git -C * push * -f)` | Short force flag after an operand, last, via `git -C <dir>` |
+| `Bash(git -C * push * -f *)` | Short force flag after an operand, more args follow, via `git -C <dir>` |
+| `Bash(git -C * push +*)` | Forced refspec as the first operand, via `git -C <dir>` |
+| `Bash(git -C * push * +*)` | Forced refspec after an operand, via `git -C <dir>` |
+| `PowerShell(git push --force *)` | Force push with args, PowerShell tool |
+| `PowerShell(git push --force)` | Force push without args, PowerShell tool |
+| `PowerShell(git push -f *)` | Short flag force push with args, PowerShell tool |
+| `PowerShell(git push -f)` | Short flag force push without args, PowerShell tool |
+| `PowerShell(git push * --force)` | Force flag after an operand, last, PowerShell tool |
+| `PowerShell(git push * --force *)` | Force flag after an operand, more args follow, PowerShell tool |
+| `PowerShell(git push * -f)` | Short force flag after an operand, last, PowerShell tool |
+| `PowerShell(git push * -f *)` | Short force flag after an operand, more args follow, PowerShell tool |
+| `PowerShell(git push +*)` | Forced refspec as the first operand, PowerShell tool |
+| `PowerShell(git push * +*)` | Forced refspec after an operand, PowerShell tool |
+| `PowerShell(git -C * push --force *)` | Force push with args, via `git -C <dir>`, PowerShell tool |
+| `PowerShell(git -C * push --force)` | Force push without args, via `git -C <dir>`, PowerShell tool |
+| `PowerShell(git -C * push -f *)` | Short flag force push with args, via `git -C <dir>`, PowerShell tool |
+| `PowerShell(git -C * push -f)` | Short flag force push without args, via `git -C <dir>`, PowerShell tool |
+| `PowerShell(git -C * push * --force)` | Force flag after an operand, last, via `git -C <dir>`, PowerShell tool |
+| `PowerShell(git -C * push * --force *)` | Force flag after an operand, more args follow, via `git -C <dir>`, PowerShell tool |
+| `PowerShell(git -C * push * -f)` | Short force flag after an operand, last, via `git -C <dir>`, PowerShell tool |
+| `PowerShell(git -C * push * -f *)` | Short force flag after an operand, more args follow, via `git -C <dir>`, PowerShell tool |
+| `PowerShell(git -C * push +*)` | Forced refspec as the first operand, via `git -C <dir>`, PowerShell tool |
+| `PowerShell(git -C * push * +*)` | Forced refspec after an operand, via `git -C <dir>`, PowerShell tool |
 | `Bash(git reset --hard *)` | Hard reset with args |
 | `Bash(git reset --hard)` | Hard reset without args |
 | `Bash(git clean -f *)` | Force clean |
@@ -241,9 +281,12 @@ saying so ships the false confidence the `sensitive-file-deny` section refuses t
 prefix-based, per the page's wildcard table, and *"The space before a trailing `*` is part of the
 rule"* (same page), so `Bash(ls *)` does not match `lsof`. By the
 same rule, `Bash(git push --force *)` matches `git push --force origin main` and does **not** match
-`git push origin main --force`, which is the ordinary spelling. Flag-position variants, `--force-with-lease`,
-`-f` bundled into another short-flag cluster, and `git push` aliases all pass the same way. These
-patterns raise the cost of an accidental force push; they do not bound a determined one.
+`git push origin main --force`, which is the ordinary spelling. That is why the table also carries the
+flag-after-operand, `+refspec` and `git -C` rows: each covers a spelling the prefix rows miss. What
+still passes: `-f` bundled into another short-flag cluster (`git push -uf origin`), `--force` behind
+other global options (`git -c x=y push --force`), `git push` aliases, a refspec held in a variable,
+and any wrapper script. These patterns raise the cost of an accidental force push; they do not bound
+a determined one.
 
 **What the ranking is here, and what it is not.** Do not import the Read-deny section's "rank the hook
 below the sandbox": the sandbox constrains filesystem paths and network hosts and has no expression
@@ -266,6 +309,17 @@ because pushes carry intent the agent should not infer.
 
 We keep one row because we read a trailing space and `*` as also covering the bare command, so a project
 with this rule is not flagged for lacking a bare `Bash(git push)` rule.
+
+**One managed setting lets an allow rule win over an ask rule, for WebFetch only.** From v2.1.345,
+with `permissions.webFetchAllowRulesSkipAsk` in managed settings, Claude fetches the sites an allow
+rule names without asking, even if a rule makes it ask about all others
+([changelog 2.1.345](https://code.claude.com/docs/en/changelog#2-1-345)). Under it, a broad
+`WebFetch` ask rule no longer gates an allowed site, so on a client at v2.1.345 or later, do not
+report it as one; on an older client the ask rule still gates. The release note names only
+WebFetch, so the deny-then-ask-then-allow order still holds for this section's `Bash` ask rules.
+**Claim, basis, as of, recheck:** that paragraph, changelog 2.1.345, 2026-12-11, and the
+permissions or settings-reference page documenting the setting, or a release note widening it to
+another tool.
 
 - **Pointer**: when deciding whether a rule covers the bare command, fetch
   [permissions: wildcard patterns](https://code.claude.com/docs/en/permissions#wildcard-patterns)
@@ -308,18 +362,23 @@ This baseline is the smaller set the audit flags when absent. Where the two diff
   pattern and more credential files: other SSH key types (`id_dsa`, `id_ecdsa`, `id_ed25519`, plus
   `id_ecdsa_sk` and `id_ed25519_sk`), `*.ppk`, `.credentials.json`, `secrets.json` and
   `.azure-cli/**`. It also carries more
-  destructive git spellings: the flag after an operand (`git push * --force`), `--mirror`, `--delete`,
-  `--no-verify`, `git clean --force` and `-fdx`. The README says the floor writes these in both
-  `Bash()` and `PowerShell()` forms. All eight `destructive-bash-deny` rows above appear in the floor
-  exactly as written. The baseline stays the common minimum, so a project without the floor is not
-  flagged for every extra. A project that adopts the floor's extras declares them in its own rules
+  destructive git spellings: `--mirror`, `--delete`, `--no-verify`, `git clean --force` and `-fdx`.
+  The README says the floor writes these in both `Bash()` and `PowerShell()` forms. The baseline
+  carries the floor's flag-after-operand spelling (`git push * --force`) itself, with the `+refspec`
+  and `git -C` force-push rows, because the prefix rows miss the ordinary spelling. The baseline's
+  original eight `Bash()` rows appear in the floor exactly as written; a project whose floor lacks
+  one of the newer force-push rows gets a `missing-pattern` row for it, which is a real gap, not a
+  spelling difference. Otherwise the baseline stays the common minimum, so a project without the
+  floor is not flagged for every other extra. A project that adopts the floor's extras declares them in its own rules
   files, and Category B checks them there.
 - **`git push` is an ask rule here and an allow rule there.** The floor allows `Bash(git push *)` and
   `Bash(git push)` and has no `ask` list. The baseline keeps `Bash(git push *)` as an ask rule, because
   a push carries intent the agent should not infer. Carrying both does not cancel the ask rule: Claude
   Code evaluates deny, then ask, then allow, and a matching ask rule prompts even when an allow rule
-  matches too. A project that takes the floor's allow without the ask rule gets the `ask-rules`
-  warning. Narrowing 1 below covers a project that pushes unattended.
+  matches too. The managed `permissions.webFetchAllowRulesSkipAsk` exception in "ask-rules" above
+  covers WebFetch only and does not reach a `Bash` ask rule. A project that takes the floor's allow
+  without the ask rule gets the `ask-rules` warning. Narrowing 1 below covers a project that pushes
+  unattended.
 
 The record for this comparison:
 
@@ -363,7 +422,7 @@ tool surface the pattern defends is reported `info`, not `error`, because the de
 enforcement path that already holds. This narrowing is available whether the hook comes from the repo
 or from an installed plugin; a plugin-provided hook is no weaker a block than a repo-provided one.
 
-**Three preconditions, all of which must hold before you take it.**
+**Four preconditions, all of which must hold before you take it.**
 
 - **The hook is live, not merely present.** Installed and enabled is not sufficient: `disableAllHooks`
   turns every hook off, and a managed `allowManagedHooksOnly` or a
@@ -402,20 +461,22 @@ the hook exposes, and that it is suppressible later by `disableAllHooks`, `allow
 `strictPluginOnlyCustomization` set to `true` or to an array that includes `"hooks"`, even where
 none of them is set today. An array that names only `"mcp"` does not suppress hooks.
 
-**Take the inventory; fail open only where it is incomplete.** Phase 1.0 runs
-`scripts/check-hook-coverage.sh`, which enumerates settings-declared hooks **and** every enabled
-plugin's hook config, resolved through the installed-plugin registry. Read its **exit code**, because
-that is what tells you which posture you are in:
+**Take the inventory; fail open only where it is incomplete.** The engine runs
+`scripts/check-hook-coverage.sh` itself (Phase 1.0). That script enumerates settings-declared hooks
+**and** every enabled plugin's hook config, read from the directory the session loads (a
+`directory` marketplace's checkout first, the installed-plugin registry otherwise). The engine
+carries the result in `hook_inventory`. Read its `inventory` state, because that is what tells you
+which posture you are in:
 
-- **`0`, complete.** Every enabled plugin resolved. Narrowing 3 is decidable: an absent pattern whose
+- **`complete`.** Every enabled plugin resolved. Narrowing 3 is decidable: an absent pattern whose
   family no enumerated hook blocks is a genuine finding at full severity, and one a live hook does
   block drops to `info` with the residual named. State that the inventory was taken.
-- **`1`, partial.** The script's "Not enumerated" block names what it could not read. For families
+- **`partial`.** `hook_inventory.unreadable` names what the script could not read. For families
   those sources could plausibly cover, do **not** assume absence: state the finding as conditional,
   as in "if a `PreToolUse` hook on `Bash` already blocks this family, this finding is void", and name the
   specific unresolved plugin or unparsed file that would settle it. Everything the run *did* enumerate
   is still decidable; partial is not a blanket license to hedge.
-- **`2` or not run, no inventory.** Treat as partial for every family, and say so. "Could not look" is
+- **`none`, no inventory.** Treat as partial for every family, and say so. "Could not look" is
   never reportable as "looked and found nothing".
 
 ## Interaction with hook-based gates

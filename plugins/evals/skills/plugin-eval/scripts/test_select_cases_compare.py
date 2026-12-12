@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# test-scope: plugins/evals/skills/plugin-eval/scripts/select-cases.py .github/scripts/plugin-eval/select-plugins.mjs
+# test-scope: plugins/evals/skills/plugin-eval/scripts/select-cases.py .github/scripts/plugin-eval/select-plugins.mjs plugins/evals/scripts/case_covers.py
 # test-scope: .github/actions/log-api-budget/rate-guard.mjs .github/scripts/lib/github-client.mjs .github/scripts/lib/trusted-actors.mjs .github/scripts/pr-merge/merge-holds.mjs
 """Tests for the compare-refused line of select-cases.py.
 

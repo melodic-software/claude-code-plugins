@@ -29,9 +29,9 @@ GitHub limits: [REST API, issue comments](https://docs.github.com/en/rest/issues
 - `name`: `<lane> / <activity>`.
 - `output.title`: the verdict line.
 - `output.summary`: repeat the verdict line only if truncated in `output.title`, then bullets.
-- `output.text`: records first, then a blank line, then detail, matching [`.github/actions/report-check-run/report-check-run.mjs` L117-L120](https://github.com/melodic-software/claude-code-plugins/blob/a8974fef5986e05c7c43ac645179431434052ce6/.github/actions/report-check-run/report-check-run.mjs#L117-L120).
+- `output.text`: records first, then a blank line, then detail.
 
-**Record**: first line of `output.text` (`lane-outcome <json>`), written by `report-check-run` ([`.github/actions/report-check-run/action.yml` L80-L89](https://github.com/melodic-software/claude-code-plugins/blob/a8974fef5986e05c7c43ac645179431434052ce6/.github/actions/report-check-run/action.yml#L80-L89)) and read by [`.github/scripts/pr-unblock/limit-stop.mjs` L22-L28](https://github.com/melodic-software/claude-code-plugins/blob/a8974fef5986e05c7c43ac645179431434052ce6/.github/scripts/pr-unblock/limit-stop.mjs#L22-L28). Readers parse that line rather than annotations ([ADR 0087](../../adr/0087-keep-one-public-safe-lane-record-for-every-lane.md), Consequences).
+**Record**: first line of `output.text` (`lane-outcome <json>`), defined by `ci-workflows` `docs/lane-outcome.md` and read in this repository by `.github/scripts/lib/lane-outcome.mjs`. Readers parse that line rather than annotations ([ADR 0087](../../adr/0087-keep-one-public-safe-lane-record-for-every-lane.md), Consequences).
 
 GitHub limits: [REST API, check runs](https://docs.github.com/en/rest/checks/runs).
 
@@ -43,7 +43,7 @@ GitHub limits: [REST API, check runs](https://docs.github.com/en/rest/checks/run
 
 **Structure**:
 
-- One `###` heading per job naming lane and activity (jobs appending multiple blocks write the heading once, as [`.github/scripts/maintenance-reconcile-lost-runs/reconcile.mjs` L1489](https://github.com/melodic-software/claude-code-plugins/blob/a8974fef5986e05c7c43ac645179431434052ce6/.github/scripts/maintenance-reconcile-lost-runs/reconcile.mjs#L1489) does).
+- One `###` heading per job naming lane and activity (jobs appending multiple blocks write the heading once).
 - Verdict line, then bullets.
 - Table only for comparable per-item rows; long lists go in `<details>`.
 
@@ -60,7 +60,7 @@ GitHub limits: [workflow commands, adding a job summary](https://docs.github.com
 **Structure**:
 
 - One line per decision or result, not per API call.
-- Wrap command output, API responses and long listings in `::group::<title>` / `::endgroup::` with the result in `<title>` (see `.github/workflows/pr-merge.yml` job `dispatch-post-merge-runs`).
+- Wrap command output, API responses and long listings in `::group::<title>` / `::endgroup::` with the result in `<title>`.
 - Emit one `::error::` or `::warning::` per distinct problem requiring action, never one per retry.
 
 **Record**: no `lane-outcome` record.

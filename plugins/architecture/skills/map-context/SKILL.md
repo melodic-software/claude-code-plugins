@@ -37,8 +37,7 @@ Run `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh" --root "${CLAUD
 and resolve `architecture_dir` per `${CLAUDE_PLUGIN_ROOT}/reference/config.md` "Where the config lives" and
 "Resolution order, per key"; never parse the root instruction file yourself.
 
-Resolve `diagram_dialect.system` by restating this ladder, then running the resolver rather than
-parsing the topic doc yourself. The ladder is a resolution order, not a task list:
+Resolve `diagram_dialect.system` by running the resolver rather than parsing the topic doc yourself. The ladder is a resolution order, not a task list:
 
 ```markdown
 1. Anchor at the repository root: `${CLAUDE_PROJECT_DIR}` when set, otherwise

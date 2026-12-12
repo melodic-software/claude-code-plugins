@@ -84,7 +84,7 @@ git -C "<project root>" grep -nE '\b(TODO|FIXME|HACK|XXX)\b' | tr -d '\r'
 - **Remove (already done)**: work completed; delete the comment
 - **False positive**: structured grammar or external upstream citation misclassified; fix the exclusion if systemic, otherwise note it in the PR
 
-**Never** "Keep (intentional)" for actionable `TODO`/`FIXME`/`HACK`/`XXX` in merged production code.
+In merged production code, every actionable `TODO`/`FIXME`/`HACK`/`XXX` gets one of the four outcomes above. Keeping it as intentional is not an outcome, because this sweep exists to resolve or file each marker.
 
 1. **After processing a group**, present a results table: file, line, action, detail.
 

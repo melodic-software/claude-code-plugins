@@ -62,13 +62,16 @@ test; remove any probe the investigation added. The same word means the same in
 | Several tests failing across files, user wants them fixed | **fix-until-green** (offer the workflow) | [context/fix-until-green.md](context/fix-until-green.md) |
 
 Default entry is **investigate**; it chains into **loop** once the root cause is found, except under the `diagnose` action, which stops there. Read the
-relevant context file before proceeding.
+relevant context file before proceeding. Before launching the fix-until-green workflow, read the
+verification level with
+`bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin testing --skill fix-failing --file docs/conventions/testing.yaml`
+and apply it as [context/fix-until-green.md](context/fix-until-green.md) "Before launch" step 5 says.
 
 ## Handoff
 
 | After phase | Suggest |
 |-------------|---------|
-| `investigate` | Enter the `loop` phase if a fix is needed, or report root cause. Root cause in test infrastructure → fix the test, not production code. Genuine bug → document, then fix via `/implementation:implement fix` (if enabled) |
+| `investigate` | Enter the `loop` phase if a fix is needed, or report root cause. Root cause in test infrastructure → fix the test, not production code. Genuine bug → document it first |
 | `loop` | `/verification:confirm fix` (if enabled) when all green after the regression pass (the `fix` criterion: symptom resolved + no regression) |
 
 The regression test takes its expected value from the bug report, not from the fixed code:

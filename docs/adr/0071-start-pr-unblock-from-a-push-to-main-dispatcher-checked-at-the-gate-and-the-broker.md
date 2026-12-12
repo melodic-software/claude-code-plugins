@@ -58,7 +58,7 @@ from any workflow in the repository holding `actions: write`.
    is `github-actions[bot]`, the broker mints only after the same dispatcher checks, a
    byte-equal check of the dispatcher file against the tip (`workflow-modified`), and one read of
    the dispatcher run's record of the runs it dispatched. Basis:
-   [pr-run-activity.md, "The lane token broker"](../conventions/pr-pipeline/pr-run-activity.md#the-lane-token-broker);
+   [pr-run-activity.md, "The lane token broker"](https://github.com/melodic-software/claude-code-plugins/blob/e2cc5dacdc81aab3bd786992a91aaab9140bb78b/docs/conventions/pr-pipeline/pr-run-activity.md#the-lane-token-broker);
    `melodic-software/azure-iac` `src/lanes-token-broker/src/dispatcher.mjs:40-77`.
 5. **The skill step admits the bot only then.** claude-code-action gets
    `allowed_bots: github-actions` only when `dispatcher-run-id` is set. Basis:

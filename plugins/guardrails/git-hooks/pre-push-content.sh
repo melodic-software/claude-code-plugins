@@ -88,7 +88,9 @@ while read -r base tip <&3; do
     fi
     scan_run
     commit_ranges "$c"
+    scan_commit="$c"
     content_scan "$CHECKS_TMP/commit-findings"
+    scan_commit=""
     while IFS= read -r finding; do
       printf '%s (commit %s)\n' "$finding" "${c:0:12}"
     done <"$CHECKS_TMP/commit-findings" >>"$blocking"

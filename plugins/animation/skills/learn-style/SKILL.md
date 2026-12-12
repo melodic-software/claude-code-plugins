@@ -107,5 +107,5 @@ render, and review.
 - A strictly regular timing fails `offstep`: hold a few drawings for 2 or 4 frames.
 - `soft` needs a soften pass after drawing, since a two-tone canvas render has almost no edge ramp.
   Chromium's `ctx.filter = 'blur()'` does nothing below a floor
-  (`${CLAUDE_PLUGIN_ROOT}/skills/rotoscope/reference/method.md`, Rendering, holds the dated
+  (`${CLAUDE_PLUGIN_ROOT}/skills/rotoscope/reference/method.md`, Rendering, holds the probe
   record); soften in JS instead.

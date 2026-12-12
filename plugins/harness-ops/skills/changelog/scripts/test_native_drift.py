@@ -183,6 +183,18 @@ class KeyTests(unittest.TestCase):
             "native-drift:recheck:plugin_eval:evals:plugin-eval",
         )
 
+    def test_plan_segment_matches_ci_mode_example(self):
+        component = "review:code-reviewer@agent"
+        item = {
+            "kind": "recheck",
+            "key": native_drift.drift_key("recheck", "code-review", component),
+            "component": component,
+        }
+        self.assertEqual(
+            native_drift.plan_segment(item),
+            "recheck/code-review/review-code-reviewer-agent",
+        )
+
 
 class HasKeyTests(unittest.TestCase):
     KEY = "native-drift:candidate:p:s"

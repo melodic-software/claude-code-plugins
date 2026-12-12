@@ -13,7 +13,7 @@ and [response-filter.md](../research/response-filter.md) §1 + §2 + §7.
 - Writer says "give me a big list"
 - Pre-revision dump, not polished alternates
 
-Not for: rhyme-only search (use `rhyme-generation`), 5-7 polished
+Not for: rhyme-only search (use `rhyme-generation`), polished
 alternates (use `variations`), or single-rhyme lookup (use `rhyme`).
 
 ## Pre-flight checklist (run before generating)
@@ -177,7 +177,7 @@ Identity-disguise flags caught (rejected):
 - <rejected candidate>: pre-vowel consonant identical
 
 Hand-off:
-- `/songwriting:revise variations <line>`: for 5-7 polished alternates
+- `/songwriting:revise variations <line>`: for polished alternates
 - `/songwriting:revise audit <line>`: for pre-lock check on a chosen candidate
 - `/songwriting:rhyme`: for more rhyme tiers if Column 1 felt thin
 - `/songwriting:rhyme mosaic <word>`: for deeper mosaic search if Column 1 mosaic was rich
@@ -272,5 +272,5 @@ The line-brainstorm is the worksheet process applied to a single line.
 - [rhyme-generation.md](../research/rhyme-generation.md): Column 1 backend
 - [mosaic-rhyme.md](../research/mosaic-rhyme.md): Column 1 mosaic tier
 - [object-writing.md](../research/object-writing.md): Column 4 backend
-- [variations.md](../research/variations.md): 5-7 polished alternates hand-off
+- [variations.md](../research/variations.md): polished alternates hand-off
 - [coaching-protocol.md](../research/coaching-protocol.md): dialog posture

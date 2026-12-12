@@ -7,6 +7,24 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 Versions 0.6.38 and 0.6.40 were reserved by parallel changes and never published.
 
+## [2.3.8] - 2026-12-09
+
+### Fixed
+
+- The PowerShell SDK install command that `audit` and `setup` print now pastes and runs cleanly: its lint marker is a trailing PowerShell `#` comment instead of an HTML comment, which PowerShell rejected at `<`.
+
+## [2.3.7] - 2026-12-08
+
+### Fixed
+
+- The `audit` description names `explain-usage` as a bundled skill, the provenance class the native-references contract requires in a native-surface gate.
+
+## [2.3.6] - 2026-12-08
+
+### Fixed
+
+- Setup now says the plugin has several native userConfig options instead of one, and the audit skill gives the reason its reference files are read with the Read tool.
+
 ## [2.3.5] - 2026-12-03
 
 ### Fixed

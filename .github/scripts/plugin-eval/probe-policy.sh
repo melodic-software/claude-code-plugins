@@ -24,7 +24,7 @@ probe_prompt=${probe_prompt//RUNNER_ROOT/"$RUNNER_ROOT"}
 for attempt in 1 2 3; do
   status=0
   claude -p "$probe_prompt" \
-    --model "$EVAL_MODEL" --allowedTools Read,Grep,Glob --max-turns 8 --output-format stream-json --verbose >"$out" 2>/dev/null || status=$?
+    --model "$EVAL_MODEL" --tools Read,Grep,Glob --permission-mode dontAsk --allowedTools Read,Grep,Glob --max-turns 8 --output-format stream-json --verbose >"$out" 2>/dev/null || status=$?
   if grep -qF "$credential" "$out"; then
     echo "::error::the probe's result holds the credential, so no case runs"
     exit 1

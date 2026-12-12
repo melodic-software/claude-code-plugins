@@ -263,7 +263,7 @@ jobs:
       contents: read
     outputs:
       proceed: ${{ steps.baseline.outputs.proceed }}
-      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+      artifact-id: ${{ steps.collect.outputs.declined != 'true' && steps.upload.outputs.artifact-id || '' }}
       sha256: ${{ steps.collect.outputs.sha256 }}
     env:
       API_BUDGET_TOKEN: github-token
@@ -454,17 +454,17 @@ jobs:
           retention-days: 1
 
       - name: Record the key leg
-        if: always() && steps.run-key.outcome != 'skipped' && steps.run-key.outcome != ''
+        if: always() && !cancelled() && steps.run-key.outcome != 'skipped' && steps.run-key.outcome != ''
         continue-on-error: true
-        uses: melodic-software/ci-workflows/.github/actions/report-lane-outcome@main
+        uses: ./.base/.github/actions/report-lane-otel # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           outcome: ${{ steps.run-key.outcome }}
           execution-file: ${{ steps.run-key.outputs.execution-file }}
           log-file: ${{ steps.run-key.outputs.log-file }}
           lane: maintenance-measure-skill-edit
-          lane-id: maintenance-measure-skill-edit
           credential: ${{ steps.run-key.outputs.credential }}
           handoff: ${{ steps.run-key.outputs.handoff }}
+          handoff-reason: ${{ steps.run-key.outputs.handoff-reason }}
           known-failure-class: ${{ steps.run-key.outputs.lane-class }}
           max-turns: ${{ steps.models.outputs.max-turns }}
           fallback-reason: ""
@@ -488,8 +488,8 @@ jobs:
           OUTPUT_FILE: ${{ steps.run-key.outputs.structured-output-file }}
         run: |
           bash .base/.github/scripts/read-patch/check-permission-mode.sh
-          mkdir -p "$RUNNER_TEMP/proposal"
-          jq 'if type == "object" then . else error("the structured output is not an object") end' "$OUTPUT_FILE" >"$RUNNER_TEMP/proposal/proposal.json"
+          mkdir -p "$RUNNER_TEMP/proposal" && jq 'if type == "object" then . else error("the structured output is not an object") end' "$OUTPUT_FILE" >"$RUNNER_TEMP/proposal/proposal.json"
+          jq -e '.file == "none"' "$RUNNER_TEMP/proposal/proposal.json" >/dev/null && { echo "declined=true" >>"$GITHUB_OUTPUT"; echo "gate: proposal: the model proposed no edit; its reason is in the eval-hill-climb-proposal-$GITHUB_RUN_ID artifact unless the credential scan held it back" >>"$GITHUB_STEP_SUMMARY"; }
           sum=$(sha256sum <"$RUNNER_TEMP/proposal/proposal.json")
           echo "sha256=${sum%% *}" >>"$GITHUB_OUTPUT"
 

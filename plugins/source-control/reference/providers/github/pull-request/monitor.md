@@ -88,6 +88,16 @@ because a paged listing can miss a verdict past its page size. A baseline file w
 refused with `BASELINE-UNREADABLE`, so only this script's serializer produces a baseline. A usage
 error exits 3.
 
+Before it labels a check run's `fail` as superseded, the watch makes two conditional reads. It reads
+the check run by id for its `check_suite.id`. It also reads the head's workflow runs
+([List workflow runs for a repository](https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-repository),
+`head_sha` filter). The label applies when a run of the same workflow name on that head is not
+`completed` and belongs to a different check suite. The NO-CHECK-RUNS read is one unauthenticated
+`curl` of the status page's
+[unresolved incidents](https://www.githubstatus.com/api#incidents-unresolved) list. An incident
+counts when it lists an `Actions` or `Webhooks` component, or its name mentions either one. The
+`MONITOR_POLL_OUTAGE_AFTER` environment variable sets the delay in seconds (default 600).
+
 To watch several PRs of one repository in one watch, repeat `--pr` or pass a comma-separated list
 (`--pr 12,15`). One loop serves every open PR; the ETag cache
 is keyed by URL, so each PR's reads stay conditional on their own last answer. Every line then
@@ -104,10 +114,9 @@ failed. `--verdict` prints each PR's verdict lines, and `--once` also ends on a 
 `watch complete` line. A single `--pr` prints no prefix
 and uses the file names as given.
 
-Keep the script free of `rm`: an auto-mode session's safety check denied the inline `command`
-while it ran `rm` on a stderr temp file (issue #16201). The reads' stderr collects in `errs`. The
-same check later refused the inline script with no `rm` in it (issue #16353), so the watch runs it
-from the file. The REST read of a PR's checks lives in `lib/gh-reads-checks.sh`, which the
+Keep the script free of `rm` and run it from the file, never as an inline `command`: an auto-mode
+session's safety check can refuse either shape. The reads' stderr collects in `errs`. The REST read
+of a PR's checks lives in `lib/gh-reads-checks.sh`, which the
 script runs. For a one-off read, run the
 script once with `--snapshot <file>` and read the lines after the file's marker line: one
 `name: bucket` line per finished check, none for a pending one. The buckets and which result

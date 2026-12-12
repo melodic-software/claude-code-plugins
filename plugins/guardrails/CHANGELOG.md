@@ -3,6 +3,58 @@
 All notable changes to the `guardrails` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [6.5.8] - 2026-12-12
+
+### Changed
+
+- Shared `exec-bash.mjs` synced where this plugin carries it (it gains the `--skip-unless-eol-work` flag for eol-normalizer's row); no other change to this plugin.
+
+## [6.5.7] - 2026-12-12
+
+### Fixed
+
+- `merge-guard` lets an unparsable PowerShell command through when it names no `gh`, `github`, network cmdlet (`Invoke-RestMethod`, `Invoke-WebRequest`, `irm`, `iwr`, `curl`), splat or dynamic call target, so a command that names merge only in other text, such as an Excel file path, runs. An unparsable command that names any of them, including `& gh`, a quoted `gh` and `& gh @args`, is still refused.
+
+## [6.5.6] - 2026-12-10
+
+### Changed
+
+- `warn-plugin-cache-walk` now exits before its `jq` check when the Bash or PowerShell command names neither `.claude/` nor `CLAUDE_CONFIG_DIR`. The quick test used to read the whole payload, whose `transcript_path` always sits under `~/.claude`, so the early exit never fired. Warnings are unchanged.
+
+### Fixed
+
+- The `block-pr-poller` refusals name a wait that works without the GitHub Event Streams preview: when `gh event listen` fails with "not enabled for this account", run `gh run watch <run-id> --exit-status` in the background and read the checks, labels and review threads once when it ends.
+
+## [6.5.5] - 2026-12-10
+
+### Fixed
+
+- The pre-commit and pre-push content scans report every finding on a line, so a line holding both a secret and a machine-specific path (or two secret patterns) names both instead of only one; a finding reached through two passes is still reported once.
+
+## [6.5.4] - 2026-12-09
+
+### Fixed
+
+- A git-hook check that cannot create its temp directory now says the check did not run and how to fix `TMPDIR`, instead of passing silently.
+- `commit-msg-convention` says when its resolver is missing instead of passing silently, and marks a resolver diagnostic cut at 300 bytes.
+- The content scan names each file over 1 MiB that it did not read, so a large file is not committed or pushed unscanned without notice.
+- `reference-verify.sh` fails and says nothing was checked when `hooks/run-guards.sh` is missing.
+- The cli-flag refusal says the decline key clears this clone only, and that a CI job running the check reads no clone setting.
+
+- block-cross-domain deny reasons say that only the user fixes the domain map or turns the guard off (`block_cross_domain_enabled`).
+
+## [6.5.3] - 2026-12-08
+
+### Fixed
+
+- `block-root-delete-target` now binds `D=/path; rm -rf "$D/docs"` when the assigned path holds a folder named like a shell keyword, such as `x-eval-y` or `x-set-y`, and judges the delete or move the way it judges a plain path. Before, the keyword stopped the variable from binding and the hook let the delete through without a prompt.
+
+## [6.5.2] - 2026-12-08
+
+### Fixed
+
+- The setup skill's list of the only writes it makes now includes git-hook entry declines and the entry removals you approve, matching the steps it runs.
+
 ## [6.5.1] - 2026-12-07
 
 ### Changed

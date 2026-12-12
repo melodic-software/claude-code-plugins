@@ -3,6 +3,12 @@
 All notable changes to the `prototype` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.2.7] - 2026-12-08
+
+### Fixed
+
+- The explore-directions and pressure-test references now point at the file and section that actually hold the mockup temp-placement rules, and outdated design-surface probe history and before-and-after wording are gone.
+
 ## [1.2.6] - 2026-12-07
 
 ### Changed

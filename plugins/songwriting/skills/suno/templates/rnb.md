@@ -35,7 +35,10 @@ Deepen the emotional stakes from verse 1
 More vulnerable, more confessional
 
 [Pre-Chorus]
+Pre-chorus lyrics written out in full
+
 [Chorus]
+Chorus lyrics written out in full
 
 [Bridge]
 [Belted]

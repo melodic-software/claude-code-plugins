@@ -36,9 +36,9 @@ A row reading `[shell command execution disabled by policy]` carries no result: 
 Thin check-centric setup per the uniform setup contract (`docs/plugin-philosophy.md`
 "Setup is explicit and repeatable" in the marketplace repository): `check` inspects and
 reports, `apply` resolves. This plugin owns no consumer-project configuration. The
-normalization policy is the repository's own `.gitattributes`, and the only tunable is the
-native `userConfig` toggle. Every prerequisite is a system tool (Node.js, Bash, jq, git), so `apply`
-is pure guidance and writes nothing.
+normalization policy is the repository's own `.gitattributes`, and the tunables are the native
+`userConfig` options (the on/off toggle and the gitignored-file switch). Every prerequisite is a
+system tool (Node.js, Bash, jq, git), so `apply` is pure guidance and writes nothing.
 
 Action routing: no argument or `check` runs the check; `apply` runs the check first, then
 points at each remediation. Both are non-interactive. Never prompt when the action is given.

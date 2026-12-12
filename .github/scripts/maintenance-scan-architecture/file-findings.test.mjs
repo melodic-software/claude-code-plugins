@@ -8,7 +8,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { tempDir } from "../../../lib/test-tmp.mjs";
-import { fileFindings, ISSUE_TYPE, main, readItems, summary, trustedShape, withoutSecurityDefects, withoutTrustedShapes } from "./file-findings.mjs";
+import { fileFindings, ISSUE_TYPE, main, readGaps, readItems, summary, trustedShape, withoutSecurityDefects, withoutTrustedShapes } from "./file-findings.mjs";
 import { forge, ISSUE } from "./forge.fixtures.mjs";
 
 const ARCHITECTURE = "source: architecture-improve";
@@ -224,4 +224,23 @@ test("the summary heads as lane / activity, says the verdict, shows at most five
   assert.equal(visible.match(/^- /gm).length, 5);
   assert.equal(many.split("<details>")[1].match(/^- filed #/gm).length, 7);
   assert.match(summary({ filed: [], skipped: [{ title: "y", why: "r" }] }), /\nFiled nothing: skipped 1\.\n/);
+});
+
+test("gaps pass check one line each, drop security terms, and reach the summary as code spans", async () => {
+  const dir = tempDir("scan-architecture-gaps-");
+  const opened = join(dir, "findings.json");
+  writeFileSync(opened, JSON.stringify({ items: [], gaps: ["gap: ci-health - the file is missing", "gap: ci-health - the file is missing", "a token was\nseen", 7] }));
+  const checked = join(dir, "checked", "findings.json");
+  await main("check", { FINDINGS_FILE: opened, CHECKED_FILE: checked });
+  assert.deepEqual(JSON.parse(readFileSync(checked, "utf8")).gaps, ["gap: ci-health - the file is missing"]);
+  assert.deepEqual(readGaps(doc([item(1)])), []);
+  assert.match(summary({ filed: [], skipped: [], gaps: ["x `y`"] }), /\nThe run reported these gaps:\n\n- `x 'y'`\n/);
+  assert.doesNotMatch(summary({ filed: [], skipped: [] }), /gaps/);
+});
+
+test("gaps are kept to 10 entries of at most 300 characters each", () => {
+  const gaps = readGaps(JSON.stringify({ gaps: [`gap: ${"x".repeat(400)}`, ...Array.from({ length: 12 }, (_, i) => `gap ${i}`)] }));
+  assert.equal(gaps.length, 10);
+  assert.equal(gaps[0].length, 300);
+  assert.equal(gaps[9], "gap 8");
 });

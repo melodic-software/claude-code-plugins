@@ -1,6 +1,6 @@
 import type { EngineInterface } from 'claude-code'
 
-import { tierColor, type Tiers } from './levels.ts'
+import { tierColor, type Tiers } from './levels.js'
 
 type Elements = ReturnType<EngineInterface['ui']['resolve']>
 export type DesktopChange = {

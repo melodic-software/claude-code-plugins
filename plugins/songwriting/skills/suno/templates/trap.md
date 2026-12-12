@@ -14,8 +14,7 @@ no live guitars, no acoustic instruments
 ## Lyrics shell
 
 ```text
-[Intro]
-[Producer Tag]
+[Intro: producer tag]
 One-line ad-lib — usually a name or signature phrase
 
 [Hook]
@@ -32,6 +31,7 @@ Ad-libs in parentheses (skrrt) (ooh) (yeah)
 End on a setup for the hook
 
 [Hook]
+Hook lyrics written out in full
 
 [Verse 2]
 [Trap Flow]
@@ -39,7 +39,10 @@ Same flow, different topic
 Switch up cadence in second half — double-time
 
 [Hook]
+Hook lyrics written out in full
+
 [Hook]
+Hook lyrics written out in full
 [Outro]
 [Fade Out]
 ```

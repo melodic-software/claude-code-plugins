@@ -423,14 +423,17 @@ def _engine_mismatch_reason(command: str, authority: str | None) -> str:
 
 
 def _bash_denial_guidance(
-    authority: str | None, mode: str | None = None, command: str | None = None
+    authority: str | None,
+    mode: str | None = None,
+    command: str | None = None,
+    enabled: bool = True,
 ) -> str:
     resolved = resolve_mode() if mode is None else mode
     return destructive_guard_core.bash_denial_guidance(
         authority,
         mode=resolved,
         command=command,
-        context=_guard_context(mode=resolved, authority=authority),
+        context=_guard_context(mode=resolved, authority=authority, enabled=enabled),
     )
 
 

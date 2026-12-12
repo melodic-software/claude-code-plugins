@@ -6,6 +6,12 @@ value is minor; clarification is a patch. A recheck of the Mermaid-C4 record lan
 it produces a drift outcome; refreshing the record's as-of date with no verdict change is no entry
 and no version bump, per the upstream-drift contract's "When a trigger fires".
 
+## [1.0.9] - 2026-12-08
+
+Clarification. The resolution ladder anchors at the git toplevel of `${CLAUDE_PROJECT_DIR}` when
+set, else of the current directory, and the layer and ladder text name the surface as "this
+surface". No key, allowed value, or default changes.
+
 ## [1.0.8] - 2026-11-18
 
 Clarification. No key, allowed value, or default changes.

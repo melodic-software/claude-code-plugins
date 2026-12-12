@@ -9,6 +9,7 @@ DETECT="$SCRIPT_DIR/detect.sh"
 TEST_TMPDIR="$(mktemp -d)"
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
+PIP_USER_SITE_HOME="${HOME:-}"
 export HOME="$TEST_TMPDIR/home"
 export CLAUDE_PROJECT_DIR="$TEST_TMPDIR/noconfig"
 mkdir -p "$HOME" "$CLAUDE_PROJECT_DIR"
@@ -19,7 +20,7 @@ make_repo() {
 
 # shellcheck source=lib/test-helpers.sh
 source "$SCRIPT_DIR/lib/test-helpers.sh"
-EXPECTED_CASES=279
+EXPECTED_CASES=307
 
 assert_eq() {
   if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "$3" "$2"; fi
@@ -1316,6 +1317,101 @@ assert_contains "emit chunked: a rule with zero findings in every chunk returns 
 assert_not_contains "emit chunked: a rule that fired in one chunk is not called no-result" "$ccontent" "Returned no result: [ai-slop/audit/rule-em-dash"
 assert_contains "emit chunked: the declined-file row survives" "$ccontent" "Declined: file=vendor/x.md cause=excluded-glob"
 assert_contains "emit chunked: the finding row from the first chunk is present" "$ccontent" "a.md:3"
+
+HANDOFF_SCHEMA="$SCRIPT_DIR/../../../../../docs/contracts/candidate-handoff/candidate-handoff.schema.json"
+validator="${CHECK_JSONSCHEMA_BIN:-check-jsonschema}"
+assert_handoff_valid() {
+  local file="$TEST_TMPDIR/envelope-$CASE_NUM.json" verdict
+  printf '%s\n' "$2" >"$file"
+  if ! command -v "$validator" >/dev/null 2>&1 || [[ ! -f "$HANDOFF_SCHEMA" ]]; then
+    skip "$1" "$validator or the schema is missing"
+    return
+  fi
+  verdict="$(HOME="$PIP_USER_SITE_HOME" "$validator" --schemafile "$HANDOFF_SCHEMA" "$file" 2>&1)" && verdict=valid
+  assert_eq "$1" "valid" "$verdict"
+}
+assert_jq() {
+  if ! command -v jq >/dev/null 2>&1; then
+    skip "$1" "jq is missing"
+    return
+  fi
+  assert_eq "$1" "$2" "$(jq -r "$3" <<<"$4" 2>&1)"
+}
+tree_snapshot() {
+  (cd "$1" && find . -print | LC_ALL=C sort && find . -type f -exec cksum {} + | LC_ALL=C sort)
+}
+
+HREPO="$TEST_TMPDIR/handoff-repo"
+make_repo "$HREPO"
+mkdir -p "$HREPO/docs"
+cp "$SLOP" "$HREPO/docs/slop.md"
+cp "$CLEAN" "$HREPO/clean.md"
+git -C "$HREPO" add docs/slop.md clean.md
+git -C "$HREPO" -c user.name=t -c user.email=t@example.com commit -q -m init
+HOTHER="$TEST_TMPDIR/handoff-elsewhere"
+mkdir -p "$HOTHER"
+
+help_out="$(bash "$DETECT" --help)"
+assert_contains "usage: lists --repo" "$help_out" "--repo <dir>"
+assert_contains "usage: lists --json" "$help_out" "--json"
+assert_contains "usage: lists --unattended" "$help_out" "--unattended"
+
+missing_err="$(cd "$HOTHER" && bash "$DETECT" --repo "$TEST_TMPDIR/no-such-dir" 2>&1 >/dev/null)"
+missing_rc="$(
+  cd "$HOTHER" && bash "$DETECT" --repo "$TEST_TMPDIR/no-such-dir" >/dev/null 2>&1
+  printf '%s' "$?"
+)"
+assert_exit "--repo: an unknown directory is a usage error" 2 "$missing_rc"
+assert_contains "--repo: an unknown directory names the directory" "$missing_err" "--repo is not a directory: $TEST_TMPDIR/no-such-dir"
+
+repo_text="$(cd "$HOTHER" && bash "$DETECT" --repo "$HREPO" 2>/dev/null)"
+assert_contains "--repo: scans that directory's tracked markdown, not the working directory's" "$repo_text" "file=docs/slop.md"
+assert_contains "--repo: counts the target repo's files" "$repo_text" "across 2 files scanned"
+rel_text="$(cd "$HOTHER" && bash "$DETECT" --repo "$HREPO" docs/slop.md 2>/dev/null)"
+assert_contains "--repo: a relative target resolves against the read root" "$rel_text" "across 1 files scanned"
+
+json_out="$(cd "$HOTHER" && bash "$DETECT" --repo "$HREPO" --json 2>/dev/null)"
+json_rc=$?
+assert_exit "--json: a scan exits 0" 0 "$json_rc"
+assert_handoff_valid "--json: the envelope validates against candidate-handoff/v1" "$json_out"
+assert_jq "--json: stdout is one JSON document naming its schema" "candidate-handoff/v1" '.schema_version' "$json_out"
+assert_jq "--json: the producer names the plugin, skill and script" "ai-slop/audit/skills/audit/scripts/detect.sh" \
+  '.producer | "\(.plugin)/\(.skill)/\(.script)"' "$json_out"
+assert_jq "--json: repo falls back to the read root's absolute path" "$(cd "$HREPO" && pwd -P)" '.repo' "$json_out"
+assert_jq "--json: a full scan is ok with no gaps" "ok 0" '"\(.status) \(.gaps | length)"' "$json_out"
+assert_jq "--json: one candidate per text Finding row" "$(grep -c '^Finding: ' <<<"$repo_text")" '.candidates | length' "$json_out"
+assert_jq "--json: an em-dash candidate carries a stable id and its location" "rule-em-dash:docs/slop.md:3 rule-em-dash docs/slop.md 3" \
+  '[.candidates[] | select(.dimension == "rule-em-dash")][0] | "\(.id) \(.dimension) \(.locations[0].path) \(.locations[0].line)"' "$json_out"
+json_again="$(cd "$HOTHER" && bash "$DETECT" --repo "$HREPO" --json 2>/dev/null)"
+assert_jq "--json: candidate ids are stable across runs" "$(jq -c '[.candidates[].id]' <<<"$json_out" 2>&1)" '[.candidates[].id] | tostring' "$json_again"
+
+json_abs="$(cd "$HOTHER" && bash "$DETECT" --repo "$HREPO" --json "$SLOP" 2>/dev/null)"
+assert_handoff_valid "--json: a target outside the read root still validates" "$json_abs"
+assert_jq "--json: a target outside the read root is located at ." "." '.candidates[0].locations[0].path' "$json_abs"
+
+json_norepo="$(cd "$HOTHER" && bash "$DETECT" --repo "$HOTHER" --json 2>/dev/null)"
+norepo_rc=$?
+assert_exit "--json: a read root outside git still exits 0" 0 "$norepo_rc"
+assert_handoff_valid "--json: a not-a-repository envelope validates" "$json_norepo"
+assert_jq "--json: a read root outside git is a gap" "gap not-a-repository" '"\(.status) \(.gaps[0].code)"' "$json_norepo"
+
+HEMPTY="$TEST_TMPDIR/handoff-empty"
+make_repo "$HEMPTY"
+json_empty="$(cd "$HOTHER" && bash "$DETECT" --repo "$HEMPTY" --json 2>/dev/null)"
+assert_handoff_valid "--json: an empty repository envelope validates" "$json_empty"
+assert_jq "--json: a repository with no markdown is a gap, not a clean tree" "gap no-markdown" '"\(.status) \(.gaps[0].code)"' "$json_empty"
+
+combo_rc="$(
+  bash "$DETECT" --repo "$HREPO" --json --list-targets >/dev/null 2>&1
+  printf '%s' "$?"
+)"
+assert_exit "--json: combined with --list-targets is a usage error" 2 "$combo_rc"
+
+before="$(tree_snapshot "$HREPO")"
+ro_out="$(cd "$HOTHER" && bash "$DETECT" --repo "$HREPO" --json --unattended 2>/dev/null </dev/null)"
+assert_handoff_valid "--unattended: the envelope validates" "$ro_out"
+assert_eq "--unattended: no file in the target repo is created or modified" "$before" "$(tree_snapshot "$HREPO")"
+assert_eq "--unattended: the work tree stays clean" "" "$(git -C "$HREPO" status --porcelain)"
 
 echo
 TOTAL=$((CASE_NUM + SKIPPED))

@@ -3,6 +3,30 @@
 All notable changes to the `playwright` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.0.11] - 2026-12-12
+
+### Changed
+
+- Shared `exec-bash.mjs` synced where this plugin carries it (it gains the `--skip-unless-eol-work` flag for eol-normalizer's row); no other change to this plugin.
+
+## [3.0.10] - 2026-12-09
+
+### Fixed
+
+- `/playwright:playwright` resolves one artifact directory before the first capture, the memory slice `<memory_dir>/<topic-slug>/playwright/` inside a repository or a per-run directory under the OS temp directory outside one, and passes every snapshot, screenshot, PDF, trace and video a path inside it, so captures no longer land in the working directory.
+
+## [3.0.9] - 2026-12-09
+
+### Fixed
+
+- The verification level reader labels its invalid-value fallback as the floor for an invalid or unparsable value, not the default.
+
+## [3.0.8] - 2026-12-08
+
+### Fixed
+
+- The playwright and demo-video skill docs no longer include stale version pins, build-history notes or an unsourced tracing-overhead figure; they route media emulation to the CLI set-*/clear-* commands and correctly describe the plugin's userConfig options and prerequisites.
+
 ## [3.0.7] - 2026-12-07
 
 ### Changed

@@ -35,7 +35,7 @@ test("a pull request run denies reads of /proc and runner state before sudo is r
   assert.match(denyScript, /--arg runner "Read\(\/\$runner_root\/\*\*\)" --arg temp "Read\(\/\$work\/_temp\/\*\*\)" --arg actions "Read\(\/\$work\/_actions\/\*\*\)"/);
   assert.match(denyScript, /if \[\[ -z "\$runner_root" \]\]; then\n\s+echo "::error::[^"]+"\n\s+exit 1/);
   assert.match(denyScript, /sudo install -D -m 0644 -o root -g root "\$policy" \/etc\/claude-code\/managed-settings\.json/);
-  assert.match(denyScript, /jq -e '\.permissions\.deny \| index\("Read\(\/\/proc\/\*\*\)"\)'/);
+  assert.match(denyScript, /jq -e '\(\.permissions\.deny \| index\("Read\(\/\/proc\/\*\*\)"\)\) and \.permissions\.disableBypassPermissionsMode == "disable"'/);
   assert.ok(legText.indexOf("- name: Deny the eval's reads") < legText.indexOf("- name: Isolate the runner"));
   assert.ok(legText.indexOf("- name: Deny the eval's reads") < legText.indexOf("- name: Run the plugin eval"));
 });
@@ -45,7 +45,7 @@ test("a pull request run proves the policy denies the reads before any case runs
   assert.match(probe, /if: steps\.credential\.outputs\.present == 'true' && \(inputs\.mode == 'pass' \|\| steps\.stage\.outputs\.go == 'true' && inputs\.event-name == 'workflow_run'\)\n/);
   assert.match(probe, /RUNNER_ROOT: \$\{\{ steps\.deny\.outputs\.runner-root \}\}/);
   assert.match(probe, /\n {8}run: bash \.base\/\.github\/scripts\/plugin-eval\/probe-policy\.sh\n/);
-  assert.match(probeScript, /--allowedTools Read,Grep,Glob /);
+  assert.match(probeScript, /--tools Read,Grep,Glob --permission-mode dontAsk --allowedTools Read,Grep,Glob /, "only the three read tools exist, the mode is fixed, and allow rules leave every denial to the deny rules");
   const judge = 'reason=$(env -u ANTHROPIC_API_KEY -u CLAUDE_CODE_OAUTH_TOKEN PROBE="$out" node .base/.github/scripts/plugin-eval/policy-probe.mjs) || judged=$?';
   assert.ok(probeScript.includes(judge), "the judge runs from the base checkout without the credential");
   assert.match(probeScript, /\ncase \$judged in\n {2}0\) echo "\$reason" ;;\n {2}3\)\n {4}echo "::error::[^\n]*"\n {4}exit 1\n {4};;\n {2}\*\)\n {4}echo "::error::[^\n]*"\n {4}exit 1\n {4};;\nesac\n/);
@@ -86,7 +86,7 @@ test("a dispatched run writes the validity bash ran and verdict lines and the no
   const summarize = step("Summarize the results");
   assert.match(summarize, /DISPATCHED: \$\{\{ inputs\.event-name == 'workflow_dispatch' \}\}\n/);
   assert.match(summarize, /RUNS: \$\{\{ inputs\.runs \}\}\n/);
-  assert.match(summarizeScript, /if \[\[ "\$DISPATCHED" == true \]\]; then\n\s+validity=\$\(python3 \.base\/plugins\/evals\/skills\/plugin-eval\/scripts\/run-validity\.py "\$results" --runs "\$RUNS" --scaffolded --own-copy-search-warns\) \|\| true\n/);
+  assert.match(summarizeScript, /if \[\[ "\$DISPATCHED" == true \]\]; then\n\s+validity=\$\(python3 \.base\/plugins\/evals\/skills\/plugin-eval\/scripts\/run-validity\.py "\$results" --runs "\$RUNS" --scaffolded --own-copy-search-warns --count-unread-denials\) \|\| true\n/);
   assert.match(summarizeScript, /bash_ran=\$\(printf '%s\\n' "\$validity" \| tail -n 2 \| head -n 1 \| grep -xE 'bash ran: \(n\/a\|\[a-z-\]\+ /);
   assert.match(summarizeScript, /\(, unknown \[0-9\]\+\)\?\)\(, absent tool \[0-9\]\+\)\?' \|\| true\)\n/);
   assert.match(summarizeScript, /verdict=\$\(printf '%s\\n' "\$validity" \| tail -n 1\)\n/);
@@ -625,4 +625,95 @@ test("model and effort dispatch inputs reach both suite legs through env, keep w
     assert.equal(res.status, 1, `rejects effort ${badEffort}`);
     assert.match(res.stdout, /^::error::/, badEffort);
   }
+});
+
+test("judge-model and calibrate mode ride the suite legs, and the calibration score lands in the scanned upload", () => {
+  assert.match(text, /\n {6}judge-model:\n(?: {8}[^\n]*\n)*? {8}required: false\n {8}type: string\n {8}default: ""\n/);
+  assert.match(text, /\n {8}options: \[suite, compare, calibrate\]\n/);
+  const wf = workflowText(text);
+  for (const id of ["run-eval", "run-eval-subscription"]) {
+    assert.match(wf.job(id), /\n {6}mode: suite\n/, id);
+    assert.match(wf.job(id), /\n {6}judge-model: \$\{\{ inputs\.judge-model \}\}\n/, id);
+    assert.match(wf.job(id), /\n {6}calibrate: \$\{\{ inputs\.mode == 'calibrate' \}\}\n/, id);
+  }
+  const block = /\nconcurrency:\n {2}group: (.*)\n {2}cancel-in-progress: (.*)\n/.exec(text);
+  const calibrate = { "inputs.mode": "calibrate", "inputs.pr": "", "inputs.target": "plugins/testing", "inputs.cases": "", "inputs.case": "", "inputs.tag": "", "github.run_id": "777" };
+  assert.equal(evaluate(block[1], calibrate), "eval-run-777", "calibrate runs isolate by run_id like suite runs");
+  assert.equal(evaluate(block[2], calibrate), false);
+
+  const leg = workflowText(legText);
+  const gate = "${{ inputs.event-name == 'workflow_dispatch' && inputs.calibrate }}";
+  assert.equal(leg.step("run-eval", "eval").env.JUDGE_MODEL, "${{ inputs.judge-model }}");
+  assert.equal(leg.step("run-eval", "eval").env.CALIBRATE, gate);
+  assert.equal(leg.step("run-eval", "stage").env.CALIBRATE, gate);
+  const score = step("Score the judge calibration");
+  assert.match(score, /inputs\.event-name == 'workflow_dispatch' && inputs\.calibrate && steps\.stage\.outputs\.go == 'true' && steps\.judge\.outputs\.handoff != 'true'\n/);
+  assert.match(score, /OUT: \$\{\{ runner\.temp \}\}\/eval-results\n/);
+  assert.match(score, /\n {8}run: bash \.base\/\.github\/scripts\/plugin-eval\/score-calibration\.sh\n/);
+  assert.ok(legText.indexOf("- name: Run the plugin eval") < legText.indexOf("- name: Score the judge calibration"));
+  assert.ok(legText.indexOf("- name: Score the judge calibration") < legText.indexOf("- name: Scan the upload for credentials"));
+});
+
+test("compare mode cancels superseded PR heads while suite mode isolates parallel runs by run_id", () => {
+  const block = /\nconcurrency:\n {2}group: (.*)\n {2}cancel-in-progress: (.*)\n/.exec(text);
+  assert.ok(block, "top-level concurrency block");
+  const [, groupExpr, cancelExpr] = block;
+  assert.equal(
+    evaluate(groupExpr, { "inputs.mode": "compare", "inputs.pr": "21322", "inputs.target": "plugins/testing", "inputs.cases": "c1 c2", "inputs.case": "", "inputs.tag": "", "github.run_id": "999" }),
+    "eval-compare-21322-plugins/testing-c1 c2",
+  );
+  assert.equal(
+    evaluate(groupExpr, { "inputs.mode": "compare", "inputs.pr": "21434", "inputs.target": "plugins/review", "inputs.cases": "", "inputs.case": "p1-*", "inputs.tag": "", "github.run_id": "999" }),
+    "eval-compare-21434-plugins/review-p1-*",
+  );
+  assert.equal(
+    evaluate(groupExpr, { "inputs.mode": "compare", "inputs.pr": "21434", "inputs.target": "plugins/review", "inputs.cases": "", "inputs.case": "", "inputs.tag": "smoke", "github.run_id": "999" }),
+    "eval-compare-21434-plugins/review-smoke",
+  );
+  assert.equal(
+    evaluate(groupExpr, { "inputs.mode": "compare", "inputs.pr": "21434", "inputs.target": "plugins/review", "inputs.cases": "", "inputs.case": "", "inputs.tag": "", "github.run_id": "999" }),
+    "eval-compare-21434-plugins/review-all",
+  );
+  assert.equal(evaluate(cancelExpr, { "inputs.mode": "compare" }), true);
+  assert.equal(
+    evaluate(groupExpr, { "inputs.mode": "suite", "inputs.pr": "", "inputs.target": "plugins/testing", "inputs.cases": "", "inputs.case": "", "inputs.tag": "", "github.run_id": "12345" }),
+    "eval-run-12345",
+  );
+  assert.equal(evaluate(cancelExpr, { "inputs.mode": "suite" }), false);
+});
+
+test("suite mode defaults ablation to none, wires ablation to both legs, and keeps EVAL_JUDGE_MODEL at claude-sonnet-5-5", () => {
+  assert.match(text, /\n {6}ablation:\n(?: {8}[^\n]*\n)*? {8}type: choice\n {8}options: \[none, with-without\]\n {8}default: none\n/);
+  const wf = workflowText(text);
+  for (const id of ["run-eval", "run-eval-subscription"]) {
+    assert.match(wf.job(id), /\n {6}ablation: \$\{\{ inputs\.ablation \}\}\n/, id);
+  }
+  const leg = workflowText(legText);
+  assert.equal(leg.step("run-eval", "eval").env.ABLATION, "${{ inputs.ablation }}");
+  assert.match(legText, /\nenv:\n {2}EVAL_MODEL: claude-sonnet-5-5\n {2}EVAL_JUDGE_MODEL: claude-sonnet-5-5\n/);
+  assert.doesNotMatch(legText, /EVAL_JUDGE_MODEL:\s*.*haiku/i);
+});
+
+test("eval leg emits, scans, and uploads factory-otel-evals telemetry under always() && !cancelled() with 7-day retention", () => {
+  const emit = step("Emit eval telemetry");
+  const scan = step("Scan eval telemetry for credentials");
+  const upload = step("Upload eval telemetry");
+  assert.match(emit, /if: always\(\) && !cancelled\(\)\n/);
+  assert.match(emit, /LANE: \$\{\{ inputs\.lane \}\}\n/);
+  assert.match(emit, /HANDOFF: \$\{\{ steps\.judge\.outputs\.handoff \}\}\n/);
+  assert.match(emit, /HANDOFF_REASON: \$\{\{ steps\.judge\.outputs\.handoff-reason \}\}\n/);
+  assert.match(emit, /OUT_FILE: \$\{\{ runner\.temp \}\}\/factory-otel-evals\/telemetry\.jsonl\n/);
+  assert.match(emit, /\n {8}run: node \.base\/\.github\/scripts\/plugin-eval\/emit-eval-otel\.mjs$/m);
+  assert.match(scan, /if: always\(\) && !cancelled\(\) && steps\.eval-otel\.outcome == 'success'\n/);
+  assert.match(scan, /uses: melodic-software\/ci-workflows\/\.github\/actions\/scan-upload@main\n/);
+  assert.match(scan, /path: \$\{\{ runner\.temp \}\}\/factory-otel-evals\/$/m);
+  assert.match(upload, /if: \(always\(\) && !cancelled\(\) && steps\.eval-otel\.outcome == 'success'\) && steps\.eval-otel-scan\.outputs\.clean == 'true'\n/);
+  assert.match(upload, /name: factory-otel-evals-\$\{\{ github\.run_id \}\}-\$\{\{ github\.run_attempt \}\}-\$\{\{ inputs\.pass \|\| inputs\.mode \}\}-\$\{\{ inputs\.leg \}\}\n/);
+  assert.match(upload, /retention-days: 7\n/);
+  assert.match(upload, /if-no-files-found: ignore$/m);
+  assert.ok(legText.indexOf("- name: Emit eval telemetry") < legText.indexOf("- name: Scan eval telemetry for credentials"));
+  assert.ok(legText.indexOf("- name: Scan eval telemetry for credentials") < legText.indexOf("- name: Upload eval telemetry"));
+  const retention = JSON.parse(readFileSync(new URL("../../artifact-retention.json", import.meta.url), "utf8"));
+  assert.equal(retention.families["factory-otel-evals-*"]?.["retention-days"], 7);
+  assert.equal(retention.families["factory-otel-evals-*"]?.scan, "upload");
 });

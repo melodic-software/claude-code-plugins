@@ -31,8 +31,9 @@
 #                                    sonnet at low, medium, high and xhigh,
 #                                    opus at low, medium and high, and haiku
 #                                    at low, medium and high, through
-#                                    judge::run and judge::validate (what the
-#                                    hooks relay); keep each arm's verdicts in
+#                                    judge::run and judge::validate (the judge
+#                                    run and its verdict checks); keep each
+#                                    arm's verdicts in
 #                                    sweep/<model>-<effort>.tsv and each run's
 #                                    cost and wall seconds in
 #                                    sweep/<model>-<effort>.runs.tsv beside the

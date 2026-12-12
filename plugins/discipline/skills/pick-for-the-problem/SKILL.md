@@ -97,7 +97,7 @@ evaluation is load-bearing, route it to research rather than self-checking
 from the same recall that produced the reflex.
 
 Resolve the verification level once with
-`bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin discipline --skill pick-for-the-problem --file docs/conventions/discipline.yaml`
+`bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin discipline --skill pick-for-the-problem`
 and report its line ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)):
 The method doc's steps 2-4 say what `light` and `off` skip and the line the reply then carries.
 

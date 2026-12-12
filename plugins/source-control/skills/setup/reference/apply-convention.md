@@ -427,9 +427,9 @@ this skill's part:
   multi-line preamble; the flat YAML is self-describing and the human document proper lives in
   CONTRIBUTING/AGENTS.md, not in ceremony comments.
 - **Migration retires duplicates.** When `.claude/source-control.md` already carries a key the neutral
-  file now declares, remove it from that file in the same apply. The resolver would prefer the
-  neutral value anyway, but leaving both invites hand-edit drift, which is the disease this shape
-  cures. Plugin-only keys (`trailer_policy`, `pr_body_attribution`) stay in the team YAML.
+  file now declares, remove it from that file in the same apply. The enforcement resolver never reads
+  that file, but leaving both invites hand-edit drift, which is the disease this shape cures.
+  Plugin-only keys (`trailer_policy`, `pr_body_attribution`) stay in the team YAML.
 - **Verification adds two probes.** (1) The neutral file round-trips through the enforcement
   resolver (`sh "<plugin-root>/lib/resolve-convention-pattern.sh" <repo_root> subject_pattern` emits the expected
   pattern). This exercises the whole precedence chain, so it confirms the file resolves at the

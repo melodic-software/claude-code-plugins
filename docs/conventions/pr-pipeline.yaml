@@ -306,8 +306,7 @@ models:
     apply-changelog:
       role: worker
       workload: code
-      effort-role: verifier
-      max-turns: 150
+      max-turns: 90
     code-xhigh:
       model: opus
       effort: xhigh
@@ -466,7 +465,7 @@ wip:
   pause-from: "2026-10-22T00:00:00Z"
 
 red-main:
-  dry-run: true
+  dry-run: false
   daily-cap: 3
   max-culprit-age-hours: 24
   confirm-wait-minutes: 55
@@ -554,7 +553,6 @@ merge:
   untrusted-removal-bot-hold: false
   report-only: false
   full-run-cap-bypass: true
-  eval-split-release: true
   lane-prs: native
   baseline-file: docs/upstream/claude-code-native-surfaces.min.json
   synced-copy:

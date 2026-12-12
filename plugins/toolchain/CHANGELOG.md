@@ -3,6 +3,12 @@
 All notable changes to the `toolchain` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.5.8] - 2026-12-08
+
+### Fixed
+
+- `/toolchain:check` accepts the `py` alias for `python` like `/toolchain:lint`. Lint and setup no longer depend on a `$REPO_ROOT` shell variable carrying over between Bash calls. The resolution ladder now documents the `lint-cmd` key.
+
 ## [3.5.7] - 2026-12-06
 
 ### Changed

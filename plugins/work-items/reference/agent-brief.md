@@ -93,7 +93,7 @@ When the item comes from a plan whose PLAN.md has a `## Design` section, **Key i
 
 ### PR-variant briefs
 
-When the item is a pull request (or otherwise carries attached code), keep the same heading and sections. Do **not** replace the bug/feature template above. Specialize two fields:
+When the item is a pull request (or otherwise carries attached code), keep the same heading and the `agent-ready` fields of the template above. Specialize two fields:
 
 - **Current behavior** = **current-behavior-of-the-diff**: what the attached change actually does today (as written), including gaps vs the verified requirement.
 - **Desired behavior** = **finish-what-exists**: remaining work that makes the attached change mergeable, whether by adopting, reworking, or completing it, rather than restarting from a blank implementation.

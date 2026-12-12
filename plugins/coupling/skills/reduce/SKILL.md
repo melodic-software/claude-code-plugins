@@ -81,7 +81,8 @@ Hub-and-spoke; read the spoke before the phase that needs it:
   finds every form of a value, the site classes and what happens to each, reference forms, the
   apply sequence, and its pitfalls. Read before any `change` run.
 - [`reference/cross-repo-copies.md`](reference/cross-repo-copies.md). Files copied between the
-  repositories in scope: what to exclude, how to measure, and how to route. Read before phase B
+  repositories in scope, and which of them change together: what to exclude, how to measure,
+  and how to route. Read before phase B
   of a run over two or more repositories.
 
 ## Workflow
@@ -165,8 +166,10 @@ batch.
 
 Over two or more repositories, also list what they copy from each other, per
 [`reference/cross-repo-copies.md`](reference/cross-repo-copies.md), whose measuring step is
-`python3 "${CLAUDE_SKILL_DIR}/scripts/cross-repo-dups.py" --managed <file> <root>...`. Each copy
-it finds is a phase C candidate and, once confirmed, a route-step entry.
+`python3 "${CLAUDE_SKILL_DIR}/scripts/cross-repo-dups.py" --managed <file> <root>...`, and
+measure which of them change together with
+`python3 "${CLAUDE_SKILL_DIR}/scripts/cross-repo-cochange.py" <root>...`. Each copy and each
+co-changing pair it finds is a phase C candidate and, once confirmed, a route-step entry.
 
 Brief the scan agents to list duplicate writers too: one durable key, path or table that more
 than one owner writes (the model's common-coupling entry). Use `value-sites.py find` for a literal

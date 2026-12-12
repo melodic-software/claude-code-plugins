@@ -1679,7 +1679,7 @@ jobs:
           DIFF_BASE: ${{ needs.select-tests.outputs.lane_base }}
         run: |
           if [ -n "$DIFF_BASE" ] && changed=$(git diff --name-only "$DIFF_BASE...HEAD") &&
-            ! grep -qE '^(\.github/workflows/pr-require-checks\.yml|scripts/validate-plugins\.sh|scripts/plugin-validate-report\.mjs|package(-lock)?\.json)$' <<<"$changed"; then
+            ! grep -qE '^(\.github/workflows/pr-require-checks\.yml|scripts/validate-plugins\.sh|scripts/plugin-validate-report\.mjs|scripts/plugin-validate-exempt\.mjs|scripts/plugin-validate-exemptions\.json|package(-lock)?\.json)$' <<<"$changed"; then
             touched=''
             while IFS= read -r plugin; do
               [ -d "plugins/$plugin" ] && touched+="$plugin "

@@ -37,7 +37,7 @@ resolve_run() {
   local run="$1" name parent root
   name="$(basename -- "$run")"
   [[ "$name" =~ ^ai-slop-fix-[0-9]{8}T[0-9]{6}Z(-[0-9]+)?$ ]] ||
-    die "not a run directory name: $name"
+    die "not a run directory name: $name (want ai-slop-fix-<UTC YYYYMMDDTHHMMSSZ>[-<n>])"
   parent="$(cd -P -- "$(dirname -- "$run")" 2>/dev/null && pwd)" ||
     die "the run directory's parent does not exist: $run"
   if [[ -n "${AI_SLOP_STATE_ROOT:-}" ]]; then

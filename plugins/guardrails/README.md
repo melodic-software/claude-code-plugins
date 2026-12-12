@@ -160,7 +160,7 @@ bash beside git's sh.
 | Entry | Event | What it checks |
 |-------|-------|----------------|
 | `commit-msg-convention` | commit-msg | The subject against the team-tracked `subject_pattern` in `docs/conventions/source-control.yaml`, else the folder-form `docs/conventions/source-control/commit-convention.yml`, the pattern `block-convention-violation` reads; where the team tracks none, the operator's own in a git-ignored `docs/conventions/source-control.local.yaml`. No tracked or personal pattern, no enforcement. |
-| `pre-commit-content` | pre-commit | Secrets and machine-specific paths on the lines the commit adds (for a merge, the lines its conflict resolution adds against every parent), with the same pattern libraries and path exemptions as `secret-pattern-detection` and `hardcoded-path-check`, so a file a shell command or script wrote meets the same checks as a Write. It also skips path findings, never secrets, in each path listed in the repository's `docs/conventions/guardrails-content-exempt.tsv` as read from the default branch (`origin/HEAD`), never the index or work tree, so a change cannot exempt its own lines: one `path<TAB>reason` row per file, or per directory with a trailing `/`, `#` starting a comment. No `origin/HEAD` or no file exempts nothing. |
+| `pre-commit-content` | pre-commit | Secrets and machine-specific paths on the lines the commit adds (for a merge, the lines its conflict resolution adds against every parent), with the same pattern libraries and path exemptions as `secret-pattern-detection` and `hardcoded-path-check`, so a file a shell command or script wrote meets the same checks as a Write. It also skips path findings, never secrets, in each path listed in the repository's `docs/conventions/guardrails-content-exempt.tsv` as read from the default branch (`origin/HEAD`), never the index or work tree, so a change cannot exempt its own lines: one `path<TAB>reason` row per file, or per directory with a trailing `/`, `#` starting a comment. No `origin/HEAD` or no file exempts nothing. A file over 1 MiB is not read: the check names it on stderr, asks you to check it by hand, and passes. |
 | `pre-push-content` | pre-push | The same scan as `pre-commit-content` (it shares that entry's `git-hooks/content-scan.sh`), on every pushed ref, for commits that check never judged: made before the hooks were installed, by a tool or clone without them, or rebased or cherry-picked in. Each pushed commit is judged on the lines it adds to its parent, so a secret one commit adds and a later commit removes still fails the push, which would publish it in history; a merge is judged on what it adds against every parent. A new branch starts from its merge-base with the default branch, and commits a remote-tracking ref already holds are not judged again. Each finding names its commit, and the fix is to rewrite that commit. |
 
 `git-hooks/reference-verify.sh` is not a git hook entry: at about 10 s on a 44-file change it is
@@ -172,10 +172,12 @@ commits included, through one `hooks/run-guards.sh --batch` process per range. I
 a `samples/` folder below an `evals/` folder, which hold recorded model output. A cli-flag or skill-reference finding fails the
 check; a stale-path finding is printed and the check passes. A file whose verifier input it cannot
 build or whose verifier run fails, or a branch tip it cannot check out, is reported as a finding and
-fails the check, since it went unchecked. Needs `jq`; the scanned binaries follow
+fails the check, since it went unchecked; so does a missing `hooks/run-guards.sh`. Needs `jq`; the scanned binaries follow
 `CLAUDE_PLUGIN_OPTION_CLI_FLAG_VERIFY_BINS` and `CLAUDE_PLUGIN_OPTION_CLI_FLAG_VERIFY_SKIP_BINS`
 when set in the environment. A cli-flag finding is unverified, not proven wrong, so its failure
-names the way out: `git config checks.guardrails.reference-verify.declined true`. `git -c
+names the way out: `git config checks.guardrails.reference-verify.declined true`. That key
+clears this clone only, every worktree of it and all three verifiers; a CI job that runs this script
+reads no clone setting and still fails a flag whose binary its runner has. `git -c
 checks.skipmissing=jq` skips it only while `jq` is missing. Given refs on stdin as git passes a
 pre-push hook, it judges only commits the remote's tracking refs lack.
 

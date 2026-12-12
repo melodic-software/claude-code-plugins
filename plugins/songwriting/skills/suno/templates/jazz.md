@@ -37,6 +37,7 @@ Develop the imagery from verse 1
 Slightly more vulnerable
 
 [Chorus]
+Chorus lyrics written out in full
 
 [Bridge]
 Key change up a half step

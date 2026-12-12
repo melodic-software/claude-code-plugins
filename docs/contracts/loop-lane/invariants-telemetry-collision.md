@@ -36,7 +36,8 @@ threshold, because nothing is writing it.
 
 **Durable loop state.** Conversation context is lossy across compaction, so a lane persists its
 adaptive-cap streak counter, its rate-limit-warning latch, its consecutive-no-progress counter, its
-cycle count, and its instance-identity fields in a machine-readable block of that same #502
-telemetry comment, and re-reads them at each cycle start. Every counter in the block is
+cycle count, and its instance-identity fields in a machine-readable block of its own telemetry
+comment ([invariants-telemetry-comment.md](invariants-telemetry-comment.md)), and re-reads them at
+each cycle start. Every counter in the block is
 **per-instance**, because each measures the experience of one lane instance, which averaging two
 instances' experience into one block never did.

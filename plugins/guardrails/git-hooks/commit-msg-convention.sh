@@ -12,7 +12,10 @@ case "$0" in
 esac
 resolver="$here/resolve-convention-pattern.sh"
 [ -f "$resolver" ] || resolver="$here/../hooks/resolve-convention-pattern.sh"
-[ -f "$resolver" ] || exit 0
+if [ ! -f "$resolver" ]; then
+  printf 'guardrails: the commit-msg convention check did not run, so this subject was not checked. resolve-convention-pattern.sh is missing beside this hook and in ../hooks; reinstall the guardrails git hooks with /guardrails:setup apply install-git-hooks.\n' >&2
+  exit 0
+fi
 
 repo_root="$(git rev-parse --show-toplevel 2>/dev/null)" || exit 0
 errf="$(mktemp 2>/dev/null)" || errf=/dev/null
@@ -25,7 +28,10 @@ if [ "$rc" -ne 0 ]; then
   [ "$errf" = /dev/null ] || rm -f "$errf"
   if [ -n "$err" ] || [ "$rc" -ne 1 ]; then
     [ -n "$err" ] || err="exit status $rc, no message"
-    printf 'guardrails: the commit-msg convention check did not run, so this subject was not checked. The convention resolver reported "%.300s".\n' "$err" >&2
+    shown="$(printf '%.300s' "$err")"
+    more=""
+    [ "$shown" = "$err" ] || more=" (cut at 300 bytes)"
+    printf 'guardrails: the commit-msg convention check did not run, so this subject was not checked. The convention resolver reported "%s"%s.\n' "$shown" "$more" >&2
   fi
   exit 0
 fi

@@ -73,10 +73,6 @@ for each kind of text:
 If the redacted excerpt is too thin to diagnose from, ask the user how to proceed; do not widen the
 excerpt on your own.
 
-## Emit checklist
-
-For any diagnostic run (Phases 1-6), track phase completion. A ready-to-fill checklist is bundled at `${CLAUDE_PLUGIN_ROOT}/skills/debug/templates/checklist.md`. If your project has a working-notes or scratch location, copy it there; otherwise track the six phases inline. Phase 4 is skipped when Phase 2 repro conclusively verifies the Phase 3 hypothesis without instrumentation.
-
 ## Phase 1: Build the reproduction loop
 
 Before building the loop, write down what you are assuming about the failure (for the running example: the 502 comes
@@ -248,6 +244,8 @@ stands.
 
 ## Phase 4: Instrument
 
+Skip this phase when the Phase 2 reproduction alone conclusively verifies the Phase 3 hypothesis.
+
 A probe exists to fill one cell of the Phase 3 table: before adding it, name the row and the
 "refuted if" or "supported if" result it will show. Between two loop runs, **change exactly one
 thing**, so any change in the verdict has one explanation.
@@ -400,8 +398,9 @@ session misbehaving) rather than the user's code, offer it to the person.
 **Native suggestions** are on unless `native_suggestions` resolves `off`: a personal `<home>/debugging.local.yaml` value wins over the team `<home>/debugging.yaml` value (`<home>` resolved, and both files skipped, as for `always_on_signal` in Phase 6), which wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset); with none set they are on. A value other than `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. When off, skip the offer below and write nothing in its place, not even a note that it was skipped or why.
 
 If /debug is available in your session (gate basis: `disableBundledSkills` or a `skillOverrides`
-entry can hide it; records in [reference/native-debug.md](reference/native-debug.md)) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), you can run
-it instead of or alongside this skill. Make the offer at Phase 1, before building a loop against the
+entry can hide it; records in [reference/native-debug.md](reference/native-debug.md)) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), offer
+it to the person as a command they can run instead of or alongside this skill. Make the offer at
+Phase 1, before building a loop against the
 application. When the caller passes `--unattended`, omit the offer, write `Withheld suggestion (unattended): /debug` in the output, and do not ask; without that flag it asks.
 
 **Mutation gate.** `debug` changes the session's logging (row above). This skill never runs it

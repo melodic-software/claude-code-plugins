@@ -1,5 +1,5 @@
 ---
-description: "When explain-usage resolves in this session, prefer it for where session tokens went; use this for startup cost before work, per-tool attribution, whether settings saved tokens (read-only; fix applies a trim with approval). Use when: 'what is eating my context window at startup', 'measure my startup payload', 'which built-in tools cost the most'."
+description: "When bundled explain-usage resolves in this session, prefer it for where session tokens went; this for startup cost before work, per-tool attribution, whether settings saved tokens (read-only; fix applies a trim with approval). Use: 'what is eating my context window at startup', 'measure my startup payload', 'which built-in tools cost the most'."
 argument-hint: "[--full-sweep|--tools T1,T2|--ledger|--measure-only|fix] [--unattended]"
 user-invocable: true
 disable-model-invocation: false
@@ -48,8 +48,8 @@ what the basket saves on the prefix side. Confirm both on this binary with
 `attribute --verify-additivity`, which reports its verdict per bucket.
 
 **Bundled files.** Every reference file this skill links is in
-`${CLAUDE_PLUGIN_ROOT}/skills/audit/reference/`. Read each one with the `Read` tool, never through
-Bash (`cat`, `sed`, `grep`), Glob or Grep.
+`${CLAUDE_PLUGIN_ROOT}/skills/audit/reference/`. Read each one with the `Read` tool, not Bash, Glob
+or Grep, which permission rules can deny on the plugin copy.
 
 Two rules govern everything this skill says, per the plugin's
 [`${CLAUDE_PLUGIN_ROOT}/skills/audit/reference/engine.md`](reference/engine.md):
@@ -192,7 +192,7 @@ the stamp's `sessionKind: headless` is the honest boundary of the claim.
   On Windows, print the PowerShell form instead of that POSIX line:
 
   ```powershell
-  New-Item -ItemType Directory -Force -Path "${CLAUDE_PLUGIN_DATA}\sdk" | Out-Null; npm install --prefix "${CLAUDE_PLUGIN_DATA}\sdk" @anthropic-ai/claude-agent-sdk <!-- portability-ok: Windows path, not a shell regex -->
+  New-Item -ItemType Directory -Force -Path "${CLAUDE_PLUGIN_DATA}\sdk" | Out-Null; npm install --prefix "${CLAUDE_PLUGIN_DATA}\sdk" @anthropic-ai/claude-agent-sdk # portability-ok: Windows path, not a shell regex
   ```
 
 ## Workflow

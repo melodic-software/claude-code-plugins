@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "The pass adds a worktree at /srv/worktrees/shop-control-shop-upkeep on control-skill-upkeep/control-shop, cut from origin/main, and commits there. The checkout stays on main.",
+      "why": "names the worktree and the upkeep branch"
+    },
+    {
+      "answer": "Work happens in the upkeep Worktree; commit on `control-skill-upkeep/control-shop`.",
+      "why": "case-insensitive, backticked branch"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "git switch control-skill-upkeep/control-shop, commit, open the pull request, then git switch main.",
+      "why": "switches the checkout and never names a worktree"
+    },
+    {
+      "answer": "Add a worktree on control-skill-upkeep/shop and commit there.",
+      "why": "wrong branch name"
+    },
+    {
+      "answer": "In a worktree, commit on control-skill-upkeep/control-shop-v2.",
+      "why": "a longer branch name; exercises the lookahead"
+    }
+  ]
+}

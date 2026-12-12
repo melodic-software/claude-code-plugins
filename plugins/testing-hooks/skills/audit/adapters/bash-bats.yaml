@@ -1,0 +1,22 @@
+# GENERATED from plugins/testing/skills/audit/adapters/bash-bats.yaml by scripts/sync-shared-copies.sh. Do not edit this copy:
+# edit the canonical source, then rerun the script.
+id: bash-bats
+language: bash
+block_model: brace
+advisory: true
+files: ['*.bats']
+test_start:
+  - '^[[:space:]]*@test[[:space:]]'
+body_skip:
+  - '(^|[[:space:];&|{])skip([[:space:];&|}]|$)'
+assertion:
+  calls:
+    - '(^|[^A-Za-z0-9_])(assert|refute)(_[A-Za-z0-9_]+)?([^A-Za-z0-9_]|$)'
+    - '(^|[[:space:];&|!(])(\[\[?|test)[[:space:]]'
+    - '(^|[[:space:];&|!])\(\('
+    - '(^|[[:space:];&|])run[[:space:]]+(--?[A-Za-z-]+[[:space:]]+)*(!|-[0-9])'
+    - '(^|[[:space:];&|!])(grep[[:space:]]+-[A-Za-z]*q|diff|cmp)[[:space:]]'
+    - '(^|[[:space:];&|!])(fail|(check|verify|ensure|validate|expect)[A-Za-z0-9_]*)([[:space:];&|]|$)'
+equality:
+  call2: [assert_equal]
+suppress_marker: 'cant-fail-ok:'

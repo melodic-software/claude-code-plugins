@@ -48,8 +48,7 @@ load on the same machine stayed under 3 throughout.
   3716 s with 18 of 829 suites done (3647 suite-seconds) and 811 never
   started. The 829 is the count `origin/main`'s runner at `284b5303ae65`
   discovered in that tree under `--root`, against the 820 the CI run's own
-  runner discovered there (Shell suites below), which
-  lists the 18 suites this run reached. The runner starts the 12 serial suites first, then the rest
+  runner discovered there (Shell suites below). The runner starts the 12 serial suites first, then the rest
   longest first by `scripts/suite-seconds.txt`, so the 18 include the
   heaviest; the three slowest took 7 to 15 times their Linux CI time
   (`audit-engine.test.sh` 1660 s against 135). Nine of the 18 exited nonzero
@@ -86,12 +85,12 @@ The Linux CI column is read from the `TIME:` lines of whole-tree run
 [41211887017](https://github.com/melodic-software/claude-code-plugins/actions/runs/41211887017)
 (`pr-require-checks`, `workflow_dispatch` on main at `fd862a49b848`,
 2026-10-31, all seven `test-bash` legs green): 820 suites, 6254 suite-seconds in
-total across the seven legs at `--jobs 3`. The per-suite seconds the runner
-balances legs by are in `scripts/suite-seconds.txt`. The Windows column takes a
+total across the seven legs at `--jobs 3`. `scripts/plan-test-lanes.sh`
+balances the legs by the per-suite seconds in `scripts/suite-seconds.txt`. The Windows column takes a
 Git Bash run of the same tree's corpus on the Windows host above,
 `origin/main`'s runner with `--root` at a checkout of `fd862a49b848`; a cell
-with an exit code is a suite that failed there. The table holds only the 18
-suites the 60-minute run reached.
+with an exit code is a suite that failed there. The table holds the 60-minute run's
+suites that still exist, with the re-measured cells below.
 
 Re-measured rows, from `run-plugin-tests.sh --timings` at `--jobs 1` on a native `C:` clone:
 `audit-engine.test.sh` is 1336 s after #13229, against the 1660 s above (a 2714 s run just before

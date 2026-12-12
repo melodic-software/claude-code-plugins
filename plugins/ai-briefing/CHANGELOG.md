@@ -3,6 +3,12 @@
 All notable changes to the `ai-briefing` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.0.17] - 2026-12-08
+
+### Fixed
+
+- The generate skill's build and slide references now match the build pipeline: the validator's gate list, slide order and title, the HIGH-slide bullet cap and how overflow splits, how the meeting number is chosen, and rebuilding an edited slides-data.js with --skip-emit.
+
 ## [2.0.16] - 2026-12-08
 
 ### Changed

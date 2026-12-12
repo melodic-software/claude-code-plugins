@@ -155,6 +155,10 @@ out="$(run_stub "[{\"id\":\"d@m\",\"scope\":\"user\",\"enabled\":false,\"install
  {\"id\":\"d@m\",\"scope\":\"project\",\"enabled\":true,\"installPath\":\"$WORK/plugin-d\",\"projectPath\":\"$PROJECT\"}]")"
 expect_has "cli: user disabled but project enabled resolves to enabled" 'missing=1 present=0' "$out"
 
+out="$(run_stub "[{\"id\":\"d@m\",\"scope\":\"managed\",\"enabled\":true,\"requiredByOrganization\":true,\"installPath\":\"$WORK/plugin-d\"},
+ {\"id\":\"e@m\",\"scope\":\"managed\",\"enabled\":false,\"requiredByOrganization\":true,\"installPath\":\"$WORK/plugin-e\"}]")"
+expect_has "cli: an organization-required row counts by its enabled flag alone" 'missing=1 present=0' "$out"
+
 out="$(run_stub "[]")"
 rc=$?
 expect_eq "cli: an empty list is an empty fleet, not a repository scan" 0 "$rc"

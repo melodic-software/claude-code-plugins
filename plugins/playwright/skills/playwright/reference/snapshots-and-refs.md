@@ -41,10 +41,10 @@ Read the YAML directly with `Read` or `grep`:
 
 ```bash
 # Find the login button ref
-grep -n "Login\|Sign in" .playwright-cli/page-*.yml | tail -3
+grep -n "Login\|Sign in" <artifacts>/login.yml | tail -3
 
 # Dump just the accessible name of every button
-grep -E '^\s*- button "' .playwright-cli/page-*.yml
+grep -E '^\s*- button "' <artifacts>/login.yml
 ```
 
 For deep pages, limit snapshot depth:

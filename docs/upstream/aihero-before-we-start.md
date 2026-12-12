@@ -133,8 +133,9 @@ record decisions kept outside this repository.
 - Model choice, the long-task benchmark as one input, and top-class model advice: the model-choice
   decision.
 - How much of the host a Claude Code session in WSL can reach, and what isolates it: decided in
-  workshop 07. The [isolation ladder](../../plugins/autonomy/reference/guardrails/isolation-ladder.md#wsl-on-a-windows-host)
-  counts default WSL as no isolation level and WSL2 with the per-command sandbox as `L1`
+  workshop 07. The autonomy plugin's
+  [Windows surface records](../../plugins/autonomy/skills/setup/context/windows-surfaces.md#levels-on-a-windows-host)
+  count default WSL as no isolation level and WSL2 with the per-command sandbox as `L1`
   ([#16702](https://github.com/melodic-software/claude-code-plugins/pull/16702)); the stack for a
   Windows-only machine is still to be decided.
 

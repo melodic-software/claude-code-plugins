@@ -8,10 +8,10 @@ promotion cells are promoted (`C2-auto-merge` at `c2-mechanical`, every promotab
 none included. Its promotion evidence credits each autonomous merge to the cells of the rung its
 lane pin names, never to a class. **C5 (untrusted-provenance) is the one class hold: no rung, no
 tracked config, and no invocation argument reaches it.**
-The pr-merge lane reads no class: it merges a pull request the lanes App opened for one closing
-issue on the verifier verdict at its head, and refuses fork pull requests, so C5 stays human there
-too ([the pr-merge lane](../../conventions/pr-pipeline/README.md#the-pr-merge-lane),
-[`work-classes.md`](../../../plugins/autonomy/reference/guardrails/work-classes.md#merge-authorities-that-read-no-class)).
+The CI merge path ([merge authority](../../conventions/pr-pipeline/README.md#merge-authority))
+reads no class, and its caller `.github/workflows/factory-pr-pipeline.yml` skips fork pull
+requests, so C5 stays human there too
+([`work-classes.md`](../../../plugins/autonomy/reference/guardrails/work-classes.md#merge-authorities-that-read-no-class)).
 The unattended merge gate (`/source-control:babysit-prs`, `--unattended`) reads no class either,
 by [owner decision](https://github.com/melodic-software/claude-code-plugins/issues/9668#issuecomment-6386299330):
 no class caps its rung, its promotion evidence is read by rung, not class (`merge` (`C2`) needs

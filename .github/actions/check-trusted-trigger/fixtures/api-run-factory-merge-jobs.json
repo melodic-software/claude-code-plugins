@@ -1,0 +1,189 @@
+{
+  "total_count": 2,
+  "jobs": [
+    {
+      "id": 148572220602,
+      "run_id": 48379198210,
+      "workflow_name": "Factory PR Pipeline Merge",
+      "head_branch": "main",
+      "run_url": "https://api.github.com/repos/melodic-software/claude-code-plugins/actions/runs/48379198210",
+      "run_attempt": 1,
+      "node_id": "CR_kwDOTCGFQM8AAAAil5gsug",
+      "head_sha": "d4cf8bc8fabe00c0ae3f7a97f8275856d49d4e82",
+      "url": "https://api.github.com/repos/melodic-software/claude-code-plugins/actions/jobs/148572220602",
+      "html_url": "https://github.com/melodic-software/claude-code-plugins/actions/runs/48379198210/job/148572220602",
+      "status": "completed",
+      "conclusion": "success",
+      "created_at": "2026-12-09T18:53:02Z",
+      "started_at": "2026-12-09T18:53:04Z",
+      "completed_at": "2026-12-09T18:53:21Z",
+      "name": "Resolve",
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 1,
+          "started_at": "2026-12-09T18:53:04Z",
+          "completed_at": "2026-12-09T18:53:07Z"
+        },
+        {
+          "name": "Resolve main's tip",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 2,
+          "started_at": "2026-12-09T18:53:07Z",
+          "completed_at": "2026-12-09T18:53:09Z"
+        },
+        {
+          "name": "Check out merge resolver",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 3,
+          "started_at": "2026-12-09T18:53:09Z",
+          "completed_at": "2026-12-09T18:53:13Z"
+        },
+        {
+          "name": "Download standards",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 4,
+          "started_at": "2026-12-09T18:53:13Z",
+          "completed_at": "2026-12-09T18:53:13Z"
+        },
+        {
+          "name": "Resolve PR merge inputs",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 5,
+          "started_at": "2026-12-09T18:53:13Z",
+          "completed_at": "2026-12-09T18:53:19Z"
+        },
+        {
+          "name": "Log the API budget at the end",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 6,
+          "started_at": "2026-12-09T18:53:19Z",
+          "completed_at": "2026-12-09T18:53:19Z"
+        },
+        {
+          "name": "Post Check out merge resolver",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 12,
+          "started_at": "2026-12-09T18:53:19Z",
+          "completed_at": "2026-12-09T18:53:19Z"
+        },
+        {
+          "name": "Complete job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 13,
+          "started_at": "2026-12-09T18:53:19Z",
+          "completed_at": "2026-12-09T18:53:19Z"
+        }
+      ],
+      "check_run_url": "https://api.github.com/repos/melodic-software/claude-code-plugins/check-runs/148572220602",
+      "labels": [
+        "ubuntu-24.04"
+      ],
+      "runner_id": 1002115132,
+      "runner_name": "GitHub Actions 1002115132",
+      "runner_group_id": 0,
+      "runner_group_name": "GitHub Actions"
+    },
+    {
+      "id": 148572452986,
+      "run_id": 48379198210,
+      "workflow_name": "Factory PR Pipeline Merge",
+      "head_branch": "main",
+      "run_url": "https://api.github.com/repos/melodic-software/claude-code-plugins/actions/runs/48379198210",
+      "run_attempt": 1,
+      "node_id": "CR_kwDOTCGFQM8AAAAil5u4eg",
+      "head_sha": "d4cf8bc8fabe00c0ae3f7a97f8275856d49d4e82",
+      "url": "https://api.github.com/repos/melodic-software/claude-code-plugins/actions/jobs/148572452986",
+      "html_url": "https://github.com/melodic-software/claude-code-plugins/actions/runs/48379198210/job/148572452986",
+      "status": "completed",
+      "conclusion": "success",
+      "created_at": "2026-12-09T18:53:21Z",
+      "started_at": "2026-12-09T18:53:24Z",
+      "completed_at": "2026-12-09T18:53:46Z",
+      "name": "Merge / Reconcile Merge",
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 1,
+          "started_at": "2026-12-09T18:53:24Z",
+          "completed_at": "2026-12-09T18:53:28Z"
+        },
+        {
+          "name": "Set up Node",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 2,
+          "started_at": "2026-12-09T18:53:28Z",
+          "completed_at": "2026-12-09T18:53:28Z"
+        },
+        {
+          "name": "Derive trace context",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 3,
+          "started_at": "2026-12-09T18:53:28Z",
+          "completed_at": "2026-12-09T18:53:30Z"
+        },
+        {
+          "name": "Check factory lanes switch",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 4,
+          "started_at": "2026-12-09T18:53:30Z",
+          "completed_at": "2026-12-09T18:53:30Z"
+        },
+        {
+          "name": "Mint OIDC merge token",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 5,
+          "started_at": "2026-12-09T18:53:30Z",
+          "completed_at": "2026-12-09T18:53:39Z"
+        },
+        {
+          "name": "Reconcile auto-merge state",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 6,
+          "started_at": "2026-12-09T18:53:39Z",
+          "completed_at": "2026-12-09T18:53:43Z"
+        },
+        {
+          "name": "Publish merge trace telemetry",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 7,
+          "started_at": "2026-12-09T18:53:43Z",
+          "completed_at": "2026-12-09T18:53:44Z"
+        },
+        {
+          "name": "Complete job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 8,
+          "started_at": "2026-12-09T18:53:44Z",
+          "completed_at": "2026-12-09T18:53:44Z"
+        }
+      ],
+      "check_run_url": "https://api.github.com/repos/melodic-software/claude-code-plugins/check-runs/148572452986",
+      "labels": [
+        "ubuntu-24.04"
+      ],
+      "runner_id": 1002115141,
+      "runner_name": "GitHub Actions 1002115141",
+      "runner_group_id": 0,
+      "runner_group_name": "GitHub Actions"
+    }
+  ]
+}

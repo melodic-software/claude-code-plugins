@@ -82,7 +82,7 @@ available marketplace first, then enabled** (enabling alone does not install it)
 | `create_board` | `miro_create_board` named `EventStorming <Format> v<N> — <Domain>`, then the legend frame (Legend frame positioning below); no other frame |
 | `read_board` | `miro_list_board_items` with `limit=1000` (Reading the whole board below) |
 | `add_stickies` | `miro_bulk_create_sticky_notes`, at most 20 per call (Bulk Creation Pattern); color and shape from the kind (Color Mapping), x and y from the placement (Placement to coordinates) |
-| `update_sticky` | `miro_update_sticky_note` with the new content; a kind change is a new color and shape |
+| `update_sticky` | `miro_update_sticky_note` with the new content and, for a kind change, the new color; a kind change that also changes the shape (`square` or `rectangle`) is `miro_delete_item` then `miro_create_sticky_note` at the same x and y, because the update tool cannot change shape |
 | `move_sticky` | `miro_update_sticky_note` with the new `x` and `y` |
 | `define_zones` | Assign each zone an x range (Zone x ranges) and place each zone's pivotal or milestone sticky above it; no frames |
 | `group` | `context`: one cyan `[BC] <name>` sticky per context on the BC Labels row; `aggregate`: stack the member stickies vertically and name the stack with a light-yellow sticky |
@@ -153,13 +153,9 @@ gives each of them one EventStorming role. Correlate that list with Miro's own
 
 ### Recommended Board Structure
 
-Create a Miro board with this layout:
-
-1. **Main Timeline**: a long horizontal area for the event flow (left to right)
-2. **Legend Frame**: a frame in the top-left corner showing the color mapping
-3. **Parking Lot Frame**: for hot spots and items to revisit
-4. **Personas Frame**: for actor/persona definitions
-5. **Bounded Context Labels**: text labels or frames to mark discovered boundaries
+The only frame is the legend, top left (`create_board` above; "Frame z-order" below gives the
+reason). The event flow runs left to right, and hot spots, people and bounded-context labels are
+rows of the y-coordinate tables below.
 
 ### Positioning Strategy (Tested Values)
 
@@ -171,8 +167,7 @@ For the board's coordinate origin and a sticky note's default size, fetch
 **Vertical spacing: 250px minimum between all adjacent rows.** Any spacing below 200px creates overlaps: a default sticky (square or rectangle) renders ~199px tall in our tests. 250px provides a 50px visual buffer.
 
 **No reactor sub-rows.** Any row offset below the ~199px sticky height overlaps by construction, so each
-persona gets ONE y-row and hermit/reactor behavioral mode is tracked in persona profile files, not
-as a second board row. Confirm with `miro_detect_overlaps` rather than by eye.
+persona gets one y-row, never a second row for its reactions. Confirm with `miro_detect_overlaps` rather than by eye.
 
 ### Big Picture Y-Coordinate Table
 
@@ -290,11 +285,11 @@ Next Event       x=1600    row: Domain Events
 
 - Place at x=-800, y=-600 (top-left, out of the main flow)
 - **Frame size formula:** `width=500, height = (sticky_count * 200) + 200`: 200px per sticky (the legend stack spacing below), plus 200px of padding
-- Big Picture legend (up to 11 types by Problems & Opportunities, per the simulation skill's `reference/agentic-simulation.md` "Legend completeness requirements"; size it once for the final count, since the frame is never resized): `500w x 2400h`
+- Big Picture legend (up to 12 types by Problems & Opportunities, per the simulation skill's `reference/agentic-simulation.md` "Legend completeness requirements"; size it once for the final count, since the frame is never resized): `500w x 2600h`
 - Process Modeling legend (7 types): `500w x 1600h`
 - Design-Level legend (8+ types): `500w x 1800h`
 - Legend stickies inside: stack vertically with 200px spacing, starting at the frame's top y + 100px offset
-- **Visual check required:** After placing legend stickies, verify via screenshot that all stickies are visible within the frame bounds. Frame overflow means stickies are hidden behind the white frame background
+- **Visual check:** after placing legend stickies, confirm every one sits inside the frame bounds, since frame overflow hides stickies behind the white frame background. Use a `snapshot` where one is available; otherwise compare each legend sticky's coordinates from `read_board` against the frame's bounds
 - **Place legend stickies at absolute coordinates, not with `parent_id`**, so each lands at the
   coordinate computed against the y-coordinate tables above. Keeping the legend stickies parentless
   also means they survive deletion of the legend frame. For how a parent changes an item's

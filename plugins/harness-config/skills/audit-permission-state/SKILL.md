@@ -130,8 +130,7 @@ directory of the plugin in question (its `installPath` in `plugins/installed_plu
 config directory), never the whole plugin cache; search transcripts with Grep rooted at one session
 directory; bound any shell walk with `timeout` below the Bash tool's own. Hand this rule to any
 subagent this run starts: a recursive search of `~/.claude/plugins/cache` walks every marketplace and cached
-version. The orphaned-search report behind this rule:
-[#20533](https://github.com/melodic-software/claude-code-plugins/issues/20533).
+version.
 
 ## Phase 1: Discover and inventory
 

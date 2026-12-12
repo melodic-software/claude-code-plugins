@@ -53,14 +53,14 @@ Two threads are required, each in one of those states:
   in the decision threads.
 
 At quality bar `prototype` both are skipped and named: a thread reading `deferred (prototype)`
-counts as TAGGED-DEFERRED. Stumble: the gate judged only the threads present, so a design that
-never weighed principles or reversibility passed.
+counts as TAGGED-DEFERRED. The gate checks for both threads, not only the threads present, so a
+design that never weighed principles or reversibility cannot pass.
 
 A thread that is unresolved and untagged, or a required thread that is missing, is a silent gap →
 **FAIL**: open the reply with the verdict sentence (`Gate: FAIL`, naming each offending or missing
 thread) and the coverage table, then route back by invoking `/planning:design` via the Skill tool
-(its design-threads and discussion rounds) to resolve or tag, and do not hand off. Stumble: routing
-first let the design round replace the verdict, so the reply never said the gate failed. Read the verdict off
+(its design-threads and discussion rounds) to resolve or tag, and do not hand off. Routing before
+the verdict lets the design round replace it, and the reply then never says the gate failed. Read the verdict off
 `design-threads.md`, never from a "did we cover enough?" recap of your own: a producing model
 rubber-stamps its own recap.
 

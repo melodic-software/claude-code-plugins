@@ -3,6 +3,43 @@
 All notable changes to the `disk-hygiene` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.1.6] - 2026-12-12
+
+### Changed
+
+- Shared `exec-bash.mjs` synced where this plugin carries it (it gains the `--skip-unless-eol-work` flag for eol-normalizer's row); no other change to this plugin.
+
+## [2.1.5] - 2026-12-10
+
+### Fixed
+
+- The `UserPromptExpansion` hook that hands `/disk-hygiene:clean` its engine context now matches `^/?disk-hygiene:clean$`, anchored at both ends, so a longer command name ending in `disk-hygiene:clean` no longer fires it and `/harness-config:audit` no longer reports `D/matcher-anchoring` for it.
+
+## [2.1.4] - 2026-12-09
+
+### Changed
+
+- The clean safety model now records as an accepted residual that the resume notice covers Bash and PowerShell removals only inside scanned directories, narrower than the guard while a run is open (which denies all Bash but the engine and read-only commands, and gates PowerShell deletion, at any path), because the notice is advisory, not a gate.
+
+## [2.1.3] - 2026-12-09
+
+### Fixed
+
+- The notice a session gets when it resumes after `/disk-hygiene:clean` ran in it now bans only Bash or PowerShell commands, run directly or through a subagent, that delete, recycle, move or overwrite any path inside a directory a disk-hygiene audit scanned in this session (including through a parent directory, glob or wildcard, whether or not the audit list is still visible), plus `hygiene.py` removal (`apply` or `handoff-apply`), until the user types `/disk-hygiene:clean` again. It no longer bans Edit and Write file edits, which the clean skill's guard never covered. The clean safety model states the same scope, and the README and the unsupported-platform handoff point to it.
+
+## [2.1.2] - 2026-12-09
+
+### Fixed
+
+- In audit-only mode, the `/disk-hygiene:clean` belt's Bash denial says the belt holds whether or not a clean run is open for as long as execution stays disabled, and names non-Bash read-only tools for inspection.
+- `/disk-hygiene:clean` apply no longer aborts when the git or open-handle probe raises on a later candidate. That candidate is skipped as `vcs-state-unverified` or `handle-state-unverified`, nothing it could not verify is removed, and the report still lists the paths already removed.
+
+## [2.1.1] - 2026-12-08
+
+### Fixed
+
+- The setup skill's description and launcher check now match the shipped hooks and the Windows per-tier handoff-apply removal lane, and the clean safety model no longer calls Windows temp cleanup a per-item manual job.
+
 ## [2.1.0] - 2026-12-06
 
 ### Added

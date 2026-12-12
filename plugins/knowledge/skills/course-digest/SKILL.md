@@ -27,9 +27,7 @@ Uses browser automation (Playwright, driven by the extraction scripts) to naviga
 
 Where this skill says "deeper research," use whatever external-research capability your project provides. Repo conventions override course claims. Surface convention conflicts explicitly; never silently adopt a course's shortcut over team rules.
 
-## Emit checklist
-
-For any course digest run (multi-phase content acquisition + distillation + repo-applicability analysis), copy `templates/checklist.md` into `<work-root>/.work/<slug>/course-digest-checklist.md`. Tick each phase as completed.
+## Work root
 
 `<work-root>` follows the knowledge plugin's one rule, `${CLAUDE_PLUGIN_ROOT}/reference/work-root.md`. Resolve it once, before the first write, from the session's working directory; a non-zero exit (an unset variable in the value) fails the run:
 
@@ -39,7 +37,7 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/work-root.mjs" --library-dir '${user_config.
 
 **Paid content stays private.** Course material is paid content kept for personal use, so it never
 lands where a commit could publish it. Every action but `status` checks the work root right after
-resolving it, before any write, the checklist included:
+resolving it, before any write:
 
 ```bash
 node "${CLAUDE_PLUGIN_ROOT}/scripts/repo-visibility.mjs" "<work-root>"
@@ -57,10 +55,7 @@ script. The extraction launcher `run.mjs` makes the same check on every `--cours
 `--output-dir` it is given, and exits 1 without running the script unless each one reads
 `private`, `internal` or `local`.
 
-Two paths per course, both under `<work-root>`:
-
-- `<work-root>/.work/<slug>/course-digest-checklist.md` is the phase checklist, a working file. `<work-root>/.work/` self-ignores (a `.gitignore` containing `*`) and is never committed; nested `<epic>/<slug>/` sub-slices are sanctioned there.
-- `<work-root>/courses/<platform>/<slug>/` is the course directory: every course file in [context/storage-schema.md](context/storage-schema.md) lives there, and it is the `--course-dir` every extraction script takes.
+The course directory is `<work-root>/courses/<platform>/<slug>/`: every course file in [context/storage-schema.md](context/storage-schema.md) lives there, and it is the `--course-dir` every extraction script takes. Working files such as the extraction log go under `<work-root>/.work/<slug>/`; `<work-root>/.work/` self-ignores (a `.gitignore` containing `*`) and is never committed, and nested `<epic>/<slug>/` sub-slices are sanctioned there.
 
 Slug conformance is form-only (kebab-case `[a-z0-9-]`, ≤ 40 chars, Windows-reserved base names take an `-x` suffix).
 
@@ -79,7 +74,7 @@ If any prerequisite fails, stop and inform the user. Re-run `setup-deps.mjs` for
 Every extraction script runs through the launcher, which resolves the vendored node dependencies from the data directory its leading `--data-dir` names and pins Playwright's browser path:
 
 ```bash
-node "${CLAUDE_PLUGIN_ROOT}/skills/course-digest/extraction/run.mjs" --data-dir "${CLAUDE_PLUGIN_DATA}" <script.js> [args…]
+mkdir -p <work-root>/.work/<slug> && node "${CLAUDE_PLUGIN_ROOT}/skills/course-digest/extraction/run.mjs" --data-dir "${CLAUDE_PLUGIN_DATA}" <script.js> [args…]
 ```
 
 Gate on `setup-deps.mjs` first (Prerequisites above).
@@ -125,7 +120,7 @@ the course directory before `run.mjs` has checked its visibility. Start this com
 background call:
 
 ```bash
-node "${CLAUDE_PLUGIN_ROOT}/skills/course-digest/extraction/run.mjs" --data-dir "${CLAUDE_PLUGIN_DATA}" extract-course.js --course-dir <course-dir> > <work-root>/.work/<slug>/extraction.log 2>&1
+mkdir -p <work-root>/.work/<slug> && node "${CLAUDE_PLUGIN_ROOT}/skills/course-digest/extraction/run.mjs" --data-dir "${CLAUDE_PLUGIN_DATA}" extract-course.js --course-dir <course-dir> > <work-root>/.work/<slug>/extraction.log 2>&1
 ```
 
 In an unattended session, pass a `timeout` sized for the course (limits and which sessions they
@@ -277,7 +272,7 @@ Repo-applicability analysis follows the template in [reference/analysis-template
 
 | File | Load when |
 |------|-----------|
-| [reference/screenshot-strategy.md](reference/screenshot-strategy.md) | Before capturing frames in Phase 2 or curating them in Phase 2b. What earns a screenshot and what never does, the ffmpeg scene-detection pipeline with its threshold calibration, vision classification, and manifest generation |
+| [reference/screenshot-strategy.md](reference/screenshot-strategy.md) | Before capturing frames in Phase 2 or curating them in Phase 2b. What earns a screenshot and what never does, the ffmpeg scene-detection pipeline with its threshold calibration, frame classification, and manifest generation |
 | [reference/analysis-template.md](reference/analysis-template.md) | Writing the Phase 5 repo-applicability analysis |
 | [reference/adapters/discovery-checklist.md](reference/adapters/discovery-checklist.md) | Adding a platform adapter, or an existing adapter broke and needs the same systematic walk as a regression guide |
 | [reference/adapters/dometrain.md](reference/adapters/dometrain.md) | Working on Dometrain extraction: selectors, auth, player specifics |
@@ -312,7 +307,7 @@ lists the Bash tool among the processes that receive the variables.
 
 ## Storage
 
-Generated course output lands under `<work-root>` ([Emit checklist](#emit-checklist)) as `courses/<platform>/<slug>/`, one self-contained directory per course slug. See [context/storage-schema.md](context/storage-schema.md) for the full directory structure.
+Generated course output lands under `<work-root>` ([Work root](#work-root)) as `courses/<platform>/<slug>/`, one self-contained directory per course slug. See [context/storage-schema.md](context/storage-schema.md) for the full directory structure.
 
 Rules:
 

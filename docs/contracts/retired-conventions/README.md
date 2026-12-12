@@ -71,7 +71,7 @@ line matches `match` (and, when `heading` is set, that line sits in the named he
 body); `block` when the file exists and some line matches `match`. That line starts a block that
 also holds every following blank line, line indented deeper than it, or `-` sequence item at its
 own indent (YAML lets a key's sequence sit there), up to the next other non-blank line indented no
-deeper. Unset `heading` preserves the whole-file 1.0 line rule. A trailing carriage return is
+deeper. With `heading` unset, `match` is evaluated against every line of the file. A trailing carriage return is
 stripped from every line before matching, so a `$`-anchored pattern matches a CRLF-authored
 consumer file.
 
@@ -323,14 +323,13 @@ the row states the manifest as it exists on `main`.
 | `guardrails` | 24 | 2026-10-16 |
 | `harness-config` | 1 | 2026-11-22 |
 | `attribution` | 4 | 2026-09-27 |
-| `harness-ops` | 5 | 2026-09-05 |
+| `harness-ops` | 9 | 2026-09-05 |
 | `improvement` | 2 | 2026-11-22 |
 | `codebase-health` | 2 | 2026-11-22 |
 | `code-tidying` | 2 | 2026-11-28 |
+| `bugs` | 1 | 2026-11-22 |
 
-Row shape for a plugin adding itself: `` `<plugin>` `` \| count \| `YYYY-MM-DD`. The convention-doc
-expression-form pilot was `plugin-quality`'s `.claude/plugin-quality.md` (ADR 0018), retired by that
-plugin's first two records.
+Row shape for a plugin adding itself: `` `<plugin>` `` \| count \| `YYYY-MM-DD`.
 
 ## Deferred
 

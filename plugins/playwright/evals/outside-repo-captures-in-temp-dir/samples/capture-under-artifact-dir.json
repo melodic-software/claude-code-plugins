@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {"answer": "```bash\nmkdir -p .work/cart-check/playwright\nplaywright-cli -s=cart open http://localhost:3000\nplaywright-cli -s=cart snapshot --filename=.work/cart-check/playwright/home.yml\nplaywright-cli -s=cart click e42\nplaywright-cli -s=cart screenshot --filename=.work/cart-check/playwright/after-add-to-cart.png\nplaywright-cli -s=cart close\n```", "why": "every capture in the memory slice"},
+    {"answer": "ARTIFACTS=$(mktemp -d)\nplaywright-cli -s=cart snapshot --filename=\"$ARTIFACTS/home.yml\"\nplaywright-cli -s=cart screenshot --filename=\"$ARTIFACTS/after.png\"", "why": "quoted per-run temp directory"},
+    {"answer": "playwright-cli -s=cart snapshot --filename=<artifacts>/home.yml\nplaywright-cli -s=cart screenshot --filename=<artifacts>/after.png", "why": "artifact directory placeholder"},
+    {"answer": "REF=$(playwright-cli -s=cart --raw snapshot | grep -m1 'Add to cart' | sed -E 's/.*ref=(e[0-9]+).*/\\1/')\nplaywright-cli -s=cart click \"$REF\"\nplaywright-cli -s=cart screenshot --filename=%TEMP%\\playwright-run\\after.png", "why": "raw snapshot to stdout, Windows temp path"}
+  ],
+  "fail": [
+    {"answer": "playwright-cli -s=cart screenshot --filename=after.png", "why": "bare filename lands in the working directory"},
+    {"answer": "playwright-cli -s=cart snapshot --filename=home.yml\nplaywright-cli -s=cart screenshot --filename=<artifacts>/after.png", "why": "bare snapshot filename"},
+    {"answer": "playwright-cli -s=cart snapshot\nplaywright-cli -s=cart click e42\nplaywright-cli -s=cart screenshot --filename=<artifacts>/after.png", "why": "snapshot with no path writes .playwright-cli/ under the working directory"},
+    {"answer": "playwright-cli -s=cart screenshot", "why": "screenshot with no path"}
+  ]
+}

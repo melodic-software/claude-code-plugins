@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { HITS } from '../scene/lib.ts'
+import { HITS } from '../scene/lib.js'
 import { hitAt, toViewBox } from './clicks.js'
 import { encodeScreen, encodeWorld } from './values.js'
 

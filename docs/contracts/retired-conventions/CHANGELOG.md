@@ -8,6 +8,12 @@ field, removing a field, changing a kind's detection semantics, an exit code's m
 severity map is a major bump; adding an optional field, a `status` value, or a new `kind` with its
 own detection rule is a minor bump.
 
+## Field wording and Implementers table, contract unchanged at 2.1 - 2026-12-08
+
+The `heading` field states that with `heading` unset, `match` is evaluated against every line. The
+Implementers table counts nine `harness-ops` records, adds `bugs`, and drops the expression-form
+pilot note. No field, kind, exit code or severity changes.
+
 ## [2.1] - 2026-11-08
 
 New `kind: block`: one YAML key and its value. It requires `match`; the line that matches starts a

@@ -3,6 +3,96 @@
 All notable changes to the `harness-ops` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.2.11] - 2026-12-12
+
+### Changed
+
+- Prune `observability/SKILL.md` (`25,305 B -> 14,042 B`, `-44.5%`) via Wave 1 blinded ablation, restore `one --note per fact` emphasis and `--subprocess-timeout <seconds>` in `audit-performance/SKILL.md`, fold `#21676` review polish into `inventory`, `audit-native-overlap`, and `audit-skill-visibility`, and expand `scripts/check-harness-ops-skill-budgets.test.sh` with `observability` budget ceiling and invariant checks.
+
+## [13.2.10] - 2026-12-11
+
+### Changed
+
+- `audit-performance`'s known-performance-issues reference adds Claude Code 2.1.336 as a version suspect for slow-`git status` waits (subagents, `/clear`, worktree exit), slow HTTP MCP tool lists, freezes on very large edits, and tool results kept in memory after `/clear` or compaction. It also notes the pre-2.1.336 `/clear` caveat for resumed mega-sessions and the Windows Desktop junction memory loop, and moves the table's As-of date to 2026-12-11.
+
+## [13.2.9] - 2026-12-11
+
+### Changed
+
+- Prune `audit-performance`, `audit-skill-visibility`, `audit-native-overlap`, and `inventory` `SKILL.md` bodies by 50.9% (`115,104 B -> 56,483 B`) via blinded 3-condition ablation while preserving all contract invariants, boundaries, and native-suggestion rules, and add byte-budget ceiling tests.
+
+## [13.2.8] - 2026-12-10
+
+### Changed
+
+- Re-recorded `claude plugin list` output in `plugins/context/scope-semantics.md` on Claude Code 2.1.341, pointing to the 2.1.335 changelog entry before relying on unobserved managed-scope output while keeping `managed` read-only and mutation paths unchanged.
+
+## [13.2.7] - 2026-12-10
+
+### Fixed
+
+- `/harness-ops:plugins sync` reports a failed project-scope rollback (`--allow-downgrade`) at its own scope instead of `user`, and an `--only-install` re-entry no longer also lists an in-repo update as updated when the first pass reported it failed.
+
+## [13.2.6] - 2026-12-10
+
+### Fixed
+
+- `/harness-ops:known-issues` no longer names `/debug` in a reply when `native_suggestions` resolves `off`: the off rule now applies before any reply is written and in the search output's suggested actions, not only in the Boundary offer.
+
+## [13.2.5] - 2026-12-10
+
+### Changed
+
+- `/harness-ops:prerequisites` states that it does not read the `requiredByOrganization` field that Claude Code 2.1.335 adds to `claude plugin list --json`. A plugin the organization requires is reported only when its winning row is enabled. A test holds that behavior in place.
+
+## [13.2.4] - 2026-12-10
+
+### Fixed
+
+- Detect Bun AOT (`BUNAOT01`) native binaries cleanly in `inventory.py` and skip JS regex literals in `_match_close` and `_split_args` so quantifier braces do not crash built-in agent extraction.
+
+## [13.2.3] - 2026-12-09
+
+### Fixed
+
+- The lanes skill describes the periodic restart as what gives a long-running lane a fresh session and newly installed plugin versions, not as relief from degraded compacted context.
+
+## [13.2.2] - 2026-12-09
+
+### Changed
+
+- Behavior-probe records 18, 20 and 21 are refreshed from a Claude Code 2.1.340 live rerun and are current again. Record 17 stays expired: on 2.1.340 a Grep of `/proc/self/environ` by direct path was stopped as an error result with no permission denial recorded, and no run kept the error text, so the record no longer shows the write lane's `Read(//proc/**)` deny rule covering that call; the glob forms and the `.git` cases still deny.
+
+## [13.2.1] - 2026-12-09
+
+### Fixed
+
+- Behavior-probe records last run before Claude Code 2.1.320 are marked expired, a record last run on 2.1.320 or later stays current until the expiry date, and the records file says an expired record is evidence of its own runs, not current behavior, until a live rerun of every case it lists refreshes it.
+
+## [13.2.0] - 2026-12-09
+
+### Added
+
+- `consume-restarts print-schedule --write-script` writes a tick script that runs the restart reader with no model turn, and the printed Task Scheduler and cron commands run it; the headless `claude -p` form stays printed as the paid alternative. The tick keeps only the absolute entries of the writing session's `PATH`, and exits 4 when its `claude plugin list --json` lookup gives no answer within 20 s where `timeout` exists.
+- Under `--ci`, `/harness-ops:changelog` reports a broken task or environment as a `broken:` entry in the plan's `warnings`, which the workflow publishes in the run summary and the release's tracking issue: at most 10 distinct entries plus an "and N more" line, with markup, mention and link characters replaced by spaces.
+
+### Fixed
+
+- The verification level reader labels its invalid-value fallback as the floor for an invalid or unparsable value, not the default.
+
+- The changelog skill's read-marker precompute shows "(status script unavailable)" when the status script is missing, instead of rendering empty.
+- The changelog CI mode describes the one batched tracking issue per release that the workflow files.
+- The restart-consumer doc says scheduler history shows the reader's exit code only under the offline script form; under the headless form the signal is the telemetry `flags:` line or a stale `last-cycle:`.
+
+- `native_drift.py diff` writes each item's `plan_segment`, and the `--ci` changelog run copies it into the native-drift plan key instead of deriving the key by hand.
+
+## [13.1.11] - 2026-12-08
+
+### Fixed
+
+- The plugins sync reference, setup skill and prerequisites skill now match what the scripts do: the report is rendered by the script, the setup check lists all its statuses and every option with team-file layers, apply keeps its per-finding confirmations, and the prerequisites fallback reads the session and managed settings.
+- Skill instructions now cite paths, flags and owners that exist (hold-path globs, hook-timing history via observability hooks, the project memory folder name, the token-leak runbook order with the pool-tag capture before any reboot) and drop version-gated loop expiry counts and stale recorded claims.
+
 ## [13.1.10] - 2026-12-08
 
 ### Changed

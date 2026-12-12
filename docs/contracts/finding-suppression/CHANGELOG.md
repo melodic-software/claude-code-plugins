@@ -19,6 +19,9 @@ and merge form are unchanged.
 - The **No expiry key** trade states that an entry whose `date` is older than `exceptions.max_days`
   (default 90, ADR 0080) is reported, never removed, and that no key is added for it.
 
+- **Where the record lives** points at the config cascade and its locations doc for where each
+  layer sits, instead of restating file paths.
+
 ## [1.0] - 2026-07-24
 
 Initial published contract, landing with its first adopter (`claude-config`'s `audit-pass` skill).

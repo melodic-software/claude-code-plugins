@@ -31,6 +31,9 @@ fallback for an unknown value, which is logged) or ready.
 - worktree_review_publish_owners empty (the default): keep publish-disabled;
 - origin is not a GitHub repository under one of those owners: keep
   foreign-owner;
+- HEAD already in an open or merged PR in origin's repository (another
+  worktree's publish verdict, or GitHub's list of the commit's PRs):
+  recorded as release;
 - git merge-tree --write-tree <base> <run HEAD> reports a conflict: recorded
   as release, since the work no longer applies and the reap's recovery ref
   keeps the commits; merge-tree failing otherwise: keep merge-check-failed;
@@ -263,14 +266,19 @@ write_prompt() {
     ev "git cherry -v $base HEAD" git -C "$path" cherry -v "$base" HEAD
     ev "git diff --stat $base...HEAD" git -C "$path" diff --stat "$base...HEAD"
   fi
-  printf '\n$ held files (untracked or ignored, changed since the worktree was created)\n%s\n' "${held:-none}" | head -n 102
-  printf '\n$ worktree-include.sh diff (carried files)\n%s\n' "${inc:-none}" | head -n 52
+  local lines
+  mapfile -t -n 100 lines <<<"${held:-none}"
+  printf '\n$ held files (untracked or ignored, changed since the worktree was created)\n'
+  printf '%s\n' "${lines[@]}"
+  mapfile -t -n 50 lines <<<"${inc:-none}"
+  printf '\n$ worktree-include.sh diff (carried files)\n'
+  printf '%s\n' "${lines[@]}"
   printf '\n$ gh pr list --head %s --state all\n' "$branch"
   pr_state | head -n 60
   printf '</evidence>\n'
 }
 classify_error() {
-  if grep -qiE 'usage limit|rate[ _-]?limit|limit reached|hit your limit|too many requests|429' "$@"; then
+  if grep -qiE 'usage limit|rate[ _-]?limit|limit reached|hit your ((weekly|session|daily|monthly) )?limit|too many requests|429' "$@"; then
     printf limit
   elif grep -qiE 'authentication|not authenticated|unauthorized|forbidden|log ?in|credential|api key' "$@"; then
     printf auth
@@ -294,6 +302,27 @@ recent_publishes() {
     return
   }
   jq -s --argjson n "$now" '[.[] | select((.verdict == "publish" or .keep_reason == "pr-failed" or .keep_reason == "issue-failed") and .epoch > $n - 72000)] | length' "${files[@]}" 2>/dev/null || printf 0
+}
+published_pr() {
+  local slug url urls=() files
+  slug="$(origin_slug)"
+  [[ -n "$slug" ]] && gh_present || return 0
+  shopt -s nullglob
+  files=("$state_dir"/verdicts/*.json)
+  shopt -u nullglob
+  ((${#files[@]})) && mapfile -t urls < <(jq -rs --arg h "$head" --arg p "$path" --arg u "https://github.com/$slug/pull/" \
+    '[.[] | select(.verdict == "publish" and .head == $h and .path != $p) | .pr // empty | select(startswith($u))] | unique[]' \
+    "${files[@]}" 2>/dev/null)
+  for url in ${urls[@]+"${urls[@]}"}; do
+    if gh pr view "$url" -R "$slug" --json state,commits 2>/dev/null |
+      jq -e --arg h "$head" '(.state == "OPEN" or .state == "MERGED") and any(.commits[]; .oid == $h)' >/dev/null 2>&1; then
+      printf '%s' "$url"
+      return 0
+    fi
+  done
+  gh api "repos/$slug/commits/$head/pulls" 2>/dev/null |
+    jq -r --arg u "https://github.com/$slug/pull/" \
+      '[.[] | select(.state == "open" or .merged_at != null) | .html_url | select(startswith($u))][0] // empty' 2>/dev/null
 }
 machine_data_hit() {
   grep -qE '/(home|Users)/[A-Za-z0-9._-]+/|[A-Za-z]:\\Users\\[^\\]+' < <(
@@ -437,6 +466,12 @@ publish() {
   owner="${slug%%/*}"
   if [[ -z "$slug" || " $publish_owners " != *" ${owner,,} "* ]]; then
     keep_reason=foreign-owner
+    return 0
+  fi
+  pr_url="$(published_pr)"
+  if [[ -n "$pr_url" ]]; then
+    verdict=release keep_reason=""
+    why="commit $head is already in open or merged pull request $pr_url; recorded as release. $why"
     return 0
   fi
   merge_check || return 0

@@ -44,6 +44,7 @@ from collections import Counter, defaultdict
 from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from typing import Any
 
 SKILL_DIR = Path(__file__).resolve().parents[1]
 COLLECTOR = SKILL_DIR.parents[1] / "scripts"
@@ -193,6 +194,15 @@ def selected(
     return True
 
 
+def priority(side: str, tally: Counter, hours: float) -> float:
+    """Events per active hour times sessions touched, doubled once for subagent-side keys and keys
+    at least half from automated sessions: friction there stalls autonomous work."""
+    if not hours:
+        return 0
+    doubled = side == "sub" or tally["automated_count"] * 2 >= tally["count"]
+    return round(tally["count"] / hours * tally["sessions"] * (2 if doubled else 1), 3)
+
+
 def aggregate(records: list[dict]) -> dict:
     counts: dict[tuple[str, str], Counter] = defaultdict(Counter)
     shapes: Counter = Counter()
@@ -200,8 +210,11 @@ def aggregate(records: list[dict]) -> dict:
     perf: Counter = Counter()
     next_tools: dict[tuple[str, str], dict[str, dict[str, int]]] = defaultdict(dict)
     events, dropped, duplicates, active_s, turns = [], 0, 0, 0, 0
-    classes = Counter(census.session_class(r) for r in records)
+    classes = Counter()
     for record in records:
+        session_class = census.session_class(record)
+        classes[session_class] += 1
+        automated = session_class == "automated"
         friction = record.get("friction")
         active_s += (record.get("time") or {}).get("active_s") or 0
         turns += (record.get("human") or {}).get("turns") or 0
@@ -217,6 +230,7 @@ def aggregate(records: list[dict]) -> dict:
             for key, n in keys.items():
                 counts[(side, key)]["count"] += n
                 counts[(side, key)]["sessions"] += 1
+                counts[(side, key)]["automated_count"] += n if automated else 0
         for name, value in (friction.get("perf") or {}).items():
             if name == "max_tool_wait_s":
                 perf[name] = max(perf[name], value)
@@ -263,6 +277,8 @@ def aggregate(records: list[dict]) -> dict:
             "sessions": c["sessions"],
             "per_session": round(c["count"] / len(records), 3),
             "per_active_hour": round(c["count"] / hours, 3) if hours else None,
+            "automated_count": c["automated_count"],
+            "priority": priority(side, c, hours),
             "class_hint": class_hint(key),
             **(
                 {"next_tool": next_tools[(side, key)]}
@@ -313,13 +329,13 @@ def render_mine(data: dict) -> str:
     lines += [f"\nWarning: {w}" for w in data["warnings"]]
     lines += [
         "",
-        "| Class | Side | Key | Count | Sessions | Per active hour |",
-        "|---|---|---|---|---|---|",
+        "| Class | Side | Key | Count | Sessions | Per active hour | Priority |",
+        "|---|---|---|---|---|---|---|",
     ]
     for row in data["rows"][:TOP]:
         lines.append(
             f"| {row['class_hint'] or '-'} | {row['side']} | {_cell(row['key'])} | {row['count']} | {row['sessions']} | "
-            f"{row['per_active_hour'] if row['per_active_hour'] is not None else '-'} |"
+            f"{row['per_active_hour'] if row['per_active_hour'] is not None else '-'} | {row.get('priority', '-')} |"
         )
     if len(data["rows"]) > TOP:
         lines.append(f"\n{len(data['rows']) - TOP} more keys in the JSON output.")
@@ -510,7 +526,11 @@ def rule_matches(rule: dict, tool: str | None, text: str | None) -> bool:
 
 
 def cause_hint(
-    kind: str, cause: str | None, flags: set[str], matched: list[dict], no_host: bool
+    kind: str,
+    cause: str | None,
+    flags: set[str],
+    matched: list[dict[str, Any]],
+    no_host: bool,
 ) -> str:
     kinds = {m["kind"] for m in matched}
     if kind == "prompt-approved":
@@ -527,6 +547,8 @@ def cause_hint(
         return cause
     if cause == "user-rejected":
         return "person-declined"
+    if cause == "cancelled":
+        return "person-interrupted"
     if "deny" in kinds:
         return "deny-rule"
     if "ask" in kinds:

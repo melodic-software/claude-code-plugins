@@ -56,9 +56,11 @@ export function parseZone(text: string, sid: string, nowMs: number): PublishedZo
   if (!(nowMs < until)) return undefined
   const rank = rankOf(snap.zone)
   if (rank === undefined) return undefined
+  const zone = ZONE_WORDS[rank]
+  if (zone === undefined) return undefined
   const cw = isObject(snap.context_window) ? snap.context_window : {}
   return {
-    zone: ZONE_WORDS[rank],
+    zone,
     rank,
     used_percentage: typeof cw.used_percentage === 'number' ? cw.used_percentage : null,
     bands: isObject(snap.bands) ? (snap.bands as PublishedBands) : undefined,

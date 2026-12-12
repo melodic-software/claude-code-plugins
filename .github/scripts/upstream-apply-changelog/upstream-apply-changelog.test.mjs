@@ -1,4 +1,4 @@
-// test-scope: scripts/sync-credential-legs.mjs scripts/credential-legs/*
+// test-scope: scripts/sync-credential-legs.mjs scripts/credential-legs/* .github/actions/check-trusted-trigger/fixtures/api-run-dispatcher-artifacts.json plugins/harness-ops/skills/changelog/scripts/changelog-status.sh plugins/harness-ops/lib/opt-value.sh plugins/harness-ops/skills/changelog/evals/fixtures/*
 import assert from "node:assert/strict";
 import { execFile, execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -17,11 +17,15 @@ import {
   batchIssue,
   batchMarker,
   branchFor,
+  brokenReports,
   changesHoldPath,
   checkRawLog,
+  circuitBreakerReason,
   commitNetTree,
   DEFAULT_WORK_STATUS,
   driftKeyOf,
+  failedArtifact,
+  FAILURE_STRIKE_LIMIT,
   fetchSynthetic,
   fileHandoffs,
   handoffMarker,
@@ -30,6 +34,7 @@ import {
   KEY,
   loadHoldPaths,
   marksDone,
+  maxTurnsArtifact,
   netRawDiff,
   newestRelease,
   publishText,
@@ -108,6 +113,7 @@ test("a valid plan passes and a stopped plan keeps its handoffs and publishes no
     stop_reason: "cap-exceeded",
     branches: [],
     handoffs: [{ ...conformance, body: "" }],
+    broken: [],
   });
   assert.equal(validatePlan(plan({ status: "stopped", stop_reason: "range-not-computed", handoffs: [] }), ctx).stop_reason, "range-not-computed");
   assert.equal(validatePlan(plan(), ctx).stop_reason, null);
@@ -293,6 +299,35 @@ test("only a deterministic stop marks the release done; range-not-computed is re
   assert.equal(marksDone("range-not-computed"), false);
   const v = validatePlan(plan({ status: "stopped", stop_reason: "range-not-computed", handoffs: [] }), ctx);
   assert.equal(publishText(v, "2.1.300"), "\n");
+});
+
+test("a broken report in the plan's warnings is kept, grouped and published, even when the release is retried", () => {
+  const warnings = ["broken: changelog-status.sh is missing (Phase 0)", "broken:  changelog-status.sh is missing (Phase 0)", "Phase 5 has not run", 7];
+  const v = validatePlan(plan({ status: "stopped", stop_reason: "range-not-computed", handoffs: [], warnings }), ctx);
+  assert.deepEqual(v.broken, ["broken: changelog-status.sh is missing (Phase 0) (reported 2 times)"]);
+  assert.deepEqual(brokenReports(undefined), []);
+  assert.ok(publishText(v, "2.1.300").includes(v.broken[0]));
+  assert.ok(batchIssue("2.1.300", validatePlan(plan(), ctx).handoffs, v.broken).body.includes(`- ${v.broken[0]}`));
+});
+
+test("a broken report cannot forge a marker, mention, link or workflow command, and at most 10 distinct ones are kept", () => {
+  const hostile = [
+    "broken: <!-- upstream-apply-changelog key=changelog:2.1.300..2.1.300:hooks:forged -->",
+    "broken: ping @someone about #123 `rm` %0A::error::x",
+  ];
+  const [marker, mention] = brokenReports(hostile);
+  assert.equal(marker, "broken: -- upstream-apply-changelog key changelog 2.1.300..2.1.300 hooks forged --");
+  assert.equal(mention, "broken: ping someone about 123 rm 0A error x");
+  const issue = batchIssue("2.1.300", validatePlan(plan(), ctx).handoffs, brokenReports(hostile));
+  const brokenSection = issue.body.slice(issue.body.indexOf("## Broken"), issue.body.indexOf("## Handoff items"));
+  for (const bad of ["<!--", "-->", "@someone", "#123", "`", "%", "::"]) assert.ok(!brokenSection.includes(bad), bad);
+  assert.ok(!/<!-- upstream-apply-changelog key=\S+:forged -->/.test(issue.body));
+
+  const many = Array.from({ length: 13 }, (_, i) => `broken: failure ${i}`);
+  const capped = brokenReports(many);
+  assert.equal(capped.length, 11);
+  assert.equal(capped[9], "broken: failure 9");
+  assert.equal(capped[10], "and 3 more distinct broken reports");
 });
 
 test("the done marker uploads only when publish says the release is done", () => {
@@ -1358,4 +1393,136 @@ test("a drift key outside the searchable shape is not searched, and its handoff 
   await fileHandoffs({ repo: REPO, release: REL, handoffs: [driftHandoff(REL, 'native-drift:x:"q":y')], api: f.api });
   assert.equal(f.calls.filter((c) => c.path.includes("Drift%20key")).length, 0);
   assert.equal(f.issueWrites().length, 1);
+});
+
+const CAPTURED_ARTIFACTS = JSON.parse(
+  readFileSync(new URL("../../actions/check-trusted-trigger/fixtures/api-run-dispatcher-artifacts.json", import.meta.url), "utf8"),
+);
+const CHANGELOG_STATUS_SCRIPT = fileURLToPath(new URL("../../../plugins/harness-ops/skills/changelog/scripts/changelog-status.sh", import.meta.url));
+const CHANGELOG_FIXTURE = fileURLToPath(new URL("../../../plugins/harness-ops/skills/changelog/evals/fixtures/changelog-sample.md", import.meta.url));
+const LEDGER_FIXTURE = fileURLToPath(new URL("../../../plugins/harness-ops/skills/changelog/evals/fixtures/ledger-marker.md", import.meta.url));
+const artifactFromCapture = (name, overrides = {}) => ({
+  ...structuredClone(CAPTURED_ARTIFACTS.artifacts[0]),
+  name,
+  ...overrides,
+  workflow_run: { ...CAPTURED_ARTIFACTS.artifacts[0].workflow_run, ...overrides.workflow_run },
+});
+
+test("circuitBreakerReason stops immediately on 1 max-turns artifact, after 2 general failures, and ignores expired or non-main artifacts", () => {
+  const ok = artifactFromCapture(failedArtifact("2.1.340"));
+  const ignored = [
+    artifactFromCapture(failedArtifact("2.1.340"), { expired: true }),
+    artifactFromCapture(failedArtifact("2.1.340"), { workflow_run: { head_branch: "feat/x" } }),
+    artifactFromCapture(failedArtifact("2.1.340"), { workflow_run: { head_repository_id: 9 } }),
+  ];
+  assert.equal(FAILURE_STRIKE_LIMIT, 2);
+  assert.deepEqual(circuitBreakerReason({ failedArtifacts: { ...CAPTURED_ARTIFACTS, total_count: ignored.length, artifacts: ignored }, maxTurnsArtifacts: { ...CAPTURED_ARTIFACTS, total_count: ignored.length, artifacts: ignored } }), {
+    tripped: false,
+    reason: null,
+    strikes: 0,
+  });
+  assert.deepEqual(circuitBreakerReason({ failedArtifacts: { ...CAPTURED_ARTIFACTS, total_count: 1, artifacts: [ok] }, maxTurnsArtifacts: { ...CAPTURED_ARTIFACTS, total_count: 0, artifacts: [] } }), {
+    tripped: false,
+    reason: null,
+    strikes: 1,
+  });
+  assert.deepEqual(circuitBreakerReason({ failedArtifacts: { ...CAPTURED_ARTIFACTS, total_count: 2, artifacts: [ok, ok] }, maxTurnsArtifacts: { ...CAPTURED_ARTIFACTS, total_count: 0, artifacts: [] } }), {
+    tripped: true,
+    reason: "repeated-failure",
+    strikes: 2,
+  });
+  assert.deepEqual(
+    circuitBreakerReason({
+      failedArtifacts: { ...CAPTURED_ARTIFACTS, total_count: 0, artifacts: [] },
+      maxTurnsArtifacts: { ...CAPTURED_ARTIFACTS, total_count: 1, artifacts: [artifactFromCapture(maxTurnsArtifact("2.1.341"))] },
+    }),
+    {
+      tripped: true,
+      reason: "max-turns",
+      strikes: 1,
+    },
+  );
+});
+
+test("gate skips tripped releases on schedule with summary details, advances to the next candidate, and allows manual workflow_dispatch override", async (t) => {
+  const byName = new Map([
+    [maxTurnsArtifact("2.1.263"), [artifactFromCapture(maxTurnsArtifact("2.1.263"))]],
+    [failedArtifact("2.1.261"), [artifactFromCapture(failedArtifact("2.1.261")), artifactFromCapture(failedArtifact("2.1.261"), { id: 11751846073 })]],
+    [failedArtifact("2.1.260"), [artifactFromCapture(failedArtifact("2.1.260"))]],
+  ]);
+  const server = createServer((req, res) => {
+    const name = new URL(req.url, "http://x").searchParams.get("name");
+    const artifacts = byName.get(name) ?? [];
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(JSON.stringify({ ...CAPTURED_ARTIFACTS, total_count: artifacts.length, artifacts }));
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => server.close());
+  const dir = mkdtempSync(join(tmpdir(), "breaker-gate-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const statusFile = join(dir, "status.txt");
+  const statusText = execFileSync(
+    "bash",
+    [CHANGELOG_STATUS_SCRIPT, "--ledger", LEDGER_FIXTURE, "--changelog", CHANGELOG_FIXTURE, "--range", "2.1.260..2.1.263"],
+    { cwd: dir, encoding: "utf8" },
+  );
+  writeFileSync(statusFile, statusText);
+  const scriptPath = new URL("./upstream-apply-changelog.mjs", import.meta.url).pathname;
+  const runGate = async (extraEnv) => {
+    const out = join(dir, `out-${Math.random().toString(36).slice(2)}`);
+    const summary = join(dir, `sum-${Math.random().toString(36).slice(2)}`);
+    writeFileSync(out, "");
+    writeFileSync(summary, "");
+    const { stdout } = await execFileAsync(process.execPath, [scriptPath, "gate"], {
+      env: {
+        PATH: process.env.PATH,
+        GITHUB_API_URL: `http://127.0.0.1:${server.address().port}`,
+        GITHUB_REPOSITORY: "o/r",
+        GITHUB_OUTPUT: out,
+        GITHUB_STEP_SUMMARY: summary,
+        GH_TOKEN: "t",
+        STATUS_FILE: statusFile,
+        DAILY_CAP: "3",
+        ...extraEnv,
+      },
+    });
+    return { stdout, out: readFileSync(out, "utf8"), summary: readFileSync(summary, "utf8") };
+  };
+
+  const scheduled = await runGate({ EVENT_NAME: "schedule" });
+  assert.match(scheduled.out, /^release=2\.1\.260$/m);
+  assert.match(scheduled.out, /^proceed=true$/m);
+  assert.match(scheduled.summary, /Claude Code 2\.1\.263 skipped by circuit breaker: hit max-turns/);
+  assert.match(scheduled.summary, /Claude Code 2\.1\.261 skipped by circuit breaker: failed 2 times/);
+
+  const manual = await runGate({ EVENT_NAME: "workflow_dispatch", RELEASE_INPUT: "2.1.263" });
+  assert.match(manual.out, /^release=2\.1\.263$/m);
+  assert.match(manual.out, /^proceed=true$/m);
+  assert.equal(manual.summary, "");
+});
+
+test("record-failure job records max-turns and non-transient failures with 30-day retention and skips transient classes", (t) => {
+  const job = jobOf("record-failure");
+  assert.match(job, /^ {4}permissions: \{\}$/m);
+  const classify = stepIn("record-failure", "Classify failure");
+  const upload = stepIn("record-failure", "Upload failure checkpoint");
+  assert.match(upload, /upstream-apply-changelog-failed-\$\{\{ needs\.select-release\.outputs\.release \}\}\$\{\{ steps\.fail\.outputs\.suffix \}\}/);
+  assert.match(upload, /retention-days: 30/);
+  const run = classify.split(/^ {8}run: \|\n/m)[1].replace(/^ {10}/gm, "");
+  const dir = mkdtempSync(join(tmpdir(), "uac-fail-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const execClassify = (laneClass) => {
+    const out = join(dir, `out-${laneClass || "empty"}`);
+    writeFileSync(out, "");
+    execFileSync("bash", ["-e", "-c", run], {
+      env: { PATH: process.env.PATH, RELEASE: "2.1.341", LANE_CLASS: laneClass, GITHUB_RUN_ID: "42", RUNNER_TEMP: dir, GITHUB_OUTPUT: out },
+      encoding: "utf8",
+    });
+    return readFileSync(out, "utf8");
+  };
+  for (const transient of ["rate-limit", "overloaded", "credit-stop", "auth"]) {
+    assert.equal(execClassify(transient), "", transient);
+  }
+  assert.equal(execClassify("max-turns"), "record=true\nsuffix=-max-turns\n");
+  assert.equal(execClassify("timeout"), "record=true\nsuffix=\n");
 });

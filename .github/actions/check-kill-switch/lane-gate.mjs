@@ -5,8 +5,10 @@ export const RUNS_PAGE = 100;
 export const MAX_RUNS = 400;
 export const CALL_BUDGET = 1000;
 const DAY_MS = 86_400_000;
+const SHA40 = /^[0-9a-f]{40}$/;
 const OPEN_KINDS = ["issues", "all"];
 const KIND_NOUNS = { issues: "issue(s)", all: "issue(s) and pull request(s)" };
+const failedHeadArtifact = (lane, sha) => `${lane}-failed-${sha}`;
 
 const dayOf = (ms) => Math.floor(ms / DAY_MS);
 const isCount = (value) => Number.isSafeInteger(value) && value >= 0;
@@ -74,17 +76,48 @@ export async function lastRun(call, repository, { workflow, doneJob, perPage = R
   return null;
 }
 
-export function stopNotice(cause, lane, settings, { open, lastRun }) {
+async function hasFailedHead(call, repository, lane, sha) {
+  if (!call || !repository || !lane || !SHA40.test(sha ?? "")) return false;
+  const listing = await call("GET", `/repos/${repository}/actions/artifacts?per_page=100&name=${encodeURIComponent(failedHeadArtifact(lane, sha))}`);
+  return (listing?.artifacts ?? []).some(
+    (a) =>
+      !a?.expired &&
+      (!a.workflow_run || (a.workflow_run.head_branch === "main" && a.workflow_run.head_repository_id === a.workflow_run.repository_id)),
+  );
+}
+
+function notDueReason(lane, settings, lastRun, failedSha) {
+  if (failedSha) {
+    return `${lane} already failed on ${failedSha}; scheduled runs skip this head until main advances or manual workflow_dispatch overrides`;
+  }
+  if (lastRun) {
+    return `fewer than lanes.${lane}.every-days ${settings?.everyDays} day(s) passed since run ${lastRun.run}`;
+  }
+  return "the last run could not be read";
+}
+
+export function stopNotice(cause, lane, settings, { open, lastRun, failedSha = null }) {
   const why = {
     "lane-off": settings ? `lanes.${settings.offBlock ?? lane}.enabled is false` : `lanes.${lane} could not be read`,
     "at-cap": `${open ?? "an uncounted number of"} open \`${settings?.openLabel}\` ${KIND_NOUNS[settings?.openKind] ?? KIND_NOUNS.issues} reach lanes.${lane}.max-open ${settings?.maxOpen}`,
-    "not-due": lastRun ? `fewer than lanes.${lane}.every-days ${settings?.everyDays} day(s) passed since run ${lastRun.run}` : "the last run could not be read",
+    "not-due": notDueReason(lane, settings, lastRun, failedSha),
   }[cause];
   return `::notice title=lane-gate::${why}, so the lane stops (cause ${cause})`;
 }
 
-export async function laneGate({ settings, force, call, repository, workflow, doneJob, now, log = () => {} }) {
-  const state = { open: null, lastRun: null };
+async function checkFailedHead({ force, doneJob, failedHeadSha, workflow, call, repository, log }) {
+  if (force || !doneJob || !SHA40.test(failedHeadSha)) return null;
+  const lane = workflow.replace(/\.yml$/, "");
+  try {
+    return (await hasFailedHead(call, repository, lane, failedHeadSha)) ? failedHeadSha : null;
+  } catch (error) {
+    log(`::warning title=lane-gate::the failure checkpoint for ${lane} on ${failedHeadSha} was not read (${clean(String(error instanceof Error ? error.message : error).split("\n")[0])}); proceeding`);
+    return null;
+  }
+}
+
+export async function laneGate({ settings, force, call, repository, workflow, doneJob, now, log = () => {}, failedHeadSha = process.env.FAILED_HEAD_SHA ?? "" }) {
+  const state = { open: null, lastRun: null, failedSha: null };
   const stop = (cause) => ({ cause, ...state });
   if (settings.maxOpen !== null) {
     if (settings.maxOpen === 0) return stop("at-cap");
@@ -104,5 +137,12 @@ export async function laneGate({ settings, force, call, repository, workflow, do
       return stop("not-due");
     }
   }
-  return stop(decide({ ...settings, open: state.open, lastRun: state.lastRun, now, force }));
+  const cause = decide({ ...settings, open: state.open, lastRun: state.lastRun, now, force });
+  if (cause) return stop(cause);
+  const failedSha = await checkFailedHead({ force, doneJob, failedHeadSha, workflow, call, repository, log });
+  if (failedSha) {
+    state.failedSha = failedSha;
+    return stop("not-due");
+  }
+  return stop(null);
 }

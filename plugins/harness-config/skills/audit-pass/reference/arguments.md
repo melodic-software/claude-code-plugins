@@ -11,10 +11,10 @@ Parse `$ARGUMENTS`:
   directory, since a run launched from a subdirectory must key and scan identically to one launched from
   the root.
 
-  **Do not express this as a condition over `${CLAUDE_PROJECT_DIR}` "when set".** That placeholder is
-  substituted inline in skill content before this file reaches you, so the literal token is never
-  visible and the test is not yours to make. You would be deciding "is it set?" about a value that
-  has already been resolved. Work from what you can observe: the resolved path, or a command you run.
+  **Do not express this as a condition over `${CLAUDE_PROJECT_DIR}` "when set".** This file is read
+  at run time, so that token reaches you as literal text, never as the session's value (see Spoke
+  paths in [`../SKILL.md`](../SKILL.md#spoke-paths)), and "is it set?" is not a test you can make
+  from it. Work from what you can observe: the resolved path, or a command you run.
   The sibling `audit-prompting-postures` states this same rule where it derives its report path.
 
   **A `target` that resolves to another repository runs as `--repo <target>`**, through the

@@ -9,4 +9,4 @@ adopting skills:
 | `/<plugin>:<skill>` | How it adopts: direct emission, or the lossless mapping and the versioned document it maps from |
 
 A plugin that adopts by lossless mapping puts the mapping table in its file, as the
-[contract](../README.md#decoupling-and-adoption) describes. No plugin has adopted yet.
+[contract](../README.md#decoupling-and-adoption) describes.

@@ -14,7 +14,7 @@ skills cover it.
 | `/testing:fix-failing` | Failing-test diagnosis. Failure classification, root-cause analysis (never retry blindly), then the reproduce → isolate → fix → retest → regression loop. |
 | `/testing:audit` | Can't-fail test detection: a deterministic script runs thirteen rules across JS/TS, Python, C#, Bash, PowerShell and Go, from assertion-free bodies and self-identical (recomputed-expectation) assertions to unawaited assertions, conditional assertions and Playwright retry or `test.only` configs. `--check` fails on the first two (Bash-harness findings only with `--strict`); `--strict` adds mock-only oracles and the two Playwright config rules; the other eight only report. It reports with a coverage denominator and opt-in persists findings for a review fix pass. `--repo` and the other target forms of the shipped `reference/target-scope.md` scan several repositories, one scan each. |
 | `/testing:cleanup` | Clean up low-value tests in one folder. Given the repository root, it plans one batch per test project, ordered by finding count, skips live and operational projects unless you name one, and runs each batch on its own. Reads `/testing:audit` findings, its judge pass's FLAG verdicts and the tests you name as flaky; a fresh-context classifier picks quarantine, rewrite, delete, merge or keep per test. It rewrites by default and deletes or merges only with a stated no-contract reason and your yes on each item. `/mutation-testing:audit --record-mutants` records the mutants the tests kill before any edit, and `--replay-mutants` blocks the batch when a kill is lost. An attended run commits the batch once it is shown and every item has your answer, with no batch-level approval; an unattended run stops before the commit. Needs the `mutation-testing` plugin set up with a `test-command`; without one, or when the mutation run maps or kills nothing, it offers `--cannot-fail-only`, which deletes only tests that cannot fail, each cleared by a fresh-context skeptic and your yes. With `--repo` or another target form, it plans each repository in its own worktree and names the command that runs that repository's batches in a session opened there. |
-| `/testing:setup` | Configure the can't-fail checks: `check` prints the resolved testing config, the test-lint rules missing per language, an optional instruction line to paste, and the test globs the shipped `test-weaken` hook skips; `apply` writes `docs/conventions/testing.yaml` (or the config block of `docs/conventions/testing.md` when that file holds one). |
+| `/testing:setup` | Configure the can't-fail checks: `check` prints the resolved testing config, the test-lint rules missing per language, an optional instruction line to paste, and the test globs the `testing-hooks` plugin's `test-weaken` hook skips; `apply` writes `docs/conventions/testing.yaml` (or the config block of `docs/conventions/testing.md` when that file holds one). |
 | `testing:test-value` | Model-invoked guidance, loaded by the review and implementation agents and the `/testing:audit` judge pass: where each expected value must come from, when call-count and database checks are legitimate, and the can't-fail taxonomy keyed to `/testing:audit` rule ids. |
 
 The feature map `/testing:run-e2e` drives entry point by entry point is the app's control skill, which `/app-control:map` writes and keeps current. When the app-control plugin is installed and the app has a control skill, run-e2e hands launching, operating and capturing to `/app-control:drive` and judges what it recorded; otherwise it offers `/app-control:map create` or suggests installing app-control, and drives the app itself when the person declines or no one is present. testing does not depend on app-control.
@@ -50,11 +50,6 @@ The green agents inherit the model and pin no effort; the workflow passes both f
   smoke-test playbook, and diagnosis loops ship inside the plugin and are referenced
   via `${CLAUDE_PLUGIN_ROOT}`.
 
-## Requirements
-
-- **Node.js** on `PATH`. Every hook row launches through `node hooks/exec-bash.mjs`, which
-  finds Bash. A missing `node` is a hook launch error, not a skip notice.
-
 ## Install
 
 ```shell
@@ -66,23 +61,12 @@ The green agents inherit the model and pin no effort; the workflow passes both f
 
 Test structure and conventions come from your own project's `CLAUDE.md` and rules.
 
-`userConfig` options, prompted by Claude Code at enable time (all listed under Options reference
-below):
-
-- `test_guards_enabled` (default `false`) turns on the `test-weaken` hook (PreToolUse), which tells
-  Claude which tests, assertions or expected values an edit removes, skips or changes. Can't-fail
-  findings are report-only, so they come from `/testing:audit` on demand, not from a per-edit hook
-  ([check placement](../../docs/contracts/check-placement/README.md)).
-- `stdin_read_timeout` (default `2` seconds) bounds how long a hook waits on its input before it
-  fails open.
-
-In a session that loads a mod, don't rely on this plugin's `PreToolUse` hooks alone.
-
-- **Pointer**: when a mod is installed beside this plugin, read
-  [where settings hooks run in the order](https://code.claude.com/docs/en/plugins/mods/events#where-settings-hooks-run-in-the-order)
-  and
-  [precedence among rules, hooks, and mods](https://code.claude.com/docs/en/permissions#precedence-among-rules-hooks-and-mods)
-  live for how a mod can skip or override these hooks.
+This plugin ships no hooks. The `test-weaken` edit guard, which tells Claude which tests,
+assertions or expected values an edit removes, skips or changes, is the separate
+[`testing-hooks`](../testing-hooks/README.md) plugin, so it can stay on while these skills are off.
+If you turned `test_guards_enabled` on here, install `testing-hooks@melodic-software` and set the
+option there. Can't-fail findings are report-only, so they come from `/testing:audit` on demand,
+not from a per-edit hook ([check placement](../../docs/contracts/check-placement/README.md)).
 
 ### Judge pass
 
@@ -146,7 +130,8 @@ Config locations across all plugins: [config locations](reference/config-locatio
 
 `verification` (`off | light | standard | strict`, default `light`) and `verification_skills`
 (per-skill levels; an entry beats `verification`) set whether `/testing:cleanup`'s Cannot-fail-only mode
-dispatches its fresh-context skeptic: under `light` and `off` it dispatches none and deletes nothing.
+dispatches its fresh-context skeptic and whether `/testing:fix-failing` runs the `fix-until-green`
+final verifier: under `light` and `off` neither runs, and cleanup deletes nothing.
 Both keys
 are read from `docs/conventions/testing.yaml` on the default branch only, through
 `lib/read-verification.sh`; levels are in the marketplace's
@@ -174,7 +159,7 @@ catalog in `run-e2e/context/worst-case.md`: the project's own worst-case values,
 data formats, read as data. The action renders a target with that data, reverts what it injected
 (proven with `cmp` snapshots), and reports what breaks without editing component code.
 
-`/testing:audit` and the `test-weaken` hook read the testing config through the same cascade
+`/testing:audit` and the `testing-hooks` `test-weaken` hook read the testing config through the same cascade
 (the team layer, then `<home>/testing.local.yaml`): adapters to turn off or
 allow, path globs to exclude or include, extra adapter globs, consumer adapters, and a level per
 rule (`off`, `warn`, `error`). `/testing:setup` documents the keys and writes the team layer.
@@ -200,7 +185,7 @@ and `~/.claude/testing*` paths are not read.
 
 Reading the block costs the same as reading the file; the measured p50 and p95 are in the
 [latency probes](https://github.com/melodic-software/claude-code-plugins/blob/927a5305d238874ce006eaad6b3fa5c3cb07ebc1/docs/specs/tautological-tests/probes.md#team-layer-location-docs-block-or-claudetestingyaml-wsl2),
-and `plugins/testing/scripts/time-config.sh` reproduces them.
+and `plugins/testing/scripts/time-config.sh` reproduces the resolver timings.
 
 <!-- BEGIN GENERATED: plugin options. Edit plugin.json, then run scripts/sync-plugin-options-docs.py -->
 
@@ -211,7 +196,6 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
-| `test_guards_enabled` | boolean | `false` | Adds an advisory note when an edit removes tests or assertions, adds a skip or changes an expected value, and, only with rules test-weaken-block: error, denies an added skip or removed test block that adds no test-change: marker; it never asks, and is off by default. |
 | `e2e_driver` | string | `"auto"` | Who drives when /testing:run-e2e drives the app itself, not through /app-control:drive: auto (default) picks the repo's harness when a spec covers the flow, else run or playwright; harness, run, playwright, or chrome (attended only). docs/conventions/testing.yaml wins. |
 | `reuse_running_instance` | string | `"auto"` | When run-e2e drives the app itself, not through /app-control:drive: true, or auto (default) when attended, reuses an app that already answers. With a Workspace environment entry, false and unattended auto start their own instance; without, unattended auto reuses and false stops. testing.yaml wins. |
 | `browser_driver` | string | `"playwright-cli"` | The browser tool command (letters, digits, . _ -) a /testing:run-e2e playwright drive uses when run-e2e drives the app itself, not through /app-control:drive. Default playwright-cli. Missing from PATH, the run stops naming this setting; it never switches tools. testing.yaml wins. |
@@ -221,7 +205,6 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | `file_findings` | string | `"none"` | Whether a /testing:run-e2e map pass hands findings to /bugs:write: none (default) hands none; new hands each NEW finding at or above file_findings_floor. It never closes a GONE one. testing.yaml wins. |
 | `file_findings_floor` | string | `"high"` | The lowest severity a NEW finding needs to be handed to /bugs:write under file_findings: new: critical, high (default), medium or low. testing.yaml wins. |
 | `pixel_tolerance` | number, *min 0* | `0` | Differing pixels per image /testing:check-visual-parity accepts. It can only lower the repository's pixel_tolerance in docs/conventions/testing.yaml, never raise it. 0 by default. |
-| `stdin_read_timeout` | number, *min 1* | `2` | Idle bound on reading the hook payload from stdin: how long the pipe may go silent before the hook gives up and fails open |
 
 ### How to set these
 

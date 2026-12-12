@@ -1,4 +1,4 @@
-import type { Look } from './sky.ts'
+import type { Look } from './sky.js'
 
 /** One part of the scene. Every field is an SVG fragment string (style is CSS text, with no tags). */
 export type Part = {

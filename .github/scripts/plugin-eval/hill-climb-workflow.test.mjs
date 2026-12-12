@@ -212,6 +212,8 @@ test("the model step is read-only, on the evals key alone, and frames what it re
   assert.match(writePromptScript, /`docs\/contracts\/untrusted-content\/README\.md` "The framing contract"/);
   assert.ok(propose.indexOf("- name: Check the baseline") < propose.indexOf("- name: Propose the edit"));
   assert.match(step(propose, "Collect the proposal"), /check-permission-mode\.sh/);
+  assert.match(step(propose, "Collect the proposal"), /\.file == "none"/);
+  assert.match(writePromptScript, /return `none` as `file` and `old_string`/);
 });
 
 test("the scan job applies the edit with no secret and refuses it by the path rule and select-plugins.mjs", () => {
@@ -235,9 +237,16 @@ test("the verdict names the stopping gate, and only a win is kept, for 3 days", 
   const upload = step(verdict, "Upload the win");
   assert.match(upload, /retention-days: 3\n/);
   assert.match(upload, /if: \(steps\.decide\.outputs\.win == 'true'\) && steps\.scan-upload\.outputs\.clean == 'true'/);
-  for (const text of [main, leg]) {
-    for (const days of text.match(/retention-days: \d+/g)) {
-      assert.ok(["retention-days: 1", "retention-days: 3"].includes(days), days);
+  for (const [label, text] of [["main", main], ["leg", leg]]) {
+    const blocks = [...text.matchAll(/uses: actions\/upload-artifact@[^\n]*\n {8}with:\n((?: {10}.+\n)+)/g)];
+    for (const [, withBlock] of blocks) {
+      const name = /\n? {10}name: (.+)\n/.exec(withBlock)?.[1] ?? "";
+      const days = /\n? {10}(retention-days: \d+)\n/.exec(withBlock)?.[1] ?? "";
+      if (label === "leg" && name.startsWith("factory-otel-evals-")) {
+        assert.equal(days, "retention-days: 7", `${label} ${name}`);
+      } else {
+        assert.ok(["retention-days: 1", "retention-days: 3"].includes(days), `${label} ${name}: ${days}`);
+      }
     }
   }
 });

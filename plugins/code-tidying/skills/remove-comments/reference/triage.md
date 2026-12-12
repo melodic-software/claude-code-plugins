@@ -28,9 +28,9 @@ The comment adds nothing beyond the adjacent code, or is actively wrong.
   null`, `// NEW:`): its explanation belongs in the commit message
 
 Deletion is the complete treatment: no refactor needed, no information lost. This class overlaps
-`/code-tidying:remove-comments audit`'s five residue shapes (history narration, plan references,
-conversational antecedents, ticket back-references, origin notes); when that skill has already
-produced findings, its Tier 1 rows are class-A input here.
+the residue shapes of `/code-tidying:remove-comments audit`
+([../actions/audit.md](../actions/audit.md#residue-shapes-and-treatments)); when that audit has already produced findings, its
+Tier 1 rows are class-A input here.
 
 **Carve-out for issue references.** A comment is class A on the ticket-back-reference shape only
 when the reference is its **whole content**. An issue reference that is a citation inside a
@@ -83,8 +83,8 @@ A comment survives only if **all three** hold:
 3. **Within the line budget.** The exempt-surface list in [safety.md](safety.md) is checked
    **before** the budget, and it wins outright: an exempt comment is never measured against
    `class_c_max_lines` and is never rewritten to fit it, at any length. Only a comment that has
-   cleared the exempt check is held to `class_c_max_lines` (default 2, from the
-   plugin's user config). Over budget, the treatment is Henney's second verb, *rewritten*: keep
+   cleared the exempt check is held to `class_c_max_lines` (default 2, resolved per
+   [Settings](../SKILL.md#settings)). Over budget, the treatment is Henney's second verb, *rewritten*: keep
    the durable constraint in one or two lines, stage the narrative for the commit message
    ([safety.md](safety.md)), delete the rest. A genuinely load-bearing multi-line contract (a regex
    explanation, a concurrency invariant, a rejected-alternative record paired with a regression

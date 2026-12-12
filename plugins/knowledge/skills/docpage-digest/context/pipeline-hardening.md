@@ -96,7 +96,7 @@ gates the evidence is `scripts/test_check_fences_exact.py`,
 `scripts/test_check_html_rows.py` (empty input, zero-parse, indented fence,
 stripped trailing space, blockquote/inline substitutes, fabricated
 quote/snippet). A newly written gate is not a required artifact until that
-suite is green. The ordering is the one `SKILL.md` already states.
+suite is green. The ordering is the one [dual-verification.md](dual-verification.md) states.
 
 ## Freeze / pin
 
@@ -139,8 +139,8 @@ appeared. Wait for the arm to return.
 
 ## Subagent-death / usage-limit ladder
 
-Dominant failure mode of the cloud-fleet run, ahead of any content defect
-(lost agents, killed completion reports, mid-audit kills). The
+Agent loss (dead agents, killed completion reports, mid-audit kills) is this
+pipeline's most common failure, ahead of any content defect. The
 degraded-verifier rule in [dual-verification.md](dual-verification.md) covers a
 *missing* cross-vendor arm, not a session that cannot spawn. This is the one
 copy of the ladder; every other file points here.

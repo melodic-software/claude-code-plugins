@@ -1,5 +1,31 @@
 # Changelog for the PR pipeline convention
 
+## [17.0.4] - 2026-12-08
+
+### Removed
+
+- The `merge.eval-split-release` key: no code reads it since the pr-merge release step was retired. An eval hold is lifted by the person who added it.
+
+## [17.0.3] - 2026-12-08
+
+### Removed
+
+- `pr-run-activity.md` is deleted: it documented the retired `pr-run-activity-read.yml` and `pr-run-activity-write.yml`. The live contracts moved beside their code: the lane token broker, its callers and the revoke step to the `request-lane-token` README, and the runner isolation steps to a new `setup-runner-isolation` README. ADR and changelog links to retired sections now point at the last commit that had the file.
+- `request-lane-token` drops `mode: check` and the `issue-number`, `dispatcher-run-id`, `expected-upstream-head` and `pushed-commit` inputs: no workflow here passes them, and the broker no longer serves those callers.
+- The scan-carrier key holder rule moves to the `open-lane-output` README.
+
+## [17.0.2] - 2026-12-08
+
+### Fixed
+
+- The pr-run-activity docs no longer say `scripts/check-read-caller-keys.sh` enforces the read-caller key rule; the script is gone, so `scripts/check-app-key-references.sh` enforces the key-name clause and review the rest.
+
+## [17.0.1] - 2026-12-08
+
+### Changed
+
+- The Claude Code CLI releases section drops the `collect-base-activity` pointer, and Activities names `ci-workflows` `slices/pr-pipeline` first, with `pr-run-activity.md` linked as the retired local activity runners.
+
 ## [17.0.0] - 2026-12-04
 
 ### Changed
@@ -3502,7 +3528,7 @@
 
 ### Security
 
-- The write runner's skill step sets `GH_TOKEN` and `GITHUB_TOKEN` to empty in its settings' `env`, so no Bash process holds the effect-scoped App token in its `/proc/<pid>/environ`, the sandbox's pid 1 and the Bash shell above a `verify-scripts` wrapper included. claude-code-action's MCP servers, commit signing among them, still get the token from their own config `env`. Under run-claude-cli, code a listed script runs can still read the job's read-only token from an ancestor ([pr-run-activity.md](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/pr-pipeline/pr-run-activity.md#skill-activities)).
+- The write runner's skill step sets `GH_TOKEN` and `GITHUB_TOKEN` to empty in its settings' `env`, so no Bash process holds the effect-scoped App token in its `/proc/<pid>/environ`, the sandbox's pid 1 and the Bash shell above a `verify-scripts` wrapper included. claude-code-action's MCP servers, commit signing among them, still get the token from their own config `env`. Under run-claude-cli, code a listed script runs can still read the job's read-only token from an ancestor ([pr-run-activity.md](https://github.com/melodic-software/claude-code-plugins/blob/e2cc5dacdc81aab3bd786992a91aaab9140bb78b/docs/conventions/pr-pipeline/pr-run-activity.md#skill-activities)).
 
 ## [8.18.2] - 2026-10-31
 
@@ -4766,7 +4792,7 @@
 
 ### Security
 
-- The schema refuses `scripts/run-test-file.sh` and skill-quality's `check-skill.sh`, the `verify-scripts` that run checkout code, on a skill whose effect is not `read`, since that skill runs in `pr-run-activity-write.yml`'s run job, which holds the lane token and `id-token: write`. A read skill with `applied-by.patch` still lists them; it runs in the read runner, whose run job holds neither. On such a skill, `checks` and `self-checks` may not name a script that runs the checkout's test files (`affected-tests.sh`, `run-outside-node-suites.sh`, `selection-audit.sh`, `check-guardrails-ps-differential.sh`, `run-test-file.sh`); `check-affected.sh --tests` stays allowed, since from the base copy it skips the branch's tests. The write runner no longer installs Python and pytest for the test-file runner ([pr-run-activity.md](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/pr-pipeline/pr-run-activity.md#skill-activities)).
+- The schema refuses `scripts/run-test-file.sh` and skill-quality's `check-skill.sh`, the `verify-scripts` that run checkout code, on a skill whose effect is not `read`, since that skill runs in `pr-run-activity-write.yml`'s run job, which holds the lane token and `id-token: write`. A read skill with `applied-by.patch` still lists them; it runs in the read runner, whose run job holds neither. On such a skill, `checks` and `self-checks` may not name a script that runs the checkout's test files (`affected-tests.sh`, `run-outside-node-suites.sh`, `selection-audit.sh`, `check-guardrails-ps-differential.sh`, `run-test-file.sh`); `check-affected.sh --tests` stays allowed, since from the base copy it skips the branch's tests. The write runner no longer installs Python and pytest for the test-file runner ([pr-run-activity.md](https://github.com/melodic-software/claude-code-plugins/blob/e2cc5dacdc81aab3bd786992a91aaab9140bb78b/docs/conventions/pr-pipeline/pr-run-activity.md#skill-activities)).
 
 ## [5.17.0] - 2026-10-27
 
@@ -5066,7 +5092,7 @@
 
 ### Fixed
 
-- fix-ci no longer hands a pull request to a person (`ci-fix-escalated`) in the same run that pushed its fix: a written patch now pushes with no escalation, whatever the model escalated beside it, and the new head's own CI decides. A red new head gets its own fix-ci run, which escalates what it cannot fix, and `loop.fix-ci-rounds` still ends the rounds with `ci-fix-round-cap` ([pr-run-activity.md](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/pr-pipeline/pr-run-activity.md#prepare-apply-patch)).
+- fix-ci no longer hands a pull request to a person (`ci-fix-escalated`) in the same run that pushed its fix: a written patch now pushes with no escalation, whatever the model escalated beside it, and the new head's own CI decides. A red new head gets its own fix-ci run, which escalates what it cannot fix, and `loop.fix-ci-rounds` still ends the rounds with `ci-fix-round-cap` ([pr-run-activity.md](https://github.com/melodic-software/claude-code-plugins/blob/e2cc5dacdc81aab3bd786992a91aaab9140bb78b/docs/conventions/pr-pipeline/pr-run-activity.md#prepare-apply-patch)).
 
 - The issue lane's blocker gate counts the same closes admission does: a size-split parent the lanes App closed once a listed human or a merge closed every sub-issue no longer blocks a run admission already let through (`.github/scripts/work-resolve-issue/check-blockers.mjs`, now on `admit.mjs` `closedByTrusted`).
 
@@ -5128,7 +5154,7 @@
 
 ### Security
 
-- collect-base-activity makes the base marketplace copy read-only (`chmod -R a-w`) once it is staged, and a write skill's `--disallowedTools` carries `Edit(/$RUNNER_TEMP/base-marketplace/**)`, so neither the skill's file tools nor a process it starts can rewrite the plugin hooks and scripts that load in place from that copy ([pr-run-activity.md](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/pr-pipeline/pr-run-activity.md)).
+- collect-base-activity makes the base marketplace copy read-only (`chmod -R a-w`) once it is staged, and a write skill's `--disallowedTools` carries `Edit(/$RUNNER_TEMP/base-marketplace/**)`, so neither the skill's file tools nor a process it starts can rewrite the plugin hooks and scripts that load in place from that copy ([pr-run-activity.md](https://github.com/melodic-software/claude-code-plugins/blob/e2cc5dacdc81aab3bd786992a91aaab9140bb78b/docs/conventions/pr-pipeline/pr-run-activity.md)).
 
 ## [5.8.1] - 2026-10-25
 
@@ -5164,13 +5190,13 @@
 - Past the address-feedback round bound (`loop.review-rounds` plus the one fresh fixer round), a pull request whose open findings all come from the code review lane no longer skips `cost-gated` and waits with no label. It escalates `feedback-not-converging` with the human-gated label and a comment that names each open review thread and gives its own resume steps: resolve the open threads, or reply on one with a write-access fix request and dispatch the lane, since removing the label alone would stop again on the same head. No sweep, schedule or dispatch starts another automatic round; a write-access fix request still gets its own round, and a security or intent finding or a pull request a person gated still escalates `feedback-round-cap` (`.github/scripts/pr-unblock/address-feedback.mjs`, `.github/scripts/pr-unblock/report-escalation.sh`).
 - The address-feedback round marker reads `round <N> of max <M>`, M being the cap plus the fresh fixer's round, and a round-cap escalation's neutral `address-feedback` and `publish-feedback` checks add the same line to their summary through `report-check-run`'s new `not-run-detail` input, which shows only that line.
 
-- `work-resolve-issue`'s `resolve-issue` runs on ci-workflows' `run-claude-cli` instead of claude-code-action, on `ISSUE_LANE_CLAUDE_API_KEY` first, in `dontAsk` with an explicit allow list. When that call hands off (an empty key, a credit stop, or a 401 or 402), a new `resolve-issue-handoff` job reads so from the run's job conclusions through the shared `handoff-evidence.sh` and `resolve-issue-subscription` runs the activity again on `ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN`; every later job takes the call that ran. See [Issue mode](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/pr-pipeline/pr-run-activity.md#issue-mode).
-- On the launcher, an issue lane's check and verify-script wrappers are staged under `.lane/` (read-only, denied to the file tools), `issue.json` goes to the writable `.lane/scratch`, and its skill reads git only through a staged `git-read` wrapper that runs `git status`, `diff`, `log` and `show` and refuses options that write a file or read one outside the checkout. See [Two calls on one credential each](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/pr-pipeline/pr-run-activity.md#two-calls-on-one-credential-each).
+- `work-resolve-issue`'s `resolve-issue` runs on ci-workflows' `run-claude-cli` instead of claude-code-action, on `ISSUE_LANE_CLAUDE_API_KEY` first, in `dontAsk` with an explicit allow list. When that call hands off (an empty key, a credit stop, or a 401 or 402), a new `resolve-issue-handoff` job reads so from the run's job conclusions through the shared `handoff-evidence.sh` and `resolve-issue-subscription` runs the activity again on `ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN`; every later job takes the call that ran. See [Issue mode](https://github.com/melodic-software/claude-code-plugins/blob/e2cc5dacdc81aab3bd786992a91aaab9140bb78b/docs/conventions/pr-pipeline/pr-run-activity.md#issue-mode).
+- On the launcher, an issue lane's check and verify-script wrappers are staged under `.lane/` (read-only, denied to the file tools), `issue.json` goes to the writable `.lane/scratch`, and its skill reads git only through a staged `git-read` wrapper that runs `git status`, `diff`, `log` and `show` and refuses options that write a file or read one outside the checkout. See [Two calls on one credential each](https://github.com/melodic-software/claude-code-plugins/blob/e2cc5dacdc81aab3bd786992a91aaab9140bb78b/docs/conventions/pr-pipeline/pr-run-activity.md#two-calls-on-one-credential-each).
 - The read runner's launcher step and leg timeouts now derive from the run job's `timeout-minutes` (10 and 15 minutes under it); the issue sizes' timeouts grow by 15 minutes (small 65, medium 115, 40 without dimensions) so each leg keeps the time its turn budget was set for, and a first call hands off on `run-claude-cli`'s `handoff` output, which adds a 401 or 402 to the credit stop, in PR mode too.
 - `resolve-issue` routes to the `code-fix` model profile, since the launcher needs a model alias; the reuse summary pass also runs on the launcher.
 - A run the launcher stopped at its leg timeout (class `timeout`) with no outcome of its own is now a turn-cap stop: it keeps `agent-ready`, work-unblock restarts it within `limits.turn-cap-restarts`, and the next run resumes its branch, instead of handing back as `stopped`.
 
-- An issue run of the read runner (`work-resolve-issue`'s `resolve-issue`) now hands its reply, run fields, patch and outcome files to the scan job only sealed to the scan-carrier key, as a PR-mode run does. The scan job opens them, scans them for credentials, and is the only job that uploads them; the run job uploads nothing and shows no model text in its step summary. See [The scan job](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/pr-pipeline/pr-run-activity.md#the-scan-job).
+- An issue run of the read runner (`work-resolve-issue`'s `resolve-issue`) now hands its reply, run fields, patch and outcome files to the scan job only sealed to the scan-carrier key, as a PR-mode run does. The scan job opens them, scans them for credentials, and is the only job that uploads them; the run job uploads nothing and shows no model text in its step summary. See [The scan job](https://github.com/melodic-software/claude-code-plugins/blob/e2cc5dacdc81aab3bd786992a91aaab9140bb78b/docs/conventions/pr-pipeline/pr-run-activity.md#the-scan-job).
 - The read runner's patch outputs now come from the scan job alone. Its issue outputs (`scan-issue-run-started`, `scan-reuse-branch`, `scan-resume-branch`, `scan-resume-tip`, `scan-base-sha`) come from a new `issue-fields` job, which runs whatever the run job's result, holds each run job field to its closed set and combinations, and re-derives any branch claim with the default-tip earlier-work check. `work-resolve-issue.yml` reads only these, and the reuse summary job takes its code from the default branch tip. The run-job-sourced `issue-run-started`, `reuse-branch`, `resume-branch`, `resume-tip` and `base-sha` outputs are removed.
 - The skill's `work-outcome.json` is cut at 48 KiB, down from 64 KiB, so every sealed payload at its cap still fits the five chunks a job's outputs hold.
 
@@ -5283,7 +5309,7 @@
 
 - A review-dependency `merge` verdict on a Dependabot pull request that changes a workflow or action file no longer waits for a person, and the `dependency-workflow-held` escalation reason is retired. The verdict job instead posts the merge marker only when that change is a full-SHA pin swap: every changed line in those files a `uses:` line that keeps its indent and action path, with both refs full 40-hex SHAs, so only the SHA and the trailing comment differ. Anything else (a tag ref, a path change, a new step, a `run:` change, an added or removed line, an added or deleted file) escalates the new `dependency-workflow-unpinned`. A lane fix still never lands under `.github/`.
 
-- An issue run of the read runner (`work-resolve-issue`'s `resolve-issue`) now hands its reply, run fields, patch and outcome files to the scan job only sealed to the scan-carrier key, as a PR-mode run does. The scan job opens them, scans them for credentials, and is the only job that uploads them; the run job uploads nothing, and its step summary shows no model text but a gate skill's verdict. See [The scan job](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/pr-pipeline/pr-run-activity.md#the-scan-job).
+- An issue run of the read runner (`work-resolve-issue`'s `resolve-issue`) now hands its reply, run fields, patch and outcome files to the scan job only sealed to the scan-carrier key, as a PR-mode run does. The scan job opens them, scans them for credentials, and is the only job that uploads them; the run job uploads nothing, and its step summary shows no model text but a gate skill's verdict. See [The scan job](https://github.com/melodic-software/claude-code-plugins/blob/e2cc5dacdc81aab3bd786992a91aaab9140bb78b/docs/conventions/pr-pipeline/pr-run-activity.md#the-scan-job).
 - The read runner's patch outputs now come from the scan job alone. Its issue outputs (`scan-issue-run-started`, `scan-reuse-branch`, `scan-resume-branch`, `scan-resume-tip`, `scan-base-sha`) come from a new `issue-fields` job, which runs whatever the run job's result, holds each run job field to its closed set and combinations, and re-derives any branch claim with the default-tip earlier-work check. `work-resolve-issue.yml` reads only these, and the reuse summary job takes its code from the default branch tip. The run-job-sourced `issue-run-started`, `reuse-branch`, `resume-branch`, `resume-tip` and `base-sha` outputs are removed.
 - The skill's `work-outcome.json` is cut at 48 KiB, down from 64 KiB, so every sealed payload at its cap still fits the five chunks a job's outputs hold.
 
@@ -5966,7 +5992,7 @@
   subcommands that read config or reach a remote, absolute and parent paths, quotes, and the flags
   or paths that read a file outside the index (including `blame` and `grep`) or run a diff or
   text-conversion program
-  ([pr-run-activity.md](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/pr-pipeline/pr-run-activity.md)).
+  ([pr-run-activity.md](https://github.com/melodic-software/claude-code-plugins/blob/e2cc5dacdc81aab3bd786992a91aaab9140bb78b/docs/conventions/pr-pipeline/pr-run-activity.md)).
 
 - check-wip-cap treats a GitHub search answer with `incomplete_results: true` as unknown, not as a failed read: new admissions pause whether or not `pause-from` is set or reached, with `admission_basis` and `admission_reason` `search-incomplete` and a `check-wip-cap` warning, so work-unblock defers newly unblocked issues instead of admitting without limit on a false empty. A read that fails without that answer still fails open, the queued cap still pauses only past `pause-from`, and no run pause changes.
 - check-wip-cap's over-cap warning names why the lane keeps running (the base config could not be read, `pause-from` is not set, or `pause-from` not reached), and work-unblock's deferral log names its reason instead of always citing the queued cap.
@@ -6076,11 +6102,11 @@
   Claude secret: `fix-docs` passes only `AUTOMATIONS_CLAUDE_API_KEY`, and `fix-docs-subscription`
   passes only `AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN` and runs only after a credit stop or with the
   key empty. Every fix-docs job trusts the default branch tip
-  ([pr-run-activity.md, Two calls on one credential each](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/pr-pipeline/pr-run-activity.md#two-calls-on-one-credential-each)).
+  ([pr-run-activity.md, Two calls on one credential each](https://github.com/melodic-software/claude-code-plugins/blob/e2cc5dacdc81aab3bd786992a91aaab9140bb78b/docs/conventions/pr-pipeline/pr-run-activity.md#two-calls-on-one-credential-each)).
 - fix-docs's change leaves as a patch that the `apply-docs-patch` job pushes as one commit, only
   when a patch was written. A refused patch posts the `pr-unblock / apply-patch` check neutral and
   labels nothing
-  ([pr-run-activity.md, prepare: apply-patch](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/pr-pipeline/pr-run-activity.md#prepare-apply-patch)).
+  ([pr-run-activity.md, prepare: apply-patch](https://github.com/melodic-software/claude-code-plugins/blob/e2cc5dacdc81aab3bd786992a91aaab9140bb78b/docs/conventions/pr-pipeline/pr-run-activity.md#prepare-apply-patch)).
 - The `default` row of
   [`patch-rules.json`](https://github.com/melodic-software/claude-code-plugins/blob/main/.github/actions/resolve-config/patch-rules.json)
   refuses every agent instruction path, caps a patch at 300 files and takes a moved head with
@@ -6162,7 +6188,7 @@
   or `id-token`. Its uncommitted change leaves as a patch, collected also after a turn cap or a
   usage limit so a resumed run continues it. The earlier-work check, the issue file, the reuse
   path and the reuse summary pass move to the read runner with it
-  ([pr-run-activity.md, Issue mode](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/pr-pipeline/pr-run-activity.md#issue-mode)).
+  ([pr-run-activity.md, Issue mode](https://github.com/melodic-software/claude-code-plugins/blob/e2cc5dacdc81aab3bd786992a91aaab9140bb78b/docs/conventions/pr-pipeline/pr-run-activity.md#issue-mode)).
 - work-resolve-issue.yml checks the labeler in an `admit` job, with a read-only token and no
   secret, before any job that gets the lane's Claude credential: an unlisted account's
   `agent-ready` starts no credentialed job.
@@ -6203,7 +6229,7 @@
   stop or its key is empty. A call that hands off uploads nothing, records no lane outcome and
   posts no check; the fallback call's lane record names why it ran. Both calls queue in the
   per-PR write group
-  ([pr-run-activity.md, Two calls on one credential each](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/pr-pipeline/pr-run-activity.md#two-calls-on-one-credential-each)).
+  ([pr-run-activity.md, Two calls on one credential each](https://github.com/melodic-software/claude-code-plugins/blob/e2cc5dacdc81aab3bd786992a91aaab9140bb78b/docs/conventions/pr-pipeline/pr-run-activity.md#two-calls-on-one-credential-each)).
 - The read runner stages a PR-mode skill's plugin, CI context, scratch directory and prompt
   under `.lane/` in the checkout, which `--restricted` can read, and leaves `.lane/` out of the
   patch. A head that already holds `.lane` fails red. A staged plugin with no `.mcp.json` gets
@@ -6230,7 +6256,7 @@
   secret shares the name. It fails closed on a withheld, oversize, mismatched or
   unopenable output, scans against a fresh checkout of the gated head, and is the only job that
   uploads the reply, patch and verdict
-  ([pr-run-activity.md, The scan job](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/pr-pipeline/pr-run-activity.md#the-scan-job)).
+  ([pr-run-activity.md, The scan job](https://github.com/melodic-software/claude-code-plugins/blob/e2cc5dacdc81aab3bd786992a91aaab9140bb78b/docs/conventions/pr-pipeline/pr-run-activity.md#the-scan-job)).
 - The read runner's dirty-tree check runs through `collect-patch.sh` and prints no path, and a
   PR-mode run removes the workspace's `.git` and `.base/.git` after the collector, so no git
   config the model planted runs after its legs.
@@ -6288,7 +6314,7 @@
   an issue that is held, has an open lane PR or a lane run in flight,
   or had `agent-ready` added since the reopen.
 
-- An `agent-ready` issue the issue lane skips on its dimensions (`split-required`, `research-first`, `probe-first`, `not-assessed`) no longer ends the run green and silent: work-resolve-issue.yml's `report-skip` job runs `report-outcome` with the new `dimension-skip` input, which labels the issue `needs-human`, removes `agent-ready`, and comments the next step (`/work-items:decompose`, research, a probe, or setting the fields) with no model run. A later run still resumes the branch an earlier turn-cap or stopped run left ([pr-run-activity.md, Issue mode](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/pr-pipeline/pr-run-activity.md#issue-mode)).
+- An `agent-ready` issue the issue lane skips on its dimensions (`split-required`, `research-first`, `probe-first`, `not-assessed`) no longer ends the run green and silent: work-resolve-issue.yml's `report-skip` job runs `report-outcome` with the new `dimension-skip` input, which labels the issue `needs-human`, removes `agent-ready`, and comments the next step (`/work-items:decompose`, research, a probe, or setting the fields) with no model run. A later run still resumes the branch an earlier turn-cap or stopped run left ([pr-run-activity.md, Issue mode](https://github.com/melodic-software/claude-code-plugins/blob/e2cc5dacdc81aab3bd786992a91aaab9140bb78b/docs/conventions/pr-pipeline/pr-run-activity.md#issue-mode)).
 
 - A red full run pr-merge.yml starts after a merge now reaches post-merge-demotion-alert.yml, so its
   record, fix issues and red-main report follow the merge instead of waiting for the next scheduled
@@ -6415,7 +6441,7 @@
 
 ### Fixed
 
-- The review-threads round records the SHA-256 of the thread file before the model runs, and the branch move and the reply collection read the file only when it still matches; otherwise the PR branch is not moved and no replies are collected ([pr-run-activity.md](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/pr-pipeline/pr-run-activity.md)).
+- The review-threads round records the SHA-256 of the thread file before the model runs, and the branch move and the reply collection read the file only when it still matches; otherwise the PR branch is not moved and no replies are collected ([pr-run-activity.md](https://github.com/melodic-software/claude-code-plugins/blob/e2cc5dacdc81aab3bd786992a91aaab9140bb78b/docs/conventions/pr-pipeline/pr-run-activity.md)).
 
 - pr-merge's `gate-check` job writes a `pr-merge / gate` check only at a candidate's current pull request head: its read also fetches each pull request's head, and a row whose head differs, or whose pull request the read reports `NOT_FOUND`, is skipped with a logged reason instead of taking its commit from the summary artifact alone. A missing pull request skips only its own row; any other GraphQL error still leaves the read's candidates unwritten. The job gains `pull-requests: read` for that read.
 
@@ -6425,7 +6451,7 @@
 
 ### Changed
 
-- Write lanes deny the shell commands that can print a file or the environment (`echo`, `printf`, `cat`, `head`, `tail`, `grep`, `find`, `env`, `printenv`, `strings`, `od`, `xxd`, `diff`, `sed`, `awk`, `sort`, `cut`, `tr`, `base64`, `nl`, `tac`, `rev`, `uniq`, `fold`, `column`, `jq`, `xargs`, `more`, `less`) and `Read` of `/proc`; the skill reads files with `Read`, `Grep` and `Glob`. `resolve-issue` fetches only the Claude Code, Claude platform, GitHub, Node.js and Python docs hosts, and no longer runs `scripts/run-test-file.sh` or `check-skill.sh`; the pull request's CI runs the tests ([pr-run-activity.md](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/pr-pipeline/pr-run-activity.md)).
+- Write lanes deny the shell commands that can print a file or the environment (`echo`, `printf`, `cat`, `head`, `tail`, `grep`, `find`, `env`, `printenv`, `strings`, `od`, `xxd`, `diff`, `sed`, `awk`, `sort`, `cut`, `tr`, `base64`, `nl`, `tac`, `rev`, `uniq`, `fold`, `column`, `jq`, `xargs`, `more`, `less`) and `Read` of `/proc`; the skill reads files with `Read`, `Grep` and `Glob`. `resolve-issue` fetches only the Claude Code, Claude platform, GitHub, Node.js and Python docs hosts, and no longer runs `scripts/run-test-file.sh` or `check-skill.sh`; the pull request's CI runs the tests ([pr-run-activity.md](https://github.com/melodic-software/claude-code-plugins/blob/e2cc5dacdc81aab3bd786992a91aaab9140bb78b/docs/conventions/pr-pipeline/pr-run-activity.md)).
 
 ## [2.19.1] - 2026-10-20
 
@@ -6570,7 +6596,7 @@
   (`api_error_status` 400 with "regain access on `<date>`", or 401) leaves a `funding` marker, keeps
   `agent-ready`, counts toward `limits.limit-stops-per-issue` (not `turn-cap-restarts`), and work-unblock restarts it after
   the date; `lane.json` gains `failed`, `api-error-status` and `error-text`
-  ([README, Models](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/pr-pipeline/README.md#models); [pr-run-activity.md, Issue mode](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/pr-pipeline/pr-run-activity.md#issue-mode)).
+  ([README, Models](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/pr-pipeline/README.md#models); [pr-run-activity.md, Issue mode](https://github.com/melodic-software/claude-code-plugins/blob/e2cc5dacdc81aab3bd786992a91aaab9140bb78b/docs/conventions/pr-pipeline/pr-run-activity.md#issue-mode)).
   `version` stays 2.
 
 - `resolve-config` outputs `model` and `effort` for run-claude-cli callers: `model` is empty for a
@@ -6716,7 +6742,7 @@
   marker or model check-run completion) runs one more round, on the requested threads only; other
   kept threads wait, and without such a request the PR still escalates `feedback-round-cap`. A
   round with no readable time grants none
-  ([pr-run-activity.md](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/pr-pipeline/pr-run-activity.md)).
+  ([pr-run-activity.md](https://github.com/melodic-software/claude-code-plugins/blob/e2cc5dacdc81aab3bd786992a91aaab9140bb78b/docs/conventions/pr-pipeline/pr-run-activity.md)).
 
 - `pr-merge` now keeps a lanes-App `needs-human` label only when a person commented, reviewed, or
   left a review or commit comment since it went on. A comment or review by a bot account (an AI
@@ -6747,7 +6773,7 @@
   the default branch with the gated head lists the named file, the run job ends green with no token,
   its summary names the reason and file, and the check is neutral with the new skip reason
   `workflow-modified`
-  ([pr-run-activity.md](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/pr-pipeline/pr-run-activity.md#a-workflow-file-the-pr-changes)).
+  ([pr-run-activity.md](https://github.com/melodic-software/claude-code-plugins/blob/e2cc5dacdc81aab3bd786992a91aaab9140bb78b/docs/conventions/pr-pipeline/pr-run-activity.md#a-workflow-file-the-pr-changes)).
   Every other denial, and a refusal of a file the PR does not change, stays red. `version` stays 2.
 
 - `pr-run-activity-read.yml` takes the write file's `trusted-base` input and passes it to
@@ -6849,7 +6875,7 @@ base job's `ci-context-<attempt>` artifact, checks its SHA-256 and head, and giv
 file plus Bash, Edit and Write; it takes `ci-context-attempt` and `ci-context-sha256` and gains a
 `reply-attempt` output. `pr-run-activity-write.yml` performs `apply-patch` with the new
 `patch-state`, `patch-sha256`, `patch-attempt`, `patch-head-sha`, `patch-activity` and
-`reply-attempt` inputs ([pr-run-activity.md](pr-run-activity.md#prepare-apply-patch)). The
+`reply-attempt` inputs ([pr-run-activity.md](https://github.com/melodic-software/claude-code-plugins/blob/e2cc5dacdc81aab3bd786992a91aaab9140bb78b/docs/conventions/pr-pipeline/pr-run-activity.md#prepare-apply-patch)). The
 pr-unblock lane adds `fix-ci` and `apply-ci-fix`, which refuses the whole patch on a change to
 `.github/**` or an agent instruction path (`CLAUDE.md`, `AGENTS.md`, `.claude/` or `.claude-plugin/`, a
 plugin's `hooks/`, `.mcp.json`, `.gitmodules`, `CODEOWNERS`), and `report-escalation` takes six `ci-fix-*`
@@ -6863,7 +6889,7 @@ run that leaves the tree changed. `patch` instead uploads what the activity chan
 gated head as the artifact `patch-<lane>-<activity>-<run attempt>` (one `patch.diff`) and sets the
 new `patch-state`, `patch-sha256` and `patch-attempt` outputs, beside a new `head-sha` output. An
 empty change is `patch-state` `empty` and a success check titled `Passed: no changes`
-([pr-run-activity.md](pr-run-activity.md#patch-output-mode)). `version` stays 2.
+([pr-run-activity.md](https://github.com/melodic-software/claude-code-plugins/blob/e2cc5dacdc81aab3bd786992a91aaab9140bb78b/docs/conventions/pr-pipeline/pr-run-activity.md#patch-output-mode)). `version` stays 2.
 
 ## 2.12.5 - 2026-10-18
 
@@ -6901,7 +6927,7 @@ permission asks for the fix: a line of their reply after the lane's escalation s
 `PR-fix lane: please fix this finding`, in any case, outside a fenced block. Without one the
 dispatcher starts nothing and the select step skips `awaiting-human`, so the pull request stays
 held; with one the write runner lifts only the human-gated hold for that run
-([pr-run-activity.md](pr-run-activity.md#prepare-review-threads)). Its `labels-absent` is
+([pr-run-activity.md](https://github.com/melodic-software/claude-code-plugins/blob/e2cc5dacdc81aab3bd786992a91aaab9140bb78b/docs/conventions/pr-pipeline/pr-run-activity.md#prepare-review-threads)). Its `labels-absent` is
 `[do-not-merge]`, `do-not-merge` still stops it, every other activity still waits on
 `needs-human`, and `pr-merge` still refuses a `needs-human` pull request. `version` stays 2.
 
@@ -6913,7 +6939,7 @@ result report success, so `pipeline/resolve-issue` posts `success` and report-ou
 any finished run. The run job reads this from the execution file's last result message (subtype
 `success`, `is_error` false, `num_turns` over the cap); any other failure, or a missing or
 unreadable execution file, still fails
-([pr-run-activity.md](pr-run-activity.md#the-run-job)). `version` stays 2.
+([pr-run-activity.md](https://github.com/melodic-software/claude-code-plugins/blob/e2cc5dacdc81aab3bd786992a91aaab9140bb78b/docs/conventions/pr-pipeline/pr-run-activity.md#the-run-job)). `version` stays 2.
 
 ## 2.12.0 - 2026-10-18
 
@@ -6944,7 +6970,7 @@ A `resolve-issue` run that waited in its slot while a change to `work-resolve-is
 `pr-run-activity-write.yml` merged fails red `workflow-stale` before the token request, by the
 broker's own blob comparison against main, instead of spending a mint the broker refuses as
 `workflow-modified`. It leaves no outcome marker, so work-unblock's hourly sweep re-fires the issue
-on main's files ([pr-run-activity.md](pr-run-activity.md#issue-mode)). `version` stays 2.
+on main's files ([pr-run-activity.md](https://github.com/melodic-software/claude-code-plugins/blob/e2cc5dacdc81aab3bd786992a91aaab9140bb78b/docs/conventions/pr-pipeline/pr-run-activity.md#issue-mode)). `version` stays 2.
 
 ## 2.11.6 - 2026-10-18
 
@@ -6970,7 +6996,7 @@ A write skill that commits through `commit_files` also gets `Bash(chmod +x *)`, 
 instruction says to run `chmod +x` on every new or changed file that starts with `#!` or ends in
 `.sh` first: `commit_files` takes each file's mode from disk, and `Write` creates a file without
 the executable bit, so lane PRs landed new scripts as `100644`
-([pr-run-activity.md](pr-run-activity.md#skill-activities)). `prepare: merge-base` is unchanged:
+([pr-run-activity.md](https://github.com/melodic-software/claude-code-plugins/blob/e2cc5dacdc81aab3bd786992a91aaab9140bb78b/docs/conventions/pr-pipeline/pr-run-activity.md#skill-activities)). `prepare: merge-base` is unchanged:
 the runner commits the staged index, whose modes the merge set. `version` stays 2.
 
 ## 2.11.3 - 2026-10-18
@@ -7011,7 +7037,7 @@ in (exit 2 outside one), not its own parent, refuses a plugin name with a path i
 reads the checkout's registry. The verify-script prompt now says Bash runs only the named wrappers, each as its own command, that the
 run inspects and changes files with Read, Grep, Glob, Edit and Write instead of `cd`, `;`, `&&`,
 pipes or interpreter one-liners, and names the `git-mv-rm` wrapper for a rename or removal when
-it is listed ([pr-run-activity.md](pr-run-activity.md#skill-activities)). `version` stays 2.
+it is listed ([pr-run-activity.md](https://github.com/melodic-software/claude-code-plugins/blob/e2cc5dacdc81aab3bd786992a91aaab9140bb78b/docs/conventions/pr-pipeline/pr-run-activity.md#skill-activities)). `version` stays 2.
 
 ## 2.9.1 - 2026-10-18
 
@@ -7019,7 +7045,7 @@ it is listed ([pr-run-activity.md](pr-run-activity.md#skill-activities)). `versi
 `Retry-After` plus up to 20 seconds of jitter, and fails red at once, naming the limit kind and its
 reset time, when that wait would pass the 8-minute budget. A 503 `mint-unavailable` is never
 retried, and its failure says it is final
-([pr-run-activity.md](pr-run-activity.md#the-lane-token-broker)). `version` stays 2.
+([pr-run-activity.md](https://github.com/melodic-software/claude-code-plugins/blob/e2cc5dacdc81aab3bd786992a91aaab9140bb78b/docs/conventions/pr-pipeline/pr-run-activity.md#the-lane-token-broker)). `version` stays 2.
 
 ## 2.9.0 - 2026-10-17
 
@@ -7027,7 +7053,7 @@ retried, and its failure says it is final
 the issue number modulo `SLOTS` (3, set in that job), and `resolve-issue` waits in the
 `work-resolve-issue-slot-<n>` concurrency group with `queue: max`, so a burst of `agent-ready`
 admissions queues instead of exhausting the lanes App's hourly API quota
-([pr-run-activity.md, Issue mode](pr-run-activity.md#issue-mode)). The per-issue run group is
+([pr-run-activity.md, Issue mode](https://github.com/melodic-software/claude-code-plugins/blob/e2cc5dacdc81aab3bd786992a91aaab9140bb78b/docs/conventions/pr-pipeline/pr-run-activity.md#issue-mode)). The per-issue run group is
 unchanged. `version` stays 2.
 
 ## 2.8.1 - 2026-10-17
@@ -7035,7 +7061,7 @@ unchanged. `version` stays 2.
 `request-lane-token` retries a broker 503 whose reason is `github-unavailable`, with a fresh OIDC
 token, after 60, 120 and 240 seconds plus up to 20 seconds of jitter, honoring a longer
 `Retry-After` header and starting no retry more than 8 minutes after the first request. Every
-other answer stays final ([pr-run-activity.md](pr-run-activity.md#the-lane-token-broker)).
+other answer stays final ([pr-run-activity.md](https://github.com/melodic-software/claude-code-plugins/blob/e2cc5dacdc81aab3bd786992a91aaab9140bb78b/docs/conventions/pr-pipeline/pr-run-activity.md#the-lane-token-broker)).
 `version` stays 2.
 
 ## 2.8.0 - 2026-10-17
@@ -7054,7 +7080,7 @@ verify-script wrapper now unsets `GH_TOKEN` and `GITHUB_TOKEN` before it runs th
 `scripts/run-test-file.sh` does for its test; code the script runs can still read the token from
 an ancestor process's `/proc/<pid>/environ`. `check-skill.sh` runs each checked skill's
 `scripts/*.test.sh` and the checkout's markdownlint: checkout code with the network open, the
-power `run-test-file.sh` already gives the run ([pr-run-activity.md](pr-run-activity.md#skill-activities)).
+power `run-test-file.sh` already gives the run ([pr-run-activity.md](https://github.com/melodic-software/claude-code-plugins/blob/e2cc5dacdc81aab3bd786992a91aaab9140bb78b/docs/conventions/pr-pipeline/pr-run-activity.md#skill-activities)).
 `version` stays 2.
 
 ## 2.6.1 - 2026-10-17
@@ -7064,7 +7090,7 @@ comment is an `INCORRECT`, `UNCERTAIN` or `VALID-defer` reply) when every commen
 human on the base's trusted-actor list, created after the escalation and edited by no one else.
 Those replies are marked `direction: true` in the thread file. Before, every comment had to be the
 reviewer bot's, so the lane never read a person's answer to its own escalation
-([pr-run-activity.md](pr-run-activity.md)). `pr-feedback-dispatch.yml` judges a thread with the
+([pr-run-activity.md](https://github.com/melodic-software/claude-code-plugins/blob/e2cc5dacdc81aab3bd786992a91aaab9140bb78b/docs/conventions/pr-pipeline/pr-run-activity.md)). `pr-feedback-dispatch.yml` judges a thread with the
 same rule, so a review round that ends on a PR with such a thread dispatches address-feedback
 ([README.md](README.md)). `version` stays 2.
 
@@ -7082,7 +7108,7 @@ package's locked vitest (`npx --no-install vitest run`, from the nearest `packag
 checkout), under the same checkout-path guard, after `npm ci --ignore-scripts` there when the
 package has a `package-lock.json` and no `node_modules`. When it is a verify-script, the system prompt names
 its wrapper as the test entry and says a compound `cd <dir>; <command>` is refused
-([`pr-run-activity.md`](pr-run-activity.md#skill-activities)). `version` stays 2.
+([`pr-run-activity.md`](https://github.com/melodic-software/claude-code-plugins/blob/e2cc5dacdc81aab3bd786992a91aaab9140bb78b/docs/conventions/pr-pipeline/pr-run-activity.md#skill-activities)). `version` stays 2.
 
 ## 2.4.0 - 2026-10-17
 
@@ -7090,7 +7116,7 @@ its wrapper as the test entry and says a compound `cd <dir>; <command>` is refus
 ([README.md, Models](README.md#models)); this repository maps it to a new `summary` profile
 (`sonnet`, effort `medium`, 10 turns). When work-resolve-issue reuses a lane branch, the write
 file's new summary job, which holds only `contents: read`, runs a read-only summary pass
-([pr-run-activity.md, The summary job](pr-run-activity.md#the-summary-job)), and `report-outcome`
+([pr-run-activity.md, The summary job](https://github.com/melodic-software/claude-code-plugins/blob/e2cc5dacdc81aab3bd786992a91aaab9140bb78b/docs/conventions/pr-pipeline/pr-run-activity.md#the-summary-job)), and `report-outcome`
 writes its summary and changes into the PR body when the summary names the issue, the branch and
 its current tip. Every reuse PR lists the files the branch changes, denied paths marked, and
 still carries the hold line. `version` stays 2.
@@ -7188,7 +7214,7 @@ with no marker no longer starts the lane, and a ratified issue carrying another 
 ## 1.25.1 - 2026-10-17
 
 The review-dependency activity checks commit provenance
-([`pr-run-activity.md`](pr-run-activity.md#prepare-dependency-review)). Its classifier applies the
+([`pr-run-activity.md`](https://github.com/melodic-software/claude-code-plugins/blob/e2cc5dacdc81aab3bd786992a91aaab9140bb78b/docs/conventions/pr-pipeline/pr-run-activity.md#prepare-dependency-review)). Its classifier applies the
 pr-merge lane's commit check as review reasons, so an unverified commit, one GitHub did not
 commit, or one that is neither Dependabot's nor the version-bump commit sorts `review`, never
 `auto`, and so does a commits listing short of the pull request's commit count
@@ -7245,7 +7271,7 @@ author's, and any other value judges none ("Verifier verdict"). `version` stays 
 ## 1.22.0 - 2026-10-17
 
 `pr-unblock` gains `review-dependency` and `apply-dependency-verdict`, and `prepare` gains
-`dependency-review` ([`pr-run-activity.md`](pr-run-activity.md#prepare-dependency-review);
+`dependency-review` ([`pr-run-activity.md`](https://github.com/melodic-software/claude-code-plugins/blob/e2cc5dacdc81aab3bd786992a91aaab9140bb78b/docs/conventions/pr-pipeline/pr-run-activity.md#prepare-dependency-review);
 [ADR 0074](../../adr/0074-review-risky-dependabot-updates-in-a-model-job-and-act-in-a-scripted-job.md)).
 `pr-unblock-dispatch.yml` also dispatches `review-dependency` for at most 2 review-tier Dependabot
 pull requests per run whose head has no `pr-unblock / review-dependency` check run. The model job

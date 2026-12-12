@@ -30,10 +30,10 @@
    exception: **`research`-typed items may be burned down in parallel**, started per
    `wayfind_research_start`. When the frontier holds several, claim each individually (same
    protocol, one claim per item) and dispatch `/discovery:research` (if enabled) per item (it already runs in a
-   fresh-context subagent). Ask `/discovery:research` (if enabled) for its lightest verification level,
-   `light`, with no separate verifier pass. Only the repository sets that level; when it resolves
-   to `standard`, skip the verifier for cost as `/discovery:research` (if enabled) allows, and under `strict`
-   let the verifier run. Graduate each on completion per step 6; the resolution comment is the
+   fresh-context subagent). Only the repository sets `/discovery:research`'s verification level
+   (if enabled): under `off` or `light` it runs no separate verifier pass; when it resolves to
+   `standard`, skip the verifier for cost as `/discovery:research` (if enabled) allows; under
+   `strict` let the verifier run. Graduate each on completion per step 6; the resolution comment is the
    finding's durable home, and the findings file and its sidecars are copied to the item's folder
    on the dossier branch first ([`context/tracker-mechanics.md`](tracker-mechanics.md)
    "Graduate a research item"). Never fan out a `<human-gated>` item.

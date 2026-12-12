@@ -49,7 +49,7 @@
     }
   },
   "redMain": {
-    "dry-run": true,
+    "dry-run": false,
     "daily-cap": 3,
     "max-culprit-age-hours": 24,
     "confirm-wait-minutes": 55,
@@ -59,20 +59,26 @@
     "resolve-issue": {
       "profile": "code-fix",
       "model": "opus",
-      "effort": "high",
+      "effort": "medium",
       "max-turns": 75
     },
     "verify-pr": {
       "profile": "review",
       "model": "opus",
-      "effort": "high",
+      "effort": "medium",
       "max-turns": 60
     },
     "apply-changelog": {
       "profile": "apply-changelog",
       "model": "opus",
-      "effort": "high",
-      "max-turns": 150
+      "effort": "medium",
+      "max-turns": 90
+    },
+    "verify-env-scrub": {
+      "profile": "summary",
+      "model": "sonnet",
+      "effort": "medium",
+      "max-turns": 6
     }
   },
   "lanes": {

@@ -78,6 +78,7 @@ async function runGate({
   triggeringActor = "kyle-sexton",
   lanesAppId,
   trustedWorkflowRunPath,
+  trustedWorkflowRunJob,
   runAttempt = "1",
 }) {
   const outputPath = writeJson("output", "");
@@ -105,6 +106,7 @@ async function runGate({
       GITHUB_RUN_ATTEMPT: runAttempt,
       ...(lanesAppId === undefined ? {} : { LANES_APP_ID: lanesAppId }),
       ...(trustedWorkflowRunPath === undefined ? {} : { TRUSTED_WORKFLOW_RUN_PATH: trustedWorkflowRunPath }),
+      ...(trustedWorkflowRunJob === undefined ? {} : { TRUSTED_WORKFLOW_RUN_JOB: trustedWorkflowRunJob }),
     },
     github: withOwnRun,
     sleep: async () => {},
@@ -256,5 +258,170 @@ test("trusted-workflow-run-path: admits verified default-branch workflow_run wit
     }),
     PROCEED_ACTOR,
     "attempt 2 by listed human succeeds",
+  );
+});
+
+test("trusted-workflow-run-job: proceeds only when the named upstream job or reusable job completed with success", async () => {
+  const CAPTURED_RUN = fixture("api-run-factory-merge.json");
+  const CAPTURED_JOBS = fixture("api-run-factory-merge-jobs.json");
+  const MERGE_PATH = CAPTURED_RUN.path;
+  const UPSTREAM_ID = CAPTURED_RUN.id;
+  const MAIN_SHA = CAPTURED_RUN.head_sha;
+  const upstreamRun = (overrides = {}) => ({
+    ...structuredClone(CAPTURED_RUN),
+    ...overrides,
+  });
+  const capturedJobs = (mutate = () => {}, attempt = 1) => {
+    const payload = structuredClone(CAPTURED_JOBS);
+    for (const job of payload.jobs) {
+      job.run_id = UPSTREAM_ID;
+      job.run_attempt = attempt;
+      job.head_sha = MAIN_SHA;
+    }
+    mutate(payload);
+    payload.total_count = payload.jobs.length;
+    return payload;
+  };
+  const wfEvent = (overrides = {}) => ({
+    repository: { default_branch: "main", full_name: REPOSITORY },
+    sender: USERS["melodic-automation-lanes[bot]"],
+    workflow_run: upstreamRun(overrides),
+  });
+  const routes = ({ attempt = 1, runOverrides = {}, jobsPayload = capturedJobs(() => {}, attempt), jobsError } = {}) =>
+    fakeGitHub({
+      [`GET /repos/${REPOSITORY}/actions/runs/${UPSTREAM_ID}`]: upstreamRun({ run_attempt: attempt, ...runOverrides }),
+      [`GET /repos/${REPOSITORY}/actions/runs/${UPSTREAM_ID}/attempts/${attempt}/jobs?per_page=100`]:
+        jobsError ?? jobsPayload,
+      [`GET /repos/${REPOSITORY}/git/ref/heads/main`]: { ref: "refs/heads/main", object: { sha: MAIN_SHA, type: "commit" } },
+      [`GET /repos/${REPOSITORY}/compare/${MAIN_SHA}...${MAIN_SHA}`]: { status: "identical" },
+    });
+
+  assert.deepEqual(
+    await runGate({
+      event: wfEvent(),
+      lanesAppId: String(USERS["melodic-automation-lanes[bot]"].id),
+      trustedWorkflowRunPath: MERGE_PATH,
+      trustedWorkflowRunJob: "Merge",
+      triggeringActor: "github-actions[bot]",
+      github: routes(),
+    }),
+    PROCEED_ACTOR,
+    "captured reusable job Merge / Reconcile Merge succeeding proceeds",
+  );
+
+  assert.deepEqual(
+    await runGate({
+      event: wfEvent(),
+      trustedWorkflowRunPath: MERGE_PATH,
+      trustedWorkflowRunJob: "Merge",
+      triggeringActor: "github-actions[bot]",
+      github: routes({
+        jobsPayload: capturedJobs((payload) => {
+          payload.jobs[1].name = "Merge";
+        }),
+      }),
+    }),
+    PROCEED_ACTOR,
+    "direct Merge job succeeding proceeds",
+  );
+
+  assert.deepEqual(
+    await runGate({
+      event: wfEvent(),
+      trustedWorkflowRunPath: MERGE_PATH,
+      trustedWorkflowRunJob: "Merge",
+      triggeringActor: "github-actions[bot]",
+      github: routes({
+        jobsPayload: capturedJobs((payload) => {
+          payload.jobs[1].name = "Merge";
+          payload.jobs[1].conclusion = "skipped";
+        }),
+      }),
+    }),
+    STOPPED("upstream-job-skipped"),
+    "skipped Merge job stops Factory Work wakeup",
+  );
+
+  assert.deepEqual(
+    await runGate({
+      event: wfEvent(),
+      trustedWorkflowRunPath: MERGE_PATH,
+      trustedWorkflowRunJob: "Merge",
+      triggeringActor: "github-actions[bot]",
+      github: routes({
+        jobsPayload: capturedJobs((payload) => {
+          payload.jobs = payload.jobs.slice(0, 1);
+        }),
+      }),
+    }),
+    STOPPED("upstream-job-skipped"),
+    "absent Merge job stops fail-closed",
+  );
+
+  assert.deepEqual(
+    await runGate({
+      event: wfEvent(),
+      trustedWorkflowRunPath: MERGE_PATH,
+      trustedWorkflowRunJob: "Merge",
+      triggeringActor: "github-actions[bot]",
+      github: routes({
+        jobsPayload: capturedJobs((payload) => {
+          const failedSibling = structuredClone(payload.jobs[1]);
+          failedSibling.name = "Merge / Extra";
+          failedSibling.conclusion = "failure";
+          payload.jobs.push(failedSibling);
+        }),
+      }),
+    }),
+    STOPPED("upstream-job-skipped"),
+    "any failing job under Merge prefix stops fail-closed",
+  );
+
+  assert.deepEqual(
+    await runGate({
+      event: wfEvent({ run_attempt: 2 }),
+      trustedWorkflowRunPath: MERGE_PATH,
+      trustedWorkflowRunJob: "Merge",
+      triggeringActor: "github-actions[bot]",
+      github: routes({ attempt: 2 }),
+    }),
+    PROCEED_ACTOR,
+    "upstream attempt 2 checks /attempts/2/jobs",
+  );
+
+  assert.deepEqual(
+    await runGate({
+      event: wfEvent({ run_attempt: 0 }),
+      trustedWorkflowRunPath: MERGE_PATH,
+      trustedWorkflowRunJob: "Merge",
+      triggeringActor: "github-actions[bot]",
+      github: routes(),
+    }),
+    STOPPED("untrusted-actor"),
+    "invalid event run_attempt stops fail-closed",
+  );
+
+  assert.deepEqual(
+    await runGate({
+      event: wfEvent({ run_attempt: 1 }),
+      trustedWorkflowRunPath: MERGE_PATH,
+      trustedWorkflowRunJob: "Merge",
+      triggeringActor: "github-actions[bot]",
+      github: routes({ attempt: 2 }),
+    }),
+    STOPPED("untrusted-actor"),
+    "mismatched upstream run_attempt stops fail-closed",
+  );
+
+  assert.deepEqual(
+    await runGate({
+      event: wfEvent(),
+      trustedWorkflowRunPath: MERGE_PATH,
+      trustedWorkflowRunJob: "Merge",
+      triggeringActor: "github-actions[bot]",
+      github: routes({ jobsError: new GitHubError(500, "boom") }),
+    }),
+    STOPPED("untrusted-actor"),
+    "jobs API error stops fail-closed",
   );
 });

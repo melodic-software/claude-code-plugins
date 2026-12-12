@@ -27,7 +27,7 @@ Plan code migrations interactively, then execute in parallel via dozens of agent
 `/loop` schedules recurring tasks in the current session; how long a recurring job lives is upstream's to say (pointer below). Claude runs your prompt on interval, handling long-running workflows autonomously.
 
 - **Pointer**: before relying on a recurring `/loop` job outliving a long run, fetch
-  [Seven-day expiry](https://code.claude.com/docs/en/scheduled-tasks#seven-day-expiry) live.
+  [Recurring task expiry](https://code.claude.com/docs/en/scheduled-tasks#recurring-task-expiry) live.
 
 ```text
 > /loop babysit all my PRs. Auto-fix build issues and when comments come in, use a worktree agent to fix them

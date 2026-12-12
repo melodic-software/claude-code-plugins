@@ -998,7 +998,7 @@ Pat's; the intent column is this file's gloss, and every definition lives in
 | Connection without closure; the vowel carrying | Assonance | Chapter 6 |
 | The shape of resolution without its certainty | Consonance | Chapter 6 |
 | Two-syllable word, no full close | Partial | Chapter 6 |
-| Connection only at the unstressed final syllable | Weak-syllable | Chapter 6 |
+| (no gloss: Pat names the type but never defines it) | Weak-syllable | Named only, Chapter 6; see [rhyme types](rhyme-types.md#weak-syllable-rhyme) |
 
 Working order at a slot:
 

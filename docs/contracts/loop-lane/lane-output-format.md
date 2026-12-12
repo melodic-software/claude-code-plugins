@@ -12,7 +12,7 @@ A lane adopts this format when its posting code next changes. Reviewers enforce 
 
 Every surface uses the same order:
 
-1. **Heading**: `<lane> / <activity>`, matching the check run name ([`.github/scripts/pr-unblock/limit-stop.mjs` L24](https://github.com/melodic-software/claude-code-plugins/blob/a8974fef5986e05c7c43ac645179431434052ce6/.github/scripts/pr-unblock/limit-stop.mjs#L24)).
+1. **Heading**: `<lane> / <activity>`, matching the check run name.
 2. **Verdict line**: verb-first outcome (`Passed: no findings.`, `Stopped: usage limit, resets at 14:00 UTC.`, `Fixed: 2 failing tests, pushed abc1234.`).
 3. **Bullets**: up to five one-line actionable items; put longer lists behind a run link or collapsed `<details>`.
 4. **Record**: the `lane-outcome` line, after the human part or in the dedicated field.

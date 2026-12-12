@@ -219,7 +219,7 @@ jq '. + {defaultEnabled: true}' "$f/plugins/$PLAIN/.claude-plugin/plugin.json" >
 commit "$f" contract-error
 run_hook
 expect "a plugin contract error stops the push" 1 "must not set defaultEnabled" \
-  "plugin-contracts failed; fix: fix the manifest or skill finding, then re-run node scripts/validate-plugin-contracts.mjs"
+  "plugin-contracts failed; fix: fix the manifest or skill finding, then re-run VALIDATE_CONTRACTS_BASE_REF=origin/main node scripts/validate-plugin-contracts.mjs"
 if [[ "$out" != *"VALIDATE_CONTRACTS_BASE_REF unset"* ]]; then
   ok "the contract check runs with the push's base, so the retirements append-only check is not skipped"
 else

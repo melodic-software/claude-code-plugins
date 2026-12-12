@@ -93,8 +93,9 @@ const toolError = (message, refusal) => ({
  * @param {import('../kernel/policy/project-fence.mjs').ProjectInside} [options.fence] Checks the session's project
  *   directory, on each call, against an environment's allowedProjectRoots as the config in force resolved them; without
  *   it, such an environment refuses.
+ * @param {object} [options.serverCopy] How the running server copy differs from the installed plugin; describe_environments reports it.
  */
-export function createServer({ registry, state, serverInfo = { name: 'sql-server', version: '0.0.0' }, log = () => {}, clock, skills = NO_SKILLS, stats, fence }) {
+export function createServer({ registry, state, serverInfo = { name: 'sql-server', version: '0.0.0' }, log = () => {}, clock, skills = NO_SKILLS, stats, fence, serverCopy }) {
 
   const generations = typeof state.current === 'function' ? state : undefined;
   /** The name a 2025-11-25 client gave in initialize; a 2026-07-28 request carries its own. */
@@ -179,7 +180,7 @@ export function createServer({ registry, state, serverInfo = { name: 'sql-server
         try {
           const client = modern ? clientName(meta[META_CLIENT_INFO]) : initializedClient;
           const record = stats === undefined ? undefined : (fields) => stats.record(fields);
-          const data = await registry.call(served, name, params.arguments, { signal, startedAt, client, clock, stats: record, fence });
+          const data = await registry.call(served, name, params.arguments, { signal, startedAt, client, clock, stats: record, fence, serverCopy });
           return complete(toolResult(withNotes(data, notes())));
         } catch (error) {
           if (error?.cancelled === true) throw error;

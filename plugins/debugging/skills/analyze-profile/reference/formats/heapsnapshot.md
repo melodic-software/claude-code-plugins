@@ -66,7 +66,7 @@ prints `depth`, `idx`, `node_id`, `type`, `name` and `via`, from the object up t
 when no path reaches the root and 2 when `<idx>` is not a node:
 
 ```bash
-python3 "<skill-dir>/scripts/query_profile.py" retainers "$work/heap.db" <idx>
+python3 "<skill-dir>/scripts/query_profile.py" retainers "$work/profile.db" <idx>
 ```
 
 ### Compare two snapshots

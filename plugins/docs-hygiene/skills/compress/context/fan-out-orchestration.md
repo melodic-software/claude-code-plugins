@@ -1,12 +1,12 @@
 # Compress fan-out orchestration
 
-Read this when batch-compressing N markdown files via parallel subagents. The multi-phase split keeps the mandatory semantic-diff in a separate fresh-context auditor, dispatched by the main session: a fresh-context verifier beats self-critique, and dispatching every audit from the main session keeps it under the session's control.
+Read this when batch-compressing N markdown files via parallel subagents. The multi-phase split keeps the semantic-diff, when the verification level runs it, in a separate fresh-context auditor, dispatched by the main session: a fresh-context verifier beats self-critique, and dispatching every audit from the main session keeps it under the session's control.
 
 - **Pointer**: when a design question turns on whether a subagent can spawn its own, fetch
   [Let subagents spawn their own subagents](https://code.claude.com/docs/en/sub-agents#let-subagents-spawn-their-own-subagents)
   live.
 
-**Why this exists:** `/docs-hygiene:compress` "Hard rules" mandate semantic-diff dispatch. A subagent that invokes `/docs-hygiene:compress` must not run that dispatch as a self-audit in its own context: self-audit by the model that produced the edits drifts toward expansion ("preserve clarity" re-adds words just removed; an observed failure, see ## History).
+**Why this exists:** `/docs-hygiene:compress` "Hard rules" set when semantic-diff dispatch runs. A subagent that invokes `/docs-hygiene:compress` must not run that dispatch as a self-audit in its own context: self-audit by the model that produced the edits drifts toward expansion ("preserve clarity" re-adds words just removed; an observed failure, see ## History).
 
 ## Architecture (three phases per wave)
 
@@ -45,11 +45,13 @@ If nothing safely droppable after one read-through: <basename>: no-op (reason)
 
 ### Phase B: auditor subagents (parallel, one per Phase-A modified file)
 
+Run Phases B and C's per-finding reverts only where SKILL.md "Hard rules" dispatches the semantic-diff; under `light` or `off`, follow its rule for those levels and run the lint step alone.
+
 The main session dispatches via the Agent tool, which it has. Each subagent applies `/docs-hygiene:compress`'s semantic-diff prompt template against one file's diff.
 
 Main session preparation per subagent:
 
-- ORIGINAL: `git show HEAD:<file>` written to a file in the run's snapshot directory, since the read-only labeler takes paths and has no shell (requires the user pre-staged the baseline)
+- ORIGINAL: the file's working-tree copy taken into the run's snapshot directory before Phase A (SKILL.md "Hard rules" snapshot), since the read-only labeler takes paths and has no shell
 - CONDENSED: the current file's path
 - Prompt body: the semantic-diff prompt owned by this skill (`context/semantic-diff-prompt.md`, which substitutes `{ORIG}` / `{COND}` / `{ARTICLES}` placeholders into a FINDING-block + TOTAL-summary contract); `{ARTICLES}` is the same `compress_articles` value Phase A used
 

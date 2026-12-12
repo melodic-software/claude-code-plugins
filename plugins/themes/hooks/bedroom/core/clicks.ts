@@ -1,7 +1,7 @@
 import type { EngineInterface } from 'claude-code'
 
 import { purr } from '../pieces/sound.js'
-import { HITS } from '../scene/lib.ts'
+import { HITS } from '../scene/lib.js'
 import { readNow } from './clock.js'
 import { ctxOf } from './context.js'
 import type { Switch } from './piece.js'

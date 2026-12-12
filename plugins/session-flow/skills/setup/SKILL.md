@@ -76,11 +76,12 @@ and note that re-enabling restores the FAIL semantics.
    unexpanded `${user_config.…}` token or empty means the default, read from
    `${CLAUDE_PLUGIN_ROOT}/.claude-plugin/plugin.json` `userConfig`, never from memory):
    `${user_config.away_night_start}`, `${user_config.away_report_by_workday}`,
-   `${user_config.away_report_by_day_off}`, `${user_config.away_days_off}` and
-   `${user_config.away_watched_folders}`, one INFO row each. For the watched folders, test each
-   listed folder with a read-only `test -d`: PASS when every watched folder exists, WARN naming each
-   missing one (the scan skips a missing folder, so files written there go unreported), INFO when
-   the value is empty (the home folder is scanned). Nothing is written.
+   `${user_config.away_report_by_day_off}`, `${user_config.away_days_off}`,
+   `${user_config.away_watched_folders}` and `${user_config.away_orchestrate}`, one INFO row each.
+   For the watched folders, test each listed folder with a read-only `test -d`: PASS when every
+   watched folder exists, WARN naming each missing one (the scan skips a missing folder, so files
+   written there go unreported), INFO when the value is empty (the home folder is scanned). Nothing
+   is written.
 
 ## `apply` (writes `docs/conventions/session-flow.yaml` only)
 
@@ -96,7 +97,14 @@ and note that re-enabling restores the FAIL semantics.
    `/session-flow:find-handoff` and `/session-flow:recall` scans to `worktree` or `repo`, since
    this key can only narrow a user's option, never widen it; `native_suggestions`: `on`, the
    default, unless the team wants no line suggesting a Claude Code command only the person can
-   run). Never invent a key the schema does not list.
+   run; `verification`: `light`, the default, unless the team wants the verifier dispatch
+   (`standard`) or the optional passes too (`strict`), read from the default branch's committed
+   copy only; `compact_focus_enabled`, `resume_context_enabled` and `agent_brief_check_enabled`:
+   leave them unset unless the team wants that hook off while a member's own option is unset, an
+   unquoted `false`; `retro_lenses`, `recall_report_kinds` and `recall_doc_paths`: their defaults
+   unless the team names a value). `verification_skills` and `observer` take a map and
+   `extra_concern_dirs` a list; the script refuses them as arguments, so the operator edits them
+   into the file by hand and `check` validates them. Never invent a key the schema does not list.
 3. **Write.** One call with every value:
 
    ```bash
@@ -155,19 +163,24 @@ reads `retro_lenses`; `/session-flow:handoff`, which reads
 `wip_commit`; `/session-flow:find-handoff` and `/session-flow:recall`, which read `transcript_scope`;
 `/session-flow:recall`, which also reads `recall_report_kinds` and `recall_doc_paths`;
 `/session-flow:workflow`, which reads `implementation_route`;
-`/session-flow:step-away`, which reads the `away_*` keys.
+`/session-flow:orchestrate`, `/session-flow:workflow pre-pr` and `/session-flow:retro`, which read
+`verification` and `verification_skills`; the skills that suggest a Claude Code command only the
+person can run, which read `native_suggestions`; `/session-flow:tidy-work`, which reads
+`extra_concern_dirs`; the compact-focus, resume-context and agent brief-check hooks, which read
+`compact_focus_enabled`, `resume_context_enabled` and `agent_brief_check_enabled`; the session
+observer, which reads `observer`; `/session-flow:step-away`, which reads the `away_*` keys.
 
 ## Gotchas
 
-- **Prerequisites are the observer's, plus `jq` for retro's docs reads and `gh` for
-  `/session-flow:recall`'s pull request reads.**
-  `/session-flow:find-handoff` uses Python 3.10+ when present and lists fewer transcript
-  directories without it. The other session-flow skills need no installed tool. The repository settings are `worker_continuation`,
-  read by `/session-flow:orchestrate`, `retro_lenses`, read by `/session-flow:retro` session mode,
-  `wip_commit`, read by `/session-flow:handoff`, and
-  `transcript_scope`, read by `/session-flow:find-handoff` and `/session-flow:recall`, where the
-  narrower layer wins, `recall_report_kinds` and `recall_doc_paths`, read by
-  `/session-flow:recall`, and `implementation_route`, read by `/session-flow:workflow`.
+- **Prerequisites are the observer's, plus `jq` for retro's docs reads, Python 3.10+ for most
+  skills' scripts and `gh` for `/session-flow:handoff`, `/session-flow:orient`,
+  `/session-flow:reanchor` and `/session-flow:tidy-work` (without `gh`, `clean` keeps every
+  attributed item).** `${CLAUDE_PLUGIN_ROOT}/prerequisites.json` lists every skill and hook that
+  runs `python3` or `gh` and what each does without it: `/session-flow:find-handoff` lists fewer
+  transcript directories, and the save-point skills fall back to writing and reading the file by
+  hand. The repository settings, their values and the skill that reads each are
+  the rows of the table in `${CLAUDE_PLUGIN_ROOT}/reference/config.md` whose level rule names the
+  repository file; for `transcript_scope` the narrower layer wins, as that file says.
 - **The repository file reaches the team only once committed.** `apply` leaves it uncommitted on
   purpose, and the tracked-file pair says so.
 - **`observer_analysis_bare` and auth.** Leave it off unless auth is an env-var API key (why: the

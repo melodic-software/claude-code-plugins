@@ -6,6 +6,7 @@
 .github/actions/check-upstream-status
 .github/actions/log-api-budget
 .github/actions/open-lane-output
+.github/actions/report-lane-otel
 .github/actions/request-lane-token
 .github/actions/seal-lane-output
 .github/actions/setup-runner-isolation

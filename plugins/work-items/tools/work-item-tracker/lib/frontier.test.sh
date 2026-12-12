@@ -209,7 +209,7 @@ CONFIGURED='{"schema_version":"1.0","items":[
 assert_eq "configured hold lists and wayfind prefix decide the autonomous frontier" \
   "github:o/r#1,github:o/r#3,github:o/r#6" \
   "$(WIT_HOLD_LABELS_JSON='["on hold"]' WIT_HOLD_STATES_JSON='["parked"]' \
-    WIT_HOLD_STATE_LABELS_JSON='["parked"]' WIT_WAYFIND_PREFIX='map:' frontier_ids true <<<"$CONFIGURED")"
+    WIT_WAYFIND_PREFIX='map:' frontier_ids true <<<"$CONFIGURED")"
 
 LABELED='{"schema_version":"1.0","truncated":true,"items":[
   {"id":"github:o/r#1","labels":["area: ci"]},

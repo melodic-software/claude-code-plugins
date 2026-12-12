@@ -40,14 +40,17 @@
       "kind": "cli",
       "need": "optional",
       "for": [
-        "skill:recall"
+        "skill:handoff",
+        "skill:orient",
+        "skill:reanchor",
+        "skill:tidy-work"
       ],
       "detect": {
         "any": [
           "gh"
         ]
       },
-      "degrade": "Without gh, /session-flow:recall skips closed unmerged pull requests and says so.",
+      "degrade": "Without gh, /session-flow:handoff cannot list the workflow runs this session dispatched and says so, /session-flow:orient skips open pull requests, /session-flow:reanchor reports a premise it checks on GitHub as unverifiable, and /session-flow:tidy-work treats every linked issue or pull request as unknown, so clean keeps every attributed item.",
       "install": {
         "docs": "https://cli.github.com/",
         "brew": "gh",
@@ -61,9 +64,24 @@
       "kind": "runtime",
       "need": "optional",
       "for": [
+        "hook:observer-catchup.sh",
+        "hook:run-away-hook.sh",
+        "hook:run-focus-hook.sh",
+        "hook:run-resume-hook.sh",
+        "skill:audit-friction",
+        "skill:audit-sessions",
+        "skill:continue-in-background",
         "skill:find-handoff",
+        "skill:go-with-recommendations",
+        "skill:handoff",
+        "skill:keep-going",
+        "skill:orient",
+        "skill:reanchor",
         "skill:recall",
-        "skill:retro"
+        "skill:retro",
+        "skill:running-retro",
+        "skill:step-away",
+        "skill:tidy-work"
       ],
       "detect": {
         "any": [
@@ -79,7 +97,7 @@
         },
         "reject_store_alias": true
       },
-      "degrade": "Without Python 3.10+, /session-flow:find-handoff lists only transcript directories whose name matches a worktree exactly, so sessions started in a subdirectory or stored under a hashed long name are not scanned, and it says so. /session-flow:recall cannot scan transcripts and reports from git, pull requests and the tracker alone. /session-flow:retro skips transcript metrics. Without any Python 3, a docs page that serves only HTML cannot be converted and is recorded unread with reason no-python; pages served as markdown read normally.",
+      "degrade": "Without Python 3.10+, the observer catch-up, away, compact-focus and resume-context hooks exit without doing anything. /session-flow:audit-friction, /session-flow:audit-sessions, /session-flow:keep-going's checks, /session-flow:running-retro, /session-flow:step-away, /session-flow:go-with-recommendations' away status and /session-flow:tidy-work cannot run their scripts and say so. /session-flow:handoff, /session-flow:continue-in-background, /session-flow:orient and /session-flow:reanchor take the save-point Python-absent fallback, writing or reading the handoff file by hand without its validator. /session-flow:find-handoff lists only transcript directories whose name matches a worktree exactly, so sessions started in a subdirectory or stored under a hashed long name are not scanned, and it says so. /session-flow:recall cannot scan transcripts and reports from git, pull requests and the tracker alone. /session-flow:retro skips transcript metrics. Without any Python 3, a docs page that serves only HTML cannot be converted and is recorded unread with reason no-python; pages served as markdown read normally.",
       "install": {
         "docs": "https://www.python.org/downloads/",
         "brew": "python",

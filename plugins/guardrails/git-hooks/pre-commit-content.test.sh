@@ -72,6 +72,13 @@ expect "a home path on an added line blocks, naming that line" "1|notes.md:3: ma
 $HINT" "$(check "$REPO")"
 
 new_repo
+printf 'line one\ntoken=%s see %s\n' "$FAKE_GHP" "$FAKE_LINUX" >"$REPO/notes.md"
+git -C "$REPO" add notes.md
+expect "a line holding a token and a home path reports both findings" "1|notes.md:2: machine-specific path (Linux user path detected)
+notes.md:2: secret or credential pattern: GitHub PAT
+$HINT" "$(check "$REPO")"
+
+new_repo
 printf 'line one\nline two\n"cwd": "%s"\nsee %s here\n' "${SL}home${SL}runner" "${SL}home${SL}runner${SL}work${SL}demo${SL}demo" >"$REPO/notes.md"
 git -C "$REPO" add notes.md
 expect "the hosted runner's home on an added line passes" "0|" "$(check "$REPO")"
@@ -521,6 +528,17 @@ git -C "$REPO" commit -q -m clean 2>/dev/null
 expect "a clean commit passes through the installed entry" 0 "$?"
 expect "verify reports the entry ok" "ok	pre-commit-content" \
   "$(node "$INSTALL" verify --repo "$REPO" | grep 'pre-commit-content')"
+
+OVER='is over 1048576 bytes, so the content scan did not read it; check it for secrets and machine-specific paths yourself.'
+big_file() { {
+  printf 'token=%s\n' "$FAKE_GHP"
+  head -c 1048577 /dev/zero | tr '\0' 'a'
+} >"$1"; }
+new_repo
+big_file "$REPO/big.log"
+git -C "$REPO" add big.log
+expect "a staged file over the cap passes unread and says so" "0|guardrails: big.log $OVER" "$(check "$REPO")"
+expect "--worktree: a file over the cap passes unread and says so" "0|guardrails: big.log $OVER" "$(check "$REPO" --worktree)"
 
 new_repo
 node "$INSTALL" copy --scope shared --manager plain --entry pre-commit-content --repo "$REPO" >/dev/null

@@ -62,7 +62,7 @@ root `CLAUDE.md`), then verify reachability:
 | Verdict | Meaning | Say |
 |---|---|---|
 | `LOADED` | Claude Code reaches it | Name the file and the path it was reached by |
-| `NATIVE` | nothing in the repository blocks it | Report it as **unblocked, never as loaded**: no `CLAUDE.md` on its path displaces it, and whether Claude Code read it also depends on version and session kind, which no static check sees. `verify-load.sh` is the only thing that proves it loaded |
+| `NATIVE` | nothing in the repository blocks it | Report it as **unblocked, never as loaded**: no `CLAUDE.md` on its path displaces it, and whether Claude Code read it also depends on version and session kind, which no static check sees. `verify-load.sh` cannot see a directly read `AGENTS.md` (`skills/migrate/reference/sources.md`, "What the loss means for measuring the cutover"); the token canary in `skills/migrate/reference/verification.md`, "Asking Claude", is what proves it loaded |
 | `UNREACHABLE` | it exists and is never read | **The headline finding.** Name the missing import |
 | target absent | no index home yet | Not a failure. Say which file `apply` would propose |
 
@@ -105,8 +105,8 @@ only write path is `apply install-git-hooks`, which writes only files this plugi
 
 | Finding | Proposed remediation |
 |---|---|
-| Index target `UNREACHABLE` | Add `@AGENTS.md` as the first line of the root `CLAUDE.md`, or symlink `CLAUDE.md` → `AGENTS.md`. Show the exact line and its position. Removing the root `CLAUDE.md` instead is a repository-wide decision, not a setup remediation: route it to `/instruction-placement:migrate` |
-| Index target `NATIVE` | Nothing to do. No root `CLAUDE.md` blocks the target, so Claude Code reads it where `AGENTS.md` support is available. Report it as unblocked, never as verified loaded: run the empirical probe if the operator wants proof |
+| Index target `UNREACHABLE` | Add `@AGENTS.md` as the first line of the root `CLAUDE.md` (not a symlink: `/instruction-placement:migrate` Gotchas, "A committed symlink is not portable"). Show the exact line and its position. Removing the root `CLAUDE.md` instead is a repository-wide decision, not a setup remediation: route it to `/instruction-placement:migrate` |
+| Index target `NATIVE` | Nothing to do. No root `CLAUDE.md` blocks the target, so Claude Code reads it where `AGENTS.md` support is available. Report it as unblocked, never as verified loaded: run the token canary named in the `NATIVE` row above if the operator wants proof |
 | No index home | Name the file `render-index.sh write` would target, and offer to create the block |
 | `git` absent | State the degradation; there is nothing to install on the consumer's behalf |
 | `node` absent | Name it and the consequence (the git-hook entry cannot be installed or verified); install nothing |

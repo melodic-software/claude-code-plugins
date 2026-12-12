@@ -3,8 +3,7 @@ description: >
   Before PR head code runs: for a skill, install the bubblewrap and socat that
   CLAUDE_CODE_SUBPROCESS_ENV_SCRUB needs while sudo still works, failing
   closed without them; then remove sudo and docker access for the rest of the
-  job. Contract: docs/conventions/pr-pipeline/pr-run-activity.md, run job
-  steps 9 and 10.
+  job. Contract: README.md.
 
 inputs:
   install-subprocess-isolation:

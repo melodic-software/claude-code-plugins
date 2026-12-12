@@ -42,6 +42,9 @@ Change no frontmatter key but description, and add no line that starts with `!` 
 ```! block. Prefer the smallest change that helps the most failing cases, and never one that
 only echoes a grader's wording without changing what the skill tells the session to do.
 `rationale` is one paragraph naming the failing cases and why the edit should help them.
+When no edit to a markdown file of the skill would plausibly raise a failing case's score (a
+broken grader or case, say), return `none` as `file` and `old_string` and an empty `new_string`,
+and name what is broken in `rationale`: the run then measures nothing more.
 PROMPT
 )
 prompt=${prompt//SKILL_DIR/$SKILL_DIR}

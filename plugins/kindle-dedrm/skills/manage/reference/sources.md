@@ -7,8 +7,8 @@ Every URL this skill depends on, with purpose, drift signal, and last-fetched fi
 | Field | Value |
 |---|---|
 | URL | `https://techy-notes.com/drm-removal-from-kindle-ebook-purchases-old-method/` |
-| Purpose | Procedural source of truth: exact step ordering, plugin names, current Key_Finder zip URL |
-| Drift signal | Page body diff |
+| Purpose | Former procedural source (article removed upstream; the key claims below are unverified, see the notes after this table) |
+| Drift signal | HTTP status of the slug (`scripts/check-drift.sh`); the body is not diffable |
 | Last-fetched | 2026-05-10 (at the prior URL) |
 | Last-fetched key claims | (a) Kindle for PC 2.8.0(70980) is the only working version; (b) DeDRM_tools v10.0.14+ pre-release required; (c) Kindle_Key_Finder 2026.04.28.JH zip is current; (d) KFX Input plugin from Calibre's "Get new plugins" catalog |
 
@@ -103,14 +103,14 @@ source" rather than showing it as existing output.
 
 User then decides:
 
-- For `STALE` entries → confirm re-pin → skill re-downloads + updates `versions.md`
-- For `UNREACHABLE` entries → manual research; possibly find alternate source
+- For `STALE` entries → confirm re-pin → apply it per [`SKILL.md` "Action: update"](../SKILL.md#action-update) (checkout only; installed form stops)
+- For `UNREACH` entries → manual research; possibly find alternate source
 
 ## How to add a new source
 
-When this skill grows to track a new upstream (e.g., a Frida-based extractor for Kindle 3.x that doesn't exist yet):
+When this skill grows to track a new upstream:
 
 1. Add a row to this file with URL + purpose + drift signal.
-2. Add a probe to `scripts/check-drift.sh` that returns `OK` / `STALE` / `UNREACHABLE`.
+2. Add a probe to `scripts/check-drift.sh` that prints `[OK]` / `[STALE]` / `[UNREACH]` through its `ok`, `stale` and `unreachable` helpers.
 3. If the source has a version, pin it in `reference/versions.md`.
 4. Reference it from the relevant action in `SKILL.md`.

@@ -6,6 +6,11 @@ major change; additive guidance is minor; clarification is a patch. The doc ship
 unnumbered, which this file reads as **1.0**; the entry below is the first recorded change and lands
 the changelog the README said would arrive with it.
 
+## [4.0.2] - 2026-12-08
+
+Clarification: the `/code-tidying:tidy` and `/code-tidying:batch-simplify` adopter row records the
+description phrase each carries and `batch-simplify`'s `## Native step` (integration `wrap`).
+
 ## [4.0.1] - 2026-12-02
 
 Clarification: `off` shows nothing, not even a note that a suggestion was skipped or why. A

@@ -94,6 +94,8 @@ mkdir -p "$FIND/.claude/rules" "$FIND/sub" "$FIND/tests/fixtures/x"
 printf '@AGENTS.md\n' >"$FIND/CLAUDE.md"
 printf '# Root\n' >"$FIND/AGENTS.md"
 printf '# Anonymous\n\nbody\n' >"$FIND/.claude/rules/anonymous.md"
+printf -- '---\ndescription: d\nglobs: "**/*.md"\n---\n# Globs\n' >"$FIND/.claude/rules/globs.md"
+printf -- '---\ndescription: d\npaths: **/*.md\n---\n# Broken\n' >"$FIND/.claude/rules/broken.md"
 printf 'nested\n' >"$FIND/sub/AGENTS.md"
 printf '# Notes, no import\n' >"$FIND/sub/CLAUDE.md"
 printf 'fixture\n' >"$FIND/tests/fixtures/x/AGENTS.md"
@@ -106,7 +108,7 @@ printf 'topic\n' >"$CFG/projects/proj/memory/topic.md"
 
 SPY="$TEST_TMPDIR/spy"
 cp -R "$SCRIPT_DIR" "$SPY"
-for s in memory-dir-stats.sh instruction-load-stats.sh nested-agents-check.sh orphan-rule-check.sh memory-index-refs-check.sh; do
+for s in memory-dir-stats.sh instruction-load-stats.sh nested-agents-check.sh orphan-rule-check.sh memory-index-refs-check.sh rule-frontmatter-check.sh; do
   mv "$SPY/$s" "$SPY/${s%.sh}.real.sh"
   cat >"$SPY/$s" <<EOF
 #!/usr/bin/env bash
@@ -117,12 +119,15 @@ done
 export SPY_LOG="$TEST_TMPDIR/spy.log"
 : >"$SPY_LOG"
 OUT=$(cd "$FIND" && bash "$SPY/audit-spine.sh")
-for s in nested-agents-check.sh orphan-rule-check.sh memory-index-refs-check.sh; do
+for s in nested-agents-check.sh orphan-rule-check.sh memory-index-refs-check.sh rule-frontmatter-check.sh; do
   assert_eq "$s runs exactly once per pass" "1" "$(grep -c "^$s" "$SPY_LOG")"
 done
 assert_contains "deduplicated header still counts N1" "$OUT" "Nested AGENTS.md unwired (N1): 1"
 assert_contains "deduplicated header still counts RD1" "$OUT" "Orphan always-loaded rules (RD1): 1"
 assert_contains "deduplicated findings still list N1" "$OUT" "FAIL [N1]: sub/AGENTS.md"
+assert_contains "header counts RF1 and RF2" "$OUT" "Rule front matter Claude Code ignores (RF1, RF2): 2"
+assert_contains "findings: RF1 line folded in" "$OUT" "FAIL [RF1]: .claude/rules/globs.md:3 scopes with globs:"
+assert_contains "findings: RF2 line folded in" "$OUT" "FAIL [RF2]: .claude/rules/broken.md:3 front matter does not parse"
 assert_not_contains "a fixture AGENTS.md is not a spine finding" "$OUT" "tests/fixtures/x/AGENTS.md"
 
 : >"$SPY_LOG"
@@ -130,16 +135,16 @@ rc=0
 OUT=$(cd "$TEST_TMPDIR" && CLAUDE_CONFIG_DIR="$CFG" CLAUDE_CODE_PROJECT_DIR_NAME=proj bash "$SPY/audit-spine.sh" --repo "$FIND" --json --unattended) || rc=$?
 assert_eq "--repo --json --unattended exits 0" 0 "$rc"
 assert_handoff_valid "--json prints a valid candidate-handoff/v1 envelope" "$OUT"
-for s in nested-agents-check.sh orphan-rule-check.sh memory-index-refs-check.sh; do
+for s in nested-agents-check.sh orphan-rule-check.sh memory-index-refs-check.sh rule-frontmatter-check.sh; do
   assert_eq "$s runs exactly once under --json" "1" "$(grep -c "^$s" "$SPY_LOG")"
 done
 assert_eq "--json status is ok" "ok" "$(jq -r '.status' <<<"$OUT")"
 assert_eq "--json names the read root" "$(cd "$FIND" && pwd -P)" "$(jq -r '.repo' <<<"$OUT")"
-assert_eq "--json folds N1, RD1 and both M2 kinds in" \
-  "nested-agents-unwired:sub/AGENTS.md orphan-rule:.claude/rules/anonymous.md memory-index-missing:gone.md memory-index-orphan:topic.md" \
+assert_eq "--json folds N1, RD1, both M2 kinds and both RF kinds in" \
+  "nested-agents-unwired:sub/AGENTS.md orphan-rule:.claude/rules/anonymous.md memory-index-missing:gone.md memory-index-orphan:topic.md rule-frontmatter-unparsable:.claude/rules/broken.md rule-ignored-key:.claude/rules/globs.md:globs" \
   "$(jq -r '[.candidates[].id] | join(" ")' <<<"$OUT")"
 assert_eq "--json memory-dir candidates point at the whole repository" "." "$(jq -r '.candidates[2].locations[0].path' <<<"$OUT")"
-assert_eq "--json gates the RD1 and M2 candidates" "false true true true" "$(jq -r '[.candidates[].human_gated | tostring] | join(" ")' <<<"$OUT")"
+assert_eq "--json gates the RD1, M2 and RF candidates" "false true true true true true" "$(jq -r '[.candidates[].human_gated | tostring] | join(" ")' <<<"$OUT")"
 assert_eq "--json producer is the audit skill" "harness-memory audit skills/audit/scripts/audit-spine.sh" \
   "$(jq -r '"\(.producer.plugin) \(.producer.skill) \(.producer.script)"' <<<"$OUT")"
 

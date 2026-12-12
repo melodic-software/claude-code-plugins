@@ -97,8 +97,8 @@ not silently shrink the audit's claimed coverage.
 
 ### Org-scale scoping
 
-- Default to **area-scoped** invocations; confirm with the user before an all-area sweep across an
-  organization.
+- Default to **area-scoped** invocations. An all-area sweep across an organization spends the
+  shared API rate limit and can run long, so confirm with the user before starting one.
 - Emit findings **incrementally per area** so partial progress survives interruption.
 - On rate limiting (429 / secondary limits): stop cleanly and return honest partial results that
   name exactly which areas/repos were skipped.

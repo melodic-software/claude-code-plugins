@@ -7,12 +7,15 @@ EVAL_JUDGE_MODEL="${EVAL_JUDGE_MODEL:-}"
 DISPATCH="${DISPATCH:-}"
 MODEL="${MODEL:-}"
 EFFORT="${EFFORT:-}"
+JUDGE_MODEL="${JUDGE_MODEL:-}"
+CALIBRATE="${CALIBRATE:-}"
 RUNS="${RUNS:-}"
 ALLOW_TOOLS="${ALLOW_TOOLS:-}"
 TAGS="${TAGS:-}"
 CASE="${CASE:-}"
 CASES="${CASES:-}"
 REAL_SERVERS="${REAL_SERVERS:-}"
+ABLATION="${ABLATION:-}"
 SUITES="${SUITES:-}"
 OUT="${OUT:-}"
 
@@ -30,6 +33,7 @@ if ! [[ $MAX_COST =~ ^[1-9][0-9]*$ ]] || ((MAX_COST > 12)); then
   exit 1
 fi
 model="$EVAL_MODEL"
+judge_override=""
 if [[ "$DISPATCH" == true ]]; then
   if [[ -n "$MODEL" ]]; then
     if ! [[ $MODEL =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$ ]]; then
@@ -37,6 +41,13 @@ if [[ "$DISPATCH" == true ]]; then
       exit 1
     fi
     model="$MODEL"
+  fi
+  if [[ -n "$JUDGE_MODEL" ]]; then
+    if ! [[ $JUDGE_MODEL =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$ ]]; then
+      echo "::error::judge-model must be a model ID or alias (letters, digits, '.', '_', '-', up to 64 characters, not starting with -)"
+      exit 1
+    fi
+    judge_override="$JUDGE_MODEL"
   fi
   case "$EFFORT" in
     "") ;;
@@ -51,10 +62,26 @@ args=(
   --trust-plugin
   --no-publish
   --model "$model"
-  --judge-model "$EVAL_JUDGE_MODEL"
   --max-cost-usd "$MAX_COST"
   --keep-temp
 )
+ablation="${ABLATION:-none}"
+case "$ablation" in
+  none | with-without) args+=(--ablation "$ablation") ;;
+  *)
+    echo "::error::ablation must be none or with-without"
+    exit 1
+    ;;
+esac
+calibrate=false
+if [[ "$DISPATCH" == true && "$CALIBRATE" == true ]]; then
+  calibrate=true
+  if [[ "$ablation" != none ]]; then
+    echo "::error::calibrate mode runs --ablation none, since the generated suite has no plugin to ablate"
+    exit 1
+  fi
+  args+=(--threshold 0)
+fi
 if [[ "$DISPATCH" == true ]]; then
   if ! [[ $RUNS =~ ^[1-9][0-9]*$ ]]; then
     echo "::error::runs must be a positive integer"
@@ -83,10 +110,10 @@ if [[ "$DISPATCH" == true ]]; then
   if [[ "${#tool_list[@]}" -gt 0 ]]; then
     args+=(--allow-tools "${tool_list[@]}")
   fi
-  if [[ "${#tag_list[@]}" -gt 0 ]]; then
+  if [[ "${#tag_list[@]}" -gt 0 && "$calibrate" == false ]]; then
     args+=(--tag "${tag_list[@]}")
   fi
-  if [[ -n "$CASE" ]]; then
+  if [[ -n "$CASE" && "$calibrate" == false ]]; then
     args+=(--case "$CASE")
   fi
 fi
@@ -94,12 +121,24 @@ while IFS=$'\t' read -r dir eval_dir; do
   [[ -n "$dir" ]] || continue
   out="$OUT/$(basename "$dir")"
   mkdir -p "$out"
-  echo "== claude plugin eval $dir --eval-dir $eval_dir (model=$model effort=${CLAUDE_CODE_EFFORT_LEVEL:-default})"
+  judge_model="$EVAL_JUDGE_MODEL"
+  if [[ -n "$judge_override" ]]; then
+    judge_model="$judge_override"
+  elif [[ -f "$dir/$eval_dir/judge-model" ]]; then
+    judge_model="$(<"$dir/$eval_dir/judge-model")"
+    judge_model="${judge_model%$'\r'}"
+    if ! [[ $judge_model =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$ ]]; then
+      echo "::error::$eval_dir/judge-model must hold a model ID or alias (letters, digits, '.', '_', '-', up to 64 characters, not starting with -)"
+      exit 1
+    fi
+  fi
+  echo "== claude plugin eval $dir --eval-dir $eval_dir (model=$model judge=$judge_model effort=${CLAUDE_CODE_EFFORT_LEVEL:-default})"
   status=0
   if [[ "$DISPATCH" == true ]]; then
-    claude plugin eval "$dir" --eval-dir "$eval_dir" --output-dir "$out" --json "$out/results.json" "${args[@]}" || status=$?
+    claude plugin eval "$dir" --eval-dir "$eval_dir" --output-dir "$out" --json "$out/results.json" --judge-model "$judge_model" "${args[@]}" || status=$?
   else
-    claude plugin eval "$dir" --eval-dir "$eval_dir" --output-dir "$out" --json "$out/results.json" "${args[@]}" >"$out/console.log" 2>&1 || status=$?
+    claude plugin eval "$dir" --eval-dir "$eval_dir" --output-dir "$out" --json "$out/results.json" --judge-model "$judge_model" "${args[@]}" >"$out/console.log" 2>&1 || status=$?
   fi
   echo "exit $status" >"$out/exit-code"
+  printf '%s\n' "$judge_model" >"$out/judge-model"
 done <<<"$SUITES"

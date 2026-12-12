@@ -92,7 +92,7 @@ added, and neither is mechanical:
 1. **Is the family already covered?** A **live** `PreToolUse` hook on the tool surface that pattern
    defends may already block it, in which case the finding is `info` rather than `error` and the rule
    is redundant. See [required-permissions.md](../reference/required-permissions.md) "Narrowing the
-   baseline", whose three preconditions govern: installed and enabled is not enough (a
+   baseline", whose four preconditions govern: installed and enabled is not enough (a
    hook-suppression lever can switch hooks off; read the levers from
    [validation-categories.md](validation-categories.md) Category D, and which
    `strictPluginOnlyCustomization` values cover hooks from

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # test-scope: plugins/testing/skills/audit/adapters/*.yaml
-# test-scope: plugins/testing/hooks/hooks.json plugins/testing/.claude-plugin/plugin.json
+# test-scope: plugins/testing/.claude-plugin/plugin.json
 # test-scope: plugins/testing/scripts/* plugins/testing/lib/*
 # shellcheck disable=SC2016 # fence lines in fixtures are literal text
 set -uo pipefail
@@ -83,7 +83,7 @@ assert_line "the layer record names testing.yaml" "$out" "^layer"$'\t'"$TY\$"
 assert_not_contains "with no docs/conventions/testing.md, check offers no pointer line" "$out" "If testing, read"
 assert_contains "the hook-entry section points at /testing:audit" "$out" "none: test-quality findings come from /testing:audit on demand, not a per-edit hook"
 assert_contains "and names the consumer glob the test-weaken rows skip" "$out" "/testing:audit scans *.it.ts too"
-assert_eq "and prints no settings hook entry" "" "$(grep -F -e 'PostToolUse' -e '"if":' -e 'test-scan.sh' <<<"$out")"
+assert_eq "and prints no settings hook entry" "" "$(grep -F -e 'PostToolUse' -e '"if":' <<<"$out")"
 
 cp "$TY" "$T/kept.yaml"
 run apply --include 'legacy/**' --include 'tests/*.py'

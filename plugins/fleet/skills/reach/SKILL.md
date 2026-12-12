@@ -129,8 +129,9 @@ our probe found and how to re-measure it). When a script can do the job, run the
 - **Query and wait has no one-turn form.** Never wait on a `notify_when_idle` notice from a `-p`
   sender: in our probe it never reached the sender
   ([reference/relay.md § Verified behavior](reference/relay.md#verified-behavior)). Send the
-  message, then poll `claude agents --json` on that platform, or `--resume` the receiver or read its
-  output.
+  message, then wait on `claude agents --json --all` on that platform in one background command
+  ([reference/relay.md § Getting a reply back](reference/relay.md#getting-a-reply-back)), or
+  `--resume` the receiver or read its output.
   - **Pointer**: for how an idle notice is delivered and what a `-p` session can receive, fetch
     [Get a notice when another session goes idle](https://code.claude.com/docs/en/cross-session-messaging#get-a-notice-when-another-session-goes-idle)
     and [Non-interactive sessions](https://code.claude.com/docs/en/cross-session-messaging#non-interactive-sessions)

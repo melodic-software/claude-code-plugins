@@ -64,7 +64,7 @@ export const TRANSCRIPT_JOB_IDS = {
   "upstream-apply-changelog.yml": [...legs("apply-changelog"), ...legs("verify-env-scrub")],
   "ci-workflows/factory-dossier.yml": ["dossier-explore-explore", "dossier-research-research"],
   "ci-workflows/factory-intake.yml": ["api-key", "subscription", "fallback"].map((leg) => `intake-triage-${leg}`),
-  "ci-workflows/factory-pr-pipeline.yml": ["code-review-code-review", "security-review-security-review", "spec-verify-spec-verify"],
+  "ci-workflows/factory-pr-pipeline.yml": ["code-review", "security-review", "spec-verify"].flatMap((stage) => ["api-key", "subscription", "fallback"].map((leg) => `${stage}-s01-${leg}`)),
   "ci-workflows/factory-pr-pipeline-unblock.yml": ["api-key", "subscription", "fallback"].map((leg) => `unblock-fix-${leg}`),
   "ci-workflows/factory-sweep.yml": ["sweep-simplify-sweep-simplify"],
   "ci-workflows/factory-work.yml": ["api-key", "subscription", "fallback"].map((leg) => `work-resolve-${leg}`),

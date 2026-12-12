@@ -1460,7 +1460,7 @@ Diagnostic worksheet:
 Section: <verse 1 | chorus | etc.>
 
 1. Balance:        <symmetrical | asymmetrical — why>
-2. Pace:           <constant | accelerated | decelerated>
+2. Pace:           <constant | accelerated | decelerated; several if it shifts>
 3. Flow:           <through-written | fragmented>
 4. Closure:        <closed | open>
 5. Closure type:   <expected | unexpected | deceptive>
@@ -1661,8 +1661,7 @@ what each strong position is *carrying* will.
 
 ## Fitting a replacement line to an already-sung melody
 
-**Plugin-authored procedure, writer-derived from the Sofía sessions
-(2026-08-12).** The Chapter 3 material above answers "match verse two to verse
+**Plugin-authored procedure.** The Chapter 3 material above answers "match verse two to verse
 one," where the model is another lyric. This section answers the case the
 paragraph directly above splits off: the melody has already been *sung*, as a
 demo, a cover, or an AI-generated track, and one line inside it is being replaced while
@@ -1715,9 +1714,8 @@ by one row.
    to, and an unwritten template is an assertion, not a template.
 4. **Compose into the template, not to its stress count.** A candidate with the
    right *number* of stresses in the wrong *places* does not sit on the melody.
-   Observed 2026-08-12: a five-stress replacement stressing syllables
-   2/4/6/11/13 was written against a sung line stressing 3/6/8/11/13 and died on
-   the first sing-through. Put a carrier on every bracketed slot. This is
+   A five-stress replacement stressing syllables 2/4/6/11/13 does not sit on a
+   sung line stressing 3/6/8/11/13. Put a carrier on every bracketed slot. This is
    Chapter 3's own instruction with a recording supplying the model:
 
    > You must resist greed. But you must put your important words in the
@@ -1734,16 +1732,15 @@ by one row.
    [prosody](prosody.md) "greedy spots" for why the melody frame is
    two-directional where the model-lyric frame is not.
 6. **The singer's actual phrasing overrides the inferred grid.**
-   Production-observed, 2026-08-12: the grid read syllable 9 as weak and the
-   singer pushed it on every take. The original sang a preposition there ("she
-   watched me move FROM the window sill"), the push promoted it, and any road
-   sign parked at 9 stuck out. A slot the recording pushes is a strong slot
-   whatever the scan says. Re-bracket it and put a stressable word there. In
-   that session forced-alignment tooling failed on the talk-sung verse, so the
-   writer's own singing stayed the measurement. Where the grid and the ear
-   disagree, the ear is the template.
+   In the worked template below the grid reads syllable 9 as weak, but the
+   singer pushes it, promoting a preposition ("she watched me move FROM the
+   window sill"), so any road sign parked at 9 sticks out. A slot the recording
+   pushes is a strong slot whatever the scan says. Re-bracket it and put a
+   stressable word there. Where forced-alignment tooling cannot follow the
+   vocal, as on a talk-sung verse, the writer's own singing is the measurement.
+   Where the grid and the ear disagree, the ear is the template.
 7. **Exact syllable match is the target; ±1 is a priced trade-off, never spent
-   silently.** Writer-derived (Sofía sessions, 2026-08-12). One syllable over or
+   silently.** One syllable over or
    under costs exactly one merged or split note, available because a diphthong
    already takes two notes and a single vowel takes one, per the quote above.
    Naming the price is the rule: surface a 14-syllable variant of a 13-syllable
@@ -1760,14 +1757,14 @@ by one row.
    perfectly can still crowd. Two carriers on adjacent slots is the common case.
    Mapping is a claim about positions, never about singability.
 10. **Hand the fitted line off to the dependency re-verification.** Replacing a
-    line can orphan an earlier or later line that referenced it. Observed
-    2026-08-12: removing a window sill left the next line's coin toss with
-    nothing to land in, and nobody re-checked the dependency. That check is
+    line can orphan an earlier or later line that referenced it. Removing a
+    window sill, for instance, leaves a later line's coin toss with nothing to
+    land in. That check is
     pass 7 of the per-edit line rubric in
     [line-edit-rubric](line-edit-rubric.md); this procedure ends by handing over
     to it and does not perform it.
 
-### Worked template: Sofía, verse 1 line 2 (2026-08-12)
+### Worked template: verse 1 line 2
 
 The sung line, transcribed from the recording and scanned by importance:
 
@@ -1974,9 +1971,11 @@ applied across domains.
   dependency re-verification that procedure hands off to.
 - [exercises](exercises.md): *Essential Guide to Lyric Form and Structure*
   (1991), Chapter 3, Exercises 8-17 cover syllables, stress, scansion, pattern
-  matching, and the three Paradigm-write drills; *Writing Better Lyrics* (2009),
-  Chapters 14-17, Exercises 16-25 cover the grocery list, the common-meter
-  spotlight ladder, the nine couplet/common-meter models, and the couplet
-  expansions. The two numbering schemes overlap at 16 and 17, so always cite the
-  book with the number. *Songwriting Without Boundaries* (2011), Challenge 4
-  covers In Memoriam + forms.
+  matching, and the three Paradigm-write drills. *Writing Better Lyrics* (2009),
+  Chapters 14-17, Exercises 16-25 (the grocery list, the common-meter spotlight
+  ladder, the nine couplet/common-meter models, and the couplet expansions) are
+  worked in this file. The two numbering schemes overlap at 16 and 17, so always
+  cite the book with the number.
+- [daily practice](daily-practice.md): *Songwriting Without Boundaries* (2011),
+  Challenge 4, Days 43-56, writing in rhythm and rhyme; this file covers its
+  In Memoriam quatrain and form drills.

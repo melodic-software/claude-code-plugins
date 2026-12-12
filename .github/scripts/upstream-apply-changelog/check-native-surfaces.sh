@@ -17,7 +17,13 @@ inventory="$harness/inventory/scripts/inventory.py"
 store=docs/native-surfaces/records.json
 drift="$harness/changelog/scripts/native_drift.py"
 check=0
-python3 "$inventory" --binary "$binary" --self-check || check=$?
+check_out="$(python3 "$inventory" --binary "$binary" --self-check 2>&1)" || check=$?
+printf '%s\n' "$check_out"
+if [[ "$check" == 1 && "$check_out" == *"Bun AOT format (BUNAOT01)"* ]]; then
+  echo "::warning::Native binary uses Bun AOT format (BUNAOT01) with no embedded JS source bundle; skipping native-surface baseline extraction."
+  printf '{"skipped":true,"reason":"bun-aot"}\n' >"$NATIVE_DIR/skipped.json"
+  exit 0
+fi
 if [[ "$check" != 0 && "$check" != 3 ]]; then
   echo "::error::Native inventory self-check failed ($check). See the host changelog apply Phase 5 procedure."
   exit 1

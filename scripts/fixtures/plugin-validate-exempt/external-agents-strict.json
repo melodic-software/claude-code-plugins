@@ -1,0 +1,107 @@
+{
+  "success": false,
+  "strict": true,
+  "target": "/repo/plugins/external-agents/.claude-plugin/plugin.json",
+  "manifest": {
+    "file": "/repo/plugins/external-agents/.claude-plugin/plugin.json",
+    "type": "plugin",
+    "errors": [],
+    "warnings": [],
+    "notes": [],
+    "gatingHooks": [],
+    "wasm": [],
+    "modules": []
+  },
+  "contents": [
+    {
+      "file": "/repo/plugins/external-agents/bin",
+      "type": "plugin",
+      "errors": [],
+      "warnings": [
+        {
+          "path": "bin",
+          "message": "claude.ai refuses a plugin with files in its bin/ folder, though Claude Code loads it. To publish there, move the files to another folder and run them by path.",
+          "code": null
+        }
+      ],
+      "notes": [],
+      "gatingHooks": [],
+      "wasm": [],
+      "modules": []
+    }
+  ],
+  "provides": {
+    "modules": [],
+    "hooks": [],
+    "mcpServers": [],
+    "lspServers": [],
+    "monitors": [],
+    "skills": [
+      "external-agents:antigravity",
+      "external-agents:codex"
+    ],
+    "commands": [],
+    "agents": [],
+    "outputStyles": [],
+    "themes": [],
+    "workflows": [],
+    "bin": [
+      "external-agents"
+    ]
+  },
+  "hosts": {
+    "named": [],
+    "unread": [
+      {
+        "kind": "skills",
+        "name": "external-agents:antigravity",
+        "reason": "process"
+      },
+      {
+        "kind": "skills",
+        "name": "external-agents:codex",
+        "reason": "process"
+      },
+      {
+        "kind": "bin",
+        "name": "external-agents",
+        "reason": "process"
+      }
+    ],
+    "declared": {
+      "plugin": false,
+      "servers": []
+    }
+  },
+  "runs": {
+    "mcpServerEnv": [],
+    "mcpHeadersHelpers": [],
+    "mcpBundlesNotListed": [],
+    "lspServerEnv": [],
+    "skillHooks": [],
+    "inlineShell": [],
+    "subagentStatusLine": [],
+    "optionDefaults": []
+  },
+  "advice": [],
+  "directory": {
+    "profile": null,
+    "findings": [
+      {
+        "code": "ICON_MISSING",
+        "title": "No icon",
+        "severity": "warning",
+        "blocking": false,
+        "hold": false,
+        "file": ".claude-plugin/plugin.json",
+        "field": "icon",
+        "message": "No icon found in the plugin. The validator looked for `icon` in plugin.json and for a file at .claude-plugin/icon.png or .svg, assets/icon.png or .svg, or a similar path.",
+        "fix": "Add a square PNG to the plugin folder at .claude-plugin/icon.png, or set `icon` in plugin.json to the path of a square PNG or JPEG in the plugin: 512 to 2048 px on each side, under 2 MB. SVG and WebP are not accepted. That file may become the listing icon only once: the first time the plugin is saved or submitted in the developer portal. Adding or changing it later does not change the icon."
+      }
+    ],
+    "undecided": [],
+    "incomplete": false,
+    "failure": null,
+    "notes": []
+  }
+}

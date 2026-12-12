@@ -1,4 +1,4 @@
-import { TOKEN_SEMANTICS_MIN_VERSION, ZONE_DEFAULTS } from './zone-defaults.ts'
+import { TOKEN_SEMANTICS_MIN_VERSION, ZONE_DEFAULTS } from './zone-defaults.js'
 
 export type Word = 'light' | 'moderate' | 'heavy' | 'unknown'
 export type Zone = Exclude<Word, 'unknown'>

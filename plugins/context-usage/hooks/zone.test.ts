@@ -1,10 +1,8 @@
 import { expect, test } from 'claude-code/testing'
 import cases from '../scripts/context-zone.fixtures.mjs'
-import { readZone } from './context-zone-reader.ts'
-import { basisFrom, compactWindowOf, effectiveEdges, readBands, tokenShape, usedPercent, zoneOfWindow, type Zone } from './zone.ts'
-import { TOKEN_SEMANTICS_MIN_VERSION, ZONE_DEFAULTS } from './zone-defaults.ts'
-
-type Case = { name: string; sid: string; now: number; snapshot: unknown; expect: string; dir?: string; plant?: Record<string, unknown> }
+import { readZone } from './context-zone-reader.js'
+import { basisFrom, compactWindowOf, effectiveEdges, readBands, tokenShape, usedPercent, zoneOfWindow, type Zone } from './zone.js'
+import { TOKEN_SEMANTICS_MIN_VERSION, ZONE_DEFAULTS } from './zone-defaults.js'
 
 const HOME = '/srv/u'
 const fakeEngine = (files: Record<string, string>) =>
@@ -19,10 +17,10 @@ const fakeEngine = (files: Record<string, string>) =>
   }) as never
 
 test('fixture: the shared file holds reader cases', () => {
-  expect((cases as Case[]).length).toBeGreaterThanOrEqual(20)
+  expect(cases.length).toBeGreaterThanOrEqual(20)
 })
 
-for (const c of cases as Case[]) {
+for (const c of cases) {
   test(`fixture: ${c.name}`, async () => {
     const files: Record<string, string> = {}
     if (c.snapshot !== null) {
@@ -37,8 +35,13 @@ for (const c of cases as Case[]) {
 
 const D = ZONE_DEFAULTS
 const rows = Object.entries(D.token_bands).map(([k, v]) => ({ window: Number(k), ...v }))
-const SMALL = rows[0]
-const LARGE = rows.at(-1) as (typeof rows)[number]
+const rowAt = (index: number) => {
+  const row = rows.at(index)
+  if (row === undefined) throw new Error(`zone-defaults ships no token_bands row at ${index}`)
+  return row
+}
+const SMALL = rowAt(0)
+const LARGE = rowAt(-1)
 const pct = (p: number, basis: number) => Math.floor((p * basis) / 100)
 const shipped = readBands(null).bands
 const expected = (size: number, basis = size) => {

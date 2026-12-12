@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 # test-scope: plugins/testing/skills/audit/evals/fixtures/*
-# test-scope: plugins/testing/hooks/hooks.json
 # test-scope: plugins/testing/evals/au-*/case.yaml
 # shellcheck disable=SC2016  # single-quoted fixture text is literal shell source
 set -uo pipefail
@@ -1980,10 +1979,6 @@ assert_contains "the coverage block counts the excluded files" "$out" "excluded 
 cfg_scan --file "$CFG/src/bad.test.ts"
 assert_finding_count "--file of an excluded path reports nothing" 0
 assert_contains "and examines nothing" "$out" "test files: 0 examined"
-hook_out="$(printf '{"hook_event_name":"PostToolUse","tool_name":"Write","session_id":"s","tool_use_id":"cfg-1","tool_input":{"file_path":"%s"},"tool_response":{"type":"create","structuredPatch":[]}}' "$CFG/src/bad.test.ts" |
-  env -u CLAUDE_PROJECT_DIR HOME="$CFG_HOME" CLAUDE_PLUGIN_DATA="$TMP_ROOT/cfg-data" CLAUDE_PLUGIN_OPTION_TEST_GUARDS_ENABLED=true \
-    bash "$SCRIPT_DIR/../../../hooks/test-scan.sh" 2>&1)"
-if [[ -z "$hook_out" ]]; then pass "test-scan.sh prints nothing for an excluded test file"; else fail "test-scan.sh prints nothing for an excluded test file" "$hook_out"; fi
 cfg_set 'adapters:' '  disable: [go-testing]'
 cfg_scan
 assert_finding_count "adapters.disable drops the Go file" 2
@@ -2022,11 +2017,6 @@ assert_not_contains "--inventory of an excluded path prints no inventory" "$out"
 cfg_set 'rules:' '  rule-no-such: off'
 cfg_scan
 assert_exit "an invalid config refuses the scan" 2 "$rc"
-cfg_hook() {
-  printf '{"hook_event_name":"PostToolUse","tool_name":"Write","session_id":"s","tool_use_id":"%s","tool_input":{"file_path":"%s"},"tool_response":{"type":"create","structuredPatch":[]}}' "$1" "$2" |
-    env -u CLAUDE_PROJECT_DIR HOME="$CFG_HOME" CLAUDE_PLUGIN_DATA="$TMP_ROOT/cfg-data" CLAUDE_PLUGIN_OPTION_TEST_GUARDS_ENABLED=true \
-      bash "$SCRIPT_DIR/../../../hooks/test-scan.sh" 2>&1
-}
 printf 'def test_x():\n    add(1, 2)\n' >"$CFG/src/test_x.py"
 cfg_set 'adapters:' '  disable: [js-vitest, py-pytest]'
 cfg_scan --file "$CFG/src/bad.test.ts"
@@ -2036,8 +2026,6 @@ assert_contains "disable py-pytest: a pytest file is not handed to py-unittest" 
 cfg_scan
 assert_not_contains "and the audit reports neither" "$out" "bad.test.ts"
 assert_not_contains "nor the pytest file" "$out" "test_x.py"
-hook_out="$(cfg_hook cfg-dis-1 "$CFG/src/bad.test.ts")$(cfg_hook cfg-dis-2 "$CFG/src/test_x.py")"
-if [[ -z "$hook_out" ]]; then pass "test-scan.sh is silent on both"; else fail "test-scan.sh is silent on both" "$hook_out"; fi
 cfg_set 'adapters:' '  enable: [js-jest]'
 cfg_scan --file "$CFG/src/bad.test.ts"
 assert_contains "an enable allowlist without js-vitest silences a vitest file too" "$out" "test files: 0 examined"

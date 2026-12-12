@@ -3,6 +3,12 @@
 All notable changes to the `code-metrics` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.2.8] - 2026-12-08
+
+### Fixed
+
+- Docs and skills no longer contradict how the plugin behaves: the report schema names both readers of saved reports and the audit-suppressions exception, the principles pages note the opt-in `size --check` exit-code gate and that Go cover profiles carry no function regions, and audit-duplication hands you the jscpd install command to run yourself instead of running it.
+
 ## [3.2.7] - 2026-12-06
 
 ### Changed

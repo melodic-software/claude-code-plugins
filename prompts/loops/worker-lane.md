@@ -116,9 +116,9 @@ Fill every `{{...}}` variable per [variables-and-injection.md](variables-and-inj
 > the `provenance: untrusted` label holds a PR from merging, so writing or
 > removing one is you deciding your own merge hold, and the trailer is
 > the operator's own record of the class they label from, so writing that
-> fabricates their evidence one step back. That is the single thing this lane
-> must never do. It is a self-certifying producer, and it is why the
-> contract names agent-writable surfaces rather than naming labels. Propose a
+> fabricates their evidence one step back. Writing either one makes the lane
+> a self-certifying producer, which is why the contract names agent-writable
+> surfaces rather than naming labels. Propose a
 > class in your cycle report, and leave the recording to the attended queue's
 > operator. A missing class does not by itself change a triage outcome: a
 > delegable or decision-defaulted outcome on a trusted author's item (below)

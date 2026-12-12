@@ -99,7 +99,8 @@ A review subagent you start on your own satisfies the fresh-context verifier onl
 the artifact and binary criteria, without your rationale. It is never a second reviewer beside the
 required one. When you spawn more workers than the touch-set partition yields, look first for
 lines in your loaded instructions that invite delegation, and trace the excess to them before
-changing anything else. `[CC: direct]`
+changing anything else. Consistency across a large set does not carry a spawn on its own: spawn a
+piece too small for context economy to justify only when isolation also does. `[CC: direct]`
 
 - **Pointer**: see the guide's
   [Set expectations for subagents](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-2#set-expectations-for-subagents).

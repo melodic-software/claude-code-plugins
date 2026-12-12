@@ -174,10 +174,7 @@ Three cap decisions, each with the section that owns the figure.
    [Text a hook adds for the model](#text-a-hook-adds-for-the-model-frequency-and-phrasing) sets
    the size. A disclosure the content-mutation rule above requires must reach the reader inline
    and whole, so a hook that must stay inline caps itself under the figure with a truncation that
-   keeps its counts and says it truncated, leaving headroom for JSON escaping. The adopting
-   reference was spelling's per-edit hook (4,000 for `systemMessage`, 8,000 for
-   `additionalContext`); spelling now reports at commit time through its git pre-commit entry,
-   with an opt-in end-of-turn check, and sends neither channel per edit.
+   keeps its counts and says it truncated, leaving headroom for JSON escaping.
    - **Pointer**: for the output cap and what happens over it, see
      <https://code.claude.com/docs/en/hooks#json-output>.
 
@@ -187,11 +184,9 @@ Three cap decisions, each with the section that owns the figure.
      <https://code.claude.com/docs/en/hooks#add-context-for-claude>.
 
 3. **`classifierContext` is not a fourth surface, and its cap governs neither channel above.** A
-   fleet hook never writes a notice to it, and no fleet hook emits it today; its cap never lowers
-   the output cap item 1 sizes against. Why this doc records it: a 2026-09-04
-   peer review read the classifier note's shared cap as the `additionalContext` cap and filed the
-   spelling 8,000-character self-cap as a bug; the report was withdrawn on this reading of the
-   page, and this is where the next reader should find the answer.
+   fleet hook never writes a notice to it, and no fleet hook emits it today. The shared cap in the
+   hooks page's classifier note is not the `additionalContext` cap and never lowers the output cap
+   item 1 sizes against, so a self-cap under the output cap but over that shared cap is not a bug.
    - **Pointer**: for the field and its limits, see
      <https://code.claude.com/docs/en/hooks#annotate-a-result-for-the-auto-mode-classifier>.
 
@@ -213,14 +208,10 @@ configuration. Pointer: for
 which subprocesses get no `OTEL_*` variables, see
 <https://code.claude.com/docs/en/monitoring-usage#administrator-configuration>.
 
-**Deferred: `prompt_id` correlation.** Carrying the hook input's `prompt_id` in the envelope would
-let external tooling correlate a hook's local envelope with the same turn's real OTel stream.
-Adding it is a `hook-telemetry` schema change (`schema_version` 1.0 → 1.1) touching every
-producer's `data_json` construction, out of scope for this doc's three-surface convention.
-Pointer: for the field, see <https://code.claude.com/docs/en/hooks#common-input-fields>.
-melodic-software/claude-code-plugins#930 is closed: the per-session event log (`harness-ops`,
-melodic-software/claude-code-plugins#3750) records `prompt_id` per event, and the envelope-spine
-promotion is tracked at melodic-software/claude-code-plugins#3758.
+**`prompt_id` correlation.** The envelope carries the hook input's `prompt_id` as an optional
+correlation key, so external tooling can join a hook's local envelope to the same turn's OTel
+stream; [hook-telemetry, Correlation keys](../hook-telemetry/README.md#correlation-keys-optional-since-11)
+owns the field and its source.
 
 ## Text a hook adds for the model: frequency and phrasing
 
@@ -356,8 +347,7 @@ Fleet audits check, per wired producer hook:
   [Text a hook adds for the model](#text-a-hook-adds-for-the-model-frequency-and-phrasing). Not
   mechanically gated, but reviewed per hook. One exception is recorded below.
 - A mod writes every line it sends Claude to the debug log, per
-  [See what a hook or mod sent](#see-what-a-hook-or-mod-sent). The guard mods conform once
-  melodic-software/claude-code-plugins#6312 lands.
+  [See what a hook or mod sent](#see-what-a-hook-or-mod-sent).
 
 `scripts/check-silent-skips.sh` mechanically enforces the second point for the `command -v`-gated
 shapes it recognizes: a bare stderr write fails it, and a quiet skip needs a sanctioned helper call
@@ -367,9 +357,8 @@ or an entry in `scripts/silent-skip-exemptions.txt`.
 
 `context-usage`'s and `rate-limits`'s mods add lines to tool results and prompts about the
 session's context and rate-limit windows, which the Frequency rule's "no countdown or budget line
-after tool results" would otherwise bar. They are admitted on this shape, and only on it (the owner
-amended the What bullet twice on 2026-10-04: dropping the standing-rule sentence, then admitting
-`rate-limits`'s one directive). Since 2026-10-11 (#7135) both mods send these lines only when the
+after tool results" would otherwise bar. They are admitted on this shape, and only on it. Since
+2026-10-11 (#7135) both mods send these lines only when the
 operator turns on the plugin's `model_notices` option, off by default; with it off, Claude's context
 gets nothing from either mod and the shape below does not arise:
 
@@ -389,14 +378,12 @@ gets nothing from either mod and the shape below does not arise:
   switch accounts, or schedule after the reset; usage never calls for lowering any of the three),
   `context-usage`'s past `light` (record decisions in a durable file, then continue, compact or hand
   off as Claude and the user choose; a zone never calls for terser output, fewer agents or lower
-  quality). The owner decided this after sessions moved subagents to a smaller model, stopped
-  launching agents and steered toward handoffs on the verdict alone. An earlier `Keep working.`
-  directive (2026-10-04) has since left `rate-limits`. The owner decided that on 2026-10-04: they rotate accounts by hand on the alerts,
-  and an interactive session waits out a usage limit on its own
+  quality). The owner set these lines because sessions moved subagents to a smaller model, stopped
+  launching agents and steered toward handoffs on the verdict alone, and treated a fact-only line
+  such as `at the 90% pause edge` as a reason to stop. The owner rotates accounts by hand on the
+  alerts, and an interactive session waits out a usage limit on its own
   (<https://code.claude.com/docs/en/interactive-mode#wait-for-a-usage-limit-to-reset>), so a line
-  read as a cue to stop would end work the session can finish. The observed stumble: on
-  2026-10-04 the owner saw sessions treat the earlier fact-only line, `at the 90% pause edge`, as a
-  reason to stop. By default a line carries
+  read as a cue to stop would end work the session can finish. By default a line carries
   no raw count; the operator can add figures through the plugin's line-data option. The reading
   behind the verdict stays on the plugin's status tools.
 - **Telemetry.** The guard mods emit an envelope only on a fire that acts: lines sent or an operator

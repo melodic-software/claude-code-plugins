@@ -1,4 +1,4 @@
-import { appendFileSync, readFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { gzipSync, gunzipSync } from "node:zlib";
 
 import { api } from "./upstream-apply-changelog.mjs";
@@ -139,11 +139,26 @@ function reportOf(previous, summary, diff) {
   return `Inventory self-check: **${status}**.\n\nSummary difference\n\n${fence}text\n${clipped}\n${fence}\n`;
 }
 
+export function skippedNotice(nativeDir, release) {
+  const skipFile = `${nativeDir}/skipped.json`;
+  if (!existsSync(skipFile) || existsSync(`${nativeDir}/summary.json`)) return null;
+  const skip = JSON.parse(readFileSync(skipFile, "utf8"));
+  if (skip?.skipped !== true || typeof skip.reason !== "string" || !skip.reason) {
+    throw new Error("invalid native-surface skipped marker");
+  }
+  return `Native surface extraction skipped for ${release}: binary uses unsupported format (${skip.reason}).\n`;
+}
+
 runAsScript(import.meta.url, "native baseline", async () => {
   const env = process.env;
   const { RELEASE: release, GITHUB_REPOSITORY: repository } = env;
   switch (process.argv[2]) {
     case "report": {
+      const notice = skippedNotice(env.NATIVE_DIR, release);
+      if (notice !== null) {
+        appendFileSync(env.GITHUB_STEP_SUMMARY, notice);
+        break;
+      }
       const summary = summaryOf(readFileSync(`${env.NATIVE_DIR}/summary.json`, "utf8"), release);
       const content = formatSummary(summary);
       const diff = JSON.parse(readFileSync(`${env.NATIVE_DIR}/diff.json`, "utf8"));

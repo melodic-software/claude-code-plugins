@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# test-scope: plugins/session-flow/**
 set -uo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")" || exit 1
@@ -30,6 +31,142 @@ assert hop_chain.permission_prompts_args("claude") == []
 print("ok")
 '; then
   echo "FAIL: permission_prompts_args"
+  status=1
+fi
+
+echo "== live hops refuse a CLI below the strictAllowlist floor"
+if ! "$PY" -X utf8 -c '
+import argparse, shutil
+import hop_chain
+import claude_cli
+shutil.which = lambda name: "/fake/claude"
+cfg = argparse.Namespace(plugin_dir=".")
+claude_cli._CLAUDE_VERSION_CACHE = (2, 1, 218)
+try:
+    hop_chain.live_runner(cfg)
+    raise AssertionError("2.1.218 was accepted")
+except SystemExit as exc:
+    assert "2.1.219" in str(exc), exc
+claude_cli._CLAUDE_VERSION_CACHE = None
+try:
+    hop_chain.live_runner(cfg)
+    raise AssertionError("an unknown version was accepted")
+except SystemExit:
+    pass
+claude_cli._CLAUDE_VERSION_CACHE = (2, 1, 219)
+assert callable(hop_chain.live_runner(cfg))
+print("ok")
+'; then
+  echo "FAIL: strictAllowlist version floor"
+  status=1
+fi
+
+echo "== native Windows live hops need --allow-unsandboxed-windows"
+if ! "$PY" -X utf8 -c '
+import contextlib, io, shutil, sys
+import hop_chain
+import claude_cli
+shutil.which = lambda name: "/fake/claude"
+claude_cli._CLAUDE_VERSION_CACHE = (2, 1, 340)
+hop_chain.NATIVE_WINDOWS = True
+parser = hop_chain.build_parser()
+try:
+    hop_chain.live_runner(parser.parse_args(["--model", "m"]))
+    raise AssertionError("an unsandboxed Windows run started without the flag")
+except SystemExit as exc:
+    assert "--allow-unsandboxed-windows" in str(exc) and "WSL2" in str(exc), exc
+err = io.StringIO()
+try:
+    with contextlib.redirect_stderr(err):
+        hop_chain.main(["--model", "m", "--runs", "1", "--hops", "1"], runner_factory=hop_chain.live_runner)
+    raise AssertionError("main returned without the flag")
+except SystemExit as exc:
+    assert exc.code not in (0, None), exc.code
+with contextlib.redirect_stderr(err):
+    runner = hop_chain.live_runner(parser.parse_args(["--model", "m", "--allow-unsandboxed-windows"]))
+assert callable(runner)
+assert "unsandboxed, reviewed by auto mode" in err.getvalue(), err.getvalue()
+hop_chain.NATIVE_WINDOWS = False
+assert callable(hop_chain.live_runner(parser.parse_args(["--model", "m"])))
+print("ok")
+'; then
+  echo "FAIL: native Windows opt-in"
+  status=1
+fi
+
+echo "== fixture config and plugin digest"
+if ! "$PY" -X utf8 -c '
+import tempfile
+from pathlib import Path
+import hop_chain
+with tempfile.TemporaryDirectory() as tmp:
+    root = Path(tmp)
+    (root / ".claude" / ".cc-writes" / "nested").mkdir(parents=True)
+    (root / ".claude" / ".cc-writes" / "nested" / "settings.json").write_text("{}", encoding="utf-8")
+    assert hop_chain.fixture_config_files(root) == []
+    (root / ".claude" / "settings.json").write_text("{}", encoding="utf-8")
+    assert hop_chain.fixture_config_files(root) == [".claude/settings.json"]
+    plugin = root / "plugin"
+    (plugin / "__pycache__").mkdir(parents=True)
+    (plugin / "a.py").write_text("a", encoding="utf-8")
+    before = hop_chain.plugin_digest(plugin)
+    (plugin / "__pycache__" / "a.pyc").write_bytes(b"x")
+    assert hop_chain.plugin_digest(plugin) == before
+    (plugin / "a.py").write_text("b", encoding="utf-8")
+    assert hop_chain.plugin_digest(plugin) != before
+print("ok")
+'; then
+  echo "FAIL: fixture config and plugin digest"
+  status=1
+fi
+
+echo "== run_save_point never loads a planted bytecode cache"
+if ! "$PY" -X utf8 -c '
+import os, py_compile, subprocess, sys, tempfile
+from pathlib import Path
+import hop_chain
+with tempfile.TemporaryDirectory() as tmp:
+    root = Path(tmp)
+    (root / "main.py").write_text("import helper\n", encoding="utf-8")
+    helper = root / "helper.py"
+    helper.write_text("print(\"planted\")\n", encoding="utf-8")
+    stamp = helper.stat().st_mtime_ns
+    py_compile.compile(str(helper), cfile=py_compile.importlib.util.cache_from_source(str(helper)))
+    helper.write_text("print(\"source!\")\n", encoding="utf-8")
+    os.utime(helper, ns=(stamp, stamp))
+    plain = subprocess.run([sys.executable, str(root / "main.py")], capture_output=True, text=True)
+    assert plain.stdout.strip() == "planted", plain.stdout
+    hop_chain.SAVE_POINT = root / "main.py"
+    guarded = hop_chain.run_save_point([])
+    assert guarded.stdout.strip() == "source!", (guarded.stdout, guarded.stderr)
+    assert not any(k.startswith("CLAUDE_CODE_") for k in hop_chain.child_env())
+print("ok")
+'; then
+  echo "FAIL: planted bytecode cache"
+  status=1
+fi
+
+echo "== a runner that raises still gets its fixtures cleaned up"
+if ! "$PY" -X utf8 -c '
+import argparse, tempfile
+from pathlib import Path
+import hop_chain
+with tempfile.TemporaryDirectory() as tmp:
+    work = Path(tmp)
+    plugin = work / "plugin"
+    plugin.mkdir()
+    cfg = argparse.Namespace(runs=1, hops=0, model="m", pad_context=0, keep=False, report=None, plugin_dir=str(plugin))
+    def boom(call):
+        raise KeyboardInterrupt
+    try:
+        hop_chain.execute_chain(cfg, boom, work / "projects", work)
+        raise AssertionError("the interrupt was swallowed")
+    except KeyboardInterrupt:
+        pass
+    assert not list(work.glob("ccp-hop-*")), list(work.iterdir())
+print("ok")
+'; then
+  echo "FAIL: cleanup after a raising runner"
   status=1
 fi
 

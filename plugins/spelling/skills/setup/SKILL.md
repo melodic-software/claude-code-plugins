@@ -97,9 +97,10 @@ way too.
    Append repository paths (`--resolve docs/a.md src/b.md`) for one row per file when the answer
    can differ per file; the detail column then names the typos config that governs that file, or
    says no typos config does. The adapter governs every file with or without a config: typos
-   resolves its own governing config from each checked path, and the adapter adds the bundled
-   `${CLAUDE_PLUGIN_ROOT}/config/default-typos.toml` with `typos -c`, whose `extend-*` keys merge
-   with the repository's. Which config files typos reads is in
+   resolves its own governing config from each checked path, and the adapter adds with `typos -c` the standards
+   repository's `_typos.toml` when one resolves, else the bundled
+   `${CLAUDE_PLUGIN_ROOT}/config/default-typos.toml`; its `extend-*` keys merge with the
+   repository's. Which config files typos reads is in
    `${CLAUDE_PLUGIN_ROOT}/git-hooks/adapters.sh`: read it to explain a row. Report from the rows,
    never from this text:
    - `adapter:typos` with found `yes`: PASS. found `no`: FAIL; the remediation is the

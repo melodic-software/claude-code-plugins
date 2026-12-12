@@ -1,12 +1,12 @@
 import type { EngineInterface, Register } from 'claude-code'
 
-import { readZone } from './context-zone-reader.ts'
-import { askedRow, band } from './observer-band.tsx'
-import { type CheckRequest, type Effect, type Event, type Options, type Rate, initial, optionalKinds, readOptions, step } from './observer-machine.ts'
-import { about, type BatchCall, batchLines, buildPrompt, type Finding, type FinishDetail, isKnown, ledgerHeader, ledgerLine, ledgerSection, remember, summarize, type Trigger } from './observer-live.ts'
-import { codify, commandKey, errorKey, type HarnessEvent, type HarnessFinding, harness, harnessInitial, harnessResume, type HookRun, type Platform, type RuleRow, sessionCommand, transcriptScan } from './observer-harness.ts'
-import { teamLayer } from './observer-team.ts'
-import { addItems, collisions, PEER_PREFIX, type Peer, peerInitial, peerKey, repoSlug, touched } from './observer-peers.ts'
+import { readZone } from './context-zone-reader.js'
+import { askedRow, band } from './observer-band.js'
+import { type CheckRequest, type Effect, type Event, type Options, type Rate, initial, optionalKinds, readOptions, step } from './observer-machine.js'
+import { about, type BatchCall, batchLines, buildPrompt, type Finding, type FinishDetail, isKnown, ledgerHeader, ledgerLine, ledgerSection, remember, summarize, type Trigger } from './observer-live.js'
+import { codify, commandKey, errorKey, type HarnessEvent, type HarnessFinding, harness, harnessInitial, harnessResume, type HookRun, type Platform, type RuleRow, sessionCommand, transcriptScan } from './observer-harness.js'
+import { teamLayer } from './observer-team.js'
+import { addItems, collisions, PEER_PREFIX, type Peer, peerInitial, peerKey, repoSlug, touched } from './observer-peers.js'
 
 const DAY_MS = 86_400_000
 const USAGE = `Usage: /observer [on|off]. Bare /observer shows this session's and the last day's checks.`

@@ -75,11 +75,10 @@ surrounding page reads:
 - **Policy and wiring**: cross-cutting rules and integration points no single
   file states
 
-For the four-factor scoring behind a contested admission call, reuse
-`/docs-hygiene:audit-derivability`'s rubric by reference. That namespaced skill
-invocation is optional. Invoke it when the `docs-hygiene` plugin is available;
-otherwise apply the admission question above standalone, which stands on its
-own for a pass/fail call.
+For the four-factor scoring behind a contested admission call,
+`/docs-hygiene:audit-derivability` (if enabled) owns the rubric. This agent has
+no Skill tool, so apply the admission question above standalone, which stands
+on its own for a pass/fail call.
 
 An admission failure recommends **relocate-then-delete** (salvage anything
 admissible first). This agent is report-only and never deletes.

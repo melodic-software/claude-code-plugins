@@ -315,6 +315,20 @@ run "$repo" --check
 assert_true '--check flags implementation_route: cloud' code_is 1
 assert_true '--check names implementation_route' out_has 'implementation_route'
 
+for doc in 'extra_concern_dirs:\n  - team-scratch\n  - custom_cache\n' 'extra_concern_dirs: [bench, artifacts]\n'; do
+  repo="$(new_repo)"
+  seed "$repo" "$doc"
+  run "$repo" --check
+  assert_true "--check accepts $(printf '%b' "$doc" | tr '\n' ' ')" code_is 0
+done
+for doc in 'extra_concern_dirs:\n  - a/b\n' 'extra_concern_dirs:\n  - handoffs\n' 'extra_concern_dirs:\n  - .git\n' 'extra_concern_dirs: team-scratch\n'; do
+  repo="$(new_repo)"
+  seed "$repo" "$doc"
+  run "$repo" --check
+  assert_true "--check flags $(printf '%b' "$doc" | tr '\n' ' ')" code_is 1
+  assert_true "--check names extra_concern_dirs for $(printf '%b' "$doc" | tr '\n' ' ')" out_has 'extra_concern_dirs'
+done
+
 for pair in 'recall_doc_paths=*.md|recall_doc_paths: "*.md"' \
   'recall_report_kinds=type: bug|recall_report_kinds: "type: bug"'; do
   arg="${pair%%|*}" line="${pair#*|}" key="${arg%%=*}" value="${arg#*=}"

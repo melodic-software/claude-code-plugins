@@ -1,11 +1,13 @@
 # Metaphor Recipe Prompt
 
 Use this prompt when the user wants metaphor options for a subject via
-Pat Pattison's eight named metaphor moves. Returns one candidate per
-move, with the linking-quality and a usability note for each.
+this plugin's eight-move metaphor recipe card (a generation checklist built
+from Pat Pattison's material, not his taxonomy; see ../research/metaphor.md).
+Returns one candidate per move, with the linking-quality and a usability
+note for each.
 
 ```text
-Generate metaphor candidates using Pat Pattison's 8 named moves.
+Generate metaphor candidates using the eight-move recipe card (a plugin checklist, not Pat Pattison's taxonomy).
 
 Subject (the noun, emotion, situation, or character to metaphorize):
 <subject>

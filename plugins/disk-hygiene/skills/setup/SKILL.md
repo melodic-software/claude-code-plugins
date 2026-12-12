@@ -1,5 +1,5 @@
 ---
-description: "Verify disk-hygiene prerequisites, platform posture, kill switch, and old policy files; check (read-only) or apply (remediation/migration)."
+description: "Verify disk-hygiene prerequisites, platform posture, and kill switch; check (read-only) or apply (points at each remediation, writes nothing)."
 argument-hint: "[check|apply]"
 user-invocable: true
 disable-model-invocation: true
@@ -59,15 +59,15 @@ the guard's own source: Python 3.6, for example, rejects the guard's
 same fail-open (what such an exit does to the call: [Other exit codes](https://code.claude.com/docs/en/hooks#other-exit-codes)). Unproven guard execution
 fails closed like every other guard-relevant unknown in this plugin.
 
-1. **Node exec-form launcher registration**. All three registrations (both wired hooks in
-   `hooks/hooks.json` and the skill-scoped belt in `skills/clean/SKILL.md` frontmatter) must set
-   `command` to `node` and put `hooks/exec-bash.mjs`, then `hooks/run-python-hook.sh` and that
-   script's arguments, in `args`. `node` resolves to `node.exe`. FAIL if `command` is bare `bash`,
-   `sh`, or `python3`, or if the script path is `command` with no `args`: on Windows bare `bash` is
-   the WSL relay and a `.sh` path is not a spawnable executable, so the guard cannot start; this
-   plugin treats a guard that cannot start as enforcing nothing (what a failed launch does to the
-   call: the pointer below). Also FAIL if
-   `exec-bash.mjs` or the launcher is missing.
+1. **Node exec-form launcher registration**. Every `hooks/hooks.json` row that launches
+   `hooks/run-python-hook.sh`, and the skill-scoped belt in
+   `skills/clean/SKILL.md` frontmatter, must set `command` to `node` and put
+   `hooks/exec-bash.mjs` (with any of its own flags), then `hooks/run-python-hook.sh` and that
+   script's arguments, in `args`. `node` resolves to `node.exe`. FAIL if such a row's `command` is
+   bare `bash`, `sh`, or `python3`, or if the script path is `command` with no `args`: on Windows
+   bare `bash` is the WSL relay and a `.sh` path is not a spawnable executable, so the guard cannot
+   start; this plugin treats a guard that cannot start as enforcing nothing (what a failed launch
+   does to the call: the pointer below). Also FAIL if `exec-bash.mjs` or the launcher is missing.
    - **Pointer**: when checking how exec form spawns `command`, or what a hook that fails to start
      does to the call, fetch [Exec form and shell form](https://code.claude.com/docs/en/hooks#exec-form-and-shell-form)
      and [Block the action when a hook fails](https://code.claude.com/docs/en/hooks#block-the-action-when-a-hook-fails)
@@ -162,10 +162,11 @@ fails closed like every other guard-relevant unknown in this plugin.
    with that conditionality stated; absence is only a FAIL for worktree-containing targets.
 4. **Platform posture**. Detect the current OS family and report its documented lane per
    the README, keeping the audit and execution lanes visibly separate: Windows (full
-   **audit**: `lstat` reparse + Win32, never UAC; engine **execution unsupported**.
-   `preview` reports `execution-platform-unsupported` as a per-candidate blocker, removal is
-   a manual, per-path Recycle-Bin handoff only after an execution request and explicit
-   approval), Linux (full audit; execution when
+   **audit**: `lstat` reparse + Win32, never UAC; engine **`apply` unsupported**.
+   `preview` reports `execution-platform-unsupported` as a per-candidate blocker; removal is
+   one engine `handoff-apply` per tier, which re-verifies each approved path and sends it to
+   the Recycle Bin, only after an execution request and the hook `ask` naming the tier and
+   every path), Linux (full audit; execution when
    `/proc/self/mountinfo` is readable, `lsof` needed only for that optional execution
    lane, absent `lsof` is INFO with the reduced-capability note), macOS (audit/report
    only by design; manual Trash handoff only after an execution request and explicit approval. INFO, not a defect).

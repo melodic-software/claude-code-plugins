@@ -25,3 +25,5 @@ baseline-suite-ms: 72571
 timeout-ms: 115000
 
 max-mutants: 7
+
+verification: standard

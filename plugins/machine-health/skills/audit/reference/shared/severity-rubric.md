@@ -8,7 +8,7 @@ Every check result and finding in the report carries one of five severity levels
 
 System is within expected envelope for this metric. No finding rendered in report body (appears only in the collapsed "OK checks" `<details>` block).
 
-- Disk <85% full and temperature <55°C and wear <70%.
+- Disk <85% full, temperature under 90% of the drive's reported maximum (55°C when it reports none), and wear <70%.
 - Defender signatures younger than 3 days, real-time protection and tamper protection on.
 - No Automatic services in the stopped state.
 - Battery present with full-charge capacity ≥70% of design.
@@ -25,7 +25,7 @@ Worth knowing but no action required. Surfaces trend or context that shapes futu
 
 Action recommended this week but system still operable. A WARN today can become CRIT if ignored for a few runs. This is where trend data earns its keep.
 
-- Disk 85–95% full, or temperature 55–65°C, or wear 70–85%.
+- Disk 85–95% full, or temperature from 90% of the drive's reported maximum up to that maximum (55–65°C when it reports none), or wear 70–85%.
 - Defender signature age 3–7 days, or tamper protection disabled.
 - Battery full-charge capacity 50–70% of design.
 - >5 repeat errors from the same source in the System event log over 7 days.
@@ -38,7 +38,7 @@ Action recommended this week but system still operable. A WARN today can become 
 
 Action needed immediately. A pattern of ignored CRIT findings is a trust problem. The rubric must stay calibrated so CRIT means CRIT.
 
-- Disk ≥95% full, or temperature >65°C, or wear ≥85%.
+- Disk ≥95% full, or temperature at or above the drive's reported maximum (>65°C when it reports none), or wear ≥85%.
 - `Get-PhysicalDisk` HealthStatus is anything other than `Healthy`.
 - Any BugCheck event or Kernel-Power 41 (unexpected shutdown) in the last 7 days.
 - Any `disk`-source Error or Critical event in the last 7 days.

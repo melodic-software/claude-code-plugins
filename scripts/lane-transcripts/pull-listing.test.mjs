@@ -15,7 +15,7 @@ test("a pull lists every name built from the job-ids by attempts 1 to 3, one cal
   assert.equal(run(["pull", "--sink", sinkDir()], { env: { LANE_TRANSCRIPT_PRIVATE_KEY: privateText }, deps }).code, 0);
   const expected = [...new Set(Object.values(TRANSCRIPT_JOB_IDS).flat().flatMap((id) => [1, 2, 3].map((n) => `api repos/${REPO}/actions/artifacts?name=lane-transcript-${id}-${n}&per_page=100&page=1`)))];
   assert.deepEqual(listings(deps), expected, "each name once, though two workflows share the model job-id");
-  for (const name of ["lane-transcript-apply-changelog-3", "lane-transcript-find-candidates-1", "lane-transcript-security-review-security-review-2", "lane-transcript-work-resolve-fallback-1", "lane-transcript-dossier-explore-explore-1"]) {
+  for (const name of ["lane-transcript-apply-changelog-3", "lane-transcript-find-candidates-1", "lane-transcript-security-review-s01-subscription-2", "lane-transcript-work-resolve-fallback-1", "lane-transcript-dossier-explore-explore-1"]) {
     assert.ok(TRANSCRIPT_NAMES.includes(name), name);
   }
 });

@@ -102,8 +102,8 @@ Only a trusted human's label kicks. Everything else does nothing and exits 0:
      when it triages raw intake, so this branch does not fire until the convention admits it.
    - `local-worktree` or `local-background`: the job does nothing. A hosted runner cannot reach
      the operator's machine, so a local target has no kick; the scheduled drain
-     (`/harness-ops:lanes` `run-once`, on the schedule its `print-schedule` registers) claims the
-     item on its next run.
+     (`/harness-ops:lanes` `run-once`, on the OS schedule the operator registers from its
+     `print-schedule` output) claims the item on its next run.
    - `cloud-session`, `cloud-project`, or a `cloud-routine` the convention refuses: the job does
      nothing, and the scheduled drain also skips this lane, because the launcher refuses cloud
      hosts for this stage and `run-once` runs local hosts only. The item waits until the target

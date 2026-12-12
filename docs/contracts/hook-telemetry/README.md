@@ -256,3 +256,4 @@ through `hook::emit_telemetry` carries the payload's `session_id` on the envelop
 | `disk-hygiene` plugin | `guard-launch-monitor` | `data/guard-launch-monitor.schema.json` |
 | `context-usage` plugin (mod) | `zone-crossing-inject` (events `tool.call`, `prompt.submit` and `turn.complete`, per the schema) | `data/zone-crossing-inject.schema.json` |
 | `context-usage` plugin | `post-compact-mark` | `data/post-compact-mark.schema.json` |
+| `session-flow` plugin | `agent-brief-check` | `data/agent-brief-check.schema.json` |

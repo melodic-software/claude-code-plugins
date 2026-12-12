@@ -443,6 +443,30 @@ finding, but its fix line names the sync's source rather than a local edit.
 
 **Provenance**: repo-agnostic extension, not doc-derived, so the `update` action must not overwrite it.
 
+### RF1: Rule scoped by a key Claude Code ignores [FAIL], deterministic
+
+**What**: A `.claude/rules/` file whose front matter has `globs:`, `applyTo:`, `alwaysApply:` or
+`path:` and no `paths:`. Claude Code scopes a rule only by `paths:` and ignores other fields without
+an error, so the rule meant to be scoped loads in every session. `description:` is not a finding.
+
+### RF2: Rule front matter that does not parse [FAIL], deterministic
+
+**What**: A `.claude/rules/` file whose YAML front matter does not parse. Claude Code ignores it and
+loads the rule as if it had no `paths:`, in every session. The screen catches a tab in indentation,
+a plain value starting with `*`, `@` or a backtick (the unquoted `paths: **/*.ts`), and a plain value
+holding a colon followed by a space or ending in a colon; it is not a full YAML parser.
+
+**How to check (RF1, RF2)**: run `bash "<skill-dir>/scripts/rule-frontmatter-check.sh"` and fold each
+FAIL line into the report. It reads every `.md` under the repository's `.claude/rules/`, recursively,
+names the file, line and key or parse reason, and carries the file's provenance like RD1. An
+unparsable file reports RF2 only. The check never rewrites a rule; the fix is `paths:` (or removing
+the key from a rule meant to load everywhere) or quoting the value. The same screen backs the
+`instruction-placement` plugin's rule-glob gate.
+
+- **Pointer**: [Rule frontmatter reference](https://code.claude.com/docs/en/memory#rules-frontmatter-reference).
+- **As of**: 2026-12-08
+- **Recheck trigger**: a fetch of that section lists a field other than `paths`.
+
 ---
 
 ## Checks for nested instruction files
@@ -457,8 +481,10 @@ nested `AGENTS.md` with none of those files above it is read directly and is not
 **How to check**: run
 `bash "<skill-dir>/scripts/nested-agents-check.sh"` and fold each FAIL line
 into the report. The script enumerates tracked `**/AGENTS.md` below the root (skipping `.claude`,
-`.codex`, `.cursor`, `.github`, `node_modules`, `vendor`, and `.git` trees, so another tool's own
-instruction files are never reported as a missing Claude shim, and `fixtures`, `__fixtures__`,
+`.codex`, `.cursor`, `.gemini`, `.github`, `node_modules`, `vendor`, and `.git` trees, so another tool's own
+instruction files are never reported as a missing Claude shim; the chezmoi source trees of the tool
+directories, such as `dot_gemini` or `private_dot_claude`, which chezmoi renders outside the
+repository; and `fixtures`, `__fixtures__`,
 `evals`, and `testdata` trees, whose `AGENTS.md` files are test data), and for each asks first whether any
 `CLAUDE.md` or `CLAUDE.local.md` on its path displaces it, and then whether one of them is the file
 (symlink) or imports it within four hops, using the same import parser C1's expansion uses. The root

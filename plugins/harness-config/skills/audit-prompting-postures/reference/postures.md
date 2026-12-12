@@ -63,8 +63,8 @@ carries the Sonnet 5.5 condition.
 - **Recheck trigger**: another model's subpage covers self-started review rounds, which re-opens
   P12's model condition.
 
-That trigger fired on 2026-11-09 and P12's condition stands: we read the Fable 5.2 section below as
-P1's subject, delegation, and not as a steer on where the run ends.
+P12's condition stands: we read the Fable 5.2 section below as P1's subject, delegation, and not
+as a steer on where the run ends.
 
 - **Pointer**: the Fable 5.2 subpage's
   [set expectations for subagents](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-2#set-expectations-for-subagents).

@@ -109,15 +109,7 @@ Small variation in the second line (parenthetical, ad-lib, descriptor) sounds mo
 
 ### Inline backing vocals / FX
 
-**Effect:** Square-bracketed inline cues add layered backing or effects.
-
-```text
-I love you [ahhs rising]
-She's gone [reverb tail]
-Take it back [crowd noise]
-```
-
-MEDIUM confidence. Works on 5/10 generations. Worth trying, regenerate if missed.
+Where effect tags and inline backing cues go: [lyrics.md](lyrics.md#brackets-vs-parentheses-the-v55-distinction).
 
 ### Timing cues
 
@@ -207,7 +199,7 @@ If verse 2 is the only weak section, use Replace Section (Pro / Premier). Keeps 
 
 ### 8. Extend strategically with structural tags
 
-When extending: put `[Bridge]`, `[Outro]`, `[Final Chorus]` in the new lyrics field. Suno reads the structural tag and shapes the extension to match.
+When extending: put `[Bridge]`, `[Outro]`, `[Chorus: ...]` in the new lyrics field. Suno reads the structural tag and shapes the extension to match.
 
 ### 9. Reuse exact metadata for sequels
 

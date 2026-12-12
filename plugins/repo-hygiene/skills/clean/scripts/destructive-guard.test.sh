@@ -27,6 +27,21 @@ guard_exit() {
   echo $?
 }
 
+guard_decision() {
+  local out rc
+  out="$(jq -n --arg c "$1" --arg t "${2-Bash}" --arg s "$SESSION_ID" '{tool_name:$t, session_id:$s, tool_input:{command:$c}}' | bash "$SCRIPT" 2>/dev/null)"
+  rc=$?
+  if ((rc == 2)); then
+    echo deny
+  elif ((rc != 0)); then
+    echo "exit-$rc"
+  elif [[ -z "$out" ]]; then
+    echo allow
+  else
+    jq -r 'if .hookSpecificOutput.hookEventName == "PreToolUse" then .hookSpecificOutput.permissionDecision // "malformed" else "malformed" end' <<<"$out" 2>/dev/null || echo malformed
+  fi
+}
+
 guard_exit_rawtool() {
   jq -n --argjson t "$1" --arg c "$2" --arg s "$SESSION_ID" '{tool_name:$t, session_id:$s, tool_input:{command:$c}}' | bash "$SCRIPT" >/dev/null 2>&1
   echo $?
@@ -178,7 +193,7 @@ else
 fi
 
 printf '%s\n' "$nearly_idle" >"$LIVE_MARKER"
-assert_exit "nearly idle marker: acknowledged call is allowed" 0 "$(guard_exit "CLEAN_GUARD_ACK=1 git branch -D x")"
+assert_exit "nearly idle marker: acknowledged destructive call asks" ask "$(guard_decision "CLEAN_GUARD_ACK=1 git branch -D x")"
 read -r refreshed <"$LIVE_MARKER"
 if ((refreshed >= $(printf '%(%s)T' -1) - 5)); then
   pass "an acknowledged call refreshes the marker"
@@ -375,7 +390,7 @@ for cmd in \
   "$ps_ack git reset --hard origin/main" \
   "\$env:CLEAN_GUARD_ACK=\"1\"; Remove-Item -Recurse -Force obj" \
   "\$env:CLEAN_GUARD_ACK = '1' ; Remove-Item -Recurse -Force obj"; do
-  assert_exit "PowerShell ack allows: $cmd" 0 "$(guard_exit "$cmd" PowerShell)"
+  assert_exit "PowerShell ack asks: $cmd" ask "$(guard_decision "$cmd" PowerShell)"
 done
 
 if command -v pwsh >/dev/null 2>&1; then
@@ -563,13 +578,13 @@ for cmd in \
   assert_exit "allows (not matched by is_destructive): $cmd" 0 "$(guard_exit "$cmd")"
 done
 
-assert_exit "ack prefix allows clean-batch --apply" 0 \
-  "$(guard_exit "CLEAN_GUARD_ACK=1 bash scripts/clean-batch.sh --tier all --apply --batch-plan /tmp/p")"
-assert_exit "PowerShell ack allows remove-path --apply" 0 \
-  "$(guard_exit "$ps_ack bash scripts/remove-path.sh --apply /d/repos/foo" PowerShell)"
-assert_exit "ack prefix allows git branch -D" 0 "$(guard_exit "CLEAN_GUARD_ACK=1 git branch -D x")"
-assert_exit "ack prefix allows git push --delete" 0 "$(guard_exit "CLEAN_GUARD_ACK=1 git push origin --delete x")"
-assert_exit "PowerShell ack allows git branch -D" 0 "$(guard_exit "$ps_ack git branch -D x" PowerShell)"
+assert_exit "ack prefix asks for clean-batch --apply" ask \
+  "$(guard_decision "CLEAN_GUARD_ACK=1 bash scripts/clean-batch.sh --tier all --apply --batch-plan /tmp/p")"
+assert_exit "PowerShell ack asks for remove-path --apply" ask \
+  "$(guard_decision "$ps_ack bash scripts/remove-path.sh --apply /d/repos/foo" PowerShell)"
+assert_exit "ack prefix asks for git branch -D" ask "$(guard_decision "CLEAN_GUARD_ACK=1 git branch -D x")"
+assert_exit "ack prefix asks for git push --delete" ask "$(guard_decision "CLEAN_GUARD_ACK=1 git push origin --delete x")"
+assert_exit "PowerShell ack asks for git branch -D" ask "$(guard_decision "$ps_ack git branch -D x" PowerShell)"
 assert_exit "PowerShell tool blocks git branch -D without the ack" 2 "$(guard_exit "git branch -D x" PowerShell)"
 assert_exit "Bash ack prefix grants nothing to git branch -D on an ungated tool" 2 "$(guard_exit "CLEAN_GUARD_ACK=1 git branch -D x" Foo)"
 
@@ -577,9 +592,19 @@ reason=$(jq -n '{tool_name:"Bash",tool_input:{command:"git clean -fdx"}}' | bash
 assert_contains "block reason names the guard" "$reason" "destructive guard"
 assert_contains "block reason names the ack path" "$reason" "CLEAN_GUARD_ACK=1"
 
-assert_exit "ack prefix allows git clean" 0 "$(guard_exit "CLEAN_GUARD_ACK=1 git clean -fdx -e node_modules/")"
-assert_exit "ack prefix allows reset --hard" 0 "$(guard_exit "CLEAN_GUARD_ACK=1 git reset --hard origin/main")"
-assert_exit "ack prefix allows stash drop" 0 "$(guard_exit "CLEAN_GUARD_ACK=1 git stash drop stash@{1}")"
+assert_exit "ack prefix asks for git clean" ask "$(guard_decision "CLEAN_GUARD_ACK=1 git clean -fdx -e node_modules/")"
+assert_exit "ack prefix asks for reset --hard" ask "$(guard_decision "CLEAN_GUARD_ACK=1 git reset --hard origin/main")"
+assert_exit "ack prefix asks for stash drop" ask "$(guard_decision "CLEAN_GUARD_ACK=1 git stash drop stash@{1}")"
+assert_exit "unacknowledged destructive command is denied" deny "$(guard_decision "git stash drop stash@{1}")"
+assert_exit "acknowledged safe command is allowed without a prompt" allow "$(guard_decision "CLEAN_GUARD_ACK=1 git status")"
+assert_exit "PowerShell acknowledged safe command is allowed without a prompt" allow \
+  "$(guard_decision "$ps_ack Get-ChildItem" PowerShell)"
+assert_exit "safe command is allowed without a prompt" allow "$(guard_decision "git status")"
+
+ask_reason="$(jq -n --arg s "$SESSION_ID" '{tool_name:"Bash",session_id:$s,tool_input:{command:"CLEAN_GUARD_ACK=1 git reset --hard origin/main"}}' |
+  bash "$SCRIPT" 2>/dev/null | jq -r '.hookSpecificOutput.permissionDecisionReason // empty')"
+assert_contains "ask reason names the guard" "$ask_reason" "destructive guard"
+assert_contains "ask reason quotes the exact command" "$ask_reason" "CLEAN_GUARD_ACK=1 git reset --hard origin/main"
 
 for cmd in "git status" "rm file.txt" "git clean -n" "git clean -nx" "git clean -x" "ls -rf" "dotnet build" "git stash list" "git stash show stash@{0}"; do
   assert_exit "allows: $cmd" 0 "$(guard_exit "$cmd")"

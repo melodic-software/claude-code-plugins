@@ -300,6 +300,24 @@ rc=0
 out="$(bash "$BATCH" --tier git --apply --batch-plan "$GPLAN")" || rc=$?
 assert_exit "git apply exits 0" 0 "$rc"
 assert_contains "git apply prunes the store once" "$out" "Outcome: pruned"
+assert_contains "pruned row carries the child's unreachable-remote label" "$out" "RemoteUnreachable: remote unreachable (git remote prune origin)"
+
+OR="$(mkrepo opfailrepo)"
+out="$(bash "$BATCH" --tier git --repo "$OR")"
+OPLAN="$(sed -n 's/^BatchPlan: //p' <<<"$out")"
+REAL_GIT="$(command -v git)"
+GC_SHIM="$TEST_TMPDIR/gc-shim"
+mkdir -p "$GC_SHIM"
+cat >"$GC_SHIM/git" <<EOF
+#!/usr/bin/env bash
+if [[ "\$1" == "gc" ]]; then exit 1; fi
+exec "$REAL_GIT" "\$@"
+EOF
+chmod +x "$GC_SHIM/git"
+rc=0
+out="$(PATH="$GC_SHIM:$PATH" bash "$BATCH" --tier git --apply --batch-plan "$OPLAN")" || rc=$?
+assert_exit "git apply with a failed gc still exits 0" 0 "$rc"
+assert_contains "pruned row carries the child's failed-op label" "$out" "OpFailed: git gc --auto --quiet"
 
 AR="$(mkrepo allrepo)"
 out="$(bash "$BATCH" --tier all --repo "$AR")"

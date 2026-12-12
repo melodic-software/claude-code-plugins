@@ -30,6 +30,7 @@ Escalate the conflict from verse 1
 Same melody, new lyric direction
 
 [Chorus]
+Chorus lyrics written out in full
 
 [Bridge]
 [Guitar Solo]
@@ -37,7 +38,10 @@ Stripped to bass and drums for first half
 Big release in second half
 
 [Chorus]
+Chorus lyrics written out in full
+
 [Chorus]
+Chorus lyrics written out in full
 [Outro]
 [End]
 ```

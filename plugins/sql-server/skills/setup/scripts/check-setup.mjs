@@ -448,7 +448,9 @@ const ACTION = {
     const config = loadConfig(ctx.configPath, { projectDir: ctx.projectDir });
     if (ctx.dataDir === undefined) throw new ConfigError('--data-dir (or CLAUDE_PLUGIN_DATA) is required');
     if (!ctx.yes) {
-      ctx.out(`Not installed: rerun with --yes to install the server copy into ${join(ctx.dataDir, 'server')}.`);
+      const copy = serverCopyRow(ctx.dataDir);
+      ctx.out(formatRow(copy));
+      if (copy.status !== 'PASS') ctx.out(`Rerun with --yes to install the plugin's server copy into ${join(ctx.dataDir, 'server')}.`);
       return offerRegistration(ctx, config);
     }
     const installed = install({ dataDir: ctx.dataDir, ...(ctx.deps.installer ? { installer: ctx.deps.installer } : {}) });

@@ -207,7 +207,7 @@ Lyrics field with section overrides:
 [Verse 1: clean guitar arpeggios, restrained drums, conversational vocal]
 [Chorus: full band kicks in, layered guitars, anthemic backing vocals]
 [Bridge: stripped to vocal + reverb-soaked guitar, vulnerable]
-[Final Chorus: explosive, gang vocals, double-tracked]
+[Chorus: explosive, gang vocals, double-tracked]
 ```
 
 Beats `like The Killers` (filtered) and beats generic `2000s indie rock`. Specificity wins.
@@ -244,7 +244,7 @@ Same intent, different wording. Often unblocks stuck regenerations.
 
 ## v5.5-specific empirical findings (post-March 2026)
 
-These are tips discovered after v5.5 release, validated through multi-user community testing. Several contradict earlier-era advice, flagged where applicable.
+These are tips discovered after v5.5 release. Several contradict earlier-era advice, flagged where applicable.
 
 ### v5.5 = personalization layer over v5 audio engine
 

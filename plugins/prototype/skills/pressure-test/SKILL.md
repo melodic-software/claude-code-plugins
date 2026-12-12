@@ -118,7 +118,7 @@ say "Renew loan", fields say "Days overdue" with a value beside them, and nothin
 | Validation answer set | The questions this demo exists to answer, each as a forced choice with a small authored option set, every option naming its cost in plain language (what picking it gives up), plus a free-text escape hatch for the answer the options missed. The driver's picks are the demo's real output; pair the set with a copy-out control that lifts the filled answers back out as text to paste into the session |
 | Fake-data disclosure footer | One visible line stating the page is synthetic end to end, that nothing on it reads from or writes to the real app, and, when decided, where the real wiring lives (or will live) and behind which flag; when integration is not yet decided, or no flag is planned, the footer says so explicitly rather than inventing production details. The driver is not reading code; the footer is what keeps a convincing mock from being mistaken for the wired feature |
 
-Constraints (the same set as explore-directions' HTML mockup substrate):
+Constraints (adapted from explore-directions' HTML mockup substrate):
 
 - **Synthetic data only.** A throwaway prototype binds synthetic data, never real or captured
   values.
@@ -137,7 +137,7 @@ Constraints (the same set as explore-directions' HTML mockup substrate):
   Keep the temp root in the positional template with the `XXXXXX` trailing, and give the
   page a fixed name inside the generated directory, the mktemp dialect traps behind those two
   rules (GNU vs BSD `-p`/`-t` divergence, trailing-X-only substitution on BSD/macOS) are unpacked
-  in [`explore-directions`](../explore-directions/SKILL.md)'s HTML mockup substrate section; the
+  in the "Ephemeral placement" item of [`explore-directions`' html-mockup.md](../explore-directions/reference/html-mockup.md); the
   same rules apply verbatim here. On Windows, a user-scoped temp under `%LOCALAPPDATA%\Temp`. One
   file per run. The path is handed to the user to open from `file://`, so do not delete it. It
   must still be readable when they open it.

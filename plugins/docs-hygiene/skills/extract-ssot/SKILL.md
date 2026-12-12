@@ -173,7 +173,7 @@ For markdown call sites, cite by exact H3 heading text + 1-line inline summary. 
 
 ```text
 <scope phrase> per `<rule-file>.md` "<exact heading text>".
-<scope phrase> per `<rule-file>.md` "<exact heading text>": <optional ≤80-char summary>.
+<scope phrase> per `<rule-file>.md` "<exact heading text>": <optional one-line summary>.
 ```
 
 For code call sites, use the language's native import syntax. For config call sites, use the tooling's native include / anchor / `$ref` mechanism.
@@ -227,7 +227,7 @@ Per-phase checklist: `context/execution-checklist.md`.
 
 - Decide for the user whether to migrate a specific cluster (advisory; user picks)
 - Modify files outside the repository it runs in, or, under a target form, edit one repository from another's change: each repository's edits ship in its own worktree and pull request
-- Skip per-phase user diff review
+- Skip per-phase user diff review on the `plan`/`execute` path (`batch` commits as `--commit-mode` sets once its caller opts in; `context/orchestrated-mode.md` "Cadence and commits")
 - Single-file micro-refactoring (rename, inline, extract confined to one file). Ordinary editing
 - Workitem filing. Route to the repo's issue tracker
 - Author a brand-new skill from scratch without a repetition trigger. Use a skill-authoring workflow (e.g. the skill-creator plugin)

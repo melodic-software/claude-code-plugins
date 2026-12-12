@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.23.14] - 2026-12-09
+
+### Changed
+
+- `/attribution:audit`'s `context/persist-findings.md` now states only what the report sidecar's author must do to declare a finding's tier, and points at `scripts/emit-findings.sh` for how the tier is read.
+
+### Fixed
+
+- The verification level reader labels its invalid-value fallback as the floor for an invalid or unparsable value, not the default.
+
+## [0.23.13] - 2026-12-08
+
+### Changed
+
+- Sync the bundled detector-findings contract reference with its canonical text.
+
+## [0.23.12] - 2026-12-08
+
+### Fixed
+
+- The audit skill now uses `not-found` as the only name for a budget-exhausted outcome, and states that the restated-fact refutation pass runs only at a verification level that dispatches it, not on every run.
+
 ## [0.23.11] - 2026-12-03
 
 ### Changed

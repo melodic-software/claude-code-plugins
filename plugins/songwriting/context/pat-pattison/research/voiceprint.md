@@ -29,7 +29,7 @@ corpus:
 
 A voiceprint is a tool. It describes; it does not legislate.
 
-## The principle already exists here, but the mechanism did not
+## The principle lives elsewhere; this file is the mechanism
 
 [response-filter.md](response-filter.md) states the principle twice. §4's coaching
 checklist carries **Coach toward writer's voice**, "the AI does not impose its

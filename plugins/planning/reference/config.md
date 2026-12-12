@@ -5,9 +5,7 @@ runs on the defaults below.
 
 ## Layers
 
-The keys in the "Keys" table below resolve in these layers, lowest first; a later layer wins
-([ADR 0064](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/adr/0064-home-plugin-customization-in-docs-conventions-yaml.md)
-Decision 8):
+The keys in the "Keys" table below resolve in these layers, lowest first; a later layer wins:
 
 | Order | Layer | Where |
 |---|---|---|
@@ -50,8 +48,8 @@ never used in its place. An invalid value never stops the run.
 | `pre_confirmed_label` | a tracker label name (non-empty string) | unset | same procedure, "Pre-confirmed": the label that marks an item's stated problem confirmed in an unattended run; choose one only people with write access apply, never one a workflow or agent applies | repository file over default |
 | `unattended_finish_check` | a non-empty string naming a check | `the pull request's required checks` | `/planning:interview` Step 4, unattended: the `<check>` in the default Goal line `- Finish line: merged — checked by <check> via the pull request's checks (filled automatically: unattended)`; an item naming a release or in-use outcome gets `not settled yet` and a `blocked` USER-RESERVED row instead | repository file over default |
 | `work_size` | an object with `appetite`, `size`, `uncertainty`, each a map of level name to a quoted one-line description | appetite and size `Small`, `Medium`, `Large`; uncertainty `Known`, `Knowable`, `Unknown`; descriptions below | same procedure, "Work size": the levels the Brief's `### Work size` names | repository file over default |
-| `wayfind_research_start` | `auto`, `confirm` | `auto` (owner decision Q532, 2026-10-15) | `/planning:wayfind` chart step 6 and work step 4: `auto` starts a research item without asking when the frontier holds only research items, else asks first in an interactive session; `confirm` always asks first. An unattended session starts only research items without `needs-human` | repository file over default |
-| `wayfind_hitl_concurrency` | an integer, 1 or more | `1` (owner decision Q330, 2026-11-12) | `/planning:wayfind` work step 4: the most `needs-human` items of one map one person (assignee) holds at once, across that person's sessions; other people's claims and research items never count | repository file over default |
+| `wayfind_research_start` | `auto`, `confirm` | `auto` | `/planning:wayfind` chart step 6 and work step 4: `auto` starts a research item without asking when the frontier holds only research items, else asks first in an interactive session; `confirm` always asks first. An unattended session starts only research items without `needs-human` | repository file over default |
+| `wayfind_hitl_concurrency` | an integer, 1 or more | `1` | `/planning:wayfind` work step 4: one human-in-the-loop item at a time per person; the most `needs-human` items of one map one person (assignee) holds at once, across that person's sessions; other people's claims and research items never count | repository file over default |
 | `shared_session.uploads` | `true`, `false` | `false` | `/planning:interview` shared lane, at start: guests may offer files | repository file over default |
 | `shared_session.names` | `full`, `initials`, `someone` | `full` | same: what guests see of who answered and voted | repository file over default |
 | `shared_session.digest_names` | `true`, `false` | `false` | same: whether the round sent to Claude names who answered, except people a question is aimed at, who are always named | repository file over default |
@@ -63,7 +61,7 @@ never used in its place. An invalid value never stops the run.
 | `shared_session.accent` | `teal`, `indigo`, `violet`, `amber` | `teal` | retired: no effect. The page offers one theme choice, the canonical chrome's System/Light/Dark toggle, so no session or team setting sets its accent; a file that still sets the key stays valid | none |
 | `shared_session.prototype_tiers` | a list of `screenshot`, `snapshot`, `live`, each at most once; `[]` shows prototype questions as text | `[screenshot, snapshot]` | same: which prototype views guests get | repository file over default |
 | `shared_session_open_browser` | `true`, `false` | `true` | same: opens the owner's page in the browser at start | user config over default |
-| `verification`, `verification_skills.<skill>` | `off`, `light`, `standard`, `strict` | `light` | `/planning:plan` Step 3: the plan-reviewer dispatch, through `lib/read-verification.sh`; a user's explicit request for a review or stress-test runs it under `light` | repository file only, read from the default branch; no user option; a skill entry beats the plugin value ([verification level](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/contracts/verification-level/README.md)) |
+| `verification`, `verification_skills.<skill>` | `off`, `light`, `standard`, `strict` | `light` | `/planning:plan` Step 3: the plan-reviewer dispatch, through `lib/read-verification.sh`; a user's explicit request for a review or stress-test runs it under `light` | repository file only, read from the default branch; no user option; a skill entry beats the plugin value; unlike the dropped-layer rule above, an invalid value at either key, a list or map, a key set twice, or a file that does not parse resolves `standard` (the floor for an invalid or unparsable value), not the default or the plugin value ([verification level](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/contracts/verification-level/README.md)) |
 
 `phase_order` values, in phase order:
 
@@ -97,13 +95,8 @@ ordinary not-implemented form. When the stubs leave the build red, that phase ca
 a comment on the item with a line that reads exactly
 `Pre-confirmed: a person confirms this item's problem`, outside any quote or fenced block. It
 counts only when the run verifies that its author is a user listed as `kind: human` on the
-repository's trusted-actor list read from the default branch (matched by numeric account id;
-`.github/standards/trusted-actors/trusted-actors.json` in this marketplace, or
-`components/trusted-actors/trusted-actors.json` in the repository `standards_repository` names, at
-its main commit, where `docs/conventions/source-control.yaml` sets
-`trusted_actors_source: standards`), that the
-comment was
-not posted through an App, that the author has `admin` or `write` permission
+repository's trusted-actor list (matched by numeric account id; where the list lives is in the
+rule linked below), that the comment was not posted through an App, that the author has `admin` or `write` permission
 (`gh api repos/<owner>/<repo>/collaborators/<login>/permission` on GitHub), that every edit to the
 comment is the author's, and that the item's body is unedited since. A marker by an agent, an App
 or any other account never counts. The full rule is in

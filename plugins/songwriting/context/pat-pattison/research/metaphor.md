@@ -948,18 +948,14 @@ Exercise 8 - Five-step habit builder:
 
 ## Skill workflow
 
-When applying this file:
-
-1. Decide whether the user needs metaphor generation, metaphor diagnosis, or
-   simile/metaphor choice.
-2. If generating, start from object-writing images or a central lyric idea.
-3. Build a key of related words.
-4. Create collisions through adjective-noun, noun-verb, and noun-noun pairings.
-5. Ask the two metaphor questions to find the hidden shared trait.
-6. Choose metaphor if the lyric should commit to the second term.
-7. Choose simile if the comparison should stay local.
-8. Check prosody: the figurative language should support the section's motion,
-   rhyme, rhythm, and emotional weight.
+When applying this file, first settle whether the user needs metaphor
+generation, diagnosis of a draft, or a simile-versus-metaphor choice.
+Generation starts from object-writing images or a central lyric idea; the
+keys, collision pairings and two metaphor questions above are the methods
+to draw on, and the metaphor/simile criteria above settle the choice. A
+figure you offer is literally false, carries a shared trait the writer can
+name, and supports the section's motion, rhyme, rhythm and emotional
+weight.
 
 ## Eight metaphor moves: this repo's recipe card, not Pat's taxonomy
 

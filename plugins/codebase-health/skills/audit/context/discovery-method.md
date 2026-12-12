@@ -37,10 +37,13 @@ off. The primary method is always: read the file, extract claims, verify each on
 
 ## Execution: fan out one subagent per file
 
-Discovery runs as a **parallel subagent fan-out, one agent per primary-source file**, not a single
-sequential pass. A single context cannot exhaustively verify many files at once: it skips claims as
-context fills, which is the most common way an audit misses drift. One dedicated subagent per file
-keeps each file's verification in a fresh, focused context.
+Discovery fans out **one agent per primary-source file** when the enumerated files are more than one
+context can read in full and still verify every claim. A single context cannot exhaustively verify
+many files at once: it skips claims as context fills, which is the most common way an audit misses
+drift. One dedicated subagent per file keeps each file's verification in a fresh, focused context.
+A scope of a few short files runs the same method inline: this session reads each file in scope in
+turn, with the same read-only surface (those files plus all verification-sources), no writes and no
+git op.
 
 1. **Enumerate**: expand the active dimensions' `primary-sources` globs (from the resolved audit
    config) to a concrete file list. `verification-sources` are the read-only ground-truth set every
@@ -48,7 +51,7 @@ keeps each file's verification in a fresh, focused context.
 2. **Scope first (mandatory, cost gate).** An unscoped run fans out one subagent per doc, config,
    and source file, a very large token cost. Require a `[scope]` or dimension filter
    (`--docs-only` etc.) for large targets. If the enumerated list exceeds ~20 files, confirm scope
-   with the user before dispatching. Never fan out the whole repo unprompted.
+   with the user before auditing any of them, fanned out or inline. Never fan out the whole repo unprompted.
 3. **Dispatch**: one subagent per file. Each agent's allowed surface = its one assigned file
    (read) + all verification-sources (read-only). Verification-sources stay read-only allowed even
    when the same path also appears as another dimension's primary-source. Forbidden = every other
@@ -71,8 +74,8 @@ a file outside its allowed surface. Use repo-relative paths only (never absolute
    systematically missed. The setup skill wires this in by default.
 4. **Collect**: aggregate per-file findings + verified counts into the Phase 2 input.
 
-Each agent owns one file, so there is no shared context to thin out and dimension order does not
-matter.
+Fanned out, each agent owns one file, so there is no shared context to thin out and dimension order
+does not matter.
 
 **Background / unattended variant:** the same per-file fan-out can run as a saved workflow instead
 of in-session subagents. Same discovery, different executor. Pointers for what a workflow run

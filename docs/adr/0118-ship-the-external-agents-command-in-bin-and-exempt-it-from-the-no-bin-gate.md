@@ -30,6 +30,11 @@ because claude.ai organization plugin sync rejects one (#5850).
 4. **A missing command is a skipped member, never a failure or a fallback answer.** When
    `external-agents` is not on `PATH` (plugin disabled, or `PATH` delivery failed), council prints
    `skipped (external-agents not enabled)`.
+5. **`claude plugin validate --strict` exempts this plugin's `bin/` warning only.**
+   `scripts/validate-plugins.sh` runs every plugin under `--strict`.
+   `scripts/plugin-validate-exemptions.json` lists the one accepted warning: claude.ai refusing
+   `bin/`, the cost decision 3 accepts. Any other warning or error still fails, and the exemption
+   fails as stale once the validator stops drawing that warning.
 
 ## Considered options
 
@@ -43,6 +48,8 @@ because claude.ai organization plugin sync rejects one (#5850).
 ## Consequences
 
 - The exemption is one named plugin. Any other plugin that wants `bin/` needs its own record.
+- The strict-validation exemption is one warning on one plugin, read from the checking tree's
+  `scripts/`, so a branch cannot exempt itself.
 - `PATH` delivery is per session and can fail silently
   ([anthropics/claude-code#68066](https://github.com/anthropics/claude-code/issues/68066)). When it
   fails, council's Codex member reports skipped instead of running.

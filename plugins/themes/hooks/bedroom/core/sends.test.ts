@@ -1,7 +1,7 @@
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 
-import { DEFAULT_STATE } from '../scene/lib.ts'
+import { DEFAULT_STATE } from '../scene/lib.js'
 import { CUES, WORLD } from './signals.gen.js'
 import { HURRY_GAP_MS, REASK_MS, SCREEN_RESTS_MS, STALL_MS, confirmScreen, encodeWorld, nextValues, noteScreenClick, offerCue, pumpScreen, queueScreen, rebuild, restLeft, send, sendCue, sendMinute, slept, startShader } from './values.js'
 

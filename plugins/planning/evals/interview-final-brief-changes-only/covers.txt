@@ -1,0 +1,5 @@
+skills/interview/SKILL.md#Action Router
+skills/interview/SKILL.md#Step 3. Recognize the stop condition
+skills/interview/SKILL.md#Gates
+skills/interview/context/confirm.md
+skills/interview/actions/restate.md

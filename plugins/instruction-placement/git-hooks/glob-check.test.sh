@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/instruction-placement/git-hooks/glob-check.sh plugins/instruction-placement/git-hooks/index-check.sh plugins/instruction-placement/git-hooks/entries.json plugins/instruction-placement/scripts/check-rule-globs.sh plugins/instruction-placement/scripts/glob-tools.sh plugins/instruction-placement/scripts/render-index.sh plugins/instruction-placement/scripts/lib/discover.sh plugins/instruction-placement/lib/git-hooks/check-lib.sh plugins/instruction-placement/lib/git-hooks/install.mjs plugins/instruction-placement/.claude-plugin/plugin.json
+# test-scope: plugins/instruction-placement/git-hooks/glob-check.sh plugins/instruction-placement/git-hooks/index-check.sh plugins/instruction-placement/git-hooks/entries.json plugins/instruction-placement/scripts/check-rule-globs.sh plugins/instruction-placement/scripts/glob-tools.sh plugins/instruction-placement/scripts/render-index.sh plugins/instruction-placement/scripts/lib/discover.sh plugins/instruction-placement/scripts/lib/rule-frontmatter.awk plugins/instruction-placement/lib/git-hooks/check-lib.sh plugins/instruction-placement/lib/git-hooks/install.mjs plugins/instruction-placement/.claude-plugin/plugin.json
 # fixture-isolation-scope: this suite builds git fixtures and clears inherited git env
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_PREFIX GIT_OBJECT_DIRECTORY GIT_CONFIG CLAUDECODE AI_AGENT
@@ -112,8 +112,17 @@ expect "the vendored installer installs both entries" \
   '[{"entry":"index-check","status":"installed"},{"entry":"glob-check","status":"installed"}]' "$status"
 expect "the installed glob-check copy carries the stamp on line 2" yes \
   "$(grep -qE '^# instruction-placement glob-check sha256:[0-9a-f]{64}$' < <(sed -n 2p "$REPO/.git/hooks/instruction-placement/glob-check.sh") && echo yes)"
-expect "check-rule-globs.sh, glob-tools.sh, and discover.sh sit beside the installed copy" yes \
-  "$([[ -f "$REPO/.git/hooks/instruction-placement/check-rule-globs.sh" && -f "$REPO/.git/hooks/instruction-placement/glob-tools.sh" && -f "$REPO/.git/hooks/instruction-placement/discover.sh" ]] && echo yes)"
+expect "check-rule-globs.sh, glob-tools.sh, discover.sh, and rule-frontmatter.awk sit beside the installed copy" yes \
+  "$([[ -f "$REPO/.git/hooks/instruction-placement/check-rule-globs.sh" && -f "$REPO/.git/hooks/instruction-placement/glob-tools.sh" && -f "$REPO/.git/hooks/instruction-placement/discover.sh" && -f "$REPO/.git/hooks/instruction-placement/rule-frontmatter.awk" ]] && echo yes)"
+
+printf -- '---\nglobs: "src/**/*.cs"\n---\n\n# Globs rule\n' >"$REPO/.claude/rules/globs.md"
+git -C "$REPO" add .claude/rules/globs.md
+err="$(git -C "$REPO" commit -q -m globs 2>&1)"
+expect "git commit fails on a rule scoped by globs" "1" "$?"
+expect "git commit failure names the rule and key" yes \
+  "$(grep -qF ".claude/rules/globs.md:2: front matter key 'globs'" <<<"$err" && echo yes)"
+git -C "$REPO" rm -q --cached .claude/rules/globs.md
+rm "$REPO/.claude/rules/globs.md"
 
 git -C "$REPO" mv src/a.cs src/a.txt
 err="$(git -C "$REPO" commit -q -m rename 2>&1)"

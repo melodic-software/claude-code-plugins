@@ -30,6 +30,7 @@ Develop the story — time passes, circumstance changes
 Same melody, deepening emotional content
 
 [Chorus]
+Chorus lyrics written out in full
 
 [Bridge]
 Strip to voice + single instrument
@@ -37,6 +38,7 @@ Reveal the emotional truth the verses circled
 Slightly higher melodic register
 
 [Chorus]
+Chorus lyrics written out in full
 [Outro]
 A final image, often unresolved
 [End]

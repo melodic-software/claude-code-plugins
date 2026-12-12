@@ -36,7 +36,7 @@ if ! command -v jq >/dev/null 2>&1 || ! command -v node >/dev/null 2>&1; then
 fi
 
 # shellcheck disable=SC2016 # the CLAUDE_PLUGIN_ROOT placeholders are literal manifest text
-EXPECTED_ROW='["${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs","--run-if-unset-or-true","EOL_NORMALIZER_ENABLED","${CLAUDE_PLUGIN_ROOT}/hooks/eol-normalizer.sh"]'
+EXPECTED_ROW='["${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs","--run-if-unset-or-true","EOL_NORMALIZER_ENABLED","--skip-unless-eol-work","Write,Edit,MultiEdit","${CLAUDE_PLUGIN_ROOT}/hooks/eol-normalizer.sh"]'
 expect "hooks.json: no PostToolBatch row" "0" "$(jq '[.hooks.PostToolBatch // [] | .[]] | length' "$HOOKS_JSON")"
 expect "hooks.json: no Stop row (the entry reports nothing, so there is no end-of-turn mode)" "0" "$(jq '[.hooks.Stop // [] | .[]] | length' "$HOOKS_JSON")"
 expect "hooks.json: one hook command outside SessionStart" "1" "$(jq '[.hooks | del(.SessionStart)[][].hooks[]] | length' "$HOOKS_JSON")"
@@ -320,6 +320,18 @@ if [[ -f "$CENSUS" ]] && command -v strace >/dev/null 2>&1 && strace -qq -o /dev
     '{"session_id":"census","hook_event_name":"PostToolUse","cwd":"@DIR@","tool_name":"Write","tool_input":{"file_path":"@DIR@/a.txt"},"tool_use_id":"toolu_census"}' \
     --env CLAUDE_PLUGIN_OPTION_EOL_NORMALIZER_ENABLED=false --check 'test ! -s "$HOOK_STDOUT"')"
   expect "spawn budget: with eol_normalizer_enabled off, a Write costs only the node launcher" "spawns=1" "${out%% *}"
+  for tool in Edit Write; do
+    out="$(bash "$CENSUS" eol-normalizer PostToolUse eol-normalizer.sh \
+      "{\"session_id\":\"census\",\"hook_event_name\":\"PostToolUse\",\"cwd\":\"@DIR@\",\"tool_name\":\"$tool\",\"tool_input\":{\"file_path\":\"@DIR@/a.txt\"},\"tool_use_id\":\"toolu_census\"}" \
+      --setup "printf '* text=auto eol=lf\n' >.gitattributes; printf 'one\ntwo\n' >a.txt" \
+      --check "test ! -s \"\$HOOK_STDOUT\" && test \"\$(cat a.txt)\" = \"\$(printf 'one\ntwo')\"")"
+    expect "spawn budget: $tool of a file that already has the eol=lf endings costs only the node launcher" "spawns=1" "${out%% *}"
+  done
+  out="$(bash "$CENSUS" eol-normalizer PostToolUse eol-normalizer.sh \
+    '{"session_id":"census","hook_event_name":"PostToolUse","cwd":"@DIR@","tool_name":"Edit","tool_input":{"file_path":"@DIR@/a.txt"},"tool_use_id":"toolu_census"}' \
+    --setup "printf '* text=auto eol=lf\n' >.gitattributes; printf 'one\r\ntwo\r\n' >a.txt" \
+    --check "test \"\$(tr -cd '\r' <a.txt | wc -c)\" -eq 0")"
+  expect "spawn budget: an Edit that leaves CRLF endings under eol=lf still starts the script and normalizes" "0" "$?"
 else
   echo "NOTE: a working strace or scripts/hook-census.sh is absent; the spawn budget case did not run."
 fi

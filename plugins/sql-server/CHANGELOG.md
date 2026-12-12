@@ -3,6 +3,31 @@
 All notable changes to the `sql-server` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.12.1] - 2026-12-10
+
+### Fixed
+
+- Setup's `init` without `--yes` now reports the server copy's real state (the same verdict `check` gives and the same state `status` reads) instead of always saying "Not installed". It asks for `--yes` only when there is no copy, the copy is another version, or its dependencies are missing. It still installs and registers nothing.
+
+## [0.12.0] - 2026-12-09
+
+### Added
+
+- A server running a copy older (or otherwise different) than the installed plugin now says so at start: one stderr line, and a `serverCopy` field in `describe_environments` naming both versions and the `init --yes` command that refreshes the copy. A rolled-back copy is reported as a rollback. Matching versions add nothing.
+
+## [0.11.3] - 2026-12-09
+
+### Changed
+
+- **bump tedious from 20.4.3 to 20.4.4 in /plugins/sql-server in the npm-minor-patch group** (#21458).
+  - `tedious` 20.4.3→20.4.4
+
+## [0.11.2] - 2026-12-08
+
+### Fixed
+
+- The setup skill now points at the README's "Config reload" section, and the write-rows skill no longer claims every write is approved by a person when `--no-approval` took effect on the registration.
+
 ## [0.11.1] - 2026-12-06
 
 ### Fixed

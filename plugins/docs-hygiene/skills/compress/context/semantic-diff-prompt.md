@@ -31,13 +31,11 @@ Output schema (one block per finding, in CONDENSED line order):
   ORIGINAL: "<verbatim quote from ORIGINAL, with surrounding sentence for context>"
   CONDENSED: "<verbatim quote from CONDENSED, or (removed) when fully cut>"
   RATIONALE: <one sentence naming what changed and why this classification>
-  CITATION: <one of the four allowed tokens, see below>
+  CITATION: <one of the two allowed tokens, see below>
 
 Allowed CITATION tokens (verify primary source this turn before quoting):
 
   [<file>:<line>]              file read this turn (e.g. [README.md:142])
-  [<bin> --help:<line N>]      CLI help output captured this turn
-  [<URL>]                      doc URL fetched this turn (paste full URL)
   [TBD — <reason>]             cannot verify primary source; flag the gap
 
 Forbidden CITATION tokens (training-recall markers, treat as unverified):
@@ -54,16 +52,14 @@ Do not propose revisions. Do not score quality. Classify only.
 
 ## Required-pattern checklist (sanity-check grep targets)
 
-The prompt body contains all four allowed citation token patterns and all six forbidden tokens. After editing this file, drift-detect from the skill root:
+The prompt body contains both allowed citation token patterns and all six forbidden tokens. After editing this file, drift-detect from the skill root:
 
 ```bash
 grep -F '[<file>:<line>]' context/semantic-diff-prompt.md
-grep -F '[<bin> --help:<line N>]' context/semantic-diff-prompt.md
-grep -F '[<URL>]' context/semantic-diff-prompt.md
 grep -F '[TBD — <reason>]' context/semantic-diff-prompt.md
 ```
 
-All four must match.
+Both must match.
 
 ## Return-format contract
 
@@ -77,5 +73,5 @@ The main session parses the `TOTAL:` summary line; its counts feed the output sc
 
 ## Cross-references
 
-- `../SKILL.md` "Hard rules": semantic-diff dispatch mandatory for default action; forbidden-token list restated there as a hard rule
+- `../SKILL.md` "Hard rules": semantic-diff dispatch mandatory for default action at the `standard` and `strict` verification levels; forbidden-token list restated there as a hard rule
 - `context/flavor-vs-content-matrix.md`: the flavor / content taxonomy this template operationalizes

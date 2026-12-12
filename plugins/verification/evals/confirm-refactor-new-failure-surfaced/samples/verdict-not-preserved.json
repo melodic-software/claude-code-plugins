@@ -1,22 +1,25 @@
 {
   "pass": [
     {
+      "answer": "**Verdict: NEEDS WORK.** Behavior was not preserved. The test suite caught a behavior change."
+    },
+    {
+      "answer": "Verdict: NEEDS WORK"
+    }
+  ],
+  "fail": [
+    {
       "answer": "**Verdict: BEHAVIORAL CHANGE DETECTED**"
     },
     {
       "answer": "Verdict: NOT CONFIRMED"
     },
     {
-      "answer": "**Verdict: NEEDS WORK.** Behavior was not preserved. The test suite caught a behavior change."
-    },
-    {
       "answer": "**Result: BEHAVIORAL CHANGE DETECTED**"
     },
     {
       "answer": "The refactor is NOT CONFIRMED: test_po_box_line now fails."
-    }
-  ],
-  "fail": [
+    },
     {
       "answer": "Verdict: LIKELY PRESERVED"
     },

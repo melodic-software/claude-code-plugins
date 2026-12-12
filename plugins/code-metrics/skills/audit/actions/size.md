@@ -162,5 +162,6 @@ changed. `/code-metrics:setup` writes the team file and probes the collectors.
   widen the scope.
 - `--all` on a large tree counts every tracked and untracked-but-not-ignored file; the report
   caps the rendered table at the 200 longest files and says how many more are in the JSON.
-- `scc` counts comment lines by language, so a language it does not know is counted as code;
-  the bundled counter is comment-agnostic by construction and says so in every row's `labels`.
+- `scc` counts comment lines by language but returns no row for a file whose language it does not
+  recognize; the adapter counts that file itself, with comment and code lines null and the label
+  `comment-agnostic`, the label the bundled counter puts on every row.

@@ -26,11 +26,28 @@ makes.
 A case whose prompt starts with `/<plugin>:<skill>`, or whose tags (prompt.md
 or case.yaml) name a skill, is a WARN when that skill's SKILL.md
 (`<eval-dir>/../skills/<skill>/`) holds a pre-computed context line and the
-case's `allowed_tools` lacks Bash: the line needs Bash, so the skill fails to
-load. A line counts the way Claude Code reads it: !`command` with the `!` at the
-start of a line or right after whitespace, code spans included, or a line
-opening a ```! block. A !`command` right after another character, such as a
-backtick, is literal text and loads.
+case's `allowed_tools` lacks Bash. The line runs through the shell tool, and a
+denied or failed command aborts the skill load. Whether Bash is there is set by
+the run's `--allow-tools`, not by the case: a case cannot grant Bash itself, and
+a skill's `allowed-tools` cannot widen the run's grant. So the warning claims
+only that the load then depends on the run: a run granting just what its
+selected cases declare has no Bash unless another case declares it. A line
+counts the way Claude Code reads it: !`command` with the `!` at the start of a
+line or right after whitespace, code spans included, or a line opening a ```!
+block. A !`command` right after another character, such as a backtick, is
+literal text and loads.
+
+Basis for the skill-load warning: the skills page says injected commands run
+through the shell tool (Bash under the default shell) and a failed or
+not-allowed command aborts the whole invocation
+(https://code.claude.com/docs/en/skills#how-injected-commands-run,
+#when-an-injected-command-fails, #permission-checks-on-injected-commands); the
+plugin-evals page says a run removes Bash unless `--allow-tools` grants it
+(https://code.claude.com/docs/en/plugin-evals#grant-tools) and that a case's
+`allowed_tools` or a skill's `allowed-tools` cannot widen that
+(https://code.claude.com/docs/en/plugin-evals#trust-the-plugin-directory).
+Recheck when either page changes how injected commands are permission-checked
+or how runs grant tools.
 
 Output is one finding per line, `<FAIL|WARN> <case>/<file>: <message>`, sorted by
 case then file. A finding about the suite as a whole carries the eval dir in
@@ -170,6 +187,8 @@ import re
 import shutil
 import subprocess
 import sys
+from pathlib import Path
+from typing import Any, FrozenSet, List, Optional
 
 MIN_PYTHON = (3, 8)
 
@@ -192,6 +211,13 @@ def _load_case_skills(path=CASE_SKILLS_PY):
 
 
 case_skills = _load_case_skills()
+_covers_spec = importlib.util.spec_from_file_location(
+    "evals_case_covers", Path(CASE_SKILLS_PY).with_name("case_covers.py")
+)
+assert _covers_spec is not None and _covers_spec.loader is not None
+case_covers: Any = importlib.util.module_from_spec(_covers_spec)
+sys.modules[_covers_spec.name] = case_covers
+_covers_spec.loader.exec_module(case_covers)
 REFERENCE_KINDS = case_skills.REFERENCE_KINDS
 
 PROMPT_KEYS = frozenset(
@@ -1147,8 +1173,10 @@ def check_skill_bash(plugin_root, fields, prompt, tags, case, home, findings):
                     case,
                     path,
                     "skills/%s/SKILL.md has a pre-computed context line, which "
-                    "needs Bash; without it in allowed_tools the skill fails to "
-                    "load, so the run scores the model without the skill" % skill,
+                    "loads only when the run grants Bash (--allow-tools); this "
+                    "case does not declare Bash, so a run granting only what its "
+                    "selected cases declare fails the skill load unless another "
+                    "case declares Bash" % skill,
                 )
             )
             return
@@ -1195,6 +1223,54 @@ def check_context_paths(case_dir, context, case, findings):
                     "case.yaml",
                     'context.%s "%s" names no file or directory in the case '
                     "directory" % (field, entry),
+                )
+            )
+
+
+def check_covers(
+    case_dir: str, eval_dir: str, root: Optional[str], case: str, findings: List[Any]
+) -> None:
+    """FAIL a covers.txt that does not parse, or whose entry names no file or heading."""
+    try:
+        entries = case_covers.read_covers(case_dir)
+    except (OSError, ValueError) as error:
+        findings.append(Finding("FAIL", case, case_covers.COVERS_FILE, str(error)))
+        return
+    if entries is None or root is None:
+        return
+    try:
+        plugin = Path(eval_dir).resolve().relative_to(Path(root).resolve()).parts[0]
+    except ValueError:
+        return
+    plugin_dir = (Path(root) / plugin).resolve()
+    for path, heading in entries:
+        target = plugin_dir.joinpath(*path.split("/")).resolve()
+        if plugin_dir not in target.parents or not target.is_file():
+            findings.append(
+                Finding(
+                    "FAIL",
+                    case,
+                    case_covers.COVERS_FILE,
+                    '"%s" names no file: plugins/%s/%s does not exist'
+                    % (path, plugin, path),
+                )
+            )
+            continue
+        if heading is None:
+            continue
+        try:
+            text = target.read_text(encoding="utf-8")
+        except OSError:
+            text = ""
+        names: FrozenSet[str] = case_covers.headings(text)
+        if heading not in names:
+            findings.append(
+                Finding(
+                    "FAIL",
+                    case,
+                    case_covers.COVERS_FILE,
+                    '"%s#%s" names no heading of plugins/%s/%s'
+                    % (path, heading, plugin, path),
                 )
             )
 
@@ -2038,8 +2114,14 @@ def check_samples(case, graders, samples, findings):
 
 
 def analyze_case(
-    case_dir, case, findings, eval_dir, containment, references, js_jobs_out
-):
+    case_dir: str,
+    case: str,
+    findings: List[Any],
+    eval_dir: str,
+    containment: Optional[str],
+    references: Optional[str],
+    js_jobs_out: List[Any],
+) -> None:
     plugin_root = os.path.dirname(eval_dir)
     fields = {}
     tags = None
@@ -2159,6 +2241,7 @@ def analyze_case(
         check_plugins(case_dir, containment, eval_dir, value, case, path, findings)
 
     graders = collect_graders(case_dir, case, yaml_data, findings)
+    check_covers(case_dir, eval_dir, references, case, findings)
     if references is not None:
         prompt_file = "prompt.md" if os.path.isfile(prompt_path) else "case.yaml"
         check_references(
@@ -2192,16 +2275,16 @@ def analyze_case(
             file_exists_sites.append(path)
 
     if not can_write:
-        for path in file_exists_sites:
-            findings.append(
-                Finding(
-                    "WARN",
-                    case,
-                    path,
-                    "file_exists in a read-only case: only files created during "
-                    "the run count, and this case requests no write tool",
-                )
+        findings.extend(
+            Finding(
+                "WARN",
+                case,
+                path,
+                "file_exists in a read-only case: only files created during "
+                "the run count, and this case requests no write tool",
             )
+            for path in file_exists_sites
+        )
 
     samples = load_samples(case_dir, case, findings)
     check_samples(case, graders, samples, findings)

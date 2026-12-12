@@ -29,7 +29,7 @@ because layout doesn't own forms. Next comes one concern for whatever the screen
 - `shape-and-depth` for cards, modals, dropdowns, shadows, and borders
 - `typography` when you want to change the font, size, weight, or line height
 - `component-api` for the props of a component other people will reuse
-- `marketing-pages` for a landing page, which pulls the others in by itself
+- `marketing-pages` for a landing page, which names the foundation concerns it relies on as further passes
 
 ## 2. Core principles
 
@@ -54,8 +54,7 @@ because layout doesn't own forms. Next comes one concern for whatever the screen
 The detail behind principles 5 to 8 lives in its own concern: copy in the plain-language rule of
 `../../principles.md`, tokens and color spaces in `color`, each state in `states`, and the floor in
 `accessibility`. Borders and shadows that recede rather than sit on top are the `shape-and-depth`
-concern. A finding against principles 5 to 8 takes its severity from that owner once the owner
-grades it; until then, the tag below grades generic copy.
+concern. A finding against principles 5 to 8 takes its severity from that owner.
 
 **Audit: Important.** More than one visually primary button in view.
 

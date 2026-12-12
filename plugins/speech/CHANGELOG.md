@@ -3,6 +3,18 @@
 All notable changes to the `speech` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.0.9] - 2026-12-12
+
+### Changed
+
+- Shared `exec-bash.mjs` synced where this plugin carries it (it gains the `--skip-unless-eol-work` flag for eol-normalizer's row); no other change to this plugin.
+
+## [2.0.8] - 2026-12-08
+
+### Changed
+
+- The narrate skill no longer quotes an undated per-second compute benchmark for the local kokoro model; it states only that generation runs faster than real time on a desktop CPU.
+
 ## [2.0.7] - 2026-12-06
 
 ### Changed

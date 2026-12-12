@@ -37,14 +37,17 @@ ranks on confidence reads it here rather than restating it.
 
 ## Vocabulary
 
-**In this plugin, "axis" means one of the two above: severity or confidence.** They are the two
-independent scales every finding carries, and merging and ranking findings across them is what
-`fanout`'s normalization pipeline exists to do; a rule forbidding that would negate the pipeline.
+**In this plugin, an "axis" is a scale each finding is placed on.** Severity and confidence (above)
+are the two independent axes every finding carries, and `fanout`'s normalization pipeline merges
+and ranks findings across them. For the axis `fanout` adds, see
+[`findings-normalization.md`](../reference/findings-normalization.md) "Axis assignment".
 
-A *review perspective* is a **lens**, not an axis: standards conformance vs spec conformance, code
-vs architecture vs security. Lenses are not comparable to each other and are presented
-separately (`quality-gate` runs one per invocation; `fanout` regroups its merged queue by dimension
-alongside the ranked view). Use "lens" for perspectives and keep "axis" for severity and confidence.
+A *review perspective* that a reviewer is briefed with is a **lens**: code vs architecture vs
+security, or the standards-conformance and spec-conformance workers `quality-gate` dispatches on a
+large diff. Lenses are not comparable to each other and are presented separately (`quality-gate`
+runs one per invocation; `fanout` regroups its merged queue by dimension alongside the ranked
+view). Use "lens" for the perspective a reviewer is briefed with and "axis" for a scale a finding
+is placed on.
 
 ## Security severity mapping
 

@@ -24,7 +24,7 @@ fetched 2026-10-12).
 ## Decision
 
 The runner, not the model, makes the merge commit through the Git Data API
-([pr-run-activity.md, "prepare: merge-base"](../conventions/pr-pipeline/pr-run-activity.md#prepare-merge-base)):
+([pr-run-activity.md, "prepare: merge-base"](https://github.com/melodic-software/claude-code-plugins/blob/e2cc5dacdc81aab3bd786992a91aaab9140bb78b/docs/conventions/pr-pipeline/pr-run-activity.md#prepare-merge-base)):
 
 1. A leaf opts in with `prepare: merge-base`, a closed-enum schema key valid only on a skill leaf
    that can write. The write runner branches on the resolved `prepare` output, never on the

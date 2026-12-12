@@ -317,7 +317,8 @@ titles documented in workshop announcements:
   total: 10AM-1PM main seminar Saturday & Sunday + 2-4PM live critique)
 - 7-day intensives:
   - **Listening Room Retreat, Inisheer, Ireland:** IMRO-sponsored;
-    "Community Through Co-Writing" theme. URL:
+    "Community Through Co-Writing" theme. Past edition (March 2026), not a
+    current listing:
     <https://imro.ie/events/listening-room-retreat-march-9-14-2026-ireland/>
   - USQ Toowoomba (Queensland, Australia): January annual format with
     Mike Scholtes co-teaching
@@ -362,7 +363,7 @@ Documented through interviews + acknowledgments:
 | **Madi Diaz** | Credited Pat's metaphor exercise on the "What's in a Song" Creating Metaphors episode (2024) |
 | **Ross Copperman** | Nashville pop-country songwriter; testimonial on patpattison.com/videos |
 | **Gary Burr** | Wrote foreword to *Essential Guide to Rhyming* (2014); co-write on "Leave My Like Alone" used as Pat's *Songwriting Without Boundaries* (2011) Challenge 2 Day 14 worked example |
-| **Scarlet Keys** | Berklee colleague; co-teaches OSONG-525 Songwriting Tools and Techniques graduate course; author of *The Craft of Songwriting* (Berklee Press, 2018) |
+| **Scarlet Keys** | Berklee colleague; co-teaches OSONG-525; author of *The Craft of Songwriting* (Berklee Press, 2018) |
 
 Lateral reader credit (read Pat's books, didn't formally study):
 

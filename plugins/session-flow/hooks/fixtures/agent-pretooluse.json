@@ -1,0 +1,19 @@
+{
+  "session_id": "00000000-0000-4000-8000-000000000000",
+  "transcript_path": "/claude-config/projects/-project/00000000-0000-4000-8000-000000000000.jsonl",
+  "cwd": "/project",
+  "prompt_id": "00000000-0000-4000-8000-000000000001",
+  "permission_mode": "auto",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "PreToolUse",
+  "tool_name": "Agent",
+  "tool_input": {
+    "description": "Find all API endpoints",
+    "prompt": "Find all API endpoints",
+    "subagent_type": "Explore",
+    "run_in_background": false
+  },
+  "tool_use_id": "toolu_00000000000000000000000000"
+}

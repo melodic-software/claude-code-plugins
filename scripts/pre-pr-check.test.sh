@@ -117,6 +117,30 @@ else
   fail "--staged selection unexpected: $out"
 fi
 
+repo_ratchet="$TMP/ratchet-cfg"
+make_repo "$repo_ratchet"
+mkdir -p "$repo_ratchet/lib" "$repo_ratchet/.github"
+printf '#!/usr/bin/env python3\n' >"$repo_ratchet/lib/ratchet.py"
+printf '{"counters":[]}\n' >"$repo_ratchet/.github/lint-ratchets.json"
+git_test_config "$repo_ratchet" add lib/ratchet.py .github/lint-ratchets.json
+git_test_config "$repo_ratchet" commit -q -m "chore: seed ratchet files"
+git_test_config "$repo_ratchet" update-ref refs/remotes/origin/main HEAD
+printf '{}\n' >"$repo_ratchet/pyrightconfig.json"
+out="$(cd "$repo_ratchet" && bash "$SCRIPT" --base origin/main --list 2>&1)"
+if [[ "$out" == *"lint-ratchets"* ]]; then
+  ok "--list selects lint-ratchets when pyrightconfig.json changes"
+else
+  fail "--list for pyrightconfig.json should include lint-ratchets: $out"
+fi
+rm -f "$repo_ratchet/pyrightconfig.json"
+printf 'line-length = 88\n' >"$repo_ratchet/ruff.toml"
+out="$(cd "$repo_ratchet" && bash "$SCRIPT" --base origin/main --list 2>&1)"
+if [[ "$out" == *"lint-ratchets"* ]]; then
+  ok "--list selects lint-ratchets when ruff.toml changes"
+else
+  fail "--list for ruff.toml should include lint-ratchets: $out"
+fi
+
 repo="$TMP/run-pass"
 make_repo "$repo"
 stub="$TMP/stub-pass"

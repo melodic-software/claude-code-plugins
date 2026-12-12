@@ -289,7 +289,7 @@ Runs throughout all phases, not a separate step. See [storage-schema.md](storage
 
 - Write artifacts as they're produced, don't buffer
 - Update `course.json` status after each lesson/module
-- All paths relative to the course directory, `<work-root>/courses/<platform>/<slug>/`; the phase checklist lives at `<work-root>/.work/<slug>/course-digest-checklist.md`
+- All paths relative to the course directory, `<work-root>/courses/<platform>/<slug>/`
 - Nothing is written under `<work-root>` until its visibility check in SKILL.md ("Paid content stays private") reads `private`, `internal` or `local`
 
 ## Resuming

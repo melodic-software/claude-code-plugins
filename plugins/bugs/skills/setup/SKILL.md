@@ -1,5 +1,5 @@
 ---
-description: "Check (read-only) userConfig report paths or apply docs/conventions/bugs.yaml focus areas, filing posture and native_suggestions."
+description: "Check (read-only) userConfig report paths or apply docs/conventions/bugs.yaml focus areas and native_suggestions."
 argument-hint: "[check|apply]"
 user-invocable: true
 disable-model-invocation: true
@@ -12,7 +12,7 @@ disable-model-invocation: true
 | Surface | Holds | Written by |
 |---|---|---|
 | `output_dir`, `gotchas_file`. Native `userConfig` | one operator's personal `--file` destination on one machine; one operator's gotchas file for every repository | Claude Code's own plugin configuration prompt, never this skill |
-| `docs/conventions/bugs.yaml`. Tracked, cascade-layered | team policy: `/bugs:scan` focus areas and filing posture; `/bugs:write` `native_suggestions` | `apply` here |
+| `docs/conventions/bugs.yaml`. Tracked, cascade-layered | team policy: `/bugs:scan` focus areas; `/bugs:write` `native_suggestions` | `apply` here |
 
 This is the narrow-write setup shape: `apply` writes the team YAML only. `output_dir` and `gotchas_file` stay check-only: each is a
 native option, and this skill never writes the `pluginConfigs` the uniform setup contract forbids;

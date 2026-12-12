@@ -18,7 +18,7 @@ Usage: audit-spine.sh [--repo <dir>] [--summary|--json] [--unattended]
   (no arg)      the `Label: value` header, then a Findings block
   --repo <dir>  audit <dir> instead of the current directory (alias: --root)
   --summary     the header only
-  --json        one candidate-handoff/v1 envelope of the N1, RD1 and M2 findings;
+  --json        one candidate-handoff/v1 envelope of the N1, RD1, M2 and RF findings;
                 a check that cannot run is a gaps[] entry; exit 0
   --unattended  strictly read-only, never prompts
   --help        this message
@@ -67,7 +67,7 @@ fi
   exit 2
 }
 
-CHECKS=(nested-agents-check.sh orphan-rule-check.sh memory-index-refs-check.sh)
+CHECKS=(nested-agents-check.sh orphan-rule-check.sh memory-index-refs-check.sh rule-frontmatter-check.sh)
 check_out=() check_count=()
 for i in "${!CHECKS[@]}"; do
   if check_out[i]="$(bash "$SCRIPT_DIR/${CHECKS[i]}" 2>/dev/null)"; then
@@ -132,6 +132,7 @@ echo "Always-loaded set, estimated tokens (bytes/4): $(stat instruction-load-sta
 echo "Nested AGENTS.md unwired (N1): ${check_count[0]}"
 echo "Orphan always-loaded rules (RD1): ${check_count[1]}"
 echo "MEMORY.md index issues (M2): ${check_count[2]}"
+echo "Rule front matter Claude Code ignores (RF1, RF2): ${check_count[3]}"
 
 ((summary)) && exit 0
 

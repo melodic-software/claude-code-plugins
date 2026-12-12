@@ -7,8 +7,11 @@ import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
   areaOf,
+  blockedFailureWatermarks,
   collapseLines,
   detectAreas,
+  FAILED_ARTIFACT,
+  FAILURE_STRIKE_LIMIT,
   fetchMergedPulls,
   gh,
   lookbackStart,
@@ -22,6 +25,7 @@ import {
   postMergeLines,
   postMergeSince,
   readCleanSweeps,
+  readFailureCheckpoints,
   selectPostMergePulls,
   slugOf,
 } from "./upkeep.mjs";
@@ -360,7 +364,7 @@ test("gate: under API_BUDGET_TOKEN it plans the same and counts every gh call, o
   const result = runCli(["gate", "--root", repo], PATH, env);
   assert.equal(result.status, 0, result.stderr);
   assert.equal(JSON.parse(result.stdout).proceed, true);
-  assert.equal(readFileSync(join(temp, "api-budget/github-token"), "utf8").split("\n").filter(Boolean).length, 7);
+  assert.equal(readFileSync(join(temp, "api-budget/github-token"), "utf8").split("\n").filter(Boolean).length, 8);
 });
 
 test("gh: a gh api call gives its body byte for byte and records the reading", () => {
@@ -651,9 +655,114 @@ test("gate emits post-merge output for untidied merged PRs and skips tidied ones
   assert.deepEqual(out.postMerge.prs, [{ number: 301, sha: untidiedSha }]);
   assert.deepEqual(out.postMerge.files, ["plugins/a/x"]);
   const ghOut = readFileSync(outputFile, "utf8");
+  const expectedBaseAt = git(repo, "show", "-s", "--format=%ct", tidiedSha);
+  assert.match(ghOut, new RegExp(`^base-at=${expectedBaseAt}$`, "m"));
   const pmLine = ghOut.split("\n").find((l) => l.startsWith("post-merge="));
   assert.ok(pmLine, ghOut);
   const parsedPm = JSON.parse(pmLine.slice("post-merge=".length));
   assert.deepEqual(parsedPm.prs, [{ number: 301, sha: untidiedSha }]);
   assert.deepEqual(parsedPm.files, ["plugins/a/x"]);
+});
+
+test("readFailureCheckpoints keeps valid main non-transient failure records and drops expired, fork, transient, or malformed ones", () => {
+  const sha = "a".repeat(40);
+  const valid = JSON.stringify({ at: 200, base_sha: sha, slugs: ["plugins-a", "bad/slug"], lane_class: "max-turns" });
+  const transient = JSON.stringify({ at: 201, base_sha: sha, slugs: ["plugins-b"], lane_class: "rate-limit" });
+  const artifacts = [
+    { id: 1, expired: false, workflow_run: MAIN_RUN },
+    { id: 2, expired: true, workflow_run: MAIN_RUN },
+    { id: 3, expired: false, workflow_run: { ...MAIN_RUN, head_branch: "feat/x" } },
+    { id: 4, expired: false, workflow_run: { ...MAIN_RUN, head_repository_id: 2 } },
+    { id: 5, expired: false, workflow_run: MAIN_RUN },
+    { id: 6, expired: false, workflow_run: MAIN_RUN },
+  ];
+  const bodies = { 1: valid, 2: valid, 3: valid, 4: valid, 5: transient, 6: "not-json" };
+  assert.deepEqual(
+    readFailureCheckpoints(artifacts, (a) => bodies[a.id]),
+    [{ slug: "plugins-a", at: 200_000, baseSha: sha, laneClass: "max-turns" }],
+  );
+});
+
+test("plan circuit breaker skips an area on 1 max-turns strike or 2 general failures until a newer commit or workflow_dispatch", () => {
+  const sha1 = "1".repeat(40);
+  const sha2 = "2".repeat(40);
+  const paths = ["plugins/a/x", "plugins/b/x"];
+  const commits = [
+    { sha: sha1, at: daysAgo(3), paths: ["plugins/a/x"] },
+    { sha: sha1, at: daysAgo(3), paths: ["plugins/b/x"] },
+  ];
+
+  const oneGeneral = [{ slug: "plugins-a", at: daysAgo(2), baseSha: sha1, laneClass: "timeout" }];
+  assert.equal(blockedFailureWatermarks(oneGeneral).size, 0);
+  assert.deepEqual(
+    plan({ ...base, paths, commits, failedSweeps: oneGeneral, baseSha: sha1 }).areas.map((r) => r.area),
+    ["plugins/a", "plugins/b"],
+  );
+
+  const twoGeneral = [
+    { slug: "plugins-a", at: daysAgo(2), baseSha: sha1, laneClass: "timeout" },
+    { slug: "plugins-a", at: daysAgo(1), baseSha: sha1, laneClass: "other" },
+  ];
+  assert.equal(FAILURE_STRIKE_LIMIT, 2);
+  assert.equal(blockedFailureWatermarks(twoGeneral).get("plugins-a")?.reason, "repeated-failure");
+  assert.deepEqual(
+    plan({ ...base, paths, commits, failedSweeps: twoGeneral, baseSha: sha1 }).areas.map((r) => r.area),
+    ["plugins/b"],
+  );
+
+  const maxTurns = [{ slug: "plugins-a", at: daysAgo(2), baseSha: sha1, laneClass: "max-turns" }];
+  assert.equal(blockedFailureWatermarks(maxTurns).get("plugins-a")?.reason, "max-turns");
+  assert.deepEqual(
+    plan({ ...base, paths, commits, failedSweeps: maxTurns, baseSha: sha1 }).areas.map((r) => r.area),
+    ["plugins/b"],
+  );
+
+  const newerCommits = [...commits, { sha: sha2, at: daysAgo(1), paths: ["plugins/a/x"] }];
+  assert.deepEqual(
+    plan({ ...base, paths, commits: newerCommits, failedSweeps: maxTurns, baseSha: sha2 }).areas.map((r) => r.area),
+    ["plugins/b", "plugins/a"],
+  );
+
+  const inFlightBaseAt = daysAgo(3);
+  const inFlightCommitAt = inFlightBaseAt + 60_000;
+  const inFlightFail = [{ slug: "plugins-a", at: inFlightBaseAt, baseSha: sha1, laneClass: "max-turns" }];
+  assert.deepEqual(
+    plan({
+      ...base,
+      paths: ["plugins/a/x"],
+      commits: [
+        { sha: sha1, at: inFlightBaseAt, paths: ["plugins/a/x"] },
+        { sha: sha2, at: inFlightCommitAt, paths: ["plugins/a/x"] },
+      ],
+      failedSweeps: inFlightFail,
+      baseSha: sha2,
+    }).areas.map((r) => r.area),
+    ["plugins/a"],
+  );
+
+  assert.deepEqual(
+    plan({ ...base, paths, commits, failedSweeps: maxTurns, baseSha: sha1, ignoreFailures: true }).areas.map((r) => r.area),
+    ["plugins/a", "plugins/b"],
+  );
+
+  const pm = { slug: POST_MERGE_SLUG, prs: [{ number: 10, sha: sha1 }], files: ["scripts/a.sh"], rows: [{ start: 1, count: 1, path: "scripts/a.sh" }] };
+  const pmFail = [{ slug: POST_MERGE_SLUG, at: daysAgo(1), baseSha: sha1, laneClass: "max-turns" }];
+  assert.equal(plan({ ...base, paths: [], commits: [], failedSweeps: pmFail, baseSha: sha1, postMerge: pm }).proceed, false);
+  assert.equal(plan({ ...base, paths: [], commits: [], failedSweeps: pmFail, baseSha: sha2, postMerge: pm }).proceed, true);
+  assert.equal(plan({ ...base, paths: [], commits: [], failedSweeps: pmFail, baseSha: sha1, ignoreFailures: true, postMerge: pm }).proceed, true);
+});
+
+test("maintenance-tidy-code-upkeep.yml removes the dead push trigger and detect job and records failure checkpoints", () => {
+  const wf = readFileSync(new URL("../../workflows/maintenance-tidy-code-upkeep.yml", import.meta.url), "utf8");
+  const triggerBlock = wf.split("\non:\n")[1].split("\npermissions:")[0];
+  assert.doesNotMatch(triggerBlock, /^ {2}push:/m);
+  assert.match(triggerBlock, /^ {2}schedule:/m);
+  assert.match(triggerBlock, /^ {2}workflow_dispatch:/m);
+  assert.doesNotMatch(wf, /^ {2}detect:/m);
+  assert.match(wf, /^ {2}record-failure:/m);
+  assert.match(wf, /^\s+base-at: \$\{\{ steps\.gate\.outputs\.base-at \}\}$/m);
+  assert.match(wf, /BASE_AT: "\$\{\{ needs\.select-areas\.outputs\.base-at \}\}"/);
+  assert.match(wf, /at="\$\{BASE_AT:-\}"/);
+  assert.match(wf, new RegExp(`name: ${FAILED_ARTIFACT}\\b`));
+  assert.match(wf, /retention-days: 30/);
 });

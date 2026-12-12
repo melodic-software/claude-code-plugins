@@ -172,7 +172,7 @@ tiers:
 | Form | Rewrites |
 |---|---|
 | `all` | every form: markdown links, backtick paths, absolute URLs, table cells, and bare stems |
-| `links-and-paths` | markdown links and backtick paths only; narrative prose is left as written |
+| `links-and-paths` | markdown links, backtick paths, and absolute GitHub URLs (github.com and raw.githubusercontent.com); table cells, bare stems and narrative prose are reported and left as written |
 | `none` | nothing; sites are reported and never edited |
 
 A file belongs to the declared tier whose matching pathspec has the most path

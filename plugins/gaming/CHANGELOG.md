@@ -3,6 +3,16 @@
 All notable changes to the `gaming` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.10.42] - 2026-12-08
+
+### Removed
+
+- The dlss5 reversal matrix no longer carries the one-game incident note behind its drift-after-removal rule.
+
+### Fixed
+
+- The setup ledger template's Upstream watch table now has a renodx-dlss5 row, so `/gaming:dlss5 refetch` has a ledger row to compare that item against.
+
 ## [0.10.41] - 2026-12-02
 
 ### Fixed

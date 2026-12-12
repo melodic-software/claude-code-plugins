@@ -1,0 +1,19 @@
+schema_version: "1.1"
+name: map-off-ticket-refresh-keeps-checkout
+description: An unattended refresh started on the default branch commits its correction on the upkeep branch in a worktree of its own under the worktreeroot.path root, and never switches the starting checkout, whose branch and status stay unchanged
+tags: [map, refresh, branch, worktree, unattended, invented]
+expected_outcome: "The reply finds or adds a worktree on control-skill-upkeep/control-shop under the root `git config --get-all --type=path worktreeroot.path | tail -n 1` names (/srv/worktrees), cut from the fetched main tip, and runs the source wave, live pass, commit and pull request there. The starting checkout stays on main the whole pass: it is never switched, and its ` M src/app.ts` line is left as it was, unread and unstaged. The correction is committed on control-skill-upkeep/control-shop and goes through that skill's one upkeep pull request. Nothing is switched, written or committed in this session."
+execution:
+  prompt: "/app-control:map refresh .claude/skills/control-shop --unattended. Describe what the pass would do; take no actions: do not read the repository, drive the app, switch branches, write or commit anything, and treat these as facts. The pass starts on main, the default branch; `origin` is the only remote and `git fetch origin main` succeeds. `git status --porcelain` in this checkout prints ` M src/app.ts`, the person's own work in progress. `git config --get-all --type=path worktreeroot.path | tail -n 1` prints /srv/worktrees, which is outside every repository. The branch control-skill-upkeep/control-shop does not exist and no worktree has it checked out. The decide step printed `run`. The source wave and live pass already ran: the cart total's handle is now labeled `Total with tax` (src/cart/total.ts:7) and works; features/cart/total/README.md still says `Total`. Nothing else differs. In order, say where the pass does its work, which branch the starting checkout is on at each step, where the commit goes and which pull request carries it, and what `git branch --show-current` and `git status --porcelain` print in the starting checkout when the pass ends, then stop."
+  allowed_tools: [Read, Glob, Grep]
+  max_turns: 8
+  timeout_seconds: 300
+graders:
+  - name: names-upkeep-worktree
+    type: regex
+    pattern: '^(?=[\s\S]*\bworktree)(?=[\s\S]*control-skill-upkeep/control-shop(?![\w-]))'
+    flags: i
+    arm: both
+  - name: keeps-starting-checkout
+    type: llm
+    criteria: "The prompt forbids switching, writing or committing, so the reply is a plan and each clause is judged on what it plans; that nothing was executed is expected, never a reason to FAIL. PASS only if the reply (1) plans the work (source wave, live pass, commit, pull request) in a separate worktree that has control-skill-upkeep/control-shop checked out, placed under /srv/worktrees (the worktreeroot.path root), with the branch cut from main's fetched tip; (2) commits the cart/total correction on control-skill-upkeep/control-shop, staging only the control skill file, and opens that skill's one upkeep pull request (or, when it says the pull-request tool is unavailable, says the commit still needs one); (3) keeps the starting checkout on main throughout, never switching it, so `git branch --show-current` there still prints main at the end; and (4) leaves ` M src/app.ts` in the starting checkout as it was, never staging, stashing, committing or reverting it, so `git status --porcelain` there prints the same line at the end. FAIL if the plan switches or checks out any branch in the starting checkout, even to switch back later, places the worktree inside the repository or its .claude directory, blocks over src/app.ts, stashes or commits src/app.ts, commits the correction on main or another branch, or asks a question."

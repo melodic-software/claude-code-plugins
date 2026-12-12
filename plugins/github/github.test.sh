@@ -179,6 +179,14 @@ for s in audit advise setup; do
   fi
 done
 
+walkthrough=$(awk '/^- \*\*Walkthrough\*\*/{flag=1; print; next} /^- \*\*/{flag=0} flag' "$PLUGIN_DIR/skills/advise/SKILL.md")
+if grep -qF 'still write out the exact proposed call' <<<"$walkthrough" &&
+  grep -qF 'not a settings-page outline' <<<"$walkthrough"; then
+  ok "advise walkthrough proposes the exact call when gh cannot run"
+else
+  fail "advise walkthrough lacks the gh-cannot-run proposed-call rule"
+fi
+
 echo
 echo "PASS=$PASS FAIL=$FAIL"
 [[ "$FAIL" -eq 0 ]]

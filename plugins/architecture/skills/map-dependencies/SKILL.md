@@ -30,12 +30,10 @@ neither `landscape_dialect` nor `diagram_dialect.system`, the key the C4 views r
 
 ## Resolve home
 
-Read `${CLAUDE_PLUGIN_ROOT}/reference/config.md` for `architecture_dir`. Run
+Read `${CLAUDE_PLUGIN_ROOT}/reference/config.md` first. Run
 `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh" --root "${CLAUDE_PROJECT_DIR}"`
-and follow the exit code. Never parse the root instruction file yourself.
-
-`--out <dir>` wins for this run alone. Then a declared `architecture_dir`. With neither,
-including every non-interactive run, stop and point at `/architecture:setup`. This skill
+and resolve `architecture_dir` per `${CLAUDE_PLUGIN_ROOT}/reference/config.md` "Where the config lives" and
+"Resolution order, per key"; never parse the root instruction file yourself. This skill
 never writes the topic doc.
 
 ## Build the graph

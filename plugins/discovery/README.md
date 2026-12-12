@@ -28,7 +28,7 @@ subagent by default**, so the reading stays out of the main conversation;
 
 | Workflow | Launched by | What it does |
 |---|---|---|
-| `/discovery:research-sweep` (`workflows/research-sweep.js`) | `/discovery:research` deep tier | Sweeps sources for one question by angle, deep-reads the best of them, has three independent skeptics try to refute each claim the answer depends on (a claim survives on a majority; a skeptic that could not check counts as unverified, not refuted), runs a completeness critic, and returns findings with citations, source tier, date and consensus counts, plus dissent and unverified claims. `args`: `question` (required; without it nothing runs), `angles`, `sources`, `roles` (the map `/multi-agent:route all research` prints; without it, fan-out stages run on `opus`), `maxConcurrent` (default 4) and `artifactPath`. A fetch stage first reads each selected https page raw through `discovery:docs-fetcher`; readers and skeptics get those slices inline and may ask for sections they lack. Every other stage runs as `discovery:sweep-worker`, reads only public http(s) URLs, and receives page-derived text as fenced JSON. It writes no files: `/discovery:research` writes `RESEARCH.md` from the result. |
+| `discovery:research-sweep` (`workflows/research-sweep.js`) | `/discovery:research` deep tier | Sweeps sources for one question by angle, deep-reads the best of them, has three independent skeptics try to refute each claim the answer depends on (a claim survives on a majority; a skeptic that could not check counts as unverified, not refuted), runs a completeness critic, and returns findings with citations, source tier, date and consensus counts, plus dissent and unverified claims. `args`: `question` (required; without it nothing runs), `angles`, `sources`, `roles` (the map `/multi-agent:route all research` prints; without it, fan-out stages run on `opus` and fetchers on `sonnet`), `maxConcurrent` (default 4) and `artifactPath`. A fetch stage first reads each selected https page raw through `discovery:docs-fetcher`; readers and skeptics get those slices inline and may ask for sections they lack. Every other stage runs as `discovery:sweep-worker`, reads only public http(s) URLs, and receives page-derived text as fenced JSON. It writes no files: `/discovery:research` writes `RESEARCH.md` from the result. |
 
 The `docs-fetcher` and `sweep-worker` definitions set `omitClaudeMd: true`:
 each reads untrusted pages and follows only the prompt the workflow gives it,
@@ -149,17 +149,19 @@ keys:
 corroborator floor (default 2) and its recency windows (14, 30 and 90 days). They resolve through
 the same layers, and each run reports the values and the layer that supplied them.
 
-**Agent models.** `explorer` runs on `sonnet`; `researcher`, `intent-tracer` and
-`research-verifier` run on `opus`. With the `multi-agent` plugin enabled, a model set in one of its
-config layers for the agent's role replaces that pin on the spawn: `retrieval` for `explorer`,
-`worker` for `researcher` and `intent-tracer`, `verifier` for `research-verifier`. Set it on the
+**Agent models.** `explorer` is pinned to `sonnet` at `medium` effort; `researcher`,
+`intent-tracer` and `research-verifier` to `opus` at `high`. With the `multi-agent` plugin enabled,
+every spawn passes the model and effort `/multi-agent:route` resolves for the agent's role, bundled
+default or config layer alike: `retrieval` for `explorer`, `worker` for `researcher` and
+`intent-tracer`, `verifier` for `research-verifier`. Set it on the
 `research` workload to move these agents and the `research-sweep` stages without moving other
 plugins' agents in that role, for example
 `roles.worker.workloads.research.model: sonnet` in `docs/conventions/multi-agent.local.yaml`. Layers and
-keys: the multi-agent plugin's `reference/config.md`. A layer value of `inherit` keeps the pin,
-because a spawn's `model` takes an alias only
-([sub-agents: choose a model](https://code.claude.com/docs/en/sub-agents#choose-a-model)). With no such layer, or without `multi-agent`, the
-pins apply. The rule: `reference/parent-contract.md`, "The worker's model is the parent's call".
+keys: the multi-agent plugin's `reference/config.md`. A routed model of `inherit` keeps the model
+pin, because a spawn's `model` takes an alias only
+([sub-agents: choose a model](https://code.claude.com/docs/en/sub-agents#choose-a-model)); the
+routed effort still applies. Without `multi-agent`, the pins apply. The rule:
+`reference/parent-contract.md`, "The worker's model and effort are the parent's call".
 
 <!-- BEGIN GENERATED: plugin options. Edit plugin.json, then run scripts/sync-plugin-options-docs.py -->
 

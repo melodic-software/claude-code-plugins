@@ -1,0 +1,13 @@
+skills/interview/SKILL.md#Step 2. Drive the rounds of ready questions
+skills/interview/SKILL.md#Step 3. Recognize the stop condition
+skills/interview/SKILL.md#Gates
+skills/interview/context/replies.md
+skills/interview/context/confirm.md
+skills/interview/context/domain.md
+skills/interview/context/loop.md#Rounds
+skills/interview/context/composition.md
+skills/interview/context/loop.md#Write at ask-time, not at answer-time
+skills/interview/templates/checklist.md
+skills/interview/SKILL.md#Step 1. Survey before you ask
+skills/interview/SKILL.md#Spoke paths
+skills/interview/SKILL.md#Emit checklist

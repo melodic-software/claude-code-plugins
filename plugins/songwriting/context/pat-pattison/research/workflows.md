@@ -405,7 +405,7 @@ Default chain:
 2. **Read aloud once**: mark trip / coast / grab / confuse points (no
    analysis).
 3. **Stage-appropriate diagnose**: different stage needs different pass;
-   don't run all 12 audits on a chorus stub.
+   don't run the full-draft diagnose pass on a chorus stub.
 4. **Surface one focused next move**: strongest material + dominant next
    move + rationale + secondary observations (deferred).
 5. **Route to action**: depending on dominant move (verse / repetition /

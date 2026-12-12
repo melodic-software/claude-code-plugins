@@ -15,7 +15,6 @@ from hygiene_lib.constants import (
     HANDOFF_REMOVAL_UNLINK,
     HygieneError,
 )
-from hygiene_lib.handles import candidate_handle_skips
 from hygiene_lib.handoff_verify import (
     handoff_tier_refusals,
     removal_entries,
@@ -29,7 +28,7 @@ from hygiene_lib.protection import (
     consumer_protection_matches,
     snapshot_protection_globs,
 )
-from hygiene_lib.removal import protected_skip, removal_failure_skip
+from hygiene_lib.removal import probe_handle_skips, protected_skip, removal_failure_skip
 from hygiene_lib.rollup import (
     entry_is_empty_directory,
     entry_logical_file_bytes,
@@ -426,7 +425,7 @@ def unlink_handoff_path(
     handle_skips = (
         {}
         if fresh_mount_error
-        else candidate_handle_skips(ctx.target, ctx.relative, selected)
+        else probe_handle_skips(ctx.target, ctx.relative, selected)
     )
     loop_state = _UnlinkLoopState(fresh_mounts, fresh_mount_error, handle_skips)
     resolved_parents: dict[str, Path] = {}

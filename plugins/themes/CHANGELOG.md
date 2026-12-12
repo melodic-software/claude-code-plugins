@@ -3,6 +3,18 @@
 All notable changes to the `themes` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.7.2] - 2026-12-08
+
+### Changed
+
+- Shared `context-zone-reader.ts` synced where this plugin carries it (it now passes `claude plugin validate --strict`); no other change to this plugin.
+
+## [0.7.1] - 2026-12-08
+
+### Fixed
+
+- `claude plugin validate --strict` no longer reports type errors in the bedroom theme's own files: relative imports use the `.js` form, the scene parts narrow possibly-undefined lookups with tuple types and destructuring, and the test stubs return the shapes the current event types declare. The drawn scene is unchanged.
+
 ## [0.7.0] - 2026-12-05
 
 ### Changed

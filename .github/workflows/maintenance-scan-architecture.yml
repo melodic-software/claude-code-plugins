@@ -63,6 +63,7 @@ jobs:
       - name: Check the kill switch and the lane's settings
         id: kill
         uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        env: { FAILED_HEAD_SHA: "${{ github.event_name == 'schedule' && github.sha || '' }}" }
         with:
           value: ${{ vars.FACTORY_LANES_ENABLED }}
           repo-value: ${{ vars.FACTORY_LANES_REPO_ENABLED }}
@@ -264,3 +265,18 @@ jobs:
         uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           tokens: lanes-app github-token
+
+  record-failure:
+    name: Record Failure
+    needs: [gate, find, scan]
+    if: always() && !cancelled() && needs.gate.outputs.run == 'true' && (needs.find.result == 'failure' || needs.scan.result == 'failure')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Write failure checkpoint
+        env: { BASE_SHA: "${{ needs.gate.outputs.base-sha }}" }
+        run: mkdir -p "$RUNNER_TEMP/f" && jq -n --arg sha "$BASE_SHA" --arg id "$GITHUB_RUN_ID" '{sha:$sha,run_id:$id}' >"$RUNNER_TEMP/f/failure.json"
+      - name: Upload failure checkpoint
+        uses: actions/upload-artifact@v7
+        with: { name: "maintenance-scan-architecture-failed-${{ needs.gate.outputs.base-sha }}", path: "${{ runner.temp }}/f/failure.json", retention-days: 30, if-no-files-found: error }

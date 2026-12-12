@@ -267,7 +267,7 @@ for p in "${all_paths[@]}"; do
     *) ;;
   esac
   case "$p" in
-    .github/lint-ratchets.json) need_ratchet=1 ;;
+    .github/lint-ratchets.json | ruff.toml | pyproject.toml | pyrightconfig.json | biome.json) need_ratchet=1 ;;
     *) ;;
   esac
   case "$p" in

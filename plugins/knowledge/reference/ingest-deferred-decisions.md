@@ -14,9 +14,10 @@ deferred. Source: GitHub issue #2707 (filed so the records survive Brief prune).
 
 **Label (authoring):** Q19. **Arbiter:** USER-RESERVED.
 
-`map-corpus` discovery is rungs 1–2 only (`llms.txt`, sitemap); an origin seed
-resolving neither stops loudly. Rung 3 has an unresolved design fork: a
-presence-gated `/firecrawl:firecrawl map` call with a documented in-skill
+`map-corpus` discovers an origin seed through rungs 1–2 only (`llms.txt`,
+sitemap) and a repository seed through the `repo-tree` rung (item 2); an origin
+seed resolving neither rung stops loudly. Rung 3 has an unresolved design fork:
+a presence-gated `/firecrawl:firecrawl map` call with a documented in-skill
 fallback, versus a recorded reason the skill reimplements in-page link
 extraction. `firecrawl` already ships `map <url>` (URL-only discovery) and
 `crawl <url>`, but the design boundary bars a bare unguarded cross-plugin
@@ -28,19 +29,11 @@ constraints and prerequisite set, so the user arbitrates it.
 
 ## 2. Repository-tree enumeration rung: taken
 
-**Status:** taken (#7368). `map-corpus` has a `repo-tree` discovery rung: a
+`map-corpus` has a `repo-tree` discovery rung (map-corpus Phases 1 and 2): a
 repository seed pinned to a commit SHA plus include and exclude globs, the forge
 tree listing read through an adapter (`reference/providers/github/repo-tree.md`),
 and the URL set computed by `parse_discovery.py`. A corpus may
 have a repository seed as its only seed.
-
-Before this, repository files entered only as human-enumerated **resource
-seeds** (the first corpus hand-enumerated its 12 spec-repo blobs).
-
-**Trigger (fired):** the first corpus whose repository half is too large to
-enumerate by hand. On 2026-10-13 the pstack plugin in `cursor/plugins` (167
-files: 55 skills, 2 agents, 17 docs) was too large, and the session enumerated
-it with the forge's recursive tree API outside the skill.
 
 ## 3. Renaming `docpage-digest`
 

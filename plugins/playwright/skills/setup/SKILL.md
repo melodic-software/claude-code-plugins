@@ -30,11 +30,12 @@ A row reading `[shell command execution disabled by policy]` carries no result: 
 
 Thin check-centric setup per the uniform setup contract (`docs/plugin-philosophy.md`
 "Setup is explicit and repeatable" in the marketplace repository): `check` inspects and
-reports, `apply` resolves. This plugin owns no consumer-project configuration and no
-`userConfig`. It recommends `@playwright/cli`'s own defaults, so the only tunable
-prerequisite is the CLI binary itself. `apply` is guidance-and-verify with exactly one
-write path: the explicitly invoked `apply install-cli` global npm install described
-below.
+reports, `apply` resolves. This plugin owns no consumer-project configuration. Its
+`userConfig` options are set through the plugin's options, not by this skill. It recommends
+`@playwright/cli`'s own defaults: this skill checks the `playwright-cli` binary and a browser,
+and `/playwright:demo-video` reports its own prerequisites through its launcher. `apply` is
+guidance-and-verify with exactly one write path: the explicitly invoked `apply install-cli`
+global npm install described below.
 
 Action routing: no argument or `check` runs the check; `apply` runs the check first, then
 offers the resolution for each finding; `apply install-cli` additionally authorizes the global

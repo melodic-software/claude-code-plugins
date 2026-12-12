@@ -23,9 +23,7 @@ new signal, and each carries the `needs-human` role label only for a reason or k
 stops only when the plan changes intent or the primary design; untrusted-provenance is a kept
 trust control ([escalation-owner-cost-and-phase.md](escalation-owner-cost-and-phase.md)). The post-merge demotion alert
 ([`post-merge-file-demotion-issues.yml`](../../../.github/workflows/post-merge-file-demotion-issues.yml))
-follows the record rules [#11022](https://github.com/melodic-software/claude-code-plugins/issues/11022)
-set and the pr-pipeline "Demotion issue" rule
-([the local babysit lane](../../conventions/pr-pipeline/README.md#the-local-babysit-lane)) states: a
+follows these record rules: a
 red-main record carries no label, clears once main is green at a later commit, and is then closed
 by the alert's `close-cleared` job; a canary,
 revert or read-back record, which a green main does not clear, keeps `needs-human` only until it

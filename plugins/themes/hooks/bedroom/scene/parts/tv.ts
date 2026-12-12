@@ -1,4 +1,4 @@
-import { VP, esc, f, pts, unit, type Part, type State } from '../lib.ts'
+import { VP, esc, f, pts, unit, type Part, type State } from '../lib.js'
 
 type Stop = readonly [number, string, number?]
 type Pt = readonly [number, number]
@@ -30,11 +30,14 @@ const GH = 106
 
 const back = (x: number, y: number): Pt => [x + (VP.x - x) * 0.027, y + (VP.y - y) * 0.027]
 
+type Seg = 'a' | 'b' | 'c' | 'd' | 'e' | 'f' | 'g'
+const SEGS: readonly Seg[] = ['a', 'b', 'c', 'd', 'e', 'f', 'g']
+
 function digits(x0: number, y: number, text: string, lit: boolean): string {
   const w = 3.1
   const h = 6
   const t = 0.75
-  const on: Record<string, string> = { '0': 'abcdef', '1': 'bc', '2': 'abdeg' }
+  const on: Partial<Record<string, readonly Seg[]>> = { '0': ['a', 'b', 'c', 'd', 'e', 'f'], '1': ['b', 'c'], '2': ['a', 'b', 'd', 'e', 'g'] }
   let d = ''
   let x = x0
   for (const ch of text) {
@@ -44,7 +47,7 @@ function digits(x0: number, y: number, text: string, lit: boolean): string {
       continue
     }
     const m = t / 2
-    const seg: Record<string, readonly [number, number, number, number]> = {
+    const seg: Record<Seg, readonly [number, number, number, number]> = {
       a: [x + t / 2, y + m, 1, w - t],
       b: [x + w - m, y + t / 2, 0, h / 2 - t / 2],
       c: [x + w - m, y + h / 2, 0, h / 2 - t / 2],
@@ -53,7 +56,9 @@ function digits(x0: number, y: number, text: string, lit: boolean): string {
       f: [x + m, y + t / 2, 0, h / 2 - t / 2],
       g: [x + t / 2, y + h / 2, 1, w - t],
     }
-    for (const k of lit ? on[ch] : 'abcdefg') {
+    const lighted = lit ? on[ch] : SEGS
+    if (lighted === undefined) throw new RangeError(`no digit segments for ${ch}`)
+    for (const k of lighted) {
       const [sx, sy, hz, len] = seg[k]
       d += `M${f(sx)} ${f(sy)}${hz ? 'h' : 'v'}${f(len)}`
     }
@@ -62,12 +67,15 @@ function digits(x0: number, y: number, text: string, lit: boolean): string {
   return `<path d="${d}" stroke="${lit ? '#39c47a' : '#0c2218'}" stroke-width="${t}" fill="none"/>`
 }
 
-const hex = (c: string): number[] => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16))
+type Rgb = readonly [number, number, number]
+const byte = (c: string, i: number): number => parseInt(c.slice(i, i + 2), 16)
+const hex = (c: string): Rgb => [byte(c, 1), byte(c, 3), byte(c, 5)]
 const toHex = (v: readonly number[]): string =>
   '#' + v.map((x) => Math.max(0, Math.min(255, Math.round(x))).toString(16).padStart(2, '0')).join('')
 const add = (base: string, light: string, t: number): string => {
-  const b = hex(light)
-  return toHex(hex(base).map((x, i) => x + b[i] * t))
+  const [dr, dg, db] = hex(light)
+  const [r, g, b] = hex(base)
+  return toHex([r + dr * t, g + dg * t, b + db * t])
 }
 
 const HM = 'matrix(1.12 0 0 1.12 -158 -44)'
@@ -94,8 +102,11 @@ export function part(state: State): Part {
   const la = L ? 0 : ga
   const PC = '#a050f0'
   const pa = state.lava ? (L ? 0.45 : 1) : 0
-  const fur = (c: readonly string[], r: number): Stop[] =>
-    [0, 0.5, 1].map((t, i) => [t, add(c[i], lc, r * la * [0.03, 0.08, 0.26][i])] as const)
+  const fur = ([c0, c1, c2]: readonly [string, string, string], r: number): Stop[] => [
+    [0, add(c0, lc, r * la * 0.03)],
+    [0.5, add(c1, lc, r * la * 0.08)],
+    [1, add(c2, lc, r * la * 0.26)],
+  ]
 
   let style =
     '@keyframes tv-ef{0%,92%,100%{transform:none}93.5%{transform:rotate(-14deg)}95%{transform:rotate(4deg)}96.5%{transform:none}}.tv-ef{transform-origin:1269px 381px;animation:tv-ef 47s ease-in-out infinite}' +

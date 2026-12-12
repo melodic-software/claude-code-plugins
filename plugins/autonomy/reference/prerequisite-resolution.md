@@ -91,8 +91,8 @@ tokens"; they are not reused as probe labels.
    slice's Instruction-file loading record owns the upstream pointer, and the setup skill states
    the bound in one clause and points at that record.
 
-**Platform bound, dated record.** The upstream pointer for this bound sits with the setup skill,
-because this tree names no vendor. Last verified 2026-09-19, against harness version 2.1.278.
+**Platform bound.** The upstream pointer for this bound sits with the setup skill, because this
+tree names no vendor.
 
 - **Pointer**: when a proposal depends on which instruction files a session loads, read the
   [instruction-file loading record](../skills/setup/context/prerequisite-resolution-slice.md), "Instruction-file loading"

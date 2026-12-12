@@ -250,8 +250,8 @@ when `known_marketplaces.json` has that key, then fall back to matching the root
 marketplace's `installLocation`. A root that resolves through none of the three still fails loud and
 names `--marketplace`; the resolver never guesses.
 
-What is missing without a deliberate report row is any *statement* of it. See `SKILL.md`'s
-self-update row.
+What is missing without a deliberate report row is any *statement* of it. That row is
+`self-update` in `scripts/render-report.jq`; [sync.md](sync.md) Step 6 says why it exists.
 
 ## `marketplace remove` is a bulk uninstall, not a declaration removal, and it deletes this skill's own run journal
 

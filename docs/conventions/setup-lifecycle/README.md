@@ -19,9 +19,9 @@ Moved to [this section](../../contracts/setup-lifecycle/README.md#the-evidence-g
 
 Moved to [this section](../../contracts/setup-lifecycle/README.md#verbs).
 
-## Sections later slices fill
+## Files a setup writes
 
-Moved to [this section](../../contracts/setup-lifecycle/README.md#sections-later-slices-fill).
+Moved to [this section](../../contracts/setup-lifecycle/README.md#files-a-setup-writes).
 
 ### Provenance
 

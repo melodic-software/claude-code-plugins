@@ -34,6 +34,9 @@ your verdicts stay as the brief sets them.
    every row of its table at every place the design asks a person to choose, agree or leave.
 3. Rate severity on the reference's scale. You are one evaluator, and a model: label every finding
    a likely problem until people confirm it.
+4. Your limit is `maxTurns: 30`, from this definition's frontmatter, and the run stops there
+   wherever it is. Leave enough turns to return the table, and name in the return each heuristic,
+   step or row of the method you did not reach.
 
 ## Return
 

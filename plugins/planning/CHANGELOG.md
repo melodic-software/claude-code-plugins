@@ -3,6 +3,134 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.8.0] - 2026-12-12
+
+### Added
+
+- Own-folder gate hook: a `PreToolUse` hook on Bash, Glob and Grep denies a call aimed at the
+  plugin's own folder and points the agent at Read, while the plugin's scripts still run through
+  `bash`, `sh`, `node` or `python3`. The `own_folder_gate_enabled` option, or the same key in
+  `docs/conventions/planning.yaml`, turns it off.
+
+## [8.7.14] - 2026-12-11
+
+### Fixed
+
+- `/planning:interview` no longer states the `(changed)` correction re-send in its hub: that line made discussion replies read as answers. The Gherkin note returns to the hub.
+
+## [8.7.13] - 2026-12-11
+
+### Fixed
+
+- `/planning:interview` states in its hub that a correction re-sends just the changed question, marked `(changed)`; the Gherkin note moves from the hub to the EARS spoke to make room.
+
+## [8.7.12] - 2026-12-11
+
+### Fixed
+
+- Reverted the `/planning:interview` hub line that restated the `(changed)` re-send rule: after merge, `interview-discuss-sets-discussing` / `discussion-not-answer` fell from 5/5 to 1/5 with-plugin passes.
+
+## [8.7.11] - 2026-12-11
+
+### Fixed
+
+- `/planning:devils-advocate` turns a tool's telemetry and background update checks off before running it locally to check a claim.
+
+## [8.7.10] - 2026-12-11
+
+### Fixed
+
+- `/planning:interview` states in its hub that a correction re-sends just the changed question, marked `(changed)`, instead of leaving that rule only in the replies spoke.
+
+## [8.7.9] - 2026-12-11
+
+### Fixed
+
+- `/planning:design` and `/planning:plan` now say never to list, search or `cd` into the plugin's own folder, and to run only the plugin scripts they name, and never to read its `evals/`, matching `/planning:interview`.
+
+## [8.7.8] - 2026-12-10
+
+### Fixed
+
+- `/planning:design` now treats a quality requirement the Brief records as settled in every discussion round: a gate and a per-round step say not to re-ask it or narrow it with a question, and to state the reading the design uses instead.
+
+## [8.7.7] - 2026-12-09
+
+### Fixed
+
+- `/planning:setup`'s "does not do" list now names the convention-home offer's personal-override line in the root `.gitignore` as the one exception, matching what `apply` writes.
+- `/planning:plan`'s branch-name check reads the repository's default branch from `origin/HEAD` instead of assuming `main` or `master`, advises a new branch instead of stopping, and takes the suggested name from the consumer's declared branch convention, falling back to `<type>/<topic-slug>`.
+- `/planning:wayfind` and the config reference drop the owner-decision ids and dates from the `wayfind_*` settings tables.
+- The `planning:plan-reviewer` agent no longer instructs a reasoning length.
+- `/planning:interview` states its rules without all-caps pressure words; literal values keep their case.
+- `/planning:devils-advocate` labels its example tables as illustrative rows and draws them from data, deployment and third-party API assumptions instead of hooks only.
+
+## [8.7.6] - 2026-12-09
+
+### Fixed
+
+- `/planning:plan` no longer writes a plan checklist file; the section is now "Design defaults against the plan".
+- The plan-panel context says the panel is read-only by the `planning:panel-worker` agent's tools.
+
+## [8.7.5] - 2026-12-09
+
+### Fixed
+
+- The interview round check's `undefined=` fix hint now points at `check-round-codes.sh --help` "ledger terms", which lists the definition shapes that count, so an agent no longer reads the script's source to learn them.
+
+## [8.7.4] - 2026-12-09
+
+### Fixed
+
+- `/planning:design` "Lifecycle and reversibility" again points at the baseline slice and subdomain investment its quality bar sets, as well as the door calls.
+
+## [8.7.3] - 2026-12-09
+
+### Fixed
+
+- `/planning:design` at a prototype quality bar no longer calls decisions one-way or two-way doors; the first round says the reversibility pass is skipped and deferred.
+
+## [8.7.2] - 2026-12-09
+
+### Fixed
+
+- `/planning:prd` lists creating or appending a `docs/out-of-scope/<concept>.md` file in the consuming repo's rejected-concept ledger among the writes it makes outside the topic's memory slice, and its Non-goals graduation edge now says to record a non-goal the user confirms as permanently rejected there once the PRD locks, appending to an existing concept file without rewriting it, when the repo keeps that ledger.
+
+## [8.7.1] - 2026-12-09
+
+### Fixed
+
+- The verification level reader labels its invalid-value fallback as the floor for an invalid or unparsable value, not the default.
+- The shared session digest marks a Discussion comment it cut with `clipped: true` and counts an open question's answers left out of `top` in `topMore`.
+
+- `/planning:wayfind`'s human-gated back-off releases its lease through `/work-items:track release` instead of naming a seam verb no action exposed; the session clears its own assignee only when the provider cannot release.
+
+- The `verification` row in the configuration reference says that an invalid value, a list or map, a key set twice, or a file that does not parse resolves `standard`, as the reader does, not the default or the plugin value.
+- The shared lane's wake steps drop a timed-out re-arm branch the watcher never reaches, and re-arm `watch.sh` alone after exit 4.
+- The Trust section notes that an `ask` or `research` answer can reach guests without owner review when the session does not review answers first.
+- The page surface's wake steps cover the watcher's exit 4.
+
+- Every `plan-panel` stage runs as the new `planning:panel-worker` agent, which holds Read, Grep and Glob only, so the panel is read-only by its tools rather than by prompt text.
+
+## [8.7.0] - 2026-12-08
+
+### Added
+
+- `/planning:plan ready <PLAN.md>` runs `scripts/check-plan-ready.sh`, a readiness check for implementation: it exits non-zero and names each failing criterion unless the plan records an `Approval:` line (through `check-plan-outcome.sh --approval-only`), its interview ledger has no open question, `check-plan-outcome.sh` passes, and a MEDIUM or higher blast radius did not skip the plan review.
+
+## [8.6.27] - 2026-12-08
+
+### Fixed
+
+- Planning instructions now drop stale citations, history notes and unsupported timing claims: the shared-page docs list the `logs --summary` command, the snapshot map stops claiming the page reads a theme, and the settings reference points to the pre-confirmed rule for where the trusted-actor list lives.
+- Corrected stale section pointers, check-table statuses, and wording conflicts in the plan, prd, setup and wayfind skills: plan skill pointers now name context/create.md, setup reports PASS/WARN/INFO, a PRD start-fresh always records a restart note, and wayfind's dossier-branch deletion follows work step 8.
+
+## [8.6.26] - 2026-12-08
+
+### Changed
+
+- Sync the bundled standards contract reference with its canonical text.
+
 ## [8.6.25] - 2026-12-07
 
 ### Fixed

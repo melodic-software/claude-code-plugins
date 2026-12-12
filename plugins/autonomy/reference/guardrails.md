@@ -122,8 +122,11 @@ risk. Any other event goes to the lane that owns the follow-up: a failed gate or
 the lane doing the work, and a demotion to its fix issues through intake, the cell re-earning
 from run evidence ([work classes](guardrails/work-classes.md)). An audited rejection stays
 final on the audit trail; a follow-up enters intake only as a new signal. A trust control the
-org keeps, such as `untrusted-provenance`, stops for a person whatever the reason. An org
-records its stop rule and kept controls in its own governance docs.
+org keeps, such as `untrusted-provenance`, stops for a person whatever the reason. The runner's
+two classes split the same way: the
+[runner escalation leaf](runner/escalation.md#terminal-handoff-at-launch) keeps
+`runner-needs-human` as a kept control and sends `runner-cap-exceeded` to the lane that owns the
+work. An org records its stop rule and kept controls in its own governance docs.
 
 **Routing obligation.** Every event class has one org-bound route in the security binding: the
 queue of the lane that owns its follow-up, or the human gate for a class that always stops.

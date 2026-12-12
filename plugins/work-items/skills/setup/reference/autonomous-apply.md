@@ -6,8 +6,7 @@ what that flow does at every point it would otherwise ask.
 
 When `apply` runs in an unattended or loop-driven context there is nobody to answer any of its
 questions, and blocking on one strands the run. This rule governs **every** decision in `apply`, not
-only the seeding offer, the seeding offer is the last question in the flow, and the bind and
-role-label passes above it ask their own:
+only the seeding offer:
 
 - **A decision whose RECOMMENDED answer is safe resolves to it silently.** Do not present it. Say in
   the summary which defaults were taken so the operator can revisit them.
@@ -25,7 +24,7 @@ Applied to each pass:
 | Provenance label (step 3) | When `provenance: untrusted` is missing: if the repo declares a label-as-code owner (`label_as_code_repo`, as [`reference/label-taxonomy.md`](../../../reference/label-taxonomy.md) defines it), stop, name the missing label and point remediation at that owner. Otherwise stop: "provenance label needs provisioning; run `/work-items:setup apply` with a user present". Never create labels ad hoc unattended. |
 | Capability-tier labels (step 4) | When `capability-tier: frontier` is missing: if the repo declares a label-as-code owner (`label_as_code_repo`), stop. Name the missing label and point remediation at that owner. Otherwise stop: "capability-tier axis needs provisioning; run `/work-items:setup apply` with a user present". Never create labels ad hoc unattended. |
 | Legacy capability-tier backfill (step 5) | Unattended: run `backfill-capability-tier-labels.sh check` only and report candidates with the apply command for a user-present run. Never mutate item labels without confirmation. |
-| Schedule seeding (before step 7) | Skip, the RECOMMENDED answer. Write the empty `{"items": []}` skeleton and go to step 10. **Exception:** when the invocation carries both `--seed-schedule` and `--accept-recommended`, run steps 7–8 using each inferred candidate's recommended values without per-item interviews (unattended bulk seed). |
+| Schedule seeding (before step 7) | Skip, the RECOMMENDED answer, and go to step 9. **Exception:** when the invocation carries both `--seed-schedule` and `--accept-recommended`, run steps 7–8 using each inferred candidate's recommended values without per-item interviews (unattended bulk seed). |
 
 So an autonomous first-time bind on a `gh`-ready repo produces the binding, the role-label pass, and
 the empty skeleton, and nothing else; an autonomous re-run against a repo that is already bound leaves

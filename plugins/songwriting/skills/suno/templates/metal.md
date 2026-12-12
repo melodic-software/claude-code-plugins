@@ -37,6 +37,7 @@ Vary cadence — slow it down for impact
 
 [Chorus]
 [Shouted]
+Chorus lyrics written out in full
 
 [Breakdown]
 Half-time, palm-muted chug, heaviest moment

@@ -3,6 +3,12 @@
 All notable changes to the `pixel-art` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.7.42] - 2026-12-08
+
+### Fixed
+
+- The tileset, ui and vfx review loops now mark each done criterion in the brief and stop by the brief's rule, so they no longer stop on 'reads at 1x' while a criterion still fails.
+
 ## [0.7.41] - 2026-12-07
 
 ### Fixed

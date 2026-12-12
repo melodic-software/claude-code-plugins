@@ -61,4 +61,25 @@ else
   fail "valid binary flow failed: rc=$rc out='$out' log='$(cat "$py_log")'"
 fi
 
+NATIVE_AOT="$TMP_ROOT/native-aot"
+cat >"$BIN/python3" <<'SH'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >>"$PY_LOG"
+echo "BROKEN: binary uses Bun AOT format (BUNAOT01) with no embedded JS source bundle"
+exit 1
+SH
+chmod +x "$BIN/python3"
+
+: >"$py_log"
+out="$(cd "$WORK" && PATH="$BIN:$PATH" PY_LOG="$py_log" PACKAGE="$PKG" NATIVE_DIR="$NATIVE_AOT" \
+  RUNNER_TEMP="$RUNNER" bash "$SCRIPT" 2>&1)"
+rc=$?
+if [[ $rc -eq 0 && -f "$NATIVE_AOT/skipped.json" && ! -f "$NATIVE_AOT/summary.json" ]] &&
+  [[ "$out" == *"::warning::Native binary uses Bun AOT format (BUNAOT01)"* ]] &&
+  ! grep -q -- 'overlap.py detect' "$py_log"; then
+  ok "skips extraction cleanly with warning on Bun AOT (BUNAOT01) binary"
+else
+  fail "bun-aot binary flow failed: rc=$rc out='$out' log='$(cat "$py_log")'"
+fi
+
 test_harness::report

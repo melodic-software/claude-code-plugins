@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { buildVerdicts, normalizeModelKey, parseBoardPage } from './lib/board-parser.mjs'
-import { validateVerdictRecord } from './lib/inputs.mjs'
+import { loadRecordsArg, validateVerdictRecord } from './lib/inputs.mjs'
 
 const SCRIPTS_DIR = dirname(fileURLToPath(import.meta.url))
 const FIXTURES = join(SCRIPTS_DIR, 'fixtures')
@@ -200,6 +200,7 @@ test('buildVerdicts computes clear lead, overlapping tie, behind, and abstain co
   assert.equal(byV.gemini.verdict, 'behind')
   assert.equal(byV.gemini.error_range, true)
   assert.equal(byV.claude.tokens.value, 125000)
+  assert.equal(tieOut.unmatched, 0)
 
   const leadPage = `| Model | Effort | Score | Error Range |
 |---|---|---|---|
@@ -220,6 +221,16 @@ test('buildVerdicts computes clear lead, overlapping tie, behind, and abstain co
   assert.equal(leadByV.gemini.verdict, 'abstain')
   assert.equal(leadByV.gemini.model, null)
   assert.equal(leadByV.gemini.error_range, false)
+  assert.equal(leadOut.unmatched, 1)
+
+  const offOut = buildVerdicts(parseBoardPage(leadPage, { sourceId: 'terminal-bench' }), {
+    sourceId: 'terminal-bench',
+    workload: 'coding',
+    models: { ...models, gemini: { status: 'unavailable', models: ['finch-1'] } },
+    pageDate: '2026-12-01',
+  })
+  assert.equal(offOut.records.find((r) => r.vendor === 'gemini').verdict, 'abstain')
+  assert.equal(offOut.unmatched, 0)
 })
 
 test('parses en-dash confidence intervals as bounds and rejects unrecognized interval syntax without manufacturing margins', () => {
@@ -267,6 +278,14 @@ test('parses en-dash confidence intervals as bounds and rejects unrecognized int
   assert.equal(unrecParsed.rows[0].error_high, null)
   assert.equal(unrecParsed.rows[1].has_error_range, false)
   assert.equal(unrecParsed.rows[1].error_margin, null)
+  assert.equal(unrecParsed.rows[0].error_range_unparsed, true)
+  const unrecOut = buildVerdicts(unrecParsed, {
+    sourceId: 'terminal-bench',
+    workload: 'coding',
+    models: { claude: ['kestrel-1'], codex: ['sparrow-1'] },
+    pageDate: '2026-12-01',
+  })
+  assert.equal(unrecOut.unmatched, 2, 'a published range the parser could not read sends the board to a reader')
 })
 
 test('CLI parse-board writes table JSON and verdict JSON cleanly', (t) => {
@@ -288,9 +307,15 @@ test('CLI parse-board writes table JSON and verdict JSON cleanly', (t) => {
     encoding: 'utf8',
   })
   assert.equal(tableRes.status, 0, tableRes.stderr)
-  const parsedTable = JSON.parse(readFileSync(outTable, 'utf8'))
+  const tableText = readFileSync(outTable, 'utf8')
+  const parsedTable = JSON.parse(tableText)
   assert.equal(parsedTable.status, 'parsed')
   assert.equal(parsedTable.rows.length, 10)
+  const tableLines = tableText.trimEnd().split('\n')
+  for (const row of parsedTable.rows) {
+    assert.ok(tableLines.includes(`    ${JSON.stringify(row)},`) || tableLines.includes(`    ${JSON.stringify(row)}`))
+  }
+  assert.ok(tableLines.length < parsedTable.rows.length + Object.keys(parsedTable).length + 4, `${tableLines.length} lines`)
 
   const verdictRes = spawnSync(
     process.execPath,
@@ -319,5 +344,9 @@ test('CLI parse-board writes table JSON and verdict JSON cleanly', (t) => {
   assert.equal(byV.claude.verdict, 'tie')
   assert.equal(byV.gemini.verdict, 'tie')
   assert.equal(byV.codex.verdict, 'tie')
+  assert.equal(verdicts.unmatched, 0)
+  const recordsFile = join(dir, 'records.json')
+  writeFileSync(recordsFile, verdictRes.stdout)
+  assert.equal(loadRecordsArg(`terminal-bench=${recordsFile}`).records.length, 3)
   assert.equal(normalizeModelKey('GPT-6.2 Astra'), 'gpt-6.2-astra')
 })

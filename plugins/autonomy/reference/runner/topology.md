@@ -31,7 +31,7 @@ it for the work the trigger admits. Backend classes are cited from the
 [isolation ladder](../guardrails/isolation-ladder.md), never redefined.
 
 - **One free self-run `L2` backend at launch.** A container-class substrate with a default-deny
-  egress firewall satisfies the `L2` unattended floor at no standing cost; it is the only
+  egress firewall is the ladder's free-path `L2` class, at no standing cost; it is the only
   backend the launch set requires.
 - **`L3` deferred, fail-closed until bound.** An `L3` backend is deferred with its trigger: the
   first `C5`-class work admitted to the autonomous drain. Until an `L3` binding exists, `C5`

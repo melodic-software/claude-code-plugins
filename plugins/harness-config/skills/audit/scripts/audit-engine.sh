@@ -363,6 +363,18 @@ msys* | cygwin*) JQ_LF=(-b) ;;
 esac
 ejq() { MSYS2_ARG_CONV_EXCL='*' jq ${JQ_LF[@]+"${JQ_LF[@]}"} "$@" 2>/dev/null; }
 
+windows_shim_on_path() {
+  local ext
+  case "${OSTYPE:-}" in
+  msys* | cygwin*) ;;
+  *) return 1 ;;
+  esac
+  for ext in cmd bat exe; do
+    command -v "$1.$ext" >/dev/null 2>&1 && return 0
+  done
+  return 1
+}
+
 E_DEFS='
 def obj: if type == "object" then . else {} end;
 def mk: split("@") | last // "";
@@ -1193,6 +1205,7 @@ c2-mechanical | c3-autonomous | full-autonomy)
 *) ;;
 esac
 ASK_BLOCKS_LANES="an ask rule prompts even in auto mode and is auto-denied under dontAsk, so it blocks an unattended lane's pushes"
+ASK_AUTO_MODE_ALT="if this repository runs auto-mode or unattended sessions, deny the risky push spellings (the destructive-bash-deny rows) or leave pushes to the auto-mode classifier instead of this ask rule"
 
 progress B "permissions (${#BASELINE_ORDER[@]} baseline patterns)"
 
@@ -1209,6 +1222,7 @@ if [[ $PROJECT_OK -eq 1 && ${#BASELINE_ORDER[@]} -gt 0 ]]; then
     target=deny sev=error lane_note=""
     if [[ "$fam" == "ask-rules" ]]; then
       target=ask sev=warning lane_note="; $ASK_BLOCKS_LANES"
+      [[ -n "$UNATTENDED_LANE" ]] || lane_note+="; $ASK_AUTO_MODE_ALT"
     fi
     if [[ "${b_present[b_i]:-}" == "true" ]]; then
       row B "baseline-$fam" ok none "$SURF_SETTINGS" "present-pattern:$pat" "$target carries $pat" -
@@ -1271,7 +1285,7 @@ if [[ $MCP_OK -eq 1 ]]; then
         else
           row C server-command finding error "$SURF_MCP" "command-missing:$srv" "$cmd does not exist" "/mcpServers/$srv/command"
         fi
-      elif command -v "$cmd" >/dev/null 2>&1; then
+      elif command -v "$cmd" >/dev/null 2>&1 || windows_shim_on_path "$cmd"; then
         row C server-command ok none "$SURF_MCP" "command-resolves:$srv" "$cmd is on PATH" -
       else
         row C server-command finding error "$SURF_MCP" "command-missing:$srv" "$cmd is not on PATH here" "/mcpServers/$srv/command"

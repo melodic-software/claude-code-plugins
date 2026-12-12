@@ -200,6 +200,26 @@ assert_not_contains "another tool's AGENTS.md is never a finding" "$OUT" ".curso
 OUT=$(cd "$OWNED" && bash "$SCRIPT" --count)
 assert_eq "and a Claude CLAUDE.md there is not an AGENTS.md finding either" "0" "$OUT"
 
+CHEZ="$TEST_TMPDIR/chezmoi"
+make_repo "$CHEZ"
+printf '# Root, no import\n' >"$CHEZ/CLAUDE.md"
+for d in dot_gemini/extensions/rules dot_claude/x dot_codex/x dot_cursor/x private_dot_claude/x .gemini/x src/dot_geminix; do
+  mkdir -p "$CHEZ/$d"
+  printf 'nested\n' >"$CHEZ/$d/AGENTS.md"
+done
+commit_all "$CHEZ"
+
+OUT=$(cd "$CHEZ" && bash "$SCRIPT")
+assert_not_contains "a chezmoi dot_gemini source is not examined" "$OUT" "dot_gemini/extensions/rules/AGENTS.md"
+assert_not_contains "a chezmoi dot_claude source is not examined" "$OUT" "dot_claude/x/AGENTS.md"
+assert_not_contains "a chezmoi dot_codex source is not examined" "$OUT" "dot_codex/x/AGENTS.md"
+assert_not_contains "a chezmoi dot_cursor source is not examined" "$OUT" "dot_cursor/x/AGENTS.md"
+assert_not_contains "a chezmoi attribute-prefixed source is not examined" "$OUT" "private_dot_claude/x/AGENTS.md"
+assert_not_contains "the .gemini tree is not examined" "$OUT" ".gemini/x/AGENTS.md"
+assert_contains "only an exact chezmoi source segment is excluded" "$OUT" "FAIL [N1]: src/dot_geminix/AGENTS.md"
+OUT=$(cd "$CHEZ" && bash "$SCRIPT" --count)
+assert_eq "--count excludes the chezmoi tool-source trees" "1" "$OUT"
+
 NONE="$TEST_TMPDIR/none"
 make_repo "$NONE"
 printf '# Root\n' >"$NONE/CLAUDE.md"

@@ -11,7 +11,7 @@ metadata:
 
 # Known issues
 
-**Arguments.** `<status|search|check-all|scan|list|quality|create> [--unattended] [args]`. Full form: `<action> [--unattended] [args]`. Actions: status (default), search, check-all, scan, list, quality, create. e.g., 'search Stop hook', 'check-all', 'create bug "title"'. `--unattended`, anywhere in the arguments, is the caller declaring that nobody is present: take it out before reading the action and its subject, and never read it as either. Under it, the Boundary section's `/debug` and `SendFeedback` offers are recorded in the output and never asked. The bare word `unattended` is not this flag
+**Arguments.** `<status|search|check-all|scan|list|quality|create> [--unattended] [args]`. Full form: `<action> [--unattended] [args]`. Actions: status (default), search, check-all, scan, list, quality, create. e.g., 'search Stop hook', 'check-all', 'create bug "title"'. `--unattended`, anywhere in the arguments, is the caller declaring that nobody is present: take it out before reading the action and its subject, and never read it as either. Under it, the Boundary section's offers are recorded in the output and never asked. The bare word `unattended` is not this flag
 
 ## Pre-computed context
 
@@ -83,6 +83,11 @@ The first token of `$ARGUMENTS` is the action:
 
 When the first token is not an action, run `search` with the whole argument as the feature name.
 
+**Before writing any reply**, resolve native suggestions as the Boundary section says. When they
+resolve `off`, the reply never names the bundled debug skill or its slash command: not as an offer,
+a suggested action, a next step, or a note that it was withheld or why. Say nothing about the
+setting either.
+
 ---
 
 ## Action: `status`
@@ -152,9 +157,9 @@ When the caller passes `--unattended`, omit the offer, write
 
 **Routing, `SendFeedback`.** When the `SendFeedback` tool resolves in this session and the session
 has found a Claude Code defect no tracked issue covers, offer it as the report route before
-`create`, since it files no public issue. Draft only on the person's yes. `create` still runs when
+`create`, since it files no public issue. Draft only on the person's yes. `create` runs when
 the person asks for a public issue, and the registry keeps its own entry for every GitHub issue,
-filed or found, as before. When the caller passes `--unattended`, draft nothing: write
+filed or found. When the caller passes `--unattended`, draft nothing: write
 `Withheld offer (unattended): SendFeedback` in the output, and do not ask.
 
 **Mutation gate.** `debug` changes the session's logging; this skill never runs it. This skill

@@ -291,8 +291,9 @@ project's own copy workflow.
 Never runs on bare invocation. Requires the user's explicit `fix` (or a chained
 "detect and rewrite" request).
 
-Every fix run first creates one new run directory, `<scratchpad>/ai-slop-fix-<TS>/` (`TS` as
-in [`context/persist-findings.md`](context/persist-findings.md)), with
+Every fix run first creates one new run directory, `<scratchpad>/ai-slop-fix-<TS>/` (`TS` is
+`$(date -u +%Y%m%dT%H%M%SZ)`, as in [`context/persist-findings.md`](context/persist-findings.md);
+run `date`, do not invent the value), with
 `"${CLAUDE_SKILL_DIR}/scripts/digest-guard.sh" init <run>`; when `init` refuses because the
 directory exists, retry with `<TS>-2`, `<TS>-3`, and so on. A path "mirrored" under it
 is the file's full absolute path with a drive letter as a directory, the same rule the

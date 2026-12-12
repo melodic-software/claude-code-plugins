@@ -44,13 +44,12 @@ retries.
 
 Intake triage keeps one more: text in an issue addressed to the triage run (its labels, its
 rules or its output) rather than describing work, an injection attempt, stops for the owner
-with the `needs-human` role label (`intake-triage.yml`
-ESCALATION rule). It is none of the reasons as written, but the text tries to steer a lane, and
-loosening a security control stays with the owner (owner decision 2026-10-29, #10517).
-`.github/scripts/intake-triage/apply-verdict.mjs` never refuses
-the hold on such an escalated verdict, though it carries no flag.
+with the `needs-human` role label (rule 1 of the ci-workflows intake prompt,
+`packages/factory-core/src/slices/intake/intake-triage.md`, which `factory-intake.yml` calls). It
+is none of the reasons as written, but the text tries to steer a lane, and loosening a security
+control stays with the owner (owner decision 2026-10-29, #10517).
 
-The pr-merge gate keeps two more holds for the owner, each a reason
+The `babysit-prs` merge gate keeps two more holds for the owner, each a reason
 [`diff_risk.person_reasons`](../../../plugins/source-control/skills/babysit-prs/scripts/diff_risk.py)
 names (owner decision 2026-10-30, #11020):
 
@@ -60,7 +59,7 @@ names (owner decision 2026-10-30, #11020):
   and no lane can read them. A listing a read did not finish (`files-incomplete`) is the lanes'
   to read again.
 
-In pr-merge's risk score, a high path (a floor path, a configured denied path, or an aliasing path,
+In that risk score, a high path (a floor path, a configured denied path, or an aliasing path,
 symlink, submodule or mode change) still holds a pull request but does not stop it for the owner,
 who set no path restrictions. A review finding there stops for the owner only as a CRITICAL
 security finding; an IMPORTANT or SUGGESTION one is reported and does not hold, and an unresolved

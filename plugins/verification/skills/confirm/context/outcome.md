@@ -104,6 +104,8 @@ Basis: LLM-written test oracles were measured to assert what the code does rathe
 - Live workers: <n resolved> (<layer that supplied it>; any dropped layer and why); <n ran> ran (<why fewer, if fewer>); per worker: <entry points> | <result> | <tokens measured> | <wall time measured>; <"live-UI step unverified on this host" on a cloud execution target>
 ```
 
+**Native suggestions off.** When `native_suggestions` resolves to `off` (SKILL.md, Routing), list no `/verify` row in **Not proved by these checks** or any gap list, and write no line saying the offer was left out: the bundled `/verify` is a suggestion to the person, not a check this run skipped.
+
 **Criterion rows.** The `--row` lines the verdict record stores (SKILL.md, "Record the verdict for
 the head it judged") come from this report, one per Plan Coverage item: the plan item, its Files
 cell, the strongest Test or check the Evidence table gives it (`none ran` when it has none), and its
