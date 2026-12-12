@@ -23,11 +23,67 @@ const KEYWORDS = new Set([
 
 export function compileSchema(root) {
   checkKeywords(root, '#');
+  const places = new Map();
+  indexPlaces(root, root, [], new Set(), places);
   return (value) => {
     const errors = [];
-    validate(root, root, value, '', errors);
+    validate({ root, places }, root, value, '', errors);
     return errors;
   };
+}
+
+/** Each property name to the blocks that declare it, as dotted paths with <name> for a map key. */
+function indexPlaces(root, schema, at, refs, places) {
+  if (typeof schema !== 'object' || schema === null) return;
+  if (schema.$ref && !refs.has(schema.$ref)) {
+    indexPlaces(root, resolveRef(root, schema.$ref), at, new Set([...refs, schema.$ref]), places);
+  }
+  for (const [name, child] of Object.entries(schema.properties ?? {})) {
+    const place = at.join('.');
+    if (!places.has(name)) places.set(name, new Set());
+    places.get(name).add(place);
+    indexPlaces(root, child, [...at, name], refs, places);
+  }
+  if (typeof schema.additionalProperties === 'object') indexPlaces(root, schema.additionalProperties, [...at, '<name>'], refs, places);
+  if (schema.items !== undefined) indexPlaces(root, schema.items, at, refs, places);
+  for (const child of schema.oneOf ?? []) indexPlaces(root, child, at, refs, places);
+}
+
+function distance(a, b) {
+  let previous = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const row = [i];
+    for (let j = 1; j <= b.length; j++) {
+      row[j] = Math.min(previous[j] + 1, row[j - 1] + 1, previous[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    }
+    previous = row;
+  }
+  return previous[b.length];
+}
+
+/** The candidate closest to text, when it is close enough to be a likely slip. */
+function closest(text, candidates) {
+  let best;
+  let bestDistance = Infinity;
+  for (const candidate of candidates) {
+    const d = text.toLowerCase() === candidate.toLowerCase() ? 0 : distance(text, candidate);
+    if (d < bestDistance) [best, bestDistance] = [candidate, d];
+  }
+  if (best === undefined) return undefined;
+  return bestDistance <= Math.max(2, Math.floor(best.length / 3)) ? best : undefined;
+}
+
+function list(items) {
+  return items.length === 1 ? items[0] : `${items.slice(0, -1).join(', ')} or ${items.at(-1)}`;
+}
+
+function unknownPropertyHint(context, schema, key) {
+  const places = [...(context.places.get(key) ?? [])].sort();
+  if (places.length) {
+    return places.includes('') ? '; it belongs at the top level' : `; it belongs under ${list(places)}`;
+  }
+  const near = closest(key, Object.keys(schema.properties ?? {}));
+  return near === undefined ? '' : `; did you mean ${near}?`;
 }
 
 function checkKeywords(schema, at) {
@@ -72,14 +128,14 @@ function equal(a, b) {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
-function validate(root, schema, value, path, errors) {
+function validate(context, schema, value, path, errors) {
   if (schema === true) return;
   const at = path || '/';
   if (schema === false) {
     errors.push(`${at}: not allowed`);
     return;
   }
-  if (schema.$ref) validate(root, resolveRef(root, schema.$ref), value, path, errors);
+  if (schema.$ref) validate(context, resolveRef(context.root, schema.$ref), value, path, errors);
   if (schema.type && !typeMatches(schema.type, value)) {
     errors.push(`${at}: must be ${schema.type}`);
     return;
@@ -88,7 +144,9 @@ function validate(root, schema, value, path, errors) {
     errors.push(`${at}: must be ${JSON.stringify(schema.const)}`);
   }
   if (schema.enum && !schema.enum.some((v) => equal(v, value))) {
-    errors.push(`${at}: must be one of ${schema.enum.map((v) => JSON.stringify(v)).join(', ')}`);
+    const near = typeof value === 'string' ? closest(value, schema.enum.filter((v) => typeof v === 'string')) : undefined;
+    const hint = near === undefined ? '' : `; the closest is ${JSON.stringify(near)}`;
+    errors.push(`${at}: must be one of ${schema.enum.map((v) => JSON.stringify(v)).join(', ')}${hint}`);
   }
   if (typeof value === 'string') {
     const length = [...value].length;
@@ -114,21 +172,21 @@ function validate(root, schema, value, path, errors) {
       errors.push(`${at}: items must be unique`);
     }
     if (schema.items !== undefined) {
-      value.forEach((item, i) => validate(root, schema.items, item, `${path}/${i}`, errors));
+      value.forEach((item, i) => validate(context, schema.items, item, `${path}/${i}`, errors));
     }
   }
-  if (typeOf(value) === 'object') validateObject(root, schema, value, path, errors);
+  if (typeOf(value) === 'object') validateObject(context, schema, value, path, errors);
   if (schema.oneOf) {
     const passing = schema.oneOf.filter((sub) => {
       const subErrors = [];
-      validate(root, sub, value, path, subErrors);
+      validate(context, sub, value, path, subErrors);
       return subErrors.length === 0;
     });
     if (passing.length !== 1) errors.push(`${at}: must match exactly one allowed shape`);
   }
 }
 
-function validateObject(root, schema, value, path, errors) {
+function validateObject(context, schema, value, path, errors) {
   const at = path || '/';
   const keys = Object.keys(value);
   if (schema.minProperties !== undefined && keys.length < schema.minProperties) {
@@ -141,15 +199,15 @@ function validateObject(root, schema, value, path, errors) {
     const child = `${path}/${key}`;
     if (schema.propertyNames) {
       const nameErrors = [];
-      validate(root, schema.propertyNames, key, child, nameErrors);
+      validate(context, schema.propertyNames, key, child, nameErrors);
       if (nameErrors.length) errors.push(`${child}: property name is not allowed`);
     }
     if (schema.properties && Object.hasOwn(schema.properties, key)) {
-      validate(root, schema.properties[key], value[key], child, errors);
+      validate(context, schema.properties[key], value[key], child, errors);
     } else if (schema.additionalProperties === false) {
-      errors.push(`${child}: unknown property`);
+      errors.push(`${child}: unknown property${unknownPropertyHint(context, schema, key)}`);
     } else if (schema.additionalProperties !== undefined) {
-      validate(root, schema.additionalProperties, value[key], child, errors);
+      validate(context, schema.additionalProperties, value[key], child, errors);
     }
   }
 }

@@ -65,6 +65,13 @@ describe('check-setup.mjs', () => {
     assert.ok(!result.stdout.includes('not-a-real-secret'));
   });
 
+  it('fails a misplaced limit, naming where it belongs', () => {
+    const config = { schemaVersion: 1, limits: { rowCap: 100 }, environments: { alpha: { server: 'localhost', databases: ['app'], auth: { type: 'entra-default' } } } };
+    const result = check('--config', writeConfig('misplaced-limit.json', JSON.stringify(config)));
+    assert.equal(result.status, 1);
+    assert.match(result.stdout, /^\/limits\/rowCap: unknown property; it belongs under defaults, defaults\.limits or environments\.<name>\.limits$/m);
+  });
+
   it('fails an environment the config does not name', () => {
     const file = writeConfig('valid.json', examples[0].text);
     const result = check('--config', file, '--environment', 'missing');
