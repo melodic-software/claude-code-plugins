@@ -32,10 +32,14 @@ Report-only, no `--fix`; every diff is human-gated and a clean audit is valid. `
 ## Bundled `claude-api` and `doctor` boundaries
 
 - **`claude-api` (`prompt-audit`):** vendor audit including application-code prompts ([reference/bundled-claude-api.md](reference/bundled-claude-api.md)). When it resolves, prefer `/claude-api prompt-audit` for app prompts/model migrations and `/doctor prompt-audit` for Claude Code config; use this skill for standing catalog audits, conflicts, and stale harness claims. Never ask `prompt-audit` to apply diffs; never assume availability.
+
+## Boundary, the bundled `doctor` skill
+
 - **`doctor` (`prompt-audit`):** operator-run vendor audit ([reference/native-doctor.md](reference/native-doctor.md)); never chain into `/doctor` or ask it to apply proposals.
 - **Native suggestions (`native_suggestions`):** on unless resolved `off`: `<home>/harness-config.local.yaml` > `<home>/harness-config.yaml` (`<home>` from `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh"`; exit 1 or 4 -> `docs/conventions`; any other exit e.g. 5 -> read neither file) > `${user_config.native_suggestions}` (literal unexpanded token = unset) > default `on`. A value other than `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. **When off, skip the offer below and write nothing in its place, not even a note that it was skipped or why.**
 - **Routing:** At the end of the run, offer it to the person:
-  If `/doctor` is available in your session (gate basis: the settings that can hide it, and our rule to offer it only when the bundled `claude-api` skill also resolves; records in [reference/native-doctor.md](reference/native-doctor.md)) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), you can run `/doctor prompt-audit` alongside this skill. An unattended run omits the offer, writes `Withheld suggestion (unattended): /doctor` in the output, and does not ask. Never state that either surface is present.
+  If `/doctor` is available in your session (gate basis: the settings that can hide it, and our rule to offer it only when the bundled `claude-api` skill also resolves; records in [reference/native-doctor.md](reference/native-doctor.md)) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), you can run `/doctor prompt-audit` alongside this skill. An unattended run omits the offer, writes `Withheld suggestion (unattended): /doctor` in the output, and does not ask.
+- **Availability is never assumed:** Offer it only when `doctor` and the bundled `claude-api` skill both resolve in this session, else report the offer as skipped; never state that either is present.
 
 ## Arguments
 
