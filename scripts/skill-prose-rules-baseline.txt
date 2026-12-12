@@ -4,7 +4,6 @@ plugins/architecture/skills/adr/SKILL.md 1
 plugins/architecture/skills/improve/SKILL.md 1
 plugins/code-tidying/skills/tidy/SKILL.md 1
 plugins/coupling/skills/reduce/SKILL.md 1
-plugins/docs-hygiene/skills/rename-references/SKILL.md 1
 plugins/education/skills/quiz-me/SKILL.md 1
 plugins/instruction-placement/skills/establish-hub/SKILL.md 1
 plugins/knowledge/skills/video-digest/SKILL.md 1
