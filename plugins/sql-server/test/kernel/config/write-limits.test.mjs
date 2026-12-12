@@ -95,7 +95,6 @@ describe('write.limits', () => {
       const { narrowing, widening } = classifyConfigDiff(config(before), config(after));
       return [...narrowing, ...widening].map(({ pointer, rule }) => `${pointer} ${rule}`);
     };
-    // Read lockTimeoutMs 5000 -> 3000 lowers reads, but the write lock timeout, half of write requestTimeoutMs 4000 before, rises 2000 -> 3000.
     const writeLimits = { requestTimeoutMs: 4_000 };
     assert.equal(timing(writeSettings(bind(config({ writeLimits }))).limits).lockTimeoutMs, 2_000);
     assert.deepEqual(rules({ writeLimits }, { limits: { lockTimeoutMs: 3_000 }, writeLimits }), ['/environments/alpha/limits/lockTimeoutMs limit-raised']);
