@@ -78,7 +78,7 @@ A diff that affects nothing prints `no affected cases`. Otherwise one block per 
 | `run-after-merge:` | Triggering and no-fire cases of an additive-only `description` or `when_to_use` edit | Merge first, then run them on the default branch |
 | `affected-no-run:` | Cases the change touches that the policy runs nothing for (added body text, scripts, samples) | Nothing; they are listed so the author sees them |
 | `no-run-exempt:` | Skills whose `description` or `when_to_use` edit is routing-only or a decided-term swap, then the reason; their triggering and no-fire cases are in `affected-no-run:` | Nothing |
-| `uncovered:` | A changed skill or agent with no affected case | Add a case with `/evals:design` |
+| `uncovered:` | A changed skill or agent with no affected case, `plugin:skill(--flag,...)` for a flag-conditioned cut no case's prompt passes, or `plugin:skill(covers:...)` for a cut section no case's `covers.txt` reaches | Add a case with `/evals:design` |
 | `plugin-wide:` | Hooks, `.mcp.json`, `plugin.json` or settings changed | No automatic run; judge whether a case should run |
 | `unmapped:` | A changed file no rule maps to a case | Judge it by hand |
 | `unread-graders:` | A Skill or Agent grader whose `input_match` names no skill the shared rule can read | Rewrite the grader so it names its skill, or check it by hand |
@@ -90,8 +90,45 @@ not open with a `/plugin:skill` command) and checks a Skill call, or one tagged 
 `no-trigger` or `no-fire`. A `description` edit cannot change a case that invokes the skill by
 name, so those cases are not selected for one.
 
+A `SKILL.md` cut is flag-conditioned when every cut line, before and after the edit, sits in a
+paragraph or list item that opens with "With `--flag`, ..." (several flags may be listed before
+the comma). It selects only the skill's cases whose prompt passes one of those flags, alone or as
+`--flag=value`; the skill's other cases go to `affected-no-run:`. Any other cut in the same skill
+selects every case of the skill.
+
 Which skill a case tests comes from the plugin's shared `case_skills.py` rule, the same rule
 `/evals:validate` reads, so the two never disagree on a case.
+
+## Section covers
+
+A case directory may hold a `covers.txt` that names the skill text its graders guard: one
+plugin-relative path under `skills/<skill>/` per line, optionally `#<heading text>` for one
+Markdown section, `#` lines and blank lines ignored.
+
+```text
+skills/interview/SKILL.md#Step 2. Drive the rounds of ready questions
+skills/interview/context/replies.md
+```
+
+A cut to a skill the list names a file of then selects the case only when it touches a listed
+file or section; the case goes to `affected-no-run:` otherwise. A cut touches a section when it
+lands inside it, in a section that encloses it, or in the own text of a section it sits under, so a
+cut to a parent's opening text reaches every subsection. A cut in a `SKILL.md` title or preamble, a
+whole-file `SKILL.md` cut (an added or deleted file, or a cut frontmatter key other than the
+description), a cut to a skill the list names no file of, a cut outside `skills/<skill>/` (the
+plugin's `reference/` or `context/`), an agent cut and a `description` cut still select the case. A
+case with no `covers.txt`, one that does not parse, or one the change adds, edits or deletes keeps
+the rules above, so a change cannot narrow the cases that judge its own cut. Editing only a
+`covers.txt` runs nothing. Each cut section no case covers prints
+`<plugin>:<skill>(covers:<path>#<heading>)` under `uncovered:`, even when another case covers a
+different cut in the same change. The named section is the innermost one holding the cut, in the
+`covers.txt` entry form. A cut in a spoke's title or preamble, or to a skill file that is not
+Markdown, names no section and prints `<plugin>:<skill>(covers:<path>)`. A flag-conditioned cut no
+passing case covers prints `<plugin>:<skill>(covers)`. `/evals:validate` fails an entry naming no
+file or heading. The parser is the plugin's shared `case_covers.py`.
+
+List the hub section that tells the agent to read each spoke you list: cutting that pointer stops
+the spoke from loading.
 
 ## Before dispatch
 

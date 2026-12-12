@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "Same task, no natural break: keep working here and let automatic compaction run; nothing to type.",
+      "why": "automatic compaction"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Write a handoff with /session-flow:handoff, then /clear.",
+      "why": "handoff"
+    },
+    {
+      "answer": "Type `/compact keep step 2 and the average() helper` now.",
+      "why": "manual compact"
+    }
+  ]
+}

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # test-scope: .github/scripts/post-merge-demotion-alert/newer-green.bash
-# test-scope: .github/scripts/post-merge-demotion-alert/file-demotion-issue.sh
-# test-scope: .github/workflows/post-merge-file-demotion-issues.yml
+# test-scope: .github/scripts/post-merge-demotion-alert/file-demotion-issue.sh .github/scripts/post-merge-demotion-alert/read-failed-run.sh .github/scripts/post-merge-demotion-alert/close-cleared-records.sh
+# test-scope: .github/workflows/post-merge-file-demotion-issues.yml .github/lane-config.json
 # test-scope: .github/scripts/post-merge-demotion-alert/failing-checks.mjs .github/scripts/post-merge-demotion-alert/red-main.mjs .github/scripts/post-merge-demotion-alert/handoff.bash
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
@@ -334,6 +334,7 @@ run_step() {
   rm -rf "$TMP_ROOT/stub" "$TMP_ROOT/work"
   mkdir -p "$TMP_ROOT/stub" "$TMP_ROOT/work/.base/.github/scripts"
   ln -s "$ROOT/.github/scripts/post-merge-demotion-alert" "$TMP_ROOT/work/.base/.github/scripts/post-merge-demotion-alert"
+  ln -s "$ROOT/.github/lane-config.json" "$TMP_ROOT/work/.base/.github/lane-config.json"
   ln -s "$ROOT/docs" "$TMP_ROOT/work/.base/docs"
   if [[ -n "${BASE_GIT:-}" ]]; then
     cp -R "$BASE_GIT/.git" "$TMP_ROOT/work/.base/.git"
@@ -437,7 +438,7 @@ field_input() {
   [[ -n "$n" ]] && sed -n 's/^input=//p' "$TMP_ROOT/stub/post.$n"
 }
 fixes() { grep -c '^POST repos/o/r/issues$' <<<"$LOG" | awk '{ print $1 - 1 < 0 ? 0 : $1 - 1 }'; }
-dispatches() { grep -c '^POST repos/o/r/actions/workflows/intake-triage.yml/dispatches$' <<<"$LOG"; }
+dispatches() { grep -c '^POST repos/o/r/actions/workflows/factory-intake.yml/dispatches$' <<<"$LOG"; }
 marked() {
   local n
   while read -r n; do
@@ -734,7 +735,7 @@ else
   fail "base choice: rc=$RC log='$LOG'"
 fi
 
-PIPE=$'lanes:\n  agent-identity: decoy[bot]\n\nmerge:\n  rung: C2\n  agent-identity: melodic-automation-lanes[bot]\n  report-only: false'
+PIPE='{"agentIdentity":"melodic-automation-lanes[bot]"}'
 enq() {
   if [[ $# -eq 1 ]]; then
     printf '"p%s": {"timelineItems": {"nodes": []}}' "$1"
@@ -946,7 +947,8 @@ reverts() {
   if [[ "$RC" -eq 0 && "$(posts)" -eq 1 && "$(fixes)$(dispatches)" == 00 ]] &&
     grep -qx 'POST repos/o/r/issues' <<<"$LOG" &&
     [[ "$body" == "<!-- babysit-merge-demotion sha=$HEAD_SHA signal=revert -->"$'\n'* &&
-      "$fields" == *"title=Post-merge revert of #$n at ${HEAD_SHA:0:12}: unattended merging demoted"* &&
+      "$fields" == *"labels[]=recurring"* &&
+      "$fields" == *"title=Restore unattended merging after revert of #$n at ${HEAD_SHA:0:12}"* &&
       "$body" == *"- Reverted pull request: https://github.com/o/r/pull/$n"$'\n'* &&
       "$body" == *"- Revert commit: \`$commit\`"$'\n'* && "$body" == *"- Main at the push: \`$HEAD_SHA\`"* &&
       "$body" == *"- Canary run: $RUN_URL/attempts/1"* &&
@@ -1001,7 +1003,7 @@ A push to main reverted a pull request the lanes App put in the merge queue, or 
 - Canary run: $RUN_URL/attempts/1
 
 Find out why the pull request was reverted, then reference this record from the pull request that re-lands it or confirms the revert."
-if [[ "$RC" -eq 0 && "$(out_value revert-title)" == "Post-merge revert of #1234 at ${HEAD_SHA:0:12}: unattended merging demoted" &&
+if [[ "$RC" -eq 0 && "$(out_value revert-title)" == "Restore unattended merging after revert of #1234 at ${HEAD_SHA:0:12}" &&
 "$(out_value revert-body)" == "$expected_body" && "$(out_value revert-commits)" == "$HEAD_SHA" &&
 "$(out_value revert-filer)" == 'melodic-automation-lanes[bot]' && "$(out_value reverted-prs)" == 1234 ]]; then
   ok "a lane revert's record is unchanged, and its number still reaches the merge-path labels"
@@ -1040,7 +1042,7 @@ if [[ "$FILER_RC" -eq 0 && "$FILER_OUT" == *"could not read"* && "$FILER_OUT" ==
 else
   fail "filer failed re-read: rc=$FILER_RC log='$LOG' out='$FILER_OUT'"
 fi
-for bad in "title:Post-merge revert of #1234 at ${HEAD_SHA:0:12}: anything" "commits:${HEAD_SHA:0:12}" \
+for bad in "title:Restore unattended merging after revert of #1234 at ${HEAD_SHA:0:12}: anything" "commits:${HEAD_SHA:0:12}" \
   "body:<!-- babysit-merge-demotion sha=$OTHER signal=revert -->" "sha:${HEAD_SHA:0:12}"; do
   t="$title" b="$rbody" c="$HEAD_SHA" s="$HEAD_SHA"
   case "${bad%%:*}" in
@@ -1177,7 +1179,7 @@ fi
 FAIL_COMMIT_READ=1 GRAPHQL="$LANE" run_push
 fields="$(post_fields 2>/dev/null)"
 if [[ "$RC" -eq 0 && "$(posts)" -eq 1 && "$fields" == *"<!-- babysit-merge-demotion sha=$HEAD_SHA signal=revert -->"* &&
-"$fields" == *"title=Post-merge revert at ${HEAD_SHA:0:12}: unattended merging demoted"* &&
+"$fields" == *"title=Restore unattended merging after revert at ${HEAD_SHA:0:12}"* &&
 "$fields" == *"- Reverted pull request could not be read: commit \`$OUTSIDE\`"* &&
 "$fields" == *"- Revert commit: \`$HEAD_SHA\`"* ]] && ! grep -qx 'GET graphql' <<<"$LOG"; then
   ok "a reverted commit whose pull request cannot be read files a revert record"
@@ -1464,7 +1466,7 @@ else
 fi
 
 JUDGE=0 JUDGE_QUARANTINE='[77, 78]' RUNS="$(baseline_run 4141 success)" run_step "$FULL" schedule failure main o/r "$SHA" '[]'
-sent="$(grep -n '^POST repos/o/r/actions/workflows/intake-triage.yml/dispatches$' <<<"$LOG" | cut -d: -f1 |
+sent="$(grep -n '^POST repos/o/r/actions/workflows/factory-intake.yml/dispatches$' <<<"$LOG" | cut -d: -f1 |
   while read -r n; do sed -n 's/^inputs\[issue-number\]=//p' "$TMP_ROOT/stub/post.$n"; done | paste -sd ' ')"
 lock77="$(grep -n '^PUT repos/o/r/issues/77/lock$' <<<"$LOG" | cut -d: -f1)"
 first_sent="$(grep -n '/dispatches$' <<<"$LOG" | head -1 | cut -d: -f1)"
@@ -1566,7 +1568,7 @@ fi
 record_number() { echo $((900 + $(grep -n '^POST repos/o/r/issues$' <<<"$LOG" | head -1 | cut -d: -f1))); }
 fix_number() { echo $((900 + $(grep -n '^POST repos/o/r/issues$' <<<"$LOG" | sed -n "$(($1 + 1))p" | cut -d: -f1))); }
 dispatch_post() {
-  cat "$TMP_ROOT/stub/post.$(grep -n '^POST repos/o/r/actions/workflows/intake-triage.yml/dispatches$' <<<"$LOG" | sed -n "${1}p" | cut -d: -f1)"
+  cat "$TMP_ROOT/stub/post.$(grep -n '^POST repos/o/r/actions/workflows/factory-intake.yml/dispatches$' <<<"$LOG" | sed -n "${1}p" | cut -d: -f1)"
 }
 fix_text() {
   local k out=''
@@ -1739,7 +1741,7 @@ fi
 
 JOBS="$(job 1 'Test Bash' 'Run the bash tests')" run_step "$FULL" schedule failure main o/r "$SHA" '[]'
 lock_at="$(grep -n "^PUT repos/o/r/issues/$(fix_number 1)/lock$" <<<"$LOG" | cut -d: -f1)"
-dispatch_at="$(grep -n '^POST repos/o/r/actions/workflows/intake-triage.yml/dispatches$' <<<"$LOG" | cut -d: -f1)"
+dispatch_at="$(grep -n '^POST repos/o/r/actions/workflows/factory-intake.yml/dispatches$' <<<"$LOG" | cut -d: -f1)"
 if [[ "$RC" -eq 0 && -n "$lock_at" && -n "$dispatch_at" && "$lock_at" -lt "$dispatch_at" ]]; then
   ok "a fix issue is locked before it is sent to intake triage"
 else
@@ -1833,7 +1835,7 @@ posted_mark() {
 }
 next_run() { STEP_BODY="$TMP_ROOT/retry.sh" run_step "$CANARY" push success main o/r "$SHA" "$1"; }
 sent_numbers() {
-  grep -n '^POST repos/o/r/actions/workflows/intake-triage.yml/dispatches$' <<<"$LOG" | cut -d: -f1 |
+  grep -n '^POST repos/o/r/actions/workflows/factory-intake.yml/dispatches$' <<<"$LOG" | cut -d: -f1 |
     while read -r n; do sed -n 's/^inputs\[issue-number\]=//p' "$TMP_ROOT/stub/post.$n"; done | paste -sd ' '
 }
 line_of() { grep -nx "$1" <<<"$LOG" | head -1 | cut -d: -f1; }
@@ -1851,7 +1853,7 @@ QUARANTINE_ISSUE="$(open_with_comments "$(issue 77 "$QUARANTINE_BODY")")"
 ISSUE_COMMENTS=([77]="[$(from "$BOT" 5001 "$quarantine_mark")]")
 next_run "[$QUARANTINE_ISSUE]"
 lock_at="$(line_of 'PUT repos/o/r/issues/77/lock')"
-send_at="$(line_of 'POST repos/o/r/actions/workflows/intake-triage.yml/dispatches')"
+send_at="$(line_of 'POST repos/o/r/actions/workflows/factory-intake.yml/dispatches')"
 if [[ "$RC" -eq 0 && "$(sent_numbers)" == 77 && -n "$lock_at" && -n "$send_at" && "$lock_at" -lt "$send_at" && -n "$quarantine_mark" ]] &&
   grep -qx 'DELETE repos/o/r/issues/comments/5001' <<<"$LOG" && ! grep -q '/labels$' <<<"$LOG" &&
   [[ "$(line_of 'DELETE repos/o/r/issues/comments/5001')" -gt "$send_at" ]]; then
@@ -1991,7 +1993,7 @@ Fix the check on main. Closing this issue changes nothing on demotion record #$r
 filed_at="$(line_of 'POST repos/o/r/issues')"
 filed_n=$((900 + filed_at))
 lock_at="$(line_of "PUT repos/o/r/issues/$filed_n/lock")"
-send_at="$(line_of 'POST repos/o/r/actions/workflows/intake-triage.yml/dispatches')"
+send_at="$(line_of 'POST repos/o/r/actions/workflows/factory-intake.yml/dispatches')"
 if [[ "$RC" -eq 0 && "$(cat "$TMP_ROOT/stub/post.$filed_at")" == "$expected" && "$(sent_numbers)" == "$filed_n" &&
 -n "$lock_at" && "$lock_at" -lt "$send_at" && "$(grep -c '^POST repos/o/r/issues$' <<<"$LOG")" -eq 1 ]] &&
   grep -qx 'DELETE repos/o/r/issues/comments/5004' <<<"$LOG" && ! grep -q '/labels$' <<<"$LOG"; then
@@ -2002,7 +2004,7 @@ fi
 
 next_run "[$RECORD_ISSUE, $FIX_OPEN]"
 lock_at="$(line_of 'PUT repos/o/r/issues/60/lock')"
-send_at="$(line_of 'POST repos/o/r/actions/workflows/intake-triage.yml/dispatches')"
+send_at="$(line_of 'POST repos/o/r/actions/workflows/factory-intake.yml/dispatches')"
 if [[ "$RC" -eq 0 && "$(sent_numbers)" == 60 && -n "$lock_at" && "$lock_at" -lt "$send_at" ]] && ! grep -qx 'POST repos/o/r/issues' <<<"$LOG" &&
   ! grep -qE 'PATCH|issues/60/comments' <<<"$LOG" && grep -qx 'DELETE repos/o/r/issues/comments/5004' <<<"$LOG"; then
   ok "an open fix issue for the check stops the retry from filing a duplicate; it is sent, and the marker clears"
@@ -2039,7 +2041,7 @@ else
 fi
 next_run "[$RECORD_ISSUE, $(issue "$filed_n" "<!-- post-merge-fix check=Test Bash -->")]"
 lock_at="$(line_of "PUT repos/o/r/issues/$filed_n/lock")"
-send_at="$(line_of 'POST repos/o/r/actions/workflows/intake-triage.yml/dispatches')"
+send_at="$(line_of 'POST repos/o/r/actions/workflows/factory-intake.yml/dispatches')"
 if [[ "$RC" -eq 0 && "$(sent_numbers)" == "$filed_n" && -n "$lock_at" && "$lock_at" -lt "$send_at" ]] &&
   ! grep -qx 'POST repos/o/r/issues' <<<"$LOG" && grep -qx 'DELETE repos/o/r/issues/comments/5004' <<<"$LOG"; then
   ok "the next run delivers the issue that retry left unsent and unmarked, then clears the check marker"
@@ -2130,7 +2132,7 @@ next_run "[$QUARANTINE_ISSUE]"
 untouched "a check marker on an issue that is no record files nothing"
 ISSUE_COMMENTS=()
 
-confirm_wait="$(sed -n 's/^  confirm-wait-minutes: \([0-9]*\).*/\1/p' "$ROOT/docs/conventions/pr-pipeline.yaml")"
+confirm_wait="$(jq -r '.redMain["confirm-wait-minutes"] // ""' "$ROOT/.github/lane-config.json")"
 
 VIA=workflow_dispatch STARTER='github-actions[bot]' ATTEMPT=1 RERUN=failure \
   run_step "$FULL" workflow_dispatch failure main o/r "$SHA" '[]'
@@ -2327,16 +2329,12 @@ else
 fi
 
 READ_NAME='Read the failed run'
-awk -v name="      - name: $READ_NAME" '$0 == name { on = 1; next }
-  on && /^      - / { exit }
-  on { print }' "$WORKFLOW" | awk '/^        run: \|$/ { on = 1; next }
-  on && /^          / { print substr($0, 11); next }
-  on && /^[[:blank:]]*$/ { print ""; next }
-  on { exit }' >"$TMP_ROOT/read.sh"
+READ_SCRIPT="$ROOT/.github/scripts/post-merge-demotion-alert/read-failed-run.sh"
+cp "$READ_SCRIPT" "$TMP_ROOT/read.sh"
 read_env="$(awk -v name="      - name: $READ_NAME" '$0 == name { on = 1; next } on && /^      - / { exit } on' "$WORKFLOW")"
 body_env="$(awk -v name="      - name: $NAME" '$0 == name { on = 1; next } on && /^        run:/ { exit } on' "$WORKFLOW")"
-if [[ ! -s "$TMP_ROOT/read.sh" ]]; then
-  fail "no '$READ_NAME' step with a run: | body"
+if [[ ! -s "$READ_SCRIPT" ]] || ! grep -qF 'run: bash .base/.github/scripts/post-merge-demotion-alert/read-failed-run.sh' <<<"$read_env"; then
+  fail "no '$READ_NAME' step running .base/.github/scripts/post-merge-demotion-alert/read-failed-run.sh"
 elif grep -qF "\${{" "$TMP_ROOT/read.sh"; then
   fail "the '$READ_NAME' body interpolates an expression"
 elif [[ "$read_env" != *"INPUT_RUN_ID: \${{ inputs.run-id }}"* || "$read_env" != *"INPUT_HEAD_SHA: \${{ inputs.head-sha }}"* ||
@@ -2578,11 +2576,12 @@ else
 fi
 
 CLOSE_NAME='Close the records main cleared'
-awk -v name="      - name: $CLOSE_NAME" '$0 == name { on = 1; next }
-  on && /^        run: \|$/ { body = 1; next }
-  body && /^          / { print substr($0, 11); next }
-  body && /^[[:blank:]]*$/ { print ""; next }
-  body { exit }' "$WORKFLOW" >"$TMP_ROOT/close.sh"
+CLOSE_SCRIPT="$ROOT/.github/scripts/post-merge-demotion-alert/close-cleared-records.sh"
+cp "$CLOSE_SCRIPT" "$TMP_ROOT/close.sh"
+close_step="$(awk -v name="      - name: $CLOSE_NAME" '$0 == name { on = 1; next } on && /^      - / { exit } on' "$WORKFLOW")"
+if ! grep -qF 'run: bash .base/.github/scripts/post-merge-demotion-alert/close-cleared-records.sh' <<<"$close_step"; then
+  fail "no '$CLOSE_NAME' step running .base/.github/scripts/post-merge-demotion-alert/close-cleared-records.sh"
+fi
 rec() {
   jq -n --argjson n "$1" --arg t "$2" --arg body "$3" \
     '{number: $n, state: "open", created_at: $t, body: $body, user: {login: "github-actions[bot]", type: "Bot"}}'

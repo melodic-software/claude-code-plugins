@@ -6,7 +6,7 @@ container.
 
 ## Usage
 
-```
+```text
 /work-items:track dossier-branches <item-id> [--unattended]
 ```
 

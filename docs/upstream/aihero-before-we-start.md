@@ -63,7 +63,7 @@ record decisions kept outside this repository.
 |---|---|---|---|---|---|
 | Model choice matters more for long, parallel, autonomous runs | Raises the bar for the model behind each agent | Inference: weaker models fail on long tasks | Our model and effort per role ([`defaults.yaml`](../../plugins/multi-agent/reference/defaults.yaml)) rest on judgment | **hold**: the model-choice decision, which tests our routing on long tasks | none |
 | The lowest plans are not enough for this course | Steers learners away from entry plans | Inference: learners hit limits mid-lesson | The owner's plan is settled | **reject**: no plan advice ships here; plan limits are the vendor's to state | none |
-| A mid plan is the minimum for the top model class | Ties model access to plan level | Inference: learners need the strongest models | Not our case | **reject**: plan access and limits are the vendor's to state, and cost claims link the vendor's pages ([cost-claims rule](../../.claude/rules/cost-claims.md)) | none |
+| A mid plan is the minimum for the top model class | Ties model access to plan level | Inference: learners need the strongest models | Not our case | **reject**: plan access and limits are the vendor's to state, and cost claims link the vendor's pages ([cost-claims rule](../../scripts/check-cost-figures.sh)) | none |
 | The instructor's own plan, used daily | Shows the plan that sustains his workload | Inference: learners copy a working setup | Same | **already have** | none |
 | A subscription, not the API, for this work | Prefers subscription billing for heavy agent use | Inference: metered use costs more for long sessions | CI's credential order no longer matched its decision record | **already have** for interactive work; **adapt**: ADR 0062 records CI's credential order and the fallback token's account ([ADR 0062](../adr/0062-allow-api-keys-from-the-operator-s-own-linked-console-orgs.md)) | [#15287](https://github.com/melodic-software/claude-code-plugins/pull/15287) |
 | Any top-class model on any subscription serves equally | Treats model and plan as interchangeable above a bar | Inference: learners overthink the choice | We route models per role | **reject** as stated: we pick the model per role | none |
@@ -133,8 +133,9 @@ record decisions kept outside this repository.
 - Model choice, the long-task benchmark as one input, and top-class model advice: the model-choice
   decision.
 - How much of the host a Claude Code session in WSL can reach, and what isolates it: decided in
-  workshop 07. The [isolation ladder](../../plugins/autonomy/reference/guardrails/isolation-ladder.md#wsl-on-a-windows-host)
-  counts default WSL as no isolation level and WSL2 with the per-command sandbox as `L1`
+  workshop 07. The autonomy plugin's
+  [Windows surface records](../../plugins/autonomy/skills/setup/context/windows-surfaces.md#levels-on-a-windows-host)
+  count default WSL as no isolation level and WSL2 with the per-command sandbox as `L1`
   ([#16702](https://github.com/melodic-software/claude-code-plugins/pull/16702)); the stack for a
   Windows-only machine is still to be decided.
 

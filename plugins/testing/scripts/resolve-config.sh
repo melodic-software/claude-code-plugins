@@ -51,9 +51,9 @@ home the pointer region binds (lib/resolve-convention-home.sh), else
 docs/conventions; a broken pointer exits 2. The team layer is
 <root>/<home>/testing.yaml when it exists (schema:
 schemas/testing.schema.json). Without it, the team layer is the ```yaml config
-block of <root>/<home>/testing.md when that file holds one (read for one more
-release). When both exist, <home>/testing.yaml wins and a warning naming both
-goes to stderr. Lists concatenate with the first occurrence kept; a scalar in
+block of <root>/<home>/testing.md when that file holds one, a legacy layer:
+when both exist, <home>/testing.yaml wins and a warning naming both goes to
+stderr. Lists concatenate with the first occurrence kept; a scalar in
 a later layer overrides. The format is the adapters' YAML subset, parsed by
 skills/audit/scripts/adapter-load.awk -v MODE=config (its header lists the
 keys and the block form), so no jq, yq or Python is needed. An error in the
@@ -76,7 +76,8 @@ OUTPUT, one record per line, `<key> <tab> <value>`:
   rules.<slug>        off | warn | error (test-weaken-block: the test-weaken
                       hook denies an added skip or a removed test at error)
   hook.uncovered      a consumer basename glob (extend.*.files, a consumer
-                      adapter's files:) no shipped hook row matches. Never a
+                      adapter's files:) no shipped adapter glob matches, so
+                      no testing-hooks test-weaken row matches it. Never a
                       paths.include glob: it adds no basename an adapter
                       does not already claim, and the hook rows match
                       basenames in any directory.
@@ -135,7 +136,7 @@ Usage:
   --root  the repository root the team layer, the personal override and
           relative paths resolve against. Default: the current directory's git toplevel,
           else $CLAUDE_PROJECT_DIR.
-  --quick skip the adapter load and hook.uncovered: the test-scan.sh path,
+  --quick skip the adapter load and hook.uncovered: the cant-fail-scan.sh --file path,
           where the scanner's own adapter load still refuses a bad extend.
           Adapter ids are still checked, against the adapter files' id: lines.
 
@@ -447,7 +448,7 @@ while IFS=$'\t' read -r id key val; do
   [[ "$key" == files && -z "${shipped[$id]:-}" ]] && consumer_globs+=("$val")
 done <<<"$table"
 
-mapfile -t hook_globs < <(sed -n 's/^ *"if": "Write(\(.*\))",*$/\1/p' "$PLUGIN/hooks/hooks.json")
+mapfile -t hook_globs < <(awk -f "$LOADER" "$PLUGIN"/skills/audit/adapters/*.yaml | awk -F'\t' '$2 == "files" { print $3 }')
 declare -A reported=()
 for g in ${consumer_globs[@]+"${consumer_globs[@]}"}; do
   [[ -z "${reported[$g]:-}" ]] || continue

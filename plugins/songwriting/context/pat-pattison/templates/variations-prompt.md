@@ -6,7 +6,7 @@ gut.
 
 ## Step 1: Confirm scope + axis (writer-facing)
 
-```
+```text
 What are you varying?
 - [a] A single line
 - [b] A section
@@ -29,7 +29,7 @@ Paste what you're varying.
 Format for the recorded menu, the `variations/<section>-<line>.md` file that
 Step 5 archives. This is not the chat shape; see Step 2b below.
 
-```
+```text
 **ORIGINAL:** <the line / section>
   vowel: <stressed vowel>
   stress: <count>
@@ -89,7 +89,7 @@ gets sacrificed. The writer chooses by trade-off:
 
 If the writer asks which is best, push back:
 
-```
+```text
 The choice depends on:
 - the song's central intent, idea, and emotion
 - the surrounding section's prosodic shape
@@ -113,7 +113,7 @@ After the writer picks:
 
 Archive format (per `variations.md`):
 
-```
+```text
 # Chorus L3 variations
 
 ORIGINAL (locked Wed): "..."
@@ -140,7 +140,7 @@ DECISION: V2, locked Thu. Reason: matches V1 verse's body-language palette.
 
 ## Common failure modes (recovery prompts)
 
-```
+```text
 Variations all look the same → axis too narrow; broaden by 1-2 dimensions
 
 Variations diverge too far → reduce variation distance; small moves first

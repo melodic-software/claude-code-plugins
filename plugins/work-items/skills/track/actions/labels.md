@@ -5,7 +5,7 @@ creates a label.
 
 ## Usage
 
-```
+```text
 /work-items:track labels [--repo <owner>/<repo>] [<name> ...]
 ```
 

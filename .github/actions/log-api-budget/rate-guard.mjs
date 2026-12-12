@@ -30,11 +30,9 @@ const MAX_RESET = 999_999_999_999;
  *   poll's, its RATE_WAIT_SECONDS. The job's timeout-minutes holds it, and
  *   the reconciler's PENDING_BACKOFF_MINUTES holds the timeout, so no
  *   recovery waits longer.
- * - `workResolveIssue`: work-resolve-issue's steps after the model ran, whose
- *   failure drops finished work: the `rate-limit-wait-seconds` it passes
- *   pr-run-activity-read.yml and pr-run-activity-write.yml, which caps the
- *   leak scan's wait, and its jobs' API_BUDGET_WAIT_SECONDS. It is
- *   waitBudgetMs's cap.
+ * - `workResolveIssue`: waitBudgetMs's cap, the most a caller may set as
+ *   check-kill-switch's `wait-seconds` input or as API_BUDGET_WAIT_SECONDS,
+ *   which createRateLimitLatch and handoff-evidence.sh read.
  * - `mergeGroup`: one merge-group run's waits for a pool's reset, together.
  *   check-plugins' read of the queued pull request waits first, up to all of
  *   it (QUEUED_PR_WAIT_SECONDS), before the bump, fragment, release and

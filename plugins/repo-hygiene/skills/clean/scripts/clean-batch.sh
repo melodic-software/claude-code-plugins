@@ -388,7 +388,11 @@ if [[ "$DRY_RUN" -eq 0 ]]; then
           printf '%s\n' "$out" >&2
           FAILED=$((FAILED + 1))
         else
-          batch_emit "$a" pruned "shared object store pruned once"
+          reason="shared object store pruned once"
+          while IFS= read -r label; do
+            reason+="; $label"
+          done < <(grep -E '^(RemoteUnreachable|OpFailed): ' <<<"$out")
+          batch_emit "$a" pruned "$reason"
         fi
         ;;
       *) ;;

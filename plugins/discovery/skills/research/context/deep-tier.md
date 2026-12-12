@@ -77,7 +77,7 @@ Agent({
            Source breadth: <low|medium|high|xhigh|max, resolved from this session's caller effort; write high if the substitution is a literal placeholder>
            Evidence use: <publish if the output will be quoted outside this session (a PR reply, an issue, a document for a third party), else internal>
            Research config: corroborators=<n> recency=<active>/<standard>/<guide>, resolved per SKILL.md "Tunable defaults"
-           Return: your return block, under 4,096 bytes with persistence: written (aim for 3,400)"
+           Return: your return block, under 4,096 bytes with persistence: written"
 })
 ```
 
@@ -124,8 +124,9 @@ the bundled workflow, none of the steps below run.
    cap; the runtime's concurrency limit for workflow agents is
    [workflows: behavior and limits](https://code.claude.com/docs/en/workflows#behavior-and-limits)'s
    to state. `artifactPath` is the slice's `RESEARCH.md`, echoed back. An
-   `error` return means nothing was dispatched: relaunch after fixing `missing-question`; take the
-   researcher fallback on `no-sources`.
+   `error` return carries no findings: on `missing-question` nothing was dispatched, so relaunch
+   after fixing it; on `no-sources` every searcher was dispatched and none returned a usable
+   source, so take the researcher fallback.
 5. **Write the artifact from the result**, to the shape in [artifact-shape.md](artifact-shape.md).
    `findings` become the claims of a findings sidecar, whose header is that file's sidecar schema:
    each finding's `applies_to` is its claim's `applies_to:`, and each of its `sources` keeps `url`
@@ -151,7 +152,12 @@ the bundled workflow, none of the steps below run.
    sidecar, lower a `HIGH` the tier mix does not support
    and move it to Gaps, split a content claim from a behavior claim), and re-run until both exit
    0. A failure you cannot fix from the result, such as a value it leaves `unstated`, stays for
-   the gate.
+   the gate. Neither check sees a Summary or handoff sentence, or an index catalog or table cell,
+   that restates a claim, accepted, Gap or unresolved Conflicts, with no ID, so before running
+   them, reread those lines and rewrite each such one as the claim's pointer with its label (a
+   Gap's `MEDIUM` or `LOW`), moving any Settled pointer to a Gap or unresolved Conflicts claim,
+   rewritten or not, to the open decisions and leaving the claim's `claim:` text as written; run both checks again
+   after any rewrite (artifact-shape.md, "An index line that draws on a claim and names no ID is a bare fact").
 6. **Close the post-dispatch boundary below**, as for any other dispatch. A gate that fails routes
    the topic to the researcher fallback.
 

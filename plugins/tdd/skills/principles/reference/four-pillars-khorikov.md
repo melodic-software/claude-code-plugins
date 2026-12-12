@@ -54,7 +54,7 @@ Two components:
 
 The four pillars combine **multiplicatively**, not additively:
 
-```
+```text
 Value = [0..1] * [0..1] * [0..1] * [0..1]
 ```
 

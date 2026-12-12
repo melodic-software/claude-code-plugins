@@ -3,6 +3,30 @@
 All notable changes to the `overengineering` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.0.10] - 2026-12-08
+
+### Fixed
+
+- Links to the scheduled-tasks expiry section point at its current `#recurring-task-expiry` anchor, named "Recurring task expiry".
+
+## [2.0.9] - 2026-12-08
+
+### Fixed
+
+- The delta lane now dates a verdict move in a layer the baseline did not walk from before the baseline's `source-date`, instead of reading a date key and per-finding stamp the baseline does not carry.
+
+## [2.0.8] - 2026-12-06
+
+### Changed
+
+- The shared view registry's branding option title is now "Page branding (JSON)", matching the plugins that declare it.
+
+## [2.0.7] - 2026-12-05
+
+### Fixed
+
+- A rendered-view branding override that raises contrast, such as a light `bg` or `panel` of `#FFFFFF`, is no longer reverted to the shipped value. Each pair's contrast floor is now its WCAG minimum or the shipped pair's own ratio, whichever is lower, so shipped light `muted` (below 4.5:1) no longer blocks a brighter surface.
+
 ## [2.0.6] - 2026-12-03
 
 ### Changed

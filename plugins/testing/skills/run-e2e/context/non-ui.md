@@ -20,7 +20,7 @@ Invocation commands come from `/toolchain:check`; framework, project-naming, and
 | 2 | API app (in-process) | The project's in-process HTTP-test harness; shared-state fixture pattern when a process-global singleton forces it | Browser evidence handled via `e2e.md` when UI surfaces ship |
 | 3 | E2E orchestrator | Orchestrator boots in-process via its testing builder; assert resource health + endpoints | None |
 | 4 | Architecture rules | Run the project's architecture-test suite when touching project files or build infrastructure | None |
-| 5 | Hooks + shell scripts | The project's shell-test convention (`*.test.sh` siblings) via its documented runner | Cross-platform: Git Bash only on Windows; tests may pass locally and fail in CI (see `/toolchain:check` bash context "CI-environment caveat") |
+| 5 | Hooks + shell scripts | The project's shell-test convention (`*.test.sh` siblings) via its documented runner | Cross-platform: Git Bash only on Windows; tests may pass locally and fail in CI |
 | 6 | MCP server (per-runtime unit tests) | Unit-level coverage of tool handlers + transport plumbing | No protocol-level smoke test. See MCP stdio handshake pattern below |
 | 7 | MCP server stdio handshake | See "MCP stdio handshake" section below | No upstream harness; replace bespoke recipe if an official one ships |
 | 8 | Infrastructure code and scripts in a language other than shell | The project's lint and test convention for that language, with its standard fixtures, when the project has suites | None |
@@ -58,6 +58,6 @@ Wire as `*.handshake.test.<ext>` next to existing unit tests, run by the surface
 ## Cross-references
 
 - `e2e.md`: UI surface; mandatory evidence artifacts (snapshot / screenshot / console / network / assertion)
-- `/toolchain:check`: SSOT for per-ecosystem build/test/lint invocations (per context file)
+- `/toolchain:check`: SSOT for per-ecosystem build/test/lint invocations, resolved from the consuming repository's ecosystem records
 - `/verification:confirm outcome`: composes this playbook into outcome reports when changes affect non-UI runtime
 - The consuming project's testing conventions: naming, framework gotchas, test placement

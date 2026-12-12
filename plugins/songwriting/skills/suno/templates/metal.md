@@ -4,7 +4,7 @@ Thrash metal default. Swap subgenre descriptors for death, black, doom, prog, me
 
 ## Style prompt
 
-```
+```text
 thrash metal, down-tuned palm-muted guitars, blast beats and double-kick,
 guttural growls, 200 BPM, E minor,
 no clean vocals, raw analog recording,
@@ -13,7 +13,7 @@ aggressive and uncompromising
 
 ## Lyrics shell
 
-```
+```text
 [Intro]
 [Guitar Solo]
 Fast tapping intro, building tension
@@ -37,6 +37,7 @@ Vary cadence — slow it down for impact
 
 [Chorus]
 [Shouted]
+Chorus lyrics written out in full
 
 [Breakdown]
 Half-time, palm-muted chug, heaviest moment

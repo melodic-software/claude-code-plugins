@@ -1071,30 +1071,8 @@ resources in later chapters.
 
 ## Skill output format
 
-When `/songwriting:rhyme worksheet` generates a rhyme worksheet, prefer this structure:
-
-```text
-Idea sketch:
-<one-paragraph prose focus>
-
-Seed words:
-1. <title or idea word> - why it matters
-2. <title or idea word> - why it matters
-
-Rhyme families:
-<seed>
-- strong candidates:
-- usable with care:
-- reject/watch:
-- idea paths:
-
-Drafting notes:
-- best spotlight candidates:
-- words to keep out of end-rhyme:
-- likely cliches:
-- possible verse direction:
-- possible chorus direction:
-```
+The worksheet's process and return format live in
+[templates/worksheet-prompt](../templates/worksheet-prompt.md).
 
 Keep the worksheet compact enough to use while drafting. More candidates are
 not automatically better; better-labeled candidates are better.

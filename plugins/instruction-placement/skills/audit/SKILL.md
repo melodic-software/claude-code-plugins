@@ -139,9 +139,9 @@ results into the artifact and the summary:
 ## The two directions
 
 **Demote**. Content already in the instruction layer, sitting higher than its scope warrants. The
-saving is real but so is the trade: what defers is absent until a read matches it, absent again
-after a compaction until that trigger recurs, never inherited by a subagent, and never announced,
-so nothing tells an agent it exists. Price it, every time.
+saving is real but so is the trade: what defers is absent until Claude works with a file it covers,
+absent again after a compaction until that trigger recurs, never inherited by a subagent, and never
+announced, so nothing tells an agent it exists. Price it, every time.
 
 **Promote**. Normative content in ordinary documentation that Claude loads *never*. There is no
 presence to lose, so the gaps do not apply and any working destination is a strict improvement. The

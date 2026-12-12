@@ -164,7 +164,7 @@ appropriate level and, if the established way is genuinely superseded, migrate t
 for the silent second way.
 
 Resolve the verification level once with
-`bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin discipline --skill reuse-or-replace --file docs/conventions/discipline.yaml`
+`bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin discipline --skill reuse-or-replace`
 and report its line ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)):
 The method doc's steps 2-4 say what `light` and `off` skip and the line the reply then carries.
 

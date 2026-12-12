@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/workflows/pr-require-checks.yml
+# test-scope: .github/workflows/pr-require-checks.yml .github/scripts/pr-require-checks/resolve-queued-pr.sh
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -80,7 +80,9 @@ else
 fi
 
 # shellcheck disable=SC2016 # jq program to match, not shell
-if grep -qF "head_ref=\"\$(jq -r --arg repo \"\$GITHUB_REPOSITORY\" 'if .head.repo.full_name == \$repo then .head.ref else \"\" end' <<<\"\$pr\")\"" "$WORKFLOW"; then
+queued_pr_script="$ROOT/.github/scripts/pr-require-checks/resolve-queued-pr.sh"
+if grep -qF "bash .github/scripts/pr-require-checks/resolve-queued-pr.sh" "$WORKFLOW" &&
+  grep -qF "head_ref=\"\$(jq -r --arg repo \"\$GITHUB_REPOSITORY\" 'if .head.repo.full_name == \$repo then .head.ref else \"\" end' <<<\"\$pr\")\"" "$queued_pr_script"; then
   ok "a queued pull request's head branch counts only from this repository, never a fork's same-named branch"
 else
   fail "the queued pull request's head_ref read lost its same-repository filter"

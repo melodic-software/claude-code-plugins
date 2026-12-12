@@ -37,6 +37,10 @@ elsewhere: **static skill QA** (frontmatter/lint/trigger checks with no behavior
 → `mcp-tools:audit` when enabled (presence-gated; absent, treat the server's client-side config
 as a `config` component here and say the server itself is out of scope).
 
+## Boundary, built-in `/status` command
+
+A problem the person's built-in `/status` view lists (its row of [All commands](https://code.claude.com/docs/en/commands#all-commands)) is a lead, not an audit: audit the component here for evidence and a fix. Never run `/status` or assume it resolves ([records](reference/native-status.md)).
+
 ## Config resolution (once, at invocation)
 
 Resolve the team config per `${CLAUDE_PLUGIN_ROOT}/reference/config.md` "Resolution order": the convention-home topic doc first, via `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh"` (exit 1 → unconfigured; exit 3 → surface the resolver's message once, recommend `/plugin-quality:setup`, never guess a home);
@@ -46,7 +50,7 @@ Every documented key is consumed, not decorative:
 
 - `sink` + `markdown_dir`. Bind step 6's ladder rung 1 (a `markdown-dir` sink writes the item to
   `markdown_dir`, not beside the packet).
-- `zone_behavior: always-conservative`, the context-gate below reports the unknown/heavy row
+- `zone_behavior: always-conservative`, the context-gate below reports the heavy row
   regardless of a fresh light snapshot (tighten-only).
 - `repo_map`. Overrides step 6's rung-2 registration inference for the named plugins.
 
@@ -55,20 +59,21 @@ All sources absent → every key unset → defaults apply exactly as written bel
 ## Context-gate (before step 1, re-evaluated at steps 2 and 5)
 
 This skill consumes the `context-usage` plugin's per-session snapshots as a **soft dependency**.
-No manifest dependency; fresh data informs dispatch, absence degrades conservatively.
+No manifest dependency; fresh data informs dispatch, absence degrades to the moderate row.
 `zone_behavior: always-conservative` from the resolved config short-circuits this gate to the
-unknown row before the resolver runs, and wins over any word the resolver would have returned,
-including a fresh `light` (the notice names the config, not a missing snapshot, as the reason).
+heavy row before the reader runs, and wins over any word the reader would have returned,
+including a fresh `light`. It prints its own one-line visible notice, naming the config rather
+than a missing snapshot: `plugin-quality: zone_behavior always-conservative — running heavy dispatch`.
 
-Resolve the zone by running this plugin's own copy of the resolver, never by re-deriving the
-bands here and never by invoking another plugin's script from the cache.
-`${CLAUDE_PLUGIN_ROOT}/scripts/context-zone.sh` is byte-identical to the context-usage canonical it
-is synced from, which is what makes this skill the same-plugin caller the context-usage reader
-contract scopes its resolver invocation to.
+Read the zone by running this plugin's own copy of the reader, never by computing a zone here
+and never by invoking another plugin's script from the cache.
+`${CLAUDE_PLUGIN_ROOT}/scripts/context-zone.sh` is a generated copy of the repo's shared reader,
+which makes this skill the same-plugin caller the context-usage reader contract scopes its reader
+invocation to. It holds no band, window or staleness value.
 
 1. This session's id is `${CLAUDE_SESSION_ID}`. If that literal string appears unexpanded, the
    substitution is unavailable → zone = `unknown`, and you never guess a session id.
-2. Otherwise run the resolver:
+2. Otherwise run the reader:
 
    ```bash
    bash "${CLAUDE_PLUGIN_ROOT}/scripts/context-zone.sh" "${CLAUDE_SESSION_ID}"
@@ -76,11 +81,10 @@ contract scopes its resolver invocation to.
 
    **Contract.** One argument, the session id. Exit code is always **0**: the single word on
    stdout is the whole answer, one of `light` / `moderate` / `heavy` / `unknown`. Empty stdout,
-   or any other word, is `unknown`. stderr carries band-configuration notices only and never
-   changes the word. The resolver owns the snapshot read, the `zones.json` band override, the
-   staleness window, the token-shape version floor, and the two-shape combination rule, whose
-   values the context-usage reader contract owns.
-3. **`unknown` takes the conservative row.** It is the conservative word and it carries no
+   or any other word, is `unknown`. The context-usage module alone computes the zone and its
+   freshness; the reader only checks the snapshot's `session_id` and `valid_until` and passes the
+   published word through.
+3. **`unknown` takes the unknown row (the moderate row plus its notice).** It carries no
    direction: not evidence of a full window, not evidence of an empty one. Report it as "no fresh
    context snapshot", never as a defect, a broken install, or a reason to ask the operator to fix
    something, and never synthesize a zone from another source to replace it.
@@ -89,7 +93,7 @@ contract scopes its resolver invocation to.
    `~/.claude/context-usage/context/<session_id>.compacted` exists (or, for a session compacted
    before the plugin's rename, `~/.claude/context-guard/context/<session_id>.compacted`). Treat it as
    evidence-degraded: the heavy row applies regardless of a green zone (a compacted session's
-   numbers reset while its evidence is already gone). The resolver does not read that marker;
+   numbers reset while its evidence is already gone). The reader does not read that marker;
    this check is the consumer's.
 
 The gate is re-evaluated at each dispatch point (steps 2 and 5), not once at invocation.
@@ -103,7 +107,7 @@ Steps 2–3 run in the fresh `auditor` subagent in every zone, the zone modulate
 | light | full candidate list re-read into main context | inline allowed | at step transitions |
 | moderate | full candidate list | dispatch preferred, inline permitted | at step transitions |
 | heavy | summary + packet pointer only (no bulk re-read) | must dispatch to fresh subagents | immediate flush of all main-thread evidence to the packet at every step boundary. Each flush is a new `evidence-<n>.md`, never an append to an existing one (packet files are write-once); the flush artifact is the observable |
-| unknown (absent/stale/no-jq) | conservative = heavy row + one-line visible notice: `plugin-quality: no fresh context snapshot — running conservative dispatch` | as heavy | as heavy |
+| unknown (absent/stale/no-jq) | moderate row + one-line visible notice: `plugin-quality: no fresh context snapshot — running moderate dispatch` | as moderate | as moderate |
 
 ### Effort, and why the zone outranks it
 
@@ -113,7 +117,7 @@ skill-loaded, so the substitution never ran: treat the run as `high` and run eve
 
 Two dials sit over step 5, and they answer different questions. The **zone decides where a seam
 runs**; effort decides **which seams run at all**. Where they disagree the zone wins, so `low` effort
-never buys an inline review the heavy or unknown row says must dispatch, and never trims an evidence
+never buys an inline review the heavy row says must dispatch, and never trims an evidence
 flush. Effort touches step 5, plus how far research on claims and remediations and validation of emitted-finding
 samples go. Steps 1 through 4 are the evidence and contract-lock spine and run in full at every
 level; the category ledger and the standards collector are part of that spine:
@@ -240,7 +244,7 @@ half-citation, not a grounded one.
 
 **Confirm the findings reached disk before presenting anything, once per target packet.** A
 multi-target run confirms every packet. One silently empty packet among several is exactly the loss
-this check exists to catch. The zone table's heavy/unknown row
+this check exists to catch. The zone table's heavy row
 deliberately hands the user a packet pointer *instead of* the findings, so a packet whose
 grounded-findings file never landed leaves this thread's compactable context as the only surviving
 copy, the exact exposure the packet exists to prevent. Probe the closed set of grounded-findings
@@ -302,7 +306,7 @@ an exit code, a transcript excerpt, saved in the packet and cited by file). A ca
 is `unfiled`: list it with its reason in `contract.md` and in what you present, and never emit it.
 [`reference/session-mode.md`](reference/session-mode.md) "Evidence bar" defines what counts.
 
-Then present per the zone table (heavy/unknown: summary + packet pointer, no bulk re-read, the full
+Then present per the zone table (heavy: summary + packet pointer, no bulk re-read, the full
 list lives in the packet's grounded-findings file).
 
 ### Step 4. Contract lock (main thread, interactive)

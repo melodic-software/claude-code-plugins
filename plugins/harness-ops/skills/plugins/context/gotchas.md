@@ -69,7 +69,7 @@ scope precedence, never from `list`/`details` text.
 never matches on Windows: the in-repo detection this skill's primary value depends on (Step 2 of
 `sync.md`) would quietly no-op, and nobody would notice because the *rest* of sync (marketplace
 refresh, user-scope sweep) still runs and still produces *a* report. `fleet-state.sh` avoids this by
-routing both sides through `hook::normalize_path_to` (from the plugin's own `hooks/hook-utils.sh`
+routing both sides through `hook::normalize_path_to` (from the plugin's own `hooks/hook-path.sh`
 copy) before comparing, empirically verified to fold both representations to the identical
 canonical string. Never hand-roll a separate path comparison anywhere else in this skill; always go
 through the `currentProject` field `fleet-state.sh` already computed.
@@ -250,8 +250,8 @@ when `known_marketplaces.json` has that key, then fall back to matching the root
 marketplace's `installLocation`. A root that resolves through none of the three still fails loud and
 names `--marketplace`; the resolver never guesses.
 
-What is missing without a deliberate report row is any *statement* of it. See `SKILL.md`'s
-self-update row.
+What is missing without a deliberate report row is any *statement* of it. That row is
+`self-update` in `scripts/render-report.jq`; [sync.md](sync.md) Step 6 says why it exists.
 
 ## `marketplace remove` is a bulk uninstall, not a declaration removal, and it deletes this skill's own run journal
 

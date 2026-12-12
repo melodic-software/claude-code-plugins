@@ -26,7 +26,7 @@ In practice, integration tests verify how your system works with out-of-process 
 
 ## The Test Pyramid Revisited
 
-```
+```text
         /  E2E  \          ↑ Protection against regressions,
        /----------\           resistance to refactoring
       / Integration \

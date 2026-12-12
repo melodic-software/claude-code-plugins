@@ -58,10 +58,15 @@ layers.
 
 - **Self-contained.** All reference material ships inside the plugin and is
   referenced via `${CLAUDE_PLUGIN_ROOT}`.
-- **Reads your conventions, assumes none.** Artifacts land in
-  `.playwright-cli/` relative to the working directory. Add that to your
-  `.gitignore`. Endpoints, orchestrators, and test placement come from your
-  own project context.
+- **Reads your conventions, assumes none.** Snapshots, screenshots, PDFs,
+  traces and video go to one resolved artifact directory, passed with every
+  `--filename=<artifacts>/<name>`: inside a repository the memory slice
+  `<memory_dir>/<topic-slug>/playwright/` (`<memory_dir>` is `.work/` unless
+  your project's instructions declare another root), outside one a per-run
+  directory under the OS temp directory that the reply names. A capture given
+  no path still lands in `.playwright-cli/` under the working directory, so
+  keep that in your `.gitignore`. Endpoints, orchestrators, and test
+  placement come from your own project context.
 - **Graceful degrade.** If your project has a broader test-orchestration
   skill or a committed `@playwright/test` suite, this skill slots in as the
   ad-hoc live driver; otherwise it stands alone.
@@ -79,7 +84,7 @@ loaded via `--plugin-dir`). Consumers receive updates through
 `/plugin marketplace update` once a new plugin version is published.
 The marketplace also runs every vendored skill's check daily in its
 `maintenance-file-upstream-drift-issues` workflow, which files one
-`Upstream drift: playwright/playwright` issue when upstream moves. Intake
+`Review upstream drift in playwright/playwright` issue when upstream moves. Intake
 admits that issue with no owner step, and the issue lane runs `--apply`,
 integrates the reference changes and opens the pull request that closes it.
 

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # test-scope: plugins/visualization/skills/*.md plugins/visualization/evals/*.md
 # test-scope: plugins/visualization/skills/present/SKILL.md
+# test-scope: plugins/visualization/.claude-plugin/plugin.json
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

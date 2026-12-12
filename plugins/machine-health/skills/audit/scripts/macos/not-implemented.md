@@ -2,7 +2,7 @@
 
 Scaffolding placeholder. Eventually contains:
 
-```
+```text
 scripts/macos/
 ├── Invoke-MachineHealthCheck.ps1   # orchestrator
 ├── checks/Test-*.ps1        # one per catalog entry with os: ["macos"]

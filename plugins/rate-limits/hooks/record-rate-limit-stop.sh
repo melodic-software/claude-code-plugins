@@ -5,8 +5,12 @@ HOOK_DIR="${BASH_SOURCE[0]%/*}"
 
 [[ "${CLAUDE_PLUGIN_OPTION_RATE_LIMITS_ENABLED:-true}" == "true" ]] || exit 0
 
-# shellcheck source=hook-utils.sh
-source "$HOOK_DIR/hook-utils.sh"
+# shellcheck source=hook-json.sh
+source "$HOOK_DIR/hook-json.sh"
+# shellcheck source=hook-stdin.sh
+source "$HOOK_DIR/hook-stdin.sh"
+# shellcheck source=hook-telemetry.sh
+source "$HOOK_DIR/hook-telemetry.sh"
 
 hook::buffer_stdin_to INPUT || INPUT=""
 

@@ -3,6 +3,60 @@
 All notable changes to the `autonomy` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [6.0.13] - 2026-12-12
+
+### Changed
+
+- Shared `exec-bash.mjs` synced where this plugin carries it (it gains the `--skip-unless-eol-work` flag for eol-normalizer's row); no other change to this plugin.
+
+## [6.0.12] - 2026-12-09
+
+### Fixed
+
+- The runner escalation contract treats a second or later `cap-exceeded` stop on the same work item, where the runner can see that item's earlier `runner-cap-exceeded` escalation item, as a HIGH cost risk under the guardrail stop rule, so it files human-gated on the owning lane's route; the first stop files there without the gate.
+
+## [6.0.11] - 2026-12-09
+
+### Fixed
+
+- The runner escalation contract routes a `cap-exceeded` stop's `runner-cap-exceeded` item to the lane that owns the work, human-gated only under the guardrail stop rule, as a failed gate already is. `runner-needs-human` stays a kept control that always stops for a person, and the guardrail escalation contract points at the runner escalation leaf for both.
+
+## [6.0.10] - 2026-12-09
+
+### Fixed
+
+- The isolation ladder names no vendor again: its host-platform rules are stated in surface classes, and the WSL and Windows-only level guidance now lives in guided setup's Windows surface records.
+
+## [6.0.9] - 2026-12-08
+
+### Fixed
+
+- Autonomy setup and runner references now agree with their owning contracts: setup persists inferred conventions only after the operator confirms, the runner's `escalated` state files the escalation item and leaves its outcome, route, human gate and severity to the escalation leaf, and the stale stamps and overclaims about the security binding, schedule registration, promotion and L2 containers are gone.
+
+## [6.0.8] - 2026-12-04
+
+### Fixed
+
+- The setup skill names the sandcastle upstream record by its marketplace path instead of a relative link that is dead in an installed copy.
+
+## [6.0.7] - 2026-12-04
+
+### Changed
+
+- Sync `hooks/hook-stdin.sh` to restore `readonly HOOK_STDIN_READ_TIMEOUT_MIN_MICROS=10` after removing `lib/hook-utils.sh` coexistence (#20855).
+
+## [6.0.6] - 2026-12-04
+
+### Changed
+
+- Replace the monolithic `hooks/hook-utils.sh` copy with the focused `hook-git.sh`, `hook-json.sh`, `hook-output.sh`, `hook-stdin.sh`, and `hook-telemetry.sh` shared modules in `hooks/lane-stop-gate.sh` (#20855). No runtime behavior change.
+
+## [6.0.5] - 2026-12-03
+
+### Changed
+
+- The shared hook library's git command-word resolver now treats `git.exe`, `git.cmd`, a variable bound to git and any unbound expansion at the command position as git. This plugin's hooks do not call it, so their behavior is unchanged.
+
 ## [6.0.4] - 2026-12-03
 
 ### Changed

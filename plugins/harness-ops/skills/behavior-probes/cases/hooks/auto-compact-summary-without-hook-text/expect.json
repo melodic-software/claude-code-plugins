@@ -2,7 +2,7 @@
   "claim": "The same reads compact the conversation automatically, and with no PreCompact hook text the summary holds no marker.",
   "tags": ["PostCompact", "auto-compact", "compact summary", "hook"],
   "permission_mode": "default",
-  "model": "claude-haiku-5-5",
+  "model": "claude-sonnet-5-5",
   "max_turns": 12,
   "max_budget_usd": 2.0,
   "timeout": 600,

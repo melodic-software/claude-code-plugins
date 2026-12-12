@@ -48,7 +48,7 @@ Basis: LLM-written test oracles were measured to assert what the code does rathe
 
 ### 5. Report
 
-```
+```markdown
 ## Outcome Confirmation: Plan vs Implementation
 
 ### Plan Coverage
@@ -103,6 +103,8 @@ Basis: LLM-written test oracles were measured to assert what the code does rathe
 - Evidence loop: <k>/3 | 3/3 cap reached, last NEEDS WORK | <k>/3 (not written: uncommitted changes) | not tracked (detached head)
 - Live workers: <n resolved> (<layer that supplied it>; any dropped layer and why); <n ran> ran (<why fewer, if fewer>); per worker: <entry points> | <result> | <tokens measured> | <wall time measured>; <"live-UI step unverified on this host" on a cloud execution target>
 ```
+
+**Native suggestions off.** When `native_suggestions` resolves to `off` (SKILL.md, Routing), list no `/verify` row in **Not proved by these checks** or any gap list, and write no line saying the offer was left out: the bundled `/verify` is a suggestion to the person, not a check this run skipped.
 
 **Criterion rows.** The `--row` lines the verdict record stores (SKILL.md, "Record the verdict for
 the head it judged") come from this report, one per Plan Coverage item: the plan item, its Files
@@ -170,7 +172,7 @@ accepted not-applicable line. An empty box, or a perf box at `NOT VERIFIED: no b
 verdict `NOT VERIFIED` and the report names the phase and the box. Implementation gains no step from
 this setting: the boxes are filled at verification time from what the change already produced.
 
-```
+```markdown
 ### Proof boxes (proof_level: strict)
 | Phase | Unit | Live | Perf |
 |-------|------|------|------|

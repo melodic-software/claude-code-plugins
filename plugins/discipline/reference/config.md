@@ -8,17 +8,17 @@ them.
 ## Layers
 
 Resolved lowest first; a later layer wins
-([ADR 0064](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/adr/0064-home-plugin-customization-in-docs-conventions-yaml.md)
-Decision 8):
+([ADR 0075](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/adr/0075-resolve-plugin-settings-through-one-four-layer-cascade-and-a-bound-convention-home.md)
+"Layers and precedence"):
 
 | Order | Layer | Where |
 |---|---|---|
 | 0 | default | the Default column below |
 | 1 | per user | the plugin's `userConfig` option of the same name |
-| 2 | repository | `docs/conventions/discipline.yaml` at the repository root, tracked, validated by [`schemas/discipline.schema.json`](../schemas/discipline.schema.json) |
+| 2 | repository | `<home>/discipline.yaml`, tracked, validated by [`schemas/discipline.schema.json`](../schemas/discipline.schema.json); `<home>` is the convention home bound in the pointer region of `AGENTS.md` or `CLAUDE.md`, else `docs/conventions` |
 
 No `~/.claude` file, `.claude/` file or personal override sets these keys. The reading skill resolves
-each key in its own text, with no reader script, and reports one line naming the value and the
+`lever_scope` in its own text, with no reader script, and reports one line naming the value and the
 layer that supplied it. `/discipline:setup apply <key>=<value>` writes the repository file after
 validating it against the schema, and shows the diff and asks before it changes an existing one.
 
@@ -42,7 +42,7 @@ key, since unknown keys are inert, so it keeps its earlier behavior.
 | Key | Values | Default | Reader | Level rule |
 |---|---|---|---|---|
 | `lever_scope` | `deterministic`, `non-trivial` | `deterministic` | `/discipline:script-the-deterministic-work lever-check`, called by `/implementation:implement` before a multi-site block and by `/implementation:implement-dispatch` before a fan-out | repository file over user config over default |
-| `verification`, `verification_skills.<skill>` | `off`, `light`, `standard`, `strict` | `light` | every corrector that runs the shared method but `/discipline:scrutinize-dont-coast`, and `/discipline:sweep-all`: the fresh-context confirmation of a clean audit, the fresh-context re-derivation and the fan-out tiers, through `lib/read-verification.sh` | repository file only, read from the default branch; no user option; a skill entry beats the plugin value ([verification level](../../../docs/contracts/verification-level/README.md)) |
+| `verification`, `verification_skills.<skill>` | `off`, `light`, `standard`, `strict` | `light` | every corrector that runs the shared method but `/discipline:scrutinize-dont-coast`, and `/discipline:sweep-all`: the fresh-context confirmation of a clean audit, the fresh-context re-derivation and the fan-out tiers, through `lib/read-verification.sh` | repository file only, read from the default branch; no user option; a skill entry beats the plugin value; unlike the dropped-layer rule above, an invalid value at either key, a list or map, a key set twice, or a file that does not parse resolves `standard` (the floor for an invalid or unparsable value), not the default or the plugin value ([verification level](../../../docs/contracts/verification-level/README.md#resolution)) |
 
 `lever_scope` values:
 

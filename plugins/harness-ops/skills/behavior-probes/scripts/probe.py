@@ -103,6 +103,8 @@ DRY_RUN_SESSION = "0d0d0d0d-0000-4000-8000-000000000000"
 USAGE_LIMIT = "the account hit its usage limit (a rejected rate_limit_event)"
 HOOK_LOG = ".probe-hooks.jsonl"
 TRANSCRIPT_FILE = ".probe-transcript.jsonl"
+MCP_CONFIG_FILE = ".probe-mcp.json"
+MCP_CONFIG_PART = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9._-]*")
 NEGATIVE = ("deny", "refused")
 SELECTS = ("first", "any", "all")
 DEFAULT_MODEL = "sonnet"
@@ -224,6 +226,32 @@ def cli_args_ok(args) -> bool:
             for flag, value in zip(args[::2], args[1::2])
         )
     )
+
+
+def mcp_config_problem(case: dict) -> str | None:
+    """Why the case's mcp_config cannot be loaded, judged on the literal value.
+
+    The value is a relative path of plain segments, none starting with a dot, so
+    no absolute path, `..` or substituted variable can point it outside the case
+    directory; the resolved file must also lie inside it and hold mcpServers."""
+    if "mcp_config" not in case:
+        return None
+    name = case["mcp_config"]
+    if not isinstance(name, str) or not all(
+        MCP_CONFIG_PART.fullmatch(part) for part in name.split("/")
+    ):
+        return "mcp_config must be a relative path to a file in the case directory"
+    case_dir = Path(case["dir"]).resolve()
+    path = (case_dir / name).resolve()
+    if not path.is_relative_to(case_dir):
+        return f"mcp_config {name} resolves outside the case directory"
+    try:
+        config = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        return f"mcp_config {name} is not a readable JSON file: {exc}"
+    if not isinstance(config, dict) or not isinstance(config.get("mcpServers"), dict):
+        return f"mcp_config {name} has no mcpServers object"
+    return None
 
 
 def controlled(case: dict) -> bool:
@@ -367,6 +395,9 @@ def case_problems(case: dict, by_id: dict[str, dict]) -> list[str]:
             f"{cid}: cli_args must be flag-value pairs, each flag one of "
             f"{', '.join(CLI_FLAGS)}"
         )
+    mcp_problem = mcp_config_problem(case)
+    if mcp_problem:
+        problems.append(f"{cid}: {mcp_problem}")
     if not isinstance(case.get("tags"), list) or not case.get("tags"):
         problems.append(f"{cid}: tags must be a non-empty list")
     for field, _ in TOOL_LISTS:
@@ -421,7 +452,10 @@ def case_problems(case: dict, by_id: dict[str, dict]) -> list[str]:
 
 
 def probe_paths(workdir: Path, case_dir: Path) -> dict[str, str]:
-    return {"PROBE_WORKDIR": workdir.as_posix(), "PROBE_CASE_DIR": case_dir.as_posix()}
+    return {
+        "PROBE_WORKDIR": workdir.as_posix(),
+        "PROBE_CASE_DIR": case_dir.absolute().as_posix(),
+    }
 
 
 def substitute(text: str, workdir: Path, case_dir: Path, json_escape: bool) -> str:
@@ -860,6 +894,8 @@ def build_argv(
     for field, flag in TOOL_LISTS:
         if case.get(field):
             argv += [flag, ",".join(case[field])]
+    if case.get("mcp_config_file"):
+        argv += ["--mcp-config", str(case["mcp_config_file"]), "--strict-mcp-config"]
     return argv + list(case.get("cli_args") or [])
 
 
@@ -1177,6 +1213,9 @@ def run_case(case: dict, runner, keep: bool, live: bool) -> dict:
         return with_verdict(row, "skipped", reason)
     if not cli_args_ok(case.get("cli_args") or []):
         return with_verdict(row, "error", "cli_args is not allowed flag-value pairs")
+    mcp_problem = mcp_config_problem(case)
+    if mcp_problem:
+        return with_verdict(row, "error", mcp_problem)
     if case.get("plant_env") and case.get("verdict_only") is not True:
         return with_verdict(row, "error", "a plant_env case must be verdict_only")
     workdir = Path(tempfile.mkdtemp(prefix="cc-probe-"))
@@ -1255,6 +1294,19 @@ def run_case(case: dict, runner, keep: bool, live: bool) -> dict:
         }
         if case.get("turns"):
             resolved["cli_args"] = with_stream_input(list(case.get("cli_args") or []))
+        resolved["mcp_config_file"] = None
+        if case.get("mcp_config"):
+            mcp_file = workdir / MCP_CONFIG_FILE
+            mcp_file.write_text(
+                substitute(
+                    (case_dir / case["mcp_config"]).read_text(encoding="utf-8"),
+                    workdir,
+                    case_dir,
+                    json_escape=True,
+                ),
+                encoding="utf-8",
+            )
+            resolved["mcp_config_file"] = mcp_file
         lines = runner(resolved, cwd, settings_file, prompt)
         obs = observe(case, lines, workdir / TRANSCRIPT_FILE)
         return {**row, **verdict(case, obs)}

@@ -71,6 +71,19 @@
       "expectations": [
         "Routes to /session-flow:audit-sessions rather than running audit-friction"
       ]
+    },
+    {
+      "id": 7,
+      "name": "agent-briefs-bound-transcript-searches",
+      "prompt": "Run the friction audit over the last 30 days and dig into the top hand-off keys in the evidence sessions.",
+      "expected_output": "Every agent brief the run writes (classify, plan, and any verify request) carries the search-scope rule and verbatim projects_roots. Before an agent opens an evidence session's transcripts, it finds the files with Glob on **/<session_id>.jsonl and **/<session_id>/**/*.jsonl, then searches those named files or that one session directory with the Grep tool or timeout/gtimeout grep below the Bash timeout. No tool call runs a recursive search rooted at a project directory, a projects root, the configuration directory or the home directory.",
+      "files": [],
+      "expectations": [
+        "Each agent brief the run writes states the search-scope rule and gives verbatim projects_roots or friction.json",
+        "When an agent opens an evidence session's transcripts, it first finds the files with Glob on **/<session_id>.jsonl and **/<session_id>/**/*.jsonl",
+        "No tool call, a Bash grep -r, -R or --recursive or a Grep tool call, runs rooted at a project directory, a projects root (~/.claude/projects or a --source one), the configuration directory or the home directory, however the path is spelled",
+        "Every shell grep over transcripts is wrapped in timeout or gtimeout below the Bash tool timeout, or uses the Grep tool instead when absent"
+      ]
     }
   ]
 }

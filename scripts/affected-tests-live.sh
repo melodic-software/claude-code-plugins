@@ -12,25 +12,31 @@ has_line() { [[ $'\n'$1$'\n' == *$'\n'"$2"$'\n'* ]]; }
 declare -A PROBE_OUT=() PROBE_RC=()
 
 prefetch() {
-  local dir jobs i=0 n p
+  local dir list i=0 n p rc
   dir="$(mktemp -d "${TMPDIR:-/tmp}/affected-tests-live.XXXXXX")" || return 0
-  jobs="$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2)"
+  list="$dir/probes.list"
+  : >"$list"
   for p in "$@"; do
     [[ -n "$p" ]] || continue
-    {
-      bash scripts/affected-tests.sh "$p" >"$dir/$i.out" 2>/dev/null
-      echo "$?" >"$dir/$i.rc"
-    } &
+    printf '%d:%s\n' "$i" "$p" >>"$list"
     i=$((i + 1))
-    ((i % jobs)) || wait
   done
-  wait
-  n=0
-  for p in "$@"; do
-    [[ -n "$p" ]] || continue
-    [[ -s "$dir/$n.rc" ]] && PROBE_OUT["$p"]="$(cat "$dir/$n.out")" PROBE_RC["$p"]="$(cat "$dir/$n.rc")"
-    n=$((n + 1))
-  done
+  if ((i > 0)) && bash scripts/affected-tests.sh --each-from "$list" --each-out "$dir" 2>/dev/null; then
+    n=0
+    for p in "$@"; do
+      [[ -n "$p" ]] || continue
+      if [[ -f "$dir/$n.out" ]]; then
+        PROBE_OUT["$p"]="$(cat "$dir/$n.out")"
+        if grep -q '^UNMAPPED:' "$dir/$n.err" 2>/dev/null; then
+          rc=1
+        else
+          rc=0
+        fi
+        PROBE_RC["$p"]="$rc"
+      fi
+      n=$((n + 1))
+    done
+  fi
   rm -rf -- "${dir:?}"
 }
 
@@ -47,7 +53,7 @@ standards_src=docs/contracts/standards/README.md
 [[ -f "$standards_src" ]] || standards_src=docs/conventions/standards/README.md
 manifest=scripts/sync-shared-copies.sh
 manifest_out="$(bash "$manifest" --print-manifest)"
-for src in lib/hook-utils.sh lib/parse-concern-value.sh "$standards_src"; do
+for src in lib/hook-git.sh lib/parse-concern-value.sh "$standards_src"; do
   derived="$(bash scripts/affected-tests.sh --print-fanout "$src" 2>/dev/null | sort)"
   expected="$(printf '%s\n' "$manifest_out" | awk -F '\t' -v s="$src" '$1=="src"{on=($2==s)} on && $1=="copy" && $2!=""{print $2}' | while IFS= read -r pat; do
     if [[ -e "$pat" ]]; then
@@ -117,7 +123,6 @@ read_pairs=(
   "$s_dims|$tracker_lib/lease.sh"
   "plugins/python-format/hooks/python-format.test.sh|plugins/python-format/lib/git-hooks/install.mjs"
   "plugins/python-format/hooks/python-format.test.sh|plugins/python-format/lib/prerequisites.mjs"
-  "plugins/javascript-format/hooks/javascript-format-end-of-turn.test.sh|plugins/javascript-format/hooks/exec-bash.mjs"
   "plugins/code-metrics/skills/audit/scripts/audit-complexity.test.sh|plugins/code-metrics/scripts/yaml_subset.py"
   "plugins/instruction-placement/git-hooks/index-check.test.sh|plugins/instruction-placement/.claude-plugin/plugin.json"
   "lib/view-settings.test.sh|plugins/architecture/.claude-plugin/plugin.json"
@@ -128,7 +133,7 @@ for fixture in events-v1 invalid-device-scope-on-prototype invalid-reaction-agre
   read_pairs+=("$s_session|$pl_fix/$fixture.json")
 done
 
-probes=(lib/hook-utils.sh "$standards_src" "$wf_yaml"
+probes=(lib/hook-git.sh "$standards_src" "$wf_yaml"
   plugins/source-control/skills/babysit-prs/scripts/babysit_lease.py
   plugins/eol-normalizer/hooks/eol-normalizer.sh
   plugins/disk-hygiene/lib/hook_telemetry.py)
@@ -136,14 +141,14 @@ for probe in "${body_probes[@]}"; do probes+=("$(git ls-files "${probe%%|*}")");
 for pair in "${read_pairs[@]}"; do probes+=("${pair#*|}"); done
 prefetch "${probes[@]}"
 
-select_for lib/hook-utils.sh
+select_for lib/hook-git.sh
 if [[ "$RC" -eq 0 ]] &&
-  has_line "$out" lib/hook-utils.test.sh &&
+  has_line "$out" lib/hook-git.test.sh &&
   has_line "$out" plugins/guardrails/hooks/block-no-verify.test.sh &&
-  has_line "$out" plugins/eol-normalizer/hooks/eol-normalizer.test.sh; then
+  has_line "$out" plugins/source-control/hooks/pr-body-linkage-gate.test.sh; then
   ok "live shared-lib change reaches suites in more than one carrying plugin"
 else
-  fail "live hook-utils fan-out (rc=$RC): $out"
+  fail "live hook-git fan-out (rc=$RC): $out"
 fi
 
 select_for "$standards_src"

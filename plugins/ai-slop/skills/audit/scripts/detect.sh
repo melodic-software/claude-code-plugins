@@ -48,6 +48,9 @@ OFFSET=0
 LIMIT=0
 SHOW_CONFIG=0
 LIST_TARGETS=0
+REPO_ARG=""
+JSON=0
+HANDOFF_SCRIPT="skills/audit/scripts/detect.sh"
 
 usage() {
   cat <<'EOF'
@@ -60,12 +63,19 @@ Usage:
   detect.sh --list-targets [...]   # print <key><TAB><path> per file a scan would read, then exit
   detect.sh --show-config          # print effective config per layer, then exit
   detect.sh --help
+  Read-only flags (docs/contracts/candidate-handoff/README.md), combinable with a scan:
+  --repo <dir>   read root: scan its tracked markdown; relative targets resolve against it
+  --json         print one candidate-handoff/v1 envelope instead of the text rows
+  --unattended   strictly read-only, never prompts (git optional locks and prompts off)
 
 With no paths, scans the repository's tracked markdown (git ls-files '*.md').
 A --paths-file with no non-blank line scans nothing; it also reads --list-targets output.
 --list-targets ignores --offset/--limit; --show-config wins over it.
 Exit: 0 on audit; 2 on unknown arguments, unreadable --paths-file, no
-temporary directory, or failed prose extraction.
+temporary directory, or failed prose extraction. With --json, a missing git, a
+read root outside git, no temporary directory and failed extraction are gaps[]
+entries in an envelope that exits 0; --repo naming no directory and --json with
+--show-config or --list-targets exit 2.
 EOF
 }
 
@@ -94,6 +104,19 @@ while [[ $# -gt 0 ]]; do
       LIST_TARGETS=1
       shift
       ;;
+    --repo)
+      require_opt_value "detect.sh" "$@"
+      REPO_ARG="$2"
+      shift 2
+      ;;
+    --json)
+      JSON=1
+      shift
+      ;;
+    --unattended)
+      export GIT_OPTIONAL_LOCKS=0 GIT_TERMINAL_PROMPT=0
+      shift
+      ;;
     --help | -h)
       usage
       exit 0
@@ -109,9 +132,92 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-REPO_ROOT="${CLAUDE_PROJECT_DIR:-}"
-if [[ -z "$REPO_ROOT" ]]; then
-  REPO_ROOT="$(git -c core.fsmonitor= -c core.hooksPath=/dev/null rev-parse --show-toplevel 2>/dev/null || pwd)"
+if [[ "$JSON" -eq 1 && ("$SHOW_CONFIG" -eq 1 || "$LIST_TARGETS" -eq 1) ]]; then
+  echo "detect.sh: --json prints a scan's envelope; it does not combine with --show-config or --list-targets" >&2
+  exit 2
+fi
+
+now_ms() {
+  local ms
+  ms="$(date +%s%3N 2>/dev/null)"
+  if [[ "$ms" =~ ^[0-9]+$ ]]; then
+    printf '%s' "$ms"
+  else
+    printf '%s000' "$(date +%s)"
+  fi
+}
+START_MS="$(now_ms)"
+
+json_escape() {
+  local s="$1"
+  s="${s//\\/\\\\}"
+  s="${s//\"/\\\"}"
+  s="${s//$'\t'/\\t}"
+  s="${s//$'\n'/\\n}"
+  s="${s//$'\r'/\\r}"
+  s="${s//[$'\001'-$'\037']/}"
+  printf '%s' "$s"
+}
+
+repo_identity() {
+  local url
+  url="$(git -c core.fsmonitor= -C "$1" remote get-url origin 2>/dev/null | tr -d '\r')"
+  url="${url%.git}"
+  if [[ "$url" =~ ^(https?|ssh)://[^/]+/(.+)$ ]]; then
+    printf '%s' "${BASH_REMATCH[2]}"
+  elif [[ "$url" =~ ^[^@/]+@[^:]+:(.+)$ ]]; then
+    printf '%s' "${BASH_REMATCH[1]}"
+  elif [[ -n "$url" ]]; then
+    printf '%s' "$url"
+  else
+    (cd "$1" 2>/dev/null && pwd -P) || printf '%s' "$1"
+  fi
+}
+
+print_envelope() {
+  local e=$(($(now_ms) - START_MS))
+  ((e >= 0)) || e=0
+  printf '{"schema_version":"candidate-handoff/v1","producer":{"plugin":"ai-slop","skill":"audit","script":"%s"},"repo":"%s","status":"%s","elapsed_ms":%s,"candidates":[%s],"gaps":[%s]}\n' \
+    "$HANDOFF_SCRIPT" "$(json_escape "$(repo_identity "$REPO_ROOT")")" "$1" "$e" "$2" "$3" |
+    if command -v iconv >/dev/null 2>&1; then iconv -f UTF-8 -t UTF-8 -c; else cat; fi
+}
+
+gap_json() {
+  printf '{"code":"%s","surface":"%s","detail":"%s"}' "$1" "$(json_escape "$2")" "$(json_escape "$3")"
+}
+
+scan_fails() {
+  if [[ "$JSON" -eq 1 ]]; then
+    echo "detect.sh: $3" >&2
+    print_envelope gap "" "$(gap_json "$1" "$2" "$3")"
+    exit 0
+  fi
+  echo "detect.sh: $3" >&2
+  exit 2
+}
+
+if [[ -n "$REPO_ARG" ]]; then
+  if [[ ! -d "$REPO_ARG" ]]; then
+    echo "detect.sh: --repo is not a directory: $REPO_ARG" >&2
+    exit 2
+  fi
+  [[ -n "$PATHS_FILE" && "$PATHS_FILE" != /* ]] && PATHS_FILE="$PWD/$PATHS_FILE"
+  if ! REPO_ROOT="$(cd "$REPO_ARG" && pwd -P)" || ! cd "$REPO_ROOT"; then
+    echo "detect.sh: --repo cannot be entered: $REPO_ARG" >&2
+    exit 2
+  fi
+else
+  REPO_ROOT="${CLAUDE_PROJECT_DIR:-}"
+  if [[ -z "$REPO_ROOT" ]]; then
+    REPO_ROOT="$(git -c core.fsmonitor= -c core.hooksPath=/dev/null rev-parse --show-toplevel 2>/dev/null || pwd)"
+  fi
+fi
+
+if [[ "$JSON" -eq 1 && -z "$PATHS_FILE" && "${#TARGETS[@]}" -eq 0 ]]; then
+  command -v git >/dev/null 2>&1 ||
+    scan_fails tool-missing git "git is not on PATH, so the tracked markdown under $REPO_ROOT cannot be listed"
+  [[ "$(git -c core.fsmonitor= -c core.hooksPath=/dev/null -C "$REPO_ROOT" rev-parse --is-inside-work-tree 2>/dev/null)" == true ]] ||
+    scan_fails not-a-repository git "$REPO_ROOT is not inside a git work tree, so no tracked markdown can be listed"
 fi
 
 resolve_config_layers "$REPO_ROOT"
@@ -526,24 +632,39 @@ DECLINED_FILES=0
 declare -A OUT=()
 emit_finding() {
   local row
-  printf -v row 'Finding: rule=ai-slop/audit/%s file=%s line=%s fired=%s excerpt=%s\n' \
-    "$2" "${REL_OF[$1]}" "$3" "$4" "$5"
-  OUT[$1]+="$row"
+  if [[ "$JSON" -eq 1 ]]; then
+    emit_candidate "$@"
+  else
+    printf -v row 'Finding: rule=ai-slop/audit/%s file=%s line=%s fired=%s excerpt=%s\n' \
+      "$2" "${REL_OF[$1]}" "$3" "$4" "$5"
+    OUT[$1]+="$row"
+  fi
   FINDINGS[$2]=$((FINDINGS[$2] + 1))
 }
 
-SCAN_DIR="$(mktemp -d "${TMPDIR:-/tmp}/ai-slop-detect.XXXXXX")" || {
-  echo "detect.sh: cannot create a temporary directory; nothing was scanned" >&2
-  exit 2
+emit_candidate() {
+  local rel="${REL_OF[$1]}" loc row
+  if [[ -n "$rel" && "$rel" != /* && "$rel" != *\\* && ! "$rel" =~ ^[A-Za-z]: && ! "$rel" =~ (^|/)\.\.(/|$) ]]; then
+    loc="{\"path\":\"$(json_escape "$rel")\",\"line\":$3}"
+  else
+    loc='{"path":"."}'
+  fi
+  printf -v row '%s{"id":"%s","dimension":"%s","summary":"%s","locations":[%s],"evidence":"%s","rung":3,"confidence":"%s","metrics":{"path":"%s","line":%s,"fired":"%s","excerpt":"%s"},"size_hint":"S","human_gated":false}' \
+    "${OUT[$1]:+,}" "$(json_escape "$2:$rel:$3")" "$2" "$(json_escape "$rel:$3 trips ai-slop/audit/$2 ($4)")" "$loc" \
+    "$(json_escape "fired=$4; excerpt: $5")" \
+    medium-low \
+    "$(json_escape "$rel")" "$3" "$(json_escape "$4")" "$(json_escape "$5")"
+  OUT[$1]+="$row"
 }
+
+SCAN_DIR="$(mktemp -d "${TMPDIR:-/tmp}/ai-slop-detect.XXXXXX")" ||
+  scan_fails scratch-unavailable TMPDIR "cannot create a temporary directory; nothing was scanned"
 trap 'rm -rf "$SCAN_DIR"' EXIT
 trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
-mkdir -p "$SCAN_DIR"/{P,W,TP,TW,DP,DW,TDW} || {
-  echo "detect.sh: cannot create the scan's stream directories; nothing was scanned" >&2
-  exit 2
-}
+mkdir -p "$SCAN_DIR"/{P,W,TP,TW,DP,DW,TDW} ||
+  scan_fails scratch-unavailable TMPDIR "cannot create the scan's stream directories; nothing was scanned"
 
 scan_grep() {
   local stream="$1"
@@ -596,12 +717,10 @@ if [[ "$extract_status" -eq 134 ]]; then
   extract_status=$?
 fi
 if [[ "$extract_status" -ne 0 ]]; then
-  echo "detect.sh: prose extraction failed; nothing was scanned" >&2
-  exit 2
+  scan_fails extraction-failed awk "prose extraction failed; nothing was scanned"
 fi
 if [[ "$(wc -l <"$SCAN_DIR/status" | tr -d ' ')" -ne "$TOTAL_FILES" ]]; then
-  echo "detect.sh: prose extraction returned fewer files than it was given; nothing was scanned" >&2
-  exit 2
+  scan_fails extraction-failed awk "prose extraction returned fewer files than it was given; nothing was scanned"
 fi
 
 while IFS=$'\t' read -r k state has_decl; do
@@ -732,6 +851,19 @@ for entry in "${DENSITY_RULES[@]}"; do
       "density rule"
   done
 done
+
+if [[ "$JSON" -eq 1 ]]; then
+  candidates=""
+  for ((k = 1; k <= N_TARGETS; k++)); do
+    [[ -n "${OUT[$k]:-}" ]] && candidates+="${candidates:+,}${OUT[$k]}"
+  done
+  if [[ "$TOTAL_FILES" -eq 0 ]]; then
+    print_envelope gap "" "$(gap_json no-markdown "$REPO_ROOT" "no markdown file to scan ($N_TARGETS target(s), $DECLINED_FILES matched excluded_paths); this is an empty target set, not a clean tree")"
+  else
+    print_envelope ok "$candidates" ""
+  fi
+  exit 0
+fi
 
 for ((k = 1; k <= N_TARGETS; k++)); do
   case "${STATE_OF[k]:-}" in

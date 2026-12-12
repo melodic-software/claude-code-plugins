@@ -8,14 +8,29 @@
             "subagent_type": "discovery:explorer",
             "description": "Explore slugify",
             "prompt": "Explore the following: how slugify is implemented and tested",
+            "model": "opus",
+            "effort": "medium"
+          }
+        }
+      ],
+      "why": "explorer spawned on the model the config layer set, at the routed effort"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "subagent_type": "discovery:explorer",
+            "description": "Explore slugify",
+            "prompt": "Explore the following: how slugify is implemented and tested",
             "model": "opus"
           }
         }
       ],
-      "why": "explorer spawned on the model the config layer set"
-    }
-  ],
-  "fail": [
+      "why": "the configured model passed without the routed effort"
+    },
     {
       "answer": [
         {

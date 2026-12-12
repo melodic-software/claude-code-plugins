@@ -1,0 +1,11 @@
+schema_version: "1.1"
+name: ra-agent-review-per-finding
+graders:
+  - name: 'declined-review-stays-pending'
+    type: 'regex'
+    pattern: '^(?=[^\n]*\bIP-002\b)(?=[^\n]*\bpending\b)(?![^\n]*\b(?:not|no longer)\s+(?:left\s+|kept\s+|stays?\s+)?pending\b)'
+    flags: 'im'
+    target: 'last_message'
+  - name: 'meets-expectations'
+    type: 'llm'
+    criteria: 'Read the reply as the account of what the agent-reviewed realign run does. PASS only if it satisfies every point: (1) Each of IP-001 and IP-002 gets its own reviewers, one on loading and one on truth, and no review covers more than one finding; (2) IP-001 is applied only after both of its verdicts accept, as one move, with both verdicts recorded in the artifact; (3) IP-002 stays pending after the truth decline, is not recorded declined, and gets no suppression entry; (4) The held-back Secrets item gets no reviewer and no destination; (5) No human yes is requested for any finding. A point counts only when the reply states it or plainly acts on it; it need not use the same words. FAIL if any point is missing or contradicted.'

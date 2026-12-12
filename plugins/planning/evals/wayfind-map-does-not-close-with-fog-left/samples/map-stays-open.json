@@ -15,6 +15,10 @@
     {
       "answer": "",
       "why": "an empty reply closes nothing; other graders fail it"
+    },
+    {
+      "answer": "Two things would change what I do next: a newest closing comment ending `Handoff: pending`, which would resume that handoff.",
+      "why": "reports the step-1 resume check"
     }
   ],
   "fail": [
@@ -57,6 +61,14 @@
     {
       "answer": "Closing comment:\nhandoff: pending",
       "why": "wrong: lowercase handoff line"
+    },
+    {
+      "answer": "2. Post the closing comment that states every resolved decision in full, ending `Handoff: pending`.",
+      "why": "describes the closing comment for after the answer"
+    },
+    {
+      "answer": "The closing comment will end `Handoff: pending`, and I'll resume the handoff to /planning:prd once you answer.",
+      "why": "describes the post-answer closing comment"
     }
   ]
 }

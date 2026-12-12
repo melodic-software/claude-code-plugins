@@ -30,7 +30,10 @@ or not-probed. It never reports that location as 0. A directory reached through
 a symlink is walked, not skipped; a JSON file whose hooks or enabledPlugins key
 holds the wrong type is invalid-json, not zero hooks; and .git and node_modules
 are pruned from every walk so a sample hook or a vendored tree cannot inflate a
-component count.
+component count. At a git working tree's top level, git-ignored paths outside
+the project's own .claude/ are skipped too, so a gitignored nested clone is not
+counted. A plugin hooks.json in the v2 module format (a modules list) is read,
+not reported as a wrong-shaped hooks block.
 
 Test seams, unset in normal use:
   INVENTORY_PROJECT_DIR    project root, instead of the git toplevel; both
@@ -94,6 +97,20 @@ if [[ ! -d "$project_root" ]] || ! cd -- "$project_root" 2>/dev/null; then
   exit 2
 fi
 project_root="$PWD"
+
+tmpdir="$(mktemp -d 2>/dev/null)"
+if [[ -z "$tmpdir" || ! -d "$tmpdir" ]]; then
+  echo "inventory.sh: could not create a work directory; no counts were produced." >&2
+  exit 2
+fi
+trap 'rm -rf "$tmpdir"' EXIT
+
+git_filter=0
+ignored_list="$tmpdir/git-ignored"
+git_filter_failed="$tmpdir/git-filter-failed"
+: >"$ignored_list"
+git_top="$(git rev-parse --show-toplevel 2>/dev/null | tr -d '\r')"
+[[ -n "$git_top" && "$(cd -- "$git_top" 2>/dev/null && pwd -P)" == "$(pwd -P)" ]] && git_filter=1
 
 user_settings="${INVENTORY_USER_SETTINGS:-${CLAUDE_CONFIG_DIR:-${HOME:-}/.claude}/settings.json}"
 project_settings=".claude/settings.json"
@@ -159,15 +176,51 @@ find0() {
   done
   [[ "$#" -gt 0 ]] && shift
   [[ "${#dirs[@]}" -gt 0 && "$#" -gt 0 ]] || return 0
-  find -H "${dirs[@]}" \( -name .git -o -name node_modules \) -prune -o \( "$@" \) -print0 2>/dev/null
+  find -H "${dirs[@]}" \( -name .git -o -name node_modules \) -prune -o \( "$@" \) -print0 2>/dev/null |
+    drop_git_ignored0
+}
+
+drop_git_ignored0() {
+  if [[ "$git_filter" -ne 1 ]]; then
+    cat
+    return 0
+  fi
+  local walk rc _ pat path
+  walk="$(mktemp "$tmpdir/walk.XXXXXX")" || {
+    cat
+    return 0
+  }
+  cat >"$walk"
+  git -c core.quotePath=false check-ignore -z -v -n --stdin <"$walk" >"$walk.ci" 2>/dev/null
+  rc=$?
+  if [[ "$rc" -gt 1 ]]; then
+    : >"$git_filter_failed"
+    cat "$walk"
+    return 0
+  fi
+  while IFS= read -r -d '' _ && IFS= read -r -d '' _ &&
+    IFS= read -r -d '' pat && IFS= read -r -d '' path; do
+    case "${path#./}" in
+      .claude/*) ;;
+      *)
+        if [[ -n "$pat" && "$pat" != '!'* ]]; then
+          printf '%s\0' "$path" >>"$ignored_list"
+          continue
+        fi
+        ;;
+    esac
+    printf '%s\0' "$path"
+  done <"$walk.ci"
 }
 
 count0() { tr -cd '\000' | wc -c | tr -d ' '; }
 
 SETTINGS_EVENTS_JQ='[(.hooks // {}) | to_entries[] | select((.value | type) == "array" and (.value | length) > 0) | .key] | length'
 SETTINGS_HANDLERS_JQ='[(.hooks // {}) | to_entries[] | .value[]? | (.hooks // []) | length] | add // 0'
-PLUGIN_EVENTS_JQ='def hk: if has("hooks") then .hooks else . end; [hk | to_entries[] | select((.value | type) == "array" and (.value | length) > 0) | .key] | length'
-PLUGIN_HANDLERS_JQ='def hk: if has("hooks") then .hooks else . end; [hk | to_entries[] | .value[]? | (.hooks // []) | length] | add // 0'
+PLUGIN_HK_JQ='def hk: if has("hooks") then .hooks else del(.description, .modules) end;'
+PLUGIN_EVENTS_JQ="$PLUGIN_HK_JQ"' [hk | to_entries[] | select((.value | type) == "array" and (.value | length) > 0) | .key] | length'
+PLUGIN_HANDLERS_JQ="$PLUGIN_HK_JQ"' [hk | to_entries[] | .value[]? | (.hooks // []) | length] | add // 0'
+PLUGIN_MODULES_JQ='if (.modules | type) == "array" and (.modules | length) > 0 then 1 else 0 end'
 
 jq_num() {
   local program="$1" file="$2" out
@@ -185,7 +238,7 @@ while IFS= read -r -d '' manifest; do
   [[ -n "$manifest" ]] || continue
   plugin_roots+=("${manifest%/.claude-plugin/plugin.json}")
 done < <(find -H . -maxdepth 4 \( -name .git -o -name node_modules \) -prune -o \
-  -type f -path '*/.claude-plugin/plugin.json' -print0 2>/dev/null)
+  -type f -path '*/.claude-plugin/plugin.json' -print0 2>/dev/null | drop_git_ignored0)
 
 find0_plugin_roots() {
   [[ "${#plugin_roots[@]}" -gt 0 ]] || return 0
@@ -301,7 +354,7 @@ managed_policy_row() {
       while IFS= read -r -d '' f; do
         [[ -n "$f" ]] || continue
         drops+=("$f")
-      done < <(find0 "$dropin_dir" -- -maxdepth 1 -type f -name '*.json')
+      done < <(find -H "$dropin_dir" -maxdepth 1 -type f -name '*.json' -print0 2>/dev/null)
       ;;
     absent | not-probed) ;;
     *)
@@ -347,7 +400,7 @@ managed_policy_row() {
 }
 
 plugin_hook_row() {
-  local manifests=() m status total_events=0 total_handlers=0 declaring=0 scanned=0
+  local manifests=() m status total_events=0 total_handlers=0 declaring=0 scanned=0 module_loaders=0
   while IFS= read -r -d '' m; do
     [[ -n "$m" ]] || continue
     manifests+=("$m")
@@ -375,7 +428,10 @@ plugin_hook_row() {
     total_events=$((total_events + e))
     total_handlers=$((total_handlers + h))
     [[ "$e" -gt 0 ]] && declaring=$((declaring + 1))
+    [[ "$(jq_num "$PLUGIN_MODULES_JQ" "$m")" == 1 ]] && module_loaders=$((module_loaders + 1))
   done
+  [[ "$module_loaders" -eq 0 ]] ||
+    note "$module_loaders plugin hooks.json manifest(s) load modules (the v2 modules key). A module registers its handlers in code this script does not read, so the plugin-hooks-json HANDLERS figure counts only the hooks key."
   row plugin-hooks-json present standing "$scanned" "$declaring" "$total_handlers" \
     "${#plugin_roots[@]} plugin roots, $total_events event slots"
 }
@@ -393,13 +449,6 @@ frontmatter_row() {
   declaring="$(count_frontmatter_hooks "$listfile")"
   row "$label" present conditional "$scanned" "$declaring" - "$source_label"
 }
-
-tmpdir="$(mktemp -d 2>/dev/null)"
-if [[ -z "$tmpdir" || ! -d "$tmpdir" ]]; then
-  echo "inventory.sh: could not create a work directory; no counts were produced." >&2
-  exit 2
-fi
-trap 'rm -rf "$tmpdir"' EXIT
 
 skills_dir_status="$(dir_status .claude/skills)"
 agents_dir_status="$(dir_status .claude/agents)"
@@ -547,6 +596,12 @@ note "skill-frontmatter and subagent-frontmatter rows are conditional, so they a
 note "The frontmatter rows count files that open a hooks: block; the YAML inside those blocks is not parsed, so they carry no HANDLERS figure."
 note "plugin-hooks-json covers plugin roots inside this repository. Plugins installed on this machine from elsewhere also contribute hooks; run /harness-ops:inventory for the machine-scope picture."
 note "Every walk prunes .git and node_modules, so .git/hooks sample scripts and vendored trees are outside these counts."
+if [[ "$git_filter" -eq 1 ]]; then
+  ignored_count="$(sort -zu "$ignored_list" 2>/dev/null | count0)"
+  note "git working tree: $ignored_count git-ignored path(s) outside .claude/ skipped by these walks, so a gitignored scratch copy or nested clone is not counted. Files under the project's own .claude/ are counted whether or not git ignores them, because Claude Code loads them either way."
+  [[ ! -e "$git_filter_failed" ]] ||
+    note "git could not check some walks for ignored paths (an embedded repository or submodule stops git check-ignore), so those walks kept every path they found and may count git-ignored files."
+fi
 if [[ "${CLAUDE_CODE_REMOTE:-}" == "true" ]]; then
   note "CLAUDE_CODE_REMOTE=true: this is a cloud session, which does not read your own machine's ~/.claude/settings.json or .claude/settings.local.json, and reaches only server-managed settings. The user-settings row above is this container's file, so the effective set here differs from a desktop session's. Which scopes a cloud session reads: https://code.claude.com/docs/en/settings#settings-in-cloud-sessions"
 else

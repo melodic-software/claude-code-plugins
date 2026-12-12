@@ -160,7 +160,7 @@ Photo the wall. **Start coding ASAP**, because "the roll is not the deliverable,
 
 ### Post-Workshop Strategies `[BOURGAU]`
 
-*Source: Philippe Bourgau, "7 Tactics That Will Make Your DDD Design-Level Event Storming Pay Off"*
+Source: *Philippe Bourgau, "7 Tactics That Will Make Your DDD Design-Level Event Storming Pay Off"*
 
 1. **Highlight the Core**: draw subdomain boundaries around aggregate groups before leaving the room. Aggregates naturally group into subdomains
 2. **Curate Views**: capture focused documents (domain definitions, key decisions, open questions). Board photos go stale quickly; curated views stay useful

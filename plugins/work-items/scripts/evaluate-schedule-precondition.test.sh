@@ -42,15 +42,14 @@ fail() {
   printf 'FAIL: %s\n' "$1" >&2
 }
 
-chmod +x "$EVAL"
-out="$("$EVAL" "$TMP" plain)"
+out="$(bash "$EVAL" "$TMP" plain)"
 if [[ "$out" == "no-precondition" ]]; then
   pass "plain row has no precondition"
 else
   fail "plain row"
 fi
 
-out="$("$EVAL" "$TMP" demo 2>/dev/null)"
+out="$(bash "$EVAL" "$TMP" demo 2>/dev/null)"
 rc=$?
 if [[ "$rc" -eq 2 ]]; then
   pass "confirmation precondition needs operator"
@@ -63,7 +62,7 @@ else
   fail "confirmation precondition stdout: $out"
 fi
 
-out="$("$EVAL" "$TMP" demo --operator-confirmed)"
+out="$(bash "$EVAL" "$TMP" demo --operator-confirmed)"
 rc=$?
 if [[ "$rc" -eq 0 && "$out" == "met" ]]; then
   pass "operator confirmation satisfies precondition"
@@ -71,7 +70,7 @@ else
   fail "confirmed path"
 fi
 
-out="$("$EVAL" "$TMP" agent)"
+out="$(bash "$EVAL" "$TMP" agent)"
 rc=$?
 if [[ "$rc" -eq 0 && "$out" == $'read the release notes\nmet' ]]; then
   pass "a precondition with no operator gate prints its prompt, then met"

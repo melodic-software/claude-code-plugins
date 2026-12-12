@@ -3,6 +3,58 @@
 All notable changes to the `code-tidying` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.9.4] - 2026-12-09
+
+### Fixed
+
+- `/code-tidying:tidy` Phase G dispatches a fresh-context reviewer for scope creep and conventions no linter checks, at verification level `standard` and `strict`; under `light`, the default, and `off` it dispatches none and reports `verification: skipped (<level>)`.
+
+## [2.9.3] - 2026-12-09
+
+### Fixed
+
+- A git-hook check that cannot create its temp directory now says the check did not run and how to fix `TMPDIR`, instead of passing silently.
+- The verification level reader labels its invalid-value fallback as the floor for an invalid or unparsable value, not the default.
+
+- The `verification` row in the configuration reference says that an invalid value, a list or map, a key set twice, or a file that does not parse resolves `standard`, as the reader does, not the default or the plugin value.
+
+- `code-tidying:comment-reviewer` states its `maxTurns: 80` limit and keeps enough turns to restore an unconfirmed edit and return its report, naming the files in scope it did not reach.
+
+## [2.9.2] - 2026-12-08
+
+### Fixed
+
+- Corrected stale statements in tidy, batch-simplify, remove-comments, setup and audit-dead-code: batch-simplify now excludes the same agent and enforcement paths as tidy, scripts wired as hook commands outside the project settings files are now excluded too, and setup's check table now lists the WARN and UNKNOWN statuses.
+
+## [2.9.1] - 2026-12-08
+
+### Changed
+
+- Sync the bundled PR scope budget contract reference with its canonical text.
+
+## [2.9.0] - 2026-12-06
+
+### Changed
+
+- The `comment-reviewer` agent now inherits the caller's model tier (`model: inherit`) at `effort: high` so reviewer capability matches or exceeds the implementer's per `capability-tiers.md`.
+
+### Fixed
+
+- `/code-tidying:remove-comments` states `<memory_dir>` (default `.work/` under the repository root, not Claude Code's auto-memory directory), `<branch-slug>`, the UTC timestamp, and the findings table columns inline in `actions/remove.md` instead of delegating to `raw.githubusercontent.com` links, preventing auto-memory write denials and offline network fetch denials during eval runs (#20853).
+
+## [2.8.0] - 2026-12-04
+
+### Changed
+
+- `/code-tidying:tidy` no longer files a work item for each candidate the scope budget defers. It lists every deferred candidate in its report with the scope-budget template's fields, and files work items only when you explicitly ask, the same rule `/code-tidying:batch-simplify` already follows. Filing happens once the PR is open, so each item links to it (under `in-place`, before the report prints, linking the branch), and a request made after the report, or any request without `source-control`, posts one more PR comment listing the new issue numbers. Trivial cut candidates are listed too, never dropped unlisted. A run that stops before opening a PR, including one with no applicable tidying, still prints every deferred candidate (scope-budget overflow, behavioral, SOFT or HARD-path drift) and, when asked, files them and prints the issue numbers, with no PR comment.
+- `/code-tidying:tidy` commits each tidying and titles its PR through the repository's declared commit convention (`subject_pattern` and `pr_title_pattern` via `/source-control:commit` and `/source-control:pull-request create`, else `docs/conventions/source-control.yaml` and its `.local.yaml`, then the project's own rules), using the focus area's type as the suggested type. It falls back to Conventional Commits only when the repository declares no convention. Each commit names only the tidying's own paths.
+
+## [2.7.10] - 2026-12-04
+
+### Fixed
+
+- `comment-lint-ci.sh` no longer changes the caller's checkout when a git hook or the caller's shell sets a repository-local `GIT_*` variable. With `GIT_DIR` set, it moved the caller's branch to the merge base and overwrote the caller's index. With `GIT_INDEX_FILE` set, it overwrote the caller's index. With `GIT_WORK_TREE` set, it wrote the base's settings files into the caller's files and linted the caller's staged diff. The script now clears those variables, keeping `git -c` settings, before it runs git.
+
 ## [2.7.9] - 2026-12-03
 
 ### Changed

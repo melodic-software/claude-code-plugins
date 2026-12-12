@@ -1,0 +1,2 @@
+subject_pattern: '^\[[a-z-]+\] [A-Z].+$'
+pr_title_pattern: "Same as `subject_pattern`."

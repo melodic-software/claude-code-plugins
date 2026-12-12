@@ -9,8 +9,8 @@ unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_PREFIX GIT_OBJECT_
 _REAL_WORKTREE_ROOT="$(git config --global --includes --type=path --get worktreeroot.path 2>/dev/null || true)"
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 unset CLAUDE_PLUGIN_OPTION_WORKTREE_ROOT
-export SOURCE_CONTROL_GH=gh
-unset GHX_READ_WRAPPER
+export RUNNER_TEMP="${RUNNER_TEMP:-${TMPDIR:-/tmp}}"
+unset GHX_BIN
 
 : "${FAILED:=0}"
 : "${CASE_NUM:=0}"

@@ -44,3 +44,6 @@ curl -s https://status.claude.com/ | head -200
 ## Output format
 
 Present Bug Report table (blocking, degraded, recently fixed, local doc status), recommendation (SAFE / CAUTION / DO NOT USE), and suggested actions. The recommendation carries a `Basis:`: `verified` with the issue URLs, status-page read, or `claude --version` output it rests on, or `judgment` when no issue settles it and the feature is not load-bearing. When the choice is consequential (cross-repo, shared infrastructure, irreversible, or security) and no issue settles it, withhold the verdict: report it as an open question naming the evidence that would settle it. Contract: [`context/recommendation-basis.md`](../../../context/recommendation-basis.md); full convention: [recommendation-basis](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/recommendation-basis/README.md#basis-label). See `context/output-templates.md`.
+
+Suggested actions follow SKILL.md's reply rule: when native suggestions resolve `off`, they hold no
+offer of the bundled debug skill and no line saying one was left out.

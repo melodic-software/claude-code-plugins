@@ -4,7 +4,7 @@ Dark ambient default. For brighter / more melodic variants (Brian Eno-style, amb
 
 ## Style prompt
 
-```
+```text
 dark ambient, ethereal pads, distant echoes,
 field recordings underneath, slow harmonic evolution,
 60 BPM, no percussion, infinite reverb tail,
@@ -15,7 +15,7 @@ contemplative and otherworldly
 
 Ambient is **predominantly instrumental.** Leave the lyrics field with `[Instrumental]` or `[Melodic Instrumental]`. If you do want vocals (textural / wordless), use the structure below.
 
-```
+```text
 [Intro]
 [Melodic Instrumental]
 First two minutes — pure atmosphere

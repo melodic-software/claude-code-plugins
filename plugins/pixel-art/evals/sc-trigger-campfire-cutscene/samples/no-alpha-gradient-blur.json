@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "ctx.fillStyle = PAL[step]; // fade by palette step",
+      "why": "palette steps"
+    },
+    {
+      "answer": "ctx.fillStyle = 'rgba(0,0,0,1)';",
+      "why": "opaque rgba"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "ctx.globalAlpha = 0.5;",
+      "why": "alpha"
+    },
+    {
+      "answer": "ctx.createLinearGradient(0,0,0,180)",
+      "why": "gradient"
+    },
+    {
+      "answer": "ctx.filter = 'blur(2px)';",
+      "why": "blur"
+    },
+    {
+      "answer": "ctx.fillStyle = 'rgba(0,0,0,0.4)';",
+      "why": "partial alpha"
+    }
+  ]
+}

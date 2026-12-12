@@ -129,6 +129,11 @@ When: a composite score is green while the symptom is visible. Counter: raw even
 magnitude. Fails when: the raw events are summed back into the same composite. Used by:
 `/performance:goal` §1 and Gotchas.
 
+The browser's shift events miss some movement: a move made with a transform, movement inside a
+cross-origin frame, an element that grows without moving its own start (only what it pushes is
+reported), and a shift outside the viewport that the reader meets on scrolling. Only a screen
+recording of the run shows those, so check one when the events are clean but movement is visible.
+
 - **Pointer**: when a layout score is green but movement is visible, fetch the post's [The loop, thread by thread section][loop] live.
 
 **Instrumentation parity.** Every surface compared in one ranking carries the same start and end
@@ -443,8 +448,8 @@ unexplained or misses the arithmetic. Used by: `/performance:target` Inputs; `/d
 **Speculative loading as a cause class.** A page the browser prepares before the user navigates can
 be laid out for a viewport different from the one it is shown in, then resized after first paint.
 When: a layout defect appears only on some navigations. Counter: shifts on prerendered loads. Fails
-when: the lab never prerenders, so the class is invisible. Used by: `/performance:target` cause
-checklist.
+when: the lab never prerenders, so the class is invisible. Used by: `/performance:target` "Measure
+the layers".
 
 - **Pointer**: when a layout defect appears only on some navigations, fetch the post's [Guardrails section][guard] live.
 
@@ -718,7 +723,7 @@ Autonomy target: <target>. Allowed today: <current limit>.
 When: starting any multi-session push. Counter: none. Fails when: the autonomy limit is left
 implicit. Used by:
 the merge lane prompt in
-[`prompts/loops/loop-lane-prompts.md`](../../../prompts/loops/loop-lane-prompts.md), whose limit
+[`prompts/loops/merge-lane.md`](../../../prompts/loops/merge-lane.md), whose limit
 lives in [`plugins/autonomy/reference/guardrails.md`](../../autonomy/reference/guardrails.md).
 
 - **Pointer**: when writing a standing brief, fetch the post's [The brief section][brief] live; no docs page covers standing performance briefs.

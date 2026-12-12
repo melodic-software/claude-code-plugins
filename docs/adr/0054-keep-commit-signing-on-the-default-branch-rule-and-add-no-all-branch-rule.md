@@ -38,7 +38,7 @@ No github-iac or medley change follows from this record.
 Inside the pipeline, lane commits stay signed (`use_commit_signing`), the report job's
 `check-signed-commits` fails an activity when a commit added after its gated head SHA is not
 verified
-([ADR 0053](0053-run-each-pipeline-activity-as-a-model-job-and-a-scripted-report-job.md)), and
+([ADR 0148](0148-adopt-composable-ci-workflows-factory-architecture.md) Decision 6, formerly ADR 0053), and
 `pr-fix-ci` acts only when every commit on the PR is verified
 ([ADR 0051](0051-start-pr-fix-ci-from-workflow-run-for-same-repository-trusted-prs.md)).
 

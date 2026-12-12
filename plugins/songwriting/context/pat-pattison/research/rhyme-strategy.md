@@ -998,7 +998,7 @@ Pat's; the intent column is this file's gloss, and every definition lives in
 | Connection without closure; the vowel carrying | Assonance | Chapter 6 |
 | The shape of resolution without its certainty | Consonance | Chapter 6 |
 | Two-syllable word, no full close | Partial | Chapter 6 |
-| Connection only at the unstressed final syllable | Weak-syllable | Chapter 6 |
+| (no gloss: Pat names the type but never defines it) | Weak-syllable | Named only, Chapter 6; see [rhyme types](rhyme-types.md#weak-syllable-rhyme) |
 
 Working order at a slot:
 
@@ -1291,7 +1291,7 @@ itself."
 
 ### Chapter 7 exercises
 
-**EXERCISE 7.1. Perfect and Imperfect Rhyme Practice**
+#### EXERCISE 7.1. Perfect and Imperfect Rhyme Practice
 
 > From the columns of perfect and imperfect rhymes above, choose your ten
 > favorite rhymes for each of the keywords and write them down below.
@@ -1301,7 +1301,7 @@ space under each. (In the grid, keyword 1 is printed `scare`; in the boxed
 keyword list on the same page it is `scared`. Both are as printed. Do not
 normalize either.)
 
-**EXERCISE 7.2. "Risky Business" Practice**
+#### EXERCISE 7.2. "Risky Business" Practice
 
 > Rewrite your lyric "Risky Business" using some of your new ideas and rhyme
 > words.

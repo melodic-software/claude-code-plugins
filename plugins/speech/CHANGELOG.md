@@ -3,6 +3,43 @@
 All notable changes to the `speech` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.0.9] - 2026-12-12
+
+### Changed
+
+- Shared `exec-bash.mjs` synced where this plugin carries it (it gains the `--skip-unless-eol-work` flag for eol-normalizer's row); no other change to this plugin.
+
+## [2.0.8] - 2026-12-08
+
+### Changed
+
+- The narrate skill no longer quotes an undated per-second compute benchmark for the local kokoro model; it states only that generation runs faster than real time on a desktop CPU.
+
+## [2.0.7] - 2026-12-06
+
+### Changed
+
+- Shared `gitleaks-rules.json` now syncs from repo-root canonical `vendor/gitleaks/gitleaks-rules.json`; this plugin's copy is byte-identical and nothing else in it changed.
+
+## [2.0.6] - 2026-12-04
+
+### Changed
+
+- **Bump edge-tts from 7.3.1 to 7.4.2 in /plugins/speech in the pip-minor-patch group** (#21080).
+  - `edge-tts` 7.3.1→7.4.2
+
+## [2.0.5] - 2026-12-04
+
+### Changed
+
+- Replace the monolithic `hooks/hook-utils.sh` copy with the focused `hook-output.sh`, `hook-json.sh`, and `hook-telemetry.sh` shared modules in `hooks/install-python-deps.sh` (#20855). No runtime behavior change.
+
+## [2.0.4] - 2026-12-03
+
+### Changed
+
+- The shared hook library's git command-word resolver now treats `git.exe`, `git.cmd`, a variable bound to git and any unbound expansion at the command position as git. This plugin's hooks do not call it, so their behavior is unchanged.
+
 ## [2.0.3] - 2026-12-03
 
 ### Changed

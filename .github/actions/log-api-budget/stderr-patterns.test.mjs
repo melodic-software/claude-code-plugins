@@ -70,7 +70,7 @@ const grepMatches = ({ pattern, ignore_case }, text) => {
 };
 
 test("every stderr grep under .github for a rate limit, a guard line or a 5xx is one of rate-guard.vectors.json's stderr_patterns, flags included", () => {
-  for (const file of ["actions/log-api-budget/api-budget.bash", "scripts/pr-merge/rate-stop.bash", "scripts/pr-unblock/read-pr-head.bash", "workflows/pr-merge.yml", "workflows/pr-require-checks.yml"]) {
+  for (const file of ["actions/log-api-budget/api-budget.bash", "scripts/pr-require-checks/rate-stop.bash", "workflows/pr-require-checks.yml"]) {
     assert.ok(
       SITES.some((site) => site.file === file),
       `no stderr pattern found in ${file}`,

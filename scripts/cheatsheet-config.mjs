@@ -42,6 +42,10 @@ export const EXCLUDED_SKILLS = new Map([
   ["harness-ops/control-claude-code", "control skill read by app-control drive"],
   ["firecrawl/update", "maintainer-only upstream sync"],
   ["playbooks/update", "maintainer-only upstream sync"],
+  ["sql-server/choose-environment", "served over MCP with a three-key frontmatter"],
+  ["sql-server/query-safely", "served over MCP with a three-key frontmatter"],
+  ["sql-server/run-scripts", "served over MCP with a three-key frontmatter"],
+  ["sql-server/write-rows", "served over MCP with a three-key frontmatter"],
 ]);
 
 export const REVIEW_PR_MAP_HEADING = "Review and pull-request skill map";

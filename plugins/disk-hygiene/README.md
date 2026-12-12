@@ -156,8 +156,9 @@ clean run is open: from an engine preview until the run's apply or handoff-apply
 or the preview ends in `manual-handoff-lane` or `blocked`, and from each manual-lane verify, until
 an hour passes with no engine call. A scan-only run leaves it off, but with the kill switch off (audit-only mode)
 the belt keeps denying on every lane, run or no run. A resumed session does not get it back: after `--resume` the belt is gone, so
-a `SessionStart` notice tells the model to make no delete or overwrite until the user types
-`/disk-hygiene:clean` again (#9853). That notice keys on a marker written both when the typed command
+a `SessionStart` notice bars Bash and PowerShell removal, move or overwrite in audited directories until the user types
+`/disk-hygiene:clean` again (#9853); its exact scope is under "Treat a resumed process as one without the
+belt" in [`safety-model.md`](skills/clean/reference/safety-model.md). That notice keys on a marker written both when the typed command
 expands and when Claude loads `clean` through the Skill tool. The
 plugin-level engine gate still asks before every engine `apply` and `handoff-apply`, and it fires inside subagents. The
 skill-frontmatter belt does not, and a fanned-out worker's Bash lane is not belt-guarded, so
@@ -252,6 +253,30 @@ success is not proof the interpreter is real; the check proves it with the alias
 - **Pointer**: when clearing the stub, fetch
   [Using Python on Windows: Troubleshooting](https://docs.python.org/3/using/windows.html#troubleshooting)
   live.
+
+### Portable command-safety CLI
+
+The harness-agnostic evaluator lives in `skills/clean/scripts/destructive_guard_core.py` (backed by
+`lib/guard_shell_rules.py` and `lib/guard_powershell_rules.py`), with zero Claude Code hook envelope
+or environment coupling. `skills/clean/scripts/destructive_guard.py` is a thin `PreToolUse` adapter
+over that core. External harnesses and CI can evaluate any shell command directly:
+
+```shell
+python3 skills/clean/scripts/destructive_guard_core.py \
+  --command "<shell command>" \
+  [--cwd "<working-dir>"] \
+  [--mode belt|engine-gate] \
+  [--tool Bash|PowerShell] \
+  [--authorized-data-root "<data-root>"] \
+  [--disabled]
+```
+
+Pass `--command-stdin` instead of `--command` to read the raw command from stdin. Stdout is a single
+JSON object:
+
+```json
+{"decision":"allow|ask|deny","rule":"...","reason":"...","deferred":false,"mode":"belt","tool":"Bash","command_kind":null}
+```
 
 ## Reading guard decisions after the fact
 

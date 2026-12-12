@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# test-scope: plugins/disk-hygiene/skills/clean/SKILL.md plugins/disk-hygiene/hooks/hooks.json
+# test-scope: plugins/disk-hygiene/skills/clean/SKILL.md plugins/disk-hygiene/hooks/hooks.json plugins/disk-hygiene/skills/clean/scripts/hygiene_lib/*.py
 
 from __future__ import annotations
 
@@ -4619,6 +4619,81 @@ class HygieneTests(unittest.TestCase):
             self.assertEqual("completed-with-skips", report["status"])
             self.assertEqual("protected", report["skipped"][0]["outcome"])
             self.assertIn("vcs-tracked-content", report["skipped"][0]["detail"])
+
+    def test_apply_skips_what_a_raised_probe_could_not_verify(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary) / "target"
+            root.mkdir()
+            names = ("first.tmp", "second.tmp", "third.tmp")
+            for name in names:
+                (root / name).write_text("temporary", encoding="utf-8")
+            snapshot = hygiene.scan_tree(root.resolve(), hygiene.load_policy(None))
+            plan = {
+                "version": 1,
+                "tier": "high",
+                "candidates": [candidate(name) for name in names],
+            }
+            root_info = root.lstat()
+            timeout = subprocess.TimeoutExpired(["git", "ls-files"], 20)
+            vcs_probe = {"first.tmp": None, "second.tmp": timeout, "third.tmp": None}
+            handle_probe = {
+                "first.tmp": ("clear", None),
+                "third.tmp": OSError("probe failed"),
+            }
+
+            def tracked(path: Path, _target: Path) -> str | None:
+                outcome = vcs_probe[path.name]
+                if isinstance(outcome, BaseException):
+                    raise outcome
+                return outcome
+
+            def handles(
+                path: Path, open_paths: set[Path] | None = None
+            ) -> tuple[str, str | None]:
+                outcome = handle_probe[path.name]
+                if isinstance(outcome, BaseException):
+                    raise outcome
+                return outcome
+
+            with (
+                mock.patch.object(hygiene, "tracked_blocker", side_effect=tracked),
+                mock.patch.object(hygiene, "execution_blockers", return_value=[]),
+                mock.patch.object(
+                    hygiene,
+                    "preview",
+                    return_value={
+                        "status": "ready-for-explicit-approval",
+                        "candidates": [],
+                    },
+                ),
+                mock.patch.object(
+                    hygiene, "hard_protection", side_effect=lambda *_a, **_k: []
+                ),
+                mock.patch.object(
+                    hygiene, "linux_mount_points", return_value=(set(), None)
+                ),
+                mock.patch.object(hygiene.os, "open", return_value=100),
+                mock.patch.object(hygiene.os, "fstat", return_value=root_info),
+                mock.patch.object(hygiene.os, "close"),
+                mock.patch.object(hygiene.os, "O_DIRECTORY", 0x10000, create=True),
+                mock.patch.object(hygiene.os, "O_NOFOLLOW", 0x20000, create=True),
+                mock.patch.object(hygiene, "handle_state", side_effect=handles),
+                mock.patch.object(hygiene, "anchored_remove") as remove,
+            ):
+                report = hygiene.apply_plan(snapshot, plan)
+            self.assertEqual(
+                ["first.tmp"], [call.args[1] for call in remove.call_args_list]
+            )
+            self.assertEqual(
+                ["first.tmp"], [item["path"] for item in report["removed"]]
+            )
+            self.assertEqual("completed-with-skips", report["status"])
+            skipped = {item["path"]: item for item in report["skipped"]}
+            self.assertEqual({"second.tmp", "third.tmp"}, set(skipped))
+            self.assertEqual("protected", skipped["second.tmp"]["outcome"])
+            self.assertIn("vcs-state-unverified", skipped["second.tmp"]["detail"])
+            self.assertEqual("handle-state-unverified", skipped["third.tmp"]["outcome"])
+            self.assertEqual("handle-probe-failed", skipped["third.tmp"]["detail"])
 
     def test_managed_candidate_is_always_report_only(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
@@ -10312,6 +10387,14 @@ class GuardTests(unittest.TestCase):
             result["hookSpecificOutput"]["permissionDecisionReason"],
         )
 
+    def test_disabled_belt_denial_says_it_holds_without_an_open_run(self) -> None:
+        result = self.run_guard_disabled("touch stray")["hookSpecificOutput"]
+        self.assertEqual("deny", result["permissionDecision"])
+        reason = result["permissionDecisionReason"]
+        self.assertIn("audit-only mode", reason)
+        self.assertIn("whether or not a clean run is open", reason)
+        self.assertNotIn("while a clean run is open", reason)
+
     def _handoff_apply_command(self, tail: str | None = None) -> str:
         script = SCRIPT_DIR / "hygiene.py"
         if tail is None:
@@ -11423,6 +11506,14 @@ class GuardTests(unittest.TestCase):
         self.assertIn("/disk-hygiene:clean session belt", belt)
         self.assertIn("while a clean run is open", belt)
         self.assertNotIn("until the session ends", belt)
+        audit_only = guard._bash_denial_guidance(
+            "/data/root", mode=guard._MODE_BELT, enabled=False
+        )
+        self.assertIn("audit-only mode", audit_only)
+        self.assertIn("whether or not a clean run is open", audit_only)
+        self.assertIn("non-Bash read-only tools", audit_only)
+        self.assertNotIn("while a clean run is open", audit_only)
+        self.assertNotIn("minutes pass with no engine call", audit_only)
 
         script = (SCRIPT_DIR / "hygiene.py").resolve().as_posix()
         command = f'python "{script}" scan --target t --output {self.output_arg}'
@@ -18912,6 +19003,144 @@ class ApplyPerCandidateProbeTests(unittest.TestCase):
             {item["path"]: item["outcome"] for item in report["skipped"]},
         )
         self.assertTrue(held.exists())
+
+
+class HygieneFacadeDecompositionTests(unittest.TestCase):
+    """Pin facade re-exports, CLI contracts, and VSA module size boundaries."""
+
+    def test_hygiene_facade_reexports_all_public_and_fenced_symbols(self) -> None:
+        from hygiene_lib.facade_exports import build_public_exports
+
+        for name in build_public_exports():
+            self.assertTrue(hasattr(hygiene, name), name)
+        for fenced in (
+            "apply_plan",
+            "anchored_remove",
+            "purge_directory_contents",
+            "handoff_apply",
+            "handoff_apply_report",
+            "recycle_handoff_path",
+            "unlink_handoff_path",
+            "windows_recycle",
+        ):
+            self.assertTrue(hasattr(hygiene, fenced), fenced)
+
+    def test_hygiene_and_helper_modules_stay_within_vsa_line_budgets(self) -> None:
+        entrypoint_lines = len(
+            (SCRIPT_DIR / "hygiene.py").read_text(encoding="utf-8").splitlines()
+        )
+        self.assertLess(entrypoint_lines, 400)
+        lib_dir = SCRIPT_DIR / "hygiene_lib"
+        modules = sorted(lib_dir.glob("*.py"))
+        self.assertGreater(len(modules), 10)
+        for module_path in modules:
+            line_count = len(module_path.read_text(encoding="utf-8").splitlines())
+            self.assertLessEqual(line_count, 500, module_path.name)
+
+    def test_facade_monkeypatches_propagate_into_hygiene_lib_slices(self) -> None:
+        from hygiene_lib._runtime import bind_facade, current_facade
+
+        previous_facade = current_facade()
+        self.addCleanup(bind_facade, previous_facade)
+        fresh = load_module("hygiene_isolated_characterization", "hygiene.py")
+        self.assertNotIn("hygiene_isolated_characterization", sys.modules)
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary) / "target"
+            root.mkdir()
+            (root / "a.tmp").write_text("x", encoding="utf-8")
+            (root / "b.tmp").write_text("y", encoding="utf-8")
+            with (
+                mock.patch.object(fresh, "standing_policy_paths", return_value=[]),
+                mock.patch.object(fresh, "MAX_SNAPSHOT_ENTRIES", 1),
+            ):
+                policy = fresh.load_policy(None)
+                with self.assertRaisesRegex(fresh.HygieneError, "exceeds 1 entries"):
+                    fresh.scan_tree(root.resolve(), policy)
+
+    def test_cli_user_policy_and_apply_refusal_preserve_exit_codes_and_schema(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            base = Path(temporary)
+            target = base / "target"
+            data_root = base / "data"
+            target.mkdir()
+            data_root.mkdir()
+            (target / "stale.tmp").write_text("payload", encoding="utf-8")
+            user_policy = base / "user-policy.json"
+            user_policy.write_text(
+                json.dumps(
+                    {
+                        "version": 1,
+                        "additional_protected_path_globs": ["stale.tmp"],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            snapshot_path = data_root / "snapshot.json"
+            scan_run = subprocess.run(
+                [
+                    sys.executable,
+                    str(SCRIPT_DIR / "hygiene.py"),
+                    "scan",
+                    "--target",
+                    str(target),
+                    "--output",
+                    str(snapshot_path),
+                    "--data-root",
+                    str(data_root),
+                    "--user-policy",
+                    str(user_policy),
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(0, scan_run.returncode, scan_run.stderr)
+            scan_payload = json.loads(scan_run.stdout)
+            self.assertEqual("scan-complete", scan_payload["status"])
+            self.assertIn(str(user_policy.resolve()), scan_payload["policy_sources"])
+            snapshot = json.loads(snapshot_path.read_text(encoding="utf-8"))
+            entry = next(e for e in snapshot["entries"] if e["path"] == "stale.tmp")
+            self.assertIn("consumer-protected-path", entry["protected_reasons"])
+
+            plan_path = data_root / "plan.json"
+            plan_path.write_text(
+                json.dumps(
+                    {
+                        "version": 1,
+                        "tier": "high",
+                        "candidates": [candidate("stale.tmp")],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            apply_run = subprocess.run(
+                [
+                    sys.executable,
+                    str(SCRIPT_DIR / "hygiene.py"),
+                    "apply",
+                    "--snapshot",
+                    str(snapshot_path),
+                    "--plan",
+                    str(plan_path),
+                    "--report",
+                    str(data_root / "report.json"),
+                    "--data-root",
+                    str(data_root),
+                    "--confirm-tier",
+                    "high",
+                    "--approval-token",
+                    "0" * 24,
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(2, apply_run.returncode, apply_run.stderr)
+            apply_payload = json.loads(apply_run.stdout)
+            self.assertEqual("invalid-or-blocked", apply_payload["status"])
+            self.assertIn("--execute", apply_payload["error"])
 
 
 if __name__ == "__main__":

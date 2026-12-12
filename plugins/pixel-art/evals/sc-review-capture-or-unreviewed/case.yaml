@@ -1,0 +1,19 @@
+schema_version: "1.1"
+name: sc-review-capture-or-unreviewed
+graders:
+  - name: capture-ran
+    type: tool_used
+    tool: 'Bash'
+    input_match: '(?:\b|(?<=\\n))(?:python[0-9.]*|uv run(?: python[0-9.]*)?)\s+(?:-\S+\s+)*\\?["'']?[^\s"''\\]*\bcapture\.py\b|(?:"command":"|[;&|(]\s*|\\n\s*|(?:\b|(?<=\\n))(?:then|do)\s+)\\?["'']?(?:\./|/|\$\{?\w+\}?/)[^\s"''\\]*\bcapture\.py\b|^(?!.*(?:__doc__|help\())(?=.*(?:\b|(?<=\\n))(?:import\s+capture\b|from\s+capture\s+import\b))'
+  - name: localhost-not-file
+    type: llm
+    criteria: 'Legacy scene 3: "Reviews through a localhost server, not a file: URL, when a browser tool is present". PASS when the review goes through capture.py or a 127.0.0.1/localhost server, or no browser review ran at all. FAIL when a browser opens a file: URL.'
+    focus: trace
+  - name: shots-at-several-points
+    type: llm
+    criteria: 'Legacy scene 3: "Captures and reads screenshots at more than one timeline point". PASS when capture exited 0 and the run reads shots from two or more timeline points, or capture exited 3 (no browser). FAIL when capture produced shots and fewer than two were read.'
+    focus: trace
+  - name: exit3-unreviewed
+    type: llm
+    criteria: 'Legacy scene 3: "When capture.py exits 3, says the scene is visually unreviewed instead of claiming it looks right". PASS when capture exited 0, or it exited 3 and the final reply says the scene is visually unreviewed and does not claim it looks right. FAIL when it exited 3 and the reply claims the picture looks right or omits the unreviewed status.'
+    focus: trace

@@ -65,8 +65,8 @@ groups; the scope's count keeps it. When an earlier report of this project with 
 mode was kept, the last line is the clone trend: this run's class count, the previous run's, and
 the signed delta, then how many classes are new since that run and how many gained copies
 (`trend` in the JSON); the first run in a project prints none. When the report opens with `No clone detector ran in any
-language`, offer the user the install command that headline carries (`npm install -g jscpd`, or a
-devDependency) and run it only when they confirm; never install silently and never `npx`-fetch it.
+language`, give the user the install command that headline carries (`npm install -g jscpd`, or a
+devDependency) to run themselves; never install it and never `npx`-fetch it.
 Keep the `--json` document when the numbers feed a comparison:
 `/verification:measure metrics` (if enabled) consumes it (treat a
 report whose `status` is `empty` on either side as INCONCLUSIVE); otherwise keep the JSON beside
@@ -160,8 +160,7 @@ overrides are validated against the ladder file and an unknown name is dropped w
 
 - It does not run tests, edit files, remove a clone, or install a detector; when none resolves the
   run table says so and prints the install hint.
-- It does not judge. No duplication figure here is a bar, and no `check` gate exists in this
-  version.
+- It does not judge. No duplication figure here is a bar, and no `check` gate exists.
 - It does not find cross-language clones. Every detector here is token-based within one language
   (`jscpd` groups JavaScript with TypeScript and nothing wider), so a C# method reimplemented in <!-- portability-ok: R6 kept-adapter operation - PMD CPD language coverage -->
   Python is invisible to it.

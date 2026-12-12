@@ -4,7 +4,7 @@ The cycle for fixing an identified bug and proving it fixed.
 
 ## The Loop
 
-```
+```text
 1. REPRODUCE ──→ Write a failing test that captures the exact bug
        │
 2. ISOLATE ───→ Narrow to root cause (not symptom)

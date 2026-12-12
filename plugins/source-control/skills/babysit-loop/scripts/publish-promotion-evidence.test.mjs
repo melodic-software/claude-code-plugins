@@ -774,10 +774,12 @@ test("--pin-hold takes true or false, and with none the policy reader decides, a
   const calls = [];
   const reader = (status, stdout) => (cmd, args) => (calls.push([cmd, ...args]), { status, stdout });
   assert.equal(publisher.pinHoldOf(REPO, reader(0, "true\n")), "true");
-  assert.equal(calls[0][1], "-c");
-  assert.match(calls[0][2], /babysit_merge_policy as p; print\(str\(p\.pin_holds\(sys\.argv\[2\]\)\)\.lower\(\)\)$/);
-  assert.match(calls[0][3], /babysit-prs\/scripts\/$/);
-  assert.equal(calls[0][4], REPO);
+  assert.equal(calls[0][0], "python3");
+  assert.equal(calls[0][1], "-I");
+  assert.equal(calls[0][2], "-c");
+  assert.match(calls[0][3], /babysit_merge_policy as p; print\(str\(p\.pin_holds\(sys\.argv\[2\]\)\)\.lower\(\)\)$/);
+  assert.match(calls[0][4], /babysit-prs\/scripts\/$/);
+  assert.equal(calls[0][5], REPO);
   assert.equal(publisher.pinHoldOf(REPO, reader(0, "false\n")), "false");
   assert.equal(publisher.pinHoldOf(REPO, reader(1, "false\n")), "true");
   assert.equal(publisher.pinHoldOf(REPO, reader(0, "")), "true");

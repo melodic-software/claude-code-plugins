@@ -98,8 +98,8 @@ What differs here:
   out, one subagent per repository as the contract's "Fan-out" says, each running the scanner
   with `CANT_FAIL_SCAN_ROOT=<root>` and returning its table; the main thread writes each
   repository's `findings.md`.
-- **Batches run in that repository's session.** `/mutation-testing:audit` (if enabled) and the `test-weaken`
-  hook read the session's own project, so steps 0 to 7 for a repository run in a session whose
+- **Batches run in that repository's session.** `/mutation-testing:audit` (if enabled) and the `testing-hooks`
+  `test-weaken` hook read the session's own project, so steps 0 to 7 for a repository run in a session whose
   project is its `<root>`. This session's project is the checkout it started in, never a `<root>`
   created above, the invoking repository's own included, so under a target form this session runs
   the plans and no batch. For every repository, this one included, list its chosen batches with

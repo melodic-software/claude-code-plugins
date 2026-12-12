@@ -8,7 +8,6 @@ import { fileURLToPath } from "node:url";
 
 import { budgetStops, checkBudget, checkKillSwitch, deferGate, main, projectionGate, startGateShare, stopNotice, writeOutputs } from "./check-kill-switch.mjs";
 import { readOutputs } from "./fixtures/read-outputs.mjs";
-import { deferResets } from "./stop-record.mjs";
 import { tempDir } from "../../../lib/test-tmp.mjs";
 import { WAIT_BUDGET_SECONDS } from "../log-api-budget/rate-guard.mjs";
 
@@ -57,28 +56,28 @@ const headersOf = (limit, remaining, reset) => ({
   "x-ratelimit-resource": "core",
 });
 
-test("proceeds only when the org and the repository switch both read exactly false", () => {
-  assert.deepEqual(checkKillSwitch("false", "false"), { proceed: "true", reason: "ok", cause: "ok" });
+test("proceeds only when the org and the repository switch both read exactly true", () => {
+  assert.deepEqual(checkKillSwitch("true", "true"), { proceed: "true", reason: "ok", cause: "ok" });
 });
 
-const NOT_FALSE = [
+const NOT_TRUE = [
   ["unset", undefined],
   ["empty", ""],
-  ["true", "true"],
-  ["FALSE in capitals", "FALSE"],
-  ["false with whitespace", " false"],
-  ["a timed value", "true@2026-11-11T11:00:00Z"],
+  ["false", "false"],
+  ["TRUE in capitals", "TRUE"],
+  ["true with whitespace", " true"],
+  ["a timed value", "false@2026-11-11T11:00:00Z"],
 ];
 
-for (const [label, value] of NOT_FALSE) {
+for (const [label, value] of NOT_TRUE) {
   test(`stops when the org switch is ${label}, whatever the repository switch`, () => {
-    for (const repo of ["false", "true", undefined]) {
+    for (const repo of ["true", "false", undefined]) {
       assert.deepEqual(checkKillSwitch(value, repo), { proceed: "false", reason: "kill-switch", cause: "switch" });
     }
   });
 
-  test(`stops when the repository switch is ${label} and the org switch is false`, () => {
-    assert.deepEqual(checkKillSwitch("false", value), { proceed: "false", reason: "kill-switch", cause: "switch" });
+  test(`stops when the repository switch is ${label} and the org switch is true`, () => {
+    assert.deepEqual(checkKillSwitch("true", value), { proceed: "false", reason: "kill-switch", cause: "switch" });
   });
 }
 
@@ -218,7 +217,7 @@ async function runMain(env, answer, { rateLimits, resolved, nowMs = NOW_MS } = {
   }
 }
 
-const OFF = { KILL_SWITCH_VALUE: "false", REPO_KILL_SWITCH_VALUE: "false" };
+const OFF = { KILL_SWITCH_VALUE: "true", REPO_KILL_SWITCH_VALUE: "true" };
 const START = { ...OFF, BUDGET_CHECK: "true" };
 const empty = () => rateLimitResponse({ headers: headersOf(5000, 0, RESET) });
 
@@ -237,12 +236,12 @@ test("by default the gate checks the switches only and makes no /rate_limit call
     assert.deepEqual(outputs, { proceed: "true", reason: "ok", cause: "ok", reset: "" }, "an empty pool does not stop it");
     assert.ok(!lines.some((line) => line.includes("start-gate")), "no start-gate notice or warning");
   }
-  const { calls, outputs } = await runMain({ KILL_SWITCH_VALUE: "true", REPO_KILL_SWITCH_VALUE: "false" }, empty);
+  const { calls, outputs } = await runMain({ KILL_SWITCH_VALUE: "false", REPO_KILL_SWITCH_VALUE: "true" }, empty);
   assert.deepEqual([calls.length, outputs], [0, { proceed: "false", reason: "kill-switch", cause: "switch", reset: "" }]);
 });
 
 test("a start gate whose switch stops makes no budget call", async () => {
-  const { calls, outputs } = await runMain({ ...START, KILL_SWITCH_VALUE: "true" }, empty);
+  const { calls, outputs } = await runMain({ ...START, KILL_SWITCH_VALUE: "false" }, empty);
   assert.equal(calls.length, 0);
   assert.deepEqual(outputs, { proceed: "false", reason: "kill-switch", cause: "switch", reset: "" });
 });
@@ -366,7 +365,7 @@ const recordsOf = (lines) => lines.filter((line) => line.startsWith("::notice ti
 
 test("every stop logs one stop record of its cause and reset, and a go logs none", async () => {
   const cases = [
-    ["switch", { ...OFF, KILL_SWITCH_VALUE: "true" }, empty, ['{"pool":null,"cause":"switch","reset":null}']],
+    ["switch", { ...OFF, KILL_SWITCH_VALUE: "false" }, empty, ['{"pool":null,"cause":"switch","reset":null}']],
     ["budget", START, rateLimitResponse({ headers: headersOf(5000, 499, RESET) }), [`{"pool":"core","cause":"budget","reset":${RESET}}`]],
     ["defer", DEFER, reading(2000, 1800), [`{"pool":"core","cause":"defer","reset":${NOW_S + 1800}}`]],
     ["go", START, rateLimitResponse({ headers: headersOf(5000, 500, RESET) }), []],
@@ -382,7 +381,7 @@ const LANE_NOTICE = "{why} this run (reason {reason}, cause {cause}); nothing re
 
 test("a stop writes the caller's stop-notice with the text its removed report step wrote, and a go or an empty template writes none", async () => {
   const cases = [
-    ["switch", { ...OFF, KILL_SWITCH_VALUE: "true" }, empty, ["::notice::the lanes kill switch stops this run (reason kill-switch, cause switch); nothing read or filed"]],
+    ["switch", { ...OFF, KILL_SWITCH_VALUE: "false" }, empty, ["::notice::the lanes kill switch stops this run (reason kill-switch, cause switch); nothing read or filed"]],
     ["budget", START, rateLimitResponse({ headers: headersOf(5000, 499, RESET) }), [`::notice::the GITHUB_TOKEN budget is low until ${RESET} (epoch seconds), which stops this run (reason kill-switch, cause budget); nothing read or filed`]],
     ["defer", DEFER, reading(2000, 1800), ["::notice::the lanes kill switch stops this run (reason kill-switch, cause defer); nothing read or filed"]],
     ["go", START, rateLimitResponse({ headers: headersOf(5000, 500, RESET) }), []],
@@ -393,7 +392,7 @@ test("a stop writes the caller's stop-notice with the text its removed report st
   }
   const plain = await runMain({ ...START, STOP_NOTICE: "the lanes kill switch stops this run (reason: {reason}); nothing dispatched" }, rateLimitResponse({ headers: headersOf(5000, 499, RESET) }));
   assert.deepEqual(noticesOf(plain.lines), ["::notice::the lanes kill switch stops this run (reason: kill-switch); nothing dispatched"], "a template without {why} keeps its fixed wording on a budget stop");
-  const silent = await runMain({ ...OFF, KILL_SWITCH_VALUE: "true" }, empty);
+  const silent = await runMain({ ...OFF, KILL_SWITCH_VALUE: "false" }, empty);
   assert.deepEqual(noticesOf(silent.lines), [], "no stop-notice, no notice");
 });
 
@@ -402,7 +401,7 @@ test("a stop-notice cannot start a second workflow command line", () => {
 });
 
 test("CLI with a stop-notice still writes proceed=false and exits 0, so the job stops as it did", () => {
-  const { status, stdout, outputs } = runCli({ KILL_SWITCH_VALUE: "true", REPO_KILL_SWITCH_VALUE: "false", STOP_NOTICE: "the lanes kill switch stops this run (reason {reason}); nothing checked or merged" });
+  const { status, stdout, outputs } = runCli({ KILL_SWITCH_VALUE: "false", REPO_KILL_SWITCH_VALUE: "true", STOP_NOTICE: "the lanes kill switch stops this run (reason {reason}); nothing checked or merged" });
   assert.equal(status, 0);
   assert.deepEqual(outputs, { proceed: "false", reason: "kill-switch", cause: "switch", reset: "" });
   assert.match(stdout, /^::notice::the lanes kill switch stops this run \(reason kill-switch\); nothing checked or merged$/m);
@@ -419,15 +418,6 @@ test("every workflow stop-notice is one quoted line using only the {why}, {reaso
     }
   }
   assert.ok(count > 0, "the workflows pass stop-notice");
-});
-
-test("a deferred hosted review's record and its stop notice name the same reset to the reconciler's reader", async () => {
-  const { lines, outputs } = await runMain(DEFER, reading(2000, 1800));
-  const hosted = readFileSync(new URL("../../workflows/pr-review-hosted.yml", import.meta.url), "utf8");
-  const notice = /echo "::notice::(a kill switch stops this review \(.*\))"$/m.exec(hosted)[1].replace("${REASON:-unreadable}", outputs.reason).replace("${CAUSE:-unreadable}", outputs.cause).replace("${RESET:-none}", outputs.reset).replace("${LANE_SWITCH:-unset}", "unset");
-  const [record] = recordsOf(lines);
-  assert.deepEqual(deferResets([{ title: "stop-record", message: record }]), [NOW_S + 1800], "the record");
-  assert.deepEqual(deferResets([{ title: null, message: notice }]), [NOW_S + 1800], "the human notice beside it");
 });
 
 test("a quiet window lets a deferrable job go", async () => {
@@ -517,7 +507,7 @@ test("a failed read on the defer path proceeds", async () => {
 });
 
 test("a switch stop on a defer gate makes no budget read", async () => {
-  const { calls, outputs } = await runMain({ ...DEFER, KILL_SWITCH_VALUE: "true" }, empty);
+  const { calls, outputs } = await runMain({ ...DEFER, KILL_SWITCH_VALUE: "false" }, empty);
   assert.deepEqual([calls.length, outputs.cause], [0, "switch"]);
 });
 
@@ -561,51 +551,16 @@ test("a failed budget read proceeds", async () => {
 });
 
 const GATES = {
-  "pr-run-plugin-evals.yml": { "check-trigger": "switch", "compare-prepare": "switch", "compare-record": "switch" },
+  "pr-run-plugin-evals.yml": { "compare-prepare": "switch", "compare-record": "switch" },
   "pr-run-plugin-evals-leg.yml": { "run-eval": "switch" },
-  "intake-reenter.yml": { reenter: "start" },
-  "intake-triage.yml": {
-    "check-kill-switch": "start",
-    "apply-verdict": "switch",
-    "elaborate-select": "start",
-    "apply-elaboration": "switch",
-  },
-  "intake-triage-elaborate-leg.yml": { leg: "switch" },
-  "maintenance-audit-lane-runs.yml": {
-    collect: "start",
-    "assess-units": "switch",
-    "collect-key-handoffs": "switch",
-    "assess-units-subscription": "switch",
-    "collect-subscription-handoffs": "switch",
-    "assess-units-fallback": "switch",
-    file: "switch",
-    "triage-sweep": "start",
-  },
   "maintenance-delete-stale-branches.yml": { "select-stale-branches": "start", delete: "switch" },
   "maintenance-file-recurring-issues.yml": { "file-recurring-issues": "start" },
   "maintenance-measure-skill-edit.yml": { "check-inputs": "start", "generate-edit": "switch", "push-branch": "switch", publish: "switch" },
-  "maintenance-monitor-signals.yml": { monitor: "start" },
-  "maintenance-reconcile-lost-runs.yml": { reconcile: "start" },
   "maintenance-scan-architecture.yml": { gate: "start", "file-findings": "switch" },
   "maintenance-scan-architecture-find-leg.yml": { leg: "switch" },
-  "work-prototype-issue.yml": { gate: "start", "push-prototype": "switch", "post-comment": "switch" },
-  "work-prototype-issue-build.yml": { "build-prototype": "switch", "build-prototype-subscription": "switch", "build-prototype-fallback": "switch" },
   "maintenance-tidy-code-upkeep.yml": { "select-areas": "start", "sweep-areas": "switch", "sweep-areas-subscription": "switch", "sweep-areas-fallback": "switch", "push-branches": "switch", publish: "switch" },
-  "post-merge-file-demotion-issues.yml": { "report-red-main": "switch" },
+  "post-merge-file-demotion-issues.yml": { "report-red-main": "switch", "push-red-main-revert": "switch", "open-red-main-revert-pr": "switch" },
   "post-merge-test-mutation.yml": { "check-range": "start" },
-  "pr-dispatch-feedback.yml": { "post-verify-notes": "switch", dispatch: "switch", "rerun-ci-status": "switch" },
-  "pr-merge.yml": { "dispatch-post-merge-runs": "switch", merge: "switch", "enable-auto-merge": "defer" },
-  "pr-rate-merge-risk-leg.yml": { rate: "switch" },
-  "pr-review-hosted.yml": { "check-kill-switch": "defer" },
-  "pr-review-main.yml": { "check-trigger": "switch", "collect-trusted-text": "switch" },
-  "pr-review-main-leg.yml": { review: "switch" },
-  "pr-review-security-hosted.yml": { "check-kill-switch": "defer" },
-  "pr-run-activity-read.yml": { "check-broker": "first-call", run: "switch" },
-  "pr-run-activity-write.yml": { run: "switch" },
-  "pr-unblock-address-feedback.yml": { "adjudicate-feedback": "switch" },
-  "pr-unblock-dispatch.yml": { dispatch: "switch", refine: "switch" },
-  "pr-unblock-select.yml": { select: "switch" },
-  "pr-verify.yml": { "check-intent": ["switch", "defer"], "check-intent-subscription": "switch", "check-intent-fallback": "switch" },
   "upstream-apply-changelog.yml": {
     "select-release": "start",
     "apply-changelog": "switch",
@@ -621,52 +576,11 @@ const GATES = {
     "push-branches": "switch",
     publish: "switch",
   },
-  "work-resolve-issue.yml": { "check-admission": "admission", "pick-slot": "switch" },
-  "work-unblock.yml": { "label-unblocked": "start", "publish-lane-level": "switch" },
 };
 
-const DEFER_INPUTS = {
-  "pr-merge.yml": /^ {10}defer: \$\{\{ inputs\.pr && inputs\.verdict != 'fail' && 'true' \|\| 'false' \}\}$/m,
-  "pr-review-hosted.yml": /^ {10}defer: "true"$/m,
-  "pr-review-security-hosted.yml": /^ {10}defer: "true"$/m,
-  "pr-verify.yml": /^ {10}defer: "true"$/m,
-};
+const DEFER_INPUTS = {};
 const FIRST_CALL = /^ {10}budget: \$\{\{ \(inputs\.leg-gate \|\| inputs\.start-gate && \(inputs\.fallback == '' \|\| inputs\.fallback == 'credit-stop' \|\| inputs\.fallback == 'no-key'\)\) && 'true' \|\| 'false' \}\}$/m;
 const FIRST_CALL_PROJECT = /^ {10}project: \$\{\{ \(inputs\.leg-gate \|\| inputs\.start-gate && \(inputs\.fallback == '' \|\| inputs\.fallback == 'credit-stop' \|\| inputs\.fallback == 'no-key'\)\) && 'true' \|\| 'false' \}\}$/m;
-
-const START_CALLS = {
-  "work-resolve-issue.yml": ["resolve-issue", "resolve-issue-subscription"],
-};
-
-const LEG_CALLS = {
-  "intake-triage.yml": ["intake-triage", "intake-triage-subscription", "intake-triage-fallback"],
-};
-
-function readCallsPassing(input) {
-  const passing = {};
-  for (const file of readdirSync(WORKFLOWS).filter((name) => name.endsWith(".yml"))) {
-    const lines = readFileSync(path.join(WORKFLOWS, file), "utf8").split("\n");
-    const starting = [];
-    let job = null;
-    lines.forEach((line, i) => {
-      const id = /^ {2}([a-z][a-z0-9-]*):$/.exec(line);
-      if (id) job = id[1];
-      if (!/^ {4}uses: \.\/\.github\/workflows\/pr-run-activity-read\.yml\b/.test(line)) return;
-      const next = lines.findIndex((other, j) => j > i && /^ {2}[a-z]/.test(other));
-      if (new RegExp(`^ {6}${input}: true$`, "m").test(lines.slice(i, next < 0 ? undefined : next).join("\n"))) starting.push(job);
-    });
-    if (starting.length) passing[file] = starting;
-  }
-  return passing;
-}
-
-test("only the issue lane's first-call read-runner calls pass start-gate", () => {
-  assert.deepEqual(readCallsPassing("start-gate"), START_CALLS);
-});
-
-test("every intake triage leg, and no other read-runner call, passes leg-gate, so each leg reads the budget when it starts", () => {
-  assert.deepEqual(readCallsPassing("leg-gate"), LEG_CALLS);
-});
 
 const PREPARE_MAINTENANCE_WRITE = path.resolve(WORKFLOWS, "../actions/setup-maintenance-write/action.yml");
 
@@ -738,7 +652,7 @@ test("every gate in the workflows is classified, and only start gates read the b
   }
 });
 
-test("only defer gates defer, and no CI Status or pr-dispatch-feedback gate does", () => {
+test("only defer gates defer, and no CI Status gate does", () => {
   const deferring = [];
   for (const file of readdirSync(WORKFLOWS).filter((name) => name.endsWith(".yml"))) {
     for (const { job, step } of gatesIn(file)) {
@@ -747,9 +661,7 @@ test("only defer gates defer, and no CI Status or pr-dispatch-feedback gate does
   }
   const expected = Object.entries(GATES).flatMap(([file, jobs]) => Object.entries(jobs).filter(([, kind]) => kindsOf(kind).includes("defer")).map(([job]) => `${file} ${job}`));
   assert.deepEqual(deferring.sort(), expected.sort());
-  for (const file of ["pr-require-checks.yml", "pr-dispatch-feedback.yml"]) {
-    assert.doesNotMatch(readFileSync(path.join(WORKFLOWS, file), "utf8"), /^\s+defer(?:-minutes)?:/m, `${file} is never paced`);
-  }
+  assert.doesNotMatch(readFileSync(path.join(WORKFLOWS, "pr-require-checks.yml"), "utf8"), /^\s+defer(?:-minutes)?:/m, "pr-require-checks.yml is never paced");
 });
 
 function stepsByJob(file) {
@@ -790,7 +702,7 @@ const budgetJobs = () =>
 
 test("budget jobs are found", () => {
   const jobs = budgetJobs();
-  assert.ok(jobs.length >= 15, `${jobs.length} budget jobs`);
+  assert.ok(jobs.length >= 7, `${jobs.length} budget jobs`);
   for (const { file, job, steps } of jobs) {
     assert.ok(steps?.some((step) => KILL_STEP.test(step)), `${file} ${job}: its steps hold the gate`);
   }
@@ -928,11 +840,11 @@ test("a gate with no wait budget never waits, however near the reset", async () 
 });
 
 test("a switch stop never waits", async () => {
-  const { calls, sleeps, outputs } = await runWaiting({ ...START, KILL_SWITCH_VALUE: "true", WAIT_SECONDS: "1200" }, []);
+  const { calls, sleeps, outputs } = await runWaiting({ ...START, KILL_SWITCH_VALUE: "false", WAIT_SECONDS: "1200" }, []);
   assert.deepEqual([calls.length, sleeps.length, outputs.cause], [0, 0, "switch"]);
 });
 
-test("only intake's elaborate-select waits, for WAIT_BUDGET_SECONDS.workResolveIssue, inside its timeout", () => {
+test("no remaining workflow gate passes wait-seconds", () => {
   const waiting = [];
   for (const file of readdirSync(WORKFLOWS).filter((name) => name.endsWith(".yml"))) {
     for (const [job, steps] of Object.entries(stepsByJob(file))) {
@@ -940,14 +852,11 @@ test("only intake's elaborate-select waits, for WAIT_BUDGET_SECONDS.workResolveI
       if (gate) waiting.push({ file, job, seconds: /^ {10}wait-seconds: "?(\d+)"?$/m.exec(gate)?.[1] });
     }
   }
-  assert.deepEqual(waiting, [{ file: "intake-triage.yml", job: "elaborate-select", seconds: String(WAIT_BUDGET_SECONDS.workResolveIssue) }]);
-  const text = readFileSync(path.join(WORKFLOWS, "intake-triage.yml"), "utf8");
-  const minutes = Number(/^ {2}elaborate-select:\n(?: {4}.*\n)*? {4}timeout-minutes: (\d+)$/m.exec(text)?.[1]);
-  assert.ok(minutes * 60 >= 600 + WAIT_BUDGET_SECONDS.workResolveIssue, `elaborate-select's ${minutes} min hold ten minutes of work and the wait`);
+  assert.deepEqual(waiting, []);
 });
 
-test("CLI writes proceed=true when both switches are exactly false and exits 0", () => {
-  const { status, stdout, outputs } = runCli({ KILL_SWITCH_VALUE: "false", REPO_KILL_SWITCH_VALUE: "false" });
+test("CLI writes proceed=true when both switches are exactly true and exits 0", () => {
+  const { status, stdout, outputs } = runCli({ KILL_SWITCH_VALUE: "true", REPO_KILL_SWITCH_VALUE: "true" });
   assert.equal(status, 0);
   assert.deepEqual(outputs, { proceed: "true", reason: "ok", cause: "ok", reset: "" });
   assert.doesNotMatch(stdout, /start-gate/);
@@ -981,7 +890,7 @@ test("CLI start gate in a checkout without log-api-budget warns, reads no budget
 });
 
 test("CLI writes proceed=false when the repository switch is unset and exits 0", () => {
-  const { status, outputs } = runCli({ KILL_SWITCH_VALUE: "false" });
+  const { status, outputs } = runCli({ KILL_SWITCH_VALUE: "true" });
   assert.equal(status, 0);
   assert.deepEqual(outputs, { proceed: "false", reason: "kill-switch", cause: "switch", reset: "" });
 });

@@ -3,6 +3,35 @@
 All notable changes to the `toolchain` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.5.8] - 2026-12-08
+
+### Fixed
+
+- `/toolchain:check` accepts the `py` alias for `python` like `/toolchain:lint`. Lint and setup no longer depend on a `$REPO_ROOT` shell variable carrying over between Bash calls. The resolution ladder now documents the `lint-cmd` key.
+
+## [3.5.7] - 2026-12-06
+
+### Changed
+
+- Shared `ratchet.py` now syncs from repo-root canonical `lib/ratchet.py`; no behavioral change to this plugin.
+
+## [3.5.6] - 2026-12-03
+
+### Changed
+
+- The result gate is two Stop rows, one per `turn_end_result_gate` mode. `enforce` still runs before the turn ends and blocks once on a recorded `FAIL`. `advisory`, the default, now runs in the background (`async: true`): the turn end does not wait for its git work, and its warning reaches Claude on the next turn instead of showing to you. Under `advisory` or `off` the turn-end wait pays only the `enforce` row's `node` start, which reads the option and exits ([#20550](https://github.com/melodic-software/claude-code-plugins/issues/20550)).
+- Under `advisory`, the turn-end warning for a tree with no recorded result states the fact and no longer tells Claude to run `/toolchain:check`; under `enforce`, where you see it, it still names that next step. The synchronous row's status line reads "Running the turn-end result gate...", true in every mode.
+
+### Fixed
+
+- A recorded `FAIL` that `advisory` already reported in a session now still blocks once after the mode is switched to `enforce`: the per-session dedupe key includes the mode.
+
+## [3.5.5] - 2026-12-03
+
+### Changed
+
+- The turn-end result gate (`hooks/result-gate.mjs`) runs its clean check and its changed-path listing side by side, not one after the other. On a changed tree the hook finishes about a third faster, and it reports the same tree id.
+
 ## [3.5.4] - 2026-12-03
 
 ### Fixed

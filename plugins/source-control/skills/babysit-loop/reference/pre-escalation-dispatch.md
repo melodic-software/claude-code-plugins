@@ -44,15 +44,8 @@ Follow it; this file adds only the widening-specific bounds below. Any finding t
 cannot verify to that standard means **no resolution**: leave the thread unresolved, do not merge,
 and escalate with the unverifiable finding named.
 
-**Which guarded form the resolve takes stays this widening's call.** That file's severity bound is a
-bound of `--independent-resolver`: the mode refuses a security/P1 thread
-(`skipped-severity-marked`), which is terminal on the babysit-prs orchestrator route because the
-mode is its only form. It is not terminal here: the security/P1 exception this widening carries
-(`babysit-prs/reference/safety.md`, "Security/P1 escalation") is the one path permitted to attempt
-such a thread, through the autopilot-tier guarded form named there, and inheriting the mode's
-bound would delete the exception rather than guard it. The exception still changes only *who* may
-attempt the resolution, never what the wrappers permit, and it still escalates whenever the
-resolution is unverified or the resolver is uncertain.
+**A security/P1 thread escalates here too.** This dispatch never attempts one, whatever guarded
+form it uses (`babysit-prs/reference/safety.md`, "Security/P1 escalation has no exception").
 
 ## Four blocker classes this dispatch never touches
 

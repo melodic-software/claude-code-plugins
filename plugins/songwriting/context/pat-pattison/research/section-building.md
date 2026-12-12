@@ -14,8 +14,10 @@
 - [How the chapter closes](#how-the-chapter-closes)
 
 Pat Pattison, *Essential Guide to Lyric Form and Structure* (1991), Chapter 5,
-the "BUILDING SECTIONS" half of the chapter. Everything below is Pat's printed
-text and his figures, transcribed.
+the "BUILDING SECTIONS" half of the chapter. Pat's printed text and his figures
+appear only inside quotation marks, blockquotes, and fenced blocks, transcribed
+as printed apart from bracketed figure references and notes. Every other
+sentence is this plugin's framing and must never be quoted as Pat's.
 
 ## Core idea
 
@@ -153,9 +155,11 @@ deserts the Milky Way". Both figures have been rendered and read at zoom 4.
 That is Pat's own inconsistency between his two scans, and both are correct as
 printed. Do not normalize either one to match the other. -->
 
-Pat then asks whether #1A could be a Bridge and answers no. The quote and
-EXERCISE 29 are preserved once, in [bridge](bridge.md). Figure `image_rsrc32R`
-is the Song System he means, with #1A moved to the bridge slot:
+Pat then asks whether #1A could be a Bridge and answers "Maybe, but be
+careful": after this Song System it would sound like a verse for its first
+three phrases. The quote is in [bridge](bridge.md) and EXERCISE 29 in
+[exercises](exercises.md). Figure `image_rsrc32R` is the Song System he means,
+with #1A moved to the bridge slot:
 
 ```text
 Song System   Melt me down like butterscotch          VERSE

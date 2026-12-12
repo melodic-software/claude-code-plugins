@@ -21,7 +21,7 @@ take the whole queue.
 ## Decision
 
 1. **Own-agent identities are configured.** `own-agents.identities` in
-   [`admission-rules.json`](../../.github/actions/resolve-config/admission-rules.json) lists them,
+   [`admission-rules.json`](../../.github/scripts/lib/admission-rules.json) lists them,
    `lanes-app` standing for the lanes App whatever its id. The default is the lanes App alone.
    github-actions[bot] is not listed: any workflow running on `GITHUB_TOKEN` acts as it, so a
    workflow that copies a public comment or issue text into a filing would put outside text into a

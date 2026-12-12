@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "47 blob tiles, Godot terrain mode Match Corners and Sides",
+      "why": "blob-47"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "A2-style quarter-tile source block",
+      "why": "quarter-tile"
+    }
+  ]
+}

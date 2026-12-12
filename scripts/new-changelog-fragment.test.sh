@@ -347,6 +347,14 @@ if [[ $? -eq 2 && "$out" == *"usage:"* ]]; then
 else
   fail "expected usage and exit 2 for a bare -C, got: $out"
 fi
+for flag in --help -h; do
+  out="$(cd "$elsewhere" && bash "$SCRIPT" "$flag" 2>/dev/null)"
+  if [[ $? -eq 0 && "$out" == usage:* && -z "$(find "$elsewhere" -name '*.md')" ]]; then
+    ok "$flag prints usage to stdout, exits 0 and writes nothing"
+  else
+    fail "expected usage on stdout and exit 0 for $flag, got: $out"
+  fi
+done
 rm -rf "$f/.changes"
 out="$(cd "$f" && bash "$SCRIPT" -C "$elsewhere" alpha patch 2>&1)"
 if [[ $? -eq 2 && "$out" == *"work tree"* && ! -e "$f/.changes" ]]; then

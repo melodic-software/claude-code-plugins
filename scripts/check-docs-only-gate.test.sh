@@ -73,6 +73,7 @@ jobs:
       node_plan: ${{ steps.plan.outputs.node_plan }}
       selection_suites: ${{ steps.suites.outputs.list }}
       selection_shards: ${{ steps.shards.outputs.list }}
+      selection_needs: ${{ steps.shards.outputs.needs }}
       playwright_cache_key: ${{ steps.playwright_key.outputs.key }}
     # A comment INSIDE the job body, between two mapping keys.
     steps:

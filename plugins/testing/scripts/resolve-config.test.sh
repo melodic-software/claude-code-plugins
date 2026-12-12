@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/testing/hooks/hooks.json plugins/testing/skills/audit/adapters/*.yaml
+# test-scope: plugins/testing/skills/audit/adapters/*.yaml
 # shellcheck disable=SC2016 # fence lines in fixtures are literal text
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG CLAUDE_PROJECT_DIR

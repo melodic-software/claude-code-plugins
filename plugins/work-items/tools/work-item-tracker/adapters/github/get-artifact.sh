@@ -61,7 +61,7 @@ fi
 handle_view_error() {
   local err="$1"
   if [[ "$err" == *"HTTP 404"* || "$err" == *"Not Found"* ]]; then
-    if gh issue artifact list "$number" -R "$owner/$repo" --json number >/dev/null 2>&1; then
+    if wit_gh_read issue artifact list "$number" -R "$owner/$repo" --json number >/dev/null 2>&1; then
       printf '%s\n' "$err" >&2
       exit "$EX_NOT_FOUND"
     fi
@@ -133,7 +133,7 @@ body_tmp="$(mktemp)"
 err_tmp="$(mktemp)"
 trap 'rm -f "$body_tmp" "$err_tmp"' EXIT
 
-if ! gh issue artifact download "$number" "$art_num" -R "$owner/$repo" --version "$version" --output - \
+if ! wit_gh_read issue artifact download "$number" "$art_num" -R "$owner/$repo" --version "$version" --output - \
   >"$body_tmp" 2>"$err_tmp"; then
   dl_err="$(<"$err_tmp")"
   if wit_gh_is_feature_unavailable "$dl_err" "$owner" "$repo" "$number" 0; then

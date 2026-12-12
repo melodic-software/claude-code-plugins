@@ -46,9 +46,10 @@ action is given.
 
 ## `check` (read-only)
 
-The hook script and the shared library it sources are the single source of truth for what this
-plugin requires and how it degrades: `${CLAUDE_PLUGIN_ROOT}/hooks/desktop-notification.sh` and
-`${CLAUDE_PLUGIN_ROOT}/hooks/hook-utils.sh`.
+The hook script and the shared modules it sources are the single source of truth for what this
+plugin requires and how it degrades: `${CLAUDE_PLUGIN_ROOT}/hooks/desktop-notification.sh`,
+`${CLAUDE_PLUGIN_ROOT}/hooks/hook-json.sh`, `${CLAUDE_PLUGIN_ROOT}/hooks/hook-git.sh`,
+`${CLAUDE_PLUGIN_ROOT}/hooks/hook-stdin.sh`, and `${CLAUDE_PLUGIN_ROOT}/hooks/hook-telemetry.sh`.
 
 **Read it first.** Probe what it actually does, don't recite this file. Then read the pre-computed
 `node`, `jq` and `uname -s` rows, run the remaining probes via Bash, and report a PASS/FAIL/INFO table with
@@ -81,8 +82,11 @@ row launches `node`, and the gate runs only after `hooks/exec-bash.mjs` starts.
    form](https://code.claude.com/docs/en/hooks#exec-form-and-shell-form).
 4. **Per-OS `os_toast` dependency**. Take the current OS family from the pre-computed `uname -s` row
    and probe only that family's requirement (the hook's `case "$(uname -s)"` does exactly this):
-   - **Linux**. `command -v notify-send` (libnotify). FAIL only if the `os_toast` channel is
-     enabled and it is absent; otherwise INFO. Absent → the `os_toast` channel is a
+   - **Linux**. `command -v notify-send` (libnotify). Under WSL (`WSL_DISTRO_NAME` set), when
+     `notify-send` is absent the hook raises a Windows toast through `powershell.exe` instead, so
+     also probe `command -v powershell.exe`: present is INFO naming that route (the toast shows
+     under Windows PowerShell's name). Otherwise FAIL only if the `os_toast` channel is enabled and
+     `notify-send` is absent; else INFO. Absent with no WSL fallback → the `os_toast` channel is a
      documented silent no-op; remediation is the missing-`notify-send` entry under `apply`.
      The terminal channels are unaffected.
    - **macOS (Darwin)**. INFO: `osascript` is built-in, no dependency. Note the first toast

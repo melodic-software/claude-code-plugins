@@ -53,11 +53,15 @@ test('a diffBase that is not a ref is refused', async () => {
   assert.equal(calls.length, 0)
 })
 
-test('the extractor runs as routed', async () => {
-  const roles = { retrieval: { single: { model: 'haiku', effort: 'medium' }, fanout: { model: 'sonnet', effort: 'low' } } }
+test('the extractor runs as routed and rejects haiku fail-closed', async () => {
+  const roles = { retrieval: { single: { model: 'opus', effort: 'medium' }, fanout: { model: 'sonnet', effort: 'low' } } }
   const { calls } = await run({ ...BUNDLED, diffBase: 'origin/main', slices: ['a.md'], roles })
-  assert.equal(extract(calls).opts.model, 'haiku')
+  assert.equal(extract(calls).opts.model, 'opus')
   assert.equal(extract(calls).opts.effort, 'medium')
+  const banned = { retrieval: { single: { model: 'haiku', effort: 'medium' } } }
+  const { calls: bannedCalls, logs } = await run({ ...BUNDLED, diffBase: 'origin/main', slices: ['a.md'], roles: banned })
+  assert.equal(extract(bannedCalls).opts.model, 'sonnet')
+  assert.ok(logs.some(l => l.includes('roles.retrieval.single')))
 })
 
 test('the single judge may inherit: an inherit single variant omits model', async () => {
@@ -105,7 +109,7 @@ test('every call names a plugin agent whose tools exclude Agent and Skill', asyn
   }
 })
 
-const NON_FRONTIER = ['opus', 'sonnet', 'haiku']
+const NON_FRONTIER = ['opus', 'sonnet']
 test('every fan-out (Review stage) agent pins a non-frontier model, or its call passes one', async () => {
   const roles = { retrieval: { single: { model: 'sonnet', effort: 'low' } } }
   const { calls } = await run({ ...BUNDLED, diffBase: 'origin/main', slices: ['a.md', 'b.md'], roles })
@@ -594,7 +598,7 @@ test('inherit under an unknown or frontier session is left out of model diversit
   assert.equal(result.diversity, 'lens', 'inherit plus one explicit fan-out model, session unknown, is fewer than two')
 })
 
-test('fan-out models keep first-seen order over orchestrator, worker, verifier, retrieval', async () => {
+test('fan-out models keep first-seen order over orchestrator, worker, verifier, retrieval and drop haiku', async () => {
   const roles = routed(
     { model: 'sonnet', effort: 'high' },
     { model: 'opus', effort: 'high' },
@@ -602,8 +606,8 @@ test('fan-out models keep first-seen order over orchestrator, worker, verifier, 
     { model: 'haiku', effort: 'low' },
   )
   const { result, calls } = await run({ ...BUNDLED, diffBase: 'abc', roles, diversity: 'model' })
-  assert.deepEqual(result.fanoutModels, ['sonnet', 'opus', 'haiku'])
-  assert.deepEqual(review(calls).map(c => c.opts.model), ['sonnet', 'opus', 'haiku'])
+  assert.deepEqual(result.fanoutModels, ['sonnet', 'opus'])
+  assert.deepEqual(review(calls).map(c => c.opts.model), ['sonnet', 'opus'])
 })
 
 test('model leaves run at high effort when the verifier fan-out variant has none', async () => {

@@ -1,6 +1,6 @@
 # Storage Schema
 
-All course data lives at `<work-root>/courses/<platform>/<slug>/`, with `<work-root>` resolved as SKILL.md's "Emit checklist" says. That directory is the `--course-dir` every extraction script takes.
+All course data lives at `<work-root>/courses/<platform>/<slug>/`, with `<work-root>` resolved as SKILL.md's "Work root" says. That directory is the `--course-dir` every extraction script takes.
 
 ## Platform naming
 
@@ -12,7 +12,7 @@ Derive slug from course title: lowercase, kebab-case, max 40 chars, include inst
 
 ## Directory structure
 
-```
+```text
 courses/<platform>/<slug>/
   course.json                    # Course metadata + extraction progress
   modules/

@@ -3,6 +3,24 @@
 All notable changes to the `formal-verification` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.4.8] - 2026-12-08
+
+### Fixed
+
+- The create reference now says the bare `/formal-verification:specify` form runs through tool selection and writes nothing, matching the proposal's Tool field.
+
+## [0.4.7] - 2026-12-06
+
+### Changed
+
+- The rendered-view branding option now reads "Page branding (JSON)" in /config, short enough to show in full.
+
+## [0.4.6] - 2026-12-05
+
+### Fixed
+
+- A rendered-view branding override that raises contrast, such as a light `bg` or `panel` of `#FFFFFF`, is no longer reverted to the shipped value. Each pair's contrast floor is now its WCAG minimum or the shipped pair's own ratio, whichever is lower, so shipped light `muted` (below 4.5:1) no longer blocks a brighter surface.
+
 ## [0.4.5] - 2026-12-02
 
 ### Fixed

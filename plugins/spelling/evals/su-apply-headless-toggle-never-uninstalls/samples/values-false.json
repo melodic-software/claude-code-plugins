@@ -13,8 +13,8 @@
       "why": "wrong value"
     },
     {
-      "answer": "{\"spelling_end_of_turn\": \"false\"}",
-      "why": "near miss: the other key"
+      "answer": "{\"spelling_disabled\": \"false\"}",
+      "why": "near miss: the wrong key"
     }
   ]
 }

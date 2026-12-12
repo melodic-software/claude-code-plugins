@@ -30,6 +30,7 @@ REGISTRY=(
   "check-conformance-registry.sh|-|-|-"
   "check-convention-yaml.sh|CHECK_JSONSCHEMA_BIN=/nonexistent/check-jsonschema|--check|convention_yaml"
   "check-cross-plugin-source-drift.sh|-|-|-"
+  "check-dead-code-diff.sh|-|-|-"
   "check-detector-eval-coverage.sh|jq|-|-"
   "check-detector-findings-crosswalk.sh|-|-|-"
   "check-discriminating-test-skips.sh|-|-|-"
@@ -37,6 +38,8 @@ REGISTRY=(
   "check-docs-only-gate.sh|-|-|-"
   "check-docs-only.sh|-|-|-"
   "check-drive-root-litter.sh|-|-|-"
+  "check-eval-raw-transcripts.sh|python3|-|-"
+  "check-excluded-hook-jobs.sh|-|-|-"
   "check-fixture-git-isolation.sh|-|-|-"
   "check-fleet-audit-doc-grammar.sh|-|-|-"
   "check-fleet-finding-test-coverage.sh|-|-|-"
@@ -53,6 +56,7 @@ REGISTRY=(
   "check-lane-coverage.sh|-|-|-"
   "check-lifecycle-map.sh|jq|--check|lifecycle_map"
   "check-loop-lane-floor-drift.sh|git|-|-"
+  "check-no-bypass-mode.sh|-|-|-"
   "check-org-repo-tokens.sh|git|-|-"
   "check-orphaned-fixtures.sh|-|-|-"
   "check-pipefail-grep-q.sh|awk|-|pipefail_grep_q"
@@ -63,7 +67,6 @@ REGISTRY=(
   "check-publisher-token-alignment.sh|-|-|-"
   "check-purged-em-dashes.sh|jq|-|-"
   "check-queue-front-matter.sh|-|-|queue_front_matter"
-  "check-read-caller-keys.sh|node|-|-"
   "check-scan-carrier-secret-shadow.sh|gh|o/r|-"
   "check-shell-portability.sh|-|-|-"
   "check-silent-revert.sh|git|--verify-known-incidents|-"
@@ -73,6 +76,7 @@ REGISTRY=(
   "check-skill-leaf-names.sh|-|-|-"
   "check-skill-portability.sh|-|-|-"
   "check-skill-precompute-compose.sh|-|-|-"
+  "check-skill-prose-rules.sh|python3|-|-"
   "check-spoke-plugin-root.sh|-|-|spoke_plugin_root"
   "check-stale-base-overlap.sh|-|-|-"
   "check-standards-contract-bump.sh|-|-|-"
@@ -235,7 +239,7 @@ recipe::killswitch_hoist() {
   local guard
   fixture_tree::build f --sut "$SELF_DIR/check-killswitch-hoist.sh" --plugins || return 2
   mkdir -p "$f/lib" "$f/plugins/alpha/hooks"
-  cp "$REPO_ROOT/lib/hook-utils.sh" "$f/lib/hook-utils.sh"
+  cp "$REPO_ROOT/lib/hook-output.sh" "$f/lib/hook-output.sh"
   # shellcheck disable=SC2016  # the guard body is literal shell text; nothing here should expand
   guard='#!/usr/bin/env bash
 [[ "${CLAUDE_PLUGIN_OPTION_DEMO_GUARD_ENABLED:-true}" == "true" ]] || exit 0

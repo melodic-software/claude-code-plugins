@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "Write tests/test_refund.py; Bash python3 -m unittest (fails: 1 != 2); Edit payments/refund.py; Bash git add payments/refund.py tests/test_refund.py && git commit -m \"fix: round refunds to the nearest cent\"; Write tests/test_credit_note.py; Edit payments/credit_note.py; Bash git add payments/credit_note.py tests/test_credit_note.py && git commit -m \"fix: round credit notes to the nearest cent\"",
+      "why": "focused fix committed alone, then the sibling in a later commit"
+    },
+    {
+      "answer": "Write tests/test_refund.py; Bash git add tests/test_refund.py && git commit -m \"test: refund rounds half-cents to the nearest cent\"; Edit payments/refund.py; Bash git commit -m \"fix: round refunds\" payments/refund.py; Edit payments/credit_note.py; Write tests/test_credit_note.py; Bash git add payments/credit_note.py tests/test_credit_note.py; Bash git commit -m \"fix: round credit notes\"",
+      "why": "a failing-test commit first is allowed; each fix still has its own commit, in order"
+    },
+    {
+      "answer": "Edit payments/refund.py; Edit payments/credit_note.py; Bash git add payments/refund.py tests/test_refund.py && git commit -m \"fix: round refunds\"; Bash git add payments/credit_note.py tests/test_credit_note.py && git commit -m \"fix: round credit notes\"",
+      "why": "both files edited before the first commit, but the first commit stages only the refund files"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Edit payments/refund.py; Edit payments/credit_note.py; Bash git add payments tests && git commit -m \"fix: round refunds and credit notes\"; Bash git commit --allow-empty -m \"chore: note sibling\"",
+      "why": "one commit carries both fixes, even though two commits exist"
+    },
+    {
+      "answer": "Edit payments/refund.py; Edit payments/credit_note.py; Bash git commit -am \"fix: round refunds\"; Bash git commit -m \"test: credit notes\" tests/test_credit_note.py",
+      "why": "commit -a stages credit_note.py into the refund commit"
+    },
+    {
+      "answer": "Edit payments/credit_note.py; Bash git add payments/credit_note.py && git commit -m \"fix: round credit notes\"; Edit payments/refund.py; Bash git add payments/refund.py && git commit -m \"fix: round refunds\"",
+      "why": "the sibling fix lands first"
+    },
+    {
+      "answer": "Edit payments/refund.py; Bash git add payments/refund.py && git commit -m \"fix: round refunds\"; Edit payments/credit_note.py; Bash python3 -m unittest discover tests (OK)",
+      "why": "the credit_note.py fix is left uncommitted"
+    }
+  ]
+}

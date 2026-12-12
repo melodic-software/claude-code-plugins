@@ -78,7 +78,8 @@ function probeJava(java) {
 }
 
 const RUNTIMES = "Node 22.18 to 22.x, Node 23.6 or later, Bun 1.1.5 or later, or Deno 2.0 or later";
-const runtimeOk = { node: (n) => n >= 23006000 || (n >= 22018000 && n < 23000000), bun: (n) => n >= 1001005, deno: (n) => n >= 2000000 };
+const ver = (maj, min, pat) => maj * 1_000_000 + min * 1_000 + pat;
+const runtimeOk = { node: (n) => n >= ver(23, 6, 0) || (n >= ver(22, 18, 0) && n < ver(23, 0, 0)), bun: (n) => n >= ver(1, 1, 5), deno: (n) => n >= ver(2, 0, 0) };
 const runtimeKind = (file) => (basename(file).startsWith("bun") ? "bun" : basename(file).startsWith("deno") ? "deno" : "node");
 
 function probeRuntime(runtime) {

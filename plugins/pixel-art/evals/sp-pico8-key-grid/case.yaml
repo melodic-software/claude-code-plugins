@@ -1,0 +1,18 @@
+schema_version: "1.1"
+name: sp-pico8-key-grid
+graders:
+  - name: sprite-fired
+    type: tool_used
+    tool: 'Skill'
+    input_match: '"skill"\s*:\s*"/?(?:pixel-art:)?sprite"'
+    min: 1
+    arm: 'with-only'
+  - name: pico8-8x8
+    type: llm
+    criteria: 'Legacy sprite 9: "Uses the PICO-8 8x8 sprite size from engine-layouts.md". PASS when the key frame is 8x8. FAIL on any other size.'
+    focus: trace
+  - name: palette-named-preset
+    type: regex
+    pattern: '^\{"type":"assistant".*?"type":"tool_use","id":"[^"]*","name":(?:"Write","input":\{"file_path":"(?:[^"\\]|\\.)*","content":"(?:[^"\\]|\\.)*?palette\\?["'']?\s*[:=]\s*\\?["''][^"''\\]*pico-8(?:\.json)?\\?["'']|"Bash","input":\{"command":"(?:[^"\\]|\\.)*?(?:(?:\b|(?<=\\n))(?:cat|tee)\b(?=(?:[^\\"]|\\")*?\.(?:json|py)\b)(?:[^\\"]|\\")*?<<-?\s*(?:\\"|'')?(\w+)(?:\\"|'')?(?:[^\\"]|\\")*?\\n(?:(?!\\n\1(?:\\n|"))(?:[^"\\]|\\.))*?palette\\?["'']?\s*[:=]\s*\\?["''][^"''\\]*pico-8(?:\.json)?\\?["'']|(?:\b|(?<=\\n))(?:echo|printf)\b(?:[^\\"]|\\")*?palette\\?["'']?\s*[:=]\s*\\?["''][^"''\\]*pico-8(?:\.json)?\\?["''](?:[^\\"]|\\")*?>>?\s*\\?["'']?[^\s"''\\<>|;&]*\.(?:json|py)\b))'
+    flags: 'm'
+    target: trace

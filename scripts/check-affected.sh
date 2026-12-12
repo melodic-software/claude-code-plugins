@@ -608,6 +608,12 @@ if [[ -f "$tools/$rv" ]]; then
 else
   skip reference-verify "no $rv in this repository"
 fi
+rg=plugins/instruction-placement/scripts/check-rule-globs.sh
+if [[ -f "$tools/$rg" ]]; then
+  run_check rule-globs "bash $rg --base $base" bash "$tools/$rg" --base "$base"
+else
+  skip rule-globs "no $rg in this repository"
+fi
 lf=plugins/bash-format/git-hooks/lint-full.sh
 if [[ -f "$tools/$lf" ]]; then
   run_check lint-full "sh $lf --base $base" sh "$tools/$lf" --base "$base"
@@ -661,7 +667,7 @@ elif ! command -v claude >/dev/null 2>&1; then
   skip validate-plugins "claude CLI not installed"
 else
   contracts_skip=
-  if ((foreign && ! snapshot)) && grep -qxE 'scripts/validate-plugin-contracts\.(mjs|test\.sh)' <<<"$all_raw"; then
+  if ((foreign && ! snapshot)) && grep -qxE 'scripts/(validate-plugin-contracts\.(mjs|test\.sh)|sync-shared-plugin-options\.mjs)' <<<"$all_raw"; then
     contracts_skip="the branch changes the validator; CI runs the branch's copy"
   fi
   run_check validate-plugins "scripts/validate-plugins.sh --only \"${plugins[*]}\"" \

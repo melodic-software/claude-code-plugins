@@ -267,6 +267,13 @@ test("main exits 0 with the record on PASS, 1 without it on LOSS, and 2 on bad i
     const lossOut = join(DIR, "loss.md");
     assert.equal(main(args(writeArm("b2", arm({ g1: 3 })), writeArm("a2", arm({ g1: 0 })), lossOut)), 1);
     assert.ok(!readFileSync(lossOut, "utf8").includes("eval-pair"));
+    const advisoryOut = join(DIR, "advisory-loss.md");
+    const warnings = [];
+    console.log = (line) => warnings.push(line);
+    assert.equal(main([...args(writeArm("b3", arm({ g1: 3 })), writeArm("a3", arm({ g1: 0 })), advisoryOut), "--advisory"]), 0);
+    assert.ok(!readFileSync(advisoryOut, "utf8").includes("eval-pair"));
+    assert.ok(warnings.some((line) => line.startsWith("::warning title=Compare Verdict (advisory)::")), warnings.join("\n"));
+    console.log = () => {};
     assert.equal(main(["--before", DIR]), 2);
     assert.equal(main(args(join(DIR, "missing"), join(DIR, "missing"), join(DIR, "x.md"))), 2);
   } finally {

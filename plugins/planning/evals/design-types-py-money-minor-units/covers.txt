@@ -1,0 +1,3 @@
+skills/design/SKILL.md#Action Router
+skills/design/SKILL.md#Phase 3: Type Modeling
+skills/design/reference/type-discipline.md

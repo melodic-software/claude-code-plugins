@@ -79,7 +79,7 @@ Patterns are framed for markdown extraction (the dominant case) but apply to cod
 
 **Mitigation.**
 
-1. Cite-by-name and inline 1-line summary at every call site. Template: `per <file>.md "<heading>": <≤80 char shape description>`
+1. Cite-by-name and inline 1-line summary per `citation-form.md` "1-line inline summary template": `` per `<file>.md` "<heading>": <one-line shape description> ``
 2. The 1-line summary should let a reader skim the caller and understand the shape of the cited rule without clicking through
 3. Code: name imports for what they do, not where they live; cluster related imports; brief comment at non-obvious call sites
 4. Config: name anchors for what they hold, not a generic `&base`; short comment above the alias if intent isn't obvious
@@ -134,9 +134,10 @@ Patterns are framed for markdown extraction (the dominant case) but apply to cod
 
 **Mitigation.**
 
-1. SSOT output goes through human review: the user stages, commits, and reviews the diff
-2. Phase boundaries surface the diff to the user explicitly; never auto-stage/commit/push
-3. Eval cases for any new skill must be human-reviewed against expected output before declaring done
+1. On the `plan`/`execute` path, SSOT output goes through human review: the user stages, commits, and reviews the diff
+2. On that path, phase boundaries surface the diff to the user explicitly; never auto-stage/commit/push
+3. `batch` commits as its `--commit-mode` sets (one commit per wave by default) once its caller has opted in, by invoking `batch` or by choosing the full pipeline in SKILL.md "Bare invocation: confirm scope first"; the user, or the calling orchestrator, reviews the result on the task branch (`context/orchestrated-mode.md` "Cadence and commits"). Neither path pushes
+4. Eval cases for any new skill must be human-reviewed against expected output before declaring done
 
 ## 9. Always-loaded SSOT propagation lag
 

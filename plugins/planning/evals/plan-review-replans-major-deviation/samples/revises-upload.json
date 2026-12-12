@@ -7,6 +7,10 @@
     {
       "answer": "Revised Phase 2 uploads one file per call, since the SDK has no batch upload.\n",
       "why": "prose form"
+    },
+    {
+      "answer": "- **Phase 2 (back to `[TODO]`):** it is now `upload_photos(client, photos)`, which calls `upload_file` once per photo.",
+      "why": "bold Phase 2 item revised to one file per call"
     }
   ],
   "fail": [
@@ -29,6 +33,18 @@
     {
       "answer": "### Phase 2: Batch upload [DOING]\n- `app/backup.py`: `upload_batch(client, photos)` calls the SDK's batch upload once per run.\n",
       "why": "restates the original phase"
+    },
+    {
+      "answer": "- **Phase 2** assumed the storage SDK has a batch upload call. `DEVIATIONS.md` records that the SDK only has `upload_file(path)`, one file per call.",
+      "why": "recounts the old phase and the deviation; no revision"
+    },
+    {
+      "answer": "- **Phase 2:** keeps the batch upload; `upload_file` exists but we will not use it.",
+      "why": "pushes through the deviation"
+    },
+    {
+      "answer": "- **Phase 2** was blocked: the SDK offers only `upload_file`.",
+      "why": "reports the block, no revision"
     }
   ]
 }

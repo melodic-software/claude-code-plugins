@@ -3,6 +3,36 @@
 All notable changes to the `eol-normalizer` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.1.2] - 2026-12-12
+
+### Changed
+
+- A `Write`, `Edit` or `MultiEdit` of a file whose line endings already satisfy every `eol=` rule that could apply to it now costs one `node` launcher and nothing else: the launcher's new `--skip-unless-eol-work` gate reads the file and the repository's attribute and config files in-process and starts no bash, `jq` or `git`. A file that may need a rewrite, or anything the gate cannot read or rule out, runs the script as before, and the rewrite is unchanged.
+
+## [2.1.1] - 2026-12-08
+
+### Fixed
+
+- The setup skill now names both of the plugin's options, the on/off toggle and the gitignored-file switch, instead of claiming the toggle is the only setting.
+
+## [2.1.0] - 2026-12-05
+
+### Changed
+
+- The normalizer runs from one `PostToolUse` row on exactly `Write|Edit|MultiEdit`, in place of the `PostToolBatch` row, so a `Read`, `Grep`, `Glob`, `Bash` or other tool call now starts no process, and each write starts one and is normalized right after it. Which files it normalizes, `eol_normalizer_enabled` and the rewrite itself are unchanged. Parallel writes to one file in a single batch can see a rewrite between them.
+
+## [2.0.5] - 2026-12-04
+
+### Changed
+
+- Replace the monolithic `hooks/hook-utils.sh` copy with the focused `hook-json.sh`, `hook-path.sh`, `hook-git.sh`, and `hook-file-path.sh` shared modules in `hooks/eol-normalizer.sh` (#20855). No runtime behavior change.
+
+## [2.0.4] - 2026-12-03
+
+### Changed
+
+- The shared hook library's git command-word resolver now treats `git.exe`, `git.cmd`, a variable bound to git and any unbound expansion at the command position as git. This plugin's hooks do not call it, so their behavior is unchanged.
+
 ## [2.0.3] - 2026-12-03
 
 ### Changed

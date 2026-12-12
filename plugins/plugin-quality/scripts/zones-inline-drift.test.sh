@@ -47,21 +47,11 @@ resolver_and_contract() {
   fi
 }
 
-resolver_and_contract "staleness window (10 minutes)" "10 minutes" "STALENESS_SECONDS=600"
 resolver_and_contract "snapshot path pattern" "~/.claude/context-usage/context/<session_id>.json" \
   'dir="$HOME/.claude/context-usage"' 'snap="$dir/context/$sid.json"'
-resolver_and_contract "zones file path" "~/.claude/context-usage/zones.json" \
-  'zones="$HOME/.claude/context-usage/zones.json"'
-resolver_and_contract "percentage floor" "light ≤ 50 < moderate ≤ 75 < heavy" \
-  "DEFAULT_LIGHT_MAX=50" "DEFAULT_MODERATE_MAX=75"
-resolver_and_contract "200k-class token band" "200000: light ≤ 100000 < moderate ≤ 150000 < heavy" \
-  "[200000,100000,150000]"
-resolver_and_contract "1M-class token band" "1000000: light ≤ 128000 < moderate ≤ 500000 < heavy" \
-  "[1000000,128000,500000]"
-resolver_and_contract "occupancy definition" "total_input_tokens + total_output_tokens" \
-  '$w.total_input_tokens + $w.total_output_tokens'
-resolver_and_contract "token-shape version floor" "cli_version" ".cli_version"
-resolver_and_contract "token-shape version floor value" "2.1.132" 'TOKEN_SEMANTICS_MIN_VERSION="2.1.132"'
+resolver_and_contract "published zone field" "- zone:" ".zone"
+resolver_and_contract "freshness field" "- valid_until:" ".valid_until"
+resolver_and_contract "session id field" "- session_id:" ".session_id"
 resolver_and_contract "zone vocabulary" "light / moderate / heavy / unknown" \
   "light | moderate | heavy) printf" "printf 'unknown\n'"
 

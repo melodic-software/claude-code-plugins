@@ -6,7 +6,7 @@ Observable behavior vs implementation details, the mock/stub taxonomy, hexagonal
 
 All five test double types (dummy, stub, spy, mock, fake) collapse into two categories:
 
-```
+```text
 Test double
 ├── Mock (mock, spy)     → emulate and examine OUTGOING interactions
 └── Stub (stub, dummy, fake) → emulate INCOMING interactions

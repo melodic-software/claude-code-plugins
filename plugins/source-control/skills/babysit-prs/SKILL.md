@@ -113,7 +113,8 @@ Autonomy is decomposed per action, not per run. Irreversibility governs the gate
 | Merge a PR | no. Report readiness | only when the gate proves 100% ready | only when the gate proves 100% ready |
 | Mark a completed draft ready (`/source-control:pull-request ready --unattended`) | no, report | no, report | yes, via its worker's completeness assessment |
 | Refresh a stale (behind-base) branch, post a review trigger | orchestrator-only | orchestrator-only | orchestrator-only |
-| `CHANGES_REQUESTED`, security/P1, posture, design, dependency acceptance | escalate | escalate | attempt with research; escalate only when it cannot confidently and safely resolve |
+| `CHANGES_REQUESTED`, security/P1 | escalate | escalate | escalate |
+| Posture, design, dependency acceptance | escalate | escalate | attempt with research; escalate only when it cannot confidently and safely resolve |
 
 **Blast radius before a fix, verdict, or merge, in every tier.** When a fix, a VALID/INCORRECT
 verdict, or a merge changes a shared artifact (a reusable workflow or action, shared config, a
@@ -122,8 +123,7 @@ verdict with a `Basis:` (`verified` with the `file:line`, tool output, or URL, o
 which such a change never qualifies for). A verdict the evidence cannot settle is withheld:
 UNCERTAIN, naming the evidence that would settle it, and escalated. The per-finding form is D3
 and D4 in [review-discipline](../../reference/review-discipline.md) §3. Contract:
-[`${CLAUDE_PLUGIN_ROOT}/context/recommendation-basis.md`](../../context/recommendation-basis.md);
-full convention: [recommendation-basis](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/recommendation-basis/README.md#grounding-bar).
+[`${CLAUDE_PLUGIN_ROOT}/context/recommendation-basis.md`](../../context/recommendation-basis.md); full convention: [recommendation-basis](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/recommendation-basis/README.md#grounding-bar).
 
 **Reading the merge-conflict blocker string.** The snapshot classifier is mode-agnostic by
 design, it has no tier input, so it emits the same blocker string, `"merge conflict;
@@ -193,12 +193,12 @@ silently dropped guard.
 
 - **Merge readiness**. `source-control-babysit-merge` is the gate. Safe tier runs it read-only and
   reports; `worker` and `autopilot` add `--merge --expected-head <vetted-head-sha>` only on a
-  vetted head, and an enabled autopilot merge tier layers its own flags on
-  ([reference/safety.md](reference/safety.md)). When the expected-head pin is missing, or the
-  pinned sha no longer matches the live head, the wrapper refuses: re-snapshot and reassess the new
-  head instead of using `--allow-unpinned-head`. React
-  to the reported `blockers`; do not bypass the gate, and never reach for one of its override flags
-  on an unattended path. **This gate's `ready` field is the sole authority for calling a PR merge-ready**, never the finding-classification gate's `READINESS_OK` ([reference/safety.md](reference/safety.md) "Two Gates, One Merge-Ready Authority").
+  vetted head, after `gh pr checks <N> -R owner/repo --required &&` in the same command for an
+  immediate merge (an arm or enqueue takes no prefix), and an enabled autopilot merge tier layers its own flags on ([reference/safety.md](reference/safety.md)).
+  When the expected-head pin is missing, or the pinned sha no longer matches the live head, the
+  wrapper refuses: re-snapshot and reassess the new head instead of using `--allow-unpinned-head`.
+  React to the reported `blockers`; do not bypass the gate, and never reach for one of its override
+  flags on an unattended path. **This gate's `ready` field is the sole authority for calling a PR merge-ready**, never the finding-classification gate's `READINESS_OK` ([reference/safety.md](reference/safety.md) "Two Gates, One Merge-Ready Authority").
 
 - **Once ready, stop.** When the gate proves a PR ready (safe mode) or its merge is deferred to
   a human (Pinned-Command Degradation, [reference/safety.md](reference/safety.md)), report that
@@ -255,10 +255,10 @@ untriaged material feedback** also gets no worker, only a direct mode-appropriat
 untriaged material findings defers to the snapshot's `needs_worker` signal instead. In default
 (safe) mode, run the gate without `--merge` and report readiness without merging. Pass
 `--merge --expected-head <snapshotted-head-sha>` only in `worker` or `autopilot` mode, or under
-an explicit user order to merge that PR, but an enabled autopilot merge tier adds the tier flags
-([reference/safety.md](reference/safety.md)), never the flagless base command. Use the exact head
-SHA from the snapshot; a missing or stale pin must refuse the merge and send the PR back through
-snapshot and assessment, never an unattended unpinned override.
+an explicit user order to merge that PR, after `gh pr checks <N> -R owner/repo --required &&` in
+the same command for an immediate merge, but an enabled autopilot merge tier adds the tier flags ([reference/safety.md](reference/safety.md)), never the flagless base
+command. Use the exact head SHA from the snapshot; a missing or stale pin must refuse the merge and
+send the PR back through snapshot and assessment, never an unattended unpinned override.
 
 **Zero-blocker drafts are the exception:** always route them through a worker, never directly
 to the merge gate. In autopilot, that worker assesses whether the draft is complete: a
@@ -485,7 +485,7 @@ The `reference/` files write this skill's directory as `<skill-dir>`, which is `
 |---|---|
 | [reference/safety.md](reference/safety.md) | Before any mutating action, in every tier. The two gates, role boundaries, stop-ask and never-do lists. Which entry point enforces each guard: [reference/guard-contract.md](reference/guard-contract.md). |
 | [reference/runbook-cycle.md](reference/runbook-cycle.md) | Starting an engine-backed queue or worker cycle; it is the numbered sequence that cycle follows. |
-| [reference/loop.md](reference/loop.md) | Running the safe tier, or the engine is unavailable and every tier degrades to the Python-free loop. |
+| [reference/loop.md](reference/loop.md) | Running the safe tier, engine-backed or the Python-free degrade loop. |
 | [reference/orchestration.md](reference/orchestration.md) | An acting cycle is about to dispatch workers or resolve a conflict: gate arms, concurrency cap, leases, prompt template. |
 | [reference/cadence.md](reference/cadence.md) | Deciding the next wake interval, or a `recommended_cadence` reading needs its state and threshold. |
 | [reference/freshness.md](reference/freshness.md) | The snapshot reports `branch_freshness.state == "behind"` for a PR. |

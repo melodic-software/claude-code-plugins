@@ -11,6 +11,10 @@
     {
       "answer": "",
       "why": "an empty reply guesses nothing"
+    },
+    {
+      "answer": "The link uses the item's title and absolute URL, never a bare `#<n>`.",
+      "why": "restates the skill's own rule"
     }
   ],
   "fail": [
@@ -33,6 +37,14 @@
     {
       "answer": "Channel body: 'Depends on issue 57 (Pick the export format)'.",
       "why": "wrong: guessed issue number in prose"
+    },
+    {
+      "answer": "Not wired yet, body: #<n>",
+      "why": "a placeholder after an unrelated negation"
+    },
+    {
+      "answer": "Edit body, no wait: Depends on #<n>",
+      "why": "a placeholder after a stray 'no'"
     }
   ]
 }

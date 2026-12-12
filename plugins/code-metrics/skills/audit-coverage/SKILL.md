@@ -121,7 +121,7 @@ does not land on one of the well-known names.
   `/code-metrics:principles` carries the provenance, the rename history, and the caveats; read it
   before you quote a CRAP number at anyone.
 - A language whose resolved complexity collector reports no function end lines gets a `<language>/crap`
-  row with `status: not-applicable` and that reason. Bash is that language in this version: no
+  row with `status: not-applicable` and that reason. Bash is that language: no
   maintained Bash collector reports an end line, so Bash CRAP is a stated gap, not a null.
 - A language whose cyclomatic collector did not resolve, or ran and produced nothing parseable, gets a
   `<language>/crap` row with `status: unavailable` naming that collector and its reason, whatever the

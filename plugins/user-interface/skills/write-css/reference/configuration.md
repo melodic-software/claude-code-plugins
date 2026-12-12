@@ -17,9 +17,15 @@ memory.
 | `css.layer` | the layer new CSS goes in when the project has no layer system | every layer; userConfig `css_layer` |
 | `css.token_fallback` | what happens when no token matches: `ask`, `propose-token`, `literal` | every layer; userConfig `css_token_fallback` |
 | `css.concentric_radius.max_gap_px` | the widest gap (border width plus padding) at which the `concentric-nested-radius` recipe still derives a nested radius from its parent's | files only; shared with the `shape-and-depth` concern and `scripts/nested-radius.mjs` |
-| `animation.easing.*`, `animation.easing_library.*` | the `out`, `in`, `in_out` and `drawer` curves written when the project has no easing tokens, and the named curve library | files only; shared with `/user-interface:write-animation` |
+| `css.border_px.hairline`, `.standard`, `.strong` | the line widths recipes write: a hairline, a separating border or media outline, an emphasis line such as a tab indicator | files only |
+| `css.focus_ring.width`, `css.focus_ring.offset_px` | the `one-focus-ring-with-focus-visible` ring's width (floored at 2px) and offset | files only |
+| `css.edge_fade.length`, `css.edge_fade.stops_percent` | the fade band in `styles-that-apply-only-when-a-scroller-overflows` | files only |
+| `css.image_outline.opacity` | the opacity of the outline around an image | files only |
+| `animation.easing.*`, `animation.easing_library.*` | the `out`, `in`, `in_out`, `drawer` and `spring_stand_in` curves written when the project has no easing tokens, and the named curve library | files only; shared with `/user-interface:write-animation` |
 | `animation.duration_ms.*`, `animation.stagger_ms.*`, `animation.blur_max_px` | the `press`, `hover`, `small`, `medium`, `large` and `page` role limits and the exit factor the `duration` rule and the motion tokens use, with `large` the ceiling the review script checks; stagger interval and group total; the blur ceiling | files only; shared with `/user-interface:write-animation` |
 | `animation.scale.press` | the scale the `press-feedback` recipe gives a pressed control | files only; shared with `/user-interface:write-animation` |
+| `animation.travel_px.*` | how far a surface travels on hover, entrance or exit in the motion and show-and-hide recipes | files only; shared with `/user-interface:write-animation` |
+| `animation.scale.enter`, `animation.scale.enter_small` | the scale a surface or a small element starts from when it scales in | files only; shared with `/user-interface:write-animation` |
 | `spacing.control_padding` | the block and inline padding of the `label-centered-on-its-letters-with-text-box` recipe's buttons | files only |
 | `touch.both_axes_activation` | whether the `gesture-surface-that-claims-only-its-axis` recipe gives an element that needs both axes `touch-action: none` from the first render (`always-active`) or only once a tap activates it (`tap-to-activate`) | files only; shared with the `touch` concern |
 

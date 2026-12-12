@@ -37,6 +37,7 @@ For each changed upstream file, locate the corresponding distilled file:
 | `references/storage-state.md` | `reference/storage-and-auth.md` |
 | `references/tracing.md` | `reference/tracing-and-video.md` (merged) |
 | `references/video-recording.md` | `reference/tracing-and-video.md` (merged) |
+| `references/pr-attachments.md` | `reference/tracing-and-video.md` ("Capturing for a PR or bug report", merged) |
 | `references/request-mocking.md` | `reference/network-mocking.md` |
 | `references/running-code.md` | `reference/running-code.md` |
 | `references/test-generation.md` | `reference/test-generation.md` |
@@ -58,7 +59,7 @@ For a large or breaking diff (new files, removed sections), read the upstream Gi
 |---|---|
 | Never edit `vendor/` during integration | The baseline is only ever replaced wholesale by `--apply` |
 | Never commit a partial sync | Whole flow is one PR; `--check` default forces review before `--apply` |
-| Upgrade only through a reviewed pull request | The marketplace's daily drift workflow runs `--check` and files an `Upstream drift: playwright/playwright` issue when upstream moves; the issue lane then runs `--apply` and this integration, and the change merges through the pull request's review. The script itself changes nothing without `--apply` |
+| Upgrade only through a reviewed pull request | The marketplace's daily drift workflow runs `--check` and files a `Review upstream drift in playwright/playwright` issue (identified by its `recurring` label and `<!-- upstream-drift: playwright/playwright -->` body marker) when upstream moves; the issue lane then runs `--apply` and this integration, and the change merges through the pull request's review. The script itself changes nothing without `--apply` |
 | Never lose editorial additions | `reference/*.md` is never touched by the script, only by reviewed manual integration |
 | Never mutate global state | The script writes only inside the plugin directory and a temp dir |
 

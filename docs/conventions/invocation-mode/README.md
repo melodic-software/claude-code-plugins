@@ -29,11 +29,11 @@ Moved to [this section](../../contracts/invocation-mode/README.md#router-skill-v
 
 ## Fleet grade, 2026-08-17 (bounded by question)
 
-Moved to [this section](../../contracts/invocation-mode/README.md#fleet-grade-2026-08-17-bounded-by-question).
+Moved to [this section](../../contracts/invocation-mode/README.md#graded-true-skills).
 
 ## Fleet grade, 2026-10-18 (the six ungraded human-only skills, #7974)
 
-Moved to [this section](../../contracts/invocation-mode/README.md#fleet-grade-2026-10-18-the-six-ungraded-human-only-skills-7974).
+Moved to [this section](../../contracts/invocation-mode/README.md#graded-true-skills).
 
 ## Re-grade: disk-hygiene:clean under the 2026-10-18 decision (#9706)
 

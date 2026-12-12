@@ -7,8 +7,16 @@ export LC_ALL=C
 HOOK_DIR="${BASH_SOURCE[0]%/*}"
 [[ "$HOOK_DIR" == "${BASH_SOURCE[0]}" ]] && HOOK_DIR=.
 
-# shellcheck source=hook-utils.sh
-source "$HOOK_DIR/hook-utils.sh"
+# shellcheck source=hook-json.sh
+source "$HOOK_DIR/hook-json.sh"
+# shellcheck source=hook-git.sh
+source "$HOOK_DIR/hook-git.sh"
+# shellcheck source=hook-stdin.sh
+source "$HOOK_DIR/hook-stdin.sh"
+# shellcheck source=hook-output.sh
+source "$HOOK_DIR/hook-output.sh"
+# shellcheck source=hook-telemetry.sh
+source "$HOOK_DIR/hook-telemetry.sh"
 start=${EPOCHREALTIME:-}
 
 hook::buffer_stdin_to INPUT || exit 0

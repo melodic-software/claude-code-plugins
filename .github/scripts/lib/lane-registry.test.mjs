@@ -1,10 +1,8 @@
+// test-scope: .github/workflows/*.yml
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { LANE_RECORDS } from "../pr-merge/clear-escalations.mjs";
-import { REVIEW_LANES } from "../pr-merge/merge-holds.mjs";
-import { LANE_WORKFLOWS } from "./lane-binding.mjs";
 import { callers, jobNames, laneJob, listedJob, REGISTRY, reviewLanes, statusChecks } from "./lane-registry.mjs";
 import { workflowText } from "./workflow-text.mjs";
 
@@ -90,17 +88,7 @@ test("an earlier name is no other job's current name or id", () => {
 test("a workflow names every job that calls a local workflow one of its named jobs calls", () => {
   const localCalls = (jobs) => new Set(Object.values(jobs).flatMap(({ calls }) => (calls?.startsWith("./") ? [calls] : [])));
   const callingWorkflows = Object.entries(REGISTRY.workflows).filter(([, { jobs }]) => localCalls(jobs).size > 0);
-  assert.deepEqual(callingWorkflows.map(([file]) => file), [
-    "pr-rate-merge-risk.yml",
-    "pr-review-main.yml",
-    "pr-unblock-address-feedback.yml",
-    "pr-unblock-fix-ci.yml",
-    "pr-unblock-fix-test-scope.yml",
-    "pr-unblock-resolve-conflicts.yml",
-    "pr-unblock-review-dependency.yml",
-    "pr-unblock-sync-shared-copies.yml",
-    "work-resolve-issue.yml",
-  ]);
+  assert.deepEqual(callingWorkflows.map(([file]) => file), []);
   for (const [file, { jobs }] of callingWorkflows) {
     const wf = parsed(file);
     const called = localCalls(jobs);
@@ -110,15 +98,4 @@ test("a workflow names every job that calls a local workflow one of its named jo
       `${file}: the jobs calling ${[...called].join(", ")} are the registry's`,
     );
   }
-});
-
-test("the review lanes' tables that cannot import the registry agree with it", () => {
-  const lanes = reviewLanes();
-  assert.deepEqual(lanes.map(({ footer }) => footer), ["claude-review", "claude-security-review"]);
-  assert.deepEqual(REVIEW_LANES, lanes.map(({ workflow }) => [workflow, statusChecks(workflow)]));
-  assert.deepEqual(
-    LANE_RECORDS.map(({ file, lane, jobs }) => ({ file, lane, jobs })),
-    lanes.map(({ footer, workflow }) => ({ file: workflow, lane: footer, jobs: statusChecks(workflow) })),
-  );
-  assert.deepEqual(LANE_WORKFLOWS, Object.fromEntries(lanes.map(({ footer, workflow }) => [footer, `.github/workflows/${workflow}`])));
 });

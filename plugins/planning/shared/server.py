@@ -77,6 +77,40 @@ DEFAULTS = "defaults.json"
 IMPORT_DEFAULTS = ("guestPort", "adoptTunnel")
 MIN_OWNER_TOKEN = 16
 WEB = HERE / "web"
+APP_MODULES = (
+    "answers-pane.js",
+    "ask-panel.js",
+    "attachments.js",
+    "cards-composer.js",
+    "chat.js",
+    "compare-view.js",
+    "crypto.js",
+    "dom-utils.js",
+    "events.js",
+    "feedback.js",
+    "focus-view.js",
+    "format-picks.js",
+    "formats.js",
+    "header-rail.js",
+    "host-view.js",
+    "icons.js",
+    "inbox-review.js",
+    "inbox.js",
+    "lightbox.js",
+    "people-card.js",
+    "person-view.js",
+    "proposals-reports.js",
+    "qr.js",
+    "rich-text.js",
+    "settings-popups.js",
+    "speech.js",
+    "state.js",
+    "surfaces.js",
+    "thread-discussion.js",
+    "tour-empty.js",
+    "tree-view.js",
+    "uploads.js",
+)
 STATIC = {
     "/": ("index.html", "text/html"),
     "/core.js": ("core.js", "text/javascript"),
@@ -91,6 +125,7 @@ STATIC = {
         "web-vitals.attribution.iife.js",
         "text/javascript",
     ),
+    **{f"/app/{name}": (f"app/{name}", "text/javascript") for name in APP_MODULES},
 }
 PAGE_CSP = "default-src 'self'; img-src 'self' data:; frame-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
 TOKENS_FILE = HERE.parent / "reference" / "html-tokens.css"
@@ -1432,6 +1467,8 @@ class GuestHandler(BaseHTTPRequestHandler):
                 "%%BRANDING_LOGO%%", self.app.branding()["slot_html"]
             )
             return self.send(200, text.encode("utf-8"), ctype)
+        if name.startswith("app/"):
+            self.unlogged = True
         return self.send(200, f.read_bytes(), ctype)
 
     def asset_cookie(self, pid):

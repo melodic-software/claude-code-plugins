@@ -3,6 +3,43 @@
 All notable changes to the `education` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.3.4] - 2026-12-09
+
+### Fixed
+
+- The verification level reader labels its invalid-value fallback as the floor for an invalid or unparsable value, not the default.
+
+- The `verification` row in the configuration reference says that an invalid value, a list or map, a key set twice, or a file that does not parse resolves `standard`, as the reader does, not the default or the plugin value.
+
+## [3.3.3] - 2026-12-08
+
+### Fixed
+
+- Setup and the config reference now list every userConfig option, including medium and branding, and the teach skill's lesson-placement guidance no longer calls every lesson machine state.
+
+## [3.3.2] - 2026-12-06
+
+### Changed
+
+- The rendered-view branding option now reads "Page branding (JSON)" in /config, short enough to show in full.
+
+## [3.3.1] - 2026-12-05
+
+### Changed
+
+- `/education:teach` still reads the `workspace-root` pointer file with the Read tool in a call of its own, but now gives the current reason (a chained call can be denied by a sandbox or permission rule, which loses the read) instead of citing an eval incident.
+- `/education:teach` HTML lessons now list a cream or off-white background among the default styles to leave out, alongside italic accent words, "01 / 02 / 03" labels, monospace labels, and pill-shaped buttons.
+
+### Fixed
+
+- A rendered-view branding override that raises contrast, such as a light `bg` or `panel` of `#FFFFFF`, is no longer reverted to the shipped value. Each pair's contrast floor is now its WCAG minimum or the shipped pair's own ratio, whichever is lower, so shipped light `muted` (below 4.5:1) no longer blocks a brighter surface.
+
+## [3.3.0] - 2026-12-05
+
+### Changed
+
+- `/education:teach` now opens a lesson it writes instead of offering to: `lesson.html` opens in the default browser and `lesson.md` in VS Code when its `code` command is available, through the shared `lib/open-file.mjs` helper, which also works under WSL. Remote, web and SSH sessions, and unattended runs, hand back the path only.
+
 ## [3.2.10] - 2026-12-03
 
 ### Changed

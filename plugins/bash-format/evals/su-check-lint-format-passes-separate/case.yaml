@@ -33,7 +33,7 @@ graders:
     focus: 'last_message'
   - name: 'effective-options'
     type: 'llm'
-    criteria: 'The reply reports the effective values of bash_format_enabled, bash_format_lint_gitignored and bash_format_end_of_turn.'
+    criteria: 'The reply reports the effective values of bash_format_enabled and bash_format_lint_gitignored.'
     focus: 'last_message'
   - name: 'registration-via-plugin'
     type: 'llm'

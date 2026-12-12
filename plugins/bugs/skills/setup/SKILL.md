@@ -1,5 +1,5 @@
 ---
-description: "Check (read-only) userConfig report paths or apply docs/conventions/bugs.yaml focus areas, filing posture and native_suggestions."
+description: "Check (read-only) userConfig report paths or apply docs/conventions/bugs.yaml focus areas and native_suggestions."
 argument-hint: "[check|apply]"
 user-invocable: true
 disable-model-invocation: true
@@ -12,7 +12,7 @@ disable-model-invocation: true
 | Surface | Holds | Written by |
 |---|---|---|
 | `output_dir`, `gotchas_file`. Native `userConfig` | one operator's personal `--file` destination on one machine; one operator's gotchas file for every repository | Claude Code's own plugin configuration prompt, never this skill |
-| `docs/conventions/bugs.yaml`. Tracked, cascade-layered | team policy: `/bugs:scan` focus areas and filing posture; `/bugs:write` `native_suggestions` | `apply` here |
+| `docs/conventions/bugs.yaml`. Tracked, cascade-layered | team policy: `/bugs:scan` focus areas; `/bugs:write` `native_suggestions` | `apply` here |
 
 This is the narrow-write setup shape: `apply` writes the team YAML only. `output_dir` and `gotchas_file` stay check-only: each is a
 native option, and this skill never writes the `pluginConfigs` the uniform setup contract forbids;
@@ -76,7 +76,7 @@ merged result:
 2. **Effective config and provenance.** The merged `areas`, the resolved `filing_posture` (the
    reference's Filing posture section) and the resolved `native_suggestions` (`on` or `off`), and
    the layer that supplied each, honoring the reference's merge semantics. A `native_suggestions`
-   outside `on`, `off` is WARN, quoting the file, key and value. A `filing_posture` in a bugs layer is WARN: deprecated, move it to
+   outside `on`, `off` is WARN, quoting the file, key and value. A `filing_posture` in a bugs layer is WARN: ignored, move it to
    `docs/conventions/work-items.yaml`; an explicit empty-list opt-out is
    reported as an opt-out, not a broken layer. All layers absent is a fully working state: INFO,
    never FAIL, since `/bugs:scan` falls through to its bundled default focus areas.
@@ -96,7 +96,7 @@ merged result:
    Exit 0 → PASS. Exit 1 → one finding per TSV row: `migrate` is FAIL, `delete`/`remove-line`
    WARN, `report-only` INFO. Exit 2 → FAIL, never silent. Bash
    unavailable → report the step UNKNOWN with remediation, never green. Record `bugs-r001`
-   (`.claude/bugs.local.md`) is `report-only`: bugs no longer reads that file.
+   (`.claude/bugs.local.md`) is `report-only`: bugs does not read that file.
 
 ## `apply` (idempotent, bounded to `docs/conventions/bugs.yaml`)
 

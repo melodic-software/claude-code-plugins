@@ -3,6 +3,65 @@
 All notable changes to the `multi-agent` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [7.1.1] - 2026-12-09
+
+### Fixed
+
+- `route` runs `delegate` calls in the background and waits for the exit notification instead of a foreground call that can time out first.
+
+## [7.1.0] - 2026-12-09
+
+### Removed
+
+- **The route Caller contract.** Its pilot at three skill steps showed no Claude saving, so the `## Caller contract` section of `reference/vendors.md`, the "Caller-contract requests" paragraph of the `route` skill, its clause in `reference/config.md` and the `ro-vendor-caller-auto-delegation-off` eval case are gone. `/multi-agent:route vendors`, auto-delegation and trials are unchanged.
+
+## [7.0.2] - 2026-12-09
+
+### Fixed
+
+- The verification level reader labels its invalid-value fallback as the floor for an invalid or unparsable value, not the default.
+- `parse-board` writes its sidecar with one row per line instead of 2-space pretty JSON, so the board reader takes in a large table in fewer Reads.
+
+- The route skill passes each board's `parsed_file` to `board-reader`, which reads it first instead of guessing a sidecar path.
+
+- `board-reader` sets `page_date` to `null` and never reads a page only to find a date, because `vendor-decide` stamps the date from the fetch manifest.
+- `fetch-boards --models <file>` with `--task-type` builds verdict records in code for each parsed board and records `records_file` and `unmatched` in the manifest, the count `parse-board`'s verdict output now carries of live candidates it could not match plus matched rows whose published error range it could not read; the route skill dispatches a `board-reader` only for a read board whose `unmatched` count is not 0 or that has no `records_file`.
+
+- `vendor-decide` keeps a tie's token figure only when its unit is a plain label and stamps its source with the manifest source id, so page text no longer reaches the Decision.
+
+## [7.0.1] - 2026-12-08
+
+### Fixed
+
+- The registry-audit workflow description and the audit-defaults skill now describe the registry judge as TodoWrite-only, matching its definition, and the judge prompt no longer repeats a JSON-only instruction that its structured-output schema already enforces.
+
+## [7.0.0] - 2026-12-06
+
+### Added
+
+- Deterministic HTML/Markdown leaderboard table parser (`skills/route/scripts/parse-board` and `skills/route/scripts/lib/board-parser.mjs`) with unit tests, run automatically by `fetch-boards` to emit `<page>.parsed.json` structured rows alongside each fetched page.
+
+- `scripts/resolve-roles.sh spec` exports a machine-readable JSON routing contract (`tiers`, `allowed_aliases`, `forbidden_aliases`, `effort_levels`, `frontier`, `fanout`, `rules`, and `roles`) derived from `reference/defaults.yaml`.
+
+### Changed
+
+- `board-reader` now reads the deterministic `.parsed.json` table output first and falls back to LLM parsing of raw page markup only on parse miss or schema changes.
+
+- **Breaking:** `resolve-roles.sh` and `schemas/multi-agent.schema.json` now fail closed on `haiku` (rejecting `haiku` in config layers and exiting 2 on `--session-model haiku` or bundled `haiku` defaults), align the bundled `frontier` default to `best,fable` (`best` primary tier per `docs/contracts/loop-lane/capability-tiers.md` while keeping `fable` guarded), and translate launch-only `best` to `opus` before Agent-tool dispatch.
+- `workflows/drift-audit.js` and `workflows/registry-audit.js` drop `haiku` from `MODELS` and accept `best`.
+
+## [6.0.14] - 2026-12-04
+
+### Changed
+
+- Shortened the `drift-audit` and `registry-audit` workflows' `meta` `description` and `whenToUse` to under 350 characters combined; the argument lists stay in `audit-defaults`' launch calls.
+
+## [6.0.13] - 2026-12-03
+
+### Changed
+
+- `/multi-agent:setup` and `reference/config.md` say the resolver "does not read" a retired team file, instead of "no longer reads". The `WARN team:` messages `setup.sh check` prints are unchanged.
+
 ## [6.0.12] - 2026-12-03
 
 ### Changed

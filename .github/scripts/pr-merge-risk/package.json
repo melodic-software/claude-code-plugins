@@ -1,7 +1,0 @@
-{
-  "name": "pr-merge-risk",
-  "private": true,
-  "scripts": {
-    "test": "node ../../../scripts/node-test.mjs"
-  }
-}

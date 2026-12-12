@@ -130,67 +130,22 @@ _ip_parse_paths_run() {
   ' "$@" 2>/dev/null
 }
 
-# Unparsable rule frontmatter is ignored: the rule loads as if it had no paths.
-# https://code.claude.com/docs/en/memory
-ip_frontmatter_problem() {
+IP_FRONTMATTER_AWK="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/rule-frontmatter.awk"
+
+# rule-frontmatter.awk rows for front matter Claude Code ignores, so the rule loads unscoped
+# (https://code.claude.com/docs/en/memory#rules-frontmatter-reference).
+ip_frontmatter_findings() {
   local file="${1:-}"
   [[ -f "$file" ]] || return 0
-  awk '
-    function bad(reason) { printf "%d\t%s\n", NR, reason; exit }
-    # Net flow-collection nesting of one line: openers minus closers.
-    function nest(s,   t, o, c) {
-      t = s; o = gsub(/[[{]/, "", t)
-      t = s; c = gsub(/[]}]/, "", t)
-      return o - c
-    }
-    NR == 1 && $0 != "---" { exit }
-    NR == 1 { next }
-    $0 == "---" { exit }
-    /^[[:space:]]*$/ || /^[[:space:]]*#/ { next }
-    {
-      if (open != "") {
-        # Inside a quoted or flow value that began on an earlier line.
-        if (open == "F") { depth += nest($0); if (depth <= 0) open = "" }
-        else if (index($0, open) > 0) open = ""
-        next
-      }
-      match($0, /^[[:space:]]*/); ind = RLENGTH
-      if (block >= 0) {
-        if (ind > block) next
-        block = -1
-      }
-      if (substr($0, 1, ind) ~ /\t/) bad("tab in indentation")
-      v = ""
-      if (match($0, /^[[:space:]]*-[[:space:]]+/)) {
-        v = substr($0, RLENGTH + 1)
-        # `- key: value` opens a mapping item; judge only its value.
-        if (match(v, /^[A-Za-z0-9_.-]+:([[:space:]]+|$)/)) v = substr(v, RLENGTH + 1)
-      } else if (match($0, /^[[:space:]]*[A-Za-z0-9_.-]+:([[:space:]]+|$)/)) v = substr($0, RLENGTH + 1)
-      else next
-      sub(/[[:space:]]+$/, "", v)
-      # An anchor or tag may precede the value: `&a |`, `!!str text`.
-      while (match(v, /^[&!][^[:space:]]*[[:space:]]+/)) v = substr(v, RLENGTH + 1)
-      if (v == "" || v ~ /^#/) next
-      c = substr(v, 1, 1)
-      if (c == "|" || c == ">") { block = ind; next }
-      if (c == "\"" || c == "'"'"'") {
-        if (index(substr(v, 2), c) == 0) open = c
-        next
-      }
-      if (c == "[" || c == "{") {
-        depth = nest(v)
-        if (depth > 0) open = "F"
-        next
-      }
-      # Only a plain value takes a trailing comment off here: in a quoted or flow
-      # value a `#` can be text.
-      sub(/[[:space:]]+#.*$/, "", v)
-      if (c == "*") bad("plain value starts with * (a YAML alias); quote the glob")
-      if (c == "@" || c == "`") bad("plain value starts with a reserved indicator " c "; quote it")
-      if (v ~ /: / || v ~ /:$/) bad("plain value contains a colon followed by a space or at its end; quote it")
-    }
-    BEGIN { block = -1; open = ""; depth = 0 }
-  ' "$file" 2>/dev/null
+  [[ -f "$IP_FRONTMATTER_AWK" ]] || {
+    printf 'discover.sh: front matter screen not found at %s\n' "$IP_FRONTMATTER_AWK" >&2
+    return 2
+  }
+  awk -f "$IP_FRONTMATTER_AWK" "$file" 2>/dev/null
+}
+
+ip_frontmatter_problem() {
+  ip_frontmatter_findings "${1:-}" | awk -F'\t' '$2 == "unparsable" { print $1 "\t" $3; exit }'
 }
 
 ip_discover_rules() {

@@ -15,7 +15,7 @@ esac
 BASELINE="${COST_FIGURES_BASELINE:-scripts/cost-figures-baseline.txt}"
 EXEMPT="${COST_FIGURES_EXEMPT:-scripts/cost-figures-exempt.txt}"
 COPIES=scripts/shared-copies.txt
-FIX='FIX: delete the figure and link the page that owns it, https://code.claude.com/docs/en/costs#track-your-costs for usage or https://platform.claude.com/docs/en/about-claude/pricing for rates (.claude/rules/cost-claims.md; a docs/upstream/ record labels a post'"'"'s figure vendor-reported, a skill'"'"'s own measured run cost sits in a section labeled list-price estimate with its date, Claude Code version and recheck trigger)'
+FIX='FIX: delete the figure and link the page that owns it, https://code.claude.com/docs/en/costs#track-your-costs for usage or https://platform.claude.com/docs/en/about-claude/pricing for rates (a docs/upstream/ record labels a post'"'"'s figure vendor-reported, a skill'"'"'s own measured run cost sits in a section labeled list-price estimate with its date, Claude Code version and recheck trigger)'
 # shellcheck source=lib/read-list.sh
 . "$SCRIPT_DIR/lib/read-list.sh" || exit 2
 baseline=() exempt=()
@@ -192,6 +192,6 @@ if ((${#offenders[@]} == 0)); then
 fi
 
 printf '%s\n' "${offenders[@]}" | LC_ALL=C sort -u >&2
-printf 'check-cost-figures: %d finding(s); the rule is in .claude/rules/cost-claims.md.\n' \
+printf 'check-cost-figures: %d finding(s).\n' \
   "${#offenders[@]}" >&2
 exit 1

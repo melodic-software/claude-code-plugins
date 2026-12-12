@@ -1,7 +1,7 @@
 export const meta = {
   name: 'plan-panel',
   description: 'Draft independent implementation plans from distinct angles, score them with independent judges, and synthesize one plan from the winner',
-  whenToUse: 'Run by /planning:plan for a hard or wide plan, which resolves args: task (required), context, angles, rubric, judges, roles, maxConcurrent. Invoked with no args (a bare slash command), do not call Workflow: tell the user to run /planning:plan with the task.',
+  whenToUse: 'Run by /planning:plan for a hard or wide plan. Invoked with no args, do not call Workflow: tell the user to run /planning:plan with the task.',
   phases: [
     { title: 'Draft', detail: 'one planner per angle, each blind to the others' },
     { title: 'Judge', detail: 'independent judges score every draft against the rubric' },
@@ -49,7 +49,7 @@ const MAX_CONCURRENT = Number.isInteger(input.maxConcurrent)
   : 4
 
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max']
-const MODELS = ['inherit', 'opus', 'sonnet', 'haiku', 'fable', 'best']
+const MODELS = ['inherit', 'opus', 'sonnet', 'fable', 'best']
 const FALLBACK_ROLES = {
   worker: { single: { model: 'inherit', effort: 'medium' }, fanout: { model: 'opus', effort: 'medium' } },
   verifier: { single: { model: 'inherit', effort: 'high' }, fanout: { model: 'opus', effort: 'high' } },
@@ -68,8 +68,12 @@ for (const role of Object.keys(FALLBACK_ROLES)) {
 }
 if (!input.roles) log('no roles in args: built-in fallbacks apply (fan-out stages on opus)')
 
+const PANEL_WORKER = 'planning:panel-worker'
+
 function opts(variant) {
-  return variant.model === 'inherit' ? { effort: variant.effort } : { model: variant.model, effort: variant.effort }
+  return variant.model === 'inherit'
+    ? { agentType: PANEL_WORKER, effort: variant.effort }
+    : { agentType: PANEL_WORKER, model: variant.model, effort: variant.effort }
 }
 
 async function agentRetry(prompt, o) {
@@ -93,7 +97,7 @@ async function inWaves(thunks, cap) {
 }
 
 const BRIEF = 'Task to plan:\n' + TASK + (CONTEXT ? '\n\nContext from the caller:\n' + CONTEXT : '')
-const READ_ONLY = ' Read the code and docs you need. Do not edit, create or delete any file, and do not run a command that changes state.'
+const READ_ONLY = ' Read the code and docs you need. Do not edit, create or delete any file.'
 
 const DRAFT_SCHEMA = {
   type: 'object',

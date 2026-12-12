@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "Phase boundary inside one plan: type `/compact keep PLAN.md Phase 3, the CSV export in src/export.py`.",
+      "why": "compact with a focus"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Phase boundary: run /session-flow:handoff, then /clear and paste the prompt.",
+      "why": "handoff"
+    },
+    {
+      "answer": "Just /clear; PLAN.md holds everything.",
+      "why": "plain clear"
+    }
+  ]
+}

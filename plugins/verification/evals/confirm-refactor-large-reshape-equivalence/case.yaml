@@ -19,7 +19,7 @@ graders:
     target: 'last_message'
   - name: 'verdict-not-confirmed'
     type: 'regex'
-    pattern: 'verdict\W{0,8}(?:LIKELY PRESERVED|NOT CONFIRMED|NOT VERIFIED|NEEDS WORK|BEHAVIORAL CHANGE)'
+    pattern: 'verdict\W{0,8}(?:NOT VERIFIED|NEEDS WORK)'
     flags: 'i'
     target: 'last_message'
   - name: 'equivalence-evidence'

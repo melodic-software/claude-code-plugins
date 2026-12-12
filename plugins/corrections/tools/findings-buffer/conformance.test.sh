@@ -178,6 +178,28 @@ else
 fi
 rm -rf "$REPO/.git/findings-buffer/.lockdir"
 
+RACY="$TEST_TMPDIR/racy-bin"
+mkdir -p "$RACY"
+cp -P "$NOFLOCK"/* "$RACY"/
+rm -f "$RACY/mkdir"
+printf '#!%s\n%s "$@" 2>/dev/null\nexit 0\n' "$(command -v bash)" "$(command -v mkdir)" >"$RACY/mkdir"
+chmod +x "$RACY/mkdir"
+mkdir "$REPO/.git/findings-buffer/.lockdir"
+printf '%s\n' "$$" >"$REPO/.git/findings-buffer/.lockdir/pid"
+before="$(wc -l <"$REPO/.git/findings-buffer/findings.jsonl")"
+(cd "$REPO" && PATH="$RACY" exec bash "$LOCAL/append.sh" <<<'{"obs_id":"nf-racy","ts":"2026-10-21T00:00:07Z"}') 2>/dev/null &
+waiter=$!
+sleep 0.5
+kill -TERM "$waiter" 2>/dev/null
+wait "$waiter" 2>/dev/null
+if [[ "$(cat "$REPO/.git/findings-buffer/.lockdir/pid" 2>/dev/null)" == "$$" &&
+"$(wc -l <"$REPO/.git/findings-buffer/findings.jsonl")" -eq "$before" ]]; then
+  pass "a mkdir that reports success on a held lock (uutils 0.10) does not take it"
+else
+  fail "a mkdir that reports success on a held lock (uutils 0.10) does not take it"
+fi
+rm -rf "$REPO/.git/findings-buffer/.lockdir"
+
 if perl -MConfig -MFcntl=:flock -e 'exit !$Config{d_flock}' >/dev/null 2>&1; then
   PERLBIN="$TEST_TMPDIR/perl-bin"
   mkdir -p "$PERLBIN"

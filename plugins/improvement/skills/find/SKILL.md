@@ -31,9 +31,8 @@ Arguments: `$ARGUMENTS`
 
 Answers "what should we improve here, and how do we know?" Review evaluates a diff; planning
 designs chosen work; specialized finders hunt one lens. This skill ranks cross-dimension
-candidates grounded in cited evidence (measurement, not taste). It discovers and deliberates only;
-execution always flows through the normal pipeline (interview → discovery → planning →
-implementation → verification).
+candidates grounded in cited evidence (measurement, not taste). It discovers and deliberates only and
+never executes a pick (Interactive flow step 4 routes it).
 
 ## Prompt interpretation
 
@@ -126,11 +125,12 @@ Two hard rules follow:
 
 ## Evidence sources (tiered, presence-gated)
 
-- **Tier 0. Repo-native, always available.** Deterministic Stage 1 scripts when present
-  (`hotspots.mjs` per `${CLAUDE_PLUGIN_ROOT}/skills/find/context/hotspots.md`, plus `ci-health.mjs`,
-  `disconnected.mjs`, and `dependency-staleness.mjs` under `${CLAUDE_PLUGIN_ROOT}/skills/find/scripts/`
-  when shipped; otherwise `${CLAUDE_PLUGIN_ROOT}/skills/find/context/ci-health.md`,
-  `${CLAUDE_PLUGIN_ROOT}/skills/find/context/disconnected.md`, and manifest staleness inspection),
+- **Tier 0. Repo-native, always available.** Deterministic Stage 1 scripts `hotspots.mjs`,
+  `ci-health.mjs`, `disconnected.mjs` and `dependency-staleness.mjs` under
+  `${CLAUDE_PLUGIN_ROOT}/skills/find/scripts/` (run the first three as
+  `${CLAUDE_PLUGIN_ROOT}/skills/find/context/hotspots.md`,
+  `${CLAUDE_PLUGIN_ROOT}/skills/find/context/ci-health.md` and
+  `${CLAUDE_PLUGIN_ROOT}/skills/find/context/disconnected.md` say),
   test-coverage presence, TODO density, and built-but-unwired capabilities (unused exports/imports,
   write-only stores, off flags hiding built routes; run every time before proposing a net-new
   build). Read each recipe with one Read of the exact path named here; never Glob or Grep the
@@ -173,6 +173,7 @@ empty, or a literal `${user_config.…}` placeholder, means unset:
 | `find_suppress_dismissed` | `${user_config.find_suppress_dismissed}` |
 | `find_dismissal_breaker_percent` | `${user_config.find_dismissal_breaker_percent}` |
 | `find_stage2_lane_cap` | `${user_config.find_stage2_lane_cap}` |
+| `publish_posture` | `${user_config.publish_posture}` |
 | `evidence_sources_file` | `${user_config.evidence_sources_file}` |
 
 **GitHub access-path probe ladder.** For CI and repo-platform data, probe in order: GitHub MCP
@@ -188,8 +189,8 @@ docs delegation boundary, and external-research rules in
 `${CLAUDE_PLUGIN_ROOT}/skills/find/context/delegation-funnel.md` (one Read of that path):
 
 - **Stage 1 (deterministic triage, zero LLM judgment).** Run native Tier 0 Stage 1 probes
-  (`hotspots.mjs` and, when present, `ci-health.mjs`, `disconnected.mjs`,
-  `dependency-staleness.mjs`; else their `context/` recipes) plus presence-gated deterministic
+  (`hotspots.mjs`, `ci-health.mjs`, `disconnected.mjs` and `dependency-staleness.mjs`, the first
+  three run as their `context/` recipes say) plus presence-gated deterministic
   probes from enabled owning plugins (including `/code-metrics:audit-duplication` (if enabled) with
   `--json --keep --all` and `/code-tidying:audit-dead-code` (if enabled)). Ingest
   `candidate-handoff/v1` envelopes directly or via lossless fallback, and record `gap:` lines for
@@ -255,6 +256,11 @@ environment. In unattended mode:
 - **Persisted report.** Write the full ranked list and `gap:` lines under `${CLAUDE_PLUGIN_DATA}`
   keyed per project (shape and keying: `${CLAUDE_PLUGIN_ROOT}/skills/find/context/unattended.md`,
   one Read).
+- **Posture gate first.** Resolve `filing_posture` per
+  `${CLAUDE_PLUGIN_ROOT}/reference/config.md` "Filing posture": the work-items team file, else
+  the default `manual-only`. On `manual-only`, file nothing: the persisted report keeps the
+  candidates that would have been filed, and the run prints `filing skipped: filing_posture is
+  manual-only (<layer>); report-only`. Only `allowed` continues to the filing below.
 - **Presence-gated filing** via `work-items:track` when enabled (absent tracker = report only,
   noted in the report); consultation order in `${CLAUDE_PLUGIN_ROOT}/skills/find/context/ranking.md`:
   - *Dismissed memory* (`find_suppress_dismissed`): suppress previously dismissed candidates during
@@ -310,7 +316,7 @@ mode:
 - **Unattended**: the caller's declaration is the explicit mutation override, the same shape as
   the `audit` verb's autofix override, and it authorizes exactly three more things: the report
   persisted under `${CLAUDE_PLUGIN_DATA}/find/<state-key>/` (with the dismissed-candidate memory
-  beside it), presence-gated work-item filing, and the git-ignored candidate file
+  beside it), work-item filing gated on `filing_posture: allowed` and the tracker's presence, and the git-ignored candidate file
   `architecture:improve` writes under `<memory_dir>/architecture/improve/<branch-slug>/`, with the
   `<memory_dir>/.gitignore` it creates when that file is absent.
 - **Either mode, only when code-metrics is enabled**:

@@ -71,7 +71,23 @@ Structure checks run beside the bare-code check:
                   or possessive, or is followed by `:`, ` is `, ` are `,
                   ` means `, `, a` or a `(a`, `(the` or `("` parenthetical;
                   a use with no such Context definition prints
-                  `undefined=<question line>:<term>`
+                  `undefined=<question line>:<term>`. Another question's
+                  Context defines a term with `<term>: ...`, a line-opening
+                  `<term> means` or `A <term> is`, or mid-line after an
+                  article or possessive: `<term> is a|an|the`,
+                  `<term> (a|an|the` or `<term>, a|an` (not after a
+                  preposition), where the term is one to three lower-case
+                  words with no stop word, no header label word
+                  (`default`, `problem`) and no generic last word (`line`,
+                  `issue`, `step`), or one backticked span
+  why cost        a `Why:` line (a `- Why:` bullet included) under a
+                  `My recommendation:` line, before `Alternatives:`, states
+                  the recommendation's cost with `cost`, `costs`, `costly`,
+                  `price`, `expensive`, `overhead`, `trade-off`, `downside`,
+                  `drawback`, `at the expense of`, `gives up`, `but`,
+                  `though`, `however` or `slower` outside inline code and
+                  parentheses, or a `Costs:` line (older rounds) sits there
+                  too; else it prints `missing=<why line>:why-cost`
   basis and flip  each `My recommendation:` question carries a checkable basis
                   (a file:line, URL, user-stated fact, session tool check with
                   what it showed, or a sourced Context reference — never bare
@@ -105,7 +121,8 @@ A label may follow a marker (any run of characters outside printable ASCII,
 such as an emoji) and sit in bold; round.py show reads labels the same way.
 Each failure prints `missing=<line>:<what>` (`recommendation` or
 `single-recommendation` at the question line, `scope-check` or
-`single-scope-check` at line 1, `flips-if` at the recommendation line), and
+`single-scope-check` at line 1, `flips-if` at the recommendation line,
+`why-cost` at the `Why:` line), and
 the closing line gains ` structure=<n>`, which also counts the `undefined=`,
 `extra=`, `over-cap=`, `emphasis=`, `preview=`, `basis=` and `flips-if=`
 lines.
@@ -121,6 +138,12 @@ never change the exit code:
   flips-if-fact      at each `Flips if:` line, a `- Flips if:` bullet included
   existing-control   at each `My recommendation:` line
   single-pacing      at line 1, with `--pacing single`
+  today-line         at each `My recommendation:` question with a `Context:`
+                     block whose Context holds none of `today`, `currently`,
+                     `at present`, `as it stands`, `right now`, `already`,
+                     `existing`, `exist(s)`, `there is no`, `has no`, `have no`
+                     or `nothing`, other than one asking what a term means or
+                     to agree a term
 TXT
 }
 
@@ -182,8 +205,9 @@ fix_hint() {
     missing:single-recommendation) echo "keep one answer line in the question and drop the rest" ;;
     missing:answer-settles) echo "add the \`Your answer settles:\` line after \`No recommendation:\`" ;;
     missing:flips-if) echo "add a \`Flips if:\` line naming the open fact its Context names" ;;
-    undefined) echo "define the term in that question's own Context, even when another question defines it" ;;
-    extra) echo "move the line out of the header, which holds only the round title, Scope check, Open, Next round, Later and Term lines (under single pacing, one restate line after the title too)" ;;
+    missing:why-cost) echo "say what the recommended answer costs in its \`Why:\` line (question-shape.md \"The shape\")" ;;
+    undefined) echo "define the term in that question's own Context, even when another question defines it; \`check-round-codes.sh --help\`, \"ledger terms\", lists the definition shapes that count" ;;
+    extra) echo "move the line out of the header, which holds only the round title, round 1's Problem line, Scope check, Open, Next round, Later and Term lines (under single pacing, one restate line after the title too)" ;;
     over-cap) echo "move the questions past the cap to the next round and name them on the \`Next round\` line" ;;
     emphasis) echo "keep bold only on the title and answer lines; drop italics and strikethrough" ;;
     preview:later) echo "drop that topic from \`Later:\`: it is another question of this round or open in the ledger" ;;
@@ -471,7 +495,7 @@ out="$(LC_ALL=C awk '
         if (nw >= 1 && nw <= 4 && length(t) >= 3 &&
           t !~ /^[qcfsp][0-9]+$/ && t !~ /^q[0-9]+\.s[0-9]+$/ &&
           t !~ /^(the|a|an|this|that|these|those|your|our|my|today|if|when|after|before|how|what|why|where|who)[ \t]/ &&
-          t !~ /^(gap|note|example|today|upstream|current|problem|context|basis|why|gains|costs|evidence|flips if|origin|source|alternatives|my recommendation|recommendation|withheld|discovery|no recommendation|your answer settles|checked against|departs from|commits you to|scope check|wayfind|open|later|term|summary|result|warning|caveat|tradeoff|trade-off|status|default|option|answer)$/) {
+          !label_word(t)) {
           add_term(t)
         }
       }
@@ -489,9 +513,41 @@ out="$(LC_ALL=C awk '
       t = substr(low, 1, RLENGTH)
       sub(/^(a|an)[ \t]+/, "", t)
       sub(/[ \t]+is[ \t]+$/, "", t)
-      if (length(t) >= 4 && t !~ /^(question|answer|decision|round|change|file|line|user|fact|option|choice|reason|reply|check|test|tool|rule|step|list|group|value|name|item|case|part|way|time|day|run|job|log|gap|bug|fix|issue|retry|store|queue|event|report|sender|receiver|reader|limit|window|error|alert|delay|burst|count|table|header|block|label|field|row|code|term|link|path|url|page|card|lane|mode|plan|spec|brief|task|work|note|doc|draft|scope|goal|bar|set)$/) {
-        add_term(t)
-      }
+      if (length(t) >= 4 && !generic_noun(t)) add_term(t)
+    }
+    extract_midline_terms(low)
+  }
+  function label_word(t) {
+    return t ~ /^(gap|note|example|today|upstream|current|problem|context|basis|why|gains|costs|evidence|flips if|origin|source|alternatives|my recommendation|recommendation|withheld|discovery|no recommendation|your answer settles|checked against|departs from|commits you to|scope check|wayfind|open|later|term|summary|result|warning|caveat|tradeoff|trade-off|status|default|option|answer)$/
+  }
+  function generic_noun(t) {
+    return t ~ /^(question|answer|decision|round|change|file|line|user|fact|option|choice|reason|reply|check|test|tool|rule|step|list|group|value|name|item|case|part|way|time|day|run|job|log|gap|bug|fix|issue|retry|store|queue|event|report|sender|receiver|reader|limit|window|error|alert|delay|burst|count|table|header|block|label|field|row|code|term|link|path|url|page|card|lane|mode|plan|spec|brief|task|work|note|doc|draft|scope|goal|bar|set)$/
+  }
+  # A term a Context line defines mid-line: an article or possessive, one to
+  # three lower-case words (or one backticked span), then ` is a|an|the `,
+  # ` (a|an|the ` or the appositive `, a|an ` (not after a preposition), as
+  # in "a report joins the open cluster (the group of reports ...)". A stop
+  # word, a header label word (`default`, `problem`) or a generic last word
+  # registers nothing, so "the line is a ..." and "for the webhook, a ..."
+  # define no term.
+  function extract_midline_terms(low,    rest, pre, m, t, nw, tw, k, ok) {
+    rest = low
+    while (match(rest, /(^|[^a-z0-9_'\''-])(a|an|the|[a-z0-9_-]+'\''s)[ \t]+(`[^`]+`|[a-z][a-z0-9_-]*( [a-z][a-z0-9_-]*){0,2})([ \t]+is[ \t]+(a|an|the)|[ \t]*\([ \t]*(a|an|the)|,[ \t]+(a|an))[ \t]/)) {
+      pre = substr(rest, 1, RSTART)
+      m = substr(rest, RSTART, RLENGTH)
+      rest = substr(rest, RSTART + RLENGTH)
+      if (m ~ /,[ \t]+(a|an)[ \t]$/ && pre ~ /(^|[^a-z])(for|in|on|at|with|without|after|before|under|from|by|to|during|into|over)[^a-z]*$/) continue
+      sub(/^[^a-z0-9_`]*/, "", m)
+      sub(/^(a|an|the|[a-z0-9_-]+'\''s)[ \t]+/, "", m)
+      sub(/([ \t]+is[ \t]+(a|an|the)|[ \t]*\([ \t]*(a|an|the)|,[ \t]+(a|an))[ \t]$/, "", m)
+      t = m
+      gsub(/`/, "", t)
+      gsub(/^[ \t]+|[ \t]+$/, "", t)
+      nw = split(t, tw, /[ \t]+/)
+      if (nw < 1 || length(t) < 4) continue
+      ok = (m ~ /^`/) || (!generic_noun(stem_word(tw[nw])) && !label_word(tw[nw]))
+      for (k = 1; ok && k <= nw; k++) if (tw[k] in stop) ok = 0
+      if (ok) add_term(t)
     }
   }
   function has_file_line(s) {
@@ -582,6 +638,13 @@ out="$(LC_ALL=C awk '
     if (cr == 1) return 1
     if (has_file_line(s) || has_url(s) || has_user_source(low) || has_tool_check_with_result(low)) return 1
     return 0
+  }
+  # Inline code and parenthesized source labels ("(cost-model.md:4)") are
+  # dropped first, so a cost word there states no cost.
+  function states_cost(low) {
+    gsub(/`[^`]*`/, "", low)
+    gsub(/\([^()]*\)/, "", low)
+    return low ~ /(^|[^a-z])(costs?|costly|costing|price|expensive|overhead|trade-?offs?|downsides?|drawbacks?|at the expense of|gives? up|giving up|but|though|however|slower)([^a-z]|$)/
   }
   function is_uncheckable_flip(body,    s) {
     s = tolower(body)
@@ -706,9 +769,16 @@ out="$(LC_ALL=C awk '
         missing++
         printf "basis=%d:missing\n", rec_line
       }
+      if (why_line && !why_cost) {
+        missing++
+        printf "missing=%d:why-cost\n", why_line
+      }
       if (ctx_open_fact && !has_flips) {
         missing++
         printf "missing=%d:flips-if\n", rec_line
+      }
+      if (has_ctx && !ctx_today && block_title !~ /(^|[^a-z])((do|does) [^?]* mean( [^?]*)?\?|agree (a|the) term)([^a-z]|$)/) {
+        printf "check=%d:today-line\n", block_line
       }
     }
   }
@@ -744,8 +814,13 @@ out="$(LC_ALL=C awk '
       evid_line = 0
       evid_text = ""
       has_flips = 0
+      why_line = 0
+      why_cost = 0
       ctx_has_source = 0
       ctx_open_fact = 0
+      ctx_today = 0
+      has_ctx = 0
+      block_title = tolower($0)
       in_alt = 0
       delete ctx_line_sourced
       delete ctx_paths
@@ -758,7 +833,7 @@ out="$(LC_ALL=C awk '
       if (++n_blocks > 1) printf "check=%d:own-context-terms\n", FNR
     }
     if (block_line) {
-      if ($0 ~ /^[^ -~]*[ \t]*(\*\*|__)?Context(\*\*|__)?:/) in_ctx = 1
+      if ($0 ~ /^[^ -~]*[ \t]*(\*\*|__)?Context(\*\*|__)?:/) { in_ctx = 1; has_ctx = 1 }
       else if (is_answer($0)) in_ctx = 0
       if ($0 ~ /^[^ -~]*[ \t]*(\*\*|__)?Alternatives(\*\*|__)?:|([ \t]|^)Alternatives:/) in_alt = 1
       if (in_ctx) {
@@ -776,6 +851,7 @@ out="$(LC_ALL=C awk '
             ctx_line_sourced[ck + 0] = csrc
           }
           clow = tolower(ctx_body)
+          if (clow ~ /(^|[^a-z])(today|currently|at present|as it stands|right now|already|existing|exists?|there is no|there'\''s no|(has|have) no|nothing)([^a-z]|$)/) ctx_today = 1
           if (clow ~ /(^|[^a-z])(not[ \t]+yet[ \t]+(known|verified|confirmed|measured|checked)|not[ \t]+known[ \t]+whether|unknown[ \t]+whether|unclear[ \t]+whether|unverified[ \t]+whether|uncertain[ \t]+whether|(has|have)[ \t]+not[ \t]+been[ \t]+(verified|confirmed|measured|checked)|do[ \t]+not[ \t]+know[ \t]+whether|don'\''t[ \t]+know[ \t]+whether|none[ \t]+of[ \t]+your[ \t]+answers[ \t]+so[ \t]+far[ \t]+says[ \t]+whether)([^a-z]|$)/) {
             ctx_open_fact = 1
           }
@@ -801,6 +877,13 @@ out="$(LC_ALL=C awk '
         sub(/^[^:]*:/, "", epart)
         evid_text = evid_text " " epart
       }
+      if (rec_line && !in_alt && !why_line && $0 ~ /^([^ -~]*[ \t]*|[ \t]*[-*+][ \t]+)(\*\*|__)?Why(\*\*|__)?:/) {
+        why_line = FNR
+        wbody = tolower($0)
+        sub(/^[^:]*:/, "", wbody)
+        if (states_cost(wbody)) why_cost = 1
+      }
+      if (rec_line && !in_alt && $0 ~ /^([^ -~]*[ \t]*|[ \t]*[-*+][ \t]+)(\*\*|__)?Costs?(\*\*|__)?:[ \t]*[^ \t]/) why_cost = 1
       if ($0 ~ /^([^ -~]*[ \t]*|[ \t]*[-*+][ \t]+)(\*\*|__)?(Flips if|Would change if)(\*\*|__)?:/) {
         has_flips = 1
         if ($0 ~ /^([^ -~]*[ \t]*|[ \t]*[-*+][ \t]+)(\*\*|__)?Flips if(\*\*|__)?:/) printf "check=%d:flips-if-fact\n", FNR

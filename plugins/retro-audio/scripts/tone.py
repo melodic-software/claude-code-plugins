@@ -30,7 +30,7 @@ class Noise:
         self.state = seed or 1
 
     def sample(self):
-        self.state = (1664525 * self.state + 1013904223) & 0xFFFFFFFF
+        self.state = (0x19660D * self.state + 0x3C6EF35F) & 0xFFFFFFFF
         return self.state / 0xFFFFFFFF * 2 - 1
 
 

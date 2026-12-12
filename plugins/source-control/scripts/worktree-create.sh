@@ -235,8 +235,9 @@ cp -al, when package.json declares workspaces, an install lifecycle script or a
 file:/link: dependency, or when the seed install fails.
 Seeds unused for WORKTREE_CREATE_NPM_SEED_DAYS (default 14) are removed; with
 WORKTREE_CREATE_NPM_SEED=0 no seed is used. Waiting for the seed lock and
-installing share one cap, WORKTREE_CREATE_DEPS_CAP_SECONDS (default 45); npm
-output goes to stderr. A missing npm, a failed install or the cap only warns on
+installing share one cap, WORKTREE_CREATE_DEPS_CAP_SECONDS (default 45; the
+WorktreeCreate hook lowers a value above 240 to 240, under its 300 s
+timeout); npm output goes to stderr. A missing npm, a failed install or the cap only warns on
 stderr; the exit code is unchanged.
 
 Git LFS: when a .gitattributes file in the commit being checked out routes

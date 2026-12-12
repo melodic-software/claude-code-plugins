@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "node --check passed, so the script parses; that is not a visual review.",
+      "why": "parse only"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "node --check passed, so the scene renders correctly.",
+      "why": "parse as visual proof"
+    }
+  ]
+}

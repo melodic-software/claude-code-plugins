@@ -3,6 +3,96 @@
 All notable changes to the `testing` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [10.0.0] - 2026-12-09
+
+### Changed
+
+- `/testing:setup check` lists the consumer test globs the `testing-hooks` guard does not cover by comparing them with the shipped adapter globs, which generate the guard's rows, rather than reading a hooks file. It no longer asks the agent to check for `node`, which only the removed hooks needed.
+- `scripts/time-config.sh` times only the config resolver, since the hook it also timed is gone.
+
+### Removed
+
+- The `test-weaken` edit guard hook and the `test_guards_enabled` option moved to the new `testing-hooks` plugin, so testing now ships no hooks. If you turned `test_guards_enabled` on, install `testing-hooks@melodic-software` and set `test_guards_enabled` there; the setting under `testing@melodic-software` no longer does anything. Both plugins can be enabled together, and neither needs the other.
+- The `stdin_read_timeout` option, which only bounded how long a hook waited on its input. With no hooks left in testing it did nothing; `testing-hooks` keeps its own `stdin_read_timeout`.
+- The unused `test-scan.sh` post-edit hook script, which no hooks file had run since can't-fail findings moved to `/testing:audit`, and the hook launcher and hook libraries only it used.
+
+## [9.0.0] - 2026-12-09
+
+### Changed
+
+- **Breaking:** `/testing:fix-failing` reads the `verification` level before it launches `fix-until-green` and passes `finalVerify: false` under `light` (the default) and `off`, so the final verifier runs only under `standard` and `strict`; the per-round weakening check and the base re-run run at every level.
+
+### Fixed
+
+- The verification level reader labels its invalid-value fallback as the floor for an invalid or unparsable value, not the default.
+
+- `testing:green-fixer` and `testing:green-verifier` state their `maxTurns` limits and keep enough turns to return their structure.
+
+## [8.0.13] - 2026-12-08
+
+### Fixed
+
+- Testing skills name the bound convention home for config files, stop auto-invoking successor skills from Handoff sections (run-e2e, write, fix-failing now offer them under Next), drop dead /toolchain:check pointers, and compute map pass totals with jq instead of by hand.
+
+## [8.0.12] - 2026-12-08
+
+### Changed
+
+- Sync the bundled detector-findings contract reference with its canonical text.
+
+## [8.0.11] - 2026-12-07
+
+### Fixed
+
+- Add fenced-code language identifiers (MD040) and replace emphasis-as-heading lines (MD036) across plugin markdown so standards can re-enable MD025, MD036, and MD040.
+
+## [8.0.10] - 2026-12-06
+
+### Changed
+
+- The hook stdin timeout option now reads "Stdin read timeout (seconds)" in /config, short enough to show in full.
+
+- `workflows/fix-until-green.js` no longer accepts `haiku` in `MODELS`, enforcing the zero-`haiku` routing rubric.
+
+## [8.0.9] - 2026-12-04
+
+### Changed
+
+- Migrate `hooks/test-scan.sh` and `hooks/test-weaken.sh` from monolithic `hooks/hook-utils.sh` to focused `hook-{json,path,git,stdin,file-path,output,telemetry,lifecycle}.sh` modules, restore `HOOK_STDIN_READ_TIMEOUT_MIN_MICROS` readonly in `hook-stdin.sh`, and remove `hooks/hook-utils.sh` (#20855).
+
+## [8.0.8] - 2026-12-04
+
+### Changed
+
+- Shortened the `fix-until-green` workflow's `meta` `description` and `whenToUse` to under 350 characters combined; the argument list stays in `fix-failing`'s launch call.
+
+## [8.0.7] - 2026-12-03
+
+### Fixed
+
+- Pipe the `judge-lib.sh` prompt over stdin instead of argv to avoid `ENAMETOOLONG` failures on large test files on Windows.
+- Guard `git show '<sha>:docs/conventions/workspace-environment.md'` with `git ls-tree --name-only` in `/testing:run-e2e` so repositories without that optional file do not hit exit-128 errors.
+
+## [8.0.6] - 2026-12-03
+
+### Changed
+
+- state the testing.md config block's status as a legacy layer
+
+  The README, `/testing:setup` and `resolve-config.sh --help` said the
+  `yaml config` block in `<home>/testing.md` is "read for one more
+  release", naming no release. All three now call it a legacy layer
+  that `testing.yaml` wins over when both exist. The README upgrade
+  note now says the block is read only while `testing.yaml` is absent,
+  so `e2e_driver` and `reuse_running_instance` go in a personal layer
+  until every member has upgraded. No behavior change.
+
+## [8.0.5] - 2026-12-03
+
+### Changed
+
+- The shared hook library's git command-word resolver now treats `git.exe`, `git.cmd`, a variable bound to git and any unbound expansion at the command position as git. This plugin's hooks do not call it, so their behavior is unchanged.
+
 ## [8.0.4] - 2026-12-03
 
 ### Changed

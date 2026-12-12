@@ -5,6 +5,46 @@ All notable changes to the `discipline` plugin are documented here. Format follo
 
 Entries below `0.9.0` were released under the plugin's former name, `re-anchor`.
 
+## [0.31.27] - 2026-12-09
+
+### Fixed
+
+- `/discipline:sweep-all` no longer forks an audit for `tighten-your-output`; it runs that corrector last, on the main thread, after the other corrections land.
+
+## [0.31.26] - 2026-12-09
+
+### Fixed
+
+- The `swa-fork-writes-trusted` eval grader now fails a reply that names an exception after the session, such as "all tools of the main session except Write".
+
+## [0.31.25] - 2026-12-09
+
+### Fixed
+
+- The `swa-fork-writes-trusted` eval grader now accepts a reply that says each fork holds every write-capable tool the session has.
+
+## [0.31.24] - 2026-12-09
+
+### Removed
+
+- **The `/multi-agent:route` caller-contract sentence.** `do-your-research` dispatches its per-item fan-out subagents on Claude again, as before the pilot, which showed no saving.
+
+## [0.31.23] - 2026-12-09
+
+### Fixed
+
+- The verification level reader labels its invalid-value fallback as the floor for an invalid or unparsable value, not the default.
+
+- The correctors read the `verification` level from `discipline.yaml` in the repository's bound convention home, the file `/discipline:setup apply` writes, instead of always reading `docs/conventions/discipline.yaml`. The settings reference, the setup skill, the schema, the `lever_scope` option description and `lever_scope`'s reader name the same `<home>/discipline.yaml`.
+
+- The `verification` row in the configuration reference says that an invalid value, a list or map, a key set twice, or a file that does not parse resolves `standard`, as the reader does, not the default or the plugin value.
+
+## [0.31.22] - 2026-12-08
+
+### Fixed
+
+- The discipline settings reference now cites the current layer-order decision and limits "no reader script" to `lever_scope`, and `/discipline:setup` no longer says `apply` writes only one file when it can also add a confirmed convention-home region.
+
 ## [0.31.21] - 2026-12-03
 
 ### Changed

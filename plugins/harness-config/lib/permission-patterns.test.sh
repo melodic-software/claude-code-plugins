@@ -65,4 +65,15 @@ assert_eq "the specifier token stops before trailing text" "Bash(ls)" "$trailing
 assert_eq "an interpreter wildcard with a parenthesized argument still drops" "yes" \
   "$(matches 'Bash(python (x) *)')"
 
+for rule in 'Bash(bash tools/repo-grep.sh *)' 'Bash(bash .claude/hooks/*.test.sh *)' \
+  'Bash(bash tools/repo-grep.sh:*)' 'Bash(python "scripts/x.py" *)' \
+  "Bash(bash \"\${CLAUDE_SKILL_DIR}/x.sh\":*)" 'PowerShell(pwsh .\tools\x.ps1 *)'; do
+  assert_eq "a path-scoped interpreter rule carries over: $rule" "no" "$(matches "$rule")"
+done
+for rule in 'Bash(python *)' 'Bash(python:*)' 'Bash(bash -c *)' 'Bash(sh -c*)' \
+  'Bash(python -m pytest *)' 'Bash(python foo *)' 'Bash(python foo*)' 'Bash(python */x.py)' \
+  'Bash(python "*merge.py":*)' 'Bash(.venv/bin/python *)'; do
+  assert_eq "an interpreter wildcard not fixed to a path still drops: $rule" "yes" "$(matches "$rule")"
+done
+
 report_and_exit

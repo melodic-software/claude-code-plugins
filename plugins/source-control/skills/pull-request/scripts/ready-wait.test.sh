@@ -96,10 +96,10 @@ chmod +x "$SEAM_PATH/gh"
 STATE="$TEST_TMPDIR/state-seam"
 mkdir -p "$STATE"
 printf '%s\n' "$SHA" >"$STATE/heads"
-SOURCE_CONTROL_GH="$STUB_DIR/gh" PATH="$SEAM_PATH:$STUB_DIR:$PATH" STUB_STATE="$STATE" \
+GHX_BIN="$STUB_DIR/gh" PATH="$SEAM_PATH:$STUB_DIR:$PATH" STUB_STATE="$STATE" \
   timeout 30 bash "$SCRIPT" head --pr 5 --sha "$SHA" >/dev/null 2>&1
-assert_exit "SOURCE_CONTROL_GH: the head is read while the gh on PATH fails" 0 "$?"
-assert_contains "SOURCE_CONTROL_GH: the named gh read the pull request" "$(cat "$STATE/calls")" "pr view 5"
+assert_exit "GHX_BIN: the head is read while the gh on PATH fails" 0 "$?"
+assert_contains "GHX_BIN: the named gh read the pull request" "$(cat "$STATE/calls")" "pr view 5"
 
 run_wait "$SHA" 0 head --pr 5 --sha abc123
 assert_exit "a short sha is refused" 1 "$RC"

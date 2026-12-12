@@ -93,13 +93,13 @@ lists are the `COLD_*_PROMPT_KEYS` and `COLD_*_CONTENT_*` constants in `../otel/
 
 When reading `~/.claude/projects/<slug>/memory/feedback_*.md` for the calibration signal (section 6 of data-sources.md), only count occurrences, never include feedback text in output. Format:
 
-```
+```text
 "<N> dismissals matching 'side observation' / 'noticed' / 'mentioned'"
 ```
 
 Never:
 
-```
+```text
 "User dismissed: '<actual feedback content>'"
 ```
 

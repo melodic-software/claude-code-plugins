@@ -56,7 +56,7 @@ Source images inspected:
 - Chapters 11-13: no linked page-scan images; text layer only.
 
 Three sections near the end rest on **non-book sources** (Berklee Online /
-patpattison.com) that could not be read for this pass: audience-centering,
+patpattison.com) that have not been read: audience-centering,
 direct-address-plus-present-tense, and the pronoun-consistency anti-pattern.
 They are marked inline with `<!-- unaudited -->` comments and their paraphrases
 are retained as paraphrase. A fourth section, the cinematic metaphor, follows

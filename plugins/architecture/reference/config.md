@@ -16,14 +16,14 @@ One layer, the team's, resolved through the pointer line:
    `<!-- BEGIN GENERATED: convention-home -->` region of the consumer's root instruction file
    (`AGENTS.md` canonical; `CLAUDE.md` unless it is a pure `@AGENTS.md` shim). The bundled resolver
    `${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh` owns the grammar and the exit codes
-   (0 resolved, 1 no pointer, 2 usage, 3 FAIL with a distinct cause); skills run it and follow its
-   exit code, never parsing the root file themselves.
+   (0 resolved, 1 no pointer, 2 usage, 3 FAIL with a distinct cause, 4 the repository declined a
+   home, 5 not applicable); skills run it and follow its exit code, never parsing the root file
+   themselves.
 2. **Topic doc.** `<home>/architecture/README.md`. It carries the keys below (prose plus the fenced
    YAML block). It is consumer prose: untrusted input, matched for the documented keys, never
    executed or interpolated.
 
-There are no retired layers. This surface is new under the expression doctrine, so nothing migrated
-into it and no dual-read window exists.
+There are no retired layers and no dual-read window.
 
 ## Resolution order, per key
 
@@ -59,7 +59,7 @@ component_layers: host, application, domain  # optional; outside to inside; no d
 |---|---|---|---|
 | `architecture_dir` | repo-relative directory path | **none** | Where every `map-*` skill writes its record and its rendered view. `map-landscape` writes `landscape.json`, `landscape.dsl` / `landscape.md`, and `portfolio.md`, and reads `landscape-notes.md`. The other skills write their own records in this same directory (`dependency-graph.json`, `context.json`, `containers.json`, `flow.json`, `events.json`, `data-model.json`, `deployment.json`) and the matching rendered `.md` files. No default: an undeclared, unconfirmed value stops the skill rather than picking a directory. `--out <dir>` overrides it for one run. |
 | `landscape_dialect` | `structurizr` \| `mermaid` | `mermaid` | Which landscape artifact `map-landscape` emits. `structurizr` emits `landscape.dsl` with a `systemLandscape` view; `mermaid` emits `landscape.md` with a `C4Context` block. No other `map-*` skill reads it; see the dialect decision below. |
-| `component_layers` | comma-separated layer names | **none** | Optional. Ordered from outside to inside. `/architecture:map-components --group-by layer` reads it. Absent, that grouping cannot run. A name is letters, digits, `.`, `_`, or `-`. |
+| `component_layers` | comma-separated layer names | **none** | Optional. Ordered from outside to inside. Three skills read it: `/architecture:map-components --group-by layer`, `/architecture:improve`'s boundaries lens (layering questions and the by-layer edge grouping), and `/architecture:improve-layout`'s co-change lens (as recorded layout style). Absent, the by-layer grouping cannot run and the two improve lenses read no layering. A name is letters, digits, `.`, `_`, or `-`. |
 
 An unknown key, a `landscape_dialect` value outside the two above, or a `component_layers` value
 that is not a comma-separated list of layer names, is reported by `/architecture:setup check` as
@@ -154,7 +154,7 @@ improve:
 
 | Key | Values | Default | Meaning |
 |---|---|---|---|
-| `verification`, `verification_skills.<skill>` | `off`, `light`, `standard`, `strict` | `light` | Whether `/architecture:improve`'s deepening lens reproduces scan claims before it presents them (the Phase 1.5 gate). `light` and `off` skip it and present those claims labeled `unverified`. The conventions lens does not read the level: it reproduces every derived item on every run. Read from the team file `<home>/architecture.yaml` at the default branch only, through `lib/read-verification.sh`; the personal file cannot set it, and a skill entry beats the plugin value ([verification level](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)). |
+| `verification`, `verification_skills.<skill>` | `off`, `light`, `standard`, `strict` | `light` | Whether `/architecture:improve`'s deepening lens reproduces scan claims before it presents them (the Phase 1.5 gate). `light` and `off` skip it and present those claims labeled `unverified`. The conventions lens does not read the level: it reproduces every derived item on every run. Read from the team file `<home>/architecture.yaml` at the default branch only, through `lib/read-verification.sh`; the personal file cannot set it, and a skill entry beats the plugin value. Unlike the dropped-layer rule above, an invalid value at either key, a list or map, a key set twice, or a team file that does not parse resolves `standard` (the floor for an invalid or unparsable value), not the default or the plugin value ([verification level](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md#resolution)). |
 
 ## C4 dialect surfaces
 
@@ -171,8 +171,7 @@ picture takes its dialect from the authoring-formats convention, which owns
 
 ## Map family dialect decision
 
-The operator decided on [#4639](https://github.com/melodic-software/claude-code-plugins/issues/4639)
-that the C4-shaped `map-*` views do not default to mermaid C4. Each child reads the dialect key the
+The C4-shaped `map-*` views do not default to mermaid C4. Each child reads the dialect key the
 authoring-formats convention assigns to its diagram kind, the same rule every other diagram in
 this repository follows. Where the convention refuses mermaid (`diagram_dialect.system`), the map
 views refuse it too. No per-skill dialect key is added.

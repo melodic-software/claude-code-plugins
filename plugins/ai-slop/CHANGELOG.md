@@ -1,5 +1,53 @@
 # Changelog
 
+## [0.23.0] - 2026-12-10
+
+### Added
+
+- `/ai-slop:audit` detector (`detect.sh`) takes `--repo <dir>` (scan that directory's tracked markdown; relative targets resolve against it), `--json` (one `candidate-handoff/v1` envelope, one candidate per finding) and `--unattended` (strictly read-only, no prompts). Without `--json` the text rows are unchanged.
+
+## [0.22.14] - 2026-12-09
+
+### Fixed
+
+- The verification level reader labels its invalid-value fallback as the floor for an invalid or unparsable value, not the default.
+
+## [0.22.13] - 2026-12-08
+
+### Fixed
+
+- `/ai-slop:audit` fix runs state the run directory's timestamp format and the `date` command that fills it in the skill body, and `digest-guard.sh init` names the expected form when it refuses a run directory name.
+
+## [0.22.12] - 2026-12-08
+
+### Changed
+
+- Sync the bundled detector-findings contract reference with its canonical text.
+
+## [0.22.11] - 2026-12-08
+
+### Fixed
+
+- The audit's catalog, rewrite guide and persist-findings guidance now agree with the shipped detector and verification levels: three IMPORTANT residue rules, the negative-parallelism patterns the script actually matches, and a semantic-diff verifier only at standard and strict, with rubric briefs dropping word-count ceilings and history notes.
+
+## [0.22.10] - 2026-12-05
+
+### Changed
+
+- A fix for a figure for fact no longer has to rewrite a plain idiom in the same sentence, and the
+  `audit-fix-keeps-referent` eval case no longer fails a fix that keeps "lives where".
+
+## [0.22.9] - 2026-12-04
+
+### Changed
+
+- The audit skill no longer carries a pull request pointer or a "V1 boundary" aside; the rule that rubric verdicts reach the human report only stays.
+- The audit skill's pre-computed config line now says why it stays one granted command: a command no grant names ends a `--permission-mode dontAsk` run with zero turns, as the 0.13.7 changelog entry records.
+
+### Fixed
+
+- The setup skill's verification-level link now points at the document on GitHub, so it resolves in an installed copy.
+
 ## [0.22.8] - 2026-12-03
 
 ### Changed

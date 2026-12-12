@@ -181,13 +181,14 @@ Each step names what "done" looks like, so a partial run is visible rather than 
    the run's only durable output for `realign`, which reads the artifact and never the spine. Skip
    this and the discovery is lost twice over: `realign` has nothing to act on, and the next cycle's
    spine already contains the record, so it is no longer movement and is never reported again.
-   Statuses stay the operator's: write records, never a `Status`, with the one exception the
-   artifact contract fixes: an `accepted` finding whose source changed resets to `pending`, since
-   an acceptance is scoped to the text the operator read and `realign` excises by range. A finding
-   the suppression surface covers is not merged in as `pending`.
+   Statuses stay the operator's: write records, never a `Status`, following the artifact contract's
+   re-run merge semantics wholesale: any source change drops a stored `Review` field regardless of
+   status, and an `accepted` finding whose source changed resets to `pending`, since an acceptance
+   is scoped to the text the operator read and `realign` excises by range. A finding the suppression
+   surface covers is not merged in as `pending`.
    *Done when:* every reported `new` finding exists in the artifact as `pending` with its
    `Suppression key`, every `changed` finding's line range is the one this run derived, and no
-   `changed` finding is left `accepted`.
+   `changed` finding is left `accepted` or carrying a stored `Review` field.
 9. Capture this run's spine over the stored baseline. The run must have reached this step to earn
    the capture; the slice scaffolding `findings-artifact.md` requires (the memory root's `.gitignore`, the
    slice `INDEX.md`, the branch home and its `baselines/` directory) is created by the same first

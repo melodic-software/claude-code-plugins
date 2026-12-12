@@ -112,7 +112,7 @@ adjust_section() {
   id="$(bash "$DOCS_CACHE" map "${src[@]}")" || die "the docs cache could not map the page"
   id="$(awk -F'\t' '$2 == 3 { n = split($7, p, " > "); if (p[n] == "Adjust effort level") { print $1; exit } }' <<<"$id")"
   [[ -n "$id" ]] || return 1
-  bash "$DOCS_CACHE" --whole-page-bytes 999999999999999999 slice "${src[@]}" "$id" >"$1" ||
+  bash "$DOCS_CACHE" --whole-page-bytes $((10 ** 18 - 1)) slice "${src[@]}" "$id" >"$1" ||
     die "the docs cache could not slice the page"
 }
 

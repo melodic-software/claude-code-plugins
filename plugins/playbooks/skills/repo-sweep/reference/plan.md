@@ -1,8 +1,8 @@
 # plan
 
 Recommend what to run in this repository, let the user choose on the selection page, then create
-the sweep branch, worktree, and draft PR. `S` below is `${CLAUDE_SKILL_DIR}/scripts`, `C` is
-`${CLAUDE_SKILL_DIR}/catalogs/hygiene.md`, and `W` is `.work/repo-sweep/` in the repository root
+the sweep branch, worktree, and draft PR. `S` below is `<skill-dir>/scripts`, `C` is
+`<skill-dir>/catalogs/hygiene.md`, and `W` is `.work/repo-sweep/` in the repository root
 (create it). Run from the repository's main checkout or any worktree of it.
 
 Sweeps run in worktree-isolated sessions. Call each script in `S` by its path (`S/state.sh`, not
@@ -24,8 +24,6 @@ Run `S/state.sh` and act on its exit code:
 - 10 or 11: no open sweep. Continue.
 - Anything else: show the error and stop.
 
-State the repo order rule once: alphabetical from `.github`, the chezmoi dotfiles source last.
-
 ## 2. Recommend
 
 1. Run `S/history.sh C` and write its stdout to `W/recs.tsv` with the Write tool, not a shell
@@ -38,9 +36,9 @@ State the repo order rule once: alphabetical from `.github`, the chezmoi dotfile
    --json state -q .state` (`<plugin-repo>`: SKILL.md, Scripts). `CLOSED` means the skill no longer needs its override: add
    `override removable: #<n> closed` to the reason and list it at the end of the report.
 4. Resolve arguments in angle brackets (`<human-facing markdown files>`, `<eval suite paths>`,
-   `<instruction roots>`, `<lane>` as one lane, a comma list, or `all` expanded to lane names) to
-   concrete values for this repository and show them. `next` resolves them again when the step
-   runs.
+   `<instruction roots>`, `<area>` as one focus area, a comma list, or `all` expanded to focus
+   area names) to concrete values for this repository and show them. `next` resolves them again
+   when the step runs.
 
 ## 3. Show and select
 
@@ -48,8 +46,11 @@ State the repo order rule once: alphabetical from `.github`, the chezmoi dotfile
    default checked (`checked` column, false for `not-applicable`). Every id appears, so a
    headless run still shows the full plan.
 2. Run `S/render.sh --page C W/recs.tsv` and write its stdout to `W/plan-page.html` with the Write
-   tool, not a shell redirect. Give the absolute path and open it
-   (`wslview`, `xdg-open`, or `open`, whichever exists; otherwise the user opens it). When the
+   tool, not a shell redirect. Open it with
+   `node "<plugin-root>/lib/open-file.mjs" "W/plan-page.html"` and give the absolute path it
+   prints (when it finds no opener, the user opens that path). An unattended or headless run (loop,
+   lane, CI, background, `dontAsk`) skips the helper and gives the path only; the rest of when to
+   open is in [rendered-views, "Opening a rendered file"](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/rendered-views/README.md#opening-a-rendered-file). When the
    `SendUserFile` tool resolves in this session, also send the page with it, as SKILL.md's
    Boundary section says. The page
    lets the user tick, untick, and drag entries, add an optional comment, and copy the

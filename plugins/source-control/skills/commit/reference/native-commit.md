@@ -12,9 +12,10 @@ worth checking again; a pointer-only row leaves the last two cells empty.
 - **`/commit-push-pr` (built-in command)**: commits, pushes, and opens a PR in one prompt-driven
   step. The model and the person can both invoke it.
 - **This skill (marketplace plugin).** Resolves the repository's subject convention through the
-  ladder in SKILL.md (layered `source-control.md` config, the project's own convention, the
-  Conventional Commits default), resolves `trailer_policy`, stages surgically against the four
-  preconditions, and reruns the format, exec-bit, and subject pre-check steps on every commit.
+  ladder in SKILL.md (layered `docs/conventions/source-control.yaml` config, the project's own
+  convention, the Conventional Commits default), resolves `trailer_policy`, stages surgically
+  against the four preconditions, and reruns the format, exec-bit, and subject pre-check steps on
+  every commit.
 
 ## Verification record
 
@@ -29,9 +30,9 @@ worth checking again; a pointer-only row leaves the last two cells empty.
 ## Why the verdict is complementary
 
 The bundled skill applies Claude Code's own commit workflow the same way in every repository.
-This skill exists for repositories that declare their own: the layered `source-control.md`
-convention and `trailer_policy`, a project commit-msg hook, surgical staging against the four
-preconditions, and the per-commit format, exec-bit, and pre-check steps that composing workflows
-rely on. Neither replaces the other; both create a commit, so one is chosen per commit.
-`/commit-push-pr` goes further than either: it also pushes and opens a PR, so a request to commit
-and nothing more never routes to it.
+This skill exists for repositories that declare their own: the layered
+`docs/conventions/source-control.yaml` convention and `trailer_policy`, a project commit-msg hook,
+surgical staging against the four preconditions, and the per-commit format, exec-bit, and
+pre-check steps that composing workflows rely on. Neither replaces the other; both create a commit,
+so one is chosen per commit. `/commit-push-pr` goes further than either: it also pushes and opens
+a PR, so a request to commit and nothing more never routes to it.

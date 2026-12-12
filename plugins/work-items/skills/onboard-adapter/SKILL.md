@@ -125,7 +125,7 @@ In this order, because each step's failure means something different:
    test beside each (`WIT_<P>_CURL` is the injection point. Copy the shape from the
    `jira` seed's `*.test.sh` under the plugin's `tools/work-item-tracker/seeds/jira/`) so
    the verb is covered offline.
-3. **Conformance.** `run-conformance.sh --binding <p>`, which drives the same abstract
+3. **Conformance.** `bash "${CLAUDE_PLUGIN_ROOT}/tools/work-item-tracker/conformance/run-conformance.sh" --binding <p>`, which drives the same abstract
    suite over the adapter through the core CLI only. It needs a **throwaway** target;
    the generated binding refuses to run without one named explicitly. Never point it at
    a coordination instance, the suite creates, claims, and closes items.
@@ -172,9 +172,8 @@ them, that is a finding to raise, not a guard to delete.
 
 ## Gotchas
 
-- **The normalized item object has no `body` field.** It is `schema_version, id, title,
-  state, assignees, labels, type, blocked_by_count, blocked_by_wont_do_count, parent_id,
-  url, created_at, milestone`. A mapping that plans to carry spec text through the seam is designing against a
+- **The normalized item object has no `body` field** (its fields: `CONTRACT.md` "JSON output
+  contract"). A mapping that plans to carry spec text through the seam is designing against a
   field that does not exist.
 - **`blocked_by_count` counts open blockers, plus any closed as won't-do.** Counting every
   closed one is the bug that keeps an item off the frontier forever, which is why the

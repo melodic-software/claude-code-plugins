@@ -6,8 +6,7 @@
     "instruction-placement:check",
     "instruction-placement:delta",
     "instruction-placement:establish-hub",
-    "instruction-placement:migrate",
-    "instruction-placement:realign"
+    "instruction-placement:migrate"
   ],
   "queries": [
     {"id": "pos-train-01", "split": "train", "expect_trigger": true, "request": "our root CLAUDE.md has grown huge, which conventions belong on narrower surfaces"},

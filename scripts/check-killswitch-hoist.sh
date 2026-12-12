@@ -8,7 +8,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 2
 
 hook_configs::sources check-killswitch-hoist
 
-HOOK_UTILS="lib/hook-utils.sh"
+HOOK_UTILS="lib/hook-output.sh"
 
 pin_ok=0
 if [[ -f "$HOOK_UTILS" ]]; then

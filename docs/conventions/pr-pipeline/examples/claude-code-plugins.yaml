@@ -123,18 +123,12 @@ lanes:
       - activity: run-tests
       - activity: measure-coverage
         needs: [run-tests]
-  pr-review-hosted:
-    stage: review
-    slots:
-      - activity: claude
-  pr-review-security-hosted:
-    stage: review
-    slots:
-      - activity: review-security
-  pr-verify:
+      - activity: check-intent
+  pr-review:
     stage: verify
     slots:
-      - activity: check-intent
+      - activity: claude
+      - activity: review-security
   pr-explain:
     stage: verify
     slots:

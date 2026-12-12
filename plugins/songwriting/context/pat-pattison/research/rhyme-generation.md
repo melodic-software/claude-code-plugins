@@ -51,7 +51,7 @@ it exactly:
 
 - pure vowels: ä (papa); tongue leg ă (cat), ĕ (end), ĭ (it), ē (me);
   lip leg ŭ (up), ŏ (hot), oo (foot), ū (too)
-- long ā (play), long ī (cry), long ō (grow), long ū (too)
+- long ā (play), long ī (cry), long ō (grow), long ū (few)
 - diphthongs: oi (boy), ou (couch), ay, oy
 - r-colored: ēr (ear), ār (air), ōr (door), ūr (tour)
 
@@ -262,8 +262,8 @@ per [mosaic-rhyme.md](mosaic-rhyme.md). Mosaic = multi-word combos that
 rhyme with the source by sound, crossing parts of speech, including
 proper nouns and slang.
 
-Pat's masculine / feminine / mosaic taxonomy is named explicitly in
-*Essential Guide to Rhyming* (2014), Chapter 1. The AI's default is
+Mosaic is a construction, not a third category beside masculine and
+feminine ([mosaic-rhyme.md](mosaic-rhyme.md)). The AI's default is
 single-word-rhyme. Mosaic must be actively generated, not assumed.
 
 For each source word:
@@ -443,9 +443,10 @@ intent, not by your top guess.
 
 Format:
 
-```
+```text
 Stressed vowel: long-O (as in "lonely"), coda n
 Source stress: trochee (X.)
+Slot: tonic (line 4 of an abab section)
 
 Perfect (fully resolved: same vowel, same coda, different onset):
 - only           — perfect feminine; identical tail is normal; HIGH cliche pair (§1 lists lonely/only)
@@ -460,7 +461,7 @@ is the tier to reach for when the source ends in an open vowel; see Step 4b):
 - slowly         — n removed; MED cliche pair
 
 Assonance (same vowel, different coda):
-- broken         — long-O, coda k; STRONG for forward motion
+- broken         — long-O, coda k
 - woven          — long-O, coda v
 
 Consonance (different vowel, same coda):
@@ -471,7 +472,7 @@ Mosaic (multi-word, cross-POS, ≥3 always; each labeled with its tier):
 - own me         — verb + pronoun; perfect (tail differs, which feminine rhyme allows)
 - phone me       — verb + pronoun; perfect; modern register
 - show me        — verb + pronoun; subtractive (n removed); openness
-- hold me        — verb + pronoun; assonance (coda ld); closure-warm, STRONG for embrace theme
+- hold me        — verb + pronoun; assonance (coda ld); fits an embrace theme
 
 From the song's world: [if context established]
 - [proper nouns, setting words, era-specific words on the ō vowel]

@@ -29,17 +29,18 @@ against that contract rather than restating it.
    gate surfaces this same account before any `gh issue create`, a surprise here is a
    cross-pollination incident later, so surface it at setup time too. `gh` absent → INFO, not
    FAIL: the sink ladder ends in the local markdown fallback, so audits still work.
-2. **Context-usage seam**. Run the same resolver the audit's context-gate runs, this plugin's own
-   copy, synced byte-identical from the context-usage canonical:
+2. **Context-usage seam**. Run the same reader the audit's context-gate runs, this plugin's own
+   generated copy of the shared `lib/context-zone.sh`:
    `bash "${CLAUDE_PLUGIN_ROOT}/scripts/context-zone.sh" "${CLAUDE_SESSION_ID}"`. One argument,
    the session id; exit code always 0; the one word on stdout is the answer, `light` /
-   `moderate` / `heavy` / `unknown`, and anything else is `unknown`. Its stderr carries
-   `zones.json` band-configuration notices only, so it never tells one `unknown` from another.
+   `moderate` / `heavy` / `unknown`, and anything else is `unknown`. Every failure path (no
+   snapshot, another session's snapshot, past `valid_until`, unreadable zone) prints the same
+   `unknown` with nothing on stderr, so it never tells one `unknown` from another.
    Report the dispatch mode the audit will run in:
    - `light` / `moderate` / `heavy` → **zone-informed dispatch** (report the zone too).
-   - `unknown`, or the `${CLAUDE_SESSION_ID}` substitution surviving unexpanded → **conservative
-     dispatch** (the audit's unknown row + visible notice). `unknown` carries no direction: it is
-     a working state, not a defect and not evidence about the window either way. Tell
+   - `unknown`, or the `${CLAUDE_SESSION_ID}` substitution surviving unexpanded → **moderate
+     dispatch** (the audit's unknown row: the moderate row + visible notice). `unknown` carries
+     no direction: it is a working state, not a defect and not evidence about the window either way. Tell
      structural absence from breakage per the context-usage reader contract, "Sessions with no
      writer (`unknown` is structural)": the discriminator is whether `mcp__context-usage__status`
      is in this session's tool list. Tool absent (mods off, the plugin not enabled, a WSL session
@@ -50,7 +51,7 @@ against that contract rather than restating it.
      `context-usage` plugin's setup only as an optional upgrade.
 3. **Convention home + effective config**. Run
    `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh" --root "${CLAUDE_PROJECT_DIR}"`
-   and report by exit code; the four outcomes are distinct and never collapsed:
+   and report by exit code; the six outcomes are distinct and never collapsed:
    - **Exit 0** → PASS. Report the home, whether `<home>/plugin-quality/README.md` exists, the
      effective value of each key (`sink`, `markdown_dir`, `zone_behavior`, `repo_map` entries)
      and **which source supplied it** (topic doc, dual-read retired file, or documented default;
@@ -62,9 +63,14 @@ against that contract rather than restating it.
      `apply`, which proposes a home. `check` never infers a home.
    - **Exit 3** → FAIL, ask-don't-infer: surface the resolver's own message verbatim. Each cause
      (two pointer lines in one region, an unterminated or nested region, an invalid pointer
-     path, a missing target directory) is a distinct finding whose remediation runs through
+     path, a missing target directory, a target directory reached through a symlink, a
+     `declined` line beside a pointer) is a distinct finding whose remediation runs through
      `apply`'s interview, never a guessed home.
    - **Exit 2** → FAIL: usage or root error; report the message.
+   - **Exit 4** → INFO: the repository declined a convention home; the audit runs on documented
+     defaults and nothing is asked again (`apply` proposes no home).
+   - **Exit 5** → INFO: no convention home applies (the root is `$HOME`, an ancestor of it, or
+     not a git work tree); the audit runs on documented defaults and nothing is asked.
 4. **Retired conventions**, when this plugin ships `retirements.yaml`: run
    `bash "${CLAUDE_PLUGIN_ROOT}/lib/check-retirements.sh" --manifest "${CLAUDE_PLUGIN_ROOT}/retirements.yaml"`.
    Exit 0 → PASS. Exit 1 → one finding per TSV row: `migrate` is FAIL, `delete`/`remove-line`

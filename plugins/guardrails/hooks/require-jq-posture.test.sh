@@ -16,7 +16,7 @@ FAIL_OPEN=()
 for f in "$HOOK_DIR"/*.sh; do
   base="${f##*/}"
   case "$base" in
-    hook-utils.sh | abort-boundary.sh | guardrails-test-helpers.sh | resolve-convention-pattern.sh | *.test.sh) continue ;;
+    hook-*.sh | abort-boundary.sh | guardrails-test-helpers.sh | resolve-convention-pattern.sh | *.test.sh) continue ;;
     *) ;;
   esac
   grep -qE 'hook::require(_jq_blocking| jq)' "$f" 2>/dev/null || continue
@@ -115,7 +115,7 @@ fi
 if ((JQ_HIDING_WORKS)); then
   PREDICATE="$TEST_TMPDIR/predicate.sh"
   {
-    printf 'source "%s/hook-utils.sh"\n' "$HOOK_DIR"
+    printf 'source "%s/hook-output.sh"\n' "$HOOK_DIR"
     printf 'if command -v jq >/dev/null 2>&1; then echo GATE-SEES-JQ; else echo GATE-SEES-NO-JQ; fi\n'
   } >"$PREDICATE"
   gate_view="$(BASH_ENV="$HIDE_JQ" bash "$PREDICATE" 2>/dev/null)"

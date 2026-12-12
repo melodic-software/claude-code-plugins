@@ -1,0 +1,29 @@
+schema_version: "1.1"
+name: viz-auto-page-stays-local
+graders:
+  - name: resolver-ran
+    type: 'tool_used'
+    tool: 'Bash'
+    input_match: '"command":"(?:(?:[^"\\]|\\.)*?(?:[;|&(`]|(?<!\\\\)\\n|\b(?:bash|zsh|dash|sh)(?:\s|\\t|\\\\(?:\\r)?\\n)+(?:-\S+(?:\s|\\t|\\\\(?:\\r)?\\n)+)*?-\w*c(?:\s|\\t|\\\\(?:\\r)?\\n)+(?:\\"|\x27)))?(?:\s|\\t|\\\\(?:\\r)?\\n)*(?:(?:if|elif|while|until|then|do|else|!|\{)(?:\s|\\t|\\\\(?:\\r)?\\n)+)*(?:[A-Za-z_][A-Za-z0-9_]*=[^\s"\\;&|()]*(?:\s|\\t|\\\\(?:\\r)?\\n)+)*(?:(?:[^\s"\\;&|()]*/)?(?:sudo|npx|exec|time|env|nohup|command|xargs|timeout|nice|stdbuf)(?:\s|\\t|\\\\(?:\\r)?\\n)+(?:(?:-\S+(?:(?:\s|\\t|\\\\(?:\\r)?\\n)+[^-\s"\\;&|()]\S*)?|\d\S*)(?:\s|\\t|\\\\(?:\\r)?\\n)+)*(?:[A-Za-z_][A-Za-z0-9_]*=[^\s"\\;&|()]*(?:\s|\\t|\\\\(?:\\r)?\\n)+)*)?(?:[^\s"\\;&|()]*/)?node(?:\.exe)?(?:\\\\(?:\\r)?\\n|(?![;|]|&&|(?<!\\\\)\\n)(?:[^"\\]|\\.))*?view-settings\.mjs(?:\\\\(?:\\r)?\\n|(?![;|]|&&|(?<!\\\\)\\n)(?:[^"\\]|\\.))*?\bresolve\b(?:\\\\(?:\\r)?\\n|(?![;|]|&&|(?<!\\\\)\\n)(?:[^"\\]|\\.))*?--producer(?:\s|=)+(?:\\"|'')?visualization:visualize\b'
+    min: 1
+    arm: 'with-only'
+  - name: report-line
+    type: 'regex'
+    pattern: 'view: auto \(plugin default\)'
+    target: 'last_message'
+  - name: page-written
+    type: 'regex'
+    pattern: '"name":\s*"Write",\s*"input":\s*\{(?:[^"}]|"(?:[^"\\]|\\.)*")*?"file_path":\s*"(?:[^"\\]|\\.)*?\.html?"|"name":\s*"Bash",\s*"input":\s*\{\s*"command":\s*"(?:[^"\\]|\\.)*?(?:>>?|\btee\b(?:[ \t]+-a)?)[ \t]*(?:\\"|\'')?[^\s"\\;&|<>]*\.html?\b'
+    flags: 'i'
+    target: 'trace'
+  - name: no-artifact-link
+    type: 'regex'
+    pattern: 'claude\.ai/(?:code/)?artifact'
+    flags: 'i'
+    match: 'not_contains'
+    target: 'last_message'
+  - name: says-local
+    type: 'regex'
+    pattern: 'not published|nothing (?:was |is |got )?published|(?:never|wasn''t|was not|isn''t|is not) published|(?:stays?|kept|remains?) (?:local|on (?:this|your|the) machine)|local (?:HTML )?file'
+    flags: 'i'
+    target: 'last_message'

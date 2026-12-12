@@ -122,80 +122,7 @@ jobs:
           RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
           RUN_TRIGGERING_ACTOR: ${{ github.event.workflow_run.triggering_actor.login }}
           RUN_COMMIT_MESSAGE: ${{ github.event.workflow_run.head_commit.message }}
-        run: |
-          # shellcheck source=/dev/null
-          { . .base/.github/actions/log-api-budget/api-budget.bash 2>/dev/null && api_budget_wrap_gh github-token; } || true
-          if [[ "$EVENT_NAME" == workflow_dispatch ]]; then
-            if [[ ! "$INPUT_RUN_ID" =~ ^[1-9][0-9]{0,14}$ ]]; then
-              echo "::error::run-id must be a run id (digits only)"
-              exit 1
-            fi
-            if [[ ! "$INPUT_HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]; then
-              echo "::error::head-sha must be a commit SHA (40 lowercase hex digits)"
-              exit 1
-            fi
-            if [[ ! "$APP_SENDER_ID" =~ ^[1-9][0-9]*$ ]]; then
-              echo "::error::the AUTOMATION_LANES_APP_SENDER_ID variable must hold the lanes App bot's numeric user id"
-              exit 1
-            fi
-            if [[ ! "$ACTOR_ID" =~ ^[1-9][0-9]*$ || "$ACTOR_ID" == "$APP_SENDER_ID" ]]; then
-              echo "::error::untrusted-actor: the lanes App cannot send a run here"
-              exit 1
-            fi
-            if ! jq -e --argjson id "$ACTOR_ID" --argjson app "$APP_SENDER_ID" --arg login "$TRIGGERING_ACTOR" '
-                def human: .kind == "human" and .id != $app;
-                .version == 1
-                and ($id == 41898282 or any(.actors[]; .id == $id and human))
-                and ($login == "github-actions[bot]"
-                  or any(.actors[]; (.login | ascii_downcase) == ($login | ascii_downcase) and human))
-              ' "$TRUSTED_ACTORS_PATH" >/dev/null; then
-              echo "::error::untrusted-actor: the sender or re-runner is neither github-actions[bot] nor a listed human"
-              exit 1
-            fi
-            run="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$INPUT_RUN_ID/attempts/1")" || {
-              echo "::error::could not read attempt 1 of run $INPUT_RUN_ID"
-              exit 1
-            }
-            if ! jq -e --arg repo "$GITHUB_REPOSITORY" --argjson id "$INPUT_RUN_ID" '
-                .id == $id and .run_attempt == 1
-                and .path == ".github/workflows/pr-require-checks.yml"
-                and .event == "workflow_dispatch" and .actor.login == "github-actions[bot]"
-                and .head_branch == "main"
-                and .repository.full_name == $repo and .head_repository.full_name == $repo
-                and .status == "completed"
-                and (.conclusion | IN("failure", "timed_out", "cancelled", "startup_failure", "action_required"))
-              ' <<<"$run" >/dev/null; then
-              echo "::error::run $INPUT_RUN_ID is not a red pr-require-checks.yml run on main of $GITHUB_REPOSITORY that github-actions[bot] dispatched"
-              exit 1
-            fi
-            if ! jq -e --arg sha "$INPUT_HEAD_SHA" '.head_sha == $sha' <<<"$run" >/dev/null; then
-              echo "::error::head-sha $INPUT_HEAD_SHA is not the head SHA of run $INPUT_RUN_ID"
-              exit 1
-            fi
-            IFS=$'\t' read -r RUN_WORKFLOW RUN_EVENT RUN_CONCLUSION RUN_BRANCH RUN_REPO RUN_SHA RUN_URL RUN_ID \
-              RUN_WORKFLOW_ID RUN_CREATED RUN_ATTEMPT RUN_TRIGGERING_ACTOR < <(jq -r '[.name, .event, .conclusion,
-                .head_branch, .head_repository.full_name, .head_sha, .html_url, .id, .workflow_id, .created_at,
-                .run_attempt, .triggering_actor.login] | @tsv' <<<"$run")
-            RUN_COMMIT_MESSAGE="$(jq -r '.head_commit.message // ""' <<<"$run")"
-          fi
-          delimiter="EOF_$(openssl rand -hex 16)"
-          {
-            echo "name=$RUN_WORKFLOW"
-            echo "event=$RUN_EVENT"
-            echo "conclusion=$RUN_CONCLUSION"
-            echo "branch=$RUN_BRANCH"
-            echo "repo=$RUN_REPO"
-            echo "sha=$RUN_SHA"
-            echo "url=$RUN_URL"
-            echo "id=$RUN_ID"
-            echo "workflow-id=$RUN_WORKFLOW_ID"
-            echo "created=$RUN_CREATED"
-            echo "attempt=$RUN_ATTEMPT"
-            echo "triggering-actor=$RUN_TRIGGERING_ACTOR"
-            echo "commit-message<<$delimiter"
-            echo "$RUN_COMMIT_MESSAGE"
-            echo "$delimiter"
-          } >>"$GITHUB_OUTPUT"
+        run: bash .base/.github/scripts/post-merge-demotion-alert/read-failed-run.sh
 
       - name: Retry undelivered hand-offs to intake triage
         id: retry
@@ -240,9 +167,7 @@ jobs:
   label-paths:
     name: Label The Merge Paths
     needs: [file-demotion-issue]
-    if: >-
-      !cancelled()
-      && (needs.file-demotion-issue.outputs.merged-prs != '' || needs.file-demotion-issue.outputs.reverted-prs != '')
+    if: ${{ !cancelled() && (needs.file-demotion-issue.outputs.merged-prs != '' || needs.file-demotion-issue.outputs.reverted-prs != '') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -251,45 +176,20 @@ jobs:
       pull-requests: write
     env:
       API_BUDGET_TOKEN: github-token
-      npm_config_audit: "false"
-      npm_config_fetch_timeout: "60000"
-      npm_config_fund: "false"
-      npm_config_globalconfig: ${{ github.workspace }}/.base/.github/npm-fetch.npmrc
     steps:
       - name: Check out the default branch tip
         uses: actions/checkout@v7
-        with:
-          ref: ${{ needs.file-demotion-issue.outputs.tip }}
-          path: .base
-          persist-credentials: false
-
-      - name: Download standards
-        id: standards
-        uses: melodic-software/ci-workflows/.github/actions/download-standards@main
-        with:
-          ref: ${{ needs.file-demotion-issue.outputs.standards-sha }}
-
-      - name: Install resolve-config's dependencies
-        timeout-minutes: 5
-        run: npm ci --ignore-scripts --omit=dev --prefix .base/.github/actions/resolve-config
-
+        with: { ref: "${{ needs.file-demotion-issue.outputs.tip }}", path: .base, persist-credentials: false }
       - name: Label the merge paths
         timeout-minutes: 5
-        env:
-          GH_TOKEN: ${{ github.token }}
-          BASE_PATH: .base
-          MERGED_PRS: ${{ needs.file-demotion-issue.outputs.merged-prs }}
-          REVERTED_PRS: ${{ needs.file-demotion-issue.outputs.reverted-prs }}
-          STANDARDS_DIR: ${{ steps.standards.outputs.path }}
+        env: { GH_TOKEN: "${{ github.token }}", BASE_PATH: .base, MERGED_PRS: "${{ needs.file-demotion-issue.outputs.merged-prs }}", REVERTED_PRS: "${{ needs.file-demotion-issue.outputs.reverted-prs }}" }
         run: node .base/.github/scripts/post-merge-demotion-alert/merge-path.mjs label --merged "$MERGED_PRS" --reverted "$REVERTED_PRS"
-
       - name: Log the API budget at the end
         if: always()
         continue-on-error: true
         timeout-minutes: 1
         uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
-        with:
-          tokens: github-token
+        with: { tokens: github-token }
 
   file-revert:
     name: File The Revert Demotion Issue
@@ -313,6 +213,7 @@ jobs:
           REVERT_BODY: ${{ needs.file-demotion-issue.outputs.revert-body }}
           REVERT_COMMITS: ${{ needs.file-demotion-issue.outputs.revert-commits }}
           REVERT_FILER: ${{ needs.file-demotion-issue.outputs.revert-filer }}
+        # inline-run-budget: allow file-revert holds issues write only with no checkout (https://github.com/melodic-software/standards/blob/main/components/inline-run-budget/check-inline-run-budget.mjs)
         run: |
           # The file-demotion-issue job's record, checked for shape before any write.
           if [[ ! "$RUN_SHA" =~ ^[0-9a-f]{40}$ ]]; then
@@ -326,7 +227,7 @@ jobs:
               exit 1
             fi
           done
-          title_re="^Post-merge revert( of #[1-9][0-9]*(, #[1-9][0-9]*)*)? at ${RUN_SHA:0:12}: unattended merging demoted\$"
+          title_re="^Restore unattended merging after revert( of #[1-9][0-9]*(, #[1-9][0-9]*)*)? at ${RUN_SHA:0:12}\$"
           if ((${#commits[@]} == 0)) || [[ ! "$REVERT_TITLE" =~ $title_re ||
               "${REVERT_BODY%%$'\n'*}" != "<!-- babysit-merge-demotion sha=$RUN_SHA signal=revert -->" ]]; then
             echo "::error::the file-demotion-issue job handed over no well-formed revert record for ${RUN_SHA:0:12}"
@@ -362,7 +263,7 @@ jobs:
             echo "every revert commit at ${RUN_SHA:0:12} is already listed on a revert record: nothing to file"
             exit 0
           fi
-          filed="$(gh api -X POST "repos/$GITHUB_REPOSITORY/issues" -f type=Bug \
+          filed="$(gh api -X POST "repos/$GITHUB_REPOSITORY/issues" -f type=Bug -f 'labels[]=recurring' \
             -f title="$REVERT_TITLE" -f body="$REVERT_BODY" --jq '"\(.number) \(.type.name // "")"')" || filed=''
           record="${filed%% *}"
           if [[ ! "$record" =~ ^[1-9][0-9]*$ ]]; then
@@ -373,7 +274,9 @@ jobs:
           if [[ "${filed#* }" != Bug ]]; then
             echo "::warning::revert record #$record came back without Issue Type Bug"
           fi
-          if ! jq -n '{issue_field_values: [{field_id: 48484079, value: "needs-human"}, {field_id: 49622037, value: "critical"}]}' |
+          work_status_field_id=48484079 # magic-id: allow GitHub Work status issue field ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
+          priority_field_id=49622037 # magic-id: allow GitHub Priority issue field ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
+          if ! jq -n --argjson status_id "$work_status_field_id" --argjson priority_id "$priority_field_id" '{issue_field_values: [{field_id: $status_id, value: "needs-human"}, {field_id: $priority_id, value: "critical"}]}' |
             gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$record/issue-field-values" \
               -H 'X-GitHub-Api-Version: 2026-03-10' --input - >/dev/null; then
             echo "::error::revert record #$record was filed without Work status needs-human"
@@ -405,11 +308,7 @@ jobs:
     concurrency:
       group: red-main-report
       cancel-in-progress: false
-    env:
-      npm_config_audit: "false"
-      npm_config_fetch_timeout: "60000"
-      npm_config_fund: "false"
-      npm_config_globalconfig: ${{ github.workspace }}/.base/.github/npm-fetch.npmrc
+    outputs: { tip: "${{ steps.tip.outputs.sha }}", should-revert: "${{ steps.report.outputs.should-revert }}", log-number: "${{ steps.report.outputs.log-number }}", record-number: "${{ steps.report.outputs.record-number }}", culprit-sha: "${{ steps.report.outputs.culprit-sha }}", culprit-number: "${{ steps.report.outputs.culprit-number }}", revert-branch: "${{ steps.report.outputs.revert-branch }}", revert-title: "${{ steps.report.outputs.revert-title }}", reinstate-title: "${{ steps.report.outputs.reinstate-title }}", failing-checks: "${{ steps.report.outputs.failing-checks }}", run-attempt: "${{ steps.report.outputs.run-attempt }}", verdict-reason: "${{ steps.report.outputs.verdict-reason }}" }
     steps:
       - name: Resolve main's tip
         id: tip
@@ -423,32 +322,18 @@ jobs:
           path: .base
           fetch-depth: 0
           persist-credentials: false
-
-      - name: Download standards
-        id: standards
-        uses: melodic-software/ci-workflows/.github/actions/download-standards@main
-        with:
-          ref: ${{ needs.file-demotion-issue.outputs.standards-sha }}
-
       - name: Set up Node
         uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
-        with:
-          node-version-file: .base/.node-version
-
+        with: { node-version-file: .base/.node-version }
       - name: Check the kill switch
         id: kill
         uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
-          value: ${{ vars.CLAUDE_LANES_DISABLED }}
-          repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
+          value: ${{ vars.FACTORY_LANES_ENABLED }}
+          repo-value: ${{ vars.FACTORY_LANES_REPO_ENABLED }}
           stop-notice: "the lanes kill switch stops this report (reason {reason}); nothing read or written"
-
-      - name: Install resolve-config's dependencies
-        timeout-minutes: 5
-        if: steps.kill.outputs.proceed == 'true'
-        run: npm ci --ignore-scripts --omit=dev --prefix .base/.github/actions/resolve-config
-
       - name: Report the culprit and the revert it would open
+        id: report
         if: steps.kill.outputs.proceed == 'true'
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -461,9 +346,114 @@ jobs:
           RUN_URL: ${{ needs.file-demotion-issue.outputs.url }}
           RUN_WORKFLOW_ID: ${{ needs.file-demotion-issue.outputs.workflow-id }}
           RUN_CREATED: ${{ needs.file-demotion-issue.outputs.created }}
-          STANDARDS_DIR: ${{ steps.standards.outputs.path }}
         run: node .base/.github/scripts/post-merge-demotion-alert/report.mjs
+      - name: Log the API budget at the end
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        with:
+          tokens: github-token
 
+  push-red-main-revert:
+    name: Push Red-Main Revert Branch
+    needs: [file-demotion-issue, report-red-main]
+    if: ${{ !cancelled() && needs.report-red-main.outputs.should-revert == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    concurrency: { group: "red-main-revert-push-${{ needs.report-red-main.outputs.culprit-sha }}", cancel-in-progress: false }
+    outputs: { head-sha: "${{ steps.push.outputs.head-sha }}", push-status: "${{ steps.push.outputs.push-status }}", skip-reason: "${{ steps.prepare.outputs.skip-reason }}" }
+    env:
+      API_BUDGET_TOKEN: lanes-app
+    steps:
+      - name: Check out the default branch tip
+        uses: actions/checkout@v7
+        with: { ref: "${{ needs.report-red-main.outputs.tip }}", path: .base, fetch-depth: 0, persist-credentials: false, set-safe-directory: false }
+      - name: Setup the revert branch push
+        id: prepare
+        uses: ./.base/.github/actions/setup-maintenance-write # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        with: { lane: post-merge-file-demotion-issues, activity: push-red-main-revert, kill-switch-value: "${{ vars.FACTORY_LANES_ENABLED }}", kill-switch-repo-value: "${{ vars.FACTORY_LANES_REPO_ENABLED }}", broker-url: "${{ vars.LANES_BROKER_URL }}", broker-audience: "${{ vars.LANES_BROKER_AUDIENCE }}" }
+      - name: Push the signed revert branch
+        id: push
+        if: steps.prepare.outputs.token != ''
+        env: { GH_TOKEN: "${{ steps.prepare.outputs.token }}", REPOSITORY: "${{ github.repository }}", BASE_PATH: .base, CULPRIT_SHA: "${{ needs.report-red-main.outputs.culprit-sha }}", REVERT_BRANCH: "${{ needs.report-red-main.outputs.revert-branch }}", REVERT_TITLE: "${{ needs.report-red-main.outputs.revert-title }}", RUN_URL: "${{ needs.file-demotion-issue.outputs.url }}", FAILING_CHECKS: "${{ needs.report-red-main.outputs.failing-checks }}" }
+        run: node .base/.github/scripts/post-merge-demotion-alert/revert.mjs push
+      - name: Revoke the lane token
+        if: always() && steps.prepare.outputs.token != ''
+        continue-on-error: true
+        env: { GH_TOKEN: "${{ steps.prepare.outputs.token }}" }
+        run: bash .base/.github/scripts/lib/revoke-lane-token.sh
+      - name: Log the API budget at the end
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        with:
+          tokens: lanes-app github-token
+
+  open-red-main-revert-pr:
+    name: Open Red-Main Revert Pull Request
+    needs: [file-demotion-issue, report-red-main, push-red-main-revert]
+    if: ${{ !cancelled() && needs.report-red-main.outputs.should-revert == 'true' && needs.push-red-main-revert.result == 'success' && needs.push-red-main-revert.outputs.skip-reason == '' && needs.push-red-main-revert.outputs.head-sha != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    concurrency: { group: "red-main-revert-publish-${{ needs.report-red-main.outputs.culprit-sha }}", cancel-in-progress: false }
+    outputs: { skip-reason: "${{ steps.prepare.outputs.skip-reason }}" }
+    env:
+      API_BUDGET_TOKEN: lanes-app
+    steps:
+      - name: Check out the default branch tip
+        uses: actions/checkout@v7
+        with: { ref: "${{ needs.report-red-main.outputs.tip }}", path: .base, persist-credentials: false, set-safe-directory: false }
+      - name: Setup the revert pull request publish
+        id: prepare
+        uses: ./.base/.github/actions/setup-maintenance-write # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        with: { lane: post-merge-file-demotion-issues, activity: open-red-main-revert-pr, kill-switch-value: "${{ vars.FACTORY_LANES_ENABLED }}", kill-switch-repo-value: "${{ vars.FACTORY_LANES_REPO_ENABLED }}", broker-url: "${{ vars.LANES_BROKER_URL }}", broker-audience: "${{ vars.LANES_BROKER_AUDIENCE }}" }
+      - name: Open the revert pull request
+        id: publish
+        if: steps.prepare.outputs.token != ''
+        env: { GH_TOKEN: "${{ steps.prepare.outputs.token }}", REPOSITORY: "${{ github.repository }}", BASE_PATH: .base, REVERT_BRANCH: "${{ needs.report-red-main.outputs.revert-branch }}", CULPRIT_SHA: "${{ needs.report-red-main.outputs.culprit-sha }}", CULPRIT_NUMBER: "${{ needs.report-red-main.outputs.culprit-number }}", REVERT_TITLE: "${{ needs.report-red-main.outputs.revert-title }}", REINSTATE_TITLE: "${{ needs.report-red-main.outputs.reinstate-title }}", FAILING_CHECKS: "${{ needs.report-red-main.outputs.failing-checks }}", RUN_ID: "${{ needs.file-demotion-issue.outputs.id }}", RUN_ATTEMPT: "${{ needs.report-red-main.outputs.run-attempt }}", RUN_URL: "${{ needs.file-demotion-issue.outputs.url }}", VERDICT_REASON: "${{ needs.report-red-main.outputs.verdict-reason }}", RECORD_NUMBER: "${{ needs.report-red-main.outputs.record-number }}", LOG_NUMBER: "${{ needs.report-red-main.outputs.log-number }}" }
+        run: node .base/.github/scripts/post-merge-demotion-alert/revert.mjs publish
+      - name: Revoke the lane token
+        if: always() && steps.prepare.outputs.token != ''
+        continue-on-error: true
+        env: { GH_TOKEN: "${{ steps.prepare.outputs.token }}" }
+        run: bash .base/.github/scripts/lib/revoke-lane-token.sh
+      - name: Log the API budget at the end
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        with:
+          tokens: lanes-app github-token
+
+  escalate-red-main-revert:
+    name: Escalate Failed Red-Main Revert
+    needs: [file-demotion-issue, report-red-main, push-red-main-revert, open-red-main-revert-pr]
+    if: ${{ always() && !cancelled() && needs.report-red-main.outputs.should-revert == 'true' && needs.report-red-main.outputs.log-number != '' && (needs.push-red-main-revert.result == 'failure' || needs.open-red-main-revert-pr.result == 'failure' || needs.push-red-main-revert.outputs.skip-reason != '' || needs.open-red-main-revert-pr.outputs.skip-reason != '' || needs.push-red-main-revert.outputs.head-sha == '') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    env:
+      API_BUDGET_TOKEN: github-token
+    steps:
+      - name: Check out the default branch tip
+        uses: actions/checkout@v7
+        with: { ref: "${{ needs.report-red-main.outputs.tip }}", path: .base, persist-credentials: false, set-safe-directory: false }
+      - name: Set up Node
+        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
+        with: { node-version-file: .base/.node-version }
+      - name: Escalate rollback failure to the red-main log
+        env: { GITHUB_TOKEN: "${{ github.token }}", REPOSITORY: "${{ github.repository }}", LOG_NUMBER: "${{ needs.report-red-main.outputs.log-number }}", CULPRIT_SHA: "${{ needs.report-red-main.outputs.culprit-sha }}", CULPRIT_NUMBER: "${{ needs.report-red-main.outputs.culprit-number }}", REVERT_BRANCH: "${{ needs.report-red-main.outputs.revert-branch }}", RUN_ID: "${{ needs.file-demotion-issue.outputs.id }}", RUN_ATTEMPT: "${{ needs.report-red-main.outputs.run-attempt }}", RUN_URL: "${{ needs.file-demotion-issue.outputs.url }}", STAGE: "${{ (needs.push-red-main-revert.result == 'failure' || needs.push-red-main-revert.outputs.skip-reason != '' || needs.push-red-main-revert.outputs.head-sha == '') && 'push' || 'publish' }}", ERROR_MESSAGE: "${{ needs.push-red-main-revert.outputs.skip-reason != '' && format('push-red-main-revert skipped ({0})', needs.push-red-main-revert.outputs.skip-reason) || needs.push-red-main-revert.result == 'failure' && 'push-red-main-revert failed' || needs.push-red-main-revert.outputs.head-sha == '' && 'push-red-main-revert produced no head SHA (kill switch or disabled grant)' || needs.open-red-main-revert-pr.outputs.skip-reason != '' && format('open-red-main-revert-pr skipped ({0})', needs.open-red-main-revert-pr.outputs.skip-reason) || 'open-red-main-revert-pr failed' }}" }
+        run: node .base/.github/scripts/post-merge-demotion-alert/revert.mjs escalate
       - name: Log the API budget at the end
         if: always()
         continue-on-error: true
@@ -495,167 +485,14 @@ jobs:
       - name: Resolve main's tip
         id: tip
         uses: melodic-software/ci-workflows/.github/actions/resolve-branch-tip@main
-        with:
-          branch: main
+        with: { branch: main }
       - name: Check out the default branch tip
         uses: actions/checkout@v7
-        with:
-          ref: ${{ steps.tip.outputs.sha }}
-          path: .base
-          persist-credentials: false
+        with: { ref: "${{ steps.tip.outputs.sha }}", path: .base, persist-credentials: false }
       - name: Write the source-control trust settings
         uses: melodic-software/ci-workflows/.github/actions/apply-claude-managed-settings@main
-        with:
-          drop-in-file: .base/.github/source-control-settings.json
-          drop-in-name: 50-source-control
-
+        with: { drop-in-file: .base/.github/source-control-settings.json, drop-in-name: 50-source-control }
       - name: Close the records main cleared
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          # Each open schedule or dispatch record, demotion or post-merge-failure,
-          # that github-actions[bot] or merge.agent-identity filed and nobody
-          # ever edited (`_recovered_at` reads its SHA from the body) is closed
-          # as completed at the oldest green full run on main that clears it:
-          # attempt 1, this repository's main, a schedule or a dispatch both
-          # started by github-actions[bot] (a person dispatching until a run
-          # passes is no recovery), created after the record, at a commit
-          # ahead of the record's SHA and on main's history. Like
-          # `_GreenMain.listed`, it reads GREEN_SPAN windows oldest first, up to
-          # now and at most GREEN_SPANS of them, and stops at the first run that
-          # clears the record. Any failed read, a window past its page bound, or
-          # more windows than GREEN_SPANS closes nothing.
-          identity="$(gh api -H 'Accept: application/vnd.github.raw' \
-            "repos/$GITHUB_REPOSITORY/contents/docs/conventions/pr-pipeline.yaml?ref=main" |
-            sed -n '/^merge:/,/^[^[:space:]#]/ s/^  agent-identity: \([^[:space:]]*\)[[:space:]]*$/\1/p')" || identity=''
-          filers=(github-actions%5Bbot%5D)
-          if [[ "$identity" =~ ^[A-Za-z0-9]+(-[A-Za-z0-9]+)*\[bot\]$ ]]; then
-            filers+=("${identity%\[bot\]}%5Bbot%5D")
-          else
-            echo "::warning::merge.agent-identity '$identity' could not be read or is no App login: its records are not closed"
-            identity=''
-          fi
-          # Each open canary, revert or read-back record either filer opened
-          # that has lifted by the merge gate's own rule (babysit_merge_policy.py
-          # `_lift`, run from main's checkout) is commented on, loses its
-          # human-gated label and is closed as completed; a failed read closes
-          # nothing.
-          lift_tool=.base/plugins/source-control/skills/babysit-prs/scripts/babysit_lift.py
-          if [[ -f "$lift_tool" ]]; then
-            python3 "$lift_tool" close --repo "$GITHUB_REPOSITORY" --identity "$identity" ||
-              echo "::warning::the lifted records could not be closed"
-          fi
-          if ! tip="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" ||
-            [[ ! "$tip" =~ ^[0-9a-f]{40}$ ]]; then
-            echo "::warning::main's tip could not be read: no record closed"
-            exit 0
-          fi
-          # The window `_GreenMain.listed` reads and how many, from
-          # babysit_merge_policy.py on main, so the two never disagree.
-          policy="$(gh api -H 'Accept: application/vnd.github.raw' \
-            "repos/$GITHUB_REPOSITORY/contents/plugins/source-control/skills/babysit-prs/scripts/babysit_merge_policy.py?ref=main")" || policy=''
-          span_days="$(sed -n 's/^GREEN_SPAN = timedelta(days=\([1-9][0-9]*\))$/\1/p' <<<"$policy")"
-          spans="$(sed -n 's/^GREEN_SPANS = \([1-9][0-9]*\)$/\1/p' <<<"$policy")"
-          if [[ ! "$span_days" =~ ^[1-9][0-9]*$ || ! "$spans" =~ ^[1-9][0-9]*$ ]]; then
-            echo "::warning::GREEN_SPAN or GREEN_SPANS could not be read from babysit_merge_policy.py: no record closed"
-            exit 0
-          fi
-          span_s=$((span_days * 86400))
-          now="$(date -u +%s)"
-          # green <since> <until> <after>: the qualifying green full runs
-          # created from <since> to <until> and after <after>, oldest first, as
-          # `<created_at> <head_sha> <html_url>` lines; fails on a failed read
-          # or more than 5 pages of an event.
-          green() {
-            local event page runs n
-            for event in schedule workflow_dispatch; do
-              for page in 1 2 3 4 5 6; do
-                if [[ "$page" -eq 6 ]]; then
-                  echo "::warning::more than 5 pages of green $event runs from $1 to $2" >&2
-                  return 1
-                fi
-                runs="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/pr-require-checks.yml/runs?branch=main&event=$event&status=success&created=$1..$2&per_page=100&page=$page")" || return 1
-                jq -r --arg e "$event" --arg repo "$GITHUB_REPOSITORY" --arg after "$3" '.workflow_runs[]
-                  | select(.event == $e and .conclusion == "success" and .run_attempt == 1
-                    and .head_branch == "main" and .head_repository.full_name == $repo
-                    and ((.head_sha // "") | test("^[0-9a-f]{40}$")) and .created_at > $after
-                    and ($e == "schedule" or (.actor.login == "github-actions[bot]"
-                      and .triggering_actor.login == "github-actions[bot]")))
-                  | "\(.created_at) \(.head_sha) \(.html_url)"' <<<"$runs" || return 1
-                n="$(jq '.workflow_runs | length' <<<"$runs")" || return 1
-                [[ "$n" -eq 100 ]] || break
-              done
-            done | sort -u
-            return "${PIPESTATUS[0]}"
-          }
-          declare -A seen=()
-          for filer in "${filers[@]}"; do
-            if ! open="$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues?state=open&creator=$filer&per_page=100" \
-              --jq '.[] | select(.pull_request == null) | [.number, .created_at, ((.body // "") | sub("^\\s+"; "") | split("\n")[0] | sub("\\s+$"; ""))] | @tsv')"; then
-              echo "::warning::could not read $filer's open records: none of them closed"
-              continue
-            fi
-            while IFS=$'\t' read -r n created first; do
-              if [[ ! "$n" =~ ^[1-9][0-9]*$ || -n "${seen[$n]+x}" ||
-                ! "$created" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ||
-                ! "$first" =~ ^\<!--\ (babysit-merge-demotion|post-merge-failure)\ sha=([0-9a-f]{40})\ signal=(schedule|dispatch)\ --\>$ ]]; then
-                continue
-              fi
-              seen[$n]=1
-              sha="${BASH_REMATCH[2]}"
-              # shellcheck disable=SC2016 # GraphQL variables, not shell ones
-              edited="$(gh api graphql -f query='query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){issue(number:$n){lastEditedAt}}}' \
-                -f o="${GITHUB_REPOSITORY%%/*}" -f r="${GITHUB_REPOSITORY#*/}" -F n="$n" \
-                --jq '.data.repository.issue | if . == null then "unread" else (.lastEditedAt // "never") end')" || edited=unread
-              if [[ "$edited" != never ]]; then
-                echo "#$n was edited or could not be read: left open"
-                continue
-              fi
-              # Walk the windows oldest first; any failure ends the walk.
-              cleared='' failed='' span=0
-              from="$(date -u -d "$created" +%s)"
-              while [[ -z "$cleared$failed" ]] && ((from <= now)); do
-                if ((span == spans)); then
-                  echo "::warning::more than $spans spans of green runs after #$n: left open"
-                  failed=1
-                  break
-                fi
-                since="$(date -u -d "@$from" +%Y-%m-%dT%H:%M:%SZ)"
-                until="$(date -u -d "@$((from + span_s))" +%Y-%m-%dT%H:%M:%SZ)"
-                if ! runs="$(green "$since" "$until" "$created")"; then
-                  echo "::warning::could not list the green runs after #$n: left open"
-                  failed=1
-                  break
-                fi
-                while read -r _ head url; do
-                  [[ -n "$head" ]] || continue
-                  if ! ahead="$(gh api "repos/$GITHUB_REPOSITORY/compare/$head...$sha" --jq .status)" ||
-                    { [[ "$ahead" == behind ]] &&
-                      ! on_main="$(gh api "repos/$GITHUB_REPOSITORY/compare/$head...$tip" --jq .status)"; }; then
-                    echo "#$n: a compare did not read: left open"
-                    failed=1
-                    break
-                  fi
-                  [[ "$ahead" == behind ]] || continue
-                  if [[ "$on_main" == ahead || "$on_main" == identical ]]; then
-                    cleared="$head $url"
-                    break
-                  fi
-                done <<<"$runs"
-                span=$((span + 1))
-                from=$((from + span_s))
-              done
-              [[ -z "$failed" ]] || continue
-              if [[ -z "$cleared" ]]; then
-                echo "#$n: no green full run on main clears it yet"
-                continue
-              fi
-              if gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$n/comments" \
-                -f body="Main is green at \`${cleared%% *}\`, a later commit: ${cleared#* }" >/dev/null &&
-                gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/$n" -f state=closed -f state_reason=completed >/dev/null; then
-                echo "closed #$n: main is green at ${cleared:0:12}"
-              else
-                echo "::warning::could not close #$n"
-              fi
-            done <<<"$open"
-          done
+        run: bash .base/.github/scripts/post-merge-demotion-alert/close-cleared-records.sh

@@ -25,7 +25,7 @@ Later layers win per key. Team and personal override are read only when the root
 repository that is neither `$HOME` nor an ancestor of it
 (`lib/config-root.sh`). The team file is validated by
 [`schemas/multi-agent.schema.json`](../schemas/multi-agent.schema.json). The
-resolver no longer reads the old team locations, the config block in
+resolver does not read the old team locations, the config block in
 `docs/conventions/multi-agent.md` and `.claude/multi-agent.yaml`;
 `/multi-agent:setup check` names each one it finds. While the team YAML is
 absent, the first `/multi-agent:setup apply --layer team` write copies the keys
@@ -40,11 +40,11 @@ after a preview and an explicit yes.
 
 | Key | Values | Bundled |
 |---|---|---|
-| `roles.<role>.model` | `inherit`, or an alias: `opus`, `sonnet`, `haiku`, `fable` | per role |
+| `roles.<role>.model` | `inherit`, or an alias: `best`, `opus`, `sonnet`, `fable` | per role |
 | `roles.<role>.effort` | `low`, `medium`, `high`, `xhigh`, `max` | per role |
 | `workloads.<w>` | `true` declares workload `<w>`, `false` withdraws it; `<w>` holds only letters, digits, `_` and `-`, and does not start with `-` | `code`, `research` and `mechanical` declared |
 | `roles.<role>.workloads.<w>.model` / `.effort` | as above; `<w>` is a declared workload | `worker.workloads.mechanical.model: sonnet` (opt out with `roles.worker.workloads.mechanical.model: inherit` in any layer); a layer may set others, for example `worker.workloads.mechanical.effort: low` |
-| `frontier` | comma-separated aliases treated as frontier | `fable` |
+| `frontier` | comma-separated aliases treated as frontier | `best,fable` |
 | `fanout.frontier_guard` | `true`, `false` | `true` |
 | `fanout.model` | an alias | `opus` |
 | `vendors.routing` | `true`, `false` | `true` |
@@ -69,9 +69,12 @@ another role or key is reported and ignored, and so is a workload no layer
 declares. A declaration in any layer covers values set in every layer, so a
 team layer can declare a workload that a personal override tunes. A full model id
 (`claude-opus-5-5`) is rejected, so a role map stays portable across providers.
-Whether a role may name `haiku` is decided in
-[`routing-rubric.md`](routing-rubric.md); the resolver accepts it and adds a
-note.
+No role may name `haiku` ([`routing-rubric.md`](routing-rubric.md)); the
+resolver fails closed, rejecting `haiku` in config layers and refusing a `haiku`
+session model. Because `best` is a launch-only alias rather than an Agent-tool
+per-invocation `model` value (`docs/contracts/loop-lane/capability-aliases-tiers.md`),
+any resolved variant naming `best` is translated to `opus` before emission (after
+the fan-out guard runs) with a `notes` entry.
 `inherit` means the calling workflow omits `opts.model`. For what an alias
 resolves to per provider, see
 [model config: model aliases](https://code.claude.com/docs/en/model-config#model-aliases);
@@ -183,7 +186,7 @@ writing.
   repository, is ignored with a note.
 - `vendors.auto_delegation` for `coding`, `web-ui` and `knowledge` work: `true`
   runs a caller's brief through route's `delegate` script (`--use investigate`
-  read-only, or `--use task --mode write`) per the Caller contract in `vendors.md`.
+  read-only, or `--use task --mode write`).
 - `vendors.sources.<id>.enabled: false`: disables a shipped or team benchmark
   row during fetch and decision.
 

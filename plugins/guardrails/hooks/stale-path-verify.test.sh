@@ -507,10 +507,11 @@ TWIN_CASES=(
   'a\b `c:\d` "q" (p) [s] {c} $v ~h' "$(printf '%s\n' {1..45} | sed 's/.*/fix `docs\/gone.md` n&/')" # portability-ok: \b is literal text in a single-quoted test string, not a grep word boundary
 )
 TWIN_OUT=$(
-  source "$HOOK_DIR/hook-utils.sh"
+  source "$HOOK_DIR/hook-json.sh"
   eval "$(sed -n '/^# shellcheck disable=SC2329 # reached through/,/^spv_tokens() {/{/^spv_tokens() {/!p;}' "$HOOK")"
   SPV_OUT=()
   lines() { ((${#SPV_OUT[@]})) && printf '%s\n' "${SPV_OUT[@]}"; }
+  # shellcheck disable=SC2030  # subshell-local loop variable inside $()
   for t in "${TWIN_CASES[@]}"; do
     spv_plain "$t" || {
       printf 'bad %q gate rejected plain text\n' "$t"
@@ -557,9 +558,10 @@ printf 'foo éfoo fooé foo_bar foo\r\n\xfffoo\xff 9foo foo9 _foo x.foo foo-x\n%
   "$(printf 'w%.0s ' {1..6000})" >"$OCC_FILE"
 # spellchecker:on
 OCC_OUT=$(
-  source "$HOOK_DIR/hook-utils.sh"
+  source "$HOOK_DIR/hook-json.sh"
   eval "$(sed -n '/^# shellcheck disable=SC2329 # reached through/,/^spv_tokens() {/{/^spv_tokens() {/!p;}' "$HOOK")"
   for loc in C.UTF-8 C; do
+    # shellcheck disable=SC2030  # subshell-local loop variable inside $()
     for a in foo foo_bar 9foo foo9 _foo x w S3MARKb; do
       want=$(HOOK_ANCHOR="$a" LC_ALL=$loc awk "$OCC_WALK" "$OCC_FILE" 2>/dev/null)
       got=$(LC_ALL=$loc spv_word_occurrences "$a" "$OCC_FILE" 2>/dev/null)
@@ -585,7 +587,7 @@ END { print n + 0 }'
 FIXED_FILE="$REPO/fixed-occ.txt"
 printf 'docs/docs/docs\ndocs/old.md and docs/old.md\né docs/old.md\nsee docs/docs\n' >"$FIXED_FILE"
 FIXED_OUT=$(
-  source "$HOOK_DIR/hook-utils.sh"
+  source "$HOOK_DIR/hook-json.sh"
   eval "$(sed -n '/^# shellcheck disable=SC2329 # reached through/,/^spv_tokens() {/{/^spv_tokens() {/!p;}' "$HOOK")"
   for loc in C.UTF-8 C; do
     for a in 'docs/docs' 'docs/old.md' 'docs/docs/docs' 'nope'; do

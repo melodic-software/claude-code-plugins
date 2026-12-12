@@ -1,3 +1,4 @@
+# test-scope: plugins/disk-hygiene/skills/clean/scripts/hygiene_lib/*.py
 from __future__ import annotations
 
 import copy

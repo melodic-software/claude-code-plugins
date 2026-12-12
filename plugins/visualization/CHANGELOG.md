@@ -3,6 +3,52 @@
 All notable changes to the `visualization` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.5.0] - 2026-12-11
+
+### Added
+
+- `visualize` renders Mermaid on a local page without `mmdc`. `lib/mermaid-inline.mjs install` stores one pinned Mermaid browser bundle in the plugin data directory, refusing bytes whose hash is not the pinned one. `embed` checks that hash again, then writes the page with the bundle inline, so the page renders offline and loads nothing from the network. A missing or changed bundle writes no page, and the reply carries the Mermaid source as before. `mmdc` stays the optional path to static SVG.
+
+## [2.4.4] - 2026-12-08
+
+### Fixed
+
+- The visualize skill no longer says its Mermaid catalog records checked families; it points to the stable set, and the code-shape catalog points to Step 3 for the untrusted-input rule instead of keeping a conditional copy of it.
+
+## [2.4.3] - 2026-12-06
+
+### Changed
+
+- The rendered-view branding option now reads "Page branding (JSON)" in /config, short enough to show in full.
+
+## [2.4.2] - 2026-12-05
+
+### Fixed
+
+- A rendered-view branding override that raises contrast, such as a light `bg` or `panel` of `#FFFFFF`, is no longer reverted to the shipped value. Each pair's contrast floor is now its WCAG minimum or the shipped pair's own ratio, whichever is lower, so shipped light `muted` (below 4.5:1) no longer blocks a brighter surface.
+
+## [2.4.1] - 2026-12-05
+
+### Fixed
+
+- `/visualization:visualize` opens a rich page through the shared `lib/open-file.mjs` helper, so the page also opens under WSL, and the path is still reported when no opener exists. Unattended runs only report the path.
+
+## [2.4.0] - 2026-12-05
+
+### Changed
+
+- `/visualization:visualize` no longer publishes a claude.ai Artifact under the default `medium` of `auto`. When auto decides a page is warranted, it writes a self-contained local HTML file, whether or not the Artifact surface is available. Publishing is now an opt-in: pass `artifact` as the argument or set this plugin's `medium` option to `artifact` or `hosted`. Those settings behave as before: publish when the surface is available, else a local file, else the terminal. The `/design` canvas offer, which publishes, is made only under a publishing medium.
+
+### Fixed
+
+- The visualize skill's untrusted-content rule (a pull-request diff, fetched content, or another repository's files stay terminal fences) no longer names a future helper wiring, and its ClaudeDesign routing no longer says "as today".
+
+## [2.3.5] - 2026-12-03
+
+### Changed
+
+- The shared publish-gate notes are trimmed to at most two lines each, links kept; no behavior change.
+
 ## [2.3.4] - 2026-12-03
 
 ### Fixed

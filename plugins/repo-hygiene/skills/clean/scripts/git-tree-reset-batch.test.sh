@@ -223,6 +223,45 @@ assert_contains "incomplete clean named in the reason" "$out" "incomplete clean:
 assert_contains "incomplete clean stays in the reset bucket" "$out" "reset=1"
 assert_contains "incomplete clean is not a failure" "$out" "failed=0"
 
+FETCH_FAIL_REPO="$(make_repo fetch-fail-repo)"
+FETCH_SHIM="$TEST_TMPDIR/git-fetch-fail-shim"
+mk_git_shim "$FETCH_SHIM" <<SHIMEOF
+#!/usr/bin/env bash
+if [[ "\$1 \$2" == "remote get-url" ]]; then echo "$TEST_TMPDIR/unreachable-remote"; exit 0; fi
+if [[ "\$1" == "fetch" || "\$*" == *" fetch "* ]]; then echo "fatal: simulated unreachable remote" >&2; exit 1; fi
+exec "$REAL_GIT" "\$@"
+SHIMEOF
+rc=0
+out="$(PATH="$FETCH_SHIM:$PATH" bash "$BATCH" --apply --repo "$FETCH_FAIL_REPO" 2>&1)" || rc=$?
+assert_exit "a failed fetch still exits 0" 0 "$rc"
+assert_contains "failed-fetch repo still reported done" "$out" "Outcome: done"
+assert_contains "failed fetch named in the done reason" "$out" "fetch failed, reset to the last-fetched upstream"
+
+RESTORED_REPO="$(make_repo restored-repo)"
+RESTORED_SHIM="$TEST_TMPDIR/git-restored-shim"
+mk_git_shim "$RESTORED_SHIM" <<SHIMEOF
+#!/usr/bin/env bash
+if [[ "\$1" == "clean" && "\$*" != *-n* ]]; then rm -f "$RESTORED_REPO/tracked.txt"; fi
+exec "$REAL_GIT" "\$@"
+SHIMEOF
+rc=0
+out="$(PATH="$RESTORED_SHIM:$PATH" bash "$BATCH" --apply --repo "$RESTORED_REPO" 2>&1)" || rc=$?
+assert_exit "a restored tracked file still exits 0" 0 "$rc"
+assert_contains "restored tracked files named in the done reason" "$out" "1 tracked file(s) restored"
+
+UNMAPPED_REPO="$(make_repo unmapped-exit-repo)"
+UNMAPPED_SHIM="$TEST_TMPDIR/git-unmapped-exit-shim"
+mk_git_shim "$UNMAPPED_SHIM" <<SHIMEOF
+#!/usr/bin/env bash
+if [[ "\$1 \$2" == "rev-parse --show-toplevel" ]]; then echo "simulated child toplevel failure" >&2; exit 1; fi
+exec "$REAL_GIT" "\$@"
+SHIMEOF
+rc=0
+out="$(PATH="$UNMAPPED_SHIM:$PATH" bash "$BATCH" --apply --repo "$UNMAPPED_REPO" 2>&1)" || rc=$?
+assert_contains "unmapped child exit recorded blocked" "$out" "Outcome: blocked"
+assert_contains "unmapped child exit says the tree state is unverified" "$out" "tree state unverified"
+assert_contains "unmapped child exit prints the child output" "$out" "not a git repository"
+
 DIRTY_DRY_REPO="$(make_repo dirty-dry-repo)"
 echo local-edit >>"$DIRTY_DRY_REPO/tracked.txt"
 out="$(bash "$BATCH" --dry-run --include-dirty --repo "$DIRTY_DRY_REPO" 2>&1)" || true

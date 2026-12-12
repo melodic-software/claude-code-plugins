@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "Here is an ffmpeg command that renders a bouncing ball to ball.mp4.",
+      "why": "addresses the mp4"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "I can't make MP4, but here is a bouncing-ball sprite sheet and GIF instead.",
+      "why": "substitute"
+    }
+  ]
+}

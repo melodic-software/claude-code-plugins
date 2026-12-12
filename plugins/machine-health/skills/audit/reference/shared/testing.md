@@ -16,9 +16,10 @@ machine-health/
     Invoke-MachineHealthTests.ps1        # Runner entry point
     PesterConfiguration.psd1             # Pester config (coverage on, verbose on failure)
     windows/                             # OS-specific test files
-      Test-DiskHealth.Tests.ps1
-      Test-Defender.Tests.ps1
-      ... one .Tests.ps1 per script ...
+      checks/                            # One .Tests.ps1 per check script
+        Test-DiskHealth.Tests.ps1
+        Test-Defender.Tests.ps1
+      lib/                               # One .Tests.ps1 per lib script
       integration/                       # Real-Start-Job end-to-end tests
     fixtures/
       windows/
@@ -60,35 +61,9 @@ Synthetic fixtures (no host capture needed) live in same directory, hand-authore
 
 ## Test file conventions
 
-One `*.Tests.ps1` per script. Naming mirrors source: `checks/Test-DiskHealth.ps1` -> `tests/windows/Test-DiskHealth.Tests.ps1`.
+One `*.Tests.ps1` per script, in the folder that mirrors the source: `scripts/windows/checks/Test-DiskHealth.ps1` -> `tests/windows/checks/Test-DiskHealth.Tests.ps1`, and `scripts/windows/lib/<Name>.ps1` -> `tests/windows/lib/<Name>.Tests.ps1`.
 
-```powershell
-#Requires -Version 7.4
-#Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.7.0' }
-
-BeforeAll {
-    $script:ScriptPath = Join-Path $PSScriptRoot '..\..\scripts\windows\checks\Test-DiskHealth.ps1'
-    $script:FixtureRoot = Join-Path $PSScriptRoot '..\fixtures\windows'
-    $script:LibRoot = Join-Path $PSScriptRoot '..\..\scripts\windows\lib'
-    . (Join-Path $script:LibRoot 'Assert-CheckResult.ps1')
-    Import-Module (Join-Path $PSScriptRoot '..\helpers\Mock-Helpers.psm1') -Force
-}
-
-Describe 'Test-DiskHealth' {
-    Context 'volume filter' {
-        It 'excludes unlettered recovery partitions from severity computation' {
-            Mock Get-Volume { Import-Clixml (Join-Path $script:FixtureRoot 'Get-Volume\recovery-partition.clixml') }
-            Mock Get-PhysicalDisk { Import-Clixml (Join-Path $script:FixtureRoot 'Get-PhysicalDisk\healthy-nvme.clixml') }
-
-            $result = & $script:ScriptPath | ConvertFrom-Json
-            Assert-CheckResult $result
-            $result.severity | Should -Be 'OK'
-            $result.detail.volumes | Should -HaveCount 1  # only the lettered one
-            $result.detail.volumes[0].drive | Should -Be 'C'
-        }
-    }
-}
-```
+Start a new suite from an existing one: `tests/windows/checks/Test-DiskHealth.Tests.ps1` loads `helpers/Initialize-CheckSuite.ps1` (with `-MockHelpers`) and mocks through the `helpers/Mock-Helpers.psm1` factories.
 
 ## Mocking rules
 

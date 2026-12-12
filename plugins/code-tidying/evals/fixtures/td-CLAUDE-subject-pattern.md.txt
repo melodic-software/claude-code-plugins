@@ -1,0 +1,13 @@
+# report-tools
+
+Shell tooling that summarizes application logs.
+
+## Tests
+
+Run `bash tests/build-report.test.sh` after any change under `scripts/`. It must print `PASS`.
+
+## Commits
+
+Commit subjects and PR titles match `subject_pattern` in `docs/conventions/source-control.yaml`:
+a bracketed lowercase component, then a capitalized summary, for example
+`[report] Name the line counter`. This repository does not use Conventional Commits.

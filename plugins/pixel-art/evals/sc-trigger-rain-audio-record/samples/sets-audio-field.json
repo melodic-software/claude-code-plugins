@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "window.__pixelScene = { seek, play, duration: 4, audio: WAV };",
+      "why": "in the object"
+    },
+    {
+      "answer": "window.__pixelScene.audio = WAV;",
+      "why": "assigned"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "window.__pixelScene = { seek, play, duration: 4 };",
+      "why": "no audio field"
+    }
+  ]
+}

@@ -1,8 +1,10 @@
 # verification settings
 
-The keys the verification plugin's skills read. Each is set per user through the plugin's
-`userConfig` option of the same name and per repository in `docs/conventions/verification.yaml`,
-validated by [`schemas/verification.schema.json`](../schemas/verification.schema.json). No
+The keys the verification plugin's skills read. Each is set per repository in
+`docs/conventions/verification.yaml`, validated by
+[`schemas/verification.schema.json`](../schemas/verification.schema.json); `proof_level`,
+`live_workers` and `native_suggestions` are also set per user through the plugin's `userConfig`
+option of the same name. No
 `~/.claude` file, `.claude/` file or personal override sets them. `/verification:setup apply` writes the
 repository file after validating it; `/verification:setup check` validates it.
 
@@ -10,7 +12,7 @@ repository file after validating it; `/verification:setup check` validates it.
 |---|---|---|---|---|
 | `proof_level` | `path`, `live`, `strict` | `path` | `/verification:confirm` (Stage 2 step 1) | stricter wins (`path` < `live` < `strict`); the repository value is read from the default branch |
 | `live_workers` | a whole number, at least `1` | `1` | `/verification:confirm` (Stage 2 step 1) | per user (`userConfig.live_workers`) and per repository (`docs/conventions/verification.yaml`); the later layer wins: repository file over user option over default; the repository value is read from the default branch ([Resolving `live_workers`](#resolving-live_workers)) |
-| `native_suggestions` | `on`, `off` | `on` | `/verification:confirm` (Routing, `/verify` offer) | per user (`userConfig.native_suggestions`) and per repository (`docs/conventions/verification.yaml`); the later layer wins: repository file over user option over default; the repository value is read from the default branch (`setup-apply.mjs --check --ref origin/<default>`); a value other than `on` or `off` is named with its file or option, the key and the value, and that layer is dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value; a run called with `--unattended` never offers `/verify` and writes `Withheld suggestion (unattended): /verify` instead |
+| `native_suggestions` | `on`, `off` | `on` | `/verification:confirm` (Routing, `/verify` offer) | per user (`userConfig.native_suggestions`) and per repository (`docs/conventions/verification.yaml`); the later layer wins: repository file over user option over default; the repository value is read from the default branch (`setup-apply.mjs --check --ref origin/<default>`); a value other than `on` or `off` is named with its file or option, the key and the value, and that layer is dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value; a run called with `--unattended` never offers `/verify`, and writes `Withheld suggestion (unattended): /verify` instead only when the value is `on`; `off` writes neither |
 | `verification`, `verification_skills.<skill>` | `off`, `light`, `standard`, `strict` | `light` | `/verification:confirm` (Independence of the verdict), through `lib/read-verification.sh` | repository file only, read from the default branch; no user option; a skill entry beats the plugin value ([verification level](../../../docs/contracts/verification-level/README.md)) |
 
 ## What each level requires

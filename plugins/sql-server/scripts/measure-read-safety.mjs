@@ -5,12 +5,29 @@ import { mkdtempSync, readFileSync, rmSync, mkdirSync, writeFileSync } from 'nod
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
-import { APP_NAME, DEFAULT_LIMITS, IDLE_TIMEOUT_MS, POOL_MAX, createTediousExecutor } from '../src/executor.mjs';
+import { systemClock } from '../src/adapters/clock/system.mjs';
+import { createTediousDriver } from '../src/adapters/driver/tedious.mjs';
+import { DEFAULT_LIMITS, IDLE_TIMEOUT_MS, POOL_MAX } from '../src/kernel/config/defaults.mjs';
+import { APP_NAME } from '../src/kernel/session/session.mjs';
+import { createTediousExecutor } from '../src/main.mjs';
 
 const PLUGIN_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SELF = fileURLToPath(import.meta.url);
+const GIT_REF = /^[A-Za-z0-9][A-Za-z0-9._/~^-]*$/;
+const OLD_ARM_PATHS = [
+  'plugins/sql-server/src',
+  'plugins/sql-server/package.json',
+  'plugins/sql-server/package-lock.json',
+  'plugins/sql-server/.claude-plugin/plugin.json',
+  'plugins/sql-server/schemas',
+];
+const ENVIRONMENT_NAMES = ['alpha', 'beta', 'gamma', 'delta'];
+const HINTS = Object.freeze({ maxDop: 1, maxGrantPercent: 5 });
+const ARM_CALLS = 50;
+const ARM_BLOCK = 10;
+const MICRO_CALLS = 20_000;
 const DEFAULT_IMAGE = 'mcr.microsoft.com/mssql/server:2025-CU10-ubuntu-24.04';
 const DEFAULT_DOC = join(PLUGIN_ROOT, 'reference', 'read-safety-measurement.md');
 const START = '<!-- BEGIN GENERATED: measure-read-safety-results. Run node plugins/sql-server/scripts/measure-read-safety.mjs -->';
@@ -58,6 +75,27 @@ async function trustingDriver() {
   return { ...tedious, Connection };
 }
 
+/** The S137 old arm: the plugin's source at the --old-ref commit with its own dependencies, never a second worktree. */
+function prepareOldArm(root, ref) {
+  console.error(`extracting ${ref} into ${root}`);
+  const top = execFileSync('git', ['-C', PLUGIN_ROOT, 'rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim();
+  const commit = execFileSync('git', ['-C', top, 'rev-parse', '--verify', `${ref}^{commit}`], { encoding: 'utf8' }).trim();
+  const archive = execFileSync('git', ['-C', top, 'archive', commit, ...OLD_ARM_PATHS], { maxBuffer: 256 * 1024 * 1024 });
+  execFileSync('tar', ['-x', '-f', '-', '-C', root], { input: archive, stdio: ['pipe', 'ignore', 'pipe'] });
+  const prefix = join(root, 'plugins', 'sql-server');
+  // npm is a .cmd shim on Windows: https://nodejs.org/api/child_process.html#spawning-bat-and-cmd-files-on-windows
+  const windows = process.platform === 'win32';
+  execFileSync(windows ? `npm ci --prefix "${prefix}"` : 'npm', windows ? [] : ['ci', '--prefix', prefix],
+    { shell: windows, timeout: 600_000, stdio: ['ignore', 'ignore', 'pipe'] });
+}
+
+async function loadOldArm(root) {
+  const src = join(root, 'plugins', 'sql-server', 'src');
+  const load = (path) => import(pathToFileURL(join(src, ...path.split('/'))).href);
+  const [main, registration] = await Promise.all([load('main.mjs'), load('kernel/config/registration.mjs')]);
+  return { createTediousExecutor: main.createTediousExecutor, createServer: main.createServer, bindAllowList: registration.bindAllowList };
+}
+
 function docker(args, env = process.env) {
   return execFileSync('docker', args, { encoding: 'utf8', env, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 }
@@ -74,7 +112,9 @@ function freePort() {
 }
 
 async function measure() {
-  const { values } = parseArgs({ options: { image: { type: 'string' }, doc: { type: 'string' }, runs: { type: 'string' } } });
+  const { values } = parseArgs({
+    options: { image: { type: 'string' }, doc: { type: 'string' }, runs: { type: 'string' }, 'old-ref': { type: 'string' }, 'old-root': { type: 'string' } },
+  });
   const image = values.image ?? DEFAULT_IMAGE;
   const docPath = resolve(values.doc ?? DEFAULT_DOC);
   const runs = Number(values.runs ?? 3);
@@ -87,9 +127,15 @@ async function measure() {
     }
     throw new Error(`${docPath} has no results markers`);
   }
+  const oldRef = values['old-ref'];
+  if (oldRef === undefined || !GIT_REF.test(oldRef)) {
+    throw new Error('--old-ref is required: the commit whose server the per-call overhead row compares against, such as the one before the per-environment pools');
+  }
 
   const name = `sql-server-measure-${randomBytes(4).toString('hex')}`;
   const work = mkdtempSync(join(tmpdir(), 'sql-server-measure-'));
+  const ownsOldRoot = values['old-root'] === undefined;
+  const oldRoot = ownsOldRoot ? mkdtempSync(join(tmpdir(), 'sql-server-measure-old-')) : resolve(values['old-root']);
   let started = false;
   const cleanup = () => {
     if (started) {
@@ -99,6 +145,7 @@ async function measure() {
       started = false;
     }
     rmSync(work, { recursive: true, force: true });
+    if (ownsOldRoot) rmSync(oldRoot, { recursive: true, force: true });
   };
   for (const signal of ['SIGINT', 'SIGTERM']) {
     process.once(signal, () => {
@@ -108,9 +155,12 @@ async function measure() {
   }
 
   try {
+    if (ownsOldRoot) prepareOldArm(oldRoot, oldRef);
+    const old = { ...(await loadOldArm(oldRoot)), ref: oldRef };
     const sa = password();
     const reader = password();
     const port = await freePort();
+    console.log(`container: ${name}`);
     console.error(`starting ${name} from ${image} on 127.0.0.1:${port}`);
     started = true;
     docker(
@@ -120,7 +170,7 @@ async function measure() {
     );
     const digest = docker(['image', 'inspect', '--format', '{{index .RepoDigests 0}}', image]);
     const lab = await Lab.open({ port, sa, reader });
-    const lines = await runAll(lab, { image, digest, port, reader, work, runs });
+    const lines = await runAll(lab, { image, digest, port, reader, work, runs, old });
     await lab.close();
 
     const current = readFileSync(docPath, 'utf8');
@@ -290,7 +340,7 @@ async function executorFor(lab, limits, options = {}) {
 
 const outcome = (error) => {
   if (!error) return 'returned';
-  if (error.number === 1222) return 'lock timeout (error 1222)';
+  if (error.number === 1222 || error.code === 'lock-timeout') return 'lock timeout (error 1222)';
   if (/request timeout/.test(error.message)) return 'request timeout';
   if (error.code === 'ECANCEL') return 'cancelled';
   return `error: ${String(error.message).split('\n')[0]}`;
@@ -387,8 +437,9 @@ async function guardOverhead(lab) {
   return { viaExecutor: viaExecutor.toFixed(2), viaRaw: viaRaw.toFixed(2) };
 }
 
-function serverProcess({ config, cwd, reader, calls, sql, children }) {
-  const child = spawn(process.execPath, [SELF, '--serve', '--config', config, '--environment', 'local'], {
+function serverProcess({ config, cwd, reader, calls, sql, children, environments = ['local'] }) {
+  const launch = environments.flatMap((environment) => ['--environment', environment]);
+  const child = spawn(process.execPath, [SELF, '--serve', '--config', config, ...launch], {
     cwd,
     env: { ...process.env, MEASURE_SQL_USER: READER_USER, MEASURE_SQL_PASSWORD: reader },
     stdio: ['pipe', 'pipe', 'pipe'],
@@ -417,10 +468,12 @@ function serverProcess({ config, cwd, reader, calls, sql, children }) {
     });
   return (async () => {
     await send(0, 'initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'measure', version: '1' } });
+    const targets = environments.flatMap((environment) => Array.from({ length: calls }, () => environment));
     const latencies = await Promise.all(
-      Array.from({ length: calls }, async (_, i) => {
+      targets.map(async (environment, i) => {
         const began = now();
-        const response = await send(i + 1, 'tools/call', { name: 'query', arguments: { sql } });
+        const args = environments.length > 1 ? { sql, environment } : { sql };
+        const response = await send(i + 1, 'tools/call', { name: 'query', arguments: args });
         if (response.error || response.result?.isError) {
           throw new Error(`a query call failed: ${JSON.stringify(response.error ?? response.result.content)} ${stderr}`);
         }
@@ -433,23 +486,22 @@ function serverProcess({ config, cwd, reader, calls, sql, children }) {
   })();
 }
 
-async function topology(lab, { work, reader }, processes) {
+function writeConfig(lab, work, environments, limits) {
   const cwd = join(work, 'cwd');
   const configDir = join(work, 'config');
   mkdirSync(cwd, { recursive: true });
   mkdirSync(configDir, { recursive: true });
   const config = join(configDir, 'config.json');
+  const entry = { server: '127.0.0.1', port: lab.port, databases: [DB], auth: READER_AUTH, ...(limits ? { limits } : {}) };
   writeFileSync(config, JSON.stringify({
     schemaVersion: 1,
-    environments: {
-      local: {
-        server: '127.0.0.1',
-        port: lab.port,
-        databases: [DB],
-        auth: READER_AUTH,
-      },
-    },
+    environments: Object.fromEntries(environments.map((environment) => [environment, entry])),
   }));
+  return { cwd, config };
+}
+
+async function topology(lab, { work, reader }, { processes, environments = ['local'] }) {
+  const { cwd, config } = writeConfig(lab, work, environments);
   const sql = 'SELECT COUNT_BIG(*) AS n FROM dbo.items AS a CROSS JOIN (SELECT TOP (40) id FROM dbo.items) AS b WHERE (a.id + b.id) % 7 = 0;';
 
   const writer = await lab.connect({ appName: WRITER_APP, database: DB });
@@ -474,7 +526,7 @@ async function topology(lab, { work, reader }, processes) {
   let sample;
   try {
     latencies = (
-      await Promise.all(Array.from({ length: processes }, () => serverProcess({ config, cwd, reader, calls: 4, sql, children })))
+      await Promise.all(Array.from({ length: processes }, () => serverProcess({ config, cwd, reader, calls: 4, sql, children, environments })))
     ).flat();
     wallMs = Math.round(now() - began);
   } finally {
@@ -488,6 +540,7 @@ async function topology(lab, { work, reader }, processes) {
   latencies.sort((a, b) => a - b);
   return {
     processes,
+    environments: environments.length,
     calls: latencies.length,
     peakSessions: sample.sessions,
     pairs: sample.pairs,
@@ -498,6 +551,141 @@ async function topology(lab, { work, reader }, processes) {
     wallMs,
     writerMaxMs: Math.round(Math.max(...writes)),
   };
+}
+
+const SHOWPLAN = 'http://schemas.microsoft.com/sqlserver/2004/07/showplan';
+const GRANT_SAMPLE = `SELECT g.session_id, g.dop, g.requested_memory_kb, g.granted_memory_kb, g.required_memory_kb, g.ideal_memory_kb,
+    p.max_memory_kb,
+    x.query_plan.value('declare namespace sp="${SHOWPLAN}"; (//sp:MemoryGrantInfo/@MaxQueryMemory)[1]', 'bigint')
+  FROM sys.dm_exec_query_memory_grants AS g
+  JOIN sys.dm_exec_sessions AS s ON s.session_id = g.session_id
+  LEFT JOIN sys.dm_resource_governor_resource_pools AS p ON p.pool_id = g.pool_id
+  OUTER APPLY sys.dm_exec_query_statistics_xml(g.session_id) AS x
+  WHERE s.program_name = N'${APP_NAME}';`;
+
+/** A parallel sort whose grant runs past the hinted cap; the alias makes each arm and run its own statement text. */
+const grantQuery = (alias) => `SELECT COUNT(*) AS ${alias} FROM (SELECT ROW_NUMBER() OVER (ORDER BY a.payload DESC, a.id, v.n) AS rn
+  FROM dbo.items AS a CROSS JOIN (VALUES (1), (2), (3), (4)) AS v(n)) AS x WHERE x.rn % 2 = 0;`;
+
+const grantCap = (poolMaxKb) => Math.ceil((HINTS.maxGrantPercent / 100) * poolMaxKb);
+
+/** Every in-flight memory grant of the agent sessions while one query call runs through a server process. */
+async function grantsDuring(lab, { work, reader }, { limits, sql }) {
+  const { cwd, config } = writeConfig(lab, work, ['local'], limits);
+  const connection = await lab.connect({ appName: 'measure-grants' });
+  const samples = [];
+  let stop = false;
+  const sampling = (async () => {
+    while (!stop) {
+      samples.push(...(await lab.run(connection, GRANT_SAMPLE)));
+      await sleep(20);
+    }
+  })().catch((error) => error);
+  const children = [];
+  try {
+    await serverProcess({ config, cwd, reader, calls: 1, sql, children });
+  } finally {
+    for (const child of children) if (child.exitCode === null && child.signalCode === null) child.kill();
+    stop = true;
+  }
+  const failure = await sampling;
+  connection.close();
+  if (failure) throw failure;
+  const n = (value) => (value === null || value === undefined ? null : Number(value));
+  return samples.map(([, dop, requested, granted, required, ideal, poolMaxKb, maxQueryMemory]) => ({
+    dop: n(dop), requested: n(requested), granted: n(granted), required: n(required), ideal: n(ideal),
+    poolMaxKb: n(poolMaxKb), maxQueryMemory: n(maxQueryMemory),
+  }));
+}
+
+function grantRow(run, arm, samples) {
+  const max = (key) => (samples.length === 0 ? null : Math.max(...samples.map((s) => s[key] ?? 0)));
+  const poolMaxKb = max('poolMaxKb');
+  const maxQueryMemory = samples.find((s) => s.maxQueryMemory !== null)?.maxQueryMemory ?? null;
+  return {
+    run, arm, samples: samples.length, dop: max('dop'), requested: max('requested'), granted: max('granted'),
+    required: max('required'), ideal: max('ideal'), poolMaxKb, cap: poolMaxKb === null ? null : grantCap(poolMaxKb), maxQueryMemory,
+  };
+}
+
+const withinHints = (s) => s.dop <= HINTS.maxDop && s.requested <= Math.max(s.required, grantCap(s.poolMaxKb));
+const pastHints = (s) => s.dop > 1 && s.requested > grantCap(s.poolMaxKb);
+
+const mean = (values) => values.reduce((sum, value) => sum + value, 0) / values.length;
+
+/** S137 live arms: SELECT 1 through the old executor and through the new server's tools/call, each on its own pooled connection. */
+async function overheadArms(lab, old) {
+  const sql = 'SELECT 1 AS one;';
+  const driver = await trustingDriver();
+  const env = { MEASURE_SQL_USER: READER_USER, MEASURE_SQL_PASSWORD: lab.reader };
+  const oldExecutor = old.createTediousExecutor(registration(lab, DEFAULT_LIMITS), { driver, env });
+  const { createServer: createMcpServer } = await import('../src/main.mjs');
+  const { bindAllowList } = await import('../src/kernel/config/registration.mjs');
+  const config = { schemaVersion: 1, environments: { local: { server: '127.0.0.1', port: lab.port, databases: [DB], auth: READER_AUTH } } };
+  const binding = bindAllowList(config, ['local']).get('local');
+  const newExecutor = createTediousExecutor(binding, { driver, env });
+  const server = createMcpServer({ state: { write: false, environments: new Map([['local', { binding, executor: newExecutor }]]) }, clock: systemClock });
+  let id = 0;
+  const arms = {
+    old: async () => {
+      await oldExecutor.query({ database: DB, sql });
+    },
+    new: async () => {
+      id += 1;
+      const response = await server.handle({ jsonrpc: '2.0', id, method: 'tools/call', params: { name: 'query', arguments: { sql } } });
+      if (response.error || response.result?.isError) throw new Error(`the new arm's call failed: ${JSON.stringify(response.error ?? response.result.content)}`);
+    },
+  };
+  await arms.old();
+  await arms.new();
+  return {
+    async run(index) {
+      const elapsed = { old: [], new: [] };
+      for (let block = 0; block < ARM_CALLS / ARM_BLOCK; block += 1) {
+        const order = (block + index) % 2 === 0 ? ['old', 'new'] : ['new', 'old'];
+        for (const arm of order) {
+          for (let i = 0; i < ARM_BLOCK; i += 1) {
+            const began = now();
+            await arms[arm]();
+            elapsed[arm].push(now() - began);
+          }
+        }
+      }
+      return { old: mean(elapsed.old), new: mean(elapsed.new) };
+    },
+    async close() {
+      await oldExecutor.close();
+      await newExecutor.close();
+    },
+  };
+}
+
+/** S137 pure-module arm: each tree's tools/call path over an executor that does no I/O, in microseconds per call. */
+async function microbenchmark(old) {
+  const { createServer: createMcpServer } = await import('../src/main.mjs');
+  const { bindAllowList } = await import('../src/kernel/config/registration.mjs');
+  const config = { schemaVersion: 1, environments: { local: { server: '127.0.0.1', port: 1433, databases: [DB], auth: READER_AUTH } } };
+  const executor = { query: async () => ({ columns: ['one'], rows: [[1]], rowCount: 1, truncated: false }) };
+  const serverOf = (create, bind) => {
+    const binding = bind(config, ['local']).get('local');
+    return create({ state: { write: false, environments: new Map([['local', { binding, executor }]]) }, clock: systemClock });
+  };
+  const servers = { old: serverOf(old.createServer, old.bindAllowList), new: serverOf(createMcpServer, bindAllowList) };
+  const message = (id) => ({ jsonrpc: '2.0', id, method: 'tools/call', params: { name: 'query', arguments: { sql: 'SELECT 1 AS one;' } } });
+  const time = async (server) => {
+    for (let i = 0; i < 1_000; i += 1) await server.handle(message(i));
+    const began = now();
+    for (let i = 0; i < MICRO_CALLS; i += 1) {
+      const response = await server.handle(message(i));
+      if (response.result?.isError) throw new Error(`a microbenchmark call failed: ${JSON.stringify(response.result.content)}`);
+    }
+    return ((now() - began) * 1_000) / MICRO_CALLS;
+  };
+  const results = { old: [], new: [] };
+  for (let round = 0; round < 4; round += 1) {
+    for (const arm of round % 2 === 0 ? ['old', 'new'] : ['new', 'old']) results[arm].push(await time(servers[arm]));
+  }
+  return { old: mean(results.old), new: mean(results.new), rounds: results };
 }
 
 async function setup(lab) {
@@ -516,7 +704,7 @@ async function setup(lab) {
   return { version, rcsi: Number(rcsi), adr: Number(adr), optimized: Number(optimized ?? 0) };
 }
 
-async function runAll(lab, { image, digest, reader, work, runs }) {
+async function runAll(lab, { image, digest, reader, work, runs, old }) {
   const env = await setup(lab);
   const out = [];
   const date = new Date().toISOString().slice(0, 10);
@@ -597,15 +785,110 @@ async function runAll(lab, { image, digest, reader, work, runs }) {
   row('Run', 'Processes', 'Calls', 'Peak agent sessions', 'Call median (ms)', 'Call max (ms)', 'Wall (ms)', 'Writer max (ms)', 'Open transactions after');
   row('---', '---', '---', '---', '---', '---', '---', '---', '---');
   const results = [];
+  const shared = [];
   for (let run = 1; run <= runs; run += 1) {
     for (const processes of [1, 2, 4, 8]) {
       console.error(`topology run ${run}, ${processes} processes`);
-      const t = { run, ...(await topology(lab, { work, reader }, processes)) };
+      const t = { run, ...(await topology(lab, { work, reader }, { processes })) };
       results.push(t);
       row(t.run, t.processes, t.calls, t.peakSessions, t.medianMs, t.maxMs, t.wallMs, t.writerMaxMs, t.open);
     }
+    for (const k of [1, 2, 4]) {
+      console.error(`topology run ${run}, one process serving ${k} environments`);
+      shared.push({ run, ...(await topology(lab, { work, reader }, { processes: 1, environments: ENVIRONMENT_NAMES.slice(0, k) })) });
+    }
   }
   out.push(...attribution(results, runs));
+  out.push(...environmentRows(shared, results, runs));
+
+  console.error('query hints');
+  out.push(...(await hintRows(lab, { work, reader }, runs)));
+
+  console.error('per-call overhead, old and new');
+  out.push(...(await overheadRows(lab, old, runs)));
+  return out;
+}
+
+function environmentRows(shared, separate, runs) {
+  const d = DEFAULT_LIMITS;
+  const out = ['', `### One process serving K environments, 4 concurrent \`query\` calls each, pool max ${POOL_MAX} per environment`, ''];
+  out.push('The same writer runs throughout. Each environment has its own pool; the rows ran in the same runs as the table above.', '');
+  out.push('| Run | Environments (K) | Calls | Peak agent sessions | K x pool max | Call median (ms) | Call max (ms) | Wall (ms) | Writer max (ms) | Open transactions after |');
+  out.push('| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |');
+  for (const t of shared) {
+    out.push(`| ${t.run} | ${t.environments} | ${t.calls} | ${t.peakSessions} | ${t.environments * POOL_MAX} | ${t.medianMs} | ${t.maxMs} | ${t.wallMs} | ${t.writerMaxMs} | ${t.open} |`);
+  }
+  const lockTimeouts = shared.flatMap((t) => t.pairs).filter((p) => p.waiter === 'agent' && p.wait === 'lock' && p.longestMs >= d.lockTimeoutMs);
+  const wrongPeak = shared.filter((t) => t.peakSessions !== t.environments * POOL_MAX);
+  const open = Math.max(0, ...shared.map((t) => t.open));
+  out.push('', lockTimeouts.length === 0 && wrongPeak.length === 0 && open === 0
+    ? `K-environment check: PASS. Every run's peak agent sessions equal K x pool max, no agent lock wait reached the lock timeout (${d.lockTimeoutMs} ms), every call returned within the request timeout (${d.requestTimeoutMs} ms), and no transaction was left open.`
+    : `K-environment check: FAIL. ${wrongPeak.length} row(s) with peak sessions other than K x pool max, ${lockTimeouts.length} agent lock wait(s) at the lock timeout, ${open} open transaction(s).`);
+  const median = (values) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)];
+  const verdicts = [1, 2, 4].map((k) => {
+    const kMedian = median(shared.filter((t) => t.environments === k).map((t) => t.writerMaxMs));
+    const processMax = Math.max(...separate.filter((t) => t.processes === k).map((t) => t.writerMaxMs));
+    return { k, kMedian, processMax, holds: kMedian <= processMax };
+  });
+  out.push('', `Writer comparison over ${runs} runs (reported, not gated; the gate is a quiet-host rerun): ` +
+    verdicts.map((v) => `K=${v.k} median writer max ${v.kMedian} ms against ${v.k} separate processes' largest ${v.processMax} ms (${v.holds ? 'holds' : 'exceeds'})`).join('; ') + '.');
+  return out;
+}
+
+async function hintRows(lab, ctx, runs) {
+  const out = ['', `### Query hints: \`maxDop\` ${HINTS.maxDop} and \`maxGrantPercent\` ${HINTS.maxGrantPercent} against a without-hints baseline`, ''];
+  out.push('Each call runs a parallel sort through a server process; `sys.dm_exec_query_memory_grants` is sampled every 20 ms while it runs.');
+  out.push('Each arm and run sends its own statement text, so memory-grant and DOP feedback on one cannot shrink another. Cap is');
+  out.push('ceil(maxGrantPercent / 100 x the resource pool\'s `max_memory_kb`); `MaxQueryMemory` is read from the in-flight plan.', '');
+  out.push('| Run | Arm | Samples | Max dop | Max requested (KB) | Required (KB) | Ideal (KB) | Max granted (KB) | Pool max_memory_kb | Cap (KB) | MaxQueryMemory (KB) |');
+  out.push('| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |');
+  const hinted = [];
+  const baseline = [];
+  for (let run = 1; run <= runs; run += 1) {
+    const plain = await grantsDuring(lab, ctx, { sql: grantQuery(`baseline_rows_${run}`) });
+    const capped = await grantsDuring(lab, ctx, { limits: HINTS, sql: grantQuery(`hinted_rows_${run}`) });
+    baseline.push(...plain);
+    hinted.push(...capped);
+    for (const r of [grantRow(run, 'baseline', plain), grantRow(run, 'hinted', capped)]) {
+      const cell = (value) => (value === null ? 'none' : value);
+      out.push(`| ${r.run} | ${r.arm} | ${r.samples} | ${cell(r.dop)} | ${cell(r.requested)} | ${cell(r.required)} | ${cell(r.ideal)} | ` +
+        `${cell(r.granted)} | ${cell(r.poolMaxKb)} | ${cell(r.cap)} | ${r.maxQueryMemory === null ? 'absent' : r.maxQueryMemory} |`);
+    }
+  }
+  const hintedHold = hinted.length > 0 && hinted.every(withinHints);
+  const baselinePast = baseline.some(pastHints);
+  out.push('', hintedHold && baselinePast
+    ? `Hints check: PASS. All ${hinted.length} hinted samples had dop at most ${HINTS.maxDop} and requested_memory_kb at most max(required_memory_kb, cap); the baseline reached dop above 1 with requested_memory_kb above the cap.`
+    : `Hints check: FAIL. Hinted samples within the hints: ${hinted.filter(withinHints).length} of ${hinted.length}; baseline samples past the cap at dop above 1: ${baseline.filter(pastHints).length} of ${baseline.length}.`);
+  return out;
+}
+
+async function overheadRows(lab, old, runs) {
+  const out = ['', '### Per-call overhead: `SELECT 1` through the old executor and through the new server', ''];
+  out.push(`Old arm: the executor at ${old.ref}, extracted with git archive into a temporary directory with its own dependencies.`);
+  out.push(`New arm: this tree's server handling \`tools/call\` in process. ${ARM_CALLS} calls per arm per run on one pooled connection each, in`);
+  out.push(`alternating blocks of ${ARM_BLOCK}. The microbenchmark row runs each tree's \`tools/call\` path over an executor with no I/O, ${MICRO_CALLS} calls a round.`, '');
+  out.push('| Run | Old (ms per call) | New (ms per call) | New minus old (ms) |');
+  out.push('| --- | --- | --- | --- |');
+  const arms = await overheadArms(lab, old);
+  const means = [];
+  try {
+    for (let run = 1; run <= runs; run += 1) {
+      const m = await arms.run(run);
+      means.push(m);
+      out.push(`| ${run} | ${m.old.toFixed(3)} | ${m.new.toFixed(3)} | ${(m.new - m.old).toFixed(3)} |`);
+    }
+  } finally {
+    await arms.close();
+  }
+  const micro = await microbenchmark(old);
+  console.error(`microbenchmark (us per call): old ${micro.rounds.old.map((v) => v.toFixed(2)).join(', ')}; new ${micro.rounds.new.map((v) => v.toFixed(2)).join(', ')}`);
+  out.push(`| microbenchmark (us per call, no I/O) | ${micro.old.toFixed(2)} | ${micro.new.toFixed(2)} | ${(micro.new - micro.old).toFixed(2)} |`);
+  const olds = means.map((m) => m.old);
+  const difference = mean(means.map((m) => m.new)) - mean(olds);
+  const spread = Math.max(...olds) - Math.min(...olds);
+  out.push('', `Overhead comparison over ${runs} runs (reported, not gated; the gate is a quiet-host rerun): new mean minus old mean ` +
+    `${difference.toFixed(3)} ms; largest difference between two old-arm runs ${spread.toFixed(3)} ms (${difference <= spread ? 'within' : 'above'} it).`);
   return out;
 }
 
@@ -657,8 +940,8 @@ function attribution(results, runs) {
 
 if (process.argv[2] === '--serve') {
   const { main } = await import('../src/main.mjs');
-  const driver = await trustingDriver();
-  process.exitCode = await main({ argv: process.argv.slice(3), createExecutor: (reg) => createTediousExecutor(reg, { driver }) });
+  const tedious = await trustingDriver();
+  process.exitCode = await main({ argv: process.argv.slice(3), driver: createTediousDriver({ load: () => tedious }) });
 } else {
   process.exitCode = await measure();
 }

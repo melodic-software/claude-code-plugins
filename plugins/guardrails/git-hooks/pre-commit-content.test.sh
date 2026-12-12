@@ -2,7 +2,7 @@
 # test-scope: plugins/guardrails/git-hooks/pre-push-content.sh
 # test-scope: plugins/guardrails/git-hooks/content-scan.sh plugins/guardrails/git-hooks/entries.json plugins/guardrails/lib/git-hooks/check-lib.sh plugins/guardrails/lib/git-hooks/install.mjs plugins/guardrails/lib/secret-detection/secret-patterns.sh plugins/guardrails/lib/path-detection/hardcoded-path-patterns.sh
 # test-scope: plugins/guardrails/.claude-plugin/plugin.json plugins/guardrails/git-hooks/commit-msg-convention.sh plugins/guardrails/git-hooks/reference-verify.sh
-# test-scope: plugins/guardrails/hooks/abort-boundary.sh plugins/guardrails/hooks/cli-flag-verify.sh plugins/guardrails/hooks/hook-utils.sh plugins/guardrails/hooks/resolve-convention-pattern.sh
+# test-scope: plugins/guardrails/hooks/abort-boundary.sh plugins/guardrails/hooks/cli-flag-verify.sh plugins/guardrails/hooks/hook-git.sh plugins/guardrails/hooks/hook-json.sh plugins/guardrails/hooks/hook-path.sh plugins/guardrails/hooks/hook-stdin.sh plugins/guardrails/hooks/resolve-convention-pattern.sh
 # test-scope: plugins/guardrails/hooks/run-guards.sh plugins/guardrails/hooks/skill-reference-verify.sh plugins/guardrails/hooks/stale-path-verify.sh plugins/guardrails/hooks/yaml-subset.awk
 # test-scope: plugins/guardrails/lib/verification/cli-flag-cache.sh plugins/guardrails/lib/verification/verify-cli-flag.sh
 set -uo pipefail
@@ -69,6 +69,13 @@ new_repo
 printf 'line one\nline two\nsee %s here\n' "$FAKE_LINUX" >"$REPO/notes.md"
 git -C "$REPO" add notes.md
 expect "a home path on an added line blocks, naming that line" "1|notes.md:3: machine-specific path (Linux user path detected)
+$HINT" "$(check "$REPO")"
+
+new_repo
+printf 'line one\ntoken=%s see %s\n' "$FAKE_GHP" "$FAKE_LINUX" >"$REPO/notes.md"
+git -C "$REPO" add notes.md
+expect "a line holding a token and a home path reports both findings" "1|notes.md:2: machine-specific path (Linux user path detected)
+notes.md:2: secret or credential pattern: GitHub PAT
 $HINT" "$(check "$REPO")"
 
 new_repo
@@ -150,7 +157,7 @@ notes.md:4: secret or credential pattern: GitHub PAT
 tail.md:1: machine-specific path (Linux user path detected)
 $HINT" "$(check "$REPO")"
 
-printf '%s\n' ". '$PLUGIN/hooks/hook-utils.sh'" \
+printf '%s\n' ". '$PLUGIN/hooks/hook-stdin.sh'" \
   "hook::read_supports_nchars() { : >'$WORK/one-by-one'; return 1; }" >"$WORK/no-nchars.sh"
 check_no_nchars() { BASH_ENV="$WORK/no-nchars.sh" check "$@"; }
 expect "without read -N, files are read one by one with the same findings" "1|a.bin:1: secret or credential pattern: GitHub PAT
@@ -338,6 +345,55 @@ expect "files judged together keep each file's findings" "$want
 $HINT" "$(check "$REPO")"
 
 new_repo
+for n in 1 2 3 4; do printf 'p%s %s\n' "$n" "$FAKE_LINUX"; done >"$REPO/x.md"
+printf 'ci %shome%srunner%swork\nsee %s\n' "$SL" "$SL" "$SL" "$FAKE_LINUX" >"$REPO/y.md"
+git -C "$REPO" add -A
+expect "files judged in one batch each keep their first three path lines and their own exemptions" \
+  "1|x.md:1: machine-specific path (Linux user path detected)
+x.md:2: machine-specific path (Linux user path detected)
+x.md:3: machine-specific path (Linux user path detected)
+y.md:2: machine-specific path (Linux user path detected)
+$HINT" "$(check "$REPO")"
+
+BSD_TR="$WORK/bsd-tr"
+mkdir "$BSD_TR"
+cat >"$BSD_TR/tr" <<EOF
+#!/bin/sh
+[ "\${LC_ALL:-}" = C ] && exec $(command -v tr) "\$@"
+f=\$(mktemp) || exit 2
+cat >"\$f"
+if LC_ALL=C grep -aq "\$(printf '\\351')" "\$f"; then rm -f "\$f"; echo 'tr: Illegal byte sequence' >&2; exit 1; fi
+$(command -v tr) "\$@" <"\$f"
+rc=\$?
+rm -f "\$f"
+exit \$rc
+EOF
+chmod +x "$BSD_TR/tr"
+new_repo
+latin1_name=$'latin1-\351.md'
+without_gawk_locale_warning() {
+  printf '%s|%s' "${1%%|*}" "$(printf '%s\n' "${1#*|}" | grep -av '^awk:.*warning: Invalid multibyte data')"
+}
+if printf 'see %s here\n' "$FAKE_LINUX" 2>/dev/null >"$REPO/$latin1_name"; then
+  printf 'see %s here\n' "$FAKE_LINUX" >"$REPO/plain.md"
+  git -C "$REPO" add -A
+  want="1|$latin1_name:1: machine-specific path (Linux user path detected)
+plain.md:1: machine-specific path (Linux user path detected)
+$HINT"
+  expect "a file name that is not valid UTF-8 keeps the batch path findings" "$want" \
+    "$(without_gawk_locale_warning "$(check "$REPO")")"
+  expect "a file name that is not valid UTF-8 keeps the batch path findings under a tr that stops at an invalid byte" \
+    "$want" "$(without_gawk_locale_warning "$(PATH="$BSD_TR:$PATH" check "$REPO")")"
+else
+  echo "skip: this file system refuses a name that is not valid UTF-8"
+fi
+
+# shellcheck disable=SC2016 # $1, $2 and $? expand in the inner shell
+expect "the batch path scan reports an error, not a clean result, when its file directory is missing" 2 \
+  "$(bash -c '. "$1"; hpp::scan_files "" "$2" 0 "$PWD/x.md" >/dev/null 2>&1; echo $?' _ \
+    "$PLUGIN/lib/path-detection/hardcoded-path-patterns.sh" "$WORK/no-such-dir")"
+
+new_repo
 git -C "$REPO" checkout -q -b side
 printf 'line one\nside change\nsee %s here\n' "$FAKE_LINUX" >"$REPO/notes.md"
 printf 'token=%s\n' "$FAKE_GHP" >"$REPO/side.txt"
@@ -424,7 +480,8 @@ for c in \
   'the changed-line ranges|/^\+\+\+ /|token=%s\n' \
   'the added-lines filter|left == 1|token=%s\n' \
   'the findings filter|match($0, /:[0-9]+: /)|token=%s\n' \
-  'the path findings|tag=|see '"$FAKE_LINUX"' here %.0s\n' \
+  'the path findings|found[id]|see '"$FAKE_LINUX"' here %.0s\n' \
+  'the per-file path findings|tag=|accent \303\251 %.0s\n' \
   'the macOS Shared re-test|keep=|a '"$FAKE_MAC_SHARED"' b '"$FAKE_MAC"' %.0s\n' \
   'the secret prefilter grep|-qE|token=%s\n' \
   'the secret findings sed|(line|token=%s\n' \
@@ -471,6 +528,17 @@ git -C "$REPO" commit -q -m clean 2>/dev/null
 expect "a clean commit passes through the installed entry" 0 "$?"
 expect "verify reports the entry ok" "ok	pre-commit-content" \
   "$(node "$INSTALL" verify --repo "$REPO" | grep 'pre-commit-content')"
+
+OVER='is over 1048576 bytes, so the content scan did not read it; check it for secrets and machine-specific paths yourself.'
+big_file() { {
+  printf 'token=%s\n' "$FAKE_GHP"
+  head -c 1048577 /dev/zero | tr '\0' 'a'
+} >"$1"; }
+new_repo
+big_file "$REPO/big.log"
+git -C "$REPO" add big.log
+expect "a staged file over the cap passes unread and says so" "0|guardrails: big.log $OVER" "$(check "$REPO")"
+expect "--worktree: a file over the cap passes unread and says so" "0|guardrails: big.log $OVER" "$(check "$REPO" --worktree)"
 
 new_repo
 node "$INSTALL" copy --scope shared --manager plain --entry pre-commit-content --repo "$REPO" >/dev/null

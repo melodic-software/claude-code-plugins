@@ -33,8 +33,9 @@ It does not own:
 - **Hook prerequisite silent-skip (the `silent-skip-gate` slice).** A hook that quietly skips on a
   missing CLI is a *prerequisite-visibility* defect governed by
   [`hook-observability`](../hook-observability/README.md) and mechanically enforced by
-  `scripts/check-silent-skips.sh`. That gate covers `plugins/*/hooks/*.sh` entry scripts only; this
-  convention generalizes the *outcome* rule to health-check, advisory, and gate surfaces. The hook
+  `scripts/check-silent-skips.sh`. That gate covers `plugins/*/hooks/*.sh` entry scripts and the
+  `scripts/*.test.sh` lines that score a skip as a pass; this convention generalizes the *outcome*
+  rule to health-check, advisory, and gate surfaces. The hook
   slice is a **conforming instance** of this contract, not its owner.
 - **Per-surface mechanical fixes.** Instance issues (#510, #385, #465, and others below) own their
   remediation; this doc states the contract they conform to.
@@ -86,8 +87,8 @@ closest type and states what it adds.
 | **Gate / classifier** | The verdict reflects the actual state read, not a wrong count or misread signal. | Fail-closed on ambiguity; never green when findings were miscounted or approval state was misread ([#465](https://github.com/melodic-software/claude-code-plugins/issues/465), [#499](https://github.com/melodic-software/claude-code-plugins/issues/499), with mechanical fixes tracked in [#534](https://github.com/melodic-software/claude-code-plugins/issues/534)). |
 
 Placement of a CI meta-check (composite action in `ci-workflows` vs repo-local script like
-`silent-skip-gate`) and per-surface self-test shape are implementation calls deferred to peel 2+;
-this peel publishes the contract only.
+`silent-skip-gate`) and per-surface self-test shape are open implementation calls; this doc states
+the contract only.
 
 ## Relationship to existing doctrine and gates
 
@@ -124,19 +125,19 @@ Classified per `melodic-software/standards` `standards/engineering/enforceabilit
 |---|---|
 | A health/status/advisory/gate surface satisfies fail-loud or agent-readable routing | **Reasoning-only** today: whether a probe proves *execution* vs *configuration*, and whether a channel is agent-readable, is a judgment about the surface's contract. |
 | Hook prerequisite silent-skip | **Deterministic**: already enforced by `scripts/check-silent-skips.sh` for recognized shapes (the hook slice only). |
-| CI meta-check for advisory lanes (e.g. SARIF publish) | **Detect-then-judge** when built: a lane can be flagged for missing publish step; judgment decides whether the channel qualifies. **Not built** in peel 1. |
+| CI meta-check for advisory lanes (e.g. SARIF publish) | **Detect-then-judge** when built: a lane can be flagged for missing publish step; judgment decides whether the channel qualifies. **Not built.** |
 
-**Peel 1 defers all new mechanical enforcement.** Recorded with event triggers rather than dates:
+**All new mechanical enforcement is deferred**, with these recheck triggers:
 
 - **Pointer**: for the routing rule we apply (mechanize nothing until the contract exists), see
-  `enforceability-tiers.md`; peel 1 publishes the contract only per
+  `enforceability-tiers.md`; this doc publishes the contract only, per
   [#532](https://github.com/melodic-software/claude-code-plugins/issues/532) decision brief Option A.
-- **Recheck trigger (CI meta-check)**: peel 2+ lands a designed meta-check, **or** a second
+- **Recheck trigger (CI meta-check)**: a designed meta-check lands, **or** a second
   advisory-lane instance with annotations-only findings reaches `main` after this doc (the #510
   shape recurs without enforcement).
 - **Recheck trigger (engine self-test gate)**: a third engine health-check instance with
-  healthy-while-dead reaches `main` after this doc, **or** peel 2+ lands a repo-local self-test
-  gate patterned on the hygiene aggregator counter-example.
+  healthy-while-dead reaches `main` after this doc, **or** a repo-local self-test
+  gate patterned on the hygiene aggregator counter-example lands.
 
 ## Versioning
 

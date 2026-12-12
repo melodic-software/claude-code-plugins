@@ -27,7 +27,7 @@ CONSUMERS=(
   "exact plugins/source-control/skills/babysit-loop/SKILL.md"
   "exact plugins/source-control/skills/pull-request/reference/watch-handoff.md"
   "exact plugins/docs-hygiene/skills/extract-ssot/context/orchestrated-mode.md"
-  "values prompts/loops/loop-lane-prompts.md"
+  "values prompts/loops/parked-decisions-prompt.md"
 )
 
 DATA_CARRIERS=(
@@ -240,7 +240,7 @@ if ((errors != 0)); then
 
 The rate-limits operable floor is inlined on purpose: an installed
 plugin cannot read a sibling plugin's files at runtime, so every consumer
-carries its own copy (docs/contracts/loop-lane/README.md section 6). The
+carries its own copy (docs/contracts/loop-lane/rate-limits-binding-contract.md). The
 values are DECIDED in one place only:
 
   $SOURCE

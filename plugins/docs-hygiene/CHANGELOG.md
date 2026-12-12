@@ -1,5 +1,31 @@
 # Changelog: docs-hygiene plugin
 
+## [5.0.25] - 2026-12-09
+
+### Fixed
+
+- `extract-ssot` scopes its never-auto-commit and plan-review rules to the single-cluster `plan`/`execute` path and states that `batch` commits as its `--commit-mode` sets once the user opts in; the execution checklist's plan-review row now cites the rule that holds it.
+
+## [5.0.24] - 2026-12-09
+
+### Fixed
+
+- The verification level reader labels its invalid-value fallback as the floor for an invalid or unparsable value, not the default.
+
+- The `verification` row in the configuration reference says that an invalid value, a list or map, a key set twice, or a file that does not parse resolves `standard`, as the reader does, not the default or the plugin value.
+
+## [5.0.23] - 2026-12-08
+
+### Changed
+
+- Sync the bundled detector-findings contract reference with its canonical text.
+
+## [5.0.22] - 2026-12-08
+
+### Fixed
+
+- docs-hygiene skill guidance no longer contradicts itself: batch compress follows the verification level and diffs against the pre-edit snapshot, rename-references asks before auto-applying description-chain matches and runs the orphans check before declaring a rename done, and extract-ssot citation templates use one backticked form that its citation count now recognizes.
+
 ## [5.0.21] - 2026-12-03
 
 ### Changed

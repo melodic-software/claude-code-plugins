@@ -25,8 +25,15 @@ restate. Any `open` row it adds returns the run to Step 2, and the next sweep co
 new answers changed; Step 3 is reached when a sweep adds no `open` row; under `ask_when: stop-list`
 only a stop-list item becomes `open`, so one sweep is the norm. A run that asked no question skips
 it, and so does `lock`; unattended, an item that is the user's decision is `blocked`. The
-acceptance-criteria coverage prompt is never a sweep item. Scope, item shape, disposition and the
-sweep-round label: [`assumption-sweep.md`](assumption-sweep.md).
+acceptance-criteria coverage prompt is never a sweep item. A contradiction between two answered
+rows is asked under every `ask_when`, even after "wrap up", before any Brief: one question in the
+question-shape title form, naming both rows and asking which holds or how they reconcile;
+unattended it is `blocked`. It is asked once: a "wrap up" in reply defers it like any open row.
+"Nothing to add" or "carry on" is not "wrap up". After the user says "wrap up", nothing else
+opens a round: each row still `open` or `discussing` and each sweep item that would be `open` is written
+`deferred`, **arbiter: USER-RESERVED**, so the confirmation lists it under "Needs your eye", and is
+sent in full. Scope, item shape, disposition and the sweep-round
+label: [`assumption-sweep.md`](assumption-sweep.md).
 
 ## Step 3. The stop condition
 
@@ -49,7 +56,7 @@ bash "<plugin-root>/scripts/check-open-questions.sh" \
 ```
 
 Exit 1 (a row is `open`, `discussing` or `superseded-by-plan`, or the verdict carries `stale=<n>`)
-and exit 2 (ungradeable) both HALT. Resolve or explicitly retire an `open` row and re-run; a
+and exit 2 (ungradeable) both halt. Resolve or explicitly retire an `open` row and re-run; a
 `stale=<n>` row, of any status, was not checked against the constraints its `stale::` tail names, so
 revise or reconfirm it against them, export the ledger again and re-run; a `superseded-by-plan` row
 leaves only on the user's reply to it, an "approve" of the approval request that listed it included
@@ -61,16 +68,19 @@ not a question for this purpose, and no question asked beside it or later shares
 
 ## Confirmation gate
 
-**Confirmation gate (`auto`):** that no question is left to ask does not end the interview on its own. Before persisting the contract or handing off, restate the shared understanding, opening with the one-line problem, and get the user's explicit confirmation that it is reached. Do not act on the interview's output until they confirm. `lock` confirms the problem with one question, registered like any row; its invocation confirms the rest (its STOP-on-gap rule still applies).
+**Confirmation gate (`auto`):** that no question is left to ask does not end the interview on its own. Before persisting the contract or handing off, restate the shared understanding, opening with the one-line problem, and get the user's explicit confirmation that it is reached. Do not act on the interview's output until they confirm. `lock` confirms the problem with one question, registered like any row; its invocation confirms the rest (its stop-on-gap rule still applies).
 
 **Where the one-line problem comes from.** The ledger's `## Problems` section or a register answer
-that states it; with neither, say the problem is not stated, never write one of your own.
+that states it; with neither, say the problem is not stated, never write one of your own. With no
+problem stated, the Problem part reads `Problem: not stated.` and the goal line restates the request
+in your own words, never quoted. With no ledger on disk, the restatement says nothing about the
+ledger, recap, gates, checks or persistence: no line on what did not run.
 
 **The confirmation's parts, in order (`auto`).** Each only when it has a line, bold only on the part
-labels, no script name or exit code, no line cut short:
+labels, no script name or exit code, no line cut short. Each item is its one line, with no commentary; an answer shown under part 5 is not repeated under part 2:
 
 1. **Problem**: the one-line problem, then the goal in one line with its Finish line ([`loop.md`](loop.md) "Brief template (the literal shape)").
-2. **Needs your eye**: `Q<N> <topic>: <what is needed>` for each row whose answer is not a firm yes (unanswered, blocked, hedged and reopened rows, rows deferred to the user, unconfirmed commitments), then the captured assumptions with their revisit triggers.
+2. **Needs your eye**: one line each, `Q<N> <topic>: <what is needed>` for each row whose answer is not a firm yes (unanswered, blocked, hedged and reopened rows, rows deferred to the user, unconfirmed commitments), then the captured assumptions with their revisit triggers.
 3. **Decided**: `<topic>: <answer> (Q<N>)` for every other answered row, its topic being its row's `topic::` tag, else its title up to the first comma, colon or question mark within eight words, never the question text, its answer carrying no provenance or quotes, agent-decided rows included; then one count line for the self-answered facts, naming the ledger. The user can reopen any line by topic or `Q<N>`.
 4. **Deferred**: `<topic> -> <arbiter>` for each row deferred to someone other than the user.
 5. **Changed after you first saw it**: `Q<N> <topic>: <now> (changed from <was>)` for each answer whose status, question or answer changed since the first confirmation showed it.
@@ -78,7 +88,7 @@ labels, no script name or exit code, no line cut short:
 7. **Terms and ADRs**: each agreed term with its definition, and one line per `## ADR outcomes` decision (engineering), or one line when none was recorded. A new or renamed project-glossary term makes its change the first step after the interview: the glossary change, and for a rename `/docs-hygiene:rename-references <old> to <new>` (if enabled) (otherwise list the references to sweep), land as their own reviewed change before `/planning:plan` and `/work-items:decompose` (if enabled).
 8. **Next**: `Next: /session-flow:workflow (if enabled) names the next step.`, or without it `Next: /planning:design, then /planning:plan.`; when the confirmation-time wayfind trigger fires ([`routing.md`](routing.md) "Bigger than you thought?"), one line before it suggests `/planning:wayfind chart`.
 
-**ADR outcome lines.** Each `## ADR outcomes` line names one answered decision with its verdict,
+**ADR outcome lines.** Before the restatement, any answered system decision that weighed an alternative and has no line yet runs the Decision record step ([`loop.md`](loop.md) "Rounds", item 8) now: under `domain_docs: auto` that is the `/architecture:adr` (if enabled) invocation, never a line offering it. Each `## ADR outcomes` line names one answered decision with its verdict,
 `- Q<N> (<decision>) | record: <the "Admission test" part of /architecture:adr (if enabled) it passes>`
 or `| declined: <the part it fails, or that no real alternative was weighed, or that it is about
 scope or process>`, from the round's Decision record step ([`loop.md`](loop.md) "Rounds", item 8);
@@ -100,14 +110,16 @@ after you first saw it is found, so run it only for a confirmation it is shown i
 gap in one line, as when the recap cannot run. A lane spoke showing the confirmation on its own
 surface may keep the older form there, one line per `Q<N>`, shaped `Q<N> <status>: <question text> (<resolution>)`. Each `hedged:` row ([`loop.md`](loop.md) "Hedged flag") goes under Needs
 your eye. Then run the procedure check beside the register gate, ledger only, and read its exit code and `procedure=` field as the evidence that the procedure ran, never your own account of it. The confirmation shows no Checks part: a zero exit lets it go out, and the restatement does not repeat
-what the checks showed:
+what the checks showed. `--engineering` (a general session drops it) fails each answered row
+with no `## ADR outcomes` line (`missing=adr-outcome:Q<N>`): run the Decision record step for it
+now, the `/architecture:adr` invocation under `domain_docs: auto`, and re-run the check:
 
 ```bash
 bash "<plugin-root>/scripts/check-open-questions.sh" \
-  --ledger <memory_dir>/<topic-slug>/interview-checklist.md --procedure
+  --ledger <memory_dir>/<topic-slug>/interview-checklist.md --procedure --engineering
 ```
 
-A non-zero exit HALTS the confirmation request; stderr names each defect (a round missing from the
+A non-zero exit halts the confirmation request; stderr names each defect (a round missing from the
 register, a retired row with no resolution): fix the ledger and re-run. One exception, only on a lane
 whose spoke says its restatement box offers commitment ticks: an exit 1 whose only `open` rows are
 accepted questions held open by unticked commitments lets the restate go out; any other defect still
@@ -134,7 +146,7 @@ or linked issue, an ADR, or a tracker item (`/planning:plan` closes out), and wh
 where to keep something, name one of those, never the slice.
 
 **General sessions** persist a shared-understanding summary (decisions and rationale) to the slice,
-or inline when the user wants no artifact; NEVER a PLAN.md Brief. **Engineering sessions** write the
+or inline when the user wants no artifact; never a PLAN.md Brief. **Engineering sessions** write the
 Brief section into `PLAN.md`; the Plan section stays empty for `/planning:plan`.
 
 **`scope` action.** Never create or edit `PLAN.md`. After the register gate passes, emit a
@@ -150,8 +162,8 @@ section the moment it locks (except `scope`), so a crash, clear or overflow lose
 synthesize-directly path and in `lock` the Brief is a draft written here. Nothing downstream acts on
 it, and nothing hands off, before the confirmation gate passes. A Brief `round.sh export-brief`
 writes earlier carries `Restatement: UNCONFIRMED`, failing the cross-check with `brief=unconfirmed`
-until the user confirms; a hand-written Brief carries no stamp. When branches open faster than they
-close, or the user or harness asks, recommend `/session-flow:workflow` (if enabled) for the next
+until the user confirms; a hand-written Brief carries no stamp. When the context zone worsens
+([`routing.md`](routing.md) "Bigger than you thought?"), or the user or harness asks, recommend `/session-flow:workflow` (if enabled) for the next
 step, never on your own context estimate. Keep the Brief terse (scope, schema, code surface).
 
 **Cross-check the Brief once it exists.** SKILL.md's fifth Gate. This run proves every `deferred` and

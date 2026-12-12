@@ -4,7 +4,7 @@ Festival-ready big-room EDM with build/drop structure. For dubstep specifically,
 
 ## Style prompt
 
-```
+```text
 big room EDM, massive supersaw leads, vocal chops,
 build into euphoric drop, 128 BPM A minor,
 festival reverb, sidechain pump, four-on-the-floor kick,
@@ -13,7 +13,7 @@ no acoustic instruments
 
 ## Lyrics shell
 
-```
+```text
 [Intro]
 [Build]
 
@@ -22,7 +22,7 @@ Sparse, atmospheric, half-time feel
 Anticipation building — sing-song melody
 Set up the hook lyrically
 
-[Pre-Chorus / Build]
+[Pre-Chorus]
 [Build-Up]
 Rising filter sweep, snare roll
 Repeated single phrase, climbing pitch
@@ -42,6 +42,7 @@ Brief lyrical bridge — not narrative-heavy
 [Build-Up]
 [Drop]
 [Chorus]
+Chorus lyrics written out in full
 
 [Breakdown]
 Strip everything back to vocal + pad

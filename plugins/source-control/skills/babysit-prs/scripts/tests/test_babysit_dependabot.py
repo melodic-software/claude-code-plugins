@@ -6,7 +6,7 @@ first numeric version component changes or, below 1.0, the second does; an
 Actions update is `auto` only from the `actions`, `github` or `anthropics`
 publisher; a red `ci-status` and anything unreadable are `review`. Commit
 shapes are those of the REST pull-request commits API; the metadata block is
-the one Dependabot writes into its commit message; the round marker is the one pr-run-activity.md's "prepare: dependency-review" defines.
+the one Dependabot writes into its commit message; the round marker is the one `merge_verdict` in babysit_dependabot.py reads.
 """
 
 from __future__ import annotations
@@ -1811,7 +1811,7 @@ class FixRule(unittest.TestCase):
 
 _ROOT = pathlib.Path(__file__).resolve().parents[6]
 _CLASSIFY = _ROOT / ".github/scripts/pr-unblock/dependency-classify.mjs"
-_CDN_PATHS = _ROOT / ".github/scripts/apply-patch/cdn-paths.mjs"
+_CDN_PATHS = _ROOT / ".github/scripts/lib/cdn-paths.mjs"
 _APP_ID = 7
 _PINS = "lib/cdn-pins/pins.json"
 _TARGET = "docs/cdn.md"

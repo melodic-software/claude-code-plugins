@@ -30,7 +30,7 @@ COUNTED_TRUST=""
 
 readonly FIELD_VALUE_PAGE=25
 readonly FIELD_EVENT_WINDOW=100
-readonly ACTIONS_BOT_ID=41898282 ACTIONS_BOT_LOGIN="github-actions[bot]" STATUS_LANES_APP="melodic-automation-lanes[bot]"
+readonly ACTIONS_BOT_ID=41898282 ACTIONS_BOT_LOGIN="github-actions[bot]" STATUS_LANES_APP="melodic-automation-lanes[bot]" # magic-id: allow GitHub platform github-actions[bot] user ID (https://docs.github.com/en/rest/users/users)
 
 TRUST_TMP=""
 [[ -z "$COUNTED_TRUST" ]] || {
@@ -45,7 +45,7 @@ trust_fail() {
 
 fetch_repo_file() {
   local errfile="$TRUST_TMP/err" code
-  if ! gh api -H "Accept: application/vnd.github.raw" "repos/$1/contents/$2" >"$3" 2>"$errfile"; then
+  if ! wit_gh_read api -H "Accept: application/vnd.github.raw" "repos/$1/contents/$2" >"$3" 2>"$errfile"; then
     code="$(wit_map_gh_error "$(<"$errfile")")"
     [[ "$code" != "$EX_NOT_FOUND" ]] || code="$EX_CONFIG"
     trust_fail "$code" "status_trust: $2 on $1 unread: $(head -n 1 "$errfile")"
@@ -55,7 +55,7 @@ fetch_repo_file() {
 fetch_standards_file() {
   local errfile="$TRUST_TMP/err" sha
   if [[ ! -s "$TRUST_TMP/standards.sha" ]]; then
-    if ! gh api "repos/$1/git/ref/heads/main" --jq .object.sha >"$TRUST_TMP/standards.sha" 2>"$errfile"; then
+    if ! wit_gh_read api "repos/$1/git/ref/heads/main" --jq .object.sha >"$TRUST_TMP/standards.sha" 2>"$errfile"; then
       trust_fail "$(wit_map_gh_error "$(<"$errfile")")" "status_trust: $1 main unread: $(head -n 1 "$errfile")"
     fi
   fi

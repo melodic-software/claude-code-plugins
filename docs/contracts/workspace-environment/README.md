@@ -86,7 +86,9 @@ working tree:
 2. `git fetch origin '<branch>'`.
 3. Resolve one commit SHA, once:
    `git rev-parse --verify --end-of-options 'refs/remotes/origin/<branch>^{commit}'`.
-4. `git show '<sha>:docs/conventions/workspace-environment.md'`, and name that same SHA when
+4. Check existence with `git ls-tree --name-only '<sha>' -- docs/conventions/workspace-environment.md`
+   (exits 0 with empty output when absent), and only when that path is printed run
+   `git show '<sha>:docs/conventions/workspace-environment.md'`, naming that same SHA when
    reporting the commands run.
 
 Never read through `FETCH_HEAD`: any other fetch in the repository (an editor's background fetch,

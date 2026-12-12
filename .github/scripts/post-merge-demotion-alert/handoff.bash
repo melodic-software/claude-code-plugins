@@ -48,7 +48,7 @@ send_to_intake() {
     intake_missed="#$1 could not be locked, so it was not sent to intake triage"
     return 1
   fi
-  if ! gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/intake-triage.yml/dispatches" \
+  if ! gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/factory-intake.yml/dispatches" \
     -f ref=main -f "inputs[issue-number]=$1" >/dev/null; then
     echo "::error::could not dispatch intake triage for #$1"
     intake_missed="#$1 was not sent to intake triage"

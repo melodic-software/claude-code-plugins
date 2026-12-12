@@ -1,7 +1,6 @@
 # Question shape
 
-Read before writing round 1's first question, in every lane. It is the one home for how a question
-is drafted, what round 1 asks, where ids come from, and what a recommendation must carry.
+Read before writing round 1's first question, in every lane.
 `<plugin-root>` is the placeholder SKILL.md "Spoke paths" defines.
 
 ## Contents
@@ -47,17 +46,17 @@ Context:
 
 [Source: [<title>, <section>](<link to its exact section>)
 > <the exact text the decision rests on>
-<one line on why that text makes this a question>. ONLY when the question rests on text the user has not read]
+<one line on why that text makes this a question>. Only when the question rests on text the user has not read]
 
 ➡️ My recommendation: **<answer>**
-[Checked against: <each constraint named in words>. ONLY when a constraint shaped the answer]
+[Checked against: <each constraint named in words>. Only when a constraint shaped the answer]
 Basis: verified, <the Context sources this recommendation rests on>
 - Why: <why it beats the alternatives for this user, and what it costs, in one or two sentences>
 - Evidence: <its evidence label, its source and the specific fact it rests on>
-[- Flips if: <the condition that would change it, a fact the user can confirm>. ONLY when such a condition exists]
+[- Flips if: <the condition that would change it, a fact the user can confirm>. Only when such a condition exists]
 Origin: <yours, round <N> | <named source> (<link>) | new (ours)>
 
-[Commits you to: <ONLY when the recommendation fixes more than one decision; each part of it, numbered>
+[Commits you to: <only when the recommendation fixes more than one decision; each part of it, numbered>
 - Q<N+1>: <sub-decision>: <recommended value>, one bullet per part, numbered on from Q<N+1>]
 
 Alternatives:
@@ -102,10 +101,11 @@ solution"), never into a round.
 except the quality bar's decision form. With none, round 1 is the first decision round; an empty
 intake round is never sent. Problem questions go here in discovery shape: a solution with no stated
 problem gets the rethink-or-accept question of "Prescribed solution" (read it before round 1; its
-title asks what problem the work solves, its Context names the solution and infers none), asked
-first; an idea naming neither asks first what problem it solves and why, kept in the user's words
+title asks what problem the work solves, its Context names the solution and infers none, and its
+`Your answer settles:` line says the answer decides whether to rethink the approach against that
+problem or accept the named solution), asked first; an idea naming neither asks first what problem it solves and why, kept in the user's words
 for the Intent line; `reported`-only evidence gets one question for the restated problem and its
-last instance, what it cost and who hit it ("Reported-only evidence"); a Problem field that would
+last instance, what it cost and who hit it ("Reported-only evidence"; not under `ask_when: stop-list`, [`loop.md`](loop.md) "Engineering defaults"); a Problem field that would
 read `unknown` gets candidates, with sources, to confirm ("Candidates for an unknown field").
 
 **Fixed in the first decision round.** In an engineering session, the first decision round after
@@ -163,7 +163,7 @@ questions are drafted, take its ids and header line in one call:
 a held question takes its id only in the round that asks it, an evidence-settled decision none. The
 first `<n>` lines are the ids, assigned in display order; the next is
 `Scope check: <n> questions asked so far`, pasted into the header as printed. A round adding no row
-gets the line from `round.sh scope-check --round <N>`. Never pick, reuse, fill or renumber an id by
+gets the line from `round.sh scope-check --ledger <memory_dir>/<topic-slug>/interview-checklist.md --round <N>`. Never pick, reuse, fill or renumber an id by
 hand; with no Bash, count on from the highest of the register's rows and its `- gap |` lines, and
 write the scope-check line yourself.
 
@@ -299,7 +299,7 @@ not allowed.
 **Contact addresses and identities are owner-reserved facts.** A notification target, login or
 identity anything will be created with or sent to is the user's to confirm, even when the
 environment holds a candidate: recommend the literal with its source; the row stays `open` until the
-user confirms it (an accept-shorthand counts only when the question showed the literal). In `lock` it is a gap: STOP and surface it; in `auto` synthesis it makes the
+user confirms it (an accept-shorthand counts only when the question showed the literal). In `lock` it is a gap: stop and surface it; in `auto` synthesis it makes the
 path Mixed; unattended it is `blocked`, **arbiter: USER-RESERVED** ([`loop.md`](loop.md) "Unattended path").
 
 **Word each question so yes accepts the recommendation.** A negative recommendation asks "Should X
@@ -350,7 +350,7 @@ and the canonical source for a pattern, never popularity alone, noting recency a
 dependency or check), name the existing control covering the same risk, saying whether you read its
 enforcing source or only a document (then it and every line relying on it is labeled `documented,
 unverified`: [basis contract](../../../context/recommendation-basis.md) "Three outcomes"), and recommend
-dropping the mechanism when one does. A security control (the protected classes of
+dropping the mechanism when one does, in the first decision round, never under `Later:`. A security control (the protected classes of
 `/overengineering:justify` (if enabled)) is never dropped without the user's decision; an abstraction
 for a stated, known repetition stays when it passes the standards index's `reference-dont-duplicate`
 tests ([`standards-contract.md`](../../../reference/standards-contract.md) "Resolution ladder"). Run
@@ -359,7 +359,7 @@ tests ([`standards-contract.md`](../../../reference/standards-contract.md) "Reso
 **Keep a running constraint ledger.** `## Constraint ledger` holds one row per constraint ([`loop.md`](loop.md) "Constraint ledger").
 Every constraint the user states is written at once as `confirmed`, never batched; a constraint taken from an upstream artifact is `inherited` (a prior Brief, a PRD, a design resolution). Each
 recommendation names the constraints it was checked against, in words, on one line under it:
-`Checked against: V1 ships without SSO; no new runtime dependencies` or `Checked against: none`. A card has no such line, so only a `none` question may go on one; one that cites a constraint is asked in prose. An `inherited` constraint the Brief relies on is asked as a register row at ask-time; the answer makes it `confirmed`, and unattended it takes the ladder. In `lock` a relied-on inherited constraint is a gap: STOP and surface it (Step 1.5); in `auto` direct synthesis it makes the path Mixed and is asked in the residue round.
+`Checked against: V1 ships without SSO; no new runtime dependencies` or `Checked against: none`. A card has no such line, so only a `none` question may go on one; one that cites a constraint is asked in prose. An `inherited` constraint the Brief relies on is asked as a register row at ask-time; the answer makes it `confirmed`, and unattended it takes the ladder. In `lock` a relied-on inherited constraint is a gap: stop and surface it (Step 1.5); in `auto` direct synthesis it makes the path Mixed and is asked in the residue round.
 
 **Composed artifacts are candidates.** A design from explore or research output, or read from an existing implementation, is a candidate, never a recommendation, until re-derived against the constraint ledger: recommend only what
 survives every row, naming them on `Checked against:`. A research or exploration brief dispatched mid-interview carries the constraint ledger verbatim.

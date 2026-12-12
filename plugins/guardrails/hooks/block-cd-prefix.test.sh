@@ -14,7 +14,7 @@ source "$HOOK_DIR/guardrails-test-helpers.sh"
 jq_crlf_free
 unset CLAUDE_PLUGIN_OPTION_BLOCK_CD_PREFIX_ENABLED
 
-REASON='Run `git -C <abs path> ...` with absolute paths instead of `cd`; for a multi-line commit message, Write the message to a file and use `git commit -F <file>`'
+REASON='BLOCKED: drop the leading `cd <dir>`; give each git call `-C <abs path of its repo>` (a git call that already has -C needs no cd) and use absolute paths for everything else; for a multi-line commit message, pass it on stdin with `git -C <abs path> commit -F - --cleanup=verbatim` and a quoted heredoc, not a message file.'
 REASON_WRITE='Write to an absolute path, and run the command with its own directory option (for example `make -C <abs path>`) or an absolute path instead of `cd`'
 NL=$'\n'
 
@@ -40,6 +40,7 @@ allow() {
 
 deny "cd X && git status" 'cd X && git status'
 deny "cd X; git commit -F f" 'cd X; git commit -F f'
+deny "cd X && git commit -F msg.txt" 'cd X && git commit -F msg.txt'
 deny "cd then a newline then git" "cd /repo${NL}git status"
 deny "a tab after cd" $'cd\tX && git status'
 deny "absolute cd operand" 'cd /srv/work/repo && git log --oneline'
@@ -56,13 +57,37 @@ deny "write then git keeps the git reason" 'cd X && make > build.log && git stat
 deny "append then git keeps the git reason" 'cd X; npm test >> out/test.log; git add -A'
 deny "git then a write keeps the git reason" 'cd X && git status && make > build.log'
 deny "cd to a cwd that differs" 'cd /srv/work/repo && git status' --cwd /srv/work/other
+deny "cd then git with no -C" 'cd /tmp && git log -1'
+deny "git -C ." 'cd /tmp && git -C . log -1'
+deny "git -C with a relative path" 'cd /tmp && git -C rel log'
+deny "git -C with a variable" 'cd /tmp && git -C "$w" log'
+deny "git -C with a substitution" 'cd /tmp && git -C "$(pwd)" log'
+deny "git -C with a variable inside an absolute path" 'cd /tmp && git -C /srv/$sub log'
+deny "git -C with a quoted ~/, which does not expand" 'cd /tmp && git -C "~/repo" log'
+deny "git -C with an escaped ~/, which does not expand" 'cd /tmp && git -C \~/repo log'
+deny "git -C with no operand" 'cd /tmp && git -C'
+deny "a later relative -C" 'cd /tmp && git -C /abs -C rel log'
+deny "-C after the subcommand is not a directory" 'cd /tmp && git log -C /abs'
+deny "-c takes the -C as its value" 'cd /tmp && git -c -C /abs log'
+deny "absolute -C, then git with no -C" 'cd /tmp && git -C /abs log && git status'
+deny_write "absolute -C writing to a relative path" 'cd /tmp && git -C /abs log > out.txt'
 
 allow "cd . && git status" 'cd . && git status'
 allow "cd ./ && git status" 'cd ./ && git status'
 allow "git -C X status" 'git -C X status'
 allow "git -C with an absolute path" 'git -C /srv/work/repo commit -F /tmp/msg.txt'
+allow "the stdin commit form the reason names" "git -C /srv/work/repo commit -F - --cleanup=verbatim <<'EOF'${NL}subject${NL}EOF"
 allow "cd to the payload cwd" 'cd /srv/work/repo && git status' --cwd /srv/work/repo
 allow "cd to the payload cwd, trailing slash" 'cd /srv/work/repo/ && git status' --cwd /srv/work/repo
+allow "cd then git -C with an absolute path" 'cd /tmp && git -C /abs/repo log -1'
+allow "cd then git -C with ~/" 'cd /tmp && git -C ~/repo status'
+allow "cd then git -C with a quoted absolute path" 'cd /tmp && git -C "/srv/my repo" status'
+allow "cd then git -C with a drive path" 'cd /tmp && git -C C:/repo status'
+allow "cd then git -C with a backslash drive path" "cd /tmp && git -C 'C:\\repo' status"
+allow "cd then git -C after -c" 'cd /tmp && git -c core.pager=cat -C /abs log'
+allow "cd then git by path with an absolute -C" 'cd /tmp && /usr/bin/git -C /abs status'
+allow "cd then every git call with an absolute -C" 'cd /tmp && git -C /a fetch && git -C /b log'
+allow "cd then an absolute -C writing to an absolute path" 'cd /tmp && git -C /abs log > /tmp/out.txt'
 allow "cd then no git and no write" 'cd X && npm test'
 allow "cd then absolute writes and an fd dup" 'cd X && npm test > /tmp/out.log 2>&1'
 allow "cd then a write to /dev/null" 'cd X && make >/dev/null'

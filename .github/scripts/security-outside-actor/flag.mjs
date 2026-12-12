@@ -5,8 +5,8 @@ import { pathToFileURL } from "node:url";
 
 import { createGitHub, paginate } from "../lib/github-client.mjs";
 import { loadTrustedList, REPOSITORY } from "../../actions/check-trusted-trigger/check-trusted-trigger.mjs";
-import { statusWriter } from "../../actions/resolve-config/write-status.mjs";
-import { ACTIONS_BOT_ID, NEEDS_HUMAN, OUTSIDE_ACTOR_LABEL } from "../lib/lane-vocabulary.mjs";
+import { readIssueStatus } from "../lib/lane-config.mjs";
+import { ACTIONS_BOT_ID, AGENT_READY, NEEDS_HUMAN, OUTSIDE_ACTOR_LABEL } from "../lib/lane-vocabulary.mjs";
 
 export { ACTIONS_BOT_ID, NEEDS_HUMAN };
 export const LABEL = OUTSIDE_ACTOR_LABEL;
@@ -136,8 +136,52 @@ export async function restore({ github, repository, remover, setStatus }) {
   return writeFlag({ github, base, item: remover, setStatus, comment, what: `restoring ${LABEL} on #${remover.number}` });
 }
 
-const fieldSetter = (env, github) => async (number, state) =>
-  (await statusWriter({ env, github, repository: env.GITHUB_REPOSITORY })).set(number, state);
+const FIELD_API = { "X-GitHub-Api-Version": "2026-03-10" };
+const notFound = (error) => error?.status === 404 || /\bstatus 404\b/.test(String(error?.message ?? error));
+
+const fieldSetter = (env, github, log) => async (number, state) => {
+  let config;
+  try {
+    config = readIssueStatus(env.BASE_PATH || ".base");
+  } catch (error) {
+    throw new Error(`models.issue-status could not be read: ${error?.message ?? error}`, { cause: error });
+  }
+  const fail = (why, cause) => {
+    throw new Error(`#${number}'s Work status field was not set to \`${state}\`: ${why}`, cause === undefined ? undefined : { cause });
+  };
+  const optionEntry = Object.entries(config.options ?? {}).find(([, name]) => name === state);
+  if (!optionEntry) {
+    fail(`unknown status \`${state}\``);
+  }
+  const option = Number(optionEntry[0]);
+  const fieldId = config["field-id"];
+  let written;
+  try {
+    written = await github(
+      "POST",
+      `/repos/${env.GITHUB_REPOSITORY}/issues/${number}/issue-field-values`,
+      { issue_field_values: [{ field_id: fieldId, value: state }] },
+      FIELD_API,
+      { resendOnce: true },
+    );
+  } catch (error) {
+    fail(error?.message ?? error, error);
+  }
+  const row = (Array.isArray(written) ? written : []).find((value) => value?.issue_field_id === fieldId);
+  if (row?.single_select_option?.id !== option) {
+    fail(`GitHub kept option ${row?.single_select_option?.id ?? "none"}, not ${option}; models.issue-status has drifted from the field`);
+  }
+  for (const name of config.labels?.[AGENT_READY] ?? []) {
+    try {
+      await github("DELETE", `/repos/${env.GITHUB_REPOSITORY}/issues/${number}/labels/${encodeURIComponent(name)}`);
+    } catch (error) {
+      if (!notFound(error)) {
+        log(`::warning title=write-status::#${number}'s \`${name}\` label was not removed after its Work status left agent-ready: ${String(error?.message ?? error).replaceAll(/[\r\n%]/g, " ")}`);
+      }
+    }
+  }
+  return { outcome: "written", state, option };
+};
 
 const clientFor = (env, github) => github ?? createGitHub({ token: env.GITHUB_TOKEN, apiUrl: env.GITHUB_API_URL || undefined });
 
@@ -165,7 +209,7 @@ async function handleRemoval({ env, github, log, payload }) {
     return 0;
   }
   const client = clientFor(env, github);
-  const outcome = await restore({ github: client, repository: env.GITHUB_REPOSITORY, remover, setStatus: fieldSetter(env, client) });
+  const outcome = await restore({ github: client, repository: env.GITHUB_REPOSITORY, remover, setStatus: fieldSetter(env, client, log) });
   log(`::warning::security-outside-actor: #${remover.number} id ${remover.id ?? "unknown"} is not a listed person; ${LABEL} ${outcome}`);
   return 0;
 }
@@ -189,7 +233,7 @@ export async function main({ env = process.env, github, log = console.log } = {}
       return 0;
     }
     const client = clientFor(env, github);
-    const outcome = await flag({ github: client, repository: env.GITHUB_REPOSITORY, author, setStatus: fieldSetter(env, client) });
+    const outcome = await flag({ github: client, repository: env.GITHUB_REPOSITORY, author, setStatus: fieldSetter(env, client, log) });
     log(`::warning::security-outside-actor: #${author.number} outside actor id ${author.id ?? "unknown"} ${outcome}`);
     return 0;
   } catch (error) {

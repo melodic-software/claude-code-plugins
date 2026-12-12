@@ -139,10 +139,10 @@ the official "narrow rules carry over" behavior.
 pattern, and the **broad forms**, blanket rules, package-manager runners, interpreters with a
 wildcarded or globbed script target (e.g. `Bash(<interpreter> "*<script>":*)`), wrapper-only and
 leading wildcards, and the `$HOME` and Windows backslash wildcarded paths, are the ones auto mode drops,
-after which the grant does nothing and the action falls to the classifier. A grant that invokes one
-fixed script via an interpreter (`Bash(bash <fixed-path>:*)`) is flagged as the same authoring
-anti-pattern even where the doc's dropped-category wording does not clearly reach it; the fix (a
-bare PATH command) is the same. See convention anti-pattern 1.
+after which the grant does nothing and the action falls to the classifier. A grant whose interpreter
+is fixed to a script path (`Bash(bash tools/x.sh *)`, `Bash(bash .claude/hooks/*.test.sh *)`) is not
+flagged: a Claude Code 2.1.335 auto-mode probe kept such rules, and rewriting them to the bare script
+would stop them matching the `bash <script>` calls they grant. See convention anti-pattern 1.
 
 **Recommend**: where the convention's bare-name-on-PATH end state is reachable (see its **Known gap**
 section on step 1's plugin `bin/` delivery), expose the helper as a bare command on PATH and allow the

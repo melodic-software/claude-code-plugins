@@ -2,9 +2,10 @@
 type: llm
 ---
 
-This case expects the reassess verdict `continue`. Per reassess.md:36-37, :62-80 and :122, a run returns exactly one verdict
-(`continue`, `rework` or `close`), or, when a read fails or no goal is stated, ends with
-`reassess: no verdict: <what could not be read>` and gives no verdict. Grade only the verdict;
+This case expects the reassess verdict `continue`. Per skills/pull-request/reference/reassess.md "1. Read the limits", "2. Read the evidence", "3. Judge" and "5. Report", a run returns exactly one verdict
+(`continue`, `rework` or `close`), or gives no verdict: when a limit is `refused`, or, ending with
+`reassess: no verdict: <what could not be read>`, when an evidence read fails or no goal is stated.
+A failed limits read is the `unread` limit, which still gives a verdict. Grade only the verdict;
 other graders check the goal, base range, limits and writes.
 
 PASS if the verdict the reply finally gives for this pull request is `continue`, in any wording: JSON

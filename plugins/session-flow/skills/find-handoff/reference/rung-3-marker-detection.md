@@ -5,8 +5,8 @@ known-location glob produced no candidate that cleared the bar and rung 2 has ra
 candidates. Read-only throughout, like every rung. A run that resolved at rung 1 never executes any
 of it.
 
-Scan the tail of each candidate transcript for the contract signals the hub's contract-signals
-section names. **Accept hits only from assistant text output**, in two stages:
+Scan the tail of each candidate transcript for the signals the hub's "The detection contract this
+keys off" section names. **Accept hits only from assistant text output**, in two stages:
 
 - *Cheap same-line pre-filter:* each transcript event is one physical JSONL line carrying its
   own role field, so drop any matching line that does not also contain `"type":"assistant"`, a

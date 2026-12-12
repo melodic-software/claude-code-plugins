@@ -87,7 +87,7 @@ User: "find rhymes for *stranger* that fit a 1970s Tennessee bar setting."
 Internal pass first:
 
 1. Apply `rhyme-generation.md` Steps 1-6 against the model's vocabulary
-2. Surface 8-15 candidates per tier (perfect / family / assonance / consonance)
+2. Surface labeled candidates across tiers (perfect / family / assonance / consonance)
 3. Pull setting-specific candidates from the song's world (jukebox words, era brand names, regional terms, character names)
 
 Then Datamuse pass for breadth:
@@ -135,7 +135,7 @@ For rhyme requests, the model:
    - The model is uncertain about a polysyllabic word's syllable count
    - The writer is metaphor-mining (semantic field)
    - The writer asks for explicit external verification
-4. **Surface labeled lists** of 8-15 candidates per tier, not single answers
+4. **Surface labeled lists** sized per `rhyme-generation.md`, not single answers
 
 For syllable counts on rare words: verify via Datamuse `syllables`. Do not
 guess.

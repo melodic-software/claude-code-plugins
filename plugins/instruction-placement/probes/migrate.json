@@ -6,8 +6,7 @@
     "instruction-placement:audit",
     "instruction-placement:check",
     "instruction-placement:delta",
-    "instruction-placement:establish-hub",
-    "instruction-placement:realign"
+    "instruction-placement:establish-hub"
   ],
   "queries": [
     {"id": "pos-train-01", "split": "train", "expect_trigger": true, "request": "consolidate our repo instructions into AGENTS.md behind a minimal CLAUDE.md shim"},

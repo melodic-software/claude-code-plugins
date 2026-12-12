@@ -67,9 +67,7 @@ Use `/toolchain:lint` for quick feedback during development. Use `/verification:
 
 ### 0. Resolve repo root and parse arguments
 
-```bash
-REPO_ROOT=$(git rev-parse --show-toplevel)
-```
+Run `git rev-parse --show-toplevel` as its own Bash call, and write its output in place of `$REPO_ROOT` in every later command. What persists between Bash calls: [Tools reference § What persists between commands](https://code.claude.com/docs/en/tools-reference#what-persists-between-commands).
 
 Parse `$ARGUMENTS` for:
 

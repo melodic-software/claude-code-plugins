@@ -1,0 +1,5 @@
+skills/wayfind/SKILL.md#Action Router
+skills/wayfind/SKILL.md#Work mode
+skills/wayfind/SKILL.md#Composition
+skills/wayfind/context/work-mode.md
+skills/wayfind/SKILL.md#Pre-computed context

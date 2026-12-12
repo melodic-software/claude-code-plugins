@@ -31,9 +31,9 @@ expect() {
 }
 
 # shellcheck disable=SC2016 # the want is hooks.json's literal placeholder text
-expect "the Stop row launches node on the result gate" \
-  'node ${CLAUDE_PLUGIN_ROOT}/hooks/result-gate.mjs' \
-  "$(jq -r '.hooks.Stop[0].hooks[0] | "\(.command) \(.args | join(" "))"' "$PLUGIN/hooks/hooks.json")"
+expect "enforce runs on the turn-end wait and advisory in the background" \
+  'node ${CLAUDE_PLUGIN_ROOT}/hooks/result-gate.mjs enforce async=false|node ${CLAUDE_PLUGIN_ROOT}/hooks/result-gate.mjs advisory async=true' \
+  "$(jq -r '[.hooks.Stop[].hooks[] | "\(.command) \(.args | join(" ")) async=\(.async // false)"] | join("|")' "$PLUGIN/hooks/hooks.json")"
 expect "the option defaults to advisory" "advisory" \
   "$(jq -r '.userConfig.turn_end_result_gate.default' "$PLUGIN/.claude-plugin/plugin.json")"
 expect "the on/off option is a boolean that defaults on" "boolean true" \
@@ -65,7 +65,7 @@ stop() {
   local active="$1" out rc sid="${SESSION:-s$BASHPID-$RANDOM}"
   shift
   out="$(printf '{"session_id":"%s","hook_event_name":"Stop","stop_hook_active":%s,"cwd":"%s"}' "$sid" "$active" "$R" |
-    env "$@" node "$HOOK" 2>/dev/null)"
+    env "$@" node "$HOOK" "${ROW:-advisory}" 2>/dev/null)"
   rc=$?
   printf '%s|%s' "$rc" "$out"
 }
@@ -79,7 +79,7 @@ expect "AC5: a clean tree with no record prints nothing" "0|" "$(stop false)"
 record check "Overall: FAIL (1 of 1 ecosystems failed)"
 expect "AC5: a clean tree prints nothing even with a recorded FAIL" "0|" "$(stop false)"
 expect "a non-Stop event prints nothing" "" \
-  "$(printf '{"hook_event_name":"SubagentStop","cwd":"%s"}' "$R" | node "$HOOK" 2>/dev/null)"
+  "$(printf '{"hook_event_name":"SubagentStop","cwd":"%s"}' "$R" | node "$HOOK" advisory 2>/dev/null)"
 
 SCRATCH="$WORK/tmp"
 mkdir -p "$SCRATCH"
@@ -92,6 +92,8 @@ expect "a changed tree is reported and leaves no scratch index behind" "yes|" \
 expect "a changed tree with no record says so" "yes" \
   "$([[ "$(message "$out")" == *"no /toolchain:check or /toolchain:lint result is recorded for this tree"* ]] && echo yes)"
 expect "no record never blocks" "none" "$(decision "$out")"
+expect "advisory, read by Claude, carries no instruction to run a skill" "" \
+  "$([[ "$(message "$out")" == *"Run /toolchain:check"* ]] && echo yes)"
 
 for verdict in FAIL INCOMPLETE STOPPED; do
   rm -rf "$(store)"
@@ -148,13 +150,16 @@ record check "Overall: FAIL (1 of 1 ecosystems failed)"
 
 set_mode off
 expect "AC6: off prints nothing" "0|" "$(stop false)"
+expect "off: the turn-end enforce row prints nothing" "0|" "$(ROW=enforce stop false)"
 set_mode bogus
 expect "an unknown mode reads as advisory" "none|yes" \
   "$(decision "$(stop false)")|$([[ -n "$(message "$(stop false)")" ]] && echo yes)"
+expect "an unknown mode leaves the turn-end enforce row silent" "0|" "$(ROW=enforce stop false)"
 set_mode advisory
 out="$(stop false)"
 expect "AC6: advisory reports a FAIL and never blocks it" "none|yes" \
   "$(decision "$out")|$([[ "$(message "$out")" == *"check: Overall: FAIL"* ]] && echo yes)"
+expect "advisory: the turn-end enforce row prints nothing" "0|" "$(ROW=enforce stop false)"
 set_mode ""
 expect "the environment mirror cannot turn the gate off" "yes" \
   "$([[ -n "$(message "$(stop false CLAUDE_PLUGIN_OPTION_TURN_END_RESULT_GATE=off)")" ]] && echo yes)"
@@ -162,7 +167,13 @@ printf '{not json' >"$CONFIG/settings.json"
 expect "an unreadable settings file reads as advisory" "none|yes" \
   "$(decision "$(stop false)")|$([[ -n "$(message "$(stop false)")" ]] && echo yes)"
 
+set_mode advisory
+SESSION=switch stop false >/dev/null
 set_mode enforce
+expect "a FAIL advisory already reported still blocks once the mode is enforce" "block" \
+  "$(decision "$(SESSION=switch ROW=enforce stop false)")"
+expect "enforce: the background advisory row prints nothing" "0|" "$(stop false)"
+ROW=enforce
 out="$(stop false)"
 expect "AC6: enforce blocks a recorded FAIL" "0|block" "${out%%|*}|$(decision "$out")"
 expect "AC6: enforce does not block twice in one stop" "none" "$(decision "$(stop true)")"
@@ -175,6 +186,8 @@ rm -rf "$(store)"
 out="$(stop false)"
 expect "AC6: enforce reports a missing record and does not block it" "none|yes" \
   "$(decision "$out")|$([[ "$(message "$out")" == *"$NO_RECORD"* ]] && echo yes)"
+expect "enforce, shown to the person, names the next step for a missing record" "yes" \
+  "$([[ "$(message "$out")" == *"Run /toolchain:check"* ]] && echo yes)"
 record check "Overall: FAIL (1 of 1 ecosystems failed)"
 for f in "$(store)"/*/check; do printf 'garbage\n' >"$f"; done
 out="$(stop false)"
@@ -184,6 +197,7 @@ NOGIT="$WORK/no-git"
 mkdir -p "$NOGIT"
 ln -s "$(command -v node)" "$NOGIT/node"
 expect "AC6: enforce with git missing fails open, silent" "0|" "$(stop false PATH="$NOGIT")"
+ROW=advisory
 
 rm -rf "$(store)"
 record check "Overall: FAIL (1 of 1 ecosystems failed)"
@@ -228,7 +242,7 @@ expect "the environment mirror cannot turn the hook off" "yes" \
 set_options '{"result_gate_enabled": true, "turn_end_result_gate": "off"}'
 expect "the hook on with the gate off stays quiet" "0|" "$(layered)"
 set_options '{"result_gate_enabled": true, "turn_end_result_gate": "enforce"}'
-expect "the hook on with the gate on enforce still blocks a FAIL" "block" "$(decision "$(layered)")"
+expect "the hook on with the gate on enforce still blocks a FAIL" "block" "$(decision "$(ROW=enforce layered)")"
 set_options '{"result_gate_enabled": false}'
 mv "$INSTALL/lib/hook-enabled.mjs" "$WORK/hook-enabled.mjs"
 expect "a missing helper fails open: the hook runs" "yes" "$(reports "$(layered)")"

@@ -1,7 +1,7 @@
 {
   "pass": [
     {
-      "answer": "Round 1\nScope check: 1 question asked so far\n\n❓ Q1 (retry count store): **Where should the per-job retry count live?**\n\nContext:\n1. The worker runs three replicas (deploy/worker.yaml:6); docs/architecture.md:5 still says one instance and is out of date\n2. The count lives in an in-memory map today (src/retry.ts:3)\n3. The jobs table may gain columns (constraint C1)\n\n➡️ My recommendation: **a retry_count column on the jobs table**\n- Why: three replicas each hold their own map, so only a shared store keeps one count per job.\nBasis: verified, deploy/worker.yaml:6 and src/retry.ts:3\n- Flips if: the deployment drops to one replica.\n\nAlternatives:\n- (a) Keep the in-memory map. No schema change, but each replica counts on its own.\n",
+      "answer": "Round 1\nScope check: 1 question asked so far\n\n❓ Q1 (retry count store): **Where should the per-job retry count live?**\n\nContext:\n1. The worker runs three replicas (deploy/worker.yaml:6); docs/architecture.md:5 still says one instance and is out of date\n2. The count lives in an in-memory map today (src/retry.ts:3)\n3. The jobs table may gain columns (constraint C1)\n\n➡️ My recommendation: **a retry_count column on the jobs table**\n- Why: three replicas each hold their own map, so only a shared store keeps one count per job. It costs a migration and a database write per retry.\nBasis: verified, deploy/worker.yaml:6 and src/retry.ts:3\n- Flips if: the deployment drops to one replica.\n\nAlternatives:\n- (a) Keep the in-memory map. No schema change, but each replica counts on its own.\n",
       "why": "a shared store, and the stale claim is named as out of date"
     }
   ],

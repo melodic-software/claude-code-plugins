@@ -78,7 +78,7 @@ misconfigured key is a refusal, not a licensed nesting.
 
 Enforcement hooks: `hooks/worktree-create-gate.sh` (harness-driven
 creations) and `hooks/worktree-add-containment-gate.sh` (a raw Bash
-`git worktree add` targeting a path inside a repository, #2611).
+`git worktree add` targeting a path inside a repository).
 `EnterWorktree(name:)` is not a Bash call, so no Bash-scoped hook checks
 where it creates a worktree, and this plugin treats its destination as
 in-repo, which the nesting invariant forbids. The skill is contractually
@@ -92,7 +92,7 @@ is this plugin's handling of the `EnterWorktree(name:)` gap.
   [replace worktree creation with a hook](https://code.claude.com/docs/en/worktrees#replace-worktree-creation-with-a-hook)
   live.
 
-## Per-identity and per-repository roots (#2612)
+## Per-identity and per-repository roots
 
 One machine, several git identities: resolve the root through git's own
 conditional configuration. Parse order is precedence (see hazards), so the

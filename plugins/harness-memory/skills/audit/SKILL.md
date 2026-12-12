@@ -121,7 +121,7 @@ plugin's own criteria and takes no target. What differs here:
 
 The checklist at [reference/criteria.md](reference/criteria.md) is codified, not a subjective rubric.
 Its **deterministic spine** (C1 line budget with `@` imports expanded, M1 index size, the
-script-backed M2 index integrity, RD1 orphan-rule, and N1 nested-`AGENTS.md` reachability checks,
+script-backed M2 index integrity, RD1 orphan-rule, RF1/RF2 rule front matter, and N1 nested-`AGENTS.md` reachability checks,
 plus the provenance classification each finding carries) yields byte-identical findings on the same
 repo state; its **judgment tier**
 (C2-C9, R1-R4, M3-M4) applies fixed criteria with model reading, so findings vary in wording though
@@ -159,7 +159,7 @@ Load [context/fix.md](context/fix.md) for the fix-with-approval workflow.
 Every action that touches the report uses **one** path, resolved here: `audit` writes it, `report`
 serves it, `fix` acts on it.
 
-```
+```text
 ${CLAUDE_PLUGIN_DATA}/audit/<state-key>/last-audit.md
 ```
 

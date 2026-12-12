@@ -3,6 +3,30 @@
 All notable changes to the `plugin-diagnostics` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.0.4] - 2026-12-06
+
+### Changed
+
+- The hook stdin timeout option now reads "Stdin read timeout (seconds)" in /config, short enough to show in full.
+
+## [1.0.3] - 2026-12-04
+
+### Changed
+
+- Sync `hooks/hook-stdin.sh` to restore `readonly HOOK_STDIN_READ_TIMEOUT_MIN_MICROS=10` after removing `lib/hook-utils.sh` coexistence (#20855).
+
+## [1.0.2] - 2026-12-04
+
+### Changed
+
+- Replace the monolithic `hooks/hook-utils.sh` copy with the focused `hook-json.sh`, `hook-stdin.sh`, `hook-telemetry.sh`, and `hook-output.sh` shared modules in `hooks/hook-failure-audit.sh` (#20855). No runtime behavior change.
+
+## [1.0.1] - 2026-12-03
+
+### Changed
+
+- The shared hook library's git command-word resolver now treats `git.exe`, `git.cmd`, a variable bound to git and any unbound expansion at the command position as git. This plugin's hooks do not call it, so their behavior is unchanged.
+
 ## [1.0.0] - 2026-12-01
 
 ### Removed

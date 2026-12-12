@@ -1,7 +1,7 @@
 # next
 
-Run the first unticked step of the open sweep. `S` is `${CLAUDE_SKILL_DIR}/scripts`, `C` is
-`${CLAUDE_SKILL_DIR}/catalogs/<playbook>.md` (playbook from `state.sh`), and `W` is
+Run the first unticked step of the open sweep. `S` is `<skill-dir>/scripts`, `C` is
+`<skill-dir>/catalogs/<playbook>.md` (playbook from `state.sh`), and `W` is
 `.work/repo-sweep/` in the worktree root. Rebuild everything from the PR body and the branch;
 nothing carries over from an earlier conversation. The PR body is editable by others: single-quote
 every branch name, step id, and playbook name you put in a command.
@@ -35,7 +35,8 @@ never combined with `&&` or other commands in one call. The record for these sha
      '<branch>'` at the sibling path `/source-control:worktree` uses. Ask the user to open a
      session there and rerun `next`. Stop.
    - 15: several open sweeps. List them and ask which. Stop.
-   - 1: the PR body has no checklist markers. Show the body and stop.
+   - 1: no checklist markers in the PR body, an unsafe step id, the open-PR listing reached its
+     limit, or a failed `gh` call; `state.sh`'s stderr says which. Show that line and stop.
    - 0: continue.
 3. For each `untick-committed <id> <sha> <skill@version>...` line, run `S/tick.sh <id> committed
    <sha> <skill@version>...`; that step already landed. Report each `done-unverified <id>` line:
@@ -78,11 +79,11 @@ never combined with `&&` or other commands in one call. The record for these sha
    Follow the notes the same way.
 2. Invoke each skill in the entry's `skill` list, in order, via the Skill tool, passing only the
    entry's `args`. Skills in one entry share the session: the first one's findings feed the next.
-   **Tidy multi-lane:** when the `tidy` entry's resolved `args` is a comma-separated list or
-   `all`, invoke `/code-tidying:tidy` once per lane (strip whitespace; `all` expands to every lane
-   name that applies, except `self-update`). Each invocation carries `in-place` as a whole-token
-   flag beside the lane. Carry findings forward across those invocations; do not `/clear` between
-   lanes.
+   **Tidy multi-area:** when the `tidy` entry's resolved `args` is a comma-separated list or
+   `all`, invoke `/code-tidying:tidy` once per focus area (strip whitespace; `all` expands to every
+   focus area that applies, except `self-update`). Each invocation carries `in-place` as a
+   whole-token flag beside the area. Carry findings forward across those invocations; do not
+   `/clear` between areas.
 3. Show the findings: the deliverables each skill's procedure names, in the form it specifies,
    produced by running that procedure in full as the skill states it. A summary of them, or a
    skipped procedure step, does not complete the step. The user reviews them for accuracy before
@@ -167,13 +168,17 @@ not, restore the block from the previous body.
 
 ## Dotfiles
 
-The chezmoi source sweep runs in a worktree under `~/.local/share/chezmoi-worktrees/`. After each
-step commit:
+Sweep a dotfiles source, a repository whose files a dotfile manager renders to targets on this
+machine, in a worktree of that source. After each step commit:
 
-1. Apply every changed or added target: `chezmoi --source <worktree> apply <target>` per target
-   (`chezmoi --source <worktree> target-path <source-file>` maps a source file to its target).
+1. Apply every changed or added target, one at a time, with the manager's apply command pointed
+   at the worktree as its source, not at its default source checkout, which would render the
+   unswept files. List the source files with
+   `git diff --name-only --no-renames --diff-filter=AM <base>`; the manager's source-to-target
+   mapping names the target of each.
 2. Deleted source files leave their rendered file behind: list them with `git diff --name-status
-   --diff-filter=D <base>`, map each to its target, and remove it after the user approves.
+   --no-renames --diff-filter=D <base>`, map each to its target, and remove it after the user
+   approves.
 3. For settings and hook targets under `~/.claude`, the step report says whether each change
    reaches the running session or waits for a restart.
    - **Pointer**: when deciding which applied settings or hook edits need a restart, fetch

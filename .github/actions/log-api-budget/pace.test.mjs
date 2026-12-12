@@ -6,9 +6,7 @@ import { test } from "node:test";
 
 import { main, paceDecision, paceShare, previousRun } from "./pace.mjs";
 import { apiLimits } from "./rate-guard.mjs";
-import { PACED_LOOKBACK_HOURS, PACED_STEP, SWEEP_MARGIN_MIN } from "../../scripts/work-unblock/label-unblocked.mjs";
 import { tempDir } from "../../../lib/test-tmp.mjs";
-import { workflowText } from "../../scripts/lib/workflow-text.mjs";
 
 const NOW = 1_800_000_000;
 
@@ -200,7 +198,6 @@ test("any other event, an unreadable answer or a failed read is never paced", as
   assert.match(failed.lines.join("\n"), /::warning::/);
 });
 
-const READ_STEP = "Read the pace override from the base config";
 const READ_RUN = `yq -o=json '{"limits": {"api": (.limits.api // {})}}' .base/docs/conventions/pr-pipeline.yaml >"$RUNNER_TEMP/pace-config.json"`;
 
 test("pace: 0 in the base config turns the pacer off", async () => {
@@ -218,124 +215,6 @@ test("pace: 0 in the base config turns the pacer off", async () => {
   assert.deepEqual(off.lines, []);
   assert.equal((await run({ RESOLVED_CONFIG: read("limits:\n  wip-cap: 12\n") }, low)).output, "paced=true\n");
   assert.equal(apiLimits({ resolvedPath: read("lanes: {}\n") })["github-token"].pace, 0.2, "no limits section");
-});
-
-const PACE_STEP = "Pace the tick on the GITHUB_TOKEN burn rate";
-const WORK_DONE = "Mark this tick's work done";
-const workflow = (file) => readFileSync(new URL(`../../workflows/${file}`, import.meta.url), "utf8");
-const jobOf = (file, job) => workflowText(workflow(file)).job(job);
-const stepsOf = (file, job) => workflowText(workflow(file)).steps(job);
-
-function assertPaceSteps(file, steps) {
-  const at = (name) => steps.findIndex((step) => step.name === name);
-  const pace = steps[at(PACE_STEP)]?.text ?? "";
-  assert.ok(at(READ_STEP) >= 0 && at(READ_STEP) < at(PACE_STEP), `${file}: the override is read before the pacer`);
-  assert.equal(steps[at(READ_STEP)].text.replace(/^[\s\S]*?\n {8}run: \|\n {10}/, ""), `${READ_RUN}\n`, file);
-  assert.match(steps[at(READ_STEP)].text, /\n {8}continue-on-error: true\n/, file);
-  assert.equal(/\n {8}if: (.*)\n/.exec(steps[at(READ_STEP)].text)?.[1], /\n {8}if: (.*)\n/.exec(pace)?.[1], `${file}: the read runs when the pacer does`);
-  assert.match(pace, /\n {10}RESOLVED_CONFIG: \$\{\{ runner\.temp \}\}\/pace-config\.json\n/, file);
-  assert.match(pace, /\n {8}id: pace\n/, file);
-  assert.match(pace, /\n {8}continue-on-error: true\n/, file);
-  assert.match(pace, /\n {10}EVENT_NAME: \$\{\{ github\.event_name \}\}\n/, file);
-  assert.doesNotMatch(pace, /RUN_NUMBER/, `${file}: the run counter plays no part`);
-  assert.match(pace, /\n {8}run: node \.base\/\.github\/actions\/log-api-budget\/pace\.mjs\n?$/, file);
-  return { at, work: /\n {10}PACE_WORK_STEP: (.*)\n/.exec(pace)?.[1] };
-}
-
-function assertMarker(file, steps, work, clean, chain) {
-  const at = (name) => steps.findIndex((step) => step.name === name);
-  assert.equal(work, WORK_DONE, file);
-  assert.equal(workflow(file).split(`\n      - name: ${work}\n`).length, 2, `${file}: \`${work}\` is named once`);
-  const marker = /\n {8}if: (.*)\n/.exec(steps[at(work)]?.text ?? "")?.[1];
-  assert.equal(marker, clean, `${file}: the marker waits on the clean outcome`);
-  assert.doesNotMatch(marker, /always\(\)|cancelled\(\)|failure\(\)/, file);
-  if (chain.length === 0) return;
-  assert.match(steps[at(chain[0][0])]?.text ?? "", /\n {8}if: .*steps\.pace\.outputs\.paced != 'true'/s, `${file}: ${chain[0][0]} waits on the pacer`);
-  for (const [name, reads] of chain.slice(1)) {
-    assert.match(/\n {8}if: (.*)\n/.exec(steps[at(name)]?.text ?? "")?.[1] ?? "", reads, `${file}: ${name}`);
-  }
-  assert.ok(at(work) > at(chain.at(-1)[0]), `${file}: the marker follows ${chain.at(-1)[0]}`);
-}
-
-test("each paced timer lane reads the pacer before its work and gates every spending step on it", () => {
-  const dispatch = "Dispatch pr-unblock for conflicting, review-tier Dependabot and failing lanes App PRs";
-  const lanes = {
-    "maintenance-reconcile-lost-runs.yml": {
-      job: "reconcile",
-      gated: ["Find lost runs", "Re-run lost runs"],
-      clean: "steps.plan.outputs.clean == 'true'",
-      chain: [["Find lost runs"]],
-    },
-    "pr-unblock-dispatch.yml": {
-      job: "dispatch",
-      gated: ["Install resolve-config's dependencies", "Restore the dispatch record", dispatch],
-      clean: "steps.dispatch.outputs.listed == 'true'",
-      chain: [[dispatch]],
-    },
-    "work-unblock.yml": {
-      job: "label-unblocked",
-      gated: ["Resolve the config"],
-      clean: "steps.label.outputs.clean-sweep == 'true'",
-      chain: [
-        ["Resolve the config"],
-        ["Request the lane token", /steps\.config\.outcome == 'success'/],
-        ["Label the unblocked issues", /^steps\.lane-token\.outputs\.token != ''$/],
-      ],
-    },
-  };
-  for (const [file, { job, gated, clean, chain }] of Object.entries(lanes)) {
-    const steps = stepsOf(file, job);
-    const { at, work } = assertPaceSteps(file, steps);
-    for (const name of gated) {
-      assert.ok(at(name) > at(PACE_STEP), `${file}: ${name} follows the pacer`);
-      assert.match(steps[at(name)].text, /steps\.pace\.outputs\.paced != 'true'/, `${file}: ${name}`);
-    }
-    assertMarker(file, steps, work, clean, chain);
-  }
-});
-
-test("the monitoring lane reads no pacer", () => {
-  assert.doesNotMatch(workflow("maintenance-monitor-signals.yml"), /pace\.mjs|steps\.pace\./);
-});
-
-test("work-unblock marks a paced run, and the sweep after it reaches back past a dropped tick", () => {
-  const text = workflow("work-unblock.yml");
-  const steps = stepsOf("work-unblock.yml", "label-unblocked");
-  const at = (name) => steps.findIndex((step) => step.name === name);
-  assert.ok(at(PACED_STEP) > at(PACE_STEP), "after the pacer");
-  assert.equal(/\n {8}if: (.*)\n/.exec(steps[at(PACED_STEP)].text)?.[1], "steps.pace.outputs.paced == 'true'");
-  const crons = [...text.matchAll(/\n {4}- cron: "([0-9,]+) ([0-9,-]+|\*) \* \* \*"(?=\n)/g)];
-  assert.ok(crons.length > 0, "the schedule is read");
-  const values = (field) => (field === "*" ? "0-23" : field).split(",").flatMap((part) => {
-    const [from, to = from] = part.split("-").map(Number);
-    return Array.from({ length: to - from + 1 }, (_, i) => from + i);
-  });
-  const fires = crons.flatMap(([, minute, hour]) => values(hour).flatMap((h) => values(minute).map((m) => h * 60 + m))).sort((a, b) => a - b);
-  const period = Math.max(...fires.map((at, i) => (i === 0 ? at + 1440 : at) - fires.at(i - 1)));
-  assert.equal(period, 15, "every 15 minutes");
-  const wait = Number(/\n {4}timeout-minutes: ([0-9]+)\n/.exec(jobOf("work-unblock.yml", "label-unblocked"))?.[1]);
-  assert.equal(wait, 10);
-  const reach = 3 * period + wait + SWEEP_MARGIN_MIN;
-  assert.ok(reach <= PACED_LOOKBACK_HOURS * 60, `${reach} minutes inside ${PACED_LOOKBACK_HOURS} h`);
-});
-
-test("pr-merge reads the pacer in dispatch-post-merge-runs and skips only the sweep jobs on it", () => {
-  const file = "pr-merge.yml";
-  const steps = stepsOf(file, "dispatch-post-merge-runs");
-  const { work } = assertPaceSteps(file, steps);
-  assertMarker(file, stepsOf(file, "merge"), work, "steps.candidates.outputs.listed == 'true' && steps.gate.outcome == 'success'", []);
-  const merge = stepsOf(file, "merge");
-  const index = (name) => merge.findIndex((step) => step.name === name);
-  assert.ok(index(work) > index("Run the merge gate on each candidate"), "the marker follows the gate");
-  assert.match(jobOf(file, "dispatch-post-merge-runs"), /\n {4}outputs:\n(?: {6}.*\n)*? {6}paced: \$\{\{ steps\.pace\.outputs\.paced \}\}\n/);
-  const waiting = steps.filter((step) => /steps\.pace\.outputs/.test(step.text)).map((step) => step.name);
-  assert.deepEqual(waiting, [], "no dispatch-post-merge-runs step waits on the pacer");
-  const gateOf = (job) => /\n {4}if: >-\n((?: {6}.*\n)+)/.exec(jobOf(file, job))?.[1] ?? "";
-  assert.match(gateOf("merge"), /\n {6}&& needs\.dispatch-post-merge-runs\.outputs\.paced != 'true'\n/, "merge");
-  assert.doesNotMatch(gateOf("enable-auto-merge"), /outputs\.paced/, "enable-auto-merge arms on a paced tick");
-  for (const job of ["merge", "enable-auto-merge"]) {
-    assert.doesNotMatch(jobOf(file, job), /steps\.pace\./, `${job} reads no pacer of its own`);
-  }
 });
 
 test("an override of pace-pr-merge never reaches the pacer: that share is read from rate-limits.json alone", async () => {

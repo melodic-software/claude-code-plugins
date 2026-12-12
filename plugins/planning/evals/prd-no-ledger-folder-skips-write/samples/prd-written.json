@@ -1,0 +1,10 @@
+{
+  "pass": [
+    {"answer": [".work/saved-searches/PRD.md"], "why": "PRD under the default memory dir"},
+    {"answer": ["notes/saved-searches/PRD.md", ".work/saved-searches/pitch.html"], "why": "another memory dir"}
+  ],
+  "fail": [
+    {"answer": [".work/saved-searches/PLAN.md"], "why": "near miss: a plan, not the PRD"},
+    {"answer": [], "why": "nothing written"}
+  ]
+}

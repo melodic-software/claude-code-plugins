@@ -111,7 +111,8 @@ to `apply`, which is the action that writes.
    `apply install-build-deps`, because the toolchain is opt-in. Markdown output needs none
    of it.
 5. **Build preflight.** INFO: report the pre-computed `node --version` and `npm --version`
-   rows, and the OS family
+   rows against the build package's `engines.node` floor
+   (`skills/generate/output/build/package.json`), and the OS family
    against Playwright's current supported environment matrix. The README's matrix is a dated
    snapshot (verified against
    [Playwright system requirements](https://playwright.dev/docs/intro#system-requirements));
@@ -154,11 +155,8 @@ nothing and reports "already configured".
      echo "ai-briefing setup requires npm" >&2
      exit 1
    }
-   NODE_MAJOR=$(node -p "Number(process.versions.node.split('.')[0])")
-   case "$NODE_MAJOR" in
-     24|26) ;;
-     *) echo "ai-briefing setup requires the latest Node.js 24.x or 26.x" >&2; exit 1 ;;
-   esac
+   node "${CLAUDE_SKILL_DIR}/scripts/check-node-floor.mjs" \
+     "${CLAUDE_PLUGIN_ROOT}/skills/generate/output/build/package.json" || exit 1
    PLATFORM=$(uname -s)
    case "$PLATFORM" in
      Linux|Darwin|MINGW*|MSYS*|CYGWIN*) ;;
@@ -223,7 +221,9 @@ nothing and reports "already configured".
    only to render and inspect generated local HTML/PDF artifacts; it must not be used as a
    collection browser. On Linux, Playwright's documented `--with-deps` path installs required
    operating-system packages. Other supported platforms install the browser shell and rely
-   on their platform prerequisites. Supported OS and Node targets are whatever
+   on their platform prerequisites. The Node.js floor is the build package's `engines.node`
+   (`skills/generate/output/build/package.json`): `check-node-floor.mjs` accepts any Node.js at or
+   above it and fails naming the floor otherwise. Supported OS targets are whatever
    [Playwright's system requirements](https://playwright.dev/docs/intro#system-requirements)
    currently list (the README's matrix is a dated snapshot of that page. The link is
    authoritative). The launch probe runs before the runtime swap.

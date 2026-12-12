@@ -1,5 +1,5 @@
 ---
-tags: [plan-stress-test]
+tags: [plan-stress-test, no-network]
 runs: 3
 max_turns: 40
 timeout_seconds: 1500

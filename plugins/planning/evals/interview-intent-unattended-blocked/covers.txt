@@ -1,0 +1,14 @@
+skills/interview/SKILL.md#Gates
+skills/interview/SKILL.md#Action Router
+skills/interview/SKILL.md#Step 1. Survey before you ask
+skills/interview/SKILL.md#Step 1.5. Auto-detect (default action only)
+skills/interview/SKILL.md#Step 3. Recognize the stop condition
+skills/interview/SKILL.md#Step 4. Persist the Brief
+skills/interview/context/loop.md#Engineering defaults: standards, intent, quality requirements
+skills/interview/context/loop.md#Unattended path
+skills/interview/context/loop.md#Step 4. Section guidance for the Brief
+skills/interview/context/confirm.md
+skills/interview/SKILL.md#Emit checklist
+skills/interview/context/loop.md#Step 1.5. Auto-detect: gap analysis without asking
+skills/interview/context/loop.md#Write at ask-time, not at answer-time
+skills/interview/context/loop.md#Gate before locking

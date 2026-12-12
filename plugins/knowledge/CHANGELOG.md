@@ -4,6 +4,74 @@ All notable changes to the `knowledge` plugin are recorded here. The `version` i
 `.claude-plugin/plugin.json` is the delivery vehicle. A consumer receives a change
 only after that version increases.
 
+## [3.7.20] - 2026-12-09
+
+### Fixed
+
+- `/knowledge:course-digest` no longer copies a phase checklist under `.work/`; its "Emit checklist" section is now "Work root", with the resolution and visibility gate unchanged. The commands that write under `<work-root>/.work/<slug>/` now create that folder first.
+
+## [3.7.19] - 2026-12-09
+
+### Fixed
+
+- The verification level reader labels its invalid-value fallback as the floor for an invalid or unparsable value, not the default.
+
+- `video-digest`'s HTTP 403 gotcha now starts its fix path with updating yt-dlp, ahead of moving machines, cookies and proof-of-origin tokens, matching the YouTube source's stale-client decision; the source points at the gotcha for the order.
+
+- The `verification` row in the configuration reference says that an invalid value, a list or map, a key set twice, or a file that does not parse resolves `standard`, as the reader does, not the default or the plugin value.
+
+## [3.7.18] - 2026-12-08
+
+### Fixed
+
+- Skill instructions in course-digest, distill, docpage-digest, map-corpus, setup and video-digest now match the shipped code: frame classification and dedup, the Dometrain referer, when to run mark-phase companion, where the snowflake-aliasing flag is persisted, the phase-gate order, the distill checklist phases, and when map-corpus stops for approval.
+- The video-digest output contract no longer says the `transcript` action's CLI output carries `source:` metadata; it carries none.
+
+## [3.7.17] - 2026-12-07
+
+### Fixed
+
+- Add fenced-code language identifiers (MD040) and replace emphasis-as-heading lines (MD036) across plugin markdown so standards can re-enable MD025, MD036, and MD040.
+
+## [3.7.16] - 2026-12-06
+
+### Changed
+
+- The rendered-view branding option now reads "Page branding (JSON)" in /config, short enough to show in full.
+
+- `workflows/docpage-digest-batch.js` no longer accepts `haiku` in `MODELS`, enforcing the zero-`haiku` routing rubric.
+
+## [3.7.15] - 2026-12-05
+
+### Fixed
+
+- Extraction setup no longer reports deps "already current" while `node_modules` holds stale copies of the bundled `@melodic/*` packages, which crashed `analyze-code-repo.js` with `ERR_PACKAGE_PATH_NOT_EXPORTED`. Setup now compares each installed copy with the plugin's bundled source, replaces a stale one, and records the install only once every copy matches.
+
+## [3.7.14] - 2026-12-05
+
+### Fixed
+
+- `course-digest` no longer crashes the `--phase contact-sheets` run on a lesson with more than 16 frames. The shared contact-sheet step now writes one sheet per 4x4 grid (`<name>-0.jpg`, `<name>-1.jpg`, ...) and reports every sheet it wrote, and a rerun skips a lesson once all of its sheets exist.
+
+## [3.7.13] - 2026-12-05
+
+### Fixed
+
+- A rendered-view branding override that raises contrast, such as a light `bg` or `panel` of `#FFFFFF`, is no longer reverted to the shipped value. Each pair's contrast floor is now its WCAG minimum or the shipped pair's own ratio, whichever is lower, so shipped light `muted` (below 4.5:1) no longer blocks a brighter surface.
+
+## [3.7.12] - 2026-12-04
+
+### Changed
+
+- **Bump playwright from 1.65.1 to 1.65.2 in /plugins/knowledge/skills/course-digest/extraction in the npm-minor-patch group** (#21076).
+  - `playwright` 1.65.1→1.65.2
+
+## [3.7.11] - 2026-12-04
+
+### Changed
+
+- Shortened the `docpage-digest-batch` workflow's `meta` `description` and `whenToUse` to under 350 characters combined; the argument list stays in the Batch path's launch call.
+
 ## [3.7.10] - 2026-12-03
 
 ### Changed

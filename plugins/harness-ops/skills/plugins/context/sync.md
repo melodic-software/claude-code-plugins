@@ -18,26 +18,18 @@
 - [Step 6: Report](#step-6-report)
 
 `sync` is the default action: bring the effective fleet current where you stand. Every step below
-is CLI-mediated: never edit `installed_plugins.json`, `known_marketplaces.json`, or any
-`.claude/settings*.json` directly. `audit` runs this same sequence with every mutating call replaced
-by a prediction (see `/harness-ops:plugins-audit`).
+mutates only within [SKILL.md § Scope](../SKILL.md#scope): never edit `installed_plugins.json`,
+`known_marketplaces.json`, or any `.claude/settings*.json` by hand. `audit` runs this same
+sequence with every mutating call replaced by a prediction (see `/harness-ops:plugins-audit`).
 
 ## Execution: one script runs Steps 1 through 5b
 
 `scripts/sync-run.sh` is this algorithm's executable form. One invocation runs Steps 1 through 5b
-for every target marketplace and prints one JSON digest; the model reads that digest and writes
-Step 6's report from it. This file stays the normative statement of what each step does and why.
+for every target marketplace and prints one JSON digest; under `--render` it also prints the Step 6
+report it renders from that digest. The model pastes that report and answers questions from the
+digest. This file stays the normative statement of what each step does and why.
 The script is bound to it, so a rule changed here is a rule changed in the script and its tests.
-
-```bash
-sync-run.sh [--marketplace <name> | --all] --journal-root <dir> \
-            [--install-new all|none|ask] [--allow-downgrade] \
-            [--source-pull ask|never] [--pull-source <names>] [--quiet-auto-update <names>] \
-            [--update-other-paths]
-sync-run.sh [--marketplace <name> | --all] --audit [--install-new all|none|ask] \
-            [--source-pull ask|never] [--quiet-auto-update <names>] [--update-other-paths]
-sync-run.sh --only-install <ids> --run-dir <dir> [--marketplace <name> | --all]
-```
+Its invocation forms are in `sync-run.sh --help`.
 
 Why a script rather than a step-per-turn transcript: every guarantee below is a property of the
 order and the status checks between calls, not of a human-readable narration between them. Running
@@ -290,11 +282,9 @@ changed nothing. It is the cross-check the "Concurrency" section's table uses ag
 an already-current id whose post version differs from `<old>` is reported as moved during the run,
 never dropped and never filed under `updated:`.
 
-One data point, not a license to drop the fallback: on Claude Code 2.1.228 a 63-plugin user-scope
-sweep had all 21 CLI-reported updates already reflected in a post-sweep `fleet-state.sh` re-read, so
-source 3 agreed with source 2 on every id. That establishes the write landed before the re-read on
-that run, not that it is synchronous per call, and not that it holds on another version. Keep
-source 2 primary and keep the divergence handling above.
+Keep source 2 primary and keep the divergence handling above even when a run's post-sweep re-read
+agrees with every CLI-reported update: that agreement shows only that the write landed before that
+re-read, not that the write is synchronous per call or holds on another CLI version.
 
 ## Run journal
 
@@ -303,7 +293,7 @@ reconstructing it from conversation. Nothing in the report then depends on the t
 a compaction, and `converge` or a later audit gets a real before-state.
 
 `fleet-state.sh` does not write it. It stays a read-only inspector.
-The journal is agent-executed shell around the calls the algorithm already makes.
+`sync-run.sh` writes the journal around the calls the algorithm already makes.
 
 **The journal is durable across `sync` runs and session restarts, but not across the removal of its
 own marketplace.** It lives under `${CLAUDE_PLUGIN_DATA}`, and running
@@ -376,15 +366,9 @@ Then, for the rest of the run:
   rc=${PIPESTATUS[0]}
   ```
 
-  **`rc=${PIPESTATUS[0]}` is not optional, and it has to be the very next statement.** A pipeline's
-  own `$?` is `tee`'s status, and `tee` succeeds whenever it can write the log, so without this
-  capture a `claude plugin update` that *failed* journals its own error text and is then read as a
-  success, and the "Action needed" row the failure earns is never emitted. `PIPESTATUS[0]` is the
-  first pipeline element, which here is the brace group, whose status is its last command's: the
-  `claude plugin update` call. Any command between the pipeline and the capture, including an
-  `echo`, overwrites `PIPESTATUS`, so read it first and branch on `rc` afterwards. (`set -o
-  pipefail` before the pipeline is an equivalent fix, but it makes the *pipeline* fail rather than
-  handing you the CLI's status, and every mutating step here needs the status itself.)
+  `rc=${PIPESTATUS[0]}` must be the very next statement after the pipeline: the pipeline's own
+  `$?` is `tee`'s, so without it a failed `claude plugin update` reads as a success and its
+  "Action needed" row is never emitted.
 
   **This is the canonical journaled-mutation shape.** The other mutating calls the algorithm makes,
   `claude plugin install`, `claude plugin enable`, and `claude plugin marketplace update`, are
@@ -400,10 +384,13 @@ Then, for the rest of the run:
 data dir does not match that line even though the data dir is not fleet state. But `audit` runs this
 same algorithm, and it writes reports: Step 1 saves its pre-refresh snapshot, and Steps 2–5 project
 their id lists with `--from` against a saved report. So it does need somewhere to put them, and that
-somewhere has to exist before Step 1. `--audit` makes one under `${TMPDIR:-${TEMP:-.}}` and removes
+somewhere has to exist before Step 1. `--audit` makes one under `${TMPDIR:-${TEMP:-$TMP}}` and removes
 it on exit, including on the error paths. An audit that leaks one scratch directory per invocation
-is its own drift. That expansion, and **not** a hardcoded POSIX temp literal: on Windows the literal
-is an MSYS mount alias a native consumer resolves against the current drive root.
+is its own drift. With all three unset, `mktemp -d -t` picks the system temp directory. Either way
+the path is converted with `cygpath -m` where that exists, so Windows consumers get a native path.
+Never a hardcoded POSIX temp literal: on Windows the literal is
+an MSYS mount alias a native consumer resolves against the current drive root. Never `.` either: a
+run from a checkout would leave its scratch directory there.
 
 So `audit` and `sync` execute one algorithm, differing only in where the reports land and in
 issuing no mutating call. `audit` has no `<old> → <new>` pairs to lose and nothing durable the
@@ -649,7 +636,7 @@ re-run `realpath` to recompute a block already on disk. Same script, same projec
 Per the projection section above, this step's own re-read is redirected to `pre.<mp>.json`, which
 is what the branch on `project_root` above reads and what `--from update-candidates-project`
 projects, and the projection's exit status is checked before the loop. Each projected line is
-`<id>\t<scope>`, so the `-s` flag comes off the same line as the id it belongs to.
+`<id>\t<scope>\t<version>`, so the `-s` flag comes off the same line as the id it belongs to.
 
 The status check matters more here than anywhere else: this is the primary value path, and an
 unchecked failed projection is indistinguishable from the honest "a project resolved and it has no
@@ -833,11 +820,10 @@ and a process count that does not grow with the catalog.
 catalog version cannot be read is emitted as a candidate, exactly as if no pre-filter existed. That
 covers an entry whose `source` is a remote spec rather than a repo-relative path, a checkout that
 never materialized that directory, a manifest carrying no `version`, and JSON that does not parse.
-That is not a rare branch: across the marketplaces registered on the authoring machine
-(Claude Code 2.1.240) the
-version resolved for every entry of some and for a small minority of others', so a marketplace where
-the pre-filter withholds nothing at all is an ordinary outcome, not a malfunction. Read a shrunken
-sweep as a bonus, never as evidence that the ids it skipped were checked.
+That is not a rare branch: some marketplaces carry a readable version for every entry and others
+for only a small minority, so a marketplace where the pre-filter withholds nothing at all is an
+ordinary outcome, not a malfunction. Read a shrunken sweep as a bonus, never as evidence that the
+ids it skipped were checked.
 
 **An id the catalog no longer names is delisted, not a candidate.** `catalog_versions` is built
 only from entries whose version could be read, so an installed id the catalog dropped looks the
@@ -946,9 +932,9 @@ that could not be produced, never a second pass beside a JSON that was.
 
 **Neither action repairs what this finds, and `sync` is no exception.** The remediation is a
 directory removal under Claude Code's own plugin cache, which is outside the boundary the rest of
-this skill keeps: `sync` mutates only through documented `claude plugin` CLI calls, and no CLI verb
-rewrites a cache directory whose version number has not moved. So both actions report the ids and
-the remediation and stop. The render's `cache content:` row carries them, and is absent when the
+this skill keeps ([SKILL.md § Scope](../SKILL.md#scope)), and no CLI verb rewrites a cache
+directory whose version number has not moved. So both actions report the ids and the remediation
+and stop. The render's `cache content:` row carries them, and is absent when the
 check found nothing.
 
 The check compares only installs recorded at the marketplace clone's HEAD. It never fetches a

@@ -70,6 +70,12 @@ These hold after a compaction re-attach. Later sections say how to carry them ou
   shared infrastructure, irreversible, or security) is grounded before it is presented; one
   research cannot settle is withheld, recorded as a `deferred` thread whose research tag names
   the evidence that would settle it.
+- **A quality requirement the Brief records is settled.** A `Quality requirement:` line under
+  `### Constraints` (or a `target assumed` line) is an input: design to it, cite it, and never ask
+  it again, nor a question that narrows it (what a latency target measures, what a logging rule
+  allows). Where its wording leaves a gap, design to the plainest reading and state it with its
+  `Basis:` line. Full rule: [`reference/design-defaults.md`](reference/design-defaults.md)
+  "Quality requirements (NFRs)".
 
 ## Action Router
 
@@ -287,7 +293,8 @@ Each round:
 3. Present findings ordered by tweak likelihood (the presentation default `/planning:plan` Step 5
    documents): public contracts, data shapes, and user-facing surfaces lead; settled-looking
    mechanical threads sit at the bottom. Order only; thread dependencies still govern what can
-   resolve when.
+   resolve when. Drop any question that re-opens or narrows a quality requirement the Brief records
+   (Gates); state the reading you designed to instead.
 4. For each project-wide principle discussion surfaces, when `/corrections:codify` (if enabled) is among the
    available skills, hand it the choice of mechanism; it picks the strongest rung of the
    enforcement ladder that can decide the rule and proves the check. Call it as
@@ -303,26 +310,13 @@ Continue until no new gaps surface, then run the `handoff` action.
 
 ## Lifecycle and reversibility
 
-Skip on early-exit, `status`, or trivial single-file work. Otherwise call each significant decision
-a one-way or two-way door, prompt an ADR for each one-way door, and scale investment by subdomain
-and quality bar: [`reference/reversibility.md`](reference/reversibility.md).
+Skip on early-exit, `status`, or trivial single-file work. Otherwise make the door calls, slice
+and subdomain investment the bar sets in [`reference/reversibility.md`](reference/reversibility.md).
+At `prototype`, call no decision a door: say in round 1 that reversibility is deferred, and
+record the thread it names.
 
 The round that first calls a decision a one-way door recommends, in that question, an ADR once
 the thread resolves: `/architecture:adr` (if enabled), otherwise one the person writes.
-
-## Terminology pass (`terminology` action)
-
-Over the full type inventory, once type modeling stabilizes:
-
-1. Check interface-naming form and context-relative naming against the project's conventions
-2. Check collisions with common library/framework type names (e.g. a bare `Result<T>` when the
-   stack already ships one)
-3. Check overloaded-term disambiguation and domain accuracy against the project's domain
-   vocabulary
-4. Record decisions in a terminology table inside `type-inventory.md`
-5. Invoke `/domain-driven-design:ubiquitous-language curate` (if enabled) via the Skill tool to sync resolved
-   terms and rejected synonyms into the project's glossary; the table above is the standalone
-   fallback
 
 ## Handoff gate (`handoff` action)
 
@@ -356,6 +350,20 @@ declare (types, function and method signatures, exported constants), from the re
 inventory and contracts. Each stub body is the language's ordinary not-implemented form, with no
 per-language reference file. After the gate passes, the handoff output names those files and
 signatures so `/planning:plan` can place the stub phase. With `false`, write no such section and name no stubs.
+
+## Terminology pass (`terminology` action)
+
+Over the full type inventory, once type modeling stabilizes:
+
+1. Check interface-naming form and context-relative naming against the project's conventions
+2. Check collisions with common library/framework type names (e.g. a bare `Result<T>` when the
+   stack already ships one)
+3. Check overloaded-term disambiguation and domain accuracy against the project's domain
+   vocabulary
+4. Record decisions in a terminology table inside `type-inventory.md`
+5. Invoke `/domain-driven-design:ubiquitous-language curate` (if enabled) via the Skill tool to sync resolved
+   terms and rejected synonyms into the project's glossary; the table above is the standalone
+   fallback
 
 ## Scope-specific artifacts
 
@@ -419,6 +427,9 @@ For a scope whose row names a typed artifact, read [`${CLAUDE_SKILL_DIR}/referen
   standards, the Brief's quality requirements, generalize-now-or-wait, per-tenant configurability
   as vendor guidance), then recommend from every principle
   [`design-principles.md`](${CLAUDE_PLUGIN_ROOT}/reference/design-principles.md) lists.
+- **Never browse the plugin's own folder.** Open a plugin file only at the path this skill
+  names, and run only the plugin scripts it names. Never list, search or `cd` into the plugin
+  root, and never read its `evals/`.
 
 ## What this skill does not do
 

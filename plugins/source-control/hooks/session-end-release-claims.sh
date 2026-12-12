@@ -8,12 +8,17 @@ HOOK_DIR="${BASH_SOURCE[0]%/*}"
 [[ "$HOOK_DIR" == "${BASH_SOURCE[0]}" ]] && HOOK_DIR=.
 SCRIPTS="$HOOK_DIR/../scripts"
 
-# shellcheck source=hook-utils.sh
-source "$HOOK_DIR/hook-utils.sh"
+# shellcheck source=hook-json.sh
+source "$HOOK_DIR/hook-json.sh"
+# shellcheck source=hook-git.sh
+source "$HOOK_DIR/hook-git.sh"
+# shellcheck source=hook-stdin.sh
+source "$HOOK_DIR/hook-stdin.sh"
 # shellcheck source=../scripts/lib/worktree-facts.sh
 source "$SCRIPTS/lib/worktree-facts.sh"
 # shellcheck source=../scripts/worktree-root-resolve.sh
 source "$SCRIPTS/worktree-root-resolve.sh"
+INPUT=""
 hook::buffer_stdin_to INPUT || exit 0
 
 # SessionEnd hooks share one 1.5 s budget: https://code.claude.com/docs/en/hooks#sessionend

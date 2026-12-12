@@ -126,7 +126,7 @@ Without pre-flight, migrations break consumers silently. Example: a frontmatter 
 > **Invoke `/tdd:principles` via the Skill tool (if enabled) when writing this section.** It provides authoritative guidance on what to test, testing styles (output/state/communication), when to mock, and testable architecture patterns. Which test type each changed file needs (unit / integration / e2e / architecture / analyzer) is classified by `/testing:plan`'s test-type table when the `testing` plugin is enabled; cite it rather than restating, and otherwise apply standard test-design judgment. Test-first (Red-Green-Refactor) is the default; specify test-after only when genuinely impractical.
 
 - <How to verify the changes work: specific test types, not just "write tests">
-- <Test boundaries: the public interfaces the tests drive, each marked existing or newly introduced (rules: SKILL.md Step 2, "Test strategy")>
+- <Test boundaries: the public interfaces the tests drive, each marked existing or newly introduced (rules: context/create.md Step 2, "Test strategy")>
 - <TDD approach: which tests get written first, what assertions prove the behavior>
 - <Bug fixes: name the regression test that fails pre-fix, or document an explicit carve-out with rationale>
 - <Edge cases to cover>
@@ -142,7 +142,7 @@ Without pre-flight, migrations break consumers silently. Example: a frontmatter 
 
 ## Abbreviated Template (for trivial/small tasks)
 
-The Brief above it still carries the Goal with its Finish line, and its Acceptance criteria, or the `No Brief` line's `Goal:` line does (SKILL.md Step 1); the abbreviated plan restates neither.
+The Brief above it still carries the Goal with its Finish line, and its Acceptance criteria, or the `No Brief` line's `Goal:` line does (context/create.md Step 1); the abbreviated plan restates neither.
 
 ```markdown
 ## Plan: <title>

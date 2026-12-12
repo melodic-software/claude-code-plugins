@@ -16,6 +16,9 @@ Usage:
   --remove-on-failure  when the reap fails, remove the folders this run created instead of
                        leaving them, so an unattended caller finds the path absent and retries
 
+  A path that gains a .git entry during the run (a worktree created there) fails at once: its
+  .claude folder and directory are left as they are.
+
 Exit codes:
   0  every path was reaped and its directory removed
   1  a path failed; the path and step are named, later paths are not touched
@@ -93,13 +96,21 @@ remove_created() {
   while rmdir -- "$dir" 2>/dev/null && [[ "$dir" != "$top" ]]; do dir="$(dirname -- "$dir")"; done
 }
 
+guard_worktree() {
+  [[ -e "$path/.git" || -L "$path/.git" ]] || return 0
+  fail_path "$path" "$1" "a worktree was created at the path during the reap; nothing more is reaped or removed there"
+  exit 1
+}
+
 run_helper() {
   local step="$1" out rc
   shift
+  guard_worktree "$step"
   out="$(bash "$HELPER" --worktree-path "$path" "$@" 2>&1)"
   rc=$?
   if [[ "$rc" -ne 0 ]]; then
     printf '%s\n' "$out" | indent
+    guard_worktree "$step"
     if $remove_on_failure; then
       cd -- "$start_dir" && remove_created
       fail_path "$path" "$step" "helper exited $rc; the folders this run created are removed"
@@ -153,6 +164,7 @@ for raw in "${paths[@]}"; do
   run_helper "reap --dry-run" --dry-run
   run_helper "reap"
 
+  guard_worktree "rm .claude"
   if ! rm -rf -- "$path/.claude"; then
     fail_path "$path" "rm .claude" "could not remove $path/.claude; the directory is left in place"
     exit 1

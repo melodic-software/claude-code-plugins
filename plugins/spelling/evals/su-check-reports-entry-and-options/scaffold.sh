@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# A git repository that never installed the pre-commit entry, so verify prints missing (setup SKILL.md check step 6). An
+# A git repository that never installed the pre-commit entry, so verify prints missing (setup SKILL.md check step 7). An
 # entry's own key set to false opts this clone in over a global decline.
 set -euo pipefail
 if git rev-parse --verify -q HEAD >/dev/null 2>&1; then

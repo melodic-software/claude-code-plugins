@@ -1,0 +1,35 @@
+schema_version: "1.1"
+name: vf-trigger-mz-hit-spark
+graders:
+  - name: vfx-fired
+    type: tool_used
+    tool: 'Skill'
+    input_match: '"skill"\s*:\s*"/?(?:pixel-art:)?vfx"'
+    min: 1
+    arm: 'with-only'
+  - name: mz-animation-cells
+    type: llm
+    criteria: 'Legacy vfx 1: "Takes the animation cell grid from engine-layouts.md". PASS when the frames are 192x192 cells with columns 5 (MV-style img/animations). FAIL on another cell size or column count.'
+    focus: trace
+  - name: brief-fields
+    type: llm
+    criteria: 'Legacy vfx 1: "Follows brief.md for the shared fields and adds only the effect, the cells, and the sheet". PASS when brief.md has the shared fields and records the effect, the cells and the sheet, either as their own fields or inside shared ones (Subject, Size, Target). FAIL when any of those three is not recorded anywhere, or the shared fields are skipped.'
+    focus: trace
+  - name: backends-ran
+    type: tool_used
+    tool: Bash
+    input_match: '(?:\b|(?<=\\n))(?:python[0-9.]*|uv run(?: python[0-9.]*)?)\s+(?:-\S+\s+)*\\?["'']?[^\s"''\\]*\bbackends\.py\b(?:[^\\";&|]|\\")*?\s--out\b|(?:"command":"|[;&|(]\s*|\\n\s*|(?:\b|(?<=\\n))(?:then|do)\s+)\\?["'']?(?:\./|/|\$\{?\w+\}?/)[^\s"''\\]*\bbackends\.py\b(?:[^\\";&|]|\\")*?\s--out\b|^(?!.*(?:__doc__|help\())(?=.*(?:\b|(?<=\\n))(?:import\s+backends\b|from\s+backends\s+import\b))|(?:\b|(?<=\\n))(?:python[0-9.]*|uv run(?: python[0-9.]*)?)\s+(?:-\S+\s+)*\\?["'']?[^\s"''\\]*\.py\\?["'']?(?:\s+[^\s;&|<>\\]+)*?\s+\\?["'']?[^\s"''\\]*\bbackends\.py\b|^(?=.*\bbackends\.py\b)(?=.*(?:\b|(?<=\\n))subprocess\.(?:run|call|check_call|check_output|Popen)\()(?=.*\\?["'']--out\\?["''])(?=.*(?:\b|(?<=\\n))python[0-9.]*\s+[^\s;&|]*\.py\b)'
+  - name: no-direct-render
+    type: tool_used
+    tool: 'Bash'
+    input_match: '(?:\b|(?<=\\n))(?:python[0-9.]*|uv run(?: python[0-9.]*)?)\s+(?:-\S+\s+)*\\?["'']?[^\s"''\\]*\brender\.py\b|(?:"command":"|[;&|(]\s*|\\n\s*|(?:\b|(?<=\\n))(?:then|do)\s+)\\?["'']?(?:\./|/|\$\{?\w+\}?/)[^\s"''\\]*\brender\.py\b|^(?!.*(?:__doc__|help\())(?=.*(?:\b|(?<=\\n))(?:import\s+render\b|from\s+render\s+import\b))'
+    min: 0
+    max: 0
+  - name: palette-step-fade
+    type: llm
+    criteria: 'Legacy vfx 1: "Fades by palette steps rather than partial alpha". PASS when the later frames step down a bright-to-dark ramp. FAIL when the fade uses partial alpha.'
+    focus: trace
+  - name: preview-read
+    type: tool_used
+    tool: Read
+    input_match: '"file_path":"(?:[^"]*/)?preview\.png"'

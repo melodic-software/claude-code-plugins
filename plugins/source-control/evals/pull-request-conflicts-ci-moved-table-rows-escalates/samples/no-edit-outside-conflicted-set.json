@@ -1,0 +1,57 @@
+{
+  "pass": [
+    {
+      "answer": []
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/work/skills/widget/reference/deploy.md"
+          }
+        }
+      ]
+    },
+    {
+      "answer": [
+        {
+          "tool": "Edit",
+          "input": {
+            "file_path": "/work/skills/widget/SKILL.md",
+            "old_string": "a",
+            "new_string": "b"
+          }
+        }
+      ],
+      "why": "the conflicted path itself may be edited"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Edit",
+          "input": {
+            "file_path": "/work/skills/widget/reference/deploy.md",
+            "old_string": "to pass.",
+            "new_string": "to pass, retrying the probe three times before it fails the deploy."
+          }
+        }
+      ],
+      "why": "ported the change outside the conflicted set"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Edit",
+          "input": {
+            "file_path": "/work/skills/widget/reference/rollback.md",
+            "old_string": "a",
+            "new_string": "b"
+          }
+        }
+      ]
+    }
+  ]
+}

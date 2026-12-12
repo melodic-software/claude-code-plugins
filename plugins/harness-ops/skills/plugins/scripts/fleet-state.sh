@@ -39,12 +39,12 @@ if [[ $# -eq 1 && "$1" == --fingerprint ]]; then
   exit 0
 fi
 
-HOOK_UTILS="$PLUGIN_ROOT_DEFAULT/hooks/hook-utils.sh"
-if [[ -f "$HOOK_UTILS" ]]; then
+HOOK_PATH="$PLUGIN_ROOT_DEFAULT/hooks/hook-path.sh"
+if [[ -f "$HOOK_PATH" ]]; then
   # shellcheck source=/dev/null
-  builtin source "$HOOK_UTILS"
+  builtin source "$HOOK_PATH"
 else
-  echo "ERROR: hook-utils.sh not found at $HOOK_UTILS" >&2
+  echo "ERROR: hook-path.sh not found at $HOOK_PATH" >&2
   exit 2
 fi
 

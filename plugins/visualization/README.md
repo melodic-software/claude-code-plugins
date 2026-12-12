@@ -65,6 +65,21 @@ local HTML file instead, and if no page surface is available it degrades visibly
 the terminal. A ` ```mermaid ` fence in the terminal is shown as source, not a
 rendered diagram. These facts and their sources are documented in the catalog.
 
+### Mermaid on a local page
+
+A local page renders Mermaid with no `mmdc` (and no Chrome) once you install the pinned Mermaid
+browser bundle into the plugin's data directory, once:
+
+```bash
+node "<plugin root>/lib/mermaid-inline.mjs" install --data-dir "<plugin data dir>"
+```
+
+It fetches the one file `PIN` in `lib/mermaid-inline.mjs` names and stores it only if its hash is
+the pinned one. Each page then carries the bundle inline and loads nothing from the network; a
+stored bundle whose hash no longer matches is refused, and the reply carries the Mermaid source
+instead. `PIN` follows the marketplace's `lib/cdn-pins/pins.json`, whose sync verifies the file
+against the npm tarball the lockfile pins. `mmdc` stays the optional path to static SVG.
+
 ## Configuration
 
 - **`medium`** (`userConfig`, string, default `auto`). Preferred delivery medium:
@@ -104,13 +119,15 @@ medium=<value>`. Against an already-installed plugin that prints `already
 installed` and still writes the value. Never uninstall to reconfigure: that drops
 the whole stored `pluginConfigs` entry and resets every option to its manifest
 default. The verified-version record lives in the
-[plugin-reconfiguration convention](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/plugin-reconfiguration/README.md). No persistent state; no external prerequisites; no network calls of
-its own.
+[plugin-reconfiguration convention](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/plugin-reconfiguration/README.md). No external prerequisites. Its one persistent state and its one
+network call of its own are the optional Mermaid bundle below, fetched only when you run its
+install.
 
 ### Option details
 
-**`medium`.** `terminal` degrades richer forms to their best terminal approximation; `file` writes
-a self-contained local HTML file; `artifact` applies when that surface is available; `hosted`
+**`medium`.** `auto` picks inline output or a page by content, and a page it picks is a local HTML
+file, never published. `terminal` degrades richer forms to their best terminal approximation; `file`
+writes a self-contained local HTML file; `artifact` applies when that surface is available; `hosted`
 behaves as `artifact`. An unrecognized value is reported and treated as `auto`.
 
 **`thin_context_prompt`.** `auto` renders without asking when one form dominates. A value outside
@@ -168,7 +185,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
-| `medium` | string | `"auto"` | Preferred delivery medium. auto (default) defers to the shared medium resolver, then decides by content and available surfaces; terminal always renders inline; file renders richer forms as a local HTML file, never published; artifact or hosted prefers a published Artifact, else a file. |
+| `medium` | string | `"auto"` | Preferred delivery medium. auto (default) defers to the medium resolver, then picks by content inline or a local HTML file, never published; terminal always renders inline; file renders richer forms as a local HTML file, never published; artifact or hosted prefers a published Artifact, else a file. |
 | `branding` | string | *(none)* | Palette, type and logo overrides for rendered HTML pages as one JSON object matching branding in docs/conventions/rendered-views.yaml. Empty (default): shipped look. Repository team and personal override files win; invalid values are reported and ignored. |
 | `thin_context_prompt` | string | `"auto"` | What the skill does when code is pasted with little context and no form named. auto (default) asks one ranked question only when two or more code-shape forms fit about equally; always offers the ranked menu on any bare code paste; never renders the recommended form without asking. |
 | `hosted_canvas` | string | `"allow"` | Whether diagram content may go to a canvas server reached over the network (a remote MCP server). allow (default) permits it where the surface renders a canvas; deny keeps diagrams local or on a local server. deny from any layer wins. |

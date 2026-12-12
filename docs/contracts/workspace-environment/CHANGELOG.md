@@ -1,5 +1,9 @@
 # Changelog for the workspace-environment convention
 
+## 1.0.2 - 2026-12-03
+
+Step 4 checks file existence with `git ls-tree --name-only '<sha>' -- docs/conventions/workspace-environment.md` before calling `git show`, avoiding exit-128 tool errors when a repository has no entry.
+
 ## 1.0.1 - 2026-11-11
 
 The vendor-fact pointers no longer carry an as-of date or recheck trigger, per the upstream-drift

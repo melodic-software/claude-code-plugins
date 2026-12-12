@@ -63,7 +63,7 @@ emit_facts() {
 printf 'Phrase: %s\n' "$PHRASE"
 printf 'Scope: tracked %s files\n' "$SCOPE"
 
-citation_regex='per [a-z0-9./_-]+\.md'
+citation_regex='per `?[a-z0-9./_-]+\.md'
 url_regex='(code|platform)\.(claude|anthropic)\.com|tools\.ietf\.org/rfc|learn\.microsoft\.com'
 
 git grep -nF -e "$PHRASE" -- "$SCOPE" 2>/dev/null | tr -d '\r' |

@@ -187,10 +187,10 @@ and `/evals:plugin-eval` (if enabled) reads the delta.
 3. Report the printed aggregate, every budget row it was compared against with its verdict (one
    row, or a band of context-window sizes when no window is pinned), the source the script labels
    for the budget or fraction (a settings file, `SLASH_COMMAND_TOOL_CHAR_BUDGET`, an override, or
-   the documented default), and the biggest contributors when it overflows. Say that managed
-   policy is not read. The action is complete when the report names all of those elements; the
-   script exiting 0 alone is not the done-condition (it is advisory and always exits 0 on a
-   successful run). `--help` lists the settings scopes it reads and their order.
+   the documented default), the biggest contributors when it overflows, and each `WARN: workflow`
+   line. Say that managed policy is not read. The action is complete when the report names all of
+   those elements; the script exiting 0 alone is not the done-condition (it is advisory and always
+   exits 0 on a successful run). `--help` lists the settings scopes it reads and their order.
 
 This is a **different, cross-skill limit** from `check`'s per-skill listing-entry cap
 (`description` + `when_to_use`): the shared budget every loaded skill draws from together. The

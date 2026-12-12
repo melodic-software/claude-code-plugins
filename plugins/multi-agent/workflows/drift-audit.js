@@ -1,7 +1,7 @@
 export const meta = {
   name: 'drift-audit',
-  description: 'Read-only drift audit of model, effort, subagent and workflow guidance: area finders check claims against upstream pages, skeptics try to refute each finding, and confirmed defaults drift comes back as a proposed diff',
-  whenToUse: 'Run by /multi-agent:audit-defaults, which resolves args: mode (defaults or repo), pointers (defaults mode, required), targets (repo mode, required), upstream, roles, maxConcurrent, asOf, verification. Invoked with no args (a bare slash command), do not call Workflow: tell the user to run /multi-agent:audit-defaults.',
+  description: 'Read-only audit of model, effort, subagent and workflow guidance against upstream pages: skeptics try to refute each finding, and confirmed drift returns as a proposed diff',
+  whenToUse: 'Run by /multi-agent:audit-defaults. Invoked with no args, do not call Workflow: tell the user to run /multi-agent:audit-defaults.',
   phases: [
     { title: 'Fetch', detail: 'one docs-fetcher per source page reads it fresh and raw; checkers judge from those slices' },
     { title: 'Find', detail: 'per area (repo mode) a file reader then a web checker; per default owner (defaults mode) a web checker' },
@@ -176,7 +176,7 @@ if (!sources.length) {
 const SOURCE_HOSTS = new Set(sources.map(hostOf))
 
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max']
-const MODELS = ['inherit', 'opus', 'sonnet', 'haiku', 'fable']
+const MODELS = ['inherit', 'opus', 'sonnet', 'fable', 'best']
 const FALLBACK_ROLES = {
   worker: { single: { model: 'inherit', effort: 'medium' }, fanout: { model: 'opus', effort: 'medium' } },
   verifier: { single: { model: 'inherit', effort: 'high' }, fanout: { model: 'opus', effort: 'high' } },

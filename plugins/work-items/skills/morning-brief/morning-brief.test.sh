@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 
 set -uo pipefail
-unset RUNNER_TEMP GITHUB_ACTIONS
+unset GITHUB_ACTIONS "${!GHX_@}"
+export RUNNER_TEMP="${RUNNER_TEMP:-${TMPDIR:-/tmp}}"
 
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
@@ -23,6 +24,10 @@ if ! have_gnu_date && ! have_bsd_date; then
 fi
 
 TMP="$(mktemp -d)"
+mkdir -p "$TMP/no-network"
+printf '#!/usr/bin/env bash\necho "gh: Not Found (HTTP 404)" >&2\nexit 1\n' >"$TMP/no-network/gh"
+chmod +x "$TMP/no-network/gh"
+export PATH="$TMP/no-network:$PATH"
 trap 'rm -rf "$TMP"' EXIT
 cd "$TMP" || exit 1
 
@@ -1157,9 +1162,10 @@ cat >"$REST/$(rest_key "$R/pulls/9").json" <<'EOF'
 {"number": 9, "title": "blocked one", "html_url": "http://x/9", "draft": false, "mergeable": true, "mergeable_state": "blocked"}
 EOF
 cat >"$REST/$(rest_key "$R/issues?state=open&per_page=100").json" <<'EOF'
-[{"number": 51, "title": "unrelated"},
- {"number": 50, "title": "Loop-lane telemetry: running per-lane status"},
- {"number": 52, "title": "loop-lane telemetry running per-lane status (older duplicate)", "pull_request": {"url": "x"}}]
+[{"number": 49, "title": "Track work-loop loop-lane telemetry", "body": "<!-- harness-ops:lane-telemetry marker=work-loop -->\nPer-lane tracking.", "labels": [{"name": "recurring"}]},
+ {"number": 51, "title": "unrelated", "body": "", "labels": []},
+ {"number": 50, "title": "Track loop-lane telemetry across running lanes", "body": "<!-- harness-ops:lane-telemetry -->\nRunning per-lane status.", "labels": [{"name": "recurring"}]},
+ {"number": 52, "title": "Track loop-lane telemetry (PR)", "body": "<!-- harness-ops:lane-telemetry -->", "labels": [{"name": "recurring"}], "pull_request": {"url": "x"}}]
 EOF
 cat >"$REST/$(rest_key "$R/issues/50/comments?per_page=100").json" <<'EOF'
 [{"body": "<!-- harness-ops:lane-telemetry marker=lane:babysit -->\n- lane: babysit\n- last-cycle: 2026-07-20T06:30Z\n- flags: none"}]
@@ -1389,7 +1395,7 @@ jq -n '[range(201) | {number: (. + 1), title: "decision \(.)", url: "http://x/d"
   >"$CAPS/issue-list-label-needs-owner-decision.json"
 jq -n '[range(201) | {number: (. + 1), title: "pr \(.)", url: "http://x/p", isDraft: true, mergeStateStatus: "BLOCKED", reviewDecision: ""}]' \
   >"$CAPS/pr-list.json"
-jq -n '[range(150) | {number: (. + 1000)}]' >"$CAPS/issue-list-search.json"
+jq -n '[range(150) | {number: (. + 1000), body: "<!-- harness-ops:lane-telemetry -->"}]' >"$CAPS/issue-list-label-recurring-search.json"
 cat >"$CAPS/issue-view-1000.json" <<'EOF'
 {"comments": [{"body": "<!-- harness-ops:lane-telemetry marker=lane:babysit -->\n- lane: babysit\n- last-cycle: 2026-07-20T06:30Z\n- flags: none"}]}
 EOF
@@ -2944,7 +2950,7 @@ jq '.[0] as $pr | .[1] as $i
       then .value = $o | .single_select_option |= (.id = $o | .name = $n) else . end);
     def issue($n; $t; $l): $i | .number = $n | .title = $t | .html_url = "http://x/i/\($n)"
       | .labels = [$l[] as $name | $i.labels[0] | .name = $name];
-  [ (issue(50; "Loop-lane telemetry: running per-lane status"; []) | .issue_field_values = []),
+  [ (issue(50; "Track loop-lane telemetry across running lanes"; ["recurring"]) | .body = "<!-- harness-ops:lane-telemetry -->\nRunning per-lane status." | .issue_field_values = []),
     ($pr | .number = 52 | .issue_field_values = $i.issue_field_values | ws(86380003; "ready")),
     (issue(61; "ready on the field"; []) | ws(86380003; "ready")),
     (issue(62; "parked on the field"; ["status: ready"]) | ws(84879218; "needs-owner-decision")
@@ -3070,6 +3076,53 @@ assert_contains "native status rest: live REST path surfaces unset for pre-previ
   "$(section "$OUT_REST_NATIVE" "== Queues")" "    unset                  1"
 assert_not_contains "native status rest: un-enrolled repo (no planning-statuses fixture) omits block" \
   "$(section "$OUT_REST" "== Queues")" "Native statuses (open):"
+assert_not_contains "native status rest: a 404 planning-statuses read is not UNREADABLE" \
+  "$(section "$OUT_REST" "== Queues")" "UNREADABLE"
+
+native_fail_stub() {
+  local dir="$TMP/rest-native-$1"
+  cp -R "$TMP/rest-native" "$dir"
+  rm -f "$dir/$(rest_key "$2").json"
+  printf '%s\n' "$3" >"$dir/$(rest_key "$2").err"
+  section "$(MB_GH_FIXTURES="$dir" run_stub rest)" "== Queues"
+}
+NATIVE_403_Q="$(native_fail_stub 403 "$R/planning-statuses" "gh: Resource not accessible by integration (HTTP 403)")"
+assert_not_contains "native status rest: a 403 planning-statuses read omits the block" "$NATIVE_403_Q" "Native statuses"
+assert_not_contains "native status rest: a 403 planning-statuses read is not UNREADABLE" "$NATIVE_403_Q" "UNREADABLE"
+NATIVE_500_Q="$(native_fail_stub 500 "$R/planning-statuses" "gh: Server Error (HTTP 500)")"
+assert_contains "native status rest: a 500 planning-statuses read is UNREADABLE" "$NATIVE_500_Q" \
+  "  UNREADABLE: native statuses: Server Error (HTTP 500)"
+NATIVE_RL_Q="$(native_fail_stub ratelimit "$R/planning-statuses" "gh: API rate limit exceeded for installation (HTTP 403)")"
+assert_contains "native status rest: a rate-limited 403 planning-statuses read is UNREADABLE" "$NATIVE_RL_Q" \
+  "  UNREADABLE: native statuses: API rate limit exceeded"
+NATIVE_PAGE_Q="$(native_fail_stub page "$R/issues?state=open&per_page=100" "gh: Bad Gateway (HTTP 502)")"
+assert_contains "native status rest: a failed open-issue page read is UNREADABLE" "$NATIVE_PAGE_Q" \
+  "  UNREADABLE: native statuses: Bad Gateway (HTTP 502)"
+cp -R "$TMP/rest-native" "$TMP/rest-native-page2"
+jq -n '[range(1; 101) | {number: ., status: {id: 2, name: "Backlog", category: "backlog"}}]' \
+  >"$TMP/rest-native-page2/$(rest_key "$R/issues?state=open&per_page=100").json"
+NATIVE_PAGE2_Q="$(section "$(MB_GH_FIXTURES="$TMP/rest-native-page2" run_stub rest)" "== Queues")"
+assert_contains "native status rest: a failed later page keeps the rows read so far" "$NATIVE_PAGE2_Q" "    Backlog                100"
+assert_contains "native status rest: a failed later page is PARTIAL" "$NATIVE_PAGE2_Q" \
+  "  PARTIAL: the native-status open-issue read failed at page 2 ("
+printf 'not json\n' >"$TMP/native-garbage.json"
+assert_contains "native status: a malformed --native-status-json is UNREADABLE" \
+  "$(section "$(run_status --native-status-json "$TMP/native-garbage.json")" "== Queues")" \
+  "  UNREADABLE: native statuses: --native-status-json is neither an object {statuses, issues} nor an array"
+
+SEAM_LOG="$TMP/seam-gh.log"
+SEAM_STATE="$TMP/seam-state"
+: >"$SEAM_LOG"
+MB_GH_LOG="$SEAM_LOG" RUNNER_TEMP='' XDG_STATE_HOME="$SEAM_STATE" run_stub rest >/dev/null
+assert_contains "outside CI: each read goes through gh-reads, which adds -i" "$(cat "$SEAM_LOG")" "-i repos/$FIXTURE_REPO"
+assert_contains "outside CI: the call log names morning-brief" \
+  "$(cut -f2 "$SEAM_STATE/source-control/gh-calls.v1.log" 2>/dev/null)" "morning-brief.sh"
+for p in core graphql search code_search; do printf '%s test\n' "$(($(date -u +%s) + 600))" >"$SEAM_STATE/source-control/cooldown-$p"; done
+: >"$SEAM_LOG"
+OUT_SEAM_COOL="$(MB_GH_LOG="$SEAM_LOG" RUNNER_TEMP='' XDG_STATE_HOME="$SEAM_STATE" run_stub rest)"
+assert_contains "a live cool-down: a section reads as a rate limit to retry later" "$OUT_SEAM_COOL" \
+  "UNREADABLE: GitHub rate limit, retry after the cool-down"
+assert_eq "a live cool-down: gh is not called" "" "$(cat "$SEAM_LOG")"
 
 echo
 if ((FAILED > 0)); then

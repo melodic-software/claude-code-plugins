@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
-import { bedroomSvg } from '../scene.ts'
-import { DEFAULT_STATE } from './lib.ts'
+import { bedroomSvg } from '../scene.js'
+import { DEFAULT_STATE } from './lib.js'
 
 test('drawn whole, with the tape in the tape has the screen over the console, as in the shader', () => {
   const card = 'FAR MERIDIAN'

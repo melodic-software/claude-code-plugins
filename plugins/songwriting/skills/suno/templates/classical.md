@@ -4,7 +4,7 @@ Orchestral cinematic by default. For chamber or solo piano variants, swap descri
 
 ## Style prompt
 
-```
+```text
 cinematic orchestral, sweeping strings, brass fanfare,
 timpani, epic and heroic, no vocals,
 90 BPM, D minor adagio building to maestoso,
@@ -15,7 +15,7 @@ hi-fi orchestral hall reverb
 
 Most classical / cinematic prompts are **instrumental**. Leave the lyrics field with `[Instrumental]` or `[Melodic Instrumental]`. If you do want vocals (operatic, choral), use the structure below.
 
-```
+```text
 [Intro]
 [Melodic Instrumental]
 Sparse, single instrument — solo violin or piano
@@ -43,6 +43,7 @@ Develop from verse 1 — more vulnerable or more triumphant
 
 [Chorus]
 [Choir]
+Chorus lyrics written out in full
 
 [Bridge]
 [Decrescendo]
@@ -51,6 +52,7 @@ Quietest moment of the piece
 
 [Crescendo]
 [Chorus]
+Chorus lyrics written out in full
 [Outro]
 [End]
 ```

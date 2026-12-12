@@ -32,8 +32,11 @@ review by eye, which is why they are written down rather than left to judgment.
   names a git command and looks like it belongs with the git conventions. Gate 0 keys on
   consequence, not on subject matter. Ask what breaks when the line is absent at the moment it was
   needed.
-- **Content about creating files fails path scoping even with a perfect glob.** The trigger is a
-  read. Re-deriving the glob does not help, and the resulting rule looks healthy in every check.
+- **Content about creating files fails path scoping even with a perfect glob.** A Write to a
+  matching path loads the rule only after the file is written (the write-trigger gap in
+  [verified mechanics](../../../context/verified-mechanics.md#the-three-gaps-that-constrain-the-rubric)),
+  too late for the creation it governs. Re-deriving the glob does not help, and the resulting rule
+  looks healthy in every check.
 - **The expanded corpus tier is mostly noise.** Design rationale, tutorials, and ADR narrative all
   mention conventions without being one. The normative-signal bar exists because promoting an
   explanation into a rule adds always-loaded cost and teaches nothing.

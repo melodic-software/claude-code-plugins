@@ -8,7 +8,8 @@ import { test } from "node:test";
 
 const text = readFileSync(new URL("../../workflows/post-merge-file-demotion-issues.yml", import.meta.url), "utf8");
 const filer = readFileSync(new URL("./file-demotion-issue.sh", import.meta.url), "utf8");
-const job = text.slice(text.indexOf("\n  report-red-main:\n"), text.indexOf("\n  close-cleared:\n"));
+const closerScript = readFileSync(new URL("./close-cleared-records.sh", import.meta.url), "utf8");
+const job = text.slice(text.indexOf("\n  report-red-main:\n"), text.indexOf("\n  push-red-main-revert:\n"));
 
 test("the report job runs only after the alert, for a failed full run on main", () => {
   assert.match(job, /\n {4}needs: \[file-demotion-issue\]\n/);
@@ -80,8 +81,8 @@ test("the kill switch is checked before the report reads anything", () => {
   const kill = job.indexOf("check-kill-switch");
   const work = job.indexOf("node .base/.github/scripts/post-merge-demotion-alert/report.mjs");
   assert.ok(kill > 0 && work > kill);
-  assert.match(job, /value: \$\{\{ vars\.CLAUDE_LANES_DISABLED \}\}/);
-  for (const step of job.split("\n      - name: ").filter((s) => /^(Install|Report the culprit)/.test(s))) {
+  assert.match(job, /value: \$\{\{ vars\.FACTORY_LANES_ENABLED \}\}/);
+  for (const step of job.split("\n      - name: ").filter((s) => /^Report the culprit/.test(s))) {
     assert.match(step, /\n {8}if: steps\.kill\.outputs\.proceed == 'true'\n/);
   }
 });
@@ -293,13 +294,60 @@ test("close-cleared runs on every completed scheduled full run on main and on a 
   });
 });
 
-test("load_records and close-cleared extract merge.agent-identity identically", () => {
-  const lines = (pattern) => `${filer}\n${text}`.split("\n").filter((line) => line.includes(pattern)).map((line) => line.trim());
-  const seds = lines("sed -n '/^merge:/,/^[^[:space:]#]/ s/^  agent-identity: ");
-  assert.equal(seds.length, 2, "one extraction in each place");
-  assert.equal(seds[0].replace(/configured_identity/, "identity"), seds[1]);
+test("load_records and close-cleared extract agentIdentity identically", () => {
+  const lines = (pattern) => `${filer}\n${text}\n${closerScript}`.split("\n").filter((line) => line.includes(pattern)).map((line) => line.trim());
+  const queries = lines("jq -r '.agentIdentity // \"\"'");
+  assert.equal(queries.length, 2, "one extraction in each place");
+  assert.equal(queries[0].replace(/configured_identity/, "identity"), queries[1]);
   const checks = lines("=~ ^[A-Za-z0-9]+(-[A-Za-z0-9]+)*\\[bot\\]$ ]]");
   assert.equal(checks.length, 3, "one login check in each place");
   assert.equal(checks[0].replace(/lane_filer/, "identity"), checks[2]);
   assert.equal(checks[1].replace(/REVERT_FILER/, "identity"), checks[2]);
+});
+
+test("file-revert uses plain verb-first title, body marker, and recurring label", () => {
+  const revertJob = text.slice(text.indexOf("\n  file-revert:\n"), text.indexOf("\n  report-red-main:\n"));
+  assert.match(revertJob, /title_re="\^Restore unattended merging after revert/);
+  assert.doesNotMatch(revertJob, /Post-merge revert/);
+  assert.match(revertJob, /-f 'labels\[\]=recurring'/);
+  assert.match(filer, /revert-title=Restore unattended merging after revert/);
+  assert.doesNotMatch(filer, /Post-merge revert/);
+});
+
+test("split red-main revert jobs hold only contents:read and id-token:write, mint single effects, revoke tokens, and escalate failures", () => {
+  const pushJob = text.slice(text.indexOf("\n  push-red-main-revert:\n"), text.indexOf("\n  open-red-main-revert-pr:\n"));
+  const openJob = text.slice(text.indexOf("\n  open-red-main-revert-pr:\n"), text.indexOf("\n  escalate-red-main-revert:\n"));
+  const escalateJob = text.slice(text.indexOf("\n  escalate-red-main-revert:\n"), text.indexOf("\n  close-cleared:\n"));
+
+  const permsOf = (block) => {
+    const raw = /\n {4}permissions:\n((?: {6}[a-z-]+: [a-z]+.*\n)+)/.exec(block)[1];
+    return Object.fromEntries([...raw.matchAll(/ {6}([a-z-]+): ([a-z]+)/g)].map((m) => [m[1], m[2]]));
+  };
+
+  assert.deepEqual(permsOf(pushJob), { contents: "read", "id-token": "write" });
+  assert.deepEqual(permsOf(openJob), { contents: "read", "id-token": "write" });
+  assert.deepEqual(permsOf(escalateJob), { contents: "read", issues: "write" });
+
+  assert.match(pushJob, /needs\.report-red-main\.outputs\.should-revert == 'true'/);
+  assert.match(pushJob, /lane: post-merge-file-demotion-issues,\s*activity: push-red-main-revert\b/);
+  assert.match(pushJob, /run: node \.base\/\.github\/scripts\/post-merge-demotion-alert\/revert\.mjs push\n/);
+  assert.match(pushJob, /revoke-lane-token\.sh/);
+
+  assert.match(openJob, /needs\.report-red-main\.outputs\.should-revert == 'true'/);
+  assert.match(openJob, /needs\.push-red-main-revert\.result == 'success'/);
+  assert.match(openJob, /lane: post-merge-file-demotion-issues,\s*activity: open-red-main-revert-pr\b/);
+  assert.match(openJob, /run: node \.base\/\.github\/scripts\/post-merge-demotion-alert\/revert\.mjs publish\n/);
+  assert.match(openJob, /revoke-lane-token\.sh/);
+
+  assert.match(escalateJob, /needs\.push-red-main-revert\.result == 'failure' \|\| needs\.open-red-main-revert-pr\.result == 'failure'/);
+  assert.match(escalateJob, /needs\.push-red-main-revert\.outputs\.skip-reason != '' \|\| needs\.open-red-main-revert-pr\.outputs\.skip-reason != '' \|\| needs\.push-red-main-revert\.outputs\.head-sha == ''/);
+  assert.match(escalateJob, /run: node \.base\/\.github\/scripts\/post-merge-demotion-alert\/revert\.mjs escalate\n/);
+  assert.doesNotMatch(escalateJob, /id-token|request-lane-token|setup-maintenance-write|secrets\./);
+
+  for (const block of [pushJob, openJob, escalateJob]) {
+    assert.doesNotMatch(block, /claude-code-action|run-claude-cli|secrets\.|create-github-app-token/);
+    for (const [, runLine] of block.matchAll(/\n {8}run: (.*)/g)) {
+      assert.doesNotMatch(runLine, /\$\{\{/);
+    }
+  }
 });

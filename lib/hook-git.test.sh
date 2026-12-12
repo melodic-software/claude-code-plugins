@@ -1,14 +1,10 @@
 #!/usr/bin/env bash
-# test-scope: lib/hook-utils.sh lib/resolve-convention-pattern.sh
+# test-scope: lib/hook-git.sh lib/resolve-convention-pattern.sh
 # test-scope: plugins/eol-normalizer/hooks/normalize-eol.sh plugins/source-control/hooks/worktree-remove-gate.sh
 # test-scope: lib/git-hooks/resolve-tool.sh plugins/source-control/scripts/reap-project-plugin-records.sh
 # test-scope: plugins/bash-format/git-hooks/adapters.sh plugins/javascript-format/git-hooks/adapters.sh
 # test-scope: plugins/markdown-format/git-hooks/adapters.sh plugins/markdown-format/git-hooks/markdown-gates.sh
 # test-scope: plugins/python-format/git-hooks/adapters.sh
-# test-scope: plugins/actionlint/hooks/actionlint-check.sh plugins/bash-format/hooks/bash-format.sh
-# test-scope: plugins/go-format/hooks/go-format.sh plugins/javascript-format/hooks/javascript-format.sh
-# test-scope: plugins/markdown-format/hooks/markdown-format.sh plugins/powershell-format/hooks/powershell-format.sh
-# test-scope: plugins/python-format/hooks/python-format.sh plugins/spelling/hooks/spelling.sh
 # test-scope: lib/worktree-root-resolve.sh plugins/source-control/hooks/worktree-add-containment-gate.sh
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_CEILING_DIRECTORIES GIT_CONFIG CLAUDE_PROJECT_DIR
@@ -75,7 +71,7 @@ rm -f "$MARK"
 sh "$LIB/resolve-convention-pattern.sh" "$R" subject_pattern >/dev/null 2>&1
 not_run "resolve-convention-pattern tracked-file check"
 
-bash -c 'source "$1/hook-utils.sh" && source "$2" && normalize_eol_resolve_attrs "$3" a.txt' _ \
+bash -c 'source "$1/hook-git.sh" && source "$2" && normalize_eol_resolve_attrs "$3" a.txt' _ \
   "$PLUGINS/eol-normalizer/hooks" "$PLUGINS/eol-normalizer/hooks/normalize-eol.sh" "$R"
 not_run "normalize-eol check-attr"
 
@@ -94,12 +90,12 @@ for bin in node_modules/.bin/biome node_modules/.bin/markdownlint-cli2 .venv/bin
 done
 adapter() {
   bash -c 'p="$1/$2" && shift 2 &&
-    source "$p/hooks/hook-utils.sh" && source "$p/lib/git-hooks/resolve-tool.sh" &&
+    source "$p/hooks/hook-git.sh" && source "$p/lib/git-hooks/resolve-tool.sh" &&
     { [[ ! -f "$p/git-hooks/markdown-gates.sh" ]] || source "$p/git-hooks/markdown-gates.sh"; } &&
     source "$p/git-hooks/adapters.sh" || exit 99
     declare -F "$1" >/dev/null || exit 99
     "$@"' _ "$PLUGINS" "$@" >/dev/null 2>&1
-  [[ $? -ne 99 ]] || fail "$1: its hook-utils.sh, resolve-tool.sh or adapters did not load, or $2 is gone"
+  [[ $? -ne 99 ]] || fail "$1: its hook-git.sh, resolve-tool.sh or adapters did not load, or $2 is gone"
 }
 for plugin in bash-format javascript-format markdown-format python-format; do
   adapter "$plugin" rt_adapter_in_repo format "$R"
@@ -116,7 +112,8 @@ not_run "markdown-format committed node_modules check"
 
 g -C "$R" worktree add -q -b wt2 "$T/wt2"
 mkdir -p "$T/bin"
-record="[{\"id\":\"p@m\",\"projectPath\":\"$T/wt2\",\"scope\":\"project\"}]"
+wt2_native=$(cd -P "$T/wt2" && (pwd -W 2>/dev/null || pwd) )
+record="[{\"id\":\"p@m\",\"projectPath\":\"$wt2_native\",\"scope\":\"project\"}]"
 # shellcheck disable=SC2016 # $2 is the stub's own argument
 printf '#!/bin/sh\n[ "$2" = list ] && echo %s\nexit 0\n' "'$record'" >"$T/bin/claude"
 chmod +x "$T/bin/claude"
@@ -128,46 +125,11 @@ not_run "reap-project-plugin-records settings state"
 expect "reap-project-plugin-records: reaches the survivor check past the settings state (rc $rc: $out)" test "$rc" = 1
 
 E="$T/eot"
-mkdir -p "$E/.github/workflows"
-for f in a.sh a.go a.js a.md a.py a.ps1 a.txt .github/workflows/ci.yml; do printf 'x\n' >"$E/$f"; done
+mkdir -p "$E"
 g init -q "$E"
-g -C "$E" add .
-g -C "$E" commit -q -m init
-for f in a.sh a.go a.js a.md a.py a.ps1 a.txt .github/workflows/ci.yml; do printf 'y\n' >>"$E/$f"; done
-g -C "$E" config core.fsmonitor "$T/fsmonitor.sh"
-for tool in actionlint shfmt shellcheck gofmt biome markdownlint-cli2 ruff pwsh typos; do
-  printf '#!/bin/sh\nexit 0\n' >"$T/bin/$tool"
-  chmod +x "$T/bin/$tool"
-done
 mkdir -p "$T/gitbin"
 printf '#!/bin/sh\necho "\044GIT_CONFIG_COUNT" >>"%s"\nexec "%s" "\044@"\n' "$T/git-calls" "$(command -v git)" >"$T/gitbin/git"
 chmod +x "$T/gitbin/git"
-for hook in actionlint/hooks/actionlint-check.sh:lint bash-format/hooks/bash-format.sh:lint \
-  go-format/hooks/go-format.sh:format javascript-format/hooks/javascript-format.sh:lint \
-  markdown-format/hooks/markdown-format.sh:markdown-lint powershell-format/hooks/powershell-format.sh:lint \
-  python-format/hooks/python-format.sh:lint spelling/hooks/spelling.sh:lint; do
-  script="${hook%:*}" entry="${script%%/*}/git-hooks/${hook##*:}.sh"
-  rm -f "$MARK"
-  (cd "$E" && PATH="$T/bin:$PATH" bash "$PLUGINS/$entry" --worktree) </dev/null >/dev/null 2>&1
-  if [[ -e "$MARK" ]]; then
-    pass "fixture: $entry --worktree run on its own reads the index"
-  else
-    fail "fixture: $entry --worktree never runs the planted fsmonitor, so its hook case proves nothing"
-  fi
-  rm -f "$MARK" "$T/git-calls"
-  (cd "$E" && printf '{}' | PATH="$T/gitbin:$T/bin:$PATH" bash "$PLUGINS/$script" --end-of-turn) >/dev/null 2>&1
-  not_run "$script --end-of-turn"
-  expect "$script --end-of-turn: its entry ran git with GIT_CONFIG_COUNT=2" grep -qx 2 "$T/git-calls"
-  rm -f "$T/git-calls"
-  err=$(cd "$E" && printf '{}' | GIT_CONFIG_COUNT=x PATH="$T/gitbin:$T/bin:$PATH" bash "$PLUGINS/$script" --end-of-turn 2>&1 >/dev/null)
-  rc=$?
-  ran=no
-  [[ -e "$T/git-calls" ]] && ran=yes
-  want=0
-  [[ "$script" == actionlint/* ]] && want=2
-  expect "$script --end-of-turn, GIT_CONFIG_COUNT=x: exit $want, one stderr line, no git (rc $rc, git $ran, stderr [$err])" \
-    test "$rc|$ran|$err" = "$want|no|${script##*/}: cannot run the end-of-turn check: GIT_CONFIG_COUNT is not a number"
-done
 
 mkdir -p "$T/argbin"
 printf '#!/bin/sh\necho "\044*" >>"%s"\nexec "%s" "\044@"\n' "$T/git-args" "$(command -v git)" >"$T/argbin/git"
@@ -184,14 +146,19 @@ expect "worktree-add-containment-gate: its worktree-root lookups ($lookup) all p
 rm -f "$T/git-calls"
 (
   export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=user.name GIT_CONFIG_VALUE_0=kept
-  # shellcheck source=hook-utils.sh
-  source "$LIB/hook-utils.sh"
+  # shellcheck source=hook-git.sh
+  source "$LIB/hook-git.sh"
   hook::git_untrusted_env
   git -C "$E" config --get user.name >"$T/git-calls"
   git -C "$E" config --get core.hooksPath >>"$T/git-calls"
 )
-expect "hook::git_untrusted_env appends after a caller's own GIT_CONFIG_COUNT entries ($(tr '\n' ' ' <"$T/git-calls"))" \
-  test "$(tr '\n' ' ' <"$T/git-calls")" = "kept /dev/null "
+git_calls=$(tr '\n' ' ' <"$T/git-calls")
+want_calls="kept /dev/null "
+if [[ "${OSTYPE:-}" == msys* || "${OSTYPE:-}" == cygwin* ]] && [[ "$git_calls" == "kept nul " ]]; then
+  want_calls="kept nul "
+fi
+expect "hook::git_untrusted_env appends after a caller's own GIT_CONFIG_COUNT entries ($git_calls)" \
+  test "$git_calls" = "$want_calls"
 
 printf '\n%d passed, %d failed\n' "$PASSED" "$FAILED"
 ((FAILED == 0))

@@ -114,7 +114,7 @@ reasoning-only work to reasoning rather than letting the script's output stand
 as the answer.
 
 Resolve the verification level once with
-`bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin discipline --skill script-the-deterministic-work --file docs/conventions/discipline.yaml`
+`bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin discipline --skill script-the-deterministic-work`
 and report its line ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)):
 The method doc's steps 2-4 say what `light` and `off` skip and the line the reply then carries. `light` and `off` also skip the review skill that would stand in for one.
 
@@ -146,15 +146,18 @@ there are.
 1. **Resolve `lever_scope`**, once per call, lowest layer first: the default
    `deterministic`; the user's option, `${user_config.lever_scope}` (empty or
    a literal, unexpanded placeholder means unset); and the `lever_scope` key
-   of the repository's `docs/conventions/discipline.yaml`, which wins when
-   set, read only under the root rule in
+   of the repository's `<home>/discipline.yaml`, which wins when set, read
+   only under the root rule in
    [`${CLAUDE_PLUGIN_ROOT}/reference/config.md`](${CLAUDE_PLUGIN_ROOT}/reference/config.md).
+   `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh"` gives `<home>`:
+   exit 0 prints it, exit 1 or 4 means `docs/conventions`, and exit 3 or 5
+   skips the repository layer (exit 3 is named as an error).
    A value other than `deterministic` or `non-trivial` is named with its file
    or option, the key and the value, and that layer is dropped: a valid
    repository value still wins over an invalid user value, and an invalid
    repository value resolves `deterministic`, never the user's value. An
    invalid value never stops the check. Report one line, for example
-   `lever_scope: non-trivial (docs/conventions/discipline.yaml)`.
+   `lever_scope: non-trivial (<home>/discipline.yaml)`, naming the file read.
 2. **Classify the change.** It is mechanical when the edit at each site
    follows from that site's text alone, with no reading of the surrounding
    intent: a rename, a fixed rewrite of a call shape, a moved import path, a

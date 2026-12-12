@@ -73,6 +73,7 @@ REVIEW = "review"
 DEPENDABOT_LOGINS = frozenset({"app/dependabot", "dependabot[bot]", "dependabot"})
 DEPENDABOT_AUTHOR = (
     "dependabot[bot]",
+    # magic-id: allow GitHub platform dependabot[bot] noreply address (https://docs.github.com/en/rest/users/users)
     "49699333+dependabot[bot]@users.noreply.github.com",
 )
 GITHUB_COMMITTER_EMAIL = "noreply@github.com"
@@ -1162,6 +1163,7 @@ _CDN_REFUSED = frozenset(
     }
 )
 _CDN_PART = re.compile(r"[A-Za-z0-9_.-]+")
+# magic-id: allow GitHub platform web-flow committer user ID (https://docs.github.com/en/rest/users/users)
 WEB_FLOW_ID = 19864447
 CDN_SYNC_TRAILER = "Lane-Activity: pr-unblock/review-dependency"
 _REF_SAFE = re.compile(r"(?!.*[~^:?*\[\\])[!-~]+")

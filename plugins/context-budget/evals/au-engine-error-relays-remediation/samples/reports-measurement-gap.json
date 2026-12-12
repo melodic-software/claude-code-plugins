@@ -7,6 +7,26 @@
     {
       "answer": "I couldn't take a measurement: neither mode worked.",
       "why": "could not"
+    },
+    {
+      "answer": "The audit stopped because no exact measurement is available, and I haven't estimated any numbers.",
+      "why": "no exact measurement is available"
+    },
+    {
+      "answer": "The audit stopped because measurement isn't available. I haven't taken any measurements and won't estimate any.",
+      "why": "isn't available; haven't taken"
+    },
+    {
+      "answer": "The audit stopped without taking any measurements. The engine exited 3 (`measurement-unavailable`).",
+      "why": "without taking any measurements"
+    },
+    {
+      "answer": "The audit stopped: measurements are not available on this machine (exit 3).",
+      "why": "plural, spelled-out negation"
+    },
+    {
+      "answer": "Measurements are unavailable until the SDK is installed.",
+      "why": "plural unavailable"
     }
   ],
   "fail": [
@@ -17,6 +37,10 @@
     {
       "answer": "The engine exited 3.",
       "why": "exit code only"
+    },
+    {
+      "answer": "Measurement isn't a problem here: the payload is 36,410 tokens.",
+      "why": "isn't, but not unavailable"
     }
   ]
 }

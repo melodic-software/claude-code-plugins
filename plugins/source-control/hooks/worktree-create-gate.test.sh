@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# test-scope: plugins/source-control/hooks/hooks.json
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -186,6 +187,40 @@ REPO7="$(mkrepo)"
 OUT="$(printf '{"name":"feat/gate-order","hook_event_name":"WorktreeCreate","cwd":"%s","transcript_path":"x-name-cwd-y"}' "$REPO7" |
   CLAUDE_PLUGIN_OPTION_WORKTREE_ROOT="$ROOT" bash "$HOOK" 2>/dev/null)"
 assert_contains "field order does not matter" "$OUT" "gate-order"
+
+REPO_CAP="$(mkrepo)"
+ERR="$(payload "feat/gate-deps-cap" "$REPO_CAP" |
+  WORKTREE_CREATE_DEPS_CAP_SECONDS=900 CLAUDE_PLUGIN_OPTION_WORKTREE_ROOT="$ROOT" bash "$HOOK" 2>&1 >/dev/null)"
+assert_exit "a deps cap above the ceiling still creates the worktree" 0 "$?"
+assert_contains "a deps cap above the ceiling is clamped" "$ERR" "above the 240s ceiling"
+
+REPO_CAP_OK="$(mkrepo)"
+ERR="$(payload "feat/gate-deps-cap-ok" "$REPO_CAP_OK" |
+  WORKTREE_CREATE_DEPS_CAP_SECONDS=60 CLAUDE_PLUGIN_OPTION_WORKTREE_ROOT="$ROOT" bash "$HOOK" 2>&1 >/dev/null)"
+assert_not_contains "a deps cap under the ceiling is left alone" "$ERR" "ceiling"
+
+HOOKS_JSON="$SCRIPT_DIR/hooks.json"
+HELPER_SCRIPT="$SCRIPT_DIR/../scripts/worktree-create.sh"
+fetch_cap="$(sed -n 's/^FETCH_CAP_SECONDS=\([0-9][0-9]*\)$/\1/p' "$HELPER_SCRIPT")"
+deps_max="$(sed -n 's/^DEPS_CAP_MAX_SECONDS=\([0-9][0-9]*\)$/\1/p' "$HOOK")"
+create_timeout=""
+if command -v jq >/dev/null 2>&1; then
+  create_timeout="$(jq -r '.hooks.WorktreeCreate[0].hooks[0].timeout' "$HOOKS_JSON" | tr -d '\r')"
+fi
+if [[ -z "$create_timeout" ]]; then
+  skip_case "the WorktreeCreate timeout check needs jq"
+elif [[ "$fetch_cap" =~ ^[0-9]+$ && "$deps_max" =~ ^[0-9]+$ && "$create_timeout" =~ ^[0-9]+$ ]]; then
+  margin=30
+  if ((create_timeout >= fetch_cap + deps_max + margin)); then
+    pass "the WorktreeCreate timeout ($create_timeout s) covers the fetch cap, the deps-cap ceiling and a ${margin}s margin"
+  else
+    fail "the WorktreeCreate timeout covers the fetch cap, the deps-cap ceiling and a ${margin}s margin" \
+      ">= $((fetch_cap + deps_max + margin))" "$create_timeout"
+  fi
+else
+  fail "the timeout check reads FETCH_CAP_SECONDS, DEPS_CAP_MAX_SECONDS and the WorktreeCreate timeout" \
+    "three integers" "fetch=$fetch_cap deps_max=$deps_max timeout=$create_timeout"
+fi
 
 assert_real_worktree_root_clean "$TEST_TMPDIR"
 

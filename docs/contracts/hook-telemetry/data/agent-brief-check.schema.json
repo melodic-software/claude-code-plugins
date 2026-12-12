@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/contracts/hook-telemetry/data/agent-brief-check.schema.json",
+  "title": "agent-brief-check telemetry data",
+  "description": "Per-hook `data` payload for session-flow's advisory PreToolUse hook on the Agent tool. One envelope per verdict. Discovered from the envelope `hook` value \"agent-brief-check\". Evolves additive-only. Never carries the prompt text.",
+  "type": "object",
+  "required": ["verdict", "missing", "prompt_chars"],
+  "additionalProperties": true,
+  "properties": {
+    "verdict": {
+      "type": "string",
+      "description": "\"complete\" when the prompt shows a cue for every brief part /session-flow:orchestrate imperative 2 asks for | \"incomplete\" when it lacks one or more."
+    },
+    "missing": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Ids of the parts with no cue in the prompt, in the hook's order: \"why\", \"done\", \"stop\", \"context\", \"return\". Empty when the verdict is complete."
+    },
+    "prompt_chars": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Length of `tool_input.prompt` in UTF-16 code units; 0 when the prompt is absent or not a string."
+    },
+    "subagent_type": {
+      "type": "string",
+      "description": "`tool_input.subagent_type` when it is a plain id (letters, digits, `.`, `_`, `:`, `-`; at most 128 characters); omitted otherwise."
+    }
+  }
+}

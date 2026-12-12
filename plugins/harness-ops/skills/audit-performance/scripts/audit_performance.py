@@ -783,7 +783,7 @@ def _windows_process_table() -> list[dict]:
 
     th32cs_snapprocess = 0x00000002
     query_limited_information = 0x1000
-    epoch_offset_seconds = 11644473600
+    epoch_offset_seconds = 11_644_473_600
 
     def process_times(pid: int) -> tuple[float | None, float | None]:
         handle = kernel32.OpenProcess(query_limited_information, False, pid)

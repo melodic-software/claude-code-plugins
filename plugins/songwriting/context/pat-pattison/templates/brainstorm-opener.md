@@ -6,7 +6,7 @@ or POV.
 
 ## Output to writer
 
-```
+```text
 Blank page is the right place to be. Let's pull material.
 
 Pick one entry path:

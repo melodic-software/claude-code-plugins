@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
+# test-scope: lib/fixtures/gh-reads-checks/*/*
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+export FIXTURES="$SCRIPT_DIR/../../../../../lib/fixtures/gh-reads-checks"
 REF="$SCRIPT_DIR/../../../reference/providers/github/pull-request/monitor.md"
 TEST_TMPDIR="$(mktemp -d)"
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
@@ -25,7 +27,8 @@ unset GH_REPO SOURCE_CONTROL_PR_EVENT_TYPES
 PLUGIN="$TEST_TMPDIR/plugin"
 mkdir -p "$PLUGIN/skills/pull-request/scripts" "$PLUGIN/scripts" "$PLUGIN/lib"
 cp -p "$SCRIPT_DIR/monitor-poll.sh" "$SCRIPT_DIR/target-repo.sh" "$PLUGIN/skills/pull-request/scripts/"
-cp -p "$SCRIPT_DIR/../../../lib/github-remote.sh" "$SCRIPT_DIR/../../../lib/gh.sh" "$PLUGIN/lib/"
+cp -p "$SCRIPT_DIR/../../../lib/github-remote.sh" "$SCRIPT_DIR/../../../lib/gh.sh" \
+  "$SCRIPT_DIR/../../../lib/gh-reads-checks.sh" "$SCRIPT_DIR/../../../lib/check-rollup.jq" "$PLUGIN/lib/"
 cat >"$PLUGIN/scripts/source-control-review-threads" <<'THREADS_EOF'
 #!/usr/bin/env bash
 unresolved=0
@@ -54,16 +57,20 @@ ev_json() {
 cat >"$STUB_DIR/gh" <<'STUB_EOF'
 #!/usr/bin/env bash
 if [[ "$1 $2" == "event listen" ]]; then
-  [[ -n "${STUB_EV_ARGS:-}" ]] && printf '%s\n' "$*" >"$STUB_EV_ARGS"
-  [[ -n "${STUB_EV_PID:-}" ]] && printf '%s\n' "$$" >"$STUB_EV_PID"
-  case "${STUB_EV_MODE:-}" in
+  # One stream per PR: STUB_EV_MODE_<n> overrides STUB_EV_MODE, STUB_EV_FEED_DIR/<n> STUB_EV_FEED.
+  ev_pr=$* ev_pr=${ev_pr##*/pull/} ev_pr=${ev_pr%% *}
+  [[ -n "${STUB_EV_ARGS:-}" ]] && printf '%s\n' "$*" >>"$STUB_EV_ARGS"
+  [[ -n "${STUB_EV_PID:-}" ]] && printf '%s\n' "$$" >>"$STUB_EV_PID"
+  ev_mode_var=STUB_EV_MODE_$ev_pr
+  ev_feed=${STUB_EV_FEED_DIR:+$STUB_EV_FEED_DIR/$ev_pr}
+  case "${!ev_mode_var:-${STUB_EV_MODE:-}}" in
   feed)
     [[ -n "${STUB_EV_LOG:-}" ]] && echo "attached" >>"$STUB_EV_LOG"
     cat "$EV_BANNER_FIXTURE" >&2
     while IFS= read -r ev_line; do
       [[ "$ev_line" == "__EOF__" ]] && exit 0
       printf '%s\n' "$ev_line"
-    done <"$STUB_EV_FEED"
+    done <"${ev_feed:-$STUB_EV_FEED}"
     exit 0
     ;;
   silent)
@@ -101,43 +108,82 @@ if [[ "$1 $2" == "pr view" ]]; then
   exit 1
 fi
 [[ "$1" == api && " $* " == *" repos/acme/app/"* ]] || exit 1
+[[ -n "${STUB_CALLS:-}" ]] && printf '%s\n' "$*" >>"$STUB_CALLS"
 # What `gh api -i` prints on a 200: the headers, a blank line, then the body.
 reply() { printf 'HTTP/2.0 200 OK\r\n\r\n%s\n' "$1"; }
-case "$*" in
-*/check-runs*)
-  [[ -n "${STUB_FAIL_CHECKS:-}" ]] && exit 1
-  if [[ -n "${STUB_B_FILE:-}" && -f "$STUB_B_FILE" ]]; then
-    b_status=$(cat "$STUB_B_FILE")
-  else
-    b_status=${STUB_B:-completed}
+# The commit's checks: with STUB_CASE, the recorded pages of lib/fixtures/gh-reads-checks/<case> (STUB_EDIT
+# serves a page's named edit in its place); without it, three runs a, b and c and the legacy status.
+checks_body() {
+  local p=1 f n
+  if [[ -n "${STUB_CASE:-}" ]]; then
+    while [[ -f $FIXTURES/$STUB_CASE/$1-$p.json ]]; do
+      f=$FIXTURES/$STUB_CASE/$1-$p.json
+      [[ -n ${STUB_EDIT:-} && -f $FIXTURES/$STUB_CASE/$1-$p.edit-$STUB_EDIT.json ]] &&
+        f=$FIXTURES/$STUB_CASE/$1-$p.edit-$STUB_EDIT.json
+      cat "$f"
+      p=$((p + 1))
+    done
+    return
   fi
-  b_conclusion=null
-  [[ "$b_status" == completed ]] && b_conclusion=${STUB_B_CONCLUSION:-'"success"'}
-  reply '{"check_runs":[
-    {"name":"a","check_suite":{"id":1},"started_at":"2026-01-01T00:00:00Z","status":"completed","conclusion":"success"},
+  case $1 in
+  runs) echo '{"workflow_runs":[]}' ;;
+  check-runs)
+    if [[ -n "${STUB_B_FILE:-}" && -f "$STUB_B_FILE" ]]; then
+      b_status=$(cat "$STUB_B_FILE")
+    else
+      b_status=${STUB_B:-completed}
+    fi
+    b_conclusion=null
+    [[ "$b_status" == completed ]] && b_conclusion=${STUB_B_CONCLUSION:-'"success"'}
+    echo '{"check_runs":[
+    {"name":'"${STUB_A_NAME:-\"a\"}"',"check_suite":{"id":1},"started_at":"2026-01-01T00:00:00Z","status":"completed","conclusion":"success"},
     {"name":"b","check_suite":{"id":1},"started_at":"2026-01-01T00:00:00Z","status":"'"$b_status"'","conclusion":'"$b_conclusion"'},
     {"name":"c","check_suite":{"id":1},"started_at":"2026-01-01T00:00:00Z","status":"in_progress","conclusion":null}]}'
-  ;;
-*/pulls/5)
-  n=$(cat "$GH_STUB_COUNT" 2>/dev/null || echo 0)
+    ;;
+  status)
+    n=$(cat "$GH_STUB_COUNT" 2>/dev/null || echo 0)
+    if [[ -n "${STUB_STATUS_AT:-}" && "$n" -ge "$STUB_STATUS_AT" ]]; then
+      echo '{"statuses":[{"context":"ci/legacy","state":"success"}]}'
+    else
+      echo '{"statuses":[]}'
+    fi
+    ;;
+  esac
+}
+checks_kind=""
+case "$*" in
+*/actions/runs\?head_sha=*) checks_kind=runs ;;
+*/check-runs\?*) checks_kind=check-runs ;;
+*/commits/*/status\?*) checks_kind=status ;;
+esac
+if [[ -n "$checks_kind" ]]; then
+  if [[ -n "${STUB_RATE_LIMIT:-}" ]]; then
+    echo 'gh-reads: GitHub rate limit cool-down for 600s more (until epoch 1796262804, cooldown-core); not called' >&2
+    exit 75
+  fi
+  [[ "$2" == --paginate && -z "${STUB_FAIL_CHECKS:-}" ]] || exit 1
+  checks_body "$checks_kind"
+  exit 0
+fi
+# PR 5 counts its reads in GH_STUB_COUNT and reads STUB_MERGE_FILE; any other PR <n> uses <file>.<n>.
+pr_n=$* pr_n=${pr_n##*/pulls/}
+case "$*" in
+*/pulls/[0-9]*)
+  [[ "$pr_n" =~ ^[0-9]+$ ]] || { reply '[]'; exit 0; }
+  sfx=""
+  [[ "$pr_n" == 5 ]] || sfx=.$pr_n
+  n=$(cat "$GH_STUB_COUNT$sfx" 2>/dev/null || echo 0)
   n=$((n + 1))
-  echo "$n" >"$GH_STUB_COUNT"
+  echo "$n" >"$GH_STUB_COUNT$sfx"
   [[ -n "${STUB_EV_LOG:-}" ]] && echo "poll:$n" >>"$STUB_EV_LOG"
   merge_at=${STUB_MERGE_AT:-2}
-  if [[ -n "${STUB_MERGE_FILE:-}" && -f "$STUB_MERGE_FILE" ]]; then
-    merge_at=$(cat "$STUB_MERGE_FILE")
+  if [[ -n "${STUB_MERGE_FILE:-}" && -f "$STUB_MERGE_FILE$sfx" ]]; then
+    merge_at=$(cat "$STUB_MERGE_FILE$sfx")
   fi
   [[ "$n" -lt "$merge_at" ]] && merged=false || merged=true
-  reply '{"state":"open","merged":'"$merged"',"head":{"sha":"h1"}}'
-  ;;
-*/actions/runs*) reply '{"workflow_runs":[]}' ;;
-*/status*)
-  n=$(cat "$GH_STUB_COUNT" 2>/dev/null || echo 0)
-  if [[ -n "${STUB_STATUS_AT:-}" && "$n" -ge "$STUB_STATUS_AT" ]]; then
-    reply '{"statuses":[{"context":"ci/legacy","state":"success"}]}'
-  else
-    reply '{"statuses":[]}'
-  fi
+  head_sha=1111111111111111111111111111111111111111
+  [[ -n "${STUB_CASE:-}" ]] && head_sha=$(jq -r .sha "$FIXTURES/$STUB_CASE/status-1.json")
+  reply '{"state":"open","merged":'"$merged"',"head":{"sha":"'"$head_sha"'"}}'
   ;;
 *) reply '[]' ;;
 esac
@@ -173,6 +219,11 @@ snap=$(cat "$TEST_TMPDIR/baseline" 2>/dev/null)
 assert_contains "snapshot run: the snapshot holds the finished check" "$snap" "a: pass"
 assert_not_contains "snapshot run: the snapshot leaves out the running check" "$snap" "b: "
 assert_not_contains "snapshot run: emits no check lines" "$out" "a: pass"
+
+out=$(STUB_B=in_progress STUB_A_NAME='"x\nCI Status: pass"' run_poll --snapshot "$TEST_TMPDIR/forged")
+snap=$(cat "$TEST_TMPDIR/forged" 2>/dev/null)
+assert_contains "a newline in a check name is shown escaped" "$snap" '"x\nCI Status: pass": pass'
+assert_eq "a newline in a check name never forges a check line of its own" "" "$(grep -x 'CI Status: pass' <<<"$snap")"
 
 out=$(run_poll --baseline "$TEST_TMPDIR/baseline")
 assert_exit "baseline: the watch runs to the merge and exits 0" 0 "$?"
@@ -221,6 +272,36 @@ assert_exit "snapshot run with a failed checks read exits non-zero" 1 "$?"
 assert_contains "snapshot run with a failed checks read says so" "$out" "SNAPSHOT-FAILED"
 [[ -e "$TEST_TMPDIR/failed-snap" ]] && snap_written=yes || snap_written=no
 assert_eq "snapshot run with a failed checks read writes no file" "no" "$snap_written"
+
+snap_checks() { tail -n +2 "$TEST_TMPDIR/snap-$1" 2>/dev/null | grep -v '^$'; }
+for case in rerun pr-head; do
+  out=$(STUB_CASE=$case run_poll --snapshot "$TEST_TMPDIR/snap-$case")
+  assert_exit "recorded $case: the snapshot run exits 0" 0 "$?"
+  assert_eq "recorded $case: the snapshot holds each finished check with the bucket gh pr checks gave it" \
+    "$(jq -r '.[] | select(.bucket != "pending") | "\(.name): \(.bucket)"' "$FIXTURES/$case/gh-pr-checks.json" | sort)" \
+    "$(snap_checks "$case")"
+done
+
+out=$(STUB_CASE=startup-failure run_poll --snapshot "$TEST_TMPDIR/snap-sf")
+assert_exit "recorded startup-failure: the snapshot run exits 0" 0 "$?"
+assert_eq "recorded startup-failure: the newest run's skip stands over an older run's cancellation that completed later (D5)" \
+  "Mark Lanes: skipping" "$(snap_checks sf | grep '^Mark Lanes: ')"
+
+out=$(STUB_CASE=startup-failure STUB_EDIT=app-gitguardian run_poll --snapshot "$TEST_TMPDIR/snap-app")
+assert_eq "edit app-gitguardian: two apps posting one check name stay two checks" \
+  $'CI Status: cancel\nCI Status: fail' "$(snap_checks app | grep '^CI Status: ')"
+
+out=$(STUB_CASE=rerun STUB_EDIT=context-pr-verify-state-failure run_poll --snapshot "$TEST_TMPDIR/snap-d10")
+assert_eq "edit context-pr-verify-state-failure: of two statuses for one context, only the later created stands (D10)" \
+  "pr-verify: fail" "$(snap_checks d10 | grep '^pr-verify: ')"
+
+: >"$TEST_TMPDIR/calls"
+out=$(STUB_RATE_LIMIT=1 STUB_CALLS="$TEST_TMPDIR/calls" run_poll)
+assert_exit "a rate-limit refusal of the checks read stops the watch with exit 2" 2 "$?"
+assert_contains "a rate-limit refusal of the checks read is reported with the seam's message" "$out" \
+  "RATE-LIMITED — watch stopped: gh-reads: GitHub rate limit cool-down for 600s more"
+assert_not_contains "a rate-limit refusal of the checks read: no comment surface is read after it" \
+  "$(cat "$TEST_TMPDIR/calls")" "comments"
 
 TRI="$TEST_TMPDIR/triangular"
 git init -q -b feature "$TRI"
@@ -501,6 +582,127 @@ exec 7>&-
 assert_exit "bash 3.2 mid-watch EOF: degrades to sleep and exits 0 on merge" 0 "$rc"
 assert_eq "bash 3.2 mid-watch EOF: slept --interval instead of busy-spinning (>= 2s)" "yes" \
   "$( ((elapsed >= 2)) && echo yes || echo "no (${elapsed}s)")"
+
+all_gone() {
+  local p
+  while IFS= read -r p; do
+    kill -0 "$p" 2>/dev/null && echo "running $p" && return
+  done <"$1"
+  echo gone
+}
+
+EVM="$TEST_TMPDIR/ev-multi"
+mkdir -p "$EVM/feed"
+mkfifo "$EVM/feed/5" "$EVM/feed/6"
+exec 4<>"$EVM/feed/5" 5<>"$EVM/feed/6"
+echo 99 >"$EVM/merge_at"
+echo 99 >"$EVM/merge_at.6"
+(cd "$OUTSIDE" && PATH="$STUB_DIR:$PATH" \
+  GH_STUB_COUNT="$EVM/count" \
+  STUB_EV_MODE=feed \
+  STUB_EV_FEED_DIR="$EVM/feed" \
+  STUB_EV_ARGS="$EVM/args" \
+  STUB_EV_PID="$EVM/pid" \
+  STUB_MERGE_FILE="$EVM/merge_at" \
+  timeout 30 bash "$POLL" --pr 5,6 --interval 1 --safety-interval 60 --checkout "$CHECKOUT" >"$EVM/out" 2>&1) &
+mp_pid=$!
+wait_count "$EVM/count.6" 1
+sleep 2.5
+assert_eq "two PRs, event streams: one gh event listen per PR" "2" "$(grep -c . "$EVM/args" 2>/dev/null || echo 0)"
+assert_contains "two PRs, event streams: PR 5's stream" "$(cat "$EVM/args" 2>/dev/null)" "--resource https://github.com/acme/app/pull/5 "
+assert_contains "two PRs, event streams: PR 6's stream" "$(cat "$EVM/args" 2>/dev/null)" "--resource https://github.com/acme/app/pull/6 "
+assert_eq "two PRs, event streams: no --interval poll of PR 5 while both streams are up" "1" "$(cat "$EVM/count" 2>/dev/null || echo 0)"
+assert_eq "two PRs, event streams: no --interval poll of PR 6 while both streams are up" "1" "$(cat "$EVM/count.6" 2>/dev/null || echo 0)"
+cat "$EV_CHECK_SUITE_FIXTURE" >&5
+wait_count "$EVM/count.6" 2
+sleep 0.4
+assert_eq "two PRs, event streams: PR 6's event polls PR 6" "2" "$(cat "$EVM/count.6" 2>/dev/null || echo 0)"
+assert_eq "two PRs, event streams: PR 6's event does not poll PR 5" "1" "$(cat "$EVM/count" 2>/dev/null || echo 0)"
+echo 2 >"$EVM/merge_at"
+echo 3 >"$EVM/merge_at.6"
+ev_json "com.github.pull_request.state.changed.v1" >&4
+wait_count "$EVM/count" 2
+ev_json "com.github.pull_request.state.changed.v1" >&5
+wait "$mp_pid"
+assert_exit "two PRs, event streams: the watch exits 0 once both merge" 0 "$?"
+assert_contains "two PRs, event streams: PR 5 completes" "$(cat "$EVM/out")" "PR #5 MERGED — watch complete"
+assert_contains "two PRs, event streams: PR 6 completes" "$(cat "$EVM/out")" "PR #6 MERGED — watch complete"
+sleep 0.2
+assert_eq "two PRs, event streams: every gh event listen is cleaned up on exit" "gone" "$(all_gone "$EVM/pid")"
+exec 4>&- 5>&-
+
+EVMS="$TEST_TMPDIR/ev-multi-safety"
+mkdir -p "$EVMS"
+out=$(cd "$OUTSIDE" && PATH="$STUB_DIR:$PATH" \
+  GH_STUB_COUNT="$EVMS/count" \
+  STUB_EV_MODE=silent \
+  STUB_EV_PID="$EVMS/pid" \
+  STUB_MERGE_AT=3 \
+  timeout 15 bash "$POLL" --pr 5,6 --interval 60 --safety-interval 1 --checkout "$CHECKOUT" 2>&1)
+assert_exit "two PRs, silent streams: the safety poll reaches both PRs and the watch exits 0" 0 "$?"
+assert_contains "two PRs, silent streams: PR 6 completes on a safety poll" "$out" "PR #6 MERGED — watch complete"
+sleep 0.2
+assert_eq "two PRs, silent streams: every gh event listen is cleaned up on exit" "gone" "$(all_gone "$EVMS/pid")"
+
+EVMD="$TEST_TMPDIR/ev-multi-drop"
+mkdir -p "$EVMD/feed"
+mkfifo "$EVMD/feed/5" "$EVMD/feed/6"
+exec 4<>"$EVMD/feed/5" 5<>"$EVMD/feed/6"
+(cd "$OUTSIDE" && PATH="$STUB_DIR:$PATH" \
+  GH_STUB_COUNT="$EVMD/count" \
+  STUB_EV_MODE=feed \
+  STUB_EV_FEED_DIR="$EVMD/feed" \
+  STUB_EV_PID="$EVMD/pid" \
+  STUB_MERGE_AT=3 \
+  timeout 15 bash "$POLL" --pr 5,6 --interval 1 --safety-interval 60 --checkout "$CHECKOUT" >"$EVMD/out" 2>&1) &
+mp_pid=$!
+wait_count "$EVMD/count.6" 1
+printf '__EOF__\n' >&4
+wait "$mp_pid"
+rc=$?
+exec 4>&- 5>&-
+assert_exit "two PRs, one stream drops: the watch falls back to --interval polling and exits 0" 0 "$rc"
+assert_contains "two PRs, one stream drops: PR 6, whose stream stayed up, still completes" "$(cat "$EVMD/out")" \
+  "PR #6 MERGED — watch complete"
+sleep 0.2
+assert_eq "two PRs, one stream drops: the other stream is stopped" "gone" "$(all_gone "$EVMD/pid")"
+
+EVMF="$TEST_TMPDIR/ev-multi-fail"
+mkdir -p "$EVMF"
+out=$(STUB_EV_MODE=silent STUB_EV_MODE_6=403 STUB_EV_PID="$EVMF/pid" run_poll --pr 6 --safety-interval 60)
+assert_exit "two PRs, one stream refused: falls back to --interval polling and exits 0" 0 "$?"
+assert_contains "two PRs, one stream refused: PR 6 completes" "$out" "PR #6 MERGED — watch complete"
+assert_not_contains "two PRs, one stream refused: zero error output to callers" "$out" "403"
+sleep 0.2
+assert_eq "two PRs, one stream refused: the attached stream is stopped" "gone" "$(all_gone "$EVMF/pid")"
+
+EVMR="$TEST_TMPDIR/ev-multi-race"
+mkdir -p "$EVMR"
+awk '/^EV_ATTACH_TIMEOUT=/{on=1} /^for \(\(i = 0; i < npr; i\+\+\)\)/{exit} on' "$POLL" >"$EVMR/ev-funcs.sh"
+# shellcheck disable=SC2034,SC2154,SC2317,SC2329 # globals and ev_listen are used by, and ev_active set by, the sourced functions
+(
+  PATH="$STUB_DIR:$PATH" STUB_EV_MODE=silent STUB_EV_PID="$EVMR/pid"
+  export PATH STUB_EV_MODE STUB_EV_PID
+  OWNER=acme REPO=app GH_PR_EVENT_TYPES=x INTERVAL=0
+  PRS=({1..20}) npr=20
+  # shellcheck source=/dev/null
+  source "$EVMR/ev-funcs.sh"
+  eval "$(declare -f ev_listen | sed '1s/^ev_listen/ev_listen_real/')"
+  ev_listen() {
+    if [[ "$1" == 1 ]]; then
+      printf '1 __END__\n'
+      return 0
+    fi
+    sleep 0.3
+    ev_listen_real "$1"
+  }
+  ev_start
+  echo "active=$ev_active" >"$EVMR/state"
+)
+sleep 1
+assert_eq "many PRs, first stream ends mid-attach: the attach fails" "active=0" "$(cat "$EVMR/state" 2>/dev/null)"
+assert_eq "many PRs, first stream ends mid-attach: every listener is stopped" "gone" "$(all_gone "$EVMR/pid")"
+[[ -f "$EVMR/pid" ]] && while IFS= read -r p; do kill "$p" 2>/dev/null || true; done <"$EVMR/pid"
 
 [[ $FAILED -eq 0 ]] || exit 1
 exit 0

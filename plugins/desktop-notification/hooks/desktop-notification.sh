@@ -5,8 +5,14 @@ HOOK_DIR="${BASH_SOURCE[0]%/*}"
 
 [[ "${CLAUDE_PLUGIN_OPTION_DESKTOP_NOTIFICATION_ENABLED:-true}" == "true" ]] || exit 0
 
-# shellcheck source=hook-utils.sh
-source "$HOOK_DIR/hook-utils.sh"
+# shellcheck source=hook-json.sh
+source "$HOOK_DIR/hook-json.sh"
+# shellcheck source=hook-git.sh
+source "$HOOK_DIR/hook-git.sh"
+# shellcheck source=hook-stdin.sh
+source "$HOOK_DIR/hook-stdin.sh"
+# shellcheck source=hook-telemetry.sh
+source "$HOOK_DIR/hook-telemetry.sh"
 
 # EPOCHREALTIME needs bash 5.0; it is unset on older bash.
 # https://cgit.git.savannah.gnu.org/cgit/bash.git/plain/NEWS

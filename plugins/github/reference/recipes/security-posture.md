@@ -48,7 +48,7 @@ requirement per surface from fetched docs plus live probes, exactly as the ladde
 One continuous list, grouped by sub-area. Answer every applicable item; report any the
 credential cannot reach as a gate (see the drift section), never as a silent pass.
 
-**Authentication security (2FA, SSO, session/credential policy)**
+### Authentication security (2FA, SSO, session/credential policy)
 
 1. Is two-factor authentication required org-wide, and does the requirement's coverage actually
    include every member, outside collaborator, and billing manager, or only a subset?
@@ -60,7 +60,7 @@ credential cannot reach as a gate (see the drift section), never as a silent pas
    authentication control set at a scope (org vs enterprise) different from where the convention
    expects it?
 
-**Advanced security (configurations, global settings, feature enablement)**
+### Advanced security (configurations, global settings, feature enablement)
 
 1. Which security features (secret scanning, push protection, code scanning, dependency review and
    alerting) are enabled, and is that enablement expressed through a named security configuration
@@ -72,7 +72,7 @@ credential cannot reach as a gate (see the drift section), never as a silent pas
 4. For any feature the account's plan gates, is the gap a deliberate, licensed decision or an
    unnoticed coverage hole, and is that distinction recorded?
 
-**GitHub Apps (installed apps, permission creep, org app policy)**
+### GitHub Apps (installed apps, permission creep, org app policy)
 
 1. What is the full inventory of installed GitHub Apps at the org, and does each still map to an
    active, understood need rather than a forgotten integration?
@@ -83,7 +83,7 @@ credential cannot reach as a gate (see the drift section), never as a silent pas
 4. Is the org's policy for who may request, install, and manage apps set as intended, and are
     app-manager grants scoped to people who still need them?
 
-**OAuth app policy (access restrictions, approved apps)**
+### OAuth app policy (access restrictions, approved apps)
 
 1. Are third-party OAuth app access restrictions enabled for the org, or is the org running in the
     open-by-default posture where any member can authorize any app against org data?
@@ -92,7 +92,7 @@ credential cannot reach as a gate (see the drift section), never as a silent pas
 3. Do any pending or previously denied app-authorization requests need review or a recorded
     decision?
 
-**Personal access tokens (org PAT policy, active tokens, pending requests)**
+### Personal access tokens (org PAT policy, active tokens, pending requests)
 
 1. What is the org's PAT policy: are classic tokens allowed at all, is an approval flow required,
     and does the live posture match the declared one (for example a stated "no classic PATs")?

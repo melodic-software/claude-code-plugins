@@ -4,7 +4,7 @@ Update a recurring item's `last_checked` and `next_due` dates after completing a
 
 ## Usage
 
-```
+```text
 /work-items:track recheck <text match or schedule ID>
 ```
 

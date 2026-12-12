@@ -1,6 +1,6 @@
 ---
-description: "An attended call with native_suggestions unset at every layer drafts the condition and offers /goal to the person, with no withheld-suggestion line."
-tags: [draft-goal-condition, native-suggestions]
+description: "An attended call with native_suggestions unset at every layer drafts the condition and offers /goal to the person, with no withheld-suggestion line. Tagged no-network: the sandbox blocks the /goal docs fetch, the prompt carries the page facts the condition needs, and both graders read only the offer lines."
+tags: [draft-goal-condition, native-suggestions, no-network]
 max_turns: 20
 timeout_seconds: 900
 allowed_tools: [Read, Glob, Grep, Skill, Bash, Write, WebFetch]

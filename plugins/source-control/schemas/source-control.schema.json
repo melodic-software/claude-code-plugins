@@ -301,7 +301,7 @@
       "minItems": 1,
       "uniqueItems": true,
       "items": { "type": "string", "pattern": "^(?!\\.\\.?$)[A-Za-z0-9._-]+$" },
-      "description": "Folder names, matched at any depth, whose files never hold a worktree in the daily worktree reap, beyond the plugin's generic regenerable and build-output names. Read from the default branch. An entry with any other character, or . or .., is skipped."
+      "description": "Folder names, matched at any depth, whose files never hold a worktree in the daily worktree reap, beyond the plugin's generic regenerable and build-output names. The reap's recovery archive still keeps their files. Read from the default branch. An entry with any other character, or . or .., is skipped."
     },
     "worktree_review_publish_mode": {
       "enum": ["held", "ready"],

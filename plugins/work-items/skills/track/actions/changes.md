@@ -6,7 +6,7 @@ flight. Read-only.
 
 ## Usage
 
-```
+```text
 /work-items:track changes <id> [--state open|merged|all] [--repo <owner>/<repo>]
 ```
 

@@ -1,5 +1,167 @@
 # Changelog: session-flow plugin
 
+## [11.5.4] - 2026-12-12
+
+### Changed
+
+- Shared `exec-bash.mjs` synced where this plugin carries it (it gains the `--skip-unless-eol-work` flag for eol-normalizer's row); no other change to this plugin.
+
+## [11.5.3] - 2026-12-12
+
+### Changed
+
+- Prune `continue-in-background`, `audit-sessions`, `orchestrate`, and `keep-going` `SKILL.md` bodies by 52.2% (`115,301 B -> 55,150 B`) via blinded 3-condition ablation while preserving all contract invariants, boundaries, export rails, and native-suggestion rules, and add `scripts/check-session-flow-skill-budgets.test.sh`.
+
+## [11.5.2] - 2026-12-11
+
+### Fixed
+
+- The friction collector now keys a tool call the person cancelled while it was in flight (`toolDenialKind: cancelled`) as `denied/cancelled` instead of `denied/rule` or `denied/user-rejected`, and `friction.py cause` hints it `person-interrupted`. The event stays counted.
+
+## [11.5.1] - 2026-12-11
+
+### Fixed
+
+- audit-sessions friction scan: approve replies, polling, hand-offs and interrupts are counted more precisely. A short `OK ...?` question is no longer an approve reply; `while read` loops no longer count as polling; "Nothing else is waiting on you" and "Nothing needs your action" are no longer hand-offs. An interrupt marker in a subagent transcript now records `subagent-stop` instead of `interrupt`, and a `system` `agents_killed` record records `interrupt`. Trend baseline shift: `polling_calls` and `interrupt` counts drop for sessions with `while read` loops or subagent stops, so compare them against earlier audits with care.
+
+## [11.5.0] - 2026-12-11
+
+### Added
+
+- `away.py stale` lists the leftover entries under the plugin data directory's `away/` folder: a folder with no or unreadable state (`no-state`, `unreadable-state`), an expired absence (`report-by-passed`), an ended absence whose report was not shown for over a day (`report-not-shown`), or a delivered one untouched for over a day (`untouched`). Each line shows the session id, status, age and reason. A live absence is never listed, and an entry that is live again or was touched since the listing is kept. `stale --clear --yes` removes them and keeps each report under `away-reports/`. Without `--yes` nothing is cleared and the command exits 1. `/session-flow:step-away stale` runs the listing and clears only after the person says yes.
+
+### Changed
+
+- An active absence whose report-by time passed more than a day ago counts as expired. The away hooks' node gate starts no process for it, and `away.py hook` decides nothing for it, the same as for a session with no away state. No hook deletes the state. A live absence's decisions are unchanged.
+
+## [11.4.1] - 2026-12-10
+
+### Fixed
+
+- `/session-flow:audit-sessions` now reads `native_suggestions` as a step of its own before it writes the reply, and `trends` takes that step last. When the setting resolves `off`, the reply leaves out any `/insights` suggestion and writes nothing in its place. The overview no longer names `/insights`.
+
+## [11.4.0] - 2026-12-10
+
+### Added
+
+- `/session-flow:handoff` lists each workflow run the session dispatched (eval compares, suites, re-runs) under Environment to re-establish as an `[off-thread] workflow-run` entry with its run id, the PR or target it covers and its state, read from GitHub with `gh run list --workflow <file> --user <login> --created` rather than from the transcript, so a crash that cut the transcript cannot drop one.
+- The resume procedure reads a PR's `eval-pair` record at its current head and the workflow's in-flight `eval-compare pr=<n>` runs before dispatching an eval compare, and skips the dispatch when either exists.
+
+## [11.3.1] - 2026-12-09
+
+### Fixed
+
+- `hop_chain.py` live hops run in `--permission-mode auto` with `--strict-mcp-config` and an OS sandbox with no network host allowed and no unsandboxed retry. A hop refuses to start where the sandbox should exist but cannot; native Windows has none, so live hops there refuse to run unless the operator passes `--allow-unsandboxed-windows` (WSL2 runs them sandboxed), and with it they run unsandboxed with a notice and `sandbox off` in their TSV row. Live hops require Claude Code 2.1.219 or later. A hop can no longer write the plugin under test, and a change to the plugin tree fails the hop and stops the run. A hop also stops before it starts when the fixture holds Claude Code project config. Stored credentials (`~/.ssh`, `~/.aws`, `~/.azure`, the gh config, git's credential stores, `~/.netrc`, `~/.docker/config.json`, Claude's credential file) are unreadable to the file tools everywhere and to shell commands on sandboxed platforms, and gh and git get empty configs with no terminal prompt. Each row notes its permission-denial count and the last stderr line of output that could not be parsed. The harness checks the plugin tree before it runs any plugin code after a hop, runs `save_point.py` with the allowlisted environment and no bytecode cache from the plugin tree, and on an interrupt kills the hop's process tree and still cleans up unless `--keep`.
+
+## [11.3.0] - 2026-12-09
+
+### Added
+
+- `/session-flow:audit-friction`'s `friction.py mine` writes a `priority` and an `automated_count` for each key and shows priority in its table; the plan step ranks fixes by that priority.
+
+- An advisory `PreToolUse` hook on `Agent` (`hooks/agent-brief-check.mjs`) names the brief parts `/session-flow:orchestrate` imperative 2 (SPEC EVERY SPAWN) asks for that a spawn prompt lacks, as context next to the result; it never denies a spawn. Turn it off with the `agent_brief_check_enabled` on/off setting (user option, or `docs/conventions/session-flow.yaml` while the option is unset). With `HOOK_TELEMETRY_SINK` set, each verdict sends one `agent-brief-check` telemetry envelope carrying the missing part ids, never the prompt.
+
+### Fixed
+
+- The verification level reader labels its invalid-value fallback as the floor for an invalid or unparsable value, not the default.
+- The observer's rate-limit finding says no action is needed now and that the person decides whether to wait, instead of telling the model to wrap up before the limit.
+- The observer check prompt states the finding length cap as the lower of 200 and `observer_field_max`, the cap its reply parser applies.
+
+- `/session-flow:orchestrate` shifts toward delegation only in a `heavy` or `unknown` zone.
+- The workflow continuation router treats an absent or `unknown` zone as unmeasured room and routes on response quality alone, never on the model's own window estimate.
+- The running-retro observer records an analysis run that times out or cannot start as an `analysis_runs` entry (`failed`, `timeout_secs`).
+
+- The `verification` row in the configuration reference says that an invalid value, a list or map, a key set twice, or a file that does not parse resolves `standard`, as the reader does, not the default or the plugin value.
+
+## [11.2.4] - 2026-12-08
+
+### Fixed
+
+- Links to the scheduled-tasks expiry section point at its current `#recurring-task-expiry` anchor.
+
+- `/session-flow:setup check` and `apply` accept `extra_concern_dirs` in `session-flow.yaml`, the list of extra concern directories `/session-flow:tidy-work` reads, and `reference/config.md` lists it.
+
+## [11.2.3] - 2026-12-08
+
+### Changed
+
+- Shared `context-zone-reader.ts` synced where this plugin carries it (it now passes `claude plugin validate --strict`); no other change to this plugin.
+
+### Fixed
+
+- The session observer's hooks module type-checks under `claude plugin validate --strict`: its relative imports use the `.js` form, the reply parser narrows the finding category before returning it, and the observer tests type their engine, hooks and mocks from `claude-code` and `claude-code/testing` instead of `any`. The shared `hooks/context-zone-reader.ts` copy still reports one error until its canonical `lib/` file is fixed.
+
+## [11.2.2] - 2026-12-08
+
+### Fixed
+
+- `/session-flow:setup check` reports the `away_orchestrate` setting, setup's prerequisites name `gh` for `/session-flow:tidy-work`, its repository-settings note points at the settings table, and the workflow checklist and review handoff follow the Task kinds table and the verification level.
+- Handoff, find-handoff, reanchor and the save-point references now cover the default shape-5 handoff and describe the current in-region `/loop` re-arm, and clean-stop opens pull requests through `/source-control:pull-request create --unattended` when that skill is enabled.
+- The handoff structure reference no longer claims a complete list of `new` refusals: it gives examples, and says a missing or unreadable predecessor with a handoff file name is a broken link, not a refusal.
+
+## [11.2.1] - 2026-12-06
+
+### Changed
+
+- Shared `gitleaks-rules.json` now syncs from repo-root canonical `vendor/gitleaks/gitleaks-rules.json`; this plugin's copy is byte-identical and nothing else in it changed.
+
+## [11.2.0] - 2026-12-05
+
+### Added
+
+- The `/session-flow:step-away` launch message reports each usage window's use and reset time from `mcp__rate-limits__status`, as facts for the person: usage never calls for pausing or for lowering model, effort or review depth, and switching accounts stays the person's call. When the tool is absent, one line says the usage check was skipped, and the launch asks nothing more. The new `sa-usage-tool-absent-line` eval covers the absent-tool case.
+
+## [11.1.0] - 2026-12-05
+
+### Changed
+
+- The observer context check (`observer_harness_check`) now follows the zone context-usage publishes. With `observer_context_percents` empty, the new default, it reports each rise of that zone, measured against the auto-compact window, instead of fixed crossings of the full window. A non-empty list is still honored and is compared with the published `used_percentage`. With no fresh context-usage snapshot, no context finding is raised.
+- The continuation router (`/session-flow:workflow continue`) follows the Claude Code context docs: within one task with no natural break it lets automatic compaction run, with no command to type; one plan phase into the next, or the start of a long new phase of the same task, routes to `/compact <focus>` restating early constraints; a handoff then `/clear` is kept for work leaving the session and for milestones of multi-session work (interview into design, design into plan, a finished spec or plan into execution).
+
+## [11.0.1] - 2026-12-04
+
+### Changed
+
+- `audit-friction` agents opening a session's transcripts now find `**/<session_id>.jsonl` (skipping `.orphaned-*.jsonl`) and `**/<session_id>/**/*.jsonl` via Glob under each verbatim local `projects_roots` path (`<config>/projects`, fixed in `friction.py` for `--source` config directories), handling Glob truncation on workflow subagents and absent/remote roots without local widening. Searches stay scoped to those named files or that one session directory with Grep or `timeout`/`gtimeout` below the Bash tool's timeout, carried in every classify, plan and verify brief, and backed by deterministic `af-search-scope-bounded` eval graders.
+
+## [11.0.0] - 2026-12-03
+
+### Added
+
+- `save_point.py amend` takes the `fill` keys `goal-new`, `trail-new`, `rules-new` and `preferences-new`, each adding its lines below the section's last line, so one new rule no longer needs a full `sections` rewrite of Current rules.
+- The `continue-in-background --cloud` launch report says that user-level settings with their hooks and permission rules, user-only plugins and MCP servers, and the user `~/.claude/CLAUDE.md` stay behind, while the repository's `CLAUDE.md`, its `.claude/settings.json` hooks and permission rules in a session with one repository, and server-managed settings apply.
+
+- Add opt-in `--relay` sibling handoff auto-launch to `/session-flow:handoff`, `save_point.py emit --relay`, and `save_point.py launch --relay`, writing `<handoff>.prompt.txt` and passing a one-line pointer prompt (`Read <prompt-file> and resume from that handoff.`) so interactive sibling sessions keep a TTY and stay under Windows `ENAMETOOLONG` limits (honored only from the user's own `/session-flow:handoff` invocation).
+
+### Changed
+
+- `validate` no longer warns on a GitHub reference paired with a terminal state (`closed`, `merged`, `reverted`), which does not go stale; a negated one ("not merged", "hasn't been merged") and live states such as "open" still warn.
+
+- **Breaking:** `observer_gate_refusals` now defaults to `0` so `observer_gate_check` records gate findings as `outcome: "observed"` (with `finding` and `category`) without emitting mid-turn `<tool_use_error>` refusals during normal tool execution. Set `observer_gate_refusals: 1` (or higher) to restore mid-turn blocking refusals.
+- Update `/session-flow:workflow` worker relay guidance (`continuation.md`) to bound delegated subagents with explicit `maxTurns` and `autoCompactWindow` frontmatter because `context-usage` zone lines reach only the main conversation.
+
+### Fixed
+
+- check score history with Glob and Read, not shell probes
+
+  trends runs chained cd, pwd -W and ls of the plugin data directory into
+  one Bash call, which the eval sandbox denies. Slug discovery now runs
+  `pwd -W 2>/dev/null || pwd` on its own, score files are found with Glob
+  or Read, and the ~/.claude/projects fallback applies only when other
+  project score files exist; lane files are loaded either way.
+
+## [10.21.7] - 2026-12-03
+
+### Changed
+
+- `audit-friction` states a search scope for every agent brief: search transcripts with the skill's own scripts or Grep rooted at one session directory, never a recursive `grep` over a transcript folder; search plugin sources with Grep or Glob rooted at one installed plugin version, never the whole plugin cache; and bound any shell walk with `timeout` below the Bash tool's own. It points at #20533 for the report behind the rule. Investigator subagents running `grep -r` over transcript folders had left grep processes with no parent on a Windows host.
+
+## [10.21.6] - 2026-12-03
+
+### Fixed
+
+- Retry transient `EAGAIN` when probing the abstract-socket host lock and raise the listener backlog to `min(SOMAXCONN, 128)` so concurrent readers report the lock holder PID reliably instead of `None`.
+
 ## [10.21.5] - 2026-12-03
 
 ### Changed

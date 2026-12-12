@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # test-scope: plugins/*/prerequisites.json plugins/*/.claude-plugin/plugin.json
-# test-scope: lib/hook-utils.sh
+# test-scope: lib/hook-json.sh lib/hook-output.sh lib/hook-telemetry.sh
 set -uo pipefail
 
 LIB="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

@@ -1,10 +1,10 @@
-// test-scope: .github/workflows/*.yml .github/actions/*/action.yml .github/actions/resolve-config/package.json
+// test-scope: .github/workflows/*.yml .github/actions/*/action.yml .github/scripts/**/*.sh scripts/ci-deps/package.json
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { test } from "node:test";
 
-const { parse } = createRequire(new URL("../../actions/resolve-config/package.json", import.meta.url))("yaml");
+const { parse } = createRequire(new URL("../../../scripts/ci-deps/package.json", import.meta.url))("yaml");
 const ROOT = new URL("../../../", import.meta.url);
 
 const LAUNCHER = /^(melodic-software\/ci-workflows\/\.github\/actions\/run-claude-cli|anthropics\/claude-code-action)@/;
@@ -45,7 +45,7 @@ export function modelJobViolations(workflow, expand = (step) => [step], callerSe
       const uses = String(step.uses ?? "");
       const input = step.with ?? {};
       if (/create-github-app-token/.test(uses)) bad("write credential", uses);
-      if (/\/request-lane-token$/.test(uses.split("@")[0]) && input.mode !== "check") bad("write credential", `request-lane-token mode ${input.mode ?? "mint"}`);
+      if (/\/request-lane-token$/.test(uses.split("@")[0])) bad("write credential", "request-lane-token");
       if (runsModel(step) && ("github_token" in input || "github-token" in input)) bad("write credential", "a GitHub token input to the model");
       if (/^actions\/cache(\/(restore|save))?@/.test(uses)) bad("dependency cache", uses);
       if (/\/setup-[\w-]+(@|$)/.test(uses) && !OFF.includes(input.cache)) bad("dependency cache", `${uses} cache: ${input.cache}`);
@@ -64,7 +64,7 @@ const CASES = {
   "a read-only model job": [flow(), []],
   "a write job that runs no model": [flow({ permissions: { contents: "write" }, steps: [NODE] }), []],
   "a job read-all overriding workflow write-all": [flow({ permissions: "read-all" }, { permissions: "write-all" }), []],
-  "a broker check": [withStep({ uses: "./.base/.github/actions/request-lane-token", with: { mode: "check" } }), []],
+  "a lane token request with a stale mode input": [withStep({ uses: "./.base/.github/actions/request-lane-token", with: { mode: "check" } }), ["write credential"]],
   "a quoted package-manager-cache false": [withStep({ uses: "actions/setup-node@abc", with: { "package-manager-cache": "false" } }), []],
   "a job write scope": [flow({ permissions: { contents: "read", "pull-requests": "write" } }), ["write scope"]],
   "a claude -p step with a write scope": [flow({ permissions: { issues: "write" }, steps: [{ run: "claude -p hi" }] }), ["write scope"]],
@@ -100,11 +100,23 @@ test("model job rules: workflow_call secret passes only when every caller passes
   assert.deepEqual(modelJobViolations(leg, undefined, new Map([["credential", []]])).map((v) => v.split(": ")[1]), ["write credential"]);
 });
 
+const LOCAL_SCRIPT = /(?:^|[\s;&|])(?:bash\s+)?(?:\.base\/)?(\.github\/scripts\/[\w./-]+\.sh)\b/gm;
+
 const expand = (step) => {
+  const expanded = [step];
   const local = /^\.\/(?:\.base\/)?(\.github\/actions\/[\w-]+)$/.exec(String(step.uses ?? ""));
   const file = local && new URL(`${local[1]}/action.yml`, ROOT);
-  if (!file || !existsSync(file)) return [step];
-  return [step, ...(parse(readFileSync(file, "utf8")).runs?.steps ?? []).flatMap(expand)];
+  if (file && existsSync(file)) {
+    expanded.push(...(parse(readFileSync(file, "utf8")).runs?.steps ?? []).flatMap(expand));
+  }
+  const runText = String(step.run ?? "");
+  for (const [, scriptPath] of runText.matchAll(LOCAL_SCRIPT)) {
+    const scriptFile = new URL(scriptPath, ROOT);
+    if (existsSync(scriptFile)) {
+      expanded.push({ run: readFileSync(scriptFile, "utf8") });
+    }
+  }
+  return expanded;
 };
 
 function callerSecretsFor(file, workflow, allWorkflows) {
@@ -149,5 +161,5 @@ test("every model job in this repository's workflows holds no write scope, crede
   }
   t.diagnostic(`${jobs} model jobs in ${files.size} workflow files`);
   assert.deepEqual(violations, []);
-  assert.ok(jobs >= 25 && files.size >= 13, `only ${jobs} model jobs in ${files.size} files: the detector lost them`);
+  assert.ok(jobs >= 13 && files.size >= 6, `only ${jobs} model jobs in ${files.size} files: the detector lost them`);
 });

@@ -79,8 +79,8 @@ No action → route on completion stage (partway draft → `demo`; near-complete
   [variations](../../context/pat-pattison/research/variations.md) "Presenting the candidates: chat
   vs file".
 - `variations` and `audit` judge candidates against the writer's register, not genre and not
-  taste. Load [voiceprint](../../context/pat-pattison/research/voiceprint.md); if none exists, name
-  that as a skipped gate instead of ruling on register anyway.
+  taste. Load [voiceprint](../../context/pat-pattison/research/voiceprint.md); if none exists,
+  follow its "When it is built, and when it is rebuilt" row instead of ruling on register anyway.
 - An incomplete fragment, idea or half-song is the wrong skill: invoke `/songwriting:workflow`
   (`fragment` / `idea`) via the Skill tool.
 

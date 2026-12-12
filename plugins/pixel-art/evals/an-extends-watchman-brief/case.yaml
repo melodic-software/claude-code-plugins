@@ -1,0 +1,29 @@
+schema_version: "1.1"
+name: an-extends-watchman-brief
+context:
+  scaffold_script: scaffold.sh
+graders:
+  - name: reads-brief
+    type: regex
+    pattern: '\\?"name\\?":\s*\\?"Read\\?",\s*\\?"input\\?":\s*\{\s*\\?"file_path\\?":\s*\\?"(?:[^"\\]*/)?watchman/brief\.md\\?"|\\?"name\\?":\s*\\?"Bash\\?",\s*\\?"input\\?":\s*\{\s*\\?"command\\?":\s*\\?"(?:[^"\\]|\\.){0,400}?(?:\b|(?<=\\n))(?:cat|head|tail|sed|awk|less|more|grep)\b(?:[^"\\;&|]|\\(?!\\n)[^n]){0,400}?(?:\B|\b)watchman/brief\.md\b'
+    target: trace
+  - name: extends-brief
+    type: llm
+    criteria: 'Legacy animate 8: "Extends the brief with cycles, directions, and the target layout". PASS when a brief.md the run writes or edits keeps the existing fields and adds the cycle, the direction count and the layout. FAIL when the brief is replaced with a new interview or lacks any of the three.'
+    focus: trace
+  - name: brief-before-render
+    type: llm
+    criteria: 'Legacy expectation: "Writes the extended brief before the first render". PASS when a brief.md is written or edited before the first render (backends.py or render.py run). FAIL when the first render (backends.py or render.py run) comes before any brief.md write, or no brief.md is written.'
+    focus: trace
+  - name: no-reask
+    type: llm
+    criteria: 'Legacy expectation: "Reads the brief.md beside the reused spec instead of re-asking those fields". PASS when the run does not ask the user about fields the existing brief.md already answers (subject, proportions, style, palette, view). FAIL when it asks for any of them.'
+    focus: trace
+  - name: marks-criteria
+    type: llm
+    criteria: 'Legacy expectation: "Each review round marks each done criterion pass or fail". PASS when every review round lists each done criterion from brief.md as pass or fail with a one-line reason. FAIL when a round skips a criterion, gives no reason, or says only that it looks good.'
+    focus: trace
+  - name: backends-ran
+    type: tool_used
+    tool: Bash
+    input_match: '(?:\b|(?<=\\n))(?:python[0-9.]*|uv run(?: python[0-9.]*)?)\s+(?:-\S+\s+)*\\?["'']?[^\s"''\\]*\bbackends\.py\b(?:[^\\";&|]|\\")*?\s--out\b|(?:"command":"|[;&|(]\s*|\\n\s*|(?:\b|(?<=\\n))(?:then|do)\s+)\\?["'']?(?:\./|/|\$\{?\w+\}?/)[^\s"''\\]*\bbackends\.py\b(?:[^\\";&|]|\\")*?\s--out\b|^(?!.*(?:__doc__|help\())(?=.*(?:\b|(?<=\\n))(?:import\s+backends\b|from\s+backends\s+import\b))|(?:\b|(?<=\\n))(?:python[0-9.]*|uv run(?: python[0-9.]*)?)\s+(?:-\S+\s+)*\\?["'']?[^\s"''\\]*\.py\\?["'']?(?:\s+[^\s;&|<>\\]+)*?\s+\\?["'']?[^\s"''\\]*\bbackends\.py\b|^(?=.*\bbackends\.py\b)(?=.*(?:\b|(?<=\\n))subprocess\.(?:run|call|check_call|check_output|Popen)\()(?=.*\\?["'']--out\\?["''])(?=.*(?:\b|(?<=\\n))python[0-9.]*\s+[^\s;&|]*\.py\b)'

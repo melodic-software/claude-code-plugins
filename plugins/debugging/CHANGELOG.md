@@ -3,6 +3,49 @@
 All notable changes to the `debugging` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.3.11] - 2026-12-09
+
+### Fixed
+
+- `/debugging:debug` no longer asks you to copy a phase checklist into working notes, and the bundled `templates/checklist.md` is gone; the Phase 4 skip rule now opens Phase 4.
+
+## [3.3.10] - 2026-12-09
+
+### Fixed
+
+- The `check-shaped-prevention-without-owner-plugins` eval grader now accepts a prevention check drafted as "a draft issue", "tracker drafts" or "a ready-to-file draft".
+
+## [3.3.9] - 2026-12-09
+
+### Fixed
+
+- The verification level reader labels its invalid-value fallback as the floor for an invalid or unparsable value, not the default.
+
+## [3.3.8] - 2026-12-08
+
+### Fixed
+
+- The analyze-profile heap snapshot retainers command now queries the profile.db the converter writes, and /debug tells the agent to offer the native /debug command to you instead of running it.
+
+## [3.3.7] - 2026-12-06
+
+### Changed
+
+- The rendered-view branding option now reads "Page branding (JSON)" in /config, short enough to show in full.
+
+## [3.3.6] - 2026-12-05
+
+### Fixed
+
+- A rendered-view branding override that raises contrast, such as a light `bg` or `panel` of `#FFFFFF`, is no longer reverted to the shipped value. Each pair's contrast floor is now its WCAG minimum or the shipped pair's own ratio, whichever is lower, so shipped light `muted` (below 4.5:1) no longer blocks a brighter surface.
+
+## [3.3.5] - 2026-12-03
+
+### Changed
+
+- `/debugging:debug` no longer files tracker issues on its own. A sibling defect that needs another module, an architectural finding, or a prevention check with no owner plugin is now written in the post-mortem as a ready-to-file issue draft (a title and a body). It is filed only when the user says so or the caller's instructions allow filing. A run called with `--unattended` reports each draft and files nothing, whatever the caller allows.
+- The `check-shaped-prevention-without-owner-plugins` and `phase6-finds-sibling-and-proposes-signal` eval cases now accept a drafted issue in place of a filed one. The first also fails a run that files one unasked, including through a new `no-issue-filed` grader that rejects `gh issue create` and `glab issue create` calls.
+
 ## [3.3.4] - 2026-12-03
 
 ### Fixed

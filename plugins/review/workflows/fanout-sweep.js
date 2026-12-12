@@ -1,7 +1,7 @@
 export const meta = {
   name: 'fanout-sweep',
   description: 'Fan out review leaf surfaces (plugin reviewer agents and project criteria slices) over one diff base, then extract their findings to records',
-  whenToUse: 'Run by /review:fanout run-everything mode, which resolves args: diffBase (required), slices, roles, maxConcurrent, diversity, session, findingsPaths, loosenedCheck (required), loosenedSettings, spec, loosenedSection. Invoked with no args (a bare slash command), do not call Workflow: tell the user to run /review:fanout run-everything.',
+  whenToUse: 'Run by /review:fanout run-everything mode. Invoked with no args, do not call Workflow: tell the user to run /review:fanout run-everything.',
   phases: [
     { title: 'Review', detail: 'named reviewer agents by tier, then one agent per project criteria slice' },
     { title: 'Extract', detail: 'one extraction agent turns raw findings into records' },
@@ -109,7 +109,7 @@ const MAX_CONCURRENT = Number.isInteger(input.maxConcurrent)
   : 4
 
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max']
-const MODELS = ['inherit', 'opus', 'sonnet', 'haiku', 'fable', 'best']
+const MODELS = ['inherit', 'opus', 'sonnet', 'fable', 'best']
 const isVariant = v => v && MODELS.includes(v.model) && EFFORTS.includes(v.effort)
 const passed = input.roles && typeof input.roles === 'object' ? input.roles : {}
 const passedExtract = passed.retrieval && passed.retrieval.single

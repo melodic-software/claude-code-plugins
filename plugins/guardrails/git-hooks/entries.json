@@ -22,7 +22,10 @@
       "rewrites": false,
       "assets": [
         "git-hooks/content-scan.sh",
-        "hooks/hook-utils.sh",
+        "hooks/hook-json.sh",
+        "hooks/hook-stdin.sh",
+        "hooks/hook-git.sh",
+        "hooks/hook-path.sh",
         "lib/secret-detection/secret-patterns.sh",
         "lib/path-detection/hardcoded-path-patterns.sh",
         "lib/path-detection/machine-path-patterns.sh"
@@ -36,7 +39,10 @@
       "rewrites": false,
       "assets": [
         "git-hooks/content-scan.sh",
-        "hooks/hook-utils.sh",
+        "hooks/hook-json.sh",
+        "hooks/hook-stdin.sh",
+        "hooks/hook-git.sh",
+        "hooks/hook-path.sh",
         "lib/secret-detection/secret-patterns.sh",
         "lib/path-detection/hardcoded-path-patterns.sh",
         "lib/path-detection/machine-path-patterns.sh"

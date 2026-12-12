@@ -3,6 +3,213 @@
 All notable changes to the `harness-ops` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.2.11] - 2026-12-12
+
+### Changed
+
+- Prune `observability/SKILL.md` (`25,305 B -> 14,042 B`, `-44.5%`) via Wave 1 blinded ablation, restore `one --note per fact` emphasis and `--subprocess-timeout <seconds>` in `audit-performance/SKILL.md`, fold `#21676` review polish into `inventory`, `audit-native-overlap`, and `audit-skill-visibility`, and expand `scripts/check-harness-ops-skill-budgets.test.sh` with `observability` budget ceiling and invariant checks.
+
+## [13.2.10] - 2026-12-11
+
+### Changed
+
+- `audit-performance`'s known-performance-issues reference adds Claude Code 2.1.336 as a version suspect for slow-`git status` waits (subagents, `/clear`, worktree exit), slow HTTP MCP tool lists, freezes on very large edits, and tool results kept in memory after `/clear` or compaction. It also notes the pre-2.1.336 `/clear` caveat for resumed mega-sessions and the Windows Desktop junction memory loop, and moves the table's As-of date to 2026-12-11.
+
+## [13.2.9] - 2026-12-11
+
+### Changed
+
+- Prune `audit-performance`, `audit-skill-visibility`, `audit-native-overlap`, and `inventory` `SKILL.md` bodies by 50.9% (`115,104 B -> 56,483 B`) via blinded 3-condition ablation while preserving all contract invariants, boundaries, and native-suggestion rules, and add byte-budget ceiling tests.
+
+## [13.2.8] - 2026-12-10
+
+### Changed
+
+- Re-recorded `claude plugin list` output in `plugins/context/scope-semantics.md` on Claude Code 2.1.341, pointing to the 2.1.335 changelog entry before relying on unobserved managed-scope output while keeping `managed` read-only and mutation paths unchanged.
+
+## [13.2.7] - 2026-12-10
+
+### Fixed
+
+- `/harness-ops:plugins sync` reports a failed project-scope rollback (`--allow-downgrade`) at its own scope instead of `user`, and an `--only-install` re-entry no longer also lists an in-repo update as updated when the first pass reported it failed.
+
+## [13.2.6] - 2026-12-10
+
+### Fixed
+
+- `/harness-ops:known-issues` no longer names `/debug` in a reply when `native_suggestions` resolves `off`: the off rule now applies before any reply is written and in the search output's suggested actions, not only in the Boundary offer.
+
+## [13.2.5] - 2026-12-10
+
+### Changed
+
+- `/harness-ops:prerequisites` states that it does not read the `requiredByOrganization` field that Claude Code 2.1.335 adds to `claude plugin list --json`. A plugin the organization requires is reported only when its winning row is enabled. A test holds that behavior in place.
+
+## [13.2.4] - 2026-12-10
+
+### Fixed
+
+- Detect Bun AOT (`BUNAOT01`) native binaries cleanly in `inventory.py` and skip JS regex literals in `_match_close` and `_split_args` so quantifier braces do not crash built-in agent extraction.
+
+## [13.2.3] - 2026-12-09
+
+### Fixed
+
+- The lanes skill describes the periodic restart as what gives a long-running lane a fresh session and newly installed plugin versions, not as relief from degraded compacted context.
+
+## [13.2.2] - 2026-12-09
+
+### Changed
+
+- Behavior-probe records 18, 20 and 21 are refreshed from a Claude Code 2.1.340 live rerun and are current again. Record 17 stays expired: on 2.1.340 a Grep of `/proc/self/environ` by direct path was stopped as an error result with no permission denial recorded, and no run kept the error text, so the record no longer shows the write lane's `Read(//proc/**)` deny rule covering that call; the glob forms and the `.git` cases still deny.
+
+## [13.2.1] - 2026-12-09
+
+### Fixed
+
+- Behavior-probe records last run before Claude Code 2.1.320 are marked expired, a record last run on 2.1.320 or later stays current until the expiry date, and the records file says an expired record is evidence of its own runs, not current behavior, until a live rerun of every case it lists refreshes it.
+
+## [13.2.0] - 2026-12-09
+
+### Added
+
+- `consume-restarts print-schedule --write-script` writes a tick script that runs the restart reader with no model turn, and the printed Task Scheduler and cron commands run it; the headless `claude -p` form stays printed as the paid alternative. The tick keeps only the absolute entries of the writing session's `PATH`, and exits 4 when its `claude plugin list --json` lookup gives no answer within 20 s where `timeout` exists.
+- Under `--ci`, `/harness-ops:changelog` reports a broken task or environment as a `broken:` entry in the plan's `warnings`, which the workflow publishes in the run summary and the release's tracking issue: at most 10 distinct entries plus an "and N more" line, with markup, mention and link characters replaced by spaces.
+
+### Fixed
+
+- The verification level reader labels its invalid-value fallback as the floor for an invalid or unparsable value, not the default.
+
+- The changelog skill's read-marker precompute shows "(status script unavailable)" when the status script is missing, instead of rendering empty.
+- The changelog CI mode describes the one batched tracking issue per release that the workflow files.
+- The restart-consumer doc says scheduler history shows the reader's exit code only under the offline script form; under the headless form the signal is the telemetry `flags:` line or a stale `last-cycle:`.
+
+- `native_drift.py diff` writes each item's `plan_segment`, and the `--ci` changelog run copies it into the native-drift plan key instead of deriving the key by hand.
+
+## [13.1.11] - 2026-12-08
+
+### Fixed
+
+- The plugins sync reference, setup skill and prerequisites skill now match what the scripts do: the report is rendered by the script, the setup check lists all its statuses and every option with team-file layers, apply keeps its per-finding confirmations, and the prerequisites fallback reads the session and managed settings.
+- Skill instructions now cite paths, flags and owners that exist (hold-path globs, hook-timing history via observability hooks, the project memory folder name, the token-leak runbook order with the pool-tag capture before any reboot) and drop version-gated loop expiry counts and stale recorded claims.
+
+## [13.1.10] - 2026-12-08
+
+### Changed
+
+- Discover loop-lane telemetry issues via the `recurring` label and hidden body marker instead of `in:title` search.
+
+## [13.1.9] - 2026-12-07
+
+### Changed
+
+- Use plain verb-first issue titles and body-marker identity (`<!-- upstream-drift: <repo> -->` + `recurring` label) for upstream-drift and changelog issues.
+
+## [13.1.8] - 2026-12-07
+
+### Changed
+
+- Synced shared `gh-reads.sh` sentinel cleanup and replaced bare numeric literals for enforcing `no-magic-ids` with no behavior change.
+
+## [13.1.7] - 2026-12-07
+
+### Fixed
+
+- Add fenced-code language identifiers (MD040) and replace emphasis-as-heading lines (MD036) across plugin markdown so standards can re-enable MD025, MD036, and MD040.
+
+## [13.1.6] - 2026-12-06
+
+### Changed
+
+- The rendered-view branding option now reads "Page branding (JSON)" in /config, short enough to show in full.
+
+- Decomposed `skills/inventory/scripts/inventory.py` into vertical-slice modules under `inventory_lib/` while preserving the CLI, JSON/text outputs, exit codes, and public symbol facade.
+
+- Updated the 13 `hooks` and `session-start` behavior-probe `expect.json` fixtures from `claude-haiku-5-5` to `claude-sonnet-5-5` per the zero-`haiku` routing policy.
+
+## [13.1.5] - 2026-12-05
+
+### Fixed
+
+- A rendered-view branding override that raises contrast, such as a light `bg` or `panel` of `#FFFFFF`, is no longer reverted to the shipped value. Each pair's contrast floor is now its WCAG minimum or the shipped pair's own ratio, whichever is lower, so shipped light `muted` (below 4.5:1) no longer blocks a brighter surface.
+
+## [13.1.4] - 2026-12-05
+
+### Fixed
+
+- default converge to an uninstall that keeps the committed entry when a sibling worktree holds the id
+
+  From a main checkout, `claude plugin update <id> -s project` can update
+  a linked worktree's record of the same id, and then report "already at
+  the latest version" on every later run, so converge's update default
+  never brought the row current. When a linked worktree holds a record of
+  the id, user scope holds the highest version, and the tracked
+  .claude/settings.json holds the entry, converge-plan.sh now defaults to
+  `uninstall --keep-data` and restores a clean settings file from HEAD
+  afterwards. Update remains the alternative, with a warning. Every
+  committed-enable uninstall now gets the same restore.
+
+## [13.1.3] - 2026-12-04
+
+### Fixed
+
+- The inventory skill's on-demand dependencies link and the behavior-probes skill's guardrails README link now point at the documents on GitHub, so they resolve in an installed copy.
+
+## [13.1.2] - 2026-12-04
+
+### Fixed
+
+- `/harness-ops:plugins converge` Step 4 now compares the other records of an updated id on `version`, `gitCommitSha` and `installPath`, which `fleet-state.sh` reports for each installed record. It no longer asks for a per-record `lastUpdated`, which that report does not carry, and it says that a sibling record rewritten in place with those three fields unchanged cannot be seen, so that case is reported as "did not move", not as a misfire.
+
+## [13.1.1] - 2026-12-04
+
+### Changed
+
+- Replace the monolithic `hooks/hook-utils.sh` copy with the focused `hook-path.sh` shared module in `skills/plugins/scripts/fleet-state.sh` (#20855). No runtime behavior change.
+
+## [13.1.0] - 2026-12-03
+
+### Added
+
+- **`behavior-probes` cases can load an MCP server.** A case's new `mcp_config` field names a config file in its own directory, which the runner passes as `--mcp-config <file> --strict-mcp-config`; validation refuses a path that leaves the case directory.
+- **`behavior-probes` has an `mcp-tools` area.** Its cases load a toy stdio server with one no-op tool flagged `_meta["anthropic/requiresUserInteraction"]: true` and one unflagged, and check that under `claude -p` in default mode the flagged call is denied while the unflagged control runs. The skill states that interactive-terminal outcomes for these tools are out of the runner's reach.
+
+### Fixed
+
+- The GitHub access module (`lib/gh-reads.sh`) no longer caches a 200 reply whose Content-Type is JSON and whose body opens as JSON but does not parse (a reply cut off in transit); before, one such reply was replayed on every "not modified" answer. Filtered (`--jq`, `--template`) and non-JSON replies cache as before. The cache key changed, so existing entries are not read again (one cold cache). Needs `jq`; without it, JSON replies are not cached.
+
+- A `mkdir` lock no longer admits two holders under uutils `mkdir` 0.10 (Ubuntu 26.04), which exits 0 after losing a race: the lock is held only once a file created under `noclobber` succeeds.
+
+- Remove unused ORPHAN_SWEEP_DAYS import and mark SecretReadRefused as an explicit re-export in plugins/harness-ops/skills/audit-install-state/scripts/install_state.py so ruff check (F401) passes without ignoring unused imports.
+
+## [13.0.1] - 2026-12-03
+
+### Fixed
+
+- `/harness-ops:plugins` audit runs no longer create their scratch directory in the working directory when `TMPDIR` and `TEMP` are unset. They fall back to `TMP`, then to the system temp directory (a native path on Windows), so a run from a repository checkout no longer leaves `plugins-audit.*` behind for other checks to trip on.
+
+## [13.0.0] - 2026-12-03
+
+### Added
+
+- Every agent-side gh call goes through `lib/gh-reads.sh`, with one call log and one cool-down format.
+
+  `lib/gh.sh`, `babysit_gh.py` and `lib/gh-run.mjs` send every gh call through `lib/gh-reads.sh` except in CI (`RUNNER_TEMP` set), and `GHX_BIN` names the CLI binary in every path (a relative path resolves against the directory the script started in). `gh-reads.sh` writes only `gh-calls.v1.log` and only the per-pool cool-down files.
+
+  **Breaking:** `SOURCE_CONTROL_GH`, `GHX_READ_WRAPPER` and the `github-access` key `read_wrapper` are removed; set `GHX_BIN` to run another CLI binary. The ten-column `gh-calls.log` and the single `cooldown[-host][-token key]` file are no longer written or read.
+
+## [12.3.4] - 2026-12-03
+
+### Changed
+
+- The shared gh-reads and publish-gate notes are trimmed to at most two lines each, links kept; no behavior change.
+
+## [12.3.3] - 2026-12-03
+
+### Changed
+
+- The shared hook library's git command-word resolver now treats `git.exe`, `git.cmd`, a variable bound to git and any unbound expansion at the command position as git. This plugin's hooks do not call it, so their behavior is unchanged.
+
 ## [12.3.2] - 2026-12-03
 
 ### Changed

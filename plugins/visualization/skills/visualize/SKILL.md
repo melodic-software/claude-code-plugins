@@ -99,8 +99,8 @@ When the form is a hand-tweakable visual layout, render this skill's rich page
 (or the form Step 3's resolved medium calls for) and offer the person the
 design canvas. The canvas is the bundled `design` skill, which is reserved for the
 person to run: the model never invokes it. It exists only on the published-Artifact
-tier, so the offer is also gated on Step 3's medium selection: when the resolved
-medium keeps delivery on the machine (its `publishes` is false), do not offer it.
+tier, so the offer is also gated on Step 3's medium selection: offer it only when the resolver
+returned `publishes` true. Auto, or any medium that keeps delivery on the machine, gets no offer.
 Where the medium permits publishing, offer it as an explicit alternative, never a
 silent default: the canvas is a published, persistent Artifact the person edits
 and shares (how, per the pointer in
@@ -141,7 +141,9 @@ layers, first hit wins:
 3. **Auto**. Decide by the form and its weight: no page for small, static,
    text-representable output (tables, ASCII, short code, a `mermaid` source fence);
    a rich page for a composite, interactive, large, or truly graphical result
-   (rendered diagrams, real charts, dashboards).
+   (rendered diagrams, real charts, dashboards). Auto never publishes: a page it warrants is a
+   local HTML file, whether or not the Artifact surface is available. Publishing is the person's
+   opt-in through the argument or this plugin's `medium` option.
 
 Whichever layer decides, name it in the output: the resolver's report line, or "shipped
 default" for auto. Copy the resolver's `view: ...` report line and each notice into the reply word for word. When the form is a diagram, also resolve `diagram_target` as **Diagram target** below says, on every surface including the terminal, and print its one line and any unavailable line in their exact form.
@@ -150,10 +152,10 @@ default" for auto. Copy the resolver's `view: ...` report line and each notice i
 Artifact is gated;
 [the catalog's availability entry](context/decision-matrix.md#availability-gating-why-the-surface-is-often-absent)
 points at the live conditions. So when a page is warranted:
-publish an Artifact only if that surface is available; otherwise write a
-self-contained local HTML file and open it; if neither page surface is available,
-degrade **visibly** to the best terminal form with a one-line notice. Never assume
-the Artifact surface exists. A medium that does not publish keeps the page on the
+publish an Artifact only when the resolver returned `publishes` true and that surface is
+available; otherwise write a self-contained local HTML file and open it; if neither page surface is
+available, degrade **visibly** to the best terminal form with a one-line notice. Never assume
+the Artifact surface exists. Auto, and any medium that does not publish, keeps the page on the
 machine; a publishing one prefers publishing but degrades the same way.
 
 When a canvas server is connected, read [`${CLAUDE_SKILL_DIR}/context/collaborative-canvas.md`](context/collaborative-canvas.md) "Canvas server"; its `hosted_canvas` option value is `${user_config.hosted_canvas}`.
@@ -163,9 +165,8 @@ When the form is a diagram, read [`${CLAUDE_SKILL_DIR}/context/diagram-target.md
 **Code-shape sketches take these same layers** (under auto they build no page, per
 layer 3; an argument or resolved medium is honored for them as for any form), with
 one exception: a pull-request diff, fetched content, or another repository's files
-are never rendered to HTML until this skill is wired through the rendered-views escape helper, and
-never written to a diagram file. That exception overrides layer 1, the preference and
-`diagram_target`; when a page or file was asked for, say in one line why it was not produced.
+are never rendered to HTML, and never written to a diagram file. That exception overrides layer 1,
+the preference and `diagram_target`; when a page or file was asked for, say in one line why it was not produced.
 
 When the medium is a rich page or a local file, read [`${CLAUDE_SKILL_DIR}/context/rich-page.md`](context/rich-page.md) before authoring; its `<plugin-root>` is `${CLAUDE_PLUGIN_ROOT}`.
 
@@ -177,14 +178,23 @@ node "${CLAUDE_PLUGIN_ROOT}/lib/mermaid-gate.mjs" [--svg-dir "<dir>"] <file>...
 ```
 
 Stdout is one JSON report; each block has `file`, `line`, `status` (`ok` or `error`) and `render`
-(`svg` or `source`). Exit 1 means a block failed to parse. For a local file, pass `--svg-dir` and
-embed the SVG a block names in place of the fence. For an Artifact, omit `--svg-dir` and run the parse
+(`svg` or `source`). Exit 1 means a block failed to parse. For a local file, first run
+`node "${CLAUDE_PLUGIN_ROOT}/lib/mermaid-inline.mjs" status --data-dir "${CLAUDE_PLUGIN_DATA}"`.
+If it exits 0, the embedded renderer is the default: run the gate without `--svg-dir` and embed
+as the embedded-renderer bullet below says. Otherwise pass `--svg-dir` and embed the SVG a block names in
+place of the fence. For an Artifact, omit `--svg-dir` and run the parse
 only (why: [the catalog's Published Artifact entry](context/decision-matrix.md#published-artifact)).
 
 - `status: error`: do not write the page. Report the block's `file`, `line` and `error`, fix the
   diagram, run the gate again.
-- `render: source`: keep the mermaid source and print the block's `reason` beside it. Never call
-  such a page rendered.
+- Embedded renderer (local file, `status` exit 0): write the page to `<echoed dir>/draft.html`
+  with `<!-- mermaid: <.mmd path> -->` where each diagram goes, then run
+  `node "${CLAUDE_PLUGIN_ROOT}/lib/mermaid-inline.mjs" embed --data-dir "${CLAUDE_PLUGIN_DATA}" --in "<draft>" --out "<echoed dir>/visualize.html"`.
+  It checks the stored bundle's hash against the pin, inlines the bundle and writes the page; open
+  that page. A non-zero exit writes nothing: treat the diagram as `render: source`. Never install
+  the bundle yourself; installing is the person's one-time setup, named in `status`'s `reason`.
+- `render: source`: keep the mermaid source and print the block's `reason` (and any `status`
+  reason) beside it. Never call such a page rendered.
 - Without `mmdc` the parse is a structural check (unknown diagram type, unterminated quote,
   unbalanced flowchart brackets), so say an `ok` does not prove every syntax error is absent.
 - The gate uses `mmdc` only at the minimum version in `prerequisites.json` or newer, found on PATH
@@ -270,10 +280,10 @@ It turns the material into a slide deck when the request is for slides rather th
   repository: report the path and leave staging to them.
 - **Craft is not this skill's job.** If you find yourself writing palette or axis
   guidance, stop and route to the chart-craft capability instead.
-- **Prefer a mermaid family known to render** on an Artifact page, or verify a
+- **Prefer a stable mermaid family** on an Artifact page, or verify a
   newer one before relying on it. The catalog's
   [Mermaid diagram families](context/decision-matrix.md#mermaid-diagram-families)
-  records which families were checked, and Step 3's Page constraints pointer
+  lists the stable set, and Step 3's Page constraints pointer
   says what a page may load.
 
 ## Boundary
@@ -338,7 +348,7 @@ then it means that project, not a new render:
 
 **Routing:** when the person names or links an existing claude.ai/design project, or asks for the
 work to go into one, and the `ClaudeDesign` tool resolves in this session, use that tool for the
-project's files. Otherwise this skill renders its own output as today. The tool is the project's
+project's files. Otherwise this skill renders its own output. The tool is the project's
 editor; this skill is the form and medium router.
 
 **Mutation gate:** a `ClaudeDesign` write changes a project the person's team shares. Write only
@@ -360,7 +370,7 @@ The **charts mod**, built-in `cc-plugin-easel`, overlaps this skill on one form:
 - **Does not restate rendering-surface facts**. They live once in the catalog spoke.
 - **Does not digest or re-explain dense text**. That is a comprehension concern, not a form concern.
 - **Does not explain a topic from scratch**. A one-idea-per-diagram picture explainer of a concept or codebase topic, ELI5 included, is `education:illustrate` (if enabled). This skill picks a form for what is already in the conversation.
-- **Does not render a pull-request diff, fetched content, or another repository's files to HTML** until this skill is wired through the rendered-views escape helper. Those stay terminal fences.
+- **Does not render a pull-request diff, fetched content, or another repository's files to HTML**. Those stay terminal fences.
 - **Does not publish an Artifact when that surface is absent or the resolved medium does not publish**. It steps down the fallback chain.
 - **Does not ship or install a canvas server**. It uses one the person connected, under Step 3's canvas rule.
 - **Does not stage or commit a diagram file**. The `excalidraw-file` target leaves the file untracked for the person to review.

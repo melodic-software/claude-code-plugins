@@ -2,8 +2,9 @@
 
 Fix-time guidance for `/ai-slop:audit fix`: what to write instead of a flagged tell. The
 [catalog](catalog.md) decides what flags; this file decides what replaces it. Loaded at fix
-step 1, applied under the same semantic-diff guard as every rewrite (meaning over style: a
-rewrite that changes what a sentence asserts is skipped and recorded).
+step 1. Meaning comes before style: a rewrite that changes what a sentence asserts is skipped
+and recorded, and at the `standard` and `strict` verification levels a fresh-context
+semantic-diff verifier also checks each rewritten file (SKILL.md fix step 2).
 
 ## Non-evasion posture
 
@@ -104,8 +105,7 @@ Read the text once for what it's actually trying to say. You can't rewrite a sen
 haven't understood; you'll preserve the slop's shape. Sweep in order: words, then sentences, then
 punctuation and formatting, then claims. Each layer hides behind the one above it. A puffed-up
 claim is hard to see until the vocabulary around it is plain. The voice pass and the closing
-reread below come last, and the fresh-context semantic-diff verifier checks the result after
-them.
+reread below come last; any semantic-diff verification follows them.
 
 ## Plain speech
 
@@ -190,13 +190,10 @@ Rewrites that need more than a lookup:
   the behavior ("CI gets grumpy about lockfiles" becomes "CI fails when `package-lock.json` is
   out of date"). An act becomes who does what ("flaky tests eat the release week" becomes
   "engineers spend release week rerunning flaky tests"). A slogan becomes the rule, then
-  `because` and its reason. The rewritten sentence carries no figure. Reread it verb by
-  verb: where an object or abstraction is still said to do what only a living thing does (sit,
-  sleep, want, fight), write where it is or what happens instead, even when that verb alone would
-  not have been reported. A field's own term is not a figure and stays, as do the idioms in other
-  sentences. Moving or re-punctuating the
-  sentence with the figure still in it is not a fix. The sentence stays about the thing it named;
-  never swap its subject for another noun nearby.
+  `because` and its reason. The rewritten sentence no longer carries the reported figure. A field's
+  own term is not a figure and stays, as do plain idioms. Moving or re-punctuating the sentence
+  with the figure still in it is not a fix. The sentence stays about the thing it named; never
+  swap its subject for another noun nearby.
 - **Promotional adjectives** (`rule-promotional-language`): "Vibrant", "stunning",
   "breathtaking", "groundbreaking", "renowned", "seamless", "robust", "nestled". These are
   travel-brochure words. Describe the thing; let the reader supply the adjective.
@@ -259,15 +256,14 @@ Four more depend on the register:
 
 Deliberately leaving flaws in the prose is not a voice technique, and a fix pass never adds them.
 Planted imperfection, typos included, changes how the text would score, not how it reads, so it
-fails this guide's improve-it-anyway test and is the evasion posture the guide refuses. It is
-left off the list on purpose; do not re-add it as a technique.
+fails this guide's improve-it-anyway test and is the evasion posture the guide refuses.
 
 This section never overrides meaning preservation: voice is added in how a kept claim is
 phrased, never by inventing new claims during a fix pass.
 
 ## Self-audit
 
-Last pass over each rewritten file, before the semantic-diff verification: read it asking "what
+Last pass over each rewritten file, before any semantic-diff verification: read it asking "what
 still makes this read machine-written?" and fix what surfaces, whether or not a rule flagged
 it: a leftover "leverage", a triad that came back, a word from the judgment rows above, a
 paragraph with no verdict in it, a figure still in a sentence rewritten for one. Then read it once more; what that second read finds is fixed or

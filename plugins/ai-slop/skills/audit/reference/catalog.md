@@ -327,8 +327,10 @@ then-current 1,361-file tracked-markdown corpus:
 - detectability: mechanical
 - applicability: general-prose
 - v1: script
-- Three constructions: "not just X, but also Y"; "not X, but Y" (including "isn't X; it's Y");
-  "X rather than Y" (the source ties this one to a particular model family).
+- The source names three constructions: "not just X, but also Y"; "not X, but Y" (including
+  "isn't X; it's Y"); "X rather than Y" (which it ties to a particular model family). The script
+  rule matches only "not just/only/simply/merely X ... but Y" and "isn't X; it's Y"; bare
+  "not X, but Y" and "X rather than Y" are not matched (see the calibration record).
 
 ### rule-rule-of-three: Rule of three
 
@@ -336,14 +338,8 @@ then-current 1,361-file tracked-markdown corpus:
 - applicability: general-prose
 - v1: rubric
 - Triplet overuse: "adjective, adjective, adjective" runs and rhythmic three-item cadence.
-- **Demoted from script to rubric (2026-08-25), per this entry's own calibration clause.** The
-  dogfood fix pass ended with 18 of 18 residual findings on load-bearing enumerations; the
-  shipped ERE matched only single-word triads, selecting for exactly the terse operative lists
-  the boundary protects; and a survey of comparable prose linters (Vale, textlint, proselint,
-  write-good, alex, markdownlint) found no tricolon implementation anywhere to learn from.
-  The boundary the rubric applies: enumerating three actual things the reader needs is not a
-  tell; three parallel items used for rhythm, where the survivors would entail the deleted
-  ones, is. A reader can make that call; a density regex demonstrably cannot.
+- Report three parallel items used for rhythm, where the survivors would entail the deleted
+  ones. Enumerating three actual things the reader needs is not a tell.
 
 ### rule-elegant-variation: Lexical diversity and elegant variation
 
@@ -969,12 +965,10 @@ either layer, and those rows say so.
   "vantage", "north star", "flywheel", "bedrock", "endgame", "gold-plating", plus "primitive",
   "harness", "scaffolding", "vector", "surface", "ratchet", "paradigm", "modality", and
   "evacuate" (for moving code) in their metaphorical (not domain-literal) senses. The tell turns on the literal-versus-metaphor call:
-  "harness" naming an actual test harness is not a tell. Calibration kept this out of the script
-  layer (see the calibration record's second pass). Replacements live in `rewrite-guide.md`.
-- **Model-era cues (2026-08, from the "Model-era additions" section)**: "load-bearing" and
-  "seam" join the cue list as the flagship 2026 Claude-family metaphor words (both measured far
-  above their Stack Overflow base rate in Claude Code output; the figures are at the
-  archiewood/claudeisms pointer under "Model-era additions"). Their
+  "harness" naming an actual test harness is not a tell. No script core ships (calibration
+  record, second pass). Replacements live in `rewrite-guide.md`.
+- **"load-bearing" and "seam"** are cues: both run far above their base rate in Claude-family
+  output (figures at the archiewood/claudeisms pointer under "Model-era additions"). Their
   literal boundary is broad, deliberately: a Feathers seam in refactoring/testing prose, a
   load-bearing wall, and a load-bearing invariant or instruction named as such deliberately in
   architecture prose are all terms of art, not tells. The tell is the reflexive metaphor where

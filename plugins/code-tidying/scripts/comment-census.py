@@ -776,7 +776,7 @@ class _ShellComments:
             code = match.group(1)
             if code[0] == "x" and len(code) > 1:
                 return chr(int(code[1:], 16))
-            if code[0] in "01234567":
+            if "0" <= code[0] <= "7":
                 return chr(int(code, 8))
             return self.ANSI_CHAR.get(code, "\\" + code)
 

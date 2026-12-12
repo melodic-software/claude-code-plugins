@@ -40,7 +40,7 @@ run that probe via Bash instead. The SDK row is never re-probed: read it as `una
 Check-only setup under the Check-only carve-out (`docs/plugin-philosophy.md` "Setup is explicit
 and repeatable" in the marketplace repository). Every prerequisite is external (`node`, the
 Claude Code CLI the engine measures, the optional `@anthropic-ai/claude-agent-sdk` for exact
-mode), and its option is a native `userConfig` value stored only in `pluginConfigs`, which setup
+mode), and its options are native `userConfig` values stored only in `pluginConfigs`, which setup
 may not write. So `check` inspects, reports and points at each remediation, and there is no
 `apply`.
 
@@ -91,7 +91,7 @@ Close by pointing at each resolution. A rerun after everything passes changes no
   On Windows, print this PowerShell form instead:
 
   ```powershell
-  New-Item -ItemType Directory -Force -Path "${CLAUDE_PLUGIN_DATA}\sdk" | Out-Null; npm install --prefix "${CLAUDE_PLUGIN_DATA}\sdk" @anthropic-ai/claude-agent-sdk <!-- portability-ok: Windows path, not a shell regex -->
+  New-Item -ItemType Directory -Force -Path "${CLAUDE_PLUGIN_DATA}\sdk" | Out-Null; npm install --prefix "${CLAUDE_PLUGIN_DATA}\sdk" @anthropic-ai/claude-agent-sdk # portability-ok: Windows path, not a shell regex
   ```
 
 ## Next

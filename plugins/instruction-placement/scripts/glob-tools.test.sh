@@ -420,6 +420,17 @@ printf 'x\n' >"$plain/src/a.ts"
 out="$(run validate --root "$plain" --glob '**/*.ts')"
 assert_eq "a non-git root falls back to a file walk" "1" "$(row_field "$out" '**/*.ts' 5)"
 
+tracked_list="$TMP/custom-tracked.txt"
+printf 'src/one.ts\nsrc/two.ts\n' >"$tracked_list"
+out="$(run validate --root "$plain" --tracked-file "$tracked_list" --glob '**/*.ts')"
+assert_eq "--tracked-file supplies the tracked file universe" "2" "$(row_field "$out" '**/*.ts' 5)"
+
+run validate --root "$plain" --tracked-file /nonexistent-tracked-xyz --glob '**/*.ts' >/dev/null 2>&1
+assert_eq "unreadable --tracked-file is a usage error" "2" "$?"
+
+run validate --root "$plain" --tracked-file >/dev/null 2>&1
+assert_eq "missing --tracked-file argument is a usage error" "2" "$?"
+
 printf '\n%d case(s), %d failure(s)\n' "$CASE_NUM" "$FAILED"
 [[ $FAILED -eq 0 ]] || exit 1
 exit 0

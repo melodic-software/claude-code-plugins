@@ -102,7 +102,7 @@ entry and pass it to every later `gh` call in that phase.
 | Check out the PR head | `gh pr checkout <N>`, or `gh pr checkout <N> --detach` when the branch is locked in another worktree. It is fork-safe: a fork's head branch is not fetchable from `origin` by name |
 | Merge the base into the head | `gh api --method PUT repos/<owner>/<repo>/pulls/<N>/update-branch -f expected_head_sha=<sha>`, pinned to the decision's head (pull-request `ready-for-review.md`) |
 | Flip a draft ready | `gh pr ready <N> -R <owner>/<repo>`, run only inside `/source-control:pull-request ready`, never bare |
-| Merge a PR | `gh pr merge <N> -R <owner>/<repo>` with the PR number and repository written literally, plus the flags the repository needs: `--squash`, `--auto` on a merge-queue or auto-merge base, `--admin` only where a code-owner review or merge queue blocks an otherwise ready merge and the consumer's policy allows it; `--match-head-commit <sha>` is optional for an immediate merge and required with `--auto`. A refused merge is reported, never handed to the user or retried in another shape ([pull-request/merge.md](pull-request/merge.md#merge-command); pull-request `merge.md` §4.2.1 owns when to merge without asking). A babysit lane merges only through its merge-gate wrapper (babysit-prs `safety.md`) |
+| Merge a PR | `gh pr merge <N> -R <owner>/<repo>` with the PR number and repository written literally, plus the flags the repository needs: `--squash`, `--auto` on a merge-queue or auto-merge base, `--admin` only where a code-owner review or merge queue blocks an otherwise ready merge and the consumer's policy allows it. An immediate merge runs after `gh pr checks <N> -R <owner>/<repo> --required &&` in the same command; an `--auto` arm or queue enqueue does not. `--match-head-commit <sha>` is optional for an immediate merge and required with `--auto`. A refused merge is reported, never handed to the user or retried in another shape ([pull-request/merge.md](pull-request/merge.md#merge-command); pull-request `merge.md` §4.2.1 owns when to merge without asking). A babysit lane merges only through its merge-gate wrapper (babysit-prs `safety.md`) |
 | Open a tracking issue | `gh issue create -R <owner>/<repo>` |
 
 ## Checks and CI logs
@@ -206,15 +206,18 @@ follows this cadence:
   never run `gh pr checks --watch`. 90 s is a floor per watcher, not a budget: with several
   watchers, poll every 2 s × watchers × counted requests per poll or slower, which keeps them near
   a third of the hourly REST budget. A `304 Not Modified` answer to a conditional request is not
-  counted, so the pull-request monitor's seven reads count only when their answer changed. Measured
+  counted, so the pull-request monitor's seven reads count only when their answer changed; its three
+  check reads are conditional only through `lib/gh-reads.sh` (outside CI, on bash 4 or later), so in
+  CI or on bash 3 they count on every poll, three or more each. Measured
   on 2026-11-23: none on an idle poll, and two, three and four (an average of three) on polls while
   CI ran; the worst case is seven, every read changed, plus one request per extra page, and a push
   alone changes at least four (the PR, and the runs, check runs and status of the new head). Ten
   monitors at the average fit the 90 s default (about 1,200 counted requests an hour); ten at the
   worst case at once would count about 2,800 an hour, so pass a larger `--interval` when many
   watched PRs are pushed together.
-- **GraphQL-only fields** (`isInMergeQueue`, `statusCheckRollup`): read once, at the point you
-  decide.
+- **GraphQL-only fields** (`isInMergeQueue`, `mergeQueueEntry`, `reviewThreads`, `statusCheckRollup`):
+  query with `gh api graphql` once at the point you decide (never `gh pr view --json isInMergeQueue`,
+  which `gh` rejects because `isInMergeQueue` is not a `gh pr view --json` field).
 - **Writes.** One at a time, at least 1 s apart, never in a retry loop. Secondary limits cap
   content-creating requests at 80 a minute and 500 an hour, and all requests at 100 concurrent.
 - **Rate-limit errors.** Stop at the first one; never retry in a loop or probe for recovery. Wait

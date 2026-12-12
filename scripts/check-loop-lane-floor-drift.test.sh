@@ -33,7 +33,7 @@ EXACT_CONSUMERS=(
   "plugins/source-control/skills/pull-request/reference/watch-handoff.md"
 )
 VALUES_CONSUMERS=(
-  "prompts/loops/loop-lane-prompts.md"
+  "prompts/loops/parked-decisions-prompt.md"
 )
 
 mapfile -t DATA_CARRIER_PATHS < <(awk '
@@ -139,7 +139,7 @@ fi
 out="$(run --list)"
 rc=$?
 if ((rc == 0)) && grep -q '1 source, 6 registered consumer(s)' <<<"$out" &&
-  grep -q 'consumer values prompts/loops/loop-lane-prompts.md' <<<"$out"; then
+  grep -q 'consumer values prompts/loops/parked-decisions-prompt.md' <<<"$out"; then
   ok "--list reports the source and every registered consumer with its mode"
 else
   fail "--list should enumerate the registry (rc=$rc): $out"
@@ -188,10 +188,10 @@ else
   fail "re-wrapped values consumer should pass (rc=$rc): $out"
 fi
 
-mutate "$TMP/prompts/loops/loop-lane-prompts.md" 's/>= 90/>= 80/'
+mutate "$TMP/prompts/loops/parked-decisions-prompt.md" 's/>= 90/>= 80/'
 out="$(run --check)"
 rc=$?
-if ((rc == 1)) && grep -q 'DRIFT (values): prompts/loops/loop-lane-prompts.md' <<<"$out"; then
+if ((rc == 1)) && grep -q 'DRIFT (values): prompts/loops/parked-decisions-prompt.md' <<<"$out"; then
   ok "a changed value in a values-mode consumer fails despite free wrapping"
 else
   fail "values-mode value change should fail (rc=$rc): $out"
@@ -208,10 +208,10 @@ else
 fi
 
 seed_tree
-rm "$TMP/prompts/loops/loop-lane-prompts.md"
+rm "$TMP/prompts/loops/parked-decisions-prompt.md"
 out="$(run --check)"
 rc=$?
-if ((rc == 1)) && grep -q 'STALE REGISTRATION: prompts/loops/loop-lane-prompts.md' <<<"$out"; then
+if ((rc == 1)) && grep -q 'STALE REGISTRATION: prompts/loops/parked-decisions-prompt.md' <<<"$out"; then
   ok "a registration matching no file fails instead of being skipped"
 else
   fail "stale registration should fail (rc=$rc): $out"
@@ -366,10 +366,10 @@ else
 fi
 
 seed_tree
-mutate "$TMP/prompts/loops/loop-lane-prompts.md" 's/below 90 drops/below 80 drops/'
+mutate "$TMP/prompts/loops/parked-decisions-prompt.md" 's/below 90 drops/below 80 drops/'
 out="$(run --check)"
 rc=$?
-if ((rc == 1)) && grep -q 'DRIFT (values): prompts/loops/loop-lane-prompts.md' <<<"$out"; then
+if ((rc == 1)) && grep -q 'DRIFT (values): prompts/loops/parked-decisions-prompt.md' <<<"$out"; then
   ok "a changed Account switch value in a values-mode consumer fails"
 else
   fail "Account switch values drift should fail (rc=$rc): $out"

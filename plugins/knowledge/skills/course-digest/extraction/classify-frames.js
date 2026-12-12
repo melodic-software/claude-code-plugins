@@ -17,7 +17,10 @@
 import { existsSync, mkdirSync, statSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 
-import { createContactSheet } from "@melodic/video-digestion/frames/contact-sheet";
+import {
+  contactSheetPagePaths,
+  createContactSheet,
+} from "@melodic/video-digestion/frames/contact-sheet";
 import { deduplicateFrames } from "@melodic/video-digestion/frames/dedup";
 import { createLogger } from "@melodic/video-digestion/shared/logger";
 
@@ -72,7 +75,7 @@ async function generateContactSheets(courseDir, course) {
     const label = formatLessonLabel(module, lesson);
     const outFile = join(outDir, `${label}-${lessonDirName(lesson.position, lesson.title)}.jpg`);
 
-    if (existsSync(outFile)) {
+    if (contactSheetPagePaths(outFile, pngs.length).every((page) => existsSync(page))) {
       log.debug(`  SKIP ${label} ${lesson.title.substring(0, 40)} (exists)`);
       continue;
     }
@@ -80,11 +83,16 @@ async function generateContactSheets(courseDir, course) {
     // biome-ignore lint/performance/noAwaitInLoops: contact sheets are built sequentially to cap ImageMagick memory
     const sheet = await createContactSheet(pngs, outFile, {}, { log });
     if (sheet) {
-      const sizeKB = Math.round(statSync(outFile).size / 1024);
-      log.info(
-        `  OK  ${label} ${lesson.title.substring(0, 40).padEnd(42)} ${String(pngs.length).padStart(3)} frames → ${sizeKB}KB`,
+      const sizeKB = Math.round(
+        sheet.pagePaths.reduce(
+          (total, page) => total + (existsSync(page) ? statSync(page).size : 0),
+          0,
+        ) / 1024,
       );
-      generated++;
+      log.info(
+        `  OK  ${label} ${lesson.title.substring(0, 40).padEnd(42)} ${String(pngs.length).padStart(3)} frames → ${sheet.pagePaths.length} sheet(s), ${sizeKB}KB`,
+      );
+      generated += sheet.pagePaths.length;
     }
   }
 

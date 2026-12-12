@@ -6,7 +6,7 @@ import { parseArgs } from "node:util";
 
 const REPO = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/;
 const TIMEOUT_MS = 120_000;
-const RULES_PATH = ".github/actions/resolve-config/admission-rules.json";
+const RULES_PATH = ".github/scripts/lib/admission-rules.json";
 
 function fail(code, reason) {
   process.stderr.write(`lane-snapshot: ${reason}\n`);

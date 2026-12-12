@@ -334,6 +334,29 @@ assert_contains "a wrong-shaped plugin manifest is named" "$badman_out" \
 assert_contains "a wrong-shaped plugin manifest makes the row a floor" "$badman_out" \
   "floor rather than a total"
 
+MODS="$WORK/module-format"
+for p in v1bare v1wrapped v2only v2mixed; do
+  mkdir -p "$MODS/$p/.claude-plugin" "$MODS/$p/hooks"
+  printf '{"name":"%s"}\n' "$p" >"$MODS/$p/.claude-plugin/plugin.json"
+done
+printf '%s\n' '{"PreToolUse":[{"matcher":"*","hooks":[{"type":"command","command":"a"}]}]}' \
+  >"$MODS/v1bare/hooks/hooks.json"
+printf '%s\n' '{"description":"d","hooks":{"Stop":[{"hooks":[{"type":"command","command":"b"},{"type":"command","command":"c"}]}]}}' \
+  >"$MODS/v1wrapped/hooks/hooks.json"
+printf '%s\n' '{"description":"d","modules":["./register.tsx"]}' >"$MODS/v2only/hooks/hooks.json"
+printf '%s\n' '{"description":"d","modules":["./register.tsx"],"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"e"}]}]}}' \
+  >"$MODS/v2mixed/hooks/hooks.json"
+mods_out="$(INVENTORY_PROJECT_DIR="$MODS" INVENTORY_USER_SETTINGS="$WORK/none.json" \
+  INVENTORY_MANAGED_PATH="$WORK/managed-absent/managed-settings.json" bash "$INVENTORY" 2>/dev/null)"
+assert_eq "v1 and v2 module-format manifests are all read" \
+  "plugin-hooks-json present standing 4 3 4" "$(row6 plugin-hooks-json "$mods_out")"
+assert_not_contains "a v2 module-format manifest is not a parse error" "$mods_out" \
+  "wrong shape to read"
+assert_not_contains "a v2 module-format manifest does not floor the row" "$mods_out" \
+  "floor rather than a total"
+assert_contains "module-loading manifests are counted in the notes" "$mods_out" \
+  "2 plugin hooks.json manifest(s) load modules"
+
 BADCAT="$WORK/badcatalog"
 mkdir -p "$BADCAT/.claude-plugin"
 printf '%s\n' '{"plugins":"seventeen"}' >"$BADCAT/.claude-plugin/marketplace.json"
@@ -467,6 +490,72 @@ if command -v git >/dev/null 2>&1 && command -v jq >/dev/null 2>&1; then
     "local-settings present standing 1 1 2" "$(row6 local-settings "$sub_out")"
   assert_line "subdirectory: the header still names the repository root" "$sub_out" \
     "Claude Code automation inventory for $main_real"
+
+  GIGN="$WORK/git-ignored-clone"
+  mkdir -p "$GIGN/plug/.claude-plugin" "$GIGN/plug/skills/real" "$GIGN/plug/hooks" \
+    "$GIGN/plug/agents" "$GIGN/.claude/skills/personal"
+  git -C "$GIGN" init -q
+  printf '.work/\n.claude/skills/personal/\n' >"$GIGN/.gitignore"
+  printf '%s\n' '{"name":"plug"}' >"$GIGN/plug/.claude-plugin/plugin.json"
+  printf -- '---\nname: real\n---\nbody\n' >"$GIGN/plug/skills/real/SKILL.md"
+  printf -- '---\nname: personal\n---\nbody\n' >"$GIGN/.claude/skills/personal/SKILL.md"
+  printf -- '---\nname: a\n---\nbody\n' >"$GIGN/plug/agents/a.md"
+  printf '%s\n' '{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"x"}]}]}}' \
+    >"$GIGN/plug/hooks/hooks.json"
+  printf '#!/bin/sh\n' >"$GIGN/plug/hooks/run.sh"
+  for CLONE in "$GIGN/.work/clone" "$GIGN/plug/.work/clone"; do
+    mkdir -p "$CLONE/.claude-plugin" "$CLONE/skills/copy" "$CLONE/hooks" "$CLONE/agents"
+    git -C "$CLONE" init -q
+    printf '%s\n' '{"name":"clone"}' >"$CLONE/.claude-plugin/plugin.json"
+    printf -- '---\nname: copy\nhooks:\n  Stop:\n    - y\n---\nbody\n' >"$CLONE/skills/copy/SKILL.md"
+    printf -- '---\nname: b\n---\nbody\n' >"$CLONE/agents/b.md"
+    printf '%s\n' '{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"y"},{"type":"command","command":"z"}]}]}}' \
+      >"$CLONE/hooks/hooks.json"
+    printf '#!/bin/sh\n' >"$CLONE/hooks/run.sh"
+    printf '#!/bin/sh\n' >"$CLONE/hooks/run.test.sh"
+    printf '%s\n' '{"mcpServers":{"one":{}}}' >"$CLONE/.mcp.json"
+  done
+  gign_out="$(INVENTORY_PROJECT_DIR="$GIGN" INVENTORY_USER_SETTINGS="$WORK/none.json" \
+    INVENTORY_MANAGED_PATH="$WORK/managed-absent/managed-settings.json" bash "$INVENTORY" 2>/dev/null)"
+  assert_line "gitignored nested clone: its manifest is not a plugin root" "$gign_out" \
+    "  plugin roots         1"
+  assert_line "gitignored nested clone: its skill is not counted; ignored .claude/ still is" "$gign_out" \
+    "  skills               2 SKILL.md"
+  assert_line "gitignored nested clone: its agent is not counted" "$gign_out" \
+    "  subagents            1 definitions"
+  assert_eq "gitignored nested clone: its hooks.json is not probed" \
+    "plugin-hooks-json present standing 1 1 1" "$(row6 plugin-hooks-json "$gign_out")"
+  assert_eq "gitignored nested clone: its frontmatter hooks are not counted" \
+    "skill-frontmatter present conditional 2 0 -" "$(row6 skill-frontmatter "$gign_out")"
+  assert_line "gitignored nested clone: its hook scripts are not counted" "$gign_out" \
+    "  hook scripts on disk 1 in plugin hooks/ dirs, 0 in .claude/hooks (+0 test scripts)"
+  assert_line "gitignored nested clone: its .mcp.json is not counted" "$gign_out" \
+    "  mcp servers          0 across 0 .mcp.json file(s)"
+  assert_contains "gitignored nested clone: the skip is stated in the notes" "$gign_out" \
+    "git-ignored path(s) outside .claude/ skipped"
+  assert_not_contains "a non-git root states no git-ignored skip" "$gold_out" "git-ignored"
+  gign_md_out="$(INVENTORY_PROJECT_DIR="$GIGN" INVENTORY_USER_SETTINGS="$WORK/none.json" \
+    INVENTORY_MANAGED_PATH="$MDH/managed-settings.json" bash "$INVENTORY" 2>/dev/null)"
+  assert_eq "git top level: managed drop-ins outside the repository are still read" \
+    "managed-policy present standing 3 3 4" "$(row6 managed-policy "$gign_md_out")"
+
+  GSUB="$WORK/git-embedded-repo"
+  mkdir -p "$GSUB/plug/.claude-plugin" "$GSUB/plug/skills/a" "$GSUB/plug/vendor/sub/skills/b"
+  git -C "$GSUB" init -q
+  git -C "$GSUB/plug/vendor/sub" init -q
+  printf '%s\n' '{"name":"plug"}' >"$GSUB/plug/.claude-plugin/plugin.json"
+  printf -- '---\nname: a\n---\nbody\n' >"$GSUB/plug/skills/a/SKILL.md"
+  printf -- '---\nname: b\n---\nbody\n' >"$GSUB/plug/vendor/sub/skills/b/SKILL.md"
+  git -C "$GSUB/plug/vendor/sub" add -A
+  git -C "$GSUB/plug/vendor/sub" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false \
+    commit -q -m init
+  git -C "$GSUB" add -A 2>/dev/null
+  gsub_out="$(INVENTORY_PROJECT_DIR="$GSUB" INVENTORY_USER_SETTINGS="$WORK/none.json" \
+    INVENTORY_MANAGED_PATH="$WORK/managed-absent/managed-settings.json" bash "$INVENTORY" 2>/dev/null)"
+  assert_line "embedded repository: a failed git-ignore check drops no path" "$gsub_out" \
+    "  skills               2 SKILL.md"
+  assert_contains "embedded repository: the failed git-ignore check is stated" "$gsub_out" \
+    "git could not check"
 else
   fail "worktree and subdirectory roots" "git or jq is not on PATH, so these cases could not run"
 fi

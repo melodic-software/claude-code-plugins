@@ -101,7 +101,7 @@ Then do 3+ web-research searches for domain context before proceeding. Use the P
 Based on goal + domain, recommend the specific format and confirm:
 > "Based on [goal], I recommend starting with [format]. This will involve [brief description].
 >
-> To read the facilitation guidance, use `/event-storming:methodology --[format]`. To run it as an agentic multi-persona simulation on Miro, use `/event-storming:simulation --[mode] [domain]`."
+> To read the facilitation guidance, use `/event-storming:methodology --[format]`. To run it as an agentic multi-persona simulation (on a markdown board by default, or on Miro), use `/event-storming:simulation --[mode] [domain]`."
 
 If the user said "I'm not sure" in Step 2, ask clarifying questions:
 

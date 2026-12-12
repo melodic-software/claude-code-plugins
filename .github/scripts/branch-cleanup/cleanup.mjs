@@ -3,7 +3,7 @@ import process from "node:process";
 import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 
-import { excluded, laneIssue, lastPull, linkedIssues, resolveBranchCleanup } from "./rules.mjs";
+import { BRANCH_CLEANUP_DEFAULTS, excluded, laneIssue, lastPull, linkedIssues, resolveBranchCleanup } from "./rules.mjs";
 import { BudgetSpent, budgetedClient, pages } from "../lib/github-rest.mjs";
 
 export function client(env, { pace = () => delay(200), dryRun = true, budget = Number(env.CALL_BUDGET ?? 600) } = {}) {
@@ -117,7 +117,7 @@ const checkRepo = (repo) => {
   return repo;
 };
 
-export async function plan(env, { call, loadConfig, log = console.log }) {
+export async function plan(env, { call, loadConfig = () => branchCleanupConfig(env), log = console.log }) {
   const repo = checkRepo(env.REPOSITORY);
   const dryRun = isDryRun(env);
   const owner = repo.split("/")[0];
@@ -216,7 +216,7 @@ export function readList(list, { repo, cap, defaultBranch }) {
   return list.planned;
 }
 
-export async function remove(env, { call, clock, loadConfig, append, list, log = console.log }) {
+export async function remove(env, { call, clock, loadConfig = () => branchCleanupConfig(env), append, list, log = console.log }) {
   const repo = checkRepo(env.REPOSITORY);
   const dryRun = isDryRun(env);
   const cap = resolveBranchCleanup(loadConfig())["max-deletes-per-run"];
@@ -283,12 +283,15 @@ export async function remove(env, { call, clock, loadConfig, append, list, log =
   return { dryRun, planned, deleted, skipped, summary: lines.join("\n") };
 }
 
+function branchCleanupConfig(env) {
+  const rawMax = env.MAX_DELETES_PER_RUN;
+  if (rawMax === undefined || rawMax === "") return BRANCH_CLEANUP_DEFAULTS;
+  return resolveBranchCleanup({ "max-deletes-per-run": Number(rawMax) });
+}
+
 async function main(env = process.env) {
-  const { branchCleanupFromBase } = await import(
-    pathToFileURL(`${env.BASE_PATH}/.github/actions/resolve-config/resolve-config.mjs`).href
-  );
   const dryRun = isDryRun(env);
-  const loadConfig = () => branchCleanupFromBase({ BASE_PATH: env.BASE_PATH, STANDARDS_DIR: env.STANDARDS_DIR });
+  const loadConfig = () => branchCleanupConfig(env);
   const summarize = (text) => {
     if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, `${text}\n`);
     else console.log(text);

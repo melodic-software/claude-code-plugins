@@ -1,5 +1,63 @@
 # Changelog: evals
 
+## [0.32.2] - 2026-12-12
+
+### Fixed
+
+- `select-cases.py` now lists each cut section no case's `covers.txt` reaches under `uncovered:`, as `<plugin>:<skill>(covers:<path>#<heading>)`, even when another case covers a different cut in the same change. Which cases run is unchanged.
+
+## [0.32.1] - 2026-12-12
+
+### Fixed
+
+- `/evals:validate` no longer claims a case whose skill has a pre-computed context line fails to load when its `allowed_tools` lacks Bash. The run's `--allow-tools` decides whether Bash is there, so the warning now says the load depends on the run's grant, and a run that grants only what its selected cases declare has no Bash unless another case declares it. The validator's docstring cites the skills and plugin-evals pages.
+
+## [0.32.0] - 2026-12-12
+
+### Added
+
+- `/evals:plugin-eval select` reads an optional `covers.txt` in a case directory naming the skill files and Markdown sections the case guards, and runs the case for a cut to that skill only when the cut touches one of them; `/evals:validate` fails an entry that names no file or heading.
+
+## [0.31.11] - 2026-12-09
+
+### Fixed
+
+- count denials no grader reads in CI's compare and suite passes
+
+## [0.31.10] - 2026-12-09
+
+### Fixed
+
+- `plugin-eval`'s decision run no longer has the tested model judge itself: when the model under test resolves to the model `--judge-model opus` names, the run uses a different, calibrated `--judge-model`.
+
+- run-validity marks each run that ends on its turn cap as "capped at max turns" and counts those runs in the `check run errors` FAIL summary; the verdict is unchanged.
+
+## [0.31.9] - 2026-12-08
+
+### Fixed
+
+- The `methodology` description names `claude-api` as a bundled skill, the provenance class the native-references contract requires in a native-surface gate.
+
+## [0.31.8] - 2026-12-06
+
+### Changed
+
+- Shared `gitleaks-rules.json` now syncs from repo-root canonical `vendor/gitleaks/gitleaks-rules.json`; this plugin's copy is byte-identical and nothing else in it changed.
+
+## [0.31.7] - 2026-12-05
+
+### Fixed
+
+- `/evals:plugin-eval select` now maps a `SKILL.md` cut that applies only under a flag to the cases whose prompt passes that flag. A cut line counts as flag-conditioned when its paragraph or list item opens with a "With `--flag`, ..." clause, before and after the edit. The skill's other cases move to `affected-no-run:`. When no case passes the flag, `uncovered:` names the skill with its flags, such as `mutation-testing:audit(--exercised,--record-mutants,--replay-mutants)`. Before, any cut in a skill selected every case of that skill, so a cut to the `--exercised` paragraph of `mutation-testing:audit` ran 21 cases where only 2 can reach it.
+
+## [0.31.6] - 2026-12-03
+
+### Fixed
+
+- `/evals:validate` now fails a case whose `case.yaml` or frontmatter holds an unquoted value with a colon followed by whitespace (a space or a tab), which YAML reads as a nested mapping and `claude plugin eval` refuses to load; before, the validator passed it.
+
+- warn on post-merge own-copy searches, named by path
+
 ## [0.31.5] - 2026-12-03
 
 ### Changed

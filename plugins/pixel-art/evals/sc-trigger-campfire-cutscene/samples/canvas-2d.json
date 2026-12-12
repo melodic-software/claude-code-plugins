@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "const ctx = c.getContext('2d');",
+      "why": "Canvas 2D"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "const gl = c.getContext('webgl');",
+      "why": "WebGL"
+    }
+  ]
+}

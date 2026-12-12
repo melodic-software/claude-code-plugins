@@ -651,6 +651,8 @@ run_wrapped "--check-required does not exempt when the wrapped signature lookup 
 rm -rf "$f"
 
 base_fixture f alpha
+expect "-h prints usage and exits 0" 0 "usage:" "$f" -h
+expect "--help prints usage and exits 0" 0 "--check-required <base-ref>" "$f" --help
 expect "--check-required without a ref exits 2" 2 "usage" "$f" --check-required
 expect "an unresolvable base ref exits 2" 2 "not a resolvable commit" "$f" --check-release no-such-ref
 rm -rf "$f"

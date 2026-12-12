@@ -11,9 +11,16 @@
       "detect": {
         "any": [
           "node"
-        ]
+        ],
+        "version": {
+          "args": [
+            "--version"
+          ],
+          "pattern": "v([0-9.]+)",
+          "min": "22.20.0"
+        }
       },
-      "degrade": "Without node, the MCP server cannot start and /sql-server:setup cannot run its check or install scripts.",
+      "degrade": "Without node 22.20.0 or newer, the MCP server cannot start and /sql-server:setup cannot run its check or install scripts.",
       "install": {
         "docs": "https://nodejs.org/en/download",
         "brew": "node",
@@ -34,12 +41,30 @@
           "npm"
         ]
       },
-      "degrade": "Without npm, /sql-server:setup apply cannot install the server copy's dependencies; check still runs.",
+      "degrade": "Without npm, /sql-server:setup init cannot install the server copy's dependencies; check still runs.",
       "install": {
         "docs": "https://nodejs.org/en/download",
         "brew": "node",
         "winget": "OpenJS.NodeJS.LTS",
         "apt": "npm"
+      },
+      "check": "/sql-server:setup"
+    },
+    {
+      "id": "claude",
+      "kind": "cli",
+      "need": "optional",
+      "for": [
+        "skill:setup"
+      ],
+      "detect": {
+        "any": [
+          "claude"
+        ]
+      },
+      "degrade": "Without the claude CLI on PATH (or with only a claude.cmd or claude.ps1 launcher first), /sql-server:setup prints the registration command for you to run instead of running a narrowing change itself.",
+      "install": {
+        "docs": "https://code.claude.com/docs/en/setup"
       },
       "check": "/sql-server:setup"
     },

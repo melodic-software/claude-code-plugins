@@ -873,7 +873,7 @@ SRC_DIR="$SRC_ROOT/plugins/cache/melodic/autonomy/9.9.9/hooks"
 SRC_MARK="$WORK/sourced.txt"
 mkdir -p "$SRC_DIR"
 cp "$HOOK" "$SRC_DIR/"
-for lib in hook-utils.sh lane-notify.sh lane-stop-gate-lib.sh; do
+for lib in hook-git.sh hook-json.sh hook-stdin.sh hook-telemetry.sh hook-output.sh lane-notify.sh lane-stop-gate-lib.sh; do
   printf 'printf "%%s\\n" %s >>"%s"\nexit 0\n' "$lib" "$SRC_MARK" >"$SRC_DIR/$lib"
 done
 src_probe() {

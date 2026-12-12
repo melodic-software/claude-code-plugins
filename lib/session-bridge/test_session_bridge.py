@@ -300,6 +300,27 @@ class TestBuild(unittest.TestCase):
         )
         self.assertIn("records none", sb.stale_build({"pid": 1, "port": 2}, self.app))
 
+    def test_subpackage_modules_contribute_to_source_hash_and_stale_build(self) -> None:
+        pkg = self.app / "session_lib"
+        pkg.mkdir()
+        (pkg / "__init__.py").write_text("", encoding="utf-8")
+        mod = pkg / "core.py"
+        mod.write_text("X = 1\n", encoding="utf-8")
+        tests_dir = self.app / "tests"
+        tests_dir.mkdir()
+        (tests_dir / "__init__.py").write_text("", encoding="utf-8")
+        (tests_dir / "helper.py").write_text("H = 1\n", encoding="utf-8")
+        build = sb.plugin_build(self.app)
+        (tests_dir / "helper.py").write_text("H = 2\n", encoding="utf-8")
+        (pkg / "test_core.py").write_text("T = 1\n", encoding="utf-8")
+        self.assertEqual(sb.plugin_build(self.app), build)
+        mod.write_text("X = 2\n", encoding="utf-8")
+        updated = sb.plugin_build(self.app)
+        self.assertNotEqual(updated["sourceHash"], build["sourceHash"])
+        why = sb.stale_build(dict(build, pid=1), self.app)
+        self.assertIsNotNone(why)
+        self.assertIn("source", str(why))
+
 
 class TestGuards(BridgeCase):
     def test_a_foreign_host_or_origin_is_refused(self):

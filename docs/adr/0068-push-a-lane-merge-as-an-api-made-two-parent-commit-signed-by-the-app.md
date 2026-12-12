@@ -10,7 +10,7 @@ The pr-unblock lane's `resolve-conflicts` activity merges the default branch int
 resolves the conflicts. The result must reach the PR branch as a real merge, so GitHub computes the
 PR against the new base, and it must pass the pipeline's commit rules: every lane commit after the
 gated head is verified, or the report job's `check-signed-commits` fails the activity
-([ADR 0053](0053-run-each-pipeline-activity-as-a-model-job-and-a-scripted-report-job.md),
+([ADR 0148](0148-adopt-composable-ci-workflows-factory-architecture.md) Decision 6, formerly ADR 0053,
 [ADR 0054](0054-keep-commit-signing-on-the-default-branch-rule-and-add-no-all-branch-rule.md)), and
 the PR branch moves only by fast-forward from the gated head. The lane's existing commit tool
 writes single-parent commits, and the App token never holds `workflows`.
@@ -24,14 +24,14 @@ fetched 2026-10-12).
 ## Decision
 
 The runner, not the model, makes the merge commit through the Git Data API
-([pr-run-activity.md, "prepare: merge-base"](../conventions/pr-pipeline/pr-run-activity.md#prepare-merge-base)):
+([pr-run-activity.md, "prepare: merge-base"](https://github.com/melodic-software/claude-code-plugins/blob/e2cc5dacdc81aab3bd786992a91aaab9140bb78b/docs/conventions/pr-pipeline/pr-run-activity.md#prepare-merge-base)):
 
 1. A leaf opts in with `prepare: merge-base`, a closed-enum schema key valid only on a skill leaf
    that can write. The write runner branches on the resolved `prepare` output, never on the
    skill's name. Basis:
    [`pr-pipeline.schema.json:171-186`](../conventions/pr-pipeline/pr-pipeline.schema.json);
-   [`resolve.mjs:203-215`](../../.github/actions/resolve-config/resolve.mjs);
-   [`pr-run-activity-write.yml`](../../.github/workflows/pr-run-activity-write.yml), the steps that
+   `resolve.mjs:203-215`;
+   `pr-run-activity-write.yml`, the steps that
    test the `Resolve the config` step's `prepare` output.
 2. Before any model turn, the base's `prepare.sh` runs `git merge --no-commit --no-ff` of the
    trusted base ([ADR 0069](0069-trust-the-default-branch-tip-for-a-conflicting-pr.md)) into the
@@ -76,14 +76,14 @@ The runner, not the model, makes the merge commit through the Git Data API
   App's missing `workflows` permission (probe run 38148710292, all three push methods). A
   conflicted or model-staged workflow path escalates instead.
 - The merge scripts need git 2.41 or later (`GIT_ATTR_SOURCE`) and fail closed below it. Basis:
-  [`prepare.sh:27-31`](../../.github/scripts/merge-base/prepare.sh).
+  `prepare.sh:27-31` (`.github/scripts/merge-base/prepare.sh`).
 
 ## Addendum (2026-10-23): a script job commits the merge, and the model holds no write token
 
 The rejected alternative "a separate push job with its own mint" is now the decision: the model
 job no longer holds `contents: write` or runs git, and the commit Decision describes is made by
 `apply-conflict-patch`, a `prepare: apply-patch` script job, through
-[`apply-patch.mjs`](../../.github/scripts/apply-patch/apply-patch.mjs) under
+`.github/scripts/apply-patch/apply-patch.mjs` under
 `patch-rules.json`'s `merge-base` row. The commit is still made through the Git Data API with no
 author, committer or signature, parents `[gated head, trusted base]`, the trailer the repeat cap
 counts, and only the blobs `tree-entries.sh` flags uploaded; its tree is still checked against

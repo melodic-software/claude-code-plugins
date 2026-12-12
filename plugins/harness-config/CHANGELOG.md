@@ -5,6 +5,147 @@ All notable changes to the `harness-config` plugin are documented here. Format f
 
 Versions 0.51.8 to 0.51.9 and 0.51.11 to 0.51.14 were reserved by parallel branches and never released.
 
+## [7.4.2] - 2026-12-12
+
+### Added
+
+- Ship the shared ecosystem resolution steps as `reference/ecosystem-resolution.md`, kept in sync with `docs/contracts/ecosystem-resolution/generic-resolution.md`, so the plugin can resolve a repository's linters, formatters, static analyzers, git hooks and CI checks without naming tools ([#20909](https://github.com/melodic-software/claude-code-plugins/issues/20909)).
+
+## [7.4.1] - 2026-12-12
+
+### Changed
+
+- Document the Claude Code 2.1.345 managed settings `permissions.webFetchAllowRulesSkipAsk` (WebFetch allow rules skip a broader ask rule) and `sandbox.allowManagedExcludedCommandsOnly` (only admins can exclude commands from the sandbox) in `skills/audit/reference/required-permissions.md`, so the audit reads a WebFetch ask rule and repository `excludedCommands` entries correctly when they are set.
+
+## [7.4.0] - 2026-12-12
+
+### Changed
+
+- The audit's `destructive-bash-deny` baseline now carries the flag-after-operand (`git push * --force`, `git push * -f`), forced `+refspec` and `git -C <dir>` force-push spellings in both `Bash()` and `PowerShell()` forms, so a project lacking them gets a `missing-pattern` error; every `--force-with-lease` form stays unmatched. A project that carried only the four original force-push rows sees new findings.
+- The `git push` ask finding now adds that a repository running auto-mode or unattended sessions can deny the risky push spellings or leave pushes to the auto-mode classifier instead.
+
+## [7.3.24] - 2026-12-11
+
+### Changed
+
+- Refresh the stale `permissions` page citation and wording in `skills/audit/reference/doc-citations.tsv` and `skills/audit/reference/required-permissions.md` to match the live `"A subprocess that reads or writes files indirectly, like a Python or Node script that opens files itself"` phrasing.
+
+## [7.3.23] - 2026-12-10
+
+### Changed
+
+- Re-derived the `claude-api` subcommands row in `audit-instructions/reference/bundled-claude-api.md` against Claude Code 2.1.335: routing stays on `prompt-audit` only, agent harness code stays out of scope alongside application code, and the `As of` date is refreshed.
+
+## [7.3.22] - 2026-12-10
+
+### Fixed
+
+- On Windows (Git Bash), the audit's `server-command` check now also resolves a stdio MCP server's bare `command` through `.cmd`, `.bat` and `.exe` shims on PATH, so a server launched through a shim such as `dnx` (`dnx.cmd`) is no longer reported `command-missing`. Linux and macOS resolution is unchanged.
+
+- `/harness-config:audit-instructions` with `native_suggestions: off` no longer notes in its report or reply that it left out the `/doctor prompt-audit` offer; the off rule is restated where the chat summary is written.
+
+## [7.3.21] - 2026-12-10
+
+### Fixed
+
+- The `audit-instructions` conflict pre-scan drops a pair of path-scoped rules whose `paths` globs cannot match one file (judged conservatively by literal glob prefix, so `src/**` and `src/api/**/*.ts` still pair). Pairs with a skill side are kept, since an invoked skill stays resident, and every pair with a side that is not always loaded now carries a `conditional` flag.
+
+## [7.3.20] - 2026-12-10
+
+### Fixed
+
+- The `audit-permission-grants` detector lists files with `git ls-files` in a git working tree, so a gitignored nested clone stays skipped when the tree also holds an embedded repository or submodule. Before, that layout stopped `git check-ignore` and the clone's grants were reported. Outside git it walks the tree with `find`, pruning only `.git`.
+- The project's own `.claude/` is always walked with `find`, so a skill cloned or added as a submodule under `.claude/skills/` is still scanned. The coverage block now counts untracked nested repositories and submodules elsewhere in the tree as `nested repositories: N not walked`.
+
+## [7.3.19] - 2026-12-09
+
+### Fixed
+
+- The verification level reader labels its invalid-value fallback as the floor for an invalid or unparsable value, not the default.
+
+## [7.3.18] - 2026-12-08
+
+### Fixed
+
+- The `audit-instructions` description names `claude-api` as a bundled skill, the provenance class the native-references contract requires in a native-surface gate.
+
+## [7.3.17] - 2026-12-08
+
+### Changed
+
+- The audit-instructions criteria catalog no longer carries this repository's own coverage measurements for rows I17, I17-b, I18 and I18-a, so a lane auditing another repository does not read them; they moved to the skill's contributor `AGENTS.md`, and I17-b gained its re-measure trigger.
+
+### Fixed
+
+- `/harness-config:audit-permission-state` no longer reports a deny rule that only `settings.local.json` contributes as enforced, matching `/harness-config:audit`, while upstream issue #8961 stays open.
+
+- `/harness-config:audit` counts the hook-coverage narrowing's preconditions as four, matching the four it lists, and names the coverage manifest's inventory check among those the engine takes.
+
+## [7.3.16] - 2026-12-08
+
+### Changed
+
+- Sync the bundled detector-findings contract reference with its canonical text.
+
+## [7.3.15] - 2026-12-08
+
+### Fixed
+
+- `setup` and `audit` now describe the plugin's tool needs and its read paths as they are: missing curl also stops the docs fetcher, hook coverage is read from the engine's inventory state, and a run with undecided rows is no longer reported as clean.
+- Audit skills now match the enforcement ladder's order, the check-placement and verification-level rules, the convention-home exit codes, the postures lane's interface and the `/doctor prompt-audit` gate; they also drop incident links and a grep instruction that broke the read-only plugin-file rule.
+
+## [7.3.14] - 2026-12-07
+
+### Fixed
+
+- Add fenced-code language identifiers (MD040) and replace emphasis-as-heading lines (MD036) across plugin markdown so standards can re-enable MD025, MD036, and MD040.
+
+## [7.3.13] - 2026-12-05
+
+### Fixed
+
+- `audit-permission-state`'s auto-mode entry diff and `audit-permission-grants` check P1 no longer report an interpreter rule fixed to a script path, such as `Bash(bash tools/repo-grep.sh *)` or `Bash(bash .claude/hooks/*.test.sh *)`, as dropped in auto mode. A Claude Code 2.1.335 auto-mode probe kept these rules. An interpreter followed by a wildcard, a flag (`Bash(bash -c *)`) or a path-free word (`Bash(python foo *)`) is still reported.
+
+## [7.3.12] - 2026-12-05
+
+### Fixed
+
+- `/harness-config:audit-permission-grants` no longer reports an MCP tool-glob allow rule such as `mcp__github__get_*` or `mcp__srv__*` as a malformed P5 rule. The permissions docs accept a tool glob after a literal `mcp__<server>__` prefix. Rules with a globbed server segment (`mcp__*`, `mcp__a*__b`) are still P5.
+
+## [7.3.11] - 2026-12-05
+
+### Fixed
+
+- `audit-automation-gaps`' `inventory.sh` skips git-ignored paths at a git working tree's top level, as `permission-rule-check.sh` does, so a gitignored scratch copy or nested clone no longer adds plugin roots, skills, agents, hook manifests, hook scripts or `.mcp.json` servers to the counts. Files under the project's own `.claude/` are still counted, because Claude Code loads them whether or not git ignores them, and managed-settings drop-ins outside the repository are still read. A note states how many git-ignored paths the walks skipped. When git cannot check a walk, as with an embedded repository or submodule, that walk keeps every path it found and a note says so.
+- `inventory.sh` reads a v2 module-format `hooks/hooks.json`, one with a `modules` list and no `hooks` key, as a manifest with no settings hooks instead of reporting its hooks block as the wrong shape and flooring the `plugin-hooks-json` row. A note counts the manifests that load modules, whose handlers are registered in code this script does not read.
+
+## [7.3.10] - 2026-12-04
+
+### Fixed
+
+- The audit engine's `A/key-deprecated` check fires again. The settings-reference docs page now marks a deprecated key with a `> [!WARNING]` blockquote alert whose text line reads `> Deprecated since vX`. The engine matched only a `Deprecated` line with no `>` marker, so it reported every deprecated key, `includeCoAuthoredBy` among them, as documented. The engine now reads the alert shape, with or without bold on `Deprecated`, and the older `<Warning>` block; a `Deprecated` line in any other alert, such as `> [!NOTE]`, is not read as a deprecation.
+- The audit engine's `D/hook-path` check no longer reports `hook-path-missing` for a hook command that opens with shell variable assignments, such as `p=/path/to/python x=1; ...`. It path-checks the program after the assignments, so `NODE_ENV=prod /missing.sh` is still an error, and gives a command with no program after them a `shell-assignment` skip row. A value that mixes `"` and `'`, or holds `$(...)` or backticks, stays one word, quotes inside a quoted substitution such as `ROOT="$(git -C "$CLAUDE_PROJECT_DIR" rev-parse --show-toplevel)"` no longer end the outer quote, and a `~/` program resolves under `$HOME`. A command that ends inside an open quote, `$(` or backtick gets an `unparsed-command` skip row instead of no row.
+- The `D/hook-path` check reads an exec-form hook's `command` (one with `args`) as one whole path, so a path that contains a space, such as `C:/Program Files/...`, is no longer cut at the space.
+- The `E/marketplace-known` check no longer reports `unknown-marketplace` for Claude Code's built-in mods (`cc-plugin-*@builtin`).
+
+## [7.3.9] - 2026-12-03
+
+### Changed
+
+- `audit-pass`, `audit-permission-grants`, `audit-permission-state` and `audit-prompting-postures` state a search scope for the run and every subagent brief: search plugin sources with Grep or Glob rooted at the installed version directory of the plugin in question, never the whole plugin cache; search transcripts with Grep rooted at one session directory; and bound any shell walk with `timeout` below the Bash tool's own. Each points at #20533 for the report behind the rule. Unscoped recursive searches from audit subagents had left grep processes with no parent on a Windows host.
+
+## [7.3.8] - 2026-12-03
+
+### Changed
+
+- `/harness-config:audit-instructions`' conflict criteria no longer name actionlint's removed `actionlint-check.sh` hook script; the example now points at the plugin's git `pre-commit` lint entry ([#20550](https://github.com/melodic-software/claude-code-plugins/issues/20550)).
+
+## [7.3.7] - 2026-12-03
+
+### Changed
+
+- audit-permission-state's Boundary section adds lines naming the built-in `/status` command: the skill never runs it, and its `inert` record stays the evidence-backed answer to why a permission setting was ignored. Its records file holds the decision and pointers.
+
 ## [7.3.6] - 2026-12-03
 
 ### Changed

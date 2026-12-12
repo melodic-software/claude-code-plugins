@@ -3,6 +3,36 @@
 All notable changes to the `pixel-art` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.7.42] - 2026-12-08
+
+### Fixed
+
+- The tileset, ui and vfx review loops now mark each done criterion in the brief and stop by the brief's rule, so they no longer stop on 'reads at 1x' while a criterion still fails.
+
+## [0.7.41] - 2026-12-07
+
+### Fixed
+
+- Add fenced-code language identifiers (MD040) and replace emphasis-as-heading lines (MD036) across plugin markdown so standards can re-enable MD025, MD036, and MD040.
+
+## [0.7.40] - 2026-12-05
+
+### Changed
+
+- `/pixel-art:sprite` and `/pixel-art:scene` open the gallery page through the shared `lib/open-file.mjs` helper and report the path it prints, instead of only handing back a `wslpath -w` path under WSL. Unattended runs only report the path.
+
+## [0.7.39] - 2026-12-04
+
+### Changed
+
+- The animate, scene, sprite, tileset, ui and vfx `evals.json` files are retired into the `evals/` case suite ([#8635](https://github.com/melodic-software/claude-code-plugins/issues/8635)). Forty-one new cases cover:
+  - natural-language triggers for every skill, with the engine layout each picks (RPG Maker MZ walker, face, A2, window skin, icon set and animation cells; Godot slice; PICO-8 grid);
+  - review discipline: motion judged from `preview.png` in each of 8 directions, `capture.py` or a stated "visually unreviewed", and no looks-correct claim without a browser;
+  - briefs: one defaults line, `brief.md` before the first render (also within one Bash call), an existing brief read and extended instead of re-asked, and done criteria marked each round;
+  - seventeen near misses that route to a sibling skill or stay outside the plugin.
+
+  `vf-effekseer-redirect` gains `says-out-of-scope` for legacy vfx 2. A shared `evals/fixtures/watchman.sh` scaffolds the reused sprite spec and its brief.
+
 ## [0.7.38] - 2026-11-30
 
 ### Fixed

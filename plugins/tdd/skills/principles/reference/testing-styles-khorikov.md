@@ -192,7 +192,7 @@ This cost is justified when the domain model's complexity warrants it. For simpl
 
 ## Decision Framework
 
-```
+```text
 Can the SUT be written as a mathematical function?
   ├── Yes → OUTPUT-BASED testing (always prefer this)
   │         Functional core + mutable shell pattern

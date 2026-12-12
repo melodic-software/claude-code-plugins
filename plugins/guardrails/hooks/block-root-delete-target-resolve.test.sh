@@ -280,8 +280,8 @@ else
     if rdt_win_to got "$p"; then no "win declines: $p" "answered [$got]"; else ok "win declines: $p"; fi
   done
   # The temp roots without their drive spellings resolve to the same set.
-  # shellcheck source=hook-utils.sh
-  source "$HOOK_DIR/hook-utils.sh"
+  # shellcheck source=hook-path.sh
+  source "$HOOK_DIR/hook-path.sh"
   hook::_temp_root_candidates
   full=("${_HOOK_TEMP_CANDS[@]}")
   hook::_temp_root_candidates --no-drive

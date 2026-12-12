@@ -25,7 +25,7 @@ default checked state, and override text; changing a sweep means editing the cat
 No argument: run `${CLAUDE_SKILL_DIR}/scripts/state.sh` (below). Exit 10 or 11 means `plan`; exit 0
 means `next`. Say which you chose.
 
-Read the matching procedure file before acting. Each action runs in a fresh session: `next` and
+Read the matching procedure file before acting; its `<skill-dir>` is `${CLAUDE_SKILL_DIR}`. Each action runs in a fresh session: `next` and
 `review` rebuild all state from the PR body and the branch, never from the conversation.
 
 Sweeps run in worktree-isolated sessions. In procedures, call scripts by path (`S/state.sh`, not
@@ -34,15 +34,12 @@ File issue bodies from a path, not from stdin.
 
 **Record.** Claim: a worktree-isolated session refused `bash <script>`, a chained
 `git fetch ... && git merge --ff-only ...`, and `gh issue create --body-file -` fed from a
-heredoc whose text mentioned git; direct script paths, one git command per call, and a body file
-were accepted. Basis: observed during the melodic-software/.github sweep (PR
-melodic-software/.github#153), recorded in
-[#4537](https://github.com/melodic-software/claude-code-plugins/issues/4537). Release notes have
-since changed which Bash forms isolation refuses, but neither the section below nor the release
-notes read through Claude Code 2.1.296 name these three forms, so all three stay unverified and
-the conservative procedure stays. Not re-probed in a live isolated session. The procedure files
-point here for these three forms; `/source-control:worktree` (if enabled) owns the general accepted shapes,
-under "Accepted command shapes for body-time and subagent Bash".
+heredoc whose text mentioned git, and accepted direct script paths, one git command per call, and
+a body file. Probe: [#4537](https://github.com/melodic-software/claude-code-plugins/issues/4537).
+No docs section or release note through Claude Code 2.1.296 names these forms, so the procedure
+keeps them. The procedure files point here for these three forms;
+`/source-control:worktree` (if enabled) owns the general accepted shapes, under "Accepted
+command shapes for body-time and subagent Bash".
 
 - **Pointer**: when deciding which Bash forms an isolated session accepts, fetch
   <https://code.claude.com/docs/en/worktrees#how-claude-code-enforces-isolation> live.
@@ -68,6 +65,7 @@ error everywhere; codes 10 and up carry the meanings below; any other non-zero c
 | `guard.sh <base-sha> <pr-snapshot-file>` | Checks a step stayed on the branch and opened no PR | 10 stop (prints `branch-changed`, `base-not-ancestor`, `new-pr` lines); 11 prints `squash git reset --soft <base-sha>` |
 
 The page template is `${CLAUDE_PLUGIN_ROOT}/reference/repo-sweep-plan-page.html`.
+`<plugin-root>` in the reference files is `${CLAUDE_PLUGIN_ROOT}`.
 
 `<plugin-repo>` in the reference files is the `owner/repo` this plugin ships from: the path of the
 GitHub URL in the `repository` field of `${CLAUDE_PLUGIN_ROOT}/.claude-plugin/plugin.json`
@@ -132,8 +130,8 @@ One `Playbook-Step` per skill the step ran.
 
 ## Repo order
 
-Alphabetical from `.github`, the chezmoi dotfiles source last. `plan` states this; nothing
-tracks which repo is next.
+The order across repositories is the operator's; `plan` does not choose it, and nothing tracks
+which repository is next.
 
 ## Boundary, the built-in `SendUserFile` tool
 
@@ -188,5 +186,6 @@ After the last step, to update the branch from its base, verify, and mark the sw
   that switches branch or opens a PR stops the step (exit 10); run `review` to file it.
 - `review` never reuses the session that ran the step: dispatch a separate reviewer with procedure
   files and artifacts only, then merge its list with what the user reports.
-- Dotfiles sweeps run in a chezmoi source worktree and apply each changed target right after the
-  step commit; see [reference/next.md](reference/next.md).
+- Dotfiles sweeps run in a worktree of the dotfile manager's source, and right after each step
+  commit apply each changed or added target and remove the targets of deleted sources; see
+  [reference/next.md](reference/next.md).

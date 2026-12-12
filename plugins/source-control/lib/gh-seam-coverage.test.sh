@@ -53,6 +53,6 @@ printf '#!/usr/bin/env bash\n# GENERATED from lib/x.sh by scripts/sync-shared-co
 assert_eq "the detector names only the scripts that call gh without the seam" "$expected" "$(bare_gh_scripts_skipping_shared_lib_copies "$TEST_TMPDIR/plant")"
 
 out=$(bare_gh_scripts_skipping_shared_lib_copies "$PLUGIN_DIR")
-assert_eq "every source-control script that calls gh sources lib/gh.sh, so SOURCE_CONTROL_GH routes it (source lib/gh.sh in each one named)" "" "$out"
+assert_eq "every source-control script that calls gh sources lib/gh.sh, so lib/gh-reads.sh guards it (source lib/gh.sh in each one named)" "" "$out"
 
 [[ $FAILED -eq 0 ]] || exit 1

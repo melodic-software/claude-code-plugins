@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/guardrails/hooks/merge-guard-fixtures.sh plugins/guardrails/hooks/guardrails-test-helpers.sh lib/merge-hold-labels.json lib/merge-guard-option.mjs lib/plugin-options.mjs plugins/guardrails/hooks/merge-guard.sh plugins/guardrails/.claude-plugin/plugin.json plugins/source-control/skills/pull-request/scripts/merge-readiness.sh plugins/guardrails/hooks/fixtures/check-runs-ci-status.json plugins/guardrails/hooks/fixtures/reviews-page1.json plugins/guardrails/hooks/fixtures/reviews-page2.json plugins/guardrails/hooks/fixtures/pr-verify-index-sha-artifacts.json plugins/guardrails/hooks/fixtures/pr-verify-fail-run-artifacts.json plugins/guardrails/hooks/fixtures/pr-verify-fail-run.json .github/scripts/pr-verify/write-verdict.mjs plugins/guardrails/hooks/fixtures/pr-require-checks-runs.json plugins/guardrails/hooks/fixtures/pr-require-checks-jobs.json .github/scripts/pr-merge/merge-holds.mjs .github/scripts/pr-verify/fixtures/status-api.json plugins/guardrails/hooks/fixtures/annotations-ci-status-held.json
+# test-scope: plugins/guardrails/hooks/merge-guard-fixtures.sh plugins/guardrails/hooks/guardrails-test-helpers.sh lib/merge-hold-labels.json lib/merge-guard-option.mjs lib/plugin-options.mjs plugins/guardrails/hooks/merge-guard.sh plugins/guardrails/.claude-plugin/plugin.json plugins/source-control/skills/pull-request/scripts/merge-readiness.sh plugins/guardrails/hooks/fixtures/check-runs-ci-status.json plugins/guardrails/hooks/fixtures/reviews-page1.json plugins/guardrails/hooks/fixtures/reviews-page2.json plugins/guardrails/hooks/fixtures/pr-verify-index-sha-artifacts.json plugins/guardrails/hooks/fixtures/pr-verify-fail-run-artifacts.json plugins/guardrails/hooks/fixtures/pr-verify-fail-run.json plugins/guardrails/hooks/fixtures/pr-require-checks-runs.json plugins/guardrails/hooks/fixtures/pr-require-checks-jobs.json .github/scripts/pr-merge/merge-holds.mjs .github/scripts/pr-merge/fixtures/status-api.json plugins/guardrails/hooks/fixtures/annotations-ci-status-held.json plugins/guardrails/hooks/fixtures/pull-open.json
 
 # shellcheck disable=SC2016
 set -uo pipefail
@@ -93,7 +93,8 @@ SKILL_COPY="$CFG/plugins/cache/m/source-control/1.0.0/skills/pull-request/script
 mkdir -p "$SKILL_COPY"
 SC_SCRIPTS="$LIB_DIR/../plugins/source-control/skills/pull-request/scripts"
 cp "$SC_SCRIPTS/merge-readiness.sh" "$SC_SCRIPTS/merge-guard-option.mjs" "$SC_SCRIPTS/plugin-options.mjs" \
-  "$SC_SCRIPTS/merge-hold-labels.json" "$SC_SCRIPTS/yaml-subset.awk" "$SKILL_COPY/"
+  "$SC_SCRIPTS/merge-hold-labels.json" "$SC_SCRIPTS/yaml-subset.awk" "$SC_SCRIPTS/check-rollup.jq" "$SC_SCRIPTS/merge-readiness-checks.jq" \
+  "$SC_SCRIPTS/gh.sh" "$SC_SCRIPTS/gh-reads.sh" "$SKILL_COPY/"
 guardrails_setting() {
   jq -n --arg v "$1" '{pluginConfigs: {"guardrails@m": {options: {merge_guard_ignored_checks: $v}}}}' >"$CFG/settings.json"
 }
@@ -126,6 +127,53 @@ guardrails_setting "github-actions:Merge, ci:flaky-lint"
 OUT=$(env TMPDIR="$TEST_TMPDIR/no-such-tmp" PATH="$BIN:$PATH" FAKE_GH_DIR="$FIX" bash "$SKILL_COPY/merge-readiness.sh" acme/widgets 42 2>&1)
 RC=$?
 assert_exit "unusable TMPDIR still reads custom guardrails setting -> READY" 0 "$RC"
+scoped_pr() {
+  scenario none none green green
+  jq --arg repo "$1" --arg base "$2" \
+    '.head.repo.full_name = $repo | .base.ref = $base | .base.repo.full_name = $repo' \
+    "$HOOK_DIR/fixtures/pull-open.json" >"$FIX/pr.json"
+  jq --arg n "${3:-flaky-lint}" \
+    '.check_runs[0].name = $n | .check_runs[0].app.slug = "ci" | .check_runs[0].conclusion = "failure"' \
+    "$HOOK_DIR/fixtures/check-runs-ci-status.json" >"$FIX/checks.json"
+}
+guardrails_setting "github-actions:Merge, ci:flaky-lint@acme/widgets:integration"
+scoped_pr acme/widgets integration
+skill_check
+assert_exit "a scoped entry names the failure and this base -> the skill reads READY" 0 "$RC"
+guard_check "a scoped entry names the failure and this base -> the guard lets the merge run" 0
+scoped_pr acme/widgets main
+skill_check
+assert_exit "a scoped entry for another base -> the skill holds" 1 "$RC"
+assert_contains "a scoped entry for another base -> the failure is named" "$OUT" "Failing checks: flaky-lint"
+guard_check "a scoped entry for another base -> the guard refuses" 2
+scoped_pr acme/gadgets integration
+skill_check
+assert_exit "a scoped entry for another repository, same base name -> the skill holds" 1 "$RC"
+guard_check "a scoped entry for another repository, same base name -> the guard refuses" 2
+guardrails_setting "ci:flaky-lint@Acme/Widgets:integration"
+scoped_pr acme/widgets integration
+skill_check
+assert_exit "a scoped entry's repository compares without case, as GitHub's does -> READY" 0 "$RC"
+guardrails_setting "ci:flaky-lint@acme/widgets:Integration"
+skill_check
+assert_exit "a scoped entry's base branch compares with case, as git's does -> held" 1 "$RC"
+guardrails_setting "ci:flaky-lint@acme/widgets:release/v2@rc"
+scoped_pr acme/widgets release/v2@rc
+skill_check
+assert_exit "a scoped entry whose base holds a slash and an @ -> READY" 0 "$RC"
+guardrails_setting "ci:other@acme/widgets:integration"
+scoped_pr acme/widgets integration
+skill_check
+assert_exit "a scoped entry for another check on this base -> held" 1 "$RC"
+guardrails_setting "ci:test (node@20)"
+scoped_pr acme/widgets integration "test (node@20)"
+skill_check
+assert_exit "an unscoped entry whose check name holds an @ -> still ignored everywhere" 0 "$RC"
+guardrails_setting "ci:flaky-lint@acme/widgets:integration"
+scoped_pr acme/widgets integration "flaky-lint@acme/widgets:integration"
+skill_check
+assert_exit "an entry is still matched whole, as an unscoped one is today" 0 "$RC"
+guardrails_setting "github-actions:Merge, ci:flaky-lint"
 assert_eq "the built-in default is the guardrails option's declared default" \
   "$(jq -r '.userConfig.merge_guard_ignored_checks.default' "$LIB_DIR/../plugins/guardrails/.claude-plugin/plugin.json")" \
   "$(grep -o 'MERGE_GUARD_IGNORED_CHECKS-[^}]*' "$LIB_DIR/merge-readiness.sh" | cut -d- -f2-)"
@@ -217,7 +265,7 @@ check acme/widgets 42
 assert_eq "CI Status failing only on its pr-verify hold for this head, inside the wait -> BLOCKED no-verify-pass" "BLOCKED no-verify-pass" "$(head -n 1 <<<"$OUT")"
 pv_status() {
   jq --arg s "$1" '.combined_status | .state = $s | .statuses += [.statuses[0] + {context: "pr-verify", state: $s}] | .total_count += 1' \
-    "$LIB_DIR/../.github/scripts/pr-verify/fixtures/status-api.json" >"$FIX/status.json"
+    "$LIB_DIR/../.github/scripts/pr-merge/fixtures/status-api.json" >"$FIX/status.json"
 }
 for state in $(merge_holds VERIFY_STATES); do
   pv_held 2099-01-01T00:00:00Z "$(merge_holds verifyNotPassedLine 42 abc123 "$state")"
@@ -298,10 +346,10 @@ OTHER_PR_FAIL="${REAL_FAIL/pr-verify-$REAL_PR-/pr-verify-7-}"
 OTHER_HEAD_FAIL="${REAL_FAIL/$REAL_SHA/$OTHER_SHA}"
 assert_eq "the captured head is a full SHA" 40 "${#REAL_SHA}"
 assert_eq "the captured FAIL is #19599's" 19599 "$REAL_PR"
-assert_eq "every verdict name the scenarios use passes write-verdict.mjs NAME" ok "$(node --input-type=module -e '
-  const { isVerdictName } = await import(process.argv[2]);
-  console.log(process.argv.slice(3).every(isVerdictName) ? "ok" : "refused");' \
-  names "$LIB_DIR/../.github/scripts/pr-verify/write-verdict.mjs" "$REAL_FAIL" "$REAL_PASS" "$OTHER_PR_FAIL" "$OTHER_HEAD_FAIL")"
+assert_eq "every verdict name the scenarios use matches the verdict grammar" ok "$(node --input-type=module -e '
+  const NAME = /^pr-verify-[1-9][0-9]{0,9}-[0-9a-f]{40}-(?:pass|pass-notes|fail(?:-i[1-9][0-9]{0,9}(?:\.[1-9][0-9]{0,9}){0,9})?)(?:-[0-9a-f]{16})?$/;
+  console.log(process.argv.slice(2).every((n) => n.length <= 194 && NAME.test(n)) ? "ok" : "refused");' \
+  names "$REAL_FAIL" "$REAL_PASS" "$OTHER_PR_FAIL" "$OTHER_HEAD_FAIL")"
 shifted() { jq -rn --arg t "$FAIL_AT" --argjson s "$1" '$t | fromdateiso8601 + $s | todate'; }
 pv_real() {
   pv_judged "$1"
@@ -486,7 +534,8 @@ assert_eq "a checks run's jobs that do not read -> the FAIL counts" "BLOCKED ver
 
 PAGED="$TEST_TMPDIR/per-page-4"
 mkdir -p "$PAGED"
-cp "$SC_SCRIPTS/merge-guard-option.mjs" "$SC_SCRIPTS/plugin-options.mjs" "$SC_SCRIPTS/merge-hold-labels.json" "$SC_SCRIPTS/yaml-subset.awk" "$PAGED/"
+cp "$SC_SCRIPTS/merge-guard-option.mjs" "$SC_SCRIPTS/plugin-options.mjs" "$SC_SCRIPTS/merge-hold-labels.json" "$SC_SCRIPTS/yaml-subset.awk" \
+  "$SC_SCRIPTS/check-rollup.jq" "$SC_SCRIPTS/merge-readiness-checks.jq" "$SC_SCRIPTS/gh.sh" "$SC_SCRIPTS/gh-reads.sh" "$PAGED/"
 sed 's/^MG_PER_PAGE=100$/MG_PER_PAGE=4/' "$CLI" >"$PAGED/merge-readiness.sh"
 assert_eq "the 4-per-page copy rewrote the page size" 1 "$(grep -c '^MG_PER_PAGE=4$' "$PAGED/merge-readiness.sh")"
 CLI_REAL="$CLI"
@@ -518,6 +567,27 @@ assert_exit "under an existing EXIT trap -> the exit status is kept" 3 "$BG_RC"
 assert_contains "under an existing EXIT trap -> that trap still runs, with the exit status" "$BG_OUT" "prior trap: 3"
 assert_eq "background reads -> their directory is removed at exit" "gone" "$([[ -n "$BG_DIR" && ! -e "$BG_DIR" ]] && echo gone || echo "left: $BG_DIR")"
 assert_eq "an unjoined background read -> killed at exit" "gone" "$(kill -0 "$BG_PID" 2>/dev/null && echo running || echo gone)"
+
+SEAM_STATE="$TEST_TMPDIR/seam-state"
+REC="$TEST_TMPDIR/rec"
+mkdir -p "$REC"
+printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" >>"%s/args"\nexec "%s/gh" "$@"\n' "$REC" "$BIN" >"$REC/gh"
+chmod +x "$REC/gh"
+ENVS=(RUNNER_TEMP= XDG_STATE_HOME="$SEAM_STATE" PATH="$REC:$BIN:$PATH")
+scenario none none green green
+check acme/widgets 42
+assert_exit "outside CI -> the reads still give READY" 0 "$RC"
+assert_contains "outside CI -> each read goes through gh-reads, which adds -i" "$(cat "$REC/args")" "api -i repos/acme/widgets/pulls/42"
+assert_contains "outside CI -> the call log names merge-readiness" "$(cut -f2 "$SEAM_STATE/source-control/gh-calls.v1.log")" merge-readiness
+
+for p in core graphql search code_search; do printf '%s test\n' "$(($(date -u +%s) + 600))" >"$SEAM_STATE/source-control/cooldown-$p"; done
+: >"$REC/args"
+scenario none none green green
+check acme/widgets 42
+assert_exit "a live cool-down -> UNCHECKED, never READY" 3 "$RC"
+assert_contains "a live cool-down -> reads as a rate limit to retry later" "$OUT" "GitHub rate limit, retry after the cool-down"
+assert_eq "a live cool-down -> gh is not called" "" "$(cat "$REC/args")"
+ENVS=()
 
 echo
 # shellcheck disable=SC2154  # PASS and FAIL are the guardrails test helpers' counters

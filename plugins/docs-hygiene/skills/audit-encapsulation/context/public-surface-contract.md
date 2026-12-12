@@ -55,7 +55,6 @@ repo lists each in an allowlist of `path<TAB>reason` rows the detector reads
 (`docs/conventions/audit-encapsulation-allowlist.tsv` by default, `--allowlist <file>` otherwise);
 a real cite is fixed, never listed.
 
-This repository layers exactly that convention; `docs/plugin-philosophy.md` states it and bounds it.
 A repo that has not declared such a convention gets the unrelaxed contract above.
 
 A skill may expose a `scripts/<name>.sh` entry as a declared public facade (delegating to a private backend directory) that hooks/CI invoke directly, instead of vendoring a copy of the logic. A meta-tooling consumer that only reads a skill-internal path as data, such as a version-drift gate reading a pinned-version file or a path-scoped trigger naming the file it watches, cites that path under the KIND-2 forced-cite exemption (see the filter taxonomy in SKILL.md). Logic invocation goes through the facade; data/path reference is KIND-2.
@@ -70,7 +69,7 @@ External citations into skill internals fragment the contract: when skill author
 
 | Violation shape | Fix |
 |-----------------|-----|
-| Cite to any path inside `.claude/skills/<X>/` from a rule / agent / doc / prose | Replace with `/skill-name <action>` natural-language invocation. The skill body chooses which internal file / script / schema to use. Add the action if missing |
+| Cite to any path inside `.claude/skills/<X>/` from a rule / agent / doc / prose, other than the carve-outs above and a bare `<X>/SKILL.md` from outside `plugins/` or inside the same plugin (legal, discouraged) | Replace with `/skill-name <action>` natural-language invocation. The skill body chooses which internal file / script / schema to use. Add the action if missing |
 | Cite to `.claude/skills/<X>/SKILL.md#some-heading` from outside | Heading anchors are body structure (private). Replace with `/skill-name <action>` invocation |
 | Cite to `<skill>/<file>.schema.json` from outside | Replace with `/skill-name <action>` (the action validates internally). Schema location is implementation detail |
 | Cite to `<skill>/<subdir>/<topic>.md` where the content is genuinely cross-cutting shared vocabulary or constraint | **Path A, promote.** Move the content to a shared rule or convention doc outside the skill (e.g. `.claude/rules/<topic>.md`); consumers cite the new location |

@@ -89,10 +89,10 @@ Pagination and the completeness assertion are required: see [Reading GitHub list
 For every check run with `bucket == "fail"`, listed from the PR's checks ([GitHub](../../../reference/providers/github/pull-request/readiness.md#gate-2-list-failing-checks)):
 
 - [ ] Each failure has been **investigated**: logs read via the monitor §3.1 tiered fetch chain (bundled `fetch-annotations.sh` → `fetch-failed-logs.sh` full untruncated ZIP; the CLI's failed-log view only as a last-resort eyeball, since it truncates at the CLI display layer; [GitHub](../../../reference/providers/github/pull-request/readiness.md#gate-2-list-failing-checks))
-- [ ] Each failure is **dispositioned**: fixed and re-run until it passes, or, when the check gates nothing for this repository, named in the guardrails `merge_guard_ignored_checks` setting by the person who owns that setting. No failure is judged informational here: the readiness script blocks every failed check the setting does not name, and so does the merge guard
+- [ ] Each failure is **dispositioned**: fixed and re-run until it passes, or, when the check gates nothing for this repository, named in the guardrails `merge_guard_ignored_checks` setting by the person who owns that setting. No failure is judged informational here: the readiness script and the merge guard block every failed check the setting does not name, except one their workflow-file exemption passes ([monitor.md](monitor.md) §3.1, `Workflow validation failed`)
 - [ ] A check that setting names is listed in the monitoring report with its exact error message
 - [ ] A review lane that failed on a usage or rate limit is ABSENT: it reviewed nothing, so Gate 5's lane-substitution item applies to it
-- [ ] **No undispositioned failures**: every `FAILURE` state must be fixed or named in the setting
+- [ ] **No undispositioned failures**: every `FAILURE` state must be fixed, named in the setting, or passed by that exemption
 
 ### Gate 3: Security scans evaluated
 
@@ -119,7 +119,7 @@ Read all three comment surfaces, paginated, printing each item's author and the 
 
 ### Gate 5: Cooldown period
 
-- [ ] **Minimum 2 minutes** have elapsed since last check-run completion or comment arrival
+- [ ] **Minimum 2 minutes** have elapsed since last check-run completion or comment arrival, read as `seconds_since` from GitHub's timestamps ([GitHub](../../../reference/providers/github/pull-request/readiness.md#gate-5-seconds-since-the-last-activity)), never estimated
 - [ ] Prevents race condition where an actor hasn't posted yet but will shortly
 - [ ] If a new comment or check result arrives during cooldown, **restart cooldown**
 - [ ] **Per-reviewer wait:** take the reviewer logins discovery produced, the `[bot]` authors across the three comment surfaces and the reviewers on the reviews endpoint, and look each one up in [reviewer-shapes.md](reviewer-shapes.md). A login with a recorded shape is waited for on that record's terms, which distinguish a round that finished with findings, a round that finished with none, and a round that never started. A login with no record, or whose signal that file records as not observed, gets the cooldown above and nothing further: never hold the gate open for a signal no record says arrives, and never treat a check-run `pass` as "no comments coming" unless that reviewer's record says its check run is posted after its comments
@@ -181,13 +181,13 @@ If any gate fails, present which gates failed and what action is needed, leading
 
 ## `full` mode behavior
 
-In `full` mode, readiness gates are not relaxed: the only difference is that monitor → merge is automatic **when all gates pass**. If any gate fails, `full` mode pauses and reports; it never skips gates.
+In `full` mode, readiness gates are not relaxed: the only difference is that monitor moves on to Phase 4 **when all gates pass**, where [merge.md](merge.md) 4.1 step 5 still asks before merging outside §4.2.1. If any gate fails, `full` mode pauses and reports; it never skips gates.
 
 ## Recap
 
 The five failures the gates above exist to prevent:
 
-1. **Merging with FAILURE check runs.** Never suggest merge while any check shows FAILURE that has not passed on a re-run or been named in `merge_guard_ignored_checks` (Gate 2)
+1. **Merging with FAILURE check runs.** Never suggest merge while any check shows FAILURE that has not passed on a re-run, been named in `merge_guard_ignored_checks`, or been passed by the workflow-file exemption (Gate 2)
 2. **Ignoring security scan results.** A security actor's check run and comment are both evaluated before merge (Gate 3)
 3. **Not waiting for comment-only actors.** A review bot can post minutes after PR creation; the cooldown gives it time (Gate 5)
 4. **Treating "no comments" as "ready".** An empty comment list may mean reviewers have not posted yet (Gate 5)

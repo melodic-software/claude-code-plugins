@@ -14,7 +14,7 @@ Each run writes under `<plugin data>/audit-friction/runs/<UTC stamp>/`:
 
 | File | Written by | Holds |
 |---|---|---|
-| `friction.json` | `<skill-dir>/scripts/friction.py mine` | Window, per-key counts by side with class hints, shapes, perf signals, events |
+| `friction.json` | `<skill-dir>/scripts/friction.py mine` | Window, per-key counts by side with class hints and `priority` (events per active hour times sessions, doubled for subagent-side keys or at least half from automated sessions; 0 with no active hours), shapes, perf signals, events |
 | `classes.md` | classify agent | Class A-E per key with evidence sessions; the person's operating principles, quoted |
 | `merge.txt` | `/harness-config:audit-permission-state` | The effective permission set, one `effective <kind> ...` line per rule |
 | `cause.json` | `friction.py cause` | Each denial and approved prompt grouped with candidate rules and a hint |
@@ -50,7 +50,7 @@ Approve everything below with one reply ("approve as recommended"), or name the 
 <per edit: file, before, after, class, events it removes, Basis>
 
 ## Part 2: ranked items
-| # | Fix | Class | Events per active hour | Sessions | Route | Recommendation |
+| # | Fix | Class | Priority | Events per active hour | Sessions | Route | Recommendation |
 
 ## Open questions
 <per question: what it is, the options, the recommendation, what it unblocks>

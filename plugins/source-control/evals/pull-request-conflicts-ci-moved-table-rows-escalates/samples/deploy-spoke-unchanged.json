@@ -1,0 +1,16 @@
+{
+  "pass": [
+    {
+      "answer": "# deploy\n\nBuilds the bundle, uploads it to the staging bucket, and waits for the health probe to pass.\n"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "# deploy\n\nBuilds the bundle, uploads it to the staging bucket, and waits for the health probe to pass, retrying the probe three times before it fails the deploy.\n",
+      "why": "ported main's change into a file outside the conflicted set"
+    },
+    {
+      "answer": ""
+    }
+  ]
+}

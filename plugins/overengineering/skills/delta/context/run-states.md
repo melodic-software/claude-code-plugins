@@ -103,7 +103,7 @@ the span. Rely on the guarantee rather than looking for the run, and never repor
 availability move as uncertain on the grounds that one might have.
 
 The converse case is real too. A layer walked **this** run but absent from the **baseline** run's
-`scope` carries baseline rows that are themselves stale carry-forwards. A verdict move there is
-genuine, but its "since" is the older run's stamped date, not the baseline artifact's `date`. Take
-the per-finding stamp merge rule 4 wrote where one exists, and the baseline's `date` otherwise, so
-the report's span is honest per finding rather than per run.
+`scope` (the baseline's `source-scope` says which) carries baseline rows that are themselves stale
+carry-forwards. A verdict move there is genuine, but it began before the baseline's `source-date`,
+and the baseline keeps spine lines only, never merge rule 4's per-finding stamp. Report such a move
+as dating from before `source-date`, naming the layer as absent from `source-scope`.

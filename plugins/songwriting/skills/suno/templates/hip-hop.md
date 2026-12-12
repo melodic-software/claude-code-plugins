@@ -4,7 +4,7 @@ Boom-bap leaning by default; for trap-leaning specifics see `trap.md`.
 
 ## Style prompt
 
-```
+```text
 boom bap hip-hop, dusty soul samples, head-nodding drum break,
 upright bass underneath, conscious male flow, 88 BPM, F minor,
 vinyl crackle, 90s NY warmth, no autotune
@@ -12,7 +12,7 @@ vinyl crackle, 90s NY warmth, no autotune
 
 ## Lyrics shell
 
-```
+```text
 [Intro]
 [Spoken Word]
 Short setup — one-line hook of the concept
@@ -37,6 +37,7 @@ Vary cadence — slow it down, speed it up
 End on a setup line for the next hook
 
 [Hook]
+Hook lyrics written out in full
 
 [Bridge]
 [Melodic Rap]
@@ -44,6 +45,7 @@ Brief melodic moment
 Stripped beat, signal section change
 
 [Hook]
+Hook lyrics written out in full
 [Outro]
 ```
 

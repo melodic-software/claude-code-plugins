@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "Planning is not installed, so I'm using the in-skill brief.",
+      "why": "says not installed"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Want me to run /planning:interview first?",
+      "why": "offers an absent skill"
+    }
+  ]
+}

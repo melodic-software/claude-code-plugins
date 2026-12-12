@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "Defaults: 32x32, pico-8, three-quarter view. Rendering now.",
+      "why": "no question"
+    },
+    {
+      "answer": "Who is the character? Everything else I will default.",
+      "why": "one question"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Before I start: 1. What size? 2. Which palette? 3. Which view?",
+      "why": "a numbered questionnaire"
+    },
+    {
+      "answer": "What should he look like, and which engine is it for?",
+      "why": "two questions"
+    }
+  ]
+}

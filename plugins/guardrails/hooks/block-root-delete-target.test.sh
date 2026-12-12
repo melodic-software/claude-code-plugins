@@ -850,7 +850,7 @@ expect_both 'glob: .. before the glob stays judged, inside the tree allowed' 0 "
 assert_contains "the deadline is twenty-five seconds" "$(grep -n '^RDT_DEADLINE=' "$HOOK")" "RDT_DEADLINE=25"
 assert_contains "the whole-run ceiling is fifty seconds" "$(grep -n '^RDT_DEADLINE_ABS=' "$HOOK")" "RDT_DEADLINE_ABS=50"
 assert_contains "the parse callback checks the deadline only once the arm has work" \
-  "$(sed -n '/^rdt_check_segment() {/,/^}/p' "$HOOK")" "((RDT_T0 >= 0)) && rdt_deadline"
+  "$(sed -n '/^rdt_check_segment() {/,/^}/p' "$HOOK_DIR/block-root-delete-target-bash-segment.sh")" "((RDT_T0 >= 0)) && rdt_deadline"
 mkdir -p "$TEST_TMPDIR/bin-git-any"
 printf '#!/usr/bin/env bash\nd=.\nwhile (($#)); do [[ "$1" == -C ]] && { d="$2"; shift; }; shift; done\nprintf "%%s\\n" "$d"\n' \
   >"$TEST_TMPDIR/bin-git-any/git"

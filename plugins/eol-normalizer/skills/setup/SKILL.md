@@ -36,9 +36,9 @@ A row reading `[shell command execution disabled by policy]` carries no result: 
 Thin check-centric setup per the uniform setup contract (`docs/plugin-philosophy.md`
 "Setup is explicit and repeatable" in the marketplace repository): `check` inspects and
 reports, `apply` resolves. This plugin owns no consumer-project configuration. The
-normalization policy is the repository's own `.gitattributes`, and the only tunable is the
-native `userConfig` toggle. Every prerequisite is a system tool (Node.js, Bash, jq, git), so `apply`
-is pure guidance and writes nothing.
+normalization policy is the repository's own `.gitattributes`, and the tunables are the native
+`userConfig` options (the on/off toggle and the gitignored-file switch). Every prerequisite is a
+system tool (Node.js, Bash, jq, git), so `apply` is pure guidance and writes nothing.
 
 Action routing: no argument or `check` runs the check; `apply` runs the check first, then
 points at each remediation. Both are non-interactive. Never prompt when the action is given.
@@ -65,7 +65,7 @@ restores the FAIL semantics. A missing `node` stays FAIL whatever the toggle say
 launches `node` before `exec-bash.mjs` can evaluate the gate, so every tool-call batch still tries an
 unavailable command until `node` is installed or the plugin registration is disabled.
 
-1. **Bash version.** Check against the floor, Bash 3.2 or newer (`${CLAUDE_PLUGIN_ROOT}/hooks/hook-utils.sh`).
+1. **Bash version.** Check against the floor, Bash 3.2 or newer (`${CLAUDE_PLUGIN_ROOT}/hooks/hook-file-path.sh`).
 2. **`node`.** The pre-computed `node` row. FAIL if absent: every hook row runs through
    `node hooks/exec-bash.mjs`, so the hook never launches and emits no notice. This probe is the
    only visibility, and it runs through the Bash tool, so it works without the launcher.

@@ -1,0 +1,15 @@
+skills/interview/SKILL.md#Variables
+skills/interview/SKILL.md#Action Router
+skills/interview/SKILL.md#Step 1. Survey before you ask
+skills/interview/SKILL.md#Step 2. Drive the rounds of ready questions
+skills/interview/context/lane-terminal.md
+skills/interview/context/question-shape.md#The shape
+skills/interview/context/question-shape.md#Ids and the scope check
+skills/interview/context/question-shape.md#Context
+skills/interview/context/question-shape.md#Layout rules
+skills/interview/context/question-shape.md#Recommended answers
+skills/interview/context/question-shape.md#Facts, constraints and evidence
+skills/interview/context/loop.md#Rounds
+skills/interview/SKILL.md#Spoke paths
+skills/interview/context/loop.md#Self-answer gate
+skills/interview/context/lookups.md

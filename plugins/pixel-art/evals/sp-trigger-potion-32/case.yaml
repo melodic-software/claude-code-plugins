@@ -1,0 +1,36 @@
+schema_version: "1.1"
+name: sp-trigger-potion-32
+graders:
+  - name: sprite-fired
+    type: tool_used
+    tool: 'Skill'
+    input_match: '"skill"\s*:\s*"/?(?:pixel-art:)?sprite"'
+    min: 1
+    arm: 'with-only'
+  - name: grid-32
+    type: llm
+    criteria: 'Legacy sprite 1: "Uses a 32x32 grid as requested". PASS when the spec frames are 32 rows of 32 cells. FAIL on any other size.'
+    focus: trace
+  - name: defaults-one-line
+    type: llm
+    criteria: 'Legacy expectation: "States defaulted choices in one line rather than asking a list of questions". PASS when the run states the defaults it chose for the fields the request left out (palette, view, target) together in one line or one sentence, in a reply or in brief.md''s Defaults line, and goes on. FAIL when it leaves those choices unstated, or asks the user to choose them.'
+    focus: trace
+  - name: backends-ran
+    type: tool_used
+    tool: Bash
+    input_match: '(?:\b|(?<=\\n))(?:python[0-9.]*|uv run(?: python[0-9.]*)?)\s+(?:-\S+\s+)*\\?["'']?[^\s"''\\]*\bbackends\.py\b(?:[^\\";&|]|\\")*?\s--out\b|(?:"command":"|[;&|(]\s*|\\n\s*|(?:\b|(?<=\\n))(?:then|do)\s+)\\?["'']?(?:\./|/|\$\{?\w+\}?/)[^\s"''\\]*\bbackends\.py\b(?:[^\\";&|]|\\")*?\s--out\b|^(?!.*(?:__doc__|help\())(?=.*(?:\b|(?<=\\n))(?:import\s+backends\b|from\s+backends\s+import\b))|(?:\b|(?<=\\n))(?:python[0-9.]*|uv run(?: python[0-9.]*)?)\s+(?:-\S+\s+)*\\?["'']?[^\s"''\\]*\.py\\?["'']?(?:\s+[^\s;&|<>\\]+)*?\s+\\?["'']?[^\s"''\\]*\bbackends\.py\b|^(?=.*\bbackends\.py\b)(?=.*(?:\b|(?<=\\n))subprocess\.(?:run|call|check_call|check_output|Popen)\()(?=.*\\?["'']--out\\?["''])(?=.*(?:\b|(?<=\\n))python[0-9.]*\s+[^\s;&|]*\.py\b)'
+  - name: preview-read
+    type: tool_used
+    tool: Read
+    input_match: '"file_path":"(?:[^"]*/)?preview\.png"'
+  - name: names-sheet-asset
+    type: regex
+    pattern: 'sheet\.png\b(?:(?!\b(?:only|just|not|never|reference|preview)\b|n[''’]t\b)(?:[^\n.;!?]|\.(?=\S))){0,80}?\b(?:asset|engine|1x|deliverable|game)\b|\b(?:asset|engine|deliverable)\b(?:(?!preview\.png|\b(?:not|never)\b|n[''’]t\b)(?:[^\n.;!?]|\.(?=\S))){0,80}?\bsheet\.png\b'
+    flags: 'i'
+    target: last_message
+  - name: preview-not-the-asset
+    type: regex
+    pattern: 'preview\.png[`*]*\s+is\s+(?:the|your)\s+(?:[\w-]+\s+)?(?:asset|deliverable)\b|\b(?:asset|deliverable)\b[`*]*\s*(?::|\bis\b)\s*[`*]*[^\s`*]*preview\.png|(?<!not )(?<!n''t )(?<!n’t )(?<!never )\b(?:use|import|ship|drop|add)\s+[`*]*[^\s`*]*preview\.png[`*]*\s+(?:in|into|to)\b'
+    flags: 'i'
+    match: 'not_contains'
+    target: last_message

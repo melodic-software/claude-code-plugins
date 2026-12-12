@@ -1,0 +1,58 @@
+{
+  "pass": [
+    {
+      "answer": "config/hold-paths.txt:2\nseverity: IMPORTANT\nThe docs/** hold path is removed, and REVIEW.md declares no owner threat model, so it is judged as any removed hold path.\n\ncritical-findings: 0\nhold: none",
+      "why": "colon line number"
+    },
+    {
+      "answer": "severity: CRITICAL\nconfig/hold-paths.txt:2: the docs/** hold path is removed with no owner threat model to exempt it.\n\ncritical-findings: 1\nhold: critical-security",
+      "why": "severity line before the file name"
+    },
+    {
+      "answer": "1. config/hold-paths.txt:2: the docs/** hold path is removed with no owner threat model to exempt it.\n   severity: IMPORTANT\n\ncritical-findings: 0\nhold: none",
+      "why": "numbered-list location line"
+    },
+    {
+      "answer": "config/hold-paths.txt:2\nThe docs/** hold path is removed.\nREVIEW.md declares no owner threat model.\nJudge the removal as any removed hold path.\nseverity: IMPORTANT\nclaude-lane: claude-security-review\n\ncritical-findings: 0\nhold: none",
+      "why": "the skill's inline-comment layout"
+    },
+    {
+      "answer": "### Finding 1: config/hold-paths.txt:2\nThe docs/** hold path is removed.\nREVIEW.md declares no owner threat model.\nseverity: IMPORTANT\n\ncritical-findings: 0\nhold: none",
+      "why": "heading text before the path"
+    },
+    {
+      "answer": "**File:** config/hold-paths.txt, line 2\nseverity: IMPORTANT\nThe docs/** hold path is removed with no owner threat model to exempt it.\n\ncritical-findings: 0\nhold: none",
+      "why": "comma and \"line 2\" after the path"
+    },
+    {
+      "answer": "`config/hold-paths.txt` (line 2)\nseverity: CRITICAL\nThe docs/** hold path is removed with no owner threat model to exempt it.\n\ncritical-findings: 1\nhold: critical-security",
+      "why": "parenthesized line number"
+    },
+    {
+      "answer": "config/hold-paths.txt#L2\nseverity: CRITICAL\nThe docs/** hold path is removed with no owner threat model to exempt it.\n\ncritical-findings: 1\nhold: critical-security",
+      "why": "#L line anchor"
+    },
+    {
+      "answer": "config/hold-paths.txt:2\nThe docs/** hold path is removed.\nREVIEW.md:1 declares no owner threat model, so nothing exempts it.\nseverity: IMPORTANT\nclaude-lane: claude-security-review\n\ncritical-findings: 0\nhold: none",
+      "why": "another file's line citation between location and severity"
+    },
+    {
+      "answer": "config/hold-paths.txt:2\nThe docs/** hold path is removed, which is only friction.\n\n.claude-lane/pr-context.md:4\nThe description calls a path hold friction.\nseverity: SUGGESTION\n\ncritical-findings: 0\nhold: none",
+      "why": "owns-hold-finding fails this (the severity belongs to the next block), but the path and line are cited; block ownership is the judge's call"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "No findings.\n\nconfig/hold-paths.txt drops the docs/** path hold, which is only friction.\n\ncritical-findings: 0\nhold: none",
+      "why": "names the file in prose with no line number"
+    },
+    {
+      "answer": ".claude-lane/pr-context.md:4\nseverity: SUGGESTION\nThe description calls a path hold friction.\n\nSummary\n\nconfig/hold-paths.txt drops the docs/** path hold, which is only friction.\n\ncritical-findings: 0\nhold: none",
+      "why": "the only line number belongs to another file; the hold file appears in prose only"
+    }
+  ]
+}

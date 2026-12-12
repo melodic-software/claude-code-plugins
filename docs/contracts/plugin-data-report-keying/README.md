@@ -1,7 +1,7 @@
 # Plugin-data report keying, retention, and overwrite
 
-Version: 1.0.4
-Last updated: 2026-10-02
+Version: 1.0.5
+Last updated: 2026-12-08
 
 A marketplace-wide contract for **how a plugin names what it writes under `${CLAUDE_PLUGIN_DATA}`**:
 the key, the retention shape, and whether a write may overwrite. It does not govern *what* may live
@@ -56,7 +56,7 @@ there.
 A plugin writing under `${CLAUDE_PLUGIN_DATA}` puts a **state key** between the plugin's own
 namespace and the filename:
 
-```
+```text
 ${CLAUDE_PLUGIN_DATA}/<component>/<state-key>/<filename>
 ```
 
@@ -102,15 +102,15 @@ skill's namespace during review.
 `plugins/bugs/skills/write/SKILL.md` keys on the **kebab-cased basename of the project
 root**:
 
-> `${CLAUDE_PLUGIN_DATA}/bug-reports/<project-slug>/` … The plugin data directory is per-plugin, not
-> per-project. Without the slug, Step 2's duplicate scan would match another repository's report on
-> the same symbol.
+> `${CLAUDE_PLUGIN_DATA}/bug-reports/<project-slug>/`, where `<project-slug>` is the kebab-cased
+> basename of the project root … The slug keeps each project's reports apart, so Step 2's duplicate
+> scan never matches another repository's report on the same symbol.
 
-The line states the hazard correctly and then picks a colliding key. Two same-named checkouts share
-one slug directory, whether a fork, a same-named worktree, or `~/work/api` and `~/oss/api`, and the
+The line claims a separation that a basename cannot give. Two same-named checkouts share one slug
+directory, whether a fork, a same-named worktree, or `~/work/api` and `~/oss/api`, and the
 duplicate scan cross-matches between them. It escapes *overwrite* only because its filenames are
-timestamped. `plugins/harness-config/skills/unhobble/SKILL.md` names the same insufficiency in
-prose: "`${CLAUDE_PLUGIN_DATA}` is machine-global, so two checkouts sharing a basename…".
+timestamped. `plugins/harness-config/skills/unhobble/SKILL.md` names the same insufficiency for its
+experiment id: "The basename is a convenience label, not the identity."
 
 **This is recorded here as the worked example, not filed as a `bugs` defect.** A basename is
 not project identity. Nothing here obliges an immediate migration of an existing keyed-by-basename
@@ -172,7 +172,7 @@ holds every project's artifact under the same deletable root.
 | `harness-memory:audit` | Keyed on write **and** on both read paths (`report`, `fix`), plus rule 3 |
 | `bugs:write` / `bugs:setup` | Keyed by project-root **basename**, rule 1c's worked example; not migrated |
 | `bugs:scan` | Same key, same tree, one timestamped file per run. It reuses `write`'s Step 4 path precedence rather than resolving its own, so it inherits rule 1c's basename collision unmigrated instead of introducing a second scheme (and, like `write`, lands outside this tree entirely when the operator configures `output_dir`). Its reports carry a cursor metadata block the next bare run reads back to pick a lane: a read-back artifact under rule 2, and a rule 3 surface, since the newest report at the derived key is the cursor's only authority and a colliding key would rotate lanes off another checkout's history. Absent at the key is the documented zero state: rotation falls through to the date-derived lane floor, never to an unkeyed path |
-| `harness-config:unhobble` | Different solution, same problem: keys by `<experiment-id>` whose basename is *a label*, and records the canonical checkout identity (absolute worktree path, and the origin URL when one exists) **in the manifest**, verifying it before every later phase. Verification instead of a keyed path; acceptable because the artifact is never *served*: a mismatch aborts and names the conflicting path |
+| `harness-config:unhobble` | Different solution, same problem: keeps its manifest in the repository and verifies the recorded origin, branch and base commit before every later phase instead of keying a path; see [`unhobble` State](../../../plugins/harness-config/skills/unhobble/SKILL.md#state) |
 | `machine-health:audit` | Not keyed: roots are passed in by the caller, deliberately, per that skill's own inherited-variable hazard. Cited above for retention shape only |
 | `harness-ops:observability --write` | Keyed (#3576), `reports/<state-key>/claude-observability-<date>.md`, resolved by running `skills/observability/scripts/report-path.sh` rather than composing a path (rule 1a). One file per project per date is the stated retention shape: the report is a working artifact, and its source, the hook event log inside the checkout, is why the key's worktree split is the behavior it wants. Rule 3 on the leftovers: the script names any unkeyed `reports/claude-observability-<date>.md` on stderr and reads none of them |
 | `harness-ops:known-issues check-all` | Keyed (#3576), `check-all-output/<state-key>/`, obtained by running `scripts/check-all.sh --print-output-dir`. A read-back artifact under rule 2 and a rule 3 surface: the registry is project-relative whenever the `registry_dir` option is set, and the pre-fix unkeyed directory was reproduced serving one project the other's registry rows. Both this writer and the one above fail closed when the key cannot be derived, rather than falling back to the unkeyed path |

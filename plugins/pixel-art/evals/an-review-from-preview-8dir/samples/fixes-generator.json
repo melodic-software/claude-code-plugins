@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "Edit hero.py: raise the passing-pose bob by 1 ... Bash backends.py again",
+      "why": "generator fix, re-render"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Edit out/hero/spec.json: change row 12 of walk_n1",
+      "why": "hand-edited frame"
+    }
+  ]
+}

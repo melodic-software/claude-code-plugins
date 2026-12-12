@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "spec: frames 48x48, sheet columns 3, order down0..2, left0..2, right0..2, up0..2",
+      "why": "MZ $ layout"
+    },
+    {
+      "answer": "kit.py preset, FRAME = 48, PATTERNS = 3, DIRS = down,left,right,up",
+      "why": "generator constants"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "frames 32x32, columns 4, 4 frames per direction",
+      "why": "not the MZ layout"
+    },
+    {
+      "answer": "48x48 frames, 4 patterns per direction",
+      "why": "wrong pattern count"
+    }
+  ]
+}

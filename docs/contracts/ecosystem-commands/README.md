@@ -90,19 +90,14 @@ next major version of this contract, released once that sweep is complete.
 
 ## Resolution ladder (plugin behavior)
 
-Plugins resolve the command surface per the convention-resolution ladder
-(`docs/migration-playbook.md` "Convention-resolution ladder"):
-
-1. `docs/conventions/ecosystems/<ecosystem>.yaml` present (or its legacy file, per "Legacy
-   location") → use it. It is authoritative.
-2. Absent → infer from the repo's build files (solution files, `pyproject.toml`, `package.json`, …)
-   and **persist the inference** by offering to write the file (the owning plugin's re-runnable
-   `setup` action is the writer).
-3. Cannot infer → ask the user; offer to persist.
-4. Otherwise → the plugin's bundled portable defaults.
+Plugins resolve the command surface per [`ecosystem-resolution`](../ecosystem-resolution/README.md),
+which owns when a skill reads, infers, asks and records. A present
+`docs/conventions/ecosystems/<ecosystem>.yaml` (or its legacy file, per "Legacy location") is
+authoritative, and the owning plugin's re-runnable `setup` action is the only writer.
 
 Bundled portable defaults are schema-conformant per-ecosystem files shipped inside the plugin and
-used **only** at rung 4. They are a fallback, never a peer source of truth, and a plugin never
+used **only** when nothing else resolves, as the transitional last rung
+[`ecosystem-resolution` § Scope](../ecosystem-resolution/README.md#scope) describes. They are a fallback, never a peer source of truth, and a plugin never
 writes them into a consumer repo without the setup interview or an inference to persist.
 
 ## Schema

@@ -35,6 +35,7 @@ if [[ -z "${PINNED_TUTORIAL_URL}" ]]; then
   echo "check-drift: cannot parse tutorial URL from ${SOURCES_MD}" >&2
   exit 2
 fi
+TUTORIAL_SITEMAP_URL="https://techy-notes.com/sitemap-posts.xml"
 
 ok() { echo "  [OK]      $*"; }
 stale() { echo "  [STALE]   $*"; }
@@ -96,7 +97,7 @@ case "${KKF_HTTP}" in
   200) ok "${PINNED_KKF_URL} → HTTP 200 (${PINNED_KKF_FILENAME} still served)" ;;
   403 | 404)
     stale "${PINNED_KKF_URL} → HTTP ${KKF_HTTP} (revoked or rolled forward)"
-    note "Subscriber must read the current techy-notes article for the new zip URL, then re-pin reference/versions.md + recompute SHA256"
+    note "Subscriber reads the new zip URL in ${PINNED_TUTORIAL_URL} (if that article moved, re-discover it via ${TUTORIAL_SITEMAP_URL}), then re-pins reference/versions.md + recomputes SHA256"
     ;;
   000) unreachable "${PINNED_KKF_URL} → no response (network or DNS issue)" ;;
   *) stale "${PINNED_KKF_URL} → HTTP ${KKF_HTTP} (unexpected)" ;;
@@ -110,7 +111,7 @@ case "${ART_HTTP}" in
   000) unreachable "${PINNED_TUTORIAL_URL} → no response" ;;
   *)
     stale "${PINNED_TUTORIAL_URL} → HTTP ${ART_HTTP} (article moved again)"
-    note "Re-discover via https://techy-notes.com/sitemap-posts.xml, update reference/sources.md"
+    note "Re-discover via ${TUTORIAL_SITEMAP_URL}, update reference/sources.md"
     ;;
 esac
 echo

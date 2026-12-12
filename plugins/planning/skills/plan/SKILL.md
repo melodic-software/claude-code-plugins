@@ -1,17 +1,17 @@
 ---
 description: "Produce structured implementation plans (goal, approach, test strategy, blast radius, parallelism, approval gate before code) in PLAN.md for fresh-session handoff, plus `review` (audit existing plan) and `close-out`. Use to write implementation plan/approach ('plan this', 'architect this', 'review this plan'). Not for options: /planning:brainstorm."
-argument-hint: "[task description|review|close-out] [--unattended] [--reader guardrails|standard|step-by-step]"
+argument-hint: "[task|review|close-out|ready <plan>] [--unattended] [--reader guardrails|standard|step-by-step]"
 user-invocable: true
 disable-model-invocation: false
 metadata:
   workflow-stage: plan
   summary: Produce a structured implementation plan with an approval gate
-allowed-tools: ["Workflow(planning:plan-panel)"]
+allowed-tools: ["Workflow(planning:plan-panel)", 'Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/setting.mjs" get native_suggestions:*)']
 ---
 
 # Plan
 
-**Arguments.** `[task description|review|close-out] [--unattended] [--reader guardrails|standard|step-by-step]`. e.g., /planning:plan add caching to query handlers, /planning:plan #`<map>`, /planning:plan review, /planning:plan close-out --reader guardrails. Take `--reader <depth>` out of `$ARGUMENTS` before routing; it sets the "Reader depth" of the published copy.
+**Arguments.** `[task|review|close-out|ready <plan>] [--unattended] [--reader guardrails|standard|step-by-step]`. e.g., /planning:plan add caching to query handlers, /planning:plan #`<map>`, /planning:plan review, /planning:plan close-out --reader guardrails, /planning:plan ready .work/retry/PLAN.md. Take `--reader <depth>` out of `$ARGUMENTS` before routing; it sets the "Reader depth" of the published copy.
 
 ## Repository context. Gather first
 
@@ -22,6 +22,7 @@ Unless this section says otherwise, treat a failure (not a repository, git unava
 <!-- END GENERATED: gather-block -->
 
 - Current branch, `git branch --show-current`
+- Default branch, `git symbolic-ref --short refs/remotes/origin/HEAD` (strip the remote prefix; on a failure use `git config init.defaultBranch`, else unknown)
 - Recent commits, `git log --oneline -5`
 - Working tree status (empty = clean), `git status --porcelain | head -10`
 
@@ -31,20 +32,16 @@ Arguments: `$ARGUMENTS`
 
 ## Purpose
 
-Every implementation starts with a clear design, evidence, a test strategy, and user sign-off before any code is written. This is **not** Claude Code's built-in plan mode (what that mode does: [Analyze before you edit with plan mode](https://code.claude.com/docs/en/permission-modes#analyze-before-you-edit-with-plan-mode)); this skill is a separate *planning discipline* that can run inside it. It consumes exploration, research, and `/planning:design` (types, interface contracts, module boundaries, package topology) and produces a plan the user approves before execution. A 2-minute plan prevents a 20-minute rework cycle. Match planning depth to blast radius: a one-file fix gets a brief plan; a cross-cutting architecture change gets a full plan with stress-testing and research-iterate loops.
+Every implementation starts with a clear design, evidence, a test strategy, and user sign-off before any code is written. This is **not** Claude Code's built-in plan mode (what that mode does: [Analyze before you edit with plan mode](https://code.claude.com/docs/en/permission-modes#analyze-before-you-edit-with-plan-mode)); this skill is a separate *planning discipline* that can run inside it. It consumes exploration, research, and `/planning:design` (types, interface contracts, module boundaries, package topology) and produces a plan the user approves before execution. Match planning depth to blast radius: a one-file fix gets a brief plan; a cross-cutting architecture change gets a full plan with stress-testing and research-iterate loops.
 
 **Level this skill decides: files and symbols**, which files change and which functions, types and tests each phase touches; behavior is the interview's Brief, and interfaces and interface contracts are `/planning:design`'s.
 
-**Skip the plan when one sentence covers the change.** First try to write the whole diff as one sentence. The test passes when no design question is open and that sentence describes every edit. How this skill was reached decides what happens next:
+**Skip the plan when one sentence covers the change.** First try to write the whole diff as one sentence. The test passes when no design question is open and that sentence describes every edit. A behavior choice the request or Brief leaves unsaid (when, how often or under what condition the changed code acts, such as whether a cache entry is refreshed on read or on write) is an open design question even when you would pick an answer or the sentence covers both options: the test fails, and the choice goes to Step 4.6 as a question or a tagged decision. Names, formatting and which file or function holds an edit are the sentence's own detail, not such a choice. How this skill was reached decides what happens next:
 
-- **Invoked proactively** (nobody asked for a plan): say the change fits one sentence, give the sentence, and skip the plan. No checklist, no plan-reviewer, no PLAN.md draft.
+- **Invoked proactively** (nobody asked for a plan): say the change fits one sentence, give the sentence, and skip the plan. No plan-reviewer, no PLAN.md draft.
 - **Invoked on an explicit request** (`/planning:plan`, "plan this"): say the change fits one sentence, give the sentence, and ask whether to plan it anyway. Write a plan only after a yes; then the Trivial row of the Step 2 scale table applies. A run with nobody to ask records the sentence and skips the plan.
 
-## Emit checklist
-
-For multi-step planning (almost always steps 1-5), copy `${CLAUDE_PLUGIN_ROOT}/skills/plan/templates/checklist.md` to `<memory_dir>/<topic-slug>/plan-checklist.md` (default `.work/`) by reading the template with the Read tool and writing the copy with the Write tool, never `cp`, `sed` or a shell redirect from a plugin file, and tick each `- [ ]` as its step completes. Step 5 (present for approval) is a non-negotiable tick. Step 3 is ticked once the reviewer rule (Gates) is applied: the reviewer ran, or its skip and reason are recorded.
-
-**Skip when:** the one-sentence skip (Purpose) applied, so no plan is written. On a mid-flight `review` replan, append a dated scope-change note and revise the PLAN phases instead; do not spawn a second checklist file.
+## Design defaults against the plan
 
 For **non-trivial / multi-layer** plans, Step 2 walks its design-default checklist **against the plan**: confirm the plan carries the resolved threads in PLAN.md's `## Design` section (and the design artifacts behind it) rather than re-deriving the axes. Configurability, extension points, observability, and testability are design threads owned by `/planning:design`'s "Design defaults"; type-collaboration shape is its type modeling. The principle and lifecycle-and-reversibility threads `/planning:design-handoff` requires are audited the same way: resolved, directional or tagged-deferred (at quality bar `prototype`, named as deferred); a missing one routes back through `/planning:design-handoff`, except under an early-exit `design-resolution.md`, which carries neither. Audit that the plan carries their resolutions, don't re-open them. When a phase is tagged for a phase-boundary review, confirm the Brief carries a `Quality bar:` line: that review rates at it ([context/plan-template.md](context/plan-template.md) "Phase Review tags"). Magic-literal hygiene stays plan's own review check against the consuming project's review conventions when it declares them.
 
@@ -59,6 +56,7 @@ Parse `$ARGUMENTS` to determine the action, after taking out `--unattended` wher
 | `#<map> [task description]` | **Plan from a map issue** | Full planning with a tracker item (`#<n>`, qualified ID or URL) as its source; Step 1 reads its decisions |
 | `review` | **Plan review** | Critique an existing plan for completeness, feasibility, and alignment with the project's conventions |
 | `close-out` | **Close-out** | Run the PR-time close-out (below) for an approved plan: publish PLAN.md to the PR body and the linked issue, record durable decisions as an ADR, file follow-ups to the tracker |
+| `ready <PLAN.md> [--ledger <ledger>]` | **Readiness check** | Run before implementation starts: `bash "${CLAUDE_PLUGIN_ROOT}/scripts/check-plan-ready.sh" [--ledger <ledger>] <PLAN.md>` (criteria: its `--help`), then report its `criterion=` lines and last line verbatim and stop. Exit 0 means ready; non-zero means not ready, and `failing=` names each failed criterion |
 
 ## Planning Process
 
@@ -68,8 +66,8 @@ These hold after a compaction re-attach. Later steps say how to carry them out.
 
 **Verification.** These gates sit near the top so they stay inside the part of this skill that is re-attached after auto-compaction; `tests/reattach-slice.test.sh` stands in for that part with the first 20,000 bytes. How much is re-attached: [Skill content lifecycle](https://code.claude.com/docs/en/skills#skill-content-lifecycle).
 
-- **Reviewer.** Before presenting, dispatch a fresh-context plan-reviewer sub-agent only when the first matching rule says so: the `verification` level (Step 3) `light` or `off` skips it; `plan_stress_test` (Step 3) `devils-advocate` for the draft's mode skips it; `reviewer` or `both`, or the `verification` level `strict`, runs it; under `auto` it runs when the Step 3b blast radius is MEDIUM or higher, any stress-test trigger matches, or the user asks for a plan review or stress-test (a `/planning:plan review` re-plan included), and is skipped otherwise. A skip is stated, never filled by the producing thread self-attacking the plan inline. A change skipped under the one-sentence rule (Purpose) has no plan to review.
-- **Hard-to-reverse decisions escalate EARLY** regardless of confidence. Below-bar judgment calls go to an interview round before the plan locks.
+- **Reviewer.** Before presenting, dispatch a fresh-context plan-reviewer sub-agent only when the first matching rule says so: the `verification` level (Step 3) `light` or `off` skips it, unless the user's own words in this request ask for a plan review or stress-test (a `/planning:plan review` re-plan, or a request to run numbered steps, is not such a request); `plan_stress_test` (Step 3) `devils-advocate` for the draft's mode skips it; `reviewer` or `both`, or the `verification` level `strict`, runs it; under `auto` it runs when the Step 3b blast radius is MEDIUM or higher, any stress-test trigger matches, or the user asks for a plan review or stress-test (here a `/planning:plan review` re-plan counts as asking), and is skipped otherwise. A skip is stated, never filled by the producing thread self-attacking the plan inline. A change skipped under the one-sentence rule (Purpose) has no plan to review.
+- **Hard-to-reverse decisions escalate early**, regardless of confidence, before dependent plan work is authored. Below-bar judgment calls go to an interview round before the plan locks.
 - **Agent teams.** Route a phase to an agent team only when the parallel-safe workers must message each other and agent teams are enabled; otherwise use sub-agent workers or sequential. Disjoint file ownership between teammates is mandatory; for why, see [agent teams: avoid file conflicts](https://code.claude.com/docs/en/agent-teams#avoid-file-conflicts).
 
 ### Step 4.7: Outcome gate (before Step 5. Verify the PLAN, not a recap)
@@ -118,15 +116,16 @@ The plan is a proposal, not a commitment. The user approves, modifies, or reject
 
 If 2–4 named alternatives surfaced during the stress-test, present them side by side via `AskUserQuestion` when the plugin's `use_ask_user_question` user config (`${user_config.use_ask_user_question}`; unexpanded or empty means off) is on, numbered inline prose otherwise. For open-ended approval (single proposal, no alternatives) use prose.
 
-**After approval. Branch-name check:** verify the branch name matches the approved scope before handing off.
+**After approval. Branch-name check:** verify the branch name matches the approved scope before handing off. Take the suggested name from the consumer's branch convention when one is declared (a branch-name rule in `CONTRIBUTING.md`, `AGENTS.md`, `CLAUDE.md` or `.claude/rules/`, a branch-name check in its CI, or `worktree_branch_naming` in `docs/conventions/source-control.yaml`), with its prefixes and shape; with none declared, use `<type>/<topic-slug>`.
 
 | Current branch | Action |
 |----------------|--------|
-| `main` or `master` | Stop. Cannot implement on the default branch. Suggest `git checkout -b <type>/<topic-slug>` derived from the plan topic + conventional prefix |
-| Auto-generated or placeholder name | Derive the name from the plan: `<type>/<topic-slug>` (`feat/`, `fix/`, `refactor/`, `chore/`, etc.). Suggest the rename; let the user execute unless the environment is isolated (worktree or remote session), where renaming directly is safe |
-| Matches a conventional prefix (`feat/`, `fix/`, etc.) | OK. No action needed |
+| The repository's default branch (gathered above; when unknown, `main` or `master`) | Advise a new branch before implementing, so the work can be reviewed before it reaches the default branch. Suggest `git checkout -b <name>` with the name derived as below; the person decides whether to switch |
+| Auto-generated or placeholder name | Suggest the rename to a name derived as below; let the user execute unless the environment is isolated (worktree or remote session), where renaming directly is safe |
+| Matches the consumer's convention, or with none declared a conventional prefix (`feat/`, `fix/`, etc.) | OK. No action needed |
+| Any other name the person chose | OK. Name the convention it departs from in one line, if one is declared; do not suggest a rename |
 
-Derive the type from plan content: new capability → `feat/`, bug fix → `fix/`, restructuring → `refactor/`, tooling/maintenance → `chore/`, docs-only → `docs/`, tests-only → `test/`, build config → `build/`, performance → `perf/`.
+Derive `<type>` from plan content: new capability → `feat/`, bug fix → `fix/`, restructuring → `refactor/`, tooling/maintenance → `chore/`, docs-only → `docs/`, tests-only → `test/`, build config → `build/`, performance → `perf/`. A declared convention's own prefix for that kind of change replaces it (`feature/` where the convention names `feature/`).
 
 **After approval:** suggest the consuming environment's implementation workflow (a skill like `/implementation:implement` (if enabled) if it ships one, otherwise structured inline execution reading PLAN.md). If implementation diverges from the plan, chain back to `/planning:plan review` to re-plan rather than pushing through a broken approach.
 
@@ -134,7 +133,7 @@ Step 5, the approval gate, is placed with the gates above so a compaction re-att
 
 ### Steps 1 to 4.6: the create route
 
-Full planning and plan-from-a-map run Steps 1 to 4.6 before Step 4.7: read [context/create.md](context/create.md) now and follow it, in order: Step 1 (Prerequisite Check), Step 2 (Formulate the Plan), Step 3 (Plan Stress-Test), Step 3b (Assess Blast Radius), Step 4 (Formal Stress-Test and Research-Iterate), "Plan changes after the Brief", Step 4.5 (Execution-Shape Analysis) and Step 4.6 (Tag unilateral decisions). `review` and `close-out` skip it.
+Full planning and plan-from-a-map run Steps 1 to 4.6 before Step 4.7: read [context/create.md](context/create.md) now and follow it, in order: Step 1 (Prerequisite Check), Step 2 (Formulate the Plan), Step 3 (Plan Stress-Test), Step 3b (Assess Blast Radius), Step 4 (Formal Stress-Test and Research-Iterate), "Plan changes after the Brief", Step 4.5 (Execution-Shape Analysis) and Step 4.6 (Tag unilateral decisions). `review`, `close-out` and `ready` skip it.
 
 Step 2 starts with "Ground in consumer standards": the binding's Resolution ladder in [`${CLAUDE_PLUGIN_ROOT}/reference/standards-contract.md`](${CLAUDE_PLUGIN_ROOT}/reference/standards-contract.md), and its "Guidance layer (every rung)".
 
@@ -148,7 +147,7 @@ We use built-in plan mode to keep planning from editing (what it permits: [Analy
 - **During stress-test (Step 4):** plan mode is appropriate
 - **After approval (Step 5):** exit plan mode to begin execution. The user's approval is the gate
 
-The skill does not enter plan mode itself; the user controls permission modes. Before planning a complex change outside plan mode, suggest it: "Consider entering plan mode for safe exploration while we design this." How the person switches modes: [Switch permission modes](https://code.claude.com/docs/en/permission-modes#switch-permission-modes).
+The skill does not enter plan mode itself; the user controls permission modes. Plan mode is for a Medium or Large change. Step 2 writes the suggestion right after its `Scale:` line ([context/create.md](context/create.md) Step 2), for full planning or a plan from a map; never `review` or `close-out`. How the person switches modes: [Switch permission modes](https://code.claude.com/docs/en/permission-modes#switch-permission-modes).
 
 Entering plan mode licenses a **scoping confirm**: a short round of questions that settle what this plan covers, no more than one `AskUserQuestion` call holds (the per-call question limit: <https://code.claude.com/docs/en/agent-sdk/user-input#limitations>), as one numbered round before proposing it. The round renders via `AskUserQuestion` only when the plugin's `use_ask_user_question` user config is on and the questions are independent. Inline prose otherwise.
 
@@ -161,11 +160,15 @@ The command and this skill share a name, so "plan this" can mean either.
 - **`/plan` (built-in command)**: enters plan mode. Its forms are in the `/plan` row of [All commands](https://code.claude.com/docs/en/commands#all-commands). This skill offers it to the person and never runs it.
 - **This skill (marketplace plugin).** The planning discipline: stress-test, blast radius, an approval gate, and a persisted PLAN.md a cleared session can execute.
 
-**Native suggestions** are on unless `native_suggestions` resolves `off`: a personal `<home>/planning.local.yaml` value wins over the team `<home>/planning.yaml` value (`<home>` resolved as in [`${CLAUDE_PLUGIN_ROOT}/reference/config.md`](../../reference/config.md) "Convention-home keys"), which wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset); with none set they are on. A value other than `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. When off, skip the offer below and write nothing in its place, not even a note that it was skipped or why.
+**Native suggestions** are on unless `native_suggestions` resolves `off`, the value the line below prints: a personal `<home>/planning.local.yaml` value wins over the team `<home>/planning.yaml` value (`<home>` resolved as in [`${CLAUDE_PLUGIN_ROOT}/reference/config.md`](../../reference/config.md) "Convention-home keys"), which wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset); with none set they are on. A value other than `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. When off, skip the plan-mode suggestion (Plan Mode Integration) and the offer below and write nothing in their place, not even a note that they were skipped or why; under `--unattended` write only the Withheld line Routing names.
+
+Resolved `native_suggestions` (a line naming a dropped layer is reported as is): !`node "${CLAUDE_PLUGIN_ROOT}/scripts/setting.mjs" get native_suggestions --user '${user_config.native_suggestions}' || echo "native_suggestions unresolved (exit $?)"`
+
+Make the suggestion and the offer only when that line prints `on`; when it prints no value, withhold both.
 
 **Routing.** Where Plan Mode Integration says to suggest plan mode, offer it to the person: If /plan is available in your session (gate basis: the records in [reference/native-plan.md](reference/native-plan.md)) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), you can run it alongside this skill (other ways to switch modes: [Switch permission modes](https://code.claude.com/docs/en/permission-modes#switch-permission-modes)). Prefer this skill for the plan itself. When the caller passes `--unattended`, omit the offer, write `Withheld suggestion (unattended): /plan` in the output, and do not ask; without that flag it asks.
 
-**Mutation gate.** This skill writes PLAN.md and its checklist; `/plan` changes the permission mode. This skill never toggles the mode on the person's behalf.
+**Mutation gate.** This skill writes PLAN.md; `/plan` changes the permission mode. This skill never toggles the mode on the person's behalf.
 
 **Availability is never assumed.** This section states what to do when the person can run `/plan`, never that it is present. The four-part records live in [reference/native-plan.md](reference/native-plan.md).
 
@@ -178,7 +181,7 @@ Both produce an implementation plan, so "plan this" can also route to the subage
 
 **Routing.** When the built-in `Plan` agent resolves in this session, dispatch it for a throwaway approach sketch or read-only context-gathering whose result feeds other work; use this skill when the plan needs the person's approval or must outlive the session. This skill may dispatch `Plan` to gather context, but the plan it presents is its own.
 
-**Mutation gate.** This skill writes PLAN.md and its checklist; a dispatched `Plan` agent never writes them.
+**Mutation gate.** This skill writes PLAN.md; a dispatched `Plan` agent never writes it.
 
 The four-part records live in [reference/native-plan-agent.md](reference/native-plan-agent.md).
 
@@ -228,11 +231,12 @@ Write the plan even for small changes; only the one-sentence skip (Purpose) writ
 ## Gotchas
 
 - **The Step 3 reviewer brief is the lever, not the step.** If the user finds a gap in 5 seconds that the fresh-context reviewer missed, tighten the reviewer brief rather than adding an inline self-critique
-- **Don't skip the prerequisite check.** Plans built without exploration miss existing patterns; plans without research repeat solved mistakes. The prerequisite check is 30 seconds; the rework is 30 minutes
+- **Don't skip the prerequisite check.** Plans built without exploration miss existing patterns; plans without research repeat solved mistakes
 - **Scale the plan to the task.** A 50-line plan for a typo fix is over-engineering; a 3-bullet plan for a cross-cutting refactor is under-engineering
 - **Don't confuse this skill with built-in plan mode.** If a user types "plan this", they want the discipline, not the permission mode
 - **Research-iterate has a ceiling.** 3 iterations max before escalating to the user. If 3 rounds can't resolve it, the approach may need to change, not just the evidence
 - **The plan is a proposal.** Never start executing without user approval
+- **Never browse the plugin's own folder.** Open a plugin file only at the path this skill names, and run only the plugin scripts it names. Never list, search or `cd` into the plugin root, and never read its `evals/`
 - **Step 4.5 (Execution shape) is default on for ≥2-phase plans.** Skip explicitly only for single-phase plans or trivial fixes, stated in one line
 - **Open Decisions resolved before the plan body is authored.** Surfacing them mid-plan-body forces re-iteration during Step 5
 - **Sanity Check criteria are mechanically verifiable.** Write the exact command a reviewer would run (grep, Read assertion, build/test exit)

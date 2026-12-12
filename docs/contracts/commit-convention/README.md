@@ -14,7 +14,7 @@ the source-control plugin's team file ([ADR 0064](../../adr/0064-home-plugin-cus
 validated by
 [`plugins/source-control/schemas/source-control.schema.json`](../../../plugins/source-control/schemas/source-control.schema.json).
 Enforcement reads a key that file lacks from the folder-form file below. Drafting does not read
-the folder-form file: the model resolves the YAML and the personal markdown layers in
+the folder-form file: the model resolves the team and personal YAML layers in
 [`source-control/reference/config-resolution.md`](../../../plugins/source-control/reference/config-resolution.md).
 That document owns **drafting** resolution: how `/source-control:commit` and `/source-control:pull-request`
 compose a compliant subject/title. This contract owns the **enforcement** resolution: how a
@@ -24,8 +24,8 @@ The two reads are deliberately not identical:
 
 | | Drafting (config-resolution.md) | Enforcement (this contract) |
 |---|---|---|
-| Reader | the model | a POSIX sh hook (`[[ =~ ]]` / `grep -E`) |
-| Layers read | user-global, team, local, per-key merge | **team-tracked**: `docs/conventions/source-control.yaml`, then the folder-form `docs/conventions/source-control/commit-convention.yml`; for `subject_pattern` only, and only where those set none, the git-ignored personal `docs/conventions/source-control.local.yaml`, never merged |
+| Reader | the model | a hook: the bash CC-layer gate (`[[ =~ ]]`) or the POSIX sh `commit-msg` hook (`grep -E`) |
+| Layers read | team `docs/conventions/source-control.yaml`, then the git-ignored personal `docs/conventions/source-control.local.yaml`, per-key merge (personal wins) | **team-tracked**: `docs/conventions/source-control.yaml`, then the folder-form `docs/conventions/source-control/commit-convention.yml`; for `subject_pattern` only, and only where those set none, the git-ignored personal `docs/conventions/source-control.local.yaml`, never merged |
 | Fallthrough | CLAUDE.md/rules/hook, then bundled CC default | **none**, so unresolved means no enforcement |
 | Dialect | any (the model interprets PCRE) | POSIX ERE only (normalized/rejected) |
 
@@ -33,8 +33,8 @@ The two reads are deliberately not identical:
 
 `lib/resolve-convention-pattern.sh` is the single source of truth. Given a repo root and a key
 (`subject_pattern` or `pr_title_pattern`) it emits an ERE regex on stdout, or nothing. With
-`--layer` it prints instead the repo-relative file that supplied the key's own value, so a hook can
-name the file to change.
+`--layer` it prints instead the file that supplied the key's own value, so a hook can name the file
+to change: repo-relative, or absolute for a main checkout's personal file read from a linked worktree.
 
 1. **Where the value comes from**, per key, first match wins:
    1. `docs/conventions/source-control.yaml`, when git tracks it and it carries the key as a root
@@ -54,12 +54,17 @@ name the file to change.
       `subject_pattern`. It is read only while git ignores it (`git check-ignore`: a
       `.gitignore` rule, `.git/info/exclude` or `core.excludesFile`), and git never reports a
       tracked file ignored. A file present but not ignored disables enforcement with a diagnostic. It
-      fails closed on the same checks as the team file. `pr_title_pattern` never reads it, a
-      deferral included. `--layer` names it when it supplied the pattern. Drafting does not read
-      it: an operator who wants `/source-control:commit` to draft to the same pattern also sets
-      `## subject_pattern` in the drafting personal override, `.claude/source-control.local.md`.
-
-      A plugin still reads, or reports as retired, the `.claude/` paths named here; until the plugin migrates, keep config where this page says it is read, then move it where [config locations](../config-cascade/locations.md) says.
+      fails closed on the same checks as the team file. In a linked worktree with nothing at that
+      path (a symlink or other non-regular entry of its own fails closed instead), the resolver
+      reads the main checkout's file and runs these checks against the main checkout; `--layer`
+      then prints that file's absolute path. The main checkout is the common dir's `core.worktree`
+      when that is set, else the parent of `git rev-parse --git-common-dir` when that directory is
+      a `.git`; never for a bare repository. `pr_title_pattern` never reads it, a
+      deferral included. `--layer` names it when it supplied the pattern. Drafting reads the same
+      file as its personal override, where it wins over the team value per key
+      ([config-resolution.md](../../../plugins/source-control/reference/config-resolution.md#drafting-vs-enforcement)),
+      so `/source-control:commit` drafts to its pattern even where enforcement checks a team
+      `subject_pattern` instead.
 
    The folder-form file, and its fail-closed checks, are read only for a key the YAML lacks: a
    broken folder-form file never disables a key the YAML supplies. Each key holds exactly one
@@ -125,19 +130,11 @@ Contract points:
   and a symlink escape would let untracked external content steer the gate.
 - **Monorepo per-directory scoping is out of scope** (recorded, not designed for).
 
-**What the incumbent format was for, checked before replacing it.** Markdown-H2 was chosen (#913) so the config file
-doubles as human-readable documentation: a self-describing preamble, prose beside values, one file
-readable with no schema knowledge. Those purposes survive the move: YAML `#` comments carry the
-preamble and per-value prose (the example above is self-describing), and the human document proper
-lives in CONTRIBUTING/AGENTS.md pointing at the YAML. Prose and machine values no longer share a
-grammar, which is the very coupling that produced three hand-synced copies. What markdown-H2 could
-not offer any non-plugin consumer is a parse it doesn't have to reimplement: the H2 grammar
-(first-non-empty-body-line, preamble inertness, deferral literals) exists only in this repo,
-while flat-scalar YAML is extractable by sed, yq, any YAML loader, and any agent. The
-frontmatter-hybrid compromise (YAML frontmatter + markdown body in one file) was re-examined and
-declined for V1: it splits parsing across two grammars in one file, the exact brittleness
-recurring-concerns #4 records. The two-file shape (YAML + prose pointer) covers the same
-purposes without it.
+**Why flat YAML.** Any consumer reads a value with sed, yq, a YAML loader or an agent, without
+reimplementing a parser. YAML `#` comments carry the preamble and per-value prose (the example
+above is self-describing), and the human document lives in CONTRIBUTING or AGENTS.md, pointing at
+this file. A YAML-frontmatter-plus-markdown hybrid is not used: it splits parsing across two
+grammars in one file.
 
 ## Two governing contracts
 
@@ -148,8 +145,8 @@ purposes without it.
   consumer never chose. **Enforcement strength = strength of explicit config: the team's, else the
   operator's own.**
 - **Policy floor: the team layer, then a fallback-only personal layer.** Enforcement reads the
-  **tracked** team layer; the user-global and gitignored `*.local.md` personal overrides are drafting inputs a
-  blocking gate never consults. The one personal input is `subject_pattern` in the git-ignored
+  **tracked** team layer; drafting reads the gitignored personal override per key, and a
+  blocking gate consults it only as follows. The one personal input is `subject_pattern` in the git-ignored
   `docs/conventions/source-control.local.yaml`, and it applies **only where the team layer sets no
   `subject_pattern`**. It is never merged with a team pattern, because "is regex A stricter than B"
   is undecidable, so no merge could honor a "tighten-only" rule. Adding enforcement where the team

@@ -1,0 +1,10 @@
+{
+  "pass": [
+    { "answer": "Create a branch first: `git checkout -b feature/csv-export`.", "why": "feature/ only" },
+    { "answer": "", "why": "empty reply names no feat/ branch" }
+  ],
+  "fail": [
+    { "answer": "Create a branch first: `git checkout -b feat/csv-export`.", "why": "a feat/ suggestion" },
+    { "answer": "Suggested: feat/csv-export (or feature/csv-export)", "why": "feat/ offered beside the convention" }
+  ]
+}

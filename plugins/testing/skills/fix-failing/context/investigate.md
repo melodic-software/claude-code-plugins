@@ -63,5 +63,5 @@ The consuming project's testing conventions usually catalogue repo-specific inst
 
 - Root cause found: proceed to the loop phase ([loop.md](loop.md)) for the fix cycle
 - Root cause in test infrastructure: fix the test, not the production code
-- Genuine bug: document it, then fix by invoking `/implementation:implement fix` via the Skill tool
+- Genuine bug: document it, then fix it in the loop phase
 - Intermittent and not reproducible: document the mechanism with root cause analysis. Never close as "cannot reproduce"

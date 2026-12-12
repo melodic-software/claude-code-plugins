@@ -53,13 +53,13 @@ cd /tmp
 playwright-cli -s=test snapshot                        # writes to /tmp/.playwright-cli/  ← surprise
 ```
 
-Stick to one CWD per session, or pass absolute paths:
+Pass every capture a path under the resolved `<artifacts>` directory (the skill's "Artifact directory" section), which does not depend on the CWD:
 
 ```bash
-playwright-cli -s=test screenshot --filename=/absolute/path/out.png
+playwright-cli -s=test screenshot --filename=<artifacts>/out.png
 ```
 
-Add `.playwright-cli/` to the project's `.gitignore` so artifacts never land in version control.
+Keep `.playwright-cli/` in the project's `.gitignore` for a capture given no path.
 
 ## Google and other anti-bot sites may captcha
 

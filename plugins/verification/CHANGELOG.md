@@ -3,6 +3,51 @@
 All notable changes to the `verification` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.31.9] - 2026-12-10
+
+### Fixed
+
+- With `native_suggestions` off, `/verification:confirm` no longer lists the withheld `/verify` offer among Stage 2's gaps or not-run items: the off rule now also sits in Stage 2's report step and the `outcome.md` report template, where the gap list is written.
+
+## [0.31.8] - 2026-12-09
+
+### Changed
+
+- Prune `confirm`, `measure`, and `setup` `SKILL.md` bodies by 52% while preserving eval-tested contract invariants (dropping the redundant `## Skill chaining` prose table and non-gating `education:quiz-me` / `session-flow:retro` / `toolchain:lint --fix` narrative notes in `confirm`), remove the retired `## Integration` heading in `measure`, and add byte-budget ceiling tests.
+
+## [0.31.7] - 2026-12-09
+
+### Fixed
+
+- The verification level reader labels its invalid-value fallback as the floor for an invalid or unparsable value, not the default.
+
+## [0.31.6] - 2026-12-08
+
+### Fixed
+
+- /verification:confirm fix and refactor modes now give only the CONFIRMED, NEEDS WORK or NOT VERIFIED verdicts the verdict recorder accepts: a fix with an uncertain root cause, unchecked siblings or only a unit-level reproduction is NOT VERIFIED, and a refactor whose remaining untested gaps are below HIGH risk is CONFIRMED with each gap named. The settings reference no longer claims every key has a per-user option.
+
+## [0.31.5] - 2026-12-07
+
+### Fixed
+
+- Add fenced-code language identifiers (MD040) and replace emphasis-as-heading lines (MD036) across plugin markdown so standards can re-enable MD025, MD036, and MD040.
+
+## [0.31.4] - 2026-12-03
+
+### Fixed
+
+- say which source has a /verify surface and never name /verify when off
+
+  confirm's Routing now counts product source as a runtime surface only
+  when an app, CLI or service in the repository runs it, and skips the
+  offer for library code nothing runs, since /verify drives a running
+  app. With native suggestions off, the reply carries no /verify offer,
+  withheld line or status line, unattended runs included. The three
+  native-suggestions cases now change a `python -m textkit` command, so each has a surface to offer, and the
+  on case gains a no-declined-offer grader so a reply that names the
+  offer as skipped, not made or withheld no longer passes.
+
 ## [0.31.3] - 2026-12-03
 
 ### Fixed

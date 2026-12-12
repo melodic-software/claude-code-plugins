@@ -3,6 +3,35 @@
 Notable changes to the rendered-views contract. The contract is not
 versioned; this log records each change to it.
 
+## Visualize listed with its local-file default, 2026-12-08
+
+- **`Shipped fallback chain and its reconciliation` drops the last publish-first chain.**
+  `visualization:visualize` is listed with the default it ships, a local file or the terminal
+  picked by content, publishing only when `medium` resolves to `artifact`, which matches the
+  section's "never the default, except" sentence.
+
+## Clarify defaults to a local file, 2026-12-08
+
+- **`Shipped fallback chain and its reconciliation` drops `adhd:clarify` from the publish-first
+  chain.** `adhd:clarify` defaults to a local file, then the terminal, and publishes through the
+  Artifact tool only when `medium` resolves to `artifact`. `visualization:visualize` keeps the
+  published artifact, then local file, then terminal chain.
+
+## Branding option text points at its owner, 2026-12-05
+
+- **`Per-user branding userConfig option shape` stops restating the title.** The branding title
+  and description now come from `docs/contracts/plugin-option-naming/shared-options.json`.
+
+## Opening a rendered file, 2026-12-05
+
+- **New section `Opening a rendered file`.** Producers open a local file through the shared
+  `lib/open-file.mjs` helper instead of naming platform commands: HTML opens automatically in the
+  default browser, markdown and code open in the editor with `--editor`, and on WSL the helper
+  goes through `wslpath -w` and `explorer.exe` and prints a `file://wsl.localhost/<distro>/...`
+  link. An unattended session (loop, lane, CI, background or `dontAsk` run) opens nothing and
+  only prints the path or link. The section points at the upstream WSL, Windows Terminal and VS
+  Code sources.
+
 ## Planning's iframe pin helper stays under the UI-feedback harness exception, 2026-11-28
 
 - **Recorded exception under `The rendered-views settings`.** `plugins/planning/shared/web/proto-pin.js`

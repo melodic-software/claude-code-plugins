@@ -3,6 +3,42 @@
 All notable changes to the `rate-limits` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [5.0.9] - 2026-12-12
+
+### Changed
+
+- Shared `exec-bash.mjs` synced where this plugin carries it (it gains the `--skip-unless-eol-work` flag for eol-normalizer's row); no other change to this plugin.
+
+## [5.0.8] - 2026-12-08
+
+### Changed
+
+- The reader contract's `.oauthAccount.emailAddress` observation is rechecked against Claude Code 2.1.339.
+
+## [5.0.7] - 2026-12-08
+
+### Fixed
+
+- The setup skill and reader contract no longer give a wrong count of the plugin's userConfig options; setup now points at the check step's option table instead.
+
+## [5.0.6] - 2026-12-04
+
+### Changed
+
+- Sync `hooks/hook-stdin.sh` to restore `readonly HOOK_STDIN_READ_TIMEOUT_MIN_MICROS=10` after removing `lib/hook-utils.sh` coexistence (#20855).
+
+## [5.0.5] - 2026-12-04
+
+### Changed
+
+- Replace the monolithic `hooks/hook-utils.sh` copy with the focused `hook-json.sh`, `hook-stdin.sh`, and `hook-telemetry.sh` shared modules in `hooks/record-rate-limit-stop.sh` (#20855). No runtime behavior change.
+
+## [5.0.4] - 2026-12-03
+
+### Changed
+
+- The shared hook library's git command-word resolver now treats `git.exe`, `git.cmd`, a variable bound to git and any unbound expansion at the command position as git. This plugin's hooks do not call it, so their behavior is unchanged.
+
 ## [5.0.3] - 2026-12-03
 
 ### Changed

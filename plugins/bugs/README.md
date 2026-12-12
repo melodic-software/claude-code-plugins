@@ -122,8 +122,8 @@ live.
 **Team, the tracked `docs/conventions/bugs.yaml`**, which `/bugs:scan` reads for its focus areas
 (`areas`) and `/bugs:write` for `native_suggestions`, checked against
 [`schemas/bugs.schema.json`](schemas/bugs.schema.json). Its filing policy (`filing_posture`) lives in
-the work-items team file, `docs/conventions/work-items.yaml`; for one release `/bugs:scan` still
-reads a `filing_posture` left in `docs/conventions/bugs.yaml`, with a notice to move it. A `## Gotchas` section in the prose file
+the work-items team file, `docs/conventions/work-items.yaml`; `/bugs:scan` ignores a
+`filing_posture` left in `docs/conventions/bugs.yaml`. A `## Gotchas` section in the prose file
 beside it, `docs/conventions/bugs.md` (and in the `gotchas_file` file and the personal override),
 concatenates after the bundled gotchas when
 `/bugs:scan` or `/bugs:write` loads. Repo-specific lines stay in the layer; a line that is not

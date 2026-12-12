@@ -185,11 +185,14 @@ describe("--config", () => {
     assert.deepEqual(config.prose, [join(PROJECT, "conventions/user-interface.md")]);
   });
 
-  test("routing is rejected in every layer but the team layer", () => {
-    for (const name of ["userConfig", "local"]) {
-      assert.ok(layer(name).errors.some((e) => /"routing": accepted only in the team layer/.test(e)), `${name}: ${JSON.stringify(layer(name).errors)}`);
-    }
+  test("routing is rejected in userConfig; the personal layer may set only routing.deny", () => {
+    assert.ok(layer("userConfig").errors.some((e) => /"routing": accepted only in the team layer/.test(e)), JSON.stringify(layer("userConfig").errors));
+    assert.ok(!layer("local").errors.some((e) => /routing/.test(e)), JSON.stringify(layer("local").errors));
     assert.deepEqual(layer("team").errors, []);
+    assert.deepEqual(config.personal_deny, ["figma"]);
+    const local = join(PROJECT, "conventions/user-interface.local.yaml");
+    assert.ok(out.skipped.some((s) => s.by === "deny" && s.name === "figma" && s.source === local), JSON.stringify(out.skipped));
+    assert.ok(out.skipped.some((s) => s.by === "deny" && s.name === "superdesign" && s.source === layer("team").path), "the team deny still applies");
   });
 
   test("an invalid value is reported and the lower layer keeps the key", () => {
@@ -629,6 +632,52 @@ describe("--config team routing applied to routes", () => {
     const out = detect(["--project", dir, ...seams, "--config"]);
     assert.equal(out.config.values.css.important, "allow");
     assert.match(out.routing_notes.join("\n"), / has 1 problem \(/);
+  });
+
+  const personalProject = (name, local, team) => {
+    const dir = join(scratch, name);
+    mkdirSync(join(dir, "docs/conventions"), { recursive: true });
+    gitInit(dir);
+    writeFileSync(join(dir, "docs/conventions/user-interface.local.yaml"), local);
+    if (team) writeFileSync(join(dir, "docs/conventions/user-interface.yaml"), team);
+    return { dir, local: join(dir, "docs/conventions/user-interface.local.yaml") };
+  };
+
+  test("a personal routing.deny removes the routes it names and names the personal file", () => {
+    const { dir, local } = personalProject("route-personal-deny", "routing:\n  deny:\n    - Artifact\n");
+    const out = detect(["--project", dir, ...seams, "--config"]);
+    assert.ok(!out.routes.some((r) => r.id === "Artifact"));
+    const artifactRows = JSON.parse(readFileSync(join(PLUGIN, "reference/routing.json"), "utf8")).rows.filter((r) => r.id === "Artifact");
+    assert.deepEqual(out.skipped, artifactRows.map((r) => ({ concern: r.concern, id: "Artifact", by: "deny", name: "Artifact", source: local })));
+    assert.deepEqual(out.config.layers.find((l) => l.name === "local").errors, []);
+    assert.ok(!("routing_notes" in out));
+  });
+
+  test("a personal routing.deny adds to the team deny and never replaces it", () => {
+    const { dir, local } = personalProject("route-personal-union", "routing:\n  deny:\n    - Artifact\n    - figma\n", "routing:\n  version: 1\n  deny:\n    - figma\n");
+    const out = detect(["--project", dir, ...seams, "--config"]);
+    const team = join(dir, "docs/conventions/user-interface.yaml");
+    assert.ok(!out.routes.some((r) => r.id === "Artifact" || r.detect.startsWith("figma")));
+    assert.ok(out.skipped.filter((s) => s.name === "figma").every((s) => s.source === team), "a name both deny is credited to the team file");
+    assert.ok(out.skipped.some((s) => s.name === "Artifact" && s.source === local));
+    assert.deepEqual(out.config.values.routing, { version: 1, deny: ["figma"] }, "the team routing value is unchanged");
+  });
+
+  test("personal routing rows and disable are rejected as team-only, and change no route", () => {
+    const { dir } = personalProject(
+      "route-personal-rows",
+      "routing:\n  rows:\n    - concern: typography-color\n      id: frontend-design@claude-plugins-official\n      rank: 1\n  disable:\n    - concern: typography-color\n      id: /playgrounds:use\n  bogus: 1\n  deny:\n    - 5\n    - canva\n", // spellchecker:disable-line
+    );
+    const out = detect(["--project", dir, ...seams, "--config"]);
+    const errors = out.config.layers.find((l) => l.name === "local").errors.join("\n");
+    assert.match(errors, /"routing\.rows": accepted only in the team layer/);
+    assert.match(errors, /"routing\.disable": accepted only in the team layer/);
+    assert.match(errors, /"routing\.bogus": unknown key/);
+    assert.match(errors, /routing\.deny\[0\]: must be a string/);
+    assert.doesNotMatch(errors, /"routing": accepted only/);
+    const bundled = JSON.parse(readFileSync(join(PLUGIN, "reference/routing.json"), "utf8")).rows;
+    assert.deepEqual(out.routes, bundled.filter((r) => r.detect !== "canva@claude-plugins-official")); // spellchecker:disable-line
+    assert.ok(out.skipped.every((s) => s.by === "deny" && s.name === "canva")); // spellchecker:disable-line
   });
 
   test("routes are absent unless --config is asked for", () => {

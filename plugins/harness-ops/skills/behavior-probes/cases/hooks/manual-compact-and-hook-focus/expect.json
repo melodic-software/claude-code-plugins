@@ -2,7 +2,7 @@
   "claim": "A manual `/compact <focus>` and a PreCompact hook's printed text both reach the compact summary.",
   "tags": ["/compact", "PreCompact", "PostCompact", "compact summary", "hook"],
   "permission_mode": "default",
-  "model": "claude-haiku-5-5",
+  "model": "claude-sonnet-5-5",
   "max_turns": 4,
   "max_budget_usd": 0.5,
   "cli_args": ["--input-format", "stream-json"],

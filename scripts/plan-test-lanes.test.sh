@@ -27,8 +27,8 @@ ERR="$scratch/plan.err"
 
 cp "$REPO_ROOT/scripts/affected-tests-no-suite.txt" "$REPO_ROOT/scripts/node-subprojects.txt" "$repo/scripts/"
 : >"$repo/scripts/run-plugin-tests-serial.txt"
-printf '%s\n' plugins/knowledge/vendor/repo-analysis .github/actions/check-signed-commits .github/actions/check-wip-cap \
-  .github/actions/log-api-budget .github/scripts/lib .github/scripts/pr-merge .github/scripts/pr-verify \
+printf '%s\n' plugins/knowledge/vendor/repo-analysis .github/actions/request-lane-token .github/actions/setup-runner-isolation \
+  .github/actions/log-api-budget .github/scripts/lib .github/scripts/pr-merge .github/scripts/upstream-apply-changelog \
   scripts/lane-transcripts >"$repo/scripts/outside-node-packages.txt"
 printf 'plugins/fx/evals/fixtures/\n' >"$repo/scripts/outside-node-exclusions.txt"
 
@@ -335,30 +335,30 @@ plan -- plugins/fx/evals/fixtures/fx.test.js
 [[ "$RC" -eq 0 ]] && is "$(key node)" false
 check "a Node eval fixture is data, not a suite" $?
 
-plan -- docs/conventions/pr-pipeline/pr-pipeline.schema.json
-is "$(key node_packages)" ".github/actions/resolve-config" && is "$(key node)" true
+plan -- plugins/knowledge/scripts/helper.mjs
+is "$(key node_packages)" "plugins/knowledge/skills/video-digest/extraction plugins/knowledge/skills/course-digest/extraction" && is "$(key node)" true
 check "a change under a package's trigger directory runs that package" $?
 
-plan -- .github/scripts/pr-unblock/feedback-dispatch.mjs
-is "$(key node_packages)" ".github/actions/resolve-config" && is "$(key node)" true
+plan -- plugins/ai-briefing/skills/generate/scripts/run-tests.sh
+is "$(key node_packages)" "plugins/ai-briefing/skills/generate/output/build" && is "$(key node)" true
 check "a change to a package's later trigger file runs that package" $?
 
-plan -- .github/scripts/pr-unblock/report-escalation.sh
+plan -- docs/conventions/source-control.yaml
 rc=0
-[[ " $(key node_packages) " != *" .github/actions/resolve-config "* ]] || rc=1
+[[ " $(key node_packages) " != *" plugins/ai-briefing/skills/generate/output/build "* ]] || rc=1
 check "a sibling of a trigger file does not run that package" "$rc"
 
-EVERY_WORKFLOW=".github/actions/resolve-config .github/actions/check-signed-commits .github/actions/check-wip-cap \
+EVERY_WORKFLOW=".github/actions/setup-runner-isolation \
 .github/actions/log-api-budget .github/scripts/lib .github/scripts/pr-merge scripts/lane-transcripts"
 
-plan -- .github/workflows/pr-verify.yml
-is "$(key node_packages)" "${EVERY_WORKFLOW% *} .github/scripts/pr-verify scripts/lane-transcripts" && is "$(key node)" true
-check "a change to pr-verify.yml alone runs the pr-verify package" $?
+plan -- .github/workflows/upstream-apply-changelog.yml
+is "$(key node_packages)" "${EVERY_WORKFLOW% *} .github/scripts/upstream-apply-changelog scripts/lane-transcripts" && is "$(key node)" true
+check "a change to upstream-apply-changelog.yml alone runs the upstream-apply-changelog package" $?
 
-plan -- .github/workflows/pr-unblock-fix-ci.yml
+plan -- .github/workflows/maintenance-delete-stale-branches.yml
 rc=0
-[[ " $(key node_packages) " != *" .github/scripts/pr-verify "* ]] || rc=1
-check "another workflow does not run the pr-verify package" "$rc"
+[[ " $(key node_packages) " != *" .github/scripts/upstream-apply-changelog "* ]] || rc=1
+check "another workflow does not run the upstream-apply-changelog package" "$rc"
 
 plan -- .github/workflows/new-uploader.yml
 is "$(key node_packages)" "$EVERY_WORKFLOW" && is "$(key node)" true
@@ -369,27 +369,27 @@ is "$(key node_packages)" "" && is "$(key node)" false
 check "a change outside .github/workflows/ runs none of the packages that read every workflow" $?
 
 plan -- .node-version
-is "$(key node_packages | wc -w | tr -d ' ')" 13
+is "$(key node_packages | wc -w | tr -d ' ')" 12
 check "a Node pin runs every Node package" $?
 
 is "$(suites node)" "$(key node_packages | tr ' ' '\n' | LC_ALL=C sort)" &&
-  is "$(key node_plan | jq -r '[.[][]] | length' | tr -d '\r')" 13 &&
-  is "$(key node_legs)" "[0]" && grep -q 'node: 13 suite(s), 65 suite-seconds, 1 leg(s)' "$ERR"
-check "unlisted Node packages count the 5 s default, so 13 of them share one leg, each once" $?
+  is "$(key node_plan | jq -r '[.[][]] | length' | tr -d '\r')" 12 &&
+  is "$(key node_legs)" "[0]" && grep -q 'node: 12 suite(s), 60 suite-seconds, 1 leg(s)' "$ERR"
+check "unlisted Node packages count the 5 s default, so 12 of them share one leg, each once" $?
 
 cp "$repo/scripts/suite-seconds.txt" "$scratch/suite-seconds.txt"
-printf '%s\n' ".github/actions/resolve-config 100" ".github/scripts/pr-merge 90" ".github/scripts/pr-verify 80" \
-  ".github/scripts/lib 60" "plugins/miro/server 1" "plugins/ai-briefing/skills/generate/output/build 1" \
+printf '%s\n' "plugins/miro/server 100" ".github/scripts/pr-merge 90" ".github/scripts/upstream-apply-changelog 80" \
+  ".github/scripts/lib 60" "plugins/ai-briefing/skills/generate/output/build 1" \
   "plugins/knowledge/skills/video-digest/extraction 1" "plugins/knowledge/skills/course-digest/extraction 1" \
-  "plugins/knowledge/vendor/repo-analysis 1" ".github/actions/check-signed-commits 1" ".github/actions/check-wip-cap 1" \
+  "plugins/knowledge/vendor/repo-analysis 1" ".github/actions/request-lane-token 1" ".github/actions/setup-runner-isolation 1" \
   ".github/actions/log-api-budget 1" "scripts/lane-transcripts 1" >>"$repo/scripts/suite-seconds.txt"
 plan -- .node-version
 cp "$scratch/suite-seconds.txt" "$repo/scripts/suite-seconds.txt"
 is "$(key node_legs)" "[0,1,2]" &&
   is "$(key node_plan | jq -c '.["0"], .["2"]' | tr -d '\r' | paste -sd ' ' -)" \
-    '[".github/actions/resolve-config"] [".github/scripts/pr-verify",".github/scripts/lib"]' &&
-  grep -q 'node: 13 suite(s), 339 suite-seconds, 3 leg(s): 100s/1 99s/10 140s/2' "$ERR"
-check "339 package-seconds take ceil(339/140) = 3 legs: 100, 90 and 80 open them, 60 joins 80 and the nine 1 s packages fill 90 to 99" $?
+    '["plugins/miro/server"] [".github/scripts/upstream-apply-changelog",".github/scripts/lib"]' &&
+  grep -q 'node: 12 suite(s), 338 suite-seconds, 3 leg(s): 100s/1 98s/9 140s/2' "$ERR"
+check "338 package-seconds take ceil(338/140) = 3 legs: 100, 90 and 80 open them, 60 joins 80 and the eight 1 s packages fill 90 to 98" $?
 
 plan -- plugins/ps/x.ps1
 is "$(key windows_steps)" '["plugins/ps/run.ps1"]' && is "$(key windows_jobs)" '["win-b"]' && is "$(key bash)" false
@@ -436,7 +436,7 @@ check "an unmapped shell file runs the whole shell corpus and is counted" $?
 
 plan -- .github/workflows/pr-require-checks.yml
 is "$(key bash_legs)" "[0,1,2]" && is "$(suites bash | wc -l | tr -d ' ')" 12 &&
-  is "$(suites python | wc -l | tr -d ' ')" 2 && is "$(key node_packages | wc -w | tr -d ' ')" 13 &&
+  is "$(suites python | wc -l | tr -d ' ')" 2 && is "$(key node_packages | wc -w | tr -d ' ')" 12 &&
   is "$(key windows_jobs)" "[]"
 check "a pr-require-checks.yml change runs every pr-require-checks.yml lane whole, and test-windows from the selection" $?
 
@@ -502,6 +502,12 @@ yml_jobs="$(awk '
   }' "$REPO_ROOT/.github/workflows/pr-test-platforms.yml" | LC_ALL=C sort -u)"
 same "$yml_jobs" "$(cut -d' ' -f1 <<<"$plan_pairs" | LC_ALL=C sort -u)"
 check "live: every pr-test-platforms.yml job gates on the plan's job list under its own name" $?
+multi_job_keys="$(awk '$1 ~ /^test-windows-/ { print $2 }' <<<"$plan_pairs" | LC_ALL=C sort | uniq -d)"
+is "$multi_job_keys" plugins/docs-naming/skills/realign-file-names/scripts/apply-rename.test.sh
+check "live: every scripts/test-windows-plan.txt step key maps to exactly one Windows job, the two rename shards aside" $?
+is "$(sed -n 's/^windows_jobs=//p' <<<"$live_plan" | jq -r '.[]' | tr -d '\r' | LC_ALL=C sort)" \
+  "$(cut -d' ' -f1 <<<"$plan_pairs" | LC_ALL=C sort -u)"
+check "live: the whole-tree plan runs every Windows job the plan names" $?
 
 caps="$(awk '
   /^  [A-Za-z0-9_-]+:[[:blank:]]*$/ { job = $1 }

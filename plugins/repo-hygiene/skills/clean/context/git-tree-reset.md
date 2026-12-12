@@ -44,7 +44,7 @@ Skill data (`.claude/skills/*/data/`) is preserved unconditionally. No flag remo
 
 ### Agent gates (never script-bypassed)
 
-- Always run `--dry-run` first; show preview to user (surface `PreserveDeps` / `PreserveSecrets` / `AheadCount`).
+- Always run `--dry-run` first; show preview to user (surface `PreserveDeps` / `PreserveSecrets` / `AheadCount`, and `PlannedCleanCount` when the preview is cut at 200 paths).
 - [Confirmation gate](../SKILL.md#confirmation-gate) before `--apply` (interactive only); `--include-secrets` and `--allow-unpushed` each need their own explicit confirmation.
 - Autonomous mode: abort; user re-invokes interactively.
 

@@ -3,6 +3,49 @@
 All notable changes to the `python-format` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [5.1.3] - 2026-12-12
+
+### Changed
+
+- Shared `exec-bash.mjs` synced where this plugin carries it (it gains the `--skip-unless-eol-work` flag for eol-normalizer's row); no other change to this plugin.
+
+## [5.1.2] - 2026-12-09
+
+### Fixed
+
+- A git-hook check that cannot create its temp directory now says the check did not run and how to fix `TMPDIR`, instead of passing silently.
+
+## [5.1.1] - 2026-12-08
+
+### Fixed
+
+- The setup skill now says correctly where the formatter adapter looks for Ruff: a `ruff` binary in an untracked `.venv` from the file's directory up to the repository root, or `ruff` on `PATH`.
+
+## [5.1.0] - 2026-12-05
+
+### Changed
+
+- The session formatter runs from `PostToolUse` handlers on `Write|Edit`, one per tool and extension, each gated by an `if` such as `Edit(//**/*.py)`, in place of the `PostToolBatch` row. A `Read`, `Grep`, `Glob` or `Bash` call, or an edit of any other file type, now starts no process; a `.py` or `.pyi` edit starts one and is formatted right after it. `python_format_enabled`, the other options and what a rewrite produces are unchanged. A legacy `MultiEdit` call is no longer formatted in session, and parallel edits to one file in a single batch can see a rewrite between them.
+
+## [5.0.1] - 2026-12-04
+
+### Changed
+
+- Replace the monolithic `hooks/hook-utils.sh` copy with the focused `hook-json.sh`, `hook-path.sh`, `hook-git.sh`, and `hook-file-path.sh` shared modules in `hooks/python-format.sh` (#20855). No runtime behavior change.
+
+## [5.0.0] - 2026-12-03
+
+### Removed
+
+- **Breaking:** the end-of-turn `Stop` row and its `python_format_end_of_turn` option are removed. The git pre-commit `lint` entry runs the same Ruff lint at commit, so a turn end no longer starts a process for this plugin ([#20550](https://github.com/melodic-software/claude-code-plugins/issues/20550)). A saved `python_format_end_of_turn` value no longer does anything.
+- The commit-time check runs only once the plugin's git `pre-commit` entry is installed in the repository: run `/python-format:setup apply install-git-hooks` there to install it.
+
+## [4.0.7] - 2026-12-03
+
+### Changed
+
+- The shared hook library's git command-word resolver now treats `git.exe`, `git.cmd`, a variable bound to git and any unbound expansion at the command position as git. This plugin's hooks do not call it, so their behavior is unchanged.
+
 ## [4.0.6] - 2026-12-03
 
 ### Changed

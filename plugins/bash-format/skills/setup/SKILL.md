@@ -56,7 +56,7 @@ nothing; they never run a command from the repository's bash record (`docs/conve
 which `/toolchain:lint` (if enabled) and `/toolchain:check` (if enabled) run on request. The only consumer-project files this
 plugin writes are its git-hook entry copies (`apply install-git-hooks`); the record is written by
 `/toolchain:setup apply bash` (if enabled), never here. The tunables are the native `userConfig` options (the
-on/off toggle, the gitignored-file switch and the end-of-turn check).
+on/off toggle and the gitignored-file switch).
 Every prerequisite is a `PATH` binary the plugin never bundles, and the plugin never installs
 system packages, so the rest of `apply` is guidance-only. It never modifies user settings or the
 plugin cache.
@@ -87,7 +87,7 @@ the grade it gets with the toggle on while those entries are installed (step 10 
 `tool` line beside an `ok`, `stale` or `modified` entry): the entries run at commit outside Claude
 Code and read no toggle.
 
-1. **Bash version.** Check against the hooks' floor, Bash 3.2 or newer (`${CLAUDE_PLUGIN_ROOT}/hooks/hook-utils.sh`).
+1. **Bash version.** Check against the hooks' floor, Bash 3.2 or newer (`${CLAUDE_PLUGIN_ROOT}/hooks/hook-file-path.sh`).
 2. **`node`.** The pre-computed `node` row. FAIL if absent: every hook row launches through
    `node hooks/exec-bash.mjs`, so without `node` the hook does not launch and no shell edit is
    formatted in the session (`${CLAUDE_PLUGIN_ROOT}/README.md` Requirements).
@@ -127,9 +127,7 @@ Code and read no toggle.
    disables the hook). `${user_config.bash_format_lint_gitignored}` (unexpanded or empty means
    the manifest default `false`): unless it is `true`, the batch row silently skips an edit to a
    file the repository gitignores, so a user asking why `.work/scratch.sh` was not formatted
-   gets this answer. `${user_config.bash_format_end_of_turn}` (unexpanded or empty means the
-   shipped default `false`), as INFO: on, the Stop row runs the `lint` entry over the uncommitted
-   changes once per turn; off, only the batch format and the git pre-commit entries run.
+   gets this answer.
 7. **Hook registration.** INFO: confirm the plugin is enabled for this project
    (`/plugin` → Installed) rather than parsing settings files.
 8. **Project scope.** INFO: when `CLAUDE_PROJECT_DIR` is set, the batch row acts only
@@ -147,7 +145,7 @@ Code and read no toggle.
    repository gitignores (`git check-ignore`) is silently skipped: no lint, no format, no
    notice. A tracked file that matches an ignore pattern stays in scope, and when git cannot
    decide (git absent, no repository, an error) the hook acts as before
-   (`hook::gitignored_out_of_scope` in `${CLAUDE_PLUGIN_ROOT}/hooks/hook-utils.sh`). Report the item 6
+   (`hook::gitignored_out_of_scope` in `${CLAUDE_PLUGIN_ROOT}/hooks/hook-git.sh`). Report the item 6
    value beside this.
 10. **Git pre-commit entries.** Run `node "${CLAUDE_PLUGIN_ROOT}/lib/git-hooks/install.mjs" verify`
     from the repository. It lists `format` and `lint`. Each line is `<state>\t<entry>[\t<detail>]`:
@@ -180,8 +178,9 @@ The `format` entry rewrites: at commit it formats the staged shell scripts the s
 governs and stages the result, so tell the user that a commit can change the files it contains,
 and that a partly staged governed script is refused untouched. The `lint` entry only reports
 findings on the lines the commit adds. A decline of the earlier single entry carries to both.
-`verify` no longer lists a copy of the retired `lint-full` entry; the README's "Git hook
-entries" names the files to remove, which you remove with your edit tools on the user's yes.
+`verify` does not list a copy of the retired `lint-full` entry, which a clone that installed it
+still runs at pre-push; the README's "Git hook entries" names the files to remove, which you
+remove with your edit tools on the user's yes.
 
 ## `apply` (idempotent)
 
@@ -198,13 +197,13 @@ skill installs nothing:
   `.editorconfig` section naming shell files (`[*.sh]`, `[*.bash]`, or `[*.{sh,bash}]`, including
   path-prefixed forms like `[**/*.sh]`) opts the repo in; a bare `[*]` or a path-only section such as
   `[scripts/**]` does not. Lint has no opt-in: ShellCheck runs on every shell file, with the
-  repository's `.shellcheckrc` when one exists and its own defaults otherwise. This skill writes
+  repository's `.shellcheckrc` when one exists, else the standards repository's (README
+  "Configuration"), else its own defaults. This skill writes
   neither file: both are the consumer's, and `.editorconfig` governs every editor and tool in the
   repo, so the choice and the edit belong to the consumer. For a tool the plugin ships no adapter for, `check` step 5's draft, for
   `/toolchain:setup apply bash` (if enabled).
-- toggle off, gitignored files wanted, or the end-of-turn check wanted: set
-  `bash_format_enabled`, `bash_format_lint_gitignored` or `bash_format_end_of_turn` to `true`
-  through Claude Code's native flow, interactively with
+- toggle off or gitignored files wanted: set `bash_format_enabled` to `false` or
+  `bash_format_lint_gitignored` to `true` through Claude Code's native flow, interactively with
   `/plugin configure bash-format@<marketplace>` or by a headless route, as the marketplace's
   plugin-reconfiguration convention gives them in
   [§ The routes](../../reference/plugin-reconfiguration.md#the-routes)
@@ -250,7 +249,7 @@ That reply states the words "already configured" as written here, beside any sum
 - **`ENAMETOOLONG` when grepping the plugin cache.** Installed plugins run from a
   long, nested cache path (its layout:
   [find plugins on disk](https://code.claude.com/docs/en/plugins/loading#find-plugins-on-disk)).
-  Piping a `grep`/`rg` over the long absolute path to `hooks/hook-utils.sh` (or another bundled file) can spawn-fail with
+  Piping a `grep`/`rg` over the long absolute path to `hooks/hook-file-path.sh` (or another bundled file) can spawn-fail with
   `ENAMETOOLONG` on some hosts. Read the file directly rather than passing the full
   cache path on the command line.
 - **`check` PASS ≠ every shell edit is covered.** When `CLAUDE_PROJECT_DIR` is set

@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# shellcheck disable=SC2034,SC2154  # GHPOST_* results are read by the sourcing guard; HOOK_* globals come from hook-utils.sh
+# shellcheck disable=SC2034,SC2154  # GHPOST_* results are read by the sourcing guard; HOOK_* globals come from hook-bash-parse.sh / hook-shell-words.sh
 
 [[ -n "${_GUARDRAILS_GHPOST_LOADED:-}" ]] && return 0
 _GUARDRAILS_GHPOST_LOADED=1
@@ -380,7 +380,11 @@ ghpost::collect() {
   GHPOST_COMMAND="$1"
   GHPOST_CWD="${2:-$PWD}"
   GHPOST_TOOL="${3:-Bash}"
-  hook::bash_parse_segments "$1" ghpost::segment
+  if [[ "$GHPOST_TOOL" == PowerShell ]]; then
+    guard::ps_parse_segments "$1" "$1" ghpost::segment
+  else
+    hook::bash_parse_segments "$1" ghpost::segment
+  fi
 }
 
 ghpost::_add() {

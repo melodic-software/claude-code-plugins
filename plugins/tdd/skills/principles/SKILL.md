@@ -60,8 +60,8 @@ Load the most relevant file first. Load a second only if the first doesn't fully
 ### Web-sourced references (not book readings)
 
 These two files were built from web pages and papers' abstract and HTML pages read on 2026-10-06,
-not from reading a book. Each file lists its sources with read depth and a recheck
-trigger; this list is rechecked when either file's trigger fires.
+not from reading a book. Each file lists its sources with read depth; property-based-testing.md
+also records a recheck trigger, and this list is rechecked when it fires.
 
 - [property-based-testing.md](reference/property-based-testing.md): Maaz et al. (arXiv
   2510.09907, NeurIPS 2025 workshop paper); Vikram et al. (arXiv 2307.04346); PROBE (ACL 2026

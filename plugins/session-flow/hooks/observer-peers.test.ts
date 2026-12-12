@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { addItems, collisions, PEER_LIST_MAX, PEER_TTL_MS, type Peer, peerInitial, peerKey, repoSlug, touched } from './observer-peers.ts'
+import { addItems, collisions, PEER_LIST_MAX, PEER_TTL_MS, type Peer, peerInitial, peerKey, repoSlug, touched } from './observer-peers.js'
 
 const NOW = 1_791_050_400_000
 const REPO = '/srv/repo'

@@ -1,7 +1,0 @@
-{
-  "name": "diff-chunking",
-  "private": true,
-  "scripts": {
-    "test": "node ../../../scripts/node-test.mjs"
-  }
-}

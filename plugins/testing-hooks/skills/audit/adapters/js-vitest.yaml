@@ -1,0 +1,8 @@
+# GENERATED from plugins/testing/skills/audit/adapters/js-vitest.yaml by scripts/sync-shared-copies.sh. Do not edit this copy:
+# edit the canonical source, then rerun the script.
+id: js-vitest
+extends: js-jest
+detect:
+  any_regex:
+    - '[''"]vitest[''"]'
+    - 'vi\.(fn|mock|spyOn)'

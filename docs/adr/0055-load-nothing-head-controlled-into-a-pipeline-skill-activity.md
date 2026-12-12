@@ -10,7 +10,7 @@
 ## Context
 
 A skill activity in the PR pipeline runs Claude Code through claude-code-action on a checkout of
-the PR head ([`pr-run-activity.md`](../conventions/pr-pipeline/pr-run-activity.md)). Lanes read
+the PR head ([`pr-run-activity.md`](https://github.com/melodic-software/claude-code-plugins/blob/e2cc5dacdc81aab3bd786992a91aaab9140bb78b/docs/conventions/pr-pipeline/pr-run-activity.md)). Lanes read
 their config and scripts from a base SHA so a PR cannot change the rules it is judged by. Five
 facts showed that this alone does not keep the PR out of the activity. Line references into
 claude-code-action are at the pinned commit `ed670b4`.
@@ -46,7 +46,7 @@ claude-code-action are at the pinned commit `ed670b4`.
 
 A skill activity loads no settings, hooks, instructions, plugins or base from the PR head, and the
 code it may run is limited by what it holds. Line references are to
-[`pr-run-activity-write.yml`](../../.github/workflows/pr-run-activity-write.yml) on the default branch.
+`pr-run-activity-write.yml` on the default branch.
 
 1. **Only the default branch is a trusted base.** The run job checks out the default branch tip
    first and runs the kill switch and trigger gate from it. It fails red unless the PR targets the
@@ -196,7 +196,7 @@ branch no ruleset protects, run any shell command through `git -c core.hooksPath
 and push unsigned commits that bypass the signed-commit tool, as the convention's
 [Trust-root paths](../conventions/pr-pipeline/README.md#trust-root-paths) lists; and a lane commit
 can change instruction files the PR author's local session later loads. The contract is
-[`pr-run-activity.md`](../conventions/pr-pipeline/pr-run-activity.md#skill-activities).
+[`pr-run-activity.md`](https://github.com/melodic-software/claude-code-plugins/blob/e2cc5dacdc81aab3bd786992a91aaab9140bb78b/docs/conventions/pr-pipeline/pr-run-activity.md#skill-activities).
 
 ## Addendum (2026-11-11): a native stack layer into the default branch is trusted
 

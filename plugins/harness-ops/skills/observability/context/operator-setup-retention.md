@@ -149,8 +149,8 @@ entry, or publishing the plugin from another marketplace, breaks the task. The p
 merged as `d178adf`; the `harness-ops@` key from melodic-software/provisioning#670, merged as
 `abfea9f`), read 2026-12-02; recheck when either repository changes one of the three names.
 
-A task registered by hand from an earlier version of this page names a versioned cache path or a
-copied script. The next provisioning apply replaces it in place under the same name. On a machine
+The next provisioning apply replaces a hand-registered task that names a versioned cache path or a
+copied script in place under the same name. On a machine
 without that provisioning, register an equivalent daily task whose action finds the install path
 at run time; one that names the versioned path breaks after the next plugin update.
 

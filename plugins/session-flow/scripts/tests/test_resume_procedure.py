@@ -1,4 +1,5 @@
-# test-scope: plugins/session-flow/scripts/tests/fixtures/* plugins/session-flow/scripts/dialect.py plugins/session-flow/scripts/handoff_chain.py plugins/session-flow/scripts/claude_cli.py plugins/session-flow/scripts/handoff_fit.py plugins/session-flow/scripts/io_streams.py plugins/session-flow/scripts/plugin_paths.py plugins/session-flow/scripts/save_point.py plugins/session-flow/reference/resume.md plugins/session-flow/scripts/tests/fixtures/claude-auth-status.json
+# test-scope: plugins/session-flow/scripts/tests/fixtures/* plugins/session-flow/scripts/dialect.py plugins/session-flow/scripts/handoff_chain.py plugins/session-flow/scripts/claude_cli.py plugins/session-flow/scripts/handoff_fit.py plugins/session-flow/scripts/io_streams.py plugins/session-flow/scripts/plugin_paths.py plugins/session-flow/scripts/save_point.py plugins/session-flow/reference/resume.md plugins/session-flow/scripts/tests/fixtures/claude-auth-status.json plugins/session-flow/skills/handoff/reference/settle-in-flight.md
+# test-scope: plugins/session-flow/scripts/save_point_amend.py plugins/session-flow/scripts/save_point_amend_ops.py plugins/session-flow/scripts/save_point_chain.py plugins/session-flow/scripts/save_point_cli.py plugins/session-flow/scripts/save_point_doc.py plugins/session-flow/scripts/save_point_emit.py plugins/session-flow/scripts/save_point_entries.py plugins/session-flow/scripts/save_point_fill.py plugins/session-flow/scripts/save_point_launch.py plugins/session-flow/scripts/save_point_new.py plugins/session-flow/scripts/save_point_rails.py plugins/session-flow/scripts/save_point_retire.py plugins/session-flow/scripts/save_point_schema.py plugins/session-flow/scripts/save_point_skeleton_3.py plugins/session-flow/scripts/save_point_skeleton_common.py plugins/session-flow/scripts/save_point_standing.py plugins/session-flow/scripts/save_point_validate.py plugins/session-flow/scripts/save_point_validate_carry.py plugins/session-flow/scripts/save_point_validate_checks.py plugins/session-flow/scripts/save_point_validate_shape3.py plugins/session-flow/scripts/tests/shape4_chain.py
 """The resume procedure and the recurring entries a handoff carries for it.
 
 Expected values come from the design's Q47 and Q48 (one `[loop]`, `[cron]`, `[monitor]` or
@@ -130,3 +131,48 @@ def test_directive_carries_the_fallback_clause(tmp_path):
         "a session the hook misses still raises reminders"
     )
     assert "re-establish its Environment" in directive
+
+
+SETTLE_MD = (
+    Path(__file__).resolve().parents[2]
+    / "skills"
+    / "handoff"
+    / "reference"
+    / "settle-in-flight.md"
+)
+DISPATCHED_RUN = (
+    "- [off-thread] workflow-run 46959581928 pr-run-plugin-evals.yml: completed success"
+    " · kept because it covers PR 20657 (eval-compare pr=20657 head=abc1234)"
+)
+
+
+def section(text: str, heading: str) -> str:
+    return text.split(heading, 1)[1].split("\n## ", 1)[0]
+
+
+def test_handoff_lists_dispatched_runs_read_from_github():
+    text = SETTLE_MD.read_text(encoding="utf-8")
+    runs = section(text, "## Dispatched workflow runs")
+    assert "gh run list --workflow <file> --user <login> --created" in runs, (
+        "dispatched runs are read from GitHub, not from the transcript"
+    )
+    for field in ("run id", "PR or target", "state"):
+        assert field in runs, f"each dispatched run names its {field}"
+    assert "[off-thread] workflow-run" in runs, (
+        "each run is an [off-thread] entry the resumed session reconciles"
+    )
+
+
+def test_dispatched_run_entry_validates(tmp_path):
+    path = hop5(make_repo(tmp_path), tmp_path, values=env_values(DISPATCHED_RUN))
+    result = validate(path)
+    assert result.returncode == 0, out(result)
+
+
+def test_resume_skips_an_eval_compare_already_recorded_or_in_flight():
+    work = section(RESUME_MD.read_text(encoding="utf-8"), "## 5. Continue the work")
+    assert "eval-pair" in work and "head" in work, (
+        "the PR's eval-pair record at the current head is read before a compare dispatch"
+    )
+    assert "eval-compare pr=<n>" in work, "in-flight runs named for the PR are read"
+    assert "skip the dispatch" in work

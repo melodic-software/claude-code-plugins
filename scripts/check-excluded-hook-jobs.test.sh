@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+set -uo pipefail
+
+SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+. "$SELF_DIR/test-git-helpers.sh"
+SCRIPT="$SELF_DIR/check-excluded-hook-jobs.sh"
+# shellcheck source=lib/test-harness.sh
+. "$SELF_DIR/lib/test-harness.sh"
+
+TMP="$(mktemp -d)" || exit 2
+trap 'rm -rf "$TMP"' EXIT
+g() { git -C "$1" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false "${@:2}"; }
+
+shim() {
+  # shellcheck disable=SC2016 # the shim's own text
+  printf '%s\n' '#!/bin/sh' 'src=$(printf '"'%s\\n'"' "$0" | tr '"'\\134'"' /)' \
+    "exec sh \"\${src%/*}/../remote-entry.sh\" pre-commit $1 \"\${src%/*}/../../plugins/demo/git-hooks/$2\"" >"$r/.lefthook/pre-commit/demo-$2"
+}
+
+make_repo() {
+  r=$1
+  mkdir -p "$r/plugins/demo/git-hooks" "$r/.lefthook/pre-commit"
+  printf '%s\n' 'pre-commit:' '  exclude_tags:' '    - demo-remote-format  # CI only' '    - demo-remote-lint' >"$r/lefthook.yml"
+  printf '%s\n' 'pre-commit:' '  jobs:' \
+    '    - name: demo-remote-format' '      script: demo-format.sh' '      runner: sh' \
+    '    - name: demo-remote-lint' '      script: demo-lint.sh' '      runner: sh' \
+    '    - name: demo-remote-kept' '      script: demo-kept.sh' '      runner: sh' >"$r/plugins/demo/git-hooks/lefthook-remote.yml"
+  shim demo-remote-format format.sh
+  shim demo-remote-lint lint.sh
+  shim demo-remote-kept kept.sh
+  # shellcheck disable=SC2016 # the fixture scripts' own text
+  printf '%s\n' 'for f in $(git diff --cached --name-only); do' '  grep -q UNFORMATTED "$f" && printf formatted >"$f" && git add "$f"' 'done' 'exit 0' >"$r/plugins/demo/git-hooks/format.sh"
+  # shellcheck disable=SC2016
+  printf '%s\n' '! git diff --cached | grep -q LINTFAIL' >"$r/plugins/demo/git-hooks/lint.sh"
+  printf '%s\n' 'touch kept-ran' >"$r/plugins/demo/git-hooks/kept.sh"
+  printf 'base\n' >"$r/README.md"
+  g "$r" init -q -b main && g "$r" add -A && g "$r" commit -q -m base
+}
+
+change() {
+  printf '%s\n' "$2" >"$r/change.txt"
+  g "$r" add -A && g "$r" commit -q -m "$1"
+}
+
+make_repo "$TMP/clean"
+g "$r" branch base
+change clean "a clean line"
+if out="$(cd "$r" && bash "$SCRIPT" HEAD base 2>&1)" && [[ "$out" == *"2 job(s) pass on the change"* ]]; then
+  ok "a clean change passes both excluded jobs"
+else
+  fail "a clean change should pass: $out"
+fi
+
+make_repo "$TMP/rewrite"
+g "$r" branch base
+change rewrite "UNFORMATTED line"
+out="$(cd "$r" && bash "$SCRIPT" HEAD base 2>&1)"
+rc=$?
+if ((rc == 1)) && [[ "$out" == *"not formatted"*"change.txt"* ]]; then
+  ok "a formatter rewrite of a staged file fails and names the file"
+else
+  fail "the rewrite should fail with the file named (exit $rc): $out"
+fi
+
+make_repo "$TMP/lint"
+g "$r" branch base
+change lint "LINTFAIL line"
+out="$(cd "$r" && bash "$SCRIPT" HEAD base 2>&1)"
+rc=$?
+if ((rc == 1)) && [[ "$out" == *"FAIL: demo-remote-lint exited non-zero"* ]]; then
+  ok "an excluded job that exits non-zero fails the check"
+else
+  fail "the failing lint should fail the check (exit $rc): $out"
+fi
+if [[ ! -e "$r/kept-ran" && "$out" != *demo-remote-kept* ]]; then
+  ok "a job lefthook.yml does not exclude is not run"
+else
+  fail "the kept job should not run in CI: $out"
+fi
+
+if (cd "$TMP/lint" && bash "$SCRIPT" HEAD) >/dev/null 2>&1; then
+  fail "one argument should be a usage error"
+else
+  ok "a missing argument is a usage error"
+fi
+
+test_harness::report

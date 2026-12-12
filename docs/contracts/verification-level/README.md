@@ -38,7 +38,7 @@ emits the results labeled unverified instead of skipping them.
 - To raise the level, set `verification: standard` (or `strict`) in the team file on the default
   branch, or `verification_skills.<skill>` for one skill.
 - A plugin whose team file sits at a fixed path whatever the convention home passes it with
-  `--file <path>`, and the convention home is not read: `bugs`, `discipline`, `discovery`,
+  `--file <path>`, and the convention home is not read: `bugs`, `discovery`,
   `docs-hygiene`, `education`, `implementation`, `mutation-testing`, `planning`, `playbooks`,
   `session-flow`, `testing`, `verification` and `work-items` pass `--file docs/conventions/<plugin>.yaml`. Without `--file` the file is `<home>/<plugin>.yaml`.
 - **Team layer only, read from the default branch.** Floor direction `team-only`
@@ -93,7 +93,7 @@ every run.
 | `/discovery:research`, `/discovery:explore`, `/discovery:trace-intent` | the sibling verifier (parent contract, "The sibling verifier, stated once"); `strict` widens research's grading to every row and claim |
 | every `/discipline` corrector on the shared method but `/discipline:scrutinize-dont-coast`, and `/discipline:sweep-all` | the fresh-context confirmation of a clean audit on critical work (shared method, step 2), the fresh-context re-derivation (step 3) and the fan-out tiers' dispatch; `strict` takes do-your-research's fan-out tier at `full` depth |
 | `/education:quiz-me` | the fresh-context answer-key pass |
-| `/planning:plan` | the plan-reviewer dispatch in Step 3; `strict` dispatches it for every plan, which `plan_stress_test`'s `auto` otherwise skips on LOW plans |
+| `/planning:plan` | the plan-reviewer dispatch in Step 3; `strict` dispatches it for every plan, which `plan_stress_test`'s `auto` otherwise skips on LOW plans; under `light` and `off` the user's own request for a plan review or stress-test still dispatches it |
 | `/session-flow:orchestrate`, `/session-flow:workflow`, `/session-flow:retro` | imperative 3's verifier in a primed session; the fresh-context reviewer in pre-PR step 2, without which Stage 10 is not done; retro's single-pass analysis and scoring under `retro_lenses: 1` |
 | `/harness-config:audit-automation-gaps` | the fresh-context refusal gate (2.3), whose verdicts `light` lists as `unverified`, and the Phase 4 step 6 reviewer |
 | `/harness-config:audit-instructions` | the Phase C verifiers (per lane, B2 and I33) |
@@ -102,6 +102,7 @@ every run.
 | `/bugs:scan` | the Step 4 gate, the product: `light` reports candidates as `unverified` |
 | `/mutation-testing:audit` | the Phase 4 survivor classification, the product: `light` reports survivors as unclassified |
 | `/testing:cleanup` | the Cannot-fail-only mode's step 2 skeptic: `light` clears no row, so that mode deletes nothing |
+| `/testing:fix-failing` | the `fix-until-green` workflow's final verifier (`finalVerify`): `light` skips it; the per-round weakening check and the base re-run run at every level |
 | `/debugging:debug` | the fresh-context outcome verifier when no outcome-verification capability is used |
 | `/implementation:implement` | the fresh-context verifier at each phase boundary (item 1 of the ritual) |
 | `/docs-hygiene:compress` | the semantic-diff subagent and its revert pass (Hard rules); `compare` is not governed |
@@ -109,9 +110,11 @@ every run.
 | `/docs-hygiene:audit-noise` | the fresh-context verification pass over the merged verdicts |
 | `/docs-hygiene:extract-ssot` | the adversarial-review round for a `WARN-borderline` cluster |
 | `/code-tidying:batch-simplify` | the per-group refutation verifier (Phase 6, "The verification level") |
+| `/code-tidying:tidy` | the Phase G step 3 fresh-context reviewer for scope creep and unlinted conventions; `strict` adds accidental behavior change; the Phase F build, test and lint gate runs at every level |
 | `/ai-slop:audit` | the fix flow's semantic-diff subagent |
 | `/attribution:audit` | the review pass, the refutation pass, and the fix flow's semantic-diff subagent; not the judges |
 | `/explainer-video:produce` | the step 7 fresh-context frame judge on the delivery render: `light` reports the frames as not independently judged |
+| `/animation:produce` | the step 9 fresh-context film reviewer and its SHIP gate: `light` delivers the film reported as not independently judged; the pack check and the builder's 1:1 read run at every level |
 | `/knowledge:video-digest` | the 9.4 vision fidelity spot-check: `light` reports the slice structural complete only |
 | `/knowledge:docpage-digest` | the Phase 4 verifier arms on the single-page path, the product: `light` labels the slice unverified; the batch workflow runs both arms at every level |
 | `/event-storming:simulation` | the fresh-context rubric scorer ("How to Run an Evaluation", step 3), the product: `light` leaves every criterion `unscored` |

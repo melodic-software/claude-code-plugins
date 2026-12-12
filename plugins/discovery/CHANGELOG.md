@@ -1,5 +1,88 @@
 # Changelog: discovery plugin
 
+## [4.2.1] - 2026-12-11
+
+### Fixed
+
+- `transcript_reader.permission_event` now gives a tool call the person cancelled while it was in flight (`toolDenialKind: cancelled`) its own cause, `cancelled`, instead of `rule` or `user-rejected`.
+
+## [4.2.0] - 2026-12-10
+
+### Changed
+
+- `explore`, `research` and `trace-intent` pass the model and effort `/multi-agent:route` resolves for the worker's role on every spawn, a bundled default the same as a config-layer value; the agent's frontmatter pins apply only when route does not resolve, and a routed model of `inherit` still keeps the model pin.
+
+- The path-scoped instructions probe record moved from the explorer agent's prompt to the parent contract's harness facts, so the agent names no pull request or harness version.
+
+## [4.1.13] - 2026-12-09
+
+### Changed
+
+- The report return contract, the researcher and research verifier agents, and the deep-tier brief keep the 4,096-byte ceiling on a returned message and no longer state a 3,400-byte target.
+
+### Fixed
+
+- The verification level reader labels its invalid-value fallback as the floor for an invalid or unparsable value, not the default.
+
+- The `verification` row in the configuration reference says that an invalid value, a list or map, a key set twice, or a file that does not parse resolves `standard`, as the reader does, not the default or the plugin value.
+
+- `discovery:research-sweep` runs its `docs-fetcher` agents on the retrieval role's fan-out variant (`sonnet` at `medium` when no roles are passed) instead of the worker role's, and the result's `roles` names the `fetch` variant.
+
+## [4.1.12] - 2026-12-08
+
+### Fixed
+
+- The claim-eligibility check now runs, and its allow rules match, as the script path itself instead of `python3 <script>`, the same direct shape as the other acceptance gates, so auto mode keeps the rules.
+
+- The research sweep dates a page by `sitemap-lastmod` only for code.claude.com `/docs/en/` pages, matching the dating table in `artifact-shape.md`; a reader of any other page can no longer request a sitemap.
+
+## [4.1.11] - 2026-12-08
+
+### Changed
+
+- The explore skill's verification record describes the built-in Explore agent as excluding the edit tools (Edit, Write, NotebookEdit) but holding Bash and MCP tools, not as read-only.
+
+## [4.1.10] - 2026-12-08
+
+### Fixed
+
+- The deep-tier research sweep now asks for HIGH confidence only when the eligibility check's three-pool rule allows it and ranks source code and specs as Tier 1 like the research skill does; the skeptic prompt no longer shouts REFUTE.
+- Discovery agents and the research and report contracts now agree: the parent writes the artifact's verification line from the verifier's grade rather than its run verdict, the deep-tier error and ladder wording matches the code, and stale history notes are gone.
+
+## [4.1.9] - 2026-12-08
+
+### Changed
+
+- Sync the bundled standards contract reference with its canonical text.
+
+## [4.1.8] - 2026-12-06
+
+### Changed
+
+- The rendered-view branding option now reads "Page branding (JSON)" in /config, short enough to show in full.
+
+- Shared `gitleaks-rules.json` now syncs from repo-root canonical `vendor/gitleaks/gitleaks-rules.json`; this plugin's copy is byte-identical and nothing else in it changed.
+
+- `workflows/research-sweep.js` no longer accepts `haiku` in `MODELS`, enforcing the zero-`haiku` routing rubric.
+
+## [4.1.7] - 2026-12-05
+
+### Fixed
+
+- A rendered-view branding override that raises contrast, such as a light `bg` or `panel` of `#FFFFFF`, is no longer reverted to the shipped value. Each pair's contrast floor is now its WCAG minimum or the shipped pair's own ratio, whichever is lower, so shipped light `muted` (below 4.5:1) no longer blocks a brighter surface.
+
+## [4.1.6] - 2026-12-04
+
+### Changed
+
+- Shortened the `research-sweep` workflow's `meta` `description` and `whenToUse` to under 350 characters combined; the argument list stays in the deep tier's launch call.
+
+## [4.1.5] - 2026-12-04
+
+### Changed
+
+- Research index: before the write-time checks, the researcher, an inline run and the deep tier reread each Summary and handoff sentence and each index catalog or table cell. One that restates a claim with no ID, accepted, Gap or unresolved Conflicts, becomes that claim's ID pointer with its label, never a bare fact; a Gap's pointer carries its `MEDIUM` or `LOW` label, and any Settled pointer to a Gap or unresolved Conflicts claim moves to the open decisions, rewritten or not. Sidecar lines are not reread. Neither check can see such a sentence, so before this the verifier was the first to catch it, on row 12 for an accepted claim or row 7 for a Gap. A new research eval case covers it.
+
 ## [4.1.4] - 2026-12-03
 
 ### Changed

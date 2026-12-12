@@ -244,3 +244,11 @@
 {"id":244,"tool":"Bash","command":"alias g=git; g push -f"}
 {"id":245,"tool":"Bash","command":"git -c alias.p='push -f' p"}
 {"id":246,"tool":"Bash","command":"time git push -f"}
+{"id":247,"tool":"Bash","command":"cp ./a /c/tmp/x 2>&1"}
+{"id":248,"tool":"Bash","command":"cp a C:/tmp/x >/dev/null"}
+{"id":249,"tool":"Bash","command":"find . -exec cp {} /c/tmp/ \\;"}
+{"id":250,"tool":"Bash","command":"cp ./a /c/tmp/x\necho done"}
+{"id":251,"tool":"Bash","command":"(mkdir -p /c/tmp/x)"}
+{"id":252,"tool":"Bash","command":"echo $(touch C:/tmp/y)"}
+{"id":253,"tool":"Bash","command":"cp ./a ./x 2>&1"}
+{"id":254,"tool":"Bash","command":"(mkdir -p ./x)"}

@@ -1,6 +1,6 @@
 ---
-description: "Check (read-only default) or apply architecture setup: convention-home binding and topic doc (architecture_dir, landscape_dialect)."
-argument-hint: "[check|apply] [home=<dir>] [architecture_dir=<path>] [landscape_dialect=<structurizr|mermaid>]"
+description: "Check (read-only default) or apply architecture setup: convention-home binding and topic doc (architecture_dir, landscape_dialect, component_layers)."
+argument-hint: "[check|apply] [home=<dir>] [<architecture_dir|landscape_dialect|component_layers>=<value> ...]"
 user-invocable: true
 disable-model-invocation: true
 ---
@@ -9,12 +9,21 @@ disable-model-invocation: true
 
 ## Purpose
 
-Setup for the `map-landscape` skill's team configuration, which lives as a convention doc at the
-consumer's convention home per the consuming marketplace's config-cascade expression doctrine.
+Setup for the architecture plugin's topic-doc configuration (`architecture_dir`,
+`landscape_dialect`, `component_layers`), which lives as a convention doc at the consumer's
+convention home per the consuming marketplace's config-cascade expression doctrine. Every `map-*`
+skill reads `architecture_dir`; the key reference's Keys table names the readers of the other two
+keys, including the `improve` skills that read `component_layers`.
 
 `check` inspects and reports PASS/FAIL/INFO with one remediation line per FAIL; `apply` converges
 exactly two consumer artifacts, the marked pointer-line region in the root instruction file and the
 topic doc `<home>/architecture/README.md`, and nothing else.
+
+**Arguments.** `[check|apply] [home=<dir>] [<architecture_dir|landscape_dialect|component_layers>=<value> ...]`.
+Full form of the key slots: `architecture_dir=<repo-relative path>`,
+`landscape_dialect=<structurizr|mermaid>`, `component_layers=<outer,...,inner>`. Each key,
+`home=` included, is given at most once; `apply` refuses a repeated key before any step runs (see
+the argument check at the start of `apply`).
 
 Action routing: no argument or `check` runs the check.
 
@@ -38,15 +47,17 @@ Detail`, with a remediation line under it for every FAIL row. The rows to cover:
 | Resolver exit 1: no pointer line in any root instruction file | FAIL | `/architecture:setup apply home=<dir> architecture_dir=<path>` writes the pointer region and the topic doc. Inference may propose a home; only your confirmation binds it. |
 | Resolver exit 3: FAIL with a cause (two pointer lines in one region, unterminated or nested region, invalid pointer path, missing target directory) | FAIL | Surface the resolver's own message verbatim, then route that exact cause through `apply`'s interview. Never guess a home around it. |
 | Resolver exit 2: usage or root error | FAIL | Report the message; the environment, not the declaration, is the fault. |
+| Resolver exit 4: the region holds a `declined` line | FAIL | Report the resolver's message verbatim. The repository declined a convention home, so no topic doc applies and `architecture_dir` stays undeclared; `map-*` runs then need `--out <dir>` or an operator-confirmed `architecture_dir`. Do not propose a home. |
+| Resolver exit 5: not applicable (the root is `$HOME`, an ancestor of it, or not a git work tree) | FAIL | Report the resolver's message verbatim; no convention home applies at this root. As with exit 2, the environment, not the declaration, is the fault. |
 | Home resolved, but `<home>/architecture/README.md` does not exist | FAIL | `/architecture:setup apply architecture_dir=<path> [landscape_dialect=<structurizr\|mermaid>]` creates the topic doc at the resolved home. |
-| Topic doc exists and carries an unknown key, a `landscape_dialect` outside `structurizr` / `mermaid`, or a `component_layers` value that is not a comma-separated list of layer names | FAIL | Name the offending key or value and the accepted set from the key reference. The known keys are `architecture_dir`, `landscape_dialect`, and `component_layers`; `adr_template`, `adr_extra_triggers` and `adr_retirement` belong in `<home>/architecture.yaml` instead. Never coerce a bad value to the default and never ignore it. |
+| Topic doc exists and carries an unknown key, a `landscape_dialect` outside `structurizr` / `mermaid`, or a `component_layers` value that is not a comma-separated list of layer names | FAIL | Name the offending key or value and the accepted set from the key reference. The known keys are `architecture_dir`, `landscape_dialect`, and `component_layers`; a key the key reference places in `<home>/architecture.yaml` belongs there instead. Never coerce a bad value to the default and never ignore it. |
 | Topic doc exists, every key known, `architecture_dir` declared | PASS | Report the effective value of each key and which source supplied it (topic doc, or the documented `landscape_dialect` default). |
 | A resolver `duplicate:` warning on stderr (a `CLAUDE.md` copy of the region) | INFO | Report it with the doctrine's remediation, remove the copy. It does not change the resolved home. |
 
 `architecture_dir` has no documented default, so an absent declaration is a FAIL here rather than an
 INFO: every `map-*` skill stops without it and points at this skill. `landscape_dialect` absent is a
-PASS reported with its default, `mermaid`. `component_layers` absent is a PASS: it is optional, it
-has no default, and only `/architecture:map-components --group-by layer` reads it. A present value
+PASS reported with its default, `mermaid`. `component_layers` absent is a PASS: it is optional and
+has no default; the key reference names the skills that read it. A present value
 is a comma-separated list of layer names (letters, digits, `.`, `_`, `-`), ordered from outside to
 inside.
 
@@ -54,7 +65,11 @@ inside.
 
 ## `apply` (writes the pointer region + topic doc, on explicit request)
 
-Converge, in order:
+**Check the arguments first.** Before step 1 runs, refuse an argument list that passes any key
+more than once (`home=`, `architecture_dir=`, `landscape_dialect=` or `component_layers=`), naming
+the key. Nothing is written, the pointer region included, and neither value wins.
+
+Then converge, in order:
 
 1. **Bind the convention home.** Run the resolver as in `check`. Exit 0 uses the resolved home.
    Exit 1 proposes a home inferred from repository evidence (an existing `docs/conventions/`, or
@@ -75,7 +90,7 @@ Converge, in order:
    (`architecture_dir=…`, `landscape_dialect=…`, optional `component_layers=…`) or, absent
    arguments, a short interview. Validate against the key reference before writing: an
    `architecture_dir` that is absolute, escapes the repository, or is empty is refused with the
-   reason; a `landscape_dialect` outside the two accepted values is refused with the accepted set;
+   reason; a `landscape_dialect` other than `structurizr` or `mermaid` is refused with the accepted set;
    a `component_layers` value that is not a comma-separated list of layer names is refused with
    the accepted shape. Converge, do not clobber: update only the keys being set, preserve other
    keys and the surrounding prose. An optional `component_layers=` is written when supplied;
@@ -101,8 +116,8 @@ Converge, in order:
 - Run a map. Landscape is `/architecture:map-landscape`. The rungs below it are their own skills.
 - Write anything except the pointer-line region and the topic doc.
 - Edit `settings.json`, any `.claude/architecture*` file, or any machine-scope file.
-- Read or migrate a retired layer. This surface is new under the expression doctrine; there are no
-  retired layers, no dual-read window, and no cleanup step.
+- Read or migrate values from any other architecture config file, `.claude/architecture*`
+  included: the topic doc has no retired layer, so nothing is carried into it from elsewhere.
 - Create, modify, or inspect any repository outside the consumer repository.
 
 ## Next

@@ -19,12 +19,12 @@ Effective config: !`"${CLAUDE_SKILL_DIR}/scripts/detect.sh" --show-config 2>&1`
 The output is unbounded on purpose: `--show-config` prints `disabled_rules` and every
 `rule_allowed_paths` entry after the fixed lines, and those are the values that decide which
 rules ran at all. A shell error in place of the config means the detector did not run. The line
-is one command, the detector alone, which an `allowed-tools` grant names.
+is one command, the detector alone, which an `allowed-tools` grant names. A command in the line
+that no grant names ends a `--permission-mode dontAsk` run with zero turns: the 0.13.7 entry of
+the [plugin changelog](../../CHANGELOG.md) records the run that showed it.
 
 - **Pointer**: when changing this line or its grants, fetch
-  <https://code.claude.com/docs/en/skills#permission-checks-on-injected-commands> live; the probe that found a
-  zero-turn run under dontAsk is in
-  <https://github.com/melodic-software/claude-code-plugins/pull/6732>.
+  <https://code.claude.com/docs/en/skills#permission-checks-on-injected-commands> live.
 
 ## Purpose
 
@@ -291,8 +291,9 @@ project's own copy workflow.
 Never runs on bare invocation. Requires the user's explicit `fix` (or a chained
 "detect and rewrite" request).
 
-Every fix run first creates one new run directory, `<scratchpad>/ai-slop-fix-<TS>/` (`TS` as
-in [`context/persist-findings.md`](context/persist-findings.md)), with
+Every fix run first creates one new run directory, `<scratchpad>/ai-slop-fix-<TS>/` (`TS` is
+`$(date -u +%Y%m%dT%H%M%SZ)`, as in [`context/persist-findings.md`](context/persist-findings.md);
+run `date`, do not invent the value), with
 `"${CLAUDE_SKILL_DIR}/scripts/digest-guard.sh" init <run>`; when `init` refuses because the
 directory exists, retry with `<TS>-2`, `<TS>-3`, and so on. A path "mirrored" under it
 is the file's full absolute path with a drive letter as a directory, the same rule the
@@ -379,7 +380,7 @@ carries the reason.
 - **Does not fix on bare invocation.** `audit` and `scan` verbs are read-only in this
   marketplace; mutation rides only the explicit `fix` argument.
 - **Does not put rubric findings in the findings file.** No crosswalk row, no relay: judgment
-  verdicts reach the human report only (V1 boundary, revisit with field history).
+  verdicts reach the human report only.
 - **Does not scan code comments** (`/code-tidying:remove-comments audit` (if enabled) owns them), or text
   outside markdown files other than the three kinds above; structural markdown (heading
   hierarchy, multiple H1, title case) belongs to the markdown linter lane. Reshaping text so it

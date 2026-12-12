@@ -21,7 +21,7 @@ Rules already carrying `paths:` are still swept. A rule can be correctly located
 scoped, and an over-broad glob is a finding in its own right.
 
 **Two discovery asymmetries, both deliberate.** Getting either backwards silently drops content or
-silently pollutes the always-loaded surface, so `lib/discover.sh` fixes them once and both engines
+silently pollutes the always-loaded surface, so `scripts/lib/discover.sh` fixes them once and both engines
 inherit them:
 
 | | Rules (`.claude/rules/**`) | Nested instruction files |

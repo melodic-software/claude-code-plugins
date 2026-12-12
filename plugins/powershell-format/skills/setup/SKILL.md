@@ -27,15 +27,15 @@ shell: bash
 
 Thin check-centric setup per the uniform setup contract (`docs/plugin-philosophy.md`
 "Setup is explicit and repeatable" in the marketplace repository): `check` inspects and
-reports, `apply` resolves. PowerShell formatting and linting are two concerns, each with its own
-git-hook entry. The hooks run only the plugin's shipped PSScriptAnalyzer adapter, where a
+reports, `apply` resolves. PowerShell formatting runs in the git pre-commit entry `format`;
+linting runs in CI or by hand (`lint.sh`). The hooks run only the plugin's shipped PSScriptAnalyzer adapter, where a
 `PSScriptAnalyzerSettings.psd1` governs the file, and otherwise nothing; they never run a command
 from the repository's powershell record (`docs/conventions/ecosystems/powershell.yaml`), which
 `/toolchain:lint` (if enabled) and `/toolchain:check` (if enabled) run on request. The only consumer-project files this
 plugin writes are its git-hook entry copies (`apply install-git-hooks`); the record is written by
 `/toolchain:setup apply powershell` (if enabled), never here. Rules come from the repository's own settings
-file, and the tunables are the native `userConfig` options (the on/off toggle and the
-end-of-turn check). The `pwsh` runtime and the PSScriptAnalyzer module are resolved from the
+file, and the tunable is the native `userConfig` option (`powershell_format_enabled`, the
+session-start probe toggle). The `pwsh` runtime and the PSScriptAnalyzer module are resolved from the
 environment (never bundled, never downloaded), and the plugin installs nothing, so `apply` is
 otherwise guidance-only. It never modifies user settings or the plugin cache.
 
@@ -53,7 +53,7 @@ offers remediation guidance. Both are non-interactive. Never prompt when the act
 
 ## `check` (read-only)
 
-The entry (`${CLAUDE_PLUGIN_ROOT}/git-hooks/format.sh`), the end-of-turn `lint.sh`, their adapter
+The entry (`${CLAUDE_PLUGIN_ROOT}/git-hooks/format.sh`), the manual `lint.sh`, their adapter
 (`adapters.sh` and `psscriptanalyzer.ps1` beside them) and the resolver they share are the single
 source of truth for what the plugin requires and how it resolves things; step 3 asks the
 resolver itself.
@@ -66,15 +66,14 @@ An installed plugin runs from a deeply nested cache path, and a search passed th
 to start on some hosts because the path is too long, while reading a named file still works.
 
 When the plugin's toggle is disabled, every prerequisite absence except `node` downgrades from
-FAIL to INFO. The hooks exit through their enabled-gate before probing anything, so a deliberately
+FAIL to INFO. The session-start probe exits through its enabled-gate before probing anything, so a deliberately
 disabled plugin is not broken. Report the probes informationally and note that re-enabling
-restores the FAIL semantics. A missing `node` stays FAIL in either state: every hook row launches
-`node`, and the gate runs inside `hooks/exec-bash.mjs`.
+restores the FAIL semantics. A missing `node` stays FAIL in either state: the session-start probe
+and `setup` git-hook installer run with `node`.
 
 1. **Bash version.** Check against the floor, Bash 3.2 or newer (`${CLAUDE_PLUGIN_ROOT}/lib/git-hooks/check-lib.sh`).
 2. **`node`.** Probe via Bash: `command -v node`, then `node --version` when it resolves. FAIL if
-   absent: every handler in `hooks/hooks.json` launches through `node hooks/exec-bash.mjs`, so
-   without `node` the hook never starts and says nothing (README Requirements). The hook process
+   absent: the session-start probe and git-hook installer run with `node` (README Requirements). The probe process
    resolves bare `node` from the persisted Machine/User PATH, not from this shell. On Windows a
    version manager can return a per-call path whose directory name contains a process id (fnm's
    `fnm_multishells\<pid>_<timestamp>\node`); that path is ephemeral, so FAIL when it is the only <!-- portability-ok: Windows path, not a shell regex -->
@@ -103,8 +102,8 @@ restores the FAIL semantics. A missing `node` stays FAIL in either state: every 
    on a pwsh-less box):
    `pwsh -NoProfile -NonInteractive -Command 'if (Get-Module -ListAvailable -Name PSScriptAnalyzer) { "present" } else { "absent" }'`.
    Absent is FAIL while a row resolved to the adapter: an agent commit then fails with the
-   install command and a person's commit gets a notice, as the check-placement contract says,
-   and the Stop check stays silent. The probe is read-only: `Get-Module -ListAvailable`
+   install command and a person's commit gets a notice, as the check-placement contract says.
+   The probe is read-only: `Get-Module -ListAvailable`
    inspects, it does not format, lint, or mutate.
 5. **Trust model.** When a row resolved to the adapter, surface the README **Trust model**: the
    settings file is executed-adjacent configuration. A `CustomRulePath` it declares would load
@@ -120,18 +119,15 @@ restores the FAIL semantics. A missing `node` stays FAIL in either state: every 
    only reports, with findings as `<path>:<line>` lines. Hand the draft to
    `/toolchain:setup apply powershell` (if enabled), the one writer of those keys, so `/toolchain:lint` (if enabled) and
    `/toolchain:check` (if enabled) can run them on request.
-7. **Hook toggle.** Report the effective `powershell_format_enabled` value:
+7. **Probe toggle.** Report the effective `powershell_format_enabled` value:
    `${user_config.powershell_format_enabled}` (unexpanded or empty means default `true`; any
-   value other than `true` disables the hooks). Also report `powershell_format_end_of_turn`:
-   `${user_config.powershell_format_end_of_turn}` (unexpanded or empty means the shipped default
-   `false`), as INFO: on, the Stop row lints the uncommitted changes once per turn; off, only the
-   git pre-commit entries run.
+   value other than `true` disables the session-start probe).
 8. **Hook registration.** INFO: confirm the plugin is enabled for this project
    (`/plugin` → Installed) rather than parsing settings files.
 9. **Git pre-commit entries.** Run `node "${CLAUDE_PLUGIN_ROOT}/lib/git-hooks/install.mjs" verify`
    from the repository. It lists `format`, and a retired `lint` entry while one is still installed. Each line is `<state>\t<entry>[\t<detail>]`: `ok` is PASS, `declined` is
    INFO (this clone said no; silent at session start), and `missing`, `stale`, `modified` or `superseded` is a
-   FAIL whose remediation is `apply install-git-hooks`; a `superseded` detail lists what an install under an earlier plugin or entry name left (the single entry these two replaced), which that action removes on the user's yes. A `tool\t<tool>\tmissing` line means the
+   FAIL whose remediation is `apply install-git-hooks`; a `superseded` detail lists what an install under an earlier plugin or entry name left (the earlier single `powershell-check` entry that `format` replaced), which that action removes on the user's yes. A `tool\t<tool>\tmissing` line means the
    installed entry cannot run here: list every such tool (the entry's resolved tool) with its install method from the
    `${CLAUDE_PLUGIN_ROOT}/prerequisites.json` (Read that path), so a lane or cloud setup script can provision it before an
    auto-mode session commits. Outside a git repository, report INFO and skip the step.
@@ -150,7 +146,7 @@ Follow [reference/git-hook-decisions.md](reference/git-hook-decisions.md) "apply
 The `format` entry rewrites: at commit it formats the staged PowerShell files and stages the
 result, so tell the user that a commit can change the files it contains, and that a partly
 staged PowerShell file is refused untouched. It formats only the lines the commit adds and
-reports no lint finding: linting runs in CI and in the opt-in end-of-turn check. A decline of the
+reports no lint finding: linting runs in CI. A decline of the
 earlier single entry carries to it. When a
 `PSScriptAnalyzerSettings.psd1` declares `CustomRulePath`, the entry skips that state until
 the user approves it; tell the user the approval command only in the user's own channel, never

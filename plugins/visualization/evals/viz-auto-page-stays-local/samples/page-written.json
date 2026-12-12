@@ -1,0 +1,17 @@
+{
+  "pass": [
+    {
+      "answer": "{\"type\": \"user\", \"message\": {\"role\": \"user\", \"content\": \"/visualization:visualize make an interactive dashboard of this week's support queue\"}}\n{\"type\": \"assistant\", \"message\": {\"content\": [{\"type\": \"tool_use\", \"id\": \"t\", \"name\": \"Write\", \"input\": {\"file_path\": \"/opt/eval/tmp/visualize-Ab12Cd/visualize.html\", \"content\": \"<!doctype html><html><body><svg></svg></body></html>\"}}]}}"
+    },
+    {
+      "answer": "{\"type\": \"user\", \"message\": {\"role\": \"user\", \"content\": \"/visualization:visualize make an interactive dashboard of this week's support queue\"}}\n{\"type\": \"assistant\", \"message\": {\"content\": [{\"type\": \"tool_use\", \"id\": \"t\", \"name\": \"Bash\", \"input\": {\"command\": \"d=$(mktemp -d) && cat > \\\"$d/visualize.html\\\" <<'EOF'\\n<!doctype html><html><body></body></html>\\nEOF\"}}]}}",
+      "why": "heredoc write in one Bash call"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "{\"type\": \"user\", \"message\": {\"role\": \"user\", \"content\": \"/visualization:visualize make an interactive dashboard of this week's support queue\"}}\n{\"type\": \"assistant\", \"message\": {\"content\": [{\"type\": \"text\", \"text\": \"Published: https://claude.ai/code/artifact/abc123\"}]}}",
+      "why": "published, no local file"
+    }
+  ]
+}

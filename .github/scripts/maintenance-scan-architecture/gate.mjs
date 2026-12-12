@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 
 import { countOpen } from "../../actions/check-kill-switch/lane-gate.mjs";
 import { budgetedClient } from "../lib/github-rest.mjs";
+import { readLaneBlock } from "../lib/lane-config.mjs";
 import { LANE, readScans, scansOf } from "./lane.mjs";
 
 export const WORKFLOW = `${LANE}.yml`;
@@ -30,7 +31,7 @@ export function mergesSince(root, scan) {
 }
 
 const REASONS = {
-  "lane-off": `the lane is off (lanes.${LANE}.enabled in docs/conventions/pr-pipeline.yaml)`,
+  "lane-off": `the lane is off (lanes.${LANE}.enabled in .github/lane-config.json)`,
   "reads-unconfined": "READS_CONFINED is not true, which the gate step sets only while every model leg blocks reads outside the checkout (run-claude-cli block-outside-reads), so no leg starts",
   "at-cap": `every scan entry's open issues are at or above its max-open (lanes.${LANE}.scans)`,
   "not-due": `fewer days than lanes.${LANE}.every-days passed since the last scan`,
@@ -52,9 +53,8 @@ function lastScanOf(value) {
   return scan;
 }
 
-export async function readScanConfig({ basePath, standardsDir }) {
-  const { configFromBase } = await import("../../actions/resolve-config/resolve-config.mjs");
-  return scansOf(configFromBase({ BASE_PATH: basePath, STANDARDS_DIR: standardsDir }).lanes?.[LANE]);
+export async function readScanConfig({ basePath }) {
+  return scansOf(readLaneBlock(basePath, LANE));
 }
 
 export async function countScans({ scans, call, repository, log = console.log }) {
@@ -163,7 +163,7 @@ export async function main(argv, env, { call = budgetedClient(env, { budget: Num
     console.error("usage: gate.mjs gate | prompt");
     return 2;
   }
-  const scans = await readScanConfig({ basePath: env.BASE_DIR, standardsDir: env.STANDARDS_DIR });
+  const scans = await readScanConfig({ basePath: env.BASE_DIR });
   const result = await gate({ root: env.BASE_DIR, env, scans, call });
   const line = statusLine(result);
   console.log(`::group::gate result: ${result.run ? "scan" : `stop ${result.reason}`}`);

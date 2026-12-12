@@ -92,13 +92,14 @@ threads_query='query($owner: String!, $name: String!, $number: Int!, $endCursor:
   }
 }'
 
+ACTIONS_BOT_ID=41898282 # magic-id: allow GitHub platform github-actions[bot] user ID (https://docs.github.com/en/rest/users/users)
 # shellcheck disable=SC2016 # a jq program, not a shell expansion
 select_rows='
   def is_bot: (.user.type? == "Bot") or ((.user.login? // "") | endswith("[bot]"));
   def trusted: .author_association? | IN("OWNER", "MEMBER", "COLLABORATOR");
   def login: .user.login? // null;
   def counted($at): login != $author or ($merged != "" and ($at // "") > $merged);
-  def lane_post: (.user.id? == 41898282) and (login == "github-actions[bot]")
+  def lane_post: (.user.id? == $actions_bot_id) and (login == "github-actions[bot]")
     and ((.body // "") | test("<summary>\\s*Uncovered rules \\("))
     and ((.body // "") | [splits("\r?\n")] | map(select(test("\\S"))) | last // ""
       | test("^\\s*`?claude-lane: (claude-review|claude-security-review)`?\\s*$"));
@@ -132,6 +133,7 @@ for ((i = 0; i < count; i++)); do
   jq -nc --argjson pr "$pr" \
     --slurpfile prs "$tmp/prs.json" --argjson i "$i" \
     --slurpfile reviews "$tmp/reviews.json" --slurpfile comments "$tmp/comments.json" \
+    --argjson actions_bot_id "$ACTIONS_BOT_ID" \
     --slurpfile issue_comments "$tmp/issue-comments.json" \
     --slurpfile threads "$tmp/threads.json" \
     "(\$prs[0][\$i].author.login? // null) as \$author | (\$prs[0][\$i].mergedAt? // \"\") as \$merged | $select_rows" >>"$rows" ||

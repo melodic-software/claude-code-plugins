@@ -3,6 +3,43 @@
 All notable changes to the `ai-briefing` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.0.17] - 2026-12-08
+
+### Fixed
+
+- The generate skill's build and slide references now match the build pipeline: the validator's gate list, slide order and title, the HIGH-slide bullet cap and how overflow splits, how the meeting number is chosen, and rebuilding an edited slides-data.js with --skip-emit.
+
+## [2.0.16] - 2026-12-08
+
+### Changed
+
+- **bump unzipper from 0.12.3 to 0.12.5 in /plugins/ai-briefing/skills/generate/output/build** (#21331).
+
+## [2.0.15] - 2026-12-06
+
+### Changed
+
+- The shared view registry's branding option title is now "Page branding (JSON)", matching the plugins that declare it.
+
+## [2.0.14] - 2026-12-05
+
+### Fixed
+
+- A rendered-view branding override that raises contrast, such as a light `bg` or `panel` of `#FFFFFF`, is no longer reverted to the shipped value. Each pair's contrast floor is now its WCAG minimum or the shipped pair's own ratio, whichever is lower, so shipped light `muted` (below 4.5:1) no longer blocks a brighter surface.
+
+## [2.0.13] - 2026-12-05
+
+### Fixed
+
+- `setup apply install-build-deps` now reads its Node.js floor from the build package's `engines.node` instead of a fixed list of majors. It accepts every Node.js at or above that floor, Node.js 25 and 27 included, and fails with a message naming the floor when the running Node.js is below it. The skill and the README now give the same Node.js requirement as the check.
+
+## [2.0.12] - 2026-12-04
+
+### Changed
+
+- **Bump playwright from 1.65.1 to 1.65.2 in /plugins/ai-briefing/skills/generate/output/build in the npm-minor-patch group** (#21078).
+  - `playwright` 1.65.1→1.65.2
+
 ## [2.0.11] - 2026-12-03
 
 ### Changed

@@ -260,7 +260,7 @@ Practices we take from Boris Cherny's published workflow, in our words:
 - End a correction by asking Claude to update CLAUDE.md so the mistake is not repeated.
 - **Auto-Dream (memory consolidation):** a subagent that reviews past sessions and consolidates
   what matters into cleaner memory.
-- **`@.claude` PR tags:** `@.claude` tags in PR comments trigger CLAUDE.md updates during review.
+- **`@claude` PR mentions:** an `@claude` mention in a PR review comment can ask for a CLAUDE.md update as part of that PR.
 - **Progressive disclosure for skills:** a skill is a folder, with SKILL.md as the hub and spoke
   files doing the work.
 

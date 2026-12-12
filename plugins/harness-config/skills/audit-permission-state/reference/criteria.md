@@ -133,6 +133,13 @@ therefore has no winner and no loser. The entries are all live and identical in 
 of them "the" origin would assert an override the documentation explicitly denies, so provenance for
 that case is the whole contributor set.
 
+One exception holds while upstream [#8961](https://github.com/anthropics/claude-code/issues/8961)
+stays open: a `deny` entry in `settings.local.json` is not enforced. The reader still lists it, so
+when reporting, treat a `deny` record whose only contributors are `local` or `startdir-local` as not
+enforced, and never as beating an allow under the evaluation order below. A `deny` that also has a
+contributor at another scope is enforced through that scope. `/harness-config:audit` tracks the
+issue in its known-issues list; recheck when the issue closes.
+
 `scopes=` lists contributors in the order the reader emitted them. That order is presentation only,
 never a ranking.
 
@@ -239,7 +246,8 @@ wildcard (`Bash(* --version)`), wildcarded paths that start with `$HOME` or name
 backslash program other than a `.\` path, rules that run a package (path and version forms such as
 `Bash(/usr/bin/npm run:*)` and `Bash(pnpm@9 dlx *)` included), any `Agent` allow rule, and any
 `Monitor` allow rule (from v2.1.236; before that version a `Monitor` allow rule stayed in effect in
-auto mode). A narrow rule such as `Bash(git status)` carries over.
+auto mode). A narrow rule such as `Bash(git status)` carries over, as does an interpreter fixed to a
+script path (`Bash(bash tools/x.sh *)`), which a Claude Code 2.1.335 auto-mode probe kept.
 
 The page lists "some wildcarded paths" and names only the `$HOME` and Windows backslash examples, so
 the diff reports other path forms as kept. The package-runner path and version forms come from

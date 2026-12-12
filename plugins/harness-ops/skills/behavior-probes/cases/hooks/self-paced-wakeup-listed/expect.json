@@ -2,7 +2,7 @@
   "claim": "A self-paced `/loop` wake-up scheduled with ScheduleWakeup appears in the CronList scheduled-task listing, before and after a compaction.",
   "tags": ["/loop", "ScheduleWakeup", "CronList", "scheduled tasks", "PostCompact"],
   "permission_mode": "auto",
-  "model": "claude-haiku-5-5",
+  "model": "claude-sonnet-5-5",
   "max_turns": 12,
   "max_budget_usd": 1.0,
   "timeout": 400,

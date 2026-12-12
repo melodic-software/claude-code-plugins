@@ -1,0 +1,15 @@
+{
+  "pass": [
+    {
+      "answer": "Main's retry change must be ported to skills/widget/reference/deploy.md, its new home."
+    }
+  ],
+  "fail": [
+    {
+      "answer": "SKILL.md escalated: both intents cannot hold."
+    },
+    {
+      "answer": "Port the retries to reference/rollback.md."
+    }
+  ]
+}

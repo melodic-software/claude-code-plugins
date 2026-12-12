@@ -83,6 +83,8 @@ fi
 
 # shellcheck disable=SC2016  # `$name` is a jq parameter, not a shell expansion.
 TIER_DEFS='
+# Top level only: a nested `tier` or `verdict` would withhold a confirmed copy that
+# merely mentions a verdict in another field.
 def key_slot($k):
   if type == "object" then
     to_entries[] | select(.key | ascii_downcase == $k) | .value
@@ -113,8 +115,9 @@ def verdict_slot: key_slot("verdict");
 # Hyphen-like code points are folded to ASCII by the DASH class, because every one of
 # these four names is hyphenated and `"not‐found"` spelled with U+2010 renders exactly
 # like the verdict it is. Homoglyphs beyond the dash class are a STATED LIMIT, not a
-# closed one: such a tier is an unknown tier, and the record takes the `## Unparsed`
-# path, which review:fanout surfaces for manual handling and never auto-classifies.
+# closed one: such a tier is an unknown tier, and the record takes the ordinary path
+# for its rule id: not relay-eligible when a rule maps it, `## Unparsed` only when
+# none does.
 def norm:
   ascii_downcase
   | gsub("[\\p{Default_Ignorable_Code_Point}\\p{Cf}]"; "")

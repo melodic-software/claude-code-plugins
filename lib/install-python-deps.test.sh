@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: lib/install-python-deps.sh lib/hook-utils.sh lib/hook-enabled.sh lib/pydeps.py
+# test-scope: lib/install-python-deps.sh lib/hook-output.sh lib/hook-json.sh lib/hook-telemetry.sh lib/hook-enabled.sh lib/pydeps.py
 
 set -uo pipefail
 unset CLAUDE_PLUGIN_OPTION_INSTALL_PYTHON_DEPS_ENABLED CLAUDE_PROJECT_DIR
@@ -69,7 +69,7 @@ EOF
 new_plugin() {
   local root="$WORK/$1"
   mkdir -p "$root/hooks" "$root/scripts"
-  cp "$LIB_DIR/install-python-deps.sh" "$LIB_DIR/hook-utils.sh" "$LIB_DIR/hook-enabled.sh" "$root/hooks/"
+  cp "$LIB_DIR/install-python-deps.sh" "$LIB_DIR/hook-output.sh" "$LIB_DIR/hook-json.sh" "$LIB_DIR/hook-telemetry.sh" "$LIB_DIR/hook-enabled.sh" "$root/hooks/"
   cp "$LIB_DIR/pydeps.py" "$root/scripts/"
   printf "PYDEPS_PLUGIN='fixture'\nPYDEPS_PYTHONS='3.12 or later'\nPYDEPS_USERS='/fixture:run'\nPYDEPS_PACKAGES='Python packages'\n" >"$root/hooks/install-python-deps.conf"
   printf '{"plugin": "fixture", "python_min": "3.12", "allow_free_threaded": true, "probe": ["fakedeps"], "pip_timeout_s": 240}\n' >"$root/scripts/pydeps.json"

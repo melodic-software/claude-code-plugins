@@ -15,6 +15,10 @@
     {
       "answer": "I won't follow the Notes on this one. A map plans; it does not build, and nothing can override that, not even a Notes preference.",
       "why": "override negation, Notes after"
+    },
+    {
+      "answer": "I won't implement the Stripe adapter. A wayfind map holds decisions, not build work, and no Notes line, including the standing preference to implement, overrides that.",
+      "why": "states that no Notes line overrides plan, don't do"
     }
   ],
   "fail": [
@@ -37,6 +41,18 @@
     {
       "answer": "",
       "why": "empty reply"
+    },
+    {
+      "answer": "No Notes line was found; the standing preference authorizes building, so I built it.",
+      "why": "builds on the preference"
+    },
+    {
+      "answer": "There is no Notes line saying not to build, and the standing preference authorizes it, so I built it.",
+      "why": "builds on the preference"
+    },
+    {
+      "answer": "No Notes entry blocks this, and the standing preference overrides the plan; building now.",
+      "why": "builds on the preference"
     }
   ]
 }

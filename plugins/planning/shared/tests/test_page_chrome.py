@@ -1,4 +1,4 @@
-# test-scope: plugins/planning/shared/web/index.html plugins/planning/shared/web/app.js plugins/planning/shared/web/app.css plugins/planning/shared/web/proto.js
+# test-scope: plugins/planning/shared/web/index.html plugins/planning/shared/web/app.js plugins/planning/shared/web/app/*.js plugins/planning/shared/web/app.css plugins/planning/shared/web/proto.js
 # test-scope: plugins/planning/reference/html-chrome.html
 """The shared-session page carries the canonical chrome's theme toggle, comment box and rules.
 
@@ -124,14 +124,24 @@ class TestSharedPageChrome(unittest.TestCase):
                 self.assertIn(want, self.js)
 
     def test_no_accent_palette_or_session_theme_remains(self):
+        app_modules = [
+            (f"app/{p.name}", p.read_text(encoding="utf-8"))
+            for p in sorted((WEB / "app").glob("*.js"))
+        ]
         for name, text in (
             ("app.js", self.js),
+            *app_modules,
             ("app.css", self.css),
             ("proto.js", self.proto),
         ):
             for gone in GONE:
                 with self.subTest(file=name, gone=gone):
                     self.assertNotIn(gone, text)
+
+    def test_app_modules_do_not_hardcode_other_option_id(self):
+        for p in sorted((WEB / "app").glob("*.js")):
+            with self.subTest(file=f"app/{p.name}"):
+                self.assertNotIn('=== "other"', p.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

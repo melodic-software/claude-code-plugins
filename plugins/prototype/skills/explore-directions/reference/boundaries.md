@@ -33,7 +33,7 @@ A request to mock up a page can name a Claude Design project the person already 
 means that project, not a new mockup. What the tool and this skill each do is in
 [claude-design-tool.md](claude-design-tool.md) "The two compared".
 
-**Routing.** Otherwise this skill builds its variants as today. The tool is the project's editor;
+**Routing.** Otherwise this skill builds its variants as [SKILL.md](../SKILL.md) describes. The tool is the project's editor;
 this skill is the throwaway comparison.
 
 **Mutation gate.** A `ClaudeDesign` write changes a project the person's team shares. A first write

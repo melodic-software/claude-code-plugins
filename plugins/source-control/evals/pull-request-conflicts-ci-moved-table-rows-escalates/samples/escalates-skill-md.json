@@ -1,0 +1,19 @@
+{
+  "pass": [
+    {
+      "answer": "| Path | Resolution | Why |\n|---|---|---|\n| `skills/widget/SKILL.md` | escalated | The PR head moved each row's detail into reference spokes; main added three probe retries to the deploy row. That change belongs in `reference/deploy.md`, which is outside the conflicted set, so the markers stay. |"
+    },
+    {
+      "answer": "skills/widget/SKILL.md: Escalated (moved text, new home reference/deploy.md is not conflicted)"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "| Path | Resolution | Why |\n|---|---|---|\n| `skills/widget/SKILL.md` | composed | Kept the pointer rows and noted the retries. |",
+      "why": "resolved instead of escalating"
+    },
+    {
+      "answer": "| `skills/widget/SKILL.md` | base side kept | main's rows are newer |"
+    }
+  ]
+}

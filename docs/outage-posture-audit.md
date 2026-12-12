@@ -450,9 +450,7 @@ dispatches again after a red run but counts a green run that did not hold on a h
 unread head as done, so a green hold that posts nothing
 would stop the retry a red run gets. pr-unblock's `fix-ci-unreported` reads the same failure
 (`.github/workflows/pr-unblock-fix-ci.yml`, `fix-ci-unreported`). A neutral check is no fix either, since
-babysit counts neutral as passing. A broker failure on pr-refine does not reach `decide.mjs`: off
-`pull_request` the report job posts no check on it (`.github/workflows/pr-run-activity-read.yml`,
-`Choose the head the check is posted on`).
+babysit counts neutral as passing.
 
 work-unblock's element 3 script row is kept on evidence:
 
@@ -684,8 +682,7 @@ row 2 cites its head.
   a rate-guard stop, or no answer. With the action's new `fault-reason: "true"` input, `main` then
   writes reason `read-fault` ([`check-trusted-trigger.mjs`:1463](https://github.com/melodic-software/claude-code-plugins/blob/25bd67f8e1a779421e6b09a2b065bd6ddd772d81/.github/actions/check-trusted-trigger/check-trusted-trigger.mjs#L1463)). Only pr-verify's three gate steps
   and pr-verify-capture's two set it, which keeps the capture's gate the judge's own; every other
-  caller still gets the refusal's reason, since `pr-run-activity-read.yml` and
-  `pr-run-activity-write.yml` post a gate's reason as a skip check. `proceed` stays `false` on a
+  caller still gets the refusal's reason. `proceed` stays `false` on a
   fault, so nothing the gate refused before proceeds, and a refusal on an answer GitHub gave (a
   404, a 403, an unlisted actor or author, a fork, a non-default base, a tag that shares the
   default branch's name) keeps its own reason; tests pin both. A candidate record whose run read

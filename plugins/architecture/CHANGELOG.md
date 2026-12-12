@@ -3,6 +3,71 @@
 All notable changes to the `architecture` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [7.2.21] - 2026-12-09
+
+### Fixed
+
+- The verification level reader labels its invalid-value fallback as the floor for an invalid or unparsable value, not the default.
+
+- The `verification` row in the configuration reference says that an invalid value, a list or map, a key set twice, or a file that does not parse resolves `standard`, as the reader does, not the default or the plugin value.
+
+## [7.2.20] - 2026-12-08
+
+### Fixed
+
+- `/architecture:map-dependencies` resolves `architecture_dir` by the settings reference's "Resolution order, per key", as the other `map-*` skills do, so an interactive run infers and asks once instead of stopping when no directory is declared.
+
+## [7.2.19] - 2026-12-08
+
+### Changed
+
+- The improve skill's deepening and conventions scans describe the built-in Explore agent as excluding the edit tools but holding Bash, not as read-only.
+
+## [7.2.18] - 2026-12-08
+
+### Fixed
+
+- Architecture skills now match their scripts: they cover resolver exits 4 and 5, accept --layers for layer grouping without component_layers, point at the real dependency-graph schema, write landscape.json from the script's stdout, and no longer ask the model to restate the dialect ladder.
+
+## [7.2.17] - 2026-12-06
+
+### Changed
+
+- The rendered-view branding option now reads "Page branding (JSON)" in /config, short enough to show in full.
+
+## [7.2.16] - 2026-12-05
+
+### Fixed
+
+- A rendered-view branding override that raises contrast, such as a light `bg` or `panel` of `#FFFFFF`, is no longer reverted to the shipped value. Each pair's contrast floor is now its WCAG minimum or the shipped pair's own ratio, whichever is lower, so shipped light `muted` (below 4.5:1) no longer blocks a brighter surface.
+
+## [7.2.15] - 2026-12-05
+
+### Fixed
+
+- `/architecture:improve` opens the deepening report through the shared `lib/open-file.mjs` helper, so the report also opens under WSL, and the path is still reported when no opener exists. Unattended runs only report the path.
+
+## [7.2.14] - 2026-12-05
+
+### Changed
+
+- Sync pinned mermaid CDN asset and SRI hash to 12.4.1 (#21075).
+
+## [7.2.13] - 2026-12-04
+
+### Fixed
+
+- `/architecture:setup` lists `component_layers` in its description and argument-hint, and its Purpose covers every `map-*` skill instead of `map-landscape` alone. The hint now writes its three keys as one repeatable `key=value` slot to stay within the 100-character hint budget, and the `apply` step names the accepted `landscape_dialect` values. A new `**Arguments.**` line gives each key's full value form, and `apply` refuses a key passed more than once, `home=` included, before any step writes the pointer region or the topic doc.
+- `/architecture:setup` replaces its "Read or migrate a retired layer" bullet with a plain rule against reading or migrating values from any other architecture config file, `.claude/architecture*` included.
+- `reference/config.md` names all three readers of `component_layers`: `map-components --group-by layer`, `improve`'s boundaries lens and `improve-layout`'s co-change lens.
+
+## [7.2.12] - 2026-12-03
+
+### Changed
+
+- **Bump mermaid from 12.3.0 to 12.4.0 in /lib/cdn-pins in the npm-minor-patch group across 1 directory** (#20603).
+  - `mermaid` 12.3.0→12.4.0
+
 ## [7.2.11] - 2026-12-03
 
 ### Changed

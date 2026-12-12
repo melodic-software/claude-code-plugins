@@ -33,9 +33,11 @@ has_fail_line() {
   grep -qE "^- .*: .*${needle}" <<<"$out"
 }
 
+SHARED_OPTIONS="docs/contracts/plugin-option-naming/shared-options.json"
 reset_fixture() {
   rm -rf "$TMP/plugins" "$TMP/docs"
-  mkdir -p "$TMP/plugins"
+  mkdir -p "$TMP/plugins" "$TMP/docs/contracts/plugin-option-naming"
+  printf "{}\n" >"$TMP/$SHARED_OPTIONS"
   write_registry
 }
 
@@ -1834,7 +1836,7 @@ string	CI ID	Plain text with a [bracket] and a (paren).
 boolean	Optimization report	Master is fine in a description; enabled too.
 string	Optfixer mode	Starts with the plugin name only as a prefix of a longer word.
 string	API URL	Two acronyms side by side.
-boolean	Block-Windows-drive-tmp guard	A proper noun after the first word.
+boolean	Block-Windows-tmp guard	A proper noun after the first word.
 string	Allow-list	Permits ps-unparsable-* tokens and a bare * alone.
 GOOD
 
@@ -1874,6 +1876,113 @@ if grep -qF 'title "Opt fix mode": opens with the plugin name' <<<"$out"; then
   ok "a title opening with the hyphenated plugin name spelled with a space warns"
 else
   fail "a title opening with the plugin name spelled with a space should warn: $out"
+fi
+
+option_case string "Twenty-nine characters long x" "A title one over the limit."
+if has_fail_line 'userConfig "opt" title "Twenty-nine characters long x" is 29 characters, over the 28-character limit'; then
+  ok "a 29-character title not in the baseline fails, naming plugin, key, title and length"
+else
+  fail "a 29-character title not in the baseline should fail: $out"
+fi
+option_case string "Twenty-eight characters long" "A title at the limit."
+if grep -q 'character limit' <<<"$out"; then
+  fail "a 28-character title is inside the limit: $out"
+else
+  ok "a 28-character title is inside the limit"
+fi
+
+TITLE_BASELINE='scripts/plugin-option-title-baseline.txt'
+write_title_baseline() {
+  mkdir -p "$TMP/scripts"
+  printf '%s\n' '# fixture baseline' "$@" >"$TMP/$TITLE_BASELINE"
+}
+reset_fixture
+write_plugin_manifest alpha ', "userConfig": {"held": {"type": "string", "title": "Twenty-nine characters long x"}, "fixed": {"type": "string", "title": "Short now"}, "renamed": {"type": "string", "title": "Thirty characters long title x"}}'
+write_title_baseline 'alpha/held Twenty-nine characters long x' 'alpha/fixed Twenty-nine characters long was' \
+  'alpha/renamed Twenty-nine characters long y' 'alpha/gone Twenty-nine characters long z' 'beta/opt' 'not-a-row'
+out="$(run_fixture)"
+rm -f "$TMP/$TITLE_BASELINE"
+if ! grep -q 'title "Twenty-nine characters long x" is 29 characters' <<<"$out" &&
+  has_fail_line "stale row for alpha/fixed: its title is 28 characters or fewer now; remove the row" &&
+  has_fail_line "stale row for alpha/renamed: the title is now \"Thirty characters long title x\"; a changed title must fit 28 characters, so remove the row and shorten it" &&
+  has_fail_line 'title "Thirty characters long title x" is 30 characters' &&
+  has_fail_line "stale row for alpha/gone: no plugin declares that key now; remove the row" &&
+  has_fail_line "malformed row, want \`<plugin>/<key> <title>\`: beta/opt" &&
+  has_fail_line "malformed row, want \`<plugin>/<key> <title>\`: not-a-row"; then
+  ok "a baseline row holding a title's current text silences it; a fixed, renamed, removed or malformed row fails"
+else
+  fail "the title baseline should silence held titles and fail stale or malformed rows: $out"
+fi
+
+reset_fixture
+write_plugin_manifest alpha ', "userConfig": {"held": {"type": "string", "title": "Twenty-nine characters long x"}}'
+write_title_baseline 'alpha/held Twenty-nine characters long x'
+commit_fixture
+write_plugin_manifest alpha ', "userConfig": {"held": {"type": "string", "title": "Twenty-nine characters long x"}, "added": {"type": "string", "title": "Twenty-nine characters long y"}}'
+write_title_baseline 'alpha/held Twenty-nine characters long x' 'alpha/added Twenty-nine characters long y'
+out="$(run_fixture_with_base HEAD)"
+if has_fail_line "row alpha/added Twenty-nine characters long y is not in the base copy at HEAD; the baseline only shrinks, so shorten the title instead" &&
+  ! grep -q 'row alpha/held Twenty-nine characters long x is not in the base copy' <<<"$out" &&
+  ! grep -q 'title "Twenty-nine characters long y" is 29 characters' <<<"$out"; then
+  ok "a baseline row the base branch's copy lacks fails, and a row it holds passes"
+else
+  fail "a baseline row absent from the base copy should fail: $out"
+fi
+write_plugin_manifest alpha ', "userConfig": {"held": {"type": "string", "title": "Twenty-nine characters, now much longer"}}'
+write_title_baseline 'alpha/held Twenty-nine characters, now much longer'
+out="$(run_fixture_with_base HEAD)"
+if has_fail_line "row alpha/held Twenty-nine characters, now much longer is not in the base copy at HEAD; the baseline only shrinks, so shorten the title instead"; then
+  ok "a held row whose title and baseline text were both edited fails against the base copy"
+else
+  fail "a held row rewritten together with its title should fail against the base copy: $out"
+fi
+rm -f "$TMP/$TITLE_BASELINE"
+commit_fixture
+write_title_baseline 'alpha/held Twenty-nine characters long x'
+out="$(run_fixture_with_base HEAD)"
+rm -f "$TMP/$TITLE_BASELINE"
+rm -rf "$TMP/.git"
+if grep -qxF "validate-plugin-contracts: $TITLE_BASELINE has no copy at HEAD; its shrink-only check against the base skipped" <<<"$out" &&
+  ! grep -q 'is not in the base copy' <<<"$out"; then
+  ok "with no base copy of the title baseline, the shrink-only comparison says so in one line and is skipped"
+else
+  fail "a missing base copy of the title baseline should print one skip line: $out"
+fi
+
+reset_fixture
+write_plugin_manifest alpha ', "userConfig": {"output_dir": {"type": "directory", "title": "Output directory", "description": "A."}}'
+write_plugin_manifest beta ', "userConfig": {"output_dir": {"type": "directory", "title": "Output folder", "description": "B."}}'
+mkdir -p "$TMP/docs/contracts/plugin-option-naming"
+printf '{"output_dir": {"title": "Output directory"}}\n' >"$TMP/docs/contracts/plugin-option-naming/shared-options.json"
+out="$(run_fixture)"
+if has_fail_line 'userConfig "output_dir" title is "Output folder", want "Output directory" from docs/contracts/plugin-option-naming/shared-options.json' &&
+  grep -q '^- plugins/beta/.claude-plugin/plugin.json: userConfig "output_dir" title' <<<"$out"; then
+  ok "a shared option's copy that differs from shared-options.json fails the validator"
+else
+  fail "a shared option's copy that differs from shared-options.json should fail the validator: $out"
+fi
+
+reset_fixture
+long_shared='Twenty-nine characters long x'
+write_plugin_manifest alpha ", \"userConfig\": {\"output_dir\": {\"type\": \"directory\", \"title\": \"$long_shared\"}}"
+write_plugin_manifest beta ", \"userConfig\": {\"output_dir\": {\"type\": \"directory\", \"title\": \"$long_shared\"}}"
+printf '{"output_dir": {"title": "%s"}}\n' "$long_shared" >"$TMP/$SHARED_OPTIONS"
+write_title_baseline "alpha/output_dir $long_shared" "beta/output_dir $long_shared"
+out="$(run_fixture)"
+rm -f "$TMP/$TITLE_BASELINE"
+if has_fail_line "entry \"output_dir\" title \"$long_shared\" is 29 characters, over the 28-character limit; a shared title is never baselined"; then
+  ok "a shared-options.json title over 28 characters fails even when every plugin copy is baselined"
+else
+  fail "a shared-options.json title over 28 characters should fail even with baseline rows: $out"
+fi
+
+reset_fixture
+rm -f "$TMP/$SHARED_OPTIONS"
+out="$(run_fixture)"
+if grep -qxF -- "- $SHARED_OPTIONS: missing" <<<"$out"; then
+  ok "a missing shared-options.json fails the validator"
+else
+  fail "a missing shared-options.json should fail the validator: $out"
 fi
 
 option_case string "Toggle key" "A key."
@@ -1981,6 +2090,108 @@ if grep -qE '^- .*angle.SKILL.md: skill description must not contain < or >' <<<
   ok "skill description, name and frontmatter limits fail per file, and a conforming skill passes"
 else
   fail "skill limits should fail per file: $out"
+fi
+
+SKILL_DESC_BASELINE='scripts/skill-description-baseline.txt'
+write_skill_desc_baseline() {
+  mkdir -p "$TMP/scripts"
+  printf '%s\n' '# fixture baseline' "$@" >"$TMP/$SKILL_DESC_BASELINE"
+}
+skill_with_len() {
+  local pad
+  printf -v pad '%*s' "$2" ''
+  write_skill "$1" "$(printf -- '---\ndescription: %s\n---\n' "${pad// /a}")"
+}
+
+reset_fixture
+write_plugin_manifest skfix ''
+skill_with_len exact/SKILL.md 300
+skill_with_len over/SKILL.md 301
+skill_with_len exact/vendor/SKILL.md 350
+out="$(run_fixture)"
+if grep -qE '^- .*over.SKILL.md: skill description is 301 characters, over the 300-character ceiling' <<<"$out" &&
+  ! grep -qE 'exact.SKILL.md|vendor.SKILL.md' <<<"$out"; then
+  ok "an unbaselined top-level skill over 300 chars fails; 300 chars and a nested vendor SKILL.md pass"
+else
+  fail "300-char ceiling should fail unbaselined top-level skills over 300 only: $out"
+fi
+
+reset_fixture
+write_plugin_manifest skfix ''
+skill_with_len held/SKILL.md 340
+skill_with_len grew/SKILL.md 341
+skill_with_len shrunk/SKILL.md 315
+skill_with_len under/SKILL.md 280
+write_skill_desc_baseline \
+  'plugins/skfix/skills/held/SKILL.md 340 # held at ceiling' \
+  'plugins/skfix/skills/grew/SKILL.md 340' \
+  'plugins/skfix/skills/shrunk/SKILL.md 340' \
+  'plugins/skfix/skills/under/SKILL.md 320' \
+  'plugins/skfix/skills/gone/SKILL.md 330' \
+  'plugins/skfix/skills/held/SKILL.md 345' \
+  'plugins/skfix/skills/low/SKILL.md 300' \
+  'plugins/skfix/skills/huge/SKILL.md 1025' \
+  'not-a-row'
+out="$(run_fixture)"
+rm -f "$TMP/$SKILL_DESC_BASELINE"
+if ! grep -qE '^- .*held.SKILL.md:' <<<"$out" &&
+  ! grep -q 'stale row for plugins/skfix/skills/held/SKILL.md' <<<"$out" &&
+  grep -qE '^- .*grew.SKILL.md: skill description is 341 characters, over its baselined ceiling of 340 in scripts/skill-description-baseline\.txt \(target <= 300\)' <<<"$out" &&
+  has_fail_line 'stale row for plugins/skfix/skills/shrunk/SKILL\.md: description is 315 characters, below its recorded ceiling of 340; lower the row to 315' &&
+  has_fail_line 'stale row for plugins/skfix/skills/under/SKILL\.md: description is 280 characters \(300 or fewer now\); remove the row' &&
+  has_fail_line 'stale row for plugins/skfix/skills/gone/SKILL\.md: no skill exists at that path now; remove the row' &&
+  has_fail_line 'duplicate row for plugins/skfix/skills/held/SKILL\.md' &&
+  has_fail_line 'invalid ceiling for plugins/skfix/skills/low/SKILL\.md: 300 is not over the 300-character ceiling; remove the row' &&
+  has_fail_line 'invalid ceiling for plugins/skfix/skills/huge/SKILL\.md: 1025 exceeds the 1024 maximum' &&
+  has_fail_line 'malformed row, want `<path> <chars>`: not-a-row'; then
+  ok "skill description baseline holds a skill at its ceiling and fails growth, stale, duplicate, invalid and malformed rows"
+else
+  fail "skill description baseline checks should report each defect accurately: $out"
+fi
+
+reset_fixture
+write_plugin_manifest skfix ''
+skill_with_len held/SKILL.md 340
+write_skill_desc_baseline 'plugins/skfix/skills/held/SKILL.md 340'
+commit_fixture
+skill_with_len added/SKILL.md 320
+write_skill_desc_baseline 'plugins/skfix/skills/held/SKILL.md 340' 'plugins/skfix/skills/added/SKILL.md 320'
+out="$(run_fixture_with_base HEAD)"
+if has_fail_line 'row plugins/skfix/skills/added/SKILL\.md 320 is not in the base copy at HEAD; the baseline only shrinks' &&
+  ! grep -q 'row plugins/skfix/skills/held/SKILL.md' <<<"$out"; then
+  ok "a new skill description baseline row absent from the base copy fails"
+else
+  fail "a new skill description baseline row absent from the base copy should fail: $out"
+fi
+rm -rf "$TMP/plugins/skfix/skills/added"
+skill_with_len held/SKILL.md 345
+write_skill_desc_baseline 'plugins/skfix/skills/held/SKILL.md 345'
+out="$(run_fixture_with_base HEAD)"
+if has_fail_line 'row plugins/skfix/skills/held/SKILL\.md raised from 340 to 345 since HEAD; the baseline only shrinks'; then
+  ok "a raised skill description baseline ceiling fails against the base copy"
+else
+  fail "a raised skill description baseline ceiling should fail against the base copy: $out"
+fi
+skill_with_len held/SKILL.md 320
+write_skill_desc_baseline 'plugins/skfix/skills/held/SKILL.md 320'
+out="$(run_fixture_with_base HEAD)"
+if ! grep -qE '^- .*(skill-description-baseline|skfix/skills/)' <<<"$out"; then
+  ok "tightening a baselined skill description and lowering its baseline row passes against the base copy"
+else
+  fail "tightening a baselined skill description and lowering its row should pass: $out"
+fi
+rm -f "$TMP/$SKILL_DESC_BASELINE"
+commit_fixture
+skill_with_len held/SKILL.md 340
+write_skill_desc_baseline 'plugins/skfix/skills/held/SKILL.md 340'
+out="$(run_fixture_with_base HEAD)"
+rm -f "$TMP/$SKILL_DESC_BASELINE"
+rm -rf "$TMP/.git"
+if grep -qxF "validate-plugin-contracts: $SKILL_DESC_BASELINE has no copy at HEAD; its shrink-only check against the base skipped" <<<"$out" &&
+  ! grep -q 'is not in the base copy' <<<"$out"; then
+  ok "with no base copy of the skill description baseline, the shrink-only comparison says so in one line and is skipped"
+else
+  fail "a missing base copy of the skill description baseline should print one skip line: $out"
 fi
 
 reset_fixture

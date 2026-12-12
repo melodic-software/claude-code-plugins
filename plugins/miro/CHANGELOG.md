@@ -3,6 +3,19 @@
 All notable changes to the `miro` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.6.71] - 2026-12-08
+
+### Fixed
+
+- The setup skill's headless install no longer passes the Miro API token on the command line; it installs without the token and sets it through `claude plugin configure`.
+
+## [0.6.70] - 2026-12-07
+
+### Changed
+
+- **chore(deps-dev): bump @biomejs/biome from 2.6.9 to 2.6.10 in /plugins/miro/server in the npm-minor-patch group** (#21297).
+  - `@biomejs/biome` 2.6.9→2.6.10
+
 ## [0.6.69] - 2026-12-03
 
 ### Changed

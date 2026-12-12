@@ -33,6 +33,7 @@ plugins:
   - repo-fleet-hygiene@melodic-software
   - repo-hygiene@melodic-software
   - skill-quality@melodic-software
+  - testing-hooks@melodic-software
   - testing@melodic-software
   - toolchain@melodic-software
   - verification@melodic-software

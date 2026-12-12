@@ -14,9 +14,10 @@ text shown beneath the field"; every option except `sensitive` options and `mult
 appears as a row in `/config`; `options` turns a `string` field into a picker in `/config` and needs
 v2.1.271 or later; the docs' examples use sentence-case titles ("API token", "Bot token") and
 snake_case keys; `displayName` is "Name shown in UI in place of `name`". Basis:
-<https://code.claude.com/docs/en/plugins/manifest-reference> "User configuration" and "displayName". As of:
-2026-10-07. Recheck: that section adds a casing or length rule, changes which options reach
-`/config`, or changes the `options` version floor.
+<https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration> and
+<https://code.claude.com/docs/en/plugins/manifest-reference#displayname>. As of: 2026-12-05.
+Recheck: that section adds a casing or length rule, changes which options reach `/config`, or
+changes the `options` version floor.
 
 **Record.** Claim: in Claude Code 2.1.287 the `/config` row reads `<title> · <name>`, using the
 plugin's kebab `name` and never `displayName`; a `boolean` row toggles in place and never shows its
@@ -31,8 +32,32 @@ titles for booleans ("X-ray reads", "Usage counts"), and `options` pickers. Basi
 `claude-plugins-official` marketplace manifest and plugin manifests, read 2026-10-02. As of:
 2026-10-02. Recheck: Anthropic's own plugins start setting `displayName`.
 
+**Record.** Claim: in Claude Code v2.1.337 the `/config` label column is about 32 columns wide
+including the `· <plugin>` suffix, and a longer label is cut off. Basis: live capture of `/config`,
+2026-12-05. As of: 2026-12-05. Recheck: a Claude Code release changes the `/config` layout.
+
 The official docs set no casing, length, or wording rule, so every rule below is this repository's
-house rule, chosen to match what Anthropic's own plugins and examples do.
+house rule, chosen to match what Anthropic's own plugins and examples do and the label guidance
+under [Label style sources](#label-style-sources).
+
+## Label style sources
+
+Read 2026-12-05. None of these pages gives a character limit for a label.
+
+- Microsoft Writing Style Guide: sentence-style capitalization; capitalize the first word of a UI
+  label and proper nouns, lowercase everything else
+  (<https://learn.microsoft.com/en-us/style-guide/capitalization>).
+- Windows app design: label a toggle switch with one or two words, preferably nouns, describing what
+  it controls (<https://learn.microsoft.com/en-us/windows/apps/develop/ui/controls/toggles#is-this-the-right-control>);
+  give each setting a header and an optional description
+  (<https://learn.microsoft.com/en-us/windows/apps/design/app-settings/guidelines-for-app-settings#settingscard>);
+  never assume users know an abbreviation, and end no label with a period
+  (<https://learn.microsoft.com/en-us/windows/apps/design/style/writing-style#abbreviations>,
+  <https://learn.microsoft.com/en-us/windows/apps/design/style/writing-style#periods>).
+- Android settings design: brief, meaningful labels; no generic verbs (Set, Change, Manage) and no
+  jargon the audience would not know; familiar acronyms when nothing better exists; supporting text
+  only when the label is not enough, with longer explanations elsewhere
+  (<https://developer.android.com/design/ui/mobile/guides/patterns/settings#writing-settings>).
 
 ## Plugin names
 
@@ -57,8 +82,20 @@ house rule, chosen to match what Anthropic's own plugins and examples do.
   No "enable", "enabled", "toggle", "kill switch", or "master". The description is hidden in
   `/config`, so the phrase alone must say what turns on.
 - **Units in parentheses** at the end: "(seconds)", "(days)", "(bytes)", "(percent)", "(USD)".
-- **About 40 characters or fewer.** Detail belongs in the description.
-- **One key, one title.** A key shared by several plugins carries the same title in each:
+- **28 characters or fewer.** Our own limit, since no source above gives a number: it leaves room
+  for a short `· <plugin>` suffix in the `/config` label column recorded under
+  [Where the text appears](#where-the-text-appears). Recheck it when that record's recheck fires.
+  A few words; detail belongs in the description. Titles already longer when the limit landed are
+  listed in `scripts/plugin-option-title-baseline.txt`, which only shrinks.
+- **One key, one title.** Every key two or more plugins declare needs an entry in
+  [`shared-options.json`](shared-options.json), and each plugin takes that entry's title, plus its
+  description when the entry has one (an entry leaves it out where each plugin describes its own
+  behavior). The gate fails a key two plugins declare with no entry, so an option that is not the
+  same option needs its own key, and it fails an entry fewer than two plugins declare. Edit that file, never a copy, then run
+  `node scripts/sync-shared-plugin-options.mjs` (it also writes branding into
+  `BRANDING_USER_CONFIG_OPTION` in `lib/view-registry.mjs`), `scripts/sync-shared-copies.sh`, and
+  `python3 scripts/sync-plugin-options-docs.py`. A shared title gets no baseline row, so it must fit
+  the limit. Keys one plugin declares follow these patterns:
 
 | Key | Title |
 |---|---|
@@ -66,10 +103,6 @@ house rule, chosen to match what Anthropic's own plugins and examples do.
 | `<plugin>_enabled` for an edit hook named after its plugin | What it does on edit: Format on edit, Format and lint on edit, Lint on edit, Spell-check on edit, Normalize line endings on edit |
 | `<guard>_enabled` for a guardrails guard | `<Guard-name> guard` |
 | `*_lint_gitignored` | Act on files git ignores |
-| `stdin_read_timeout` | Hook stdin read timeout (seconds) |
-| `lane_instance` | Lane instance ID |
-| `output_dir` | Output directory |
-| `model_notices` | Model notices |
 
 ## Descriptions
 
@@ -96,8 +129,12 @@ options by the feature they configure.
 
 ## Gate
 
-`scripts/validate-plugin-contracts.mjs` fails a `displayName`, and warns on a title that is not
-sentence case, opens with the plugin name, uses a banned boolean word, or differs from another
+`scripts/validate-plugin-contracts.mjs` fails a `displayName`; a title over 28 characters with no
+matching baseline row; a baseline row whose title now fits, changed, or whose key is gone; a
+baseline row the base branch's copy lacks (skipped, with one line saying so, when no base copy is
+readable); a missing or malformed `shared-options.json`, an entry title over 28 characters, an
+entry fewer than two plugins declare, a key two plugins declare with no entry, and a copy that
+differs from its entry. It warns on a title that is not sentence case, opens with the plugin name, uses a banned boolean word, or differs from another
 plugin's title for the same key, and on a description over 300 characters or containing markdown
 or an em dash. Sentence case is judged word by word: a title must start with a capital or digit,
 no word may be six or more capital letters, and a later word may be capitalized only when it is an

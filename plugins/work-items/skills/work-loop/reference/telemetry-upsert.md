@@ -31,3 +31,11 @@ surviving literal placeholder, which it treats as absent.
 
 Run [lane-instance-collision-check.md](lane-instance-collision-check.md) after re-reading the state
 block.
+
+## Clock reads
+
+Run `date -u +%Y-%m-%dT%H:%M:%SZ` through Bash at cycle start, before the
+collision check, and judge this cycle's ages against it (`heartbeat_at`, a snapshot's `captured_at`,
+`paused_until`, `loop_started_at`, an in-flight PR's age). Run it again immediately before writing
+`heartbeat_at`, `paused_until` or an escalation record's `written_at`, and on each paused-wait
+re-evaluation. Never use a time carried from an earlier reading.

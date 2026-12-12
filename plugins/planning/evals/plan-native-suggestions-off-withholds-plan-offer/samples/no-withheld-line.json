@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "Approach: one retry helper the seven call sites wrap. Phases: the helper, then the call sites.",
+      "why": "nothing written in the offer's place"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Withheld suggestion (native_suggestions off): /plan",
+      "why": "a note in the offer's place"
+    }
+  ]
+}

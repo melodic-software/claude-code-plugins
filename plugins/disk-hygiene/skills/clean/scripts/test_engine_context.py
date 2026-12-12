@@ -194,8 +194,19 @@ class HooksJsonRegistrationTest(unittest.TestCase):
         matcher = re.compile(row["matcher"])
         for name in ("disk-hygiene:clean", "/disk-hygiene:clean"):
             self.assertTrue(matcher.search(name), name)
-        for name in ("disk-hygiene:setup", "repo-hygiene:clean", "clean"):
+        for name in (
+            "disk-hygiene:setup",
+            "repo-hygiene:clean",
+            "clean",
+            "other-disk-hygiene:clean",
+            "x:disk-hygiene:clean",
+            "//disk-hygiene:clean",
+        ):
             self.assertFalse(matcher.search(name), name)
+
+    def test_matcher_is_anchored_at_both_ends(self) -> None:
+        (row,) = self.rows()
+        self.assertRegex(row["matcher"], r"^\^.*\$$")
 
 
 if __name__ == "__main__":

@@ -46,6 +46,45 @@ hpp::prefilter() {
   fi
 }
 
+HPP_POSIX_BOUNDARY="(^|[[:space:]\"'\`(=:]|file://)"
+
+HPP_UPPER=ABCDEFGHIJKLMNOPQRSTUVWXYZ
+HPP_LOWER=abcdefghijklmnopqrstuvwxyz
+
+hpp::_path_context() {
+  local name=$1 i
+  HPP_CONTEXT=""
+  [[ $name == *[[:upper:]]* ]] && for ((i = 0; i < 26; i++)); do
+    name=${name//${HPP_UPPER:i:1}/${HPP_LOWER:i:1}}
+  done
+  case "$name" in
+    *.ps1 | *.psm1 | *.psd1 | *.cmd | *.bat | *.reg | */scripts/windows/* | */tests/windows/* | *-windows.* | *-win32.*)
+      HPP_CONTEXT+=w
+      ;;
+    *) ;;
+  esac
+  case "$name" in
+    */scripts/macos/* | *-macos.* | *-osx.* | *-darwin.*) HPP_CONTEXT+=m ;;
+    *) ;;
+  esac
+  case "$name" in
+    */scripts/linux/* | *-linux.*) HPP_CONTEXT+=l ;;
+    *) ;;
+  esac
+}
+
+hpp::_root_candidates() {
+  local root_fwd root_bslash root_escaped candidate
+  root_fwd=${1//\\//}
+  root_fwd=${root_fwd%/}
+  root_bslash=${root_fwd//\//\\}
+  root_escaped=${root_bslash//\\/\\\\}
+  HPP_ROOT_CANDIDATES=()
+  for candidate in "$root_fwd" "$root_bslash" "$root_escaped"; do
+    [[ -z "$candidate" ]] || HPP_ROOT_CANDIDATES+=("$candidate")
+  done
+}
+
 hpp::_drop_exempt() {
   local cands="$1" exempt="$2" defused="$3" regex="$4" keep
   if [[ "$cands" != *"$exempt"* ]]; then
@@ -73,34 +112,15 @@ hpp::scan_text() {
     fi
   fi
 
-  local norm_file="${file_path//\\//}"
-  norm_file=$(printf '%s' "$norm_file" | tr '[:upper:]' '[:lower:]')
+  hpp::_path_context "${file_path//\\//}"
 
-  local windows_context="" macos_context="" linux_context=""
-  case "$norm_file" in
-    *.ps1 | *.psm1 | *.psd1 | *.cmd | *.bat | *.reg | */scripts/windows/* | */tests/windows/* | *-windows.* | *-win32.*)
-      windows_context=1
-      ;;
-    *) ;;
-  esac
-  case "$norm_file" in
-    */scripts/macos/* | *-macos.* | *-osx.* | *-darwin.*) macos_context=1 ;;
-    *) ;;
-  esac
-  case "$norm_file" in
-    */scripts/linux/* | *-linux.*) linux_context=1 ;;
-    *) ;;
-  esac
-
-  if [[ -z "$windows_context" ]]; then
+  if [[ $HPP_CONTEXT != *w* ]]; then
     match=$(printf '%s' "$content" | grep -nE "$HPP_WIN_USER_BODY" 2>/dev/null | head -3)
     [[ -n "$match" ]] && violations+="Windows user path detected:${nl}${match}${nl}${nl}"
   fi
 
-  local _posix_boundary="(^|[[:space:]\"'\`(=:]|file://)"
-
-  if [[ -z "$macos_context" ]]; then
-    re="${_posix_boundary}${HPP_MACOS_USER_BODY}"
+  if [[ $HPP_CONTEXT != *m* ]]; then
+    re="${HPP_POSIX_BOUNDARY}${HPP_MACOS_USER_BODY}"
     cands=$(printf '%s' "$content" | grep -nE "$re" 2>/dev/null | grep -vE '[A-Za-z]:[/\\]') || true
     if [[ -n "$cands" ]]; then
       match=$(hpp::_drop_exempt "$cands" '/Use''rs/Shared' '/Use''rs-Shared' "$re")
@@ -108,8 +128,8 @@ hpp::scan_text() {
     fi
   fi
 
-  if [[ -z "$linux_context" ]]; then
-    re="${_posix_boundary}${HPP_LINUX_USER_BODY}"
+  if [[ $HPP_CONTEXT != *l* ]]; then
+    re="${HPP_POSIX_BOUNDARY}${HPP_LINUX_USER_BODY}"
     cands=$(printf '%s' "$content" | grep -nE "$re" 2>/dev/null) || true
     if [[ -n "$cands" ]]; then
       match=$(hpp::_drop_exempt "$cands" '/ho''me/runner' '/ho''me-runner' "$re")
@@ -117,7 +137,7 @@ hpp::scan_text() {
     fi
   fi
 
-  if [[ -z "$windows_context" ]]; then
+  if [[ $HPP_CONTEXT != *w* ]]; then
     match=$(printf '%s' "$content" | grep -nE "$HPP_WIN_REPO_BODY" 2>/dev/null | head -3)
     [[ -n "$match" ]] && violations+="Windows repo path detected:${nl}${match}${nl}${nl}"
 
@@ -126,14 +146,9 @@ hpp::scan_text() {
   fi
 
   if [[ -n "$project_root" ]]; then
-    local root_fwd root_bslash root_escaped candidate
-    root_fwd=${project_root//\\//}
-    root_fwd=${root_fwd%/}
-    root_bslash=${root_fwd//\//\\}
-    root_escaped=${root_bslash//\\/\\\\}
-
-    for candidate in "$root_fwd" "$root_bslash" "$root_escaped"; do
-      [[ -n "$candidate" ]] || continue
+    local candidate
+    hpp::_root_candidates "$project_root"
+    for candidate in ${HPP_ROOT_CANDIDATES[@]+"${HPP_ROOT_CANDIDATES[@]}"}; do
       match=$(printf '%s' "$content" | grep -nFi -- "$candidate" 2>/dev/null | head -3)
       [[ -n "$match" ]] && violations+="Machine-specific repo path detected:${nl}${match}${nl}${nl}"
     done
@@ -142,6 +157,103 @@ hpp::scan_text() {
   [[ -n "$violations" ]] || return 0
   printf '%s' "$violations"
   return 1
+}
+
+hpp::scan_files() {
+  local project_root="$1" dir="$2" id norm re cands text label exempt defused ex k all os
+  local win_ex=" " mac_ex=" " lin_ex=" " nwin=0 nmac=0 nlin=0 nl=$'\n'
+  local -a ids=() norms=() gids=() gtexts=()
+  if [[ ! -d "$dir" || ! -r "$dir" || ! -x "$dir" ]]; then
+    printf 'hardcoded-path-patterns: cannot read the directory of files to judge: %s\n' "$dir" >&2
+    return 2
+  fi
+  shift 2
+  while (($# > 1)); do
+    ids+=("$1")
+    norms+=("${2//\\//}")
+    shift 2
+  done
+  ((${#ids[@]})) || return 0
+  all=${#ids[@]}
+  for ((k = 0; k < all; k++)); do
+    norm=${norms[k]}
+    while [[ "$norm" == *"$nl" ]]; do norm=${norm%"$nl"}; done
+    id=${ids[k]}
+    hpp::_path_context "$norm"
+    [[ $HPP_CONTEXT != *w* ]] || win_ex+="$id " nwin=$((nwin + 1))
+    [[ $HPP_CONTEXT != *m* ]] || mac_ex+="$id " nmac=$((nmac + 1))
+    [[ $HPP_CONTEXT != *l* ]] || lin_ex+="$id " nlin=$((nlin + 1))
+  done
+
+  {
+    if ((nwin < all)); then
+      printf '\001Windows user path detected\001%s\n' "$win_ex"
+      (cd "$dir" && grep -rnE -e "$HPP_WIN_USER_BODY" .) 2>/dev/null
+    fi
+    for os in macos linux; do
+      if [[ $os == macos ]]; then
+        ((nmac < all)) || continue
+        label="macOS user path detected" re="${HPP_POSIX_BOUNDARY}${HPP_MACOS_USER_BODY}" ex=$mac_ex
+        exempt='/Use''rs/Shared' defused='/Use''rs-Shared'
+      else
+        ((nlin < all)) || continue
+        label="Linux user path detected" re="${HPP_POSIX_BOUNDARY}${HPP_LINUX_USER_BODY}" ex=$lin_ex
+        exempt='/ho''me/runner' defused='/ho''me-runner'
+      fi
+      printf '\001%s\001%s\n' "$label" "$ex"
+      cands=$(cd "$dir" && grep -rnE -e "$re" . 2>/dev/null) || true
+      [[ -n "$cands" ]] || continue
+      if [[ $os == linux && "$cands" != *"$exempt"* ]]; then
+        printf '%s\n' "$cands"
+        continue
+      fi
+      gids=() gtexts=()
+      while IFS= read -r text; do
+        [[ "$text" == ./[0-9]*:* ]] || continue
+        id=${text#./}
+        id=${id%%:*}
+        [[ "$id" != *[!0-9]* ]] || continue
+        if ((${#gids[@]} == 0)) || [[ "${gids[${#gids[@]} - 1]}" != "$id" ]]; then
+          gids+=("$id")
+          gtexts+=("")
+        fi
+        gtexts[${#gids[@]} - 1]+="${text#./"$id":}$nl"
+      done <<<"$cands"
+      for ((k = 0; k < ${#gids[@]}; k++)); do
+        id=${gids[k]} text=${gtexts[k]%"$nl"}
+        [[ "$ex" != *" $id "* ]] || continue
+        if [[ $os == macos ]]; then
+          text=$(printf '%s\n' "$text" | grep -vE '[A-Za-z]:[/\\]') || true
+        fi
+        [[ -n "$text" ]] || continue
+        [[ "$text" != *"$exempt"* ]] || text=$(hpp::_drop_exempt "$text" "$exempt" "$defused" "$re")
+        [[ -z "$text" ]] || printf './%s:%s\n' "$id" "${text//$nl/$nl./$id:}"
+      done
+    done
+    if ((nwin < all)); then
+      printf '\001Windows repo path detected\001%s\n' "$win_ex"
+      (cd "$dir" && grep -rnE -e "$HPP_WIN_REPO_BODY" .) 2>/dev/null
+      printf '\001Escaped Windows repo path detected\001%s\n' "$win_ex"
+      (cd "$dir" && grep -rnE -e "$HPP_ESCAPED_WIN_REPO_BODY" .) 2>/dev/null
+    fi
+    if [[ -n "$project_root" ]]; then
+      local candidate
+      hpp::_root_candidates "$project_root"
+      for candidate in ${HPP_ROOT_CANDIDATES[@]+"${HPP_ROOT_CANDIDATES[@]}"}; do
+        printf '\001Machine-specific repo path detected\001 \n'
+        (cd "$dir" && grep -rnFi -e "$candidate" .) 2>/dev/null
+      done
+    fi
+    :
+  } | LC_ALL=C awk '
+    /^\001/ { label = substr($0, 2); x = index(label, "\001"); ex = substr(label, x + 1); label = substr(label, 1, x - 1); cat++; next }
+    !/^\.\/[0-9]+:[0-9]+:/ { next }
+    {
+      s = substr($0, 3); id = substr(s, 1, index(s, ":") - 1); s = substr(s, length(id) + 2); n = substr(s, 1, index(s, ":") - 1)
+      if (index(ex, " " id " ") || ++seen[cat, id] > 3) next
+      found[id] = found[id] id "\t" n "\t" label "\n"
+    }
+    END { for (id in found) printf "%s", found[id] }'
 }
 
 # shellcheck disable=SC2034  # SCAN_ROOT is the caller's result

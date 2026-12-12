@@ -43,8 +43,6 @@ SHARED = {
     "docs/conventions/source-control.yaml",
 }
 REVIEW_SURFACE = (
-    ".github/scripts/pr-review-main/**",
-    ".github/scripts/diff-chunking/**",
     "docs/conventions/instruction-exception-register/**",
     "docs/conventions/untrusted-content/**",
     "docs/standards/**",
@@ -52,13 +50,35 @@ REVIEW_SURFACE = (
 )
 PROMPT_TEXT = (
     "docs/conventions/work-items.md",
-    ".github/scripts/intake-triage/elaborate-schema.json",
     ".github/scripts/plugin-eval/policy-probe-prompt.txt",
 )
 LANE_SCRIPTS = (
-    ".github/scripts/pr-unblock/test-scope.mjs",
-    ".github/scripts/pr-unblock/declare-test-scope.mjs",
     BABYSIT + "babysit_verify_evidence.py",
+    BABYSIT + "babysit_verify_evidence_capped_close.py",
+    BABYSIT + "babysit_verify_evidence_capped_plan.py",
+    BABYSIT + "babysit_verify_evidence_capped_text.py",
+    BABYSIT + "babysit_verify_evidence_cli.py",
+    BABYSIT + "babysit_verify_evidence_constants.py",
+    BABYSIT + "babysit_verify_evidence_exemption.py",
+    BABYSIT + "babysit_verify_evidence_incremental.py",
+    BABYSIT + "babysit_verify_evidence_index.py",
+    BABYSIT + "babysit_verify_evidence_judge.py",
+    BABYSIT + "babysit_verify_evidence_lane.py",
+    BABYSIT + "babysit_verify_evidence_legacy_build.py",
+    BABYSIT + "babysit_verify_evidence_listing.py",
+    BABYSIT + "babysit_verify_evidence_models.py",
+    BABYSIT + "babysit_verify_evidence_pacer.py",
+    BABYSIT + "babysit_verify_evidence_pass_check.py",
+    BABYSIT + "babysit_verify_evidence_reader.py",
+    BABYSIT + "babysit_verify_evidence_reader_core.py",
+    BABYSIT + "babysit_verify_evidence_records.py",
+    BABYSIT + "babysit_verify_evidence_siblings.py",
+    BABYSIT + "babysit_verify_evidence_spec_read.py",
+    BABYSIT + "babysit_verify_evidence_spec_trust.py",
+    BABYSIT + "babysit_verify_evidence_split_child.py",
+    BABYSIT + "babysit_verify_evidence_supersede.py",
+    BABYSIT + "babysit_verify_evidence_trust_admission.py",
+    BABYSIT + "babysit_verify_evidence_trust_rules.py",
 )
 LIFT_EXEMPT_ROWS = REVIEW_SURFACE + PROMPT_TEXT + LANE_SCRIPTS
 
@@ -98,35 +118,26 @@ class TheEffectiveFloorDidNotMove(unittest.TestCase):
     change updates these pins in the pull request that makes it."""
 
     def test_each_glob_keeps_its_class(self):
-        self.assertEqual(len(FLOOR.classes), 214)
+        self.assertEqual(len(FLOOR.classes), 253)
         self.assertEqual(
             digest(f"{g}\t{c}" for g, c in FLOOR.classes),
-            "06f7b3d9688f55f14add8a7c9bef7ef78103c8dfc8ddbe364af1a0506339961b",
+            "31692dc2eb576fc70dd81271c0e3a9823548fff8f6723f387137df16a54bed97",
         )
 
     def test_each_clearing_route_keeps_its_globs(self):
         pins = {
-            FLOOR.high: "c808839f76d38f99b234d9a8e661c51c5832bda85100a2e76dd6b2878992e7da",
-            FLOOR.review: "76fe542bb48e36ab5899ccd3d7e5429f3dd3c37670a8047b546e320c18061be6",
-            FLOOR.author_review: "f8d2af7a3f8996032595e6922b78e91ac8038155126f2d807df32d76c922082e",
+            FLOOR.high: "af1d63070c1898e501582cee66ba0a3f1d81c694c873750efacc6b4ddb422443",
+            FLOOR.review: "90c19d7a7c8812c9967ae417e1bc96285c088c9e7731999c60ef4ae13f312245",
+            FLOOR.author_review: "5e2ebe561fa0e8d6e2b737e6fdfeb7b6bad4f93da04b75e79065f2c163dba307",
         }
         self.assertEqual(
             (len(FLOOR.high), len(FLOOR.review), len(FLOOR.author_review)),
-            (122, 92, 26),
+            (154, 99, 13),
         )
         for globs, pin in pins.items():
             self.assertEqual(digest(globs), pin)
 
     def test_each_generated_copy_holds_that_set(self):
-        hold_paths = re.compile(
-            r"BEGIN hold-floor hold-paths.*?\n(.*?)\n\s*# END", re.S
-        )
-        wanted = {g for g, _ in FLOOR.classes} | set(sync.SCRUTINY_ONLY)
-        for name in ("pr-review-hosted.yml", "pr-review-security-hosted.yml"):
-            with self.subTest(name):
-                text = (ROOT / ".github/workflows" / name).read_text(encoding="utf-8")
-                block = hold_paths.search(text)[1].splitlines()[1:]
-                self.assertEqual({line.strip() for line in block}, wanted)
         merge_holds = (ROOT / sync.MERGE_HOLDS).read_text(encoding="utf-8")
         rows = re.search(
             r"BEGIN hold-floor HOLD_PATH_CLASSES.*?\n(.*?)\n\s*// END",
@@ -140,18 +151,10 @@ class TheEffectiveFloorDidNotMove(unittest.TestCase):
             },
             set(FLOOR.classes),
         )
-        patterns = (ROOT / ".github/workflows/pr-require-checks.yml").read_text(
-            encoding="utf-8"
-        )
-        quoted = re.search(r"hold_patterns=\((.*?)\)\n", patterns)[1]
-        self.assertEqual(
-            set(re.findall(r"'([^']+)'", quoted)),
-            {p for g, _ in FLOOR.classes for p in sync.bash_patterns(g)},
-        )
 
     def test_row_order_decides_nothing(self):
         reordered = floor_for(tuple(reversed(ROWS)))
-        path = ".github/scripts/pr-merge/who.mjs"
+        path = ".github/scripts/pr-merge/rotation.mjs"
         for floor in (FLOOR, reordered):
             self.assertTrue(any(risk.glob_match(g, path) for g in floor.author_review))
         self.assertEqual(set(reordered.classes), set(FLOOR.classes))
@@ -167,10 +170,10 @@ class TheBuiltInFloorIsShared(unittest.TestCase):
             if g not in SHARED and not g.startswith(BABYSIT)
         ]
         self.assertEqual(moved, [])
-        self.assertEqual(len(risk.FLOOR_CLASSES), 32)
+        self.assertEqual(len(risk.FLOOR_CLASSES), 133)
 
     def test_every_other_row_sits_in_the_config(self):
-        self.assertEqual(len(ROWS), 214 - 32)
+        self.assertEqual(len(ROWS), 253 - 133)
         self.assertFalse(table(ROWS) & set(risk.FLOOR_CLASSES))
 
     def test_the_config_every_consumer_reads_is_held_by_a_built_in_row(self):
@@ -207,8 +210,6 @@ class ReviewSurfaceRowsNeverTakeTheLift(unittest.TestCase):
         for glob, sample in zip(
             LIFT_EXEMPT_ROWS,
             (
-                ".github/scripts/pr-review-main/record.mjs",
-                ".github/scripts/diff-chunking/diff_chunking.py",
                 "docs/conventions/instruction-exception-register/README.md",
                 "docs/conventions/untrusted-content/README.md",
                 "docs/standards/REVIEW.md",
@@ -367,7 +368,7 @@ class TheEffectiveFloorReachesEveryReader(unittest.TestCase):
         self.assertIsNone(policy._cached_config(saved))
 
     def test_a_gated_workflow_is_never_a_read_only_candidate(self):
-        path = ".github/workflows/pr-merge.yml"
+        path = ".github/workflows/upstream-apply-changelog.yml"
         self.assertFalse(evidence._readonly_candidate(path, FLOOR))
         self.assertTrue(evidence.needs_main_review([path], None, None, FLOOR))
 
@@ -375,7 +376,7 @@ class TheEffectiveFloorReachesEveryReader(unittest.TestCase):
         original = policy.foreign_paths
         policy.foreign_paths = lambda *_: frozenset()
         self.addCleanup(setattr, policy, "foreign_paths", original)
-        path = ".github/scripts/pr-merge/who.mjs"
+        path = ".github/scripts/pr-merge/rotation.mjs"
         self.assertEqual(
             policy.own_paths("o/r", {}, frozenset({path}), floor=FLOOR), frozenset()
         )
@@ -389,7 +390,7 @@ class TheEffectiveFloorReachesEveryReader(unittest.TestCase):
         policy.foreign_paths = lambda *_: frozenset()
         self.addCleanup(setattr, policy, "foreign_paths", original)
         pr = {"user": {"id": 7, "type": "User"}}
-        lifted = ".github/scripts/pr-merge/who.mjs"
+        lifted = ".github/scripts/pr-merge/rotation.mjs"
         held = "docs/standards/REVIEW.md"
         self.assertEqual(
             policy.author_reviewed_paths("o/r", pr, {lifted, held}, {7}, True, FLOOR),

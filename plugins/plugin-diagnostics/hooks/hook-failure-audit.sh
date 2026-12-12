@@ -14,8 +14,14 @@ _hfa_on_exit() {
 }
 trap _hfa_on_exit EXIT
 
-# shellcheck source=hook-utils.sh
-source "$HOOK_DIR/hook-utils.sh"
+# shellcheck source=hook-json.sh
+source "$HOOK_DIR/hook-json.sh"
+# shellcheck source=hook-stdin.sh
+source "$HOOK_DIR/hook-stdin.sh"
+# shellcheck source=hook-telemetry.sh
+source "$HOOK_DIR/hook-telemetry.sh"
+# shellcheck source=hook-output.sh
+source "$HOOK_DIR/hook-output.sh"
 
 START=${EPOCHREALTIME:-}
 

@@ -13,7 +13,7 @@ This repo already has one sanctioned way to share source across plugins: a canon
 [`lib/`](../../../lib/), generated (not imported) into each carrying plugin by
 `scripts/sync-shared-copies.sh`, and tracked in
 [`scripts/cross-plugin-source-registry.txt`](../../../scripts/cross-plugin-source-registry.txt) so
-`check-cross-plugin-source-drift.sh --check` fails if a copy drifts. `lib/hook-utils.sh` is the
+`check-cross-plugin-source-drift.sh --check` fails if a copy drifts. `lib/hook-path.sh` is the
 worked example.
 
 That mechanism exists for clusters that are meant to stay **byte-identical**. The assert-helper copies
@@ -114,7 +114,7 @@ that calls an awk by absolute path or implementation name bypasses that shim.
 ## Deferred, not rejected
 
 plugin-diagnostics' helper is vendored from `lib/hook-test-helpers.sh`, the pattern
-`hook-utils.sh` and `hook-test-sink.sh` use. `guardrails-test-helpers.sh` shares the hook-contract
+`hook-path.sh` and `hook-test-sink.sh` use. `guardrails-test-helpers.sh` shares the hook-contract
 shape but still differs widely; if it converges, it joins as a second copy rather than prompting a
 unified API across all plugins.
 

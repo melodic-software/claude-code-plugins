@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # test-scope: plugins/evals/scripts/case_skills.py
-# test-scope: plugins/evals/skills/validate/scripts/validate-cases.py
+# test-scope: plugins/evals/skills/validate/scripts/validate-cases.py plugins/evals/scripts/case_covers.py
 # test-scope: plugins/evals/skills/audit/scripts/audit-suite.py
 # test-scope: plugins/evals/evals/*
 # test-scope: plugins/evals/.claude-plugin/plugin.json

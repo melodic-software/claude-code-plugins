@@ -1,6 +1,6 @@
 import type { EngineInterface } from 'claude-code'
 
-import { type Finding, fixText } from './observer-live.ts'
+import { type Finding, fixText } from './observer-live.js'
 
 type Elements = ReturnType<EngineInterface['ui']['resolve']>
 export type BandActions = {

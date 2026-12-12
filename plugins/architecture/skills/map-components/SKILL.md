@@ -30,12 +30,11 @@ Read `${CLAUDE_PLUGIN_ROOT}/reference/config.md` first. Run
 `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh" --root "${CLAUDE_PROJECT_DIR}"`
 and resolve `architecture_dir` and the optional `component_layers` per `${CLAUDE_PLUGIN_ROOT}/reference/config.md`
 "Where the config lives" and "Resolution order, per key"; never parse the root instruction file
-yourself. `component_layers` has no default. Absent, `--group-by layer` cannot run.
+yourself. `component_layers` has no default. Absent, `--group-by layer` needs an explicit `--layers` argument.
 
 This skill does not read `landscape_dialect` and does not add a dialect key.
 The diagram dialect is `diagram_dialect.system` from the authoring-formats
-topic doc. Resolve it by restating this ladder, then running the resolver
-rather than parsing the topic doc yourself. The ladder is a resolution order,
+topic doc. Resolve it by running the resolver rather than parsing the topic doc yourself. The ladder is a resolution order,
 not a task list:
 
 ```markdown
@@ -73,9 +72,9 @@ This skill never writes the consumer's root instruction file or its topic doc.
 ## Read the dependency graph
 
 The view is a render of `dependency-graph.json`, the record
-`/architecture:map-dependencies` writes. The writer's layout is in the header
-of its `dependency-graph.sh` (`--help` prints it), and what this renderer reads
-from it is in [dependency-graph.md](reference/dependency-graph.md). Do not draw
+`/architecture:map-dependencies` writes. The writer's layout is in
+[dependency-graph-record.md](../map-dependencies/reference/dependency-graph-record.md),
+and what this renderer reads from it is in [dependency-graph.md](reference/dependency-graph.md). Do not draw
 a box the record does not contain, and do not add an edge the record does not
 cite.
 

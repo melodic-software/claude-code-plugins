@@ -26,8 +26,8 @@
     "frontier": {
       "description": "Comma-separated model aliases treated as frontier.",
       "type": "string",
-      "pattern": "^(opus|sonnet|haiku|fable)(,(opus|sonnet|haiku|fable))*$",
-      "default": "fable"
+      "pattern": "^(best|opus|sonnet|fable)(,(best|opus|sonnet|fable))*$",
+      "default": "best,fable"
     },
     "fanout": {
       "type": "object",
@@ -104,8 +104,8 @@
     }
   },
   "$defs": {
-    "alias": { "enum": ["opus", "sonnet", "haiku", "fable"] },
-    "model": { "enum": ["inherit", "opus", "sonnet", "haiku", "fable"] },
+    "alias": { "enum": ["best", "opus", "sonnet", "fable"] },
+    "model": { "enum": ["inherit", "best", "opus", "sonnet", "fable"] },
     "effort": { "enum": ["low", "medium", "high", "xhigh", "max"] },
     "vendor_entry": {
       "type": "object",

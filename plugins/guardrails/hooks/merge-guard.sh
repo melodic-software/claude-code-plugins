@@ -11,8 +11,18 @@ _HOOK_SELF="${BASH_SOURCE[0]%/*}"
 # shellcheck source=abort-boundary.sh
 source "$_HOOK_SELF/abort-boundary.sh"
 guard::abort_boundary merge-guard PreToolUse open 0 2
-# shellcheck source=hook-utils.sh
-source "$_HOOK_SELF/hook-utils.sh" || exit 70
+# shellcheck source=hook-json.sh
+source "$_HOOK_SELF/hook-json.sh" || exit 70
+# shellcheck source=hook-git.sh
+source "$_HOOK_SELF/hook-git.sh" || exit 70
+# shellcheck source=hook-bash-parse.sh
+source "$_HOOK_SELF/hook-bash-parse.sh" || exit 70
+# shellcheck source=hook-stdin.sh
+source "$_HOOK_SELF/hook-stdin.sh" || exit 70
+# shellcheck source=hook-output.sh
+source "$_HOOK_SELF/hook-output.sh" || exit 70
+# shellcheck source=hook-telemetry.sh
+source "$_HOOK_SELF/hook-telemetry.sh" || exit 70
 
 _bupm_enabled="${CLAUDE_PLUGIN_OPTION_MERGE_GUARD_ENABLED:-true}"
 start=${EPOCHREALTIME:-}
@@ -481,7 +491,15 @@ else
     guard::require_libs
     _bupm_ps=""
     ps::_bash_ready_to _bupm_ps "${COMMAND//\`/}"
-    hook::bash_parse_segments "$_bupm_ps" _bupm_segment
+    _bupm_ps_lc="${_bupm_lc//\`/}"
+    _bupm_ps_risky_re='(^|[^a-z0-9_.-])(gh|irm|iwr|iex|curl|wget|start|saps|sal|nal|gcm)(\.exe)?([^a-z0-9_.-]|$)'
+    _bupm_ps_risky_re+='|github|invoke|start-process|alias|webclient|httpclient|webrequest|net\.sockets|tcpclient|gh_token|gh_enterprise_token|scriptblock|process\]::'
+    _bupm_ps_risky_re+="|&[[:space:]]*[\$('\"{@]|(^|[[:space:];|({])\.[[:space:]]+[\$('\"{]|(^|[[:space:]])@[a-z_]"
+    [[ "$_bupm_ps_lc" =~ $_bupm_ps_risky_re || "${_bupm_ps_lc//[\"\']/}" =~ $_bupm_ps_risky_re ]] ||
+      HOOK_BPS_FAIL_OPEN=1
+    guard::ps_parse_segments "$_bupm_ps" "$COMMAND" _bupm_segment
+    # shellcheck disable=SC2034  # read by hook::_bps_refuse in hook-bash-parse.sh
+    HOOK_BPS_FAIL_OPEN=0
   else
     hook::bash_parse_segments "$COMMAND" _bupm_segment
   fi
@@ -520,6 +538,9 @@ _bupm_unchecked() {
   [[ -n "$BUPM_NUM" ]] && what="${BUPM_REPO}#${BUPM_NUM}"
   local subject="${2:-unresolved review threads, change requests or failing checks}" read="the PR's review threads and checks"
   [[ -n "${2-}" ]] && read="$2"
+  ((MG_RATE_LIMITED)) &&
+    _bupm_block rate-limited "BLOCKED: guardrails could not check $what for $subject ($1)." \
+      'Fix: retry the merge after the GitHub rate-limit cool-down ends.'
   local msg="guardrails merge-guard: could not check $what for $subject ($1), so this merge will run unchecked. Read $read yourself before relying on it."
   hook::emit_channels PreToolUse "$msg" "$msg"
   emit_tel "unchecked" "$BUPM_FORM"

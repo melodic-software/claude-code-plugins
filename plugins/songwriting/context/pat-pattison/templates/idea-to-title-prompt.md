@@ -6,7 +6,7 @@ analysis → form fit → choice.
 
 ## Step 1: Distill the seed (writer-facing)
 
-```
+```text
 Tell me the seed in one sentence. Then answer:
 
 1. What is the song about?
@@ -20,7 +20,7 @@ First-pass answers are fine. We'll refine after object-writing the world.
 
 ## Step 2: Object-write the world (writer-facing)
 
-```
+```text
 Set a 10-minute timer. Object-write the world this seed implies:
 - the place it lives in
 - the time of year / day
@@ -66,7 +66,7 @@ For each candidate, note:
 - Stressed vowel(s): the vowel sound(s) the title hangs on
 - Front-heavy vs back-heavy (per `phrasing.md`)
 - Stress count
-- Syllable count (verify long titles via `datamuse syllables`)
+- Syllable count (verify long titles via `${CLAUDE_PLUGIN_ROOT}/context/pat-pattison/scripts/datamuse.sh syllables <word>`)
 
 ## Step 6: Rhyme stability quick test per candidate
 
@@ -86,7 +86,7 @@ Flag candidates whose stressed vowel rhymes only with cliche partners.
 
 ## Step 8: Surface 2-3 finalists to writer
 
-```
+```text
 Three strongest candidates:
 
 1. **"<Title 1>"**

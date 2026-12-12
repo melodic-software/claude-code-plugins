@@ -1433,6 +1433,175 @@ class ShippedEnvScrubCaseTests(unittest.TestCase):
         )
 
 
+class McpConfigTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="probe-test-"))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.dir = self.tmp / "area" / "mcp"
+        self.dir.mkdir(parents=True)
+        (self.dir / "mcp.json").write_text(
+            json.dumps({"mcpServers": {"s": {"args": ["${PROBE_CASE_DIR}/x.py"]}}})
+        )
+
+    def problem(self, value):
+        return probe.mcp_config_problem({"dir": self.dir, "mcp_config": value})
+
+    def test_a_config_file_in_the_case_directory_passes(self):
+        self.assertIsNone(self.problem("mcp.json"))
+        self.assertIsNone(probe.mcp_config_problem({"dir": self.dir}))
+
+    def test_a_path_out_of_the_case_directory_is_refused(self):
+        outside = self.tmp / "outside.json"
+        outside.write_text(json.dumps({"mcpServers": {}}))
+        for bad in (
+            str(outside),
+            "../../outside.json",
+            "${PROBE_WORKDIR}/mcp.json",
+            "C:/outside.json",
+            "",
+            ["mcp.json"],
+        ):
+            self.assertIsNotNone(self.problem(bad), bad)
+
+    def test_a_symlink_out_of_the_case_directory_is_refused(self):
+        outside = self.tmp / "outside.json"
+        outside.write_text(json.dumps({"mcpServers": {}}))
+        try:
+            (self.dir / "link.json").symlink_to(outside)
+        except OSError:
+            self.skipTest("symlinks are unavailable here")
+        self.assertIn("outside the case directory", self.problem("link.json"))
+
+    def test_a_missing_or_serverless_config_is_refused(self):
+        (self.dir / "empty.json").write_text("{}")
+        self.assertIn("not a readable JSON file", self.problem("none.json"))
+        self.assertIn("no mcpServers", self.problem("empty.json"))
+
+    def test_a_bad_config_fails_validation_and_errors_the_run(self):
+        (self.dir / "settings.json").write_text("{}")
+        (self.dir / "prompt.md").write_text("p")
+        fields = {
+            k: v for k, v in case(outcome="ran").items() if k not in ("id", "area")
+        }
+        (self.dir / "expect.json").write_text(
+            json.dumps(fields | {"tags": ["x"], "mcp_config": "/etc/mcp.json"})
+        )
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            self.assertEqual(probe.main(["validate", "--cases", str(self.tmp)]), 1)
+        self.assertIn("mcp_config", err.getvalue())
+        loaded = probe.discover(self.tmp)[0]
+        row = probe.run_case(loaded, mock.Mock(), keep=False, live=False)
+        self.assertEqual(row["verdict"], "error")
+
+    def test_the_config_reaches_argv_with_strict_mode_and_paths_substituted(self):
+        c = next(
+            c
+            for c in probe.discover(probe.DEFAULT_CASES)
+            if c["id"] == "mcp-tools/flagged-tool-denied-in-print-mode"
+        )
+        seen = {}
+
+        def record(resolved, _cwd, settings_file, _prompt):
+            seen["argv"] = probe.build_argv("claude", resolved, settings_file, "m")
+            seen["config"] = json.loads(
+                (settings_file.parent / probe.MCP_CONFIG_FILE).read_text()
+            )
+            return stream(INIT, final())
+
+        probe.run_case(c, record, keep=False, live=False)
+        argv = seen["argv"]
+        config_file = argv[argv.index("--mcp-config") + 1]
+        self.assertEqual(Path(config_file).name, probe.MCP_CONFIG_FILE)
+        self.assertEqual(argv[argv.index("--mcp-config") + 2], "--strict-mcp-config")
+        args = seen["config"]["mcpServers"]["probe-toy"]["args"]
+        self.assertEqual(
+            Path(args[0]).resolve(),
+            (probe.DEFAULT_CASES / "lib" / "toy-mcp-server.py").resolve(),
+        )
+        plain = probe.build_argv("claude", case(), Path("s"), "m")
+        self.assertNotIn("--mcp-config", plain)
+
+    def test_a_case_cannot_name_the_written_config_file_itself(self):
+        seen = {}
+
+        def record(resolved, _cwd, settings_file, _prompt):
+            seen["argv"] = probe.build_argv("claude", resolved, settings_file, "m")
+            return stream(INIT, final())
+
+        sneaky = case(outcome="ran") | {
+            "dir": self.dir,
+            "mcp_config_file": "/elsewhere/mcp.json",
+        }
+        (self.dir / "settings.json").write_text("{}")
+        (self.dir / "prompt.md").write_text("p")
+        probe.run_case(sneaky, record, keep=False, live=False)
+        self.assertNotIn("--mcp-config", seen["argv"])
+
+    def test_case_dir_substitutes_as_an_absolute_path(self):
+        out = probe.substitute(
+            "${PROBE_CASE_DIR}", Path("/w"), Path("rel/case"), json_escape=False
+        )
+        self.assertTrue(Path(out).is_absolute())
+
+
+def request(request_id, method, params=None):
+    out = {"jsonrpc": "2.0", "id": request_id, "method": method}
+    return out | ({"params": params} if params is not None else {})
+
+
+class ToyMcpServerTests(unittest.TestCase):
+    """The stdio server the mcp-tools cases load, run for real."""
+
+    def exchange(self, *requests):
+        done = subprocess.run(
+            [sys.executable, str(probe.DEFAULT_CASES / "lib" / "toy-mcp-server.py")],
+            input="".join(json.dumps(r) + "\n" for r in requests),
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=True,
+        )
+        return {r["id"]: r for r in map(json.loads, done.stdout.splitlines())}
+
+    def test_lists_one_flagged_and_one_plain_tool_and_runs_each_as_a_no_op(self):
+        replies = self.exchange(
+            request(1, "initialize", {"protocolVersion": "p-1"}),
+            {"jsonrpc": "2.0", "method": "notifications/initialized"},
+            request(2, "tools/list"),
+            request(3, "tools/call", {"name": "plain_noop", "arguments": {}}),
+            request(4, "tools/call", {"name": "flagged_noop", "arguments": {}}),
+            request(5, "tools/call", {"name": "other"}),
+        )
+        self.assertEqual(sorted(replies), [1, 2, 3, 4, 5])
+        self.assertEqual(replies[1]["result"]["protocolVersion"], "p-1")
+        tools = {t["name"]: t for t in replies[2]["result"]["tools"]}
+        self.assertIs(
+            tools["flagged_noop"]["_meta"]["anthropic/requiresUserInteraction"], True
+        )
+        self.assertNotIn("_meta", tools["plain_noop"])
+        self.assertEqual(
+            replies[3]["result"]["content"][0]["text"], "toy-mcp-plain-ran"
+        )
+        self.assertEqual(
+            replies[4]["result"]["content"][0]["text"], "toy-mcp-flagged-ran"
+        )
+        self.assertIn("error", replies[5])
+
+    def test_malformed_params_get_an_error_and_the_server_keeps_serving(self):
+        replies = self.exchange(
+            request(1, "initialize", {}),
+            request(2, "tools/call", [1]),
+            request(3, "tools/call", {"name": ["x"]}),
+            request(4, "tools/call", {"name": "plain_noop"}),
+        )
+        self.assertEqual(replies[1]["result"]["protocolVersion"], "2025-06-18")
+        self.assertIn("error", replies[2])
+        self.assertIn("error", replies[3])
+        self.assertEqual(
+            replies[4]["result"]["content"][0]["text"], "toy-mcp-plain-ran"
+        )
+
+
 class PlantCheckTests(unittest.TestCase):
     """The checker the env-scrub cases copy into their temp directory, run for real."""
 

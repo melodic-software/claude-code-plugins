@@ -6,8 +6,7 @@
     "instruction-placement:audit",
     "instruction-placement:delta",
     "instruction-placement:establish-hub",
-    "instruction-placement:migrate",
-    "instruction-placement:realign"
+    "instruction-placement:migrate"
   ],
   "queries": [
     {"id": "pos-train-01", "split": "train", "expect_trigger": true, "request": "verify each glob in .claude/rules resolves against real repo files"},

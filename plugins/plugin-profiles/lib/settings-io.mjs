@@ -85,7 +85,10 @@ export function editText(settings, edits, { dropEmpty = [] } = {}) {
   const doc = structuredClone(settings.doc);
   for (const [key, changes] of Object.entries(edits)) {
     if (!KEYS.includes(key)) throw new SettingsError(`refusing to write ${key}: only ${KEYS.join(", ")} are this tool's`);
-    if (!Object.keys(changes).length) continue;
+    if (!Object.keys(changes).length) {
+      if (isObject(doc[key]) && Object.keys(doc[key]).length === 0 && dropEmpty.includes(key)) delete doc[key];
+      continue;
+    }
     const into = isObject(doc[key]) ? doc[key] : {};
     for (const [name, value] of Object.entries(changes)) {
       if (value === null) delete into[name];

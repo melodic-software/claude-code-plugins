@@ -1,6 +1,6 @@
 ---
 description: "Run this session alone while the person is away (AFK): refuse prompts, park their decisions, and keep a return report."
-argument-hint: "[until <time>|<trip>|fresh session] [scope ...]"
+argument-hint: "[until <time>|<trip>|fresh session|stale] [scope ...]"
 user-invocable: true
 disable-model-invocation: true
 metadata:
@@ -10,7 +10,7 @@ metadata:
 
 # Step away
 
-**Arguments.** `[until <time>|<trip>|fresh session] [scope ...]`. e.g., /step-away, /step-away until 7am, /step-away driving all day, /step-away fresh session finish the parser plan
+**Arguments.** `[until <time>|<trip>|fresh session|stale] [scope ...]`. e.g., /step-away, /step-away until 7am, /step-away driving all day, /step-away fresh session finish the parser plan
 
 The person is leaving and wants to come back to finished safe work and a short report that shows
 first what needs them. When the two conflict, never choosing at a fork without the person beats
@@ -51,6 +51,9 @@ state has silent hooks: prompts would wait all night and no report would exist.
      the words did not ask for a fresh session, offer a fresh session (step 6) or arming here, in
      the same one question when the absence also needs one. When the tool is absent, ask nothing
      and say in step 4 that the zone check was skipped.
+   - Read each usage window's use and reset time from the `mcp__rate-limits__status` tool, for
+     step 4. Usage asks nothing and never stops the launch. When the tool is absent, say in step 4
+     that the usage check was skipped.
 2. **Write the task file.** A checklist, one `- [ ] item` per piece of work in scope, taken from
    the approved plan, agent-ready items or the task in the conversation (rules.md "What counts as a
    plan"). Put it at `<launch checkout>/.work/away/tasks-<session id first 8>.md` when
@@ -94,7 +97,10 @@ state has silent hooks: prompts would wait all night and no report would exist.
    work, so this message is the last thing they read before leaving. It holds: the report path; the report-by time, or "until you are
    back"; every `warning=` line `start` printed, each in full; the context zone word read in step
    1, with a warning when it is heavy (when the tool is absent, one line says the zone check was
-   skipped); when the posture is on, one line saying so; and that the first turn's end may add one more warning,
+   skipped); each usage window's use and reset time from the `mcp__rate-limits__status` tool, as
+   facts for the person: usage never calls for pausing or for lowering model, effort or review
+   depth, and switching accounts is the person's call (when that tool is absent, one line says the
+   usage check was skipped); when the posture is on, one line saying so; and that the first turn's end may add one more warning,
    that the permission mode is not auto. Never hand off later because of the context level: the
    run continues in this session through compaction unless the person asked for a fresh session.
 5. **Propose the goal line** in that same message, for the person to submit before leaving, filled
@@ -149,6 +155,16 @@ A parked Needs-you item runs only once the person accepts it, by naming it or th
 `/session-flow:go-with-recommendations`; until then, answer the person and wait, ending each
 answer with the open Needs-you items and their `Recommendation:` lines, so that skill finds them in
 your latest message.
+
+## Stale absences
+
+When the argument is `stale`, launch nothing. Run
+`python3 "${CLAUDE_PLUGIN_ROOT}/scripts/away.py" stale --data-root "${CLAUDE_PLUGIN_DATA}"` and
+show its `session=` lines: each is a leftover entry, by reason: no or unreadable state, a report-by
+time more than a day past, an ended absence whose report was not shown for over a day, or a
+delivered one untouched for over a day. When `stale=0`, say so and stop. Otherwise
+ask once whether to clear them, and only on a yes run the same command with `--clear --yes`, then
+give the person each `report=` path it prints. Never pass `--yes` without that answer.
 
 ## Next
 

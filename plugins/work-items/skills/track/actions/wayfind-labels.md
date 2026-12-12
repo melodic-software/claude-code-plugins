@@ -5,7 +5,7 @@ Print the wayfind label prefix and the human-gated label the tracker binding set
 
 ## Usage
 
-```
+```text
 /work-items:track wayfind-labels
 ```
 

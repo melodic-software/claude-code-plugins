@@ -18,7 +18,7 @@ and no new GitHub issues are opened from it.
 |---|---|---|---|
 | audit-noise re-scan | 2026-08-16 | all 38 noise-routed paths | 32 files scanner-clean under detect 0.14.5+ exemptions; 6 `CHANGELOG.md` basename-exempt; 1 Tier-2 ghost-ref remediated (commit-convention README → Sources) |
 | extract-ssot triage | 2026-08-16 | all 136 ssot-routed paths | dispositions below; exact byte-identical `reference/artifact-protocol.md` cluster already registered in `scripts/cross-plugin-source-registry.txt` (keep-as-synced-copies, not pointer-extract) |
-| false-keep sampling | deferred | 1089 `keep-owns-facts` from the original sweep | original session ledger ephemeral; future sweeps sample keeps per the post-#2695 contract. Do not invent a one-off sample without the ledger |
+| false-keep sampling | deferred | 1089 `keep-owns-facts` from the original sweep | original session ledger ephemeral; future sweeps sample keeps per `/docs-hygiene:audit-derivability`. Do not invent a one-off sample without the ledger |
 
 ## Route: audit-noise (36)
 
@@ -57,11 +57,6 @@ scanner; remaining real cite relocated.
 | `/playbooks:boris` | clean |
 | `plugins/songwriting/context/pat-pattison/research/ai-tools.md` | clean |
 | `plugins/testing/README.md` | clean |
-| `/toolchain:check` `context/bash.md` | clean |
-| `/toolchain:check` `context/dotnet.md` | clean <!-- portability-ok: R6 mechanism record - derivability audit target list --> |
-| `/toolchain:check` `context/go.md` | clean |
-| `/toolchain:check` `context/python.md` | clean |
-| `/toolchain:check` `context/typescript.md` | clean |
 | `plugins/spelling/README.md` | clean |
 
 ## Route: extract-ssot (136)
@@ -95,7 +90,7 @@ Re-open only if two checklists are byte-identical and meant to stay that way
 Do not collapse changelogs across concerns. Judge each against the
 changelog-parity convention if a future pass revisits them.
 
-- `docs/conventions/*/CHANGELOG.md` (finding-suppression, hook-telemetry,
+- `docs/contracts/*/CHANGELOG.md` (finding-suppression, hook-telemetry,
   liveness-assertion, plugin-data-report-keying, standards)
 - `plugins/mutation-testing/CHANGELOG.md`
 
@@ -119,8 +114,8 @@ aligned via the issue link rather than a duplicated 136-row table.
 
 ## False-keep sampling backlog
 
-The completed sweep's 1089 `keep-owns-facts` verdicts were never sampled. The
-contract now requires sampling keeps on future sweeps. A one-off 20-keep
-fresh-context probe is blocked here because the session ledger is gone; do not
-fabricate sample membership. Next full `audit-derivability` sweep must sample
-keeps and record the sample set beside its ledger.
+The completed sweep's 1089 `keep-owns-facts` verdicts were never sampled. A
+one-off 20-keep fresh-context probe is blocked here because the session ledger
+is gone; do not fabricate sample membership. The next full
+`/docs-hygiene:audit-derivability` sweep samples keeps as its verification level
+directs.

@@ -3,6 +3,217 @@
 All notable changes to the `guardrails` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [6.5.8] - 2026-12-12
+
+### Changed
+
+- Shared `exec-bash.mjs` synced where this plugin carries it (it gains the `--skip-unless-eol-work` flag for eol-normalizer's row); no other change to this plugin.
+
+## [6.5.7] - 2026-12-12
+
+### Fixed
+
+- `merge-guard` lets an unparsable PowerShell command through when it names no `gh`, `github`, network cmdlet (`Invoke-RestMethod`, `Invoke-WebRequest`, `irm`, `iwr`, `curl`), splat or dynamic call target, so a command that names merge only in other text, such as an Excel file path, runs. An unparsable command that names any of them, including `& gh`, a quoted `gh` and `& gh @args`, is still refused.
+
+## [6.5.6] - 2026-12-10
+
+### Changed
+
+- `warn-plugin-cache-walk` now exits before its `jq` check when the Bash or PowerShell command names neither `.claude/` nor `CLAUDE_CONFIG_DIR`. The quick test used to read the whole payload, whose `transcript_path` always sits under `~/.claude`, so the early exit never fired. Warnings are unchanged.
+
+### Fixed
+
+- The `block-pr-poller` refusals name a wait that works without the GitHub Event Streams preview: when `gh event listen` fails with "not enabled for this account", run `gh run watch <run-id> --exit-status` in the background and read the checks, labels and review threads once when it ends.
+
+## [6.5.5] - 2026-12-10
+
+### Fixed
+
+- The pre-commit and pre-push content scans report every finding on a line, so a line holding both a secret and a machine-specific path (or two secret patterns) names both instead of only one; a finding reached through two passes is still reported once.
+
+## [6.5.4] - 2026-12-09
+
+### Fixed
+
+- A git-hook check that cannot create its temp directory now says the check did not run and how to fix `TMPDIR`, instead of passing silently.
+- `commit-msg-convention` says when its resolver is missing instead of passing silently, and marks a resolver diagnostic cut at 300 bytes.
+- The content scan names each file over 1 MiB that it did not read, so a large file is not committed or pushed unscanned without notice.
+- `reference-verify.sh` fails and says nothing was checked when `hooks/run-guards.sh` is missing.
+- The cli-flag refusal says the decline key clears this clone only, and that a CI job running the check reads no clone setting.
+
+- block-cross-domain deny reasons say that only the user fixes the domain map or turns the guard off (`block_cross_domain_enabled`).
+
+## [6.5.3] - 2026-12-08
+
+### Fixed
+
+- `block-root-delete-target` now binds `D=/path; rm -rf "$D/docs"` when the assigned path holds a folder named like a shell keyword, such as `x-eval-y` or `x-set-y`, and judges the delete or move the way it judges a plain path. Before, the keyword stopped the variable from binding and the hook let the delete through without a prompt.
+
+## [6.5.2] - 2026-12-08
+
+### Fixed
+
+- The setup skill's list of the only writes it makes now includes git-hook entry declines and the entry removals you approve, matching the steps it runs.
+
+## [6.5.1] - 2026-12-07
+
+### Changed
+
+- Synced shared `gh-reads.sh` and `merge-readiness.sh` sentinel cleanup for enforcing `no-magic-ids` with no behavior change.
+
+## [6.5.0] - 2026-12-06
+
+### Added
+
+- Extract the harness-agnostic portable Node command-safety engine (`core/dangerous-git-policy.mjs` and `core/shell-parse.mjs`) with a standalone CLI returning structured JSON decisions, plus a thin `k = 1` Claude Code `PreToolUse` Node adapter (`hooks/block-dangerous-git.mjs`) verified byte-for-byte equivalent against `hooks/block-dangerous-git.sh`.
+
+### Changed
+
+- The hook stdin timeout option now reads "Stdin read timeout (seconds)" in /config, short enough to show in full.
+
+## [6.4.0] - 2026-12-05
+
+### Added
+
+- `merge_guard_ignored_checks` accepts a scoped entry, `<app slug>:<check name>@<owner>/<repo>:<base branch>`, which ignores that check only on a pull request into that base branch of that repository; a merge of the same pull request shape into any other base or repository still blocks on it. The repository compares without case, as GitHub's names do, and the base branch with case, as git's refs do. An unscoped `<app slug>:<check name>` entry behaves exactly as before, and the default is unchanged. The merge guard and `/source-control:pull-request merge` read the rule from the same `merge-readiness.sh`, so a long-lived integration branch that already carries known-failing checks no longer forces turning the guard off or ignoring those checks on every pull request.
+
+## [6.3.9] - 2026-12-05
+
+### Changed
+
+- block-root-delete-target judges an `mv` source that resolves at hook time to an existing regular file the way it judges a non-recursive `rm` of that file, so moving one file out of another checkout, such as `mv <other checkout>/README.md <other checkout>/.work/README.md` or the same move through a variable bound to a literal earlier in the command, no longer asks with a reason that calls it a recursive delete. A directory, glob, symlink or junction, missing or `.git` source still asks, as do a source under `~/.claude`, a `block_root_delete_target_protected_trees` entry or another session's scratchpad, a destination left with an unresolved variable, and a `-t` move or one `xargs` or `parallel` feeds.
+
+## [6.3.8] - 2026-12-05
+
+### Changed
+
+- block-cd-prefix lets a `cd <dir>` command through when every later git call has a `-C` among its global options and every such `-C` names a literal absolute path (`/…`, `X:/…`, `X:\…`, or an unquoted `~/…`), and no segment writes to a relative path. A git call with no `-C`, or with a `-C` that is relative, `.`, quoted `~/`, or holds a variable or substitution, is still refused, as is a `-C` that comes after the subcommand ([#20554](https://github.com/melodic-software/claude-code-plugins/issues/20554)).
+
+## [6.3.7] - 2026-12-05
+
+### Fixed
+
+- The PreToolUse convention guard (`block-convention-violation.sh`) no longer refuses a heredoc commit whose subject opens the way git itself writes one: `Merge`, `fixup!`, `squash!` or `amend!` followed by a space, or `Revert` or `Reapply` followed by a space and a double quote. It skips the same prefixes as the commit-msg git hook `commit-msg-convention.sh`, which now skips `Reapply "` too, the subject git 2.43 and later writes when it reverts a revert. So a merge, revert or fixup commit written through a heredoc passes even when the guard sees no merge, rebase or other git operation in progress. The guard skips only when the command holds a single heredoc, so an earlier heredoc's first line cannot excuse the commit's own subject, and it reads a `<<-` heredoc's subject without the leading tabs the shell strips. A subject such as `Mergers and acquisitions` is still checked against `subject_pattern`.
+
+## [6.3.6] - 2026-12-04
+
+### Changed
+
+- block-cd-prefix: the reason says to drop the leading `cd`, that a git call that already has `-C` needs no `cd`, and to pass a multi-line commit message on stdin with `git -C <abs path> commit -F - --cleanup=verbatim` and a quoted heredoc, not a message file.
+- block-foreground-wait: the `until` reason adds that a wait on a background task's output file goes in a Monitor command without starting the task again, a build that has not started runs in the foreground with a longer Bash timeout, and a loop moved into a script file still waits in the foreground. The reason is the same for a command a skill injects (PreSkillShellCommand), since no guard's text depends on which event fired. The `--watch` reason is unchanged.
+- merge-guard, block-github-post-content and block-fix-request-post: a PowerShell command that does not parse as bash is still refused, in the same single parse a Bash command gets, and the reason now names the PowerShell construct found outside quoted text (an `@(...)` array, a splatted `& gh @var`, or `(...)` grouping or a method call) in place of advice to install shfmt. When the command names gh or holds an array or splat, it says to run gh posts and merges from the Bash tool with literal arguments. A shfmt line:col that counts in a rewritten copy of the command is left out.
+
+## [6.3.5] - 2026-12-04
+
+### Fixed
+
+- In a linked worktree with no personal convention file of its own, the commit-msg convention hook and the PreToolUse subject check now read `docs/conventions/source-control.local.yaml` from the repository's main checkout, so a `subject_pattern` set there is enforced instead of silently off. A worktree's own entry at that path still wins, even a symlink or other non-regular entry, which disables the check with its diagnostic instead of falling back. The main checkout is the one `core.worktree` names when it is set. The main checkout's file must still be ignored by git and not a symlink, and the rejection message names the main checkout's file as your personal convention. The PreToolUse check's cached pattern refreshes when the main checkout's file changes, when a dangling symlink appears at the worktree's own path, and when the ignore state of whichever personal file is in play may have changed (its checkout's `.gitignore` files down to `docs/conventions/`, `info/exclude`, index and `core.excludesFile`). For the repository's own file it watches the ones the resolver's ignore check reads: the git dir and index an inherited `GIT_DIR` or `GIT_INDEX_FILE` names, a linked worktree's own `core.excludesFile` from its `config.worktree`, and a relative `core.excludesFile` taken from the top of the work tree. The check finds the main checkout with the same git environment cleared as the resolver, and a main checkout named by `core.worktree` without a `.git` entry of its own is checked against its own ignore rules. Carriage returns in the git output those paths come from are stripped, so a CRLF-emitting git cannot leave the cache watching paths that never exist ([#20548](https://github.com/melodic-software/claude-code-plugins/issues/20548)).
+
+## [6.3.4] - 2026-12-04
+
+### Changed
+
+- Migrate all guardrails hooks, git-hooks assets, and dispatcher from monolithic `hooks/hook-utils.sh` to focused `hook-{json,path,git,shell-words,bash-parse,stdin,file-path,output,telemetry,git-parse}.sh` modules, fix `HOOK_BPS_PARSES` / extglob soft-mode handling and `sudo` flag handling, and remove `hooks/hook-utils.sh` (#20855).
+
+## [6.3.3] - 2026-12-04
+
+### Changed
+
+- On Windows, `block-windows-drive-tmp` learns whether POSIX `/tmp` is the user temp directory from the `/tmp` line of `/proc/mounts` (its `usertemp` option, or a source equal to `%TEMP%`) instead of running `cygpath` twice and `mount`, so a Bash call that names a temp path no longer forks them. When `/proc/mounts` is unreadable or has no `/tmp` line, the guard runs the old probes. A host where `mount` and `/proc/mounts` disagree about `/tmp` now follows `/proc/mounts` ([#20556](https://github.com/melodic-software/claude-code-plugins/issues/20556)).
+
+### Fixed
+
+- On Windows, `block-windows-drive-tmp` now blocks a copy, move or creation into a drive-root temp path in three forms it let through: a trailing redirect or a `find -exec ... \;` terminator taken as the destination (`cp ./a /c/tmp/x 2>&1`, `cp a C:/tmp/x >/dev/null`, `find . -exec cp {} /c/tmp/ \;`), a write on one line of a multi-line command (`cp ./a /c/tmp/x` then `echo done`), and a write inside a subshell, an unquoted `$(...)` or backticks (`(mkdir -p /c/tmp/x)`, `echo $(touch C:/tmp/y)`). The new checks skip heredoc bodies and `#` comments, which are checked as before.
+
+## [6.3.2] - 2026-12-03
+
+### Changed
+
+- On Windows, `block-windows-drive-tmp` splits a command that names `/tmp` into segments in the same shell instead of a process substitution, so a Bash call that mentions a temp path starts one process fewer. Every verdict is unchanged: `hooks/block-windows-drive-tmp.test.sh`, which covers multi-segment commands, and `hooks/bash-row-parity.test.sh`'s 246 recorded decisions both pass unchanged ([#20556](https://github.com/melodic-software/claude-code-plugins/issues/20556)).
+
+## [6.3.1] - 2026-12-03
+
+### Changed
+
+- `pre-push-content` scans every non-merge commit of a push in one pass instead of one scan per commit, so a 50-commit push of 1,000-line files drops from about 5.5 s to about 1.8 s; it still judges each commit's own added lines, names the commit that adds each finding, and scans merges against every parent as before.
+
+- The `pre-commit-content` and `pre-push-content` git hooks judge machine-specific paths for all files in one batch instead of one full path scan per file over 32 KB or holding non-ASCII text, so a push of 100 new 1,000-line files drops from about 4.3 s to about 0.9 s and a 675-file push from about 4.1 s to about 1.9 s; each file keeps the same findings.
+
+### Fixed
+
+- The GitHub access module (`lib/gh-reads.sh`) no longer caches a 200 reply whose Content-Type is JSON and whose body opens as JSON but does not parse (a reply cut off in transit); before, one such reply was replayed on every "not modified" answer. Filtered (`--jq`, `--template`) and non-JSON replies cache as before. The cache key changed, so existing entries are not read again (one cold cache). Needs `jq`; without it, JSON replies are not cached.
+
+## [6.3.0] - 2026-12-03
+
+### Added
+
+- `warn-plugin-cache-walk` warns, and never blocks, when a Bash or PowerShell command runs `grep -r`, `rg`, `find` or `du` over the whole plugin cache: the `.claude/plugins` directory, its `cache`, or a marketplace or plugin directory in it, rather than one `<marketplace>/<plugin>/<version>` directory. The warning, in `additionalContext` with no permission decision, points at the Grep or Glob tool rooted at the plugin's `installPath` and at `timeout` on shell walks. On a Windows host, audit subagents running such walks left grep processes with no parent when the Bash tool timed out, which kept CPU near 99% for hours. It runs inside the existing Bash/PowerShell guard row, with pure bash string tests and no extra process. An `rg --files` listing of the cache warns too. A `find` with `-maxdepth` 4 or less passes. Kill switch: `warn_plugin_cache_walk_enabled`, on by default.
+
+## [6.2.0] - 2026-12-03
+
+### Added
+
+- route the tracker, morning-brief, merge-readiness and lane-PR-guard GitHub reads through the shared seam
+
+  The four bash GitHub wrappers outside source-control now reach gh
+  through lib/gh.sh, so outside CI every call runs lib/gh-reads.sh: the
+  cool-down check, the call log, the ETag cache and the rate-limit stop.
+  A cool-down (exit 75) reads as a rate limit to retry later in each.
+
+  - merge-readiness _mg_api runs gh through a sibling gh.sh in a child
+    bash, because timeout needs a command, not a function. Exit 75 sets
+    MG_RATE_LIMITED (carried back from background reads) and the CLI
+    answers UNCHECKED. The no-timeout watcher now kills the process tree,
+    since the seam puts a layer between the watcher and gh.
+  - merge-guard blocks a merge whose reads hit a cool-down instead of
+    letting it run unchecked: before the seam those reads went to GitHub,
+    so running unchecked here would have loosened the guard.
+  - block-lane-pr-disable-auto lpd::gh runs gh through a sibling gh.sh;
+    it already blocks on a failed author read and now names the rate
+    limit.
+  - The tracker's wit_run_gh and wit_gh_capture reads go through
+    wit_gh_read: a gh shell function already defined (the api-budget
+    wrapper in CI, which gh.sh would bypass, or a test's stub) runs as
+    before; otherwise the seam, or plain gh for an adapter copy that
+    sits outside the plugin. A cool-down exits 8, unavailable. Writes
+    stay literal gh.
+  - morning-brief sources the plugin's lib/gh.sh; gh_read reports a
+    cool-down as an UNREADABLE rate-limit line; presence checks use
+    gh_present, since command -v also finds the gh function.
+
+  New generated copies: gh.sh, gh-reads.sh and resolve-convention-home.sh
+  beside each merge-readiness.sh copy, and work-items/lib/gh.sh.
+
+  Tests: each wrapper has a case proving the call goes through gh-reads
+  outside CI and that a live cool-down reports a rate limit with no gh
+  call. Guardrails and morning-brief tests pin RUNNER_TEMP. Tracker tests
+  answer unwrapped calls and unset RUNNER_TEMP to avoid the CI wrapper,
+  so they set GHX_STATE_DIR to an unwritable path, the documented "no
+  writable state folder runs plain gh" path, now pinned by a
+  gh-reads.test.sh case.
+
+## [6.1.3] - 2026-12-03
+
+### Fixed
+
+- The merge guard judges check runs and commit statuses with the shared check rollup rule (`check-rollup.jq`): of several runs of one check, the last-created (highest id) stands, so a lower-id queued run cannot hide a failure from `--auto`; a completed run with no conclusion now holds as pending instead of passing; a status with no state holds as pending. Its policy layers (ignored checks, the skipped-run fallback, matrix supersession, the CI Status replacement) order runs the same way, and a missing rule file leaves the merge unchecked, never ready.
+
+## [6.1.2] - 2026-12-03
+
+### Changed
+
+- The secret guard on Write, Edit and NotebookEdit no longer starts grep for content that holds none of the fixed text every secret pattern needs (`AKIA`, `ghp_`, `-----BEGIN` and the rest, listed beside each pattern in `lib/secret-detection/secret-patterns.sh`), and decides such content before its path checks. A clean edit skips the grep process and, for a file in the project under a temp directory with a short Windows name, two `cygpath` processes; on one Windows host the row's p50 on a clean Write or Edit drops by about a fifth. Content holding any of that text, or longer than 32,768 characters, is scanned by grep as before. The git hooks and the Bash guard that share the library skip grep the same way. Every verdict is unchanged; `hooks/write-row-parity.test.sh` pins the Write, Edit and NotebookEdit rows' decisions and messages on 180 payloads (#20557).
+
+## [6.1.1] - 2026-12-03
+
+### Changed
+
+- Shared `check-rollup.jq` synced where this plugin carries it ([#20802](https://github.com/melodic-software/claude-code-plugins/pull/20802)); no other change to this plugin.
+
+### Fixed
+
+- The git guards (block-dangerous-git, block-no-verify, block-noncanonical-commit, block-convention-violation) now recognize git behind a variable (`$G push --force`, `"${G}" ...`), a command substitution or backticks (`"$(which git)" ...`), a path to the binary (`/usr/bin/git`, `git.exe`, `git.cmd`) and a wrapper, and give each the verdict plain `git` gets. A variable bound to a literal earlier in the command is split into its words when they add only wrappers and global options (`G="git -C /repo"; $G push ...` is judged in `/repo`); any other expansion at the command position, unless a later word is git, is judged as git only by block-dangerous-git and block-no-verify, so the commit-message and cross-domain checks never prompt on a command that may not be git. An expansion that also hides the subcommand (`$(echo git push --force)`) is still not read. No verdict is loosened.
+
 ## [6.1.0] - 2026-12-03
 
 ### Added
@@ -5107,7 +5318,7 @@ Not released as its own version; see 0.38.0.
   plus a `python3 - <<PY` stdin heredoc and left both notes unchanged. Emitted now, verified by
   invoking the hook:
 
-  ```
+  ```text
   Scope: only this command string is inspected — known shell file-write forms plus inline python
   code (python/python3/py/pypy with -c, or a program read from stdin as python3 - <<PY) only. POSIX
   tee pipe writes, other inline-interpreter writes (e.g. node -e, sed -i), a stdin heredoc with no -
@@ -5130,7 +5341,7 @@ Not released as its own version; see 0.38.0.
   hook invoked as a decision function on a `PreToolUse` Bash payload, with `rc=2` blocked and
   `rc=0` allowed:
 
-  ```
+  ```text
   rc=0 :: python -c "open('f','w').write('x')"
   rc=0 :: py -c "open('f','w').write('x')"
   rc=0 :: python3.11 -c "open('f','w').write('x')"
@@ -5251,7 +5462,7 @@ Not released as its own version; see 0.38.0.
   Measured at `56f5cd21` (0.25.3), hook invoked as a decision function on a `PreToolUse` Bash
   payload, with `rc=2` blocked and `rc=0` allowed:
 
-  ```
+  ```text
   rc=0 :: echo x > "/dev/null ../../etc/pw"        # exempted on the word /dev/null
   rc=0 :: echo x > "/dev/null;/../../etc/passwd"
   rc=0 :: echo x > '/dev/null ../../etc/pw'

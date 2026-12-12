@@ -1,0 +1,389 @@
+# shellcheck shell=bash
+
+[[ -n "${_RDT_MOD_DELETERS_LOADED:-}" ]] && return 0
+_RDT_MOD_DELETERS_LOADED=1
+
+_RDT_DIR="${BASH_SOURCE[0]%/*}"
+[[ "$_RDT_DIR" == "${BASH_SOURCE[0]}" ]] && _RDT_DIR=.
+# shellcheck source=block-root-delete-target-state.sh
+[[ -n "${_RDT_STATE_LOADED:-}" ]] || source "$_RDT_DIR/block-root-delete-target-state.sh" || exit 70
+
+rdt_find_check() {
+  local k
+  rdt_find_scan "$1"
+  ((RDT_FIND_DEL)) || return 0
+  rdt_deleter=1
+  local -a sw=(${RDT_FIND_SW[@]+"${RDT_FIND_SW[@]}"}) sq=(${RDT_FIND_SQ[@]+"${RDT_FIND_SQ[@]}"})
+  for ((k = 0; k < ${#sw[@]}; k++)); do
+    rdt_delete_operand "${sw[k]}" "${sq[k]}"
+  done
+  return 0
+}
+
+# shellcheck disable=SC2034,SC2154  # words and n come from rdt_check_segment; RDT_FIND_OUT is read by rdt_feed_class
+rdt_find_scan() {
+  local k w c key del=0 files0=0 follow=0
+  local -a sw=() sq=()
+  local -A seen=()
+  RDT_FIND_OUT=1
+  for ((k = $1 + 1; k < n; k++)); do
+    case "${words[k]}" in
+      -delete) del=1 ;;
+      -files0-from) files0=1 RDT_FIND_OUT=0 ;;
+      -printf | -fprintf | -ls | -fls) RDT_FIND_OUT=0 ;;
+      -H | -L | -follow) follow=1 ;;
+      -exec | -execdir | -ok | -okdir)
+        RDT_FIND_OUT=0
+        k=$((k + 1))
+        c="${words[k]-}"
+        c="${c##*/}"
+        c="${c,,}"
+        case "${c%.exe}" in
+          rm | rmdir | unlink) del=1 ;;
+          *) ;;
+        esac
+        while ((k < n)) && [[ "${words[k]}" != ';' ]] &&
+          [[ "${words[k]}" != '+' || "${words[k - 1]}" != '{}' ]]; do
+          k=$((k + 1))
+        done
+        ;;
+      *) [[ "${words[k]}" =~ ^-[EHLPXdsx]*[HL] ]] && follow=1 ;;
+    esac
+  done
+  RDT_FIND_DEL=$del
+
+  k=$(($1 + 1))
+  while ((k < n)); do
+    case "${words[k]}" in
+      -H | -L | -P | -O*) k=$((k + 1)) ;;
+      -D) k=$((k + 2)) ;;
+      --)
+        k=$((k + 1))
+        break
+        ;;
+      *) break ;;
+    esac
+  done
+  while ((k < n)); do
+    w="${words[k]}"
+    [[ "$w" == -* || "$w" == '(' || "$w" == '!' ]] && break
+    sw+=("$w")
+    sq+=("${HOOK_SEG_WORD_QUOTED[k]:-0}")
+    k=$((k + 1))
+  done
+  if ((${#sw[@]} == 0 && files0 == 0)); then
+    sw+=(.)
+    sq+=(0)
+  fi
+
+  k=$(($1 + 1))
+  while ((k < n)); do
+    w="${words[k]}"
+    if [[ "$w" == -- ]]; then
+      k=$((k + 1))
+      break
+    elif [[ "$w" =~ ^-[EHLPXdsx]*f(.*)$ ]]; then
+      if [[ -n "${BASH_REMATCH[1]}" ]]; then
+        sw+=("${BASH_REMATCH[1]}")
+        sq+=("${HOOK_SEG_WORD_QUOTED[k]:-0}")
+        k=$((k + 1))
+      else
+        if ((k + 1 < n)); then
+          sw+=("${words[k + 1]}")
+          sq+=("${HOOK_SEG_WORD_QUOTED[k + 1]:-0}")
+        fi
+        k=$((k + 2))
+      fi
+    elif [[ "$w" =~ ^-[EHLPXdsx]+$ ]]; then
+      k=$((k + 1))
+    else
+      break
+    fi
+  done
+  while ((k < n)); do
+    w="${words[k]}"
+    [[ "$w" == -* || "$w" == '(' || "$w" == '!' ]] && break
+    sw+=("$w")
+    sq+=("${HOOK_SEG_WORD_QUOTED[k]:-0}")
+    k=$((k + 1))
+  done
+
+  RDT_FIND_SW=()
+  RDT_FIND_SQ=()
+  for ((k = 0; k < ${#sw[@]}; k++)); do
+    w="${sw[k]}"
+    ((follow)) && [[ -n "$w" && "$w" != */ ]] && w+=/
+    key="${sq[k]}|$w"
+    [[ -n "${seen[$key]+x}" ]] && continue
+    seen[$key]=1
+    RDT_FIND_SW+=("$w")
+    RDT_FIND_SQ+=("${sq[k]}")
+  done
+  return 0
+}
+
+rdt_rsync_check() {
+  local k c w pre del=0 rsf=0 eoo=0 last
+  local -a op=() tg=()
+  for ((k = $1 + 1; k < n; k++)); do
+    w="${words[k]}"
+    if ((eoo == 0)); then
+      case "$w" in
+        --)
+          eoo=1
+          continue
+          ;;
+        --del | --delete | --delete-*)
+          del=1
+          continue
+          ;;
+        --remove-source-files | --remove-sent-files)
+          rsf=1
+          continue
+          ;;
+        --*=*) continue ;;
+        --?*)
+          case "${w#--}" in
+            info | debug | stderr | checksum-choice | chmod | chown | rsh | rsync-path | backup-dir | suffix | \
+              partial-dir | temp-dir | compare-dest | copy-dest | link-dest | filter | exclude | exclude-from | \
+              include | include-from | files-from | log-file | log-file-format | password-file | early-input | \
+              max-delete | max-size | min-size | max-alloc | usermap | groupmap | timeout | contimeout | \
+              compress-choice | compress-level | compress-threads | skip-compress | copy-as | address | port | \
+              sockopts | outbuf | out-format | bwlimit | stop-after | stop-at | write-batch | only-write-batch | \
+              read-batch | protocol | iconv | checksum-seed | block-size | remote-option | modify-window | \
+              config | dparam | log-format | time-limit | cc | zc | zl | zt)
+              k=$((k + 1))
+              ;;
+            *) ;;
+          esac
+          continue
+          ;;
+        -?*)
+          for ((c = 1; c < ${#w}; c++)); do
+            case "${w:c:1}" in
+              [efTBM@])
+                ((c + 1 < ${#w})) || k=$((k + 1))
+                break
+                ;;
+              *) ;;
+            esac
+          done
+          continue
+          ;;
+        *) ;;
+      esac
+    fi
+    op+=("$k")
+  done
+  ((del || rsf)) || return 0
+  rdt_deleter=1
+  for k in ${op[@]+"${op[@]}"}; do
+    w="${words[k]}"
+    ((${HOOK_SEG_WORD_QUOTED[k]:-0} == 2)) && continue
+    if [[ "$w" == *['{*?[']* ]]; then
+      tg=("${op[@]}")
+      break
+    fi
+  done
+  if ((${#tg[@]} == 0)); then
+    ((${#op[@]} > 1)) || return 0
+    last="${op[${#op[@]} - 1]}"
+    ((del)) && tg+=("$last")
+    if ((rsf)); then
+      for k in "${op[@]}"; do
+        ((k == last)) || tg+=("$k")
+      done
+    fi
+  fi
+  for k in "${tg[@]}"; do
+    w="${words[k]}"
+    pre="${w%%:*}"
+    if [[ "$w" == rsync://* ]] ||
+      [[ "$pre" != "$w" && "$pre" != */* && ${#pre} -ge 2 &&
+        "$pre" != *'$'* && "$pre" != *'`'* && "$pre" != *'{'* ]]; then
+      continue
+    fi
+    rdt_delete_operand "$w" "${HOOK_SEG_WORD_QUOTED[k]:-0}"
+  done
+  return 0
+}
+
+rdt_may_split() {
+  [[ "${words[$1]}" == *'$@'* || "${words[$1]}" == *'[@]}'* ]] ||
+    { ((${HOOK_SEG_WORD_QUOTED[$1]:-0} != 2)) && [[ "${words[$1]}" == *['{*?[$`']* ]]; }
+}
+
+# shellcheck disable=SC2034  # RDT_WTRM is read by rdt_check_reading in operands.sh
+rdt_git_worktree_check() {
+  local k w force=0 eoo=0 rel=0
+  local -a op=()
+  for ((k = 0; k < $1; k++)); do
+    case "${words[k]}" in
+      GIT_DIR=* | GIT_WORK_TREE=* | GIT_COMMON_DIR=*) rel=1 ;;
+      *) ;;
+    esac
+  done
+  for ((k = $1 + 1; k < n; k++)); do
+    w="${words[k]}"
+    case "$w" in
+      -C | --git-dir | --work-tree) rel=1 k=$((k + 1)) ;;
+      --git-dir=* | --work-tree=*) rel=1 ;;
+      -c | --namespace | --config-env | --super-prefix | --attr-source) k=$((k + 1)) ;;
+      -*) ;;
+      *) break ;;
+    esac
+  done
+  [[ "${words[k]-}" == worktree && "${words[k + 1]-}" == remove ]] || return 0
+  for ((k = k + 2; k < n; k++)); do
+    w="${words[k]}"
+    if ((eoo == 0)); then
+      case "$w" in
+        --)
+          eoo=1
+          continue
+          ;;
+        --?*)
+          [[ "force" == "${w#--}"* ]] && force=1
+          continue
+          ;;
+        -?*)
+          [[ "$w" =~ ^-[A-Za-z]+$ && "$w" == *f* ]] && force=1
+          continue
+          ;;
+        *) ;;
+      esac
+    fi
+    op+=("$k")
+  done
+  ((force)) || return 0
+  rdt_deleter=1
+  RDT_WTRM=1
+  ((RDT_ARM && (${#RDT_ORIGINS[@]} > 1 || rdt_cd_unknown || rdt_cd_refuse))) && rel=1
+  for k in ${op[@]+"${op[@]}"}; do
+    w="${words[k]//\\//}"
+    if ((rel && RDT_ARM)); then
+      # shellcheck disable=SC2016,SC2088  # matching the literal text of the operand
+      case "$w" in
+        '~' | '~/'* | '$HOME' | '$HOME/'* | '${HOME}' | '${HOME}/'*) ;;
+        *) rdt_is_abs "$w" || rdt_block "unplaceable" "'${words[k]}' (a worktree named relative to a repository the command selects)" ;;
+      esac
+    fi
+    rdt_delete_operand "${words[k]}" "${HOOK_SEG_WORD_QUOTED[k]:-0}"
+  done
+  RDT_WTRM=0
+  return 0
+}
+
+rdt_gnu_scan() {
+  local k=$1 c w x long letters="$2" eoo=0 take
+  shift 2
+  RDT_GNU_OP=()
+  RDT_GNU_SEEN=""
+  for ((k = k + 1; k < n; k++)); do
+    w="${words[k]}"
+    if ((eoo == 0)); then
+      take=0
+      case "$w" in
+        --)
+          eoo=1
+          continue
+          ;;
+        --?*)
+          long="${w#--}"
+          long="${long%%=*}"
+          for x in "$@"; do
+            if [[ "${x#?:}" == "$long"* ]]; then
+              RDT_GNU_SEEN+="${x%%:*}"
+              [[ "$w" == *=* ]] || take=1
+              break
+            fi
+          done
+          ;;
+        -?*)
+          for ((c = 1; c < ${#w}; c++)); do
+            x="${w:c:1}"
+            if [[ "$letters" == *"$x"* ]]; then
+              RDT_GNU_SEEN+="$x"
+              ((c + 1 < ${#w})) || take=1
+              break
+            fi
+          done
+          ;;
+        *)
+          RDT_GNU_OP+=("$k")
+          continue
+          ;;
+      esac
+      if ((take)); then
+        k=$((k + 1))
+        ((k < n && ${#RDT_GNU_OP[@]})) && RDT_GNU_OP+=("$k")
+      fi
+      continue
+    fi
+    RDT_GNU_OP+=("$k")
+  done
+  return 0
+}
+
+# shellcheck disable=SC2016  # literal `$` patterns; invoked from rdt_content_check
+rdt_mv_dest_known() {
+  local w="$1" b="$RDT_LIT_NAME"
+  if [[ -n "$b" ]] && ((rdt_depth == 1 && rdt_in_subst == 0)); then
+    case "$w" in
+      "\$$b" | "\$$b"/*) w="${w#"\$$b"}" ;;
+      "\${$b}" | "\${$b}"/*) w="${w#"\${$b}"}" ;;
+      *) ;;
+    esac
+  fi
+  case "$w" in
+    '$HOME' | '$HOME/'*) w="${w#\$HOME}" ;;
+    '${HOME}' | '${HOME}/'*) w="${w#\$\{HOME\}}" ;;
+    *) ;;
+  esac
+  [[ "$w" != *['$`']* ]]
+}
+
+# shellcheck disable=SC2034  # rdt_deleter is read by rdt_segment; RDT_MVSRC is read by rdt_check_reading
+rdt_content_check() {
+  local k w of=0 src=0
+  local -a tg=()
+  if [[ "$2" == dd ]]; then
+    for ((k = $1 + 1; k < n; k++)); do
+      w="${words[k]}"
+      [[ "$w" == of=* ]] || continue
+      of=1
+      case "${w#of=}" in
+        /dev/null | /dev/stdout | /dev/stderr) continue ;;
+        '')
+          rdt_block "empty-operand"
+          continue
+          ;;
+        *) ;;
+      esac
+      rdt_deleter=1
+      rdt_delete_operand "${w#of=}" "${HOOK_SEG_WORD_QUOTED[k]:-0}"
+    done
+    ((of)) || rdt_deleter=1
+    return 0
+  fi
+  rdt_deleter=1
+  case "$2" in
+    mv) rdt_gnu_scan "$1" tS t:target-directory S:suffix ;;
+    truncate) rdt_gnu_scan "$1" rs r:reference s:size ;;
+    *) rdt_gnu_scan "$1" ns n:iterations _:random-source s:size ;;
+  esac
+  tg=(${RDT_GNU_OP[@]+"${RDT_GNU_OP[@]}"})
+  if [[ "$2" == mv && "$RDT_GNU_SEEN" != *t* ]] && ((${#tg[@]} > 1 && rdt_fed == 0)); then
+    k=$((${#tg[@]} - 1))
+    if ! rdt_may_split "${tg[k]}"; then
+      rdt_mv_dest_known "${words[tg[k]]}" && src=$k
+      unset "tg[k]"
+    fi
+  fi
+  for k in ${tg[@]+"${!tg[@]}"}; do
+    ((k < src)) && RDT_MVSRC=1
+    rdt_delete_operand "${words[tg[k]]}" "${HOOK_SEG_WORD_QUOTED[tg[k]]:-0}"
+    RDT_MVSRC=0
+  done
+  return 0
+}

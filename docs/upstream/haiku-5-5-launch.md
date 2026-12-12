@@ -13,7 +13,7 @@ This is the provenance record for this repository's response to the Claude Haiku
 [upstream-drift](../contracts/upstream-drift/README.md#required-parts) convention. Figures from the
 launch page and the system card appear only in this file, each labeled vendor-reported; figures from
 independent measurers are labeled with their publisher. Guidance elsewhere links this record and
-copies none of its figures ([cost claims](../../.claude/rules/cost-claims.md)).
+copies none of its figures ([cost claims](../../scripts/check-cost-figures.sh)).
 
 ## Source and verification
 

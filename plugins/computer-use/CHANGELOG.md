@@ -3,6 +3,12 @@
 All notable changes to the `computer-use` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.1.25] - 2026-12-10
+
+### Added
+
+- Added a symptom-guide row in `/computer-use:diagnose` for previously approved apps refused mid-run after a long pause or a day, pointing at the upstream approve-apps section.
+
 ## [0.1.24] - 2026-12-02
 
 ### Fixed

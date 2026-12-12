@@ -3,6 +3,44 @@
 All notable changes to the `harness-memory` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.8.1] - 2026-12-10
+
+### Fixed
+
+- `nested-agents-check.sh` (audit check N1) no longer reports an `AGENTS.md` in a chezmoi source tree of a tool directory, such as `dot_gemini`, `dot_claude`, `dot_codex`, `dot_cursor`, or an attribute-prefixed form like `private_dot_claude`, as a nested project `AGENTS.md`. Chezmoi renders those files into the home directory, outside the repository. The `.gemini` tree is now skipped alongside `.claude`, `.codex` and `.cursor`.
+
+## [2.8.0] - 2026-12-08
+
+### Added
+
+- `/harness-memory:audit` reports two deterministic FAIL findings from the new `scripts/rule-frontmatter-check.sh`: RF1, a `.claude/rules/` file scoped with `globs`, `applyTo`, `alwaysApply` or `path` and no `paths`, and RF2, rule front matter that does not parse. Claude Code loads either rule in every session. Each finding names the file and line, carries the file's provenance, and rewrites nothing. `audit-spine.sh` runs the check, counts it in its header, and emits both findings in its `--json` envelope.
+
+## [2.7.2] - 2026-12-08
+
+### Fixed
+
+- The audit's official-guidance record now names the `@claude` PR mention instead of a nonexistent `@.claude` tag, and the update workflow now points to the M1 check for the MEMORY.md load limits instead of repeating the figures.
+
+## [2.7.1] - 2026-12-07
+
+### Fixed
+
+- Add fenced-code language identifiers (MD040) and replace emphasis-as-heading lines (MD036) across plugin markdown so standards can re-enable MD025, MD036, and MD040.
+
+## [2.7.0] - 2026-12-05
+
+### Added
+
+- `audit-spine.sh` and `nested-agents-check.sh` take `--repo <dir>`, `--json` and `--unattended`; `--json` prints a `candidate-handoff/v1` envelope of the N1, RD1 and M2 findings, and a check that cannot run becomes a `gaps[]` entry. `--root` stays as an alias of `--repo`.
+
+### Changed
+
+- `audit-spine.sh` runs each spine check once per pass and takes its header counts from that run's findings.
+
+### Fixed
+
+- N1 (`nested-agents-check.sh`) skips `AGENTS.md` files under `fixtures`, `__fixtures__`, `evals` and `testdata` directories, which hold test data, not instruction files.
+
 ## [2.6.3] - 2026-12-03
 
 ### Changed

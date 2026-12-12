@@ -4,7 +4,7 @@ Mainstream radio-ready pop. Front-loads catchy hook, polished mix, female lead b
 
 ## Style prompt
 
-```
+```text
 synth-pop, 80s-inspired, euphoric and nostalgic,
 shimmering analog synths, warm Moog bass, punchy drum machine,
 ethereal female vocals with layered harmonies, 118 BPM,
@@ -13,7 +13,7 @@ polished radio-ready production, no autotune
 
 ## Lyrics shell
 
-```
+```text
 [Intro]
 [Verse 1]
 Concrete imagery — present tense, specific
@@ -34,13 +34,17 @@ Contrast or escalation from verse 1
 New imagery, same emotional thread
 
 [Pre-Chorus]
+Pre-chorus lyrics written out in full
+
 [Chorus]
+Chorus lyrics written out in full
 
 [Bridge]
 Stripped back — just vocals + one element
 Reveal something the song hasn't said yet
 
 [Chorus]
+Chorus lyrics written out in full
 [Outro]
 [End]
 ```

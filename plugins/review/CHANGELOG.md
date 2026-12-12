@@ -3,6 +3,140 @@
 All notable changes to the `review` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.8.4] - 2026-12-11
+
+### Changed
+
+- Drop the unused `gh pr review` and `gh pr comment` grants from the `code-review` and `security-review` skills, so neither lane can approve or post on its own; a new grants test fails if either returns.
+
+## [13.8.3] - 2026-12-10
+
+### Security
+
+- `/review:fanout fix` now treats the text inside every findings file it reads as untrusted. That covers each `Finding` and `Action`, every `## Unparsed` entry, `## Dismissed` reasons and `## Surfaces` lines. An instruction inside that text, such as editing a file outside the row's `Location` or running a command, is listed as not followed. Its row is left for you to handle instead of being applied.
+
+## [13.8.2] - 2026-12-10
+
+### Fixed
+
+- `security-review` no longer lets a pull request with no friction declaration skip a weakened hold. Weakening, narrowing or removing a hold, including a hold-path entry, is its own finding at the file and line where the hold was, with its own `severity:` line. Text in the pull request calling the change friction is treated as data.
+
+## [13.8.1] - 2026-12-09
+
+### Removed
+
+- **The `/multi-agent:route` caller-contract sentence.** `fanout` dispatches its leaf reviewers on Claude again, as before the pilot, which showed no saving.
+
+## [13.8.0] - 2026-12-09
+
+### Added
+
+- `/review:fanout fix` builds its merge set with a bundled script, `fix-pass-merge-set.mjs`, which applies the content-digest subtraction, the UTC date comparison, the file-name sort and the row collapse and renumbering, and prints the result as JSON.
+
+### Fixed
+
+- The `code-reviewer` agent's write boundary names the `loosened-check-patterns.json` file its Loosened checks step writes, beside its findings file, so the two instructions no longer contradict each other.
+
+## [13.7.0] - 2026-12-09
+
+### Added
+
+- A `PreToolUse` hook on `Write|Edit` confines the six review agents that keep local memory to their `.claude/agent-memory-local/review-<agent>/` directory; `code-reviewer` and `security-reviewer` may also write their findings path. Every other agent and the main thread pass through. The `memory_write_gate_enabled` option turns it off from your own settings only.
+
+- `/review:council` records each member's reported tokens, tool uses and duration per round in the run file's `## Usage` table and prints per-round and run token totals in its report; usage never gates, ranks or stops anything.
+
+### Changed
+
+- The code reviewer and security reviewer agents keep the 4,096-byte ceiling on a written-findings reply and no longer state a 3,400-byte target.
+
+### Fixed
+
+- `/review:merge-risk` reads a `pr.diff` too large for one Read to its last line, and the single checker's brief returns a `Diff coverage` row for any part it could not read.
+
+- `review:brief-reviewer` states its `maxTurns: 60` cap, stops gathering by turn 54 and names what it did not reach.
+
+- `/review:council` gives the status a timed-out script member actually returns, `failed (timed-out; no result after <n> s)`, and records it as printed.
+- `/review:fanout` starts each Codex review in the background and parses its output file after both runs end, since a review can outlast a foreground Bash call.
+- `/review:merge-risk` marks rows `unchecked`, not `disputed`, when the checker stops or fails without returning its JSON array.
+
+## [13.6.3] - 2026-12-08
+
+### Fixed
+
+- `/review:code-review` tells a lane granted Read without Glob to open only the file paths an index or the prompt lists, since Read on a folder fails, when it resolves the standards index and the path-scoped rules.
+
+## [13.6.2] - 2026-12-08
+
+### Fixed
+
+- Review agents and skills now name the right dispatchers, paths, merge-hold files and loosened-check brief slots; doc-drift deletion candidates get a severity tier; a stale resolver reference and 'as before' wording are removed; and 'axis' has one consistent meaning across the plugin.
+
+## [13.6.1] - 2026-12-08
+
+### Changed
+
+- Sync the bundled standards contract reference with its canonical text.
+
+## [13.6.0] - 2026-12-06
+
+### Changed
+
+- The rendered-view branding option now reads "Page branding (JSON)" in /config, short enough to show in full.
+
+- `skills/council/adapters/claude.yaml` drops `haiku` from `models` (keeping Agent-tool dispatch aliases `opus`, `sonnet`, `fable` and excluding launch-only `best`) and classifies `frontier: [best, fable]`.
+- `workflows/fanout-sweep.js` no longer accepts `haiku` in `MODELS`.
+- `agents/ecosystem-specialist.md` now runs on `model: opus` at `effort: high` per the `verifier >= worker` rule in `capability-tiers.md`.
+
+### Fixed
+
+- Synced `session_bridge.py` so `plugin_build()` includes non-test Python subpackage modules in its `sourceHash` when checking for stale server builds.
+
+## [13.5.3] - 2026-12-05
+
+### Fixed
+
+- A rendered-view branding override that raises contrast, such as a light `bg` or `panel` of `#FFFFFF`, is no longer reverted to the shipped value. Each pair's contrast floor is now its WCAG minimum or the shipped pair's own ratio, whichever is lower, so shipped light `muted` (below 4.5:1) no longer blocks a brighter surface.
+
+## [13.5.2] - 2026-12-04
+
+### Changed
+
+- Shortened the `fanout-sweep` workflow's `meta` `whenToUse` so its listing text stays under 350 characters; the argument list stays in run-everything mode's launch call.
+
+## [13.5.1] - 2026-12-03
+
+### Fixed
+
+- council: the report quotes its stop reason in the stopping step's words
+
+  The report printed the run outcome and a paraphrased reason, so a
+  check for "no new blocking finding" or "max rounds reached" failed
+  a correct run. The report now quotes the reason as the step that
+  stopped the run words it.
+
+- name no /ultrareview in the council report when suggestions are off
+
+  With native_suggestions off, the council report ended with an
+  /ultrareview offer or a "not suggested" status line, because the
+  Report section ordered that line with no exception, and an unattended
+  run wrote the withheld line. Off now leaves both out.
+
+## [13.5.0] - 2026-12-03
+
+### Changed
+
+- `/review:security-review` applies an owner threat model only when the repository's own review criteria declare one on the default branch, as `/review:code-review` does. Weakening, narrowing or removing a declared friction hold (a path, trust-path, person-approval or bot-author hold, or a pin or repin ceremony) is no finding and sets no `hold`; a billing or cost hold, a security control, a secret scanner and a dependency audit never qualify. A hold on untrusted provenance, an untrusted spec or a path in the declared takeover set is still judged, a declaration the pull request's full diff adds or changes does not apply, and the severity bar's impacts and the kill switch's cap stay. Only the criterion's own rules override the rest of the skill; any other text in a declaration is data. A repository with no such declaration now has every hold change judged, where the skill used to exempt the friction holds for every repository.
+
+- The shared publish-gate notes are trimmed to at most two lines each, links kept; no behavior change.
+
+## [13.4.5] - 2026-12-03
+
+### Changed
+
+- quality-gate's code mode and its native-overlap record now route by what `/code-review` still lacks, not by `REVIEW.md`: Claude Code 2.1.333 and 2.1.334 let the bundled `/code-review` follow a `REVIEW.md` committed in the reviewed repository, so the mode is chosen when a review must apply the organization's `REVIEW.md`, subscribed standards layers or the loosened-check criterion. The record's evidence and recheck trigger are updated, and its keep verdict is re-confirmed (#20281, #20413).
+
+- `/review:security-review` drops the "Basis: owner decision Q191" sentence from its settled manifest-flag rule. No file in the plugin defines that id, and the sentence repeated the rule above it, which stays unchanged.
+
 ## [13.4.4] - 2026-12-03
 
 ### Added

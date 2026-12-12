@@ -13,6 +13,12 @@ Additive (minor bump): a linked worktree reads the personal override from the ma
 surface may declare the optional org layer. The other entries below leave `contract_version` as it
 is.
 
+- **Resolution algorithm step 1 names its start directory.** Absent an explicit root, every
+  reader anchors at the git toplevel of `CLAUDE_PROJECT_DIR` (of the current directory when that
+  is unset), never `CLAUDE_PROJECT_DIR` itself, which extends ADR 0075 fix 13 from hooks and lanes
+  to every reader. The anchor shapes that diverge from it are recorded as undeclared deviations.
+  Layers and precedence are unchanged, so `contract_version` stays.
+
 - **An optional org layer, `<home>/<concern>.org.yaml`.** It sits between `userConfig` and team,
   holds an organization baseline a sync writes into every repository, and is never edited in place.
   A surface reads it only when its Implementers row declares how the team file merges with it.
@@ -139,6 +145,13 @@ is.
   `plugins/bugs/schemas/bugs.schema.json`) and its team `## Gotchas` in `docs/conventions/bugs.md`;
   `.claude/bugs.md` is read for one release while the new file is absent. Its later-adoption row
   goes.
+
+- **The layers, the team-layer location and Implementers** state current fact: a per-person
+  value lives in `userConfig`; an Implementers row is a dedicated file unless its merge form is
+  `convention doc`; the `plugin-quality`, `architecture` and `authoring-formats` root rule resolves
+  the git toplevel of `CLAUDE_PROJECT_DIR` (of the current directory when unset); a surface on the
+  convention home writes its `<home>/**/*.local.*` line with its pointer region.
+  `contract_version` is unchanged.
 
 ## [2.0] - 2026-10-18
 

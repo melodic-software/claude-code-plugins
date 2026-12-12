@@ -60,7 +60,7 @@ python3 scripts/render.py --snap in.png --palette '{"k":"#000000","w":"#ffffff"}
   `((bayer + 0.5) / 16 - 0.5)` implemented in integers as `((index * 2 + 1) - 16) * 32 // 16`.
   Off by default. The index matrix is the standard ordered-dither matrix:
 
-  ```
+  ```text
    0  8  2 10
   12  4 14  6
    3 11  1  9

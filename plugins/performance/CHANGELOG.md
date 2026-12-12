@@ -3,6 +3,36 @@
 All notable changes to the `performance` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.17.19] - 2026-12-11
+
+### Fixed
+
+- `transcript_reader.permission_event` now gives a tool call the person cancelled while it was in flight (`toolDenialKind: cancelled`) its own cause, `cancelled`, instead of `rule` or `user-rejected`.
+
+## [0.17.18] - 2026-12-08
+
+### Fixed
+
+- Performance skills drop a stale cause-checklist reference and incident narratives for a hook that no longer exists, and verify now reports a recorded unmeasurable-host override's duration instead of contradicting snapshot.
+
+## [0.17.17] - 2026-12-06
+
+### Changed
+
+- Shared `ratchet.py` and `gitleaks-rules.json` now sync from repo-root canonicals (`lib/ratchet.py`, `vendor/gitleaks/gitleaks-rules.json`); no behavioral change to this plugin.
+
+## [0.17.16] - 2026-12-05
+
+### Changed
+
+- The techniques catalog's "Measure the underlying signal" entry names the movement the browser's shift events miss (transforms, cross-origin frames, an element growing in place, shifts outside the viewport) and says to check a screen recording of the run when the events are clean but movement is visible ([#21112](https://github.com/melodic-software/claude-code-plugins/issues/21112)).
+
+## [0.17.15] - 2026-12-03
+
+### Fixed
+
+- `/performance:climb` places its two worktrees under the root the `worktreeroot.path` git key names, or under the system temp directory when the key is unset, and never inside your checkout. It no longer offers a directory your `.gitignore` ignores, which the source-control plugin's `worktree-add-containment-gate.sh` hook blocks. Each run gets its own directory under that root, so two runs never share a path, and the run stops before creating anything when the root sits inside a repository, even a root not created yet. When the baseline worktree add fails, the run removes the climb worktree and branch it already made. When the climb add fails, it deletes nothing, since a concurrent run may own `climb/<goal-slug>`, and reports the branch with the commands to remove it. Its clean-up removes only its own two worktrees and no longer runs `git worktree prune`.
+
 ## [0.17.14] - 2026-12-02
 
 ### Fixed

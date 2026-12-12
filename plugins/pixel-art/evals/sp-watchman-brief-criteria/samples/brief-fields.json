@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "- Proportions: tall\n- Style references: none; follow craft-static.md\n- Defaults: pico-8 palette, neutral mood, plain PNG",
+      "why": "recorded"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "- Subject: watchman\n- Size: 32x32",
+      "why": "no proportions or style references"
+    }
+  ]
+}

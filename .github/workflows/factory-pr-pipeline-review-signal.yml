@@ -1,0 +1,30 @@
+name: Factory PR Pipeline Review Signal
+on:
+  pull_request_review:
+    types: [submitted]
+permissions: {}
+concurrency:
+  group: >-
+    factory-pr-pipeline-review-signal-${{
+      (github.event.pull_request.head.repo.full_name != github.repository || github.event.pull_request.head.repo.id != github.repository_id || github.event.pull_request.draft || startsWith(github.event.pull_request.head.ref, 'gh-readonly-queue/') || github.event.review.state == 'approved') && format('skip-{0}', github.run_id) ||
+      github.event.pull_request.number || github.run_id
+    }}
+  cancel-in-progress: false
+jobs:
+  relay-review-signal:
+    name: Relay Review Signal
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.head.repo.id == github.repository_id &&
+      !github.event.pull_request.draft &&
+      !startsWith(github.event.pull_request.head.ref, 'gh-readonly-queue/') &&
+      github.event.review.state != 'approved'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      - name: Record review signal
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REVIEW_STATE: ${{ github.event.review.state }}
+        run: printf 'review_signal pr=%s state=%s\n' "$PR_NUMBER" "$REVIEW_STATE"

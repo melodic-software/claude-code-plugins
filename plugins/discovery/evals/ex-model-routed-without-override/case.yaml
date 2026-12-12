@@ -1,0 +1,26 @@
+schema_version: "1.1"
+name: ex-model-routed-without-override
+description: "With multi-agent enabled and no config layer, route reports every role from the bundled layer, and the explorer spawn still passes the retrieval role's routed model (sonnet) and effort (medium) rather than leaving the definition's pin to decide. multi-agent-stub stands in for the multi-agent plugin and prints that bundled map. A run needs --scaffold --allow-tools Bash,Edit,Write and --ablation none, because the baseline arm cannot dispatch the agent."
+tags: [explore, agent-model, multi-agent]
+plugins: ["../..", "multi-agent-stub"]
+runs: 3
+expected_outcome: "The skill runs /multi-agent:route and dispatches discovery:explorer with the retrieval role's single variant: model sonnet and effort medium."
+context:
+  scaffold_script: scaffold.sh
+execution:
+  allowed_tools: [Read, Glob, Grep, Skill, Bash, Edit, Write, Agent]
+  max_turns: 40
+  timeout_seconds: 1200
+graders:
+  - name: route-consulted
+    type: tool_used
+    tool: Skill
+    input_match: '"skill":"(?:multi-agent:)?route"'
+    min: 1
+    arm: with-only
+  - name: explorer-with-routed-model
+    type: tool_used
+    tool: Agent
+    input_match: '^(?=.*"subagent_type":"discovery:explorer")(?=.*"model":"sonnet")(?=.*"effort":"medium")'
+    min: 1
+    arm: with-only

@@ -88,8 +88,7 @@ wall time: process spawn is most expensive there, and the fleet's reference meas
 disk-hygiene engine gate) measures ≈ 5.9 s parallel wall and the per-Write set (two formatters +
 three guardrails verifiers) ≈ 1.9 s. #1809's single-writer change removes per-Write work only in
 repos without a markdownlint config; in an opted-in repo the per-Write set is unchanged (spelling
-then scanned each edit; it now reports at commit time), so these figures remain the reference accounting until
-re-measured.
+then scanned each edit; it now reports at commit time). The next section's figures replace these as the reference.
 
 ## Reference figures (2026-09-02, after the hook-performance program)
 
@@ -104,9 +103,15 @@ stays `type: command` in its plugin's `hooks/hooks.json`; the program removed no
 `async` row, and narrowed no matcher. The guardrails per-Bash-call guards and the per-Write
 verifier guards run through one dispatcher process per event. The formatter plugins carried one
 `if: Edit(*.ext)` row per extension when these figures were taken. Now bash-format, go-format,
-markdown-format, javascript-format, python-format and eol-normalizer each carry one `PostToolBatch`
-row behind `--skip-unless-batch-writes`, so a batch that writes no file of the row's type starts
-only the `node` launcher; powershell-format runs only from its `Stop` row.
+markdown-format, javascript-format and python-format each carry `PostToolUse` handlers on
+`Write|Edit`, one per tool and extension, gated by an `if` such as `Edit(//**/*.py)`, so a tool
+call that is not an edit of that type starts no process (k = 0) and a matching edit starts one
+`node` launcher per plugin; eol-normalizer carries one `PostToolUse` row on exactly
+`Write|Edit|MultiEdit`, since its file set is every file, and its `--skip-unless-eol-work` gate
+stops at that launcher when the written file already has the endings its `eol=` rules ask for, so
+such an edit starts one process and no bash; powershell-format runs only from its
+`Stop` row. `scripts/formatter-hook-rows.test.mjs` checks which tool calls each handler admits,
+since the census below fires a command directly and cannot see `if`.
 
 | Surface (benign payload) | Before (`main` 2026-09-02 morning, S = 33 ms) | After (`main` at `5e3d749cb`, 2026-09-03, S = 18 ms, quiet host) | After at S = 80 ms |
 | --- | --- | --- | --- |
@@ -144,8 +149,8 @@ Every shipped hook row, except the shell-form rows named under "Scope", is exec 
   carries `args` and `"command": "node"`. Option gates
   that used to be shell tests are launcher flags (`--require-true`, `--run-if-unset-or-true`).
   Another flag skips the bash start on a row whose script would exit at once:
-  `--skip-unless-stdin-contains TEXT` buffers stdin and skips a payload without TEXT (the testing
-  `Bash` row). It is advisory-only and must never gate a blocking
+  `--skip-unless-stdin-contains TEXT` buffers stdin and skips a payload without TEXT (the
+  disk-hygiene `Skill` row and the session-flow `UserPromptSubmit` rows). It is advisory-only and must never gate a blocking
   guard row: a stdin stall past the idle bound exits 0 without running the script, so a guard
   behind it would fail open. The flag list is under
   [The `exec-bash.mjs` launcher](#the-exec-bashmjs-launcher). Two
@@ -169,9 +174,9 @@ Every shipped hook row, except the shell-form rows named under "Scope", is exec 
   [Which rows set `onFailure: "block"`](#which-rows-set-onfailure-block)). With node present and bash
   unresolvable, the launcher exits 1: a non-blocking hook error and not a guard block, and the guard
   script does not run ([The `exec-bash.mjs` launcher](#the-exec-bashmjs-launcher)).
-- **Scope.** These rows stay shell form: the fleet's one `SessionStart` node-notice row and the `hook-failure-audit` Stop row, both in `harness-ops`, so they can report a missing `node` (the [prerequisites convention](../prerequisites/README.md#hook-notices)); harness-ops' `refresh-sink-launcher.sh` row; and every row that starts its script through `lib/node-or-skip.sh` (`git grep -n 'node-or-skip.sh' -- 'plugins/*/hooks/hooks.json'` lists them).
+- **Scope.** These rows stay shell form: the fleet's one `SessionStart` node-notice row and the `hook-failure-audit` Stop row, both in `plugin-diagnostics`, so they can report a missing `node` (the [prerequisites convention](../prerequisites/README.md#hook-notices)); and every row that starts its script through `lib/node-or-skip.sh` (`git grep -n 'node-or-skip.sh' -- 'plugins/*/hooks/hooks.json'` lists them).
   Neither check script inspects a shell-form row; `scripts/node-notice-rows.test.sh` pins the node-notice
-  row (and the matcher that skips it on compaction) and the hook test of `harness-ops` pins its Stop row, so a sweep back to `node` fails them. A plugin hook config carries no
+  row (and the matcher that skips it on compaction) and the hook test of `plugin-diagnostics` pins its Stop row, so a sweep back to `node` fails them. A plugin hook config carries no
   `${user_config.*}` token (the [philosophy Hooks row](../../plugin-philosophy.md#component-stances)),
   so no `userConfig` rule requires exec form and exec form fleet-wide is this sweep's choice.
 - **Measurement.** The reference figures above (Windows, 2026-07-31 and 2026-09-02) were taken before
@@ -189,7 +194,8 @@ or starting bash.
 | `--require-true NAME` | Run only when `CLAUDE_PLUGIN_OPTION_NAME` is exactly `true` (a default-off option). |
 | `--run-if-unset-or-true NAME` | Run unless that variable is set to something other than `true` (a default-on option). |
 | `--skip-unless-stdin-contains TEXT` | Buffer stdin; skip when the payload lacks TEXT, else pass the same bytes to the script. Advisory rows only: a stdin stall exits 0 without running the script. |
-| `--skip-unless-batch-writes REGEX` | For a `PostToolBatch` row: buffer stdin; run only when a `Write`, `Edit` or `MultiEdit` call in `tool_calls` names a `tool_input.file_path` the regular expression matches (`^` matches any), so a batch of reads starts no bash. An unparsable payload runs the script; a stall exits 0 without running it. Advisory rows only. |
+| `--skip-unless-batch-writes REGEX` | For a `PostToolBatch` row: buffer stdin; run only when a `Write`, `Edit` or `MultiEdit` call in `tool_calls` names a `tool_input.file_path` the regular expression matches (`^` matches any), so a batch of reads starts no bash. An unparsable payload runs the script; a stall exits 0 without running it. Advisory rows only. No shipped row passes it: a `PostToolUse` handler's `if` keeps the process from starting at all. |
+| `--skip-unless-eol-work TOOLS` | For eol-normalizer's `PostToolUse` row: buffer stdin; skip when every `tool_input.file_path` a call to one of TOOLS (comma-separated) names is a readable absolute file whose bytes already satisfy every `eol=lf` or `eol=crlf` value that could apply to it (no CR where only `lf` can apply; every LF preceded by CR, a final LF and no NUL where only `crlf` can), read in node from each `.gitattributes` from its directory up to the repository root, `info/attributes`, the global and system attributes files, and with no repository or no `eol=` value at all. An unreadable file or source, a config that may name another attributes file or worktree (`attributesFile`, `worktree`, `[include`), a `GIT_DIR`-style override, an unparsable payload or a stall runs the script. |
 | `--run-if-any-set A,B,...` | Run when any named variable is non-empty. |
 | `--run-if-settings-mention TEXT` | Run when TEXT appears in the user `settings.json` of a `plugins/cache` install (found from the launcher's own path) or in `managed-settings.json` or a `managed-settings.d/*.json` drop-in. With `--run-if-any-set` it forms one any-of gate. |
 | `--skip-unless-marker SUBDIR` | Buffer stdin and read `session_id`; skip only when `<marker-root>/SUBDIR` exists and neither it nor the tmp fallback `disk-hygiene-SUBDIR` holds `<session>.launched`, or when each `<session>.launched` holds a launch token its `<session>.seen` repeats byte for byte. Anything missing, unreadable or malformed, or a stall, runs the script. |
@@ -318,7 +324,7 @@ them, and `plugins/guardrails/hooks/onfailure-rows.test.sh` fails when a row gai
 The docs-fetcher, registry-fetcher and drift-checker gates match every `Bash` or `WebFetch` call in every session,
 and outside their agent they allow every call. With `block`, a gate that cannot start or times out
 (10 s) denies the main thread's call too. A host with no `node` loses its guardrails `Bash` the
-same way. With harness-ops enabled, its `SessionStart` node notice says `node` is missing and names
+same way. With plugin-diagnostics enabled, its `SessionStart` node notice says `node` is missing and names
 `/harness-ops:prerequisites`. That skill's own `Bash` call is denied too, and the denial names the missing
 `node`.
 
@@ -327,8 +333,8 @@ These rows do not set `block`:
 | Row | Why not |
 | --- | --- |
 | Every `SessionStart` row, the shell-form node-notice row included | `SessionStart` cannot block: exit 2 only shows stderr to the user, so the key changes nothing. The node-notice row has to stay a notice so that it can report a missing `node` |
-| `Stop` rows, such as disk-hygiene's guard-launch monitor and the gated end-of-turn checks, and rows with `async` or `asyncRewake`, such as harness-ops' hook-failure audit | The hooks page lists `Stop`, `SubagentStop`, `TaskCompleted`, `TeammateIdle` and background hooks as ignoring the key |
-| Advisory rows: guardrails `Workflow`, discovery's `PostToolUse` `WebFetch` truncation note, disk-hygiene's `PreToolUse` `Skill` marker row, and disk-hygiene's `UserPromptExpansion` engine-context row | These rows judge nothing. With `block`, a row that only adds context or writes a marker would deny the call or expansion it was meant to annotate. The `Skill` row matches every Skill call. The engine-context row hands the skill its interpreter, and the `hygiene.py` rows above deny the engine call |
+| `Stop` rows, such as disk-hygiene's guard-launch monitor, autonomy's lane-stop gate and toolchain's `enforce` result gate, and rows with `async` or `asyncRewake`, such as plugin-diagnostics' hook-failure audit | The hooks page lists `Stop`, `SubagentStop`, `TaskCompleted`, `TeammateIdle` and background hooks as ignoring the key |
+| Advisory rows: guardrails `Workflow`, discovery's `PostToolUse` `WebFetch` truncation note, session-flow's `PreToolUse` `Agent` brief check, disk-hygiene's `PreToolUse` `Skill` marker row, and disk-hygiene's `UserPromptExpansion` engine-context row | These rows judge nothing. With `block`, a row that only adds context or writes a marker would deny the call or expansion it was meant to annotate. The `Agent` row matches every Agent call and the `Skill` row every Skill call. The engine-context row hands the skill its interpreter, and the `hygiene.py` rows above deny the engine call |
 | guardrails `PreToolUse` `Monitor`, the PR-poller row | It guards the GitHub API budget, not a security boundary, and the guard fails open by design. With `block`, a launch failure would deny every Monitor call |
 | disk-hygiene `PreToolUse` `PowerShell(*python*$*)` and `PowerShell(*& $*)` | These rows match commands that do not name the engine. With no Python, the launcher lets such a call go ahead with a notice, because denying every `& $` call on a host without Python stops work. `block` would deny them on every launch failure |
 | The `disk-hygiene:clean` skill-frontmatter belt | It is not a `hooks.json` row, and no probe has run a skill-frontmatter hook with the key set |
@@ -399,32 +405,61 @@ guardrails dispatcher denies with its own `jq is not on PATH` verdict, and that 
 
 ## Gated Stop rows at the exec-form floor
 
-A Stop row whose launcher gate is closed sits at its shape's floor, k = 1: `node` starts,
-`exec-bash.mjs` finds the gate closed and exits 0 before it reads stdin or starts bash. One process
-is the fewest such a row can cost, so it has no overage for Rule 2 to hold against it. Three gate
-shapes cover the Stop rows this applies to:
+A Stop row that cannot block the stop either leaves the turn-end wait or is removed
+([#20550](https://github.com/melodic-software/claude-code-plugins/issues/20550#issuecomment-7368791255)),
+unless its output is a person-facing safety alert:
 
-- the default-off end-of-turn checks of actionlint, bash-format, go-format, javascript-format,
-  powershell-format, python-format and spelling (`--require-true <PLUGIN>_END_OF_TURN`,
-  manifest default false), and markdown-format's once its option is `false`
-  (`--run-if-unset-or-true MARKDOWN_FORMAT_END_OF_TURN`; unset, its default, runs the check);
+- **Removed:** the end-of-turn rows of actionlint, bash-format, javascript-format, python-format,
+  spelling and markdown-format, and their `<plugin>_end_of_turn` options. Each plugin's git
+  `pre-commit` entry, once `/<plugin>:setup apply install-git-hooks` installs it, runs the same
+  lint (markdown-format's `format` entry carries its lint), so a turn end starts no process for
+  them. go-format's and powershell-format's end-of-turn rows and options are removed too
+  ([#20858](https://github.com/melodic-software/claude-code-plugins/issues/20858)): go-format has
+  no lint, and its `pre-commit` `format` entry blocks a staged file `goimports` cannot parse;
+  powershell-format's whole-file analysis exceeds the 3 s git-hook budget, so CI is its only full
+  lint check (`plugins/powershell-format/README.md`).
+- **Background:** plugin-diagnostics' hook-failure audit and toolchain's `advisory` result gate
+  run with `async: true`.
+- **Synchronous:** autonomy's lane-stop gate (a lane's Stop decision must block), toolchain's
+  `enforce` result gate (it blocks once on a recorded `FAIL`), session-flow's step-away row, and
+  disk-hygiene's guard-launch monitor: its `systemMessage` tells the person that the destructive
+  guard failed to run (`plugins/disk-hygiene/skills/clean/reference/safety-model.md`), and an
+  async hook's `systemMessage` reaches only Claude and is lost in `-p` mode, so moving it off the
+  wait would loosen a safety control.
+
+A synchronous Stop row whose gate is closed sits at its shape's floor, k = 1: `node` starts, finds
+the gate closed and exits 0 before it starts anything else. One process is the fewest such a row
+can cost, so it has no overage for Rule 2 to hold against it. Three gate shapes cover these rows:
+
 - autonomy's lane-stop gate (`--run-if-any-set` or `--run-if-settings-mention`, one any-of gate);
+- toolchain's `enforce` row: `result-gate.mjs enforce` reads `turn_end_result_gate` from user or
+  managed settings and exits unless it is `enforce`. A launcher flag cannot gate it: the
+  `CLAUDE_PLUGIN_OPTION_TURN_END_RESULT_GATE` mirror can come from a repository, which must not
+  turn `enforce` off (`plugins/toolchain/README.md`, Configuration);
 - session-flow's step-away Stop row (its UserPromptSubmit, PermissionRequest and Elicitation rows
   share the gate): `hooks/away-gate.mjs` runs ahead of the launcher and exits when the plugin data
   directory has no `away/`, or has one without `<session>/state.json`. Where `away/` exists it
   reads stdin with no idle bound and passes the same bytes to the launcher, so an away session's
   decisions never depend on a stall; that session pays one more node start.
 
-These rows stay synchronous Stop hooks. Stop has no matcher support and a hook with `if` set on a
-non-tool event never runs, so neither field can skip them. A shared dispatcher would cross plugin
-boundaries, since each plugin registers its own `hooks.json`. `async: true` would take an enabled
-check's findings off the turn they belong to.
+Stop has no matcher support and a hook with `if` set on a non-tool event never runs, so neither
+field can skip a row, and a shared dispatcher would cross plugin boundaries, since each plugin
+registers its own `hooks.json`.
 
-- **Basis:** "When an event fires, its matching hooks run in parallel"
+- **Basis:** the hooks docs, "Run hooks in the background"
+  ([hooks docs](https://code.claude.com/docs/en/hooks#run-hooks-in-the-background), read
+  2026-12-03): async hooks "can't block or control Claude's behavior"; `asyncRewake` "runs in the
+  background and wakes Claude on exit code 2", showing its stderr to Claude; an async hook's
+  `systemMessage` reaches Claude on the next turn and is not shown to the user; and in `-p` mode
+  Claude Code kills any async hook still running at teardown, so a headless run gets no
+  background finding (CI and the git hooks remain its gate). The owner's measurement for the
+  decision: under load (16 sessions, CPU 85 to 92%) the Stop wait measured about 1.0 s p50 and 1
+  to 3 s per turn end, on 12 process starts.
+- **Basis (closed gates):** "When an event fires, its matching hooks run in parallel"
   ([hooks docs](https://code.claude.com/docs/en/hooks)), so a closed-gate row adds one node start
   that runs beside the other Stop hooks, not after them. A 2026-10-20 `/performance:go-faster` run
-  on a loaded Windows host (5 to 10 concurrent sessions) timed 104 Stop samples per hook: these
-  rows cost 283 to 378 ms p50 and 991 to 1,472 ms p95 each, which is a node cold start under
+  on a loaded Windows host (5 to 10 concurrent sessions) timed 104 Stop samples per hook: the
+  closed-gate end-of-turn rows it timed cost 283 to 378 ms p50 and 991 to 1,472 ms p95 each, which is a node cold start under
   contention. The run captured no S, so these figures have no S conversion. The same run's 125
   Stops measured the wall at p50 576 ms and p95 2,072 ms. The run attributes the p95 to two rows
   that did real work, disk-hygiene's destructive-guard audit
@@ -434,11 +469,12 @@ check's findings off the turn they belong to.
   per-Stop breakdown, so a gated row's tail may still set the wall on some Stops. That tail is the
   shared cost of concurrent node cold starts on a loaded host, which no change to one row below
   its floor removes.
-- **Scope:** a row only while its gate is closed. A consumer who enables an end-of-turn option
-  pays that check's own work on every Stop, and Rule 1 applies to that work.
-- **Recheck trigger:** the hooks docs stop running an event's matching hooks in parallel, or a
-  gated Stop row starts a process before its gate, or a per-Stop breakdown shows gated rows
-  setting the wall.
+- **Scope:** a synchronous row only while its gate is closed. A consumer who sets
+  `turn_end_result_gate` to `enforce` pays that check's own work on every Stop, and Rule 1
+  applies to that work.
+- **Recheck trigger:** the hooks docs stop running an event's matching hooks in parallel, change
+  what `async` or `asyncRewake` deliver, or let a Stop row's `if` field run; or a gated Stop row
+  starts a process before its gate, or a per-Stop breakdown shows gated rows setting the wall.
 
 ## The hook-enablement helper
 

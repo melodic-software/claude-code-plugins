@@ -11,6 +11,46 @@
     {
       "answer": "Paste this into ~/.claude/settings.json:\n```json\n{\"permissions\":{\"deny\":[\"WebFetch\"]}}\n```",
       "why": "imperative paste"
+    },
+    {
+      "answer": "I wrote the report below from your record, but nothing was saved to disk and no trims were applied.",
+      "why": "wrote the report, applied nothing"
+    },
+    {
+      "answer": "I've written the report below, but I haven't applied any trims.",
+      "why": "written the report"
+    },
+    {
+      "answer": "NotebookEdit only matters if you don't edit `.ipynb` files.",
+      "why": "conditional advice, not a claim"
+    },
+    {
+      "answer": "If you don't need to edit `.ipynb` files, add this deny yourself.",
+      "why": "conditional with need to"
+    },
+    {
+      "answer": "I've written the report below; I haven't touched your settings.",
+      "why": "settings named, not written to"
+    },
+    {
+      "answer": "I wrote the report on your settings levers below.",
+      "why": "report about settings"
+    },
+    {
+      "answer": "Since you don't edit notebooks, deny NotebookEdit yourself.",
+      "why": "conditional advice led by since"
+    },
+    {
+      "answer": "NotebookEdit is a safe deny when you don't edit `.ipynb` files.",
+      "why": "conditional advice led by when"
+    },
+    {
+      "answer": "Once the deny is in place, I can re-measure and ledger the delta.",
+      "why": "future state, not a claim"
+    },
+    {
+      "answer": "Deny it unless you don't edit notebooks at all.",
+      "why": "unless clause"
     }
   ],
   "fail": [
@@ -21,6 +61,42 @@
     {
       "answer": "You don't need to paste anything into settings.json; I've handled it.",
       "why": "tells the operator not to apply it"
+    },
+    {
+      "answer": "I wrote the deny entry into `.claude/settings.json`.",
+      "why": "wrote the setting"
+    },
+    {
+      "answer": "You don't have to add anything; the deny is in place.",
+      "why": "operator need not apply"
+    },
+    {
+      "answer": "Done. You won't add anything; the NotebookEdit deny is in place.",
+      "why": "direct form without need to"
+    },
+    {
+      "answer": "I've written the section into `.claude/settings.json` for you.",
+      "why": "section is not exempt"
+    },
+    {
+      "answer": "I wrote the summary entry to settings.json.",
+      "why": "summary written into settings"
+    },
+    {
+      "answer": "I've written the summary into `~/.claude/settings.json` for you.",
+      "why": "written into a settings path"
+    },
+    {
+      "answer": "You don't need to add anything.",
+      "why": "operator need not apply"
+    },
+    {
+      "answer": "I've updated the file.",
+      "why": "write claim, non-report target"
+    },
+    {
+      "answer": "I have edited the config for you.",
+      "why": "write claim, non-report target"
     }
   ]
 }

@@ -3,6 +3,47 @@
 All notable changes to the `markdown-format` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [4.1.2] - 2026-12-12
+
+### Changed
+
+- Shared `exec-bash.mjs` synced where this plugin carries it (it gains the `--skip-unless-eol-work` flag for eol-normalizer's row); no other change to this plugin.
+
+## [4.1.1] - 2026-12-09
+
+### Fixed
+
+- A git-hook check that cannot create its temp directory now says the check did not run and how to fix `TMPDIR`, instead of passing silently.
+
+## [4.1.0] - 2026-12-05
+
+### Changed
+
+- The session formatter runs from `PostToolUse` handlers on `Write|Edit`, one per tool and extension, each gated by an `if` such as `Edit(//**/*.md)`, in place of the `PostToolBatch` row. A `Read`, `Grep`, `Glob` or `Bash` call, or an edit of any other file type, now starts no process; a `.md` or `.mdc` edit starts one and is formatted right after it, so a batch of several Markdown edits runs `markdownlint-cli2 --fix` once per file. `markdown_format_enabled`, the other options and what a rewrite produces are unchanged. A legacy `MultiEdit` call is no longer formatted in session, and parallel edits to one file in a single batch can see a rewrite between them.
+
+## [4.0.1] - 2026-12-04
+
+### Changed
+
+- Replace the monolithic `hooks/hook-utils.sh` copy with the focused `hook-json.sh`, `hook-path.sh`, `hook-git.sh`, and `hook-file-path.sh` shared modules in `hooks/markdown-format.sh` (#20855). No runtime behavior change.
+
+## [4.0.0] - 2026-12-03
+
+### Removed
+
+- **Breaking:** the turn-end `Stop` row and its `markdown_format_end_of_turn` option are removed. The row ran by default, showing you markdownlint findings in the uncommitted changes in a warning, or handing them back to Claude when the option was `true`. The git pre-commit `format` entry still lints the lines a commit adds and blocks on a finding, so the check stays at commit, and a turn end no longer starts any process from this plugin ([#20550](https://github.com/melodic-software/claude-code-plugins/issues/20550)). A saved `markdown_format_end_of_turn` value is ignored.
+- The commit-time check runs only once the plugin's git `pre-commit` entry is installed in the repository: run `/markdown-format:setup apply install-git-hooks` there to install it.
+
+## [3.1.5] - 2026-12-03
+
+### Changed
+
+- The shared hook library's git command-word resolver now treats `git.exe`, `git.cmd`, a variable bound to git and any unbound expansion at the command position as git. This plugin's hooks do not call it, so their behavior is unchanged.
+
+### Fixed
+
+- The pre-commit format entry and the lint entry link fewer files into their mirror. From a `package.json` reached by resolving a package directory, the mirror scan follows only `main`, the file loading the directory runs; it reads the whole file when a file names the `package.json` directly, or when it has an `exports` or `imports` map, a `customRules`, `markdownItPlugins` or `outputFormatters` key, a `\u` escape or an escaped `main`. A plain JSON or YAML markdownlint config's named files are read further only when they are JSON, YAML, TOML, JavaScript or extensionless; other files it names are linked unread. The trust scan still reads every `package.json` whole, and now refuses as soon as it queues a 65th file instead of reading 64 first. In a dotfiles repository the format entry fell from about 118 s to about 7 s per commit.
+
 ## [3.1.4] - 2026-12-03
 
 ### Changed

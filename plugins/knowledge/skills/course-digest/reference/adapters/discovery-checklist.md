@@ -141,7 +141,7 @@ Adapt selector for non-Teachable platforms. The class pattern will differ.
 
 After sampling, build a matrix of which lesson positions have which content types. This becomes `detectResources` method's specification:
 
-```
+```markdown
 | Lesson Position        | video | text | file | code | pdf | embed |
 |------------------------|-------|------|------|------|-----|-------|
 | Course intro           |  ✓    |      |      |      |     |       |

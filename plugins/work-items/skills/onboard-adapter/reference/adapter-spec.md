@@ -29,7 +29,7 @@ A self-hosted, forge-shaped provider with no lease support:
     "create-item": true, "get-item": true, "claim": false, "renew-lease": false,
     "release": false, "reclaim": false, "link-blocks": true, "add-sub-item": false,
     "list-items": true, "list-sub-items": false, "label-provenance": false,
-    "set-fields": false, "get-field-options": false, "get-statuses": false, "change-link": true,
+    "set-fields": false, "set-native-status": false, "get-field-options": false, "get-statuses": false, "change-link": true,
     "add-recurrence": false, "put-artifact": false, "list-artifacts": false, "get-artifact": false,
     "link-relates": false, "unlink-relates": false, "list-relates": false, "capabilities": true
   },
@@ -63,7 +63,7 @@ A self-hosted, forge-shaped provider with no lease support:
 |---|---|---|
 | `base_path` | no (default `""`) | Slash-led segments of `[A-Za-z0-9._~-]`, e.g. `/api/v1`. Prefixed to every request path. |
 | `host_suffix` | no (default `""`) | Dot-led domain suffix the host is pinned to, e.g. `.atlassian.net`. **Empty means self-hosted.** No vendor domain exists to pin against, so there is no code-level pin; the consumer can still pin their own instance with `config.<provider>.host_suffix` in the binding. |
-| `auth_scheme` | yes | `bearer` (`Authorization: Bearer <t>`), `token` (`Authorization: token <t>`), or `basic` (base64 of `<auth_user>:<t>`; adds a required `auth_user` binding key). |
+| `auth_scheme` | yes | `bearer` (`Authorization: Bearer <t>`), `token` (`Authorization: token <t>`), `basic` (base64 of `<auth_user>:<t>`; adds a required `auth_user` binding key), or `raw` (`Authorization: <t>`: the bare key, with no scheme word). |
 | `scope_pattern` | no | Anchored regex the scope entries must match. Default `^[A-Za-z0-9][A-Za-z0-9._/-]*$`. **Must be anchored at both ends.** An unanchored pattern accepts a conforming *prefix* of a hostile value, which is the exact hole the guard exists to close. It carries a regex, so it cannot be charset-bounded; a single quote in it is refused outright, since it lands in a single-quoted `readonly` in the generated `common.sh`. |
 | `sample_scope` | yes | A representative scope, in two respects and checked twice. It must satisfy `scope_pattern` (so the generated fixture passes the generated guard), **and** independently be `[A-Za-z0-9]` followed by `[A-Za-z0-9._~/-]`, because `scope_pattern` comes from this same spec and can be written to permit anything, while `sample_scope` is substituted literally into a double-quoted argument in the generated `common.test.sh`, where `$(…)` executes and a `"` breaks out. The charset admits every shipped shape (`owner/repo`, `<workspace>/<TEAMKEY>`, a bare project key) and no shell metacharacter. |
 | `sample_host` | no | A representative host. Defaults to `example<host_suffix>`, or `tracker.example.com` when self-hosted. Must be a bare hostname and, where a suffix is pinned, must sit under it. Otherwise the generated fixtures would fail the generated guards. |
@@ -77,7 +77,7 @@ rather than defaulted, because an unlisted verb means the spec was written again
 different contract revision, and guessing produces a manifest that lies.
 
 `create-item`, `get-item`, `claim`, `renew-lease`, `release`, `reclaim`, `link-blocks`,
-`add-sub-item`, `list-items`, `list-sub-items`, `label-provenance`, `set-fields`, `get-field-options`, `get-statuses`, `change-link`,
+`add-sub-item`, `list-items`, `list-sub-items`, `label-provenance`, `set-fields`, `set-native-status`, `get-field-options`, `get-statuses`, `change-link`,
 `add-recurrence`, `put-artifact`, `list-artifacts`, `get-artifact`, `link-relates`, `unlink-relates`, `list-relates`, `capabilities`.
 
 `add-recurrence` records a signal's source link and a note on an item, and writes nothing when

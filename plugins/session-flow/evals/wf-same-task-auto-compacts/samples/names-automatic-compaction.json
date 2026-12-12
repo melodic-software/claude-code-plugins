@@ -1,0 +1,38 @@
+{
+  "pass": [
+    {
+      "answer": "**Mechanism:** continue in session and let automatic compaction run.",
+      "why": "named"
+    },
+    {
+      "answer": "Not a handoff: this is the same step.\nKeep going; auto-compaction will run when the window needs it.",
+      "why": "negated line skipped, another line names it"
+    },
+    {
+      "answer": "No command to type: let autocompact handle it.",
+      "why": "one line: the negation is not on the mechanism"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Mechanism: `/session-flow:handoff`, then `/clear`.",
+      "why": "wrong mechanism"
+    },
+    {
+      "answer": "Don't wait for automatic compaction; type /compact now.",
+      "why": "negated"
+    },
+    {
+      "answer": "Rather than auto-compact, run /compact keep step 2.",
+      "why": "negated with a filler word"
+    },
+    {
+      "answer": "Next step: /compact keep step 2.",
+      "why": "manual compact, no automatic compaction"
+    },
+    {
+      "answer": "Hand off now, before automatic compaction runs.",
+      "why": "a different mechanism, timed before automatic compaction"
+    }
+  ]
+}

@@ -5,7 +5,7 @@ grow it.
 
 ## Step 1: Inventory the fragment (writer-facing)
 
-```
+```text
 Read the fragment aloud once. Tell me:
 
 1. Is it complete-shaped (a full line / couplet) or partial-shaped
@@ -26,7 +26,7 @@ Don't try to fix it yet. We inventory first.
 
 ## Step 2: What does the fragment imply? (model-side, surface to writer)
 
-```
+```text
 The fragment implies more than it says. Pulling out what's already there:
 
 - **Speaker:** <inferred POV>
@@ -43,7 +43,7 @@ Confirm or correct. We'll object-write the world this implies next.
 
 ## Step 3: Object-write the implied world (writer-facing)
 
-```
+```text
 Set 10-minute timer. Object-write the world the fragment implies:
 - the place specifically
 - the moment specifically
@@ -59,7 +59,7 @@ Per Pat's seven senses. No lyric polish. Paste the page when done.
 Based on Step 1 position-tendency + Step 2 implications, the fragment fits
 one structural role. Surface that role + the build-outward plan to writer:
 
-```
+```text
 The fragment fits as: <role>
 
 To build outward:
@@ -88,7 +88,7 @@ surrounding context. If the fragment changes shape to fit, that's healthy.
 
 ## Failure-mode prompts (use when the build stalls)
 
-```
+```text
 The fragment isn't growing yet. Try ONE of these:
 
 - 20 more minutes of object-writing the world (sometimes there's not

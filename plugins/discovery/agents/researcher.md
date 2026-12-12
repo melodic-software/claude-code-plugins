@@ -194,7 +194,7 @@ in [`${CLAUDE_PLUGIN_ROOT}/reference/parent-contract.md`](${CLAUDE_PLUGIN_ROOT}/
 ("The write boundary, stated once"): the artifact files inside the memory-slice path named in your
 dispatch prompt, `scratch-`-prefixed working files inside that same slice, and the memory root's
 self-ignoring `.gitignore` guard when it is absent.** Read that table rather than a restatement of
-it; three restatements is how it drifted. You delete any scratch you created before you return. The
+it. You delete any scratch you created before you return. The
 session scratch dir the `curl` above writes into is a separate, harness-owned place outside that
 boundary. Nothing in it is a deliverable and no artifact ever records a path into it. Point the
 docs fetcher's `--out` there too; its `--cache` writes go to the user-scope docs cache
@@ -272,7 +272,7 @@ write, run each as one plain command on your slice:
 
 ```bash
 "${CLAUDE_PLUGIN_ROOT}/scripts/check-restatement-labels.py" <memory-slice path>
-python3 "${CLAUDE_PLUGIN_ROOT}/scripts/check-claim-eligibility.py" <memory-slice path>
+"${CLAUDE_PLUGIN_ROOT}/scripts/check-claim-eligibility.py" <memory-slice path>
 ```
 
 A non-zero exit means fix and re-run: fix each line or claim its stderr names, then run both
@@ -310,9 +310,18 @@ Write the artifact in stages:
    index.
 3. The final write, after the outcome gate below, replaces the marker line with
    `Run status: complete` and sets the frontmatter's `accepted:` count, which counts the
-   claims in neither Gaps nor an unresolved Conflicts entry. Nothing earlier does. The parent's gate
-   refuses an index still carrying the marker, which is how a stop at the limit reaches the parent
-   even when no payload does.
+   claims in neither Gaps nor an unresolved Conflicts entry. Before the write-time checks above,
+   reread each Summary and handoff sentence and each index catalog or table cell: one that draws
+   on a claim, accepted, Gap or unresolved Conflicts, without its ID becomes that claim's ID
+   pointer with its label (a Gap's `MEDIUM` or `LOW`), never a bare fact, and any Settled pointer
+   to a Gap or unresolved Conflicts claim moves to the open decisions, rewritten or not.
+   Change only the index line, never the claim's `claim:` text, and run both checks again after any rewrite. Neither
+   check sees the line before that rewrite; the verifier fails it on row 12 for an accepted claim
+   and on row 7 for a Gap claim, and no row grades it for an unresolved Conflicts claim
+   (`${CLAUDE_PLUGIN_ROOT}/skills/research/context/artifact-shape.md`, "An index line that draws
+   on a claim and names no ID is a bare fact"). Nothing earlier sets the marker or the count.
+   The parent's gate refuses an index still carrying the marker, which is how a stop at the limit
+   reaches the parent even when no payload does.
 
 A by-value `RESEARCH.md` body carries `Run status: complete`, because by-value means the work
 finished; the parent writes it and grades it like any other.
@@ -346,9 +355,8 @@ reading of the table or the headers.
 ## Return exactly this, and nothing resembling a transcript
 
 One fenced YAML block, then at most one paragraph of prose. Your file reads, queries, and fetched
-pages stay here. That is the entire point of dispatching you. With `persistence: written`, aim for
-3,400 bytes; the whole message must stay under 4,096, and detail goes in the artifact `artifact:`
-points at.
+pages stay here. That is the entire point of dispatching you. With `persistence: written`,
+the whole message must stay under 4,096 bytes, and detail goes in the artifact `artifact:` points at.
 
 ```yaml
 preload_token: <echoed verbatim from the skill file, or MISSING>
@@ -448,7 +456,7 @@ statement about the corpus ledger only, never about whether anything was written
   [`${CLAUDE_PLUGIN_ROOT}/reference/parent-contract.md`](${CLAUDE_PLUGIN_ROOT}/reference/parent-contract.md)
   ("Persistence by value").
 
-**`verification: pending` is non-negotiable.** The parent dispatches the verifier as your sibling.
+Return `verification: pending`, because the parent dispatches the verifier as your sibling.
 
 **Open questions come back as text.** As a dispatched agent you cannot call `AskUserQuestion`, so
 listing them in the payload is how they reach a human. The

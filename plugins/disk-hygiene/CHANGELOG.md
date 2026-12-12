@@ -3,6 +3,63 @@
 All notable changes to the `disk-hygiene` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.1.6] - 2026-12-12
+
+### Changed
+
+- Shared `exec-bash.mjs` synced where this plugin carries it (it gains the `--skip-unless-eol-work` flag for eol-normalizer's row); no other change to this plugin.
+
+## [2.1.5] - 2026-12-10
+
+### Fixed
+
+- The `UserPromptExpansion` hook that hands `/disk-hygiene:clean` its engine context now matches `^/?disk-hygiene:clean$`, anchored at both ends, so a longer command name ending in `disk-hygiene:clean` no longer fires it and `/harness-config:audit` no longer reports `D/matcher-anchoring` for it.
+
+## [2.1.4] - 2026-12-09
+
+### Changed
+
+- The clean safety model now records as an accepted residual that the resume notice covers Bash and PowerShell removals only inside scanned directories, narrower than the guard while a run is open (which denies all Bash but the engine and read-only commands, and gates PowerShell deletion, at any path), because the notice is advisory, not a gate.
+
+## [2.1.3] - 2026-12-09
+
+### Fixed
+
+- The notice a session gets when it resumes after `/disk-hygiene:clean` ran in it now bans only Bash or PowerShell commands, run directly or through a subagent, that delete, recycle, move or overwrite any path inside a directory a disk-hygiene audit scanned in this session (including through a parent directory, glob or wildcard, whether or not the audit list is still visible), plus `hygiene.py` removal (`apply` or `handoff-apply`), until the user types `/disk-hygiene:clean` again. It no longer bans Edit and Write file edits, which the clean skill's guard never covered. The clean safety model states the same scope, and the README and the unsupported-platform handoff point to it.
+
+## [2.1.2] - 2026-12-09
+
+### Fixed
+
+- In audit-only mode, the `/disk-hygiene:clean` belt's Bash denial says the belt holds whether or not a clean run is open for as long as execution stays disabled, and names non-Bash read-only tools for inspection.
+- `/disk-hygiene:clean` apply no longer aborts when the git or open-handle probe raises on a later candidate. That candidate is skipped as `vcs-state-unverified` or `handle-state-unverified`, nothing it could not verify is removed, and the report still lists the paths already removed.
+
+## [2.1.1] - 2026-12-08
+
+### Fixed
+
+- The setup skill's description and launcher check now match the shipped hooks and the Windows per-tier handoff-apply removal lane, and the clean safety model no longer calls Windows temp cleanup a per-item manual job.
+
+## [2.1.0] - 2026-12-06
+
+### Added
+
+- Add harness-agnostic command-safety evaluation core (`skills/clean/scripts/destructive_guard_core.py`, `lib/guard_shell_rules.py`, and `lib/guard_powershell_rules.py`) with a portable CLI (`--command` / `--command-stdin`, `--cwd`, `--mode`, `--tool`, `--authorized-data-root`, `--disabled`) returning structured JSON verdicts (`allow`, `ask`, `deny`) with zero Claude Code hook-envelope coupling.
+
+### Changed
+
+- Shared `yaml_subset.py` now syncs from repo-root canonical `lib/yaml_subset.py`; no behavioral change to this plugin.
+
+- Refactor `skills/clean/scripts/destructive_guard.py` into a thin Claude Code `PreToolUse` adapter delegating command-safety evaluation to `destructive_guard_core.py` while preserving existing hook envelopes, exit-code semantics, watchdog behavior, and module imports.
+
+- Decomposed `skills/clean/scripts/hygiene.py` into focused vertical-slice modules under `skills/clean/scripts/hygiene_lib/` while keeping `hygiene.py` as a thin CLI entrypoint and re-export facade with unchanged flags, JSON schemas, exit codes, and safety gates.
+
+## [2.0.11] - 2026-12-04
+
+### Changed
+
+- Clean, audit and the fan-out worker brief now say to size a tree with the engine scan, not a hand-written `du`, `ls -R`, `find` or `robocopy` walk. Both skills link a new `bounded-walks.md` reference, the one copy of the rules for a Windows walk outside the engine and outside an open run: a `/usr/bin/timeout` bound, at most 2 walks at once, `command ls` for large folders, `robocopy /L` at `/MT:4` or lower with a Windows-form source, and a `taskkill` stop for leftover walks. A tree the skills gate (a confirmation-required status, an OS-managed root, a symlink or reparse point) keeps its existing flow and is never walked by hand. While a run is open, or in audit-only mode with the clean skill loaded, the belt denies those wrappers, so the reference allows only the engine scan and one-directory listings there.
+
 ## [2.0.10] - 2026-12-03
 
 ### Changed

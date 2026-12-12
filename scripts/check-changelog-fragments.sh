@@ -12,11 +12,23 @@ cd "${CHECK_DATA_ROOT:-$SCRIPT_DIR/..}" || exit 2
 . "$SCRIPT_DIR/lib/changelog-fragments.sh" || exit 2
 
 self="${0##*/}"
+usage() {
+  cat <<EOF
+usage: $self [--check | --check-required <base-ref> | --check-release <base-ref> | -h | --help]
+  --check                      Validate every fragment under .changes/
+  --check-required <base-ref>  Verify every changed fragment-mode plugin has a fragment vs <base-ref>
+  --check-release <base-ref>   Validate release PR bumps and consumed fragments vs <base-ref>
+EOF
+}
+if (($# == 1)) && [[ "$1" == "-h" || "$1" == "--help" ]]; then
+  usage
+  exit 0
+fi
 GE_FLAGS=("--check" "--check-required:ref" "--check-release:ref")
 GE_BAD_REF_MSG="$self: base ref '${2-}' is not a resolvable commit."
 # shellcheck disable=SC2310  # the non-zero return IS the handled case
 if ! gate_entry::classify "$@"; then
-  echo "usage: $self [--check | --check-required <base-ref> | --check-release <base-ref>]" >&2
+  usage >&2
   exit 2
 fi
 mode="$GE_MODE"

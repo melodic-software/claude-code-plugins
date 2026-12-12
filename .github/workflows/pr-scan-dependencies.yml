@@ -1,0 +1,30 @@
+name: PR Scan Dependencies
+
+on:
+  pull_request:
+    paths:
+      - "**/package-lock.json"
+      - "**/package.json"
+      - "**/requirements*.txt"
+      - "**/pyproject.toml"
+      - "**/uv.lock"
+      - "**/go.mod"
+      - "**/go.sum"
+      - ".github/workflows/pr-scan-dependencies.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  pr-scan-dependencies:
+    name: PR Scan Dependencies
+    permissions:
+      contents: read
+    uses: melodic-software/ci-workflows/.github/workflows/pr-scan-dependencies.yml@main
+    with:
+      runner: ubuntu-24.04

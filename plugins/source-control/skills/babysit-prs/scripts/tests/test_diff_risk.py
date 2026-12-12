@@ -294,54 +294,32 @@ class HighReasonTests(unittest.TestCase):
             ("vendor/.GitModules", "**/.gitmodules"),
             (".github/CODEOWNERS", "**/CODEOWNERS"),
             (".github/actions/check-trusted-trigger/action.yml", ".github/actions/check-trusted-trigger/**"),
-            (".github/actions/resolve-config/resolve.mjs", ".github/actions/resolve-config/**"),
             (".github/actions/check-kill-switch/check-kill-switch.mjs", ".github/actions/check-kill-switch/**"),
             (".github/actions/request-lane-token/action.yml", ".github/actions/request-lane-token/**"),
             (".github/actions/log-api-budget/rate-guard.mjs", ".github/actions/log-api-budget/rate-guard.mjs"),
             (".github/actions/log-api-budget/rate-limits.json", ".github/actions/log-api-budget/rate-limits.json"),
             (".github/actions/log-api-budget/Rate-Limits.JSON", ".github/actions/log-api-budget/rate-limits.json"),
             (".github/scripts/pr-merge/merge-holds.mjs", ".github/scripts/pr-merge/merge-holds.mjs"),
-            (".github/scripts/pr-merge/enable-auto-merge.mjs", ".github/scripts/pr-merge/enable-auto-merge.mjs"),
-            (".github/scripts/pr-merge/superseded.mjs", ".github/scripts/pr-merge/superseded.mjs"),
-            (".github/scripts/pr-merge/clear-escalations.mjs", ".github/scripts/pr-merge/clear-escalations.mjs"),
-            (".github/scripts/pr-merge/verifier.mjs", ".github/scripts/pr-merge/verifier.mjs"),
+            (".github/scripts/pr-merge/carry-run-cache.mjs", ".github/scripts/pr-merge/carry-run-cache.mjs"),
+            (".github/scripts/pr-merge/head-ref-map.mjs", ".github/scripts/pr-merge/head-ref-map.mjs"),
+            (".github/scripts/pr-merge/lane-records.mjs", ".github/scripts/pr-merge/lane-records.mjs"),
+            (".github/scripts/pr-merge/rotation.mjs", ".github/scripts/pr-merge/rotation.mjs"),
             ("plugins/source-control/skills/babysit-prs/scripts/diff_risk.py", "plugins/source-control/skills/babysit-prs/scripts/diff_risk.py"),
             ("plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence.py", "plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence.py"),
             ("plugins/source-control/skills/babysit-prs/scripts/babysit_merge.py", "plugins/source-control/skills/babysit-prs/scripts/babysit_merge.py"),
             (".github/workflows/pr-require-checks.yml", ".github/workflows/pr-require-checks.yml"),
-            (".github/workflows/pr-merge.yml", ".github/workflows/pr-merge.yml"),
+            (".github/workflows/factory-pr-pipeline.yml", ".github/workflows/factory-pr-pipeline.yml"),
             ("docs/conventions/pr-pipeline.yaml", "docs/conventions/pr-pipeline.yaml"),
             ("Docs/Conventions/PR-Pipeline.yaml", "docs/conventions/pr-pipeline.yaml"),
-            (".github/scripts/pr-unblock/address-feedback.mjs", ".github/scripts/pr-unblock/address-feedback.mjs"),
-            (".github/scripts/pr-unblock/escalation-routes.mjs", ".github/scripts/pr-unblock/escalation-routes.mjs"),
-            (".github/scripts/pr-unblock/escalation-routes.json", ".github/scripts/pr-unblock/escalation-routes.json"),
-            (".github/scripts/pr-unblock/gate-source.mjs", ".github/scripts/pr-unblock/gate-source.mjs"),
-            (".github/scripts/pr-unblock/thread-scope.mjs", ".github/scripts/pr-unblock/thread-scope.mjs"),
             (".github/scripts/lib/retry-fetch.mjs", ".github/scripts/lib/retry-fetch.mjs"),
-            (".github/scripts/work-resolve-issue/report-outcome.mjs", ".github/scripts/work-resolve-issue/report-outcome.mjs"),
-            (".github/scripts/work-resolve-issue/limits.mjs", ".github/scripts/work-resolve-issue/limits.mjs"),
             (".github/scripts/lib/lane-hold-marker.mjs", ".github/scripts/lib/lane-hold-marker.mjs"),
-            (".github/scripts/pr-unblock/report-escalation.sh", ".github/scripts/pr-unblock/report-escalation.sh"),
-            (".github/scripts/pr-unblock/adjudicate-feedback.mjs", ".github/scripts/pr-unblock/adjudicate-feedback.mjs"),
-            (".github/scripts/pr-unblock/publish-feedback.mjs", ".github/scripts/pr-unblock/publish-feedback.mjs"),
-            (".github/scripts/pr-unblock/request-budget.mjs", ".github/scripts/pr-unblock/request-budget.mjs"),
             (".github/scripts/pr-unblock/dependency-classify.mjs", ".github/scripts/pr-unblock/dependency-classify.mjs"),
-            (".github/scripts/apply-patch/apply-patch.mjs", ".github/scripts/apply-patch/apply-patch.mjs"),
-            (".github/scripts/apply-patch/predicates.mjs", ".github/scripts/apply-patch/predicates.mjs"),
-            (".github/scripts/apply-patch/protected-paths.mjs", ".github/scripts/apply-patch/protected-paths.mjs"),
-            (".github/scripts/apply-patch/cdn-paths.mjs", ".github/scripts/apply-patch/cdn-paths.mjs"),
+            (".github/scripts/lib/github-git-api.mjs", ".github/scripts/lib/github-git-api.mjs"),
+            (".github/scripts/lib/cdn-paths.mjs", ".github/scripts/lib/cdn-paths.mjs"),
             (".github/scripts/lib/run-main.mjs", ".github/scripts/lib/run-main.mjs"),
             (".github/scripts/lib/github-rest.mjs", ".github/scripts/lib/github-rest.mjs"),
-            (".github/scripts/pr-unblock/fix-ci-context.mjs", ".github/scripts/pr-unblock/fix-ci-context.mjs"),
-            (".github/scripts/pr-unblock/feedback-dispatch.mjs", ".github/scripts/pr-unblock/feedback-dispatch.mjs"),
-            (".github/scripts/pr-unblock/verify-notes.mjs", ".github/scripts/pr-unblock/verify-notes.mjs"),
-            (".github/scripts/pr-unblock/earlier-fail-notes.mjs", ".github/scripts/pr-unblock/earlier-fail-notes.mjs"),
-            (".github/scripts/pr-unblock/limit-stop.mjs", ".github/scripts/pr-unblock/limit-stop.mjs"),
-            (".github/scripts/pr-unblock/dispatch-record.mjs", ".github/scripts/pr-unblock/dispatch-record.mjs"),
             (".github/scripts/maintenance-reconcile-lost-runs/infra-failure.mjs", ".github/scripts/maintenance-reconcile-lost-runs/infra-failure.mjs"),
-            (".github/workflows/pr-unblock-fix-ci.yml", ".github/workflows/pr-unblock-fix-ci.yml"),
-            (".github/scripts/work-resolve-issue/stop-routes.json", ".github/scripts/work-resolve-issue/stop-routes.json"),
-            (".github/scripts/work-resolve-issue/stop-routes.mjs", ".github/scripts/work-resolve-issue/stop-routes.mjs"),
+            (".github/workflows/factory-work.yml", ".github/workflows/factory-work.yml"),
         ]  # fmt: skip
         unreviewed = (
             _lane("claude-review"),
@@ -924,8 +902,8 @@ class MalformedInputTests(unittest.TestCase):
                 "high-path:.github/standards/trusted-actors/**",
             ),
             (
-                ".github/actions/resolve-config",
-                "high-path:.github/actions/resolve-config/**",
+                ".github/actions/request-lane-token",
+                "high-path:.github/actions/request-lane-token/**",
             ),
         ):
             with self.subTest(path):
@@ -1179,54 +1157,30 @@ class LanePathFloorTests(unittest.TestCase):
             ".gitmodules",
             ".github/CODEOWNERS",
             ".github/actions/check-trusted-trigger/action.yml",
-            ".github/actions/resolve-config/lane-rules.json",
-            ".github/actions/resolve-config/resolve.mjs",
             ".github/actions/check-kill-switch/action.yml",
             ".github/actions/request-lane-token/action.yml",
             ".github/actions/log-api-budget/rate-guard.mjs",
             ".github/actions/log-api-budget/rate-limits.json",
             ".github/scripts/pr-merge/merge-holds.mjs",
-            ".github/scripts/pr-merge/enable-auto-merge.mjs",
-            ".github/scripts/pr-merge/superseded.mjs",
-            ".github/scripts/pr-merge/clear-escalations.mjs",
-            ".github/scripts/pr-merge/gate-check.mjs",
-            ".github/scripts/pr-merge/who.mjs",
+            ".github/scripts/pr-merge/carry-run-cache.mjs",
+            ".github/scripts/pr-merge/head-ref-map.mjs",
+            ".github/scripts/pr-merge/lane-records.mjs",
+            ".github/scripts/pr-merge/rotation.mjs",
             "plugins/source-control/skills/babysit-prs/scripts/diff_risk.py",
             "plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence.py",
             "plugins/source-control/skills/babysit-prs/scripts/babysit_merge.py",
             ".github/workflows/pr-require-checks.yml",
-            ".github/workflows/pr-merge.yml",
+            ".github/workflows/factory-pr-pipeline.yml",
             "docs/conventions/pr-pipeline.yaml",
-            ".github/scripts/pr-unblock/address-feedback.mjs",
-            ".github/scripts/pr-unblock/escalation-routes.mjs",
-            ".github/scripts/pr-unblock/escalation-routes.json",
-            ".github/scripts/pr-unblock/gate-source.mjs",
-            ".github/scripts/pr-unblock/thread-scope.mjs",
             ".github/scripts/lib/retry-fetch.mjs",
-            ".github/scripts/work-resolve-issue/report-outcome.mjs",
-            ".github/scripts/work-resolve-issue/limits.mjs",
             ".github/scripts/lib/lane-hold-marker.mjs",
-            ".github/scripts/pr-unblock/report-escalation.sh",
-            ".github/scripts/pr-unblock/adjudicate-feedback.mjs",
-            ".github/scripts/pr-unblock/publish-feedback.mjs",
-            ".github/scripts/pr-unblock/request-budget.mjs",
             ".github/scripts/pr-unblock/dependency-classify.mjs",
-            ".github/scripts/apply-patch/apply-patch.mjs",
-            ".github/scripts/apply-patch/predicates.mjs",
-            ".github/scripts/apply-patch/protected-paths.mjs",
-            ".github/scripts/apply-patch/cdn-paths.mjs",
+            ".github/scripts/lib/github-git-api.mjs",
+            ".github/scripts/lib/cdn-paths.mjs",
             ".github/scripts/lib/run-main.mjs",
             ".github/scripts/lib/github-rest.mjs",
-            ".github/scripts/pr-unblock/fix-ci-context.mjs",
-            ".github/scripts/pr-unblock/feedback-dispatch.mjs",
-            ".github/scripts/pr-unblock/verify-notes.mjs",
-            ".github/scripts/pr-unblock/earlier-fail-notes.mjs",
-            ".github/scripts/pr-unblock/limit-stop.mjs",
-            ".github/scripts/pr-unblock/dispatch-record.mjs",
             ".github/scripts/maintenance-reconcile-lost-runs/infra-failure.mjs",
-            ".github/workflows/pr-unblock-fix-ci.yml",
-            ".github/scripts/work-resolve-issue/stop-routes.json",
-            ".github/scripts/work-resolve-issue/stop-routes.mjs",
+            ".github/workflows/factory-work.yml",
         ):
             with self.subTest(path):
                 unreviewed = (
@@ -2044,7 +1998,7 @@ class CredentialedWorkflowsAreGate(unittest.TestCase):
                 self.assertEqual(path in self.gate(), want)
                 result = score(_input(files=(_file(path),)))
                 self.assertEqual(f"high-path:{path}" in _codes(result), want)
-        for name in ("pr-require-checks", "intake-reenter", "pr-dispatch-feedback"):
+        for name in ("pr-require-checks", "factory-intake", "factory-pr-pipeline"):
             self.assertIn(f".github/workflows/{name}.yml", self.gate())
         self.assertLess(held_count, len(found))
 
@@ -2203,7 +2157,7 @@ class CredentialedWorkflowsAreGate(unittest.TestCase):
             )
 
     def test_dropping_a_review_workflow_from_the_class_fails_the_check(self):
-        for name in ("pr-review-hosted", "pr-review-security-hosted", "pr-review-main"):
+        for name in ("factory-pr-pipeline", "factory-work", "release-publish-plugins"):
             path = f".github/workflows/{name}.yml"
             with self.subTest(name):
                 self.assertIn(path, self.gate())
@@ -2253,18 +2207,6 @@ class CredentialedWorkflowsAreGate(unittest.TestCase):
                     [c for c in codes if c.startswith("high-path:")], codes
                 )
 
-    def test_the_main_run_reviews_own_scripts_hold(self):
-        for path in (
-            ".github/scripts/pr-review-main/write-verdict.mjs",
-            ".github/scripts/pr-review-main/prompt.md",
-        ):
-            with self.subTest(path):
-                result = score(_input(files=(_file(path),)))
-                self.assertIn(
-                    "high-path:.github/scripts/pr-review-main/**",
-                    [r.code for r in holding(result)],
-                )
-
 
 class ReviewClearedFloorTests(unittest.TestCase):
     """Owner decision Q26 option B: an `enforcement` floor path holds as
@@ -2279,7 +2221,11 @@ class ReviewClearedFloorTests(unittest.TestCase):
     def test_a_clean_bound_security_review_clears_each_enforcement_path(self):
         self.assertTrue(FLOOR.review)
         raised = [g for g in FLOOR.review if g in FLOOR.high]
-        self.assertEqual(raised, [B + "babysit_verify_evidence.py"])
+        self.assertTrue(
+            all(g.startswith(B + "babysit_verify_evidence") for g in raised)
+        )
+        self.assertIn(B + "babysit_verify_evidence.py", raised)
+        self.assertEqual(len(raised), 26)
         for glob in (g for g in FLOOR.review if g not in raised):
             with self.subTest(glob):
                 path = glob.replace("**", "x.md")
@@ -2322,7 +2268,7 @@ class ReviewClearedFloorTests(unittest.TestCase):
                 self.assertTrue(holds(result))
 
     def test_a_clean_code_review_alone_clears_nothing(self):
-        path = ".github/scripts/work-resolve-issue/report-outcome.mjs"
+        path = ".github/scripts/pr-unblock/dependency-classify.mjs"
         lanes = (_lane("claude-security-review", bound=False), _lane("claude-review"))
         result = score(_input(files=(_file(path),), lanes=lanes))
         self.assertIn(f"review-path:{path}", _codes(result))
@@ -2351,7 +2297,7 @@ class ReviewClearedFloorTests(unittest.TestCase):
         import babysit_review_evidence
 
         path = B + "babysit_verify_evidence.py"
-        caller = ".github/workflows/pr-review-security-hosted.yml"
+        caller = ".github/workflows/factory-pr-pipeline.yml"
         lanes = babysit_review_evidence.bind(
             "a" * 40,
             [],
@@ -2379,13 +2325,13 @@ class AuthorReviewedGatePathTests(unittest.TestCase):
     clears an `enforcement` path; a `trust` path, and a gate path not in
     `author_reviewed`, still hold for a person."""
 
-    GATE = ".github/scripts/pr-merge/who.mjs"
+    GATE = ".github/scripts/pr-merge/rotation.mjs"
     TRUST = ".github/actions/request-lane-token/action.yml"
     TOKEN_SCOPE = (
-        ".github/actions/resolve-config/resolve.mjs",
-        ".github/actions/resolve-config/effect-grants.json",
-        ".github/actions/resolve-config/lane-rules.json",
-        ".github/actions/resolve-config/activity-rules.json",
+        ".github/actions/request-lane-token/action.yml",
+        ".github/actions/request-lane-token/request-lane-token.mjs",
+        ".github/actions/request-lane-token/mint.mjs",
+        ".github/actions/request-lane-token/policy.json",
     )
     PIPELINE = "docs/conventions/pr-pipeline.yaml"
 
@@ -2413,7 +2359,7 @@ class AuthorReviewedGatePathTests(unittest.TestCase):
             )
         )
         self.assertEqual(
-            _codes(result), ("high-path:.github/actions/resolve-config/**",)
+            _codes(result), ("high-path:.github/actions/request-lane-token/**",)
         )
         self.assertEqual(result.reasons[0].detail, ", ".join(self.TOKEN_SCOPE))
         self.assertTrue(holds(result))
@@ -2439,10 +2385,7 @@ class AuthorReviewedGatePathTests(unittest.TestCase):
 
     def test_the_hold_applying_scripts_hold_for_a_person_after_a_clean_review(self):
         for name in (
-            "enable-auto-merge",
-            "superseded",
-            "clear-escalations",
-            "gate-check",
+            "merge-holds",
             "head-ref-map",
         ):
             path = f".github/scripts/pr-merge/{name}.mjs"
@@ -2498,9 +2441,8 @@ class AuthorReviewedGatePathTests(unittest.TestCase):
 
     def test_the_reviews_own_surface_never_takes_the_lift(self):
         paths = (
-            ".github/workflows/pr-review-main.yml",
-            ".github/workflows/pr-merge.yml",
-            ".github/scripts/pr-review-main/write-verdict.mjs",
+            ".github/workflows/factory-pr-pipeline.yml",
+            ".github/workflows/pr-require-checks.yml",
             "CLAUDE.md",
             ".claude/settings.json",
             ".claude/hooks/block-push.sh",
@@ -2598,8 +2540,8 @@ class PathHoldsSwitchTests(unittest.TestCase):
     path holds nothing for its path alone; on, the floor holds as before;
     a cost path and an unsafe path hold either way."""
 
-    GATE = ".github/scripts/pr-merge/clear-escalations.mjs"
-    WORKFLOW = ".github/workflows/pr-merge.yml"
+    GATE = ".github/scripts/pr-merge/carry-run-cache.mjs"
+    WORKFLOW = ".github/workflows/factory-pr-pipeline.yml"
     UNREVIEWED = (_lane("claude-review"), _lane("claude-security-review", bound=False))
 
     def _paths(self, result):

@@ -20,7 +20,7 @@ of pinned, publicly available packages is preferred over committing a vendored b
   adopting another ecosystem applies the same four rules with that ecosystem's frozen-install
   command.
 - **Out of scope:** first-party code shared between plugins, which
-  [ADR 0019](../../adr/0019-share-code-across-plugins-by-vendoring-with-a-sync-gate.md) vendors with
+  [ADR 0148](../../adr/0148-adopt-composable-ci-workflows-factory-architecture.md) Decision 6 (formerly ADR 0019) vendors with
   a sync gate; CI and lint toolchains, which `.github/workflows/` installs; packages a plugin only
   builds or tests with.
 

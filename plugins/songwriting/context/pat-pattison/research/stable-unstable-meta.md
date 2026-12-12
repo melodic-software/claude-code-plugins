@@ -3,7 +3,7 @@
 Pat Pattison, primary source *Writing Better Lyrics* (2009), Chapter 18
 "Prosody: Structure as Film Score" and Chapter 21 "The Great Balancing Act",
 with supporting material from *Essential Guide to Lyric Form and Structure*
-(1991), Chapters 1-3, and *Songwriting Without Boundaries* (2011),
+(1991), Chapters 1-3 and 5, and *Songwriting Without Boundaries* (2011),
 Challenge 4. Stable/unstable is Pat's own umbrella term: it is not a rhyme
 tool he extended, it is the lens he applies to every element of a section.
 
@@ -71,7 +71,7 @@ rhyme scheme / rhyme type."
 | **Length of lines** | "Two lines of equal length, because they're balanced, tell you to stop." | "Lines of unequal length, because they do not reach a point of balance, tell you to keep moving" |
 | **Rhythm of lines** | Regular: moves along in even groups of two (da DUM) | Variations that throw the pattern off kilter |
 | **Rhyme scheme** | Rhyme close together: "This sounds finished. It stops us. It feels resolved, stable." | Rhyme delayed or absent: "Now we feel the push forward"; no rhyme leaves "our ear ... a little lost" |
-| **Rhyme type** | Perfect rhyme: full resolution | Family, additive, subtractive, assonance, consonance: leaves things hanging |
+| **Rhyme type** | Perfect rhyme: full resolution; family, additive and subtractive come close | Assonance, consonance: leave things hanging ([stability scale](rhyme-types.md#stability-scale)) |
 
 <!-- spellchecker:on -->
 
@@ -85,7 +85,7 @@ Lyric stability is not one thing. It is the sum of several smaller choices.
 
 | Lever | Stable | Unstable |
 |---|---|---|
-| Rhyme type | Perfect rhyme | Family, additive, subtractive, assonance, consonance |
+| Rhyme type | Perfect, then family, additive, subtractive | Assonance, consonance |
 | Rhyme scheme | Couplets (aabb): closes each pair | Alternating (abab), enclosed (abba), abbb, no rhyme |
 | Closure | Expected closure | Deceptive closure, unexpected closure |
 | Number of phrases | Even | Odd |
@@ -301,8 +301,8 @@ non-book caveat. -->
 
 ## Provenance of this file
 
-Pat's printed text is quoted and cited. Two things here are **not** his and are
-marked inline: the **tone-of-voice axis** (non-book, attributed to Berklee
+Pat's printed text is quoted and cited. Two things here are **not** his: the
+**tone-of-voice axis** (marked inline; non-book, attributed to Berklee
 Online in `prosody.md`; 0 corpus hits), and the **worked diagnostic**, which is
 this file's own applied example rather than a case Pat prints.
 

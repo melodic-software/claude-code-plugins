@@ -2,7 +2,7 @@ import type { EngineInterface, On, PluginOptions } from 'claude-code'
 
 import { refreshModEnablement, type ModEnablement } from '../mod-hook-enabled'
 
-import { CARD_ROW, forgetDraft, openCard, readCard, refreshCard, settingsCard, shownIn } from './card.tsx'
+import { CARD_ROW, forgetDraft, openCard, readCard, refreshCard, settingsCard, shownIn } from './card.js'
 import { BUILD } from './core/build.js'
 import { handleClick } from './core/clicks.js'
 import { minuteOfHalfDay, readNow, startMinuteChain } from './core/clock.js'
@@ -15,7 +15,7 @@ import { failed, flush, note } from './core/telemetry.js'
 import { ask, sendMinute, want } from './core/values.js'
 import { PIECES, addHooks, startPieces, tickPieces } from './pieces/index.js'
 
-export { CHANGE_MS } from './card.tsx'
+export { CHANGE_MS } from './card.js'
 export { aspectFrom, hitAt, hitsAt, switchesAt, toViewBox } from './core/clicks.js'
 export { TITLE_CAPS, withTitle } from './core/commands.js'
 

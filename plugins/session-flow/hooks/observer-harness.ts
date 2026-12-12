@@ -1,4 +1,4 @@
-import { type Finding, type Fix, keyOf } from './observer-live.ts'
+import { type Finding, type Fix, keyOf } from './observer-live.js'
 
 export type HarnessOptions = {
   harnessCheck: boolean
@@ -19,6 +19,7 @@ export type HarnessCheck = 'hook-latency' | 'cache-miss' | 'slow-tool' | 'loop' 
 
 type Usage = { cache_read_input_tokens?: number; cache_creation_input_tokens?: number; ephemeral_1h_input_tokens?: number; model?: string }
 export type RateLimit = { kind: string; percentUsed: number; resetsAt?: string }
+export type ContextZone = { zone: string; rank: number; used_percentage: number | null; basis_source?: string }
 
 export type HarnessState = {
   hooks: readonly string[]
@@ -68,7 +69,7 @@ export type HarnessEvent =
   | { kind: 'compacted' }
   | { kind: 'account'; id?: string }
   | { kind: 'tool-ran'; key: string; ms: number; error?: string }
-  | { kind: 'measured'; tokens?: number; percent?: number; rateLimits: readonly RateLimit[] }
+  | { kind: 'measured'; tokens?: number; context?: ContextZone; rateLimits: readonly RateLimit[] }
 
 export type HarnessFinding = { check: HarnessCheck; finding: Finding }
 export type HarnessResult = { state: HarnessState; findings: HarnessFinding[]; rows: object[] }
@@ -165,22 +166,28 @@ const measured = (s: HarnessState, e: Extract<HarnessEvent, { kind: 'measured' }
   let state = r.state
   const findings = [...r.findings]
   const rows = [...r.rows]
-  if (e.percent !== undefined) {
-    const zone = o.contextPercents.filter(t => e.percent! >= t).length
-    if (zone > s.zone) {
-      const at = o.contextPercents[zone - 1]
+  const c = e.context
+  const zoneMode = o.contextPercents.length === 0
+  const pct = c?.used_percentage ?? undefined
+  const level = c === undefined ? undefined : zoneMode ? c.rank : pct === undefined ? undefined : o.contextPercents.filter(t => pct >= t).length
+  if (c !== undefined && level !== undefined) {
+    if (level > s.zone) {
+      const of = c.basis_source === 'auto_compact' ? 'the auto-compact window' : 'the full window'
+      const at = pct === undefined ? `an unknown share of ${of}` : `${pct}% of ${of}`
       findings.push(
         finding(
           'context',
-          `Context use crossed ${at}%: it is at ${e.percent}% of the window.`,
-          `observer_context_percents: report each crossing of ${o.contextPercents.join(', ')}%`,
-          `${e.tokens ?? 'unknown'} tokens, ${e.percent}% of the window`,
+          zoneMode ? `Context reached the ${c.zone} zone: ${at}.` : `Context use crossed ${o.contextPercents[level - 1]}%: it is at ${at}.`,
+          zoneMode
+            ? 'observer_context_percents empty: report each rise of the zone context-usage publishes'
+            : `observer_context_percents: report each crossing of ${o.contextPercents.join(', ')}%`,
+          `${e.tokens ?? 'unknown'} tokens, ${at}${zoneMode ? `, ${c.zone} zone` : ''}`,
           here('record every decision and pending question in a durable file, then compact, clear or hand off (/session-flow:workflow decides)'),
         ),
       )
-      rows.push({ harness: 'context', subject: findings.at(-1)!.finding.evidence, zone })
+      rows.push({ harness: 'context', subject: findings.at(-1)!.finding.evidence, zone: level })
     }
-    state = { ...state, zone }
+    state = { ...state, zone: level }
   }
   const rates = { ...state.rates }
   for (const w of e.rateLimits) {
@@ -193,7 +200,7 @@ const measured = (s: HarnessState, e: Extract<HarnessEvent, { kind: 'measured' }
         `The ${w.kind} rate-limit window is ${w.percentUsed}% used.`,
         `observer_rate_limit_percent: report a window at or past ${o.rateLimitPercent}%`,
         `${w.kind}: ${w.percentUsed}% used${w.resetsAt ? `, resets ${w.resetsAt}` : ''}`,
-        here('plan the remaining work around the reset: finish or save state before the limit stops the session'),
+        here('no action needed now: keep working; if the limit is reached, requests fail until the reset shown, and the person decides whether to wait'),
       ),
     )
     rows.push({ harness: 'rate-limit', subject: findings.at(-1)!.finding.evidence, window: w.kind, resetsAt: mark })

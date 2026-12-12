@@ -11,7 +11,7 @@ import { WEATHERS } from './core/settings.js'
 import { hallLightOn } from './pieces/hallway.js'
 import { bedName } from './pieces/sound.js'
 import { chosenName, namesOf, type Kind } from './pieces/sound-bank.js'
-import { DEFAULT_STATE } from './scene/lib.ts'
+import { DEFAULT_STATE } from './scene/lib.js'
 
 /** The settings card's rows are named this, then a count: a new row for each `/bedroom`, so the card stands at the transcript's end. */
 export const CARD_ROW = 'bedroom-card'

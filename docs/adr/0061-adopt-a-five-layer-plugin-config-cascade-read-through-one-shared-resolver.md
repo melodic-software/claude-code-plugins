@@ -67,7 +67,7 @@ scripts in a file written with the Write tool, never through a shell command lin
 
 **One shared resolver.** `lib/config-cascade.mjs` with a canonical `lib/yaml-subset.mjs`, both
 vendored into consuming plugins as generated copies under
-[ADR 0019](0019-share-code-across-plugins-by-vendoring-with-a-sync-gate.md). `resolve()` takes the
+ADR 0019. `resolve()` takes the
 already-resolved convention home as input and spawns nothing: generated copies sit at different
 relative paths in each plugin, so the caller resolves `<home>` through its own copy of
 `lib/resolve-convention-home.sh`. The lib holds no plugin key names; callers pass their schema,

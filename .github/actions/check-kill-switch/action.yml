@@ -2,8 +2,8 @@ name: Check Kill Switch
 description: >
   Gate a CI lane on the org and repository kill switches, and, on a gate
   that starts new work (budget "true"), the GITHUB_TOKEN budget. Each switch
-  proceeds only on exactly `false`; unset, empty and every other value stop.
-  With budget "true" and both switches off, one GET /rate_limit stops the
+  proceeds only on exactly `true`; unset, empty and every other value stop.
+  With budget "true" and both switches on, one GET /rate_limit stops the
   lane while the core pool's remaining is under rate-limits.json's
   github-token start-gate share of its limit, or when the read is refused
   (403, 429, retry-after, remaining 0); any other failed read proceeds. With
@@ -27,14 +27,14 @@ description: >
 inputs:
   value:
     description: >
-      The org kill-switch value, normally `vars.CLAUDE_LANES_DISABLED`. Only
-      the exact string `false` lets the lane proceed.
+      The org kill-switch value, normally `vars.FACTORY_LANES_ENABLED`. Only
+      the exact string `true` lets the lane proceed.
     required: false
     default: ""
   repo-value:
     description: >
       The repository kill-switch value, normally
-      `vars.CLAUDE_LANES_REPO_DISABLED`. Only the exact string `false` lets
+      `vars.FACTORY_LANES_REPO_ENABLED`. Only the exact string `true` lets
       the lane proceed.
     required: false
     default: ""
@@ -81,9 +81,9 @@ inputs:
     default: ""
   resolved-config:
     description: >
-      With defer "true", a JSON file holding `limits.api` (resolve-config's
-      output shape), whose github-token defer-project and defer-run-minutes
-      override rate-limits.json's. Empty or unreadable: rate-limits.json's.
+      With defer "true", a JSON file holding `limits.api`, whose github-token
+      defer-project and defer-run-minutes override rate-limits.json's. Empty or
+      unreadable: rate-limits.json's.
     required: false
     default: ""
   wait-seconds:
@@ -114,18 +114,17 @@ inputs:
   lane:
     description: >
       The lane id. Set, the gate also reads the lane's lanes.<id> block in
-      pr-pipeline.yaml through resolve-config (whose packages the job
-      installs first) and stops with cause lane-off (enabled false, or a
-      block it cannot read), at-cap (max-open reached) or not-due (inside
+      .github/lane-config.json and stops with cause lane-off (enabled false, or
+      a block it cannot read), at-cap (max-open reached) or not-due (inside
       every-days of the last done-job success). Empty reads no block.
     required: false
     default: ""
   base-path:
-    description: With lane, the checkout holding pr-pipeline.yaml and resolve-config.
+    description: With lane, the checkout holding .github/lane-config.json.
     required: false
     default: .base
   standards-path:
-    description: With lane, the standards checkout resolve-config reads the vocabulary from.
+    description: Deprecated unused input kept for caller compatibility.
     required: false
     default: ""
   force:

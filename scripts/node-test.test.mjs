@@ -1,7 +1,7 @@
 // test-scope: .github/*/package.json scripts/*/package.json
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, test } from "node:test";
@@ -10,7 +10,6 @@ import { tempDir } from "../lib/test-tmp.mjs";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const WRAPPER = path.join(REPO, "scripts/node-test.mjs");
-const BROKER_DEPLOYED = ".github/actions/resolve-config/package.json";
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
 
@@ -71,15 +70,15 @@ test("t", async () => {
 
 test("every package.json test script under .github/ and scripts/ runs through node-test.mjs", () => {
   const files = execFileSync("git", ["ls-files", "--", ".github/**/package.json", "scripts/**/package.json"],
-    { cwd: REPO, encoding: "utf8" }).split("\n").filter(Boolean);
+    { cwd: REPO, encoding: "utf8" }).split("\n").filter((file) => file && existsSync(path.join(REPO, file)));
   const wrong = [];
   for (const file of files) {
     const script = JSON.parse(readFileSync(path.join(REPO, file), "utf8")).scripts?.test;
-    if (script === undefined || file === BROKER_DEPLOYED) continue;
+    if (script === undefined) continue;
     const m = /^node (\S+)$/.exec(script);
     const wrapped = m !== null && path.resolve(REPO, path.dirname(file), m[1]) === WRAPPER;
     if (!wrapped) wrong.push(`${file}: ${JSON.stringify(script)}`);
   }
-  assert.ok(files.length > 40, `found only ${files.length} package.json files`);
+  assert.ok(files.length >= 25, `found only ${files.length} package.json files`);
   assert.deepEqual(wrong, [], `point these at ${path.relative(REPO, WRAPPER)} (node <relative path>)`);
 });

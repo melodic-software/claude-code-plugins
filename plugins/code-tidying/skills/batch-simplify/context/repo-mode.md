@@ -112,7 +112,7 @@ Read the consumer's own value rather than assuming the default.
 
 Three things make the real slot count higher than the simplifier count:
 
-- Refutation verifiers occupy slots, and one runs per group.
+- At `standard` and `strict`, refutation verifiers occupy slots, one per group.
 - The grouping refinement agent occupies a slot.
 - A resumed subagent occupies a slot too, so count resumes rather than assume the cap covers
   them. Pointer for how a resume interacts with the limit:
@@ -328,10 +328,10 @@ follow-ups.
 **One commit per group, minimum.** The PR diff is repo-wide and past any workable review budget;
 the commit history is what keeps the run auditable. Each group's commit message names the group and
 what changed, so a reviewer, a bisect, or a revert can work at group granularity even though the PR
-cannot be read end to end. This is also why the refutation verifier is mandatory here at `standard` and `strict`, and why a
-`light` or `off` level is the repository's explicit choice to drop it: with no
-human reading the whole diff, the per-group verifiers, the per-wave verification, and the union
-pass are the review.
+cannot be read end to end. This is also why the refutation verifier is mandatory here at `standard`
+and `strict` (`light`, the default, and `off` skip it, as SKILL.md Phase 6 says): with no human
+reading the whole diff, the per-group verifiers, the per-wave verification, and the union pass are
+the review.
 
 **Keep the branch current, because a repo-wide PR overlaps every path.** Any change landing on the
 base branch while the run is open puts the PR behind on overlapping paths, and stale-base and

@@ -1,3 +1,4 @@
+// test-scope: .github/workflows/post-merge-file-demotion-issues.yml .github/scripts/post-merge-demotion-alert/close-cleared-records.sh .github/scripts/post-merge-demotion-alert/file-demotion-issue.sh .github/scripts/post-merge-demotion-alert/handoff.bash
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -11,6 +12,7 @@ const HANDOFF = fileURLToPath(new URL("./handoff.bash", import.meta.url));
 const SOURCES = {
   "handoff.bash": readFileSync(HANDOFF, "utf8"),
   "file-demotion-issue.sh": readFileSync(new URL("./file-demotion-issue.sh", import.meta.url), "utf8"),
+  "close-cleared-records.sh": readFileSync(new URL("./close-cleared-records.sh", import.meta.url), "utf8"),
   "post-merge-file-demotion-issues.yml": readFileSync(new URL("../../workflows/post-merge-file-demotion-issues.yml", import.meta.url), "utf8"),
 };
 const LINES = [...VECTORS.markers.map((v) => v.line), ...VECTORS.not_markers.map((v) => v.line)];
@@ -59,13 +61,17 @@ test("the workflow's record prefixes, kind alternations and signal alternations 
 });
 
 test("each bash record regex matches a vector line exactly when it is a record of a signal the regex names", () => {
-  const regexes = Object.entries(SOURCES).flatMap(([file, text]) => [...text.matchAll(/=~ (\^\\<!--\\ [^\n]*?signal=\([^\n]*?\$) \]\]/g)].map((m) => ({ file, re: m[1] })));
-  assert.deepEqual(new Set(regexes.map((r) => r.file)), new Set(["handoff.bash", "post-merge-file-demotion-issues.yml"]));
-  for (const { file, re } of regexes) {
+  const regexes = Object.entries(SOURCES).flatMap(([file, text]) => [
+    ...[...text.matchAll(/=~ (\^\\<!--\\ [^\n]*?signal=\([^\n]*?\$) \]\]/g)].map((m) => ({ file, re: m[1], quoted: false })),
+    ...[...text.matchAll(/marker_re='(\^<!-- [^\n]*?signal=\([^\n]*?\$)'/g)].map((m) => ({ file, re: m[1], quoted: true })),
+  ]);
+  assert.deepEqual(new Set(regexes.map((r) => r.file)), new Set(["handoff.bash", "close-cleared-records.sh"]));
+  for (const { file, re, quoted } of regexes) {
     const named = /signal=\(([^)]*)\)/.exec(re)[1].split("|");
     for (const line of LINES) {
       const record = parseRecordMarker(line);
-      const run = spawnSync("bash", ["-c", `[[ $1 =~ ${re} ]]`, "_", line]);
+      const expr = quoted ? "re=$2; [[ $1 =~ $re ]]" : `[[ $1 =~ ${re} ]]`;
+      const run = spawnSync("bash", ["-c", expr, "_", line, ...(quoted ? [re] : [])]);
       assert.equal(run.status === 0, record !== null && named.includes(record.signal), `${file}: ${JSON.stringify(line)}`);
     }
   }

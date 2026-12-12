@@ -100,7 +100,7 @@ MAIN_PATHS = (
     ".github/standards/trusted-actors/trusted-actors.json",
     *tracker_binding.PATHS,
     ".github/workflows/pr-merge.yml",
-    ".github/actions/resolve-config",
+    ".github/scripts/lib/admission-rules.json",
     "plugins/source-control/scripts",
     "plugins/source-control/skills/babysit-prs/scripts",
     "plugins/source-control/skills/babysit-loop/scripts",

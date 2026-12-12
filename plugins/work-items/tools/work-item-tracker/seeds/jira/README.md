@@ -23,7 +23,7 @@ SW2-12345   ⇄   jira:<site>/SW2#12345
 Given a native key `PROJECTKEY-NUMBER` and the bound `config.jira.site`, the qualified ID is
 `jira:<site>/<PROJECTKEY>#<NUMBER>`; `get-item` reconstructs the native key from the ID's
 `repo` (project key) and `number` segments. A commit/branch reference like `SW2-12345` therefore
-resolves to a seam item with no plugin-source edit, which is the read/resolve path issue #379 scopes to.
+resolves to a seam item with no plugin-source edit.
 `change-link` (CONTRACT.md "Change links") supplies the branch/PR linkage: a `SW2-12345` branch
 resolves through `--branch`, and the link line is the key, since Jira closes nothing on merge.
 

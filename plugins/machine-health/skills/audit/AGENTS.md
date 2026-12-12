@@ -1,27 +1,7 @@
 # machine-health audit skill: contributor conventions
 
-Maintainer conventions for this skill live in [`README.md`](README.md); the sections below say
-when to read each one.
+Read [`README.md`](README.md) before editing this skill:
 
-## Layout: semantics vs implementation
-
-Before adding or moving anything under `reference/` or `scripts/`, read
-[README.md, "Separation of semantics from implementation"](README.md#separation-of-semantics-from-implementation):
-OS-agnostic content belongs in `reference/shared/`, per-OS detection in `reference/<os>/`,
-and adding a new OS must be "populate two folders", never a refactor of the skill.
-
-## Check scripts run two ways
-
-Before writing or editing a check script, read
-[README.md, "Dual-invocation scripts"](README.md#dual-invocation-scripts): every check emits a
-single JSON object on stdout for Claude (schema in `reference/shared/output-schema.md`) and
-takes `-Human` for readable output, using `Write-Host` in that mode so structured emitters keep
-working over pipelines.
-
-## Checks are stateless; the orchestrator owns state
-
-Before touching a check's inputs or anything involving `state/history.jsonl`, read
-[README.md, "Stateless checks, stateful orchestrator"](README.md#stateless-checks-stateful-orchestrator):
-checks take a current reading and return it, never reading `history.jsonl`; the
-orchestrator (`Invoke-MachineHealthCheck.ps1`) passes them no history and owns all
-trend, severity, timeout, remediation, and reporting logic.
+- Layout under `reference/` or `scripts/`: [Separation of semantics from implementation](README.md#separation-of-semantics-from-implementation)
+- Check scripts (JSON stdout + `-Human` `Write-Host`): [Dual-invocation scripts](README.md#dual-invocation-scripts)
+- Stateless checks vs `Invoke-MachineHealthCheck.ps1` owning `state/history.jsonl`: [Stateless checks, stateful orchestrator](README.md#stateless-checks-stateful-orchestrator)

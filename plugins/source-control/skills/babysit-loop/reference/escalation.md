@@ -14,7 +14,7 @@ repository's own checkout is required, not preferred, whenever that repository's
 one that must hear.** Launch a background lane from inside an isolated linked worktree to keep
 the record; the convention's
 [Background-job launch mode](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/contracts/loop-lane/README.md)
-paragraph owns why. Telemetry is the report surface, never the escalation channel.
+(`escalation-record-write-launch-mode.md`) owns why. Telemetry is the report surface, never the escalation channel.
 
 A `claude --bg` probe from such a worktree wrote the record there; the work-loop skill's
 "Background-job launch mode" verification record carries the probe.
@@ -32,7 +32,7 @@ invocation's own argument line typed both the literal `autopilot` tier argument 
 **machine-escalated** `needs-human` item, an open machine-authored finding, or a
 contradictory/unresolved **bot** review thread draws one fresh, context-independent
 **frontier-tier** subagent dispatch, run under the PR's worker lease, before it escalates. A floored dimension
-**withholds that dispatch outright** (the flooring rule in SKILL.md "Autonomy dimensions, tiers, and knobs"); the PR escalates override-constrained.
+**withholds that dispatch outright** (the flooring rule in [cycle-shape.md](cycle-shape.md) step 4); the PR escalates override-constrained.
 **Four blocker classes it never touches**: operator-*parked* items, human blocking feedback (both
 already withheld at step 3), merge conflicts (the dedicated merge-only conflict worker), and C5
 PRs (excluded at the rung partition). An unresolved *or uncertain* blocker escalates exactly as it

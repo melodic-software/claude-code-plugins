@@ -4,7 +4,8 @@ The single home for the `improvement` plugin's config-key contract. The surface 
 the four layers of the marketplace's
 [config-cascade contract](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/config-cascade/README.md#the-layers).
 It is read by `/improvement:find` for Tier 2 evidence-source resolution, the hotspot recipe's
-churn window and exclusion patterns, the Stage 2 skill-dispatch cap, and the unattended run controls, and verified/written by
+churn window and exclusion patterns, the Stage 2 skill-dispatch cap, and the unattended run controls, by
+`/improvement:improve` for `publish_posture`, and verified/written by
 `/improvement:setup`. All layers are optional: **zero config is a fully working state**. Tier 0
 repo-native evidence needs nothing declared, and an absent Tier 2 declaration is a recorded
 evidence gap in the finder's report, never an error.
@@ -49,13 +50,30 @@ are not read. The repository-scope retirement records in [`retirements.yaml`](..
 (`improvement-r001` and `improvement-r002`) are demoted to `report-only`: `/improvement:setup check`
 runs `lib/check-retirements.sh` with `--root <root>` and reports any leftover as INFO history only.
 
+## Filing posture
+
+`filing_posture` is team policy for unattended tracker writes, and it lives in the work-items
+plugin's team file, `docs/conventions/work-items.yaml` (schema
+`plugins/work-items/schemas/work-items.schema.json`), not in an improvement layer. It gates
+unattended `/improvement:find` filing and unattended `/improvement:improve` overflow filing.
+`manual-only`, the default, means the run files nothing: it lists what it would have filed in
+its report and prints `filing skipped: filing_posture is manual-only (<layer>); report-only`.
+`allowed` permits the filing the skill describes. Resolve it highest first:
+
+1. `filing_posture` in `docs/conventions/work-items.yaml`: layer `work-items`.
+2. The default, `manual-only`: layer `default`.
+
+A value other than `manual-only` or `allowed` is named (file, key, value) and that layer is
+skipped. A `filing_posture` in an improvement layer is ignored, and `/improvement:setup check`
+warns about it. Interactive filing the user picks is not gated by it.
+
 ## Merge semantics
 
 Declared here per the cascade convention: **per-key override, with two declared list
 refinements and one ceiling.**
 
-- **Scalar keys** (`churn_window`, `churn_exclude_defaults`, and every `find_*` key except
-  `find_open_item_cap`): a later layer replaces the value key by key; a key absent from a later
+- **Scalar keys** (`churn_window`, `churn_exclude_defaults`, `publish_posture`, and every
+  `find_*` key except `find_open_item_cap`): a later layer replaces the value key by key; a key absent from a later
   layer keeps the earlier layer's value.
 - **`find_open_item_cap`** is a ceiling personal settings can only lower. The team layer's value,
   else the bundled default, sets it. The `userConfig` and personal layers each apply only
@@ -90,6 +108,7 @@ find_scope: repo
 find_suppress_dismissed: true
 find_dismissal_breaker_percent: 15
 find_stage2_lane_cap: 3
+publish_posture: pr
 evidence_sources:
   app-telemetry:
     mcp_server: my-observability-mcp
@@ -113,6 +132,7 @@ evidence_sources:
 | `find_suppress_dismissed` | boolean (`true` \| `false`) | `true` | Whether an unattended run suppresses candidates an operator dismissed before. |
 | `find_dismissal_breaker_percent` | integer (`5` to `100`) | `15` | Per-signal dismissal-rate percentage threshold (minimum 10 decisions) above which unattended `/improvement:find` demotes that `(producer, dimension)` signal from filing to report-only with a `breaker:` notice. |
 | `find_stage2_lane_cap` | integer (`1` to `10`) | `3` | Maximum total number of Stage 2 owning-skill subagent dispatches per `/improvement:find` run (applies to both interactive and unattended runs), unless `--deep` or `--dimension` overrides. A value outside `1` to `10` or not an integer is malformed: that layer's value is ignored and reported. |
+| `publish_posture` | `pr` \| `local` | `pr` | How `/improvement:improve` publishes its fix, in every mode. `pr`: it creates `<type>/improve-<slug>` when needed, pushes it and opens a PR. `local`: it commits on a new local branch and reports the branch and commit, and never pushes or opens a PR; on the default branch, an interactive run asks for a branch or worktree instead of creating one. Any other value is malformed: that layer's value is ignored and reported. |
 | `evidence_sources` | mapping of named source declarations | `{}` | Tier 2 application-telemetry declarations, one entry per source (sub-keys below). Empty or absent means Tier 2 is an evidence gap. |
 
 `find_stage2_lane_cap` applies to both interactive and unattended runs (overridden per run by

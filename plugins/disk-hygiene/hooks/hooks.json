@@ -168,7 +168,7 @@
     ],
     "UserPromptExpansion": [
       {
-        "matcher": "disk-hygiene:clean$",
+        "matcher": "^/?disk-hygiene:clean$",
         "hooks": [
           {
             "type": "command",

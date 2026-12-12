@@ -634,7 +634,7 @@ Routes to: [song forms examples](song-forms-examples.md),
 
 ### Ex 35: Write a bridge for "SOUTHERN COMFORT"
 
-**EXERCISE 35: WRITE A BRIDGE OF YOUR OWN FOR "SOUTHERN COMFORT."**
+#### EXERCISE 35: WRITE A BRIDGE OF YOUR OWN FOR "SOUTHERN COMFORT."
 
 That one sentence is the whole exercise. Pat supplies no slots. He has
 already shown his own bridge for the song a few paragraphs earlier

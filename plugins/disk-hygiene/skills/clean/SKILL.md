@@ -180,6 +180,7 @@ creates the parent of `--output`). Snapshots, plans, and reports stay there, nev
   [--root-children [--root-child <name>]...]
 ```
 
+Size a tree with this scan, not a hand-written `du`, `ls -R`, `find` or `robocopy` walk. On Windows, for a tree the engine refuses for a reason other than its size or a protection, bound any walk per [bounded-walks.md](reference/bounded-walks.md). A confirmation-required status, an OS-managed root, and a symlink or reparse point keep their stop, ask or `--root-children` flow, and are never walked by hand.
 For exact per-child byte totals without a per-entry inventory or the entry cap, add `--sizes-only` (a known-large target still needs `--confirmed-large-scan` or `--max-depth`; [snapshot fields, entry-cap next steps](reference/scan-flags.md#--sizes-only)).
 Pasteable fan-out worker instructions: [fan-out-worker-brief.md](reference/fan-out-worker-brief.md). To leave paths that open issues, PRs or handoffs reference unticked, collect them first and pass `--in-flight-refs` ([how](reference/scan-flags.md#--in-flight-refs)).
 

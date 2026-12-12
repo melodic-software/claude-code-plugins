@@ -2,7 +2,7 @@
 
 Scaffolding placeholder. Eventually contains:
 
-```
+```text
 scripts/linux/
 ├── Invoke-MachineHealthCheck.ps1   # orchestrator (PowerShell 7 on Linux; bash acceptable for checks)
 ├── checks/Test-*.ps1        # one per catalog entry with os: ["linux"]

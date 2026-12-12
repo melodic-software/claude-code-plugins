@@ -194,7 +194,7 @@ export function runFetchBoardsCacheFixture(t) {
   }
 }
 
-export function runFetchBoardsOnce(t, rows, pages, { settings } = {}) {
+export function runFetchBoardsOnce(t, rows, pages, { settings, models, taskType } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'fetch-boards-test-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const fixtureDir = join(dir, 'fixtures')
@@ -217,6 +217,12 @@ export function runFetchBoardsOnce(t, rows, pages, { settings } = {}) {
     writeFileSync(setPath, JSON.stringify(settings))
     args.push('--settings', toPosix(setPath))
   }
+  if (models) {
+    const modelsPath = join(dir, 'models.json')
+    writeFileSync(modelsPath, JSON.stringify(models))
+    args.push('--models', toPosix(modelsPath))
+  }
+  if (taskType) args.push('--task-type', taskType)
   const res = spawnSync(
     'bash',
     args,

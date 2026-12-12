@@ -6,7 +6,7 @@ Asked "what about mods?", do this in order:
 
 1. Read [ADR 0052](../../adr/0052-adopt-claude-code-mods.md). It holds the verdict (Adopt), the
    rule for choosing a mod, the packaging decisions, the replaced criterion 5, and the recheck
-   triggers. [ADR 0035](../../adr/0035-defer-claude-code-mods-with-five-go-criteria.md), which it
+   triggers. ADR 0035 (retired), which it
    supersedes, holds the 2026-09-19 Defer and the five go criteria.
 2. Run [go-no-go.md](go-no-go.md). Criteria 1 to 3 and the replaced criterion 5 are the quick check
    for a Claude Code pin bump; the full run is on demand.

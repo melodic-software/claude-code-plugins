@@ -92,11 +92,9 @@ when 2-4 named options exist (e.g. "which `flush()`? There are 3 in the repo: â€
 | Fix location | (do not ask. Derive from the survey; if unknown, use the placeholder) |
 | Title | (do not ask. Derive from symptom + symbol) |
 
-The most important part is documenting the issue clearly so that the agent knows what to fix and
-how. Using screenshots with arrows pointing out the issue is a great way to do this. When the
-defect is visual and none came with the description, ask the reporter for one. A pasted
-screenshot or image path backs Expected vs actual like the reporter's own words; name it under
-Notes so it is attached when filed. Ask for a screenshot or a few still frames, not a video
+When the defect is visual and no screenshot came with the description, ask the reporter for one.
+A pasted screenshot or image path backs Expected vs actual like the reporter's own words; name it
+under Notes so it is attached when filed. Ask for a screenshot or a few still frames, not a video
 (which file types Read handles:
 [tools reference: Read tool behavior](https://code.claude.com/docs/en/tools-reference#read-tool-behavior)). A repo that wants a screenshot on every rendered-output report says so in its consumer
 gotchas.

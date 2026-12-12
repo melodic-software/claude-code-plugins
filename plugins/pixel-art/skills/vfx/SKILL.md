@@ -58,8 +58,8 @@ Keep the spec and the generator beside the output.
 
 Read `preview.png` and judge motion from the sheet, which shows every frame at once, not from the GIF.
 Check the timing table: the silhouette grows or breaks on purpose, the impact frame is held, and
-colors stay on the locked palette. Fix the generator, re-render, re-read. Stop when it reads at 1x
-or after the user's direction says so; typically 2 to 4 rounds. Name the remaining weaknesses honestly.
+colors stay on the locked palette. Fix the generator, re-render, re-read. Mark the done criteria and stop as
+[`brief.md`](${CLAUDE_PLUGIN_ROOT}/reference/brief.md#review) says. Name the remaining weaknesses honestly.
 
 ## 6. Deliver
 

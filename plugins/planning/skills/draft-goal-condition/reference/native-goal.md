@@ -8,7 +8,8 @@ them live on every run.
 | Claim | Basis | As of | Recheck when |
 |---|---|---|---|
 | `goal` is a built-in command described as "Set a goal Claude checks before stopping", argument `[<condition> \| clear]`, no alias | The `/harness-ops:inventory` extraction of the installed 2.1.284 binary (`builtin_commands.goal`) | 2026-09-29 | A release renames or removes `goal`, or changes its description or argument |
-| It is user-invocable and not model-invocable, and it is not gated behind a setting | Same extraction: `user_invocable: true`, `model_invocable: false`, `gated: false` | 2026-09-29 | A release changes its invocability or adds a gate |
+| It is user-invocable and not model-invocable | Same extraction: `user_invocable: true`, `model_invocable: false` | 2026-09-29 | A release changes its invocability |
+| `/goal` is not always available, so this skill offers it only conditionally; when it is unavailable is read live | [goal: requirements](https://code.claude.com/docs/en/goal#requirements) |  |  |
 | `/goal` keeps Claude working across turns until a condition holds, and can be cleared; what a bare `/goal` shows and which words clear a goal are read live | [goal: set a goal](https://code.claude.com/docs/en/goal#set-a-goal), [goal: check status](https://code.claude.com/docs/en/goal#check-status) and [goal: clear a goal](https://code.claude.com/docs/en/goal#clear-a-goal) |  |  |
 | A goal's fate across a session resume and a `/clear` is read live for the Step 4 user note | [goal: resume with an active goal](https://code.claude.com/docs/en/goal#resume-with-an-active-goal) and [goal: clear a goal](https://code.claude.com/docs/en/goal#clear-a-goal) |  |  |
 | `/goal` also runs outside an interactive session; which session kinds it runs in is read live | [goal: run non-interactively](https://code.claude.com/docs/en/goal#run-non-interactively) |  |  |

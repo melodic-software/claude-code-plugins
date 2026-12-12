@@ -1,5 +1,10 @@
 # Changelog for the candidate-handoff contract
 
+## 1.0.1 - 2026-12-08
+
+Clarification. The adopters directory drops its claim that no plugin has adopted. The flags, the
+envelope, its schema and the evidence ladder are unchanged.
+
 ## 1.0.0 - 2026-11-28
 
 Initial contract: the `--repo`, `--json` and `--unattended` read-only flags, the

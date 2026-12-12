@@ -63,7 +63,7 @@ test("the variable is read from toJSON(vars) under the configured name only", ()
 
 test("only a *_LANE_LEVEL name is a level variable; neither lanes kill switch is", () => {
   assert.ok(LEVEL_VARIABLE.test("CLAUDE_LANE_LEVEL"));
-  for (const name of ["CLAUDE_LANES_DISABLED", "CLAUDE_LANES_REPO_DISABLED", "LANES_BROKER_URL", "CLAUDE_LANE_LEVEL_X", "claude_lane_level", "_LANE_LEVEL"]) {
+  for (const name of ["FACTORY_LANES_ENABLED", "FACTORY_LANES_REPO_ENABLED", "LANES_BROKER_URL", "CLAUDE_LANE_LEVEL_X", "claude_lane_level", "_LANE_LEVEL"]) {
     assert.ok(!LEVEL_VARIABLE.test(name), name);
   }
 });

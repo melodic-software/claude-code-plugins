@@ -13,7 +13,7 @@
 Multi-PR iteration layer wrapping the per-PR review discipline defined in the plugin-scope reference
 ([`../../../reference/review-discipline.md`](../../../reference/review-discipline.md)).
 Designed for `/loop /source-control:babysit-prs` (dynamic, self-pacing via ScheduleWakeup).
-This is the safe tier's core loop and the Python-free degrade path for every tier: discover the
+This is the safe tier's core loop and its Python-free degrade path: discover the
 in-scope PRs, check out, monitor, fix, move to next. This loop never merges; merge authority
 exists only behind the `worker`/`autopilot` pinned gate in SKILL.md, and those tiers run their
 per-PR work through dispatched workers per [orchestration.md](orchestration.md) rather than
@@ -421,7 +421,7 @@ not apply here: an `active` cycle schedules at 300s, never 1200–1800s.
 clamps `delaySeconds` to its ceiling (pointer below), so cadence.md's `idle` = daily (86400s) truncates to the
 3600s ceiling, the same wake interval as `quiet`. This is a documented limitation, not a silent
 truncation: within `/loop`, `idle` and `quiet` both wake hourly. A genuine daily babysit cadence
-needs the durable `/schedule` cron mechanism (a scheduled routine on a real cron interval), not a
+needs the durable `/schedule` cron mechanism (a cloud scheduled task on a real cron interval), not a
 single-session `/loop` wakeup. Reach for `/schedule` when that is what is wanted.
 
 - **Pointer**: when the wakeup range decides a cadence, fetch [Let Claude choose the interval](https://code.claude.com/docs/en/scheduled-tasks#let-claude-choose-the-interval) live. **As of**: 2026-11-10. **Recheck trigger**: that section names a different range, or a release note names `ScheduleWakeup` or self-paced `/loop` scheduling.

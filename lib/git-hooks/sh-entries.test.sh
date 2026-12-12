@@ -116,7 +116,7 @@ entry_shell_assets() {
     }'
 }
 
-KNOWN_FAILING_SCANS=" plugins/bash-format/git-hooks/shfmt-rewrite.sh:bash plugins/guardrails/lib/path-detection/hardcoded-path-patterns.sh:bash4 plugins/guardrails/hooks/run-guards.sh:bash4 plugins/guardrails/hooks/hook-utils.sh:bash plugins/guardrails/hooks/hook-utils.sh:bash4 plugins/guardrails/hooks/cli-flag-verify.sh:bash4 plugins/guardrails/hooks/skill-reference-verify.sh:bash4 plugins/guardrails/hooks/stale-path-verify.sh:bash4 plugins/guardrails/lib/verification/verify-cli-flag.sh:bash plugins/guardrails/lib/verification/verify-cli-flag.sh:bash4 "
+KNOWN_FAILING_SCANS=" plugins/bash-format/git-hooks/shfmt-rewrite.sh:bash plugins/guardrails/lib/path-detection/hardcoded-path-patterns.sh:bash4 plugins/guardrails/hooks/run-guards.sh:bash4 plugins/guardrails/hooks/hook-json.sh:bash4 plugins/guardrails/hooks/hook-path.sh:bash4 plugins/guardrails/hooks/cli-flag-verify.sh:bash4 plugins/guardrails/hooks/skill-reference-verify.sh:bash4 plugins/guardrails/hooks/stale-path-verify.sh:bash4 plugins/guardrails/lib/verification/verify-cli-flag.sh:bash plugins/guardrails/lib/verification/verify-cli-flag.sh:bash4 "
 scan() {
   local label="$1" kind="$2" text="$3" what="$4"
   if [[ "$KNOWN_FAILING_SCANS" == *" $label:$kind "* ]]; then

@@ -40,13 +40,13 @@ per sub-category:
 | Sub-category | Target array in `settings.json` | Severity |
 | --- | --- | --- |
 | `sensitive-file-deny` | `permissions.deny` (Read patterns) | error |
-| `destructive-bash-deny` | `permissions.deny` (Bash patterns) | error |
+| `destructive-bash-deny` | `permissions.deny` (Bash and PowerShell patterns) | error |
 | `ask-rules` | `permissions.ask` (Bash patterns) | warning; info when the team-tracked `docs/conventions/source-control.yaml` declares an unattended-push lane (narrowing 1) |
 
 The baseline covers the cross-repo security minimum (sensitive `.env*` / `secrets/**` / private-key
-files; destructive `git push --force` / `git push -f` / `git reset --hard` /
-`git clean` families; ask on `git push`). Projects that document additional required patterns in their
-own rules (extra secret-file paths, destructive API-endpoint families, hook-bypass blockers,
+files; destructive `git push --force` / `git push -f` in flag-first, flag-after-operand, `+refspec`
+and `git -C` spellings, `git reset --hard` / `git clean` families; ask on `git push`). Projects
+that document additional required patterns in their own rules (extra secret-file paths, destructive API-endpoint families, hook-bypass blockers,
 additional ask-gates) get those checked at the same severities.
 
 The severities above are the *unnarrowed* rating. Apply

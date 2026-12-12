@@ -45,9 +45,13 @@ each irreversible step is marked and listed as an `-Irreversible` name.
 
 ### 2. Author
 
-Copy [template.ps1](template.ps1) with exactly
-`cat "${CLAUDE_SKILL_DIR}/template.ps1" > <target>.ps1`, then edit the copy;
-never retype it. Leave the library above `# STAGES` unchanged.
+Copy [template.ps1](template.ps1) byte for byte, never retype it:
+`cp "${CLAUDE_SKILL_DIR}/template.ps1" <target>.ps1`. When that copy fails
+for a reason other than a permission refusal, such as no `cp` on the shell,
+use `cat "${CLAUDE_SKILL_DIR}/template.ps1" > <target>.ps1`. When a permission
+check or the user refuses the copy, report the refusal as-is; do not reshape
+it into `cat >` or another command. Then edit the copy. Leave the library
+above `# STAGES` unchanged.
 Replace the example `Invoke-UnattendedRun` body with the procedure, using only
 these helpers:
 
@@ -122,9 +126,8 @@ these helpers:
 Set the result directory to a path the agent can read after the human runs the
 script. The envelope is `cutover.result/1`: per-step `status` and `detail`,
 `mode`, `warnings`, `held_resources`, `irreversible_actions`, `secrets`,
-`transcript`, and a `result-latest.json` copy. The schema string is unchanged,
-and `irreversible_actions`, `secrets` and `mode` are additive fields: read their
-absence in an older result as an empty list and `run`.
+`transcript`, and a `result-latest.json` copy. A result without
+`irreversible_actions`, `secrets` or `mode` reads as an empty list and `run`.
 
 #### Order and unknowns
 

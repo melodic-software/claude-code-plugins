@@ -39,7 +39,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/cap-node-test-concurrency.sh\""
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/pin-test-and-lint-runs.sh\""
           }
         ]
       }
@@ -74,6 +74,7 @@
     "pixel-art@melodic-software": false,
     "playgrounds@melodic-software": true,
     "plugin-quality@melodic-software": true,
+    "pyright-lsp@claude-plugins-official": false,
     "retro-audio@melodic-software": false,
     "skill-quality@melodic-software": true,
     "source-control@melodic-software": true,

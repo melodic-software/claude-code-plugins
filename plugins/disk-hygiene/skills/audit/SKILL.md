@@ -69,7 +69,12 @@ standing policy files. `--user-policy` takes the `policy_file` option's value,
 an environment-variable reference. What each flag does, including the large-target and volume-root rules, is in
 [scan-flags.md](../clean/reference/scan-flags.md). For a home directory or another large target,
 start with `--max-depth 1`, then scan the subtrees the evidence justifies. Never pass
-`--confirmed-large-scan` on your own: an unbounded walk needs a person's answer.
+`--confirmed-large-scan` on your own: an unbounded walk needs a person's answer. Size a tree with
+this scan, not a hand-written `du`, `ls -R`, `find` or `robocopy` walk. On Windows, for a tree
+the engine refuses for a reason other than its size or a protection, bound any walk per
+[bounded-walks.md](../clean/reference/bounded-walks.md). A confirmation-required status, an
+OS-managed root, and a symlink or reparse point keep their stop, ask or `--root-children` flow,
+and are never walked by hand.
 
 For a subtree worker, the brief to paste into the spawn prompt is
 [fan-out-worker-brief.md](../clean/reference/fan-out-worker-brief.md). Before spawning, replace every
@@ -121,14 +126,11 @@ Run when the findings warrant removal and the user wants it; it takes the same t
 
 - The argument-free probe is not one of the calls the engine-gate adjudicates, so a session in a
   permission mode that asks may hold it for a person. That is the "waiting for a person" stop in
-  step 1, not a reason to skip the probe. The three probe lanes on
-  [#5516](https://github.com/melodic-software/claude-code-plugins/issues/5516) (headless default
-  denied, `--bg` default parked, headless `bypassPermissions` denied) ran on Claude Code 2.1.285.
+  step 1, not a reason to skip the probe.
   **Pointer:** when checking how a mode treats a Bash call no hook adjudicates, fetch
   [Available modes](https://code.claude.com/docs/en/permission-modes#available-modes) and
   [PreToolUse decision control](https://code.claude.com/docs/en/hooks#pretooluse-decision-control)
-  live. **As of:** 2026-11-10. **Recheck trigger:** a Claude Code release changes how permission
-  modes treat Bash calls no hook adjudicates.
+  live.
 - Under an inline `--plugin-dir` load the probe can report `data_root` as `null` even though the
   plugin data directory exists. Stop as step 1 says; do not substitute a guessed path. **Claim:** the
   guard derives `data_root` only from the `<plugins>/cache/<marketplace>/<name>` install layout or a

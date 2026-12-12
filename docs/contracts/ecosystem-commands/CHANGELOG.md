@@ -1,5 +1,12 @@
 # Changelog for the ecosystem-commands convention
 
+## [1.8.2] - 2026-12-08
+
+Docs-only, no schema shape change: the resolution ladder points at the
+[`ecosystem-resolution`](../ecosystem-resolution/README.md) contract, which owns when a skill
+reads, infers, asks and records, instead of restating a four-rung ladder. Bundled portable
+defaults are the transitional last rung that contract describes.
+
 ## [1.8.1] - 2026-11-22
 
 Docs-only, no schema shape change: a record sets `tool-pin` only for a tool whose version the

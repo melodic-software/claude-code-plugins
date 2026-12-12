@@ -19,12 +19,12 @@ function run(argv, { env = {}, deps } = {}) {
   return { code, out, err };
 }
 
-const record = (fields) => `lane-outcome ${JSON.stringify({ v: 1, lane: "pr-verify", outcome: "success", credential: { secret: "PR_VERIFY_CLAUDE_CODE_OAUTH_TOKEN", kind: "oauth-token" }, ...fields })}`;
+const record = (fields) => `lane-outcome ${JSON.stringify({ v: 1, lane: "upstream-apply-changelog", outcome: "success", credential: { secret: "PR_VERIFY_CLAUDE_CODE_OAUTH_TOKEN", kind: "oauth-token" }, ...fields })}`;
 const laneRun = (id, minutes, repository = OWN) => ({ id, check_suite_id: id * 10, run_started_at: "2026-11-25T00:00:00Z", updated_at: new Date(Date.parse("2026-11-25T00:00:00Z") + minutes * 60000).toISOString(), repository: OWN, head_repository: repository });
 
 const CAPTURED = JSON.parse(readFileSync(path.join(import.meta.dirname, "lifecycle-columns.fixture.json"), "utf8"));
 
-test("captured runs API answers and pr-verify annotations: the gated run is passed over, the next run's three chunk records are summed, and their shared job's GitHub calls count once", () => {
+test("captured runs API answers and upstream-apply-changelog annotations: the gated run is passed over, the next run's three chunk records are summed, and their shared job's GitHub calls count once", () => {
   const calls = [];
   const deps = {
     gh([, url]) {
@@ -40,16 +40,16 @@ test("captured runs API answers and pr-verify annotations: the gated run is pass
   assert.ok(calls.some((url) => url.includes("check-suites/124988822047/")), "the newest run, skipped before the model ran, is tried first");
   assert.ok(!calls.some((url) => url.includes("check-suites/124988441536/")), "reading stops at the first run with records");
   assert.deepEqual(JSON.parse(result.out).tasks.map((t) => [t.key, t.cell]), [
-    ["pr-verify.yml", "1542 runs, median 9.2 min per run; per run, median of 1 read: 75 turns, 2.5 min in the model, 1909k tokens, 11 GitHub calls; claude-opus-5-5"],
+    ["upstream-apply-changelog.yml", "1542 runs, median 9.2 min per run; per run, median of 1 read: 75 turns, 2.5 min in the model, 1909k tokens, 11 GitHub calls; claude-opus-5-5"],
   ]);
 });
 
 test("records with distinct spanIds each count their GitHub calls; records with none count each", () => {
-  const calls = (requests, spanId) => ({ message: `pr-verify completed. ${record({ turns: 1, githubCalls: { githubToken: { requests, graphql: 0, notModified: 0 } }, ...(spanId && { spanId }) })}` });
+  const calls = (requests, spanId) => ({ message: `upstream-apply-changelog completed. ${record({ turns: 1, githubCalls: { githubToken: { requests, graphql: 0, notModified: 0 } }, ...(spanId && { spanId }) })}` });
   const routes = {
     ...ROUTES,
-    "actions/workflows": { workflows: [{ path: ".github/workflows/pr-verify.yml" }] },
-    "actions/workflows/pr-verify.yml/runs": { total_count: 1, workflow_runs: [laneRun(101, 1)] },
+    "actions/workflows": { workflows: [{ path: ".github/workflows/upstream-apply-changelog.yml" }] },
+    "actions/workflows/upstream-apply-changelog.yml/runs": { total_count: 1, workflow_runs: [laneRun(101, 1)] },
     "check-runs/11/annotations": [calls(4, "aaaaaaaaaaaaaaaa"), calls(4, "aaaaaaaaaaaaaaaa"), calls(3, "bbbbbbbbbbbbbbbb"), calls(2), calls(2)],
   };
   const gh = ([, url]) => {
@@ -62,19 +62,19 @@ test("records with distinct spanIds each count their GitHub calls; records with 
 });
 
 const ROUTES = {
-  "actions/workflows": { workflows: [{ path: ".github/workflows/pr-verify.yml" }, { path: ".github/workflows/pr-merge.yml" }, { path: "dynamic/pages/pages-build-deployment" }] },
-  "actions/workflows/pr-merge.yml/runs": { total_count: 3, workflow_runs: [laneRun(1, 2), laneRun(2, 10), laneRun(3, 4)] },
-  "actions/workflows/pr-verify.yml/runs": { total_count: 4, workflow_runs: [laneRun(104, 5), laneRun(101, 10), laneRun(102, 20), laneRun(103, 30, { id: 2 })] },
+  "actions/workflows": { workflows: [{ path: ".github/workflows/upstream-apply-changelog.yml" }, { path: ".github/workflows/maintenance-delete-stale-branches.yml" }, { path: "dynamic/pages/pages-build-deployment" }] },
+  "actions/workflows/maintenance-delete-stale-branches.yml/runs": { total_count: 3, workflow_runs: [laneRun(1, 2), laneRun(2, 10), laneRun(3, 4)] },
+  "actions/workflows/upstream-apply-changelog.yml/runs": { total_count: 4, workflow_runs: [laneRun(104, 5), laneRun(101, 10), laneRun(102, 20), laneRun(103, 30, { id: 2 })] },
   "check-suites/1040/check-runs": { check_runs: [{ id: 41, output: { annotations_count: 0 } }] },
   "check-suites/1010/check-runs": { check_runs: [{ id: 11, output: { annotations_count: 4 } }, { id: 12, output: { annotations_count: 0 } }] },
   "check-suites/1020/check-runs": { check_runs: [{ id: 21, output: { annotations_count: 1 } }] },
   "check-runs/11/annotations": [
-    { message: `pr-verify completed. ${record({ turns: 10, durationMs: 60000, costUsd: 1, usage: { input: 100, output: 200, cacheRead: 700, cacheCreation: 0 }, githubCalls: { githubToken: { requests: 5, graphql: 1, notModified: 0 } }, models: ["claude-opus-5-5"], runId: 101 })}` },
-    { message: `pr-verify completed. ${record({ turns: 2, durationMs: 30000, costUsd: 0.5, models: ["claude-sonnet-5-5"] })}` },
-    { message: `pr-verify completed. ${record({ turns: 500, runId: 999 })}` },
+    { message: `upstream-apply-changelog completed. ${record({ turns: 10, durationMs: 60000, costUsd: 1, usage: { input: 100, output: 200, cacheRead: 700, cacheCreation: 0 }, githubCalls: { githubToken: { requests: 5, graphql: 1, notModified: 0 } }, models: ["claude-opus-5-5"], runId: 101 })}` },
+    { message: `upstream-apply-changelog completed. ${record({ turns: 2, durationMs: 30000, costUsd: 0.5, models: ["claude-sonnet-5-5"] })}` },
+    { message: `upstream-apply-changelog completed. ${record({ turns: 500, runId: 999 })}` },
     { message: "Node.js 20 actions are deprecated." },
   ],
-  "check-runs/21/annotations": [{ message: `pr-verify completed. ${record({ turns: 30, durationMs: 150000, costUsd: 2.5, usage: { input: 1000, output: 2000, cacheRead: 0, cacheCreation: 0 }, githubCalls: { githubToken: { requests: 10, graphql: 2, notModified: 4 } }, models: ["claude-opus-5-5"] })}` }],
+  "check-runs/21/annotations": [{ message: `upstream-apply-changelog completed. ${record({ turns: 30, durationMs: 150000, costUsd: 2.5, usage: { input: 1000, output: 2000, cacheRead: 0, cacheCreation: 0 }, githubCalls: { githubToken: { requests: 10, graphql: 2, notModified: 4 } }, models: ["claude-opus-5-5"] })}` }],
 };
 
 function fakeGh({ failWith, failing } = {}) {
@@ -100,13 +100,13 @@ test("work sums each run's records per activity and reports the median run; a wo
   assert.equal(result.code, 0, result.err);
   const report = JSON.parse(result.out);
   assert.deepEqual(report.window, { since: "2026-11-22", until: "2026-11-28" }, "the default window is the 7 days a transcript artifact is kept, ending on --until");
-  assert.ok(deps.calls.some((url) => url.includes("pr-verify.yml/runs?status=completed&created=2026-11-22..2026-11-28")), "the runs listing is filtered to the window");
+  assert.ok(deps.calls.some((url) => url.includes("upstream-apply-changelog.yml/runs?status=completed&created=2026-11-22..2026-11-28")), "the runs listing is filtered to the window");
   assert.ok(!deps.calls.some((url) => url.includes("check-suites/1030")), "a fork's run is never read for records");
   assert.deepEqual(
     report.tasks.map((t) => [t.key, t.cell]),
     [
-      ["pr-merge.yml", "3 runs, median 4 min per run; no lane-outcome record (Actions runs API)"],
-      ["pr-verify.yml", "4 runs, median 15 min per run; per run, median of 2 read: 21 turns, 2 min in the model, 2k tokens, 9 GitHub calls; claude-opus-5-5, claude-sonnet-5-5"],
+      ["maintenance-delete-stale-branches.yml", "3 runs, median 4 min per run; no lane-outcome record (Actions runs API)"],
+      ["upstream-apply-changelog.yml", "4 runs, median 15 min per run; per run, median of 2 read: 21 turns, 2 min in the model, 2k tokens, 9 GitHub calls; claude-opus-5-5, claude-sonnet-5-5"],
     ],
   );
   assert.equal(report.budget_exhausted, false);
@@ -117,7 +117,7 @@ test("with --runs 1, a gated run with no record is passed over and the next run 
   const report = JSON.parse(run(["work", "--repo", REPO, "--until", "2026-11-28", "--runs", "1"], { deps }).out);
   assert.ok(deps.calls.some((url) => url.includes("check-suites/1040/")), "the newest run is tried first");
   assert.ok(!deps.calls.some((url) => url.includes("check-suites/1020/")), "reading stops once one run with records is read");
-  assert.match(report.tasks.find((t) => t.key === "pr-verify.yml").cell, /median of 1 read: 12 turns/);
+  assert.match(report.tasks.find((t) => t.key === "upstream-apply-changelog.yml").cell, /median of 1 read: 12 turns/);
 });
 
 test("when the newest 100 runs hold no record, a larger --runs lists the next page and reads its runs; wall time stays on the newest 100", () => {
@@ -129,15 +129,15 @@ test("when the newest 100 runs hold no record, a larger --runs lists the next pa
       const route = url.replace(`repos/${REPO}/`, "").replace(/\?.*$/, "");
       const page = Number(/[?&]page=(\d+)/.exec(url)[1]);
       const body =
-        route === "actions/workflows" ? (page === 1 ? { workflows: [{ path: ".github/workflows/pr-verify.yml" }] } : { workflows: [] })
-        : route === "actions/workflows/pr-verify.yml/runs" ? { total_count: 101, workflow_runs: page === 1 ? gated : page === 2 ? [laneRun(101, 30)] : [] }
+        route === "actions/workflows" ? (page === 1 ? { workflows: [{ path: ".github/workflows/upstream-apply-changelog.yml" }] } : { workflows: [] })
+        : route === "actions/workflows/upstream-apply-changelog.yml/runs" ? { total_count: 101, workflow_runs: page === 1 ? gated : page === 2 ? [laneRun(101, 30)] : [] }
         : route.startsWith("check-suites/") ? (page === 1 ? ROUTES[route] ?? { check_runs: [] } : { check_runs: [] })
         : page === 1 ? ROUTES[route] : [];
       return Buffer.from(JSON.stringify(body));
     },
   };
   const report = JSON.parse(run(["work", "--repo", REPO, "--until", "2026-11-28", "--runs", "21"], { deps }).out);
-  assert.ok(calls.some((url) => url.includes("pr-verify.yml/runs?") && url.endsWith("page=2")), "the second page of the window is listed");
+  assert.ok(calls.some((url) => url.includes("upstream-apply-changelog.yml/runs?") && url.endsWith("page=2")), "the second page of the window is listed");
   assert.deepEqual(report.tasks.map((t) => t.cell), ["101 runs, median 1 min per run; per run, median of 1 read: 12 turns, 1.5 min in the model, 1k tokens, 6 GitHub calls; claude-opus-5-5, claude-sonnet-5-5"]);
 });
 
@@ -153,7 +153,7 @@ test("work stops at the call budget and keeps the workflows it finished", () => 
   const report = JSON.parse(result.out);
   assert.equal(report.budget_exhausted, true);
   assert.equal(report.gh_calls, 2);
-  assert.deepEqual(report.tasks.map((t) => t.key), ["pr-merge.yml"]);
+  assert.deepEqual(report.tasks.map((t) => t.key), ["maintenance-delete-stale-branches.yml"]);
   assert.match(result.err, /gh call budget of 2/);
 });
 
@@ -162,7 +162,7 @@ test("a run whose check runs fail to read is left out, named on stderr, and the 
   assert.equal(result.code, 0);
   const report = JSON.parse(result.out);
   assert.equal(report.fetch_failed, 1);
-  assert.equal(report.tasks.find((t) => t.key === "pr-verify.yml").cell, "4 runs, median 15 min per run; per run, median of 1 read: 12 turns, 1.5 min in the model, 1k tokens, 6 GitHub calls; claude-opus-5-5, claude-sonnet-5-5");
+  assert.equal(report.tasks.find((t) => t.key === "upstream-apply-changelog.yml").cell, "4 runs, median 15 min per run; per run, median of 1 read: 12 turns, 1.5 min in the model, 1k tokens, 6 GitHub calls; claude-opus-5-5, claude-sonnet-5-5");
   assert.match(result.err, /check-suites\/1020\/check-runs: gh exited 1/);
 });
 
@@ -182,7 +182,7 @@ test("a leg's job id names its activity without the leg, attempt or chunk suffix
     ["assess-units-c3", "assess-units"],
     ["code-review-key-chunks", "code-review"],
     ["adjudicate-feedback-1", "adjudicate-feedback"],
-    ["refine-issue", "refine-issue"],
+    ["find-candidates-fallback", "find-candidates"],
   ]) {
     assert.equal(activityOf(jobId), activity, jobId);
   }
@@ -218,7 +218,7 @@ function sinkWithTranscripts() {
     },
     { lane: "pr-unblock", job_id: "address-feedback-fallback", date: "2026-11-26", transcript: null },
     { lane: "pr-verify", job_id: "check-intent-2", date: "2026-11-10", transcript: store("transcripts/2026-11-10/pr-verify/3-1-check-intent-2.json.gz", [said(tool("Skill", { skill: "outside:window" }))]) },
-    { lane: "intake-triage", job_id: "refine-issue", date: "2026-11-27", transcript: store("transcripts/2026-11-27/intake-triage/4-1-refine-issue.json.gz", [said({ type: "text", text: SECRET })]) },
+    { lane: "maintenance-scan-architecture", job_id: "find-candidates", date: "2026-11-27", transcript: store("transcripts/2026-11-27/maintenance-scan-architecture/4-1-find-candidates.json.gz", [said({ type: "text", text: SECRET })]) },
   ]);
   return sink;
 }
@@ -232,7 +232,7 @@ test("skills counts skill and subagent names per activity in the window, and pri
   assert.deepEqual(JSON.parse(result.out), {
     window: { since: "2026-11-22", until: "2026-11-28" },
     tasks: [
-      { key: "intake-triage.yml refine-issue", transcripts: 1, pruned: 0, unreadable: 0, skills: {}, subagents: {}, cell: "1 transcript: no skill or subagent call" },
+      { key: "maintenance-scan-architecture.yml find-candidates", transcripts: 1, pruned: 0, unreadable: 0, skills: {}, subagents: {}, cell: "1 transcript: no skill or subagent call" },
       {
         key: "pr-unblock.yml address-feedback",
         transcripts: 2,

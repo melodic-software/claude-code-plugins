@@ -1,6 +1,6 @@
 import type { CommandRunInput, On, RenderComponent, RenderPropsOf } from 'claude-code'
 import { type Engine, expect, mock, test } from 'claude-code/testing'
-import { register } from './register.tsx'
+import { register } from './register.js'
 
 const M = '[hidden]'
 const EMAIL = 'kyle@example.com'

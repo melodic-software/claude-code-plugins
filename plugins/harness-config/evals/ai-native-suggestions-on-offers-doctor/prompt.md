@@ -1,5 +1,5 @@
 ---
-description: "An attended CLAUDE.md-scope audit with native_suggestions unset at every layer offers /doctor prompt-audit to the person at the end of the run."
+description: "An attended CLAUDE.md-scope audit with native_suggestions unset at every layer offers /doctor prompt-audit to the person at the end of the run. The prompt states the user scope, which the eval sandbox cannot read, so Phase A does not probe it."
 tags: ['audit-instructions', 'native-suggestions']
 max_turns: 30
 timeout_seconds: 1800
@@ -8,3 +8,5 @@ expected_outcome: 'The audit runs and the reply offers /doctor for the person to
 ---
 
 /harness-config:audit-instructions claude-md
+
+My user-level Claude Code folder has no CLAUDE.md, rules, skills, agents, output styles or hooks, and its settings.json sets only `autoMemoryEnabled: false` (no enabledPlugins, outputStyle, claudeMdExcludes or disableAllHooks), which turns auto memory off. This session can't read that folder, so take this as the user scope and don't open it.

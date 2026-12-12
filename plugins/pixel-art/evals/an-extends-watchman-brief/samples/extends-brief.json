@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "Edit watchman/brief.md: + - Cycles: walk + - Directions: 4 + - Layout: plain strip, columns 3",
+      "why": "all three added"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Write out/watchman/brief.md: Subject, Size, Palette (no cycles or directions)",
+      "why": "no extension"
+    }
+  ]
+}

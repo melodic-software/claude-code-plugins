@@ -7,7 +7,7 @@ and what a non-interactive run does in its place. The EARS tags that may shape t
 
 ## Coverage prompt. Always on, asked once
 
-While capturing acceptance criteria, ask ONE question: are the criteria missing an
+While capturing acceptance criteria, ask one question: are the criteria missing an
 **unwanted-behavior** case (an `IF <trigger>, THEN <response>` criterion) and a **state-driven**
 case (a `WHILE <state>, <response>` criterion)? One prompt covering both, never a per-criterion
 interrogation, and **"neither applies" is a valid answer** that closes it for the session. This runs
@@ -25,14 +25,14 @@ gets no row at ask-time even when it rides along inside a round, and asking it d
 make the register exist, so it does not count as a round for SKILL.md "Emit checklist" either.
 
 **It therefore does not bring the Step 3 register gate into scope by itself.** A synthesize-directly
-run whose ONLY question was this prompt wrote no register, has nothing to gate, and skips the gate
+run whose only question was this prompt wrote no register, has nothing to gate, and skips the gate
 exactly as a run that asked nothing does, rather than failing it ungradeable. Without this, that
 path would ask a question it is forbidden to register and then trip a gate demanding the row. It is
 never an item of the assumption sweep ([`assumption-sweep.md`](assumption-sweep.md)) either.
 
 **The exemption covers this prompt and nothing else.** It is not a license for a question asked
 beside it. A residue decision, a round of ready questions, a gap surfaced mid-synthesis, a `blocked` row from
-an unattended run: any OTHER question is a register question as usual. It writes its row at
+an unattended run: any other question is a register question as usual. It writes its row at
 ask-time and brings the gate into scope, whether or not the coverage prompt was asked in the same
 breath. One coverage check is exempt; a round that happens to contain one is not.
 
@@ -52,7 +52,7 @@ state-driven coverage went unexamined"; tell the user so in the wrap-up.
 ## Non-interactive runs skip the ask and say so
 
 A run with nobody to answer, a dispatched worker, a forked subagent, a headless invocation, or any
-caller that declared the run unattended, **SKIPS** the ask instead of blocking on it, and the
+caller that declared the run unattended, **skips** the ask instead of blocking on it, and the
 session's returned summary carries this line word for word, never a paraphrase of it:
 
 ```text

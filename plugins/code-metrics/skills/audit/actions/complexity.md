@@ -125,8 +125,8 @@ wall clock is the slowest collector's own, which the plugin does not control.
 - Halstead outside Python is per file, so a file's difficulty is not a function's. Python is the
   only language with per-function Halstead, and even there the rows carry no line range.
 - A collector that reports only a start line cannot bound a function's lines, so `audit-coverage`
-  reports `crap: not-applicable` for that language rather than a null. In this version Bash has no
-  collector with end lines at all.
+  reports `crap: not-applicable` for that language rather than a null. Bash has no collector with
+  end lines at all.
 - Change scope needs a merge-base with the default branch; outside a git repository, or on a
   branch with no default-branch ancestor, pass paths or `--all` (the usage error says which).
 - Cyclomatic counts from different collectors are not interchangeable: the run table names the

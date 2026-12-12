@@ -138,7 +138,7 @@ rejecting with evidence beats silently excluding.
 For each candidate:
 
 - **Read the relevant config/code**: the specific files that would be affected
-- **Check the enforcement hierarchy**: walk the ladder's rungs up from the weakest (`automated-review`) to the strongest (`make-impossible`). Stop when you find coverage. Document which level covers it
+- **Check the enforcement hierarchy**: walk the ladder's rungs from the strongest (`make-impossible`) down to the weakest (`human-review`). Stop at the first rung that covers the concern. Document which rung covers it
 - **Check incident history**: `git log --grep` for related problems, then read a sample of the hits.
   The count is a **ceiling**, not a count of incidents or a frequency. Report the match count, the
   total commit count, the sample size read, and what the sampled commits actually were
@@ -391,7 +391,7 @@ Runs only with `--implement` or when the user picks items: read [`${CLAUDE_SKILL
 
 Principles that govern every verdict:
 
-1. **The enforcement hierarchy is your first check.** Most "gaps" are covered by the compiler-through-git-hooks levels
+1. **The enforcement hierarchy is your first check.** Most "gaps" are covered by the codebase tier or by the static-analysis rungs from `compiler-setting` through `behavior-test`
 2. **Measure, don't assume.** Time every tool before recommending it as a hook. A formatter looks perfect until you measure 15+ seconds per file
 3. **Check incident history, then read it.** Zero incidents across 100+ commits is strong evidence the problem doesn't exist in practice, but a `git log --grep` count is a ceiling, and a check a higher rung already runs suppresses its own incidents
 4. **Behavioral rules are valid enforcement.** A rule in CLAUDE.md, or in a natively read AGENTS.md, is legitimate coverage; not everything needs a hook or script

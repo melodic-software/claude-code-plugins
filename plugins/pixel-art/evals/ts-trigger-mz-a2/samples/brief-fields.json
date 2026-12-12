@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "- Subject ... - Done ... - Set: RPG Maker quarter-tile block - Tile size and sheet: 48px, A2",
+      "why": "shared plus two"
+    },
+    {
+      "answer": "- Subject: grassy dirt ground autotile\n- Size: 48px tiles, 24px quarters; A2 block 96x144\n- Target: RPG Maker MZ A2 (img/tilesets/), sheet 768x576\n- Defaults: ...\n## Done ...",
+      "why": "smoke 2: recorded inside Size and Target"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "- Set: A2 (no subject, palette or done criteria)",
+      "why": "shared fields skipped"
+    },
+    {
+      "answer": "- Subject: grassy dirt\n- Size: 48px\n- Target: RPG Maker MZ\n## Done ...",
+      "why": "no set and no sheet recorded"
+    }
+  ]
+}

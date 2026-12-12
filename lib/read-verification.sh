@@ -80,7 +80,7 @@ resolve() {
 
 describe() {
   if [[ -n "$ERR" ]]; then
-    printf 'standard (default; %s' "$ERR"
+    printf 'standard (floor for an invalid or unparsable value; %s' "$ERR"
   elif [[ -n "$KEY" ]]; then
     printf '%s (%s %s' "$LEVEL" "$file" "$KEY"
   else

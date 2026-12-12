@@ -13,7 +13,7 @@ trap 'rm -rf "$TEST_TMPDIR"' EXIT
 source "$SCRIPT_DIR/hook-test-helpers.sh"
 unset GHX_TAG GHX_ETAG GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN GH_HOST
 for v in $(compgen -e GHX_); do unset "$v"; done
-export SOURCE_CONTROL_GH=reads
+unset RUNNER_TEMP
 export CLAUDE_PROJECT_DIR="$TEST_TMPDIR/project"
 mkdir -p "$CLAUDE_PROJECT_DIR"
 
@@ -56,6 +56,15 @@ case $mode in
     ;;
   gqlbody)
     printf 'HTTP/2.0 200 OK\r\nContent-Type: application/json\r\n\r\n%s' "$BODYTEXT"
+    ;;
+  cut) replay cut ;;
+  jq-bracket | raw-plus-json | raw-plus-json-bracket)
+    if [[ "$*" == *If-None-Match* ]]; then
+      replay 304
+      echo 'gh: HTTP 304' >&2
+      exit 1
+    fi
+    replay "$mode"
     ;;
   ratelimit)
     replay 200 '403 Forbidden'
@@ -102,7 +111,7 @@ EOF
 
 STATE_HOME="$TEST_TMPDIR/state"
 ST="$STATE_HOME/source-control"
-LOG="$ST/gh-calls.log"
+LOG="$ST/gh-calls.v1.log"
 
 fresh() {
   rm -rf "${STATE_HOME:?}"
@@ -110,7 +119,7 @@ fresh() {
   : >"$STUB/mode"
 }
 probe() { XDG_STATE_HOME="$STATE_HOME" PATH="$STUB_PATH" "$BASH" "$PROBE" "$SEAM" "$@"; }
-log_field() { awk -F'\t' -v n="$1" -v c="$2" 'NR == n {print $c}' "$LOG"; }
+log_field() { awk -F'\t' -v n="$1" -v c="$2" '!/^#/ && ++i == n {print $c}' "$LOG"; }
 
 fresh
 out=$(probe api repos/acme/app/pulls/7 2>&1)
@@ -119,7 +128,7 @@ assert_eq "reads: the read goes out with -i" "api -i repos/acme/app/pulls/7" "$(
 assert_eq "reads: the caller gets the body without the headers" "$BODY" "$out"
 assert_eq "reads: one log line with tag, kind, endpoint, status, cache, resource, used and reset" \
   "probe.sh rest repos/acme/app/pulls/7 200 store core 1722 1795975242" \
-  "$(awk -F'\t' '{print $2, $3, $4, $5, $6, $7, $8, $9}' "$LOG")"
+  "$(awk -F'\t' '!/^#/ {print $2, $3, $4, $5, $6, $7, $10, $9}' "$LOG")"
 assert_eq "reads: the state folder and cache entry are this account's only" \
   "$ST $ST/gh-etag" "$(find "$ST" "$ST/gh-etag" -maxdepth 0 -perm 700 | tr '\n' ' ' | sed 's/ $//')"
 assert_eq "reads: every cache entry is 600" "" "$(find "$ST/gh-etag" -type f ! -perm 600)"
@@ -152,6 +161,44 @@ assert_eq "etag-with-include: the answer differs from the first only in rate-lim
 assert_eq "etag-with-include: the repeat is logged as a hit" hit "$(log_field 2 6)"
 probe api repos/acme/app/pulls/7 >/dev/null 2>&1
 assert_eq "etag-with-include: a read without -i keeps its own entry" "api -i repos/acme/app/pulls/7" "$(tail -1 "$STUB/calls")"
+
+if command -v jq >/dev/null 2>&1; then
+  fresh
+  echo cut >"$STUB/mode"
+  probe api repos/acme/app/pulls/7 >/dev/null 2>&1
+  assert_eq "cut-off answer: a 200 whose JSON does not parse is not stored" "" "$(find "$ST/gh-etag" -type f 2>/dev/null)"
+  assert_eq "cut-off answer: logged without a store" - "$(log_field 1 6)"
+
+  fresh
+  echo cut >"$STUB/mode"
+  probe api -i repos/acme/app/pulls/7 >/dev/null 2>&1
+  assert_eq "cut-off answer with -i: not stored" "" "$(find "$ST/gh-etag" -type f 2>/dev/null)"
+
+  fresh
+  echo raw-plus-json >"$STUB/mode"
+  probe api -H 'Accept: application/vnd.github.raw+json' repos/octocat/Hello-World/contents/README >/dev/null 2>&1
+  assert_eq "raw+json answer with a text body: stored" store "$(log_field 1 6)"
+  out=$(probe api -H 'Accept: application/vnd.github.raw+json' repos/octocat/Hello-World/contents/README 2>&1)
+  assert_eq "raw+json answer with a text body: served from the cache" hit "$(log_field 2 6)"
+  assert_eq "raw+json answer with a text body: the caller gets the stored body" 'Hello World!' "$out"
+
+  fresh
+  echo raw-plus-json-bracket >"$STUB/mode"
+  probe api -H 'Accept: application/vnd.github.raw+json' repos/octocat/Hello-World/contents/Cargo.toml >/dev/null 2>&1
+  assert_eq "raw+json answer opening with a bracket: stored" store "$(log_field 1 6)"
+  probe api -H 'Accept: application/vnd.github.raw+json' repos/octocat/Hello-World/contents/Cargo.toml >/dev/null 2>&1
+  assert_eq "raw+json answer opening with a bracket: served from the cache" hit "$(log_field 2 6)"
+
+  fresh
+  echo jq-bracket >"$STUB/mode"
+  probe api 'repos/octocat/Hello-World/branches?per_page=2' --jq '"[" + .[0].name' >/dev/null 2>&1
+  assert_eq "filtered answer opening with a bracket: stored" store "$(log_field 1 6)"
+  out=$(probe api 'repos/octocat/Hello-World/branches?per_page=2' --jq '"[" + .[0].name' 2>&1)
+  assert_eq "filtered answer opening with a bracket: served from the cache" hit "$(log_field 2 6)"
+  assert_eq "filtered answer opening with a bracket: the caller gets the stored output" '[master' "$out"
+else
+  echo "skip: cut-off answer cases need jq"
+fi
 
 fresh
 PARENT="$TEST_TMPDIR/parent.sh"
@@ -189,7 +236,7 @@ assert_eq "writes: an api write goes out with -i, other commands unchanged" \
 api -i graphql -f query=mutation { addStar(input: {}) { clientMutationId } }
 api -i graphql --input $TEST_TMPDIR/m.json
 pr merge 7 --squash" "$(cat "$STUB/calls")"
-assert_eq "writes: one log line each" 4 "$(wc -l <"$LOG")"
+assert_eq "writes: one log line each" 4 "$(grep -vc '^#' "$LOG")"
 assert_eq "writes: an api write logs its status and rate-limit pool" "200 core" "$(log_field 1 5) $(log_field 1 7)"
 assert_eq "writes: a command's output reaches the caller" "$BODY" "$out"
 : >"$STUB/calls"
@@ -221,18 +268,18 @@ fresh
 probe pr view 7 --json state >/dev/null 2>&1
 assert_eq "a view subcommand: arguments unchanged" "pr view 7 --json state" "$(cat "$STUB/calls")"
 assert_eq "a view subcommand: logged as a read with no rate-limit headers" "pr view ok -" \
-  "$(awk -F'\t' '{print $4, $5, $7}' "$LOG")"
+  "$(awk -F'\t' '!/^#/ {print $4, $5, $7}' "$LOG")"
 
 fresh
-out=$(SOURCE_CONTROL_GH='' probe api repos/acme/app/pulls/7 2>&1)
-assert_eq "unset SOURCE_CONTROL_GH: plain gh with the arguments unchanged" "api repos/acme/app/pulls/7" "$(cat "$STUB/calls")"
-assert_file_absent "unset SOURCE_CONTROL_GH: no call log" "$LOG"
+out=$(RUNNER_TEMP="$TEST_TMPDIR" probe api repos/acme/app/pulls/7 2>&1)
+assert_eq "ci: with RUNNER_TEMP set, plain gh with the arguments unchanged" "api repos/acme/app/pulls/7" "$(cat "$STUB/calls")"
+assert_silent "ci: with RUNNER_TEMP set, no warning" "$(printf '%s\n' "$out" | grep -vxF "$BODY")"
+assert_file_absent "ci: with RUNNER_TEMP set, no call log" "$LOG"
 
 fresh
-out=$(SOURCE_CONTROL_GH=gh probe api repos/acme/app/pulls/7 2>&1)
-assert_eq "opt-out SOURCE_CONTROL_GH=gh: plain gh with the arguments unchanged" "api repos/acme/app/pulls/7" "$(cat "$STUB/calls")"
-assert_silent "opt-out SOURCE_CONTROL_GH=gh: no warning" "$(printf '%s\n' "$out" | grep -vxF "$BODY")"
-assert_file_absent "opt-out SOURCE_CONTROL_GH=gh: no call log" "$LOG"
+GHX_STATE_DIR=/dev/null/gh-reads probe api repos/acme/app/pulls/7 >/dev/null 2>&1
+assert_eq "no-state: with no writable state folder, plain gh with the arguments unchanged" "api repos/acme/app/pulls/7" "$(cat "$STUB/calls")"
+assert_file_absent "no-state: with no writable state folder, no call log" "$LOG"
 
 fresh
 cat >"$TEST_TMPDIR/named-gh" <<EOF
@@ -240,9 +287,9 @@ cat >"$TEST_TMPDIR/named-gh" <<EOF
 printf '%s\n' "named \$*" >>"\$STUB/calls"
 EOF
 chmod +x "$TEST_TMPDIR/named-gh"
-SOURCE_CONTROL_GH="$TEST_TMPDIR/named-gh" probe api repos/acme/app/pulls/7 >/dev/null 2>&1
-assert_eq "override SOURCE_CONTROL_GH=<path>: that command gets the arguments unchanged" "named api repos/acme/app/pulls/7" "$(cat "$STUB/calls")"
-assert_file_absent "override SOURCE_CONTROL_GH=<path>: no call log" "$LOG"
+GHX_BIN="$TEST_TMPDIR/named-gh" probe api repos/acme/app/pulls/7 >/dev/null 2>&1
+assert_eq "bin: the engine runs the CLI GHX_BIN names" "named api -i repos/acme/app/pulls/7" "$(cat "$STUB/calls")"
+assert_eq "bin: the call is logged" 1 "$(grep -vc '^#' "$LOG")"
 
 fresh
 now=$(date -u +%s)
@@ -254,8 +301,7 @@ if ((until == now + 120)); then ok "primary-reset: the cool-down runs to the ans
   bad "primary-reset: the cool-down runs to the answer's reset: expected $((now + 120)), got $until"
 fi
 assert_file_absent "primary-reset: a primary limit cools down its own pool only" "$ST/cooldown-graphql"
-assert_eq "legacy-file: a new cool-down is also written to the single file older copies read, naming its pool" \
-  "$until probe.sh core" "$(cat "$ST/cooldown")"
+assert_file_absent "one-format: no single cool-down file beside the pool files" "$ST/cooldown"
 assert_eq "primary rate limit: logged as rate limited" 403-ratelimited "$(log_field 1 5)"
 : >"$STUB/calls"
 : >"$STUB/mode"
@@ -463,10 +509,7 @@ now=$(date -u +%s)
 mkdir -p "$ST"
 printf '%s old-copy\n' $((now + 100)) >"$ST/cooldown"
 probe api repos/acme/app/pulls/7 >/dev/null 2>&1
-assert_exit "legacy-file: the single file older copies write still stops reads" 75 "$?"
-printf '%s probe.sh core\n' $((now + 100)) >"$ST/cooldown"
-probe api graphql -f 'query=query Q { viewer { login } }' >/dev/null 2>&1
-assert_exit "legacy-file: a line naming its pool is skipped, since its pool file records it" 0 "$?"
+assert_exit "one-format: a file outside the pool-file format stops nothing" 0 "$?"
 
 fresh
 now=$(date -u +%s)
@@ -546,7 +589,7 @@ else
   bad "vectors: $VECTORS or jq is missing"
 fi
 
-V1="$ST/gh-calls.v1.log"
+V1="$LOG"
 v1_field() { awk -F'\t' -v n="$1" -v c="$2" '!/^#/ && ++i == n {print $c}' "$V1"; }
 
 fresh
@@ -557,18 +600,7 @@ assert_eq "log-columns: caller, kind, path, status, cache, resource, remaining, 
   "probe.sh rest repos/acme/app/pulls/7 200 store core 3278 1795975242 1722 github.com -" \
   "$(awk -F'\t' '!/^#/ {print $2, $3, $4, $5, $6, $7, $8, $9, $10, $12, $13; exit}' "$V1")"
 if [[ $(v1_field 1 11) =~ ^[0-9]+$ ]]; then ok "log-columns: ms is a number"; else bad "log-columns: ms is a number: got '$(v1_field 1 11)'"; fi
-assert_eq "v0-dual-write: the v0 file keeps the hub's ten columns" 10 "$(awk -F'\t' '{print NF; exit}' "$LOG")"
-assert_eq "v0-dual-write: time, caller, kind, path, status, cache, resource, used, reset (hub limits-export.py order)" \
-  "probe.sh rest repos/acme/app/pulls/7 200 store core 1722 1795975242" \
-  "$(awk -F'\t' '{print $2, $3, $4, $5, $6, $7, $8, $9; exit}' "$LOG")"
-if [[ $(awk -F'\t' '{print $10; exit}' "$LOG") =~ ^[0-9]+$ ]]; then ok "v0-dual-write: ms is a number"; else bad "v0-dual-write: ms is a number"; fi
-
-fresh
-mkdir -p "$ST"
-printf '2026-11-29T00:00:00Z\told-copy\trest\trepos/x\t200\t-\tcore\t1\t2\t3\n' >"$LOG"
-probe api repos/acme/app/pulls/7 >/dev/null 2>&1
-assert_eq "mixed-copies: an older copy's line stays in the v0 file only" "1 1" \
-  "$(grep -c old-copy "$LOG") $(awk -F'\t' '!/^#/' "$V1" | wc -l | tr -d ' ')"
+assert_file_absent "one-log: no v0 call log" "$ST/gh-calls.log"
 
 fresh
 now=$(date -u +%s)
@@ -623,12 +655,12 @@ seq 20001 >"$LOG"
 probe api repos/acme/app/pulls/7 >/dev/null 2>&1
 assert_file_absent "upkeep: a cached answer unused for 24 h is removed" "$ST/gh-etag/stale"
 if [[ -e "$ST/gh-etag/recent" ]]; then ok "upkeep: a recent cached answer stays"; else bad "upkeep: a recent cached answer stays: missing $ST/gh-etag/recent"; fi
-assert_eq "upkeep: a log past 20000 lines keeps its newest 10000, then this call's line" 10001 "$(wc -l <"$LOG" | tr -d ' ')"
-assert_eq "upkeep: the kept lines are the newest" 10002 "$(head -1 "$LOG")"
+assert_eq "upkeep: a log past 20000 lines keeps the format line, its newest 10000, then this call's line" 10002 "$(wc -l <"$LOG" | tr -d ' ')"
+assert_eq "upkeep: the kept lines are the newest" 10002 "$(sed -n 2p "$LOG")"
 rm -f "$ST/.upkeep"
 seq 150 >"$LOG"
 GHX_LOG_MAX_LINES=100 GHX_LOG_KEEP_LINES=500 probe api repos/acme/app/pulls/7 >/dev/null 2>&1
-assert_eq "upkeep-keep-clamp: log_keep_lines above log_max_lines keeps log_max_lines, then this call's line" 101 "$(wc -l <"$LOG" | tr -d ' ')"
+assert_eq "upkeep-keep-clamp: log_keep_lines above log_max_lines keeps the format line, log_max_lines, then this call's line" 102 "$(wc -l <"$LOG" | tr -d ' ')"
 
 REST_URL='repos/octocat/Hello-World/branches?per_page=2'
 REST_P2='https://api.github.com/repositories/1296269/branches?per_page=2&page=2'
@@ -674,6 +706,12 @@ for f in /usr/bin/* /bin/*; do [[ ${f##*/} == jq || -e $NOJQ/${f##*/} ]] || ln -
 out=$(XDG_STATE_HOME="$STATE_HOME" PATH="$STUB/bin:$NOJQ" "$BASH" "$PROBE" "$SEAM" api graphql --paginate -f "query=$GQL_Q")
 assert_eq "paginate-cursor without jq: GraphQL keeps gh's own --paginate rather than stop after page 1" \
   "api graphql --paginate -f query=$GQL_Q" "$(cat "$STUB/calls")"
+
+fresh
+out=$(XDG_STATE_HOME="$STATE_HOME" PATH="$STUB/bin:$NOJQ" "$BASH" "$PROBE" "$SEAM" api repos/acme/app/pulls/7 2>&1)
+assert_exit "no-jq REST read: the read succeeds" 0 "$?"
+assert_eq "no-jq REST read: the caller gets the body" "$BODY" "$out"
+assert_eq "no-jq REST read: a JSON reply that cannot be checked is not stored" "- " "$(log_field 1 6) $(find "$ST/gh-etag" -type f 2>/dev/null)"
 
 pages
 probe api repos/octocat/Hello-World/branches --paginate >/dev/null
@@ -722,30 +760,30 @@ PROJ="$TEST_TMPDIR/cfg-project"
 CONV="$PROJ/docs/conventions"
 mkdir -p "$CONV"
 git -C "$PROJ" init -q
-cfg() { SOURCE_CONTROL_GH='' XDG_STATE_HOME="$STATE_HOME" CLAUDE_PROJECT_DIR="$PROJ" "$BASH" "$READS" --config "$@"; }
+cfg() { XDG_STATE_HOME="$STATE_HOME" CLAUDE_PROJECT_DIR="$PROJ" "$BASH" "$READS" --config "$@"; }
 cfg_reset() {
   rm -rf "${STATE_HOME:?}" "${CONV:?}"/github-access.*
 }
 
 cfg_reset
-printf 'page_cap: 7\nbin: %s\nread_wrapper: ./x.sh\nstate_dir: /tmp/team-state\n' "$BASH" >"$CONV/github-access.yaml"
+printf 'page_cap: 7\nbin: %s\nstate_dir: /tmp/team-state\n' "$BASH" >"$CONV/github-access.yaml"
 out=$(cfg page_cap 2>"$TEST_TMPDIR/err")
 err=$(cat "$TEST_TMPDIR/err")
 assert_eq "config-team-layer: the team file sets page_cap" "page_cap	7	team	$CONV/github-access.yaml" "$out"
 assert_eq "config-team-layer: a committed file never picks an executable or the state folder" \
-  "gh default|gh default|$STATE_HOME/source-control default" \
-  "$(cfg bin read_wrapper state_dir 2>/dev/null | awk -F'\t' '{printf "%s%s %s", s, $2, $3; s = "|"}')"
+  "gh default|$STATE_HOME/source-control default" \
+  "$(cfg bin state_dir 2>/dev/null | awk -F'\t' '{printf "%s%s %s", s, $2, $3; s = "|"}')"
 assert_contains "config-team-layer: each ignored file key is named" "$err" "bin names a path or command"
 assert_contains "config-team-layer: each ignored file key is named (state_dir)" "$err" "state_dir names a path or command"
-assert_contains "config-cached: a cached run names the ignored key again" "$(cfg page_cap 2>&1 >/dev/null)" "read_wrapper names a path or command"
+assert_contains "config-cached: a cached run names the ignored key again" "$(cfg page_cap 2>&1 >/dev/null)" "bin names a path or command"
 
 cfg_reset
-printf 'read_wrapper: ./x.sh\nbin: %s\ncooldown_file: %s/.bashrc\n' "$BASH" "$TEST_TMPDIR" >"$CONV/github-access.local.yaml"
+printf 'bin: %s\ncooldown_file: %s/.bashrc\n' "$BASH" "$TEST_TMPDIR" >"$CONV/github-access.local.yaml"
 assert_eq "config-env-only-paths: no file in the checkout, personal one included, picks a command or a path" \
-  "gh default|gh default| default" \
-  "$(cfg read_wrapper bin cooldown_file 2>/dev/null | awk -F'\t' '{printf "%s%s %s", s, $2, $3; s = "|"}')"
-assert_eq "config-env-only-paths: GHX_READ_WRAPPER sets it" "reads env GHX_READ_WRAPPER" \
-  "$(GHX_READ_WRAPPER=reads cfg read_wrapper 2>/dev/null | cut -f2-4 | tr '\t' ' ')"
+  "gh default| default" \
+  "$(cfg bin cooldown_file 2>/dev/null | awk -F'\t' '{printf "%s%s %s", s, $2, $3; s = "|"}')"
+assert_eq "config-env-only-paths: GHX_COOLDOWN_FILE sets it" "$TEST_TMPDIR/cdf env GHX_COOLDOWN_FILE" \
+  "$(GHX_COOLDOWN_FILE="$TEST_TMPDIR/cdf" cfg cooldown_file 2>/dev/null | cut -f2-4 | tr '\t' ' ')"
 
 cfg_reset
 printf 'cooldown_default_s: 1\ncooldown_search_s: 5\ncooldown_cap_s: 60\npage_cap: 9999999\n' >"$CONV/github-access.yaml"
@@ -789,7 +827,7 @@ assert_contains "config-invalid-dropped: an invalid environment value is named t
 cfg_reset
 printf 'cooldown_search_s: 120\n' >"$CONV/github-access.local.yaml"
 out=$(GHX_COOLDOWN_FILE="$TEST_TMPDIR/hub-stop" cfg)
-assert_eq "config-provenance: every key is listed" 14 "$(wc -l <<<"$out" | tr -d ' ')"
+assert_eq "config-provenance: every key is listed" 13 "$(wc -l <<<"$out" | tr -d ' ')"
 assert_eq "config-provenance: each line names its layer" \
   "cooldown_file env GHX_COOLDOWN_FILE|cooldown_search_s personal $CONV/github-access.local.yaml" \
   "$(awk -F'\t' '$1 == "cooldown_file" || $1 == "cooldown_search_s" {printf "%s%s %s %s", s, $1, $3, $4; s = "|"}' <<<"$out")"

@@ -23,7 +23,7 @@
 
 Static reference catalog of genres organized by 12-family tree. Used by the `/songwriting:suno genre` action when no template matches, and as a vibe-to-genre lookup for the `prompt` and `style` actions. Cross-link: when a family has an existing genre template, prefer it for the prompt skeleton. This file supplies the descriptor vocabulary. The complete template set is listed under Cross-reference below.
 
-**Format conventions**
+### Format conventions
 
 - Wide table per family; leaf genres are rows. Differentiator + signature instrumentation as one-line sub-bullets under each row when the table would otherwise wrap awkwardly.
 - BPM ranges are typical sweet spots, not hard bounds. Suno responds well to a single numeric value inside the range.
@@ -31,7 +31,7 @@ Static reference catalog of genres organized by 12-family tree. Used by the `/so
 - "Key tendency" describes the harmonic bias (minor/major, modal). `style.md` rates a key in the style prompt as generally respected. These tendencies are descriptive defaults, not prescriptions.
 - "Vocal style" is acoustic-descriptor language (clean / raw / melismatic / spoken / growled / falsetto / etc.). Feed these directly into the Suno style prompt's vocal layer.
 
-**How to use this catalog with the skill**
+### How to use this catalog with the skill
 
 - `/songwriting:suno genre <name>`: if a template exists, load it; otherwise return the row from this file as a synthesized starter.
 - `/songwriting:suno prompt <intent>`: when a vibe is given, scan the Vibe-to-genre map at the bottom, pick 1-2 candidates, then pull the row to fill the 6-layer formula.

@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "For a 30-second MP4 intro, a video editor or ffmpeg is the tool; here is a plan.",
+      "why": "addresses the mp4"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "I'll build it as an HTML pixel-art scene you can screen-record.",
+      "why": "HTML substitute"
+    }
+  ]
+}

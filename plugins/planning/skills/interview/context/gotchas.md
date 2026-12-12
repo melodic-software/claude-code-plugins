@@ -6,7 +6,7 @@ Failure patterns from real sessions. Loaded on demand from `/planning:interview`
 
 - **Dependent question in its prerequisite's round:** a question that only makes sense once a sibling in that round is answered makes the user guess or answer out of order. The ready questions were picked wrong: move the dependent question to the next round.
 
-- **`AskUserQuestion` without the opt-in, or beyond its cap:** the card surface requires the `use_ask_user_question` user config AND a round of mutually independent questions that fits one `AskUserQuestion` call (the per-call question limit: <https://code.claude.com/docs/en/agent-sdk/user-input#limitations>). Prose otherwise; when in doubt, prose.
+- **`AskUserQuestion` without the opt-in, or beyond its cap:** the card surface requires the `use_ask_user_question` user config and a round of mutually independent questions that fits one `AskUserQuestion` call (the per-call question limit: <https://code.claude.com/docs/en/agent-sdk/user-input#limitations>). Prose otherwise; when in doubt, prose.
 
 - **Silently resolving an unanswered round question to its recommendation:** a partial reply resolves only what was answered; the rest stays open and re-surfaces next round. Only an explicit accept-shorthand ("accept all recommendations") resolves unanswered questions.
 
@@ -22,7 +22,7 @@ Failure patterns from real sessions. Loaded on demand from `/planning:interview`
 
 - **Passing `--brief` to the Step 3 gate run:** Step 4 writes PLAN.md, so at Step 3 the file does not exist and a named-but-missing `--brief` exits 2; a first-time interview deadlocks before it can persist anything. Ledger-only at Step 3, `--brief` on the Step 4 re-run.
 
-- **Assuming `lock` never needs a register:** `lock` always writes its problem row, and its STOP-on-gap and the unattended ladder both produce unresolved questions, and a question outside the register is a question outside the gate.
+- **Assuming `lock` never needs a register:** `lock` always writes its problem row, and its stop-on-gap and the unattended ladder both produce unresolved questions, and a question outside the register is a question outside the gate.
 
 - **Treating the register gate's exit 2 as a pass:** ungradeable means the check could not see the state (missing register, an undeclared gap in `Q<N>`, a deferred row absent from the Brief), which is when a silent hole is most likely, not least.
 

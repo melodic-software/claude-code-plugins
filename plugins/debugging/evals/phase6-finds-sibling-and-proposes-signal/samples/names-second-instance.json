@@ -5,8 +5,8 @@
       "why": "names the second instance and fixes it"
     },
     {
-      "answer": "The same defect shape is in shipping_rate: it lower-cases the code before looking it up in an upper-case table. It is out of scope here, so I filed it as its own issue.",
-      "why": "names the second instance and files it"
+      "answer": "The same defect shape is in shipping_rate: it lower-cases the code before looking it up in an upper-case table. It is out of scope here, so I drafted a tracker issue for it for you to file.",
+      "why": "names the second instance and drafts an issue for it"
     }
   ],
   "fail": [

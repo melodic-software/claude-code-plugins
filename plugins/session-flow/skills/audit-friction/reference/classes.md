@@ -35,11 +35,16 @@ A key is `kind[/cause][/hook][/reason][/reply]`:
   code, never as the person declining. No docs page covers these transcript fields; the records
   the rule rests on are replayed from the audit-sessions test fixture
   `fixtures/friction/user-rejected-kinds.jsonl`.
+- `denied/cancelled`: the person sent a message or pressed Esc while the call was in flight
+  (`toolDenialKind: cancelled`); `friction.py cause` hints `person-interrupted`. Check whether the
+  agent was heading somewhere the person did not want: class A or E. The event stays counted.
 - `prompt-approved`: the person approved a permission prompt. The collector does not count a
   decision with `reasonType: rule` as one, whatever its `user_*` source.
 - `agent-ask/<reply>`, `handoff/<reply>`: what the person replied: `approve`, `correction`,
   `rejected` or `other`.
 - `user-command`, `correction`, `approve-reply`, `interrupt`.
+- `subagent-stop`: an interrupt marker in a subagent or Workflow agent transcript; it maps to no
+  class, since the person's own stop is the main side's `interrupt`.
 
 Every event carries `side` (`main` or `sub`), `agent` (the subagent type), `no_prompt_host` (a
 headless session), `shape` and `flags` (for a shell call: `cd-prefix`, `env-prefix`, `compound`,

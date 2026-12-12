@@ -1,0 +1,18 @@
+# Docs files that already carried bare line citations (`path.ext:N`, or a
+# backticked `:N` hint continuing such a path) into a tracked file of this
+# repository when the ratchet of scripts/check-line-citations.py landed.
+#
+# The rule: docs/contracts/upstream-drift/README.md. A docs/upstream/ record
+# cites this repository by a permalink pinned to a commit; other docs cite a
+# skill by its /plugin:skill invocation, Markdown by a heading-anchor link and
+# code by a pinned permalink.
+#
+# Each row is a file's count of lines outside fences carrying such a citation.
+# A file over its row, or with no row, FAILs.
+#
+# The list can only SHRINK: the gate FAILs on a row whose count is now lower
+# (lower the row), zero, or whose file is gone (remove the row). Never add a row
+# or raise a count: cite the documented way instead.
+#
+# Format: `<repo-relative path> <line count>`, optionally followed by `# note`.
+# Blank lines and `#` lines are ignored.

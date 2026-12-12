@@ -408,7 +408,7 @@ class SkillContractTests(unittest.TestCase):
         )
         self.assertIn("classifyAllShell", safety)
 
-        self.assertIn("**Classifier denials are not settled.**", safety)
+        self.assertIn("**Classifier denials follow the same rule.**", safety)
         self.assertIn(
             "follow the never-retry bullet above for classifier denials too", safety
         )

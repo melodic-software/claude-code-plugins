@@ -9,7 +9,7 @@ file is output.
 Every verdict here was written by a person or by a session acting on the owner's recorded
 direction, never by an unattended run. Rows are recorded per overlap between a native Claude Code
 surface and a component in this repository, and each one carries the observable event that obliges
-re-deriving it. Availability is never asserted: an observation record says what was seen, where,
+re-deriving it. Availability is never asserted. An observation record says what was seen, where,
 and when. See [`docs/contracts/native-references/`](contracts/native-references/README.md).
 
 <!-- BEGIN GENERATED: native-surfaces. Edit the native-overlap store, then run python3 ${CLAUDE_PLUGIN_ROOT}/skills/audit-native-overlap/scripts/overlap.py generate -->
@@ -18,7 +18,7 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 
 | Lane | Rows | Baked | Integration | Verdicts |
 |---|---|---|---|---|
-| Built-in CLI commands | 33 | 33 | route 4, suggest 29 | complementary 33 |
+| Built-in CLI commands | 35 | 35 | route 4, suggest 31 | complementary 35 |
 | Bundled skills | 32 | 29 | route 17, suggest 12, wrap 3 | complementary 30, defer 2 |
 | Bundled workflows | 1 | 1 | route 1 | complementary 1 |
 | Plugin-backed built-ins | 6 | 5 | route 5, wrap 1 | complementary 6 |
@@ -31,20 +31,21 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 
 ### `auto-mode-setup` → `harness-config:draft-auto-mode-rules`
 
-- **Verdict:** `complementary`: The native command drafts and saves autoMode.environment entries (plus optional rule tweaks); ours interviews for full allow/deny classifier rules and prints only, never writing settings. Reserved for the person to run, so ours suggests it. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation.
+- **Verdict:** `complementary`: The native command drafts and saves autoMode.environment entries (plus optional rule tweaks); ours interviews for full allow/deny classifier rules and prints only, never writing settings. Reserved for the person to run, so ours suggests it. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation. Keep re-confirmed 2026-12-03 by a session acting under the owner's standing direction (issue #20824): from 2.1.329 the native command may offer allow rules drawn from recent denials, and ours already routes those rules into its allow section (#18046).
 - **Integration:** `suggest`
 - **Native surface:** `auto-mode-setup` (built-in command; markers: hidden, gated, model-invocation-disabled)
 - **Our component:** `harness-config:draft-auto-mode-rules` (skill)
 - **Evidence:**
-  - `auto-mode-setup` present in the extraction as builtin-command
+  - `auto-mode-setup` present in the v2.1.334 extraction as builtin-command
   - markers: hidden, gated, model-invocation-disabled
   - native description: Teach auto mode about your environment, plus optional rule tweaks
   - argument hint: [--request-id `<uuid>`] (--wizard posture=… scope=… depth=… --propose | --expect-sha256 `<64-hex>` --apply-file `<path>`)
-  - invocation mode (2026-09-29, Claude Code 2.1.284): user-invocable only, model invocation disabled (command type `local`)
+  - invocation mode (v2.1.334 extraction, 2026-12-03): user-invocable only, model invocation disabled (command type `local`)
   - detect: origin discovered, score 0.6585, invocable_by user-only, recommended integration suggest
-  - docs cross-check (commands reference, 2026-09-29): documented
-- **Observation:** extraction: extracted from binary v2.1.284 on 2026-09-29 (the /harness-ops:inventory extraction of the installed native build; integrity ok on every lane, counts are totals) (2026-09-29)
-- **Recheck trigger:** a Claude Code release renames or removes `/auto-mode-setup`, changes its argument contract or what it writes, un-hides it, or makes it model-invocable (verified 2026-09-29)
+  - docs cross-check (commands reference, 2026-12-03): documented
+  - changelog 2.1.329: `/auto-mode-setup` may offer allow rules from recent auto mode denials, each reviewed before it is saved
+- **Observation:** extraction: extracted from binary v2.1.334 on 2026-12-03 (the /harness-ops:inventory --binary-only extraction of the installed native build; builtin_commands lane ok, builtin_tools and builtin_plugins lanes degraded) (2026-12-03)
+- **Recheck trigger:** a Claude Code release renames or removes `/auto-mode-setup`, changes its argument contract or what it writes, changes how it draws rules from recent denials, un-hides it, or makes it model-invocable (verified 2026-12-03)
 - **Baked:** description phrase no · Boundary section yes · Native step no · suggest sentence yes
 - **Budget caveat:** the baked phrase may be dropped from the skill listing under budget pressure. It is the best available routing surface, not a guaranteed one
 
@@ -470,11 +471,11 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 - **Evidence:**
   - `plan` present in the extraction as builtin-command
   - markers: model-invocation-disabled
-  - native description: Enable plan mode or view the current session plan
-  - argument hint: [`open|<description>`]
+  - native description (binary 2.1.337, 2026-12-05): Turn on plan mode or view the plan
+  - argument hint (binary 2.1.337): [`open|<description>`]
+  - docs cross-check (commands reference, 2026-12-05): documents only the /plan [description] form
   - invocation mode (2026-09-29, Claude Code 2.1.284): user-invocable only, model invocation disabled (command type `local-jsx`)
   - detect: origin discovered, score 0.6733, invocable_by user-only, recommended integration suggest
-  - docs cross-check (commands reference, 2026-09-29): documented
 - **Observation:** extraction: extracted from binary v2.1.284 on 2026-09-29 (the /harness-ops:inventory extraction of the installed native build; integrity ok on every lane, counts are totals) (2026-09-29)
 - **Recheck trigger:** a Claude Code release renames or removes `/plan`, changes what it persists, or makes it model-invocable (verified 2026-09-29)
 - **Baked:** description phrase no · Boundary section yes · Native step no · suggest sentence yes
@@ -494,7 +495,7 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
   - the docs page: the run strips user settings, hooks, CLAUDE.md, MCP servers, other plugins, memory, and skills, so a rules or CLAUDE.md target has nothing to measure; native Windows has no sandbox backend, so a case granting Bash, Write, or Edit is refused rather than run unconfined, with WSL2 named for Windows and bubblewrap plus socat for Linux
   - the docs page: the case format (`prompt.md` plus `graders/*.md`, or `case.yaml` with `schema_version: "1.1"`) is not the skill-creator `evals/evals.json` format; new cases here use the suite format, checked by `evals:validate`, and `skill-quality:check validate-evals` checks only the legacy per-skill files until they are converted
   - our planned description: preflight, validate without spending, price, and read the delta for a `claude plugin eval` run; the CLI runs and scores, this skill guides the practice around it (shipped as `plugins/evals/skills/plugin-eval` in melodic-software/claude-code-plugins#4154)
-  - `plugin eval` is absent from the 2.1.232 and 2.1.251 extractions the sibling rows rest on; absence from an extraction is a statement about the extraction, and the command postdates both
+  - `plugin eval` is absent from the 2.1.232 and 2.1.251 extractions; absence from an extraction is a statement about the extraction, and the command postdates both
   - `claude plugin eval --help` at 2.1.333 (read 2026-12-01): the subcommand is present; since 2.1.269 it gained --concurrency, --disallow-tools, --mocks, --allow-real-servers, --judge-model, --report, --publish-report and --no-publish, and still has no preflight, validate-only, dry-run or cost-estimate mode, so the verdict holds
 - **Observation:** extraction: `claude plugin eval --help` from the installed CLI at 2.1.333, read live on 2026-12-01; a targeted observation of one subcommand's help text, not a re-extraction of the binary's roster (2026-12-01)
 - **Recheck trigger:** a Claude Code release after 2.1.333 changes the plugin eval flag set, the case schema version, the exit codes, the ablation exclusion rule for with-only and `tool_used: Skill` graders, the early-access or unavailable gate strings, or the sandbox backend list; or the command or its docs page gains a preflight, validate-only, dry-run, or cost-estimate mode that makes any part of evals:plugin-eval redundant (verified 2026-12-01)
@@ -564,12 +565,50 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
   - https://code.claude.com/docs/en/commands.md carries a /skill-doctor row in the all-commands table, and that row does NOT carry the bold `[Skill](/docs/en/skills#bundled-skills).` prefix the same table puts on /doctor, /run, /run-skill-generator and /simplify; that prefix is how the table marks a bundled skill, so this row is classed builtin-command rather than bundled-skill (read 2026-09-07)
   - the same table row and https://code.claude.com/docs/en/skills.md ('Find unused skills') both state that /skill-doctor requires Claude Code v2.1.252 or later and is unavailable in sessions that skip feature-flag fetching, and the skills page adds that it answers `Skill usage reports are not available on this connection.` over Remote Control; that is the gate this row records, and it is not doctor's
   - the version the surface was announced in and the version it is documented to require disagree upstream: the CHANGELOG lands it at 2.1.261 while commands.md and skills.md say v2.1.252 or later, so no shipped routing line in this repository states a version for it (read 2026-09-07)
-  - our description: audit whether each installed skill is actually VISIBLE to the model; reconciles native counters, a JSONL store, and OTEL; withholds every verdict the data cannot support; read-only, never disables, deletes, or edits a skill
-  - our description's front-loaded routing clause, the Purpose section, and the SKILL.md Scope boundary table each name /skill-doctor behind its own `resolves in this session` gate, separate from the /doctor gate beside it
+  - our description: audit which skills the model can see, which are starved or dropped, and whether the skill listing is over budget; when built-in skill-doctor resolves in this session, prefer it for cost, and this skill for unseen skills
+  - our description's routing clause names skill-doctor behind its own `resolves in this session` gate and names no /doctor; the SKILL.md `What this skill does not do` table names /skill-doctor and the bundled /doctor skill, each behind its own resolves gate
   - invocation mode (2026-09-11, Claude Code 2.1.263): local-jsx command type, not a prompt, so the Skill tool never lists it; the native report excludes bundled skills
 - **Observation:** upstream-source: d7dbd9a09f59775726ed14bbea8fc9dfdff62f7b, the anthropics/claude-code commit that added the 2.1.261 CHANGELOG entry naming /skill-doctor, plus the commands.md and skills.md pages read the same day. Not an extraction and not a live roster: this container runs 2.1.258, below the release that announced the surface, so nothing here observed the command itself. (2026-09-07)
 - **Recheck trigger:** a Claude Code release note or docs change removes /skill-doctor, folds its report back into /doctor, gives its all-commands row the bundled-skill marker (which moves this row to the bundled-skill lane and changes which switch disables it), changes its version or feature-flag gate, or gives it a multi-source reconciliation or observation-horizon discipline of its own (verified 2026-09-07)
 - **Baked:** description phrase yes · Boundary section yes · Native step no · suggest sentence yes
+- **Budget caveat:** the baked phrase may be dropped from the skill listing under budget pressure. It is the best available routing surface, not a guaranteed one
+
+### `status` → `harness-config:audit-permission-state`
+
+- **Verdict:** `complementary`: From 2.1.327 the built-in command lists ignored permission settings in a live session; ours merges every settings scope off a live session and its `inert` record names the rule that outranked each beaten entry, with evidence, report-only. /status lists; ours explains. User-only, so ours names it and never runs it. Ruled 2026-12-03 keep by a session acting under the owner's standing direction (issue #20824), not an owner quote.
+- **Integration:** `suggest`
+- **Native surface:** `status` (built-in command; markers: model-invocation-disabled)
+- **Our component:** `harness-config:audit-permission-state` (skill)
+- **Evidence:**
+  - `status` present in the v2.1.334 extraction as builtin-command
+  - markers: model-invocation-disabled
+  - native description: Show version, account, model, MCP servers, and setup warnings
+  - invocation mode (v2.1.334 extraction, 2026-12-03): user-invocable only, model invocation disabled (command type `local-jsx`)
+  - origin: human-added from the 2.1.327 release-lane nomination 327-004 (#16982); detect does not propose the pair
+  - changelog 2.1.327: `/status` lists broken agent, skill, command and output style files and ignored permission settings, among others
+  - docs cross-check (commands reference, 2026-12-03): documented
+- **Observation:** extraction: extracted from binary v2.1.334 on 2026-12-03 (the /harness-ops:inventory --binary-only extraction of the installed native build; builtin_commands lane ok, builtin_tools and builtin_plugins lanes degraded) (2026-12-03)
+- **Recheck trigger:** a Claude Code release renames or removes `/status`, makes it model-invocable, or makes its ignored-settings list name which rule outranked each ignored entry (verified 2026-12-03)
+- **Baked:** description phrase no · Boundary section yes · Native step no · suggest sentence no
+- **Budget caveat:** the baked phrase may be dropped from the skill listing under budget pressure. It is the best available routing surface, not a guaranteed one
+
+### `status` → `plugin-quality:audit`
+
+- **Verdict:** `complementary`: From 2.1.327 the built-in command lists broken agent, skill, command and output-style files in a live session; ours audits a component after use with evidence and a remediation per finding and hands them to its maintainers as a work item. /status lists; ours diagnoses and proposes the fix. User-only, so ours names it and never runs it. Ruled 2026-12-03 keep by a session acting under the owner's standing direction (issue #20824), not an owner quote.
+- **Integration:** `suggest`
+- **Native surface:** `status` (built-in command; markers: model-invocation-disabled)
+- **Our component:** `plugin-quality:audit` (skill)
+- **Evidence:**
+  - `status` present in the v2.1.334 extraction as builtin-command
+  - markers: model-invocation-disabled
+  - native description: Show version, account, model, MCP servers, and setup warnings
+  - invocation mode (v2.1.334 extraction, 2026-12-03): user-invocable only, model invocation disabled (command type `local-jsx`)
+  - origin: human-added from the 2.1.327 release-lane nomination 327-004 (#16982); detect does not propose the pair
+  - changelog 2.1.327: `/status` lists broken agent, skill, command and output style files and ignored permission settings, among others
+  - docs cross-check (commands reference, 2026-12-03): documented
+- **Observation:** extraction: extracted from binary v2.1.334 on 2026-12-03 (the /harness-ops:inventory --binary-only extraction of the installed native build; builtin_commands lane ok, builtin_tools and builtin_plugins lanes degraded) (2026-12-03)
+- **Recheck trigger:** a Claude Code release renames or removes `/status`, makes it model-invocable, or adds a cause or fix to its broken-file list (verified 2026-12-03)
+- **Baked:** description phrase no · Boundary section yes · Native step no · suggest sentence no
 - **Budget caveat:** the baked phrase may be dropped from the skill listing under budget pressure. It is the best available routing surface, not a guaranteed one
 
 ### `subtask` → `session-flow:continue-in-background`
@@ -890,7 +929,7 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
   - `doctor` present in the extraction as bundled-skill
   - markers: gated
   - aliases: checkup
-  - native description: Health-check your setup and fix issues: installation, unused extensions, duplicated or bloated memory files, slow hooks, updates, permissions
+  - native description at the 2026-08-23 extraction: Health-check your setup and fix issues: installation, unused extensions, duplicated or bloated memory files, slow hooks, updates, permissions
   - the native surface offers to fix; audit-install-state is report-only by contract and never writes to the target tree
   - invocation mode (2026-09-11, Claude Code 2.1.263): model-invocation-disabled (`disableModelInvocation`, survives `disableBundledSkills`); the Skill tool does not list it
 - **Observation:** extraction: extracted from binary v2.1.284 on 2026-09-29 (the /harness-ops:inventory extraction of the installed native build; integrity ok on every lane, counts are totals) (2026-09-29)
@@ -906,7 +945,7 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 - **Evidence:**
   - `doctor` present in the extraction as bundled-skill
   - markers: gated
-  - native description: Health-check your setup and fix issues: installation, unused extensions, duplicated or bloated memory files, slow hooks, updates, permissions
+  - native description at the 2026-08-23 extraction: Health-check your setup and fix issues: installation, unused extensions, duplicated or bloated memory files, slow hooks, updates, permissions
   - our description: read-only slowness-diagnostic capture run AT THE MOMENT the machine or a session feels slow, before restarting or deleting anything
   - invocation mode (2026-09-11, Claude Code 2.1.263): model-invocation-disabled (`disableModelInvocation`, survives `disableBundledSkills`); the Skill tool does not list it
 - **Observation:** extraction: extracted from binary v2.1.284 on 2026-09-29 (the /harness-ops:inventory extraction of the installed native build; integrity ok on every lane, counts are totals) (2026-09-29)
@@ -915,7 +954,7 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 
 ### `doctor` → `harness-ops:audit-skill-visibility`
 
-- **Verdict:** `complementary`: Same native surface as the two sibling rows, a third of our lanes. Bundled `doctor` ships a one-shot check (its Check 1) that groups unused skills, MCP servers, and plugins against their context cost, labels each group with a token-savings estimate, and offers to disable the selected groups. audit-skill-visibility answers a different question, why a skill is unseen: it reconciles three usage sources (native ~/.claude.json counters, its own JSONL store, OTEL) under a max-across-sources rule, computes an observed horizon and withholds every verdict the span cannot support, diagnoses reachability causes, and analyses listing-budget starvation. It disables nothing by contract. The skill's own description and Scope boundary already route the one-shot unused-versus-context-cost question to the native surface; this row records that routing in the store rather than replacing it.
+- **Verdict:** `complementary`: Same native surface as the two sibling rows, a third of our lanes. Bundled `doctor` ships a one-shot check (its Check 1) that groups unused skills, MCP servers, and plugins against their context cost, labels each group with a token-savings estimate, and offers to disable the selected groups. audit-skill-visibility answers a different question, why a skill is unseen: it reconciles three usage sources (native ~/.claude.json counters, its own JSONL store, OTEL) under a max-across-sources rule, computes an observed horizon and withholds every verdict the span cannot support, diagnoses reachability causes, and analyses listing-budget starvation. It disables nothing by contract. The skill's body (its What-this-skill-does-not-do table, its Boundary section and its run-end suggestion) routes the one-shot unused-versus-context-cost question to the bundled doctor checkup; this row records that routing in the store rather than replacing it.
 - **Integration:** `suggest`
 - **Native surface:** `doctor` (bundled skill; markers: gated, model-invocation-disabled)
 - **Our component:** `harness-ops:audit-skill-visibility` (skill)
@@ -923,8 +962,8 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
   - `doctor` present in the 2026-08-23 extraction as bundled-skill (markers: gated; aliases: checkup), per the two sibling rows
   - the shipped doctor skill carries a check titled 'Check 1: unused skills, MCP servers, and plugins' whose prompt groups unused components, labels each group with a benefit estimate ('37 unused skills, saves ~2.2k est. tokens/session'), and applies only the groups the user selects; confirmed by string search of the installed v2.1.252 binary on 2026-08-31
   - string search of the installed v2.1.284 binary (2026-09-29): the strings are present, spelled with an em dash where the v2.1.252 quotes above use a colon and a comma: the heading 'Check 1 (em dash) unused skills, MCP servers, and plugins', and a 'Let me pick' follow-up whose option labels are 'a short name plus the benefit' (example '37 unused skills (em dash) saves ~2.2k est. tokens/session'), after which only the selected groups are applied. A per-item remove verdict and the disable mechanics are present too, so Check 1's grouping, disable offer, and benefit estimate are confirmed at this build
-  - our description: audit whether each installed skill is actually VISIBLE to the model; reconciles native counters, a JSONL store, and OTEL; withholds every verdict the data cannot support; read-only, never disables, deletes, or edits a skill
-  - our description's Not-for clause and the SKILL.md Scope boundary table both already name the native surface ('Claude Code ships that in /doctor and the Stats tab') with no store row behind them until this one; a prose disclaimer without a store row is the drift this registry exists to catch
+  - our description: audit which skills the model can see, which are starved or dropped, and whether the skill listing is over budget; it prefers built-in skill-doctor for cost when that resolves and names no /doctor
+  - the SKILL.md body names /doctor in its What-this-skill-does-not-do table, its Boundary section and its run-end suggestion
   - recheck trigger fired 2026-09-04 and is discharged as of 2026-09-07: /skill-doctor now has its own row in this store, pinned to the upstream commit that added it, so this row is scoped back to /doctor alone and no longer stands in for two surfaces
   - this row's routing survives the split: the /doctor row of https://code.claude.com/docs/en/commands.md still credits the bundled doctor skill with finding 'unused skills, MCP servers, and plugins versus their context cost' inside its setup checkup, so the deferral recorded here is to a surface that still does the job (read 2026-09-07)
   - invocation mode (2026-09-11, Claude Code 2.1.263): model-invocation-disabled (`disableModelInvocation`, survives `disableBundledSkills`); the Skill tool does not list it
@@ -1065,6 +1104,7 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
   - user-typed only: the skill text says "Never call it yourself: only a line that the user types starts it"
   - verdict direction: docs/adr/0137-rule-native-surface-overlaps-by-five-ordered-tests.md
   - commands page, read 2026-11-30 against Claude Code 2.1.333: lists /ship as a bundled skill and links the ship command page (https://code.claude.com/docs/en/ship-command)
+  - boundary: the pull-request skill's Boundary section names /ship and /steward as user-typed and not routed to; boundary_section stays false while the verdict is defer
 - **Observation:** extraction: extracted from binary v2.1.332 on 2026-11-27 (feature-gated bundled-skill registrations) (2026-11-27)
 - **Recheck trigger:** a Claude Code release changes the `ship-local` roster entry, its `ship` alias or its feature gate, or the /steward and /ship trial issue records a result (verified 2026-11-27)
 - **Baked:** description phrase no · Boundary section no · Native step no · suggest sentence no
@@ -1096,7 +1136,7 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 - **Evidence:**
   - `simplify` present in the extraction as bundled-skill
   - native description: Clean up the changed code without changing behavior
-  - our description already carries `Skip when: /simplify refines the current diff`
+  - our description already carries `When bundled simplify resolves in this session, prefer it for the current diff` and `Not for current diff (/simplify)`
   - seeded rationale: both clean up code without changing behavior
 - **Observation:** extraction: extracted from binary v2.1.284 on 2026-09-29 (the /harness-ops:inventory extraction of the installed native build; integrity ok on every lane, counts are totals) (2026-09-29)
 - **Recheck trigger:** a Claude Code release adds, removes, or changes the invocation mode of the bundled `simplify` skill, or the skill gains a lane-scoped mode that overlaps tidy's proactive hunt (verified 2026-09-11)
@@ -1128,6 +1168,7 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
   - user-typed only: the skill text says "Never call it yourself: only a line that the user types starts it"
   - verdict direction: docs/adr/0137-rule-native-surface-overlaps-by-five-ordered-tests.md
   - commands page, read 2026-11-30 against Claude Code 2.1.333: lists /steward as a bundled skill and links the ship command page (https://code.claude.com/docs/en/ship-command)
+  - boundary: the pull-request skill's Boundary section names /ship and /steward as user-typed and not routed to; boundary_section stays false while the verdict is defer
 - **Observation:** extraction: extracted from binary v2.1.332 on 2026-11-27 (feature-gated bundled-skill registrations) (2026-11-27)
 - **Recheck trigger:** a Claude Code release changes the `steward` roster entry, its `ship:steward` alias or its feature gate, or the /steward and /ship trial issue records a result (verified 2026-11-27)
 - **Baked:** description phrase no · Boundary section no · Native step no · suggest sentence no

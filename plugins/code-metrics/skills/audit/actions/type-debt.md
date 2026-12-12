@@ -78,7 +78,7 @@ the collectors.
 
 - It does not run tests, edit files, add annotations, or install `type-coverage` or `mypy`; an
   absent tool is a row in the run table with its install hint.
-- It does not judge: the reference is not a bar, and no `check` gate exists in this version.
+- It does not judge: the reference is not a bar, and no `check` gate exists.
 - It does not count `any` occurrences for C#, and it does not report a count where the other languages <!-- portability-ok: R6 kept-adapter coverage statement -->
   report a ratio.
 - It does not measure complexity, size, duplication, or coverage; those are the sibling `audit`

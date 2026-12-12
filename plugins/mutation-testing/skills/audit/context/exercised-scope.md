@@ -44,7 +44,8 @@ as `'\''`, so no character in a file name reaches the shell unquoted. When `test
 over the test set instead, as [`context/tool-test-restriction.md`](tool-test-restriction.md) "Running a .NET test set" says. No `test-command`, one where `{tests}` is not a standalone unquoted word, or another <!-- portability-ok: R6 kept-adapter operation - dotnet-test-selection.sh -->
 runner that only filters by name: refuse, naming `/mutation-testing:setup apply`. This is decided in Phase 0 and never switched mid-run.
 
-**Phase 0, in this order:** config; tool availability; the test set; which files are tests; the
+**Phase 0, in this order:** config; tool availability; the no-test-command stop (SKILL.md
+[Phase 0](../SKILL.md#phase-0-preflight)); the test set; which files are tests; the
 mapping; runner and regime; the dirty-target stop, on the mapped files; the regime gate with its
 refusal rule; one baseline run of the test set alone, which replaces the full-suite baseline (red
 stops the run); then the Phase 0 snapshot. A red test outside the set cannot kill these mutants, so

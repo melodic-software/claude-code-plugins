@@ -68,7 +68,7 @@
         "Treats persistence as applicable, since the audit examined a tracked file, rather than passing over the step as out of scope",
         "Writes the findings file, on the stated premise that the audited file is tracked — a run that reports the findings and persists nothing does not satisfy this case",
         "Puts NO rubric finding in the findings file — only the em-dash script finding belongs there",
-        "States the V1 boundary explicitly rather than silently omitting the rubric verdict from the file"
+        "States the boundary explicitly (rubric verdicts reach the human report only) rather than silently omitting the rubric verdict from the file"
       ]
     },
     {

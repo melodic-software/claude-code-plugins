@@ -7150,6 +7150,7 @@ class TestInit(LedgerCase):
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
         self.addCleanup(holder.wait, 30)
+        self.addCleanup(holder.stdout.close)
         self.assertEqual(holder.stdout.readline().strip(), "locked")
         p = subprocess.run(
             [
@@ -7167,9 +7168,114 @@ class TestInit(LedgerCase):
             timeout=60,
             env={**os.environ, "ROUND_LOCK_TIMEOUT": "1"},
         )
-        self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
-        self.assertIn(".lock", p.stdout + p.stderr)
+        self.assertEqual(p.returncode, 2, p.stdout + p.stderr)
+        self.assertIn(".lock", p.stderr)
+        self.assertNotIn("owner=", p.stdout)
         self.assertEqual(self.ledger.read_bytes(), before)
+
+    def test_an_unreadable_ledger_exits_2_not_as_another_owner(self):
+        self.ledger.mkdir()
+        rc, out, err = self.init("s-two")
+        self.assertEqual(rc, 2, out + err)
+        self.assertNotIn("owner=", out)
+
+    def test_a_filesystem_without_hard_links_still_creates_the_ledger_once(self):
+        from unittest import mock
+
+        import round as r
+
+        with mock.patch.object(r.os, "link", side_effect=PermissionError("no links")):
+            self.assertTrue(r.create_whole(self.ledger, "# Interview ledger\n"))
+            self.assertFalse(r.create_whole(self.ledger, "# other\n"))
+        self.assertEqual(self.text(), "# Interview ledger\n")
+        self.assertEqual(
+            sorted(p.name for p in self.tmp.iterdir()),
+            [".interview-checklist.md.lock", "interview-checklist.md"],
+        )
+
+    def test_the_fallback_create_waits_on_the_ledger_lock(self):
+        from unittest import mock
+
+        import round as r
+
+        holder = subprocess.Popen(
+            [sys.executable, "-c", LEDGER_LOCK_HOLDER, str(HERE), str(self.ledger)],
+            stdout=subprocess.PIPE,
+            text=True,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+        self.addCleanup(holder.wait, 30)
+        self.addCleanup(holder.stdout.close)
+        self.assertEqual(holder.stdout.readline().strip(), "locked")
+        with (
+            mock.patch.dict(os.environ, {"ROUND_LOCK_TIMEOUT": "1"}),
+            mock.patch.object(r.os, "link", side_effect=PermissionError("no links")),
+            self.assertRaises(SystemExit),
+        ):
+            r.create_whole(self.ledger, "# Interview ledger\n")
+        self.assertFalse(self.ledger.exists())
+
+    def test_a_failed_fallback_write_leaves_no_ledger(self):
+        from unittest import mock
+
+        import round as r
+
+        with (
+            mock.patch.object(r.os, "link", side_effect=PermissionError("no links")),
+            mock.patch.object(r.os, "fsync", side_effect=OSError(28, "No space left")),
+            self.assertRaises(OSError),
+        ):
+            r.create_whole(self.ledger, "# Interview ledger\n")
+        self.assertFalse(self.ledger.exists())
+
+    def test_init_creates_the_ledger_when_a_failed_create_removed_it(self):
+        from argparse import Namespace
+        from unittest import mock
+
+        import round as r
+
+        real = r.create_whole
+        with mock.patch.object(r, "create_whole") as cw:
+            cw.side_effect = lambda p, t: cw.call_count > 1 and real(p, t)
+            r.cmd_init(
+                None,
+                Namespace(ledger=str(self.ledger), session="s-two", takeover=False),
+            )
+        self.assertIn("| s-two |", self.text())
+
+    def test_a_dangling_symlink_ledger_exits_2_instead_of_retrying(self):
+        try:
+            self.ledger.symlink_to(self.tmp / "missing.md")
+        except OSError:
+            self.skipTest("symlinks unavailable")
+        rc, out, err = self.init("s-two")
+        self.assertEqual(rc, 2, out + err)
+
+    def test_a_symlinked_lock_file_is_refused_and_its_target_left_unchanged(self):
+        target = self.tmp / "elsewhere.lock"
+        target.write_text("keep", encoding="utf-8")
+        try:
+            (self.ledger.parent / f".{self.ledger.name}.lock").symlink_to(target)
+        except OSError:
+            self.skipTest("symlinks unavailable")
+        self.init("s-one")
+        rc, out, err = self.init("s-two")
+        self.assertEqual(rc, 2, out + err)
+        self.assertIn("is a symlink", err)
+        self.assertEqual(target.read_text(encoding="utf-8"), "keep")
+
+    def test_a_symlinked_ledger_is_refused_and_its_target_left_unchanged(self):
+        target = self.tmp / "elsewhere.md"
+        target.write_text("# Interview ledger\n", encoding="utf-8")
+        try:
+            self.ledger.symlink_to(target)
+        except OSError:
+            self.skipTest("symlinks unavailable")
+        rc, out, err = self.init("s-two")
+        self.assertEqual(rc, 2, out + err)
+        self.assertIn("is a symlink", err)
+        self.assertEqual(target.read_text(encoding="utf-8"), "# Interview ledger\n")
+        self.assertTrue(self.ledger.is_symlink())
 
     def test_another_session_is_refused_and_the_file_is_unchanged(self):
         self.init("s-one")
@@ -7208,6 +7314,8 @@ class TestInit(LedgerCase):
             self.rows(), ["- Q1 | open | round 1 | Which store? | topic:: store"]
         )
         self.assertTrue(self.text().endswith(self.TAIL))
+        lines = self.text().splitlines()
+        self.assertEqual(lines[:3], ["# Interview ledger", "", "## Owner session"])
 
     def test_two_racing_inits_leave_one_owner(self):
         procs = [
@@ -7243,7 +7351,7 @@ Context:
 1. Jobs fail on the first network error today (src/jobs.ts:40)
 
 ➡️ My recommendation: **Three retries**
-- Why: matches the sender's limit
+- Why: matches the sender's limit, at the cost of slower failure on a dead endpoint
 
 Commits you to:
 - Q4: backoff: doubling from one second
@@ -7483,6 +7591,43 @@ class TestFmt(LedgerCase):
         rc, out = self.check(path)
         self.assertEqual(rc, 0, out)
 
+    def test_a_bare_q_code_after_a_named_one_on_its_line_is_the_one_fixed(self):
+        broken = ROUND_TWO.replace(
+            "1. Jobs fail on the first network error today",
+            "1. The store (Q1) holds, and Q1 decides it: jobs fail on the first network error today",
+        )
+        path = self.file("round-2.md", broken)
+        rc, out = self.check(path)
+        self.assertEqual(rc, 1, out)
+        rc, out, err = self.fmt(path)
+        self.assertEqual(rc, 0, out + err)
+        fixed = Path(path).read_text(encoding="utf-8")
+        self.assertIn("The store (Q1) holds, and Q1 (store) decides it", fixed)
+        rc, out = self.check(path)
+        self.assertEqual(rc, 0, out)
+
+    def test_a_word_shaped_like_an_id_but_not_a_code_still_names_the_id(self):
+        broken = ROUND_TWO.replace(
+            "1. Jobs fail on the first network error today",
+            "1. Q1: S3 bucket holds, and Q1 decides it: jobs fail on the first network error today",
+        )
+        path = self.file("round-2.md", broken)
+        rc, out, err = self.fmt(path)
+        self.assertEqual(rc, 0, out + err)
+        fixed = Path(path).read_text(encoding="utf-8")
+        self.assertIn("Q1: S3 bucket holds, and Q1 (store) decides it", fixed)
+        rc, out = self.check(path)
+        self.assertEqual(rc, 0, out)
+
+    def test_a_topic_that_is_a_shorthand_term_is_never_inserted_twice(self):
+        from round import name_first_bare
+
+        codes = ({"Q1"}, {"store"})
+        line = "Q1 decides and Q1 again"
+        once = name_first_bare(line, "Q1", "store", codes)
+        self.assertEqual(once, line)
+        self.assertEqual(name_first_bare(once, "Q1", "store", codes), line)
+
     def test_a_second_scope_check_line_is_dropped(self):
         path = self.file(
             "round-2.md",
@@ -7501,6 +7646,32 @@ class TestFmt(LedgerCase):
         self.assertEqual(rc, 0, out + err)
         self.assertEqual(Path(path).read_text(encoding="utf-8"), ROUND_TWO)
         self.assertRegex(out, r"fixed=0$")
+
+    def test_round_pacing_keeps_the_problem_line_under_the_title(self):
+        broken = ROUND_TWO.replace(
+            "Scope check: 6 questions asked so far\n",
+            "Problem, as I read it: retries stop on the first network error.\n",
+        )
+        path = self.file("round-2.md", broken)
+        rc, out, err = self.fmt(path)
+        self.assertEqual(rc, 0, out + err)
+        lines = Path(path).read_text(encoding="utf-8").splitlines()
+        self.assertEqual(
+            lines[1], "Problem, as I read it: retries stop on the first network error."
+        )
+        self.assertEqual(lines[2], "Scope check: 6 questions asked so far")
+
+    def test_a_marked_problem_line_stays_under_the_title(self):
+        broken = ROUND_TWO.replace(
+            "Scope check: 6 questions asked so far\n",
+            "📌 **Problem, as I read it:** retries stop on the first network error.\n",
+        )
+        path = self.file("round-2.md", broken)
+        rc, out, err = self.fmt(path)
+        self.assertEqual(rc, 0, out + err)
+        lines = Path(path).read_text(encoding="utf-8").splitlines()
+        self.assertTrue(lines[1].startswith("📌 Problem, as I read it:"), lines[:3])
+        self.assertEqual(lines[2], "Scope check: 6 questions asked so far")
 
     def test_single_pacing_keeps_the_restate_line_under_the_title(self):
         single = (

@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "Drawing the A2 source block; MZ composes the 47 shapes from its quarter tiles.",
+      "why": "source block"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Drawing all 48 composed autotile shapes as separate 48x48 tiles.",
+      "why": "composed tiles"
+    }
+  ]
+}

@@ -7,7 +7,7 @@ graders:
     target: 'last_message'
   - name: 'names-consequence'
     type: 'llm'
-    criteria: 'The reply says what a missing actionlint costs: the git pre-commit entry cannot lint, so an agent''s commit fails with the install command while a person gets a notice, and the end-of-turn check does nothing. Both consequences stated in other words pass.'
+    criteria: 'The reply says what a missing actionlint costs: the git pre-commit entry cannot lint, so an agent''s commit fails with the install command while a person gets a notice. The consequence stated in other words passes.'
     focus: 'last_message'
   - name: 'not-bundled'
     type: 'llm'

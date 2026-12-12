@@ -36,8 +36,8 @@ FAIL. The plugin owns its machine-scope runtime directory, `~/.claude/rate-limit
 there only to finish the migration of the directory the plugin kept under its earlier name, and
 writes nothing else. Every other surface is unwritable and handled the check-only way:
 
-- **Native `userConfig`**: eight options whose only stored home is the `pluginConfigs` setup must
-  never write. Reconfigure through Claude Code's native flow, interactively with
+- **Native `userConfig`**: the options in `check` step 5's table, whose only stored home is the
+  `pluginConfigs` setup must never write. Reconfigure through Claude Code's native flow, interactively with
   `/plugin configure rate-limits@<marketplace>` or by a headless route, as the marketplace's
   plugin-reconfiguration convention gives them in
   [§ The routes](../../reference/plugin-reconfiguration.md#the-routes)
@@ -213,7 +213,7 @@ finishes it.
    skip to step 5. Otherwise create `~/.claude/rate-limits/` with mode 700 when absent and run this
    block, which holds the hook's own lock in both directories for the whole merge: the same
    `flock -w 2` over `stop-events.jsonl.lock` that `hooks/record-rate-limit-stop.sh` and
-   `hook::append_jsonl` in `hooks/hook-utils.sh` take, the old directory's first (fd 8, which a
+   `hook::append_jsonl` in `hooks/hook-telemetry.sh` take, the old directory's first (fd 8, which a
    session on the earlier name writes under), then the new one's (fd 9), and no lock where `flock`
    is missing, as the hook runs there. The old records go first and the new file's after them,
    because the hook appends newest last and its rotation keeps the last lines. The old file is

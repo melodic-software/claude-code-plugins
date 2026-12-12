@@ -4,6 +4,12 @@ Notable changes to the upstream-drift contract (SemVer). Changing a required par
 name, or an enforceability verdict is a major bump; additive guidance is a minor bump; docs-only
 clarification is a patch.
 
+## [6.8.1] - 2026-12-08
+
+Docs-only clarification, patch. "A 200 does not mean you got the page you asked for" points at the
+2026-08-11 probe's evidence instead of narrating it, and the mirror rung drops its worked
+anecdote. No required part, canonical name, or enforceability tier changes.
+
 ## [6.8.0] - 2026-11-21
 
 Changed guidance; minor under this contract's own rule. No required part, canonical name, or

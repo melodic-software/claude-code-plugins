@@ -41,6 +41,12 @@ ops, and supersede and resolve read their text from a file.
                   meta.ledgerSync for the page header and logs
                   an Activity line when the rows that disagree change; exit 6 when any does
                   (session-bridge.conf runs it after each apply, AFTER_APPLY)
+  init            create --ledger F from the checklist template claimed by --session S, or claim
+                  an F with no owner (--takeover replaces another's); needs no data dir. Exit 0
+                  created, claimed or already S's; 1 another owner, printing
+                  owner=<host>|<session>|<started> same-host=<yes|no> age-min=<n>; 2 a bad
+                  --session or a lock or read failure. Leaves a .<F name>.lock sidecar; the claim
+                  is advisory (no other writer checks it)
   supersede       set an answered register row of --ledger F to superseded-by-plan with the proposal
                   read from --proposes-file P (needs no data dir): the row's resolution becomes `was`,
                   escaped as the exporter does
@@ -2802,7 +2808,7 @@ def edit_ledger(a, edit):
 
 
 OWNER_HEADING = "## Owner session"
-OWNER_LINE = re.compile(r"^- (.+?) \| (\S+) \| (\S+)\s*$")
+OWNER_LINE = re.compile(r"^- ([^\s|=]+) \| ([^\s|=]+) \| (\S+)\s*$")
 TEMPLATE = HERE.parent / "skills" / "interview" / "templates" / "checklist.md"
 
 
@@ -2826,7 +2832,7 @@ def owner_of(text):
     """The ledger's owner line, or None when it has no Owner session section."""
     lines = text.splitlines()
     for i, line in enumerate(lines):
-        if line.strip() == OWNER_HEADING:
+        if line.strip().lower() == OWNER_HEADING.lower():
             for nxt in lines[i + 1 :]:
                 if nxt.startswith("## "):
                     return None
@@ -2837,11 +2843,12 @@ def owner_of(text):
 
 
 def with_owner(text, owner):
-    """`text` with its owner line set to `owner`, adding the section after the version line."""
+    """`text` with its owner line set to `owner`, adding the section after the version line,
+    else after the `# ` title, else at the top."""
     lines = text.splitlines(keepends=True)
     eol = "\r\n" if "\r\n" in text else "\n"
     for i, line in enumerate(lines):
-        if line.strip() == OWNER_HEADING:
+        if line.strip().lower() == OWNER_HEADING.lower():
             for j in range(i + 1, len(lines)):
                 if lines[j].startswith("## "):
                     break
@@ -2850,46 +2857,91 @@ def with_owner(text, owner):
                     return "".join(lines)
             lines.insert(i + 1, eol + owner + eol)
             return "".join(lines)
-    at = next(
-        (i + 1 for i, x in enumerate(lines) if x.startswith("Planning version:")), 0
-    )
-    lines[at:at] = [eol, OWNER_HEADING + eol, eol, owner + eol]
+    after = [
+        next((i + 1 for i, x in enumerate(lines) if x.startswith(p)), None)
+        for p in ("Planning version:", "# ")
+    ]
+    at = next((i for i in after if i is not None), 0)
+    section = [OWNER_HEADING + eol, eol, owner + eol]
+    lines[at:at] = [eol, *section] if at else [*section, eol]
     return "".join(lines)
 
 
 def create_whole(path, text):
     """Create `path` holding `text`, or return False when it exists. The text is written to a
-    sibling temp file and hard-linked into place, so no reader ever sees the file partly written."""
+    sibling temp file and hard-linked into place, so no reader ever sees the file partly written;
+    a filesystem without hard links gets an exclusive create instead."""
     tmp = path.with_name(f".{path.name}.{secrets.token_hex(4)}.tmp")
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp.write_text(text, encoding="utf-8", newline="")
     try:
+        with open(tmp, "w", encoding="utf-8", newline="") as f:
+            f.write(text)
+            f.flush()
+            os.fsync(f.fileno())
         os.link(tmp, path)
         return True
     except FileExistsError:
         return False
+    except OSError:
+        return create_exclusive(path, text)
     finally:
-        tmp.unlink()
+        with contextlib.suppress(FileNotFoundError):
+            tmp.unlink()
+
+
+def create_exclusive(path, text):
+    """Create `path` holding `text` under the ledger lock, so a racing claim never reads it half
+    written; a failed write removes the file."""
+    with ledger_lock(path):
+        try:
+            fd = os.open(
+                path, os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, "O_BINARY", 0)
+            )
+        except FileExistsError:
+            return False
+        try:
+            with os.fdopen(fd, "wb") as f:
+                f.write(text.encode("utf-8"))
+                f.flush()
+                os.fsync(f.fileno())
+        except BaseException:
+            path.unlink(missing_ok=True)
+            raise
+        return True
 
 
 def cmd_init(d, a):
-    if not re.fullmatch(r"[^\s|]+", a.session):
+    if not re.fullmatch(r"[^\s|=]+", a.session):
         print(
-            "refused: --session must be one token with no spaces or |", file=sys.stderr
+            "refused: --session must be one token with no spaces, | or =",
+            file=sys.stderr,
         )
         sys.exit(2)
     path = Path(a.ledger)
-    host = platform.node() or "unknown-host"
+    host = re.sub(r"[^A-Za-z0-9._-]", "-", platform.node()) or "unknown-host"
     started = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     owner = f"- {host} | {a.session} | {started}"
-    if create_whole(path, ledger_skeleton(owner)):
+    try:
+        skeleton = ledger_skeleton(owner)
+        while not create_whole(path, skeleton):
+            with ledger_lock(path):
+                if path.is_symlink() or path.exists():
+                    claim_existing(path, a, host, owner)
+                    return
         print(f"created {path}; owner {host} | {a.session}")
-        return
-    with ledger_lock(path):
-        claim_existing(path, a, host, owner)
+    except (OSError, SystemExit) as e:
+        if isinstance(e, SystemExit) and not isinstance(e.code, str):
+            raise
+        print(
+            e.code if isinstance(e, SystemExit) else f"init failed: {e}",
+            file=sys.stderr,
+        )
+        sys.exit(2)
 
 
 def claim_existing(path, a, host, owner):
+    if path.is_symlink():
+        sys.exit(f"refused: {path} is a symlink; init claims only a regular file")
     text = read_input(path, "ledger", newline="")
     m = owner_of(text)
     if m and m.group(2) == a.session:
@@ -2909,7 +2961,8 @@ def claim_existing(path, a, host, owner):
         if not a.takeover and now and now.group(2) != a.session:
             same = "yes" if now.group(1) == host else "no"
             print(
-                f"owner={now.group(1)}|{now.group(2)}|{now.group(3)} same-host={same} age-min=0"
+                f"owner={now.group(1)}|{now.group(2)}|{now.group(3)} same-host={same} "
+                f"age-min={int((time.time() - path.stat().st_mtime) // 60)}"
             )
             sys.exit(1)
         return with_owner(t, owner)
@@ -3191,6 +3244,7 @@ def cmd_fmt(d, a):
         sys.exit(f"check-round-codes.sh did not run: {e}")
     if r.returncode == 2:
         sys.exit(r.stderr.strip() or "check-round-codes.sh exit 2")
+    codes = round_codes(ledger, text)
     eol = "\r\n" if "\r\n" in text else "\n"
     lines = text.splitlines()
     topics = {
@@ -3216,8 +3270,7 @@ def cmd_fmt(d, a):
             and what in topics
             and no <= len(lines)
         ):
-            code = re.compile(rf"\b{what}\b(?! \(|[:,(])")
-            new = code.sub(f"{what} ({topics[what]})", lines[no - 1], count=1)
+            new = name_first_bare(lines[no - 1], what, topics[what], codes)
             if new != lines[no - 1]:
                 lines[no - 1] = new
                 fixed.append(f"fixed={no}:bare:{what}")
@@ -3258,17 +3311,90 @@ def cmd_fmt(d, a):
                 for e in round_entries(text, a.round_file)
                 if e[0] not in {f"Q{n}" for n, *_ in exporters.parse_register(ledger)}
             )
-            count = len(exporters.parse_register(ledger)) + new
             heads = [i for i in range(first) if lines[i].strip()]
-            keep = 2 if a.pacing == "single" else 1
+            restated = len(heads) > 1 and bool(
+                re.match(r"[^A-Za-z0-9]*Problem, as I read it", lines[heads[1]])
+            )
+            keep = 2 if a.pacing == "single" or restated else 1
             pos = heads[min(keep, len(heads)) - 1] + 1 if heads else 0
-            lines.insert(pos, f"Scope check: {count} questions asked so far")
+            lines.insert(pos, scope_line(ledger, new))
             fixed.append(f"fixed={pos + 1}:scope-check")
     if fixed:
         replace_text(
             path, eol.join(lines) + (eol if text.endswith(("\n", "\r")) else ""), "fmt"
         )
     print("\n".join([*fixed, f"fixed={len(fixed)}"]))
+
+
+NAMED_AFTER = re.compile(
+    r"[ \t]*(?::|\(|,|[ \t]-|–|—)[ \t`*_\"]*([A-Za-z][A-Za-z0-9_]*)"
+)
+CONNECTIVES = {
+    "and",
+    "or",
+    "but",
+    "so",
+    "then",
+    "which",
+    "that",
+    "since",
+    "because",
+    "while",
+    "as",
+}
+
+
+def round_codes(ledger, round_text):
+    """(exact, folded): the codes check-round-codes.sh reads. Exact: the ledger's `- Q|C|F|S|P<N> |`
+    row ids and the round's own question ids; folded: the ledger's `**Session shorthand:**` terms,
+    lowercased. Fenced lines are skipped."""
+    exact, folded, fence, gloss = set(), set(), None, False
+    for raw in ledger.splitlines():
+        fence, fenced = fence_step(fence, raw)
+        if fenced:
+            continue
+        if m := re.match(r"[ \t]*- ([QCFSP][0-9]+)[ \t]*\|", raw):
+            exact.add(m.group(1))
+            gloss = False
+        elif re.fullmatch(r"\*\*Session shorthand:\*\*[ \t]*", raw):
+            gloss = True
+        elif gloss and raw.strip():
+            if t := re.match(r"[ \t]*- ([^:]+):", raw):
+                folded.add(re.sub(r"[`*_]", "", t.group(1)).strip().lower())
+            else:
+                gloss = False
+    fence = None
+    for raw in round_text.splitlines():
+        fence, fenced = fence_step(fence, raw)
+        if not fenced and (q := question_id(raw)):
+            exact.add(q)
+    return exact, folded
+
+
+def is_named(line, start, end, codes):
+    """Whether the id at line[start:end] is named, by check-round-codes.sh's `named()` rule;
+    codes is round_codes()'s pair."""
+    exact, folded = codes
+    after = line[end:].lstrip('`*_"')
+    m = NAMED_AFTER.match(after)
+    word = m.group(1) if m else ""
+    connective = after.lstrip(" \t").startswith(",") and word.lower() in CONNECTIVES
+    if m and not connective and word not in exact and word.lower() not in folded:
+        return True
+    before = line[:start].rstrip('`*_"')
+    return bool(
+        re.search(r"[A-Za-z][^()]*\([ \t]*$", before)
+        and re.match(r"[ \t]*[),;]", after)
+    )
+
+
+def name_first_bare(line, qid, topic, codes):
+    """line with its first bare use of qid named as `qid (topic)`."""
+    for m in re.finditer(rf"\b{qid}\b", line):
+        if not is_named(line, m.start(), m.end(), codes):
+            new = f"{line[: m.start()]}{qid} ({topic}){line[m.end() :]}"
+            return new if is_named(new, m.start(), m.end(), codes) else line
+    return line
 
 
 LEVELS = ("full", "standard", "lightning")
@@ -3704,8 +3830,12 @@ def scope_lines(text, a, new=0):
     """The round header's `Scope check:` line for round a.round."""
     if a.round < 1:
         sys.exit(f"refused: --round must be 1 or more, not {a.round}")
-    rows = exporters.parse_register(text)
-    return [f"Scope check: {len(rows) + new} questions asked so far"]
+    return [scope_line(text, new)]
+
+
+def scope_line(text, new=0):
+    """`Scope check: <n> questions asked so far`, n counting the register's rows plus `new`."""
+    return f"Scope check: {len(exporters.parse_register(text)) + new} questions asked so far"
 
 
 def cmd_scope_check(d, a):
@@ -3782,7 +3912,15 @@ def sidecar_lock(d, seconds=None, name=LOCK_NAME):
     Held once per command: never nest it (a second lock from the same process would wait on itself)."""
     seconds = lock_seconds() if seconds is None else seconds
     path = d / name
-    with open(path, "a+b") as f:
+    if path.is_symlink():
+        sys.exit(f"refused: lock file {path} is a symlink")
+    flags = (
+        os.O_RDWR
+        | os.O_CREAT
+        | getattr(os, "O_NOFOLLOW", 0)
+        | getattr(os, "O_BINARY", 0)
+    )
+    with os.fdopen(os.open(path, flags, 0o600), "a+b") as f:
         deadline = time.monotonic() + seconds
         while True:
             try:
@@ -4411,8 +4549,8 @@ def main(argv=None):
     s = sub.add_parser(
         "init",
         help="create a topic's ledger claimed by this session, or check its claim: exit 1 "
-        "with owner=, same-host= and age-min= when another session holds it "
-        "(no data dir needed)",
+        "with owner=, same-host= and age-min= when another session holds it, exit 2 on a bad "
+        "--session or a lock or read failure (no data dir needed)",
         allow_abbrev=False,
     )
     s.add_argument("--ledger", required=True, help="ledger markdown file")

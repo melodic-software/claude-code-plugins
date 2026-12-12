@@ -257,7 +257,11 @@ a committed `mocks/.replay/` so agent mocks replay without a model call.
    A non-TTY run against an untrusted directory needs `--trust-plugin` ([Trust the plugin directory](https://code.claude.com/docs/en/plugin-evals#trust-the-plugin-directory)).
    `--keep-temp` keeps each run's trace for the validity gate under "Reading the delta". A run
    that feeds a decision keeps `--judge-model opus`, since the CLI's default judge is uncalibrated
-   for decisions; only an exploratory run drops it. Run it in the foreground with a tool timeout
+   for decisions; only an exploratory run drops it. When "Tested model and judge" resolves the
+   model under test to the model `opus` names, replace `opus` with a different `--judge-model`
+   that has passed step 2's calibration, whatever `same_model_warning` says: a decision never rests
+   on a same-model judge, and when either model resolves `unknown` the run is exploratory. Run it in
+   the foreground with a tool timeout
    that covers the estimate (a three-case pass took about six minutes here) and wait. **Stay
    attached until every run exits:** the results come back in the same tool call, so a headless
    (`-p`) session runs suites one after another (`-j` adds concurrency inside one) and answers only
@@ -435,7 +439,7 @@ For a CI job, read [reference/ci.md](reference/ci.md): pin both models to full I
   names the limit, rerun those cases with `--case` once the limit resets. It is neither a
   regression nor flaky cases, and leaving the cases out of the trend is not enough on its own.
   When `error` is null, run the validity gate and the noise report before drawing any conclusion,
-  and say nothing yet about the cases themselves. A run whose sandbox never started fails the gate's `session started` check; the `TMPDIR` route is in [sandboxes.md, Sandbox start](reference/sandboxes.md#sandbox-start). On Claude Code 2.1.316, when cases grant Bash or load a skill with a pre-computed (``!`command` ``) line, a run's `TMPDIR` must not sit under `/tmp` or `/var/tmp`; the run step's `$HOME/.ev` run directory avoids it. The gate's `session started` check fails a run whose failed Bash result reports a read-only file system in the run's workspace or `TMPDIR`. Its `skill loaded` check fails a run whose skill never loaded because a pre-computed command failed or its permission check refused it, as when the case grants no Bash. That holds even when the skill-fired grader saw the Skill call, so a "did not fire" and a "failed to load" verdict name different faults; in an invocation probe or `--measured-fire` case a failed Skill call only warns. Recheck when a release note touches `plugin eval` sandbox paths or `TMPDIR` ([records.md](reference/records.md#sandbox-and-credential-store)).
+  and say nothing yet about the cases themselves. A run whose sandbox never started fails the gate's `session started` check; the `TMPDIR` route is in [sandboxes.md, Sandbox start](reference/sandboxes.md#sandbox-start). On Claude Code 2.1.316, when cases grant Bash or load a skill with a pre-computed (``!`command` ``) line, a run's `TMPDIR` must not sit under `/tmp` or `/var/tmp`; the run step's `$HOME/.ev` run directory avoids it. The gate's `session started` check fails a run whose failed Bash result reports a read-only file system in the run's workspace or `TMPDIR`. Its `skill loaded` check fails a run whose skill never loaded because a pre-computed command failed or its permission check refused it, as when the run grants no Bash. That holds even when the skill-fired grader saw the Skill call, so a "did not fire" and a "failed to load" verdict name different faults; in an invocation probe or `--measured-fire` case a failed Skill call only warns. Recheck when a release note touches `plugin eval` sandbox paths or `TMPDIR` ([records.md](reference/records.md#sandbox-and-credential-store)).
 - Pass `--no-publish` on a terminal run whose report must stay local. When a report publishes, and when a session-started run keeps it local: [HTML report](https://code.claude.com/docs/en/plugin-evals#html-report).
 - The sandbox limits what the agent under test can reach. It is not a boundary against the
   plugin's own code: hooks, `--scaffold` scripts, and real MCP servers run as you, outside it, with

@@ -1,0 +1,265 @@
+{
+  "total_count": 13,
+  "artifacts": [
+    {
+      "id": 15880231977,
+      "node_id": "MDg6QXJ0aWZhY3QxNTg4MDIzMTk3Nw==",
+      "name": "factory-otel-security-review-s01-subscription-1",
+      "size_in_bytes": 677,
+      "url": "https://api.github.com/repos/melodic-software/claude-code-plugins/actions/artifacts/15880231977",
+      "archive_download_url": "https://api.github.com/repos/melodic-software/claude-code-plugins/actions/artifacts/15880231977/zip",
+      "expired": false,
+      "digest": "sha256:e05e7131b84bb31c1d92d67e9815e7b3b6fc0763ac2064329593793cbc04ac23",
+      "created_at": "2026-12-04T19:12:58Z",
+      "updated_at": "2026-12-04T19:12:58Z",
+      "expires_at": "2026-12-05T19:12:57Z",
+      "workflow_run": {
+        "id": 47405314875,
+        "repository_id": 1277265216,
+        "head_repository_id": 1277265216,
+        "head_branch": "feat/20855-activate-live-automerge-unblock",
+        "head_sha": "96b72594731263298f2ced30eaa3517a1fc77a2f"
+      }
+    },
+    {
+      "id": 15880226230,
+      "node_id": "MDg6QXJ0aWZhY3QxNTg4MDIyNjIzMA==",
+      "name": "factory-pr-context-21065-1",
+      "size_in_bytes": 13155,
+      "url": "https://api.github.com/repos/melodic-software/claude-code-plugins/actions/artifacts/15880226230",
+      "archive_download_url": "https://api.github.com/repos/melodic-software/claude-code-plugins/actions/artifacts/15880226230/zip",
+      "expired": false,
+      "digest": "sha256:2f2ab63778c1c291ad5b51bfcc8d20a391483a4692cadeefbcd3e976cb2b15f2",
+      "created_at": "2026-12-04T19:09:50Z",
+      "updated_at": "2026-12-04T19:09:50Z",
+      "expires_at": "2026-12-05T19:09:49Z",
+      "workflow_run": {
+        "id": 47405314875,
+        "repository_id": 1277265216,
+        "head_repository_id": 1277265216,
+        "head_branch": "feat/20855-activate-live-automerge-unblock",
+        "head_sha": "96b72594731263298f2ced30eaa3517a1fc77a2f"
+      }
+    },
+    {
+      "id": 15880046645,
+      "node_id": "MDg6QXJ0aWZhY3QxNTg4MDA0NjY0NQ==",
+      "name": "factory-otel-security-review-s01-api-key-1",
+      "size_in_bytes": 665,
+      "url": "https://api.github.com/repos/melodic-software/claude-code-plugins/actions/artifacts/15880046645",
+      "archive_download_url": "https://api.github.com/repos/melodic-software/claude-code-plugins/actions/artifacts/15880046645/zip",
+      "expired": false,
+      "digest": "sha256:ea65566bba1ca2104ee9b56422c5a6ba8ffaea56b54325f20251a6dbf0c6a880",
+      "created_at": "2026-12-04T19:10:46Z",
+      "updated_at": "2026-12-04T19:10:46Z",
+      "expires_at": "2026-12-05T19:10:45Z",
+      "workflow_run": {
+        "id": 47405314875,
+        "repository_id": 1277265216,
+        "head_repository_id": 1277265216,
+        "head_branch": "feat/20855-activate-live-automerge-unblock",
+        "head_sha": "96b72594731263298f2ced30eaa3517a1fc77a2f"
+      }
+    },
+    {
+      "id": 15879817377,
+      "node_id": "MDg6QXJ0aWZhY3QxNTg3OTgxNzM3Nw==",
+      "name": "factory-structured-output-security-review-s01-subscription-1.json",
+      "size_in_bytes": 2692,
+      "url": "https://api.github.com/repos/melodic-software/claude-code-plugins/actions/artifacts/15879817377",
+      "archive_download_url": "https://api.github.com/repos/melodic-software/claude-code-plugins/actions/artifacts/15879817377/zip",
+      "expired": false,
+      "digest": "sha256:71c45350e1e9c6f4c43704443e2fe5d6d58667b70e2a506b8721d4eed012ee5f",
+      "created_at": "2026-12-04T19:12:54Z",
+      "updated_at": "2026-12-04T19:12:54Z",
+      "expires_at": "2026-12-05T19:12:54Z",
+      "workflow_run": {
+        "id": 47405314875,
+        "repository_id": 1277265216,
+        "head_repository_id": 1277265216,
+        "head_branch": "feat/20855-activate-live-automerge-unblock",
+        "head_sha": "96b72594731263298f2ced30eaa3517a1fc77a2f"
+      }
+    },
+    {
+      "id": 15879717183,
+      "node_id": "MDg6QXJ0aWZhY3QxNTg3OTcxNzE4Mw==",
+      "name": "lane-transcript-security-review-s01-api-key-1",
+      "size_in_bytes": 2261,
+      "url": "https://api.github.com/repos/melodic-software/claude-code-plugins/actions/artifacts/15879717183",
+      "archive_download_url": "https://api.github.com/repos/melodic-software/claude-code-plugins/actions/artifacts/15879717183/zip",
+      "expired": false,
+      "digest": "sha256:701f89d1f2c97b926c60d9687bc3d7d950ea0eed35417feb00aaa27140da6726",
+      "created_at": "2026-12-04T19:10:45Z",
+      "updated_at": "2026-12-04T19:10:45Z",
+      "expires_at": "2026-12-11T19:10:44Z",
+      "workflow_run": {
+        "id": 47405314875,
+        "repository_id": 1277265216,
+        "head_repository_id": 1277265216,
+        "head_branch": "feat/20855-activate-live-automerge-unblock",
+        "head_sha": "96b72594731263298f2ced30eaa3517a1fc77a2f"
+      }
+    },
+    {
+      "id": 15879586994,
+      "node_id": "MDg6QXJ0aWZhY3QxNTg3OTU4Njk5NA==",
+      "name": "factory-otel-code-review-s01-api-key-1",
+      "size_in_bytes": 654,
+      "url": "https://api.github.com/repos/melodic-software/claude-code-plugins/actions/artifacts/15879586994",
+      "archive_download_url": "https://api.github.com/repos/melodic-software/claude-code-plugins/actions/artifacts/15879586994/zip",
+      "expired": false,
+      "digest": "sha256:f716cb22242e63dad875070c0ebc7c48bf1341ddbea4e35d41e6a7791588c9b3",
+      "created_at": "2026-12-04T19:10:34Z",
+      "updated_at": "2026-12-04T19:10:34Z",
+      "expires_at": "2026-12-05T19:10:33Z",
+      "workflow_run": {
+        "id": 47405314875,
+        "repository_id": 1277265216,
+        "head_repository_id": 1277265216,
+        "head_branch": "feat/20855-activate-live-automerge-unblock",
+        "head_sha": "96b72594731263298f2ced30eaa3517a1fc77a2f"
+      }
+    },
+    {
+      "id": 15879452516,
+      "node_id": "MDg6QXJ0aWZhY3QxNTg3OTQ1MjUxNg==",
+      "name": "factory-telemetry-pr-pipeline-21065-1",
+      "size_in_bytes": 1262,
+      "url": "https://api.github.com/repos/melodic-software/claude-code-plugins/actions/artifacts/15879452516",
+      "archive_download_url": "https://api.github.com/repos/melodic-software/claude-code-plugins/actions/artifacts/15879452516/zip",
+      "expired": false,
+      "digest": "sha256:4cd885a19432cf492adb40cef78b9284a5a0c08b7c12d7aaeee13365ff4cba97",
+      "created_at": "2026-12-04T19:13:08Z",
+      "updated_at": "2026-12-04T19:13:08Z",
+      "expires_at": "2026-12-11T19:13:08Z",
+      "workflow_run": {
+        "id": 47405314875,
+        "repository_id": 1277265216,
+        "head_repository_id": 1277265216,
+        "head_branch": "feat/20855-activate-live-automerge-unblock",
+        "head_sha": "96b72594731263298f2ced30eaa3517a1fc77a2f"
+      }
+    },
+    {
+      "id": 15879012209,
+      "node_id": "MDg6QXJ0aWZhY3QxNTg3OTAxMjIwOQ==",
+      "name": "factory-pr-threads-21065-1",
+      "size_in_bytes": 172,
+      "url": "https://api.github.com/repos/melodic-software/claude-code-plugins/actions/artifacts/15879012209",
+      "archive_download_url": "https://api.github.com/repos/melodic-software/claude-code-plugins/actions/artifacts/15879012209/zip",
+      "expired": false,
+      "digest": "sha256:eb31c3d3089ced5f1f97deb319a9670d3f9c93aa37665ac77ab3289e06e61951",
+      "created_at": "2026-12-04T19:09:49Z",
+      "updated_at": "2026-12-04T19:09:49Z",
+      "expires_at": "2026-12-05T19:09:48Z",
+      "workflow_run": {
+        "id": 47405314875,
+        "repository_id": 1277265216,
+        "head_repository_id": 1277265216,
+        "head_branch": "feat/20855-activate-live-automerge-unblock",
+        "head_sha": "96b72594731263298f2ced30eaa3517a1fc77a2f"
+      }
+    },
+    {
+      "id": 15879002391,
+      "node_id": "MDg6QXJ0aWZhY3QxNTg3OTAwMjM5MQ==",
+      "name": "lane-transcript-code-review-s01-api-key-1",
+      "size_in_bytes": 2264,
+      "url": "https://api.github.com/repos/melodic-software/claude-code-plugins/actions/artifacts/15879002391",
+      "archive_download_url": "https://api.github.com/repos/melodic-software/claude-code-plugins/actions/artifacts/15879002391/zip",
+      "expired": false,
+      "digest": "sha256:9566bb9243d89e739b6b44299cf59e9ec5af6501b338c4651673d666adcc3209",
+      "created_at": "2026-12-04T19:10:32Z",
+      "updated_at": "2026-12-04T19:10:32Z",
+      "expires_at": "2026-12-11T19:10:31Z",
+      "workflow_run": {
+        "id": 47405314875,
+        "repository_id": 1277265216,
+        "head_repository_id": 1277265216,
+        "head_branch": "feat/20855-activate-live-automerge-unblock",
+        "head_sha": "96b72594731263298f2ced30eaa3517a1fc77a2f"
+      }
+    },
+    {
+      "id": 15878917715,
+      "node_id": "MDg6QXJ0aWZhY3QxNTg3ODkxNzcxNQ==",
+      "name": "lane-transcript-security-review-s01-subscription-1",
+      "size_in_bytes": 53698,
+      "url": "https://api.github.com/repos/melodic-software/claude-code-plugins/actions/artifacts/15878917715",
+      "archive_download_url": "https://api.github.com/repos/melodic-software/claude-code-plugins/actions/artifacts/15878917715/zip",
+      "expired": false,
+      "digest": "sha256:18972c6f2be4e5b68732458fd9ac8e8cf518518ac94006ed8c74c45b206c2a91",
+      "created_at": "2026-12-04T19:12:57Z",
+      "updated_at": "2026-12-04T19:12:57Z",
+      "expires_at": "2026-12-11T19:12:56Z",
+      "workflow_run": {
+        "id": 47405314875,
+        "repository_id": 1277265216,
+        "head_repository_id": 1277265216,
+        "head_branch": "feat/20855-activate-live-automerge-unblock",
+        "head_sha": "96b72594731263298f2ced30eaa3517a1fc77a2f"
+      }
+    },
+    {
+      "id": 15878543905,
+      "node_id": "MDg6QXJ0aWZhY3QxNTg3ODU0MzkwNQ==",
+      "name": "factory-structured-output-code-review-s01-subscription-1.json",
+      "size_in_bytes": 1793,
+      "url": "https://api.github.com/repos/melodic-software/claude-code-plugins/actions/artifacts/15878543905",
+      "archive_download_url": "https://api.github.com/repos/melodic-software/claude-code-plugins/actions/artifacts/15878543905/zip",
+      "expired": false,
+      "digest": "sha256:5b88fab8fd4c0194df4d45f882f3470988ee4265583326856c78a42e48330eeb",
+      "created_at": "2026-12-04T19:12:14Z",
+      "updated_at": "2026-12-04T19:12:14Z",
+      "expires_at": "2026-12-05T19:12:13Z",
+      "workflow_run": {
+        "id": 47405314875,
+        "repository_id": 1277265216,
+        "head_repository_id": 1277265216,
+        "head_branch": "feat/20855-activate-live-automerge-unblock",
+        "head_sha": "96b72594731263298f2ced30eaa3517a1fc77a2f"
+      }
+    },
+    {
+      "id": 15878383987,
+      "node_id": "MDg6QXJ0aWZhY3QxNTg3ODM4Mzk4Nw==",
+      "name": "factory-otel-code-review-s01-subscription-1",
+      "size_in_bytes": 669,
+      "url": "https://api.github.com/repos/melodic-software/claude-code-plugins/actions/artifacts/15878383987",
+      "archive_download_url": "https://api.github.com/repos/melodic-software/claude-code-plugins/actions/artifacts/15878383987/zip",
+      "expired": false,
+      "digest": "sha256:3949bf6b6aa7fd8d331f9c96fe4fae36c9be2823fe7b4538c5f921ca935705a8",
+      "created_at": "2026-12-04T19:12:17Z",
+      "updated_at": "2026-12-04T19:12:17Z",
+      "expires_at": "2026-12-05T19:12:17Z",
+      "workflow_run": {
+        "id": 47405314875,
+        "repository_id": 1277265216,
+        "head_repository_id": 1277265216,
+        "head_branch": "feat/20855-activate-live-automerge-unblock",
+        "head_sha": "96b72594731263298f2ced30eaa3517a1fc77a2f"
+      }
+    },
+    {
+      "id": 15877788885,
+      "node_id": "MDg6QXJ0aWZhY3QxNTg3Nzc4ODg4NQ==",
+      "name": "lane-transcript-code-review-s01-subscription-1",
+      "size_in_bytes": 47169,
+      "url": "https://api.github.com/repos/melodic-software/claude-code-plugins/actions/artifacts/15877788885",
+      "archive_download_url": "https://api.github.com/repos/melodic-software/claude-code-plugins/actions/artifacts/15877788885/zip",
+      "expired": false,
+      "digest": "sha256:559ab85de9796d80e7f6f32921b127d375e35490ad4eb4e460b8b62b69d31476",
+      "created_at": "2026-12-04T19:12:16Z",
+      "updated_at": "2026-12-04T19:12:16Z",
+      "expires_at": "2026-12-11T19:12:16Z",
+      "workflow_run": {
+        "id": 47405314875,
+        "repository_id": 1277265216,
+        "head_repository_id": 1277265216,
+        "head_branch": "feat/20855-activate-live-automerge-unblock",
+        "head_sha": "96b72594731263298f2ced30eaa3517a1fc77a2f"
+      }
+    }
+  ]
+}

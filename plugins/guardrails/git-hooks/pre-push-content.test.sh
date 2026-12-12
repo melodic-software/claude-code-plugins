@@ -67,6 +67,16 @@ commit_text notes.md $'line one\nline two\nclean addition\n' "clean"
 expect "a new branch whose commits add nothing to find passes" "0|" "$(new_push)"
 
 new_repo
+{
+  printf 'token=%s\n' "$FAKE_GHP"
+  head -c 1048577 /dev/zero | tr '\0' 'a'
+} >"$REPO/big.log"
+git -C "$REPO" add big.log
+git -C "$REPO" commit -q -m big --no-verify
+expect "a pushed file over the cap passes unread and says so, naming the commit" \
+  "0|guardrails: big.log (commit $(short HEAD)) is over 1048576 bytes, so the content scan did not read it; check it for secrets and machine-specific paths yourself." "$(new_push)"
+
+new_repo
 commit_text notes.md $'line one\nline two\ntoken='"$FAKE_GHP"$'\n' "plant"
 planted="$(short HEAD)"
 expect "a pushed commit that adds a token blocks, naming the line and the commit" \
@@ -80,12 +90,41 @@ expect "a pushed commit that adds a home path blocks" \
 $HINT" "$(new_push)"
 
 new_repo
+commit_text notes.md $'line one\nline two\ntoken='"$FAKE_GHP"' see '"$FAKE_LINUX"$'\n' "both"
+expect "a pushed line holding a token and a home path reports both findings" \
+  "1|notes.md:3: machine-specific path (Linux user path detected) (commit $(short HEAD))
+notes.md:3: secret or credential pattern: GitHub PAT (commit $(short HEAD))
+$HINT" "$(new_push)"
+
+new_repo
 commit_text notes.md $'line one\nline two\ntoken='"$FAKE_GHP"$'\n' "plant"
 planted="$(short HEAD)"
 commit_text notes.md $'line one\nline two\n' "unplant"
 expect "a token one commit adds and a later commit removes still blocks" \
   "1|notes.md:3: secret or credential pattern: GitHub PAT (commit $planted)
 $HINT" "$(new_push)"
+
+new_repo
+commit_text notes.md $'line one\nline two\nsee '"$FAKE_LINUX"$' here\n' "path"
+pathed="$(short HEAD)"
+commit_text notes.md $'line one\nline two\ntoken='"$FAKE_GHP"$'\n' "swap"
+swapped="$(short HEAD)"
+commit_text notes.md $'line one\nline two\n' "clean up"
+expect "each commit of one push blocks on the line it adds, in push order, naming that commit" \
+  "1|notes.md:3: machine-specific path (Linux user path detected) (commit $pathed)
+notes.md:3: secret or credential pattern: GitHub PAT (commit $swapped)
+$HINT" "$(new_push)"
+
+new_repo
+commit_text 'dir\new.md' $'see '"$FAKE_LINUX"$' here\n' "backslash"
+out="$(new_push)"
+expect "a home path in a file whose name holds a backslash blocks, naming the whole file and its commit" yes \
+  "$([[ "$out" == "1|"*'dir\new.md:1: machine-specific path (Linux user path detected) (commit '"$(short HEAD))"* ]] && echo yes || echo "$out")"
+
+new_repo
+commit_text $'odd\nname.md' $'token='"$FAKE_GHP"$'\n' "newline"
+out="$(new_push)"
+expect "a token in a file whose name holds a newline still blocks the push" 1 "${out%%|*}"
 
 new_repo
 commit_text run.sh $'if x; then\nsee '"$FAKE_LINUX"$' here\ntoken='"$FAKE_GHP"$'\nfi\n' "old"

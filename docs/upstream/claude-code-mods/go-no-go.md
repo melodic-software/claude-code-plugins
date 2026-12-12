@@ -3,7 +3,7 @@
 Run this top to bottom on Windows, compare every output with the recorded runs, and record each
 criterion's state. It assumes no memory of the 2026-09-19 investigation. The runs feed
 [ADR 0052](../../adr/0052-adopt-claude-code-mods.md), which supersedes
-[ADR 0035](../../adr/0035-defer-claude-code-mods-with-five-go-criteria.md), and the
+ADR 0035 (retired), and the
 mods row under "Recorded gate runs" in [docs/plugin-philosophy.md](../../plugin-philosophy.md).
 
 Beside this file: [experiments.md](experiments.md) holds E1 to E6 as rerunnable procedures with
@@ -520,7 +520,7 @@ Record the run whatever the outcome. A run that is not written down gets re-deri
 - **[ADR 0052](../../adr/0052-adopt-claude-code-mods.md)**: leave it alone while its decisions and
   verdict hold. If a re-derivation changes either, a superseding record or an amendment carries the
   new decision; a runbook run does not amend an ADR by itself.
-  [ADR 0035](../../adr/0035-defer-claude-code-mods-with-five-go-criteria.md) is superseded and stays
+  ADR 0035 (retired into git history) is superseded and stays
   as it was written.
 - **[research-2026-09-19/](research-2026-09-19/)** is frozen: if the research is redone, write a new
   dated snapshot folder beside it and never edit a dated one. **[sources.md](sources.md)** gains a

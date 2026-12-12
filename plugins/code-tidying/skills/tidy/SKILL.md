@@ -49,7 +49,7 @@ tidyings Beck 14 and P-5 may add ([reference/tidyings.md](reference/tidyings.md)
 
 Tidy is the proactive Boy Scout loop: what small structural improvements can one slice of the codebase safely take today, shipped as one tight PR that never mixes structural and behavioral change? It applies Kent Beck's *Tidy First?* tidyings, separated from behavioral changes by commit and by PR (*"Always one or the other, never both at the same time."*), under the Boy Scout Rule, and keeps to structure-only work because autonomous agents introduce defects measurably more often in unhealthy code (Tornhill / CodeScene). Its value is rotated focus area discipline, a scope budget, structure-only commits, and research before editing.
 
-**Not**: `/simplify`, which tightens the conversation's recent diff, while tidy hunts a focus area independent of recent activity; `batch-simplify`, which sweeps a time window, a branch, or the repository in waves (on docs it owns factual staleness across the whole doc set in one pass, while tidy's `docs-prose` focus area owns incremental structural prose work under a scope budget); issue-tracker work, since tidy never starts from a filed item and files its overflow as deferred items; a docs fact-checker, since tidy improves structure, not factual accuracy.
+**Not**: `/simplify`, which tightens the conversation's recent diff, while tidy hunts a focus area independent of recent activity; `batch-simplify`, which sweeps a time window, a branch, or the repository in waves (on docs it owns factual staleness across the whole doc set in one pass, while tidy's `docs-prose` focus area owns incremental structural prose work under a scope budget); issue-tracker work, since tidy never starts from a filed item and reports its overflow as deferred items; a docs fact-checker, since tidy improves structure, not factual accuracy.
 
 ## Action Router
 
@@ -65,7 +65,7 @@ Parse `$ARGUMENTS` to determine the action. The argument hint shows `dry-run` wi
 | `self-update` | **Maintainer focus area** | Shorthand for `<area>=self-update`. Operates on this plugin's own files. Valid only in a working-tree checkout of the plugin (marketplace clone or `--plugin-dir`), never an installed copy. Manual-merge always. |
 | `help` | **Print this Action Router + focus area catalog** | Diagnostic / orientation. |
 | `override` (flag, combines with any row above) | **Lift the GLOBAL HARD path list for this run, behind an enumeration gate** | The user wants this focus area's tidyings to reach a path the HARD list would otherwise drop (agent config, a CI workflow, lint config). Strip the token before reading the rest of `$ARGUMENTS`; match it whole, never as a substring, and treat `./override` as a path. Because a focus area is a glob set rather than a named file, Phase D enumerates the specific HARD paths it intends to touch and takes a go-ahead on that list before Phase E edits any of them; non-interactive, the run reports the list and proceeds without those edits (`reference/exclusions.md` section 4). `dry-run override` produces the enumeration alone. Path entries only: the behavioral guards, the work-tracking entries, SELF-UPDATE EXTRA HARD, and the override machinery itself hold regardless. Every lifted path is named in Phase H's report with the channel that lifted it. |
-| `in-place` or `in-place=commit` (flag, combines with the smart default, `<area>`, and `override`) | **Run on the current branch, no branch, no PR** | A caller already holds the branch and PR (a repo-sweep playbook, a feature branch). Strip the token before reading the rest of `$ARGUMENTS`, matched whole like `override`. Phase B stays on the current branch and refuses the default branch; Phase E stages tidyings without committing; Phase H opens no PR and posts no comment, and prints its report to the user instead. `in-place` leaves the changes staged; `in-place=commit` makes one commit of them. The backlog throttle does not apply; every other gate (exclusions, scope budget, verification, self-review) still runs, measured on the staged diff. |
+| `in-place` or `in-place=commit` (flag, combines with the smart default, `<area>`, and `override`) | **Run on the current branch, no branch, no PR** | A caller already holds the branch and PR (a repo-sweep playbook, a feature branch). Strip the token before reading the rest of `$ARGUMENTS`, matched whole like `override`. Phase B stays on the current branch and refuses the default branch; Phase E stages tidyings without committing; Phase H opens no PR and posts no comment, and prints its report to the user instead. `in-place` leaves the changes staged; `in-place=commit` makes one commit of them. The backlog throttle does not apply; every other gate (exclusions, scope budget, Phase F verification, Phase G review) still runs, measured on the staged diff. |
 | `--repo <repo>` (and the other target forms; combines with any row above but `in-place` and `help`) | **The run once per repository** | Strip the target-form tokens before reading the rest of `$ARGUMENTS`, then run per **Over several repositories** below. |
 
 ## Over several repositories
@@ -93,15 +93,15 @@ whole Workflow, Phases A to H, with its root anchored. What differs here:
   Phase H PR and follow-up comment are that repository's, made one repository at a time, as
   target-scope.md "Writes stay per repository" says: for a repository other than the session's
   own, in a worktree that repository's convention creates, never its main checkout. The scope
-  budget and the overflow filing hold per repository, each item filed in its own repository's
-  tracker. `in-place` names the session's current branch, so it does not combine with a target
+  budget and the deferred-items report hold per repository, and an item the user asks to file goes
+  to its own repository's tracker. `in-place` names the session's current branch, so it does not combine with a target
   form.
 - **One report.** `dry-run` merges the findings tables, each row carrying its repository; a run
   that ships lists each repository's PR, or the reason it opened none.
 
 ## Focus area catalog
 
-A focus area is a glob-scoped slice of the repo, defined in a focus area file that specifies scope globs, watch-for tidyings, area-specific exclusions, verification commands, default Conventional Commits type, and preferred research sources.
+A focus area is a glob-scoped slice of the repo, defined in a focus area file that specifies scope globs, watch-for tidyings, area-specific exclusions, verification commands, the default commit type (its `## Conventional Commits type` section), and preferred research sources.
 
 **Focus area resolution.** A focus area named `<area>` has up to two layers:
 
@@ -179,9 +179,9 @@ Understand before changing; this holds even for a one-line tidying, since rework
 3. Build a prioritized findings table. Each row carries a `Basis:`, `verified` with the `file:line`, tool output, or Phase C source URL it rests on, or `judgment` (never for a consequential change: cross-repo, shared infrastructure, irreversible, or security; one that cannot be verified is withheld and routed to the overflow list as an open question naming the evidence that would settle it). Contract: [`${CLAUDE_PLUGIN_ROOT}/context/recommendation-basis.md`](../../context/recommendation-basis.md); full convention: [recommendation-basis](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/recommendation-basis/README.md#basis-label).
 4. Apply the scope budget: the target and hard cap in [`${CLAUDE_PLUGIN_ROOT}/reference/pr-scope-budget.md`](../../reference/pr-scope-budget.md), with tidy's priority order and greedy selection in `reference/scope-budget.md` (spokes write the plugin directory as `<plugin-root>`, which is `${CLAUDE_PLUGIN_ROOT}`). Take the highest-priority subset that fits.
 5. **Override enumeration gate**, only for paths lifted by the `override` argument. List those specific HARD paths the surviving candidates would touch, each with its tidying, and take a go-ahead on that list before Phase E. Interactive: the user answers. Non-interactive: report the list and continue with those argument-lifted candidates dropped, since a blanket token is not a decision about paths nobody has seen yet. Paths lifted by `hard_exclusions=advisory` or by `.claude/code-tidying/exclusion-overrides.md` skip this gate: those channels already are a standing decision, and a non-interactive run must honor them. A `dry-run` presents the argument-lifted enumeration and stops there. An argument-lifted path that no candidate touches never reaches this gate.
-6. Overflow → file one work item per deferred candidate using the template in `reference/scope-budget.md`: invoke `/work-items:track add` (if enabled) via the Skill tool, else read the house style (`${CLAUDE_PLUGIN_ROOT}/reference/issue-house-style.md`), apply it, and run `gh issue create` (or present the list to the user when no tracker is reachable). **In `dry-run` mode, present the overflow list instead. Dry-run never files tracker items or causes any other external side effect.**
+6. Overflow → list each deferred candidate in the Phase H report (or in the stop note below when the run stops first), with the fields of the template in `reference/scope-budget.md`. Do not file work items by default in any mode. Only when the user explicitly asks to file, invoke `/work-items:track add` (if enabled) via the Skill tool, else `gh issue create`, one item per deferred candidate, at the point the **Deferred items contract** below names (once Phase H has opened the PR; under `in-place` or a stop before Phase H, before the report prints), titled per the house style (`${CLAUDE_PLUGIN_ROOT}/reference/issue-house-style.md`, read and applied before the write), body per that template. **In `dry-run` mode, present the overflow list. Dry-run never files tracker items or causes any other external side effect, even when asked to file.**
 
-Zero applicable improvements: clean exit with a one-line note and no PR. Do not produce empty-PR churn.
+Zero applicable improvements, or any other stop before Phase H: clean exit with no PR and a one-line note, followed by the "Deferred items" list with the template's fields for every candidate the run deferred, whether scope-budget overflow, behavioral, SOFT or HARD-path drift. File those only when the user asked, as under `in-place`: before the list prints, linking the branch name. Do not produce empty-PR churn.
 
 ### Phase E. Implement
 
@@ -189,43 +189,35 @@ Zero applicable improvements: clean exit with a one-line note and no PR. Do not 
 2. **One commit per logical tidying.** Atomic, structure-only. Beck: *"Each commit should fit comfortably in your head, on your screen, and in the team's review pipeline."*
 3. `git add <path>` only, never `-A` or `.`: WIP from a parallel session can sneak in, even on a tidy branch.
 4. Pre-flight every file with `git diff <path>` *before* staging. After staging, use `git diff --cached <path>` to confirm only the tidying went in.
-5. Commit messages follow Conventional Commits with the focus area's default type (e.g., `refactor:` for code focus areas, `docs:` for prose focus areas, `chore:` for tooling).
+5. Commit each tidying through the repository's resolved commit convention, with the focus area's default type (e.g., `refactor` for code focus areas, `docs` for prose focus areas, `chore` for tooling) as the suggested type that convention fills in. Commit via `/source-control:commit` (if enabled) through the Skill tool, which resolves the repository's `subject_pattern`, naming only the tidying's own paths as the commit's scope. During Phase E, never take that skill's route to `/source-control:pull-request create` for any other working-tree change (a parallel session's WIP, untracked files), which can stash, discard, push, or open the PR before Phase F verifies; Phase H's create step handles such changes as it does for any caller. Otherwise read the repository's declared `subject_pattern` from `docs/conventions/source-control.local.yaml` over the tracked `docs/conventions/source-control.yaml`, then the consuming project's own commit rules (its `CLAUDE.md`, rules, or contributing guide), and fall back to Conventional Commits only when none of them declares one.
 6. **`in-place`:** stage each tidying per steps 3-4 but do not commit; Phase H handles it.
 
 ### Phase F. Verify
 
 Tidying is behavior-preserving, so verification confirms exactly that: run the project's build + tests + linters for the affected ecosystem (the focus area file's verification commands; the consuming project's own CLAUDE.md / rules may name canonical commands). Red branch → fix or abort cleanly. **Never push red.** A tidying that broke a test or build was secretly behavioral: back it out; it belongs in a different PR with proper test coverage.
 
-### Phase G. Self-review + simplify
+### Phase G. Review + simplify
 
 1. Review the full diff yourself (`git diff origin/<default-branch>...HEAD`; under `in-place`, `git diff --cached`) hunting for accidental behavior change, scope creep, and convention violations. Drive real findings to zero before push.
 2. Simplify the touched files yourself, and only files already edited: reuse, simplification and efficiency cleanups that stay structure-only. Do not invoke the bundled `/simplify` (see "Mutation gate" below). Rebuild and re-verify after these edits. Under `in-place`, stage what changed and re-review `git diff --cached` so Phase H ships it.
+3. **Fresh-context review**, decided by the verification level. Resolve it with `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin code-tidying --skill tidy` and report its line ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)). Under `standard` and `strict`, dispatch one fresh-context reviewer (`review:code-reviewer` when the `review` plugin is enabled, else `general-purpose`), withholding your own rationale. Give it the step 1 diff command, rerun after step 2, as the change-set command; the Phase D selected tidyings (type, file, line range); the focus area file; and the consuming project's convention files (its `CLAUDE.md` and `.claude/rules` paths). Its brief covers what Phase F cannot gate: scope creep beyond the selected tidyings, and conventions no linter in Phase F checks. `strict` adds accidental behavior change, for files Phase F's tests do not reach. Fix or back out each real finding inside the brief as its own structure-only commit per Phase E (under `in-place`, stage it), then rerun Phase F; a finding outside the brief, such as a missing test, goes to the Deferred items list. Under `light` and `off`, which acts as `light` here, dispatch nothing and run no self-check in its place: Phase H reports `verification: skipped (<level>)`.
 
-Self-review by the producing context is enough here: a fresh-context verifier is the rule where a verdict is subjective, and Phase F is an objective build/test/lint pass/fail. A change that turns out behavioral fails Phase F and is backed out, never verdict-reviewed into acceptance.
+Phase F's build/test/lint pass is the verdict on behavior and on the conventions its linters encode, so a change that turns out behavioral fails Phase F and is backed out, never verdict-reviewed into acceptance. Scope creep and unlinted conventions are judgments, which is what step 3's reviewer is for ([the deterministic-gate exemption is narrow](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/plugin-philosophy.md#fresh-eyes-checkpoints)).
 
 ### Phase H. Ship
 
-**`in-place`:** open no PR and post no comment. `in-place` leaves the tidyings staged; `in-place=commit` makes one commit of them, titled per the format below (via `/source-control:commit` (if enabled)). Print to the user the title, the body content `/source-control:pull-request create` (if enabled) would write, and the audit-trail sections below that would have gone to the PR, then stop.
+**`in-place`:** open no PR and post no comment. `in-place` leaves the tidyings staged; `in-place=commit` makes one commit of them, titled per Phase E step 5 (via `/source-control:commit` (if enabled)). Print to the user the title, the body content `/source-control:pull-request create` (if enabled) would write, and the audit-trail sections below that would have gone to the PR, then stop.
 
-Otherwise, never call `git commit` or `gh pr create` directly. Phase E already committed the tidyings, so what is left is PR creation, and that has a canonical gate (issue-linkage resolution, injection-safe body assembly, a pre-create check for a valid closing keyword or explicit opt-out) that a bare `gh pr create` skips.
+Otherwise, with `source-control` enabled, never call `git commit` or `gh pr create` directly; without it, follow the fallback below. Phase E already committed the tidyings, so what is left is PR creation, and that has a canonical gate (issue-linkage resolution, injection-safe body assembly, a pre-create check for a valid closing keyword or explicit opt-out) that a bare `gh pr create` skips.
 
-If the `source-control` plugin is enabled, invoke `/source-control:pull-request create` (if enabled) via the Skill tool. Its stage-and-commit step is a no-op here (the tree is clean from Phase E), so it goes straight to rebase-check, issue-linkage resolution, and gated PR creation. Supply it this PR's title and the facts the body needs (focus area, tidyings, anchor commit, verification commands run and their results); it writes the body from the repo's configured sections. Tidy's own audit trail goes in a follow-up comment (below), not the PR body:
+If the `source-control` plugin is enabled, invoke `/source-control:pull-request create` (if enabled) via the Skill tool. Phase E committed every tidying, so its stage-and-commit step has no tidying left to commit; it still runs its unrelated-changes check on anything else in the tree. Let it title the PR from the repository's resolved `pr_title_pattern`, supplying the focus area's default type and scope as the suggested type and scope, and the facts the body needs (focus area, tidyings, anchor commit, verification commands run and their results, the Phase G step 3 outcome); it writes the body from the repo's configured sections. Tidy's own audit trail goes in a follow-up comment (below), not the PR body.
 
-Title:
-
-```text
-<area-default-type>(<area-scope>): <what was tidied>
-```
-
-Examples:
-
-- `refactor(core): rename result helpers for reading order`
-- `docs(skills): repair stale cross-references`
+Without `source-control`, title the PR by the repository's declared `pr_title_pattern`, read from `docs/conventions/source-control.local.yaml` over the tracked `docs/conventions/source-control.yaml`, then by the consuming project's own PR-title rules; only when none of them declares one, use Conventional Commits: `<area-default-type>(<area-scope>): <what was tidied>`, for example `refactor(core): rename result helpers for reading order`.
 
 Body facts to supply:
 
 - Which focus area, which tidyings, and the anchor commit. Name a tidying without a bare `#` (`Beck 8, Explaining Variables`), so the number is not [autolinked as an issue or PR reference](https://docs.github.com/en/get-started/writing-on-github/working-with-advanced-formatting/autolinked-references-and-urls#issues-and-pull-requests).
-- Verification commands run and their results.
+- Verification commands run and their results, and the Phase G step 3 outcome: the reviewer's findings and how each was resolved, or `verification: skipped (<level>)`.
 
 `/source-control:pull-request create` (if enabled) reports the created `<pr_number>`. Immediately post one follow-up comment on that PR with `tidy`'s audit trail:
 
@@ -237,7 +229,7 @@ gh pr comment <pr_number> --body-file - <<'EOF'
 
 ## Deferred items
 
-<links to filed issue numbers, if the scope budget capped the run>
+<each deferred candidate: tidying, files with LOC delta, estimated scope, focus area, reason deferred; plus the issue number when the user asked to file it>
 
 ## Lifted HARD exclusions
 
@@ -255,11 +247,11 @@ Then wait for checks to go green with `/source-control:pull-request monitor` (if
 
 Three exclusion tiers gate every focus area. The full lists live in `reference/exclusions.md`; read it at the start of every run. This summary is orientation only.
 
-1. **GLOBAL HARD**: paths not touched by default, regardless of focus area, and lifted only through the override channels below: agent/CI/hook configuration (`.claude/**` in full, any script wired as a hook command in `.claude/settings.json` or `.claude/settings.local.json` wherever it lives, `.github/workflows/**`, git-hook manager config, `.mcp.json`, lint configs like `.editorconfig`) plus every path the consuming project's own rules declare protected.
+1. **GLOBAL HARD**: paths not touched by default, regardless of focus area, and lifted only through the override channels below: agent/CI/hook configuration (`.claude/**` in full, any script wired as a hook command, wherever it lives, `.github/workflows/**`, git-hook manager config, `.mcp.json`, lint configs like `.editorconfig`) plus every path the consuming project's own rules declare protected.
 2. **GLOBAL SOFT**: areas an autonomous run cannot verify safely (browser-rendered UI, interactive auth flows, DB migrations against real instances, IDE-only flows, and areas the project marks unverifiable). Routed to the deferred-items list in Phase D unless an interactive user explicitly overrides.
 3. **SELF-UPDATE EXTRA HARD**: added when `<area>=self-update`. Protects the skill's contract surface: frontmatter, the Action Router / Workflow / Focus area catalog sections, focus area file `## Scope` / `## Watch-for patterns` / `## Area-specific extra exclusions` blocks, and `${CLAUDE_PLUGIN_ROOT}/reference/pr-scope-budget.md`, a generated copy of the shared convention whose numbers change only there. It is the only thing between an autonomous self-update run and this skill's own contract surface.
 
-**Behavioral exclusions** apply whatever path an edit targets: DB migrations against real instances (safe only against an ephemeral test DB), breaking API changes, HTTP route signature changes, MCP tool schema changes, branch-protection or security-workflow rule changes, and work-tracking exclusions (items another agent claimed, items with an open linked PR, items labeled blocked/deferred). A candidate that would alter any of these is behavioral: file an issue instead.
+**Behavioral exclusions** apply whatever path an edit targets: DB migrations against real instances (safe only against an ephemeral test DB), breaking API changes, HTTP route signature changes, MCP tool schema changes, branch-protection or security-workflow rule changes, and work-tracking exclusions (items another agent claimed, items with an open linked PR, items labeled blocked/deferred). A candidate that would alter any of these is behavioral: list it as a deferred item instead.
 
 **Overriding the HARD path list.** Every tier-1 path entry is overridable through three channels: the `override` argument (this run), the `hard_exclusions` userConfig option (this operator), and a tracked `.claude/code-tidying/exclusion-overrides.md` of root-relative globs (this repository). Precedence per path: argument, then repository file, then userConfig, then enforced. Full contract, file shape, and collision rules: `reference/exclusions.md` section 4. Nothing outside the tier-1 **path** entries is reachable: the behavioral guards, the work-tracking entries, tier 2 SOFT, and tier 3 EXTRA HARD hold at every setting. Lifting is not silent: a run that lifted anything names every lifted path and its channel in the Phase H report; a run that cannot produce that line enforces instead.
 
@@ -267,7 +259,10 @@ Three exclusion tiers gate every focus area. The full lists live in `reference/e
 
 ## Deferred items contract
 
-Full template: [reference/scope-budget.md](reference/scope-budget.md). Every item the scope budget cuts becomes one filed work item, titled per the house style, whose body carries rationale, file list, scope estimate (LOC + files), and a link to the parent tidy PR (under `in-place`, the branch name). Phase H's "Deferred items" follow-up comment (or, without `source-control`, the PR body's own section; under `in-place`, the printed report) links every filed item by number.
+Full template: [reference/scope-budget.md](reference/scope-budget.md). Every item the scope budget cuts is listed in Phase H's "Deferred items" follow-up comment (or, without `source-control`, the PR body's own section; under `in-place` or a stop before Phase H, the printed report) with that template's fields: tidying, files with LOC delta, estimated scope, focus area, and the reason it was deferred. Do not file work items by default in any mode. Only when the user explicitly asks to file does each one become a work item, titled per the house style, with the template's body and a link to the parent tidy PR (under `in-place` or a stop before Phase H, the branch name). The PR link exists once Phase H opens the PR, so a run that reaches Phase H files then, whenever the request came:
+
+- **Asked before the report.** With `source-control`, file after the PR opens and before the follow-up comment posts; the comment's "Deferred items" section then carries each issue number. Without it, file after `gh pr create` returns, then post the `## Deferred items filed` comment described below. Under `in-place` or a stop before Phase H, file before printing the report; the printed "Deferred items" list carries each issue number.
+- **Asked after the report.** File the items the report listed the same way, then post one more comment on the PR with `gh pr comment <pr_number> --body-file -` under a `## Deferred items filed` heading, one line per item naming its deferred entry and its issue number. Under `in-place` or a stop before Phase H, print that list to the user and never run `gh pr comment`, since no PR exists.
 
 ## Boundary with the bundled `simplify` skill
 
@@ -275,7 +270,7 @@ Full template: [reference/scope-budget.md](reference/scope-budget.md). Every ite
 
 **Mutation gate.** `simplify` edits the working tree. This skill makes its own scope-budgeted edits and commits them as tidyings, so never chain into a `simplify` run on this skill's behalf; the two anchors differ and their diffs would mix.
 
-Bundled surfaces are gated by settings, environment, plan, and host; this section states what to do when one resolves, never that it is present. The four-part records live in [reference/bundled-simplify.md](reference/bundled-simplify.md).
+Bundled surfaces are gated by settings, environment, plan, and host; this section states what to do when one resolves, never that it is present. The decision records live in [reference/bundled-simplify.md](reference/bundled-simplify.md).
 
 ## Next
 
@@ -286,4 +281,4 @@ It carries the opened tidy PR through CI and review findings; the merge is the r
 ## Gotchas
 
 - **Beck's New Interface, Old Implementation is context-dependent.** Safe only when the new interface has zero existing consumers. If consumers exist, treat it as behavioral and skip. Do not trust the "structural" label blindly.
-- **Do not tidy your way around a banned or deprecated API.** If the focus area scope contains call sites of an API the project bans, migrating them is behavioral. File an issue and defer.
+- **Do not tidy your way around a banned or deprecated API.** If the focus area scope contains call sites of an API the project bans, migrating them is behavioral. List it as a deferred item.

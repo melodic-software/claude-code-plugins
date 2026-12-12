@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-11-30
 - Related: [`security-reviewer.md`](../../plugins/review/agents/security-reviewer.md);
-  [`pr-review-security-hosted.yml`](../../.github/workflows/pr-review-security-hosted.yml)
+  `pr-review-security-hosted.yml`
 
 ## Context
 

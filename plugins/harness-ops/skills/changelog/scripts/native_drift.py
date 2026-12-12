@@ -26,7 +26,9 @@ Subcommands (standard library only; every input is a file the caller produced):
       list is an `unresolved-description` item. More than --max-items
       items (default 10) adds an `overflow` item that stands for the batch.
       Every fact is one backtick-free line clipped to FACT_CHARS, and each item's
-      `quote` is the facts block a filed body carries. When `--store` names no file, the
+      `quote` is the facts block a filed body carries; its `plan_segment` is the
+      plan-key segment `<kind>/<surface>/<component>` with every character outside
+      `[A-Za-z0-9_./-]` replaced by `-`. When `--store` names no file, the
       run is report-only (`report_only: true`), the same condition under which
       `overlap.py self-check` declares report-only mode: `items` is empty, the
       would-be items are in `unfiled`, and there is no `overflow`. With `--ci`,
@@ -394,6 +396,13 @@ def component_id(component: dict[str, Any]) -> str:
 
 def drift_key(kind: str, surface: Any, component: str) -> str:
     return f"{KEY_PREFIX}:{kind}:{token(surface)}:{component}"
+
+
+def plan_segment(item: dict[str, Any]) -> str:
+    head = f"{KEY_PREFIX}:{item['kind']}:"
+    surface = item["key"][len(head) : -(len(item["component"]) + 1)]
+    segment = f"{item['kind']}/{surface}/{item['component']}"
+    return re.sub(r"[^A-Za-z0-9_./-]", "-", segment)
 
 
 def candidate_key(candidate: dict[str, Any]) -> str:
@@ -813,6 +822,7 @@ def diff(
         }
     for item in [*items, *unfiled, *([overflow] if overflow else [])]:
         item["quote"] = quote(item["facts"])
+        item["plan_segment"] = plan_segment(item)
 
     return {
         "schema": SCHEMA,

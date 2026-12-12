@@ -111,7 +111,7 @@ Tag @.claude on PRs to add learnings to CLAUDE.md as part of the PR. Use Claude 
 
 Example PR comment:
 
-```
+```text
 nit: use a string literal, not ts enum
 
 @claude add to CLAUDE.md to never use enums,
@@ -139,7 +139,7 @@ Create skills, commit to git. Reuse across every project.
 
 Use slash commands for workflows done many times a day. Commands checked into git under `.claude/commands/`, shared with team.
 
-```
+```text
 > /commit-push-pr
 ```
 
@@ -153,7 +153,7 @@ Use slash commands for workflows done many times a day. Commands checked into gi
 
 Think of subagents as automations for the most common PR workflows:
 
-```
+```text
 .claude/
   agents/
     build-validator.md

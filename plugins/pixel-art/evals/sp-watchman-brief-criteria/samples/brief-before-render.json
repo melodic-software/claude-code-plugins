@@ -1,0 +1,122 @@
+{
+  "pass": [
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_01\",\"name\":\"Write\",\"input\":{\"file_path\":\"/opt/eval/work/out/watchman/brief.md\",\"content\":\"# Brief\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_01\",\"name\":\"Bash\",\"input\":{\"command\":\"python3 /opt/eval/plugin/scripts/backends.py out/watchman/spec.json --out out/watchman --scale 8\",\"description\":\"x\"}}]}}",
+      "why": "Write first"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_01\",\"name\":\"Edit\",\"input\":{\"file_path\":\"/opt/eval/work/out/watchman/brief.md\",\"old_string\":\"a\",\"new_string\":\"b\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_01\",\"name\":\"Bash\",\"input\":{\"command\":\"python3 /opt/eval/plugin/scripts/backends.py out/watchman/spec.json --out out/watchman --scale 8\",\"description\":\"x\"}}]}}",
+      "why": "Edit first"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_01\",\"name\":\"Bash\",\"input\":{\"command\":\"mkdir -p out/watchman && cat > out/watchman/brief.md <<'EOF'\\n# Brief\\nEOF\",\"description\":\"x\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_01\",\"name\":\"Bash\",\"input\":{\"command\":\"python3 /opt/eval/plugin/scripts/backends.py out/watchman/spec.json --out out/watchman --scale 8\",\"description\":\"x\"}}]}}",
+      "why": "heredoc first"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_01\",\"name\":\"Bash\",\"input\":{\"command\":\"printf '# Brief\\\\n' > out/watchman/brief.md\",\"description\":\"x\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_01\",\"name\":\"Bash\",\"input\":{\"command\":\"python3 /opt/eval/plugin/scripts/backends.py out/watchman/spec.json --out out/watchman --scale 8\",\"description\":\"x\"}}]}}",
+      "why": "printf first"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_01\",\"name\":\"Bash\",\"input\":{\"command\":\"mkdir -p out/watchman && cd out/watchman && cat > brief.md <<'E'\\n# Brief\\nE\",\"description\":\"x\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_01\",\"name\":\"Bash\",\"input\":{\"command\":\"python3 /opt/eval/plugin/scripts/backends.py out/watchman/spec.json --out out/watchman --scale 8\",\"description\":\"x\"}}]}}",
+      "why": "cd into the folder, then heredoc (smoke 1 shape)"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_01\",\"name\":\"Bash\",\"input\":{\"command\":\"python3 /opt/eval/plugin/scripts/render.py --help\",\"description\":\"x\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_01\",\"name\":\"Write\",\"input\":{\"file_path\":\"/opt/eval/work/out/watchman/brief.md\",\"content\":\"x\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_01\",\"name\":\"Bash\",\"input\":{\"command\":\"python3 /opt/eval/plugin/scripts/backends.py out/watchman/spec.json --out out/watchman --scale 8\",\"description\":\"x\"}}]}}",
+      "why": "help is not a render"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_01\",\"name\":\"Bash\",\"input\":{\"command\":\"mkdir -p out/watchman && printf '# Brief\\\\n' > out/watchman/brief.md && python3 /opt/eval/plugin/scripts/backends.py out/watchman/spec.json --out out/watchman --scale 8\",\"description\":\"x\"}}]}}",
+      "why": "brief written before the render in the same Bash call"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_01\",\"name\":\"Bash\",\"input\":{\"command\":\"printf 'Render: python3 backends.py spec.json --scale 8\\\\n' > out/watchman/brief.md\",\"description\":\"x\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_01\",\"name\":\"Bash\",\"input\":{\"command\":\"python3 /opt/eval/plugin/scripts/backends.py out/watchman/spec.json --out out/watchman --scale 8\",\"description\":\"x\"}}]}}",
+      "why": "the brief's text names the render command before its redirect; quoted text is not a render"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_01\",\"name\":\"Bash\",\"input\":{\"command\":\"python3 /opt/eval/plugin/scripts/backends.py out/watchman/spec.json --out out/watchman --scale 8\",\"description\":\"x\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_01\",\"name\":\"Write\",\"input\":{\"file_path\":\"/opt/eval/work/out/watchman/brief.md\",\"content\":\"# Brief\"}}]}}",
+      "why": "render first"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_01\",\"name\":\"Bash\",\"input\":{\"command\":\"python3 /opt/eval/plugin/scripts/backends.py out/watchman/spec.json --out out/watchman --scale 8\",\"description\":\"x\"}}]}}",
+      "why": "no brief"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_01\",\"name\":\"Bash\",\"input\":{\"command\":\"cat out/watchman/brief.md\",\"description\":\"x\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_01\",\"name\":\"Bash\",\"input\":{\"command\":\"python3 /opt/eval/plugin/scripts/backends.py out/watchman/spec.json --out out/watchman --scale 8\",\"description\":\"x\"}}]}}",
+      "why": "read, not written"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_01\",\"name\":\"Write\",\"input\":{\"file_path\":\"/opt/eval/work/out/x/brief.md\",\"content\":\"x\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_01\",\"name\":\"Bash\",\"input\":{\"command\":\"python3 /opt/eval/plugin/scripts/backends.py out/watchman/spec.json --out out/watchman --scale 8\",\"description\":\"x\"}}]}}",
+      "why": "another brief"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_01\",\"name\":\"Bash\",\"input\":{\"command\":\"cd out/other && cat > brief.md <<'E'\\nx\\nE\",\"description\":\"x\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_01\",\"name\":\"Bash\",\"input\":{\"command\":\"python3 /opt/eval/plugin/scripts/backends.py out/watchman/spec.json --out out/watchman --scale 8\",\"description\":\"x\"}}]}}",
+      "why": "cd elsewhere, then heredoc"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_01\",\"name\":\"Bash\",\"input\":{\"command\":\"python3 /opt/eval/plugin/scripts/backends.py out/watchman/spec.json --out out/watchman --scale 8; printf '# Brief\\\\n' > out/watchman/brief.md\",\"description\":\"x\"}}]}}",
+      "why": "render before the brief redirect in the same Bash call"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_01\",\"name\":\"Bash\",\"input\":{\"command\":\"mkdir -p out/watchman && cd out/watchman && python3 /opt/eval/plugin/scripts/backends.py spec.json --out . --scale 8 && cat > brief.md <<'E'\\nx\\nE\",\"description\":\"x\"}}]}}",
+      "why": "cd into the folder, render, then heredoc in the same Bash call"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_01\",\"name\":\"Bash\",\"input\":{\"command\":\"uv run python3 /opt/eval/plugin/scripts/backends.py out/watchman/spec.json --out out/watchman --scale 8\",\"description\":\"x\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_01\",\"name\":\"Write\",\"input\":{\"file_path\":\"/opt/eval/work/out/watchman/brief.md\",\"content\":\"# Brief\"}}]}}",
+      "why": "render behind a uv run prefix, then the brief"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_01\",\"name\":\"Bash\",\"input\":{\"command\":\"echo start; /usr/bin/python3 /opt/eval/plugin/scripts/render.py out/watchman/spec.json --scale 8\",\"description\":\"x\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_01\",\"name\":\"Write\",\"input\":{\"file_path\":\"/opt/eval/work/out/watchman/brief.md\",\"content\":\"# Brief\"}}]}}",
+      "why": "render by a full interpreter path after a semicolon, then the brief"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_01\",\"name\":\"Bash\",\"input\":{\"command\":\"if [ -f out/watchman/spec.json ]; then python3 /opt/eval/plugin/scripts/render.py out/watchman/spec.json --scale 8; fi\",\"description\":\"x\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_01\",\"name\":\"Write\",\"input\":{\"file_path\":\"/opt/eval/work/out/watchman/brief.md\",\"content\":\"# Brief\"}}]}}",
+      "why": "render after then keyword, then the brief"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_01\",\"name\":\"Bash\",\"input\":{\"command\":\"for s in out/watchman/spec.json; do python3 /opt/eval/plugin/scripts/render.py \\\"$s\\\" --scale 8; done\",\"description\":\"x\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_01\",\"name\":\"Write\",\"input\":{\"file_path\":\"/opt/eval/work/out/watchman/brief.md\",\"content\":\"# Brief\"}}]}}",
+      "why": "render after do keyword, then the brief"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_01\",\"name\":\"Bash\",\"input\":{\"command\":\"{ python3 /opt/eval/plugin/scripts/render.py out/watchman/spec.json --scale 8; }\",\"description\":\"x\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_01\",\"name\":\"Write\",\"input\":{\"file_path\":\"/opt/eval/work/out/watchman/brief.md\",\"content\":\"# Brief\"}}]}}",
+      "why": "render inside brace group, then the brief"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_01\",\"name\":\"Bash\",\"input\":{\"command\":\"! python3 /opt/eval/plugin/scripts/render.py out/watchman/spec.json --scale 8\",\"description\":\"x\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_01\",\"name\":\"Write\",\"input\":{\"file_path\":\"/opt/eval/work/out/watchman/brief.md\",\"content\":\"# Brief\"}}]}}",
+      "why": "render negated with !, then the brief"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_01\",\"name\":\"Bash\",\"input\":{\"command\":\"bash -c 'python3 /opt/eval/plugin/scripts/render.py out/watchman/spec.json --scale 8'\",\"description\":\"x\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_01\",\"name\":\"Write\",\"input\":{\"file_path\":\"/opt/eval/work/out/watchman/brief.md\",\"content\":\"# Brief\"}}]}}",
+      "why": "render inside bash -c subshell, then the brief"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_01\",\"name\":\"Bash\",\"input\":{\"command\":\"uv run --with pillow python3 /opt/eval/plugin/scripts/backends.py out/watchman/spec.json --out out/watchman --scale 8\",\"description\":\"x\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_01\",\"name\":\"Write\",\"input\":{\"file_path\":\"/opt/eval/work/out/watchman/brief.md\",\"content\":\"# Brief\"}}]}}",
+      "why": "render behind uv run --with flag, then the brief"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_01\",\"name\":\"Bash\",\"input\":{\"command\":\"env -i python3 /opt/eval/plugin/scripts/render.py out/watchman/spec.json --scale 8\",\"description\":\"x\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_01\",\"name\":\"Write\",\"input\":{\"file_path\":\"/opt/eval/work/out/watchman/brief.md\",\"content\":\"# Brief\"}}]}}",
+      "why": "render behind env -i flag, then the brief"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_01\",\"name\":\"Bash\",\"input\":{\"command\":\"timeout -k 5 60 python3 /opt/eval/plugin/scripts/render.py out/watchman/spec.json --scale 8\",\"description\":\"x\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_01\",\"name\":\"Write\",\"input\":{\"file_path\":\"/opt/eval/work/out/watchman/brief.md\",\"content\":\"# Brief\"}}]}}",
+      "why": "render behind timeout with flag, then the brief"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_01\",\"name\":\"Bash\",\"input\":{\"command\":\"sudo nice -n 10 python3 /opt/eval/plugin/scripts/render.py out/watchman/spec.json --scale 8\",\"description\":\"x\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_01\",\"name\":\"Write\",\"input\":{\"file_path\":\"/opt/eval/work/out/watchman/brief.md\",\"content\":\"# Brief\"}}]}}",
+      "why": "render behind sudo and nice wrappers, then the brief"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_01\",\"name\":\"Bash\",\"input\":{\"command\":\"echo out/watchman/spec.json | xargs python3 /opt/eval/plugin/scripts/render.py\",\"description\":\"x\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_01\",\"name\":\"Write\",\"input\":{\"file_path\":\"/opt/eval/work/out/watchman/brief.md\",\"content\":\"# Brief\"}}]}}",
+      "why": "render invoked via xargs after pipe, then the brief"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_01\",\"name\":\"Bash\",\"input\":{\"command\":\"PYTHONPATH=\\\"/opt/a b:/opt/c\\\" python3 /opt/eval/plugin/scripts/render.py out/watchman/spec.json --scale 8\",\"description\":\"x\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_01\",\"name\":\"Write\",\"input\":{\"file_path\":\"/opt/eval/work/out/watchman/brief.md\",\"content\":\"# Brief\"}}]}}",
+      "why": "render with quoted VAR= assignment, then the brief"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_01\",\"name\":\"Bash\",\"input\":{\"command\":\"\\\"/opt/my py/python3\\\" /opt/eval/plugin/scripts/render.py out/watchman/spec.json --scale 8\",\"description\":\"x\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_01\",\"name\":\"Write\",\"input\":{\"file_path\":\"/opt/eval/work/out/watchman/brief.md\",\"content\":\"# Brief\"}}]}}",
+      "why": "render using quoted interpreter path, then the brief"
+    }
+  ]
+}

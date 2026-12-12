@@ -203,7 +203,12 @@ rewrites only; moves belong to the instruction-placement step.
 #### Notes
 
 Apply repo-scope delete and rewrite findings only; moves belong to the instruction-placement step.
-Drop findings on `~/.claude`; the dotfiles sweep handles them.
+List findings on `~/.claude` in the step report; a listed finding counts toward `report-only <n>`,
+never `no-findings`. When the repository being swept is the dotfiles source that renders a
+finding's target file, apply its delete or rewrite findings to that source file instead, never its
+moves. Re-derive each edit against the source file's own content, since a template or a hand-edited
+render differs from it, and list a finding that does not map cleanly onto the source instead. Skip
+a `~/.claude` finding the source file already has as a repo-scope finding.
 
 ### harness-memory
 
@@ -216,8 +221,13 @@ Drop findings on `~/.claude`; the dotfiles sweep handles them.
 
 Run the audit, then `fix`. Apply deletes and rewrites only; skip C1 and C3 moves, which belong to
 the instruction-placement step. C9 additions are in scope too: one line per missing build or test
-command, verified against the repo's manifest or task runner. Drop findings on `~/.claude` and
-auto-memory; the dotfiles sweep handles them.
+command, verified against the repo's manifest or task runner. List findings on `~/.claude` and
+auto-memory in the step report; a listed finding counts toward `report-only <n>`, never
+`no-findings`. When the repository being swept is the dotfiles source that renders a finding's
+target file, apply its deletes, rewrites and C9 additions to that source file instead, never its C1
+or C3 moves. Re-derive each edit against the source file's own content, since a template or a
+hand-edited render differs from it, and list a finding that does not map cleanly onto the source
+instead. Skip a `~/.claude` finding the source file already has as a repo-scope finding.
 
 ### prompting-postures
 
@@ -271,13 +281,16 @@ migrations in the working tree for the step commit.
 
 #### Notes
 
-One step: audit, then realign, then check.
+One step: audit, then realign, then check. Realign is user-only (its frontmatter sets
+`disable-model-invocation: true`): run audit and check yourself, and leave realign to the user.
 
-Run realign whenever the audit reported a finding the user decided, accepted or declined, so it can
-offer the `<home>/instruction-placement.yaml` suppression entry for each decline. When realign writes
+When the audit reported a finding the user decided, accepted or declined, ask the user to type
+`/instruction-placement:realign` before check, so realign can offer the
+`<home>/instruction-placement.yaml` suppression entry for each decline. When realign writes
 that file, the change is the step commit even if every finding was declined. When there are no
-findings, realign is skipped: the checklist done line and the `Playbook-Step` trailers list only
-the skills that ran (audit and check), because `history.sh` reads each listed `skill@version` as run.
+findings, or the user did not run realign, the checklist done line and the `Playbook-Step` trailers
+list only the skills that ran (audit and check), because `history.sh` reads each listed
+`skill@version` as run.
 
 Claim: `instruction-placement:realign` writes a declined finding to the tracked
 `<home>/instruction-placement.yaml` (default home `docs/conventions`), on an explicit yes. Basis:

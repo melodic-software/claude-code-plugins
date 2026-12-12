@@ -3,6 +3,37 @@
 All notable changes to the `spelling` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [5.0.3] - 2026-12-09
+
+### Fixed
+
+- A git-hook check that cannot create its temp directory now says the check did not run and how to fix `TMPDIR`, instead of passing silently.
+
+## [5.0.2] - 2026-12-08
+
+### Fixed
+
+- The setup skill now says the typos adapter uses the standards repository's `_typos.toml` as its base config when one resolves, and the bundled default only otherwise.
+
+## [5.0.1] - 2026-12-04
+
+### Fixed
+
+- The setup skill's plugin-philosophy link now points at the document's "Install subactions and refusal" section on GitHub, so it resolves in an installed copy.
+
+## [5.0.0] - 2026-12-03
+
+### Removed
+
+- **Breaking:** the end-of-turn Stop row and its `spelling_end_of_turn` option are removed, so the plugin registers no Claude Code hook and starts no process when a turn ends. The git pre-commit `lint` entry runs the same check at commit. `spelling_enabled` now turns only the session-start probe on or off, and the optional `jq` prerequisite, used only by that row, is gone ([#20550](https://github.com/melodic-software/claude-code-plugins/issues/20550)).
+- The commit-time check runs only once the plugin's git `pre-commit` entry is installed in the repository: run `/spelling:setup apply install-git-hooks` there to install it.
+
+## [4.0.7] - 2026-12-03
+
+### Changed
+
+- The shared hook library's git command-word resolver now treats `git.exe`, `git.cmd`, a variable bound to git and any unbound expansion at the command position as git. This plugin's hooks do not call it, so their behavior is unchanged.
+
 ## [4.0.6] - 2026-12-03
 
 ### Changed

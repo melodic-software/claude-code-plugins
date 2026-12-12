@@ -19,7 +19,7 @@ This is not the same as:
 | Action | Volume | Output shape |
 |---|---|---|
 | `/songwriting:rhyme` / `rhyme-generation` | 8-15 rhyme candidates | rhyme-list per tier |
-| `/songwriting:revise variations` | 5-7 labeled line alternates | menu of polished alternates |
+| `/songwriting:revise variations` | 4-6 labeled alternates, 3-4 shown in chat | menu of polished alternates |
 | `/songwriting:co-write line-brainstorm` | 30-50+ across 5 columns | raw pre-revision dump |
 | `/songwriting:revise demo` | diagnosis of the line in song context | dominant-problem named |
 | `/songwriting:revise audit` | pre-lock checklist on a candidate line | go / no-go signal |
@@ -60,7 +60,7 @@ The writer points at a specific line. Generate across five columns:
    subtractive / assonance / consonance / **mosaic, meaning multi-word combos
    across parts of speech, proper nouns OK** / from the song's developed
    world). Mosaic tier is mandatory per
-   [response-filter](response-filter.md) §1: at least 5 candidates from
+   [response-filter](response-filter.md) §1; this file asks at least 5 from
    [mosaic-rhyme.md](mosaic-rhyme.md) per source word.
 2. **Content-word swaps** (~10): the word the line rests on (usually
    a verb, sometimes an image-noun) replaced with stronger / more
@@ -147,12 +147,11 @@ Post-dump:
 - [ ] **Top-3 suggestions per column** offered separately as a suggestion,
       not a verdict, labeled with the craft reason
 - [ ] **Hand-off** to `/songwriting:revise variations` if the writer wants
-      5-7 polished alternates next, or `/songwriting:revise audit` for
-      pre-lock check
+      labeled alternates next, or `/songwriting:revise audit` for pre-lock check
 
 ## Output format
 
-```
+```text
 LINE BRAINSTORM — "<the current line verbatim>"
 
 Source: <verse 1 line 3 / chorus last line / etc.>
@@ -250,7 +249,7 @@ Cliche flags to watch:
 - <phrase> in any whole-line variant
 
 Hand-off:
-- /songwriting:revise variations <line> — for 5-7 polished alternates
+- /songwriting:revise variations <line> — for labeled alternates
 - /songwriting:revise audit <line> — for pre-lock check on a chosen candidate
 - /songwriting:rhyme — for more rhyme tiers if Column 1 felt thin
 ```
@@ -259,7 +258,7 @@ Hand-off:
 
 Append:
 
-```
+```text
 ──────────────────────────────────────────────
 STABILITY PROFILE — <section type>
 ──────────────────────────────────────────────
@@ -343,7 +342,7 @@ The brainstorm is the worksheet process applied to a single line.
 - [object-writing.md](object-writing.md): sense-bound image generation
   (Column 4 backend)
 - [cliche.md](cliche.md): cliche taxonomy + friendly-cliche test
-- [variations.md](variations.md): 5-7 polished alternates (next action
+- [variations.md](variations.md): labeled alternates (next action
   after brainstorm)
 - [audit-checklist.md](audit-checklist.md): pre-lock check
 - [response-filter.md](response-filter.md): filter discipline applied

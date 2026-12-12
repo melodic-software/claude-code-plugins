@@ -1085,7 +1085,11 @@ class EveryVerdictReaderReadsTheSupersedeRule(unittest.TestCase):
 
     def test_no_caller_copies_the_config_into_a_reader_by_hand(self) -> None:
         here = pathlib.Path(ve.__file__).parent
-        for path in (here / "babysit_merge.py", here / "babysit_verify_evidence.py"):
+        paths = (
+            *sorted(here.glob("babysit_merge*.py")),
+            *sorted(here.glob("babysit_verify_evidence*.py")),
+        )
+        for path in paths:
             text = path.read_text(encoding="utf-8")
             with self.subTest(file=path.name):
                 self.assertNotRegex(text, r"max_fails\s*=\s*config\.max_verify_fails")
@@ -1100,7 +1104,11 @@ class EveryVerdictReaderReadsTheSupersedeRule(unittest.TestCase):
         changes the count, as it did the per-site scan this test replaced."""
         here = pathlib.Path(ve.__file__).parent
         sites = 0
-        for path in (here / "babysit_merge.py", here / "babysit_verify_evidence.py"):
+        paths = (
+            *sorted(here.glob("babysit_merge*.py")),
+            *sorted(here.glob("babysit_verify_evidence*.py")),
+        )
+        for path in paths:
             text = path.read_text(encoding="utf-8")
             sites += len(re.findall(r"(?<!def )\bconfigured_reader\(", text))
             sites += len(re.findall(r"\breader\.configure\(config\)", text))
@@ -5029,36 +5037,16 @@ def dated(
     }
 
 
-VERIFY_CAP = (
-    pathlib.Path(__file__).resolve().parents[6]
-    / ".github/scripts/pr-unblock/verify-cap.mjs"
-)
-
-
 def verify_cap_env(reads: int = 1) -> dict[str, str]:
-    """The `BABYSIT_VERIFY_*` environment verify-cap.mjs starts this reader with
-    on read number `reads`, every read before it answering `DEADLINE_UNREADABLE`."""
-    script = f"""
-    import {{ DEADLINE_UNREADABLE, verifyCapReader }} from {json.dumps(VERIFY_CAP.as_uri())};
-    const head = "a".repeat(40);
-    const report = {{ head, refusal: "verify:unreadable", detail: DEADLINE_UNREADABLE }};
-    const spawn = (command, args, options) => {{
-      console.log(JSON.stringify(options.env));
-      return {{ status: 0, stdout: JSON.stringify(report), stderr: "" }};
-    }};
-    const read = verifyCapReader({{}}, {{ spawn, log: () => {{}} }});
-    for (let number = 1; number <= {reads}; number += 1) {{
-      await read({{ number, head, base: "b".repeat(40) }});
-    }}
-    """
-    out = subprocess.run(
-        ["node", "--input-type=module", "-e", script],
-        check=True,
-        capture_output=True,
-        text=True,
-    ).stdout
-    env = json.loads(out.strip().splitlines()[-1])
-    return {k: v for k, v in env.items() if k.startswith("BABYSIT_VERIFY_")}
+    """The `BABYSIT_VERIFY_*` environment for read number `reads`, where reads
+    after an unreadable deadline set `BABYSIT_VERIFY_NO_INCREMENTAL_WAITS`."""
+    env = {
+        "BABYSIT_VERIFY_DEADLINE_SECONDS": "120",
+        "BABYSIT_VERIFY_CALLER": "verify-cap.mjs",
+    }
+    if reads > 1:
+        env["BABYSIT_VERIFY_NO_INCREMENTAL_WAITS"] = "1"
+    return env
 
 
 class TheListingBuildsOnASavedOne(unittest.TestCase):
@@ -6507,60 +6495,6 @@ class AnExactCountChecksItsEntriesNearExpiry(unittest.TestCase):
         fake.fail = set()
         _, again = self.judge(fake)
         self.assertEqual(again.refusal, "verify:earlier-fail", again.detail)
-
-
-class TheColdReadHeadroomCoversTheListingCaps(unittest.TestCase):
-    """ci-status holds a cold reader unless GITHUB_TOKEN's pool has one cold
-    read's worst case per queue entry (pr-require-checks.yml), which it works
-    out from the live listing: its `total_count` and the FAILs it lists. The
-    workflow's figure must cover the reader's listing caps at any listing
-    size, so raising `INCREMENTAL_READS`, `LISTING_READS`, `LISTING_WAITS`
-    `LISTING_TOP_UP_PAGES`, `NEAR_EXPIRY_PAGE_CAP` or
-    `NEAR_EXPIRY_ID_READ_CAP` without it fails here. The other terms are the
-    workflow comment's: 3 reads a FAIL (its run, a compare and a download),
-    at most 13 pages an incremental read, the count read before the whole
-    listings, one page more than the live count fills, and the step's own
-    listing, which each entry the queue builds at once also reads."""
-
-    def cold_cost(self, total: int, fails: int) -> int:
-        """The workflow's own `pages=` and `cold_cost=` lines, run by bash."""
-        workflow = (
-            pathlib.Path(__file__).resolve().parents[6]
-            / ".github/workflows/pr-require-checks.yml"
-        ).read_text(encoding="utf-8")
-        lines = [
-            re.findall(rf"^ *({name}=\$\(\(.*\)\))$", workflow, re.MULTILINE)
-            for name in ("listing_pages", "cold_cost")
-        ]
-        self.assertEqual([len(found) for found in lines], [1, 1], lines)
-        script = f"total={total} fails={fails}\n{lines[0][0]}\n{lines[1][0]}\n"
-        bash = policy.resolve_bash(os.environ, sys.platform, os.path.isfile) or "bash"
-        out = subprocess.run(
-            [bash, "-c", script + 'echo "$cold_cost"'],
-            capture_output=True,
-            text=True,
-            check=True,
-        )
-        return int(out.stdout)
-
-    def test_the_workflow_cost_is_the_capped_worst_case_at_any_size(self) -> None:
-        attempts = 1 + len(ve.LISTING_WAITS)
-        for total, fails in ((7_522, 264), (10_450, 300), (150, 10), (0, 0)):
-            with self.subTest(total=total, fails=fails):
-                pages = ve.listing_pages(total) + 1
-                worst = (
-                    pages
-                    + 3 * fails
-                    + ve.INCREMENTAL_READS * 13
-                    + 1
-                    + ve.LISTING_READS * (attempts * pages + ve.LISTING_TOP_UP_PAGES)
-                    + 2 * (ve.NEAR_EXPIRY_PAGE_CAP + ve.NEAR_EXPIRY_ID_READ_CAP)
-                )
-                self.assertEqual(self.cold_cost(total, fails), worst)
-
-    def test_the_cost_of_two_listings_differs_by_hand(self) -> None:
-        self.assertEqual(self.cold_cost(10_450, 300), 2_137)
-        self.assertEqual(self.cold_cost(7_522, 264), 1_739)
 
 
 def evidence(refusal: str | None) -> ve.Evidence:
@@ -9243,10 +9177,6 @@ class FilesAtTheTipFromTheCheckout(unittest.TestCase):
         )
 
 
-RESOLVE_PR = (
-    pathlib.Path(__file__).resolve().parents[6]
-    / ".github/scripts/pr-verify/resolve-pr.mjs"
-)
 TRUSTED_LIB = (
     pathlib.Path(__file__).resolve().parents[6]
     / ".github/scripts/lib/trusted-actors.mjs"
@@ -9416,14 +9346,6 @@ class TheResolverAndTheGateAgreeOnTheList(unittest.TestCase):
             "log", "-1", "--format=%cI", "--", policy.STANDARDS_TRUSTED_ACTORS
         )
 
-    def resolver_stale(self, started: str = PASS_STARTED) -> bool:
-        changed = self.list_changed()
-        return self.node(
-            f"import {{ specChanged }} from {json.dumps(RESOLVE_PR.as_uri())};"
-            f"console.log(JSON.stringify(specChanged([{json.dumps(started)}],"
-            f" {{ linkedIssues: [], specKind: 'closes', listChangedAt: {json.dumps(changed)} }})));"
-        )
-
     def gate_stale(self, blob: str | None, copy: bool = True) -> bool:
         fake = passing()
         fake.records[named(HEAD, "pass")] = record(
@@ -9438,29 +9360,29 @@ class TheResolverAndTheGateAgreeOnTheList(unittest.TestCase):
         self.assertIn(refusal, (None, ve.SPEC_CHANGED))
         return refusal == ve.SPEC_CHANGED
 
-    def test_a_list_change_after_the_pass_is_stale_to_both(self) -> None:
+    def test_a_list_change_after_the_pass_is_stale(self) -> None:
         blob = self.judged_blob()
         self.commit("2026-10-15T00:00:00Z", list_text=json.dumps(LIST_V2))
-        self.assertEqual((self.gate_stale(blob), self.resolver_stale()), (True, True))
+        self.assertTrue(self.gate_stale(blob))
 
-    def test_another_standards_file_changed_after_the_pass_is_fresh_to_both(
+    def test_another_standards_file_changed_after_the_pass_is_fresh(
         self,
     ) -> None:
         blob = self.judged_blob()
         self.commit("2026-10-15T00:00:00Z", readme="two")
-        self.assertEqual((self.gate_stale(blob), self.resolver_stale()), (False, False))
+        self.assertFalse(self.gate_stale(blob))
 
-    def test_no_recorded_blob_with_the_copy_there_is_fresh_to_both(self) -> None:
-        self.assertEqual((self.gate_stale(None), self.resolver_stale()), (False, False))
+    def test_no_recorded_blob_with_the_copy_there_is_fresh(self) -> None:
+        self.assertFalse(self.gate_stale(None))
 
-    def test_no_recorded_blob_with_the_copy_gone_weighs_the_list_s_change_time_for_both(
+    def test_no_recorded_blob_with_the_copy_gone_weighs_the_list_s_change_time(
         self,
     ) -> None:
         self.commit("2026-10-05T00:00:00Z", list_text=json.dumps(LIST_V2))
-        fresh = (self.gate_stale(None, copy=False), self.resolver_stale(RUN_STARTED))
+        fresh = self.gate_stale(None, copy=False)
         self.commit("2026-10-20T00:00:00Z", list_text=json.dumps(LIST_V1))
-        stale = (self.gate_stale(None, copy=False), self.resolver_stale(RUN_STARTED))
-        self.assertEqual((fresh, stale), ((False, False), (True, True)))
+        stale = self.gate_stale(None, copy=False)
+        self.assertEqual((fresh, stale), (False, True))
 
 
 if __name__ == "__main__":

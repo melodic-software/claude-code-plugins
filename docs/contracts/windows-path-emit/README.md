@@ -30,10 +30,8 @@ here, which is why it is a repo convention with a detector rather than a note.
 
 ## The rules
 
-Five rules, in the order they should be reached for. The first is the one that would have prevented
-the motivating incident (#2834) outright; conversion is what to do when it does not apply. Rule 5,
-never `export` a conversion suppressor, has its own section below, because it is what actually
-recurred (#2870).
+Five rules, in the order to reach for them. Rule 1 avoids the failure outright; convert only when it
+does not apply. Rule 5, never `export` a conversion suppressor, has its own section below.
 
 1. **Prefer a path the native side computes itself.** When the consumer is already `cd`-ed into the
    directory it should write to, or can be given a base it owns, pass a *relative* destination and
@@ -131,13 +129,12 @@ creates nothing. The fix is a per-command `MSYS_NO_PATHCONV=1` prefix, or `git s
 
 ## Do not reuse the hook-utils path helpers for this
 
-[`lib/hook-utils.sh`](../../../lib/hook-utils.sh) is the precedent for `OSTYPE`-gated path handling
-and is where this repo's `cygpath` dependency was first established, but neither of its path helpers
-is an emit helper:
+[`lib/hook-path.sh`](../../../lib/hook-path.sh) is the precedent for `OSTYPE`-gated path handling
+and is where this repo's `cygpath` dependency was first established, but none of its path helpers
+is an emit helper. The two closest:
 
 - `hook::normalize_path_to` folds a leading drive prefix for a **comparison**, using no `cygpath` at
-  all. Its own comment is explicit that "the emitted path is always the caller's original." Emitting
-  its return value is a misuse of it.
+  all. Emitting its return value is a misuse of it.
 - `hook::expand_8dot3_to` does call `cygpath -m` / `cygpath -l -m`, but to expand **8.3 short names**,
   and only for a path containing `~`.
 
@@ -149,7 +146,7 @@ The helper therefore lives at [`scripts/emit-windows-path.sh`](../../../scripts/
 rather than in `lib/`. `lib/` in this repo means "canonical source of a byte-identical copy synced
 into carrying plugins" (see
 [`scripts/cross-plugin-source-registry.txt`](../../../scripts/cross-plugin-source-registry.txt)); a
-helper with no plugin consumers does not belong there, and adding one to `hook-utils.sh` would put
+helper with no plugin consumers does not belong there, and adding one to `hook-path.sh` would put
 every carrying plugin through a version bump for a function none of them calls.
 
 ## The detection net

@@ -2,7 +2,7 @@
 # test-scope: plugins/guardrails/git-hooks/content-scan.sh plugins/guardrails/git-hooks/pre-push-content.sh
 # test-scope: plugins/guardrails/git-hooks/entries.json plugins/guardrails/hooks/resolve-convention-pattern.sh plugins/guardrails/lib/git-hooks/install.mjs
 # test-scope: plugins/guardrails/.claude-plugin/plugin.json plugins/guardrails/git-hooks/pre-commit-content.sh plugins/guardrails/git-hooks/reference-verify.sh
-# test-scope: plugins/guardrails/hooks/abort-boundary.sh plugins/guardrails/hooks/cli-flag-verify.sh plugins/guardrails/hooks/hook-utils.sh plugins/guardrails/hooks/run-guards.sh
+# test-scope: plugins/guardrails/hooks/abort-boundary.sh plugins/guardrails/hooks/cli-flag-verify.sh plugins/guardrails/hooks/hook-git.sh plugins/guardrails/hooks/hook-json.sh plugins/guardrails/hooks/hook-output.sh plugins/guardrails/hooks/hook-path.sh plugins/guardrails/hooks/hook-stdin.sh plugins/guardrails/hooks/run-guards.sh
 # test-scope: plugins/guardrails/hooks/skill-reference-verify.sh plugins/guardrails/hooks/stale-path-verify.sh plugins/guardrails/lib/git-hooks/check-lib.sh
 # test-scope: plugins/guardrails/lib/path-detection/hardcoded-path-patterns.sh plugins/guardrails/lib/path-detection/machine-path-patterns.sh
 # test-scope: plugins/guardrails/lib/secret-detection/secret-patterns.sh plugins/guardrails/lib/verification/cli-flag-cache.sh plugins/guardrails/lib/verification/verify-cli-flag.sh
@@ -99,6 +99,8 @@ expect "Conventional Commits keyword: feat: passes" 0 "$(msg "$REPO" "feat: add 
 expect "Conventional Commits keyword: a plain subject fails" 1 "$(msg "$REPO" "junk subject")"
 expect "Conventional Commits keyword: a git-written Merge subject passes" 0 "$(msg "$REPO" "Merge branch 'x'")"
 expect "Conventional Commits keyword: a git-written Revert subject passes" 0 "$(msg "$REPO" 'Revert "feat: y"')"
+expect "Conventional Commits keyword: a git-written Reapply subject passes" 0 "$(msg "$REPO" 'Reapply "feat: y"')"
+expect "Conventional Commits keyword: Reapply without a quote still fails" 1 "$(msg "$REPO" "Reapply the thing")"
 expect "Conventional Commits keyword: update stuff still fails" 1 "$(msg "$REPO" "update stuff")"
 expect "Conventional Commits keyword: Merging without the git form still fails" 1 "$(msg "$REPO" "Mergers and acquisitions")"
 expect "Conventional Commits keyword: Revert without a quote still fails" 1 "$(msg "$REPO" "Revert the thing")"
@@ -138,6 +140,9 @@ mkdir -p "$WORK/lone"
 cp "$CHECK" "$WORK/lone/commit-msg-convention.sh"
 new_repo "$TICKET"
 expect "no resolver anywhere: passes rather than block blind" 0 "$(msg "$REPO" "junk subject" "$WORK/lone/commit-msg-convention.sh")"
+lone_err="$( (cd "$REPO" && printf 'junk subject\n' >"$WORK/msg" && "$SH" "$WORK/lone/commit-msg-convention.sh" "$WORK/msg") 2>&1 >/dev/null)"
+expect "no resolver anywhere: one notice that the check did not run and how to restore it" "1|yes|yes" \
+  "$(grep -c . <<<"$lone_err")|$(grep -q 'did not run' <<<"$lone_err" && echo yes || echo no)|$(grep -q 'resolve-convention-pattern.sh is missing' <<<"$lone_err" && echo yes || echo no)"
 
 mkdir -p "$WORK/stub"
 cp "$CHECK" "$WORK/stub/commit-msg-convention.sh"
@@ -166,6 +171,12 @@ expect "resolver exit 2: exit 0, one notice holding the diagnostic" "0|1|yes|yes
 stub 2 "" "" "junk subject"
 expect "resolver exit 2, no stderr: exit 0 and the notice names the status" "0|yes" \
   "$STUB_EXIT|$(has 'exit status 2')"
+long_err="resolve-convention-pattern: $(printf 'x%.0s' {1..400})"
+stub 2 "$long_err" "" "junk subject"
+expect "a resolver diagnostic over 300 bytes is cut and says so" "0|yes" \
+  "$STUB_EXIT|$(has '" (cut at 300 bytes)\.$')"
+stub 2 "resolve-convention-pattern: usage" "" "junk subject"
+expect "a short resolver diagnostic carries no cut marker" "no" "$(has 'cut at 300 bytes')"
 stub 0 "" "^[A-Z]+-[0-9]+: .+" "junk subject"
 expect "a resolved convention still rejects a non-matching subject" 1 "$STUB_EXIT"
 stub 0 "" "^[A-Z]+-[0-9]+: .+" "ABC-1: fine"

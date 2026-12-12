@@ -6,7 +6,7 @@ grammar itself. Read-only.
 
 ## Usage
 
-```
+```text
 /work-items:track link <id> [--repo <owner>/<repo>]
 /work-items:track link --current-branch [--worktree <path>] [--repo <owner>/<repo>]
 /work-items:track link --branch-ref <ref> [--repo <owner>/<repo>]

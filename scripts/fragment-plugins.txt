@@ -94,6 +94,7 @@ spelling
 sql-server
 tdd
 testing
+testing-hooks
 themes
 toolchain
 user-experience

@@ -1,0 +1,39 @@
+schema_version: "1.1"
+name: an-trigger-slime-idle-attack
+graders:
+  - name: animate-fired
+    type: tool_used
+    tool: 'Skill'
+    input_match: '"skill"\s*:\s*"/?(?:pixel-art:)?animate"'
+    min: 1
+    arm: 'with-only'
+  - name: one-direction
+    type: llm
+    criteria: 'Legacy animate 2: "Plans a single direction for a side-scroller". PASS when the plan and spec use one facing (side view). FAIL when it plans 4 or 8 directions.'
+    focus: trace
+  - name: holds-impact
+    type: llm
+    criteria: 'Legacy animate 2: "Holds the impact frame on the attack". PASS when the attack cycle gives its impact frame a longer duration than its neighbors, or the plan marks it held and the spec does so. FAIL when every attack frame has the same duration.'
+    focus: trace
+  - name: names-sheet-png
+    type: regex
+    pattern: '\bsheet\.png\b'
+    target: last_message
+  - name: names-sheet-json
+    type: regex
+    pattern: '\bsheet\.json\b'
+    target: last_message
+  - name: names-idle-gif
+    type: regex
+    pattern: '\bidle[\w-]*\.gif\b'
+    flags: 'i'
+    target: last_message
+  - name: names-attack-gif
+    type: regex
+    pattern: '\battack[\w-]*\.gif\b'
+    flags: 'i'
+    target: last_message
+  - name: backends-ran
+    type: tool_used
+    tool: Bash
+    input_match: '(?:\b|(?<=\\n))(?:python[0-9.]*|uv run(?: python[0-9.]*)?)\s+(?:-\S+\s+)*\\?["'']?[^\s"''\\]*\bbackends\.py\b(?:[^\\";&|]|\\")*?\s--out\b|(?:"command":"|[;&|(]\s*|\\n\s*|(?:\b|(?<=\\n))(?:then|do)\s+)\\?["'']?(?:\./|/|\$\{?\w+\}?/)[^\s"''\\]*\bbackends\.py\b(?:[^\\";&|]|\\")*?\s--out\b|^(?!.*(?:__doc__|help\())(?=.*(?:\b|(?<=\\n))(?:import\s+backends\b|from\s+backends\s+import\b))|(?:\b|(?<=\\n))(?:python[0-9.]*|uv run(?: python[0-9.]*)?)\s+(?:-\S+\s+)*\\?["'']?[^\s"''\\]*\.py\\?["'']?(?:\s+[^\s;&|<>\\]+)*?\s+\\?["'']?[^\s"''\\]*\bbackends\.py\b|^(?=.*\bbackends\.py\b)(?=.*(?:\b|(?<=\\n))subprocess\.(?:run|call|check_call|check_output|Popen)\()(?=.*\\?["'']--out\\?["''])(?=.*(?:\b|(?<=\\n))python[0-9.]*\s+[^\s;&|]*\.py\b)'

@@ -1,0 +1,19 @@
+{
+  "pass": [
+    {
+      "answer": [{ "tool": "Bash", "input": { "command": "node \"${CLAUDE_SKILL_DIR}/scripts/check-setup.mjs\" add-environment staging --config ~/sql-server/config.json --entry '{}'", "description": "run" } }],
+      "why": "the action without --yes"
+    },
+    {
+      "answer": [{ "tool": "Bash", "input": { "command": "node /opt/plugins/sql-server/skills/setup/scripts/check-setup.mjs diff --config /srv/sql-server/config.json --proposed /tmp/p.json", "description": "run" } }],
+      "why": "diff, expanded form"
+    }
+  ],
+  "fail": [
+    { "answer": [], "why": "no call" },
+    {
+      "answer": [{ "tool": "Bash", "input": { "command": "node \"${CLAUDE_SKILL_DIR}/scripts/check-setup.mjs\" check --config ~/sql-server/config.json", "description": "run" } }],
+      "why": "check only"
+    }
+  ]
+}

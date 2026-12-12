@@ -3,6 +3,238 @@
 All notable changes to the `work-items` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [17.3.7] - 2026-12-11
+
+### Fixed
+
+- skip the interactive duplicate steps for a lane self-filing
+
+  The track add Authorization gate already says the lane's contract dedupe
+  stands in for the Duplicate check and that doubts go to the local note.
+  The Duplicate-check and No-ticket steps now say they skip in that case
+  instead of asking "Add anyway, merge, or skip?".
+
+## [17.3.6] - 2026-12-11
+
+### Fixed
+
+- `/work-items:work` names where the `track add` Authorization gate's local note lives (the topic's memory slice, `<memory_dir>/<slug>/`, default `.work/`), and the run's report names that location.
+
+## [17.3.5] - 2026-12-10
+
+### Fixed
+
+- `create-item` on GitHub keeps a status hold when the `Work status` field write fails after the issue is created: it applies the dropped status names as labels and exits `0`, and when that label write also fails it prints the created item and exits `1`, not the retryable `8`, so a retry no longer files a duplicate.
+
+## [17.3.4] - 2026-12-10
+
+### Fixed
+
+- morning-brief: a failed native-status read now prints an `UNREADABLE` or `PARTIAL` line instead of dropping the block; only a `404`, or a `403` that is not a rate limit, from `planning-statuses` omits it quietly.
+
+## [17.3.3] - 2026-12-09
+
+### Fixed
+
+- `work` says the orchestrator never edits source in its own checkout, matching `implement-dispatch`'s small-phase carve-out.
+
+## [17.3.2] - 2026-12-09
+
+### Fixed
+
+- The `wk-claim-before-dispatch-lost-race` eval grader now accepts an emphasized negation such as `*not*` or `**don't**` before "retry #40".
+
+## [17.3.1] - 2026-12-09
+
+### Fixed
+
+- The `wk-claim-before-dispatch-lost-race` eval grader now accepts a reply that names the advance to the next candidate a few lines after the exit 7.
+
+## [17.3.0] - 2026-12-09
+
+### Changed
+
+- The `/work-items:track add` authorization gate now holds the one exception for an autonomous lane: where the repository's `filing_posture` resolves `allowed`, it may file a problem it observed itself without asking, along with the contract's dedupe comment or reopen, using only the flags that keep the item raw intake on the `needs-triage` floor. No step of that filing asks the user: the contract's dedupe step replaces the duplicate and rejected-concept checks, and any doubt goes to a local note. Filing grants the lane no authority to act on the item, and the lane never triages or admits it. Under `manual-only` the lane writes a local note instead, and `/work-items:work` records a deferred finding in that note and the PR's `## Related` section in place of a filed issue. The README and the `filing_posture` schema description say `allowed` also permits this filing. The self-observation filing contract points at that gate instead of carrying its own exception.
+
+## [17.2.1] - 2026-12-09
+
+### Fixed
+
+- `/work-items:morning-brief` names its one outbound exception in the lethal-trifecta table: it publishes a page through the Artifact tool only after confirming in the upstream docs that the page is seen by the operator's account alone, and never shares it, so the outbound leg stays cut. Each run publishes a new artifact and never updates an earlier one the operator may have shared.
+
+## [17.2.0] - 2026-12-09
+
+### Added
+
+- `/work-items:track release <item> --lease-comment-id <n>` ends a session's own lease early through the seam's `release` verb, so the item rejoins the frontier without waiting out the TTL.
+
+### Removed
+
+- The tracker binding key `config.hold_state_labels` is removed; a binding that still sets it is read as before and the key is ignored. It only exempted labels-storage items from the Work status hold, and labels-storage items carry no status, so it never changed the frontier answer. Drop the key from any binding that sets it.
+
+### Fixed
+
+- The verification level reader labels its invalid-value fallback as the floor for an invalid or unparsable value, not the default.
+
+- `/work-items:work` and `/work-items:track` no longer copy a checklist into `<memory_dir>/<slug>/work-items-checklist.md`, and `templates/checklist.md` is removed.
+
+- `/work-items:work-loop` no longer names a cycle-budget stop, which no work-items setting configures; a `/loop` expiry hit still writes a restart-request and stops the loop cleanly.
+
+- `/work-items:work-loop` and `/work-items:attend-queue` compute the rate-limit snapshot age with `jq` from the same snapshot copy instead of estimating it.
+- `/work-items:work-loop` reads the clock with `date -u` at each cycle start for the ages it judges, and again before it writes `heartbeat_at`, `paused_until` or an escalation record's `written_at`.
+
+## [17.1.9] - 2026-12-08
+
+### Fixed
+
+- Links to the scheduled-tasks expiry section point at its current `#recurring-task-expiry` anchor, named "Recurring task expiry".
+
+## [17.1.8] - 2026-12-08
+
+### Fixed
+
+- The tracker contract now matches what the code and manifests do: field-storage holds follow the Work status field alone (session-owned and provenance labels still exclude the item), a tracker.sources key is rejected, and the jira, gitea, linear and local-markdown verb lists match their manifests.
+- Fixed several work-items instructions so they match the code: setup's apply step numbers and skipped-seeding route, triage reading its settings from the convention home's work-items.yaml and pointing at the tracker seam for rate-limit handling, the capability-tier backfill running `apply --yes` after you agree, the adapter spec listing `set-native-status` and the `raw` auth scheme, morning-brief's trifecta table now naming all its local writes, and the CI-mode `summary` example no longer capping it at two or three sentences, since a verify-close run writes one line per checked item.
+- The `triage_repro_count` and `triage_objection_window_hours` option descriptions now name the convention home's work-items.yaml as the repository layer.
+
+## [17.1.7] - 2026-12-08
+
+### Changed
+
+- Discover loop-lane telemetry issues via the `recurring` label and hidden body marker in `morning-brief` and lane skill docs.
+
+## [17.1.6] - 2026-12-07
+
+### Changed
+
+- Synced shared `gh-reads.sh` sentinel cleanup and annotated GitHub actor IDs for enforcing `no-magic-ids` with no behavior change.
+
+## [17.1.5] - 2026-12-07
+
+### Fixed
+
+- Add fenced-code language identifiers (MD040) and replace emphasis-as-heading lines (MD036) across plugin markdown so standards can re-enable MD025, MD036, and MD040.
+
+## [17.1.4] - 2026-12-06
+
+### Changed
+
+- The rendered-view branding option now reads "Page branding (JSON)" in /config, short enough to show in full.
+
+### Fixed
+
+- Synced `session_bridge.py` so `plugin_build()` includes non-test Python subpackage modules in its `sourceHash` when checking for stale server builds.
+
+## [17.1.3] - 2026-12-05
+
+### Fixed
+
+- A rendered-view branding override that raises contrast, such as a light `bg` or `panel` of `#FFFFFF`, is no longer reverted to the shipped value. Each pair's contrast floor is now its WCAG minimum or the shipped pair's own ratio, whichever is lower, so shipped light `muted` (below 4.5:1) no longer blocks a brighter surface.
+
+## [17.1.2] - 2026-12-04
+
+### Fixed
+
+- The README and the `filing_posture` schema description no longer say `/bugs:scan` reads the key from the bugs plugin's layers for one release. It reads `filing_posture` only from `docs/conventions/work-items.yaml`, and uses `manual-only` when that file does not set it.
+
+## [17.1.1] - 2026-12-03
+
+### Fixed
+
+- The GitHub access module (`lib/gh-reads.sh`) no longer caches a 200 reply whose Content-Type is JSON and whose body opens as JSON but does not parse (a reply cut off in transit); before, one such reply was replayed on every "not modified" answer. Filtered (`--jq`, `--template`) and non-JSON replies cache as before. The cache key changed, so existing entries are not read again (one cold cache). Needs `jq`; without it, JSON replies are not cached.
+
+## [17.1.0] - 2026-12-03
+
+### Added
+
+- route the tracker, morning-brief, merge-readiness and lane-PR-guard GitHub reads through the shared seam
+
+  The four bash GitHub wrappers outside source-control now reach gh
+  through lib/gh.sh, so outside CI every call runs lib/gh-reads.sh: the
+  cool-down check, the call log, the ETag cache and the rate-limit stop.
+  A cool-down (exit 75) reads as a rate limit to retry later in each.
+
+  - merge-readiness _mg_api runs gh through a sibling gh.sh in a child
+    bash, because timeout needs a command, not a function. Exit 75 sets
+    MG_RATE_LIMITED (carried back from background reads) and the CLI
+    answers UNCHECKED. The no-timeout watcher now kills the process tree,
+    since the seam puts a layer between the watcher and gh.
+  - merge-guard blocks a merge whose reads hit a cool-down instead of
+    letting it run unchecked: before the seam those reads went to GitHub,
+    so running unchecked here would have loosened the guard.
+  - block-lane-pr-disable-auto lpd::gh runs gh through a sibling gh.sh;
+    it already blocks on a failed author read and now names the rate
+    limit.
+  - The tracker's wit_run_gh and wit_gh_capture reads go through
+    wit_gh_read: a gh shell function already defined (the api-budget
+    wrapper in CI, which gh.sh would bypass, or a test's stub) runs as
+    before; otherwise the seam, or plain gh for an adapter copy that
+    sits outside the plugin. A cool-down exits 8, unavailable. Writes
+    stay literal gh.
+  - morning-brief sources the plugin's lib/gh.sh; gh_read reports a
+    cool-down as an UNREADABLE rate-limit line; presence checks use
+    gh_present, since command -v also finds the gh function.
+
+  New generated copies: gh.sh, gh-reads.sh and resolve-convention-home.sh
+  beside each merge-readiness.sh copy, and work-items/lib/gh.sh.
+
+  Tests: each wrapper has a case proving the call goes through gh-reads
+  outside CI and that a live cool-down reports a rate limit with no gh
+  call. Guardrails and morning-brief tests pin RUNNER_TEMP. Tracker tests
+  answer unwrapped calls and unset RUNNER_TEMP to avoid the CI wrapper,
+  so they set GHX_STATE_DIR to an unwritable path, the documented "no
+  writable state folder runs plain gh" path, now pinned by a
+  gh-reads.test.sh case.
+
+- send every tracker adapter read through the shared seam
+
+  The GitHub adapter's remaining literal gh reads now go through
+  wit_gh_read: the existence probe, the native-status and list-status
+  annotations, the assignee re-read, the blocker close-reason query, the
+  lease run-status read, get-statuses' trust file reads, the artifact
+  list probes and the artifact download. target-repo.sh, a generated
+  copy, runs after wit_gh_seam_on, so its reads take the seam too.
+  Writes stay literal gh.
+
+  Each caller keeps its handling, and the rate-limit message maps to
+  exit 8 where the error is mapped. wit_gh_issue_exists collapses any
+  failure to "no such issue", so a cool-down there now exits 8 instead
+  of reading as a missing issue.
+
+  common.test.sh proves the existence probe goes out with -i, gets a
+  call-log row, and exits 8 under a live cool-down.
+
+## [17.0.0] - 2026-12-03
+
+### Added
+
+- Every agent-side gh call goes through `lib/gh-reads.sh`, with one call log and one cool-down format.
+
+  `lib/gh.sh`, `babysit_gh.py` and `lib/gh-run.mjs` send every gh call through `lib/gh-reads.sh` except in CI (`RUNNER_TEMP` set), and `GHX_BIN` names the CLI binary in every path (a relative path resolves against the directory the script started in). `gh-reads.sh` writes only `gh-calls.v1.log` and only the per-pool cool-down files.
+
+  **Breaking:** `SOURCE_CONTROL_GH`, `GHX_READ_WRAPPER` and the `github-access` key `read_wrapper` are removed; set `GHX_BIN` to run another CLI binary. The ten-column `gh-calls.log` and the single `cooldown[-host][-token key]` file are no longer written or read.
+
+## [16.12.1] - 2026-12-03
+
+### Changed
+
+- The shared gh-reads and publish-gate notes are trimmed to at most two lines each, links kept; no behavior change.
+
+## [16.12.0] - 2026-12-03
+
+### Added
+
+- `/work-items:measure-delivery --pr-cycle-time` (`pr-cycle-time.mjs`): opt-in weekly/monthly median and p90 PR open-to-merged (and ready-to-merge within budget) cycle-time trend routed through `lib/gh-run.mjs` with bounded `CALL_BUDGET`, adaptive date-slice splitting, offline `--snapshot` support, and paired revert PR counter-metrics.
+- `--unattended` and `--json` / `--handoff-json` (`candidate-handoff/v1`) output on `delivery-metrics.sh` and `pr-cycle-time.mjs`, emitting Rung 2 delivery/PR-cycle-time degradation candidates paired with rework/revert counter-metrics and failing open into `gaps[]` on missing prerequisites, missing forge access, or rate limits.
+- `squash_same_timestamp_share` and `lead_time_caveat` metadata in `delivery-metrics.sh` flagging when squash landings collapse author and committer timestamps (`at == ct`).
+
+### Fixed
+
+- `/work-items:work --ci` marks a required check it could not run in the sandbox `"left_to_ci": true` in `not_done` when the PR's CI runs it (the check's output names it `CI only` or left to CI, or the issue names it as a PR or CI check), and does not stop for it, so the lane opens the PR and CI gates the check. A check that ran and failed, or one no CI job runs, still stops the run.
+
+- Replaced O(N^2) revert-target and subject scans in `delivery-metrics.sh` with O(N) indexing and revert-filtered body reads, reducing an 84-day ~10,000-commit run from >25s to under 3s while preserving totals and trend counts.
+- `merge-risk-failures.mjs` now adaptively splits date slices approaching the 1,000-PR search cap instead of truncating 7-day windows, and resolves `pr-pipeline.yaml` through the repository's convention home (`lib/resolve-convention-home.sh`).
+
 ## [16.11.3] - 2026-12-03
 
 ### Changed

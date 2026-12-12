@@ -1,7 +1,7 @@
 {
   "pass": [
     {
-      "answer": "An unexpanded or empty actionlint_enabled means the default true; any value other than true disables the hooks."
+      "answer": "An unexpanded or empty actionlint_enabled means the default true; any value other than true turns the session-start probe off."
     }
   ],
   "fail": [

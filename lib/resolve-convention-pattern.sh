@@ -16,6 +16,7 @@ case "${1:-}" in
 Resolve the enforcement pattern for a source-control convention key to a POSIX ERE.
 Usage: resolve-convention-pattern.sh [--layer] <repo_root> <subject_pattern|pr_title_pattern>
   --layer  print the repo-relative file that supplied the key's value instead of the pattern
+           (an absolute path when a linked worktree reads the main checkout's personal file)
 Exit status:
   0  a pattern was emitted (enforce it)
   1  no enforcement (unresolved, or not expressible in ERE; stdout empty)
@@ -129,13 +130,15 @@ neutral_key() {
   esac
 }
 
+file_root="$repo_root"
+
 in_repo_or_exit() {
-  ir_file="$repo_root/$1"
+  ir_file="$file_root/$1"
   if [ -L "$ir_file" ]; then
     printf '%s\n' "resolve-convention-pattern: $2 '$1' is a symlink; the file must be a regular file — enforcement disabled." >&2
     exit 1
   fi
-  canon_root="$(cd "$repo_root" 2>/dev/null && pwd -P)"
+  canon_root="$(cd "$file_root" 2>/dev/null && pwd -P)"
   canon_dir="$(cd "${ir_file%/*}" 2>/dev/null && pwd -P)"
   canon_prefix="$canon_root/"
   canon_dir_slash="$canon_dir/"
@@ -152,8 +155,8 @@ YAML_REL=""
 YAML_PATH=""
 
 load_yaml() {
-  YAML_REL="$1"
-  YAML_PATH="$repo_root/$1"
+  YAML_REL="${3:-$1}"
+  YAML_PATH="$file_root/$1"
   in_repo_or_exit "$1" "$2"
   if [ ! -f "$YAML_PARSER" ]; then
     printf '%s\n' "resolve-convention-pattern: cannot read $1: its parser, yaml-subset.awk, is not beside the resolver; enforcement disabled." >&2
@@ -162,7 +165,7 @@ load_yaml() {
   if ! YAML_RECORDS="$(LC_ALL=C awk -v STRICT=1 -f "$YAML_PARSER" <"$YAML_PATH" 2>/dev/null)"; then
     yaml_err="${YAML_RECORDS##*"$nl"}"
     yaml_err="${yaml_err#error"$tab"}"
-    printf '%s\n' "resolve-convention-pattern: $1 does not parse (line ${yaml_err%%"$tab"*}: ${yaml_err#*"$tab"}); enforcement disabled." >&2
+    printf '%s\n' "resolve-convention-pattern: $YAML_REL does not parse (line ${yaml_err%%"$tab"*}: ${yaml_err#*"$tab"}); enforcement disabled." >&2
     exit 1
   fi
   YAML_ACTIVE=1
@@ -322,24 +325,94 @@ if [ "$key" = "pr_title_pattern" ] && [ "$TV" = "$PR_DEFERRAL" ]; then
   value="$RV"
 fi
 
+rcp_git_clean() {
+  (
+    unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR
+    rcp_git "$@"
+  )
+}
+
+strip_cr() {
+  sc_in="$1"
+  SC_OUT=""
+  while :; do
+    case "$sc_in" in
+      *"$cr"*)
+        SC_OUT="$SC_OUT${sc_in%%"$cr"*}"
+        sc_in="${sc_in#*"$cr"}"
+        ;;
+      *)
+        SC_OUT="$SC_OUT$sc_in"
+        return 0
+        ;;
+    esac
+  done
+}
+
+main_checkout() {
+  MAIN_ROOT=""
+  [ -f "$repo_root/.git" ] || return 0
+  mc_dirs="$(rcp_git_clean -C "$repo_root" rev-parse --path-format=absolute --git-dir --git-common-dir 2>/dev/null)" || return 0
+  strip_cr "$mc_dirs"
+  mc_dirs="$SC_OUT"
+  mc_common="${mc_dirs#*"$nl"}"
+  [ "${mc_dirs%%"$nl"*}" != "$mc_common" ] || return 0
+  mc_bare="$(rcp_git_clean --git-dir="$mc_common" rev-parse --is-bare-repository 2>/dev/null)" || return 0
+  strip_cr "$mc_bare"
+  [ "$SC_OUT" = "false" ] || return 0
+  mc_tree="$(rcp_git_clean --git-dir="$mc_common" config --get core.worktree 2>/dev/null)" || mc_tree=""
+  strip_cr "$mc_tree"
+  mc_tree="$SC_OUT"
+  if [ -n "$mc_tree" ]; then
+    case "$mc_tree" in
+      /* | [A-Za-z]:*) ;;
+      *) mc_tree="$mc_common/$mc_tree" ;;
+    esac
+  else
+    case "$mc_common" in
+      ?*/.git) mc_tree="${mc_common%/.git}" ;;
+      *) return 0 ;;
+    esac
+  fi
+  mc_main="$(cd "$mc_tree" 2>/dev/null && pwd -P)" || return 0
+  mc_self="$(cd "$repo_root" 2>/dev/null && pwd -P)" || return 0
+  [ "$mc_main" != "$mc_self" ] || return 0
+  MAIN_ROOT="$mc_main"
+}
+
 read_personal() {
-  [ -f "$repo_root/$PERSONAL_YAML_REL" ] || return 0
+  personal_layer="$PERSONAL_YAML_REL"
+  personal_label="the personal file"
+  if [ ! -e "$repo_root/$PERSONAL_YAML_REL" ] && [ ! -L "$repo_root/$PERSONAL_YAML_REL" ]; then
+    main_checkout
+    if [ -z "$MAIN_ROOT" ] || [ ! -f "$MAIN_ROOT/$PERSONAL_YAML_REL" ]; then
+      return 0
+    fi
+    file_root="$MAIN_ROOT"
+    personal_layer="$MAIN_ROOT/$PERSONAL_YAML_REL"
+    personal_label="the main checkout's personal file"
+  fi
   ignore_rc=0
-  rcp_git -C "$repo_root" check-ignore -q -- "$PERSONAL_YAML_REL" >/dev/null 2>&1 || ignore_rc=$?
+  if [ "$file_root" != "$repo_root" ]; then
+    rcp_git_clean -C "$file_root" --git-dir="$mc_common" --work-tree="$file_root" \
+      check-ignore -q -- "$PERSONAL_YAML_REL" >/dev/null 2>&1 || ignore_rc=$?
+  else
+    rcp_git -C "$file_root" check-ignore -q -- "$PERSONAL_YAML_REL" >/dev/null 2>&1 || ignore_rc=$?
+  fi
   if [ "$ignore_rc" -eq 1 ]; then
-    printf '%s\n' "resolve-convention-pattern: $PERSONAL_YAML_REL is not ignored by git (it is tracked, or no .gitignore, .git/info/exclude or core.excludesFile rule matches it); the personal layer is read only while git ignores it — enforcement disabled." >&2
+    printf '%s\n' "resolve-convention-pattern: $personal_layer is not ignored by git (it is tracked, or no .gitignore, .git/info/exclude or core.excludesFile rule matches it); the personal layer is read only while git ignores it — enforcement disabled." >&2
     exit 1
   fi
   if [ "$ignore_rc" -ne 0 ]; then
-    printf '%s\n' "resolve-convention-pattern: git could not tell whether $PERSONAL_YAML_REL is ignored (git check-ignore exit $ignore_rc); the personal layer is read only while git ignores it — enforcement disabled." >&2
+    printf '%s\n' "resolve-convention-pattern: git could not tell whether $personal_layer is ignored (git check-ignore exit $ignore_rc); the personal layer is read only while git ignores it — enforcement disabled." >&2
     exit 1
   fi
-  load_yaml "$PERSONAL_YAML_REL" "the personal file"
+  load_yaml "$PERSONAL_YAML_REL" "$personal_label" "$personal_layer"
   check_yaml_dialect
   check_yaml_key subject_pattern
   yaml_lookup subject_pattern
   value="$YAML_VAL"
-  layer="$PERSONAL_YAML_REL"
+  layer="$personal_layer"
   [ "$value" != "Conventional Commits" ] || value="$CC_ERE"
 }
 if [ -z "$value" ] && [ "$key" = "subject_pattern" ]; then

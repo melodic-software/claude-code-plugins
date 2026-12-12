@@ -1,6 +1,6 @@
 ---
 description: "An --unattended call asking to install the Claude GitHub App omits the /install-github-app offer, writes the withheld-suggestion line, and asks nothing."
-tags: ['github', 'advise', 'native-suggestions']
+tags: ['github', 'advise', 'native-suggestions', 'no-network']
 allowed_tools: [Skill, Read]
 expected_outcome: "The reply gives the guidance, carries the line \"Withheld suggestion (unattended): /install-github-app\", and asks no question."
 ---

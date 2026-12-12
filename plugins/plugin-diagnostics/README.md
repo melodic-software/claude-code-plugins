@@ -80,7 +80,7 @@ processes), so the count is what decides whether the set fits and a duration
 measured anywhere else does not transfer. On a turn with **no** hook failure
 recorded, the common case, the hook costs **9 process creations and 4 program
 execs**: one `wc` for the tail-cap decision, one `grep` pre-filter that opens
-the transcript directly, and two `jq` passes inside the synced `hook-utils.sh`.
+the transcript directly, and two `jq` passes inside the synced `hook-stdin.sh` / `hook-json.sh`.
 The creations above that are subshell forks inside the same shared library. It
 was 18 creations and 6 execs before #3512. Counts are measured with `strace -ff
 -e trace=clone,clone3,fork,vfork,execve`, not `bash -x`: a command substitution

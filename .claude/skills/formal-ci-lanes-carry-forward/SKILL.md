@@ -45,9 +45,6 @@ tries every order of a small model, and these races sit between a run listing, a
 status write that no test sequences. `formal-claim-protocol` records the same tool for a like
 question.
 
-An agent generated this skill by following the `specify` skill's files in this repository, not
-through an installed-plugin invocation of `/formal-verification:specify`.
-
 ## Bounds and assumptions
 
 - One head SHA; two full runs, `run1` and `run2`; `run1` may be re-run once (`MaxAttempts = 2`,
@@ -96,8 +93,6 @@ through an installed-plugin invocation of `/formal-verification:specify`.
 - Two contract-only runs on one SHA, the full run's wait for in-flight siblings before it re-runs
   them (`rerun-wait-seconds`), the jobs-shape reads of a run whose jobs are not listed yet, alias
   jobs, rate limits, and `carry-forward-wait-seconds` above `0`.
-- `.github/scripts/pr-unblock/fix-ci-dispatch.mjs`, which reads `ci-lanes` to decide whether to
-  dispatch a fix and gates no merge.
 - Which of two `CI Status` check runs on one SHA GitHub's required check reads; the model checks
   the contract-only run's own verdict.
 - A re-run of `run2`, and `MarkMayFail` with a hold: with both runs re-runnable and the marker
@@ -116,8 +111,8 @@ One command per cfg; `Yield.cfg` takes about three minutes, `YieldNoHold.cfg` un
 `YieldNoHold.cfg` is the setting on every pull request's label flip: `yield-to-full-run: 'true'`,
 which `REPORT` fixes (`Yield`), and the `yield-wait-seconds` default of `0`, which `WF` leaves
 unset, with the marker allowed to fail. `Yield.cfg` adds a `yield-wait-seconds` above `0`
-(`Hold`), the composite's hold that `WF` no longer passes; it stays checked so a caller that
-sets it again is covered. `--rerun-states` must
+(`Hold`), the composite's hold, which `WF` does not pass; it stays checked so a caller that
+sets it is covered. `--rerun-states` must
 cover the whole space (4,788,560 and 880,975 states): after a rule breaks, the command rechecks the others
 under that bound, and a smaller bound leaves them not checked.
 

@@ -654,7 +654,6 @@ test("the built-in defaults are the values rate-limits.json ships", () => {
 test("one limit stops every helper in the process, and the process exits red unless the step holds", () => {
   const script = `
     import { createGitHub } from "./.github/scripts/lib/github-client.mjs";
-    import { budgetedFetch } from "./.github/scripts/pr-unblock/request-budget.mjs";
     let sent = 0;
     const fetchImpl = async () => {
       sent += 1;
@@ -665,8 +664,8 @@ test("one limit stops every helper in the process, and the process exits red unl
     };
     const github = createGitHub({ token: "t", fetchImpl });
     await github("GET", "/repos/o/r").catch(() => {});
-    const budget = budgetedFetch({ fetch: fetchImpl, log: () => {} });
-    const refused = await budget.fetch("https://api.github.com/repos/o/r/pulls").then(() => "sent", (error) => error.name);
+    const second = createGitHub({ token: "t", fetchImpl });
+    const refused = await second("GET", "/repos/o/r/pulls").then(() => "sent", (error) => error.name);
     console.log("sent=" + sent + " refused=" + refused);
     process.exitCode = 0;
   `;
@@ -965,50 +964,16 @@ test("ci-status's read deadline is WAIT_BUDGET_SECONDS', and its composite keeps
 test("the merge group's waits share WAIT_BUDGET_SECONDS.mergeGroup, and each job's timeout holds it", () => {
   const text = workflow("pr-require-checks.yml");
   const plugins = jobOf(text, "check-plugins");
+  const resolveQueuedPr = readFileSync(new URL("../../scripts/pr-require-checks/resolve-queued-pr.sh", import.meta.url), "utf8");
   assert.deepEqual(setting(plugins, "QUEUED_PR_WAIT_SECONDS"), [WAIT_BUDGET_SECONDS.mergeGroup]);
-  assert.match(plugins, /retry_call --read "\$QUEUED_PR_WAIT_SECONDS" read_pr /, "the read takes the wait");
-  assert.match(plugins, /echo "waited=\$retry_call_waited"/, "the step outputs what it slept");
+  assert.match(plugins, /bash \.github\/scripts\/pr-require-checks\/resolve-queued-pr\.sh/, "check-plugins invokes resolve-queued-pr.sh");
+  assert.match(resolveQueuedPr, /retry_call --read "\$QUEUED_PR_WAIT_SECONDS" read_pr/, "the read takes the wait");
+  assert.match(resolveQueuedPr, /echo "waited=\$\{?retry_call_waited(?::-0)?\}?"/, "the step outputs what it slept");
   assert.match(plugins, /\n {4}outputs:\n(?: {6}.+\n)*? {6}queued-pr-waited: \$\{\{ steps\.queued_pr\.outputs\.waited \}\}\n/, "the job passes it on");
   assert.equal(setting(plugins, "timeout-minutes")[0] * 60, 9 * 60 + WAIT_BUDGET_SECONDS.mergeGroup, "the timeout is the 3-minute budget's 9 and the wait");
 
   const status = jobOf(text, "ci-status");
-  assert.deepEqual(setting(status, "MERGE_GROUP_WAIT_SECONDS"), [WAIT_BUDGET_SECONDS.mergeGroup]);
-  assert.ok(status.includes("          QUEUED_PR_WAITED: ${{ needs.check-plugins.outputs.queued-pr-waited }}\n"), "the reader's step reads check-plugins' wait");
-  const waits = [...status.matchAll(/\$\(BABYSIT_READ_FLOOR_WAIT_SECONDS=(\S+) BABYSIT_READ_FLOOR_STOP=1 python3 "\$VERIFY_EVIDENCE_SCRIPT" evidence /g)].map((match) => match[1]);
-  assert.deepEqual(waits, ["$floor_wait"], "the lanes App's reader, the one whose verify:unreadable holds, waits what is left");
-  assert.equal(status.match(/BABYSIT_READ_FLOOR_WAIT_SECONDS=/g).length, 1, "no other reader waits");
   const [minutes] = setting(status, "timeout-minutes");
   const [jobSeconds] = setting(status, "GH_READ_JOB_SECONDS");
-  assert.equal(minutes * 60, jobSeconds + WAIT_BUDGET_SECONDS.mergeGroup, "the timeout is gh_read's job seconds and the wait");
-});
-
-test("rerun-ci-status's poll limit is WAIT_BUDGET_SECONDS.rerunCiStatus", () => {
-  assert.deepEqual(setting(jobOf(workflow("pr-dispatch-feedback.yml"), "rerun-ci-status"), "POLL_LIMIT_SECONDS"), [WAIT_BUDGET_SECONDS.rerunCiStatus]);
-});
-
-test("rerun-ci-status's rate-limit waits are WAIT_BUDGET_SECONDS.rerunCiStatusRate, and its timeout holds them", () => {
-  const job = jobOf(workflow("pr-dispatch-feedback.yml"), "rerun-ci-status");
-  assert.deepEqual(setting(job, "RATE_WAIT_SECONDS"), [WAIT_BUDGET_SECONDS.rerunCiStatusRate]);
-  const [minutes] = setting(job, "timeout-minutes");
-  assert.ok(minutes * 60 >= WAIT_BUDGET_SECONDS.rerunCiStatusRate + 120, "the timeout holds the waits and two minutes for the rest");
-});
-
-test("work-resolve-issue's waits after the model ran, and the leak scan's cap, are WAIT_BUDGET_SECONDS.workResolveIssue", () => {
-  const most = WAIT_BUDGET_SECONDS.workResolveIssue;
-  const lane = workflow("work-resolve-issue.yml");
-  for (const id of ["resolve-issue", "resolve-issue-subscription", "resolve-issue-fallback", "report-skip", "apply-issue-patch", "report-outcome"]) {
-    assert.deepEqual(setting(jobOf(lane, id), "rate-limit-wait-seconds"), [most], id);
-  }
-  for (const id of ["report-statuses", "run-checks"]) {
-    const job = jobOf(lane, id);
-    assert.deepEqual(setting(job, "API_BUDGET_WAIT_SECONDS"), [most], id);
-    assert.ok(setting(job, "timeout-minutes")[0] * 60 >= 600 + most, `${id}'s timeout holds ten minutes of work and the wait`);
-  }
-  assert.ok(setting(lane, "rate-limit-wait-seconds").every((seconds) => seconds === most), "no other wait in the lane");
-  const read = workflow("pr-run-activity-read.yml");
-  assert.deepEqual([...read.matchAll(/Number\(WAIT_SECONDS\) : 0, ([0-9]+)\) \* 1000/g)].map((match) => Number(match[1])), [most], "the leak scan caps its wait at it");
-  for (const [, grown, base] of read.matchAll(/timeout-minutes: \$\{\{ inputs\.rate-limit-wait-seconds > 0 && ([0-9]+) \|\| ([0-9]+) \}\}/g)) {
-    assert.ok((Number(grown) - Number(base)) * 60 >= most, "the scan job's raised timeouts hold the wait");
-  }
-  assert.equal([...read.matchAll(/inputs\.rate-limit-wait-seconds > 0 &&/g)].length, 2, "the scan job and its leak-scan step");
+  assert.equal(minutes * 60, jobSeconds, "the timeout matches gh_read's job seconds");
 });

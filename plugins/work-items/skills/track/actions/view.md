@@ -5,7 +5,7 @@ container's acceptance criteria, a wayfind map) without naming a tracker's comma
 
 ## Usage
 
-```
+```text
 /work-items:track view <id> [--repo <owner>/<repo>] [--comments] [--history]
 ```
 

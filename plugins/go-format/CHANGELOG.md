@@ -3,6 +3,60 @@
 All notable changes to the `go-format` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [4.0.2] - 2026-12-12
+
+### Changed
+
+- Shared `exec-bash.mjs` synced where this plugin carries it (it gains the `--skip-unless-eol-work` flag for eol-normalizer's row); no other change to this plugin.
+
+## [4.0.1] - 2026-12-09
+
+### Fixed
+
+- A git-hook check that cannot create its temp directory now says the check did not run and how to fix `TMPDIR`, instead of passing silently.
+
+## [4.0.0] - 2026-12-06
+
+### Removed
+
+- **Breaking:** Removed the `go_format_end_of_turn` option and the `Stop` hook row (`hooks/go-format.sh --end-of-turn` and `hooks/end-of-turn-seen.sh`). Formatting continues via the `PostToolUse` hook on `.go` edits and the git `pre-commit` entry.
+
+## [3.1.0] - 2026-12-05
+
+### Changed
+
+- The session formatter runs from two `PostToolUse` handlers on `Write|Edit`, gated by `if` fields `Edit(//**/*.go)` and `Write(//**/*.go)`, in place of the `PostToolBatch` row. A `Read`, `Grep`, `Glob` or `Bash` call, or an edit of any other file type, now starts no process; a `.go` edit starts one and is formatted right after it. `go_format_enabled`, the opt-in end-of-turn check and what a rewrite produces are unchanged. A legacy `MultiEdit` call is no longer formatted in session, and parallel edits to one file in a single batch can see a rewrite between them.
+
+## [3.0.11] - 2026-12-04
+
+### Fixed
+
+- The setup skill's plugin-philosophy link now points at the document's "Install subactions and refusal" section on GitHub, so it resolves in an installed copy.
+
+## [3.0.10] - 2026-12-04
+
+### Changed
+
+- Replace the monolithic `hooks/hook-utils.sh` copy with the focused `hook-json.sh`, `hook-path.sh`, `hook-git.sh`, and `hook-file-path.sh` shared modules in `hooks/go-format.sh` (#20855). No runtime behavior change.
+
+## [3.0.9] - 2026-12-03
+
+### Fixed
+
+- The end-of-turn Stop row now sets `async: true` beside `asyncRewake`, so it runs in the background: on Claude Code 2.1.335 `asyncRewake` alone left the turn waiting for the hook. The exit-2 wake on a finding is unchanged ([#20916](https://github.com/melodic-software/claude-code-plugins/issues/20916)).
+
+## [3.0.8] - 2026-12-03
+
+### Changed
+
+- The end-of-turn Stop row runs in the background (`asyncRewake`), so a turn end no longer waits for it. With `go_format_end_of_turn` on, a file `goimports` cannot parse still exits 2 and wakes Claude with the parse error, once per distinct set of findings in a session: a repeat of the findings it last reported exits 0, so an error Claude cannot fix does not wake it at every turn end. A clean check clears the record, so a finding that comes back wakes Claude again, and a run that skipped a missing tool leaves it. Runs are not serialized, so a late, older clean run can clear a newer record; that costs at most one repeat wake for the same findings. Likewise, a slow older run can wake Claude once about findings a newer run already saw fixed, or overwrite a newer run's record of other findings so those wake Claude a second time; after such a stale wake, a check that exits early because a stop hook is already active leaves the record, so the next return of those exact findings stays quiet until a clean check. The record is a hash per session under the plugin data directory, or the repository's git directory when that is unset; a wake lost at a `-p` teardown or session exit still counts as reported, so resuming that session does not repeat it until the findings change. A headless `claude -p` run ends before the background check reports; the git pre-commit entry still checks at commit ([#20550](https://github.com/melodic-software/claude-code-plugins/issues/20550)).
+
+## [3.0.7] - 2026-12-03
+
+### Changed
+
+- The shared hook library's git command-word resolver now treats `git.exe`, `git.cmd`, a variable bound to git and any unbound expansion at the command position as git. This plugin's hooks do not call it, so their behavior is unchanged.
+
 ## [3.0.6] - 2026-12-03
 
 ### Changed

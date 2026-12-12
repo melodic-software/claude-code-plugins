@@ -11,7 +11,7 @@ export { budgetStops, deferGate, projectionGate, startGateShare } from "./budget
 const READ_TIMEOUT_MS = 10_000;
 
 export function checkKillSwitch(value, repoValue) {
-  return value === "false" && repoValue === "false"
+  return value === "true" && repoValue === "true"
     ? { proceed: "true", reason: "ok", cause: "ok" }
     : { proceed: "false", reason: "kill-switch", cause: "switch" };
 }

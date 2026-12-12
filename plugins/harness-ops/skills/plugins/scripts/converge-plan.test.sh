@@ -110,11 +110,11 @@ assert_eq "worktree: only uninstall is offered" "uninstall" "$(field epsilon@mk 
 assert_eq "worktree: command" \
   "(cd '$P_WT' && dirty=\$(git status --porcelain -- .claude/settings.json) && claude plugin uninstall epsilon@mk -s project --keep-data && { [ -n \"\$dirty\" ] || git restore --source=HEAD -- .claude/settings.json 2>/dev/null || true; })" "$(field epsilon@mk .command)"
 run_uninstall_in() {
-  local repo="$1" bin="$TEST_TMPDIR/uninstall-bin"
+  local repo="$1" cmd="${2:-$(field epsilon@mk .command)}" from="${3:-$P_WT}" bin="$TEST_TMPDIR/uninstall-bin"
   mkdir -p "$bin"
   printf '#!/usr/bin/env bash\nprintf %s >.claude/settings.json\n' "'{\"enabledPlugins\":{}}'" >"$bin/claude"
   chmod +x "$bin/claude"
-  PATH="$bin:$PATH" bash -c "$(field epsilon@mk .command | sed "s#$P_WT#$repo#")"
+  PATH="$bin:$PATH" bash -c "${cmd//"$from"/"$repo"}"
 }
 for state in clean dirty; do
   repo="$TEST_TMPDIR/settings-$state"
@@ -135,9 +135,12 @@ assert_eq "blocked-catalog: no command" "null" "$(field zeta@mk .command)"
 assert_eq "worktree behind a project pin: strategy none" "none" "$(field theta@mk .strategy)"
 assert_eq "worktree behind a project pin: no command" "null" "$(field theta@mk .command)"
 assert_eq "unreadable settings check counts as committed -> update" "update" "$(field iota@mk .strategy)"
-assert_eq "committed-enable update row offers uninstall as the alternative" \
-  "uninstall|(cd '$P_COMMIT' && claude plugin uninstall beta@mk -s project --keep-data)|removes a committed enabledPlugins entry" \
+RESTORED_WARNING="removes a committed enabledPlugins entry only when .claude/settings.json has uncommitted edits"
+assert_eq "committed-enable update row offers uninstall, with the settings restore, as the alternative" \
+  "uninstall|(cd '$P_COMMIT' && dirty=\$(git status --porcelain -- .claude/settings.json) && claude plugin uninstall beta@mk -s project --keep-data && { [ -n \"\$dirty\" ] || git restore --source=HEAD -- .claude/settings.json 2>/dev/null || true; })|$RESTORED_WARNING" \
   "$(field beta@mk '.alternative | "\(.strategy)|\(.command)|\(.warning)"')"
+assert_eq "an unreadable settings check adds no settings restore to the uninstall alternative" \
+  "(cd '$P_NOGIT' && claude plugin uninstall iota@mk -s project --keep-data)" "$(field iota@mk .alternative.command)"
 assert_eq "uninstall row offers update as the alternative, with no warning" \
   "update|(cd '$P_OK' && claude plugin update alpha@mk -s project)|null" \
   "$(field alpha@mk '.alternative | "\(.strategy)|\(.command)|\(.warning)"')"
@@ -201,6 +204,39 @@ assert_eq "an explicit committed true in the report defaults to update" "update"
 assert_eq "no entry in the report keeps the uninstall default" "uninstall" "$(entry_plan '"absent"')"
 assert_eq "an unreadable settings file counts as a committed enable" "update" "$(entry_plan '"unreadable"')"
 assert_eq "a report without the field counts as a committed enable" "update" "$(entry_plan '"missing"')"
+
+SIB_MAIN="$TEST_TMPDIR/sibling-main"
+SIB_WT="$TEST_TMPDIR/sibling-wt"
+tracked_repo "$SIB_MAIN" '{"xi@mk":true}'
+git -C "$SIB_MAIN" worktree add -q "$SIB_WT" -b sibling
+jq -n --arg main "$SIB_MAIN" --arg wt "$SIB_WT" '
+  def rec($p; $v; $wt; $c): {scope: "project", version: $v, projectPath: $p, projectPathPresent: true,
+    projectPathIsHome: false, linkedWorktree: $wt, label: null, projectEnabledEntry: "true", class: $c};
+  {marketplace: {name: "mk"}, catalog_versions: {"xi@mk": "1.2.0", "omicron@mk": "1.2.0"}, installed: [],
+   divergences: [
+     {id: "xi@mk", versionsMatch: false, highest: "1.2.0", userHolds: true, scopes: [
+       {scope: "user", version: "1.2.0", projectPath: null, projectPathPresent: null,
+        projectPathIsHome: null, linkedWorktree: null, label: null, projectEnabledEntry: null, class: "actionable"},
+       rec($wt; "1.2.0"; true; "worktree"), rec($main; "1.0.0"; false; "actionable")]},
+     {id: "omicron@mk", versionsMatch: false, highest: "1.2.0", userHolds: false, scopes: [
+       rec($wt; "1.2.0"; true; "worktree"), rec($main; "1.0.0"; false; "actionable")]}]}' >"$TEST_TMPDIR/sibling-report.json"
+SIB_PLAN="$("$SCRIPT" --from "$TEST_TMPDIR/sibling-report.json")"
+sib_row() { jq -r --arg id "$1" ".groups[].rows[] | select(.id == \$id) | $2" <<<"$SIB_PLAN"; }
+assert_eq "sibling worktree record + committed enable: uninstall with the settings restore is the default" \
+  "uninstall true actionable" "$(sib_row xi@mk '"\(.strategy) \(.default) \(.class)"')"
+assert_eq "sibling worktree record + committed enable: the command restores a clean tracked settings file" \
+  "(cd '$SIB_MAIN' && dirty=\$(git status --porcelain -- .claude/settings.json) && claude plugin uninstall xi@mk -s project --keep-data && { [ -n \"\$dirty\" ] || git restore --source=HEAD -- .claude/settings.json 2>/dev/null || true; })" \
+  "$(sib_row xi@mk .command)"
+assert_eq "sibling worktree record + committed enable: the warning names the dirty-file case" \
+  "$RESTORED_WARNING" "$(sib_row xi@mk .warning)"
+assert_eq "sibling worktree record + committed enable: update stays the warned alternative" \
+  "update|(cd '$SIB_MAIN' && claude plugin update xi@mk -s project)|a linked worktree holds a record of this id, and update can land on it instead" \
+  "$(sib_row xi@mk '.alternative | "\(.strategy)|\(.command)|\(.warning)"')"
+run_uninstall_in "$SIB_MAIN" "$(sib_row xi@mk .command)" "$SIB_MAIN"
+assert_eq "sibling worktree record + committed enable: running the command keeps the committed entry" \
+  '{"enabledPlugins":{"xi@mk":true}}' "$(cat "$SIB_MAIN/.claude/settings.json")"
+assert_eq "sibling worktree record, project scope holds highest: update stays the default" \
+  "update true" "$(sib_row omicron@mk '"\(.strategy) \(.default)"')"
 
 FLEET="$TEST_TMPDIR/fleet"
 F_REPO="$FLEET/repo"

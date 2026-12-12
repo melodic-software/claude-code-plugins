@@ -28,9 +28,10 @@ Read the rendered `${user_config.skills_root}` value. Never inspect or edit sett
 `pluginConfigs` directly. Resolve the candidate root, verify it, and report PASS/FAIL/INFO with one
 remediation per FAIL. Do not modify anything.
 
-1. **Resolve the root** in order: configured `skills_root`; else `${CLAUDE_PROJECT_DIR}/.claude/skills`;
-   else repository directories containing child `SKILL.md` files. Report which rung resolved (INFO when
-   the zero-config default `.claude/skills` applies).
+1. **Resolve the root** in the order `check-skill.sh` uses: configured `skills_root`; else
+   `${CLAUDE_PROJECT_DIR}/.claude/skills`; else `<git toplevel>/.claude/skills`; with none, FAIL
+   naming the missing root. Report which rung resolved (INFO when the zero-config default
+   `.claude/skills` applies).
 2. **Verify** the resolved root exists and enumerates skills (child `SKILL.md` files). PASS with the
    directory and skill count; FAIL when it is absent or empty, with the resolution result in the
    remediation line. Never claim success for a missing directory.

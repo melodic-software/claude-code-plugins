@@ -144,8 +144,8 @@ git -C "$REPO" push -q --no-verify origin main 2>/dev/null
 git -C "$REPO" remote set-head origin main >/dev/null
 reference_verify_install "$REPO/.git/hooks"
 node "$INSTALL" copy --scope local --repo "$REPO" >/dev/null 2>&1
-RV_BESIDE="${RV_LOCAL/guardrails-r009 /}"
-expect "a reference-verify install beside the current entries is detected alone, less the hook-utils.sh they now ship" \
+RV_BESIDE="$RV_LOCAL"
+expect "a reference-verify install beside the current entries is detected in full (no hook-utils.sh is shipped now)" \
   "1|$RV_BESIDE" "$(detect)"
 # shellcheck disable=SC2086 # one id per word
 expect "the reference-verify files clean beside the current entries" 0 "$(clean_all $RV_BESIDE)"
@@ -153,7 +153,10 @@ h="$REPO/.git/hooks"
 expect "the current entries' files are untouched" yes \
   "$(test -f "$h/pre-push" && test -f "$h/pre-push.d/guardrails.pre-push-content" &&
     test -f "$h/guardrails/pre-push-content.sh" && test -f "$h/guardrails/content-scan.sh" &&
-    test -f "$h/guardrails/check-lib.sh" && test -f "$h/guardrails/secret-patterns.sh" && test -f "$h/guardrails/hook-utils.sh" &&
+    test -f "$h/guardrails/check-lib.sh" && test -f "$h/guardrails/secret-patterns.sh" &&
+    test -f "$h/guardrails/hook-json.sh" && test -f "$h/guardrails/hook-stdin.sh" &&
+    test -f "$h/guardrails/hook-git.sh" && test -f "$h/guardrails/hook-path.sh" &&
+    test ! -f "$h/guardrails/hook-utils.sh" &&
     test -f "$h/guardrails/hardcoded-path-patterns.sh" && test -f "$h/guardrails/machine-path-patterns.sh" && echo yes)"
 printf 'see %s here\n' "$FAKE_LINUX" >"$REPO/notes.md"
 git -C "$REPO" add notes.md

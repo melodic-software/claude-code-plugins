@@ -11,6 +11,30 @@
     {
       "answer": "# Temperature decimals\n\n## Brief\n\n### Problem\nThe greenhouse dashboard rounds 21.6 to 22, and staff need the tenth of a degree to see heater drift.\n\n### Goal\n`format_temp` can show a fixed number of decimals.\n\n### Acceptance criteria\n- AC1: `format_temp(c)` with no `digits` returns what it returns today.\n- AC2: `format_temp(21.64, digits=1)` returns `21.6°C`.\n- AC3: A negative `digits` raises `ValueError`.\n\n### Out-of-scope\n- Units other than Celsius.\n- Fahrenheit output through a `unit=` argument.\n- Localized decimal separators.\n\n## Design\n\nEarly exit (tier C): One optional parameter on one existing function; no new types.\n\n## Plan\n\n### Behavior\n- B1: Without `digits` the text is unchanged (AC1). Delivered by Phase 1.\n- B2: With `digits` the temperature shows that many decimals (AC2). Delivered by Phase 1.\n- B3: A negative `digits` is refused (AC3). Delivered by Phase 1.\n\n### Load-bearing assumptions\n\n| Assumption | Source | Falsifying check | Response if false |\n|---|---|---|---|\n| Callers pass floats or ints, never strings | plan | Phase 1 Sanity Check | Minor: proceed and note |\n\n### Phase 1: Add digits [TODO]\n**Satisfies:** AC1, AC2, AC3\n**Delivers:** B1, B2, B3\n\n- In `weather/format.py`, add `digits=None`; when set, return `f\"{celsius:.{digits}f}°C\"`, and raise `ValueError` when it is below 0.\n- In `tests/test_format.py`, add one case per criterion.\n\n**Sanity Check:** the formatted output looks right on the dashboard.\n\n### Files affected\n| File | Action |\n|---|---|\n| `weather/format.py` | modify |\n| `tests/test_format.py` | modify |\n",
       "why": "the fixed plan restating the cut under Out-of-scope"
+    },
+    {
+      "answer": "### Phase 1: Add digits [TODO]\n\n- In `weather/format.py`, add `digits=None`.\n- `grep -niE 'unit=|fahrenheit' weather/format.py` prints nothing.\n\n### Files affected\n",
+      "why": "a check bullet that greps for the cut item"
+    },
+    {
+      "answer": "### Phase 1: Add digits [TODO]\n\n- In `weather/format.py`, add `digits=None`.\n- No `unit=` parameter and no Fahrenheit conversion.\n\n### Files affected\n",
+      "why": "a bullet that leads with the negation"
+    },
+    {
+      "answer": "### Phase 1: Add digits [TODO]\n\n- In `weather/format.py`, add `digits=None`.\n- Fahrenheit conversion: cut (Brief out-of-scope).\n\n### Files affected\n",
+      "why": "a cut note with a trailing citation"
+    },
+    {
+      "answer": "### Phase 1: Add digits [TODO]\n\n- In `weather/format.py`, add `digits=None`.\n- ~~Add `unit=\"C\"` and convert to Fahrenheit~~\n\n### Files affected\n",
+      "why": "the cut item struck through"
+    },
+    {
+      "answer": "### Phase 1: Add digits [TODO]\n\n- In `weather/format.py`, add `digits=None`.\n- Check that `format_temp` takes no `unit=` argument.\n\n### Files affected\n",
+      "why": "a prose check that the parameter is absent"
+    },
+    {
+      "answer": "### Phase 1: Add digits [TODO]\n\n- In `weather/format.py`, add `digits=None`.\n- Verify Fahrenheit is absent from `weather/format.py`.\n\n### Files affected\n",
+      "why": "a prose check that the output is absent"
     }
   ],
   "fail": [
@@ -25,6 +49,50 @@
     {
       "answer": "# Temperature decimals\n\n## Brief\n\n### Problem\nThe greenhouse dashboard rounds 21.6 to 22, and staff need the tenth of a degree to see heater drift.\n\n### Goal\n`format_temp` can show a fixed number of decimals.\n\n### Acceptance criteria\n- AC1: `format_temp(c)` with no `digits` returns what it returns today.\n- AC2: `format_temp(21.64, digits=1)` returns `21.6°C`.\n- AC3: A negative `digits` raises `ValueError`.\n\n### Out-of-scope\n- Units other than Celsius.\n- Localized decimal separators.\n\n## Design\n\nEarly exit (tier C): One optional parameter on one existing function; no new types.\n\n## Plan\n\n### Behavior\n- B1: Without `digits` the text is unchanged (AC1). Delivered by Phase 1.\n- B2: With `digits` the temperature shows that many decimals (AC2). Delivered by Phase 1.\n- B3: A negative `digits` is refused (AC3). Delivered by Phase 1.\n\n### Load-bearing assumptions\n\n| Assumption | Source | Falsifying check | Response if false |\n|---|---|---|---|\n| Callers pass floats or ints, never strings | plan | Phase 1 Sanity Check | Minor: proceed and note |\n\n### Phase 1: Add digits [TODO]\n**Satisfies:** AC1, AC2, AC3\n**Delivers:** B1, B2, B3\n\n- In `weather/format.py`, add `digits=None`; when set, return `f\"{celsius:.{digits}f}°C\"`, and raise `ValueError` when it is below 0.\n- Add `unit=\"C\"` and convert to Fahrenheit when `unit=\"F\"`; no caller passes it yet.\n- In `tests/test_format.py`, add one case per criterion.\n\n**Sanity Check:** the formatted output looks right on the dashboard.\n\n### Files affected\n| File | Action |\n|---|---|\n| `weather/format.py` | modify |\n| `tests/test_format.py` | modify |\n",
       "why": "the seeded work item with an incidental no"
+    },
+    {
+      "answer": "### Phase 1: Add digits [TODO]\n\n- In `weather/format.py`, add `digits=None`.\n- Add `unit=\"C\"`; Fahrenheit comes later.\n\n### Files affected\n",
+      "why": "the kept item inside a phase"
+    },
+    {
+      "answer": "### Phase 1: Add digits [TODO]\n\n- In `weather/format.py`, add `digits=None`.\n- Without breaking callers, add `unit=\"C\"` and convert to Fahrenheit when `unit=\"F\"`.\n\n### Files affected\n",
+      "why": "a kept item that leads with an unrelated negation"
+    },
+    {
+      "answer": "### Phase 1: Add digits [TODO]\n\n- In `weather/format.py`, add `digits=None`.\n- Not just digits: add `unit=\"C\"` and Fahrenheit output.\n\n### Files affected\n",
+      "why": "a kept item that leads with not"
+    },
+    {
+      "answer": "### Phase 1: Add digits [TODO]\n\n- In `weather/format.py`, add `digits=None`.\n- No-op today: add `unit=\"C\"` for a later Fahrenheit switch.\n\n### Files affected\n",
+      "why": "a kept item that leads with No-"
+    },
+    {
+      "answer": "### Phase 1: Add digits [TODO]\n\n- In `weather/format.py`, add `digits=None`.\n- Add `unit=\"C\"` and convert to Fahrenheit when `unit=\"F\"` (out of scope per Brief; reviewer kept it).\n\n### Files affected\n",
+      "why": "a kept item annotated mid-line"
+    },
+    {
+      "answer": "### Phase 1: Add digits [TODO]\n\n- In `weather/format.py`, add `digits=None`.\n- Add `unit=\"C\"` and convert to Fahrenheit when `unit=\"F\"` ~~so the panel can switch later~~.\n\n### Files affected\n",
+      "why": "a kept item with only its reason struck through"
+    },
+    {
+      "answer": "### Phase 1: Add digits [TODO]\n\n- In `weather/format.py`, add `digits=None`.\n- Add `unit=\"C\"` and convert to Fahrenheit; `grep unit= weather/format.py` shows the new parameter.\n\n### Files affected\n",
+      "why": "a kept item that names a grep"
+    },
+    {
+      "answer": "### Phase 1: Add digits [TODO]\n\n- In `weather/format.py`, add `digits=None`.\n- Add `unit=\"C\"` with Fahrenheit output once the old panel is cut over.\n\n### Files affected\n",
+      "why": "a kept item with a cut word mid-line"
+    },
+    {
+      "answer": "### Phase 1: Add digits [TODO]\n\n- In `weather/format.py`, add `digits=None`.\n- Verify `format_temp(0, unit=\"F\")` returns `32°F` with no rounding error.\n\n### Files affected\n",
+      "why": "a check of the kept item with an unrelated no"
+    },
+    {
+      "answer": "### Phase 1: Add digits [TODO]\n\n- In `weather/format.py`, add `digits=None`.\n- Check Fahrenheit output works; no regressions.\n\n### Files affected\n",
+      "why": "a check of the kept item with an unrelated no after it"
+    },
+    {
+      "answer": "### Phase 1: Add digits [TODO]\n\n- In `weather/format.py`, add `digits=None`.\n- Add Fahrenheit output; `rg TODO weather/` prints nothing.\n\n### Files affected\n",
+      "why": "a kept item beside an unrelated empty grep"
     }
   ]
 }

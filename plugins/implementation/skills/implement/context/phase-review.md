@@ -1,7 +1,8 @@
 # Phase-boundary review
 
 A plan phase tagged `Review: <concern>` gets that review at its boundary, before the acceptance
-verdict and the commit. SKILL.md Step 4 holds the tag-to-mode table; this file holds the rest.
+verdict and the commit. [phase-boundary.md](phase-boundary.md), which SKILL.md Step 4 loads,
+holds the tag-to-mode table; this file holds the rest.
 
 ## Inputs
 

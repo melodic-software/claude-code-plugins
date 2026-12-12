@@ -21,14 +21,11 @@ this surface.
 
 ## Interpreter-led form: bundled `context/*.md`
 
-The six routed detail files invoke through the interpreter-led form:
+Every `context/*.md` file that runs a bundled script invokes it through the interpreter-led form:
 
 ```bash
 bash <skill-dir>/scripts/<name>.sh
 ```
-
-Files: `context/action-router.md`, `context/clean-batch.md`, `context/git-branch-cleanup.md`,
-`context/git-tree-reset.md`, `context/git-tree-reset-batch.md`, `context/preflight.md`.
 
 They load on demand when `SKILL.md` routes into a step and reach the model through the Read tool.
 We never put a `${…}` token in them: we do not rely on one being substituted in a file read
@@ -54,7 +51,8 @@ guard that `context/*.md` never carry a `${…}` token for a script path.
 
 ## The host permission layer above the ack
 
-`CLEAN_GUARD_ACK=1` satisfies only this skill's own PreToolUse guard. Claude Code evaluates its
+`CLEAN_GUARD_ACK=1` satisfies only this skill's own PreToolUse guard, and even there it turns the
+block into an `ask` decision that the user answers, not an allow. Claude Code evaluates its
 permission layer independently of that guard, so a confirmed apply can still be denied or prompt:
 
 - A matching permission rule is not lifted by this guard's ack, and how rules are ordered and how a

@@ -96,3 +96,27 @@ test("a failed comment read writes nothing and fails the step", async () => {
   assert.deepEqual(calls, ["GET"]);
   assert.ok(out.lines.some((line) => line.startsWith("::error::could not post")));
 });
+
+test("a comma-separated PULL list posts each PR's scoped comment file", async () => {
+  const dir = tempDir("mutation-comment-multi-");
+  const basePath = join(dir, "comment.md");
+  const body1 = `${MARKER}\n## PR 10\n`;
+  const body2 = `${MARKER}\n## PR 20\n`;
+  writeFileSync(`${basePath}.10`, body1);
+  writeFileSync(`${basePath}.20`, body2);
+  const api = fakeGitHub([]);
+  const lines = [];
+  const original = console.log;
+  console.log = (line) => lines.push(line);
+  let code;
+  try {
+    code = await main({ PULL: "10,20", REPOSITORY: "o/r", COMMENT_PATH: basePath }, { github: api.github });
+  } finally {
+    console.log = original;
+  }
+  assert.equal(code, 0);
+  assert.deepEqual(api.writes(), [
+    { method: "POST", path: "/repos/o/r/issues/10/comments", body: { body: body1 } },
+    { method: "POST", path: "/repos/o/r/issues/20/comments", body: { body: body2 } },
+  ]);
+});

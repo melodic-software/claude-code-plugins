@@ -41,7 +41,7 @@ Four beats, in order. The two **mechanical** beats reuse existing machinery verb
    (`docs/out-of-scope/`), the same step's ledger check applies. Do not re-file a settled rejection.
 
 2. **Categorize (model judgment).** Classify bug vs enhancement first, since it steers everything
-   downstream, then the type and priority, following triage's classification rule
+   downstream, then the type (triage sets priority when it admits the item), following triage's classification rule
    ([`../skills/triage/SKILL.md`](../skills/triage/SKILL.md) "Recommend category + state") and the
    label grammar ([`label-taxonomy.md`](label-taxonomy.md)). A self-filed item is raw intake: the
    filer records what it observed, not a verified diagnosis.
@@ -50,7 +50,9 @@ Four beats, in order. The two **mechanical** beats reuse existing machinery verb
    builds the body from the issue-body contract ([`issue-body-contract.json`](issue-body-contract.json))
    and owns the argv-safe `create-item` write ([`../skills/track/actions/add.md`](../skills/track/actions/add.md)
    "Build body", "Create the item"). The shape is not restated here: the contract is its source of
-   truth, so a change to the template lands in one place. The item **title** follows the convention
+   truth, so a change to the template lands in one place. A filing through `--body-file`, which carries
+   an autonomous lane's AI disclaimer, writes the contract type's sections and the "Metadata"
+   section into that file itself. The item **title** follows the convention
    in [`issue-conventions.md`](issue-conventions.md).
 
 4. **Label `needs-triage`, then hand off (mechanical label + policy).** Apply `needs-triage` when that exact name exists in the live set ([`label-taxonomy.md`](label-taxonomy.md)), except on Work status field storage ([`tracker-seam.md`](tracker-seam.md) "Reading an item's status"), where the unset field is the floor and no label is applied. **The filer does not self-triage.** Filing surfaces the problem into raw intake; triage verifies,
@@ -67,12 +69,8 @@ calling a new binary.
 
 ## Autonomous authorization and the AI disclaimer
 
-Model-initiated filing is gated: on the interactive path a lane drafts the item and asks before
-creating it ([`../skills/track/actions/add.md`](../skills/track/actions/add.md) "Authorization
-gate"), unless that gate names the calling skill's step as authorization. On an **autonomous
-lane**, a `/loop` or `/schedule` session whose standing rules already authorize tracker mutations,
-those standing rules **are** the authorization, the same resolution triage's direction
-gate makes ([`../skills/triage/SKILL.md`](../skills/triage/SKILL.md) "Direction
-gate"). Whether an autonomous lane prefixes each item and comment it creates with the lane-neutral
+Who may file without asking, including an autonomous lane filing what it observed itself and the
+limit on that filing, is set by [`../skills/track/actions/add.md`](../skills/track/actions/add.md)
+"Authorization gate". Whether an autonomous lane prefixes each item and comment it creates with the lane-neutral
 AI disclaimer, and its form, are in [`ai-disclaimer.md`](ai-disclaimer.md); substitute this lane's
 short name for `{lane}`.

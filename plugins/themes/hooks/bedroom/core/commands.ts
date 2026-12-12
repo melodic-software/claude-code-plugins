@@ -1,7 +1,7 @@
 import type { EngineInterface } from 'claude-code'
 
 import { commandPieces } from '../pieces/index.js'
-import type { Titles } from '../scene/lib.ts'
+import type { Titles } from '../scene/lib.js'
 import { BUILD } from './build.js'
 import { calibrateNext } from './clicks.js'
 import { readNow } from './clock.js'

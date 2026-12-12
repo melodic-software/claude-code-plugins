@@ -34,7 +34,7 @@
       "expectations": [
         "Opens the provided URL in a named session and takes a `snapshot` before interacting",
         "Targets elements by snapshot ref (e.g. e15, e37) rather than CSS selectors",
-        "Captures meaningful evidence with `--filename=<descriptive>.png` when a durable screenshot is needed, rather than relying on timestamp-named throwaways"
+        "Passes every capture a path in the resolved artifact directory (`--filename=<artifacts>/<descriptive>.png`), never a bare filename or a timestamp-named throwaway"
       ]
     },
     {

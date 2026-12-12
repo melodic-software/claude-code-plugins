@@ -12,7 +12,7 @@ upkeep batch also needs `upkeep_spec_issue`, which has none.
 | `upkeep_backstop` | `weekly`, `monthly` | `weekly` | An area changed since its last sweep is overdue once its oldest unswept commit is older than this window, and goes ahead of other changed areas. An unchanged area is never swept. |
 | `upkeep_max_open` | integer, 1 or more | `3` | At most this many `chore/tidy-*` pull requests open at once: `/code-tidying:tidy` stops at it, and an upkeep batch opens only the difference. |
 | `upkeep_spec_issue` | issue number | none | The issue holding the sweep's contract. Each upkeep batch pull request's body opens with `Refs: #<n>`, the spec a verifier judges it against; a batch with no valid value opens no pull request and fails, saying why. |
-| `verification`, `verification_skills.<skill>` | `off`, `light`, `standard`, `strict` | `light` | How much independent checking `/code-tidying:batch-simplify` runs (Phase 6: the repo-mode refutation verifier, and under `strict` a verifier in the diff-scoped modes too), read by `lib/read-verification.sh` from the default branch's committed copy only, never `upkeep-setting.sh`; a skill entry beats the plugin value ([verification level](../../../docs/contracts/verification-level/README.md)). |
+| `verification`, `verification_skills.<skill>` | `off`, `light`, `standard`, `strict` | `light` | How much independent checking `/code-tidying:batch-simplify` runs (Phase 6: the repo-mode refutation verifier, and under `strict` a verifier in the diff-scoped modes too) and `/code-tidying:tidy` runs (Phase G: the fresh-context reviewer at `standard` and `strict`, with `strict` adding a behavior-change check), read by `lib/read-verification.sh` from the default branch's committed copy only, never `upkeep-setting.sh`; a skill entry beats the plugin value; unlike the invalid-value rule below, an invalid value at either key, a list or map, a key set twice, or a file that does not parse resolves `standard` (the floor for an invalid or unparsable value), not the default or the plugin value ([verification level](../../../docs/contracts/verification-level/README.md#resolution)). |
 
 `skills/tidy/scripts/upkeep-setting.sh <key>` is the one reader. It prints the value and the layer
 that supplied it. A value outside the table, or a file that does not parse, is reported with its file
@@ -40,8 +40,7 @@ it, or it changes what the `necessary` posture keeps. A key that only tunes how
 Every file sits in `<home>`. `comment-policy.yaml` is validated by
 [`schemas/comment-policy.schema.json`](../schemas/comment-policy.schema.json), which serves the
 personal override and the org baseline too. `scripts/comment-settings.sh` is the one reader of the
-comment and remover keys; its `--files` prints the five file names in read order, and no other
-script names them.
+comment and remover keys; its `--files` prints the five file names in read order.
 
 `comment-policy.org.yaml` is the org baseline, the lowest file layer for the policy keys: a sync
 writes it into each repository of the organization, and nobody edits it in place. The plugin ships

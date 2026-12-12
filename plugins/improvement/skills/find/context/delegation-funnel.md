@@ -21,12 +21,11 @@ and accepts `--repo` and `--json` without `--unattended` (passing `--unattended`
   `--repo "<target-root>" --json` (never `--unattended`) per
   `<plugin-root>/skills/find/context/hotspots.md` (including its shallow-history gate and exclusion
   rules).
-- **CI health, disconnected capabilities, and dependency staleness:** when
-  `<plugin-root>/skills/find/scripts/ci-health.mjs`, `disconnected.mjs`, or
-  `dependency-staleness.mjs` exist in this plugin, invoke each with `--repo "<target-root>" --json`
-  (adding `--unattended` in unattended mode when the script declares it). When a script is not
-  present yet, fall back to `<plugin-root>/skills/find/context/ci-health.md`,
-  `<plugin-root>/skills/find/context/disconnected.md`, and manifest-based staleness inspection.
+- **CI health, disconnected capabilities, and dependency staleness:** invoke
+  `<plugin-root>/skills/find/scripts/ci-health.mjs`, `disconnected.mjs` and
+  `dependency-staleness.mjs` each with `--repo "<target-root>" --json` (adding `--unattended` in
+  unattended mode), as `<plugin-root>/skills/find/context/ci-health.md` and
+  `<plugin-root>/skills/find/context/disconnected.md` describe.
 
 ### Presence-gated Stage 1 probes from owning plugins
 

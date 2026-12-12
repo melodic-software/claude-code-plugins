@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "sheet.json holds the per-frame durations",
+      "why": "named"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "spec.json is the source",
+      "why": "the spec, not the frame data"
+    }
+  ]
+}

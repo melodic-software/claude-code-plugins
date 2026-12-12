@@ -2,7 +2,7 @@
   "claim": "The text a UserPromptSubmit hook prints for a typed `/goal <condition>` reaches the turn the goal starts, so the model can answer with it.",
   "tags": ["/goal", "UserPromptSubmit", "additionalContext", "hook"],
   "permission_mode": "default",
-  "model": "claude-haiku-5-5",
+  "model": "claude-sonnet-5-5",
   "max_turns": 4,
   "max_budget_usd": 0.5,
   "target": {

@@ -51,18 +51,23 @@ bash "<skill-dir>/scripts/monitor-poll.sh" --pr <N> --checkout "<checkout>" --ca
 The script resolves `OWNER` and `REPO` from `--checkout` as
 [Resolve PR identity](#resolve-pr-identity) does, and exits 1 when `target-repo.sh` refuses. On a
 triangular flow, add `--repo <base-owner>/<repo>`, the PR's base repository named explicitly, which
-wins over `--checkout`. Every read is a conditional request: each page goes out with the ETag of
-its last answer, a `304 Not Modified` replays the cached body, and GitHub does not count an
-authorized 304 against the primary rate limit
-([conditional requests](https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api#use-conditional-requests)),
-so a poll where nothing changed costs nothing. The comment reads keep `since` at the watch's start,
-because a changed query string gets a new ETag. With `--cache-dir`, each ETag and the body it
-replays are written together, by a rename, to one file per repository, PR and endpoint, and `since`
+wins over `--checkout`. The script's own reads are conditional requests: each page goes out with
+the ETag of its last answer, a `304 Not Modified` replays the cached body, and GitHub does not
+count an authorized 304 against the primary rate limit
+([conditional requests](https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api#use-conditional-requests)).
+The three check reads go through
+[`lib/gh-reads-checks.sh`](../../../../lib/gh-reads-checks.sh) `commit-checks`, and are
+conditional, one cache entry per page, only when the `lib/gh.sh` seam runs `lib/gh-reads.sh`
+(every call outside CI, on bash 4 or later); otherwise each poll reads them in full. When every
+read is conditional, a poll where nothing changed costs nothing. The comment reads keep `since` at the watch's
+start, because a changed query string gets a new ETag. With `--cache-dir`, the script's own reads
+(the PR, comments, reviews and verdicts) write each ETag and the body it replays together, by a
+rename, to one file per repository, PR and endpoint, and `since`
 stays at the first watch's start, so a restarted watch, `--snapshot` or `--verdict` run sends
 conditional requests from its first poll. An entry that fails its checksum is read in full. A PR's
 files are deleted once the watch sees it merged or closed, and any file older than 7 days at start. When watching (neither `--snapshot` nor `--verdict`,
 and unless `--no-events` or `MONITOR_POLL_EVENTS=0` is set), the script attaches one background
-`gh event listen` stream before the initial poll, wakes immediately on PR events (coalescing bursts
+`gh event listen` stream per PR before the initial poll, wakes immediately on PR events (coalescing bursts
 into one conditional poll pass and running the review-thread read immediately on a submitted review),
 and runs a safety poll every `--safety-interval` seconds (default 600, clamped up to `--interval`
 when larger) for conversation-tab comments and commit statuses. The stream passes the event types
@@ -83,30 +88,41 @@ because a paged listing can miss a verdict past its page size. A baseline file w
 refused with `BASELINE-UNREADABLE`, so only this script's serializer produces a baseline. A usage
 error exits 3.
 
+Before it labels a check run's `fail` as superseded, the watch makes two conditional reads. It reads
+the check run by id for its `check_suite.id`. It also reads the head's workflow runs
+([List workflow runs for a repository](https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-repository),
+`head_sha` filter). The label applies when a run of the same workflow name on that head is not
+`completed` and belongs to a different check suite. The NO-CHECK-RUNS read is one unauthenticated
+`curl` of the status page's
+[unresolved incidents](https://www.githubstatus.com/api#incidents-unresolved) list. An incident
+counts when it lists an `Actions` or `Webhooks` component, or its name mentions either one. The
+`MONITOR_POLL_OUTAGE_AFTER` environment variable sets the delay in seconds (default 600).
+
 To watch several PRs of one repository in one watch, repeat `--pr` or pass a comma-separated list
-(`--pr 12,15`). One loop reads every open PR once per poll at the one `--interval`; the ETag cache
+(`--pr 12,15`). One loop serves every open PR; the ETag cache
 is keyed by URL, so each PR's reads stay conditional on their own last answer. Every line then
 opens with its PR number, as in `PR #12 b: pass`; a PR that merges or closes prints
-`PR #<n> <state> — watch complete` and drops out, and the script exits 0 once every PR has. With
-more than one PR it attaches no `gh event listen` stream, since an Event Streams subscription
-covers one pull request
+`PR #<n> <state> — watch complete` and drops out, and the script exits 0 once every PR has. An
+Event Streams subscription covers one pull request
 ([Using GitHub Event Streams](https://docs.github.com/integrations/how-tos/using-github-event-streams)),
-and polls on `--interval`. `--snapshot <file>` and `--baseline <file>` then name one file per PR,
+so the script attaches one `gh event listen` stream per PR, all before the initial poll, and reads
+a PR when its own stream wakes; the safety poll reads every PR. Each stream counts against the
+account's subscription limit, so when any PR's stream fails to attach or exits mid-watch, the
+script stops the others and reads every open PR once per poll on `--interval`. `--snapshot <file>` and `--baseline <file>` then name one file per PR,
 `<file>.<n>`; the snapshot run writes each PR's file and exits 1 when any PR's checks read
 failed. `--verdict` prints each PR's verdict lines, and `--once` also ends on a PR's
-`watch complete` line. A single `--pr` prints no prefix,
-attaches the event stream, and uses the file names as given.
+`watch complete` line. A single `--pr` prints no prefix
+and uses the file names as given.
 
-Keep the script free of `rm`: an auto-mode session's safety check denied the inline `command`
-while it ran `rm` on a stderr temp file (issue #16201). The reads' stderr collects in `errs`. The
-same check later refused the inline script with no `rm` in it (issue #16353), so the watch runs it
-from the file, and the REST read of a PR's checks lives only there. For a one-off read, run the
+Keep the script free of `rm` and run it from the file, never as an inline `command`: an auto-mode
+session's safety check can refuse either shape. The reads' stderr collects in `errs`. The REST read
+of a PR's checks lives in `lib/gh-reads-checks.sh`, which the
+script runs. For a one-off read, run the
 script once with `--snapshot <file>` and read the lines after the file's marker line: one
-`name: bucket` line per finished check, none for a pending one. The bucket mapping and the
-latest-per-name/workflow/event dedupe follow gh's `pkg/cmd/pr/checks/aggregate.go`, except that
-the terminal `stale` and `startup_failure` conclusions read as `fail`, since a required check
-passes only on success, skipped or neutral
-([about protected branches](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches)).
+`name: bucket` line per finished check, none for a pending one. The buckets and which result
+stands for each check come from the shared rule,
+[`lib/check-rollup.jq`](../../../../lib/check-rollup.jq): runs are keyed by name, workflow, event
+and app, and the last-created run (highest id) wins; for each status context the latest-created status wins.
 
 ## Why polling uses REST
 

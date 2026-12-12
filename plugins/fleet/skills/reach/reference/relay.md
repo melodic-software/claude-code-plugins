@@ -151,7 +151,8 @@ For a session that outlives the hop, the target platform's own supervisor hosts 
     [Workspace not trusted when dispatching a background session](https://code.claude.com/docs/en/errors#workspace-not-trusted-when-dispatching-a-background-session)
     live for its message and fix.
 - `claude agents --json --all` reports each session's `id`, `name`, `status` and `state` (for
-  example `busy`/`working`, then `idle`/`blocked`). Poll it to know when a session is done.
+  example `busy`/`working`, then `idle`/`blocked`). Wait on it to know when a session is done, as
+  [Getting a reply back](#getting-a-reply-back) says.
 - We address `claude logs` and `claude attach` by the short `id` from `claude agents --json --all`
   (bare `--json` lists only active sessions), so a platform on an older CLI behaves like a current one; a name is passed only after checking the platform's
   version against the CLI reference. `claude logs` prints the raw ANSI TUI stream, so read a reply
@@ -284,8 +285,11 @@ There is no one-turn query and wait. A `-p` relay turn that sends with `notify_w
 before the notice arrives: in the test the message was delivered, and the relay returned after 18
 seconds still saying it was waiting. Instead:
 
-- **Poll.** Send the message, then poll `claude agents --json --all` on that platform until the
-  receiver is idle.
+- **Wait in one command.** Send the message, then run one command over the row's hop that
+  re-reads `claude agents --json --all` and exits when the receiver's `state` is `idle` or
+  `blocked` after at least one reading that was neither, when the receiver is no longer listed,
+  when the hop or the listing fails, or at a deadline sized for the request, printing which. Run it in the background so its exit reports completion. A `-p` receiver's listing was
+  never probed: when it is not listed, read its output instead.
 - **Read the receiver.** `--resume` the receiver by its id and ask what it answered, or read its
   output (a `-p` receiver's stdout log).
 - **Ask directly.** When no live session needs the question, skip messaging: a multi-turn

@@ -26,15 +26,20 @@ than a `visualize-XXXXXX.html` template, which macOS cannot create at all. On Wi
 a user-scoped temp under
 `%LOCALAPPDATA%\Temp`. One file per run. The path is handed back to the user, so
 do not delete it. It must still be readable when they open it. Open it for the
-user (`start <path>` on Windows, `open <path>` on macOS, `xdg-open <path>` on
-Linux) and report the absolute path. When the `SendUserFile` tool resolves in this session, also send the page with it, as the skill's Boundary section says.
+user with `node "<plugin-root>/lib/open-file.mjs" "<path>"`, which picks the host's opener, and
+report the absolute path it prints. An unattended run (loop, lane, CI, background, `dontAsk`)
+skips the helper and reports the path only; the rest of when to open is in
+[rendered-views, "Opening a rendered file"](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/rendered-views/README.md#opening-a-rendered-file). When the `SendUserFile` tool resolves in this session, also send the page with it, as the skill's Boundary section says.
 
 A **mermaid diagram** is the sharp case. A local HTML file renders it only if the
 page **embeds** a mermaid renderer inline. What a published Artifact page may load
 is in [Artifacts: Page constraints](https://code.claude.com/docs/en/artifacts#page-constraints).
 Keep the file self-contained; never load a renderer from the network, which breaks offline use and, for output kept local or otherwise sensitive,
 would expose the page to a third party. A plain file with a bare `mermaid` block
-does not render. So if no mermaid-capable surface is reachable and no trusted
-renderer can be embedded, deliver the mermaid **source** fence in the terminal and
+does not render. The trusted renderer is the pinned bundle that
+`<plugin-root>/lib/mermaid-inline.mjs` keeps in the plugin data directory and embeds, as the
+skill's gate step says. Its version and hash are recorded in the script, and a bundle that does
+not match is refused. So if no mermaid-capable surface is reachable and that renderer cannot be
+embedded, deliver the mermaid **source** fence in the terminal and
 say it is unrendered. Never open a page that shows source instead of the promised
 picture.

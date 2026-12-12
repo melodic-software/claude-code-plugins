@@ -42,11 +42,9 @@ The five elements:
 
 > **Unaudited.** The "five characteristics" framing comes from Pat's Coursera
 > specialization, which is outside the four books and cannot be checked against
-> the corpus. It is paraphrase, not quotation. Only elements 1, 2, 3 and 5 (number
-> of lines, line lengths, rhyme scheme, rhythm) are attested in the books as a
-> numbered set (*Essential Guide to Lyric Form and Structure* (1991); see the
-> four-juggling-balls note below); element 4, rhyme type, is the subject of
-> *Essential Guide to Rhyming* (2014).
+> the corpus. It is paraphrase, not quotation. The same five elements, rhyme type
+> included, are Pat's printed set in *Writing Better Lyrics* (2009); see
+> [prosody.md](prosody.md#five-structural-elements).
 
 The five are not a rule; they are the five places where craft choices
 land. A section is "tight" when all five support the central intent, idea,
@@ -451,8 +449,9 @@ balls (not five) are introduced sequentially:
 - Ball 3 (Chapter 3): rhythm
 - Ball 4 (Chapter 4): rhyme scheme
 
-The **fifth element (rhyme type)** was added in *Essential Guide to Rhyming*
-(2014). *Essential Guide to Lyric Form and Structure* (1991)
+The **fifth element (rhyme type)** is not one of the 1991 balls; it is in
+*Writing Better Lyrics* (2009)'s five and is the subject of *Essential Guide to
+Rhyming* (2014). *Essential Guide to Lyric Form and Structure* (1991)
 intentionally uses only **perfect rhyme and identity** for all 44
 exercises. Family, additive, and assonance vocabulary is absent from the
 book entirely. **Consonance is the one exception**: Chapter 4 names the

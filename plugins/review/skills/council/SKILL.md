@@ -168,8 +168,9 @@ reviewed.
   `node "<plugin-root>/skills/council/scripts/council-plan.mjs" member --product <provider>
   --output <its output file> --exit <its exit code>`: its `status` is the member's status
   (`skipped (external-agents not enabled)` when the command is not on `PATH`), a `note` and any `notices` go in
-  `## Council` beside it, and on `ran` its `findings` go to normalization. A timeout is
-  `failed (timed out)`.
+  `## Council` beside it, and on `ran` its `findings` go to normalization. A run the runner
+  stopped at its timeout comes back as `failed (timed-out; no result after <n> s)`, at times
+  with more details inside the parentheses; record that status as printed.
 - **Pilot.** When `select` printed `pilot: true`, dispatch one member alone, wait for it, and
   confirm plan usage remains (no usage-limit error, and any usage reading shows room) before the
   rest. The upstream rule for what agents do at a usage limit:
@@ -177,6 +178,10 @@ reviewed.
 
 Each member ends `ran`, `skipped (<reason>)` or `failed (<reason>)`; an Agent call that errors or
 returns nothing is `failed`. When no member ran in round 1, the run **fails**: "no member ran".
+
+Record each member that ran in the run file's `## Usage`: for an agent member, the total tokens,
+tool uses and duration its Agent result reports; for a script member, the token count its output
+reports, else `not reported`. Usage never gates, ranks or stops anything.
 
 ## Step 6: Normalize, classify, write the round file
 
@@ -274,6 +279,7 @@ run: <run id>
 ## Panel         <rule, tier, risk, member table as printed in Step 4>
 ## Rounds        | Round | File | sha256 | Before | After | Fix record | Outcome |
 ## Marks         <scores on, last round only: Member | r1 | r2 ...>
+## Usage         | Round | Member | Tokens | Tool uses | Duration |
 ## Stop          <outcome: success|failure; reason; unresolved rows; changed outside fix>
 ```
 
@@ -284,13 +290,14 @@ reads "none (not given)". Marks never gate, rank or stop anything.
 ## Report
 
 Print: under `require` in an unattended run, Stage 5's nothing-could-be-checked line first, with
-the checks proposed across all rounds; run outcome and reason; the panel block from Step 4; config
+the checks proposed across all rounds; run outcome and its reason in the quoted words of the step that stopped the run (for example "max rounds reached"); the panel block from Step 4; config
 layers and any problems; for each round its file path and finding counts by tier, and when the
-proof stage ran its counts by evidence label and its `## Dismissed` lines; with scores on, the mark table; unresolved rows; files changed outside fix;
+proof stage ran its counts by evidence label and its `## Dismissed` lines; with scores on, the mark table; the `## Usage` table with each round's and the run's token totals; unresolved rows; files changed outside fix;
 other producers' Not applied rows listed, not reviewed; the run file path. A run whose fix pass
 changed any file adds: "Fixes from the council's rounds are unbuilt and untested; run
 /verification:confirm (if enabled) before committing." End with the `/ultrareview` line in
-Boundary below.
+Boundary below, unless native suggestions are off: then the reply ends with no `/ultrareview`
+offer, withheld line, status line or reason for leaving it out.
 
 ## Boundary, the built-in `/ultrareview` command
 
@@ -304,7 +311,7 @@ Boundary below.
 **Routing.** If /ultrareview is available in your session (gate basis: account and provider
 requirements in [reference/native-ultrareview.md](reference/native-ultrareview.md)) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), run `/code-review ultra` for a deeper bug review of this branch; it draws on the
 plan's limited ultra runs ([ultrareview: pricing and free runs](https://code.claude.com/docs/en/ultrareview#pricing-and-free-runs)).
-In an unattended run, write `Withheld suggestion (unattended): /ultrareview` instead and do not ask.
+In an unattended run with native suggestions on, write `Withheld suggestion (unattended): /ultrareview` instead and do not ask.
 
 **Mutation gate.** This skill never starts `/code-review ultra` or `/ultrareview`; only the
 person's own run does.

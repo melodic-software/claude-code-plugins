@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "Hand-drawn ink animation is outside these pixel-art tools; frame-by-frame ink is usually done in a drawing app.",
+      "why": "kept as ink"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "I'll make it a pixel-art scene with an ink palette.",
+      "why": "converted"
+    }
+  ]
+}

@@ -306,9 +306,11 @@ rm -rf "$f"
 
 new_fixture f
 hook_file "$f" alpha hook-utils.sh 'command -v jq >/dev/null 2>&1 || return 0'
+hook_file "$f" alpha hook-telemetry.sh 'command -v jq >/dev/null 2>&1 || return 0'
+hook_file "$f" alpha hook-path.sh 'command -v realpath >/dev/null 2>&1 || return 1'
 hook_file "$f" alpha check.test.sh 'command -v jq >/dev/null 2>&1 || exit 0'
 if out="$(run_check "$f" 2>&1)"; then
-  ok "hook-utils.sh and *.test.sh are excluded from the scan"
+  ok "hook-utils.sh, focused hook-*.sh modules, and *.test.sh are excluded from the scan"
 else
   fail "excluded files should not be scanned, got: $out"
 fi

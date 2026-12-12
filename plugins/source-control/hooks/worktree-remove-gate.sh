@@ -69,8 +69,8 @@ esac
   gate::refuse 'check the directory for work to keep, then remove it by hand' \
     "no .git file, so it is not a linked git worktree and its uncommitted work cannot be checked: $path"
 
-# shellcheck source=hook-utils.sh
-source "$HOOK_DIR/hook-utils.sh"
+# shellcheck source=hook-git.sh
+source "$HOOK_DIR/hook-git.sh"
 
 git_dirs="$(hook::git_untrusted -C "$path" rev-parse --path-format=absolute --git-dir --git-common-dir 2>/dev/null)" ||
   gate::refuse 'if the main clone moved, run git worktree repair from it; otherwise check the directory by hand' \

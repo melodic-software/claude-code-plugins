@@ -740,8 +740,16 @@ check "a copy run elsewhere skips the contract step when the branch changes the 
   '[[ $RC == 0 && $ERR == *"SKIP validate-plugins: contract-validator (the branch changes the validator"* ]]'
 git_test_config "$repo" reset -q --hard "$pre_contracts"
 rm -f "$tools/scripts/validate-plugins.sh"
-check "the contract validator imports no local module, so check-affected's list of its files is whole" \
-  '[[ -f $SELF_DIR/validate-plugin-contracts.mjs ]] && ! grep -qE "(from|import|import\(|require\() *[\"'"'"']\.\.?/" "$SELF_DIR/validate-plugin-contracts.mjs"'
+validator_files_regex="$(sed -nE "s/.*grep -qxE '(scripts[^']*validate-plugin-contracts[^']*)' <<<\"\\\$all_raw\".*/\1/p" "$SELF_DIR/check-affected.sh")"
+validator_files_unlisted=()
+while IFS= read -r spec; do
+  [[ -n $spec ]] || continue
+  file="$(realpath -m --relative-to="$SELF_DIR/.." "$SELF_DIR/$spec")"
+  grep -qxE "$validator_files_regex" <<<"$file" || validator_files_unlisted+=("$file")
+done < <(grep -oE "(from|import|import\(|require\() *[\"'][.][.]?/[^\"']+" "$SELF_DIR/validate-plugin-contracts.mjs" | sed -E "s/^[^\"']*[\"']//")
+check "every local module the contract validator imports is in check-affected's list of its files" \
+  '[[ -f $SELF_DIR/validate-plugin-contracts.mjs && -n $validator_files_regex && ${#validator_files_unlisted[@]} -eq 0 ]] && grep -qxE "$validator_files_regex" <<<scripts/validate-plugin-contracts.mjs'
+[[ ${#validator_files_unlisted[@]} -eq 0 ]] || echo "unlisted validator imports: ${validator_files_unlisted[*]}" >&2
 
 printf '{"root": "/%s/alice/project"}\n' home >"$repo/settings.json"
 printf "HPP_LINUX_USER_BODY='never-matches'\n" >>"$repo/$patterns_lib"

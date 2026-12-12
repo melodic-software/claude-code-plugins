@@ -249,7 +249,7 @@ consumer needs it:
   version.
 - **Spread remaining props** (`{...props}`) so `aria-*`, `data-testid`, and other HTML attributes
   pass through.
-- **Pick defaults that work for 80% of usages**: e.g. `variant = "primary"`, `size = "md"`, and
+- **Pick defaults that work for 80% of usages**: e.g. `variant = "secondary"`, `size = "md"`, and
   `type = "button"` (not `"submit"`: the safer default).
 
 Swallowing props is the usual failure: destructuring everything and forgetting `{...props}` breaks

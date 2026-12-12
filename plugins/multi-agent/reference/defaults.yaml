@@ -5,7 +5,7 @@ workloads:
   research: true
   mechanical: true
 
-frontier: fable
+frontier: best,fable
 
 fanout:
   frontier_guard: true

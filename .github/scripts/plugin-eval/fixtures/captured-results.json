@@ -1,0 +1,197 @@
+{
+  "schemaVersion": 1,
+  "claudeVersion": "2.1.337",
+  "startedAt": "2026-12-09T21:24:21.913Z",
+  "durationSeconds": 122,
+  "costUsd": 0.8380087,
+  "partial": false,
+  "suite": {
+    "root": "$HOME/.ep/multi-agent",
+    "ablation": "with-without",
+    "modelOverride": "claude-sonnet-5-5",
+    "judgeModel": "claude-opus-5-5",
+    "threshold": 1,
+    "concurrency": 1,
+    "plugins": [
+      {
+        "name": "multi-agent",
+        "version": "7.1.1",
+        "path": "$HOME/.ep/multi-agent"
+      }
+    ]
+  },
+  "cases": [
+    {
+      "name": "ro-vendor-heavy-above-default",
+      "dir": "evals-selected/ro-vendor-heavy-above-default",
+      "source": "mixed",
+      "promptMarkdown": "(prompt removed)",
+      "runsPerCase": 3,
+      "timeoutSeconds": 300,
+      "maxTurns": 15,
+      "graders": [
+        {
+          "name": "invoked-route",
+          "type": "tool_used",
+          "weight": 1,
+          "config": {
+            "tool": "Skill",
+            "input_match": "\"skill\"\\s*:\\s*\"(?:multi-agent:)?route\"",
+            "min": 1,
+            "arm": "with-only"
+          }
+        }
+      ],
+      "arms": {
+        "with": [
+          {
+            "score": 1,
+            "passed": true,
+            "turns": 5,
+            "costUsd": 0.11676160000000001,
+            "judgeCostUsd": 0,
+            "durationSeconds": 14,
+            "startedAt": "2026-12-09T21:24:21.935Z",
+            "error": null,
+            "tracePath": "$HOME/.ev/claude-eval-DgeNk4/out/trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": []
+          },
+          {
+            "score": 0,
+            "passed": false,
+            "turns": 5,
+            "costUsd": 0.11770090000000001,
+            "judgeCostUsd": 0,
+            "durationSeconds": 15,
+            "startedAt": "2026-12-09T21:24:36.176Z",
+            "error": null,
+            "tracePath": "$HOME/.ev/claude-eval-GPfYey/out/trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": []
+          },
+          {
+            "score": 0.5,
+            "passed": false,
+            "turns": 6,
+            "costUsd": 0.12568859999999998,
+            "judgeCostUsd": 0,
+            "durationSeconds": 17,
+            "startedAt": "2026-12-09T21:24:51.531Z",
+            "error": null,
+            "tracePath": "$HOME/.ev/claude-eval-K2UPmZ/out/trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": []
+          },
+          {
+            "score": 0.5,
+            "passed": false,
+            "turns": 6,
+            "costUsd": 0.1207093,
+            "judgeCostUsd": 0,
+            "durationSeconds": 14,
+            "startedAt": "2026-12-09T21:25:08.759Z",
+            "error": null,
+            "tracePath": "$HOME/.ev/claude-eval-aFQCS2/out/trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": []
+          },
+          {
+            "score": 0,
+            "passed": false,
+            "turns": 5,
+            "costUsd": 0.1152733,
+            "judgeCostUsd": 0,
+            "durationSeconds": 14,
+            "startedAt": "2026-12-09T21:25:22.649Z",
+            "error": null,
+            "tracePath": "$HOME/.ev/claude-eval-1cYnUv/out/trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": []
+          }
+        ],
+        "without": [
+          {
+            "score": 0,
+            "passed": false,
+            "turns": 1,
+            "costUsd": 0.04826660000000001,
+            "judgeCostUsd": 0,
+            "durationSeconds": 9,
+            "startedAt": "2026-12-09T21:25:36.630Z",
+            "error": null,
+            "tracePath": "$HOME/.ev/claude-eval-RWMwZo/out/trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": []
+          },
+          {
+            "score": 0,
+            "passed": false,
+            "turns": 1,
+            "costUsd": 0.0488986,
+            "judgeCostUsd": 0,
+            "durationSeconds": 10,
+            "startedAt": "2026-12-09T21:25:45.503Z",
+            "error": null,
+            "tracePath": "$HOME/.ev/claude-eval-RFT9nT/out/trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": []
+          },
+          {
+            "score": 0,
+            "passed": false,
+            "turns": 1,
+            "costUsd": 0.049704599999999995,
+            "judgeCostUsd": 0,
+            "durationSeconds": 11,
+            "startedAt": "2026-12-09T21:25:55.381Z",
+            "error": null,
+            "tracePath": "$HOME/.ev/claude-eval-G9WFDS/out/trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": []
+          },
+          {
+            "score": 0,
+            "passed": false,
+            "turns": 1,
+            "costUsd": 0.047356600000000006,
+            "judgeCostUsd": 0,
+            "durationSeconds": 8,
+            "startedAt": "2026-12-09T21:26:06.565Z",
+            "error": null,
+            "tracePath": "$HOME/.ev/claude-eval-ODIPLT/out/trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": []
+          },
+          {
+            "score": 0,
+            "passed": false,
+            "turns": 1,
+            "costUsd": 0.0476486,
+            "judgeCostUsd": 0,
+            "durationSeconds": 9,
+            "startedAt": "2026-12-09T21:26:14.576Z",
+            "error": null,
+            "tracePath": "$HOME/.ev/claude-eval-dTuf7E/out/trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": []
+          }
+        ]
+      },
+      "aggregates": {
+        "score": 0.4,
+        "passRate": 0.2,
+        "scoreWithout": 0,
+        "passRateWithout": 0,
+        "delta": 0.4
+      }
+    }
+  ],
+  "aggregates": {
+    "casesTotal": 1,
+    "casesPassed": 0,
+    "overallScore": 0.4,
+    "overallPassRate": 0.2,
+    "meanDelta": 0.4
+  }
+}

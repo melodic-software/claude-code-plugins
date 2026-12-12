@@ -5,8 +5,10 @@ set -uo pipefail
 CG_DIR=${BASH_SOURCE[0]%/*}
 [[ "$CG_DIR" == "${BASH_SOURCE[0]}" ]] && CG_DIR=.
 [[ "${CLAUDE_PLUGIN_OPTION_CONTEXT_USAGE_HOOKS_ENABLED:-true}" == "true" ]] || exit 0
-# shellcheck source=hook-utils.sh
-source "$CG_DIR/hook-utils.sh"
+# shellcheck source=hook-json.sh
+source "$CG_DIR/hook-json.sh"
+# shellcheck source=hook-telemetry.sh
+source "$CG_DIR/hook-telemetry.sh"
 # shellcheck source=payload.sh
 source "$CG_DIR/payload.sh"
 

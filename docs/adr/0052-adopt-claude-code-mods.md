@@ -3,7 +3,7 @@
 - Status: accepted; amended 2026-10-25 (where the guard is absent, and the mod reach it never
   covers, see the amendment below)
 - Date: 2026-10-03
-- Supersedes: [ADR 0035](0035-defer-claude-code-mods-with-five-go-criteria.md)
+- Supersedes: ADR 0035 (retired; `0035-defer-claude-code-mods-with-five-go-criteria.md` in git history)
 - Superseded in part by `scripts/test-plugin-mods.sh`, run from `scripts/validate-plugins.sh`:
   "No CI check or other enforcement for mods" no longer holds. And by
   `plugins/context-usage/README.md` ("No part of the plugin denies a tool call."): the Consequences
@@ -16,7 +16,7 @@ the design, not on a probe ([Where the guard mods run](#where-the-guard-mods-run
 
 ## Context
 
-[ADR 0035](0035-defer-claude-code-mods-with-five-go-criteria.md) deferred mods on 2026-09-19 at
+ADR 0035 (retired) deferred mods on 2026-09-19 at
 Claude Code 2.1.278, when all five of its go criteria failed. By 2.1.288 the official docs carry ten
 pages under `docs/en/plugins/mods/`, mods are on by default from 2.1.287, and the 2.1.288 changelog
 lists a fix matching the description of

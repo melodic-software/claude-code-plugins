@@ -44,8 +44,8 @@ apply` owns both.
 
 1. **No scope argument**: the current repository, plus every repository its tracked files reference,
    one hop out. This is the default and the primary use. Facts are collected from the current
-   checkout; the referenced repositories are nodes with edges and no probed facts unless they are
-   also checked out locally or `--remote` is passed.
+   checkout; the referenced repositories are nodes with edges and no probed facts unless `--remote`
+   is passed.
 2. **`--repos <path>[,<path>...]`**: exactly those repositories. Facts come from every path; edges
    come from the first path only (the `--edges-from` default). No discovery runs at all.
 3. **`--root <dir>`** (repeatable): discovery, delegated to the `repo-fleet-hygiene` plugin when it
@@ -60,7 +60,7 @@ current repository as the default subject is not a walk: it is one path, resolve
 
 ## Build the record
 
-One call assembles both collectors into the committed record:
+One call assembles both collectors into the record and prints it on stdout; it writes no file:
 
 ```bash
 "${CLAUDE_SKILL_DIR}/scripts/landscape-record.sh" \
@@ -149,14 +149,21 @@ Render, then annotate. The renderer does the mechanical work; you write only pro
   --dialect "<landscape_dialect>" --notes "<architecture_dir>/landscape-notes.md"
 ```
 
-Write `landscape.json` first, then render from it. The script writes `landscape.md` (mermaid) or
+Outside `--check`, and only after the drift comparison, write the record by re-running the build
+command above with the same arguments (the same `--remote-facts` file included) and its stdout
+redirected to a temporary file beside the record (create the directory first when it is missing).
+Only when the command exits 0, move that file over `<architecture_dir>/landscape.json`; on a
+nonzero exit, delete the temporary file and report, so the existing record stays as it was. Then
+render from the record. Never copy the printed record into the file through a file tool: the
+renderer and the drift run refuse any layout but the one the script prints. The script writes
+`landscape.md` (mermaid) or
 `landscape.dsl` (structurizr) plus `portfolio.md`, and appends `landscape-notes.md` verbatim when it
 exists. `--top-external <N>` sets how many external systems the diagram draws, most referenced
 first; every internal system is always drawn and the remainder is counted under the diagram.
 
 The renderer prints one summary line on stdout and nothing else:
 `landscape: internal=<i> external=<e> drawn_systems=<s> edges=<n> drawn_edges=<d> unresolved_edges=<u> thin=<yes|no>`.
-Keep it for the report; `--help` defines each field and the thin threshold.
+Keep it for the report.
 
 `landscape-notes.md` is the only file in the architecture directory you author, and the only one you
 never overwrite: read it, extend it, leave what a person wrote alone, and mark an annotation as an

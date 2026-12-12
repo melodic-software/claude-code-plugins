@@ -6,8 +6,7 @@
     "instruction-placement:audit",
     "instruction-placement:check",
     "instruction-placement:establish-hub",
-    "instruction-placement:migrate",
-    "instruction-placement:realign"
+    "instruction-placement:migrate"
   ],
   "queries": [
     {"id": "pos-train-01", "split": "train", "expect_trigger": true, "request": "check for any new misplaced rules since our previous placement review"},

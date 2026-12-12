@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "blacksmith.py adapts kit.py: draw(direction, pose) with step phase and arm swing",
+      "why": "one generator"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "spec.json frames down0, down1 ... each typed out as 48 rows",
+      "why": "hand-written frames"
+    }
+  ]
+}

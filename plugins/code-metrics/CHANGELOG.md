@@ -3,6 +3,24 @@
 All notable changes to the `code-metrics` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.2.8] - 2026-12-08
+
+### Fixed
+
+- Docs and skills no longer contradict how the plugin behaves: the report schema names both readers of saved reports and the audit-suppressions exception, the principles pages note the opt-in `size --check` exit-code gate and that Go cover profiles carry no function regions, and audit-duplication hands you the jscpd install command to run yourself instead of running it.
+
+## [3.2.7] - 2026-12-06
+
+### Changed
+
+- Shared `yaml_subset.py` now syncs from repo-root canonical `lib/yaml_subset.py`; no behavioral change to this plugin.
+
+## [3.2.6] - 2026-12-04
+
+### Changed
+
+- Drop "in this version" from the skill bodies that state Bash has no CRAP and that no `check` gate exists, since the phrase compares against a version the reader never sees.
+
 ## [3.2.5] - 2026-12-03
 
 ### Changed

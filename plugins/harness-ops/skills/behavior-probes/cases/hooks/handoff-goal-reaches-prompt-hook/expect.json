@@ -2,7 +2,7 @@
   "claim": "A typed `/goal <condition>` reaches UserPromptSubmit with the prompt as typed, and under `claude -p` the goal it sets is evaluated and met.",
   "tags": ["/goal", "UserPromptSubmit", "goal evaluator", "hook"],
   "permission_mode": "default",
-  "model": "claude-haiku-5-5",
+  "model": "claude-sonnet-5-5",
   "max_turns": 4,
   "max_budget_usd": 0.5,
   "target": {

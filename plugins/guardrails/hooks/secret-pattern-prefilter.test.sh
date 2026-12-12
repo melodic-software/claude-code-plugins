@@ -1,0 +1,133 @@
+#!/usr/bin/env bash
+# test-scope: plugins/guardrails/hooks/hooks.json plugins/guardrails/hooks/secret-pattern-detection.sh
+# test-scope: plugins/guardrails/lib/secret-detection/secret-patterns.sh
+set -uo pipefail
+
+HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+HOOK="$HOOK_DIR/secret-pattern-detection.sh"
+TEST_TMPDIR="$(mktemp -d)"
+trap 'rm -rf "$TEST_TMPDIR"' EXIT
+
+# shellcheck source=guardrails-test-helpers.sh
+source "$HOOK_DIR/guardrails-test-helpers.sh"
+jq_crlf_free
+
+unset CLAUDE_PROJECT_DIR CLAUDE_PLUGIN_OPTION_SECRET_PATTERN_DETECTION_ALLOWED_ROOTS \
+  CLAUDE_PLUGIN_OPTION_SECRET_PATTERN_DETECTION_SKIP_GITIGNORED
+
+AWS_TOKEN='AKIA''IOSFODNN7EXAMPLE'
+GH_PAT="gh""p_$(printf 'a%.0s' {1..36})"
+SLACK_TOKEN='xox''b-1234567890123-9876543210987'
+STRIPE_TOKEN='sk_live''_abcdefghij1234567890'
+OPENAI_BARE_KEY="sk""-$(printf 'A%.0s' {1..25})"
+FIXTURE="$TEST_TMPDIR/fixture.txt"
+
+# shellcheck source=../lib/secret-detection/secret-patterns.sh
+source "$HOOK_DIR/../lib/secret-detection/secret-patterns.sh"
+assert_eq "prefilter: one needle entry per pattern" "${#SECRET_PATTERNS[@]}" "${#SECRET_NEEDLES[@]}"
+# cant-fail-ok: pins SECRET_PATTERNS so a pattern edit fails here until SECRET_NEEDLES is rechecked.
+PINNED_PATTERNS=(
+  '(AKIA|ASIA|ABIA|ACCA)[A-Z0-9]{16}'
+  'ghp_[0-9a-zA-Z]{36}'
+  'gho_[0-9a-zA-Z]{36}'
+  'gh[us]_[0-9a-zA-Z]{36}'
+  '(^|[^A-Za-z0-9_])ghs_[A-Za-z0-9._-]{36,}|ghs_([0-9]+_)?eyJ[A-Za-z0-9._-]{20,}'
+  'github_pat_[0-9a-zA-Z_]{82}'
+  'glpat-[0-9a-zA-Z_-]{20}'
+  'xoxb-[0-9]{10,13}-[0-9]{10,13}'
+  'xox[pe]-[0-9]{10,13}-'
+  '[sr]k_(test|live|prod)_[0-9a-zA-Z]{10,99}'
+  'sk-(proj|svcacct|admin)-[A-Za-z0-9_-]{20,}'
+  'sk-[A-Za-z0-9]{20,}'
+  '-----BEGIN [A-Z ]*PRIVATE KEY-----'
+)
+assert_eq "prefilter: SECRET_PATTERNS match the list SECRET_NEEDLES was checked against (recheck the needles, then update this list)" \
+  "$(printf '%s\n' "${PINNED_PATTERNS[@]}")" "$(printf '%s\n' "${SECRET_PATTERNS[@]}")"
+NEEDLE_SAMPLES=(
+  "$AWS_TOKEN"
+  "$GH_PAT"
+  "gh""o_$(printf 'a%.0s' {1..36})"
+  "gh""u_$(printf 'a%.0s' {1..36})"
+  " gh""s_abc.def-$(printf 'b%.0s' {1..30})"
+  "github""_pat_$(printf 'c%.0s' {1..82})"
+  "gl""pat-$(printf 'd%.0s' {1..20})"
+  "$SLACK_TOKEN"
+  "xo""xe-1234567890-"
+  "$STRIPE_TOKEN"
+  "sk""-admin-ab_cd-$(printf 'f%.0s' {1..14})"
+  "$OPENAI_BARE_KEY"
+  "-----BEGIN RSA ""PRIVATE KEY-----"
+)
+for i in "${!SECRET_PATTERNS[@]}"; do
+  if LC_ALL=C grep -qE -- "${SECRET_PATTERNS[i]}" < <(printf '%s' "${NEEDLE_SAMPLES[i]-}"); then
+    ok "prefilter: sample $i matches its pattern"
+  else
+    bad "prefilter: sample $i does not match ${SECRET_PATTERNS[i]}"
+  fi
+  if secrets::may_match "x ${NEEDLE_SAMPLES[i]-} y"; then
+    ok "prefilter: pattern $i (${SECRET_LABELS[i]}) passes its sample to grep"
+  else
+    bad "prefilter: pattern $i (${SECRET_LABELS[i]}) drops a matching sample"
+  fi
+done
+for clean in "hello world" "task-list, risk-free and disk-usage" "sk""-$(printf 'g%.0s' {1..19})" "akia lowercase"; do
+  if secrets::may_match "$clean"; then
+    bad "prefilter: '$clean' should skip grep"
+  else
+    ok "prefilter: '$clean' skips grep"
+  fi
+done
+printf -v LONG_CLEAN '%*s' "$((SECRET_NEEDLE_MAX_LEN + 1))" ""
+assert_exit "prefilter: clean text over the length cap goes to grep" 0 \
+  "$(secrets::may_match "$LONG_CLEAN" && echo 0 || echo 1)"
+assert_exit "prefilter: clean text at the length cap skips grep" 1 \
+  "$(secrets::may_match "${LONG_CLEAN:1}" && echo 0 || echo 1)"
+assert_exit "prefilter: any_match finds the AWS key" 0 "$(secrets::any_match "k = $AWS_TOKEN" && echo 0 || echo 1)"
+assert_exit "prefilter: any_match passes clean text" 1 "$(secrets::any_match "k = hello" && echo 0 || echo 1)"
+assert_eq "prefilter: an unset LC_ALL stays unset" "unset" \
+  "$(
+    unset LC_ALL
+    secrets::may_match hello
+    printf '%s' "${LC_ALL-unset}"
+  )"
+assert_eq "prefilter: an exported LC_ALL is restored and stays exported" "LC_ALL=POSIX" \
+  "$(
+    export LC_ALL=POSIX
+    secrets::may_match hello
+    env | grep '^LC_ALL='
+  )"
+assert_exit "prefilter: a readonly LC_ALL leaves the decision to grep" 0 \
+  "$( (
+    readonly LC_ALL=C
+    secrets::may_match hello
+  ) && echo 0 || echo 1)"
+assert_exit "prefilter: POSIX mode leaves the decision to grep" 0 \
+  "$( (
+    set -o posix
+    secrets::may_match hello
+  ) && echo 0 || echo 1)"
+
+GREP_SHIM="$TEST_TMPDIR/grep-shim"
+GREP_LOG="$TEST_TMPDIR/grep-shim.log"
+mkdir -p "$GREP_SHIM"
+{
+  printf '#!/usr/bin/env bash\n'
+  printf 'printf "grep\\n" >>"%s"\n' "$GREP_LOG"
+  printf 'exec "%s" "$@"\n' "$(command -v grep)"
+} >"$GREP_SHIM/grep"
+chmod +x "$GREP_SHIM/grep"
+: >"$GREP_LOG"
+assert_exit "grep shim: clean Write → exit 0" 0 \
+  "$(
+    env PATH="$GREP_SHIM:$PATH" bash "$HOOK" <<<"$(write_json "$FIXTURE" "hello world")" >/dev/null 2>&1
+    echo $?
+  )"
+assert_eq "grep shim: a clean Write starts no grep" "" "$(cat "$GREP_LOG")"
+assert_exit "grep shim: AWS key Write → exit 2" 2 \
+  "$(
+    env PATH="$GREP_SHIM:$PATH" bash "$HOOK" <<<"$(write_json "$FIXTURE" "k = $AWS_TOKEN")" >/dev/null 2>&1
+    echo $?
+  )"
+assert_contains "grep shim: a Write holding a key reaches grep" "$(cat "$GREP_LOG")" "grep"
+
+report

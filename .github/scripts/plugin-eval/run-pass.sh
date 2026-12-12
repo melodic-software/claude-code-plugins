@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+MAX_COST="${MAX_COST:-}"
+EVAL_MODEL="${EVAL_MODEL:-}"
+EVAL_JUDGE_MODEL="${EVAL_JUDGE_MODEL:-}"
+DIR="${DIR:-}"
+TAGS="${TAGS:-}"
+CASE="${CASE:-}"
+ABLATION="${ABLATION:-}"
+OUT="${OUT:-}"
+RUNNER_TEMP="${RUNNER_TEMP:-}"
+
+if ! [[ $MAX_COST =~ ^[1-9][0-9]*$ ]] || ((MAX_COST > 12)); then
+  echo "::error::max-cost-usd must be a whole number from 1 to 12"
+  exit 1
+fi
+if [[ -n "${LANE_API_KEY:-}" ]]; then
+  export ANTHROPIC_API_KEY="$LANE_API_KEY"
+fi
+unset LANE_API_KEY
+if [[ -z "${CLAUDE_CODE_OAUTH_TOKEN:-}" ]]; then
+  unset CLAUDE_CODE_OAUTH_TOKEN
+fi
+export TMPDIR="$HOME/.ev"
+mkdir -p "$TMPDIR" "$OUT"
+args=(--trust-plugin --no-publish --model "$EVAL_MODEL" --judge-model "$EVAL_JUDGE_MODEL"
+  --max-cost-usd "$MAX_COST" --runs 3 --scaffold --keep-temp)
+read -ra tag_list <<<"$TAGS"
+for value in "${tag_list[@]}" "$CASE"; do
+  case "$value" in
+    -*)
+      echo "::error::a case or tag must not start with -"
+      exit 1
+      ;;
+    *) ;;
+  esac
+done
+if [[ "${#tag_list[@]}" -gt 0 ]]; then args+=(--tag "${tag_list[@]}"); fi
+if [[ -n "$CASE" ]]; then args+=(--case "$CASE"); fi
+case "$ABLATION" in
+  "") ;;
+  none) args+=(--ablation none) ;;
+  *)
+    echo "::error::ablation must be empty or none"
+    exit 1
+    ;;
+esac
+status=0
+claude plugin eval "$DIR" --eval-dir evals-deterministic --output-dir "$OUT/run" --json "$OUT/results.json" "${args[@]}" \
+  >"$RUNNER_TEMP/console.log" 2>&1 || status=$?
+echo "claude plugin eval exited $status"

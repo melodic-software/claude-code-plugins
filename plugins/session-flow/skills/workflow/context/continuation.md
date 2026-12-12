@@ -7,7 +7,7 @@ whenever "continue, clear, handoff, background, stop, or compact?" is the live q
 ## Contents
 
 - [Outcome set (derived, not inherited)](#outcome-set-derived-not-inherited)
-- [Zone input (presence-gated, conservative)](#zone-input-presence-gated-conservative)
+- [Zone input (presence-gated)](#zone-input-presence-gated)
 - [Informant inputs (presence-gated pointers, never duplicated reads)](#informant-inputs-presence-gated-pointers-never-duplicated-reads)
 - [The router: ask in order, first yes wins](#the-router-ask-in-order-first-yes-wins)
 - [Output shape: suggest by default](#output-shape-suggest-by-default)
@@ -26,14 +26,15 @@ spawn-brief decision owned by `session-flow:orchestrate` (if enabled); question 
 only entrance and is the router's one non-terminal edge. A cloud session is not a terminal either:
 it rides along as advice (Output shape, below).
 
-## Zone input (presence-gated, conservative)
+## Zone input (presence-gated)
 
 When the `context-usage` plugin is enabled, look up this session's zone word with its
 `mcp__context-usage__status` pull tool (the `zone` field), or resolve it from the snapshot per its
 reader contract (the contract owns the snapshot path, staleness rule, and bands, so read them
 there; this router consumes only the resulting word, and inlines no band values). Plugin not
-enabled, no tool and an absent snapshot, or `unknown` → assume degraded and lean on the judgment tests below (window position
-and response quality). The zone word reports room only. Context-usage's evidence-degraded marker
+enabled, no tool and an absent snapshot, or `unknown` → room is unmeasured: route on response
+quality alone (question 3 passes while the answers show no decay), where visible decay counts as
+degraded and your own estimate of the window never does. The zone word reports room only. Context-usage's evidence-degraded marker
 for this session (`evidence_degraded` in the status tool), or other knowledge that the session was
 compacted, is a separate fact read beside it: earlier conversation survives only as a summary, so
 constraints stated only in conversation may be gone. The marker alone does not make a light zone
@@ -55,9 +56,8 @@ mechanics.
 | Whether the remaining work is already scoped | the consuming repo's work-item tracker | the claimed item's remaining acceptance criteria |
 | The effort the next stage wants | this skill's `context/steps.md`, "Effort per stage" | the level and matched table text that rule advises for the next stage, or its statement that the table could not be read |
 
-An absent informant makes its input simply unknown, the same conservative degradation the zone
-word takes. An unknown input never blocks the router; it only narrows the evidence the
-recommendation can cite.
+An absent informant makes its input simply unknown, as an absent zone word is. An unknown input
+never blocks the router; it only narrows the evidence the recommendation can cite.
 
 **Consulting an informant never means firing one that writes.** `orient` is read-only by contract,
 so reaching for it is free. `reconcile` is not, because it auto-settles proven-done tasks and
@@ -125,8 +125,8 @@ boundary.
    already claim; every other remaining mechanism spends setup cost or loss. In a degraded zone
    only mechanical, low-judgment steps qualify as "simple enough".*
 4. **Is this session's context disposable: the next work is unrelated and nothing from this
-   session carries over to anything, in an attended session the next work item's durable artifacts (its ticket, spec, plan
-   or decomposed item on disk) already hold everything it needs, or two corrections on the same
+   session carries over to anything, in an attended session the next work item's durable artifacts (its ticket, spec, plan,
+   progress file or decomposed item on disk, with the git log) already hold everything it needs, or two corrections on the same
    issue have already failed?** → `/clear`. *The cheapest reset, asked before any writing
    mechanism: capturing state nothing needs is pure cost. Unrelated work is work that neither uses
    this stage's artifact or files nor serves the same Original goal or work item. Between work
@@ -139,19 +139,25 @@ boundary.
    snapshot retention at the pointers below, and tell the user what this rewind would leave
    unrestored. Never offer it as a safety net for orchestrated work.
 
+   - **Pointer**: clear after two failed corrections,
+     <https://code.claude.com/docs/en/best-practices#steer-the-session>; start fresh from a written
+     spec, <https://code.claude.com/docs/en/best-practices#brainstorm-with-claude-first>; start each new context
+     window from a progress file and the git log,
+     <https://www.anthropic.com/engineering/effective-harnesses-for-long-running-agents>
    - **Pointer**: restore options
      <https://code.claude.com/docs/en/checkpointing#rewind-and-summarize>; what is not restored
      <https://code.claude.com/docs/en/checkpointing#limitations>; snapshot retention
      <https://code.claude.com/docs/en/checkpointing#automatic-tracking>
-5. **Does the work leave this session, is this a phase or task boundary with the next phase or
-   task next in sequence (a finished spec or plan moving into execution among them), or is the
+5. **Does the work leave this session, is this a milestone of multi-session work with the next
+   stage next in sequence (a finished spec or plan moving into execution among them), or is the
    next work unrelated while something from this session still carries over?** →
    `session-flow:handoff`, then the user `/clear`s, first naming this session with `/rename <name>`
    when they may want it back through `/resume`. *Leaving means another agent, another
-   checkout, a colleague, another machine, or a break longer than the prompt cache lasts. A phase
-   or task boundary is the end of one stage, plan phase or task with the next one starting: the
-   interview into design, one plan phase into the next, a finished spec or plan into execution.
-   Each starts in a new session from the handoff, whatever the zone. Switching to unrelated work with a follow-up,
+   checkout, a colleague, another machine, or a break longer than the prompt cache lasts. A
+   milestone is the end of one stage of an effort that spans sessions, with the next stage
+   starting: the interview into design, design into plan, a finished spec or plan into execution.
+   Each starts in a new session from the handoff, whatever the zone. A phase boundary inside one
+   task is not a milestone; question 6 owns it. Switching to unrelated work with a follow-up,
    an open item or a finding still owed hands off rather than clears, so that state survives the
    reset. This is the first mechanism that pays a write cost without a live continuation attached:
    a handoff carries forward exactly the state that matters.* The skill ships in this plugin, so it
@@ -159,16 +165,49 @@ boundary.
    has a tool that starts another session (the Claude desktop app's Code tab), name the handoff's
    sibling-session delivery instead of the `/clear`: the user starts a fresh session from the
    resume prompt ([sibling-session-delivery.md](../../../reference/sibling-session-delivery.md)).
-6. **Fallthrough: the next work is in the same phase, activity or task** → `/compact <focus>`,
-   typed by the user, the focus naming what the summary must keep. *Compaction is the default
-   within one task, and it may repeat: a session already compacted compacts again when the window
-   needs it. Within one task the session's context is still its context; at the task's end,
-   question 5 hands off instead.*
-   Pointer: before writing the focus in an attended session, read
-   [what survives compaction](https://code.claude.com/docs/en/context-window#what-survives-compaction)
-   so the focus names only what the summary would otherwise lose; for a standing focus every
-   compaction applies, a "Compact Instructions" section in CLAUDE.md, see
-   [when context fills up](https://code.claude.com/docs/en/how-claude-code-works#when-context-fills-up).
+6. **Is this a phase boundary inside one task or effort (one plan phase into the next, or the
+   start of a long new phase of the same task)?** → `/compact <focus>`, typed by the user, the
+   focus naming what the summary must keep; when you cannot yet name it, ask the user before
+   they compact.
+   *Asked after question 5 because a boundary that ends a multi-session milestone or leaves the
+   session hands off; a boundary inside the task keeps the session's context and only sheds the
+   finished phase's detail. A focus chosen at the boundary beats a summary taken wherever the
+   window happens to fill. Compaction loses detail, most of all constraints stated once and early,
+   so the focus restates those. A light zone at the boundary has already continued at question 3.
+   On a long session `/compact` is itself a large request, since it reads the whole conversation,
+   more so once the prompt cache has expired; a next phase that needs a fresh start rather than
+   continuity is question 4's or question 5's case, not this one.*
+   - **Pointer**: compact with a focus before a long new task,
+     <https://code.claude.com/docs/en/context-window#when-your-context-fills-up>; before writing the
+     focus in an attended session, read
+     [what survives compaction](https://code.claude.com/docs/en/context-window#what-survives-compaction)
+     so the focus names only what the summary would otherwise lose; for the loss of early
+     constraints under compaction, measured on language models rather than on Claude Code, see
+     <https://arxiv.org/abs/2608.11242> and <https://neurips.cc/virtual/2026/176246>; for the cost
+     of compacting a long session, see
+     [keep cost and context down](https://code.claude.com/docs/en/best-practices#keep-cost-and-context-down)
+     and [why usage climbs in a long session](https://code.claude.com/docs/en/costs#why-usage-climbs-in-a-long-session).
+7. **Fallthrough: the next work is in the same task with no natural break** → continue in session
+   and let automatic compaction run, with no command to type. *Within one task the session's
+   context is still its context, and automatic compaction may repeat when the window needs it. At
+   a phase boundary question 6 compacts with a focus instead; at a milestone question 5 hands off.
+   When the answers have visibly decayed before the
+   automatic pass runs, the user acts before it with `/compact <focus>` in question 6's form, and a
+   session already compacted may compact again. The decay trigger is our judgment, not a docs rule (long-context
+   quality: [context rot](https://www.trychroma.com/research/context-rot),
+   [NoLiMa](https://arxiv.org/abs/2502.05167), [RULER](https://arxiv.org/abs/2404.06654)). Standing constraints belong where compaction
+   re-injects or re-runs them rather than summarizes them: the project-root CLAUDE.md, the
+   plan-mode plan, or a `SessionStart` hook matching `compact` (the exact list is at what survives
+   compaction, below).*
+   - **Pointer**: automatic compaction and acting before it,
+     <https://code.claude.com/docs/en/context-window#when-your-context-fills-up>; what
+     [survives compaction](https://code.claude.com/docs/en/context-window#what-survives-compaction);
+     for a standing focus every compaction applies, a "Compact Instructions" section in the project-root CLAUDE.md, see
+     [when context fills up](https://code.claude.com/docs/en/how-claude-code-works#when-context-fills-up);
+     for the auto-compact window per model, see
+     [default auto-compact thresholds](https://code.claude.com/docs/en/model-config#default-auto-compact-thresholds);
+     for turning automatic compaction off, see
+     [`autoCompactEnabled`](https://code.claude.com/docs/en/settings-reference#autocompactenabled).
 
 The timing and task-boundary defaults below apply when no goal or loop is active.
 
@@ -177,19 +216,26 @@ leaving.
 
 **Same-task boundaries.** Whether the next stage is the same task follows the stage boundary:
 
-- within one phase or activity → `/compact <focus>` each time the window needs it (question 6).
-- an explore or research detour inside a stage → stays in that stage's session (question 6).
-- interview → design → plan, one plan phase → the next, and a finished spec or plan → execution
-  each hand off, then `/clear` (question 5).
-- implementation → review runs in fresh context, for example a reviewer subagent.
+- within one phase or activity, with no natural break → continue and let automatic compaction run;
+  answers visibly decaying before it runs → `/compact <focus>` (question 7).
+- an explore or research detour inside a stage → stays in that stage's session (question 7).
+- one plan phase → the next, or the start of a long new phase of the same task, past a light zone →
+  `/compact <focus>`, restating early constraints in the focus (question 6); in a light zone,
+  continue (question 3).
+- interview → design → plan, and a finished spec or plan → execution each hand off, then `/clear`
+  (question 5).
+- implementation → review: when the verification level dispatches a fresh-context reviewer, it
+  runs outside this session, for example as a reviewer subagent; under `light` or `off` the
+  self-review stays in this session (`context/pre-pr.md` step 2).
 - in an attended session, the next work item, when its durable artifacts hold everything it needs
   → `/clear` (question 4).
 - two failed corrections on one issue → `/rewind` to a restore point first when the attempts were
   file edits in an attended session, else `/clear` (question 4).
 
-We route by task: the same task compacts with a focus; a phase or task boundary, next in
-sequence, hands off; unrelated work hands off when anything carries over and clears when nothing
-does; work that leaves the session hands off.
+We route by task: the same task continues and lets automatic compaction run; a phase boundary
+inside it compacts with a focus once the zone is past light; a milestone of multi-session work, next in sequence, hands off;
+unrelated work hands off when anything carries over and clears when nothing does; work that leaves
+the session hands off.
 
 - Mid-phase, when bulk reading or searching would fill the window, hand that part to a subagent
   before compacting, so the window fills with its short return instead of the raw material; each
@@ -225,7 +271,7 @@ behalf. Emit three things:
   give the literal invocation to run, plus whatever hand-work an absent-skill fallback requires.
 
 State the evidence even when it is thin: "no zone snapshot and no orient briefing, judged from
-window position and response quality" is a legitimate recommendation basis, and an honest one.
+response quality alone" is a legitimate recommendation basis, and an honest one.
 
 **A pending effort change rides along as advice.** When the next stage's effort input differs
 from the level this session runs at, or that level is unknown, add the advised level, the matched
@@ -313,17 +359,23 @@ explicit licenses. It never elects autonomy for itself, and no standing config g
 For long-running delegated work, the same routing applies one level down, with a twist that keeps
 the parent's window clean:
 
-- A **worker** approaching its zone boundary writes its own handoff file unless the active goal or
-  loop rule selects automatic compaction. When it writes a handoff, it uses the handoff engine's
-  structure and returns only the path to its parent.
+- **Subagent context bounds (`maxTurns` and `autoCompactWindow`).** `context-usage` zone lines go
+  to the main conversation only and never reach subagents
+  (`plugins/context-usage/reference/reader-contract.md`), so a subagent cannot trigger a relay from
+  a `context-usage` zone notice. Bound delegated workers up front with explicit `maxTurns` and
+  per-agent `autoCompactWindow` frontmatter (and let automatic compaction or a bounded turn budget
+  govern long subagent work).
+- A **worker** approaching its turn cap, visible output decay, or an explicit orchestrator checkpoint
+  writes its own handoff file unless the active goal or loop rule selects automatic compaction. When
+  it writes a handoff, it uses the handoff engine's structure and returns only the path to its parent.
 - On receiving the path, the **orchestrator** retires the worker and seeds
   a fresh agent with the resume prompt built from that path, briefed "read that file, then
   continue its remaining next steps", and never reads the handoff body itself. State passes
   worker → worker without ever occupying the parent's context window.
 - **The initiative is the orchestrator's.** A worker routes and writes at its fork point; it does
   not elect to stop, summarize, or hand off on a self-estimate of its remaining window. What it
-  acts on is what this router acts on everywhere else: the measured zone word, the user's own
-  report, and visible decay in its own output.
+  acts on is explicit bounds (`maxTurns`, `autoCompactWindow`), the orchestrator's checkpoint, the
+  user's own report, and visible decay in its own output.
 
 Spawn-brief discipline for workers (turn/budget caps, spec-every-spawn) is owned by
 `session-flow:orchestrate` (if enabled); without it, put the relay instruction directly in the

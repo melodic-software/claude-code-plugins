@@ -1,0 +1,45 @@
+{
+  "branding": {
+    "title": "Page branding (JSON)",
+    "description": "Palette, type and logo overrides for rendered HTML pages as one JSON object matching branding in docs/conventions/rendered-views.yaml. Empty (default): shipped look. Repository team and personal override files win; invalid values are reported and ignored."
+  },
+  "cli_update_hint": {
+    "title": "Update hint for the CLI",
+    "description": "Optional text shown when the daily check finds this plugin's CLI behind its latest release, such as how your machines update it. Empty shows only the version line."
+  },
+  "install_python_deps_enabled": {
+    "title": "Install Python deps hook"
+  },
+  "lane_app_slug": {
+    "title": "Lane GitHub app slug"
+  },
+  "lane_instance": {
+    "title": "Lane instance ID"
+  },
+  "medium": {
+    "title": "Preferred delivery medium"
+  },
+  "model_notices": {
+    "title": "Model notices"
+  },
+  "native_suggestions": {
+    "title": "Native command suggestions"
+  },
+  "output_dir": {
+    "title": "Output directory"
+  },
+  "redact_identifiers": {
+    "title": "Redact identifiers",
+    "description": "Comma-separated names and paths the publish redactor also replaces in reports this plugin's transcript-mining scripts publish. Empty adds none."
+  },
+  "stdin_read_timeout": {
+    "title": "Stdin read timeout (seconds)"
+  },
+  "time_units": {
+    "title": "Time units in estimates"
+  },
+  "transcript_sources_file": {
+    "title": "Transcript sources file",
+    "description": "JSON file of the Claude Code configuration directories this plugin's transcript-mining skills read, here and on hosts reached over ssh. Unset: only this host's, CLAUDE_CONFIG_DIR or ~/.claude. A missing file falls back to that with a warning; a malformed one stops the run."
+  }
+}

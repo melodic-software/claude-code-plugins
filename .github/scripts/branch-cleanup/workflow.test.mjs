@@ -24,8 +24,8 @@ test("the select-stale-branches job's token writes nothing; the delete job's wri
 
 test("each job checks the kill switch before every step that reads or deletes", () => {
   for (const [name, steps] of [
-    ["select-stale-branches", ["Install resolve-config's dependencies", "Plan the deletes"]],
-    ["delete", ["Install resolve-config's dependencies", "Download the candidate list", "Delete stale branches", "Upload the ledger"]],
+    ["select-stale-branches", ["Plan the deletes"]],
+    ["delete", ["Download the candidate list", "Delete stale branches", "Upload the ledger"]],
   ]) {
     const body = job(name);
     assert.match(body, /uses: \.\/\.base\/\.github\/actions\/check-kill-switch/, name);

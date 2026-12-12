@@ -7,8 +7,8 @@ case "$_WT_DIR" in
   /* | ?:[/\\]*) HOOK_DIR="$_WT_DIR" ;;
   *) HOOK_DIR="$(cd "$_WT_DIR" && pwd)" ;;
 esac
-# shellcheck source=hook-utils.sh
-source "$HOOK_DIR/hook-utils.sh"
+# shellcheck source=hook-stdin.sh
+source "$HOOK_DIR/hook-stdin.sh"
 
 gate::refuse() {
   local remedy="$1"
@@ -92,6 +92,14 @@ if [[ -n "$data_root" ]]; then
   trap 'rm -f "$root_file"' EXIT
   printf '%s' "$data_root" >"$root_file"
   args+=(--data-root-file "$root_file")
+fi
+
+DEPS_CAP_MAX_SECONDS=240
+deps_cap="${WORKTREE_CREATE_DEPS_CAP_SECONDS:-}"
+if [[ "$deps_cap" =~ ^[0-9]+$ ]] && ((${#deps_cap} > 18 || 10#$deps_cap > DEPS_CAP_MAX_SECONDS)); then
+  printf 'worktree-create-gate: WORKTREE_CREATE_DEPS_CAP_SECONDS=%s is above the %ss ceiling that keeps the fetch, git worktree add and the install under the 300 s WorktreeCreate hook timeout; using %s\n' \
+    "$deps_cap" "$DEPS_CAP_MAX_SECONDS" "$DEPS_CAP_MAX_SECONDS" >&2
+  export WORKTREE_CREATE_DEPS_CAP_SECONDS="$DEPS_CAP_MAX_SECONDS"
 fi
 
 path="$(bash "$helper" "${args[@]}")"

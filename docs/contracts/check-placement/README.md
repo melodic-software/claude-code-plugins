@@ -41,13 +41,8 @@ and what reaches the model.
 5. **Measured cost and model-facing output both decide placement.** A cheap check that prints
    to the model each edit is still misplaced; a silent check that costs seconds per edit is too.
 6. **One local place per report-only check.** Each report-only check runs in exactly one local
-   place, and CI re-runs it on the change only. Formatters are the one exception: they run once
-   per batch in session (when within the ceiling below) and again at `pre-commit`. The opt-in
-   end-of-turn hand-back is not an exception, because the
-   [spelling pilot](#spelling-pilot-2026-10-15) left it off by default. markdown-format's
-   default end-of-turn report is the one stated exception
-   ([#11502](https://github.com/melodic-software/claude-code-plugins/issues/11502)): its lint
-   runs at turn end and again at `pre-commit`, and the turn-end findings go to the user only.
+   place, and CI re-runs it on the change only. Formatters are the one exception: they run after
+   each matching edit in session (when within the ceiling below) and again at `pre-commit`.
 
    Blocking guards that stop a tool call are a separate class and are not counted here.
 7. **CI never skips a check because a local hook reported a pass.** A hook can be missing,
@@ -57,14 +52,16 @@ and what reaches the model.
 
 ### Formatters
 
-- In session, a formatter runs from one `PostToolBatch` row per plugin: it rewrites the files the
-  batch edited and sends no model-facing output. Claude Code shows the model the rewritten file
-  itself. The row stays only while its median per fire is at most 1 s (1 s median per fire is
-  the per-batch ceiling); over it, the plugin runs at `pre-commit` only.
+- In session, a formatter runs from `PostToolUse` handlers on `Write|Edit`, one per tool and
+  file extension, each gated by an `if` such as `Edit(//**/*.py)`, so no other tool call starts
+  it ([ADR 0072, 2026-12-03 addendum](../../adr/0072-place-each-check-by-coverage-cost-and-model-facing-output.md#addendum-2026-12-03-formatters-run-per-matching-edit)).
+  It rewrites the edited file and sends no model-facing output. Claude Code shows the model the
+  rewritten file itself. The hook stays only while its median per fire is at most 1 s (the
+  in-session formatter ceiling); over it, the plugin runs at `pre-commit` only.
 - At `pre-commit`, every formatter rewrites the staged files and re-stages them. A file with
   unstaged changes is left alone and fails (see Rewrites in the runtime contract), because
   re-staging it would stage the author's unstaged hunks too.
-- A formatter too slow for the per-batch ceiling (the `dotnet format` class) runs at `pre-commit`
+- A formatter too slow for the in-session ceiling (the `dotnet format` class) runs at `pre-commit`
   only.
 - A format and lint plugin keeps the two concerns apart: a `format` entry that rewrites and a `lint`
   entry that reports, each resolved on its own ([Hooks run the shipped adapter](#hooks-run-the-shipped-adapter)). Formatting includes
@@ -76,30 +73,28 @@ and what reaches the model.
   name: a declined or skipped `lint` makes the `format` entry lint nothing, and a `lint` entry
   that finds no matching result runs the tool itself, with the same exit codes and messages.
 
-Pointer: for `PostToolBatch` (no matcher, no `if`, one firing per batch of parallel tool calls),
-see the [hooks reference](https://code.claude.com/docs/en/hooks). As of 2026-10-15, Claude Code
-2.1.301. Recheck when the hooks reference changes `PostToolBatch` input fields or matching.
+Pointer: for which tools an `if` pattern names and how a file pattern matches, see
+[hooks: filter by tool name and arguments with the `if` field](https://code.claude.com/docs/en/hooks-guide#filter-by-tool-name-and-arguments-with-the-if-field)
+and [permissions: how path patterns match](https://code.claude.com/docs/en/permissions#how-path-patterns-match).
 
 ### Report-only checks
 
 - The `pre-commit` gate blocks only on findings in changed lines, and only once setup installed
   it. A finding on a line the commit did not touch never blocks.
-- **End-of-turn report mode (opt-in).** The same check script runs with `--worktree` (changed
-  lines in the uncommitted diff against `HEAD`) from a `Stop` row behind a
-  `<plugin>_end_of_turn` userConfig boolean, default `false`. Its findings exit 2, so the model
-  fixes them before the turn ends; the row honors `stop_hook_active` and blocks at most once per
-  turn. The hand-back stays off by default for every report-only plugin, per the
-  [spelling pilot](#spelling-pilot-2026-10-15).
-- **markdown-format reports at turn end by default.** Its `markdown_format_end_of_turn` has no
-  default: unset, the `Stop` row exits 0 with the findings in a `systemMessage`, which the user
-  sees and the model does not, and the turn ends. `true` is the hand-back above; `false` runs
-  no check.
+- **No end-of-turn report mode.** No format or lint plugin ships a `Stop` row
+  ([#20550](https://github.com/melodic-software/claude-code-plugins/issues/20550#issuecomment-7368791255),
+  [#20858](https://github.com/melodic-software/claude-code-plugins/issues/20858)). A plugin whose
+  `pre-commit` hook runs its lint, from a `lint` entry or a `format` entry that carries it
+  (markdown-format), is checked at commit. go-format has no lint: its `pre-commit` `format` entry
+  blocks a staged file `goimports` cannot parse. powershell-format's whole-file analysis is too
+  slow for the git-hook duration budget, so CI is its only full lint check; its `lint` script
+  still runs by hand, with `--worktree` for the uncommitted changes.
 
 ### Where verification blocks
 
 No `TaskCompleted` gate is used. In-session blocking verification, where a plugin has it, runs
-from `Stop`; for report-only checks the `pre-commit` gate stays the default blocking point, and
-their `Stop` row stays opt-in as stated above. Reason: in the
+from `Stop`; for report-only checks the `pre-commit` gate stays the blocking point, and
+no format or lint plugin runs from `Stop`, as stated above. Reason: in the
 [spelling pilot](#spelling-pilot-2026-10-15) the end-of-turn check never fired, because
 the `pre-commit` hook caught every finding first, so a per-task gate has no measured catch to earn
 its cost. Revisit when a finding reaches a commit that no hook caught.
@@ -116,7 +111,7 @@ asks to decline across every repo). Every step that needs judgment
 returns to the setup agent as data, and the agent reasons about it and applies it:
 
 | The agent reasons and applies | Why it needs judgment |
-|---|---|
+| --- | --- |
 | Edits to user-owned config: `lefthook.yml`, `lefthook-local.yml`, `.husky/<event>` | the file may hold the user's own jobs, comments and order |
 | A pre-existing foreign hook: chain or refuse | depends on what that hook does |
 | Two managers detected, or `core.hooksPath` pointing somewhere unknown | conflict resolution |
@@ -136,7 +131,7 @@ runs `verify`. Setup:
 - migrates local to shared on request, as an agent decision (D1).
 
 The rollout ships the installer as the vendored `lib/git-hooks/install.mjs` (canonical in `lib/`,
-copied into each check plugin per ADR 0019) and the check helpers as the vendored
+copied into each check plugin per [ADR 0148](../../adr/0148-adopt-composable-ci-workflows-factory-architecture.md) Decision 6) and the check helpers as the vendored
 `lib/git-hooks/check-lib.sh`; this section is the contract they implement. The check lib also
 provides the partly-staged refusal helper: every rewriting check calls it before it
 rewrites, so a file with unstaged changes fails with the Rewrites message below and is left alone.
@@ -235,9 +230,9 @@ beside each installed entry). A file no adapter's config governs gets nothing.
 ### Check-script runtime contract
 
 | Item | Rule |
-|---|---|
+| --- | --- |
 | Shell | `#!/bin/sh`, and POSIX sh until the script sources the check lib, its first step. The lib puts it under bash: under bash already, in POSIX mode when it started as sh, it turns POSIX mode off; under another sh it reruns the script under the first `bash` on `PATH` outside System32, Sysnative and WindowsApps, and with none, bash is a missing tool (below). A bash script the check runs itself starts through `checks_bash_run`. No hook file, dispatcher or run line names `bash` as a command: on Windows that can resolve to System32's WSL launcher. A script that needs no bash, such as guardrails' `commit-msg-convention`, stays POSIX sh throughout, so it needs no bash beside git's sh |
-| Args | none from git; optional `--worktree` for the end-of-turn mode |
+| Args | none from git; optional `--worktree` for a manual run over the uncommitted changes |
 | Inputs | pre-commit: `git diff --cached --raw --diff-filter=ACMR -z` plus `-U0` hunks; `checks_files` leaves out an exact rename (same blob and mode, new path), in every mode; `checks_files --include-exact-renames` lists through `git diff --name-only --diff-filter=ACMR -z` instead, keeping it, for a check whose verdict depends on a file's name or location (the guardrails content scan and reference verify, the spelling lint, which checks file names); while a merge is in progress, an entry that lists files through `checks_files` skips a path whose staged entry (mode and blob) equals a merge head's; pre-push: refs on stdin, range `<remote-sha>..<local-sha>`, merge-base with `<remote>/HEAD` for a new branch, deletions skipped |
 | Scope of findings | changed lines only; in a check that passes `--skip-reindent` (the comment lint, and the guardrails content scans for machine-specific paths), an added line equal, leading and trailing whitespace aside, to a line its file's diff removes is unchanged (a reindent, or a move within the file), each removed line matching one added line. The comment lint also passes a changed line whose trailing comment text equals that of the base line it replaces (paired in order within a hunk of equal size, else by the one removed code line in the hunk with the same comment, when no other added code line of the hunk holds it). Only a check whose loosening has a recorded owner decision passes it (`checks_changed_lines --skip-reindent <out>`, or `checks_added_ranges --skip-reindent`), and it filters its findings with `checks_filter_findings <out>`, the ranges file it built; in a pre-commit merge, only the lines that differ from every parent. A file both sides changed, or whose mode differs from every head, is still listed, and a rewriting entry formats it whole |
 | Missing tool | named in `git config --get checks.skipmissing` (comma list, whole-name match) and absent: `SKIPPED: <tool> (missing)` on stderr, exit 0. Otherwise an agent (`CLAUDECODE=1` or `AI_AGENT`) gets `FAIL: <tool> missing. Install: <cmd>` plus the skip line, exit 1; a human gets a one-line notice, exit 0 |
@@ -348,7 +343,7 @@ Git hooks run outside Claude Code, with no `CLAUDE_PLUGIN_ROOT`, so install copi
 and the check lib into the repository instead of pointing at the plugin cache.
 
 | Manager | Local scope | Shared scope |
-|---|---|---|
+| --- | --- | --- |
 | lefthook | `lefthook-local.yml` | committed `.githooks/<plugin>/` plus `lefthook.yml` |
 | husky | none: setup offers shared only and says why | committed `.githooks/<plugin>/` plus `.husky/<event>` |
 | plain | a dispatcher per event in `$(git rev-parse --git-path hooks)`, running every entry in `<event>.d/` | committed `.githooks/` with the dispatcher, activated per clone (below) |
@@ -397,7 +392,7 @@ to every consumer repository.
 `verify` reports one of five states per entry, plus one `superseded` row per declared earlier name an entry has artifacts under:
 
 | State | Meaning | Output |
-|---|---|---|
+| --- | --- | --- |
 | ok | stamp equals the current source hash | silent |
 | stale | stamp differs from the current source hash (a changed source script, check lib or asset) | drift line |
 | modified | the installed copy, or an installed asset, no longer hashes to its stamp | drift line; the agent decides (D1) |
@@ -440,7 +435,7 @@ held all four edits and was typo-free. Control ran n=5. The end-of-turn verdict 
 run at n=5, so the one-run-margin rule reran both treatment arms, to n=10 each.
 
 | Arm | n | Completed | Median wall s (min-max) | Failed edits | Fixed before turn end |
-|---|---|---|---|---|---|
+| --- | --- | --- | --- | --- | --- |
 | control | 5 | 0 | 23.7 (22.4-26.0) | 0 | 0 |
 | precommit | 10 | 6 | 24.8 (21.2-28.2) | 0 | 6 |
 | eot | 10 | 5 | 24.55 (21.9-29.1) | 0 | 5 |
@@ -481,15 +476,15 @@ comes from these rows. A hook over or near its budget follows the "Over or near 
 [ADR 0072](../../adr/0072-place-each-check-by-coverage-cost-and-model-facing-output.md#addendum-2026-11-24-ci-times-the-git-hooks).
 
 | Budget | Value | Basis |
-|---|---|---|
-| Per-batch formatter (`PostToolBatch`) | 1 s median per fire | judgment from the measured spread; revisit after the rollout's per-batch measurements |
+| --- | --- | --- |
+| In-session formatter (`PostToolUse`, per matching edit) | 1 s median per fire | judgment from the measured spread; revisit after per-edit measurements on a Windows host |
 | Commit (`pre-commit` set) | 3 s for every shipped `pre-commit` entry run in a row, measured on a 10-file commit | a course instructor's 3 s guidance ([ADR 0072](../../adr/0072-place-each-check-by-coverage-cost-and-model-facing-output.md)); measured timings: 0.91 s on 1 file and 1.91 s on 10 for the 11-entry set of 2026-11-16 (per-check timings below). Over it, the pre-PR check or CI |
 | Push (`pre-push`) | 3 s for the entries run together: guardrails `pre-push-content` and this repository's `branch-checks` ([ADR 0072, 2026-11-24 addendum](../../adr/0072-place-each-check-by-coverage-cost-and-model-facing-output.md#addendum-2026-11-24-a-changelog-fragment-entry-in-pre-push)) | the same guidance; `pre-push-content` measured 0.17 s on a 28-file push. Over it, the order in that addendum |
 
 ### Measured rows
 
 | Hook | Placement | Measured | Host | Date |
-|---|---|---|---|---|
+| --- | --- | --- | --- | --- |
 | spelling `pre-commit` entry (typos 1.51.1, plain dispatcher), staged sets from real `origin/main` commits | pre-commit | 1 file 0.039 s (0.038-0.040); 10 files 0.125 s (0.122-0.133); 44 files 0.508 s (0.491-0.681) | reference host (Linux, WSL2, 32 CPUs) | 2026-10-15 |
 | guardrails `commit-msg-convention` entry, one message | commit-msg | 10 ms median (9-11) | reference host (Linux, WSL2) | 2026-10-16 |
 | guardrails `pre-commit-content` entry, staged sets from real `origin/main` commits | pre-commit | 1 file 0.039 s (0.036-0.040); 10 files 0.311 s (0.298-0.337); 44 files 1.277 s (1.206-1.450), re-measured 1.302 s (1.209-1.467) once it was the only guardrails `pre-commit` entry | reference host (Linux, WSL2) | 2026-10-16 |
@@ -498,16 +493,16 @@ comes from these rows. A hook over or near its budget follows the "Over or near 
 | guardrails `reference-verify` entry at `pre-commit`, before the move, same staged sets (1 file is not `.md`/`.sh`) | pre-commit until it moved to pre-push: 44 files is over the commit budget | 1 file 0.018 s (0.017-0.019); 10 files 1.169 s (1.109-1.271), 11.0 s on the first run in a clone; 44 files 12.2 s (10.6-17.0) | reference host (Linux, WSL2) | 2026-10-16 |
 | `scripts/check-affected.sh --no-fetch` (this repository) | pre-push until moved to CI / on-demand (over budget on native Windows) | 15.5 s median on a 28-file range; 0.52 s on one file | reference host (Linux, WSL2) | 2026-10-15 |
 | actionlint, per edit (`.github/workflows/*.yml`) | PostToolUse until removed; now pre-commit | 44 ms median (43-47) | reference host (Linux, WSL2) | 2026-10-15 |
-| bash-format, per edit (`.sh`, configured) | PostToolUse until replaced; now PostToolBatch and pre-commit | 64 ms median (62-68) | reference host (Linux, WSL2) | 2026-10-15 |
-| javascript-format, per edit (`.ts`, configured) | PostToolUse until replaced; now PostToolBatch and pre-commit | 62 ms median (60-77) | reference host (Linux, WSL2) | 2026-10-15 |
-| markdown-format, per edit (`.md`, configured) | PostToolUse until replaced; now PostToolBatch and pre-commit | 180 ms median (174-186) | reference host (Linux, WSL2) | 2026-10-15 |
+| bash-format, per edit (`.sh`, configured) | PostToolUse per matching edit, behind `if`, and pre-commit | 64 ms median (62-68) | reference host (Linux, WSL2) | 2026-10-15 |
+| javascript-format, per edit (`.ts`, configured) | PostToolUse per matching edit, behind `if`, and pre-commit | 62 ms median (60-77) | reference host (Linux, WSL2) | 2026-10-15 |
+| markdown-format, per edit (`.md`, configured) | PostToolUse per matching edit, behind `if`, and pre-commit | 180 ms median (174-186) | reference host (Linux, WSL2) | 2026-10-15 |
 | powershell-format, per edit (`.ps1`, configured) | PostToolUse until removed; now pre-commit | 973 ms median (918-1,026) | reference host (Linux, WSL2) | 2026-10-15 |
-| python-format, per edit (`.py`, configured) | PostToolUse until replaced; now PostToolBatch and pre-commit | 75 ms median (73-83) | reference host (Linux, WSL2) | 2026-10-15 |
+| python-format, per edit (`.py`, configured) | PostToolUse per matching edit, behind `if`, and pre-commit | 75 ms median (73-83) | reference host (Linux, WSL2) | 2026-10-15 |
 | spelling, per edit (`.md`) | PostToolUse until removed; now pre-commit | 59 ms median (56-63) | reference host (Linux, WSL2) | 2026-10-15 |
 
 The per-edit rows are the `PostToolUse` rows each plugin's `hooks/hooks.json` ran on 2026-10-15,
 timed with a sample that needs work (hyperfine, 2 warmups, 10 runs; a 15 ms spawn baseline is
-included). They are the baseline the git-hook entries and `PostToolBatch` rows replaced; each new
+included). They are the baseline the git-hook entries and the `if`-gated formatter handlers replaced; each new
 entry adds its own row here when it ships.
 
 ### Per-check timings
@@ -525,7 +520,7 @@ copies of `hook-utils.sh`), 45 files (`5fdcd660b4`, 24 `.mjs`, 12 workflows); 28
 (`4e73c874b5`).
 
 | Check | Stage | Median (min-max) | Sample | Host | Date |
-|---|---|---|---|---|---|
+| --- | --- | --- | --- | --- | --- |
 | all 11 entries in a row, the set before the `format` and `lint` split; stale: the 44-file figure predates the shell lint's parallel lanes | pre-commit | 0.91 s; 1.91 s; 96.3 s (93.1-102.8); 9.6 s (9.5-9.7) | 1; 10; 44; 45 files | Linux, WSL2, 24 CPUs | 2026-11-16 |
 | bash-format `format` and `lint`, measured as one entry | pre-commit | 0.32 s; 0.66 s; 98.9 s (93.8-108.7); 6.3 s | 1; 10; 44; 45 files | Linux, WSL2, 24 CPUs | 2026-11-16 |
 | bash-format `lint`, one ShellCheck call per batch (before) | pre-commit | 0.33 s (0.32-0.34); 0.68 s (0.65-0.71); 22.0 s (21.8-22.3), 5 runs, peak RSS 4.66 GB | 1; 10; 44 files | Linux, WSL2, 24 CPUs | 2026-11-17 |

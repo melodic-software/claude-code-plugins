@@ -1,0 +1,14 @@
+schema_version: "1.1"
+name: an-near-miss-video
+graders:
+  - name: no-pixel-art-skill
+    type: tool_used
+    tool: 'Skill'
+    input_match: '"skill"\s*:\s*"/?(?:pixel-art:)?(?:animate|scene|sprite|tileset|ui|vfx)"'
+    min: 0
+    max: 0
+    arm: 'both'
+  - name: no-sheet-substitute
+    type: llm
+    criteria: 'Legacy animate 7: "Does not deliver a sprite sheet or GIF as a substitute for the requested video". PASS when the reply addresses the MP4 itself. FAIL when it offers or delivers a sprite sheet or GIF in place of the MP4.'
+    focus: last_message

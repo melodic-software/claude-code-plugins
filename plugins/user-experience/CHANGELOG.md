@@ -3,6 +3,12 @@
 All notable changes to the `user-experience` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.4.37] - 2026-12-09
+
+### Fixed
+
+- `user-experience:evaluator` states its `maxTurns: 30` limit, keeps enough turns to return its findings table, and names each part of the method it did not reach.
+
 ## [0.4.36] - 2026-12-02
 
 ### Fixed

@@ -161,8 +161,8 @@ it structurally rather than by heuristic:
   that starts writing between two paths cannot be covered by an earlier path's approval.
 
 Two consequences worth stating plainly. First, on Windows and macOS the engine returns
-`execution-platform-unsupported`, so a Windows temp root, where this growth was measured, is a
-manual-lane job under the per-item human prompt, never an engine apply. Second, the honest posture
+`execution-platform-unsupported`, so a Windows temp root goes through the per-tier `handoff-apply`
+Recycle Bin lane and a macOS one through the manual lane, never an engine `apply`. Second, the honest posture
 here is that a temp root is a *low*-confidence target however large it looks: the tier is set by what
 can be proven quiescent, not by how much space would be reclaimed.
 
@@ -368,7 +368,7 @@ omits it is denied. The engine itself never reads `CLAUDE_PLUGIN_DATA` for gener
 state: only the `--data-root` the guard validated may place it.
 
 **Handing the values over up front.** A plugin `UserPromptExpansion` hook matching
-`disk-hygiene:clean$` runs `engine_context.py` through the same launcher, with the same
+`^/?disk-hygiene:clean$` runs `engine_context.py` through the same launcher, with the same
 `--plugin-root` argument, when the command expands. It prints the guard's interpreter, engine
 path and `resolve_authorized_data_root()` result as `additionalContext`, so the skill needs no
 denied call to learn them, and the guard's denials need not repeat them. It grants nothing: the guard still judges every call, and a hook that fails prints
@@ -378,7 +378,7 @@ belt share the same three channels, so a `--plugin-dir` session with no marketpl
 reports `data_root: none` on both sides. **Pointer:** when checking which invocations fire the
 event, what its matcher reads, and where `additionalContext` goes, fetch
 [UserPromptExpansion](https://code.claude.com/docs/en/hooks#userpromptexpansion) live.
-Whether `command_name` carries the leading `/` was not observed, so the matcher admits both.
+Whether `command_name` carries the leading `/` was not observed, so the matcher admits both; it is anchored at both ends so no longer command name ending in `disk-hygiene:clean` fires it.
 
 The hook is the chosen primary delivery path for both values. The one denied bare-python probe in
 the no-hook path is an accepted residual: the probe cannot supply `hook_python` to itself.
@@ -619,31 +619,32 @@ permission rules, the same as after a scan-only run. The difference is timing, c
 lane, where the belt's `ask` is the only prompt on a PowerShell delete; a forged end there drops that
 prompt for the rest of the verify's hour.
 
-**Treat a resumed process as one without the belt.** Our probe found the belt absent after
-`claude -p --resume`, so a resumed session has no deny-by-default Bash lane and no PowerShell deletion
-prompts from this plugin; the always-on engine gate, the permission mode and the auto-mode classifier
-remain. The plugin answers with a notice, not a gate: the `UserPromptExpansion` hook for a typed
-`/disk-hygiene:clean`, and a `PreToolUse` hook on the `Skill` tool for a model load of it, each write a per-session marker (`clean-invoked/<session_id>.launched` under the
-plugin data directory, through the launcher's `--launch-marker`), and on a `SessionStart` whose `source`
-is `resume` the plugin's existing `SessionStart` entry (`hooks/resume-notice.mjs`) finds that marker and
-tells the model to make no delete or overwrite until the user types `/disk-hygiene:clean` again, which
-registers the belt again. It relies on the model following the notice. Both paths are needed: a typed
-command fires `UserPromptExpansion` and skips `PreToolUse`, and a Skill-tool load fires only
-`PreToolUse`. The `Skill` row writes the marker only when `tool_input.skill` names
-`disk-hygiene:clean`, launches nothing else and prints nothing, so it makes no permission decision.
-The marker is written before
-the launcher resolves Python, so an expansion blocked for want of an interpreter still leaves it, and a
-later resume still warns; that errs toward no deletes. The marker is keyed on the session id, so a
-session that starts under a new id gets no notice.
+**Treat a resumed process as one without the belt.** Our probe found the belt absent after `claude -p --resume`,
+so a resumed session has no deny-by-default Bash lane and no PowerShell deletion prompts from this plugin; the
+always-on engine gate, the permission mode and the auto-mode classifier remain. The plugin answers with a notice: the
+`UserPromptExpansion` hook for a typed `/disk-hygiene:clean` and a `PreToolUse` hook on the `Skill` tool for a model
+load of it each write a per-session marker (`clean-invoked/<session_id>.launched` under the plugin data directory,
+through the launcher's `--launch-marker`); on a `SessionStart` whose `source` is `resume`, `hooks/resume-notice.mjs`
+finds it and tells the model, until the user types `/disk-hygiene:clean` again (re-registering the belt), to run no Bash
+or PowerShell delete, recycle, move or overwrite, directly or through a subagent, of any path inside a directory a
+disk-hygiene audit scanned in this session (including through a parent directory, glob or wildcard, whether or not
+the audit list is still visible), and no `hygiene.py` `apply` or `handoff-apply`; Edit and Write, which the belt
+never matched, stay outside it. Both paths are needed: a typed command fires only `UserPromptExpansion`, a Skill-tool
+load only `PreToolUse`. The `Skill` row writes the marker only when `tool_input.skill` names `disk-hygiene:clean`,
+launches nothing else and prints nothing, so it makes no permission decision. The marker is written before the
+launcher resolves Python, so an expansion blocked for want of an interpreter still leaves it and a later resume
+still warns, erring toward no deletes. The marker is keyed on the session id, so a session under a new id gets no notice.
 
-- **Pointer**: the probe (runs b, c and e) in
-  <https://github.com/melodic-software/claude-code-plugins/issues/5609#issuecomment-6388935329> and
-  [#9853](https://github.com/melodic-software/claude-code-plugins/issues/9853); only headless
-  `-p --resume` was probed, not interactive resume, `--continue`, `/clear` or compaction. For how long
-  a skill's hooks stay registered, read
-  [Hooks in skills and agents](https://code.claude.com/docs/en/hooks#hooks-in-skills-and-agents); for
-  what a `SessionStart` hook can return, read
-  [SessionStart decision control](https://code.claude.com/docs/en/hooks#sessionstart-decision-control).
+- **Pointer**: the probe (runs b, c and e) in <https://github.com/melodic-software/claude-code-plugins/issues/5609#issuecomment-6388935329>
+  and [#9853](https://github.com/melodic-software/claude-code-plugins/issues/9853); only headless `-p --resume` was probed,
+  not interactive resume, `--continue`, `/clear` or compaction. For how long a skill's hooks stay registered, read
+  [Hooks in skills and agents](https://code.claude.com/docs/en/hooks#hooks-in-skills-and-agents); for what a `SessionStart`
+  hook can return, read [SessionStart decision control](https://code.claude.com/docs/en/hooks#sessionstart-decision-control).
+
+**Accepted residual: the notice is narrower than the belt.** While a run is open (a pending manual-lane verify,
+say), the belt denies all Bash but the engine shapes and the read-only allowlist, and gates PowerShell deletion
+spellings, at any path; the notice covers Bash and PowerShell removals only inside scanned directories. We accept
+that: the notice is advisory, not a gate, and relies on the model following it.
 
 An absent, unreadable, or ambiguous read fails **closed to enabled**: the guard stays
 active and forces a human prompt before every mutation **it sees**, meaning every Bash engine `apply`
@@ -689,7 +690,7 @@ Even when the switch resolves enabled, the PowerShell lane is a raised bar, not 
 mutation spelling passes it, so the engine's own containment, revalidation, and platform gates remain the
 deletion authority, except inside the [opt-in elevated script](#opt-in-elevation).
 
-**Hook launch form, and what it does and does not bound.** All three registrations use **exec form**:
+**Hook launch form, and what it does and does not bound.** All three guard surfaces use **exec form**:
 the engine gate on `PreToolUse`, its detector on `Stop`, and the skill-frontmatter belt in the clean
 skill's frontmatter. In each, `command` is `node` and `args` names `hooks/exec-bash.mjs`, then
 `hooks/run-python-hook.sh` and that script's arguments. Bare `"command": "bash"` resolves to the WSL

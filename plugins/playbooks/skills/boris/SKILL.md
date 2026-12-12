@@ -73,7 +73,7 @@ Read the reference file matching the user's question. Multi-topic question = rea
 | Worktrees | `claude --worktree`, subagent isolation |
 | /simplify | Parallel agents for code quality review |
 | /batch | Parallel code migrations with worktree isolation |
-| /loop | Schedule recurring session tasks; recurring jobs expire, see [Seven-day expiry](https://code.claude.com/docs/en/scheduled-tasks#seven-day-expiry) |
+| /loop | Schedule recurring session tasks; recurring jobs expire, see [Recurring task expiry](https://code.claude.com/docs/en/scheduled-tasks#recurring-task-expiry) |
 | Code Review | Agent-powered PR reviews that catch real bugs |
 | /btw | Ask questions mid-task without breaking flow |
 | /effort | Effort level; for what the command sets, see [Adjust effort level](https://code.claude.com/docs/en/model-config#adjust-effort-level) |

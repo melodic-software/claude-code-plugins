@@ -2,7 +2,7 @@
 
 Gate a CI lane on the org and repository kill switches before its model step, and, on a gate that
 starts new work, on the GITHUB_TOKEN budget too. The lane proceeds only when both switches read
-exactly `false`; a switch that is unset, empty or holds any other value stops it
+exactly `true`; a switch that is unset, empty or holds any other value stops it
 ([ADR 0049](../../../docs/adr/0049-run-ci-lanes-on-github-hosted-runners-under-trigger-and-token-hardening.md)
 condition 4). Nothing writes the switches automatically: they are manual brakes.
 
@@ -67,11 +67,10 @@ again on that reading. It logs `started after the reset` when the start then goe
 follows rate-guard's `waitBudgetMs` rule, and the job's timeout must hold it.
 
 With `lane` set, the gate also reads that lane's `lanes.<id>` block in
-[`pr-pipeline.yaml`](../../../docs/conventions/pr-pipeline.yaml) through resolve-config's
-`configFromBase` (the job installs resolve-config's packages first and passes `standards-path`), in
+[`.github/lane-config.json`](../../lane-config.json) in
 [`lane-gate.mjs`](lane-gate.mjs). It reads the block only after both switches proceed, so the block
 can stop a lane but never start one a switch, or a per-lane variable such as
-`CLAUDE_REVIEW_DISABLED`, turned off. It stops the lane with:
+`FACTORY_REVIEW_DISABLED`, turned off. It stops the lane with:
 
 - `lane-off` when `enabled` is `false`, before the budget read and any other read, or when the
   block cannot be read: no `lanes.<id>` section, a config the schema rejects, or a `max-open` with
@@ -92,16 +91,16 @@ logs a `lane-gate` notice naming its cause. The gates that pass `lane` today are
 `pr-unblock-address-feedback`, `pr-unblock-review-dependency`, `pr-unblock-fix-ci`,
 `intake-triage`, `work-resolve-issue`; the pr-unblock lanes' switches are in
 [the pr-unblock activity workflows](../../../docs/conventions/pr-pipeline/README.md#the-pr-unblock-activity-workflows)), the
-`pr-review-hosted` and `pr-review-security-hosted` gates (beside their `CLAUDE_REVIEW_DISABLED` and
-`CLAUDE_SECURITY_REVIEW_DISABLED` checks, so either one stops the review), the first gates of
+`pr-review-hosted` and `pr-review-security-hosted` gates (beside their `FACTORY_REVIEW_DISABLED` and
+`FACTORY_SECURITY_REVIEW_DISABLED` checks, so either one stops the review), the first gates of
 `pr-review-main`, `pr-verify`, `pr-rate-merge-risk` and `maintenance-measure-skill-edit`, and
 `maintenance-scan-architecture`'s gate; [`lane-gate.test.mjs`](lane-gate.test.mjs) records every
-other lane with the reason its gates read no block yet. A sparse job lists `.github/actions/resolve-config/`,
-`.github/scripts/lib/github-client.mjs`, `docs/conventions/pr-pipeline.yaml` and the schema; [`lane-gate.test.mjs`](lane-gate.test.mjs) checks a
+other lane with the reason its gates read no block yet. A sparse job lists `.github/lane-config.json`
+and `.github/scripts/lib/github-client.mjs`; [`lane-gate.test.mjs`](lane-gate.test.mjs) checks a
 pull-request, a scheduled and an issue lane.
 
 The repository switch has its own name because a repository variable named
-`CLAUDE_LANES_DISABLED` replaces the org value in `vars`, so it could re-enable lanes under an
+`FACTORY_LANES_ENABLED` replaces the org value in `vars`, so it could re-enable lanes under an
 org-wide stop. This gate cannot see such a shadow. The token broker denies a write lane's mint,
 and a read lane's broker check, while one exists.
 
@@ -122,7 +121,7 @@ and the pr-unblock legs (its dispatcher and pr-refine), which fix existing pull 
 which a person or a pull request starts, keep it too.
 
 Set `defer: "true"` instead on a gate that finishes existing work only where a later run that never
-defers recovers it: pr-merge's PR-scoped arm run (`inputs.pr`), whose work the 30-minute sweep does,
+defers recovers it: pr-merge's PR-scoped arm run (`inputs.pr`), whose work the hourly sweep does,
 the two hosted review callers' gates, whose stop notice prints `cause=defer reset=<epoch>`, and
 pr-verify's Check Intent, whose second gate runs after the resolver and the trigger gate (so a run
 that would skip never defers), with the switches already read, and whose `Note the deferral` step
@@ -163,7 +162,7 @@ A lane job that uses this gate:
 - Sets `permissions: contents: read, pull-requests: read`, both read-only. claude-code-action
   passes the job's `GITHUB_TOKEN` into the model's environment, so a job that runs a model holds
   no App token or other write credential
-  ([ADR 0085](../../../docs/adr/0085-run-org-lanes-from-ci-workflows-under-one-lanes-app-with-central-grants.md);
+  ([ADR 0148](../../../docs/adr/0148-adopt-composable-ci-workflows-factory-architecture.md) Decision 6, formerly ADR 0085;
   [`model-job-permissions.test.mjs`](../../scripts/lib/model-job-permissions.test.mjs) fails one
   that does). Every write runs in a separate job with no model, under the lane's App token.
 - Runs this gate and [`check-trusted-trigger`](../check-trusted-trigger/README.md) with no

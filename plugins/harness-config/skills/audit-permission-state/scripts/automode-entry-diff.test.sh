@@ -69,6 +69,19 @@ assert_contains "a version-suffixed runner is dropped" "$OUT" "entry-diff droppe
 assert_contains "a narrow version-suffixed runner carries over" "$OUT" "entry-diff kept scopes=user Bash(pnpm@9 install)"
 assert_contains "the newer-class summary reconciles" "$OUT" "entry-diff summary allow_before=11 dropped=6 suspended=0 kept=5"
 
+PATH_SCOPED_INTERP=$(
+  cat <<'EOF'
+project settings present /fx/repo/.claude/settings.json
+effective allow scopes=project precedence_basis=uncontested Bash(bash tools/repo-grep.sh *)
+effective allow scopes=project precedence_basis=uncontested Bash(bash .claude/hooks/*.test.sh *)
+effective allow scopes=project precedence_basis=uncontested Bash(bash -c *)
+EOF
+)
+OUT=$(diff_only "$PATH_SCOPED_INTERP")
+assert_contains "an interpreter fixed to a script path carries over" "$OUT" "entry-diff kept scopes=project Bash(bash tools/repo-grep.sh *)"
+assert_contains "an interpreter fixed to a globbed hook path carries over" "$OUT" "entry-diff kept scopes=project Bash(bash .claude/hooks/*.test.sh *)"
+assert_contains "an interpreter with a flag-led wildcard is dropped" "$OUT" "entry-diff dropped class=interpreter-wildcard scopes=project Bash(bash -c *)"
+
 SCOPED_AGENT=$(
   cat <<'EOF'
 user settings present /fx/home/.claude/settings.json

@@ -2,8 +2,8 @@
 
 Detail behind the boundary section in
 [SKILL.md](../SKILL.md#boundary-with-the-bundled-simplify-skill). Each row states the decision this skill takes about the
-bundled surface, the upstream section to read for the current behavior,
-and the event that makes it worth checking again. The sibling `batch-simplify` skill keeps its own
+bundled surface and the upstream section to read for the current behavior. The sibling
+`batch-simplify` skill keeps its own
 record against the same surface in
 [../../batch-simplify/context/bundled-simplify.md](../../batch-simplify/context/bundled-simplify.md), "Decision records".
 
@@ -20,8 +20,8 @@ record against the same surface in
 
 Both surfaces clean code without changing behavior. They differ in anchor: `/simplify` refines a
 diff that exists, and tidy hunts unfiled drift across a glob-scoped focus area regardless of recent
-activity, under a scope budget, shipping one structure-only PR. The description's `Skip when:
-/simplify refines the current diff` clause is the routing half of this record.
+activity, under a scope budget, shipping one structure-only PR. The description's
+`Not for current diff (/simplify)` clause is the routing half of this record.
 
 ## Presence
 
@@ -29,12 +29,6 @@ Tidy never invokes the bundled skill and never chains into it; a session where i
 resolve is an ordinary session.
 
 ## Extraction record
-
-The registry row's observation is a 2026-08-23 extraction of the 2.1.232 binary, in which the skill
-appears as a bundled skill. This record re-verified the registration on the installed 2.1.263
-binary by string search and read the commands and code-review pages, all on 2026-09-11; the
-pointers above were re-read live on 2026-10-11 and are the live source for everything this record
-decides.
 
 Probe observation (ours): a string search of the installed 2.1.263 binary on 2026-09-11 found the
 registered description "Review the changed code for reuse, simplification, efficiency, and

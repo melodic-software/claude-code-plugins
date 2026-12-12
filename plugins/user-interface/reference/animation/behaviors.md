@@ -144,11 +144,10 @@ Illustration (CSS):
 
 ## Toast: `toast`
 
-- Enters from its edge by its own size with a fade, and leaves the way it came. Enters with
-  translate + fade from its screen edge (at the bottom edge, up from `animation.travel_px.large`
-  below), within `animation.duration_ms.large`, ease-out. Exit: fade + small translate toward the
-  edge, faster. A dismissed toast is a permanent
-  exit, so it leaves on `in`.
+- Enters with translate + fade from its screen edge (at the bottom edge, up from
+  `animation.travel_px.large` below), within `animation.duration_ms.large`, ease-out. Exit: fade +
+  small translate toward the edge, faster. A dismissed toast is a permanent exit, so it leaves on
+  `in`.
 - Motion that retargets from the current value, never a restarting keyframe, because toasts arrive
   in bursts.
 - When stacking, move existing toasts with `transform` (never re-layout), same easing, and use a
@@ -160,8 +159,7 @@ Illustration (CSS):
 
 ## Accordion and collapse: `accordion`
 
-- Expands to the measured content height, never an unmeasured automatic height: the technique is in
-  `../types/web.md` ("Expand to content height").
+- Expands to its content height the way `../types/web.md` ("Expand to content height") says.
 - Keep it short (`small` to `medium`): it costs layout on every frame, so a long duration is
   expensive as well as slow.
 - Expose the open or closed state on the trigger, and make closed content unreachable.
@@ -189,9 +187,9 @@ Illustration (CSS; set `--n` per child, 0, 1, 2 and so on, in the markup):
 ```css
 .entrance > * {
   opacity: 0;
-  translate: 0 8px;
-  filter: blur(2px);
-  animation: rise-in 350ms ease-out forwards;
+  translate: 0 {{animation.travel_px.medium}}px;
+  filter: blur({{animation.blur_px.soften}}px);
+  animation: rise-in 350ms cubic-bezier({{animation.easing.out}}) forwards;
   animation-delay: calc(var(--n, 0) * {{animation.stagger_ms.section}}ms);
 }
 @keyframes rise-in {

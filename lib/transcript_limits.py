@@ -32,9 +32,11 @@ except ImportError:
     resource = None
 
 LOCK_NAME = "claude-transcript-run"
+LOCK_BACKLOG = 128
 IONICE_TIMEOUT_S = 10
 LINUX_PLATFORMS = frozenset({"linux", "wsl"})
 PROBE_TIMEOUT_S = 0.5
+PROBE_BACKOFF_S = 0.005
 SANDBOX_ERRNOS = frozenset({errno.EACCES, errno.EPERM, errno.EROFS})
 ENFORCEMENT: dict[str, dict[str, str]] = {
     "memory_ceiling": dict.fromkeys(PLATFORMS, "rss-check"),
@@ -84,7 +86,7 @@ def local_lock(name: str = LOCK_NAME, platform: str = sys.platform) -> HostLock:
         holder = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         try:
             holder.bind("\0" + name)
-            holder.listen(8)
+            holder.listen(min(socket.SOMAXCONN, LOCK_BACKLOG))
         except OSError:
             holder.close()
             return HostLock("abstract-socket", False, _holder_pid(name))
@@ -142,18 +144,29 @@ def _holder_pid(name: str) -> int | None:
     peercred = getattr(socket, "SO_PEERCRED", None)
     if peercred is None:
         return None
-    probe = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-    probe.settimeout(PROBE_TIMEOUT_S)
-    try:
-        probe.connect("\0" + name)
-        pid, _uid, _gid = struct.unpack(
-            "3i", probe.getsockopt(socket.SOL_SOCKET, peercred, struct.calcsize("3i"))
-        )
-    except OSError:
-        return None
-    finally:
-        probe.close()
-    return pid or None
+    deadline = time.monotonic() + PROBE_TIMEOUT_S
+    while True:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return None
+        probe = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        probe.settimeout(remaining)
+        try:
+            probe.connect("\0" + name)
+            pid, _uid, _gid = struct.unpack(
+                "3i",
+                probe.getsockopt(socket.SOL_SOCKET, peercred, struct.calcsize("3i")),
+            )
+            return pid or None
+        except OSError as exc:
+            if exc.errno != errno.EAGAIN:
+                return None
+        finally:
+            probe.close()
+        sleep_s = min(PROBE_BACKOFF_S, deadline - time.monotonic())
+        if sleep_s <= 0:
+            return None
+        time.sleep(sleep_s)
 
 
 def peak_rss_bytes() -> int | None:

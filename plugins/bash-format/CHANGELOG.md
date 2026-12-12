@@ -3,6 +3,55 @@
 All notable changes to the `bash-format` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [5.1.3] - 2026-12-12
+
+### Changed
+
+- Shared `exec-bash.mjs` synced where this plugin carries it (it gains the `--skip-unless-eol-work` flag for eol-normalizer's row); no other change to this plugin.
+
+## [5.1.2] - 2026-12-09
+
+### Fixed
+
+- A git-hook check that cannot create its temp directory now says the check did not run and how to fix `TMPDIR`, instead of passing silently.
+
+## [5.1.1] - 2026-12-08
+
+### Fixed
+
+- The setup skill now says ShellCheck falls back to the standards repository's `.shellcheckrc` before its own defaults, and that a clone with the retired `lint-full` entry still runs it at pre-push.
+
+## [5.1.0] - 2026-12-05
+
+### Changed
+
+- The session formatter runs from `PostToolUse` handlers on `Write|Edit`, one per tool and extension, each gated by an `if` such as `Edit(//**/*.sh)`, in place of the `PostToolBatch` row. A `Read`, `Grep`, `Glob` or `Bash` call, or an edit of any other file type, now starts no process; a `.sh` or `.bash` edit starts one and is formatted right after it. `bash_format_enabled`, the other options and what a rewrite produces are unchanged. A legacy `MultiEdit` call is no longer formatted in session, and parallel edits to one file in a single batch can see a rewrite between them.
+
+## [5.0.1] - 2026-12-04
+
+### Changed
+
+- Replace the monolithic `hooks/hook-utils.sh` copy with the focused `hook-json.sh`, `hook-path.sh`, `hook-git.sh`, and `hook-file-path.sh` shared modules in `hooks/bash-format.sh` (#20855). No runtime behavior change.
+
+## [5.0.0] - 2026-12-03
+
+### Removed
+
+- **Breaking:** the end-of-turn `Stop` row and its `bash_format_end_of_turn` option are removed. The git pre-commit `lint` entry runs the same ShellCheck lint at commit, so a turn end no longer starts a process for this plugin ([#20550](https://github.com/melodic-software/claude-code-plugins/issues/20550)). A saved `bash_format_end_of_turn` value no longer does anything.
+- The commit-time check runs only once the plugin's git `pre-commit` entry is installed in the repository: run `/bash-format:setup apply install-git-hooks` there to install it.
+
+## [4.0.7] - 2026-12-03
+
+### Changed
+
+- The shared hook library's git command-word resolver now treats `git.exe`, `git.cmd`, a variable bound to git and any unbound expansion at the command position as git. This plugin's hooks do not call it, so their behavior is unchanged.
+
+- The pre-commit `lint` entry counts the files ShellCheck follows from a script's `source` lines
+  and `# shellcheck source=` directives toward the 2,000-line limit, so a short script that
+  sources a large library is linted with `--extended-analysis=false` at commit and with dataflow
+  analysis in `lint-full`, and lanes are balanced by that count. A script sourcing a 2,867-line
+  hook library no longer takes ShellCheck's dataflow pass over 4,900 lines at commit.
+
 ## [4.0.6] - 2026-12-03
 
 ### Changed

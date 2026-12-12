@@ -33,9 +33,9 @@ Cover is documented as an audio-derived re-style: it keeps the melody, carries l
 
 **Workaround to test:** re-record the demo with the desired chords, then Cover that recording. Suno documents the upload-to-Cover workflow; expecting the new progression to carry through is an inference from Cover's audio inheritance, not a Suno recommendation or an in-app-verified guarantee.
 
-**Community corroboration for Cover (unaudited, community-derived; MEDIUM confidence):** The `jackrighteous` Suno covers guide says Cover preserves core identity (such as the main melody, chorus hook, lyric concept, and rhythmic signature) while transforming genre, era, instrumentation, vocal treatment, rhythm section, production texture, or energy arc. It also cautions that Cover remains generative and may reinterpret details rather than reproduce every bar. The guide says nothing about chords, harmony, or key under Cover. The Cover-specific documented-absence finding above therefore stands and is now corroborated by a community source as well as by first-party silence.
+**Community corroboration for Cover (unaudited, community-derived; LOW-MEDIUM confidence: one community guide, no Reddit consensus):** The `jackrighteous` Suno covers guide says Cover preserves core identity (such as the main melody, chorus hook, lyric concept, and rhythmic signature) while transforming genre, era, instrumentation, vocal treatment, rhythm section, production texture, or energy arc. It also cautions that Cover remains generative and may reinterpret details rather than reproduce every bar. The guide says nothing about chords, harmony, or key under Cover. The Cover-specific documented-absence finding above therefore stands, corroborated by one community source as well as by first-party silence.
 
-**Prompt-side harmonic nudges (general generation, not Cover-specific; unaudited, community-derived; MEDIUM confidence):**
+**Prompt-side harmonic nudges (general generation, not Cover-specific; unaudited, community-derived; between LOW-MEDIUM and MEDIUM: two community guides, no Reddit consensus):**
 
 Two independent community sources converge on two harmonic nudges:
 
@@ -115,7 +115,7 @@ changes a tier's max upload):
 3. Arm with Record button
 4. Set the prompt for that track only. Describe just the instrument:
 
-   ```
+   ```text
    tenor sax solo, smooth jazz phrasing, breathy mid-register, 8-bar lead
    ```
 
@@ -138,7 +138,7 @@ changes a tier's max upload):
 3. `Add a new track` for the replacement
 4. Prompt narrowly. Describe just the instrument:
 
-   ```
+   ```text
    punchy 808 trap drums with hi-hat triplets, no other percussion, 140 BPM
    ```
 

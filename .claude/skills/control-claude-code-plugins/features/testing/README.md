@@ -7,7 +7,7 @@ The skills of `plugins/testing`. Each one is driven with `<plugin-dir>` set to `
 - `audit`: Detect tests that cannot fail. Report, gate, or persist.
 - `check-visual-parity`: Baseline screenshots before a change, pixel counts against them after.
 - `cleanup`: Rewrite, quarantine or delete low-value tests behind a mutation gate, or delete cannot-fail ones.
-- `diagnose`: Root-cause failing tests, never retry blindly.
+- `fix-failing`: Root-cause and fix failing tests, never retry blindly; `diagnose` stops at the cause.
 - `plan`: Classify changes by required test type and coverage gaps.
 - `run-e2e`: Start the app, drive real flows, capture evidence.
 - `setup`: Configure the testing plugin's can't-fail checks for this repository. No plain-words entry.

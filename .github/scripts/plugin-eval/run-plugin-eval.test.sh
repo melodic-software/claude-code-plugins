@@ -1,0 +1,199 @@
+#!/usr/bin/env bash
+# test-scope: .github/scripts/plugin-eval/run-plugin-eval.sh .github/workflows/pr-run-plugin-evals-leg.yml
+set -uo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
+SCRIPT="$ROOT/.github/scripts/plugin-eval/run-plugin-eval.sh"
+
+# shellcheck source=../../../scripts/lib/test-harness.sh
+. "$ROOT/scripts/lib/test-harness.sh"
+
+TMP_ROOT="$(mktemp -d)"
+trap 'rm -rf "$TMP_ROOT"' EXIT
+
+out="$(HOME="$TMP_ROOT/home" MAX_COST=5 DISPATCH=true MODEL="-bad" EFFORT="" EVAL_MODEL=sonnet EVAL_JUDGE_MODEL=haiku \
+  RUNS=1 ALLOW_TOOLS="" TAGS="" CASE="" CASES="" REAL_SERVERS=false SUITES="" OUT="$TMP_ROOT/out" bash "$SCRIPT" 2>&1)"
+rc=$?
+if [[ $rc -ne 0 && "$out" == *"::error::model must be a model ID or alias"* ]]; then
+  ok "rejects model starting with a dash"
+else
+  fail "bad model: rc=$rc out='$out'"
+fi
+
+BIN="$TMP_ROOT/bin"
+mkdir -p "$BIN" "$TMP_ROOT/home"
+cat >"$BIN/claude" <<'SH'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >"$CAPTURED_ARGS"
+echo "suite output"
+exit 0
+SH
+chmod +x "$BIN/claude"
+
+args_file="$TMP_ROOT/args"
+out_dir="$TMP_ROOT/eval-results"
+out="$(PATH="$BIN:$PATH" HOME="$TMP_ROOT/home" CAPTURED_ARGS="$args_file" \
+  MAX_COST=5 DISPATCH=false MODEL="" EFFORT="" EVAL_MODEL=sonnet EVAL_JUDGE_MODEL=haiku \
+  RUNS=1 ALLOW_TOOLS="" TAGS="" CASE="" CASES="" REAL_SERVERS=false \
+  SUITES="$(printf 'plugins/demo\tevals-deterministic\n')" OUT="$out_dir" bash "$SCRIPT" 2>&1)"
+rc=$?
+if [[ $rc -eq 0 && "$(cat "$out_dir/demo/exit-code")" == "exit 0" && "$(cat "$out_dir/demo/console.log")" == "suite output" ]] &&
+  grep -qF -- '--ablation none' "$args_file"; then
+  ok "redirects PR eval console output to file, records exit code, and defaults ablation to none"
+else
+  fail "PR run-plugin-eval failed: rc=$rc out='$out' args='$(cat "$args_file" 2>/dev/null)'"
+fi
+
+out="$(PATH="$BIN:$PATH" HOME="$TMP_ROOT/home" CAPTURED_ARGS="$args_file" \
+  MAX_COST=5 DISPATCH=true MODEL="" EFFORT="" EVAL_MODEL=claude-sonnet-5-5 EVAL_JUDGE_MODEL=claude-sonnet-5-5 \
+  RUNS=1 ALLOW_TOOLS="" TAGS="" CASE="" CASES="" REAL_SERVERS=false ABLATION=with-without \
+  SUITES="$(printf 'plugins/demo\tevals\n')" OUT="$out_dir" bash "$SCRIPT" 2>&1)"
+rc=$?
+if [[ $rc -eq 0 ]] && grep -qF -- '--ablation with-without' "$args_file"; then
+  ok "passes explicit --ablation with-without when requested"
+else
+  fail "explicit ablation failed: rc=$rc out='$out' args='$(cat "$args_file" 2>/dev/null)'"
+fi
+
+run_dispatch() {
+  PATH="$BIN:$PATH" HOME="$TMP_ROOT/home" CAPTURED_ARGS="$args_file" \
+    MAX_COST=5 DISPATCH=true MODEL="" EFFORT="" EVAL_MODEL=claude-sonnet-5-5 EVAL_JUDGE_MODEL=claude-sonnet-5-5 \
+    RUNS=3 ALLOW_TOOLS="" TAGS="" CASE="" CASES="" REAL_SERVERS=false \
+    SUITES="$(printf 'plugins/demo\tevals\n')" OUT="$out_dir" "$@" bash "$SCRIPT" 2>&1
+}
+
+rm -f "$args_file"
+out="$(run_dispatch env JUDGE_MODEL=claude-opus-5-5)"
+rc=$?
+if [[ $rc -eq 0 ]] && grep -qF -- '--judge-model claude-opus-5-5 ' "$args_file" && grep -qF -- '--model claude-sonnet-5-5 ' "$args_file" &&
+  [[ "$(cat "$out_dir/demo/judge-model")" == claude-opus-5-5 ]]; then
+  ok "a dispatched judge-model replaces EVAL_JUDGE_MODEL, is recorded beside the results, and leaves the agent model alone"
+else
+  fail "judge-model override: rc=$rc out='$out' args='$(cat "$args_file" 2>/dev/null)'"
+fi
+
+rm -f "$args_file"
+out="$(run_dispatch env JUDGE_MODEL="")"
+rc=$?
+if [[ $rc -eq 0 ]] && grep -qF -- '--judge-model claude-sonnet-5-5 ' "$args_file"; then
+  ok "an empty judge-model keeps EVAL_JUDGE_MODEL"
+else
+  fail "empty judge-model: rc=$rc out='$out' args='$(cat "$args_file" 2>/dev/null)'"
+fi
+
+for bad in "-flag" "opus;id" "claude opus" "a/b"; do
+  rm -f "$args_file"
+  out="$(run_dispatch env JUDGE_MODEL="$bad")"
+  rc=$?
+  if [[ $rc -ne 0 && "$out" == *"::error::judge-model must be a model ID or alias"* && ! -e "$args_file" ]]; then
+    ok "rejects judge-model '$bad' before any eval starts"
+  else
+    fail "bad judge-model '$bad': rc=$rc out='$out'"
+  fi
+done
+
+rm -f "$args_file"
+out="$(PATH="$BIN:$PATH" HOME="$TMP_ROOT/home" CAPTURED_ARGS="$args_file" \
+  MAX_COST=5 DISPATCH=false MODEL="" EFFORT="" JUDGE_MODEL=claude-opus-5-5 CALIBRATE=true EVAL_MODEL=sonnet EVAL_JUDGE_MODEL=haiku \
+  RUNS=1 ALLOW_TOOLS="" TAGS="" CASE="" CASES="" REAL_SERVERS=false \
+  SUITES="$(printf 'plugins/demo\tevals-deterministic\n')" OUT="$out_dir" bash "$SCRIPT" 2>&1)"
+rc=$?
+if [[ $rc -eq 0 ]] && grep -qF -- '--judge-model haiku ' "$args_file" && ! grep -qF -- '--threshold' "$args_file"; then
+  ok "a pull request run ignores the dispatch judge-model and calibrate inputs"
+else
+  fail "workflow_run lock: rc=$rc out='$out' args='$(cat "$args_file" 2>/dev/null)'"
+fi
+
+rm -f "$args_file"
+out="$(run_dispatch env CALIBRATE=true JUDGE_MODEL=claude-opus-5-5 CASE="capital-*" TAGS="smoke")"
+rc=$?
+args="$(cat "$args_file" 2>/dev/null)"
+if [[ $rc -eq 0 && " $args " == *" --threshold 0 "* && " $args " == *" --ablation none "* && " $args " == *" --runs 3 "* &&
+  " $args " == *" --judge-model claude-opus-5-5 "* && " $args " == *" --keep-temp "* &&
+  " $args " != *" --case "* && " $args " != *" --tag "* ]]; then
+  ok "calibrate mode runs the generated suite at threshold 0 with no ablation and no source case or tag filter"
+else
+  fail "calibrate args: rc=$rc out='$out' args='$args'"
+fi
+
+rm -f "$args_file"
+out="$(run_dispatch env CALIBRATE=true ABLATION=with-without)"
+rc=$?
+if [[ $rc -ne 0 && "$out" == *"::error::calibrate mode runs --ablation none"* && ! -e "$args_file" ]]; then
+  ok "calibrate mode refuses the with-without ablation"
+else
+  fail "calibrate with-without: rc=$rc out='$out'"
+fi
+
+suite_plugin="$TMP_ROOT/suites/judged"
+plain_plugin="$TMP_ROOT/suites/plain"
+mkdir -p "$suite_plugin/evals" "$plain_plugin/evals"
+printf 'claude-opus-5-5\n' >"$suite_plugin/evals/judge-model"
+run_suites() {
+  PATH="$BIN:$PATH" HOME="$TMP_ROOT/home" CAPTURED_ARGS="$args_file" \
+    MAX_COST=5 MODEL="" EFFORT="" EVAL_MODEL=claude-sonnet-5-5 EVAL_JUDGE_MODEL=claude-haiku-5-5 \
+    RUNS=1 ALLOW_TOOLS="" TAGS="" CASE="" CASES="" REAL_SERVERS=false OUT="$out_dir" "$@" bash "$SCRIPT" 2>&1
+}
+
+for dispatch in false true; do
+  rm -f "$args_file"
+  out="$(run_suites env DISPATCH="$dispatch" SUITES="$(printf '%s\tevals\n' "$suite_plugin")")"
+  rc=$?
+  if [[ $rc -eq 0 ]] && grep -qF -- '--judge-model claude-opus-5-5 ' "$args_file" &&
+    [[ "$(cat "$out_dir/judged/judge-model")" == claude-opus-5-5 ]]; then
+    ok "a suite's judge-model file replaces EVAL_JUDGE_MODEL on a run with dispatch=$dispatch"
+  else
+    fail "suite judge-model file, dispatch=$dispatch: rc=$rc out='$out' args='$(cat "$args_file" 2>/dev/null)'"
+  fi
+done
+
+rm -f "$args_file"
+out="$(run_suites env DISPATCH=true JUDGE_MODEL=claude-sonnet-5-5 SUITES="$(printf '%s\tevals\n' "$suite_plugin")")"
+rc=$?
+if [[ $rc -eq 0 ]] && grep -qF -- '--judge-model claude-sonnet-5-5 ' "$args_file" &&
+  [[ "$(cat "$out_dir/judged/judge-model")" == claude-sonnet-5-5 ]]; then
+  ok "a dispatched judge-model overrides the suite's judge-model file"
+else
+  fail "dispatch over suite file: rc=$rc out='$out' args='$(cat "$args_file" 2>/dev/null)'"
+fi
+
+rm -f "$args_file"
+out="$(run_suites env DISPATCH=false SUITES="$(printf '%s\tevals\n' "$plain_plugin")")"
+rc=$?
+if [[ $rc -eq 0 ]] && grep -qF -- '--judge-model claude-haiku-5-5 ' "$args_file" &&
+  [[ "$(cat "$out_dir/plain/judge-model")" == claude-haiku-5-5 ]]; then
+  ok "a suite with no judge-model file keeps EVAL_JUDGE_MODEL"
+else
+  fail "no suite file: rc=$rc out='$out' args='$(cat "$args_file" 2>/dev/null)'"
+fi
+
+rm -f "$out_dir/judged/judge-model" "$out_dir/plain/judge-model"
+out="$(run_suites env DISPATCH=false SUITES="$(printf '%s\tevals\n%s\tevals\n' "$suite_plugin" "$plain_plugin")")"
+if [[ "$(cat "$out_dir/judged/judge-model")" == claude-opus-5-5 && "$(cat "$out_dir/plain/judge-model")" == claude-haiku-5-5 ]]; then
+  ok "each suite in one run gets its own judge"
+else
+  fail "per-suite judge: out='$out' judged='$(cat "$out_dir/judged/judge-model" 2>/dev/null)' plain='$(cat "$out_dir/plain/judge-model" 2>/dev/null)'"
+fi
+
+for bad in "-flag" "claude opus" "a/b" ""; do
+  printf '%s\n' "$bad" >"$suite_plugin/evals/judge-model"
+  rm -f "$args_file"
+  out="$(run_suites env DISPATCH=false SUITES="$(printf '%s\tevals\n' "$suite_plugin")")"
+  rc=$?
+  if [[ $rc -ne 0 && "$out" == *"::error::evals/judge-model must hold a model ID or alias"* && ! -e "$args_file" ]]; then
+    ok "rejects a suite judge-model file holding '$bad' before the suite runs"
+  else
+    fail "bad suite judge-model '$bad': rc=$rc out='$out'"
+  fi
+done
+
+out="$(HOME="$TMP_ROOT/home" MAX_COST=5 DISPATCH=true MODEL="" EFFORT="" EVAL_MODEL=claude-sonnet-5-5 EVAL_JUDGE_MODEL=claude-sonnet-5-5 \
+  RUNS=1 ALLOW_TOOLS="" TAGS="" CASE="" CASES="" REAL_SERVERS=false ABLATION=invalid SUITES="" OUT="$TMP_ROOT/out" bash "$SCRIPT" 2>&1)"
+rc=$?
+if [[ $rc -ne 0 && "$out" == *"::error::ablation must be none or with-without"* ]]; then
+  ok "rejects unsupported ablation value"
+else
+  fail "bad ablation: rc=$rc out='$out'"
+fi
+
+test_harness::report

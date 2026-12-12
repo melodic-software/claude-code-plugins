@@ -102,6 +102,10 @@ organization-provided servers from user-configured ones, and no P1-P5 criterion 
   [Provide servers through managed settings](https://code.claude.com/docs/en/managed-mcp#provide-servers-through-managed-settings)
   live.
 
+The script does not read Admin Console settings, so turning off the Admin Console "Allow local MCP
+servers" switch can stop local stdio rows the inventory marks `effective = yes`; see
+[How restrictions appear to users](https://code.claude.com/docs/en/managed-mcp#how-restrictions-appear-to-users).
+
 ### Phase 2: Evaluate P1-P5
 
 Load [reference/checklist.md](reference/checklist.md) and evaluate each row whose `effective` is

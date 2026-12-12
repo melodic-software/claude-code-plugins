@@ -120,7 +120,7 @@ reports "already configured".
 ## Output
 
 Report the observed personal value, the repository convention, any mismatch, the state of each
-prerequisite, and the exact next action (`/plugin configure knowledge` for `library_dir`,
+prerequisite, and the exact next action (`/plugin configure knowledge@<marketplace>` for `library_dir`,
 or `apply install-deps` for provisioning). A `library_dir` change takes effect in a fresh session,
 not this one. Do not claim it this session.
 

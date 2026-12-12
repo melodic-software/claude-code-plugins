@@ -11,11 +11,10 @@ Option A: one owner. Dual-owner (handoff writes the artifact; dispatch owns cont
 - **Basis:** Issue [#3952](https://github.com/melodic-software/claude-code-plugins/issues/3952).
   `/implementation:implement-dispatch` (as on the default branch), "The ritual scales with
   residency" and "Resident-vs-clear at phase boundaries": a resident boundary runs plan marks, a
-  deviations entry, and the commit; the handoff entry exists for a session that restarts cold.
-  This skill's "Hard rule. Handoff terminates the current execution" keeps STOP as the default.
-  PR [#4741](https://github.com/melodic-software/claude-code-plugins/pull/4741) (#3711) already
-  moved the *clear* ritual to invoke this skill last. The remaining ask in #3952 (a no-stop
-  argument plus dispatch invoking it at every numbered boundary) is the dual-owner rebuild.
+  deviations entry, and the commit; the handoff entry exists for a session that restarts cold, and
+  the *clear* ritual invokes this skill last. This skill's "Hard rule. Handoff terminates the
+  current execution" keeps STOP as the default. The remaining ask in #3952 (a no-stop argument
+  plus dispatch invoking it at every numbered boundary) is the dual-owner rebuild.
 - **Recheck:** a maintainer funds a no-stop argument on this skill, or `implement-dispatch`
   "Phase boundaries" again tells a resident orchestrator to write a handoff.
 

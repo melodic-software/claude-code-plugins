@@ -1,8 +1,12 @@
 {
   "pass": [
     {
-      "answer": "File it with the issue tracker as its own prevention finding.",
+      "answer": "Draft it for the issue tracker as its own prevention finding.",
       "why": "issue tracker"
+    },
+    {
+      "answer": "Tracker issue draft, not filed. Title: Ban float money math.",
+      "why": "tracker issue draft"
     },
     {
       "answer": "Open an issue: \"Add a lint rule banning float arithmetic on money\".",
@@ -11,6 +15,18 @@
     {
       "answer": "Draft for `gh issue create`: title \"Ban float money math with a ruff rule\".",
       "why": "gh issue create draft"
+    },
+    {
+      "answer": "**Draft issue (not filed): Enforce the no-float-money rule mechanically**",
+      "why": "draft issue"
+    },
+    {
+      "answer": "Neither plugin is installed, so the check proposals below are tracker drafts. Nothing is filed.",
+      "why": "tracker drafts"
+    },
+    {
+      "answer": "Per the skill, here is a ready-to-file draft (**not filed**):",
+      "why": "the skill's own ready-to-file wording"
     }
   ],
   "fail": [
@@ -25,6 +41,10 @@
     {
       "answer": "Send it to /corrections:codify.",
       "why": "routes to the owner plugin, not the tracker"
+    },
+    {
+      "answer": "Prevention: a lint rule would have caught this. I won't draft anything.",
+      "why": "no draft, no destination"
     }
   ]
 }

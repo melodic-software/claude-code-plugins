@@ -16,8 +16,8 @@ data="${CLAUDE_PLUGIN_DATA:-}"
 ROOT="${SCRIPT_DIR%/*}"
 
 notice() {
-  # shellcheck source=hook-utils.sh
-  source "$SCRIPT_DIR/hook-utils.sh"
+  # shellcheck source=hook-output.sh
+  source "$SCRIPT_DIR/hook-output.sh"
   hook::emit_skip_notice SessionStart "" "$1"
 }
 

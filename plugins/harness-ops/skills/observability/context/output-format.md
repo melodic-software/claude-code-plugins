@@ -83,7 +83,7 @@ Per hook (transcripts, the `hooks` action; Stop complete, other events sampled):
 
 ## Calibration
 
-- `<N>` side observations dismissed in window (memory feedback signal)
+- `<N>` side observations dismissed (memory feedback signal)
 - (or) `No calibration data.`
 
 ## Activity context

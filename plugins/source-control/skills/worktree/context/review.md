@@ -114,6 +114,24 @@ Present the verdict table, then run only what the user confirms:
 Update the row's `action` in the review file after each. `keep` and `owner` rows take no action.
 Nothing in this procedure deletes a worktree, a branch or a file.
 
+## `review release <path>`: release an owner-kept lane row
+
+The review lane keeps a row it cannot settle as `keep` with reason `needs-owner` (or `uncited`: it
+answered `release` with no evidence). When the user decides such a worktree is abandoned, record
+that decision; never edit the files under `verdicts/` by hand. Ask for the decision in the user's
+words, then run:
+
+```bash
+bash "<scripts-dir>/worktree-review-release.sh" '<path>' --why '<the user decision>'
+```
+
+It rewrites the lane verdict as `release` with the same key, dated now, with the decision as its
+`why` and appended to its `evidence`. It refuses (exit 1) and changes nothing for a path with no
+verdict, a verdict whose key no longer matches the worktree (the lane judges it again), a row other
+than `stranded` or `carried-edited` (an `unknown-work` row is never released), a verdict other than
+`keep`, and any other keep reason. It removes nothing: the next nightly reap removes the worktree
+as `remove released` after every guard and after writing its recovery ref and archive.
+
 ## Lane verdicts
 
 The review lane (`<scripts-dir>/worktree-review-lane.sh`) runs after the nightly reap and judges
@@ -139,9 +157,11 @@ Answer one verdict:
   names: `held` (the default) opens a draft labeled `do-not-merge`; `ready` files one issue for
   the change and opens a ready pull request that closes it, falling back to `held` when the
   repository's `/source-control:pull-request ready` gates are not all covered. The lane records a publish answer on
-  work with no commit in 30 days, or whose branch no longer merges cleanly into the base, as
-  `release`, and keeps the row with reason `publish-disabled`, `foreign-owner`,
-  `merge-check-failed`, `scan-hit`, `scan-unavailable`, `label-missing` (held), `issue-failed`
+  work with no commit in 30 days as `release`, keeps the row with reason `publish-disabled` or
+  `foreign-owner` when publishing is off for its repository, then records as `release` work whose
+  HEAD commit an open or merged pull request in the worktree's own repository already holds (as
+  GitHub lists the commit's pull requests) or whose branch no longer merges cleanly into the base,
+  and keeps the row with reason `merge-check-failed`, `scan-hit`, `scan-unavailable`, `label-missing` (held), `issue-failed`
   (ready), `push-failed` or `pr-failed` when it cannot publish.
 - `keep`, with one reason token:
   - `held-draft`: a plan, note, handoff or draft written in the worktree in the last 30 days.

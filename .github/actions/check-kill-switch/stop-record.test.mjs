@@ -27,15 +27,15 @@ test("a written record reads back as the stop it records", () => {
 });
 
 test("the older stop text still reads as a defer stop, and only where the old reader matched it", () => {
-  const hosted = "a kill switch stops this review (lanes: kill-switch cause=defer reset=1800000000, CLAUDE_REVIEW_DISABLED: unset)";
+  const hosted = "a kill switch stops this review (lanes: kill-switch cause=defer reset=1800000000, FACTORY_REVIEW_DISABLED: unset)";
   const verify = "deferred: the GITHUB_TOKEN window is projected to run short before this judgment ends; nothing is judged, and the lost-run reconciler re-runs this run once after the reset (cause=defer reset=1800000000)";
   for (const message of [hosted, verify]) {
     assert.deepEqual(readStop({ title: null, message }), { pool: null, cause: "defer", reset: 1800000000 }, message);
   }
   assert.deepEqual(readStop({ title: "pr-verify", message: verify }), { pool: null, cause: "defer", reset: 1800000000 }, "another title keeps the text form");
   for (const message of [
-    "a kill switch stops this review (lanes: kill-switch cause=budget reset=1800000000, CLAUDE_REVIEW_DISABLED: unset)",
-    "a kill switch stops this review (lanes: kill-switch cause=switch reset=none, CLAUDE_REVIEW_DISABLED: unset)",
+    "a kill switch stops this review (lanes: kill-switch cause=budget reset=1800000000, FACTORY_REVIEW_DISABLED: unset)",
+    "a kill switch stops this review (lanes: kill-switch cause=switch reset=none, FACTORY_REVIEW_DISABLED: unset)",
     "a kill switch stops this review (lanes: kill-switch cause defer, lane: unset); no verdict, so the lane stays unbound",
     "deferred until the GITHUB_TOKEN window resets at 1800000000 (2027-01-15T08:00:00Z): x; cause=defer, so a later run after the reset does this work",
     "cause=defer reset=12345678",
@@ -70,7 +70,7 @@ test("a job's defer resets come from records and older text alike, and no other 
     asAnnotation(stopRecordLine({ pool: "core", cause: "defer", reset: 1800000300 })),
     asAnnotation(stopRecordLine({ cause: "switch" })),
     asAnnotation(stopRecordLine({ pool: "core", cause: "budget", reset: 1800000900 })),
-    { title: null, message: "a kill switch stops this review (lanes: kill-switch cause=defer reset=1800000000, CLAUDE_REVIEW_DISABLED: unset)" },
+    { title: null, message: "a kill switch stops this review (lanes: kill-switch cause=defer reset=1800000000, FACTORY_REVIEW_DISABLED: unset)" },
     { title: "api-budget", message: "api calls: 12" },
   ];
   assert.deepEqual(deferResets(annotations), [1800000300, 1800000000]);

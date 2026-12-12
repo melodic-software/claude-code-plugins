@@ -49,7 +49,7 @@ Don't diagnose yet. Just mark.
 
 ## Step 3: Stage-appropriate diagnosis
 
-Different stages need different passes. Don't run all 12 audits on a
+Different stages need different passes. Don't run the full-draft diagnose pass on a
 chorus-only stub.
 
 ### If chorus-only
@@ -131,7 +131,7 @@ return one finding. Not a punch list.
 
 Format:
 
-```
+```text
 Stage detected: [one of above]
 
 Strongest material:

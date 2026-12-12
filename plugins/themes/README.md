@@ -80,7 +80,9 @@ bottom-left corner of the front of the dresser.
   (after the app loads, and after a change to the room shows it alone for a few seconds): asked then,
   the command sends nothing and says how many seconds to wait.
 - **The television and Claude.** While a turn runs, the screen flickers faintly, and as the
-  context fills a faint band rolls down the glass. `/bedroom signal off` stops both.
+  context fills a faint band rolls down the glass. The band follows the zone the context-usage
+  plugin publishes for the session (its README says how the zones are set), and stays off when
+  that plugin is not installed or its snapshot is stale. `/bedroom signal off` stops both.
 - **The hallway.** The gap beside the door looks into a hall with a ceiling light. With it off, a
   faint light spills low in the gap, fainter late at night. About once an hour someone passes the
   door: with the hall light on, the light in the gap and on the floor dims as they go by, the

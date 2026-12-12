@@ -13,7 +13,7 @@ it.** When the task applies a settled shape across a corpus (every document in a
 matching a pattern, every page of a spec), the output is the few genuinely contested decisions,
 decided the normal way, plus one **execution contract** line in the session's output (the Brief's
 `### Acceptance criteria`, or the shared-understanding summary) naming the per-unit close-out loop
-(one unit at a time: apply, verify, close) and what *closed* means for a unit. NEVER enumerate the
+(one unit at a time: apply, verify, close) and what *closed* means for a unit. Never enumerate the
 per-unit applications as decision rows: the corpus's size would become the session's length.
 **Tripwire:** when the candidate question count scales with the number of source units rather than
 with genuine forks, collapse the per-unit rows into the loop, keep only the forks, and say what you
@@ -22,15 +22,15 @@ collapsed. This is not a wayfind signal: it hands off to execution.
 ## Bigger than you thought?
 
 Wayfind has two triggers, the round-1 question ([`question-shape.md`](question-shape.md) "Wayfind in round 1") and the confirmation check below; a worsened
-context zone recommends `/session-flow:workflow` instead:
+context zone recommends `/session-flow:workflow` (if enabled) instead:
 
-- **Size alone: the context zone has worsened → `/session-flow:workflow`.** The session's
+- **Size alone: the context zone has worsened → `/session-flow:workflow` (if enabled).** The session's
   context-usage report (the zone line the module injects, or its `mcp__context-usage__status`
   tool) puts the session in a worse zone than the one it reported at entry. Use only a report the
   harness already surfaced or that tool; do not poll your own context statistics, and write no
   token or percentage figure here, because the zone thresholds belong to context-usage. No report,
   or `unknown`, is not a trigger. This recommends routing the continuation through
-  `/session-flow:workflow` (Step 5), not wayfind.
+  `/session-flow:workflow` (if enabled; otherwise [`handoff.md`](handoff.md)), not wayfind.
 - **At the confirmation: topics are left → suggest `/planning:wayfind chart`.** When the
   confirmation is written and the last round's `Later:` line was not empty, or a register row is
   `deferred` to an arbiter outside the pipeline skills (a person or team, not `/planning:design`,

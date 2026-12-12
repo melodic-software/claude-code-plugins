@@ -16,7 +16,7 @@ Design judgment and completeness check after implementation, before verification
 7. **Present** findings table + strengths + verdict; suggest escalation when warranted
 8. **Do not fix during review**: fixes happen after review completes
 
-For large diffs, dispatch two parallel `code-reviewer` workers with the same template and one **lens** each: standards conformance vs spec conformance. Verify both sets as usual, then **present them separately, under their own headings**: the two lenses answer different questions, so a combined list lets a clean standards pass mask a failing spec pass (and the reverse). "Lens" is the deliberate word here. In this plugin **`axis` means severity/confidence** ([`context/severity.md`](../../../context/severity.md) "Vocabulary"), and merging and ranking across those two is exactly what `fanout` exists to do.
+For large diffs, dispatch two parallel `code-reviewer` workers with the same template and one **lens** each: standards conformance vs spec conformance. Verify both sets as usual, then **present them separately, under their own headings**: the two lenses answer different questions, so a combined list lets a clean standards pass mask a failing spec pass (and the reverse). "Lens" is the deliberate word here ([`context/severity.md`](../../../context/severity.md) "Vocabulary").
 
 ## Subagent prompt template
 

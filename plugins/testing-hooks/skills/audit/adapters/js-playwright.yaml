@@ -1,0 +1,33 @@
+# GENERATED from plugins/testing/skills/audit/adapters/js-playwright.yaml by scripts/sync-shared-copies.sh. Do not edit this copy:
+# edit the canonical source, then rerun the script.
+id: js-playwright
+extends: js-jest
+detect:
+  any_regex:
+    - '[''"]@playwright/(test|experimental-ct-[a-z0-9-]+)[''"]'
+test_start:
+  - '(^|[^A-Za-z0-9_$.])test[[:space:]]*(\.[[:space:]]*only)?[[:space:]]*\('
+test_skip:
+  - '(^|[^A-Za-z0-9_$.])test[[:space:]]*\.[[:space:]]*(skip|fixme|fail)[[:space:]]*\('
+body_skip:
+  - '(^|[^A-Za-z0-9_$.])test[[:space:]]*\.[[:space:]]*(skip|fixme|fail)[[:space:]]*\('
+  - '(testInfo|info[[:space:]]*\([[:space:]]*\))[[:space:]]*\.[[:space:]]*(skip|fixme|fail)[[:space:]]*\('
+suite_skip:
+  - '(^|[^A-Za-z0-9_$.])test[[:space:]]*\.[[:space:]]*describe[[:space:]]*\.[[:space:]]*(skip|fixme)[[:space:]]*\('
+assertion:
+  calls:
+    - '[Ee]xpect[[:space:]]*(\.[[:space:]]*(soft|poll|configure))?[[:space:]]*\('
+    - '\.[[:space:]]*waitFor(URL|Selector|Function)?[[:space:]]*\('
+    - '[Aa]ssert'
+    - '[Ss]hould'  # spellchecker:disable-line
+    - '[Vv]erify'
+    - '[Cc]heck[A-Z_]'
+    - '[Ee]nsure'
+    - '[Vv]alidate'
+  async:
+    - 'expect[[:space:]]*(\.[[:space:]]*soft[[:space:]]*)?\(.*\)[[:space:]]*(\.[[:space:]]*not[[:space:]]*)?\.[[:space:]]*(toBeAttached|toBeChecked|toBeDisabled|toBeEditable|toBeEmpty|toBeEnabled|toBeFocused|toBeHidden|toBeInViewport|toBeVisible|toBeOK|toContainClass|toContainText|toHaveAccessibleDescription|toHaveAccessibleErrorMessage|toHaveAccessibleName|toHaveAttribute|toHaveClass|toHaveCount|toHaveCSS|toHaveId|toHaveJSProperty|toHaveRole|toHaveScreenshot|toHaveText|toHaveTitle|toHaveURL|toHaveValue|toHaveValues|toMatchAriaSnapshot|toPass)[[:space:]]*\('
+    - 'expect[[:space:]]*\(.*\)[[:space:]]*\.[[:space:]]*(resolves|rejects)[[:space:]]*\.'
+    - 'expect[[:space:]]*\.[[:space:]]*poll[[:space:]]*\('
+snapshot:
+  - 'expect[[:space:]]*(\.[[:space:]]*soft[[:space:]]*)?\([^()]*(\([^()]*\)[^()]*)*\)[[:space:]]*\.[[:space:]]*toMatchAriaSnapshot[[:space:]]*\('
+rules_off: [recomputed-derived]

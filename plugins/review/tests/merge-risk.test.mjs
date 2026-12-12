@@ -14,7 +14,14 @@ describe("merge-risk", () => {
     assert.match(skill, /## 3\. Check blind[\s\S]*?read-only\s+`review:brief-reviewer` agent/);
   });
   test("the checker's brief carries only the pull request, repository, rubric, door definition and saved reads", () => {
-    assert.deepEqual([...new Set(brief.match(/<[^>]+>/g))].sort(), ["<dir>", "<doors path>", "<n>", "<owner/repo>", "<rubric path>"]);
+    assert.deepEqual([...new Set(brief.match(/<[^>]+>/g))].sort(), ["<dir>", "<doors path>", "<n>", "<owner/repo>", "<rubric path>", "<the part not read>"]);
+  });
+  test("a diff too large for one Read is read to its last line, and a part left unread is rated as unread", () => {
+    assert.match(brief, /<dir>\/pr\.diff to its last line/);
+    assert.match(brief, /\{"area": "Diff coverage", "level": "HIGH", "why": "<the part not read>"\} for any part you could not read/);
+    const rate = /## 2\. Rate([\s\S]*?)## 3\./.exec(skill)[1].replace(/\s+/g, " ");
+    assert.match(rate, /Read every diff part to its last line \(in a single-chunk run the part is `<dir>\/pr\.diff`\): one Read with no offset or limit when it returns the part whole, else offset and limit until its end/);
+    assert.match(rate, /your own read of the diff stopped short, add a `Diff coverage` row at `HIGH`/);
   });
   test("the rubric holds the five required areas", () => {
     for (const area of ["Alignment", "Impact", "Verification", "Reversibility", "Error detection"]) {

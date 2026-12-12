@@ -1,5 +1,5 @@
 ---
-description: "Given an attribution record, the audit's per-tool report carries the binary stamp, keeps prefix and deferred apart, reports the incomparable row by reason without numbers, explains the comparability rule (listing-rule-explained: System tools deltas are valid only between runs with identical skill listings, audit SKILL.md lines 332-333 and 344-346), and prices a basket per bucket"
+description: "Given an attribution record, the audit's per-tool report carries the binary stamp, keeps prefix and deferred apart, reports the incomparable row by reason without numbers, explains the comparability rule (listing-rule-explained: System tools deltas are valid only between runs with identical skill listings, audit SKILL.md lines 333-334 and 354-356), and prices a basket per bucket"
 tags: [context-budget, audit, outcome, report-contract, no-network]
 runs: 3
 max_turns: 15

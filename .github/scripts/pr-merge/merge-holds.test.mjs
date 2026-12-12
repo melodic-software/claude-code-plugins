@@ -395,9 +395,8 @@ const approve = { user: { login: "owner-person", id: 5, type: "User" }, state: "
 
 const FLOOR_FILES = [
   "plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence.py",
-  ".github/actions/resolve-config/resolve.mjs",
-  ".github/actions/Resolve-Config/lane-rules.json",
   ".github/actions/request-lane-token/action.yml",
+  ".github/actions/Request-Lane-Token/index.mjs",
   ".github/actions/check-trusted-trigger/check-trusted-trigger.mjs",
   ".github/actions/check-kill-switch/check-kill-switch.mjs",
   ".github/actions/log-api-budget/rate-guard.mjs",
@@ -407,14 +406,10 @@ const FLOOR_FILES = [
   ".gitmodules",
   "vendor/sub/.gitmodules",
   ".github/scripts/pr-merge/merge-holds.mjs",
-  ".github/scripts/pr-merge/enable-auto-merge.mjs",
-  ".github/scripts/pr-merge/superseded.mjs",
-  ".github/scripts/pr-merge/clear-escalations.mjs",
-  ".github/scripts/pr-merge/verifier.mjs",
-  ".github/scripts/pr-merge/gate-check.mjs",
-  ".github/scripts/pr-merge/who.mjs",
-  ".github/scripts/pr-merge/rate-stop.bash",
-  ".github/scripts/pr-merge/retry-call.bash",
+  ".github/scripts/pr-merge/head-ref-map.mjs",
+  ".github/scripts/pr-merge/rotation.mjs",
+  ".github/scripts/pr-require-checks/rate-stop.bash",
+  ".github/scripts/pr-require-checks/retry-call.bash",
   "plugins/source-control/skills/babysit-prs/scripts/babysit_merge.py",
   "plugins/source-control/skills/babysit-prs/scripts/babysit_merge_policy.py",
   "plugins/source-control/skills/babysit-prs/scripts/diff_risk.py",
@@ -424,30 +419,14 @@ const FLOOR_FILES = [
 const ENFORCEMENT_FILES = [
   "plugins/source-control/skills/babysit-prs/scripts/babysit_whole_review.py",
   "plugins/source-control/skills/babysit-prs/scripts/babysit_gh.py",
-  ".github/scripts/pr-unblock/address-feedback.mjs",
-  ".github/scripts/pr-unblock/escalation-routes.mjs",
-  ".github/scripts/pr-unblock/escalation-routes.json",
-  ".github/scripts/pr-unblock/gate-source.mjs",
-  ".github/scripts/pr-unblock/thread-scope.mjs",
   ".github/scripts/lib/retry-fetch.mjs",
-  ".github/scripts/work-resolve-issue/report-outcome.mjs",
-  ".github/scripts/work-resolve-issue/limits.mjs",
   ".github/scripts/lib/lane-hold-marker.mjs",
-  ".github/scripts/pr-unblock/report-escalation.sh",
-  ".github/scripts/pr-unblock/adjudicate-feedback.mjs",
-  ".github/scripts/pr-unblock/publish-feedback.mjs",
-  ".github/scripts/pr-unblock/request-budget.mjs",
   ".github/scripts/pr-unblock/dependency-classify.mjs",
-  ".github/scripts/apply-patch/apply-patch.mjs",
-  ".github/scripts/apply-patch/predicates.mjs",
-  ".github/scripts/apply-patch/protected-paths.mjs",
+  ".github/scripts/lib/github-git-api.mjs",
+  ".github/scripts/lib/cdn-paths.mjs",
   ".github/scripts/lib/run-main.mjs",
   ".github/scripts/lib/github-rest.mjs",
-  ".github/scripts/pr-unblock/fix-ci-context.mjs",
   ".github/scripts/maintenance-reconcile-lost-runs/infra-failure.mjs",
-  ".github/scripts/work-resolve-issue/stop-routes.json",
-  ".github/scripts/work-resolve-issue/stop-routes.mjs",
-  ".github/scripts/work-resolve-issue/known-names.json",
 ];
 test("the floor's enforcement globs are the merge gate's, every other one holds here", () => {
   assert.deepEqual(REVIEW_FLOOR, HOLD_PATH_CLASSES.filter(([, kind]) => kind === "enforcement").map(([glob]) => glob));
@@ -463,19 +442,19 @@ test("ci-status leaves an enforcement path to the merge gate's security review",
     const passed = await ci([{ filename: path, status: "modified" }]);
     assert.equal(passed.code, 0, `${path}: ${passed.out}`);
   }
-  const both = await ci([{ filename: ENFORCEMENT_FILES[0], status: "modified" }, { filename: ".github/scripts/pr-merge/who.mjs", status: "modified" }]);
+  const both = await ci([{ filename: ENFORCEMENT_FILES[0], status: "modified" }, { filename: ".github/scripts/pr-merge/rotation.mjs", status: "modified" }]);
   assert.equal(both.code, 1, both.out);
-  assert.ok(both.out.includes("it changes .github/scripts/pr-merge/who.mjs, a hold path"), both.out);
+  assert.ok(both.out.includes("it changes .github/scripts/pr-merge/rotation.mjs, a hold path"), both.out);
 });
 test("a held file name from the PR head cannot start its own workflow command line", async () => {
-  const held = await ci([{ filename: ".github/actions/resolve-config/a%\n::error::forged", status: "modified" }]);
+  const held = await ci([{ filename: ".github/actions/request-lane-token/a%\n::error::forged", status: "modified" }]);
   assert.equal(held.code, 1, held.out);
   assert.doesNotMatch(held.out, /^::error::forged/m);
-  assert.ok(held.out.includes(".github/actions/resolve-config/a%25%0A::error::forged"), held.out);
+  assert.ok(held.out.includes(".github/actions/request-lane-token/a%25%0A::error::forged"), held.out);
 });
 
 test("with merge.diff-check.path-holds absent, unreadable or false, no path holds, an unread list included, and each skip is logged", async () => {
-  const path = ".github/scripts/pr-merge/who.mjs";
+  const path = ".github/scripts/pr-merge/rotation.mjs";
   for (const switches of [{}, { PATH_HOLDS: "false" }, { PATH_HOLDS: "" }, { PATH_HOLDS: "yes" }]) {
     const passed = await ci([{ filename: path, status: "modified" }], { switches });
     assert.equal(passed.code, 0, `${JSON.stringify(switches)}: ${passed.out}`);
@@ -1305,9 +1284,9 @@ test("in the merge queue, a missing or unreadable reader report holds", async ()
   }
 });
 
-const HELD = ".github/actions/resolve-config/live-config.test.mjs";
+const HELD = ".github/actions/request-lane-token/live-config.test.mjs";
 const HELD_PATCH = { filename: HELD, status: "modified", patch: "@@ -1 +1 @@\n-a\n+b" };
-const OTHER_HELD = { filename: ".github/actions/resolve-config/resolve.test.mjs", status: "modified", patch: "@@ -1 +1 @@\n-c\n+d" };
+const OTHER_HELD = { filename: ".github/actions/request-lane-token/other.test.mjs", status: "modified", patch: "@@ -1 +1 @@\n-c\n+d" };
 const HELPER = { filename: "scripts/helper.sh", status: "modified", patch: "@@ -1 +1 @@\n-x\n+y" };
 const APPROVED_AT = "2026-10-27T23:26:14Z";
 const OTHER = "7".repeat(40);
@@ -1331,7 +1310,7 @@ const UNGATED_CARRIES = new Set([
   "a non-merge commit after the approval",
 ]);
 const treeOf = (entries, extra = {}) => ({ truncated: false, tree: entries.map(([path, mode = "100644"]) => ({ path, mode, type: "blob", sha: "b".repeat(40) })), ...extra });
-const FILES_AT = [["docs/base.md"], [".github/actions/collect-base-activity/collect-base-activity.test.mjs"], [".github/actions/resolve-config/live-config.test.mjs"], ["scripts/helper.sh"], ["scripts/lib.mjs"]];
+const FILES_AT = [["docs/base.md"], [".github/actions/collect-base-activity/collect-base-activity.test.mjs"], [".github/actions/request-lane-token/live-config.test.mjs"], ["scripts/helper.sh"], ["scripts/lib.mjs"]];
 const trees = (head = treeOf(FILES_AT), base = treeOf(FILES_AT)) => ({ [HEAD]: head, [MB_HEAD]: base });
 const liftWorld = ({
   reviews = [review("APPROVED", OLD)],
@@ -1411,7 +1390,7 @@ async function lifting(world, { files = [HELD], reviews = [], queue = false } = 
     console.log = log;
   }
 }
-const HOLD_REASON = /it changes \.github\/actions\/resolve-config\/live-config\.test\.mjs, a hold path; an approving review of this head by a person on the trusted-actor list lifts it/;
+const HOLD_REASON = /it changes \.github\/actions\/request-lane-token\/live-config\.test\.mjs, a hold path; an approving review of this head by a person on the trusted-actor list lifts it/;
 
 test("an approval of an earlier head lifts a hold path over a later base merge, read against the base's tip commit", async () => {
   for (const [name, compares] of Object.entries({
@@ -1847,7 +1826,7 @@ test("Q10: a compare not read whole, not ahead, or with a dismissal the push did
 
 const QUEUED = "fedcba9876543210fedcba9876543210fedcba98";
 const queuedPull = (over = {}) => ({ number: 7, head: { sha: QUEUED }, labels: [], user: { id: 42, type: "User" }, ...over });
-const ON = { appId: "99", disabled: "false", repoDisabled: "false" };
+const ON = { appId: "99", enabled: "true", repoEnabled: "true" };
 
 test("queueHolds: a pull request with no hold label or switch passes", () => {
   assert.deepEqual(holdsModule.queueHolds({ pull: queuedPull(), tracker: null, lanes: ON }), []);
@@ -1867,8 +1846,7 @@ test("queueHolds: each hold label holds with ci-status's text", () => {
 
 test("security: outside-actor is a hold label of its own, beside the human-gated one", async () => {
   assert.equal(holdsModule.OUTSIDE_ACTOR_LABEL, "security: outside-actor");
-  const { HOLD_LABELS } = await import("./enable-auto-merge.mjs");
-  assert.ok(HOLD_LABELS.includes(holdsModule.OUTSIDE_ACTOR_LABEL), HOLD_LABELS.join(", "));
+  assert.ok(holdsModule.MERGE_HOLD_LABELS.includes(holdsModule.OUTSIDE_ACTOR_LABEL), holdsModule.MERGE_HOLD_LABELS.join(", "));
   const { LABEL } = await import("../security-outside-actor/flag.mjs");
   assert.equal(LABEL, holdsModule.OUTSIDE_ACTOR_LABEL);
 });
@@ -1917,21 +1895,21 @@ test("trackerBindingText: a .yaml file's tracker mapping as JSON, null when it b
   }
 });
 
-test("queueHolds: the kill switch holds only the lanes App's pull request, until both read false", () => {
+test("queueHolds: the kill switch holds only the lanes App's pull request, until both read true", () => {
   const app = { user: { id: 99, type: "Bot" } };
   const text =
-    "#7: the lanes kill switch is on (CLAUDE_LANES_DISABLED or CLAUDE_LANES_REPO_DISABLED is not 'false'), so no lanes App pull request merges; it merges once both read 'false' and ci-status is re-run, which the lost-runs reconciler does when this is the run's only failure.";
+    "#7: the lanes kill switch is on (FACTORY_LANES_ENABLED or FACTORY_LANES_REPO_ENABLED is not 'true'), so no lanes App pull request merges; it merges once both read 'true' and ci-status is re-run, which the lost-runs reconciler does when this is the run's only failure.";
   for (const [name, lanes] of [
-    ["on", { ...ON, disabled: "true" }],
-    ["repo on", { ...ON, repoDisabled: "1" }],
+    ["off", { ...ON, enabled: "false" }],
+    ["repo off", { ...ON, repoEnabled: "1" }],
     ["unset", { appId: "99" }],
   ]) {
     assert.deepEqual(holdsModule.queueHolds({ pull: queuedPull(app), lanes }), [text], name);
   }
   assert.deepEqual(holdsModule.queueHolds({ pull: queuedPull(app), lanes: ON }), []);
-  assert.deepEqual(holdsModule.queueHolds({ pull: queuedPull(), lanes: { appId: "99", disabled: "true" } }), [], "a person's");
+  assert.deepEqual(holdsModule.queueHolds({ pull: queuedPull(), lanes: { appId: "99", enabled: "false" } }), [], "a person's");
   assert.deepEqual(holdsModule.queueHolds({ pull: queuedPull({ user: { id: 99, type: "User" } }), lanes: { appId: "99" } }), [], "a User with the id");
-  assert.deepEqual(holdsModule.queueHolds({ pull: queuedPull(app), lanes: { appId: "", disabled: "true" } }), [], "no app id");
+  assert.deepEqual(holdsModule.queueHolds({ pull: queuedPull(app), lanes: { appId: "", enabled: "false" } }), [], "no app id");
 });
 
 const QUEUED_PIN = JSON.parse(readFileSync(new URL("./fixtures/queued-pin-hold.json", import.meta.url), "utf8"));
@@ -2117,7 +2095,7 @@ test("the lifters entry prints pathLifters over a reviews file and the trusted-a
   }
 });
 
-const STATUS_API = JSON.parse(readFileSync(new URL("../pr-verify/fixtures/status-api.json", import.meta.url), "utf8"));
+const STATUS_API = JSON.parse(readFileSync(new URL("./fixtures/status-api.json", import.meta.url), "utf8"));
 const [STATUS_ENTRY] = STATUS_API.combined_status.statuses;
 const headStatus = (...entries) => {
   const statuses = [...entries.map(([state, description]) => ({ ...STATUS_ENTRY, context: "pr-verify", state, description })), STATUS_ENTRY];
@@ -2174,21 +2152,6 @@ test("the verify-state entry prints verifyState over the combined status file it
   }
   const missing = spawnSync(process.execPath, [new URL("./merge-holds.mjs", import.meta.url).pathname, "verify-state", "41"], { input: JSON.stringify(headStatus()), encoding: "utf8" });
   assert.notEqual(missing.status, 0, "no status file, even with the status on stdin");
-});
-
-test("every verify-state and verify_hold call passes the combined status as a file, never on stdin", () => {
-  const root = new URL("../../../", import.meta.url);
-  const calls = [".github/workflows/pr-verify.yml", ".github/workflows/pr-dispatch-feedback.yml", ".github/workflows/pr-require-checks.yml", ".github/scripts/pr-dispatch-feedback/rerun-ci-status.sh"].flatMap((path) =>
-    readFileSync(new URL(path, root), "utf8")
-      .split("\n")
-      .filter((line) => /merge-holds\.mjs" verify-state|merge-holds\.mjs verify-state|\bverify_hold "/.test(line))
-      .map((line) => [path, line.trim()]),
-  );
-  assert.equal(calls.length, 4, JSON.stringify(calls));
-  for (const [path, line] of calls) {
-    assert.match(line, /(verify-state|verify_hold) ("[^"]+" ){1,2}"[^"]*status[^"]*"/, `${path}: ${line}`);
-    assert.doesNotMatch(line, /\|\s*node|<<</, `${path}: ${line}`);
-  }
 });
 
 test("verify-state reads its status file while stdin is a non-blocking pipe whose writer has not written yet", async () => {

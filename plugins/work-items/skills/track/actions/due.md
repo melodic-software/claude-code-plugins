@@ -4,7 +4,7 @@ Show recurring items that are past their `next_due` date.
 
 ## Usage
 
-```
+```text
 /work-items:track due
 ```
 

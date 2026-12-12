@@ -47,11 +47,11 @@ Done when:  the PreToolUse Write|Edit|NotebookEdit row has a CI spawn ratchet wh
 | Event | Census row | Programs (successful execs) | spawns | Wall p50 (direct bash) | k | Ideal |
 | --- | --- | --- | ---: | ---: | ---: | --- |
 | PreToolUse Bash `git status --short` | `block-no-verify.sh` | sh, bash. 0 clones | 2 | 21.29 ms (31.8 S) | 2 | 2 × S |
-| PreToolUse Edit and Write, benign README | `secret-pattern-detection.sh` | node, bash, grep. Clean content skips both git probes | 7 | not re-measured | 3 execs; 1 in exec form (CI ratchet `guardrails-pretooluse-write-edit-spawns`) | 1 × S |
+| PreToolUse Edit and Write, benign README | `secret-pattern-detection.sh` | node, bash. Clean content skips both git probes and the secret grep | 3 | not re-measured | 2 execs; 1 in exec form (CI ratchet `guardrails-pretooluse-write-edit-spawns`) | 1 × S |
 | PostToolUse Edit `.md`, deleted-path finding, cold | `cli-flag-verify.sh` | sh, bash, 5× git | 19 | 23.98 ms (35.8 S) | 7 execs | 7 × S |
-| Same finding, second fire at that HEAD | `--seed` | history walk omitted | 13 |  |  |  |
-| PostToolUse Edit `.md`, no finding | same row, existing path | sh, bash, 2× git | 9 |  |  |  |
-| PostToolUse Edit `.sh` | same row | cli-flag only | 6 |  |  |  |
+| Same finding, second fire at that HEAD | `--seed` | history walk omitted | 13 | | | |
+| PostToolUse Edit `.md`, no finding | same row, existing path | sh, bash, 2× git | 9 | | | |
+| PostToolUse Edit `.sh` | same row | cli-flag only | 6 | | | |
 
 **Claim:** the ideal wall, k × S, is below the floor of these fires. PreToolUse
 Bash already starts no program beyond the shell-form script (spawns=2,
@@ -65,14 +65,13 @@ check. For PreToolUse Edit and Write, clean content (14 → 7 spawns on the
 census payload) no longer reaches hardcoded-path-check's `git rev-parse` or
 `git check-ignore`: its builtin prefilter (`hpp::prefilter`) proves the content
 clean first, and every branch after it allows clean content. The secret oracle
-decides clean content in the parent shell (`secrets::any_match`), so the capture
-subshell runs only on a hit. What remains is the launcher (node, its fork,
-bash), the secret oracle's grep with its process substitution, and, for a
-target under a temp root as the census writes, one path-resolving subshell. The process
-substitution stays: a here-string deadlocks at the pipe-size boundary
-(lib/path-detection/hardcoded-path-patterns.sh). Replacing the grep with a
-builtin was not attempted, nor anything for PostToolUse:Write, so the floor for
-those rows is unknown, not demonstrated.
+checks each pattern's fixed text with bash globs first (`secrets::may_match`),
+so content holding none of it is decided before the guard's path checks and its
+grep (7 → 3 spawns). What remains is the launcher (node, its fork, bash). Content
+holding any of that text still reaches grep through a process substitution, which
+stays: a here-string deadlocks at the pipe-size boundary
+(lib/path-detection/hardcoded-path-patterns.sh). Nothing was attempted for
+PostToolUse:Write, so the floor for that row is unknown, not demonstrated.
 
 **Basis:** `scripts/hook-census.sh` on this host after that cut, and the
 interleaved wall samples above. `spawn_probe` / `is_measurable` as quoted.

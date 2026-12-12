@@ -1660,6 +1660,7 @@ function Do-Selftest {
         $script:Reg['HKLM:\SOFTWARE\WOW6432Node\ubisoft\Launcher\Installs\999'] = @{}
         $script:Reg["$un\Other"] =@{ DisplayName = 'Other'; InstallLocation = "$tmp\other"; UninstallString = '"C:\Other\unins000.exe"' }
         $script:Reg['HKLM:\SOFTWARE\WOW6432Node\GOG.com\Games\0denied'] = [UnauthorizedAccessException]::new('fixture: access denied')
+        # magic-id: allow GOG registry fixture game ID in embedded self-test (https://learn.microsoft.com/en-us/windows/win32/sysinfo/registry)
         $script:Reg['HKLM:\SOFTWARE\WOW6432Node\GOG.com\Games\1207658924'] = @{ gameName = 'The Witcher 3'; path = "$tmp\gog\Witcher 3" }
         $script:Reg['HKLM:\SOFTWARE\WOW6432Node\ubisoft\Launcher\Installs\635'] = @{ InstallDir = ("$tmp\ubi\Siege\" -replace '\\', '/') }
         $d1 = "$tmp\d1\"; $d2 = "$tmp\d2\"; $d3 = "$tmp\d3\"; $script:Drives = @($d1, $d2, $d3)
@@ -1858,6 +1859,7 @@ public sealed class Dlss5DirHandle : IDisposable {
         Do-Remove $xg | Out-Null
         Assert 'Xbox remove is byte-exact' (SameTree (Tree $xg) $before)
 
+        # magic-id: allow Steam LastUpdated epoch fixture in embedded self-test (https://developer.valvesoftware.com/wiki/SteamCMD)
         $acfb = { param($b) (& $acf 555 'Update Game' 'Update Game').TrimEnd('}') + "`t`"buildid`"`t`t`"$b`"`n`t`"TargetBuildID`"`t`t`"999`"`n`t`"LastUpdated`"`t`t`"1790000000`"`n}" }
         Put "$l2\steamapps\appmanifest_555.acf" (& $acfb '100')
         $ug = "$l2\steamapps\common\Update Game\Binaries\Win64"; Put "$ug\Ride-Win64-Shipping.exe" 'exe-v1'; Put "$ug\nvngx_dlss.dll" 'dlss'
@@ -1865,6 +1867,7 @@ public sealed class Dlss5DirHandle : IDisposable {
         Ack $ug
         Do-Apply $ug | Out-Null
         $umf = "$(StateDir $ug)\manifest.json"; $um = LoadJson $umf
+        # magic-id: allow Steam LastUpdated epoch assertion in embedded self-test (https://developer.valvesoftware.com/wiki/SteamCMD)
         Assert 'apply records the Steam buildid and LastUpdated, not TargetBuildID, in the manifest and the snapshot' ($um.launcherBuild.launcher -eq 'Steam' -and $um.launcherBuild.buildId -eq '100' -and $um.launcherBuild.lastUpdated -eq '1790000000' -and (Load-Snapshot $ug).launcherBuild.buildId -eq '100')
         Put "$l2\steamapps\appmanifest_555.acf" (& $acfb '200'); Put "$ug\Ride-Win64-Shipping.exe" 'exe-v2'
         $pw = (Get-Process -Id $PID).Path

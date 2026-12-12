@@ -1,7 +1,0 @@
-{
-  "name": "select-trusted-text",
-  "private": true,
-  "scripts": {
-    "test": "node ../../../scripts/node-test.mjs"
-  }
-}

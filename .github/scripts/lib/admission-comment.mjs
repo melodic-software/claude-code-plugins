@@ -1,7 +1,7 @@
 export const ADMIT_MARKER = "<!-- intake-triage admission -->";
 
 export const refusalText = (reasons) =>
-  `Not admitted to the issue lane: ${reasons}. Admission takes the issue once each of those is met, when intake triages it again (\`.github/actions/resolve-config/admission-rules.json\`).`;
+  `Not admitted to the issue lane: ${reasons}. Admission takes the issue once each of those is met, when intake triages it again (\`.github/scripts/lib/admission-rules.json\`).`;
 
 export async function sayWhy(github, repository, base, comments, text, login) {
   const body = `${ADMIT_MARKER}\n${text}`;

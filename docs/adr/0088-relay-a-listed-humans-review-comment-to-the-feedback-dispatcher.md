@@ -19,14 +19,14 @@ waited for the next review round, the next tick's fix-request sweep, or a hand d
 
 ## Decision
 
-1. **An unprivileged relay.** [`pr-review-comment-relay.yml`](../../.github/workflows/pr-review-comment-relay.yml)
+1. **An unprivileged relay.** `pr-review-comment-relay.yml`
    runs on `pull_request_review_comment` (`created` only) with `permissions: {}`, no checkout, no
    secret and no event field in a step. Its job's condition skips a bot's comment, a fork's PR and
    a branch the lanes App opens no PR from, only to save runners. `pr-dispatch-feedback.yml` lists
    it under `workflow_run.workflows`; no new dispatcher is added.
 2. **The dispatcher admits it from GitHub-set run facts.** Its dispatch job runs for a successful
    relay run on a lane branch of this repository whose actor is a `User`.
-   [`feedback-dispatch.mjs`](../../.github/scripts/pr-unblock/feedback-dispatch.mjs) reads the run
+   `.github/scripts/pr-unblock/feedback-dispatch.mjs` reads the run
    back and requires a listed human as actor and re-runner (never the lanes App), the PR among its
    `pull_requests`, and an unresolved thread the lane escalated (or let a finding stand in) that a listed human
    answered; a fix request alone keeps the tick's fix-request sweep. As for a fix

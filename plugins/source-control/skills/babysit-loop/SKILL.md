@@ -28,8 +28,10 @@ operator-owned questions (the attended queue's).
 Every shared cross-lane concern (topology, the autonomy merge ladder, the escalation contract,
 capability tiers, stop shapes, telemetry and durable loop state, the no-progress detector's counter
 semantics, the headless-config floor, the subagent discipline preamble) is owned by the loop-lane convention,
-[`docs/contracts/loop-lane/README.md`](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/contracts/loop-lane/README.md),
-and held here **by citation**; "per the convention" means that file.
+[`docs/contracts/loop-lane/README.md`](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/contracts/loop-lane/README.md)
+(the hub and every linked `<5 KB` spoke, such as `topology-autonomy-ladder-policy.md`,
+`capability-tiers.md`, `capability-aliases-windows.md`, `invariants-cycle-budget.md`),
+and held here **by citation**; "per the convention" means that README hub and every spoke it links.
 Three of its rules bite hardest here and are never re-derived locally: the C5 untrusted-provenance
 hold bounds every rung including the explicit-`autopilot` exception, capability tiers resolve by model alias and never
 a hard-coded model ID, and a cycle-budget hit restarts the session rather than ending the loop
@@ -157,12 +159,12 @@ the lane-telemetry contract below. Seam keys and defaults in the config referenc
 toward the `ScheduleWakeup` ceiling. The `/loop` expiry (30 days for a loop created on Claude Code
 2.1.330 or later, 7 days for an older one) bounds a standing lane per the convention: `loop_started_at` in durable state makes the approaching expiry visible, and an expiry hit is handled exactly like a budget hit (restart-request + clean stop).
 
-- **Pointer**: when the wakeup ceiling or the loop expiry matters, fetch [Let Claude choose the interval](https://code.claude.com/docs/en/scheduled-tasks#let-claude-choose-the-interval), [Seven-day expiry](https://code.claude.com/docs/en/scheduled-tasks#seven-day-expiry) and the [2.1.330 changelog entry](https://code.claude.com/docs/en/changelog#2-1-330) live; the changelog entry governs where the two disagree on the figure.
+- **Pointer**: when the wakeup ceiling or the loop expiry matters, fetch [Let Claude choose the interval](https://code.claude.com/docs/en/scheduled-tasks#let-claude-choose-the-interval), [Recurring task expiry](https://code.claude.com/docs/en/scheduled-tasks#recurring-task-expiry) and the [2.1.330 changelog entry](https://code.claude.com/docs/en/changelog#2-1-330) live; the changelog entry governs where the two disagree on the figure.
 
 **Drain (`--drain`).** The lane stops when the cycle-start snapshot shows **0 open PRs and 0 open
 issues** in the target repository. This deliberately outlives the worker lane's exit (all issues
 closed or PR'd), so the merge lane merges the tail. Lane-infrastructure issues never gate
-the drain: the per-lane telemetry tracking issues (the `Lane telemetry: <lane>` title contract,
+the drain: the per-lane telemetry tracking issues (`recurring`-labeled issues carrying `<!-- harness-ops:lane-telemetry marker=<lane> -->`,
 this lane's and any sibling's) are excluded from the 0-open-issues evaluation, exactly as the
 work-items lanes exclude them. Neither exit counts a snapshot issue marked `cordoned: true` ([cycle-shape](reference/cycle-shape.md) step 1 names the list). The **drain-terminal state** (per the convention) also ends the
 loop: every remaining open item human-gated, escalated, or `C5` on the issue-author provenance
@@ -223,8 +225,8 @@ Stripping it happens only behind the explicit `--strip-do-not-merge` invocation 
 ## Escalation
 
 Escalation is the convention's contract
-([`docs/contracts/loop-lane/README.md`](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/contracts/loop-lane/README.md)
-§2), held by
+([`docs/contracts/loop-lane/README.md`](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/contracts/loop-lane/README.md),
+`escalation.md` and `escalation-record-write-contract.md`), held by
 citation: a tracker item carrying the human-gated role label, resolved from the `config.role_labels`
 map of the consumer's tracker binding (the `tracker` mapping of `docs/conventions/work-items.yaml`),
 never compared as a literal (when no binding is
@@ -249,10 +251,12 @@ stalled, the threshold key, and the stall-escalation shape are owned in full by
 ## Telemetry and durable loop state
 
 The telemetry home is a **per-lane tracking issue in the target repository**, resolved from launch
-config; default: the open issue titled `Lane telemetry: babysit-loop` (exact match) authored by
+config; default: the open `recurring`-labeled issue whose body line 1 is
+`<!-- harness-ops:lane-telemetry marker=babysit-loop -->` (plain verb-first title
+`Track babysit-loop loop-lane telemetry`) authored by
 the lane's write identity (the login the upsert script resolves), created with the forge's issue
-creation when none is left (announce the creation). Anyone can open an issue with that title, so
-skip an exact-title match by any other author and name it in the cycle report. Maintain exactly one
+creation when none is left (announce the creation). Anyone can open an issue carrying that marker, so
+skip a match by any other author and name it in the cycle report. Maintain exactly one
 status comment on it **per lane instance**, sentinel-identified and edited in place (the
 `harness-ops` lane-telemetry contract; one writer identity owns a marker).
 [reference/telemetry-upsert.md](reference/telemetry-upsert.md) owns the upsert itself:
@@ -364,6 +368,9 @@ Two further reader-contract rules apply alongside the floor (outside the byte-au
   records") on mode entry and again before each new work claim; the recency baseline is the lane's
   own start time, advanced by each resume attempt. Records newer than it are live signal, older
   ones history that never justifies a new pause on its own.
+  Compute "stale" from the copy read for the windows, never estimate it:
+  `jq -r 'now - (.captured_at | fromdateiso8601) | floor'` over that copy prints the age in
+  seconds; above 600, or a `jq` error, is stale.
 - **Untrusted fields** (reader contract, "Snapshot file shape"): session-distinguishing fields (`session_id`,
   `session_name`, any future account field) are user/AI-influenced. Parse them only with a JSON
   parser; never string-interpolate them into a shell command, another interpreter, or a prompt.
@@ -457,4 +464,4 @@ expanded later. Where each plugin variable resolves: the plugins reference,
   may still be authoring; only 0 open PRs and 0 open non-excluded issues (or the drain-terminal
   state) ends the loop.
 - **Drain issue-author provenance.** Apply the `work-classes.md` issue-author `C5` test to every non-excluded open issue in the drain snapshot (telemetry and cordoned issues are the excluded ones); failures are human-gated for the terminal exit.
-- **An open telemetry issue is the lane operating, not backlog.** Never work, close, or wait on a `Lane telemetry: <lane>` issue, and never count one against the drain exit.
+- **An open telemetry issue is the lane operating, not backlog.** Never work, close, or wait on a `recurring` loop-lane telemetry tracking issue (`<!-- harness-ops:lane-telemetry marker=<lane> -->`), and never count one against the drain exit.

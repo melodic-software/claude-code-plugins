@@ -3,6 +3,54 @@
 All notable changes to the `playwright` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.0.11] - 2026-12-12
+
+### Changed
+
+- Shared `exec-bash.mjs` synced where this plugin carries it (it gains the `--skip-unless-eol-work` flag for eol-normalizer's row); no other change to this plugin.
+
+## [3.0.10] - 2026-12-09
+
+### Fixed
+
+- `/playwright:playwright` resolves one artifact directory before the first capture, the memory slice `<memory_dir>/<topic-slug>/playwright/` inside a repository or a per-run directory under the OS temp directory outside one, and passes every snapshot, screenshot, PDF, trace and video a path inside it, so captures no longer land in the working directory.
+
+## [3.0.9] - 2026-12-09
+
+### Fixed
+
+- The verification level reader labels its invalid-value fallback as the floor for an invalid or unparsable value, not the default.
+
+## [3.0.8] - 2026-12-08
+
+### Fixed
+
+- The playwright and demo-video skill docs no longer include stale version pins, build-history notes or an unsourced tracing-overhead figure; they route media emulation to the CLI set-*/clear-* commands and correctly describe the plugin's userConfig options and prerequisites.
+
+## [3.0.7] - 2026-12-07
+
+### Changed
+
+- Use plain verb-first issue titles and body-marker identity (`<!-- upstream-drift: <repo> -->` + `recurring` label) for upstream-drift and changelog issues.
+
+## [3.0.6] - 2026-12-07
+
+### Fixed
+
+- Add fenced-code language identifiers (MD040) and replace emphasis-as-heading lines (MD036) across plugin markdown so standards can re-enable MD025, MD036, and MD040.
+
+## [3.0.5] - 2026-12-04
+
+### Changed
+
+- Replace the monolithic `hooks/hook-utils.sh` copy with the focused `hook-output.sh`, `hook-json.sh`, and `hook-telemetry.sh` shared modules in `hooks/install-python-deps.sh` (#20855). No runtime behavior change.
+
+## [3.0.4] - 2026-12-03
+
+### Changed
+
+- The shared hook library's git command-word resolver now treats `git.exe`, `git.cmd`, a variable bound to git and any unbound expansion at the command position as git. This plugin's hooks do not call it, so their behavior is unchanged.
+
 ## [3.0.3] - 2026-12-03
 
 ### Changed

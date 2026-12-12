@@ -88,7 +88,7 @@ question: each principle there gives its claim, reasoning, trap, and the questio
 their strong-answer shapes. Cite a
 principle by its number and the name below.
 
-**Reason to exist**
+### Reason to exist
 
 - **1.** Find the workaround. The strongest signal that people want something is that they are already contorting themselves to get it. Build the clean path to a value they are already chasing, not a value you think they should want.
 - **2.** Answer "why this instead of what came before". A digitized version of the old thing gives nobody a reason to switch. Take the category apart and rebuild it around what the new medium can do.
@@ -96,7 +96,7 @@ principle by its number and the name below.
 - **4.** Build for a named person with a specific bad feeling. Not an assumption-based persona, not a feature request. A first name, an email, and the moment in their week that made them swear never again. On calls, the goal is to feel as bad as they feel. The named person is a specific person you can find, standing for a findable segment; a persona built from research with real people is valid evidence, an assumption-based one is not. The name and email stay in the conversation and never go into an artifact.
 - **5.** Treat what customers say as a signal, not a finding. People soften rejection. The founder's story about why they said no hardens into a fact the strategy gets built on, and it is at least a third likely you picked the fix you are best at rather than the true one.
 
-**What to build**
+### What to build
 
 - **6.** Your product has one good idea. Count the steps to it. Every product accumulates steps between hearing about it and feeling it. Value has to land in seconds, every tap is a miracle, and you relive the fresh install on a schedule because you always find something broken.
 - **7.** Absorb fifty problems, ship one solution. Responding one-to-one to requests, complaints, and competitor features adds up to a horrible product. Inside every big general request is a concentrated pool of people who mean the same thing; solve that natively.
@@ -106,14 +106,14 @@ principle by its number and the name below.
 - **11.** Refuse the requests that trade the user's day for the buyer's report. That is how incumbents get hated. Of the ten things a deal supposedly needs, three decide it; solve those far better than anyone.
 - **12.** Design the system, not the mockup. Real content is ugly, uneven, and hostile. The product has to be good with input you do not control, so every design is reviewed with real data, never with the perfect comp.
 
-**How to test it**
+### How to test it
 
 - **13.** Write the chain of must-be-trues, four links at most. Validate in that order. Execute at 100% only on the link under test and deliberately half-build the rest; each extra link is another place the product can die.
 - **14.** Engineer out every excuse before the test. A test you can walk away from saying "maybe the execution was bad" was not a test. Manual seeding, hand-holding, live support: those are how you test, not how you grow, and the product has to grow on its own afterward or it did not work.
 - **15.** Something workable at 10% of the time, released through widening circles. Declare the first version will not be great; that is what makes it cheap. Team first, then early access, then beta, then everyone. Race to the demo, and let the vocal users take over the roadmap from there.
 - **16.** Fit is binary; if you are asking, you do not have it. Working products break every few days, force new metrics, and have people fighting to get in. And interrogate whether the project matters regardless of what the status reports say; a cancelled two-year project surprised everyone but the users it never had.
 
-**How it wins**
+### How it wins
 
 - **17.** The better product loses to distribution, and positioning decides who helps you. Decide who brings the users or the supply before polishing another feature. Pick the go-to-market from whether the user and the buyer are the same person. Claim the territory nobody holds and larger players will advance you to serve themselves. Growth loops stay above board, because the internet gets even.
 - **18.** Quality comes from irrational investments, and speed is not its opposite. About half of what a quality team does it did not strictly have to do, and that half is what users notice first. Speed is a symptom of competence; laziness in one place spreads to every place, and products now rot within a year.

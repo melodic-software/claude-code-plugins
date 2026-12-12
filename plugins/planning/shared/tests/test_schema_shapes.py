@@ -1,6 +1,6 @@
 # test-scope: plugins/planning/shared/schema/*.schema.json
 # test-scope: plugins/planning/shared/tests/fixtures/*.json
-# test-scope: plugins/planning/shared/session.py plugins/planning/skills/interview/context/lane-shared.md
+# test-scope: plugins/planning/shared/session.py plugins/planning/shared/session_lib/*.py plugins/planning/skills/interview/context/lane-shared.md
 # test-scope: plugins/planning/surface/schema/*.schema.json
 # test-scope: plugins/planning/surface/question_shape.py
 
@@ -96,7 +96,7 @@ class TestValidSamples(unittest.TestCase):
 
 
 class TestOptionCounts(unittest.TestCase):
-    """question-shape.md's format table, session.py OPTION_COUNTS, the ops input bounds and the
+    """lane-shared.md's format table, session.py OPTION_COUNTS, the ops input bounds and the
     stored bounds state one option count per format: stored adds Something else, and on a multi
     question None of these."""
 

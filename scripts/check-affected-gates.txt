@@ -1,4 +1,4 @@
-# Every hygiene gate the CI jobs lint-repo, lint-repo-tree, lint-shell, check-plugins and
+# Every hygiene gate the CI jobs lint-repo, lint-shell, check-plugins and
 # check-skills feed to the aggregator, and how scripts/check-affected.sh covers it.
 #
 #   <gate> run <runner check>     the runner runs it, under that check name
@@ -26,6 +26,7 @@ spoke-plugin-root run spoke-plugin-root
 as-of-recheck run as-of-recheck
 cost-figures run cost-figures
 reference-verify run reference-verify
+rule-globs run rule-globs
 lint-full run lint-full
 changed-skills run changed-skills
 comment-hygiene run comment-hygiene
@@ -51,6 +52,7 @@ workflow-schema ci-only ci-workflows composite: check-jsonschema
 workflow-naming ci-only ci-workflows composite: standards' github-actions-conventions naming lint
 graphql-operations ci-only ci-workflows composite
 runner-policy ci-only node check over the workflows, see its step in the workflow
+concurrency-policy ci-only node check over the workflows, node standards/components/concurrency-policy/concurrency-policy.mjs --root .
 queued-pr ci-only merge queue only
 changelog-fragments-release ci-only release pull request only, scripts/check-changelog-fragments.sh --check-release <base>
 vendor-version-bump ci-only scripts/check-vendor-version-bump.sh --check-bump <base>
@@ -59,17 +61,23 @@ cant-fail-scan ci-only scripts/check-cant-fail-scan.sh <base>
 git-hook-time-budget ci-only scripts/check-git-hook-time-budget.sh --base <base>
 evals-quality ci-only bash plugins/skill-quality/scripts/check-evals-quality.sh <eval sets>
 eval-cases ci-only python3 plugins/evals/skills/validate/scripts/validate-cases.py <plugin eval dir>
+eval-raw-transcripts ci-only whole-repo scanner, scripts/check-eval-raw-transcripts.sh --check
 listing-budget-configured ci-only whole-repo scanner, bash plugins/skill-quality/scripts/check-listing-budget.sh plugins/*/skills
 precompute-compose ci-only whole-repo scanner, scripts/check-skill-precompute-compose.sh --all
 adr-numbers ci-only whole-repo scanner, scripts/check-adr-numbers.sh --check
 app-key-references ci-only whole-repo scanner, scripts/check-app-key-references.sh --check
+no-bypass-mode ci-only whole-repo scanner, scripts/check-no-bypass-mode.sh --check
 artifact-retention ci-only whole-repo scanner, scripts/check-artifact-retention.sh --check
+bidi-unicode ci-only whole-repo scanner, node standards/components/bidi-unicode/check-bidi-unicode.mjs --root . .github/workflows .github/actions .claude AGENTS.md CLAUDE.md docs
+biome-lint ci-only whole-repo scanner, ./node_modules/.bin/biome lint --error-on-warnings --reporter=github
 code-metrics-config-reference ci-only whole-repo scanner, python3 scripts/check-code-metrics-config-reference.py
 config-cascade-semantics ci-only whole-repo scanner, python3 scripts/sync-config-cascade-semantics.py --check
+context-budget ci-only whole-repo scanner, node standards/components/context-budget/check-context-budget.mjs --root .
 gather-block ci-only whole-repo scanner, python3 scripts/sync-gather-block.py --check
 conformance-registry ci-only whole-repo scanner, scripts/check-conformance-registry.sh --check
 contract-clause-coverage ci-only whole-repo scanner, python3 scripts/check-contract-clause-coverage.py
 convention-yaml-schema ci-only whole-repo scanner, scripts/check-convention-yaml.sh --check
+dead-code-diff ci-only diff-scoped dead-code scanner, bash scripts/check-dead-code-diff.sh --base <base>
 detector-eval-coverage ci-only whole-repo scanner, scripts/check-detector-eval-coverage.sh --check
 detector-findings-crosswalk ci-only whole-repo scanner, scripts/check-detector-findings-crosswalk.sh --check
 discriminating-test-skips ci-only whole-repo scanner, scripts/check-discriminating-test-skips.sh
@@ -83,24 +91,29 @@ hook-exec-form ci-only whole-repo scanner, scripts/check-hook-exec-form.sh
 hook-slow-shapes ci-only whole-repo scanner, scripts/check-hook-slow-shapes.sh
 hook-wiring-liveness ci-only whole-repo scanner, scripts/check-hook-wiring-liveness.sh
 hooks-description ci-only whole-repo scanner, scripts/check-hooks-description.sh
+inline-run-budget ci-only whole-repo scanner, node standards/components/inline-run-budget/check-inline-run-budget.mjs --root .
 killswitch-hoist ci-only whole-repo scanner, scripts/check-killswitch-hoist.sh
 lane-coverage ci-only whole-repo scanner, scripts/check-lane-coverage.sh --check
 lifecycle-map ci-only whole-repo scanner, scripts/check-lifecycle-map.sh --check
 line-citations ci-only whole-repo scanner, python3 scripts/check-line-citations.py
+literal-ban-policy ci-only whole-repo scanner, node standards/components/literal-ban-policy/check-literal-bans.mjs --root .
+lint-ratchets ci-only whole-repo scanner, python3 lib/ratchet.py check --file .github/lint-ratchets.json
 loop-lane-floor-drift ci-only whole-repo scanner, scripts/check-loop-lane-floor-drift.sh --check
 manifest-duplicate-keys ci-only whole-repo scanner, python3 scripts/check-manifest-duplicate-keys.py
 next-graph ci-only whole-repo scanner, python3 scripts/check-next-graph.py
+no-magic-ids ci-only whole-repo scanner, node standards/components/no-magic-ids/check-no-magic-ids.mjs --root .
 orphaned-fixtures ci-only whole-repo scanner, scripts/check-orphaned-fixtures.sh --check
 pipefail-grep-q ci-only whole-repo scanner, scripts/check-pipefail-grep-q.sh
 plugin-catalog-enablement ci-only whole-repo scanner, scripts/check-plugin-catalog-enablement.sh
 plugin-manifest-presence ci-only whole-repo scanner, scripts/check-plugin-manifest-presence.sh
 purged-em-dashes ci-only whole-repo scanner, scripts/check-purged-em-dashes.sh
-read-caller-keys ci-only whole-repo scanner, scripts/check-read-caller-keys.sh --check
+ruff-check ci-only whole-repo scanner, bash scripts/run-ruff.sh check --no-cache --output-format=github .
 rules-index ci-only whole-repo scanner, bash plugins/instruction-placement/scripts/render-index.sh check --file CLAUDE.md
 selector-live ci-only whole-repo scanner, bash scripts/affected-tests-live.sh
 silent-skips ci-only whole-repo scanner, scripts/check-silent-skips.sh
 skill-count-claims ci-only whole-repo scanner, scripts/check-skill-count-claims.sh --check
 skill-leaf-names ci-only whole-repo scanner, scripts/check-skill-leaf-names.sh --check
+skill-prose-rules ci-only whole-repo scanner, scripts/check-skill-prose-rules.sh --check
 summary-reader-parity ci-only whole-repo scanner, bash scripts/check-summary-reader-parity.test.sh
 test-plan-corpus ci-only whole-repo scanner, the inline plan check in its workflow step
 test-tmp-cleanup ci-only whole-repo scanner, scripts/check-test-tmp-cleanup.sh --check
