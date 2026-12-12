@@ -5,6 +5,15 @@ topology, the escalation contract, the capability-tier vocabulary, or any loop-l
 major bump, and additive guidance is a minor bump. A new model release re-audits the capability-tier
 table (§3); drift found by that audit is recorded here.
 
+## [21.4.4] - 2026-12-12
+
+Patch. The scheduled reader's rows for live re-check, config store and run cap cite the live
+`ci-workflows` factory mechanisms at a pinned commit: the per-PR write slot and `head-sha` binding in
+`factory-pr-pipeline.yml`, the trusted-base checkout and `trusted-prompts-only` legs that turn off
+workspace overrides, and the `--max-turns` cap from `.factory.json` with its `max-turns`
+classification. They drop the retired feedback-lane link, `models.profiles`, `turn-cap-restarts` and
+the monitoring-lane link. No topology, escalation contract, capability tier or invariant changes.
+
 ## [21.4.3] - 2026-12-08
 
 Patch. The cross-lane hold notes no longer describe the retired eval-hold add and release step
