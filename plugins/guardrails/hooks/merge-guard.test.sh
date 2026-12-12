@@ -801,11 +801,33 @@ assert_contains "PowerShell splat -> names the Bash tool" "$ERR" "from the Bash 
 assert_absent "PowerShell splat -> no shfmt install advice" "$ERR" "install shfmt"
 assert_eq "PowerShell splat -> no gh call" "" "$(calls)"
 scenario none none green green
-run_ps "PowerShell: a COM call naming merge in a path is refused" "\$x = New-Object -ComObject Excel.Application; \$wb = \$x.Workbooks.Open('C:\\r\\xlsx-merge-report.xlsx'); [void]\$wb.Close(\$false); \$x.Quit()" 2
-assert_contains "PowerShell COM call -> names the construct" "$ERR" "grouping or a method call"
-assert_absent "PowerShell COM call -> no gh advice, it names no gh" "$ERR" "from the Bash tool with literal arguments"
-assert_absent "PowerShell COM call -> no array advice" "$ERR" "loop-built array"
-assert_absent "PowerShell COM call -> no shfmt install advice" "$ERR" "install shfmt"
+run_ps "PowerShell: a COM call naming merge in a path is allowed" "\$x = New-Object -ComObject Excel.Application; \$wb = \$x.Workbooks.Open('C:\\r\\xlsx-merge-report.xlsx'); [void]\$wb.Close(\$false); \$x.Quit()" 0
+assert_eq "PowerShell COM call -> no stderr" "" "$ERR"
+assert_eq "PowerShell COM call -> no gh call" "" "$(calls)"
+scenario none none green green
+run_ps "PowerShell: an unparsable Compare-Object naming merge is allowed" "Compare-Object (Get-Content C:\\r\\merge-a.txt) (Get-Content b.txt)" 0
+assert_eq "PowerShell Compare-Object -> no stderr" "" "$ERR"
+for c in "[void]\$r.Close(); gh pr merge 5" "[void]\$r.Close(); gh.exe pr merge 5" \
+  "[void]\$r.Close(); g\`h pr merge 5" "[void]\$r.Close(); & gh 'pr' 'merge' 5" \
+  "[void]\$r.Close(); & 'gh' pr merge 5" "[void]\$r.Close(); & \"gh.exe\" 'pr' 'merge' 5" \
+  "\$a=@('pr','merge','5'); [void]\$r.Close(); tool @a" \
+  "[void]\$r.Close(); \$u='https://api.github.com/repos/a/b/pulls/5/merge'" \
+  "[void]\$r.Close(); Invoke-RestMethod -Method Put -Uri \$u/pulls/5/merge" \
+  "[void]\$r.Close(); Invoke-WebRequest -Method Put -Uri \$u/pulls/5/merge" \
+  "[void]\$r.Close(); irm -Method Put \$u/pulls/5/merge" "[void]\$r.Close(); iwr -Method Put \$u/pulls/5/merge" \
+  "[void]\$r.Close(); curl.exe -X PUT \$u/pulls/5/merge" "[void]\$r.Close(); & \$tool pr merge 5" \
+  "[void]\$r.Close(); & (\$t) pr merge 5" "[void]\$r.Close(); \$m.Invoke('pr', 'merge', 5)" \
+  "\$q=[Net.WebRequest]::Create('https://ghe.corp/api/v3/repos/o/r/pulls/5/merge'); \$q.Method='PUT'; \$q.GetResponse()" \
+  "\$q=[Net.HttpWebRequest]::Create('https://ghe.corp/api/v3/repos/o/r/pulls/5/merge'); \$q.GetResponse()" \
+  "[void]\$r.Close(); \$s=[Net.Sockets.Socket]::new(); 'merge'" \
+  "\$c=[TcpClient]::new('ghe.corp',443); \$c.Close(); 'merge'" \
+  "[void]\$r.Close(); \$t=\$env:GH_TOKEN; 'merge'" \
+  "[void]\$r.Close(); \$t=\$env:GH_ENTERPRISE_TOKEN; 'merge'"; do
+  scenario unresolved requested failed failed
+  run_ps "PowerShell: unparsable $c is refused" "$c" 2
+  assert_contains "PowerShell: $c -> a parse refusal" "$ERR" "got no parse"
+  assert_eq "PowerShell: $c -> no gh call" "" "$(calls)"
+done
 scenario none none green green
 run_ps "PowerShell: an @mention inside a quoted body is not a splat" "gh pr merge 5 --body 'thanks @octocat'; \$r.Close()" 2
 assert_contains "PowerShell quoted @mention -> names the method call" "$ERR" "grouping or a method call"
