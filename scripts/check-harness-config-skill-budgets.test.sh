@@ -60,4 +60,49 @@ check_contains "plugins/harness-config/skills/audit-prompting-postures/SKILL.md"
 check_contains "plugins/harness-config/skills/audit-prompting-postures/SKILL.md" '/corrections:codify "<the rule>"' "P7 codify proposal rule"
 check_contains "plugins/harness-config/skills/audit-prompting-postures/SKILL.md" 'persist-report.sh' "atomic report persister"
 
+check_spoke_cites() {
+  local skill="$1"
+  local sdir="$ROOT/plugins/harness-config/skills/$skill"
+  local out
+  out="$(
+    python3 - "$sdir" <<'PY'
+import glob, os, re, sys
+sdir = sys.argv[1]
+def slug(h):
+    s = re.sub(r"[`*_]", "", h.strip().lower())
+    s = re.sub(r"[^a-z0-9\s-]", "", s)
+    return re.sub(r"\s+", "-", s)
+body = open(os.path.join(sdir, "SKILL.md")).read()
+headings = [m.group(1).strip() for m in re.finditer(r"^#{1,6}\s+(.+)$", body, re.M)]
+slugs = {slug(h) for h in headings}
+hlower = {h.lower() for h in headings}
+errors = []
+for sp in sorted(glob.glob(os.path.join(sdir, "**", "*.md"), recursive=True)):
+    if sp.endswith("/SKILL.md"):
+        continue
+    rel = os.path.relpath(sp, sdir)
+    txt = open(sp).read()
+    for m in re.finditer(r"\.\./SKILL\.md#([a-z0-9-]+)", txt):
+        if m.group(1) not in slugs:
+            errors.append(f"{rel}: missing anchor #{m.group(1)}")
+    for m in re.finditer(r"(?:\.\./)?SKILL\.md`?\s+\"([^\"]+)\"", txt):
+        hd = " ".join(m.group(1).split())
+        if hd.lower() not in hlower and slug(hd) not in slugs:
+            errors.append(f"{rel}: missing heading \"{hd}\"")
+if errors:
+    print("; ".join(errors))
+    sys.exit(1)
+PY
+  )"
+  if [[ -z "$out" ]]; then
+    ok "plugins/harness-config/skills/$skill spoke SKILL.md heading/anchor cites resolve"
+  else
+    bad "plugins/harness-config/skills/$skill spoke cites" "$out"
+  fi
+}
+
+check_spoke_cites "audit-instructions"
+check_spoke_cites "audit-pass"
+check_spoke_cites "audit-prompting-postures"
+
 test_harness::report

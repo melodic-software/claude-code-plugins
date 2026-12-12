@@ -34,7 +34,7 @@ One bounded, ordered, resumable pass over a target git repo's Claude Code instru
 | [reference/lane-catalog.md](reference/lane-catalog.md) | Phase 3 dispatch, `--lanes` coverage, undispatched lanes, substrate probe |
 | [reference/retired-conventions-sweep.md](reference/retired-conventions-sweep.md) | Script lane manifest discovery & helper exit mapping |
 
-## Read-only contract, mutation scopes & scripts
+## Read-only contract, and where mutation can reach
 
 Bare invocation reads and reports. `--fix` is the only mutation path:
 

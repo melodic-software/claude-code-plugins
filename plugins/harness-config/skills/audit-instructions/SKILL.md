@@ -32,9 +32,10 @@ Report-only, no `--fix`; every diff is human-gated and a clean audit is valid. `
 ## Bundled `claude-api` and `doctor` boundaries
 
 - **`claude-api` (`prompt-audit`):** vendor audit including application-code prompts ([reference/bundled-claude-api.md](reference/bundled-claude-api.md)). When it resolves, prefer `/claude-api prompt-audit` for app prompts/model migrations and `/doctor prompt-audit` for Claude Code config; use this skill for standing catalog audits, conflicts, and stale harness claims. Never ask `prompt-audit` to apply diffs; never assume availability.
-- **`doctor` (`prompt-audit`):** operator-run vendor audit ([reference/native-doctor.md](reference/native-doctor.md)); never chain into `/doctor` or apply its proposals.
-- **`native_suggestions` resolution:** `<home>/harness-config.local.yaml` > `<home>/harness-config.yaml` (`<home>` from `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh"`; exit 1 or 4 -> `docs/conventions`; any other exit e.g. 5 -> read neither file) > `${user_config.native_suggestions}` (literal unexpanded token = unset) > default `on`. Invalid value (not `on`/`off`): name and drop that layer; valid higher layer still wins, else `on`, never fall through to a lower layer's value.
-- **Offer rule:** When `native_suggestions` is `off`, skip the `/doctor` offer and write **nothing** in its place in report or chat (not even a note that it was skipped or why). When `on` and both `doctor` and bundled `claude-api` resolve, offer `/doctor prompt-audit` at run end (if either is absent, report offer skipped; never assume presence). An unattended run omits the offer, writes `Withheld suggestion (unattended): /doctor`, and does not ask ([Configuration](../../README.md#configuration)).
+- **`doctor` (`prompt-audit`):** operator-run vendor audit ([reference/native-doctor.md](reference/native-doctor.md)); never chain into `/doctor` or ask it to apply proposals.
+- **Native suggestions (`native_suggestions`):** on unless resolved `off`: `<home>/harness-config.local.yaml` > `<home>/harness-config.yaml` (`<home>` from `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh"`; exit 1 or 4 -> `docs/conventions`; any other exit e.g. 5 -> read neither file) > `${user_config.native_suggestions}` (literal unexpanded token = unset) > default `on`. A value other than `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. **When off, skip the offer below and write nothing in its place, not even a note that it was skipped or why.**
+- **Routing:** At the end of the run, offer it to the person:
+  If `/doctor` is available in your session (gate basis: the settings that can hide it, and our rule to offer it only when the bundled `claude-api` skill also resolves; records in [reference/native-doctor.md](reference/native-doctor.md)) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), you can run `/doctor prompt-audit` alongside this skill. An unattended run omits the offer, writes `Withheld suggestion (unattended): /doctor` in the output, and does not ask. Never state that either surface is present.
 
 ## Arguments
 
@@ -111,7 +112,9 @@ Read prior `${CLAUDE_PLUGIN_DATA}/audit-instructions/<state-key>/last-audit.md` 
 bash "${CLAUDE_PLUGIN_ROOT}/lib/persist-report.sh" --plugin-data "${CLAUDE_PLUGIN_DATA}" --component audit-instructions --report <run-dir>/report.md
 ```
 
-**Never run `ls`, `touch`, `mkdir`, or Glob against `${CLAUDE_PLUGIN_DATA}`:** `lease acquire` and `persist-report.sh` own those paths. Summarize in chat (when `native_suggestions` is `off`, mention `/doctor` nowhere in report or chat).
+**Never run `ls`, `touch`, `mkdir`, or Glob against `${CLAUDE_PLUGIN_DATA}`:** `lease acquire` and `persist-report.sh` own those paths.
+
+Then summarize in chat. **When native suggestions are off, neither the report nor the chat reply mentions `/doctor`: no offer, withheld line, status line, or reason for leaving it out.**
 
 - **Cost line (header):** checks run per surface (+ catalog bump additions), `skipped-for-target` rows, estimated per-surface token delta vs prior version, `I6 raw=<n> surviving=<n>` from `instruction-scan.sh --i6-counts`, planned/actual dispatches (lanes, Phase C, B2, B2 verifier) + ~20-dispatch confirmation vs `--unattended` disclosure, lane budget (tokens + derived lines), `split=` / `over_budget=` plugins, `--resume` reuse/rerun counts, and zero-new-interactive-gates confirmation (target-model fail-loud is an invocation-time validation abort, not an interactive gate).
 - **Findings table:** `(check, claim, sites)` identity and `finding_id/v1` from `scripts/finding-ids.sh` ([reference/finding-identity.md](reference/finding-identity.md); refused = `unidentified: <reason>`):
@@ -128,10 +131,10 @@ Tier is `mechanical` or `behavioral`. Each actionable finding includes a fenced 
 ## Next
 
 - An editorial or enforced cut is applied from the report; another consequential cut cites a closed watch: `/harness-config:unhobble watch`.
-- A finding lands on the memory layer: `/harness-memory:audit` (if enabled).
-- Project instructions still live in `CLAUDE.md`: `/instruction-placement:migrate plan` (if enabled).
+- A finding lands on the memory layer: `/harness-memory:audit`.
+- Project instructions still live in `CLAUDE.md`: `/instruction-placement:migrate plan`.
 - Posture guidance is absent rather than wrong: `/harness-config:audit-prompting-postures`.
-- A rule a check could enforce moves to a mechanism: `/corrections:codify rules <file>` (if enabled).
+- A rule a check could enforce moves to a mechanism: `/corrections:codify rules <file>`.
 
 ## Gotchas
 
