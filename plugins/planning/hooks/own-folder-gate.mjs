@@ -19,6 +19,8 @@ const INTERPRETERS = {
 }
 const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/
 const PATH_CHAR = /[A-Za-z0-9._~-]/
+const GLOB_CHAR = /[*?]/
+const SHELL_OPTION_WITH_VALUE = /^[-+][oO]$/
 
 const isWindows = pathApi => pathApi.sep === '\\'
 
@@ -52,11 +54,38 @@ function isInstalledCopy(root) {
   return segs.some((s, i) => s === 'plugins' && segs[i + 1] === 'cache')
 }
 
+function fromMsys(p, pathApi) {
+  const msys = isWindows(pathApi) && /^\/([A-Za-z])(\/|$)/.exec(p)
+  return msys ? `${msys[1]}:/${p.slice(3)}` : p
+}
+
+function absolute(p, ctx) {
+  return ctx.pathApi.resolve(ctx.cwd || ctx.roots[0], fromMsys(p, ctx.pathApi))
+}
+
 function underRoot(p, ctx) {
-  if (!p || (!ctx.cwd && !ctx.pathApi.isAbsolute(p))) return null
-  const abs = ctx.pathApi.resolve(ctx.cwd || ctx.roots[0], p)
+  if (!p || (!ctx.cwd && !ctx.pathApi.isAbsolute(fromMsys(p, ctx.pathApi)))) return null
+  const abs = absolute(p, ctx)
   const root = ctx.roots.find(r => within(abs, r, ctx.pathApi))
   return root === undefined ? null : canonical(abs, ctx.pathApi).slice(canonical(root, ctx.pathApi).length + 1)
+}
+
+function segmentRegex(seg, flags) {
+  const body = seg.replace(/[.+^${}()|\\]/g, '\\$&').replaceAll('*', '[^/]*').replaceAll('?', '[^/]')
+  return new RegExp(`^${body}$`, flags)
+}
+
+function globReachesRoot(pattern, ctx) {
+  if (!GLOB_CHAR.test(pattern)) return false
+  const flags = isWindows(ctx.pathApi) ? 'i' : ''
+  const parts = canonical(absolute(pattern, ctx), ctx.pathApi).split('/')
+  return ctx.roots.some(r => {
+    const rootParts = canonical(r, ctx.pathApi).split('/')
+    for (let i = 0; i < rootParts.length; i++) {
+      if (parts[i] === undefined || parts[i] === '**' || !segmentRegex(parts[i], flags).test(rootParts[i])) return false
+    }
+    return true
+  })
 }
 
 function expand(word, ctx) {
@@ -68,6 +97,7 @@ function expand(word, ctx) {
 
 export function splitCommand(command) {
   const segments = [[]]
+  const heredocs = []
   let word = null
   let quote = null
   const push = () => {
@@ -87,12 +117,31 @@ export function splitCommand(command) {
     } else if (quote === '"') {
       if (ch === '"') quote = null
       else if (ch === '\\' && i + 1 < s.length && '"\\$`'.includes(s[i + 1])) word += s[++i]
-      else word += ch
+      else if (ch === '`' || (ch === '$' && s[i + 1] === '(')) {
+        quote = null
+        breakSegment()
+      } else word += ch
     } else if (ch === "'" || ch === '"') {
       quote = ch
       word ??= ''
     } else if (ch === '\\' && i + 1 < s.length) {
       word = (word ?? '') + s[++i]
+    } else if (ch === '<' && s[i + 1] === '<' && s[i + 2] !== '<') {
+      push()
+      const m = /^<<(-?)\s*(['"]?)([A-Za-z0-9_.-]+)\2/.exec(s.slice(i))
+      if (m) {
+        heredocs.push({ tag: m[3], strip: m[1] === '-' })
+        i += m[0].length - 1
+      } else i++
+    } else if (ch === '\n' && heredocs.length) {
+      breakSegment()
+      while (heredocs.length && i < s.length) {
+        const { tag, strip } = heredocs[0]
+        const next = s.indexOf('\n', i + 1)
+        const line = s.slice(i + 1, next < 0 ? s.length : next)
+        i = next < 0 ? s.length : next
+        if ((strip ? line.replace(/^\t+/, '') : line) === tag) heredocs.shift()
+      }
     } else if (';&|()`\n'.includes(ch) || (ch === '$' && s[i + 1] === '(')) {
       breakSegment()
     } else if (ch === '<' || ch === '>' || /\s/.test(ch)) {
@@ -105,6 +154,22 @@ export function splitCommand(command) {
   return segments.filter(seg => seg.length)
 }
 
+function commandStart(words) {
+  let i = 0
+  for (;;) {
+    while (i < words.length && ASSIGNMENT.test(words[i])) i++
+    const w = words[i]
+    if (w === 'env' || w === 'command' || w === 'exec' || w === 'nohup' || w === 'nice') {
+      i++
+      while (i < words.length && words[i].startsWith('-')) i++
+    } else if (w === 'timeout') {
+      i++
+      while (i < words.length && words[i].startsWith('-')) i++
+      i++
+    } else return i
+  }
+}
+
 function runnableScript(word, ctx) {
   const rel = underRoot(word, ctx)
   if (rel === null || NOT_RUNNABLE_DIRS.includes(rel.split('/')[0])) return false
@@ -112,15 +177,15 @@ function runnableScript(word, ctx) {
 }
 
 function runsPluginScript(words, ctx) {
-  let i = 0
-  while (i < words.length && ASSIGNMENT.test(words[i])) i++
+  let i = commandStart(words)
   if (i >= words.length) return false
   if (runnableScript(words[i], ctx)) return true
   const name = ctx.pathApi.basename(words[i].replaceAll('\\', '/')).replace(/\.exe$/i, '')
   const codeFlag = INTERPRETERS[name]
   if (!codeFlag) return false
-  for (i++; i < words.length && words[i].startsWith('-'); i++) {
+  for (i++; i < words.length && /^[-+]/.test(words[i]); i++) {
     if (words[i] === '-' || codeFlag.test(words[i])) return false
+    if (SHELL_OPTION_WITH_VALUE.test(words[i]) && name !== 'node' && !name.startsWith('python')) i++
   }
   return i < words.length && runnableScript(words[i], ctx)
 }
@@ -140,24 +205,27 @@ function rootPattern(ctx) {
 function segmentTouchesRoot(words, ctx, pattern) {
   return words.some(raw => {
     const word = expand(raw, ctx)
-    if (pattern.test(word)) return true
+    if (pattern.test(word) || globReachesRoot(word, ctx)) return true
     const value = /^--?[A-Za-z][A-Za-z0-9-]*=/.test(word) ? word.slice(word.indexOf('=') + 1) : word
     const pathLike = value.startsWith('/') || (PATH_CHAR.test(value[0] ?? '') && value[0] !== '-')
     return pathLike && underRoot(value, ctx) !== null
   })
 }
 
+function leavesForOutside(words, ctx) {
+  const i = commandStart(words)
+  if (words[i] !== 'cd' && words[i] !== 'pushd') return false
+  const target = words.slice(i + 1).find(w => !w.startsWith('-')) ?? ctx.home
+  return underRoot(target, ctx) === null
+}
+
 function bashTouchesRoot(command, ctx) {
   const pattern = rootPattern(ctx)
   return splitCommand(command).some(raw => {
     const words = raw.map(w => expand(w, ctx))
+    if (leavesForOutside(words, ctx)) return false
     return segmentTouchesRoot(raw, ctx, pattern) && !runsPluginScript(words, ctx)
   })
-}
-
-function globPrefix(pattern) {
-  const at = String(pattern).search(/[*?[{]/)
-  return at < 0 ? pattern : String(pattern).slice(0, at)
 }
 
 export function decide(payload, { root = PLUGIN_ROOT, pathApi = nativePath, home = homedir() } = {}) {
@@ -173,11 +241,14 @@ export function decide(payload, { root = PLUGIN_ROOT, pathApi = nativePath, home
   if (tool === 'Bash') {
     touches = bashTouchesRoot(input.command ?? '', ctx)
   } else {
-    const targets = [input.path || cwd]
-    if (tool === 'Glob' && typeof input.pattern === 'string' && pathApi.isAbsolute(input.pattern)) {
-      targets.push(globPrefix(input.pattern))
+    const base = expand(String(input.path || cwd), ctx)
+    touches = underRoot(base, ctx) !== null
+    if (!touches && tool === 'Glob' && typeof input.pattern === 'string') {
+      const full = pathApi.resolve(base || '/', expand(input.pattern, ctx))
+      const wildcard = full.search(/[*?[{]/)
+      const literal = wildcard < 0 ? full : full.slice(0, wildcard)
+      touches = underRoot(literal, ctx) !== null || globReachesRoot(full, ctx)
     }
-    touches = targets.some(t => underRoot(expand(String(t ?? ''), ctx), ctx) !== null)
   }
   if (!touches) return null
   return `planning: ${tool} into the planning plugin's own folder is denied. Open the file at the path the skill names with Read; run a plugin script only as the skill gives it (bash, node or python3 followed by the script path).`

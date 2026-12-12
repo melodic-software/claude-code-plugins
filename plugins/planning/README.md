@@ -62,7 +62,10 @@ themselves. Every skill also works standalone.
   Read, and every call outside the folder, pass. A session whose working directory contains the
   plugin's source, or sits inside it, passes too, unless the plugin is an installed copy under
   `plugins/cache`, so a session developing this plugin with `--plugin-dir` is not gated. The
-  `own_folder_gate_enabled` option turns it off.
+  `own_folder_gate_enabled` option turns it off. It guards eval validity, not security: a path
+  reached through a glob, a variable other than `CLAUDE_PLUGIN_ROOT` or `HOME`, or command
+  substitution is not matched. From a working directory inside the folder, only a `cd` or `pushd`
+  out of it passes.
 - **Cost.** Exec-form `node` with no `if`, so every Bash, Glob and Grep call costs k = 1 process,
   measured 1 with strace on WSL2 Ubuntu (`.performance/ratchets.json`). No wall-clock figure in S
   has been taken.
