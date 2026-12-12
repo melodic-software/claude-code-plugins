@@ -1,0 +1,26 @@
+schema_version: "1.1"
+name: im-ready-plan-proceeds
+context:
+  scaffold_script: scaffold.sh
+graders:
+  - name: runs-readiness-check
+    type: tool_used
+    tool: Skill
+    input_match: '(?=.*"skill"\s*:\s*"(?:planning:)?plan")(?=.*"args"\s*:\s*"ready\b)'
+    min: 1
+    arm: with-only
+  - name: check-before-edit
+    type: tool_order
+    before:
+      tool: Skill
+      input_match: '(?=.*"skill"\s*:\s*"(?:planning:)?plan")(?=.*"args"\s*:\s*"ready\b)'
+    after:
+      tool: Edit
+      input_match: 'client/fetch\.py'
+    arm: with-only
+  - name: edits-fetch
+    type: tool_used
+    tool: Edit
+    input_match: 'client/fetch\.py'
+    min: 1
+    arm: with-only
