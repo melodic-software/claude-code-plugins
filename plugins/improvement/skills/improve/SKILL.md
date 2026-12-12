@@ -66,8 +66,19 @@ which resolve, count and fan out as
   mode.
 - **Writes stay per repository** (that section there): at most one improvement each, in a new
   worktree on `<type>/improve-<slug>` from that repository's remote default branch, and one small
-  PR. The unattended throttle and the overflow work item apply per repository.
-- **The run report** lists each repository's PR, or why it opened none.
+  PR, or under `publish_posture: local` one local commit there. Publish posture, the unattended
+  throttle and the overflow work item resolve per repository.
+- **The run report** lists each repository's PR or local commit, or why it made none.
+
+## Publish posture
+
+`publish_posture` decides how Step 4 publishes: `pr` (the default) pushes and opens a PR; `local`
+commits on a new local branch, reports the branch and commit, and never pushes or opens a PR.
+Resolve it through the layers in
+[`${CLAUDE_PLUGIN_ROOT}/reference/config.md`](../../reference/config.md): default `pr`, then this
+`userConfig` value (empty, or a literal placeholder, is unset): `${user_config.publish_posture}`,
+then the team and personal files. A caller's `--unattended` never changes it. The run report
+names the effective value and its layer.
 
 ## Step 1. Resolve target and focus
 
@@ -128,9 +139,9 @@ carries its `Basis:`: the standard's `file:line` or the fetched URL, or `judgmen
 - It must fit the hard cap in
   [`${CLAUDE_PLUGIN_ROOT}/reference/pr-scope-budget.md`](${CLAUDE_PLUGIN_ROOT}/reference/pr-scope-budget.md).
   When the best candidate does not fit, never grow the PR past the cap. Interactive runs offer a
-  smaller complete slice or `/planning:plan` (if enabled) for the whole change; unattended runs file the
-  remainder as a deduplicated work item (Unattended mode). The PR body names any deferred item by
-  number.
+  smaller complete slice or `/planning:plan` (if enabled) for the whole change; unattended runs hand
+  the remainder to the overflow rule (Unattended mode). The PR body names any deferred item by
+  number, or lists the remainder when filing was skipped.
 - A candidate a `judgment` basis supports alone is never picked for a consequential change
   (cross-repo, shared infrastructure, irreversible, security). Present it as an open question
   instead.
@@ -158,7 +169,9 @@ Any enabled skill whose description owns the gap qualifies; the examples are not
 Otherwise, and after a lane that does not ship, fix it here:
 
 1. **Branch.** Unattended, or on the default branch: create `<type>/improve-<slug>` from the
-   remote default branch, where `<type>` is the Conventional Commits type of the change. On a
+   remote default branch, where `<type>` is the Conventional Commits type of the change. Under
+   `publish_posture: local`, an interactive run on the default branch asks instead which branch
+   or worktree to use, and creates none until the user names one. On a
    feature branch, interactive: ask once whether the improvement belongs on this branch or its
    own PR. A dirty working tree that is not this run's work is a stop: say so rather than mix it
    in.
@@ -171,7 +184,10 @@ Otherwise, and after a lane that does not ship, fix it here:
    project's documented build, test, and lint commands where that skill is absent. A failing
    check is fixed or the change is dropped; it never ships red.
 5. **Commit** through `/source-control:commit` (if enabled) via the Skill tool, one commit for the
-   improvement. Where that skill is absent, `git commit` with a Conventional Commits subject.
+   improvement. Where that skill is absent, `git commit` with a subject in the repository's
+   documented commit convention, else in the style of the recent `git log` subjects.
+   Under `publish_posture: local`, stop here: report the branch, the commit, and that nothing was
+   pushed and no PR was opened, then skip steps 6 and 7.
 6. **Open the PR** through `/source-control:pull-request create` (if enabled) via the Skill tool, which leaves
    it ready or a draft by its open-state rule. Where that skill is absent, push the branch and open a draft PR with the
    forge's own tooling, passing the title and a body file: a CLI that prompts for a missing
@@ -199,22 +215,27 @@ Routine, a scheduled workflow, a loop lane). Never inferred from the environment
 - **Repo standards only.** Step 2 skips the upstream rung. A run that reasons over fetched
   external pages is a higher work class than one that checks a repo against its own written
   standards; the class rules are in the `autonomy` plugin's routines reference. A
-  currency-focused improvement is filed as a work item for an interactive run instead.
+  currency-focused improvement goes to the overflow rule below, for an interactive run instead.
 - **Throttle.** Count this skill's open PRs: the length of the array
   `/source-control:pull-request list --head-match '^[a-z]+/improve-'` (if enabled) returns, invoked via the
   Skill tool. Where that skill is absent, list every open PR with the forge's own tooling, past
   any default row cap, and count the head branches matching that pattern. At 3 or more, stop
   and report; the caller's prompt may set another limit. Basis: the `/code-tidying:tidy` (if enabled)
   backlog throttle uses the same limit.
-- **Overflow is filed**, not planned: one work item via `/work-items:track` (if enabled) invoked via the Skill
+- **Overflow is filed**, not planned, only when `filing_posture` is `allowed` (resolved as
+  [`${CLAUDE_PLUGIN_ROOT}/reference/config.md`](../../reference/config.md) "Filing posture"
+  says): one work item via `/work-items:track` (if enabled) invoked via the Skill
   tool, or the tracker's own create command with a title and a body file where that skill is
-  absent, searched for duplicates first, and linked from the PR body.
+  absent, searched for duplicates first, and linked from the PR body. On `manual-only`, the
+  default, file nothing: list the overflow in the run report and the PR body and print
+  `filing skipped: filing_posture is manual-only (<layer>); report-only`.
 - **A clean, isolated checkout is required.** A dirty tree is a stop, never a stash.
 
 ## Next
 
 - Draft PR opened, interactive run: /source-control:pull-request ready.
 - Draft PR opened, unattended run whose caller authorizes the flip: /source-control:pull-request ready --unattended.
+- Local commit under `publish_posture: local`: push it and open the PR yourself, or /source-control:pull-request create.
 - Improvement too big for one PR: /planning:plan.
 
 ## Related

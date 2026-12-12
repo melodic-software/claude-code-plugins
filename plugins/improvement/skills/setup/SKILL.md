@@ -52,6 +52,7 @@ empty, or a literal `${user_config.…}` placeholder, means unset:
 | `find_suppress_dismissed` | `${user_config.find_suppress_dismissed}` |
 | `find_dismissal_breaker_percent` | `${user_config.find_dismissal_breaker_percent}` |
 | `find_stage2_lane_cap` | `${user_config.find_stage2_lane_cap}` |
+| `publish_posture` | `${user_config.publish_posture}` |
 | `evidence_sources_file` | `${user_config.evidence_sources_file}` |
 
 This skill writes only the team file (`<home>/improvement.yaml`). It never writes
@@ -77,20 +78,25 @@ per FAIL. Modify nothing, and do not run a scan. That is `/improvement:find`.
    this skill anchors at). Never leave out `--root`: the helper otherwise checks
    `${CLAUDE_PROJECT_DIR}` first, a subdirectory when the session started in one. When the root
    does not resolve, the root rule already skips these layers: skip this step and say so.
-   Exit 0 → PASS (any `report-only` TSV rows printed as INFO history; they are no longer read as
+   Exit 0 → PASS (any `report-only` TSV rows printed as INFO history; they are not read as
    config layers and cleanup is not offered). Exit 1 → one finding per active TSV row: `migrate` is
    FAIL, `delete`/`remove-line` WARN, `report-only` INFO; remediation is `apply`. Exit 2 → FAIL,
    never silent. Bash unavailable → report the step UNKNOWN with remediation, never green.
 3. **Effective configuration.** Report the merged result and which layer supplied each value:
    the effective `churn_window`, whether exclusions resolved from the repository are on (`churn_exclude_defaults`), declared
-   `churn_exclude` additions, the effective `find_stage2_lane_cap`, `find_open_item_cap`, and unattended run controls (`find_run_item_cap`, its floor and ceiling, `find_size_band`, `find_scope`, `find_suppress_dismissed`, `find_dismissal_breaker_percent`), and every `evidence_sources` entry (name, `mcp_server`, `kind`,
+   `churn_exclude` additions, the effective `find_stage2_lane_cap`, `find_open_item_cap`, and unattended run controls (`find_run_item_cap`, its floor and ceiling, `find_size_band`, `find_scope`, `find_suppress_dismissed`, `find_dismissal_breaker_percent`), the effective `publish_posture`, and every `evidence_sources` entry (name, `mcp_server`, `kind`,
    scope), including entries a later layer opted out, reported as removed, not broken. A
-   malformed layer degrades soft: name it, resolve as if absent, report the parse error.
+   malformed layer degrades soft: name it, resolve as if absent, report the parse error. Also
+   report the effective `filing_posture` and its layer (`work-items` or `default`), resolved as
+   `${CLAUDE_PLUGIN_ROOT}/reference/config.md` "Filing posture" says; it is not an improvement
+   key, so a `filing_posture` in an improvement layer is WARN: ignored, set it in the work-items
+   team file.
 4. **Key validity.** Each `evidence_sources` entry names an `mcp_server`; an entry missing it is
    FAIL, naming the entry. A `find_open_item_cap` that is not a non-negative integer is FAIL,
    naming the layer, and a personal value above the team value or default is WARN: it is ignored.
    Any other `find_*` value outside its type or range in the key contract (including
-   `find_dismissal_breaker_percent` outside integer `5` to `100`), or a run cap whose floor, start
+   `find_dismissal_breaker_percent` outside integer `5` to `100`), a `publish_posture` other
+   than `pr` or `local`, or a run cap whose floor, start
    and ceiling do not ascend, is FAIL,
    naming the layer. Where the session can enumerate available MCP servers, note (INFO)
    any declared server not currently available. At find-time that source becomes an

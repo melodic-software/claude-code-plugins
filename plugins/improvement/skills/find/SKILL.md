@@ -173,6 +173,7 @@ empty, or a literal `${user_config.…}` placeholder, means unset:
 | `find_suppress_dismissed` | `${user_config.find_suppress_dismissed}` |
 | `find_dismissal_breaker_percent` | `${user_config.find_dismissal_breaker_percent}` |
 | `find_stage2_lane_cap` | `${user_config.find_stage2_lane_cap}` |
+| `publish_posture` | `${user_config.publish_posture}` |
 | `evidence_sources_file` | `${user_config.evidence_sources_file}` |
 
 **GitHub access-path probe ladder.** For CI and repo-platform data, probe in order: GitHub MCP
@@ -255,6 +256,11 @@ environment. In unattended mode:
 - **Persisted report.** Write the full ranked list and `gap:` lines under `${CLAUDE_PLUGIN_DATA}`
   keyed per project (shape and keying: `${CLAUDE_PLUGIN_ROOT}/skills/find/context/unattended.md`,
   one Read).
+- **Posture gate first.** Resolve `filing_posture` per
+  `${CLAUDE_PLUGIN_ROOT}/reference/config.md` "Filing posture": the work-items team file, else
+  the default `manual-only`. On `manual-only`, file nothing: the persisted report keeps the
+  candidates that would have been filed, and the run prints `filing skipped: filing_posture is
+  manual-only (<layer>); report-only`. Only `allowed` continues to the filing below.
 - **Presence-gated filing** via `work-items:track` when enabled (absent tracker = report only,
   noted in the report); consultation order in `${CLAUDE_PLUGIN_ROOT}/skills/find/context/ranking.md`:
   - *Dismissed memory* (`find_suppress_dismissed`): suppress previously dismissed candidates during
@@ -310,7 +316,7 @@ mode:
 - **Unattended**: the caller's declaration is the explicit mutation override, the same shape as
   the `audit` verb's autofix override, and it authorizes exactly three more things: the report
   persisted under `${CLAUDE_PLUGIN_DATA}/find/<state-key>/` (with the dismissed-candidate memory
-  beside it), presence-gated work-item filing, and the git-ignored candidate file
+  beside it), work-item filing gated on `filing_posture: allowed` and the tracker's presence, and the git-ignored candidate file
   `architecture:improve` writes under `<memory_dir>/architecture/improve/<branch-slug>/`, with the
   `<memory_dir>/.gitignore` it creates when that file is absent.
 - **Either mode, only when code-metrics is enabled**:

@@ -90,6 +90,11 @@
       "min": 1,
       "max": 10
     },
+    "publish_posture": {
+      "type": "string",
+      "title": "Publish posture",
+      "description": "How /improvement:improve publishes its fix: pr pushes and opens a PR; local commits on a new local branch and never pushes or opens a PR. A repository's docs/conventions/improvement.yaml overrides it. Unset: pr."
+    },
     "evidence_sources_file": {
       "type": "file",
       "title": "Evidence sources file",
