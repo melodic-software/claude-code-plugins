@@ -37,7 +37,7 @@ export function validateSemantics(config) {
   const errors = [];
   for (const [name, entry] of Object.entries(config.environments)) {
     const at = `/environments/${name}`;
-    const { limits, readMode, read, connection, retry, scripts } = mergeDefaults(config.defaults, entry);
+    const { limits, readMode, read, connection, retry, scripts, write: mergedWrite } = mergeDefaults(config.defaults, entry);
     const effective = withDefaultLimits(limits);
     const local = entry.local === true;
     errors.push(...relativeCommands(entry.auth, `${at}/auth`), ...relativeCommands(entry.write?.auth, `${at}/write/auth`));
@@ -80,6 +80,8 @@ export function validateSemantics(config) {
       errors.push(`${at}/limits/wallClockMs: must be at least requestTimeoutMs`);
     }
 
+    if (mergedWrite?.limits !== undefined) errors.push(...timeoutRules({ ...limits, ...mergedWrite.limits }, mergedWrite.limits, `${at}/write/limits`));
+
     const write = entry.write;
     if (write?.mode !== undefined) {
       if (write.mode !== 'off' && entry.expect === undefined) errors.push(`${at}/write/mode: turning it on requires expect`);
@@ -107,6 +109,23 @@ export function validateSemantics(config) {
 
 /** An environment's own value is checked at its own pointer and a default once at the defaults pointer. */
 const maxRowsAbove = (maxRows, at) => (maxRows !== undefined && maxRows > WRITE_MAX_ROWS_CEILING ? [`${at}: must be at most ${WRITE_MAX_ROWS_CEILING}`] : []);
+
+/**
+ * The read timeout rules on the write tier's limits, checked only where a write key takes part,
+ * since a broken read value is reported at its own pointer.
+ */
+function timeoutRules(limits, own, at) {
+  const effective = withDefaultLimits(limits);
+  const takesPart = (key) => own[key] !== undefined || own.requestTimeoutMs !== undefined;
+  const errors = [];
+  if (takesPart('lockTimeoutMs') && limits.lockTimeoutMs !== undefined && effective.lockTimeoutMs >= effective.requestTimeoutMs) {
+    errors.push(`${at}/lockTimeoutMs: must be below requestTimeoutMs`);
+  }
+  if (takesPart('wallClockMs') && effective.wallClockMs !== undefined && effective.wallClockMs < effective.requestTimeoutMs) {
+    errors.push(`${at}/wallClockMs: must be at least requestTimeoutMs`);
+  }
+  return errors;
+}
 
 const batchAboveTotal = (limits, at) =>
   limits?.batchTimeoutMs !== undefined && limits.totalMs !== undefined && limits.batchTimeoutMs > limits.totalMs ? [`${at}: must be at most totalMs`] : [];

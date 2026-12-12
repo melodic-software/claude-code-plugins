@@ -189,7 +189,7 @@ describe('a registration serving two environments', () => {
           local: false,
           expect: null,
           read: { validate: true },
-          write: { enabled: true, mode: null, maxRows: null },
+          write: { enabled: true, mode: null, maxRows: null, limits: { requestTimeoutMs: 30_000, lockTimeoutMs: 5_000, wallClockMs: 45_000 } },
           scripts: { mode: 'off' },
           limits: inForce.limits,
           connection: inForce.connection,
@@ -202,7 +202,7 @@ describe('a registration serving two environments', () => {
           local: false,
           expect: null,
           read: { validate: true },
-          write: { enabled: true, mode: null, maxRows: null },
+          write: { enabled: true, mode: null, maxRows: null, limits: { requestTimeoutMs: 30_000, lockTimeoutMs: 5_000, wallClockMs: 45_000 } },
           scripts: { mode: 'off' },
           limits: inForce.limits,
           connection: inForce.connection,
@@ -232,7 +232,7 @@ describe('an environment with expect and write.mode off', () => {
     const { answers } = await serve(['--config', GUARDED, '--environment', 'ledger', '--write'], [['describe_environments', {}]]);
     const [described] = JSON.parse(answers[0].content[0].text).environments;
     assert.deepEqual(described.expect, { serverName: 'ledger-host', engineEdition: 5 });
-    assert.deepEqual(described.write, { enabled: false, mode: 'off', maxRows: 10 });
+    assert.deepEqual(described.write, { enabled: false, mode: 'off', maxRows: 10, limits: { requestTimeoutMs: 30_000, lockTimeoutMs: 5_000, wallClockMs: 45_000 } });
   });
 
   it('refuses a write on a --write registration before any connection opens', async () => {

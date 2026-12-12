@@ -209,7 +209,14 @@ describe('check-setup.mjs check --effective', () => {
     assert.equal(overrides.limits.rowCap, 5000);
     assert.equal(overrides.limits.requestTimeoutMs, 20_000);
     assert.equal(overrides.connection.trustServerCertificate, false);
-    assert.deepEqual(overrides.write, { enabled: true, mode: 'approve', maxRows: 40, confirmAbove: null, previewTokenLifetimeMs: null });
+    assert.deepEqual(overrides.write, {
+      enabled: true,
+      mode: 'approve',
+      maxRows: 40,
+      limits: { requestTimeoutMs: 20_000, lockTimeoutMs: 5000, wallClockMs: 35_000 },
+      confirmAbove: null,
+      previewTokenLifetimeMs: null,
+    });
     assert.deepEqual(overrides.scripts, { mode: 'approve', maxBytes: 1000, limits: { batchTimeoutMs: 15_000, totalMs: 9000, lockTimeoutMs: 3000 } });
     assert.deepEqual(overrides.acceptedClients, ['client-a']);
     assert.deepEqual(overrides.audit, { keepText: true, scriptsKeepText: null });

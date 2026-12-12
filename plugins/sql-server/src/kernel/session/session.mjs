@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { DEADLOCK_PRIORITY, ISOLATION_LEVEL, effectiveSettings } from '../config/defaults.mjs';
+import { DEADLOCK_PRIORITY, ISOLATION_LEVEL, effectiveSettings, writeSettings } from '../config/defaults.mjs';
 import { OutcomeError } from '../policy/outcomes.mjs';
 import { CallCancelled, createPoolRegistry } from './pool-registry.mjs';
 
@@ -168,14 +168,16 @@ export function formatEvent({ error, ...fields }) {
  * @param {import('../ports/ports.mjs').Driver} [ports.driver] Builds a private registry when no registry is given.
  * @param {import('../ports/ports.mjs').IdentityProvider} ports.identity
  * @param {import('../ports/ports.mjs').Clock} ports.clock
- * @param {'read' | 'write'} [ports.role]
+ * @param {'read' | 'write'} [ports.role] A write session runs under write.limits over the read limits. Script runs lease
+ *   a write session too, so write.limits.wallClockMs bounds their connection wait and write.limits.lockTimeoutMs is the
+ *   lock timeout their session starts under, before scripts.limits governs each batch.
  * @param {(line: string) => void} [ports.log]
  * @param {number} [ports.maxConnections] Overrides connection.poolMax.
  * @param {number} [ports.idleTimeoutMs] Overrides connection.idleTimeoutMs.
  * @returns {Session}
  */
 export function createSession(binding, { registry, driver, identity, clock, role = 'read', log = () => {}, maxConnections, idleTimeoutMs }) {
-  const base = effectiveSettings(binding);
+  const base = role === 'write' ? writeSettings(binding) : effectiveSettings(binding);
   const settings = Object.freeze({
     ...base,
     connection: Object.freeze({

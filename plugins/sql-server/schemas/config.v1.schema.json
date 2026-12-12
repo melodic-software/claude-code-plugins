@@ -18,12 +18,13 @@
       "additionalProperties": false,
       "properties": {
         "write": {
-          "description": "The write ceilings of each environment that has a write block. The write principal and write.mode stay per environment.",
+          "description": "The write ceilings and limits of each environment that has a write block. The write principal and write.mode stay per environment.",
           "type": "object",
           "additionalProperties": false,
           "properties": {
             "maxRows": { "$ref": "#/$defs/environment/properties/write/properties/maxRows" },
-            "confirmAbove": { "$ref": "#/$defs/environment/properties/write/properties/confirmAbove" }
+            "confirmAbove": { "$ref": "#/$defs/environment/properties/write/properties/confirmAbove" },
+            "limits": { "$ref": "#/$defs/environment/properties/write/properties/limits" }
           }
         },
         "scripts": {
@@ -374,6 +375,16 @@
               "description": "How long a preview token stays good; left out, the server's default.",
               "type": "integer",
               "minimum": 1
+            },
+            "limits": {
+              "description": "The per-call limits of each write, which runs as the write principal; preview_write is a read and keeps the read limits. Each left out takes the environment's read limit, and lockTimeoutMs must stay below requestTimeoutMs and wallClockMs at least it, as under limits.",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "requestTimeoutMs": { "$ref": "#/$defs/limits/properties/requestTimeoutMs" },
+                "lockTimeoutMs": { "$ref": "#/$defs/limits/properties/lockTimeoutMs" },
+                "wallClockMs": { "$ref": "#/$defs/limits/properties/wallClockMs" }
+              }
             }
           }
         }
