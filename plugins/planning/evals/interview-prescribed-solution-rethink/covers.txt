@@ -11,3 +11,4 @@ skills/interview/context/question-shape.md#Layout rules
 skills/interview/context/question-shape.md#Recommended answers
 skills/interview/context/lane-terminal.md
 skills/interview/SKILL.md#Spoke paths
+skills/interview/context/loop.md#Rounds

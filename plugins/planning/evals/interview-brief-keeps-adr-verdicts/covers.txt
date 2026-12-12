@@ -6,3 +6,4 @@ skills/interview/context/loop.md#Brief template (the literal shape)
 skills/interview/templates/checklist.md
 skills/interview/SKILL.md#Step 1. Survey before you ask
 skills/interview/SKILL.md#Emit checklist
+skills/interview/context/loop.md#Rounds

@@ -9,3 +9,5 @@ skills/interview/context/loop.md#Out-of-band drift: a return that lands before t
 skills/interview/templates/checklist.md
 skills/interview/SKILL.md#Spoke paths
 skills/interview/SKILL.md#Emit checklist
+skills/interview/context/loop.md#Write at ask-time, not at answer-time
+skills/interview/context/question-shape.md#Ids and the scope check

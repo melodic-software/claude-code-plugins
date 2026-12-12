@@ -5,3 +5,6 @@ skills/interview/SKILL.md#Step 1.5. Auto-detect (default action only)
 skills/interview/SKILL.md#Step 2. Drive the rounds of ready questions
 skills/interview/context/question-shape.md#Round 1
 skills/interview/context/loop.md#Step 1.5. Auto-detect: gap analysis without asking
+skills/interview/SKILL.md#Step 4. Persist the Brief
+skills/interview/context/confirm.md#Confirmation gate
+skills/interview/context/question-shape.md#Facts, constraints and evidence

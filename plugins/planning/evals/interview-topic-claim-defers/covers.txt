@@ -1,1 +1,3 @@
 skills/interview/SKILL.md#Emit checklist
+skills/interview/SKILL.md#Step 1. Survey before you ask
+skills/interview/SKILL.md#Step 1.5. Auto-detect (default action only)

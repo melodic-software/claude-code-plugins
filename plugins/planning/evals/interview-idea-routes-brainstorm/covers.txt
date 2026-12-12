@@ -5,3 +5,6 @@ skills/interview/context/question-shape.md#Round 1
 skills/interview/SKILL.md#Related
 skills/interview/SKILL.md#Spoke paths
 skills/interview/context/composition.md
+skills/interview/SKILL.md#Step 1. Survey before you ask
+skills/interview/SKILL.md#Step 4. Persist the Brief
+skills/interview/context/loop.md#Step 1.5. Auto-detect: gap analysis without asking

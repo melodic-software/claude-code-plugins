@@ -11,3 +11,4 @@ skills/interview/context/question-shape.md#The shape
 skills/interview/context/question-shape.md#Ids and the scope check
 skills/interview/context/loop.md#Rounds
 skills/interview/SKILL.md#Spoke paths
+skills/interview/context/loop.md#Step 3. Recognize the stop condition

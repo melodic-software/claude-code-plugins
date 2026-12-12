@@ -9,3 +9,6 @@ skills/interview/context/question-shape.md#Round 1
 skills/interview/context/loop.md#Step 1.5. Auto-detect: gap analysis without asking
 skills/interview/context/loop.md#Unattended path
 skills/interview/context/loop.md#Step 4. Section guidance for the Brief
+skills/interview/SKILL.md#Emit checklist
+skills/interview/context/loop.md#Engineering defaults: standards, intent, quality requirements
+skills/interview/context/loop.md#Write at ask-time, not at answer-time

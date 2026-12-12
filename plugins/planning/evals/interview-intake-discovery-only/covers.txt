@@ -9,3 +9,6 @@ skills/interview/context/question-shape.md#Recommended answers
 skills/interview/context/loop.md#Rounds
 skills/interview/context/lane-terminal.md
 skills/interview/SKILL.md#Spoke paths
+skills/interview/SKILL.md#Step 1.5. Auto-detect (default action only)
+skills/interview/context/loop.md#Step 1.5. Auto-detect: gap analysis without asking
+skills/interview/context/loop.md#Engineering defaults: standards, intent, quality requirements

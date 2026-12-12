@@ -7,3 +7,5 @@ skills/interview/context/scenario-comparison.md
 skills/interview/context/question-shape.md#Ids and the scope check
 skills/interview/context/loop.md#Rounds
 skills/interview/SKILL.md#Spoke paths
+skills/interview/context/question-shape.md#The shape
+skills/interview/context/question-shape.md#Context
