@@ -2,6 +2,7 @@
 # test-scope: plugins/evals/skills/plugin-eval/scripts/select-cases.py plugins/evals/skills/plugin-eval/scripts/select_mapping.py plugins/evals/skills/plugin-eval/scripts/suite_refs.py plugins/evals/skills/plugin-eval/scripts/eval_visibility.py plugins/evals/skills/plugin-eval/scripts/no_run_text.py plugins/evals/scripts/case_skills.py plugins/evals/scripts/case_covers.py plugins/evals/skills/validate/scripts/validate-cases.py
 """covers.txt narrowing tests for plugins/evals/skills/plugin-eval/scripts/select-cases.py."""
 
+import importlib.util
 import json
 import os
 import subprocess
@@ -10,7 +11,8 @@ import tempfile
 import unittest
 from pathlib import Path
 from textwrap import dedent
-from typing import Dict, Optional, Set, Tuple
+from types import ModuleType, SimpleNamespace
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 SCRIPT = Path(__file__).resolve().parent / "select-cases.py"
 
@@ -101,7 +103,7 @@ class SelectCasesCoversTest(unittest.TestCase):
         write(
             self.repo,
             "plugins/p/skills/demo/context/spoke.md",
-            "# Spoke\n\nKeep rows short.\n",
+            "# Spoke\n\nKeep rows short.\n\n## Rows\n\nNumber each row.\n",
         )
         write(
             self.repo,
@@ -224,25 +226,85 @@ class SelectCasesCoversTest(unittest.TestCase):
         run, _ = self.selection()
         self.assertIn("c-ask", run)
 
-    def test_a_cut_no_case_covers_is_reported(self) -> None:
-        for name in ("c-plain", "c-other"):
+    def narrow_unlisted_cases(self, *more: str) -> None:
+        for name in ("c-plain", "c-other") + more:
             write(
                 self.repo,
                 "plugins/p/evals/%s/covers.txt" % name,
-                "skills/demo/SKILL.md#Step 2. Answer\n",
+                "skills/demo/SKILL.md#Step 1. Ask\n"
+                if more
+                else "skills/demo/SKILL.md#Step 2. Answer\n",
             )
         commit_all(self.repo, "annotate")
         git(self.repo, "branch", "-f", "base")
-        self.edit("plugins/p/skills/demo/SKILL.md", "Confirm before writing", "Write")
+
+    def block(self) -> Dict[str, List[str]]:
         done = subprocess.run(
             [sys.executable, str(SCRIPT), "base", "--repo", str(self.repo), "--json"],
             capture_output=True,
             text=True,
             check=False,
         )
-        block = json.loads(done.stdout)["plugins/p"]
+        self.assertEqual(0, done.returncode, done.stderr)
+        block: Dict[str, List[str]] = json.loads(done.stdout)["plugins/p"]
+        return block
+
+    def test_a_cut_no_case_covers_is_reported(self) -> None:
+        self.narrow_unlisted_cases()
+        self.edit("plugins/p/skills/demo/SKILL.md", "Confirm before writing", "Write")
+        block = self.block()
         self.assertEqual([], block["cases"])
-        self.assertIn("p:demo(covers)", block["uncovered"])
+        self.assertEqual(
+            ["p:demo(covers:skills/demo/SKILL.md#Step 3. Close)"], block["uncovered"]
+        )
+
+    def test_an_uncovered_section_beside_a_covered_one_is_reported(self) -> None:
+        self.narrow_unlisted_cases()
+        self.edit(
+            "plugins/p/skills/demo/SKILL.md", "Ask one question at a time.", "Ask."
+        )
+        self.edit("plugins/p/skills/demo/SKILL.md", "Confirm before writing", "Write")
+        block = self.block()
+        self.assertEqual(["c-ask"], block["cases"])
+        self.assertEqual(
+            ["p:demo(covers:skills/demo/SKILL.md#Step 3. Close)"], block["uncovered"]
+        )
+
+    def test_a_whole_file_cut_no_case_covers_is_reported_by_its_path(self) -> None:
+        self.narrow_unlisted_cases("c-spoke")
+        self.edit("plugins/p/skills/demo/context/spoke.md", "Keep rows short.", "Rows.")
+        block = self.block()
+        self.assertEqual([], block["cases"])
+        self.assertEqual(
+            ["p:demo(covers:skills/demo/context/spoke.md)"], block["uncovered"]
+        )
+
+    def test_a_spoke_section_cut_no_case_covers_is_reported_by_its_heading(
+        self,
+    ) -> None:
+        self.narrow_unlisted_cases("c-spoke")
+        self.edit(
+            "plugins/p/skills/demo/context/spoke.md", "Number each row.", "Number."
+        )
+        block = self.block()
+        self.assertEqual([], block["cases"])
+        self.assertEqual(
+            ["p:demo(covers:skills/demo/context/spoke.md#Rows)"], block["uncovered"]
+        )
+
+    def test_a_nested_cut_is_reported_by_its_innermost_section(self) -> None:
+        self.narrow_unlisted_cases("c-answer", "c-correct")
+        self.edit(
+            "plugins/p/skills/demo/SKILL.md",
+            "Re-send only the changed question.",
+            "Re-send the round.",
+        )
+        block = self.block()
+        self.assertEqual([], block["cases"])
+        self.assertEqual(
+            ["p:demo(covers:skills/demo/SKILL.md#Step 2.1. Corrections)"],
+            block["uncovered"],
+        )
 
     def test_a_flag_cut_no_passing_case_covers_is_reported_as_covers(self) -> None:
         write(
@@ -291,6 +353,40 @@ class SelectCasesCoversTest(unittest.TestCase):
         self.edit("plugins/p/skills/demo/SKILL.md", "Confirm before writing", "Write")
         run, _ = self.selection()
         self.assertIn("c-ask", run)
+
+
+def load_mapping() -> ModuleType:
+    spec = importlib.util.spec_from_file_location(
+        "select_mapping_under_test", SCRIPT.with_name("select_mapping.py")
+    )
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class UncoveredCutsTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.mapping: Any = load_mapping()
+        self.case = SimpleNamespace(
+            plugin="p", covers=[("skills/demo/SKILL.md", "Step 1. Ask")]
+        )
+
+    def test_a_path_with_no_cut_section_reports_nothing(self) -> None:
+        found = self.mapping.uncovered_cuts(
+            "p", "demo", [self.case], {"skills/demo/SKILL.md": []}
+        )
+        self.assertEqual(set(), found)
+
+    def test_a_cut_section_the_case_does_not_list_is_reported(self) -> None:
+        reach = frozenset(["Demo", "Step 3. Close"])
+        found = self.mapping.uncovered_cuts(
+            "p",
+            "demo",
+            [self.case],
+            {"skills/demo/SKILL.md": [("Step 3. Close", reach)]},
+        )
+        self.assertEqual({"p:demo(covers:skills/demo/SKILL.md#Step 3. Close)"}, found)
 
 
 if __name__ == "__main__":

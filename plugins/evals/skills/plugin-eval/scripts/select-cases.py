@@ -500,6 +500,9 @@ def compare_refusals(repo_root, merge_base, diff_paths):
     return refused
 
 
+CutGroups = Optional[List[Tuple[str, FrozenSet[str]]]]
+
+
 def select_cases(repo_root, diff_base, merge_base, refusals=True):
     """Compute affected cases per plugin for `diff_base...HEAD`."""
     entries = select_mapping.changed_entries(repo_root, diff_base)
@@ -539,7 +542,7 @@ def select_cases(repo_root, diff_base, merge_base, refusals=True):
     unread_graders = collections.defaultdict(set)
 
     changed_skills = collections.defaultdict(set)
-    cut_files: DefaultDict[Tuple[str, str], Dict[str, Optional[FrozenSet[str]]]] = (
+    cut_groups: DefaultDict[Tuple[str, str], Dict[str, CutGroups]] = (
         collections.defaultdict(dict)
     )
     flag_cuts = collections.defaultdict(set)
@@ -641,8 +644,8 @@ def select_cases(repo_root, diff_base, merge_base, refusals=True):
                     repo_root, diff_base, merge_base, rel_path
                 )
                 if cut_flags or body_cls == "cut":
-                    cut_files[(plugin, skill)][rel_in_plugin] = (
-                        select_mapping.skill_md_cut_sections(
+                    cut_groups[(plugin, skill)][rel_in_plugin] = (
+                        select_mapping.skill_md_cut_groups(
                             repo_root, diff_base, merge_base, rel_path
                         )
                     )
@@ -670,8 +673,8 @@ def select_cases(repo_root, diff_base, merge_base, refusals=True):
                 )
                 changed_skills[(plugin, skill)].add(reason)
                 if reason == "body_cut":
-                    cut_files[(plugin, skill)][rel_in_plugin] = (
-                        select_mapping.file_cut_sections(
+                    cut_groups[(plugin, skill)][rel_in_plugin] = (
+                        select_mapping.file_cut_groups(
                             repo_root, diff_base, merge_base, rel_path
                         )
                     )
@@ -690,8 +693,8 @@ def select_cases(repo_root, diff_base, merge_base, refusals=True):
                     if select_mapping.diff_has_cut(repo_root, diff_base, rel_path)
                     else "body_additive"
                 )
-                sections = (
-                    select_mapping.file_cut_sections(
+                groups = (
+                    select_mapping.file_cut_groups(
                         repo_root, diff_base, merge_base, rel_path
                     )
                     if reason == "body_cut"
@@ -700,7 +703,7 @@ def select_cases(repo_root, diff_base, merge_base, refusals=True):
                 for skill_key in citing:
                     changed_skills[skill_key].add(reason)
                     if reason == "body_cut":
-                        cut_files[skill_key][rel_in_plugin] = sections
+                        cut_groups[skill_key][rel_in_plugin] = groups
                     skill_or_agent_plugins.add(skill_key[0])
             continue
 
@@ -805,7 +808,10 @@ def select_cases(repo_root, diff_base, merge_base, refusals=True):
         trigger_cases = [
             c for c in cases_by_plugin.get(plugin, []) if c.is_trigger_or_no_fire
         ]
-        changes = cut_files.get(skill_key, {})
+        changes = {
+            path: case_covers.merge_groups(groups)
+            for path, groups in cut_groups.get(skill_key, {}).items()
+        }
         uncovering: Set[Any] = {
             c
             for c in cast(List[Any], skill_cases)
@@ -813,8 +819,14 @@ def select_cases(repo_root, diff_base, merge_base, refusals=True):
             and not case_covers.covers_change(c.covers, skill, changes)
         }
         if "body_cut" in reasons:
-            if skill_cases and len(uncovering) == len(skill_cases):
-                uncovered[plugin].add("%s:%s(covers)" % (plugin, skill))
+            if skill_cases:
+                uncovered_cuts = select_mapping.uncovered_cuts(
+                    cast(str, plugin),
+                    cast(str, skill),
+                    cast(List[Any], skill_cases),
+                    cut_groups.get(cast(Tuple[str, str], skill_key), {}),
+                )
+                uncovered[plugin].update(uncovered_cuts)
             for case in cast(List[Any], skill_cases):
                 (no_run_cases if case in uncovering else run_cases)[case.plugin].add(
                     case

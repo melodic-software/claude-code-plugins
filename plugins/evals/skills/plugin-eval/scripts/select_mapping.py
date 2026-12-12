@@ -14,9 +14,11 @@ import re
 import subprocess
 import sys
 from pathlib import Path
-from typing import Any, FrozenSet, Optional, Tuple, cast
+from typing import Any, Dict, FrozenSet, List, Optional, Set, Tuple, cast
 
 MIN_PYTHON = (3, 8)
+
+CutGroups = Optional[List[Tuple[str, FrozenSet[str]]]]
 
 DESC_TOKEN_RE = re.compile(r"\w+|[^\w\s]")
 YAML_TOP_KEY_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_.\-]*)[ \t]*:(?:[ \t]+(.*))?$")
@@ -853,10 +855,10 @@ def _is_plugin_wide(rel_in_plugin):
     return False
 
 
-def skill_md_cut_sections(
+def skill_md_cut_groups(
     repo_root: str, diff_base: str, merge_base: str, rel_path: str
-) -> Optional[FrozenSet[str]]:
-    """The sections of a SKILL.md that its body cut touches, as `case_covers.cut_sections`
+) -> CutGroups:
+    """The sections of a SKILL.md that its body cut touches, as `case_covers.cut_groups`
     returns them; None (the whole file) when it is added or deleted, a frontmatter key other
     than the description is cut, or git cannot diff it."""
     base_text: Optional[str] = git_show(repo_root, merge_base, rel_path)
@@ -872,7 +874,7 @@ def skill_md_cut_sections(
     if other == "cut":
         return None
     if base[1] == head[1]:
-        return frozenset()
+        return []
     skip_upto: Any = _frontmatter_end_line(base_text)
     skip_ranges: Any = no_run_text._no_run_section_lines(base_text)
     hunks = cast(
@@ -888,16 +890,15 @@ def skill_md_cut_sections(
     )
     if hunks is None:
         return None
-    sections: Optional[FrozenSet[str]] = case_covers.cut_sections(
-        base_text, head_text, hunks
-    )
-    return sections
+    groups: CutGroups = case_covers.cut_groups(base_text, head_text, hunks)
+    return groups
 
 
-def file_cut_sections(
+def file_cut_groups(
     repo_root: str, diff_base: str, merge_base: str, rel_path: str
-) -> Optional[FrozenSet[str]]:
-    """The sections of a Markdown skill file that its cut touches; None (the whole file) for
+) -> CutGroups:
+    """The sections of a Markdown skill file that its cut touches, as
+    `case_covers.cut_groups` returns them; None (the whole file) for
     any other file, an added or deleted one, or one git cannot diff."""
     if not rel_path.endswith(".md"):
         return None
@@ -908,15 +909,38 @@ def file_cut_sections(
     hunks = cast(Any, diff_cut_hunks(repo_root, diff_base, rel_path))
     if hunks is None:
         return None
-    sections: Optional[FrozenSet[str]] = case_covers.cut_sections(
-        base_text, head_text, hunks
-    )
-    return sections
+    groups: CutGroups = case_covers.cut_groups(base_text, head_text, hunks)
+    return groups
 
 
 def _is_test_script(filename):
     lower = filename.lower()
     return ".test." in lower or lower.startswith("test_") and lower.endswith(".py")
+
+
+def uncovered_cuts(
+    plugin: str,
+    skill: str,
+    skill_cases: List[Any],
+    cut_groups: Dict[str, CutGroups],
+) -> Set[str]:
+    """`<plugin>:<skill>(covers:<path>[#<section>])` for each cut section of `skill`
+    no case covers; a whole-file cut is named by its path."""
+    found: Set[str] = set()
+    for path, groups in sorted(cut_groups.items()):
+        cuts: List[Tuple[str, Optional[FrozenSet[str]]]] = (
+            [(path, None)]
+            if groups is None
+            else [("%s#%s" % (path, name), reach) for name, reach in groups]
+        )
+        for label, reach in cuts:
+            if not any(
+                case.plugin != plugin
+                or case_covers.covers_change(case.covers, skill, {path: reach})
+                for case in skill_cases
+            ):
+                found.add("%s:%s(covers:%s)" % (plugin, skill, label))
+    return found
 
 
 def _case_covers_skill(case, skill_key):
