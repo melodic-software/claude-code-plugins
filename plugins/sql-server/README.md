@@ -815,7 +815,7 @@ The rest of an environment's keys are optional:
 | `write.maxRows` | The most rows one write may expect to affect: a `write` whose `expectedRows` is larger is refused before connecting. At most `expectedRows`'s own ceiling. |
 | `write.confirmAbove` | A `write` expecting more rows than this needs a `previewToken` from `preview_write`. |
 | `write.previewTokenLifetimeMs` | How long a preview token stays good (default `PREVIEW_TOKEN_LIFETIME_MS`). |
-| `write.limits` | `requestTimeoutMs`, `lockTimeoutMs` and `wallClockMs` for each `write`, which runs as the write principal; `preview_write` is a read and keeps the read limits. Each left out takes the environment's read limit, and the same rules hold across them as under `limits`. |
+| `write.limits` | `requestTimeoutMs`, `lockTimeoutMs` and `wallClockMs` for each `write`, which runs as the write principal; `preview_write` is a read and keeps the read limits. Each left out takes the environment's read limit, and the same rules hold across them as under `limits`. A script run also connects as the write principal, so its wait for a connection is bounded by the write `wallClockMs` and its session starts under the write `lockTimeoutMs`; its batches then run under `scripts.limits`. |
 | `acceptedClients` | The client names a `write` is taken from, as each client reports its own name: a heuristic, never a control. |
 | `audit.keepText` | `true` keeps each write's statement text in its audit line beside the digest; the text can hold row values. Off by default. |
 | `allowedProjectRoots` | This environment's project fence; it replaces the top-level list for this environment (see [Project fence](#project-fence)). |

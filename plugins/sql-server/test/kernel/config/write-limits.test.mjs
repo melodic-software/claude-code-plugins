@@ -89,4 +89,19 @@ describe('write.limits', () => {
     assert.deepEqual(rules({ requestTimeoutMs: 40_000 }, { requestTimeoutMs: 20_000 }), ['/environments/alpha/write/limits/requestTimeoutMs write-limit-lowered']);
     assert.deepEqual(rules(undefined, { lockTimeoutMs: 100 }), ['/environments/alpha/write/limits/lockTimeoutMs write-limit-lowered']);
   });
+
+  it('a reload of a read limit that raises the write limit it feeds widens', () => {
+    const rules = (before, after) => {
+      const { narrowing, widening } = classifyConfigDiff(config(before), config(after));
+      return [...narrowing, ...widening].map(({ pointer, rule }) => `${pointer} ${rule}`);
+    };
+    // Read lockTimeoutMs 5000 -> 3000 lowers reads, but the write lock timeout, half of write requestTimeoutMs 4000 before, rises 2000 -> 3000.
+    const writeLimits = { requestTimeoutMs: 4_000 };
+    assert.equal(timing(writeSettings(bind(config({ writeLimits }))).limits).lockTimeoutMs, 2_000);
+    assert.deepEqual(rules({ writeLimits }, { limits: { lockTimeoutMs: 3_000 }, writeLimits }), ['/environments/alpha/limits/lockTimeoutMs limit-raised']);
+    assert.deepEqual(rules({ limits: { lockTimeoutMs: 3_000 } }, { limits: { lockTimeoutMs: 1_000 } }), ['/environments/alpha/limits/lockTimeoutMs limit-lowered']);
+    assert.deepEqual(rules({ defaults: { limits: { lockTimeoutMs: 1_000 } }, writeLimits }, { defaults: { limits: { lockTimeoutMs: 1_500 } }, writeLimits }), [
+      '/defaults/limits/lockTimeoutMs limit-raised',
+    ]);
+  });
 });

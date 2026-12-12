@@ -67,14 +67,30 @@ function fed({ previous, next, segments }, key) {
   return shared.filter((name) => inherits(previous, name) || inherits(next, name));
 }
 
+const WRITE_LIMIT_KEYS = ['requestTimeoutMs', 'lockTimeoutMs', 'wallClockMs'];
+
+/** The limits an environment's writes get, or undefined when it has no write block. */
+const writeLimits = (config, name) => {
+  const entry = merged(config, name);
+  return entry.write === undefined ? undefined : writeSettings(entry).limits;
+};
+
 /**
  * A limit is a ceiling. A pointer that feeds limit `key` narrows only when no environment it
  * feeds gets a higher effective value, so one environment's raise never holds another's lowering.
+ * The write limits take each unset key from the read ones, so a timeout key also widens when an
+ * environment it feeds with a write block on both sides gets a higher write value.
  *
  * @returns {DirectionRule}
  */
 const limit = (key) => (_before, _after, context) => {
-  const rises = fed(context, key).some((name) => ceiling(effectiveLimits(context.next, name)[key]) > ceiling(effectiveLimits(context.previous, name)[key]));
+  const readRises = (name) => ceiling(effectiveLimits(context.next, name)[key]) > ceiling(effectiveLimits(context.previous, name)[key]);
+  const writeRises = (name) => {
+    if (!WRITE_LIMIT_KEYS.includes(key)) return false;
+    const [before, after] = [writeLimits(context.previous, name), writeLimits(context.next, name)];
+    return before !== undefined && after !== undefined && ceiling(after[key]) > ceiling(before[key]);
+  };
+  const rises = fed(context, key).some((name) => readRises(name) || writeRises(name));
   return rises ? [WIDENING, 'limit-raised'] : [NARROWING, 'limit-lowered'];
 };
 
@@ -297,7 +313,7 @@ const tierRows = (prefix) => ({
   [`${prefix}/write/maxRows`]: inherited(maxRows),
   [`${prefix}/write/confirmAbove`]: inherited(confirmAbove),
   [`${prefix}/write/limits`]: LEAVES,
-  ...Object.fromEntries(['requestTimeoutMs', 'lockTimeoutMs', 'wallClockMs'].map((key) => [`${prefix}/write/limits/${key}`, writeLimit(key)])),
+  ...Object.fromEntries(WRITE_LIMIT_KEYS.map((key) => [`${prefix}/write/limits/${key}`, writeLimit(key)])),
   [`${prefix}/acceptedClients`]: inherited(acceptedClients),
   [`${prefix}/audit`]: LEAVES,
   [`${prefix}/audit/keepText`]: inherited(keepText),
