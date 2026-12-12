@@ -160,7 +160,9 @@ class SelectCasesCoversTest(unittest.TestCase):
         run, _ = self.selection()
         self.assertEqual({"c-plain", "c-answer", "c-correct", "c-other"}, run)
 
-    def test_a_cut_in_a_parent_s_own_text_runs_cases_covering_its_subsections(self) -> None:
+    def test_a_cut_in_a_parent_s_own_text_runs_cases_covering_its_subsections(
+        self,
+    ) -> None:
         self.edit(
             "plugins/p/skills/demo/SKILL.md",
             "Answer with the recommendation first.",
