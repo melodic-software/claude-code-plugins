@@ -33,8 +33,8 @@ The `firecrawl --status` line above includes auth state. If it shows unauthentic
 `firecrawl-cli` reaches the same API as the `firecrawl-mcp` MCP server. It wraps api.firecrawl.dev with agent defaults: retry/rotation on anti-bot blocks, JS rendering, and an `-o <path>` flag that writes results to disk instead of streaming into the conversation.
 
 An MCP tool call returns its whole result into the conversation; this skill writes it to a spill
-file and lets the agent `Read` only the slice it needs. That matters for crawls, batches and long
-pages; a single small page or search read in full can go through the MCP tools
+file and lets the agent `Read` only the slice it needs. The CLI is the default for every call,
+one page or search included; the MCP tools are optional
 ([context/mcp-or-cli.md](context/mcp-or-cli.md)).
 
 ## When to reach for this skill
@@ -87,8 +87,9 @@ writes output files under the `-o` path only.
 
 The four-part records live in [context/native-web-tools.md](context/native-web-tools.md).
 
-**The Firecrawl MCP tools.** When `mcp__firecrawl__*` tools are connected, use them for one page or
-one search read in full, and this skill's CLI for crawls, batches and large results:
+**The Firecrawl MCP tools.** Use this skill's CLI for every call by default. When
+`mcp__firecrawl__*` tools are already connected, one page or one search read in full may use them,
+and a session with only the MCP server uses them for every call:
 [context/mcp-or-cli.md](context/mcp-or-cli.md).
 
 ## Core pattern. Write to disk, Read selectively
