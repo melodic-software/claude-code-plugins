@@ -33,9 +33,9 @@ check_contains() {
   fi
 }
 
-check_budget "plugins/docs-hygiene/skills/compress/SKILL.md" 14000
-check_budget "plugins/docs-hygiene/skills/extract-ssot/SKILL.md" 11200
-check_budget "plugins/docs-hygiene/skills/rename-references/SKILL.md" 11000
+check_budget "plugins/docs-hygiene/skills/compress/SKILL.md" 14600
+check_budget "plugins/docs-hygiene/skills/extract-ssot/SKILL.md" 11400
+check_budget "plugins/docs-hygiene/skills/rename-references/SKILL.md" 11200
 check_budget "plugins/docs-hygiene/skills/audit-encapsulation/SKILL.md" 9600
 
 check_contains "plugins/docs-hygiene/skills/compress/SKILL.md" 'articles-setting.sh' "articles-setting.sh resolver"
@@ -62,5 +62,51 @@ check_contains "plugins/docs-hygiene/skills/audit-encapsulation/SKILL.md" 'scrip
 check_contains "plugins/docs-hygiene/skills/audit-encapsulation/SKILL.md" '--apply-filters' "detect.sh --apply-filters flag"
 check_contains "plugins/docs-hygiene/skills/audit-encapsulation/SKILL.md" 'audit-encapsulation-allowlist.tsv' "allowlist path"
 check_contains "plugins/docs-hygiene/skills/audit-encapsulation/SKILL.md" '# TODO(audit-encapsulation):' "missing public action TODO marker"
+
+check_spoke_cites() {
+  local skill="$1"
+  local sdir="$ROOT/plugins/docs-hygiene/skills/$skill"
+  local out
+  out="$(
+    python3 - "$sdir" <<'PY'
+import glob, os, re, sys
+sdir = sys.argv[1]
+def slug(h):
+    s = re.sub(r"[`*_]", "", h.strip().lower())
+    s = re.sub(r"[^a-z0-9\s-]", "", s)
+    return re.sub(r"\s+", "-", s)
+body = open(os.path.join(sdir, "SKILL.md")).read()
+headings = [m.group(1).strip() for m in re.finditer(r"^#{1,6}\s+(.+)$", body, re.M)]
+slugs = {slug(h) for h in headings}
+hlower = {h.lower() for h in headings}
+errors = []
+for sp in sorted(glob.glob(os.path.join(sdir, "**", "*.md"), recursive=True)):
+    if sp.endswith("/SKILL.md"):
+        continue
+    rel = os.path.relpath(sp, sdir)
+    txt = open(sp).read()
+    for m in re.finditer(r"\.\./SKILL\.md#([a-z0-9-]+)", txt):
+        if m.group(1) not in slugs:
+            errors.append(f"{rel}: missing anchor #{m.group(1)}")
+    for m in re.finditer(r"(?:\.\./)?SKILL\.md`?\s+\"([^\"]+)\"", txt):
+        hd = " ".join(m.group(1).split())
+        if hd.lower() not in hlower and slug(hd) not in slugs:
+            errors.append(f"{rel}: missing heading \"{hd}\"")
+if errors:
+    print("; ".join(errors))
+    sys.exit(1)
+PY
+  )"
+  if [[ -z "$out" ]]; then
+    ok "plugins/docs-hygiene/skills/$skill spoke SKILL.md heading/anchor cites resolve"
+  else
+    bad "plugins/docs-hygiene/skills/$skill spoke cites" "$out"
+  fi
+}
+
+check_spoke_cites "compress"
+check_spoke_cites "extract-ssot"
+check_spoke_cites "rename-references"
+check_spoke_cites "audit-encapsulation"
 
 test_harness::report

@@ -31,11 +31,17 @@ Token-only grep (`/old`) misses references hiding in chain prose (`-> old ->`), 
 
 ## Action router & pattern library
 
-Parse `$ARGUMENTS` first token for action; subsequent tokens give `<old>` (`to`/`->`/`into`, quotes optional, multi-word allowed, leading `/` preserved verbatim) `<new>`, or single token for reverse mode:
+### Natural-language parser
+
+Parse `$ARGUMENTS` for action keyword (leading or trailing, e.g. `audit foo to bar` or `foo to bar preview`) and `<old>` separated by `to` / `→` / `->` / `into` from `<new>` (quotes optional, multi-word allowed, leading `/` preserved verbatim), or a single token for reverse mode.
+
+### Smart default
+
+Empty args detect the rename pair in order: explicit args -> last 20 conversation turns -> `git diff -M` `R<score>` -> paired `D`/`??` similar basename; multi-candidate -> `AskUserQuestion`; none -> prompt user for explicit pair.
 
 | Shape | Action | Read |
 |---|---|---|
-| *(empty)* | **Smart default** (detect pair: explicit args -> last 20 turns -> `git diff -M` `R<score>` -> paired `D`/`??` similar basename; multi-candidate -> `AskUserQuestion`; none -> prompt user for explicit pair) | inline |
+| *(empty)* | **Smart default** (see above) | inline |
 | `audit` / `audit blast [<pair>]` | Read-only pre-rename impact (counts + per-file + buckets) | [context/audit.md](context/audit.md), [context/audit-modes.md](context/audit-modes.md) |
 | `audit <old>` / `audit <pair>` | Read-only sweep with explicit pair | [context/audit.md](context/audit.md) |
 | `audit half-rename <pair>` | Files mentioning both old and new | [context/audit-modes.md](context/audit-modes.md) |
@@ -54,11 +60,15 @@ Six position-agnostic long flags (unknown flags error; [context/audit-modes.md](
 | Flag | Effect | Apply mode? |
 |---|---|---|
 | `--include-historical` | Include archived/completed work notes & released changelogs | OK |
-| `--include-memory` | Include Claude Code auto-memory files & `MEMORY.md` (resolve active dir per [memory: storage location](https://code.claude.com/docs/en/memory#storage-location) before sweeping/excluding) | OK |
+| `--include-memory` | Include Claude Code auto-memory files & `MEMORY.md` (see `### Auto-memory location`) | OK |
 | `--include-plan-docs` | Include active rename-documenting plan/work-notes docs | **audit-mode only** (apply rejects with error) |
 | `--include-bare-token` | Surface bare-token residue suppressed by container-rename mode (`patterns.md` Phase 0b; always **Ambiguous**; n/a to `audit orphans`) | **audit-mode only** |
 | `--container` | Force container-rename mode (skip Phase 0b ladder) | OK |
 | `--identifier` | Force identifier-rename mode | OK |
+
+### Auto-memory location
+
+Resolve the active auto-memory directory per [memory: storage location](https://code.claude.com/docs/en/memory#storage-location) before sweeping (`--include-memory`) or auto-excluding (`*.md` and `MEMORY.md` indices; POSIX path on Git Bash, Windows path elsewhere).
 
 **Several repositories (`--repo` etc.):** Accepted by every action except `blocklist` ([`../../reference/target-scope.md`](../../reference/target-scope.md), [`../../context/clean-tree-fallback.md`](../../context/clean-tree-fallback.md)). One subagent per repo runs Phases 2–3; main session runs Phase 4 over merged report; apply edits session repo in place and other repos in per-repo worktrees/PRs; Phase 6 re-sweeps per repo.
 
@@ -77,7 +87,7 @@ Six position-agnostic long flags (unknown flags error; [context/audit-modes.md](
 
 Audit runs Phases 1–3; Preview runs Phases 1–4.
 
-## Auto-exclusions & edge cases
+## Auto-exclusions
 
 - **Auto-excluded:** active rename-documenting plan/work-notes/changelogs; archived/frozen historical records (reported as `"Kept as history"` unless `--include-historical`); `.git/`, `node_modules/`, `bin/`, `obj/`, `.venv/`, `dist/`, `build/`; Claude Code auto-memory files describing past renames.
 - **Word-boundary & slash-token specificity:** bare tokens use `\b`; slash tokens require `\B/<old>([^\w-]|$)` because trailing `\b` falsely matches kebab-case siblings like `/confirm-changes` and Form 1 auto-applies.
@@ -97,6 +107,8 @@ When driven by a domain glossary change (e.g. from `/domain-driven-design:ubiqui
 No AST-level renames, `git branch -m`, framework migrations, conversation/memory history rewrites, whole-tree casing audits (route to `/docs-naming:audit-file-names` (if enabled)), builds/tests, or non-pair dead-link scans.
 
 ## Next
+
+### Skill chaining
 
 - Whole-tree casing audit: `/docs-naming:audit-file-names` (if enabled).
 - Post-edit build/test/lint: `/toolchain:check` (if enabled).

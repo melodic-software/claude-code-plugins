@@ -16,6 +16,8 @@ metadata:
 
 Consolidates repeated tracked markdown (`CLAUDE.md`, `AGENTS.md`, `README.md`, `.claude/rules/`, skills, agents, prompts, ADRs, docs) into one named SSOT (extending an existing owner when one exists, or creating a new artifact at N>=3 behind the 6-test gate) and migrates call sites to cite by exact heading. Below 3 instances, refuses creating a new SSOT artifact (premature abstraction) while still rostering and fixing in place (`N=1` inline recaps, `N=2` unowned duplicates). Extraction risk & SkillsBench record: `context/decision-framework.md`; body/depth bounds: `/playbooks:skill-authoring` (if enabled).
 
+### Evidence discipline
+
 - **Tier 0 evidence required:** Every extraction decision must rest on direct grep/file reads captured in this session. Memory or a subagent survey summary is a lead list, never proof; verify with your own grep before planning or editing.
 - **Citation targets:** Rule-file H3 heading -> `` per `<file>.md` "<exact heading>" ``; new skill -> `/<skill-name>` (never cite skill internals externally; see `/docs-hygiene:audit-encapsulation`).
 - **Out-of-scope (flag during `identify` only):** code clusters (language-native imports/constants), config clusters (YAML anchors, JSON `$ref`, includes), mixed clusters (pick canonical code/schema owner; this skill handles only the markdown half). Not for single-file refactoring, issue filing, greenfield skill authoring, or cross-language codegen.
@@ -47,11 +49,9 @@ Flags (`identify` & `batch`; bare invocation stays read-only): `--min-instances=
 
 ## Bare invocation: confirm scope first
 
-Shared shape: [`../../context/clean-tree-fallback.md`](../../context/clean-tree-fallback.md). Never auto-dispatch a whole-repo survey without an active candidate roster, argument, or conversation scope. Ask once with prescribed defaults: (1) **Whole-repo exhaustive survey** (recommended; confirm depth: roster / verified / full pipeline), (2) **Path/glob-scoped survey**, (3) **Targeted cluster**, (4) **Not now**. Non-interactive sessions without explicit scope report options and stop.
+Shared shape: [`../../context/clean-tree-fallback.md`](../../context/clean-tree-fallback.md). Never auto-dispatch a whole-repo survey without an active candidate roster (see `## Phases per invocation`), argument, or conversation scope. Ask once with prescribed defaults: (1) **Whole-repo exhaustive survey** (recommended; confirm depth: roster / verified / full pipeline), (2) **Path/glob-scoped survey**, (3) **Targeted cluster**, (4) **Not now**. Non-interactive sessions without explicit scope report options and stop.
 
-An **active candidate roster** has >=1 open candidate (not executed, refused, or deferred); when all are closed, notes start with `status: closed` and bare invocation treats them as absent.
-
-## Decision framework, buckets & output types
+## Decision framework
 
 Rule of Three gates **artifact creation**, never reporting (`context/decision-framework.md` 6-test + 5-test inline gates):
 
@@ -61,9 +61,11 @@ Rule of Three gates **artifact creation**, never reporting (`context/decision-fr
 | `N=2` (two recaps or unowned pair / bifurcation) | `trim-to-citation`, `edit-existing-rule`, `name-an-owner`, `normalize-wording` | never |
 | `N>=3` (Rule of Three met) | all above + `rule-file` / `new-skill` / `new-action` | only behind 6-test gate |
 
+### Output type
+
 When a user proposes a new shared file at `N=1`/`N=2`, refuse it, draft edits only for existing files, and name the 3rd copy as the trigger that reopens a new file. Output shapes: existing home -> consolidate + de-recap; divergent phrasings -> `normalize-wording`; unowned pair -> `name-an-owner`; nouns/vocabulary/IF-THEN rules -> rule file (`.claude/rules/<topic>.md`, within `/playbooks:skill-authoring` (if enabled) `## Body` cap); verbs/multi-action workflow -> new skill or action row on existing skill.
 
-## Citation form, encapsulation & verification
+## Citation form & encapsulation
 
 ```text
 <scope phrase> per `<rule-file>.md` "<exact heading text>".
@@ -72,7 +74,11 @@ When a user proposes a new shared file at `N=1`/`N=2`, refuse it, draft edits on
 
 One level deep (never chain `A.md -> B.md -> C.md`; line-wrap rules in `context/citation-form.md`). `execute` invokes `/docs-hygiene:audit-encapsulation detect` during refactor and `/docs-hygiene:rename-references` if a heading changes. 13 guarded anti-patterns live in `context/anti-patterns.md` (patterns #11–#13 from `context/lessons.md` fire as `verify` REFUSE triggers).
 
-**Phases:** `identify-cluster -> architect-plan -> execute-migration -> sweep-references -> verify` (`context/execution-checklist.md`). Persist roster/plan in working notes (keep out of tracked tree if commits are forbidden).
+## Phases per invocation
+
+`identify-cluster -> architect-plan -> execute-migration -> sweep-references -> verify` (`context/execution-checklist.md`). Persist roster, plan, and status in working notes (keep out of tracked tree if commits are forbidden).
+
+An **active candidate roster** has >=1 open candidate (not executed, refused, or deferred); when all are closed, notes start with `status: closed` and bare invocation treats them as absent.
 
 **Verification level (`WARN-borderline` clusters):** Governs the adversarial-review round that a `WARN-borderline` cluster receives (`actions/verify.md`; non-borderline clusters do not trigger this round). Resolve it in the session executing a `WARN-borderline` cluster before commit via `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin docs-hygiene --skill extract-ssot --file docs/conventions/docs-hygiene.yaml` and report its line ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)). `standard`/`strict`: fresh-context adversarial diff review before commit. `light`/`off`: skip review (never self-review inline) and record `verification: skipped (<level>)` in working notes.
 

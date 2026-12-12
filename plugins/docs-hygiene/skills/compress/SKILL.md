@@ -25,7 +25,7 @@ Unless this section says otherwise, treat a failure (not a repository, git unava
 
 Drops flavor (filler, hedging, pleasantries, and articles only under `compress_articles: cut`) from markdown while preserving every directive, threshold, and example per `context/flavor-vs-content-matrix.md`. Flow: resolve & run lint baseline -> snapshot original -> mechanical compression (`caveman` or Edit fallback) -> fresh-context semantic-diff (`SEMANTIC LOSS`/`AMBIGUITY`/`FALSE POSITIVE`) -> revert every `SEMANTIC LOSS` + `AMBIGUITY` -> post-edit lint -> ship or revert. Always-loaded instruction files (`.claude/rules/**`, `AGENTS.md`, `CLAUDE.md`, `**/SKILL.md`) empirically yield 2–3% (3/3 baseline attempts reverted).
 
-## Articles (`compress_articles`) & revert threshold (`compress_revert_below_pct`)
+## Articles
 
 Resolve both before Step A and before `audit` (higher layer wins; [`${CLAUDE_PLUGIN_ROOT}/reference/config.md`](${CLAUDE_PLUGIN_ROOT}/reference/config.md)):
 
@@ -48,7 +48,7 @@ Under `keep`, skip Steps A–B's `caveman` path and use in-session Edit. Under `
 3. **Step B fallback (Edit):** apply `Edit` per `context/flavor-vs-content-matrix.md` (`keep` = word-level no-article subset; `cut` = full matrix).
 4. **Step C+:** mandatory semantic-diff dispatch (unless `verification` is `light`/`off`, passing resolved `compress_articles` as `{ARTICLES}`), revert pass for `SEMANTIC LOSS`/`AMBIGUITY`/`UNCERTAIN`, post-edit lint, summary.
 
-## Action router & flags
+## Action router
 
 | Action | Args | Behavior |
 |---|---|---|
@@ -62,19 +62,21 @@ Flags (default & `audit`): `--force` (bypasses `<N% AND 0 semantic-loss -> REVER
 
 Judges whole-skill rewrites (`SKILL.md` + references). Verify both directories exist (write nothing). Dispatch read-only `docs-hygiene:compare-labeler` (never `general-purpose`; calling session never self-labels) reading `${CLAUDE_SKILL_DIR}/context/compare-prompt.md` by exact path (never Glob/Grep plugin install dir). Print the returned rows and literal `VERDICT: PASS` or `VERDICT: BLOCK` verbatim (no restyling/reordering/paraphrasing; own summary goes after).
 
-## Auto-detect & repo-wide interview fallback
+## Auto-detect default
 
-Shared shape: [`../../context/clean-tree-fallback.md`](../../context/clean-tree-fallback.md). Empty arg + clean tree: non-interactive -> no-op exit 0 (`"No uncommitted .md files. Pass file/dir target."`); interactive -> confirmation-gated repo-wide fallback:
+Shared shape: [`../../context/clean-tree-fallback.md`](../../context/clean-tree-fallback.md). Empty arg + uncommitted `.md` -> batch default action. Empty arg + clean tree: non-interactive -> no-op exit 0 (`"No uncommitted .md files. Pass file/dir target."`); interactive -> confirmation-gated repo-wide fallback below.
+
+### Repo-wide interview fallback
 
 1. **Offer** (`AskUserQuestion`): run on tracked eligible `.md` files? (Decline -> no-op.)
 2. **Audit first** (mechanical, no subagents): show aggregate counts, dispatch-cost estimate (2 subagents/file), and deterministic top-20 `COMPRESS` excerpt (yield desc, words desc, path asc); write full lexically sorted table to `${CLAUDE_PLUGIN_DATA}/audit/<branch-or-scope>-audit.md` (or temp path). **`audit` stops here.**
-3. **Prescribed defaults** (report all 3 in one line with overrides): **scope** top-10 `COMPRESS`, **concurrency** 2 workers, **always-loaded** excluded (explicit opt-in like `--force`).
+3. **Prescribed defaults** (take without asking and report all 3 in one line with overrides): **scope** top-10 `COMPRESS` (first ten `COMPRESS` rows in step 2 order passing target-validation gate 5; overrides: `top-N`, `all COMPRESS`, `include UNCERTAIN`, `report only`), **concurrency** 2 workers (overrides: `1`, `3–5`), **always-loaded** excluded (override: explicit opt-in like `--force`).
 4. **Confirm & run** waves per `context/fan-out-orchestration.md` with all per-file hard rules unchanged.
 
 ## Hard rules
 
 - **Verification level:** Run `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin docs-hygiene --skill compress --file docs/conventions/docs-hygiene.yaml` once before first default-action target and report its line ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)). `standard`/`strict`: mandatory semantic-diff dispatch (summary emits `semantic_loss`, `ambiguity`, `false_positive`). `light`/`off`: skip semantic-diff and revert pass (never self-audit inline), write `verification: skipped (<level>)` in place of those three counts on the target's summary line, and apply `<N%` auto-revert on compression alone; markdown lint still runs. `compare` always dispatches its labeler.
-- **Post-edit markdown lint must pass:** Resolve repo lint command via [ecosystem resolution](../../reference/ecosystem-resolution.md) (no shipped linter; never probe `markdownlint` or unlisted linters). Refuse any command that can write (`--fix`, `--write`, config fix/write option, or `fix-cmd` -> `lint=unresolved`). **An unreadable compiled/obfuscated helper (including file-open calls inside it) is NOT a write signal:** with no stated write signal, run the resolved command anyway because the `mktemp` copy plus `git status`/`git hash-object` guard catches any unforeseen write dynamically; never skip the run for want of static proof that a binary only reads. Scope to edited file when command lints only its args (read script), else run whole. Run baseline before first edit; count failures per `(file, rule)`, never line number (new count > baseline or exit 0 -> non-zero blocks ship -> revert & `lint=FAIL`). For whole-repo runs: exit 0 passes all targets; failure naming no file or rising count in another file reverts target only if the last whole run before this edit exited 0 and no other target was edited since (else `lint=unresolved`, never revert on unrelated baseline failures). Around EVERY lint run (baseline included): copy every target to a `mktemp` file before the run (keep until post-run check/restore finishes), record `git status --porcelain -uall` and `git hash-object` of every dirty/untracked file and every target (missing/non-regular = absent, never hash) before and after. If status or any hash changed, restore changed targets from `mktemp`, never run lint again in this run, report `lint=unresolved` naming changed files, and continue compressing. If no command resolves, report `lint=unresolved` naming what was read.
+- **Post-edit markdown lint must pass:** Resolve repo lint command via [ecosystem resolution](../../reference/ecosystem-resolution.md) (no shipped linter; never probe `markdownlint` or unlisted linters). Refuse any command that can write (`--fix`, `--write`, config fix/write option, or `fix-cmd` -> `lint=unresolved`). **An unreadable compiled/obfuscated helper (including file-open calls inside it) is NOT a write signal:** with no stated write signal, run the resolved command anyway because the `mktemp` copy plus `git status`/`git hash-object` guard catches any unforeseen write dynamically; never skip the run for want of static proof that a binary only reads. Scope to edited file when command lints only its args (read script), else run whole. Run baseline before first edit; count failures per `(file, rule)`, never line number (new count > baseline or exit 0 -> non-zero blocks ship -> revert & `lint=FAIL`). For whole-repo runs: exit 0 passes all targets; (a) a failure naming no file reverts the target only if the last whole run before this edit exited 0 and no other target was edited since (else `lint=unresolved`, never revert on unrelated baseline failures); (b) a rising `(file, rule)` count in another file reverts the target whenever no other target was edited since the last whole run before this edit (regardless of that run's exit status; keep that earlier run as last run; if another target was edited since, report `lint=unresolved` naming the file; files whose counts did not rise never affect the target). Around EVERY lint run (baseline included): copy every target to a `mktemp` file before the run (keep until post-run check/restore finishes), record `git status --porcelain -uall` and `git hash-object` of every dirty/untracked file and every target (missing/non-regular = absent, never hash) before and after. If status or any hash changed, restore changed targets from `mktemp`, never run lint again in this run, report `lint=unresolved` naming changed files, and continue compressing. If no command resolves, report `lint=unresolved` naming what was read.
 - **Lint-gate commands run one at a time:** Make each copy, status, hash, lint, restore, and delete its own plain Bash call: no `cd` (a `cd` may not carry to the next call; use `env -C <repo-root> <command>` to start in another repository), no `&&`/`||`/`;`, no shell functions or multi-line scripts, repo-relative or absolute paths. A permission system can refuse a compound call, leaving the gate unrun.
 - **`<N% AND 0 semantic-loss -> REVERT`** (`--force` bypasses); always-loaded files are SOFT-BLOCKED (default reverts <N%/0SL; `audit` recommends `SKIP`).
 - **Deterministic output** (no timestamps, lexically sorted); **ephemeral snapshot** (`mktemp -d`) unless `--keep-snapshot`; semantic-diff uses `context/semantic-diff-prompt.md` and forbids recall tokens (`[known]`/`[from memory]`/`[context]`/`[obvious]`/`[standard]`/`[usual]`).
@@ -92,6 +94,15 @@ Shared shape: [`../../context/clean-tree-fallback.md`](../../context/clean-tree-
 - In-page noise shapes rather than flavor: /docs-hygiene:audit-noise.
 - Replace recaps of another doc with citations: /docs-hygiene:extract-ssot.
 - Reshape prose for scanning human readers: /writing:be-concise.
+
+## When NOT to use
+
+- Code files (markdown-specific methodology; code-comment compression is out of scope).
+- Binary files.
+
+## What this skill is NOT
+
+- Not a linter front-end or code-review gate; not noise-shape classification (`/docs-hygiene:audit-noise`) or cross-file SSOT relocation (`/docs-hygiene:extract-ssot`).
 
 ## Gotchas & boundaries
 
