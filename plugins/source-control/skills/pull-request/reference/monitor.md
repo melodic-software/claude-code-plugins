@@ -194,9 +194,19 @@ The poll keeps its 90s cadence: readiness needs every check terminal, the curren
      exits 0 after the last PR's line.
    - Exits 2 with a `RATE-LIMITED` line on a rate-limit error. Re-arm only after the wait the
      [API budget](../../../reference/providers/github/README.md#api-budget) sets.
-   - Emits one `name: bucket` line for each check that newly reaches `pass`, `fail`, `skipping` or
-     `cancel`, from a REST read that reports the same rows and buckets as the CLI's checks list,
-     commit statuses included.
+   - Emits one `name: bucket` line for each check that newly reaches `pass`, `fail` or `cancel`,
+     from a REST read that reports the same rows and buckets as the CLI's checks list, commit
+     statuses included. A check that finishes `skipping` (skipped or neutral) gets a line only with
+     `--include-skipped`.
+   - Labels a check run's `fail` as `<name>: fail (superseded) — <workflow> run <id> on this head is
+     still in progress; …` when another in-flight run of the same workflow on the same head will
+     report that check again, as a status-only run's `CI Status` does while the full run is going. The
+     label prints once, and the check's next result prints as a plain line, even when it is the same
+     `fail`. Wait for that line instead of investigating the labeled one.
+   - Emits one `NO-CHECK-RUNS <head-sha> after <m>m — …` line when the head still has no check run
+     10 minutes after the watch first saw it. The line names each open githubstatus.com incident on
+     Actions or Webhooks, says there is none, or says the status page could not be read. It is read
+     once per head.
    - Emits a `COMMENT <login> #<id>`, `INLINE-COMMENT <login> #<id>` or
      `REVIEW <login> [<state>] #<id>` line for each new item on all three review surfaces
      (issue-level comments, inline review comments, review bodies), and advances its watermark only

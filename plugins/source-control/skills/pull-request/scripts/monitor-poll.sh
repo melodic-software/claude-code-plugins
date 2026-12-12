@@ -7,10 +7,13 @@ source "$SCRIPT_DIR/../../../lib/gh.sh"
 
 usage() {
   cat >&2 <<'EOF'
-usage: monitor-poll.sh --pr <n>[,<n>...] [--pr <n> ...] (--checkout <dir> | --repo <owner>/<repo>) [--interval <seconds>] [--safety-interval <seconds>] [--no-events] [--baseline <file>] [--snapshot <file>] [--cache-dir <dir>] [--once] [--verdict]
+usage: monitor-poll.sh --pr <n>[,<n>...] [--pr <n> ...] (--checkout <dir> | --repo <owner>/<repo>) [--interval <seconds>] [--safety-interval <seconds>] [--no-events] [--baseline <file>] [--snapshot <file>] [--cache-dir <dir>] [--once] [--verdict] [--include-skipped]
 
 The pull-request monitor's Monitor watch: polls one or more PRs of one repository over REST and
-prints a line for each check that finishes, each new comment on the three review surfaces, each
+prints a line for each check that finishes (a skipped or neutral one only with --include-skipped;
+a fail another in-flight run of its workflow on the head will report again is labeled "(superseded)"),
+a NO-CHECK-RUNS line naming any open GitHub Actions or Webhooks incident when the head has no check
+run 10 minutes after the watch first saw it, each new comment on the three review surfaces, each
 change in the unresolved review-thread count, and each new pr-verify verdict at the PR's head
 where the base branch has .github/workflows/pr-verify.yml. Contract: reference/monitor.md 3.0.1
 of the pull-request skill; the GitHub facts behind each read:
@@ -40,6 +43,7 @@ reference/providers/github/pull-request/monitor.md "Poll checks over REST" in th
                       closed, and files older than 7 days go at start. Without it the cache lives in memory
   --once              exit 0 at the end of the first poll that printed a check, comment, thread or verdict line
   --verdict           read the pr-verify verdicts at the head once, print them, then exit
+  --include-skipped   also print a line for each check that finishes skipped or neutral
 
 Exit 0: every watched PR is merged or closed, the snapshots were written, a --once poll printed
         a line, or a --verdict run read the verdicts.
@@ -64,6 +68,9 @@ SNAPSHOT_FILE=""
 CACHE_ROOT=""
 ONCE=0
 VERDICT_ONLY=0
+CHECK_RE=': (pass|fail|cancel)$'
+OUTAGE_AFTER=${MONITOR_POLL_OUTAGE_AFTER:-600}
+[[ "$OUTAGE_AFTER" =~ ^[0-9]+$ ]] || OUTAGE_AFTER=600
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --once)
@@ -78,6 +85,11 @@ while [[ $# -gt 0 ]]; do
       ;;
     --no-events)
       USE_EVENTS=0
+      shift
+      continue
+      ;;
+    --include-skipped)
+      CHECK_RE=': (pass|fail|skipping|cancel)$'
       shift
       continue
       ;;
@@ -121,6 +133,7 @@ fi
 [[ "$OWNER_REPO" == */* ]] || usage
 OWNER=${OWNER_REPO%%/*} REPO=${OWNER_REPO#*/}
 
+SHOWN='def shown: if test("[\u0000-\u001f\u007f\\\\]") then tojson else . end; '
 SNAPSHOT_MARK='# monitor-poll checks snapshot'
 VERDICT_KEY='^PR-VERIFY (pass|pass-notes|fail) [0-9a-f]{40}$'
 pr_file() {
@@ -145,7 +158,7 @@ load_baseline() {
   fi
 }
 
-PR_VARS="prev_checks baselined pv_seen pv_based last_comment_ts prev_threads state head_sha base_ref default_branch base_repo head_ref pv_base pv_on watch_start cache_dir"
+PR_VARS="prev_checks baselined pv_seen pv_based last_comment_ts prev_threads state head_sha base_ref default_branch base_repo head_ref pv_base pv_on watch_start cache_dir held head_seen head_since outage_done"
 pr_load() {
   local v
   PR_NUMBER=${PRS[$1]}
@@ -360,6 +373,59 @@ emit_lines() {
     printf '%s%s\n' "$pfx" "$line"
     emitted=1
   done
+}
+superseder() {
+  local kind line wf id suite
+  sup_run="" sup_wf=""
+  while IFS=$'\t' read -r kind line wf id; do
+    [[ "$kind" == run && "$line" == "$1" ]] && sup_wf=$wf && break
+  done <<<"$rows"
+  [[ -n "$sup_wf" && "$id" =~ ^[0-9]+$ ]] || return 1
+  cget "repos/$OWNER/$REPO/check-runs/$id" || return 1
+  suite=$(printf '%s' "$out" | jq -r '.check_suite.id // empty') || return 1
+  cget "repos/$OWNER/$REPO/actions/runs?head_sha=$head_sha&per_page=$per_page" || return 1
+  # shellcheck disable=SC2016 # $wf and $s are jq variables
+  sup_run=$(printf '%s' "$out" | jq -s -r --arg wf "$sup_wf" --arg s "${suite//$'\r'/}" "$SHOWN"'
+    [.[].workflow_runs[]? | select((.name // "" | shown) == $wf and .status != "completed"
+      and (.check_suite_id | tostring) != $s) | .id] | first // empty') || return 1
+  sup_run=${sup_run//$'\r'/}
+  [[ "$sup_run" =~ ^[0-9]+$ ]]
+}
+emit_checks() {
+  local line held_now=""
+  while IFS= read -r line; do
+    [[ -n "$line" ]] || continue
+    if [[ "$line" == *": fail" ]] && superseder "$line"; then
+      held_now+="$line"$'\t'"$sup_run"$'\n'
+      grep -qxF -- "$line"$'\t'"$sup_run" <<<"$held" && continue
+      line="$line (superseded) — $sup_wf run $sup_run on this head is still in progress; its own result for this check follows"
+    fi
+    printf '%s%s\n' "$pfx" "$line"
+    emitted=1
+  done
+  held=$held_now
+}
+outage_check() {
+  local status_json found mins
+  if [[ "$head_seen" != "$head_sha" ]]; then
+    head_seen=$head_sha head_since=$SECONDS
+  fi
+  [[ -z "$run_rows" && "$outage_done" != "$head_sha" ]] || return 0
+  ((SECONDS - head_since >= OUTAGE_AFTER)) || return 0
+  outage_done=$head_sha
+  mins=$(((SECONDS - head_since) / 60))
+  if status_json=$(curl -fsS --max-time 10 https://www.githubstatus.com/api/v2/incidents/unresolved.json 2>&1) &&
+    found=$(printf '%s' "$status_json" | jq -r 'def clean: tostring | gsub("[\u0000-\u001f\u007f]"; " ");
+      [.incidents[]? | select(any(.components[]?; .name | test("^(actions|webhooks)$"; "i"))
+        or (.name // "" | test("actions|webhooks"; "i")))
+       | "\(.id | clean) \"\(.name | clean)\" (\(.status | clean)) \(.shortlink // "" | clean)"] | join("; ")'); then
+    found=${found//$'\r'/}
+    found=${found:+GitHub incident open: $found}
+  else
+    found="githubstatus.com unread: $(grep -m1 . <<<"$status_json")"
+  fi
+  echo "${pfx}NO-CHECK-RUNS $head_sha after ${mins}m — ${found:-githubstatus.com lists no open Actions or Webhooks incident}"
+  emitted=1
 }
 rate_limited() {
   echo "${pfx}RATE-LIMITED — watch stopped: $(grep -iE -m1 'rate limit|HTTP 429' <<<"$errs")"
@@ -592,8 +658,7 @@ poll_pr() {
     esac
   fi
   if [[ "$checks_ok" -eq 1 ]]; then
-    if rows=$(printf '%s' "$out" | jq -r 'def shown: if test("[\u0000-\u001f\u007f\\\\]") then tojson else . end;
-        "\(.kind)\t\(.name | shown): \(.bucket)"'); then
+    if rows=$(printf '%s' "$out" | jq -r "$SHOWN"'"\(.kind)\t\(.name | shown): \(.bucket)\t\(.workflow | shown)\t\(.id)"'); then
       rows=$(tr -d '\r' <<<"$rows")
       run_rows=$(awk -F'\t' '$1 == "run" {print $2}' <<<"$rows")
       cur_checks=$(cut -f2 <<<"$rows" | grep -v ': pending$' | sort)
@@ -615,11 +680,11 @@ poll_pr() {
   fi
   if [[ "$checks_ok" -eq 1 ]]; then
     if [[ "$baselined" -eq 1 && "$cur_checks" != "$prev_checks" ]]; then
-      emit_lines < <(comm -13 <(echo "$prev_checks") <(echo "$cur_checks") |
-        grep -E ': (pass|fail|skipping|cancel)$')
+      emit_checks < <(comm -13 <(echo "$prev_checks") <(echo "$cur_checks") | grep -E "$CHECK_RE")
     fi
-    prev_checks="$cur_checks"
+    prev_checks=$(grep -vxF -f <(cut -f1 <<<"$held" | grep .) <<<"$cur_checks")
     baselined=1
+    outage_check
   fi
   if [[ -n "${head_sha:-}" ]] && pv_wanted && verdict_read; then
     while IFS= read -r key; do

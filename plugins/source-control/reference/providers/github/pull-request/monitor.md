@@ -88,6 +88,16 @@ because a paged listing can miss a verdict past its page size. A baseline file w
 refused with `BASELINE-UNREADABLE`, so only this script's serializer produces a baseline. A usage
 error exits 3.
 
+Before it labels a check run's `fail` as superseded, the watch makes two conditional reads. It reads
+the check run by id for its `check_suite.id`. It also reads the head's workflow runs
+([List workflow runs for a repository](https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-repository),
+`head_sha` filter). The label applies when a run of the same workflow name on that head is not
+`completed` and belongs to a different check suite. The NO-CHECK-RUNS read is one unauthenticated
+`curl` of the status page's
+[unresolved incidents](https://www.githubstatus.com/api#incidents-unresolved) list. An incident
+counts when it lists an `Actions` or `Webhooks` component, or its name mentions either one. The
+`MONITOR_POLL_OUTAGE_AFTER` environment variable sets the delay in seconds (default 600).
+
 To watch several PRs of one repository in one watch, repeat `--pr` or pass a comma-separated list
 (`--pr 12,15`). One loop serves every open PR; the ETag cache
 is keyed by URL, so each PR's reads stay conditional on their own last answer. Every line then
