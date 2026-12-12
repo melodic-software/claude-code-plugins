@@ -93,7 +93,7 @@ and [permissions: how path patterns match](https://code.claude.com/docs/en/permi
 ### Where verification blocks
 
 No `TaskCompleted` gate is used. In-session blocking verification, where a plugin has it, runs
-from `Stop`; for report-only checks the `pre-commit` gate stays the blocking point, and the two
+from `Stop`; for report-only checks the `pre-commit` gate stays the blocking point, and
 no format or lint plugin runs from `Stop`, as stated above. Reason: in the
 [spelling pilot](#spelling-pilot-2026-10-15) the end-of-turn check never fired, because
 the `pre-commit` hook caught every finding first, so a per-task gate has no measured catch to earn
