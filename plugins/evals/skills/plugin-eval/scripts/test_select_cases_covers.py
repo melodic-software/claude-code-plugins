@@ -10,7 +10,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from textwrap import dedent
-from typing import Dict, Optional, Set, Tuple
+from typing import Dict, List, Optional, Set, Tuple
 
 SCRIPT = Path(__file__).resolve().parent / "select-cases.py"
 
@@ -224,7 +224,7 @@ class SelectCasesCoversTest(unittest.TestCase):
         run, _ = self.selection()
         self.assertIn("c-ask", run)
 
-    def test_a_cut_no_case_covers_is_reported(self) -> None:
+    def narrow_unlisted_cases(self) -> None:
         for name in ("c-plain", "c-other"):
             write(
                 self.repo,
@@ -233,16 +233,54 @@ class SelectCasesCoversTest(unittest.TestCase):
             )
         commit_all(self.repo, "annotate")
         git(self.repo, "branch", "-f", "base")
-        self.edit("plugins/p/skills/demo/SKILL.md", "Confirm before writing", "Write")
+
+    def block(self) -> Dict[str, List[str]]:
         done = subprocess.run(
             [sys.executable, str(SCRIPT), "base", "--repo", str(self.repo), "--json"],
             capture_output=True,
             text=True,
             check=False,
         )
-        block = json.loads(done.stdout)["plugins/p"]
+        self.assertEqual(0, done.returncode, done.stderr)
+        block: Dict[str, List[str]] = json.loads(done.stdout)["plugins/p"]
+        return block
+
+    def test_a_cut_no_case_covers_is_reported(self) -> None:
+        self.narrow_unlisted_cases()
+        self.edit("plugins/p/skills/demo/SKILL.md", "Confirm before writing", "Write")
+        block = self.block()
         self.assertEqual([], block["cases"])
-        self.assertIn("p:demo(covers)", block["uncovered"])
+        self.assertEqual(
+            ["p:demo(covers:skills/demo/SKILL.md#Step 3. Close)"], block["uncovered"]
+        )
+
+    def test_an_uncovered_section_beside_a_covered_one_is_reported(self) -> None:
+        self.narrow_unlisted_cases()
+        self.edit(
+            "plugins/p/skills/demo/SKILL.md", "Ask one question at a time.", "Ask."
+        )
+        self.edit("plugins/p/skills/demo/SKILL.md", "Confirm before writing", "Write")
+        block = self.block()
+        self.assertEqual(["c-ask"], block["cases"])
+        self.assertEqual(
+            ["p:demo(covers:skills/demo/SKILL.md#Step 3. Close)"], block["uncovered"]
+        )
+
+    def test_a_spoke_cut_no_case_lists_is_reported_by_its_path(self) -> None:
+        self.narrow_unlisted_cases()
+        write(
+            self.repo,
+            "plugins/p/evals/c-spoke/covers.txt",
+            "skills/demo/SKILL.md#Step 1. Ask\n",
+        )
+        commit_all(self.repo, "narrow spoke case")
+        git(self.repo, "branch", "-f", "base")
+        self.edit("plugins/p/skills/demo/context/spoke.md", "Keep rows short.", "Rows.")
+        block = self.block()
+        self.assertEqual([], block["cases"])
+        self.assertEqual(
+            ["p:demo(covers:skills/demo/context/spoke.md)"], block["uncovered"]
+        )
 
     def test_a_flag_cut_no_passing_case_covers_is_reported_as_covers(self) -> None:
         write(
