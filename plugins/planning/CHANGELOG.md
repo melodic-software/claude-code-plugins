@@ -3,6 +3,15 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.8.0] - 2026-12-12
+
+### Added
+
+- Own-folder gate hook: a `PreToolUse` hook on Bash, Glob and Grep denies a call aimed at the
+  plugin's own folder and points the agent at Read, while the plugin's scripts still run through
+  `bash`, `sh`, `node` or `python3`. The `own_folder_gate_enabled` option, or the same key in
+  `docs/conventions/planning.yaml`, turns it off.
+
 ## [8.7.14] - 2026-12-11
 
 ### Fixed
