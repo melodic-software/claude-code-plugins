@@ -13,111 +13,72 @@ metadata:
 
 ## Purpose
 
-One bounded, ordered pass over a target repository's Claude Code **instruction** surface, coordinated across three scopes and resumable mid-run. It **adds no criteria of its own**: every check is delegated to the plugin that owns it. What it contributes is what invoking those skills by hand
-yields none of: a three-scope inventory before any check runs, a run-time-derived exclusion set,
-stable finding identity, suppression memory, incremental persistence and resume, and one human gate
-for the pass. All of it is specified in [reference/run-contract.md](reference/run-contract.md).
+One bounded, ordered, resumable pass over a target git repo's Claude Code instruction surface across three scopes. **Adds no criteria of its own** (delegates every check to the owning plugin), contributing a three-scope pre-check inventory, runtime exclusion set, stable finding identity, suppression memory, incremental persistence/resume, and one human gate ([reference/run-contract.md](reference/run-contract.md)).
 
 ## Reference index. Load on demand
 
 | File | Load when |
 |---|---|
-| [reference/terms.md](reference/terms.md) | Before any other contract file. Every one of them uses run, target, lane, scan set, live surface and live surface set without redefining them. |
-| [reference/finding-identity.md](reference/finding-identity.md) | Emitting, comparing, or suppressing a finding: the `(check, claim, sites)` tuple, `surface`, `anchor`, and the derived `finding_id`. |
-| [reference/run-contract.md](reference/run-contract.md) | Deciding which contract file owns a rule, or resolving a `§N` cross-reference from inside one. |
-| [reference/arguments.md](reference/arguments.md) | A run is invoked with an argument whose precedence, default, or refusal is not settled by the `Arguments` table. |
-| [reference/multi-repository.md](reference/multi-repository.md) | A run names a target form or another repository: what each repository's pass, its delegates, its state and `--fix` do. |
-| [reference/exclusion-set.md](reference/exclusion-set.md) | Deriving the scan set, or justifying why a path was skipped. |
-| [reference/run-state-and-resumability.md](reference/run-state-and-resumability.md) | Starting, leasing, or resuming a run, and diagnosing a lock that outlived its holder. |
-| [reference/report-location-and-schema.md](reference/report-location-and-schema.md) | Writing the report, or judging what `--report-to` may target. |
-| [reference/determinism-tiers.md](reference/determinism-tiers.md) | Assigning a finding's tier, or running the self-check's comparison. |
-| [reference/suppression.md](reference/suppression.md) | Reading or writing the target's suppression record (`harness-config.yaml`). |
-| [reference/doctor-handoff.md](reference/doctor-handoff.md) | Reaching the `/doctor` handoff, whether it is present or absent. |
-| [reference/liveness-sources.md](reference/liveness-sources.md) | Inventorying Phase 1 liveness: which sources this run can reach, what each one establishes, and the three losses it names in `skipped`. |
-| [reference/lane-catalog.md](reference/lane-catalog.md) | Dispatching Phase 3, or resolving what a `--lanes` id covers: every lane, what each delegated skill owns, what is not dispatched, and the substrate probe. |
-| [reference/retired-conventions-sweep.md](reference/retired-conventions-sweep.md) | Running the one script lane: how installed manifests are discovered, what an undiscoverable manifest set reports, and how a helper exit maps to a finding. |
+| [reference/terms.md](reference/terms.md) | First: defines run, target, lane, scan set, live surface, live surface set |
+| [reference/finding-identity.md](reference/finding-identity.md) | `(check, claim, sites)` tuple, `surface`, `anchor`, `finding_id` |
+| [reference/run-contract.md](reference/run-contract.md) | Contract file ownership & `§N` cross-references |
+| [reference/arguments.md](reference/arguments.md) | Multi-flag precedence, defaults, or `--fix`/`--resume` phase effects |
+| [reference/multi-repository.md](reference/multi-repository.md) | Target forms (`--repo`, `--fleet`, etc.) or external repository |
+| [reference/exclusion-set.md](reference/exclusion-set.md) | Deriving the 4 exclusion classes or justifying skipped paths |
+| [reference/run-state-and-resumability.md](reference/run-state-and-resumability.md) | Leasing, resuming, stale-lock diagnosis, script-vs-discipline split (§3) |
+| [reference/report-location-and-schema.md](reference/report-location-and-schema.md) | Writing `findings.json`/`report.md` or checking `--report-to` |
+| [reference/determinism-tiers.md](reference/determinism-tiers.md) | Tier membership and self-check tolerance comparison |
+| [reference/suppression.md](reference/suppression.md) | Reading/writing `harness-config.yaml` suppressions & dispositions |
+| [reference/doctor-handoff.md](reference/doctor-handoff.md) | Phase 4 `/doctor` handoff presence, write posture, absence classes |
+| [reference/liveness-sources.md](reference/liveness-sources.md) | Phase 1 reachable liveness sources & 3 `skipped` coverage losses |
+| [reference/lane-catalog.md](reference/lane-catalog.md) | Phase 3 dispatch, `--lanes` coverage, undispatched lanes, substrate probe |
+| [reference/retired-conventions-sweep.md](reference/retired-conventions-sweep.md) | Script lane manifest discovery & helper exit mapping |
 
-## Read-only contract, and where mutation can reach
+## Read-only contract, mutation scopes & scripts
 
-Bare invocation reads and reports. `--fix` is the only mutation path, and it is bounded by scope:
+Bare invocation reads and reports. `--fix` is the only mutation path:
 
 | Scope | Posture under `--fix` |
 |---|---|
-| Managed policy | **Never remediated.** Read-only in every mode. A finding here reports "conflicts with org policy at `<path>`" and proposes no edit to either side; seeking a policy exception is an organizational decision, not a linting one. |
-| User | **Routed as a recommendation, never edited in place.** A user-scope tree is commonly managed by a dotfiles manager, so an in-place edit is drift the operator's own sync path will fight. |
-| Project | The only editable scope, per-finding confirmed. |
+| Managed policy | **Never remediated.** Read-only always; report "conflicts with org policy at `<path>`", propose no edit to either side |
+| User | **Routed as recommendation, never edited in place** (commonly dotfiles-managed; in-place edit creates sync drift) |
+| Project | Only editable scope, per-finding confirmed |
 
-The frontmatter narrows the surface: `disallowed-tools: Edit, NotebookEdit` takes both editing
-tools away for a span the skills page bounds, so the read-and-report contract is instruction-held
-with a narrowed accident surface, never an enforced guarantee. `Write` is kept, since run state and
-the report persist under `${CLAUDE_PLUGIN_DATA}`, and it can mutate a file, so never describe the
-restriction to an operator as mechanical. `audit-instructions` states the same posture.
+`disallowed-tools: Edit, NotebookEdit` narrows the accident surface but is **instruction-held, not mechanical**: `Write` stays for `${CLAUDE_PLUGIN_DATA}` state/reports and can mutate files, so never describe the restriction as mechanical ([skills: frontmatter reference](https://code.claude.com/docs/en/skills#frontmatter-reference)). `scripts/run-state.sh` writes strictly under the passed `--plugin-data` dir (`lib/state-key.sh` blocks traversal; `--run-id` must match `[A-Za-z0-9][A-Za-z0-9_.-]*`).
 
-- **Pointer**: when deciding how long the restriction lasts, fetch [skills: frontmatter reference](https://code.claude.com/docs/en/skills#frontmatter-reference) live.
-
-**`scripts/run-state.sh` writes under that same plugin data directory and nowhere else**, never
-inside a target repository. It takes the data directory as an argument rather than discovering one,
-and validates both path segments it contributes: `lib/state-key.sh` refuses a remote URL that would
-become traversing directory components, and a `--run-id` outside `[A-Za-z0-9][A-Za-z0-9_.-]*` is
-refused here.
-
-**The run mechanics are scripts, not prose to re-derive per run.** Four of them, each with tests
-beside it, and each is the *only* correct source for what it computes: a mechanic described in prose
-and performed by the model is a different mechanic per run, which is precisely what makes a
-determinism property unfalsifiable.
+**Run mechanics live in 4 tested scripts (never re-derived in prose per run):**
 
 | Script | Owns |
 |---|---|
-| `scripts/run-state.sh` | The run directory, the lease and its verdict, and the append-only partial. |
-| `scripts/state-digest.sh` | `state-digest/v1` and `input-digest/v1`: the comparability input and every lane's resume digest. |
-| `scripts/finding-identity.sh` | `anchor/v1` normalization, `finding_id/v1`, `group/v1`, and `guarded-append`: the guard, on the append path rather than beside it, so no record reaches the partial without passing it. |
-| `scripts/assemble.sh` | Partial-to-report assembly, and the `report.md` rendering of the assembled document. |
-
-They read and write nothing inside the target: the digest scripts hash files the run names and print
-a hex string, and the rest write only under the run directory.
+| `scripts/run-state.sh` | Run dir, lease & verdict, append-only partial |
+| `scripts/state-digest.sh` | `state-digest/v1` and `input-digest/v1` (comparability & resume digests) |
+| `scripts/finding-identity.sh` | `anchor/v1`, `finding_id/v1`, `group/v1`, and `guarded-append` (guard on append path) |
+| `scripts/assemble.sh` | Partial-to-`findings.json` assembly and `report.md` rendering |
 
 ## Scope boundary (route out)
 
-- **One instruction surface against the model-capability catalog** → `/harness-config:audit-instructions`
-  directly. This pass dispatches that skill by invoking it via the Skill tool; it does not
-  re-answer it.
-- **Config-file correctness** is a delegated lane, not a route-out: this pass invokes
-  `/harness-config:audit` and appends the findings rows it persists (Phase 3).
-- **Grant portability** is a delegated lane at its `frontmatter` scope only (Phase 3). Its
-  settings-file scope routes out to `/harness-config:audit-permission-grants` directly, because the
-  permission plane as it is in effect is `audit-permission-state`'s lane here.
-- **Automation landscape** → `/harness-config:audit-automation-gaps`. Not in this pass's surface set:
-  it proposes automation that does not exist, so it reports over no inventoried surface.
+- Single instruction surface against model catalog -> `/harness-config:audit-instructions` (delegated via Skill tool here).
+- Config-file correctness -> delegated lane (`/harness-config:audit`).
+- Grant portability -> delegated lane at `frontmatter` scope only; settings-file scope routes out to `/harness-config:audit-permission-grants` (permission plane in effect is `audit-permission-state`'s lane).
+- Automation landscape -> `/harness-config:audit-automation-gaps` (routed out: forward-looking, no inventoried surface/anchor).
 
 ## Arguments
 
-Parse `$ARGUMENTS`. The names and their one-line meanings:
-
 | Argument | Meaning |
 |---|---|
-| `target`, or a target form (`--repo`, `--repos-from`, `--owner`, `--fleet`, `--skip`) | The git repository to audit, by default the active project root. A target form, or a `target` naming another repository, runs one pass per repository per [reference/multi-repository.md](reference/multi-repository.md). |
-| `--fix` | The explicit mutation override. Absent, the pass writes nothing into the target. |
-| `--opinion` | Run the `OPINION`-tier checks the delegated catalogs declare default-off. |
-| `--postures` | Dispatch the opt-in posture lane. Off by default: it is the additive catalog and the largest fan-out in the pass. |
-| `--lanes <list>` | Run only the named lanes, comma-separated. Narrows dispatch, never the inventory; an unknown lane id is refused non-zero. |
-| `--resume` | Resume the most recent incomplete run for this target's state key. |
-| `--report-to <dir>` | Redirect **both** report artifacts into that directory, subject to the destination gate. A directory, never a file path. |
+| `target` or target form (`--repo`, `--repos-from`, `--owner`, `--fleet`, `--skip`) | Git repo to audit (default active root); multi-repo runs one pass per repo ([reference/multi-repository.md](reference/multi-repository.md)) |
+| `--fix` | Explicit mutation override; absent -> writes nothing into target |
+| `--opinion` | Run default-off `OPINION`-tier checks from delegated catalogs |
+| `--postures` | Dispatch opt-in additive posture lane (off by default; largest fan-out) |
+| `--lanes <list>` | Comma-separated lane ids; narrows dispatch, never inventory; unknown id refused non-zero |
+| `--resume` | Resume latest incomplete run for this target's state key |
+| `--report-to <dir>` | Redirect **both** `findings.json` and `report.md` to directory (never file path), subject to destination gate |
 
-Flag semantics, precedence between them, and what `--fix` and `--resume` change about the phases
-below are in [reference/arguments.md](reference/arguments.md). Read it when a run is invoked with
-more than one flag, or with any flag whose effect on a later phase you are about to assume.
+Multi-flag semantics and precedence: [reference/arguments.md](reference/arguments.md).
 
 ## Phase 0: Resolve, key, lock
 
-Resolve the target root, compute the state key, and take the lock posture for the mode. Read-only
-runs take no lock and run concurrently; an applying run takes an exclusive advisory lock and refuses
-rather than queues. All specified in
-[reference/run-state-and-resumability.md](reference/run-state-and-resumability.md). With `--resume`,
-read the lease, then read the partial's lane records and carry forward every lane whose input digest
-is unchanged.
-
-**Do not derive the run directory or hand-write the lease.** `scripts/run-state.sh` does both, which
-is what makes this phase a mechanism rather than a description of one:
+Resolve target git root (refuse non-git targets), compute state key, and set lock posture (read-only = no lock, concurrent; `--fix` = exclusive advisory lock, refuses rather than queues; [reference/run-state-and-resumability.md](reference/run-state-and-resumability.md)). Never hand-derive run dir or lease:
 
 ```bash
 S="${CLAUDE_PLUGIN_ROOT}/skills/audit-pass/scripts/run-state.sh"
@@ -126,333 +87,77 @@ bash "$S" paths --plugin-data "$D" --run-id "<run-id>"
 bash "$S" lease acquire --run-dir "<run-dir>" --run-id "<run-id>" --plugin-data "$D"
 ```
 
-`paths` derives `<plugin-data>/runs/<state-key>/<run-id>` through the plugin's own `lib/state-key.sh`,
-the library whose header records the keying scheme. Pass `--plugin-data` explicitly with the `${CLAUDE_PLUGIN_DATA}` value from this text; never rely on the shell to expand it (Pointer: fetch [manifest reference: where each variable resolves](https://code.claude.com/docs/en/plugins/manifest-reference#where-each-variable-resolves) live).
-`acquire` takes it too, and refuses a `--run-dir` that is not under
-`<plugin-data>/runs/`. It is the only command that *creates* a directory, so it is where the write
-tree is pinned; a wrong or invented run dir would otherwise be created and written into.
+Pass `--plugin-data` explicitly with `${CLAUDE_PLUGIN_DATA}` ([where each variable resolves](https://code.claude.com/docs/en/plugins/manifest-reference#where-each-variable-resolves)); `acquire` is the only command creating `<plugin-data>/runs/<state-key>/<run-id>`.
 
-**`--resume` never attaches to a run that is still going.** Concurrent read-only runs are safe
-because each owns its own partial artifact; resume is the one operation that reaches into *another*
-run's artifact, so the no-lock policy that makes concurrency safe is exactly what leaves resume
-unable to tell a live run from an interrupted one. Both would then append lane attempts and
-terminating records to one file, and highest-terminated-attempt assembly becomes race-dependent,
-the interruption-tolerance mechanism producing a report neither run performed.
-
-So every active run, read-only included, maintains a **lease**, and `--resume` reads it before it
-reads the partial. `run-state.sh lease classify --run-dir <run-dir>` prints the verdict:
-a **live** lease means the run is still going, and resume exits non-zero naming the run id rather
-than attaching; a **stale** lease means the run was interrupted and its artifact is resumable; a
-`released` tombstone is resumable immediately; `missing` means there is nothing to attach to. The
-lease is not a lock: it excludes nothing, blocks no concurrent read-only run, and grants no
-exclusivity; it answers the one question resume has to ask.
-
-Refresh it at every lane's persistence point (`lease heartbeat`) and write the tombstone on a clean
-exit (`lease release`). The full specification, covering path, contents, the two-sided liveness window, and an
-explicit statement of **which clauses the script enforces and which remain the run's own discipline**,
-is in [reference/run-state-and-resumability.md](reference/run-state-and-resumability.md) §3. Read
-that split before relying on any of it: a clause the script does not enforce is the run's own
-discipline, not a guarantee.
-
-**The scan baseline is captured after the inventory is frozen and before any lane reads.** The
-digest spans every inventoried scope, so it cannot be computed before Phase 1 has produced that
-inventory. Taking it at the top of Phase 0 would either omit the user and managed surfaces, which
-are exactly the mid-run external edits the gate exists to detect, or force an unspecified second
-inventory. So Phase 0 resolves, keys, and locks; Phase 1 freezes the inventory; the **scan baseline**,
-the target's HEAD commit and the run's state digest, is taken at that boundary, and the matching
-**audit endpoint** capture is taken when the last lane completes, before any Phase 5 mutation.
-
-Baseline to endpoint is therefore exactly the window in which lanes read, which is what the
-determinism gate is a claim about. A run that never measures it cannot claim it held. The digest
-pairs each path with a hash of its current content, because a *count* holds still while a dirty
-file's contents change underneath the run.
+- **Lease vs lock (`--resume`):** Concurrent read-only runs take no lock, so without a lease `--resume` could attach to an active run and race-corrupt its partial. Every run keeps a lease (`lease heartbeat` per lane persistence, `lease release` tombstone on clean exit; script-vs-discipline split in [reference/run-state-and-resumability.md](reference/run-state-and-resumability.md) §3). `run-state.sh lease classify --run-dir <run-dir>` returns `live` (refuse non-zero naming run id; never attach), `stale` (interrupted; resumable), `released` (resumable immediately), or `missing` (nothing to attach). On resume, carry forward every complete lane whose input digest is unchanged.
+- **Scan baseline boundary:** Capture the **scan baseline** (HEAD + `state-digest/v1` content hashes across all scopes) **after Phase 1 freezes the inventory and before any lane reads** (not at the top of Phase 0, which would miss user/managed surfaces or force a second inventory). Capture the matching **audit endpoint** when the last lane completes, before Phase 5.
 
 ## Phase 1: Three-scope inventory, before any check
 
-**Nothing is checked until all three scopes are inventoried.** A project-only inventory cannot see a
-project-versus-user conflict, so a fix from one would be applied against half the picture.
-Native-first: the filesystem walk produces a **candidate** set, never the answer.
+Inventory all three scopes (managed, user, project) before running any check so cross-scope conflicts are visible. Native-first: filesystem walks produce candidates only. Read [reference/liveness-sources.md](reference/liveness-sources.md) before recording liveness basis:
 
-**Liveness sources are the ones this run can actually reach, and a source it cannot reach is named
-rather than required.** Which sources this run can hold, which are out of reach and why, what each
-one establishes, and the three coverage losses named in `skipped` rather than absorbed, are in
-[reference/liveness-sources.md](reference/liveness-sources.md). Read it before recording any
-liveness basis.
-
-**A liveness claim carries its basis, and the report marks a single-sourced one.** A single-sourced
-inventory is usable; silently presenting it as a multi-source result is the under-coverage-reads-as-
-clean failure the rule exists to prevent. The liveness basis records which sources were live, so a
-run with an `InstructionsLoaded` producer and a run without are **not comparable** and cannot fail
-P1 against each other.
-
-Record, per scope, every surface found **and every surface skipped with its reason**. The inventory
-is a reported derived-tier artifact, so a surface that silently drops out of scope between two runs
-fails the determinism property rather than looking like an improvement.
-
-**Output styles are the case a walk alone cannot get right.** A style changes the instructions
-Claude receives, and the live style can differ from the one the user's settings name, so a walk
-plus settings can report a selection as live when it is not. Report the resolved live style and
-what resolved it.
-
-- **Pointer**: when resolving the live style and what it changes, fetch [output styles: how output styles work](https://code.claude.com/docs/en/output-styles#how-output-styles-work) and [create a custom output style](https://code.claude.com/docs/en/output-styles#create-a-custom-output-style) live.
-
-**Shadowed definitions fall out of this inventory, not out of a catalog.** Where skills, subagents
-or MCP servers share a name across scopes, the pass compares names across the precedence order
-read live, deterministic, model-free and derived tier, and reports at `info` in its own section
-naming the live definition and the shadowed one, never as a conflict finding or merged into one.
-When deciding which same-named definition is live, fetch [skills: resolve skills that share a name](https://code.claude.com/docs/en/skills#resolve-skills-that-share-a-name), [subagents: choose the subagent scope](https://code.claude.com/docs/en/sub-agents#choose-the-subagent-scope) and [MCP: scope hierarchy and precedence](https://code.claude.com/docs/en/mcp#scope-hierarchy-and-precedence) live.
+- **Liveness basis:** Name reachable sources and mark single-sourced inventories explicitly (prevents under-coverage reading as clean); runs with vs without an `InstructionsLoaded` producer are **not comparable** and cannot fail P1 against each other. Record every found and skipped surface with reason (derived-tier artifact).
+- **Output styles:** Resolve the live style and what resolved it (walk + settings alone can be wrong; pointers: [how output styles work](https://code.claude.com/docs/en/output-styles#how-output-styles-work), [create a custom output style](https://code.claude.com/docs/en/output-styles#create-a-custom-output-style)).
+- **Shadowed definitions:** Same-named skills, subagents, or MCP servers across scopes are computed deterministically from live precedence ([skills](https://code.claude.com/docs/en/skills#resolve-skills-that-share-a-name), [subagents](https://code.claude.com/docs/en/sub-agents#choose-the-subagent-scope), [MCP](https://code.claude.com/docs/en/mcp#scope-hierarchy-and-precedence)) and reported at `info` in their own section (live + shadowed), never as conflict findings.
 
 ## Phase 2: Derive the exclusion set
 
-**Derived at run time from the target's own state. Never transcribed, and no count of any class is
-ever carried in this skill.** A count written down is wrong on the next commit and wrong in every
-other repository. Four classes: registered byte-identical cluster copies, vendored upstream
-materializations, worktrees, and the pass's own artifacts. Each class's derivation, its fallback on a
-failed read, and the hard error when a suppression targets an excluded path are in
-[reference/exclusion-set.md](reference/exclusion-set.md).
+Derive at run time from target state (never transcribe or hardcode counts): **4 classes** = registered byte-identical cluster copies, vendored upstream materializations, worktrees, and the pass's own artifacts. Derivation, read-failure fallbacks, and hard error on suppressing an excluded path: [reference/exclusion-set.md](reference/exclusion-set.md).
 
 ## Phase 3: Lanes and dispatch
 
-**A lane is one delegated invocation at the finest filter that skill's own interface accepts**, the
-granularity the pass can actually dispatch, since it invokes skills and never reaches inside one. A
-finer lane is unbuildable, not merely inconvenient: per-lane persistence, input digests, and
-selective resume all key on something the pass can re-invoke on its own.
+**Lane granularity:** one delegated Skill-tool invocation at the finest filter that skill's interface accepts (surface-class filter -> 1 lane per class; action verb only -> 1 lane). **Criterion:** a skill earns a lane only if it emits findings over Phase 1's inventoried surfaces keyed to an anchorable site (`audit-automation-gaps` fails both).
 
-So the split falls out of the delegated interfaces rather than being asserted over them: a skill
-taking a **surface-class filter** yields one lane per filter value it is given, and a skill taking
-only an action verb yields **one lane** covering everything it audits. Where a skill runs its whole
-catalog per invocation, the lane carries that whole catalog; the pass never splits a catalog it
-cannot address. Extending a delegated interface to accept a finer filter is a change to that skill,
-and until it lands the lane stays at the coarser grain.
+**8 `--lanes` ids** ([reference/lane-catalog.md](reference/lane-catalog.md); load before dispatching or probing self-verification): `instructions:<class>`, `conflicts`, `permission-state`, `permission-grants`, `config`, `memory`, `retirements`, `postures`. Unknown id -> non-zero refusal. Dispatch presence-gated in inventory order, capping concurrency at **3–5 lanes** (bounds unbounded inner fan-out; incremental persistence turns overruns into clean resumes).
 
-**What earns a lane, stated as a criterion rather than a list.** A skill is dispatched when it
-produces findings **over surfaces the Phase 1 inventory already enumerates**, keyed to a site this
-pass can anchor. That is what makes its rows joinable with the inventory, suppressible under this
-pass's identity, and comparable across runs. `harness-config:audit-automation-gaps` fails the
-criterion in both halves and is routed out: it is forward-looking, proposing automation that does not
-exist, so it has no inventoried surface to report over and no site to anchor a finding at.
-
-**Lane ids are what `--lanes` names**, one per lane in
-[reference/lane-catalog.md](reference/lane-catalog.md), plus one per surface-class value for the
-instruction catalog: `instructions:<class>`, `conflicts`, `permission-state`, `permission-grants`,
-`config`, `memory`, `retirements`, and `postures`. A `--lanes` value naming an id outside that set is
-refused non-zero.
-
-Dispatch, in inventory order, with every skill invoked via the Skill tool, each invocation
-presence-gated with its fallback stated. Every lane, what each delegated skill owns, why each is
-exactly one lane (or one per surface-class value), what is deliberately left undispatched, and the
-substrate probe that decides whether a lane can spawn its own verifier, are in
-[reference/lane-catalog.md](reference/lane-catalog.md). Load it before dispatching a lane, before
-answering what a `--lanes` id covers, and before assuming a lane can verify itself.
-
-Persist each lane's findings to the partial artifact **as that lane completes**, never buffered to
-the end. A lane is complete when its terminating record is in the partial, and every record carries
-its attempt id so an abandoned re-attempt is discardable rather than merely older. The write is one
-call per record, and it goes through the guard rather than past it:
+Persist each lane's records immediately upon completion via `guarded-append` (never call `run-state.sh partial append` directly):
 
 ```bash
 FI="${CLAUDE_PLUGIN_ROOT}/skills/audit-pass/scripts/finding-identity.sh"
 bash "$FI" guarded-append --run-dir "<run-dir>" --record '<json-line>' --epoch "<held>"
 ```
 
-`guarded-append` runs `validate-record` and appends only if it passes, so **no record reaches the
-partial without clearing §1**; `run-state.sh partial append` is what it calls and is never the call a
-lane makes itself. **Exit 4 is the guard's refusal and nothing was written**: a null identity, three
-or more sites, two sites with no pairwise declaration, an anchor outside the grammar, or a
-`finding_id/v1` disagreeing with its constituents. Fix the lane, never the record. The lease is
-refreshed at the same boundary; a lease must exist, so a record resume could not attribute to a
-live-or-abandoned run is never written. **Pass the epoch you hold**: the filename is the writer's
-epoch, not whatever the lease now carries, which keeps a fenced writer's rows out of its adopter's
-file. The record is also validated as well-formed single-line JSON rather than sniffed by its first
-character, because a malformed row here is permanent and resume is its only reader.
+Validates single-line JSON and §1 identity (`anchor/v1`, `finding_id/v1`), refreshes lease, and writes to `findings.partial.<held_epoch>.jsonl` (preventing fenced-writer interleaving):
 
-**Exit 3 means FENCED: stop this run.** The record was written safely to your own epoch file, but the
-lease has moved on and another run has adopted the artifact, so continuing dispatches lanes whose
-output nothing will assemble. Stop and report the run as superseded. Never retry the append, and never
-read that exit as transient.
-
-**The lane count is bounded by the delegated interfaces, not chosen here**, at one per scope value the
-instruction catalog accepts plus one each for the permission plane, grants, config, the memory layer,
-the retirements sweep, and the opt-in posture lane, so it is a handful, and a per-run
-dispatch ceiling would never bind. What is *not* bounded here is the fan-out inside a lane: the
-delegated catalogs spawn their own subagents, and this pass cannot reach inside one to cap it. So cap
-concurrency at 3–5 lanes and let incremental persistence carry the rest. It is what degrades a blown
-session ceiling into a resumed run.
-
-**Search scope.** Search plugin sources with the Grep or Glob tool rooted at the installed version
-directory of the plugin in question (its `installPath` in `plugins/installed_plugins.json` under the
-config directory), never the whole plugin cache; search transcripts with the delegated skill's own
-scripts or Grep rooted at one session directory; bound any shell walk with `timeout` below the Bash
-tool's own. Put this rule in every lane and subagent brief: a recursive search of
-`~/.claude/plugins/cache` walks every marketplace and cached version.
-
-The guarded-append call above bounds nothing inside a lane; what it buys is that an intra-lane
-overrun costs the lanes still running rather than the whole pass.
+- **Exit 4 (guard refusal, nothing written):** null identity, >=3 sites, 2 sites without pairwise declaration, bad anchor, or `finding_id/v1` mismatch; fix the lane, never bypass.
+- **Exit 3 (`FENCED`):** record landed safely in your epoch file, but another run adopted the lease; **stop immediately**, report superseded, never retry or treat as transient.
+- **Search scope (put in every lane/subagent brief):** root Grep/Glob at one plugin's `installPath` (from `plugins/installed_plugins.json`), never `~/.claude/plugins/cache`; root transcript searches at one session dir; bound shell walks with `timeout` below Bash's own.
 
 ## Phase 4: The `/doctor` handoff
 
-This pass builds no replacement for `/doctor` and hands the instruction-file audit to `/doctor
-prompt-audit` rather than running it; for what each owns, fetch [memory: audit your instruction files](https://code.claude.com/docs/en/memory#audit-your-instruction-files)
-live. **Both are
-operator-run, so neither is dispatched.** Their records (version floors, write posture),
-what the presence check verifies versus probes, and the absence classification are in
-[reference/doctor-handoff.md](reference/doctor-handoff.md).
-When `/doctor` is absent, name it as the missing capability and state what goes unchecked.
+Hands instruction-file audit to operator-run `/doctor prompt-audit` ([audit your instruction files](https://code.claude.com/docs/en/memory#audit-your-instruction-files), [reference/doctor-handoff.md](reference/doctor-handoff.md)); never dispatches `/doctor`. If absent, name it and what goes unchecked.
 
-**Phase 4 records the handoff; it does not stop the pass.** Halting here would mean a `--fix` run
-never reaches Phase 5 and no run reaches the Phase 6 report, so an optional collaborator would
-cancel the coordinated pass that is this skill's purpose. `reference/doctor-handoff.md` says to
-finish the pass's own phases first.
-
-So Phase 4 opens the `delegated` lane, records the instruction in the report, and continues. Phases 5
-and 6 run normally, and the assembled report carries the handoff as an outstanding item with its lane
-marked `open`, routed and not yet returned. The operator runs `/doctor` when they choose; a later
-`--resume` closes that lane by re-prompt rather than re-scan, because nothing about it needs the
-sweep to run again.
-
-**`open` is an assembly terminator, not a completion.** The two are distinct and conflating them
-would have made the promised resume impossible: §7 needs a terminating record to assemble a report at
-all, while §5 skips any lane whose state is complete and whose digest is unchanged, so a lane that
-was both terminated *and* complete would be carried forward untouched on every resume, and the
-outstanding handoff would never close. So the record terminates the attempt for assembly and marks
-the lane's state **incomplete**. `--resume` therefore re-runs it, which for a delegated lane means
-re-prompting rather than re-scanning. `handed-back` and `declined` are completions; only `open` is
-not.
-
-**That instruction to the operator is only true if the terminating record is actually written.**
-`--resume` reads the partial, not the report, so a report telling the operator to come back with
-`--resume` against a partial nothing wrote is a false instruction in the one artifact they act on. So
-the `open` terminator is written at the moment Phase 4 records the handoff, never deferred to Phase 6
-assembly, which is exactly where a run that does not reach Phase 6 loses it. It goes through
-`guarded-append` like every other record: the guard short-circuits on anything that is not a
-`finding`, so guarding a terminator costs nothing, and **one write command for the whole skill** is
-what keeps Phase 3's rule from reading as advice a coordinator may opt out of.
+**Records handoff without halting the pass:** Phase 4 opens the `delegated` lane, writes an `open` terminating record **immediately via `guarded-append`** (never deferred to Phase 6, so an interrupted run still leaves a valid partial for `--resume`), and continues to Phases 5–6. **`open` is an assembly terminator, not a completion:** §7 requires a terminating record to assemble `report.md`, while §5 skips complete lanes on `--resume`, so marking `open` incomplete lets `--resume` re-prompt to close it without re-scanning. `handed-back` and `declined` are completions; `open` is not.
 
 ## Phase 5: Apply, only under `--fix`
 
-Only under `--fix`: read [reference/apply.md](reference/apply.md).
+Only under `--fix`, read [reference/apply.md](reference/apply.md). Every run resolves verification once via `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin harness-config --skill audit-pass` and copies its line into the report header ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)). Under `light`/`off`, skip both Phase 5 apply-verify and Phase 6 main-session verification (never verify inline): record `skipped` with reason `verification: skipped (<level>)`, mark findings/fixes `(unverified)`, and read [reference/no-dispatch.md](reference/no-dispatch.md) (also read when Agent tool/depth blocks dispatch). Delegated lanes use their own skill's level.
 
-Every run resolves the `verification` level once with `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin harness-config --skill audit-pass` and copies its line into the report header ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)). Under `light`, and `off`, which acts as `light` here, neither this apply-verify dispatch nor Phase 6's main-session verification runs and nothing is verified inline in their place: record `skipped` for the reason `verification: skipped (<level>)` and mark findings and fixes `(unverified)`, as "When dispatch is unavailable" below says. A delegated lane applies its own skill's level.
+## Phase 6: Assemble, verify, report
 
-### When dispatch is unavailable
-
-When the Agent tool is blocked, unavailable, or the depth budget forbids a spawn a step needs, or the verification level is `light` or `off`, read [reference/no-dispatch.md](reference/no-dispatch.md).
-
-## Phase 6: Assemble, verify the assembled set, report
-
-**Assemble first.** An append-only `findings.partial.<owner_epoch>.jsonl` during the run becomes
-`findings.json` here, epoch-scoped so a fenced writer cannot interleave into its adopter's file, with
-assembly reading only the highest epoch present and, per lane, the highest-ordinal attempt carrying a
-terminating record. `scripts/assemble.sh` performs it. Both schemas, the identity-versus-presentation
-field split, and the sections are in
-[reference/report-location-and-schema.md](reference/report-location-and-schema.md); the tier
-memberships are in [reference/determinism-tiers.md](reference/determinism-tiers.md). Tiers stay in
-separate sections because their guarantees differ.
-
-### Main-session verification, after assembly
-
-**A verification pass runs here, in the main session, on the assembled set, and its justification is
-scope rather than inability.** A lane can only ever verify its own findings; several relations exist
-only once every lane's output is in one document, and nothing inside a lane can see them:
-
-- a finding two catalogs both raised at one site, which is the overlap note's whole subject;
-- a finding contradicting a suppression the record carries for a different lane;
-- a lane reporting clean over a surface another lane reported unreadable;
-- a split group whose sites landed in two lanes, where the `group` value is the only thing tying
-  them together.
-
-So this pass runs even where every lane already verified itself, unless a `light` or `off` verification level skips it (Phase 5). It records `verified`, `inline`, or
-`skipped` **per lane** in the `verification` section, which is what keeps a lane that could not
-verify itself distinguishable from one that did.
-
-**Tell the verifier to flag only gaps affecting correctness or a stated requirement.** A reviewer
-asked for gaps will find some, and a verification pass that returns stylistic observations on every
-run adds noise the operator has to re-triage each time while burying the class of gap it exists to
-catch. The instruction is part of the dispatch, not an afterthought in the report.
-
-### Report
-
-**Two artifacts, `findings.json` and `report.md`**, written side by side in the run directory and
-redirected together by `--report-to <dir>`. The run prints `report.md`'s headline inline and offers
-the file; it does not print the report, which is the cost the second artifact exists to avoid.
-Before the headline, the inline message names what waits on the operator: the pass's human gate,
-the `/doctor` handoff when Phase 4 produced one, and any lane that stopped fenced or unverified.
-
-Every run also emits, in **one line**, how many `OPINION`-tier checks were
-available, how many were not run, and the argument that enables them (`--opinion`). Without it the
-tier ships unreachable.
-
-**Overlap notes are emitted here and never merge the findings they name.** Where two catalogs
-independently flag the same site, the note names **both** `finding_id`s and leaves both findings
-standing. Merging them would cross a plugin boundary the identity tuple keeps explicit: `check` is
-plugin-qualified, the two lanes persist independently, and an operator suppressing a merged finding
-would be suppressing a catalog they never saw judged. The note sits in its own **note tier**,
-excluded from the derived identity set and from P1-P3, because its inputs are judged findings held
-only to P4's tolerance and a legitimate judged wobble must not fail a determinism property for
-behavior P4 already licenses.
+- **Assemble:** `scripts/assemble.sh` reads the highest epoch's `findings.partial.<owner_epoch>.jsonl` and each lane's highest-ordinal terminated attempt to produce `findings.json` and `report.md` ([reference/report-location-and-schema.md](reference/report-location-and-schema.md), [reference/determinism-tiers.md](reference/determinism-tiers.md); tiers stay in separate sections).
+- **Main-session verification (post-assembly):** Runs even when lanes self-verified (unless `light`/`off`) because only the assembled view sees 4 cross-lane relations: (1) two catalogs flagging one site (overlap notes), (2) a finding contradicting another lane's suppression, (3) one lane clean on a surface another called unreadable, (4) a split `group` across lanes. Records `verified`/`inline`/`skipped` per lane. Instruct verifier to flag **only correctness/requirement gaps** (never style noise).
+- **Report output:** Write `findings.json` and `report.md` side by side (redirected together by `--report-to <dir>`). In chat, list waiting items first (human gate, `/doctor` handoff, fenced/unverified lanes), print headline + file pointer (never dump full report), and emit 1-line `OPINION` discovery note (available, not run, `--opinion`).
+- **Overlap notes:** Name both `finding_id`s and **never merge** findings (preserves plugin-qualified `check` identity and independent suppression). Live in their own **note tier**, excluded from derived identity and P1–P3 so legitimate P4 judged wobble never fails determinism.
 
 ## The suppression record
 
-A deliberately-kept finding is recorded in the `suppressions` mapping of
-`docs/conventions/harness-config.yaml` in the target repository (the convention home it binds, when
-it binds another), layered per the config-cascade convention. **It is the only suppression mechanism, and there is no inline
-marker**, at any target: a marker would have to carry the same constituents, could not express a
-two-site finding at all, and would write into a tree the pass must leave clean. An entry stores the
-finding's **constituents**, meaning `check`, `claim`, and every `(surface, anchor)` site, under the
-`finding_id` derived from them, never a bare id: an id is a one-way hash, so a record built on one
-cannot compute a tiered match. Keys, layer merge, precedence inversion, and the four entry
-dispositions are in [reference/suppression.md](reference/suppression.md); the cross-consumer key
-contract is this marketplace's separately published **finding-suppression** convention.
+Only mechanism: `suppressions` mapping in `docs/conventions/harness-config.yaml` (or bound convention home; **no inline markers**: cannot encode two-site findings and would dirty clean trees). Stores constituents (`check`, `claim`, `(surface, anchor)` sites) under derived `finding_id` so tiered matching works ([reference/suppression.md](reference/suppression.md)).
 
-**Only the team layer enacts a suppression.** A personal entry for an id the team layer does not carry is reported as
-`personal-only, not applied` rather than applied, since absence from the team layer is the team's *unsuppressed* state,
-so honoring a personal-only entry would hide a finding the team never accepted. A suppression is a decision about the
-repository, so it belongs in the layer the repository tracks; a personal layer drafts one for promotion.
-
-Two report obligations. Every entry names its reason, its date, and **which cascade layer supplied
-it**. And **only an exact match is silent**: a one-sided anchor change carries forward as
-`needs-reconfirmation`, a deeper change closes the old entry and opens the new finding, and a
-vanished finding must be accounted for as a fix, a successor, a **retirement with its check** when
-the check that raised it is absent or renamed in this run's detection configuration, or an
-**unexplained disappearance that fails the self-check**, the only detector the convergence property
-has. Retirement is a reported disposition, not an exemption: it names the retiring check and the
-version transition, because letting findings vanish silently on a catalog edit is the exact shape
-this accounting exists to detect.
+- **Team layer only:** A personal-only entry is reported `personal-only, not applied` (never hides findings the team did not accept).
+- **Reporting & dispositions:** Name reason, date, and cascade layer. **Only exact match is silent:** one-sided anchor shift -> `needs-reconfirmation`; deeper change -> close old + open new; vanished finding -> account as fix, successor, **retirement with its check** (reported disposition naming check/version), or **unexplained disappearance failing the self-check**.
 
 ## Self-check
 
 <!-- fresh-eyes-exempt: deterministic-gate -- the tolerance comparison is set arithmetic over two runs' identity sets; its pass/fail IS the verdict and no judgment enters it -->
-**Establish the precondition first.** If HEAD or the state digest moved between the **scan-baseline**
-and **audit-endpoint** captures, or if two lanes recorded different content for a path they share, the
-tree did not hold still and the gate reports **`indeterminate`**, never `passed`. A shared checkout
-is the normal case, and an unfalsifiable pass manufactures confidence out of a basis nobody measured.
-
-**The audit endpoint is taken before Phase 5, not after it.** Under `--fix`, Phase 5 edits project
-files *by design*, so an endpoint captured after it necessarily differs from Phase 0, which would
-mark **every successful mutating run** `indeterminate` and skip P1–P3, the gate firing hardest on
-runs that did exactly what was asked. What the precondition is about is whether the tree held still
-*while the lanes were reading it*, and that window closes when the last lane completes. So the
-capture bounds the read window, Phase 0 to end-of-lanes; Phase 5's writes fall outside the measured
-interval rather than needing to be subtracted from it, which also avoids having to tell an accepted
-mutation apart from a coincidental identical one.
-
-A **third** capture is taken after Phase 5 and compared against the audit endpoint, for a different
-purpose: it confirms the applied set matches the accepted set, so a `--fix` run that changed something
-nobody approved is visible. That is a mutation-integrity check, reported separately from the determinism one.
-
-When it held, any derived-tier inequality is a defect, and judged-tier growth beyond the tolerance in
-[reference/determinism-tiers.md](reference/determinism-tiers.md) **fails the self-check as an instability
-finding against this skill**, naming the checks that moved, never absorbed by recalibration.
+- **Precondition:** If HEAD or `state-digest/v1` moved between **scan-baseline** and **audit-endpoint**, or two lanes saw different content for a shared path, report **`indeterminate`** (never `passed`).
+- **Audit endpoint is captured BEFORE Phase 5:** Under `--fix`, Phase 5 intentionally edits project files; capturing after Phase 5 would falsely mark every mutating run `indeterminate` and blind P1–P3. Bounding the read window (Phase 1 freeze -> end of lanes) tests tree stability during reads cleanly.
+- **Third capture (post-Phase 5):** Compared against audit endpoint as a separate **mutation-integrity check** confirming applied edits equal accepted edits.
+- When precondition holds: any derived-tier inequality is a defect; judged-tier growth beyond [reference/determinism-tiers.md](reference/determinism-tiers.md) tolerance fails the self-check as an instability finding against this skill (never absorbed by recalibration).
 
 ## Spoke paths
 
-The `reference/` files write this skill's directory as `<skill-dir>`, which is `${CLAUDE_SKILL_DIR}`, and
-the plugin's root directory as `<plugin-root>`, which is `${CLAUDE_PLUGIN_ROOT}`. Put those paths in place
-of the placeholders before running a command or writing one into a brief, so no command depends on a `${…}`
-token in a file this skill reads at run time.
-
-- **Pointer**: when deciding where a `${…}` token resolves, fetch
-  <https://code.claude.com/docs/en/plugins/manifest-reference#where-each-variable-resolves> live.
+`reference/` files use `<skill-dir>` (`${CLAUDE_SKILL_DIR}`) and `<plugin-root>` (`${CLAUDE_PLUGIN_ROOT}`); substitute real paths before commands/briefs ([where each variable resolves](https://code.claude.com/docs/en/plugins/manifest-reference#where-each-variable-resolves)).
 
 ## Related
 
@@ -462,28 +167,11 @@ token in a file this skill reads at run time.
 
 ## Gotchas
 
-- **A suppression naming a registered cluster copy is a hard error, not a warning.** The copy is
-  excluded from the scan set, so an entry against it is stale by construction and the finding it
-  claims to hold belongs to the canonical source. Refuse; name that source.
-- **A whole-surface (`s:`) suppression survives every edit to the file and dies on a rename.** Not a
-  bug: a finding about a file *as a whole* must not be retired by editing a line inside it.
-- **A judged finding does not contribute to the determinism gate, which is the norm rather than a weakness.** Most
-  delegated checks pass through model refinement first; the gate belongs to the derived tier, which
-  also holds the rows a delegate's script or engine emits with no model in the path.
-- **Never propose an `@path` import as a context saving.** A split remediation must name a load-deferring
-  destination and price what it costs. Pointer: when judging whether a split saves context, fetch
-  [memory: import additional files](https://code.claude.com/docs/en/memory#import-additional-files)
-  and [memory: my CLAUDE.md is too large](https://code.claude.com/docs/en/memory#my-claude-md-is-too-large) live.
+- **Suppression on registered cluster copy -> hard error** (excluded from scan set; cite canonical source).
+- **Whole-surface (`s:`) suppression** survives line edits, dies on rename.
+- **Judged findings sit outside the determinism gate** (derived tier only).
+- **Never propose `@path` import as context saving** ([import additional files](https://code.claude.com/docs/en/memory#import-additional-files), [CLAUDE.md too large](https://code.claude.com/docs/en/memory#my-claude-md-is-too-large)).
 
 ## What this skill does NOT do
 
-- Never defines a check. Adding criteria here rather than to the owning plugin's catalog is the
-  defect this skill's whole shape exists to avoid.
-- Never reads another plugin's files. Invocation-only cooperation, with one declared exception:
-  `retirements.yaml` is a published data file, read by the sweep lane via this plugin's own helper.
-- Never edits managed policy or a user-scope file, in any mode.
-- Never scans what it wrote. Where either resolved report path, `findings.json` or `report.md`, is
-  contained in the target, by `--report-to` or by `${CLAUDE_PLUGIN_DATA}` resolving under `~` for a
-  target at or above it, **both** paths are excluded before the write and the containment is
-  disclosed. Never silently, and never one of the two.
-- Never audits a target that is not a git repository. It refuses, and says what the refusal costs.
+- Never defines criteria or reads another plugin's files (except published `retirements.yaml` via own helper); never edits managed/user scopes; never scans its own reports (if `findings.json` or `report.md` lands inside target via `--report-to` or `${CLAUDE_PLUGIN_DATA}`, exclude **both** before write and disclose containment); refuses non-git targets stating what refusal costs.
