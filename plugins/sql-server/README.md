@@ -619,7 +619,10 @@ after `connection.idleTimeoutMs` idle (default `IDLE_TIMEOUT_MS`), and one older
 returned; no timer ever opens one. A connection returns to its pool only after a clean call. The
 config's top-level `limits` adds two optional caps across environments, off when unset:
 `limits.maxPools`, the most pools holding connections at once, and `limits.maxInFlightPerHost`,
-the most calls in flight to one server and port. A read whose connect fails with a transient
+the most calls in flight to one server and port. An environment's own `limits.maxInFlight`
+replaces `limits.maxInFlightPerHost` for that environment's calls, higher or lower, so a
+constrained server (one reached through a tunnel, say) keeps a lower cap than the rest; a call
+past it waits like any queued call while other environments still run. A read whose connect fails with a transient
 error retries once on a new connection after `retry.baseDelayMs` (with up to 20% added), inside
 its budget; a write never retries. After `breaker.failureThreshold` connect failures in a row an
 environment's breaker fails its calls at once with `unreachable` for `breaker.breakMs`, then lets
@@ -703,7 +706,8 @@ What the list lets through, because it is a heuristic:
   `POOL_MAX`), so a session's connection count is at most the sum over the environments it
   reaches, and an environment it never calls opens none. Idle connections close after
   `connection.idleTimeoutMs` and old ones after `connection.maxLifetimeMs`. The optional
-  top-level `limits.maxPools` and `limits.maxInFlightPerHost` cap the total across environments.
+  top-level `limits.maxPools` and `limits.maxInFlightPerHost` cap the total across environments,
+  and an environment's `limits.maxInFlight` caps its own calls in place of the per-host cap.
   The measurement's topology tables record, per process count and per environment count in one
   process, which sessions waited on which.
 - **Locking reads on SQL Server.** `READ_COMMITTED_SNAPSHOT` is off by default on SQL Server, so a
@@ -756,7 +760,7 @@ reference, an environment variable or a helper command (see [Secret references](
 `limits` takes `requestTimeoutMs`, `lockTimeoutMs` (when set, below `requestTimeoutMs`; unset, it
 is 5000 or half of `requestTimeoutMs`, whichever is smaller), `rowCap`,
 `wallClockMs` (at least `requestTimeoutMs`), `deadlockPriority`, `maxDop`, `maxGrantPercent`,
-`maxQueue` and `maxResultChars`. `defaults` takes the same limits, at its top level or under
+`maxQueue`, `maxInFlight` and `maxResultChars`. `defaults` takes the same limits, at its top level or under
 `limits`, plus `readMode`, `read`, `connection`, `retry` and `breaker`; an environment's own value
 wins. `defaults` also takes the write and script settings an environment would otherwise repeat:
 `write.maxRows`, `write.confirmAbove`, `acceptedClients` and `audit.keepText` reach each
@@ -801,6 +805,7 @@ The rest of an environment's keys are optional:
 | `limits.deadlockPriority` | `LOW` (the default), `NORMAL`, `HIGH` or -10 to 10, set on each call. |
 | `limits.maxDop`, `limits.maxGrantPercent` | Appended to each `query` as `OPTION (MAXDOP n, MAX_GRANT_PERCENT = p)`; unset by default. `maxDop` is 1 or more, `maxGrantPercent` above 0 and at most 100. A shared or production server should set both. |
 | `limits.maxQueue` | The most calls that may wait for one pool's connection; unset, waits are bounded only by the budget. |
+| `limits.maxInFlight` | The most calls in flight at once to this environment, across its principals; when set it replaces the top-level `limits.maxInFlightPerHost` for this environment's calls. A call past it waits, then fails `busy` when its budget ends. Unset by default. |
 | `limits.maxResultChars` | The size bound of a `query` result's JSON text (default `MAX_RESULT_CHARS`). |
 | `retry` | `{ "maxRetries": 0 or 1, "baseDelayMs", "maxDelayMs" }`: the read connect retry. |
 | `breaker` | `{ "enabled", "failureThreshold", "breakMs", "maxBreakMs" }`: the environment's breaker; `enabled: false` turns it off. |
@@ -814,7 +819,7 @@ The rest of an environment's keys are optional:
 | `allowedProjectRoots` | This environment's project fence; it replaces the top-level list for this environment (see [Project fence](#project-fence)). |
 
 The config's top level may hold `limits` with `maxPools` and `maxInFlightPerHost`, the caps across
-environments described under [The executor](#the-executor); `audit` with `dir`, the absolute path of
+environments (an environment's `limits.maxInFlight` replaces the latter for its calls) described under [The executor](#the-executor); `audit` with `dir`, the absolute path of
 an existing directory outside the project where writes are recorded, required for a write to an
 environment without `local: true`; `stats` with `dir`, where one line per tool call goes (see
 [Writes](#writes)); and `allowedProjectRoots`, the project fence below.

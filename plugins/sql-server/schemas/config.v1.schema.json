@@ -48,6 +48,7 @@
         "maxDop": { "$ref": "#/$defs/limits/properties/maxDop" },
         "maxGrantPercent": { "$ref": "#/$defs/limits/properties/maxGrantPercent" },
         "maxQueue": { "$ref": "#/$defs/limits/properties/maxQueue" },
+        "maxInFlight": { "$ref": "#/$defs/limits/properties/maxInFlight" },
         "maxResultChars": { "$ref": "#/$defs/limits/properties/maxResultChars" },
         "limits": { "$ref": "#/$defs/limits" },
         "readMode": { "$ref": "#/$defs/readMode" },
@@ -68,7 +69,7 @@
           "minimum": 1
         },
         "maxInFlightPerHost": {
-          "description": "The most calls in flight at once to one server and port, across environments.",
+          "description": "The most calls in flight at once to one server and port, across environments. An environment's own limits.maxInFlight replaces it for that environment's calls.",
           "type": "integer",
           "minimum": 1
         }
@@ -154,6 +155,11 @@
           "description": "The most calls that may wait for one pool's connection; a call beyond it is refused at once with busy. Left out, waits are bounded only by the time budget.",
           "type": "integer",
           "minimum": 0
+        },
+        "maxInFlight": {
+          "description": "The most calls in flight at once to this environment, across its principals. When set it replaces the top-level limits.maxInFlightPerHost for this environment's calls, higher or lower, though they still count toward the host's total; a call past it waits, then fails busy when its budget ends.",
+          "type": "integer",
+          "minimum": 1
         },
         "maxResultChars": {
           "description": "The most characters of JSON text one query result may hold; a longer result stops at the row that crosses it, with truncatedBy chars.",

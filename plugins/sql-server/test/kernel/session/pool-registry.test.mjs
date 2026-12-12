@@ -200,6 +200,41 @@ describe('connection caps', () => {
     assert.equal(first.error?.code, 'timeout');
     assert.equal(second.error?.code, 'busy');
   });
+
+  it("S92 an environment's limits.maxInFlight overrides limits.maxInFlightPerHost for its calls, above or below it", async () => {
+    const hang = { answer: (sql, { batch }) => (batch ? undefined : 'hang') };
+    const budget = { requestTimeoutMs: 1_000, wallClockMs: 1_000, lockTimeoutMs: 100 };
+    const raised = harness({ limits: { maxInFlightPerHost: 1 }, driver: hang });
+    const roomy = bind('alpha', { server: 'shared-db.example.test', limits: { ...budget, maxInFlight: 2 } });
+    for (const n of [1, 2]) track(raised.session(roomy).run('app', [{ sql: `SELECT ${n} AS n` }]));
+    await flush();
+    assert.equal(raised.driver.attempts(), 2, 'the environment cap of 2 replaced the process-wide 1');
+
+    const lowered = harness({ limits: { maxInFlightPerHost: 8 }, driver: hang });
+    const tight = bind('alpha', { server: 'shared-db.example.test', limits: { ...budget, maxInFlight: 1 } });
+    for (const n of [1, 2]) track(lowered.session(tight).run('app', [{ sql: `SELECT ${n} AS n` }]));
+    await flush();
+    assert.equal(lowered.driver.attempts(), 1, 'the environment cap of 1 held the second call under the process-wide 8');
+  });
+
+  it("S92 a call past its environment's limits.maxInFlight waits and fails busy while another environment on the host still runs", async () => {
+    const h = harness({ driver: { answer: (sql, { batch }) => (batch || !sql.includes('hang') ? undefined : 'hang') } });
+    const budget = { requestTimeoutMs: 1_000, wallClockMs: 1_000, lockTimeoutMs: 100 };
+    const alpha = bind('alpha', { server: 'shared-db.example.test', limits: { ...budget, maxInFlight: 1 } });
+    const beta = bind('beta', { server: 'shared-db.example.test', limits: budget });
+    const first = track(h.session(alpha).run('app', [{ sql: "SELECT 'hang' AS n" }]));
+    const second = track(h.session(alpha).run('app', [{ sql: 'SELECT 1 AS n' }]));
+    await flush();
+    const betaCalls = [1, 2].map((n) => track(h.session(beta).run('app', [{ sql: `SELECT ${n} AS n` }])));
+    await flush();
+    assert.ok(betaCalls.every((call) => call.settled && call.value !== undefined), 'beta ran while alpha sat at its cap');
+    assert.equal(second.settled, false, "alpha's second call waits for alpha's own cap");
+    h.clock.advance(1_000);
+    await flush();
+    assert.equal(first.error?.code, 'timeout');
+    assert.equal(second.error?.code, 'busy');
+    assert.equal(h.registry.stats().inFlightByEnvironment.alpha ?? 0, 0);
+  });
 });
 
 describe('fan-out across databases', () => {

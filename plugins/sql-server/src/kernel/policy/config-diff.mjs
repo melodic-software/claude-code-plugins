@@ -251,7 +251,7 @@ const inherited = (direction) => (_before, _after, context) => {
   return directions.find(([side]) => side === WIDENING) ?? directions[0];
 };
 
-const OTHER_LIMIT_KEYS = ['deadlockPriority', 'maxDop', 'maxGrantPercent', 'maxQueue', 'maxResultChars'];
+const OTHER_LIMIT_KEYS = ['deadlockPriority', 'maxDop', 'maxGrantPercent', 'maxQueue', 'maxInFlight', 'maxResultChars'];
 const CONNECTION_KEYS = ['encrypt', 'hostNameInCertificate', 'caFile', 'connectTimeoutMs', 'appName', 'poolMax', 'idleTimeoutMs', 'maxLifetimeMs'];
 const SECRET_REF_KEYS = ['env', 'command', 'timeoutMs', 'maxStdoutBytes', 'allowedEnv', 'cacheLastKnownGood', 'maxAgeMs'];
 
