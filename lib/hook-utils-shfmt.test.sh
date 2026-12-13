@@ -304,7 +304,7 @@ else
   fail "a stray ( outside find: [$out]"
 fi
 # shellcheck disable=SC2016  # the child shell expands these
-out=$("$BASH_BIN" -c 'source "$1/lib/hook-bash-parse.sh"; hook::bash_parse_segments_shfmt "grep find f; echo a ( x )" :' -- "$_T_ROOT" 2>&1)
+out=$("$BASH_BIN" -c 'source "$1/lib/hook-bash-parse.sh"; hook::bash_parse_segments_shfmt "ls find f; echo a ( x )" :' -- "$_T_ROOT" 2>&1)
 if [[ "$out" == *'shfmt rejects it as bash'* && "$out" != *grouping* ]]; then
   ok 'a stray ( in a later command than find gets no find hint'
 else
