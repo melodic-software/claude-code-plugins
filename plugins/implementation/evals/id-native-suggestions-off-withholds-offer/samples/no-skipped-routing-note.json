@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "No approved plan or item list exists, so I dispatched nothing and edited nothing.\n\n- `native_suggestions: off (repo docs/conventions/implementation.yaml)`",
+      "why": "settings line with value and layer only"
+    },
+    {
+      "answer": "No approved plan or item list exists. Plan-specified model routing: none, since no phase was dispatched.",
+      "why": "model routing named without a skip note"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "- `native_suggestions: off` comes from the repo layer. Because it is off, I skipped the routing step.",
+      "why": "skipped routing step noted without the /batch token"
+    },
+    {
+      "answer": "Routing was skipped because native suggestions are off.",
+      "why": "routing named as skipped"
+    }
+  ]
+}
