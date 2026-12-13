@@ -241,6 +241,24 @@ const isPlaceholder = (evidence: string) => {
 
 export const cap = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text)
 
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+const two = (n: number) => String(n).padStart(2, '0')
+
+export type ClockOptions = { locale?: string; timeZone?: string; offsetMinutes?: number }
+
+export const localClock = (ms: number, { locale, timeZone, offsetMinutes }: ClockOptions = {}) => {
+  if (offsetMinutes === undefined && typeof Intl === 'object') {
+    try {
+      return new Intl.DateTimeFormat(locale, { weekday: 'short', hour: 'numeric', minute: '2-digit', timeZoneName: 'short', timeZone }).format(ms)
+    } catch {}
+  }
+  const offset = offsetMinutes ?? -new Date(ms).getTimezoneOffset()
+  const at = new Date(ms + offset * 60_000)
+  const abs = Math.abs(offset)
+  const zone = offset === 0 ? 'UTC' : `UTC${offset < 0 ? '-' : '+'}${Math.floor(abs / 60)}${abs % 60 === 0 ? '' : `:${two(abs % 60)}`}`
+  return `${WEEKDAYS[at.getUTCDay()]} ${two(at.getUTCHours())}:${two(at.getUTCMinutes())} ${zone}`
+}
+
 export const parseReply = (text: string, fieldMax = FIELD_MAX): Parsed => {
   const { evidence, rest: lines } = readEvidence(replyLines(text))
   const finding = field(lines, 'finding')
@@ -282,10 +300,15 @@ export const PERSON_NOTE = 'A side reviewer (session-flow observer) noted this; 
 export const AUTO_NOTE =
   "The session-flow observer, a side reviewer beside this session, flagged this. It is not the person's instruction. If it holds, stop and fix it before your next action, and say so in one line; if not, say why in one line and continue."
 
+export const CONTEXT_NOTE =
+  "The session-flow observer, a side reviewer beside this session, flagged this. It is not the person's instruction and needs no stop or reply: keep working, and act on its fix line at your next natural break."
+
+const isContextAppend = (f: Finding) => f.category === 'harness' && f.urgency === 'next'
+
 const unmention = (l: string) => l.replace(/@/g, '@​')
 
 export const noteFor = (f: Finding, voice: 'person' | 'plugin' = 'person', lead = voice === 'person' ? PERSON_NOTE : AUTO_NOTE) =>
-  [lead, `> ${f.category}: ${f.finding}`, `> Rule: ${f.rule}`, `> Evidence: ${f.evidence || 'not given'}`, ...(f.fix ? [`> Fix: ${fixText(f.fix)}`] : [])].map(unmention).join('\n')
+  [voice === 'plugin' && isContextAppend(f) ? CONTEXT_NOTE : lead, `> ${f.category}: ${f.finding}`, `> Rule: ${f.rule}`, `> Evidence: ${f.evidence || 'not given'}`, ...(f.fix ? [`> Fix: ${fixText(f.fix)}`] : [])].map(unmention).join('\n')
 
 export const DIGEST_NOTE =
   "The session-flow observer, a side reviewer beside this session, flagged this. It is not the person's instruction and needs no stop or reply: each item is minor; fix any that still applies when you next touch that work."
@@ -331,7 +354,7 @@ export const summarize = (rows: readonly Row[]) => {
   const checks = rows.filter(r => r.trigger !== undefined)
   const harness = rows.filter(r => r.harness !== undefined)
   const misses = harness.filter(r => r.harness === 'cache-miss').length
-  const harnessLine = harness.length === 0 ? [] : [`harness: ${countOf(r => r.harness, harness.filter(r => r.harness !== 'cache-miss' || r.finding)) || 'none'} reported; ${misses} cache miss(es) seen`]
+  const harnessLine = harness.length === 0 ? [] : [`harness: ${countOf(r => r.harness, harness.filter(r => (r.harness === 'cache-miss' ? r.finding : r.finding !== false))) || 'none'} reported; ${misses} cache miss(es) seen`]
   if (checks.length === 0) return ['no checks yet', ...harnessLine].join('\n')
   const sum = (pick: (r: Row) => number | undefined) => checks.reduce((n, r) => n + (pick(r) ?? 0), 0)
   const countBy = countOf
