@@ -3,6 +3,12 @@
 All notable changes to the `instruction-placement` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.5.0] - 2026-12-13
+
+### Added
+
+- `scripts/detect.sh` accepts `--repo <dir>` (an alias of `--root`), `--json`, which prints one `candidate-handoff/v1` envelope of `unscoped-rule`, `demote-section` and `promote-section` candidates instead of the TSV rows, and `--unattended`, which keeps the run strictly read-only with no prompt. A missing git, a read root outside git, a named path outside the read root or unreadable, and an empty corpus become `gaps[]` entries. Without `--json` the TSV output is unchanged.
+
 ## [3.4.0] - 2026-12-11
 
 ### Added
