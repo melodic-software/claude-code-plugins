@@ -84,14 +84,21 @@ export function plan({ catalog, profile: name, inventory, layers, current = laye
 
   const leftAlone = new Set(untouched);
   const neededBy = new Map();
-  for (const id of desired) {
-    if (!inventory.has(id) || leftAlone.has(id)) continue;
+  const queue = [...desired].filter((id) => inventory.has(id) && !leftAlone.has(id));
+  const walked = new Set(queue);
+  while (queue.length) {
+    const id = queue.pop();
     for (const dep of inventory.get(id).dependsOn ?? []) {
-      if (!leftAlone.has(dep) || effective(layers, dep) === true) continue;
-      neededBy.set(dep, [...(neededBy.get(dep) ?? []), id]);
+      if (!leftAlone.has(dep)) continue;
+      if (effective(layers, dep) !== true) neededBy.set(dep, [...new Set([...(neededBy.get(dep) ?? []), id])]);
+      if (!walked.has(dep)) {
+        walked.add(dep);
+        queue.push(dep);
+      }
     }
   }
-  const dependenciesOff = [...neededBy].map(([id, by]) => ({ id, neededBy: by }));
+  const offAt = (id) => PRECEDENCE.find((level) => entriesOf(layers, level)[id] !== undefined) ?? null;
+  const dependenciesOff = [...neededBy].map(([id, by]) => ({ id, neededBy: by.sort(), offAt: offAt(id) }));
 
   const install = (id) => `claude plugin install ${id}`;
   const missing = [

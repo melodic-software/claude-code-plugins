@@ -57,12 +57,23 @@ test("a member's installed dependency from a marketplace the profile does not na
   const inventory = installed({ id: "impl@m", dependsOn: ["dep@vendor"] }, "dep@vendor");
   const build = profile("build", { plugins: ["impl@m"] });
   const off = run({ build, inventory, layers: { user: { enabledPlugins: { "dep@vendor": false } } } });
-  assert.deepEqual(off.dependenciesOff, [{ id: "dep@vendor", neededBy: ["impl@m"] }]);
+  assert.deepEqual(off.dependenciesOff, [{ id: "dep@vendor", neededBy: ["impl@m"], offAt: "user" }]);
   assert.deepEqual(off.writes, { "impl@m": true });
   assert.deepEqual(off.untouched, ["dep@vendor"]);
-  assert.deepEqual(run({ build, inventory }).dependenciesOff, [{ id: "dep@vendor", neededBy: ["impl@m"] }], "no entry anywhere is off");
+  assert.deepEqual(run({ build, inventory }).dependenciesOff, [{ id: "dep@vendor", neededBy: ["impl@m"], offAt: null }], "no entry anywhere is off");
+  const local = run({ build, inventory, layers: { user: { enabledPlugins: { "dep@vendor": true } }, local: { enabledPlugins: { "dep@vendor": false } } } });
+  assert.deepEqual(local.dependenciesOff, [{ id: "dep@vendor", neededBy: ["impl@m"], offAt: "local" }], "the level that decides is named");
   const on = run({ build, inventory, layers: { user: { enabledPlugins: { "dep@vendor": true } } } });
   assert.deepEqual(on.dependenciesOff, []);
+});
+
+test("an off dependency reached through a left-alone plugin that is on is reported with the plugin that needs it", () => {
+  const result = run({
+    build: profile("build", { plugins: ["impl@m"] }),
+    inventory: installed({ id: "impl@m", dependsOn: ["mid@vendor"] }, { id: "mid@vendor", dependsOn: ["leaf@vendor"] }, "leaf@vendor"),
+    layers: { user: { enabledPlugins: { "mid@vendor": true, "leaf@vendor": false } } },
+  });
+  assert.deepEqual(result.dependenciesOff, [{ id: "leaf@vendor", neededBy: ["mid@vendor"], offAt: "user" }]);
 });
 
 test("a member's dependency that is not installed is reported only as missing", () => {

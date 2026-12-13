@@ -111,6 +111,12 @@ test("apply warns of a member's installed dependency that is off in a marketplac
   const on = w.run(["apply", "build", "--for", "folder", "--dry-run"]);
   assert.equal(on.status, 0, on.stderr);
   assert.doesNotMatch(on.stdout, /Off and left alone/);
+
+  const folderOff = world({ local: JSON.stringify({ enabledPlugins: { "widget@vendor": false } }) });
+  writeTree(folderOff.root, { "installs/implementation/.claude-plugin/plugin.json": { name: "implementation", dependencies: ["widget@vendor"] } });
+  const local = folderOff.run(["apply", "build", "--for", "folder", "--dry-run"]);
+  assert.equal(local.status, 0, local.stderr);
+  assert.match(local.stdout, /widget@vendor\. .*claude plugin enable widget@vendor --scope local/);
 });
 
 test("with nobody to ask and no --yes, apply writes nothing and exits 1", () => {

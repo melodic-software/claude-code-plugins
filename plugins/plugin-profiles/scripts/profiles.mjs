@@ -400,7 +400,10 @@ function previewLines(p, gate, { nameUntouched = true } = {}) {
     ? `${leftAlone}: ${list(r.untouched)}`
     : `${leftAlone}; to name them, run in a terminal: node "${fileURLToPath(import.meta.url)}" apply ${r.profile} --for ${r.target} --dry-run`);
   for (const d of r.dependenciesOff) {
-    lines.push(`Off and left alone, though ${list(d.neededBy)} ${d.neededBy.length === 1 ? "needs" : "need"} it: ${d.id}. Its marketplace is not one this profile names, so apply does not switch it on; enable it in your settings (claude plugin enable ${d.id}), or add it to the profile's plugins.`);
+    const fix = d.offAt === "managed"
+      ? "managed settings keep it off, so ask whoever manages them"
+      : `turn it on with: claude plugin enable ${d.id}${d.offAt === "local" || d.offAt === "project" ? " --scope local" : ""}`;
+    lines.push(`Off and left alone, though ${list(d.neededBy)} ${d.neededBy.length === 1 ? "needs" : "need"} it: ${d.id}. Apply does not switch it on, since this profile does not name its marketplace; ${fix}`);
   }
   for (const g of gate) {
     const tool = g.tool ? `${g.tool}: ${g.detail}.` : `${g.detail}.`;
