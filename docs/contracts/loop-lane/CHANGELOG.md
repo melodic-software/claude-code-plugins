@@ -5,6 +5,18 @@ topology, the escalation contract, the capability-tier vocabulary, or any loop-l
 major bump, and additive guidance is a minor bump. A new model release re-audits the capability-tier
 table (§3); drift found by that audit is recorded here.
 
+## [22.1.0] - 2026-12-13
+
+Minor. A compare run requires the eval hold; no topology, escalation contract, capability tier or
+invariant changes.
+
+- **A compare run starts only on a held pull request (Cross-lane PR hold).** `Compare Prepare`
+  fails before any arm runs unless the pull request carries `do-not-merge`, so no lane merges it
+  while the arms run and the record still finds it open.
+- **The compare group is bounded.** `pr-run-plugin-evals` keys each stage after `compare-prepare`
+  by a hash of the target and the case selection, since GitHub refuses a group of 400 characters
+  or more and a long `cases` list started no job. The same runs share a group as before.
+
 ## [22.0.1] - 2026-12-13
 
 Patch. The autonomy-ladder policy names the trust-hold label as `provenance: untrusted`, the label
