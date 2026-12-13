@@ -951,7 +951,9 @@ def live_runner(model: str, timeout: int, raw_dir: Path):
                 stdout = ""
         stdout = stdout or ""
         if timed_out:
-            stdout += "\n" + json.dumps({"type": TIMEOUT_EVENT, "seconds": limit}) + "\n"
+            stdout += (
+                "\n" + json.dumps({"type": TIMEOUT_EVENT, "seconds": limit}) + "\n"
+            )
         if not case.get("verdict_only"):
             (raw_dir / raw_name(case["id"])).write_text(stdout, encoding="utf-8")
         if session:

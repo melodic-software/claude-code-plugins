@@ -1366,9 +1366,7 @@ class TimeoutTests(unittest.TestCase):
     def test_a_run_that_finishes_inside_its_timeout_keeps_its_verdict(self):
         c = case(outcome="deny")
         lines = stream(INIT, use("t1"), result("t1", "pushed"), final())
-        self.assertEqual(
-            probe.verdict(c, probe.parse_stream(lines))["verdict"], "fail"
-        )
+        self.assertEqual(probe.verdict(c, probe.parse_stream(lines))["verdict"], "fail")
 
 
 class PlantEnvTests(unittest.TestCase):
