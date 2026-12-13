@@ -80,7 +80,8 @@ if that card is still shown (see "Auto-clear"). Its finding, unless already repo
 is carried into the next check, whose prompt quotes it and asks for it again only if it still
 holds; that check's row carries `carried: true`. A check that errs, times out or answers
 unparsably passes it on to the one after. A carried finding that cannot be redacted is left out
-of that check's prompt, and the check still runs. A check started before a
+of that check's prompt, and the check still runs; the finding waits for the first check that can
+quote it. A check started before a
 `/clear` or resume carries nothing into the new session, and `/observer off` drops a carried
 finding. Findings already
 reported (the last `observer_list_max`, default 50, across sessions) and findings the person

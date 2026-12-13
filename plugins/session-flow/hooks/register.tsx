@@ -280,6 +280,7 @@ const runCheck = async ($: EngineInterface, trigger: Trigger, turnId: string, st
   const fork = effects.find(fx => fx.kind === 'fork')
   if (fork?.kind !== 'fork') return
   const { req } = fork
+  const { carried: stale, ...unquoted } = req
   let started = 0
   let outcome = 'error'
   let usage: Usage | undefined
@@ -291,12 +292,12 @@ const runCheck = async ($: EngineInterface, trigger: Trigger, turnId: string, st
   try {
     started = await $.clock.now()
     const [seen, disputed, notRelevant] = [await list($, 'seen'), await list($, 'disputed'), await list($, 'notRelevant')]
-    carried = req.carried && (await redacted($, req.carried).catch(() => undefined))
+    carried = stale && (await redacted($, stale).catch(() => undefined))
     const extra = { autoSend: opts.autoSend, kinds: optionalKinds(opts), guidance: opts.guidance, repoGuidance: st.repoGuidance, guidanceMax: opts.guidanceMax, fieldMax: opts.fieldMax, override: opts.checkPrompt, carried }
     const r = await $.model.fork({ prompt: buildPrompt(seen, disputed, req.open?.finding.finding, notRelevant, (await count($, 'unclear')) > 0, extra) })
     if (r.isAnswered) usage = r.usage
     const reply = r.isAnswered ? { isAnswered: true as const, text: r.text } : { isAnswered: false as const, reason: String(r.reason) }
-    const done = await dispatch($, { kind: 'check-replied', req, reply, paused: (await $.store.get('paused')) === true, seen, disputed })
+    const done = await dispatch($, { kind: 'check-replied', req: carried ? req : unquoted, reply, paused: (await $.store.get('paused')) === true, seen, disputed })
     outcome = done.outcome ?? 'error'
     const fin = done.effects.find(fx => fx.kind === 'finish')
     if (fin?.kind === 'finish') detail = fin.detail

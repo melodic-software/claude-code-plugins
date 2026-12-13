@@ -43,14 +43,17 @@ test('a stale finding whose re-check fails is carried on to the check after it',
   expect(live(w).filter(r => r.trigger).map(r => [r.outcome, r.carried])).toEqual([['stale', undefined], ['error', true], ['none', true]])
 })
 
-test('a stale finding that cannot be redacted is left out of the next check, and the checks after it still run', async ($, on) => {
+test('a stale finding that cannot be redacted is left out of the checks while redaction fails, which still run, and the first check that can quote it asks about it', async ($, on) => {
   const w = world(on)
   w.redactError = 'pr-verify verdict'
   await staleFinding($, w, answer('finding: none'))
   expect(w.forks[1]).not.toContain(CARRIED)
   await step($, 't2', 12)
-  expect(w.forks).toHaveLength(3)
-  expect(live(w).filter(r => r.trigger).map(r => [r.outcome, r.carried])).toEqual([['stale', undefined], ['none', undefined], ['none', undefined]])
+  expect(w.forks[2]).not.toContain(CARRIED)
+  delete w.redactError
+  await step($, 't2', 18)
+  expect(w.forks[3]).toContain(CARRIED)
+  expect(live(w).filter(r => r.trigger).map(r => [r.outcome, r.carried])).toEqual([['stale', undefined], ['none', undefined], ['none', undefined], ['none', true]])
 })
 
 test('a stale "resolved: yes" still clears the finding on the band and the ledger says so', async ($, on) => {

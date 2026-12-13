@@ -158,6 +158,20 @@ test('a carried finding stays carried when the check asked about it gives no usa
   expect(replied(on({ gen: 1, carried: F, ended: true }), answered('I could not tell.'), { req: asked }).state.carried).toBeNull()
 })
 
+test('a carried finding the answering check did not quote stays carried, unless a pause drops it or a stale reply carries a newer finding', () => {
+  const unasked = req()
+  for (const text of ['finding: none', FINDING_REPLY]) {
+    expect(replied(on({ gen: 1, carried: F }), answered(text), { req: unasked, seen: ['Merged without the verdict.'] }).state.carried).toEqual(F)
+    expect(replied(on({ gen: 2, carried: F }), answered(text), { req: unasked, seen: ['Merged without the verdict.'] }).state.carried).toEqual(F)
+  }
+  const shown = replied(on({ gen: 1, carried: F }), answered(FINDING_REPLY), { req: unasked })
+  expect(shown.effects).toContainEqual(expect.objectContaining({ kind: 'accept' }))
+  expect(shown.state.carried).toEqual(F)
+  expect(replied(on({ gen: 1, carried: F }), answered('finding: none'), { req: unasked, paused: true }).state.carried).toBeNull()
+  const newer = { ...F, finding: 'Pushed without running the tests.' }
+  expect(replied(on({ gen: 2, carried: F }), answered(FINDING_REPLY.replace(F.finding, newer.finding)), { req: unasked }).state.carried).toEqual(newer)
+})
+
 test('a check request that failed to read the pause state sends none of the findings waiting for it, as a pause would', () => {
   const failed = { kind: 'check-requested', trigger: 'turn-end', turnId: 't1', step: -1, paused: true, skip: 0, failed: true } as const
   const auto = opts({ observer_auto_send: true })
