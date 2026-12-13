@@ -779,6 +779,24 @@ else
   fail "kill switch did not disable the gate"
 fi
 
+HOOKS_JSON="$HOOK_DIR/hooks.json"
+BPS_MAX=$(sed -n 's/^HOOK_BPS_TIMEOUT_MAX=\([0-9]*\)$/\1/p' "$HOOK_DIR/hook-bash-parse.sh")
+[[ "$BPS_MAX" =~ ^[1-9][0-9]*$ ]] || fail "hook-bash-parse.sh declares no HOOK_BPS_TIMEOUT_MAX"
+rows_checked=0
+while IFS=$'\t' read -r row_script row_timeout; do
+  row_script=${row_script##*/}
+  grep -q 'source "$HOOK_DIR/hook-bash-parse.sh"' "$HOOK_DIR/$row_script" || continue
+  rows_checked=$((rows_checked + 1))
+  row_cap=$(sed -n 's/^hook::bps_cap_timeout \([0-9]*\)$/\1/p' "$HOOK_DIR/$row_script")
+  row_cap=${row_cap:-$BPS_MAX}
+  if ((row_cap + 4 <= row_timeout)); then
+    ok "$row_script: a parse bound of $row_cap s leaves 4 s of its $row_timeout s row timeout"
+  else
+    fail "$row_script: a parse bound of $row_cap s does not leave 4 s of its $row_timeout s row timeout; call hook::bps_cap_timeout"
+  fi
+done < <(jq -r '.hooks[][] | .hooks[] | select(.args != null) | [(.args[] | select(endswith(".sh"))), (.timeout // 600)] | @tsv' "$HOOKS_JSON" | tr -d '\r')
+((rows_checked >= 3)) || fail "only $rows_checked hook rows run a script that reads commands through shfmt"
+
 echo
 echo "passed: $PASS  failed: $FAIL"
 ((FAIL == 0)) || exit 1

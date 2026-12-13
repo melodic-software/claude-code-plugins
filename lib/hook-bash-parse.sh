@@ -204,7 +204,21 @@ def strip_q: [.Parts[]? |
          (if any(.. | objects; .Op == "<<" or .Op == "<<-") then 1 else 0 end)]] | add // [])
 | map(tostring | q) | join(" ")'
 
+HOOK_BPS_TIMEOUT_MAX=15
 HOOK_BPS_TIMEOUT=5
+case "${OSTYPE:-}" in
+  msys* | cygwin*) HOOK_BPS_TIMEOUT=15 ;;
+  *) ;;
+esac
+[[ "${CLAUDE_PLUGIN_OPTION_SHFMT_PARSE_TIMEOUT_SECONDS-}" =~ ^0*([1-9][0-9]{0,8})(\.[0-9]*)?$ ]] &&
+  HOOK_BPS_TIMEOUT=${BASH_REMATCH[1]}
+
+# Lowers the parse bound to $1 seconds, for a hook row whose own timeout is shorter.
+hook::bps_cap_timeout() {
+  ((HOOK_BPS_TIMEOUT > $1)) && HOOK_BPS_TIMEOUT=$1
+  return 0
+}
+hook::bps_cap_timeout "$HOOK_BPS_TIMEOUT_MAX"
 
 HOOK_BPS_MAX_PARSES=64
 
@@ -275,7 +289,8 @@ hook::_bps_shfmt_to() {
         HOOK_BPS_FAIL="shfmt's bash re-read ran past ${HOOK_BPS_TIMEOUT:-5} s (status 124)"
       elif [[ -n "$__hu_bs_out" ]]; then
         HOOK_BPS_FAIL="shfmt rejects it as bash: $__hu_bs_out"
-        printf '%s' "$2" | ${__hu_bs_to[@]+"${__hu_bs_to[@]}"} shfmt -ln zsh >/dev/null 2>&1 && hook::_bps_zsh_hint "$2"
+        hook::_bps_syntax_hint "$2" "$__hu_bs_out" ||
+          { printf '%s' "$2" | ${__hu_bs_to[@]+"${__hu_bs_to[@]}"} shfmt -ln zsh >/dev/null 2>&1 && hook::_bps_zsh_hint "$2"; }
       else
         HOOK_BPS_FAIL="shfmt or jq failed (status $__hu_bs_st after $__hu_bs_ms ms)"
       fi
@@ -288,6 +303,22 @@ hook::_bps_shfmt_to() {
     HOOK_BPS_MEMO_VAL+=("$__hu_bs_out")
   fi
   printf -v "$1" '%s' "$__hu_bs_out"
+}
+
+# Appends the usual cause of shfmt error $2 for command $1; returns 1 when it knows none.
+# shellcheck disable=SC2016  # the backticks are shfmt's own message text, not substitutions
+hook::_bps_syntax_hint() {
+  local __hu_sh_find='(^|[[:space:];&|(])find[[:space:]]'
+  case "$2" in
+    *'encountered `(`'*)
+      [[ "$1" =~ $__hu_sh_find ]] || return 1
+      HOOK_BPS_FAIL+="; escape find's grouping parentheses as \( and \)"
+      ;;
+    *'without closing quote'*)
+      HOOK_BPS_FAIL+="; the usual cause is an apostrophe inside single quotes (write it as '\\'') or a backtick inside double quotes (use single quotes for patterns)"
+      ;;
+    *) return 1 ;;
+  esac
 }
 
 # shellcheck disable=SC2016  # the `$` spellings are literal advice and regex text, not expansions
