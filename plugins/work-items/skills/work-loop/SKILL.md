@@ -121,7 +121,7 @@ An opted-in trip latches `rate_limit_latch` in durable state (preventing cap ram
 5. **Escalate.** Apply resolved human-gated role label (`config.role_labels`, never literal) + machine-marked comment per [`escalation-marker.md`](${CLAUDE_PLUGIN_ROOT}/reference/escalation-marker.md) (`lane=work-loop`, `kind=escalated|routed-advisory`). **Immediately before posting the comment**, write `.claude/lane-escalations/<UTC-stamp>-<item>-work-loop.json` (`YYYYMMDDTHHMMSSZ`) via the **Write tool** (never shell redirect, for [`PostToolUse`](https://code.claude.com/docs/en/hooks#posttooluse) hooks):
    `{"schema":"loop-lane/escalation-record@1","lane":"work-loop","kind":"<marker kind>","repo":"<owner>/<repo>","item":"<item URL>","summary":"<the marker comment's one-line question (already-public text only)>","written_at":"<UTC ISO-8601>"}`.
    Skip both comment and record if a standing marker already exists while still held (re-opened/returned items get fresh escalations). Record-before-marker is load-bearing so crashes never permanently suppress notifications.
-   **Background-job launch mode:** launch `claude --bg -n <name> --permission-mode auto` from an isolated linked worktree outside `.claude/worktrees` (first invoking `/plugin-profiles:profile launch [<profile>] --unattended --json` (if enabled) and running its returned `argv` followed by `--bg -n <name> --permission-mode auto`, launching nothing on exit 1; otherwise running the command as written; pointer: [How file edits are isolated](https://code.claude.com/docs/en/agent-view#how-file-edits-are-isolated), [#4598](https://github.com/melodic-software/claude-code-plugins/issues/4598), as of 2026-11-10). A refused record Write does not stop the cycle; the tracker marker remains the escalation of record. This lane must not call `EnterWorktree`; foreground on the default-branch checkout is the known-good mode.
+   **Background-job launch mode:** launch `claude --bg -n <name> --permission-mode auto` from an isolated linked worktree outside `.claude/worktrees` (first invoking `/plugin-profiles:profile launch [<profile>] --unattended --json` (if enabled) and running its returned `argv` followed by `--bg -n <name> --permission-mode auto`, launching nothing on exit 1; otherwise running the command as written; pointer: [How file edits are isolated](https://code.claude.com/docs/en/agent-view#how-file-edits-are-isolated), [#4598](https://github.com/melodic-software/claude-code-plugins/issues/4598)). A refused record Write does not stop the cycle; the tracker marker remains the escalation of record. This lane must not call `EnterWorktree`; foreground on the default-branch checkout is the known-good mode.
 6. **Report and pace.** Update no-progress streak per detector below; upsert telemetry comment (report + final state + guard mode + step 1 `usage_sample`); evaluate exit condition; if continuing, `ScheduleWakeup` (`--single-pass`: start the next cycle now or end the run per [reference/invocation-argv.md](reference/invocation-argv.md)). Ground every claim in tool results from this cycle and mark unverified work explicitly.
 
 ## Admission gate (fail-closed)
@@ -133,6 +133,7 @@ Work class does not gate admission. Only `provenance: signal` or `provenance: un
 **Labeler precondition (after in-flight).** Run `work-item-tracker.sh label-provenance "<id>" --label "<role label>"` over the autonomous-eligible role label only (quoted args; `jq --arg`; never splice labels/logins/titles; contract: [`CONTRACT.md`](${CLAUDE_PLUGIN_ROOT}/tools/work-item-tracker/CONTRACT.md)). Admit only on exit `0` + `admitted: true` (`write`/`maintain`/`admin`; [GitHub collaborator permissions](https://docs.github.com/en/rest/collaborators/collaborators#get-repository-permissions-for-a-user)). Anything else (triage/read labeler, missing event, failed read, exit `6`, harness denial) fails closed for this cycle without label edits (except body-edit escalation: read [reference/body-edit-escalation.md](reference/body-edit-escalation.md)) and reports `labeler refused: #<item> "<label>" applied by <actor> (<role or permission>)` or `labeler check failed: #<item> (<reason>)` (not progress).
 
 Hard gates:
+
 - **Provenance hold:** `provenance: signal` or `provenance: untrusted` → escalate via step 5 (`kind=escalated`), never dispatch.
 - **Provenance-removal hold:** for both `provenance: untrusted` and `provenance: signal`, run adapter "Label-removal provenance" (pass labels via `jq --arg`, validate login before permission API read). If latest removal came from below `write` (triage/read/`none`/unread), escalate via step 5 (`kind=escalated`) naming label, actor, permission, and both fixes (a `write` user re-applies and removes the label to clear, or re-applies and leaves it on; role-label flip alone does not clear). Failed/empty timeline, a removal event with no usable actor login, or unsupported binding fails closed for this cycle without label edits: `provenance-removal check failed: #<item> (<reason>)` (not progress).
 - **Path/topic hard gate:** dependency SHA pins, checksum/pin recomputation, or inviolable `CLAUDE.md` ground-rule surfaces → human-gated (escalate, never edit).
@@ -141,6 +142,7 @@ Hard gates:
 ## Adaptive item cap
 
 Bounds come from `userConfig` (unsubstituted placeholder → default; [Reference a saved value](https://code.claude.com/docs/en/plugins/manifest-reference#reference-a-saved-value)):
+
 - Start at `${user_config.work_loop_item_cap_start}` (default 2).
 - **+1** after 3 consecutive **clean** items up to `${user_config.work_loop_item_cap_ceiling}` (default 3); never ramp up while `rate_limit_latch` is set.
 - **-1** on any **dirty** item down to `${user_config.work_loop_item_cap_floor}` (default 1).
@@ -159,10 +161,12 @@ Read [context/no-progress-detector.md](context/no-progress-detector.md) at step 
 ## Exit condition
 
 Load exactly one mode reference for the resolved `stop_mode`:
+
 - `standing` → [reference/mode-standing.md](reference/mode-standing.md)
 - `drain` → [reference/mode-drain.md](reference/mode-drain.md)
 
 Exclude from cycle-start snapshot, intake sweep, exit evaluation, and post-snapshot intake report:
+
 1. Per-lane telemetry tracking issues (this lane's and siblings', per `/work-items:triage` "Scope: raw intake only", never by title alone).
 2. Open container (`WIT_CONTAINER_LABEL`, default `spec-container`) and wayfind map (`WIT_WAYFIND_PREFIX`, default `wayfind:`) items ([`label-taxonomy.md`](${CLAUDE_PLUGIN_ROOT}/reference/label-taxonomy.md) "Maps and containers").
 3. Open session-owned items (session-owned role label, default `session-owned`).

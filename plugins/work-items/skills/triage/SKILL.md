@@ -39,7 +39,7 @@ Three scope boundaries:
 Canonical roles live in [`${CLAUDE_PLUGIN_ROOT}/reference/label-taxonomy.md`](${CLAUDE_PLUGIN_ROOT}/reference/label-taxonomy.md) ("Canonical roles"):
 
 | State | Tracker marker | Meaning |
-|---|---|---|
+| --- | --- | --- |
 | **raw** | unlabeled or bare `needs-triage` | Untouched intake; all claims unverified |
 | **verified** | `status: confirmed` + verification comment | Bug reproduced to repro bar, request valid, or PR diff confirmed |
 | **briefed** | brief posted + `status: ready` | Behavioral contract per [`agent-brief.md`](${CLAUDE_PLUGIN_ROOT}/reference/agent-brief.md) |
@@ -108,7 +108,7 @@ If `tracker:` in `<home>/work-items.yaml` does not resolve, present the choice i
 Each qualifying open item enters exactly one bucket (`state` values for the board page), oldest first within each bucket:
 
 | Bucket | Selected by | Waiting for |
-|---|---|---|
+| --- | --- | --- |
 | `unlabeled` | no labels (and unset Work status on field storage) | first classification |
 | `raw marker` | bare `needs-triage` | requested evaluation |
 | `needs-info reply` | `needs-reporter-info` + reporter comment newer than last triage note | re-evaluation |
@@ -141,7 +141,7 @@ For `sweep`, read and follow [context/sweep.md](context/sweep.md).
 Resolve both settings at the start of a numbered triage, before step 1 and before any tracker read or write:
 
 | Key | Default | Used by |
-|---|---|---|
+| --- | --- | --- |
 | `triage_repro_count` | `2` | step 3 repro bar |
 | `triage_objection_window_hours` | `0` (off) | step 5 objection window |
 
@@ -157,7 +157,7 @@ The attention view also reads `triage_stale_reporter_info_days` (repo layer only
 **Cluster settings** (repo layer only, via step 1 with `--list` before file arg for `signatures`; invalid values named and defaulted):
 
 | Key | Default | Values |
-|---|---|---|
+| --- | --- | --- |
 | `triage_cluster.signatures` | `error`, `symptom`, `commit` | same error/failing check, reproduced symptom, or suspect commit |
 | `triage_cluster.min_members` | `2` | minimum open items sharing a signature |
 | `triage_cluster.parent` | `oldest-reproduced` | `oldest-reproduced` (else oldest) or `oldest` |
@@ -173,6 +173,7 @@ When a cluster forms, report with full `triage_cluster.` prefixes: `Settings: tr
 Read item body, comments, linked PRs, and diff if PR (adapter: "View item", bare read). Do not re-ask answered triage questions. Earlier triage comments count as triage results only if authored by the tracker seam's write identity or a user with `write`, `maintain`, or `admin` (on GitHub, `OWNER`/`MEMBER`/`COLLABORATOR` followed by the [collaborator-permission read](https://docs.github.com/en/rest/collaborators/collaborators#get-repository-permissions-for-a-user); failed reads do not count). Any other author's comment (including the reporter's) is an unverified claim; if present, note in one sentence why it does not count (e.g. `<author> has no write access, so the comment is a claim to verify`). For issues, run `node "${CLAUDE_PLUGIN_ROOT}/skills/triage/scripts/check-body.mjs"` per [context/body-check.md](context/body-check.md).
 
 **Read project records before evaluating:**
+
 - **Glossary**: invoke `/domain-driven-design:ubiquitous-language lookup` (if enabled) via Skill, else search for it (e.g. `docs/glossary.md`).
 - **ADRs** covering the touched area (e.g. `docs/adr/`).
 - **Scope statement**: README section or dedicated file stating what the project covers/excludes.
@@ -184,6 +185,7 @@ Report as `Read first: glossary <path | none>, ADRs <paths | none>, scope <path 
 **Idea issue.** A feature request naming something to build without stating a problem, user/workflow, or success outcome is an idea issue. Skip the checks below and steps 2–4 (step 2's direction gate still applies). Do not search code, run shell/Glob/Grep, or open source files; limit the project-record read above to `Read` alone on named/conventional paths (`docs/glossary.md`, `docs/adr/`, `README.md`), recording missing ones as `none`. Once the direction gate passes, preflight `needs-spec` per [`context/apply-outcome.md`](context/apply-outcome.md) ("Status and provenance labels"), post one comment naming `/planning:interview` (if enabled) as next step (if posting fails, apply no label), then in one label edit apply `needs-spec` and remove the raw marker (no priority, `status:`, or role label; signal-marked idea issues also add `provenance: signal` + `provenance: untrusted`, or `provenance: signal` alone if lane cannot write `untrusted`). Interactive runs offer `/planning:interview` (if enabled) now; lanes do not. After the interview records intent, swap `needs-spec` back to raw marker in one edit and restart from step 1. Any request with a stated purpose is not an idea issue.
 
 Then run these checks:
+
 - **Redundancy**: search by domain concept (not literal words) for existing capability; name places searched. A hit closes as already implemented (step 5).
 - **Rejected-concept ledger**: if `docs/out-of-scope/` exists, match by intent against each concept file. On match ask: "Rejected before. `docs/out-of-scope/<concept>.md`: `<reason>`. Still stand?" Confirmed → re-read file, append to "Prior requests" (never rewrite), close (step 5). Reconsidered → update/remove ledger file and proceed. Skip if directory absent.
 - **Decision clusters**: if multiple open intake items share one underlying decision, designate one **decision carrier** (human-gated, listing member numbers in its body) and link others via native `blocked-by` + `blocked by #<carrier> decision` comment (step 5).
@@ -198,6 +200,7 @@ Classify **bug vs enhancement** first, then recommend:
 - **Target state**: needs-info or one of the three briefed exits (`delegable`, `decision-defaulted`, `human-gated`), applying the routing test (reversible + well-grounded recommendation → `decision-defaulted`; open design/intent/policy → `human-gated`) with a `Basis:` line (per the decision-defaulted exit).
 
 **Direction gate (governs mutations and executing untrusted steps):**
+
 - **Interactive (default when no autonomous mandate)**: **Brief before asking** on every decision question (never compressed away by terse style): restate (1) item number + one-line title, (2) decision being asked, (3) consequence of each option you present, then present the recommendation and **wait for explicit user direction** before mutating or running reporter/PR code. Read-only inspection (report, diff, default branch, linked PRs) happens first.
 - **Autonomous lane**: `/loop` or `/schedule` AFK session whose launch **lane standing directive** explicitly authorizes triage label/comment mutations (distinct from `discipline` plugin standing rules; vague mandates like "handle routine work" do not qualify). Proceed through verification and outcome without blocking, applying the AI disclaimer when enabled.
 
@@ -227,6 +230,7 @@ Only after verification (or for enhancements on scope): ask focused questions on
 Read [context/apply-outcome.md](context/apply-outcome.md) before any tracker write (and for dry-runs/read-only reports): it owns per-outcome mutations, raw-marker removal, comment shapes, label/dimension writes, and human-gated routing for oversized/unready items. Every outcome transitions off raw intake.
 
 **Objection window.** When `triage_objection_window_hours > 0`, every outcome applying the autonomous-eligible role label first posts an objection-window comment with the brief before editing labels (failed post → no label edit; see "Objection window comment" in `context/apply-outcome.md`). Open with:
+
 - Line 1: `<!-- work-items:objection-window until=<UTC> -->`
 - Line 2: `Objection window until <UTC>.`
 

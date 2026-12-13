@@ -58,7 +58,7 @@ Resolve `<project root>` in its own Bash call per [`tracker-seam.md`](${CLAUDE_P
 
 Evaluate tiers top-down, falling through only when a tier yields no candidates (skip last-resort tiers if any earlier tier yielded candidates).
 
-**Within each tier, priority ranks candidates first.** Before tier 1, resolve `work_priority_order` from repo root: `bash "${CLAUDE_PLUGIN_ROOT}/skills/triage/scripts/parse-concern-value.sh" --list docs/conventions/work-items.yaml work_priority_order`. Empty/rejected output defaults to `priority: critical`, `priority: high`, `priority: medium`, `priority: low` ([`schemas/work-items.schema.json`](${CLAUDE_PLUGIN_ROOT}/schemas/work-items.schema.json)). Report the order in use and its source (`repository` or `default`). Read candidate priority from org `Priority` field via `"$TRACKER" get-statuses --field Priority <id>...`, falling back to `priority:` labels when null or if `get-statuses` is unsupported/fails (report failure once and continue). Match case-insensitively stripping leading `priority: `; unranked/missing priorities sort below all listed ranks ([context/candidate-discovery.md](context/candidate-discovery.md)).
+**Within each tier, priority ranks candidates first.** Before tier 1, resolve `work_priority_order` from repo root: `bash "${CLAUDE_PLUGIN_ROOT}/skills/triage/scripts/parse-concern-value.sh" --list docs/conventions/work-items.yaml work_priority_order`. Empty/rejected output defaults to `priority: critical`, `priority: high`, `priority: medium`, `priority: low` ([`schemas/work-items.schema.json`](${CLAUDE_PLUGIN_ROOT}/schemas/work-items.schema.json)). Report the order in use and its source (`repository` or `default`). Read candidate priority from org `Priority` field via `"$TRACKER" get-statuses --field Priority <id>...`, falling back to `priority:` labels when null or if `get-statuses` is unsupported/fails (report failure once and continue). Match case-insensitively stripping a leading `priority:` prefix (and following space); unranked/missing priorities sort below all listed ranks ([context/candidate-discovery.md](context/candidate-discovery.md)).
 
 1. **Due recurring items** (`recurring-schedule`, `next_due <= today`): by priority, then `next_due`.
 2. **Non-recurring guardrails items** (frontier filtered to `area: guardrails` if defined): by priority, then enforcement mechanisms > tool validation > research/planning.
@@ -97,6 +97,7 @@ In attended runs, summarize goal (from brief Summary/Desired behavior or Outcome
 ### Step 4: Staleness pre-check
 
 Before claiming, verify every concrete referent named in the item (files, tests, symbols, config keys, doc sections, linked issues/PRs, URLs):
+
 - Confirm named files exist and the item remains relevant; check whether requested tests already exist.
 - If already done: close with a comment (adapter: "Close item") and advance to the next candidate. **Never close a bug on reading alone**: claim it and close only via [Bug path](#bug-path)'s Confirmed outcome.
 

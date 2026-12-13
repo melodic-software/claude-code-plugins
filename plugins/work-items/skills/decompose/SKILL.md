@@ -23,6 +23,7 @@ Read [`${CLAUDE_PLUGIN_ROOT}/reference/tracker-seam.md`](${CLAUDE_PLUGIN_ROOT}/r
 ## Usage
 
 `source` can be:
+
 - *(empty)*: reads `<memory_dir>/<slug>/PLAN.md` (default `.work/`). If absent, stop naming the missing file and `/planning:plan` (if enabled), and offer `#<item-number>` or conversation context.
 - `prd`: reads `<memory_dir>/<slug>/PRD.md`.
 - `#<item-number>`: reads an existing item's body and comments (closed `/planning:wayfind` (if enabled) maps record decisions in their closing comment); created items become its native sub-items (Step 4).
@@ -46,7 +47,7 @@ Cut **tracer-bullet vertical slices** (thin end-to-end behavior working on merge
 Apply these four checks in order, reshaping on failure:
 
 | Check | Passes when | On failure |
-|---|---|---|
+| --- | --- | --- |
 | One concern | Single concern. With `### Behavior`, one slice per behavior carrying its cited `AC` ids, delivering phases, and every `Process criteria:` id; without it, one slice per phase unless mixing concerns | Split by concern |
 | End to end | Every required layer + real tests ship together (nothing stubbed for later) | Add missing layers or narrow behavior |
 | Proof on its own | Runnable or inspectable after merge without any later slice | Narrow until self-verifiable |
@@ -61,13 +62,14 @@ When two cuts both pass, choose more, thinner slices. A single-unit source publi
 **Classify each slice** (prefer AFK; resolve role labels from binding `config.role_labels`, stopping on malformed/empty/non-string values per [`label-taxonomy.md`](${CLAUDE_PLUGIN_ROOT}/reference/label-taxonomy.md) "Canonical roles"):
 
 | Type | Meaning | Role → default label |
-|---|---|---|
+| --- | --- | --- |
 | **AFK** | Implementable & mergeable without human interaction | autonomous-eligible (`agent-ready`) |
 | **HITL** | Needs judgment (architecture, UX, external access, manual QA) | human-gated (`needs-human`, omitting `agent-ready`) |
 
 Setting the human-gated label is required to exclude HITL items from `list-frontier --autonomous` (merely omitting `agent-ready` does not).
 
 **Investigation tickets (decisions, not deliverables).** For unresolved unknowns, emit HITL (human-gated, never `agent-ready`) investigation tickets that record a closing-comment decision and block dependent build slices:
+
 - `research` (external/library/API unknown) → `/discovery:research` (if enabled)
 - `prototype` (feasibility/design feel) → `/prototype:pressure-test` (if enabled) or `/prototype:explore-directions` (if enabled)
 - `interview` (scope/contract ambiguity) → `/planning:interview` (if enabled)
@@ -80,6 +82,7 @@ When a change spans too many call sites for one item without breaking consumers,
 ### 3. Present for approval
 
 Present numbered draft items (**work the frontier**, unblocked first), each showing:
+
 - **Title** (per [`issue-house-style.md`](${CLAUDE_PLUGIN_ROOT}/reference/issue-house-style.md))
 - **Type**: HITL / AFK with `Basis:` (`verified` + `file:line`/source section, or `judgment`, never `judgment` for consequential calls (cross-repo, shared infra, irreversible, security); withhold unsettled consequential calls as HITL + investigation ticket; [`recommendation-basis.md`](../../context/recommendation-basis.md))
 - **Blocked by** (item numbers; stacked PR option per [`execution-shape.md`](${CLAUDE_PLUGIN_ROOT}/reference/execution-shape.md))
@@ -92,6 +95,7 @@ Present numbered draft items (**work the frontier**, unblocked first), each show
 Show `## Brief` Problem/Goal/Constraints once above the list (if PLAN.md has one) plus per-item load-bearing assumptions. Below the list, show the **criterion trace** (naming uncovered ids) and **base-commit check** (base commit, already-passing ids asking sharpen/drop/keep+reason, and `unchecked` ids with reason).
 
 Ask one question at a time until approved (never publish unapproved):
+
 - Confirm/replace each slice's Demo line
 - Slice sizing (one fresh context window), merges/splits, dependencies, and HITL/AFK calls
 - Multi-session **spec container** carrying Brief with native sub-items? (opt-in, default no; pre-select yes only if `${user_config.decompose_container_publish}` resolves `true`)
@@ -101,7 +105,7 @@ Ask one question at a time until approved (never publish unapproved):
 
 On `jira` bindings (consume-only), hand Confluence pages to `/atlassian:spec-to-backlog` (if enabled) with the approved slices, or report other sources for manual entry ("Boundary" below).
 
-Publish **container first** (if approved), then **blockers before dependents** so real IDs populate `--blocked-by` and `--parent` (attach `--parent "<container-id>"` to items; when source is `#<item>` or accepted `Source map:`, pass `--parent "<source-item-id>"` to container if present else to each item). Run each command as its own plain Bash call (no `$(...)`, no `git`, no `&&` chains, for worktree isolation; pointer: [Worktrees](https://code.claude.com/docs/en/worktrees#how-claude-code-enforces-isolation), probe [#6929](https://github.com/melodic-software/claude-code-plugins/issues/6929), as of 2026-10-11):
+Publish **container first** (if approved), then **blockers before dependents** so real IDs populate `--blocked-by` and `--parent` (attach `--parent "<container-id>"` to items; when source is `#<item>` or accepted `Source map:`, pass `--parent "<source-item-id>"` to container if present else to each item). Run each command as its own plain Bash call (no `$(...)`, no `git`, no `&&` chains, for worktree isolation; pointer: [Worktrees](https://code.claude.com/docs/en/worktrees#how-claude-code-enforces-isolation), probe [#6929](https://github.com/melodic-software/claude-code-plugins/issues/6929)):
 
 ```bash
 # Call 1: fresh temp path; write item body with Write tool (never shell expansion)
@@ -174,6 +178,7 @@ Quoted part of PLAN.md `## Design` touched by this slice (contracts, types, boun
 ```
 
 Body rules:
+
 - **Links**: always titled absolute URLs `[<title>](<URL>)`, never bare `#<n>` (keep `Refs #<parent-item>:` before the titled link in `## Parent` for decomposed-parent close matching).
 - **Depends on**: mirror `--blocked-by` edges, or `- none: on the frontier now`.
 - **Outcome & Demo**: behavior only, no file paths.

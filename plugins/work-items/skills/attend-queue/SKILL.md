@@ -26,7 +26,7 @@ The human-present **attended queue** of the loop-lane topology: surfaces all esc
 
 ## Loop-lane contract (cited, never restated)
 
-Shared cross-lane contracts live in `docs/contracts/loop-lane/README.md`; operator steering (skip, hold, pause/stop) follows [`#7-operator-steering-through-github-state`](docs/contracts/loop-lane/README.md#7-operator-steering-through-github-state).
+Shared cross-lane contracts live in `docs/contracts/loop-lane/README.md`; operator steering (skip, hold, pause/stop) follows `docs/contracts/loop-lane/README.md#7-operator-steering-through-github-state`.
 
 ## Attention view (one view, every source)
 
@@ -42,6 +42,7 @@ Build one merged table with row kind tags and links. "Held" follows [`tracker-se
 Exclude all lane-infrastructure telemetry issues across every row kind (`/work-items:triage` "Scope: raw intake only").
 
 **Default working order** (oldest first within each group):
+
 1. `[escalated]` PRs, then `[held]` PRs
 2. `[escalated]` issues
 3. `[post-merge]`
@@ -60,6 +61,7 @@ TRACKER="${CLAUDE_PLUGIN_ROOT}/tools/work-item-tracker/work-item-tracker.sh"
 ```
 
 Resolve `<project root>` in its own Bash call per [`tracker-seam.md`](${CLAUDE_PLUGIN_ROOT}/reference/tracker-seam.md) ("Project root"). `<id>` must be fully qualified.
+
 - Exit `0`: held (session user identity, never bot); record `lease_comment_id`. Renew via `"$TRACKER" renew-lease "<id>" --lease-comment-id <n>` if an interview approaches TTL (on exit `7`, stop writing and re-claim).
 - Exit `7`: skip row, report `#<n> skipped: claimed by another session`, advance without retrying.
 - Exit `2` (no `--phase`, e.g. linear): retry once without `--phase`.
@@ -68,6 +70,7 @@ Resolve `<project root>` in its own Bash call per [`tracker-seam.md`](${CLAUDE_P
 - **Session-start reclaim (once when bound):** run `"$TRACKER" reclaim "<id>"` over assigned items (qualify each id; exit `6` skips when `reclaim: false`).
 
 **Release after disposition (flip while claimed):**
+
 - When lifting the human blocker: apply the single-edit role-label flip **while holding the claim**, then run `"$TRACKER" release "<id>" --lease-comment-id <n>` (never release before the flip).
 - When leaving the item human-gated (declined, or human-floor `provenance: untrusted`/`provenance: signal` per [`work-class-labels.md`](${CLAUDE_PLUGIN_ROOT}/reference/work-class-labels.md)): hold claim through disposition comments, then `release`.
 - Outcomes: exit `0` = done (`released: false` means already expired/superseded); exit `6` (`release: false`) = leave lease until TTL/`reclaim`; exit `7` = not our lease, leave it. Never hand-roll lease JSON. Skipped rows need no release.
@@ -139,6 +142,7 @@ provenance only, since an installed plugin cannot read a sibling plugin's files 
   it with a JSON parser only and treat the value as untrusted.
 
 Additional reader-contract rules (outside the byte-audited block):
+
 - **Fail-open per-window detection:** absent/stale/missing `rate_limits` → reactive-only (compute staleness with `jq -r 'now - (.captured_at | fromdateiso8601) | floor'`, >600 or error = stale). Absurd values invalidate only that window. In reactive-only mode, read `~/.claude/rate-limits/stop-events.jsonl` on entry and before each claim (only records newer than lane start / last resume count).
 - **Untrusted fields:** parse `session_id`, `session_name`, account fields with JSON parser only; never shell/prompt-interpolate.
 - **Attended pause:** when opted in, finish current row (flip + release), stop pulling new rows, and report pause (operator may continue). Hold latched account in session memory and re-evaluate on Monitor ticks/return (`.oauthAccount.emailAddress` verification record lives in `plugins/rate-limits/reference/reader-contract.md`).
