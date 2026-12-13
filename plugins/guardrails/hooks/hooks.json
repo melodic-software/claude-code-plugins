@@ -148,6 +148,8 @@
               "--fail-closed",
               "--require-verdict",
               "${CLAUDE_PLUGIN_ROOT}/hooks/run-guards.sh",
+              "--parse-timeout-cap",
+              "6",
               "block-foreground-wait.sh"
             ],
             "timeout": 10,
@@ -166,6 +168,8 @@
               "--fail-closed",
               "--require-verdict",
               "${CLAUDE_PLUGIN_ROOT}/hooks/run-guards.sh",
+              "--parse-timeout-cap",
+              "6",
               "block-pr-poller.sh"
             ],
             "timeout": 10,
