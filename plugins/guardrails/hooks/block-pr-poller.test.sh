@@ -126,6 +126,79 @@ deny_monitor "poll loop that only echoes a listen command" 'while true; do echo 
 allow_bg "gh event listen on a resource that is not a pull request" 'gh event listen --resource https://github.com/o/r/issues/7 --event com.github.issue.closed.v1'
 allow_bg "the no-preview fallback it names" 'gh run watch 123 -i 90 --exit-status'
 
+pre() {
+  jq -cn --arg c "$1" --argjson b "${2:-false}" '{hook_event_name:"PreToolUse",tool_name:"Bash",tool_input:{command:$c,run_in_background:$b,description:"listen"}}'
+}
+LISTEN_URL='https://github.com/o/r/pull/7'
+STATE_EVENT='com.github.pull_request.state.changed.v1'
+REWRITE_CTX="guardrails replaced this gh event listen's --event list with the full set the pull-request monitor uses"
+listen_rewrite() {
+  local label="$1" command="$2" want="$3" bg="${4:-false}" via
+  shift 4 2>/dev/null || shift $#
+  for via in direct dispatched; do
+    guard_invoke --via "$via" --payload "$(pre "$command" "$bg")" "$@"
+    assert_exit "$label ($via): rewritten, not refused" 0 "$GUARD_RC" "$GUARD_ERR"
+    assert_eq "$label ($via): one JSON document" "1" "$(jq -s 'length' <<<"$GUARD_OUT")"
+    assert_eq "$label ($via): the command carries the full set" "$want" "$(jq -r '.hookSpecificOutput.updatedInput.command' <<<"$GUARD_OUT" | tr -d '\r')"
+    assert_eq "$label ($via): the other input fields are carried" "$bg listen" "$(jq -r '.hookSpecificOutput.updatedInput | "\(.run_in_background) \(.description)"' <<<"$GUARD_OUT" | tr -d '\r')"
+    assert_eq "$label ($via): no permissionDecision" "null" "$(jq -r '.hookSpecificOutput.permissionDecision' <<<"$GUARD_OUT" | tr -d '\r')"
+    assert_contains "$label ($via): tells Claude what changed" "$GUARD_OUT" "$REWRITE_CTX"
+    assert_absent "$label ($via): no refusal field" "$GUARD_OUT" "_guardrailsRewriteRefusal"
+    assert_silent "$label ($via): nothing on stderr" "$GUARD_ERR"
+  done
+}
+listen_refuse() {
+  local label="$1" via
+  shift
+  for via in direct dispatched; do
+    guard_invoke --via "$via" "$@"
+    assert_exit "$label ($via)" 2 "$GUARD_RC"
+    assert_contains "$label ($via): reason" "$GUARD_ERR" "$LISTEN_REASON"
+    assert_absent "$label ($via): no rewrite" "$GUARD_OUT" "updatedInput"
+  done
+}
+
+listen_rewrite "one partial --event list" "gh event listen --resource $LISTEN_URL --event $STATE_EVENT" \
+  "gh event listen --resource $LISTEN_URL --event $FULL_EVENTS"
+listen_rewrite "one partial --event= list" "gh event listen --resource $LISTEN_URL --event=$STATE_EVENT,com.github.pull_request.head.changed.v1 --timeout 60m" \
+  "gh event listen --resource $LISTEN_URL --event=$FULL_EVENTS --timeout 60m" true
+listen_rewrite "one quoted partial --event list" "gh event listen --event '$STATE_EVENT' --resource $LISTEN_URL" \
+  "gh event listen --event $FULL_EVENTS --resource $LISTEN_URL"
+listen_rewrite "an override event set is the one written" "gh event listen --resource $LISTEN_URL --event com.github.pull_request.review.submitted.v1" \
+  "gh event listen --resource $LISTEN_URL --event $STATE_EVENT,com.github.pull_request.head.changed.v1" false \
+  -- "SOURCE_CONTROL_PR_EVENT_TYPES=$STATE_EVENT,com.github.pull_request.head.changed.v1"
+listen_refuse "two --event tokens: refused" --payload "$(pre "gh event listen --resource $LISTEN_URL --event $STATE_EVENT --event com.github.pull_request.head.changed.v1")"
+listen_refuse "no --event token: refused" --payload "$(pre "gh event listen --resource $LISTEN_URL --timeout 60m")"
+listen_refuse "an --event list from a variable: refused" --payload "$(pre "gh event listen --resource $LISTEN_URL --event \"\$EVENTS\"")"
+listen_refuse "an event name outside the set elsewhere in the command: refused" --payload "$(pre "gh event listen --resource $LISTEN_URL --event $STATE_EVENT | grep -v com.github.pull_request.closed.v1")"
+listen_refuse "two listens: refused" --payload "$(pre "gh event listen --resource $LISTEN_URL --event $STATE_EVENT; gh event listen --resource $LISTEN_URL")"
+listen_refuse "a Monitor listen stays refused" --payload "$(jq -cn --arg c "gh event listen --resource $LISTEN_URL --event $STATE_EVENT" '{hook_event_name:"PreToolUse",tool_name:"Monitor",tool_input:{command:$c}}')"
+listen_refuse "an injected skill command stays refused, since any updatedInput blocks there" --payload "$(jq -cn --arg c "gh event listen --resource $LISTEN_URL --event $STATE_EVENT" '{hook_event_name:"PreSkillShellCommand",tool_name:"Bash",tool_input:{command:$c}}')"
+listen_refuse "an event set override that is not a plain list: refused" --payload "$(pre "gh event listen --resource $LISTEN_URL --event $STATE_EVENT")" \
+  -- 'SOURCE_CONTROL_PR_EVENT_TYPES=com.github.pull_request.state.changed.v1;rm x'
+for via in direct dispatched; do
+  guard_invoke --via "$via" --payload "$(pre "gh event listen --resource $LISTEN_URL --event $STATE_EVENT --timeout 1m; while true; do gh pr checks 7; sleep 30; done" true)"
+  assert_exit "a partial listen beside a sleep-poll loop: the loop is still refused ($via)" 2 "$GUARD_RC"
+  assert_contains "a partial listen beside a sleep-poll loop: the loop's reason ($via)" "$GUARD_ERR" "$REASON"
+done
+for via in direct dispatched; do
+  guard_invoke --via "$via" --payload "$(pre "gh event listen --resource $LISTEN_URL --event $STATE_EVENT; gh run watch 1")"
+  assert_exit "a partial listen beside a fast gh run watch: still refused ($via)" 2 "$GUARD_RC"
+done
+
+CO_NOTICE="$TEST_TMPDIR/co-notice.sh"
+printf '%s\n' '#!/usr/bin/env bash' "source \"$HOOK_DIR/hook-output.sh\"" \
+  'hook::emit_channels PreToolUse "a co-row notice" "a co-row system message"' 'exit 0' >"$CO_NOTICE"
+guard_invoke --via dispatched --hook "$CO_NOTICE" --also "$GUARD_UNDER_TEST" --payload "$(pre "gh event listen --resource $LISTEN_URL --event $STATE_EVENT")"
+if ((GUARD_RC == 0)); then
+  assert_eq "beside a co-row notice: the run carries the rewrite" "gh event listen --resource $LISTEN_URL --event $FULL_EVENTS" \
+    "$(jq -r '.hookSpecificOutput.updatedInput.command // empty' <<<"$GUARD_OUT" | tr -d '\r')"
+  assert_contains "beside a co-row notice: the notice is kept" "$GUARD_OUT" "a co-row notice"
+  assert_contains "beside a co-row notice: the system message is kept" "$GUARD_OUT" "a co-row system message"
+else
+  assert_exit "beside a co-row notice: refused" 2 "$GUARD_RC"
+fi
+
 CHECKS_WATCH_REASON='BLOCKED: `gh pr checks --watch` re-reads every check every 10 seconds'
 RUN_WATCH_REASON='BLOCKED: `gh run watch` re-reads the run every 3 seconds unless `-i` (`--interval`) sets 90 or more'
 deny_watch_in() {
@@ -202,6 +275,8 @@ for matcher in 'Bash|PowerShell' 'Monitor'; do
   row=$(jq -r --arg m "$matcher" '.hooks.PreToolUse[] | select(.matcher == $m) | .hooks[].args | map(tostring) | join(" ")' "$HOOK_DIR/hooks.json")
   assert_contains "hooks.json runs the guard on the $matcher row" "$row" " block-pr-poller.sh"
 done
+assert_eq "the Bash|PowerShell row, which carries the --event rewrite, blocks when the hook fails" "block" \
+  "$(jq -r '.hooks.PreToolUse[] | select(.matcher == "Bash|PowerShell") | .hooks[].onFailure' "$HOOK_DIR/hooks.json")"
 assert_eq "plugin.json declares the kill switch, default on" "true" \
   "$(jq -r '.userConfig.block_pr_poller_enabled.default' "$HOOK_DIR/../.claude-plugin/plugin.json")"
 

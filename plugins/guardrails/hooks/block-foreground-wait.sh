@@ -145,5 +145,25 @@ if [[ "$FWG_HIT" == watch ]]; then
   FWG_WHAT='`--watch` command'
   FWG_TAIL=""
 fi
-echo "BLOCKED: This $FWG_WHAT waits in the foreground. Run it with run_in_background set to true, or as a Monitor command, and read the result when it finishes.$FWG_TAIL" >&2
+FWG_REASON="BLOCKED: This $FWG_WHAT waits in the foreground. Run it with run_in_background set to true, or as a Monitor command, and read the result when it finishes.$FWG_TAIL"
+
+FWG_LISTEN_RE='event[[:space:]]+listen'
+hook::jq_fields "$INPUT" '.hook_event_name' || HOOK_JQ_FIELDS=("")
+if [[ "${HOOK_JQ_FIELDS[0]-}" == PreToolUse && ! "$FWG_COMMAND" =~ $FWG_LISTEN_RE ]] &&
+  [[ -z "${CLAUDE_CODE_DISABLE_BACKGROUND_TASKS-}" || "${CLAUDE_CODE_DISABLE_BACKGROUND_TASKS}" == 0 ||
+    "${CLAUDE_CODE_DISABLE_BACKGROUND_TASKS}" == false ]]; then
+  FWG_DOC=$(jq -c --arg ctx "guardrails moved this wait to the background. In the main session its result arrives as a task-complete notice. In a foreground subagent, a background command stops when your run ends and no notice arrives: read its output file, or keep working, before your final answer; do not end the run expecting a notice." \
+    '{hookSpecificOutput: {hookEventName: "PreToolUse", updatedInput: (.tool_input + {run_in_background: true}), additionalContext: $ctx}}' \
+    <<<"$INPUT" 2>/dev/null)
+  FWG_DOC="${FWG_DOC//$'\r'/}"
+  if [[ -n "$FWG_DOC" ]]; then
+    if declare -F run_guards::rewrite >/dev/null; then
+      run_guards::rewrite "$FWG_DOC" "$FWG_REASON"
+    else
+      hook::emit_document "$FWG_DOC"
+    fi
+    exit 0
+  fi
+fi
+echo "$FWG_REASON" >&2
 exit 2
