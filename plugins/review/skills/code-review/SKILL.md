@@ -451,5 +451,4 @@ A hold is not a finding. A `cost` hold belongs to the change, so return it with 
 and no hold adds to the findings count. Every other flag, a `manifest <field>: flag` line and
 every blocking or advisory finding included, is a normal finding and never sets `hold`. With no
 `hold` field in the schema, return none. The classes and the field's shape come from the prompt and
-output schema of the workflow that invokes this skill; no ci-workflows workflow defines them now, so
-a run with no prompt-defined classes uses the defaults above.
+output schema of the workflow that invokes this skill.

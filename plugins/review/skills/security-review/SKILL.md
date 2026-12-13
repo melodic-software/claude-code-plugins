@@ -490,5 +490,4 @@ setting, or a billed resource).
 An IMPORTANT or SUGGESTION finding, a `manifest <field>: flag` line short of CRITICAL, and every
 other finding is a normal finding and never sets `hold`. With no `hold` field in the schema,
 seat-run mode included, return none. The classes, the `TRUSTED PATHS:` line and the field's shape
-come from the prompt and output schema of the workflow that invokes this skill; no ci-workflows
-workflow defines them now, so a run with no prompt-defined classes uses the defaults above.
+come from the prompt and output schema of the workflow that invokes this skill.
