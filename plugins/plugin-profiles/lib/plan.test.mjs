@@ -76,6 +76,16 @@ test("an off dependency reached through a left-alone plugin that is on is report
   assert.deepEqual(result.dependenciesOff, [{ id: "leaf@vendor", neededBy: ["mid@vendor"], offAt: "user" }]);
 });
 
+test("an off dependency of a member that stays off is not reported", () => {
+  const result = run({
+    build: profile("build", { plugins: ["impl@m", "held@m"] }),
+    inventory: installed({ id: "impl@m", dependsOn: ["dep@vendor"] }, { id: "held@m", dependsOn: ["dep@vendor"] }, "dep@vendor"),
+    layers: { project: { enabledPlugins: { "held@m": false } }, user: { enabledPlugins: { "dep@vendor": false } } },
+  });
+  assert.deepEqual(result.pinned, [{ id: "held@m", by: "repository", value: false }]);
+  assert.deepEqual(result.dependenciesOff, [{ id: "dep@vendor", neededBy: ["impl@m"], offAt: "user" }]);
+});
+
 test("a member's dependency that is not installed is reported only as missing", () => {
   const result = run({ build: profile("build", { plugins: ["impl@m"] }), inventory: installed({ id: "impl@m", dependsOn: ["dep@vendor"] }) });
   assert.deepEqual(result.dependenciesOff, []);

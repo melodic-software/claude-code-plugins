@@ -402,7 +402,7 @@ function previewLines(p, gate, { nameUntouched = true } = {}) {
   for (const d of r.dependenciesOff) {
     const fix = d.offAt === "managed"
       ? "managed settings keep it off, so ask whoever manages them"
-      : `turn it on with: claude plugin enable ${d.id}${d.offAt === "local" || d.offAt === "project" ? " --scope local" : ""}`;
+      : `turn it on with: claude plugin enable ${d.id}${d.offAt === "local" || d.offAt === "project" ? " --scope local" : ""}${r.target === "session" ? ", then run this apply again" : ""}`;
     lines.push(`Off and left alone, though ${list(d.neededBy)} ${d.neededBy.length === 1 ? "needs" : "need"} it: ${d.id}. Apply does not switch it on, since this profile does not name its marketplace; ${fix}`);
   }
   for (const g of gate) {

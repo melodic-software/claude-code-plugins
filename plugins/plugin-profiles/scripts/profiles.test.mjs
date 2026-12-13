@@ -117,6 +117,10 @@ test("apply warns of a member's installed dependency that is off in a marketplac
   const local = folderOff.run(["apply", "build", "--for", "folder", "--dry-run"]);
   assert.equal(local.status, 0, local.stderr);
   assert.match(local.stdout, /widget@vendor\. .*claude plugin enable widget@vendor --scope local/);
+  assert.doesNotMatch(local.stdout, /then run this apply again/);
+  const session = folderOff.run(["apply", "build", "--for", "session", "--dry-run"]);
+  assert.equal(session.status, 0, session.stderr);
+  assert.match(session.stdout, /claude plugin enable widget@vendor --scope local, then run this apply again/);
 });
 
 test("with nobody to ask and no --yes, apply writes nothing and exits 1", () => {

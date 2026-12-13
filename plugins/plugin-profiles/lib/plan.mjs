@@ -84,7 +84,8 @@ export function plan({ catalog, profile: name, inventory, layers, current = laye
 
   const leftAlone = new Set(untouched);
   const neededBy = new Map();
-  const queue = [...desired].filter((id) => inventory.has(id) && !leftAlone.has(id));
+  const onAfter = (id) => (id in writes ? writes[id] : effective(layers, id) === true);
+  const queue = [...desired].filter((id) => inventory.has(id) && !leftAlone.has(id) && onAfter(id));
   const walked = new Set(queue);
   while (queue.length) {
     const id = queue.pop();
