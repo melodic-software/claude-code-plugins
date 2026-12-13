@@ -7,9 +7,11 @@ table (§3); drift found by that audit is recorded here.
 
 ## [22.0.1] - 2026-12-13
 
-Patch. The autonomy-ladder policy names the trust-hold label the merge gate reads,
-`provenance: untrusted`, in place of `work-class: untrusted-provenance`, which held nothing. No
-topology, escalation contract, capability tier or invariant changes.
+Patch. The autonomy-ladder policy names the trust-hold label as `provenance: untrusted`, the label
+the merge-hold code defines, in place of `work-class: untrusted-provenance`. The babysit trust hold
+already refused both, since it matches any linked-issue label containing `untrusted`; checks that
+match the exact label, such as the briefed-issue admission check, read only `provenance: untrusted`.
+No topology, escalation contract, capability tier or invariant changes.
 
 ## [22.0.0] - 2026-12-13
 
