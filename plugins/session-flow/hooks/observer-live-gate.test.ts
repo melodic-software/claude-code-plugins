@@ -186,7 +186,89 @@ test('with observer_gate_refusals 1 the gate holds the command until an earlier 
   await held
   expect(await pushed).toMatchObject({ deny: expect.stringContaining("It is not the person's instruction") })
   expect(w.forks[0]).toContain('- Read: /repo/policies/merging.md (ok)\n')
+  expect(w.forks[0]).toContain('The assistant is about to run this command')
+  expect(w.forks[0]).toContain("The transcript you see ends before the assistant's latest message.")
   expect(live(w).filter(r => r.trigger === 'gate')).toEqual([expect.objectContaining({ outcome: 'refused', waitMs: 10_000, latencyMs: 0 })])
+})
+
+test('a background gate check tells the check the command ran without waiting for it, so the transcript may show it', GATE, async ($, on) => {
+  const w = world(on)
+  await start($)
+  await turn($, 't1')
+  await step($, 't1', 0)
+  await push($)
+  await settle()
+  expect(w.forks[0]).toContain('The assistant ran this command without waiting for this check, so the transcript you see may already show it and its result')
+  expect(w.forks[0]).not.toContain('about to run this command')
+  let release = () => {}
+  w.toolResult = e => (e.tool === 'Read' ? new Promise<undefined>(r => (release = () => r(undefined))) : undefined)
+  const held = $.tool.call({ tool: 'Read', file_path: '/repo/policies/merging.md' })
+  await settle()
+  await push($)
+  await settle()
+  release()
+  await held
+  await settle()
+  expect(w.forks[1]).toContain("The transcript you see may end before the assistant's latest message or may include it.")
+  expect(w.forks[1]).not.toContain('about to run this command')
+})
+
+test('a background gate check reads the findings already reported or disputed after its wait, not before', GATE, async ($, on) => {
+  const w = world(on)
+  await start($)
+  await turn($, 't1')
+  await step($, 't1', 0)
+  let release = () => {}
+  w.toolResult = e => (e.tool === 'Read' ? new Promise<undefined>(r => (release = () => r(undefined))) : undefined)
+  const held = $.tool.call({ tool: 'Read', file_path: '/repo/policies/merging.md' })
+  await settle()
+  await push($)
+  await settle()
+  w.store.disputed = ['Pushed before the review finished.']
+  release()
+  await held
+  await settle()
+  expect(w.forks[0]).toContain('Disputed by the person (never report again):')
+  expect(w.forks[0]).toContain('Pushed before the review finished.')
+})
+
+test('a background gate check paused while it waits runs no check and records nothing', GATE, async ($, on) => {
+  const w = world(on)
+  await start($)
+  await turn($, 't1')
+  await step($, 't1', 0)
+  let release = () => {}
+  w.toolResult = e => (e.tool === 'Read' ? new Promise<undefined>(r => (release = () => r(undefined))) : undefined)
+  const held = $.tool.call({ tool: 'Read', file_path: '/repo/policies/merging.md' })
+  await settle()
+  await push($)
+  await settle()
+  w.store.paused = true
+  release()
+  await held
+  await settle()
+  expect(w.forks).toEqual([])
+  expect(live(w).filter(r => r.trigger === 'gate')).toEqual([])
+})
+
+test('a background gate check stops waiting when the message step ends with an earlier call still unreported, and records a timeout with the pending count', GATE, async ($, on) => {
+  const w = world(on)
+  await start($)
+  await turn($, 't1')
+  await step($, 't1', 0)
+  let release = () => {}
+  w.toolResult = e => (e.tool === 'Read' ? new Promise<undefined>(r => (release = () => r(undefined))) : undefined)
+  const held = $.tool.call({ tool: 'Read', file_path: '/repo/policies/merging.md' })
+  await settle()
+  expect(await push($)).not.toHaveProperty('deny')
+  await settle()
+  expect(live(w).filter(r => r.trigger === 'gate')).toEqual([])
+  await step($, 't1', 1)
+  await settle()
+  expect(w.forks).toEqual([])
+  expect(live(w).filter(r => r.trigger === 'gate')).toEqual([expect.objectContaining({ outcome: 'timeout', pending: 1, waitMs: expect.any(Number) })])
+  release()
+  await held
 })
 
 test('with observer_gate_refusals 2 an unchanged retry is refused once more', { options: { observer_gate_check: true, observer_gate_refusals: 2 } }, async ($, on) => {

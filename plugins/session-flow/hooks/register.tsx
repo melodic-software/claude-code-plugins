@@ -28,6 +28,13 @@ let opts: Options
 let me: Peer | undefined
 let notified: string[] = []
 let batch: Call[] = []
+let endBatch = () => {}
+let batchEnded = new Promise<void>(resolve => (endBatch = resolve))
+const newBatch = () => {
+  endBatch()
+  batchEnded = new Promise<void>(resolve => (endBatch = resolve))
+  batch = []
+}
 
 const list = async ($: EngineInterface, key: string) => {
   const v = await $.store.get(key)
@@ -221,7 +228,7 @@ const gate = async ($: EngineInterface, command: string, siblings: readonly Call
       let started = await $.clock.now()
       const after = (ms: number) => new Promise<'timeout'>(resolve => $.clock.after(ms, () => resolve('timeout')))
       const deadline = holdLimitMs === undefined ? undefined : after(opts.gateTimeoutMs)
-      const [seen, disputed, notRelevant, unclear, named] = [await list($, 'seen'), await list($, 'disputed'), await list($, 'notRelevant'), (await count($, 'unclear')) > 0, await $.session.redact(command)]
+      const named = await $.session.redact(command)
       const replied = async (reply: GateReply, extra: { usage?: object; waitMs?: number; pending?: number } = {}) => {
         const e: Event = { kind: 'gate-replied', command: named, reply, latencyMs: (await $.clock.now()) - started, ...extra }
         if (opts.gateRefusals > 0 || st.sid === sessionId) return dispatch($, e)
@@ -236,8 +243,11 @@ const gate = async ($: EngineInterface, command: string, siblings: readonly Call
         const waited = await $.clock.now()
         waitMs = waited - started
         started = waited
-        if (settled === 'timeout') return await replied({ isAnswered: false, reason: 'timeout' }, { waitMs, pending: siblings.filter(c => c.status === 'pending').length })
+        const pending = siblings.filter(c => c.status === 'pending').length
+        if (settled === 'timeout' || pending > 0) return await replied({ isAnswered: false, reason: 'timeout' }, { waitMs, pending })
+        if (!step(m, { kind: 'gate-requested', command, paused: (await $.store.get('paused')) === true }, opts).effects.some(fx => fx.kind === 'gate-fork')) return undefined
       }
+      const [seen, disputed, notRelevant, unclear] = [await list($, 'seen'), await list($, 'disputed'), await list($, 'notRelevant'), (await count($, 'unclear')) > 0]
       const prompt = buildPrompt(seen, disputed, undefined, notRelevant, unclear, {
         autoSend: true,
         kinds: optionalKinds(opts),
@@ -248,6 +258,7 @@ const gate = async ($: EngineInterface, command: string, siblings: readonly Call
         override: opts.checkPrompt,
         heldCommand: command,
         batch: batchLines(siblings),
+        commandRan: holdLimitMs === undefined,
       })
       const r = await Promise.race([$.model.fork({ prompt }), deadline ?? after(opts.gateTimeoutMs)]).catch(() => 'error' as const)
       const reply = r === 'timeout' || r === 'error' ? { isAnswered: false as const, reason: r } : r.isAnswered ? { isAnswered: true as const, text: await $.session.redact(r.text) } : { isAnswered: false as const, reason: 'error' as const }
@@ -412,6 +423,7 @@ export const register: Register = (on, options) => {
   hs = harnessInitial()
   me = undefined
   notified = []
+  newBatch()
   if (options.observer_enabled !== true) return
   const read = readOptions(options)
   opts = read.options
@@ -480,7 +492,7 @@ export const register: Register = (on, options) => {
     await run($, { kind: 'tool-called', main, name: e.tool })
     const command = (e as { command?: unknown }).command
     let settle = () => {}
-    const own: Call = { name: e.tool, input: e, status: 'pending', settled: new Promise<void>(resolve => (settle = resolve)) }
+    const own: Call = { name: e.tool, input: e, status: 'pending', settled: new Promise<void>(resolve => ((settle = resolve), void batchEnded.then(resolve))) }
     const end = (status: Call['status']) => {
       own.status = status
       settle()
@@ -506,12 +518,13 @@ export const register: Register = (on, options) => {
   on('turn.step', async function* ($, e, next) {
     await run($, { kind: 'step', main: e.agentId === undefined, turnId: e.turnId, index: e.index })
     if (e.agentId === undefined && opts.harnessCheck) await runHarness($, { kind: 'step', at: await $.clock.now() })
-    if (e.agentId === undefined) batch = []
+    if (e.agentId === undefined) newBatch()
     return yield* next(e)
   })
 
   on('turn.complete', async ($, e, next) => {
     await run($, { kind: 'turn-completed', main: e.agentId === undefined, turnId: e.turnId, isAborted: e.isAborted, durationMs: e.durationMs, usage: e.usage })
+    if (e.agentId === undefined) newBatch()
     if (e.agentId === undefined && opts.harnessCheck) {
       await runHarness($, { kind: 'turn-completed', at: await $.clock.now(), usage: e.usage })
       await runHarness($, { kind: 'account', id: await transcriptTail($).catch(() => undefined) })

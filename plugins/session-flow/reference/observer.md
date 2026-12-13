@@ -135,7 +135,7 @@ to stop sending, turn auto-send off.
 check that sees the command. The default pattern matches outward GitHub and git writes: `git push`;
 `gh pr` create, merge, comment, review, ready, edit and close; `gh issue` create, comment, edit and
 close; `gh release` create, edit, delete and upload; `gh api` with a writing method; and `gh api
-graphql` mutations. The check reads the transcript as the main thread last sent it, which ends
+graphql` mutations. The check reads the transcript as the main thread last sent it, which can end
 before the message that made the command, so it is also given the calls that message made before
 the command, each marked `ok` or `failed` (refused or errored), and told to count only an `ok` one
 as a step the command needs. The check starts only once those calls have finished, so a call still
@@ -143,7 +143,10 @@ running never counts against the command.
 
 With `observer_gate_refusals` at its default `0` the gate is observe-only: the command runs without
 waiting, and the background check waits for the earlier calls however long they run, then gets the
-whole `observer_gate_timeout_seconds`. It records each finding, whatever its category, as an
+whole `observer_gate_timeout_seconds`. Since the command did not wait, the check is told it already
+ran and that the transcript may show it. A call still unfinished when the message's step ends (the
+next model step or the turn's end) ends the check as `timeout` with `pending`, and a pause during
+the wait skips the check. It records each finding, whatever its category, as an
 `observed` row naming the finding and the command, refusing nothing, so the share of gate findings
 that are not useful can be measured before refusals are turned on. When set to `1` or higher, the
 gate holds the command until the check returns and refuses it with the observer's note at most
