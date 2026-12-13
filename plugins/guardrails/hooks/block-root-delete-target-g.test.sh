@@ -4,7 +4,8 @@
 
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TEST_TMPDIR="$(mktemp -d)"
-trap 'rm -rf "$TEST_TMPDIR"' EXIT
+RDT_GB=""
+trap 'rm -rf "$TEST_TMPDIR" "$RDT_GB"' EXIT
 # shellcheck source=block-root-delete-target-fixtures.sh
 source "$HOOK_DIR/block-root-delete-target-fixtures.sh"
 
@@ -29,10 +30,12 @@ rdt_job "another job's tmp blocks" 2 "rm -rf '$RDT_JH/.claude/jobs/job-2/tmp/y'"
 rdt_job 'unset, the path blocks' 2 "rm -rf '$RDT_JD/tmp/x'" ""
 rdt_job 'a relative value grants nothing' 2 "rm -rf '$RDT_JD/tmp/x'" ".claude/jobs/job-1"
 rdt_job 'a value with a dotdot component grants nothing' 2 "rm -rf '$RDT_JD/tmp/x'" "$RDT_JH/.claude/jobs/job-2/../job-1"
-rdt_job 'a value with a glob grants nothing' 2 "rm -rf '$RDT_JD/tmp/x'" "$RDT_JH/.claude/jobs/job-*"
+mkdir -p "$RDT_JH/.claude/jobs/glob*/tmp/q"
+rdt_job 'a value with a glob grants nothing' 2 "rm -rf '$RDT_JH/.claude/jobs/glob*/tmp/q'" "$RDT_JH/.claude/jobs/glob*"
 rdt_job 'a job directory outside ~/.claude/jobs grants nothing' 2 "rm -rf '$RDT_JH/.claude/other/job-3/tmp/z'" \
   "$RDT_JH/.claude/other/job-3"
-rdt_job 'a nested value grants nothing' 2 "rm -rf '$RDT_JD/tmp/x/sub/q'" "$RDT_JD/tmp/x"
+mkdir -p "$RDT_JD/tmp/x/tmp/q"
+rdt_job 'a nested value grants nothing' 2 "rm -rf '$RDT_JD/tmp/x/tmp/q'" "$RDT_JD/tmp/x"
 rdt_job 'the jobs directory as the value grants nothing' 2 "rm -rf '$RDT_JH/.claude/jobs/tmp/q'" "$RDT_JH/.claude/jobs"
 rdt_job 'the command text cannot set it' 2 "CLAUDE_JOB_DIR='$RDT_JD' rm -rf '$RDT_JD/tmp/x'" ""
 rdt_job 'a protected tree inside tmp still blocks' 2 "rm -rf '$RDT_JD/tmp/x'" "$RDT_JD" \
@@ -49,6 +52,21 @@ if ln -s "$RDT_JH/.claude/projects/p" "$RDT_JH/.claude/jobs/job-link" 2>/dev/nul
 else
   rdt_skip "ln -s makes no real symlink on this host (1 case)"
 fi
+
+mkdir -p "$RDT_TOP/.work"
+RDT_GB=$(mktemp -d "$RDT_TOP/.work/rdt-job-scratch.XXXXXX")
+RDT_GH="$RDT_GB/home"
+RDT_GD="$RDT_GH/.claude/jobs/job-1"
+mkdir -p "$RDT_GD/tmp/x" "$RDT_GD/out"
+rdt_jobo() {
+  expect_both "job scratch, home outside temp roots: $1" "$2" --cwd / --command "$3" -- "HOME=$RDT_GH" \
+    "CLAUDE_JOB_DIR=$4"
+}
+rdt_jobo 'a path under $CLAUDE_JOB_DIR/tmp allowed' 0 "rm -rf '$RDT_GD/tmp/x'" "$RDT_GD"
+rdt_jobo 'tmp itself blocks' 2 "rm -rf '$RDT_GD/tmp'" "$RDT_GD"
+rdt_jobo 'a glob over tmp blocks' 2 "rm -rf '$RDT_GD/tmp/'*" "$RDT_GD"
+rdt_jobo 'a sibling of tmp blocks' 2 "rm -rf '$RDT_GD/out'" "$RDT_GD"
+rdt_jobo 'unset, the path blocks' 2 "rm -rf '$RDT_GD/tmp/x'" ""
 
 RDT_RB="$TEST_TMPDIR/rdt-reaped"
 RDT_RC="$RDT_RB/clone"
