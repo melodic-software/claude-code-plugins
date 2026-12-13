@@ -57,6 +57,8 @@ Options:
   --idle-minutes N      Stale-lock idle window in minutes (default: 120).
   --log FILE            Append output to FILE and hold FILE.lock via flock
                         (default: \${XDG_STATE_HOME:-~/.local/state}/worktree-reap/reap.log).
+                        Only the default rotates at 1 MiB before a non-dry run.
+                        Default logging refuses a symlinked worktree-reap directory.
   --no-log              Write to stdout/stderr only (skip log file and flock).
   --no-pr-proof         Do not pass --merged-pr-proof to landed-work.sh (offline).
   --no-cache            Check every worktree in full instead of reusing a cached
@@ -119,6 +121,7 @@ dry_run=false
 hours=""
 idle_minutes=120
 use_log=true
+default_log=true
 no_pr_proof=false
 use_cache=true
 report_only=false
@@ -162,6 +165,7 @@ while [[ $# -gt 0 ]]; do
         exit 2
       }
       log="$2"
+      default_log=false
       use_log=true
       shift 2
       ;;
@@ -320,13 +324,9 @@ if $use_log; then
     printf '%s: --log needs flock or perl to hold its lock; install one or pass --no-log\n' "$PROG" >&2
     exit 2
   fi
-  mkdir -p "$(dirname -- "$log")"
-  exec > >(tee -a "$log") 2>&1
-  exec 9>"$log.lock"
-  if ! lock_fd9; then
-    printf '%s another reap run holds %s; exiting\n' "$(date -Is)" "$log.lock"
-    exit 0
-  fi
+  # shellcheck source=lib/worktree-reap-log.sh
+  . "$SCRIPT_DIR/lib/worktree-reap-log.sh" 2>/dev/null || lib_missing worktree-reap-log.sh
+  reap_log_open "$state_dir" "$log" "$default_log" "$dry_run" "$PROG"
 fi
 
 export GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=never
