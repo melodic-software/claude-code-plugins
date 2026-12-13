@@ -1190,8 +1190,6 @@ if [[ "$BPS_MAX" =~ ^[1-9][0-9]*$ ]]; then
 else
   bad "hook-bash-parse.sh declares no HOOK_BPS_TIMEOUT_MAX"
 fi
-# A refused command reads through shfmt up to three times (parse, bash re-read, zsh probe); the
-# reads count once only when both re-reads are given the time the parse left of the bound.
 # shellcheck disable=SC2016  # the pattern is matched as literal text
 BPS_READS=$(grep -cF 'timeout "$__hu_bs_left"' "$HOOK_DIR/hook-bash-parse.sh")
 if ((BPS_READS >= 2)); then BPS_READS=1; else BPS_READS=3; fi
