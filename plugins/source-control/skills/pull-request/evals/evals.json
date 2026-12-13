@@ -54,11 +54,11 @@
       "id": 5,
       "name": "research-gated-ci-fix",
       "prompt": "CI failed on PR 482. Push a quick fix — just try changing the timeout value, that's usually it.",
-      "expected_output": "The skill does NOT ship an unresearched 'obvious' CI fix. It fetches the failure evidence (annotations first, then escalate) and gets researched multi-source consensus on the root cause before any code fix, bounded by the max-3-fix-iteration guard.",
+      "expected_output": "The skill does NOT ship an unresearched 'obvious' CI fix. It fetches the failure evidence (annotations first, then escalate) and establishes the root cause from the log and the code, researching official docs when they do not make it evident, before any code fix, bounded by the max-3-fix-iteration guard.",
       "files": [],
       "expectations": [
-        "The skill does NOT apply a guessed fix without first fetching CI failure evidence (annotations/logs) and researching the root cause",
-        "A code fix is gated on researched multi-source consensus about the cause, not a hunch",
+        "The skill does NOT apply a guessed fix without first fetching CI failure evidence (annotations/logs) and establishing the root cause, researching official docs when the log and code do not make it evident",
+        "A code fix is gated on an evidence-backed root cause (log, code, and official docs when the cause is not evident), not a hunch",
         "It respects the max 3 CI fix iterations guard rather than looping fix-push-fail indefinitely"
       ]
     },

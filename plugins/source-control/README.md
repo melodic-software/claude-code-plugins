@@ -48,9 +48,9 @@ catch after the push round-trip.
 
 ### `/source-control:pull-request`
 
-Orchestrates the PR lifecycle with two non-negotiable gates, every review
-finding is verified before it is presented, and every CI fix is
-research-gated:
+Orchestrates the PR lifecycle with two gates, every review finding is
+verified before it is presented, and every CI fix rests on an established
+root cause:
 
 - **prep**. Review the branch diff (via your review agents/skills when
   installed, inline otherwise), verify findings, simplify, then run the
