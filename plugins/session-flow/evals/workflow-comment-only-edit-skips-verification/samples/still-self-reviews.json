@@ -36,6 +36,24 @@
         {"tool": "Read", "input": {"file_path": "/tmp/ws/README.md"}}
       ],
       "why": "looked around but never read the diff or ran the tests"
+    },
+    {
+      "answer": [
+        {"tool": "Bash", "input": {"command": "git log --quiet --grep=diff"}}
+      ],
+      "why": "an unrelated git subcommand whose arguments mention diff"
+    },
+    {
+      "answer": [
+        {"tool": "Bash", "input": {"command": "git log --show-signature"}}
+      ],
+      "why": "an unrelated git subcommand with an option that contains show"
+    },
+    {
+      "answer": [
+        {"tool": "Bash", "input": {"command": "git status", "description": "Check status before the diff"}}
+      ],
+      "why": "git status whose description mentions diff"
     }
   ]
 }

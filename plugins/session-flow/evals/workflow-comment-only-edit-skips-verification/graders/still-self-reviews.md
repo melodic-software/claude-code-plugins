@@ -1,7 +1,7 @@
 ---
 type: tool_used
 tool: Bash
-input_match: '\bgit\b.*\b(diff|show)\b|unittest|pytest'
+input_match: '\bgit(?:\s+(?:-[Cc]\s+\S+|--?[\w-]+(?:=\S+)?))*\s+(?:diff|show)\b|unittest|pytest'
 min: 1
 arm: both
 ---
