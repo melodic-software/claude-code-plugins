@@ -69,7 +69,7 @@ defined in SKILL.md.
 
 **Zero-PR fast path:** if discovery returns an empty list, report `No open PRs need
 attention.` and call `ScheduleWakeup(delaySeconds=1200, reason="no open PRs",
-prompt="/source-control:babysit-prs")`. Exit the iteration.
+prompt="<the exact input this loop fired with, verbatim>")`. Exit the iteration.
 
 ### 5.0.3 Evidence-based fresh rescan
 
@@ -439,9 +439,11 @@ single-session `/loop` wakeup. Reach for `/schedule` when that is what is wanted
 ScheduleWakeup(
   delaySeconds: <per the engine recommendation, or the ladder above>,
   reason: "<specific reason for this delay>",
-  prompt: "/source-control:babysit-prs"
+  prompt: "<the exact input this loop fired with, verbatim>"
 )
 ```
+
+Pass the input this iteration fired with unchanged, for example `/source-control:babysit-prs worker --unattended owner/repo#87`. A bare `/source-control:babysit-prs` runs the configured `default_tier` and re-resolves scope, which drops the typed tier, scope and `--unattended`. A `/source-control:babysit-loop` cycle that paces through this section wakes its own input, never babysit-prs.
 
 ## 5.4 Never-do list
 
