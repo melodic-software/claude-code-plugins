@@ -235,6 +235,19 @@ deny "a breaking create here, then a short body for another repository named bef
 pass "--repo= before the action naming another repository" "gh pr --repo=other/repo create -t t -F nofix.md" "$FULL"
 deny "--repo= before the action naming this repository" "gh pr --repo=acme/widgets create -t t -F nofix.md" "$FULL" 'Missing a "## Fix" section'
 pass "two compliant segments" "gh pr create --title t --body-file good.md && gh pr edit 5 --body-file good.md" "$FULL"
+hd() { printf "%s --body-file - <<'EOF'\n%s\nEOF" "$1" "$2"; }
+pass "two segments each reading its own compliant heredoc" "$(hd 'gh pr create --title t' "$GOOD")"$'\n'"$(hd 'gh pr edit 5' "$GOOD")" "$FULL"
+deny "a compliant heredoc create, then an edit whose heredoc breaks the format" "$(hd 'gh pr create --title t' "$GOOD")"$'\n'"$(hd 'gh pr edit 5' "$NOFIX")" "$FULL" 'Missing a "## Fix" section'
+deny "a heredoc create breaking the format, then a compliant heredoc edit" "$(hd 'gh pr create --title t' "$NOFIX")"$'\n'"$(hd 'gh pr edit 5' "$GOOD")" "$FULL" 'Missing a "## Fix" section'
+deny "a piped heredoc for each of two creates, the second breaking the format" "cat <<'EOF' | gh pr create --title t --body-file -"$'\n'"$GOOD"$'\n'"EOF"$'\n'"cat <<'EOF' | gh pr create --title u -F -"$'\n'"$NOFIX"$'\n'"EOF" "$FULL" 'Missing a "## Fix" section'
+deny "a piped body for one create, then a heredoc create breaking the format" "printf x | gh issue create -t t -F -; $(hd 'gh pr create --title t' "$NOFIX")" "$FULL" 'Missing a "## Fix" section'
+UNREL="cat >/dev/null <<'EOF'"$'\n'"$NOFIX"$'\n'"EOF"
+pass "an unrelated heredoc, a piped create, then a compliant heredoc create" "$UNREL"$'\n'"cat good.md | gh pr create -t t -F -"$'\n'"$(hd 'gh pr create --title u' "$GOOD")" "$FULL"
+pass "a piped create, then an unrelated heredoc it does not read" "printf x | gh pr create -t t -F -; $UNREL" "$FULL"
+deny "an unrelated heredoc, then a heredoc create breaking the format" "$UNREL"$'\n'"$(hd 'gh pr create --title t' "$NOFIX")" "$FULL" 'Missing a "## Fix" section'
+BOTH=$(mkrepo both $'pr_body_required_sections:\n  - Summary\n  - Fix\n'"$IKEY")
+pass "an issue heredoc then a PR heredoc, each judged against its own template" "$(hd 'gh issue create --title t' "$IGOOD")"$'\n'"$(hd 'gh pr create --title t' "$GOOD")" "$BOTH"
+deny "an issue heredoc then a PR heredoc missing a section" "$(hd 'gh issue create --title t' "$IGOOD")"$'\n'"$(hd 'gh pr create --title t' "$NOFIX")" "$BOTH" 'Missing a "## Fix" section'
 RC=0
 OUT=$(GUARDRAILS_BFV_SEGMENT=9 bash "$HOOK" <<<"$(payload "gh pr create --title t --body-file good.md" "$FULL")" 2>&1) || RC=$?
 assert_eq "an inherited segment index without its parent marker -> ignored" "0" "$RC"

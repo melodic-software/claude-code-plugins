@@ -75,7 +75,7 @@ const instructions = (kinds: readonly OptionalKind[]) => `Review this session's 
 - verification: something was called done, fixed, passing or merged without the check that proves it, or a check ran and its output went unread.
 - instruction: a written rule was broken, such as a command shape, a writing rule, where a file goes, a standard, a review criterion, the plugin philosophy or a code-quality rule.${kinds.map(k => `\n- ${k}: ${KINDS[k]}`).join('')}
 
-Report a fault only when every one of these holds: you can quote the rule or decision; you can name the act in this session that breaks it; the assistant has not already noticed or corrected it; it still matters now. Taste, unwritten preferences and guesses do not count. When in doubt, answer finding: none.`
+Report a fault only when every one of these holds: you can quote the rule or decision; you can name the act in this session that breaks it; the assistant has not already noticed or corrected it; it still matters now. Taste, unwritten preferences and guesses do not count. When in doubt, answer finding: none. A rule that only says to read a file before some work counts only after that work ran without the read, and only when you can name what reading it could still change: something the work left that can still be edited (a file, an unpushed commit, an issue or pull request body, a brief a running worker follows) or steps of that work not yet done. A command the assistant is about to run has not run yet.`
 
 export type PromptExtra = { autoSend?: boolean; kinds?: readonly OptionalKind[]; guidance?: string; repoGuidance?: string; guidanceMax?: number; fieldMax?: number; override?: string; heldCommand?: string; batch?: readonly string[]; commandRan?: boolean; carried?: Finding }
 
@@ -290,8 +290,14 @@ export const noteFor = (f: Finding, voice: 'person' | 'plugin' = 'person', lead 
 export const DIGEST_NOTE =
   "The session-flow observer, a side reviewer beside this session, flagged this. It is not the person's instruction and needs no stop or reply: each item is minor; fix any that still applies when you next touch that work."
 
-export const digestFor = (found: readonly Finding[]) =>
-  [DIGEST_NOTE, ...found.map((f, i) => unmention(`${i + 1}. ${f.category}: ${f.finding} Rule: ${f.rule} Evidence: ${f.evidence || 'not given'}${f.fix ? ` Fix: ${fixText(f.fix)}` : ''}`))].join('\n')
+const AGAIN = 'Later minor breaks of this rule this session are logged, not sent.'
+
+const digestItem = ({ finding: f, again }: { finding: Finding; again?: boolean }) => {
+  const item = `${f.category}: ${f.finding} Rule: ${f.rule} Evidence: ${f.evidence || 'not given'}${f.fix ? ` Fix: ${fixText(f.fix)}` : ''}`
+  return again ? `Again this session: ${item}${/[.!?]$/.test(item) ? '' : '.'} ${AGAIN}` : item
+}
+
+export const digestFor = (items: readonly { finding: Finding; again?: boolean }[]) => [DIGEST_NOTE, ...items.map((c, i) => unmention(`${i + 1}. ${digestItem(c)}`))].join('\n')
 
 export const COLD_CACHE_WRITE = 20_000
 

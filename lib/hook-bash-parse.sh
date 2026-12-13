@@ -217,7 +217,7 @@ HOOK_BPS_MEMO_KEY=()
 HOOK_BPS_MEMO_VAL=()
 # shellcheck disable=SC2030,SC2031  # pipefail belongs to this subshell
 hook::_bps_shfmt_to() {
-  local __hu_bs_out __hu_bs_st __hu_bs_i __hu_bs_t0 __hu_bs_ms=unknown
+  local __hu_bs_out __hu_bs_st __hu_bs_i __hu_bs_t0 __hu_bs_ms=unknown __hu_bs_rr
   HOOK_BPS_FAIL=""
   if ((HOOK_BPS_MEMO)); then
     for ((__hu_bs_i = 0; __hu_bs_i < ${#HOOK_BPS_MEMO_KEY[@]}; __hu_bs_i++)); do
@@ -266,11 +266,16 @@ hook::_bps_shfmt_to() {
     elif ((__hu_bs_st > 128)); then
       HOOK_BPS_FAIL="shfmt or jq ended on signal $((__hu_bs_st - 128)) after $__hu_bs_ms ms, not on the ${HOOK_BPS_TIMEOUT:-5} s bound (status $__hu_bs_st)"
     else
-      __hu_bs_out=$(printf '%s' "$2" | shfmt -ln bash 2>&1 >/dev/null)
+      local -a __hu_bs_to=()
+      command -v timeout >/dev/null 2>&1 && __hu_bs_to=(timeout "${HOOK_BPS_TIMEOUT:-5}")
+      __hu_bs_out=$(printf '%s' "$2" | ${__hu_bs_to[@]+"${__hu_bs_to[@]}"} shfmt -ln bash 2>&1 >/dev/null)
+      __hu_bs_rr=$?
       __hu_bs_out=${__hu_bs_out%%$'\n'*}
-      if [[ -n "$__hu_bs_out" ]]; then
+      if ((__hu_bs_rr == 124)); then
+        HOOK_BPS_FAIL="shfmt's bash re-read ran past ${HOOK_BPS_TIMEOUT:-5} s (status 124)"
+      elif [[ -n "$__hu_bs_out" ]]; then
         HOOK_BPS_FAIL="shfmt rejects it as bash: $__hu_bs_out"
-        printf '%s' "$2" | shfmt -ln zsh >/dev/null 2>&1 && hook::_bps_zsh_hint "$2"
+        printf '%s' "$2" | ${__hu_bs_to[@]+"${__hu_bs_to[@]}"} shfmt -ln zsh >/dev/null 2>&1 && hook::_bps_zsh_hint "$2"
       else
         HOOK_BPS_FAIL="shfmt or jq failed (status $__hu_bs_st after $__hu_bs_ms ms)"
       fi
