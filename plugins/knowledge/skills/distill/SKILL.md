@@ -116,8 +116,6 @@ This is the core loop. Repeat for every chapter in the file plan.
 
 ### The read-write pipeline
 
-This is the single most important rule in the entire process:
-
 > Read one chapter. Write its file immediately. Then read the next chapter.
 
 Never read multiple chapters before writing. Reading the entire book before writing produces one mediocre file from a full book's worth of context. The interleaved approach produces focused, high-quality files because each chapter is fresh when writing.
@@ -203,15 +201,9 @@ Add entries for all new files. Each entry maps query keywords to the reference f
 | {keywords matching real developer questions} | [{file}](reference/{file}) |
 ```
 
-Audit the routing table by testing 10+ real questions against it. For each question, verify it routes to the correct file. Add missing keywords.
-
 ### Quick decision guide
 
 Add the new author's key decision frameworks. These should be common questions answerable in one line. No file load needed.
-
-### Verify links
-
-Check that every `[file](reference/<file>.md)` link in SKILL.md resolves to an actual file.
 
 ### Web corpus target
 
@@ -222,7 +214,7 @@ When the target skill is one person's or company's corpus, its SKILL.md takes th
 ## Phase 5. Quality polish
 
 - **Cross-reference check**. Verify all markdown links across all files resolve
-- **Routing table stress test**. Ask 10+ real developer questions and verify routing
+- **Routing table stress test**. Ask 10+ real developer questions, verify each routes to the correct file, and add missing keywords
 - **Quick decision guide completeness**. Every common "should I...?" question should be answerable without loading a file
 - **Web corpus test**. Open a fresh session with the skill loaded, and ask:
   - Three broad questions you know the answer to from the corpus. Pass: it leads with their position and cites the right slugs.
