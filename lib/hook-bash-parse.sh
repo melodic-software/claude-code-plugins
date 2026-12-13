@@ -327,10 +327,15 @@ hook::_bps_budget_left() {
 # Appends the usual cause of shfmt error $2 for command $1; returns 1 when it knows none.
 # shellcheck disable=SC2016  # the backticks are shfmt's own message text, not substitutions
 hook::_bps_syntax_hint() {
-  local __hu_sh_find='(^|[[:space:];&|(])find[[:space:]]'
+  local __hu_sh_find='(^|[[:space:];&|(])find[[:space:]][^;&|]*$' __hu_sh_pre
+  local -a __hu_sh_ln=()
   case "$2" in
     *'encountered `(`'*)
-      [[ "$1" =~ $__hu_sh_find ]] || return 1
+      [[ "$2" =~ ^[^:]*:([0-9]+):([0-9]+): ]] || return 1
+      mapfile -t -s $((BASH_REMATCH[1] - 1)) -n 1 __hu_sh_ln <<<"$1"
+      __hu_sh_pre=${__hu_sh_ln[0]-}
+      __hu_sh_pre=${__hu_sh_pre:0:BASH_REMATCH[2]-1}
+      [[ "$__hu_sh_pre" =~ $__hu_sh_find ]] || return 1
       HOOK_BPS_FAIL+="; escape find's grouping parentheses as \( and \)"
       ;;
     *'without closing quote'*)

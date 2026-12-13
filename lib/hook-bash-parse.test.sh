@@ -71,7 +71,7 @@ if command -v timeout >/dev/null 2>&1; then
   # shellcheck disable=SC2030,SC2031  # the stub PATH stays inside this subshell
   parse_with_stub() (
     PATH="$stub_dir:$PATH"
-    HOOK_BPS_TIMEOUT=1
+    HOOK_BPS_TIMEOUT=${1:-1}
     hook::bash_parse_segments 'echo x' collect
   )
   stub_dir="$(mktemp -d)"
@@ -99,6 +99,37 @@ if command -v timeout >/dev/null 2>&1; then
     ok "the bash re-read after a failed parse is bounded by HOOK_BPS_TIMEOUT and says so"
   else
     fail "bash re-read bound: rc=$rc after $((SECONDS - started)) s out=$out"
+  fi
+  if [[ -n "${EPOCHREALTIME:-}" ]]; then
+    ms_since() { echo $(((10#${EPOCHREALTIME//[!0-9]/} - 10#${1//[!0-9]/}) / 1000)); }
+    stub_dir="$(mktemp -d)"
+    printf '%s\n' '#!/usr/bin/env bash' 'cat >/dev/null' 'case " $* " in' '  *" --to-json "*) sleep 2.5; exit 1 ;;' \
+      '  *" zsh "*) exec sleep 20 ;;' '  *) sleep 0.5; echo "<standard input>:1:1: not bash" >&2; exit 1 ;;' 'esac' >"$stub_dir/shfmt"
+    chmod +x "$stub_dir/shfmt"
+    rc=0
+    started=$EPOCHREALTIME
+    out=$(parse_with_stub 4 2>&1) || rc=$?
+    elapsed=$(ms_since "$started")
+    rm -rf "$stub_dir"
+    if [[ "$rc" -eq 2 && "$elapsed" -lt 5500 ]]; then
+      ok "the parse, the bash re-read and the zsh probe share one HOOK_BPS_TIMEOUT"
+    else
+      fail "shared bound over three reads: rc=$rc after $elapsed ms (bound 4000) out=$out"
+    fi
+    stub_dir="$(mktemp -d)"
+    printf '%s\n' '#!/usr/bin/env bash' 'cat >/dev/null' 'case " $* " in' '  *" --to-json "*) sleep 2.5; exit 1 ;;' \
+      '  *) exec sleep 20 ;;' 'esac' >"$stub_dir/shfmt"
+    chmod +x "$stub_dir/shfmt"
+    rc=0
+    started=$EPOCHREALTIME
+    out=$(parse_with_stub 4 2>&1) || rc=$?
+    elapsed=$(ms_since "$started")
+    rm -rf "$stub_dir"
+    if [[ "$rc" -eq 2 && "$elapsed" -lt 5500 && "$out" == *"bash re-read ran past 4 s, the bound it shares with the parse"* ]]; then
+      ok "the bash re-read gets only the time the parse left of HOOK_BPS_TIMEOUT"
+    else
+      fail "shared bound over the re-read: rc=$rc after $elapsed ms (bound 4000) out=$out"
+    fi
   fi
 fi
 
