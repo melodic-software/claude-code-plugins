@@ -183,11 +183,16 @@ if [[ -n "$(git status --porcelain -z --untracked-files=normal 2>/dev/null | tr 
 fi
 
 parity() {
-  local p="$SCRIPT_DIR/check-changelog-parity.sh"
+  local p="$SCRIPT_DIR/check-changelog-parity.sh" order rc=0 order_rc=0
+  "$p" --check-order >"$work/changelog-parity-order" 2>&1 &
+  order=$!
   "$p" --check &&
     CHANGELOG_PARITY_COLLISIONS=advisory "$p" --check-bump "$default" &&
-    "$p" --check-preserved "$default" &&
-    "$p" --check-order
+    "$p" --check-preserved "$default" || rc=$?
+  wait "$order" || order_rc=$?
+  cat "$work/changelog-parity-order"
+  ((rc)) || rc=$order_rc
+  return "$rc"
 }
 
 work="$(mktemp -d "${TMPDIR:-/tmp}/pre-push-checks.XXXXXX")" || {

@@ -203,6 +203,15 @@ expect "a dropped released CHANGELOG heading stops the push" 1 "lost release sec
   "changelog-parity failed; fix: fix the CHANGELOG or version finding"
 
 topic
+fragment "$PARITY_PLUGIN" 00000011
+awk '/^## \[/ && n < 2 { h[++n] = NR } { line[NR] = $0 } END { t = line[h[1]]; line[h[1]] = line[h[2]]; line[h[2]] = t; for (i = 1; i <= NR; i++) print line[i] }' \
+  "$f/$PARITY_LOG" >"$f/.git/parity.tmp" && mv "$f/.git/parity.tmp" "$f/$PARITY_LOG"
+commit "$f" parity-order
+run_hook
+expect "a misordered CHANGELOG stops the push" 1 "MISORDERED CHANGELOG: $PARITY_LOG" \
+  "changelog-parity failed; fix: fix the CHANGELOG or version finding"
+
+topic
 fragment "$OPTIONS_PLUGIN" 0000000c
 awk '/<!-- END GENERATED: plugin options -->/ { print "stale row" } { print }' "$f/$OPTIONS_README" >"$f/.git/readme.tmp" && mv "$f/.git/readme.tmp" "$f/$OPTIONS_README"
 commit "$f" options
