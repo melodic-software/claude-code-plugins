@@ -42,6 +42,7 @@ Both read the existing store and write nothing: **skip Step 1** (no collect, no 
   ```
 
   JSONL lines (`project`, `session`, `started`, `excerpt`; automated sessions omitted) pass the publish redactor (`${CLAUDE_PLUGIN_ROOT}/scripts/publish.py`), safe to quote as DATA. Exit 1 = some sessions lack excerpts because redaction failed closed (return stderr count); exit 2 = Step 2 error or publish redactor failed closed; exit 3 = no store.
+  A caller quotes nothing else from the store.
 
 ## Paths & options
 
