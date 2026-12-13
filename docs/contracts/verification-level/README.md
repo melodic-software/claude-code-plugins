@@ -54,6 +54,9 @@ emits the results labeled unverified instead of skipping them.
 - An invalid value at either key (not `off`, `light`, `standard` or `strict`, or a list or map),
   and a file that does not parse, are named and resolve `standard`: a team that set a level keeps
   a floor through a typo. A failed fetch reads the last fetched copy and says it may be stale.
+- A refused or denied `read-verification.sh` call resolves `light` with that reason, like the
+  skips above: an adopting skill need not grant the reader in `allowed-tools`, so the call may
+  prompt.
 
 ## Interactions with other settings
 
