@@ -9,9 +9,9 @@ usage() {
 Usage: $PROG [--dry-run] [--root DIR]... [--reap-after-hours N] [--idle-minutes N] [--log FILE | --no-log] [--no-pr-proof] [--no-cache]
        $PROG --report [RUN-FILE] [--log FILE]
 
-Removes a linked worktree under configured roots, and its branch if fully merged,
-only when every guard holds: after one \`git fetch --prune\` per repository the
-branch's upstream is [gone], or the branch has no remote of its own and both the
+Removes a linked worktree under configured roots, and its branch if landed (a
+squash merge counts) or fully merged, only when every guard holds: after one
+\`git fetch --prune\` per repository the branch's upstream is [gone], or the branch has no remote of its own and both the
 worktree and its last commit are older than N hours; landed-work.sh reports a
 safe clean idle verdict (landed, or ok for [gone] only); HEAD has not moved; no
 process holds a path in it; any lock is proven stale by worktree-claim.sh; no
@@ -652,6 +652,16 @@ remove_if_unchanged() {
   fi
   if [[ "$(git -C "$repo" rev-parse -q --verify "refs/heads/$branch")" != "$head" ]]; then
     printf '  kept branch %s: it moved off the analyzed %s\n' "$branch" "$head"
+  elif [[ "${FACT["$path|risk"]:-}" == landed ]]; then
+    # A squash merge leaves a landed branch that `branch -d` cannot see as merged.
+    # Deleting only at the analyzed HEAD keeps a commit made since then.
+    if grep -qxF "branch refs/heads/$branch" <<<"$(git -C "$repo" worktree list --porcelain)"; then
+      printf '  kept branch %s: another worktree has it checked out\n' "$branch"
+    elif git -C "$repo" update-ref -d "refs/heads/$branch" "$head"; then
+      git -C "$repo" config --remove-section "branch.$branch" 2>/dev/null || true
+    else
+      printf '  kept branch %s: git refused to delete it\n' "$branch"
+    fi
   else
     git -C "$repo" branch -d --end-of-options "$branch" ||
       printf '  kept branch %s: git refused to delete it\n' "$branch"

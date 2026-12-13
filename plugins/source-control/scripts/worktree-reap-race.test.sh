@@ -73,7 +73,8 @@ if [[ "$2" == */lostarchive && "$3" == ls-files && "$4" == -o && -f "$RACE_ROOT/
   rm -f -- "$(<"$RACE_ROOT/archive-ready")"/.work/reaped/*-feat-lostarchive-*.tar.gz
   touch "$RACE_ROOT/archive-gone"
 fi
-if [[ "$3" == branch && "${!#}" == feat/advanced && -f "$RACE_ROOT/advancing" ]]; then
+if [[ ("$3" == branch && "${!#}" == feat/advanced) || ("$3" == update-ref && "$4" == -d && "$5" == refs/heads/feat/advanced) ]] &&
+  [[ -f "$RACE_ROOT/advancing" ]]; then
   tip="$("$REAL_GIT" -C "$2" commit-tree 'HEAD^{tree}' -p HEAD -m unpublished)" || exit 1
   "$REAL_GIT" -C "$2" update-ref refs/heads/feat/advanced "$tip" || exit 1
   printf '%s\n' "$tip" >"$RACE_ROOT/new-tip"

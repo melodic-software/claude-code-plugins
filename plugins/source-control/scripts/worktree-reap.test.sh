@@ -958,4 +958,35 @@ CLAUDE_CONFIG_DIR="$CFG" HOSTNAME="$HOST_NAME" WORKTREE_REAP_SCRIPTS="$CACHE_SCR
 assert_eq "cache: a verdict older than 7 days is checked in full" \
   "wt-b=keep dirty full" "$(cache_rows "$(latest_run)" | tr ',' '\n' | grep '^wt-b=')"
 
+IFS=$'\t' read -r REPO_SQ _ <<<"$(mkrepo_with_origin)"
+ROOT_SQ="$TEST_TMPDIR/root-squash"
+mkdir -p "$ROOT_SQ"
+for n in squashed unmerged; do
+  git -C "$REPO_SQ" worktree add -q -b "feat/$n" "$ROOT_SQ/$n" origin/main >/dev/null 2>&1
+  commit_at "$ROOT_SQ/$n" "$n.txt" "$n" "$n" "$OLD_TS"
+  {
+    git -C "$ROOT_SQ/$n" push -q -u origin "feat/$n"
+    git -C "$REPO_SQ" push -q origin --delete "feat/$n"
+  } >/dev/null 2>&1
+  touch -d "@$OLD_TS" "$ROOT_SQ/$n/.git"
+done
+git -C "$ROOT_SQ/unmerged" push -q origin HEAD:refs/heads/keep-unmerged >/dev/null 2>&1
+SQ_HEAD="$(git -C "$ROOT_SQ/squashed" rev-parse HEAD)"
+UNMERGED_HEAD="$(git -C "$ROOT_SQ/unmerged" rev-parse HEAD)"
+git -C "$REPO_SQ" checkout -q feat/squashed -- squashed.txt
+GIT_AUTHOR_DATE="@$OLD_TS +0000" GIT_COMMITTER_DATE="@$OLD_TS +0000" git -C "$REPO_SQ" commit -qm "squashed (#1)"
+commit_at "$REPO_SQ" README.md "later" "later edit" "$OLD_TS"
+git -C "$REPO_SQ" push -q origin main >/dev/null 2>&1
+RUN_SQ="$(run_reap --root "$ROOT_SQ")"
+assert_eq "squash: a worktree whose commit main holds as a squash is removed" \
+  "remove landed removed" "$(row "$RUN_SQ" /squashed)"
+assert_eq "squash: its branch, which git branch -d calls unmerged, is deleted" "" \
+  "$(git -C "$REPO_SQ" for-each-ref --format=x refs/heads/feat/squashed)"
+assert_eq "squash: the recovery ref keeps the deleted tip" "$SQ_HEAD" \
+  "$(git -C "$REPO_SQ" for-each-ref --format='%(objectname)' 'refs/reaped/*/feat/squashed')"
+assert_eq "squash: a removed [gone] worktree whose commits only another remote branch holds" \
+  "remove landed removed" "$(row "$RUN_SQ" /unmerged)"
+assert_eq "squash: keeps its unmerged branch at the same tip" "$UNMERGED_HEAD" \
+  "$(git -C "$REPO_SQ" rev-parse -q --verify refs/heads/feat/unmerged)"
+
 [[ $FAILED -eq 0 ]] || exit 1
