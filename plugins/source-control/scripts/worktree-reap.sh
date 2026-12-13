@@ -58,6 +58,7 @@ Options:
   --log FILE            Append output to FILE and hold FILE.lock via flock
                         (default: \${XDG_STATE_HOME:-~/.local/state}/worktree-reap/reap.log).
                         Only the default rotates at 1 MiB before a non-dry run.
+                        Default logging refuses a symlinked worktree-reap directory.
   --no-log              Write to stdout/stderr only (skip log file and flock).
   --no-pr-proof         Do not pass --merged-pr-proof to landed-work.sh (offline).
   --no-cache            Check every worktree in full instead of reusing a cached
@@ -325,7 +326,7 @@ if $use_log; then
   fi
   # shellcheck source=lib/worktree-reap-log.sh
   . "$SCRIPT_DIR/lib/worktree-reap-log.sh" 2>/dev/null || lib_missing worktree-reap-log.sh
-  reap_log_open "$state_dir" "$log" "$default_log" "$dry_run"
+  reap_log_open "$state_dir" "$log" "$default_log" "$dry_run" "$PROG"
 fi
 
 export GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=never

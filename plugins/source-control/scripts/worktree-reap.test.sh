@@ -340,6 +340,8 @@ assert_eq "contention leaves active log intact" 1048576 "$(wc -c <"$DEFAULT_LOG"
 log_case --no-log
 assert_eq "no-log bypasses rotation and output file" 1048576 "$(wc -c <"$DEFAULT_LOG")"
 log_case --dry-run
+assert_exit "dry-run succeeds at the threshold" 0 "$?"
+assert_eq "dry-run keeps the active log" 1048576 "$(head -c 1048576 "$DEFAULT_LOG" | wc -c | tr -d ' ')"
 assert_file_absent "dry-run leaves the prior generation alone" "$DEFAULT_LOG.1"
 truncate -s 1048576 "$DEFAULT_LOG"
 log_case
@@ -373,6 +375,11 @@ log_case
 assert_exit "refuses an archive directory" 2 "$?"
 assert_eq "a directory cannot absorb the active log" 1048576 "$(wc -c <"$DEFAULT_LOG")"
 rmdir "$DEFAULT_LOG.1"
+mkdir "$LOG_STATE/alias"
+ln -s "$LOG_STATE/worktree-reap" "$LOG_STATE/alias/worktree-reap"
+LOG_STATE="$LOG_STATE/alias" log_case
+assert_exit "refuses a linked state directory" 2 "$?"
+assert_contains "linked state directory reported" "$LOG_OUT" "refusing unsafe log path"
 custom="$LOG_STATE/other.log"
 truncate -s 1048576 "$custom"
 printf 'keep' >"$custom.1"
