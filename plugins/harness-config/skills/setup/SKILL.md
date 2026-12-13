@@ -72,12 +72,13 @@ The runtime scripts and their tools:
 - `${CLAUDE_PLUGIN_ROOT}/skills/draft-auto-mode-rules/scripts/draft-automode-block.sh`: jq
 - `${CLAUDE_PLUGIN_ROOT}/skills/audit-pass/scripts/run-state.sh`: jq (falls back to python3, then to a scan that announces itself)
 - `${CLAUDE_PLUGIN_ROOT}/lib/check-retirements.sh`: awk (no jq)
-- `${CLAUDE_PLUGIN_ROOT}/skills/audit-pass/scripts/state-digest.sh` and `finding-identity.sh`: sort
+- `${CLAUDE_PLUGIN_ROOT}/skills/audit-pass/scripts/state-digest.sh` and `finding-identity.sh`: sort; `finding-identity.sh validate-record` also needs python3 and exits naming it without it
+- `${CLAUDE_PLUGIN_ROOT}/skills/audit-pass/scripts/assemble.sh`: python3 (exits naming it without it)
 - `${CLAUDE_PLUGIN_ROOT}/skills/audit-instructions/scripts/instruction-scan.sh`: grep, tr and awk (no jq)
 - `${CLAUDE_PLUGIN_ROOT}/skills/audit-instructions/scripts/conflict-scan.sh`: awk **and** sort (no jq)
+- `${CLAUDE_PLUGIN_ROOT}/skills/audit-instructions/scripts/restatement-scan.py`: python3
 
-Most scripts that need `jq` probe for it, but only `conflict-scan.sh` and `instruction-scan.sh` probe
-for `awk` and `sort`; the rest call those with no guard, so read each script's actual calls rather than trusting a single script's prerequisite block to
+Most scripts that need `jq` probe for it. `conflict-scan.sh` and `instruction-scan.sh` probe for `awk` and `sort` and exit naming the missing one, and `audit-automation-gaps/scripts/rule-inventory.sh` skips its declared rows without `awk`; the rest call those with no guard, so read each script's actual calls rather than trusting a single script's prerequisite block to
 speak for the plugin.
 
 1. **`jq`**, from the pre-computed `jq` row. FAIL if absent: the JSON-parsing scripts need it (`inventory.sh` degrades
