@@ -138,14 +138,15 @@ Every finding needs that quoted evidence; a finding without it is dropped. You m
 const clean = (text: string) =>
   text.replace(/\u001b\[[0-9;?]*[ -/]*[@-~]/g, '').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '')
 
-const field = (lines: readonly string[], label: string) => {
+const fields = (lines: readonly string[], label: string) => {
   const re = new RegExp(`^[-*>\\s]*${label}\\s*:\\s*(?:\\*\\*)?\\s*(.*)$`, 'i')
-  for (const line of lines) {
+  return lines.flatMap(line => {
     const m = re.exec(line)
-    if (m) return (m[1] ?? '').trim().replace(/^["'`]|["'`]$/g, '').trim()
-  }
-  return undefined
+    return m ? [(m[1] ?? '').trim().replace(/^["'`]|["'`]$/g, '').trim()] : []
+  })
 }
+
+const field = (lines: readonly string[], label: string): string | undefined => fields(lines, label)[0]
 
 const LABEL = /^[-*>\s]*(?:finding|category|rule|source|evidence|urgency|fix|resolved)\s*:/i
 const EVIDENCE = /^[-*>\s]*evidence\s*:\s*(?:\*\*)?\s*(.*)$/i
@@ -255,8 +256,8 @@ export const parseReply = (text: string, fieldMax = FIELD_MAX): Parsed => {
   if (isPlaceholder(evidence)) return { kind: 'unparsable', reason: 'no_evidence', lengths }
   const route = (field(lines, 'fix') ?? '').toLowerCase()
   const fix: Fix | undefined = route.startsWith('session') ? { route: 'session', how: 'take it to a dedicated session', command: '' } : route.startsWith('issue') ? { route: 'issue', how: "file it as an issue under the repository's filing rules" } : undefined
-  const said = field(lines, 'urgency') ?? ''
-  const urgency: Finding['urgency'] = said === '' ? undefined : ((URGENCY.exec(said)?.[1]?.toLowerCase() as Route | undefined) ?? 'invalid')
+  const said = new Set(fields(lines, 'urgency').filter(v => v !== '').map(v => (URGENCY.exec(v)?.[1]?.toLowerCase() as Route | undefined) ?? 'invalid'))
+  const urgency: Finding['urgency'] = said.size === 0 ? undefined : said.size === 1 ? [...said][0] : 'invalid'
   const named = field(lines, 'source') ?? ''
   const source = named === '' ? undefined : /^conversation\.?$/i.test(named) ? 'conversation' : cap(named, fieldMax)
   return { kind: 'finding', value: { finding: /[.!?]$/.test(finding) ? finding : `${finding}.`, category, rule: cap(rule, fieldMax), evidence: cap(evidence, fieldMax), ...(fix ? { fix } : {}), ...(urgency ? { urgency } : {}), ...(source ? { source } : {}) } }

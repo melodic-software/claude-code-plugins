@@ -192,6 +192,13 @@ test('an evidence block ends at an urgency or source line, which is read as its 
   expect(valueOf(`${head}evidence:\ngit push origin main\nsource: AGENTS.md > Boundaries`)).toMatchObject({ evidence: 'git push origin main', source: 'AGENTS.md > Boundaries' })
 })
 
+test('urgency lines that disagree, such as one inside a quoted command and the reply\'s own, read as invalid; agreeing ones keep their value', () => {
+  const head = 'finding: x\ncategory: process\nrule: r\n'
+  expect(valueOf(`${head}evidence:\n  git push origin main # note\n  urgency: digest\nurgency: now`)).toMatchObject({ urgency: 'invalid' })
+  expect(valueOf(`${head}evidence:\n\`\`\`\ngit push origin main\nurgency: next\n\`\`\`\nurgency: now`)).toMatchObject({ urgency: 'now' })
+  expect(valueOf(`${BASE}\nurgency: Now.\nurgency: now`)).toMatchObject({ urgency: 'now' })
+})
+
 test('ruleKey keys on the normalized source, else on the rule text', () => {
   expect(ruleKey({ rule: 'R6', source: '.\\Docs\\Rules.md  >  Merging  >  **Verdict**.' })).toBe(ruleKey({ rule: 'other wording', source: 'docs/rules.md>merging>**verdict**' }))
   expect(ruleKey({ rule: 'R6', source: 'AGENTS.md > Boundaries' })).toBe(`s:${findingKey('agents.md>boundaries')}`)

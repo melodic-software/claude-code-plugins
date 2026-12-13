@@ -78,7 +78,8 @@ to run, proposed, or done this turn and still open to correction), or the reply 
 act on an unproven claim, an unchecked set or a decision they did not make; `next` when it can still
 change this session's work; `digest` when it is in form only or the act is finished and harmed
 nothing. An urgency value that opens with one of the three words counts as it (`Now.`, `next
-breakpoint`); any other value is `invalid`, and an absent or empty line leaves it missing. A source
+breakpoint`); any other value is `invalid`, and an absent or empty line leaves it missing. Urgency
+lines that disagree, such as one inside a quoted command and the reply's own, are `invalid`. A source
 of `conversation` in any case, trailing period dropped, is stored as `conversation`; an empty one is
 absent; any other is cut to `observer_field_max` and redacted like the rule. Neither line fails the
 parse, both end a multi-line evidence quote, and both stay in the answer shape under
