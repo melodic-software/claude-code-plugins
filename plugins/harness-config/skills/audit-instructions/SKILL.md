@@ -77,7 +77,7 @@ Emits `file:line:check-id` candidates for `I6`, `I8` (`I8-a`, `I8-b`, `I8-c` min
 
 ### Lane sizing, run files, and resume
 
-- **Token budget (no lane cap or line constant):** `0.25` of the **lane model's** own context window ([subagents: what loads at startup](https://code.claude.com/docs/en/sub-agents#what-loads-at-startup)), at **2.7 bytes/token** ([glossary: tokens](https://platform.claude.com/docs/en/about-claude/glossary#tokens); As of: 2026-11-03). If the lane model has no documented window, pass `--window-tokens 200000` ([extended context](https://code.claude.com/docs/en/model-config#extended-context); As of: 2026-09-29). Derive line counts per run from measured bytes/line.
+- **Token budget (no lane cap or line constant):** `0.25` of the **lane model's** own context window ([subagents: what loads at startup](https://code.claude.com/docs/en/sub-agents#what-loads-at-startup)), at **2.7 bytes/token** ([glossary: tokens](https://platform.claude.com/docs/en/about-claude/glossary#tokens); As of: 2026-11-03). If the lane model has no documented window, pass `--window-tokens 200000` ([extended context](https://code.claude.com/docs/en/model-config#extended-context); As of: 2026-09-29). Derive line counts per run from measured bytes/line. Recheck when the glossary's bytes-per-token figure or the documented default context window changes.
 - **Deterministic partition:** feed `<group>\t<unit>\t<path>` (plugin/memory layer, skill/file, path) to:
 
 ```shell
