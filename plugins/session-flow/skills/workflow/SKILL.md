@@ -113,8 +113,8 @@ Check conversation context for evidence of completed stages:
 - Is the plan one ticket, or have its tickets been published? → Stage 7 satisfied
 - Has code been written via Write/Edit? → Stage 8 in progress or done
 - Have tests been run? → Stage 9 done
-- Has a fresh-context reviewer returned on the diff, after the self-review (self-review alone under `light`/`off`, with the skip token)? → Stage 10 done
-- Has a fresh-context verifier returned a verdict on the outcome against intent, with evidence (the author's own check alone under `light`/`off`, with the skip token)? → Stage 11 done
+- Has the self-review of the diff run (plus a returned fresh-context reviewer under `strict`; the skip token under `light`/`off`)? → Stage 10 done
+- Has one fresh-context completion check returned a verdict on the final diff's defects and the outcome against intent, with evidence (the author's own check alone under `light`/`off`, with the skip token)? → Stage 11 done
 - Is there a PR? → PR lifecycle in progress
 
 Verify a stage from its artifact or output, a plan file, cited sources, green test output, not
@@ -276,8 +276,10 @@ the menu. When a request could be either, "what comes next" is a stage question 
 
 ## Key principles (always apply, regardless of mode)
 
-- **Verification rigor is size-independent**. A one-line config change gets the same rigor as a
-  multi-file feature (`context/philosophy.md`)
+- **Verification scales to what the change can break**. A one-line config change that can break
+  behavior is still tested and verified; a prose or comment edit that changes no behavior skips
+  separate verification; research stays mandatory for a claim the work depends on
+  (`context/philosophy.md`)
 - **This skill navigates; stages execute elsewhere**. Route to the stage work once position is
   known, don't re-run it here
 - **Verify stage completion from artifacts**. A stage is done when its output exists, not when it

@@ -12,13 +12,13 @@ on why outcome verification sits after the simplify pass.
 1. **Test thoroughly.** Run all affected tests, smoke test new functionality, verify edge cases.
    No PR without evidence the changes work
 2. **Review.** Self-review the full diff (`git diff HEAD` catches staged + unstaged) against the
-   repo's conventions; that is the floor. Then dispatch a fresh-context reviewer, which never
-   sees your rationale. The step is done only when the reviewer has returned and its blocking
-   findings are resolved. The `verification` level decides the reviewer; if this session has not
-   resolved it yet, resolve it first, as `workflow/SKILL.md` ("The verification level") says.
-   `standard` and `strict` dispatch it; `light` and `off` never do, the self-review alone closes
-   the step, and the report notes `verification: skipped (<level>)`. Step 7's outcome
-   verification reads its own level
+   repo's conventions; that is the floor. The `verification` level decides whether a
+   fresh-context reviewer also runs here; if this session has not resolved it yet, resolve it
+   first, as `workflow/SKILL.md` ("The verification level") says. Only `strict` dispatches one,
+   which never sees your rationale, and the step is then done only when it has returned and its
+   blocking findings are resolved. Under `standard` the self-review closes the step, and the one
+   fresh-context check runs at step 7 on the final diff. Under `light` and `off` the self-review
+   closes the step and the report notes `verification: skipped (<level>)`
 3. **Stage surgically.** `git add <path>` for specific files, never `git add -A` or `git add .`
    (risk of including secrets, build artifacts, or unrelated changes)
 4. **Simplify.** Pass over the changed code for reuse, clarity, and unnecessary complexity, then
@@ -28,8 +28,11 @@ on why outcome verification sits after the simplify pass.
    `report` mode when unattended unless the project pre-approves comment edits there
 5. **Review the simplify diff.** Inspect what changed; approve or revert each edit individually
 6. **Re-test after simplify.** Cleanup edits can introduce issues; run the tests again
-7. **Verify outcome.** Confirm the result matches the original intent with evidence (see
-   `steps.md` stage 11). Never claim improvement without measurements
+7. **Verify outcome.** One fresh-context completion check on the final diff, after step 6: it
+   reviews the diff for defects and confirms the result matches the Brief with evidence (see
+   `steps.md` stage 11). At `standard` it is the only fresh-context dispatch in this sequence;
+   `strict` runs it as well as step 2's reviewer; `light` and `off` skip it with the skip token.
+   Never claim improvement without measurements
 8. **Open the PR**, only after steps 1–7 pass
 
 ## Reviewing incoming findings (CI + bot review)
@@ -42,6 +45,8 @@ on why outcome verification sits after the simplify pass.
 ## Scope tips
 
 - Docs/config-only changes may skip steps 4–6 when there is no code to simplify
+- A prose or comment edit that changes no behavior skips step 7's separate check; the step 2
+  self-review still confirms nothing else changed (`context/philosophy.md`)
 - Keep the PR small and cohesive. Split unrelated changes into separate PRs
 - **Override boundary.** This sequence, its steps and their order, including the simplify pass
   (4–6), is not consumer config; the plugin exposes no setting that reorders it or swaps in a
