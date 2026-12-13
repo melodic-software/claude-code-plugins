@@ -22,7 +22,7 @@ form. **If promoted to a skill, flag the naming collision** with `session-flow:o
 
 Every item ends in a **tested change** that passes one **completion check** against the item's
 done-when (its acceptance criteria) before the PR opens. That is the whole requirement; the lane
-catalog below is the menu of stages available toward it. The worker chooses which of Explore,
+catalog below is the menu of stages available toward it. The implementer chooses which of Explore,
 Research, Plan and Devil's advocate a given item needs, and how deep each lane it uses runs (a
 dispatched fresh-context subagent, an inline lightweight check, or the consumer's own workflow step
 for that stage when no lane skill is enabled; N rounds or one). A trivial item can go straight to
@@ -64,7 +64,7 @@ stage; this document reserves the slot and does not yet define its cadence.
 ## Independent completion check
 
 The agent that writes a change never judges it done: one fresh-context agent that did not write the
-change runs the completion check on the finished change. Beyond that, the worker decides how to split
+change runs the completion check on the finished change. Beyond that, the implementer decides how to split
 the work and its context across agents; no lane requires its own pre-defined agent role. A separate
 reviewer earlier in the item is worthwhile when the diff has a high blast radius (skill frontmatter or
 triggers, cross-plugin contracts, hooks) or touches a security surface.
