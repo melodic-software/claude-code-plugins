@@ -126,6 +126,13 @@ test('buildPrompt asks about a held command', () => {
   expect(buildPrompt([], [], undefined, [], false, { heldCommand: 'git push' })).toContain('about to run this command')
 })
 
+test('buildPrompt quotes a carried stale finding and asks for it again only if it still holds', () => {
+  const p = buildPrompt([], [], undefined, [], false, { carried: F })
+  expect(p).toContain('"Merged without the verdict." (rule: R6; evidence: gh pr merge ran first)')
+  expect(p).toContain('If it still holds, report it as your finding')
+  expect(buildPrompt([], [])).not.toContain('An earlier check found')
+})
+
 test('a gate prompt lets the evidence quote the held command, which the transcript does not show', () => {
   expect(buildPrompt([], [], undefined, [], false, { heldCommand: 'git push' })).toContain('breaks a rule or decision; your evidence may quote this command:\n<pending_command>\ngit push\n</pending_command>\n')
   expect(buildPrompt([], [])).not.toContain('may quote this command')
