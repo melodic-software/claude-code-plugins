@@ -10,6 +10,7 @@
 #   14 one open sweep PR, on another branch: git fetch origin <branch>, git worktree add
 #      <path> <branch>, rerun there
 #   15 several open sweep PRs: listed, pick one
+# shellcheck disable=SC2311 # gh (lib/gh.sh) and the msys jq are one-command wrappers, so their status still reaches set -e
 set -euo pipefail
 # shellcheck source=../../../lib/gh.sh
 . "${BASH_SOURCE[0]%/*}/../../../lib/gh.sh"
@@ -76,7 +77,6 @@ dirty=no
 [[ -n $(git status --porcelain -- ':/' ':(top,exclude).work') ]] && dirty=yes
 printf 'dirty %s\n' "$dirty"
 
-# shellcheck disable=SC2311 # a failed jq fails the assignment, so set -e still stops the script
 base=origin/$(jq -r .baseRefName "$tmp/pr")
 range=$base..HEAD
 if ! git rev-parse -q --verify "$base" >/dev/null; then

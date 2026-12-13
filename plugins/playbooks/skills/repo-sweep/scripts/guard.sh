@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2311 # gh is the one-command wrapper from lib/gh.sh, so its status still reaches set -e
 set -euo pipefail
 # shellcheck source=../../../lib/gh.sh
 . "${BASH_SOURCE[0]%/*}/../../../lib/gh.sh"

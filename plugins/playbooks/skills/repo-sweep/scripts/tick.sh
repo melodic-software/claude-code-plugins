@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2311 # gh (lib/gh.sh) and the msys jq are one-command wrappers, so their status still reaches set -e
 set -euo pipefail
 # shellcheck source=../../../lib/gh.sh
 . "${BASH_SOURCE[0]%/*}/../../../lib/gh.sh"
@@ -77,7 +78,6 @@ fi
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
-# shellcheck disable=SC2311 # pipefail fails the assignment on a failed read, so set -e still stops the script
 body=$(gh pr view --json body | jq -r .body)
 rc=0
 printf '%s\n' "$body" | awk -v BINMODE=3 -v id="$id" -v mode="$mode" -v done_text="$versions$suffix" -v newf="$tmp/new" '

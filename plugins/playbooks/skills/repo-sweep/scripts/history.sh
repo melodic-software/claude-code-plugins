@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Exit: 0 ok; 1 catalog error; 2 usage.
+# shellcheck disable=SC2310,SC2311 # gh is the one-command wrapper from lib/gh.sh, so its status still reaches set -e
 set -euo pipefail
 # shellcheck source=../../../lib/gh.sh
 . "${BASH_SOURCE[0]%/*}/../../../lib/gh.sh"
