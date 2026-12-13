@@ -5,6 +5,12 @@ All notable changes to the `harness-config` plugin are documented here. Format f
 
 Versions 0.51.8 to 0.51.9 and 0.51.11 to 0.51.14 were reserved by parallel branches and never released.
 
+## [7.4.5] - 2026-12-13
+
+### Fixed
+
+- **`audit-pass`: `run-state.sh` says which directory `--plugin-data` expects.** The usage text and the `lease acquire` refusal now state that `--plugin-data` is the calling component's data directory (for example `<plugin data>/audit-instructions`), not the plugin-data root. When `--run-dir` sits under `<plugin-data>/<component>/runs/`, the refusal names the `--plugin-data <plugin-data>/<component>` value to pass instead.
+
 ## [7.4.4] - 2026-12-13
 
 ### Fixed
