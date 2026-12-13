@@ -10368,7 +10368,9 @@ class GuardTests(unittest.TestCase):
                 command = self._apply_command(snapshot, plan)
                 self.assertEqual(
                     f"{guard._APPLY_GENERIC_REASON} "
-                    + guard._owner_run_tail(command, "Bash"),
+                    + "Do not retry it another way. If it is still needed, ask the "
+                    + "owner to run it themselves with the ! prefix:\n! "
+                    + command,
                     self._apply_reason(snapshot, plan),
                 )
 

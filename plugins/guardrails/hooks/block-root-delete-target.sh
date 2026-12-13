@@ -197,7 +197,7 @@ if ((${#RDT_P_TEXT[@]})); then
   # shellcheck source=block-root-delete-target-judge.sh
   source "$_HOOK_SELF/block-root-delete-target-judge.sh" || exit 70
   rdt_judge_rc=0
-  (rdt_judge_pending) || rdt_judge_rc=$?
+  (rdt_judge_pending) >&2 || rdt_judge_rc=$?
   ((rdt_judge_rc == 2)) && exit 2
   ((rdt_judge_rc == 0)) || rdt_block "judge-error"
 fi
