@@ -48,6 +48,10 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 import babysit_gh  # noqa: E402
 import babysit_merge_policy as policy  # noqa: E402  (follows the git-env clear above)
+import babysit_merge_policy_config as policy_config  # noqa: E402
+import babysit_merge_policy_config_read as config_read  # noqa: E402
+import babysit_merge_policy_models as policy_models  # noqa: E402
+import babysit_merge_policy_types as policy_types  # noqa: E402
 import babysit_postmerge  # noqa: E402
 from tests.node_gate import needs_node  # noqa: E402
 
@@ -9148,20 +9152,21 @@ class EveryConfigFieldHasOneDeclarationRow(unittest.TestCase):
 
     NOT_READ = {"base_sha", "error", "notes", "loop_merge", "head_check_inputs"}
 
-    def read_every_setting(self) -> policy.PipelineConfig:
-        files = {policy.CONFIG_PATH: EVERY_SETTING, TEAM_YAML: SOURCE_CONTROL}
-        return policy.read_config_at(REPO, SHA, lambda path, _sha: files.get(path))
+    def read_every_setting(self) -> policy_models.PipelineConfig:
+        files = {policy_types.CONFIG_PATH: EVERY_SETTING, TEAM_YAML: SOURCE_CONTROL}
+        return config_read.read_config_at(REPO, SHA, lambda path, _sha: files.get(path))
 
     def test_every_field_has_exactly_one_row(self) -> None:
-        names = [row.name for row in policy.CONFIG_FIELDS]
+        names = [row.name for row in config_read.CONFIG_FIELDS]
         self.assertEqual(len(names), len(set(names)))
         self.assertEqual(
-            set(names), {f.name for f in dataclasses.fields(policy.PipelineConfig)}
+            set(names),
+            {f.name for f in dataclasses.fields(policy_models.PipelineConfig)},
         )
 
     def test_every_row_declares_its_read_combine_and_cache_check(self) -> None:
-        concern_keys = dict(policy._CONFIG_CONCERN_KEYS)
-        for row in policy.CONFIG_FIELDS:
+        concern_keys = dict(config_read._CONFIG_CONCERN_KEYS)
+        for row in config_read.CONFIG_FIELDS:
             with self.subTest(row.name):
                 self.assertTrue(callable(row.valid))
                 self.assertTrue(callable(row.combine) or row.combine)
@@ -9169,15 +9174,15 @@ class EveryConfigFieldHasOneDeclarationRow(unittest.TestCase):
                 if row.key is not None:
                     self.assertEqual(concern_keys[row.key], row.many)
         self.assertEqual(
-            {r.name for r in policy.CONFIG_FIELDS if isinstance(r.combine, str)},
-            set(policy.BASE_KEPT_FIELDS),
+            {r.name for r in config_read.CONFIG_FIELDS if isinstance(r.combine, str)},
+            set(policy_config.BASE_KEPT_FIELDS),
         )
 
     def test_every_read_row_reads_its_setting(self) -> None:
         config = self.read_every_setting()
         self.assertEqual((config.notes, config.error), ((), None))
-        unset = policy.PipelineConfig(SHA, "off", None, None, None, (), None)
-        for row in policy.CONFIG_FIELDS:
+        unset = policy_models.PipelineConfig(SHA, "off", None, None, None, (), None)
+        for row in config_read.CONFIG_FIELDS:
             if row.read is not None:
                 with self.subTest(row.name):
                     self.assertNotEqual(
@@ -9187,30 +9192,30 @@ class EveryConfigFieldHasOneDeclarationRow(unittest.TestCase):
     def test_a_saved_read_of_every_setting_round_trips(self) -> None:
         config = self.read_every_setting()
         saved = json.loads(json.dumps(dataclasses.asdict(config)))
-        self.assertEqual(policy._cached_config(saved), config)
+        self.assertEqual(policy_config._cached_config(saved), config)
 
     def test_an_invalid_saved_value_for_any_field_is_a_miss(self) -> None:
         good = json.loads(json.dumps(dataclasses.asdict(self.read_every_setting())))
-        for row in policy.CONFIG_FIELDS:
+        for row in config_read.CONFIG_FIELDS:
             with self.subTest(row.name):
                 self.assertIsNone(
-                    policy._cached_config({**good, row.name: {"not": "saved"}})
+                    policy_config._cached_config({**good, row.name: {"not": "saved"}})
                 )
         for name, value in (
             ("quarantine_days", 0),
-            ("quarantine_days", policy.MAX_QUARANTINE_DAYS + 1),
+            ("quarantine_days", policy_models.MAX_QUARANTINE_DAYS + 1),
             ("quarantine_days", "7"),
             ("confirm_wait_minutes", -1),
-            ("confirm_wait_minutes", policy.MAX_CONFIRM_WAIT_MINUTES + 1),
+            ("confirm_wait_minutes", policy_models.MAX_CONFIRM_WAIT_MINUTES + 1),
             ("lane_prs", "sometimes"),
             ("synced_copy_apps", [0]),
             ("synced_copy_apps", ["42"]),
             ("synced_copy_branch", 5),
-            ("max_in_flight", policy.MAX_IN_FLIGHT_CEILING + 1),
-            ("max_queue_ejections", policy.MAX_QUEUE_EJECTIONS_LIMIT + 1),
+            ("max_in_flight", policy_types.MAX_IN_FLIGHT_CEILING + 1),
+            ("max_queue_ejections", policy_models.MAX_QUEUE_EJECTIONS_LIMIT + 1),
         ):
             with self.subTest(name=name, value=value):
-                self.assertIsNone(policy._cached_config({**good, name: value}))
+                self.assertIsNone(policy_config._cached_config({**good, name: value}))
 
 
 class ConfigAtIsSharedByCommit(unittest.TestCase):
