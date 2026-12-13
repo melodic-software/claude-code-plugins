@@ -16,19 +16,42 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-ANCHOR_RE = re.compile(r"\.\./SKILL\.md#([a-z0-9-]+)")
-HEADING_CITE_RE = re.compile(r"(?:\.\./)?SKILL\.md`?[ \t\n]+\"([^\"]+)\"")
+ANCHOR_RE = re.compile(r"(?<![A-Za-z0-9_./-])\.\./SKILL\.md#([A-Za-z0-9_-]+)")
+HEADING_CITE_RE = re.compile(
+    r"(?<![A-Za-z0-9_./-])(?:\.\./)?SKILL\.md`?[ \t\n]+\"([^\"]+)\""
+)
 HEADING_DEF_RE = re.compile(r"^#{1,6}[ \t]+(.+)$", re.MULTILINE)
+FENCE_RE = re.compile(r"^[ \t]{0,3}(`{3,}|~{3,})")
 BASELINE_ROW_RE = re.compile(
     r"^(plugins/[^/]+/skills/[^/]+/(?:context|actions|reference|references)/[^ ]+) ([1-9][0-9]*)$"
 )
 SPOKE_SUBDIRS = ("context", "actions", "reference", "references")
 
 
+def strip_fenced_blocks(text: str) -> str:
+    out: list[str] = []
+    fence_char = ""
+    fence_len = 0
+    for line in text.splitlines():
+        m = FENCE_RE.match(line)
+        if not fence_char:
+            if m:
+                fence_char = m.group(1)[0]
+                fence_len = len(m.group(1))
+                continue
+            out.append(line)
+        else:
+            if m and m.group(1)[0] == fence_char and len(m.group(1)) >= fence_len:
+                if line[m.end() :].strip() == "":
+                    fence_char = ""
+                    fence_len = 0
+    return "\n".join(out)
+
+
 def slug(heading: str) -> str:
-    s = re.sub(r"[`*_]", "", heading.strip().lower())
-    s = re.sub(r"[^a-z0-9 \t\n-]", "", s)
-    return re.sub(r"[ \t\n]+", "-", s)
+    s = heading.strip().lower()
+    s = re.sub(r"[^a-z0-9 _-]", "", s)
+    return s.replace(" ", "-")
 
 
 def load_baseline(path: Path) -> dict[str, int]:
@@ -64,7 +87,7 @@ def scan_repo(root: Path) -> tuple[Counter[str], dict[str, list[str]]]:
     pattern = str(root / "plugins" / "*" / "skills" / "*" / "SKILL.md")
     for skill_md in sorted(glob.glob(pattern)):
         sdir = Path(skill_md).parent
-        body = Path(skill_md).read_text(encoding="utf-8")
+        body = strip_fenced_blocks(Path(skill_md).read_text(encoding="utf-8"))
         headings = [m.group(1).strip() for m in HEADING_DEF_RE.finditer(body)]
         slugs = {slug(h) for h in headings}
         hlower = {h.lower() for h in headings}
@@ -78,7 +101,7 @@ def scan_repo(root: Path) -> tuple[Counter[str], dict[str, list[str]]]:
                 misses: list[str] = []
                 for m in ANCHOR_RE.finditer(txt):
                     anc = m.group(1)
-                    if anc not in slugs:
+                    if anc.lower() not in slugs:
                         misses.append(f"#{anc}")
                 for m in HEADING_CITE_RE.finditer(txt):
                     hd = " ".join(m.group(1).split())

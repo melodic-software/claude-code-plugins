@@ -35,7 +35,6 @@ plugins/review/skills/fanout/context/run-everything-mode.md 1
 plugins/session-flow/skills/audit-sessions/actions/trends.md 3
 plugins/songwriting/skills/suno/context/genre-taxonomy.md 1
 plugins/songwriting/skills/suno/context/power-tips.md 1
-plugins/source-control/skills/babysit-loop/reference/cycle-shape.md 1
 plugins/source-control/skills/pull-request/reference/create.md 1
 plugins/source-control/skills/pull-request/reference/merge.md 1
 plugins/source-control/skills/pull-request/reference/monitor.md 1

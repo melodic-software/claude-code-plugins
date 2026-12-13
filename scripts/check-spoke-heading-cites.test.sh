@@ -23,6 +23,14 @@ description: "demo"
 ## Real heading
 
 ### Sub anchor
+
+## `output_dir`
+
+## A & B
+
+```bash
+# Fenced comment not a heading
+```
 EOF
   : >"$dir/scripts/spoke-heading-cites-baseline.txt"
 }
@@ -76,5 +84,20 @@ if ((rc == 1)) && [[ "$out" == *"lower the baseline count to 2"* ]]; then ok "st
 printf 'plugins/demo/skills/alpha/context/ok.md 1\n' >"$r1/scripts/spoke-heading-cites-baseline.txt"
 out="$(run_check "$r1")" && rc=0 || rc=$?
 if ((rc == 1)) && [[ "$out" == *"remove the stale entry"* ]]; then ok "stale 0-miss baseline entry demands removal"; else bad "stale removal" "rc=$rc out=$out"; fi
+
+# 6. Underscore and GitHub double-hyphen anchors validate completely
+r4="$TMP_ROOT/r4"
+make_repo "$r4"
+cat >"$r4/plugins/demo/skills/alpha/context/anchors.md" <<'EOF'
+See [dir](../SKILL.md#output_dir), [ab](../SKILL.md#a--b), and cross-skill `skills/other/SKILL.md` "Other heading".
+EOF
+out="$(run_check "$r4")" && rc=0 || rc=$?
+if ((rc == 0)); then ok "underscore, double-hyphen, and cross-skill cites pass"; else bad "underscore/double-hyphen/cross-skill" "rc=$rc out=$out"; fi
+
+cat >"$r4/plugins/demo/skills/alpha/context/typo.md" <<'EOF'
+See [typo](../SKILL.md#real-heading_typo) and SKILL.md "Fenced comment not a heading".
+EOF
+out="$(run_check "$r4")" && rc=0 || rc=$?
+if ((rc == 1)) && [[ "$out" == *"#real-heading_typo"* ]] && [[ "$out" == *'"Fenced comment not a heading"'* ]]; then ok "underscore typo and fenced code comment cites fail"; else bad "typo/fenced" "rc=$rc out=$out"; fi
 
 test_harness::report
