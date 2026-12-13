@@ -39,7 +39,7 @@ failure this gate exists to catch is a payload carrying no pointer at all.
    or `fallback`, and an `artifact:` pointer is present. Missing token or artifact is a **failed
    dispatch** whatever `status` says; a missing token is a discard rather than a downgrade. A missing
    or unrecognized `preload:` field is an out-of-date agent definition, not a pass. A matching token
-   is file-identity only, MUST NOT infer `fired` from it, and `preload: fallback` is not a discard.
+   is file-identity only, so do not infer `fired` from it, and `preload: fallback` is not a discard.
 
    **And `topic_as_received` matches the target the parent actually sent**, compared against the
    envelope the parent wrote, not against what it meant. It is the only check here that fires on an

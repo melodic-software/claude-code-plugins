@@ -201,7 +201,7 @@ agent by some route.
 
 It is **not** preload evidence. The disk fallback Reads this same file, so a recovered agent echoes
 the same token a preloaded agent would. Provenance is the structured `preload: fired | fallback`
-field. The parent grades that field and MUST NOT infer `fired` from a matching token. `fallback` is
+field. The parent grades that field and does not infer `fired` from a matching token. `fallback` is
 the accepted recovery, not a discard. A missing or unrecognized `preload:` field is an out-of-date
 agent definition, the same class as a missing `topic_as_received`.
 
