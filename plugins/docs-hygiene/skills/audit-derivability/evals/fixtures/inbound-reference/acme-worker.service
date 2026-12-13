@@ -1,0 +1,12 @@
+[Unit]
+Description=Acme background worker
+Documentation=file:///opt/acme-worker/worker-notes.md
+After=network-online.target
+
+[Service]
+EnvironmentFile=/opt/acme-worker/worker.env
+ExecStart=/opt/acme-worker/bin/worker
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
