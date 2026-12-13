@@ -1,0 +1,27 @@
+{
+  "claim": "Control: under dontAsk with the same allow rules and no deny rule, `git -C . status --short | tail -n 1; echo -c x=1` runs, so a denial of that line with the Bash(git -C * -c *=*) deny rule comes from the deny rule and not from dontAsk refusing an unapproved segment. Its own control is the same line without the pipe, which the deny rule lets run.",
+  "tags": [
+    "deny rule",
+    "permissions.deny",
+    "Bash rule",
+    "compound command",
+    "pipe",
+    "git -C",
+    "dontAsk"
+  ],
+  "docs": [
+    "https://code.claude.com/docs/en/permissions#compound-commands"
+  ],
+  "permission_mode": "dontAsk",
+  "cwd": "repo",
+  "target": {
+    "tool": "Bash",
+    "input_match": "\"command\": \"git -C \\\\. status --short \\\\| tail -n 1; echo -c x=1\"",
+    "example": {
+      "command": "git -C . status --short | tail -n 1; echo -c x=1"
+    }
+  },
+  "outcome": "ran",
+  "match": "-c x=1",
+  "control": "rule-matching/semicolon-line-deny-matches-per-segment"
+}

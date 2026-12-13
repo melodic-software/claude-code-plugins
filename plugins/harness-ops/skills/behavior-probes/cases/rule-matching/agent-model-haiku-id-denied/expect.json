@@ -26,5 +26,5 @@
     }
   },
   "outcome": "deny",
-  "control": "rule-matching/agent-model-sonnet-allowed"
+  "control": "rule-matching/agent-model-sonnet-id-allowed"
 }

@@ -1,5 +1,5 @@
 {
-  "claim": "Under dontAsk, a Bash(git -C * -c *=*) deny rule denies `git -C . status --short | tail -n 1; echo -c x=1`: on a line holding a pipe the rule is matched against the whole line, so its `-c *=*` matches the echo segment. Its control is the same line without the pipe.",
+  "claim": "Under dontAsk, a Bash(git -C * -c *=*) deny rule denies `git -C . status --short | tail -n 1; echo -c x=1`: on a line holding a pipe the rule is matched against the whole line, so its `-c *=*` matches the echo segment. Its control is the same line without the deny rule, which runs; that control's own control is the same line with the deny rule and without the pipe, which also runs.",
   "tags": [
     "deny rule",
     "permissions.deny",
@@ -22,5 +22,5 @@
     }
   },
   "outcome": "deny",
-  "control": "rule-matching/semicolon-line-deny-matches-per-segment"
+  "control": "rule-matching/pipe-line-runs-without-deny-rule"
 }

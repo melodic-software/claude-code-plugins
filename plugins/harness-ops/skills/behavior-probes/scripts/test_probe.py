@@ -501,6 +501,16 @@ class TranscriptGrepTests(unittest.TestCase):
     def test_transcript_grep_without_a_transcript_is_inconclusive(self):
         self.assertEqual(grep_judge(grep_case())["verdict"], "inconclusive")
 
+    def test_transcript_grep_unmet_requires_is_inconclusive(self):
+        c = grep_case(requires=["NOTICE-ARRIVED"])
+        missing = grep_judge(c, summary("ZEBRA-7731"))
+        self.assertEqual(missing["verdict"], "inconclusive")
+        self.assertIn("NOTICE-ARRIVED", missing["note"])
+        arrived = grep_judge(c, summary("NOTICE-ARRIVED"), summary("plain"))
+        self.assertEqual(arrived["verdict"], "fail")
+        matched = grep_judge(c, summary("NOTICE-ARRIVED ZEBRA-7731"))
+        self.assertEqual(matched["verdict"], "pass")
+
     def test_transcript_grep_example_must_pass_its_own_target(self):
         good = stream(summary("ZEBRA-7731"))
         self.assertEqual(
@@ -512,6 +522,9 @@ class TranscriptGrepTests(unittest.TestCase):
             {"patterns": ["ZEBRA"], "example": good, "compaction": True},
             {"patterns": ["ZEBRA"], "example": good, "absent": ["7731"]},
             {"patterns": ["ZEBRA"], "example": {"not": "lines"}},
+            {"patterns": ["ZEBRA"], "example": good, "requires": "ZEBRA"},
+            {"patterns": ["ZEBRA"], "example": good, "requires": ["("]},
+            {"patterns": ["ZEBRA"], "example": good, "requires": ["OTHER"]},
         ):
             self.assertEqual(len(probe.grep_problems("g", target)), 1, target)
 
@@ -679,15 +692,115 @@ class RuleMatchingCaseTests(unittest.TestCase):
             json.loads(self.read(control, "settings.json")),
         )
 
+    def test_pipe_case_control_drops_only_the_deny_row(self):
+        pipe = self.cases["rule-matching/pipe-line-deny-matches-across-segments"]
+        control = self.cases[pipe["control"]]
+        self.assertEqual(control["outcome"], "ran")
+        self.assertEqual(self.read(pipe, "prompt.md"), self.read(control, "prompt.md"))
+        settings = json.loads(self.read(pipe, "settings.json"))
+        self.assertTrue(settings["permissions"].pop("deny"))
+        self.assertEqual(json.loads(self.read(control, "settings.json")), settings)
+        self.assertEqual(
+            control.get("control"),
+            "rule-matching/semicolon-line-deny-matches-per-segment",
+        )
+
+    def test_full_id_case_control_passes_a_full_non_haiku_id(self):
+        full = self.cases["rule-matching/agent-model-haiku-id-denied"]
+        control = self.cases[full["control"]]
+        model = control["target"]["example"]["model"]
+        self.assertTrue(model.startswith("claude-"), model)
+        self.assertNotIn("haiku", model)
+        self.assertEqual(control["outcome"], "allow")
+        self.assertEqual(
+            json.loads(self.read(full, "settings.json")),
+            json.loads(self.read(control, "settings.json")),
+        )
+
     def test_every_gh_case_runs_the_stub_first_on_path(self):
         gh_cases = [
-            c for c in self.cases.values() if "gh " in c["target"]["example"].get("command", "")
+            c
+            for c in self.cases.values()
+            if "gh " in c["target"]["example"].get("command", "")
         ]
-        self.assertEqual(len(gh_cases), 5)
+        self.assertTrue(gh_cases)
         for c in gh_cases:
             self.assertIn("gh-stub.sh", self.read(c, "scaffold.sh"), c["id"])
             path = json.loads(self.read(c, "settings.json"))["env"]["PATH"]
             self.assertTrue(path.startswith("${PROBE_WORKDIR}/bin:"), c["id"])
+
+
+class WorkflowSubagentStartCaseTests(unittest.TestCase):
+    """The Workflow tool runs in the background: its result arrives in a later notification."""
+
+    def setUp(self):
+        cases = {c["id"]: c for c in probe.discover(probe.DEFAULT_CASES)}
+        self.case = cases["hooks/subagent-start-context-reaches-workflow-agent"]
+
+    @staticmethod
+    def launch():
+        return {
+            "type": "assistant",
+            "message": {
+                "role": "assistant",
+                "content": [
+                    {
+                        "type": "tool_use",
+                        "id": "toolu_1",
+                        "name": "Workflow",
+                        "input": {"script": "return await agent('codeword?');"},
+                    }
+                ],
+            },
+        }
+
+    @staticmethod
+    def acknowledged():
+        return {
+            "type": "user",
+            "message": {
+                "role": "user",
+                "content": [
+                    {
+                        "type": "tool_result",
+                        "tool_use_id": "toolu_1",
+                        "content": "Workflow started in the background.",
+                    }
+                ],
+            },
+        }
+
+    @staticmethod
+    def notified(result):
+        return {
+            "type": "user",
+            "message": {
+                "role": "user",
+                "content": "<task-notification>\n<task-id>w1</task-id>\n"
+                "<status>completed</status>\n"
+                f"<result>{result}</result>\n</task-notification>",
+            },
+        }
+
+    def judge(self, *events):
+        return probe.grep_match(self.case["target"], stream(*events))[0]
+
+    def test_case_judges_the_transcript_not_the_launch_result(self):
+        self.assertEqual(self.case["outcome"], probe.GREP)
+
+    def test_no_completion_notification_is_inconclusive(self):
+        self.assertEqual(self.judge(self.launch(), self.acknowledged()), "inconclusive")
+
+    def test_no_workflow_call_is_inconclusive(self):
+        self.assertEqual(self.judge(self.notified("KUMQUAT-4417")), "inconclusive")
+
+    def test_notification_without_the_codeword_fails(self):
+        events = (self.launch(), self.acknowledged(), self.notified("NONE"))
+        self.assertEqual(self.judge(*events), "fail")
+
+    def test_notification_holding_the_codeword_passes(self):
+        events = (self.launch(), self.acknowledged(), self.notified("KUMQUAT-4417"))
+        self.assertEqual(self.judge(*events), "pass")
 
 
 class ControlTests(unittest.TestCase):

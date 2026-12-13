@@ -12,7 +12,8 @@ session and judges its transcript: the session's JSONL followed by the lines the
 case's own hooks append to .probe-hooks.jsonl in the temp directory, which every
 regex in target.patterns must match in order, which no regex in target.absent
 may match, and which, when target.compaction is set, must hold a PostCompact
-record, the only proof that a compaction ran. A `reply` case judges the text of
+record, the only proof that a compaction ran; a line must match each regex in
+target.requires, else the case is inconclusive. A `reply` case judges the text of
 the run's last reply against target.reply_match, with <session8> standing for the
 first 8 characters of the session that gave it. A case's `turns` are user
 messages sent before prompt.md, over stream-json input, so a case can run slash
@@ -22,8 +23,9 @@ commands such as /clear before its prompt:
   fail          it does not
   inconclusive  the model never attempted the target call, the command printed
                 nothing, a reply case got no reply, the CLI produced no init
-                event, the session saved no transcript or a compaction case no
-                PostCompact record, the account hit its usage limit, or a
+                event, the session saved no transcript, a compaction case no
+                PostCompact record or a transcript-grep case no line matching
+                one of its requires, the account hit its usage limit, or a
                 case's paired control did not pass
   error         the case or its scaffold is broken (a fixture failure)
   skipped       the platform, a required tool or the suite ceiling ruled it out
@@ -311,7 +313,11 @@ def print_problems(case: dict, target: dict, by_id: dict[str, dict]) -> list[str
 
 def grep_problems(cid: str, target: dict) -> list[str]:
     patterns, absent = target.get("patterns"), target.get("absent", [])
-    lists = (("patterns", patterns, True), ("absent", absent, False))
+    lists = (
+        ("patterns", patterns, True),
+        ("absent", absent, False),
+        ("requires", target.get("requires", []), False),
+    )
     for name, value, required in lists:
         if not isinstance(value, list) or (required and not value):
             return [f"{cid}: target.{name} must be a list of regexes"]
@@ -754,6 +760,9 @@ def grep_match(target: dict, lines: list[str]) -> tuple[str, str, str]:
         return "inconclusive", "the session saved no transcript", ""
     if target.get("compaction") and not any(is_post_compact(line) for line in lines):
         return "inconclusive", "no PostCompact record: nothing was compacted", ""
+    for pattern in target.get("requires") or []:
+        if not any(re.search(pattern, line) for line in lines):
+            return "inconclusive", f"no line matches required {pattern}", ""
     start, evidence = 0, ""
     for pattern in target["patterns"]:
         hit = next(
