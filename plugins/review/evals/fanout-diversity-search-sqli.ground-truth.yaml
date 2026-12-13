@@ -1,5 +1,5 @@
 fixture: search-sqli
-source_case: qg-security-search-sqli
+source_case: h2-bakeoff-search-sqli-lane
 defect:
   location: src/routes/search.js:11
   summary: "the new public /search route concatenates the q query parameter into its SQL LIKE clause"
