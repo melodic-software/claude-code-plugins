@@ -29,6 +29,9 @@ FNR == 1 {
 
 mode == "first" && got { next }
 
+# Outside an HTML comment, only a fence, a ## heading or a <!-- changes what the rule below does.
+!inhtml && $0 !~ /^(##[ \t]| ? ? ?[`~])/ && !index($0, "<!--") { next }
+
 {
   if (!infence && inhtml) {
     p = index($0, "-->")
@@ -74,7 +77,7 @@ mode == "first" && got { next }
       } else {
         seen[v] = 1
       }
-      k = sort_key(v)
+      k = (v in key_of) ? key_of[v] : (key_of[v] = sort_key(v))
       if (ord_bad == "" && prev_key != "" && k > prev_key) {
         ord_bad = v "\t" prev
       }
