@@ -88,7 +88,7 @@
           "description": "The six conditions a bug item passes, in full mode, before /work-items:work dispatches a fix; one that fails stops the run with no fix and no PR, naming the condition. Read from the default branch's committed file, so a branch cannot loosen it. The four floor keys are tighten-only: a false is named and ignored, and the condition stays on.",
           "properties": {
             "confirmed_repro": { "enum": [true], "default": true, "description": "Floor. Both reproduction runs showed the named broken state." },
-            "evidence_reviewed": { "enum": [true], "deprecated": true, "description": "Retired: no effect. /work-items:work no longer reads it; the key stays valid so a file that sets it still loads." },
+            "evidence_reviewed": { "type": "boolean", "deprecated": true, "description": "Retired: no effect. /work-items:work no longer reads it; the key stays valid so a file that sets it still loads." },
             "no_fix_artifact": { "enum": [true], "default": true, "description": "Floor. No commit, PR or comment claims a fix; one that does routes to verify-existing-fix instead." },
             "no_human_claim": { "enum": [true], "default": true, "description": "Floor. No person's comment claims the fix and no one else is assigned; no waiting window." },
             "root_cause_evidenced": { "enum": [true], "default": true, "description": "Floor. A run, log or trace ties the cause to the symptom; otherwise the root-cause diagnosis runs first." },
