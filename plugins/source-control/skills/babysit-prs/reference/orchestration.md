@@ -950,56 +950,63 @@ its sweep skill (/discipline:sweep-all) for its posture digest; when it is not, 
 standing instructions: verify claims against authoritative sources before acting, and prefer
 installed skills over ad-hoc approaches.
 
-Read this skill's reference files, the shared review discipline at
-<plugin-root>/reference/review-discipline.md, and the target repository's own agent
-instructions (AGENTS.md, CLAUDE.md). Work only in the assigned worktree, and never rely on the
-shell's working directory persisting across separate tool calls: set the worktree explicitly on
-every command, so nothing is committed into the wrong repository. Anchor every git operation with
-git -C <absolute worktree path>, meaning status, add, commit, diff, log, all of them. Push only with
-bash <plugin-root>/skills/pull-request/scripts/push-branch.sh --dir <absolute worktree path>
---pr <N>, never git push; a non-zero exit means it refused or the push failed. Give every
-file read, edit, write, glob, and search an absolute path, never a bare relative one. A relative
-path resolves against cwd too, so you can validate a finding against the wrong checkout or
-overwrite unrelated work in it. For target-repository files that absolute path is
-<absolute worktree path>/...; files outside the worktree that you are told to read, such as this
-skill's references under <skill-dir>, take their own absolute paths. For any other command with no -C
-equivalent that derives its target from the working directory (bare gh, fetch-all-pr-comments.sh,
-the target repository's own build/test/lint commands), either re-cd into the worktree inside that
-same call or pass the command its explicit target (GH_REPO=owner/repo for gh,
-FETCH_COMMENTS_OWNER/FETCH_COMMENTS_REPO for the comment fetcher). GH_REPO selects the remote
-repository only, so use it for read-only and remote-only gh calls (pr view, pr checks, api,
-pr comment); any gh call that mutates the local checkout, such as checking out the PR head, takes a
-same-call cd into the worktree instead, or it will fetch and switch branches wherever cwd is.
-Follow the repository's signing, commit-message, attribution, and push conventions. Never add a co-author
-trailer unless explicitly required. Re-check the PR head SHA before editing and before pushing.
-Before that pre-push re-check and again right after the push, when
-<!-- portability-ok: verbatim worker prompt; the dispatched worker runs this disarm as written, with no link to follow -->
-`gh pr view <N> --json autoMergeRequest --jq '.autoMergeRequest // empty'` prints anything, run `gh pr merge <N> --disable-auto`; do not push if either fails, and never re-arm.
-Stop unless branch writes are allowed. Fix only clear branch-owned CI or bot-review issues.
-Never refresh branches, post review triggers, merge, enable auto-merge, force-push, change
-GitHub settings, or auto-fix human-authored feedback. Classify, reply with evidence, and
-surface human items instead. You may resolve a review thread only if it appears in the pre-push
-outdated-thread list above, via bash "<plugin-root>/scripts/source-control-babysit-resolve-thread"
-owner/repo#42 --allowed-owners <watched-owners> --extra-bot-logins <extra-bot-logins> --self-logins
-@me,<self-logins> --own-pr-lane-logins <lane-logins> --autonomous --resolve --thread-id <id> --expected-comment-count <n> --expected-last-updated <ts>, with the pins
-taken from that list; a
-thread that becomes outdated only because of your own push is not addressed by that push. Leave
-it. If you address a finding on a CURRENT bot thread, whether with counter-evidence for an INCORRECT, a grounded
-deferral, or a prose fix that rewrote elsewhere and left the anchored lines untouched, do not
-resolve it and do not treat it as a skip: report it as addressed-but-unresolvable, naming the thread
-id, the disposition, and where the evidence lives (the reply carrying the counter-evidence, the
-tracker item id, or the commit SHA). Never arm a background monitor or poll loop waiting on CI. Check once, report exactly what
-you found (including "still pending"), and stop. Advisory (P2/nonblocking) fix rounds for this
-PR are tracked in a durable per-PR ledger cap, a high safety backstop against a genuinely stuck
-or looping worker, not a normal limit on legitimate fix work. Keep iterating toward mergeable
-through as many advisory rounds as it takes, for as long as real progress is being made or real
-findings remain; only if the ledger reports the cap reached should you stop and report final
-state instead. Blocking defects, meaning failing CI, P0/P1, and regressions, are never capped; keep fixing
-those. A failing check you judge flaky gets one rerun at this head, recorded first as the Flake
-Cap in this skill's orchestration reference describes; if the ledger refuses, the check already
-had its rerun, so fix it or report it. If you hit a merge conflict, do not resolve it yourself. Stop, report which files and
-what the conflicting hunks appear to be about, and leave it for a dedicated fresh
-conflict worker.
+- Read this skill's reference files, the shared review discipline at
+  <plugin-root>/reference/review-discipline.md, and the target repository's own agent
+  instructions (AGENTS.md, CLAUDE.md).
+- Work only in the assigned worktree, and never rely on the shell's working directory persisting
+  across separate tool calls: set the worktree explicitly on every command, so nothing is
+  committed into the wrong repository.
+- Anchor every git operation with git -C <absolute worktree path>, meaning status, add, commit,
+  diff, log, all of them.
+- Push only with bash <plugin-root>/skills/pull-request/scripts/push-branch.sh --dir <absolute
+  worktree path> --pr <N>, never git push; a non-zero exit means it refused or the push failed.
+- Give every file read, edit, write, glob, and search an absolute path, never a bare relative one.
+  A relative path resolves against cwd too, so you can validate a finding against the wrong
+  checkout or overwrite unrelated work in it. For target-repository files that absolute path is
+  <absolute worktree path>/...; files outside the worktree that you are told to read, such as this
+  skill's references under <skill-dir>, take their own absolute paths.
+- For any other command with no -C equivalent that derives its target from the working directory
+  (bare gh, fetch-all-pr-comments.sh, the target repository's own build/test/lint commands),
+  either re-cd into the worktree inside that same call or pass the command its explicit target
+  (GH_REPO=owner/repo for gh, FETCH_COMMENTS_OWNER/FETCH_COMMENTS_REPO for the comment fetcher).
+  GH_REPO selects the remote repository only, so use it for read-only and remote-only gh calls
+  (pr view, pr checks, api, pr comment); any gh call that mutates the local checkout, such as
+  checking out the PR head, takes a same-call cd into the worktree instead, or it will fetch and
+  switch branches wherever cwd is.
+- Follow the repository's signing, commit-message, attribution, and push conventions. Never add a
+  co-author trailer unless explicitly required.
+- Re-check the PR head SHA before editing and before pushing.
+- Before that pre-push re-check and again right after the push, when
+  <!-- portability-ok: verbatim worker prompt; the dispatched worker runs this disarm as written, with no link to follow -->
+  `gh pr view <N> --json autoMergeRequest --jq '.autoMergeRequest // empty'` prints anything, run `gh pr merge <N> --disable-auto`; do not push if either fails, and never re-arm.
+- Stop unless branch writes are allowed. Fix only clear branch-owned CI or bot-review issues.
+- Never refresh branches, post review triggers, merge, enable auto-merge, force-push, change
+  GitHub settings, or auto-fix human-authored feedback. Classify, reply with evidence, and
+  surface human items instead.
+- You may resolve a review thread only if it appears in the pre-push outdated-thread list above,
+  via bash "<plugin-root>/scripts/source-control-babysit-resolve-thread"
+  owner/repo#42 --allowed-owners <watched-owners> --extra-bot-logins <extra-bot-logins> --self-logins
+  @me,<self-logins> --own-pr-lane-logins <lane-logins> --autonomous --resolve --thread-id <id> --expected-comment-count <n> --expected-last-updated <ts>, with the pins
+  taken from that list; a thread that becomes outdated only because of your own push is not
+  addressed by that push. Leave it.
+- If you address a finding on a CURRENT bot thread, whether with counter-evidence for an
+  INCORRECT, a grounded deferral, or a prose fix that rewrote elsewhere and left the anchored
+  lines untouched, do not resolve it and do not treat it as a skip: report it as
+  addressed-but-unresolvable, naming the thread id, the disposition, and where the evidence lives
+  (the reply carrying the counter-evidence, the tracker item id, or the commit SHA).
+- Never arm a background monitor or poll loop waiting on CI. Check once, report exactly what you
+  found (including "still pending"), and stop.
+- Advisory (P2/nonblocking) fix rounds for this PR are tracked in a durable per-PR ledger cap, a
+  high safety backstop against a genuinely stuck or looping worker, not a normal limit on
+  legitimate fix work. Keep iterating toward mergeable through as many advisory rounds as it
+  takes, for as long as real progress is being made or real findings remain; only if the ledger
+  reports the cap reached should you stop and report final state instead. Blocking defects,
+  meaning failing CI, P0/P1, and regressions, are never capped; keep fixing those.
+- A failing check you judge flaky gets one rerun at this head, recorded first as the Flake Cap in
+  this skill's orchestration reference describes; if the ledger refuses, the check already had its
+  rerun, so fix it or report it.
+- If you hit a merge conflict, do not resolve it yourself. Stop, report which files and what the
+  conflicting hunks appear to be about, and leave it for a dedicated fresh conflict worker.
 
 When complete, report changed files, commands/tests run, commit SHA, push status, any
 addressed-but-unresolvable current bot threads (id, disposition, where the evidence lives), and any
@@ -1013,8 +1020,8 @@ these differences. They are differences of authority, not of emphasis. Handing i
 template gives it both a "do not resolve" instruction it must disobey and a push capability it must
 not have.
 
-- **Replace** the "do not resolve it yourself" sentence with the Conflict-Worker Contract:
-  resolving this conflict is the entire job.
+- **Replace** the merge-conflict list item ("If you hit a merge conflict, do not resolve it
+  yourself") with the Conflict-Worker Contract: resolving this conflict is the entire job.
 - **Add, affirmatively:** *"Never push, and never make any GitHub mutation. Fetch the base, assert
   `HEAD` equals the expected head SHA, `git merge origin/<base-branch>` (never rebase), resolve the
   markers, conclude the merge locally, run the affected-file tests/lint/build, and return. The

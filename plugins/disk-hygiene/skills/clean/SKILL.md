@@ -198,10 +198,15 @@ Windows Dev Drive, an OS-managed root still cannot be walked as a whole, and rea
 `--root-children`) and carries neither `--max-depth` nor `--confirmed-large-scan` returns
 `large-target-confirmation-required` (after a cheap top-level probe, not a full walk) instead of the
 unbounded traversal, so a forgotten bound never becomes an accidental whole-volume scan. `--max-depth` is
-the preferred bounded response. When the target is an OS-managed volume root, first run with
-`--root-children` alone, present the `admitted_children` list through the [confirmation
-gate](#confirmation-gate)'s root-children row, then re-run with the same flag plus each chosen `--root-child
-<name>`. One run directory, one snapshot, one report covers every selected subtree. Never invent the
+the preferred bounded response.
+
+When the target is an OS-managed volume root:
+
+1. Run with `--root-children` alone.
+2. Present the `admitted_children` list through the [confirmation gate](#confirmation-gate)'s root-children row.
+3. Re-run with the same flag plus each chosen `--root-child <name>`.
+
+One run directory, one snapshot, one report covers every selected subtree. Never invent the
 selection. Reserve `--confirmed-large-scan` for a deliberate full walk the human has confirmed, pass the
 [confirmation gate](#confirmation-gate)'s scan-scope row first, the same standing before an expensive step
 that the apply lane demands before a destructive one; a general "clean my home directory" is not that

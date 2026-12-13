@@ -61,17 +61,21 @@ reads the file as committed, so the drop changes no containment or span figure.
 The judgment, review and refutation dispatches take the same three inputs. Fill this block once
 and carry it in each template below:
 
-> LOCAL PASSAGE: [text]
-> SOURCE TEXT: [fetched bytes, with the source's own URL and the rung it came from; where the
-> source was served from a local file instead of fetched, its declared upstream identity and
-> route, never the local path it was read from; under the restated-fact rubric, where no source
-> was located, the words "no source located"]
-> LOCAL FILE: [the whole containing file's contents under its neutral label, never its path,
-> with the passage's line range marked]
+> ```text
+> <case>
+> <local_passage lines="[range]">[text]</local_passage>
+> <source_text url="[the source's own URL; where the source was served from a local file instead
+> of fetched, its declared upstream identity and route, never the local path it was read from]"
+> rung="[the rung it came from]">[fetched bytes; under the restated-fact rubric, where no source
+> was located, the words "no source located"]</source_text>
+> <local_file label="[neutral label, never the file's path]" passage_lines="[the passage's line
+> range]">[the whole containing file's contents]</local_file>
+> </case>
+> ```
 >
-> Copy rubric: grade C1, C2 and C4 on LOCAL PASSAGE. Grade C3 against LOCAL FILE, because it
-> asks whether the attribution's scope matches the derivation's.
-> Restated-fact rubric: grade R1, R2 and R3 on LOCAL PASSAGE. Grade R4 against LOCAL FILE,
+> Copy rubric: grade C1, C2 and C4 on `<local_passage>`. Grade C3 against `<local_file>`, because
+> it asks whether the attribution's scope matches the derivation's.
+> Restated-fact rubric: grade R1, R2 and R3 on `<local_passage>`. Grade R4 against `<local_file>`,
 > because whether a record is whole and covers the fact cannot be read from the passage alone.
 
 Carry only the line for the rubric the dispatch names.
@@ -92,8 +96,16 @@ per-file inventory loses exactly those. Both arrive under neutral labels, per "N
 
 > [framing block above]
 >
-> You are nominating passages that may restate content an external source owns. For each file
-> below, read it against the directory's breadcrumb inventory and nominate every passage whose
+> ```text
+> <documents>
+> <document index="1"><source>[neutral label]</source><document_content>[file contents]</document_content></document>
+> [one <document> per file in the chunk, index counting up]
+> </documents>
+> <breadcrumbs>[the breadcrumb inventory for each file's whole directory, under neutral labels]</breadcrumbs>
+> ```
+>
+> You are nominating passages that may restate content an external source owns. For each document
+> above, read it against the directory's breadcrumb inventory and nominate every passage whose
 > prose reads as though it came from somewhere else.
 >
 > Nominate on signals, not on certainty. The signals that matter: a register shift away from the
@@ -204,7 +216,9 @@ recheck.
 
 > [framing block above]
 >
-> Apply the copy rubric in `reference/rubric.md`, and only that rubric, to the candidate below.
+> [case block above]
+>
+> Apply the copy rubric in `reference/rubric.md`, and only that rubric, to the case above.
 > Evaluate the carve-outs first: if any applies, say which one and stop, and do not grade the
 > criteria.
 >
@@ -216,15 +230,15 @@ recheck.
 >
 > Return the verdict STANDS only if all four criteria pass. Return your criterion grades even
 > when the verdict is clear, because the grades are read separately from the verdict.
->
-> [case block above]
 
 **Prompt shape, restated-fact rubric.**
 
 > [framing block above]
 >
-> Apply the restated-fact rubric in `reference/rubric.md`, and only that rubric, to the candidate
-> below. Evaluate its carve-outs first: if any applies, say which one and stop, and do not grade
+> [case block above]
+>
+> Apply the restated-fact rubric in `reference/rubric.md`, and only that rubric, to the case
+> above. Evaluate its carve-outs first: if any applies, say which one and stop, and do not grade
 > the criteria.
 >
 > Otherwise grade each of R1, R2, R3 and R4 as PASS or FAIL, and for each one quote the exact
@@ -237,8 +251,6 @@ recheck.
 >
 > Return the verdict STANDS only if all four criteria pass. Return your criterion grades even
 > when the verdict is clear, because the grades are read separately from the verdict.
->
-> [case block above]
 
 **What the panel never decides.** The tier. Tier is mapped from evidence by fixed rule, never
 from a judge's confidence: a unanimous STANDS on a paraphrase is still `llm-suspected`, because

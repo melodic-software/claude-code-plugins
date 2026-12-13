@@ -54,7 +54,14 @@ can mean either.
   `allow`, `soft_deny`, `hard_deny`), each with stated exclusions and a transcript-visible
   condition, and prints the block without writing anything.
 
-**Native suggestions** are on unless `native_suggestions` resolves `off`: the `native_suggestions` key of `<home>/harness-config.local.yaml` wins over the same key of `<home>/harness-config.yaml` (`<home>` is what `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh"` prints, else `docs/conventions`), which wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset); with none set they are on. A value other than `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. When off, skip the offer below and write nothing in its place, not even a note that it was skipped or why.
+**Native suggestions.** Resolve `native_suggestions` by walking these layers from highest to lowest and stopping at the first one that is set:
+
+1. The `native_suggestions` key of `<home>/harness-config.local.yaml`.
+2. The same key of `<home>/harness-config.yaml`.
+3. `${user_config.native_suggestions}` (a literal unexpanded token means unset).
+4. None set: `on`.
+
+`<home>` is what `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh"` prints, else `docs/conventions`. If the layer you stop at holds a value other than `on` or `off`, name it and resolve `on`; never fall through to a lower layer. When the result is `off`, skip the offer below and write nothing in its place, not even a note that it was skipped or why.
 
 **Routing.** At the start of the run, offer it to the person:
 If /auto-mode-setup is available in your session (gate basis: its row of the commands reference;
@@ -115,7 +122,7 @@ Three things there change what you should ask:
 
 <!-- fresh-eyes-exempt: external-input -- the material judged here is the consumer's stated intent and their own existing configuration; no step judges output this skill authored -->
 
-Ask about one entry at a time. For each, you need four things, and the fourth is where drafts fail:
+Ask about one entry at a time. For each, you need five things, and the fourth is where drafts fail:
 
 1. **Which section.** `allow` (auto-approve), `soft_deny` (block, overridable), `hard_deny` (never),
    `environment` (facts the classifier needs: organization, repositories, trusted domains).
@@ -142,6 +149,11 @@ Ask about one entry at a time. For each, you need four things, and the fourth is
    "Only when the deploy is approved" is not checkable; "only when the command names the staging
    endpoint" is.
 
+5. **Why the entry exists**, one line: for `soft_deny`/`hard_deny`, what goes wrong if it runs; for
+   `allow`, why this specific action is safe, phrased so it does not license look-alike commands the
+   entry excludes. The classifier uses this reason for commands the entry does not list. Write it on
+   the `why` line, and put the condition from item 4 in the `covered` line.
+
 Stop when they say stop. A short correct block beats a long vague one.
 
 ## Phase 3: Compose
@@ -151,9 +163,9 @@ Feed the answers to the drafter, one record per line:
 ```text
 section allow
 label Test Execution
-covered running the repository's own test suite via its documented runner
+covered running the repository's own test suite via its documented runner, named in the command text
 not installing new dependencies as a side effect
-why the runner is named in the command text
+why it runs only checked-in tests, so it changes nothing outside the working tree
 ```
 
 ```shell

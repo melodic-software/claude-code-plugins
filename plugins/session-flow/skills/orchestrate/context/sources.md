@@ -43,7 +43,7 @@ enables), when it is done, the shape of the return, which tools and sources it m
 it must not touch. Size the number of workers and their tool budgets to how hard the task is.
 
 - **Pointer**: for giving the reason behind a request, see
-  <https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5#give-the-reason-not-only-the-request>;
+  <https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices#add-context-to-improve-performance>;
   for briefing a parallel worker, see
   <https://code.claude.com/docs/en/agent-teams#give-teammates-enough-context>.
   (correlate with <https://www.anthropic.com/engineering/multi-agent-research-system>)

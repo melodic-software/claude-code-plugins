@@ -37,9 +37,12 @@ Rows cite the subpages of the current models first. A subpage name in a row mean
 A row's "correlate:" note names a heading in the Opus 5.5 usage guide
 (correlate with <https://claude.dev/blog/getting-the-most-out-of-opus-5-5/>, published 2026-09-22),
 a vendor blog that is never the pointer; the Opus 5.5 subpage sections linked below are. Both are
-fetched lazily, like the other subpages. We treat the behaviors the Opus 5.5 rows check (named
-stops, a finish line, a task file, a report that leads with what the human owes) as model-neutral,
-so proposals citing them carry no model condition.
+fetched lazily, like the other subpages. A row backed only by one model's subpage carries that
+model's condition in its MISSING proposal (for example "when running on Opus 5.5"), unless the main
+page states the technique without naming a model or a second model's subpage states it. The main
+page treats a technique that names a model as measured on that model and asks for a test on your
+own evaluations before using it on another (General principles). Conditional rows: P5 (Fable 5),
+P11 (Opus 5.5), P12 and P14 (Sonnet 5.5); P8 carries its own condition (see that row).
 
 - **Pointer**: the Opus 5.5 subpage's
   [capabilities relevant to prompting](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-5#capability-improvements)
@@ -49,9 +52,9 @@ so proposals citing them carry no model condition.
   Both anchors re-matched against the rendered page on 2026-10-01.
 - **Recheck trigger**: a cited heading disappears from either page.
 
-The Sonnet 5.5 subpage backs P2, P6, P8, P12, P13 and P14. We treat P13 and P14 as model-neutral,
-so their proposals carry no model condition. P12 is the one model-conditional row: its proposal
-carries the Sonnet 5.5 condition.
+The Sonnet 5.5 subpage backs P2, P6, P8, P12, P13 and P14; P12 and P14 rest on it alone and carry
+its condition. P13 meets the gate through the Haiku 5.5 subpage as well, so its proposal carries no
+model condition.
 
 - **Pointer**: the Sonnet 5.5 subpage's
   [steer initiative and scope](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-5#steer-initiative-and-scope)
@@ -258,14 +261,16 @@ Classify each component by what its body has the model DO (multiple or none):
 - **Present when:** the component names a check that executes the change (a repository command, a
   verification skill, or a gate), makes a done claim depend on it, and has its report name the
   check and its result. For the steer this checks for, see the pointer. Handing the check to a
-  named skill or gate satisfies the row. We treat this as model-neutral, so the proposal carries
-  no model condition.
+  named skill or gate satisfies the row. The Sonnet 5.5 and Haiku 5.5 subpages both state the
+  technique, so the proposal carries no model condition.
 - **Why a new row and not P3 or P5:** P3 binds only a flow that makes tests pass and asks what the
   fix targets. P5 binds long-running components and asks about progress claims in general. This
   row binds every code-changing component and asks one thing: that "done" rests on a check that
   ran, named in the report.
 - **Pointer:** Sonnet 5.5 subpage,
-  [Verification on coding tasks](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-5#verification-on-coding-tasks).
+  [Verification on coding tasks](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-5#verification-on-coding-tasks);
+  Haiku 5.5 subpage,
+  [Tell coding agents to verify their changes](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-haiku-5-5#tell-coding-agents-to-verify-their-changes).
 
 ### P14: Ideas-first on open-ended requests
 
@@ -273,7 +278,8 @@ Classify each component by what its body has the model DO (multiple or none):
 - **Present when:** in the component's text, the step that delivers its proposals is followed by a
   wait for the user's choice, and every step that writes or edits files comes after that wait. An
   explicit end of turn, a human gate, or a choose-then-proceed instruction each counts as the wait.
-  We treat this as model-neutral, so the proposal carries no model condition.
+  Only the Sonnet 5.5 subpage states this, so the proposal carries its condition, for example
+  "when running on Sonnet 5.5".
 - **Pointer:** Sonnet 5.5 subpage,
   [Steer initiative and scope](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-5#steer-initiative-and-scope)
   (open-ended requests).

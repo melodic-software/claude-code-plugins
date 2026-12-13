@@ -2,9 +2,10 @@
 
 The engine's **default** audience framing, pragmatic-use ranking lens, and apolitical
 filter. Loaded at the categorize-and-rank step of `/ai-briefing:generate`, and again for the
-optional per-item impact tag. These are documented, **overridable** defaults: a consumer
-profile can refine or replace them
+optional per-item impact tag. The audience framing and ranking lens are documented,
+**overridable** defaults: a consumer profile can refine or replace them
 (a profile's `audience.md` in `.claude/ai-briefing/[<profile>/]` may refine this file).
+The apolitical filter always applies: a profile changes the ranking lens only, never the filter.
 
 ## Pragmatic-use filter (ranking lens)
 

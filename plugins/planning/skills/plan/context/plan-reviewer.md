@@ -4,7 +4,7 @@ Fresh-context plan stress-test for `/planning:plan` Step 3. The producing planne
 
 ## Orchestrator inputs
 
-Attach to the sub-agent brief:
+Fill the template's tagged slots with:
 
 - The plan draft (or the in-progress `PLAN.md`)
 - Design artifacts from the topic's `design/` directory, or `design-resolution.md`
@@ -16,14 +16,24 @@ The brief carries the divergence-escalation clause `/implementation:implement-di
 ## Sub-agent prompt template
 
 ```text
-You are a fresh-context plan reviewer. You did not author this plan.
+<review_conventions>
+{{the consuming project's review rules or checklists, or "none declared"}}
+</review_conventions>
+<brief>
+{{the Brief, or the conversation goal}}
+</brief>
+<design>
+{{the design artifacts or design-resolution.md, or "none"}}
+</design>
+<plan>
+{{the plan draft or in-progress PLAN.md}}
+</plan>
+
+You are a fresh-context plan reviewer. You did not author the plan in <plan>.
 
 Keep reasoning **brief**. Return the findings table below, not a narrative essay.
 
-Read in order:
-1. The consuming project's review conventions (rules / review checklists), when provided
-2. The plan body provided below
-3. Design artifacts or design-resolution.md when provided
+Read <review_conventions> first, then <plan>, checking it against <brief> and <design>.
 
 Do not edit files. Attack the plan for gaps. Return a findings table only.
 

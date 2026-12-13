@@ -179,7 +179,14 @@ is the native route, never `/commit-push-pr`. Prefer
 this skill whenever the repository declares a PR convention or the work continues into ready,
 monitor, or merge.
 
-**Native suggestions** are on unless `native_suggestions` resolves `off`: a personal `docs/conventions/source-control.local.yaml` value wins over the team `docs/conventions/source-control.yaml` value, which wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset); with none set they are on. A value other than `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. When off, leave `/autofix-pr` and its prompt out of the recommendation and write nothing in their place, not even a note that it was skipped or why.
+**Native suggestions.** Resolve `native_suggestions` by walking these layers from highest to lowest and stopping at the first one that is set:
+
+1. The personal `docs/conventions/source-control.local.yaml` value.
+2. The team `docs/conventions/source-control.yaml` value.
+3. `${user_config.native_suggestions}` (a literal unexpanded token means unset).
+4. None set: `on`.
+
+If the layer you stop at holds a value other than `on` or `off`, name it and resolve `on`; never fall through to a lower layer. When the result is `off`, leave `/autofix-pr` and its prompt out of the recommendation and write nothing in their place, not even a note that it was skipped or why.
 
 **Choose who watches the PR.** At the end of `ready`, and at `monitor` entry when no choice was
 made, pick between this skill's monitor, a background agent, `/background`, `/autofix-pr` and the

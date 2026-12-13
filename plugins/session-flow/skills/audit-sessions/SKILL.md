@@ -86,7 +86,13 @@ Show markdown verbatim. Lead with collection gaps + verbatim `retry_argv` (from 
 Run before replying on every action except `sweep-only`/`excerpts-only` (`trends`: last step):
 
 1. `git rev-parse --show-toplevel` (own Bash call; outside git -> team layer unset), then `bash "${CLAUDE_PLUGIN_ROOT}/skills/retro/scripts/parse-concern-value.sh" "<git root>/docs/conventions/session-flow.yaml" native_suggestions` (empty = unset).
-2. **Native suggestions** are on unless `native_suggestions` resolves `off`: the team `docs/conventions/session-flow.yaml` value wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset); with none set they are on. A value other than `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value.
+2. **Native suggestions.** Resolve `native_suggestions` by walking these layers from highest to lowest and stopping at the first one that is set:
+
+   1. The team `docs/conventions/session-flow.yaml` value.
+   2. `${user_config.native_suggestions}` (a literal unexpanded token means unset).
+   3. None set: `on`.
+
+   If the layer you stop at holds a value other than `on` or `off`, name it and resolve `on`; never fall through to a lower layer.
 3. Resolved `off`: name no `/insights` anywhere (no offer, no withheld line, not even "what this skill is not", `--unattended` included) and write nothing in its place, not even a note that it was skipped or why. Resolved `on`: follow Boundary below.
 
 ## Other actions

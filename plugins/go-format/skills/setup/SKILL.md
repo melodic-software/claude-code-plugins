@@ -67,7 +67,8 @@ The hook script (`${CLAUDE_PLUGIN_ROOT}/hooks/go-format.sh`), the entry and the 
 share are the single source of truth for what the plugin requires and how it resolves things;
 step 5 asks the resolver itself.
 
-**Read it first.** Probe what it actually does, don't recite this file. Then read the
+**Read it first.** Open `${CLAUDE_PLUGIN_ROOT}/hooks/go-format.sh` with the Read tool before
+any probe. Probe what it actually does, don't recite this file. Then read the
 pre-computed tool rows, run the remaining probes via Bash, and report a PASS/FAIL/INFO
 table with one remediation line per FAIL. Do not modify anything.
 Read each option value from this text; never put a `${user_config.*}` string in a shell command.

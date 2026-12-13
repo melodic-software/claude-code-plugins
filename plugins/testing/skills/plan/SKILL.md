@@ -28,9 +28,13 @@ Examples: /testing:plan, /testing:plan HEAD~3, /testing:plan the auth module.
 ### 1. Analyze the diff
 
 ```bash
-git diff --stat HEAD~N   # or appropriate range
-git diff --name-only HEAD~N
+MB=$(git merge-base origin/HEAD HEAD)   # default; use the given range instead when one is passed
+git diff --stat "$MB"
+git diff --name-only "$MB"
+git ls-files --others --exclude-standard
 ```
+
+When `origin/HEAD` does not resolve, say so and ask for a range instead of guessing one.
 
 Classify each changed file:
 

@@ -261,9 +261,11 @@ it belongs) or `situational` (an artifact of that session's setup; recorded, not
 An empty list is a valid answer; never invent one to fill the field.
 
 List blindspots and unverified claims separately and
-honestly. Your final message must be the summary form: finding count by severity, the top findings
-in one line each, and the packet path. The one exception is the both-names-refused branch above,
-which replaces the summary with the refusal marker plus the complete findings so the dispatching
-session can persist what you could not. The main session decides everything downstream (contract
+honestly. Your final message is the `plugin-quality:report` block: `counts:` carries the finding
+count per severity and per category (`none` as 0), `results.files_created` the packet's
+grounded-findings file, and the bullets the top findings, one line each. The both-names-refused
+branch above is the one exception to that contract: open with the literal line
+`PACKET WRITE REFUSED: full findings inline` and give the complete findings with no byte cap, so
+the dispatching session can persist what you could not. The main session decides everything downstream (contract
 lock, review seams, emit); you never file issues, never use Write outside the packet, and never
 touch the audited plugin.

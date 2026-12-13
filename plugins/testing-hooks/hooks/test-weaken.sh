@@ -123,4 +123,7 @@ if [[ "$head" == block$'\t'error ]] && (($(grep -c "$marker" "$work/new") <= $(g
   exit 0
 fi
 
+if (($(grep -c "$marker" "$work/new") <= $(grep -c "$marker" "$old"))); then
+  lead="$lead"$'\n'"If this is deliberate, add a test-change: <reason> comment naming why; otherwise restore the tests and fix the code, not the test."
+fi
 hook::finish --context "$lead" ok findings array '[]'
