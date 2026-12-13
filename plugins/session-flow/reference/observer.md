@@ -132,11 +132,12 @@ records the error. A category in `observer_defer_kinds` (empty by default) found
 runs is written to the ledger and band at once but held, and every finding held that turn goes in
 one observer turn when it ends, except one the person disputed, dismissed or sent, or a check marked resolved; its `auto_sent` row carries `deferred`, the count sent.
 An observer turn that starts while a check is in flight makes that check stale, so two submits
-wait. A harness finding found while the session is idle and a check is in flight or about to start,
-and the deferred findings of a turn that ends while one is (the turn-end check counts), are held
-until that check settles. They then go with its finding in one observer turn as one prompt, and
-the `auto_sent` row carries `held`, the count sent. Such a turn is not a follow-up and does not
-count against `observer_followup_turns`. `observer_guidance` steers what checks look for; it does not choose what is sent:
+wait. After a turn the person started, a harness finding found while the session is idle and a
+check is in flight or about to start, and that turn's deferred findings when it ends while one is
+(the turn-end check counts), are held until that check settles. They then go with its finding in
+one observer turn as one prompt, and the `auto_sent` row carries `held`, the count sent. Such a
+turn is not a follow-up and does not count against `observer_followup_turns`; right after an
+observer turn, the follow-up rule above applies. `observer_guidance` steers what checks look for; it does not choose what is sent:
 to stop sending, turn auto-send off.
 
 **Gate.** With `observer_gate_check` on, a Bash command matching `observer_gate_pattern` gets a
