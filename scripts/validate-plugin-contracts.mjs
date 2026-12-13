@@ -895,6 +895,7 @@ if (requestedBaseRef === null) {
       changedRetirements = gitText([
         "diff",
         "--name-only",
+        "--no-renames",
         "--diff-filter=DM",
         compareSha,
         "--",
