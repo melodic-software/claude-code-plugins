@@ -430,9 +430,9 @@ class ShareTests(Case):
             "--field",
             "would_change",
             "--exclude",
-            "unlcear",
+            "maybe",
         )
-        self.assertIn("unlcear", summary)
+        self.assertIn("maybe", summary)
 
 
 if __name__ == "__main__":
