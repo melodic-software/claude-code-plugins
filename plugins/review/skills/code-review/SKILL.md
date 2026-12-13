@@ -10,7 +10,7 @@ metadata:
 
 # CI code review (`/review:code-review`)
 
-Org-owned review logic for the `claude-review` reusable workflow. The lane's
+Org-owned review logic for a CI workflow that invokes this skill as its review lane. The lane's
 workflow wrapper supplies `REPO` / `PR NUMBER` /
 `HEAD SHA` and the reporting mechanics (the inline-comment MCP server it grants,
 and any verdict comment its trusted publish step writes). This skill grants no
@@ -30,12 +30,12 @@ open pull request:
   its own triggers. Pointer: before telling anyone it is available or how it is enabled, fetch
   [availability](https://code.claude.com/docs/en/code-review#availability) and
   [set up](https://code.claude.com/docs/en/code-review#set-up-and-use-code-review) live.
-- **This skill (marketplace plugin).** The review logic the `claude-review` reusable workflow runs
-  in CI. The wrapper supplies the target and owns posting; this skill owns what to look for.
+- **This skill (marketplace plugin).** The review logic a CI workflow runs when it invokes this
+  skill. The wrapper supplies the target and owns posting; this skill owns what to look for.
 
 **Routing.** This skill runs where a CI workflow invokes it and on the operator's seat when a repository's mandatory-skill map names it. In a session, when the bundled
 `code-review` skill resolves, prefer it for a local review before pushing; prefer this lane's
-criteria when the question is what the CI review will flag. The two do not chain: the wrapper
+criteria when the question is what a CI lane that runs this skill will flag. The two do not chain: the wrapper
 never invokes the bundled skill, and a session review never posts through this lane.
 
 **Mutation gate.** `--fix` and `--comment` mutate the tree or the PR, and the managed service
@@ -450,9 +450,6 @@ start a real charge: a paid plan or billing setting, or a billed resource) or `c
 A hold is not a finding. A `cost` hold belongs to the change, so return it with zero findings too,
 and no hold adds to the findings count. Every other flag, a `manifest <field>: flag` line and
 every blocking or advisory finding included, is a normal finding and never sets `hold`. With no
-`hold` field in the schema, return none. Pointer: the classes are the compose step's prompt in
-[ci-workflows `pr-review-cli.yml`](https://github.com/melodic-software/ci-workflows/blob/v0.65.8/.github/workflows/pr-review-cli.yml#L1088-L1098),
-and the field's shape is its output schema at
-[L1035-L1048](https://github.com/melodic-software/ci-workflows/blob/v0.65.8/.github/workflows/pr-review-cli.yml#L1035-L1048).
-As of: 2026-10-24. Recheck trigger: a ci-workflows release changes the compose prompt's hold
-classes or the `hold` schema.
+`hold` field in the schema, return none. The classes and the field's shape come from the prompt and
+output schema of the workflow that invokes this skill; no ci-workflows workflow defines them now, so
+a run with no prompt-defined classes uses the defaults above.

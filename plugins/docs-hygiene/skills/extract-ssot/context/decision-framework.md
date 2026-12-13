@@ -252,7 +252,7 @@ Also record a tracking note in the working notes so future-self knows to revisit
 
 ## Cross-references
 
-- SKILL.md "Output type": the canonical markdown summary of the output-type table
+- SKILL.md "Output type": the short list of markdown output shapes; the full table, with the code, config and mixed rows, is "Output type: rule file vs skill" above
 - SKILL.md "Decision framework": the headline reporting-gate / abstraction-gate split and the bucket table
 - SKILL.md "Evidence discipline": Rule of Three evidence must be grep output captured this turn, not recall
 - `context/lessons.md`: the empirical observations behind the Pre-extraction Tier 0 checklist

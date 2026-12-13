@@ -10,8 +10,8 @@ metadata:
 
 # CI security review (`/review:security-review`)
 
-Org-owned security review logic for the `claude-security-review` reusable
-workflow. We treat built-in `/security-review` as unusable in CI. Pointer: when judging whether it
+Org-owned security review logic, run on the operator's session (seat-run mode below) or by a CI
+workflow that invokes this skill. We treat built-in `/security-review` as unusable in CI. Pointer: when judging whether it
 can run under a CI checkout, fetch
 [errors: /security-review fails without origin/HEAD](https://code.claude.com/docs/en/errors#security-review-fails-without-origin-head)
 live. Recheck trigger: that entry stops naming CI checkouts, the command gains
@@ -30,11 +30,11 @@ request:
   [reference/bundled-security-review.md](reference/bundled-security-review.md#the-native-security-review-command-verification-record)
   carries that record. It cannot run under the Actions checkout (the opening paragraph carries that
   record).
-- **This skill (marketplace plugin).** The security logic the `claude-security-review` reusable
-  workflow runs in CI. The wrapper supplies the target and owns posting; this skill owns what to
-  hunt for.
+- **This skill (marketplace plugin).** The security logic for seat-run mode and for a CI workflow
+  that invokes this skill. In CI the wrapper supplies the target and owns posting; this skill owns
+  what to hunt for.
 
-**Routing.** This skill runs in two modes: the CI lane, where the reusable workflow invokes it,
+**Routing.** This skill runs in two modes: the CI lane, where a CI workflow invokes it,
 and seat-run mode, where the pull-request skill's ready step or the operator invokes it directly
 (the section below). In a session, when the native command resolves, prefer it for an ad-hoc
 pass before a pull request exists; the run a repository's mandatory-skill map asks for by name
@@ -489,11 +489,6 @@ setting, or a billed resource).
 
 An IMPORTANT or SUGGESTION finding, a `manifest <field>: flag` line short of CRITICAL, and every
 other finding is a normal finding and never sets `hold`. With no `hold` field in the schema,
-seat-run mode included, return none. Pointer: the classes are the compose step's prompt in
-[ci-workflows `pr-review-cli.yml`](https://github.com/melodic-software/ci-workflows/blob/v0.65.8/.github/workflows/pr-review-cli.yml#L1088-L1098),
-the `TRUSTED PATHS:` line at
-[L1065-L1070](https://github.com/melodic-software/ci-workflows/blob/v0.65.8/.github/workflows/pr-review-cli.yml#L1065-L1070),
-and the field's shape is its output schema at
-[L1035-L1048](https://github.com/melodic-software/ci-workflows/blob/v0.65.8/.github/workflows/pr-review-cli.yml#L1035-L1048).
-As of: 2026-10-24. Recheck trigger: a ci-workflows release changes the compose prompt's hold
-classes, its `TRUSTED PATHS:` line, or the `hold` schema.
+seat-run mode included, return none. The classes, the `TRUSTED PATHS:` line and the field's shape
+come from the prompt and output schema of the workflow that invokes this skill; no ci-workflows
+workflow defines them now, so a run with no prompt-defined classes uses the defaults above.
