@@ -53,6 +53,24 @@ test("AC16: plugins of a marketplace the profile does not name are listed untouc
   assert.deepEqual(result.untouched, ["third@vendor"]);
 });
 
+test("a member's installed dependency from a marketplace the profile does not name is reported when it is off, and never written", () => {
+  const inventory = installed({ id: "impl@m", dependsOn: ["dep@vendor"] }, "dep@vendor");
+  const build = profile("build", { plugins: ["impl@m"] });
+  const off = run({ build, inventory, layers: { user: { enabledPlugins: { "dep@vendor": false } } } });
+  assert.deepEqual(off.dependenciesOff, [{ id: "dep@vendor", neededBy: ["impl@m"] }]);
+  assert.deepEqual(off.writes, { "impl@m": true });
+  assert.deepEqual(off.untouched, ["dep@vendor"]);
+  assert.deepEqual(run({ build, inventory }).dependenciesOff, [{ id: "dep@vendor", neededBy: ["impl@m"] }], "no entry anywhere is off");
+  const on = run({ build, inventory, layers: { user: { enabledPlugins: { "dep@vendor": true } } } });
+  assert.deepEqual(on.dependenciesOff, []);
+});
+
+test("a member's dependency that is not installed is reported only as missing", () => {
+  const result = run({ build: profile("build", { plugins: ["impl@m"] }), inventory: installed({ id: "impl@m", dependsOn: ["dep@vendor"] }) });
+  assert.deepEqual(result.dependenciesOff, []);
+  assert.deepEqual(result.missing, [{ id: "dep@vendor", optional: false, install: "claude plugin install dep@vendor" }]);
+});
+
 test("AC17: a plugin the repository enables stays on and unmentioned; one the profile excludes is written off", () => {
   const result = run({
     build: profile("build", { plugins: ["impl@m"], exclude: ["toy@m"] }),

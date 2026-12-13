@@ -399,6 +399,9 @@ function previewLines(p, gate, { nameUntouched = true } = {}) {
   lines.push(nameUntouched || !r.untouched.length
     ? `${leftAlone}: ${list(r.untouched)}`
     : `${leftAlone}; to name them, run in a terminal: node "${fileURLToPath(import.meta.url)}" apply ${r.profile} --for ${r.target} --dry-run`);
+  for (const d of r.dependenciesOff) {
+    lines.push(`Off and left alone, though ${list(d.neededBy)} ${d.neededBy.length === 1 ? "needs" : "need"} it: ${d.id}. Its marketplace is not one this profile names, so apply does not switch it on; enable it in your settings (claude plugin enable ${d.id}), or add it to the profile's plugins.`);
+  }
   for (const g of gate) {
     const tool = g.tool ? `${g.tool}: ${g.detail}.` : `${g.detail}.`;
     lines.push(`Missing required prerequisite of ${g.plugin}: ${tool}${g.degrade ? ` ${g.degrade}` : ""}${g.install.length ? ` Install (${g.install.join("; ")}).` : ""}`);
@@ -418,6 +421,7 @@ const previewJson = (p, gate, upToDate, others) => ({
   hookPluginsOff: p.plan.hookPluginsOff,
   alwaysOnOff: p.plan.alwaysOnOff,
   alwaysOnKept: p.plan.alwaysOnKept,
+  dependenciesOff: p.plan.dependenciesOff,
   prerequisitesMissing: gate.map((g) => g.plugin),
   ignored: p.plan.ignored,
   repositoryOn: p.plan.repositoryOn,

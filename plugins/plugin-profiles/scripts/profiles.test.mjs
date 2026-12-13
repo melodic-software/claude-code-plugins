@@ -93,6 +93,26 @@ test("--dry-run prints the plan and writes nothing", () => {
   assert.deepEqual(w.records(), []);
 });
 
+test("apply warns of a member's installed dependency that is off in a marketplace the profile does not name, and still leaves it alone", () => {
+  const offWarning = /Off and left alone, though implementation@melodic-software needs it: widget@vendor\. .*claude plugin enable widget@vendor/;
+  const w = world();
+  writeTree(w.root, { "installs/implementation/.claude-plugin/plugin.json": { name: "implementation", dependencies: ["widget@vendor", "gadget@vendor"] } });
+  const off = w.run(["apply", "build", "--for", "folder", "--dry-run"]);
+  assert.equal(off.status, 0, off.stderr);
+  assert.match(off.stdout, offWarning);
+  assert.match(off.stdout, /Not installed: gadget@vendor\./);
+  assert.doesNotMatch(off.stdout, /Off and left alone[^\n]*gadget@vendor/);
+  const applied = w.run(["apply", "build", "--for", "folder", "--yes"]);
+  assert.equal(applied.status, 0, applied.stderr);
+  assert.match(applied.stdout, offWarning);
+  assert.equal("widget@vendor" in JSON.parse(w.read()).enabledPlugins, false);
+
+  writeTree(w.home, { ".claude/settings.json": { enabledPlugins: { "widget@vendor": true } } });
+  const on = w.run(["apply", "build", "--for", "folder", "--dry-run"]);
+  assert.equal(on.status, 0, on.stderr);
+  assert.doesNotMatch(on.stdout, /Off and left alone/);
+});
+
 test("with nobody to ask and no --yes, apply writes nothing and exits 1", () => {
   const w = world();
   const r = w.run(["apply", "build", "--for", "folder"]);
