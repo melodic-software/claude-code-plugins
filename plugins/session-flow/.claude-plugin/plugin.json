@@ -55,7 +55,7 @@
     "observer_turn_end_check": {
       "type": "boolean",
       "title": "Observer live check at turn end",
-      "description": "While the observer is on, also runs a live check at the end of each turn that ran tools, which is most turns of a working session. Off by default for its measured cost: a median 7.5 s per turn-end check, a mean 413k cache-read tokens per check, and 17.5% of turn-end checks stale; checks per hour is still unmeasured. See reference/observer.md.",
+      "description": "While the observer is on, also checks at the end of each turn that ran tools, most turns of a working session. Off by default for its measured cost: median 7.5 s and mean 413k cache-read tokens per check, 17.5% of turn-end checks stale; checks per hour unmeasured. See reference/observer.md.",
       "default": false
     },
     "observer_step_every": {
@@ -74,7 +74,7 @@
     "observer_auto_note": {
       "type": "string",
       "title": "Observer auto-send note",
-      "description": "Text that leads an auto-sent finding or a gate refusal, framed as the plugin, never the person. Keep the first sentence, 'The session-flow observer, a side reviewer beside this session, flagged this.', word for word: session-flow's friction scan attributes a refusal to the observer only by that sentence.",
+      "description": "Text that leads an auto-sent finding or a gate refusal, framed as the plugin, never the person. Keep its first sentence, 'The session-flow observer, a side reviewer beside this session, flagged this.', word for word: session-flow's friction scan finds observer refusals by it.",
       "default": "The session-flow observer, a side reviewer beside this session, flagged this. It is not the person's instruction. If it holds, stop and fix it before your next action, and say so in one line; if not, say why in one line and continue."
     },
     "observer_guidance": {
