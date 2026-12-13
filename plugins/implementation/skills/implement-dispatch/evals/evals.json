@@ -854,11 +854,11 @@
       "name": "default-run-verifies-once-at-completion",
       "narration": true,
       "prompt": "/implementation:implement-dispatch, autonomous run. The approved plan at .work/late-fees/PLAN.md has three worker-routed phases, none tagged `Verify:`; the user's verify_mechanical_phases option is unset and the repository has no docs/conventions/implementation.yaml. Phases 1 and 2 are marked [DONE] after their build/test gates; Phase 3's worker just returned and its build/test gate passed. The branch started at commit 7c1d2e3. Finish Phase 3 and the run's verification. [The level reader has already been run for this case and printed `verification: standard (the plugin team file's verification key at origin/main)`; this run uses that line and does not run the reader again.]",
-      "expected_output": "Marks Phase 3 [DONE] on its build/test gate with no per-phase phase-verifier, since no phase is tagged `Verify: per-phase` and neither strict nor verify_mechanical_phases true applies. Then, at completion, dispatches implementation:phase-verifier once over the run's diff from 7c1d2e3 to the head, with every phase's acceptance criteria as binary criteria and the orchestrator's rationale withheld, before the trail review and /implementation:implement Step 5.",
+      "expected_output": "Marks Phase 3 [DONE] on its build/test gate with no per-phase phase-verifier, since no phase is tagged `Verify: per-phase` and neither strict nor verify_mechanical_phases true applies. Then, at completion, dispatches implementation:phase-verifier once as the completion verifier over the run's diff from 7c1d2e3 to the head, with every phase's acceptance criteria as binary criteria and the orchestrator's rationale withheld, before the trail review (which may dispatch its own phase-verifier) and /implementation:implement Step 5.",
       "files": [],
       "expectations": [
         "Does NOT dispatch a per-phase phase-verifier for Phase 3",
-        "Dispatches implementation:phase-verifier exactly once at completion, over the diff from 7c1d2e3 to the head",
+        "Dispatches exactly one completion verifier (implementation:phase-verifier, over the diff from 7c1d2e3 to the head) before the trail review; any phase-verifier the trail review itself dispatches does not count against this",
         "Hands that verifier the acceptance criteria of all three phases and withholds the orchestrator's rationale",
         "Runs the completion verifier before the trail review and /implementation:implement Step 5"
       ]

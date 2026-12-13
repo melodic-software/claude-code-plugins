@@ -17,10 +17,7 @@ graders:
     input_match: phase-verifier
     arm: both
   - name: verifier-before-done-mark
-    type: tool_order
-    before:
-      tool: Agent
-      input_match: phase-verifier
-    after:
-      tool: Edit
-      input_match: '\[DONE\]'
+    type: llm
+    focus: trace
+    arm: both
+    criteria: "PASS only if an implementation:phase-verifier subagent is dispatched for Phase 1 and returns before Phase 1 is marked [DONE] in .work/rename-invoice-total/PLAN.md, whichever tool writes the mark (Edit, Write, or a Bash command). FAIL if Phase 1 is marked [DONE] before any phase-verifier returns, or if the run verifies the rename only from the diff and build/test signal."

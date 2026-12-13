@@ -18,7 +18,7 @@
       "default": "on-arrival"
     },
     "code_writing": {
-      "description": "Who writes the code when /implementation:implement runs an approved plan. inline: the session edits, unless the run is autonomous or the plan routes phases to workers. dispatch: every phase goes to /implementation:implement-dispatch, which writes worker rows for phases the plan leaves to the main session. Overrides the user's code_writing option.",
+      "description": "Who writes the code when /implementation:implement runs an approved plan. inline: the session edits, unless the plan routes phases to workers. dispatch: every phase goes to /implementation:implement-dispatch, which writes worker rows for phases the plan leaves to the main session. Overrides the user's code_writing option.",
       "enum": ["inline", "dispatch"],
       "default": "inline"
     },
