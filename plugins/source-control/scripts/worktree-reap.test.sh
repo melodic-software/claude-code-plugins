@@ -319,6 +319,14 @@ assert_exit "default log appends below the threshold" 0 "$?"
 assert_contains "reap writes a new line" "$(cat "$DEFAULT_LOG")" "no worktree root resolved"
 assert_file_absent "small default log stays put" "$DEFAULT_LOG.1"
 truncate -s 1048576 "$DEFAULT_LOG"
+mkdir -p "$LOG_STATE/bin"
+printf '#!/bin/sh\nexit 1\n' >"$LOG_STATE/bin/wc"
+chmod +x "$LOG_STATE/bin/wc"
+PATH="$LOG_STATE/bin:$PATH" log_case
+assert_exit "size read failure stops the reap" 2 "$?"
+assert_contains "size read failure identifies the log" "$LOG_OUT" "cannot read log size: $DEFAULT_LOG"
+assert_eq "unmeasured log stays intact" 1048576 "$(wc -c <"$DEFAULT_LOG")"
+assert_file_absent "size read failure does not rotate" "$DEFAULT_LOG.1"
 (
   exec 8>>"$DEFAULT_LOG.lock"
   lock_fd8 || exit 1

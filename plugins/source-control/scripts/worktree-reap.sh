@@ -334,9 +334,15 @@ if $use_log; then
   fi
   if $default_log; then
     check_log_path "$log"
-    if ! $dry_run && [[ -f "$log" && $(wc -c <"$log") -ge 1048576 ]]; then
-      check_log_path "$log.1"
-      mv -fT -- "$log" "$log.1" || exit 2
+    if ! $dry_run && [[ -f "$log" ]]; then
+      log_bytes=$(wc -c <"$log") || {
+        printf '%s: cannot read log size: %s\n' "$PROG" "$log" >&2
+        exit 2
+      }
+      if ((log_bytes >= 1048576)); then
+        check_log_path "$log.1"
+        mv -fT -- "$log" "$log.1" || exit 2
+      fi
     fi
     (umask 077 && : >>"$log") || exit 2
   fi
