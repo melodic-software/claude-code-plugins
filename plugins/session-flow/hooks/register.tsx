@@ -267,9 +267,14 @@ const syncSession = async ($: EngineInterface) => {
   hs = { ...resumed, rates: { ...rates, ...resumed.rates } }
 }
 
-const runCheck = async ($: EngineInterface, trigger: Trigger, turnId: string, stepIndex: number) => {
+const checkState = async ($: EngineInterface) => {
   await syncSession($)
-  const { effects } = await dispatch($, { kind: 'check-requested', trigger, turnId, step: stepIndex, paused: (await $.store.get('paused')) === true, skip: await count($, 'skip') })
+  return { paused: (await $.store.get('paused')) === true, skip: await count($, 'skip') }
+}
+
+const runCheck = async ($: EngineInterface, trigger: Trigger, turnId: string, stepIndex: number) => {
+  const now = await checkState($).catch(() => ({ paused: false, skip: 0, failed: true }))
+  const { effects } = await dispatch($, { kind: 'check-requested', trigger, turnId, step: stepIndex, ...now })
   const fork = effects.find(fx => fx.kind === 'fork')
   if (fork?.kind !== 'fork') return
   const { req } = fork
@@ -282,7 +287,8 @@ const runCheck = async ($: EngineInterface, trigger: Trigger, turnId: string, st
   let rule: string | undefined
   try {
     const [seen, disputed, notRelevant] = [await list($, 'seen'), await list($, 'disputed'), await list($, 'notRelevant')]
-    const extra = { autoSend: opts.autoSend, kinds: optionalKinds(opts), guidance: opts.guidance, repoGuidance: st.repoGuidance, guidanceMax: opts.guidanceMax, fieldMax: opts.fieldMax, override: opts.checkPrompt }
+    const carried = req.carried && { ...req.carried, finding: await $.session.redact(req.carried.finding), rule: await $.session.redact(req.carried.rule), evidence: await $.session.redact(req.carried.evidence) }
+    const extra = { autoSend: opts.autoSend, kinds: optionalKinds(opts), guidance: opts.guidance, repoGuidance: st.repoGuidance, guidanceMax: opts.guidanceMax, fieldMax: opts.fieldMax, override: opts.checkPrompt, carried }
     const r = await $.model.fork({ prompt: buildPrompt(seen, disputed, req.open?.finding.finding, notRelevant, (await count($, 'unclear')) > 0, extra) })
     if (r.isAnswered) usage = r.usage
     const reply = r.isAnswered ? { isAnswered: true as const, text: r.text } : { isAnswered: false as const, reason: String(r.reason) }
@@ -298,7 +304,7 @@ const runCheck = async ($: EngineInterface, trigger: Trigger, turnId: string, st
     const paused = await $.store.get('paused').then(v => v === true, () => true)
     await dispatch($, { kind: 'check-finished', paused }).catch(() => undefined)
     const latencyMs = (await $.clock.now()) - started
-    await record($, { at: await iso($), trigger, turnId, step: stepIndex, outcome, latencyMs, usage, ...detail, ...(category ? { category, key, rule } : {}) }).catch(() => undefined)
+    await record($, { at: await iso($), trigger, turnId, step: stepIndex, outcome, latencyMs, usage, ...detail, ...(category ? { category, key, rule } : {}), ...(req.carried ? { carried: true } : {}) }).catch(() => undefined)
   }
   if (rule !== undefined) await codifyCheck($, rule).catch(() => undefined)
 }

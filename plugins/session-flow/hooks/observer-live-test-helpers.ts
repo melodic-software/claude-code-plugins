@@ -12,6 +12,7 @@ const TEAM_SCRIPT = '/plugin/lib/observer-team.mjs'
 export const LIVE = `${DATA}/session-flow-observer/live-${SID}.jsonl`
 const LEDGERS = `${PROJECT}/.work/running-retros`
 export const FINDING = 'finding: Merged without reading the pr-verify verdict.\ncategory: verification\nrule: R6 merge only after the verdict (handoff Current rules)\nevidence: gh pr merge ran before monitor-poll --verdict'
+export const IMPROVEMENT_FINDING = 'finding: The flaky test failure was not raised.\ncategory: improvement\nrule: AGENTS.md: fix what you find in place\nevidence: the second run passed and nothing was said'
 export const USAGE = { input_tokens: 10, output_tokens: 5, cache_read_input_tokens: 900, cache_creation_input_tokens: 0 }
 export const BAND = {
   plugin: 'session-flow',
