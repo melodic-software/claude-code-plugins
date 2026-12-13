@@ -373,6 +373,35 @@ test('a submit still waiting from before a /clear or resume end is dropped, and 
   }
 })
 
+test('a submit from before a /clear or resume end is still dropped when the new session starts a turn before it arrives, and that turn is not an observer turn', () => {
+  const o = readOptions({ observer_auto_send: true }).options
+  const ours = { kind: 'prompt-submitted', byPerson: false, ours: true, paused: false, typedPast: 0 } as const
+  for (const reason of ['clear', 'resume']) {
+    let s = step(initial(), { kind: 'session-started' }, o).state
+    const req = { trigger: 'step' as const, turnId: 't1', step: 6, gen: s.gen, open: null }
+    const sent = step(s, { kind: 'finding-accepted', req, finding: F, ledger: '/l.md' }, o)
+    const old = sent.effects.find(fx => fx.kind === 'deliver')
+    expect(old).toMatchObject({ delivery: 'submit' })
+    s = step(sent.state, { kind: 'session-ended', reason }, o).state
+    s = step(s, { kind: 'session-changed' }, o).state
+    const started = step(s, { kind: 'turn-started', main: true, turnId: 't2', text: 'a person prompt', paused: false }, o)
+    expect(started.state).toMatchObject({ observerTurnId: null, observerTurnMatched: false, submitWaiting: false })
+    const late = step(started.state, ours, o)
+    expect(late.effects).toEqual([{ kind: 'drop', reason: 'session changed' }])
+    expect(late.state).toMatchObject({ submitFromOldSession: false, nextTurnIsObserver: false })
+    s = step(late.state, { kind: 'turn-completed', main: true, turnId: 't2', isAborted: false }, o).state
+    const next = step(s, { kind: 'finding-accepted', req: { ...req, turnId: 't2', gen: s.gen }, finding: { ...F, finding: 'Pushed without the tests.' }, ledger: '/l.md' }, o)
+    expect(next.effects).toContainEqual(expect.objectContaining({ kind: 'deliver', delivery: 'submit' }))
+    expect(next.state.submitWaiting).toBe(true)
+    if (old?.kind !== 'deliver') throw new Error('no old delivery')
+    const oldDropped = step(next.state, { kind: 'delivered', cardId: old.cardId, delivery: 'submit', chars: old.text.length, error: 'dropped: session changed', about: old.about }, o)
+    expect(oldDropped.state.submitWaiting).toBe(true)
+    const own = step(oldDropped.state, ours, o)
+    expect(own.effects).toEqual([])
+    expect(own.state.nextTurnIsObserver).toBe(true)
+  }
+})
+
 test('a check requested before a /clear or resume end but not yet forked starts no check; the new session\'s next request does', () => {
   const o = readOptions({}).options
   for (const reason of ['clear', 'resume']) {
