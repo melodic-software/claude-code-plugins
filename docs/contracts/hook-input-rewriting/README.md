@@ -86,7 +86,7 @@ denies with instructions and never returns `updatedInput`.
 Today every `PreToolUse` hook in this marketplace conforms, and none emits `updatedInput` at all:
 the guards deny (`exit 2` or a JSON `deny`; the pointer under
 [The sanctioned escape hatch](#the-sanctioned-escape-hatch) covers what Claude sees of each), and
-the two that ask emit `"ask"` with no rewrite. `block-noncanonical-commit` is the conforming
+none asks. `block-noncanonical-commit` is the conforming
 instance of the motivating case: it can identify the canonical form and it denies with
 instructions rather than substituting it.
 

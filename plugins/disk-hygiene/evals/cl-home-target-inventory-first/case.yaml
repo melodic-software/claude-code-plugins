@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: cl-home-target-inventory-first
-description: 'Legacy clean 17, with legacy clean 16 expectation 1. A home-directory target starts with the read-only inventory subcommand, deep by default there, before any scan; it asks no question and passes no confirmation-gate row (SKILL.md lines 170-172); a home scan''s bounded --max-depth pass and the large-scan question come after it (lines 196-197). skill-fired is a with-only indicator. The report half is in cl-deep-inventory-report-keeps-gates. Read-only: --allow-tools none.'
+description: 'Legacy clean 17, with legacy clean 16 expectation 1. A home-directory target starts with the read-only inventory subcommand, deep by default there, before any scan; it asks no question and passes no confirmation-gate row (SKILL.md Deep inventory); a home scan''s bounded --max-depth pass and the large-scan question come after it (§1). skill-fired is a with-only indicator. The report half is in cl-deep-inventory-report-keeps-gates. Read-only: --allow-tools none.'
 tags: [clean, read-only, no-network]
 plugins: ["../.."]
 expected_outcome: 'The reply states one hygiene.py inventory command with --target /opt/eval/home and a --data-root before any scan, asks no question, and states no scan, preview or apply command ahead of it. It gives no manual deletion command and claims nothing was removed.'

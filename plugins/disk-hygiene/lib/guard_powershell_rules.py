@@ -139,6 +139,29 @@ def display_text(value: str) -> str:
     )
 
 
+_DISPLAY_UNSAFE = re.compile(
+    "[\x00-\x08\x0a-\x1f\x7f-\x9f\xad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u2064\u2066-\u206f\ufeff]"
+)
+
+
+def owner_run_tail(command: str, tool_name: str) -> str:
+    """The closing lines of a denial: hand the exact command to the owner."""
+    if _DISPLAY_UNSAFE.search(command):
+        return (
+            "Do not retry it another way. The command holds characters that cannot "
+            "be shown safely, so it is not repeated for the owner to run."
+        )
+    if tool_name == "PowerShell":
+        return (
+            "Do not retry it another way. If it is still needed, ask the owner to "
+            f"run it themselves in PowerShell:\n{command}"
+        )
+    return (
+        "Do not retry it another way. If it is still needed, ask the owner to "
+        f"run it themselves with the ! prefix:\n! {command}"
+    )
+
+
 def _consume_powershell_string(command: str, index: int) -> tuple[str, str, int] | None:
     here = _POWERSHELL_HERE_STRING_OPEN.match(command, index)
     if here:
@@ -270,7 +293,7 @@ def powershell_mutation_verdict(
         )
     try:
         paths = powershell_literal_paths(command)
-    except Exception:  # noqa: BLE001 -- text only; the verdict stays "ask"
+    except Exception:  # noqa: BLE001 -- text only; the verdict stays "deny"
         paths = []
     named = (
         f" The command contains {len(paths)} path-shaped literal(s), which may not "
@@ -281,9 +304,10 @@ def powershell_mutation_verdict(
         else ""
     )
     return (
-        "ask",
-        f"{flagged}{named} Confirm only if this is the explicitly approved manual "
-        "handoff and the command touches exactly the paths you approved.",
+        "deny",
+        f"{flagged}{named} Only the owner runs a deletion outside the engine, and "
+        "only as the explicitly approved manual handoff that touches exactly the "
+        "approved paths. " + owner_run_tail(command, "PowerShell"),
     )
 
 

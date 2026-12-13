@@ -165,8 +165,8 @@ fails closed like every other guard-relevant unknown in this plugin.
    **audit**: `lstat` reparse + Win32, never UAC; engine **`apply` unsupported**.
    `preview` reports `execution-platform-unsupported` as a per-candidate blocker; removal is
    one engine `handoff-apply` per tier, which re-verifies each approved path and sends it to
-   the Recycle Bin, only after an execution request and the hook `ask` naming the tier and
-   every path), Linux (full audit; execution when
+   the Recycle Bin, only when the owner runs the command the hook's deny hands over, naming the
+   tier and every path), Linux (full audit; execution when
    `/proc/self/mountinfo` is readable, `lsof` needed only for that optional execution
    lane, absent `lsof` is INFO with the reduced-capability note), macOS (audit/report
    only by design; manual Trash handoff only after an execution request and explicit approval. INFO, not a defect).

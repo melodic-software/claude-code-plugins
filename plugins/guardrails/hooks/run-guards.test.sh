@@ -11,7 +11,6 @@ DISPATCH="$HOOK_DIR/run-guards.sh"
 # shellcheck source=guardrails-test-helpers.sh
 source "$HOOK_DIR/guardrails-test-helpers.sh"
 export CLAUDE_CODE_SESSION_ATTENDED=0
-unset GUARDRAILS_SESSION_UNWATCHED
 jq_crlf_free
 
 export CLAUDE_PLUGIN_ROOT="$HOOK_DIR/.."
@@ -164,18 +163,18 @@ att_run() {
     block-root-delete-target.sh block-credential-read.sh <<<"$p" 2>"$TEST_TMPDIR/err") || RC=$?
   ERR=$(cat "$TEST_TMPDIR/err")
 }
-att_run 1 'git reset --hard'
-assert_exit "attended: git reset --hard exits 0 to ask" 0 "$RC"
-assert_eq "attended: git reset --hard asks" ask "$(hsd permissionDecision)"
-assert_contains "attended: the ask names the form" "$(hsd permissionDecisionReason)" "git reset --hard discards uncommitted work"
+for rg_att in 1 0; do
+  att_run "$rg_att" 'git reset --hard'
+  assert_exit "attended=$rg_att: git reset --hard denies" 2 "$RC"
+  assert_absent "attended=$rg_att: no ask document" "$OUT" '"ask"'
+  assert_contains "attended=$rg_att: the reason names the form" "$ERR" "git reset --hard discards uncommitted work"
+done
 att_run 1 'git reset --hard && rm -rf /'
-assert_eq "attended: two refusing guards ask once" ask "$(hsd permissionDecision)"
-assert_contains "attended: the joined reason names the delete too" "$(hsd permissionDecisionReason)" "filesystem root"
+assert_exit "attended: two refusing guards deny" 2 "$RC"
+assert_contains "attended: the reason names the git refusal" "$ERR" "git reset --hard discards uncommitted work"
+assert_contains "attended: the reason names the delete too" "$ERR" "filesystem root"
 att_run 1 'git reset --hard; git commit --no-verify -m x'
 assert_exit "attended: a guard that denies outright still denies" 2 "$RC"
-att_run 0 'git reset --hard'
-assert_exit "unattended: git reset --hard denies" 2 "$RC"
-assert_absent "unattended: no ask document" "$OUT" '"ask"'
 rg_many=""
 for ((rg_i = 1; rg_i <= 600; rg_i++)); do rg_many+=" a$rg_i"; done
 rg_cds=""
@@ -216,9 +215,9 @@ for rg_stack in default 1024; do
   assert_contains "alias chain past the budget, $rg_stack stack: the reason is on stderr" "$ERR" "over 128 re-expansions"
 done
 att_run 1 'rm -rf "$X"; rm -rf /etc/foo'
-assert_eq "attended row: two asking segments ask" ask "$(hsd permissionDecision)"
-assert_contains "attended row: the reason names the bare variable" "$(hsd permissionDecisionReason)" "bare variable"
-assert_contains "attended row: the reason names the outside-tree delete" "$(hsd permissionDecisionReason)" "/etc/foo"
+assert_exit "attended row: two refused segments deny" 2 "$RC"
+assert_contains "attended row: the reason names the bare variable" "$ERR" "bare variable"
+assert_contains "attended row: the reason names the outside-tree delete" "$ERR" "/etc/foo"
 att_run 1 'git status'
 assert_exit "attended: an unrelated command passes" 0 "$RC"
 assert_silent "attended: an unrelated command prints nothing" "$OUT$ERR"
@@ -348,14 +347,14 @@ att_seed() {
 }
 if [[ -n "$LS_LIST" && -x "$SHIM/jq" ]]; then
   att_seed "" 'git reset --hard' 'git reset --hard' "$LS_LIST"
-  assert_eq "a forged seed without --bps-seeded is ignored: reset --hard still asks" ask "$(hsd permissionDecision)"
+  assert_exit "a forged seed without --bps-seeded is ignored: reset --hard still denies" 2 "$RC"
   : >"$SPAWN_LOG"
   att_seed --bps-seeded 'git status' 'git status' "$(seed_list 'git status')"
   assert_eq "a seeded call allows as before" "" "$(hsd permissionDecision)"
   assert_eq "a seeded call runs no jq in bash (no parse)" "" "$(cat "$SPAWN_LOG")"
   : >"$SPAWN_LOG"
   att_seed --bps-seeded 'git reset --hard' 'git status' "$(seed_list 'git status')"
-  assert_eq "a seed keyed to other text is not used: reset --hard asks" ask "$(hsd permissionDecision)"
+  assert_exit "a seed keyed to other text is not used: reset --hard denies" 2 "$RC"
   assert_eq "a seed keyed to other text: bash parses (one jq)" "jq" "$(cat "$SPAWN_LOG")"
 else
   bad "need the seed list and the jq shim to test --bps-seeded"

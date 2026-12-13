@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Exit codes: 0 = allow (an acknowledged destructive command also prints a PreToolUse "ask" decision), 2 = block (stderr reason returned to Claude)
+# Exit codes: 0 = allow, 2 = block (stderr reason returned to Claude)
 
 set -uo pipefail
 
@@ -11,14 +11,13 @@ source "$SCRIPT_DIR/lib/run-marker.sh"
 
 if [[ "${1:-}" == "--help" || "${1:-}" == "-h" ]]; then
   cat <<'TXT'
-PreToolUse guard that blocks destructive Bash and PowerShell commands during a clean run and asks the user to confirm acknowledged ones.
+PreToolUse guard that blocks destructive Bash and PowerShell commands during a clean run. The block
+reason ends with the command for the owner to run themselves once they have confirmed the dry-run.
 
 Usage: destructive-guard.sh [--help]   (the hook runner passes PreToolUse JSON on stdin)
-  Bash tool ack:        CLEAN_GUARD_ACK=1 <command>
-  PowerShell tool ack:  $env:CLEAN_GUARD_ACK=1; <command>
   --help                print this help
 
-Exit 0 allow (an acknowledged destructive command prints a PreToolUse "ask" decision on stdout); 2 block (the reason on stderr).
+Exit 0 allow; 2 block (the reason on stderr).
 TXT
   exit 0
 fi
@@ -29,7 +28,7 @@ if [[ "${CLAUDE_PLUGIN_OPTION_CLEAN_DESTRUCTIVE_GUARD_ENABLED:-true}" == "false"
   exit 0
 fi
 
-CLEAN_SCRIPT_NAMES='clean-caches|clean-build|git-prune|git-tree-reset-batch|git-tree-reset|remove-path|clean-batch'
+CLEAN_SCRIPT_NAMES='clean-caches|clean-build|git-prune|git-tree-reset-batch|git-tree-reset|git-branch-delete|remove-path|clean-batch'
 CLEAN_SCRIPT_RE="(^|[[:space:][:punct:]])(${CLEAN_SCRIPT_NAMES})\\.sh([^[:alnum:]_.-]|$)"
 
 is_destructive() {
@@ -507,8 +506,8 @@ if ! command -v jq >/dev/null 2>&1; then
   if is_destructive "${INPUT//\"/ }"; then
     {
       echo "BLOCKED by the clean skill's destructive guard (degraded mode: jq not found)."
-      echo "Without jq the guard cannot verify the CLEAN_GUARD_ACK acknowledgement, so destructive commands are blocked outright."
-      echo "Install jq to restore the dry-run -> user-confirmation -> CLEAN_GUARD_ACK=1 flow."
+      echo "Without jq the guard cannot read the command, so destructive commands are blocked outright."
+      echo "Install jq to restore the command reading and the owner-runnable command in this reason."
     } >&2
     exit 2
   fi
@@ -558,55 +557,45 @@ if [[ -n "$MARKER_STATE" ]]; then
   fi
 fi
 
-is_acknowledged() {
-  local cmd="$1" tool="$2"
-  case "$tool" in
-    Bash)
-      [[ "$cmd" == CLEAN_GUARD_ACK=1\ * ]]
-      ;;
-    PowerShell)
-      # shellcheck disable=SC2016  # literal `$env:` is the PowerShell spelling
-      local ps_ack_re='^[[:space:]]*\$env:CLEAN_GUARD_ACK[[:space:]]*=[[:space:]]*(1|'"'"'1'"'"'|"1")[[:space:]]*;'
-      [[ "$cmd" =~ $ps_ack_re ]]
-      ;;
-    *)
-      return 1
-      ;;
-  esac
+display_unsafe() {
+  local LC_ALL=C s="$1"
+  [[ "$s" == *[$'\x01'-$'\x08'$'\x0a'-$'\x1f'$'\x7f']* ]] && return 0
+  [[ "$s" == *$'\xc2'[$'\x80'-$'\x9f'$'\xad']* ]] && return 0
+  [[ "$s" == *$'\xd8\x9c'* ]] && return 0
+  [[ "$s" == *$'\xe1\xa0\x8e'* ]] && return 0
+  [[ "$s" == *$'\xe2\x80'[$'\x8b'-$'\x8f'$'\xa8'-$'\xae']* ]] && return 0
+  [[ "$s" == *$'\xe2\x81'[$'\xa0'-$'\xa4'$'\xa6'-$'\xaf']* ]] && return 0
+  [[ "$s" == *$'\xef\xbb\xbf'* ]] && return 0
+  return 1
 }
-
-ACKED=0
-if is_acknowledged "$CMD" "$TOOL"; then
-  ACKED=1
-fi
 
 command_is_destructive() {
   if [[ "$TOOL" == Bash ]]; then is_destructive_bash "$CMD"; else is_destructive "$CMD"; fi
 }
 if command_is_destructive; then
   refresh_marker
-  if ((ACKED)); then
-    jq -n --arg cmd "$CMD" '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "ask",
-      permissionDecisionReason: ("The clean skill'"'"'s destructive guard needs your confirmation for this acknowledged destructive command: " + $cmd)}}'
-    exit 0
-  fi
-  # shellcheck disable=SC2016  # literal `$env:` is the PowerShell spelling
-  case "$TOOL" in
-    Bash) ack_form='CLEAN_GUARD_ACK=1 <command>' ;;
-    PowerShell) ack_form='$env:CLEAN_GUARD_ACK=1; <command>' ;;
-    *) ack_form='' ;;
-  esac
   {
     echo "BLOCKED by the clean skill's destructive guard (session-scoped skill hook)."
     echo "Destructive commands during a clean run go only through the skill's dry-run -> user-confirmation gate."
-    if [[ -n "$ack_form" ]]; then
-      echo "After the user has explicitly confirmed, re-issue with the acknowledgement prefix for this tool: $ack_form"
+    if display_unsafe "$CMD"; then
+      echo "Do not retry it another way. The command holds characters that cannot be shown safely, so it is not repeated for the user to run."
     else
-      echo "This tool has no acknowledgement path, so there is nothing to re-issue with here. Run the confirmed command through the Bash or PowerShell tool instead."
+      case "$TOOL" in
+        Bash)
+          echo "Do not retry it another way. Once the user has confirmed the dry-run, ask them to run it themselves with the ! prefix:"
+          printf '! %s\n' "$CMD"
+          ;;
+        PowerShell)
+          echo "Do not retry it another way. Once the user has confirmed the dry-run, ask them to run it themselves in PowerShell:"
+          printf '%s\n' "$CMD"
+          ;;
+        *)
+          echo "Do not retry it another way. Once the user has confirmed the dry-run, give them the command to run themselves with the ! prefix."
+          ;;
+      esac
     fi
   } >&2
   exit 2
 fi
 
-((ACKED)) && refresh_marker
 exit 0

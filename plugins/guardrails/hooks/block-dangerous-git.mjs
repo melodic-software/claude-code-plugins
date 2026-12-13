@@ -21,6 +21,15 @@ const HARD_STRUCTURAL_RULES = new Set([
 ]);
 const isHardStructuralRule = (ruleId) =>
   HARD_STRUCTURAL_RULES.has(ruleId) || String(ruleId ?? "").startsWith("powershell-unparsable-");
+const DISPLAY_UNSAFE_RE = /[\u0000-\u0008\u000A-\u001F\u007F-\u009F\u00AD\u061C\u180E\u200B-\u200F\u2028-\u202E\u2060-\u2064\u2066-\u206F\uFEFF]/u;
+function ownerRunTail(command, toolName) {
+  if (DISPLAY_UNSAFE_RE.test(command)) {
+    return "Do not retry it another way. The command holds characters that cannot be shown safely, so it is not repeated for the owner to run.\n";
+  }
+  return toolName === "PowerShell"
+    ? `Do not retry it another way. If it is still needed, ask the owner to run it themselves in PowerShell:\n${command}\n`
+    : `Do not retry it another way. If it is still needed, ask the owner to run it themselves with the ! prefix:\n! ${command}\n`;
+}
 const CORRELATION_KEYS = ["session_id", "prompt_id", "tool_use_id", "agent_id"];
 const CORR_VAL_RE = /^[A-Za-z0-9._-]+$/;
 
@@ -53,15 +62,6 @@ function readStdinBounded(idleMs) {
     });
     process.stdin.on("error", () => finish({ stalled: false, raw: "" }));
   });
-}
-
-async function isSessionAttended(env) {
-  try {
-    const mod = await import("./session-attended.mjs");
-    return typeof mod.sessionAttended === "function" && mod.sessionAttended(env) === true;
-  } catch {
-    return false;
-  }
 }
 
 function emitTelemetry(status, form, toolName, command, payload, startMs, env) {
@@ -193,29 +193,6 @@ function respondWithVerdict(verdict, ctx) {
     emitTelemetry("ok", "", ctx.toolName, ctx.command, ctx.payload, ctx.startMs, ctx.env);
     process.exit(0);
   }
-  if (verdict.decision === "ask") {
-    for (const f of verdict.findings) {
-      emitTelemetry(
-        "blocked",
-        f.form,
-        ctx.toolName,
-        ctx.command,
-        ctx.payload,
-        ctx.startMs,
-        ctx.env,
-      );
-    }
-    process.stdout.write(
-      `${JSON.stringify({
-        hookSpecificOutput: {
-          hookEventName: "PreToolUse",
-          permissionDecision: "ask",
-          permissionDecisionReason: verdict.reason,
-        },
-      })}\n`,
-    );
-    process.exit(0);
-  }
   if (verdict.form) {
     emitTelemetry(
       "blocked",
@@ -228,10 +205,8 @@ function respondWithVerdict(verdict, ctx) {
     );
   }
   process.stderr.write(`${verdict.reason}\n`);
-  if (ctx.attended && ctx.unwatched && !isHardStructuralRule(verdict.ruleId)) {
-    process.stderr.write(
-      `Nobody is watching this session (GUARDRAILS_SESSION_UNWATCHED=1), so this was refused instead of asked.\nDo not retry it another way. Leave it for a person to run later, and report this command:\n${ctx.command}\n`,
-    );
+  if (!isHardStructuralRule(verdict.ruleId)) {
+    process.stderr.write(ownerRunTail(ctx.command, ctx.toolName));
   }
   process.exit(2);
 }
@@ -250,8 +225,6 @@ async function run() {
     typeof payload?.tool_name === "string" && payload.tool_name ? payload.tool_name : "Bash";
   const cwd =
     (typeof payload?.cwd === "string" && payload.cwd) || env.CLAUDE_PROJECT_DIR || process.cwd();
-  const attended = await isSessionAttended(env);
-  const unwatched = env.GUARDRAILS_SESSION_UNWATCHED === "1";
   const depthRaw = env.GUARDRAILS_ALIAS_DEPTH_MAX;
   const aliasDepthMax = depthRaw && /^[0-9]+$/.test(depthRaw) ? Number(depthRaw) : undefined;
 
@@ -263,11 +236,9 @@ async function run() {
     env,
     allow: env.CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_ALLOW ?? "",
     unpinnedLease: env.CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_UNPINNED_LEASE ?? "allow",
-    attended,
-    unwatched,
     aliasDepthMax,
   });
-  respondWithVerdict(verdict, { toolName, command, payload, startMs, env, attended, unwatched });
+  respondWithVerdict(verdict, { toolName, command, payload, startMs, env });
 }
 
 run().catch((err) => handleInternalError(err, process.env));
