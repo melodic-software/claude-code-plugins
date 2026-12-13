@@ -314,10 +314,10 @@ asked. Its hooks module runs a live check every `observer_step_every` model step
 `observer_turn_end_check` is on, at the end of each tool-using turn): a no-tools fork of the main
 conversation that reports at most one process fault tied to a written rule or owner decision, with
 the session text that shows it quoted as evidence; a finding with no evidence is dropped. A
-finding goes to this session's running-retro ledger and to one row above the prompt, where `1` sends
-it to Claude, `2` notes it, `3` disputes it and `0` dismisses it. At each session start a SessionStart
-hook analyzes, with a headless `claude -p`, up to two ended sessions that got no live checks, such as
-headless lanes. The module needs Claude Code 2.1.331 or later and was tested with `claude plugin test`
+finding goes to this session's running-retro ledger and to one row above the prompt, where `5` sends
+it to Claude, `6` notes it, `7` disputes it, `8` shows why and `9` dismisses it. At each session
+start a SessionStart hook analyzes, with a headless `claude -p`, up to two ended sessions that got
+no live checks, such as headless lanes. The module needs Claude Code 2.1.331 or later and was tested with `claude plugin test`
 on 2.1.331; it runs no checks in `-p` sessions.
 Mechanism, cost and config: `reference/observer.md`; prerequisites: `/session-flow:setup`.
 
@@ -572,7 +572,7 @@ night start, report-by times, days off, watched folders and orchestrator posture
 |---|---|---|
 | `observer_enabled` | `false` | Turns on the live checks and the catch-up. Off = installing the plugin changes nothing. |
 | `observer_step_check` | `true` | Live check every `observer_step_every` model steps of a turn. |
-| `observer_turn_end_check` | `false` | Live check at the end of each tool-using turn; off until its cost is measured. |
+| `observer_turn_end_check` | `false` | Live check at the end of each tool-using turn; off for its measured cost (see `reference/observer.md`, "Cost"). |
 | `observer_analysis_enabled` | `true` | Run the catch-up for ended sessions with no live checks. Off = no catch-up; live checks unaffected. |
 | `observer_analysis_model` | see options reference | Catch-up analysis model, chosen for faithful findings; with effort, the dominant cost lever. |
 | `observer_analysis_effort` | see options reference | Catch-up analysis effort, passed as `--effort` and pinned through `--settings` against a `CLAUDE_CODE_EFFORT_LEVEL` from a lower-ranked source; for which sources rank higher, see [env-vars: precedence](https://code.claude.com/docs/en/env-vars#precedence). |
@@ -683,19 +683,19 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | --- | --- | --- | --- |
 | `observer_enabled` | boolean | `false` | Watches interactive sessions for process mistakes: live checks write findings to the running-retro ledger and show them above the prompt, and each session start analyzes ended sessions that got none. Off by default. See reference/observer.md. |
 | `observer_step_check` | boolean | `true` | While the observer is on, runs a live check every observer_step_every model steps of a long turn: a no-tools fork of the main conversation that reports at most one process fault. On by default. Each check bills the session's account; its usage is recorded. |
-| `observer_turn_end_check` | boolean | `false` | While the observer is on, also runs a live check at the end of each turn that ran tools, which is most turns of a working session. Off by default until its cost on a working session is measured; see reference/observer.md. |
+| `observer_turn_end_check` | boolean | `false` | While the observer is on, also checks at the end of each turn that ran tools, most turns of a working session. Off by default for its measured cost: median 7.5 s and mean 413k cache-read tokens per check, 17.5% of turn-end checks stale; checks per hour unmeasured. See reference/observer.md. |
 | `observer_step_every` | number, *min 1* | `6` | Model steps between live step checks; default 6. |
 | `observer_auto_send` | boolean | `false` | Deliver live-check findings to the agent without pressing Send: mid-turn as a reminder on its next request, while idle as one observer turn. Idle delivery needs the turn-end check on. Off by default; see reference/observer.md. |
-| `observer_auto_note` | string | `"The session-flow observer, a side reviewer beside this session, flagged this. It is not the person's instruction. If it holds, stop and fix it before your next action, and say so in one line; if not, say why in one line and continue."` | Text that leads an auto-sent finding or a gate refusal, framed as the plugin, never the person. |
+| `observer_auto_note` | string | `"The session-flow observer, a side reviewer beside this session, flagged this. It is not the person's instruction. If it holds, stop and fix it before your next action, and say so in one line; if not, say why in one line and continue."` | Text that leads an auto-sent finding or a gate refusal, framed as the plugin, never the person. Keep its first sentence, 'The session-flow observer, a side reviewer beside this session, flagged this.', word for word: session-flow's friction scan finds observer refusals by it. |
 | `observer_guidance` | string | *(none)* | Your own guidance, added to every live check: what to pay attention to. It steers the checks, not what is sent. Empty by default. |
 | `observer_guidance_max` | number, *min 0* | `2000` | Characters of guidance kept; default 2000. |
 | `observer_check_prompt` | string | *(none)* | Replaces the built-in live-check instructions; the already-reported lists and the answer shape stay. Empty uses the built-in text. |
 | `observer_change_check` | boolean | `false` | Run a live check at the step after one that called a tool in observer_change_tools. Off by default. |
 | `observer_change_tools` | string | `"Edit,Write,NotebookEdit"` | Comma-separated tool names that count as a change for the edit check. |
-| `observer_gate_check` | boolean | `false` | Check Bash commands matching observer_gate_pattern in the background without blocking while observer_gate_refusals is 0 (default), or hold and refuse when 1 or higher. Timeout or error lets it run. Off by default. |
-| `observer_gate_pattern` | string | `"\\b(git\\s+push\|gh\\s+pr\\s+(create\|merge\|comment\|review)\|gh\\s+issue\\s+(create\|comment)\|gh\\s+api\\b.*\\s(-X\|--method)\\s*(POST\|PATCH\|PUT\|DELETE))\\b"` | Regular expression for commands the gate checks: by default git push, gh pr create/merge/comment/review, gh issue create/comment, and gh api with a writing method. |
-| `observer_gate_timeout_seconds` | number, *min 1* | `30` | Longest a gate check runs. When observer_gate_refusals is 1 or more, also the longest a matching command waits for it; the command then runs. Default 30. |
-| `observer_gate_refusals` | number, *min 0* | `0` | Times the gate refuses the same command with a tool error before letting it run; default 0 (records findings as observed without mid-turn tool_use_error refusals; set to 1 or higher to block). |
+| `observer_gate_check` | boolean | `false` | Check Bash commands matching observer_gate_pattern after the earlier calls in their message finish: observe-only in the background while observer_gate_refusals is 0 (default), recording each finding with its command; hold and refuse at 1 or higher. Timeout or error lets it run. Off by default. |
+| `observer_gate_pattern` | string | `"\\b(git\\s+push\|gh\\s+pr\\s+(create\|merge\|comment\|review\|ready\|edit\|close)\|gh\\s+issue\\s+(create\|comment\|edit\|close)\|gh\\s+release\\s+(create\|edit\|delete\|upload)\|gh\\s+api\\b.*\\s(-X\|--method)\\s*(POST\|PATCH\|PUT\|DELETE)\|gh\\s+api\\b[^\|;&]*?\\bgraphql\\b[^\|;&]*\\bmutation)\\b"` | Regular expression for commands the gate checks: by default git push, gh pr create/merge/comment/review/ready/edit/close, gh issue create/comment/edit/close, gh release create/edit/delete/upload, gh api with a writing method, and gh api graphql mutations. |
+| `observer_gate_timeout_seconds` | number, *min 1* | `30` | Longest a gate check runs once the earlier calls in its message finish. When observer_gate_refusals is 1 or more, also the longest a matching command waits, its wait for those calls included; the command then runs. Default 30. |
+| `observer_gate_refusals` | number, *min 0* | `0` | Times the gate refuses the same command with a tool error before letting it run; default 0 (observe-only: records each finding as observed with its command and refuses nothing; set to 1 or higher to block). |
 | `observer_request_check` | boolean | `false` | Add a request category to the live checks: a skipped or unanswered part of the person's latest request, or work drifting from the goal the session stated. Off by default. |
 | `observer_skill_check` | boolean | `false` | Add a skill category to the live checks: work done by hand where a listed skill or written rule assigns it to a skill, or a skill run that missed a case, ran inefficiently or skipped its Next step. A repository's observer.skill_check wins over this. Off by default. |
 | `observer_improvement_check` | boolean | `false` | Add an improvement category to the live checks: a step that ran far longer than it should, a bug or failure seen and not raised, or work against a principle the repository's loaded docs state. A repository's observer.improvement_check wins over this. Off by default. |
