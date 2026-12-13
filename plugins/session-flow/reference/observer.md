@@ -40,8 +40,9 @@ is counted in the next check's `busyDropped` (see "Usage"). The checks run only 
 `session.start` event's `isInteractive`) and never in the catch-up's own analysis run
 (`SESSION_FLOW_OBSERVER_ANALYSIS` set). Checks that are on continue after `/clear` and a resume in the same
 process: the session ends with reason `clear` or `resume` and goes on under a new session id with
-no `session.start`, so the observer drops the old session's card and held or deferred findings,
-treats a check still in flight as stale, and writes the next check under the new id. Any other end
+no `session.start`, so the observer registers `/observer` again, drops the old session's card, held
+or deferred findings and any note still waiting to submit, treats a check still in flight as stale,
+starts none requested but not yet started, and writes the next check under the new id. Any other end
 reason stops checks until the next session start.
 
 **What.** A check is a `$.model.fork` with a prompt only: it reuses the main thread's cached

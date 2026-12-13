@@ -417,6 +417,26 @@ test('a /clear session end keeps checks on, and the next check row goes to the n
   expect(w.files[LIVE]).toBeUndefined()
 })
 
+for (const reason of ['clear', 'resume'] as const) {
+  test(`a ${reason} session end registers /observer again`, async ($, on) => {
+    const w = world(on)
+    await start($)
+    expect(w.registered).toEqual(['observer'])
+    await $.session.end({ reason, sessionId: SID, resume: { id: SID } })
+    expect(w.registered).toEqual(['observer', 'observer'])
+  })
+}
+
+for (const [interactive, reason] of [[true, 'prompt_input_exit'], [false, 'clear']] as const) {
+  test(`a ${reason} session end in ${interactive ? 'an observed' : 'a non-interactive'} session registers nothing`, async ($, on) => {
+    const w = world(on)
+    await start($, interactive)
+    const before = [...w.registered]
+    await $.session.end({ reason, sessionId: SID, resume: { id: SID } })
+    expect(w.registered).toEqual(before)
+  })
+}
+
 test('each check records its usage', async ($, on) => {
   const w = world(on)
   await start($)
@@ -977,6 +997,18 @@ test('a /clear session end deletes the old peer record and the session re-joins 
   await start($)
   await write($, SHARED)
   await $.session.end({ reason: 'clear', sessionId: SID, resume: { id: SID } })
+  expect(peerKey(SID) in w.store).toBe(false)
+  w.sid = 'sess-3'
+  await write($, SHARED)
+  expect(w.store[peerKey('sess-3')]).toMatchObject({ files: [SHARED] })
+})
+
+test('a tool call after a /clear end that still reads the old session id writes no peer record under that id', COLLIDE, async ($, on) => {
+  const w = world(on)
+  await start($)
+  await write($, SHARED)
+  await $.session.end({ reason: 'clear', sessionId: SID, resume: { id: SID } })
+  await write($, SHARED)
   expect(peerKey(SID) in w.store).toBe(false)
   w.sid = 'sess-3'
   await write($, SHARED)

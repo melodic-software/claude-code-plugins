@@ -294,6 +294,43 @@ test('/observer on after a /clear end turns checks on; any other end reason stil
   expect(step(step(initial(), { kind: 'session-started' }, o).state, { kind: 'session-ended', reason: 'prompt_input_exit' }, o).state).toMatchObject({ on: false, ended: true })
 })
 
+test('a submit still waiting from before a /clear or resume end is dropped, and the new session\'s next submit runs as an observer turn', () => {
+  const o = readOptions({ observer_auto_send: true }).options
+  const ours = { kind: 'prompt-submitted', byPerson: false, ours: true, paused: false, typedPast: 0 } as const
+  for (const reason of ['clear', 'resume']) {
+    let s = step(initial(), { kind: 'session-started' }, o).state
+    const req = { trigger: 'step' as const, turnId: 't1', step: 6, gen: s.gen, open: null }
+    const sent = step(s, { kind: 'finding-accepted', req, finding: F, ledger: '/l.md' }, o)
+    expect(sent.effects).toContainEqual(expect.objectContaining({ kind: 'deliver', delivery: 'submit' }))
+    s = step(sent.state, { kind: 'session-ended', reason }, o).state
+    const late = step(s, ours, o)
+    expect(late.effects).toEqual([{ kind: 'drop', reason: 'session changed' }])
+    expect(late.state).toMatchObject({ submitWaiting: false, nextTurnIsObserver: false })
+    const next = step(late.state, { kind: 'finding-accepted', req: { ...req, turnId: 't2', gen: late.state.gen }, finding: { ...F, finding: 'Pushed without the tests.' }, ledger: '/l.md' }, o)
+    expect(next.effects).toContainEqual(expect.objectContaining({ kind: 'deliver', delivery: 'submit' }))
+    const own = step(next.state, ours, o)
+    expect(own.effects).toEqual([])
+    expect(own.state.nextTurnIsObserver).toBe(true)
+  }
+})
+
+test('a check requested before a /clear or resume end but not yet forked starts no check; the new session\'s next request does', () => {
+  const o = readOptions({}).options
+  for (const reason of ['clear', 'resume']) {
+    let s = step(initial(), { kind: 'session-started' }, o).state
+    s = step(s, { kind: 'turn-started', main: true, turnId: 't1', text: '', paused: false }, o).state
+    const queued = step(s, { kind: 'step', main: true, turnId: 't1', index: 6 }, o)
+    expect(queued.effects).toEqual([{ kind: 'check', trigger: 'step', turnId: 't1', step: 6 }])
+    s = step(queued.state, { kind: 'session-ended', reason }, o).state
+    const late = step(s, { kind: 'check-requested', trigger: 'step', turnId: 't1', step: 6, paused: false, skip: 0 }, o)
+    expect(late.effects.map(fx => fx.kind)).not.toContain('fork')
+    expect(late.state.inFlight).toBe(false)
+    s = step(late.state, { kind: 'turn-started', main: true, turnId: 't2', text: '', paused: false }, o).state
+    s = step(s, { kind: 'step', main: true, turnId: 't2', index: 6 }, o).state
+    expect(step(s, { kind: 'check-requested', trigger: 'step', turnId: 't2', step: 6, paused: false, skip: 0 }, o).effects.map(fx => fx.kind)).toEqual(['fork'])
+  }
+})
+
 test('findingKey is the 32-bit FNV-1a hash of the finding\'s comparison key, as 8 hex digits', () => {
   expect(findingKey('')).toBe('811c9dc5')
   expect(findingKey('a')).toBe('e40c292c')

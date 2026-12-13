@@ -22,6 +22,7 @@ let m = initial()
 let hs = harnessInitial()
 let opts: Options
 let me: Peer | undefined
+let rejoin = false
 let notified: string[] = []
 let batch: BatchCall[] = []
 
@@ -258,7 +259,10 @@ const syncSession = async ($: EngineInterface) => {
   st.sid = sid
   st.liveFile = `${st.dataDir}/live-${sid}.jsonl`
   st.otherRules = undefined
-  if (me !== undefined) await join($, me.sessionId)
+  if (me !== undefined || rejoin) {
+    rejoin = false
+    await join($, me?.sessionId)
+  }
   const rates = hs.rates
   hs = harnessInitial()
   await run($, { kind: 'session-changed' })
@@ -331,6 +335,9 @@ const report = async ($: EngineInterface, found: readonly HarnessFinding[]) => {
     await accept($, { trigger: 'harness', turnId: '', step: -1, gen: m.gen, open: null, source: check }, finding).catch(() => undefined)
   }
 }
+
+const registerCommand = ($: EngineInterface) =>
+  $.command.register({ name: 'observer', description: 'Session observer: show its checks and token use, or turn its live checks on or off on this machine' })
 
 const join = async ($: EngineInterface, old?: string) => {
   if (old !== undefined) await $.store.delete(peerKey(old)).catch(() => undefined)
@@ -407,6 +414,7 @@ export const register: Register = (on, options) => {
   m = initial()
   hs = harnessInitial()
   me = undefined
+  rejoin = false
   notified = []
   if (options.observer_enabled !== true) return
   const read = readOptions(options)
@@ -433,7 +441,7 @@ export const register: Register = (on, options) => {
     void readTeam($, env, options).catch(() => undefined)
     await run($, { kind: 'session-started' })
     for (const key of read.invalid) await record($, { at: await iso($), answer: 'option_invalid', key }).catch(() => undefined)
-    await $.command.register({ name: 'observer', description: 'Session observer: show its checks and token use, or turn its live checks on or off on this machine' })
+    await registerCommand($)
     return result
   }).catch(($, e, next) => next(e))
 
@@ -461,8 +469,11 @@ export const register: Register = (on, options) => {
   on('session.end', async ($, e, next) => {
     await run($, { kind: 'session-ended', reason: e.reason })
     if (me !== undefined) await $.store.delete(peerKey(me.sessionId)).catch(() => undefined)
-    if (!processGoesOn(e.reason)) me = undefined
-    return next(e)
+    rejoin = me !== undefined && processGoesOn(e.reason)
+    me = undefined
+    const result = await next(e)
+    if (processGoesOn(e.reason) && st.dataDir !== '') await registerCommand($).catch(() => undefined)
+    return result
   })
 
   on('turn.start', async ($, e, next) => {
@@ -477,7 +488,7 @@ export const register: Register = (on, options) => {
     const command = (e as { command?: unknown }).command
     const own: BatchCall = { name: e.tool, input: e, status: 'pending' }
     if (main) batch = [...batch, own]
-    if (main && me !== undefined) await checkPeers($, e.tool, e as unknown as Record<string, unknown>).catch(() => undefined)
+    if (main && (me !== undefined || rejoin)) await checkPeers($, e.tool, e as unknown as Record<string, unknown>).catch(() => undefined)
     if (main && e.tool === 'Bash' && typeof command === 'string') {
       const deny = await gate($, command.trim(), batch.filter(c => c !== own))
       if (deny !== undefined) {
