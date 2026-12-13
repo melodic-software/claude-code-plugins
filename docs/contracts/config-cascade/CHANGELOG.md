@@ -19,6 +19,11 @@ is.
   to every reader. The anchor shapes that diverge from it are recorded as undeclared deviations.
   Layers and precedence are unchanged, so `contract_version` stays.
 
+- **`lib/config-root.sh` anchors at Resolution algorithm step 1.** `config_root_resolve` returns
+  the git toplevel of `CLAUDE_PROJECT_DIR` (of the current directory when that is unset), else that
+  directory itself, never `CLAUDE_PROJECT_DIR` itself, so it and every reader that sources a copy
+  leave the undeclared deviations. `contract_version` stays.
+
 - **An optional org layer, `<home>/<concern>.org.yaml`.** It sits between `userConfig` and team,
   holds an organization baseline a sync writes into every repository, and is never edited in place.
   A surface reads it only when its Implementers row declares how the team file merges with it.

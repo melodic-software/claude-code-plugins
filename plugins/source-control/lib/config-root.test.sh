@@ -61,9 +61,13 @@ same "with CLAUDE_PROJECT_DIR unset the root is the git toplevel of a nested cwd
 assert_eq "a nested cwd resolves to a repo root" repo \
   "$(cd "$REPO/sub/dir" && unset CLAUDE_PROJECT_DIR && HOME="$HOME_DIR" config_root_classify)"
 resolved="$(cd "$PLAIN" && CLAUDE_PROJECT_DIR="$REPO" config_root_resolve)"
-assert_eq "CLAUDE_PROJECT_DIR wins over the cwd's own repository" "$REPO" "$resolved"
+same "CLAUDE_PROJECT_DIR wins over the cwd's own repository" "$resolved" "$REPO"
+resolved="$(cd "$PLAIN" && CLAUDE_PROJECT_DIR="$REPO/sub/dir" config_root_resolve)"
+same "a CLAUDE_PROJECT_DIR inside a repo resolves to its git toplevel" "$resolved" "$REPO"
 resolved="$(cd "$PLAIN" && unset CLAUDE_PROJECT_DIR && config_root_resolve)"
-assert_eq "no CLAUDE_PROJECT_DIR and no repository resolves to nothing" "" "$resolved"
+same "no CLAUDE_PROJECT_DIR and no repository resolves to the start directory" "$resolved" "$PLAIN"
+resolved="$(cd "$REPO" && CLAUDE_PROJECT_DIR="$PLAIN" config_root_resolve)"
+same "a CLAUDE_PROJECT_DIR outside any repo resolves to itself" "$resolved" "$PLAIN"
 assert_eq "no root at all is non-repo" non-repo \
   "$(cd "$PLAIN" && unset CLAUDE_PROJECT_DIR && HOME="$HOME_DIR" config_root_classify)"
 assert_eq "CLAUDE_PROJECT_DIR at HOME classifies as home" home \
@@ -131,7 +135,10 @@ assert_eq "CLI classify with CLAUDE_PROJECT_DIR at HOME: home" home \
   "$(CLAUDE_PROJECT_DIR="$HOME_DIR" cli classify)"
 assert_eq "CLI classify with CLAUDE_PROJECT_DIR at a repo: repo" repo \
   "$(CLAUDE_PROJECT_DIR="$REPO" cli classify)"
-assert_eq "CLI resolve prints CLAUDE_PROJECT_DIR" "$REPO" "$(CLAUDE_PROJECT_DIR="$REPO" cli resolve)"
+same "CLI resolve prints the git toplevel of CLAUDE_PROJECT_DIR" "$(CLAUDE_PROJECT_DIR="$REPO/sub/dir" cli resolve)" "$REPO"
+same "CLI resolve outside a repo prints the start directory" "$(cd "$PLAIN" && unset CLAUDE_PROJECT_DIR && cli resolve)" "$PLAIN"
+assert_eq "CLI classify outside a repo with no root: non-repo" non-repo \
+  "$(cd "$PLAIN" && unset CLAUDE_PROJECT_DIR && cli classify)"
 cli same "$REPO" "$REPO/" >/dev/null
 assert_exit "CLI same: equal paths exit 0" 0 "$?"
 bash "$LIB" same "$REPO" "$PLAIN"
