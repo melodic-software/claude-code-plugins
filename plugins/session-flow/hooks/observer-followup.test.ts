@@ -163,12 +163,12 @@ test('an idle harness finding with no check in flight or asked for is submitted 
   expect(deliveries(r.effects)[0]).not.toHaveProperty('held')
 })
 
-test('a check request that backoff skips sends the waiting findings at once; a paused one drops them', () => {
+test('a check request that backoff skips sends the waiting findings before it stores the lowered skip, so a failed store write strands no submit; a paused one drops them', () => {
   const o = opts({ observer_turn_end_check: true })
   const waiting = play(initial(), [...toolTurnEnded(), harnessFound], o).state
   const request = { kind: 'check-requested', trigger: 'turn-end', turnId: 't1', step: -1 } as const
   const skipped = step(waiting, { ...request, paused: false, skip: 2 }, o)
-  expect(skipped.effects).toEqual([{ kind: 'store', key: 'skip', value: 1 }, expect.objectContaining({ kind: 'deliver', delivery: 'submit', held: 1 })])
+  expect(skipped.effects).toEqual([expect.objectContaining({ kind: 'deliver', delivery: 'submit', held: 1 }), { kind: 'store', key: 'skip', value: 1 }])
   const paused = step(waiting, { ...request, paused: true, skip: 0 }, o)
   expect(deliveries(paused.effects)).toEqual([])
   expect(paused.state.held).toEqual([])

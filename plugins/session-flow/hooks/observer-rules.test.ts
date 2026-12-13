@@ -133,12 +133,15 @@ test('a carried finding stays carried when the check asked about it gives no usa
   expect(replied(on({ gen: 1, carried: F, ended: true }), answered('I could not tell.'), { req: asked }).state.carried).toBeNull()
 })
 
-test('a check request that failed before it could start releases the findings waiting for it', () => {
-  const failed = { kind: 'check-requested', trigger: 'turn-end', turnId: 't1', step: -1, paused: false, skip: 0, failed: true } as const
+test('a check request that failed to read the pause state sends none of the findings waiting for it, as a pause would', () => {
+  const failed = { kind: 'check-requested', trigger: 'turn-end', turnId: 't1', step: -1, paused: true, skip: 0, failed: true } as const
   const auto = opts({ observer_auto_send: true })
-  const r = step(on({ requested: 1, requestedTurn: 't1', held: [card()] }), failed, auto)
-  expect(r.effects.map(fx => fx.kind)).toEqual(['deliver'])
-  expect(r.state).toMatchObject({ requested: 0, held: [], submitWaiting: true, inFlight: false })
+  const waiting = on({ requested: 1, requestedTurn: 't1', held: [card()] })
+  for (const paused of [true, false]) {
+    const r = step(waiting, { ...failed, paused }, auto)
+    expect(r.effects).toEqual([])
+    expect(r.state).toMatchObject({ requested: 0, held: [], submitWaiting: false, inFlight: false })
+  }
   const busy = on({ requested: 1, requestedTurn: 't1', inFlight: true, held: [card()] })
   expect(step(busy, failed, auto)).toEqual({ state: { ...busy, requested: 0 }, effects: [] })
 })

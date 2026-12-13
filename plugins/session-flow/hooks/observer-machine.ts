@@ -392,11 +392,11 @@ export const step = (s: State, e: Event, o: Options): Result => {
     }
     case 'check-requested': {
       const state = e.turnId === s.requestedTurn ? { ...s, requested: Math.max(0, s.requested - 1) } : s
-      if (e.failed) return followUp(state, o, false)
+      if (e.failed) return followUp(state, o, true)
       if (s.inFlight || e.paused) return followUp(state, o, e.paused)
       if (e.skip > 0) {
         const r = followUp(state, o, false)
-        return { state: r.state, effects: [{ kind: 'store', key: 'skip', value: e.skip - 1 }, ...r.effects] }
+        return { state: r.state, effects: [...r.effects, { kind: 'store', key: 'skip', value: e.skip - 1 }] }
       }
       const req: CheckRequest = { trigger: e.trigger, turnId: e.turnId, step: e.step, gen: s.gen, open: s.card, ...(s.carried ? { carried: s.carried } : {}) }
       return { state: { ...state, inFlight: true, checkFromOldSession: false }, effects: [{ kind: 'fork', req }] }

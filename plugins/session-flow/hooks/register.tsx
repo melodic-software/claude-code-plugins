@@ -273,7 +273,7 @@ const checkState = async ($: EngineInterface) => {
 }
 
 const runCheck = async ($: EngineInterface, trigger: Trigger, turnId: string, stepIndex: number) => {
-  const now = await checkState($).catch(() => ({ paused: false, skip: 0, failed: true }))
+  const now = await checkState($).catch(() => ({ paused: true, skip: 0, failed: true }))
   const { effects } = await dispatch($, { kind: 'check-requested', trigger, turnId, step: stepIndex, ...now })
   const fork = effects.find(fx => fx.kind === 'fork')
   if (fork?.kind !== 'fork') return
