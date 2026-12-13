@@ -114,7 +114,7 @@ Check conversation context for evidence of completed stages:
 - Has code been written via Write/Edit? → Stage 8 in progress or done
 - Have tests been run? → Stage 9 done
 - Has the self-review of the diff run (plus a returned fresh-context reviewer under `strict`; the skip token under `light`/`off`)? → Stage 10 done
-- Has one fresh-context completion check returned a verdict on the final diff's defects and the outcome against intent, with evidence (the author's own check alone under `light`/`off`, with the skip token)? → Stage 11 done
+- Has one fresh-context completion check returned a verdict on the final diff's defects and the outcome against intent, with evidence (the author's own check alone under `light`/`off`, with the skip token; none for a prose or comment edit that changes no behavior, except under `strict`)? → Stage 11 done
 - Is there a PR? → PR lifecycle in progress
 
 Verify a stage from its artifact or output, a plan file, cited sources, green test output, not

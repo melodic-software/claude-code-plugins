@@ -216,7 +216,8 @@ Prove the change achieved its intent, with evidence.
   defects, dispatch that defect review directly to a fresh-context verifier as well, so a
   capability that skips its verifier or checks only intent never drops it. For a high-stakes
   diff, the cross-vendor preference in Stage 10 applies to this check. Under this skill's `light`
-  or `off` level the report notes `verification: skipped (<level>)` instead
+  or `off` level the report notes `verification: skipped (<level>)` instead. A prose or comment
+  edit that changes no behavior skips this check, except under `strict` (`pre-pr.md`, Scope tips)
 - **Never claim improvement without before/after measurements.** Baselines first, measure deltas,
   report with data
 - **Effort:** proving the outcome with evidence before the work is called done
