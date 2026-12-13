@@ -240,11 +240,12 @@ flow the PR's base repository takes `<owner>/<repo>`'s place, named explicitly.
 - [ ] D4.5. React to the parent comment via `gh api .../reactions`. One reaction per comment
   (not per finding). **Tiebreaker for mixed-finding comments:** `+1` if any finding is VALID
   (signals action taken), `-1` only when all are INCORRECT, `eyes` when all UNCERTAIN or INTENTIONAL, or a
-  mix of those with INCORRECT and zero VALID
-  - [ ] **verify reaction exists:** GET the same reactions endpoint filtered by your posting
-    identities. Non-zero confirms. Use `pulls/comments/<id>/reactions` for inline review
-    comments. **Exemption:** PR review bodies have no reactions endpoint in the REST API, so skip
-    the reaction there; the D5 reply is the audit signal
+  mix of those with INCORRECT and zero VALID. Use `pulls/comments/<id>/reactions` for inline
+  review comments. **Exemption:** PR review bodies have no reactions endpoint in the REST API, so
+  skip the reaction there; the D5 reply is the audit signal
+  - [ ] **verify reaction exists:** GET the same reactions endpoint filtered on
+    `.user.login == "<posting-identity>"` and `.content == "<reaction>"`, the reaction just
+    posted. Non-zero confirms; a reaction left by an earlier pass with other content does not
 - [ ] D4.6. **Ground a `VALID (defer)`.** <!-- contract-restatement-begin: D4.6-deferral-grounding --> A deferral ships the change without the fix, so it
   counts as a disposition only when it is durable and someone else can find it: file a tracker
   item carrying the finding's own evidence, meaning the reviewer's claim, your D2–D3 validation, and
@@ -343,11 +344,14 @@ flow the PR's base repository takes `<owner>/<repo>`'s place, named explicitly.
     which answers "does this object exist anywhere in the repo?" and can pass when the commit was
     force-pushed off the PR branch
 - [ ] D7. Post a follow-up reply citing the fix commit SHA
-  - [ ] **verify follow-up reply posted, same surface routing as D5:** inline thread →
-    `pulls/<pr>/comments` filtered by `in_reply_to_id`, the fix SHA and the posting identity (the
-    D5 reply already matches `in_reply_to_id` alone); issue-level → `gh api --paginate
-    "repos/<owner>/<repo>/issues/<pr>/comments?per_page=100" --jq '.[] |
-    select((.body | contains("<sha>")) and .user.login == "<posting-identity>") | .body'`.
+  - [ ] **verify follow-up reply posted, same surface routing as D5:** `<reply-id>` is the id
+    the D7 write returned, as in D5. Inline thread → `gh api --paginate
+    "repos/<owner>/<repo>/pulls/<pr>/comments?per_page=100" --jq '.[] | select(.id == <reply-id>
+    and .in_reply_to_id == <original-id> and (.body | contains("<sha>")) and .user.login ==
+    "<posting-identity>")'` (the D5 reply already matches `in_reply_to_id` alone); issue-level →
+    `gh api --paginate "repos/<owner>/<repo>/issues/<pr>/comments?per_page=100" --jq '.[] |
+    select(.id == <reply-id> and (.body | contains("<sha>")) and .user.login ==
+    "<posting-identity>") | .body'`.
     Constrain on both the SHA and the posting identity, and never on `.[-1]`. `.[-1]` is wrong
     because on an unpaginated list it is the last item of one page, not the newest comment (page
     size and order: [GitHub, About pagination](https://docs.github.com/en/rest/using-the-rest-api/using-pagination-in-the-rest-api#about-pagination)). SHA alone is wrong because this is a control gate you act on: anyone else quoting the
