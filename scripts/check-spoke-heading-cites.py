@@ -9,7 +9,6 @@ enforces a shrink-only baseline at scripts/spoke-heading-cites-baseline.txt.
 """
 
 import argparse
-import glob
 import os
 import re
 import sys
@@ -40,11 +39,14 @@ def strip_fenced_blocks(text: str) -> str:
                 fence_len = len(m.group(1))
                 continue
             out.append(line)
-        else:
-            if m and m.group(1)[0] == fence_char and len(m.group(1)) >= fence_len:
-                if line[m.end() :].strip() == "":
-                    fence_char = ""
-                    fence_len = 0
+        elif (
+            m
+            and m.group(1)[0] == fence_char
+            and len(m.group(1)) >= fence_len
+            and line[m.end() :].strip() == ""
+        ):
+            fence_char = ""
+            fence_len = 0
     return "\n".join(out)
 
 
@@ -84,10 +86,9 @@ def load_baseline(path: Path) -> dict[str, int]:
 def scan_repo(root: Path) -> tuple[Counter[str], dict[str, list[str]]]:
     counts: Counter[str] = Counter()
     details: dict[str, list[str]] = {}
-    pattern = str(root / "plugins" / "*" / "skills" / "*" / "SKILL.md")
-    for skill_md in sorted(glob.glob(pattern)):
-        sdir = Path(skill_md).parent
-        body = strip_fenced_blocks(Path(skill_md).read_text(encoding="utf-8"))
+    for skill_md in sorted(root.glob("plugins/*/skills/*/SKILL.md")):
+        sdir = skill_md.parent
+        body = strip_fenced_blocks(skill_md.read_text(encoding="utf-8"))
         headings = [m.group(1).strip() for m in HEADING_DEF_RE.finditer(body)]
         slugs = {slug(h) for h in headings}
         hlower = {h.lower() for h in headings}
@@ -100,9 +101,9 @@ def scan_repo(root: Path) -> tuple[Counter[str], dict[str, list[str]]]:
                 txt = sp.read_text(encoding="utf-8")
                 misses: list[str] = []
                 for m in ANCHOR_RE.finditer(txt):
-                    anc = m.group(1)
-                    if anc.lower() not in slugs:
-                        misses.append(f"#{anc}")
+                    anchor = m.group(1)
+                    if anchor.lower() not in slugs:
+                        misses.append(f"#{anchor}")
                 for m in HEADING_CITE_RE.finditer(txt):
                     hd = " ".join(m.group(1).split())
                     if hd.lower() not in hlower and slug(hd) not in slugs:
@@ -156,6 +157,29 @@ def main() -> int:
         return 0
 
     listed = load_baseline(baseline_path)
+    offenders = find_offenders(counts, details, listed, baseline_path.name)
+
+    if not offenders:
+        print(
+            f"check-spoke-heading-cites: 0 unbaselined broken spoke SKILL.md heading/anchor cites ({len(listed)} baselined)."
+        )
+        return 0
+
+    for msg in offenders:
+        print(msg, file=sys.stderr)
+    print(
+        f"check-spoke-heading-cites: {len(offenders)} offender(s); fix the broken heading/anchor cite or lower/remove stale entries in {baseline_path.name}.",
+        file=sys.stderr,
+    )
+    return 1
+
+
+def find_offenders(
+    counts: Counter[str],
+    details: dict[str, list[str]],
+    listed: dict[str, int],
+    baseline_name: str,
+) -> list[str]:
     offenders: list[str] = []
 
     for rel, n in sorted(counts.items()):
@@ -173,25 +197,12 @@ def main() -> int:
                 f"{rel}: {n} broken SKILL.md cite(s), baseline lists {listed[rel]}; lower the baseline count to {n}"
             )
 
-    for rel in sorted(listed):
-        if rel not in counts:
-            offenders.append(
-                f"{rel}: listed in {baseline_path.name} but has 0 broken SKILL.md cites; remove the stale entry"
-            )
-
-    if not offenders:
-        print(
-            f"check-spoke-heading-cites: 0 unbaselined broken spoke SKILL.md heading/anchor cites ({len(listed)} baselined)."
-        )
-        return 0
-
-    for msg in offenders:
-        print(msg, file=sys.stderr)
-    print(
-        f"check-spoke-heading-cites: {len(offenders)} offender(s); fix the broken heading/anchor cite or lower/remove stale entries in {baseline_path.name}.",
-        file=sys.stderr,
+    offenders.extend(
+        f"{rel}: listed in {baseline_name} but has 0 broken SKILL.md cites; remove the stale entry"
+        for rel in sorted(listed)
+        if rel not in counts
     )
-    return 1
+    return offenders
 
 
 if __name__ == "__main__":
