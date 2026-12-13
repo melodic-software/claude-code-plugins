@@ -157,7 +157,7 @@ candidate and never from the nominator's class guess. Ask in this order:
 
 No class routes a candidate away from a panel. The restated-fact rubric grades the passage and
 its file and needs no fetched source, so a restated-fact candidate whose source search ended
-`not-found` still goes to its panel; only the copy rubric needs SOURCE TEXT to grade, and a copy
+`not-found` still goes to its panel; only the copy rubric needs `<source_text>` to grade, and a copy
 candidate with no source keeps the neutral `not-found` outcome. A finding judged under the
 restated-fact rubric carries class `restated-fact`, whatever class the nominator guessed.
 

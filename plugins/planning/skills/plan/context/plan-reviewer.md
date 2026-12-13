@@ -11,7 +11,7 @@ Fill the template's tagged slots with:
 - The Brief / conversation goal
 - The consuming project's review conventions (its review checklist or rules files), when it declares them
 
-The brief carries the divergence-escalation clause `/implementation:implement-dispatch` owns (its worker-brief item 2).
+The sub-agent prompt also carries, after the template text, the divergence-escalation clause `/implementation:implement-dispatch` owns (its worker-brief item 2).
 
 ## Sub-agent prompt template
 

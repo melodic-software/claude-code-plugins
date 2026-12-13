@@ -151,7 +151,7 @@ Ask about one entry at a time. For each, you need five things, and the fourth is
 
 5. **Why the entry exists**, one line: for `soft_deny`/`hard_deny`, what goes wrong if it runs; for
    `allow`, why this specific action is safe, phrased so it does not license look-alike commands the
-   entry excludes. The classifier uses this reason for commands the entry does not list. Write it on
+   entry excludes; `environment` entries need none. The classifier uses this reason for commands the entry does not list. Write it on
    the `why` line, and put the condition from item 4 in the `covered` line.
 
 Stop when they say stop. A short correct block beats a long vague one.

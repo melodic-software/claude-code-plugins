@@ -1,6 +1,6 @@
 ---
-version: 1.33.0
-last-updated: 2026-11-16
+version: 1.34.0
+last-updated: 2026-12-13
 ---
 
 # Instruction-Audit Criteria
@@ -1962,8 +1962,11 @@ by `--opinion`.
 
 ### I23: Context-budget directive to stop, summarize, or hand off
 
-Tier `behavioral` · Authority `ANTHROPIC-DOCS` · Severity `warning` · Surfaces: all · Model scope:
-`fable-5, fable-5-1` (sourced from that guide alone; promotion gate unmet).
+Tier `behavioral` · Authority `ANTHROPIC-DOCS` · Severity `warning` · Surfaces: all. Unscoped for
+the directive arm: promotion gate MET, because the model-agnostic best-practices page states it
+(see the first bullet). **The count-disclosure arm keeps a `fable-5, fable-5-1` scope of its own**
+(sourced from the Fable 5 guide alone; promotion gate unmet), the way I8's base row scopes its
+worked instance: on any other target that arm is inert and reported `skipped-for-target`.
 
 **The tier keys on the ground truth of the defect, not of the detection.** The phrasing is statically
 readable, which tempts a `mechanical` tag, but I8-b's Detect is a literal three-phrase match and is
@@ -1974,16 +1977,16 @@ documented hard consequence, which is the behavioral tier's definition. The stak
 format rule: behavioral findings ship as proposals verified per Deletion tiers, never as
 confident removals.
 
-- **Model-agnostic arm, unscoped:** prompting best practices, "Context awareness and multiwindow
+- **Directive arm, unscoped:** prompting best practices, "Context awareness and multiwindow
   workflows" ("Managing context limits"), states for any model in a harness that compacts context,
   as Claude Code does, that Claude may wrap up near the limit unless told the context compacts. On
   any target, a directive to stop, wrap up, or hand off because context is running low is a finding
   on that page; remediate with that sample's shape (context compacts automatically; do not stop
   early for token budget; save progress and state before the refresh). The sample's
   save-state-before-refresh clause is not a finding. Every Must NOT flag fence below holds for this
-  arm too. The count-disclosure arm stays scoped to `fable-5, fable-5-1`: the same section limits
-  context awareness, the capability a surfaced count feeds, to named models, which is the reading
-  the posture catalog's P8 carries; the compaction passage names no model.
+  arm too. The count-disclosure arm keeps its Fable scope because the same section limits context
+  awareness, the capability a surfaced count feeds, to named models, which is the reading the
+  posture catalog's P8 carries; the compaction passage names no model.
 - **Detect:** instruction text directing the model to monitor its own remaining context and to stop,
   summarize, hand off, trim its work, or start a new session **on that basis**, and instruction text
   or injected hook output that surfaces a remaining-context count to the model where the surface
@@ -2619,9 +2622,11 @@ states the claim; promotion gate unmet).
   non-interactive `-p` run or an unattended lane. Hook output that reaches only the user, such as a
   status line or a transcript notice. A document *about* the pattern, on the audience test I8-b
   applies.
-- **Adjacent rows:** I23 (scoped to Fable) covers a model deciding to stop or hand off on a budget
-  it was shown; this row covers where and how often harness text lands. Their scopes do not
-  overlap, so one countdown never draws both on one target.
+- **Adjacent rows:** I23 covers a model directed to stop or hand off on a budget, on any target,
+  and a surfaced count only on a Fable target; this row covers where and how often harness text
+  lands. A bare countdown draws I23 only on Fable and this row only on Sonnet 5.5, so it never draws
+  both; a countdown paired with a stop directive can draw both on Sonnet 5.5, I23 for the directive
+  and this row for the cadence.
 - **Source:** Sonnet 5.5 guide, "Mid-turn user messages". Which hook output reaches the model is
   read from hooks, "PostToolUse decision control". Pointer: [Sonnet 5.5 guide, mid-turn user
   messages](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-5#mid-turn-user-messages-and-task-budgets)

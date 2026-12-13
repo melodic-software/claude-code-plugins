@@ -511,7 +511,7 @@ async function setup(url, i) {
   const plan = PLAN[i]
   if (plan.slugTaken) return { url, label, slug: plan.slug, slugTaken: true }
   const r = await call('setup',
-    'Stage: setup.' + OWNS + ' Do these in order:\n' +
+    'Stage: setup.' + OWNS + ' Steps (step 2 governs every write in step 1):\n' +
     '1. For the page below, follow ' + skill('Work root') + ' with the resolved root ' +
     'already given here (do not re-resolve it), then the slug guard and collision check, ' +
     skill('Emit checklist') + ', ' + skill('Phase 1. Fetch') + ' and ' + skill('Phase 2. Inventory') +

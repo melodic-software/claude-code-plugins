@@ -16,6 +16,9 @@ Rows cite the subpages of the current models first. A subpage name in a row mean
   <https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-5>
 - "Sonnet 5.5 subpage":
   <https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-5>
+- "Haiku 5.5 subpage":
+  <https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-haiku-5-5>
+  (P13 only; see that row).
 - "Fable 5 subpage":
   <https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5>
   (P5 only; see that row).
@@ -149,6 +152,8 @@ Classify each component by what its body has the model DO (multiple or none):
   and Sonnet 5.5 subpages that day (raw markdown, no artifact stored) and none of them covers tying
   progress claims to tool-result evidence; the Fable 5.2 subpage, read whole on 2026-11-09, does
   not either.
+- **Model condition:** only the Fable 5 subpage states this, so the proposal carries its condition,
+  for example "when running on Fable 5".
 
 ### P6: Autonomy or checkpoint posture
 
@@ -238,6 +243,8 @@ Classify each component by what its body has the model DO (multiple or none):
   items first satisfies it; adapt that shape rather than adding a second one.
 - **Pointer:** Opus 5.5 subpage, "Capabilities relevant to prompting" (communication); correlate:
   Opus 5.5 usage guide, "Read what it needs from you first".
+- **Model condition:** only the Opus 5.5 subpage states this, so the proposal carries its condition,
+  for example "when running on Opus 5.5".
 
 ### P12: No self-started review rounds at xhigh or max effort
 

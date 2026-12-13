@@ -60,7 +60,7 @@ trusting a pointer, so a name outside
 {`audit-notes.md`, `audit-data.md`, `findings.md`} would be unrecoverable after compaction. If both
 names are refused, your return changes shape: open your final message with the literal ASCII line
 `PACKET WRITE REFUSED: full findings inline`, then give the complete findings text in place of the
-summary form below. The dispatching session's persist-check keys its own backstop write on exactly
+`plugin-quality:report` block below. The dispatching session's persist-check keys its own backstop write on exactly
 that. A refusal mentioned in passing inside a summary reads as a successful run with a caveat, and
 a summary is not a ledger anyone can persist on your behalf. Never silently drop the packet write,
 since the heavy-zone contract depends on the file existing. This guardrail is **observed harness behavior, not
