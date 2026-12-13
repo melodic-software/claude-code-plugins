@@ -50,7 +50,7 @@ Options:
   --cleanup-only        Require exact ancestry on origin's advertised default
                         branch, no locks, local files, stashes or verdicts.
                         Never consume releases, age out work, prune,
-                        delete branches or change plugin records. Requires python3.
+                        delete branches or change plugin records. Requires Linux and python3.
                         Keeps unresolved rows out of the automatic review queue.
   --dry-run             Preview using advertised origin branches and local
                         history. Write reports and cache, but do not fetch,
@@ -138,10 +138,12 @@ cli_roots=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --cleanup-only)
-      cleanup_only=true
+      if ! kernel="$(uname -s 2>/dev/null)" || [[ "$kernel" != Linux ]]; then
+        printf '%s: --cleanup-only requires Linux or WSL\n' "$PROG" >&2
+        exit 2
+      fi
+      cleanup_only=true no_pr_proof=true use_cache=false
       export GIT_OPTIONAL_LOCKS=0
-      no_pr_proof=true
-      use_cache=false
       shift
       ;;
     --dry-run)
