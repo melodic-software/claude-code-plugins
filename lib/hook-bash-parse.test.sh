@@ -72,7 +72,12 @@ if command -v timeout >/dev/null 2>&1; then
   in_child() {
     local prog=$1
     shift
-    env "$@" bash -c 'source "$1"; collect() { :; }; HOOK_BPS_TIMEOUT=1; eval "$2"' _ "$LIB_DIR/hook-bash-parse.sh" "$prog"
+    env "$@" "$BASH" -c 'source "$1"; collect() { :; }; HOOK_BPS_TIMEOUT=1; eval "$2"' _ "$LIB_DIR/hook-bash-parse.sh" "$prog"
+  }
+  # Writes $2/$1 as a script that runs the real $1: a copy of a Git for Windows binary would lack its DLLs.
+  wrap_tool() {
+    printf '#!%s\nexec %q "$@"\n' "$BASH" "$(command -v "$1")" >"$2/$1"
+    chmod +x "$2/$1"
   }
   parse_prog="hook::bash_parse_segments 'echo x' collect"
   stub_dir="$(mktemp -d)"
@@ -103,9 +108,9 @@ if command -v timeout >/dev/null 2>&1; then
   fi
   stub_dir="$(mktemp -d)"
   mkdir -p "$stub_dir/home/.local/bin" "$stub_dir/bin"
-  printf '%s\n' '#!/usr/bin/env bash' 'cat >/dev/null' 'echo "<standard input>:1:1: not bash" >&2' 'exit 1' >"$stub_dir/home/.local/bin/shfmt"
+  printf '%s\n' "#!$BASH" 'cat >/dev/null' 'echo "<standard input>:1:1: not bash" >&2' 'exit 1' >"$stub_dir/home/.local/bin/shfmt"
   chmod +x "$stub_dir/home/.local/bin/shfmt"
-  for tool in env bash cat jq timeout; do ln -s "$(command -v "$tool")" "$stub_dir/bin/$tool"; done
+  for tool in cat jq timeout; do wrap_tool "$tool" "$stub_dir/bin"; done
   rc=0
   out=$(in_child "$parse_prog" PATH="$stub_dir/bin" HOME="$stub_dir/home" 2>&1) || rc=$?
   rm -rf "$stub_dir"
@@ -116,8 +121,8 @@ if command -v timeout >/dev/null 2>&1; then
   fi
   stub_dir="$(mktemp -d)"
   mkdir -p "$stub_dir/home/.local/bin" "$stub_dir/bin"
-  ln -s "$(command -v shfmt)" "$stub_dir/home/.local/bin/shfmt"
-  for tool in env bash cat jq timeout; do ln -s "$(command -v "$tool")" "$stub_dir/bin/$tool"; done
+  wrap_tool shfmt "$stub_dir/home/.local/bin"
+  for tool in cat jq timeout; do wrap_tool "$tool" "$stub_dir/bin"; done
   bind_prog='hook::bash_binding "\$n" "for n in 42; do gh pr merge \$n; done" && printf "%s %s" "$HOOK_BIND_KIND" "${HOOK_BIND_VALUES[*]}"'
   out=$(in_child "$bind_prog" PATH="$stub_dir/bin" HOME="$stub_dir/home")
   rm -rf "$stub_dir"

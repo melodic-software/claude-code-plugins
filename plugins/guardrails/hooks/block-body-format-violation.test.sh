@@ -253,6 +253,8 @@ pass "a python heredoc piped into a create is a program, not the body" "python3 
 pass "cat of a heredoc and a file: the heredoc alone is not the body" "cat - fixpart.md <<'EOF' | gh pr create -t t -F -"$'\n'"$NOFIX"$'\n'"EOF" "$FULL"
 pass "a python heredoc, then a create reading its own stdin redirect" "python3 - <<'PY'"$'\n'"print('x')"$'\n'"PY"$'\n'"gh pr create -t t -F - < good.md" "$FULL"
 pass "a cat heredoc, then a create reading its own stdin redirect" "cat <<'EOF'"$'\n'"$NOFIX"$'\n'"EOF"$'\n'"gh pr create -t t -F - < good.md" "$FULL"
+pass "a cat heredoc, then a create reading stdin duplicated from another fd" "cat <<'EOF'"$'\n'"$NOFIX"$'\n'"EOF"$'\n'"gh pr create -t t -F - 3<good.md <&3" "$FULL"
+pass "a cat heredoc, then a create reading stdin opened read-write" "cat <<'EOF'"$'\n'"$NOFIX"$'\n'"EOF"$'\n'"gh pr create -t t -F - <>good.md" "$FULL"
 pass "a cat heredoc sent to stderr before a piped create" "cat <<'EOF' >&2 | gh pr create -t t -F -"$'\n'"$NOFIX"$'\n'"EOF" "$FULL"
 deny "an assignment before cat feeding its heredoc to a create" "LC_ALL=C cat <<'EOF' | gh pr create -t t -F -"$'\n'"$NOFIX"$'\n'"EOF" "$FULL" 'Missing a "## Fix" section'
 deny "tee feeding its heredoc to a create breaking the format" "tee notes.md <<'EOF' | gh pr create -t t -F -"$'\n'"$NOFIX"$'\n'"EOF" "$FULL" 'Missing a "## Fix" section'
