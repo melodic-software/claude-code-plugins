@@ -243,9 +243,7 @@ ignored); `before_after_runnable` (default `true`) may be turned off;
 `budget_minutes` (default 90) and `scope` (path prefixes, default the paths the
 root cause names) bound the fix. A failing condition stops the run with no fix
 and no pull request, naming the condition. The work skill's "Fix gate (bugs)"
-sub-step says how it is read. `bug_path.fix_gate.evidence_reviewed` and the
-top-level `verification` and `verification_skills` keys are retired: the schema
-still accepts them, so a file that sets them loads, but they have no effect.
+sub-step says how it is read.
 
 ```yaml
 bug_path:
@@ -253,6 +251,10 @@ bug_path:
     before_after_runnable: false
     budget_minutes: 45
 ```
+
+`bug_path.fix_gate.evidence_reviewed` and the top-level `verification` and
+`verification_skills` keys are retired: the schema still accepts them, so a file
+that sets them loads, but they have no effect.
 
 `triage_cluster` lives only in the repository file and sets how
 `/work-items:triage` clusters items that share a signature under one parent, the
