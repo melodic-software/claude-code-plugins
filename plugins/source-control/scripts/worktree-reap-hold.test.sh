@@ -200,6 +200,10 @@ reap_age() {
     bash "$REAP" --root "$ROOT_AGE" --no-log --no-pr-proof --no-cache "$@" >/dev/null 2>&1
   latest_run
 }
+printf '{"plugins":{}}\n' >"$CFG/plugins/installed_plugins.json"
+CLEANUP_AGE="$(reap_age --cleanup-only --dry-run)"
+assert_eq "cleanup-only: no held file ages out" "keep held-files kept" "$(row "$CLEANUP_AGE" /wt-aged)"
+assert_eq "cleanup-only: no aged or uncertain checkout is proposed" "0" "$(tail -n 1 "$CLEANUP_AGE" | jq -r .would)"
 AGE_NOW=$(($(date +%s) + 29 * 86400))
 assert_eq "age: a held file newer than 30 days keeps the worktree" \
   "review held-files kept" "$(row "$(reap_age --dry-run)" /wt-recent)"
@@ -278,6 +282,12 @@ assert_eq "release: before any verdict a stranded row is review, from the cache 
 CLAUDE_CONFIG_DIR="$CFG" WORKTREE_REVIEW_JUDGE="$JUDGE_REL" WORKTREE_REAP_NOW="$NOW_TS" \
   bash "$SCRIPT_DIR/worktree-review-lane.sh" --cap 5 >/dev/null 2>&1
 assert_eq "release: the lane wrote a release verdict for each stranded row" "3" \
+  "$(grep -l '"verdict":"release"' "$XDG_STATE_HOME"/worktree-reap/verdicts/*.json | wc -l | tr -d ' ')"
+RUN_CLEANUP="$(reap_rel --cleanup-only)"
+assert_eq "cleanup-only: a matching release cannot remove unpublished commits" \
+  "keep stranded kept" "$(row "$RUN_CLEANUP" /wt-rel)"
+assert_dir_exists "cleanup-only: released work stays on disk" "$ROOT_REL/wt-rel"
+assert_eq "cleanup-only: release records survive for the owner" "3" \
   "$(grep -l '"verdict":"release"' "$XDG_STATE_HOME"/worktree-reap/verdicts/*.json | wc -l | tr -d ' ')"
 printf 'scratch, rebuilt later\n' >"$ROOT_REL/wt-touched/.work/build.log"
 printf 'edited\n' >>"$ROOT_REL/wt-edited/edited.txt"
@@ -368,6 +378,9 @@ for n in kept edited late; do
 done
 run_reap --root "$ROOT_CAR" --dry-run --no-cache >/dev/null
 lane_judge
+run_reap --root "$ROOT_CAR" --cleanup-only >/dev/null
+assert_eq "cleanup-only: an earlier release cannot discard an edited carried file" \
+  "worktree-env" "$(cat "$ROOT_CAR/wt-kept/app.env")"
 printf 'worktree-env, edited again\n' >"$ROOT_CAR/wt-edited/app.env"
 RUN_CAR="$(WORKTREE_REAP_SCRIPTS="$REV_SCRIPTS" run_reap --root "$ROOT_CAR" --no-cache)"
 assert_eq "release: a released row whose already-modified carried file is untouched is removed as released" \
