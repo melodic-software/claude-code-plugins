@@ -90,6 +90,11 @@ test('buildPrompt asks about a held command', () => {
   expect(buildPrompt([], [], undefined, [], false, { heldCommand: 'git push' })).toContain('about to run this command')
 })
 
+test('a gate prompt lets the evidence quote the held command, which the transcript does not show', () => {
+  expect(buildPrompt([], [], undefined, [], false, { heldCommand: 'git push' })).toContain('breaks a rule or decision; your evidence may quote this command:\n<pending_command>\ngit push\n</pending_command>\n')
+  expect(buildPrompt([], [])).not.toContain('may quote this command')
+})
+
 test('summarize counts auto-sends and observer turns', () => {
   const rows = [
     { trigger: 'step', outcome: 'shown', latencyMs: 1000, usage: { output_tokens: 1, cache_read_input_tokens: 10, cache_creation_input_tokens: 0 } },

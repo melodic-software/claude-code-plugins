@@ -113,6 +113,11 @@ test('check-replied with an unparsable reply finishes as parse_failed', () => {
   ])
 })
 
+test('check-replied with a finding but no evidence drops it as parse_failed with no_evidence', () => {
+  const r = replied(on({ gen: 1 }), answered('finding: x\ncategory: process\nrule: r'))
+  expect(r.effects).toEqual([{ kind: 'finish', req: req(), outcome: 'parse_failed', detail: { reason: 'no_evidence', lengths: { finding: 1, rule: 1, evidence: 0 } } }])
+})
+
 test('check-replied with a finding already seen or disputed finishes as deduped', () => {
   const seen = replied(on({ gen: 1 }), answered(FINDING_REPLY), { seen: ['Merged without the verdict.'] })
   expect(seen.effects).toEqual([{ kind: 'finish', req: req(), outcome: 'deduped' }])
@@ -486,6 +491,12 @@ test('gate-replied with "finding: none" records none', () => {
 
 test('gate-replied with an unparsable reply records parse_failed', () => {
   expect(gateReplied(on(), answered('hmm')).effects).toEqual([{ kind: 'record', row: { trigger: 'gate', latencyMs: 700, usage: undefined, outcome: 'parse_failed', reason: 'no_finding' } }])
+})
+
+test('gate-replied with a finding but no evidence never refuses and records no_evidence', () => {
+  const r = gateReplied(on(), answered('finding: x\ncategory: process\nrule: r'), { observer_gate_refusals: 1 })
+  expect(r.state.refused).toEqual({})
+  expect(r.effects).toEqual([{ kind: 'record', row: { trigger: 'gate', latencyMs: 700, usage: undefined, outcome: 'parse_failed', reason: 'no_evidence', lengths: { finding: 1, rule: 1, evidence: 0 } } }])
 })
 
 test('gate-replied after a timeout records timeout', () => {

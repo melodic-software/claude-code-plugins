@@ -50,9 +50,21 @@ or ended without its `## Next`) with `observer_skill_check` on, and `improvement
 far longer than it should, a bug or failure seen and not raised, or work against a principle the
 repository's loaded docs state) with `observer_improvement_check` on, all three off by default. Each
 finding is tied to a rule or owner decision the session's own instructions or conversation state,
-and a check defaults to `finding: none`. The reply is labeled lines, parsed leniently; a reply with
+and its evidence quotes the exact text from the session that shows the act; the built-in
+instructions tell the check to answer `finding: none` when in doubt. The reply is labeled lines, parsed leniently; a reply with
 no rule, an unknown category or a finding over `observer_field_max` (240) characters counts as
-`parse_failed`; the prompt states that cap for rule and evidence, and a longer one is cut to it. An optional last line routes the fix: `fix: session` (a dedicated session, with a
+`parse_failed`; the prompt states that cap for rule and evidence, and a longer one is cut to it.
+A reply wrapped whole in one code fence is read as if unwrapped, and a backtick run with a backtick
+after it on the same line is inline code, not a fence. When the `evidence:` line is empty or only
+opens a block (a code fence, `|` or `>` with any `-`, `+` or digit after it, or a pointer ending in
+"below"), or ends in a colon right before a fence, a block quote or a deeper indent, the quote under
+it counts as the evidence: one fenced block up to its closing fence (a fence left open ends at the
+next label), or else one paragraph, which ends at a blank line, a label, a fence line, or a line
+that leaves the block quote or the indent of its first line. When the opener is written on the
+`evidence:` line, a line of an indented quote that starts with a label word is quote text. No other field, `resolved: yes` included, is read from
+inside the quote. A finding with no evidence, or evidence that only says there is none (such as `none`,
+`n/a`, `not given`, `unknown`, or text with no letter or digit), is dropped, never shown, sent or
+used to refuse a command, and counts as `parse_failed` with reason `no_evidence`. An optional last line routes the fix: `fix: session` (a dedicated session, with a
 ready command as harness findings carry, never auto-sent) or `fix: issue` (file it under the
 repository's filing rules); a missing or unknown line means here, and never fails the parse.
 
@@ -132,7 +144,7 @@ one observer turn when it ends, except one the person disputed, dismissed or sen
 to stop sending, turn auto-send off.
 
 **Gate.** With `observer_gate_check` on, a Bash command matching `observer_gate_pattern` gets a
-check that sees the command. The check reads the transcript as the main thread last sent it, which
+check that sees the command, and its evidence may quote that command. The check reads the transcript as the main thread last sent it, which
 ends before the message that made the command, so it is also given the calls that message made
 before the command, each marked `ok`, `pending` or `failed` (refused or errored), and told to count
 only an `ok` one as a step the command needs. With `observer_gate_refusals` at its default `0`, the
@@ -225,7 +237,7 @@ does each opening of a finding's Why view, as `why_opened`. Auto-send adds
 append), `auto_send_failed` rows with the error, and one row per observer turn with its token usage;
 gate rows carry trigger `gate`, outcome `refused`, `observed` (with `finding` and `category` when `observer_gate_refusals` is `0`), `deferred` (a finding of an `observer_defer_kinds` category, which never refuses), `none`, `timeout`, `error` or
 `allowed_after_refusals`, and `repeat`. A `parse_failed` row, check or gate, adds `reason`
-(`no_finding`, `no_rule`, `bad_category` or `field_too_long:finding`) and, when the reply had a
+(`no_finding`, `no_rule`, `bad_category`, `field_too_long:finding` or `no_evidence`) and, when the reply had a
 finding, the `lengths` of its finding, rule and evidence; never the reply text. A `shown` check row
 and a `refused` gate row carry the finding's `category`; a `shown` check row also carries its
 `key` and redacted `rule`, which the codify check counts. That file is
