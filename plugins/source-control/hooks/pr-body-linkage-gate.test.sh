@@ -1,4 +1,8 @@
 #!/usr/bin/env bash
+# test-scope: plugins/source-control/hooks/hooks.json plugins/source-control/hooks/monitor-poll-background-gate.sh
+# test-scope: plugins/source-control/hooks/session-end-release-claims.sh plugins/source-control/hooks/worktree-add-claim.sh
+# test-scope: plugins/source-control/hooks/worktree-add-containment-gate.sh plugins/source-control/hooks/worktree-create-gate.sh
+# test-scope: plugins/source-control/hooks/worktree-remove-gate.sh
 
 set -uo pipefail
 

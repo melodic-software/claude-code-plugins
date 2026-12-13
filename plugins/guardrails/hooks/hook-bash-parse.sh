@@ -282,8 +282,6 @@ hook::_bps_shfmt_to() {
     elif ((__hu_bs_st > 128)); then
       HOOK_BPS_FAIL="shfmt or jq ended on signal $((__hu_bs_st - 128)) after $__hu_bs_ms ms, not on the ${HOOK_BPS_TIMEOUT:-5} s bound (status $__hu_bs_st)"
     else
-      # The parse and its diagnostic re-reads share one HOOK_BPS_TIMEOUT budget, so a refused
-      # command still answers inside the row timeout that the parse bound was sized for.
       local -a __hu_bs_to=()
       if ! hook::_bps_budget_left __hu_bs_left "$__hu_bs_t0" "$__hu_bs_s0"; then
         HOOK_BPS_FAIL="shfmt rejected it but the parse used the whole ${HOOK_BPS_TIMEOUT:-5} s bound, leaving no time to read why (status $__hu_bs_st after $__hu_bs_ms ms)"
@@ -294,7 +292,7 @@ hook::_bps_shfmt_to() {
       __hu_bs_rr=$?
       __hu_bs_out=${__hu_bs_out%%$'\n'*}
       if ((__hu_bs_rr == 124)); then
-        HOOK_BPS_FAIL="shfmt's bash re-read ran past the ${HOOK_BPS_TIMEOUT:-5} s bound it shares with the parse (status 124)"
+        HOOK_BPS_FAIL="shfmt's bash re-read ran past ${HOOK_BPS_TIMEOUT:-5} s, the bound it shares with the parse (status 124)"
       elif [[ -n "$__hu_bs_out" ]]; then
         HOOK_BPS_FAIL="shfmt rejects it as bash: $__hu_bs_out"
         hook::_bps_syntax_hint "$2" "$__hu_bs_out" || {
@@ -317,8 +315,6 @@ hook::_bps_shfmt_to() {
   printf -v "$1" '%s' "$__hu_bs_out"
 }
 
-# Stores in $1 the seconds (to the millisecond) left of the HOOK_BPS_TIMEOUT budget that began at
-# EPOCHREALTIME $2 (or SECONDS $3 where EPOCHREALTIME is missing); returns 1 when none is left.
 hook::_bps_budget_left() {
   local __hu_bl_ms
   if [[ -n "$2" && -n "${EPOCHREALTIME:-}" ]]; then
