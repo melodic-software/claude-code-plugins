@@ -2027,10 +2027,15 @@ command for the owner to run themselves, with the `!` prefix for a Bash command
 cannot place (a parse failure, a budget overrun, an unreadable decoder) ends with its fix
 instead. A recursive delete of a filesystem root is blocked with no command handed over. A
 command holding a character that can display differently from what runs is not repeated
-either; the reason says so instead. That covers control, format, private-use, surrogate,
-line and paragraph separator characters, spaces other than U+0020, and the default-ignorable
-code points; the shell copy matches them as UTF-8 bytes and also withholds unassigned code
-points only in the blocks it lists. Lookalike letters and dashes are not covered. settings-write-ask denies the settings edit and tells the agent to show the owner the
+either; the reason says so instead. That covers control, format, private-use, line and
+paragraph separator characters, spaces other than U+0020, and the default-ignorable code
+points. The category-based copies (`block-dangerous-git.mjs` and disk-hygiene's Python guard)
+also withhold surrogates and unassigned code points. The shell copies match the other
+characters as UTF-8 bytes, withhold unassigned code points only in the blocks they list, and
+do not withhold surrogates. Which code points count as unassigned follows the Unicode version
+of Python's `unicodedata` and of Node's ICU, so the two can differ when those versions differ;
+the parity test pins U+0378 as unassigned in both. Lookalike letters and dashes are not
+covered. settings-write-ask denies the settings edit and tells the agent to show the owner the
 exact change to make.
 
 - **Pointer:** what the `!` prefix runs and that it needs no approval:
