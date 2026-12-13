@@ -292,3 +292,15 @@ test('each queue drop writes one queue_dropped row with its reason, and an empty
   const late = step(s, { kind: 'session-ended', reason: 'prompt_input_exit', lowBudget: true }, o)
   expect([late.effects, late.state.queued]).toEqual([[], []])
 })
+
+test('a queued card the turn start drops or fails to append is no longer marked queued, so the band offers Send to Claude again', () => {
+  const o = opts()
+  const s = step(idle(), accepted(ASK), o).state
+  expect(s.card?.queued).toBe(true)
+  expect(step(s, started('t2', undefined, true), o).state.card?.queued).toBe(false)
+  const next = step(s, started('t2'), o)
+  const [sent] = deliveries(next.effects)
+  expect(next.state.card?.queued).toBe(true)
+  const failed = step(next.state, { kind: 'delivered', cardId: sent!.cardId, delivery: 'append', chars: 0, error: 'append failed', about: sent!.about }, o)
+  expect([failed.state.card?.id, failed.state.card?.sent, failed.state.card?.queued]).toEqual([sent!.cardId, undefined, false])
+})

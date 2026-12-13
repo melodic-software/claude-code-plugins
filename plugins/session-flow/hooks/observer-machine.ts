@@ -312,8 +312,10 @@ const enqueue = (s: State, cards: readonly Card[]): State => ({
 
 const digestCount = (cards: readonly Card[]) => cards.filter(c => c.route === 'digest').length
 
+const unqueued = (card: Card | null): Card | null => (card?.queued ? { ...card, queued: false } : card)
+
 const dropQueue = (s: State, reason: string, row = true): Result => ({
-  state: { ...s, queued: [] },
+  state: { ...s, queued: [], card: unqueued(s.card) },
   effects: row && s.queued.length > 0 ? [{ kind: 'record', row: { answer: 'queue_dropped', reason, queued: s.queued.length, digest: digestCount(s.queued) } }] : [],
 })
 
@@ -429,8 +431,10 @@ export const step = (s: State, e: Event, o: Options): Result => {
       const p = s.pendingSubmit
       const matched = s.nextTurnIsObserver || (p !== null && e.text.includes(p))
       const observer = matched || s.submitWaiting
+      const sends = s.on && !e.paused && o.autoSend
+      const dropped = sends ? null : dropQueue(s, 'paused')
       const state = {
-        ...s,
+        ...(dropped?.state ?? s),
         gen: s.gen + 1,
         tools: 0,
         lastStep: 0,
@@ -446,8 +450,7 @@ export const step = (s: State, e: Event, o: Options): Result => {
         requested: 0,
         requestedTurn: null,
       }
-      const sends = s.on && !e.paused && o.autoSend
-      const effects: Effect[] = !sends ? dropQueue(s, 'paused').effects : s.held.length + s.queued.length > 0 ? [turnStartDelivery(s, o, e.at)] : []
+      const effects: Effect[] = dropped !== null ? dropped.effects : s.held.length + s.queued.length > 0 ? [turnStartDelivery(s, o, e.at)] : []
       if (matched && (!s.on || e.paused)) effects.push({ kind: 'abort', turnId: e.turnId })
       return { state, effects }
     }
@@ -556,7 +559,7 @@ export const step = (s: State, e: Event, o: Options): Result => {
         return {
           state:
             e.delivery !== 'submit' || e.error === `dropped: ${SESSION_CHANGED}`
-              ? s
+              ? { ...s, card: card === null ? s.card : unqueued(card) }
               : s.submitFromOldSession
                 ? { ...s, submitFromOldSession: false }
                 : { ...s, submitWaiting: false, pendingSubmit: null, nextTurnIsObserver: false },
