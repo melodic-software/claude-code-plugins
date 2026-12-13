@@ -615,6 +615,17 @@ HANDOFF = ["handoff/other"]
         ("**Needs you**\n\n**Waiting on me**\n- CI on PR 9.", []),
         ("**Needs you:** (none)", []),
         ("I'll run the migration myself, not yourself.", []),
+        ("No rush - run `make deploy` yourself when ready.", HANDOFF),
+        ("Don't forget: you'll need to run the migration.", HANDOFF),
+        ("**Needs you:** nothing until CI is green, then approve PR 5.", HANDOFF),
+        ("**Needs you**\n**Approve PR #12 at head abc1234.**", HANDOFF),
+        ("**Needs you:** no action needed.", []),
+        ("**Needs you:** No.", []),
+        ("I'll open the PR and merge it, you don't need to do anything yourself.", []),
+        ("You shouldn't need to run anything yourself.", []),
+        ("This step is not waiting on you.", []),
+        ("Needs you, Waiting on me, Done and Found are the report headings.", []),
+        ("The report template:\n```\n## Needs you\n- <step>\n```", []),
     ],
     ids=[
         "decision-heading",
@@ -639,6 +650,17 @@ HANDOFF = ["handoff/other"]
         "heading-then-next-heading",
         "parenthesized-none",
         "not-yourself",
+        "dash-clause-negation",
+        "colon-clause-negation",
+        "heading-nothing-until",
+        "heading-then-bold-step",
+        "heading-no-action-needed",
+        "heading-no",
+        "negation-after-comma-yourself",
+        "contracted-negation",
+        "not-waiting",
+        "heading-words-in-a-sentence",
+        "fenced-template-heading",
     ],
 )
 def test_a_handoff_is_read_from_the_whole_final_message(text: str, keys: list[str]):
@@ -668,6 +690,8 @@ def test_a_handoff_is_read_from_the_whole_final_message(text: str, keys: list[st
         ("ok", False, "handoff/approve"),
         ("thanks, when you do that, ping me", False, "handoff/other"),
         ("if you do this, tag the release too", False, "handoff/other"),
+        ("I did it. Do you have anything else for me?", False, "handoff/other"),
+        ("done - can you open the log for me?", False, "handoff/other"),
         (
             "ok\n\n<pasted_content>I can do it for me later</pasted_content>",
             False,
@@ -678,6 +702,30 @@ def test_a_handoff_is_read_from_the_whole_final_message(text: str, keys: list[st
 def test_the_reply_to_a_handoff_sets_its_key(reply: str, correction: bool, key: str):
     handoff = "**Needs you:** run `provision apply`."
     assert reply_after(handoff, reply, correction=correction) == [key]
+
+
+@pytest.mark.parametrize(
+    ("text", "key"),
+    [
+        (
+            "The hook runs in your shell before each commit." + STATUS_TAIL,
+            "agent-ask/approve",
+        ),
+        (
+            "Add the bullet yourself to the policy file." + STATUS_TAIL,
+            "handoff/approve",
+        ),
+        (
+            STATUS_TAIL + "\nThe hook runs in your shell before each commit.",
+            "handoff/approve",
+        ),
+    ],
+    ids=["phrase-before-the-tail", "yourself-before-the-tail", "phrase-in-the-tail"],
+)
+def test_a_tail_ask_outranks_a_generic_handoff_phrase_only_outside_the_tail(
+    text: str, key: str
+):
+    assert reply_after(text + "\n\nShall I merge PR 5?", "yes") == [key]
 
 
 @pytest.mark.parametrize(

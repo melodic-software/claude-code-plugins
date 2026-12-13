@@ -16,7 +16,8 @@ then each Workflow agent, and keeps one event per friction moment:
   text asks), with the person's `reply` classed `approve`, `correction`, `rejected` or `other`.
 - `handoff`: the agent handed a step to the person (a command to run, text to paste, a `Needs you`
   or `Decision needed` section, a step to do "yourself") anywhere in its last text, with `reply`;
-  a reply whose first line asks the agent to do the step itself ("do it for me") is `rejected`.
+  when that text ends in an ask, a generic hand-off phrase outranks it only within the ask's tail.
+  A reply whose first line asks the agent to do the step itself ("do it for me") is `rejected`.
 - `user-command`: the person ran a `!` shell command.
 - `correction` and `approve-reply`: a short typed turn of that class that answered no detected ask.
 - `interrupt`: the person interrupted a main-transcript turn, or a `system` `agents_killed` record
@@ -72,24 +73,30 @@ HANDOFF_RE = re.compile(
     re.I,
 )
 HANDOFF_HEADING_RE = re.compile(
-    r"^[ \t>]*(?:[-*+][ \t]+)?(?:#{1,6}[ \t]*)?(?:\*\*|__)?[ \t]*(?:needs you|decisions? needed)\b(?P<rest>.*)$",
+    r"^[ \t>]*(?:[-*+][ \t]+)?(?:#{1,6}[ \t]*)?(?:\*\*|__)?[ \t]*(?:needs you|decisions? needed)"
+    r"(?=[ \t]*(?:$|[:*_(—–-]))(?P<rest>.*)$",
     re.I | re.M,
 )
+FENCE_RE = re.compile(r"^[ \t]*(`{3,}|~{3,})[^\n]*\n.*?^[ \t]*\1[ \t]*$", re.M | re.S)
 EMPTY_SECTION_RE = re.compile(
-    r"(?:none|nothing|n/?a)\b|\([ \t]*(?:none|nothing|n/?a)[ \t]*\.?[ \t]*\)", re.I
-)
-LIST_MARKER_RE = re.compile(r"^(?:[-*+>]|\d+[.)])[ \t]+")
-SECTION_HEADING_RE = re.compile(r"^(?:#{1,6}[ \t]|(?:\*\*|__)[^\n]*(?:\*\*|__):?$)")
-YOURSELF_RE = re.compile(
-    r"\b(?:run|make|add|apply|merge|approve|click|resolve|edit|paste|type|open|set|install|change)\b"
-    r"[^\n.;]{0,80}?(?<!\bnot )\byourself\b|\byou make the (?:edit|change)s?\b",
+    r"(?:(?:none|nothing|n/?a)\b|\([ \t]*(?:none|nothing|n/?a)[ \t]*\.?[ \t]*\)|"
+    r"no(?:[ \t]+\w+){0,2}[ \t]+(?:needed|required|pending)\b|no[ \t.!]*$)"
+    r"(?![^\n]*\b(?:until|unless|then|once|except)\b)",
     re.I,
 )
-NEGATED_RE = re.compile(
-    r"\b(?:no|none|nothing|never|don't|do not|doesn't|does not|won't|will not)\b", re.I
+LIST_MARKER_RE = re.compile(r"^(?:[-*+>]|\d+[.)])[ \t]+")
+SECTION_HEADING_RE = re.compile(
+    r"^(?:#{1,6}[ \t]|(?:\*\*|__)[^\n]*:(?:\*\*|__)?$|(?:\*\*|__)[^\n.!?]{1,40}(?:\*\*|__)$)"
 )
+YOURSELF_RE = re.compile(
+    r"\b(?:run|make|add|apply|merge|approve|click|resolve|edit|paste|type|open|set|install|change)\b"
+    r"[^\n.;,]{0,80}?\byourself\b|\byou make the (?:edit|change)s?\b",
+    re.I,
+)
+NEGATED_RE = re.compile(r"\b(?:no|none|nothing|never|not|\w+n['’]t)\b", re.I)
+CLAUSE_SEPARATORS = ("\n", ". ", "; ", ", ", ": ", " - ", "—", "–")
 DO_IT_FOR_ME_RE = re.compile(
-    r"\b(?:do|make|add|run|apply|resolve|fix|handle|merge|open|edit)\b[^\n]{0,40}?\bfor me\b|"
+    r"\b(?:do|make|add|run|apply|resolve|fix|handle|merge|open|edit)[ \t]+(?:it|this|that|these|them)[ \t]+for me\b|"
     r"(?<!\bwhen )(?<!\bif )(?<!\bonce )(?<!\bafter )(?<!\bbefore )(?<!\buntil )"
     r"\byou do (?:it|this|that|these|them)\b|"
     r"\bi want you to (?:do|make|add|run|apply|resolve|fix|handle|merge|open|edit)\b",
@@ -240,11 +247,15 @@ def _matched_line(text: str, match: re.Match) -> str:
     return text[start : end if end != -1 else len(text)].strip()
 
 
-def handoff_line(text: str) -> str | None:
+def handoff_line(text: str, phrases_from: int = 0) -> str | None:
     """The line that hands the person a step anywhere in `text`, or None: a `Needs you` or
-    `Decision needed` heading whose section is not empty (none, nothing, or the next heading), or an
-    unnegated "... yourself", "you make the edit" or `HANDOFF_RE` phrase."""
+    `Decision needed` heading outside a code fence whose section is not empty (none, nothing, or
+    the next heading), an unnegated "... yourself" or "you make the edit" phrase, or an unnegated
+    `HANDOFF_RE` phrase at or after `phrases_from`."""
+    fences = [m.span() for m in FENCE_RE.finditer(text)]
     for match in HANDOFF_HEADING_RE.finditer(text):
+        if any(start <= match.start() < end for start, end in fences):
+            continue
         line = _matched_line(text, match)
         body = match["rest"].strip(" \t*_:-–—")
         if not body:
@@ -258,8 +269,8 @@ def handoff_line(text: str) -> str | None:
             body = LIST_MARKER_RE.sub("", body).strip(" \t*_:-–—")
         if body and not EMPTY_SECTION_RE.match(body):
             return line
-    for pattern in (YOURSELF_RE, HANDOFF_RE):
-        for match in pattern.finditer(text):
+    for pattern, pos in ((YOURSELF_RE, 0), (HANDOFF_RE, max(phrases_from, 0))):
+        for match in pattern.finditer(text, pos):
             if not _negated(text, match):
                 return _matched_line(text, match)
     return None
@@ -269,7 +280,12 @@ def _negated(text: str, match: re.Match) -> bool:
     """Whether the words just before `match`, within its clause, negate it."""
     start = max(
         match.start() - NEGATION_WINDOW_CHARS,
-        *(text.rfind(sep, 0, match.start()) + 1 for sep in ("\n", ". ", "; ", ", ")),
+        *(
+            found + len(sep)
+            for sep in CLAUSE_SEPARATORS
+            if (found := text.rfind(sep, 0, match.start())) != -1
+        ),
+        0,
     )
     return bool(NEGATED_RE.search(text, start, match.start()))
 
@@ -460,14 +476,21 @@ class FrictionScan:
         asked = self.last_text
         self.last_text = None
         tail = asked[-ASK_TAIL_CHARS:] if asked else ""
-        handoff = handoff_line(asked) if asked else None
         ask = ASK_RE.search(tail)
+        asks = bool(
+            ask and ("?" in tail or re.search(r"let me know|reply", tail, re.I))
+        )
+        handoff = (
+            handoff_line(asked, len(asked) - len(tail) if asks else 0)
+            if asked
+            else None
+        )
         if handoff is not None:
             first_line = text.strip().split("\n", 1)[0]
             if DO_IT_FOR_ME_RE.search(first_line):
                 reply = "rejected"
             self._event("handoff", ts, reply=reply, target=handoff)
-        elif ask and ("?" in tail or re.search(r"let me know|reply", tail, re.I)):
+        elif ask and asks:
             self._event("agent-ask", ts, reply=reply, target=_matched_line(tail, ask))
         elif reply == "correction":
             self._event("correction", ts, target=text)
