@@ -130,7 +130,9 @@ agents without the media toolchain: fail closed. Do not run watch.
 
 ## Execution model: ordering
 
-After CLI bootstrap, `key-frames/vision-plan.md` and `research/claim-inventory.md` come first.
+After CLI bootstrap, `key-frames/vision-plan.md` and `research/claim-inventory.md` come first,
+then deck harvest Pass A (`source/deck-inventory.md`,
+[Phases 3b and 4b](#phases-3b-and-4b-staged-deck-harvest)), which visual triage reads.
 Then transcript claims (claims + timestamps into the `research/research-agenda.md` draft), visual
 triage (contact-sheet triage and detail reads into `key-frames/visual-frames.md` plus on-screen
 URLs) and link harvest (WebFetch previews, and
