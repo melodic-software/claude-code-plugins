@@ -4,6 +4,13 @@ Notable changes to the detector-findings contract (SemVer). Changing a producer-
 the coexistence obligations, or an enforceability verdict is a major bump; additive guidance or a new
 adopter row is a minor bump; docs-only clarification is a patch.
 
+## [3.12.4] - 2026-12-13
+
+**Patch, docs-only.** The `mutation-testing:audit` row and the mapping-determinism paragraph say its
+survivor classification is a model judgment, since that skill now offers a fresh-context subagent
+for the judgment rather than requiring one. No producer-owned field's rule, coexistence obligation
+or enforceability verdict moves.
+
 ## [3.12.3] - 2026-12-13
 
 **Patch, docs-only.** The coercive-emphasis and blanket-tool-default rows quote the current

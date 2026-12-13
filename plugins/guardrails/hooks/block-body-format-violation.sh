@@ -109,21 +109,29 @@ _bfv_body_from_word() {
   return 0
 }
 
-_bfv_body() {
-  local i n=${#GHPOST_TEXTS[@]} w kind="" val="" given=0
-  for ((i = 0; i < n; i++)); do
+_bfv_body_flag() {
+  local i end=$(($1 + $2)) w
+  _BFV_KIND="" _BFV_VAL="" _BFV_GIVEN=0
+  for ((i = $1; i < end; i++)); do
     w="${GHPOST_TEXTS[i]}"
     case "$w" in
-      --body | -b) kind=word val="${GHPOST_TEXTS[i + 1]-}" given=$((i + 1 < n)) ;;
-      --body=*) kind=word val="${w#--body=}" given=1 ;;
-      -b?*) kind=word val="${w#-b}" ;;
-      --body-file | -F) kind=file val="${GHPOST_TEXTS[i + 1]-}" ;;
-      --body-file=*) kind=file val="${w#--body-file=}" ;;
-      -F?*) kind=file val="${w#-F}" ;;
+      --body | -b) _BFV_KIND=word _BFV_VAL="${GHPOST_TEXTS[i + 1]-}" _BFV_GIVEN=$((i + 1 < end)) ;;
+      --body=*) _BFV_KIND=word _BFV_VAL="${w#--body=}" _BFV_GIVEN=1 ;;
+      -b?*) _BFV_KIND=word _BFV_VAL="${w#-b}" ;;
+      --body-file | -F) _BFV_KIND=file _BFV_VAL="${GHPOST_TEXTS[i + 1]-}" ;;
+      --body-file=*) _BFV_KIND=file _BFV_VAL="${w#--body-file=}" ;;
+      -F?*) _BFV_KIND=file _BFV_VAL="${w#-F}" ;;
       *) continue ;;
     esac
-    break
+    return 0
   done
+}
+
+_BFV_HD=""
+
+_bfv_body() {
+  _bfv_body_flag 0 "${#GHPOST_TEXTS[@]}"
+  local kind="$_BFV_KIND" val="$_BFV_VAL" given="$_BFV_GIVEN"
   [[ -n "$kind" ]] || return 1
   if [[ -z "$val" ]]; then
     [[ "$kind" == word && "$_BFV_FORM" == issue-create ]] && ((given)) || return 1
@@ -137,9 +145,13 @@ _bfv_body() {
   fi
   [[ "$val" != - ]] && _BFV_BODY_FILE="$val"
   if [[ "$val" == - ]]; then
+    [[ "$_BFV_HD" == [0-9]*:* ]] || return 1
     ghpost::heredocs
-    ((${#GHPOST_HEREDOCS[@]} == 1)) || return 1
-    _BFV_BODY="${GHPOST_HEREDOCS[0]%$'\n'}"
+    local h="${_BFV_HD%%:*}" e
+    ((h < ${#GHPOST_HEREDOCS[@]} && ${#GHPOST_HEREDOCS[@]} == GHPOST_HD_SEEN)) || return 1
+    e="${HOOK_HEREDOC_BODIES[h]#* * * * }"
+    [[ "$e" == "${_BFV_HD#*:}" ]] || return 1
+    _BFV_BODY="${GHPOST_HEREDOCS[h]%$'\n'}"
     _BFV_BODY="${_BFV_BODY%"${_BFV_BODY##*$'\n'}"}"
     return 0
   fi
@@ -175,6 +187,7 @@ _bfv_bash() {
   [[ " ${judged[*]} " == *" $k "* ]] || exit 2
   form="${GHPOST_SEG_FORM[k]}"
   _BFV_FORM="${form#gh-}"
+  _BFV_HD="${GHPOST_SEG_HD[k]-}"
   GHPOST_TEXTS=("${GHPOST_TEXTS[@]:GHPOST_SEG_START[k]:GHPOST_SEG_LEN[k]}")
   local r="${GHPOST_SEG_REPO[k]-}" re_repo='(^|[[:space:]])(-R|--repo)(=|[[:space:]]+)?([^[:space:];&|)]+)'
   [[ -z "$r" && " ${GHPOST_TEXTS[*]} " =~ $re_repo ]] && r="${BASH_REMATCH[4]}"
