@@ -367,6 +367,13 @@ function alwaysOnLines(r) {
   ];
 }
 
+/** How to turn on a dependency apply leaves off, by the settings level that keeps it off. */
+export function dependencyFix(d, target) {
+  if (d.offAt === "managed") return "managed settings keep it off, so ask whoever manages them";
+  const scope = d.offAt === "local" || d.offAt === "project" ? " --scope local" : "";
+  return `turn it on with: claude plugin enable ${d.id}${scope}${target === "session" ? ", then run this apply again" : ""}`;
+}
+
 function previewLines(p, gate, { nameUntouched = true } = {}) {
   const r = p.plan;
   const on = r.enabled.map((id) => (r.repositoryOn.includes(id) ? `${id} (from a repository profile)` : id));
@@ -400,10 +407,7 @@ function previewLines(p, gate, { nameUntouched = true } = {}) {
     ? `${leftAlone}: ${list(r.untouched)}`
     : `${leftAlone}; to name them, run in a terminal: node "${fileURLToPath(import.meta.url)}" apply ${r.profile} --for ${r.target} --dry-run`);
   for (const d of r.dependenciesOff) {
-    const fix = d.offAt === "managed"
-      ? "managed settings keep it off, so ask whoever manages them"
-      : `turn it on with: claude plugin enable ${d.id}${d.offAt === "local" || d.offAt === "project" ? " --scope local" : ""}${r.target === "session" ? ", then run this apply again" : ""}`;
-    lines.push(`Off and left alone, though ${list(d.neededBy)} ${d.neededBy.length === 1 ? "needs" : "need"} it: ${d.id}. Apply does not switch it on, since this profile does not name its marketplace; ${fix}`);
+    lines.push(`Off and left alone, though ${list(d.neededBy)} ${d.neededBy.length === 1 ? "needs" : "need"} it: ${d.id}. Apply does not switch it on, since this profile does not name its marketplace; ${dependencyFix(d, r.target)}`);
   }
   for (const g of gate) {
     const tool = g.tool ? `${g.tool}: ${g.detail}.` : `${g.detail}.`;

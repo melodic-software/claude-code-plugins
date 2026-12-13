@@ -8,7 +8,7 @@ import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseProfile } from "../lib/profile-files.mjs";
 import { settingsPaths } from "../lib/settings-io.mjs";
-import { askPerFolder, main, pickProfile } from "./profiles.mjs";
+import { askPerFolder, dependencyFix, main, pickProfile } from "./profiles.mjs";
 import { tempDir, writeTree } from "../tests/temp.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -94,12 +94,15 @@ test("--dry-run prints the plan and writes nothing", () => {
 });
 
 test("apply warns of a member's installed dependency that is off in a marketplace the profile does not name, and still leaves it alone", () => {
-  const offWarning = /Off and left alone, though implementation@melodic-software needs it: widget@vendor\. .*claude plugin enable widget@vendor/;
+  const offWarning = /Off and left alone, though implementation@melodic-software needs it: widget@vendor\. .*claude plugin enable widget@vendor$/m;
   const w = world();
   writeTree(w.root, { "installs/implementation/.claude-plugin/plugin.json": { name: "implementation", dependencies: ["widget@vendor", "gadget@vendor"] } });
   const off = w.run(["apply", "build", "--for", "folder", "--dry-run"]);
   assert.equal(off.status, 0, off.stderr);
   assert.match(off.stdout, offWarning);
+  const json = w.run(["apply", "build", "--for", "folder", "--dry-run", "--json"]);
+  assert.equal(json.status, 0, json.stderr);
+  assert.deepEqual(JSON.parse(json.stdout).dependenciesOff, [{ id: "widget@vendor", neededBy: ["implementation@melodic-software"], offAt: null }]);
   assert.match(off.stdout, /Not installed: gadget@vendor\./);
   assert.doesNotMatch(off.stdout, /Off and left alone[^\n]*gadget@vendor/);
   const applied = w.run(["apply", "build", "--for", "folder", "--yes"]);
@@ -121,6 +124,17 @@ test("apply warns of a member's installed dependency that is off in a marketplac
   const session = folderOff.run(["apply", "build", "--for", "session", "--dry-run"]);
   assert.equal(session.status, 0, session.stderr);
   assert.match(session.stdout, /claude plugin enable widget@vendor --scope local, then run this apply again/);
+});
+
+test("the hint for an off dependency follows the settings level that keeps it off", () => {
+  const at = (offAt, target = "folder") => dependencyFix({ id: "dep@vendor", offAt }, target);
+  assert.equal(at(null), "turn it on with: claude plugin enable dep@vendor");
+  assert.equal(at("user"), "turn it on with: claude plugin enable dep@vendor");
+  assert.equal(at("project"), "turn it on with: claude plugin enable dep@vendor --scope local");
+  assert.equal(at("local"), "turn it on with: claude plugin enable dep@vendor --scope local");
+  assert.equal(at("managed"), "managed settings keep it off, so ask whoever manages them");
+  assert.equal(at("user", "session"), "turn it on with: claude plugin enable dep@vendor, then run this apply again");
+  assert.equal(at("managed", "session"), "managed settings keep it off, so ask whoever manages them");
 });
 
 test("with nobody to ask and no --yes, apply writes nothing and exits 1", () => {

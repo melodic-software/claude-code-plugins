@@ -63,6 +63,10 @@ test("a member's installed dependency from a marketplace the profile does not na
   assert.deepEqual(run({ build, inventory }).dependenciesOff, [{ id: "dep@vendor", neededBy: ["impl@m"], offAt: null }], "no entry anywhere is off");
   const local = run({ build, inventory, layers: { user: { enabledPlugins: { "dep@vendor": true } }, local: { enabledPlugins: { "dep@vendor": false } } } });
   assert.deepEqual(local.dependenciesOff, [{ id: "dep@vendor", neededBy: ["impl@m"], offAt: "local" }], "the level that decides is named");
+  const repository = run({ build, inventory, layers: { user: { enabledPlugins: { "dep@vendor": true } }, project: { enabledPlugins: { "dep@vendor": false } } } });
+  assert.deepEqual(repository.dependenciesOff, [{ id: "dep@vendor", neededBy: ["impl@m"], offAt: "project" }]);
+  const managed = run({ build, inventory, layers: { managed: { enabledPlugins: { "dep@vendor": false } }, local: { enabledPlugins: { "dep@vendor": true } } } });
+  assert.deepEqual(managed.dependenciesOff, [{ id: "dep@vendor", neededBy: ["impl@m"], offAt: "managed" }]);
   const on = run({ build, inventory, layers: { user: { enabledPlugins: { "dep@vendor": true } } } });
   assert.deepEqual(on.dependenciesOff, []);
 });
@@ -74,6 +78,18 @@ test("an off dependency reached through a left-alone plugin that is on is report
     layers: { user: { enabledPlugins: { "mid@vendor": true, "leaf@vendor": false } } },
   });
   assert.deepEqual(result.dependenciesOff, [{ id: "leaf@vendor", neededBy: ["mid@vendor"], offAt: "user" }]);
+});
+
+test("an off left-alone dependency and the off dependency it needs are both reported, since turning on the first needs the second", () => {
+  const result = run({
+    build: profile("build", { plugins: ["impl@m"] }),
+    inventory: installed({ id: "impl@m", dependsOn: ["mid@vendor"] }, { id: "mid@vendor", dependsOn: ["leaf@vendor"] }, "leaf@vendor"),
+    layers: { user: { enabledPlugins: { "mid@vendor": false, "leaf@vendor": false } } },
+  });
+  assert.deepEqual(result.dependenciesOff, [
+    { id: "mid@vendor", neededBy: ["impl@m"], offAt: "user" },
+    { id: "leaf@vendor", neededBy: ["mid@vendor"], offAt: "user" },
+  ]);
 });
 
 test("an off dependency of a member that stays off is not reported", () => {
