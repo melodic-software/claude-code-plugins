@@ -3,6 +3,12 @@
 All notable changes to the `education` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.3.5] - 2026-12-13
+
+### Changed
+
+- Clarify in the `teach` skill artifact-share guidance that new artifacts are private until shared, linking the Claude Code [Share an artifact](https://code.claude.com/docs/en/artifacts#share-an-artifact) docs.
+
 ## [3.3.4] - 2026-12-09
 
 ### Fixed

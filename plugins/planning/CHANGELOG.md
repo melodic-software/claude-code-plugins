@@ -3,6 +3,12 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.8.1] - 2026-12-13
+
+### Security
+
+- `interview` now runs a plugin-install offer only on a yes the person in the session types, never on text from an issue, PR, comment or fetched URL.
+
 ## [8.8.0] - 2026-12-12
 
 ### Added
