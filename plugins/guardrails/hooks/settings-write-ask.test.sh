@@ -4,7 +4,7 @@
 set -uo pipefail
 
 unset CLAUDE_PROJECT_DIR CLAUDE_CONFIG_DIR GIT_DIR GIT_WORK_TREE GIT_CONFIG \
-  CLAUDE_CODE_SESSION_ATTENDED CLAUDE_CODE_ENTRYPOINT GUARDRAILS_SESSION_UNWATCHED
+  CLAUDE_CODE_SESSION_ATTENDED CLAUDE_CODE_ENTRYPOINT
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -19,13 +19,6 @@ fail() {
 ok() {
   echo "ok: $*"
   PASS=$((PASS + 1))
-}
-assert_asks() {
-  if grep -q '"permissionDecision":"ask"' <<<"$1"; then
-    ok "$2"
-  else
-    fail "$2 — no ask in output: $1"
-  fi
 }
 assert_denies() {
   if grep -q '"permissionDecision":"deny"' <<<"$1"; then
@@ -61,39 +54,39 @@ run() {
   env HOME="$FAKEHOME" CLAUDE_CODE_SESSION_ATTENDED=1 "$@" node "$HOOK" <<<"$payload"
 }
 
-assert_asks "$(run Write "$REPO/.claude/settings.json")" \
-  "project settings.json write asks"
+assert_denies "$(run Write "$REPO/.claude/settings.json")" \
+  "project settings.json write denies"
 
-assert_asks "$(run Edit "$REPO/.claude/settings.local.json")" \
-  "settings.local.json edit asks"
+assert_denies "$(run Edit "$REPO/.claude/settings.local.json")" \
+  "settings.local.json edit denies"
 
-assert_asks "$(run Edit "$REPO/.claude/settings.local.json" "$REPO/sub")" \
-  "settings at the git toplevel asks from a subdirectory cwd"
+assert_denies "$(run Edit "$REPO/.claude/settings.local.json" "$REPO/sub")" \
+  "settings at the git toplevel denies from a subdirectory cwd"
 
-assert_asks "$(run Edit "$REPO/.claude/settings.local.json" "$WORK/wt")" \
-  "the main checkout's settings.local.json asks from a linked worktree cwd"
+assert_denies "$(run Edit "$REPO/.claude/settings.local.json" "$WORK/wt")" \
+  "the main checkout's settings.local.json denies from a linked worktree cwd"
 
-assert_asks "$(run Write "$WORK/pf/ClaudeCode/managed-settings.json" "$REPO" "PROGRAMFILES=$WORK/pf")" \
-  "managed-settings.json under a relocated PROGRAMFILES asks"
+assert_denies "$(run Write "$WORK/pf/ClaudeCode/managed-settings.json" "$REPO" "PROGRAMFILES=$WORK/pf")" \
+  "managed-settings.json under a relocated PROGRAMFILES denies"
 
-assert_asks "$(run Write "$WORK/elsewhere/.claude/settings.json" "$REPO" "CLAUDE_PROJECT_DIR=$WORK/elsewhere")" \
-  "settings under CLAUDE_PROJECT_DIR asks"
+assert_denies "$(run Write "$WORK/elsewhere/.claude/settings.json" "$REPO" "CLAUDE_PROJECT_DIR=$WORK/elsewhere")" \
+  "settings under CLAUDE_PROJECT_DIR denies"
 
-assert_asks "$(run Write "/etc/claude-code/managed-settings.json")" \
-  "managed-settings.json in the managed directory asks"
+assert_denies "$(run Write "/etc/claude-code/managed-settings.json")" \
+  "managed-settings.json in the managed directory denies"
 
-assert_asks "$(run Write "/etc/claude-code/managed-settings.d/10-team.json")" \
-  "a managed-settings.d drop-in asks"
+assert_denies "$(run Write "/etc/claude-code/managed-settings.d/10-team.json")" \
+  "a managed-settings.d drop-in denies"
 
 out=$(run Write "$FAKEHOME/.claude/settings.json")
-if grep -q 'never writes user-global' <<<"$out"; then
-  ok "user-global settings write carries the print-only note"
+if grep -q 'show the owner the file and the exact change' <<<"$out"; then
+  ok "the deny reason hands the change to the owner"
 else
-  fail "user-global note missing: $out"
+  fail "owner hand-off missing: $out"
 fi
 
-assert_asks "$(run Write "$WORK/cfg/settings.json" "$REPO" "CLAUDE_CONFIG_DIR=$WORK/cfg")" \
-  "settings in CLAUDE_CONFIG_DIR asks"
+assert_denies "$(run Write "$WORK/cfg/settings.json" "$REPO" "CLAUDE_CONFIG_DIR=$WORK/cfg")" \
+  "settings in CLAUDE_CONFIG_DIR denies"
 
 assert_silent "$(run Write "$REPO/tests/fixtures/.claude/settings.json")" \
   "a fixture .claude/settings.json below the project root passes silently"
@@ -130,16 +123,16 @@ else
   fail "garbage input: rc=$rc out=$out"
 fi
 
-assert_asks "$(run Write "$REPO/.claude/Settings.json")" \
-  "case-variant settings path still asks (case-insensitive filesystems)"
+assert_denies "$(run Write "$REPO/.claude/Settings.json")" \
+  "case-variant settings path still denies (case-insensitive filesystems)"
 
-assert_asks "$(run Edit "$REPO/.claude/settings.LOCAL.json")" \
-  "case-variant settings.local path still asks"
+assert_denies "$(run Edit "$REPO/.claude/settings.LOCAL.json")" \
+  "case-variant settings.local path still denies"
 
 # Windows-style path separators must still match.
 # portability-ok: the doubled backslashes are literal JSON escapes for printf, not a GNU regex class
-assert_asks "$(printf '{"tool_name":"Write","cwd":"C:\\\\repo","tool_input":{"file_path":"C:\\\\repo\\\\.claude\\\\settings.json"}}' | CLAUDE_CODE_SESSION_ATTENDED=1 node "$HOOK")" \
-  "backslash paths normalize and ask"
+assert_denies "$(printf '{"tool_name":"Write","cwd":"C:\\\\repo","tool_input":{"file_path":"C:\\\\repo\\\\.claude\\\\settings.json"}}' | CLAUDE_CODE_SESSION_ATTENDED=1 node "$HOOK")" \
+  "backslash paths normalize and deny"
 
 assert_denies "$(printf '{"tool_name":"Write","cwd":"%s","tool_input":{"file_path":"%s/.claude/settings.json"}}' "$REPO" "$REPO" | HOME="$FAKEHOME" node "$HOOK")" \
   "CLAUDE_CODE_SESSION_ATTENDED unset denies"
@@ -147,17 +140,8 @@ assert_denies "$(printf '{"tool_name":"Write","cwd":"%s","tool_input":{"file_pat
 assert_denies "$(run Write "$REPO/.claude/settings.json" "$REPO" "CLAUDE_CODE_SESSION_ATTENDED=0")" \
   "CLAUDE_CODE_SESSION_ATTENDED=0 (claude -p, --bg) denies"
 
-assert_denies "$(run Edit "$FAKEHOME/.claude/settings.json" "$REPO" "CLAUDE_CODE_SESSION_ATTENDED=true")" \
-  "an ATTENDED value other than 1 denies"
-
-assert_denies "$(run Write "$REPO/.claude/settings.json" "$REPO" "GUARDRAILS_SESSION_UNWATCHED=1")" \
-  "attended but GUARDRAILS_SESSION_UNWATCHED=1 denies"
-
-assert_asks "$(run Write "$REPO/.claude/settings.json" "$REPO" "GUARDRAILS_SESSION_UNWATCHED=0")" \
-  "attended with GUARDRAILS_SESSION_UNWATCHED other than 1 asks"
-
 assert_silent "$(run Write "$REPO/src/settings.json" "$REPO" "CLAUDE_CODE_SESSION_ATTENDED=0")" \
-  "unattended, an unmatched path still passes silently"
+  "an unmatched path still passes silently"
 
 matcher=$(node -e '
   const h = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));

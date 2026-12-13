@@ -17,9 +17,9 @@ improvised from the engine steps.
 
 It needs the same execution request as the manual lane below, and the same tier narrowing: show
 one tier's exact paths from the §3 report, as a list, not a question. The manual lane's approval
-step does not apply here: do not ask the user to approve the list (outside the no-prompt modes
-below). Run one `handoff-apply` for
-that tier, one inline `--path` per path shown:
+step does not apply here: do not ask the user to approve the list. Hand the owner one
+`handoff-apply` for that tier, one inline `--path` per path shown, to run themselves with the `!`
+prefix:
 
 ```text
 "<hook-python>" "<skill-dir>/scripts/hygiene.py" handoff-apply --execute \
@@ -29,13 +29,12 @@ that tier, one inline `--path` per path shown:
   --data-root "${CLAUDE_PLUGIN_DATA}"
 ```
 
-The guard answers this command with a hook `ask` whose prompt lists the tier, the count, and every
-path. That prompt is the tier's removal question at the
-[confirmation gate](../SKILL.md#confirmation-gate). In Manual and auto mode, ask nothing
-separately before it; only in `dontAsk`, or a `-p` run with no prompt tool, ask the gate's removal
-question first. Confirm the prompt only when it names exactly the tier and paths you just showed;
-a declined prompt runs nothing. Pointer and recheck: [the PowerShell guard
-lane](#the-powershell-guard-lane).
+The guard denies this command from the session, whatever the permission mode; its reason lists
+the tier, the count, and every path, and ends with the command for the owner to run with the `!`
+prefix. The owner running it is the tier's removal approval at the
+[confirmation gate](../SKILL.md#confirmation-gate), so ask nothing separately before it. The owner
+runs it only when it names exactly the tier and paths you just showed; a tier the owner does not
+run removes nothing.
 
 The engine then removes nothing at all when `--tier` ranks above the lowest `confidence_ceiling`
 among any path's hints, or any path has no hint (exit 2, no report), and when any path's volume
@@ -238,27 +237,20 @@ engine plan:
 
 ## The PowerShell guard lane
 
-The PowerShell guard lane turns deletion spellings into a hook-issued `ask` (the same
-bar as the engine apply prompt). Confirm that prompt only when the command matches the exact
-approved list. Add an explicit `permissions.ask` rule for those spellings if the handoff must
-not depend on hook-`ask` surfacing, and leave `dontAsk` first when the operator needs the
-confirm prompt.
-
-- **Pointer**: when checking how a hook `ask` or a `permissions.ask` rule behaves in each mode,
-  fetch [PreToolUse decision control](https://code.claude.com/docs/en/hooks#pretooluse-decision-control),
-  [auto mode](https://code.claude.com/docs/en/permission-modes#eliminate-prompts-with-auto-mode) and
-  [dontAsk mode](https://code.claude.com/docs/en/permission-modes#allow-only-pre-approved-tools-with-dontask-mode)
-  live.
+The PowerShell guard lane denies deletion spellings while a run is open, whatever the
+permission mode (the same bar as the engine apply denial). Its reason ends with the command for
+the owner to run themselves in PowerShell; the owner runs it only when it matches the exact
+approved list. Do not retry it another way.
 
 Engine invocations from PowerShell stay hard-denied.
 
 A deletion word inside a quoted literal (a commit message, a search term, an issue body) does
-not prompt when every command in the line is on a short list of commands that never run their
+not get denied when every command in the line is on a short list of commands that never run their
 string arguments: `git log`/`show`/`status`/`diff`/`commit`, `gh issue`/`pr`/`search`,
 `Write-Output`, `Get-ChildItem`, `Where-Object`, `Select-String`, `Get-Content` and similar
 readers and formatters. Any other command, a comment, a `$(...)` subexpression, a here-string, a
 backtick, a call operator `&`, a static or member call, or a non-ASCII character sends the whole
-line back to the plain word match, so a quoted word prompts again. Single-quoted literals are
+line back to the plain word match, so a quoted word is denied again. Single-quoted literals are
 the safest form for message text. To keep prose out of the command line entirely, pass `gh`
 bodies through `--body-file <path>` or `-F <path>`.
 
@@ -270,7 +262,7 @@ behavior
 The belt applies only while a clean run is open, whatever that lifetime. The `manual-handoff-lane` preview ends
 the run. Each `handoff-apply` opens it again until that call writes its report, and each
 manual-lane `handoff-verify` opens it until an hour passes with no engine call. A manual-lane
-delete follows its own verify, so the PowerShell deletion prompts still cover it ("When a run is open" in
+delete follows its own verify, so the PowerShell deletion denials still cover it ("When a run is open" in
 [`safety-model.md`](safety-model.md)).
 
 They do **not** survive a resume: after `claude -p --resume` the belt was absent and an approved

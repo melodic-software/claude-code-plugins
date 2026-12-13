@@ -1,5 +1,11 @@
 # Changelog: session-flow plugin
 
+## [11.5.10] - 2026-12-13
+
+### Security
+
+- `/session-flow:audit-sessions` excerpts-only mode again says a caller quotes nothing else from the store, so only the redacted excerpt lines reach published text.
+
 ## [11.5.9] - 2026-12-13
 
 ### Fixed

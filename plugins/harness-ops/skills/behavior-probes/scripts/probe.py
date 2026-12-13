@@ -89,6 +89,7 @@ import tempfile
 import uuid
 from datetime import date, datetime, timezone
 from pathlib import Path
+from typing import cast
 
 MIN_PYTHON = (3, 10)
 
@@ -168,6 +169,7 @@ ENV_ALLOWLIST = (
 INIT = ("system", "init")
 DENIED_EVENT = ("system", "permission_denied")
 RESULT = "result"
+TIMEOUT_EVENT = "probe_timeout"
 DENIALS = "permission_denials"
 
 
@@ -545,6 +547,7 @@ def parse_stream(lines) -> dict:
         "result_session": None,
         "usage_limited": False,
         "result_count": 0,
+        "timeout": None,
     }
     for line in lines:
         try:
@@ -554,7 +557,9 @@ def parse_stream(lines) -> dict:
         if not isinstance(event, dict):
             continue
         kind = (event.get("type"), event.get("subtype"))
-        if kind == INIT and obs["version"] is None:
+        if kind[0] == TIMEOUT_EVENT:
+            obs["timeout"] = event.get("seconds")
+        elif kind == INIT and obs["version"] is None:
             obs["version"] = event.get("claude_code_version")
         elif event.get("type") == "rate_limit_event":
             info = event.get("rate_limit_info") or {}
@@ -658,9 +663,14 @@ def verdict(case: dict, obs: dict) -> dict:
         "version": obs["version"],
         "cost_usd": obs["cost"],
     }
-    if obs["version"] is None:
+    killed_without_usage_limit = obs["timeout"] is not None and not obs["usage_limited"]
+    if killed_without_usage_limit or obs["version"] is None:
         return with_verdict(
-            row, "inconclusive", "no init event: the CLI did not start a session"
+            row,
+            "inconclusive",
+            f"the run passed its {obs['timeout']} s timeout and was killed"
+            if obs["timeout"] is not None
+            else "no init event: the CLI did not start a session",
         )
     if obs["usage_limited"]:
         return {**with_verdict(row, "inconclusive", USAGE_LIMIT), "usage_limited": True}
@@ -928,17 +938,22 @@ def live_runner(model: str, timeout: int, raw_dir: Path):
             else 0,
             start_new_session=not windows,
         )
+        limit = cast(float, case.get("timeout", timeout))
+        timed_out = False
         try:
-            stdout, _ = process.communicate(
-                prompt, timeout=case.get("timeout", timeout)
-            )
+            stdout, _ = process.communicate(prompt, timeout=limit)
         except subprocess.TimeoutExpired:
+            timed_out = True
             kill_tree(process)
             try:
                 stdout, _ = process.communicate(timeout=30)
             except subprocess.TimeoutExpired:
                 stdout = ""
         stdout = stdout or ""
+        if timed_out:
+            stdout += (
+                "\n" + json.dumps({"type": TIMEOUT_EVENT, "seconds": limit}) + "\n"
+            )
         if not case.get("verdict_only"):
             (raw_dir / raw_name(case["id"])).write_text(stdout, encoding="utf-8")
         if session:

@@ -46,7 +46,7 @@ expect_both 'X=build; rm -rf ${X} allowed (braced, unquoted, bare)' 0 "${RDT_CWD
   --command 'X=build; rm -rf ${X}'
 expect_both 'a scratch literal, unquoted through mkdir and rm, allowed' 0 "${RDT_CWD[@]}" \
   --command 'S=/tmp/rdt-scratch; mkdir -p $S/run; rm -rf $S'
-expect "attended: an unquoted operand is allowed, not asked" 0 "${RDT_CWD[@]}" \
+expect "attended: an unquoted operand is allowed" 0 "${RDT_CWD[@]}" \
   --command 'X=build && rm -rf $X' -- CLAUDE_CODE_SESSION_ATTENDED=1
 assert_eq "attended: an unquoted operand carries no decision" "" \
   "$(jq -r '.hookSpecificOutput.permissionDecision // empty' <<<"$GUARD_OUT")"
@@ -76,16 +76,14 @@ expect_both 'a name that can set a variable, as the literal, blocks' 2 "${RDT_CW
 expect_both 'a literal rm reads as an option blocks' 2 "${RDT_CWD[@]}" \
   --command 'X=--no-preserve-root && rm -rf "$X" build'
 expect_both 'a longer name beside the bound one blocks' 2 "${RDT_CWD[@]}" --command 'X=build && rm -rf "$X" $XY'
-expect "attended: the exact shape is allowed, not asked" 0 "${RDT_CWD[@]}" \
+expect "attended: the exact shape is allowed" 0 "${RDT_CWD[@]}" \
   --command 'X=build && rm -rf "$X"' -- CLAUDE_CODE_SESSION_ATTENDED=1
 assert_eq "attended: the exact shape carries no decision" "" \
   "$(jq -r '.hookSpecificOutput.permissionDecision // empty' <<<"$GUARD_OUT")"
 for rdt_cmd in 'X=build && rm -rf "$X" "$Y"' '{ X=build; } && rm -rf "$X"' 'X=build & rm -rf "$X"' \
   'X=$(pwd) && rm -rf "$X"' 'X=a b && rm -rf "$X"'; do
-  expect "attended: outside the shape asks: $rdt_cmd" 0 "${RDT_CWD[@]}" \
+  expect "attended: outside the shape denies: $rdt_cmd" 2 "${RDT_CWD[@]}" \
     --command "$rdt_cmd" -- CLAUDE_CODE_SESSION_ATTENDED=1
-  assert_eq "attended: outside the shape, the decision is ask: $rdt_cmd" ask \
-    "$(jq -r '.hookSpecificOutput.permissionDecision // empty' <<<"$GUARD_OUT")"
 done
 expect_both 'a literal several statements before the delete allowed' 0 "${RDT_CWD[@]}" \
   --command 'S=build; mkdir -p "$S/x"; git status; rm -rf "$S"'
@@ -253,57 +251,34 @@ expect_both 'attended: a root, then more directory changes than the budget, deni
 expect 'attended: an operand past the brace budget denies before expanding' 2 "${RDT_CWD[@]}" \
   --command "rm -rf ${rdt_br}x" -- CLAUDE_CODE_SESSION_ATTENDED=1
 assert_contains 'attended: the brace budget refusal names its bound' "$GUARD_ERR" "too large to expand in time"
-expect "attended: two asking segments ask once" 0 "${RDT_CWD[@]}" \
+expect "attended: two refused segments deny on the first" 2 "${RDT_CWD[@]}" \
   --command 'rm -rf "$X"; rm -rf /etc/foo' -- CLAUDE_CODE_SESSION_ATTENDED=1
-assert_eq "attended: two asking segments: the decision is ask" ask \
-  "$(jq -r '.hookSpecificOutput.permissionDecision // empty' <<<"$GUARD_OUT")"
-assert_contains "attended: the reason names the bare variable" \
-  "$(jq -r '.hookSpecificOutput.permissionDecisionReason // empty' <<<"$GUARD_OUT")" "bare variable ('\$X')"
-assert_contains "attended: the reason names the outside-tree delete" \
-  "$(jq -r '.hookSpecificOutput.permissionDecisionReason // empty' <<<"$GUARD_OUT")" "recursive delete of '/etc/foo'"
-expect "attended, dispatched: two asking segments ask once" 0 --via dispatched "${RDT_CWD[@]}" \
+assert_contains "attended: the reason names the bare variable" "$GUARD_ERR" "bare variable ('\$X')"
+expect "attended, dispatched: two refused segments deny" 2 --via dispatched "${RDT_CWD[@]}" \
   --command 'rm -rf "$X"; rm -rf /etc/foo' -- CLAUDE_CODE_SESSION_ATTENDED=1
-assert_contains "attended, dispatched: the reason names both segments" \
-  "$(jq -r '.hookSpecificOutput.permissionDecisionReason // empty' <<<"$GUARD_OUT")" "/etc/foo"
-expect "attended: rm -rf / exits 0 to ask" 0 --command 'rm -rf /' -- CLAUDE_CODE_SESSION_ATTENDED=1
-assert_eq "attended: the decision is ask" ask \
-  "$(jq -r '.hookSpecificOutput.permissionDecision // empty' <<<"$GUARD_OUT")"
-assert_contains "attended: the reason names the root" \
-  "$(jq -r '.hookSpecificOutput.permissionDecisionReason // empty' <<<"$GUARD_OUT")" \
-  "BLOCKED: recursive delete of a filesystem root (normalizes to '/')."
-expect "attended: a bare variable asks" 0 --command 'rm -rf "$X"' -- CLAUDE_CODE_SESSION_ATTENDED=1
-assert_eq "attended: bare variable decision is ask" ask \
-  "$(jq -r '.hookSpecificOutput.permissionDecision // empty' <<<"$GUARD_OUT")"
-expect "attended: a target outside the tree asks" 0 "${RDT_CWD[@]}" --command 'rm -rf /etc/x' -- CLAUDE_CODE_SESSION_ATTENDED=1
-assert_eq "attended: outside-tree decision is ask" ask \
-  "$(jq -r '.hookSpecificOutput.permissionDecision // empty' <<<"$GUARD_OUT")"
-expect "attended=0: rm -rf / denies" 2 --command 'rm -rf /' -- CLAUDE_CODE_SESSION_ATTENDED=0
-assert_eq "attended=0: no document" "" "$GUARD_OUT"
+for rdt_att in 1 0 ""; do
+  expect "attended=[$rdt_att]: rm -rf / denies" 2 --command 'rm -rf /' -- "CLAUDE_CODE_SESSION_ATTENDED=$rdt_att"
+  assert_eq "attended=[$rdt_att]: no ask document" "" "$GUARD_OUT"
+  assert_contains "attended=[$rdt_att]: the reason names the root" "$GUARD_ERR" \
+    "BLOCKED: recursive delete of a filesystem root (normalizes to '/')."
+  assert_absent "attended=[$rdt_att]: a root delete is never handed to the owner" "$GUARD_ERR" "! prefix"
+done
 expect "attended unset: rm -rf / denies" 2 --command 'rm -rf /'
+assert_eq "attended unset: no ask document" "" "$GUARD_OUT"
+assert_absent "attended unset: a root delete is never handed to the owner" "$GUARD_ERR" "! prefix"
+expect "attended: a bare variable denies" 2 --command 'rm -rf "$X"' -- CLAUDE_CODE_SESSION_ATTENDED=1
+expect "attended: a target outside the tree denies" 2 "${RDT_CWD[@]}" --command 'rm -rf /etc/x' -- CLAUDE_CODE_SESSION_ATTENDED=1
+assert_contains "attended: the outside-tree reason names the target" "$GUARD_ERR" "recursive delete of '/etc/x'"
+assert_contains "attended: the outside-tree reason ends with the owner-run command" "$GUARD_ERR" \
+  $'run it themselves with the ! prefix:\n! rm -rf /etc/x'
 expect "attended: a command over the length cap still denies" 2 \
   --command "rm -rf $(printf 'x%.0s' {1..16400})" -- CLAUDE_CODE_SESSION_ATTENDED=1
-expect "attended, dispatched: rm -rf / asks too" 0 --via dispatched \
+expect "attended, dispatched: rm -rf / denies" 2 --via dispatched \
   --command 'rm -rf /' -- CLAUDE_CODE_SESSION_ATTENDED=1
-assert_eq "attended, dispatched: the merged decision is ask" ask \
-  "$(jq -r '.hookSpecificOutput.permissionDecision // empty' <<<"$GUARD_OUT")"
-expect "attended, dispatched: an outside-tree delete asks (decided in the judgment subshell)" 0 --via dispatched \
+assert_absent "attended, dispatched: no ask document" "$GUARD_OUT" '"ask"'
+expect "attended, dispatched: an outside-tree delete denies (decided in the judgment subshell)" 2 --via dispatched \
   "${RDT_CWD[@]}" --command 'rm -rf /etc/x' -- CLAUDE_CODE_SESSION_ATTENDED=1
-assert_eq "attended, dispatched: outside-tree decision is ask" ask \
-  "$(jq -r '.hookSpecificOutput.permissionDecision // empty' <<<"$GUARD_OUT")"
-expect_both "unwatched: an outside-tree delete denies instead of asking" 2 "${RDT_CWD[@]}" \
-  --command 'rm -rf /etc/x' -- CLAUDE_CODE_SESSION_ATTENDED=1 GUARDRAILS_SESSION_UNWATCHED=1
-expect "unwatched: an outside-tree delete denies, alone" 2 "${RDT_CWD[@]}" \
-  --command 'rm -rf /etc/x' -- CLAUDE_CODE_SESSION_ATTENDED=1 GUARDRAILS_SESSION_UNWATCHED=1
-assert_eq "unwatched: no ask document" "" "$GUARD_OUT"
-assert_contains "unwatched: the reason names the target" "$GUARD_ERR" "recursive delete of '/etc/x'"
-assert_contains "unwatched: the reason says to leave it for later" "$GUARD_ERR" "Leave it for a person to run later"
-assert_contains "unwatched: the reason names the command" "$GUARD_ERR" $'report this command:\nrm -rf /etc/x'
-expect_both "unwatched: rm -rf / denies instead of asking" 2 \
-  --command 'rm -rf /' -- CLAUDE_CODE_SESSION_ATTENDED=1 GUARDRAILS_SESSION_UNWATCHED=1
-expect "unwatched=0: an attended outside-tree delete still asks" 0 "${RDT_CWD[@]}" \
-  --command 'rm -rf /etc/x' -- CLAUDE_CODE_SESSION_ATTENDED=1 GUARDRAILS_SESSION_UNWATCHED=0
-assert_eq "unwatched=0: the decision is ask" ask \
-  "$(jq -r '.hookSpecificOutput.permissionDecision // empty' <<<"$GUARD_OUT")"
+assert_contains "attended, dispatched: the subshell's reason reaches stderr" "$GUARD_ERR" "recursive delete of '/etc/x'"
 
 expect_both "auto mode: rm -rf / still blocks" 2 \
   --payload '{"tool_name":"Bash","tool_input":{"command":"rm -rf /"},"permission_mode":"auto"}'
