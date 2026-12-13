@@ -252,6 +252,10 @@ bug_path:
     budget_minutes: 45
 ```
 
+`bug_path.fix_gate.evidence_reviewed` and the top-level `verification` and
+`verification_skills` keys are retired: the schema still accepts them, so a file
+that sets them loads, but they have no effect.
+
 `triage_cluster` lives only in the repository file and sets how
 `/work-items:triage` clusters items that share a signature under one parent, the
 only member that can get `agent-ready`. `signatures` lists which shared
