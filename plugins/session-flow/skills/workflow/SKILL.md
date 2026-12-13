@@ -276,10 +276,8 @@ the menu. When a request could be either, "what comes next" is a stage question 
 
 ## Key principles (always apply, regardless of mode)
 
-- **Verification scales to what the change can break**. A one-line config change that can break
-  behavior is still tested and verified; a prose or comment edit that changes no behavior skips
-  separate verification; research stays mandatory for a claim the work depends on
-  (`context/philosophy.md`)
+- **Verification scales to what the change can break**, not its size; research stays mandatory
+  for a claim the work depends on (`context/philosophy.md`)
 - **This skill navigates; stages execute elsewhere**. Route to the stage work once position is
   known, don't re-run it here
 - **Verify stage completion from artifacts**. A stage is done when its output exists, not when it
