@@ -258,18 +258,18 @@ form, nothing in this skill changes. What differs here:
   relative to each repository root.
 - **Anchor every script at the repository's tree.** `check-stamps.sh`, `sweep-ledger.sh` and
   `read-verification.sh` read their config layers from `CLAUDE_PROJECT_DIR`, else the working
-  directory's git top level, and `list-corpus.sh` from `CLAUDE_PROJECT_DIR`, else its target's top
-  level, so an unanchored run in another repository configures from the session's own project. For
+  directory's git top level, and `list-corpus.sh` from its `--repo` tree's top level, else
+  `CLAUDE_PROJECT_DIR`, else its target's top level, so an unanchored run in another repository configures from the session's own project. For
   an audit, the tree is the session's own checkout, read in place; another clone when it has no
   uncommitted change and its `HEAD` is `origin/HEAD` after the fetch; otherwise a detached
   worktree of `origin/HEAD` under the session scratchpad (`git -C <root> worktree add --detach
   <scratch path> origin/HEAD`), removed after the pass. For `fix` and `sweep`, the tree is the
-  worktree that pass writes to. Pass `list-corpus.sh` the tree's absolute path, or the path under
-  it, as its target, and run each bundled script and `read-verification.sh` as
+  worktree that pass writes to. Run `list-corpus.sh --repo <tree> --unattended [target]`, the
+  target read relative to the tree, and run each other bundled script and `read-verification.sh` as
   `CLAUDE_PROJECT_DIR=<tree> <script> ...`. `allowed-tools` does not grant that prefixed form, so
   the call may prompt.
 - **Config per repository.** The pre-computed config lines are the session's project. Per
-  repository, run `CLAUDE_PROJECT_DIR=<tree> list-corpus.sh --show-config` and read step 7's
+  repository, run `list-corpus.sh --repo <tree> --show-config` and read step 7's
   `.separation` and the per-candidate budgets from the layers it lists.
 - **Paths.** `list-corpus.sh` lists files relative to its `.root`. Prefix each with that root
   before writing the list `check-stamps.sh --paths-file` reads, and pass `extract-breadcrumbs.sh

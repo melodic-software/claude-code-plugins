@@ -40,6 +40,9 @@ write_file "$REPO/docs/plain.txt" "not markdown"
 write_file "$REPO/plugins/demo/skills/audit/vendor/upstream.md" "# Vendored upstream page"
 write_file "$REPO/plugins/demo/skills/audit/evals/fixtures/golden/case-1/case.md" "# Planted copy"
 write_file "$REPO/legacy/old.md" "# Legacy"
+write_file "$REPO/CHANGELOG.md" "# Changelog"
+write_file "$REPO/plugins/demo/CHANGELOG.md" "# Demo changelog"
+write_file "$REPO/plugins/demo/evals/basic/prompt.md" "# Eval prompt"
 
 git -C "$REPO" init -q
 git -C "$REPO" config user.email "test@example.com"
@@ -121,6 +124,19 @@ printf '%s\n' "$FIXTURE" >"$TEST_TMPDIR/fixture-paths.txt"
 assert_eq "a --paths-file fixture entry is listed" \
   "$(run_default --paths-file "$TEST_TMPDIR/fixture-paths.txt" 2>/dev/null | jq -r '.files[0]')" "$FIXTURE"
 
+EVAL_PROMPT="plugins/demo/evals/basic/prompt.md"
+assert_not_contains "an evals file is declined by default" "$FILES" "$EVAL_PROMPT"
+assert_eq "the evals default decline names its glob and the bundled default" \
+  "$(echo "$OUT" | jq -r '.declined[] | select(.path_pattern == "**/evals/**") | "\(.count) \(.reason)"')" \
+  "1 excluded_paths (bundled default: eval tree)"
+assert_not_contains "a nested CHANGELOG.md is declined by default" "$FILES" "plugins/demo/CHANGELOG.md"
+assert_eq "the CHANGELOG default decline counts both files" \
+  "$(echo "$OUT" | jq -r '.declined[] | select(.path_pattern == "**/CHANGELOG.md") | .count')" "2"
+assert_eq "a root CHANGELOG.md is not listed" \
+  "$(echo "$OUT" | jq -r '[.files[] | select(. == "CHANGELOG.md")] | length')" "0"
+assert_eq "a named CHANGELOG.md file is listed" \
+  "$(run_default plugins/demo/CHANGELOG.md 2>/dev/null | jq -r '.files[0]')" "plugins/demo/CHANGELOG.md"
+
 assert_eq "considered equals included plus declined" \
   "$(echo "$OUT" | jq -r '.counts.considered == (.counts.included + .counts.declined)')" "true"
 assert_eq "included matches the files array length" \
@@ -132,10 +148,19 @@ printf '%s\n' 'excluded_paths:' '  - legacy/**' >"$CFG_DIR/attribution.yaml"
 TEAM_OUT="$(cd "$REPO" && CLAUDE_PROJECT_DIR="$REPO" bash "$LIST_CORPUS" 2>/dev/null)"
 assert_not_contains "a team-config exclusion drops the path" \
   "$(echo "$TEAM_OUT" | jq -r '.files[]')" "legacy/old.md"
+assert_contains "a config exclusion replaces the evals default" \
+  "$(echo "$TEAM_OUT" | jq -r '.files[]')" "plugins/demo/evals/basic/prompt.md"
+assert_contains "a config exclusion replaces the CHANGELOG default" \
+  "$(echo "$TEAM_OUT" | jq -r '.files[]')" "plugins/demo/CHANGELOG.md"
 assert_contains "the config decline names the config layer" \
   "$(echo "$TEAM_OUT" | jq -r '.declined[] | select(.path_pattern == "legacy/**") | .reason')" "excluded_paths"
 assert_eq "the config decline carries its own pattern" \
   "$(echo "$TEAM_OUT" | jq -r '.declined[] | select(.path_pattern == "legacy/**") | .count')" "1"
+
+printf '%s\n' 'excluded_paths:' '  - "docs/g?ide.md"' '  - "docs/guides/[!x]otes.md"' >"$CFG_DIR/attribution.yaml"
+GLOB_OUT="$(cd "$REPO" && CLAUDE_PROJECT_DIR="$REPO" bash "$LIST_CORPUS" 2>/dev/null)"
+assert_eq "a ? and a negated class in a config glob both match" \
+  "$(echo "$GLOB_OUT" | jq -r '[.declined[] | select(.reason | test("config")) | .count] | add')" "2"
 
 printf '%s\n' 'excluded_paths:' '  - "**/evals/fixtures/golden/**"' >"$CFG_DIR/attribution.yaml"
 FIX_OUT="$(cd "$REPO" && CLAUDE_PROJECT_DIR="$REPO" bash "$LIST_CORPUS" 2>/dev/null)"
@@ -275,6 +300,40 @@ assert_contains "and it declines under the name it was given" \
 
 run_default --paths-file "$TEST_TMPDIR/absent.txt" >/dev/null 2>&1
 assert_exit "an unreadable --paths-file exits 2" "$?" "2"
+
+REPO_OUT="$(cd "$TEST_TMPDIR" && CLAUDE_PROJECT_DIR="$TEST_TMPDIR/noconfig" bash "$LIST_CORPUS" --repo "$REPO" 2>/dev/null)"
+assert_exit "--repo from outside the repository exits 0" "$?" "0"
+assert_eq "--repo roots the corpus at that directory" "$(echo "$REPO_OUT" | jq -r '.root')" "$REPO"
+assert_eq "--repo scans the same files as a run from inside it" \
+  "$(echo "$REPO_OUT" | jq -c '.files')" "$(run_default 2>/dev/null | jq -c '.files')"
+REPO_DIR_OUT="$(cd "$TEST_TMPDIR" && CLAUDE_PROJECT_DIR="$TEST_TMPDIR/noconfig" bash "$LIST_CORPUS" --repo "$REPO" docs 2>/dev/null)"
+assert_contains "a target under --repo resolves against that directory" \
+  "$(echo "$REPO_DIR_OUT" | jq -r '.files[]')" "docs/guide.md"
+assert_not_contains "a target under --repo still scopes the scan" \
+  "$(echo "$REPO_DIR_OUT" | jq -r '.files[]')" "README.md"
+assert_eq "--repo on a subdirectory scopes the scan to it" \
+  "$(cd "$TEST_TMPDIR" && CLAUDE_PROJECT_DIR="$TEST_TMPDIR/noconfig" bash "$LIST_CORPUS" --repo "$REPO/docs" 2>/dev/null | jq -c '.files')" \
+  "$(echo "$REPO_DIR_OUT" | jq -c '.files')"
+printf '%s\n' 'excluded_paths:' '  - legacy/**' >"$CFG_DIR/attribution.yaml"
+assert_not_contains "--repo reads the config cascade of that repository" \
+  "$(cd "$TEST_TMPDIR" && CLAUDE_PROJECT_DIR="$TEST_TMPDIR/noconfig" bash "$LIST_CORPUS" --repo "$REPO" 2>/dev/null | jq -r '.files[]')" \
+  "legacy/old.md"
+rm -f "$CFG_DIR/attribution.yaml"
+printf '%s\n' "docs/guide.md" >"$TEST_TMPDIR/repo-paths.txt"
+assert_eq "--repo resolves a relative --paths-file from the caller's directory" \
+  "$(cd "$TEST_TMPDIR" && bash "$LIST_CORPUS" --repo "$REPO" --paths-file repo-paths.txt 2>/dev/null | jq -r '.files[0]')" \
+  "docs/guide.md"
+bash "$LIST_CORPUS" --repo "$TEST_TMPDIR/no-such-repo" >/dev/null 2>&1
+assert_exit "a nonexistent --repo exits 2" "$?" "2"
+bash "$LIST_CORPUS" --repo >/dev/null 2>&1
+assert_exit "--repo without a value exits 2" "$?" "2"
+
+UNATTENDED_OUT="$(run_default --unattended 2>/dev/null)"
+assert_exit "--unattended exits 0" "$?" "0"
+assert_eq "--unattended produces the same corpus as an interactive run" \
+  "$UNATTENDED_OUT" "$(run_default 2>/dev/null)"
+assert_contains "--help documents --repo" "$(bash "$LIST_CORPUS" --help 2>&1)" "--repo"
+assert_contains "--help documents --unattended" "$(bash "$LIST_CORPUS" --help 2>&1)" "--unattended"
 
 RUN_A="$(run_default 2>/dev/null)"
 RUN_B="$(run_default 2>/dev/null)"
