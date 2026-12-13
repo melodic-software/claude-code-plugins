@@ -78,8 +78,10 @@ ended, a stale reply still acts in two ways. A `resolved: yes` clears the card i
 if that card is still shown (see "Auto-clear"). Its finding, unless already reported or disputed,
 is carried into the next check, whose prompt quotes it and asks for it again only if it still
 holds; that check's row carries `carried: true`. A check that errs, times out or answers
-unparsably passes it on to the one after. A check started before a `/clear` or resume carries
-nothing into the new session, and `/observer off` drops a carried finding. Findings already
+unparsably passes it on to the one after. A carried finding that cannot be redacted is left out
+of the prompt, and that check runs without it and answers in its place. A check started before a
+`/clear` or resume carries nothing into the new session, and `/observer off` drops a carried
+finding. Findings already
 reported (the last `observer_list_max`, default 50, across sessions) and findings the person
 disputed are listed in the prompt and dropped again in code (`deduped`), matched
 case-insensitively without a trailing period.

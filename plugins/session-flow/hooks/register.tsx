@@ -272,6 +272,8 @@ const checkState = async ($: EngineInterface) => {
   return { paused: (await $.store.get('paused')) === true, skip: await count($, 'skip') }
 }
 
+const redacted = async ($: EngineInterface, f: Finding): Promise<Finding> => ({ ...f, finding: await $.session.redact(f.finding), rule: await $.session.redact(f.rule), evidence: await $.session.redact(f.evidence) })
+
 const runCheck = async ($: EngineInterface, trigger: Trigger, turnId: string, stepIndex: number) => {
   const now = await checkState($).catch(() => ({ paused: true, skip: 0, failed: true }))
   const { effects } = await dispatch($, { kind: 'check-requested', trigger, turnId, step: stepIndex, ...now })
@@ -285,10 +287,11 @@ const runCheck = async ($: EngineInterface, trigger: Trigger, turnId: string, st
   let category: string | undefined
   let key: string | undefined
   let rule: string | undefined
+  let carried: Finding | undefined
   try {
     started = await $.clock.now()
     const [seen, disputed, notRelevant] = [await list($, 'seen'), await list($, 'disputed'), await list($, 'notRelevant')]
-    const carried = req.carried && { ...req.carried, finding: await $.session.redact(req.carried.finding), rule: await $.session.redact(req.carried.rule), evidence: await $.session.redact(req.carried.evidence) }
+    carried = req.carried && (await redacted($, req.carried).catch(() => undefined))
     const extra = { autoSend: opts.autoSend, kinds: optionalKinds(opts), guidance: opts.guidance, repoGuidance: st.repoGuidance, guidanceMax: opts.guidanceMax, fieldMax: opts.fieldMax, override: opts.checkPrompt, carried }
     const r = await $.model.fork({ prompt: buildPrompt(seen, disputed, req.open?.finding.finding, notRelevant, (await count($, 'unclear')) > 0, extra) })
     if (r.isAnswered) usage = r.usage
@@ -305,7 +308,7 @@ const runCheck = async ($: EngineInterface, trigger: Trigger, turnId: string, st
     const paused = await $.store.get('paused').then(v => v === true, () => true)
     await dispatch($, { kind: 'check-finished', paused }).catch(() => undefined)
     const latencyMs = (await $.clock.now()) - started
-    await record($, { at: await iso($), trigger, turnId, step: stepIndex, outcome, latencyMs, usage, ...detail, ...(category ? { category, key, rule } : {}), ...(req.carried ? { carried: true } : {}) }).catch(() => undefined)
+    await record($, { at: await iso($), trigger, turnId, step: stepIndex, outcome, latencyMs, usage, ...detail, ...(category ? { category, key, rule } : {}), ...(carried ? { carried: true } : {}) }).catch(() => undefined)
   }
   if (rule !== undefined) await codifyCheck($, rule).catch(() => undefined)
 }
