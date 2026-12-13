@@ -342,7 +342,29 @@ run_stale() {
   shift
   CLAUDE_CONFIG_DIR="$CFG" HOSTNAME="$STALE_HOST" run_claim stale "$EXT/$name" --repo-dir "$REPO" "$@"
 }
-stale_reason() { HOSTNAME="${2:-$STALE_HOST}" bash -c 'source "$1"; worktree_lock_reason worktree-claim.sh "$2"' _ "$SCRIPT_DIR/lib/worktree-facts.sh" "$1"; }
+stale_reason() {
+  HOSTNAME="${2:-$STALE_HOST}" bash -c 'source "$1"; worktree_lock_reason "${3:-worktree-claim.sh}" "$2"' \
+    _ "$SCRIPT_DIR/lib/worktree-facts.sh" "$1" "${3:-}" | sed 's/since [^;]*/since 2020-01-01T00:00:00Z/'
+}
+
+stale_lock wt-st-new "$(HOSTNAME=$STALE_HOST bash -c 'source "$1"; worktree_lock_reason worktree-claim.sh creating' _ "$SCRIPT_DIR/lib/worktree-facts.sh")"
+run_stale wt-st-new
+assert_exit "stale: protect a new named session before it publishes any other activity" 1 "$?"
+assert_contains "stale: identify the idle window" "$OUT" "the lock was set within"
+
+stale_lock wt-resuming "$(stale_reason resuming)"
+CLAUDE_CONFIG_DIR="$CFG" HOSTNAME="$STALE_HOST" run_claim take "$EXT/wt-resuming" --session-id resuming --repo-dir "$REPO"
+assert_exit "take: a returning owner can reuse its claim" 0 "$?"
+run_stale wt-resuming
+assert_exit "take: a returning owner renews an expired claim before its next transcript" 1 "$?"
+
+TZ=UTC0 printf -v earlier '%(%Y-%m-%dT%H:%M:%SZ)T' "$(($(date +%s) - 3600))"
+recent_reason="$(stale_reason returning)"
+stale_lock wt-returning "${recent_reason/2020-01-01T00:00:00Z/$earlier}"
+CLAUDE_CONFIG_DIR="$CFG" HOSTNAME="$STALE_HOST" run_claim take "$EXT/wt-returning" --session-id returning --repo-dir "$REPO"
+assert_exit "take: the owner returns inside the default window" 0 "$?"
+run_stale wt-returning --idle-minutes 30
+assert_exit "take: a shorter cleanup window still sees the return" 1 "$?"
 
 stale_lock wt-st-fresh "$(stale_reason st-fresh)"
 touch "$CFG/projects/-proj/st-fresh.jsonl"
@@ -424,7 +446,8 @@ assert_contains "take: the new lock names this session" "$(stanza_for wt-tk-free
 tk_before="$(stanza_for wt-tk-free)"
 run_take "$EXT/wt-tk-free" --session-id tk-own
 assert_exit "take: this session's own lock is kept (exit 0)" 0 "$?"
-assert_eq "take: its own lock is not rewritten" "$tk_before" "$(stanza_for wt-tk-free)"
+tk_after="$(stanza_for wt-tk-free)"
+assert_eq "take: renewing preserves the owner and creator" "${tk_before% since *}" "${tk_after% since *}"
 
 stale_lock wt-tk-live "$(stale_reason tk-live)"
 touch "$CFG/projects/-proj/tk-live.jsonl"
@@ -434,7 +457,7 @@ assert_contains "take: the refusal names the live claim" "$ERR" "session tk-live
 assert_contains "take: the refusal offers the handover" "$ERR" "handover"
 assert_contains "take: the live claim is kept" "$(stanza_for wt-tk-live)" "session tk-live since"
 
-stale_lock wt-tk-stale "$(HOSTNAME=$STALE_HOST bash -c 'source "$1"; worktree_lock_reason worktree-create.sh "$2"' _ "$SCRIPT_DIR/lib/worktree-facts.sh" tk-gone)"
+stale_lock wt-tk-stale "$(stale_reason tk-gone "$STALE_HOST" worktree-create.sh)"
 run_take "$EXT/wt-tk-stale" --session-id tk-next
 assert_exit "take: a stale foreign session's claim is taken over (exit 0)" 0 "$?"
 assert_contains "take: the takeover prints the stale evidence" "$ERR" "stale: session tk-gone"
@@ -465,7 +488,7 @@ run_batch() {
   return "$rc"
 }
 
-batch_paths=("$EXT/wt-st-fresh" "$EXT/wt-st-old" "$EXT/wt-st-none" "$EXT/wt-st-foreign"
+batch_paths=("$EXT/wt-st-new" "$EXT/wt-st-fresh" "$EXT/wt-st-old" "$EXT/wt-st-none" "$EXT/wt-st-foreign"
   "$EXT/wt-st-nosess" "$EXT/wt-st-bare" "$REPO" "$UNRELATED")
 expected_rows=""
 for p in "${batch_paths[@]}"; do
@@ -677,6 +700,10 @@ if [[ "$(uname -s)" == Linux && -r "/proc/$$/stat" ]] && command -v jq >/dev/nul
   live_tree lv-unlisted '3 hours ago'
   run_live lv-unlisted
   assert_exit "stale: another session's live process does not hold this one (exit 0)" 0 "$?"
+  registry_entry "$LIVE_CFG" other-in-tree "$$" another-session "$OWN_START" "$EXT/wt-lv-unlisted"
+  run_live lv-unlisted
+  assert_exit "stale: another session recorded in this tree protects it" 1 "$?"
+  rm -f "$LIVE_CFG/sessions/other-in-tree.json"
 
   live_tree lv-both '3 hours ago'
   registry_entry "$LIVE_CFG" both-dead "$DEAD_PID" lv-both 12345

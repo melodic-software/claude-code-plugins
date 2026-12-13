@@ -9,7 +9,7 @@ usage() {
 Usage: $PROG [--dry-run] [--root DIR]... [--reap-after-hours N] [--idle-minutes N] [--log FILE | --no-log] [--no-pr-proof] [--no-cache]
        $PROG --report [RUN-FILE] [--log FILE]
 
-Removes a linked worktree under configured worktree roots, and its local branch,
+Removes a linked worktree under configured roots, and its branch if fully merged,
 only when every guard holds: after one \`git fetch --prune\` per repository the
 branch's upstream is [gone], or the branch has no remote of its own and both the
 worktree and its last commit are older than N hours; landed-work.sh reports a
@@ -47,7 +47,9 @@ changes or an operation in progress, and an unknown-work row, are never
 released. A path with a release verdict skips the verdict cache.
 
 Options:
-  --dry-run             Report what would be removed; remove nothing.
+  --dry-run             Preview using advertised origin branches and local
+                        history. Write reports and cache, but do not fetch,
+                        expire logs or prune refs. Refresh stale history first.
   --root DIR            Worktree root to scan (repeatable; default: all roots
                         from worktree-root-resolve.sh --all, else ~/worktrees).
   --reap-after-hours N  Reap age in hours (default: CLAUDE_PLUGIN_OPTION_WORKTREE_REAP_AFTER_HOURS
@@ -287,6 +289,8 @@ with_timeout() {
   return "$rc"
 }
 
+# shellcheck source=lib/worktree-facts.sh
+. "$SCRIPT_DIR/lib/worktree-facts.sh" 2>/dev/null || lib_missing worktree-facts.sh
 # shellcheck source=lib/worktree-holders.sh
 . "$SCRIPT_DIR/lib/worktree-holders.sh" 2>/dev/null || lib_missing worktree-holders.sh
 # shellcheck source=lib/worktree-reap-report.sh
@@ -299,8 +303,7 @@ with_timeout() {
 . "$SCRIPT_DIR/lib/worktree-recovery.sh" 2>/dev/null || lib_missing worktree-recovery.sh
 win_processes=""
 if $on_windows; then
-  win_processes="$(holders_win_listing with_timeout 120)"
-  if [[ -z "$win_processes" ]]; then
+  if ! win_processes="$(holders_win_listing with_timeout 120)" || [[ -z "$win_processes" ]]; then
     printf '%s: refusing to run under Windows bash (%s): the Windows process query read no process, so it cannot see native Windows processes and a worktree in use could be removed\n' \
       "$PROG" "$(uname -s)" >&2
     exit 3
@@ -369,7 +372,7 @@ if ((${#roots[@]} == 0)); then
 fi
 
 mkdir -p "$runs_dir" "$state_dir/reviews"
-find "$runs_dir" "$state_dir/reviews" -maxdepth 1 -type f -name '*.jsonl' -mtime +14 -delete 2>/dev/null || true
+$dry_run || find "$runs_dir" "$state_dir/reviews" -maxdepth 1 -type f -name '*.jsonl' -mtime +14 -delete 2>/dev/null || true
 t_now="$EPOCHREALTIME"
 TZ=UTC0 printf -v run_stamp '%(%Y%m%dT%H%M%S)T' "${t_now%[.,]*}"
 run_file="$runs_dir/$run_stamp.${t_now#*[.,]}Z.jsonl"
@@ -401,12 +404,14 @@ path_under_any_root() {
 }
 
 declare -A held=()
-while IFS= read -r -d '' target; do
+proc_complete=true
+holders_proc_snapshot "$proc_root" "$find_printf" || proc_complete=false
+for target in "${HOLDER_TARGETS[@]}"; do
   while path_under_any_root "$target"; do
     held["$target"]=1
     target="${target%/*}"
   done
-done < <(holders_proc_targets_z "$proc_root" "$find_printf")
+done
 
 declare -A plugin_records=() local_records=()
 installed_plugins="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins/installed_plugins.json"
@@ -543,11 +548,116 @@ lane_release() {
   if [[ -n "${FACT["$1|release"]+x}" ]]; then FACT["$1|release"]="$rel"; else set_fact "$1" worktree-reap release "$rel"; fi
   [[ "$rel" == yes ]] || DETAIL["$1"]="its lane release verdict no longer matches the worktree"
 }
-release_recheck() {
-  [[ -n "${REL_FOR[$1]+x}" ]] || return 0
-  INC_OUT["$1"]="$(bash "$scripts/worktree-include.sh" diff "$1" --main-root "$repo" --worktree-only 2>/dev/null)"
-  lane_release "$1" "${REL_FOR[$1]}"
+carried_recheck() {
+  local wt="$1" out rc=0
+  out="$(bash "$scripts/worktree-include.sh" diff "$wt" --main-root "$repo" --worktree-only 2>/dev/null)" || rc=$?
+  if [[ -n "${REL_FOR[$wt]+x}" ]]; then
+    INC_OUT["$wt"]="$out"
+    lane_release "$wt" "${REL_FOR[$wt]}"
+    ((rc < 2)) || FACT["$wt|release"]=stale
+  elif [[ "$rc" != "${FACT["$wt|carried_rc"]}" || "$out" != "${INC_OUT[$wt]}" ]] || ((rc > 1)); then
+    FACT["$wt|carried_rc"]=changed
+    DETAIL["$wt"]="carried files changed or became unreadable during the run"
+  fi
 }
+
+removal_guard() {
+  local wt="$1" ref="refs/heads/$2" expected="$3" gd lock listing rc=0
+  guard_reason=process-scan
+  if $on_windows; then
+    listing="$(holders_win_listing with_timeout 120)" && [[ -n "$listing" ]] || return 1
+    if holders_win_names "$listing" "$wt"; then
+      guard_reason=process-entered
+      return 1
+    fi
+  fi
+  holders_proc_hold "$wt" "$proc_root" "$find_printf" || rc=$?
+  ((rc != 0)) || guard_reason=process-entered
+  ((rc == 1)) || return 1
+  guard_reason="head-moved"
+  [[ "$(git -C "$wt" symbolic-ref -q HEAD)" == "$ref" &&
+  "$(git -C "$wt" rev-parse -q --verify HEAD)" == "$expected" &&
+  "$(git -C "$repo" rev-parse -q --verify "$ref")" == "$expected" ]] || return 1
+  gd="$(git -C "$wt" rev-parse --absolute-git-dir)" && [[ -d "$gd" ]] || return 1
+  guard_reason="operation-in-progress"
+  worktree_operation_idle "$gd" || return 1
+  guard_reason="lock-changed"
+  [[ ! -e "$gd/index.lock" && ! -L "$gd/index.lock" && ! -L "$gd/locked" ]] || return 1
+  if [[ "${cand_locked[$wt]}" == yes ]]; then
+    [[ -f "$gd/locked" ]] && lock="$(<"$gd/locked")" && [[ "$lock" == "${cand_reason[$wt]}" ]]
+  else
+    [[ ! -e "$gd/locked" ]]
+  fi
+}
+
+remove_if_unchanged() {
+  local head="$1"
+  if ! worktree_claim_guard "$repo"; then
+    emit_record "$path" "$repo" "$branch" "$head" keep claim-busy kept
+    return 1
+  fi
+  held_check "$path"
+  carried_recheck "$path"
+  decide "$path" 1
+  if [[ "$DECISION" != "$verdict" ]]; then
+    emit_record "$path" "$repo" "$branch" "$head" "${DECISION%% *}" "${DECISION#* }" kept
+    return 1
+  fi
+  if [[ "${cand_locked[$path]:-no}" == yes ]] &&
+    ! bash "$scripts/worktree-claim.sh" stale "$path" --repo-dir "$repo" --idle-minutes "$idle_minutes" >/dev/null 2>&1; then
+    DETAIL["$path"]='lock went live before removal'
+    emit_record "$path" "$repo" "$branch" "$head" keep lock-went-live kept
+    return 1
+  fi
+  if ! removal_guard "$path" "$branch" "$head"; then
+    emit_record "$path" "$repo" "$branch" "$head" keep "$guard_reason" kept
+    return 1
+  fi
+  if ! recovery_valid "$repo" "$branch" "$head" "$now"; then
+    emit_record "$path" "$repo" "$branch" "$head" keep recovery-changed kept
+    return 1
+  fi
+  if [[ "${cand_locked[$path]:-no}" == "yes" ]]; then
+    if ! git -C "$repo" worktree unlock "$path"; then
+      emit_record "$path" "$repo" "$branch" "$head" remove unlock-failed kept
+      return 1
+    fi
+  fi
+
+  gone_path="$path"
+  if $on_windows; then
+    gone_path="$path.reap-$$"
+    if ! git -C "$repo" worktree move "$path" "$gone_path" 2>/dev/null; then
+      relock "$path"
+      DETAIL["$path"]='a process holds a path in it (the rename was refused)'
+      emit_record "$path" "$repo" "$branch" "$head" remove rename-refused kept
+      return 1
+    fi
+  fi
+
+  if ! git -C "$repo" worktree remove "$gone_path"; then
+    [[ "$gone_path" != "$path" ]] && git -C "$repo" worktree move "$gone_path" "$path" && gone_path="$path"
+    relock "$path" "$gone_path"
+    printf '  FAILED to remove %s; left at %s\n' "$path" "$gone_path"
+    failed=$((failed + 1))
+    emit_record "$path" "$repo" "$branch" "$head" remove "${verdict#* }" remove-failed
+    return 1
+  fi
+
+  outcome=removed
+  if [[ -e "$gone_path" ]]; then
+    printf '  HUSK REMAINS %s (unregistered; a process may hold it)\n' "$gone_path"
+    failed=$((failed + 1))
+    outcome=husk
+  fi
+  if [[ "$(git -C "$repo" rev-parse -q --verify "refs/heads/$branch")" != "$head" ]]; then
+    printf '  kept branch %s: it moved off the analyzed %s\n' "$branch" "$head"
+  else
+    git -C "$repo" branch -d --end-of-options "$branch" ||
+      printf '  kept branch %s: git refused to delete it\n' "$branch"
+  fi
+  return 0
+} 8>&-
 
 declare -A PHASE_US=([fetch]=0 ["landed-work"]=0 [carried]=0 ["held-files"]=0 [stale]=0 [remove]=0)
 phase_add() {
@@ -561,14 +671,17 @@ for repo in "${repo_list[@]}"; do
   cache_cand=()
   printf '%s repo %s\n' "$(date -Is)" "$repo"
   t0="${EPOCHREALTIME/[.,]/}"
+  origin_rc=0
   if $dry_run; then
     git -C "$repo" worktree prune --dry-run --verbose
+    preview_heads="$(with_timeout "$fetch_timeout" git -C "$repo" ls-remote --heads origin)" || origin_rc=$?
   else
     git -C "$repo" worktree prune --verbose
+    with_timeout "$fetch_timeout" git -C "$repo" fetch --prune --no-tags --quiet origin || origin_rc=$?
   fi
-  if ! with_timeout "$fetch_timeout" git -C "$repo" fetch --prune --no-tags --quiet origin; then
+  if ((origin_rc != 0)); then
     phase_add fetch "$t0"
-    printf '  skip repo: fetch from origin failed or timed out; its worktrees are left alone\n'
+    printf '  skip repo: origin query failed or timed out; its worktrees are left alone\n'
     repo_keep "$repo" fetch-failed
     continue
   fi
@@ -588,12 +701,33 @@ for repo in "${repo_list[@]}"; do
   ((${#RECOVERY_BUILD_OUTPUT[@]})) || mapfile -t RECOVERY_BUILD_OUTPUT < <(bash "$scripts/worktree-held-files.sh" --print-build-output)
 
   declare -A gone=() own=()
-  while IFS= read -r b; do
-    own["${b#origin/}"]=1
-  done < <(git -C "$repo" for-each-ref --format='%(refname:short)' refs/remotes/origin)
-  while IFS=$'\t' read -r b track; do
-    [[ "$track" == '[gone]' ]] && gone["$b"]=1
-  done < <(git -C "$repo" for-each-ref --format='%(refname:short)%09%(upstream:track)' refs/heads)
+  if $dry_run; then
+    while IFS=$'\t' read -r oid b; do
+      [[ "$b" == refs/heads/?* ]] && own["${b#refs/heads/}"]="$oid"
+    done <<<"$preview_heads"
+    base_branch="${base#refs/remotes/origin/}"
+    if [[ "$base_branch" == HEAD ]]; then
+      base_branch="$(git -C "$repo" symbolic-ref -q refs/remotes/origin/HEAD)"
+      base_branch="${base_branch#refs/remotes/origin/}"
+    fi
+    if [[ -z "$base_branch" || -z "${own[$base_branch]:-}" || "${own[$base_branch]}" != "$(git -C "$repo" rev-parse -q --verify "$base")" ]]; then
+      printf '  skip repo: refresh origin history before previewing cleanup\n'
+      unset gone own
+      repo_keep "$repo" fetch-failed
+      continue
+    fi
+  else
+    while IFS= read -r b; do
+      own["${b#origin/}"]=1
+    done < <(git -C "$repo" for-each-ref --format='%(refname:short)' refs/remotes/origin)
+  fi
+  while IFS=$'\t' read -r b upstream track; do
+    if $dry_run && [[ "$upstream" == refs/remotes/origin/?* ]]; then
+      [[ -n "${own[${upstream#refs/remotes/origin/}]+x}" ]] || gone["$b"]=1
+    elif [[ "$track" == '[gone]' ]]; then
+      gone["$b"]=1
+    fi
+  done < <(git -C "$repo" for-each-ref --format='%(refname:short)%09%(upstream)%09%(upstream:track)' refs/heads)
 
   cand=()
   declare -A cand_branch=() cand_locked=() cand_reason=() cand_head=()
@@ -637,6 +771,11 @@ for repo in "${repo_list[@]}"; do
       fi
     fi
     set_fact "$path" worktree-reap age_ok "$age_ok"
+    if ! $proc_complete; then
+      DETAIL["$path"]="incomplete process scan"
+      emit_record "$path" "$repo" "$branch" "$head" keep process-scan kept
+      continue
+    fi
     if [[ -n "${held[$path]+x}" ]] || { $on_windows && holders_win_names "$win_processes" "$path"; }; then
       set_fact "$path" worktree-reap held yes
     else
@@ -825,28 +964,13 @@ for repo in "${repo_list[@]}"; do
       continue
     fi
 
-    proc_rc=0
-    holders_proc_hold "$path" "$proc_root" "$find_printf" || proc_rc=$?
-    if ((proc_rc == 2)); then
-      DETAIL["$path"]='no /proc entries readable'
-      emit_record "$path" "$repo" "$branch" "$head" remove process-scan kept
-      continue
-    fi
-    if ((proc_rc != 1)); then
-      DETAIL["$path"]='a process entered it during the run'
-      emit_record "$path" "$repo" "$branch" "$head" remove process-entered kept
-      continue
-    fi
-
-    if [[ "$(git -C "$path" rev-parse -q --verify HEAD)" != "$head" ||
-    "$(git -C "$repo" rev-parse -q --verify "refs/heads/$branch")" != "$head" ]]; then
-      DETAIL["$path"]="HEAD moved after the analysis of $head"
-      emit_record "$path" "$repo" "$branch" "$head" remove head-moved kept
+    if ! removal_guard "$path" "$branch" "$head"; then
+      emit_record "$path" "$repo" "$branch" "$head" keep "$guard_reason" kept
       continue
     fi
 
     held_check "$path"
-    release_recheck "$path"
+    carried_recheck "$path"
     decide "$path" 1
     verdict="$DECISION"
     if [[ "$verdict" != "remove "* ]]; then
@@ -858,60 +982,10 @@ for repo in "${repo_list[@]}"; do
       emit_record "$path" "$repo" "$branch" "$head" keep "$RECOVERY_REASON" kept
       continue
     fi
-    held_check "$path"
-    release_recheck "$path"
-    decide "$path" 1
-    if [[ "$DECISION" != "$verdict" ]]; then
-      emit_record "$path" "$repo" "$branch" "$head" "${DECISION%% *}" "${DECISION#* }" kept
-      continue
-    fi
     set_fact "$path" worktree-reap recovery_ref "refs/reaped/$(recovery_stamp "$now")/$branch"
     set_fact "$path" worktree-reap recovery_archive "$RECOVERY_ARCHIVE"
 
-    if [[ "${cand_locked[$path]:-no}" == "yes" ]]; then
-      if ! bash "$scripts/worktree-claim.sh" stale "$path" --repo-dir "$repo" --idle-minutes "$idle_minutes" >/dev/null 2>&1; then
-        DETAIL["$path"]='lock went live before removal'
-        emit_record "$path" "$repo" "$branch" "$head" remove lock-went-live kept
-        continue
-      fi
-      if ! git -C "$repo" worktree unlock "$path"; then
-        emit_record "$path" "$repo" "$branch" "$head" remove unlock-failed kept
-        continue
-      fi
-    fi
-
-    gone_path="$path"
-    if $on_windows; then
-      gone_path="$path.reap-$$"
-      if ! git -C "$repo" worktree move "$path" "$gone_path" 2>/dev/null; then
-        relock "$path"
-        DETAIL["$path"]='a process holds a path in it (the rename was refused)'
-        emit_record "$path" "$repo" "$branch" "$head" remove rename-refused kept
-        continue
-      fi
-    fi
-
-    if ! git -C "$repo" worktree remove "$gone_path"; then
-      [[ "$gone_path" != "$path" ]] && git -C "$repo" worktree move "$gone_path" "$path" && gone_path="$path"
-      relock "$path" "$gone_path"
-      printf '  FAILED to remove %s; left at %s\n' "$path" "$gone_path"
-      failed=$((failed + 1))
-      emit_record "$path" "$repo" "$branch" "$head" remove "${verdict#* }" remove-failed
-      continue
-    fi
-
-    outcome=removed
-    if [[ -e "$gone_path" ]]; then
-      printf '  HUSK REMAINS %s (unregistered; a process may hold it)\n' "$gone_path"
-      failed=$((failed + 1))
-      outcome=husk
-    fi
-    if [[ "$(git -C "$repo" rev-parse -q --verify "refs/heads/$branch")" != "$head" ]]; then
-      printf '  kept branch %s: it moved off the analyzed %s\n' "$branch" "$head"
-    else
-      git -C "$repo" branch -D --end-of-options "$branch" ||
-        printf '  kept branch %s: git refused to delete it\n' "$branch"
-    fi
+    remove_if_unchanged "$head" || continue
     [[ -z "${REL_FOR[$path]+x}" ]] || rm -f -- "$(lane_verdict_file "$state_dir" "$path")"
     printf '  removed %s (branch %s, %s KiB)\n' "$path" "$branch" "$kib"
     if ((records)); then

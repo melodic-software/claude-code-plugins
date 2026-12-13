@@ -144,6 +144,14 @@ on_disk() { if [[ -e "$1" ]]; then printf 'present'; else printf 'absent'; fi; }
 
 WT="$(mkwt clean)"
 seed "$WT"
+(
+  # shellcheck source=../scripts/lib/worktree-facts.sh
+  source "$SCRIPT_DIR/../scripts/lib/worktree-facts.sh"
+  worktree_claim_guard "$REPO" || exit 1
+  run_hook "$(payload "$WT")" 8>&-
+  [[ "$RC" == 1 && -d "$WT" && "$(records_for "$WT")" == 2 && ! -s "$LOG" ]]
+)
+assert_exit "a busy claim leaves the worktree and plugin records alone" 0 "$?"
 run_hook "$(payload "$WT")"
 assert_exit "a clean worktree is removed" 0 "$RC"
 assert_silent "the hook prints nothing on stdout" "$OUT"

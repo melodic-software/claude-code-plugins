@@ -6,7 +6,7 @@ unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 source "$(dirname "${BASH_SOURCE[0]}")/worktree-reap-test-fixtures.sh"
 make_lock_reason() {
   HOSTNAME="$HOST_NAME" bash -c 'source "$1"; worktree_lock_reason worktree-create.sh "$2"' \
-    _ "$SCRIPT_DIR/lib/worktree-facts.sh" "$1"
+    _ "$SCRIPT_DIR/lib/worktree-facts.sh" "$1" | sed 's/since [^;]*/since 2020-01-01T00:00:00Z/'
 }
 
 IFS=$'\t' read -r REPO ORIGIN <<<"$(mkrepo_with_origin)"
@@ -132,6 +132,8 @@ OUT="$(
     bash "$REAP" --dry-run --no-log --no-pr-proof 2>&1
 )"
 assert_exit "dry-run exits 0" 0 "$?"
+assert_eq "dry-run preserves a deleted upstream's tracking ref" "1" \
+  "$(git -C "$REPO" for-each-ref --format=1 refs/remotes/origin/feat/dirty-untracked)"
 RUN_DRY="$(latest_run)"
 assert_contains "dry-run discovers root1 and includeIf root2" "$OUT" "$(physical_dir "$ROOT2")"
 assert_contains "dry-run proposes --no-track FF worktree 1" "$OUT" "would remove $WT1_PHYS"
@@ -453,6 +455,9 @@ mkdir -p "$REVIEWS"
 touch -d '15 days ago' "$RUNS/20200101T000000.000000Z.jsonl" "$REVIEWS/20200101T000000.000000Z.1.jsonl"
 touch -d '13 days ago' "$RUNS/20200102T000000.000000Z.jsonl"
 run_reap --root "$ROOT_MISS" --dry-run >/dev/null
+assert_eq "a preview retains both old logs" "yes" \
+  "$([[ -e "$RUNS/20200101T000000.000000Z.jsonl" && -e "$REVIEWS/20200101T000000.000000Z.1.jsonl" ]] && echo yes || echo no)"
+run_reap --root "$ROOT_MISS" >/dev/null
 assert_eq "record: a 15-day-old run file is deleted" "no" "$([[ -e "$RUNS/20200101T000000.000000Z.jsonl" ]] && echo yes || echo no)"
 assert_eq "record: a 15-day-old review file is deleted" "no" "$([[ -e "$REVIEWS/20200101T000000.000000Z.1.jsonl" ]] && echo yes || echo no)"
 assert_eq "record: a 13-day-old run file is kept" "yes" "$([[ -e "$RUNS/20200102T000000.000000Z.jsonl" ]] && echo yes || echo no)"
@@ -512,7 +517,9 @@ win_shim() {
   local dir="$TEST_TMPDIR/win-shim-$1"
   mkdir -p "$dir"
   printf '#!/usr/bin/env bash\necho %s\n' "$1" >"$dir/uname"
-  printf '#!/usr/bin/env bash\nprintf %%s %q\n' "$2" >"$dir/powershell.exe"
+  # shellcheck disable=SC2016 # Only mock the Windows process listing.
+  printf '%s\n' '#!/usr/bin/env bash' '[[ "$*" == *Win32_Process* ]] || exit 0' >"$dir/powershell.exe"
+  printf 'printf %%s %q\n' "$2" >>"$dir/powershell.exe"
   # shellcheck disable=SC2016 # the shim's own expansion
   $is_windows || printf '#!/usr/bin/env bash\nprintf "%%s\\n" "${@: -1}"\n' >"$dir/cygpath"
   chmod +x "$dir"/*
@@ -545,6 +552,33 @@ RUN_WIN_DRY="$(
 assert_eq "Windows bash: with readable processes that name no worktree, a dry run proposes the landed worktree" \
   "remove landed would-remove" "$(row "$RUN_WIN_DRY" /root-win/wt)"
 assert_dir_exists "Windows bash: the dry run renames nothing" "$ROOT_WIN/wt"
+
+landed_root root-native-late >/dev/null
+late_shim="$(win_shim MINGW64_NT-10.0-26100 "$WIN_CAPTURE")"
+native="$(physical_dir "$TEST_TMPDIR/root-native-late/wt")"
+if $is_windows; then native="$(cygpath -m -l -- "$native")"; fi
+cat >"$late_shim/git" <<'EOF'
+#!/usr/bin/env bash
+if [[ "$3" == ls-files && "$4" == -o && -n "$("$LATE_GIT" -C "$LATE_WT" for-each-ref --count=1 --format=x refs/reaped/)" ]]; then
+  touch "$LATE_OPEN"
+fi
+exec "$LATE_GIT" "$@"
+EOF
+chmod +x "$late_shim/git"
+cat >>"$late_shim/powershell.exe" <<'EOF'
+if [[ -f "$LATE_OPEN" ]]; then
+  printf '\neditor.exe "%s/file"\n' "$LATE_NATIVE"
+fi
+EOF
+reap_env env PATH="$late_shim:$PATH" WORKTREE_REAP_PROC_ROOT="$PROC_OK" LATE_WT="$TEST_TMPDIR/root-native-late/wt" LATE_NATIVE="$native" \
+  LATE_GIT="$(command -v git)" LATE_OPEN="$late_shim/open" \
+  bash "$REAP" --root "$TEST_TMPDIR/root-native-late" --no-log --no-pr-proof >/dev/null 2>&1
+rm -- "$late_shim/git"
+assert_file_exists "Windows bash: the editor opened during the final scan" "$late_shim/open"
+assert_eq "Windows bash: a native process entering during the last file scan prevents removal" \
+  "keep process-entered kept" "$(row "$(latest_run)" /root-native-late/wt)"
+assert_dir_exists "Windows bash: the new process retains its worktree" "$TEST_TMPDIR/root-native-late/wt"
+shim="$(win_shim MINGW64_NT-10.0-26100 "$WIN_CAPTURE")"
 
 REPO_WIN_LOCK="$(landed_root root-win-lock)"
 WIN_LOCK_REASON="$(make_lock_reason "win-stale")"
