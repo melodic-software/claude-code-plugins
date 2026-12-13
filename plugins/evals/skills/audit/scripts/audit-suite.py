@@ -24,6 +24,7 @@ Exit codes:
     0  target read and audited
     2  usage error, or target missing or unreadable
 """
+
 from __future__ import annotations
 
 import argparse
