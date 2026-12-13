@@ -3173,9 +3173,12 @@ cost_azure() {
           --resource https://api.loganalytics.io --body "$(jq -cn --arg q "$LA_PEAK_QUERY" '{query: $q}')" ||
         ! jq -n --slurpfile w "$ws_file" --slurpfile r "$WORK/az-la.json" --arg id "$id" \
           '{ws: ($w[0][] | select(.customerId == $id)),
-            rows: ($r[0].tables[0] | [.columns[].name] as $n | .rows | map([$n, .] | transpose | map({(.[0]): .[1]}) | add))}' \
+            rows: ($r[0] | if .error != null then error("partial") else .tables[0] end
+              | [.columns[].name] as $n | .rows | map([$n, .] | transpose | map({(.[0]): .[1]}) | add))}' \
           >"$WORK/az-la-one.json" 2>/dev/null ||
         ! cost_jq "$WORK/az-la-one.json" "$LA_JQ" ""; then
+        [[ -n "$LAST_ERR" ]] ||
+          LAST_ERR="$(jq -r '(.error.code? // empty) | "the Log Analytics query returned \(.)"' "$WORK/az-la.json" 2>/dev/null)"
         [[ -n "$LAST_ERR" ]] || LAST_ERR="could not parse the Log Analytics response"
         cost_row UNREADABLE Azure "Log Analytics $(jq -r --arg id "$id" '.[] | select(.customerId == $id) | .name' "$ws_file")" "$LAST_ERR"
       fi

@@ -2467,8 +2467,13 @@ assert_contains "fail closed: a cost row naming no service or meter category is 
 
 jq '.activity += [{"operationName": {"value": ""}, "caller": "x@example.invalid", "eventTimestamp": "2000-01-01T00:00:00Z"}]
   | .defenderCost.properties.rows += [[9, [3, 5, 7], 4, "USD"]]
-  | .workspaces += [{"name": "log-path", "customerId": "../../other", "workspaceCapping": {"dailyQuotaGb": 1.0}}]
-  | .laUsage["11111111-1111-1111-1111-111111111111"] = {"tables": []}' "$TMP/azure-clear.json" >"$TMP/azure-wrong-types.json"
+  | .workspaces += [{"name": "log-path", "customerId": "../../other", "workspaceCapping": {"dailyQuotaGb": 1.0}},
+                    {"name": "log-partial", "customerId": "44444444-4444-4444-4444-444444444444", "workspaceCapping": {"dailyQuotaGb": 1.0}}]
+  | .laUsage["11111111-1111-1111-1111-111111111111"] = {"tables": []}
+  | .laUsage["44444444-4444-4444-4444-444444444444"] = {"tables": [{"name": "PrimaryResult",
+      "columns": [{"name": "Day", "type": "datetime"}, {"name": "GB", "type": "real"}], "rows": [["2026-07-10T00:00:00Z", 0.2]]}],
+      "error": {"code": "PartialError", "message": "There were some errors when processing your query."}}' \
+  "$TMP/azure-clear.json" >"$TMP/azure-wrong-types.json"
 COST_WRONG_TYPES="$(section "$(cost_brief --billing-usage-json "$TMP/billing-usage-clear.json" \
   --billing-budgets-json "$TMP/billing-budgets-clear.json" --azure-json "$TMP/azure-wrong-types.json")" "== Cost")"
 assert_contains "fail closed: a cost row whose names are not strings is UNREADABLE" "$COST_WRONG_TYPES" \
@@ -2480,6 +2485,8 @@ assert_contains "fail closed: a Log Analytics response with no result table is U
   "UNREADABLE Azure Log Analytics log-example: could not parse the Log Analytics response"
 assert_contains "fail closed: a workspace id that is not a GUID is never put in the query URL" "$COST_WRONG_TYPES" \
   "UNREADABLE Azure Log Analytics log-path: workspace customerId is not a GUID"
+assert_contains "fail closed: a partial Log Analytics result is UNREADABLE, never a peak" "$COST_WRONG_TYPES" \
+  "UNREADABLE Azure Log Analytics log-partial: the Log Analytics query returned PartialError"
 
 NO_AZ_PATH="$TMP/no-az-bin"
 mkdir -p "$NO_AZ_PATH"

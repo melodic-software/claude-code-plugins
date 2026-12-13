@@ -110,9 +110,11 @@ Each pointer below is followed by its recheck trigger.
   section changes what a query charges.
 - The Logs query endpoint, its token audience and its `tables` response:
   <https://learn.microsoft.com/en-us/azure/azure-monitor/logs/api/overview#query-endpoint> and
-  <https://learn.microsoft.com/en-us/azure/azure-monitor/logs/api/access-api#public-api-endpoint>.
-  Recheck: the endpoint, its `v1` path or the `columns`/`rows` table shape changes, or
-  `az monitor log-analytics query` moves into the core CLI.
+  <https://learn.microsoft.com/en-us/azure/azure-monitor/logs/api/access-api#public-api-endpoint>;
+  a `200` with an `error` beside `tables` is a partial result, read as `UNREADABLE`:
+  <https://learn.microsoft.com/en-us/azure/azure-monitor/logs/api/response-format#azure-monitor-log-analytics-api-errors>.
+  Recheck: the endpoint, its `v1` path, the `columns`/`rows` table shape or the partial-error
+  shape changes, or `az monitor log-analytics query` moves into the core CLI.
 - The query's rate limits and how often to query:
   <https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/manage-automation#data-latency-and-rate-limits>.
   Recheck: that section changes its limits or its query frequency.
