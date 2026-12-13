@@ -24,13 +24,49 @@ BeforeAll {
 }
 
 Describe 'ConvertFrom-WingetPinListOutput' -Tag 'lib' {
-    It 'reads every pinned id from the pin table' {
-        $ids = @(ConvertFrom-WingetPinListOutput -Lines ($script:PinTable -split '[\r\n]+'))
-        $ids | Should -Be @('Docker.DockerDesktop', 'Microsoft.PowerShell')
+    It 'reads every pin id, its type and a Gating pin''s range from the pin table' {
+        $parsed = ConvertFrom-WingetPinListOutput -Lines ($script:PinTable -split '[\r\n]+')
+        $parsed.error | Should -BeNullOrEmpty
+        @($parsed.pins).id | Should -Be @('Docker.DockerDesktop', 'Microsoft.PowerShell')
+        @($parsed.pins).type | Should -Be @('Pinning', 'Gating')
+        $parsed.pins[0].gate | Should -BeNullOrEmpty
+        $parsed.pins[1].gate | Should -Be '7.7.*'
     }
 
-    It 'returns nothing for the no-pins message' {
-        @(ConvertFrom-WingetPinListOutput -Lines @('There are no pins configured.')).Count | Should -Be 0
+    It 'returns no pins and no error for the no-pins message' {
+        $parsed = ConvertFrom-WingetPinListOutput -Lines @('There are no pins configured.')
+        @($parsed.pins).Count | Should -Be 0
+        $parsed.error | Should -BeNullOrEmpty
+    }
+
+    It 'reports an error when pin rows print under a header it does not recognize' {
+        $parsed = ConvertFrom-WingetPinListOutput -Lines @(
+            'Nom             ID                     Version  Source  Type'
+            'Docker Desktop  Docker.DockerDesktop   4.50.0   winget  Pinning'
+        )
+        @($parsed.pins).Count | Should -Be 0
+        $parsed.error | Should -Match 'header not recognized'
+    }
+
+    It 'reports an id winget truncated instead of reading it' {
+        $parsed = ConvertFrom-WingetPinListOutput -Lines @(
+            'Name           Id             Version  Source  Pin type'
+            '---------------------------------------------------------'
+            "Visual Studio  Microsoft.Vis$([char]0x2026) 17.0     winget  Pinning"
+        )
+        @($parsed.pins).Count | Should -Be 0
+        $parsed.error | Should -Match 'truncated'
+    }
+}
+
+Describe 'Test-InGatedRange' -Tag 'lib' {
+    It '<version> in gate <gate>: <expected>' -ForEach @(
+        @{ version = '7.7.2'; gate = '7.7.*'; expected = $true }
+        @{ version = '7.8.0'; gate = '7.7.*'; expected = $false }
+        @{ version = '7.7.1'; gate = '7.7.1.0'; expected = $true }
+        @{ version = '7.7.2'; gate = '7.7.1'; expected = $false }
+    ) {
+        Test-InGatedRange -Version $version -Gate $gate | Should -Be $expected
     }
 }
 
@@ -44,6 +80,7 @@ Describe 'Test-AtOrPastLock' -Tag 'lib' {
         @{ installed = '1.0.0-beta'; lock = '1.0.0-beta'; expected = $true }
         @{ installed = 'Unknown'; lock = '1.0'; expected = $false }
         @{ installed = ''; lock = '1.0'; expected = $false }
+        @{ installed = '1.0.0.99999999999'; lock = '1.0'; expected = $false }
     ) {
         Test-AtOrPastLock -Installed $installed -Lock $lock | Should -Be $expected
     }
@@ -55,8 +92,10 @@ Describe 'Get-WingetLockedPackage' -Tag 'lib' {
 
         $state = Get-WingetLockedPackage -LockFile @()
         $state.errors.Count | Should -Be 0
-        $state.locked['docker.dockerdesktop'].basis | Should -Be 'winget pin'
+        $state.locked['docker.dockerdesktop'].basis | Should -Be 'winget pin (Pinning)'
         $state.locked['docker.dockerdesktop'].lock | Should -BeNullOrEmpty
+        $state.locked['microsoft.powershell'].gate | Should -Be '7.7.*'
+        $state.locked['microsoft.powershell'].basis | Should -Be 'winget pin (Gating 7.7.*)'
         Should -Invoke Invoke-NativeCommand -Times 1 -ParameterFilter {
             $Name -eq 'winget' -and $ArgumentList[0] -eq 'pin' -and $ArgumentList[1] -eq 'list'
         }
@@ -104,14 +143,25 @@ Describe 'Get-WingetLockedPackage' -Tag 'lib' {
 Describe 'Get-WingetLockBasis' -Tag 'lib' {
     BeforeAll {
         $script:Locked = @{
-            'docker.dockerdesktop' = @{ basis = 'winget pin'; lock = $null }
-            'github.cli'           = @{ basis = 'lock 2.106.1 in user-packages.json'; lock = '2.106.1' }
+            'docker.dockerdesktop' = @{ basis = 'winget pin (Pinning)'; lock = $null; gate = $null }
+            'microsoft.powershell' = @{ basis = 'winget pin (Gating 7.7.*)'; lock = $null; gate = '7.7.*' }
+            'github.cli'           = @{ basis = 'lock 2.106.1 in user-packages.json'; lock = '2.106.1'; gate = $null }
         }
     }
 
     It 'holds a pinned package at any installed version' {
         Get-WingetLockBasis -Upgrade ([pscustomobject]@{ id = 'Docker.DockerDesktop'; current_version = '1.0' }) -Locked $script:Locked |
-            Should -Be 'winget pin'
+            Should -Be 'winget pin (Pinning)'
+    }
+
+    It 'does not hold an upgrade a Gating pin allows' {
+        Get-WingetLockBasis -Upgrade ([pscustomobject]@{ id = 'Microsoft.PowerShell'; current_version = '7.7.1'; available_version = '7.7.2' }) -Locked $script:Locked |
+            Should -BeNullOrEmpty
+    }
+
+    It 'holds an upgrade outside a Gating pin''s range' {
+        Get-WingetLockBasis -Upgrade ([pscustomobject]@{ id = 'Microsoft.PowerShell'; current_version = '7.7.1'; available_version = '7.8.0' }) -Locked $script:Locked |
+            Should -Be 'winget pin (Gating 7.7.*)'
     }
 
     It 'holds a locked package at its lock' {

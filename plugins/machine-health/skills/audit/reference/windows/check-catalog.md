@@ -252,18 +252,19 @@ All checks emit the schema in `reference/shared/output-schema.md`, and dot-sourc
 
   `scripts/windows/lib/Get-WingetPackageUpdate.ps1` reads pending upgrades from the module when it is installed and otherwise parses the CLI's text output. Either path yields `name`, `id`, `current_version`, `available_version` and `source`.
 
-- **Held packages:** an upgrade is held, not behind, when a
-  [winget pin](https://learn.microsoft.com/en-us/windows/package-manager/winget/pinning) of any type
-  names its `Id`, or when a package-lock outcome file locks it and its installed version is at or
-  past the lock. A lock file is JSON `{ "packages": [ { "id", "lock", ... } ] }`; the check reads
+- **Held packages:** an upgrade is held, not behind, when a Pinning, Blocking or PinnedByManifest
+  [winget pin](https://learn.microsoft.com/en-us/windows/package-manager/winget/pinning) names its
+  `Id`, when a Gating pin names it and the available version is outside the gated range, or when a
+  package-lock outcome file locks it and its installed version is at or past the lock. A lock file is JSON `{ "packages": [ { "id", "lock", ... } ] }`; the check reads
   `%LOCALAPPDATA%\package-sync\user-packages.json` and
   `%ProgramData%\provisioning\task-output\machine-packages.json` when they exist (`-LockFile`
   replaces the list). A package below its own lock still counts as behind. Held upgrades go to
   `detail.held_upgrades` with `held_by` and are counted in `held_count`; `upgrades` and
   `upgrades_count` hold only the rest, so held packages never raise the >10 `WARN` or the count
   trend. KEV correlation still covers every upgrade, held or not. When the pin list or a lock file
-  cannot be read, every upgrade it would have held counts as behind and `notes` says why
-  (`scripts/windows/lib/Get-WingetLockedPackage.ps1`).
+  cannot be read (including a pin table whose header or ids winget localized or truncated), every
+  upgrade it would have held counts as behind, `notes` says why, and `upgrades_count` is `null`, so
+  that run never moves the count trend (`scripts/windows/lib/Get-WingetLockedPackage.ps1`).
 
 - **Severity rubric:**
   - `WARN`: any upgradable app whose winget `Id`, or a shorter `.`-prefix of it, equals a KEV

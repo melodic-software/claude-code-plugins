@@ -6,25 +6,29 @@ Returns the winget packages held on purpose: by a winget pin, or by a version
 lock in a package-lock outcome file.
 
 .DESCRIPTION
-Get-WingetLockedPackage returns `@{ locked = @{ <id> = @{ basis; lock } }; errors = [string[]] }`:
+Get-WingetLockedPackage returns `@{ locked = @{ <id> = @{ basis; lock; gate } }; errors = [string[]] }`:
 
-- Every id `winget pin list` prints, with `lock` $null: a pin holds the package
-  whatever its installed version.
+- Every id `winget pin list` prints. A Pinning, Blocking or PinnedByManifest pin
+  holds the package at any version; a Gating pin carries its gated version in
+  `gate` and holds only an upgrade outside that range.
 - Every row with a non-empty `lock` in each -LockFile that exists, with `lock`
   the locked version. A lock file is JSON `{ packages: [ { id, lock, ... } ] }`
   (the outcome files the dotfiles and provisioning package syncs write). A
   missing file is skipped; an unreadable one is named in `errors`.
 
-Get-WingetLockBasis says whether one upgrade record is held: a pinned package
-always is, a locked one only while its installed version is at or past the lock,
-so a package a failed sync left below its own lock still counts as behind.
+Get-WingetLockBasis says whether one upgrade record is held. A locked package is
+held only while its installed version is at or past the lock, so a package a
+failed sync left below its own lock still counts as behind. Neither function
+throws on an odd version string: one it cannot parse compares as text.
 #>
 
 . (Join-Path $PSScriptRoot 'Invoke-NativeCommand.ps1')
 
+$script:WingetPinTypes = @('Blocking', 'Pinning', 'Gating', 'PinnedByManifest', 'Unknown')
+
 function ConvertFrom-WingetPinListOutput {
     [CmdletBinding()]
-    [OutputType([string[]])]
+    [OutputType([hashtable])]
     param(
         [Parameter(Mandatory = $true)]
         [AllowEmptyString()]
@@ -32,6 +36,8 @@ function ConvertFrom-WingetPinListOutput {
         [string[]] $Lines
     )
 
+    $pins = [System.Collections.Generic.List[hashtable]]::new()
+    $typePattern = '^(' + ($script:WingetPinTypes -join '|') + ')$'
     $headerIdx = -1
     for ($i = 0; $i -lt $Lines.Count; $i++) {
         if ($Lines[$i] -match '^\s*Name\s+Id\s+Version\s+Source') {
@@ -39,30 +45,55 @@ function ConvertFrom-WingetPinListOutput {
             break
         }
     }
-    if ($headerIdx -lt 0) { return @() }
+    if ($headerIdx -lt 0) {
+        $typed = @($Lines | Where-Object { @(-split $_) | Where-Object { $_ -cmatch $typePattern } })
+        $err = $typed.Count -gt 0 ? 'pin table header not recognized, so no pin was read' : $null
+        return @{ pins = $pins.ToArray(); error = $err }
+    }
 
     $header = $Lines[$headerIdx]
     $idxId = $header.IndexOf('Id')
     $idxVer = $header.IndexOf('Version')
+    $truncated = [System.Collections.Generic.List[string]]::new()
 
-    $ids = [System.Collections.Generic.List[string]]::new()
     for ($i = $headerIdx + 1; $i -lt $Lines.Count; $i++) {
         $line = $Lines[$i]
-        if ($line -match '^[-\s]*$') { continue }
-        if ($line.Length -le $idxId) { continue }
+        if ($line -match '^[-\s]*$' -or $line.Length -le $idxId) { continue }
         $end = [math]::Min($idxVer, $line.Length)
         $ident = $line.Substring($idxId, $end - $idxId).Trim()
-        if ($ident) { $ids.Add($ident) }
+        if (-not $ident) { continue }
+        if ($ident.EndsWith([char]0x2026)) { $truncated.Add($ident); continue }
+
+        $tokens = $line.Length -gt $idxVer ? @(-split $line.Substring($idxVer)) : @()
+        $type = 'Unknown'
+        $gate = $null
+        for ($t = 0; $t -lt $tokens.Count; $t++) {
+            if ($tokens[$t] -cmatch $typePattern) {
+                $type = $tokens[$t]
+                if ($t + 1 -lt $tokens.Count) { $gate = $tokens[$t + 1] }
+                break
+            }
+        }
+        $pins.Add(@{ id = $ident; type = $type; gate = $type -eq 'Gating' ? $gate : $null })
     }
-    return $ids.ToArray()
+
+    $err = $truncated.Count -gt 0 ? "pin ids truncated by winget, not read: $($truncated -join ', ')" : $null
+    return @{ pins = $pins.ToArray(); error = $err }
 }
 
 function ConvertTo-LockVersion {
     param([string] $Text)
     $parts = "$Text".Trim().Split('.')
-    if ($parts.Count -gt 4 -or @($parts | Where-Object { $_ -notmatch '^\d+$' }).Count -gt 0) { return $null }
-    while ($parts.Count -lt 4) { $parts += '0' }
-    return [version]($parts -join '.')
+    if ($parts.Count -gt 4) { return $null }
+    $numbers = [int[]]::new(4)
+    for ($i = 0; $i -lt $parts.Count; $i++) {
+        $n = 0
+        if (-not [int]::TryParse($parts[$i], [System.Globalization.NumberStyles]::None, [cultureinfo]::InvariantCulture, [ref]$n)) {
+            return $null
+        }
+        $numbers[$i] = $n
+    }
+    return [version]::new($numbers[0], $numbers[1], $numbers[2], $numbers[3])
 }
 
 function Test-AtOrPastLock {
@@ -80,6 +111,26 @@ function Test-AtOrPastLock {
     return $Installed.Trim() -eq $Lock.Trim()
 }
 
+function Test-InGatedRange {
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param(
+        [AllowEmptyString()] [string] $Version,
+        [Parameter(Mandatory = $true)] [string] $Gate
+    )
+
+    if ([string]::IsNullOrWhiteSpace($Version)) { return $false }
+    $v = $Version.Trim()
+    if ($Gate.EndsWith('*')) {
+        $prefix = $Gate.Substring(0, $Gate.Length - 1)
+        return $v.StartsWith($prefix, [System.StringComparison]::OrdinalIgnoreCase)
+    }
+    $a = ConvertTo-LockVersion $v
+    $b = ConvertTo-LockVersion $Gate
+    if ($a -and $b) { return $a -eq $b }
+    return $v -eq $Gate.Trim()
+}
+
 function Get-WingetLockedPackage {
     [CmdletBinding()]
     [OutputType([hashtable])]
@@ -95,9 +146,15 @@ function Get-WingetLockedPackage {
     )
     switch ($cli.status) {
         'Ok' {
-            foreach ($pinId in (ConvertFrom-WingetPinListOutput -Lines ($cli.output -split '[\r\n]+'))) {
-                $locked[$pinId.ToLowerInvariant()] = @{ basis = 'winget pin'; lock = $null }
+            $parsed = ConvertFrom-WingetPinListOutput -Lines ($cli.output -split '[\r\n]+')
+            foreach ($pin in $parsed['pins']) {
+                $locked[$pin.id.ToLowerInvariant()] = @{
+                    basis = "winget pin ($($pin.type)$($pin.gate ? " $($pin.gate)" : ''))"
+                    lock  = $null
+                    gate  = $pin.type -eq 'Gating' ? $pin.gate : $null
+                }
             }
+            if ($parsed['error']) { $errors.Add("winget pin list: $($parsed['error'])") }
         }
         'Absent' { }
         default {
@@ -118,7 +175,7 @@ function Get-WingetLockedPackage {
                 if (-not $props['id'] -or -not $props['lock'] -or [string]::IsNullOrWhiteSpace("$($row.lock)")) { continue }
                 $key = "$($row.id)".ToLowerInvariant()
                 if (-not $locked.ContainsKey($key)) {
-                    $locked[$key] = @{ basis = "lock $($row.lock) in $leaf"; lock = "$($row.lock)" }
+                    $locked[$key] = @{ basis = "lock $($row.lock) in $leaf"; lock = "$($row.lock)"; gate = $null }
                 }
             }
         } catch {
@@ -139,7 +196,11 @@ function Get-WingetLockBasis {
 
     $entry = $Locked["$($Upgrade.id)".ToLowerInvariant()]
     if (-not $entry) { return $null }
-    if ($null -eq $entry.lock) { return $entry.basis }
-    if (Test-AtOrPastLock -Installed "$($Upgrade.current_version)" -Lock $entry.lock) { return $entry.basis }
+    if ($entry['gate']) {
+        if (Test-InGatedRange -Version "$($Upgrade.available_version)" -Gate $entry['gate']) { return $null }
+        return $entry['basis']
+    }
+    if ($null -eq $entry['lock']) { return $entry['basis'] }
+    if (Test-AtOrPastLock -Installed "$($Upgrade.current_version)" -Lock $entry['lock']) { return $entry['basis'] }
     return $null
 }

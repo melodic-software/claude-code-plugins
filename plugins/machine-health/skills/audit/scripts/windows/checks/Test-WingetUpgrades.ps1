@@ -68,28 +68,33 @@ $CheckBody = {
 
         $behind = [System.Collections.Generic.List[object]]::new()
         $held = [System.Collections.Generic.List[pscustomobject]]::new()
-        $lockErrors = @()
+        $lockErrors = [System.Collections.Generic.List[string]]::new()
+        $locked = @{}
         try {
             $lockState = Get-WingetLockedPackage -LockFile $LockFile
-            $lockErrors = @($lockState['errors'])
-            foreach ($u in $upgrades) {
-                $basis = Get-WingetLockBasis -Upgrade $u -Locked $lockState['locked']
-                if (-not $basis) { $behind.Add($u); continue }
-                $held.Add([pscustomobject]@{
-                        name              = $u.name
-                        id                = $u.id
-                        current_version   = $u.current_version
-                        available_version = $u.available_version
-                        source            = $u.source
-                        held_by           = $basis
-                    })
-            }
+            $locked = $lockState['locked']
+            foreach ($e in @($lockState['errors'])) { $lockErrors.Add($e) }
         } catch {
-            $lockErrors = @("pin and lock lookup failed: $($_.Exception.Message)")
-            $behind.Clear()
-            $held.Clear()
-            foreach ($u in $upgrades) { $behind.Add($u) }
+            $lockErrors.Add("pin and lock lookup failed: $($_.Exception.Message)")
         }
+        foreach ($u in $upgrades) {
+            $basis = $null
+            try {
+                $basis = Get-WingetLockBasis -Upgrade $u -Locked $locked
+            } catch {
+                $lockErrors.Add("$($u.id): $($_.Exception.Message)")
+            }
+            if (-not $basis) { $behind.Add($u); continue }
+            $held.Add([pscustomobject]@{
+                    name              = $u.name
+                    id                = $u.id
+                    current_version   = $u.current_version
+                    available_version = $u.available_version
+                    source            = $u.source
+                    held_by           = $basis
+                })
+        }
+        $heldSuffix = $held.Count -gt 0 ? " $($held.Count) held by a winget pin or version lock, not counted." : ''
 
         $nonConformingCount = @($upgrades | Where-Object { $_.id -notmatch '\.' }).Count
 
@@ -182,8 +187,8 @@ $CheckBody = {
         $summary = 'No winget upgrades available.'
         if ($kevUnverified) {
             $severity = 'UNKNOWN'
-            $summary = ("$($upgrades.Count) apps behind on winget upgrades; " +
-                'CISA KEV correlation could not run, so KEV exposure is unknown.')
+            $summary = ("$($behind.Count) apps behind on winget upgrades; " +
+                "CISA KEV correlation could not run, so KEV exposure is unknown.$heldSuffix")
             $errorMessage = $kevGap
         } elseif ($kevMatches.Count -gt 0) {
             $severity = 'WARN'
@@ -196,9 +201,7 @@ $CheckBody = {
         } elseif ($upgrades.Count -gt 0) {
             $severity = $behind.Count -gt 10 ? 'WARN' : 'INFO'
             $summary = $behind.Count -gt 0 ? "$($behind.Count) apps behind on winget upgrades." : 'No unheld winget upgrades.'
-            if ($held.Count -gt 0) {
-                $summary += " $($held.Count) held by a winget pin or version lock, not counted."
-            }
+            $summary += $heldSuffix
         }
 
         $notes = $null
@@ -217,12 +220,13 @@ $CheckBody = {
             $notes = $notes ? "$notes $skip" : $skip
         }
         if ($lockErrors.Count -gt 0) {
-            $unread = "Pin or lock data not read, so those packages count as behind: $($lockErrors -join '; ')"
+            $unread = ("Pin or lock data not read, so those packages count as behind and upgrades_count " +
+                "is left out of the trend: $($lockErrors -join '; ')")
             $notes = $notes ? "$notes $unread" : $unread
         }
 
         $detail = @{
-            upgrades_count          = $behind.Count
+            upgrades_count          = $lockErrors.Count -gt 0 ? $null : $behind.Count
             held_count              = $held.Count
             kev_match_count         = $kevMatches.Count
             kev_upgrade_count       = $kevUpgradeCount
