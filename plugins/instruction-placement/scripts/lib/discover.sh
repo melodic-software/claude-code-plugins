@@ -148,22 +148,61 @@ ip_frontmatter_problem() {
   ip_frontmatter_findings "${1:-}" | awk -F'\t' '$2 == "unparsable" { print $1 "\t" $3; exit }'
 }
 
+# Rule files in every .claude/rules tree below $1, following symlinks and
+# pruning .git and node_modules.
+_ip_rules_under() {
+  local rules_dir
+  while IFS= read -r rules_dir; do
+    [[ -n "$rules_dir" ]] && find -L "$rules_dir" -type f -name '*.md' 2>/dev/null
+  done < <(find -L "$1" \( -name .git -o -name node_modules \) -prune -o \
+    -type d -path '*/.claude/rules' -print 2>/dev/null)
+}
+
+# Inside a work tree, only paths git does not ignore are candidates, so ignored
+# trees and nested clones are never walked. git lists a symlinked directory as
+# one entry, so only those are walked with find. Tracked entries are narrowed by
+# path and mode (120000 is a symlink) before the per-entry tests.
+_ip_rule_files() {
+  local root="$1" entry path
+  if ! git -C "$root" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    _ip_rules_under "$root"
+    return 0
+  fi
+  while IFS= read -r entry; do
+    [[ -n "$entry" ]] || continue
+    path="$root/$entry"
+    case "/$entry/" in
+      */.claude/rules/*)
+        if [[ -L "$path" && -d "$path" ]]; then
+          find -L "$path" -type f -name '*.md' 2>/dev/null
+        elif [[ "$entry" == *.md && -f "$path" ]]; then
+          printf '%s\n' "$path"
+        fi
+        ;;
+      *) [[ -L "$path" && -d "$path" ]] && _ip_rules_under "$path" ;;
+    esac
+  done < <(
+    git -C "$root" ls-files -z --stage 2>/dev/null | tr '\0' '\n' |
+      awk -F'\t' '{
+        p = substr($0, length($1) + 2)
+        if ($1 ~ /^120000 / || index("/" p "/", "/.claude/rules/")) print p
+      }'
+    git -C "$root" ls-files -z --others --exclude-standard 2>/dev/null | tr '\0' '\n'
+  )
+}
+
 ip_discover_rules() {
   local root="${1:-.}"
   [[ -d "$root" ]] || return 0
 
-  local rules_dir found_file seen_file _ip_real
+  local found_file seen_file _ip_real
   seen_file="$(mktemp)" || return 1
 
-  while IFS= read -r rules_dir; do
-    [[ -z "$rules_dir" ]] && continue
-    while IFS= read -r found_file; do
-      [[ -z "$found_file" ]] && continue
-      _ip_realpath_into "$found_file"
-      printf '%s\t%s\n' "$_ip_real" "${found_file#"$root"/}" >>"$seen_file"
-    done < <(find -L "$rules_dir" -type f -name '*.md' 2>/dev/null)
-  done < <(find -L "$root" -type d -name rules -path '*/.claude/rules' \
-    -not -path '*/.git/*' -not -path '*/node_modules/*' 2>/dev/null)
+  while IFS= read -r found_file; do
+    [[ -z "$found_file" ]] && continue
+    _ip_realpath_into "$found_file"
+    printf '%s\t%s\n' "$_ip_real" "${found_file#"$root"/}" >>"$seen_file"
+  done < <(_ip_rule_files "$root")
 
   LC_ALL=C sort "$seen_file" | awk -F'\t' -v fixture="$IP_FIXTURE_ERE" '
     $2 ~ fixture { next }
@@ -194,8 +233,8 @@ ip_discover_nested_instructions() {
   if git -C "$root" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
     listing="$(git -C "$root" ls-files -z 2>/dev/null | tr '\0' '\n')"
   else
-    listing="$(cd "$root" && find . -type f \
-      \( -name 'CLAUDE.md' -o -name 'AGENTS.md' \) 2>/dev/null | sed 's|^\./||')"
+    listing="$(cd "$root" && find . -name .git -prune -o -type f \
+      \( -name 'CLAUDE.md' -o -name 'AGENTS.md' \) -print 2>/dev/null | sed 's|^\./||')"
   fi
 
   printf '%s\n' "$listing" |

@@ -165,19 +165,20 @@ is_excluded() {
   esac
 }
 
+# Sets TIER_OF rather than printing it, so a caller pays no subshell per file.
 classify_tier() {
   case "$1" in
     CLAUDE.md | AGENTS.md | CLAUDE.local.md | .claude/CLAUDE.md | \
       */CLAUDE.md | */AGENTS.md | */CLAUDE.local.md | \
-      .claude/rules/*.md | */.claude/rules/*.md) printf 'core' ;;
+      .claude/rules/*.md | */.claude/rules/*.md) TIER_OF=core ;;
     CONTRIBUTING.md | SECURITY.md | ARCHITECTURE.md | CONVENTIONS.md | \
       *guidelines*.md | *Guidelines*.md | \
       *conventions*.md | *Conventions*.md | \
       *standards*.md | *Standards*.md | \
-      *style*.md | *Style*.md) printf 'named' ;;
-    docs/*.md | documentation/*.md | .github/*.md) printf 'docs' ;;
-    */README.md) printf 'module-readme' ;;
-    *) printf 'other' ;;
+      *style*.md | *Style*.md) TIER_OF=named ;;
+    docs/*.md | documentation/*.md | .github/*.md) TIER_OF=docs ;;
+    */README.md) TIER_OF=module-readme ;;
+    *) TIER_OF=other ;;
   esac
 }
 
@@ -222,8 +223,8 @@ else
   elif ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
     gap_row not-a-repository git "$PWD is not a git work tree, so tracked status is unknown and every markdown file under it was swept"
   fi
-  tracked="$(git ls-files -z 2>/dev/null | tr '\0' '\n')"
-  if [[ -z "$tracked" ]]; then
+  tracked="$(git ls-files -z -- '*.md' 2>/dev/null | tr '\0' '\n')"
+  if [[ -z "$tracked" && -z "$(git ls-files 2>/dev/null | head -n 1)" ]]; then
     tracked="$(find . -type f -name '*.md' 2>/dev/null | sed 's|^\./||')"
   fi
   while IFS= read -r f; do
@@ -233,28 +234,33 @@ else
       skip_row "$f" "excluded by corpus rules"
       continue
     fi
-    tier="$(classify_tier "$f")"
-    if [[ "$TIER" == "core" && "$tier" != "core" ]]; then
+    classify_tier "$f"
+    if [[ "$TIER" == "core" && "$TIER_OF" != "core" ]]; then
       skip_row "$f" "outside the core tier"
       continue
     fi
     FILES+=("$f")
   done <<<"$tracked"
 
+  listed=$'\n'"$tracked"$'\n'
   while IFS= read -r r; do
     [[ -z "$r" ]] && continue
-    for existing in "${FILES[@]}"; do
-      [[ "$existing" == "$r" ]] && continue 2
-    done
+    [[ "$listed" == *$'\n'"$r"$'\n'* ]] && continue
     is_excluded "$r" && continue
-    [[ "$TIER" == "core" && "$(classify_tier "$r")" != "core" ]] && continue
+    classify_tier "$r"
+    [[ "$TIER" == "core" && "$TIER_OF" != "core" ]] && continue
     FILES+=("$r")
   done < <(ip_discover_rules .)
 fi
 
+# One awk pass over every file: FILE, SECTION, SIGNAL and HINT rows. IP_TIERS
+# holds one tier per argument, in argument order. Each path is passed with a
+# ./ prefix so a name containing = is never read as an awk assignment.
 emit_file_facts() {
-  local file="$1"
-  IP_FILE_PATH="$file" awk '
+  local -a args=()
+  local f
+  for f in "$@"; do args+=("./$f"); done
+  awk '
     function flush_section(endline,   markerlist) {
       if (sec_start == 0) return
       printf "SECTION\t%s\t%d\t%d\t%d\t%s\n", path, sec_start, endline, sec_level, sec_head
@@ -276,9 +282,37 @@ emit_file_facts() {
       delete hints
       norm_hits = 0
     }
+    # One matcher for both language tables: what separates them is which
+    # spellings they carry, not how a spelling is matched. Keys are literal, so
+    # index() rules a line out before a dynamic regex is built.
+    function scan(table,   k) {
+      for (k in table)
+        if (index($0, k) && $0 ~ ("(^|[^A-Za-z#+])" k "([^A-Za-z#+]|$)")) seen[lsec "\t" table[k]] = 1
+    }
+    function finish_file(nlines,   s, p) {
+      flush_section(nlines)
+      for (s in seen) { split(s, p, "\t"); printf "HINT\t%s\t%s\tlang\t%s\n", path, p[1], p[2] }
+      delete seen
+      lines[file] = nlines
+    }
+    function start_file() {
+      file = FILENAME
+      path = file
+      sub(/^\.\//, "", path)
+      base = NR - 1
+      sec_start = 0; sec_level = 0; sec_head = ""; norm_hits = 0; fm = 0; fence = 0; lsec = 0
+      delete seen_marker
+      delete hints
+    }
     BEGIN {
-      path = ENVIRON["IP_FILE_PATH"]
-      sec_start = 0; sec_level = 0; sec_head = ""; norm_hits = 0; fm = 0; fence = 0
+      split(ENVIRON["IP_TIERS"], tiers, "\n")
+      # An unopenable file still gets its FILE row, but is not read: some awks
+      # abort the whole run on one.
+      for (i = 1; i < ARGC; i++) {
+        names[i] = ARGV[i]
+        if ((getline probe < ARGV[i]) < 0) ARGV[i] = ""
+        close(names[i])
+      }
       # Config directories and dotfiles that look like extensions but name a
       # location. Measured: `.claude` alone accounted for 840 false hints.
       split(".claude .github .git .work .vscode .idea .venv .cursor .devin " \
@@ -286,21 +320,55 @@ emit_file_facts() {
             ".npmrc .nvmrc .dockerignore .clinerules .cursorrules", dd, " ")
       for (i in dd) dotdirs[dd[i]] = 1
       split("must never always required prohibited forbidden", pos, " ")
+      # CASE-SENSITIVE, and split into two sets — measured on a 1,137-file
+      # corpus where lowercase "go" produced 338 false hints from the ordinary
+      # English verb, and "shell"/"bash" produced 675 more from prose about
+      # shells rather than about shell scripts.
+      #
+      # unambiguous[]: spellings that are never ordinary English, so they match
+      # in any case. ambiguous[]: language names that collide with common words,
+      # matched ONLY in their conventional capitalized form.
+      unambiguous["TypeScript"]=".ts"; unambiguous["typescript"]=".ts"
+      unambiguous["JavaScript"]=".js"; unambiguous["javascript"]=".js"
+      unambiguous["PowerShell"]=".ps1"; unambiguous["powershell"]=".ps1"
+      unambiguous["Terraform"]=".tf"; unambiguous["terraform"]=".tf"
+      unambiguous["Kotlin"]=".kt"; unambiguous["kotlin"]=".kt"
+      unambiguous["Python"]=".py"; unambiguous["python"]=".py"
+      unambiguous["csharp"]=".cs"; unambiguous["C#"]=".cs"
+      unambiguous["YAML"]=".yml"; unambiguous["yaml"]=".yml"
+
+      ambiguous["Go"]=".go"; ambiguous["Rust"]=".rs"; ambiguous["Swift"]=".swift"
+      ambiguous["Java"]=".java"; ambiguous["Ruby"]=".rb"; ambiguous["PHP"]=".php"
+      ambiguous["SQL"]=".sql"; ambiguous["Bash"]=".sh"; ambiguous["Shell"]=".sh"
+
+      # One alternation per table set, so most lines skip the per-key loops.
+      anypos = ""
+      for (i in pos) anypos = anypos (anypos == "" ? "" : "|") pos[i]
+      anylang = ""
+      for (k in unambiguous) anylang = anylang (anylang == "" ? "" : "|") k
+      for (k in ambiguous) anylang = anylang "|" k
+    }
+
+    FNR == 1 {
+      if (file != "") finish_file(NR - 1 - base)
+      start_file()
     }
 
     # YAML frontmatter: only when it opens on line 1.
-    NR == 1 && $0 == "---" { fm = 1; next }
+    FNR == 1 && $0 == "---" { fm = 1; next }
     fm && $0 == "---" { fm = 0; next }
     fm { next }
 
     /^[[:space:]]*(```|~~~)/ { fence = !fence; next }
     fence { next }
 
+    /^#+[[:space:]]/ { lsec = FNR }
+
     /^#{1,6}[[:space:]]/ {
-      flush_section(NR - 1)
+      flush_section(FNR - 1)
       lvl = 0
       while (substr($0, lvl + 1, 1) == "#") lvl++
-      sec_start = NR
+      sec_start = FNR
       sec_level = lvl
       sec_head = $0
       sub(/^#+[[:space:]]*/, "", sec_head)
@@ -310,9 +378,11 @@ emit_file_facts() {
 
     {
       line = tolower($0)
-      # Normative markers. Word-boundary-ish matching without GNU-only \b.
-      for (i in pos)
-        if (line ~ ("(^|[^a-z])" pos[i] "([^a-z]|$)")) { norm_hits++; seen_marker[pos[i]] = 1 }
+      # Normative markers. Word-boundary-ish matching without GNU-only \b. The
+      # index() test skips building a dynamic regex for a line that cannot match.
+      if (line ~ anypos)
+        for (i in pos)
+          if (index(line, pos[i]) && line ~ ("(^|[^a-z])" pos[i] "([^a-z]|$)")) { norm_hits++; seen_marker[pos[i]] = 1 }
       if (line ~ /(^|[^a-z])do not([^a-z]|$)/)   { norm_hits++; seen_marker["do-not"] = 1 }
       if (line ~ /(^|[^a-z])don'"'"'t([^a-z]|$)/) { norm_hits++; seen_marker["do-not"] = 1 }
       if (line ~ /(^|[^a-z])prefer([^a-z]|$)/)   { norm_hits++; seen_marker["prefer"] = 1 }
@@ -358,56 +428,22 @@ emit_file_facts() {
         if (tok ~ /\/$/) hints["dir\t" tok] = 1
         src = substr(src, RSTART + RLENGTH)
       }
+      # A heading deeper than level 6 is prose to the scan above but still
+      # starts a section for the language scan.
+      if ($0 !~ /^#+[[:space:]]/ && $0 ~ anylang) {
+        scan(unambiguous)
+        scan(ambiguous)
+      }
     }
-    END { flush_section(NR) }
-  ' "$file"
-}
-
-lang_hints() {
-  local file="$1"
-  IP_FILE_PATH="$file" awk '
-    # One matcher for both tables below: what separates them is which spellings
-    # they carry, not how a spelling is matched.
-    function scan(table,   k) {
-      for (k in table)
-        if ($0 ~ ("(^|[^A-Za-z#+])" k "([^A-Za-z#+]|$)")) seen[sec "\t" table[k]] = 1
+    END {
+      if (file != "") finish_file(NR - base)
+      for (i = 1; i < ARGC; i++) {
+        p = names[i]
+        sub(/^\.\//, "", p)
+        printf "FILE\t%s\t%s\t%d\n", p, tiers[i], lines[names[i]]
+      }
     }
-    BEGIN {
-      path = ENVIRON["IP_FILE_PATH"]
-      # CASE-SENSITIVE, and split into two sets — measured on a 1,137-file
-      # corpus where lowercase "go" produced 338 false hints from the ordinary
-      # English verb, and "shell"/"bash" produced 675 more from prose about
-      # shells rather than about shell scripts.
-      #
-      # unambiguous[]: spellings that are never ordinary English, so they match
-      # in any case. ambiguous[]: language names that collide with common words,
-      # matched ONLY in their conventional capitalized form.
-      unambiguous["TypeScript"]=".ts"; unambiguous["typescript"]=".ts"
-      unambiguous["JavaScript"]=".js"; unambiguous["javascript"]=".js"
-      unambiguous["PowerShell"]=".ps1"; unambiguous["powershell"]=".ps1"
-      unambiguous["Terraform"]=".tf"; unambiguous["terraform"]=".tf"
-      unambiguous["Kotlin"]=".kt"; unambiguous["kotlin"]=".kt"
-      unambiguous["Python"]=".py"; unambiguous["python"]=".py"
-      unambiguous["csharp"]=".cs"; unambiguous["C#"]=".cs"
-      unambiguous["YAML"]=".yml"; unambiguous["yaml"]=".yml"
-
-      ambiguous["Go"]=".go"; ambiguous["Rust"]=".rs"; ambiguous["Swift"]=".swift"
-      ambiguous["Java"]=".java"; ambiguous["Ruby"]=".rb"; ambiguous["PHP"]=".php"
-      ambiguous["SQL"]=".sql"; ambiguous["Bash"]=".sh"; ambiguous["Shell"]=".sh"
-      fm = 0; fence = 0; sec = 0
-    }
-    NR == 1 && $0 == "---" { fm = 1; next }
-    fm && $0 == "---" { fm = 0; next }
-    fm { next }
-    /^[[:space:]]*(```|~~~)/ { fence = !fence; next }
-    fence { next }
-    /^#+[[:space:]]/ { sec = NR; next }
-    {
-      scan(unambiguous)
-      scan(ambiguous)
-    }
-    END { for (s in seen) { split(s, p, "\t"); printf "HINT\t%s\t%s\tlang\t%s\n", path, p[1], p[2] } }
-  ' "$file"
+  ' "${args[@]}" </dev/null
 }
 
 sha256_hex() {
@@ -570,15 +606,14 @@ if ((IDENTITY)); then
   exit 0
 fi
 
+TIERS=""
 for f in "${FILES[@]}"; do
-  tier="$(classify_tier "$f")"
-  total="$(wc -l <"$f" 2>/dev/null | tr -d ' ')"
-  {
-    printf 'FILE\t%s\t%s\t%s\n' "$f" "$tier" "${total:-0}"
-    emit_file_facts "$f"
-    lang_hints "$f"
-  } >>"$ROWS"
+  classify_tier "$f"
+  TIERS+="$TIER_OF"$'\n'
 done
+if ((${#FILES[@]} > 0)); then
+  IP_TIERS="$TIERS" emit_file_facts "${FILES[@]}" >>"$ROWS"
+fi
 
 RULE_COUNT=0
 while IFS= read -r rule; do
