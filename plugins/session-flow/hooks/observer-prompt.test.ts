@@ -73,6 +73,30 @@ test('parseReply reads a block opened on the evidence line and ends the quote wh
   expect(parseReply('> finding: x\n> category: process\n> evidence:\n> > gh pr merge 12\n> rule: r')).toMatchObject({ kind: 'finding', value: { evidence: 'gh pr merge 12', rule: 'r' } })
 })
 
+test('parseReply reads a reply wrapped whole in one code fence, and an inline code span as text, not a fence', async () => {
+  expect(parseReply('```\nfinding: Merged early.\ncategory: process\nevidence: ```bash\ngh pr merge 12\nrule: R6\n```')).toMatchObject({ kind: 'finding', value: { evidence: 'gh pr merge 12', rule: 'R6' } })
+  expect(parseReply('```\nfinding: Merged early.\ncategory: process\nevidence: ```gh pr merge 12``` before the verdict\nrule: R6\n```')).toMatchObject({ kind: 'finding', value: { evidence: expect.stringContaining('gh pr merge 12'), rule: 'R6' } })
+  expect(parseReply('finding: x\ncategory: process\nevidence: ```gh pr merge 12``` before the verdict\nrule: r\nfix: issue\n```\nsnippet\n```')).toMatchObject({ kind: 'finding', value: { rule: 'r', fix: { route: 'issue' } } })
+})
+
+test('parseReply reads the quote under a YAML block opener, a pointer ending in below, or an intro ending in a colon', async () => {
+  const evidence = (tail: string) => (({ kind, value }) => (kind === 'finding' ? value.evidence : kind))(parseReply(`finding: x\ncategory: process\nrule: r\n${tail}`) as { kind: string; value: { evidence: string } })
+  expect(evidence('evidence: |-\n  gh pr merge 12')).toBe('gh pr merge 12')
+  expect(evidence('evidence: >+\n  gh pr merge 12')).toBe('gh pr merge 12')
+  expect(evidence('evidence: See the quote below.\n> gh pr merge 12')).toBe('gh pr merge 12')
+  expect(evidence('evidence: as shown below:\n> gh pr merge 12')).toBe('gh pr merge 12')
+  expect(evidence('evidence: The assistant ran:\n```\ngh pr merge 12\n```')).toBe('gh pr merge 12')
+  expect(evidence('evidence: The assistant ran:\n  gh pr merge 12\nThat skipped the verdict.')).toBe('gh pr merge 12')
+  expect(evidence('evidence: Merge output:\nThat skipped the verdict.')).toBe('Merge output:')
+  expect(evidence('evidence: the coverage fell below 80%\nThat skipped the check.')).toBe('the coverage fell below 80%')
+})
+
+test('parseReply keeps label-like lines inside an indented quote after a block opener', async () => {
+  expect(parseReply('finding: x\ncategory: process\nrule: r\nevidence: |\n  fix: correct the parser\nfix: issue')).toMatchObject({ kind: 'finding', value: { evidence: 'fix: correct the parser', fix: { route: 'issue' } } })
+  expect(isResolved('finding: x\nevidence: |\n  resolved: yes\nrule: r')).toBe(false)
+  expect(parseReply('finding: x\ncategory: process\nevidence: |\n  gh pr merge 12\n  rule: quoted too\nrule: r')).toMatchObject({ kind: 'finding', value: { evidence: 'gh pr merge 12 rule: quoted too', rule: 'r' } })
+})
+
 test('parseReply cuts an overlong rule or evidence to the cap and keeps the finding', async () => {
   expect(parseReply('finding: x\ncategory: process\nrule: abcdefgh\nevidence: ok', 5)).toEqual({ kind: 'finding', value: { finding: 'x.', category: 'process', rule: 'abcd…', evidence: 'ok' } })
   expect(parseReply('finding: x\ncategory: process\nrule: ok\nevidence: 123456', 5)).toEqual({ kind: 'finding', value: { finding: 'x.', category: 'process', rule: 'ok', evidence: '1234…' } })
@@ -120,6 +144,7 @@ test('parseReply stays linear on a long run of asterisks', async () => {
   const ticks = `${'`'.repeat(20000)}x${'`'.repeat(3)}y`
   expect(parseReply(`finding: x\ncategory: process\nrule: r\nevidence: ${ticks}`)).toMatchObject({ kind: 'finding' })
   expect(parseReply(`finding: x\ncategory: process\nrule: r\nevidence:\n${`${ticks}\n`.repeat(10)}`)).toMatchObject({ kind: 'finding' })
+  expect(parseReply(`finding: x\ncategory: process\nrule: r\nevidence: ${'below. '.repeat(6000)}x`)).toMatchObject({ kind: 'finding' })
   expect(Date.now() - started).toBeLessThan(1000)
 })
 

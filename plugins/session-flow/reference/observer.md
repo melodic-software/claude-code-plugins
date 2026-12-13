@@ -53,11 +53,15 @@ and its evidence quotes the exact text from the session that shows the act; the 
 instructions tell the check to answer `finding: none` when in doubt. The reply is labeled lines, parsed leniently; a reply with
 no rule, an unknown category or a finding over `observer_field_max` (240) characters counts as
 `parse_failed`; the prompt states that cap for rule and evidence, and a longer one is cut to it.
-When the `evidence:` line is empty or only opens a block (a code fence, `|`, `>` or "quoted
-below"), the quote under it counts as the evidence: one fenced block up to its closing fence (a fence
-left open ends at the next label), or else one paragraph, which ends at a blank line, a label, a
-fence line, or a line that leaves the block quote or the indent of its first line. No other field,
-`resolved: yes` included, is read from inside the quote. A finding with no evidence, or evidence that only says there is none (such as `none`,
+A reply wrapped whole in one code fence is read as if unwrapped, and a backtick run with a backtick
+after it on the same line is inline code, not a fence. When the `evidence:` line is empty or only
+opens a block (a code fence, `|` or `>` with any `-`, `+` or digit after it, or a pointer ending in
+"below"), or ends in a colon right before a fence, a block quote or a deeper indent, the quote under
+it counts as the evidence: one fenced block up to its closing fence (a fence left open ends at the
+next label), or else one paragraph, which ends at a blank line, a label, a fence line, or a line
+that leaves the block quote or the indent of its first line. When the opener is written on the
+`evidence:` line, a line of an indented quote that starts with a label word is quote text. No other field, `resolved: yes` included, is read from
+inside the quote. A finding with no evidence, or evidence that only says there is none (such as `none`,
 `n/a`, `not given`, `unknown`, or text with no letter or digit), is dropped, never shown, sent or
 used to refuse a command, and counts as `parse_failed` with reason `no_evidence`. An optional last line routes the fix: `fix: session` (a dedicated session, with a
 ready command as harness findings carry, never auto-sent) or `fix: issue` (file it under the
