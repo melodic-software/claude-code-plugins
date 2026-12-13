@@ -604,11 +604,11 @@ multi "a for-list of two merges" 'for n in 41 42; do gh pr merge $n -R acme/widg
 assert_contains "two-word for-list -> counts both merges" "$ERR" "holds 2 merges"
 multi "a for-list of subcommands holding two merges" 'for v in merge merge; do gh pr $v 42 -R acme/widgets; done'
 scenario none none green green
-run "a for-list subcommand naming merge resolves" 'for v in view merge; do gh pr $v 42 -R acme/widgets --squash; done' 0
+run "a for-list subcommand naming merge resolves" 'for v in view merge; do gh pr $v 42 -R acme/widgets; done' 0
 quiet "a for-list subcommand that never merges, with no merge text" 'for v in view checks; do gh pr $v 42 -R acme/widgets; done'
 unresolvable "a for-list subcommand that never merges or edits, beside merge text, keeps the refusal" 'for v in view checks; do gh pr $v 42 -R acme/widgets; done; echo merge'
-unresolvable "printf with an escaped -v rebinding the subcommand" 'for c in view; do printf \-v c %s merge; gh pr $c 42 --admin --squash; done'
-unresolvable "printf with a quoted -v rebinding the subcommand" 'for c in view; do printf "-v" c %s merge; gh pr $c 42 --admin --squash; done'
+unresolvable "printf with an escaped -v rebinding the subcommand" 'for c in view; do printf \-v c %s merge; gh pr $c 42 -R acme/widgets; done'
+unresolvable "printf with a quoted -v rebinding the subcommand" 'for c in view; do printf "-v" c %s merge; gh pr $c 42 -R acme/widgets; done'
 unresolvable "an array subscript assigning the bound number" 'for PR in 1; do a[PR=99]=; gh pr merge $PR -R acme/widgets --squash; done'
 unresolvable "a test operand assigning the bound number" 'for PR in 1; do [[ PR=99 -eq 99 ]]; gh pr merge $PR -R acme/widgets --squash; done'
 unresolvable "a slice offset assigning the bound number" 'for PR in 1; do : ${y:PR=99}; gh pr merge $PR -R acme/widgets --squash; done'
