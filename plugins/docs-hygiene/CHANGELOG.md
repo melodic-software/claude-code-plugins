@@ -1,5 +1,13 @@
 # Changelog: docs-hygiene plugin
 
+## [5.0.29] - 2026-12-13
+
+### Fixed
+
+- `/docs-hygiene:audit-derivability` now searches every tracked file, not only markdown, for inbound references before a `delete` or `convert-to-pointer` verdict. It lists each hit in the verdict block. A hit in a non-markdown file, such as a systemd unit's `Documentation=` line, turns a `delete` verdict provisional.
+
+- `/docs-hygiene:audit-encapsulation` now scans every text file that `git ls-files` lists, tracked or untracked but not ignored, in place of a fixed set of directories and root files. It now reports skill cites in folders such as `tools/`, `modules/` and `runbooks/`, and in root config files such as `.markdownlint-cli2.jsonc`. It still skips `node_modules/`, `.claude/worktrees/` and, unless you pass `--include-skills`, `.claude/skills/`. Outside a git repository it walks the working directory.
+
 ## [5.0.28] - 2026-12-13
 
 ### Fixed

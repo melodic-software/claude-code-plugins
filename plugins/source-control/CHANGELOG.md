@@ -3,6 +3,12 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [19.5.4] - 2026-12-13
+
+### Changed
+
+- Prune `babysit-prs`, `pull-request`, `babysit-loop`, `worktree`, `setup`, and `commit` skill bodies by 53.3% (-119,562 B) while preserving all operational contracts and adding a skill-size regression budget test (#21308 Wave 4B).
+
 ## [19.5.3] - 2026-12-13
 
 ### Fixed
