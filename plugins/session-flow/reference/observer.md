@@ -225,8 +225,8 @@ The session-flow observer, a side reviewer beside this session, flagged this. It
 1. <category>: <finding> Rule: <rule> Evidence: <evidence> Fix (<where>): <how>
 ```
 
-A finding leaves the queue unsent when the person sends, disputes or dismisses it, or a check marks
-it `resolved: yes`. The whole queue is dropped, with one `queue_dropped` row naming the reason, by
+A finding leaves the queue unsent when the person marks it Not relevant (on its receipt or with
+`/observer not-relevant`), or a check marks it `resolved: yes`. The whole queue is dropped, with one `queue_dropped` row naming the reason, by
 `/observer off` or Turn off checks (`off`), by a main turn that starts paused or with auto-send off
 (`paused`), by `/clear`, a resume or a new session id (`session-change`), and by any other session
 end (`session-end`, written only with at least 500 ms of the end hook's budget left). An empty queue
