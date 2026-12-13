@@ -29,7 +29,7 @@ For each user-selected item:
 2. **Research + Validate**: verify the implementation approach against current docs. The audit
    already ran one batched fetch for Claude Code surfaces in Phase 2.2, so re-fetch only what the
    stored evidence does not already settle, or what has plausibly moved since the run was written.
-   For a mod, load the built-in `plugin-authoring` skill before planning: its type declarations
+   For a mod, load the built-in `plugin-authoring` skill before implementing: its type declarations
    are the authority for the running build, and they win where a docs page disagrees
 3. **Implement**: execute with incremental validation and commit checkpoints; make settings-file
    edits through `update-config` per SKILL.md "Boundary, the bundled `update-config` skill"

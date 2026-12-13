@@ -268,7 +268,8 @@ never `input-gap`, and names `testing/judge/rule-restated-expectation`, so the f
 oracle rather than to a new input; a cause without a quote is `unclassified`.
 
 For the **equivalence** call specifically, prefer a cross-vendor advisor when one is enabled and
-set up (invoked per its own documentation), falling back to a same-vendor fresh-context subagent.
+set up (invoked per its own documentation); without one, the call follows the rule above: a
+same-vendor fresh-context subagent under `strict` or when more than five mutants survived, this context otherwise.
 Equivalence is formally undecidable, so the risk is a correlated blind spot rather than a lapse of
 attention, and that is the case the top rung of the ladder exists for.
 
