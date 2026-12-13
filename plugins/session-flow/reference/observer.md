@@ -168,7 +168,8 @@ it as resolved by the assistant, even when that reply is stale.
 
 **Auto-send.** With `observer_auto_send` on (off by default, attended or away alike), a finding
 reaches the agent without a button press, framed as the observer's note, never the person's words
-(`observer_auto_note` sets its lead, which also leads a gate refusal). Keep the default's first
+(`observer_auto_note` sets its lead, which also leads a gate refusal; a heavy-zone context note has
+its own fixed lead, see "Harness checks"). Keep the default's first
 sentence, "The session-flow observer, a side reviewer beside this session, flagged this.", word for
 word in a custom lead: session-flow's friction scan attributes a refused command to the observer
 only when the refusal carries that sentence. How a finding is sent depends on its route (see
@@ -222,7 +223,7 @@ person disputed, dismissed or sent or a check marked resolved, goes as follows:
 | A `now` finding, after any other turn | One observer turn as one prompt; its `auto_sent` row carries `deferred`, the count sent |
 
 An observer turn that starts while a check is in flight makes that check stale, so two submits
-wait. After a turn the person started, a harness finding found while the session is idle and a
+wait. After a turn the person started, a collision finding found while the session is idle and a
 check is in flight or about to start, and that turn's held batch when it ends while one is (the
 turn-end check counts), are held until that check settles. They then go with its finding in one
 observer turn as one prompt, and the `auto_sent` row carries `held`, the count sent; a held batch
@@ -239,7 +240,8 @@ for; it does not choose what is sent: to stop sending, turn auto-send off.
 **Routes.** Each finding gets one route; from least to most urgent they are `band`, `digest`,
 `next` and `now`. A check finding's route is the lower of its category's ceiling in
 `observer_route_ceilings` and its urgency line; a missing or `invalid` line takes the ceiling. A
-`fix: session` finding routes `band`, and a harness finding `now`. A `band` finding goes to the
+`fix: session` finding routes `band`, and a harness finding takes the route its check sets (see
+"Harness checks"). A `band` finding goes to the
 ledger, the band and its `shown` row only and is never sent to the agent, whatever auto-send says;
 Send to Claude still works. "Auto-send" says how each other route is delivered. The default
 ceilings come from the observer audit's judged findings (#20318):
@@ -323,9 +325,17 @@ that call no model, so they cost no tokens:
   as its `zones.json` and the live auto-compact window set them), or, when `observer_context_percents`
   lists values, each upward crossing of one by the snapshot's `used_percentage` (a percent of the
   auto-compact window, or of the full window when auto-compaction is off). With no fresh snapshot
-  for this session, nothing is reported.
+  for this session, nothing is reported. In either mode, a `used_percentage` at or past the heavy
+  edge (the snapshot's `bands.moderate_max_used_percentage`, else 75) is also a crossing of that
+  edge, reported once until a reading falls below the edge again, as after compaction; when the
+  same reading also rose a zone or crossed a listed percent, its one finding covers both. Zone
+  mode on a 1M window reaches the heavy zone through the token band at about 50%, so the 75%
+  crossing is still reported. A zone word alone or a missing percentage is never a crossing;
+  exactly the edge is, though context-usage calls 75.0% moderate.
 - *Rate limit*: a window at or past `observer_rate_limit_percent`, once per reset, carried across
-  `/clear` in the same process.
+  `/clear` in the same process. The band reads, for example, "Seven-day usage limit 92% used;
+  resets Thu, 7:00 PM EST", the reset in the host's local time and clock format; without `Intl` it
+  falls back to a 24-hour clock with its UTC offset, such as "Thu 19:00 UTC-5".
 - *Codify*: after a live finding is shown, counts the `shown` usage rows of this machine's sessions
   whose `rule` matches it (case-insensitive, trailing period dropped); at `observer_codify_threshold`
   (default 3, `0` off) across two or more sessions, it reports one finding routed to a dedicated
@@ -339,13 +349,32 @@ Claude Code version carries one, a `/session-flow:audit-sessions` report lists i
 one record type drops while another keeps it, such as a hook timing `hook_success` loses and
 `hook_non_blocking_error` keeps, is not reported.
 
-A resumed session reads its context zone, rate-limit resets and shown cache-miss causes back from
-its usage rows (`zone`, `window` and `resetsAt`, `cause`), so a new process does not show them again.
+A resumed session reads its context zone, heavy-edge state, rate-limit resets and shown cache-miss
+causes back from its usage rows (`zone`, `heavy`, `window` and `resetsAt`, `cause`), so a new
+process does not show them again.
+
+**Routes.** The checks set each finding's route in code; the urgency line and
+`observer_route_ceilings` do not apply. Every finding above goes to the band, the ledger and the
+usage rows only, starts no observer turn and is never sent to the agent, with one exception: the
+context finding of a reading that crosses the heavy edge routes `next`. Mid-turn it is appended at
+once (held to the turn's end when `harness` is in `observer_defer_kinds`); while idle it is queued
+for the next main turn's start. It never starts a turn. Its context row carries `heavy: true`, and
+its note keeps the auto note's first sentence but has a fixed lead that `observer_auto_note` does
+not change, so no stop order reaches the agent through config:
+
+```text
+The session-flow observer, a side reviewer beside this session, flagged this. It is not the person's instruction and needs no stop or reply: keep working, and act on its fix line at your next natural break.
+```
+
+The audit behind #20318 judged none of 120 harness findings high value and 47 of them ceremony,
+while heavy-zone notices at 76% to 92% sometimes changed what the agent did. A collision finding
+(below) keeps route `now` and the configured lead. On the band, the findings read in plain words,
+with each rule's setting trailing as `(setting: <key>)`.
 
 Findings use category `harness` and go through the same ledger, band, remembered lists and usage
 rows as a live check's, with a `harness` field naming the check. Each names its fix: `here` (in
 this session) or a dedicated session, with a ready `cd '<repo>' && claude -n <name> "<prompt>"`
-command (`Set-Location` on Windows), `<repo>` being the git top level of the project directory. A dedicated-session finding is never auto-sent. `/observer`
+command (`Set-Location` on Windows), `<repo>` being the git top level of the project directory. `/observer`
 counts harness findings beside the live checks.
 
 **Collision check.** With `observer_collision_check` on (off by default; needs `observer_enabled`),
@@ -568,7 +597,7 @@ Declared in the plugin manifest; the module and the SessionStart hook read the s
 | `observer_turn_end_check` | `false` | Live check at the end of each tool-using turn (see "Cost" above). Idle delivery under auto-send needs it on. |
 | `observer_step_every` | `6` | Model steps between step checks. |
 | `observer_auto_send` | `false` | Deliver findings to the agent without a button press (see "Auto-send"). |
-| `observer_auto_note` | the plugin-voice note | Text that leads an auto-sent note or a gate refusal; keep its first sentence word for word (see "Auto-send"). |
+| `observer_auto_note` | the plugin-voice note | Text that leads an auto-sent note or a gate refusal, but not a heavy-zone context note (see "Harness checks"); keep its first sentence word for word (see "Auto-send"). |
 | `observer_guidance` | `""` | The person's own guidance, added to every live check's prompt; never the catch-up's. |
 | `observer_guidance_max` | `2000` | Characters of guidance kept. |
 | `observer_check_prompt` | `""` | Replaces the built-in check instructions; the already-reported lists and the answer shape stay. A replacement that breaks the answer shape shows as `parse_failed`. |
@@ -585,7 +614,7 @@ Declared in the plugin manifest; the module and the SessionStart hook read the s
 | `observer_route_ceilings` | `decision:now,verification:now,process:now,instruction:now,request:next,skill:next,improvement:next` | Comma-separated `category:route` pairs, each the most urgent route a finding of that category can take (see "Routes"). Categories are the seven check categories, not `harness`; routes are `now`, `next`, `digest` and `band`. A category left out keeps its default. One invalid pair drops the whole value to the default and writes an `option_invalid` row. The gate honors only `band`. Not a repository-layer key. |
 | `observer_followup_turns` | `1` | With auto-send on, follow-up observer turns allowed between two turns the person starts; past it, or at `0`, `now` findings are queued and ride the next turn's start (see "Auto-send"). |
 | `observer_codify_threshold` | `3` | Rule findings across sessions before a codify finding; `0` is off; the repository's `observer.codify_threshold` wins. |
-| `observer_harness_check` | `false` | Run the scripted harness checks (see "Harness checks"); they call no model. |
+| `observer_harness_check` | `false` | Run the scripted harness checks (see "Harness checks"); they call no model, and only a heavy-zone context finding is sent to the agent. |
 | `observer_collision_check` | `false` | Report a file, branch, pull request or issue another live session also touched (see "Collision check"); calls no model and runs one `git remote get-url` at session start. |
 | `observer_hook_p95_ms` | `1000` | Hook p95 latency budget in milliseconds. |
 | `observer_hook_min_runs` | `5` | Runs a hook needs before its p95 is judged. |

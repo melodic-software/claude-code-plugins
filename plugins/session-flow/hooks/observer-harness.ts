@@ -1,4 +1,4 @@
-import { cap, type Finding, type Fix, keyOf } from './observer-live.js'
+import { cap, type Finding, type Fix, keyOf, localClock, type Route } from './observer-live.js'
 
 export type HarnessOptions = {
   harnessCheck: boolean
@@ -19,13 +19,16 @@ export type HarnessCheck = 'hook-latency' | 'cache-miss' | 'slow-tool' | 'loop' 
 
 type Usage = { cache_read_input_tokens?: number; cache_creation_input_tokens?: number; ephemeral_1h_input_tokens?: number; model?: string }
 export type RateLimit = { kind: string; percentUsed: number; resetsAt?: string }
-export type ContextZone = { zone: string; rank: number; used_percentage: number | null; basis_source?: string }
+export type ContextZone = { zone: string; rank: number; used_percentage: number | null; basis_source?: string; bands?: { moderate_max_used_percentage?: number } }
+
+export const HEAVY_EDGE = 75
 
 export type HarnessState = {
   hooks: readonly string[]
   slow: Readonly<Record<string, number>>
   tools: readonly string[]
   zone: number
+  heavy: boolean
   rates: Readonly<Record<string, string>>
   context?: number
   turnStartedAt?: number
@@ -45,9 +48,9 @@ export type HarnessState = {
   loops: readonly string[]
 }
 
-export const harnessInitial = (): HarnessState => ({ hooks: [], slow: {}, tools: [], zone: 0, rates: {}, ttlMinutes: 5, compacted: false, accountSwitched: false, turnGap: 0, turns: 0, misses: [], fails: {}, loops: [] })
+export const harnessInitial = (): HarnessState => ({ hooks: [], slow: {}, tools: [], zone: 0, heavy: false, rates: {}, ttlMinutes: 5, compacted: false, accountSwitched: false, turnGap: 0, turns: 0, misses: [], fails: {}, loops: [] })
 
-type MarkRow = { harness?: unknown; zone?: unknown; window?: unknown; resetsAt?: unknown; cause?: unknown; finding?: unknown }
+type MarkRow = { harness?: unknown; zone?: unknown; heavy?: unknown; window?: unknown; resetsAt?: unknown; cause?: unknown; finding?: unknown }
 
 export const harnessResume = (rows: readonly object[]): HarnessState => {
   const s = harnessInitial()
@@ -55,6 +58,7 @@ export const harnessResume = (rows: readonly object[]): HarnessState => {
   const misses: string[] = []
   for (const r of rows as readonly MarkRow[]) {
     if (r.harness === 'context' && typeof r.zone === 'number') s.zone = r.zone
+    if (r.harness === 'context' && typeof r.heavy === 'boolean') s.heavy = r.heavy
     if (r.harness === 'rate-limit' && typeof r.window === 'string' && typeof r.resetsAt === 'string') rates[r.window] = r.resetsAt
     if (r.harness === 'cache-miss' && r.finding === true && typeof r.cause === 'string' && !misses.includes(r.cause)) misses.push(r.cause)
   }
@@ -104,7 +108,7 @@ export const sessionCommand = (where: Where, name: string, prompt: string) => {
 
 const here = (how: string): Fix => ({ route: 'here', how })
 const session = (where: Where, name: string, how: string, prompt: string): Fix => ({ route: 'session', how, command: sessionCommand(where, name, prompt) })
-const finding = (check: HarnessCheck, text: string, rule: string, evidence: string, fix: Fix): HarnessFinding => ({ check, finding: { finding: text, category: 'harness', rule, evidence, fix } })
+const finding = (check: HarnessCheck, text: string, rule: string, evidence: string, fix: Fix, urgency?: Route): HarnessFinding => ({ check, finding: { finding: text, category: 'harness', rule, evidence, fix, ...(urgency ? { urgency } : {}) } })
 
 export const commandKey = (tool: string, command?: string) => {
   if (tool !== 'Bash' || command === undefined) return tool
@@ -126,9 +130,10 @@ const hookRuns = (s: HarnessState, e: Extract<HarnessEvent, { kind: 'hook-runs' 
       finding(
         'hook-latency',
         `Hook ${hook} is slow: its p95 latency is over the ${o.hookP95Ms} ms budget.`,
-        `observer_hook_p95_ms: a hook's p95 latency stays at or under ${o.hookP95Ms} ms`,
+        `A hook's p95 latency stays at or under ${o.hookP95Ms} ms (setting: observer_hook_p95_ms)`,
         `${hook}: p95 ${p} ms, max ${Math.max(...ms)} ms, ${ms.length} runs`,
         session(where, `hook-${hook}`, 'profile and speed up the hook in a dedicated session', `Hook ${hook} ran with p95 ${p} ms over ${ms.length} runs. Find where it is defined, profile it, and bring its p95 under ${o.hookP95Ms} ms without weakening what it checks.`),
+        'band',
       ),
     )
   }
@@ -160,19 +165,35 @@ const settle = (s: HarnessState, tokens: number | undefined, o: HarnessOptions, 
   const row = { harness: 'cache-miss', cause, rewritten, written }
   if (MUTED.includes(cause) || s.misses.includes(cause)) return { state: next, findings: [], rows: [row] }
   next.misses = [...s.misses, cause]
-  const rule = `a turn rewrites under ${o.cacheMissTokens} tokens of cached prompt it could have read (observer_cache_miss_tokens)`
+  const rule = `A turn rewrites under ${o.cacheMissTokens} tokens of cached prompt it could have read (setting: observer_cache_miss_tokens)`
   const evidence = `${rewritten} tokens rewritten (${written} written, context grew ${growth})`
   const f =
     cause === 'model-switch'
-      ? finding('cache-miss', `The prompt cache was rewritten because the model changed from ${s.model} to ${usage.model}.`, rule, evidence, here('stay on one model for the rest of the session; each switch rewrites the whole cache'))
+      ? finding('cache-miss', `The prompt cache was rewritten because the model changed from ${s.model} to ${usage.model}.`, rule, evidence, here('stay on one model for the rest of the session; each switch rewrites the whole cache'), 'band')
       : finding(
           'cache-miss',
           'The prompt cache was rewritten mid-session without a break, compaction or model switch.',
           rule,
           evidence,
           session(where, 'cache-miss', 'find what changed the prompt prefix in a dedicated session', `A Claude Code session in this repository rewrote ${rewritten} tokens of cached prompt mid-session with no idle gap, compaction or model switch. Find what changed the prompt prefix (an instruction file, a plugin, MCP server or tool set, a hook that edits context) and stop it changing mid-session. /session-flow:audit-sessions and /harness-ops:audit-performance can help.`),
+          'band',
         )
   return { state: next, findings: [f], rows: [{ ...row, finding: true }] }
+}
+
+const edgeOf = (c: ContextZone) => {
+  const edge = c.bands?.moderate_max_used_percentage
+  return typeof edge === 'number' && Number.isFinite(edge) ? edge : HEAVY_EDGE
+}
+
+const windowName = (kind: string) => {
+  const name = kind.replace(/^([a-z]+)_(hour|day|week|month)(?=_|$)/, '$1-$2').replace(/_/g, ' ')
+  return name.charAt(0).toUpperCase() + name.slice(1)
+}
+
+const resetTime = (at: string) => {
+  const ms = Date.parse(at)
+  return Number.isNaN(ms) ? at : localClock(ms)
 }
 
 const measured = (s: HarnessState, e: Extract<HarnessEvent, { kind: 'measured' }>, o: HarnessOptions, where: Where): HarnessResult => {
@@ -185,23 +206,30 @@ const measured = (s: HarnessState, e: Extract<HarnessEvent, { kind: 'measured' }
   const pct = c?.used_percentage ?? undefined
   const level = c === undefined ? undefined : zoneMode ? c.rank : pct === undefined ? undefined : o.contextPercents.filter(t => pct >= t).length
   if (c !== undefined && level !== undefined) {
-    if (level > s.zone) {
-      const of = c.basis_source === 'auto_compact' ? 'the auto-compact window' : 'the full window'
-      const at = pct === undefined ? `an unknown share of ${of}` : `${pct}% of ${of}`
+    const edge = edgeOf(c)
+    const heavy = pct === undefined ? s.heavy : pct >= edge
+    const append = heavy && !s.heavy
+    const of = c.basis_source === 'auto_compact' ? 'the auto-compact window' : 'the full window'
+    const at = pct === undefined ? `an unknown share of ${of}` : `${pct}% of ${of}`
+    const rise = level > s.zone
+    if (rise || append) {
       findings.push(
         finding(
           'context',
-          zoneMode ? `Context reached the ${c.zone} zone: ${at}.` : `Context use crossed ${o.contextPercents[level - 1]}%: it is at ${at}.`,
-          zoneMode
-            ? 'observer_context_percents empty: report each rise of the zone context-usage publishes'
-            : `observer_context_percents: report each crossing of ${o.contextPercents.join(', ')}%`,
+          !rise ? `Context use reached ${edge}%: it is at ${at}.` : zoneMode ? `Context reached the ${c.zone} zone: ${at}.` : `Context use crossed ${o.contextPercents[level - 1]}%: it is at ${at}.`,
+          !rise
+            ? `Context use at or past ${edge}%, where context-usage's heavy zone starts, is reported once each time it gets there`
+            : zoneMode
+              ? 'Each rise of the context zone context-usage publishes is reported while no percent list is set (setting: observer_context_percents)'
+              : `Each crossing of ${o.contextPercents.join(', ')}% context use is reported (setting: observer_context_percents)`,
           `${e.tokens ?? 'unknown'} tokens, ${at}${zoneMode ? `, ${c.zone} zone` : ''}`,
-          here('record every decision and pending question in a durable file, then compact, clear or hand off (/session-flow:workflow decides)'),
+          here('make sure every decision and pending question is in a durable file (nothing to do if they already are); at the next natural break, /session-flow:workflow says whether to compact, clear or hand off'),
+          append ? 'next' : 'band',
         ),
       )
-      rows.push({ harness: 'context', subject: findings.at(-1)!.finding.evidence, zone: level })
+      rows.push({ harness: 'context', subject: findings.at(-1)!.finding.evidence, zone: level, ...(append ? { heavy: true } : heavy || pct === undefined ? {} : { heavy: false }) })
     }
-    state = { ...state, zone: level }
+    state = { ...state, zone: level, heavy }
   }
   const rates = { ...state.rates }
   for (const w of e.rateLimits) {
@@ -211,10 +239,11 @@ const measured = (s: HarnessState, e: Extract<HarnessEvent, { kind: 'measured' }
     findings.push(
       finding(
         'rate-limit',
-        `The ${w.kind} rate-limit window is ${w.percentUsed}% used.`,
-        `observer_rate_limit_percent: report a window at or past ${o.rateLimitPercent}%`,
+        `${windowName(w.kind)} usage limit ${w.percentUsed}% used${w.resetsAt ? `; resets ${resetTime(w.resetsAt)}` : ''}`,
+        `A usage limit at or past ${o.rateLimitPercent}% used is reported once per reset (setting: observer_rate_limit_percent)`,
         `${w.kind}: ${w.percentUsed}% used${w.resetsAt ? `, resets ${w.resetsAt}` : ''}`,
         here('no action needed now: keep working; if the limit is reached, requests fail until the reset shown, and the person decides whether to wait'),
+        'band',
       ),
     )
     rows.push({ harness: 'rate-limit', subject: findings.at(-1)!.finding.evidence, window: w.kind, resetsAt: mark })
@@ -246,9 +275,10 @@ const loop = (s: HarnessState, e: Extract<HarnessEvent, { kind: 'tool-ran' }>, o
   const f = finding(
     'loop',
     `${e.key} failed ${n} times in a row with the same error: ${clip(errorLine(e.error), 80) || 'no error text'}`,
-    `observer_loop_repeat: a tool call that fails the same way ${o.loopRepeat} times in a row is a loop; change the approach instead of retrying`,
+    `A tool call that fails the same way ${o.loopRepeat} times in a row is a loop; change the approach instead of retrying (setting: observer_loop_repeat)`,
     `${n} failures: ${errorLine(e.error) || 'no error text'}`,
     here('stop retrying: read the error, then change the command or the approach, or report what blocks it'),
+    'band',
   )
   return { state: { ...state, loops: [...s.loops, id] }, findings: [f], rows: [{ harness: 'loop', subject: e.key }] }
 }
@@ -262,9 +292,10 @@ const slowTool = (s: HarnessState, e: Extract<HarnessEvent, { kind: 'tool-ran' }
   const f = finding(
     'slow-tool',
     `${e.key} has run slowly ${n} times this session.`,
-    `observer_tool_slow_seconds and observer_tool_repeat: a tool call over ${o.toolSlowMs / 1000} s repeated ${o.toolRepeat} times`,
+    `A tool call that runs over ${o.toolSlowMs / 1000} s ${o.toolRepeat} times in a session is worth narrowing (settings: observer_tool_slow_seconds, observer_tool_repeat)`,
     `${n} calls over ${o.toolSlowMs / 1000} s, the last ${Math.round(e.ms / 1000)} s`,
     here('narrow what it runs (one test file, one package), reuse its last output, or run it in the background'),
+    'band',
   )
   return { state: { ...state, tools: [...s.tools, e.key] }, findings: [f], rows: [{ harness: 'slow-tool', subject: e.key }] }
 }
