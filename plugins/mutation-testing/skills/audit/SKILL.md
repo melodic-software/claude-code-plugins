@@ -243,7 +243,7 @@ prints: run it first in this phase and copy its line into the report
 ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)).
 `standard` and `strict` run the rest of this phase as written.
 
-**Under `standard` or `strict`, a fresh-context (non-fork) subagent is available for this judgment and is preferred when the run generated many survivors.**
+**Under `standard`, a fresh-context (non-fork) subagent is available for this judgment and is preferred when more than five mutants survived; under `strict`, it is always dispatched.**
 A context that generated the mutants and ran them carries the `self-grade` bias, and a fork inherits
 that reasoning rather than removing it ([what a fork inherits](https://code.claude.com/docs/en/sub-agents#how-forks-differ-from-other-subagents)).
 Either way, the verdict is judged from the artifact alone, the mutated line, its surrounding code, and the tests that
