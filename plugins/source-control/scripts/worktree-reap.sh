@@ -6,7 +6,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 usage() {
   cat <<EOF
-Usage: $PROG [--cleanup-only] [--dry-run] [--root DIR]... [--reap-after-hours N] [--idle-minutes N] [--log FILE | --no-log] [--no-pr-proof] [--no-cache]
+Usage: $PROG [--dry-run] [--root DIR]... [--reap-after-hours N] [--idle-minutes N] [--log FILE | --no-log] [--no-pr-proof] [--no-cache]
        $PROG --report [RUN-FILE] [--log FILE]
 
 Removes a linked worktree under configured roots, and its branch if fully merged,
@@ -47,11 +47,6 @@ changes or an operation in progress, and an unknown-work row, are never
 released. A path with a release verdict skips the verdict cache.
 
 Options:
-  --cleanup-only        Require exact ancestry on origin's advertised default
-                        branch, no locks, local files, stashes or verdicts.
-                        Never consume releases, age out work, prune,
-                        delete branches or change plugin records. Requires Linux and python3.
-                        Keeps unresolved rows out of the automatic review queue.
   --dry-run             Preview using advertised origin branches and local
                         history. Write reports and cache, but do not fetch,
                         expire logs or prune refs. Refresh stale history first.
@@ -123,7 +118,6 @@ lib_missing() {
 . "$SCRIPT_DIR/lib/worktree-verdicts.sh" 2>/dev/null || lib_missing worktree-verdicts.sh
 
 dry_run=false
-cleanup_only=false
 hours=""
 idle_minutes=120
 use_log=true
@@ -137,15 +131,6 @@ cli_roots=()
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --cleanup-only)
-      if ! kernel="$(uname -s 2>/dev/null)" || [[ "$kernel" != Linux ]]; then
-        printf '%s: --cleanup-only requires Linux or WSL\n' "$PROG" >&2
-        exit 2
-      fi
-      cleanup_only=true no_pr_proof=true use_cache=false
-      export GIT_OPTIONAL_LOCKS=0
-      shift
-      ;;
     --dry-run)
       dry_run=true
       shift
@@ -320,9 +305,6 @@ with_timeout() {
 . "$SCRIPT_DIR/lib/worktree-reap-decide.sh" 2>/dev/null || lib_missing worktree-reap-decide.sh
 # shellcheck source=lib/worktree-recovery.sh
 . "$SCRIPT_DIR/lib/worktree-recovery.sh" 2>/dev/null || lib_missing worktree-recovery.sh
-# shellcheck source=lib/worktree-reap-cleanup.sh
-. "$SCRIPT_DIR/lib/worktree-reap-cleanup.sh" 2>/dev/null || lib_missing worktree-reap-cleanup.sh
-declare -F reap_resolve_roots reap_report_open reap_report_receipt reap_plugin_records cleanup_metadata removal_guard cleanup_guard report_check report_error reap_report_expire >/dev/null || lib_missing worktree-reap-cleanup.sh
 win_processes=""
 if $on_windows; then
   if ! win_processes="$(holders_win_listing with_timeout 120)" || [[ -z "$win_processes" ]]; then
@@ -361,7 +343,13 @@ raw_roots=()
 if ((${#cli_roots[@]} > 0)); then
   raw_roots=("${cli_roots[@]}")
 else
-  reap_resolve_roots
+  while IFS= read -r line; do
+    line="${line%$'\r'}"
+    [[ -n "$line" ]] && raw_roots+=("$line")
+  done < <(bash "$scripts/worktree-root-resolve.sh" --all 2>/dev/null)
+  if ((${#raw_roots[@]} == 0)); then
+    raw_roots=("$HOME/worktrees")
+  fi
 fi
 
 roots=()
@@ -383,13 +371,17 @@ if ((${#roots[@]} == 0)); then
   exit 0
 fi
 
-reap_report_open
+mkdir -p "$runs_dir" "$state_dir/reviews"
+$dry_run || find "$runs_dir" "$state_dir/reviews" -maxdepth 1 -type f -name '*.jsonl' -mtime +14 -delete 2>/dev/null || true
+t_now="$EPOCHREALTIME"
+TZ=UTC0 printf -v run_stamp '%(%Y%m%dT%H%M%S)T' "${t_now%[.,]*}"
+run_file="$runs_dir/$run_stamp.${t_now#*[.,]}Z.jsonl"
+: >"$run_file"
 
-cache_init "$state_dir" "$now" "$run_file" "$use_cache" "$no_pr_proof" "${BASH_SOURCE[0]}" "$SCRIPT_DIR/lib/worktree-reap-cache.sh" "$SCRIPT_DIR/lib/worktree-reap-decide.sh" "$SCRIPT_DIR/lib/worktree-reap-cleanup.sh" \
+cache_init "$state_dir" "$now" "$run_file" "$use_cache" "$no_pr_proof" "${BASH_SOURCE[0]}" "$SCRIPT_DIR/lib/worktree-reap-cache.sh" "$SCRIPT_DIR/lib/worktree-reap-decide.sh" \
   "$scripts/landed-work.sh" "$scripts/worktree-include.sh" "$scripts/worktree-held-files.sh" "$scripts/lib/worktree-facts.sh" "$scripts/../lib/gh.sh"
 
 mode=reap
-$cleanup_only && mode=cleanup-only
 $dry_run && mode=dry-run
 roots_display="$(
   IFS=,
@@ -423,7 +415,16 @@ done
 
 declare -A plugin_records=() local_records=()
 installed_plugins="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins/installed_plugins.json"
-reap_plugin_records
+while IFS=$'\t' read -r p_scope p; do
+  p="${p%$'\r'}"
+  [[ -n "$p" ]] || continue
+  p_canon="$(canon_dir "$p")" || p_canon="$p"
+  if [[ "$p_scope" == local ]]; then
+    local_records["$p_canon"]=$((${local_records["$p_canon"]:-0} + 1))
+  else
+    plugin_records["$p_canon"]=$((${plugin_records["$p_canon"]:-0} + 1))
+  fi
+done < <(bash "$scripts/reap-stale-plugin-records.sh" --list-paths --installed "$installed_plugins")
 
 declare -A repos=()
 for r in "${roots[@]}"; do
@@ -454,9 +455,6 @@ set_fact() {
 
 emit_record() {
   local p="$1" line owner frag sep=""
-  if $cleanup_only && [[ "$5" == review ]]; then
-    set -- "$1" "$2" "$3" "$4" keep "$6" "$7"
-  fi
   json_str "$p"
   line="{\"type\":\"worktree\",\"path\":$REPLY"
   json_str "$2"
@@ -471,8 +469,7 @@ emit_record() {
     line+="$sep\"$owner\":{$frag}"
     sep=","
   done
-  report_check
-  printf '%s}}\n' "$line" >>"$run_file" || { $cleanup_only && report_error; }
+  printf '%s}}\n' "$line" >>"$run_file"
   [[ "$7" == kept ]] || return 0
   cache_store "$p" "$4" "$5" "$6"
   case "$6" in
@@ -520,7 +517,7 @@ held_check() {
   HELD_LIST["$1"]=""
   [[ "$rc" == 1 ]] && HELD_LIST["$1"]="$out"
   aged=no
-  ! $cleanup_only && [[ "$rc" == 1 && -n "$newest" ]] && (((now - newest) / 86400 >= release_days)) && aged=yes
+  [[ "$rc" == 1 && -n "$newest" ]] && (((now - newest) / 86400 >= release_days)) && aged=yes
   if [[ -n "${FACT["$1|held_files_rc"]+x}" ]]; then
     FACT["$1|held_files_rc"]="$rc"
     FACT["$1|aged"]="$aged"
@@ -538,7 +535,6 @@ held_check() {
 }
 
 lane_release() {
-  $cleanup_only && return 1
   local rel=stale
   if ! lane_verdict_get "$(lane_verdict_file "$state_dir" "$1")" "$now" 1 || [[ "$LANE_V_VERDICT" != release ]]; then
     [[ -n "${2:-}" && -n "${FACT["$1|release"]+x}" ]] || return 1
@@ -562,6 +558,35 @@ carried_recheck() {
   elif [[ "$rc" != "${FACT["$wt|carried_rc"]}" || "$out" != "${INC_OUT[$wt]}" ]] || ((rc > 1)); then
     FACT["$wt|carried_rc"]=changed
     DETAIL["$wt"]="carried files changed or became unreadable during the run"
+  fi
+}
+
+removal_guard() {
+  local wt="$1" ref="refs/heads/$2" expected="$3" gd lock listing rc=0
+  guard_reason=process-scan
+  if $on_windows; then
+    listing="$(holders_win_listing with_timeout 120)" && [[ -n "$listing" ]] || return 1
+    if holders_win_names "$listing" "$wt"; then
+      guard_reason=process-entered
+      return 1
+    fi
+  fi
+  holders_proc_hold "$wt" "$proc_root" "$find_printf" || rc=$?
+  ((rc != 0)) || guard_reason=process-entered
+  ((rc == 1)) || return 1
+  guard_reason="head-moved"
+  [[ "$(git -C "$wt" symbolic-ref -q HEAD)" == "$ref" &&
+  "$(git -C "$wt" rev-parse -q --verify HEAD)" == "$expected" &&
+  "$(git -C "$repo" rev-parse -q --verify "$ref")" == "$expected" ]] || return 1
+  gd="$(git -C "$wt" rev-parse --absolute-git-dir)" && [[ -d "$gd" ]] || return 1
+  guard_reason="operation-in-progress"
+  worktree_operation_idle "$gd" || return 1
+  guard_reason="lock-changed"
+  [[ ! -e "$gd/index.lock" && ! -L "$gd/index.lock" && ! -L "$gd/locked" ]] || return 1
+  if [[ "${cand_locked[$wt]}" == yes ]]; then
+    [[ -f "$gd/locked" ]] && lock="$(<"$gd/locked")" && [[ "$lock" == "${cand_reason[$wt]}" ]]
+  else
+    [[ ! -e "$gd/locked" ]]
   fi
 }
 
@@ -592,7 +617,6 @@ remove_if_unchanged() {
     emit_record "$path" "$repo" "$branch" "$head" keep recovery-changed kept
     return 1
   fi
-  if $cleanup_only; then reap_report_receipt "$path" "$head"; fi
   if [[ "${cand_locked[$path]:-no}" == "yes" ]]; then
     if ! git -C "$repo" worktree unlock "$path"; then
       emit_record "$path" "$repo" "$branch" "$head" remove unlock-failed kept
@@ -626,7 +650,6 @@ remove_if_unchanged() {
     failed=$((failed + 1))
     outcome=husk
   fi
-  $cleanup_only && return 0
   if [[ "$(git -C "$repo" rev-parse -q --verify "refs/heads/$branch")" != "$head" ]]; then
     printf '  kept branch %s: it moved off the analyzed %s\n' "$branch" "$head"
   else
@@ -649,9 +672,7 @@ for repo in "${repo_list[@]}"; do
   printf '%s repo %s\n' "$(date -Is)" "$repo"
   t0="${EPOCHREALTIME/[.,]/}"
   origin_rc=0
-  if $cleanup_only; then
-    preview_heads="$(with_timeout "$fetch_timeout" git -C "$repo" ls-remote --symref origin HEAD 'refs/heads/*')" || origin_rc=$?
-  elif $dry_run; then
+  if $dry_run; then
     git -C "$repo" worktree prune --dry-run --verbose
     preview_heads="$(with_timeout "$fetch_timeout" git -C "$repo" ls-remote --heads origin)" || origin_rc=$?
   else
@@ -673,17 +694,15 @@ for repo in "${repo_list[@]}"; do
   fi
   cache_repo_ids "$repo"
   recovery_dir="$(recovery_dir "$repo" "$state_dir")"
-  $cleanup_only || $dry_run || recovery_expire "$repo" "$recovery_dir" "$now"
+  $dry_run || recovery_expire "$repo" "$recovery_dir" "$now"
   recovery_count "$repo" "$recovery_dir"
   lane_regen_args "$repo" "$base" "$SCRIPT_DIR/../lib/yaml-subset.awk"
   mapfile -t regen_names < <(bash "$scripts/worktree-held-files.sh" --print-regenerable)
   ((${#RECOVERY_BUILD_OUTPUT[@]})) || mapfile -t RECOVERY_BUILD_OUTPUT < <(bash "$scripts/worktree-held-files.sh" --print-build-output)
 
   declare -A gone=() own=()
-  if $dry_run || $cleanup_only; then
-    advertised=""
+  if $dry_run; then
     while IFS=$'\t' read -r oid b; do
-      [[ "$b" == HEAD && "$oid" == "ref: refs/heads/"?* ]] && advertised="${oid#ref: refs/heads/}"
       [[ "$b" == refs/heads/?* ]] && own["${b#refs/heads/}"]="$oid"
     done <<<"$preview_heads"
     base_branch="${base#refs/remotes/origin/}"
@@ -691,14 +710,12 @@ for repo in "${repo_list[@]}"; do
       base_branch="$(git -C "$repo" symbolic-ref -q refs/remotes/origin/HEAD)"
       base_branch="${base_branch#refs/remotes/origin/}"
     fi
-    if [[ -z "$base_branch" || -z "${own[$base_branch]:-}" || "${own[$base_branch]}" != "$(git -C "$repo" rev-parse -q --verify "$base")" ]] ||
-      { $cleanup_only && [[ "$advertised" != "$base_branch" ]]; }; then
-      printf '  skip repo: cannot confirm current origin history for cleanup\n'
+    if [[ -z "$base_branch" || -z "${own[$base_branch]:-}" || "${own[$base_branch]}" != "$(git -C "$repo" rev-parse -q --verify "$base")" ]]; then
+      printf '  skip repo: refresh origin history before previewing cleanup\n'
       unset gone own
       repo_keep "$repo" fetch-failed
       continue
     fi
-    cleanup_tip="${own[$base_branch]}"
   else
     while IFS= read -r b; do
       own["${b#origin/}"]=1
@@ -732,9 +749,7 @@ for repo in "${repo_list[@]}"; do
       continue
     fi
     set_fact "$path" worktree-reap detached no
-    if $cleanup_only && [[ -n "${own[$branch]+x}" ]]; then
-      set_fact "$path" worktree-reap upstream own-remote
-    elif [[ -n "${gone[$branch]+x}" ]]; then
+    if [[ -n "${gone[$branch]+x}" ]]; then
       set_fact "$path" worktree-reap upstream gone
     elif [[ -n "${own[$branch]+x}" ]]; then
       set_fact "$path" worktree-reap upstream own-remote
@@ -742,7 +757,7 @@ for repo in "${repo_list[@]}"; do
       set_fact "$path" worktree-reap upstream none
     fi
     age_ok=yes
-    if $cleanup_only || [[ "${FACT["$path|upstream"]}" == none ]]; then
+    if [[ "${FACT["$path|upstream"]}" == none ]]; then
       # portability-ok: tries GNU stat -c first and falls back to BSD stat -f
       born="$(stat -c %Y -- "$path/.git" 2>/dev/null || stat -f %m -- "$path/.git" 2>/dev/null)" || born=''
       if [[ ! "$born" =~ ^[0-9]+$ ]] || (((now - born) / 3600 < hours)); then
@@ -765,10 +780,6 @@ for repo in "${repo_list[@]}"; do
       set_fact "$path" worktree-reap held yes
     else
       set_fact "$path" worktree-reap held no
-    fi
-    if $cleanup_only && [[ "$locked" != no || "$_prunable" != no || -n "${plugin_records[$path]+x}" ]]; then
-      emit_record "$path" "$repo" "$branch" "$head" keep protected kept
-      continue
     fi
     decide "$path" 0
     if [[ "$DECISION" != pending ]]; then
@@ -945,10 +956,6 @@ for repo in "${repo_list[@]}"; do
     kib="${kib:-0}"
     records="${plugin_records[$path]:-0}"
     if $dry_run; then
-      if $cleanup_only && ! removal_guard "$path" "$branch" "$head"; then
-        emit_record "$path" "$repo" "$branch" "$head" keep "$guard_reason" kept
-        continue
-      fi
       printf '  would remove %s (branch %s, %s KiB)\n' "$path" "$branch" "$kib"
       ((records)) && printf '    leaves %s project-scope plugin record(s)\n' "$records"
       would=$((would + 1))
@@ -1002,20 +1009,18 @@ for repo in "${repo_list[@]}"; do
   done
   phase_add remove "$t_remove"
 
-  $cleanup_only || $dry_run || git -C "$repo" worktree prune
+  $dry_run || git -C "$repo" worktree prune
   unset cand_branch cand_locked cand_reason cand_head stale_note
 done
 
-if ! $cleanup_only; then
-  cache_write
+cache_write
 
-  record_roots=("${roots[@]}")
-  for repo in "${repo_list[@]}"; do record_roots+=("$repo/.claude/worktrees"); done
-  stale_args=(--installed "$installed_plugins")
-  $dry_run && stale_args+=(--dry-run)
-  bash "$scripts/reap-stale-plugin-records.sh" "${stale_args[@]}" "${record_roots[@]}" | sed 's/^/  /' ||
-    failed=$((failed + 1))
-fi
+record_roots=("${roots[@]}")
+for repo in "${repo_list[@]}"; do record_roots+=("$repo/.claude/worktrees"); done
+stale_args=(--installed "$installed_plugins")
+$dry_run && stale_args+=(--dry-run)
+bash "$scripts/reap-stale-plugin-records.sh" "${stale_args[@]}" "${record_roots[@]}" | sed 's/^/  /' ||
+  failed=$((failed + 1))
 
 stale_work=""
 for repo in "${repo_list[@]}"; do
@@ -1044,11 +1049,9 @@ avail_after=$(df -Pk -- "${roots[0]}" | awk 'NR==2 {print $4}')
 json_str "${roots[0]}"
 root_json="$REPLY"
 json_str "$mem_cgroup"
-report_check
 printf '{"type":"run","mode":"%s","end":"%s","removed":%d,"removed_kib":%d,"would":%d,"would_kib":%d,"failed":%d,"gh_calls":%d,"cached":%d,"root":%s,"avail_before":"%s","avail_after":"%s","phases_ms":{%s},"memory_peak":"%s","memory_cgroup":%s,"stale_work":[%s],"recovery":{"refs":%d,"refs_kib":%d,"archives":%d,"archives_kib":%d,"expired_refs":%d,"expired_archives":%d}}\n' \
   "$mode" "$(date -Is)" "$removed" "$removed_kib" "$would" "$would_kib" "$failed" "$gh_calls" "$cached" "$root_json" \
   "$avail_before" "$avail_after" "$phases" "$mem_peak" "$REPLY" "$stale_work" \
-  "$RECOVERY_REFS" "$RECOVERY_REFS_KIB" "$RECOVERY_ARCHIVES" "$RECOVERY_ARCHIVES_KIB" "$RECOVERY_EXPIRED_REFS" "$RECOVERY_EXPIRED_ARCHIVES" >>"$run_file" || { $cleanup_only && report_error; }
-if $cleanup_only && ! $dry_run; then reap_report_expire; fi
+  "$RECOVERY_REFS" "$RECOVERY_REFS_KIB" "$RECOVERY_ARCHIVES" "$RECOVERY_ARCHIVES_KIB" "$RECOVERY_EXPIRED_REFS" "$RECOVERY_EXPIRED_ARCHIVES" >>"$run_file"
 report "$run_file"
 ((failed == 0))

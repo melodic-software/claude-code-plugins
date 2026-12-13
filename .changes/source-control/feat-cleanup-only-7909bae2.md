@@ -4,4 +4,7 @@ bump: minor
 
 ### Added
 
-- `worktree-reap.sh --cleanup-only` keeps undecided work and prior verdicts. It only removes unlocked, clean checkouts whose commit is in the advertised default branch and retains branch refs, recovery data and plugin records.
+- On Linux and WSL, `python3 -I -B scripts/worktree-inventory.py --report-only`
+  records the configured worktree backlog in one private local report. Missing
+  roots and incomplete listings return a failure. The inventory never invokes
+  cleanup or review.
