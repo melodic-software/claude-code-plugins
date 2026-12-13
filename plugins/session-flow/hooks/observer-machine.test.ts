@@ -97,6 +97,11 @@ test('buildPrompt quotes a carried stale finding and asks for it again only if i
   expect(buildPrompt([], [])).not.toContain('An earlier check found')
 })
 
+test('a gate prompt lets the evidence quote the held command, which the transcript does not show', () => {
+  expect(buildPrompt([], [], undefined, [], false, { heldCommand: 'git push' })).toContain('breaks a rule or decision; your evidence may quote this command:\n<pending_command>\ngit push\n</pending_command>\n')
+  expect(buildPrompt([], [])).not.toContain('may quote this command')
+})
+
 test('summarize counts auto-sends and observer turns', () => {
   const rows = [
     { trigger: 'step', outcome: 'shown', latencyMs: 1000, usage: { output_tokens: 1, cache_read_input_tokens: 10, cache_creation_input_tokens: 0 } },
