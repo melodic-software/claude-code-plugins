@@ -450,5 +450,9 @@ start a real charge: a paid plan or billing setting, or a billed resource) or `c
 A hold is not a finding. A `cost` hold belongs to the change, so return it with zero findings too,
 and no hold adds to the findings count. Every other flag, a `manifest <field>: flag` line and
 every blocking or advisory finding included, is a normal finding and never sets `hold`. With no
-`hold` field in the schema, return none. The classes and the field's shape come from the prompt and
-output schema of the workflow that invokes this skill.
+`hold` field in the schema, return none. Pointer: the classes are the compose step's prompt in
+[ci-workflows `pr-review-cli.yml`](https://github.com/melodic-software/ci-workflows/blob/v0.65.8/.github/workflows/pr-review-cli.yml#L1088-L1098),
+and the field's shape is its output schema at
+[L1035-L1048](https://github.com/melodic-software/ci-workflows/blob/v0.65.8/.github/workflows/pr-review-cli.yml#L1035-L1048).
+As of: 2026-10-24. Recheck trigger: a ci-workflows release changes the compose prompt's hold
+classes or the `hold` schema.

@@ -489,5 +489,11 @@ setting, or a billed resource).
 
 An IMPORTANT or SUGGESTION finding, a `manifest <field>: flag` line short of CRITICAL, and every
 other finding is a normal finding and never sets `hold`. With no `hold` field in the schema,
-seat-run mode included, return none. The classes, the `TRUSTED PATHS:` line and the field's shape
-come from the prompt and output schema of the workflow that invokes this skill.
+seat-run mode included, return none. Pointer: the classes are the compose step's prompt in
+[ci-workflows `pr-review-cli.yml`](https://github.com/melodic-software/ci-workflows/blob/v0.65.8/.github/workflows/pr-review-cli.yml#L1088-L1098),
+the `TRUSTED PATHS:` line at
+[L1065-L1070](https://github.com/melodic-software/ci-workflows/blob/v0.65.8/.github/workflows/pr-review-cli.yml#L1065-L1070),
+and the field's shape is its output schema at
+[L1035-L1048](https://github.com/melodic-software/ci-workflows/blob/v0.65.8/.github/workflows/pr-review-cli.yml#L1035-L1048).
+As of: 2026-10-24. Recheck trigger: a ci-workflows release changes the compose prompt's hold
+classes, its `TRUSTED PATHS:` line, or the `hold` schema.
