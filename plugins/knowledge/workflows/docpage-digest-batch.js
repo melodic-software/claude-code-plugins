@@ -511,19 +511,19 @@ async function setup(url, i) {
   const plan = PLAN[i]
   if (plan.slugTaken) return { url, label, slug: plan.slug, slugTaken: true }
   const r = await call('setup',
-    'Stage: setup.' + OWNS + ' Steps (step 2 governs every write in step 1):\n' +
+    'Stage: setup.' + OWNS + ' Do these in order:\n' +
     '1. For the page below, follow ' + skill('Work root') + ' with the resolved root ' +
-    'already given here (do not re-resolve it), then the slug guard and collision check, ' +
-    skill('Emit checklist') + ', ' + skill('Phase 1. Fetch') + ' and ' + skill('Phase 2. Inventory') +
-    '. The workflow derived the canonical URL and slug below from the page URL, so the slice is the path ' +
-    'below.\n' +
-    '2. Before the first write, resolve the post-redirect URL and apply the slug guard:\n' +
+    'already given here (do not re-resolve it), then the slug guard and collision check. The workflow derived the ' +
+    'canonical URL and slug below from the page URL, so the slice is the path below. Before any write, resolve the ' +
+    'post-redirect URL and apply the slug guard:\n' +
     '   - When your canonical URL or slug differs from these, write nothing and return status failed with your canonical ' +
     'URL, because the batch path does not follow a redirect.\n' +
     '   - A collision refusal returns status refused.\n' +
-    '3. When the slice already holds this same page, keep its ' +
+    '2. When the slice already holds this same page, keep its ' +
     'snapshot as the Phase 1 resume guard says and untick Phases 3, 4 and 5 on the checklist: this workflow runs ' +
     'them again whatever an earlier run ticked.\n' +
+    '3. Run ' + skill('Emit checklist') + ', ' + skill('Phase 1. Fetch') + ' and ' + skill('Phase 2. Inventory') +
+    ' under those guards.\n' +
     '4. Whether the slice is new or not, set the checklist\'s ' +
     '"Verification status" line to ' + AWAITING + '.\n' +
     '5. Return the slug, the canonical URL, the ' +
@@ -628,8 +628,8 @@ async function close(ev) {
     ' section "Reconcile the digest set against itself before Phase 5" over this page\'s digests, editing no ' +
     'digest (an edit would void the pin), and disclose each defect it finds in the handoff.\n' +
     '3. Author the interview ' +
-    'handoff at the path below as ' + skill('Phase 5. Interview handoff') + ' says, opening with the same ' +
-    '"Verification status" line, and replay its commands; do not invoke ' +
+    'handoff at the path below as ' + skill('Phase 5. Interview handoff') + ' says, opening with a ' +
+    '"Verification status" line that holds the status below verbatim, and replay its commands; do not invoke ' +
     '/planning:interview: the launching session runs it once over every page.\n' +
     '4. On the checklist, fill the ' +
     '"Verification status" line with the status below verbatim, fill both verifier effort lines from the ' +

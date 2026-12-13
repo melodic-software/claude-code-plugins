@@ -267,7 +267,7 @@ const fileLeaves = roster.map(l => l.label).filter(label => FINDINGS_PATHS[label
 
 let records = []
 if (returned.length || fileLeaves.length) {
-  const extractInput = '<surface_outputs>\n' + returned.map(r => '<surface_output surface=' + JSON.stringify(r.label) + '>\n' + String(r.output).replace(/<\/surface_output>/gi, '</ surface_output>') + '\n</surface_output>').join('\n') + '\n</surface_outputs>'
+  const extractInput = '<surface_outputs>\n' + returned.map(r => '<surface_output surface=' + JSON.stringify(r.label) + '>\n' + String(r.output).replace(/<\/(surface_outputs?)/gi, '</ $1') + '\n</surface_output>').join('\n') + '\n</surface_outputs>'
   const files = fileLeaves.map(label => '- ' + label + ': ' + FINDINGS_PATHS[label]).join('\n')
   const fileClause = files
     ? ' These surfaces were told to write their full report to a findings file:\n' + files + '\nRead each ' +
