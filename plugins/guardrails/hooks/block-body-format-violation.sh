@@ -155,7 +155,6 @@ _bfv_bash() {
   local re_cd='(^|[;&|({]|'$'\n'')[[:space:]]*((builtin|command)[[:space:]]+)?(cd|pushd|popd)([[:space:]]|$)'
   [[ "$COMMAND" =~ $re_cd ]] && exit 0
   ghpost::collect "$COMMAND" "$_BFV_CWD" "$TOOL_NAME"
-  # Each create or edit segment is judged against its own body flags, never another gh segment's.
   local k form
   local -a judged=()
   for k in "${!GHPOST_SEG_FORM[@]}"; do
@@ -424,8 +423,6 @@ _bfv_issue_kinds() {
 
 _BFV_PROBLEMS=()
 
-# The hook reads a --body-file before the command runs; when the command names that file elsewhere too (sed -i F, a
-# program that rewrites it), the verdict is on the old content, so the refusal says to edit it in a separate call.
 _bfv_stale_first() {
   [[ -n "$_BFV_BODY_FILE" && "$COMMAND" == *"$_BFV_BODY_FILE"*"$_BFV_BODY_FILE"* ]] || return 0
   local pre="${COMMAND%%"$_BFV_BODY_FILE"*}" re_flag='(--body-file|-F)[=[:space:]]*["'\'']?$'

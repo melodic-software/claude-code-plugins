@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2016  # command strings are literal test input, never expanded here
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
@@ -51,7 +52,6 @@ rc=0
 HOOK_BPS_MAX_PARSES=0 hook::bash_parse_segments_shfmt 'echo ok' collect 1 >/dev/null 2>&1 || rc=$?
 if [[ "$rc" -eq 1 ]]; then ok "bash_parse_segments_shfmt soft mode returns 1 on max parses"; else fail "soft mode max parses rc=$rc"; fi
 
-# Block audit B11 replay: zsh-only syntax still refuses, and the reason names the construct and its bash spelling.
 rc=0
 out=$(hook::bash_parse_segments 'for row in 1 2; do cs=$(echo a b); for c in ${=cs}; do echo "$c"; done; done' collect 2>&1) || rc=$?
 if [[ "$rc" -eq 2 && "$out" == *"parses as zsh"* && "$out" == *'${=NAME}, zsh word splitting'* && "$out" == *"read -ra"* ]]; then
@@ -66,8 +66,6 @@ rc=0
 out=$(hook::bash_parse_segments 'echo (' collect 2>&1) || rc=$?
 if [[ "$rc" -eq 2 && "$out" != *"parses as zsh"* ]]; then ok "a plain syntax error gets no zsh hint"; else fail "plain error hint: rc=$rc out=$out"; fi
 
-# hook::bash_binding: a literal for-list or a mktemp binding names what a whole $NAME holds; anything that can set NAME
-# another way leaves it unresolved.
 bind() {
   if hook::bash_binding "$1" "$2"; then printf '%s %s' "$HOOK_BIND_KIND" "${HOOK_BIND_VALUES[*]}"; else printf none; fi
 }
@@ -90,7 +88,7 @@ check_bind "a piped loop used after it" '$n' 'for n in 1; do :; done | cat; echo
 check_bind "a quoted or glob item" '$d' 'for d in "*"; do rm -rf $d; done' none
 check_bind "a brace item" '$d' 'for d in {a,b}; do rm -rf $d; done' none
 check_bind "mktemp -u" '$D' 'D=$(mktemp -d -u); rm -rf "$D"' none
-check_bind "mktemp -p" '$D' 'D=$(mktemp -d -p /); rm -rf "$D"' none
+check_bind "mktemp -p" '$D' 'D=$(mktemp -d -p /); rm -rf "$D"' none # portability-ok: payload text fed to the guard, never run
 check_bind "a PATH change" '$D' 'PATH=/x:$PATH; D=$(mktemp -d); rm -rf "$D"' none
 check_bind "a function" '$D' 'mktemp() { echo /; }; D=$(mktemp -d); rm -rf "$D"' none
 check_bind "eval" '$n' 'eval "$x"; for n in a; do echo $n; done' none

@@ -1,7 +1,7 @@
 # GENERATED from lib/merge-readiness-threads.sh by scripts/sync-shared-copies.sh. Do not edit this copy:
 # edit the canonical source, then rerun the script.
 # shellcheck shell=bash
-# Unresolved review threads of the pull request merge-readiness.sh checks, read into MG_OUT one per line.
+# shellcheck disable=SC2034,SC2154  # MG_* globals are set and read by merge-readiness.sh
 
 _mg_threads_graphql() {
   local cursor="" all="" line pages=0 next

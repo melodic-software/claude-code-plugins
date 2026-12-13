@@ -105,7 +105,6 @@ quiet "home path in a here-doc that feeds another command, not the post" "python
 print(open('$HOME_PATH').read())
 EOF
 gh pr comment 12 --body 'done'"
-# Block audit B9 replay: the program writing the --body-file names that file's own path, which is never posted.
 BF="/ho""me/alice/wt/.work/pr-body-2586.md"
 quiet "python heredoc writing the --body-file it then posts" "python3 - <<'EOF'
 new = 'Closes #2586'

@@ -289,6 +289,7 @@ rdt_lit_case_bind() {
 
 rdt_check_operand() {
   local v
+  # shellcheck disable=SC2154  # rdt_depth and rdt_in_subst belong to the scanner that calls this
   if [[ "$TOOL_NAME" != "PowerShell" && "$1" == '$'* ]] && ((rdt_depth == 1 && rdt_in_subst == 0)) &&
     hook::bash_binding "$1" "$COMMAND"; then
     for v in "${HOOK_BIND_VALUES[@]}"; do

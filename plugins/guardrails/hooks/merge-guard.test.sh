@@ -575,8 +575,7 @@ run "single-quoted backtick, unresolved thread -> readiness still refuses" 'gh p
 assert_contains "single-quoted backtick, unresolved thread -> names the thread" "$ERR" "Unresolved review threads"
 scenario none none green green
 run "escaped backtick -> checked, not refused" 'gh pr merge 42 -R acme/widgets --squash --body "see \`notes\`"' 0
-quiet "row 43: merge text in backticks inside a single-quoted sed program" \
-  "sed -i 's/^Rollout script now has a Merge stage/arm \`gh pr merge <N> -R o\\/r --auto --squash --match-head-commit <sha>\` per PR/' notes.md"
+quiet "row 43: merge text in backticks inside a single-quoted sed program" "sed -i 's/^Rollout script now has a Merge stage/arm \`gh pr merge <N> -R o\\/r --auto --squash --match-head-commit <sha>\` per PR/' notes.md" # portability-ok: payload text fed to the guard, never run
 scenario none none green green
 run "row 17: a literal merge, then a comment whose single-quoted body holds backticks" \
   "gh pr merge 42 -R acme/widgets --squash; gh pr comment 42 -R acme/widgets --body 'merged with \`gh pr merge 42\`'" 0

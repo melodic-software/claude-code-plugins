@@ -86,6 +86,7 @@ def bind:
 hook::bash_binding() {
   HOOK_BIND_KIND=""
   HOOK_BIND_VALUES=()
+  # shellcheck disable=SC2016  # a regex that matches a literal $
   local __hb_re='^\$([A-Za-z_][A-Za-z0-9_]*)$|^\$\{([A-Za-z_][A-Za-z0-9_]*)(:\?[^}]*)?\}$' __hb_n __hb_out
   local -a __hb_to=()
   [[ "$1" =~ $__hb_re ]] || return 1
@@ -100,6 +101,7 @@ hook::bash_binding() {
   ) || return 1
   [[ -n "$__hb_out" ]] || return 1
   mapfile -t HOOK_BIND_VALUES <<<"$__hb_out"
+  # shellcheck disable=SC2034  # read by the guards that source this file
   HOOK_BIND_KIND=${HOOK_BIND_VALUES[0]}
   HOOK_BIND_VALUES=("${HOOK_BIND_VALUES[@]:1}")
   ((${#HOOK_BIND_VALUES[@]} > 0))
@@ -272,8 +274,6 @@ hook::_bps_shfmt_to() {
   printf -v "$1" '%s' "$__hu_bs_out"
 }
 
-# hook::_bps_zsh_hint <command>: the command parses as zsh but not as bash, and the guards read bash only, so name the
-# zsh-only construct and its bash spelling in HOOK_BPS_FAIL.
 # shellcheck disable=SC2016  # the `$` spellings are literal advice and regex text, not expansions
 hook::_bps_zsh_hint() {
   local __hu_zh="a zsh-only construct: write it in bash syntax"
