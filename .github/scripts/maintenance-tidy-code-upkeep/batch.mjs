@@ -91,7 +91,7 @@ Steps:
 3. If the skill edited any files:
    - For each touched \`plugins/<name>\` plugin, run
      \`printf '### Changed\\n\\n- <what was simplified, one line>\\n' | bash scripts/new-changelog-fragment.sh --stdin <name> patch\`
-   - Stage and commit ONLY the files the skill edited and any created changelog fragments.
+   - Stage and commit only the files the skill edited and any created changelog fragments.
 4. Run \`git switch --detach ${baseSha}\`.
 
 Change only lines listed in \`${POST_MERGE_LINES_PATH}\`, plus a changelog fragment for each touched plugin. Write nothing else to the branch.`);

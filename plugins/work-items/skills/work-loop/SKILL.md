@@ -27,7 +27,7 @@ Self-paced worker drain loop over one repository's backlog: claims items and aut
 
 ## Loop-lane contract (cited, never restated)
 
-Shared cross-lane contracts live in `docs/contracts/loop-lane/README.md` (three-session topology, merge ladder, escalation contract, capability tiers resolved by runtime alias only, stop shapes, `/loop` expiry, cycle budget, telemetry, no-progress counter semantics, headless-config floor, subagent discipline preamble, provider backoff exit 8, snapshot drain exit).
+Shared cross-lane contracts live in `docs/contracts/loop-lane/README.md` (three-session topology, merge ladder, escalation contract, capability tiers resolved by runtime alias only, stop shapes, `/loop` expiry, cycle budget, telemetry, no-progress counter semantics, headless-config floor, provider backoff exit 8, snapshot drain exit).
 
 ## Launch, pacing, and session budget
 
@@ -116,7 +116,7 @@ An opted-in trip latches `rate_limit_latch` in durable state (preventing cap ram
 3. **Admission gate.** Drop in-flight candidates and items held by [reference/objection-window.md](reference/objection-window.md) (which escalates objected items), then admit survivors via the fail-closed gate below.
 4. **Execute.** Sort admitted items (no extra read beyond Priority field per [reference/snapshot-reads.md](reference/snapshot-reads.md)): first by `work_priority_order` (per `/work-items:work` "Selection Priority"), then by `created_at` (`oldest-first` ascending / `newest-first` descending; null/absent after timestamped), then by item number in the same direction. Invoke `/work-items:work` via Skill up to `item_cap`, passing the admitted item id and stating the admission gate passed (autonomous invocation). Loop deltas only:
    - **Worker-side worktree provisioning** (owned by `/work-items:work` / `/implementation:implement-dispatch` (if enabled)): orchestrator never calls `/source-control:worktree create` (if enabled) or `EnterWorktree` ([EnterWorktree](https://code.claude.com/docs/en/tools-reference#enterworktree-tool-behavior)).
-   - **Dispatch discipline:** worker briefs enumerate required skills, carry the convention's subagent discipline preamble, and enforce an open-ended escalation duty: escalate any decision that belongs to the operator (e.g. contract, security-posture, enforcement-scope, issue-goal changes; never a closed list).
+   - **Dispatch discipline:** worker briefs enumerate required skills and enforce an open-ended escalation duty: escalate any decision that belongs to the operator (e.g. contract, security-posture, enforcement-scope, issue-goal changes; never a closed list).
    - **Quality signal:** read verdict + identifiers from [`pipeline-shape.md`](${CLAUDE_PLUGIN_ROOT}/reference/pipeline-shape.md) return payload for clean/dirty accounting.
 5. **Escalate.** Apply resolved human-gated role label (`config.role_labels`, never literal) + machine-marked comment per [`escalation-marker.md`](${CLAUDE_PLUGIN_ROOT}/reference/escalation-marker.md) (`lane=work-loop`, `kind=escalated|routed-advisory`). **Immediately before posting the comment**, write `.claude/lane-escalations/<UTC-stamp>-<item>-work-loop.json` (`YYYYMMDDTHHMMSSZ`) via the **Write tool** (never shell redirect, for [`PostToolUse`](https://code.claude.com/docs/en/hooks#posttooluse) hooks):
    `{"schema":"loop-lane/escalation-record@1","lane":"work-loop","kind":"<marker kind>","repo":"<owner>/<repo>","item":"<item URL>","summary":"<the marker comment's one-line question (already-public text only)>","written_at":"<UTC ISO-8601>"}`.

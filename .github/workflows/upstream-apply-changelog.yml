@@ -320,7 +320,7 @@ jobs:
           lane: upstream-apply-changelog
           role: issue-lane
           prompt-file: ${{ runner.temp }}/upstream-apply-changelog-prompt.md
-          preamble: You run unattended as the upstream-apply-changelog CI lane, and no one can answer a question.
+          preamble: You run unattended as the upstream-apply-changelog CI lane, and no one can answer a question. You have at most ${{ steps.models.outputs.max-turns }} turns and 70 minutes.
           api-key: ${{ secrets.ISSUE_LANE_CLAUDE_API_KEY }}
           model: ${{ steps.models.outputs.model }}
           effort: ${{ steps.models.outputs.effort }}
@@ -639,7 +639,7 @@ jobs:
           lane: upstream-apply-changelog
           role: issue-lane
           prompt-file: ${{ runner.temp }}/upstream-apply-changelog-prompt.md
-          preamble: You run unattended as the upstream-apply-changelog CI lane, and no one can answer a question.
+          preamble: You run unattended as the upstream-apply-changelog CI lane, and no one can answer a question. You have at most ${{ steps.models.outputs.max-turns }} turns and 70 minutes.
           subscription-token: ${{ secrets.ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN }}
           fallback-ready: ${{ steps.credential.outputs.fallback-ready }}
           model: ${{ steps.models.outputs.model }}
@@ -921,7 +921,7 @@ jobs:
           lane: upstream-apply-changelog
           role: issue-lane
           prompt-file: ${{ runner.temp }}/upstream-apply-changelog-prompt.md
-          preamble: You run unattended as the upstream-apply-changelog CI lane, and no one can answer a question.
+          preamble: You run unattended as the upstream-apply-changelog CI lane, and no one can answer a question. You have at most ${{ steps.models.outputs.max-turns }} turns and 70 minutes.
           fallback-token: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
           model: ${{ steps.models.outputs.model }}
           effort: ${{ steps.models.outputs.effort }}
@@ -1157,7 +1157,7 @@ jobs:
           lane: upstream-apply-changelog
           role: issue-lane
           prompt-file: ${{ runner.temp }}/upstream-apply-changelog-probe.md
-          preamble: You run unattended; do only what you are told.
+          preamble: You run unattended; do only what you are told. You have at most 6 turns and 5 minutes.
           api-key: ${{ secrets.ISSUE_LANE_CLAUDE_API_KEY }}
           model: ${{ steps.models.outputs.model }}
           max-turns: "6"
@@ -1366,7 +1366,7 @@ jobs:
           lane: upstream-apply-changelog
           role: issue-lane
           prompt-file: ${{ runner.temp }}/upstream-apply-changelog-probe.md
-          preamble: You run unattended; do only what you are told.
+          preamble: You run unattended; do only what you are told. You have at most 6 turns and 5 minutes.
           subscription-token: ${{ secrets.ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN }}
           fallback-ready: ${{ steps.credential.outputs.fallback-ready }}
           model: ${{ steps.models.outputs.model }}
@@ -1572,7 +1572,7 @@ jobs:
           lane: upstream-apply-changelog
           role: issue-lane
           prompt-file: ${{ runner.temp }}/upstream-apply-changelog-probe.md
-          preamble: You run unattended; do only what you are told.
+          preamble: You run unattended; do only what you are told. You have at most 6 turns and 5 minutes.
           fallback-token: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
           model: ${{ steps.models.outputs.model }}
           max-turns: "6"
