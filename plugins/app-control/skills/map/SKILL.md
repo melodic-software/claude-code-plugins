@@ -238,7 +238,7 @@ conversion moves out of.
    uncommitted in the upkeep worktree, so both passes read the control skill. The wave also sweeps
    the changed files for user-facing surfaces no feature lists, each with its source path, and the
    source for data sources an environment's `sources` misses or has moved, and you
-   spot-check at least one cited claim per answer that reports drift before the live pass. On a
+   spot-check at least one cited claim per feature answer that reports drift before the live pass. On a
    ticket branch, a surface the ticket's own diff adds becomes a new feature folder, written
    uncommitted from one more source-reader answer, with a provisional proof step, and driven in
    step 5, which settles its results; an unattended pass asks
