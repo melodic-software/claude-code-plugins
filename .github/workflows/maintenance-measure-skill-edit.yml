@@ -384,7 +384,7 @@ jobs:
           lane: maintenance-measure-skill-edit
           role: evals
           prompt-file: ${{ runner.temp }}/hill-climb-prompt.md
-          preamble: You run unattended as the eval hill-climb CI lane. No one can answer a question during this run, and you change nothing.
+          preamble: You run unattended as the eval hill-climb CI lane. No one can answer a question during this run, and you change nothing. You have at most ${{ steps.models.outputs.max-turns }} turns and 25 minutes.
           api-key: ${{ secrets.EVALS_CLAUDE_API_KEY }}
           model: ${{ steps.models.outputs.model }}
           effort: ${{ steps.models.outputs.effort }}

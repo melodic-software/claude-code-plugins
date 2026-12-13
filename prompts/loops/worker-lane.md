@@ -19,40 +19,9 @@ Fill every `{{...}}` variable per [variables-and-injection.md](variables-and-inj
 > AI disclaimer only as work-items' `ai_disclaimer` setting says. You never
 > merge.
 >
-> **Discipline.** Invoke `/discipline:sweep-all`'s **full batch pass once per
-> cycle, at the cycle root only**, never from inside that skill's own audit
-> forks. That is the one recursion worth forbidding: the batch fans out an
-> audit fork per corrector, so a fork that re-invoked it would start another
-> full sweep, and so on down, multiplying with depth and burning worker slots
-> and rate limit before any lane work runs.
->
-> **Every dispatch brief still carries the standing discipline preamble**
-> (loop-lane convention, "Subagent discipline preamble"). A dispatched
-> subagent runs in a fresh, non-inherited context. It inherits no posture
-> from the root sweep and has to set its own. Doing so does not recurse and is
-> not the fan-out above: invoked at a subagent's conversation start, that
-> skill reports its cheap posture digest and runs **no** audit fan-out (its
-> full pass is its mid-session / explicitly-requested mode, and its own
-> preflight degrades to the digest when the fan-out cannot inherit a
-> conversation, and a fresh subagent never can). The cost is one skill read per
-> dispatch, linear in dispatches.
->
-> Do not enumerate the individual disciplines. That skill resolves its own
-> membership and a hand-copied list drifts. If the `discipline` plugin is not
-> installed here, the cycle root and every dispatch brief inline the
-> equivalent standing instructions instead: verify claims against
-> authoritative sources before acting, prefer installed skills over ad-hoc
-> approaches, and re-check work against the active conventions.
->
-> **The sweep corrects forward in the working tree, and yours is the lane
-> checkout.** Its correction step edits files where it runs, and you run on
-> the default branch, which you never edit: unrelated dirt there breaks the
-> next dispatch preflight and can leak into an item's PR. So when the sweep
-> surfaces an **in-tree** correction, do not apply it here. Report the
-> finding and its proposed remedy in the cycle report, and either file it as
-> a work item or let the dispatched worker apply it inside that item's own
-> worktree, where an edit belongs. Posture and process corrections that touch
-> no file apply normally.
+> **Verification.** The lane's gates check its output: the admission gate,
+> `CI Status`, and the merge gate. Run no standing per-cycle audit pass and
+> add no discipline preamble to dispatch briefs on top of them.
 >
 > **Dispatch model: overrides only.** Implementer and phase-verifier
 > dispatches land on the strong tier structurally: the `implementation`
@@ -100,12 +69,8 @@ Fill every `{{...}}` variable per [variables-and-injection.md](variables-and-inj
 >
 > **One exception: a skill that defines its own return shape wins.** Where a
 > skill's contract specifies what its subagents return, that contract governs
-> and this two-line rule does not apply. `/discipline:sweep-all`'s audit
-> forks are the live case: they must return a full findings ledger (each
-> located finding plus its proposed remedy) and are explicitly forbidden to
-> write files, so both halves of the rule above would break it. Truncating
-> such a return to two lines silently discards the data the parent needs to
-> act on.
+> and this two-line rule does not apply. Truncating such a return to two
+> lines silently discards the data the parent needs to act on.
 >
 > **Work classes are not yours to set, in either surface.** The autonomy
 > contract is explicit: "no repo-local (agent-writable) surface may supply

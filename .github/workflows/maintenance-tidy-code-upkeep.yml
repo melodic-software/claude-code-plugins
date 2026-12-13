@@ -242,7 +242,7 @@ jobs:
           lane: maintenance-tidy-code-upkeep
           role: automations
           prompt-file: ${{ runner.temp }}/upkeep-prompt.md
-          preamble: You run unattended as the code-tidying upkeep CI lane, and no one can answer a question.
+          preamble: You run unattended as the code-tidying upkeep CI lane, and no one can answer a question. You have at most ${{ steps.models.outputs.max-turns }} turns and 70 minutes.
           api-key: ${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}
           model: ${{ steps.models.outputs.model }}
           effort: ${{ steps.models.outputs.effort }}
@@ -528,7 +528,7 @@ jobs:
           lane: maintenance-tidy-code-upkeep
           role: automations
           prompt-file: ${{ runner.temp }}/upkeep-prompt.md
-          preamble: You run unattended as the code-tidying upkeep CI lane, and no one can answer a question.
+          preamble: You run unattended as the code-tidying upkeep CI lane, and no one can answer a question. You have at most ${{ steps.models.outputs.max-turns }} turns and 70 minutes.
           subscription-token: ${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}
           fallback-ready: ${{ steps.credential.outputs.fallback-ready }}
           model: ${{ steps.models.outputs.model }}
@@ -776,7 +776,7 @@ jobs:
           lane: maintenance-tidy-code-upkeep
           role: automations
           prompt-file: ${{ runner.temp }}/upkeep-prompt.md
-          preamble: You run unattended as the code-tidying upkeep CI lane, and no one can answer a question.
+          preamble: You run unattended as the code-tidying upkeep CI lane, and no one can answer a question. You have at most ${{ steps.models.outputs.max-turns }} turns and 70 minutes.
           fallback-token: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
           model: ${{ steps.models.outputs.model }}
           effort: ${{ steps.models.outputs.effort }}
