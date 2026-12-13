@@ -107,6 +107,7 @@ hook::bash_binding() {
     printf '%s' "$2" | ${__hb_to[@]+"${__hb_to[@]}"} shfmt -ln bash --to-json 2>/dev/null |
       jq -r --arg n "$__hb_n" --arg tmp "${TMPDIR:-/tmp}" "$HOOK_BIND_JQ" 2>/dev/null
   ) || return 1
+  __hb_out=${__hb_out//$'\r'/}
   [[ -n "$__hb_out" ]] || return 1
   mapfile -t HOOK_BIND_VALUES <<<"$__hb_out"
   # shellcheck disable=SC2034  # read by the guards that source this file
