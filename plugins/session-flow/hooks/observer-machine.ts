@@ -162,9 +162,9 @@ export const readOptions = (raw: Readonly<Record<string, unknown>>): { options: 
 
 export type Delivery = 'append' | 'submit'
 
-export type Card = { id: number; finding: Finding; ledger: string; source: string; route: Route; promptsSurvived: number; isOpen: boolean; sent?: Delivery; queued?: boolean; at?: number }
+export type Card = { id: number; finding: Finding; ledger: string; source: string; route: Route; promptsSurvived: number; isOpen: boolean; sent?: Delivery; queued?: boolean; at?: number; again?: boolean }
 
-export type DeliveryCounts = { route?: Route; stepsLate?: number; deferred?: number; held?: number; queued?: number; digest?: number; oldestMs?: number; batch?: readonly Card[] }
+export type DeliveryCounts = { route?: Route; stepsLate?: number; deferred?: number; held?: number; queued?: number; digest?: number; pattern?: number; oldestMs?: number; batch?: readonly Card[] }
 
 export type State = {
   on: boolean
@@ -249,7 +249,7 @@ export type Event =
   | { kind: 'turn-completed'; main: boolean; turnId: string; isAborted: boolean; durationMs?: number; usage?: object }
   | { kind: 'check-requested'; trigger: Trigger; turnId: string; step: number; paused: boolean; skip: number; failed?: boolean }
   | { kind: 'check-replied'; req: CheckRequest; reply: Reply; paused: boolean; seen: readonly string[]; disputed: readonly string[] }
-  | { kind: 'finding-accepted'; req: CheckRequest; finding: Finding; ledger: string | undefined; at?: number }
+  | { kind: 'finding-accepted'; req: CheckRequest; finding: Finding; ledger: string | undefined; at?: number; repeat?: number }
   | { kind: 'check-finished'; paused: boolean }
   | { kind: 'prompt-submitted'; byPerson: boolean; ours: boolean; paused: boolean; typedPast: number }
   | ({ kind: 'delivered'; cardId: number; delivery: Delivery; chars: number; error?: string; about: { category: string; key: string } } & DeliveryCounts)
@@ -313,6 +313,8 @@ const enqueue = (s: State, cards: readonly Card[]): State => ({
 
 const digestCount = (cards: readonly Card[]) => cards.filter(c => c.route === 'digest').length
 
+const patternCount = (cards: readonly Card[]) => cards.filter(c => c.again).length
+
 const unqueued = (card: Card | null): Card | null => (card?.queued ? { ...card, queued: false } : card)
 
 const dropQueue = (s: State, reason: string, row = true): Result => ({
@@ -324,7 +326,7 @@ const turnStartDelivery = (s: State, o: Options, at: number | undefined): Effect
   const items = [...s.held, ...s.queued]
   const full = items.filter(c => c.route !== 'digest')
   const minor = items.filter(c => c.route === 'digest')
-  const text = [...(full.length > 0 ? [notes(full, o)] : []), ...(minor.length > 0 ? [digestFor(minor.map(c => c.finding))] : [])].join('\n\n')
+  const text = [...(full.length > 0 ? [notes(full, o)] : []), ...(minor.length > 0 ? [digestFor(minor)] : [])].join('\n\n')
   const last = latest(items)
   const found = s.queued.map(c => c.at)
   const oldest = at !== undefined && found.every(t => t !== undefined) ? at - Math.min(...(found as number[])) : undefined
@@ -336,7 +338,7 @@ const turnStartDelivery = (s: State, o: Options, at: number | undefined): Effect
     route: last.route,
     batch: items,
     ...(s.held.length > 0 ? { held: s.held.length } : {}),
-    ...(s.queued.length > 0 ? { queued: s.queued.length, digest: digestCount(s.queued), ...(oldest === undefined ? {} : { oldestMs: oldest }) } : {}),
+    ...(s.queued.length > 0 ? { queued: s.queued.length, digest: digestCount(s.queued), ...(patternCount(s.queued) > 0 ? { pattern: patternCount(s.queued) } : {}), ...(oldest === undefined ? {} : { oldestMs: oldest }) } : {}),
     about: about(last.finding),
   }
 }
@@ -529,12 +531,13 @@ export const step = (s: State, e: Event, o: Options): Result => {
       if (e.ledger === undefined) return { state: s, effects: [{ kind: 'finish', req: e.req, outcome: 'unsafe_memory_root' }] }
       const source = e.req.source ?? (e.req.trigger === 'turn-end' ? 'turn end' : `${e.req.trigger} ${e.req.step}`)
       const route = routeOf(e.finding, o.routeCeilings)
-      const card: Card = { id: s.nextCard, finding: e.finding, ledger: e.ledger, source, route, promptsSurvived: 0, isOpen: false, ...(e.at === undefined ? {} : { at: e.at }) }
+      const repeat = route === 'digest' && e.finding.category !== 'verification' ? (e.repeat ?? 0) : 0
+      const card: Card = { id: s.nextCard, finding: e.finding, ledger: e.ledger, source, route, promptsSurvived: 0, isOpen: false, ...(e.at === undefined ? {} : { at: e.at }), ...(repeat === 1 ? { again: true } : {}) }
       const state: State = { ...s, card, nextCard: s.nextCard + 1 }
       const effects: Effect[] = [{ kind: 'invalidate' }]
       const shown: Effect = { kind: 'finish', req: e.req, outcome: 'shown' }
       const done = (next: State, more: Effect[] = []): Result => ({ state: next, effects: [...effects, ...more, shown] })
-      if (!o.autoSend || !s.on || route === 'band') return done(state)
+      if (!o.autoSend || !s.on || route === 'band' || repeat >= 2) return done(state)
       if (route === 'digest') return done(enqueue(state, [card]))
       const deliver = (delivery: Delivery): Extract<Effect, { kind: 'deliver' }> => ({
         kind: 'deliver',
@@ -557,7 +560,7 @@ export const step = (s: State, e: Event, o: Options): Result => {
     }
     case 'delivered': {
       const card = s.card?.id === e.cardId ? s.card : null
-      const counts = Object.fromEntries((['route', 'stepsLate', 'deferred', 'held', 'queued', 'digest', 'oldestMs'] as const).flatMap(k => (e[k] === undefined ? [] : [[k, e[k]]])))
+      const counts = Object.fromEntries((['route', 'stepsLate', 'deferred', 'held', 'queued', 'digest', 'pattern', 'oldestMs'] as const).flatMap(k => (e[k] === undefined ? [] : [[k, e[k]]])))
       if (e.error !== undefined)
         return {
           state:

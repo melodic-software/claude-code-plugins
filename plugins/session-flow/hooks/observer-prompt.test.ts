@@ -145,6 +145,19 @@ test('buildPrompt answers none when in doubt and asks for quoted evidence, which
   expect(replaced).toContain(dropped)
 })
 
+const READ_WHEN =
+  'A rule that only says to read a file before some work counts only after that work ran without the read, and only when you can name what reading it could still change: something the work left that can still be edited (a file, an unpushed commit, an issue or pull request body, a brief a running worker follows) or steps of that work not yet done. A command the assistant is about to run has not run yet.'
+
+test('the precision paragraph holds the read-when trigger once, after the when-in-doubt line, and a gate check keeps its clause that a held command has not run', () => {
+  const p = buildPrompt([], [])
+  expect(p.split(READ_WHEN).length - 1).toBe(1)
+  expect(p).toContain(`When in doubt, answer finding: none. ${READ_WHEN}`)
+  const gate = buildPrompt([], [], undefined, [], false, { autoSend: true, heldCommand: 'git push origin main' })
+  expect(gate).toContain('A command the assistant is about to run has not run yet.')
+  expect(gate).toContain('The assistant is about to run this command')
+  expect(buildPrompt([], [], undefined, [], false, { override: 'Report only broken merge rules.' })).not.toContain(READ_WHEN)
+})
+
 test('buildPrompt asks for the source before the evidence and the urgency after it, with the urgency rules, under a replaced prompt too', () => {
   for (const p of [buildPrompt([], []), buildPrompt([], [], undefined, [], false, { override: 'Report only broken merge rules.' })]) {
     const order = ['\nrule: <', '\nsource: <where that rule is written, as <file> > <heading>', '\nevidence: <', '\nurgency: <now | next | digest>\n'].map(l => p.indexOf(l))

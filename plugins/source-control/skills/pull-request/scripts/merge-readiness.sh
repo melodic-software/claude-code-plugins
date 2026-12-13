@@ -766,11 +766,16 @@ _mg_binding_holds() {
 _mg_live_runs() {
   local ids
   _mg_live='[]'
+  _mg_live_read=0
   # shellcheck disable=SC2016
   ids="$(jq -c '[.[] | select(.status == "completed" and .conclusion == "cancelled" and (.app.slug // "") == "github-actions")
     | {r: ((.details_url // "") | capture("/actions/runs/(?<r>[0-9]+)(/|$)").r // empty), at: (.completed_at // "")}]
     | group_by(.r) | map({r: .[0].r, at: (map(.at) | max)})' <<<"$_mg_checks_raw" 2>/dev/null)" || return 0
-  [[ "$ids" != '[]' && -n "$ids" ]] || return 0
+  if [[ "$ids" == '[]' ]]; then
+    _mg_live_read=1
+    return 0
+  fi
+  [[ -n "$ids" ]] || return 0
   local rl="$MG_RATE_LIMITED" err="$MG_ERR"
   _mg_api_pages "repos/$MG_REPO/actions/runs?head_sha=$_mg_sha" .workflow_runs || {
     MG_RATE_LIMITED=$rl MG_ERR=$err
@@ -781,8 +786,8 @@ _mg_live_runs() {
   _mg_live="$(jq -c --argjson ids "$ids" '. as $w | [$ids[] as $x | ($w[] | select((.id | tostring) == $x.r)) as $c
     | select(($c.status | IN("queued", "in_progress")) and $x.at != "" and ($c.run_started_at // "") > $x.at
       or any($w[]; .workflow_id == $c.workflow_id and .id > $c.id and (.status | IN("queued", "in_progress"))))
-    | $x.r] | unique' <<<"$MG_OUT" 2>/dev/null)" || _mg_live='[]'
-  [[ -n "$_mg_live" ]] || _mg_live='[]'
+    | $x.r] | unique' <<<"$MG_OUT" 2>/dev/null)" && [[ -n "$_mg_live" ]] && _mg_live_read=1 && return 0
+  _mg_live='[]'
 }
 
 merge_readiness::check() {
@@ -961,17 +966,21 @@ merge_readiness::check() {
     ((total > 10)) && lines+=("  ... and $((total - 10)) more")
   fi
   [[ -n "$_mg_changes" ]] && lines+=("Changes requested by: $_mg_changes")
-  local _mg_fail_line="$_mg_failed" _mg_cancel_line=""
+  local _mg_fail_line="$_mg_failed" _mg_cancel_line="" _mg_cancel_unread=""
+  # A cancelled check counts as having no newer run in flight only when it is an Actions run and the run list was read.
   # shellcheck disable=SC2016
   if [[ -n "$_mg_failed" && "${_mg_cancelled_json:-[]}" != '[]' ]] &&
-    MG_OUT="$(jq -rn --argjson h "${_mg_held_json:-[]}" --argjson c "${_mg_cancelled_json:-[]}" \
-      '(reduce $c[] as $x ($h; (index([$x]) // null) as $i | if $i == null then . else del(.[$i]) end)) as $f
-        | "\($f | join(", "))\u001f\([$c[] | select(IN($h[]))] | join(", "))"' 2>/dev/null)"; then
-    IFS=$'\x1f' read -r _mg_fail_line _mg_cancel_line <<<"$MG_OUT"
+    MG_OUT="$(jq -rn --argjson h "${_mg_held_json:-[]}" --argjson c "${_mg_cancelled_json:-[]}" --argjson read "${_mg_live_read:-0}" \
+      '(reduce $c[].name as $x ($h; (index([$x]) // null) as $i | if $i == null then . else del(.[$i]) end)) as $f
+        | [$c[] | select(.name | IN($h[])) | .seen = (.actions and $read == 1)] as $k
+        | "\($f | join(", "))\u001f\([$k[] | select(.seen) | .name] | join(", "))\u001f\([$k[] | select(.seen | not) | .name] | join(", "))"' 2>/dev/null)"; then
+    IFS=$'\x1f' read -r _mg_fail_line _mg_cancel_line _mg_cancel_unread <<<"$MG_OUT"
   fi
   [[ -n "$_mg_fail_line" ]] && lines+=("Failing checks: $_mg_fail_line")
   [[ -n "$_mg_cancel_line" ]] &&
     lines+=("Cancelled checks (no newer run of their workflow is in flight on this head, so re-run each one; a cancelled check holds until a run of it passes): $_mg_cancel_line")
+  [[ -n "$_mg_cancel_unread" ]] &&
+    lines+=("Cancelled checks (this guard could not tell whether a newer run of each is in flight on this head, because the workflow-run list could not be read or another app posted the check; re-run each one unless a newer run is already in flight, as a cancelled check holds until a run of it passes): $_mg_cancel_unread")
   [[ -n "$_mg_nonreq_line" ]] && lines+=("$_mg_nonreq_line")
   [[ -n "$_mg_pending" ]] && lines+=("Pending checks (use --auto to merge once they pass): $_mg_pending")
   lines+=("Fix: read each thread and address it, then resolve the thread; get the changes-requested review updated; fix failing checks; a failed check clears only by passing or through merge_guard_ignored_checks. Then merge.")

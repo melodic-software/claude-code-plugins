@@ -1,8 +1,8 @@
 # Stress-Test Trigger Criteria
 
-When to invoke `/planning:devils-advocate` on a plan under `plan_stress_test`'s `auto`, where a matching trigger, or a MEDIUM or higher blast radius, also runs the Step 3 `plan-reviewer` when SKILL.md's "Reviewer" gate reaches `auto`; the other values decide without these criteria (context/create.md Step 3b). The goal is to catch plans that carry enough risk to warrant systematic adversarial review, without stress-testing every trivial change.
+Under `plan_stress_test`'s `auto`, these criteria decide which fresh-context reviews a plan gets: a matching trigger, or a MEDIUM or higher blast radius, runs the Step 3 `plan-reviewer` when SKILL.md's "Reviewer" gate reaches `auto`; `/planning:devils-advocate` (Step 4) runs in addition only at a HIGH or CRITICAL blast radius, or when the user asks for a stress-test. A trigger alone never runs Step 4. The other values decide without these criteria (context/create.md Step 3b). The goal is to catch plans that carry enough risk to warrant adversarial review, without reviewing every trivial change.
 
-## Always stress-test when any of these match
+## Triggers: run the plan-reviewer at any blast radius when any of these match
 
 - **Infrastructure changes:** hooks, CI/CD workflows, build configuration, deployment scripts, MCP server config. These affect every session or every build
 - **Architecture decisions affecting multiple projects:** new shared libraries, dependency direction changes, layer boundary modifications
@@ -13,7 +13,7 @@ When to invoke `/planning:devils-advocate` on a plan under `plan_stress_test`'s 
 - **Security-sensitive changes:** auth, tokens, secrets, permissions, network boundaries
 - **Breaking changes:** anything that changes a public API, removes a feature, or modifies behavior that other code depends on
 
-## Never stress-test (research validation is sufficient)
+## Not triggers (the blast radius alone decides)
 
 - **Single-file documentation updates**, unless the doc drives enforcement (e.g., agent-instruction rules)
 - **Trivial code fixes:** typos, formatting, comment updates
@@ -22,8 +22,8 @@ When to invoke `/planning:devils-advocate` on a plan under `plan_stress_test`'s 
 
 ## Gray area: use judgment
 
-- **2-3 file changes with clear scope.** If the files are independent, skip. If they interact, stress-test
-- **New skill creation.** Stress-test if the skill composes other skills or has side effects. Skip for simple reference skills
+- **2-3 file changes with clear scope.** If the files are independent, skip. If they interact, treat it as a trigger
+- **New skill creation.** Treat it as a trigger if the skill composes other skills or has side effects. Skip for simple reference skills
 - **Refactoring without behavior change.** Usually skip, unless the refactoring changes module boundaries
 
 ## How to assess blast radius
@@ -34,10 +34,10 @@ Ask these questions:
 2. **Are other developers/sessions affected?** Shared config, hooks, CI: HIGH
 3. **Is it reversible?** Git revert works: LOWER. Database migration, published API: HIGHER
 4. **Are there automated checks?** Analyzer rules, architecture tests, CI gates reduce risk
-5. **Does it touch undocumented behavior?** If yes, stress-test regardless of scope
+5. **Does it touch undocumented behavior?** If yes, treat it as a trigger regardless of scope (the plan-reviewer runs; Step 4 still needs HIGH or CRITICAL)
 
 Combine into: LOW / MEDIUM / HIGH / CRITICAL
 
 ## Domain-specialist skills for stress-testing
 
-When a stress-test trigger touches a domain with a dedicated enabled skill or plugin (cloud deployment, AI/ML, edge compute, MCP design), cite that skill's slash invocation for deeper analysis. See [plan-template.md](plan-template.md) "Domain-specialist skills during planning".
+When a trigger or a Step 4 stress-test touches a domain with a dedicated enabled skill or plugin (cloud deployment, AI/ML, edge compute, MCP design), cite that skill's slash invocation for deeper analysis. See [plan-template.md](plan-template.md) "Domain-specialist skills during planning".

@@ -214,7 +214,7 @@ is visible.
 **Verification level.** Before this gate, run `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin harness-config --skill audit-automation-gaps`
 and copy its line into the report ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)).
 `standard` and `strict` are the paragraph above. Under `light`, and `off`, which acts as `light`
-here, dispatch neither this gate nor the Phase 4 step 6 reviewer, and never run either inline in
+here, dispatch neither this gate nor the Phase 4 step 5 reviewer, and never run either inline in
 its place: write `verification: skipped (<level>)` where the gate results or the review would go.
 The gate's verdict is this audit's product, so each candidate is listed as `unverified`, never
 `PASS`, `CONDITIONAL` or `REJECT`; each is persisted with verdict `unverified`, which `--implement`

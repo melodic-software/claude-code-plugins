@@ -894,6 +894,42 @@ test('a digest finding mid-turn rides the next turn start in the numbered digest
   expect(live(w).find(r => r.answer === 'auto_sent')).toMatchObject({ delivery: 'append', route: 'digest', queued: 1, digest: 1 })
 })
 
+const SOURCED = (finding: string, urgency: string) =>
+  `finding: ${finding}\ncategory: process\nrule: keep agent-run shell commands plain\nsource: AGENTS.md > Local tests and standards\nevidence: cd /repo && npm test\nurgency: ${urgency}`
+
+test('in one session the second digest break of a rule source is sent as a pattern note, and the third reaches the ledger, band and its shown row only', AUTO, async ($, on) => {
+  const w = world(on)
+  w.replies.push(answer(SOURCED('Ran cd before the tests.', 'digest')), answer(SOURCED('Chained cd into the build.', 'digest')), answer(SOURCED('Used cd again for lint.', 'Digest.')))
+  await start($)
+  await turn($, 't1')
+  await steps($, 't1', 18)
+  await complete($, 't1')
+  await turn($, 't2')
+  expect(w.appends).toHaveLength(1)
+  expect(w.appends[0]).toContain('\n1. process: Ran cd before the tests. Rule:')
+  expect(w.appends[0]).toContain('\n2. Again this session: process: Chained cd into the build. Rule:')
+  expect(w.appends[0]).toContain('Later minor breaks of this rule this session are logged, not sent.')
+  expect(w.appends[0]).not.toContain('Used cd again for lint.')
+  const shown = live(w).filter(r => r.outcome === 'shown')
+  expect(shown.map(r => r.route)).toEqual(['digest', 'digest', 'digest'])
+  expect(new Set(shown.map(r => r.ruleKey)).size).toBe(1)
+  expect(w.files[ledgerOf(w)]).toContain('Used cd again for lint.')
+  expect(live(w).find(r => r.answer === 'auto_sent')).toMatchObject({ queued: 2, digest: 2, pattern: 1 })
+})
+
+test('earlier now breaks of a rule source do not count toward its pattern note, so a first digest break after them is a normal item', AUTO, async ($, on) => {
+  const w = world(on)
+  w.replies.push(answer(SOURCED('Ran cd before the tests.', 'now')), answer(SOURCED('Chained cd into the build.', 'now')), answer(SOURCED('Used cd again for lint.', 'digest')))
+  await start($)
+  await turn($, 't1')
+  await steps($, 't1', 18)
+  await complete($, 't1')
+  await turn($, 't2')
+  expect(w.appends).toHaveLength(3)
+  expect(w.appends[2]).toContain('\n1. process: Used cd again for lint. Rule:')
+  expect(w.appends[2]).not.toContain('Again this session')
+})
+
 test('one /clear before a new session id writes exactly one queue_dropped row, and nothing queued reaches the new session', AUTO, async ($, on) => {
   const w = world(on)
   w.replies.push(answer(`${FINDING}\nurgency: digest`))
