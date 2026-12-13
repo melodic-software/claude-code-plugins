@@ -3,6 +3,12 @@
 All notable changes to the `sql-server` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.15.1] - 2026-12-13
+
+### Fixed
+
+- Setup's `init` compares the stored registration's node, launch, config and data-dir paths as paths, so on Windows a stored `C:/...` path no longer counts as changing to the same `C:\...` path (letter case is ignored on Windows only), and an unchanged registration is no longer reported as reaching further ([#21233](https://github.com/melodic-software/claude-code-plugins/issues/21233)).
+
 ## [0.15.0] - 2026-12-13
 
 ### Added
