@@ -82,6 +82,25 @@ export function plan({ catalog, profile: name, inventory, layers, current = laye
     else if (!(repository[id] === true && !exclude.has(id))) writes[id] = desired.has(id);
   }
 
+  const leftAlone = new Set(untouched);
+  const neededBy = new Map();
+  const onAfter = (id) => (id in writes ? writes[id] : effective(layers, id) === true);
+  const queue = [...desired].filter((id) => inventory.has(id) && !leftAlone.has(id) && onAfter(id));
+  const walked = new Set(queue);
+  while (queue.length) {
+    const id = queue.pop();
+    for (const dep of inventory.get(id).dependsOn ?? []) {
+      if (!leftAlone.has(dep)) continue;
+      if (effective(layers, dep) !== true) neededBy.set(dep, [...new Set([...(neededBy.get(dep) ?? []), id])]);
+      if (!walked.has(dep)) {
+        walked.add(dep);
+        queue.push(dep);
+      }
+    }
+  }
+  const offAt = (id) => PRECEDENCE.find((level) => entriesOf(layers, level)[id] !== undefined) ?? null;
+  const dependenciesOff = [...neededBy].map(([id, by]) => ({ id, neededBy: by.sort(), offAt: offAt(id) }));
+
   const install = (id) => `claude plugin install ${id}`;
   const missing = [
     ...[...desired].filter((id) => !inventory.has(id) && !optional.has(id)).map((id) => ({ id, optional: false, install: install(id) })),
@@ -113,6 +132,7 @@ export function plan({ catalog, profile: name, inventory, layers, current = laye
     pinned,
     missing,
     untouched,
+    dependenciesOff,
     mcpOrLspOn: enabled.filter((id) => ships(id).mcp || ships(id).lsp),
     hookPluginsOff: disabled.filter((id) => ships(id).hooks || ships(id).mod),
     alwaysOnOff: leftOut.filter((id) => writes[id] === false),
