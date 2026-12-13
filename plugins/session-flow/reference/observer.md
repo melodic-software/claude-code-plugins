@@ -55,8 +55,9 @@ no rule, an unknown category or a finding over `observer_field_max` (240) charac
 `parse_failed`; the prompt states that cap for rule and evidence, and a longer one is cut to it.
 When the `evidence:` line is empty or only opens a block (a code fence, `|`, `>` or "quoted
 below"), the quote on the lines under it counts as the evidence. The quote ends at the next label at
-the reply's own quote depth, at a blank line or an unquoted line after a block quote, or where the
-fence closes, and the parser reads no other field from inside it. A finding with no evidence, or evidence that only says there is none (such as `none`,
+the reply's own quote depth; at a blank line, an unquoted line after a block quote or a line
+indented less than the quote; or where the fence closes, a fence left open ending at the next label.
+No other field, `resolved: yes` included, is read from inside the quote. A finding with no evidence, or evidence that only says there is none (such as `none`,
 `n/a`, `not given`, `unknown`, or text with no letter or digit), is dropped, never shown, sent or
 used to refuse a command, and counts as `parse_failed` with reason `no_evidence`. An optional last line routes the fix: `fix: session` (a dedicated session, with a
 ready command as harness findings carry, never auto-sent) or `fix: issue` (file it under the

@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { buildPrompt, parseReply } from './observer-live.js'
+import { buildPrompt, isResolved, parseReply } from './observer-live.js'
 import { FINDING } from './observer-live-test-helpers.js'
 
 test('parseReply reads none, a finding, and rejects malformed or overlong replies', async () => {
@@ -38,6 +38,13 @@ test('parseReply reads evidence quoted on the lines after its label, up to the n
   expect(reply('rule: r\nfix: issue')).toEqual({ kind: 'unparsable', reason: 'no_evidence', lengths: { finding: 1, rule: 1, evidence: 0 } })
 })
 
+test('isResolved reads its line outside the evidence quote only', async () => {
+  expect(isResolved('finding: none\nresolved: yes')).toBe(true)
+  expect(isResolved('finding: x\nevidence: ```\nresolved: yes\n```\nrule: r')).toBe(false)
+  expect(isResolved('finding: x\nevidence:\n> resolved: yes\nrule: r')).toBe(false)
+  expect(isResolved('finding: x\nevidence: ```\nresolved: yes\n```\nresolved: yes')).toBe(true)
+})
+
 test('parseReply reads a block opened on the evidence line and ends the quote where it ends', async () => {
   const reply = (tail: string) => parseReply(`finding: x\ncategory: process\nrule: r\n${tail}`)
   const evidence = (tail: string) => (({ kind, value }) => (kind === 'finding' ? value.evidence : kind))(reply(tail) as { kind: string; value: { evidence: string } })
@@ -48,8 +55,12 @@ test('parseReply reads a block opened on the evidence line and ends the quote wh
   expect(evidence('evidence:\n```git push --force```')).toBe('git push --force')
   expect(evidence('evidence:\n> ran gh pr merge 12\n\nThis breaks the merge rule.')).toBe('ran gh pr merge 12')
   expect(evidence('evidence:\n> ran gh pr merge 12\nThis breaks the merge rule.')).toBe('ran gh pr merge 12')
+  expect(evidence('evidence: |\n  gh pr merge 12\nThat skipped the verdict.')).toBe('gh pr merge 12')
   expect(evidence('evidence: (quoted below)')).toBe('unparsable')
   expect(evidence('evidence: ```\n```')).toBe('unparsable')
+  expect(evidence('evidence: ```\n```\nThat skipped the verdict.')).toBe('unparsable')
+  expect(reply('evidence:\n```gh pr merge 12\nfix: issue')).toMatchObject({ kind: 'finding', value: { evidence: 'gh pr merge 12', fix: { route: 'issue' } } })
+  expect(parseReply('finding: x\nevidence: ```bash\ngh pr merge 12\ncategory: process\nrule: r')).toMatchObject({ kind: 'finding', value: { evidence: 'gh pr merge 12', category: 'process', rule: 'r' } })
   expect(reply('evidence:\n> fix: session cleanup')).toEqual({ kind: 'finding', value: { finding: 'x.', category: 'process', rule: 'r', evidence: 'fix: session cleanup' } })
   expect(parseReply('> finding: x\n> category: process\n> evidence:\n> > gh pr merge 12\n> rule: r')).toMatchObject({ kind: 'finding', value: { evidence: 'gh pr merge 12', rule: 'r' } })
 })

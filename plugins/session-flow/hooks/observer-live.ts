@@ -44,8 +44,6 @@ const openBlock = (open: string | undefined) =>
     ? ''
     : `\nThe person is being shown this earlier finding: "${open}". If the assistant has since fixed it, add the line "resolved: yes" to your answer.\n`
 
-export const isResolved = (text: string) => /^\s*resolved\s*:\s*yes\b/im.test(text)
-
 const UNCLEAR = '\nThe person could not understand an earlier finding: write the finding and the rule in plain words a newcomer can follow, with no term left unexplained.\n'
 
 const KINDS = {
@@ -124,7 +122,10 @@ const LABEL = /^[-*>\s]*(?:finding|category|rule|evidence|fix|resolved)\s*:/i
 const EVIDENCE = /^[-*>\s]*evidence\s*:\s*(?:\*\*)?\s*(.*)$/i
 const OPENS_BLOCK = /^(?:[|>:]*|\(?(?:(?:quoted|see|shown)\s+)?below\)?[.:]?)$/i
 
+const TAG = /^[\w+.-]*$/
+
 const depth = (line: string) => (/^[-*>\s]*/.exec(line)?.[0] ?? '').split('>').length - 1
+const indent = (line: string) => (/^\s*/.exec(line)?.[0] ?? '').length
 const unquote = (text: string) => text.trim().replace(/^["'`]|["'`]$/g, '').trim()
 
 const fenceOf = (text: string) => {
@@ -140,36 +141,51 @@ const readEvidence = (lines: readonly string[]) => {
   if (at < 0) return { evidence: '', rest: lines }
   const inline = (EVIDENCE.exec(lines[at] ?? '')?.[1] ?? '').trim()
   const f = fenceOf(inline)
-  let fenced = f.open && !f.close && /^[\w+.-]*$/.test(f.inner)
+  let fenced = f.open && !f.close && TAG.test(f.inner)
   if (!fenced && !OPENS_BLOCK.test(inline)) return { evidence: unquote(f.open && f.close ? f.inner : inline), rest: lines }
   const base = depth(lines[at] ?? '')
   const quote: string[] = []
   let quoted = false
+  let margin = 0
+  let label: { end: number; kept: number } | undefined
   let end = at + 1
   for (; end < lines.length; end++) {
     const line = lines[end] ?? ''
     const text = line.replace(/^[\s>]*/, '').trim()
     const g = fenceOf(text)
+    const isLabel = LABEL.test(line) && depth(line) <= base
     if (fenced) {
       if (g.open && g.inner === '') {
         fenced = false
-        if (quote.length > 0) break
-      } else if (text !== '') quote.push(text)
+        break
+      }
+      if (isLabel && label === undefined) label = { end, kept: quote.length }
+      if (text !== '') quote.push(text)
       continue
     }
-    if (g.open && g.close && g.inner !== '') quote.push(g.inner)
-    else if (g.open) fenced = true
-    else if (LABEL.test(line) && depth(line) <= base) break
-    else if (text === '') {
-      if (quote.length > 0) break
-    } else {
-      if (quote.length === 0) quoted = depth(line) > base
-      else if (quoted && depth(line) <= base) break
-      quote.push(text)
+    if (isLabel) break
+    if (g.open && !g.close && TAG.test(g.inner)) {
+      fenced = true
+      continue
     }
+    if (text === '') {
+      if (quote.length > 0) break
+      continue
+    }
+    if (quote.length === 0) {
+      quoted = depth(line) > base
+      margin = indent(line)
+    } else if ((quoted && depth(line) <= base) || indent(line) < margin) break
+    quote.push(g.open ? g.inner : text)
+  }
+  if (fenced && label !== undefined) {
+    quote.splice(label.kept)
+    end = label.end
   }
   return { evidence: unquote(quote.join(' ')), rest: [...lines.slice(0, at + 1), ...lines.slice(end)] }
 }
+
+export const isResolved = (text: string) => readEvidence(clean(text).split(/\r?\n/)).rest.some(l => /^\s*resolved\s*:\s*yes\b/i.test(l))
 
 const NO_EVIDENCE = /^(?:none(?: given)?|n\/?a|not (?:given|available)|unavailable|unknown|no (?:quote|evidence))$/i
 
