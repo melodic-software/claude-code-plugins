@@ -2,6 +2,7 @@
 """audit-suite - static health audit for a `claude plugin eval` suite.
 
     audit-suite <plugin-dir|suite-dir> [--json]
+    audit-suite <plugin-dir|suite-dir>... --counter NAME [--size-guide N]
 
 Reports coverage and calibration gaps without calling a model or editing files:
   - skills with no case
@@ -11,6 +12,13 @@ Reports coverage and calibration gaps without calling a model or editing files:
     and PASS/FAIL label counts for judged graders that have samples
   - legacy-only skills (only skills/<skill>/evals/evals.json)
   - skills with no should-not-fire case (advisory)
+
+--counter prints one count summed over every target, in the <field>=<number>
+shape a counter ceiling reads:
+  uncalibrated_judged  judged graders without labeled samples
+  legacy_sets          skills that still ship a legacy evals.json
+  cases_over_guide     one "<plugin>:<skill> cases_over_guide=<n>" line per
+                       skill with more than --size-guide cases, n the excess
 
 Exit codes:
     0  target read and audited
@@ -23,6 +31,7 @@ import json
 import os
 import re
 import sys
+from typing import Any
 
 MIN_PYTHON = (3, 8)
 
@@ -37,6 +46,9 @@ VALIDATE_CASES_PY = os.path.normpath(
 EVAL_DIR_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 ROUTE_DESIGN = "/evals:design"
 ROUTE_CALIBRATE = "/evals:plugin-eval"
+
+
+COUNTERS = ("uncalibrated_judged", "legacy_sets", "cases_over_guide")
 
 
 def _load_module(name, path):
@@ -253,7 +265,7 @@ def _read_sample_counts(case_dir, grader_name):
     return (pass_count, fail_count), None
 
 
-def audit(target):
+def audit(target: str) -> dict[str, Any]:
     """Audit a plugin or suite directory and return the structured report dict."""
     plugin, plugin_dir, eval_dir = resolve_target(target)
     skills = discover_skills(plugin_dir)
@@ -265,6 +277,7 @@ def audit(target):
     has_should_not_fire = set()
     judged_without_samples = []
     judged_with_samples = []
+    cases_per_skill: dict[str, int] = {}
 
     case_dirs = validate_cases.discover_cases(eval_dir) if eval_dir else []
     for case_dir in case_dirs:
@@ -273,6 +286,11 @@ def audit(target):
         named = case_skills.skills_under_test(
             prompt, prompt_file, tag_sources, graders, plugin
         )
+
+        for ref_skill in sorted(
+            {str(s) for p, s in named if p == plugin and s in skill_set}
+        ):
+            cases_per_skill[ref_skill] = cases_per_skill.get(ref_skill, 0) + 1
 
         for ref_plugin, ref_skill in named:
             if ref_plugin != plugin or ref_skill not in skill_set:
@@ -381,7 +399,9 @@ def audit(target):
             "judged_with_samples": len(judged_with_samples),
             "legacy_only": len(legacy_only),
             "no_should_not_fire": len(no_should_not_fire),
+            "legacy_sets": len(legacy_skills),
         },
+        "cases_per_skill": dict(sorted(cases_per_skill.items())),
         "no_case": no_case,
         "no_deterministic_trigger": no_deterministic_trigger,
         "multi_skill_trigger_only": multi_skill_trigger_only,
@@ -453,6 +473,26 @@ def format_text(report):
     return "\n".join(lines)
 
 
+def format_counter(
+    name: str, reports: list[dict[str, Any]], size_guide: int = 0
+) -> str:
+    """Format one counter over several audit reports as <field>=<number> lines."""
+    if name == "uncalibrated_judged":
+        total = sum(r["counts"]["judged_without_samples"] for r in reports)
+        return "uncalibrated_judged=%d" % total
+    if name == "legacy_sets":
+        return "legacy_sets=%d" % sum(r["counts"]["legacy_sets"] for r in reports)
+    lines: list[str] = []
+    for report in reports:
+        for skill, count in report["cases_per_skill"].items():
+            if count > size_guide:
+                lines.append(
+                    "%s:%s cases_over_guide=%d"
+                    % (report["plugin"], skill, count - size_guide)
+                )
+    return "\n".join(sorted(lines))
+
+
 def main(argv=None):
     """CLI entry point for audit-suite."""
     if sys.version_info < MIN_PYTHON:
@@ -465,23 +505,50 @@ def main(argv=None):
         description=__doc__,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    parser.add_argument("target", help="plugin directory or eval suite directory")
+    parser.add_argument(
+        "target", nargs="+", help="plugin directory or eval suite directory"
+    )
     parser.add_argument(
         "--json", action="store_true", help="print the audit report as JSON"
     )
+    parser.add_argument(
+        "--counter",
+        choices=COUNTERS,
+        help="print one count summed over every target, for a counter ceiling",
+    )
+    parser.add_argument(
+        "--size-guide",
+        type=int,
+        help="cases per skill above which cases_over_guide counts the excess",
+    )
     args = parser.parse_args(argv)
+    if len(args.target) > 1 and not args.counter:
+        parser.error("several targets need --counter")
+    if args.counter == "cases_over_guide" and (
+        args.size_guide is None or args.size_guide < 0
+    ):
+        parser.error("--counter cases_over_guide needs --size-guide N (N >= 0)")
 
-    target = os.path.abspath(args.target)
-    if not os.path.isdir(target):
-        sys.stderr.write("error: not a directory: %s\n" % args.target)
-        return 2
-    try:
-        os.listdir(target)
-    except OSError as error:
-        sys.stderr.write("error: cannot read %s (%s)\n" % (args.target, error))
-        return 2
+    targets: list[str] = []
+    for raw in args.target:
+        target = os.path.abspath(raw)
+        if not os.path.isdir(target):
+            sys.stderr.write("error: not a directory: %s\n" % raw)
+            return 2
+        try:
+            os.listdir(target)
+        except OSError as error:
+            sys.stderr.write("error: cannot read %s (%s)\n" % (raw, error))
+            return 2
+        targets.append(target)
 
-    report = audit(target)
+    if args.counter:
+        print(
+            format_counter(args.counter, [audit(t) for t in targets], args.size_guide)
+        )
+        return 0
+
+    report = audit(targets[0])
     if args.json:
         print(json.dumps(report, indent=2))
     else:
