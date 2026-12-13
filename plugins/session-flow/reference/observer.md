@@ -52,10 +52,11 @@ finding is tied to a rule or owner decision the session's own instructions or co
 and its evidence quotes the exact text from the session that shows the act; the built-in
 instructions tell the check to answer `finding: none` when in doubt. The reply is labeled lines, parsed leniently; a reply with
 no rule, an unknown category or a finding over `observer_field_max` (240) characters counts as
-`parse_failed`; the prompt states that cap for rule and evidence, and a longer one is cut to it. A
-finding whose `evidence` line is missing, empty or a placeholder (`none`, `n/a`, `not given`, or no
-letter or digit) is dropped, never shown, sent or used to refuse a command, and counts as
-`parse_failed` with reason `no_evidence`. An optional last line routes the fix: `fix: session` (a dedicated session, with a
+`parse_failed`; the prompt states that cap for rule and evidence, and a longer one is cut to it.
+Evidence on the lines after an empty `evidence:` label, up to the next label, counts as the
+evidence. A finding with no evidence, or evidence that only says there is none (such as `none`,
+`n/a`, `not given`, `unknown`, or text with no letter or digit), is dropped, never shown, sent or
+used to refuse a command, and counts as `parse_failed` with reason `no_evidence`. An optional last line routes the fix: `fix: session` (a dedicated session, with a
 ready command as harness findings carry, never auto-sent) or `fix: issue` (file it under the
 repository's filing rules); a missing or unknown line means here, and never fails the parse.
 

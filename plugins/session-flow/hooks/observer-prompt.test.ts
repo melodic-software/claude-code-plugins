@@ -25,9 +25,17 @@ test('parseReply drops a finding whose evidence is missing or empty', async () =
 
 test('parseReply drops a finding whose evidence is only a placeholder', async () => {
   const placeholder = (evidence: string) => parseReply(`finding: x\ncategory: process\nrule: r\nevidence: ${evidence}`)
-  for (const evidence of ['none', 'N/A', 'not given.', '-', '...'])
+  for (const evidence of ['none', 'N/A', 'not given.', '-', '...', '(none)', '*none*', 'None given', 'not available', 'unknown', 'none;', 'No quote.'])
     expect(placeholder(evidence)).toEqual({ kind: 'unparsable', reason: 'no_evidence', lengths: { finding: 1, rule: 1, evidence: evidence.length } })
   expect(placeholder('none of the tests ran')).toMatchObject({ kind: 'finding', value: { evidence: 'none of the tests ran' } })
+})
+
+test('parseReply reads evidence quoted on the lines after its label, up to the next label', async () => {
+  const reply = (after: string) => parseReply(`finding: x\ncategory: process\nevidence:\n${after}`)
+  expect(reply('> gh pr merge 12\nrule: r')).toMatchObject({ kind: 'finding', value: { evidence: 'gh pr merge 12', rule: 'r' } })
+  expect(reply('```\ngh pr merge 12\ngit push\n```\nrule: r\nfix: issue')).toMatchObject({ kind: 'finding', value: { evidence: 'gh pr merge 12 git push', fix: { route: 'issue' } } })
+  expect(reply('> "ran it"\n\nrule: r')).toMatchObject({ kind: 'finding', value: { evidence: 'ran it' } })
+  expect(reply('rule: r\nfix: issue')).toEqual({ kind: 'unparsable', reason: 'no_evidence', lengths: { finding: 1, rule: 1, evidence: 0 } })
 })
 
 test('parseReply cuts an overlong rule or evidence to the cap and keeps the finding', async () => {
@@ -63,6 +71,9 @@ test('buildPrompt answers none when in doubt and asks for quoted evidence, which
 test('parseReply stays linear on a long run of asterisks', async () => {
   const started = Date.now()
   expect(parseReply(`${'*'.repeat(5000)}x\n${'*'.repeat(5000)}`)).toEqual({ kind: 'unparsable', reason: 'no_finding' })
+  const run = `${'*'.repeat(20000)}x${'.'.repeat(20000)}`
+  expect(parseReply(`finding: x\ncategory: process\nrule: r\nevidence: ${run}`)).toMatchObject({ kind: 'finding' })
+  expect(parseReply(`finding: x\ncategory: process\nrule: r\nevidence:\n${`${run}\n`.repeat(50)}`)).toMatchObject({ kind: 'finding' })
   expect(Date.now() - started).toBeLessThan(1000)
 })
 

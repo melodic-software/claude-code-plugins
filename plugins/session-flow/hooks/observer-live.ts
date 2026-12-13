@@ -120,7 +120,23 @@ const field = (lines: readonly string[], label: string) => {
   return undefined
 }
 
-const isPlaceholder = (evidence: string) => !/[\p{L}\p{N}]/u.test(evidence) || /^(?:none|n\/?a|not given)\.?$/i.test(evidence)
+const LABEL = /^[-*>\s]*(?:finding|category|rule|evidence|fix|resolved)\s*:/i
+
+const evidenceOf = (lines: readonly string[]) => {
+  const inline = field(lines, 'evidence')
+  if (inline !== '') return inline ?? ''
+  const at = lines.findIndex(l => /^[-*>\s]*evidence\s*:/i.test(l))
+  const end = lines.findIndex((l, i) => i > at && LABEL.test(l))
+  const quoted = lines.slice(at + 1, end < 0 ? undefined : end).map(l => l.replace(/^[\s>]*/, '').trim()).filter(l => l !== '' && !l.startsWith('```'))
+  return quoted.join(' ').replace(/^["'`]|["'`]$/g, '').trim()
+}
+
+const NO_EVIDENCE = /^(?:none(?: given)?|n\/?a|not (?:given|available)|unavailable|unknown|no (?:quote|evidence))$/i
+
+const isPlaceholder = (evidence: string) => {
+  const core = /[\p{L}\p{N}](?:.*[\p{L}\p{N}])?/su.exec(evidence)?.[0]
+  return core === undefined || NO_EVIDENCE.test(core)
+}
 
 export const cap = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text)
 
@@ -130,7 +146,7 @@ export const parseReply = (text: string, fieldMax = FIELD_MAX): Parsed => {
   if (finding === undefined || finding === '') return { kind: 'unparsable', reason: 'no_finding' }
   if (/^none\.?$/i.test(finding)) return { kind: 'none' }
   const rule = field(lines, 'rule') ?? ''
-  const evidence = field(lines, 'evidence') ?? ''
+  const evidence = evidenceOf(lines)
   const raw = (field(lines, 'category') ?? '').toLowerCase()
   const category = CATEGORIES.find(c => raw.startsWith(c))
   const lengths = { finding: finding.length, rule: rule.length, evidence: evidence.length }
