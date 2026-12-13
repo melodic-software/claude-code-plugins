@@ -171,9 +171,10 @@ lowest first: the default, the `userConfig` option of the same name, the team fi
 
 Its values:
 
-- `auto`: the `plan-reviewer` agent and `/planning:devils-advocate` in plan-review mode when Step
-  3b's blast radius is MEDIUM or higher or a trigger matches; the `plan-reviewer` agent also when the
-  user asks for a review. A LOW plan with no trigger runs neither.
+- `auto`: one fresh-context review. The `plan-reviewer` agent when Step 3b's blast radius is
+  MEDIUM or higher, a trigger matches, or the user asks for a review; `/planning:devils-advocate` in
+  plan-review mode on top of it only when the blast radius is HIGH or CRITICAL or the user asks for a
+  stress-test. A LOW plan with no trigger runs neither.
 - `reviewer`: the `plan-reviewer` agent only, whatever the blast radius.
 - `devils-advocate`: `/planning:devils-advocate` only, whatever the blast radius.
 - `both`: both, whatever the blast radius.

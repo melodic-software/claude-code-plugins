@@ -132,7 +132,7 @@ Stress-test needed: [Yes — invoking /planning:devils-advocate / No — researc
 Reason: <1-2 sentences>
 ```
 
-Under `plan_stress_test`'s `auto`: if LOW and no triggers match, skip Step 4 (Formal Stress-Test) only and continue at Step 4.5, then Steps 4.6-4.7 before presenting; if MEDIUM or higher, or any trigger matches, proceed to Step 4, then Steps 4.5-4.7. Under `reviewer`, skip Step 4 and answer `No` on the `Stress-test needed` line, whatever the assessment says. Under `devils-advocate` or `both`, proceed to Step 4 and answer `Yes`, whatever the assessment says. Name the setting as the reason when it overrides the assessment.
+Under `plan_stress_test`'s `auto`, the draft gets one fresh-context review: if HIGH or CRITICAL, or the user asks for a stress-test, proceed to Step 4, then Steps 4.5-4.7; otherwise (LOW or MEDIUM, with or without a matching trigger) skip Step 4 (Formal Stress-Test) only, since Step 3's plan-reviewer is the single check, and continue at Step 4.5, then Steps 4.6-4.7 before presenting. Under `reviewer`, skip Step 4 and answer `No` on the `Stress-test needed` line, whatever the assessment says. Under `devils-advocate` or `both`, proceed to Step 4 and answer `Yes`, whatever the assessment says. Name the setting as the reason when it overrides the assessment.
 
 ## Step 4: Formal Stress-Test and Research-Iterate (conditional)
 
