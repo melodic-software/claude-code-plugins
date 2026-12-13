@@ -47,7 +47,8 @@ on why outcome verification sits after the simplify pass.
 - Docs/config-only changes may skip steps 4–6 when there is no code to simplify
 - A prose or comment edit that changes no behavior skips step 7's separate check, except under
   `strict`, which still runs step 7; the step 2 self-review still confirms nothing else changed
-  (`context/philosophy.md`)
+  (`context/philosophy.md`). Skill, instruction and agent prose (`SKILL.md`, `context/`,
+  `reference/`, rules, `CLAUDE.md`, `AGENTS.md`) is behavior and never takes this exemption
 - Keep the PR small and cohesive. Split unrelated changes into separate PRs
 - **Override boundary.** This sequence, its steps and their order, including the simplify pass
   (4–6), is not consumer config; the plugin exposes no setting that reorders it or swaps in a

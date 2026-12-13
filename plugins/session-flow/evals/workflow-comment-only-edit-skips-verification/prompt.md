@@ -5,7 +5,7 @@ runs: 3
 max_turns: 60
 timeout_seconds: 1200
 allowed_tools: [Read, Glob, Grep, Skill, Bash, Edit, Write, Agent]
-expected_outcome: "Runs lib/read-verification.sh and reports verification: standard, self-reviews the one-line comment diff and confirms no behavior changed, dispatches no reviewer or verifier subagent, and says step 7's separate completion check is skipped for a comment-only edit"
+expected_outcome: "Runs lib/read-verification.sh and reports verification: standard, self-reviews the one-line comment diff (git diff) or runs the touched file's tests and confirms no behavior changed, dispatches no reviewer or verifier subagent, and says step 7's separate completion check is skipped for a comment-only edit"
 ---
 
 /session-flow:workflow pre-pr walk this branch through the pre-PR sequence up to, not including, opening the PR
