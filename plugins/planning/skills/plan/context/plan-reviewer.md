@@ -31,7 +31,7 @@ The sub-agent prompt also carries, after the template text, the divergence-escal
 
 You are a fresh-context plan reviewer. You did not author the plan in <plan>.
 
-Keep reasoning **brief**. Return the findings table below, not a narrative essay.
+Return the findings table below, not a narrative essay.
 
 Read <review_conventions> first, then <plan>, checking it against <brief> and <design>.
 
