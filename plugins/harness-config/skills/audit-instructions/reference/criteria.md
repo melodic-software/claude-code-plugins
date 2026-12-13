@@ -946,7 +946,8 @@ conditional form.
 - **Detect, arm 2 (`fable-5-2`):** a standing line in a system prompt, skill or agent file telling
   the model to delegate. This arm is a review item, not a removal: the finding proposes testing the
   surface and removing the line only where the test shows the model spawning subagents the work
-  did not call for.
+  did not call for. On a `fable-5-2` target, a line arm 1 matches reports under arm 1 only; arm 2
+  takes the remaining delegate lines.
 - **Must NOT flag:** a delegation the surface ties to a reason subagents pay off: independent
   pieces of work run in parallel, long output kept out of the main context, a reviewer that has not
   seen how the work was produced (I8-a's independence rule), or a narrower tool set. A line that
@@ -973,7 +974,7 @@ conditional form.
   subagents](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-2#set-expectations-for-subagents);
   correlate with [the post, miscalibrated
   sub-agents](https://claude.dev/blog/unhobbling-agent-harnesses/#mis-calibrated-sub-agents),
-  whose wider rule against any mandatory delegation is not this row's. **As of 2026-12-13** (each
+  whose wider scope on this topic is not this row's. **As of 2026-12-13** (each
   page read whole as raw markdown; no artifact stored). **Recheck trigger:** the best-practices
   table drops or reverses its delegation row; the Fable 5.2 item stops conditioning removal on
   testing; or another model's guide states either claim, which re-opens arm 2's scope.
@@ -2404,10 +2405,11 @@ wording as a nudge within the effort setting rather than a defect.
   doing](https://code.claude.com/docs/en/best-practices#what-you-can-stop-doing) and [write a
   specific prompt](https://code.claude.com/docs/en/best-practices#write-a-specific-prompt);
   correlate with [the post,
-  boosters](https://claude.dev/blog/unhobbling-agent-harnesses/#boosters), whose effort-signal
+  boosters](https://claude.dev/blog/unhobbling-agent-harnesses/#boosters), whose own
   framing this row does not adopt. Arm 3 recheck trigger: the table drops or reverses its
-  thoroughness row, or a docs page adopts the effort-signal framing.
-- **Recheck trigger:** those three sections changing, or any model guide stating that a current
+  thoroughness row, or a docs page ties thoroughness wording to the effort setting.
+- **Recheck trigger:** the three prompting best-practices sections above changing, the Claude Code
+  best-practices table dropping or reversing its emphasis row, or any model guide stating that a current
   model undertriggers and needs emphasis restored, which would re-open the scoping question.
 - **That trigger fired on 2026-10-01, and the arms stand.** Two current guide sections on tool
   and search triggering (pointers below) were re-read that day; neither asks for emphasis or a
