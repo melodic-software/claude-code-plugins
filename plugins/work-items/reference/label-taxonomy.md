@@ -46,15 +46,18 @@ apply, so existing repos need zero migration.
 
 Binding shape (every entry optional; unlisted roles keep their defaults):
 
-```yaml
-tracker:
-  config:
-    role_labels:
-      autonomous-eligible: agent-ready
-      human-gated: needs-human
-      recurring-maintenance: recurring
-      owner-decision: needs-owner-decision
-      session-owned: session-owned
+```json
+{
+  "config": {
+    "role_labels": {
+      "autonomous-eligible": "agent-ready",
+      "human-gated": "needs-human",
+      "recurring-maintenance": "recurring",
+      "owner-decision": "needs-owner-decision",
+      "session-owned": "session-owned"
+    }
+  }
+}
 ```
 
 Resolve the mapping at the start of every action invocation that uses a role and use the resolved
