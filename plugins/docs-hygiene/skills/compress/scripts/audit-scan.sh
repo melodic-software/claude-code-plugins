@@ -58,8 +58,6 @@ emit_row() {
   printf '| `%s` | %s | %s | %s |\n' "$1" "$2" "$3" "$4"
 }
 
-# Map chezmoi source names to target names per segment: dot_x -> .x, drop
-# private_/readonly_/executable_ and a trailing .tmpl.
 chezmoi_target_path() {
   local seg segs=() out=()
   IFS=/ read -ra segs <<<"$1"
