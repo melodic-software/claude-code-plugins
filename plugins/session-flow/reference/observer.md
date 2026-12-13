@@ -67,10 +67,10 @@ repository value is dropped, the user's value stands, and an `option_invalid` ro
 (`resolveBash` in `hooks/exec-bash.mjs`), so on Windows it never runs the WSL relay in System32.
 An unreadable default branch, no bash found, or a `session-flow.yaml` that does not parse leaves
 the user's options in force, and each note the reader returns is recorded as a `team_unread` row;
-the no-bash note names the fix. A
-session whose root is `$HOME`, an ancestor of it, or not inside a git working tree has no repository
-layer and writes no row. The module
-(`hooks/observer-team.ts`) validates the team keys and passes those notes on.
+the no-bash note names the fix. A session whose root is `$HOME`, an ancestor of it, or not inside
+a git working tree has no repository layer and writes no row, except the no-bash note, which is
+written before the root is checked. The module (`hooks/observer-team.ts`) validates the team keys
+and passes those notes on.
 
 **Stale and repeated replies.** A reply that arrives after the next turn started, or after the
 session ended, is dropped as `stale`; its row's `held` says whether it carried a finding. Findings already reported (the last `observer_list_max`, default 50, across sessions) and
