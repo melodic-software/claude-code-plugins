@@ -57,7 +57,13 @@ sweep. The bare word `unattended` is not this flag: stop and name `--unattended`
    retention-swept besides (pointer:
    [All settings § cleanupPeriodDays](https://code.claude.com/docs/en/settings-reference#cleanupperioddays)).
    When the session is worth keeping:
-   **Native suggestions** are on unless `native_suggestions` resolves `off`: the team `docs/conventions/session-flow.yaml` value wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset); with none set they are on. A value other than `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. When off, skip the sentence below and write nothing in its place, not even a note that it was skipped or why.
+   **Native suggestions.** Resolve `native_suggestions` by walking these layers from highest to lowest and stopping at the first one that is set:
+
+   1. The team `docs/conventions/session-flow.yaml` value.
+   2. `${user_config.native_suggestions}` (a literal unexpanded token means unset).
+   3. None set: `on`.
+
+   If the layer you stop at holds a value other than `on` or `off`, name it and resolve `on`; never fall through to a lower layer. When the result is `off`, skip the sentence below and write nothing in its place, not even a note that it was skipped or why.
    If /export is available in your session (gate basis: **Verification record: `/export`** below) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), suggest that the person run it for a durable conversation copy at `<memory_dir>/exports/<YYYYMMDDTHHMMSSZ>-<topic>.txt` after verifying the memory root's self-ignore guard (a `.gitignore` containing `*`; create it and announce it when absent). This skill never invokes `/export` itself. **`--unattended`:** make no suggestion and write `Withheld suggestion (unattended): /export` in the output.
    That destination is machine-local, so when the machine may go away, also
    surface copying the export off the machine as a "preserve off the machine" item.

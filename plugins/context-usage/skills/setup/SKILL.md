@@ -40,6 +40,8 @@ live only in `${CLAUDE_PLUGIN_ROOT}/hooks/zone-defaults.ts`; read them there whe
 a value. The consumer-facing interface (snapshot path pattern, `valid_until` freshness rule,
 zones.json shape) is owned by `${CLAUDE_PLUGIN_ROOT}/reference/reader-contract.md`. Open plugin files by the `${CLAUDE_PLUGIN_ROOT}`
 paths this skill names, with the `Read` tool; never Glob or Grep the plugin directory.
+An installed plugin runs from a deeply nested cache path, and a search passed that path can fail
+to start on some hosts because the path is too long, while reading a named file still works.
 
 ## `check` (read-only)
 

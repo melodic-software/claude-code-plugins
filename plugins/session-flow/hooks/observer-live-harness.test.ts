@@ -1,9 +1,10 @@
-import type { SessionRateLimit } from 'claude-code'
+import type { ModelForkResult, SessionRateLimit } from 'claude-code'
 import { type Engine, expect } from 'claude-code/testing'
 
 import { snapshotPath } from './context-zone-reader.js'
+import { ruleKey } from './observer-live.js'
 import SAMPLE from './observer-harness.transcript.js'
-import { BAND, DATA, FINDING, PROJECT, SID, type World, answer, complete, ledgerFiles, ledgerOf, live, settle, start, steps, test, turn, world } from './observer-live-test-helpers.js'
+import { BAND, DATA, FINDING, PROJECT, SID, USAGE, type World, answer, complete, ledgerFiles, ledgerOf, live, settle, start, steps, test, turn, world } from './observer-live-test-helpers.js'
 
 const HARNESS = { options: { observer_harness_check: true, observer_step_check: false } }
 const HOOK_TRANSCRIPT = '/transcripts/hooks.jsonl'
@@ -57,6 +58,27 @@ test('a zone rise context-usage publishes during a measure is reported on that s
   expect(live(w).filter(r => r.harness === 'context').map(r => r.subject)).toEqual(['600000 tokens, 60% of the auto-compact window, moderate zone'])
 })
 
+test('an idle harness finding waits for the turn-end check in flight, then goes with its finding in one observer turn', { options: { ...HARNESS.options, observer_auto_send: true, observer_turn_end_check: true } }, async ($, on) => {
+  const w = world(on)
+  on('session.measure', (_, e) => ({ changed: e.changed }))
+  let release = (_: ModelForkResult) => {}
+  w.replies.push(() => new Promise(r => (release = r)))
+  await start($)
+  await turn($, 't1')
+  await $.tool.call({ tool: 'Bash', command: 'true' })
+  await complete($, 't1')
+  await measure($, 100_000, 10, [{ kind: 'five_hour', percentUsed: 85, resetsAt: 'r1' }])
+  expect(live(w)).toContainEqual(expect.objectContaining({ harness: 'rate-limit' }))
+  expect(w.submits).toEqual([])
+  release({ isAnswered: true, text: FINDING, usage: USAGE })
+  await settle()
+  expect(w.submits).toHaveLength(1)
+  expect(w.submits[0]).toContain('> harness: The five_hour rate-limit window is 85% used.')
+  expect(w.submits[0]).toContain('> verification: Merged without reading the pr-verify verdict.')
+  expect(live(w).find(r => r.answer === 'auto_sent')).toMatchObject({ delivery: 'submit', held: 2 })
+  expect(live(w).find(r => r.trigger === 'turn-end')).toMatchObject({ outcome: 'shown' })
+})
+
 test('with harness checks off no harness hook reads the transcript or records a row', async ($, on) => {
   const w = world(on)
   on('session.info', () => ({ value: { platform: 'wsl', transcriptPath: HOOK_TRANSCRIPT } }))
@@ -80,11 +102,41 @@ test('a rule found across sessions past the threshold suggests one codify sessio
   const ledger = ledgerOf(w)
   expect(w.files[ledger]).toContain('A rule was broken in 3 observer findings across 3 sessions')
   expect(w.files[ledger]).toContain('claude -n codify-r6-merge-only-after-the-verdict "/corrections:codify R6 merge only after the verdict (handoff Current rules)"')
-  expect(w.store.codified).toEqual([rule])
+  expect(w.store.codified).toEqual([ruleKey({ rule })])
   expect(live(w).find(r => r.outcome === 'shown')).toMatchObject({ rule })
   expect(w.forks.length).toBe(forks)
   await steps($, 't1', 12)
   expect((w.files[ledger]?.match(/A rule was broken/g) ?? []).length).toBe(1)
+})
+
+const SOURCE = 'handoff > Current rules'
+const shownRow = (rule: string) => `${JSON.stringify({ outcome: 'shown', rule, ruleKey: ruleKey({ rule, source: SOURCE }) })}\n`
+
+test('codify counts findings by their rule source across wordings and sessions, names the source in its prompt, and stores the key', { options: { observer_harness_check: true } }, async ($, on) => {
+  const w = world(on)
+  w.files[`${DATA}/session-flow-observer/live-a.jsonl`] = shownRow('merge waits for the verdict') + shownRow('no merge before pr-verify says so')
+  w.replies.push(answer(`${FINDING}\nsource: ${SOURCE}`))
+  await start($)
+  await turn($, 't1')
+  await steps($, 't1', 6)
+  const ledger = w.files[ledgerOf(w)]
+  expect(ledger).toContain('A rule was broken in 3 observer findings across 2 sessions: R6 merge only after the verdict (handoff Current rules)')
+  expect(ledger).toContain('claude -n codify-handoff-current-rules "/corrections:codify R6 merge only after the verdict (handoff Current rules) (written in handoff > Current rules)"')
+  expect(w.store.codified).toEqual([ruleKey({ rule: 'any', source: SOURCE })])
+})
+
+test('a rule already in the codified list as text does not fire codify again under its new source key', { options: { observer_harness_check: true } }, async ($, on) => {
+  const w = world(on)
+  const rule = 'R6 merge only after the verdict (handoff Current rules)'
+  w.files[`${DATA}/session-flow-observer/live-a.jsonl`] = shownRow('merge waits for the verdict') + shownRow('no merge before pr-verify says so')
+  w.store.codified = [`${rule}.`]
+  w.replies.push(answer(`${FINDING}\nsource: ${SOURCE}`))
+  await start($)
+  await turn($, 't1')
+  await steps($, 't1', 6)
+  expect(live(w).find(r => r.outcome === 'shown')).toMatchObject({ ruleKey: ruleKey({ rule, source: SOURCE }) })
+  expect(w.files[ledgerOf(w)]).not.toContain('A rule was broken')
+  expect(w.store.codified).toEqual([`${rule}.`])
 })
 
 test('after /clear the codify count reads the ended session as another session', { options: { observer_harness_check: true } }, async ($, on) => {

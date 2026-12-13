@@ -105,7 +105,7 @@ The plan is a proposal, not a commitment. The user approves, modifies, or reject
 
 1. The structured plan (Step 2, updated by Steps 3-4 if applicable)
 2. Blast-radius assessment (Step 3b)
-3. Reviewer line (Step 3): `Reviewer: ran (<reason>)` or `Reviewer: skipped (<reason>)`, e.g. `Reviewer: skipped (blast radius LOW, no trigger)`; then the stress-test summary (Step 4, if run), or "Skipped: blast radius LOW, no triggers matched", or "Skipped: `plan_stress_test` is `reviewer`"
+3. Reviewer line (Step 3): `Reviewer: ran (<reason>)` or `Reviewer: skipped (<reason>)`, e.g. `Reviewer: skipped (blast radius LOW, no trigger)`; then the stress-test summary (Step 4, if run), or "Skipped: blast radius LOW or MEDIUM; Step 4 needs HIGH or CRITICAL or a user request", or "Skipped: `plan_stress_test` is `reviewer`"
 4. **Execution shape** (Step 4.5): the four-dimension table, parallelism shape and per-phase routing table, with each `multi-shape` phase's attempt constraints and selection rule. Skipped for single-phase plans
 5. **Displaced answers and new external effects** ("Plan changes after the Brief"). One bullet per changed answer, `Q<N> (<plain name>): you answered <was>; the plan proposes <new>`, then the new external effect and the source (`reviewer fix`, `research update`, or `stress-test finding`); a change with no answer behind it leads with `none` in place of `Q<N>`. Omit the block when empty. The approval request says one "approve" reconfirms every listed row, and a reply naming a row handles that row alone
 6. **Decisions made (gate-passed)** (Step 4.6). Table per [context/tag-decisions.md](context/tag-decisions.md) "Presentation contract": `Decision | What it changes in the plan | Basis (evidence) | Source`, one row per gate-passed `[EXEC-SHAPE]` / `[FALLBACK]` tag and per deferred Brief question the plan resolved (Source `deferred Q<N>`), written for a cold reader (no session shorthand). Below-bar decisions never appear here. An empty section ("no unilateral decisions. Every PLAN item traces to brief") is valid
@@ -160,7 +160,14 @@ The command and this skill share a name, so "plan this" can mean either.
 - **`/plan` (built-in command)**: enters plan mode. Its forms are in the `/plan` row of [All commands](https://code.claude.com/docs/en/commands#all-commands). This skill offers it to the person and never runs it.
 - **This skill (marketplace plugin).** The planning discipline: stress-test, blast radius, an approval gate, and a persisted PLAN.md a cleared session can execute.
 
-**Native suggestions** are on unless `native_suggestions` resolves `off`, the value the line below prints: a personal `<home>/planning.local.yaml` value wins over the team `<home>/planning.yaml` value (`<home>` resolved as in [`${CLAUDE_PLUGIN_ROOT}/reference/config.md`](../../reference/config.md) "Convention-home keys"), which wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset); with none set they are on. A value other than `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. When off, skip the plan-mode suggestion (Plan Mode Integration) and the offer below and write nothing in their place, not even a note that they were skipped or why; under `--unattended` write only the Withheld line Routing names.
+**Native suggestions.** Resolve `native_suggestions` (the value the line below prints) by walking these layers from highest to lowest and stopping at the first one that is set:
+
+1. The personal `<home>/planning.local.yaml` value.
+2. The team `<home>/planning.yaml` value.
+3. `${user_config.native_suggestions}` (a literal unexpanded token means unset).
+4. None set: `on`.
+
+`<home>` is resolved as in [`${CLAUDE_PLUGIN_ROOT}/reference/config.md`](../../reference/config.md) "Convention-home keys". If the layer you stop at holds a value other than `on` or `off`, name it and resolve `on`; never fall through to a lower layer. When the result is `off`, skip the plan-mode suggestion (Plan Mode Integration) and the offer below and write nothing in their place, not even a note that they were skipped or why; under `--unattended` write only the Withheld line Routing names.
 
 Resolved `native_suggestions` (a line naming a dropped layer is reported as is): !`node "${CLAUDE_PLUGIN_ROOT}/scripts/setting.mjs" get native_suggestions --user '${user_config.native_suggestions}' || echo "native_suggestions unresolved (exit $?)"`
 

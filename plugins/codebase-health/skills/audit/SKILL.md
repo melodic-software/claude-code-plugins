@@ -269,7 +269,8 @@ correlated blind spots are the risk, prefer a cross-vendor advisor **when one is
 up**, e.g. the OpenAI Codex plugin, when its documented surface can take this artifact, invoked per
 its own docs, with the fresh-context same-vendor subagent as the stated fallback, never a route to
 a command that may not resolve. Fence each validator to read-only (its findings' files +
-verification-sources).
+verification-sources). Its brief carries the findings, the repo conventions Phase 0 loaded (as
+text, not paths), and the confidence tags below.
 
 **The verification level decides the separate validator.** Run
 `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin codebase-health --skill audit` and

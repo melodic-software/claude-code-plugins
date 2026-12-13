@@ -104,7 +104,13 @@ Tick in the response (alongside the engine doc's save-point items):
 - **`/subtask`, `/fork`, `/background` (built-in commands)**: move work off this terminal without writing a save-point; this skill never runs them ([native-surfaces § verification record](reference/native-surfaces.md#native-background-surfaces-verification-record)).
 - **This skill (marketplace plugin)**: writes a durable redacted save-point, gates on dirty tree, and launches a fresh `claude --bg` session seeded only with `/goal`.
 
-**Native suggestions** are on unless `native_suggestions` resolves `off`: the team `docs/conventions/session-flow.yaml` value wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset); with none set they are on. A value other than `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. When off, skip the offers below and write nothing in their place, not even a note that it was skipped or why.
+**Native suggestions.** Resolve `native_suggestions` by walking these layers from highest to lowest and stopping at the first one that is set:
+
+1. The team `docs/conventions/session-flow.yaml` value.
+2. `${user_config.native_suggestions}` (a literal unexpanded token means unset).
+3. None set: `on`.
+
+If the layer you stop at holds a value other than `on` or `off`, name it and resolve `on`; never fall through to a lower layer. When the result is `off`, skip the offers below and write nothing in their place, not even a note that it was skipped or why.
 
 **Routing.** At the start of the run, offer them to the person, each instead of or alongside this skill. If /background is available in your session (gate basis: gated, per **Availability is never assumed** below; records in [native-surfaces § verification record](reference/native-surfaces.md#native-background-surfaces-verification-record)) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), you can run it to detach this session as it is. If /fork is available in your session (gate basis: gated, per the same paragraph and records) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), you can run it to copy this session into a background session. If /subtask is available in your session (gate basis: gated, per the same paragraph and records) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), you can run it for a side task whose result should come back here. Prefer this skill when the continuation should start clean from a durable save-point. When the caller passes `--unattended`, the run makes no offer and writes `Withheld suggestion (unattended): /background`, `Withheld suggestion (unattended): /fork` and `Withheld suggestion (unattended): /subtask` in the output; without that flag it asks.
 

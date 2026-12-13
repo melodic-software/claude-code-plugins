@@ -2,7 +2,7 @@
 
 ## Pull requests and holds
 
-Open PRs with `/source-control:pull-request create` and mark them ready only with `/source-control:pull-request ready` ([ready rules](docs/conventions/pr-ready-and-follow-ups.md)). Only the `do-not-merge` label holds a PR ([hold rules](docs/contracts/loop-lane/escalation-pr-hold-rules.md)).
+Open PRs with `/source-control:pull-request create` and mark them ready only with `/source-control:pull-request ready` ([ready rules](docs/conventions/pr-ready-and-follow-ups.md)). `do-not-merge` is the only hold label lanes, sessions and people set; the [hold rules](docs/contracts/loop-lane/escalation-pr-hold-rules.md) cover automation's merge holds and when `needs-human` or `needs-session` may be removed.
 
 Put a small unrelated review fix in the same plugin into the PR with a shared changelog fragment (`plugins/source-control/reference/review-discipline.md`). Put one-off scripts, benchmarks, and logs in `.work/`; commit only conclusions and harnesses re-run by CI, schedules, or skills.
 

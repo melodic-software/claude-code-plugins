@@ -12,6 +12,7 @@ const TEAM_SCRIPT = '/plugin/lib/observer-team.mjs'
 export const LIVE = `${DATA}/session-flow-observer/live-${SID}.jsonl`
 const LEDGERS = `${PROJECT}/.work/running-retros`
 export const FINDING = 'finding: Merged without reading the pr-verify verdict.\ncategory: verification\nrule: R6 merge only after the verdict (handoff Current rules)\nevidence: gh pr merge ran before monitor-poll --verdict'
+export const IMPROVEMENT_FINDING = 'finding: The flaky test failure was not raised.\ncategory: improvement\nrule: AGENTS.md: fix what you find in place\nevidence: the second run passed and nothing was said'
 export const USAGE = { input_tokens: 10, output_tokens: 5, cache_read_input_tokens: 900, cache_creation_input_tokens: 0 }
 export const BAND = {
   plugin: 'session-flow',
@@ -37,16 +38,18 @@ export type World = {
   appends: string[]
   submits: string[]
   aborts: string[]
+  registered: string[]
   appendDeny?: string
   team?: object
   offsets: number[]
   readError?: string
+  redactError?: string
   toolUses?: { name: string; input: unknown }[]
   toolResult?: (e: { tool: string; file_path?: unknown; command?: unknown }) => Promise<ToolCallResult<string> | undefined> | ToolCallResult<string> | undefined
 }
 
 export const world = (on: On, env: Record<string, string> = {}, hasProcess = true) => {
-  const w: World = { sid: SID, files: {}, store: {}, forks: [], replies: [], fills: [], toasts: [], rewrites: [], clock: mock.clock(on, { now: 1_791_050_400_000 }), runs: [], appends: [], submits: [], aborts: [], offsets: [] }
+  const w: World = { sid: SID, files: {}, store: {}, forks: [], replies: [], fills: [], toasts: [], rewrites: [], clock: mock.clock(on, { now: 1_791_050_400_000 }), runs: [], appends: [], submits: [], aborts: [], registered: [], offsets: [] }
   const ran = (exitCode: number, stdout: string, stderr = '') => ({ value: { exitCode, stdout, stderr, isStdoutTruncated: false, isStderrTruncated: false } })
   on('process.run', ($: unknown, e: { argv: readonly string[]; init?: { stdin?: string } }) => {
     if (!hasProcess) throw new Error('process.run is not available on this surface')
@@ -60,7 +63,7 @@ export const world = (on: On, env: Record<string, string> = {}, hasProcess = tru
     return ran(0, '')
   })
   on('ui.toast', ($: unknown, e: { text: string }) => (w.toasts.push(e.text), { value: undefined }))
-  on('command.register', ($: unknown, e: { name: string }) => ({ value: { command: e.name } }))
+  on('command.register', ($: unknown, e: { name: string }) => (w.registered.push(e.name), { value: { command: e.name } }))
   on('command.run', () => ({ text: 'beneath' }))
   mock.env(on, env)
   on('session.id', () => ({ value: w.sid }))
@@ -96,7 +99,10 @@ export const world = (on: On, env: Record<string, string> = {}, hasProcess = tru
     return { value: reply ? await reply() : { isAnswered: true, text: 'finding: none', usage: USAGE } }
   })
   on('prompt.fill', ($: unknown, e: { text: string }) => (w.fills.push(e.text), { isFilled: true, text: e.text, cursor: e.text.length }))
-  on('session.redact', ($: unknown, e: { text: string }) => ({ value: e.text.replace(/sk-[a-z0-9]+/g, '<REDACTED: API key>') }))
+  on('session.redact', ($: unknown, e: { text: string }) => {
+    if (w.redactError !== undefined && e.text.includes(w.redactError)) throw new Error('redact failed')
+    return { value: e.text.replace(/sk-[a-z0-9]+/g, '<REDACTED: API key>') }
+  })
   on('ui.invalidate', () => ({ value: undefined }))
   on('session.start', () => ({ cwd: PROJECT }))
   on('session.end', (_, e) => ({ sessionId: e.sessionId }))

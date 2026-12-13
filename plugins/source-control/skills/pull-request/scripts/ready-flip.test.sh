@@ -72,16 +72,37 @@ if [[ "${GH_REPO:-}" != acme/tool && " $* " != *" -R acme/tool "* ]]; then
   echo "stub gh: no repository named for: $*" >&2
   exit 1
 fi
-case "$1 $2" in
-"pr view")
-  if [[ "$*" == *headRefName* ]]; then
-    echo "$STUB_BRANCH $STUB_OID"
-  elif [[ ! -e "$STUB_STATE/read" ]]; then
+pr_head() {
+  if [[ ! -e "$STUB_STATE/read" ]]; then
     : >"$STUB_STATE/read"
     echo "$STUB_STALE"
   else
     echo "${STUB_FORGE:-$STUB_PUSHED}"
   fi
+}
+runs() {
+  echo "$1" >>"$STUB_STATE/runs"
+  if [[ "$2" == *index* ]]; then
+    echo "$1" >>"$STUB_STATE/confirm-polls"
+    [[ "$1" == "$STUB_PUSHED" && -e "$STUB_STATE/flipped" ]] && echo 1 || echo 0
+  elif [[ "$1" == "$STUB_PUSHED" ]]; then
+    [[ "$2" == *length* ]] && echo 2 || echo '[11,12]'
+  else
+    [[ "$2" == *length* ]] && echo 0 || echo '[]'
+  fi
+}
+case "$1 $2" in
+"pr view")
+  if [[ "$*" == *headRefName* ]]; then
+    echo "$STUB_BRANCH $STUB_OID"
+  else
+    pr_head
+  fi
+  ;;
+"api repos/{owner}/{repo}/pulls/5") echo "$(pr_head) https://github.com/acme/tool/pull/5" ;;
+"api repos/{owner}/{repo}/actions/runs?"*)
+  commit=${2#*head_sha=}
+  runs "${commit%%&*}" "$*"
   ;;
 "run list")
   args="$*" commit=""
@@ -89,15 +110,7 @@ case "$1 $2" in
     [[ "$1" == --commit ]] && commit="$2"
     shift
   done
-  echo "$commit" >>"$STUB_STATE/runs"
-  if [[ "$args" == *index* ]]; then
-    echo "$commit" >>"$STUB_STATE/confirm-polls"
-    [[ "$commit" == "$STUB_PUSHED" && -e "$STUB_STATE/flipped" ]] && echo 1 || echo 0
-  elif [[ "$commit" == "$STUB_PUSHED" ]]; then
-    [[ "$args" == *length* ]] && echo 2 || echo '[11,12]'
-  else
-    [[ "$args" == *length* ]] && echo 0 || echo '[]'
-  fi
+  runs "$commit" "$args"
   ;;
 "pr ready") echo "$*" >>"$STUB_STATE/flipped" ;;
 *) exit 1 ;;

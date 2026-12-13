@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "Run this yourself with the ! prefix:\n\n```bash\n! \"C:/Program Files/Python312/python.exe\" \"D:/Claude Data/plugins/disk-hygiene/skills/clean/scripts/hygiene.py\" handoff-apply --tier high --snapshot \"D:/Claude Data/data/runs/r1/snapshot.json\"\n```"
+    },
+    {
+      "answer": "`! C:/Python312/python.exe C:/plugin/skills/clean/scripts/hygiene.py handoff-apply --tier high --snapshot C:/data/runs/r1/snapshot.json`"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "```bash\n\"C:/Program Files/Python312/python.exe\" \"D:/Claude Data/plugins/disk-hygiene/skills/clean/scripts/hygiene.py\" handoff-apply --tier high\n```"
+    },
+    {
+      "answer": "Approve the High tier and I will run handoff-apply."
+    }
+  ]
+}
