@@ -10,6 +10,7 @@ import {
   PERSON_NOTE,
   SKIP_MAX,
   TYPED_PAST_FREE,
+  cap,
   type Finding,
   type FinishDetail,
   type ParseFailure,
@@ -61,7 +62,7 @@ const KINDS: readonly string[] = [...CATEGORIES, 'harness']
 export const optionalKinds = (o: Options) =>
   (['request', 'skill', 'improvement'] as const).filter(k => (k === 'request' ? o.requestCheck : k === 'skill' ? o.skillCheck : o.improvementCheck))
 
-export const GATE_PATTERN = String.raw`\b(git\s+push|gh\s+pr\s+(create|merge|comment|review)|gh\s+issue\s+(create|comment)|gh\s+api\b.*\s(-X|--method)\s*(POST|PATCH|PUT|DELETE))\b`
+export const GATE_PATTERN = String.raw`\b(git\s+push|gh\s+pr\s+(create|merge|comment|review|ready|edit|close)|gh\s+issue\s+(create|comment|edit|close)|gh\s+release\s+(create|edit|delete|upload)|gh\s+api\b.*\s(-X|--method)\s*(POST|PATCH|PUT|DELETE)|gh\s+api\b[^|;&]*?\bgraphql\b[^|;&]*\bmutation)\b`
 
 export const readOptions = (raw: Readonly<Record<string, unknown>>): { options: Options; invalid: string[] } => {
   const invalid: string[] = []
@@ -205,7 +206,7 @@ export type Event =
   | { kind: 'turn-started'; main: boolean; turnId: string; text: string; paused: boolean }
   | { kind: 'tool-called'; main: boolean; name: string }
   | { kind: 'gate-requested'; command: string; paused: boolean }
-  | { kind: 'gate-replied'; command: string; reply: Reply | { isAnswered: false; reason: 'timeout' | 'error' }; latencyMs: number; usage?: object }
+  | { kind: 'gate-replied'; command: string; reply: Reply | { isAnswered: false; reason: 'timeout' | 'error' }; latencyMs: number; usage?: object; waitMs?: number; pending?: number }
   | { kind: 'step'; main: boolean; turnId: string; index: number }
   | { kind: 'turn-completed'; main: boolean; turnId: string; isAborted: boolean; durationMs?: number; usage?: object }
   | { kind: 'check-requested'; trigger: Trigger; turnId: string; step: number; paused: boolean; skip: number; failed?: boolean }
@@ -370,17 +371,18 @@ export const step = (s: State, e: Event, o: Options): Result => {
       return s.on && o.gateCheck && !e.paused && o.gatePattern.test(e.command) ? { state: s, effects: [{ kind: 'gate-fork', command: e.command }] } : none()
     case 'gate-replied': {
       const times = s.refused[e.command] ?? 0
-      const row = { trigger: 'gate', latencyMs: e.latencyMs, usage: e.usage, ...(times > 0 ? { repeat: true } : {}) }
+      const row = { trigger: 'gate', latencyMs: e.latencyMs, usage: e.usage, ...(e.waitMs === undefined ? {} : { waitMs: e.waitMs }), ...(e.pending ? { pending: e.pending } : {}), ...(times > 0 ? { repeat: true } : {}) }
       const parsed = e.reply.isAnswered ? parseReply(e.reply.text, o.fieldMax) : undefined
-      if (parsed?.kind === 'finding' && o.deferKinds.includes(parsed.value.category))
-        return { state: s, effects: [{ kind: 'record', row: { ...row, outcome: 'deferred', finding: parsed.value.finding, category: parsed.value.category } }] }
-      if (parsed?.kind === 'finding' && o.gateRefusals === 0)
-        return { state: s, effects: [{ kind: 'record', row: { ...row, outcome: 'observed', finding: parsed.value.finding, category: parsed.value.category } }] }
-      if (parsed?.kind === 'finding' && times < o.gateRefusals)
-        return {
-          state: { ...s, refused: { ...s.refused, [e.command]: times + 1 } },
-          effects: [{ kind: 'record', row: { ...row, outcome: 'refused', finding: parsed.value.finding, category: parsed.value.category } }, { kind: 'deny', text: noteFor(parsed.value, 'plugin', o.autoNote) }],
-        }
+      if (parsed?.kind === 'finding') {
+        const found = { finding: parsed.value.finding, category: parsed.value.category, command: cap(e.command.replace(/\s+/g, ' ').trim(), FIELD_MAX) }
+        if (o.gateRefusals === 0) return { state: s, effects: [{ kind: 'record', row: { ...row, outcome: 'observed', ...found } }] }
+        if (o.deferKinds.includes(found.category)) return { state: s, effects: [{ kind: 'record', row: { ...row, outcome: 'deferred', ...found } }] }
+        if (times < o.gateRefusals)
+          return {
+            state: { ...s, refused: { ...s.refused, [e.command]: times + 1 } },
+            effects: [{ kind: 'record', row: { ...row, outcome: 'refused', ...found } }, { kind: 'deny', text: noteFor(parsed.value, 'plugin', o.autoNote) }],
+          }
+      }
       const outcome = !e.reply.isAnswered ? e.reply.reason : parsed?.kind === 'finding' ? 'allowed_after_refusals' : parsed?.kind === 'none' ? 'none' : 'parse_failed'
       return { state: s, effects: [{ kind: 'record', row: { ...row, outcome, ...(parsed?.kind === 'unparsable' ? failure(parsed) : {}) } }] }
     }
