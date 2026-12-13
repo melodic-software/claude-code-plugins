@@ -66,17 +66,19 @@ rc=0
 out=$(hook::bash_parse_segments 'echo (' collect 2>&1) || rc=$?
 if [[ "$rc" -eq 2 && "$out" != *"parses as zsh"* ]]; then ok "a plain syntax error gets no zsh hint"; else fail "plain error hint: rc=$rc out=$out"; fi
 if command -v timeout >/dev/null 2>&1; then
+  # shellcheck disable=SC2030,SC2031  # the stub PATH stays inside this subshell
+  parse_with_stub() (
+    PATH="$stub_dir:$PATH"
+    HOOK_BPS_TIMEOUT=1
+    hook::bash_parse_segments 'echo x' collect
+  )
   stub_dir="$(mktemp -d)"
   printf '%s\n' '#!/usr/bin/env bash' 'cat >/dev/null' 'case " $* " in' '  *" zsh "*) exec sleep 20 ;;' \
     '  *) echo "<standard input>:1:1: not bash" >&2; exit 1 ;;' 'esac' >"$stub_dir/shfmt"
   chmod +x "$stub_dir/shfmt"
   rc=0
   started=$SECONDS
-  out=$(
-    PATH="$stub_dir:$PATH"
-    HOOK_BPS_TIMEOUT=1
-    hook::bash_parse_segments 'echo x' collect 2>&1
-  ) || rc=$?
+  out=$(parse_with_stub 2>&1) || rc=$?
   rm -rf "$stub_dir"
   if [[ "$rc" -eq 2 && $((SECONDS - started)) -lt 8 ]]; then
     ok "the zsh probe after a bash parse error is bounded by HOOK_BPS_TIMEOUT"
@@ -89,11 +91,7 @@ if command -v timeout >/dev/null 2>&1; then
   chmod +x "$stub_dir/shfmt"
   rc=0
   started=$SECONDS
-  out=$(
-    PATH="$stub_dir:$PATH"
-    HOOK_BPS_TIMEOUT=1
-    hook::bash_parse_segments 'echo x' collect 2>&1
-  ) || rc=$?
+  out=$(parse_with_stub 2>&1) || rc=$?
   rm -rf "$stub_dir"
   if [[ "$rc" -eq 2 && $((SECONDS - started)) -lt 8 && "$out" == *"bash re-read ran past 1 s"* ]]; then
     ok "the bash re-read after a failed parse is bounded by HOOK_BPS_TIMEOUT and says so"
