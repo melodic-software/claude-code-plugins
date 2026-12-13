@@ -72,6 +72,7 @@
     "harness-ops@melodic-software": true,
     "instruction-placement@melodic-software": true,
     "pixel-art@melodic-software": false,
+    "playground@claude-plugins-official": true,
     "playgrounds@melodic-software": true,
     "plugin-quality@melodic-software": true,
     "pyright-lsp@claude-plugins-official": false,
