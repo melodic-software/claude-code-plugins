@@ -79,7 +79,7 @@ export const p95 = (values: readonly number[]) => {
   return sorted[Math.max(0, Math.ceil(sorted.length * 0.95) - 1)] ?? 0
 }
 
-const safe = (text: string) => text.replace(/["'`$\\]/g, '')
+const safe = (text: string) => text.replace(/["'`$\\‘-‟]/g, '')
 const slug = (text: string) => {
   const name = text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
   if (name.length <= 40) return name
@@ -91,6 +91,7 @@ const slug = (text: string) => {
 const clip = (text: string, max: number) => {
   if (text.length <= max) return text
   const cut = text.slice(0, max - 1)
+  if (text[max - 1] === ' ') return `${cut.trimEnd()}…`
   const at = cut.lastIndexOf(' ')
   return `${(at > 0 ? cut.slice(0, at) : cut).trimEnd()}…`
 }

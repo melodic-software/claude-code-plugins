@@ -393,7 +393,7 @@ Declared in the plugin manifest; the module and the SessionStart hook read the s
 | `observer_change_tools` | `Edit,Write,NotebookEdit` | Comma-separated tool names that count as a change. |
 | `observer_gate_check` | `false` | Check matching Bash commands (see "Gate"): in the background while `observer_gate_refusals` is `0`, held until the check returns when it is `1` or higher. |
 | `observer_gate_pattern` | `git push`, `gh pr create\|merge\|comment\|review`, `gh issue create\|comment`, `gh api` with a writing method | Regular expression for the commands the gate checks. |
-| `observer_gate_timeout_seconds` | `30` | Longest hold; the command then runs. |
+| `observer_gate_timeout_seconds` | `30` | Longest a gate check runs; at `observer_gate_refusals` 1 or more, the longest a matching command waits before it runs. |
 | `observer_gate_refusals` | `0` | Times the same command is refused before it runs; `0` (default) records findings as `observed` without refusing, and `1` or higher blocks. |
 | `observer_request_check` | `false` | Add the `request` category to the live checks. |
 | `observer_skill_check` | `false` | Add the `skill` category; the repository's `observer.skill_check` wins. |

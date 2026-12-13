@@ -123,7 +123,7 @@
     "observer_gate_timeout_seconds": {
       "type": "number",
       "title": "Observer gate timeout (seconds)",
-      "description": "Longest the gate holds a command; the command then runs. Default 30.",
+      "description": "Longest a gate check runs. When observer_gate_refusals is 1 or more, also the longest a matching command waits for it; the command then runs. Default 30.",
       "default": 30,
       "min": 1
     },

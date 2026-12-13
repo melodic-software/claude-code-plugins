@@ -210,6 +210,13 @@ test('delivered success with no matching card only records the row', () => {
   expect(r.effects).toEqual([{ kind: 'record', row: { answer: 'auto_sent', delivery: 'append', chars: 10, ...ABOUT } }])
 })
 
+test('delivered success with no about and no matching card records the row without a category or key', () => {
+  const s = on({ card: card({ id: 2 }) })
+  const r = step(s, { kind: 'delivered', cardId: 1, delivery: 'append', chars: 10 }, opts())
+  expect(r.state).toEqual(s)
+  expect(r.effects).toEqual([{ kind: 'record', row: { answer: 'auto_sent', delivery: 'append', chars: 10 } }])
+})
+
 test('delivered error for a submit records the failure and clears the submit wait', () => {
   const s = on({ submitWaiting: true, pendingSubmit: 'note', nextTurnIsObserver: true })
   const r = step(s, { kind: 'delivered', cardId: 1, delivery: 'submit', chars: 10, error: 'boom' }, opts())

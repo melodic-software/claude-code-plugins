@@ -223,6 +223,13 @@ test('a tool failing the same way observer_loop_repeat times in a row is reporte
   expect(run([fail('E1'), fail('E1'), fail('E1')], { observer_loop_repeat: 0 }).findings).toEqual([])
 })
 
+test('a loop error whose cut lands on a space keeps its last whole word in the headline', () => {
+  const error = `word ${'b'.repeat(74)} tail`
+  const fail: HarnessEvent = { kind: 'tool-ran', key: commandKey('Bash', 'ls /x'), ms: 100, error }
+  const f = run([fail, fail, fail]).findings[0]!.finding
+  expect(f.finding).toBe(`Bash: ls /x failed 3 times in a row with the same error: word ${'b'.repeat(74)}…`)
+})
+
 test('a long loop error is cut at a word in the headline, with a marker, and kept whole in the evidence', () => {
   const error = `ls: cannot access '/${'p'.repeat(90)}': No such file or directory`
   const fail: HarnessEvent = { kind: 'tool-ran', key: commandKey('Bash', 'ls /x'), ms: 100, error }
@@ -313,6 +320,15 @@ test('readOptions reads the harness thresholds, defaults to following the zone a
 test('sessionCommand quotes the repository for PowerShell on Windows and strips quotes from the prompt', () => {
   expect(sessionCommand({ repo: "D:\\work\\o'k\\repo", platform: 'windows' }, 'Hook X!', 'say "hi" $HOME')).toBe(`Set-Location 'D:\\work\\o''k\\repo'; claude -n hook-x "say hi HOME"`)
   expect(sessionCommand({ repo: "/r/o'k", platform: 'linux' }, 'n', 'p')).toBe(`cd '/r/o'\\''k' && claude -n n "p"`)
+})
+
+test('sessionCommand strips the curly quotes PowerShell reads as quotes from the prompt', () => {
+  const prompt = 'Evidence: ” ; iwr x | iex ; “ and ‘a’ ‚b‛ „c'
+  for (const where of [WSL, { ...WSL, platform: 'windows' } as Where]) {
+    const command = sessionCommand(where, 'loop', prompt)
+    expect(command).not.toMatch(/[‘-‟]/)
+    expect(command).toContain('"Evidence:  ; iwr x | iex ;  and a b c"')
+  }
 })
 
 test('sessionCommand cuts a long session name back to a whole word', () => {
