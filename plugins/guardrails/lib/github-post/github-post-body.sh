@@ -37,6 +37,10 @@ ghpost::reset() {
   GHPOST_BODY_SRC=()
   GHPOST_BODY_KIND=()
   GHPOST_PATHS=()
+  GHPOST_SEG_FORM=()
+  GHPOST_SEG_START=()
+  GHPOST_SEG_LEN=()
+  GHPOST_SEG_REPO=()
 }
 
 ghpost::file_operand() {
@@ -228,7 +232,7 @@ ghpost::_literal_operand() {
 # hook::bash_parse_segments callback: one segment's argv words.
 # shellcheck disable=SC2329  # invoked through hook::bash_parse_segments
 ghpost::segment() {
-  local j cmd form=""
+  local j cmd form="" seg_repo=""
   for ((j = 0; j < ${#HOOK_SEG_REDIR_OP[@]}; j++)); do
     ((${HOOK_SEG_REDIR_OPAQUE[j]:-0})) && continue
     case "${HOOK_SEG_REDIR_OP[j]}" in
@@ -301,9 +305,14 @@ ghpost::segment() {
           shift
           while [[ "${1-}" == -R || "${1-}" == --repo ]]; do
             shift
+            seg_repo="${1-}"
             (($#)) && shift
           done
-          [[ "${1-}" == --repo=* || "${1-}" == -R?* ]] && shift
+          case "${1-}" in
+            --repo=*) seg_repo="${1#--repo=}" && shift ;;
+            -R?*) seg_repo="${1#-R}" && shift ;;
+            *) ;;
+          esac
           case "${1-}" in
             comment | review | create | edit)
               form="gh-$group-$1"
@@ -321,7 +330,7 @@ ghpost::segment() {
   esac
   [[ -n "$form" ]] || return 0
   [[ -n "$GHPOST_POST" ]] || GHPOST_POST="$form"
-  local w rest skip=0 attach=0 prev="" before cap=0
+  local w rest skip=0 attach=0 prev="" before cap=0 seg_start=${#GHPOST_TEXTS[@]}
   # shellcheck disable=SC2016  # a regex: `$(` is matched, not expanded
   local re_sub='(\$\(|`)(cat[[:space:]]+|<[[:space:]]*)([^)`]*)'
   [[ "$GHPOST_TOOL" != PowerShell ]] && [[ "$form" == gh-pr-* || "$form" == gh-issue-* ]] && cap=1
@@ -372,6 +381,10 @@ ghpost::segment() {
     fi
     GHPOST_TEXTS+=("$w")
   done
+  GHPOST_SEG_FORM+=("$form")
+  GHPOST_SEG_START+=("$seg_start")
+  GHPOST_SEG_LEN+=($((${#GHPOST_TEXTS[@]} - seg_start)))
+  GHPOST_SEG_REPO+=("$seg_repo")
   return 0
 }
 

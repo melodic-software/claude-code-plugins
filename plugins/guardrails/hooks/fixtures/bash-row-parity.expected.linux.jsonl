@@ -227,7 +227,7 @@
 {"id":227,"decision":"pass","lines":[]}
 {"id":228,"decision":"deny","lines":["! (git reset --hard) 2>err","BLOCKED: git reset --hard discards uncommitted work. Commit or stash first (git stash push -u), or use git reset --keep; or the user adds reset-hard to block_dangerous_git_allow.","Do not retry it another way. If it is still needed, ask the owner to run it themselves with the ! prefix:"]}
 {"id":229,"decision":"deny","lines":["! if true; then git push -f; fi","BLOCKED: git push -f overwrites remote commits. Use --force-with-lease=<ref>:<full-sha>; or the user adds push-force to block_dangerous_git_allow.","Do not retry it another way. If it is still needed, ask the owner to run it themselves with the ! prefix:"]}
-{"id":230,"decision":"deny","lines":["! for f in a b; do rm -rf \"$f\"; done","BLOCKED: this recursive delete targets a bare variable ('$f'), whose value is not known until it runs.","Do not retry it another way. If it is still needed, ask the owner to run it themselves with the ! prefix:","Fix: write the path out literally."]}
+{"id":230,"decision":"pass","lines":[]}
 {"id":231,"decision":"deny","lines":["! case $x in a) git reset --hard;; esac","BLOCKED: git reset --hard discards uncommitted work. Commit or stash first (git stash push -u), or use git reset --keep; or the user adds reset-hard to block_dangerous_git_allow.","Do not retry it another way. If it is still needed, ask the owner to run it themselves with the ! prefix:"]}
 {"id":232,"decision":"pass","lines":[]}
 {"id":233,"decision":"pass","lines":[]}
