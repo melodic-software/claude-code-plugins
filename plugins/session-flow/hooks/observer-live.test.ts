@@ -1,7 +1,7 @@
 import type { ModelForkResult } from 'claude-code'
 import { type Engine, expect, test as kitTest } from 'claude-code/testing'
 
-import { buildPrompt, checksToSkipAfterIgnored, isResolved, parseReply, summarize } from './observer-live.js'
+import { buildPrompt, checksToSkipAfterIgnored, findingKey, isResolved, parseReply, summarize } from './observer-live.js'
 import { BAND, DATA, FINDING, LIVE, PROJECT, SID, TYPED, USAGE, type World, answer, bash, complete, ledgerFiles, ledgerOf, live, person, settle, start, step, steps, test, turn, world } from './observer-live-test-helpers.js'
 import { addItems, collisions, type Peer, peerInitial, peerKey } from './observer-peers.js'
 
@@ -15,7 +15,7 @@ test('step trigger: checks on steps 6 and 12 of the main thread only', async ($,
   expect(live(w).map(r => r.step)).toEqual([6, 12])
 })
 
-test('never two checks at once: a step while one is in flight starts none', async ($, on) => {
+test('never two checks at once: a step while one is in flight starts none, and the next check row counts it as busyDropped', async ($, on) => {
   const w = world(on)
   let release = (_: ModelForkResult) => {}
   w.replies.push(() => new Promise(r => (release = r)))
@@ -27,6 +27,7 @@ test('never two checks at once: a step while one is in flight starts none', asyn
   await settle()
   await step($, 't1', 18)
   expect(w.forks.length).toBe(2)
+  expect(live(w).map(r => [r.step, r.busyDropped])).toEqual([[6, undefined], [18, 1]])
 })
 
 test('a reply that arrives after the next turn started is dropped as stale', async ($, on) => {
@@ -169,7 +170,7 @@ test('without process.run, appends fall back to read-and-write, so later finding
   await after.unmount()
 })
 
-test('Why shows the rule, the evidence and the off switch; the row alone shows neither', async ($, on) => {
+test('Why shows the rule, the evidence and the off switch, and each opening writes a why_opened row; the row alone shows neither', async ($, on) => {
   const w = world(on)
   w.replies.push(answer(FINDING))
   await start($)
@@ -189,6 +190,8 @@ test('Why shows the rule, the evidence and the off switch; the row alone shows n
     await open.unmount()
   }
   expect(w.fills).toEqual([])
+  const opened = { answer: 'why_opened', category: 'verification', key: findingKey('Merged without reading the pr-verify verdict.') }
+  expect(live(w).filter(r => r.answer).map(({ answer, category, key }) => ({ answer, category, key }))).toEqual([opened, opened])
 })
 
 test('buttons put Send first and use hotkeys 5 to 9, clear of the built-in side agent\'s 1 to 4 and 0', async ($, on) => {
@@ -253,6 +256,7 @@ test('Dismiss asks once whether the finding was useful, records the answer, and 
   expect(await gone.find({ key: 'helpful' })).toBeUndefined()
   await gone.unmount()
   expect(live(w).filter(r => r.answer).map(r => r.answer)).toEqual(['dismissed', 'helpful'])
+  expect(w.files[ledgerOf(w)]).toMatch(/\n- Dismissed \S+: Merged without reading the pr-verify verdict\.\n$/)
   await steps($, 't1', 12)
   const second = await $.ui.mount({ ...BAND, surface: 'terminal' })
   await second.press({ key: 'dismiss' })

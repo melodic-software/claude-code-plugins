@@ -20,6 +20,25 @@ test('check-requested does nothing while a check is in flight', () => {
   expect(r.state.inFlight).toBe(true)
 })
 
+const ask = { kind: 'check-requested', trigger: 'step', turnId: 't1', step: 6, paused: false, skip: 0 } as const
+
+test('check-requested counts each trigger dropped while a check is in flight and hands the count to the next check that forks', () => {
+  let s = step(on({ inFlight: true }), ask, opts()).state
+  s = step(s, { ...ask, step: 12 }, opts()).state
+  expect(s.busyDropped).toBe(2)
+  s = step(s, { kind: 'check-finished', paused: false }, opts()).state
+  const r = step(s, { ...ask, step: 18 }, opts())
+  expect(r.effects).toEqual([{ kind: 'fork', req: { trigger: 'step', turnId: 't1', step: 18, gen: 0, open: null, busyDropped: 2 } }])
+  expect(r.state.busyDropped).toBe(0)
+})
+
+test('check-requested counts no busy drop for a paused trigger, and a backoff skip keeps the count for the next check that forks', () => {
+  expect(step(on({ inFlight: true }), { ...ask, paused: true }, opts()).state.busyDropped).toBe(0)
+  const skipped = step(on({ busyDropped: 1 }), { ...ask, skip: 2 }, opts())
+  expect(skipped.effects).toEqual([{ kind: 'store', key: 'skip', value: 1 }])
+  expect(skipped.state.busyDropped).toBe(1)
+})
+
 test('check-requested does nothing while paused', () => {
   const r = step(on(), { kind: 'check-requested', trigger: 'step', turnId: 't1', step: 6, paused: true, skip: 0 }, opts())
   expect(r.effects).toEqual([])
@@ -300,7 +319,7 @@ test('command off stores paused true and leaves the observer flag alone', () => 
   expect(r.effects).toEqual([{ kind: 'store', key: 'paused', value: true }])
 })
 
-test('command off dismisses an open card with a dismissed row', () => {
+test('command off dismisses an open card with a dismissed row and a Dismissed ledger line', () => {
   const r = step(on({ card: card() }), { kind: 'command', arg: 'off' }, opts())
   expect(r.state.card).toBeNull()
   expect(r.effects).toEqual([
@@ -309,6 +328,7 @@ test('command off dismisses an open card with a dismissed row', () => {
     { kind: 'store', key: 'typedPast', value: 0 },
     { kind: 'store', key: 'skip', value: 0 },
     { kind: 'invalidate' },
+    { kind: 'ledger', path: '/l.md', line: 'dismissed', finding: F },
   ])
 })
 
@@ -361,20 +381,25 @@ test('dispute stores the finding in the disputed list, writes the ledger and toa
   ])
 })
 
-test('why toggles the card open and closed', () => {
+test('why toggles the card open and closed, re-rendering before it records a why_opened row only when it opens', () => {
   const open = step(on({ card: card() }), { kind: 'why' }, opts())
   expect(open.state.card?.isOpen).toBe(true)
-  expect(open.effects).toEqual([{ kind: 'invalidate' }])
-  expect(step(open.state, { kind: 'why' }, opts()).state.card?.isOpen).toBe(false)
+  expect(open.effects).toEqual([{ kind: 'invalidate' }, { kind: 'record', row: { answer: 'why_opened', ...ABOUT } }])
+  const closed = step(open.state, { kind: 'why' }, opts())
+  expect(closed.state.card?.isOpen).toBe(false)
+  expect(closed.effects).toEqual([{ kind: 'invalidate' }])
 })
 
-test('dismiss asks why, keeps the dismissed finding and schedules asked-expired', () => {
+test('dismiss asks why, keeps the dismissed finding, appends a Dismissed ledger line and schedules asked-expired', () => {
   const r = step(on({ card: card() }), { kind: 'dismiss' }, opts())
   expect(r.state).toMatchObject({ card: null, asked: true, dismissed: F })
   const after = r.effects.find(fx => fx.kind === 'after')
   expect(after).toMatchObject({ kind: 'after', event: { kind: 'asked-expired' } })
   expect(after?.kind === 'after' && after.ms).toBeGreaterThan(0)
   expect(r.effects).toContainEqual({ kind: 'record', row: { answer: 'dismissed', ...ABOUT } })
+  const ledger = r.effects.findIndex(fx => fx.kind === 'ledger')
+  expect(r.effects[ledger]).toEqual({ kind: 'ledger', path: '/l.md', line: 'dismissed', finding: F })
+  expect(r.effects.findIndex(fx => fx.kind === 'invalidate')).toBeLessThan(ledger)
 })
 
 test('asked-expired clears asked', () => {

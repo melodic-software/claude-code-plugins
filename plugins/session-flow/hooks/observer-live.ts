@@ -149,7 +149,7 @@ export const ledgerSection = (at: string, trigger: Trigger, turnId: string, step
   `\n## Live check ${at} (${trigger}${turnId ? `, turn ${turnId}` : ''}${step >= 0 ? `, step ${step}` : ''})\n\n` +
   `- **${f.category}**: ${f.finding}\n  - Rule: ${f.rule}\n  - Evidence: ${f.evidence || 'not given'}\n${f.fix ? `  - Fix: ${fixText(f.fix)}\n` : ''}  - Status: open\n`
 
-const LEDGER_LABEL = { confirmed: 'Confirmed', disputed: 'Disputed', resolved: 'Resolved by the assistant', 'auto-sent': 'Auto-sent' } as const
+const LEDGER_LABEL = { confirmed: 'Confirmed', disputed: 'Disputed', dismissed: 'Dismissed', resolved: 'Resolved by the assistant', 'auto-sent': 'Auto-sent' } as const
 
 export const ledgerLine = (kind: keyof typeof LEDGER_LABEL, at: string, f: Finding, detail?: string) =>
   `\n- ${LEDGER_LABEL[kind]} ${at}${detail ? ` (${detail})` : ''}: ${f.finding}\n`

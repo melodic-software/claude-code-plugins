@@ -313,8 +313,8 @@ tracker filing is offered not automatic, the session is never scored, and it is 
 asked. Its hooks module runs a live check every `observer_step_every` model steps (default 6) of a long turn (and, when
 `observer_turn_end_check` is on, at the end of each tool-using turn): a no-tools fork of the main
 conversation that reports at most one process fault tied to a written rule or owner decision. A
-finding goes to this session's running-retro ledger and to one row above the prompt, where `1` sends
-it to Claude, `2` notes it, `3` disputes it and `0` dismisses it. At each session start a SessionStart
+finding goes to this session's running-retro ledger and to one row above the prompt, where `5` sends
+it to Claude, `6` notes it, `7` disputes it, `8` shows why and `9` dismisses it. At each session start a SessionStart
 hook analyzes, with a headless `claude -p`, up to two ended sessions that got no live checks, such as
 headless lanes. The module needs Claude Code 2.1.331 or later and was tested with `claude plugin test`
 on 2.1.331; it runs no checks in `-p` sessions.
