@@ -628,6 +628,11 @@ class AuditSuiteTests(unittest.TestCase):
             legacy = run_audit(str(first), str(second), "--counter", "legacy_sets")
             self.assertEqual(legacy.stdout, "legacy_sets=2\n")
 
+            once = run_audit(
+                str(first), str(first / "evals"), "--counter", "legacy_sets"
+            )
+            self.assertEqual(once.stdout, "legacy_sets=1\n")
+
             over = run_audit(
                 str(first), "--counter", "cases_over_guide", "--size-guide", "1"
             )

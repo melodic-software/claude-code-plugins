@@ -13,12 +13,13 @@ Reports coverage and calibration gaps without calling a model or editing files:
   - legacy-only skills (only skills/<skill>/evals/evals.json)
   - skills with no should-not-fire case (advisory)
 
---counter prints one count summed over every target, in the <field>=<number>
-shape a counter ceiling reads:
-  uncalibrated_judged  judged graders without labeled samples
-  legacy_sets          skills that still ship a legacy evals.json
+--counter prints the <field>=<number> lines a counter ceiling reads, counting a
+suite once when several targets name it:
+  uncalibrated_judged  judged graders without labeled samples, summed
+  legacy_sets          skills that still ship a legacy evals.json, summed
   cases_over_guide     one "<plugin>:<skill> cases_over_guide=<n>" line per
-                       skill with more than --size-guide cases, n the excess
+                       skill with more than --size-guide cases, n the excess;
+                       an empty line when no skill is over
 
 Exit codes:
     0  target read and audited
@@ -495,6 +496,29 @@ def format_counter(
     return "\n".join(sorted(lines))
 
 
+def unique_suites(targets: list[str]) -> list[str]:
+    """Keep the first target naming each (plugin_dir, eval_dir) pair."""
+    seen: dict[tuple[Any, Any], str] = {}
+    for target in targets:
+        seen.setdefault(resolve_target(target)[1:], target)
+    return list(seen.values())
+
+
+def reject_flag_combinations(
+    parser: argparse.ArgumentParser, args: argparse.Namespace
+) -> None:
+    if len(args.target) > 1 and not args.counter:
+        parser.error("several targets need --counter")
+    if args.counter == "cases_over_guide" and (
+        args.size_guide is None or args.size_guide < 0
+    ):
+        parser.error("--counter cases_over_guide needs --size-guide N (N >= 0)")
+    if args.counter and args.json:
+        parser.error("--json and --counter print different shapes; pass one")
+    if args.size_guide is not None and args.counter != "cases_over_guide":
+        parser.error("--size-guide applies only to --counter cases_over_guide")
+
+
 def main(argv=None):
     """CLI entry point for audit-suite."""
     if sys.version_info < MIN_PYTHON:
@@ -524,16 +548,7 @@ def main(argv=None):
         help="cases per skill above which cases_over_guide counts the excess",
     )
     args = parser.parse_args(argv)
-    if len(args.target) > 1 and not args.counter:
-        parser.error("several targets need --counter")
-    if args.counter == "cases_over_guide" and (
-        args.size_guide is None or args.size_guide < 0
-    ):
-        parser.error("--counter cases_over_guide needs --size-guide N (N >= 0)")
-    if args.counter and args.json:
-        parser.error("--json and --counter print different shapes; pass one")
-    if args.size_guide is not None and args.counter != "cases_over_guide":
-        parser.error("--size-guide applies only to --counter cases_over_guide")
+    reject_flag_combinations(parser, args)
 
     targets: list[str] = []
     for raw in args.target:
@@ -550,7 +565,11 @@ def main(argv=None):
 
     if args.counter:
         print(
-            format_counter(args.counter, [audit(t) for t in targets], args.size_guide)
+            format_counter(
+                args.counter,
+                [audit(t) for t in unique_suites(targets)],
+                args.size_guide,
+            )
         )
         return 0
 
