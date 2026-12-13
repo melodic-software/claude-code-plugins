@@ -148,8 +148,6 @@ ip_frontmatter_problem() {
   ip_frontmatter_findings "${1:-}" | awk -F'\t' '$2 == "unparsable" { print $1 "\t" $3; exit }'
 }
 
-# Rule files in every .claude/rules tree below $1, following symlinks and
-# pruning .git and node_modules.
 _ip_rules_under() {
   local rules_dir
   while IFS= read -r rules_dir; do
@@ -158,10 +156,6 @@ _ip_rules_under() {
     -type d -path '*/.claude/rules' -print 2>/dev/null)
 }
 
-# Inside a work tree, only paths git does not ignore are candidates, so ignored
-# trees and nested clones are never walked. git lists a symlinked directory as
-# one entry, so only those are walked with find. Tracked entries are narrowed by
-# path and mode (120000 is a symlink) before the per-entry tests.
 _ip_rule_files() {
   local root="$1" entry path
   if ! git -C "$root" rev-parse --is-inside-work-tree >/dev/null 2>&1; then

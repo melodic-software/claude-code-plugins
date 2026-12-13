@@ -165,7 +165,6 @@ is_excluded() {
   esac
 }
 
-# Sets TIER_OF rather than printing it, so a caller pays no subshell per file.
 classify_tier() {
   case "$1" in
     CLAUDE.md | AGENTS.md | CLAUDE.local.md | .claude/CLAUDE.md | \
@@ -254,12 +253,6 @@ else
   done < <(ip_discover_rules .)
 fi
 
-# One awk pass over every file: FILE, SECTION, SIGNAL and HINT rows. IP_TIERS
-# holds one tier per argument, in argument order. Each relative path is passed
-# with a ./ prefix so a name containing = is never read as an awk assignment;
-# an absolute path cannot be one and is passed unchanged. FILE total_lines is
-# the newline count from one `wc -l` over every file, as before the single awk
-# pass, so a last line without a trailing newline is not counted there.
 emit_file_facts() {
   local -a args=()
   local f
