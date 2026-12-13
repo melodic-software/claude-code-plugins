@@ -235,6 +235,11 @@ deny "a breaking create here, then a short body for another repository named bef
 pass "--repo= before the action naming another repository" "gh pr --repo=other/repo create -t t -F nofix.md" "$FULL"
 deny "--repo= before the action naming this repository" "gh pr --repo=acme/widgets create -t t -F nofix.md" "$FULL" 'Missing a "## Fix" section'
 pass "two compliant segments" "gh pr create --title t --body-file good.md && gh pr edit 5 --body-file good.md" "$FULL"
+hd() { printf "%s --body-file - <<'EOF'\n%s\nEOF" "$1" "$2"; }
+pass "two segments each reading its own compliant heredoc" "$(hd 'gh pr create --title t' "$GOOD")"$'\n'"$(hd 'gh pr edit 5' "$GOOD")" "$FULL"
+deny "a compliant heredoc create, then an edit whose heredoc breaks the format" "$(hd 'gh pr create --title t' "$GOOD")"$'\n'"$(hd 'gh pr edit 5' "$NOFIX")" "$FULL" 'Missing a "## Fix" section'
+deny "a heredoc create breaking the format, then a compliant heredoc edit" "$(hd 'gh pr create --title t' "$NOFIX")"$'\n'"$(hd 'gh pr edit 5' "$GOOD")" "$FULL" 'Missing a "## Fix" section'
+deny "a piped heredoc for each of two creates, the second breaking the format" "cat <<'EOF' | gh pr create --title t --body-file -"$'\n'"$GOOD"$'\n'"EOF"$'\n'"cat <<'EOF' | gh pr create --title u -F -"$'\n'"$NOFIX"$'\n'"EOF" "$FULL" 'Missing a "## Fix" section'
 RC=0
 OUT=$(GUARDRAILS_BFV_SEGMENT=9 bash "$HOOK" <<<"$(payload "gh pr create --title t --body-file good.md" "$FULL")" 2>&1) || RC=$?
 assert_eq "an inherited segment index without its parent marker -> ignored" "0" "$RC"

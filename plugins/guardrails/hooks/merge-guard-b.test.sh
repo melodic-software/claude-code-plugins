@@ -383,6 +383,8 @@ run "rollup: --auto arms over a cancelled run whose re-run attempt started after
 superseded_cancel in_progress
 rm -f "$FIX/runs_list.json"
 run "rollup: --auto refuses a cancelled run when the run list cannot be read" 'gh pr merge 42 --auto --squash' 2
+assert_contains "unread run list -> says it could not tell" "$ERR" "Cancelled checks (this guard could not tell whether a newer run of each is in flight on this head, because the workflow-run list did not read or another app posted the check; re-run each one unless a newer run is already in flight, as a cancelled check holds until a run of it passes): CI Status, lint"
+assert_eq "unread run list -> no claim that no newer run is in flight" "" "$(grep "no newer run of their workflow" <<<"$ERR")"
 superseded_cancel in_progress
 checks "$(jq -c '.check_runs + [{"id":912,"name":"test","app":{"id":15368,"slug":"github-actions"},"check_suite":{"id":1},"status":"completed","conclusion":"failure","details_url":"https://github.com/acme/widgets/actions/runs/7001/job/3"}]' "$FIX/checks.json")"
 run "rollup: --auto still refuses a failure in a run a newer run superseded" 'gh pr merge 42 --auto --squash' 2
@@ -390,7 +392,8 @@ assert_contains "superseded run's failure -> still failing" "$ERR" "Failing chec
 superseded_cancel in_progress
 checks "$(jq -c '.check_runs | map(.app = {id: 4242, slug: "ext-ci"})' "$FIX/checks.json")"
 run "rollup: --auto refuses a cancelled check another app posted, though its link names a run in flight" 'gh pr merge 42 --auto --squash' 2
-assert_contains "non-Actions cancelled check -> named as cancelled" "$ERR" "a cancelled check holds until a run of it passes): CI Status, lint"
+assert_contains "non-Actions cancelled check -> says it could not tell" "$ERR" "Cancelled checks (this guard could not tell whether a newer run of each is in flight on this head, because the workflow-run list did not read or another app posted the check; re-run each one unless a newer run is already in flight, as a cancelled check holds until a run of it passes): CI Status, lint"
+assert_eq "non-Actions cancelled check -> no workflow-run claim" "" "$(grep "no newer run of their workflow" <<<"$ERR")"
 assert_eq "non-Actions cancelled check -> not pending" "" "$(grep "Pending checks" <<<"$ERR")"
 scenario none none green green
 checks "$(jq -nc '[{id: 930, name: "build", app: {id: 15368, slug: "github-actions"}, check_suite: {id: 1}, status: "completed", conclusion: "cancelled",
