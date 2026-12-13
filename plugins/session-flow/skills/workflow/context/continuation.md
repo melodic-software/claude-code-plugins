@@ -380,7 +380,7 @@ the parent's window clean:
 `session-flow:orchestrate` (if enabled) owns spawn-brief discipline (spec every spawn), but it sets no
 turn or budget cap. State any cap the worker should act on, and the relay instruction, directly in
 its spawn brief; for what `maxTurns` does at the limit, see
-[frontmatter reference](https://code.claude.com/docs/en/sub-agents#frontmatter-reference).
+[Supported frontmatter fields](https://code.claude.com/docs/en/sub-agents#supported-frontmatter-fields).
 
 ## Where the mechanism menu lives
 
