@@ -378,8 +378,9 @@ the parent's window clean:
   user's own report, and visible decay in its own output.
 
 `session-flow:orchestrate` (if enabled) owns spawn-brief discipline (spec every spawn), but it sets no
-turn or budget cap. A worker is not shown its own `maxTurns`, so state any cap it should act on, and
-the relay instruction, directly in its spawn brief.
+turn or budget cap. State any cap the worker should act on, and the relay instruction, directly in
+its spawn brief; for what `maxTurns` does at the limit, see
+[frontmatter reference](https://code.claude.com/docs/en/sub-agents#frontmatter-reference).
 
 ## Where the mechanism menu lives
 
