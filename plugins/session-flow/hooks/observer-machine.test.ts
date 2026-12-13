@@ -101,6 +101,7 @@ test('noteFor speaks as the person for Send and as the plugin for auto-send', ()
 test('ledgerLine writes each kind, with the delivery for auto-sent', () => {
   expect(ledgerLine('confirmed', 'T', F)).toBe('\n- Confirmed T: Merged without the verdict.\n')
   expect(ledgerLine('dismissed', 'T', F)).toBe('\n- Dismissed T: Merged without the verdict.\n')
+  expect(ledgerLine('not-relevant', 'T', F)).toBe('\n- Not relevant T: Merged without the verdict.\n')
   expect(ledgerLine('auto-sent', 'T', F, 'append')).toBe('\n- Auto-sent T (append): Merged without the verdict.\n')
 })
 
