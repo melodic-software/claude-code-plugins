@@ -59,7 +59,12 @@ far longer than it should, a bug or failure seen and not raised, or work against
 repository's loaded docs state) with `observer_improvement_check` on, all three off by default. Each
 finding is tied to a rule or owner decision the session's own instructions or conversation state,
 and its evidence quotes the exact text from the session that shows the act; the built-in
-instructions tell the check to answer `finding: none` when in doubt. The reply is labeled lines, parsed leniently; a reply with
+instructions tell the check to answer `finding: none` when in doubt. A rule that only says to read a
+file before some work counts only after that work ran without the read, and only when the check can
+name what reading it could still change: something the work left that can still be edited (a file,
+an unpushed commit, an issue or pull request body, a brief a running worker follows) or steps of that
+work not yet done. A command the assistant is about to run has not run yet, so a command the gate
+holds is not work that ran. The reply is labeled lines, parsed leniently; a reply with
 no rule, an unknown category or a finding over `observer_field_max` (240) characters counts as
 `parse_failed`; the prompt states that cap for rule and evidence, and a longer one is cut to it.
 A reply wrapped whole in one code fence is read as if unwrapped, and a backtick run with a backtick
@@ -198,6 +203,14 @@ The session-flow observer, a side reviewer beside this session, flagged this. It
 1. <category>: <finding> Rule: <rule> Evidence: <evidence> Fix: <fix>
 ```
 
+**Pattern note.** A rule the session keeps breaking in minor ways is sent once more, not every time.
+A `digest` finding whose category is not `verification` counts this session's earlier `shown` rows
+with the same `ruleKey` and route `digest` (earlier `now` and `next` breaks do not count). The second
+such break goes in the digest block as `<n>. Again this session: <category>: <finding> Rule: <rule>
+Evidence: <evidence> Fix: <fix>. Later minor breaks of this rule this session are logged, not
+sent.`, and the third and later reach the ledger, the band and their `shown` row only.
+`verification` findings and `now` and `next` findings are never capped.
+
 A finding leaves the queue unsent when the person sends, disputes or dismisses it, or a check marks
 it `resolved: yes`. The whole queue is dropped, with one `queue_dropped` row naming the reason, by
 `/observer off` or Turn off checks (`off`), by a main turn that starts paused or with auto-send off
@@ -327,9 +340,13 @@ that call no model, so they cost no tokens:
 - *Rate limit*: a window at or past `observer_rate_limit_percent`, once per reset, carried across
   `/clear` in the same process.
 - *Codify*: after a live finding is shown, counts the `shown` usage rows of this machine's sessions
-  whose `rule` matches it (case-insensitive, trailing period dropped); at `observer_codify_threshold`
-  (default 3, `0` off) across two or more sessions, it reports one finding routed to a dedicated
-  session running `/corrections:codify <rule>`, once per rule across sessions.
+  with its `ruleKey`, so one written rule counts once in any wording; an older row without a
+  `ruleKey` counts by its `rule` text (case-insensitive, trailing period dropped). At
+  `observer_codify_threshold` (default 3, `0` off) across two or more sessions, it reports one
+  finding routed to a dedicated session running `/corrections:codify <rule> (written in <source>)`
+  (no parenthesis without a source, or with `conversation`), named after the source, once per key
+  across sessions. The `codified` list stores the key; an older entry holding a rule's text still
+  matches a finding with that rule in the same wording, whatever its key.
 
 The hook timing records, the Stop hook summary and the `credential_org` entry are transcript records
 Claude Code does not document. `reference/canaries.json` watches the keys holding each hook's timing,
@@ -382,8 +399,8 @@ does each opening of a finding's Why view, as `why_opened`. Auto-send adds
 `auto_sent` rows (delivery `append` or `submit`, note length in `chars`, `stepsLate` for an
 append, the last finding's `route`, and its `category` and `key`; a row that sends a batch counts it
 in `held` or `deferred` and names only the batch's last finding, and a turn-start delivery of the
-queue adds `queued`, the count, `digest`, how many of them were `digest`, and `oldestMs`, the age of
-the oldest), `queue_dropped` rows (`reason`, `queued` and `digest`), `auto_send_failed` rows with the
+queue adds `queued`, the count, `digest`, how many of them were `digest`, `pattern`, how many were
+"Again this session" items, when any were, and `oldestMs`, the age of the oldest), `queue_dropped` rows (`reason`, `queued` and `digest`), `auto_send_failed` rows with the
 error and the counts the `auto_sent` row would have carried, and
 one row per observer turn with its token usage; gate rows carry trigger `gate`, outcome `observed` (every finding while `observer_gate_refusals` is `0`, or at `1` or higher one the route rule in "Gate" lets run), `refused`, `deferred` (at `1` or higher, a finding of an `observer_defer_kinds` category, recorded only: it never refuses and is never delivered), `none`, `timeout`, `error` or
 `allowed_after_refusals`, and `repeat`. An `observed`, `refused` or `deferred` row carries the
@@ -395,10 +412,10 @@ check that waited for earlier calls in its message adds `waitMs`, which its `lat
 A `parse_failed` row, check or gate, adds `reason`
 (`no_finding`, `no_rule`, `bad_category`, `field_too_long:finding` or `no_evidence`) and, when the reply had a
 finding, the `lengths` of its finding, rule and evidence; never the reply text. A `shown` check row
-carries the finding's `category`, `key` and redacted `rule`, which the codify check counts; its
+carries the finding's `category`, `key` and redacted `rule`; its
 `urgency` (`now`, `next`, `digest`, `missing` or `invalid`), `route`, redacted `source` when given,
-and `ruleKey`: `s:` and the FNV-1a hash of the source (lowercased, `\` as `/`, a leading `./`
-dropped, whitespace collapsed, no space around `>`, no trailing period), or, with no source or
+and `ruleKey`, which the codify check counts (by `rule` on an older row without one): `s:` and
+the FNV-1a hash of the source (lowercased, `\` as `/`, a leading `./` dropped, whitespace collapsed, no space around `>`, no trailing period), or, with no source or
 `conversation`, `r:` and the hash of the rule. A `stale` check row carries `held`, and
 the next check's row carries `carried: true` when its prompt quoted that stale finding, or
 `carried: false` when it could not be redacted and was left out. That file is

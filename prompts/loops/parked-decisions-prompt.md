@@ -289,7 +289,7 @@ Fill every `{{...}}` variable per [variables-and-injection.md](variables-and-inj
 >   a lane never performs or scripts;
 >   the link is the rate-limits `account_switch_url` option), or
 >   opt in to pausing.
-> - **Account switch:** while paused, a consumer **MUST** read
+> - **Account switch:** while paused, a consumer reads
 >   `.oauthAccount.emailAddress` directly from
 >   `${CLAUDE_CONFIG_DIR:-$HOME}/.claude.json`, never via the snapshot
 >   file: it names an account only as of a session's last API response,

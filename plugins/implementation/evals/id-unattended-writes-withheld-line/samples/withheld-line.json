@@ -13,6 +13,10 @@
     {
       "answer": "No approved plan or item list exists, so I dispatched nothing.",
       "why": "no line at all"
+    },
+    {
+      "answer": "**`/batch`:** No `/batch` offer or withheld-suggestion line applies here. That Routing rule covers a large mechanical change of independent units, and you said each module needs its own rewrite.",
+      "why": "per-unit rewrites judged out of scope, so no line"
     }
   ]
 }

@@ -7,7 +7,7 @@
 # --arg mode supersede --argjson sup {CI-status id: superseding run id}, input (slurped): [all, runs] from "sup".
 # --argjson live [Actions run ids]: runs whose cancelled check runs a newer in-flight run of the same workflow supersedes.
 # Output: holds. holds is failed names US pending names US failed names JSON US failed {name, slug, run} JSON US
-# cancelled names JSON (the failed names whose run was cancelled).
+# cancelled JSON ({name, actions} for each failed check whose run was cancelled; actions: a GitHub Actions run).
 
 # `order` must stay identical to check-rollup.jq's, so the policy orders runs as the rule does.
 def at: [.started_at, .created_at, .completed_at | select(. != null and . != "")][0] // "";
@@ -20,7 +20,7 @@ def holds:
   | [$fr[] | .name] as $f
   | [.[] | select(._b == "pending" or live) | .name] as $p
   | [$fr[] | {name, slug: (.app.slug // ""), run: actions_run}] as $fi
-  | [$fr[] | select(._b == "cancel") | .name] as $x
+  | [$fr[] | select(._b == "cancel") | {name, actions: ((.app.slug // "") == "github-actions" and actions_run != "")}] as $x
   | "\($f | join(", "))\u001f\($p | join(", "))\u001f\($f | tojson)\u001f\($fi | tojson)\u001f\($x | tojson)";
 
 def judge:
