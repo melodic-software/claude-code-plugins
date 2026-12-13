@@ -24,7 +24,6 @@ plugins/harness-ops/skills/audit-skill-visibility/scripts/audit_skill_visibility
 plugins/harness-ops/skills/changelog/evals/fixtures/owner-surfaces.md	fixture owner-surface table names a hypothetical plugin skill to exercise the changelog skill's owner routing
 plugins/harness-ops/skills/changelog/scripts/discover-surfaces.test.sh	builds a scratch marketplace with plugin skills to exercise discover-surfaces.sh
 plugins/instruction-placement/scripts/render-index.test.sh	builds a scratch plugins/demo/skills/ fixture directory to exercise render-index.sh's fixture exclusion
-plugins/multi-agent/evals/routing/retrieval/rt-python-only-syntax/	answer key and graded samples name the snapshot's plugins/evals validate-cases.py path, the file the retrieval case asks for, to exercise its file-name and function-name graders
 plugins/multi-agent/skills/audit-defaults/scripts/list-scripts.test.sh	builds scratch plugin skill files to exercise list-scripts.sh's per-plugin grouping
 plugins/plugin-quality/skills/audit/scripts/collect-categories.test.sh	sample finding names a hypothetical plugin skill component to exercise collect-categories.sh
 plugins/review/evals/fixtures/recall-pr-merge-merge-state-listing/	fixture copies of the pull request's pr-merge.yml call the babysit-prs merge prefilter by its path, so the recall case's diff matches the real change
