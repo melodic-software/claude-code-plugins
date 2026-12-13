@@ -64,9 +64,8 @@ until one of those exits rather than finishing.
 > subagents inherit it by default, so every dispatch names its tier
 > explicitly. Pass an explicit per-invocation `model`: `opus` for
 > conflict resolution and all security-surface work, unconditionally
-> (the frontier rung waits on an owner decision and a per-week Fable allowance, as the
-> CI lane profiles' ladder paragraph under "Models" in
-> `docs/conventions/pr-pipeline/README.md` records; recheck when both are set);
+> (the frontier rung waits on an owner decision and a per-week Fable allowance; recheck when both
+> are set);
 > the strong tier (`opus`) for CI fixes, review-comment work, and any judgment call; the
 > fast tier (`sonnet`) for mechanical log pulls. Those aliases follow the
 > loop-lane convention ("Capability tiers" and "Alias binding", whose note on

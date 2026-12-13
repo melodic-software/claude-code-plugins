@@ -20,8 +20,8 @@ Factory callers (`factory-*.yml`) invoke `ci-workflows` facades from `.factory.j
 | `pr-run-plugin-evals` | Dispatch |
 | `maintenance-measure-skill-edit` | Dispatch |
 | `maintenance-scan-architecture` | Daily |
-| `maintenance-tidy-code-upkeep` | Weekly |
-| `post-merge-test-mutation` | Post-merge |
+| `maintenance-tidy-code-upkeep` | Daily |
+| `post-merge-test-mutation` | Daily |
 | `upstream-apply-changelog` | Schedule |
 
 ## Claude Code CLI releases
@@ -50,7 +50,7 @@ Retained anchors (pre-Slice-4e narrative lives in git history):
 
 ### Models
 
-`.factory.json` (`routing.stages`).
+`.factory.json` (`routing.stages`) for factory lanes; `.github/lane-config.json` (`modelRoutes`) for the lanes above that call `lane-config.mjs model-route` (all but `pr-require-checks` and `pr-run-plugin-evals`).
 
 ### Funding
 
@@ -58,7 +58,7 @@ Retained anchors (pre-Slice-4e narrative lives in git history):
 
 ### Trust-root paths
 
-`pr-pipeline.yaml` (`hold_paths`); `.github/scripts/pr-merge/merge-holds.mjs`.
+`pr-pipeline.yaml` (`merge.diff-check.floor-paths`); `.github/scripts/pr-merge/merge-holds.mjs`.
 
 ### Owner pull requests
 
