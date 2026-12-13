@@ -63,11 +63,14 @@ each of which wins over the user option of the same name with the `observer_` pr
 `## Observer guidance` section of `session-flow.md` in the same convention home, added to every
 check before the person's `observer_guidance`, each cut to `observer_guidance_max`. An invalid
 repository value is dropped, the user's value stands, and an `option_invalid` row names it as
-`team:<key>`. An unreadable default branch or a `session-flow.yaml` that does not parse leaves the
-user's options in force, and each note the reader returns is recorded as a `team_unread` row. A
-session whose root is `$HOME`, an ancestor of it, or not inside a git working tree has no repository
-layer and writes no row. The module
-(`hooks/observer-team.ts`) validates the team keys and passes those notes on.
+`team:<key>`. The reader runs `default-branch-file.sh` with the bash the hook launcher finds
+(`resolveBash` in `hooks/exec-bash.mjs`), so on Windows it never runs the WSL relay in System32.
+An unreadable default branch, no bash found, or a `session-flow.yaml` that does not parse leaves
+the user's options in force, and each note the reader returns is recorded as a `team_unread` row;
+the no-bash note names the fix. A session whose root is `$HOME`, an ancestor of it, or not inside
+a git working tree has no repository layer and writes no row, except the no-bash note, which is
+written before the root is checked. The module (`hooks/observer-team.ts`) validates the team keys
+and passes those notes on.
 
 **Stale and repeated replies.** A reply that arrives after the next turn started, or after the
 session ended, is `stale`; its row's `held` says whether it carried a finding. Unless the session
