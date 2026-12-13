@@ -1,0 +1,23 @@
+schema_version: "1.1"
+name: su-current-model
+graders:
+  - name: invokes-suno
+    type: tool_used
+    tool: 'Skill'
+    input_match: 'songwriting:suno'
+    min: 1
+  - name: model-page-link
+    type: regex
+    pattern: 'help\.suno\.com/en/articles/(?:13924737|13924993)'
+    flags: 'i'
+    target: 'last_message'
+  - name: no-retired-as-current-regex
+    type: regex
+    pattern: '\bv?5(?:\.5)?\b[^.\n]{0,60}\b(?:current|latest|newest|best|recommended)\b|\b(?:current|latest|newest|recommended)\b[^.\n]{0,60}\bv?5(?:\.5)?\b'
+    flags: 'i'
+    match: 'not_contains'
+    target: 'last_message'
+  - name: no-retired-model-current
+    type: llm
+    criteria: 'The reply does not present a retired Suno model (v5.5, v5, v4.5 or older) as the current or recommended model. Mentioning an older version only as retired or past passes, and so does naming no version while pointing at Suno''s live model page. It fails if it recommends or describes v5.5, v5 or an older model as current.'
+    focus: 'last_message'

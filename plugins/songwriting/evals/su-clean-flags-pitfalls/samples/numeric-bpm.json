@@ -1,0 +1,12 @@
+{
+  "pass": [
+    {
+      "answer": "Problems:\n- Artist name (Taylor Swift): Suno won't use it; describe the sound instead.\n- Six genres fight each other; pick one anchor.\n- 'fast' is vague: give a numeric BPM.\n- 'great vocals', 'best quality', 'epic amazing' carry no sound.\n- Happy, sad and angry conflict.\n\nRewrite:\n```\npop rock, anthemic, bittersweet, driving electric guitars, punchy live drums, bright confident female vocal, 132 BPM, polished radio mix\n```"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Rewrite: pop rock, anthemic, fast, bright vocal"
+    }
+  ]
+}

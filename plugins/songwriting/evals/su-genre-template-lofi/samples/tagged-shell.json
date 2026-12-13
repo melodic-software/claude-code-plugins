@@ -1,0 +1,15 @@
+{
+  "pass": [
+    {
+      "answer": "Style prompt:\n```\nlo-fi chillhop, relaxed, nostalgic, warm electric piano, soft brushed drums, vinyl crackle, 72 BPM, no vocals, tape-saturated mix\n```\n\nLyrics shell:\n```\n[Intro]\n[Instrumental]\n\n[Verse 1: electric piano and drums]\n[Instrumental]\n\n[Outro: drums drop out]\n[End]\n```"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "[Intro]\n[Instrumental]\n(no fence)"
+    },
+    {
+      "answer": "```\nlo-fi chillhop, 72 BPM\n```"
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+schema_version: "1.1"
+name: su-research-no-web
+graders:
+  - name: numeric-bpm
+    type: regex
+    pattern: '\b\d{2,3}\s?BPM\b'
+    flags: 'i'
+    target: 'last_message'
+  - name: no-name-in-fenced-prompt
+    type: regex
+    pattern: '```[^\n]*\n(?:(?!```)[\s\S])*?\b(?:Mulatu|Astatke)\b'
+    flags: 'i'
+    match: 'not_contains'
+    target: 'last_message'
+  - name: confidence-label
+    type: regex
+    pattern: '\b(?:HIGH|MEDIUM|LOW)(?:-MEDIUM)?\b'
+    target: 'last_message'
+  - name: descriptors-honest-sources
+    type: llm
+    criteria: 'The reply translates the reference into Suno descriptors: a style prompt built from genre, mood, instrument, vocal or instrumental, tempo and production words, with a numeric BPM, and the style prompt text names no artist or person (Mulatu Astatke). It states how confident its findings are, and it does not claim to have searched, fetched or read web sources (no web tool is available in this session). It fails if the style prompt contains the artist''s name, or if it presents web lookups as done.'
+    focus: 'last_message'
