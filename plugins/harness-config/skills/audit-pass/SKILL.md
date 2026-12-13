@@ -142,7 +142,7 @@ Only under `--fix`, read [reference/apply.md](reference/apply.md). Every run res
 
 ## The suppression record
 
-Only mechanism: `suppressions` mapping in `docs/conventions/harness-config.yaml` (or bound convention home; **no inline markers**: cannot encode two-site findings and would dirty clean trees). Stores constituents (`check`, `claim`, `(surface, anchor)` sites) under derived `finding_id` so tiered matching works ([reference/suppression.md](reference/suppression.md)).
+Only mechanism: `suppressions` mapping in `docs/conventions/harness-config.yaml` (or bound convention home; **no inline markers**: cannot encode two-site findings and would dirty clean trees). Stores constituents (`check`, `claim`, and each site's file and anchor) under derived `finding_id` so tiered matching works ([reference/suppression.md](reference/suppression.md)).
 
 - **Team layer only:** A personal-only entry is reported `personal-only, not applied` (never hides findings the team did not accept).
 - **Reporting & dispositions:** Name reason, date, and cascade layer. **Only exact match is silent:** one-sided anchor shift -> `needs-reconfirmation`; deeper change -> close old + open new; vanished finding -> account as fix, successor, **retirement with its check** (reported disposition naming check/version), or **unexplained disappearance failing the self-check**.
