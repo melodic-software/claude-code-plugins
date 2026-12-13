@@ -278,7 +278,7 @@ const runCheck = async ($: EngineInterface, trigger: Trigger, turnId: string, st
   const fork = effects.find(fx => fx.kind === 'fork')
   if (fork?.kind !== 'fork') return
   const { req } = fork
-  const started = await $.clock.now()
+  let started = 0
   let outcome = 'error'
   let usage: Usage | undefined
   let detail: FinishDetail | undefined
@@ -286,6 +286,7 @@ const runCheck = async ($: EngineInterface, trigger: Trigger, turnId: string, st
   let key: string | undefined
   let rule: string | undefined
   try {
+    started = await $.clock.now()
     const [seen, disputed, notRelevant] = [await list($, 'seen'), await list($, 'disputed'), await list($, 'notRelevant')]
     const carried = req.carried && { ...req.carried, finding: await $.session.redact(req.carried.finding), rule: await $.session.redact(req.carried.rule), evidence: await $.session.redact(req.carried.evidence) }
     const extra = { autoSend: opts.autoSend, kinds: optionalKinds(opts), guidance: opts.guidance, repoGuidance: st.repoGuidance, guidanceMax: opts.guidanceMax, fieldMax: opts.fieldMax, override: opts.checkPrompt, carried }

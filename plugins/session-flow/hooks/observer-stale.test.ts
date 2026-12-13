@@ -35,6 +35,14 @@ test('a stale finding the next check no longer reports is not shown, and the che
   expect(live(w).filter(r => r.trigger).map(r => [r.outcome, r.carried])).toEqual([['stale', undefined], ['none', true], ['none', undefined]])
 })
 
+test('a stale finding whose re-check fails is carried on to the check after it', async ($, on) => {
+  const w = world(on)
+  await staleFinding($, w, () => Promise.reject(new Error('fork failed')))
+  await step($, 't2', 12)
+  expect(w.forks[2]).toContain(CARRIED)
+  expect(live(w).filter(r => r.trigger).map(r => [r.outcome, r.carried])).toEqual([['stale', undefined], ['error', true], ['none', true]])
+})
+
 test('a stale "resolved: yes" still clears the finding on the band and the ledger says so', async ($, on) => {
   const w = world(on)
   let release = (_: ModelForkResult) => {}

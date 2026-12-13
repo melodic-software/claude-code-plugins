@@ -153,6 +153,7 @@ export type State = {
   held: readonly Card[]
   followups: number
   requested: number
+  requestedTurn: string | null
   carried: Finding | null
   checkFromOldSession: boolean
 }
@@ -181,6 +182,7 @@ export const initial = (): State => ({
   held: [],
   followups: 0,
   requested: 0,
+  requestedTurn: null,
   carried: null,
   checkFromOldSession: false,
 })
@@ -252,7 +254,10 @@ const notes = (cards: readonly Card[], o: Options) => cards.map(c => noteFor(c.f
 
 const checking = (s: State) => s.inFlight || s.requested > 0
 
-const queueCheck = (s: State, trigger: Trigger, turnId: string, step: number): Result => ({ state: { ...s, requested: s.requested + 1 }, effects: [{ kind: 'check', trigger, turnId, step }] })
+const queueCheck = (s: State, trigger: Trigger, turnId: string, step: number): Result => ({
+  state: { ...s, requested: (s.requestedTurn === turnId ? s.requested : 0) + 1, requestedTurn: turnId },
+  effects: [{ kind: 'check', trigger, turnId, step }],
+})
 
 const followUp = (s: State, o: Options, paused: boolean): Result => {
   if (s.held.length === 0 || checking(s) || s.turnRunning || s.submitWaiting) return { state: s, effects: [] }
@@ -273,12 +278,12 @@ const replied = (s: State, e: Extract<Event, { kind: 'check-replied' }>, o: Opti
     state,
     effects: [...before, { kind: 'finish', req: e.req, outcome, ...(detail ? { detail } : {}) }],
   })
-  const keep = (state: State): State => (e.req.carried && !e.paused && !s.ended && !s.checkFromOldSession ? { ...state, carried: e.req.carried } : state)
+  const settle = (state: State): State => ({ ...state, carried: null })
   if (!e.reply.isAnswered) {
     const reason = e.reply.reason
-    return finish(keep(s), reason === 'nothing-to-fork' || reason === 'empty-reply' ? 'none' : reason.replace('-', '_'))
+    return finish(s, reason === 'nothing-to-fork' || reason === 'empty-reply' ? 'none' : reason.replace('-', '_'))
   }
-  if (e.paused) return finish(s, 'paused')
+  if (e.paused) return finish(settle(s), 'paused')
   const { text } = e.reply
   const parsed = parseReply(text, o.fieldMax)
   const isCurrent = !s.ended && s.gen === e.req.gen
@@ -290,13 +295,20 @@ const replied = (s: State, e: Extract<Event, { kind: 'check-replied' }>, o: Opti
     state = { ...undefer(state, open), card: null }
   }
   if (!isCurrent) {
-    const carried = !s.ended && !s.checkFromOldSession && parsed.kind === 'finding' && !isKnown(parsed.value.finding, e.seen, e.disputed) ? parsed.value : undefined
-    return finish(carried ? { ...state, carried } : parsed.kind === 'unparsable' ? keep(state) : state, 'stale', effects, { held: parsed.kind === 'finding' })
+    const carried =
+      s.ended || s.checkFromOldSession
+        ? null
+        : parsed.kind === 'unparsable'
+          ? state.carried
+          : parsed.kind === 'finding' && !isKnown(parsed.value.finding, e.seen, e.disputed)
+            ? parsed.value
+            : null
+    return finish({ ...state, carried }, 'stale', effects, { held: parsed.kind === 'finding' })
   }
-  if (parsed.kind === 'none') return finish(state, 'none', effects)
-  if (parsed.kind === 'unparsable') return finish(keep(state), 'parse_failed', effects, failure(parsed))
-  if (isKnown(parsed.value.finding, e.seen, e.disputed)) return finish(state, 'deduped', effects)
-  return { state, effects: [...effects, { kind: 'accept', req: e.req, finding: parsed.value }] }
+  if (parsed.kind === 'none') return finish(settle(state), 'none', effects)
+  if (parsed.kind === 'unparsable') return finish(state, 'parse_failed', effects, failure(parsed))
+  if (isKnown(parsed.value.finding, e.seen, e.disputed)) return finish(settle(state), 'deduped', effects)
+  return { state: settle(state), effects: [...effects, { kind: 'accept', req: e.req, finding: parsed.value }] }
 }
 
 export const step = (s: State, e: Event, o: Options): Result => {
@@ -327,6 +339,7 @@ export const step = (s: State, e: Event, o: Options): Result => {
         held: [],
         followups: observer ? s.followups : 0,
         requested: 0,
+        requestedTurn: null,
       }
       const effects: Effect[] = s.held.length > 0 && s.on && !e.paused && o.autoSend ? [{ kind: 'deliver', cardId: s.held[s.held.length - 1]!.id, delivery: 'append', text: notes(s.held, o), held: s.held.length, about: about(s.held[s.held.length - 1]!.finding) }] : []
       if (matched && (!s.on || e.paused)) effects.push({ kind: 'abort', turnId: e.turnId })
@@ -378,7 +391,7 @@ export const step = (s: State, e: Event, o: Options): Result => {
       return { state: { ...state, deferred: [], submitWaiting: true, pendingSubmit: text }, effects }
     }
     case 'check-requested': {
-      const state = { ...s, requested: Math.max(0, s.requested - 1) }
+      const state = e.turnId === s.requestedTurn ? { ...s, requested: Math.max(0, s.requested - 1) } : s
       if (e.failed) return followUp(state, o, false)
       if (s.inFlight || e.paused) return followUp(state, o, e.paused)
       if (e.skip > 0) {
@@ -386,7 +399,7 @@ export const step = (s: State, e: Event, o: Options): Result => {
         return { state: r.state, effects: [{ kind: 'store', key: 'skip', value: e.skip - 1 }, ...r.effects] }
       }
       const req: CheckRequest = { trigger: e.trigger, turnId: e.turnId, step: e.step, gen: s.gen, open: s.card, ...(s.carried ? { carried: s.carried } : {}) }
-      return { state: { ...state, inFlight: true, carried: null, checkFromOldSession: false }, effects: [{ kind: 'fork', req }] }
+      return { state: { ...state, inFlight: true, checkFromOldSession: false }, effects: [{ kind: 'fork', req }] }
     }
     case 'check-replied':
       return replied(s, e, o)

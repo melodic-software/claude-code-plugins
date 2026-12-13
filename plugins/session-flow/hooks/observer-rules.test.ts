@@ -94,14 +94,14 @@ test('a stale "resolved: yes" still clears the card it was asked about while tha
   expect(replaced.state.card?.id).toBe(2)
 })
 
-test('a stale finding is carried into the next check that forks, and not when already reported, disputed or the session ended', () => {
+test('a stale finding is carried into the next check that forks, kept until that check answers, and not when already reported, disputed or the session ended', () => {
   const r = replied(on({ gen: 2 }), answered(FINDING_REPLY))
   expect(r.state.carried).toEqual(F)
   const request = { kind: 'check-requested', trigger: 'step', turnId: 't2', step: 6, paused: false } as const
   expect(step(r.state, { ...request, skip: 1 }, opts()).state.carried).toEqual(F)
   const next = step(r.state, { ...request, skip: 0 }, opts())
   expect(next.effects).toEqual([{ kind: 'fork', req: { trigger: 'step', turnId: 't2', step: 6, gen: 2, open: null, carried: F } }])
-  expect(next.state.carried).toBeNull()
+  expect(next.state.carried).toEqual(F)
   expect(replied(on({ gen: 2 }), answered(FINDING_REPLY), { seen: ['Merged without the verdict.'] }).state.carried).toBeNull()
   expect(replied(on({ gen: 2 }), answered(FINDING_REPLY), { disputed: ['merged without the verdict'] }).state.carried).toBeNull()
   expect(replied(on({ gen: 1, ended: true }), answered(FINDING_REPLY)).state.carried).toBeNull()
@@ -124,26 +124,38 @@ test('a check forked before a session change carries nothing into the new sessio
 test('a carried finding stays carried when the check asked about it gives no usable answer', () => {
   const asked = req({ carried: F })
   for (const reply of [{ isAnswered: false as const, reason: 'timeout' }, { isAnswered: false as const, reason: 'empty-reply' }, answered('I could not tell.')]) {
-    expect(replied(on({ gen: 1 }), reply, { req: asked }).state.carried).toEqual(F)
-    expect(replied(on({ gen: 2 }), reply, { req: asked }).state.carried).toEqual(F)
+    expect(replied(on({ gen: 1, carried: F }), reply, { req: asked }).state.carried).toEqual(F)
+    expect(replied(on({ gen: 2, carried: F }), reply, { req: asked }).state.carried).toEqual(F)
   }
-  expect(replied(on({ gen: 1 }), answered('finding: none'), { req: asked }).state.carried).toBeNull()
-  expect(replied(on({ gen: 2 }), answered('finding: none'), { req: asked }).state.carried).toBeNull()
-  expect(replied(on({ gen: 1 }), answered(FINDING_REPLY), { req: asked, paused: true }).state.carried).toBeNull()
+  expect(replied(on({ gen: 1, carried: F }), answered('finding: none'), { req: asked }).state.carried).toBeNull()
+  expect(replied(on({ gen: 2, carried: F }), answered('finding: none'), { req: asked }).state.carried).toBeNull()
+  expect(replied(on({ gen: 1, carried: F }), answered(FINDING_REPLY), { req: asked, paused: true }).state.carried).toBeNull()
+  expect(replied(on({ gen: 1, carried: F, ended: true }), answered('I could not tell.'), { req: asked }).state.carried).toBeNull()
 })
 
 test('a check request that failed before it could start releases the findings waiting for it', () => {
   const failed = { kind: 'check-requested', trigger: 'turn-end', turnId: 't1', step: -1, paused: false, skip: 0, failed: true } as const
   const auto = opts({ observer_auto_send: true })
-  const r = step(on({ requested: 1, held: [card()] }), failed, auto)
+  const r = step(on({ requested: 1, requestedTurn: 't1', held: [card()] }), failed, auto)
   expect(r.effects.map(fx => fx.kind)).toEqual(['deliver'])
   expect(r.state).toMatchObject({ requested: 0, held: [], submitWaiting: true, inFlight: false })
-  const busy = on({ requested: 1, inFlight: true, held: [card()] })
+  const busy = on({ requested: 1, requestedTurn: 't1', inFlight: true, held: [card()] })
   expect(step(busy, failed, auto)).toEqual({ state: { ...busy, requested: 0 }, effects: [] })
 })
 
 test('a turn start clears a count of check requests that never arrived', () => {
-  expect(step(on({ requested: 2 }), { kind: 'turn-started', main: true, turnId: 't2', text: '', paused: false }, opts()).state.requested).toBe(0)
+  expect(step(on({ requested: 2, requestedTurn: 't1' }), { kind: 'turn-started', main: true, turnId: 't2', text: '', paused: false }, opts()).state).toMatchObject({ requested: 0, requestedTurn: null })
+})
+
+test("a late check request from an earlier turn does not cancel one the current turn asked for", () => {
+  const o = opts({ observer_auto_send: true, observer_turn_end_check: true })
+  const t1 = step(on({ tools: 1 }), { kind: 'turn-completed', main: true, turnId: 't1', isAborted: false }, o).state
+  const t2 = step(step(t1, { kind: 'turn-started', main: true, turnId: 't2', text: '', paused: false }, o).state, { kind: 'tool-called', main: true, name: 'Bash' }, o).state
+  const ended = step(t2, { kind: 'turn-completed', main: true, turnId: 't2', isAborted: false }, o).state
+  expect(ended).toMatchObject({ requested: 1, requestedTurn: 't2' })
+  const late = step({ ...ended, held: [card()] }, { kind: 'check-requested', trigger: 'turn-end', turnId: 't1', step: -1, paused: false, skip: 1 }, o)
+  expect(late.state).toMatchObject({ requested: 1, submitWaiting: false })
+  expect(late.effects).toEqual([{ kind: 'store', key: 'skip', value: 0 }])
 })
 
 test('check-replied with "finding: none" finishes as none', () => {
