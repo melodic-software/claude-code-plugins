@@ -140,15 +140,15 @@ def display_text(value: str) -> str:
     )
 
 
-_UNSAFE_CATEGORIES = frozenset({"Cc", "Cf", "Co", "Cn", "Zl", "Zp"})
+_UNSAFE_CATEGORIES = frozenset({"Cc", "Cf", "Co", "Cn", "Cs", "Zl", "Zp", "Zs"})
 _DEFAULT_IGNORABLE = re.compile(
-    "[\u115f\u1160\u3164\uffa0\u180b-\u180d\ufe00-\ufe0f\U000e0000-\U000e0fff]"
+    "[\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u3164\uffa0\ufe00-\ufe0f\U000e0000-\U000e0fff]"
 )
 
 
 def _display_unsafe(command: str) -> bool:
     return any(
-        char != "\t"
+        char not in "\t "
         and (
             unicodedata.category(char) in _UNSAFE_CATEGORIES
             or _DEFAULT_IGNORABLE.match(char) is not None

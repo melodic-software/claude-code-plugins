@@ -176,7 +176,7 @@ assert_contains "attended: the reason names the delete too" "$ERR" "filesystem r
 att_run 1 'git reset --hard; git commit --no-verify -m x'
 assert_exit "a mixed refusal denies" 2 "$RC"
 assert_contains "a mixed refusal names the git reset refusal" "$ERR" "git reset --hard discards uncommitted work"
-assert_contains "a mixed refusal names the --no-verify refusal too" "$ERR" "no-verify"
+assert_contains "a mixed refusal names the --no-verify refusal too" "$ERR" "skips the hooks on this git commit"
 rg_many=""
 for ((rg_i = 1; rg_i <= 600; rg_i++)); do rg_many+=" a$rg_i"; done
 rg_cds=""

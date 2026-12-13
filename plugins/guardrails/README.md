@@ -2026,9 +2026,11 @@ command for the owner to run themselves, with the `!` prefix for a Bash command
 (`! git reset --hard`) and in a PowerShell prompt for a PowerShell one. A refusal the guard
 cannot place (a parse failure, a budget overrun, an unreadable decoder) ends with its fix
 instead. A recursive delete of a filesystem root is blocked with no command handed over. A
-command holding a character that can display differently from what runs (a control character
-other than tab, or a bidi or invisible formatting character) is not repeated either; the
-reason says so instead. settings-write-ask denies the settings edit and tells the agent to show the owner the
+command holding a character that can display differently from what runs is not repeated
+either; the reason says so instead. That covers control, format, private-use, surrogate,
+line and paragraph separator characters, spaces other than U+0020, and the default-ignorable
+code points; the shell copy matches them as UTF-8 bytes and also withholds unassigned code
+points only in the blocks it lists. Lookalike letters and dashes are not covered. settings-write-ask denies the settings edit and tells the agent to show the owner the
 exact change to make.
 
 - **Pointer:** what the `!` prefix runs and that it needs no approval:
