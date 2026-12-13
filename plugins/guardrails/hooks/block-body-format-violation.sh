@@ -145,8 +145,6 @@ _bfv_body() {
   fi
   [[ "$val" != - ]] && _BFV_BODY_FILE="$val"
   if [[ "$val" == - ]]; then
-    # Judge only the here-doc tied to this segment's stdin; a piped or
-    # ambiguous stdin is left unjudged rather than paired by position.
     [[ "$_BFV_HD" == [0-9]*:* ]] || return 1
     ghpost::heredocs
     local h="${_BFV_HD%%:*}" e

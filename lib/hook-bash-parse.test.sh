@@ -66,6 +66,8 @@ rc=0
 out=$(hook::bash_parse_segments 'echo (' collect 2>&1) || rc=$?
 if [[ "$rc" -eq 2 && "$out" != *"parses as zsh"* ]]; then ok "a plain syntax error gets no zsh hint"; else fail "plain error hint: rc=$rc out=$out"; fi
 if command -v timeout >/dev/null 2>&1; then
+  stub_dir=""
+  trap 'rm -rf "${stub_dir:-}"' EXIT
   # shellcheck disable=SC2030,SC2031  # the stub PATH stays inside this subshell
   parse_with_stub() (
     PATH="$stub_dir:$PATH"

@@ -48,12 +48,6 @@ ghpost::reset() {
   GHPOST_DEPTH=0
 }
 
-# Which here-doc feeds this segment's stdin, as "INDEX:DELIMITER" into the
-# top-level HOOK_HEREDOC_BODIES: the segment's own `<<`, or the one on a bare
-# `cat` segment just before it (`cat <<EOF | gh ...`). Empty when no here-doc
-# is tied to it, `?` when the tie is ambiguous (several here-docs, or one
-# inside a nested `bash -c` / `eval` string). Positional INDEX holds because
-# top-level segments and here-docs both come in source order.
 ghpost::_heredoc_tie() {
   local j n=0 d=""
   for ((j = 0; j < ${#HOOK_SEG_REDIR_OP[@]}; j++)); do
