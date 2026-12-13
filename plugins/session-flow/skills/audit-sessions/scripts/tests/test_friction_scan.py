@@ -1,3 +1,4 @@
+# test-scope: plugins/session-flow/.claude-plugin/plugin.json
 """Unit tests for the friction parsing: transcript_reader's permission helpers and friction_scan's shapes.
 
 Records are synthetic, written from the transcript shapes the reader documents, except two captured
@@ -390,7 +391,7 @@ HOOK_DECISION = {"decision": "reject", "source": "hook", "reasonType": "hook"}
 HOOK_TEXT = "Error: PreToolUse:Bash hook error: [guard]: BLOCKED: file write. Use the Write or Edit tool.\n\nThis hook comes from the guardrails@m plugin."
 
 
-def call(use_id: str, name: str, **tool_input) -> dict:
+def call(use_id: str, name: str, **tool_input: object) -> dict[str, object]:
     return {
         "type": "assistant",
         "message": {
@@ -401,7 +402,7 @@ def call(use_id: str, name: str, **tool_input) -> dict:
     }
 
 
-def result(use_id: str, *, error: bool = False) -> dict:
+def result(use_id: str, *, error: bool = False) -> dict[str, object]:
     return {
         "type": "user",
         "message": {
