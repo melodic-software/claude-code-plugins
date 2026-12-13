@@ -282,6 +282,7 @@ const gate = async ($: EngineInterface, command: string, siblings: readonly Call
 const syncSession = async ($: EngineInterface) => {
   const sid = await $.session.id()
   if (sid === st.sid) return
+  await run($, { kind: 'session-changed' })
   st.sid = sid
   st.liveFile = `${st.dataDir}/live-${sid}.jsonl`
   st.otherRules = undefined
@@ -291,7 +292,6 @@ const syncSession = async ($: EngineInterface) => {
   }
   const rates = hs.rates
   hs = harnessInitial()
-  await run($, { kind: 'session-changed' })
   st.rows = parseRows(await readOr($, st.liveFile))
   const resumed = harnessResume(st.rows)
   hs = { ...resumed, rates: { ...rates, ...resumed.rates } }

@@ -164,7 +164,7 @@ export type Delivery = 'append' | 'submit'
 
 export type Card = { id: number; finding: Finding; ledger: string; source: string; route: Route; promptsSurvived: number; isOpen: boolean; sent?: Delivery; queued?: boolean; at?: number }
 
-export type DeliveryCounts = { route?: Route; stepsLate?: number; deferred?: number; held?: number; queued?: number; digest?: number; oldestMs?: number }
+export type DeliveryCounts = { route?: Route; stepsLate?: number; deferred?: number; held?: number; queued?: number; digest?: number; oldestMs?: number; batch?: readonly Card[] }
 
 export type State = {
   on: boolean
@@ -333,6 +333,7 @@ const turnStartDelivery = (s: State, o: Options, at: number | undefined): Effect
     delivery: 'append',
     text,
     route: last.route,
+    batch: items,
     ...(s.held.length > 0 ? { held: s.held.length } : {}),
     ...(s.queued.length > 0 ? { queued: s.queued.length, digest: digestCount(s.queued), ...(oldest === undefined ? {} : { oldestMs: oldest }) } : {}),
     about: about(last.finding),
@@ -555,6 +556,7 @@ export const step = (s: State, e: Event, o: Options): Result => {
     }
     case 'delivered': {
       const card = s.card?.id === e.cardId ? s.card : null
+      const counts = Object.fromEntries((['route', 'stepsLate', 'deferred', 'held', 'queued', 'digest', 'oldestMs'] as const).flatMap(k => (e[k] === undefined ? [] : [[k, e[k]]])))
       if (e.error !== undefined)
         return {
           state:
@@ -563,12 +565,12 @@ export const step = (s: State, e: Event, o: Options): Result => {
               : s.submitFromOldSession
                 ? { ...s, submitFromOldSession: false }
                 : { ...s, submitWaiting: false, pendingSubmit: null, nextTurnIsObserver: false },
-          effects: [{ kind: 'record', row: { answer: 'auto_send_failed', delivery: e.delivery, error: e.error } }],
+          effects: [{ kind: 'record', row: { answer: 'auto_send_failed', delivery: e.delivery, error: e.error, ...counts } }],
         }
-      const counts = Object.fromEntries((['route', 'stepsLate', 'deferred', 'held', 'queued', 'digest', 'oldestMs'] as const).flatMap(k => (e[k] === undefined ? [] : [[k, e[k]]])))
       const effects: Effect[] = [{ kind: 'record', row: { answer: 'auto_sent', delivery: e.delivery, chars: e.chars, ...counts, ...e.about } }]
+      for (const c of e.batch ?? (card === null ? [] : [card])) effects.push({ kind: 'ledger', path: c.ledger, line: 'auto-sent', finding: c.finding, detail: e.delivery })
       if (card === null) return { state: s, effects }
-      effects.push({ kind: 'ledger', path: card.ledger, line: 'auto-sent', finding: card.finding, detail: e.delivery }, { kind: 'invalidate' })
+      effects.push({ kind: 'invalidate' })
       return { state: { ...s, card: { ...card, sent: e.delivery } }, effects }
     }
     case 'check-finished':

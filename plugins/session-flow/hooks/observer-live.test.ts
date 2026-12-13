@@ -793,6 +793,18 @@ test('one /clear before a new session id writes exactly one queue_dropped row, a
   expect(dropped).toEqual([expect.objectContaining({ reason: 'session-change', queued: 1, digest: 1 })])
 })
 
+test('a session id change with findings queued writes its queue_dropped row to the old session\'s usage file', AUTO, async ($, on) => {
+  const w = world(on)
+  w.replies.push(answer(`${FINDING}\nurgency: digest`))
+  await start($)
+  await turn($, 't1')
+  await steps($, 't1', 6)
+  w.sid = 'sess-2'
+  await step($, 't1', 12)
+  expect(live(w).filter(r => r.answer === 'queue_dropped')).toEqual([expect.objectContaining({ reason: 'session-change', queued: 1, digest: 1 })])
+  expect(live(w, 'sess-2').some(r => r.answer === 'queue_dropped')).toBe(false)
+})
+
 test('the default branch team layer adds repository guidance and wins over the user options; an invalid team value is dropped and recorded', { options: { observer_skill_check: false, observer_codify_threshold: 5 } }, async ($, on) => {
   const w = world(on)
   w.team = { observer: { skill_check: true, codify_threshold: -1 }, guidance: 'PRs go through the pull-request skill.', notes: [] }

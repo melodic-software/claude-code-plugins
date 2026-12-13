@@ -133,7 +133,8 @@ case-insensitively without a trailing period.
 self-ignore guard the catch-up uses. The section ends with `Status: open`, which is never
 rewritten: Noted, Dispute, Dismiss, auto-clear and auto-send each append a later line naming the
 finding (`Confirmed`, `Disputed`, `Dismissed`, `Resolved by the assistant`, `Auto-sent`), and the
-latest such line is the finding's status. Auto-send appends `Auto-sent` only for the finding it delivered (for a batch, its
+latest such line is the finding's status. A turn-start delivery of the queue appends `Auto-sent`
+for every finding it carries. Any other auto-send appends it only for the finding it delivered (for a batch, its
 last finding), and only if the band still shows that finding when the delivery lands; any other
 sent finding keeps its earlier status, though the `auto_sent` usage row still records the delivery
 and counts a batch. `<main checkout>` is the repository's main working tree
@@ -383,7 +384,7 @@ append, the last finding's `route`, and its `category` and `key`; a row that sen
 in `held` or `deferred` and names only the batch's last finding, and a turn-start delivery of the
 queue adds `queued`, the count, `digest`, how many of them were `digest`, and `oldestMs`, the age of
 the oldest), `queue_dropped` rows (`reason`, `queued` and `digest`), `auto_send_failed` rows with the
-error, and
+error and the counts the `auto_sent` row would have carried, and
 one row per observer turn with its token usage; gate rows carry trigger `gate`, outcome `observed` (every finding while `observer_gate_refusals` is `0`, or at `1` or higher one the route rule in "Gate" lets run), `refused`, `deferred` (at `1` or higher, a finding of an `observer_defer_kinds` category, recorded only: it never refuses and is never delivered), `none`, `timeout`, `error` or
 `allowed_after_refusals`, and `repeat`. An `observed`, `refused` or `deferred` row carries the
 finding's `finding`, `category`, `rule` and `evidence` (redacted and cut to `observer_field_max`),

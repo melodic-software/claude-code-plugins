@@ -293,6 +293,19 @@ test('each queue drop writes one queue_dropped row with its reason, and an empty
   expect([late.effects, late.state.queued]).toEqual([[], []])
 })
 
+test('a turn-start delivery writes an auto-sent ledger line for every finding it carries, and a failed one counts them on its row', () => {
+  const o = opts()
+  const s = play(idle(), [accepted(ASK), accepted(MINOR)], o).state
+  const [sent] = deliveries(step(s, started('t2'), o).effects)
+  const ok = step(s, { ...sent!, kind: 'delivered', chars: 9 }, o)
+  expect(ok.effects.flatMap(fx => (fx.kind === 'ledger' ? [[fx.line, fx.finding.finding, fx.detail]] : []))).toEqual([
+    ['auto-sent', ASK.finding, 'append'],
+    ['auto-sent', MINOR.finding, 'append'],
+  ])
+  const failed = step(s, { ...sent!, kind: 'delivered', chars: 0, error: 'append failed' }, o)
+  expect(rows(failed.effects)).toEqual([{ answer: 'auto_send_failed', delivery: 'append', error: 'append failed', route: 'digest', queued: 2, digest: 1 }])
+})
+
 test('a queued card the turn start drops or fails to append is no longer marked queued, so the band offers Send to Claude again', () => {
   const o = opts()
   const s = step(idle(), accepted(ASK), o).state
