@@ -10,7 +10,7 @@ The style/genre prompt tells Suno **what kind of song to make**. v5/v5.5 expande
 | Style prompt (v4 legacy) | ~200 chars | Out of scope for this skill, noted for orientation |
 | Lyrics | **5,000-char hard cap** (v4.5/v5/v5.5) | 3,000 was the v4-era cap. Quality sweet spot stays **~3,000** (line counts: [lyrics.md](lyrics.md#best-practices)). Past that Suno rushes, skips sections, or cuts output short. |
 | Title | **~100 chars** | Up from ~80 in v4. Minimal or no known effect on musical output; community reports differ |
-| Exclude (Custom mode Advanced Options) | Free-text box | Enter bare nouns (`drums`), not negations (`no drums`) |
+| Exclude (Custom mode Advanced Options) | Free-text box | Entry convention: [advanced.md](advanced.md#exclude-styles-text-field) |
 
 **Re-verified 2026-07-18.** Current third-party testers agree the lyrics hard cap is **5,000 chars on v4.5/v5/v5.5**; 3,000 was the v4-and-earlier cap. ~3,000 remains the practical quality budget, not a hard cap. No official Suno page states field limits. Sources: [hookgenius character limits](https://hookgenius.app/learn/suno-character-limits/), [aimusicapi cheat sheet, 2026-07-03](https://aimusicapi.ai/en/blog/suno-ai-prompt-character-limits).
 
@@ -118,7 +118,7 @@ avoid 4-on-the-floor kick
 
 The `no X` syntax is community-attested. No source establishes that negatives must go at the end; grouping them there is an organizational convention only.
 
-**Exclude field (Custom mode Advanced Options):** a separate free-text box for unwanted elements. Enter bare nouns (`drums`), not negations (`no drums`); see [advanced.md](advanced.md#exclude-styles-text-field). The Exclude field has stronger effect than inline negatives in some cases. Try both if one fails.
+**Exclude field (Custom mode Advanced Options):** a separate free-text box for unwanted elements; for what to enter, see [advanced.md](advanced.md#exclude-styles-text-field). The Exclude field has stronger effect than inline negatives in some cases. Try both if one fails.
 
 **Highest-signal v5.5 negatives:**
 
