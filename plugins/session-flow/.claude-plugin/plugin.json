@@ -111,26 +111,26 @@
     "observer_gate_check": {
       "type": "boolean",
       "title": "Observer command gate",
-      "description": "Check Bash commands matching observer_gate_pattern in the background without blocking while observer_gate_refusals is 0 (default), or hold and refuse when 1 or higher. Timeout or error lets it run. Off by default.",
+      "description": "Check Bash commands matching observer_gate_pattern after the earlier calls in their message finish: observe-only in the background while observer_gate_refusals is 0 (default), recording each finding with its command; hold and refuse at 1 or higher. Timeout or error lets it run. Off by default.",
       "default": false
     },
     "observer_gate_pattern": {
       "type": "string",
       "title": "Observer gate pattern",
-      "description": "Regular expression for commands the gate checks: by default git push, gh pr create/merge/comment/review, gh issue create/comment, and gh api with a writing method.",
-      "default": "\\b(git\\s+push|gh\\s+pr\\s+(create|merge|comment|review)|gh\\s+issue\\s+(create|comment)|gh\\s+api\\b.*\\s(-X|--method)\\s*(POST|PATCH|PUT|DELETE))\\b"
+      "description": "Regular expression for commands the gate checks: by default git push, gh pr create/merge/comment/review/ready/edit/close, gh issue create/comment/edit/close, gh release create/edit/delete/upload, gh api with a writing method, and gh api graphql mutations.",
+      "default": "\\b(git\\s+push|gh\\s+pr\\s+(create|merge|comment|review|ready|edit|close)|gh\\s+issue\\s+(create|comment|edit|close)|gh\\s+release\\s+(create|edit|delete|upload)|gh\\s+api\\b.*\\s(-X|--method)\\s*(POST|PATCH|PUT|DELETE)|gh\\s+api\\b[^|;&]*?\\bgraphql\\b[^|;&]*\\bmutation)\\b"
     },
     "observer_gate_timeout_seconds": {
       "type": "number",
       "title": "Observer gate timeout (seconds)",
-      "description": "Longest a gate check runs. When observer_gate_refusals is 1 or more, also the longest a matching command waits for it; the command then runs. Default 30.",
+      "description": "Longest a gate check runs once the earlier calls in its message finish. When observer_gate_refusals is 1 or more, also the longest a matching command waits, its wait for those calls included; the command then runs. Default 30.",
       "default": 30,
       "min": 1
     },
     "observer_gate_refusals": {
       "type": "number",
       "title": "Observer gate refusals per command",
-      "description": "Times the gate refuses the same command with a tool error before letting it run; default 0 (records findings as observed without mid-turn tool_use_error refusals; set to 1 or higher to block).",
+      "description": "Times the gate refuses the same command with a tool error before letting it run; default 0 (observe-only: records each finding as observed with its command and refuses nothing; set to 1 or higher to block).",
       "default": 0,
       "min": 0
     },
