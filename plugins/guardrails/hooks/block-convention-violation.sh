@@ -56,6 +56,9 @@ TITLE_DIAG=""
 CONV_LOADED=0
 CONV_LOADED_DIR=""
 SUBJECT_CHECKED=0
+HEREDOCS_SEEN=0
+SEG_HEREDOC=0
+COMMIT_HEREDOC=0
 
 conv_git() {
   (
@@ -246,43 +249,50 @@ emit_tel() {
 
 # shellcheck disable=SC2329  # invoked from check_segment (callback chain)
 first_heredoc_subject() {
-  local cmd="$1" line delim="" in_hd=0 strip_tabs=0 trimmed subj="" found=0 single=1 rest
+  local cmd="$1" want="${2:-0}" line trimmed rest delim subj="" first="" n=0 body got=0 got_first=0
   local start_re='(^|[^<])<<(-?)[[:space:]]*([^[:space:]<>]+)'
+  local -a delims=() strips=()
   while IFS= read -r line || [[ -n "$line" ]]; do
-    if ((in_hd)); then
+    if ((${#delims[@]})); then
       trimmed="${line#"${line%%[![:space:]]*}"}"
       trimmed="${trimmed%"${trimmed##*[![:space:]]}"}"
-      if [[ "$trimmed" == "$delim" ]]; then
-        ((found)) || return 0
-        in_hd=0
+      body=$((n - ${#delims[@]}))
+      if [[ "$trimmed" == "${delims[0]}" ]]; then
+        ((body == want)) && got=1
+        ((body == 0)) && got_first=1
+        delims=("${delims[@]:1}")
+        strips=("${strips[@]:1}")
         continue
       fi
-      if ((! found)) && [[ -n "$trimmed" ]]; then
-        subj="${line%$'\r'}"
-        ((strip_tabs)) && subj="${subj#"${subj%%[!$'\t']*}"}"
-        found=1
+      [[ -n "$trimmed" ]] || continue
+      line="${line%$'\r'}"
+      ((strips[0])) && line="${line#"${line%%[!$'\t']*}"}"
+      if ((body == want && ! got)); then
+        subj="$line"
+        got=1
+      fi
+      if ((body == 0 && ! got_first)); then
+        first="$line"
+        got_first=1
       fi
       continue
     fi
-    if [[ "$line" =~ $start_re ]]; then
-      if ((found)); then
-        single=0
-        break
-      fi
-      rest="${line#*"${BASH_REMATCH[0]}"}"
+    rest="$line"
+    while [[ "$rest" =~ $start_re ]]; do
+      rest="${rest#*"${BASH_REMATCH[0]}"}"
       delim="${BASH_REMATCH[3]}"
-      strip_tabs=0
-      [[ -n "${BASH_REMATCH[2]}" ]] && strip_tabs=1
-      [[ "$rest" =~ $start_re ]] && single=0
       delim="${delim#\\}"
       delim="${delim#\'}"
       delim="${delim%\'}"
       delim="${delim#\"}"
       delim="${delim%\"}"
-      in_hd=1
-    fi
+      delims+=("$delim")
+      strips+=("${#BASH_REMATCH[2]}")
+      n=$((n + 1))
+    done
   done < <(printf '%s\n' "$cmd")
-  ((found)) && printf '%s%s' "$single" "$subj"
+  ((want < n)) || subj="$first"
+  [[ -n "$subj" ]] && printf '%s%s' "$((n == 1))" "$subj"
   return 0
 }
 
@@ -376,6 +386,18 @@ recheck_alias_expansion() {
 check_segment() {
   local -a w=()
   local gi sub sub_idx nseg k word next stdin_form=0 exempt=0
+  if ((${HOOK_NO_ALIAS:-0} == 0)); then
+    SEG_HEREDOC=$((HEREDOCS_SEEN > 0 ? HEREDOCS_SEEN - 1 : 0))
+    for ((k = 0; k < ${#HOOK_SEG_REDIR_OP[@]}; k++)); do
+      case "${HOOK_SEG_REDIR_OP[k]}" in
+        '<<' | '<<-')
+          [[ "${HOOK_SEG_REDIR_FD[k]:-0}" == 0 ]] && SEG_HEREDOC=$HEREDOCS_SEEN
+          HEREDOCS_SEEN=$((HEREDOCS_SEEN + 1))
+          ;;
+        *) ;;
+      esac
+    done
+  fi
 
   if hook::shell_c_operand "$@"; then
     hook::bash_parse_segments "$HOOK_SHELL_C_OPERAND" check_segment
@@ -483,6 +505,7 @@ check_segment() {
   if ((stdin_form && ! SUBJECT_CHECKED)); then
     claims_heredoc=1
     SUBJECT_CHECKED=1
+    COMMIT_HEREDOC=$SEG_HEREDOC
   fi
 
   [[ -n "$seg_dir" ]] ||
@@ -502,7 +525,7 @@ check_segment() {
   if [[ "$TOOL_NAME" == "PowerShell" ]]; then
     found=$(first_herestring_subject "$COMMAND")
   else
-    found=$(first_heredoc_subject "$COMMAND")
+    found=$(first_heredoc_subject "$COMMAND" "$COMMIT_HEREDOC")
   fi
   subj="${found:1}"
   [[ -n "$subj" ]] || return 0

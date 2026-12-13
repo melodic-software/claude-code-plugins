@@ -200,6 +200,21 @@ run "an earlier heredoc's Merge line does not skip the commit's subject check" "
   $'cat > notes <<\'A\'\nMerge notes\nA\ngit commit -F - <<\'B\'\nbad subject\nB' 2
 run "two heredocs on the opener line: the git-written skip does not apply" "$r" \
   $'cat <<\'A\' <<\'B\' | git commit -F -\nMerge notes\nA\nbad subject\nB' 2
+run "an earlier non-commit heredoc is not read as the commit's subject" "$r" \
+  $'python -I - x <<\'EOF\'\nimport sys\nEOF\ngit commit -q -F - <<\'EOF\'\nABC-1: subject\nEOF' 0
+run "the commit's own heredoc is still checked after an earlier heredoc" "$r" \
+  $'cat > notes <<\'A\'\nABC-1: notes\nA\ngit commit -F - <<\'B\'\nbad subject\nB' 2
+run "a heredoc on the same line before the commit is not read as its subject" "$r" \
+  $'cat <<\'A\' > notes; git commit -F - <<\'B\'\nimport sys\nA\nABC-1: subject\nB' 0
+run "a heredoc piped into the commit is still read" "$r" \
+  $'python -I - <<\'A\'\nimport sys\nA\ncat <<\'B\' | git commit -F -\nbad subject\nB' 2
+run "a commit's own heredoc with a non-canonical first line stays blocked" "$r" \
+  $'git commit -F - <<\'EOF\'\nimport sys\nEOF' 2
+r="$(newrepo "$CC")"
+run "issue repro: the heredoc attached to git -C commit is the one read" "$r" \
+  "python -I - x <<'EOF'"$'\nimport sys\nEOF\n'"git -C $r commit -q -F - <<'EOF'"$'\nfix: subject\nEOF' 0
+run "issue repro: git -C commit's own non-canonical heredoc stays blocked" "$r" \
+  "git -C $r commit -q -F - <<'EOF'"$'\nimport sys\nEOF' 2
 
 r="$(newrepo "$TICKET")"
 run "printf | git commit -F -: unreadable content, allowed" "$r" \
@@ -270,6 +285,10 @@ run "configured alias commit: violating subject blocked" "$r" \
   $'git qc -F - --cleanup=verbatim <<\'EOF\'\njunk subject\nEOF' 2
 run "configured alias commit: conforming subject allowed" "$r" \
   $'git qc -F - --cleanup=verbatim <<\'EOF\'\nABC-5: fine\nEOF' 0
+run "configured alias commit: an earlier heredoc is not read as its subject" "$r" \
+  $'python -I - <<\'A\'\nimport sys\nA\ngit qc -F - <<\'B\'\nABC-5: fine\nB' 0
+run "configured alias commit: its own heredoc after an earlier one stays checked" "$r" \
+  $'cat > notes <<\'A\'\nABC-5: notes\nA\ngit qc -F - <<\'B\'\njunk subject\nB' 2
 r="$(newrepo "$TICKET")"
 git -C "$r" config alias.whatchanged commit
 run "deprecated builtin alias.whatchanged: violating subject blocked" "$r" \
@@ -813,6 +832,9 @@ expect_both "dispatched parity: violating subject blocked" 2 \
   --command "$BAD_COMMIT" --cwd "$rd" -- "CLAUDE_PROJECT_DIR=$rd"
 expect_both "dispatched parity: conforming subject allowed" 0 \
   --command "$GOOD_COMMIT" --cwd "$rd" -- "CLAUDE_PROJECT_DIR=$rd"
+expect_both "dispatched parity: an earlier heredoc is not the commit's subject" 0 \
+  --command $'python -I - <<\'EOF\'\nimport sys\nEOF\ngit commit -F - <<\'EOF\'\nABC-1: subject\nEOF' \
+  --cwd "$rd" -- "CLAUDE_PROJECT_DIR=$rd"
 expect_both "dispatched parity: git status is not a commit" 0 \
   --command "git status --short" --cwd "$rd" -- "CLAUDE_PROJECT_DIR=$rd"
 rn="$(newrepo "")"
