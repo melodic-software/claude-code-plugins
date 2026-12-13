@@ -22,7 +22,7 @@ This repository's own defaults and source-conflict records: [local-decisions.md]
 - Generated cases get a human sign-off: generation scales authoring, it does not replace judgment
   about what the distribution should be.
 
-- **Pointer**: when sizing `max_tokens` for a model that thinks (it caps thinking and response text together), fetch
+- **Pointer**: when sizing `max_tokens` for a model that thinks, fetch
   [Cost control](https://platform.claude.com/docs/en/build-with-claude/thinking-steering-and-cost#cost-control).
 
 ## Effort as an eval axis

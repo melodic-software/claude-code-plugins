@@ -463,8 +463,8 @@ class LoopbackHandler(BaseHTTPRequestHandler):
     max_body = MAX_BODY
     page_csp = None
 
-    def log_message(self, format, *args):  # noqa: A002  # matches the base signature
-        pass
+    def log_message(self, format: str, *args: object) -> None:  # noqa: A002  # matches the base signature
+        del format, args
 
     def send(self, code, body, ctype="application/json", csp=None):
         raw = body if isinstance(body, bytes) else dumps_line(body).encode("utf-8")
