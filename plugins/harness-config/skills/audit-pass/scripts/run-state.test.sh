@@ -223,6 +223,24 @@ else
   pass "the refused run dir was not created"
 fi
 
+COMPONENT_RUN_DIR="$DATA/audit-instructions/runs/demo/run-c"
+rc=0
+OUT=$(run lease acquire --run-dir "$COMPONENT_RUN_DIR" --run-id run-c --plugin-data "$DATA" 2>&1) || rc=$?
+assert_exit "acquire with the plugin-data root for a component's run dir is refused" 2 "$rc"
+assert_contains "the refusal says --plugin-data is the component's data directory" "$OUT" \
+  "--plugin-data must be the component's data directory"
+assert_contains "the refusal names the expected component directory" "$OUT" \
+  "--plugin-data $DATA/audit-instructions"
+if [[ -d "$COMPONENT_RUN_DIR" ]]; then
+  fail "the refused component run dir must not be created" "$COMPONENT_RUN_DIR exists"
+else
+  pass "the refused component run dir was not created"
+fi
+
+USAGE=$(run --help 2>&1)
+assert_contains "usage names the component data directory for --plugin-data" "$USAGE" \
+  "<plugin data>/audit-instructions"
+
 rc=0
 run lease acquire --run-dir "$DATA/runs/demo/../../escape" --run-id run-y --plugin-data "$DATA" >/dev/null 2>&1 || rc=$?
 assert_exit "a run dir containing '..' is refused" 2 "$rc"
