@@ -68,13 +68,11 @@ if [[ "$rc" -eq 2 && "$out" != *"parses as zsh"* ]]; then ok "a plain syntax err
 if command -v timeout >/dev/null 2>&1; then
   stub_dir=""
   trap 'rm -rf "${stub_dir:-}"' EXIT
-  # Runs the program $1 in a child bash that sources the parser, under the environment given after it.
   in_child() {
     local prog=$1
     shift
     env "$@" "$BASH" -c 'source "$1"; collect() { :; }; HOOK_BPS_TIMEOUT=1; eval "$2"' _ "$LIB_DIR/hook-bash-parse.sh" "$prog"
   }
-  # Writes $2/$1 as a script that runs the real $1: a copy of a Git for Windows binary would lack its DLLs.
   wrap_tool() {
     printf '#!%s\nexec %q "$@"\n' "$BASH" "$(command -v "$1")" >"$2/$1"
     chmod +x "$2/$1"
