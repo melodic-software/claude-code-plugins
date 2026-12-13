@@ -268,6 +268,14 @@ that call no model, so they cost no tokens:
   (default 3, `0` off) across two or more sessions, it reports one finding routed to a dedicated
   session running `/corrections:codify <rule>`, once per rule across sessions.
 
+The hook timing records, the Stop hook summary and the `credential_org` entry are transcript records
+Claude Code does not document. `reference/canaries.json` watches the keys holding each hook's timing,
+each Stop hook's label and the organization id: when no attachment or system record of the newest
+Claude Code version carries one, a `/session-flow:audit-sessions` report lists it under Drift as
+`canary-lost`, leaving the report's status unchanged, since no audit metric reads these keys. A key
+one record type drops while another keeps it, such as a hook timing `hook_success` loses and
+`hook_non_blocking_error` keeps, is not reported.
+
 A resumed session reads its context zone, rate-limit resets and shown cache-miss causes back from
 its usage rows (`zone`, `window` and `resetsAt`, `cause`), so a new process does not show them again.
 
