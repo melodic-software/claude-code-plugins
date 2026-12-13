@@ -42,18 +42,18 @@ Run these in order. Skip a step only when its input is genuinely absent
    points at a specific turn, claim, or artifact and at the specific part
    of the discipline it breaks. If there are none, say so plainly. Do not
    invent findings to look diligent. For work that others depend on (code,
-   config, a recommendation, or a claim something downstream cites; when in
-   doubt, treat it as depended on), a clean self-audit is not yet the verdict:
-   dispatch a fresh-context subagent with the discipline's source and the
-   work, not your audit, to audit it independently and report findings
-   before step 4 reports clean; what it finds goes to step 3. The
-   `verification` level governs this subagent as it governs step 3's: a
-   corrector that resolves no level dispatches it, and under `light`, or
-   `off`, which acts as `light` here, report "clean (self-audit only)" with
-   `verification: skipped (<level>)`. A context that cannot spawn (a
-   batched fork) returns "clean (unconfirmed)"; the pass that dispatched it
-   runs the confirmation. A corrector whose step 2 already runs in a
-   fresh-context subagent (a declared delta) has met this.
+   config, a recommendation, or a claim something downstream cites), you may
+   confirm a clean self-audit with a fresh-context subagent when the
+   self-audit was shallow or the stakes are high (the work is about to merge,
+   ship, or be handed on); otherwise report clean. The confirming subagent
+   gets the discipline's source and the work, not your audit, audits it
+   independently, and reports before step 4; what it finds goes to step 3.
+   Under `light`, or `off`, which acts as `light` here, dispatch none and
+   report "clean (self-audit only)" with `verification: skipped (<level>)`.
+   A context that cannot spawn (a batched fork) returns "clean
+   (unconfirmed)"; the pass that dispatched it decides on the confirmation.
+   A corrector whose step 2 already runs in a fresh-context subagent (a
+   declared delta) has met this.
 3. **Correct forward now.** For each finding, do the missing work this
    turn rather than merely noting it: edit the file, fix the config,
    re-derive the choice, in the working tree, now. Where your own

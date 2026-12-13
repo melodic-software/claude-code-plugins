@@ -46,8 +46,8 @@ $lib = Join-Path $pluginRoot 'skills/audit/scripts/windows/lib/Set-ApprovalState
 ```
 
 A thrown error means nothing was written: report its message as the FAIL, never retry by editing
-the file. The re-read after the write confirms the entry landed, or for `unmute=` and
-`include-service=` that it is gone.
+the file. On success, report the returned `Changed` (false when the entry was already in that
+state); it covers the removals `unmute=` and `include-service=` too, so no re-read follows.
 
 Reject an argument targeting an unknown check id, remediation or muted key with the same message
 `check` would give, rather than writing a dangling entry.

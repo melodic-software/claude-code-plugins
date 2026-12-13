@@ -47,7 +47,7 @@ unchanged and bind every member.
    concrete located finding and the remedy this corrector would apply for it
    (the shared loop's step-3 corrective action, *described* not performed. The
    fork still writes nothing), or "clean (unconfirmed)", since a fork cannot
-   spawn the method doc's step 2 confirmation. Capturing the proposed
+   spawn the method doc's optional step 2 confirmation. Capturing the proposed
    remedy in the audit is what gives step 3 the reporter→remedy data to key on;
    a ledger of bare violations would leave the dedup with nothing to preserve.
 
@@ -118,12 +118,13 @@ unchanged and bind every member.
    A member still unproven after its one retry is reported
    open, and the verified ledgers are kept and corrected. See the preflight's
    mid-fan-out rule; only a failed canary collapses the pass to the digest.
-2. **Collect** every ledger. Before step 3, each "clean (unconfirmed)"
-   ledger on load-bearing work gets the method doc's step 2 confirmation:
+2. **Collect** every ledger. Before step 3, a "clean (unconfirmed)"
+   ledger on load-bearing work may get the method doc's step 2 confirmation
+   when that step's condition holds (a shallow audit or high stakes):
    one fresh-context (non-fork) subagent per corrector, under the level SKILL.md
    resolves before this step. Its findings join that corrector's ledger, so they pass through step
-   3's dedup and step 4's rank order like any other entry. Under `light` or
-   `off` the ledger stays "clean (self-audit only)".
+   3's dedup and step 4's rank order like any other entry. Otherwise, and under
+   `light` or `off`, the ledger stays "clean (self-audit only)".
 3. **Dedup by root cause.** Before correcting, group ledger entries across
    correctors that name the same underlying finding. Distinct disciplines
    routinely surface one root cause as separate entries (e.g. a recall-based
