@@ -170,7 +170,6 @@ rdt_block() {
   case "$form" in
     no-preserve-root | empty-operand | pipeline-target | pipeline-feed | bare-variable | outside-tree | protected-tree | unplaceable | interp-unplaceable | brace | root-operand)
       hook::refuse "${msg%$'\n'}"
-      return 0
       ;;
     *) ;;
   esac

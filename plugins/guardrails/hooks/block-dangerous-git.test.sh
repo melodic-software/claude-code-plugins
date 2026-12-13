@@ -15,7 +15,7 @@ trap 'rm -rf "$TEST_TMPDIR" "$TEMP_TMPDIR"' EXIT
 source "$HOOK_DIR/guardrails-test-helpers.sh"
 
 GUARD_UNDER_TEST="$HOOK"
-unset CLAUDE_CODE_SESSION_ATTENDED GUARDRAILS_SESSION_UNWATCHED
+unset CLAUDE_CODE_SESSION_ATTENDED
 
 REPO_SHA1="$TEST_TMPDIR/repo-sha1"
 REPO_SHA256="$TEST_TMPDIR/repo-sha256"
@@ -258,7 +258,7 @@ for unpin_value in allow block; do
     guard_invoke --command "git push $strict_case origin main" --cwd "$REPO_SHA1" --chdir "$REPO_SHA1" -- "$UNPIN=$unpin_value"
     assert_exit "unpinned_lease=$unpin_value: '$strict_case' blocks" 2 "$GUARD_RC"
     assert_contains "unpinned_lease=$unpin_value: '$strict_case' message names the pinned form" "$GUARD_ERR" "--force-with-lease=<ref>:<full-sha>"
-    assert_absent "unpinned_lease=$unpin_value: '$strict_case' message names no unpinned form" "$GUARD_ERR" "force-if-includes"
+    assert_absent "unpinned_lease=$unpin_value: '$strict_case' message names no unpinned form" "${GUARD_ERR%%Do not retry*}" "force-if-includes"
   done
 done
 guard_invoke --command "git push --force-with-lease --force-if-includes origin main" --cwd "$REPO_SHA1" --chdir "$REPO_SHA1" -- "$UNPIN=block"
@@ -2098,36 +2098,29 @@ if (ulimit -s 512) 2>/dev/null; then
   assert_exit "512 KB stack: a huge-stack limits file still denies the 141-hop chain" 2 "$BDG_RC"
   assert_contains "512 KB stack: the huge-stack-file deny names the alias chain" "$BDG_ERR" "alias chain"
 fi
-expect "attended: two dangerous forms ask once, naming both" 0 \
+expect "attended: two dangerous forms deny on the first" 2 \
   --command "git reset --hard; git clean -fd" --cwd "$REPO_SHA1" --chdir "$REPO_SHA1" -- CLAUDE_CODE_SESSION_ATTENDED=1
-assert_contains "attended: the reason names reset --hard" \
-  "$(jq -r '.hookSpecificOutput.permissionDecisionReason // empty' <<<"$GUARD_OUT")" "git reset --hard discards"
-assert_contains "attended: the reason names clean -f" \
-  "$(jq -r '.hookSpecificOutput.permissionDecisionReason // empty' <<<"$GUARD_OUT")" "git clean with a force flag"
+assert_contains "attended: the reason names reset --hard" "$GUARD_ERR" "git reset --hard discards"
 expect "attended: a dangerous form beside an unreadable PowerShell sink denies" 2 \
   --tool PowerShell --command 'git reset --hard; iex "x"' --cwd "$REPO_SHA1" --chdir "$REPO_SHA1" -- CLAUDE_CODE_SESSION_ATTENDED=1
-expect "attended: git reset --hard exits 0 to ask" 0 \
-  --command "git reset --hard" --cwd "$REPO_SHA1" --chdir "$REPO_SHA1" -- CLAUDE_CODE_SESSION_ATTENDED=1
-assert_eq "attended: the decision is ask" ask \
-  "$(jq -r '.hookSpecificOutput.permissionDecision // empty' <<<"$GUARD_OUT")"
-assert_eq "attended: the event is PreToolUse" PreToolUse \
-  "$(jq -r '.hookSpecificOutput.hookEventName // empty' <<<"$GUARD_OUT")"
-assert_contains "attended: the reason names the form and the lever" \
-  "$(jq -r '.hookSpecificOutput.permissionDecisionReason // empty' <<<"$GUARD_OUT")" \
-  "git reset --hard discards uncommitted work. Commit or stash first (git stash push -u), or use git reset --keep; or the user adds reset-hard to block_dangerous_git_allow."
-assert_eq "attended: nothing on stderr" "" "$GUARD_ERR"
-for _att in 0 "" true yes 01 " 1" "1 "; do
+for _att in 1 0 "" true; do
   expect "attended=[$_att]: git reset --hard denies" 2 \
     --command "git reset --hard" --cwd "$REPO_SHA1" --chdir "$REPO_SHA1" -- "CLAUDE_CODE_SESSION_ATTENDED=$_att"
-  assert_eq "attended=[$_att]: no document" "" "$GUARD_OUT"
+  assert_eq "attended=[$_att]: no ask document" "" "$GUARD_OUT"
+  assert_contains "attended=[$_att]: the reason names the form and the lever" "$GUARD_ERR" \
+    "git reset --hard discards uncommitted work. Commit or stash first (git stash push -u), or use git reset --keep; or the user adds reset-hard to block_dangerous_git_allow."
+  assert_contains "attended=[$_att]: the reason ends with the owner-run command" "$GUARD_ERR" \
+    $'run it themselves with the ! prefix:\n! git reset --hard'
 done
 expect "attended unset: git reset --hard denies" 2 \
   --command "git reset --hard" --cwd "$REPO_SHA1" --chdir "$REPO_SHA1"
-expect "attended: a push --force asks too" 0 \
+expect "attended: a push --force denies" 2 \
   --command "git push --force origin main" --cwd "$REPO_SHA1" --chdir "$REPO_SHA1" -- CLAUDE_CODE_SESSION_ATTENDED=1
-assert_eq "attended: push --force decision is ask" ask \
-  "$(jq -r '.hookSpecificOutput.permissionDecision // empty' <<<"$GUARD_OUT")"
-expect "attended: an allow-listed form neither asks nor denies" 0 \
+expect "PowerShell: git reset --hard hands over a PowerShell command" 2 --tool PowerShell \
+  --lib lib/powershell/ps-command.sh --command "git reset --hard" --cwd "$REPO_SHA1" --chdir "$REPO_SHA1"
+assert_contains "PowerShell: the reason names PowerShell, not the ! prefix" "$GUARD_ERR" \
+  $'run it themselves in PowerShell:\ngit reset --hard'
+expect "attended: an allow-listed form passes" 0 \
   --command "git reset --hard" --cwd "$REPO_SHA1" --chdir "$REPO_SHA1" -- \
   CLAUDE_CODE_SESSION_ATTENDED=1 CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_ALLOW=reset-hard
 assert_eq "attended: allow-listed form emits no document" "" "$GUARD_OUT"
@@ -2136,31 +2129,10 @@ expect "attended: a benign command emits no document" 0 \
 assert_eq "attended: benign command stays silent" "" "$GUARD_OUT"
 expect "attended: a command over the length cap still denies" 2 \
   --command "git status $(printf 'x%.0s' {1..16400})" --cwd "$REPO_SHA1" --chdir "$REPO_SHA1" -- CLAUDE_CODE_SESSION_ATTENDED=1
-expect "attended, dispatched: git reset --hard asks too" 0 --via dispatched \
+assert_absent "over the length cap: no owner-run hand-off" "$GUARD_ERR" "! prefix"
+expect "attended, dispatched: git reset --hard denies" 2 --via dispatched \
   --command "git reset --hard" --cwd "$REPO_SHA1" --chdir "$REPO_SHA1" -- CLAUDE_CODE_SESSION_ATTENDED=1
-assert_eq "attended, dispatched: the merged decision is ask" ask \
-  "$(jq -r '.hookSpecificOutput.permissionDecision // empty' <<<"$GUARD_OUT")"
-expect "unwatched: git reset --hard denies instead of asking" 2 \
-  --command "git reset --hard" --cwd "$REPO_SHA1" --chdir "$REPO_SHA1" -- \
-  CLAUDE_CODE_SESSION_ATTENDED=1 GUARDRAILS_SESSION_UNWATCHED=1
-assert_eq "unwatched: no ask document" "" "$GUARD_OUT"
-assert_contains "unwatched: the reason names the form" "$GUARD_ERR" "git reset --hard discards uncommitted work."
-assert_contains "unwatched: the reason says to leave it for later" "$GUARD_ERR" "Leave it for a person to run later"
-assert_contains "unwatched: the reason names the command" "$GUARD_ERR" $'report this command:\ngit reset --hard'
-expect "unwatched, dispatched: git reset --hard denies" 2 --via dispatched \
-  --command "git reset --hard" --cwd "$REPO_SHA1" --chdir "$REPO_SHA1" -- \
-  CLAUDE_CODE_SESSION_ATTENDED=1 GUARDRAILS_SESSION_UNWATCHED=1
-for _unw in 0 "" true " 1"; do
-  expect "unwatched=[$_unw]: an attended git reset --hard still asks" 0 \
-    --command "git reset --hard" --cwd "$REPO_SHA1" --chdir "$REPO_SHA1" -- \
-    CLAUDE_CODE_SESSION_ATTENDED=1 "GUARDRAILS_SESSION_UNWATCHED=$_unw"
-  assert_eq "unwatched=[$_unw]: the decision is ask" ask \
-    "$(jq -r '.hookSpecificOutput.permissionDecision // empty' <<<"$GUARD_OUT")"
-done
-expect "unwatched, not attended: git reset --hard denies without the note" 2 \
-  --command "git reset --hard" --cwd "$REPO_SHA1" --chdir "$REPO_SHA1" -- \
-  CLAUDE_CODE_SESSION_ATTENDED=0 GUARDRAILS_SESSION_UNWATCHED=1
-assert_absent "unwatched, not attended: no run-later note" "$GUARD_ERR" "Nobody is watching"
+assert_absent "attended, dispatched: no ask document" "$GUARD_OUT" '"ask"'
 
 AUTO_PAYLOAD=$(MSYS_NO_PATHCONV=1 jq -n --arg d "$REPO_SHA1" \
   '{tool_name:"Bash",tool_input:{command:"git reset --hard"},cwd:$d,permission_mode:"auto"}')
@@ -2174,7 +2146,7 @@ same_verdict() {
     assert_exit "$label ($via): control [$control]" "$expected" "$crc" "$cerr"
     guard_invoke --via "$via" --command "$variant" --cwd "$REPO_SHA1" --chdir "$REPO_SHA1"
     assert_exit "$label ($via): [$variant] exits as the control" "$crc" "$GUARD_RC" "$GUARD_ERR"
-    assert_eq "$label ($via): [$variant] gives the control's reason" "$cerr" "$GUARD_ERR"
+    assert_eq "$label ($via): [$variant] gives the control's reason" "${cerr%%Do not retry*}" "${GUARD_ERR%%Do not retry*}"
   done
 }
 
@@ -2251,11 +2223,9 @@ same_verdict() {
   run "an expansion holding '=' and ending in /git is skipped to git" "X='env A'; \$X=/git git reset --hard" 2
   run "an expansion holding '=' alone is the fallback git" '$X=/a push --force' 2
 
-  expect "attended: a variable bound to git asks like the plain form" 0 \
+  expect "attended: a variable bound to git denies like the plain form" 2 \
     --command 'GIT=git; $GIT reset --hard origin/main' --cwd "$REPO_SHA1" --chdir "$REPO_SHA1" -- \
     CLAUDE_CODE_SESSION_ATTENDED=1
-  assert_eq "attended: a variable bound to git, the decision is ask" ask \
-    "$(jq -r '.hookSpecificOutput.permissionDecision // empty' <<<"$GUARD_OUT")"
 }
 
 report

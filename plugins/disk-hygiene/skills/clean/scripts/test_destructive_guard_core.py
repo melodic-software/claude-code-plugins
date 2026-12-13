@@ -160,9 +160,10 @@ class CoreEvaluatorTests(unittest.TestCase):
             f'--data-root "{self.data_root.as_posix()}"'
         )
         verdict_enabled = core.evaluate_command(cmd, self._ctx(enabled=True))
-        self.assertEqual("ask", verdict_enabled.decision)
+        self.assertEqual("deny", verdict_enabled.decision)
         self.assertEqual("exact-engine-apply", verdict_enabled.rule)
         self.assertIn("stale.tmp", verdict_enabled.reason)
+        self.assertTrue(verdict_enabled.reason.endswith(f"with the ! prefix:\n! {cmd}"))
         self.assertTrue(verdict_enabled.record_run_step)
 
         verdict_disabled = core.evaluate_command(cmd, self._ctx(enabled=False))
@@ -239,12 +240,13 @@ class CoreEvaluatorTests(unittest.TestCase):
         self,
     ) -> None:
         cmd = "Remove-Item -Recurse -Force C:/tmp/example"
-        ask_verdict = core.evaluate_command(
+        owner_verdict = core.evaluate_command(
             cmd, self._ctx(tool_name="PowerShell", enabled=True)
         )
-        self.assertEqual("ask", ask_verdict.decision)
-        self.assertEqual("powershell-deletion-spelling", ask_verdict.rule)
-        self.assertIn("C:/tmp/example", ask_verdict.reason)
+        self.assertEqual("deny", owner_verdict.decision)
+        self.assertEqual("powershell-deletion-spelling", owner_verdict.rule)
+        self.assertIn("C:/tmp/example", owner_verdict.reason)
+        self.assertTrue(owner_verdict.reason.endswith(f"in PowerShell:\n{cmd}"))
 
         deny_verdict = core.evaluate_command(
             cmd, self._ctx(tool_name="PowerShell", enabled=False)
@@ -308,7 +310,7 @@ class PortableCliAndParityTests(unittest.TestCase):
         )
         self.assertEqual("", completed.stderr)
         payload = cast(dict[str, object], json.loads(completed.stdout))
-        self.assertIn(payload["decision"], {"allow", "ask", "deny"})
+        self.assertIn(payload["decision"], {"allow", "deny"})
         self.assertIsInstance(payload["reason"], str)
         self.assertTrue(cast(str, payload["reason"]))
         self.assertNotIn("hookSpecificOutput", payload)
@@ -436,7 +438,7 @@ class PortableCliAndParityTests(unittest.TestCase):
             f'--report "{report}" '
             f'--data-root "{self.data_root.as_posix()}"'
         )
-        ask_payload = self._run_core_cli(
+        owner_payload = self._run_core_cli(
             "--command",
             cmd,
             "--mode",
@@ -444,7 +446,9 @@ class PortableCliAndParityTests(unittest.TestCase):
             "--authorized-data-root",
             self.data_root.as_posix(),
         )
-        self.assertEqual("ask", ask_payload["decision"])
+        self.assertEqual("deny", owner_payload["decision"])
+        self.assertEqual("exact-engine-apply", owner_payload["rule"])
+        self.assertTrue(str(owner_payload["reason"]).endswith(f"\n! {cmd}"))
 
         deny_payload = self._run_core_cli(
             "--command",
@@ -481,7 +485,7 @@ class PortableCliAndParityTests(unittest.TestCase):
                 f'--data-root "{self.data_root.as_posix()}"',
                 "Bash",
                 "belt",
-                "ask",
+                "deny",
                 False,
             ),
             ("rm -rf /tmp/example", "Bash", "belt", "deny", False),
@@ -490,7 +494,7 @@ class PortableCliAndParityTests(unittest.TestCase):
                 "Remove-Item -Force C:/tmp/example",
                 "PowerShell",
                 "belt",
-                "ask",
+                "deny",
                 False,
             ),
             ("Get-ChildItem C:/tmp", "PowerShell", "belt", "allow", True),

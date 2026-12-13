@@ -42,6 +42,7 @@ _QUOTE_STRIP = str.maketrans("", "", "'\"")
 
 LAUNCHER_WRAPPERS = guard_powershell_rules.LAUNCHER_WRAPPERS
 display_text = guard_powershell_rules.display_text
+owner_run_tail = guard_powershell_rules.owner_run_tail
 powershell_decision = guard_powershell_rules.powershell_decision
 powershell_literal_paths = guard_powershell_rules.powershell_literal_paths
 powershell_mutation_verdict = guard_powershell_rules.powershell_mutation_verdict

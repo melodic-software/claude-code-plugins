@@ -894,6 +894,5 @@ HOOK_GIT_INHERITED_LOCATING_OPTS=()
 
 hook::bash_parse_segments "$COMMAND" check_segment
 
-hook::refuse_flush
 emit_tel "ok" ""
 exit 0

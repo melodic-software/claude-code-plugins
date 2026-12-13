@@ -85,9 +85,9 @@ ghq list -p | bash ${CLAUDE_PLUGIN_ROOT}/skills/clean/scripts/git-branch-audit.s
   `git checkout --`, recursive `Remove-Item`, bare `git branch -D`/`-d`/`--delete`,
   `git push --delete` and `git push origin :ref` (also `+:ref`), the clean scripts when the
   command contains `--apply`, and `git worktree remove` with a force flag. A
-  dry-run (including a dry-run push) is not blocked. The confirmed command runs
-  only through the skill's own gate, and the ack-prefixed spelling is the
-  documented way to run a bare `git branch -D` during a clean session. The guard
+  dry-run (including a dry-run push) is not blocked. Every block is a deny that
+  ends with the command for the user to run themselves with the `!` prefix once
+  they have confirmed the dry-run, attended or not. The guard
   is a best-effort net over command words, not a security boundary; on the Bash tool destructive
   text inside one quoted argument does not match. The skill deletes local
   branches with `git-branch-delete.sh` after the confirmation gate, which uses

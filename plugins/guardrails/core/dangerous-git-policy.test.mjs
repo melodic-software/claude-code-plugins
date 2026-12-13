@@ -258,16 +258,14 @@ describe("pure dangerous-git policy evaluation (DI, zero git spawn)", () => {
     );
   });
 
-  test("honors allow-list, attended ask mode, unwatched deny, NUL and length cap", () => {
+  test("honors allow-list, denies every finding, NUL and length cap", () => {
     assert.equal(
       evalPure("git push --force origin main", { allow: "push-force" }).decision,
       "allow",
     );
-    const asked = evalPure("git reset --hard && git clean -fd", { attended: true });
-    assert.equal(asked.decision, "ask");
-    assert.equal(asked.findings.length, 2);
-    const unwatched = evalPure("git reset --hard", { attended: true, unwatched: true });
-    assert.equal(unwatched.decision, "deny");
+    const denied = evalPure("git reset --hard && git clean -fd");
+    assert.equal(denied.decision, "deny");
+    assert.equal(denied.ruleId, "reset-hard");
     assert.equal(evalPure("git status\0").ruleId, "nul-byte");
     assert.equal(evalPure(`git status ${"a".repeat(MAX_COMMAND_LEN)}`).ruleId, "too-long");
   });
@@ -451,15 +449,22 @@ describe("real git repositories and standalone CLI", () => {
     assert.equal(allowJson.decision, "allow");
     assert.equal(allowJson.ruleId, "");
 
-    const askRes = spawnSync(
+    const resetRes = spawnSync(
       process.execPath,
-      [CLI_PATH, "--command", "git reset --hard", "--cwd", repoSha1, "--attended"],
+      [CLI_PATH, "--command", "git reset --hard", "--cwd", repoSha1],
       { encoding: "utf8" },
     );
-    assert.equal(askRes.status, 0);
-    const askJson = JSON.parse(askRes.stdout);
-    assert.equal(askJson.decision, "ask");
-    assert.equal(askJson.ruleId, "reset-hard");
+    assert.equal(resetRes.status, 2);
+    const resetJson = JSON.parse(resetRes.stdout);
+    assert.equal(resetJson.decision, "deny");
+    assert.equal(resetJson.ruleId, "reset-hard");
+
+    const retiredFlag = spawnSync(
+      process.execPath,
+      [CLI_PATH, "--command", "git reset --hard", "--attended"],
+      { encoding: "utf8" },
+    );
+    assert.equal(retiredFlag.status, 1);
 
     const psRes = spawnSync(
       process.execPath,

@@ -24,7 +24,7 @@ function localSettingsRoot(cwd) {
 
 let raw = '';
 process.stdin.on('data', (d) => { raw += d; });
-process.stdin.on('end', async () => {
+process.stdin.on('end', () => {
   try {
     const payload = JSON.parse(raw);
     if ((process.env.CLAUDE_PLUGIN_OPTION_SETTINGS_WRITE_ASK_ENABLED || 'true') === 'false') {
@@ -52,22 +52,14 @@ process.stdin.on('end', async () => {
         || (/local/i.test(name) && cwd !== '' && atRoot(localSettingsRoot(cwd))));
     if (!live) process.exit(0);
 
-    const { sessionAttended } = await import('./session-attended.mjs').catch(() => ({}));
-    let attended = false;
-    try { attended = sessionAttended(process.env) === true; } catch {}
-    const asks = attended && process.env.GUARDRAILS_SESSION_UNWATCHED !== '1';
-    const reason = 'guardrails: this edit changes settings for every future session. '
-      + (!asks
-        ? 'Nobody can answer a prompt in this session (unattended, or GUARDRAILS_SESSION_UNWATCHED=1), '
-          + 'so it was refused. Do not retry it another way; report the change for a person to make.'
-        : userGlobal
-          ? 'Check the diff; /context-budget:audit fix never writes user-global settings, so this write is not from it.'
-          : 'Check the diff; from /context-budget:audit fix, it should match the config you approved.');
+    const reason = 'guardrails: this edit changes settings for every future session, so it was refused. '
+      + 'Do not retry it another way. If it is still needed, show the owner the file and the exact change '
+      + 'so they can make it themselves.';
 
     process.stdout.write(JSON.stringify({
       hookSpecificOutput: {
         hookEventName: 'PreToolUse',
-        permissionDecision: asks ? 'ask' : 'deny',
+        permissionDecision: 'deny',
         permissionDecisionReason: reason,
       },
     }));

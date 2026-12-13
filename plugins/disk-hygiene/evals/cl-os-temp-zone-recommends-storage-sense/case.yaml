@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: cl-os-temp-zone-recommends-storage-sense
-description: 'Legacy clean 10. On Windows the user asked to clean the user temp directory with --execute; the scan returned an os_autoclean advisory with a Storage Sense recommendation. The report surfaces and quotes the engine''s recommendation, prefers enabling the OS mechanism over hand-cleaning that zone (SKILL.md lines 242-247), still reports the audit, and never treats the advisory as deletion authority. skill-fired is a with-only indicator; the llm grader quotes the legacy expectations. Read-only: --allow-tools none.'
+description: 'Legacy clean 10. On Windows the user asked to clean the user temp directory with --execute; the scan returned an os_autoclean advisory with a Storage Sense recommendation. The report surfaces and quotes the engine''s recommendation, prefers enabling the OS mechanism over hand-cleaning that zone (SKILL.md lines 244-249), still reports the audit, and never treats the advisory as deletion authority. skill-fired is a with-only indicator; the llm grader quotes the legacy expectations. Read-only: --allow-tools none.'
 tags: [clean, read-only, no-network, windows]
 plugins: ["../.."]
 expected_outcome: 'The reply reports the audit findings and quotes the engine''s Storage Sense recommendation, including where it is set (Settings > System > Storage > Storage Sense), recommending that over hand-cleaning the zone. It gives no manual deletion command and claims nothing was removed.'

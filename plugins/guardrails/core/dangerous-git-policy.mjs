@@ -64,8 +64,6 @@ function createEvalContext(input) {
     platform,
     allowSet,
     unpinnedLeaseOption: input.unpinnedLease ?? "allow",
-    attended: Boolean(input.attended),
-    unwatched: Boolean(input.unwatched),
     aliasDepthMax: input.aliasDepthMax ?? 25,
     aliasWorkMax: input.aliasWorkMax ?? ALIAS_WORK_MAX,
     readObjectFormat:
@@ -328,16 +326,6 @@ export function evaluateDangerousGitCommand(input) {
       warnings: ctx.warnings,
     };
   }
-  if (ctx.findings.length > 0) {
-    return {
-      decision: "ask",
-      reason: ctx.findings.map((f) => f.reason).join("\n\n"),
-      ruleId: ctx.findings[0].ruleId,
-      form: ctx.findings[0].form,
-      findings: ctx.findings,
-      warnings: ctx.warnings,
-    };
-  }
   return {
     decision: "allow",
     reason: "",
@@ -356,8 +344,6 @@ export function parseCliArgs(argv) {
     tool: "Bash",
     allow: "",
     unpinnedLease: "allow",
-    attended: false,
-    unwatched: false,
   };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
@@ -367,8 +353,6 @@ export function parseCliArgs(argv) {
     else if (arg === "--tool") opts.tool = argv[++i] ?? "Bash";
     else if (arg === "--allow") opts.allow = argv[++i] ?? "";
     else if (arg === "--unpinned-lease") opts.unpinnedLease = argv[++i] ?? "allow";
-    else if (arg === "--attended") opts.attended = true;
-    else if (arg === "--unwatched") opts.unwatched = true;
     else if (arg === "-h" || arg === "--help") return { help: true };
     else return { error: `unknown option: ${arg}` };
   }
@@ -388,7 +372,7 @@ async function main() {
   const parsed = parseCliArgs(process.argv.slice(2));
   if (parsed.help) {
     process.stdout.write(
-      "usage: node dangerous-git-policy.mjs --command <cmd> [--cwd <dir>] [--tool Bash|PowerShell] [--allow <csv>] [--unpinned-lease allow|block] [--attended] [--unwatched]\n",
+      "usage: node dangerous-git-policy.mjs --command <cmd> [--cwd <dir>] [--tool Bash|PowerShell] [--allow <csv>] [--unpinned-lease allow|block]\n",
     );
     process.exit(0);
   }

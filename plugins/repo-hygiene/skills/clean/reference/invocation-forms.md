@@ -49,30 +49,14 @@ classifier. That is expected, because every granted script is also invoked from 
 `scripts/allowed-tools-pairing.test.sh` pins both halves: the paired contract on `SKILL.md`, and a
 guard that `context/*.md` never carry a `${…}` token for a script path.
 
-## The host permission layer above the ack
+## The owner runs the destructive step
 
-`CLEAN_GUARD_ACK=1` satisfies only this skill's own PreToolUse guard, and even there it turns the
-block into an `ask` decision that the user answers, not an allow. Claude Code evaluates its
-permission layer independently of that guard, so a confirmed apply can still be denied or prompt:
+The guard denies every destructive command during a clean run, so the apply never runs as a model
+tool call. After the confirmation gate, hand the user the exact command, fully resolved, to run
+themselves with the `!` prefix (in PowerShell when they use the PowerShell tool), then read its
+output from the conversation. A `!` command runs directly, not as the model's tool call, and needs
+no approval, so this guard does not see it. Never work around a deny with a
+hand-rolled `rm` or another script.
 
-- A matching permission rule is not lifted by this guard's ack, and how rules are ordered and how a
-  hook's decision interacts with them is the permissions page's to state.
-- In auto mode the classifier reviews the command as well. It denied hand-rolled bulk removals and
-  batched worktree scripts on the audited machine
-  ([why](../context/clean-batch.md#why-this-exists)), and its default block list is upstream's.
-- An allow rule such as `Bash(<script>:*)` cannot be counted on to match a command that starts with
-  `CLEAN_GUARD_ACK=1` and a space: the page does not list `CLEAN_GUARD_ACK` among the assignments it
-  strips before matching. The skill's own `allowed-tools` grants cover only scripts that delete
-  nothing, which never take the prefix.
-
-When the confirmed apply is denied or prompts, tell the user which layer stopped it and let them
-decide. Never work around it with a hand-rolled `rm` or another script.
-
-- **Pointer**: rule evaluation order is in
-  [Manage permissions](https://code.claude.com/docs/en/permissions#manage-permissions), and what a
-  hook decision can override is in
-  [Extend permissions with hooks](https://code.claude.com/docs/en/permissions#extend-permissions-with-hooks).
-- **Pointer**: which leading assignments a rule matches past is in
-  [Wrappers](https://code.claude.com/docs/en/permissions#process-wrappers).
-- **Pointer**: the classifier's default block list is in
-  [What the classifier blocks by default](https://code.claude.com/docs/en/permission-modes#what-the-classifier-blocks-by-default).
+- **Pointer**: what a `!` command does is in
+  [Shell mode with `!` prefix](https://code.claude.com/docs/en/interactive-mode#shell-mode-with-prefix).
