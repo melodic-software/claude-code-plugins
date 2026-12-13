@@ -93,7 +93,12 @@ RUNNERS: dict[str, tuple[str, ...]] = {
 ACTION = re.compile(
     r"\buses:\s*[\"']?(?:\S*/)?\.github/actions/check-comment-lint(?:@|[\"'\s]|$)"
 )
-REUSABLE = ("pr-run-checks.yml", "pr-run-checks-go.yml")
+REUSABLE = (
+    "pr-run-checks.yml",
+    "pr-run-checks-go.yml",
+    "factory-checks.yml",
+    "run-checks.yml",
+)
 REUSABLE_CALL = re.compile(
     r"^(\s*)(?:-\s*)?uses:\s*[\"']?\S*/\.github/workflows/(?:"
     + "|".join(re.escape(name) for name in REUSABLE)
