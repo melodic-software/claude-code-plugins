@@ -72,7 +72,7 @@ Process criteria: <the criterion ids no behavior shows, e.g. a PR-body rule; omi
 <LOW / MEDIUM / HIGH / CRITICAL with reasoning>
 
 ## Stress-test summary
-<Step 4 output, or "Skipped: blast radius LOW, no triggers matched">
+<Step 4 output, or "Skipped: blast radius <LOW or MEDIUM>; Step 4 needs HIGH or CRITICAL or a user request", or "Skipped: `plan_stress_test` is `reviewer`">
 
 ## Execution shape
 <Step 4.5 output, the only section that records it, each choice tagged `[EXEC-SHAPE]` per Step 4.6: the four-dimension table; Wave A/B shape with agent rosters, ALLOWED/FORBIDDEN scope-fencing tables, cost note and sequential fallback, or "fully sequential — phase X gates phase Y" one-liner; any sub-topic promotion; plus the per-phase routing table (Phase | Surface | Model | Attempts | Basis), Model one of sonnet / opus / frontier. Skipped for single-phase plans>
