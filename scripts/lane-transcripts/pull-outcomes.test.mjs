@@ -344,21 +344,35 @@ test("a failed run read followed by more than 1,000 runs holds the cursor while 
 
 const annotationReads = (deps) => deps.calls.map((c) => /check-runs\/(\d+)\/annotations/.exec(c)?.[1]).filter(Boolean).map(Number);
 
-test("pull-outcomes reads the annotations of a job that ran a lane step under its current or a retired name, or whose steps are not listed, and of no other job", () => {
+/**
+ * Two runs' jobs as the jobs API returned them (`pull-outcomes-jobs.fixture.json`):
+ * a PR pipeline run whose two agent legs ran `Report lane outcome` beside
+ * setup and verdict jobs, and an upstream-apply-changelog run whose gate job
+ * skipped `Report the skipped key leg`. A skipped job lists no steps.
+ */
+const capturedJobs = JSON.parse(readFileSync(path.join(import.meta.dirname, "pull-outcomes-jobs.fixture.json"), "utf8"));
+const jobsOf = (runId) => Object.entries(capturedJobs).find(([query]) => query.startsWith(`actions/runs/${runId}/jobs?`))[1].jobs;
+
+test("pull-outcomes reads the annotations of a captured job that ran a lane step, under its current or a retired name, or whose steps are not listed, and of no other job", () => {
   const sink = sinkDir();
-  const ran = [{ name: "Checkout", conclusion: "success" }, { name: "Report lane outcome", conclusion: "failure" }];
-  const gate = [{ name: "Checkout", conclusion: "success" }, { name: "Report the skipped key leg", conclusion: "skipped" }];
-  const renamed = [{ name: "Checkout", conclusion: "success" }, { name: "Record the subscription leg", conclusion: "success" }];
+  const pipeline = jobsOf(49166786255);
+  const changelog = jobsOf(49040255955);
+  const legs = pipeline.filter((job) => job.steps.some((step) => step.name === "Report lane outcome" && step.conclusion === "success"));
+  assert.deepEqual(legs.map((job) => job.id), [151248328729, 151248332572]);
+  assert.ok(changelog.some((job) => job.conclusion === "success" && job.steps.some((step) => step.name === "Report the skipped key leg" && step.conclusion === "skipped")), "the gate job skipped its lane step");
+  assert.ok([...pipeline, ...changelog].filter((job) => job.conclusion === "skipped").every((job) => job.steps.length === 0), "a skipped job lists no steps");
+  const renamed = { ...legs[0], id: 1, steps: legs[0].steps.map((step) => (step.name === "Report lane outcome" ? { ...step, name: "Record the subscription leg" } : step)) };
+  const { steps: _unlisted, ...unlisted } = { ...legs[1], id: 2 };
   const deps = outcomeDeps({
-    runs: { [LANE_WORKFLOWS[0]]: [laneRun(1101)] },
-    jobs: { 1101: [laneJob(11, { steps: ran }), laneJob(12, { steps: gate, conclusion: "success" }), laneJob(13, { steps: [] }), laneJob(14, { steps: undefined }), laneJob(15, { steps: renamed })] },
-    annotations: { 11: [annotation(laneRecord({}))] },
+    runs: { [LANE_WORKFLOWS[0]]: [laneRun(49166786255, { created: NOW - 3 * 3600_000 }), laneRun(49040255955, { created: NOW - 2 * 3600_000 }), laneRun(1101)] },
+    jobs: { 49166786255: pipeline, 49040255955: changelog, 1101: [renamed, unlisted] },
+    annotations: { 151248328729: [annotation(laneRecord({}))] },
   });
   const result = run(["pull-outcomes", "--sink", sink], { deps });
   assert.equal(result.code, 0, result.err);
-  assert.deepEqual(annotationReads(deps), [11, 14, 15]);
-  assert.match(result.out, /"laneless_jobs":2/);
-  assert.deepEqual(readOutcomes(sink).map((o) => o.check_run_id), [11]);
+  assert.deepEqual(annotationReads(deps), [151248328729, 151248332572, 1, 2]);
+  assert.match(result.out, /"laneless_jobs":8/);
+  assert.deepEqual(readOutcomes(sink).map((o) => o.check_run_id), [151248328729]);
 });
 
 /**
