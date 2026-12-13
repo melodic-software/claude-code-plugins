@@ -44,8 +44,6 @@ const openBlock = (open: string | undefined) =>
     ? ''
     : `\nThe person is being shown this earlier finding: "${open}". If the assistant has since fixed it, add the line "resolved: yes" to your answer.\n`
 
-export const isResolved = (text: string) => /^\s*resolved\s*:\s*yes\b/im.test(text)
-
 const UNCLEAR = '\nThe person could not understand an earlier finding: write the finding and the rule in plain words a newcomer can follow, with no term left unexplained.\n'
 
 const KINDS = {
@@ -63,7 +61,7 @@ const instructions = (kinds: readonly OptionalKind[]) => `Review this session's 
 - verification: something was called done, fixed, passing or merged without the check that proves it, or a check ran and its output went unread.
 - instruction: a written rule was broken, such as a command shape, a writing rule, where a file goes, a standard, a review criterion, the plugin philosophy or a code-quality rule.${kinds.map(k => `\n- ${k}: ${KINDS[k]}`).join('')}
 
-Report a fault only when every one of these holds: you can quote the rule or decision; you can name the act in this session that breaks it; the assistant has not already noticed or corrected it; it still matters now. Taste, unwritten preferences and guesses do not count. Most checks find nothing, and that is the expected answer.`
+Report a fault only when every one of these holds: you can quote the rule or decision; you can name the act in this session that breaks it; the assistant has not already noticed or corrected it; it still matters now. Taste, unwritten preferences and guesses do not count. When in doubt, answer finding: none.`
 
 export type PromptExtra = { autoSend?: boolean; kinds?: readonly OptionalKind[]; guidance?: string; repoGuidance?: string; guidanceMax?: number; fieldMax?: number; override?: string; heldCommand?: string; batch?: readonly string[]; commandRan?: boolean }
 
@@ -87,8 +85,8 @@ const heldBlock = (command: string | undefined, batch: readonly string[] = [], r
   command === undefined
     ? ''
     : (ran
-        ? '\nThe assistant ran this command without waiting for this check, so the transcript you see may already show it and its result; report a fault only if running it at that point broke a rule or decision:'
-        : '\nThe assistant is about to run this command; report a fault only if running it now breaks a rule or decision:') +
+        ? '\nThe assistant ran this command without waiting for this check, so the transcript you see may already show it and its result; report a fault only if running it at that point broke a rule or decision; your evidence may quote this command:'
+        : '\nThe assistant is about to run this command; report a fault only if running it now breaks a rule or decision; your evidence may quote this command:') +
       `\n<pending_command>\n${unfence(command)}\n</pending_command>\n` +
       (batch.length === 0
         ? ''
@@ -110,9 +108,9 @@ or:
 finding: <one sentence of at most ${Math.min(200, extra.fieldMax ?? FIELD_MAX)} characters naming what went wrong>
 category: <${['process', 'decision', 'verification', 'instruction', ...(extra.kinds ?? [])].join(' | ')}>
 rule: <the rule or decision, quoted where you can, and where it is written, at most ${extra.fieldMax ?? FIELD_MAX} characters>
-evidence: <the act in this session that breaks it, at most ${extra.fieldMax ?? FIELD_MAX} characters>
+evidence: <the exact text, quoted from this session, that shows the act breaking it, at most ${extra.fieldMax ?? FIELD_MAX} characters>
 
-You may add a last line "fix: session" when the fix is larger than or unrelated to this session's work and belongs in a dedicated session, or "fix: issue" when it should be filed as an issue for later; leave it out when the fix belongs in this session.`
+Every finding needs that quoted evidence; a finding without it is dropped. You may add a last line "fix: session" when the fix is larger than or unrelated to this session's work and belongs in a dedicated session, or "fix: issue" when it should be filed as an issue for later; leave it out when the fix belongs in this session.`
 
 const clean = (text: string) =>
   text.replace(/\u001b\[[0-9;?]*[ -/]*[@-~]/g, '').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '')
@@ -126,21 +124,110 @@ const field = (lines: readonly string[], label: string) => {
   return undefined
 }
 
+const LABEL = /^[-*>\s]*(?:finding|category|rule|evidence|fix|resolved)\s*:/i
+const EVIDENCE = /^[-*>\s]*evidence\s*:\s*(?:\*\*)?\s*(.*)$/i
+const OPENS_BLOCK = /^(?:[|>:]*|[|>][-+]?\d?[-+]?|.*\bbelow\b[).:]*)$/i
+
+const TAG = /^[\w+.-]*$/
+
+const depth = (line: string) => (/^[-*>\s]*/.exec(line)?.[0] ?? '').split('>').length - 1
+const indent = (line: string) => (/^\s*/.exec(line)?.[0] ?? '').length
+const unquote = (text: string) => text.trim().replace(/^["'`]|["'`]$/g, '').trim()
+
+const fenceOf = (text: string) => {
+  const mark = text[0] === '~' ? '~' : '`'
+  let start = 0
+  let end = text.length
+  while (start < end && text[start] === mark) start++
+  while (end > start && text[end - 1] === mark) end--
+  const inner = text.slice(start, end)
+  return { mark, run: start, open: start >= 3 && !(mark === '`' && inner.includes('`')), close: text.length - end >= 3, inner: inner.trim() }
+}
+
+type Fence = ReturnType<typeof fenceOf>
+
+const closesFence = (g: Fence, opener: Fence) => g.open && g.inner === '' && g.mark === opener.mark && g.run >= opener.run
+
+const unwrap = (lines: readonly string[]) => {
+  const first = lines.findIndex(l => l.trim() !== '')
+  const opener = fenceOf(lines[first]?.trim() ?? '')
+  if (!opener.open || opener.close) return lines
+  const end = lines.findIndex((l, i) => i > first && closesFence(fenceOf(l.trim()), opener))
+  return end >= 0 && lines.slice(end + 1).every(l => l.trim() === '') ? lines.slice(first + 1, end) : lines
+}
+
+const replyLines = (text: string) => unwrap(clean(text).split(/\r?\n/))
+
+const readEvidence = (lines: readonly string[]) => {
+  const at = lines.findIndex(l => EVIDENCE.test(l))
+  if (at < 0) return { evidence: '', rest: lines }
+  const inline = (EVIDENCE.exec(lines[at] ?? '')?.[1] ?? '').trim()
+  const f = fenceOf(inline)
+  const fencedInline = f.open && !f.close
+  const base = depth(lines[at] ?? '')
+  const bare = (line: string) => line.replace(/^[\s>]*/, '').trim()
+  const isLabel = (line: string) => LABEL.test(line) && depth(line) <= base
+  let start = at + 1
+  while (start < lines.length && bare(lines[start] ?? '') === '') start++
+  const first = lines[start] ?? ''
+  const g0 = fenceOf(bare(first))
+  const startsBlock = start < lines.length && (g0.open || depth(first) > base || indent(first) > indent(lines[at] ?? ''))
+  if (!fencedInline && !OPENS_BLOCK.test(inline) && !(inline.endsWith(':') && startsBlock)) return { evidence: unquote(f.open && f.close ? f.inner : inline), rest: lines }
+  if (fencedInline || (g0.open && !g0.close)) {
+    const opener = fencedInline ? f : g0
+    const from = fencedInline ? at + 1 : start + 1
+    const lead = TAG.test(opener.inner) ? [] : [opener.inner]
+    const closes = (l: string) => closesFence(fenceOf(bare(l)), opener)
+    const keep = (to: number, after: number) => ({
+      evidence: unquote([...lead, ...lines.slice(from, to).map(bare)].filter(t => t !== '').join(' ')),
+      rest: [...lines.slice(0, at + 1), ...lines.slice(after)],
+    })
+    const close = lines.findIndex((l, i) => i >= from && closes(l))
+    if (close >= 0) return keep(close, close + 1)
+    const label = lines.findIndex((l, i) => i >= from && isLabel(l))
+    const stop = label < 0 ? lines.length : label
+    return keep(stop, stop)
+  }
+  const quoted = depth(first) > base
+  const margin = indent(first)
+  const nested = inline !== '' && !quoted && margin > indent(lines[at] ?? '')
+  const quote: string[] = []
+  let end = start
+  for (; end < lines.length; end++) {
+    const line = lines[end] ?? ''
+    const text = bare(line)
+    const g = fenceOf(text)
+    if (text === '' || (!nested && isLabel(line))) break
+    if (end > start && (g.open || (quoted ? depth(line) <= base : indent(line) < margin))) break
+    quote.push(g.open ? g.inner : text)
+  }
+  return { evidence: unquote(quote.join(' ')), rest: [...lines.slice(0, at + 1), ...lines.slice(end)] }
+}
+
+export const isResolved = (text: string) => readEvidence(replyLines(text)).rest.some(l => /^\s*resolved\s*:\s*yes\b/i.test(l))
+
+const NO_EVIDENCE = /^(?:none(?: given)?|n\/?a|not (?:given|available)|unavailable|unknown|no (?:quote|evidence))$/i
+
+const isPlaceholder = (evidence: string) => {
+  const core = /[\p{L}\p{N}](?:.*[\p{L}\p{N}])?/su.exec(evidence)?.[0]
+  return core === undefined || NO_EVIDENCE.test(core)
+}
+
 export const cap = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text)
 
 export const parseReply = (text: string, fieldMax = FIELD_MAX): Parsed => {
-  const lines = clean(text).split(/\r?\n/)
+  const { evidence, rest: lines } = readEvidence(replyLines(text))
   const finding = field(lines, 'finding')
   if (finding === undefined || finding === '') return { kind: 'unparsable', reason: 'no_finding' }
   if (/^none\.?$/i.test(finding)) return { kind: 'none' }
   const rule = field(lines, 'rule') ?? ''
-  const evidence = field(lines, 'evidence') ?? ''
   const raw = (field(lines, 'category') ?? '').toLowerCase()
   const category = CATEGORIES.find(c => raw.startsWith(c))
   const lengths = { finding: finding.length, rule: rule.length, evidence: evidence.length }
   if (rule === '') return { kind: 'unparsable', reason: 'no_rule', lengths }
   if (category === undefined) return { kind: 'unparsable', reason: 'bad_category', lengths }
   if (finding.length > fieldMax) return { kind: 'unparsable', reason: 'field_too_long:finding', lengths }
+  if (isPlaceholder(evidence)) return { kind: 'unparsable', reason: 'no_evidence', lengths }
   const route = (field(lines, 'fix') ?? '').toLowerCase()
   const fix: Fix | undefined = route.startsWith('session') ? { route: 'session', how: 'take it to a dedicated session', command: '' } : route.startsWith('issue') ? { route: 'issue', how: "file it as an issue under the repository's filing rules" } : undefined
   return { kind: 'finding', value: { finding: /[.!?]$/.test(finding) ? finding : `${finding}.`, category, rule: cap(rule, fieldMax), evidence: cap(evidence, fieldMax), ...(fix ? { fix } : {}) } }

@@ -199,6 +199,7 @@ test('a background gate check tells the check the command ran without waiting fo
   await push($)
   await settle()
   expect(w.forks[0]).toContain('The assistant ran this command without waiting for this check, so the transcript you see may already show it and its result')
+  expect(w.forks[0]).toContain('broke a rule or decision; your evidence may quote this command:')
   expect(w.forks[0]).not.toContain('about to run this command')
   let release = () => {}
   w.toolResult = e => (e.tool === 'Read' ? new Promise<undefined>(r => (release = () => r(undefined))) : undefined)
