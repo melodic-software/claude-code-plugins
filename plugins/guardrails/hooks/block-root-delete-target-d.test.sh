@@ -566,6 +566,6 @@ expect_both 'PS literal safe Remove-Item -Recurse beside the regex allowed' 0 --
 guard_invoke --tool PowerShell \
   --command "Remove-Item -Recurse -Force C:\\; Get-ChildItem | Where-Object { \$_.Name $PS_RX }"
 assert_exit "PS regex beside a root delete still blocks" 2 "$GUARD_RC"
-assert_absent "PS block message does not name the regex as a path" "$GUARD_ERR" '^[a-z0-9]'
+assert_absent "PS block message does not name the regex as a path" "${GUARD_ERR%%Do not retry*}" '^[a-z0-9]'
 
 rdt_finish

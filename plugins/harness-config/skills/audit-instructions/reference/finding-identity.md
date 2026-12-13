@@ -83,6 +83,7 @@ prints `#REFUSED`, the row, and the reason, and is never given an id.
 | I17-d | `I17-d.tool-reliance-without-nudge` | 1 |
 | I18 | `I18.thinking-blocks-altered` | 1 |
 | I18-a | `I18-a.leading-thinking-block-required` | 1 |
+| I18-b | `I18-b.history-rewritten-between-requests` | 1 |
 | I19 | `I19.benchmark-figure-without-trigger` | 1 |
 | I20 | `I20.prefilled-response` | 1 |
 | I21 | `I21.effort-pinned-across-model-change` | 1 |

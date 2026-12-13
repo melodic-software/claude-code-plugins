@@ -22,7 +22,8 @@ subsystem, framework, or repo doc-by-doc, which one context cannot cover from wi
    runs `bash "<scripts>/fetch-docs.sh" --cache --profile <profile> --out "$out" <slug-or-url>` as
    the procedure's step 1 gives it. The read that settles a verdict follows the procedure's step 6:
    re-fetch with `--max-age 0`, so a cached copy never stands in for the current docs, and read
-   raw bytes. A source that is not a docs page keeps its existing route.
+   raw bytes. A source that is not a docs page keeps its existing route. Each brief asks for the
+   category and the upstream URL that settled it.
 3. **Checkpoint the partial ledger mid-run, if a durable slice exists.** So a crash mid-fan-out
    does not lose completed waves, checkpoint the partial ledger to the session's durable
    topic-memory slice when one is available; where the session has no such durable store, proceed

@@ -191,7 +191,14 @@ either.
   session, under tiered autonomy, with deterministic gates on every mutation; the safe tier never
   resolves threads or merges.
 
-**Native suggestions** are on unless `native_suggestions` resolves `off`: a personal `docs/conventions/source-control.local.yaml` value wins over the team `docs/conventions/source-control.yaml` value, which wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset); with none set they are on. A value other than `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. When off, skip the offer below and write nothing in its place, not even a note that it was skipped or why.
+**Native suggestions.** Resolve `native_suggestions` by walking these layers from highest to lowest and stopping at the first one that is set:
+
+1. The personal `docs/conventions/source-control.local.yaml` value.
+2. The team `docs/conventions/source-control.yaml` value.
+3. `${user_config.native_suggestions}` (a literal unexpanded token means unset).
+4. None set: `on`.
+
+If the layer you stop at holds a value other than `on` or `off`, name it and resolve `on`; never fall through to a lower layer. When the result is `off`, skip the offer below and write nothing in its place, not even a note that it was skipped or why.
 
 **Routing.** When the person wants one PR watched after this session ends, offer it to the person: If /autofix-pr is available in your session (gate basis: it registers hidden and gated and needs forge CLI and cloud-session access; records in [reference/native-autofix-pr.md](reference/native-autofix-pr.md)) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), you can run it instead of or alongside this skill for that PR.
 Prefer this skill for the fleet, for tiered merge authority, and for anything the gates must prove. With `--unattended`, omit the offer, write `Withheld suggestion (unattended): /autofix-pr` in the output, and do not ask; without it, ask.

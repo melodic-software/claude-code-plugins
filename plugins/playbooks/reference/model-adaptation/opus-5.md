@@ -33,7 +33,9 @@ section).
 
 ## Verification
 
-Remove instructed self-check lines from prompts you author. `[CC: prompt-authoring]` Architected independent review survives: a
+Remove instructed self-check lines from prompts you author. `[CC: prompt-authoring]` The playbook's
+own Adversarial self-review floor still runs on you: it is concrete test actions, not a
+carried-over self-check line. `[CC: direct]` Architected independent review survives: a
 fresh-context reviewer that never saw your rationale, or a different-vendor verifier. Classify any
 re-check surface by the reviewer's independence, not by who invoked it. Security review,
 destructive operations, managed-upstream-file changes, and PR merge gates keep their gates as

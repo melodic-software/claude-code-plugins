@@ -100,6 +100,7 @@ test('noteFor speaks as the person for Send and as the plugin for auto-send', ()
 
 test('ledgerLine writes each kind, with the delivery for auto-sent', () => {
   expect(ledgerLine('confirmed', 'T', F)).toBe('\n- Confirmed T: Merged without the verdict.\n')
+  expect(ledgerLine('dismissed', 'T', F)).toBe('\n- Dismissed T: Merged without the verdict.\n')
   expect(ledgerLine('auto-sent', 'T', F, 'append')).toBe('\n- Auto-sent T (append): Merged without the verdict.\n')
 })
 
@@ -242,7 +243,7 @@ test('a failed submission clears the observer-turn marker so the next person tur
   const { options } = readOptions({ observer_auto_send: true })
   const accepted = step({ ...initial(), on: true, submitWaiting: true, pendingSubmit: 'the note' }, { kind: 'prompt-submitted', ours: true, byPerson: false, typedPast: 0, paused: false }, options)
   expect(accepted.state.nextTurnIsObserver).toBe(true)
-  const failed = step({ ...accepted.state, on: false }, { kind: 'delivered', cardId: 0, delivery: 'submit', chars: 1, error: 'rejected' }, options)
+  const failed = step({ ...accepted.state, on: false }, { kind: 'delivered', cardId: 0, delivery: 'submit', chars: 1, error: 'rejected', about: { category: F.category, key: findingKey(F.finding) } }, options)
   expect(failed.state.nextTurnIsObserver).toBe(false)
   const next = step(failed.state, { kind: 'turn-started', main: true, turnId: 't2', text: 'fix the build', paused: true }, options)
   expect(next.effects).toEqual([])
@@ -317,10 +318,11 @@ test('every answer row about a finding names its category and key', () => {
   const s = { ...initial(), on: true, card }
   const rows = (r: ReturnType<typeof step>) => r.effects.flatMap(fx => (fx.kind === 'record' ? [fx.row] : []))
   expect(rows(step(s, { kind: 'dismiss' }, o))).toEqual([{ answer: 'dismissed', ...about }])
+  expect(rows(step(s, { kind: 'why' }, o))).toEqual([{ answer: 'why_opened', ...about }])
   expect(rows(step(s, { kind: 'noted', ok: true }, o))).toEqual([{ answer: 'noted', ...about }])
   expect(rows(step(s, { kind: 'send' }, o))).toEqual([{ answer: 'sent', ...about }])
   expect(rows(step(s, { kind: 'dispute', disputed: [] }, o))).toEqual([{ answer: 'disputed', ...about }])
-  expect(rows(step(s, { kind: 'delivered', cardId: 1, delivery: 'append', chars: 9 }, o))).toEqual([{ answer: 'auto_sent', delivery: 'append', chars: 9, ...about }])
+  expect(rows(step(s, { kind: 'delivered', cardId: 1, delivery: 'append', chars: 9, about }, o))).toEqual([{ answer: 'auto_sent', delivery: 'append', chars: 9, ...about }])
   const ignored = step(s, { kind: 'prompt-submitted', byPerson: true, ours: false, paused: false, typedPast: 0 }, readOptions({ observer_clear_after_prompts: 1 }).options)
   expect(rows(ignored)).toEqual([{ answer: 'ignored', ...about }])
   const req = { trigger: 'step' as const, turnId: 't1', step: 6, gen: 0, open: card }

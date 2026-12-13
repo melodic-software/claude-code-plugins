@@ -136,6 +136,7 @@ export type State = {
   gen: number
   tools: number
   inFlight: boolean
+  busyDropped: number
   nextCard: number
   card: Card | null
   asked: boolean
@@ -161,6 +162,7 @@ export const initial = (): State => ({
   gen: 0,
   tools: 0,
   inFlight: false,
+  busyDropped: 0,
   nextCard: 1,
   card: null,
   asked: false,
@@ -180,9 +182,9 @@ export const initial = (): State => ({
   followups: 0,
 })
 
-export type CheckRequest = { trigger: Trigger; turnId: string; step: number; gen: number; open: Card | null; source?: string }
+export type CheckRequest = { trigger: Trigger; turnId: string; step: number; gen: number; open: Card | null; source?: string; busyDropped?: number }
 export type Reply = { isAnswered: true; text: string } | { isAnswered: false; reason: string }
-export type LedgerKind = 'confirmed' | 'disputed' | 'resolved' | 'auto-sent'
+export type LedgerKind = 'confirmed' | 'disputed' | 'dismissed' | 'resolved' | 'auto-sent'
 export type Rate = 'helpful' | 'not_relevant' | 'unclear' | 'turned_off' | 'closed'
 
 export type Event =
@@ -200,7 +202,7 @@ export type Event =
   | { kind: 'finding-accepted'; req: CheckRequest; finding: Finding; ledger: string | undefined }
   | { kind: 'check-finished'; paused: boolean }
   | { kind: 'prompt-submitted'; byPerson: boolean; ours: boolean; paused: boolean; typedPast: number }
-  | { kind: 'delivered'; cardId: number; delivery: Delivery; chars: number; stepsLate?: number; deferred?: number; held?: number; error?: string; about?: { category: string; key: string } }
+  | { kind: 'delivered'; cardId: number; delivery: Delivery; chars: number; stepsLate?: number; deferred?: number; held?: number; error?: string; about: { category: string; key: string } }
   | { kind: 'command'; arg: 'on' | 'off' }
   | { kind: 'noted'; ok: boolean }
   | { kind: 'send' }
@@ -240,6 +242,8 @@ const answered = (s: State, answer: string, toast?: string): Result => ({
     { kind: 'invalidate' },
   ],
 })
+
+const dismissedLine = (card: Card): Effect => ({ kind: 'ledger', path: card.ledger, line: 'dismissed', finding: card.finding })
 
 const undefer = (s: State, card: Card | null): State => (card === null ? s : { ...s, deferred: s.deferred.filter(c => c.id !== card.id), held: s.held.filter(c => c.id !== card.id) })
 
@@ -292,7 +296,7 @@ export const step = (s: State, e: Event, o: Options): Result => {
     case 'session-started':
       return none({ ...s, ended: false, on: true })
     case 'session-changed':
-      return none({ ...s, card: null, deferred: [], held: [] })
+      return none({ ...s, card: null, deferred: [], held: [], busyDropped: 0 })
     case 'session-ended':
       return none({ ...s, ended: true, on: false })
     case 'turn-started': {
@@ -362,9 +366,13 @@ export const step = (s: State, e: Event, o: Options): Result => {
       return { state: { ...state, deferred: [], submitWaiting: true, pendingSubmit: text }, effects }
     }
     case 'check-requested':
-      if (s.inFlight || e.paused) return none()
+      if (e.paused) return none()
+      if (s.inFlight) return none({ ...s, busyDropped: s.busyDropped + 1 })
       if (e.skip > 0) return { state: s, effects: [{ kind: 'store', key: 'skip', value: e.skip - 1 }] }
-      return { state: { ...s, inFlight: true }, effects: [{ kind: 'fork', req: { trigger: e.trigger, turnId: e.turnId, step: e.step, gen: s.gen, open: s.card } }] }
+      return {
+        state: { ...s, inFlight: true, busyDropped: 0 },
+        effects: [{ kind: 'fork', req: { trigger: e.trigger, turnId: e.turnId, step: e.step, gen: s.gen, open: s.card, ...(s.busyDropped > 0 ? { busyDropped: s.busyDropped } : {}) } }],
+      }
     case 'check-replied':
       return replied(s, e, o)
     case 'finding-accepted': {
@@ -395,7 +403,7 @@ export const step = (s: State, e: Event, o: Options): Result => {
           state: e.delivery === 'submit' ? { ...s, submitWaiting: false, pendingSubmit: null, nextTurnIsObserver: false } : s,
           effects: [{ kind: 'record', row: { answer: 'auto_send_failed', delivery: e.delivery, error: e.error } }],
         }
-      const effects: Effect[] = [{ kind: 'record', row: { answer: 'auto_sent', delivery: e.delivery, chars: e.chars, ...(e.stepsLate === undefined ? {} : { stepsLate: e.stepsLate }), ...(e.deferred === undefined ? {} : { deferred: e.deferred }), ...(e.held === undefined ? {} : { held: e.held }), ...(e.about ?? (card ? about(card.finding) : {})) } }]
+      const effects: Effect[] = [{ kind: 'record', row: { answer: 'auto_sent', delivery: e.delivery, chars: e.chars, ...(e.stepsLate === undefined ? {} : { stepsLate: e.stepsLate }), ...(e.deferred === undefined ? {} : { deferred: e.deferred }), ...(e.held === undefined ? {} : { held: e.held }), ...e.about } }]
       if (card === null) return { state: s, effects }
       effects.push({ kind: 'ledger', path: card.ledger, line: 'auto-sent', finding: card.finding, detail: e.delivery }, { kind: 'invalidate' })
       return { state: { ...s, card: { ...card, sent: e.delivery } }, effects }
@@ -425,7 +433,7 @@ export const step = (s: State, e: Event, o: Options): Result => {
       const pause: Effect = { kind: 'store', key: 'paused', value: e.arg === 'off' }
       if (e.arg === 'off' && s.card !== null) {
         const r = answered(state, 'dismissed')
-        return { state: r.state, effects: [pause, ...r.effects] }
+        return { state: r.state, effects: [pause, ...r.effects, dismissedLine(s.card)] }
       }
       return { state, effects: [pause] }
     }
@@ -442,12 +450,16 @@ export const step = (s: State, e: Event, o: Options): Result => {
       const r = answered(undefer(s, s.card), 'disputed', 'observer: disputed; it will not be reported again')
       return { state: r.state, effects: [{ kind: 'store', key: 'disputed', value: remember(e.disputed, finding.finding, o.listMax) }, { kind: 'ledger', path: ledger, line: 'disputed', finding }, ...r.effects] }
     }
-    case 'why':
-      return s.card === null ? none() : { state: { ...s, card: { ...s.card, isOpen: !s.card.isOpen } }, effects: [{ kind: 'invalidate' }] }
+    case 'why': {
+      if (s.card === null) return none()
+      const isOpen = !s.card.isOpen
+      const opened: Effect[] = isOpen ? [{ kind: 'record', row: { answer: 'why_opened', ...about(s.card.finding) } }] : []
+      return { state: { ...s, card: { ...s.card, isOpen } }, effects: [{ kind: 'invalidate' }, ...opened] }
+    }
     case 'dismiss': {
       if (s.card === null) return none()
       const r = answered({ ...undefer(s, s.card), dismissed: s.card.finding }, 'dismissed')
-      return { state: { ...r.state, asked: true }, effects: [...r.effects, { kind: 'after', ms: o.askedMs, event: { kind: 'asked-expired' } }, { kind: 'invalidate' }] }
+      return { state: { ...r.state, asked: true }, effects: [...r.effects, dismissedLine(s.card), { kind: 'after', ms: o.askedMs, event: { kind: 'asked-expired' } }, { kind: 'invalidate' }] }
     }
     case 'asked-expired':
       return { state: { ...s, asked: false }, effects: [{ kind: 'invalidate' }] }

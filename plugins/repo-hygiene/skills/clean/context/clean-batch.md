@@ -212,19 +212,19 @@ paths). For one repo's per-path inventory, run `scan.sh` inside it.
   aborts, same rule as the single-repo selective tiers.
 - The wrapper runs each child as a subprocess, so the session destructive guard
   sees only `bash clean-batch.sh`, not an inline `rm -rf`. Invoke via the
-  wrapper, and per the selective-tier convention prefix the apply with
-  `CLEAN_GUARD_ACK=1` after the gate passes.
+  wrapper; after the gate passes, the guard denies the apply and the user runs
+  it themselves with `!`.
 
 ## Examples
 
 Dry-run a caches sweep of the whole `ghq` tree, skipping one repo, then apply the
-gated plan after confirming:
+gated plan after the user confirms (they run the apply themselves):
 
 ```bash
 ghq list -p | bash <skill-dir>/scripts/clean-batch.sh \
   --tier caches --repos-from - --skip <owner>/<repo> --data-dir "<plugin-data>"
-# → BatchPlan: <plan-path>  — confirm, then:
-CLEAN_GUARD_ACK=1 bash <skill-dir>/scripts/clean-batch.sh \
+# → BatchPlan: <plan-path>  — confirm, then the user runs:
+! bash <skill-dir>/scripts/clean-batch.sh \
   --tier caches --apply --batch-plan <plan-path>
 ```
 

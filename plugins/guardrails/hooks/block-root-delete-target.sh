@@ -197,24 +197,10 @@ if ((${#RDT_P_TEXT[@]})); then
   # shellcheck source=block-root-delete-target-judge.sh
   source "$_HOOK_SELF/block-root-delete-target-judge.sh" || exit 70
   rdt_judge_rc=0
-  rdt_judge_ask=$(
-    HOOK_REFUSE_PENDING=()
-    rdt_judge_pending || exit
-    ((${#HOOK_REFUSE_PENDING[@]})) || exit 0
-    printf '%s\x1e' "${HOOK_REFUSE_PENDING[@]}"
-    exit 3
-  ) || rdt_judge_rc=$?
+  (rdt_judge_pending) >&2 || rdt_judge_rc=$?
   ((rdt_judge_rc == 2)) && exit 2
-  if ((rdt_judge_rc == 3)) && [[ -n "$rdt_judge_ask" ]]; then
-    while [[ "$rdt_judge_ask" == *$'\x1e'* ]]; do
-      hook::refuse "${rdt_judge_ask%%$'\x1e'*}"
-      rdt_judge_ask="${rdt_judge_ask#*$'\x1e'}"
-    done
-    rdt_judge_rc=0
-  fi
   ((rdt_judge_rc == 0)) || rdt_block "judge-error"
 fi
 
-hook::refuse_flush
 rdt_emit_tel "ok" ""
 exit 0

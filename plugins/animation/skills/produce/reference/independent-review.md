@@ -21,7 +21,10 @@ Brief: <dir>/brief.md
 Approved boards: <dir>/boards/ (storyboard.json and its panels, model and element sheets)
 Style: <dir>/boards/style-guide.md and the pack's STYLE.md at <pack dir>/STYLE.md
 Shot list: <dir>/shots.json (cuts at each t0)
-Pack check output: <the inkstats.py output> (machine rows; confirm or refute them from frames, do not trust them)
+Pack check output (machine rows; confirm or refute them from frames, do not trust them):
+<check_output>
+<the inkstats.py output>
+</check_output>
 
 Read frames at 1:1 (crop regions with ffmpeg or an image tool) and around every cut. Report, with
 timestamps and frame files:

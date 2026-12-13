@@ -24,8 +24,8 @@ saving.
 
 - `/context-budget:setup`. Read-only prerequisite check: `node` (the engine's runtime), the
   `claude` CLI the engine measures against, and the optional Agent SDK that enables exact mode.
-  Installs nothing. The guardrails plugin's settings-write ask covers the project settings
-  `/context-budget:audit fix` edits.
+  Installs nothing. The guardrails plugin's settings-write checkpoint denies the project settings
+  edits `/context-budget:audit fix` proposes, so the operator applies them.
 - `/context-budget:audit`. Take a stamped baseline snapshot, attribute the built-in tool pools
   over the live tool list, present catalogue levers with their honesty categories, and ledger
   any before/after the operator produces. Read-only on bare invocation: it prints exact config

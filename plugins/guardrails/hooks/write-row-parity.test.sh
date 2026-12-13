@@ -4,7 +4,6 @@
 # test-scope: plugins/guardrails/hooks/hooks.json plugins/guardrails/hooks/run-guards.sh plugins/guardrails/hooks/exec-bash.mjs plugins/guardrails/hooks/hook-file-path.sh
 # test-scope: plugins/guardrails/hooks/secret-pattern-detection.sh plugins/guardrails/hooks/hardcoded-path-check.sh plugins/guardrails/hooks/block-windows-drive-tmp.sh
 # test-scope: plugins/guardrails/hooks/block-main-checkout-edit.sh plugins/guardrails/hooks/settings-write-ask.mjs plugins/guardrails/lib/secret-detection/secret-patterns.sh
-# test-scope: plugins/guardrails/hooks/session-attended.mjs
 # test-scope: plugins/guardrails/hooks/fixtures/write-row-parity.cases.jsonl plugins/guardrails/hooks/fixtures/write-row-parity.expected.linux.jsonl plugins/guardrails/hooks/fixtures/write-row-parity.expected.win32.jsonl
 set -uo pipefail
 
@@ -134,7 +133,7 @@ judge() {
   while IFS=$'\t' read -r -a launch; do
     ((${#launch[@]} > 1)) || continue
     rc=0
-    out=$(cd "$dir" && env -u CLAUDE_PROJECT_DIR -u CLAUDE_CONFIG_DIR -u GUARDRAILS_SESSION_UNWATCHED HOME="$T/home" USERPROFILE="$(native "$T/home")" TMPDIR="$T/tmp" TMP="$T/tmp" \
+    out=$(cd "$dir" && env -u CLAUDE_PROJECT_DIR -u CLAUDE_CONFIG_DIR HOME="$T/home" USERPROFILE="$(native "$T/home")" TMPDIR="$T/tmp" TMP="$T/tmp" \
       TEMP="$T/tmp" CLAUDE_PLUGIN_ROOT="$(native "$ROOT")" CLAUDE_PLUGIN_DATA="$T/data" PATH="$T/bin:$PATH" \
       "${CASE_ENV[@]}" "${launch[@]}" <<<"$payload" 2>"$T/err") || rc=$?
     err="$(<"$T/err")"
