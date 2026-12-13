@@ -69,7 +69,7 @@ defined in SKILL.md.
 
 **Zero-PR fast path:** if discovery returns an empty list, report `No open PRs need
 attention.` and call `ScheduleWakeup(delaySeconds=1200, reason="no open PRs",
-prompt="/source-control:babysit-prs")`. Exit the iteration.
+prompt="<the exact input this loop fired with, verbatim>")`. Exit the iteration.
 
 ### 5.0.3 Evidence-based fresh rescan
 
@@ -327,7 +327,8 @@ reviewer check run on the head has completed, and comments are classified VALID 
 validation, run one wave over all of them:
 
 - [ ] For each VALID comment: edit code to fix it, `git add <specific-files>` (never `-A` or
-      `.`), `git commit -m "<type>: <description>"`. No push yet
+      `.`), then commit it through `/source-control:commit` so the resolved subject convention
+      and trailer apply. No push yet
 - [ ] One `lane_push` for the whole wave: `push-branch.sh --dir` (it pushes `HEAD` by refspec to
       the PR's head branch, from a `--detach` checkout too) between two auto-merge
       disarms; never a bare `git push`
@@ -438,9 +439,11 @@ single-session `/loop` wakeup. Reach for `/schedule` when that is what is wanted
 ScheduleWakeup(
   delaySeconds: <per the engine recommendation, or the ladder above>,
   reason: "<specific reason for this delay>",
-  prompt: "/source-control:babysit-prs"
+  prompt: "<the exact input this loop fired with, verbatim>"
 )
 ```
+
+Pass the input this iteration fired with unchanged, for example `/source-control:babysit-prs worker --unattended owner/repo#87`. A bare `/source-control:babysit-prs` runs the configured `default_tier` and re-resolves scope, which drops the typed tier, scope and `--unattended`. A `/source-control:babysit-loop` cycle that paces through this section wakes its own input, never babysit-prs.
 
 ## 5.4 Never-do list
 
