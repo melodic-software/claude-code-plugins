@@ -30,9 +30,9 @@ config_root_paths_same() {
 }
 
 config_root_resolve() {
-  local root="${CLAUDE_PROJECT_DIR:-}"
-  [[ -n "$root" ]] || root="$(git rev-parse --show-toplevel 2>/dev/null || true)"
-  printf '%s\n' "$root"
+  local start="${CLAUDE_PROJECT_DIR:-$PWD}" root
+  root="$(git -C "$start" rev-parse --show-toplevel 2>/dev/null | tr -d '\r')"
+  printf '%s\n' "${root:-$start}"
 }
 
 config_root_is_home_or_ancestor() {
