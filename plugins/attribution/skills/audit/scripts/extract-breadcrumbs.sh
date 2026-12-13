@@ -170,6 +170,17 @@ function first_iso(s) {
   return ""
 }
 
+# bmatch(s, re, edge): match(s, re), but only where re starts a word: at the
+# start of s or after a character in the class edge, so "march" in "unmarched"
+# and "dec" in "codec" are not months. On a match RSTART and RLENGTH describe
+# re alone, never the boundary character before it. check-stamps.sh carries the
+# same body and the same edge classes.
+function bmatch(s, re, edge) {
+  if (!match(s, "(^|" edge ")" re)) return 0
+  if (substr(s, RSTART, 1) ~ ("^" edge "$")) { RSTART++; RLENGTH-- }
+  return 1
+}
+
 # may_form(w, worig): does this window carry the MONTH May rather than the
 # ordinary English modal? "w" is the lowered window and "worig" the same span of
 # the original line. Either signal alone is enough: a digit beside it, which
@@ -184,7 +195,12 @@ function first_iso(s) {
 # RLENGTH = -1. check-stamps.sh carries the same body and its known costs.
 function may_form(w, worig,   ds, dl, cs, cl) {
   ds = 0; dl = 0
-  if (match(w, /(may[^a-z]*[0-9]|[0-9][^a-z]*may)/)) { ds = RSTART; dl = RLENGTH }
+  # A leading boundary on the month-first form, so "dismay: 3" is not a date.
+  # The match then starts on the boundary character, which is skipped.
+  if (match(w, /(^|[^a-z])may[^a-z]*[0-9]|[0-9][^a-z]*may/)) {
+    ds = RSTART; dl = RLENGTH
+    if (substr(w, ds, 1) !~ /[a-z0-9]/) { ds++; dl-- }
+  }
   cs = 0; cl = 0
   if (match(worig, /May([^a-z]|$)/)) { cs = RSTART; cl = RLENGTH }
   # A tie keeps the digit match, matching check-stamps.sh may_form().
@@ -197,8 +213,12 @@ function may_form(w, worig,   ds, dl, cs, cl) {
 # year_form(w): does this window carry a bare year as a date? A year is four
 # digits standing alone: not inside a longer token ("SC2034", "20260901T100000Z",
 # "Finder_2024"), and the first number after the keyword. check-stamps.sh carries
-# the same test and adds the "-MM" extension its classifier reads; the two must
-# accept the same lines. A false return leaves RSTART = 0 and RLENGTH = -1.
+# the same test and adds two things: the "-MM" extension its classifier reads,
+# and an --as-of bound that treats a year after the as-of year as prose. This
+# inventory has no reference date, so it keeps such a line ("Verified ...
+# through 2077") as a stamp line that the check then ignores: an intended
+# difference, and the only one in which the two accept different lines.
+# A false return leaves RSTART = 0 and RLENGTH = -1.
 function year_form(w,   off, s, pre, post) {
   off = 0
   while (match(substr(w, off + 1), /(19|20)[0-9][0-9]/)) {
@@ -255,12 +275,14 @@ function is_stamp(line,   low, pos, rest, rest_orig, off, kw, wlen, s) {
     # from the modal.
     rest = substr(low, pos, wlen + 9)
     rest_orig = substr(line, pos, wlen + 9)
-    if (match(rest, /[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]/) && RSTART <= wlen) return 1
-    if (match(rest, /[0-9]+\/[0-9]+\/[0-9]+/) && RSTART <= wlen) return 1
+    # Each date token must start a word, with the same edge classes as
+    # check-stamps.sh keyword_window().
+    if (bmatch(rest, ISO_RE, ISO_EDGE) && RSTART <= wlen) return 1
+    if (bmatch(rest, SLASH_RE, SLASH_EDGE) && RSTART <= wlen) return 1
     if (year_form(rest) && RSTART <= wlen) return 1
-    if (match(rest, /(january|february|march|april|june|july|august|september|october|november|december)/) && RSTART <= wlen) return 1
+    if (bmatch(rest, MONTH_RE, WORD_EDGE) && RSTART <= wlen) return 1
     if (may_form(rest, rest_orig) && RSTART <= wlen) return 1
-    if (match(rest, /(jan|feb|mar|apr|jun|jul|aug|sep|oct|nov|dec)[^a-z]/) && RSTART <= wlen) return 1
+    if (bmatch(rest, ABBR_RE, WORD_EDGE) && RSTART <= wlen) return 1
     off = pos
     if (off >= length(low)) return 0
   }
@@ -385,6 +407,15 @@ function finish() {
 
 BEGIN {
   emitted = 0; current = ""; cur_g = 0; done_k = 0; nfiles = 0
+  # The date tokens and edge classes is_stamp() reads; the same values as the
+  # check-stamps.sh BEGIN block.
+  ISO_RE = "[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]"
+  ISO_EDGE = "[^0-9a-z_]"
+  SLASH_RE = "[0-9]+/[0-9]+/[0-9]+"
+  SLASH_EDGE = "[^0-9a-z_/]"
+  MONTH_RE = "(january|february|march|april|june|july|august|september|october|november|december)"
+  ABBR_RE = "(jan|feb|mar|apr|jun|jul|aug|sep|oct|nov|dec)[^a-z]"
+  WORD_EDGE = "[^a-z]"
   ng = split(sizes, gsize, " ")
   a = 1
   for (g = 1; g <= ng; g++) {

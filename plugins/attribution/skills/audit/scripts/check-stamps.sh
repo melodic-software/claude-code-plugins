@@ -158,11 +158,15 @@ repo_identity() {
   local url
   url="$(git -c core.fsmonitor= -C "$1" remote get-url origin 2>/dev/null | tr -d '\r')"
   url="${url%.git}"
-  if [[ "$url" =~ ^(https?|ssh)://[^/]+/(.+)$ ]]; then
-    printf '%s' "${BASH_REMATCH[2]}"
-  elif [[ "$url" =~ ^[^@/]+@[^:]+:(.+)$ ]]; then
+  # Only the path of an origin URL is printed: the host, and any userinfo
+  # (a token or password) before it, never reach the envelope. A URL with a
+  # scheme but no path, or any other form carrying an "@", falls back to the
+  # read root's absolute path.
+  if [[ "$url" =~ ^[A-Za-z][A-Za-z0-9+.-]*://[^/]*/(.+)$ ]]; then
     printf '%s' "${BASH_REMATCH[1]}"
-  elif [[ -n "$url" ]]; then
+  elif [[ "$url" =~ ^[^@/]+@[^:/]+:(.+)$ ]]; then
+    printf '%s' "${BASH_REMATCH[1]}"
+  elif [[ -n "$url" && "$url" != *://* && "$url" != *@* ]]; then
     printf '%s' "$url"
   else
     printf '%s' "$1"
@@ -468,6 +472,10 @@ function stamp_iso(line,   low, pos, w, off, s, d, p, best, future) {
     off = 0
     while (bmatch(substr(w, off + 1), ISO_RE, ISO_EDGE) && off + RSTART <= kwlen) {
       s = off + RSTART
+      # bmatch() accepts a date at the start of the substring, but past the
+      # first pass that start is mid-window: the character before it in w
+      # must still be an edge, so "2026-01-012026-02-01" yields one date.
+      if (s > 1 && substr(w, s - 1, 1) !~ ("^" ISO_EDGE "$")) { off = s; continue }
       d = substr(w, s, 10)
       split(d, p, "-")
       if (valid_date(p[1] + 0, p[2] + 0, p[3] + 0)) {

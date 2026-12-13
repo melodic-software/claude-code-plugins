@@ -14,6 +14,8 @@ if ! command -v jq >/dev/null 2>&1; then
   exit 0
 fi
 
+# check-jsonschema is a pip --user install in CI; its user site lives under the real HOME.
+PIP_USER_SITE_HOME="${HOME:-}"
 export HOME="$TEST_TMPDIR/home"
 export CLAUDE_PROJECT_DIR="$TEST_TMPDIR/noconfig"
 mkdir -p "$HOME" "$CLAUDE_PROJECT_DIR"
@@ -479,6 +481,16 @@ assert_eq "only the stamp past its window is a finding" \
   "$(echo "$OUT" | jq -r '.findings | length')" "1"
 
 {
+  echo '# Glued dates'
+  echo ''
+  echo 'Verified 2025-01-01 against build 2025-01-012026-08-01.'
+} >"$DIR/glued-dates.md"
+
+OUT="$(run "$DIR/glued-dates.md" 2>/dev/null)"
+assert_eq "a date glued to the end of another date is not read as a stamp date" \
+  "$(echo "$OUT" | jq -r '.findings[] | select(.line == 3) | .stamp_date')" "2025-01-01"
+
+{
   echo '# Prose years'
   echo ''
   echo 'Verified the plan holds through 2077 at least.'
@@ -514,7 +526,7 @@ validate_envelope() {
   local validator="${CHECK_JSONSCHEMA_BIN:-check-jsonschema}" f="$TEST_TMPDIR/envelope.json"
   printf '%s\n' "$2" >"$f"
   if command -v "$validator" >/dev/null 2>&1; then
-    "$validator" --schemafile "$SCRIPT_DIR/../../../../../docs/contracts/candidate-handoff/candidate-handoff.schema.json" "$f" >/dev/null 2>&1
+    HOME="$PIP_USER_SITE_HOME" "$validator" --schemafile "$SCRIPT_DIR/../../../../../docs/contracts/candidate-handoff/candidate-handoff.schema.json" "$f" >/dev/null 2>&1
     assert_exit "$1 validates against the candidate-handoff schema" "$?" "0"
   fi
   jq -e '
@@ -560,6 +572,19 @@ assert_eq "a repository with no origin is named by its absolute path" \
 git -C "$HREPO" remote add origin git@github.com:example/stamps.git
 assert_eq "a repository with an origin is named by its identity" \
   "$(handoff --repo "$HREPO" | jq -r '.repo')" "example/stamps"
+
+for cred_url in 'https://user:s3cret@github.com/example/stamps.git' \
+  'ftp://user:s3cret@host.example/example/stamps'; do
+  git -C "$HREPO" remote set-url origin "$cred_url"
+  assert_eq "an origin URL's userinfo never reaches the envelope ($cred_url)" \
+    "$(handoff --repo "$HREPO" | jq -r '.repo')" "example/stamps"
+done
+for cred_url in 'https://user:s3cret@github.com' 'weird:user:s3cret@host'; do
+  git -C "$HREPO" remote set-url origin "$cred_url"
+  assert_eq "an origin with no usable path is named by the read root ($cred_url)" \
+    "$(handoff --repo "$HREPO" | jq -r '.repo')" "$(cd "$HREPO" && pwd -P)"
+done
+git -C "$HREPO" remote set-url origin git@github.com:example/stamps.git
 
 assert_eq "a relative file resolves against the read root" \
   "$(handoff --repo "$HREPO" docs/a.md | jq -r '.candidates[0].locations[0].path')" "docs/a.md"
