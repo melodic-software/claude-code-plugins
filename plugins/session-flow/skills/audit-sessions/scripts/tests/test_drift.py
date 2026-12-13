@@ -7,7 +7,11 @@ and unknown blocks only), and the collector case ingests the hand-written
 `drift/usage/proj-u/usage-0001.jsonl`: msg_M's second record carries usage merged from a cumulative
 message_delta (input and cache counts up), msg_D dips on input and recovers on its last record, and
 msg_R's last record is below its first on input tokens. The denial-kind and subagent-file cases
-collect transcripts they write under `tmp_path`. The bundled
+collect transcripts they write under `tmp_path`. The observer canary cases collect
+`drift/observer-0001.jsonl`, three transcript lines copied from the observer harness fixtures
+`hooks/observer-harness.hook-timing.ts` and `hooks/observer-harness.transcript.ts` (a hook_success
+attachment, a Stop hook summary and a credential_org attachment), as is and with the watched key
+removed. The bundled
 `reference/canaries.json` is checked for shape.
 """
 
@@ -15,12 +19,14 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any, cast
 
 import census
 import pytest
 from conftest import FIXTURES, collect_cli, envelope, run_cli
 
 DRIFT_STORE = FIXTURES / "drift" / "store"
+OBSERVER_FIXTURE = FIXTURES / "drift" / "observer-0001.jsonl"
 TOKENS = {
     "key": "usage_key:input_tokens",
     "record_type": "assistant",
@@ -399,25 +405,6 @@ def test_no_canary_feeds_active_time_from_the_turn_duration_record():
     ]
 
 
-@pytest.mark.parametrize(("key", "population"), OBSERVER_CANARIES.items())
-def test_bundled_observer_canaries_report_a_lost_key_and_withhold_no_metric(
-    key, population
-):
-    canaries = [
-        c
-        for c in census.load_canaries(census.BUNDLED_CANARIES)["canaries"]
-        if c["key"] == key
-    ]
-    assert [(c.get("population"), c["feeds"]) for c in canaries] == [(population, [])]
-    record_type = f"record_type:{canaries[0]['record_type']}"
-    held = [rec("a", {"1.0.2|*": {record_type: 30, population: 30, key: 30}})]
-    lost = [rec("a", {"1.0.2|*": {record_type: 30, population: 30}})]
-    assert classes(drift(held, canaries, min_count=1), "canary-lost") == []
-    result = drift(lost, canaries, min_count=1)
-    assert classes(result, "canary-lost") == [key]
-    assert result["degraded_metrics"] == []
-
-
 def test_unknown_record_types_surface_with_counts():
     records = [
         rec("a", {"1.0.1|*": {"record_type:mode": 3}}, unknown={"mode": 3}),
@@ -511,11 +498,73 @@ def agent_result(is_error: bool) -> dict:
     }
 
 
-def collect(data_dir: Path, root: Path) -> dict[str, dict]:
+def collect(data_dir: Path, root: Path) -> dict[str, dict[str, Any]]:
     collected = collect_cli(data_dir, root)
     assert collected.returncode == 0, collected.stderr
-    stored = census.store_dir(data_dir).glob("local/p-*/*.json")
-    return {path.stem: json.loads(path.read_text(encoding="utf-8")) for path in stored}
+    store = cast(Path, census.store_dir(data_dir))
+    return {
+        path.stem: json.loads(path.read_text(encoding="utf-8"))
+        for path in store.glob("local/p-*/*.json")
+    }
+
+
+def strip_path(node: Any, parts: list[str]) -> None:
+    head, *rest = parts
+    if not isinstance(node, dict):
+        return
+    mapping = cast(dict[str, Any], node)
+    name = head.removesuffix("[]")
+    if not rest:
+        mapping.pop(name, None)
+        return
+    child: Any = mapping.get(name)
+    items = (
+        cast(list[Any], child)
+        if head.endswith("[]") and isinstance(child, list)
+        else [child]
+    )
+    for item in items:
+        strip_path(item, rest)
+
+
+def collect_observer_fixture(
+    root: Path, data_dir: Path, strip: str = ""
+) -> dict[str, Any]:
+    lines: list[Any] = [
+        json.loads(line)
+        for line in OBSERVER_FIXTURE.read_text(encoding="utf-8").splitlines()
+    ]
+    for line in lines if strip else []:
+        strip_path(line, strip.split("."))
+    write_transcript(root / "proj-o" / "observer-0001.jsonl", "2.1.332", lines)
+    (record,) = collect(data_dir, root).values()
+    return record
+
+
+@pytest.mark.parametrize(("key", "population"), OBSERVER_CANARIES.items())
+def test_bundled_observer_canary_reports_its_key_lost_from_collected_transcripts(
+    tmp_path: Path, data_dir: Path, key: str, population: str
+) -> None:
+    bundled = cast(
+        list[dict[str, Any]],
+        census.load_canaries(census.BUNDLED_CANARIES)["canaries"],
+    )
+    canaries = [c for c in bundled if c["key"] == key]
+    assert [(c.get("population"), c["feeds"]) for c in canaries] == [(population, [])]
+    lost_data = tmp_path / "data-lost"
+    lost_data.mkdir()
+    held = collect_observer_fixture(tmp_path / "held" / "projects", data_dir)
+    lost = collect_observer_fixture(
+        tmp_path / "lost" / "projects", lost_data, key.split(":", 2)[2]
+    )
+    for record, count in ((held, 1), (lost, 0)):
+        row: dict[str, int] = record["census"]["2.1.332|*"]
+        assert (row.get(key, 0), row[population]) == (count, 1)
+    held_result = cast(dict[str, Any], drift([held], canaries, min_count=1))
+    lost_result = cast(dict[str, Any], drift([lost], canaries, min_count=1))
+    assert classes(held_result, "canary-lost") == []
+    assert classes(lost_result, "canary-lost") == [key]
+    assert lost_result["degraded_metrics"] == []
 
 
 def test_drift_cli_reports_a_denial_kind_first_seen_in_the_newest_version(
