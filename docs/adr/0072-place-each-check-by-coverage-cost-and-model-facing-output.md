@@ -311,11 +311,14 @@ This applies the 2026-11-24 addendum's "Over budget: optimize first, then move" 
   390 ms to 95 ms). The changelog order scan skips lines that open no fence, `##` heading or
   comment and computes each version's sort key once, and `branch-checks` runs it beside the other
   three parity modes instead of after them.
-- **Moved.** `validate-plugin-contracts.mjs` leaves `branch-checks`. On its own it took 3.05 to
-  3.5 s on a loaded host (load average 28 to 54 on 32 cores), more than the whole budget, so the
-  deadline stopped it on most pushes there while every push still paid for it. Check Catalog runs
-  it on every pull request with the base ref set, and a warning fails there too
-  (`scripts/validate-plugins.sh`). The whole-branch checks are now the changelog-parity modes,
+- **Moved.** `validate-plugin-contracts.mjs` leaves `branch-checks`, already optimized by the
+  2026-11-28 addendum. On one CPU's share (`CPUQuota=100%`) it alone took 1.8 to 2.6 s (1.7 to
+  2.6 CPU-s), leaving too little of the 3 s for the rest of the hook, which takes 1,420 ms there;
+  on a loaded host (load average 28 to 54 on 32 cores) it took 3.05 to 3.5 s, so the deadline
+  stopped it on most pushes there while every push still paid for it. Check Catalog runs it with
+  the base ref set on every pull request out of draft, and a warning fails there too
+  (`scripts/validate-plugins.sh`); a contract error pushed to a draft now surfaces when the pull
+  request is marked ready. The whole-branch checks are now the changelog-parity modes,
   `sync-plugin-options-docs.py --check`, and the marketplace, catalog and cheat-sheet generators.
 - **Evidence.** One changed skill line with its fragment, the hook run at both commits
   interleaved, nothing pushed (WSL2, 2026-12-13): medians 3,020 ms to 1,420 ms under

@@ -191,7 +191,11 @@ parity() {
     "$p" --check-preserved "$default" || rc=$?
   wait "$order" || order_rc=$?
   cat "$work/changelog-parity-order"
-  ((rc)) || rc=$order_rc
+  if ((rc == 1 || order_rc == 1)); then
+    rc=1
+  elif ((rc == 0)); then
+    rc=$order_rc
+  fi
   return "$rc"
 }
 
