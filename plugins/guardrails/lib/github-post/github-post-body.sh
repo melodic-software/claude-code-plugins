@@ -70,8 +70,40 @@ ghpost::_heredoc_tie() {
     *) GHPOST_HD_CUR="?" ;;
   esac
   GHPOST_HD_PREV=""
-  ((n == 1 && ! out)) && [[ "${1##*/}" != gh && "${1##*/}" != gh.exe ]] && GHPOST_HD_PREV="$GHPOST_HD_CUR"
+  ((n == 1 && ! out)) && ghpost::_passthrough "$@" && GHPOST_HD_PREV="$GHPOST_HD_CUR"
   GHPOST_HD_SEEN=$((GHPOST_HD_SEEN + n))
+}
+
+# True when the command copies its stdin to stdout unchanged enough that its
+# heredoc stands for the body it pipes on: cat and tee reading only stdin, and
+# envsubst. Any other producer (python3, sed, grep, ...) transforms its input,
+# so its heredoc says nothing about the posted body and stays unjudged.
+ghpost::_passthrough() {
+  local name a
+  ghpost::_cmd_name_to name "${1-}"
+  shift
+  case "$name" in
+    cat)
+      for a in "$@"; do
+        [[ "$a" == - ]] || return 1
+      done
+      ;;
+    tee)
+      for a in "$@"; do
+        case "$a" in
+          -a | --append | -i | --ignore-interrupts | -p) ;;
+          *) return 1 ;;
+        esac
+      done
+      ;;
+    envsubst)
+      for a in "$@"; do
+        [[ "$a" != -* ]] || return 1
+      done
+      ;;
+    *) return 1 ;;
+  esac
+  return 0
 }
 
 ghpost::file_operand() {

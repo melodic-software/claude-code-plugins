@@ -247,6 +247,10 @@ pass "a piped create, then an unrelated heredoc it does not read" "printf x | gh
 deny "an unrelated heredoc, then a heredoc create breaking the format" "$UNREL"$'\n'"$(hd 'gh pr create --title t' "$NOFIX")" "$FULL" 'Missing a "## Fix" section'
 deny "cat - feeding its heredoc to a create breaking the format" "cat - <<'EOF' | gh pr create -t t -F -"$'\n'"$NOFIX"$'\n'"EOF" "$FULL" 'Missing a "## Fix" section'
 deny "envsubst feeding its heredoc to a create breaking the format" "envsubst <<'EOF' | gh pr create -t t --body-file -"$'\n'"$NOFIX"$'\n'"EOF" "$FULL" 'Missing a "## Fix" section'
+pass "python3 interpreting its heredoc into a compliant create body" "python3 <<'PY' | gh pr create -t t -F -"$'\n'"$NOFIX"$'\n'"PY" "$FULL"
+pass "sed transforming its heredoc before a create" "sed 's/TODO/## Fix/' <<'EOF' | gh pr create -t t -F -"$'\n'"$NOFIX"$'\n'"EOF" "$FULL"
+pass "cat concatenating a file with its heredoc before a create" "cat extra.md - <<'EOF' | gh pr create -t t -F -"$'\n'"$NOFIX"$'\n'"EOF" "$FULL"
+deny "tee passing its heredoc to a create breaking the format" "tee <<'EOF' | gh pr create -t t -F -"$'\n'"$NOFIX"$'\n'"EOF" "$FULL" 'Missing a "## Fix" section'
 pass "a heredoc written to a file before a piped create" "tee notes.md >/dev/null <<'EOF'"$'\n'"$NOFIX"$'\n'"EOF"$'\n'"cat good.md | gh pr create -t t -F -" "$FULL"
 BOTH=$(mkrepo both $'pr_body_required_sections:\n  - Summary\n  - Fix\n'"$IKEY")
 pass "an issue heredoc then a PR heredoc, each judged against its own template" "$(hd 'gh issue create --title t' "$IGOOD")"$'\n'"$(hd 'gh pr create --title t' "$GOOD")" "$BOTH"
