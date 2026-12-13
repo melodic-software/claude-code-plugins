@@ -47,12 +47,7 @@ import babysit_merge_policy as policy  # noqa: E402
 import babysit_postmerge as pm  # noqa: E402
 import babysit_verify_evidence as ve  # noqa: E402
 import test_babysit_merge_unattended as unttd  # noqa: E402
-from test_babysit_capped_close import HEAD as CAPPED_HEAD  # noqa: E402
-from test_babysit_capped_close import ISSUE as CAPPED_ISSUE  # noqa: E402
-from test_babysit_capped_close import PR as CAPPED_PR  # noqa: E402
-from test_babysit_capped_close import REPO as CAPPED_REPO  # noqa: E402
-from test_babysit_capped_close import StubReader, World, comment  # noqa: E402
-from test_babysit_merge_policy import (  # noqa: E402
+from babysit_merge_policy_fixtures import (  # noqa: E402
     HUMANS,
     IDENTITY,
     ISSUE_HOLDS,
@@ -64,6 +59,11 @@ from test_babysit_merge_policy import (  # noqa: E402
     bot,
     config_fake,
 )
+from test_babysit_capped_close import HEAD as CAPPED_HEAD  # noqa: E402
+from test_babysit_capped_close import ISSUE as CAPPED_ISSUE  # noqa: E402
+from test_babysit_capped_close import PR as CAPPED_PR  # noqa: E402
+from test_babysit_capped_close import REPO as CAPPED_REPO  # noqa: E402
+from test_babysit_capped_close import StubReader, World, comment  # noqa: E402
 from test_babysit_postmerge import (  # noqa: E402
     OTHER_SHA,
     CheckCase,
