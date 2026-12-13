@@ -84,6 +84,7 @@ const slug = (text: string) => {
   const name = text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
   if (name.length <= 40) return name
   const cut = name.slice(0, 40)
+  if (name[40] === '-') return cut
   const at = cut.lastIndexOf('-')
   return at > 0 ? cut.slice(0, at) : cut
 }

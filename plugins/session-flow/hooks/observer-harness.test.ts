@@ -317,6 +317,7 @@ test('sessionCommand quotes the repository for PowerShell on Windows and strips 
 
 test('sessionCommand cuts a long session name back to a whole word', () => {
   expect(sessionCommand(WSL, 'codify-Every factual claim about how a tool behaves', 'p')).toBe(`cd '/srv/repo' && claude -n codify-every-factual-claim-about-how-a "p"`)
+  expect(sessionCommand(WSL, 'codify-abcdefghijk-abcdefghijk-abcdefghi tail', 'p')).toBe(`cd '/srv/repo' && claude -n codify-abcdefghijk-abcdefghijk-abcdefghi "p"`)
 })
 
 test('a session-route harness finding is shown but never auto-sent; a here-route one is', () => {
