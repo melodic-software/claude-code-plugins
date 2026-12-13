@@ -707,14 +707,28 @@ const laneJob = (id, { attempt = 1, conclusion = "failure", name = "apply-change
 const stamp = (ms) => new Date(ms).toISOString();
 
 /**
- * GitHub's filtered run listing: newest first, `created=FROM..TO` inclusive,
- * and no run past the 1,000th (page 10).
+ * GitHub's filtered run listing, as `pull-outcomes-listing.fixture.json`
+ * captured it: newest first, `created=FROM..TO` inclusive at both ends, and
+ * an empty page with `total_count` 0 past the 1,000th run.
  */
-function listedPage(runs, created, page) {
+function listedPage(runs, created, page, perPage = 100) {
   const [from, to] = decodeURIComponent(created).split("..").map(Date.parse);
   const matched = runs.filter((r) => Date.parse(r.created_at) >= from && Date.parse(r.created_at) <= to).sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
-  return { total_count: matched.length, workflow_runs: page > 10 ? [] : matched.slice((page - 1) * 100, page * 100) };
+  if (page * perPage > 1000) return { total_count: 0, workflow_runs: [] };
+  return { total_count: matched.length, workflow_runs: matched.slice((page - 1) * perPage, page * perPage) };
 }
+
+test("the run-listing fake answers each captured GitHub filtered listing as GitHub did", () => {
+  const captured = JSON.parse(readFileSync(path.join(import.meta.dirname, "pull-outcomes-listing.fixture.json"), "utf8"));
+  const seen = [...new Map(Object.values(captured).flatMap((answer) => answer.workflow_runs.map((r) => [r.id, r]))).values()];
+  for (const [query, answer] of Object.entries(captured)) {
+    const m = /created=([^&]+)&status=completed&per_page=(\d+)&page=(\d+)$/.exec(query);
+    const fake = listedPage(seen, encodeURIComponent(m[1]), Number(m[3]), Number(m[2]));
+    assert.deepEqual(fake.workflow_runs, answer.workflow_runs, query);
+    assert.equal(fake.total_count, Math.min(answer.total_count, seen.length), query);
+    for (const run of answer.workflow_runs) assert.deepEqual(new Set(Object.keys(laneRun(run.id))), new Set(Object.keys(run)), query);
+  }
+});
 
 function outcomeDeps({ runs = {}, jobs = {}, annotations = {}, failing = [] } = {}) {
   const calls = [];
@@ -983,6 +997,17 @@ const caughtUp = (except) => ({ last_success_at: iso(NOW - 3600_000), resume_cut
 test("pull-outcomes reads every run of a workflow that ran more than the 1,000 a filtered listing returns, oldest first", () => {
   const sink = sinkDir();
   const runs = Array.from({ length: 1500 }, (_, i) => laneRun(10_000 + i, { created: NOW - 20 * DAYS + i * 15 * 60_000 }));
+  const deps = { ...outcomeDeps({ runs: { [LANE_WORKFLOWS[0]]: runs } }), outcomeCallBudget: 5000 };
+  assert.equal(run(["pull-outcomes", "--sink", sink], { deps }).code, 0);
+  assert.deepEqual(jobReads(deps), runs.map((r) => r.id));
+});
+
+test("pull-outcomes reads every run of a burst of more than 1,000 runs within one minute that starts at its cursor", () => {
+  const sink = sinkDir();
+  const start = NOW - 20 * DAYS;
+  const outcomes = caughtUp(LANE_WORKFLOWS[0]);
+  seedState(sink, { outcomes: { ...outcomes, cursors: { ...outcomes.cursors, [LANE_WORKFLOWS[0]]: iso(start) } } });
+  const runs = Array.from({ length: 1001 }, (_, i) => laneRun(20_000 + i, { created: start + Math.floor((i * 59) / 1001) * 1000 }));
   const deps = { ...outcomeDeps({ runs: { [LANE_WORKFLOWS[0]]: runs } }), outcomeCallBudget: 5000 };
   assert.equal(run(["pull-outcomes", "--sink", sink], { deps }).code, 0);
   assert.deepEqual(jobReads(deps), runs.map((r) => r.id));

@@ -126,12 +126,14 @@ export const LANE_WORKFLOWS = [
  * pull-outcomes' own gh call budget, apart from the transcript pull's, how far
  * back its first run lists, the most runs one filtered run listing returns
  * (https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-workflow),
- * and the narrowest span it lists.
+ * and the narrowest span it lists: one second, which can hold no more than
+ * 1,000 runs because GitHub queues at most 500 runs per 10 seconds
+ * (https://docs.github.com/en/actions/reference/limits).
  */
 export const OUTCOME_CALL_BUDGET = 1000;
 const OUTCOME_FIRST_DAYS = 30;
 const LISTED_RUNS_CAP = 1000;
-const MIN_WINDOW = 60 * 1000;
+const MIN_WINDOW = 1000;
 
 const COMMANDS = ["pull", "pull-outcomes", "backfill", "status", "query", "prune"];
 const USAGE = `usage: pull.mjs <${COMMANDS.join("|")}> [--sink DIR] [--repo OWNER/REPO]
@@ -620,7 +622,7 @@ function pullOutcomesWithin({ sink, repo, deps, log }) {
       const workflow = open.reduce((oldest, w) => (cursors[w] < cursors[oldest] ? w : oldest));
       const from = cursors[workflow];
       const { to, runs } = runWindow(deps, repo, workflow, from, now);
-      let held = Infinity;
+      let held = Number.POSITIVE_INFINITY;
       for (const run of runs) {
         cursors[workflow] = Math.min(held, settled, Date.parse(run.created_at));
         if (!run.id || run.head_repository?.id !== run.repository?.id) {
@@ -648,7 +650,7 @@ function pullOutcomesWithin({ sink, repo, deps, log }) {
         }
       }
       cursors[workflow] = Math.min(held, settled, to);
-      if (held !== Infinity || to >= settled) done.add(workflow);
+      if (held !== Number.POSITIVE_INFINITY || to >= settled) done.add(workflow);
     }
   } catch (error) {
     if (!(error instanceof BudgetSpent)) throw error;

@@ -155,7 +155,9 @@ does. `pull.test.mjs` fails when that list and the workflows differ. Each workfl
 in the state's `outcomes.cursors`: the creation time of its oldest run not yet read (30 days back
 on the first run). Each step takes the workflow whose cursor is oldest, lists its runs from the
 cursor on, and reads them oldest first. A run listing filtered by creation time returns at most
-1,000 runs, so a span holding more is narrowed until it fits. For each run it reads the jobs of every
+1,000 runs, so a span holding more is narrowed until it fits, down to one second, which GitHub's
+limit of 500 queued runs per 10 seconds keeps under 1,000. `pull-outcomes-listing.fixture.json`
+holds captured listings the test fake is checked against. For each run it reads the jobs of every
 attempt and each job's check-run annotations, and keeps every lane-outcome record that
 `.github/scripts/lib/lane-outcome.mjs` validates, with only its known fields. It skips a fork's
 run, a first-attempt run whose conclusion is `skipped` (no job ran, so it costs no call), a skipped
