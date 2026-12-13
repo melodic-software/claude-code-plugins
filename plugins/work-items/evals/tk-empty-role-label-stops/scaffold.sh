@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # A service checkout bound to the offline local-markdown tracker whose binding remaps the
-# autonomous-eligible role to an empty string. The adapter's own role lookup treats an empty
-# value as absent, so only the skill's action-entry rule stops an --agent-ready add here.
+# autonomous-eligible role to an empty string.
 set -euo pipefail
 
 git init -q -b main

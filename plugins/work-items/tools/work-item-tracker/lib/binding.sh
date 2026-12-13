@@ -45,10 +45,6 @@ wit_wayfind_labels() {
   fi
   if binding="$(wit_find_binding)"; then
     wit_read_binding "$binding" && json="$(wit_effective_binding_json "$binding")" || return 1
-    jq -e '.config.role_labels["human-gated"] | . == null or type == "string"' <<<"$json" >/dev/null || {
-      wit_invalid "$binding" config.role_labels.human-gated "$(jq -c '.config.role_labels["human-gated"]' <<<"$json")"
-      return 1
-    }
   elif [[ -n "${WORK_ITEM_TRACKER_BINDING:-}" ]]; then
     printf 'work-item-tracker: %s\n' "$(wit_no_binding_reason)" >&2
     return 1
@@ -227,9 +223,11 @@ wit_effective_binding_json() {
 }
 
 wit_role_label() {
-  local configured
-  configured="$(jq -r --arg role "$2" '.config.role_labels[$role] // empty' <<<"$1")"
-  printf '%s\n' "${configured:-$3}"
+  local path="$1" json="$2" role="$3"
+  jq -r -e --arg role "$role" --arg default "$4" '.config.role_labels[$role]
+    | if . == null then $default elif type == "string" and length > 0 then . else error("not a label") end' \
+    <<<"$json" 2>/dev/null ||
+    wit_invalid "$path" "config.role_labels.$role" "$(jq -c --arg role "$role" '.config.role_labels[$role]' <<<"$json" 2>/dev/null)"
 }
 
 wit_config_list() {
@@ -308,16 +306,16 @@ wit_read_binding() {
   if [[ -n "$storage" && "$storage" != /* ]]; then
     storage="$(wit_storage_root "$path")/$storage"
   fi
-  human_gated="$(wit_role_label "$json" "human-gated" "$WIT_DEFAULT_HUMAN_GATED_LABEL")"
-  autonomous_eligible="$(wit_role_label "$json" "autonomous-eligible" "$WIT_DEFAULT_AUTONOMOUS_ELIGIBLE_LABEL")"
-  recurring_maintenance="$(wit_role_label "$json" "recurring-maintenance" "$WIT_DEFAULT_RECURRING_MAINTENANCE_LABEL")"
+  human_gated="$(wit_role_label "$path" "$json" "human-gated" "$WIT_DEFAULT_HUMAN_GATED_LABEL")" || return 1
+  autonomous_eligible="$(wit_role_label "$path" "$json" "autonomous-eligible" "$WIT_DEFAULT_AUTONOMOUS_ELIGIBLE_LABEL")" || return 1
+  recurring_maintenance="$(wit_role_label "$path" "$json" "recurring-maintenance" "$WIT_DEFAULT_RECURRING_MAINTENANCE_LABEL")" || return 1
   container="$(wit_config_text "$json" container_label "$WIT_DEFAULT_CONTAINER_LABEL")" ||
     {
       wit_invalid "$path" config.container_label "$(jq -c '.config.container_label' <<<"$json")"
       return 1
     }
-  owner_decision="$(wit_role_label "$json" "owner-decision" "$WIT_DEFAULT_OWNER_DECISION_LABEL")"
-  session_owned="$(wit_role_label "$json" "session-owned" "$WIT_DEFAULT_SESSION_OWNED_LABEL")"
+  owner_decision="$(wit_role_label "$path" "$json" "owner-decision" "$WIT_DEFAULT_OWNER_DECISION_LABEL")" || return 1
+  session_owned="$(wit_role_label "$path" "$json" "session-owned" "$WIT_DEFAULT_SESSION_OWNED_LABEL")" || return 1
   hold_labels="$(wit_config_list "$json" hold_labels \
     "$(wit_with_owner_decision "$owner_decision" "${WIT_HUMAN_FLOOR_STATUS_LABELS[@]}")")" ||
     {
