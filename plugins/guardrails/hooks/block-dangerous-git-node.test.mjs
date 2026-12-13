@@ -1,6 +1,6 @@
 // test-scope: plugins/guardrails/core/*.mjs
-// test-scope: plugins/guardrails/hooks/block-dangerous-git.mjs plugins/guardrails/hooks/session-attended.mjs plugins/guardrails/hooks/session-attended.env
-// test-scope: plugins/guardrails/hooks/abort-boundary.sh plugins/guardrails/hooks/block-dangerous-git.sh plugins/guardrails/hooks/guard-requires.sh plugins/guardrails/hooks/hook-bash-parse.sh plugins/guardrails/hooks/hook-git-parse.sh plugins/guardrails/hooks/hook-git.sh plugins/guardrails/hooks/hook-json.sh plugins/guardrails/hooks/hook-output.sh plugins/guardrails/hooks/hook-path.sh plugins/guardrails/hooks/hook-shell-words.sh plugins/guardrails/hooks/hook-stdin.sh plugins/guardrails/hooks/hook-telemetry.sh plugins/guardrails/hooks/refuse.sh plugins/guardrails/hooks/session-attended.sh
+// test-scope: plugins/guardrails/hooks/block-dangerous-git.mjs
+// test-scope: plugins/guardrails/hooks/abort-boundary.sh plugins/guardrails/hooks/block-dangerous-git.sh plugins/guardrails/hooks/guard-requires.sh plugins/guardrails/hooks/hook-bash-parse.sh plugins/guardrails/hooks/hook-git-parse.sh plugins/guardrails/hooks/hook-git.sh plugins/guardrails/hooks/hook-json.sh plugins/guardrails/hooks/hook-output.sh plugins/guardrails/hooks/hook-path.sh plugins/guardrails/hooks/hook-shell-words.sh plugins/guardrails/hooks/hook-stdin.sh plugins/guardrails/hooks/hook-telemetry.sh plugins/guardrails/hooks/refuse.sh
 // test-scope: plugins/guardrails/lib/powershell/ps-command.sh
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
@@ -30,7 +30,6 @@ function baseEnv(overrides = {}) {
       ([k]) =>
         !k.startsWith("CLAUDE_PLUGIN_OPTION_") &&
         !k.startsWith("CLAUDE_CODE_") &&
-        k !== "GUARDRAILS_SESSION_UNWATCHED" &&
         k !== "HOOK_TELEMETRY_SINK" &&
         k !== "CLAUDE_PROJECT_DIR",
     ),
@@ -100,34 +99,16 @@ describe("hooks/block-dangerous-git.mjs adapter and parity with block-dangerous-
     });
     assert.equal(allowed.status, 0);
 
-    const asked = runHook("node", payload, repoSha1, {
-      CLAUDE_CODE_SESSION_ATTENDED: "1",
-      CLAUDE_CODE_ENTRYPOINT: "cli",
-    });
-    assert.equal(asked.status, 0);
-    const askDoc = JSON.parse(asked.stdout);
-    assert.equal(askDoc.hookSpecificOutput.hookEventName, "PreToolUse");
-    assert.equal(askDoc.hookSpecificOutput.permissionDecision, "ask");
-    assert.match(
-      askDoc.hookSpecificOutput.permissionDecisionReason,
-      /git reset --hard discards uncommitted work/,
-    );
-
-    const headlessDeny = runHook("node", payload, repoSha1, {
-      CLAUDE_CODE_SESSION_ATTENDED: "1",
-      CLAUDE_CODE_ENTRYPOINT: "sdk-cli",
-    });
-    assert.equal(headlessDeny.status, 2);
-    assert.equal(headlessDeny.stdout, "");
-
-    const unwatched = runHook("node", payload, repoSha1, {
-      CLAUDE_CODE_SESSION_ATTENDED: "1",
-      CLAUDE_CODE_ENTRYPOINT: "cli",
-      GUARDRAILS_SESSION_UNWATCHED: "1",
-    });
-    assert.equal(unwatched.status, 2);
-    assert.match(unwatched.stderr, /Nobody is watching this session/);
-    assert.match(unwatched.stderr, /report this command:\ngit reset --hard/);
+    for (const attended of ["1", "0"]) {
+      const denied = runHook("node", payload, repoSha1, {
+        CLAUDE_CODE_SESSION_ATTENDED: attended,
+        CLAUDE_CODE_ENTRYPOINT: "cli",
+      });
+      assert.equal(denied.status, 2);
+      assert.equal(denied.stdout, "");
+      assert.match(denied.stderr, /git reset --hard discards uncommitted work/);
+      assert.match(denied.stderr, /with the ! prefix:\n! git reset --hard\n$/);
+    }
   });
 
   test("fails closed on NUL byte and unparsable JSON payloads", () => {
@@ -250,14 +231,6 @@ describe("hooks/block-dangerous-git.mjs adapter and parity with block-dangerous-
         cmd: "git reset --hard",
         env: { CLAUDE_CODE_SESSION_ATTENDED: "1", CLAUDE_CODE_ENTRYPOINT: "cli" },
       },
-      {
-        cmd: "git reset --hard",
-        env: {
-          CLAUDE_CODE_SESSION_ATTENDED: "1",
-          CLAUDE_CODE_ENTRYPOINT: "cli",
-          GUARDRAILS_SESSION_UNWATCHED: "1",
-        },
-      },
       { tool: "PowerShell", cmd: "iex 'git push --force origin main'" },
       { tool: "PowerShell", cmd: "Invoke-Expression 'git reset --hard'" },
       { tool: "PowerShell", cmd: "& 'git' push --force origin main" },
@@ -282,11 +255,7 @@ describe("hooks/block-dangerous-git.mjs adapter and parity with block-dangerous-
       {
         tool: "PowerShell",
         cmd: "iex 'git push --force'",
-        env: {
-          CLAUDE_CODE_SESSION_ATTENDED: "1",
-          CLAUDE_CODE_ENTRYPOINT: "cli",
-          GUARDRAILS_SESSION_UNWATCHED: "1",
-        },
+        env: { CLAUDE_CODE_SESSION_ATTENDED: "1", CLAUDE_CODE_ENTRYPOINT: "cli" },
       },
       { tool: "PowerShell", cmd: "git status\rgit push --force" },
     ];

@@ -64,6 +64,7 @@ test('noteFor speaks as the person for Send and as the plugin for auto-send', ()
 
 test('ledgerLine writes each kind, with the delivery for auto-sent', () => {
   expect(ledgerLine('confirmed', 'T', F)).toBe('\n- Confirmed T: Merged without the verdict.\n')
+  expect(ledgerLine('dismissed', 'T', F)).toBe('\n- Dismissed T: Merged without the verdict.\n')
   expect(ledgerLine('auto-sent', 'T', F, 'append')).toBe('\n- Auto-sent T (append): Merged without the verdict.\n')
 })
 
@@ -87,6 +88,18 @@ test('buildPrompt replaces only the instructions with an override, keeping the l
 
 test('buildPrompt asks about a held command', () => {
   expect(buildPrompt([], [], undefined, [], false, { heldCommand: 'git push' })).toContain('about to run this command')
+})
+
+test('buildPrompt quotes a carried stale finding and asks for it again only if it still holds', () => {
+  const p = buildPrompt([], [], undefined, [], false, { carried: F })
+  expect(p).toContain('"Merged without the verdict." (rule: R6; evidence: gh pr merge ran first)')
+  expect(p).toContain('If it still holds, report it as your finding')
+  expect(buildPrompt([], [])).not.toContain('An earlier check found')
+})
+
+test('a gate prompt lets the evidence quote the held command, which the transcript does not show', () => {
+  expect(buildPrompt([], [], undefined, [], false, { heldCommand: 'git push' })).toContain('breaks a rule or decision; your evidence may quote this command:\n<pending_command>\ngit push\n</pending_command>\n')
+  expect(buildPrompt([], [])).not.toContain('may quote this command')
 })
 
 test('summarize counts auto-sends and observer turns', () => {
@@ -258,6 +271,7 @@ test('every answer row about a finding names its category and key', () => {
   const s = { ...initial(), on: true, card }
   const rows = (r: ReturnType<typeof step>) => r.effects.flatMap(fx => (fx.kind === 'record' ? [fx.row] : []))
   expect(rows(step(s, { kind: 'dismiss' }, o))).toEqual([{ answer: 'dismissed', ...about }])
+  expect(rows(step(s, { kind: 'why' }, o))).toEqual([{ answer: 'why_opened', ...about }])
   expect(rows(step(s, { kind: 'noted', ok: true }, o))).toEqual([{ answer: 'noted', ...about }])
   expect(rows(step(s, { kind: 'send' }, o))).toEqual([{ answer: 'sent', ...about }])
   expect(rows(step(s, { kind: 'dispute', disputed: [] }, o))).toEqual([{ answer: 'disputed', ...about }])

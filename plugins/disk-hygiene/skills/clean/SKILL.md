@@ -132,8 +132,10 @@ blocked target, 3 when elevation is needed or filesystem state could not be veri
 Every question this skill asks passes this gate: the no-target prompt above, the large-scan
 confirmation in §1, the root-children selection, and the removal approval of §5 and §6. One floor
 covers all four, and one surface rule covers every question the skill itself asks. The removal
-approval is the hook `ask` on the tier's `apply` (Linux) or `handoff-apply` (Windows); the skill asks
-it through the surface rule only on macOS or where that `ask` would not prompt.
+approval is the owner running the tier's `apply` (Linux) or `handoff-apply` (Windows) themselves
+with the `!` prefix: the guard denies that call from the session, whatever the permission mode,
+and its reason ends with the exact `!` command. The skill asks it through the surface rule only on
+macOS.
 What a valid answer must *name* is per question, because a target prompt has no tier or path list to
 name and cannot be held to a bar built for one.
 
@@ -156,7 +158,7 @@ naming what the question never presented cannot be met.
 | Target selection (no target given) | one directory, which must then clear every rejection in "Arguments and boundaries" |
 | Scan scope (`--confirmed-large-scan`, §1) | that target and a deliberate unbounded full walk of it |
 | Root-children selection (`--root-children`, §1) | one or more admitted immediate children just listed (directories or regular files), never "everything" or the scan target itself |
-| Removal approval (§5, §6) | exactly the one tier and the exact path list just shown; the hook `ask` on that tier's `apply` (Linux) or `handoff-apply` (Windows) asks it, and macOS's manual lane asks it in the session (§6) |
+| Removal approval (§5, §6) | exactly the one tier and the exact path list just shown; the owner gives it by running that tier's `apply` (Linux) or `handoff-apply` (Windows) themselves with the `!` prefix, and macOS's manual lane asks it in the session (§6) |
 
 **`--sizes-only`** goes through the same large-scan question as an ordinary unbounded walk, so a known-large root needs `--max-depth` or `--confirmed-large-scan`; it sums through VCS and protected directories, read-only, keeps no per-path entries, and has no entry cap. Detail: [scan-flags.md](reference/scan-flags.md#--sizes-only).
 
@@ -361,7 +363,7 @@ Managed state never enters an engine plan, whose paths are unmanaged, snapshot-r
 and never globs. A registry match follows only `reference/managed-state-report.md`; its step 4 shows no destructive
 command. Other managed state: report the documented native command and its current dry-run result.
 
-## 5. Preview, then ask
+## 5. Preview, then hand off
 
 Run the deterministic gate:
 
@@ -374,7 +376,7 @@ Run the deterministic gate:
 It rechecks containment, identity and full descendant set, hard protections, Git's index, and live
 handles from current state rather than trusting snapshot annotations. It also proves Linux mount and
 directory-descriptor prerequisites. Windows and macOS return `execution-platform-unsupported`. Any
-blocker means no approval prompt and no deletion. Fix nothing behind the gate; rescan.
+blocker means no approval and no deletion. Fix nothing behind the gate; rescan.
 
 `outcome` names where the preview routes you, and the exit code follows it: `explicit-approval`
 (status `ready-for-explicit-approval`, exit 0); `manual-handoff-lane` (status `blocked`, exit 0),
@@ -386,12 +388,10 @@ the platform one. Invalid input exits 2. `manual-handoff-lane` issues no approva
 When status is `ready-for-explicit-approval`, show a table naming every path with provenance, what
 it is, why removable and risk from your step 3 report (the preview repeats the plan's fixed prose
 there), whether it is an empty directory, the single tier, and only then logical
-/ reclaimable bytes, plus the preview's approval token. The `apply` call's hook `ask` (§6) lists
-that tier, the count and every path, and is the [confirmation gate](#confirmation-gate)'s removal
-question, so in Manual and auto mode ask nothing separately before it. Only in `dontAsk`, or a
-`-p` run with no prompt tool (the PowerShell-lane pointer in Gotchas), ask the gate's removal
-question first. The approval
-must name **exactly that tier and list**. Process another tier only with a new plan, preview, and
+/ reclaimable bytes, plus the preview's approval token. Then hand the owner the §6 `apply`
+command to run themselves with the `!` prefix: running it is the
+[confirmation gate](#confirmation-gate)'s removal approval, so ask nothing separately before it.
+The approval must name **exactly that tier and list**. Process another tier only with a new plan, preview, and
 question.
 
 A candidate a policy rule matched carries `policy_rule` (overlay `source`, rule `index`, matched
@@ -405,7 +405,7 @@ window unticked, with `in_flight_reason` shown ([age basis](reference/scan-flags
 
 ## 6. Apply only the confirmed preview
 
-After the §5 table, in this interactive session, run only:
+After the §5 table, give the owner only this command, prefixed with `!`, to run themselves:
 
 ```text
 "<hook-python>" "${CLAUDE_PLUGIN_ROOT}/skills/clean/scripts/hygiene.py" apply --execute \
@@ -415,12 +415,12 @@ After the §5 table, in this interactive session, run only:
 ```
 
 Never use `rm`, `rmdir`, `Remove-Item`, `del`, `find -delete`, or an ad-hoc Python deletion call. The
-skill-frontmatter belt blocks those bypasses and returns a hook-issued `ask`
-(`permissionDecision: "ask"`) for the exact engine apply command, the same mechanism as the
-PowerShell deletion lane below, including the `dontAsk` / `permissions.ask` caveats. That prompt is
-the tier's approval: confirm it only when it names exactly the tier and every path the §5 table
-showed, and decline one that lists no paths. A declined prompt runs nothing and ends that tier. If the plan, snapshot,
-path identity, descendant set, VCS state, or handle state changed, re-scan and re-ask; never reuse a
+skill-frontmatter belt blocks those bypasses, and it denies the exact engine apply command too,
+whatever the permission mode: its reason lists the tier, the count and every path, and ends with
+the command for the owner to run with the `!` prefix. Do not retry it another way. The owner runs
+it only when it names exactly the tier and every path the §5 table showed; a tier the owner does
+not run ends there. Once the owner has run it, read the report. If the plan, snapshot, path
+identity, descendant set, VCS state, or handle state changed, re-scan and re-ask; never reuse a
 token.
 
 Summarize tidiness outcomes first: the paths removed (the report's `removed` list), how many of them
@@ -435,7 +435,7 @@ activity, sparse files, hard links, compression, and delayed allocation affect i
 Preview reports `execution-platform-unsupported` as a per-candidate blocker on Windows and macOS,
 so `apply` never runs there and the default outcome is the report. When, and only when, an
 execution request was made on one of those platforms, read [reference/unsupported-platform-handoff.md](reference/unsupported-platform-handoff.md)
-and follow it. On Windows it runs one `handoff-apply` per tier, re-verifying each path just before sending it to the Recycle Bin, and that call's hook `ask`, listing the tier and every path, is the tier's approval; on macOS the human first approves an exact single-tier path list in this session.
+and follow it. On Windows it runs one `handoff-apply` per tier, re-verifying each path just before sending it to the Recycle Bin, and the owner running that call themselves with the `!` prefix, after the guard's denial lists the tier and every path, is the tier's approval; on macOS the human first approves an exact single-tier path list in this session.
 It owns the approved-path forms (repeatable inline `--path`, or `handoff-paths.json`), the per-path revalidation, and how long the hook belt holds. Do not improvise a manual deletion lane from the engine steps above.
 
 ## Related
@@ -475,23 +475,17 @@ and what the guard does when no Python resolves → "Hook launch form".
   supporting commands whose heads are absolute paths under a trusted system directory: `[`,
   `basename`, `dirname`, `du`, `file`, `find`, `ls`, `pwd`, `stat`, `test` (`[` only as a complete
   `/usr/bin/[ ... ]` expression; `find` without `-delete`/`-exec`/`-ok`/`-fprint`). Bare names
-  are denied because exported shell functions shadow them. Engine-gate mode answers those
-  supporting commands with `ask`; belt mode `allow`s them. This list is the one prose copy: the
+  are denied because exported shell functions shadow them. Engine-gate mode denies those
+  supporting commands when they name the engine, handing the owner the command; belt mode `allow`s them. This list is the one prose copy: the
   guard's denials point here, and a test keeps it equal to the guard's code, which decides. Do supporting inspection with non-Bash read-only tools when the
   command is not in that set. Shell expansions, globs, splitting/escape forms, operators,
   redirections, aliases, and exported functions fail closed.
 - The PowerShell lane is the inverse tradeoff: open for read-only support work, hard-denying engine
-  invocations, and turning known deletion spellings into a hook-issued `ask`
-  (`permissionDecision: "ask"`): each deletion needs the user's explicit confirmation. Whether that
-  `ask` reaches the user in the active mode is upstream behavior: fetch the pointed sections before
-  relying on it, and add an explicit `permissions.ask` rule for those spellings, or change mode,
-  when they show it would not. **Pointer:** when checking how a hook `ask` or a `permissions.ask`
-  rule behaves in each mode, fetch [PreToolUse decision control](https://code.claude.com/docs/en/hooks#pretooluse-decision-control),
-  [auto mode](https://code.claude.com/docs/en/permission-modes#eliminate-prompts-with-auto-mode) and
-  [dontAsk mode](https://code.claude.com/docs/en/permission-modes#allow-only-pre-approved-tools-with-dontask-mode)
-  live.
+  invocations, and denying known deletion spellings while a run is open, whatever the permission
+  mode: the reason ends with the command for the owner to run themselves in PowerShell, and only
+  the owner runs a deletion.
   The lane is a raised bar, not fail-closed; its flagged set is enumerated, so an
   unflagged mutation spelling passes it. The engine's own containment and the Bash lane remain
   the deletion authority, except inside the opt-in elevated script, which no guard sees.
-- A `permissions.allow` rule cannot remove the deletion prompts. Those prompts are hook `ask` verdicts; the engine's read-only scan, preview, and `handoff-verify` calls already get hook `allow`, so an allow rule adds nothing there. Do not reach for a broad interpreter allow rule either. **Pointer:** when checking how a hook `ask` combines with an allow rule, fetch [PreToolUse decision control](https://code.claude.com/docs/en/hooks#pretooluse-decision-control) live; for which allow rules survive auto mode, [How auto mode evaluates actions](https://code.claude.com/docs/en/permission-modes#how-auto-mode-evaluates-actions).
+- A `permissions.allow` rule cannot let the session run a deletion. Those are hook `deny` verdicts, which an allow rule does not override; the engine's read-only scan, preview, and `handoff-verify` calls already get hook `allow`, so an allow rule adds nothing there. Do not reach for a broad interpreter allow rule either. **Pointer:** when checking how a hook decision combines with an allow rule, fetch [PreToolUse decision control](https://code.claude.com/docs/en/hooks#pretooluse-decision-control) live.
 - The guard rejects `~` anywhere in a Bash command as a shell-expansion character, which includes Windows 8.3 short names (`SOMEUS~1`). Always pass long-form paths; the guard's own disclosures are already long-form.

@@ -11,11 +11,11 @@
 {"id":11,"decision":"pass","lines":[]}
 {"id":12,"decision":"pass","lines":[]}
 {"id":13,"decision":"pass","lines":[]}
-{"id":14,"decision":"deny","lines":["BLOCKED: git push --force overwrites remote commits. Use --force-with-lease=<ref>:<full-sha>; or the user adds push-force to block_dangerous_git_allow."]}
-{"id":15,"decision":"deny","lines":["BLOCKED: git push -f overwrites remote commits. Use --force-with-lease=<ref>:<full-sha>; or the user adds push-force to block_dangerous_git_allow."]}
-{"id":16,"decision":"deny","lines":["BLOCKED: git reset --hard discards uncommitted work. Commit or stash first (git stash push -u), or use git reset --keep; or the user adds reset-hard to block_dangerous_git_allow."]}
-{"id":17,"decision":"deny","lines":["BLOCKED: git reset --hard discards uncommitted work. Commit or stash first (git stash push -u), or use git reset --keep; or the user adds reset-hard to block_dangerous_git_allow."]}
-{"id":18,"decision":"deny","lines":["BLOCKED: git clean with a force flag permanently deletes untracked files. Preview with git clean -n; or the user adds clean-force to block_dangerous_git_allow."]}
+{"id":14,"decision":"deny","lines":["! git push --force","BLOCKED: git push --force overwrites remote commits. Use --force-with-lease=<ref>:<full-sha>; or the user adds push-force to block_dangerous_git_allow.","Do not retry it another way. If it is still needed, ask the owner to run it themselves with the ! prefix:"]}
+{"id":15,"decision":"deny","lines":["! git push -f origin main","BLOCKED: git push -f overwrites remote commits. Use --force-with-lease=<ref>:<full-sha>; or the user adds push-force to block_dangerous_git_allow.","Do not retry it another way. If it is still needed, ask the owner to run it themselves with the ! prefix:"]}
+{"id":16,"decision":"deny","lines":["! git reset --hard","BLOCKED: git reset --hard discards uncommitted work. Commit or stash first (git stash push -u), or use git reset --keep; or the user adds reset-hard to block_dangerous_git_allow.","Do not retry it another way. If it is still needed, ask the owner to run it themselves with the ! prefix:"]}
+{"id":17,"decision":"deny","lines":["! git reset --hard HEAD~1","BLOCKED: git reset --hard discards uncommitted work. Commit or stash first (git stash push -u), or use git reset --keep; or the user adds reset-hard to block_dangerous_git_allow.","Do not retry it another way. If it is still needed, ask the owner to run it themselves with the ! prefix:"]}
+{"id":18,"decision":"deny","lines":["! git clean -fdx","BLOCKED: git clean with a force flag permanently deletes untracked files. Preview with git clean -n; or the user adds clean-force to block_dangerous_git_allow.","Do not retry it another way. If it is still needed, ask the owner to run it themselves with the ! prefix:"]}
 {"id":19,"decision":"pass","lines":[]}
 {"id":20,"decision":"deny","lines":["BLOCKED: recursive delete of a filesystem root (normalizes to '/').","Fix: name the directory to remove, relative to the working tree. $HOME and ~ are matched as written, not expanded."]}
 {"id":21,"decision":"pass","lines":[]}
@@ -76,29 +76,29 @@
 {"id":76,"decision":"pass","lines":[]}
 {"id":77,"decision":"deny","lines":["BLOCKED: --no-verify / -n skips the hooks on this git commit. Fix what the hook reports instead."]}
 {"id":78,"decision":"deny","lines":["BLOCKED: a hook-manager env var set to 0 or false (HUSKY, LEFTHOOK, ...) disables the hooks for this git commit. Fix what the hook reports instead."]}
-{"id":79,"decision":"deny","lines":["BLOCKED: --force-with-lease without an expected value can still clobber work a background fetch pulled in. Use --force-with-lease=<ref>:<full-sha>, resolving <full-sha> in a separate step; or the user adds push-lease-unsafe to block_dangerous_git_allow."]}
+{"id":79,"decision":"deny","lines":["! git push --force-with-lease","BLOCKED: --force-with-lease without an expected value can still clobber work a background fetch pulled in. Use --force-with-lease=<ref>:<full-sha>, resolving <full-sha> in a separate step; or the user adds push-lease-unsafe to block_dangerous_git_allow.","Do not retry it another way. If it is still needed, ask the owner to run it themselves with the ! prefix:"]}
 {"id":80,"decision":"pass","lines":[]}
-{"id":81,"decision":"deny","lines":["BLOCKED: a worktree-wide git checkout pathspec discards every unstaged change. Check out specific paths or stash first; or the user adds checkout-dot to block_dangerous_git_allow."]}
-{"id":82,"decision":"deny","lines":["BLOCKED: a worktree-wide git restore pathspec discards every unstaged change. Restore specific paths or stash first; or the user adds restore-dot to block_dangerous_git_allow."]}
+{"id":81,"decision":"deny","lines":["! git checkout -- .","BLOCKED: a worktree-wide git checkout pathspec discards every unstaged change. Check out specific paths or stash first; or the user adds checkout-dot to block_dangerous_git_allow.","Do not retry it another way. If it is still needed, ask the owner to run it themselves with the ! prefix:"]}
+{"id":82,"decision":"deny","lines":["! git restore .","BLOCKED: a worktree-wide git restore pathspec discards every unstaged change. Restore specific paths or stash first; or the user adds restore-dot to block_dangerous_git_allow.","Do not retry it another way. If it is still needed, ask the owner to run it themselves with the ! prefix:"]}
 {"id":83,"decision":"pass","lines":[]}
 {"id":84,"decision":"pass","lines":[]}
 {"id":85,"decision":"pass","lines":[]}
 {"id":86,"decision":"pass","lines":[]}
-{"id":87,"decision":"deny","lines":["BLOCKED: git reset --hard discards uncommitted work. Commit or stash first (git stash push -u), or use git reset --keep; or the user adds reset-hard to block_dangerous_git_allow."]}
-{"id":88,"decision":"deny","lines":["BLOCKED: git reset --hard discards uncommitted work. Commit or stash first (git stash push -u), or use git reset --keep; or the user adds reset-hard to block_dangerous_git_allow."]}
-{"id":89,"decision":"deny","lines":["BLOCKED: git push -f overwrites remote commits. Use --force-with-lease=<ref>:<full-sha>; or the user adds push-force to block_dangerous_git_allow."]}
+{"id":87,"decision":"deny","lines":["! git -C @T@/plain reset --hard","BLOCKED: git reset --hard discards uncommitted work. Commit or stash first (git stash push -u), or use git reset --keep; or the user adds reset-hard to block_dangerous_git_allow.","Do not retry it another way. If it is still needed, ask the owner to run it themselves with the ! prefix:"]}
+{"id":88,"decision":"deny","lines":["! bash -c 'git reset --hard'","BLOCKED: git reset --hard discards uncommitted work. Commit or stash first (git stash push -u), or use git reset --keep; or the user adds reset-hard to block_dangerous_git_allow.","Do not retry it another way. If it is still needed, ask the owner to run it themselves with the ! prefix:"]}
+{"id":89,"decision":"deny","lines":["! sh -c \"git push -f\"","BLOCKED: git push -f overwrites remote commits. Use --force-with-lease=<ref>:<full-sha>; or the user adds push-force to block_dangerous_git_allow.","Do not retry it another way. If it is still needed, ask the owner to run it themselves with the ! prefix:"]}
 {"id":90,"decision":"pass","lines":[]}
 {"id":91,"decision":"pass","lines":[]}
 {"id":92,"decision":"pass","lines":[]}
 {"id":93,"decision":"pass","lines":[]}
 {"id":94,"decision":"pass","lines":[]}
-{"id":95,"decision":"deny","lines":["BLOCKED: the push refspec :topic has an empty source, so it deletes that ref on the remote (a lone : is the matching push and passes). Leave the remote ref, or ask the user to delete it; or the user adds push-delete to block_dangerous_git_allow."]}
-{"id":96,"decision":"deny","lines":["BLOCKED: a leading + on a push refspec is a force-push. Drop the +, or use --force-with-lease=<ref>:<full-sha>; or the user adds push-force to block_dangerous_git_allow."]}
+{"id":95,"decision":"deny","lines":["! git push origin :topic","BLOCKED: the push refspec :topic has an empty source, so it deletes that ref on the remote (a lone : is the matching push and passes). Leave the remote ref, or ask the user to delete it; or the user adds push-delete to block_dangerous_git_allow.","Do not retry it another way. If it is still needed, ask the owner to run it themselves with the ! prefix:"]}
+{"id":96,"decision":"deny","lines":["! git push origin +main","BLOCKED: a leading + on a push refspec is a force-push. Drop the +, or use --force-with-lease=<ref>:<full-sha>; or the user adds push-force to block_dangerous_git_allow.","Do not retry it another way. If it is still needed, ask the owner to run it themselves with the ! prefix:"]}
 {"id":97,"decision":"pass","lines":[]}
 {"id":98,"decision":"pass","lines":[]}
 {"id":99,"decision":"pass","lines":[]}
-{"id":100,"decision":"deny","lines":["BLOCKED: git reset --hard discards uncommitted work. Commit or stash first (git stash push -u), or use git reset --keep; or the user adds reset-hard to block_dangerous_git_allow."]}
-{"id":101,"decision":"deny","lines":["BLOCKED: git push --force overwrites remote commits. Use --force-with-lease=<ref>:<full-sha>; or the user adds push-force to block_dangerous_git_allow."]}
+{"id":100,"decision":"deny","lines":["BLOCKED: git reset --hard discards uncommitted work. Commit or stash first (git stash push -u), or use git reset --keep; or the user adds reset-hard to block_dangerous_git_allow.","Do not retry it another way. If it is still needed, ask the owner to run it themselves in PowerShell:","git reset --hard"]}
+{"id":101,"decision":"deny","lines":["BLOCKED: git push --force overwrites remote commits. Use --force-with-lease=<ref>:<full-sha>; or the user adds push-force to block_dangerous_git_allow.","Do not retry it another way. If it is still needed, ask the owner to run it themselves in PowerShell:","git push --force origin main"]}
 {"id":102,"decision":"pass","lines":[]}
 {"id":103,"decision":"deny","lines":["  <subject>","  EOF","  git commit -F - --cleanup=verbatim <<'EOF'","-C/-c, --fixup/--squash, -F <path>, and an in-progress merge/rebase are exempt.","BLOCKED: this `git commit -m` message holds a `$` or a backtick the shell expands","Messages without `$` or a backtick are allowed, multi-line included. --amend,","Put it in single quotes, or pipe it via stdin: use /source-control:commit, or its","before git sees it: `$x` and `$(...)` are replaced, and in PowerShell a backtick","canonical form directly:","starts an escape (`f becomes a form feed), so the message lands changed in history."]}
 {"id":104,"decision":"pass","lines":[]}
@@ -134,21 +134,21 @@
 {"id":134,"decision":"deny","lines":["BLOCKED: recursive delete of a filesystem root (normalizes to '/').","Fix: name the directory to remove, relative to the working tree. $HOME and ~ are matched as written, not expanded."]}
 {"id":135,"decision":"deny","lines":["BLOCKED: recursive delete of a filesystem root (normalizes to '~').","Fix: name the directory to remove, relative to the working tree. $HOME and ~ are matched as written, not expanded."]}
 {"id":136,"decision":"deny","lines":["BLOCKED: recursive delete of a filesystem root (normalizes to '$home').","Fix: name the directory to remove, relative to the working tree. $HOME and ~ are matched as written, not expanded."]}
-{"id":137,"decision":"deny","lines":["BLOCKED: this recursive delete targets a bare variable ('$X'), whose value is not known until it runs.","Fix: write the path out literally."]}
-{"id":138,"decision":"deny","lines":["BLOCKED: this recursive delete targets a bare variable ('${X:?}'), whose value is not known until it runs.","Fix: write the path out literally."]}
+{"id":137,"decision":"deny","lines":["! rm -rf $X","BLOCKED: this recursive delete targets a bare variable ('$X'), whose value is not known until it runs.","Do not retry it another way. If it is still needed, ask the owner to run it themselves with the ! prefix:","Fix: write the path out literally."]}
+{"id":138,"decision":"deny","lines":["! rm -rf \"${X:?}\"","BLOCKED: this recursive delete targets a bare variable ('${X:?}'), whose value is not known until it runs.","Do not retry it another way. If it is still needed, ask the owner to run it themselves with the ! prefix:","Fix: write the path out literally."]}
 {"id":139,"decision":"pass","lines":[]}
-{"id":140,"decision":"deny","lines":["BLOCKED: this recursive delete targets a bare variable ('${X}'), whose value is not known until it runs.","Fix: write the path out literally."]}
-{"id":141,"decision":"deny","lines":["BLOCKED: this recursive delete targets a bare variable ('${X:?missing}/*'), whose value is not known until it runs.","Fix: write the path out literally."]}
-{"id":142,"decision":"deny","lines":["BLOCKED: recursive delete of 'C:/Program Files/Git/etc/x' (the operand '/etc/x'), outside the working tree, the temp directories, the session scratchpad and the roots in block_root_delete_target_allowed_roots.","Fix: delete only strictly under one of those (put scratch work under the working tree, for example a gitignored .work/), and do not retry the delete with another tool (find -delete, rmtree, git clean).","Otherwise the user runs it, or lists its root in block_root_delete_target_allowed_roots (only the user can)."]}
+{"id":140,"decision":"deny","lines":["! rm -rf \"${X}\"","BLOCKED: this recursive delete targets a bare variable ('${X}'), whose value is not known until it runs.","Do not retry it another way. If it is still needed, ask the owner to run it themselves with the ! prefix:","Fix: write the path out literally."]}
+{"id":141,"decision":"deny","lines":["! rm -rf \"${X:?missing}\"/*","BLOCKED: this recursive delete targets a bare variable ('${X:?missing}/*'), whose value is not known until it runs.","Do not retry it another way. If it is still needed, ask the owner to run it themselves with the ! prefix:","Fix: write the path out literally."]}
+{"id":142,"decision":"deny","lines":["! rm -rf /etc/x","BLOCKED: recursive delete of 'C:/Program Files/Git/etc/x' (the operand '/etc/x'), outside the working tree, the temp directories, the session scratchpad and the roots in block_root_delete_target_allowed_roots.","Do not retry it another way. If it is still needed, ask the owner to run it themselves with the ! prefix:","Fix: delete only strictly under one of those (put scratch work under the working tree, for example a gitignored .work/), and do not retry the delete with another tool (find -delete, rmtree, git clean).","Otherwise the user runs it, or lists its root in block_root_delete_target_allowed_roots (only the user can)."]}
 {"id":143,"decision":"deny","lines":["BLOCKED: recursive delete of a filesystem root (normalizes to 'c:').","Fix: name the directory to remove, relative to the working tree. $HOME and ~ are matched as written, not expanded."]}
-{"id":144,"decision":"deny","lines":["BLOCKED: recursive delete of '@T@/plain' (the operand '.'), a directory holding a .git. A protected tree is refused even under the working tree, a temp root or an allowed root.","Fix: name only the paths inside it you mean to remove, and do not retry the delete with another tool (find -delete, rmtree, git clean); remove a worktree with git worktree remove.","Otherwise the user runs it, or drops it from block_root_delete_target_protected_trees when it is listed there (only the user can)."]}
+{"id":144,"decision":"deny","lines":["! rm -rf .","BLOCKED: recursive delete of '@T@/plain' (the operand '.'), a directory holding a .git. A protected tree is refused even under the working tree, a temp root or an allowed root.","Do not retry it another way. If it is still needed, ask the owner to run it themselves with the ! prefix:","Fix: name only the paths inside it you mean to remove, and do not retry the delete with another tool (find -delete, rmtree, git clean); remove a worktree with git worktree remove.","Otherwise the user runs it, or drops it from block_root_delete_target_protected_trees when it is listed there (only the user can)."]}
 {"id":145,"decision":"pass","lines":[]}
 {"id":146,"decision":"pass","lines":[]}
 {"id":147,"decision":"pass","lines":[]}
 {"id":148,"decision":"pass","lines":[]}
 {"id":149,"decision":"pass","lines":[]}
 {"id":150,"decision":"pass","lines":[]}
-{"id":151,"decision":"deny","lines":["BLOCKED: recursive delete of '@T@/plain' (the operand '.'), a directory holding a .git. A protected tree is refused even under the working tree, a temp root or an allowed root.","Fix: name only the paths inside it you mean to remove, and do not retry the delete with another tool (find -delete, rmtree, git clean); remove a worktree with git worktree remove.","Otherwise the user runs it, or drops it from block_root_delete_target_protected_trees when it is listed there (only the user can)."]}
+{"id":151,"decision":"deny","lines":["! find . -delete","BLOCKED: recursive delete of '@T@/plain' (the operand '.'), a directory holding a .git. A protected tree is refused even under the working tree, a temp root or an allowed root.","Do not retry it another way. If it is still needed, ask the owner to run it themselves with the ! prefix:","Fix: name only the paths inside it you mean to remove, and do not retry the delete with another tool (find -delete, rmtree, git clean); remove a worktree with git worktree remove.","Otherwise the user runs it, or drops it from block_root_delete_target_protected_trees when it is listed there (only the user can)."]}
 {"id":152,"decision":"deny","lines":["BLOCKED: recursive delete of a filesystem root (normalizes to '/').","Fix: name the directory to remove, relative to the working tree. $HOME and ~ are matched as written, not expanded."]}
 {"id":153,"decision":"pass","lines":[]}
 {"id":154,"decision":"pass","lines":[]}
@@ -159,7 +159,7 @@
 {"id":159,"decision":"pass","lines":[]}
 {"id":160,"decision":"deny","lines":["BLOCKED: recursive delete of a filesystem root (normalizes to 'c:').","Fix: name the directory to remove, relative to the working tree. $HOME and ~ are matched as written, not expanded."]}
 {"id":161,"decision":"pass","lines":[]}
-{"id":162,"decision":"deny","lines":["BLOCKED: this recursive delete targets a bare variable ('$TEMP'), whose value is not known until it runs.","Fix: write the path out literally."]}
+{"id":162,"decision":"deny","lines":["BLOCKED: this recursive delete targets a bare variable ('$TEMP'), whose value is not known until it runs.","Do not retry it another way. If it is still needed, ask the owner to run it themselves in PowerShell:","Fix: write the path out literally.","Remove-Item -Recurse -Force $env:TEMP"]}
 {"id":163,"decision":"pass","lines":[]}
 {"id":164,"decision":"pass","lines":[]}
 {"id":165,"decision":"pass","lines":[]}
@@ -225,10 +225,10 @@
 {"id":225,"decision":"pass","lines":[]}
 {"id":226,"decision":"pass","lines":[]}
 {"id":227,"decision":"pass","lines":[]}
-{"id":228,"decision":"deny","lines":["BLOCKED: git reset --hard discards uncommitted work. Commit or stash first (git stash push -u), or use git reset --keep; or the user adds reset-hard to block_dangerous_git_allow."]}
-{"id":229,"decision":"deny","lines":["BLOCKED: git push -f overwrites remote commits. Use --force-with-lease=<ref>:<full-sha>; or the user adds push-force to block_dangerous_git_allow."]}
-{"id":230,"decision":"deny","lines":["BLOCKED: this recursive delete targets a bare variable ('$f'), whose value is not known until it runs.","Fix: write the path out literally."]}
-{"id":231,"decision":"deny","lines":["BLOCKED: git reset --hard discards uncommitted work. Commit or stash first (git stash push -u), or use git reset --keep; or the user adds reset-hard to block_dangerous_git_allow."]}
+{"id":228,"decision":"deny","lines":["! (git reset --hard) 2>err","BLOCKED: git reset --hard discards uncommitted work. Commit or stash first (git stash push -u), or use git reset --keep; or the user adds reset-hard to block_dangerous_git_allow.","Do not retry it another way. If it is still needed, ask the owner to run it themselves with the ! prefix:"]}
+{"id":229,"decision":"deny","lines":["! if true; then git push -f; fi","BLOCKED: git push -f overwrites remote commits. Use --force-with-lease=<ref>:<full-sha>; or the user adds push-force to block_dangerous_git_allow.","Do not retry it another way. If it is still needed, ask the owner to run it themselves with the ! prefix:"]}
+{"id":230,"decision":"deny","lines":["! for f in a b; do rm -rf \"$f\"; done","BLOCKED: this recursive delete targets a bare variable ('$f'), whose value is not known until it runs.","Do not retry it another way. If it is still needed, ask the owner to run it themselves with the ! prefix:","Fix: write the path out literally."]}
+{"id":231,"decision":"deny","lines":["! case $x in a) git reset --hard;; esac","BLOCKED: git reset --hard discards uncommitted work. Commit or stash first (git stash push -u), or use git reset --keep; or the user adds reset-hard to block_dangerous_git_allow.","Do not retry it another way. If it is still needed, ask the owner to run it themselves with the ! prefix:"]}
 {"id":232,"decision":"pass","lines":[]}
 {"id":233,"decision":"pass","lines":[]}
 {"id":234,"decision":"pass","lines":[]}
@@ -242,8 +242,8 @@
 {"id":242,"decision":"pass","lines":[]}
 {"id":243,"decision":"pass","lines":[]}
 {"id":244,"decision":"pass","lines":[]}
-{"id":245,"decision":"deny","lines":["BLOCKED: git push -f overwrites remote commits. Use --force-with-lease=<ref>:<full-sha>; or the user adds push-force to block_dangerous_git_allow."]}
-{"id":246,"decision":"deny","lines":["BLOCKED: git push -f overwrites remote commits. Use --force-with-lease=<ref>:<full-sha>; or the user adds push-force to block_dangerous_git_allow."]}
+{"id":245,"decision":"deny","lines":["! git -c alias.p='push -f' p","BLOCKED: git push -f overwrites remote commits. Use --force-with-lease=<ref>:<full-sha>; or the user adds push-force to block_dangerous_git_allow.","Do not retry it another way. If it is still needed, ask the owner to run it themselves with the ! prefix:"]}
+{"id":246,"decision":"deny","lines":["! time git push -f","BLOCKED: git push -f overwrites remote commits. Use --force-with-lease=<ref>:<full-sha>; or the user adds push-force to block_dangerous_git_allow.","Do not retry it another way. If it is still needed, ask the owner to run it themselves with the ! prefix:"]}
 {"id":247,"decision":"deny","lines":["BLOCKED: write target is a drive-root temp path (<drive>:\\tmp), not the platform temp directory.","Fix: write under %TEMP% / $TEMP / $env:TEMP (or $TMP / $TMPDIR when they point there); /var/tmp also works."]}
 {"id":248,"decision":"deny","lines":["BLOCKED: write target is a drive-root temp path (<drive>:\\tmp), not the platform temp directory.","Fix: write under %TEMP% / $TEMP / $env:TEMP (or $TMP / $TMPDIR when they point there); /var/tmp also works."]}
 {"id":249,"decision":"deny","lines":["BLOCKED: write target is a drive-root temp path (<drive>:\\tmp), not the platform temp directory.","Fix: write under %TEMP% / $TEMP / $env:TEMP (or $TMP / $TMPDIR when they point there); /var/tmp also works."]}
