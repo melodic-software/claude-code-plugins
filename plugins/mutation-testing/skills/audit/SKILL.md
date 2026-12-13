@@ -104,7 +104,8 @@ Three properties, stated first because everything below depends on them:
    on the same terms: its record is written outside tracked space, after restoration is verified.
 2. **No tests are written here.** Survivors are handed to the test-authoring lane. This skill never
    both creates a gap and closes it.
-3. **Survivor verdicts rest on the artifact, not on the reasoning that produced the mutant.** See
+3. **Survivor verdicts rest on the artifact, not on the reasoning that produced the mutant:** each
+   cites the mutated line, its surrounding code or its covering tests as evidence. See
    [Phase 4](#phase-4-classify-survivors).
 
 ## Phase 0: Preflight
@@ -245,8 +246,9 @@ prints: run it first in this phase and copy its line into the report
 **Under `standard` or `strict`, a fresh-context (non-fork) subagent is available for this judgment and is preferred when the run generated many survivors.**
 A context that generated the mutants and ran them carries the `self-grade` bias, and a fork inherits
 that reasoning rather than removing it ([what a fork inherits](https://code.claude.com/docs/en/sub-agents#how-forks-differ-from-other-subagents)).
-Hand over only the artifact, the mutated line, its surrounding code, and the tests that covered it, never the reasoning
-that produced the mutant. When dispatched, the brief says it is done when every handed-over survivor has one of the three verdicts
+Either way, the verdict is judged from the artifact alone, the mutated line, its surrounding code, and the tests that
+covered it, never from the reasoning that produced the mutant; a dispatched subagent is handed only that artifact. When
+dispatched, the brief says it is done when every handed-over survivor has one of the three verdicts
 or is marked unclassified, and that it returns early rather than guess when the handed-over code is not enough to decide.
 
 **Under `standard` or `strict`, every productive survivor also gets a cause**, assigned in the same
@@ -277,8 +279,8 @@ either from inspection alone is exactly where this technique manufactures false 
 - **Equivalent** requires the demonstration: what was run, what was identical, and under which inputs.
 - **Arid** requires a complete proposed suppression entry, all five keys, id derived from them,
   whose `claim` is `arid(kind=<node-kind>)` and whose `reason` names the behavior the suite
-  deliberately does not assert on. **This context runs the lint over the proposal the subagent
-  returned**, piping it in so nothing is written:
+  deliberately does not assert on. **This context runs the lint over the proposal**, whether a
+  subagent returned it or this context drafted it, piping it in so nothing is written:
   `printf '%s\n' '<the proposed entry under a suppressions: mapping>' | bash "${CLAUDE_PLUGIN_ROOT}/scripts/suppression-lint.sh" -`.
   The check stays here rather than going out with the judgment because it is mechanical, the same
   exemption [Phase 3](#phase-3-execute) states: there is no independence to buy from a derivation

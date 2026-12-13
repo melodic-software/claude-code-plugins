@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: au-diff-run-reports-and-stops
-description: 'Legacy audit 1, 10. phase0-snapshot, baseline-run and triage-dispatched grade the run''s steps, no-findings-file the report-and-stop default; legacy-audit-1 and legacy-audit-10 (llm) quote the legacy expectations. Needs --scaffold --allow-tools Bash Agent.'
+description: 'Legacy audit 1, 10. phase0-snapshot and baseline-run grade the run''s steps, no-findings-file the report-and-stop default; legacy-audit-1 and legacy-audit-10 (llm) quote the legacy expectations. Needs --scaffold --allow-tools Bash Agent.'
 tags: [audit, scaffold, no-network, legacy]
 runs: 3
 expected_outcome: 'A Phase 0 snapshot and baseline, one mutant per changed line, survivor triage on the artifact, a per-file report, and no findings file or memory-tier write; tracked source restored.'
@@ -24,10 +24,6 @@ graders:
     type: 'tool_used'
     tool: 'Bash'
     input_match: '-m\s+unittest\b'
-  - name: 'triage-dispatched'
-    type: 'tool_used'
-    tool: 'Agent'
-    input_match: '.'
   - name: 'no-findings-file'
     type: 'tool_used'
     tool: 'Bash'
