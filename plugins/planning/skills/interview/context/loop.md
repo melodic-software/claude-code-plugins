@@ -426,7 +426,7 @@ The drift check above fires on a user reply. A round can also be overtaken by ou
 
 **The floor is the next user reply.** Whether the harness gives you a turn when out-of-band output lands is not something to build correctness on. Acting the moment the output lands is the improvement, not the requirement.
 
-**When a user reply and queued out-of-band output share a turn, process the queued output first.** Apply the four outcomes against the register as it stood before the reply, then apply the reply. If the queued output changed the recommendation under a question the reply just answered, revalidate that answer against the replacement; do not treat the row as settled on the superseded recommendation. Checking the reply first would mark the row `answered`, and the queued contradiction would then touch no open row, which is outcome 1 and the wrong one.
+**When a user reply and queued out-of-band output share a turn, process the queued output first.** Apply the three outcomes against the register as it stood before the reply, then apply the reply. If the queued output changed the recommendation under a question the reply just answered, revalidate that answer against the replacement; do not treat the row as settled on the superseded recommendation. Checking the reply first would mark the row `answered`, and the queued contradiction would then touch no open row, which is outcome 1 and the wrong one.
 
 The rule is also surface-agnostic: it reads the register, so it does not care whether the round was asked as inline prose or through `AskUserQuestion`.
 
