@@ -28,7 +28,7 @@ through this contract does not exempt it. Round count and thread count are never
 
 **Pre-escalation resolution attempt, explicit-`autopilot` only.** When, and only when, this
 invocation's own argument line typed both the literal `autopilot` tier argument and
-`--merge c3-this-run` (the widening pair in SKILL.md "Required argument and config resolution"), a merge-eligible PR (any but C5) blocked on a
+`--merge c3-this-run` (the widening pair in SKILL.md "Required argument and config resolution"), a merge-eligible (C1-C4) PR blocked on a
 **machine-escalated** `needs-human` item, an open machine-authored finding, or a
 contradictory/unresolved **bot** review thread draws one fresh, context-independent
 **frontier-tier** subagent dispatch, run under the PR's worker lease, before it escalates. A floored dimension

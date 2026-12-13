@@ -101,11 +101,11 @@ Before staging, run `git status --porcelain` and classify every modified/untrack
 | Option | When to use | Command |
 |--------|-------------|---------|
 | **Include in PR** | Changes are small, related enough, and won't pollute the PR | Stage them with the PR files |
-| **Stash** | Changes should be preserved but don't belong in this PR | `git stash push -u -m "unrelated-<unique-tag>: <description>" -- <files>` |
+| **Stash** | Changes should be preserved but don't belong in this PR | `git stash push -u -m "unrelated: <description>" -- <files>` |
 | **Separate commit** | Changes are valuable and self-contained. Commit on this branch as a separate commit (squash merge collapses anyway) | `git add <files>`, then `/source-control:commit` with a `chore: <description>` subject |
 | **Discard** | Changes are throwaway (build artifacts, experimental edits) | `git checkout -- <files>` |
 
-**Default recommendation:** stash with a descriptive message, using `-u` to include untracked files; without it, `git stash push -- <files>` silently skips them (`pathspec did not match`). Stashes persist across branch switches and deletion, `git stash list` shows them from any branch. The stash stack is shared with every worktree and session, so stash only this session's files, record the entry's SHA by its tag (`git stash list --format='%H %gs'`), and restore with `git stash apply <sha>` on the new branch, never `git stash pop`.
+**Default recommendation:** stash with a descriptive message, using `-u` to include untracked files; without it, `git stash push -- <files>` silently skips them (`pathspec did not match`). Stashes persist across branch switches and deletion, `git stash list` shows them from any branch, and the user can `git stash pop` on the new branch.
 
 **Never silently ignore uncommitted changes.** Include them, stash them, or get explicit user confirmation to discard.
 

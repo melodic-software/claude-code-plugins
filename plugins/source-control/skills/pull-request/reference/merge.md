@@ -242,7 +242,7 @@ git branch -D <old-branch>
 
 `--no-track` keeps the new branch from tracking `$REMOTE/$DEFAULT_BRANCH`, which git sets by default when `-b` starts from a remote-tracking ref; its first push then sets its own upstream.
 
-If a stash was created, report it and tell the user to inspect it with `git stash list` and restore it on an appropriate branch by SHA: find it by its `pre-merge-cleanup: <old-branch>` message in `git stash list --format='%H %gs'`, then `git stash apply <sha>`, never `git stash pop` (the stash stack is shared across worktrees and sessions). Then report the transition and suggest `/clear` for fresh conversation context (`/clear` fires any SessionStart hooks the project registers; for the matcher values, read [hooks: SessionStart](https://code.claude.com/docs/en/hooks#sessionstart) live). Use `-D` not `-d` because squash merge changes the commit SHA.
+If a stash was created, report it and tell the user to inspect it with `git stash list` and restore it on an appropriate branch with `git stash pop`. Then report the transition and suggest `/clear` for fresh conversation context (`/clear` fires any SessionStart hooks the project registers; for the matcher values, read [hooks: SessionStart](https://code.claude.com/docs/en/hooks#sessionstart) live). Use `-D` not `-d` because squash merge changes the commit SHA.
 
 The alternative to worktree reuse is `ExitWorktree` with `action: "keep"` (never `"remove"`) + a fresh `EnterWorktree` for a clean slate.
 
@@ -260,7 +260,7 @@ bash "<scripts-dir>/worktree-claim.sh" release <worktree-path> --session-id "${C
 2. `git checkout "$DEFAULT_BRANCH"` (the repository's default branch, resolved as in the worktree case above)
 3. `git pull --ff-only`
 4. `git branch -D <merged-branch>`
-5. If a stash was created in step 1, inform user: "Stashed N uncommitted changes. Run `git stash list` to see them, then `git stash apply <sha>` (the SHA of the `pre-merge-cleanup: <branch-name>` entry) to restore on a new branch; never `git stash pop`."
+5. If a stash was created in step 1, inform user: "Stashed N uncommitted changes. Run `git stash list` to see them, `git stash pop` to restore on a new branch."
 
 ## 4.4 Run a session retrospective (optional)
 
