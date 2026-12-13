@@ -1310,6 +1310,8 @@ lib/gh.sh plugins/harness-ops/lib/gh.sh
 lib/gh-reads.sh plugins/harness-ops/lib/gh-reads.sh
 lib/gh-reads.sh plugins/work-items/lib/gh-reads.sh
 lib/gh.sh plugins/work-items/lib/gh.sh
+lib/gh.sh plugins/playbooks/lib/gh.sh
+lib/gh-reads.sh plugins/playbooks/lib/gh-reads.sh
 lib/gh.sh plugins/guardrails/hooks/gh.sh
 lib/gh-reads.sh plugins/guardrails/hooks/gh-reads.sh
 lib/resolve-convention-home.sh plugins/guardrails/hooks/resolve-convention-home.sh

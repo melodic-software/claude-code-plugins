@@ -112,6 +112,8 @@ for bin in gh jq node; do
     exit 4
   }
 done
+# shellcheck source=../../../lib/gh.sh
+. "${BASH_SOURCE[0]%/*}/../../../lib/gh.sh"
 
 [[ "$ISSUE" =~ ^[0-9]+$ ]] || {
   err "--issue must be a positive integer (got: '${ISSUE:-}')"

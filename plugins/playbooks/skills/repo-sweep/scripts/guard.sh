@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# shellcheck source=../../../lib/gh.sh
+. "${BASH_SOURCE[0]%/*}/../../../lib/gh.sh"
 
 if [[ $# -ne 2 || ! -f $2 ]]; then
   printf 'usage: guard.sh <base-sha> <pr-snapshot-file>\n' >&2

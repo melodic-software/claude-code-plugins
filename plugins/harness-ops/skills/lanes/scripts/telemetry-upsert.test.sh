@@ -677,6 +677,11 @@ log="$(cat "$LOG")"
 assert_eq "dry-run exits 0" 0 "$rc"
 assert_not_contains "dry-run performs no read-back" "$log" "url=repos/$REPO/issues/comments/"
 
+out="$(run_under_gh_cool_down "$TMP/cool" bash "$SCRIPT" --repo "$REPO" --issue 502 --marker "lane:triage" --body-file "$BODY" --body-dir "$SAFE_DIR" 2>&1)"
+rc=$?
+assert_ne "a live GitHub cool-down fails the upsert" 0 "$rc"
+assert_eq "a live GitHub cool-down: gh goes through lib/gh.sh and is not called" absent "$([[ -e "$TMP/cool/gh-called" ]] && echo present || echo absent)"
+
 echo
 if ((FAILED)); then
   printf 'telemetry-upsert.test: FAIL — %d case(s) failed\n' "$FAILED" >&2

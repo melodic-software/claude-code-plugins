@@ -11,6 +11,8 @@
 #      <path> <branch>, rerun there
 #   15 several open sweep PRs: listed, pick one
 set -euo pipefail
+# shellcheck source=../../../lib/gh.sh
+. "${BASH_SOURCE[0]%/*}/../../../lib/gh.sh"
 
 case ${REPO_SWEEP_OSTYPE:-${OSTYPE-}} in
   msys* | cygwin*) type -P jq >/dev/null && jq() { command jq -b "$@"; } ;;

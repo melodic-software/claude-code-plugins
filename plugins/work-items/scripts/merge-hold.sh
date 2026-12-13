@@ -59,7 +59,9 @@ done
   err "--issue must be a positive integer"
   exit 2
 }
-command -v gh >/dev/null 2>&1 || {
+# shellcheck source=../lib/gh.sh
+. "${BASH_SOURCE[0]%/*}/../lib/gh.sh"
+gh_present || {
   err "gh is not on PATH"
   exit 8
 }

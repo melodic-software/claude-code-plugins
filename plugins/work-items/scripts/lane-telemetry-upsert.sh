@@ -88,6 +88,8 @@ for bin in gh jq node; do
     exit 8
   }
 done
+# shellcheck source=../lib/gh.sh
+. "${BASH_SOURCE[0]%/*}/../lib/gh.sh"
 
 # shellcheck source=telemetry-body-gate.sh
 . "${BASH_SOURCE[0]%/*}/telemetry-body-gate.sh"

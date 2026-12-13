@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Exit: 0 ok; 1 catalog error; 2 usage.
 set -euo pipefail
+# shellcheck source=../../../lib/gh.sh
+. "${BASH_SOURCE[0]%/*}/../../../lib/gh.sh"
 
 dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 if [[ $# -ne 1 || ! -f $1 ]]; then
