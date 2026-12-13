@@ -1201,11 +1201,9 @@ done < <(jq -r '.hooks | to_entries[] | .key as $ev | .value[] | .matcher as $m 
   | select((.args // []) | any(endswith("/run-guards.sh")))
   | [($ev + " " + ($m // "*")), (.timeout // 600), ((.args | index("--parse-timeout-cap")) as $i | if $i == null then "" else .args[$i + 1] end)]
   | @tsv' "$HOOKS_JSON" | tr -d '\r')
-# A refused command reads through shfmt three times (the parse, the bash re-read, the zsh probe),
-# after the 5 s node seed parse on Windows.
 while IFS=$'\t' read -r row_name row_timeout; do
   if ((3 * BPS_MAX + 5 + 4 <= row_timeout)); then
-    ok "$row_name: three reads at the $BPS_MAX s maximum and the seed parse fit its $row_timeout s timeout"
+    ok "$row_name: a refused command's three shfmt reads (parse, bash re-read, zsh probe) at the $BPS_MAX s maximum and the 5 s Windows seed parse fit its $row_timeout s timeout"
   else
     bad "$row_name: three reads at the $BPS_MAX s maximum and the seed parse do not fit its $row_timeout s timeout; lower HOOK_BPS_TIMEOUT_MAX"
   fi
