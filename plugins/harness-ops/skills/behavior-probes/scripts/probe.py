@@ -87,7 +87,7 @@ import subprocess
 import sys
 import tempfile
 import uuid
-from datetime import date
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 MIN_PYTHON = (3, 10)
@@ -1493,7 +1493,7 @@ EXPIRED_RE = re.compile(r"^\*\*Expired:\*\*", re.MULTILINE)
 
 
 def today() -> date:
-    return date.today()
+    return datetime.now(timezone.utc).date()
 
 
 def record_sections(text: str) -> list[tuple[str, str]]:
