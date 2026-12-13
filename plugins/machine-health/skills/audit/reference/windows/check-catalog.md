@@ -255,7 +255,8 @@ All checks emit the schema in `reference/shared/output-schema.md`, and dot-sourc
 - **Held packages:** an upgrade is held, not behind, when a Pinning, Blocking or PinnedByManifest
   [winget pin](https://learn.microsoft.com/en-us/windows/package-manager/winget/pinning) names its
   `Id`, when a Gating pin names it and the available version is outside the gated range, or when a
-  package-lock outcome file locks it and its installed version is at or past the lock. A lock file is JSON `{ "packages": [ { "id", "lock", ... } ] }`; the check reads
+  package-lock outcome file locks it and its installed version is at or past the lock (a lock still
+  holds an upgrade a Gating pin on the same id allows). A lock file is JSON `{ "packages": [ { "id", "lock", ... } ] }`; the check reads
   `%LOCALAPPDATA%\package-sync\user-packages.json` and
   `%ProgramData%\provisioning\task-output\machine-packages.json` when they exist (`-LockFile`
   replaces the list). A package below its own lock still counts as behind. Held upgrades go to

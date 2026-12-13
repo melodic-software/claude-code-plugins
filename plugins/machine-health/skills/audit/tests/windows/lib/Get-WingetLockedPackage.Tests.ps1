@@ -119,6 +119,21 @@ Describe 'Get-WingetLockedPackage' -Tag 'lib' {
         $state.locked.ContainsKey('microsoft.teams') | Should -BeFalse
     }
 
+    It 'keeps a file lock alongside a Gating pin on the same id' {
+        Mock Invoke-NativeCommand { New-NativeResult -Output $script:PinTable } -ParameterFilter { $Name -eq 'winget' }
+        $file = Join-Path $TestDrive 'gated-packages.json'
+        Set-Content -LiteralPath $file -Value (@{
+                packages = @(@{ id = 'Microsoft.PowerShell'; lock = '7.7.1' })
+            } | ConvertTo-Json -Depth 4)
+
+        $state = Get-WingetLockedPackage -LockFile @($file)
+        $entry = $state.locked['microsoft.powershell']
+        $entry.gate | Should -Be '7.7.*'
+        $entry.basis | Should -Be 'winget pin (Gating 7.7.*)'
+        $entry.lock | Should -Be '7.7.1'
+        $entry.lock_basis | Should -Be 'lock 7.7.1 in gated-packages.json'
+    }
+
     It 'names an unreadable outcome file and a failed pin list in errors' {
         Mock Invoke-NativeCommand { New-NativeResult -Status 'NonZero' -ExitCode 5 }
         $file = Join-Path $TestDrive 'machine-packages.json'
@@ -161,6 +176,21 @@ Describe 'Get-WingetLockBasis' -Tag 'lib' {
 
     It 'holds an upgrade outside a Gating pin''s range' {
         Get-WingetLockBasis -Upgrade ([pscustomobject]@{ id = 'Microsoft.PowerShell'; current_version = '7.7.1'; available_version = '7.8.0' }) -Locked $script:Locked |
+            Should -Be 'winget pin (Gating 7.7.*)'
+    }
+
+    It 'holds an upgrade a Gating pin allows when a file lock also holds it' {
+        $locked = @{
+            'microsoft.powershell' = @{
+                basis = 'winget pin (Gating 7.7.*)'; gate = '7.7.*'
+                lock = '7.7.1'; lock_basis = 'lock 7.7.1 in user-packages.json'
+            }
+        }
+        Get-WingetLockBasis -Upgrade ([pscustomobject]@{ id = 'Microsoft.PowerShell'; current_version = '7.7.1'; available_version = '7.7.2' }) -Locked $locked |
+            Should -Be 'lock 7.7.1 in user-packages.json'
+        Get-WingetLockBasis -Upgrade ([pscustomobject]@{ id = 'Microsoft.PowerShell'; current_version = '7.7.0'; available_version = '7.7.2' }) -Locked $locked |
+            Should -BeNullOrEmpty
+        Get-WingetLockBasis -Upgrade ([pscustomobject]@{ id = 'Microsoft.PowerShell'; current_version = '7.7.0'; available_version = '7.8.0' }) -Locked $locked |
             Should -Be 'winget pin (Gating 7.7.*)'
     }
 

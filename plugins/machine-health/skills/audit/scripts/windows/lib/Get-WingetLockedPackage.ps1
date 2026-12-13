@@ -14,7 +14,9 @@ Get-WingetLockedPackage returns `@{ locked = @{ <id> = @{ basis; lock; gate } };
 - Every row with a non-empty `lock` in each -LockFile that exists, with `lock`
   the locked version. A lock file is JSON `{ packages: [ { id, lock, ... } ] }`
   (the outcome files the dotfiles and provisioning package syncs write). A
-  missing file is skipped; an unreadable one is named in `errors`.
+  missing file is skipped; an unreadable one is named in `errors`. When a Gating
+  pin also names the id, the entry keeps the pin and adds the file's `lock` and
+  its `lock_basis`, so the lock still holds an upgrade the gate allows.
 
 Get-WingetLockBasis says whether one upgrade record is held. A locked package is
 held only while its installed version is at or past the lock, so a package a
@@ -174,8 +176,14 @@ function Get-WingetLockedPackage {
                 $props = $row.PSObject.Properties
                 if (-not $props['id'] -or -not $props['lock'] -or [string]::IsNullOrWhiteSpace("$($row.lock)")) { continue }
                 $key = "$($row.id)".ToLowerInvariant()
+                $lockBasis = "lock $($row.lock) in $leaf"
                 if (-not $locked.ContainsKey($key)) {
-                    $locked[$key] = @{ basis = "lock $($row.lock) in $leaf"; lock = "$($row.lock)"; gate = $null }
+                    $locked[$key] = @{ basis = $lockBasis; lock = "$($row.lock)"; gate = $null }
+                } elseif ($locked[$key]['gate'] -and $null -eq $locked[$key]['lock']) {
+                    # A Gating pin holds only upgrades outside its range, so keep the
+                    # file lock too: it still holds an upgrade the gate allows.
+                    $locked[$key]['lock'] = "$($row.lock)"
+                    $locked[$key]['lock_basis'] = $lockBasis
                 }
             }
         } catch {
@@ -197,8 +205,11 @@ function Get-WingetLockBasis {
     $entry = $Locked["$($Upgrade.id)".ToLowerInvariant()]
     if (-not $entry) { return $null }
     if ($entry['gate']) {
-        if (Test-InGatedRange -Version "$($Upgrade.available_version)" -Gate $entry['gate']) { return $null }
-        return $entry['basis']
+        if (-not (Test-InGatedRange -Version "$($Upgrade.available_version)" -Gate $entry['gate'])) { return $entry['basis'] }
+        if ($null -ne $entry['lock'] -and (Test-AtOrPastLock -Installed "$($Upgrade.current_version)" -Lock $entry['lock'])) {
+            return $entry['lock_basis']
+        }
+        return $null
     }
     if ($null -eq $entry['lock']) { return $entry['basis'] }
     if (Test-AtOrPastLock -Installed "$($Upgrade.current_version)" -Lock $entry['lock']) { return $entry['basis'] }
