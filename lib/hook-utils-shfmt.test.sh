@@ -303,6 +303,20 @@ if [[ "$out" == *'shfmt rejects it as bash'* && "$out" != *grouping* ]]; then
 else
   fail "a stray ( outside find: [$out]"
 fi
+# shellcheck disable=SC2016  # the child shell expands these
+out=$("$BASH_BIN" -c 'source "$1/lib/hook-bash-parse.sh"; hook::bash_parse_segments_shfmt "grep find f; echo a ( x )" :' -- "$_T_ROOT" 2>&1)
+if [[ "$out" == *'shfmt rejects it as bash'* && "$out" != *grouping* ]]; then
+  ok 'a stray ( in a later command than find gets no find hint'
+else
+  fail "a stray ( after a find word in another command: [$out]"
+fi
+# shellcheck disable=SC2016  # the child shell expands these
+out=$("$BASH_BIN" -c 'source "$1/lib/hook-bash-parse.sh"; hook::bash_parse_segments_shfmt "find . -name x; ls -d (a|b)*" :' -- "$_T_ROOT" 2>&1)
+if [[ "$out" == *'parses as zsh'* && "$out" != *grouping* ]]; then
+  ok 'a zsh glob after a find command still gets the zsh probe'
+else
+  fail "a zsh glob after a find command: [$out]"
+fi
 bound_is() {
   local desc=$1 want=$2 got
   shift 2
