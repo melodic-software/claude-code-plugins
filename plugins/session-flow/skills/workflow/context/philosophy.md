@@ -5,7 +5,9 @@
 **Scale verification to what the claim or change can break**, not to its line count and not to one
 fixed level for every change. A one-line config change that can break a build or a deployment gets
 the checks that would catch that break; a prose or comment edit that changes no behavior skips
-separate verification, except under the `strict` verification level, which still runs it.
+separate verification, except under the `strict` verification level, which still runs it. The
+exemption never covers skill, instruction or agent prose (`SKILL.md`, `context/`, `reference/`,
+rules, `CLAUDE.md`, `AGENTS.md`): that prose is behavior, so an edit to it is verified like code.
 
 - **Research stays mandatory for a claim the work depends on.** Look up a fact the work rests on
   and confirm it is current, whatever the size of the change
