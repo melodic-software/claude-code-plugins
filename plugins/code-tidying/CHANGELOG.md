@@ -3,6 +3,12 @@
 All notable changes to the `code-tidying` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.9.6] - 2026-12-13
+
+### Fixed
+
+- Recognize `factory-checks.yml` and `run-checks.yml` as reusable `comment-lint-ci` workflow callers in `comment-lint-ci-scan.py`.
+
 ## [2.9.5] - 2026-12-13
 
 ### Fixed
