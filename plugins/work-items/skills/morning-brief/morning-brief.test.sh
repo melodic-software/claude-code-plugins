@@ -277,7 +277,6 @@ cat >"$TMP/billing-budgets-clear.json" <<'EOF'
   {"id": "b2", "budget_type": "BundlePricing", "budget_product_sku": "ai_credits", "budget_amount": 0, "prevent_further_usage": true}
 ], "has_next_page": false, "total_count": 2}
 EOF
-# A Usage peak query's response as `az rest -o json` printed it from the Logs query API; tests swap in their own rows.
 LA_CAPTURE="$SCRIPT_DIR/fixtures/az-rest-la-usage-query.json"
 la_usage() { jq -c --argjson rows "$1" '.tables[0].rows = $rows' "$LA_CAPTURE"; }
 jq --argjson u "$(la_usage '[["2026-07-10T00:00:00Z", 0.2]]')" '.laUsage = {"11111111-1111-1111-1111-111111111111": $u}' \
