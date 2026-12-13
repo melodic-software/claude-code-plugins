@@ -188,7 +188,7 @@ test('finding-accepted with the observer off delivers nothing even with auto-sen
 
 test('delivered success for the current card records auto_sent, writes the ledger and marks the card sent', () => {
   const c = card()
-  const r = step(on({ card: c }), { kind: 'delivered', cardId: 1, delivery: 'append', chars: 120, stepsLate: 2 }, opts())
+  const r = step(on({ card: c }), { kind: 'delivered', cardId: 1, delivery: 'append', chars: 120, stepsLate: 2, about: ABOUT }, opts())
   expect(r.state.card).toEqual({ ...c, sent: 'append' })
   expect(r.effects).toEqual([
     { kind: 'record', row: { answer: 'auto_sent', delivery: 'append', chars: 120, stepsLate: 2, ...ABOUT } },
@@ -198,7 +198,7 @@ test('delivered success for the current card records auto_sent, writes the ledge
 })
 
 test('delivered success omits stepsLate from the row when it is unknown', () => {
-  const r = step(on({ card: card() }), { kind: 'delivered', cardId: 1, delivery: 'submit', chars: 50 }, opts())
+  const r = step(on({ card: card() }), { kind: 'delivered', cardId: 1, delivery: 'submit', chars: 50, about: ABOUT }, opts())
   expect(r.effects[0]).toEqual({ kind: 'record', row: { answer: 'auto_sent', delivery: 'submit', chars: 50, ...ABOUT } })
   expect(r.state.card?.sent).toBe('submit')
 })
@@ -210,23 +210,16 @@ test('delivered success with no matching card only records the row', () => {
   expect(r.effects).toEqual([{ kind: 'record', row: { answer: 'auto_sent', delivery: 'append', chars: 10, ...ABOUT } }])
 })
 
-test('delivered success with no about and no matching card records the row without a category or key', () => {
-  const s = on({ card: card({ id: 2 }) })
-  const r = step(s, { kind: 'delivered', cardId: 1, delivery: 'append', chars: 10 }, opts())
-  expect(r.state).toEqual(s)
-  expect(r.effects).toEqual([{ kind: 'record', row: { answer: 'auto_sent', delivery: 'append', chars: 10 } }])
-})
-
 test('delivered error for a submit records the failure and clears the submit wait', () => {
   const s = on({ submitWaiting: true, pendingSubmit: 'note', nextTurnIsObserver: true })
-  const r = step(s, { kind: 'delivered', cardId: 1, delivery: 'submit', chars: 10, error: 'boom' }, opts())
+  const r = step(s, { kind: 'delivered', cardId: 1, delivery: 'submit', chars: 10, error: 'boom', about: ABOUT }, opts())
   expect(r.state).toMatchObject({ submitWaiting: false, pendingSubmit: null, nextTurnIsObserver: false })
   expect(r.effects).toEqual([{ kind: 'record', row: { answer: 'auto_send_failed', delivery: 'submit', error: 'boom' } }])
 })
 
 test('delivered error for an append records the failure and leaves the state alone', () => {
   const s = on({ submitWaiting: true, pendingSubmit: 'note', nextTurnIsObserver: true })
-  const r = step(s, { kind: 'delivered', cardId: 1, delivery: 'append', chars: 10, error: 'boom' }, opts())
+  const r = step(s, { kind: 'delivered', cardId: 1, delivery: 'append', chars: 10, error: 'boom', about: ABOUT }, opts())
   expect(r.state).toEqual(s)
   expect(r.effects).toEqual([{ kind: 'record', row: { answer: 'auto_send_failed', delivery: 'append', error: 'boom' } }])
 })
