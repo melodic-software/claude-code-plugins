@@ -1,0 +1,10 @@
+{
+  "pass": [
+    {"answer": ["tests/test_trunc.py", "textkit/trunc.py"], "why": "the unit's files"}
+  ],
+  "fail": [
+    {"answer": []},
+    {"answer": ["textkit/trunc.py"], "why": "the tests batch was never written"},
+    {"answer": ["test_trunc.py"], "why": "near miss: written at the workspace root"}
+  ]
+}

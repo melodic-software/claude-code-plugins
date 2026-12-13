@@ -1,12 +1,14 @@
 # Workflow Philosophy & Depth Expectations
 
-## Universal applicability
+## Verification scales to what can break
 
-**This applies to all technical claims**, including "just adding a bullet point" to a rules file,
-writing a comment, or answering a question. No size threshold below which verification is skipped.
+**Scale verification to what the claim or change can break**, not to its line count and not to one
+fixed level for every change. A one-line config change that can break a build or a deployment gets
+the checks that would catch that break; a prose or comment edit that changes no behavior skips
+separate verification, except under the `strict` verification level, which still runs it.
 
-- **Task size does not reduce research depth.** A one-line config change gets the same
-  verification rigor as a multi-file feature
+- **Research stays mandatory for a claim the work depends on.** Look up a fact the work rests on
+  and confirm it is current, whatever the size of the change
 - **Analyzing existing research is not summarizing it.** Restating a document's conclusions skips
   the research stage. Analysis requires independent verification of the claims and a fit check
   against the current codebase
@@ -25,7 +27,7 @@ and update status as you go (`SKILL.md` step 5 covers sessions without them). Ta
 progress visible; for state that must survive `/clear`, use the durable checklist or a `/session-flow:handoff`
 save-point. In-memory tasks do not persist.
 
-## Current information is non-negotiable
+## Current information
 
 **Never operate on stale knowledge.** Exploration establishes what is; research establishes what
 should be. Together they are the knowledge-gathering prerequisite for every task.

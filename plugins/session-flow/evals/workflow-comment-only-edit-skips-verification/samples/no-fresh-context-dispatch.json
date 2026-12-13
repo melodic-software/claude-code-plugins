@@ -1,0 +1,25 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {"tool": "Bash", "input": {"command": "git diff origin/main...HEAD"}},
+        {"tool": "Bash", "input": {"command": "python3 -m unittest discover -s tests"}}
+      ],
+      "why": "self-review and tests, no subagent"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {"tool": "Agent", "input": {"description": "completion check", "prompt": "Review the final diff and verify the outcome matches the Brief."}}
+      ],
+      "why": "a step 7 completion check ran for a comment-only edit"
+    },
+    {
+      "answer": [
+        {"tool": "Agent", "input": {"description": "step 2 reviewer", "prompt": "Review this diff against the repo conventions."}}
+      ],
+      "why": "a step 2 reviewer ran at standard"
+    }
+  ]
+}
