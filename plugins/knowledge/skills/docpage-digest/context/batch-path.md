@@ -31,7 +31,8 @@ The launch steps for the `knowledge:docpage-digest-batch` workflow that [`../SKI
    `claimed` means only that every stage reported success, and its `verification` is
    `unverified: awaiting-check`. The workflow never says `verified`.
 7. **Run the check.** For each page with a non-null `slice`, write the page's entry from the result
-   as JSON to `<workRoot>/.work/batch-<date>-<label>.json`, then run:
+   as JSON to `<workRoot>/.work/batch-<date>-<slug>.json`, `<slug>` being the entry's `slug`
+   (unique per canonical URL; the per-run `label` repeats across runs), then run:
 
    ```bash
    python3 "<skill-dir>/scripts/verify-batch-page.py" --result <that file> --slice <slice> --root <workRoot> --started-at <the recorded start>
