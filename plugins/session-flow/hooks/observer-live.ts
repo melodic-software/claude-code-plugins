@@ -121,14 +121,54 @@ const field = (lines: readonly string[], label: string) => {
 }
 
 const LABEL = /^[-*>\s]*(?:finding|category|rule|evidence|fix|resolved)\s*:/i
+const EVIDENCE = /^[-*>\s]*evidence\s*:\s*(?:\*\*)?\s*(.*)$/i
+const OPENS_BLOCK = /^(?:[|>:]*|\(?(?:(?:quoted|see|shown)\s+)?below\)?[.:]?)$/i
 
-const evidenceOf = (lines: readonly string[]) => {
-  const inline = field(lines, 'evidence')
-  if (inline !== '') return inline ?? ''
-  const at = lines.findIndex(l => /^[-*>\s]*evidence\s*:/i.test(l))
-  const end = lines.findIndex((l, i) => i > at && LABEL.test(l))
-  const quoted = lines.slice(at + 1, end < 0 ? undefined : end).map(l => l.replace(/^[\s>]*/, '').trim()).filter(l => l !== '' && !l.startsWith('```'))
-  return quoted.join(' ').replace(/^["'`]|["'`]$/g, '').trim()
+const depth = (line: string) => (/^[-*>\s]*/.exec(line)?.[0] ?? '').split('>').length - 1
+const unquote = (text: string) => text.trim().replace(/^["'`]|["'`]$/g, '').trim()
+
+const fenceOf = (text: string) => {
+  let start = 0
+  let end = text.length
+  while (start < end && text[start] === '`') start++
+  while (end > start && text[end - 1] === '`') end--
+  return { open: start >= 3, close: text.length - end >= 3, inner: text.slice(start, end).trim() }
+}
+
+const readEvidence = (lines: readonly string[]) => {
+  const at = lines.findIndex(l => EVIDENCE.test(l))
+  if (at < 0) return { evidence: '', rest: lines }
+  const inline = (EVIDENCE.exec(lines[at] ?? '')?.[1] ?? '').trim()
+  const f = fenceOf(inline)
+  let fenced = f.open && !f.close && /^[\w+.-]*$/.test(f.inner)
+  if (!fenced && !OPENS_BLOCK.test(inline)) return { evidence: unquote(f.open && f.close ? f.inner : inline), rest: lines }
+  const base = depth(lines[at] ?? '')
+  const quote: string[] = []
+  let quoted = false
+  let end = at + 1
+  for (; end < lines.length; end++) {
+    const line = lines[end] ?? ''
+    const text = line.replace(/^[\s>]*/, '').trim()
+    const g = fenceOf(text)
+    if (fenced) {
+      if (g.open && g.inner === '') {
+        fenced = false
+        if (quote.length > 0) break
+      } else if (text !== '') quote.push(text)
+      continue
+    }
+    if (g.open && g.close && g.inner !== '') quote.push(g.inner)
+    else if (g.open) fenced = true
+    else if (LABEL.test(line) && depth(line) <= base) break
+    else if (text === '') {
+      if (quote.length > 0) break
+    } else {
+      if (quote.length === 0) quoted = depth(line) > base
+      else if (quoted && depth(line) <= base) break
+      quote.push(text)
+    }
+  }
+  return { evidence: unquote(quote.join(' ')), rest: [...lines.slice(0, at + 1), ...lines.slice(end)] }
 }
 
 const NO_EVIDENCE = /^(?:none(?: given)?|n\/?a|not (?:given|available)|unavailable|unknown|no (?:quote|evidence))$/i
@@ -141,12 +181,11 @@ const isPlaceholder = (evidence: string) => {
 export const cap = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text)
 
 export const parseReply = (text: string, fieldMax = FIELD_MAX): Parsed => {
-  const lines = clean(text).split(/\r?\n/)
+  const { evidence, rest: lines } = readEvidence(clean(text).split(/\r?\n/))
   const finding = field(lines, 'finding')
   if (finding === undefined || finding === '') return { kind: 'unparsable', reason: 'no_finding' }
   if (/^none\.?$/i.test(finding)) return { kind: 'none' }
   const rule = field(lines, 'rule') ?? ''
-  const evidence = evidenceOf(lines)
   const raw = (field(lines, 'category') ?? '').toLowerCase()
   const category = CATEGORIES.find(c => raw.startsWith(c))
   const lengths = { finding: finding.length, rule: rule.length, evidence: evidence.length }
