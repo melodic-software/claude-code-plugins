@@ -196,16 +196,13 @@ Fill every `{{...}}` variable per [variables-and-injection.md](variables-and-inj
 > option you present, then recommend with the RECOMMENDED option marked and
 > listed first.
 >
-> **Verify before I ratify.** For any recommendation that is policy-shaped,
-> cross-repo, or structural, spawn a fresh-context verifier agent before
-> asking me to ratify: it re-derives the answer blind to your rationale,
-> attacks the recommendation, and verifies every file:line citation and
-> cross-issue claim live at HEAD, never from the item's own text, which
-> inherits stale citations from adjacent issues. Only trivially reversible
-> calls skip verification. Pipeline it: present the next item's brief while
-> the previous item's verifier runs; batch ratifications as verdicts land.
-> Update your recommendation when the verifier refutes or amends it.
-> Re-derive, never anchor.
+> **Verify before I ratify.** Before asking me to ratify, check every
+> file:line citation and cross-issue claim live at HEAD, never from the
+> item's own text, which inherits stale citations from adjacent issues.
+> Spawn a fresh-context verifier when the recommendation is wide enough that
+> a blind re-derivation is worth its cost. When you spawn one, present the
+> next item's brief while it runs, and update your recommendation when it
+> refutes or amends it. Re-derive, never anchor.
 >
 > **Outcomes** (every answer written back as an issue comment, since the
 > decision lives on the tracker, not in this session. Every comment **and
@@ -353,9 +350,8 @@ Fill every `{{...}}` variable per [variables-and-injection.md](variables-and-inj
 >   a shell command, another interpreter, or a prompt.
 >
 > For this attended prompt, "stop claiming new work" means: finish the row
-> in hand (including its in-flight verifier), then stop pulling rows and
-> report the pause. I may explicitly choose to continue. Verifier spawns
-> consume the same windows; pause spawning them too.
+> in hand (including any in-flight verifier), then stop pulling rows and
+> report the pause. I may explicitly choose to continue.
 >
 > **No telemetry upsert.** The sentinel-marked comment belongs to the
 > attended queue proper; put this pass's report in the session.

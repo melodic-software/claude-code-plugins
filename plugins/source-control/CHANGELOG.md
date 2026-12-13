@@ -3,6 +3,16 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [19.5.7] - 2026-12-13
+
+### Changed
+
+- `babysit-prs` worker briefs and `babysit-loop` resolution dispatches no longer carry the discipline sweep preamble or its inline fallback. The loop-lane contract dropped that preamble: lane output rests on `CI Status` and the merge gate.
+
+### Fixed
+
+- The worktree reaper rotates its default log before a non-dry run when the file reaches 1 MiB. It keeps one previous generation and leaves explicit log paths alone. Default logging refuses a symlinked worktree-reap directory. A competing run reports lock contention on standard output without opening the log.
+
 ## [19.5.6] - 2026-12-13
 
 ### Fixed

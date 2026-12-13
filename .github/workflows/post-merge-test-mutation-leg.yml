@@ -243,7 +243,7 @@ jobs:
           lane: post-merge-test-mutation
           role: automations
           prompt-file: ${{ runner.temp }}/mutation-prompt.md
-          preamble: You run unattended as the post-merge mutation CI lane. No one can answer a question during this run, and you change nothing.
+          preamble: You run unattended as the post-merge mutation CI lane. No one can answer a question during this run, and you change nothing. You have at most ${{ steps.models.outputs.max-turns }} turns and 40 minutes.
           api-key: ${{ inputs.leg == 'key' && secrets.credential || '' }}
           subscription-token: ${{ inputs.leg == 'subscription' && secrets.credential || '' }}
           fallback-token: ${{ inputs.leg == 'fallback' && secrets.credential || '' }}

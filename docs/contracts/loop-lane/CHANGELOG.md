@@ -5,6 +5,16 @@ topology, the escalation contract, the capability-tier vocabulary, or any loop-l
 major bump, and additive guidance is a minor bump. A new model release re-audits the capability-tier
 table (§3); drift found by that audit is recorded here.
 
+## [22.0.0] - 2026-12-13
+
+Major. The subagent discipline preamble invariant is gone: a lane runs no once-per-cycle
+`/discipline:sweep-all` batch pass, and its dispatch briefs carry no discipline preamble or inline
+fallback. Lane output rests on the admission gate, `CI Status`, and the merge gate, the premise
+`capability-aliases-windows.md` already gives for no routine per-cycle review. The merge-lane prompt
+drops the second-opinion subagent on every non-trivial resolution; the fresh-context independence
+requirement stays on the explicit-`autopilot` merge-authority exception only. The Worker and Merge
+lane prompts, `work-loop`, `babysit-loop` and `babysit-prs` follow.
+
 ## [21.4.5] - 2026-12-13
 
 Patch. The capability-tier alias note states the pending Fable decision itself instead of pointing

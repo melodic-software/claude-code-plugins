@@ -221,7 +221,7 @@ jobs:
           lane: maintenance-scan-architecture
           role: automations
           prompt-file: ${{ runner.temp }}/scan-prompt.md
-          preamble: You run unattended as the maintenance-scan CI lane, and no one can answer a question.
+          preamble: You run unattended as the maintenance-scan CI lane, and no one can answer a question. You have at most ${{ steps.models.outputs.max-turns }} turns and 70 minutes.
           api-key: ${{ inputs.leg == 'key' && secrets.credential || '' }}
           subscription-token: ${{ inputs.leg == 'subscription' && secrets.credential || '' }}
           fallback-token: ${{ inputs.leg == 'fallback' && secrets.credential || '' }}

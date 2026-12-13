@@ -3,6 +3,12 @@
 All notable changes to the `testing` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [10.0.2] - 2026-12-13
+
+### Fixed
+
+- The README opening counts nine skills, matching the skills table.
+
 ## [10.0.1] - 2026-12-13
 
 ### Fixed

@@ -3,6 +3,12 @@
 All notable changes to the `user-interface` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.30.1] - 2026-12-13
+
+### Fixed
+
+- The README's "Provenance" note says a `userConfig` provenance on a `css_*` option does not prove you set it, since a `plugin.json` default now reaches skills, instead of saying the default is never delivered.
+
 ## [0.30.0] - 2026-12-11
 
 ### Added

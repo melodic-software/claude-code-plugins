@@ -3,6 +3,12 @@
 All notable changes to the `review` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.8.5] - 2026-12-13
+
+### Fixed
+
+- The README opening counts ten agents, matching the agents table.
+
 ## [13.8.4] - 2026-12-11
 
 ### Changed

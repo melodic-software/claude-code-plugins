@@ -159,7 +159,7 @@ Additional reader-contract rules (outside byte-audited block):
 
 ## Subagents
 
-Resolution dispatches use `babysit-prs` fan-out (the dispatched conflict worker never pushes; other workers push via refspec). Plugin version-bump collisions resolve via `${CLAUDE_PLUGIN_ROOT}/scripts/resolve-version-bump-conflict.sh` (for fragment-mode plugins, keep main's `plugin.json`/`CHANGELOG.md` and move the entry to a changelog fragment; [ready-for-review](../pull-request/reference/ready-for-review.md)). Subagents run at the **frontier capability tier** (runtime alias only) with the discipline sweep preamble (invoke `discipline` sweep if enabled, else inline). Pre-escalation dispatches require **context independence** (fresh subagent sharing no history with PR author or prior responder).
+Resolution dispatches use `babysit-prs` fan-out (the dispatched conflict worker never pushes; other workers push via refspec). Plugin version-bump collisions resolve via `${CLAUDE_PLUGIN_ROOT}/scripts/resolve-version-bump-conflict.sh` (for fragment-mode plugins, keep main's `plugin.json`/`CHANGELOG.md` and move the entry to a changelog fragment; [ready-for-review](../pull-request/reference/ready-for-review.md)). Subagents run at the **frontier capability tier** (runtime alias only). Pre-escalation dispatches require **context independence** (fresh subagent sharing no history with PR author or prior responder).
 
 ## Pacing and session budget
 

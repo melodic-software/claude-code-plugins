@@ -1,4 +1,4 @@
-# Loop-layer invariants: pipeline reminder and subagent preamble
+# Loop-layer invariants: pipeline reminder and discipline pass
 
 **Autonomous-pipeline reminder.** An autonomous lane carries standing clauses of its own against the
 two stopping failures a pipeline cannot recover from: a turn ending on unexecuted intent, and a turn
@@ -23,18 +23,7 @@ deliberately carries no such clauses, because "recommend, then wait for my direc
 posture; and the `lane-stop-gate` hook mechanizes exactly one of them, so the clauses are not
 redundant with a lane that has the gate armed.
 
-**Subagent discipline preamble.** Every subagent a lane dispatches carries a standing discipline
-preamble, so that it sets its own posture rather than relying on the cycle root's sweep. Pointer:
-for what a subagent and a fork inherit, see
-[subagents: how forks differ from other subagents](https://code.claude.com/docs/en/sub-agents#how-forks-differ-from-other-subagents).
-When the `discipline` plugin is enabled, the dispatch prompt invokes its sweep skill, which resolves its own membership. The
-preamble never enumerates the individual disciplines, per this doc's own **Pointer-not-copy** rule:
-a hand-copied list drifts from the plugin that owns it. Invoked at the subagent's conversation
-start, that skill reports its cheap posture digest rather than running its audit fan-out, so the
-preamble costs one skill read per dispatch and does not
-recurse; the fan-out belongs to the cycle root's once-per-cycle pass, and the skill's own audit forks
-never re-invoke it. When the plugin is not enabled, the dispatch prompt inlines the equivalent standing
-instructions (verify claims against authoritative sources before acting, prefer installed skills
-over ad-hoc approaches, and re-check work against the active conventions). The reference is
-presence-gated with this inline fallback per the
-[seam-phrasing convention](../seam-phrasing/README.md): `discipline` is never a hard dependency.
+**No standing discipline pass.** A lane runs no per-cycle discipline sweep, and its dispatch briefs
+carry no discipline preamble. A lane's output rests on its deterministic gates: the admission gate,
+`CI Status`, and the merge gate, the same premise that leaves ordinary loop output with no routine
+independent review ([capability-aliases-windows.md](capability-aliases-windows.md)).
