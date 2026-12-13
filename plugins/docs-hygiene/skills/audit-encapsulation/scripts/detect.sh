@@ -37,7 +37,9 @@ hard-gate CI on this exit code alone.
 Matched path prefixes: .claude/skills/<X>/..., plugins/<plugin>/skills/<X>/...,
 and relative forms (skills/<X>/... plugin-README short cites, plus ../-prefixed
 cites whose lexical resolution lands on a private skill surface). Every text
-file type under the scanned surfaces is read.
+file git lists (tracked or untracked, not ignored) is read, skipping
+node_modules/, .claude/worktrees/ and (without --include-skills) .claude/skills/;
+outside git the working directory is walked instead.
 
 In a marketplace monorepo (plugins/ present), a file under plugins/<q>/ that
 cites another plugin's skill folder is flagged for the skill root, a bare
@@ -93,28 +95,32 @@ is_allowlisted() {
   return 1
 }
 
-SCOPE_DIRS=()
-for d in .claude/*/; do
-  d="${d%/}"
-  [[ -d "$d" ]] || continue
-  [[ "$d" == ".claude/worktrees" ]] && continue
-  [[ "$d" == ".claude/skills" && "$INCLUDE_SKILLS" -eq 0 ]] && continue
-  SCOPE_DIRS+=("$d")
-done
-for d in .github docs .lefthook plugins; do
-  [[ -d "$d" ]] && SCOPE_DIRS+=("$d")
-done
+list_candidate_files() {
+  if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    git ls-files -z --cached --others --exclude-standard
+  else
+    find . \( -name .git -o -name node_modules \) -prune -o -type f -print0
+  fi
+}
 
 SCOPE_FILES=()
-for f in AGENTS.md CLAUDE.md README.md CONTRIBUTING.md lefthook.yml \
-  .claude/*.md .claude/*.json .claude/*.yml .claude/*.yaml; do
-  [[ -f "$f" ]] && SCOPE_FILES+=("$f")
-done
+while IFS= read -r -d '' f; do
+  f="${f#./}"
+  [[ -f "$f" ]] || continue
+  case "$f" in
+    node_modules/* | */node_modules/* | .git/* | .claude/worktrees/*) continue ;;
+    .claude/skills/*) [[ "$INCLUDE_SKILLS" -eq 0 ]] && continue ;;
+  esac
+  SCOPE_FILES+=("$f")
+done < <(list_candidate_files)
 
-if [[ ${#SCOPE_DIRS[@]} -eq 0 && ${#SCOPE_FILES[@]} -eq 0 ]]; then
-  echo "audit-encapsulation: no in-scope dirs or files present" >&2
+if [[ ${#SCOPE_FILES[@]} -eq 0 ]]; then
+  echo "audit-encapsulation: no in-scope files present" >&2
   exit 2
 fi
+
+SCOPE_LIST="$(mktemp)"
+printf '%s\0' "${SCOPE_FILES[@]}" >"$SCOPE_LIST"
 
 PATTERN='\.claude/skills/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/|\.claude/skills/[A-Za-z0-9_.-]+/SKILL\.md#|\.claude/skills/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+\.schema\.json|plugins/[A-Za-z0-9_.-]+/skills/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/|plugins/[A-Za-z0-9_.-]+/skills/[A-Za-z0-9_.-]+/SKILL\.md#|plugins/[A-Za-z0-9_.-]+/skills/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+\.schema\.json|skills/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/|skills/[A-Za-z0-9_.-]+/SKILL\.md#|skills/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+\.schema\.json'
 
@@ -250,17 +256,10 @@ split_hit() {
 }
 
 HITS_FILE="$(mktemp)"
-trap 'rm -f "$HITS_FILE"' EXIT
+trap 'rm -f "$HITS_FILE" "$SCOPE_LIST"' EXIT
 
 scan_scope() {
-  local pattern="$1"
-  if [[ ${#SCOPE_DIRS[@]} -gt 0 ]]; then
-    grep -ErnoI --exclude-dir=node_modules --exclude-dir=.git \
-      "$pattern" "${SCOPE_DIRS[@]}" 2>/dev/null || true
-  fi
-  if [[ ${#SCOPE_FILES[@]} -gt 0 ]]; then
-    grep -EHnoI "$pattern" "${SCOPE_FILES[@]}" 2>/dev/null || true
-  fi
+  xargs -0 grep -EHnoI -e "$1" -- <"$SCOPE_LIST" 2>/dev/null || true
 }
 
 while IFS= read -r line; do
