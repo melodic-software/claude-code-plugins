@@ -9083,6 +9083,136 @@ class TheStricterConfigEdges(unittest.TestCase):
                 )
 
 
+EVERY_SETTING = """\
+merge:
+  rung: C3
+  authority: pr-merge
+  agent-identity: agent-lanes[bot]
+  diff-check:
+    max-changed-lines: 200
+    max-changed-files: 9
+    high-path-floor: true
+    path-holds: true
+    denied-paths: [".github/**"]
+    floor-paths:
+      - glob: "docs/**"
+        class: gate
+        author-lift: true
+  pin-hold: true
+  vouch-provenance-hold: true
+  report-only: true
+  require-verifier-verdict: true
+  dependabot:
+    mode: enforce
+    majors: review
+  max-in-flight: 3
+  max-queue-ejections: 4
+  queue-ejection-infra-causes: [rate-limit]
+  risk-escalation-minutes: 7
+  max-verify-fails: 2
+  verify-cap-attempts: 2
+  earlier-fail-supersede: same-change-carries
+  check-inputs: ["scripts/**"]
+  quarantine-days: 3
+  lane-prs: gate
+  baseline-file: base.json
+  synced-copy:
+    apps: [42]
+    branch: chore/sync
+adoption:
+  idle-hours: 5
+  spec-from-body-apps: [7]
+  self-merging-apps: [8]
+red-main:
+  confirm-wait-minutes: 9
+activities:
+  resolve-issue:
+    applies-when:
+      labels-absent: [blocked]
+models:
+  issue-status:
+    field-id: 48484079
+    options:
+      "84879216": needs-human
+    labels:
+      needs-human:
+        - needs-human
+    order:
+      - needs-human
+"""
+
+
+class EveryConfigFieldHasOneDeclarationRow(unittest.TestCase):
+    """`CONFIG_FIELDS` declares each `PipelineConfig` field once; the read,
+    the stricter-of combine and the cache check all follow from its row."""
+
+    NOT_READ = {"base_sha", "error", "notes", "loop_merge", "head_check_inputs"}
+
+    def read_every_setting(self) -> policy.PipelineConfig:
+        files = {policy.CONFIG_PATH: EVERY_SETTING, TEAM_YAML: SOURCE_CONTROL}
+        return policy.read_config_at(REPO, SHA, lambda path, _sha: files.get(path))
+
+    def test_every_field_has_exactly_one_row(self) -> None:
+        names = [row.name for row in policy.CONFIG_FIELDS]
+        self.assertEqual(len(names), len(set(names)))
+        self.assertEqual(
+            set(names), {f.name for f in dataclasses.fields(policy.PipelineConfig)}
+        )
+
+    def test_every_row_declares_its_read_combine_and_cache_check(self) -> None:
+        concern_keys = dict(policy._CONFIG_CONCERN_KEYS)
+        for row in policy.CONFIG_FIELDS:
+            with self.subTest(row.name):
+                self.assertTrue(callable(row.valid))
+                self.assertTrue(callable(row.combine) or row.combine)
+                self.assertEqual(row.read is None, row.name in self.NOT_READ)
+                if row.key is not None:
+                    self.assertEqual(concern_keys[row.key], row.many)
+        self.assertEqual(
+            {r.name for r in policy.CONFIG_FIELDS if isinstance(r.combine, str)},
+            set(policy.BASE_KEPT_FIELDS),
+        )
+
+    def test_every_read_row_reads_its_setting(self) -> None:
+        config = self.read_every_setting()
+        self.assertEqual((config.notes, config.error), ((), None))
+        unset = policy.PipelineConfig(SHA, "off", None, None, None, (), None)
+        for row in policy.CONFIG_FIELDS:
+            if row.read is not None:
+                with self.subTest(row.name):
+                    self.assertNotEqual(
+                        getattr(config, row.name), getattr(unset, row.name)
+                    )
+
+    def test_a_saved_read_of_every_setting_round_trips(self) -> None:
+        config = self.read_every_setting()
+        saved = json.loads(json.dumps(dataclasses.asdict(config)))
+        self.assertEqual(policy._cached_config(saved), config)
+
+    def test_an_invalid_saved_value_for_any_field_is_a_miss(self) -> None:
+        good = json.loads(json.dumps(dataclasses.asdict(self.read_every_setting())))
+        for row in policy.CONFIG_FIELDS:
+            with self.subTest(row.name):
+                self.assertIsNone(
+                    policy._cached_config({**good, row.name: {"not": "saved"}})
+                )
+        for name, value in (
+            ("quarantine_days", 0),
+            ("quarantine_days", policy.MAX_QUARANTINE_DAYS + 1),
+            ("quarantine_days", "7"),
+            ("confirm_wait_minutes", -1),
+            ("confirm_wait_minutes", policy.MAX_CONFIRM_WAIT_MINUTES + 1),
+            ("lane_prs", "sometimes"),
+            ("synced_copy_apps", [0]),
+            ("synced_copy_apps", ["42"]),
+            ("synced_copy_branch", 5),
+            ("max_in_flight", policy.MAX_IN_FLIGHT_CEILING + 1),
+            ("max_queue_ejections", policy.MAX_QUEUE_EJECTIONS_LIMIT + 1),
+        ):
+            with self.subTest(name=name, value=value):
+                self.assertIsNone(policy._cached_config({**good, name: value}))
+
+
 class ConfigAtIsSharedByCommit(unittest.TestCase):
     """`config_at`: one read of the config files per commit per run, shared
     through the run cache by commit; a read with a note is read again."""
