@@ -3,6 +3,14 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [19.5.6] - 2026-12-13
+
+### Fixed
+
+- Worktree cleanup protects recent and resumed claims. It rechecks processes, Git operations, carried edits, locks and recovery records before removal. Claim changes, session hooks and final removal share a nonblocking guard.
+- Cleanup leaves branches Git cannot confirm as merged. Preview no longer prunes remote refs or expires old reports.
+- Recovery expiry verifies archive ownership and skips malformed, redirected or changed recovery data.
+
 ## [19.5.5] - 2026-12-13
 
 ### Changed
