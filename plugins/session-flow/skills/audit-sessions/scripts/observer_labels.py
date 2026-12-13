@@ -528,6 +528,8 @@ def run_share(args: argparse.Namespace) -> tuple[str, Row]:
     field: str = args.field
     exclude: list[str] = args.exclude
     check_field(field)
+    for v in exclude:
+        check_value(field, v, "--exclude")
     labels = read_jsonl(args.labels)
     weight_of = None if args.sample is None else _read_weights(args.sample)
     excluded: Counter[str] = Counter()

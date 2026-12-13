@@ -418,6 +418,22 @@ class ShareTests(Case):
         self.assertAlmostEqual(no["wilson95"][0], 0.055, delta=5e-4)
         self.assertAlmostEqual(no["wilson95"][1], 0.174, delta=5e-4)
 
+    def test_an_exclude_value_outside_the_field_schema_is_an_error(self) -> None:
+        path = write_jsonl(
+            self.tmp / "labels.jsonl",
+            [{"id": "a", "would_change": "no"}, {"id": "b", "would_change": "unclear"}],
+        )
+        summary = self.error(
+            "share",
+            "--labels",
+            str(path),
+            "--field",
+            "would_change",
+            "--exclude",
+            "unlcear",
+        )
+        self.assertIn("unlcear", summary)
+
 
 if __name__ == "__main__":
     unittest.main()
