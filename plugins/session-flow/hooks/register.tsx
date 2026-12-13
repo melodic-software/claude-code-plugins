@@ -2,7 +2,7 @@ import type { EngineInterface, Register } from 'claude-code'
 
 import { readZone } from './context-zone-reader.js'
 import { askedRow, band } from './observer-band.js'
-import { type CheckRequest, type Effect, type Event, type Options, type Rate, initial, optionalKinds, readOptions, step } from './observer-machine.js'
+import { type CheckRequest, type Effect, type Event, type Options, type Rate, initial, optionalKinds, readOptions, shownFields, step } from './observer-machine.js'
 import { about, type BatchCall, batchLines, buildPrompt, type Finding, type FinishDetail, isKnown, ledgerHeader, ledgerLine, ledgerSection, remember, summarize, type Trigger } from './observer-live.js'
 import { codify, commandKey, errorKey, type HarnessEvent, type HarnessFinding, harness, harnessInitial, harnessResume, type HookRun, type Platform, type RuleRow, sessionCommand, transcriptScan } from './observer-harness.js'
 import { teamLayer } from './observer-team.js'
@@ -127,8 +127,7 @@ const lastDayRows = async ($: EngineInterface) => {
 }
 
 const accept = async ($: EngineInterface, req: CheckRequest, finding: Finding) => {
-  const redact = (t: string) => $.session.redact(t)
-  const f = { ...finding, finding: await redact(finding.finding), rule: await redact(finding.rule), evidence: await redact(finding.evidence) }
+  const f = await redacted($, finding)
   if (f.fix?.route === 'session' && f.fix.command === '')
     f.fix = { ...f.fix, command: sessionCommand(where(), f.finding, `An observer in another session found: ${f.finding} Rule: ${f.rule} Evidence: ${f.evidence} Check whether it still holds and fix it.`) }
   const ledger = await writeFinding($, await iso($), req.trigger, req.turnId, req.step, f)
@@ -272,7 +271,13 @@ const checkState = async ($: EngineInterface) => {
   return { paused: (await $.store.get('paused')) === true, skip: await count($, 'skip') }
 }
 
-const redacted = async ($: EngineInterface, f: Finding): Promise<Finding> => ({ ...f, finding: await $.session.redact(f.finding), rule: await $.session.redact(f.rule), evidence: await $.session.redact(f.evidence) })
+const redacted = async ($: EngineInterface, f: Finding): Promise<Finding> => ({
+  ...f,
+  finding: await $.session.redact(f.finding),
+  rule: await $.session.redact(f.rule),
+  evidence: await $.session.redact(f.evidence),
+  ...(f.source === undefined ? {} : { source: await $.session.redact(f.source) }),
+})
 
 const runCheck = async ($: EngineInterface, trigger: Trigger, turnId: string, stepIndex: number) => {
   const now = await checkState($).catch(() => ({ paused: true, skip: 0, failed: true }))
@@ -285,9 +290,7 @@ const runCheck = async ($: EngineInterface, trigger: Trigger, turnId: string, st
   let outcome = 'error'
   let usage: Usage | undefined
   let detail: FinishDetail | undefined
-  let category: string | undefined
-  let key: string | undefined
-  let rule: string | undefined
+  let shown: (ReturnType<typeof about> & ReturnType<typeof shownFields> & { rule: string }) | undefined
   let carried: Finding | undefined
   try {
     started = await $.clock.now()
@@ -302,16 +305,19 @@ const runCheck = async ($: EngineInterface, trigger: Trigger, turnId: string, st
     const fin = done.effects.find(fx => fx.kind === 'finish')
     if (fin?.kind === 'finish') detail = fin.detail
     const acc = done.effects.find(fx => fx.kind === 'accept')
-    if (outcome === 'shown' && acc?.kind === 'accept') ({ category, key, rule } = { ...about({ ...acc.finding, finding: await $.session.redact(acc.finding.finding) }), rule: await $.session.redact(acc.finding.rule) })
+    if (outcome === 'shown' && acc?.kind === 'accept') {
+      const f = await redacted($, acc.finding)
+      shown = { ...about(f), rule: f.rule, ...shownFields(f, opts.routeCeilings) }
+    }
   } catch {
     outcome = 'error'
   } finally {
     const paused = await $.store.get('paused').then(v => v === true, () => true)
     await dispatch($, { kind: 'check-finished', paused }).catch(() => undefined)
     const latencyMs = (await $.clock.now()) - started
-    await record($, { at: await iso($), trigger, turnId, step: stepIndex, outcome, latencyMs, usage, ...(req.busyDropped ? { busyDropped: req.busyDropped } : {}), ...detail, ...(category ? { category, key, rule } : {}), ...(stale ? { carried: carried !== undefined } : {}) }).catch(() => undefined)
+    await record($, { at: await iso($), trigger, turnId, step: stepIndex, outcome, latencyMs, usage, ...(req.busyDropped ? { busyDropped: req.busyDropped } : {}), ...detail, ...shown, ...(stale ? { carried: carried !== undefined } : {}) }).catch(() => undefined)
   }
-  if (rule !== undefined) await codifyCheck($, rule).catch(() => undefined)
+  if (shown !== undefined) await codifyCheck($, shown.rule).catch(() => undefined)
 }
 
 const runHarness = async ($: EngineInterface, e: HarnessEvent) => {

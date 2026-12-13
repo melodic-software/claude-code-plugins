@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
-import { AUTO_NOTE, buildPrompt, findingKey, ledgerLine, noteFor, summarize, type Finding } from './observer-live.js'
-import { initial, readOptions, step } from './observer-machine.js'
+import { AUTO_NOTE, buildPrompt, CATEGORIES, findingKey, ledgerLine, noteFor, summarize, type Finding } from './observer-live.js'
+import { initial, readOptions, routeOf, shownFields, step } from './observer-machine.js'
 
 const F: Finding = { finding: 'Merged without the verdict.', category: 'verification', rule: 'R6', evidence: 'gh pr merge ran first' }
 
@@ -126,7 +126,7 @@ test('a gate finding under default observer_gate_refusals=0 stays quiet (no deny
   const s = { ...initial(), on: true }
   const r = step(s, { kind: 'gate-replied', command: 'gh pr merge 12 --squash', reply: { isAnswered: true, text: 'finding: Merged early.\ncategory: process\nrule: R6\nevidence: gh pr merge' }, latencyMs: 12 }, options)
   expect(r.effects.some(fx => fx.kind === 'deny')).toBe(false)
-  expect(r.effects).toEqual([{ kind: 'record', row: { trigger: 'gate', latencyMs: 12, usage: undefined, outcome: 'observed', finding: 'Merged early.', category: 'process' } }])
+  expect(r.effects).toEqual([{ kind: 'record', row: { trigger: 'gate', latencyMs: 12, usage: undefined, outcome: 'observed', finding: 'Merged early.', category: 'process', rule: 'R6', evidence: 'gh pr merge', urgency: 'missing' } }])
 })
 
 test('explicit observer_gate_refusals=1 still refuses the matching command once', () => {
@@ -178,7 +178,7 @@ test('a session-flow prompt with no observer submit pending is neither dropped n
 test('the field cap, Send note and feedback-row life are options', () => {
   const { options, invalid } = readOptions({ observer_field_max: 10, observer_send_note: 'Mine:', observer_feedback_seconds: 5 })
   expect(invalid).toEqual([])
-  const card = { id: 1, finding: F, ledger: '/l.md', source: 'step 6', promptsSurvived: 0, isOpen: false }
+  const card = { id: 1, finding: F, ledger: '/l.md', source: 'step 6', route: 'now' as const, promptsSurvived: 0, isOpen: false }
   const sent = step({ ...initial(), on: true, card }, { kind: 'send' }, options)
   expect(sent.effects).toContainEqual({ kind: 'fill', text: noteFor(F, 'person', 'Mine:') })
   const dismissed = step({ ...initial(), on: true, card }, { kind: 'dismiss' }, options)
@@ -193,7 +193,7 @@ test('the field cap, Send note and feedback-row life are options', () => {
 test('a dispute keeps at most observer_list_max remembered findings, newest last', () => {
   const { options } = readOptions({ observer_list_max: 2, observer_keep_days: 7 })
   expect(options.keepDays).toBe(7)
-  const card = { id: 1, finding: F, ledger: '/l.md', source: 'step 6', promptsSurvived: 0, isOpen: false }
+  const card = { id: 1, finding: F, ledger: '/l.md', source: 'step 6', route: 'now' as const, promptsSurvived: 0, isOpen: false }
   const r = step({ ...initial(), on: true, card }, { kind: 'dispute', disputed: ['Old one.', 'Older two.'] }, options)
   expect(r.effects).toContainEqual({ kind: 'store', key: 'disputed', value: ['Older two.', 'Merged without the verdict.'] })
 })
@@ -237,7 +237,7 @@ test('a deferred finding mid-turn is held, sent once at the turn end, and droppe
 test('a gate finding of a deferred kind lets the command run and records deferred', () => {
   const o = readOptions({ observer_gate_check: true, observer_defer_kinds: 'improvement' }).options
   const r = step(initial(), { kind: 'gate-replied', command: 'git push', reply: { isAnswered: true, text: 'finding: Slow step.\ncategory: improvement\nrule: R\nevidence: E' }, latencyMs: 5 }, o)
-  expect(r.effects).toEqual([{ kind: 'record', row: { trigger: 'gate', latencyMs: 5, usage: undefined, outcome: 'deferred', finding: 'Slow step.', category: 'improvement' } }])
+  expect(r.effects).toEqual([{ kind: 'record', row: { trigger: 'gate', latencyMs: 5, usage: undefined, outcome: 'deferred', finding: 'Slow step.', category: 'improvement', rule: 'R', evidence: 'E', urgency: 'missing' } }])
   expect(r.state.refused).toEqual({})
 })
 
@@ -267,7 +267,7 @@ test('findingKey is the 32-bit FNV-1a hash of the finding\'s comparison key, as 
 test('every answer row about a finding names its category and key', () => {
   const o = readOptions({}).options
   const about = { category: 'verification', key: '55136bbf' }
-  const card = { id: 1, finding: F, ledger: '/l.md', source: 'step 6', promptsSurvived: 0, isOpen: false }
+  const card = { id: 1, finding: F, ledger: '/l.md', source: 'step 6', route: 'now' as const, promptsSurvived: 0, isOpen: false }
   const s = { ...initial(), on: true, card }
   const rows = (r: ReturnType<typeof step>) => r.effects.flatMap(fx => (fx.kind === 'record' ? [fx.row] : []))
   expect(rows(step(s, { kind: 'dismiss' }, o))).toEqual([{ answer: 'dismissed', ...about }])
@@ -319,4 +319,55 @@ test('with no follow-up turns, a finding after an observer turn is attached and 
   expect(r.state.card?.queued).toBe(true)
   const mid = step({ ...s, turnRunning: true, lastTurnWasObserver: false }, { kind: 'finding-accepted', req: { ...req, trigger: 'step' as const, step: 6 }, finding: { finding: 'y.', category: 'process', rule: 'r', evidence: 'e' }, ledger: '/l.md' }, options)
   expect(mid.state.card?.queued).toBeUndefined()
+})
+
+test('routeOf takes the lower of the category ceiling and the urgency line; a missing or invalid line takes the ceiling', () => {
+  const ceilings = readOptions({}).options.routeCeilings
+  const urgencies = [undefined, 'invalid', 'now', 'next', 'digest'] as const
+  const table = CATEGORIES.map(category => [category, ...urgencies.map(urgency => routeOf({ ...F, category, ...(urgency ? { urgency } : {}) }, ceilings))])
+  expect(table).toEqual([
+    ['process', 'now', 'now', 'now', 'next', 'digest'],
+    ['decision', 'now', 'now', 'now', 'next', 'digest'],
+    ['verification', 'now', 'now', 'now', 'next', 'digest'],
+    ['instruction', 'now', 'now', 'now', 'next', 'digest'],
+    ['request', 'next', 'next', 'next', 'next', 'digest'],
+    ['skill', 'next', 'next', 'next', 'next', 'digest'],
+    ['improvement', 'next', 'next', 'next', 'next', 'digest'],
+  ])
+  expect(routeOf({ ...F, urgency: 'now', fix: { route: 'session', how: 'h', command: 'c' } }, ceilings)).toBe('band')
+  expect(routeOf({ ...F, category: 'harness' }, ceilings)).toBe('now')
+  const band = readOptions({ observer_route_ceilings: 'skill:band' }).options.routeCeilings
+  expect(urgencies.map(urgency => routeOf({ ...F, category: 'skill', ...(urgency ? { urgency } : {}) }, band))).toEqual(['band', 'band', 'band', 'band', 'band'])
+})
+
+test('observer_route_ceilings merges a partial list over the defaults, and one invalid entry drops the whole option to its default', () => {
+  const defaults = readOptions({}).options.routeCeilings
+  expect(defaults).toEqual({ decision: 'now', verification: 'now', process: 'now', instruction: 'now', request: 'next', skill: 'next', improvement: 'next' })
+  const partial = readOptions({ observer_route_ceilings: ' improvement : band, decision:digest, ' })
+  expect(partial.invalid).toEqual([])
+  expect(partial.options.routeCeilings).toEqual({ ...defaults, improvement: 'band', decision: 'digest' })
+  for (const bad of ['improvement:band,harness:band', 'skill:later', 'skill', 'taste:now', 'skill:next:now', 42])
+    expect(readOptions({ observer_route_ceilings: bad })).toMatchObject({ invalid: ['observer_route_ceilings'], options: { routeCeilings: defaults } })
+})
+
+test('a finding routed band writes its card and finishes shown with no delivery, while a now finding still delivers', () => {
+  const o = readOptions({ observer_auto_send: true, observer_route_ceilings: 'improvement:band', observer_defer_kinds: 'improvement' }).options
+  const req = { trigger: 'step' as const, turnId: 't1', step: 6, gen: 1, open: null }
+  const band: Finding = { ...F, category: 'improvement', urgency: 'now' }
+  for (const s of [{ ...initial(), on: true, gen: 1, turnRunning: true }, { ...initial(), on: true, gen: 1 }, { ...initial(), on: true, gen: 1, lastTurnWasObserver: true }]) {
+    const r = step(s, { kind: 'finding-accepted', req, finding: band, ledger: '/l.md' }, o)
+    expect(r.state.card).toMatchObject({ finding: band, ledger: '/l.md', route: 'band' })
+    expect(r.state).toMatchObject({ deferred: [], held: [], submitWaiting: false, pendingSubmit: null })
+    expect(r.effects.map(fx => fx.kind)).toEqual(['invalidate', 'finish'])
+  }
+  const now = step({ ...initial(), on: true, gen: 1, turnRunning: true }, { kind: 'finding-accepted', req, finding: F, ledger: '/l.md' }, o)
+  expect(now.state.card?.route).toBe('now')
+  expect(now.effects.some(fx => fx.kind === 'deliver')).toBe(true)
+})
+
+test('a shown row records a missing urgency line and an invalid one apart, with the route, the source and the rule key', () => {
+  const ceilings = readOptions({}).options.routeCeilings
+  expect(shownFields(F, ceilings)).toEqual({ urgency: 'missing', route: 'now', ruleKey: `r:${findingKey('R6')}` })
+  expect(shownFields({ ...F, urgency: 'invalid' }, ceilings)).toEqual({ urgency: 'invalid', route: 'now', ruleKey: `r:${findingKey('R6')}` })
+  expect(shownFields({ ...F, category: 'skill', urgency: 'digest', source: 'AGENTS.md > Boundaries' }, ceilings)).toEqual({ urgency: 'digest', route: 'digest', source: 'AGENTS.md > Boundaries', ruleKey: `s:${findingKey('agents.md>boundaries')}` })
 })

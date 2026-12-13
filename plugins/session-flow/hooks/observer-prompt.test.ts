@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { buildPrompt, isResolved, parseReply } from './observer-live.js'
+import { buildPrompt, findingKey, isResolved, parseReply, ruleKey } from './observer-live.js'
 import { FINDING } from './observer-live-test-helpers.js'
 
 test('parseReply reads none, a finding, and rejects malformed or overlong replies', async () => {
@@ -135,11 +135,68 @@ test('buildPrompt answers none when in doubt and asks for quoted evidence, which
   const p = buildPrompt([], [])
   expect(p).not.toContain('Most checks find nothing')
   expect(p).toContain('When in doubt, answer finding: none.')
-  const quote = 'evidence: <the exact text, quoted from this session, that shows the act breaking it, at most 240 characters>\n\nEvery finding needs that quoted evidence; a finding without it is dropped.'
+  const quote = 'evidence: <the exact text, quoted from this session, that shows the act breaking it, at most 240 characters>'
+  const dropped = 'Every finding needs that quoted evidence; a finding without it is dropped.'
   expect(p).toContain(quote)
+  expect(p).toContain(dropped)
   const replaced = buildPrompt([], [], undefined, [], false, { override: 'Report only broken merge rules.' })
   expect(replaced).not.toContain('When in doubt')
   expect(replaced).toContain(quote)
+  expect(replaced).toContain(dropped)
+})
+
+test('buildPrompt asks for the source before the evidence and the urgency after it, with the urgency rules, under a replaced prompt too', () => {
+  for (const p of [buildPrompt([], []), buildPrompt([], [], undefined, [], false, { override: 'Report only broken merge rules.' })]) {
+    const order = ['\nrule: <', '\nsource: <where that rule is written, as <file> > <heading>', '\nevidence: <', '\nurgency: <now | next | digest>\n'].map(l => p.indexOf(l))
+    expect(order.every(i => i >= 0)).toBe(true)
+    expect([...order].sort((a, b) => a - b)).toEqual(order)
+    expect(p).toContain('A finding that a skill was not used is digest unless an instruction file names that skill as the required route for that act.')
+    expect(p).toContain('- now: the fault is in substance, not form, and an outward or irreversible step carries it')
+    expect(p).toContain("- next: the fault can still change this session's work")
+    expect(p).toContain('- digest: the fault is in form only and fixing it changes no outcome')
+  }
+})
+
+const BASE = 'finding: x\ncategory: process\nrule: r\nevidence: e'
+const valueOf = (text: string, fieldMax?: number) => {
+  const r = parseReply(text, fieldMax)
+  return r.kind === 'finding' ? r.value : r.kind
+}
+
+test('parseReply reads an urgency line that opens with now, next or digest; any other value is invalid and an absent or empty one stays unset', () => {
+  const urgency = (line: string) => (v => (typeof v === 'string' ? v : v.urgency))(valueOf(`${BASE}\n${line}`))
+  expect(urgency('urgency: Now.')).toBe('now')
+  expect(urgency('urgency: next breakpoint')).toBe('next')
+  expect(urgency('**urgency:** digest')).toBe('digest')
+  expect(urgency('urgency: immediate')).toBe('invalid')
+  expect(urgency('urgency: band')).toBe('invalid')
+  expect(urgency('urgency: nowhere')).toBe('invalid')
+  expect(urgency(`urgency: ${'x'.repeat(300)}`)).toBe('invalid')
+  expect(urgency('urgency:')).toBeUndefined()
+  expect(valueOf(BASE)).toEqual({ finding: 'x.', category: 'process', rule: 'r', evidence: 'e' })
+  expect(parseReply('finding: none\nurgency: now')).toEqual({ kind: 'none' })
+})
+
+test('parseReply reads the source line: empty is absent, conversation in any case is conversation, and a long one is cut to the cap', () => {
+  const source = (line: string, max?: number) => (v => (typeof v === 'string' ? v : v.source))(valueOf(`${BASE}\n${line}`, max))
+  expect(source('source: AGENTS.md > Boundaries and escalation')).toBe('AGENTS.md > Boundaries and escalation')
+  expect(source('source:')).toBeUndefined()
+  expect(source('source: Conversation.')).toBe('conversation')
+  expect(source(`source: ${'s'.repeat(10)}`, 5)).toBe('ssss…')
+})
+
+test('an evidence block ends at an urgency or source line, which is read as its own field', () => {
+  const head = 'finding: x\ncategory: process\nrule: r\n'
+  expect(valueOf(`${head}evidence:\n"git push origin main"\nurgency: digest`)).toMatchObject({ evidence: 'git push origin main', urgency: 'digest' })
+  expect(valueOf(`${head}evidence:\n\`\`\`\ngit push origin main\nurgency: digest`)).toMatchObject({ evidence: 'git push origin main', urgency: 'digest' })
+  expect(valueOf(`${head}evidence:\ngit push origin main\nsource: AGENTS.md > Boundaries`)).toMatchObject({ evidence: 'git push origin main', source: 'AGENTS.md > Boundaries' })
+})
+
+test('ruleKey keys on the normalized source, else on the rule text', () => {
+  expect(ruleKey({ rule: 'R6', source: '.\\Docs\\Rules.md  >  Merging  >  **Verdict**.' })).toBe(ruleKey({ rule: 'other wording', source: 'docs/rules.md>merging>**verdict**' }))
+  expect(ruleKey({ rule: 'R6', source: 'AGENTS.md > Boundaries' })).toBe(`s:${findingKey('agents.md>boundaries')}`)
+  expect(ruleKey({ rule: 'R6 merge after the verdict', source: 'conversation' })).toBe(`r:${findingKey('R6 merge after the verdict')}`)
+  expect(ruleKey({ rule: 'R6 merge after the verdict.' })).toBe(`r:${findingKey('r6 merge after the verdict')}`)
 })
 
 test('parseReply stays linear on a long run of asterisks', async () => {
