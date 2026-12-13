@@ -241,6 +241,10 @@ deny "a compliant heredoc create, then an edit whose heredoc breaks the format" 
 deny "a heredoc create breaking the format, then a compliant heredoc edit" "$(hd 'gh pr create --title t' "$NOFIX")"$'\n'"$(hd 'gh pr edit 5' "$GOOD")" "$FULL" 'Missing a "## Fix" section'
 deny "a piped heredoc for each of two creates, the second breaking the format" "cat <<'EOF' | gh pr create --title t --body-file -"$'\n'"$GOOD"$'\n'"EOF"$'\n'"cat <<'EOF' | gh pr create --title u -F -"$'\n'"$NOFIX"$'\n'"EOF" "$FULL" 'Missing a "## Fix" section'
 deny "a piped body for one create, then a heredoc create breaking the format" "printf x | gh issue create -t t -F -; $(hd 'gh pr create --title t' "$NOFIX")" "$FULL" 'Missing a "## Fix" section'
+UNREL="cat >/dev/null <<'EOF'"$'\n'"$NOFIX"$'\n'"EOF"
+pass "an unrelated heredoc, a piped create, then a compliant heredoc create" "$UNREL"$'\n'"cat good.md | gh pr create -t t -F -"$'\n'"$(hd 'gh pr create --title u' "$GOOD")" "$FULL"
+pass "a piped create, then an unrelated heredoc it does not read" "printf x | gh pr create -t t -F -; $UNREL" "$FULL"
+deny "an unrelated heredoc, then a heredoc create breaking the format" "$UNREL"$'\n'"$(hd 'gh pr create --title t' "$NOFIX")" "$FULL" 'Missing a "## Fix" section'
 BOTH=$(mkrepo both $'pr_body_required_sections:\n  - Summary\n  - Fix\n'"$IKEY")
 pass "an issue heredoc then a PR heredoc, each judged against its own template" "$(hd 'gh issue create --title t' "$IGOOD")"$'\n'"$(hd 'gh pr create --title t' "$GOOD")" "$BOTH"
 deny "an issue heredoc then a PR heredoc missing a section" "$(hd 'gh issue create --title t' "$IGOOD")"$'\n'"$(hd 'gh pr create --title t' "$NOFIX")" "$BOTH" 'Missing a "## Fix" section'

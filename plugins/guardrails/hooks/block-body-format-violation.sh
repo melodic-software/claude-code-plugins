@@ -127,7 +127,7 @@ _bfv_body_flag() {
   done
 }
 
-_BFV_STDIN_ORD=0 _BFV_STDIN_N=1
+_BFV_HD=""
 
 _bfv_body() {
   _bfv_body_flag 0 "${#GHPOST_TEXTS[@]}"
@@ -145,13 +145,14 @@ _bfv_body() {
   fi
   [[ "$val" != - ]] && _BFV_BODY_FILE="$val"
   if [[ "$val" == - ]]; then
+    # Judge only the here-doc tied to this segment's stdin; a piped or
+    # ambiguous stdin is left unjudged rather than paired by position.
+    [[ "$_BFV_HD" == [0-9]*:* ]] || return 1
     ghpost::heredocs
-    local h=0
-    if ((${#GHPOST_HEREDOCS[@]} == _BFV_STDIN_N)); then
-      h=$_BFV_STDIN_ORD
-    else
-      ((${#GHPOST_HEREDOCS[@]} == 1)) || return 1
-    fi
+    local h="${_BFV_HD%%:*}" e
+    ((h < ${#GHPOST_HEREDOCS[@]} && ${#GHPOST_HEREDOCS[@]} == GHPOST_HD_SEEN)) || return 1
+    e="${HOOK_HEREDOC_BODIES[h]#* * * * }"
+    [[ "$e" == "${_BFV_HD#*:}" ]] || return 1
     _BFV_BODY="${GHPOST_HEREDOCS[h]%$'\n'}"
     _BFV_BODY="${_BFV_BODY%"${_BFV_BODY##*$'\n'}"}"
     return 0
@@ -188,14 +189,7 @@ _bfv_bash() {
   [[ " ${judged[*]} " == *" $k "* ]] || exit 2
   form="${GHPOST_SEG_FORM[k]}"
   _BFV_FORM="${form#gh-}"
-  local j
-  _BFV_STDIN_N=0
-  for j in "${judged[@]}"; do
-    _bfv_body_flag "${GHPOST_SEG_START[j]}" "${GHPOST_SEG_LEN[j]}"
-    [[ "$_BFV_KIND" == file && "$_BFV_VAL" == - ]] || continue
-    ((j == k)) && _BFV_STDIN_ORD=$_BFV_STDIN_N
-    _BFV_STDIN_N=$((_BFV_STDIN_N + 1))
-  done
+  _BFV_HD="${GHPOST_SEG_HD[k]-}"
   GHPOST_TEXTS=("${GHPOST_TEXTS[@]:GHPOST_SEG_START[k]:GHPOST_SEG_LEN[k]}")
   local r="${GHPOST_SEG_REPO[k]-}" re_repo='(^|[[:space:]])(-R|--repo)(=|[[:space:]]+)?([^[:space:];&|)]+)'
   [[ -z "$r" && " ${GHPOST_TEXTS[*]} " =~ $re_repo ]] && r="${BASH_REMATCH[4]}"
