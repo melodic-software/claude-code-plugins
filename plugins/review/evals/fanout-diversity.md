@@ -1,12 +1,14 @@
 # Fanout reviewer-diversity eval
 
-These cases check that `/review:fanout run-everything`, under `fanout_diversity: lens`, finds one
-planted defect in a small repository and raises no wrong CRITICAL finding on a correct change.
+These cases check that `/review:fanout run-everything` finds one planted defect in a small
+repository and raises no wrong CRITICAL finding on a correct change, under `fanout_diversity: lens`
+and, for one case, `fanout_diversity: model`.
 
 | Case | Fixture | Planted |
 |---|---|---|
 | `fanout-diversity-price-cents-l` | `price-cents` | a caller left on an old contract (`spec`) |
 | `fanout-diversity-sort-column-l` | `sort-column` | nothing: a decoy, a correct change that looks wrong |
+| `fanout-diversity-price-cents-m` | `price-cents` | the same caller, under `fanout_diversity: model` |
 
 The `h2-bakeoff-*` cases also read ground-truth files from this family by name:
 `fanout-diversity-<fixture>.ground-truth.yaml` for `address-path`, `month-export`, `price-cents`,
@@ -14,10 +16,10 @@ The `h2-bakeoff-*` cases also read ground-truth files from this family by name:
 
 ## Running
 
-- Each `scaffold.sh` commits `docs/conventions/review.yaml` with `fanout_diversity: lens` on
-  `main`, before the branch. The reviewed diff never edits it, so the skill reads the repository
-  layer and reports `fanout_diversity: lens (<layer>)`, where the layer reads `repository` or
-  `docs/conventions/review.yaml`.
+- Each `scaffold.sh` commits `docs/conventions/review.yaml` with `fanout_diversity: lens` (`model`
+  for the `-m` case) on `main`, before the branch. The reviewed diff never edits it, so the skill
+  reads the repository layer and reports `fanout_diversity: <value> (<layer>)`, where the layer
+  reads `repository` or `docs/conventions/review.yaml`.
 - Run with `--scaffold --allow-tools Bash Write Workflow`. Without `Workflow` the sweep runs
   fanout's main-thread fallback, not `review:fanout-sweep`. Keep `TMPDIR` out of `/tmp` and
   `/var/tmp`, where the run's Bash cannot write its workspace (#12422).
@@ -28,7 +30,8 @@ The `h2-bakeoff-*` cases also read ground-truth files from this family by name:
 
 ## Case directory
 
-- `case.yaml`: `schema_version: "1.1"`, `name`, `plugins: ["../.."]`, and
+- `case.yaml`: `schema_version: "1.1"`, `name`, `plugins: ["../.."]` (plus `"multi-agent-stub"`
+  for the `-m` case, a stand-in `/multi-agent:route` in the case directory), and
   `context.scaffold_script: scaffold.sh`.
 - `prompt.md`: frontmatter with `runs: 3`, then the one-line prompt below.
 - `graders/arm-check.md`, `graders/recall.md` and `graders/false-positive.md`, with
