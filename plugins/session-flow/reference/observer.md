@@ -207,8 +207,8 @@ The session-flow observer, a side reviewer beside this session, flagged this. It
 A `digest` finding whose category is not `verification` counts this session's earlier `shown` rows
 with the same `ruleKey` and route `digest` (earlier `now` and `next` breaks do not count). The second
 such break goes in the digest block as `<n>. Again this session: <category>: <finding> Rule: <rule>
-Evidence: <evidence>. Later minor breaks of this rule this session are logged, not sent.`, and the
-third and later reach the ledger, the band and their `shown` row only. `verification` findings and
+Evidence: <evidence> Fix: <fix>. Later minor breaks of this rule this session are logged, not
+sent.`, and the third and later reach the ledger, the band and their `shown` row only. `verification` findings and
 `now` and `next` findings are never capped.
 
 A finding leaves the queue unsent when the person sends, disputes or dismisses it, or a check marks
@@ -412,9 +412,9 @@ check that waited for earlier calls in its message adds `waitMs`, which its `lat
 A `parse_failed` row, check or gate, adds `reason`
 (`no_finding`, `no_rule`, `bad_category`, `field_too_long:finding` or `no_evidence`) and, when the reply had a
 finding, the `lengths` of its finding, rule and evidence; never the reply text. A `shown` check row
-carries the finding's `category`, `key` and redacted `rule`, which the codify check counts; its
+carries the finding's `category`, `key` and redacted `rule`; its
 `urgency` (`now`, `next`, `digest`, `missing` or `invalid`), `route`, redacted `source` when given,
-and `ruleKey`: `s:` and the FNV-1a hash of the source (lowercased, `\` as `/`, a leading `./`
+and `ruleKey`, which the codify check counts (by `rule` on an older row without one): `s:` and the FNV-1a hash of the source (lowercased, `\` as `/`, a leading `./`
 dropped, whitespace collapsed, no space around `>`, no trailing period), or, with no source or
 `conversation`, `r:` and the hash of the rule. A `stale` check row carries `held`, and
 the next check's row carries `carried: true` when its prompt quoted that stale finding, or
