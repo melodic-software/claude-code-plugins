@@ -294,7 +294,7 @@ D1-D5 (investigate/classify/reply); only the D6-D7 fix cycle requires full mode.
 - [ ] **D:** For each unaddressed **finding** (not comment): run the full D1–D7.5 cycle with
   its verification gates per [review-discipline.md](../../../reference/review-discipline.md) §3
   (read → explore → validate → classify → react → reply → fix → follow-up → author-conditional
-  thread resolution)
+  thread resolution, each verified on GitHub)
 - [ ] **E:** Finding-classification gate (**not** a merge-readiness check, see
   [safety.md](safety.md) "Two Gates, One Merge-Ready Authority"). Run
   `bash "<plugin-root>/scripts/babysit-readiness-gate.sh" <N>`. When the
@@ -316,10 +316,9 @@ D1-D5 (investigate/classify/reply); only the D6-D7 fix cycle requires full mode.
   requires it. Then confirm: all checks terminal + 2-min cooldown
 - [ ] **F:** Per-finding classification table + PR status report, both gates as separate fields (see §5.5)
 
-**"Done" means GitHub shows evidence.** A per-finding work item is addressed only when each
-write's exit status and response body show it landed on GitHub, and a fix commit passes D6's
-reachability check. Model memory of "I posted a reply" from an earlier iteration is not
-evidence; the §5.0.3 rescan re-reads it.
+**"Done" means GitHub shows evidence.** A per-finding work item is addressed only when the
+verification sub-step confirms the action landed on GitHub. Model memory of "I posted a reply"
+is not evidence. Re-query the API.
 
 ### 5.1.4 Fix cycle (full mode only)
 
@@ -579,6 +578,9 @@ none.
 
 ## 5.6 Performance notes
 
+- **Run the D5/D6/D7 verification sub-steps on every pass.** They exist because model
+  memory is unreliable across compaction boundaries. One API call to confirm costs seconds;
+  acting on false memory costs an entire re-processing cycle
 - **Quality over speed.** Processing 3 findings thoroughly with verified evidence is better
   than "processing" 10 findings with blanket classifications and no verification
 - **Evidence-based state, not memory-based state.** Never say "I already replied to that".
