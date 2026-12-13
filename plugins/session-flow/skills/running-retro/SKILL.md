@@ -117,7 +117,8 @@ Before appending, drop any returned finding that repeats one of this session's `
 sections in the ledger (the observer's): reference it by its heading instead, with its status
 (open, confirmed, disputed, resolved or auto-sent). The section's own `Status: open` line is never
 rewritten; read the status from the latest line appended later that names its finding, as
-[`observer.md`](${CLAUDE_PLUGIN_ROOT}/reference/observer.md) "Delivery" describes.
+[`observer.md`](${CLAUDE_PLUGIN_ROOT}/reference/observer.md) "Delivery" describes. A batched
+auto-send marks only its last finding, so an earlier finding in the batch can read `open` though it was sent.
 
 ### 4. Append to the running ledger
 

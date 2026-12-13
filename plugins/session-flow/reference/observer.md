@@ -87,7 +87,9 @@ case-insensitively without a trailing period.
 self-ignore guard the catch-up uses. The section ends with `Status: open`, which is never
 rewritten: Noted, Dispute, auto-clear and auto-send each append a later line naming the finding
 (`Confirmed`, `Disputed`, `Resolved by the assistant`, `Auto-sent`), and the latest such line is the
-finding's status. `<main checkout>` is the repository's main working tree
+finding's status. Auto-send appends `Auto-sent` only for the finding the band still shows when the
+delivery lands, which for a batch is its last finding; the batch's other findings were sent too
+but keep their earlier status (their `auto_sent` row counts them). `<main checkout>` is the repository's main working tree
 (`git rev-parse --git-common-dir`, minus `.git`), so a session started in a linked worktree keeps
 its ledger when the worktree is removed; outside a repository it is the session's project folder.
 Every ledger and usage write is an append (`node`'s `appendFileSync`, run through
