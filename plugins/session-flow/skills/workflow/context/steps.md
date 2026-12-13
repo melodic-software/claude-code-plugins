@@ -194,7 +194,8 @@ level") says, on this route too.
   author's reasoning cannot color what that reviewer concludes
   - **Pointer**: for the review-against-your-spec step, see
     [Review against your spec](https://code.claude.com/docs/en/best-practices#review-against-your-spec)
-- For a high-stakes diff, prefer a cross-vendor advisor **when one is enabled and set up**, for example the OpenAI Codex plugin, when its documented surface can take this artifact, invoked per its own docs, with the fresh-context same-vendor subagent as the stated fallback (this preference is this repository's judgment, not an upstream rule),
+- For a high-stakes diff, prefer a cross-vendor advisor for the fresh-context check (this
+  stage's reviewer under `strict`, stage 11's completion check under `standard` and `strict`) **when one is enabled and set up**, for example the OpenAI Codex plugin, when its documented surface can take this artifact, invoked per its own docs, with the fresh-context same-vendor subagent as the stated fallback (this preference is this repository's judgment, not an upstream rule),
   never a route to a command that may not resolve
   (per `docs/plugin-philosophy.md` "Fresh-eyes checkpoints" in the marketplace repository)
 - A diff that changes a user interface also gets an interface review through an interface-review
@@ -210,10 +211,12 @@ Prove the change achieved its intent, with evidence.
   the result match the Brief and plan? Exercise the affected flow, not just the compiler. The
   verdict comes from one fresh-context verifier given the Brief and the final diff, not the author,
   and it is the review lane's fresh-context check at `standard` (Stage 10). An
-  outcome-verification capability, if enabled, e.g. /verification:confirm, may run this check at
-  the level it reads, with the defect review of the final diff among its criteria; when it
-  dispatches no verifier, dispatch this check directly. Under
-  this skill's `light` or `off` level the report notes `verification: skipped (<level>)` instead
+  outcome-verification capability, if enabled, e.g. /verification:confirm, may run the outcome
+  half at the level it reads; unless its verifier's report shows it reviewed the final diff for
+  defects, dispatch that defect review directly to a fresh-context verifier as well, so a
+  capability that skips its verifier or checks only intent never drops it. For a high-stakes
+  diff, the cross-vendor preference in Stage 10 applies to this check. Under this skill's `light`
+  or `off` level the report notes `verification: skipped (<level>)` instead
 - **Never claim improvement without before/after measurements.** Baselines first, measure deltas,
   report with data
 - **Effort:** proving the outcome with evidence before the work is called done
