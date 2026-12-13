@@ -224,6 +224,36 @@ mcp_verdict "$(mcp_issue issue_write "" acme create)"
 assert_eq "MCP issue_write create with an empty body" "2 2" "$RCS"
 assert_contains "MCP issue_write create with an empty body names a heading" "$OUT_D" 'Missing a "### Steps to reproduce" heading'
 
+printf '%s\n' 'Thanks, rebased.' >"$FULL/comment.md"
+pass "C3 replay: a label edit, then a comment whose body is not a PR body" "gh pr edit 21656 --remove-label needs-human 2>&1 | grep github.com/ | head -1; gh pr comment 21656 --body-file comment.md 2>&1 | grep github.com/" "$FULL"
+deny "a label edit, then a create whose body breaks the format" "gh pr edit 5 --add-label x; gh pr create --title t --body-file nofix.md" "$FULL" 'Missing a "## Fix" section'
+deny "a comment, then a create whose body breaks the format" "gh pr comment 5 --body hi; gh pr create --title t --body-file nofix.md" "$FULL" 'Missing a "## Fix" section'
+deny "a compliant create, then an edit whose body breaks the format" "gh pr create --title t --body-file good.md; gh pr edit 5 --body-file nofix.md" "$FULL" 'Missing a "## Fix" section'
+deny "another repository's create, then this repository's create breaking the format" "gh issue create -R other/repo --title t --body x; gh pr create -R acme/widgets --title t --body-file nofix.md" "$FULL" 'Missing a "## Fix" section'
+pass "a compliant create here, then a short body for another repository named before the action" "gh pr -R acme/widgets create -t t -F good.md; gh pr -R other/repo create -t t -b short" "$FULL"
+deny "a breaking create here, then a short body for another repository named before the action" "gh pr -R acme/widgets create -t t -F nofix.md; gh pr -R other/repo create -t t -b short" "$FULL" 'Missing a "## Fix" section'
+pass "--repo= before the action naming another repository" "gh pr --repo=other/repo create -t t -F nofix.md" "$FULL"
+deny "--repo= before the action naming this repository" "gh pr --repo=acme/widgets create -t t -F nofix.md" "$FULL" 'Missing a "## Fix" section'
+pass "two compliant segments" "gh pr create --title t --body-file good.md && gh pr edit 5 --body-file good.md" "$FULL"
+RC=0
+OUT=$(GUARDRAILS_BFV_SEGMENT=9 bash "$HOOK" <<<"$(payload "gh pr create --title t --body-file good.md" "$FULL")" 2>&1) || RC=$?
+assert_eq "an inherited segment index without its parent marker -> ignored" "0" "$RC"
+RC=0
+OUT=$(GUARDRAILS_BFV_SEGMENT=9 GUARDRAILS_BFV_PARENT=1 bash "$HOOK" <<<"$(payload "gh pr create --title t --body-file nofix.md" "$FULL")" 2>&1) || RC=$?
+assert_eq "an inherited index with a foreign parent marker -> judged normally" "2" "$RC"
+assert_contains "an inherited index with a foreign parent marker -> names what is missing" "$OUT" 'Missing a "## Fix" section'
+
+printf '%s\n' "$INOAC" >"$ISSUE/edited.md"
+deny "C4 replay: sed -i on the body file, then issue create" "sed -i 's/^## Problem\$/## Context/' edited.md; gh issue create --title t --body-file edited.md" "$ISSUE" 'edit the file in a separate call' # portability-ok: payload text fed to the guard, never run
+deny "a python edit of the body file, then pr create" "python3 -c 'open(\"nofix.md\",\"a\").write(\"x\")'; gh pr create --title t --body-file nofix.md" "$FULL" 'edit the file in a separate call'
+deny "another file whose name ends in the body file's name, then pr create" "cat old-nofix.md; gh pr create --title t --body-file nofix.md" "$FULL" 'Missing a "## Fix" section'
+assert_eq "a longer file name -> no stale-file note" "" "$(grep 'separate call' <<<"$OUT_D")"
+deny "a title naming the body file" "gh pr create --title 'update nofix.md' --body-file nofix.md" "$FULL" 'Missing a "## Fix" section'
+assert_eq "a title naming the body file -> no stale-file note" "" "$(grep 'separate call' <<<"$OUT_D")"
+deny "a body file named only by the flag gets the plain reason" "gh issue create --title t --body-file edited.md" "$ISSUE" 'Missing a "### Acceptance criteria" heading'
+assert_absent "a body file named only by the flag has no separate-call note" "$OUT_D" 'separate call'
+pass "a conforming body file the command also touches first" "touch good.md; gh pr create --title t --body-file good.md" "$FULL"
+
 P=$(payload "gh pr create --title t --body-file good.md" "$FULL")
 t0=${EPOCHREALTIME/./}
 for _ in 1 2 3 4 5 6 7 8 9 10; do bash "$HOOK" <<<"$P" >/dev/null 2>&1; done

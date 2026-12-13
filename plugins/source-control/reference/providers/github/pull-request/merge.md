@@ -186,7 +186,9 @@ it evaluates a merge. When `gh pr checks` stops the command, the merge did not r
 - a failing required check: a refused merge, reported as below.
 
 An `--auto` arm and a merge-queue enqueue take no such prefix: both are meant to be placed before
-the checks finish, while `gh pr checks` still exits 8. Exit codes:
+the checks finish, while `gh pr checks` still exits 8. Write a merge-queue enqueue as an arm,
+`gh pr merge <pr_number> -R <owner>/<repo> --auto --match-head-commit <sha>`; a bare enqueue with
+neither `--auto` nor the checks prefix is the form auto-mode merge rules refuse. Exit codes:
 [gh pr checks](https://cli.github.com/manual/gh_pr_checks). Write the PR number and `-R <owner>/<repo>` literally, never as a
 variable, command substitution or loop: the guardrails merge guard reads the target from them and
 blocks a merge whose target it cannot resolve. `--match-head-commit <sha>`, with the sha written
@@ -304,9 +306,10 @@ On a triangular flow, replace its first line with the base repository named expl
 
 The script does not merge. After `merge-ready <sha> <queue|squash>`, run the
 [merge command](#merge-command) as its own Bash command with the PR number and repository written
-in: `--squash` when the script printed `squash`, no strategy flag when it printed `queue`. To pin
-the merge to the head the script checked, add `--match-head-commit` with the printed sha; with
-`--auto` the pin is required.
+in: `--squash` when the script printed `squash`; when it printed `queue`, no strategy flag and
+`--auto --match-head-commit` with the printed sha, so the enqueue is an arm pinned to the head the
+script checked. To pin an immediate squash merge the same way, add `--match-head-commit` with the
+printed sha; with `--auto` the pin is required.
 
 Behind a merge queue `gh pr merge` should enqueue and return; had required checks not passed it
 would arm auto-merge instead. It has also been seen to return with a `CLEAN` PR left out of the

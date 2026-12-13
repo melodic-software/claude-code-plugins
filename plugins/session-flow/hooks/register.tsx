@@ -19,6 +19,7 @@ type Call = BatchCall & { settled: Promise<void> }
 type GateReply = Extract<Event, { kind: 'gate-replied' }>['reply']
 
 const HOLD_MARGIN_MS = 1_000
+const QUEUE_ROW_MIN_MS = 500
 
 const fresh = () => ({ sid: '', dataDir: '', liveFile: '', ledgerDir: '', projectDir: '', repoDir: '', mainDir: '', ghRepo: '', platform: 'unknown' as Platform, icon: '◆', rows: [] as object[], repoGuidance: '', otherRules: undefined as RuleRow[] | undefined, transcript: '', transcriptAt: 0, hookRuns: [] as HookRun[] })
 let st = fresh()
@@ -144,7 +145,7 @@ const accept = async ($: EngineInterface, req: CheckRequest, finding: Finding) =
     f.fix = { ...f.fix, command: sessionCommand(where(), f.finding, `An observer in another session found: ${f.finding} Rule: ${f.rule} Evidence: ${f.evidence} Check whether it still holds and fix it.`) }
   const ledger = await writeFinding($, await iso($), req.trigger, req.turnId, req.step, f)
   await $.store.set('seen', remember(await list($, 'seen'), f.finding, opts.listMax))
-  return run($, { kind: 'finding-accepted', req, finding: f, ledger })
+  return run($, { kind: 'finding-accepted', req, finding: f, ledger, at: await $.clock.now() })
 }
 
 const perform = async ($: EngineInterface, fx: Effect): Promise<string | undefined> => {
@@ -203,7 +204,7 @@ const dispatch = async ($: EngineInterface, e: Event) => {
 const run = async ($: EngineInterface, e: Event) => (await dispatch($, e)).outcome
 
 const deliver = async ($: EngineInterface, fx: Extract<Effect, { kind: 'deliver' }>) => {
-  const done = (error?: string) => run($, { kind: 'delivered', cardId: fx.cardId, delivery: fx.delivery, chars: fx.text.length, stepsLate: fx.stepsLate, deferred: fx.deferred, held: fx.held, error, about: fx.about })
+  const done = (error?: string) => run($, { ...fx, kind: 'delivered', chars: fx.text.length, error })
   if (fx.delivery === 'submit') {
     void $.prompt.submit({ text: fx.text }).then(
       r => done('drop' in r && r.drop !== undefined ? `dropped: ${r.drop}` : undefined),
@@ -281,6 +282,7 @@ const gate = async ($: EngineInterface, command: string, siblings: readonly Call
 const syncSession = async ($: EngineInterface) => {
   const sid = await $.session.id()
   if (sid === st.sid) return
+  await run($, { kind: 'session-changed' })
   st.sid = sid
   st.liveFile = `${st.dataDir}/live-${sid}.jsonl`
   st.otherRules = undefined
@@ -290,7 +292,6 @@ const syncSession = async ($: EngineInterface) => {
   }
   const rates = hs.rates
   hs = harnessInitial()
-  await run($, { kind: 'session-changed' })
   st.rows = parseRows(await readOr($, st.liveFile))
   const resumed = harnessResume(st.rows)
   hs = { ...resumed, rates: { ...rates, ...resumed.rates } }
@@ -500,7 +501,7 @@ export const register: Register = (on, options) => {
   })
 
   on('session.end', async ($, e, next) => {
-    await run($, { kind: 'session-ended', reason: e.reason })
+    await run($, { kind: 'session-ended', reason: e.reason, lowBudget: next.budget.remainingMs < QUEUE_ROW_MIN_MS })
     if (me !== undefined) await $.store.delete(peerKey(me.sessionId)).catch(() => undefined)
     rejoin = me !== undefined && processGoesOn(e.reason)
     me = undefined
@@ -510,7 +511,7 @@ export const register: Register = (on, options) => {
   })
 
   on('turn.start', async ($, e, next) => {
-    await run($, { kind: 'turn-started', main: e.agentId === undefined, turnId: e.turnId, text: e.text ?? '', paused: (await $.store.get('paused')) === true })
+    await run($, { kind: 'turn-started', main: e.agentId === undefined, turnId: e.turnId, text: e.text ?? '', paused: (await $.store.get('paused')) === true, at: await $.clock.now() })
     if (e.agentId === undefined && opts.harnessCheck) await runHarness($, { kind: 'turn-started', at: await $.clock.now() })
     return next(e)
   })
@@ -632,7 +633,7 @@ export const register: Register = (on, options) => {
           dispute: async () => run($, { kind: 'dispute', disputed: await list($, 'disputed') }),
           why: () => void run($, { kind: 'why' }),
           dismiss: () => run($, { kind: 'dismiss' }),
-        }, card.queued ? 'queued' : card.sent)}
+        }, card.sent ?? (card.queued ? 'queued' : undefined))}
         {theirs}
       </Box>
     )

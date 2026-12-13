@@ -74,12 +74,11 @@ test('a stale "resolved: yes" still clears the finding on the band and the ledge
   await ui.unmount()
 })
 
-const DEFER_AT_END = { options: { observer_auto_send: true, observer_improvement_check: true, observer_defer_kinds: 'improvement', observer_turn_end_check: true } }
+const DEFER_AT_END = { options: { observer_auto_send: true, observer_improvement_check: true, observer_defer_kinds: 'verification,improvement', observer_turn_end_check: true } }
 
-test('a deferred finding waits for the turn-end check in flight, which then goes stale no more', DEFER_AT_END, async ($, on) => {
-  const w = world(on)
+const deferredAtEnd = async ($: Engine, w: World, found: string) => {
   let release = (_: ModelForkResult) => {}
-  w.replies.push(answer(IMPROVEMENT_FINDING), () => new Promise(r => (release = r)))
+  w.replies.push(answer(found), () => new Promise(r => (release = r)))
   await start($)
   await turn($, 't1')
   await bash($)
@@ -89,8 +88,23 @@ test('a deferred finding waits for the turn-end check in flight, which then goes
   expect(w.submits).toEqual([])
   release({ isAnswered: true, text: 'finding: none', usage: USAGE })
   await settle()
+}
+
+test('a deferred now finding waits for the turn-end check in flight, which then goes stale no more', DEFER_AT_END, async ($, on) => {
+  const w = world(on)
+  await deferredAtEnd($, w, FINDING)
   expect(w.submits).toHaveLength(1)
-  expect(w.submits[0]).toContain('> improvement: The flaky test failure was not raised.')
-  expect(live(w).find(r => r.answer === 'auto_sent')).toMatchObject({ delivery: 'submit', held: 1 })
+  expect(w.submits[0]).toContain('> verification: Merged without reading the pr-verify verdict.')
+  expect(live(w).find(r => r.answer === 'auto_sent')).toMatchObject({ delivery: 'submit', held: 1, route: 'now' })
   expect(live(w).find(r => r.trigger === 'turn-end')).toMatchObject({ outcome: 'none' })
+})
+
+test('a deferred next finding queues at the turn end though a check is in flight, the check settling sends nothing, and the next turn start carries it', DEFER_AT_END, async ($, on) => {
+  const w = world(on)
+  await deferredAtEnd($, w, IMPROVEMENT_FINDING)
+  expect([w.submits, w.appends]).toEqual([[], []])
+  await turn($, 't2')
+  expect(w.appends).toHaveLength(1)
+  expect(w.appends[0]).toContain('> improvement: The flaky test failure was not raised.')
+  expect(live(w).find(r => r.answer === 'auto_sent')).toMatchObject({ delivery: 'append', route: 'next', queued: 1, digest: 0, oldestMs: 0 })
 })

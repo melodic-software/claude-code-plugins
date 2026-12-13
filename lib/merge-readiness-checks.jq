@@ -3,18 +3,23 @@
 # itself, then alone under a workflow no real run carries, for its own bucket. Output: "sup" US CI-status ids US
 # done US all US runs when a failed CI Status run may be superseded, else "ok" US done US holds.
 # --arg mode supersede --argjson sup {CI-status id: superseding run id}, input (slurped): [all, runs] from "sup".
-# Output: holds. holds is failed names US pending names US failed names JSON US failed {name, slug, run} JSON.
+# --argjson live [Actions run ids]: runs whose cancelled check runs a newer in-flight run of the same workflow supersedes.
+# Output: holds. holds is failed names US pending names US failed names JSON US failed {name, slug, run} JSON US
+# cancelled names JSON (the failed names whose run was cancelled).
 
 # `order` must stay identical to check-rollup.jq's, so the policy orders runs as the rule does.
 def at: [.started_at, .created_at, .completed_at | select(. != null and . != "")][0] // "";
 def order: [(.id | tonumber? // -1), at];
 def actions_run: (.details_url // "") | if type == "string" then (capture("/actions/runs/(?<r>[0-9]+)(/|$)").r // "") else "" end;
+# A cancelled GitHub Actions run whose Actions run has a newer run of its workflow in flight on this head waits like a pending one.
+def live: ._b == "cancel" and (.app.slug // "") == "github-actions" and (actions_run as $r | $r != "" and ($r | IN(($ARGS.named.live // [])[])));
 def holds:
-  [.[] | select(._b | IN("fail","cancel"))] as $fr
+  [.[] | select((._b | IN("fail","cancel")) and (live | not))] as $fr
   | [$fr[] | .name] as $f
-  | [.[] | select(._b == "pending") | .name] as $p
+  | [.[] | select(._b == "pending" or live) | .name] as $p
   | [$fr[] | {name, slug: (.app.slug // ""), run: actions_run}] as $fi
-  | "\($f | join(", "))\u001f\($p | join(", "))\u001f\($f | tojson)\u001f\($fi | tojson)";
+  | [$fr[] | select(._b == "cancel") | .name] as $x
+  | "\($f | join(", "))\u001f\($p | join(", "))\u001f\($f | tojson)\u001f\($fi | tojson)\u001f\($x | tojson)";
 
 def judge:
   .[0] as $raw | .[1] as $v | ($raw | length) as $n

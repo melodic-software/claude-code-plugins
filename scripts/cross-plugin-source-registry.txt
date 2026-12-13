@@ -1159,6 +1159,10 @@ lib/merge-readiness.sh -> plugins/guardrails/hooks/merge-readiness.sh plugins/so
 
 # Dedicated check: scripts/sync-shared-copies.sh --check.
 # Cluster line for the duplication audit: the root canonical and the copies.
+lib/merge-readiness-threads.sh -> plugins/guardrails/hooks/merge-readiness-threads.sh plugins/source-control/skills/pull-request/scripts/merge-readiness-threads.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
 lib/merge-hold-labels.json -> plugins/guardrails/hooks/merge-hold-labels.json plugins/source-control/skills/pull-request/scripts/merge-hold-labels.json
 
 # Dedicated check: scripts/sync-shared-copies.sh --check.

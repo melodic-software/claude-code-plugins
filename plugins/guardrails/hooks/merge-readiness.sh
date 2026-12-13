@@ -10,6 +10,8 @@
 
 _MG_DIR="${BASH_SOURCE[0]%/*}"
 [[ "$_MG_DIR" == "${BASH_SOURCE[0]}" ]] && _MG_DIR=.
+# shellcheck source=merge-readiness-threads.sh
+source "$_MG_DIR/merge-readiness-threads.sh" || return 3 2>/dev/null || exit 3
 
 MG_OUT=""
 MG_ERR=""
@@ -274,50 +276,9 @@ _mg_exempt() {
         | ($m | length) > 0 and all($m[]; .slug == "github-actions" and (.run | IN($ok[]))));
     [($a[] | select(exempt(.) | not)), $b[]] as $held
     | [$a[] | select(exempt(.))] as $kept
-    | "\($held | join(", "))\u001f\($kept | join(", "))"')" ||
+    | "\($held | join(", "))\u001f\($kept | join(", "))\u001f\($held | tojson)"')" ||
     return 1
-  IFS=$'\x1f' read -r _mg_failed _mg_nonreq <<<"$MG_OUT"
-}
-
-_mg_threads_graphql() {
-  local cursor="" all="" line pages=0 next
-  local -a page
-  # shellcheck disable=SC2016  # GraphQL variables, not shell
-  local q='query($o:String!,$r:String!,$n:Int!,$c:String){repository(owner:$o,name:$r){pullRequest(number:$n){reviewThreads(first:100,after:$c){pageInfo{hasNextPage endCursor} nodes{isResolved path line originalLine comments(first:1){nodes{body url}}}}}}}'
-  while :; do
-    ((++pages <= MG_MAX_PAGES)) || {
-      MG_ERR="more than $((MG_MAX_PAGES * 100)) review threads"
-      return 1
-    }
-    page=(-F o="${MG_REPO%%/*}" -F r="${MG_REPO#*/}" -F n="$MG_NUM")
-    [[ -n "$cursor" ]] && page+=(-f c="$cursor")
-    # shellcheck disable=SC2016  # jq string interpolation, not shell
-    _mg_api graphql -f query="$q" "${page[@]}" --jq '
-      .data.repository.pullRequest.reviewThreads as $t
-      | if $t == null then error("no reviewThreads in the response") else . end
-      | (if $t.pageInfo.hasNextPage then "\u001fnext \($t.pageInfo.endCursor // "")" else empty end),
-        ($t.nodes[] | select(.isResolved == false)
-          | "\(.path):\(.line // .originalLine // "?")  \((.comments.nodes[0].body // "") | split("\n")[0] | .[0:120])  \(.comments.nodes[0].url // "")")' ||
-      return 1
-    next=""
-    while IFS= read -r line; do
-      if [[ "$line" == $'\x1f'next\ * ]]; then
-        next="${line#*next }"
-      elif [[ -n "$line" ]]; then
-        all+="$line"$'\n'
-      fi
-    done <<<"$MG_OUT"
-    [[ -n "$next" ]] || break
-    cursor="$next"
-  done
-  MG_OUT="${all%$'\n'}"
-}
-_mg_threads_ccr() {
-  local base="https://github.com/$MG_REPO/pull/$MG_NUM#discussion_r"
-  _mg_api "repos/$MG_REPO/pulls/$MG_NUM/ccr/review_threads" --jq '
-    if type != "array" then error("unexpected review_threads response") else . end
-    | .[] | select(.resolved == false)
-    | "\(.path):\(.line // "?")  \(if ((.comment_ids // []) | length) > 0 then "'"$base"'\(.comment_ids[0])" else "" end)"'
+  IFS=$'\x1f' read -r _mg_failed _mg_nonreq _mg_held_json <<<"$MG_OUT"
 }
 
 MG_PV_WF=.github/workflows/pr-verify.yml
@@ -802,6 +763,28 @@ _mg_binding_holds() {
     }
 }
 
+_mg_live_runs() {
+  local ids
+  _mg_live='[]'
+  # shellcheck disable=SC2016
+  ids="$(jq -c '[.[] | select(.status == "completed" and .conclusion == "cancelled" and (.app.slug // "") == "github-actions")
+    | {r: ((.details_url // "") | capture("/actions/runs/(?<r>[0-9]+)(/|$)").r // empty), at: (.completed_at // "")}]
+    | group_by(.r) | map({r: .[0].r, at: (map(.at) | max)})' <<<"$_mg_checks_raw" 2>/dev/null)" || return 0
+  [[ "$ids" != '[]' && -n "$ids" ]] || return 0
+  local rl="$MG_RATE_LIMITED" err="$MG_ERR"
+  _mg_api_pages "repos/$MG_REPO/actions/runs?head_sha=$_mg_sha" .workflow_runs || {
+    MG_RATE_LIMITED=$rl MG_ERR=$err
+    return 0
+  }
+  # A newer attempt of the same run counts only when it started after the cancelled check run ended.
+  # shellcheck disable=SC2016
+  _mg_live="$(jq -c --argjson ids "$ids" '. as $w | [$ids[] as $x | ($w[] | select((.id | tostring) == $x.r)) as $c
+    | select(($c.status | IN("queued", "in_progress")) and $x.at != "" and ($c.run_started_at // "") > $x.at
+      or any($w[]; .workflow_id == $c.workflow_id and .id > $c.id and (.status | IN("queued", "in_progress"))))
+    | $x.r] | unique' <<<"$MG_OUT" 2>/dev/null)" || _mg_live='[]'
+  [[ -n "$_mg_live" ]] || _mg_live='[]'
+}
+
 merge_readiness::check() {
   _mg_notices=()
   # GitHub label names compare without case, and ci-status fails a merge group on each:
@@ -883,12 +866,13 @@ merge_readiness::check() {
           completed_at: (.completed_at // ""), created_at: ""}]
         | . + (to_entries | map(.value + {workflow: "#\(.key)"})))' <<<"$_mg_checks_raw")" || _mg_unchecked "the check runs could not be judged"
   _mg_won="$(jq -c -f "$_mg_rule" <<<"${_mg_rows#*$'\n'}")" || _mg_unchecked "the check runs could not be judged"
-  MG_OUT="$(printf '%s\n%s\n' "${_mg_rows%%$'\n'*}" "$_mg_won" | jq -rs --arg mode judge -f "$_mg_policy")" ||
+  _mg_live_runs
+  MG_OUT="$(printf '%s\n%s\n' "${_mg_rows%%$'\n'*}" "$_mg_won" | jq -rs --arg mode judge --argjson live "$_mg_live" -f "$_mg_policy")" ||
     _mg_unchecked "the check runs could not be judged"
   local _mg_ck_kind
   IFS=$'\x1f' read -r _mg_ck_kind _mg_ck_rest <<<"$MG_OUT"
   if [[ "$_mg_ck_kind" == ok ]]; then
-    IFS=$'\x1f' read -r _mg_done_at _mg_failed _mg_pending _mg_failed_json _mg_failed_runs <<<"$_mg_ck_rest"
+    IFS=$'\x1f' read -r _mg_done_at _mg_failed _mg_pending _mg_failed_json _mg_failed_runs _mg_cancelled_json <<<"$_mg_ck_rest"
   else
     IFS=$'\x1f' read -r _mg_ci_ids _mg_done_at _mg_all _mg_runs <<<"$_mg_ck_rest"
     _mg_sup='{}'
@@ -918,11 +902,11 @@ merge_readiness::check() {
       fi
     fi
     ((${#_mg_cids[@]} > 0 && _mg_verified == ${#_mg_cids[@]})) && _mg_ci_verify=1
-    MG_OUT="$(printf '%s\n%s\n' "$_mg_all" "$_mg_runs" | jq -rs --arg mode supersede --argjson sup "$_mg_sup" -f "$_mg_policy")" ||
+    MG_OUT="$(printf '%s\n%s\n' "$_mg_all" "$_mg_runs" | jq -rs --arg mode supersede --argjson sup "$_mg_sup" --argjson live "$_mg_live" -f "$_mg_policy")" ||
       _mg_unchecked "the check runs could not be judged"
     # A unit separator, not a tab: tab is IFS whitespace, so an empty first field would collapse:
     # https://www.gnu.org/software/bash/manual/html_node/Word-Splitting.html
-    IFS=$'\x1f' read -r _mg_failed _mg_pending _mg_failed_json _mg_failed_runs <<<"$MG_OUT"
+    IFS=$'\x1f' read -r _mg_failed _mg_pending _mg_failed_json _mg_failed_runs _mg_cancelled_json <<<"$MG_OUT"
   fi
 
   # https://docs.github.com/rest/commits/statuses#get-the-combined-status-for-a-specific-reference
@@ -947,6 +931,8 @@ merge_readiness::check() {
   _mg_join threads "$_mg_threads_first" || "$_mg_threads_then" || _mg_unchecked "review threads: $MG_ERR"
   _mg_threads="$MG_OUT"
   _mg_nonreq=""
+  _mg_held_json="$(jq -cn --argjson a "${_mg_failed_json:-[]}" --argjson b "${_mg_sfailed_json:-[]}" '$a + $b' 2>/dev/null)" ||
+    _mg_held_json='[]'
   [[ -n "$_mg_failed" ]] && _mg_exempt
 
   _mg_running="$_mg_pending"
@@ -975,7 +961,17 @@ merge_readiness::check() {
     ((total > 10)) && lines+=("  ... and $((total - 10)) more")
   fi
   [[ -n "$_mg_changes" ]] && lines+=("Changes requested by: $_mg_changes")
-  [[ -n "$_mg_failed" ]] && lines+=("Failing checks: $_mg_failed")
+  local _mg_fail_line="$_mg_failed" _mg_cancel_line=""
+  # shellcheck disable=SC2016
+  if [[ -n "$_mg_failed" && "${_mg_cancelled_json:-[]}" != '[]' ]] &&
+    MG_OUT="$(jq -rn --argjson h "${_mg_held_json:-[]}" --argjson c "${_mg_cancelled_json:-[]}" \
+      '(reduce $c[] as $x ($h; (index([$x]) // null) as $i | if $i == null then . else del(.[$i]) end)) as $f
+        | "\($f | join(", "))\u001f\([$c[] | select(IN($h[]))] | join(", "))"' 2>/dev/null)"; then
+    IFS=$'\x1f' read -r _mg_fail_line _mg_cancel_line <<<"$MG_OUT"
+  fi
+  [[ -n "$_mg_fail_line" ]] && lines+=("Failing checks: $_mg_fail_line")
+  [[ -n "$_mg_cancel_line" ]] &&
+    lines+=("Cancelled checks (no newer run of their workflow is in flight on this head, so re-run each one; a cancelled check holds until a run of it passes): $_mg_cancel_line")
   [[ -n "$_mg_nonreq_line" ]] && lines+=("$_mg_nonreq_line")
   [[ -n "$_mg_pending" ]] && lines+=("Pending checks (use --auto to merge once they pass): $_mg_pending")
   lines+=("Fix: read each thread and address it, then resolve the thread; get the changes-requested review updated; fix failing checks; a failed check clears only by passing or through merge_guard_ignored_checks. Then merge.")

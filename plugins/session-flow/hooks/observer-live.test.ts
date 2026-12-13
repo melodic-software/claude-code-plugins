@@ -719,7 +719,7 @@ test('the change check runs after a step that edited a file, not after one that 
 const SKILL_FINDING = 'finding: Opened the pull request with a bare gh pr create.\ncategory: skill\nrule: AGENTS.md: open pull requests with /source-control:pull-request create\nevidence: gh pr create ran'
 const DEFER = { options: { observer_auto_send: true, observer_skill_check: true, observer_improvement_check: true, observer_defer_kinds: 'improvement' } }
 
-test('a deferred kind waits for the turn end and goes in one observer turn; a skill finding appends mid-turn', DEFER, async ($, on) => {
+test('a deferred kind without a now finding queues at the turn end and rides the next turn start; a skill finding appends mid-turn', DEFER, async ($, on) => {
   const w = world(on)
   w.replies.push(answer(IMPROVEMENT_FINDING), answer(SKILL_FINDING))
   await start($)
@@ -731,17 +731,19 @@ test('a deferred kind waits for the turn end and goes in one observer turn; a sk
   expect(w.appends.length).toBe(1)
   expect(w.appends[0]).toContain('> skill: Opened the pull request')
   await complete($, 't1')
-  expect(w.submits.length).toBe(1)
-  expect(w.submits[0]).toContain('> improvement: The flaky test failure was not raised.')
-  expect(live(w).find(r => r.answer === 'auto_sent' && r.delivery === 'submit')).toMatchObject({ deferred: 1 })
+  expect(w.submits).toEqual([])
+  await person($)
+  await turn($, 't2')
+  expect(w.appends.length).toBe(2)
+  expect(w.appends[1]).toContain('> improvement: The flaky test failure was not raised.')
+  expect(live(w).find(r => r.answer === 'auto_sent' && r.queued === 1)).toMatchObject({ delivery: 'append', route: 'next', digest: 0 })
   const ledger = w.files[ledgerOf(w)]
   expect(ledger).toContain('(append): Opened the pull request')
-  expect(ledger).not.toContain('(submit): The flaky test failure')
   expect(w.forks[0]).toContain('- skill: ')
   expect(w.forks[0]).toContain('- improvement: ')
 })
 
-test('a deferred finding from an idle check is sent at once', { options: { ...DEFER.options, observer_turn_end_check: true } }, async ($, on) => {
+test('an improvement finding from an idle check queues for the next turn instead of starting one, as its next ceiling selects', { options: { ...DEFER.options, observer_turn_end_check: true } }, async ($, on) => {
   const w = world(on)
   w.replies.push(answer(IMPROVEMENT_FINDING))
   await start($)
@@ -749,8 +751,58 @@ test('a deferred finding from an idle check is sent at once', { options: { ...DE
   await bash($)
   await complete($, 't1')
   await settle()
-  expect(w.submits.length).toBe(1)
-  expect(live(w).find(r => r.answer === 'auto_sent')).not.toHaveProperty('deferred')
+  expect(w.submits).toEqual([])
+  expect(live(w).find(r => r.outcome === 'shown')).toMatchObject({ route: 'next', urgency: 'missing' })
+  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  expect(await ui.find({ type: 'Text', text: 'queued for your next message' })).toBeDefined()
+  await ui.unmount()
+  await w.clock.advance(90_000)
+  await turn($, 't2')
+  expect(w.appends).toEqual([expect.stringContaining('> improvement: The flaky test failure was not raised.')])
+  expect(live(w).find(r => r.answer === 'auto_sent')).toMatchObject({ delivery: 'append', route: 'next', queued: 1, digest: 0, oldestMs: 90_000 })
+})
+
+test('a digest finding mid-turn rides the next turn start in the numbered digest block', AUTO, async ($, on) => {
+  const w = world(on)
+  w.replies.push(answer(`${FINDING}\nurgency: digest`))
+  await start($)
+  await turn($, 't1')
+  await steps($, 't1', 6)
+  await complete($, 't1')
+  expect([w.appends, w.submits]).toEqual([[], []])
+  await turn($, 't2')
+  expect(w.appends).toHaveLength(1)
+  expect(w.appends[0]).toContain('needs no stop or reply: each item is minor')
+  expect(w.appends[0]).toContain('\n1. verification: Merged without reading the pr-verify verdict. Rule: R6 merge only after the verdict (handoff Current rules) Evidence: gh pr merge ran before monitor-poll --verdict')
+  expect(live(w).find(r => r.answer === 'auto_sent')).toMatchObject({ delivery: 'append', route: 'digest', queued: 1, digest: 1 })
+})
+
+test('one /clear before a new session id writes exactly one queue_dropped row, and nothing queued reaches the new session', AUTO, async ($, on) => {
+  const w = world(on)
+  w.replies.push(answer(`${FINDING}\nurgency: digest`))
+  await start($)
+  await turn($, 't1')
+  await steps($, 't1', 6)
+  await complete($, 't1')
+  await $.session.end({ reason: 'clear', sessionId: SID, resume: { id: SID } })
+  w.sid = 'sess-2'
+  await turn($, 't2')
+  await steps($, 't2', 3)
+  expect(w.appends).toEqual([])
+  const dropped = [...live(w), ...live(w, 'sess-2')].filter(r => r.answer === 'queue_dropped')
+  expect(dropped).toEqual([expect.objectContaining({ reason: 'session-change', queued: 1, digest: 1 })])
+})
+
+test('a session id change with findings queued writes its queue_dropped row to the old session\'s usage file', AUTO, async ($, on) => {
+  const w = world(on)
+  w.replies.push(answer(`${FINDING}\nurgency: digest`))
+  await start($)
+  await turn($, 't1')
+  await steps($, 't1', 6)
+  w.sid = 'sess-2'
+  await step($, 't1', 12)
+  expect(live(w).filter(r => r.answer === 'queue_dropped')).toEqual([expect.objectContaining({ reason: 'session-change', queued: 1, digest: 1 })])
+  expect(live(w, 'sess-2').some(r => r.answer === 'queue_dropped')).toBe(false)
 })
 
 test('the default branch team layer adds repository guidance and wins over the user options; an invalid team value is dropped and recorded', { options: { observer_skill_check: false, observer_codify_threshold: 5 } }, async ($, on) => {
