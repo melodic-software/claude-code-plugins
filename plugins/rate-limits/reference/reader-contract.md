@@ -66,7 +66,7 @@ when [Settings](https://code.claude.com/docs/en/settings) or
   `used_percentage` and `resets_at`, and the operator's options: continue, switch accounts (a
   human action a lane never performs or scripts;
   the link is the rate-limits `account_switch_url` option), or opt in to pausing.
-- **Account switch:** while paused, a consumer **MUST** read `.oauthAccount.emailAddress` directly
+- **Account switch:** while paused, a consumer reads `.oauthAccount.emailAddress` directly
   from `${CLAUDE_CONFIG_DIR:-$HOME}/.claude.json`, never via the snapshot file: it names an account only as of
   a session's last API response, and a paused lane's Monitor ticks never write it, so after a switch it
   names the old account or none until a session gets a response under the new one. At pause entry, record the **latched account** as the `account.email` of the snapshot that tripped, not the account

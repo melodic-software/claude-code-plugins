@@ -1,9 +1,9 @@
 import { expect, test } from 'claude-code/testing'
 
 import { RANK_OF_WORD } from './context-zone-reader.js'
-import { accountFrom, codify, commandKey, type ContextZone, errorKey, harness, harnessInitial, harnessResume, type HarnessEvent, type HarnessState, hookRunsFrom, p95, READ_MAX, sessionCommand, transcriptScan, type Where } from './observer-harness.js'
-import { fixText, ledgerSection, noteFor, summarize } from './observer-live.js'
-import { initial, readOptions, step } from './observer-machine.js'
+import { accountFrom, codify, commandKey, isCodified, type ContextZone, errorKey, harness, harnessInitial, harnessResume, type HarnessEvent, type HarnessState, hookRunsFrom, p95, READ_MAX, sessionCommand, transcriptScan, type Where } from './observer-harness.js'
+import { AUTO_NOTE, CONTEXT_NOTE, fixText, ledgerSection, localClock, noteFor, ruleKey, summarize } from './observer-live.js'
+import { initial, readOptions, ROUTE_CEILINGS, routeOf, step } from './observer-machine.js'
 import HOOK_TIMING from './observer-harness.hook-timing.js'
 import TRANSCRIPT from './observer-harness.transcript.js'
 
@@ -274,7 +274,7 @@ test('with no percent list each rise of the published zone is reported once, nam
     'Context reached the heavy zone: 80% of the auto-compact window.',
     'Context reached the moderate zone: 52% of the full window.',
   ])
-  expect(r.rows.filter(row => (row as { harness?: string }).harness === 'context').map(row => (row as { zone?: number }).zone)).toEqual([RANK_OF_WORD.moderate, RANK_OF_WORD.heavy, RANK_OF_WORD.moderate])
+  expect(r.rows.filter(row => (row as { harness?: string }).harness === 'context').map(row => (row as { zone?: number }).zone)).toEqual([RANK_OF_WORD.moderate, RANK_OF_WORD.heavy, RANK_OF_WORD.light, RANK_OF_WORD.moderate])
 })
 
 test('the same zone again gives no finding', () => {
@@ -368,19 +368,48 @@ test('summarize shows harness findings beside the live checks', () => {
   expect(summarize([])).toBe('no checks yet')
 })
 
-test('codify reports a rule at the threshold across two or more sessions, never within one session or below it', () => {
-  const rows = (sids: string[], rule = 'R6 merge only after the verdict') => sids.map(sid => ({ sid, outcome: 'shown', rule }))
-  const f = codify([...rows(['a', 'b']), ...rows(['c'], 'r6 merge only after the verdict.')], 'R6 merge only after the verdict', 3, WSL)
+const R6 = 'R6 merge only after the verdict'
+const r6 = { rule: R6, key: ruleKey({ rule: R6 }) }
+
+test('codify reports a rule at the threshold across two or more sessions, never within one session or below it, and counts older rows without a rule key by their wording', () => {
+  const rows = (sids: string[], rule = R6) => sids.map(sid => ({ sid, outcome: 'shown', rule }))
+  const f = codify([...rows(['a', 'b']), ...rows(['c'], 'r6 merge only after the verdict.')], r6, 3, WSL)
   expect(f?.check).toBe('codify')
   expect(f?.finding.fix).toEqual({ route: 'session', how: 'codify it into a check in a dedicated session', command: `cd '/srv/repo' && claude -n codify-r6-merge-only-after-the-verdict "/corrections:codify R6 merge only after the verdict"` })
-  expect(codify(rows(['a', 'a', 'a']), 'R6 merge only after the verdict', 3, WSL)).toBeUndefined()
-  expect(codify(rows(['a', 'b']), 'R6 merge only after the verdict', 3, WSL)).toBeUndefined()
-  expect(codify([...rows(['a', 'b', 'c']), { sid: 'd', outcome: 'deduped', rule: 'R6 merge only after the verdict' }], 'R6 merge only after the verdict', 0, WSL)).toBeUndefined()
+  expect(codify(rows(['a', 'a', 'a']), r6, 3, WSL)).toBeUndefined()
+  expect(codify(rows(['a', 'b']), r6, 3, WSL)).toBeUndefined()
+  expect(codify([...rows(['a', 'b', 'c']), { sid: 'd', outcome: 'deduped', rule: R6 }], r6, 0, WSL)).toBeUndefined()
+})
+
+test('codify counts rows by the rule source key, so three wordings of one written rule across two sessions fire once and name where the rule is written', () => {
+  const source = 'AGENTS.md > Pull requests and holds'
+  const key = ruleKey({ rule: 'any', source })
+  const rule = 'use the skill to open pull requests'
+  const rows = [
+    { sid: 'a', outcome: 'shown', rule: 'Open PRs with /source-control:pull-request create', ruleKey: key },
+    { sid: 'a', outcome: 'shown', rule: 'pull requests open through the pull-request skill', ruleKey: key },
+    { sid: 'b', outcome: 'shown', rule, ruleKey: key },
+  ]
+  const f = codify(rows, { rule, key, source }, 3, WSL)?.finding
+  expect(f?.finding).toBe('A rule was broken in 3 observer findings across 2 sessions: use the skill to open pull requests')
+  expect(f?.rule).toBe('A rule the observer reports 3 or more times across sessions is turned into a check (setting: observer_codify_threshold).')
+  expect(f?.fix).toEqual({ route: 'session', how: 'codify it into a check in a dedicated session', command: `cd '/srv/repo' && claude -n codify-agents-md-pull-requests-and-holds "/corrections:codify use the skill to open pull requests (written in AGENTS.md > Pull requests and holds)"` })
+  expect(codify(rows.map(({ ruleKey: _, ...r }) => r), { rule, key, source }, 3, WSL)).toBeUndefined()
+  const said = codify(rows.map(r => ({ ...r, ruleKey: ruleKey({ rule: R6 }) })), { ...r6, source: 'conversation' }, 3, WSL)?.finding.fix
+  expect(said).toMatchObject({ command: `cd '/srv/repo' && claude -n codify-r6-merge-only-after-the-verdict "/corrections:codify R6 merge only after the verdict"` })
+})
+
+test('the codified list matches a stored key exactly and an older rule-text entry by its wording', () => {
+  const key = ruleKey({ rule: R6, source: 'AGENTS.md > Merging' })
+  expect(isCodified([key], key, 'merge once the verdict is in')).toBe(true)
+  expect(isCodified(['R6 merge only after the verdict.'], key, 'r6 merge only after the verdict')).toBe(true)
+  expect(isCodified(['R6 merge only after the verdict.'], key, 'merge once the verdict is in')).toBe(false)
+  expect(isCodified([ruleKey({ rule: R6, source: 'AGENTS.md > Pushing' })], key, R6)).toBe(false)
 })
 
 test('a long codify rule is cut at a word in the headline, with a marker, and kept whole in the evidence', () => {
   const rule = `${'a'.repeat(95)} bcdefghij tail end`
-  const f = codify(['a', 'b', 'c'].map(sid => ({ sid, outcome: 'shown', rule })), rule, 3, WSL)!.finding
+  const f = codify(['a', 'b', 'c'].map(sid => ({ sid, outcome: 'shown', rule })), { rule, key: ruleKey({ rule }) }, 3, WSL)!.finding
   expect(f.finding.endsWith(`: ${'a'.repeat(95)}…`)).toBe(true)
   expect(f.finding).not.toContain('bcd')
   expect(f.evidence.endsWith(rule)).toBe(true)
@@ -423,6 +452,110 @@ test('a state resumed from a session\'s rows does not report its context crossin
   const later = run([measured(1, zone('heavy', 80), [window(85, 'r2')])], {}, resumed)
   expect(resumed.zone).toBe(RANK_OF_WORD.moderate)
   expect(later.findings.map(f => f.finding.evidence)).toEqual(['1 tokens, 80% of the auto-compact window, heavy zone', 'five_hour: 85% used, resets r2'])
+})
+
+const urgencies = (r: ReturnType<typeof run>) => r.findings.map(f => f.finding.urgency)
+const heavyRows = (r: ReturnType<typeof run>) => r.rows.filter(row => (row as { harness?: string }).harness === 'context').map(row => (row as { heavy?: boolean }).heavy)
+
+test('a context reading at or past the heavy edge routes next and every other context finding band; the snapshot bands set the edge, else 75', () => {
+  expect(urgencies(run([measured(1, zone('moderate', 74.9))]))).toEqual(['band'])
+  expect(urgencies(run([measured(1, zone('moderate', 75))]))).toEqual(['next'])
+  const bands = { moderate_max_used_percentage: 70 }
+  expect(urgencies(run([measured(1, { ...zone('moderate', 70), bands })]))).toEqual(['next'])
+  expect(urgencies(run([measured(1, { ...zone('moderate', 69), bands })]))).toEqual(['band'])
+  expect(urgencies(run([measured(1, zone('heavy', null))]))).toEqual(['band'])
+  const listed = run([measured(1, zone('light', 40)), measured(1, zone('moderate', 75))], { observer_context_percents: '30,75' })
+  expect(urgencies(listed)).toEqual(['band', 'next'])
+  expect(heavyRows(listed)).toEqual([false, true])
+})
+
+test('zone mode on a 1M window: the token band reaching heavy at 50% stays on the band, and 76% appends once', () => {
+  const r = run([measured(500_000, zone('heavy', 50, 'full_window')), measured(760_000, zone('heavy', 76, 'full_window')), measured(800_000, zone('heavy', 80, 'full_window'))])
+  expect(r.findings.map(f => [f.finding.finding, f.finding.urgency])).toEqual([
+    ['Context reached the heavy zone: 50% of the full window.', 'band'],
+    ['Context use reached 75%: it is at 76% of the full window.', 'next'],
+  ])
+  expect(heavyRows(r)).toEqual([false, true])
+  expect(routeOf(r.findings[1]!.finding, ROUTE_CEILINGS)).toBe('next')
+})
+
+test('a reading below the edge after compaction re-arms the heavy append', () => {
+  const r = run([measured(1, zone('heavy', 80)), measured(1, zone('heavy', 90)), { kind: 'compacted' }, measured(1, zone('light', 30)), measured(1, zone('heavy', 80))])
+  expect(urgencies(r)).toEqual(['next', 'next'])
+  expect(run([measured(1, zone('heavy', 80)), measured(1, zone('heavy', null)), measured(1, zone('heavy', 85))]).findings).toHaveLength(1)
+})
+
+test('a resumed state that holds a heavy append does not append again while above the edge, and a later band row below the edge re-arms it', () => {
+  const first = run([measured(1, zone('heavy', 80))])
+  expect(harnessResume(first.rows).heavy).toBe(true)
+  expect(run([measured(1, zone('heavy', 82))], {}, harnessResume(first.rows)).findings).toEqual([])
+  const later = run([measured(1, zone('light', 30)), measured(1, zone('moderate', 55))], {}, first.state)
+  const resumed = harnessResume([...first.rows, ...later.rows])
+  expect(resumed.heavy).toBe(false)
+  expect(urgencies(run([measured(1, zone('heavy', 80))], {}, resumed))).toEqual(['next'])
+})
+
+test('a drop below the heavy edge with no rise, as after compaction, writes a re-arm row a resumed session reads, and the summary does not count it as reported', () => {
+  const first = run([measured(1, zone('heavy', 80)), { kind: 'compacted' }, measured(1, zone('light', 30))])
+  expect(first.findings).toHaveLength(1)
+  expect(harnessResume(first.rows)).toMatchObject({ heavy: false, zone: RANK_OF_WORD.light })
+  expect(urgencies(run([measured(1, zone('heavy', 80))], {}, harnessResume(first.rows)))).toEqual(['next'])
+  expect(summarize(first.rows)).toContain('harness: context 1 reported')
+})
+
+test('every scripted harness check other than heavy context is band-only, with a plain rule naming its setting last', () => {
+  const key = commandKey('Bash', 'npm test')
+  const r = run([
+    hooks('slow', [5000, 5000, 5000, 5000, 5000]),
+    ...turn(0, 1000, 20_000),
+    measured(100_000),
+    ...turn(60_000, 61_000, 160_000, { model: 'm2' }),
+    measured(110_000, zone('moderate', 60), [{ kind: 'seven_day', percentUsed: 92 }]),
+    ...[1, 2, 3].map((): HarnessEvent => ({ kind: 'tool-ran', key, ms: 61_000, error: 'E1' })),
+  ])
+  expect(r.findings.map(f => [f.check, f.finding.urgency])).toEqual([
+    ['hook-latency', 'band'],
+    ['cache-miss', 'band'],
+    ['context', 'band'],
+    ['rate-limit', 'band'],
+    ['loop', 'band'],
+    ['slow-tool', 'band'],
+  ])
+  for (const { finding } of r.findings) {
+    expect(finding.rule).toMatch(/^[A-Z][^:]*\(settings?: observer_\w+(, observer_\w+)*\)$/)
+    expect(routeOf(finding, ROUTE_CEILINGS)).toBe('band')
+  }
+})
+
+test('a rate-limit finding names its window in plain words and its reset on the local clock', () => {
+  const at = '2026-12-18T00:00:00Z'
+  const r = run([measured(1, undefined, [{ kind: 'seven_day', percentUsed: 92, resetsAt: at }, { kind: 'five_hour', percentUsed: 85 }, { kind: 'seven_day_opus', percentUsed: 90, resetsAt: 'soon' }])])
+  expect(r.findings.map(f => f.finding.finding)).toEqual([`Seven-day usage limit 92% used; resets ${localClock(Date.parse(at))}`, 'Five-hour usage limit 85% used', 'Seven-day opus usage limit 90% used; resets soon'])
+  expect(r.findings[0]!.finding.evidence).toBe(`seven_day: 92% used, resets ${at}`)
+})
+
+test('localClock gives the host-style clock through Intl, and a 24-hour UTC offset clock without it', () => {
+  const ms = Date.parse('2026-12-18T00:00:00Z')
+  expect(localClock(ms, { locale: 'en-US', timeZone: 'America/New_York' })).toBe('Thu, 7:00 PM EST')
+  expect(localClock(ms, { offsetMinutes: -300 })).toBe('Thu 19:00 UTC-5')
+  expect(localClock(ms, { offsetMinutes: 330 })).toBe('Fri 05:30 UTC+5:30')
+  expect(localClock(ms, { offsetMinutes: 0 })).toBe('Fri 00:00 UTC')
+})
+
+test('noteFor leads a heavy-context append with CONTEXT_NOTE whatever lead it is given, and keeps the given lead for every other finding', () => {
+  const heavy = { finding: 'Context use reached 75%.', category: 'harness' as const, rule: 'r', evidence: 'e', urgency: 'next' as const }
+  expect(noteFor(heavy, 'plugin', 'Stop now.').split('\n')[0]).toBe(CONTEXT_NOTE)
+  expect(CONTEXT_NOTE).not.toMatch(/\bstop and\b/)
+  expect(noteFor({ ...heavy, urgency: undefined }, 'plugin', 'Stop now.').split('\n')[0]).toBe('Stop now.')
+  expect(noteFor({ ...heavy, category: 'process' }, 'plugin').split('\n')[0]).toBe(AUTO_NOTE)
+  expect(noteFor(heavy, 'person', 'Person lead.').split('\n')[0]).toBe('Person lead.')
+})
+
+test('a context finding asks for durable notes, then defers the compact, clear or hand-off choice to the next natural break', () => {
+  expect(run([measured(1, zone('heavy', 80))]).findings[0]!.finding.fix).toEqual({
+    route: 'here',
+    how: 'make sure every decision and pending question is in a durable file (nothing to do if they already are); at the next natural break, /session-flow:workflow says whether to compact, clear or hand off',
+  })
 })
 
 test('a resumed state starts its turn count at zero, so the first turn after a resume is never a miss', () => {

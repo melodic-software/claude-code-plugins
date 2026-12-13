@@ -3,8 +3,8 @@ import type { EngineInterface, Register } from 'claude-code'
 import { readZone } from './context-zone-reader.js'
 import { askedRow, band } from './observer-band.js'
 import { type CheckRequest, type Effect, type Event, type Options, type Rate, initial, optionalKinds, processGoesOn, readOptions, shownFields, step } from './observer-machine.js'
-import { about, type BatchCall, batchLines, buildPrompt, type Finding, type FinishDetail, isKnown, ledgerHeader, ledgerLine, ledgerSection, remember, summarize, type Trigger } from './observer-live.js'
-import { codify, commandKey, errorKey, type HarnessEvent, type HarnessFinding, harness, harnessInitial, harnessResume, type HookRun, type Platform, type RuleRow, sessionCommand, transcriptScan } from './observer-harness.js'
+import { about, type BatchCall, batchLines, buildPrompt, type Finding, type FinishDetail, isKnown, ledgerHeader, ledgerLine, ledgerSection, remember, ruleKey, summarize, type Trigger } from './observer-live.js'
+import { codify, type CodifyRule, commandKey, errorKey, type HarnessEvent, type HarnessFinding, harness, harnessInitial, harnessResume, type HookRun, isCodified, type Platform, type RuleRow, sessionCommand, transcriptScan } from './observer-harness.js'
 import { teamLayer } from './observer-team.js'
 import { addItems, collisions, PEER_PREFIX, type Peer, peerInitial, peerKey, repoSlug, touched } from './observer-peers.js'
 
@@ -145,7 +145,9 @@ const accept = async ($: EngineInterface, req: CheckRequest, finding: Finding) =
     f.fix = { ...f.fix, command: sessionCommand(where(), f.finding, `An observer in another session found: ${f.finding} Rule: ${f.rule} Evidence: ${f.evidence} Check whether it still holds and fix it.`) }
   const ledger = await writeFinding($, await iso($), req.trigger, req.turnId, req.step, f)
   await $.store.set('seen', remember(await list($, 'seen'), f.finding, opts.listMax))
-  return run($, { kind: 'finding-accepted', req, finding: f, ledger, at: await $.clock.now() })
+  const key = ruleKey(f)
+  const repeat = (st.rows as { outcome?: string; ruleKey?: string; route?: string }[]).filter(r => r.outcome === 'shown' && r.ruleKey === key && r.route === 'digest').length
+  return run($, { kind: 'finding-accepted', req, finding: f, ledger, at: await $.clock.now(), repeat })
 }
 
 const perform = async ($: EngineInterface, fx: Effect): Promise<string | undefined> => {
@@ -348,7 +350,7 @@ const runCheck = async ($: EngineInterface, trigger: Trigger, turnId: string, st
     const latencyMs = (await $.clock.now()) - started
     await record($, { at: await iso($), trigger, turnId, step: stepIndex, outcome, latencyMs, usage, ...(req.busyDropped ? { busyDropped: req.busyDropped } : {}), ...detail, ...shown, ...(stale ? { carried: carried !== undefined } : {}) }).catch(() => undefined)
   }
-  if (shown !== undefined) await codifyCheck($, shown.rule).catch(() => undefined)
+  if (shown !== undefined) await codifyCheck($, { rule: shown.rule, key: shown.ruleKey, source: shown.source }).catch(() => undefined)
 }
 
 const runHarness = async ($: EngineInterface, e: HarnessEvent) => {
@@ -406,14 +408,14 @@ const otherRules = async ($: EngineInterface) => {
   return st.otherRules
 }
 
-const codifyCheck = async ($: EngineInterface, rule: string) => {
+const codifyCheck = async ($: EngineInterface, rule: CodifyRule) => {
   if (!opts.harnessCheck || opts.codifyThreshold < 1 || !m.on || (await $.store.get('paused')) === true) return
   const done = await list($, 'codified')
-  if (isKnown(rule, done)) return
+  if (isCodified(done, rule.key, rule.rule)) return
   const rows = [...(await otherRules($)), ...st.rows.map(r => ({ ...(r as RuleRow), sid: st.sid }))]
   const f = codify(rows, rule, opts.codifyThreshold, where())
   if (f === undefined) return
-  await $.store.set('codified', remember(done, rule, opts.listMax))
+  await $.store.set('codified', remember(done, rule.key, opts.listMax))
   await record($, { at: await iso($), harness: 'codify', subject: f.finding.evidence })
   await accept($, { trigger: 'harness', turnId: '', step: -1, gen: m.gen, open: null, source: 'codify' }, f.finding)
 }
@@ -580,7 +582,7 @@ export const register: Register = (on, options) => {
     on('session.measure', async ($, e, next) => {
       const result = await next(e)
       const z = await readZone($, await $.session.id(), await $.clock.now()).catch(() => undefined)
-      const context = z && { zone: z.zone, rank: z.rank, used_percentage: z.used_percentage, basis_source: z.basis_source }
+      const context = z && { zone: z.zone, rank: z.rank, used_percentage: z.used_percentage, basis_source: z.basis_source, bands: z.bands }
       await runHarness($, { kind: 'measured', tokens: e.context.tokens, context, rateLimits: e.rateLimits })
       return result
     }).catch(($, e, next) => next(e))
