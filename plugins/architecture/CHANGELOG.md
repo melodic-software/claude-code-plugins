@@ -3,6 +3,12 @@
 All notable changes to the `architecture` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [7.2.22] - 2026-12-13
+
+### Fixed
+
+- `/architecture:map-landscape` no longer drops `requirements*.txt` development dependencies when a `pyproject.toml` exists, and PEP 735 `[dependency-groups]` members now appear in `dev_dependencies`.
+
 ## [7.2.21] - 2026-12-09
 
 ### Fixed
