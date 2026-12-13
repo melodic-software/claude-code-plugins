@@ -90,7 +90,7 @@ test('buildPrompt asks about a held command', () => {
 })
 
 test('a gate prompt lets the evidence quote the held command, which the transcript does not show', () => {
-  expect(buildPrompt([], [], undefined, [], false, { heldCommand: 'git push' })).toContain('breaks a rule or decision; your evidence may quote this command:\ngit push\n')
+  expect(buildPrompt([], [], undefined, [], false, { heldCommand: 'git push' })).toContain('breaks a rule or decision; your evidence may quote this command:\n<pending_command>\ngit push\n</pending_command>\n')
   expect(buildPrompt([], [])).not.toContain('may quote this command')
 })
 

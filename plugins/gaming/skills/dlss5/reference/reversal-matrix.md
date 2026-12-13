@@ -49,7 +49,8 @@ install. A directory still holding an unknown file stays.
 ## Drift after removal
 
 When a pre-install file is modified or missing after the file pass, `remove` keeps the manifest and
-prints the drift with a pointer to Steam's "Verify integrity of game files". After a verify, run
+prints the drift with a pointer to the launcher's file check (for Steam, "Verify integrity of game
+files"). After a verify, run
 `remove` again. When the drift is a game update that landed after `apply`, the snapshot is simply
 older than the game: `remove -Finish` prints the drift and drops the manifest anyway. Use it only
 on the user's explicit request after they have seen the drift.
@@ -58,7 +59,7 @@ A launcher update is recognized when `apply` recorded the launcher's build (Stea
 appmanifest's `buildid` and `LastUpdated`, in `launcherBuild` of the snapshot and the manifest),
 the build id differs now, no manifest file changed, and none is missing unless all are (a
 `remove` that kept the manifest deleted them). `status` and `remove` then print
-`game updated by Steam (build X -> Y) since the apply` in place of the Verify integrity line, with
+`game updated by Steam (build X -> Y) since the apply` in place of the verify or repair line, with
 a `-ConfirmRefresh <token>`. The exit codes and the kept manifest do not change. `remove
 -ConfirmRefresh <token>` removes the mod, drops the manifest, and applies again on a fresh snapshot
 with the manifest's build, proxy and preset; its refusals all come before any deletion. The token

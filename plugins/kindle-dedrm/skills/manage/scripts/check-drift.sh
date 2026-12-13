@@ -95,27 +95,27 @@ else
 fi
 echo
 
-echo "Kindle_Key_Finder zip (pinned direct URL — article-body discovery paywalled):"
+echo "Kindle_Key_Finder zip (pinned direct URL; the article that linked it was removed upstream):"
 KKF_HTTP=$(http_status "${PINNED_KKF_URL}")
 case "${KKF_HTTP}" in
   200) ok "${PINNED_KKF_URL} → HTTP 200 (${PINNED_KKF_FILENAME} still served)" ;;
   403 | 404)
     stale "${PINNED_KKF_URL} → HTTP ${KKF_HTTP} (revoked or rolled forward)"
-    note "Subscriber reads the new zip URL in ${PINNED_TUTORIAL_URL} (if that article moved, re-discover it via ${TUTORIAL_SITEMAP_URL}), then re-pins reference/versions.md + recomputes SHA256"
+    note "Find the new build's zip URL by hand (look for a replacement article via ${TUTORIAL_SITEMAP_URL}), then re-pin reference/versions.md + recompute SHA256"
     ;;
   000) unreachable "${PINNED_KKF_URL} → no response (network or DNS issue)" ;;
   *) stale "${PINNED_KKF_URL} → HTTP ${KKF_HTTP} (unexpected)" ;;
 esac
 echo
 
-echo "Tutorial article (techy-notes.com — subscriber-gated):"
+echo "Tutorial article (techy-notes.com; removed upstream):"
 ART_HTTP=$(http_status "${PINNED_TUTORIAL_URL}")
 case "${ART_HTTP}" in
-  200) note "${PINNED_TUTORIAL_URL} → HTTP 200 (slug resolves; body paywalled, not diffable)" ;;
+  200) note "${PINNED_TUTORIAL_URL} → HTTP 200 (slug resolves again; read it and re-verify the key claims in reference/sources.md)" ;;
   000) unreachable "${PINNED_TUTORIAL_URL} → no response" ;;
   *)
-    stale "${PINNED_TUTORIAL_URL} → HTTP ${ART_HTTP} (article moved again)"
-    note "Re-discover via ${TUTORIAL_SITEMAP_URL}, update reference/sources.md"
+    stale "${PINNED_TUTORIAL_URL} → HTTP ${ART_HTTP} (article removed upstream)"
+    note "Look for a replacement article via ${TUTORIAL_SITEMAP_URL}, update reference/sources.md"
     ;;
 esac
 echo

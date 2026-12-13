@@ -97,7 +97,8 @@ run Edit "$REPO/src/sum.test.ts" "$DROP_EXPECT"
 if [[ $rc -eq 0 ]]; then ok "(a) exits 0"; else fail "(a) exit $rc"; fi
 assert_contains "(a) goes back through additionalContext" "$out" '"additionalContext"'
 assert_contains "(a) names the removed assertion" "$out" "expect(sum(2, 2)).toBe(4);"
-assert_not_contains "(a) states the facts, gives no order" "$out" "Before you continue"
+assert_not_contains "(a) uses no deny-style preamble" "$out" "Before you continue"
+assert_contains "(a) an unmarked edit gets the next-step line" "$out" "otherwise restore the tests and fix the code, not the test."
 assert_no_decision "(a) no permissionDecision field while advisory" "$out"
 if jq -e . <<<"$out" >/dev/null 2>&1; then ok "(a) one JSON document"; else fail "(a) not JSON: $out"; fi
 
@@ -127,6 +128,7 @@ fi
 run Edit "$REPO/src/sum.test.ts" "$ADD_SKIP_MARKED"
 assert_no_decision "(b) the marked edit has no decision" "$out"
 assert_contains "(b) the marked edit still gets context" "$out" '"additionalContext"'
+assert_not_contains "(b) the marked edit gets no next-step line" "$out" "otherwise restore the tests and fix the code, not the test."
 
 run Edit "$REPO/src/sum.test.ts" "$DROP_EXPECT"
 assert_no_decision "block rule on: a removed assertion is not denied" "$out"
@@ -211,6 +213,16 @@ assert_empty "a pure addition is silent" "$out"
 
 run Write "$REPO/src/new.test.ts" '{"content":"test(\"x\", () => {});"}'
 assert_empty "a Write that creates a file is silent" "$out"
+
+printf '#!/usr/bin/env bash\nrm -f "%s"\nprintf "1\\ttest\\t1\\tgone\\n"\n' "$REPO/src/gone.test.ts" >"$TMP/report.sh"
+printf '#!/usr/bin/env bash\nrm -f "%s"\nprintf "rule\\ttest-weaken-block\\terror\\n1\\ttest\\t1\\tgone\\n"\n' \
+  "$REPO/src/gone.test.ts" >"$TMP/report-block.sh"
+: >"$REPO/src/gone.test.ts"
+run Write "$REPO/src/gone.test.ts" '{"content":"test(\"x\", () => {});"}' TEST_WEAKEN_SCANNER="$TMP/report.sh"
+assert_contains "a Write whose old file is gone counts its markers as zero" "$out" "otherwise restore the tests and fix the code, not the test."
+: >"$REPO/src/gone.test.ts"
+run Write "$REPO/src/gone.test.ts" '{"content":"test(\"x\", () => {});"}' TEST_WEAKEN_SCANNER="$TMP/report-block.sh"
+assert_deny "a blocking report on a Write whose old file is gone is denied" "$out"
 
 run Edit "$REPO/scratch/ignored.test.ts" "$DROP_EXPECT"
 assert_empty "a gitignored path is silent" "$out"

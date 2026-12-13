@@ -1,5 +1,5 @@
 ---
-enforcement-ladder: 3.5.0
+enforcement-ladder: 3.5.1
 ---
 
 # Enforcement ladder
@@ -115,8 +115,8 @@ meets it, or checks every state a model can reach.
 ### Tier 4: Guidance
 
 A model reads it, and nothing blocks except a model-judged hook, the blocking form of
-`automated-review`. Because no deterministic check holds these rungs, state the rule where the
-reader meets it and put an example of the mistake beside it.
+`automated-review`. Because no deterministic check holds these rungs, state the rule, with the
+reason it matters, where the reader meets it and put an example of the mistake beside it.
 
 1. **`automated-review`**: a reviewer agent applies the repository's review criteria: the review
    bot on every pull request, or a session reviewer judging the agent's turns. It holds a rule only
@@ -220,7 +220,8 @@ up the ladder. Judge whether it was loaded by native means only: what the sessio
 loading shows, not a guess about what the model remembered.
 
 If it was loaded and ignored and no rung above holds it, strengthen the existing rule where it
-lives: make it more prominent and put an example of the failure beside it. Never add a second line
+lives: make it more prominent, add its reason when the line lacks one, and put an example of the
+failure beside it. Never add a second line
 stating the same rule, and never propose it again at the tier it was loaded at. Report "no rung
 above holds it" as a problem, so the gap stays visible.
 
