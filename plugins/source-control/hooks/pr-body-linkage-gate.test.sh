@@ -785,6 +785,7 @@ BPS_MAX=$(sed -n 's/^HOOK_BPS_TIMEOUT_MAX=\([0-9]*\)$/\1/p' "$HOOK_DIR/hook-bash
 rows_checked=0
 while IFS=$'\t' read -r row_script row_timeout; do
   row_script=${row_script##*/}
+  # shellcheck disable=SC2016  # the source line is matched as literal text
   grep -q 'source "$HOOK_DIR/hook-bash-parse.sh"' "$HOOK_DIR/$row_script" || continue
   rows_checked=$((rows_checked + 1))
   row_cap=$(sed -n 's/^hook::bps_cap_timeout \([0-9]*\)$/\1/p' "$HOOK_DIR/$row_script")

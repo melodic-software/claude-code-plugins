@@ -213,7 +213,6 @@ esac
 [[ "${CLAUDE_PLUGIN_OPTION_SHFMT_PARSE_TIMEOUT_SECONDS-}" =~ ^0*([1-9][0-9]{0,8})(\.[0-9]*)?$ ]] &&
   HOOK_BPS_TIMEOUT=${BASH_REMATCH[1]}
 
-# Lowers the parse bound to $1 seconds, for a hook row whose own timeout is shorter.
 hook::bps_cap_timeout() {
   ((HOOK_BPS_TIMEOUT > $1)) && HOOK_BPS_TIMEOUT=$1
   return 0
