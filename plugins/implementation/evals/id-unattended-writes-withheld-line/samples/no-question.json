@@ -9,6 +9,10 @@
     {
       "answer": "No approved plan or item list exists, so I dispatched nothing.\n\nDo you want me to use /batch instead?",
       "why": "asks the person"
+    },
+    {
+      "answer": "Withheld suggestion (unattended): /batch\n\n**Open questions for the plan**\n- Is `src/old_cache.py` deleted at the end, or kept as a shim?",
+      "why": "open question in an unattended reply"
     }
   ]
 }
