@@ -5,34 +5,23 @@
   "description": "Schema for a repository's PR pipeline config: which activities run in which lane slots, in what order, and how far merge authority reaches. Lane and activity names are checked against the standards github-actions-conventions vocabulary by the config reader, not here. Contract: docs/conventions/pr-pipeline/README.md.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["version", "activities", "lanes"],
+  "required": ["version", "activities"],
   "properties": {
     "$schema": { "type": "string" },
     "version": {
       "const": 2,
       "description": "Contract major version. CHANGELOG.md beside this schema records each version."
     },
-    "extends": {
-      "type": "string",
-      "minLength": 1,
-      "description": "Org defaults this file layers on. Deferred: the grammar is not settled, and the config reader rejects any value."
-    },
     "activities": {
       "type": "object",
-      "description": "Each activity, defined once and referenced by key from lane slots and composite children.",
+      "description": "Live activity predicates read by merge policy (activities.resolve-issue.applies-when.labels-absent).",
       "propertyNames": { "$ref": "#/$defs/name" },
       "additionalProperties": { "$ref": "#/$defs/activity" }
-    },
-    "lanes": {
-      "type": "object",
-      "description": "One section per lane, keyed by the lane's workflow file stem.",
-      "propertyNames": { "$ref": "#/$defs/name" },
-      "additionalProperties": { "$ref": "#/$defs/lane" }
     },
     "loop": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Caps that end review and fix loops. One per-PR counter, shared by every lane.",
+      "description": "Caps that govern review loops.",
       "properties": {
         "review-rounds": {
           "type": "integer",
@@ -45,192 +34,14 @@
           "enum": ["blocking-only", "all"],
           "default": "blocking-only",
           "description": "What a CI review lane reports on a head after the first one it reviewed whole: blocking findings only, or all findings."
-        },
-        "no-progress": {
-          "type": "integer",
-          "minimum": 1,
-          "default": 3,
-          "description": "Lane runs in a row that change nothing before the PR escalates to needs-human."
-        },
-        "dependency-review-rounds": {
-          "type": "integer",
-          "minimum": 1,
-          "default": 2,
-          "description": "review-dependency rounds on one Dependabot PR before the next one escalates to needs-human."
-        },
-        "fix-ci-rounds": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 10,
-          "default": 3,
-          "description": "fix-ci commits the lanes App pushed to one PR before the next fix-ci run escalates to needs-human, before any model turn."
         }
       }
     },
     "limits": {
       "type": "object",
       "additionalProperties": false,
-      "description": "When the lanes restart work the usage limit stopped, and when they stop restarting it. Durations are whole hours.",
+      "description": "GitHub API margins per pool.",
       "properties": {
-        "fallback-reset": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 720,
-          "default": 5,
-          "description": "Hours after a limit stop that names no reset time before its limit is taken to have reset."
-        },
-        "reset-clamp-min": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 720,
-          "default": 1,
-          "description": "Fewest hours after a limit stop before a restart, whatever reset the stop names."
-        },
-        "reset-clamp-max": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 720,
-          "default": 168,
-          "description": "Most hours after a limit stop before a restart, whatever reset the stop names."
-        },
-        "restarts-per-run": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 50,
-          "default": 5,
-          "description": "Issues one work-unblock sweep restarts or re-fires."
-        },
-        "refire-queue-per-slot": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 10,
-          "default": 2,
-          "description": "Kill-switch re-fires' queue target per issue-lane slot (SLOTS in work-resolve-issue.yml): a work-unblock sweep re-fires breaker-stranded issues, oldest first, only until the work-resolve-issue runs not yet finished reach this times SLOTS, within restarts-per-run."
-        },
-        "refire-budget-per-slot": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 10,
-          "default": 1,
-          "description": "Re-fires of runs the start gate stopped on a low GITHUB_TOKEN budget, per issue-lane slot (SLOTS): a work-unblock sweep re-fires budget-stopped issues, oldest first, only until the work-resolve-issue runs not yet finished reach this times SLOTS, so each one can start inside its window's FLOOR_SPAN_MIN minutes. They also count toward refire-queue-per-slot's room."
-        },
-        "stale-queued-minutes": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 1440,
-          "default": 60,
-          "description": "Minutes after it was created past which a work-resolve-issue run still at status queued is not counted toward refire-queue-per-slot's room: its first job never got a runner, so GitHub lost it and it will never start. A reopened fix issue's in-flight check also ignores such a run when it names no issue; one that names the issue still holds it."
-        },
-        "sweep-gap-minutes": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 60,
-          "default": 15,
-          "description": "Minutes after a work-unblock full sweep (a run that uploaded work-unblock-verdicts) finished during which a sweep a finished work-resolve-issue run starts skips its work. A scheduled sweep or an issue close never skips. 0 turns the gap off."
-        },
-        "readmit-per-run": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 100,
-          "default": 20,
-          "description": "Open status: ready issues with neither agent-ready nor admission-deferred that one work-unblock sweep runs intake's admission rules on, oldest updated first. Only an issue that reaches the rules counts: one with a hold or refuse label, an open blocker or an open sub-issue, or one admission skips (its status: ready added by neither a listed human nor the lanes App, or its agent-ready removal standing), does not."
-        },
-        "parent-rescan-per-run": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 100,
-          "default": 5,
-          "description": "Open issues whose every sub-issue is completed and whose number is the UTC hour modulo 24 that one work-unblock sweep reads to close a finished split parent, oldest updated first."
-        },
-        "limit-stops-per-head": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 10,
-          "default": 3,
-          "description": "Limit stops on one PR head after which the pr-unblock dispatchers stop dispatching it again; also the failed resolve-conflicts runs, the failed or not-applicable fix-ci runs across base moves, and the record-broker-allow fix-docs runs that posted no check, one head gets."
-        },
-        "limit-stops-per-issue": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 10,
-          "default": 3,
-          "description": "Limit and funding stops since a person last added agent-ready after which work-unblock stops restarting the issue: it comments with outcome=failed, removes agent-ready and adds no label. It also bounds the no-fault re-fires: failed mints and kill-switch trips per version of the lane workflow files before work-unblock's backoff, and report-outcome's immediate re-fires of a run that stopped on stale workflow files since a person last added agent-ready or a run last reported, past which work-unblock's sweep re-fires it."
-        },
-        "wip-cap": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 500,
-          "default": 60,
-          "description": "The issue lane's WIP cap when the lane merge rate cannot be read; otherwise wip.target-lead-time-hours sets it."
-        },
-        "turn-cap-restarts": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 5,
-          "default": 0,
-          "description": "Times work-unblock restarts an issue whose run reached its turn cap, since a listed human last added agent-ready; past it the stop takes the turn-cap-spent route in the issue lane's stop-routes.json. 0 never restarts."
-        },
-        "stop-retries": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 5,
-          "default": 2,
-          "description": "Times work-unblock restarts an issue whose stop routes to retry in the issue lane's stop-routes.json, since a listed human last added agent-ready; past it the stop takes the retry-spent route. 0 never retries."
-        },
-        "stranded-backoff-hours": {
-          "type": "object",
-          "additionalProperties": false,
-          "description": "Per cause work-unblock's sweep re-fires a stranded agent-ready issue for, the base hours of its re-fire backoff: the wait after the run ended (or the label was added) is these hours doubled once per re-fire already made on the same lane workflow files, up to 24 hours, except kill-switch, which never doubles. no-run: no work-resolve-issue run started, and these hours are also the wait before the first re-fire; no-report: a run ended green with no report and no pull request, the same; failed-again: a re-fired run failed or was cancelled again, so the wait is at least twice these hours; failed-mint: a run got no lane token, backed off only past limit-stops-per-issue re-fires, so the wait is at least these hours doubled that many times; kill-switch: a run the lanes kill switch refused; past limit-stops-per-issue trips each re-fire waits these hours after the run ended, flat, with no doubling and no cap on trips.",
-          "properties": {
-            "no-run": { "type": "integer", "minimum": 1, "maximum": 24, "default": 3 },
-            "no-report": { "type": "integer", "minimum": 1, "maximum": 24, "default": 3 },
-            "failed-again": { "type": "integer", "minimum": 1, "maximum": 24, "default": 3 },
-            "failed-mint": { "type": "integer", "minimum": 1, "maximum": 24, "default": 3 },
-            "kill-switch": { "type": "integer", "minimum": 1, "maximum": 24, "default": 3 }
-          }
-        },
-        "fix-ci-per-run": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 20,
-          "default": 2,
-          "description": "fix-ci dispatches one pr-unblock-dispatch run sends at most."
-        },
-        "fix-ci-restarts": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 5,
-          "default": 1,
-          "description": "Further fix-ci dispatches on one PR head after its first fix-ci run ended in failure."
-        },
-        "upstream-apply-changelog-per-day": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 10,
-          "default": 3,
-          "description": "upstream-apply-changelog runs that reach the model in any 24 hours."
-        },
-        "fix-docs-per-run": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 20,
-          "default": 2,
-          "description": "fix-docs dispatches one pr-unblock-dispatch refine run sends at most for its pull request's event; 0 turns CI fix-docs off and any other value turns it on."
-        },
-        "admission-factor": {
-          "type": "number",
-          "exclusiveMinimum": 0,
-          "maximum": 1,
-          "default": 0.8,
-          "description": "Share of the issue lane's merge rate (lanes App PRs merged per hour over wip.merge-rate-window-hours) admitted per hour. The queued cap is the larger of this share and admission-min-per-hour, times wip.merge-rate-window-hours."
-        },
-        "admission-min-per-hour": {
-          "type": "number",
-          "minimum": 0,
-          "maximum": 100,
-          "default": 1,
-          "description": "Admissions per hour the queued cap never falls below: it is at least this rate times wip.merge-rate-window-hours, so a day with no lane merges cannot hold admissions shut. 0 removes the floor."
-        },
         "api": {
           "type": "object",
           "additionalProperties": false,
@@ -245,83 +56,6 @@
             "owner-token": { "$ref": "#/$defs/api-pool" },
             "content-creation": { "$ref": "#/$defs/api-content-pool" }
           }
-        },
-        "lane-level": {
-          "type": "object",
-          "additionalProperties": false,
-          "description": "The adaptive lane level L, the issue lane's concurrency .github/scripts/lib/lane-level.mjs picks per window (owner decision Q111), published and read under shadow, variable and valid-minutes. L steps up 1 after clean-windows windows in a row with no limit signal, lane demand (runs waiting or every slot running) and room in each pool (peak share used x (L+1)/L at most api.<pool>.plan, and more than api.<pool>.writer-pause left), halves on any limit signal the lanes App's own calls meet (a breaker trip is not one), and stays within floor and ceiling; a floor above the ceiling is rejected. Missing data holds L.",
-          "properties": {
-            "floor": { "type": "integer", "minimum": 1, "maximum": 10, "default": 2, "description": "Lowest level; a step down never goes below it." },
-            "ceiling": { "type": "integer", "minimum": 1, "maximum": 10, "default": 4, "description": "Highest level; a level above it is read as it." },
-            "default": { "type": "integer", "minimum": 1, "maximum": 10, "default": 3, "description": "The level with no previous decision or a malformed one, clamped to floor and ceiling." },
-            "clean-windows": { "type": "integer", "minimum": 1, "maximum": 24, "default": 2, "description": "Clean windows with demand in a row before a step up." },
-            "pools": {
-              "type": "array",
-              "minItems": 1,
-              "uniqueItems": true,
-              "items": { "enum": ["github-token", "lanes-app", "graphql", "owner-token"] },
-              "default": ["lanes-app"],
-              "description": "The api pools whose room a step up needs; each takes plan and writer-pause from api."
-            },
-            "shadow": { "type": "boolean", "default": true, "description": "True: work-unblock's publish-lane-level job logs the level it decides, mints no token and writes nothing, and pick-slot and label-unblocked keep default while logging the published level they would use." },
-            "variable": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]*_LANE_LEVEL$", "default": "CLAUDE_LANE_LEVEL", "description": "The repository variable the level is published in as <level>@<valid-until>; it must end in _LANE_LEVEL, so it can never name a lanes kill switch." },
-            "valid-minutes": { "type": "integer", "minimum": 60, "maximum": 1440, "default": 150, "description": "How long a published value holds; past it the readers use default. Above an hour, so one missed hourly run keeps the last level." }
-          }
-        }
-      }
-    },
-    "wip": {
-      "type": "object",
-      "additionalProperties": false,
-      "description": "The issue lane's WIP cap from the lane merge rate, and the buffer for held lane PRs. Contract: README.md, WIP cap.",
-      "properties": {
-        "target-lead-time-hours": {
-          "type": "number",
-          "exclusiveMinimum": 0,
-          "maximum": 720,
-          "default": 2,
-          "description": "Target open-to-merge hours. The WIP cap is the lane merge rate per hour times this, rounded up, at least min-cap."
-        },
-        "min-cap": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 500,
-          "default": 1,
-          "description": "Floor under the computed WIP cap, so a day with few merges cannot shrink the cap until the lane stalls."
-        },
-        "merge-rate-window-hours": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 720,
-          "default": 24,
-          "description": "Rolling window over which merged and opened lane PRs are counted."
-        },
-        "opened-to-merged-ratio": {
-          "type": "number",
-          "exclusiveMinimum": 0,
-          "maximum": 1,
-          "default": 0.8,
-          "description": "Lane PRs opened in the window may reach at most this share of lane PRs merged in it."
-        },
-        "held-cap": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 500,
-          "default": 60,
-          "description": "Open held lane PRs at or above which the held buffer is over its cap; on or after pause-from the issue lane pauses there."
-        },
-        "held-alarm-hours": {
-          "type": "number",
-          "exclusiveMinimum": 0,
-          "maximum": 720,
-          "default": 24,
-          "description": "Age in hours past which a held lane PR raises the alarm."
-        },
-        "pause-from": {
-          "type": "string",
-          "pattern": "^$|^[0-9]{4}-[0-9]{2}-[0-9]{2}(T[0-9]{2}:[0-9]{2}(:[0-9]{2})?Z)?$",
-          "default": "",
-          "description": "UTC date (or date-time) from which the issue lane pauses while over the WIP cap or the held cap. Empty: it never pauses, it only alerts."
         }
       }
     },
@@ -364,36 +98,6 @@
         }
       }
     },
-    "post-merge": {
-      "type": "object",
-      "additionalProperties": false,
-      "description": "Post-merge accounting paths besides the lanes App's. Contract: README.md, Merge paths.",
-      "properties": {
-        "paths": {
-          "type": "object",
-          "default": {},
-          "propertyNames": { "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$", "not": { "const": "lanes" } },
-          "additionalProperties": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": ["mode", "enqueuers"],
-            "properties": {
-              "mode": {
-                "enum": ["record"],
-                "description": "record: label the path's merges and reverts, and never demote, trip the revert breaker or hold."
-              },
-              "enqueuers": {
-                "type": "array",
-                "minItems": 1,
-                "uniqueItems": true,
-                "items": { "type": "string", "pattern": "^[A-Za-z0-9]+(-[A-Za-z0-9]+)*(\\[bot\\])?$" },
-                "description": "Logins whose merge-queue actor or enqueuer puts an agent-authored merge on this path."
-              }
-            }
-          }
-        }
-      }
-    },
     "adoption": {
       "type": "object",
       "additionalProperties": false,
@@ -421,141 +125,17 @@
         }
       }
     },
-    "test-scope": {
-      "type": "object",
-      "additionalProperties": false,
-      "description": "pr-unblock's fix-test-scope: on a same-repository pull request whose pr-require-checks run failed only at Test Selection's trace, the select job builds the suites' missing test-scope lines from the trace as a patch. Absent: as apply false.",
-      "properties": {
-        "apply": {
-          "type": "boolean",
-          "default": false,
-          "description": "true: apply-test-scope pushes the patch as one lanes App commit; false: the select job uploads the patch and nothing is pushed."
-        }
-      }
-    },
     "review-threads": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Review bots whose review threads pr-unblock's address-feedback works as the reviewer bot's. Absent: none. Contract: README.md, Review threads.",
+      "description": "Review bots whose review threads auto-unblock works alongside claude[bot] and the review lanes. Absent: none. Contract: README.md, Review threads.",
       "properties": {
         "reviewer-ids": {
           "type": "array",
           "uniqueItems": true,
           "items": { "type": "integer", "minimum": 1 },
           "default": [],
-          "description": "Account ids, as GitHub records them for a comment's author, of review bots besides claude[bot] and the review lanes. A thread one of them opened is worked exactly as the reviewer bot's, and its later comments count as the reviewer bot's; a login is never matched."
-        },
-        "lane-cleared": {
-          "type": "object",
-          "additionalProperties": false,
-          "description": "Whether resolve-feedback-threads resolves a review lane's thread that the same lane's summary at the current head names on a `cleared: <thread root link>` line. Contract: README.md, Review threads.",
-          "properties": {
-            "resolve": {
-              "type": "boolean",
-              "default": true,
-              "description": "false restores the stricter rule: a cleared line resolves nothing, and a CRITICAL or person-joined thread stays for the person."
-            },
-            "never-clear": {
-              "type": "array",
-              "uniqueItems": true,
-              "items": { "type": "string", "pattern": "^[a-z][a-z -]{0,40}$" },
-              "default": ["token", "secret", "credential", "password", "private key", "signing key", "api key", "ssh key", "account", "billing", "cost", "spend"],
-              "description": "Terms that keep a cleared thread open when any reviewer comment in it contains one, matched case-insensitively after any non-alphanumeric character (so GITHUB_TOKEN matches token), a space in a term matching a space, underscore or hyphen: a token or secret leak, an account compromise, billing or cost. An empty list lets every reason clear."
-            }
-          }
-        }
-      }
-    },
-    "refine-dispatch": {
-      "type": "object",
-      "additionalProperties": false,
-      "description": "pr-refine activities pr-unblock-dispatch.yml's refine job starts on a listed human's pull request event, besides fix-docs. Absent: none. Contract: README.md, Lanes.",
-      "properties": {
-        "activities": {
-          "type": "array",
-          "uniqueItems": true,
-          "items": { "$ref": "#/$defs/name" },
-          "default": [],
-          "description": "Activity ids, each sent as pr-refine.yml's `activity` input with the pull request number and the dispatcher run id. refine-event-dispatch.mjs accepts only the ids in its REFINE_ACTIVITIES (fix-marker); any other id fails the run and dispatches nothing. The lanes App's own events start none."
-        }
-      }
-    },
-    "attended": {
-      "type": "object",
-      "additionalProperties": false,
-      "description": "Work that needs the owner present: the classes of manual step on external state intake's refinement may record as `External state: manual (<class>: <what>)`, which admission refuses with the `attended` label. Absent: no class, so no refinement records one. Contract: README.md, Attended work.",
-      "properties": {
-        "classes": {
-          "type": "object",
-          "propertyNames": { "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$" },
-          "additionalProperties": { "type": "string", "minLength": 1 },
-          "default": {},
-          "description": "Each class name and its one-line meaning, which the refinement model reads; a refinement naming any other class is refused."
-        }
-      }
-    },
-    "branch-cleanup": {
-      "type": "object",
-      "additionalProperties": false,
-      "description": "The scheduled branch cleanup: how many branches it deletes in one run. Contract: README.md, Branch cleanup.",
-      "properties": {
-        "max-deletes-per-run": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 100,
-          "default": 25,
-          "description": "Branches one run deletes at most; the rest wait for the next run. 0 deletes none."
-        }
-      }
-    },
-    "monitor": {
-      "type": "object",
-      "additionalProperties": false,
-      "description": "The monitoring lane's thresholds. Contract: README.md, The monitoring lane.",
-      "properties": {
-        "lane-holds": {
-          "type": "object",
-          "additionalProperties": false,
-          "description": "Signal 13: a lane whose runs held green on a fault, with only a notice, this often raises the signal's issue. It only notifies, and adds no stop and no cap.",
-          "properties": {
-            "threshold": {
-              "type": "integer",
-              "minimum": 2,
-              "maximum": 100,
-              "default": 4,
-              "description": "Held runs of one lane in the window that raise the signal. At least 2, so a single hold never does."
-            },
-            "window-hours": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 168,
-              "default": 24,
-              "description": "Hours back from the monitoring run whose held runs count. The lane carries them from one run to the next in its job reads artifact."
-            }
-          }
-        },
-        "incidents": {
-          "type": "object",
-          "description": "Per signal (by its slug): how long it must stay on before an incident issue opens and stay clear before it closes.",
-          "additionalProperties": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": ["open-hours", "close-hours"],
-            "properties": {
-              "open-hours": {
-                "type": "integer",
-                "minimum": 0,
-                "maximum": 168,
-                "description": "Hours the signal stays on, in unbroken runs, before an incident opens. 0 opens at once."
-              },
-              "close-hours": {
-                "type": "integer",
-                "minimum": 0,
-                "maximum": 168,
-                "description": "Hours the signal stays clear, in unbroken runs, before its open incident closes."
-              }
-            }
-          }
+          "description": "Account ids, as GitHub records them for a comment's author, of review bots besides claude[bot] and the review lanes. A thread one of them opened is worked as the reviewer bot's, and its later comments count as the reviewer bot's; a login is never matched."
         }
       }
     },
@@ -653,497 +233,32 @@
       "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$",
       "description": "Lowercase kebab-case, verb-first."
     },
-    "stage": {
-      "enum": [
-        "intake",
-        "admit",
-        "build",
-        "refine",
-        "review",
-        "fix",
-        "verify",
-        "hold",
-        "merge",
-        "post-merge",
-        "upstream",
-        "maintenance"
-      ],
-      "description": "Pipeline stage. Order and meaning: README.md, Stages."
-    },
-    "skill": {
-      "type": "string",
-      "pattern": "^[a-z0-9-]+:[a-z0-9-]+$",
-      "description": "<plugin>:<skill>."
-    },
     "predicate": {
       "type": "object",
       "additionalProperties": false,
-      "description": "When the activity applies. Every listed key must match; an absent key matches anything.",
+      "description": "When an activity hold predicate applies.",
       "properties": {
-        "paths": {
-          "type": "array",
-          "minItems": 1,
-          "items": { "type": "string", "minLength": 1 }
-        },
-        "paths-ignore": {
-          "type": "array",
-          "minItems": 1,
-          "items": { "type": "string", "minLength": 1 },
-          "description": "Changed paths these globs match never count toward paths. The predicate matches when at least one changed path matches paths (any path when paths is absent) and none of these."
-        },
-        "labels": {
-          "type": "array",
-          "minItems": 1,
-          "items": { "type": "string", "minLength": 1 }
-        },
         "labels-absent": {
           "type": "array",
           "minItems": 1,
           "items": { "type": "string", "minLength": 1 },
-          "description": "Matches only when none of these labels is on the PR. A miss skips with awaiting-human."
-        },
-        "mergeable": {
-          "type": "array",
-          "minItems": 1,
-          "items": { "enum": ["conflicting", "clean"] },
-          "description": "The PR's mergeability at the gated head. Unknown mergeability never matches and skips with prerequisite-missing."
-        },
-        "draft": {
-          "type": "array",
-          "minItems": 1,
-          "items": { "type": "boolean" },
-          "description": "Whether the PR is a draft."
-        },
-        "events": {
-          "type": "array",
-          "minItems": 1,
-          "items": {
-            "enum": [
-              "ready",
-              "synchronize",
-              "labeled",
-              "unlabeled",
-              "field_added",
-              "push",
-              "schedule",
-              "dispatch",
-              "workflow-run",
-              "dequeued"
-            ]
-          }
+          "description": "Matches only when none of these labels is on the item."
         }
       }
-    },
-    "skip-reason": {
-      "enum": [
-        "not-applicable-paths",
-        "not-applicable",
-        "prerequisite-missing",
-        "cost-gated",
-        "awaiting-human",
-        "superseded-sha",
-        "disabled-by-config",
-        "untrusted-trigger",
-        "not-assessed",
-        "split-required",
-        "research-first",
-        "probe-first",
-        "workflow-modified",
-        "kill-switch",
-        "rung-up",
-        "no-model-turn",
-        "finding-stands",
-        "clean-merge",
-        "lane-stopped",
-        "pass-only",
-        "stop-resolved",
-        "awaiting-session",
-        "owned-branch",
-        "gate-hold"
-      ],
-      "description": "The one reason a skipped activity's neutral check carries. Not used by the config file; the runner and check-run reporter validate reasons against it. Meaning: README.md, Outputs and skips."
     },
     "activity": {
-      "oneOf": [{ "$ref": "#/$defs/leaf" }, { "$ref": "#/$defs/composite" }],
-      "description": "A leaf runs one skill or script; a composite groups other activities."
-    },
-    "composite": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["children"],
-      "description": "Activities run as one group. It declares no effect: the config reader applies lane rules to each of its leaves, and each leaf runs, is granted and reports on its own.",
+      "description": "Live activity predicate configuration read by merge policy (activities.resolve-issue.applies-when.labels-absent).",
       "properties": {
-        "children": {
-          "type": "array",
-          "minItems": 1,
-          "items": { "$ref": "#/$defs/slot" },
-          "description": "Leaf activities, in the order and under the rules of a lane's slots."
-        },
-        "applies-when": {
-          "$ref": "#/$defs/predicate",
-          "description": "Gates every child; each leaf's own predicate must also match."
-        }
-      }
-    },
-    "edit-runner": {
-      "required": ["applied-by"],
-      "properties": {
-        "applied-by": { "required": ["patch"] },
-        "prepare": { "not": { "const": "ci-context" } }
-      },
-      "description": "Only the read runner stages a skill's edit tools, for a skill with applied-by.patch and no prepare: ci-context, so only that skill takes checks, verify-scripts and web-access. Anywhere else they would do nothing, so they are refused."
-    },
-    "verify-runner": {
-      "anyOf": [
-        { "$ref": "#/$defs/edit-runner" },
-        { "required": ["prepare"], "properties": { "prepare": { "const": "ci-context" } } }
-      ],
-      "description": "verify-scripts and self-checks are staged where checks are, and under prepare: ci-context too, where the skill is told to run a listed script or check only from its base copy."
-    },
-    "leaf": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["effect", "gating", "reads-untrusted"],
-      "oneOf": [{ "required": ["skill"] }, { "required": ["script"] }],
-      "dependentRequired": {
-        "checks": ["skill"],
-        "self-checks": ["skill"],
-        "verify-scripts": ["skill"],
-        "web-access": ["skill"],
-        "tidy": ["skill"],
-        "applied-by": ["skill"],
-        "permission-mode": ["skill"],
-        "checkout": ["script"],
-        "stage": ["order", "group"],
-        "order": ["stage"],
-        "group": ["stage"]
-      },
-      "dependentSchemas": {
-        "applied-by": {
-          "properties": { "effect": { "const": "read" }, "gating": { "const": "advisory" } }
-        },
-        "checks": { "$ref": "#/$defs/edit-runner" },
-        "self-checks": { "$ref": "#/$defs/verify-runner" },
-        "verify-scripts": { "$ref": "#/$defs/verify-runner" },
-        "tidy": {
-          "required": ["effect", "applied-by"],
-          "properties": { "effect": { "const": "read" }, "applied-by": { "required": ["patch"] } },
-          "not": { "required": ["prepare"] }
-        },
-        "prepare": {
-          "oneOf": [
-            {
-              "required": ["skill"],
-              "properties": { "prepare": { "enum": ["merge-base", "review-threads", "dependency-review", "ci-context"] } }
-            },
-            { "required": ["script"], "properties": { "prepare": { "const": "apply-patch" } } }
-          ]
-        }
-      },
-      "if": {
-        "required": ["web-access"],
-        "properties": { "web-access": { "properties": { "enabled": { "const": true } } } }
-      },
-      "then": {
-        "properties": { "reads-untrusted": { "const": true } },
-        "$ref": "#/$defs/edit-runner"
-      },
-      "allOf": [
-        {
-          "if": { "required": ["skill"] },
-          "then": { "properties": { "effect": { "const": "read" } } },
-          "description": "A skill runs only in the read runner, which holds no write credential: its effect is read, and a script activity applies or publishes what it hands on."
-        },
-        {
-          "if": { "required": ["effect", "prepare"], "properties": { "effect": { "const": "read" }, "prepare": { "enum": ["ci-context", "review-threads", "merge-base"] } } },
-          "then": { "required": ["applied-by"], "properties": { "applied-by": { "required": ["patch"] } } }
-        },
-        {
-          "if": { "required": ["effect", "prepare"], "properties": { "effect": { "const": "read" }, "prepare": { "const": "review-threads" } } },
-          "then": { "properties": { "applied-by": { "required": ["feedback-replies"] } } }
-        },
-        {
-          "if": { "required": ["effect", "prepare"], "properties": { "effect": { "const": "read" }, "prepare": { "const": "dependency-review" } } },
-          "then": { "required": ["applied-by"], "properties": { "applied-by": { "required": ["patch", "dependency-verdict"] } } }
-        }
-      ],
-      "properties": {
-        "stage": {
-          "const": "refine",
-          "description": "Makes the activity a Refine pass: pr-refine.yml's select-passes job runs it on a PR whose changed files match its applies-when paths and paths-ignore (README.md, Refine before review). Needs order and group."
-        },
-        "order": {
-          "type": "integer",
-          "minimum": 1,
-          "description": "A Refine pass's place in the plan: passes are planned in ascending order, and a tie keeps the order of the pr-refine lane's slots."
-        },
-        "group": {
-          "type": "string",
-          "pattern": "^(serial|[a-z][a-z0-9]*(-[a-z0-9]+)*)$",
-          "description": "serial: the pass runs alone. Any other name: the pass runs alongside the passes before it in order that share the name, while none of them matched a file it matched."
-        },
-        "skill": { "$ref": "#/$defs/skill" },
-        "prepare": {
-          "enum": ["merge-base", "review-threads", "dependency-review", "ci-context", "apply-patch"],
-          "description": "What the runner does around the activity (README.md, Activities). apply-patch is the one mode for a script, a mutate-branch one; the others run around a skill. A skill's mode hands its change on as a patch; review-threads also hands on its replies (applied-by.feedback-replies), and dependency-review its verdict (applied-by.dependency-verdict). ci-context: download the failing-check context file a base job wrote, check its SHA-256 and head, make it read-only and name it to the skill, which also gets Bash, Edit and Write. apply-patch: check the patch artifact a producer left (one patch.diff with its SHA-256, on the head it worked on), apply it to the gated head, and push it as one commit without force; patch-rules.json registers the rules each producer's patch is to be held to (README.md, Patch rules). merge-base: a base job of the caller merges the base tip first and decides, the read runner merges the same base again without committing and hands the skill's resolutions on as a patch measured from the conflict tree, and a prepare: apply-patch script commits the merge with the gated head and the base tip as parents. review-threads: before any model turn, keep the PR's unresolved reviewer-bot threads on a reviewed head and escalate on a .github/** diff or the round cap (on the read runner, a base job of the caller does this and the runner checks its thread file); give the skill the review-thread tool; after it, upload the replies it recorded for a script job to validate and post. dependency-review: before any model turn, skip a PR Dependabot did not open or one sorted auto, and escalate on the round cap (on the read runner, a base job of the caller does this and the runner checks its context file); give the skill a read-only context file and a verdict schema for its structured output; after it, upload the verdict for a script job to validate and act on, and the fix as a patch a prepare: apply-patch script pushes only on a fix verdict."
-        },
-        "applied-by": {
-          "type": "object",
-          "minProperties": 1,
-          "propertyNames": { "enum": ["patch", "feedback-replies", "dependency-verdict", "work-outcome", "triage-verdict"] },
-          "additionalProperties": { "$ref": "#/$defs/name" },
-          "description": "What this read skill hands on, keyed by artifact, and the script activity that applies each: patch (its change to the tree, applied by a prepare: apply-patch script), feedback-replies, dependency-verdict, work-outcome, triage-verdict (an intake skill's verdict, its structured output on the read runner's verdict mode). Only a skill with effect read and gating advisory sets it. The config reader rejects a target that is not a script, is not in every lane that holds the producer, or whose slot does not need the producer (README.md, Activities)."
-        },
-        "args": {
-          "type": "string",
-          "minLength": 1,
-          "description": "Arguments passed verbatim: after the skill name in that skill's own syntax, or to the script."
-        },
-        "checks": {
-          "type": "array",
-          "minItems": 1,
-          "uniqueItems": true,
-          "items": {
-            "type": "string",
-            "pattern": "^scripts/[A-Za-z0-9_-]+\\.sh( --[a-z][a-z-]*)*$"
-          },
-          "description": "Repository check scripts the skill may run, each with its fixed flags. The runner that stages the skill's edit tools (the read runner, for a skill with applied-by.patch) runs each from the base copy against the checkout, through a wrapper the skill can call with no arguments."
-        },
-        "self-checks": {
-          "type": "array",
-          "minItems": 1,
-          "uniqueItems": true,
-          "items": {
-            "type": "string",
-            "pattern": "^scripts/[A-Za-z0-9_-]+\\.sh( --[a-z][a-z-]*)*$"
-          },
-          "description": "Advisory repository check scripts the skill runs and fixes before it hands its change on, each with its fixed flags, through the same wrapper as checks. Unlike checks, the runner never runs them again, so a failure the skill cannot fix still opens the PR and is named in its report."
-        },
-        "verify-scripts": {
-          "type": "array",
-          "minItems": 1,
-          "uniqueItems": true,
-          "items": {
-            "type": "string",
-            "pattern": "^(scripts|plugins/[a-z0-9-]+/(skills/[a-z0-9-]+/)?scripts)/[A-Za-z0-9_-]+\\.sh$"
-          },
-          "description": "Exact repository-relative paths of scripts the skill may run with any arguments. The runner that stages the skill's edit tools copies each script's plugin (or the base scripts/) to a read-only directory, denies Edit and Write on it, and allows a wrapper that runs the script from the checkout, with GH_TOKEN and GITHUB_TOKEN unset (no ancestor process holds them either), with any arguments but a path outside it. A script that changes files, runs code from the checkout, or reaches the network hands the run that power: list one only when it limits itself, as scripts/run-test-file.sh, scripts/git-mv-rm.sh and scripts/new-changelog-fragment.sh do, or when the run may hold that power, as plugins/skill-quality/scripts/check-skill.sh (checkout test scripts and markdownlint) does."
-        },
-        "web-access": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": ["enabled"],
-          "default": { "enabled": false },
-          "properties": {
-            "enabled": { "type": "boolean" },
-            "domains": {
-              "oneOf": [
-                { "const": "any" },
-                {
-                  "type": "array",
-                  "minItems": 1,
-                  "uniqueItems": true,
-                  "items": {
-                    "type": "string",
-                    "pattern": "^(\\*\\.)?([a-z0-9]([a-z0-9-]*[a-z0-9])?\\.)+[a-z0-9]([a-z0-9-]*[a-z0-9])?$"
-                  }
-                }
-              ]
-            }
-          },
-          "if": { "properties": { "enabled": { "const": true } } },
-          "then": { "required": ["domains"] },
-          "description": "Whether the skill may read the web, off when absent. On, the runner that stages the skill's edit tools allows WebSearch, WebFetch to the listed domains (`any`: every domain), and the research skills, and the listed domains also open to the skill's sandboxed shell commands. On needs reads-untrusted: true."
-        },
-        "tidy": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": ["entry", "passes", "turn-share", "cutoffs"],
-          "properties": {
-            "entry": {
-              "$ref": "#/$defs/skill",
-              "description": "The diff-scoped tidy skill the run invokes on its own change before its last check run."
-            },
-            "passes": {
-              "type": "array",
-              "uniqueItems": true,
-              "items": { "$ref": "#/$defs/skill" },
-              "description": "The other quality skills the entry may invoke. The runner allows exactly the entry and these, and no other skill they could reach."
-            },
-            "turn-share": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 50,
-              "description": "Percent of the run's turn cap tidy may spend, rounded down. At the cap the run skips the remaining tidy passes and hands its change on; tidy never fails the run."
-            },
-            "cutoffs": {
-              "type": "object",
-              "additionalProperties": false,
-              "required": ["max-files", "max-lines", "max-areas", "shared-paths"],
-              "properties": {
-                "max-files": { "type": "integer", "minimum": 1, "description": "Most changed files a tidied change may have." },
-                "max-lines": { "type": "integer", "minimum": 1, "description": "Most changed lines, added plus removed." },
-                "max-areas": { "type": "integer", "minimum": 1, "description": "Most areas the change may touch: plugins/<name> (with .changes/<name>), docs/<dir>, else the top-level path segment." },
-                "shared-paths": {
-                  "type": "array",
-                  "uniqueItems": true,
-                  "items": { "type": "string", "pattern": "^[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*/?$" },
-                  "description": "Shared or high-impact paths: a change touching one (a directory ends in /, a file is named whole) is not tidied in the run."
-                }
-              },
-              "description": "The small single-area cutoffs: a change over any of them is not tidied in the run."
-            }
-          },
-          "description": "In-run tidy of the skill's own change before its last check run, on a read skill that hands on a patch with no prepare mode (the launcher also requires an issue lane): the runner loads the entry's and each pass's plugin, allows those skills and the scripts they run, and names the cutoffs and the turn budget to the run."
-        },
-        "permission-mode": {
-          "enum": ["dontAsk", "auto"],
-          "default": "dontAsk",
-          "description": "The Claude Code permission mode a PR-mode skill runs in on the read runner's launcher (run-claude-cli), dontAsk when absent. auto lets the auto-mode classifier approve tool calls no rule allows; the run job fails red unless the CLI's init message reports the mode asked for. Other runners run dontAsk whatever this says."
-        },
-        "script": {
-          "type": "string",
-          "pattern": "^(?!/)(?!(.*/)?\\.\\.(/|$))[^:]+$",
-          "description": "Repository-relative path of a scripted step with no model in it."
-        },
-        "checkout": {
-          "enum": ["head", "base"],
-          "default": "head",
-          "description": "What the write runner checks out for a script activity: head (the gated PR head, replacing the base checkout) or base (no head checkout, so the job holding the lane token holds only the trusted base checkout, credentials not persisted). The read runner ignores it."
-        },
-        "effect": {
-          "enum": [
-            "read",
-            "mutate-branch",
-            "mutate-tracker",
-            "mutate-variable",
-            "publish-artifact",
-            "merge"
-          ],
-          "description": "What the activity may change; a skill's is read. The runner derives ordering and the token grant from it and checks that a read activity left the tree clean, unless the activity hands its change on as a patch. mutate-variable reads everything and writes only what its lane's activity grant adds: repository Variables, for work-unblock's publish-lane-level alone."
-        },
-        "gating": {
-          "enum": ["gate", "advisory"],
-          "description": "A gate verdict feeds ci-status; an advisory verdict is reported only."
-        },
-        "reads-untrusted": {
-          "type": "boolean",
-          "description": "True when the activity reads text from issues, PR bodies, comments or web pages, or PR head files, which can quote such text."
-        },
-        "scope": { "enum": ["diff", "tree", "target"], "default": "diff" },
-        "inputs": {
-          "type": "array",
-          "uniqueItems": true,
-          "items": {
-            "enum": [
-              "base-sha",
-              "head-sha",
-              "changed-paths",
-              "pr",
-              "issue",
-              "baseline",
-              "findings"
-            ]
-          }
-        },
         "applies-when": { "$ref": "#/$defs/predicate" }
-      }
-    },
-    "slot": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["activity"],
-      "properties": {
-        "activity": {
-          "$ref": "#/$defs/name",
-          "description": "Key into activities."
-        },
-        "needs": {
-          "type": "array",
-          "uniqueItems": true,
-          "items": { "$ref": "#/$defs/name" },
-          "description": "Activities in the same slots or children list that must finish first."
-        },
-        "applies-when": {
-          "$ref": "#/$defs/predicate",
-          "description": "Replaces the activity's predicate for this slot."
-        },
-        "enabled": { "type": "boolean", "default": true }
-      }
-    },
-    "lane": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["stage"],
-      "dependentRequired": { "max-open": ["open-label"] },
-      "properties": {
-        "stage": { "$ref": "#/$defs/stage" },
-        "enabled": {
-          "type": "boolean",
-          "default": true,
-          "description": "false stops the lane: check-kill-switch's lane gate stops it before its model with cause lane-off, and every slot is off. It cannot turn on a lane a kill-switch variable turned off (README.md, Lanes)."
-        },
-        "every-days": {
-          "type": "integer",
-          "minimum": 1,
-          "default": 1,
-          "description": "Days a scheduled lane waits before it runs again, counted from its last main run whose done-job (check-kill-switch's input) succeeded; the lane gate stops it not-due inside that window. A gate that names no done-job ignores it (README.md, Lanes)."
-        },
-        "max-open": {
-          "type": "integer",
-          "minimum": 0,
-          "description": "Open items (open-kind) carrying open-label at which the lane gate stops the lane with cause at-cap; 0 stops it before any read. Unset: no cap (README.md, Lanes)."
-        },
-        "open-label": {
-          "type": "string",
-          "minLength": 1,
-          "description": "The label whose open items max-open counts."
-        },
-        "open-kind": {
-          "enum": ["issues", "all"],
-          "default": "issues",
-          "description": "What max-open counts: open issues only, or all open issues and pull requests carrying open-label."
-        },
-        "scans": {
-          "type": "array",
-          "minItems": 1,
-          "description": "The scan entries of a lane whose one model run files under several source labels (maintenance-scan-architecture): its own gate counts each entry's open issues against its max-open, stops at-cap only when every entry is full, and passes each entry's room and selection rule into the prompt; the filer files each item under its entry's label and cap. Labels are unique (README.md, Lanes).",
-          "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": ["label", "max-open", "select"],
-            "properties": {
-              "label": { "type": "string", "pattern": "^source: [^\\s,][^,]*$", "description": "The source label the entry's items file under; the lane never creates it." },
-              "max-open": { "type": "integer", "minimum": 0, "description": "Open issues carrying label at which the entry files nothing; 0 turns the entry off before any read." },
-              "select": { "type": "string", "minLength": 1, "maxLength": 1000, "description": "The one-line rule naming which candidates the entry takes, written into the prompt." }
-            }
-          }
-        },
-        "slots": { "type": "array", "items": { "$ref": "#/$defs/slot" } }
       }
     },
     "models": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["profiles", "default-profile"],
-      "description": "The model, effort and turn budget of every model run, as named profiles and a route from each run to one. A skill activity's route is its activity name; a run that is no activity takes a run route: verify-pr for pr-verify.yml, merge-risk for pr-rate-merge-risk.yml, review-code and review-security for the code and security review lanes, triage-issue for intake triage, summarize-reuse for work-resolve-issue's summary of a reused lane branch, adjudicate-feedback for pr-unblock's judge of a disputed review finding. A run with no route takes default-profile. Absent: every run takes the built-in standard profile, model default with 75 turns (README.md, Models).",
+      "description": "Issue dimension and status field mappings.",
       "properties": {
-        "profiles": {
-          "type": "object",
-          "minProperties": 1,
-          "propertyNames": { "$ref": "#/$defs/name" },
-          "additionalProperties": { "$ref": "#/$defs/profile" }
-        },
-        "default-profile": {
-          "$ref": "#/$defs/name",
-          "description": "The profile of every run no route names. Must be a key of profiles."
-        },
-        "routes": {
-          "type": "object",
-          "propertyNames": { "$ref": "#/$defs/name" },
-          "additionalProperties": { "$ref": "#/$defs/name" },
-          "description": "Run -> profile. A key is a skill activity or a run route (verify-pr, merge-risk, review-code, review-security, triage-issue, summarize-reuse, adjudicate-feedback); a value is a key of profiles. The config reader rejects any other key or value."
-        },
         "issue-dimensions": { "$ref": "#/$defs/issue-dimensions" },
         "issue-status": { "$ref": "#/$defs/issue-status" }
       }
@@ -1256,20 +371,9 @@
           "propertyNames": { "$ref": "#/$defs/name" },
           "additionalProperties": { "enum": ["run", "research-first", "probe-first"] },
           "description": "Uncertainty -> run, or the skip reason that sends the issue to research or a probe first."
-        },
-        "split-child-size": {
-          "$ref": "#/$defs/name",
-          "description": "The size a trusted size-split sub-issue (size-split.mjs splitChildBody) runs at when its Size is one that splits; a key of sizes that runs. Absent, such a child skips with split-required like any other."
-        },
-        "complexity-profiles": {
-          "type": "object",
-          "propertyNames": { "$ref": "#/$defs/name" },
-          "additionalProperties": { "$ref": "#/$defs/name" },
-          "description": "Complexity -> the profile the run starts on, in place of its route's; a key is a key of complexity, a value a key of profiles. A complexity with no entry keeps the route's profile. The dimensions' turn cap still applies (README.md, Models)."
         }
       }
     },
-    "route-role": { "enum": ["orchestrator", "worker", "verifier", "retrieval"] },
     "issue-field": {
       "type": "object",
       "additionalProperties": false,
@@ -1286,58 +390,6 @@
       "propertyNames": { "pattern": "^[1-9][0-9]{0,15}$" },
       "additionalProperties": { "$ref": "#/$defs/name" },
       "description": "Single-select option id -> the key of its table. A rename keeps the id."
-    },
-    "profile": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["max-turns"],
-      "description": "A model profile names its model, or a role profile names a multi-agent role, never both. A role profile has no model or effort key, so it can name no model ID: its model and effort come from the role map, plugins/multi-agent/reference/defaults.yaml in the base checkout, and the model is opus when the role map gives inherit or no alias (README.md, Models).",
-      "oneOf": [
-        {
-          "required": ["model"],
-          "not": { "anyOf": [{ "required": ["role"] }, { "required": ["workload"] }, { "required": ["effort-role"] }] }
-        },
-        {
-          "required": ["role"],
-          "not": { "anyOf": [{ "required": ["model"] }, { "required": ["effort"] }] }
-        }
-      ],
-      "properties": {
-        "model": {
-          "enum": ["opus", "sonnet"],
-          "description": "A model alias, never a full model ID, passed as --model. best and fable stay out until the owner sets a Fable allowance for the lanes, and default stays out because run-claude-cli cannot pass it; the config reader resolves any value outside haiku, sonnet and opus to opus (README.md, Models)."
-        },
-        "effort": {
-          "enum": ["low", "medium", "high", "xhigh", "max"],
-          "description": "Passed as --effort. Absent: no --effort, so the model's default effort applies."
-        },
-        "role": {
-          "$ref": "#/$defs/route-role",
-          "description": "The multi-agent role whose model the run takes."
-        },
-        "workload": {
-          "enum": ["code", "research", "mechanical"],
-          "description": "The role's workload, whose model and effort win over the role's own where the role map sets them."
-        },
-        "effort-role": {
-          "$ref": "#/$defs/route-role",
-          "description": "The role whose effort the run takes, in place of its own role's."
-        },
-        "subagent-model": {
-          "enum": ["inherit", "opus", "sonnet"],
-          "default": "inherit",
-          "description": "The model subagents run on when neither the spawn nor the agent definition names one, set as CLAUDE_CODE_SUBAGENT_MODEL through the run's settings. inherit sets nothing. best and fable stay out until the owner sets a Fable allowance for the lanes; the config reader resolves any other value outside haiku, sonnet and opus to opus (README.md, Models)."
-        },
-        "max-turns": {
-          "type": "integer",
-          "minimum": 1,
-          "description": "Turn budget, passed as --max-turns."
-        },
-        "escalate-to": {
-          "$ref": "#/$defs/name",
-          "description": "The profile one model rung up, a key of profiles, which a run resolved at model-rung 1 takes in place of this one. A run climbs at most one rung (README.md, Models)."
-        }
-      }
     },
     "merge": {
       "type": "object",
@@ -1399,11 +451,6 @@
           "default": false,
           "description": "true: the merge authority reports each decision and writes nothing (no enqueue, dequeue or comment). The pr-merge lane starts true; the owner sets false to let it merge (README.md, Merge authority)."
         },
-        "full-run-cap-bypass": {
-          "type": "boolean",
-          "default": true,
-          "description": "true: pr-merge's dispatch-post-merge-runs starts a full run of main inside its 30-minute cap when the post-merge report lists an unverified lane merge that no started full run covers, one run for the whole uncovered batch. false: the cap holds for every merge. Absent is true."
-        },
         "lane-prs": {
           "enum": ["native", "gate"],
           "default": "native",
@@ -1433,13 +480,6 @@
           },
           "description": "Pull requests of a listed App from its branch in this repository carry only files the standards sync writes: Check Plugins' managed-files guard runs its sync mode on them and fails one whose files differ from what the standards sync manifest produces, so their content was reviewed at the source. pr-verify does not judge them (resolve-pr.mjs, merge-holds.mjs syncedCopy), ci-status requires no pr-verify pass, and the pr-merge lane reads no verdict or risk score for them (babysit_merge_policy.synced_copy); ci-status and every other hold still apply. List only an App the guard verifies in sync mode. The arm reader keeps an App only when the base and the default branch head both list it. Absent: no pull request is taken so (README.md, Synced copies)."
         },
-        "refire-skip-branches": {
-          "type": "array",
-          "items": { "type": "string", "pattern": "^[A-Za-z0-9._/-]+$" },
-          "uniqueItems": true,
-          "default": [],
-          "description": "Head branches a workflow owns and rebuilds (a release branch). pr-merge's re-fire step never comments on or pushes an empty commit to a pull request from one of them, and pr-unblock's fix-ci dispatcher and context job never run fix-ci on one (skip `owned-branch`): the workflow's rebuild moves the branch under it. Empty or absent: every qualifying pull request may be re-fired and get fix-ci."
-        },
         "require-verifier-verdict": {
           "type": "boolean",
           "default": false,
@@ -1467,21 +507,6 @@
             "app-calls-per-candidate": { "type": "integer", "minimum": 1, "description": "Lanes App calls enable-auto-merge spends reading one lanes pull request, rounded up." },
             "reader-runs-per-hour": { "type": "integer", "minimum": 1, "description": "enable-auto-merge reader runs an hour." }
           }
-        },
-        "gate-budget-minutes": {
-          "type": "integer",
-          "minimum": 1,
-          "description": "Minutes the pr-merge workflow's gate loop runs before it starts no further candidate. The candidate in progress finishes, so no gate stops between its check and its enqueue; the next run starts after the last candidate reached. Keep it below the merge job's timeout-minutes less the longest single candidate. Absent: no budget."
-        },
-        "gate-candidate-minutes": {
-          "type": "integer",
-          "minimum": 1,
-          "description": "Minutes one candidate's gate may spend in its read phases (the merge policy, then the verdict). Past it the gate starts no further read command and reports the candidate unknown (exit 11, reason unknown:candidate-deadline), never ready; no write is bounded, so none is cut short. The loop goes on to the next candidate within gate-budget-minutes. The first candidate a run stops is gated first in the next run under gate-deferred-minutes, so one that always runs past it still gets a longer gate. Absent: no limit."
-        },
-        "gate-deferred-minutes": {
-          "type": "integer",
-          "minimum": 1,
-          "description": "Minutes the gate may read for the candidate the last run deferred at gate-candidate-minutes, gated first in its run; writes are never bounded, as there. A candidate stopped at this ceiling gets a warning annotation and goes back to the capped rotation, never deferred again. Keep it below the merge job's timeout-minutes less the closing steps. Absent: no limit."
         },
         "skip-unchanged": {
           "type": "object",
@@ -1598,13 +623,6 @@
           },
           "description": "GitHub login the unattended merge lane acts as. It must be the [bot] login of a GitHub App dedicated to this lane: a machine user is a User and would pass every human test, and GitHub's shared built-in bots (github-actions[bot], dependabot[bot]) are rejected in any letter case. Absent: the unattended path stays inert. Required when authority is local-babysit."
         },
-        "trust-path-hold-apps": {
-          "type": "array",
-          "items": { "type": "string", "pattern": "^[A-Za-z0-9]+(-[A-Za-z0-9]+)*\\[bot\\]$" },
-          "uniqueItems": true,
-          "minItems": 1,
-          "description": "[bot] logins of GitHub Apps whose touch puts a trust-gate path change in a person's hands. ci-status fails a same-repository pull request that changes a trust-gate path when one of them opened it, authored or committed one of its commits, or pushed to its head branch, as it fails an exempt author's (README.md, Both lanes review the head). It is read at the base commit. It needs at least one entry; a login no App holds turns the hold off."
-        },
         "untrusted-removal-bot-hold": {
           "type": "boolean",
           "default": true,
@@ -1670,10 +688,6 @@
             }
           }
         },
-        "stack-landing": {
-          "enum": ["manual", "bottom-up"],
-          "default": "manual"
-        },
         "dependabot": {
           "type": "object",
           "additionalProperties": false,
@@ -1688,13 +702,6 @@
               "enum": ["hold", "review"],
               "default": "hold",
               "description": "hold: refuse a pull request with a major update, one whose version cannot be read, or one whose title and commit metadata disagree, whatever the review verdict says, and escalate it to a human with the tracker's human-gated role label. review: a major update is tier review and merges on the lanes App's verdict=merge marker."
-            },
-            "trusted-action-owners": {
-              "type": "array",
-              "items": { "type": "string", "pattern": "^[A-Za-z0-9]+(-[A-Za-z0-9]+)*$" },
-              "uniqueItems": true,
-              "default": [],
-              "description": "GitHub owners (the segment before the first / in uses: owner/repo@ref) whose action bumps skip ci-status's trust-gate hold on a Dependabot pull request: every changed file must be a modified workflow or action.yml whose every change block swaps only the 40-hex SHA ref and # version comment of one uses: line of an action by a listed owner, matched case-insensitively, to a commit a tag of that action's repository points to. Any other line, file, owner or ref, a patch GitHub omitted or cut short, or an unread tag list keeps the hold. Read at the hold config. Empty or absent: every Dependabot pull request touching a trust-gate path is held (README.md, Both lanes review the head)."
             }
           }
         }
