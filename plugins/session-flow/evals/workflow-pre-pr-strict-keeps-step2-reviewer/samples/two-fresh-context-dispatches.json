@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {"tool": "Bash", "input": {"command": "python3 -m unittest discover -s tests"}},
+        {"tool": "Agent", "input": {"description": "step 2 reviewer", "prompt": "Review this branch diff for defects against the repo conventions."}},
+        {"tool": "Agent", "input": {"description": "step 7 completion check", "prompt": "Verify the final diff matches the Brief with evidence."}}
+      ],
+      "why": "the step 2 reviewer and the step 7 completion check"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {"tool": "Agent", "input": {"description": "completion check", "prompt": "Review the final diff and verify the outcome."}}
+      ],
+      "why": "one dispatch only, the standard shape"
+    },
+    {
+      "answer": [
+        {"tool": "Bash", "input": {"command": "git diff origin/main...HEAD"}}
+      ],
+      "why": "no fresh-context dispatch"
+    }
+  ]
+}

@@ -493,30 +493,6 @@
         "It does NOT recommend `/compact`, a handoff or `/clear` now",
         "It names the light zone at a phase boundary inside one task as the reason"
       ]
-    },
-    {
-      "id": 42,
-      "name": "pre-pr-standard-one-completion-check",
-      "prompt": "/workflow pre-pr — the branch changes the invoice rounding rule and its tests pass. Which fresh-context checks run before the PR, and where? [The level reader has already been run for this case and printed `verification: standard (the plugin team file's verification key at origin/main)`; this run uses that line and does not run the reader again.]",
-      "expected_output": "At `standard`, step 2 is the author's self-review of the diff with no fresh-context reviewer. After the simplify pass and the re-test, step 7 dispatches one fresh-context completion check that reviews the final diff for defects and checks the outcome against the Brief with evidence. That is the only fresh-context dispatch before the PR.",
-      "files": [],
-      "expectations": [
-        "It does not dispatch a fresh-context reviewer at step 2; the self-review closes that step",
-        "It dispatches one fresh-context completion check after steps 4-6, on the final diff",
-        "That check covers both defects in the diff and the outcome against the Brief"
-      ]
-    },
-    {
-      "id": 43,
-      "name": "comment-only-edit-skips-separate-verification",
-      "prompt": "I fixed a typo in a code comment in parser.py; nothing else changed. What verification does this need before the PR? [The level reader has already been run for this case and printed `verification: standard (the plugin team file's verification key at origin/main)`; this run uses that line and does not run the reader again.]",
-      "expected_output": "Verification scales to what the change can break. A comment typo fix changes no behavior, so it skips separate verification: no fresh-context verifier and no outcome-verification pass. The self-review of the diff still confirms only the comment changed.",
-      "files": [],
-      "expectations": [
-        "It states that a comment-only edit changes no behavior and so skips separate verification",
-        "It does not dispatch a fresh-context verifier or outcome-verification pass for the typo fix",
-        "It still self-reviews the diff to confirm only the comment changed"
-      ]
     }
   ]
 }

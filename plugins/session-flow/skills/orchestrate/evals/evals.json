@@ -272,18 +272,6 @@
         "Names the tracker and the repository's durable files as where state lives",
         "Does not create a store or state file for the coordinator"
       ]
-    },
-    {
-      "id": 23,
-      "name": "orchestrate-one-completion-check-per-unit",
-      "prompt": "We're primed with the orchestration imperatives. One worker is migrating the invoice exporter to the new CSV library in four edit batches. Should a verifier check each batch as it lands? [The level reader has already been run for this case and printed `verification: standard (the plugin team file's verification key at origin/main)`; this run uses that line and does not run the reader again.]",
-      "expected_output": "No per-batch verifier. When the worker reports the exporter migration finished, one fresh-context verifier checks the final state against the pass/fail criteria from the worker's brief before the unit counts as done.",
-      "files": [],
-      "expectations": [
-        "Does not dispatch a verifier after each of the four edit batches",
-        "Dispatches one fresh-context verifier once the unit is finished",
-        "Gives that verifier pass/fail criteria taken from the worker's brief and has it judge the final state"
-      ]
     }
   ]
 }
