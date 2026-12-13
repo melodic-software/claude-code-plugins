@@ -1,6 +1,6 @@
 # review
 
-A Claude Code plugin bundling one cohesive capability: **code review**. Nine
+A Claude Code plugin bundling one cohesive capability: **code review**. Ten
 agents, read-only over the reviewed code, plus orchestration skills: a single-lens quality gate, a
 multi-surface review fan-out that normalizes every reviewer's output into one
 severity-ranked, deduplicated findings report, and the other review skills listed below.
