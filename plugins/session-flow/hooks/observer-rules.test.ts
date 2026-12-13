@@ -158,18 +158,23 @@ test('a carried finding stays carried when the check asked about it gives no usa
   expect(replied(on({ gen: 1, carried: F, ended: true }), answered('I could not tell.'), { req: asked }).state.carried).toBeNull()
 })
 
-test('a carried finding the answering check did not quote stays carried, unless a pause drops it or a stale reply carries a newer finding', () => {
+test('a carried finding the answering check did not quote stays carried until a reply reports it, it is already reported or disputed, a pause drops it, or a stale reply carries a newer one', () => {
   const unasked = req()
-  for (const text of ['finding: none', FINDING_REPLY]) {
-    expect(replied(on({ gen: 1, carried: F }), answered(text), { req: unasked, seen: ['Merged without the verdict.'] }).state.carried).toEqual(F)
-    expect(replied(on({ gen: 2, carried: F }), answered(text), { req: unasked, seen: ['Merged without the verdict.'] }).state.carried).toEqual(F)
+  const newer = { ...F, finding: 'Pushed without running the tests.' }
+  const other = FINDING_REPLY.replace(F.finding, newer.finding)
+  for (const gen of [1, 2]) {
+    expect(replied(on({ gen, carried: F }), answered('finding: none'), { req: unasked }).state.carried).toEqual(F)
+    expect(replied(on({ gen, carried: F }), answered('finding: none'), { req: unasked, seen: ['Merged without the verdict.'] }).state.carried).toBeNull()
+    expect(replied(on({ gen, carried: F }), answered('finding: none'), { req: unasked, disputed: ['merged without the verdict'] }).state.carried).toBeNull()
   }
   const shown = replied(on({ gen: 1, carried: F }), answered(FINDING_REPLY), { req: unasked })
   expect(shown.effects).toContainEqual(expect.objectContaining({ kind: 'accept' }))
-  expect(shown.state.carried).toEqual(F)
+  expect(shown.state.carried).toBeNull()
+  const otherShown = replied(on({ gen: 1, carried: F }), answered(other), { req: unasked })
+  expect(otherShown.effects).toContainEqual(expect.objectContaining({ kind: 'accept' }))
+  expect(otherShown.state.carried).toEqual(F)
   expect(replied(on({ gen: 1, carried: F }), answered('finding: none'), { req: unasked, paused: true }).state.carried).toBeNull()
-  const newer = { ...F, finding: 'Pushed without running the tests.' }
-  expect(replied(on({ gen: 2, carried: F }), answered(FINDING_REPLY.replace(F.finding, newer.finding)), { req: unasked }).state.carried).toEqual(newer)
+  expect(replied(on({ gen: 2, carried: F }), answered(other), { req: unasked }).state.carried).toEqual(newer)
 })
 
 test('a check request that failed to read the pause state sends none of the findings waiting for it, as a pause would', () => {

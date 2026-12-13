@@ -80,8 +80,8 @@ if that card is still shown (see "Auto-clear"). Its finding, unless already repo
 is carried into the next check, whose prompt quotes it and asks for it again only if it still
 holds; that check's row carries `carried: true`. A check that errs, times out or answers
 unparsably passes it on to the one after. A carried finding that cannot be redacted is left out
-of that check's prompt, and the check still runs; the finding waits for the first check that can
-quote it. A check started before a
+of that check's prompt, and the check still runs and its row carries `carried: false`; the finding
+waits for the first check that can quote it, unless a reply reports it first. A check started before a
 `/clear` or resume carries nothing into the new session, and `/observer off` drops a carried
 finding. Findings already
 reported (the last `observer_list_max`, default 50, across sessions) and findings the person
@@ -246,7 +246,8 @@ gate rows carry trigger `gate`, outcome `refused`, `observed` (with `finding` an
 finding, the `lengths` of its finding, rule and evidence; never the reply text. A `shown` check row
 and a `refused` gate row carry the finding's `category`; a `shown` check row also carries its
 `key` and redacted `rule`, which the codify check counts. A `stale` check row carries `held`, and
-the next check's row carries `carried: true` when its prompt quoted that stale finding. That file is
+the next check's row carries `carried: true` when its prompt quoted that stale finding, or
+`carried: false` when it could not be redacted and was left out. That file is
 how a day's cost is read, and its presence tells the catch-up this session had live checks.
 
 **Storage and retention.** One usage file per session and per machine, each with one writer, so no

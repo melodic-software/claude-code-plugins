@@ -282,8 +282,6 @@ const replied = (s: State, e: Extract<Event, { kind: 'check-replied' }>, o: Opti
     state,
     effects: [...before, { kind: 'finish', req: e.req, outcome, ...(detail ? { detail } : {}) }],
   })
-  const asked = e.req.carried !== undefined
-  const settle = (state: State): State => (asked ? { ...state, carried: null } : state)
   if (!e.reply.isAnswered) {
     const reason = e.reply.reason
     return finish(s, reason === 'nothing-to-fork' || reason === 'empty-reply' ? 'none' : reason.replace('-', '_'))
@@ -291,6 +289,9 @@ const replied = (s: State, e: Extract<Event, { kind: 'check-replied' }>, o: Opti
   if (e.paused) return finish({ ...s, carried: null }, 'paused')
   const { text } = e.reply
   const parsed = parseReply(text, o.fieldMax)
+  const reported = parsed.kind === 'finding' ? [parsed.value.finding] : []
+  const settle = (state: State): State =>
+    state.carried !== null && (e.req.carried !== undefined || isKnown(state.carried.finding, e.seen, e.disputed, reported)) ? { ...state, carried: null } : state
   const isCurrent = !s.ended && s.gen === e.req.gen
   const open = e.req.open
   let state = s
