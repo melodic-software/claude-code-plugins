@@ -33,6 +33,28 @@ test('readOptions gives every default when nothing is set', () => {
   expect(options.gatePattern.test('gh pr view 12')).toBe(false)
 })
 
+test('the default gate pattern covers pr ready/edit/close, issue edit/close, release writes and graphql mutations, and skips their reads', () => {
+  const { gatePattern } = readOptions({}).options
+  const outward = [
+    'gh pr ready 12',
+    'gh pr ready 12 --undo',
+    'gh pr edit 12 --add-label do-not-merge',
+    'gh pr close 12 --comment superseded',
+    'gh issue edit 7 --body-file body.md',
+    'gh issue close 7 --reason completed',
+    'gh release create v1.2.0 --notes x',
+    'gh release edit v1.2.0 --draft=false',
+    'gh release delete v1.2.0 --yes',
+    'gh release upload v1.2.0 dist.zip',
+    `gh api graphql -f query='mutation{resolveReviewThread(input:{threadId:"T"}){thread{id}}}'`,
+    `gh api graphql -f query='mutation { a:resolveReviewThread(input:{threadId:"T"}){thread{id}} }'`,
+    `gh api graphql -f query='\n  mutation {\n    addComment(input:{subjectId:"S",body:"x"}){clientMutationId}\n  }'`,
+  ]
+  const reads = ['gh pr view 12', 'gh pr list', 'gh issue view 7', 'gh release view v1.2.0', 'gh release list', 'gh release download v1.2.0', `gh api graphql -f query='query{repository(owner:"o",name:"r"){id}}'`, `gh api graphql -f query='{viewer{login}}'`]
+  expect(outward.filter(c => !gatePattern.test(c))).toEqual([])
+  expect(reads.filter(c => gatePattern.test(c))).toEqual([])
+})
+
 test('readOptions takes valid values and falls back, naming each invalid key', () => {
   const { options, invalid } = readOptions({
     observer_auto_send: true,
@@ -113,7 +135,24 @@ test('a gate finding under default observer_gate_refusals=0 stays quiet (no deny
   const s = { ...initial(), on: true }
   const r = step(s, { kind: 'gate-replied', command: 'gh pr merge 12 --squash', reply: { isAnswered: true, text: 'finding: Merged early.\ncategory: process\nrule: R6\nevidence: gh pr merge' }, latencyMs: 12 }, options)
   expect(r.effects.some(fx => fx.kind === 'deny')).toBe(false)
-  expect(r.effects).toEqual([{ kind: 'record', row: { trigger: 'gate', latencyMs: 12, usage: undefined, outcome: 'observed', finding: 'Merged early.', category: 'process' } }])
+  expect(r.effects).toEqual([{ kind: 'record', row: { trigger: 'gate', latencyMs: 12, usage: undefined, outcome: 'observed', finding: 'Merged early.', category: 'process', command: 'gh pr merge 12 --squash' } }])
+})
+
+test('an observed gate row names the command on one line, cut to the field limit', () => {
+  const { options } = readOptions({ observer_gate_check: true })
+  const command = `gh pr create --title T --body "$(cat <<'EOF'\n${'line of body text\n'.repeat(40)}EOF\n)"`
+  const r = step({ ...initial(), on: true }, { kind: 'gate-replied', command, reply: { isAnswered: true, text: 'finding: Raw gh pr create.\ncategory: process\nrule: R\nevidence: E' }, latencyMs: 3 }, options)
+  const row = (r.effects[0] as { row: { command: string } }).row
+  expect(row.command.length).toBe(240)
+  expect(row.command.startsWith(`gh pr create --title T --body "$(cat <<'EOF' line of body text line`)).toBe(true)
+  expect(row.command.endsWith('…')).toBe(true)
+  expect(row.command).not.toContain('\n')
+})
+
+test('a gate check that ran out of time waiting for earlier calls records how many were still pending and how long it waited', () => {
+  const { options } = readOptions({ observer_gate_check: true })
+  const r = step({ ...initial(), on: true }, { kind: 'gate-replied', command: 'git push', reply: { isAnswered: false, reason: 'timeout' }, latencyMs: 30_000, waitMs: 30_000, pending: 2 }, options)
+  expect(r.effects).toEqual([{ kind: 'record', row: { trigger: 'gate', latencyMs: 30_000, usage: undefined, waitMs: 30_000, pending: 2, outcome: 'timeout' } }])
 })
 
 test('explicit observer_gate_refusals=1 still refuses the matching command once', () => {
@@ -221,11 +260,17 @@ test('a deferred finding mid-turn is held, sent once at the turn end, and droppe
   expect(off.state.deferred).toEqual([])
 })
 
-test('a gate finding of a deferred kind lets the command run and records deferred', () => {
+test('with refusals on, a gate finding of a deferred kind lets the command run and records deferred', () => {
+  const o = readOptions({ observer_gate_check: true, observer_gate_refusals: 1, observer_defer_kinds: 'improvement' }).options
+  const r = step(initial(), { kind: 'gate-replied', command: 'git push', reply: { isAnswered: true, text: 'finding: Slow step.\ncategory: improvement\nrule: R\nevidence: E' }, latencyMs: 5 }, o)
+  expect(r.effects).toEqual([{ kind: 'record', row: { trigger: 'gate', latencyMs: 5, usage: undefined, outcome: 'deferred', finding: 'Slow step.', category: 'improvement', command: 'git push' } }])
+  expect(r.state.refused).toEqual({})
+})
+
+test('at the default refusals of 0, a gate finding of a deferred kind is observed with its command like any other', () => {
   const o = readOptions({ observer_gate_check: true, observer_defer_kinds: 'improvement' }).options
   const r = step(initial(), { kind: 'gate-replied', command: 'git push', reply: { isAnswered: true, text: 'finding: Slow step.\ncategory: improvement\nrule: R\nevidence: E' }, latencyMs: 5 }, o)
-  expect(r.effects).toEqual([{ kind: 'record', row: { trigger: 'gate', latencyMs: 5, usage: undefined, outcome: 'deferred', finding: 'Slow step.', category: 'improvement' } }])
-  expect(r.state.refused).toEqual({})
+  expect(r.effects).toEqual([{ kind: 'record', row: { trigger: 'gate', latencyMs: 5, usage: undefined, outcome: 'observed', finding: 'Slow step.', category: 'improvement', command: 'git push' } }])
 })
 
 test('a deferred finding the person disputes, dismisses or sends, or a check resolves, is not sent at the turn end; Noted keeps it', () => {

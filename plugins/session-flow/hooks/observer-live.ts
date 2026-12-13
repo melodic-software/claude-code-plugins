@@ -87,7 +87,7 @@ const heldBlock = (command: string | undefined, batch: readonly string[] = []) =
     : `\nThe assistant is about to run this command; report a fault only if running it now breaks a rule or decision:\n${command}\n` +
       (batch.length === 0
         ? ''
-        : `\nThe transcript you see ends before the assistant's latest message. In that message, before this command, the assistant also made these tool calls. When a rule asks for a step before this command, count a call as that step only when it is marked (ok); a (pending) call has not finished and a (failed) one was refused or errored, so neither counts:\n${batch.map(l => `- ${l}`).join('\n')}\n`)
+        : `\nThe transcript you see ends before the assistant's latest message. In that message, before this command, the assistant also made these tool calls. When a rule asks for a step before this command, count a call as that step only when it is marked (ok); a (failed) one was refused or errored, so it does not count:\n${batch.map(l => `- ${l}`).join('\n')}\n`)
 
 export const buildPrompt = (seen: readonly string[], disputed: readonly string[], open?: string, notRelevant: readonly string[] = [], unclear = false, extra: PromptExtra = {}) => `<system-reminder>
 You are a separate reviewer beside this session, not the assistant doing its work. ${extra.autoSend ? 'Your finding is sent to the assistant as a note, so report only what is worth its attention.' : 'The assistant keeps working and never sees your reply unless the person sends it.'} You have no tools and get one reply. Never repeat a secret, token, credential or personal detail, even one that appears above.

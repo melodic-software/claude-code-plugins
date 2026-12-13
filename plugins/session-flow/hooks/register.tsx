@@ -15,6 +15,10 @@ const PERSON_ORIGINS = ['composer', 'bridge']
 const PLUGIN = 'session-flow'
 
 type Usage = { input_tokens: number; output_tokens: number; cache_read_input_tokens: number; cache_creation_input_tokens: number }
+type Call = BatchCall & { settled: Promise<void> }
+type GateReply = Extract<Event, { kind: 'gate-replied' }>['reply']
+
+const HOLD_MARGIN_MS = 1_000
 
 const fresh = () => ({ sid: '', dataDir: '', liveFile: '', ledgerDir: '', projectDir: '', repoDir: '', mainDir: '', ghRepo: '', platform: 'unknown' as Platform, icon: '◆', rows: [] as object[], repoGuidance: '', otherRules: undefined as RuleRow[] | undefined, transcript: '', transcriptAt: 0, hookRuns: [] as HookRun[] })
 let st = fresh()
@@ -23,7 +27,7 @@ let hs = harnessInitial()
 let opts: Options
 let me: Peer | undefined
 let notified: string[] = []
-let batch: BatchCall[] = []
+let batch: Call[] = []
 
 const list = async ($: EngineInterface, key: string) => {
   const v = await $.store.get(key)
@@ -204,10 +208,10 @@ const deliver = async ($: EngineInterface, fx: Extract<Effect, { kind: 'deliver'
   await done(r.deny === undefined ? undefined : String(r.deny))
 }
 
-const gate = async ($: EngineInterface, command: string, siblings: readonly BatchCall[]) => {
+const gate = async ($: EngineInterface, command: string, siblings: readonly Call[], holdMs: number) => {
   const { effects } = await dispatch($, { kind: 'gate-requested', command, paused: (await $.store.get('paused')) === true })
   if (!effects.some(fx => fx.kind === 'gate-fork')) return undefined
-  const runGate = async () => {
+  const runGate = async (waitLimitMs: number) => {
     let sessionId = st.sid
     let liveFile = st.liveFile
     try {
@@ -215,8 +219,23 @@ const gate = async ($: EngineInterface, command: string, siblings: readonly Batc
       sessionId = st.sid
       liveFile = st.liveFile
       const started = await $.clock.now()
-      const [seen, disputed, notRelevant] = [await list($, 'seen'), await list($, 'disputed'), await list($, 'notRelevant')]
-      const prompt = buildPrompt(seen, disputed, undefined, notRelevant, (await count($, 'unclear')) > 0, {
+      const after = (ms: number) => new Promise<'timeout'>(resolve => $.clock.after(ms, () => resolve('timeout')))
+      const timeout = after(opts.gateTimeoutMs)
+      const [seen, disputed, notRelevant, unclear, named] = [await list($, 'seen'), await list($, 'disputed'), await list($, 'notRelevant'), (await count($, 'unclear')) > 0, await $.session.redact(command)]
+      const replied = async (reply: GateReply, extra: { usage?: object; waitMs?: number; pending?: number } = {}) => {
+        const e: Event = { kind: 'gate-replied', command: named, reply, latencyMs: (await $.clock.now()) - started, ...extra }
+        if (opts.gateRefusals > 0 || st.sid === sessionId) return dispatch($, e)
+        for (const fx of step(m, e, opts).effects) if (fx.kind === 'record') await record($, { at: await iso($), ...fx.row }, liveFile).catch(() => undefined)
+        return undefined
+      }
+      const running = siblings.filter(c => c.status === 'pending')
+      let waitMs: number | undefined
+      if (running.length > 0) {
+        const settled = await Promise.race([Promise.all(running.map(c => c.settled)), waitLimitMs < opts.gateTimeoutMs ? after(waitLimitMs) : timeout])
+        waitMs = (await $.clock.now()) - started
+        if (settled === 'timeout') return await replied({ isAnswered: false, reason: 'timeout' }, { waitMs, pending: siblings.filter(c => c.status === 'pending').length })
+      }
+      const prompt = buildPrompt(seen, disputed, undefined, notRelevant, unclear, {
         autoSend: true,
         kinds: optionalKinds(opts),
         guidance: opts.guidance,
@@ -227,16 +246,9 @@ const gate = async ($: EngineInterface, command: string, siblings: readonly Batc
         heldCommand: command,
         batch: batchLines(siblings),
       })
-      const timeout = new Promise<'timeout'>(resolve => $.clock.after(opts.gateTimeoutMs, () => resolve('timeout')))
       const r = await Promise.race([$.model.fork({ prompt }), timeout]).catch(() => 'error' as const)
       const reply = r === 'timeout' || r === 'error' ? { isAnswered: false as const, reason: r } : r.isAnswered ? { isAnswered: true as const, text: await $.session.redact(r.text) } : { isAnswered: false as const, reason: 'error' as const }
-      const usage = typeof r === 'object' && r.isAnswered ? r.usage : undefined
-      if (opts.gateRefusals === 0 && st.sid !== sessionId) {
-        const res = step(m, { kind: 'gate-replied', command, reply, latencyMs: (await $.clock.now()) - started, usage }, opts)
-        for (const fx of res.effects) if (fx.kind === 'record') await record($, { at: await iso($), ...fx.row }, liveFile).catch(() => undefined)
-        return undefined
-      }
-      return await dispatch($, { kind: 'gate-replied', command, reply, latencyMs: (await $.clock.now()) - started, usage })
+      return await replied(reply, { usage: typeof r === 'object' && r.isAnswered ? r.usage : undefined, waitMs })
     } catch {
       const at = await iso($).catch(() => new Date().toISOString())
       await record($, { at, trigger: 'gate', latencyMs: 0, outcome: 'error' }, liveFile).catch(() => undefined)
@@ -244,10 +256,10 @@ const gate = async ($: EngineInterface, command: string, siblings: readonly Batc
     }
   }
   if (opts.gateRefusals === 0) {
-    void runGate().catch(() => undefined)
+    void runGate(opts.gateTimeoutMs).catch(() => undefined)
     return undefined
   }
-  const done = await runGate()
+  const done = await runGate(Math.max(0, Math.min(opts.gateTimeoutMs, holdMs)))
   const deny = done?.effects.find(fx => fx.kind === 'deny')
   return deny?.kind === 'deny' ? deny.text : undefined
 }
@@ -464,19 +476,28 @@ export const register: Register = (on, options) => {
     const main = e.agentId === undefined
     await run($, { kind: 'tool-called', main, name: e.tool })
     const command = (e as { command?: unknown }).command
-    const own: BatchCall = { name: e.tool, input: e, status: 'pending' }
-    if (main) batch = [...batch, own]
-    if (main && me !== undefined) await checkPeers($, e.tool, e as unknown as Record<string, unknown>).catch(() => undefined)
-    if (main && e.tool === 'Bash' && typeof command === 'string') {
-      const deny = await gate($, command.trim(), batch.filter(c => c !== own))
-      if (deny !== undefined) {
-        own.status = 'failed'
-        return { deny }
-      }
+    let settle = () => {}
+    const own: Call = { name: e.tool, input: e, status: 'pending', settled: new Promise<void>(resolve => (settle = resolve)) }
+    const end = (status: Call['status']) => {
+      own.status = status
+      settle()
     }
-    const result = await next(e)
-    own.status = 'deny' in result || ('isError' in result && result.isError === true) ? 'failed' : 'ok'
-    return result
+    if (main) batch = [...batch, own]
+    try {
+      if (main && me !== undefined) await checkPeers($, e.tool, e as unknown as Record<string, unknown>).catch(() => undefined)
+      if (main && e.tool === 'Bash' && typeof command === 'string') {
+        const deny = await gate($, command.trim(), batch.filter(c => c !== own), next.budget.remainingMs - HOLD_MARGIN_MS)
+        if (deny !== undefined) {
+          end('failed')
+          return { deny }
+        }
+      }
+      const result = await next(e)
+      end('deny' in result || ('isError' in result && result.isError === true) ? 'failed' : 'ok')
+      return result
+    } finally {
+      if (own.status === 'pending') end('failed')
+    }
   }).catch(($, e, next) => next(e))
 
   on('turn.step', async function* ($, e, next) {

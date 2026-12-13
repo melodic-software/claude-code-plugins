@@ -438,7 +438,7 @@ test('gate-replied with a finding below the refusal cap refuses the command and 
   const r = gateReplied(on(), answered(FINDING_REPLY), { observer_gate_refusals: 1 })
   expect(r.state.refused).toEqual({ 'git push': 1 })
   expect(r.effects).toHaveLength(2)
-  expect(r.effects[0]).toEqual({ kind: 'record', row: { trigger: 'gate', latencyMs: 700, usage: undefined, outcome: 'refused', finding: 'Merged without the verdict.', category: 'verification' } })
+  expect(r.effects[0]).toEqual({ kind: 'record', row: { trigger: 'gate', latencyMs: 700, usage: undefined, outcome: 'refused', finding: 'Merged without the verdict.', category: 'verification', command: 'git push' } })
   const deny = r.effects[1]
   expect(deny?.kind).toBe('deny')
   expect(deny?.kind === 'deny' && deny.text.startsWith(AUTO_NOTE)).toBe(true)
@@ -453,7 +453,7 @@ test('gate-replied with a repeat finding after the cap lets the command run and 
 
 test('gate-replied with default refusal cap of 0 never denies and records observed', () => {
   const r = gateReplied(on(), answered(FINDING_REPLY))
-  expect(r.effects).toEqual([{ kind: 'record', row: { trigger: 'gate', latencyMs: 700, usage: undefined, outcome: 'observed', finding: 'Merged without the verdict.', category: 'verification' } }])
+  expect(r.effects).toEqual([{ kind: 'record', row: { trigger: 'gate', latencyMs: 700, usage: undefined, outcome: 'observed', finding: 'Merged without the verdict.', category: 'verification', command: 'git push' } }])
 })
 
 test('gate-replied with "finding: none" records none', () => {
