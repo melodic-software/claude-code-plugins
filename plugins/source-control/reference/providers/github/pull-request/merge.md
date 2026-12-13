@@ -170,8 +170,10 @@ done
 Merge with `gh pr merge <pr_number> -R <owner>/<repo>` plus the flags the repository needs:
 `--squash` for a squash merge (none behind a merge queue, where the queue sets the strategy),
 `--auto` on a merge-queue or auto-merge base, and `--admin` only where a required code-owner review
-or a merge queue blocks an otherwise ready merge and the consumer's own policy allows an admin
-merge for that repository. An immediate merge, admin or not, runs as one command that first
+blocks an otherwise ready merge and the consumer's own policy allows an admin merge for that
+repository. Never pass `--admin` on a merge-queue base: `gh pr merge --admin` merges past the
+queue, so the merged tree never ran the merge-group checks; arm `--auto` pinned with
+`--match-head-commit` instead. An immediate merge, admin or not, runs as one command that first
 confirms the required checks passed:
 `gh pr checks <pr_number> -R <owner>/<repo> --required && gh pr merge <pr_number> -R <owner>/<repo> <flags>`,
 where `<flags>` are the flags above (`--squash`, `--admin`), so the command and its output show in
@@ -311,46 +313,40 @@ printed sha; with `--auto` the pin is required.
 
 Behind a merge queue `gh pr merge` should enqueue and return; had required checks not passed it
 would arm auto-merge instead. It has also been seen to return with a `CLEAN` PR left out of the
-queue, so [confirm queue entry](#confirm-queue-entry) before the poll.
+queue, so [confirm queue entry](#confirm-queue-entry) before the wait.
 
-### Poll the merge queue
+### Wait on the merge queue
 
-The wait reads REST every 90 s: the PR's state, and its latest queue event
-(`added_to_merge_queue` or `removed_from_merge_queue`). Only when that read changes does it read
-`isInMergeQueue` over GraphQL, once, to decide:
+Run it in the background (the Bash tool's `run_in_background`). It waits on the PR's event
+stream, reads the PR's state and `isInMergeQueue` over GraphQL when the stream attaches and after
+each event, and re-attaches every 600 s, so the read after each attach sees the PR leave the queue,
+which sends no event. Without Event Streams it reads every 90 s. It prints `merged` and exits 0
+once the PR reads `MERGED`; any state other than open and queued, or a failed read, exits 1 with
+that state:
 
 ```bash
-while :; do
-  while [ "$(gh api "repos/<owner>/<repo>/pulls/<pr_number>" --jq .state)" = open ] &&
-    [ "$(gh api --paginate "repos/<owner>/<repo>/issues/<pr_number>/events?per_page=100" \
-      --jq '.[] | select(.event | endswith("_merge_queue")) | .event' | tail -n 1)" = added_to_merge_queue ]; do
-    sleep 90
-  done
-  S=$(gh api graphql -F owner='<owner>' -F name='<repo>' -F number=<pr_number> -f query='
-    query($owner: String!, $name: String!, $number: Int!) {
-      repository(owner: $owner, name: $name) { pullRequest(number: $number) { state isInMergeQueue } } }' \
-    --jq '.data.repository.pullRequest | "\(.state) \(.isInMergeQueue)"') || exit 1
-  case "$S" in
-    MERGED*) break ;;
-    'OPEN true') sleep 90 ;;
-    *) echo "PR left the merge queue unmerged ($S)" >&2; exit 1 ;;
-  esac
-done
+REPO=$(bash "<skill-dir>/scripts/target-repo.sh" --dir "<checkout>") || exit 1
+export GH_REPO="$REPO"
+bash "<skill-dir>/scripts/ready-wait.sh" queue --pr <pr_number>
 ```
 
-- **Pointer**: how `gh pr merge` behaves on a merge-queue base and what `--match-head-commit` does:
-  [gh pr merge](https://cli.github.com/manual/gh_pr_merge); who keeps auto-merge armed by pushing:
+On a triangular flow, replace the first line with the base repository named explicitly, as the
+top of this file says.
+
+- **Pointer**: how `gh pr merge` behaves on a merge-queue base, what `--admin` and
+  `--match-head-commit` do: `gh pr merge --help` (gh 2.106.1: "To bypass a merge queue and merge
+  directly, pass the `--admin` flag") and [gh pr merge](https://cli.github.com/manual/gh_pr_merge);
+  who keeps auto-merge armed by pushing:
   [About auto-merge](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/incorporating-changes-from-a-pull-request/automatically-merging-a-pull-request#about-auto-merge)
   (read 2026-10-21); `isInMergeQueue`:
-  [GraphQL PullRequest object](https://docs.github.com/graphql/reference/objects#pullrequest).
-  The queue events: `GET repos/{owner}/{repo}/issues/{n}/events` returned `added_to_merge_queue`
-  and `removed_from_merge_queue` for a queue-merged PR (melodic-software/claude-code-plugins#7771,
-  read 2026-10-17), though [issue event types](https://docs.github.com/en/rest/using-the-rest-api/issue-event-types)
-  does not list them.
-- **As of**: 2026-10-09; queue events 2026-10-17; About auto-merge 2026-10-21
+  [GraphQL PullRequest object](https://docs.github.com/graphql/reference/objects#pullrequest); the
+  event types, none of which covers a queue entry or removal:
+  [using GitHub Event Streams](https://docs.github.com/en/integrations/how-tos/using-github-event-streams)
+  (read 2026-12-13).
+- **As of**: 2026-12-13, gh 2.106.1; About auto-merge 2026-10-21
 - **Recheck trigger**: a gh release that changes `gh pr merge` flags or merge-queue handling, a
-  rename of the AI review lanes' check names, the events endpoint no longer returning the queue
-  events, or About auto-merge changing whether a push keeps auto-merge armed.
+  rename of the AI review lanes' check names, Event Streams adding a merge-queue event, or About
+  auto-merge changing whether a push keeps auto-merge armed.
 
 ## Confirm queue entry
 

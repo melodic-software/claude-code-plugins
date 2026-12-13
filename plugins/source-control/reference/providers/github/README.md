@@ -102,7 +102,7 @@ entry and pass it to every later `gh` call in that phase.
 | Check out the PR head | `gh pr checkout <N>`, or `gh pr checkout <N> --detach` when the branch is locked in another worktree. It is fork-safe: a fork's head branch is not fetchable from `origin` by name |
 | Merge the base into the head | `gh api --method PUT repos/<owner>/<repo>/pulls/<N>/update-branch -f expected_head_sha=<sha>`, pinned to the decision's head (pull-request `ready-for-review.md`) |
 | Flip a draft ready | `gh pr ready <N> -R <owner>/<repo>`, run only inside `/source-control:pull-request ready`, never bare |
-| Merge a PR | `gh pr merge <N> -R <owner>/<repo>` with the PR number and repository written literally, plus the flags the repository needs: `--squash`, `--auto` on a merge-queue or auto-merge base, `--admin` only where a code-owner review or merge queue blocks an otherwise ready merge and the consumer's policy allows it. An immediate merge runs after `gh pr checks <N> -R <owner>/<repo> --required &&` in the same command; an `--auto` arm or queue enqueue does not. `--match-head-commit <sha>` is optional for an immediate merge and required with `--auto`. A refused merge is reported, never handed to the user or retried in another shape ([pull-request/merge.md](pull-request/merge.md#merge-command); pull-request `merge.md` §4.2.1 owns when to merge without asking). A babysit lane merges only through its merge-gate wrapper (babysit-prs `safety.md`) |
+| Merge a PR | `gh pr merge <N> -R <owner>/<repo>` with the PR number and repository written literally, plus the flags the repository needs: `--squash`, `--auto` on a merge-queue or auto-merge base, `--admin` only where a code-owner review blocks an otherwise ready merge and the consumer's policy allows it, and never on a merge-queue base, where it merges past the queue (arm `--auto --match-head-commit <sha>` instead). An immediate merge runs after `gh pr checks <N> -R <owner>/<repo> --required &&` in the same command; an `--auto` arm or queue enqueue does not. `--match-head-commit <sha>` is optional for an immediate merge and required with `--auto`. A refused merge is reported, never handed to the user or retried in another shape ([pull-request/merge.md](pull-request/merge.md#merge-command); pull-request `merge.md` §4.2.1 owns when to merge without asking). A babysit lane merges only through its merge-gate wrapper (babysit-prs `safety.md`) |
 | Open a tracking issue | `gh issue create -R <owner>/<repo>` |
 
 ## Checks and CI logs
@@ -195,12 +195,17 @@ follows this cadence:
 - **Which bucket.** GraphQL: `gh pr view`, `gh pr list`, `gh pr checks` (`--watch` re-queries every
   10 s), `gh pr create`, `edit`, `ready` and `merge`, `gh issue`, `gh api graphql`. REST: `gh run`,
   `gh api <path>`.
-- **Waiting.** In the background, polling at 90 s or longer: `gh run watch <id> --exit-status -i 90`
-  for one run (the default is every 3 s), or REST reads of `repos/<owner>/<repo>/pulls/<n>` and
-  `commits/<sha>/check-runs`. A session waiting on several PRs of one repository runs one watch
-  over all of them, since the pull-request monitor's `monitor-poll.sh` takes several `--pr`
-  values. Never loop `gh pr view` and
-  never run `gh pr checks --watch`. 90 s is a floor per watcher, not a budget: with several
+- **Waiting.** In the background, on events: the pull-request monitor's `monitor-poll.sh`, the
+  pull-request skill's `ready-wait.sh`, or `gh event listen` on the pull request with the one
+  event set `GH_PR_EVENT_TYPES` in `lib/gh.sh` names, reading the state once the stream attaches
+  and after each event ([pull-request/monitor.md](pull-request/monitor.md#poll-checks-over-rest)).
+  A session waiting on several PRs of one repository runs one watch over all of them, since
+  `monitor-poll.sh` takes several `--pr` values. Poll only where Event Streams is unavailable, at
+  90 s or longer: `gh run watch <id> --exit-status -i 90` for one run (the default is every 3 s),
+  or REST reads of `repos/<owner>/<repo>/pulls/<n>` and `commits/<sha>/check-runs`. The one
+  exception is a wait of two minutes or less that no event can end, such as `ready-wait.sh`'s
+  waits around the ready flip for a CI run to register: it reads every 10 s over REST, where an
+  unchanged answer is a `304` that costs nothing. Never loop `gh pr view` and never run `gh pr checks --watch`. 90 s is a floor per watcher, not a budget: with several
   watchers, poll every 2 s × watchers × counted requests per poll or slower, which keeps them near
   a third of the hourly REST budget. A `304 Not Modified` answer to a conditional request is not
   counted, so the pull-request monitor's seven reads count only when their answer changed; its three

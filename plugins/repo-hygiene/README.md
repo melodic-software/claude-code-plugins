@@ -89,7 +89,8 @@ ghq list -p | bash ${CLAUDE_PLUGIN_ROOT}/skills/clean/scripts/git-branch-audit.s
   On the Bash tool it ends with the `!` command for the user to run once they have
   confirmed the dry-run; on the PowerShell tool it ends with the plain command to run
   in their own PowerShell session; any other tool gets no command. A command holding
-  a control, bidi or invisible formatting character is never repeated. The guard
+  a control, format, private-use or default-ignorable character, or a space other
+  than U+0020, is not repeated; lookalike letters are not covered. The guard
   is a best-effort net over command words, not a security boundary; on the Bash tool destructive
   text inside one quoted argument does not match. Local branches are deleted
   with `git-branch-delete.sh`, which uses `git update-ref -d`; the guard denies

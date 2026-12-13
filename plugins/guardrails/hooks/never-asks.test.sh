@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # test-scope: plugins/guardrails/hooks/*
+# test-scope: plugins/disk-hygiene/lib/guard_powershell_rules.py
 
 set -uo pipefail
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
@@ -140,7 +141,7 @@ withheld_by_all() {
   [[ "$out" == *"$UNSAFE_NOTE"* ]] && printf 'py '
   out=$(jq -n --arg c "git clean -fdx a${ch}b" '{tool_name:"Bash",session_id:"never-asks",tool_input:{command:$c}}' |
     CLAUDE_PLUGIN_DATA="$RH_DATA" bash "$RH_SCRIPTS/destructive-guard.sh" 2>&1 >/dev/null)
-  [[ "$out" == *"holds characters that cannot be shown safely"* ]] && printf 'rh '
+  [[ "$out" == *"$UNSAFE_NOTE"* ]] && printf 'rh '
   return 0
 }
 
@@ -148,12 +149,18 @@ ALL4='sh mjs py rh '
 for ch in $'\x01' $'\x08' $'\x0a' $'\x1b' $'\x1f' $'\x7f' $'\xc2\x80' $'\xc2\x9f' $'\xc2\xad' $'\xd8\x9c' \
   $'\xe1\xa0\x8e' $'\xe2\x80\x8b' $'\xe2\x80\x8f' $'\xe2\x80\xa8' $'\xe2\x80\xa9' $'\xe2\x80\xaa' \
   $'\xe2\x80\xae' $'\xe2\x81\xa0' $'\xe2\x81\xa4' $'\xe2\x81\xa6' $'\xe2\x81\xa9' $'\xe2\x81\xaa' \
-  $'\xe2\x81\xaf' $'\xef\xbb\xbf'; do
+  $'\xe2\x81\xaf' $'\xef\xbb\xbf' $'\xf3\xa0\x81\x81' $'\xef\xb8\x8f' $'\xe1\xa0\x8b' $'\xe1\x85\x9f' \
+  $'\xe1\x85\xa0' $'\xe3\x85\xa4' $'\xef\xbe\xa0' $'\xcd\x8f' $'\xe1\x9e\xb4' $'\xe1\xa0\x8f' $'\xe2\x81\xa5' \
+  $'\xef\xbf\xb9' $'\xd8\x80' $'\xf0\x9d\x85\xb3' $'\xf0\x9b\xb2\xa0' $'\xf3\xa0\x84\x80' $'\xf3\xa0\xbf\xbf' \
+  $'\xef\xb8\x80' $'\xee\x80\x80' $'\xc2\xa0' $'\xe3\x80\x80'; do
   assert_eq "unsafe set parity: $(printf '%q' "$ch") is withheld by every copy" "$ALL4" "$(withheld_by_all "$ch")"
 done
-for ch in $'\t' $'\xc3\xa9' $'\xc2\xa0' $'\xe2\x80\x90' $'\xe2\x80\xb0' $'\xe2\x81\xa5' $'\xe2\x81\xb0' $'\xe2\x9c\x93'; do
+for ch in $'\t' ' ' $'\xc3\xa9' $'\xe2\x80\x90' $'\xe2\x80\xb0' $'\xe2\x81\xb0' $'\xe2\x9c\x93' $'\xef\xb8\x90' \
+  $'\xe3\x85\xa5' $'\xe1\x85\xa1'; do
   assert_eq "unsafe set parity: $(printf '%q' "$ch") is shown by every copy" "" "$(withheld_by_all "$ch")"
 done
+assert_eq "an unassigned character (U+0378) is withheld by the category-based copies only" 'mjs py ' \
+  "$(withheld_by_all $'\xcd\xb8')"
 
 echo "never-asks: $PASS passed, $FAIL failed"
 ((FAIL == 0))

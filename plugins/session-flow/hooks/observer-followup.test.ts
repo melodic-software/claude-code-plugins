@@ -105,6 +105,75 @@ test('observer off or pause before the check settles submits nothing', () => {
   expect(deliveries(step(held, { kind: 'check-finished', paused: false }, o).effects)).toHaveLength(1)
 })
 
+const SLOW: Finding = { finding: 'Slow step.', category: 'improvement', rule: 'R', evidence: 'E' }
+const HOOK: Finding = { finding: 'Hook slow.', category: 'harness', rule: 'R', evidence: 'E' }
+const stepReq = (turnId: string) => ({ trigger: 'step' as const, turnId, step: 6, gen: 1, open: null })
+const harnessFound: Event = { kind: 'finding-accepted', req: { trigger: 'harness', turnId: '', step: -1, gen: 1, open: null, source: 'rate-limit' }, finding: HOOK, ledger: '/l.md' }
+const toolTurnEnded = (...mid: Event[]): Event[] => [
+  { kind: 'session-started' },
+  { kind: 'turn-started', main: true, turnId: 't1', text: '', paused: false },
+  { kind: 'tool-called', main: true, name: 'Bash' },
+  ...mid,
+  { kind: 'turn-completed', main: true, turnId: 't1', isAborted: false },
+]
+
+test('deferred findings wait for the turn-end check, go with its finding in one submit, and spend no follow-up turn', () => {
+  const o = opts({ observer_defer_kinds: 'improvement', observer_turn_end_check: true })
+  const ended = play(initial(), toolTurnEnded({ kind: 'finding-accepted', req: stepReq('t1'), finding: SLOW, ledger: '/l.md' }), o)
+  expect(ended.effects).toContainEqual({ kind: 'check', trigger: 'turn-end', turnId: 't1', step: -1 })
+  expect(deliveries(ended.effects)).toEqual([])
+  const settled = play(ended.state, check('t1', finding('End.')), o)
+  expect(deliveries(settled.effects)).toEqual([expect.objectContaining({ delivery: 'submit', held: 2, text: [noteFor(SLOW, 'plugin', AUTO_NOTE), noteFor(finding('End.'), 'plugin', AUTO_NOTE)].join('\n\n') })])
+  expect(settled.state.followups).toBe(0)
+  const after = play(settled.state, [...observerTurn('t2'), ...check('t2', finding('Later.'))], o)
+  expect(deliveries(after.effects)).toEqual([expect.objectContaining({ delivery: 'submit', held: 1 })])
+})
+
+test('deferred findings wait for a step check still in flight when the turn ends', () => {
+  const o = opts({ observer_defer_kinds: 'improvement' })
+  const ended = play(
+    initial(),
+    toolTurnEnded(
+      { kind: 'check-requested', trigger: 'step', turnId: 't1', step: 6, paused: false, skip: 0 },
+      { kind: 'finding-accepted', req: stepReq('t1'), finding: SLOW, ledger: '/l.md' },
+      { kind: 'check-finished', paused: false },
+      { kind: 'check-requested', trigger: 'step', turnId: 't1', step: 12, paused: false, skip: 0 },
+    ),
+    o,
+  )
+  expect(deliveries(ended.effects)).toEqual([])
+  const settled = step(ended.state, { kind: 'check-finished', paused: false }, o)
+  expect(deliveries(settled.effects)).toEqual([expect.objectContaining({ delivery: 'submit', held: 1, text: noteFor(SLOW, 'plugin', AUTO_NOTE) })])
+})
+
+test('an idle harness finding waits for the check asked for at the turn end, then goes with its finding in one submit', () => {
+  const o = opts({ observer_turn_end_check: true })
+  const waiting = play(initial(), [...toolTurnEnded(), harnessFound], o)
+  expect(deliveries(waiting.effects)).toEqual([])
+  const inFlight = step(waiting.state, { kind: 'check-requested', trigger: 'turn-end', turnId: 't1', step: -1, paused: false, skip: 0 }, o)
+  expect(deliveries(inFlight.effects)).toEqual([])
+  const settled = play(inFlight.state, [{ kind: 'finding-accepted', req: { trigger: 'turn-end', turnId: 't1', step: -1, gen: 1, open: null }, finding: finding('End.'), ledger: '/l.md' }, { kind: 'check-finished', paused: false }], o)
+  expect(deliveries(settled.effects)).toEqual([expect.objectContaining({ delivery: 'submit', held: 2, text: [noteFor(HOOK, 'plugin', AUTO_NOTE), noteFor(finding('End.'), 'plugin', AUTO_NOTE)].join('\n\n') })])
+  expect(settled.state.followups).toBe(0)
+})
+
+test('an idle harness finding with no check in flight or asked for is submitted at once', () => {
+  const r = play(initial(), [...toolTurnEnded(), harnessFound], opts())
+  expect(deliveries(r.effects)).toEqual([expect.objectContaining({ delivery: 'submit' })])
+  expect(deliveries(r.effects)[0]).not.toHaveProperty('held')
+})
+
+test('a check request that backoff skips sends the waiting findings before it stores the lowered skip, so a failed store write strands no submit; a paused one drops them', () => {
+  const o = opts({ observer_turn_end_check: true })
+  const waiting = play(initial(), [...toolTurnEnded(), harnessFound], o).state
+  const request = { kind: 'check-requested', trigger: 'turn-end', turnId: 't1', step: -1 } as const
+  const skipped = step(waiting, { ...request, paused: false, skip: 2 }, o)
+  expect(skipped.effects).toEqual([expect.objectContaining({ kind: 'deliver', delivery: 'submit', held: 1 }), { kind: 'store', key: 'skip', value: 1 }])
+  const paused = step(waiting, { ...request, paused: true, skip: 0 }, o)
+  expect(deliveries(paused.effects)).toEqual([])
+  expect(paused.state.held).toEqual([])
+})
+
 test('a person turn that starts while findings are held appends them only when the observer is on and not paused', () => {
   const o = opts()
   const s = afterObserverTurn(o).state

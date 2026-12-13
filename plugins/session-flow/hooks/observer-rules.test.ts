@@ -8,7 +8,7 @@ const ABOUT = { category: 'verification', key: '55136bbf' }
 const FINDING_REPLY = 'finding: Merged without the verdict.\ncategory: verification\nrule: R6\nevidence: gh pr merge ran first'
 
 const opts = (raw: Record<string, unknown> = {}) => readOptions(raw).options
-const card = (extra: Partial<Card> = {}): Card => ({ id: 1, finding: F, ledger: '/l.md', source: 'step 6', promptsSurvived: 0, isOpen: false, ...extra })
+const card = (extra: Partial<Card> = {}): Card => ({ id: 1, finding: F, ledger: '/l.md', source: 'step 6', route: 'now', promptsSurvived: 0, isOpen: false, ...extra })
 const req = (extra: Partial<CheckRequest> = {}): CheckRequest => ({ trigger: 'step', turnId: 't1', step: 6, gen: 1, open: null, ...extra })
 const on = (extra: Partial<State> = {}): State => ({ ...initial(), on: true, ...extra })
 const answered = (text: string) => ({ isAnswered: true as const, text })
@@ -102,6 +102,109 @@ test('check-replied after the session ended finishes as stale', () => {
   expect(r.effects).toEqual([{ kind: 'finish', req: req(), outcome: 'stale', detail: { held: true } }])
 })
 
+test('a stale "resolved: yes" still clears the card it was asked about while that card is open, but not after the session ended', () => {
+  const c = card()
+  const r = replied(on({ gen: 2, card: c }), answered('finding: none\nresolved: yes'), { req: req({ open: c }) })
+  expect(r.state.card).toBeNull()
+  expect(r.effects).toEqual([
+    { kind: 'ledger', path: '/l.md', line: 'resolved', finding: F },
+    { kind: 'record', row: { answer: 'resolved', ...ABOUT } },
+    { kind: 'invalidate' },
+    { kind: 'finish', req: req({ open: c }), outcome: 'stale', detail: { held: false } },
+  ])
+  const ended = replied(on({ gen: 1, ended: true, card: c }), answered('finding: none\nresolved: yes'), { req: req({ open: c }) })
+  expect(ended.state.card).toEqual(c)
+  expect(ended.effects).toEqual([{ kind: 'finish', req: req({ open: c }), outcome: 'stale', detail: { held: false } }])
+  const replaced = replied(on({ gen: 2, card: card({ id: 2 }) }), answered('finding: none\nresolved: yes'), { req: req({ open: c }) })
+  expect(replaced.state.card?.id).toBe(2)
+})
+
+test('a stale finding is carried into the next check that forks, kept until that check answers, and not when already reported, disputed or the session ended', () => {
+  const r = replied(on({ gen: 2 }), answered(FINDING_REPLY))
+  expect(r.state.carried).toEqual(F)
+  const request = { kind: 'check-requested', trigger: 'step', turnId: 't2', step: 6, paused: false } as const
+  expect(step(r.state, { ...request, skip: 1 }, opts()).state.carried).toEqual(F)
+  const next = step(r.state, { ...request, skip: 0 }, opts())
+  expect(next.effects).toEqual([{ kind: 'fork', req: { trigger: 'step', turnId: 't2', step: 6, gen: 2, open: null, carried: F } }])
+  expect(next.state.carried).toEqual(F)
+  expect(replied(on({ gen: 2 }), answered(FINDING_REPLY), { seen: ['Merged without the verdict.'] }).state.carried).toBeNull()
+  expect(replied(on({ gen: 2 }), answered(FINDING_REPLY), { disputed: ['merged without the verdict'] }).state.carried).toBeNull()
+  expect(replied(on({ gen: 1, ended: true }), answered(FINDING_REPLY)).state.carried).toBeNull()
+  expect(replied(on({ gen: 2 }), answered('finding: none')).state.carried).toBeNull()
+})
+
+test('/observer off and a session change drop a carried finding', () => {
+  const s = on({ carried: F })
+  expect(step(s, { kind: 'command', arg: 'off' }, opts()).state.carried).toBeNull()
+  expect(step(s, { kind: 'session-changed' }, opts()).state.carried).toBeNull()
+})
+
+test('a check forked before a session change carries nothing into the new session', () => {
+  const switched = step(on({ gen: 1, inFlight: true }), { kind: 'session-changed' }, opts()).state
+  expect(replied({ ...switched, gen: 2 }, answered(FINDING_REPLY)).state.carried).toBeNull()
+  const next = step({ ...switched, inFlight: false, gen: 2 }, { kind: 'check-requested', trigger: 'step', turnId: 't2', step: 6, paused: false, skip: 0 }, opts()).state
+  expect(replied({ ...next, gen: 3 }, answered(FINDING_REPLY), { req: req({ gen: 2 }) }).state.carried).toEqual(F)
+})
+
+test('a carried finding stays carried when the check asked about it gives no usable answer', () => {
+  const asked = req({ carried: F })
+  for (const reply of [{ isAnswered: false as const, reason: 'timeout' }, { isAnswered: false as const, reason: 'empty-reply' }, answered('I could not tell.')]) {
+    expect(replied(on({ gen: 1, carried: F }), reply, { req: asked }).state.carried).toEqual(F)
+    expect(replied(on({ gen: 2, carried: F }), reply, { req: asked }).state.carried).toEqual(F)
+  }
+  expect(replied(on({ gen: 1, carried: F }), answered('finding: none'), { req: asked }).state.carried).toBeNull()
+  expect(replied(on({ gen: 2, carried: F }), answered('finding: none'), { req: asked }).state.carried).toBeNull()
+  expect(replied(on({ gen: 1, carried: F }), answered(FINDING_REPLY), { req: asked, paused: true }).state.carried).toBeNull()
+  expect(replied(on({ gen: 1, carried: F, ended: true }), answered('I could not tell.'), { req: asked }).state.carried).toBeNull()
+})
+
+test('a carried finding the answering check did not quote stays carried until a reply reports it, it is already reported or disputed, a pause drops it, or a stale reply carries a newer one', () => {
+  const unasked = req()
+  const newer = { ...F, finding: 'Pushed without running the tests.' }
+  const other = FINDING_REPLY.replace(F.finding, newer.finding)
+  for (const gen of [1, 2]) {
+    expect(replied(on({ gen, carried: F }), answered('finding: none'), { req: unasked }).state.carried).toEqual(F)
+    expect(replied(on({ gen, carried: F }), answered('finding: none'), { req: unasked, seen: ['Merged without the verdict.'] }).state.carried).toBeNull()
+    expect(replied(on({ gen, carried: F }), answered('finding: none'), { req: unasked, disputed: ['merged without the verdict'] }).state.carried).toBeNull()
+  }
+  const shown = replied(on({ gen: 1, carried: F }), answered(FINDING_REPLY), { req: unasked })
+  expect(shown.effects).toContainEqual(expect.objectContaining({ kind: 'accept' }))
+  expect(shown.state.carried).toBeNull()
+  const otherShown = replied(on({ gen: 1, carried: F }), answered(other), { req: unasked })
+  expect(otherShown.effects).toContainEqual(expect.objectContaining({ kind: 'accept' }))
+  expect(otherShown.state.carried).toEqual(F)
+  expect(replied(on({ gen: 1, carried: F }), answered('finding: none'), { req: unasked, paused: true }).state.carried).toBeNull()
+  expect(replied(on({ gen: 2, carried: F }), answered(other), { req: unasked }).state.carried).toEqual(newer)
+})
+
+test('a check request that failed to read the pause state sends none of the findings waiting for it, as a pause would', () => {
+  const failed = { kind: 'check-requested', trigger: 'turn-end', turnId: 't1', step: -1, paused: true, skip: 0, failed: true } as const
+  const auto = opts({ observer_auto_send: true })
+  const waiting = on({ requested: 1, requestedTurn: 't1', held: [card()] })
+  for (const paused of [true, false]) {
+    const r = step(waiting, { ...failed, paused }, auto)
+    expect(r.effects).toEqual([])
+    expect(r.state).toMatchObject({ requested: 0, held: [], submitWaiting: false, inFlight: false })
+  }
+  const busy = on({ requested: 1, requestedTurn: 't1', inFlight: true, held: [card()] })
+  expect(step(busy, failed, auto)).toEqual({ state: { ...busy, requested: 0 }, effects: [] })
+})
+
+test('a turn start clears a count of check requests that never arrived', () => {
+  expect(step(on({ requested: 2, requestedTurn: 't1' }), { kind: 'turn-started', main: true, turnId: 't2', text: '', paused: false }, opts()).state).toMatchObject({ requested: 0, requestedTurn: null })
+})
+
+test("a late check request from an earlier turn does not cancel one the current turn asked for", () => {
+  const o = opts({ observer_auto_send: true, observer_turn_end_check: true })
+  const t1 = step(on({ tools: 1 }), { kind: 'turn-completed', main: true, turnId: 't1', isAborted: false }, o).state
+  const t2 = step(step(t1, { kind: 'turn-started', main: true, turnId: 't2', text: '', paused: false }, o).state, { kind: 'tool-called', main: true, name: 'Bash' }, o).state
+  const ended = step(t2, { kind: 'turn-completed', main: true, turnId: 't2', isAborted: false }, o).state
+  expect(ended).toMatchObject({ requested: 1, requestedTurn: 't2' })
+  const late = step({ ...ended, held: [card()] }, { kind: 'check-requested', trigger: 'turn-end', turnId: 't1', step: -1, paused: false, skip: 1 }, o)
+  expect(late.state).toMatchObject({ requested: 1, submitWaiting: false })
+  expect(late.effects).toEqual([{ kind: 'store', key: 'skip', value: 0 }])
+})
+
 test('check-replied with "finding: none" finishes as none', () => {
   expect(replied(on({ gen: 1 }), answered('finding: none')).effects).toEqual([{ kind: 'finish', req: req(), outcome: 'none' }])
 })
@@ -111,6 +214,11 @@ test('check-replied with an unparsable reply finishes as parse_failed', () => {
   expect(replied(on({ gen: 1 }), answered('finding: x\ncategory: taste\nrule: r')).effects).toEqual([
     { kind: 'finish', req: req(), outcome: 'parse_failed', detail: { reason: 'bad_category', lengths: { finding: 1, rule: 1, evidence: 0 } } },
   ])
+})
+
+test('check-replied with a finding but no evidence drops it as parse_failed with no_evidence', () => {
+  const r = replied(on({ gen: 1 }), answered('finding: x\ncategory: process\nrule: r'))
+  expect(r.effects).toEqual([{ kind: 'finish', req: req(), outcome: 'parse_failed', detail: { reason: 'no_evidence', lengths: { finding: 1, rule: 1, evidence: 0 } } }])
 })
 
 test('check-replied with a finding already seen or disputed finishes as deduped', () => {
@@ -156,7 +264,7 @@ test('finding-accepted without a ledger path finishes as unsafe_memory_root and 
 
 test('finding-accepted with auto-send off shows the card and delivers nothing', () => {
   const r = accepted(on({ gen: 1, nextCard: 5 }), {})
-  expect(r.state.card).toEqual({ id: 5, finding: F, ledger: '/l.md', source: 'step 6', promptsSurvived: 0, isOpen: false })
+  expect(r.state.card).toEqual({ id: 5, finding: F, ledger: '/l.md', source: 'step 6', route: 'now', promptsSurvived: 0, isOpen: false })
   expect(r.state.nextCard).toBe(6)
   expect(r.effects).toEqual([{ kind: 'invalidate' }, { kind: 'finish', req: req(), outcome: 'shown' }])
 })
@@ -372,12 +480,21 @@ test('dispute stores the finding in the disputed list, writes the ledger and toa
   expect(r.effects).toEqual([
     { kind: 'store', key: 'disputed', value: ['older one.', 'Merged without the verdict.'] },
     { kind: 'ledger', path: '/l.md', line: 'disputed', finding: F },
-    { kind: 'toast', text: 'observer: disputed; it will not be reported again' },
+    { kind: 'toast', text: 'observer: disputed; it will not be reported again until 50 other findings are disputed' },
     { kind: 'record', row: { answer: 'disputed', ...ABOUT } },
     { kind: 'store', key: 'typedPast', value: 0 },
     { kind: 'store', key: 'skip', value: 0 },
     { kind: 'invalidate' },
   ])
+})
+
+test('the dispute toast names the observer_list_max cap that ages a dispute out', () => {
+  const o = opts({ observer_list_max: 2 })
+  const r = step(on({ card: card() }), { kind: 'dispute', disputed: ['first.', 'second.'] }, o)
+  expect(r.effects).toContainEqual({ kind: 'store', key: 'disputed', value: ['second.', 'Merged without the verdict.'] })
+  expect(r.effects).toContainEqual({ kind: 'toast', text: 'observer: disputed; it will not be reported again until 2 other findings are disputed' })
+  const single = step(on({ card: card() }), { kind: 'dispute', disputed: [] }, opts({ observer_list_max: 1 }))
+  expect(single.effects).toContainEqual({ kind: 'toast', text: 'observer: disputed; it will not be reported again until 1 other finding is disputed' })
 })
 
 test('why toggles the card open and closed, re-rendering before it records a why_opened row only when it opens', () => {
@@ -462,7 +579,7 @@ test('gate-replied with a finding below the refusal cap refuses the command and 
   const r = gateReplied(on(), answered(FINDING_REPLY), { observer_gate_refusals: 1 })
   expect(r.state.refused).toEqual({ 'git push': 1 })
   expect(r.effects).toHaveLength(2)
-  expect(r.effects[0]).toEqual({ kind: 'record', row: { trigger: 'gate', latencyMs: 700, usage: undefined, outcome: 'refused', finding: 'Merged without the verdict.', category: 'verification' } })
+  expect(r.effects[0]).toEqual({ kind: 'record', row: { trigger: 'gate', latencyMs: 700, usage: undefined, outcome: 'refused', finding: 'Merged without the verdict.', category: 'verification', rule: 'R6', evidence: 'gh pr merge ran first', urgency: 'missing', command: 'git push' } })
   const deny = r.effects[1]
   expect(deny?.kind).toBe('deny')
   expect(deny?.kind === 'deny' && deny.text.startsWith(AUTO_NOTE)).toBe(true)
@@ -477,7 +594,7 @@ test('gate-replied with a repeat finding after the cap lets the command run and 
 
 test('gate-replied with default refusal cap of 0 never denies and records observed', () => {
   const r = gateReplied(on(), answered(FINDING_REPLY))
-  expect(r.effects).toEqual([{ kind: 'record', row: { trigger: 'gate', latencyMs: 700, usage: undefined, outcome: 'observed', finding: 'Merged without the verdict.', category: 'verification' } }])
+  expect(r.effects).toEqual([{ kind: 'record', row: { trigger: 'gate', latencyMs: 700, usage: undefined, outcome: 'observed', finding: 'Merged without the verdict.', category: 'verification', rule: 'R6', evidence: 'gh pr merge ran first', urgency: 'missing', command: 'git push' } }])
 })
 
 test('gate-replied with "finding: none" records none', () => {
@@ -486,6 +603,12 @@ test('gate-replied with "finding: none" records none', () => {
 
 test('gate-replied with an unparsable reply records parse_failed', () => {
   expect(gateReplied(on(), answered('hmm')).effects).toEqual([{ kind: 'record', row: { trigger: 'gate', latencyMs: 700, usage: undefined, outcome: 'parse_failed', reason: 'no_finding' } }])
+})
+
+test('gate-replied with a finding but no evidence never refuses and records no_evidence', () => {
+  const r = gateReplied(on(), answered('finding: x\ncategory: process\nrule: r'), { observer_gate_refusals: 1 })
+  expect(r.state.refused).toEqual({})
+  expect(r.effects).toEqual([{ kind: 'record', row: { trigger: 'gate', latencyMs: 700, usage: undefined, outcome: 'parse_failed', reason: 'no_evidence', lengths: { finding: 1, rule: 1, evidence: 0 } } }])
 })
 
 test('gate-replied after a timeout records timeout', () => {

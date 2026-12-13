@@ -1,9 +1,9 @@
-import type { SessionRateLimit } from 'claude-code'
+import type { ModelForkResult, SessionRateLimit } from 'claude-code'
 import { type Engine, expect } from 'claude-code/testing'
 
 import { snapshotPath } from './context-zone-reader.js'
 import SAMPLE from './observer-harness.transcript.js'
-import { BAND, DATA, FINDING, PROJECT, SID, type World, answer, complete, ledgerFiles, ledgerOf, live, settle, start, steps, test, turn, world } from './observer-live-test-helpers.js'
+import { BAND, DATA, FINDING, PROJECT, SID, USAGE, type World, answer, complete, ledgerFiles, ledgerOf, live, settle, start, steps, test, turn, world } from './observer-live-test-helpers.js'
 
 const HARNESS = { options: { observer_harness_check: true, observer_step_check: false } }
 const HOOK_TRANSCRIPT = '/transcripts/hooks.jsonl'
@@ -55,6 +55,27 @@ test('a zone rise context-usage publishes during a measure is reported on that s
   next = ['moderate', 60]
   await measure($, 600_000, 60)
   expect(live(w).filter(r => r.harness === 'context').map(r => r.subject)).toEqual(['600000 tokens, 60% of the auto-compact window, moderate zone'])
+})
+
+test('an idle harness finding waits for the turn-end check in flight, then goes with its finding in one observer turn', { options: { ...HARNESS.options, observer_auto_send: true, observer_turn_end_check: true } }, async ($, on) => {
+  const w = world(on)
+  on('session.measure', (_, e) => ({ changed: e.changed }))
+  let release = (_: ModelForkResult) => {}
+  w.replies.push(() => new Promise(r => (release = r)))
+  await start($)
+  await turn($, 't1')
+  await $.tool.call({ tool: 'Bash', command: 'true' })
+  await complete($, 't1')
+  await measure($, 100_000, 10, [{ kind: 'five_hour', percentUsed: 85, resetsAt: 'r1' }])
+  expect(live(w)).toContainEqual(expect.objectContaining({ harness: 'rate-limit' }))
+  expect(w.submits).toEqual([])
+  release({ isAnswered: true, text: FINDING, usage: USAGE })
+  await settle()
+  expect(w.submits).toHaveLength(1)
+  expect(w.submits[0]).toContain('> harness: The five_hour rate-limit window is 85% used.')
+  expect(w.submits[0]).toContain('> verification: Merged without reading the pr-verify verdict.')
+  expect(live(w).find(r => r.answer === 'auto_sent')).toMatchObject({ delivery: 'submit', held: 2 })
+  expect(live(w).find(r => r.trigger === 'turn-end')).toMatchObject({ outcome: 'shown' })
 })
 
 test('with harness checks off no harness hook reads the transcript or records a row', async ($, on) => {
