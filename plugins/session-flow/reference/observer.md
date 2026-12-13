@@ -208,8 +208,8 @@ A `digest` finding whose category is not `verification` counts this session's ea
 with the same `ruleKey` and route `digest` (earlier `now` and `next` breaks do not count). The second
 such break goes in the digest block as `<n>. Again this session: <category>: <finding> Rule: <rule>
 Evidence: <evidence> Fix: <fix>. Later minor breaks of this rule this session are logged, not
-sent.`, and the third and later reach the ledger, the band and their `shown` row only. `verification` findings and
-`now` and `next` findings are never capped.
+sent.`, and the third and later reach the ledger, the band and their `shown` row only.
+`verification` findings and `now` and `next` findings are never capped.
 
 A finding leaves the queue unsent when the person sends, disputes or dismisses it, or a check marks
 it `resolved: yes`. The whole queue is dropped, with one `queue_dropped` row naming the reason, by
@@ -414,8 +414,8 @@ A `parse_failed` row, check or gate, adds `reason`
 finding, the `lengths` of its finding, rule and evidence; never the reply text. A `shown` check row
 carries the finding's `category`, `key` and redacted `rule`; its
 `urgency` (`now`, `next`, `digest`, `missing` or `invalid`), `route`, redacted `source` when given,
-and `ruleKey`, which the codify check counts (by `rule` on an older row without one): `s:` and the FNV-1a hash of the source (lowercased, `\` as `/`, a leading `./`
-dropped, whitespace collapsed, no space around `>`, no trailing period), or, with no source or
+and `ruleKey`, which the codify check counts (by `rule` on an older row without one): `s:` and
+the FNV-1a hash of the source (lowercased, `\` as `/`, a leading `./` dropped, whitespace collapsed, no space around `>`, no trailing period), or, with no source or
 `conversation`, `r:` and the hash of the rule. A `stale` check row carries `held`, and
 the next check's row carries `carried: true` when its prompt quoted that stale finding, or
 `carried: false` when it could not be redacted and was left out. That file is
