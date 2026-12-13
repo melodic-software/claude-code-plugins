@@ -52,6 +52,14 @@ if ln -s "$RDT_JH/.claude/projects/p" "$RDT_JH/.claude/jobs/job-link" 2>/dev/nul
 else
   rdt_skip "ln -s makes no real symlink on this host (1 case)"
 fi
+mkdir -p "$RDT_JH/.claude/jobs/job-4"
+if ln -s "$RDT_JH/.claude/jobs/job-2/tmp" "$RDT_JH/.claude/jobs/job-4/tmp" 2>/dev/null &&
+  [[ -L "$RDT_JH/.claude/jobs/job-4/tmp" ]]; then
+  rdt_job "a tmp linked into another job's tmp grants nothing" 2 "rm -rf '$RDT_JH/.claude/jobs/job-2/tmp/y'" \
+    "$RDT_JH/.claude/jobs/job-4"
+else
+  rdt_skip "ln -s makes no real symlink on this host (1 case)"
+fi
 
 mkdir -p "$RDT_TOP/.work"
 RDT_GB=$(mktemp -d "$RDT_TOP/.work/rdt-job-scratch.XXXXXX")

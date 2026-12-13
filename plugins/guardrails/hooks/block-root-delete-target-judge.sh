@@ -169,12 +169,13 @@ rdt_judge_pending() {
       allow+=("$c")
     fi
   done
-  local hcl="" jsp="${CLAUDE_JOB_DIR:-}"
+  local hcl="" jd="" jsp="${CLAUDE_JOB_DIR:-}"
   if rdt_is_abs "$home" && ! rdt_is_unc "$home"; then hcl="${home%/}/.claude"; fi
   jsp="${jsp//\\//}"
   while [[ "$jsp" == ?*/ ]]; do jsp="${jsp%/}"; done
   if [[ -n "$hcl" && -n "$jsp" && "$jsp" != *[$'\n\r*?[']* && "/$jsp/" != */../* && "/$jsp/" != */./* ]] &&
     rdt_is_abs "$jsp" && ! rdt_is_unc "$jsp"; then
+    jd="$jsp"
     jsp+=/tmp
   else
     jsp=""
@@ -218,7 +219,7 @@ rdt_judge_pending() {
     prot+=("$c")
   done
 
-  rdt_resolve_all ${tp[@]+"${tp[@]}"} ${temps[@]+"${temps[@]}"} "$sp" "$jsp" "$tree" ${allow[@]+"${allow[@]}"} ${pdir[@]+"${pdir[@]}"} \
+  rdt_resolve_all ${tp[@]+"${tp[@]}"} ${temps[@]+"${temps[@]}"} "$sp" "$jd" "$jsp" "$tree" ${allow[@]+"${allow[@]}"} ${pdir[@]+"${pdir[@]}"} \
     ${sdir[@]+"${sdir[@]}"} "$home" \
     ${wts[@]+"${wts[@]}"} "$hcl" ${prot[@]+"${prot[@]}"}
   local n0=${#tp[@]} l
@@ -245,7 +246,7 @@ rdt_judge_pending() {
     targets[k]="$p"
   done
   local -a others=()
-  for c in ${temps[@]+"${temps[@]}"} "$sp" "$jsp" "$tree" ${allow[@]+"${allow[@]}"} ${pdir[@]+"${pdir[@]}"} \
+  for c in ${temps[@]+"${temps[@]}"} "$sp" "$jd" "$jsp" "$tree" ${allow[@]+"${allow[@]}"} ${pdir[@]+"${pdir[@]}"} \
     ${sdir[@]+"${sdir[@]}"} "$home" ${wts[@]+"${wts[@]}"} "$hcl" ${prot[@]+"${prot[@]}"}; do
     [[ -n "$c" ]] && others+=("${RDT_RES[$c]}")
   done
@@ -265,11 +266,14 @@ rdt_judge_pending() {
   fi
   RDT_JSPC=""
   if [[ -n "$jsp" ]]; then
+    # The job directory and its tmp resolve apart: the job must be a direct
+    # child of ~/.claude/jobs, and its tmp must stay that same job's tmp, so a
+    # tmp linked into another job's scratch grants nothing.
     rdt_compared_to c "$jsp"
+    rdt_compared_to p "$jd"
     rdt_compared_to t "$hcl"
-    x="${c#"$t"/jobs/}"
-    x="${x%/tmp}"
-    [[ "$c" == "$t"/jobs/?*/tmp && "$x" != */* && "$x" != . && "$x" != .. ]] && RDT_JSPC="$c"
+    x="${p#"$t"/jobs/}"
+    [[ "$p" == "$t"/jobs/?* && "$x" != */* && "$x" != . && "$x" != .. && "$c" == "$p"/tmp ]] && RDT_JSPC="$c"
   fi
   RDT_TREEC=""
   if [[ -n "$tree" ]]; then
