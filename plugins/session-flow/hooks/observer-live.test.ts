@@ -406,6 +406,17 @@ test('after /clear the checks write under the new session id', async ($, on) => 
   expect(w.files[ledger]).toContain('session_id: sess-2')
 })
 
+test('a /clear session end keeps checks on, and the next check row goes to the new session\'s usage file', async ($, on) => {
+  const w = world(on)
+  await start($)
+  await $.session.end({ reason: 'clear', sessionId: SID, resume: { id: SID } })
+  w.sid = 'sess-2'
+  await turn($, 't1')
+  await steps($, 't1', 6)
+  expect(live(w, 'sess-2').map(r => [r.trigger, r.step, r.outcome])).toEqual([['step', 6, 'none']])
+  expect(w.files[LIVE]).toBeUndefined()
+})
+
 test('each check records its usage', async ($, on) => {
   const w = world(on)
   await start($)
@@ -959,6 +970,17 @@ test('session end deletes its own record, and a stale peer record is pruned', CO
   expect(peerKey(PEER) in w.store).toBe(false)
   await $.session.end({ reason: 'prompt_input_exit', sessionId: SID, resume: { id: SID } })
   expect(peerKey(SID) in w.store).toBe(false)
+})
+
+test('a /clear session end deletes the old peer record and the session re-joins the roster under its new id', COLLIDE, async ($, on) => {
+  const w = world(on)
+  await start($)
+  await write($, SHARED)
+  await $.session.end({ reason: 'clear', sessionId: SID, resume: { id: SID } })
+  expect(peerKey(SID) in w.store).toBe(false)
+  w.sid = 'sess-3'
+  await write($, SHARED)
+  expect(w.store[peerKey('sess-3')]).toMatchObject({ files: [SHARED] })
 })
 
 test('with the collision check off nothing is written to peer keys and no finding appears', async ($, on) => {

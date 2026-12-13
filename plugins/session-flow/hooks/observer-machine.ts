@@ -197,7 +197,7 @@ export type Rate = 'helpful' | 'not_relevant' | 'unclear' | 'turned_off' | 'clos
 export type Event =
   | { kind: 'session-started' }
   | { kind: 'session-changed' }
-  | { kind: 'session-ended' }
+  | { kind: 'session-ended'; reason: string }
   | { kind: 'turn-started'; main: boolean; turnId: string; text: string; paused: boolean }
   | { kind: 'tool-called'; main: boolean; name: string }
   | { kind: 'gate-requested'; command: string; paused: boolean }
@@ -257,6 +257,10 @@ const undefer = (s: State, card: Card | null): State => (card === null ? s : { .
 const notes = (cards: readonly Card[], o: Options) => cards.map(c => noteFor(c.finding, 'plugin', o.autoNote)).join('\n\n')
 
 const checking = (s: State) => s.inFlight || s.requested > 0
+
+export const processGoesOn = (reason: string) => reason === 'clear' || reason === 'resume'
+
+const leaveSession = (s: State): State => ({ ...s, card: null, deferred: [], held: [], carried: null, checkFromOldSession: s.inFlight, busyDropped: 0 })
 
 const queueCheck = (s: State, trigger: Trigger, turnId: string, step: number): Result => ({
   state: { ...s, requested: (s.requestedTurn === turnId ? s.requested : 0) + 1, requestedTurn: turnId },
@@ -323,9 +327,9 @@ export const step = (s: State, e: Event, o: Options): Result => {
     case 'session-started':
       return none({ ...s, ended: false, on: true })
     case 'session-changed':
-      return none({ ...s, card: null, deferred: [], held: [], carried: null, checkFromOldSession: s.inFlight, busyDropped: 0 })
+      return none(leaveSession(s))
     case 'session-ended':
-      return none({ ...s, ended: true, on: false })
+      return none(processGoesOn(e.reason) ? { ...leaveSession(s), gen: s.gen + 1 } : { ...s, ended: true, on: false })
     case 'turn-started': {
       if (!e.main) return none()
       const p = s.pendingSubmit

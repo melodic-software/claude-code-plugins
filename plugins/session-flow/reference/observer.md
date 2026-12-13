@@ -38,7 +38,11 @@ before each Bash command matching `observer_gate_pattern` (see "Gate"). One chec
 session, except a gate check, which always runs: a trigger while one is in flight starts none and
 is counted in the next check's `busyDropped` (see "Usage"). The checks run only where a person is at the prompt (the
 `session.start` event's `isInteractive`) and never in the catch-up's own analysis run
-(`SESSION_FLOW_OBSERVER_ANALYSIS` set).
+(`SESSION_FLOW_OBSERVER_ANALYSIS` set). Checks continue after `/clear` and a resume in the same
+process: the session ends with reason `clear` or `resume` and goes on under a new session id with
+no `session.start`, so the observer drops the old session's card and held or deferred findings,
+treats a check still in flight as stale, and writes the next check under the new id. Any other end
+reason stops checks until the next session start.
 
 **What.** A check is a `$.model.fork` with a prompt only: it reuses the main thread's cached
 request, has no tools and writes nothing to the transcript. The prompt asks for at most one fault in
@@ -234,7 +238,7 @@ reports, once per peer and item in this session, an item a live peer also holds.
 names the peer's session id and working directory and the shared item, and offers to message it
 with `SendMessage` or `$.session.send({ to: { sessionId }, text })`; nothing is sent on its own.
 A record not refreshed for 12 hours (a crashed session) is ignored and deleted; a session deletes
-its own record at `session.end`. The pure module `hooks/observer-peers.ts` holds the logic; it calls
+its own record at `session.end`, and after `/clear` or a resume registers again under its new id. The pure module `hooks/observer-peers.ts` holds the logic; it calls
 no model and runs no process. It sees only peers that load session-flow with the option on, and
 headless runs never register.
 

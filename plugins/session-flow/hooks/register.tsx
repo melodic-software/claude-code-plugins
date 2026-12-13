@@ -2,7 +2,7 @@ import type { EngineInterface, Register } from 'claude-code'
 
 import { readZone } from './context-zone-reader.js'
 import { askedRow, band } from './observer-band.js'
-import { type CheckRequest, type Effect, type Event, type Options, type Rate, initial, optionalKinds, readOptions, step } from './observer-machine.js'
+import { type CheckRequest, type Effect, type Event, type Options, type Rate, initial, optionalKinds, processGoesOn, readOptions, step } from './observer-machine.js'
 import { about, type BatchCall, batchLines, buildPrompt, type Finding, type FinishDetail, isKnown, ledgerHeader, ledgerLine, ledgerSection, remember, summarize, type Trigger } from './observer-live.js'
 import { codify, commandKey, errorKey, type HarnessEvent, type HarnessFinding, harness, harnessInitial, harnessResume, type HookRun, type Platform, type RuleRow, sessionCommand, transcriptScan } from './observer-harness.js'
 import { teamLayer } from './observer-team.js'
@@ -459,9 +459,9 @@ export const register: Register = (on, options) => {
   })
 
   on('session.end', async ($, e, next) => {
-    await run($, { kind: 'session-ended' })
+    await run($, { kind: 'session-ended', reason: e.reason })
     if (me !== undefined) await $.store.delete(peerKey(me.sessionId)).catch(() => undefined)
-    me = undefined
+    if (!processGoesOn(e.reason)) me = undefined
     return next(e)
   })
 
