@@ -546,10 +546,14 @@ class ParseTest(unittest.TestCase):
             [("One.", "r1", "e1"), ("Two.", "r2", "e2")],
         )
 
+
+class RuleKeyTest(Case):
     def test_an_event_with_no_rule_text_has_no_rule_key(self) -> None:
-        row = shown("10:00:00", G)
+        row = shown("10:06:30", D, urgency="now", route="band")
         del row["rule"]
-        self.assertIsNone(observer_extract._shown_event(row, None, None)["rule_key"])
+        write_jsonl(self.usage / f"live-{SID}.jsonl", [row])
+        _, events = self.extract()
+        self.assertIsNone(self.by_key(events)[D[2]]["rule_key"])
 
 
 class RulesTest(Case):

@@ -676,6 +676,26 @@ def _is_event(row: Row) -> bool:
     return row.get("trigger") is not None and row.get("outcome") == "shown"
 
 
+def _place_rows(
+    rows: list[Row], transcript: Transcript, tally: Counter[str]
+) -> dict[int, tuple[Delivery, Item] | None]:
+    sent = [r for r in rows if r.get("answer") == "auto_sent"]
+    used: set[int] = set()
+    for d in transcript.deliveries:
+        d.row = _sent_row(d, sent, used)
+        tally[f"delivery:{d.kind}"] += 1
+    taken: set[tuple[str, int]] = set()
+    latest_first = sorted(
+        (n for n, r in enumerate(rows) if _is_event(r) and r.get("trigger") != "gate"),
+        key=lambda n: -(epoch(rows[n].get("at")) or 0.0),
+    )
+    return {
+        n: _match(rows[n], transcript.deliveries, taken)
+        for n in latest_first
+        if rows[n].get("route") != "band"
+    }
+
+
 @dataclass
 class Window:
     since: date | None
@@ -701,26 +721,7 @@ def session_events(
         return []
     path = find_transcript(projects, session)
     transcript = read_transcript(path) if path else None
-    if transcript is not None:
-        sent = [r for r in rows if r.get("answer") == "auto_sent"]
-        used: set[int] = set()
-        for d in transcript.deliveries:
-            d.row = _sent_row(d, sent, used)
-            tally[f"delivery:{d.kind}"] += 1
-    hits: dict[int, tuple[Delivery, Item] | None] = {}
-    if transcript is not None:
-        taken: set[tuple[str, int]] = set()
-        latest_first = sorted(
-            (
-                n
-                for n, r in enumerate(rows)
-                if _is_event(r) and r.get("trigger") != "gate"
-            ),
-            key=lambda n: -(epoch(rows[n].get("at")) or 0.0),
-        )
-        for n in latest_first:
-            if rows[n].get("route") != "band":
-                hits[n] = _match(rows[n], transcript.deliveries, taken)
+    hits = _place_rows(rows, transcript, tally) if transcript is not None else {}
     events: list[Row] = []
     for line, row in enumerate(rows, 1):
         if not _is_event(row):
