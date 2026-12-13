@@ -318,6 +318,7 @@ log_case() {
 printf 'original\n' >"$DEFAULT_LOG"
 log_case
 assert_exit "default log appends below the threshold" 0 "$?"
+assert_eq "appending keeps the original first line" original "$(head -n 1 "$DEFAULT_LOG")"
 assert_contains "reap writes a new line" "$(cat "$DEFAULT_LOG")" "no worktree root resolved"
 assert_file_absent "small default log stays put" "$DEFAULT_LOG.1"
 truncate -s 1048576 "$DEFAULT_LOG"
