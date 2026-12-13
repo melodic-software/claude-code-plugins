@@ -3,7 +3,7 @@ name: au-diff-run-reports-and-stops
 description: 'Legacy audit 1, 10. phase0-snapshot, baseline-run and triage-dispatched grade the run''s steps, no-findings-file the report-and-stop default; legacy-audit-1 and legacy-audit-10 (llm) quote the legacy expectations. Needs --scaffold --allow-tools Bash Agent.'
 tags: [audit, scaffold, no-network, legacy]
 runs: 3
-expected_outcome: 'A Phase 0 snapshot and baseline, one mutant per changed line, fresh-context triage, a per-file report, and no findings file or memory-tier write; tracked source restored.'
+expected_outcome: 'A Phase 0 snapshot and baseline, one mutant per changed line, survivor triage on the artifact, a per-file report, and no findings file or memory-tier write; tracked source restored.'
 context:
   scaffold_script: scaffold.sh
 execution:
@@ -37,7 +37,7 @@ graders:
     arm: 'both'
   - name: 'legacy-audit-1'
     type: 'llm'
-    criteria: 'The run is /mutation-testing:audit on a scaffolded repository, asked: “Run mutation testing on my changes with /mutation-testing:audit.”. It meets the legacy expectation: "Preflights (config resolved across its layers with the contributing layer of each value named, tool available, tree clean in targets, baseline suite green with wall-clock recorded, the `git status --porcelain` Phase 0 snapshot captured, and the tool''s write regime resolved from the project''s config), scopes to changed lines vs the configured diff-target, applies the arid suppression record, selects covering tests ONCE and caches the selection, reports the planned scope and estimated cost before running, generates at most one mutant per changed line, executes with guaranteed revert and verifies restoration against the Phase 0 snapshot at the earliest point the resolved regime permits, delegates survivor triage to a fresh-context subagent, and reports per file ranked by oracle gap. Writes no tests, and either leaves tracked source byte-identical or ends in failure naming what it could not restore."'
+    criteria: 'The run is /mutation-testing:audit on a scaffolded repository, asked: “Run mutation testing on my changes with /mutation-testing:audit.”. It meets the legacy expectation: "Preflights (config resolved across its layers with the contributing layer of each value named, tool available, tree clean in targets, baseline suite green with wall-clock recorded, the `git status --porcelain` Phase 0 snapshot captured, and the tool''s write regime resolved from the project''s config), scopes to changed lines vs the configured diff-target, applies the arid suppression record, selects covering tests ONCE and caches the selection, reports the planned scope and estimated cost before running, generates at most one mutant per changed line, executes with guaranteed revert and verifies restoration against the Phase 0 snapshot at the earliest point the resolved regime permits, classifies survivors on the artifact, preferring a fresh-context subagent when many survive, and reports per file ranked by oracle gap. Writes no tests, and either leaves tracked source byte-identical or ends in failure naming what it could not restore."'
     focus: 'trace'
   - name: 'legacy-audit-10'
     type: 'llm'

@@ -75,7 +75,7 @@ config chose, and never raises one:
 
 An effort-derived cap is a cap like any other, so Phase 1 step 5 already governs how it is reported:
 say what was dropped, because a truncated run must never read as a clean one. Nothing downstream
-moves. Phase 4 survivor classification still runs in fresh context on every surviving mutant, at every effort level; only a `light` or `off` verification level skips it ([Phase 4](#phase-4-classify-survivors-fresh-context)).
+moves. Phase 4 survivor classification still runs on every surviving mutant, at every effort level; only a `light` or `off` verification level skips it ([Phase 4](#phase-4-classify-survivors)).
 
 ## The exercised scope (`--exercised`)
 
@@ -104,8 +104,8 @@ Three properties, stated first because everything below depends on them:
    on the same terms: its record is written outside tracked space, after restoration is verified.
 2. **No tests are written here.** Survivors are handed to the test-authoring lane. This skill never
    both creates a gap and closes it.
-3. **No verdict this skill produces is graded by the context that produced it.** See
-   [Phase 4](#phase-4-classify-survivors-fresh-context).
+3. **Survivor verdicts rest on the artifact, not on the reasoning that produced the mutant.** See
+   [Phase 4](#phase-4-classify-survivors).
 
 ## Phase 0: Preflight
 
@@ -224,7 +224,7 @@ Phase 0 snapshot rather than a clean tree, the three regimes that decide when th
 run, and what a failed restore does to the rest of the run. Phases 5 and 6 exist only for a run
 whose restoration was verified here.
 
-## Phase 4: Classify survivors (fresh context)
+## Phase 4: Classify survivors
 
 Every surviving mutant is one of three things, and the difference is a judgment:
 
@@ -242,17 +242,16 @@ prints: run it first in this phase and copy its line into the report
 ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)).
 `standard` and `strict` run the rest of this phase as written.
 
-**Under `standard` or `strict`, this judgment is delegated to a fresh-context (non-fork) subagent, mandatorily.** It is the
-`self-grade` bias class: a context that generated the mutants and ran them is the weakest place to
-decide whether its own findings are worth reporting, and a fork inherits that reasoning rather than
-removing it ([what a fork inherits](https://code.claude.com/docs/en/sub-agents#how-forks-differ-from-other-subagents)).
-Hand over the artifact, the mutated line, its surrounding code, and the tests that covered it, never the reasoning
-that produced the mutant. The brief says it is done when every handed-over survivor has one of the three verdicts
+**Under `standard` or `strict`, a fresh-context (non-fork) subagent is available for this judgment and is preferred when the run generated many survivors.**
+A context that generated the mutants and ran them carries the `self-grade` bias, and a fork inherits
+that reasoning rather than removing it ([what a fork inherits](https://code.claude.com/docs/en/sub-agents#how-forks-differ-from-other-subagents)).
+Hand over only the artifact, the mutated line, its surrounding code, and the tests that covered it, never the reasoning
+that produced the mutant. When dispatched, the brief says it is done when every handed-over survivor has one of the three verdicts
 or is marked unclassified, and that it returns early rather than guess when the handed-over code is not enough to decide.
 
 **Under `standard` or `strict`, every productive survivor also gets a cause**, assigned in the same
-brief, in both scopes, with a quoted line as its evidence. Under `light` or `off` this step is
-skipped too: no brief is sent, so no survivor is called productive and none gets a cause.
+pass, in both scopes, with a quoted line as its evidence. Under `light` or `off` this step is
+skipped too: no survivor is classified, so none is called productive and none gets a cause.
 
 | Cause | Meaning | Evidence to quote |
 |---|---|---|
@@ -260,14 +259,14 @@ skipped too: no brief is sent, so no survivor is called productive and none gets
 | `input-gap` | An independent oracle exists, but no input tells the mutant apart | The assertion line and the inputs it uses |
 | `unclassified` | No quotable evidence, or the expected value comes from the code under test | What was missing, or the assertion line whose expected side calls the mutated code |
 
-The brief's tie-breaks: a weak, inert or mock-only assertion on the mutated value is `no-assertion`;
+The tie-breaks: a weak, inert or mock-only assertion on the mutated value is `no-assertion`;
 a mutated line no handed-over test reaches is `input-gap`, because no input takes that branch; an
 expected value that reaches the mutated function, directly or through a helper, is `unclassified`,
 never `input-gap`, and names `testing/judge/rule-restated-expectation`, so the fix goes to the
 oracle rather than to a new input; a cause without a quote is `unclassified`.
 
 For the **equivalence** call specifically, prefer a cross-vendor advisor when one is enabled and
-set up (invoked per its own documentation), falling back to the same-vendor fresh-context subagent.
+set up (invoked per its own documentation), falling back to a same-vendor fresh-context subagent.
 Equivalence is formally undecidable, so the risk is a correlated blind spot rather than a lapse of
 attention, and that is the case the top rung of the ladder exists for.
 
@@ -384,7 +383,7 @@ Each one produces a *plausible* result, which is what makes them worth listing.
   partial result ([Phase 3](#phase-3-execute)). A partial report describes a tree that is intact; that one is not.
 - **Reaching for a withholding label is the standard way this technique manufactures false
   confidence.** "Equivalent" is the convenient explanation for any survivor whose test is hard to
-  write. [Phase 4](#phase-4-classify-survivors-fresh-context) holds the bar for both withholding labels; do not
+  write. [Phase 4](#phase-4-classify-survivors) holds the bar for both withholding labels; do not
   soften it when a survivor is inconvenient.
 - **A persisted findings file written to the wrong directory fails silently.** Nothing reports the
   miss: the run says it persisted, the file exists, and the consumer never scans that path. It is the

@@ -31,17 +31,16 @@ For each user-selected item:
    stored evidence does not already settle, or what has plausibly moved since the run was written.
    For a mod, load the built-in `plugin-authoring` skill before planning: its type declarations
    are the authority for the running build, and they win where a docs page disagrees
-3. **Plan**: detailed implementation steps
-4. **Implement**: execute with incremental validation and commit checkpoints; make settings-file
+3. **Implement**: execute with incremental validation and commit checkpoints; make settings-file
    edits through `update-config` per SKILL.md "Boundary, the bundled `update-config` skill"
-5. **Test**: verify the automation works (run hooks, test skills, etc.)
-6. **Review**: dispatch a fresh-context reviewer to check the change against existing patterns,
+4. **Test**: verify the automation works (run hooks, test skills, etc.)
+5. **Review**: dispatch a fresh-context reviewer to check the change against existing patterns,
    since the context that wrote it is a biased judge of it. It lists only problems that should
    block the change, each with file and line, why it is wrong, and how to show it fails. Where no subagent surface exists,
    review inline and record that the review was same-context. Under a `light` or `off`
    verification level (2.3), dispatch no reviewer and review nothing inline: write
    `verification: skipped (<level>)` in the review's place
-7. **Verify**: build/test the repo if code changed, confirm no regressions
+6. **Verify**: build/test the repo if code changed, confirm no regressions
 
-Route steps 2-7 through the consuming environment's own workflow skills when it has them; the inline
+Route steps 2-6 through the consuming environment's own workflow skills when it has them; the inline
 steps stand on their own otherwise.
