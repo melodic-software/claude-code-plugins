@@ -8,7 +8,10 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { after, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { RELOAD_STATE_FILE, loadConfig } from '../../src/adapters/config/file.mjs';
+import { createFakeClock } from '../../src/adapters/clock/fake.mjs';
+import { createFakeConfigSource } from '../../src/adapters/config/fake.mjs';
+import { RELOAD_STATE_FILE, loadConfig, parseConfigBytes, writeReloadState } from '../../src/adapters/config/file.mjs';
+import { createConfigGenerations } from '../../src/kernel/session/config-generation.mjs';
 import { runSetup } from '../../skills/setup/scripts/check-setup.mjs';
 import { controllingPaths, coversCommand, denySetRows, readSettings, ruleCovers } from '../../skills/setup/scripts/deny-set.mjs';
 import { serverLaunchPath } from '../../skills/setup/scripts/install.mjs';
@@ -84,6 +87,37 @@ function sandbox(config = { schemaVersion: 1, environments: { alpha: environment
   };
   return { dirs, configPath, env, calls, deps, run, register, restore };
 }
+
+/**
+ * Runs the server's config generations over an in-memory file through each config in turn and writes
+ * what they publish to dataDir with the server's own writer, so the reload state is the producer's output.
+ * Its first config is the one the server starts on; returns the state last published.
+ */
+function publishReloadState(dataDir, [first, ...changes]) {
+  const source = createFakeConfigSource(first);
+  let published;
+  const generations = createConfigGenerations({
+    source,
+    parse: parseConfigBytes,
+    launch: { environments: Object.keys(first.environments), write: false },
+    serve: (bound) => new Map([...bound].map(([name, binding]) => [name, { binding }])),
+    retire: () => {},
+    clock: createFakeClock(),
+    publish: (state) => {
+      published = state;
+      writeReloadState(dataDir, state);
+    },
+  });
+  for (const config of changes) {
+    source.set(config);
+    generations.current();
+  }
+  generations.close();
+  return published;
+}
+const PROD = { schemaVersion: 1, environments: { prod: environment() } };
+/** Replaces prod's databases list with one that keeps no name already listed: the server closes prod and holds the added name. */
+const PROD_REPLACED = { schemaVersion: 1, environments: { prod: { ...environment(), databases: ['other'] } } };
 
 const ACTIONS = ['init', 'add-environment', 'edit-environment', 'remove-environment', 'check', 'status', 'diff', 'apply', 'rollback', 'resolve-pending'];
 
@@ -179,9 +213,10 @@ describe('diff, apply, check and status change nothing (B13, S142)', () => {
 
   it('check and status report an environment the server closed when nothing is pending', async () => {
     const box = sandbox();
-    writeFileSync(join(box.dirs.data, RELOAD_STATE_FILE), JSON.stringify({ pending: [], closed: ['prod'], since: '2026-12-01T00:00:00.000Z' }));
+    const state = publishReloadState(box.dirs.data, [PROD, PROD_REPLACED, PROD]);
+    assert.deepEqual([state.pending, state.closed], [[], ['prod']], 'restoring the list clears the hold, but prod stays closed');
     const check = await box.run('check');
-    assert.match(check.stdout, /^WARN {2}pending widening: .*\bprod\b closed since 2026-12-01T00:00:00\.000Z/m);
+    assert.match(check.stdout, new RegExp(`^WARN {2}pending widening: .*\\bprod\\b closed since ${state.since.replaceAll('.', '\\.')}`, 'm'));
     assert.doesNotMatch(check.stdout, /^PASS {2}pending widening/m);
     const status = await box.run('status');
     assert.equal(status.status, 0, status.stderr);
@@ -191,9 +226,10 @@ describe('diff, apply, check and status change nothing (B13, S142)', () => {
 
   it('check reports held widening and a closed environment together', async () => {
     const box = sandbox();
-    writeFileSync(join(box.dirs.data, RELOAD_STATE_FILE), JSON.stringify({ pending: ['/environments/added'], closed: ['prod'], since: '2026-12-01T00:00:00.000Z' }));
+    const state = publishReloadState(box.dirs.data, [PROD, PROD_REPLACED]);
+    assert.deepEqual([state.pending, state.closed], [['/environments/prod/databases'], ['prod']]);
     const check = await box.run('check');
-    assert.match(check.stdout, /^WARN {2}pending widening: \/environments\/added held .*\bprod\b closed/m);
+    assert.match(check.stdout, /^WARN {2}pending widening: \/environments\/prod\/databases held .*\bprod\b closed/m);
   });
 
   for (const broken of ['.claude.json', '.mcp.json']) {
