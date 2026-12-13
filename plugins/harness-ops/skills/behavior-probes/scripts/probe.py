@@ -89,6 +89,7 @@ import tempfile
 import uuid
 from datetime import date, datetime, timezone
 from pathlib import Path
+from typing import cast
 
 MIN_PYTHON = (3, 10)
 
@@ -556,7 +557,7 @@ def parse_stream(lines) -> dict:
         if not isinstance(event, dict):
             continue
         kind = (event.get("type"), event.get("subtype"))
-        if event.get("type") == TIMEOUT_EVENT:
+        if kind[0] == TIMEOUT_EVENT:
             obs["timeout"] = event.get("seconds")
         elif kind == INIT and obs["version"] is None:
             obs["version"] = event.get("claude_code_version")
@@ -662,18 +663,20 @@ def verdict(case: dict, obs: dict) -> dict:
         "version": obs["version"],
         "cost_usd": obs["cost"],
     }
-    if obs["version"] is None:
-        return with_verdict(
-            row, "inconclusive", "no init event: the CLI did not start a session"
-        )
-    if obs["usage_limited"]:
-        return {**with_verdict(row, "inconclusive", USAGE_LIMIT), "usage_limited": True}
-    if obs["timeout"] is not None:
+    # A run killed before its init event hung at startup, so its note names the
+    # timeout rather than blaming the session start. A usage limit still wins
+    # over a timeout once the session started.
+    killed = obs["timeout"] is not None and not obs["usage_limited"]
+    if killed or obs["version"] is None:
         return with_verdict(
             row,
             "inconclusive",
-            f"the run passed its {obs['timeout']} s timeout and was killed",
+            f"the run passed its {obs['timeout']} s timeout and was killed"
+            if obs["timeout"] is not None
+            else "no init event: the CLI did not start a session",
         )
+    if obs["usage_limited"]:
+        return {**with_verdict(row, "inconclusive", USAGE_LIMIT), "usage_limited": True}
     if case["outcome"] == PRINTS:
         return print_verdict(case, obs, row)
     if case["outcome"] == REPLY:
@@ -938,7 +941,7 @@ def live_runner(model: str, timeout: int, raw_dir: Path):
             else 0,
             start_new_session=not windows,
         )
-        limit = case.get("timeout", timeout)
+        limit = cast(float, case.get("timeout", timeout))
         timed_out = False
         try:
             stdout, _ = process.communicate(prompt, timeout=limit)

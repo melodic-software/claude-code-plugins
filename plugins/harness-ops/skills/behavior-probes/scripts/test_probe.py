@@ -18,6 +18,7 @@ import unittest
 from argparse import Namespace
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -25,7 +26,7 @@ import probe  # noqa: E402
 from node_gate import needs_node  # noqa: E402
 
 
-def stream(*events) -> list[str]:
+def stream(*events: object) -> list[str]:
     return [json.dumps(event) for event in events]
 
 
@@ -73,8 +74,8 @@ def final(denials=(), cost=0.25):
     }
 
 
-def case(**overrides):
-    base = {
+def case(**overrides: object) -> dict[str, Any]:
+    base: dict[str, Any] = {
         "id": "area/name",
         "area": "area",
         "claim": "c",
@@ -90,7 +91,7 @@ def case(**overrides):
     return base
 
 
-def judge(c, *events):
+def judge(c: dict[str, Any], *events: object) -> dict[str, Any]:
     return probe.verdict(c, probe.parse_stream(stream(*events)))
 
 
@@ -1328,17 +1329,21 @@ class TimeoutTests(unittest.TestCase):
         self.tmp = Path(tempfile.mkdtemp(prefix="probe-test-"))
         self.addCleanup(shutil.rmtree, self.tmp, True)
 
-    def live_run(self, c, partial: list[str]) -> list[str]:
-        calls = []
+    def live_run(
+        self, c: dict[str, Any], partial: list[str], hang: bool = True
+    ) -> list[str]:
+        calls: list[float | None] = []
 
         class SlowPopen:
-            def __init__(self, *_args, **_kwargs):
+            def __init__(self, *_args: object, **_kwargs: object) -> None:
                 pass
 
-            def communicate(self, *_args, **kwargs):
-                calls.append(kwargs.get("timeout"))
-                if len(calls) == 1:
-                    raise probe.subprocess.TimeoutExpired("claude", kwargs["timeout"])
+            def communicate(
+                self, _input: str | None = None, timeout: float | None = None
+            ) -> tuple[str, str]:
+                calls.append(timeout)
+                if hang and len(calls) == 1:
+                    raise probe.subprocess.TimeoutExpired("claude", timeout or 0)
                 return "\n".join(partial), ""
 
         with (
@@ -1357,6 +1362,12 @@ class TimeoutTests(unittest.TestCase):
         self.assertEqual(row["verdict"], "inconclusive")
         self.assertIn("7 s timeout", row["note"])
 
+    def test_a_run_killed_before_its_init_event_is_reported_as_a_timeout(self):
+        c = case(outcome="deny")
+        row = probe.verdict(c, probe.parse_stream(self.live_run(c, [])))
+        self.assertEqual(row["verdict"], "inconclusive")
+        self.assertIn("7 s timeout", row["note"])
+
     def test_a_timed_out_run_is_inconclusive_on_rejudge_from_its_saved_stream(self):
         c = case(outcome="deny")
         self.live_run(c, stream(INIT, use("t1"), result("t1", "pushed")))
@@ -1366,7 +1377,10 @@ class TimeoutTests(unittest.TestCase):
     def test_a_run_that_finishes_inside_its_timeout_keeps_its_verdict(self):
         c = case(outcome="deny")
         lines = stream(INIT, use("t1"), result("t1", "pushed"), final())
-        self.assertEqual(probe.verdict(c, probe.parse_stream(lines))["verdict"], "fail")
+        out = self.live_run(c, lines, hang=False)
+        saved = (self.tmp / "raw" / probe.raw_name("area/name")).read_text("utf-8")
+        self.assertNotIn(probe.TIMEOUT_EVENT, saved)
+        self.assertEqual(probe.verdict(c, probe.parse_stream(out))["verdict"], "fail")
 
 
 class PlantEnvTests(unittest.TestCase):
