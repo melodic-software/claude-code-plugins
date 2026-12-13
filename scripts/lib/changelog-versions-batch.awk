@@ -29,7 +29,6 @@ FNR == 1 {
 
 mode == "first" && got { next }
 
-# Outside an HTML comment, only a fence, a ## heading or a <!-- changes what the rule below does.
 !inhtml && $0 !~ /^(##[ \t]| ? ? ?[`~])/ && !index($0, "<!--") { next }
 
 {
