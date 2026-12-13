@@ -199,7 +199,7 @@ Module summaries note their context level: `[transcript-only]`, `[transcript+fra
 
 ### Phase 3 modalities (`[full-context]` requires all three)
 
-Synthesis combines three modalities. Transcript (`transcript.md`), visual frames (PNG files + `manifest.json`), and companion code (`code/repo/<section>/`). Each module gets parallel agents (transcript + visual + code exploration), then a synthesis pass. Full modality table + multi-agent approach: [context/workflow.md](context/workflow.md) Phase 3.
+Synthesis combines three modalities. Transcript (`transcript.md`), visual frames (PNG files + `manifest.json`), and companion code (`code/repo/<section>/`). Each module may fan out per modality (transcript, visual, code), then a synthesis pass. Full modality table + delegation guidance: [context/workflow.md](context/workflow.md) Phase 3.
 
 Multi-modal extraction gaps beyond these three (code OCR from frames, slide-text extraction, audio re-transcription) are evaluated with priority and effort in [context/multimodal-evaluation.md](context/multimodal-evaluation.md).
 

@@ -26,7 +26,7 @@ collision check reads them to tell a resume from a slug collision.
 - [ ] Phase 2: Inventory, with `SOURCES.md` written (headings of both forms, `#` lines and
       `<hN id>` tags, outside code fences; themes, digest map, status rows, relied-on links read
       from the snapshot); a unit boundary is an H2 in either form
-- [ ] Phase 3: Digest fan-out, one agent per digest unit → `digests/NN-slug.md` (fixed
+- [ ] Phase 3: Digest fan-out, one file per digest unit (subagent or inline) → `digests/NN-slug.md` (fixed
       structure; verbatim quotes in column-0 fences under bold `**CN.**` labels, figure rows
       under `## Figure claims` as `**FN.**`; each unit's
       model recorded as mapped and actual; refusals and waits recorded)
