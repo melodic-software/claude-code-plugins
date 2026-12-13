@@ -841,8 +841,9 @@ All checks emit the schema in `reference/shared/output-schema.md`, and dot-sourc
 
 - **Trend behavior:** output is deterministic. Residue is sorted by volume then name, and each
   entry carries a `created` **date** (day granularity, stable across runs) rather than an
-  instant, so a dropping that sits unchanged produces identical findings run over run, which
-  the demotion rule can recognize, instead of reading as news every run. `residue_count` is the history metric.
+  instant, so a dropping that sits unchanged produces identical findings run over run and
+  feeds the catalog's `identical_streak` demotion accounting instead of reading as news
+  every run. `residue_count` is the history metric.
 
 - **Notes:** owner (`Get-Acl`) and directory emptiness (first `EnumerateFileSystemEntries`
   hit only, since the check never recurses into a stray directory) are best-effort diagnostic

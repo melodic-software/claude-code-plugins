@@ -892,14 +892,7 @@ function Do-Remove($root) {
     $s = Get-Stat $root
     Show-Stat $s -NoManifest
     if (($s.Modified.Count -or $s.Removed.Count) -and -not $Finish -and -not $ConfirmRefresh) {
-        if ($gu) { $gu.Text }
-        else {
-            $ln = $mj.launcher.launcher
-            $fix = if ($ln -eq 'Steam') { 'Run Steam > Verify integrity of game files' }
-            elseif ($ln -and $ln -ne 'unknown') { "Verify or repair the game's files in $ln" }
-            else { "Verify or repair the game's files in the launcher it came from" }
-            "$fix, then remove again (or remove -Finish to drop the manifest as is)"
-        }
+        if ($gu) { $gu.Text } else { 'Run Steam > Verify integrity of game files, then remove again (or remove -Finish to drop the manifest as is)' }
     }
     else {
         'manifest.json', 'pending.json' | ForEach-Object { Remove-Item -LiteralPath (Join-Path $sd $_) -Force -ErrorAction SilentlyContinue }
@@ -1916,9 +1909,6 @@ public sealed class Dlss5DirHandle : IDisposable {
         $script:ConfirmRefresh = $null
         $oo = @(Do-Remove $ug)
         Assert 'an old manifest keeps the verify-integrity line and the manifest, with no game-update line' (@($oo | Where-Object { $_ -like 'Run Steam > Verify integrity*' }).Count -eq 1 -and -not @($oo | Where-Object { $_ -like 'game updated*' }).Count -and (Test-Path -LiteralPath $umf))
-        $gm = LoadJson $umf; $gm.launcher.launcher = 'GOG Galaxy'; $gm | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $umf -Encoding utf8
-        $go = @(Do-Remove $ug)
-        Assert 'drift in a non-Steam game points at its own launcher, never Steam' (@($go | Where-Object { $_ -like "Verify or repair the game's files in GOG Galaxy, then remove again*" }).Count -eq 1 -and -not @($go | Where-Object { $_ -like 'Run Steam*' }).Count -and (Test-Path -LiteralPath $umf))
         $script:Finish = $true; Do-Remove $ug | Out-Null; $script:Finish = $false
         $script:Build = 'selftest'; $script:Proxy = 'dxgi.dll'; $script:Preset = $null; $script:RestoreComputeSignature = $true
 

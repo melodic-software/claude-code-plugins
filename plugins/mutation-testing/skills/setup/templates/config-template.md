@@ -80,7 +80,7 @@ test-command: <command containing {tests}>
 # subagent and report every survivor unclassified. Read from the default branch
 # only, so a branch cannot lower it; verification_skills.audit beats it. Levels:
 # docs/contracts/verification-level/README.md in the marketplace repository.
-verification: light
+verification: standard
 ```
 
 There is no key listing test files. `audit --exercised` asks the `testing` plugin's scanner which

@@ -85,7 +85,7 @@ toggle on while that entry is installed (step 8 reports it as a `tool` line besi
 or `modified` entry): the entry runs at commit outside Claude Code and reads no toggle.
 
 1. **Bash version.** Check against the hooks' floor, Bash 3.2 or newer (`${CLAUDE_PLUGIN_ROOT}/hooks/hook-file-path.sh`).
-2. **`jq`.** The pre-computed `jq` row. FAIL if absent: the edit hook then does nothing,
+2. **`jq`.** The pre-computed `jq` row. FAIL if absent: the batch hook then does nothing,
    since it reads the file paths with `jq`.
 3. **What each concern resolves to.** From the repository root run
    `sh "${CLAUDE_PLUGIN_ROOT}/git-hooks/format.sh" --resolve` and
@@ -188,9 +188,9 @@ only points:
 
 - missing `jq` / Bash: platform install instructions from the README Requirements section;
   this skill never installs system packages.
-- turn the hook off or back on: set `python_format_enabled` to `false` or `true` through Claude
-  Code's native flow, interactively with `/plugin configure python-format@<marketplace>` or by a
-  headless route, as the marketplace's plugin-reconfiguration convention gives them in
+- toggle off: set `python_format_enabled` to `false` through Claude Code's native flow,
+  interactively with `/plugin configure python-format@<marketplace>` or by a headless route, as the
+  marketplace's plugin-reconfiguration convention gives them in
   [§ The routes](../../reference/plugin-reconfiguration.md#the-routes)
   (it owns the verified-version record). Apply the scope and failure-signal caveats in its
   [§ Caveats every setup skill's short form carries](../../reference/plugin-reconfiguration.md#caveats-every-setup-skills-short-form-carries).
@@ -219,7 +219,7 @@ Re-running `apply` after everything passes changes nothing and reports "already 
 
 ## What this skill does not do
 
-- Run the formatter or the linter. Editing any `.py`/`.pyi` file exercises the edit hook;
+- Run the formatter or the linter. Editing any `.py`/`.pyi` file exercises the batch hook;
   `git commit` exercises the installed pre-commit entries.
 - Write the python record: `/toolchain:setup apply python` (if enabled) does.
 - Write the plugin cache, Claude Code user settings, or `pluginConfigs`.

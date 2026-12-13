@@ -12,7 +12,9 @@ Every URL this skill depends on, with purpose, drift signal, and last-fetched fi
 | Last-fetched | 2026-05-10 (at the prior URL) |
 | Last-fetched key claims | (a) Kindle for PC 2.8.0(70980) is the only working version; (b) DeDRM_tools v10.0.14+ pre-release required; (c) Kindle_Key_Finder 2026.04.28.JH zip is current; (d) KFX Input plugin from Calibre's "Get new plugins" catalog |
 
-**The article was removed upstream (probed 2026-08-31).** `drm-removal-from-kindle-ebook-purchases-old-method/` returns HTTP 404, with and without the trailing slash, under a browser user-agent, and its prior slug `remove-drm-from-kindle-ebooks/` returned 404 when probed on 2026-07-19. The site root still returns 200, and the Wayback Machine holds no snapshot of the article. The key claims above were read on 2026-05-10 and nothing has re-derived them since, so treat them as unverified. The `update` action has no article to read for a current Key_Finder zip URL; it HEAD-probes the pinned direct zip URL in `reference/versions.md` instead, and that probe is the only live drift signal for this source. Propagate any new pin there. The epubor secondary below is the only tutorial that can still be read. *Recheck trigger:* a replacement article for the Kindle-for-PC + KFXKeyExtractor route appearing on the site, an archived snapshot appearing, or the epubor secondary contradicting a recorded claim.
+Upstream moved 2026-07 (re-probed 2026-07-19): the prior URL `remove-drm-from-kindle-ebooks/` now returns HTTP 404. Its successor is inferred to be `drm-removal-from-kindle-ebook-purchases-old-method/` (the site relabeled the Kindle-for-PC + KFXKeyExtractor approach the "OLD Method" and returns HTTP 200 for that slug). It is not read-confirmed as the same procedure, because the article is now subscriber-gated. The `update` action can therefore no longer walk the public body for the current Key_Finder zip URL; it HEAD-probes the pinned direct zip URL in `reference/versions.md` instead. Propagate any new pin there. See the epubor secondary below and the MSIX-successor note when the OLD Method finally breaks.
+
+**The successor is now dead too (re-probed 2026-08-31): `drm-removal-from-kindle-ebook-purchases-old-method/` returns HTTP 404**, with and without the trailing slash, under a browser user-agent. The site root still returns 200, so this is a removed article rather than a dead domain, and the Wayback Machine holds no snapshot of it. This entry therefore has **no live basis**: the key claims recorded above are what was read on 2026-05-10 and nothing has re-derived them since. Treat them as unverified, not current. *Recheck trigger:* a replacement article for the Kindle-for-PC + KFXKeyExtractor route appearing on the site, an archived snapshot appearing, or the epubor secondary below contradicting a recorded claim. Until one of them fires, the secondary is the only walkable source and `reference/versions.md`'s pinned zip probe is the only live drift signal.
 
 ## Secondary tutorial (cross-check)
 
@@ -57,12 +59,12 @@ If Amazon revokes the URL, this skill is significantly compromised. An alternate
 | Field | Value |
 |---|---|
 | URL pattern | `https://techy-notes.com/content/files/<YYYY>/<MM>/Kindle_Key_Finder_<YYYY.MM.DD>.JH.zip` |
-| Discovered via | Pinned direct URL (the article that linked it was removed, see below) |
+| Discovered via | Pinned direct URL (article-body discovery lost to paywall, see below) |
 | Purpose | Phase orchestrator that bundles tools + Python phases |
 | Drift signal | HEAD-probe of the pinned direct zip URL (non-200 = revoked/rolled) |
 | Last-fetched URL | `https://techy-notes.com/content/files/2026/04/Kindle_Key_Finder_2026.04.28.JH.zip` (still serving byte-identical zip, SHA-verified 2026-07-19) |
 
-Date in URL rolls forward when the author publishes a new build. The tutorial article that linked the zip was removed upstream (see Primary tutorial), so the drift check HEAD-probes the pinned direct URL, and a new build's URL has to be found by hand before updating the pin.
+Date in URL rolls forward when the author publishes a new build. The tutorial article is subscriber-gated as of 2026-07 (see Primary tutorial), so its public body carries no zip link: the drift check HEAD-probes the pinned direct URL, and rolling forward to a new build requires a subscriber to read the current article and update the pin by hand.
 
 ## Calibre
 
@@ -92,7 +94,7 @@ Avoid Microsoft Store version (sandboxed, blocks file access). `Run_keyfinder.ba
 [OK]      Kindle for PC installer URL          (HEAD 200, 285 MB unchanged)
 [OK]      DeDRM_tools latest pre-release       (tag matches the pin in versions.md)
 [OK]      Kindle_Key_Finder zip URL            (HEAD 200 on the pinned direct URL)
-[STALE]   Tutorial article                     (HTTP 404; article removed upstream)
+[STALE]   Tutorial article                     (HTTP 404; article moved again)
 [OK]      Local downloads                      (SHA256 matches versions.md for files present)
 ```
 

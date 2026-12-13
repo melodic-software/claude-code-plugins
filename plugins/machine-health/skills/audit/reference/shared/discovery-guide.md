@@ -53,11 +53,11 @@ no script and no overlay entry):
 
 **Proposing removal** of a deprecated check:
 
-- After 3 consecutive crashes (read them from the last three reports; no script counts them), propose removal in `<StateBase>/TODO.md`. Human decides whether to delete script + catalog entry or keep for investigation.
+- After 3 consecutive crashes (`crash_count: 3`), propose removal in `<StateBase>/TODO.md`. Human decides whether to delete script + catalog entry or keep for investigation.
 
 **Proposing demotion** of a chronically quiet check:
 
-- After 4 consecutive identical outputs (read them from `state/history.jsonl` and the last reports; no script counts them), propose in `<StateBase>/TODO.md` that the check move to monthly cadence. Cadence changes are never applied automatically. Only the human redefines "how often."
+- After 4 consecutive identical outputs (`identical_streak: 4`), propose in `<StateBase>/TODO.md` that the check move to monthly cadence. Cadence changes are never applied automatically. Only the human redefines "how often."
 
 Never rewrite `state/history.jsonl`. If historical data was wrong, add a correction entry; don't mutate old lines.
 

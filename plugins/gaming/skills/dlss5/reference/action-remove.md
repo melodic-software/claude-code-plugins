@@ -8,7 +8,7 @@
    (`reference/reversal-matrix.md`), removes emptied mod directories, and keeps the snapshot.
 3. Read the output back to the user:
    - `kept (unknown, not ours)`: files the mod did not install. They stay; the user decides.
-   - `MODIFIED` or `REMOVED` entries, with the verify or repair line: pre-install files
+   - `MODIFIED` or `REMOVED` entries, with the Steam "Verify integrity" line: pre-install files
      differ from the snapshot and the manifest is kept. After a verify, run `remove` again. When
      the user says a game update caused it, show the drift, and on their explicit request run
      `remove -Finish`.
@@ -26,7 +26,7 @@ A launcher that updates a modded game rewrites files the snapshot recorded, so `
 appmanifest's `buildid` and `LastUpdated`; when the build id changed and no mod file changed, both
 print `game updated by Steam (build X -> Y) since the apply` with a `-ConfirmRefresh <token>`. A
 manifest from before 0.7.0, or a game from another launcher, records no build and keeps the
-verify or repair line.
+Verify integrity line.
 
 1. Show the drift lines and the build change. The refresh rewrites `OptiScaler.ini` to the stock
    ini plus the preset, so offer `capture` first when the mod is still installed (from `status`,

@@ -75,12 +75,12 @@
         "crash_count": {
           "type": "integer",
           "minimum": 0,
-          "description": "Consecutive unhandled failures. No script updates it; the removal proposal after 3 consecutive crashes reads them from recent reports."
+          "description": "Consecutive unhandled failures. 3+ triggers a removal proposal."
         },
         "identical_streak": {
           "type": "integer",
           "minimum": 0,
-          "description": "Consecutive identical outputs. No script updates it; the cadence-demotion proposal after 4 identical outputs reads them from history and recent reports."
+          "description": "Consecutive identical outputs. 4+ triggers a cadence-demotion proposal."
         },
         "cadence": {
           "type": "string",

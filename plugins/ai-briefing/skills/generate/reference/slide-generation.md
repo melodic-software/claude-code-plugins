@@ -81,9 +81,8 @@ when needed (pptxgenjs cannot inline SVG with `currentColor`) or skip the provid
 `PROVIDER_LOGOS` in `emit-slides-data.js`. Prefer the text-only fallback. If a logo is
 necessary, a maintainer must select a versioned upstream asset, verify its license and
 integrity, commit the reviewed SVG under `assets/`, and run the render validation suite.
-`provider-logos.js` never downloads a missing asset. Add a provider in `PROVIDER_LOGOS`, not in
-generated `slides-data.js`; review edits to `slides-data.js` rebuild with `node run.js --skip-emit`,
-and the next emit overwrites them.
+`provider-logos.js` never downloads a missing asset, and generated `slides-data.js` must not
+be hand-edited.
 
 ## Canonical slide order
 

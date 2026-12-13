@@ -238,8 +238,8 @@ icacls "$env:LOCALAPPDATA\Amazon\Kindle\updates" /remove:d "AzureAD\<user>"
 **Symptom:** `update` reports a non-200 on the techy-notes.com article URL.
 
 **Diagnosis:** The article moved or was removed. `reference/sources.md` records that this has
-already happened twice and that the article has since been removed, so its body is not a usable
-drift signal.
+already happened twice and that the article is subscriber-gated, so its body is not a usable drift
+signal either way.
 
 **Recovery:**
 
