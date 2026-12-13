@@ -9,6 +9,7 @@ from dataclasses import asdict, dataclass, fields
 from types import ModuleType
 from typing import Any
 
+from babysit_merge_policy_config_read import CONFIG_FIELDS, identity_keys
 from babysit_merge_policy_models import IssueStatusConfig, PipelineConfig
 
 
@@ -34,14 +35,7 @@ def _union(a: tuple[Any, ...], b: tuple[Any, ...]) -> tuple[Any, ...]:
 
 
 BASE_KEPT_FIELDS: dict[str, str] = {
-    "base_sha": "names the commit the base config was read at",
-    "agent_identity": "a mismatch raises or switches `authority` off instead",
-    "error": "a default branch head parse error raises before this merge",
-    "check_inputs": "main's additions go to `head_check_inputs` instead",
-    "risk_escalation_minutes": "timing only, so it tightens nothing",
-    "quarantine_days": "post-merge reads it per commit through `read_config_at`",
-    "confirm_wait_minutes": "read from the head's config or `read_config_at`",
-    "lane_prs": "post-merge reads it per commit through `read_config_at`",
+    row.name: row.combine for row in CONFIG_FIELDS if isinstance(row.combine, str)
 }
 
 
@@ -50,11 +44,11 @@ def stricter_config(base: PipelineConfig, main: PipelineConfig) -> PipelineConfi
     default branch head, per setting. GitHub never moves a base SHA as the
     default branch advances, so a tightening on main reaches open pull
     requests here, and a pull request still cannot drop its base's
-    declaration. Each field in `BASE_KEPT_FIELDS` keeps the base's value
-    for the reason listed there; every other field is combined here.
+    declaration. Each field combines by its `CONFIG_FIELDS` row; a field in
+    `BASE_KEPT_FIELDS` keeps the base's value for the reason listed there.
     An identity set on one side only switches the lane off, as a different
     authority does; raises `StopReadError` when both are set and differ."""
-    identities = {(c.agent_identity or "").strip().casefold() for c in (base, main)}
+    identities = identity_keys(base, main)
     if "" not in identities and len(identities) > 1:
         raise _p().StopReadError(
             _p().AUTHORITY_DIFFERS,
@@ -62,66 +56,13 @@ def stricter_config(base: PipelineConfig, main: PipelineConfig) -> PipelineConfi
             f"{base.base_sha} and {main.agent_identity!r} at the default branch "
             f"head {main.base_sha}",
         )
-
-    def loop_rank(value: str | None) -> int:
-        return _p().RUNG_RANK[_p().LOOP_MERGE_RUNG.get(value or "", "off")]
-
     return _p().replace(
         base,
-        rung=min(base.rung, main.rung, key=_p().RUNG_RANK.__getitem__),
-        authority=base.authority
-        if _p().enabled_authority(base) == _p().enabled_authority(main)
-        and len(identities) == 1
-        else _p().AUTHORITY_CONFLICT,
-        max_changed_lines=_p()._cap(base.max_changed_lines, main.max_changed_lines),
-        denied_paths=_p()._union(base.denied_paths, main.denied_paths),
-        loop_merge=min(base.loop_merge, main.loop_merge, key=loop_rank),
-        notes=base.notes + tuple(f"default branch head: {n}" for n in main.notes),
-        report_only=base.report_only or main.report_only,
-        require_verifier_verdict=base.require_verifier_verdict
-        or main.require_verifier_verdict,
-        dependabot_mode=min(
-            base.dependabot_mode, main.dependabot_mode, key=_p().DEPENDABOT_MODES.index
-        ),
-        dependabot_majors="hold"
-        if "hold" in (base.dependabot_majors, main.dependabot_majors)
-        else base.dependabot_majors,
-        high_path_floor=base.high_path_floor or main.high_path_floor,
-        floor_paths=_p()._union(base.floor_paths, main.floor_paths),
-        path_holds=base.path_holds or main.path_holds,
-        pin_hold=base.pin_hold or main.pin_hold,
-        vouch_provenance_hold=base.vouch_provenance_hold or main.vouch_provenance_hold,
-        max_changed_files=_p()._cap(base.max_changed_files, main.max_changed_files),
-        max_queue_ejections=min(base.max_queue_ejections, main.max_queue_ejections),
-        queue_ejection_infra_causes=tuple(
-            c
-            for c in base.queue_ejection_infra_causes
-            if c in main.queue_ejection_infra_causes
-        ),
-        max_verify_fails=min(base.max_verify_fails, main.max_verify_fails),
-        verify_cap_attempts=min(base.verify_cap_attempts, main.verify_cap_attempts),
-        earlier_fail_supersede=_p().SAME_CHANGE_CARRIES
-        if _p().SAME_CHANGE_CARRIES
-        in (base.earlier_fail_supersede, main.earlier_fail_supersede)
-        else _p().LATEST_PASS,
-        head_check_inputs=tuple(
-            p for p in main.check_inputs if p not in base.check_inputs
-        ),
-        max_in_flight=min(base.max_in_flight, main.max_in_flight),
-        adoption_idle_hours=main.adoption_idle_hours,
-        spec_from_body_apps=main.spec_from_body_apps,
-        self_merging_apps=main.self_merging_apps,
-        issue_holds=_p()._union(base.issue_holds, main.issue_holds),
-        issue_status=main.issue_status or base.issue_status,
-        baseline_file=base.baseline_file
-        if base.baseline_file == main.baseline_file
-        else None,
-        synced_copy_apps=tuple(
-            a for a in base.synced_copy_apps if a in main.synced_copy_apps
-        ),
-        synced_copy_branch=base.synced_copy_branch
-        if base.synced_copy_branch == main.synced_copy_branch
-        else None,
+        **{
+            row.name: row.combine(base, main)
+            for row in CONFIG_FIELDS
+            if not isinstance(row.combine, str)
+        },
     )
 
 
@@ -133,7 +74,7 @@ SHARED_HEAD_CONFIGS: dict[str, str] = {}
 
 def _cached_config(value: Any) -> PipelineConfig | None:
     """A saved config, or None (a miss, read again) for anything a config
-    read could not have produced."""
+    read could not have produced: each field's `CONFIG_FIELDS` row checks it."""
     if (
         not isinstance(value, dict)
         or "floor_paths" not in value
@@ -149,76 +90,15 @@ def _cached_config(value: Any) -> PipelineConfig | None:
             },
             issue_status=_p()._cached_issue_status(value.get("issue_status")),
         )
-        c = _p().replace(c, floor_paths=tuple(tuple(row) for row in c.floor_paths))
-
-        def texts(t: Any) -> bool:
-            return isinstance(t, tuple) and all(isinstance(x, str) for x in t)
-
-        def count(v: Any, least: int) -> bool:
-            return type(v) is int and v >= least
-
-        ok = (
-            isinstance(c.base_sha, str)
-            and _p().SHA_RE.fullmatch(c.base_sha)
-            and c.error is None
-            and c.rung in _p().RUNG_RANK
-            and all(
-                v is None or isinstance(v, str)
-                for v in (c.authority, c.agent_identity, c.loop_merge, c.baseline_file)
+        if isinstance(c.floor_paths, tuple):
+            c = _p().replace(
+                c,
+                floor_paths=tuple(
+                    tuple(row) if isinstance(row, list) else row
+                    for row in c.floor_paths
+                ),
             )
-            and all(
-                v is None or count(v, 0)
-                for v in (c.max_changed_lines, c.max_changed_files)
-            )
-            and all(
-                texts(t)
-                for t in (
-                    c.denied_paths,
-                    c.notes,
-                    c.check_inputs,
-                    c.head_check_inputs,
-                    c.issue_holds,
-                    c.queue_ejection_infra_causes,
-                )
-            )
-            and set(c.queue_ejection_infra_causes)
-            <= set(_p().QUEUE_EJECTION_INFRA_CAUSES)
-            and all(
-                len(row) == 3
-                and isinstance(row[0], str)
-                and row[1] in _p().FLOOR_ROW_CLASSES
-                and type(row[2]) is bool
-                for row in c.floor_paths
-            )
-            and all(
-                type(b) is bool
-                for b in (
-                    c.report_only,
-                    c.require_verifier_verdict,
-                    c.high_path_floor,
-                    c.path_holds,
-                    c.pin_hold,
-                    c.vouch_provenance_hold,
-                )
-            )
-            and c.dependabot_mode in _p().DEPENDABOT_MODES
-            and c.dependabot_majors in _p().DEPENDABOT_MAJORS
-            and count(c.max_in_flight, 1)
-            and count(c.max_queue_ejections, 1)
-            and count(c.risk_escalation_minutes, 0)
-            and count(c.max_verify_fails, 1)
-            and count(c.verify_cap_attempts, 0)
-            and c.earlier_fail_supersede in _p().EARLIER_FAIL_SUPERSEDE_MODES
-            and (
-                c.adoption_idle_hours is None
-                or count(c.adoption_idle_hours, 1)
-                and c.adoption_idle_hours <= _p().MAX_ADOPTION_IDLE_HOURS
-            )
-            and isinstance(c.spec_from_body_apps, tuple)
-            and all(count(i, 1) for i in c.spec_from_body_apps)
-            and isinstance(c.self_merging_apps, tuple)
-            and all(count(i, 1) for i in c.self_merging_apps)
-        )
+        ok = all(row.valid(getattr(c, row.name)) for row in CONFIG_FIELDS)
     except (TypeError, ValueError):
         return None
     return c if ok else None
@@ -377,7 +257,7 @@ def lane_identity(repo: str, base_sha: str) -> tuple[str | None, str]:
         main = _p()._default_branch_config(repo)
     except _p().PolicyReadError as exc:
         return None, str(exc)
-    keys = {(c.agent_identity or "").strip().casefold() for c in (base, main)}
+    keys = identity_keys(base, main)
     if "" in keys or len(keys) != 1:
         return None, (
             f"merge.agent-identity is {base.agent_identity!r} at the base {base_sha} "
