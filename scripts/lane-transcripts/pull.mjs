@@ -138,7 +138,8 @@ const MIN_WINDOW = 1000;
  * The top-level step names that run report-lane-outcome, the only writer of
  * lane-outcome annotations: in this repository's workflows (pull-outcomes.test.mjs
  * fails when they differ) and in ci-workflows' _agent-leg.yml. A job that ran
- * none of them holds no record, so its annotations are not read.
+ * none of them, nor a RETIRED_LANE_STEPS name, holds no record, so its
+ * annotations are not read.
  */
 export const LANE_STEPS = new Set([
   "Record the key leg",
@@ -149,6 +150,52 @@ export const LANE_STEPS = new Set([
   "Report the skipped key leg",
   "Report the skipped triage key leg",
 ]);
+/**
+ * The names those steps had on either repository's default branch before a
+ * rename, so a backlog run from before the rename is still read. A renamed
+ * step's old name moves here and stays.
+ */
+export const RETIRED_LANE_STEPS = new Set([
+  "Record disputed thread 0's leg",
+  "Record disputed thread 0's leg on the fallback token",
+  "Record disputed thread 0's leg on the subscription",
+  "Record disputed thread 1's leg",
+  "Record disputed thread 1's leg on the fallback token",
+  "Record disputed thread 1's leg on the subscription",
+  "Record disputed thread 2's leg",
+  "Record disputed thread 2's leg on the fallback token",
+  "Record disputed thread 2's leg on the subscription",
+  "Record the capture leg",
+  "Record the fallback leg",
+  "Record the lane outcome",
+  "Record the launcher's lane outcome",
+  "Record the map leg",
+  "Record the subscription leg",
+  "Record the summary leg",
+  "Report chunk 1's outcome",
+  "Report chunk 10's outcome",
+  "Report chunk 11's outcome",
+  "Report chunk 12's outcome",
+  "Report chunk 2's outcome",
+  "Report chunk 3's outcome",
+  "Report chunk 4's outcome",
+  "Report chunk 5's outcome",
+  "Report chunk 6's outcome",
+  "Report chunk 7's outcome",
+  "Report chunk 8's outcome",
+  "Report chunk 9's outcome",
+  "Report review outcome",
+  "Report the first attempt's usage limit",
+  "Report the judgment's outcome",
+  "Report the later chunks' outcome",
+  "Report the rating's outcome",
+  "Report the review's outcome",
+  "Report the skipped claude-review key leg",
+  "Report the skipped claude-security-review key leg",
+  "Report the spec judgment's outcome",
+  "Report triage outcome",
+]);
+const ranLaneStep = (step) => (LANE_STEPS.has(step?.name) || RETIRED_LANE_STEPS.has(step?.name)) && step.conclusion !== "skipped";
 
 const COMMANDS = ["pull", "pull-outcomes", "backfill", "status", "query", "prune"];
 const USAGE = `usage: pull.mjs <${COMMANDS.join("|")}> [--sink DIR] [--repo OWNER/REPO]
@@ -528,7 +575,7 @@ function allPages(deps, kind, url, key) {
 /**
  * One run's lane-outcome records, read from each job's check-run annotations
  * (report-lane-outcome writes one per credential attempt), one job at a time,
- * reading only a job that ran a LANE_STEPS step. Each row names how many records its job holds, so heldOutcomes can drop a job
+ * reading only a job that ran a LANE_STEPS or RETIRED_LANE_STEPS step. Each row names how many records its job holds, so heldOutcomes can drop a job
  * an interrupted pull left half written. A record whose own run id, attempt or
  * trace id names another run attempt is dropped. The record reader loads here, not at the top of
  * this file, so `pull` still runs from an export that holds only the files it needs.
@@ -542,7 +589,7 @@ function copyRunOutcomes({ sink, repo, deps, run, known, tally }) {
       continue;
     }
     if (job.conclusion === "skipped" || !job.completed_at || !Number.isSafeInteger(job.run_attempt)) continue;
-    if (Array.isArray(job.steps) && !job.steps.some((step) => LANE_STEPS.has(step?.name) && step.conclusion !== "skipped")) {
+    if (Array.isArray(job.steps) && !job.steps.some(ranLaneStep)) {
       tally.laneless_jobs++;
       continue;
     }

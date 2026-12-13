@@ -163,9 +163,10 @@ run listing filtered by creation time returns at most 1,000 runs, so a span hold
 narrowed until it fits, down to one second, which GitHub's limit of 500 queued runs per 10 seconds
 keeps under 1,000. `pull-outcomes-listing.fixture.json` holds captured listings the test fake is
 checked against. For each run it reads the jobs of every attempt and the check-run annotations of
-each job that ran a step in `LANE_STEPS` (`pull.mjs`), the steps that run `report-lane-outcome`
-(`pull-outcomes.test.mjs` fails when that list and the workflows differ; a job whose steps are not listed is
-read too), and keeps every lane-outcome record that
+each job that ran a step in `LANE_STEPS` or `RETIRED_LANE_STEPS` (`pull.mjs`), the steps that run
+`report-lane-outcome` now and the names they had before a rename
+(`pull-outcomes.test.mjs` fails when `LANE_STEPS` and the workflows differ; a job whose steps are
+not listed is read too), and keeps every lane-outcome record that
 `.github/scripts/lib/lane-outcome.mjs` validates, with only its known fields. It skips a fork's
 run, a first-attempt run whose conclusion is `skipped` (no job ran, so it costs no call), a skipped
 job, a job it already holds a record from, and a record whose own run id, attempt

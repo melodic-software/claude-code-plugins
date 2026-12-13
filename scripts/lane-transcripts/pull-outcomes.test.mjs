@@ -5,7 +5,7 @@ import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 
-import { LANE_STEPS, LANE_WORKFLOWS } from "./pull.mjs";
+import { LANE_STEPS, LANE_WORKFLOWS, RETIRED_LANE_STEPS } from "./pull.mjs";
 import { fakeDeps, iso, MARKER, NOW, REPO_ID, run, seedState, sinkDir, stateOf, workflowLines } from "./pull-fixtures.mjs";
 import { paths, query, readOutcomes, readRows, traceIdOf, writeRows } from "./store.mjs";
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
@@ -344,18 +344,19 @@ test("a failed run read followed by more than 1,000 runs holds the cursor while 
 
 const annotationReads = (deps) => deps.calls.map((c) => /check-runs\/(\d+)\/annotations/.exec(c)?.[1]).filter(Boolean).map(Number);
 
-test("pull-outcomes reads the annotations of a job that ran a lane step, or whose steps are not listed, and of no other job", () => {
+test("pull-outcomes reads the annotations of a job that ran a lane step under its current or a retired name, or whose steps are not listed, and of no other job", () => {
   const sink = sinkDir();
   const ran = [{ name: "Checkout", conclusion: "success" }, { name: "Report lane outcome", conclusion: "failure" }];
   const gate = [{ name: "Checkout", conclusion: "success" }, { name: "Report the skipped key leg", conclusion: "skipped" }];
+  const renamed = [{ name: "Checkout", conclusion: "success" }, { name: "Record the subscription leg", conclusion: "success" }];
   const deps = outcomeDeps({
     runs: { [LANE_WORKFLOWS[0]]: [laneRun(1101)] },
-    jobs: { 1101: [laneJob(11, { steps: ran }), laneJob(12, { steps: gate, conclusion: "success" }), laneJob(13, { steps: [] }), laneJob(14, { steps: undefined })] },
+    jobs: { 1101: [laneJob(11, { steps: ran }), laneJob(12, { steps: gate, conclusion: "success" }), laneJob(13, { steps: [] }), laneJob(14, { steps: undefined }), laneJob(15, { steps: renamed })] },
     annotations: { 11: [annotation(laneRecord({}))] },
   });
   const result = run(["pull-outcomes", "--sink", sink], { deps });
   assert.equal(result.code, 0, result.err);
-  assert.deepEqual(annotationReads(deps), [11, 14]);
+  assert.deepEqual(annotationReads(deps), [11, 14, 15]);
   assert.match(result.out, /"laneless_jobs":2/);
   assert.deepEqual(readOutcomes(sink).map((o) => o.check_run_id), [11]);
 });
@@ -364,7 +365,7 @@ test("pull-outcomes reads the annotations of a job that ran a lane step, or whos
  * The named steps whose `uses:` line runs report-lane-outcome or the local
  * report-lane-otel wrapper; ci-workflows' _agent-leg.yml adds its own.
  */
-test("every workflow step that writes lane-outcome records is named in LANE_STEPS, and nothing else", () => {
+test("every workflow step that writes lane-outcome records is named in LANE_STEPS, and nothing else, and no retired name is in use", () => {
   const names = new Set(["Report lane outcome"]);
   for (const [file, lines] of workflowLines()) {
     lines.forEach((line, i) => {
@@ -377,6 +378,7 @@ test("every workflow step that writes lane-outcome records is named in LANE_STEP
   }
   assert.ok(names.has("Record the leg") && names.size > 2, "the local steps are found");
   assert.deepEqual([...LANE_STEPS].sort((a, b) => a.localeCompare(b)), [...names].sort((a, b) => a.localeCompare(b)));
+  assert.deepEqual([...RETIRED_LANE_STEPS].filter((name) => names.has(name)), []);
 });
 
 test("pull-outcomes reads the runs since its last pass before the backlog, and drains the backlog with what is left of its budget", () => {
