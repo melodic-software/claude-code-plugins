@@ -139,8 +139,18 @@ def display_text(value: str) -> str:
     )
 
 
+_DISPLAY_UNSAFE = re.compile(
+    "[\x00-\x08\x0a-\x1f\x7f-\x9f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]"
+)
+
+
 def owner_run_tail(command: str, tool_name: str) -> str:
     """The closing lines of a denial: hand the exact command to the owner."""
+    if _DISPLAY_UNSAFE.search(command):
+        return (
+            "Do not retry it another way. The command holds characters that cannot "
+            "be shown safely, so it is not repeated for the owner to run."
+        )
     if tool_name == "PowerShell":
         return (
             "Do not retry it another way. If it is still needed, ask the owner to "

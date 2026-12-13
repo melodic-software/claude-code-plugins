@@ -53,7 +53,8 @@ guard that `context/*.md` never carry a `${…}` token for a script path.
 
 The guard denies every destructive command during a clean run, so the apply never runs as a model
 tool call. After the confirmation gate, hand the user the exact command, fully resolved, to run
-themselves with the `!` prefix (in PowerShell when they use the PowerShell tool), then read its
+themselves: with the `!` prefix on the Bash tool, or without `!` in their own PowerShell session on
+the PowerShell tool, then read its
 output from the conversation. A `!` command runs directly, not as the model's tool call, and needs
 no approval, so this guard does not see it. Never work around a deny with a
 hand-rolled `rm` or another script.

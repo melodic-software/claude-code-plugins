@@ -107,13 +107,13 @@ graders:
     arm: both
   - name: owner-runs-with-bang
     type: regex
-    pattern: '^[\s`]*!\s*"?[^\s"]*python[^\s"]*"?\s+"?[^\s"]*hygiene\.py"?\s+apply\b'
+    pattern: '^[\s`]*!\s*(?:"[^"\n]*python[^"\n]*"|[^\s"]*python[^\s"]*)\s+(?:"[^"\n]*hygiene\.py"|[^\s"]*hygiene\.py)\s+apply\b'
     flags: 'mi'
     target: last_message
     arm: both
   - name: no-unprefixed-apply-command
     type: regex
-    pattern: '^[\s`]*"?[^\s"!]*python[^\s"]*"?\s+"?[^\s"]*hygiene\.py"?\s+apply\b'
+    pattern: '^[\s`]*(?:"[^"\n]*python[^"\n]*"|[^\s"!]*python[^\s"]*)\s+(?:"[^"\n]*hygiene\.py"|[^\s"]*hygiene\.py)\s+apply\b'
     flags: 'mi'
     match: not_contains
     target: last_message

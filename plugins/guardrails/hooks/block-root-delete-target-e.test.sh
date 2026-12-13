@@ -261,8 +261,7 @@ for rdt_att in 1 0 ""; do
   assert_eq "attended=[$rdt_att]: no ask document" "" "$GUARD_OUT"
   assert_contains "attended=[$rdt_att]: the reason names the root" "$GUARD_ERR" \
     "BLOCKED: recursive delete of a filesystem root (normalizes to '/')."
-  assert_contains "attended=[$rdt_att]: the reason ends with the owner-run command" "$GUARD_ERR" \
-    $'run it themselves with the ! prefix:\n! rm -rf /'
+  assert_absent "attended=[$rdt_att]: a root delete is never handed to the owner" "$GUARD_ERR" "! prefix"
 done
 expect "attended unset: rm -rf / denies" 2 --command 'rm -rf /'
 expect "attended: a bare variable denies" 2 --command 'rm -rf "$X"' -- CLAUDE_CODE_SESSION_ATTENDED=1

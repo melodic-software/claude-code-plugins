@@ -21,6 +21,15 @@ const HARD_STRUCTURAL_RULES = new Set([
 ]);
 const isHardStructuralRule = (ruleId) =>
   HARD_STRUCTURAL_RULES.has(ruleId) || String(ruleId ?? "").startsWith("powershell-unparsable-");
+const DISPLAY_UNSAFE_RE = /[\u0000-\u0008\u000A-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/u;
+function ownerRunTail(command, toolName) {
+  if (DISPLAY_UNSAFE_RE.test(command)) {
+    return "Do not retry it another way. The command holds characters that cannot be shown safely, so it is not repeated for the owner to run.\n";
+  }
+  return toolName === "PowerShell"
+    ? `Do not retry it another way. If it is still needed, ask the owner to run it themselves in PowerShell:\n${command}\n`
+    : `Do not retry it another way. If it is still needed, ask the owner to run it themselves with the ! prefix:\n! ${command}\n`;
+}
 const CORRELATION_KEYS = ["session_id", "prompt_id", "tool_use_id", "agent_id"];
 const CORR_VAL_RE = /^[A-Za-z0-9._-]+$/;
 
@@ -197,11 +206,7 @@ function respondWithVerdict(verdict, ctx) {
   }
   process.stderr.write(`${verdict.reason}\n`);
   if (!isHardStructuralRule(verdict.ruleId)) {
-    process.stderr.write(
-      ctx.toolName === "PowerShell"
-        ? `Do not retry it another way. If it is still needed, ask the owner to run it themselves in PowerShell:\n${ctx.command}\n`
-        : `Do not retry it another way. If it is still needed, ask the owner to run it themselves with the ! prefix:\n! ${ctx.command}\n`,
-    );
+    process.stderr.write(ownerRunTail(ctx.command, ctx.toolName));
   }
   process.exit(2);
 }

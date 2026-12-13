@@ -284,6 +284,22 @@ class CoreEvaluatorTests(unittest.TestCase):
         )
 
 
+class OwnerRunTailTests(unittest.TestCase):
+    UNSAFE_NOTE = "holds characters that cannot be shown safely"
+
+    def test_a_plain_command_is_handed_to_the_owner(self) -> None:
+        tail = core.owner_run_tail("git clean -fdx\tx", "Bash")
+        self.assertTrue(tail.endswith("with the ! prefix:\n! git clean -fdx\tx"))
+
+    def test_a_command_that_can_display_differently_is_not_repeated(self) -> None:
+        for command in ("Remove-Item a\u202eb", "Remove-Item a\x1b[2Kb"):
+            for tool in ("Bash", "PowerShell"):
+                with self.subTest(command=command, tool=tool):
+                    tail = core.owner_run_tail(command, tool)
+                    self.assertIn(self.UNSAFE_NOTE, tail)
+                    self.assertNotIn("Remove-Item", tail)
+
+
 class PortableCliAndParityTests(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()

@@ -59,4 +59,4 @@ Skill data (`.claude/skills/*/data/`) is preserved unconditionally. No flag remo
 
 ## Hook interaction
 
-The session-scoped destructive guard (`scripts/destructive-guard.sh`) blocks bare `git clean -f` / `git reset --hard` while a clean run is open (the run marker), and denies `git-tree-reset.sh --apply`; after the confirmation gate, the user runs `! bash git-tree-reset.sh … --apply` themselves (in PowerShell when they use the PowerShell tool). A dry-run is not blocked. Run the reset through the wrapper, not inline git commands: it runs those as subprocesses.
+The session-scoped destructive guard (`scripts/destructive-guard.sh`) blocks bare `git clean -f` / `git reset --hard` while a clean run is open (the run marker), and denies `git-tree-reset.sh --apply`; after the confirmation gate, the user runs it themselves. On the Bash tool, hand them `! bash <absolute script path> … --apply`; on the PowerShell tool, hand them the resolved command with no `!` to run in their own PowerShell session, as the guard's block reason does. A dry-run is not blocked. Run the reset through the wrapper, not inline git commands: it runs those as subprocesses.

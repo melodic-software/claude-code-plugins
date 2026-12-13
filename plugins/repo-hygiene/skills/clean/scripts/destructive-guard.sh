@@ -28,7 +28,7 @@ if [[ "${CLAUDE_PLUGIN_OPTION_CLEAN_DESTRUCTIVE_GUARD_ENABLED:-true}" == "false"
   exit 0
 fi
 
-CLEAN_SCRIPT_NAMES='clean-caches|clean-build|git-prune|git-tree-reset-batch|git-tree-reset|remove-path|clean-batch'
+CLEAN_SCRIPT_NAMES='clean-caches|clean-build|git-prune|git-tree-reset-batch|git-tree-reset|git-branch-delete|remove-path|clean-batch'
 CLEAN_SCRIPT_RE="(^|[[:space:][:punct:]])(${CLEAN_SCRIPT_NAMES})\\.sh([^[:alnum:]_.-]|$)"
 
 is_destructive() {
@@ -557,6 +557,16 @@ if [[ -n "$MARKER_STATE" ]]; then
   fi
 fi
 
+display_unsafe() {
+  local LC_ALL=C s="$1"
+  [[ "$s" == *[$'\x01'-$'\x08'$'\x0a'-$'\x1f'$'\x7f']* ]] && return 0
+  [[ "$s" == *$'\xc2'[$'\x80'-$'\x9f']* ]] && return 0
+  [[ "$s" == *$'\xe2\x80'[$'\x8b'-$'\x8f'$'\xaa'-$'\xae']* ]] && return 0
+  [[ "$s" == *$'\xe2\x81'[$'\xa6'-$'\xa9']* ]] && return 0
+  [[ "$s" == *$'\xef\xbb\xbf'* ]] && return 0
+  return 1
+}
+
 command_is_destructive() {
   if [[ "$TOOL" == Bash ]]; then is_destructive_bash "$CMD"; else is_destructive "$CMD"; fi
 }
@@ -565,19 +575,23 @@ if command_is_destructive; then
   {
     echo "BLOCKED by the clean skill's destructive guard (session-scoped skill hook)."
     echo "Destructive commands during a clean run go only through the skill's dry-run -> user-confirmation gate."
-    case "$TOOL" in
-      Bash)
-        echo "Do not retry it another way. Once the user has confirmed the dry-run, ask them to run it themselves with the ! prefix:"
-        printf '! %s\n' "$CMD"
-        ;;
-      PowerShell)
-        echo "Do not retry it another way. Once the user has confirmed the dry-run, ask them to run it themselves in PowerShell:"
-        printf '%s\n' "$CMD"
-        ;;
-      *)
-        echo "Do not retry it another way. Once the user has confirmed the dry-run, give them the command to run themselves with the ! prefix."
-        ;;
-    esac
+    if display_unsafe "$CMD"; then
+      echo "Do not retry it another way. The command holds characters that cannot be shown safely, so it is not repeated for the user to run."
+    else
+      case "$TOOL" in
+        Bash)
+          echo "Do not retry it another way. Once the user has confirmed the dry-run, ask them to run it themselves with the ! prefix:"
+          printf '! %s\n' "$CMD"
+          ;;
+        PowerShell)
+          echo "Do not retry it another way. Once the user has confirmed the dry-run, ask them to run it themselves in PowerShell:"
+          printf '%s\n' "$CMD"
+          ;;
+        *)
+          echo "Do not retry it another way. Once the user has confirmed the dry-run, give them the command to run themselves with the ! prefix."
+          ;;
+      esac
+    fi
   } >&2
   exit 2
 fi

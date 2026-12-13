@@ -488,6 +488,7 @@ for cmd in \
   "git worktree remove --force;true" \
   "bash scripts/git-tree-reset.sh --apply" \
   "bash scripts/git-tree-reset-batch.sh --apply" \
+  "bash scripts/git-branch-delete.sh --capture /tmp/c.tsv --apply feature/x" \
   "bash scripts/clean-caches.sh --apply --manifest /tmp/m" \
   "bash scripts/clean-build.sh --apply --include-caches --manifest /tmp/m" \
   "bash scripts/git-prune.sh --apply" \
@@ -535,6 +536,7 @@ for cmd in \
   "bash scripts/clean-batch.sh --tier caches --dry-run --repo /d/repos/foo" \
   "bash scripts/remove-path.sh --dry-run /d/repos/foo" \
   "bash scripts/git-tree-reset.sh --dry-run" \
+  "bash scripts/git-branch-delete.sh --capture /tmp/c.tsv --dry-run feature/x" \
   "git worktree remove /d/worktrees/x" \
   "git branch" \
   "git branch -a" \
@@ -581,6 +583,13 @@ assert_contains "block reason names the guard" "$reason" "destructive guard"
 assert_contains "block reason ends with the command to run with the ! prefix" "$reason" \
   $'run it themselves with the ! prefix:\n! git clean -fdx'
 assert_not_contains "block reason offers no ack spelling" "$reason" "CLEAN_GUARD_ACK"
+for unsafe in $'git clean -fdx main\u202e' $'git clean -fdx\e[2K'; do
+  label=$(printf '%q' "$unsafe")
+  reason=$(jq -n --arg c "$unsafe" '{tool_name:"Bash",tool_input:{command:$c}}' | bash "$SCRIPT" 2>&1 >/dev/null)
+  assert_exit "$label is denied" 2 "$(guard_exit "$unsafe")"
+  assert_contains "$label drops the owner tail" "$reason" "holds characters that cannot be shown safely"
+  assert_not_contains "$label is not repeated" "$reason" "! prefix"
+done
 
 assert_exit "a former ack prefix still denies git clean" deny "$(guard_decision "CLEAN_GUARD_ACK=1 git clean -fdx -e node_modules/")"
 assert_exit "a former ack prefix still denies reset --hard" deny "$(guard_decision "CLEAN_GUARD_ACK=1 git reset --hard origin/main")"

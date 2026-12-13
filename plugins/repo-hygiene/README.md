@@ -89,9 +89,9 @@ ghq list -p | bash ${CLAUDE_PLUGIN_ROOT}/skills/clean/scripts/git-branch-audit.s
   ends with the command for the user to run themselves with the `!` prefix once
   they have confirmed the dry-run, attended or not. The guard
   is a best-effort net over command words, not a security boundary; on the Bash tool destructive
-  text inside one quoted argument does not match. The skill deletes local
-  branches with `git-branch-delete.sh` after the confirmation gate, which uses
-  `git update-ref -d` and so does not go through the branch patterns. Kill switch: the `clean_destructive_guard_enabled`
+  text inside one quoted argument does not match. Local branches are deleted
+  with `git-branch-delete.sh`, which uses `git update-ref -d`; the guard denies
+  its `--apply` form, so after the confirmation gate the user runs it with `!`. Kill switch: the `clean_destructive_guard_enabled`
   userConfig option set to `false` (`/plugin configure repo-hygiene@<marketplace>`, or
   `claude plugin install repo-hygiene@<marketplace> --config clean_destructive_guard_enabled=false`),
   both user-scoped. To disable per repository, disable the plugin in that project's

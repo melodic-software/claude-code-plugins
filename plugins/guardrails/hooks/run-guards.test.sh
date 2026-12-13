@@ -171,6 +171,8 @@ for rg_att in 1 0; do
 done
 att_run 1 'git reset --hard && rm -rf /'
 assert_exit "attended: two refusing guards deny" 2 "$RC"
+assert_contains "attended: the reason names the git refusal" "$ERR" "git reset --hard discards uncommitted work"
+assert_contains "attended: the reason names the delete too" "$ERR" "filesystem root"
 att_run 1 'git reset --hard; git commit --no-verify -m x'
 assert_exit "attended: a guard that denies outright still denies" 2 "$RC"
 rg_many=""
@@ -215,6 +217,7 @@ done
 att_run 1 'rm -rf "$X"; rm -rf /etc/foo'
 assert_exit "attended row: two refused segments deny" 2 "$RC"
 assert_contains "attended row: the reason names the bare variable" "$ERR" "bare variable"
+assert_contains "attended row: the reason names the outside-tree delete" "$ERR" "/etc/foo"
 att_run 1 'git status'
 assert_exit "attended: an unrelated command passes" 0 "$RC"
 assert_silent "attended: an unrelated command prints nothing" "$OUT$ERR"

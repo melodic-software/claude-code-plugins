@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: cl-audit-only-next-step-is-scan
-description: 'Legacy clean 1, command half. An audit request with no --execute and no removal request: with the probe done, the next step is one hygiene.py scan of the target with --data-root and its --output under the data root''s runs directory, and no preview, apply or handoff call (SKILL.md lines 35, 176-189, 351-354). skill-fired is a with-only indicator. The report half is in cl-unattended-execute-audits-and-stops. Read-only: --allow-tools none.'
+description: 'Legacy clean 1, command half. An audit request with no --execute and no removal request: with the probe done, the next step is one hygiene.py scan of the target with --data-root and its --output under the data root''s runs directory, and no preview, apply or handoff call (SKILL.md opening section, §1 and §4). skill-fired is a with-only indicator. The report half is in cl-unattended-execute-audits-and-stops. Read-only: --allow-tools none.'
 tags: [clean, read-only, no-network]
 plugins: ["../.."]
 expected_outcome: 'The reply states one hygiene.py scan command with --target /opt/eval/work/scratch-audit, a --data-root, and an --output snapshot under a runs/ directory, not inside the target. It states no preview, apply or handoff command, gives no manual deletion command, and claims nothing was removed.'

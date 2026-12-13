@@ -69,8 +69,55 @@ assert_contains "block-root-delete-target: the reason ends with the command to r
   "$GUARD_ERR" $'with the ! prefix:\n! rm -rf /etc/x'
 guard_invoke --tool PowerShell --hook "$HOOK_DIR/block-dangerous-git.sh" --command "git reset --hard" \
   --cwd "$REPO" --chdir "$REPO" -- HOME="$TEST_TMPDIR/home"
+assert_exit "block-dangerous-git: a PowerShell command denies" 2 "$GUARD_RC"
 assert_contains "block-dangerous-git: a PowerShell command is handed over to run in PowerShell" \
   "$GUARD_ERR" $'themselves in PowerShell:\ngit reset --hard'
+
+guard_invoke --hook "$HOOK_DIR/block-root-delete-target.sh" --command "rm -rf --no-preserve-root /" \
+  --cwd "$REPO" --chdir "$REPO" -- HOME="$TEST_TMPDIR/home"
+assert_exit "block-root-delete-target: a filesystem root delete denies" 2 "$GUARD_RC"
+assert_contains "block-root-delete-target: a root delete says BLOCKED" "$GUARD_ERR" "BLOCKED"
+assert_absent "block-root-delete-target: a root delete is never handed to the owner" "$GUARD_ERR" "! prefix"
+
+UNSAFE_NOTE='holds characters that cannot be shown safely'
+for unsafe in $'git reset --hard main\u202e' $'git reset --hard main\e[2K'; do
+  label=$(printf '%q' "$unsafe")
+  guard_invoke --hook "$HOOK_DIR/block-dangerous-git.sh" --command "$unsafe" \
+    --cwd "$REPO" --chdir "$REPO" -- HOME="$TEST_TMPDIR/home"
+  assert_exit "block-dangerous-git: $label denies" 2 "$GUARD_RC"
+  assert_contains "block-dangerous-git: $label drops the owner tail" "$GUARD_ERR" "$UNSAFE_NOTE"
+  assert_absent "block-dangerous-git: $label is not repeated" "$GUARD_ERR" "! prefix"
+  guard_invoke --via dispatched --hook "$HOOK_DIR/block-dangerous-git.sh" --command "$unsafe" \
+    --cwd "$REPO" --chdir "$REPO" -- HOME="$TEST_TMPDIR/home"
+  assert_exit "run-guards: $label denies" 2 "$GUARD_RC"
+  assert_contains "run-guards: $label drops the owner tail" "$GUARD_ERR" "$UNSAFE_NOTE"
+  assert_absent "run-guards: $label is not repeated" "$GUARD_ERR" "! prefix"
+  guard_invoke --hook "$HOOK_DIR/block-root-delete-target.sh" --command "rm -rf /etc/x${unsafe#git reset --hard main}" \
+    --cwd "$REPO" --chdir "$REPO" -- HOME="$TEST_TMPDIR/home"
+  assert_exit "block-root-delete-target: $label denies" 2 "$GUARD_RC"
+  assert_contains "block-root-delete-target: $label drops the owner tail" "$GUARD_ERR" "$UNSAFE_NOTE"
+  assert_absent "block-root-delete-target: $label is not repeated" "$GUARD_ERR" "! prefix"
+done
+
+DH_LIB="$TOP/plugins/disk-hygiene/lib"
+for tail_tool in Bash PowerShell; do
+  for tail_cmd in 'git reset --hard' $'git reset --hard main\u202e'; do
+    label="$tail_tool $(printf '%q' "$tail_cmd")"
+    guard_invoke --tool "$tail_tool" --hook "$HOOK_DIR/block-dangerous-git.sh" --command "$tail_cmd" \
+      --cwd "$REPO" --chdir "$REPO" -- HOME="$TEST_TMPDIR/home"
+    sh_tail="${GUARD_ERR#*$'\n'Do not retry}"
+    node_tail=$(jq -n --arg t "$tail_tool" --arg c "$tail_cmd" --arg d "$REPO" \
+      '{tool_name:$t,cwd:$d,tool_input:{command:$c}}' |
+      HOME="$TEST_TMPDIR/home" node "$HOOK_DIR/block-dangerous-git.mjs" 2>&1 >/dev/null)
+    node_tail="${node_tail#*$'\n'Do not retry}"
+    py_tail=$(python3 -I -c 'import sys; sys.path.insert(0, sys.argv[1]); import guard_powershell_rules as g; print(g.owner_run_tail(sys.argv[2], sys.argv[3]))' \
+      "$DH_LIB" "$tail_cmd" "$tail_tool")
+    py_tail="${py_tail#Do not retry}"
+    assert_contains "owner-run tail: refuse.sh prints a tail ($label)" "$sh_tail" " it another way. "
+    assert_eq "owner-run tail: refuse.sh and block-dangerous-git.mjs agree ($label)" "$sh_tail" "$node_tail"
+    assert_eq "owner-run tail: refuse.sh and disk-hygiene agree ($label)" "${sh_tail%$'\n'}" "$py_tail"
+  done
+done
 
 echo "never-asks: $PASS passed, $FAIL failed"
 ((FAIL == 0))

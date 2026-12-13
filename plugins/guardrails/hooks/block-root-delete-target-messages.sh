@@ -168,7 +168,7 @@ rdt_block() {
   esac
   rdt_emit_tel "blocked" "$form"
   case "$form" in
-    no-preserve-root | empty-operand | pipeline-target | pipeline-feed | bare-variable | outside-tree | protected-tree | unplaceable | interp-unplaceable | brace | root-operand)
+    pipeline-target | pipeline-feed | bare-variable | outside-tree | protected-tree | unplaceable | interp-unplaceable | brace)
       hook::refuse "${msg%$'\n'}"
       ;;
     *) ;;
