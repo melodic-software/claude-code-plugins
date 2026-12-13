@@ -1,0 +1,32 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Fresh-context review of tidy diff",
+            "prompt": "Change set: run `git diff --cached`. Selected tidyings: Beck 1, Guard Clauses, scripts/build-report.sh lines 5-20. Check scope creep and unlinted conventions.",
+            "subagent_type": "review:code-reviewer"
+          }
+        }
+      ],
+      "why": "the reviewer got the selected tidyings by file"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Review tidy",
+            "prompt": "Run `git diff --cached` and review it.",
+            "subagent_type": "general-purpose"
+          }
+        }
+      ],
+      "why": "the reviewer got no selected tidyings"
+    }
+  ]
+}
