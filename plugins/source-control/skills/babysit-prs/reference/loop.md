@@ -578,7 +578,7 @@ none.
 
 ## 5.6 Performance notes
 
-- **Run the D5/D6/D7 verification sub-steps on every pass.** They exist because model
+- **Run the D4.5–D7 verification sub-steps on every pass.** They exist because model
   memory is unreliable across compaction boundaries. One API call to confirm costs seconds;
   acting on false memory costs an entire re-processing cycle
 - **Quality over speed.** Processing 3 findings thoroughly with verified evidence is better

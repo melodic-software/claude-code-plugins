@@ -312,8 +312,10 @@ flow the PR's base repository takes `<owner>/<repo>`'s place, named explicitly.
   the reviewer tracks: a routing error, not a style choice
   - [ ] **verify reply exists, on the surface it was posted to:** inline threaded replies →
     `gh api --paginate "repos/<owner>/<repo>/pulls/<pr>/comments?per_page=100" --jq '.[] |
-    select(.in_reply_to_id == <original-id>)'`; issue-level → `gh api --paginate
-    "repos/<owner>/<repo>/issues/<pr>/comments?per_page=100" --jq '.[].body'`. Querying only
+    select(.in_reply_to_id == <original-id> and .user.login == "<posting-identity>")'`;
+    issue-level → `gh api --paginate "repos/<owner>/<repo>/issues/<pr>/comments?per_page=100"
+    --jq '.[] | select(.user.login == "<posting-identity>" and (.body | contains("<!-- d5 finding=")))
+    | .body'`. Without the identity filter any existing comment passes a failed write. Querying only
     issues/comments false-fails a correctly posted inline reply; so does dropping `--paginate`,
     since one page can miss your reply, the newest item (page size and order: [GitHub, About
     pagination](https://docs.github.com/en/rest/using-the-rest-api/using-pagination-in-the-rest-api#about-pagination))
@@ -338,7 +340,8 @@ flow the PR's base repository takes `<owner>/<repo>`'s place, named explicitly.
     force-pushed off the PR branch
 - [ ] D7. Post a follow-up reply citing the fix commit SHA
   - [ ] **verify follow-up reply posted, same surface routing as D5:** inline thread →
-    `pulls/<pr>/comments` filtered by `in_reply_to_id`; issue-level → `gh api --paginate
+    `pulls/<pr>/comments` filtered by `in_reply_to_id`, the fix SHA and the posting identity (the
+    D5 reply already matches `in_reply_to_id` alone); issue-level → `gh api --paginate
     "repos/<owner>/<repo>/issues/<pr>/comments?per_page=100" --jq '.[] |
     select((.body | contains("<sha>")) and .user.login == "<posting-identity>") | .body'`.
     Constrain on both the SHA and the posting identity, and never on `.[-1]`. `.[-1]` is wrong
