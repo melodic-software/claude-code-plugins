@@ -3,6 +3,12 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.8.3] - 2026-12-13
+
+### Fixed
+
+- **README: `setup` is described by what it settles.** It settles the standards index and `docs/conventions/planning.yaml`, not where artifacts land, which needs no configuration.
+
 ## [8.8.2] - 2026-12-13
 
 ### Fixed

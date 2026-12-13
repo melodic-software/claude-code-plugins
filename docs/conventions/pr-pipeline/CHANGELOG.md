@@ -1,5 +1,12 @@
 # Changelog for the PR pipeline convention
 
+## [17.0.6] - 2026-12-13
+
+### Fixed
+
+- The lanes table lists `maintenance-tidy-code-upkeep` and `post-merge-test-mutation` as daily, matching their schedules.
+- The Models pointer names `.github/lane-config.json` (`modelRoutes`) for the config-backed lanes that read it, and the Trust-root paths pointer names `merge.diff-check.floor-paths` in place of a `hold_paths` key that does not exist.
+
 ## [17.0.5] - 2026-12-13
 
 ### Removed

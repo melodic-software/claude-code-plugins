@@ -1,5 +1,11 @@
 # Changelog: discovery plugin
 
+## [4.2.3] - 2026-12-13
+
+### Fixed
+
+- **`explore`: the boundary section points at the upstream built-in subagents page for `Explore`'s tools** instead of stating that it cannot write files.
+
 ## [4.2.2] - 2026-12-13
 
 ### Fixed
