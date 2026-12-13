@@ -325,7 +325,11 @@ if $use_log; then
   fi
   mkdir -p -- "$state_dir" || exit 2
   check_log_path() {
-    [[ ! -L "$state_dir" && ! -L "$1" && (! -e "$1" || (-f "$1" && $(stat -c %h -- "$1") == 1)) ]] && return
+    local identity
+    if [[ ! -L "$state_dir" && ! -L "$1" ]]; then
+      [[ -e "$1" ]] || return 0
+      identity=$(recovery_file_id "$1") && [[ "$identity" == '1 '* ]] && return 0
+    fi
     printf '%s: refusing unsafe log path %s\n' "$PROG" "$1" >&2
     exit 2
   }
