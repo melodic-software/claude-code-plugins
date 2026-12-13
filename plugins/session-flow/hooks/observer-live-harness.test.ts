@@ -79,7 +79,7 @@ test('a rule found across sessions past the threshold suggests one codify sessio
   const forks = w.forks.length
   const ledger = ledgerOf(w)
   expect(w.files[ledger]).toContain('A rule was broken in 3 observer findings across 3 sessions')
-  expect(w.files[ledger]).toContain('claude -n codify-r6-merge-only-after-the-verdict-h "/corrections:codify R6 merge only after the verdict (handoff Current rules)"')
+  expect(w.files[ledger]).toContain('claude -n codify-r6-merge-only-after-the-verdict "/corrections:codify R6 merge only after the verdict (handoff Current rules)"')
   expect(w.store.codified).toEqual([rule])
   expect(live(w).find(r => r.outcome === 'shown')).toMatchObject({ rule })
   expect(w.forks.length).toBe(forks)

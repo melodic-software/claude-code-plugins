@@ -270,6 +270,32 @@ test('every answer row about a finding names its category and key', () => {
   expect(rows(step(dismissed, { kind: 'rate', answer: 'not_relevant', notRelevant: [], unclear: 0 }, o))).toEqual([{ answer: 'not_relevant', ...about }])
 })
 
+test('an auto_sent row keeps its finding\'s category and key when the card was answered or replaced before delivery finished', () => {
+  const rows = (r: ReturnType<typeof step>) => r.effects.flatMap(fx => (fx.kind === 'record' ? [fx.row] : []))
+  const delivered = (fx: Extract<ReturnType<typeof step>['effects'][number], { kind: 'deliver' }>) => ({ kind: 'delivered' as const, cardId: fx.cardId, delivery: fx.delivery, chars: fx.text.length, deferred: fx.deferred, about: fx.about })
+  const pick = (r: ReturnType<typeof step>) => r.effects.find(fx => fx.kind === 'deliver') as Extract<ReturnType<typeof step>['effects'][number], { kind: 'deliver' }>
+
+  const o = readOptions({ observer_auto_send: true }).options
+  const req = { trigger: 'step' as const, turnId: 't1', step: 6, gen: 0, open: null }
+  const shown = step({ ...initial(), on: true }, { kind: 'finding-accepted', req, finding: F, ledger: '/l.md' }, o)
+  const submit = pick(shown)
+  expect(submit.delivery).toBe('submit')
+  const sent = step(shown.state, { kind: 'send' }, o)
+  expect(sent.state.card).toBe(null)
+  expect(rows(step(sent.state, delivered(submit), o))).toEqual([{ answer: 'auto_sent', delivery: 'submit', chars: submit.text.length, category: F.category, key: findingKey(F.finding) }])
+
+  const d = readOptions({ observer_auto_send: true, observer_defer_kinds: 'improvement' }).options
+  const A: Finding = { finding: 'No test covers the new branch.', category: 'improvement', rule: 'r', evidence: 'e' }
+  const running = { ...initial(), on: true, turnRunning: true }
+  const a = step(running, { kind: 'finding-accepted', req, finding: A, ledger: '/l.md' }, d)
+  const b = step(a.state, { kind: 'finding-accepted', req, finding: F, ledger: '/l.md' }, d)
+  expect(b.state.card?.finding).toEqual(F)
+  const ended = step(b.state, { kind: 'turn-completed', main: true, turnId: 't1', isAborted: false }, d)
+  const deferred = pick(ended)
+  expect(deferred.deferred).toBe(1)
+  expect(rows(step(ended.state, delivered(deferred), d))).toEqual([{ answer: 'auto_sent', delivery: 'submit', chars: deferred.text.length, deferred: 1, category: 'improvement', key: findingKey(A.finding) }])
+})
+
 test('with no follow-up turns, a finding after an observer turn is attached and marked queued, since no turn will read it until the person writes', () => {
   const { options } = readOptions({ observer_auto_send: true, observer_followup_turns: 0 })
   const req = { trigger: 'turn-end' as const, turnId: 't2', step: -1, gen: 1, open: null }

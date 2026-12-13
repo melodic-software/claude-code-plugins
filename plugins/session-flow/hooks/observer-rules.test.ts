@@ -148,7 +148,7 @@ test('finding-accepted with auto-send on while idle submits and waits for the ob
   expect(r.state.submitWaiting).toBe(true)
   expect(r.effects).toEqual([
     { kind: 'invalidate' },
-    { kind: 'deliver', cardId: 1, delivery: 'submit', text, stepsLate: undefined },
+    { kind: 'deliver', cardId: 1, delivery: 'submit', text, stepsLate: undefined, about: ABOUT },
     { kind: 'finish', req: req(), outcome: 'shown' },
   ])
 })
@@ -205,9 +205,9 @@ test('delivered success omits stepsLate from the row when it is unknown', () => 
 
 test('delivered success with no matching card only records the row', () => {
   const s = on({ card: card({ id: 2 }) })
-  const r = step(s, { kind: 'delivered', cardId: 1, delivery: 'append', chars: 10 }, opts())
+  const r = step(s, { kind: 'delivered', cardId: 1, delivery: 'append', chars: 10, about: ABOUT }, opts())
   expect(r.state).toEqual(s)
-  expect(r.effects).toEqual([{ kind: 'record', row: { answer: 'auto_sent', delivery: 'append', chars: 10 } }])
+  expect(r.effects).toEqual([{ kind: 'record', row: { answer: 'auto_sent', delivery: 'append', chars: 10, ...ABOUT } }])
 })
 
 test('delivered error for a submit records the failure and clears the submit wait', () => {

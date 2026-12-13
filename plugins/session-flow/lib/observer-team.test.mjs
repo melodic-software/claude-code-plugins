@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 
 import { homeOf, observerMap, section, team } from "./observer-team.mjs";
+
+const READER = join(dirname(fileURLToPath(import.meta.url)), "observer-team.mjs");
 
 const AT = (file) => `default-branch-file: ${file} at origin/main, commit ${"a".repeat(40)}\n`;
 
@@ -41,4 +48,25 @@ test("team reports an unreadable default branch or a broken yaml and keeps going
   const broken = team((args) => (args[0] === "--plugin" ? { code: 0, out: "observer: [\n", err: AT("docs/conventions/session-flow.yaml") } : { code: 1, out: "", err: "" }));
   assert.equal(broken.notes.length, 1);
   assert.match(broken.notes[0], /^session-flow\.yaml: /);
+});
+
+test("team writes no note outside a repository or at $HOME", () => {
+  const empty = { observer: {}, guidance: "", notes: [] };
+  assert.deepEqual(team(() => ({ code: 2, out: "", err: "default-branch-file: the root is $HOME or an ancestor of it\n" })), empty);
+  assert.deepEqual(team(() => ({ code: 2, out: "", err: "default-branch-file: the root is not inside a git working tree\n" })), empty);
+});
+
+test("the reader run outside a git tree, and at $HOME, returns no note", () => {
+  const project = mkdtempSync(join(tmpdir(), "observer-team-project-"));
+  const home = mkdtempSync(join(tmpdir(), "observer-team-home-"));
+  try {
+    for (const [label, HOME] of [["outside a git tree", home], ["at $HOME", project]]) {
+      const r = spawnSync("node", [READER], { encoding: "utf8", env: { ...process.env, CLAUDE_PROJECT_DIR: project, HOME } });
+      assert.equal(r.status, 0, `${label}: reader exit ${r.status}, stderr ${r.stderr}`);
+      assert.deepEqual(JSON.parse(r.stdout).notes, [], `${label}: notes`);
+    }
+  } finally {
+    rmSync(project, { recursive: true, force: true });
+    rmSync(home, { recursive: true, force: true });
+  }
 });
