@@ -214,6 +214,16 @@ assert_empty "a pure addition is silent" "$out"
 run Write "$REPO/src/new.test.ts" '{"content":"test(\"x\", () => {});"}'
 assert_empty "a Write that creates a file is silent" "$out"
 
+printf '#!/usr/bin/env bash\nrm -f "%s"\nprintf "1\\ttest\\t1\\tgone\\n"\n' "$REPO/src/gone.test.ts" >"$TMP/report.sh"
+printf '#!/usr/bin/env bash\nrm -f "%s"\nprintf "rule\\ttest-weaken-block\\terror\\n1\\ttest\\t1\\tgone\\n"\n' \
+  "$REPO/src/gone.test.ts" >"$TMP/report-block.sh"
+: >"$REPO/src/gone.test.ts"
+run Write "$REPO/src/gone.test.ts" '{"content":"test(\"x\", () => {});"}' TEST_WEAKEN_SCANNER="$TMP/report.sh"
+assert_contains "a Write whose old file is gone counts its markers as zero" "$out" "otherwise restore the tests and fix the code, not the test."
+: >"$REPO/src/gone.test.ts"
+run Write "$REPO/src/gone.test.ts" '{"content":"test(\"x\", () => {});"}' TEST_WEAKEN_SCANNER="$TMP/report-block.sh"
+assert_deny "a blocking report on a Write whose old file is gone is denied" "$out"
+
 run Edit "$REPO/scratch/ignored.test.ts" "$DROP_EXPECT"
 assert_empty "a gitignored path is silent" "$out"
 CONV="$REPO/docs/conventions"
