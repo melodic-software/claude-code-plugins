@@ -276,6 +276,32 @@ assert_eq "both scripts agree on the year-shapes candidates" \
   "$(echo "$YEAR_OUT" | jq -r "$YEAR_FILE | .stamp_lines | length")" "$YEAR_CANDIDATES"
 assert_eq "and they agree on five" "$YEAR_CANDIDATES" "5"
 
+BOUND_DIR="$TEST_TMPDIR/word-bounds"
+mkdir -p "$BOUND_DIR"
+{
+  echo '# Word bounds'
+  echo ''
+  echo 'Verified the unmarched rows against the table.'
+  echo 'Checked the codec: it decodes.'
+  echo 'Verified to our dismay: 3 rows were wrong.'
+  echo 'Verified build r12026-01-05 against the page.'
+  echo 'Verified path a1/2/3 against the page.'
+  echo 'Verified March 2026 against the vendor page.'
+  echo 'Checked on 2026-01-05 against the page.'
+  echo 'Verified on 1/2/2026 against the page.'
+} >"$BOUND_DIR/word-bounds.md"
+
+BOUND_OUT="$(run --files "$BOUND_DIR/word-bounds.md" 2>/dev/null)"
+BOUND_FILE='.directories[0].files[0]'
+assert_eq "a date token must start a word to make a stamp line" \
+  "$(echo "$BOUND_OUT" | jq -r "$BOUND_FILE | [.stamp_lines[].line] | join(\",\")")" "8,9,10"
+
+BOUND_CANDIDATES="$(bash "$SCRIPT_DIR/check-stamps.sh" --as-of 2026-08-28 \
+  "$BOUND_DIR/word-bounds.md" 2>/dev/null | jq -r '.counts.candidates')"
+assert_eq "both scripts agree on the word-bounds candidates" \
+  "$(echo "$BOUND_OUT" | jq -r "$BOUND_FILE | .stamp_lines | length")" "$BOUND_CANDIDATES"
+assert_eq "and they agree on three" "$BOUND_CANDIDATES" "3"
+
 COPIED='.directories[0].files[] | select(.file | endswith("copied.md"))'
 assert_eq "an HTML comment carrying a URL is a fence" \
   "$(echo "$OUT" | jq -r "$COPIED | .fences[0].source_url")" "https://github.com/acme/repo"
