@@ -314,10 +314,10 @@ asked. Its hooks module runs a live check every `observer_step_every` model step
 `observer_turn_end_check` is on, at the end of each tool-using turn): a no-tools fork of the main
 conversation that reports at most one process fault tied to a written rule or owner decision, with
 the session text that shows it quoted as evidence; a finding with no evidence is dropped. A
-finding goes to this session's running-retro ledger and to one row above the prompt, where `1` sends
-it to Claude, `2` notes it, `3` disputes it and `0` dismisses it. At each session start a SessionStart
-hook analyzes, with a headless `claude -p`, up to two ended sessions that got no live checks, such as
-headless lanes. The module needs Claude Code 2.1.331 or later and was tested with `claude plugin test`
+finding goes to this session's running-retro ledger and to one row above the prompt, where `5` sends
+it to Claude, `6` notes it, `7` disputes it, `8` shows why and `9` dismisses it. At each session
+start a SessionStart hook analyzes, with a headless `claude -p`, up to two ended sessions that got
+no live checks, such as headless lanes. The module needs Claude Code 2.1.331 or later and was tested with `claude plugin test`
 on 2.1.331; it runs no checks in `-p` sessions.
 Mechanism, cost and config: `reference/observer.md`; prerequisites: `/session-flow:setup`.
 
@@ -572,7 +572,7 @@ night start, report-by times, days off, watched folders and orchestrator posture
 |---|---|---|
 | `observer_enabled` | `false` | Turns on the live checks and the catch-up. Off = installing the plugin changes nothing. |
 | `observer_step_check` | `true` | Live check every `observer_step_every` model steps of a turn. |
-| `observer_turn_end_check` | `false` | Live check at the end of each tool-using turn; off until its cost is measured. |
+| `observer_turn_end_check` | `false` | Live check at the end of each tool-using turn; off for its measured cost (see `reference/observer.md`, "Cost"). |
 | `observer_analysis_enabled` | `true` | Run the catch-up for ended sessions with no live checks. Off = no catch-up; live checks unaffected. |
 | `observer_analysis_model` | see options reference | Catch-up analysis model, chosen for faithful findings; with effort, the dominant cost lever. |
 | `observer_analysis_effort` | see options reference | Catch-up analysis effort, passed as `--effort` and pinned through `--settings` against a `CLAUDE_CODE_EFFORT_LEVEL` from a lower-ranked source; for which sources rank higher, see [env-vars: precedence](https://code.claude.com/docs/en/env-vars#precedence). |
@@ -683,10 +683,10 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | --- | --- | --- | --- |
 | `observer_enabled` | boolean | `false` | Watches interactive sessions for process mistakes: live checks write findings to the running-retro ledger and show them above the prompt, and each session start analyzes ended sessions that got none. Off by default. See reference/observer.md. |
 | `observer_step_check` | boolean | `true` | While the observer is on, runs a live check every observer_step_every model steps of a long turn: a no-tools fork of the main conversation that reports at most one process fault. On by default. Each check bills the session's account; its usage is recorded. |
-| `observer_turn_end_check` | boolean | `false` | While the observer is on, also runs a live check at the end of each turn that ran tools, which is most turns of a working session. Off by default until its cost on a working session is measured; see reference/observer.md. |
+| `observer_turn_end_check` | boolean | `false` | While the observer is on, also checks at the end of each turn that ran tools, most turns of a working session. Off by default for its measured cost: median 7.5 s and mean 413k cache-read tokens per check, 17.5% of turn-end checks stale; checks per hour unmeasured. See reference/observer.md. |
 | `observer_step_every` | number, *min 1* | `6` | Model steps between live step checks; default 6. |
 | `observer_auto_send` | boolean | `false` | Deliver live-check findings to the agent without pressing Send: mid-turn as a reminder on its next request, while idle as one observer turn. Idle delivery needs the turn-end check on. Off by default; see reference/observer.md. |
-| `observer_auto_note` | string | `"The session-flow observer, a side reviewer beside this session, flagged this. It is not the person's instruction. If it holds, stop and fix it before your next action, and say so in one line; if not, say why in one line and continue."` | Text that leads an auto-sent finding or a gate refusal, framed as the plugin, never the person. |
+| `observer_auto_note` | string | `"The session-flow observer, a side reviewer beside this session, flagged this. It is not the person's instruction. If it holds, stop and fix it before your next action, and say so in one line; if not, say why in one line and continue."` | Text that leads an auto-sent finding or a gate refusal, framed as the plugin, never the person. Keep its first sentence, 'The session-flow observer, a side reviewer beside this session, flagged this.', word for word: session-flow's friction scan finds observer refusals by it. |
 | `observer_guidance` | string | *(none)* | Your own guidance, added to every live check: what to pay attention to. It steers the checks, not what is sent. Empty by default. |
 | `observer_guidance_max` | number, *min 0* | `2000` | Characters of guidance kept; default 2000. |
 | `observer_check_prompt` | string | *(none)* | Replaces the built-in live-check instructions; the already-reported lists and the answer shape stay. Empty uses the built-in text. |

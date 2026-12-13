@@ -350,7 +350,7 @@ kitTest('summarize totals checks, tokens, latency, answers, and flags a cold-cac
   expect(isResolved('finding: none')).toBe(false)
 })
 
-test('Dispute marks the ledger and suppresses the finding for good', async ($, on) => {
+test('Dispute marks the ledger and adds the finding to the disputed list', async ($, on) => {
   const w = world(on)
   w.replies.push(answer(FINDING))
   await start($)
@@ -703,6 +703,9 @@ test('a deferred kind waits for the turn end and goes in one observer turn; a sk
   expect(w.submits.length).toBe(1)
   expect(w.submits[0]).toContain('> improvement: The flaky test failure was not raised.')
   expect(live(w).find(r => r.answer === 'auto_sent' && r.delivery === 'submit')).toMatchObject({ deferred: 1 })
+  const ledger = w.files[ledgerOf(w)]
+  expect(ledger).toContain('(append): Opened the pull request')
+  expect(ledger).not.toContain('(submit): The flaky test failure')
   expect(w.forks[0]).toContain('- skill: ')
   expect(w.forks[0]).toContain('- improvement: ')
 })
