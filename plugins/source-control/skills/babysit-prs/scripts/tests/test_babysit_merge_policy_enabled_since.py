@@ -21,7 +21,19 @@ for _path in (_SCRIPTS_DIR, _TESTS_DIR):
 
 import babysit_merge_policy_fixtures as fixtures  # noqa: E402
 
-fixtures.clear_git_env()
+for _leaked_git_var in (
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_INDEX_FILE",
+    "GIT_COMMON_DIR",
+    "GIT_PREFIX",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_CONFIG",
+):
+    os.environ.pop(_leaked_git_var, None)
+del _leaked_git_var
+os.environ.setdefault("GIT_CONFIG_GLOBAL", os.devnull)
+os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
 
 import babysit_merge_policy as policy  # noqa: E402
 from babysit_merge_policy_fixtures import (  # noqa: E402
