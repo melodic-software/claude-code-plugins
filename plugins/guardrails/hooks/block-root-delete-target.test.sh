@@ -22,6 +22,46 @@ guard_invoke --command $'bash <<\'EOF\'\necho "`the form check (x)`"\nEOF'
 assert_exit "a shell here-doc shfmt rejects is refused" 2 "$GUARD_RC"
 assert_contains "the refusal names the guard" "$GUARD_ERR" "block-root-delete-target"
 assert_contains "the refusal says the text was lifted" "$GUARD_ERR" "lifted"
+rdt_md=$'\n```\nInformation (x\nEOF'
+rdt_sub=$'\n$(rm -rf /)\nEOF'
+expect_both 'wc -c reading a quoted here-doc of markdown is allowed' 0 --command "wc -c <<'EOF'$rdt_md"
+expect_both 'grep reading a quoted here-doc of markdown is allowed' 0 --command "grep -n x <<'EOF'$rdt_md"
+expect_both 'head reading a quoted here-doc of markdown is allowed' 0 --command "head -n 2 <<'EOF'$rdt_md"
+expect_both 'tail reading a quoted here-doc of markdown is allowed' 0 --command "tail <<'EOF'$rdt_md"
+expect_both 'wc reading a quoted here-doc piped to bash blocks' 2 --command "wc -c <<'EOF' | bash$rdt_sub"
+expect_both 'head reading a quoted here-doc into a file blocks' 2 --command "head > f.sh <<'EOF'$rdt_sub"
+expect_both 'tail reading a quoted here-doc then writing a file blocks' 2 --command "tail <<'EOF' > f.sh$rdt_sub"
+expect_both 'grep reading a quoted here-doc then appending to a file blocks' 2 --command "grep x <<'EOF' >> f.sh$rdt_sub"
+expect_both 'wc reading an unquoted here-doc with a substitution blocks' 2 --command "wc -c <<EOF$rdt_sub"
+expect_both 'tee writing a quoted here-doc to a file blocks' 2 --command "tee f.sh <<'EOF'$rdt_sub"
+expect_both 'cat writing a quoted here-doc to a file blocks' 2 --command "cat > f.sh <<'EOF'$rdt_sub"
+expect_both 'xargs rm -rf reading a quoted here-doc blocks' 2 --command "xargs rm -rf <<'EOF'"$'\n/\nEOF'
+expect_both 'cat reading a quoted here-doc piped to bash blocks' 2 --command "cat <<'EOF' | bash"$'\nrm -rf /\nEOF'
+expect_both 'a while-read loop deleting quoted here-doc lines blocks' 2 --command "while read p; do rm -rf \"\$p\"; done <<'EOF'"$'\n/\nEOF'
+expect_both 'timeout bash reading a quoted here-doc blocks' 2 --command "timeout 60 bash <<'EOF'"$'\nrm -rf /\nEOF'
+expect_both 'bash reading a quoted here-doc blocks' 2 --command "bash <<'EOF'"$'\nrm -rf /\nEOF'
+expect_both 'sh -c reading a quoted here-doc with a substitution blocks' 2 --command "sh -c sh <<'EOF'$rdt_sub"
+expect_both 'wsl --exec bash reading a quoted here-doc with a substitution blocks' 2 \
+  --command "wsl.exe -d Ubuntu --exec bash <<'EOF'$rdt_sub"
+rdt_grep_bq="grep -nE '^\\| \`(id|scope)\`|considered'"
+expect_both 'decoded text grepped for single-quoted backticks is allowed' 0 \
+  --command "gh api repos/o/r/contents/a.md --jq .content | base64 -d | $rdt_grep_bq"
+expect_both 'decoded text grepped twice for single-quoted backticks is allowed' 0 \
+  --command "echo B64 | base64 -d | $rdt_grep_bq | grep -v x"
+for rdt_s in sh bash 'source /dev/stdin' 'xargs rm -rf'; do
+  expect_both "decoded text grepped for single-quoted backticks then fed to $rdt_s blocks" 2 \
+    --command "echo B64 | base64 -d | $rdt_grep_bq | $rdt_s"
+done
+expect_both 'decoded text fed to sh blocks' 2 --command 'echo B64 | base64 -d | sh'
+expect_both 'decoded text fed to bash blocks' 2 --command 'echo B64 | base64 -d | bash'
+expect_both 'decoded text fed to source blocks' 2 --command 'echo B64 | base64 -d | source /dev/stdin'
+expect_both 'decoded text grepped then run by eval blocks' 2 --command "eval \"\$(echo B64 | base64 -d | $rdt_grep_bq)\""
+expect_both 'decoded text with a backtick in an unquoted command position blocks' 2 \
+  --command "echo B64 | base64 -d | grep x; \`echo B64 | base64 -d\`"
+expect_both 'decoded text after a double-quoted backtick stays refused' 2 \
+  --command 'echo B64 | base64 -d | grep "| `x`"'
+expect_both 'decoded text fed to Invoke-Expression blocks' 2 --tool PowerShell \
+  --command "[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('cm0gLXJmIC8=')) | Invoke-Expression"
 expect_both 'rm -rf /* blocks' 2 --command 'rm -rf /*'
 expect_both 'rm -rf "//" blocks' 2 --command 'rm -rf "//"'
 

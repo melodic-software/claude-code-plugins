@@ -356,6 +356,49 @@ out="$(bash "$SCRIPT" "$rootreq_repo")"
 assert_equals "root-req: a root requirements file claims the runtime" "$(field "$out" runtime)" "python"
 assert_contains "root-req: its packages are runtime dependencies" "$(array_field "$out" dependencies)" '"flask"'
 assert_not_contains "root-req: a component's file adds nothing" "$out" '"numpy"'
+assert_contains "root-req: the CI requirements are still dev dependencies" \
+  "$(array_field "$out" dev_dependencies)" '"ruff"'
+
+pyreq_repo="$(make_repo py-with-ci)"
+mkdir -p "$pyreq_repo/.github" "$pyreq_repo/plugins/anim"
+cat >"$pyreq_repo/pyproject.toml" <<'PYPROJ'
+[project]
+name = "py-with-ci"
+requires-python = ">=3.12"
+dependencies = ["httpx>=0.27"]
+
+[dependency-groups]
+dev = [
+  "pytest>=8", # test runner
+  {include-group = "lint"},
+]
+lint = ["mypy==1.13.0"]
+
+[tool.ruff]
+line-length = 100
+PYPROJ
+printf 'ruff==0.16.5\nyamllint>=1.35\n' >"$pyreq_repo/.github/requirements-ci.txt"
+printf 'numpy>=2\n' >"$pyreq_repo/plugins/anim/requirements.txt"
+commit_repo "$pyreq_repo"
+out="$(bash "$SCRIPT" "$pyreq_repo")"
+dev_deps="$(array_field "$out" dev_dependencies)"
+assert_equals "pyproject+req: the pyproject owns the runtime" "$(field "$out" runtime)" "python"
+assert_equals "pyproject+req: dev_dependencies merge the groups and the CI file" \
+  "$dev_deps" '"mypy","pytest","ruff","yamllint"'
+assert_equals "pyproject+req: runtime dependencies stay the [project] list" \
+  "$(array_field "$out" dependencies)" '"httpx"'
+assert_contains "pyproject+req: evidence cites the CI manifest" "$out" '.github/requirements-ci.txt (development scope)'
+assert_contains "pyproject+req: evidence cites the dependency groups" "$out" 'pyproject.toml ([dependency-groups])'
+assert_not_contains "pyproject+req: a component's file adds nothing" "$out" '"numpy"'
+
+groups_repo="$(make_repo py-groups-only)"
+printf '[dependency-groups]\ndev = ["black"]\n' >"$groups_repo/pyproject.toml"
+printf '#!/usr/bin/env bash\necho hi\n' >"$groups_repo/run.sh"
+commit_repo "$groups_repo"
+out="$(bash "$SCRIPT" "$groups_repo")"
+assert_equals "groups-only: python is tooling" "$(field "$out" tooling)" "python"
+assert_equals "groups-only: the group member is a dev dependency" \
+  "$(array_field "$out" dev_dependencies)" '"black"'
 
 nestedpkg_repo="$(make_repo py-monorepo)"
 mkdir -p "$nestedpkg_repo/services/api"

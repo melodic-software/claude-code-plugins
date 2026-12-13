@@ -1085,6 +1085,26 @@ fi
 
 conforming_retirements_fixture
 commit_fixture
+mkdir -p "$TMP/plugins/alpha/archive"
+fixture_git mv plugins/alpha/retirements.yaml plugins/alpha/archive/retirements.yaml
+out="$(run_fixture_with_base HEAD)"
+if has_fail_line "$R_APPEND_ONLY" && grep -q 'plugins/alpha/retirements.yaml: was present at HEAD' <<<"$out"; then
+  ok "moving a merged manifest out of place (a staged rename) fails the append-only check"
+else
+  fail "a renamed manifest should fail append-only for its old path: $out"
+fi
+
+conforming_retirements_fixture
+commit_fixture
+out="$(run_fixture_with_base HEAD)"
+if grep -q 'append-only' <<<"$out" || grep -q "$R_SKIPPED" <<<"$out" || grep -q 'does not parse' <<<"$out"; then
+  fail "a manifest unchanged against the base should pass append-only cleanly: $out"
+else
+  ok "a manifest unchanged against the base passes the append-only check"
+fi
+
+conforming_retirements_fixture
+commit_fixture
 out="$(run_fixture_with_base no-such-ref)"
 if grep -qE "^- .*${R_BASE_UNRESOLVED}" <<<"$out"; then
   ok "an unresolvable base ref fails loudly instead of skipping"

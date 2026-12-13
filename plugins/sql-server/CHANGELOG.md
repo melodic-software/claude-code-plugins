@@ -3,6 +3,18 @@
 All notable changes to the `sql-server` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.15.1] - 2026-12-13
+
+### Fixed
+
+- Setup's `init` compares the stored registration's node, launch, config and data-dir paths as paths, so on Windows a stored `C:/...` path no longer counts as changing to the same `C:\...` path (letter case is ignored on Windows only), and an unchanged registration is no longer reported as reaching further ([#21233](https://github.com/melodic-software/claude-code-plugins/issues/21233)).
+
+## [0.15.0] - 2026-12-13
+
+### Added
+
+- `limits.maxStatementChars`, off by default, caps how many characters one `query` statement may hold: a longer one is refused with the new `statement-too-long` code before any connection. Environments and `defaults` take it, `describe_environments` reports it, and a config reload treats a raised or removed cap as widening ([#21051](https://github.com/melodic-software/claude-code-plugins/issues/21051)).
+
 ## [0.14.0] - 2026-12-12
 
 ### Added

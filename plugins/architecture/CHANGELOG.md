@@ -3,6 +3,18 @@
 All notable changes to the `architecture` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [7.2.23] - 2026-12-13
+
+### Fixed
+
+- `lib/config-root.sh` `resolve` now returns the git toplevel of `CLAUDE_PROJECT_DIR` (of the current directory when that is unset), else that directory itself, instead of `CLAUDE_PROJECT_DIR` verbatim, so a session started in a repository subdirectory reads the team layer from the repository root.
+
+## [7.2.22] - 2026-12-13
+
+### Fixed
+
+- `/architecture:map-landscape` no longer drops `requirements*.txt` development dependencies when a `pyproject.toml` exists, and PEP 735 `[dependency-groups]` members now appear in `dev_dependencies`.
+
 ## [7.2.21] - 2026-12-09
 
 ### Fixed

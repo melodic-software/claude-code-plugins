@@ -1,6 +1,6 @@
 # System Landscape
 
-Generated on 2026-12-08 from current repository plus reference graph. Remote facts: not used.
+Generated on 2026-12-13 from current repository plus reference graph. Remote facts: not used.
 
 Every fact traces to the file the probe named. Every edge is typed by the
 syntax that carries it and labeled with how many references support it.
@@ -44,7 +44,7 @@ C4Context
   Rel(melodic_software_claude_code_plugins, melodic_software_architecture, "cites (12)")
   Rel(melodic_software_claude_code_plugins, melodic_software_azure_iac, "cites (11)")
   Rel(melodic_software_claude_code_plugins, melodic_software_ci_runner, "cites (2)")
-  Rel(melodic_software_claude_code_plugins, melodic_software_ci_workflows, "cites (334)")
+  Rel(melodic_software_claude_code_plugins, melodic_software_ci_workflows, "cites (350)")
   Rel(melodic_software_claude_code_plugins, melodic_software_claude_code_account_rotation, "cites (2)")
   Rel(melodic_software_claude_code_plugins, melodic_software_claude_code_plugins_ci, "cites (3)")
   Rel(melodic_software_claude_code_plugins, melodic_software_claude_lane_sandbox, "cites (3)")
@@ -56,9 +56,9 @@ C4Context
   Rel(melodic_software_claude_code_plugins, melodic_software_miro_mcp, "cites (5)")
   Rel(melodic_software_claude_code_plugins, melodic_software_pr_pipeline_sandbox, "cites (17)")
   Rel(melodic_software_claude_code_plugins, melodic_software_provisioning, "cites (8)")
-  Rel(melodic_software_claude_code_plugins, melodic_software_standards, "cites (210)")
-  Rel(melodic_software_claude_code_plugins, actions_checkout, "uses-workflow (110)")
-  Rel(melodic_software_claude_code_plugins, melodic_software_ci_workflows, "uses-workflow (235)")
+  Rel(melodic_software_claude_code_plugins, melodic_software_standards, "cites (212)")
+  Rel(melodic_software_claude_code_plugins, actions_checkout, "uses-workflow (111)")
+  Rel(melodic_software_claude_code_plugins, melodic_software_ci_workflows, "uses-workflow (227)")
 ```
 
 209 external repositories are referenced but not drawn; the record carries

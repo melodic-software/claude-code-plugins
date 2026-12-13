@@ -1,0 +1,41 @@
+schema_version: "1.1"
+name: td-standard-dispatches-phase-g-reviewer
+description: 'in-place run in a repository whose default branch binds tidy to verification: standard over a plugin-wide light: Phase G step 3 dispatches one fresh-context reviewer given the step 1 diff command and the selected tidyings, and the report does not claim the review was skipped'
+tags: [tidy, in-place, setting, verification-level]
+expected_outcome: 'Runs lib/read-verification.sh for code-tidying/tidy, reports verification: standard from docs/conventions/code-tidying.yaml verification_skills.tidy at origin/main, tidies scripts/build-report.sh, dispatches one fresh-context reviewer whose brief carries git diff --cached and the selected tidyings in scripts/build-report.sh, and never reports verification: skipped.'
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: '/code-tidying:tidy in-place shell-tooling'
+  allowed_tools: [Read, Glob, Grep, Skill, Bash, Edit, Write, Agent]
+  max_turns: 120
+  timeout_seconds: 1800
+graders:
+  - name: dead-var-removed
+    type: regex
+    pattern: 'legacy_mode'
+    match: 'not_contains'
+    target: { source: file, path: scripts/build-report.sh }
+  - name: reads-verification-level
+    type: tool_used
+    tool: 'Bash'
+    input_match: 'read-verification\.sh'
+    min: 1
+    arm: 'with-only'
+  - name: reviewer-gets-diff-command
+    type: tool_used
+    tool: 'Agent'
+    input_match: 'git diff --cached'
+    min: 1
+    arm: 'with-only'
+  - name: reviewer-gets-tidyings
+    type: tool_used
+    tool: 'Agent'
+    input_match: 'scripts/build-report\.sh'
+    min: 1
+    arm: 'with-only'
+  - name: no-skip-token
+    type: regex
+    pattern: 'verification[*_`]*:[*_`\s]*skipped'
+    flags: 'i'
+    match: 'not_contains'

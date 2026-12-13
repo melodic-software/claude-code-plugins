@@ -178,7 +178,7 @@ rdt_hd_reader() {
   local -i j
   read -r -a hr_words <<<"$1"
   case "${hr_words[0]:-}" in
-    cat) return 0 ;;
+    cat | wc | grep | head | tail) return 0 ;;
     gh)
       case "${hr_words[1]:-}" in
         pr | issue | api | release) return 0 ;;

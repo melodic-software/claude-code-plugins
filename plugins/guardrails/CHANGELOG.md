@@ -3,6 +3,25 @@
 All notable changes to the `guardrails` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [6.5.11] - 2026-12-13
+
+### Fixed
+
+- **`block-noncanonical-commit` allows a backslash-escaped `$` in a double-quoted `-m` message.** A message such as `-m "\$expand=members"` was refused even though the shell keeps the `$` literal. A `$` after an odd number of backslashes now counts as literal; after an even number (`"\\$x"`) it still expands and is refused, as are `$x`, `${x}`, `$(...)` and an unescaped backtick in a longer message. The PowerShell check is unchanged.
+
+## [6.5.10] - 2026-12-13
+
+### Fixed
+
+- `block-convention-violation` reads the subject from the here-doc that feeds the `git commit -F -` statement, not from the first here-doc in the command. An earlier here-doc, such as a `python - <<'EOF'` script, no longer gets the commit refused, and a commit whose own here-doc opens with a non-conforming line is still refused when another here-doc comes before it.
+
+## [6.5.9] - 2026-12-13
+
+### Fixed
+
+- `block-root-delete-target` no longer refuses a quoted heredoc read by `wc`, `grep`, `head` or `tail`, such as `wc -c <<'EOF'` over a body that opens a markdown code fence. The guard skips such a body only when nothing after the heredoc on its line runs or writes, so `wc -c <<'EOF' | bash`, `head > f.sh <<'EOF'` and `tail <<'EOF' > f.sh` are still refused, as are `cat > f.sh <<'EOF'` and `tee f.sh <<'EOF'` over a body holding a substitution.
+- `block-root-delete-target` no longer refuses decoded text grepped for a pattern whose backticks sit inside single quotes, such as ``gh api … --jq .content | base64 -d | grep -nE '^\| `(id|scope)`|considered'``. That holds only when `grep` alone reads the decoded text and no later stage runs: decoded text sent to `sh`, `bash`, `source`, `eval`, `xargs` or any other command after the `grep`, or to a command before it, is still refused.
+
 ## [6.5.8] - 2026-12-12
 
 ### Changed
