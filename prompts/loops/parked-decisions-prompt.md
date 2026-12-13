@@ -249,7 +249,8 @@ Fill every `{{...}}` variable per [variables-and-injection.md](variables-and-inj
 > admission input. No merge rung reads either; the `provenance: untrusted`
 > label is the merge lane's one class hold. Resolve the live
 > label strings first (`gh label list --limit 200 | grep -i work-class`,
-> mapping C1–C5 onto the members in ascending risk order), then hand me the
+> mapping C1–C4 onto the members in ascending risk order and C5 onto
+> `provenance: untrusted`), then hand me the
 > exact command to paste. If no `work-class:` label exists, say so once and
 > keep working: no merge rung reads a work class, so that repository merges
 > exactly as one with them, and classes still record via operator-pasted
