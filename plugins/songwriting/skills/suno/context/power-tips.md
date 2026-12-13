@@ -146,7 +146,7 @@ Counter the AI tendency to cram lyrics wall-to-wall. Insert deliberate breathing
 First narrative beat
 Second line landing the image
 
-[8 bars]
+[Instrumental Break: 8 bars]
 
 [Pre-Chorus]
 Tension building...

@@ -69,7 +69,7 @@ Sweet spot: **5–8 distinct tags**. Fewer than 4 → generic. More than 10 → 
 | Style prompt (v5/v5.5) | **~1,000 chars** | Up from ~200 in v4. Late-prompt attention may decay; silent truncation is unverified. Front-load critical content. |
 | Lyrics | **5,000-char hard cap** (v4.5/v5/v5.5) | 3,000 was the v4-era cap. Quality sweet spot stays **~3,000** (line counts: [context/lyrics.md](context/lyrics.md#best-practices)). Past that Suno rushes, skips sections, or cuts output short. |
 | Title | **~100 chars** | Up from ~80 in v4. Minimal or no known effect on musical output; community reports differ |
-| Exclude field | Free-text in Advanced Options (Custom mode) | Same vocabulary as inline negatives |
+| Exclude field | Free-text in Advanced Options (Custom mode) | Enter bare nouns (`drums`), not negations (`no drums`) |
 
 **Verified 2026-07-18**. No official Suno page states field limits; figures are third-party tester
 consensus ([hookgenius character limits](https://hookgenius.app/learn/suno-character-limits/),

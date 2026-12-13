@@ -178,9 +178,9 @@ files instead of publishing them to claude.ai. It only removes routes; `rows` an
 are refused.
 
 **Provenance.** `scripts/detect.mjs --config` prints every resolved value with the layer that
-supplied it, and `/user-interface:setup check` shows them as a table. A `css_*` option counts only once you store a
-value for it: the `default` in `plugin.json` is not delivered to skills, so an option you never set
-reads from a lower layer (probe record:
+supplied it, and `/user-interface:setup check` shows them as a table. A `userConfig` provenance on
+a `css_*` option does not prove you set it: a `default` declared in `plugin.json` can reach a skill
+as if it were stored (probe record:
 [`docs/extensibility-contract-smoke-tests.md`](../../docs/extensibility-contract-smoke-tests.md),
 Test D).
 
