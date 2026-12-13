@@ -10,7 +10,7 @@ command -v strace >/dev/null || sudo apt-get install -y --no-install-recommends 
 }
 
 shard_needs=$(jq -er --arg shard "$shard" '.[$shard] // ""' <<<"$leg_plan") || {
-  echo "::error::the plan names no toolchains for shard $shard"
+  echo "::error::LEG_PLAN could not be parsed for shard $shard"
   exit 1
 }
 

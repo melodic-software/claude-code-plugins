@@ -16,7 +16,7 @@ unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 
 init_repo() {
-  local dir="$1"
+  local dir="$1" base_file="$2"
   rm -rf "$dir"
   mkdir -p "$dir/scripts/lib" "$dir/plugins/skill-quality/scripts"
   cat >"$dir/scripts/check-all-skills-verb-contract.sh" <<EOF
@@ -33,22 +33,22 @@ EOF
     printf 'hi\n' >README.md
     git add .
     git commit -q -m init
-    git rev-parse HEAD >"$TMP/base"
+    git rev-parse HEAD >"$base_file"
   )
 }
 
-init_repo "$TMP/r1"
+init_repo "$TMP/r1" "$TMP/base1"
 (
   cd "$TMP/r1" || exit 1
   printf 'doc\n' >README.md
   git add README.md
   git commit -q -m docs
 )
-base="$(cat "$TMP/base")"
+base1="$(cat "$TMP/base1")"
 rm -f "$TMP/ran.flag"
 out="$(
   cd "$TMP/r1" || exit 1
-  GITHUB_EVENT_NAME="push" DIFF_BASE="$base" bash "$SCRIPT" 2>&1
+  GITHUB_EVENT_NAME="push" DIFF_BASE="$base1" bash "$SCRIPT" 2>&1
 )"
 rc=$?
 if [[ "$rc" -eq 0 && ! -e "$TMP/ran.flag" && "$out" == *"::notice::No check-25 input changed"* ]]; then
@@ -57,18 +57,18 @@ else
   bad "skips with notice on non-pull_request when no check-25 input changed" "rc=$rc out=$out"
 fi
 
-init_repo "$TMP/r2"
+init_repo "$TMP/r2" "$TMP/base2"
 (
   cd "$TMP/r2" || exit 1
   printf '# helper\n' >scripts/lib/x.sh
   git add scripts/lib/x.sh
   git commit -q -m lib
 )
-base="$(cat "$TMP/base")"
+base2="$(cat "$TMP/base2")"
 rm -f "$TMP/ran.flag"
 (
   cd "$TMP/r2" || exit 1
-  GITHUB_EVENT_NAME="push" DIFF_BASE="$base" bash "$SCRIPT"
+  GITHUB_EVENT_NAME="push" DIFF_BASE="$base2" bash "$SCRIPT"
 )
 rc=$?
 if [[ "$rc" -eq 0 && -e "$TMP/ran.flag" ]]; then
@@ -80,13 +80,25 @@ fi
 rm -f "$TMP/ran.flag"
 (
   cd "$TMP/r1" || exit 1
-  GITHUB_EVENT_NAME="pull_request" DIFF_BASE="$base" bash "$SCRIPT"
+  GITHUB_EVENT_NAME="pull_request" DIFF_BASE="$base1" bash "$SCRIPT"
 )
 rc=$?
 if [[ "$rc" -eq 0 && -e "$TMP/ran.flag" ]]; then
   ok "always runs check-25 on pull_request"
 else
   bad "always runs check-25 on pull_request" "rc=$rc"
+fi
+
+rm -f "$TMP/ran.flag"
+(
+  cd "$TMP/r1" || exit 1
+  GITHUB_EVENT_NAME="push" DIFF_BASE="deadbeef" bash "$SCRIPT" 2>/dev/null
+)
+rc=$?
+if [[ "$rc" -eq 0 && -e "$TMP/ran.flag" ]]; then
+  ok "runs check-25 when git diff fails on invalid DIFF_BASE"
+else
+  bad "runs check-25 when git diff fails on invalid DIFF_BASE" "rc=$rc"
 fi
 
 (

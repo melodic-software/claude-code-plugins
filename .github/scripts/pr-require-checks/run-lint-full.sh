@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [ -z "${DIFF_BASE:-}" ]; then
+if [[ -z "${DIFF_BASE:-}" ]]; then
   echo "::notice::No lane base, so lint-full has no range to check."
   exit 0
 fi

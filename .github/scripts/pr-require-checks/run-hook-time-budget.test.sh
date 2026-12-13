@@ -93,4 +93,16 @@ else
   bad "full check propagates failure" "rc=$rc"
 fi
 
+rm -f "$TMP/args.txt"
+out="$(
+  cd "$TMP/repo" || exit 1
+  GITHUB_EVENT_NAME="pull_request" bash "$SCRIPT" --bogus 2>&1
+)"
+rc=$?
+if [[ "$rc" -eq 2 && "$out" == *"::error::run-hook-time-budget.sh: unknown option --bogus"* && ! -e "$TMP/args.txt" ]]; then
+  ok "rejects unknown option with exit 2 without running stub"
+else
+  bad "rejects unknown option with exit 2 without running stub" "rc=$rc out=$out"
+fi
+
 test_harness::report

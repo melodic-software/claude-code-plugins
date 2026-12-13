@@ -11,12 +11,12 @@ if ! scripts/selection-audit.sh changed --base "${DIFF_BASE:-}" >"$suites_file";
 fi
 cat "$suites_file"
 
-if [ -s "$suites_file" ] && [ "${DOCS_ONLY:-}" = true ]; then
+if [[ -s "$suites_file" && "${DOCS_ONLY:-}" = true ]]; then
   echo "::error::a docs-only diff changes suites, and Verify Test Scope runs the selection trace, which a docs-only diff skips."
   exit 1
 fi
 
-if [ -s "$suites_file" ]; then
+if [[ -s "$suites_file" ]]; then
   echo "any=true" >>"$github_output"
 else
   echo "any=false" >>"$github_output"
