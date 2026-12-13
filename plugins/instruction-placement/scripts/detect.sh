@@ -187,7 +187,8 @@ SKIPPED=0
 SKIP_ROWS="$(mktemp)"
 ROWS="$(mktemp)"
 GAPS="$(mktemp)"
-trap 'rm -f "$SKIP_ROWS" "$ROWS" "$GAPS"' EXIT
+WC_COUNTS="$(mktemp)"
+trap 'rm -f "$SKIP_ROWS" "$ROWS" "$GAPS" "$WC_COUNTS"' EXIT
 
 skip_row() {
   printf 'SKIP\t%s\t%s\n' "$1" "$2" >>"$SKIP_ROWS"
@@ -254,13 +255,22 @@ else
 fi
 
 # One awk pass over every file: FILE, SECTION, SIGNAL and HINT rows. IP_TIERS
-# holds one tier per argument, in argument order. Each path is passed with a
-# ./ prefix so a name containing = is never read as an awk assignment.
+# holds one tier per argument, in argument order. Each relative path is passed
+# with a ./ prefix so a name containing = is never read as an awk assignment;
+# an absolute path cannot be one and is passed unchanged. FILE total_lines is
+# the newline count from one `wc -l` over every file, as before the single awk
+# pass, so a last line without a trailing newline is not counted there.
 emit_file_facts() {
   local -a args=()
   local f
-  for f in "$@"; do args+=("./$f"); done
-  awk '
+  for f in "$@"; do
+    case "$f" in
+      /*) args+=("$f") ;;
+      *) args+=("./$f") ;;
+    esac
+  done
+  wc -l -- "${args[@]}" >"$WC_COUNTS" 2>/dev/null </dev/null
+  IP_WC_FILE="$WC_COUNTS" awk '
     function flush_section(endline,   markerlist) {
       if (sec_start == 0) return
       printf "SECTION\t%s\t%d\t%d\t%d\t%s\n", path, sec_start, endline, sec_level, sec_head
@@ -293,12 +303,16 @@ emit_file_facts() {
       flush_section(nlines)
       for (s in seen) { split(s, p, "\t"); printf "HINT\t%s\t%s\tlang\t%s\n", path, p[1], p[2] }
       delete seen
-      lines[file] = nlines
+    }
+    # Strips the ./ that emit_file_facts added to a relative path, and nothing
+    # from an absolute one.
+    function display(name) {
+      if (substr(name, 1, 1) != "/") sub(/^\.\//, "", name)
+      return name
     }
     function start_file() {
       file = FILENAME
-      path = file
-      sub(/^\.\//, "", path)
+      path = display(file)
       base = NR - 1
       sec_start = 0; sec_level = 0; sec_head = ""; norm_hits = 0; fm = 0; fence = 0; lsec = 0
       delete seen_marker
@@ -313,6 +327,16 @@ emit_file_facts() {
         if ((getline probe < ARGV[i]) < 0) ARGV[i] = ""
         close(names[i])
       }
+      # wc -l prints "<count> <name>" per readable file, then a "total" row
+      # when it was given more than one name. Every name passed here starts
+      # with ./ or /, so a row named "total" is never a file.
+      wcfile = ENVIRON["IP_WC_FILE"]
+      while ((getline wl < wcfile) > 0)
+        if (match(wl, /^ *[0-9]+ /)) {
+          wname = substr(wl, RLENGTH + 1)
+          if (wname != "total") wc[wname] = substr(wl, 1, RLENGTH - 1) + 0
+        }
+      close(wcfile)
       # Config directories and dotfiles that look like extensions but name a
       # location. Measured: `.claude` alone accounted for 840 false hints.
       split(".claude .github .git .work .vscode .idea .venv .cursor .devin " \
@@ -437,11 +461,8 @@ emit_file_facts() {
     }
     END {
       if (file != "") finish_file(NR - base)
-      for (i = 1; i < ARGC; i++) {
-        p = names[i]
-        sub(/^\.\//, "", p)
-        printf "FILE\t%s\t%s\t%d\n", p, tiers[i], lines[names[i]]
-      }
+      for (i = 1; i < ARGC; i++)
+        printf "FILE\t%s\t%s\t%d\n", display(names[i]), tiers[i], (names[i] in wc ? wc[names[i]] : 0)
     }
   ' "${args[@]}" </dev/null
 }
