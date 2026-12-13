@@ -86,6 +86,20 @@ case "$out4" in
   *) fail "repo-relative .claude/rules should be signal 1 (got: $out4)" ;;
 esac
 
+CHEZ="$SCRATCH/chezmoi"
+mkdir -p "$CHEZ/dot_claude/rules" "$CHEZ/dot_claude/agents" "$CHEZ/dot_codex"
+for rel in dot_claude/CLAUDE.md.tmpl dot_codex/AGENTS.md.tmpl dot_claude/rules/x.md dot_claude/agents/x.md; do
+  printf '# doc\n\njust really basically actually simply perhaps somewhat very quite might note that keep in mind\n' >"$CHEZ/$rel"
+  out_chez="$(
+    cd "$CHEZ" || exit 1
+    bash "$SCAN" "$rel" 2>/dev/null
+  )" || true
+  case "$out_chez" in
+    *'| SKIP |'*'author-time-disciplined path (signal 1)'*) ok "chezmoi source $rel classifies as signal 1 SKIP" ;;
+    *) fail "chezmoi source $rel should be signal 1 SKIP (got: $out_chez)" ;;
+  esac
+done
+
 OCC="$SCRATCH/occ"
 mkdir -p "$OCC"
 write_padded_md "$OCC/occ.md" \
