@@ -40,7 +40,7 @@ Runs on plain `git` plus optional forge CLI ([GitHub provider reference](../../r
 `$ARGUMENTS` (first token = action):
 
 | Action | Use case |
-|---|---|
+| --- | --- |
 | *(empty)* | Smart default: detect state and suggest next action |
 | `create [name]` | Validate name, create at external root, run setup, work by path or `EnterWorktree(path:)` |
 | `status` | Inventory all worktrees with PR status, staleness, and stranded-work axis |
@@ -58,6 +58,7 @@ Runs on plain `git` plus optional forge CLI ([GitHub provider reference](../../r
 ## Action: `create [name]`
 
 Full procedure: [context/create.md](context/create.md). Safety invariants:
+
 - **Use shared helper, never `EnterWorktree(name:)`** (in-repo `.claude/worktrees/` violates [nesting-invariant.md](reference/nesting-invariant.md)). Write `${user_config.worktree_root}` and `${CLAUDE_PLUGIN_DATA}` via `Write` tool to temp files (never shell-parse raw `${user_config.*}`) and pass `--fallback-root-file` + `--data-root-file` ([context/create.md#create-the-worktree](context/create.md#create-the-worktree)). On non-zero helper exit (e.g. exit 3 = unusable/in-repo/cross-drive root), surface guidance and stop; never silently fall back to `EnterWorktree(name:)`.
 - **Substitute placeholders in `context/` files:** `<scripts-dir>` = `${CLAUDE_PLUGIN_ROOT}/scripts`, plus literal `${CLAUDE_PLUGIN_DATA}` and `--session-id "${CLAUDE_SESSION_ID}"` (stop if `${CLAUDE_SESSION_ID}` or `${CLAUDE_PLUGIN_DATA}` is unexpanded; [manifest reference](https://code.claude.com/docs/en/plugins/manifest-reference#where-each-variable-resolves), [probe records](reference/native-worktree.md#probe-records-behind-the-create-and-sandbox-rules)).
 - **Run Workspace environment `setup`** from fetched default branch through Bash inside the new worktree (`WORKSPACE_ID`, `WORKSPACE_ROOT`; skip for untrusted input; [context/create.md#workspace-environment-setup](context/create.md#workspace-environment-setup)).
@@ -78,6 +79,7 @@ Collect facts with `bash "${CLAUDE_PLUGIN_ROOT}/scripts/lib/worktree-facts.sh" l
 ## Action: `cleanup [<path>...] [--dry-run]`
 
 Full 5-step procedure: [context/cleanup.md](context/cleanup.md) (`--dry-run` mutates nothing; explicit `<path>` restricts scope; bare `cleanup` in a single-worktree session asks target worktree vs whole repo per [context/cleanup.md#scope-explicit-paths-or-the-whole-repository](context/cleanup.md#scope-explicit-paths-or-the-whole-repository)). Safety invariants:
+
 - **Stranded-work guard:** never remove a worktree or run/emit `git branch -D` while work is `stranded` or `unknown`. Offer `git -C <path> push -u origin HEAD` first; override requires explicit per-worktree `--acknowledge-stranded` (never bare `--force`).
 - **Lock respect:** helper-created worktrees are locked; propose a locked worktree only when `worktree-claim.sh stale <path>` exits 0 (reap age never overrides live locks; never `--force --force`).
 - **Step 4a teardown order (only after confirmation + guards clear):** stop worktree-rooted file-lock processes/build servers → run default-branch Workspace environment `down` → reap project-scope plugin install records via `${CLAUDE_PLUGIN_ROOT}/scripts/reap-project-plugin-records.sh --worktree-path <path>` (only on active teardown, never on bare path non-resolution; never `-s user`, `--prune`, or hand-editing `installed_plugins.json`; report non-zero exit without escalating) → remove worktree (never swallow stderr with `2>/dev/null`) → verify physical deletion. Orphaned-directory removal applies strictly to verified `empty` or `husk` (`.git` file pointing to gone `<common>/worktrees/<name>` under live `<common>`, nothing else); live trees with moved main clones stay `unknown`.
@@ -90,6 +92,7 @@ Periodic infrastructure health check ([context/audit.md](context/audit.md)): Ste
 ## Sandboxed sessions
 
 When Bash runs sandboxed ([confirm sandboxing](https://code.claude.com/docs/en/sandboxing#confirm-commands-run-inside-the-sandbox)), this section overrides the `create`/`cleanup`/Boundary rules prohibiting `EnterWorktree(name:)` or `ExitWorktree(action: "remove")`:
+
 - **Require a git repo** (else stop).
 - **Create:** resolve `worktree.baseRef` (stop if `head` is needed; hook uses `fresh`), follow [context/create.md](context/create.md) name validation + explain block, call `EnterWorktree(name: "<validated name>")` (`WorktreeCreate` hook creates/claims at external root; [WorktreeCreate](https://code.claude.com/docs/en/hooks#worktreecreate), [sandboxing](https://code.claude.com/docs/en/sandboxing#what-runs-outside-the-sandbox)), then run Workspace environment `setup` (report failure without retrying).
 - **Commit** from inside the entered worktree, never `git -C <worktree>` from main ([filesystem isolation](https://code.claude.com/docs/en/sandboxing#filesystem-isolation)).

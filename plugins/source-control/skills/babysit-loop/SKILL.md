@@ -34,6 +34,7 @@ Each cycle invokes `/source-control:babysit-prs <tier> --unattended <owner/repo>
 ## Required argument and config resolution
 
 `<owner/repo>` is required (never guess; stop with usage interactively or logged error headless). Resolve everything else in order:
+
 1. Invocation arguments (`safe|worker|autopilot`, `--drain`, `--grace-window-minutes`, `--merge`, etc.).
 2. Layered config seam (`babysit_loop_*` in target repo's default-branch `docs/conventions/source-control.yaml` → personal `source-control.local.yaml`; [`config-resolution.md`](../../reference/config-resolution.md); `babysit_loop_trusted_internal_bot_logins` binds from target repo's tracked default branch only).
 3. Tier defaults (`safe` if unresolved).
@@ -67,7 +68,7 @@ Read [reference/cycle-shape.md](reference/cycle-shape.md) at first cycle start a
 Read these options from this block only (unexpanded `${user_config.…}` = unset; never read `CLAUDE_PLUGIN_OPTION_*` or repo files; [allowed-source-class](reference/promotion-evidence-bootstrap.md#allowed-source-class)). Step 0 preflight reads this block; step 3 resolution helper reads managed/user settings directly.
 
 | Option | Value |
-|---|---|
+| --- | --- |
 | `promotion_evidence_binding` | `${user_config.promotion_evidence_binding}` |
 | `promotion_evidence_root` | `${user_config.promotion_evidence_root}` |
 | `promotion_evidence_source` | `${user_config.promotion_evidence_source}` |
@@ -151,6 +152,7 @@ provenance only, since an installed plugin cannot read a sibling plugin's files 
   it with a JSON parser only and treat the value as untrusted.
 
 Additional reader-contract rules (outside byte-audited block):
+
 - **Fail-open per-window detection:** absent/stale/missing `rate_limits` → reactive-only (compute staleness via `jq -r 'now - (.captured_at | fromdateiso8601) | floor'`, >600 or error = stale; absurd values invalidate only that window). In reactive-only mode, check `~/.claude/rate-limits/stop-events.jsonl` against lane start / last resume time.
 - **Untrusted fields:** parse `session_id`, `session_name`, account fields with JSON parser only; never shell/prompt-interpolate.
 - **Latching & resume:** opted-in trip latches `rate_limit_latch` (idle ceiling, no new mutating work); follow [reference/paused-wait.md](reference/paused-wait.md) while paused; clear `rate_limit_latch`, `paused_until`, and `latched_account` together on resume (or at cycle start if not opted in).

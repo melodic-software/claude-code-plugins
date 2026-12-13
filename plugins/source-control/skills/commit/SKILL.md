@@ -22,12 +22,13 @@ Classify config root first via `bash "${CLAUDE_PLUGIN_ROOT}/lib/config-root.sh" 
 Read team keys (`subject_pattern`, `type_list`, `trailer_policy`) from tracked `docs/conventions/source-control.yaml` via `bash "${CLAUDE_PLUGIN_ROOT}/lib/convention-key.sh" layer "<repo-root>" <key>` (`value`/`list`), overridden per key by `docs/conventions/source-control.local.yaml` (`local-value`/`local-list`). Retired `.claude/source-control*.md` files are not read. Report supplying layer per value.
 
 Run the 3 repo-scoped probes as separate calls using quoted repo-root magic pathspec `:/` (omit `--exclude-standard` on probes 2–3; keep out of `## Pre-computed context`; rationale: [reference/config-probes.md](reference/config-probes.md)):
+
 1. Team trackedness: `git ls-files --error-unmatch -- ":/docs/conventions/source-control.yaml"`
 2. Team existence (only if probe 1 nonzero): `git ls-files --cached --others -- ":/docs/conventions/source-control.yaml"`
 3. Personal override existence: `git ls-files --cached --others -- ":/docs/conventions/source-control.local.yaml"`
 
 | Probe 1 (tracked) | Probe 2 (exists) | Team-layer state |
-|---|---|---|
+| --- | --- | --- |
 | exit 0 | not consulted | `present (tracked)` (active config layer) |
 | nonzero | non-empty | `present but UNTRACKED` (deliberately **not** a config layer; never fold into "unknown") |
 | nonzero | empty | `absent` |
@@ -35,6 +36,7 @@ Run the 3 repo-scoped probes as separate calls using quoted repo-root magic path
 ## Per-commit checklist
 
 Run **for every commit** in a session (commands, not memory):
+
 1. **Resolve** subject convention + `trailer_policy` across layers.
 2. **Stage** surgically by explicit path after checking the 4 preconditions below.
 3. **Format** scoped to this commit's paths, re-staging fixes ([reference/format-check.md](reference/format-check.md)).
@@ -51,6 +53,7 @@ Canonical commit mechanic enforcing subject conventions, accurate `Co-authored-b
 ## Subject convention ladder
 
 Resolve in order:
+
 1. **Layered source-control config** (`docs/conventions/source-control.yaml` + `.local.yaml`; [config-resolution.md](../../reference/config-resolution.md)). Expand literal `Conventional Commits` to the pattern below; use custom anchored regex as-is.
 2. **Project docs/rules/commit-msg hook** when effective config leaves `subject_pattern` unset.
 3. **Default Conventional Commits (11 types:** `build, chore, ci, docs, feat, fix, perf, refactor, revert, style, test`; never `security`; [reference/design-rationale.md](reference/design-rationale.md)):
@@ -72,18 +75,18 @@ Examples: `feat(auth): add OAuth login flow`, `fix(api): handle null user in /me
 3. Run [format-check.md](reference/format-check.md) scoped to this commit's paths and re-stage fixes.
 4. Run exec-bit check **after** step 3 (pathspec required; exit 2 if omitted; pass `--all` only for deliberate whole-index sweep; [reference/exec-bit.md](reference/exec-bit.md)):
 
-```bash
-bash "${CLAUDE_PLUGIN_ROOT}/skills/commit/scripts/exec-bit-check.sh" --fix -- <path>...
-```
+   ```bash
+   bash "${CLAUDE_PLUGIN_ROOT}/skills/commit/scripts/exec-bit-check.sh" --fix -- <path>...
+   ```
 
 5. Draft subject + optional body scoped to staged diff and pre-check subject against resolved pattern (on mismatch, show convention + examples and ask).
 6. If `scripts/fragment-plugins.txt` exists, pipe drafted message from repo root and `git add` printed paths (on exit 2, rerun with `--level major|minor|patch|none`; [reference/changelog-fragments.md](reference/changelog-fragments.md)):
 
-```bash
-bash "${CLAUDE_PLUGIN_ROOT}/scripts/write-changelog-fragments.sh" <<'EOF'
-<the drafted message>
-EOF
-```
+   ```bash
+   bash "${CLAUDE_PLUGIN_ROOT}/scripts/write-changelog-fragments.sh" <<'EOF'
+   <the drafted message>
+   EOF
+   ```
 
 7. Commit via Bash tool heredoc (`git commit -F - --cleanup=verbatim`), adding `--trailer` only when `trailer_policy` calls for one.
 8. Report commit SHA + subject.
@@ -172,7 +175,7 @@ Replace `<skill-dir>` = `${CLAUDE_SKILL_DIR}` in `reference/` commands ([manifes
 ## Reference index. Load on demand
 
 | File | Load when |
-|---|---|
+| --- | --- |
 | [reference/config-probes.md](reference/config-probes.md) | Config-probe shape, `:/` anchoring, omitted `--exclude-standard` |
 | [reference/changelog-fragments.md](reference/changelog-fragments.md) | Step 6 fragment writing and bump mapping |
 | [reference/design-rationale.md](reference/design-rationale.md) | 11-type set, trailer spelling, model-invocation deviation |

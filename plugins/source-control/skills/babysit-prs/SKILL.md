@@ -34,7 +34,7 @@ Read [`${CLAUDE_PLUGIN_ROOT}/reference/review-discipline.md`](../../reference/re
 Parse `[mode] [--unattended] [scope]` orthogonally (`--unattended` anywhere, no value; strip it first before parsing mode/scope). `--unattended` governs only the `/autofix-pr` offer under "Boundary" and never selects/raises a tier or passes to scripts/skills. Bare `unattended` or `--unattended=<value>` is invalid: stop and name `--unattended`.
 
 | Mode | Behavior |
-|---|---|
+| --- | --- |
 | *(none)* (`default_tier`, default `safe`) | Own PRs under watched/current owner; fix branch issues, report blockers/cadence; never resolves threads or merges |
 | `worker` | Safe + auto-resolves *pre-push-outdated* bot threads (on own PRs, only those a lane login already answered; never CRITICAL/security or human threads) + gate-proven merges; requires Python |
 | `autopilot` | All authors under watched owners; fix + resolve addressed threads (bot/AI/human) + gate-proven merges + ready-flip completed drafts; requires Python; deliberate solo-owner opt-in |
@@ -52,6 +52,7 @@ Parse `[mode] [--unattended] [scope]` orthogonally (`--unattended` anywhere, no 
 ## Scope resolution
 
 Resolve deterministically, most specific first (read-only `gh`/`git`):
+
 1. Explicit `owner/repo#N` or `owner/repo`.
 2. Bare `#N` inside a git repo → current repo's `owner/repo#N`.
 3. Bare invocation on a branch with an open PR authored by a self login → that PR only.
@@ -64,7 +65,7 @@ Own-authorship is the default safety boundary (widened only by explicit user ord
 ## Autonomy tiers (per action class)
 
 | Action class | Safe (default) | Worker | Autopilot |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | Discover, snapshot, report | yes | yes | yes (**all authors**) |
 | Fix clear branch-owned CI/bot-review issues, commit, push | yes | yes | yes (research before giving up) |
 | Dedicated conflict worker (`git merge`, never rebase; resolves locally, orchestrator verifies & pushes, [reference/orchestration.md](reference/orchestration.md)) | no, report (inline mechanical freshness merges per [reference/loop.md](reference/loop.md)) | mechanical/textual only, escalate ambiguity | mechanical/textual only, escalate ambiguity |
@@ -94,7 +95,7 @@ Off by default unless `babysit_autopilot_merge_tier` is set. When enabled, runs 
 
 Invoke mutation gates **only** via their bundled `scripts/` wrappers (never bare command names or raw Python); both fail closed without `--allowed-owners`. **Read [reference/safety.md](reference/safety.md) ("Guarded Mutation Wrappers") before composing either command**; never reconstruct flags from memory.
 
-- **Merge readiness (`source-control-babysit-merge`):** safe runs read-only; worker/autopilot pass `--merge --expected-head <vetted-head-sha>` (preceded by `gh pr checks <N> -R owner/repo --required &&` for immediate merge, not arm/enqueue). Missing/stale pin refuses → re-snapshot (never `--allow-unpinned-head` or override flags unattended). **This gate's `ready` field is the sole authority for MERGE-READY**, never `babysit-readiness-gate.sh`'s `READINESS_OK`.
+- **Merge readiness (`${CLAUDE_PLUGIN_ROOT}/scripts/source-control-babysit-merge`):** safe runs read-only; worker/autopilot pass `--merge --expected-head <vetted-head-sha>` (preceded by `gh pr checks <N> -R owner/repo --required &&` for immediate merge, not arm/enqueue). Missing/stale pin refuses → re-snapshot (never pass `--allow-unpinned-head`, and never pass override flags unattended). **This gate's `ready` field is the sole authority for MERGE-READY**, never `babysit-readiness-gate.sh`'s `READINESS_OK`.
 - **Once ready, stop:** after proving readiness (safe) or human-deferred merge, report and end the PR's cycle without arming a background monitor ([reference/orchestration.md](reference/orchestration.md)).
 - **Thread resolution (`source-control-babysit-resolve-thread`):** safe lists only; worker resolves `--autonomous` limited to pre-push-outdated bot threads; autopilot widens to addressed threads including human. Always parse per-thread JSON `action` fields (exit 0 alone never proves resolution).
 - **Independent resolution (`--independent-resolver`):** fresh-context non-author/non-merger resolver for addressed threads that never become `isOutdated` (e.g. docs PRs). One pinned thread per call, machine-validated evidence; refuses multi-finding threads (`skipped-multi-finding-thread`) and escalates; bot-only + security/P1 rules hold ([reference/independent-resolution.md](reference/independent-resolution.md)).
@@ -109,7 +110,7 @@ Engine-backed cycles acquire the queue lease, run orchestrator-only transitions 
 Unexpanded `${user_config.…}` tokens mean unset. Fill `<angle-bracket>` slots in reference files from this table; pass values to scripts as explicit CLI flags only ([Reference a saved value](https://code.claude.com/docs/en/plugins/manifest-reference#reference-a-saved-value)).
 
 | Key | Value | Flag delivery | Unset behavior |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | `babysit_watched_owners` | `${user_config.babysit_watched_owners}` | `--owners`, `--allowed-owners` (fail-closed) | current repo's owner |
 | `babysit_self_logins` | `${user_config.babysit_self_logins}` | `--extra-self`, `--self-logins` | none (+ current login) |
 | `babysit_intended_write_identity` | `${user_config.babysit_intended_write_identity}` | `--intended-write-identity` | dormant |
@@ -147,12 +148,13 @@ Engine and gates are stdlib Python under `${CLAUDE_PLUGIN_ROOT}/skills/babysit-p
 ## Per-PR checklist (safe core, each PR, every iteration)
 
 Oldest-first FIFO ([reference/loop.md](reference/loop.md)):
+
 - [ ] **Step 0, Discovery:** open in-scope PRs (0 PRs → report & schedule idle wake).
 - [ ] **Step 0.1, Fresh rescan:** `${CLAUDE_PLUGIN_ROOT}/scripts/fetch-all-pr-comments.sh` (set `FETCH_COMMENTS_OWNER`/`FETCH_COMMENTS_REPO` if outside checkout); filter own replies; forge is source of truth.
 - [ ] **Step 0.2, Checkout:** align HEAD with forge PR head (detached if branch locked in sibling worktree); read-only on mismatch/dirty tree.
 - [ ] **Step 0.3, Freshness:** fetch + `git merge-base --is-ancestor`; merge-only (never rebase).
 - [ ] **Step 1, Event delivery:** cloud poll / push channel / one Monitor watch per session.
-- [ ] **Steps A–F, Iteration:** terminal check, CI classification, extract findings, per-finding D1–D7.5 ([review-discipline](../../reference/review-discipline.md) §3), run `${CLAUDE_PLUGIN_ROOT}/scripts/babysit-readiness-gate.sh <N>` (append `--extra-self "<val>"` if `${user_config.babysit_self_logins}` set; must exit `READINESS_OK` = findings decomposed, NOT merge-ready).
+- [ ] **Steps A–F, Iteration:** terminal check, CI classification, extract findings, per-finding D1–D7.5 ([review-discipline](../../reference/review-discipline.md) §3), run `${CLAUDE_PLUGIN_ROOT}/scripts/babysit-readiness-gate.sh <N>` (append `--extra-self "<val>"` if `${user_config.babysit_self_logins}` set; must exit `0` with `READINESS_OK` = findings decomposed, NOT merge-ready).
 - [ ] **Step 5, Commit + push:** one refspec push per wave; replies cite commit SHAs.
 - [ ] **Step 6–7, Transition & self-pace:** next-oldest PR; schedule next wake per §5.3.
 
@@ -220,7 +222,7 @@ Replace `<skill-dir>` with `${CLAUDE_SKILL_DIR}` and `<plugin-root>` with `${CLA
 ## Reference index. Load on demand
 
 | File | Load when |
-|---|---|
+| --- | --- |
 | [reference/safety.md](reference/safety.md) | Before any mutation; guard map: [reference/guard-contract.md](reference/guard-contract.md) |
 | [reference/runbook-cycle.md](reference/runbook-cycle.md) | Engine-backed queue/worker cycle sequence |
 | [reference/loop.md](reference/loop.md) | Safe tier or Python-free degrade loop |

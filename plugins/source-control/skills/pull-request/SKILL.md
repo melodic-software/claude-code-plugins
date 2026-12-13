@@ -34,6 +34,7 @@ Unless this section says otherwise, treat a failure (not a repository, git unava
 Drive a single PR end-to-end (prep, create, ready, monitor, comments, merge, post-merge worktree transition), detecting state and resuming.
 
 **Two non-negotiable gates:**
+
 1. **Finding verification** (prep): verify every agent review finding against current docs and actual code before presenting it.
 2. **Research-gated CI fixes** (monitor): establish multi-source research consensus on root cause before writing a CI fix.
 
@@ -42,7 +43,8 @@ Drive a single PR end-to-end (prep, create, ready, monitor, comments, merge, pos
 Runs on `git`, forge CLI ([GitHub provider reference](../../reference/providers/github/README.md)), `jq`, and bundled scripts (`${CLAUDE_PLUGIN_ROOT}/skills/pull-request/scripts/` and `<scripts-dir>` = `${CLAUDE_PLUGIN_ROOT}/scripts/`). Verify `command -v jq` before parsing forge output (stop with <https://jqlang.org/download/> if missing). Python 3.11+ is needed for Gate 7 thread readiness (holds unproven if absent) and `media` / stale-media check (stops with <https://www.python.org/downloads/> if absent). Adjacent skills/tools are optional; follow inline guidance if absent. Read consuming repo `CLAUDE.md`/`AGENTS.md`/rules before creating or merging.
 
 **Config keys** (layer cascade: [config-resolution.md](../../reference/config-resolution.md); literal unexpanded `${user_config.*}` means unset):
-- **PR title format:** `pr_title_pattern` (`docs/conventions/source-control.yaml`) → project docs/rules → Conventional Commits 11 types (`build, chore, ci, docs, feat, fix, perf, refactor, revert, style, test`; never `security`; [commitlint `type-enum`](https://github.com/conventional-changelog/commitlint/tree/master/%40commitlint/config-conventional#type-enum), as of 2026-11-10). Suggest `/source-control:setup` if unconfigured.
+
+- **PR title format:** `pr_title_pattern` (`docs/conventions/source-control.yaml`) → project docs/rules → Conventional Commits 11 types (`build, chore, ci, docs, feat, fix, perf, refactor, revert, style, test`; never `security`; [commitlint `type-enum`](https://github.com/conventional-changelog/commitlint/tree/master/%40commitlint/config-conventional#type-enum)). Suggest `/source-control:setup` if unconfigured.
 - **PR-body attribution:** `pr_body_attribution` (absent → default line, `none` → omit, other → literal line; [reference/create.md](reference/create.md) §2.4.1).
 - **Branch-to-issue grammar:** `branch_issue_pattern` (POSIX ERE, last capture group = item ref) → deprecated `${user_config.branch_issue_pattern}` (relay stderr deprecation note) → bound tracker adapter → built-in `<type>/<N>-<slug>` (`routine-issue-<N>`).
 - **PR open state** (`ready` default, or `draft`): base-branch `pr_open_state` > `${user_config.pr_open_state}`; explicit draft request overrides both ([reference/create.md](reference/create.md) §2.4.3).
@@ -55,7 +57,7 @@ Runs on `git`, forge CLI ([GitHub provider reference](../../reference/providers/
 `$ARGUMENTS`:
 
 | Action | Entry | Use case |
-|---|---|---|
+| --- | --- | --- |
 | *(empty)* | Smart default | Detect state, resume right phase |
 | `prep [quick\|review-only\|simplify-only]` | Phase 1 | Review (skipped if CI review lane healthy, [reference/review-venue.md](reference/review-venue.md)) + verify findings + simplify + comment pass + build check |
 | `create [--draft '<reason>']` | Phase 2 | Branch check + commit + changelog fragments (§2.3.3) + push + open draft (`Closes` only if diff delivers all done-when items, else `Refs:` + `## Remaining`, §2.4.0–2.4.1), then run `ready` if open state is `ready` ([reference/create.md](reference/create.md)) |
@@ -88,6 +90,7 @@ Resolve PR number/URL live from the forge once at phase entry (naming branch exp
 ## Phase 0: Parse action and detect state
 
 Strip `--unattended` first (pass on to `ready` only). If no action remains, run smart default:
+
 1. On default branch → tell user to create a worktree/branch first.
 2. Resolve current branch's PR (`number`, `state`, `isDraft`):
    - None → Phase 1 (`prep`; skip steps 3–6).
@@ -102,7 +105,7 @@ Strip `--unattended` first (pass on to `ready` only). If no action remains, run 
 ## Phases
 
 | Phase | File | Actions |
-|---|---|---|
+| --- | --- | --- |
 | 1. Prep | [reference/prep.md](reference/prep.md) | `prep`, `prep quick`, `prep review-only`, `prep simplify-only` |
 | 2. Create | [reference/create.md](reference/create.md) | `create` |
 | 2.5. Ready | [reference/ready-for-review.md](reference/ready-for-review.md) | `ready` |
@@ -122,7 +125,7 @@ Load [reference/full-lifecycle.md](reference/full-lifecycle.md) only when invoke
 ## Fetch CI logs (`/source-control:pull-request fetch-logs <pr|run> [--failed|--raw|--job <job-id>]`)
 
 | Invocation | Returns |
-|---|---|
+| --- | --- |
 | `fetch-logs <pr>` (default) | `::error::` + `::warning::` annotations across head check runs |
 | `fetch-logs <pr> --failed` | Failed/timed-out/cancelled check annotations only |
 | `fetch-logs <run> --raw` | Full CI log ZIP dump |
@@ -228,7 +231,7 @@ Replace `<skill-dir>` = `${CLAUDE_SKILL_DIR}`, `<plugin-root>` = `${CLAUDE_PLUGI
 ## Gotchas
 
 - **Verify every finding** against docs/code before presenting.
-- **Prioritized CI log fetch:** annotations → full archive (pass `--max-bytes <val>` when `${user_config.fetch_logs_max_bytes}` differs from 52428800) → failed-log view last. Never broad-grep `error|fail`.
+- **Prioritized CI log fetch:** annotations (`fetch-logs <pr>` / `--failed`) → full archive (`fetch-logs <run> --raw` or `--job <id>`, passing `--max-bytes <val>` to `fetch-logs` when `${user_config.fetch_logs_max_bytes}` differs from `52428800`) → failed-log view last. Never broad-grep `error|fail`.
 - **OIDC workflow-file failures:** readiness exempts only non-required checks that ran base branch's copy; otherwise blocking.
 - **Always pass explicit `<pr_number>`**; use `git branch -D` after squash merge; ban `git add -A`/`.`.
 - **Bot comments:** react (👍/👎/👀) + per-finding classification reply, read back to verify; resolve bot-only threads only when D7.5 holds ([monitor.md](reference/monitor.md)). Never resolve human/own threads.
