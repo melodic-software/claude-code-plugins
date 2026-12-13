@@ -14,7 +14,9 @@ then each Workflow agent, and keeps one event per friction moment:
 - `prompt-approved`: a call the person approved at a permission prompt.
 - `agent-ask`: the agent asked the person something (an `AskUserQuestion` call, or a turn whose last
   text asks), with the person's `reply` classed `approve`, `correction`, `rejected` or `other`.
-- `handoff`: the agent handed a step to the person (a command to run, text to paste), with `reply`.
+- `handoff`: the agent handed a step to the person (a command to run, text to paste, a `Needs you`
+  or `Decision needed` section, a step to do "yourself") anywhere in its last text, with `reply`;
+  a reply whose first line asks the agent to do the step itself ("do it for me") is `rejected`.
 - `user-command`: the person ran a `!` shell command.
 - `correction` and `approve-reply`: a short typed turn of that class that answered no detected ask.
 - `interrupt`: the person interrupted a main-transcript turn, or a `system` `agents_killed` record
@@ -52,6 +54,7 @@ EVENT_CAP = 200
 PERMISSION_INPUT_CHARS = 80
 TOOL_WAIT_S = 300
 ASK_TAIL_CHARS = 600
+NEGATION_WINDOW_CHARS = 40
 
 ASK_RE = re.compile(
     r"\b(shall i|should i|do you want me to|want me to|would you like me to|ok(ay)? to (proceed|continue|go ahead)|"
@@ -66,6 +69,25 @@ HANDOFF_RE = re.compile(
     r"(?<!nothing )(?<!nothing is )(?<!nothing's )(?<!nothing else is )(?<!nothing new is )waiting on you|"
     r"(?<!nothing )(?<!nothing else )needs? your (approval|review|action))"
     r"|`!\s?[\w./~-]",
+    re.I,
+)
+HANDOFF_HEADING_RE = re.compile(
+    r"^[ \t>]*(?:[-*+][ \t]+)?(?:#{1,6}[ \t]*)?(?:\*\*|__)?[ \t]*(?:needs you|decisions? needed)\b(?P<rest>.*)$",
+    re.I | re.M,
+)
+EMPTY_SECTION_RE = re.compile(r"(?:none|nothing|n/?a)\b", re.I)
+YOURSELF_RE = re.compile(
+    r"\b(?:run|make|add|apply|merge|approve|click|resolve|edit|paste|type|open|set|install|change)\b"
+    r"[^\n.;]{0,80}?\byourself\b|\byou make the (?:edit|change)s?\b",
+    re.I,
+)
+NEGATED_RE = re.compile(
+    r"\b(?:no|none|nothing|never|don't|do not|doesn't|does not|won't|will not)\b", re.I
+)
+DO_IT_FOR_ME_RE = re.compile(
+    r"\b(?:do|make|add|run|apply|resolve|fix|handle|merge|open|edit)\b[^\n]{0,40}?\bfor me\b|"
+    r"\byou do (?:it|this|that|these|them)\b|"
+    r"\bi want you to (?:do|make|add|run|apply|resolve|fix|handle|merge|open|edit)\b",
     re.I,
 )
 APPROVE_RE = re.compile(
@@ -211,6 +233,37 @@ def _matched_line(text: str, match: re.Match) -> str:
     start = text.rfind("\n", 0, match.start()) + 1
     end = text.find("\n", match.end())
     return text[start : end if end != -1 else len(text)].strip()
+
+
+def handoff_line(text: str) -> str | None:
+    """The line that hands the person a step anywhere in `text`, or None: a `Needs you` or
+    `Decision needed` heading whose section is not none or nothing, or an unnegated "... yourself",
+    "you make the edit" or `HANDOFF_RE` phrase."""
+    for match in HANDOFF_HEADING_RE.finditer(text):
+        line = _matched_line(text, match)
+        body = match["rest"].strip(" \t*_:-–—")
+        if not body:
+            body = next(
+                (ln.strip() for ln in text[match.end() :].splitlines() if ln.strip()),
+                "",
+            )
+            line = f"{line} {body}".strip()
+        if not EMPTY_SECTION_RE.match(body):
+            return line
+    for pattern in (YOURSELF_RE, HANDOFF_RE):
+        for match in pattern.finditer(text):
+            if not _negated(text, match):
+                return _matched_line(text, match)
+    return None
+
+
+def _negated(text: str, match: re.Match) -> bool:
+    """Whether the words just before `match`, within its clause, negate it."""
+    start = max(
+        match.start() - NEGATION_WINDOW_CHARS,
+        *(text.rfind(sep, 0, match.start()) + 1 for sep in ("\n", ". ", "; ", ", ")),
+    )
+    return bool(NEGATED_RE.search(text, start, match.start()))
 
 
 class FrictionScan:
@@ -399,10 +452,13 @@ class FrictionScan:
         asked = self.last_text
         self.last_text = None
         tail = asked[-ASK_TAIL_CHARS:] if asked else ""
-        handoff = HANDOFF_RE.search(tail)
+        handoff = handoff_line(asked) if asked else None
         ask = ASK_RE.search(tail)
-        if handoff:
-            self._event("handoff", ts, reply=reply, target=_matched_line(tail, handoff))
+        if handoff is not None:
+            first_line = text.strip().split("\n", 1)[0]
+            if DO_IT_FOR_ME_RE.search(first_line):
+                reply = "rejected"
+            self._event("handoff", ts, reply=reply, target=handoff)
         elif ask and ("?" in tail or re.search(r"let me know|reply", tail, re.I)):
             self._event("agent-ask", ts, reply=reply, target=_matched_line(tail, ask))
         elif reply == "correction":
