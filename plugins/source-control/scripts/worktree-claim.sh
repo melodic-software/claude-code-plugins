@@ -14,7 +14,8 @@
 #   1  report: one or more linked worktrees are unlocked (UNCLAIMED)
 #      stale: not provably stale (unlocked, reasonless, another host, a running
 #      process holds the session, the session registry is missing or malformed,
-#      or a transcript changed within the idle window; for a session-less
+#      the lock is recent or undated, or a transcript changed within the idle
+#      window; for a session-less
 #      "lane active on <host> since <utc>" lock: set within the idle window, a
 #      live session with no cwd or one at or under the path, a process whose cwd
 #      is there, a recent transcript naming the path or unreadable, an
@@ -357,6 +358,15 @@ if ! repo_dir="$(resolve_repo_dir "$repo_hint")"; then
   exit "$EX_ENV"
 fi
 
+case "$cmd" in
+  claim | release | handover | take)
+    if ! worktree_claim_guard "$repo_dir"; then
+      printf '%s: worktree claim guard busy or unavailable in %s\n' "$PROG" "$repo_dir" >&2
+      exit "$EX_ENV"
+    fi
+    ;;
+  *) ;;
+esac
 if ! parse_worktrees "$repo_dir"; then
   printf '%s: could not list worktrees in %s (%s)\n' "$PROG" "$repo_dir" "$(worktree_list_z_floor_note)" >&2
   exit "$EX_ENV"
@@ -429,12 +439,20 @@ ensure_claim_session() {
 }
 
 lock_one() {
-  local idx="$1" wt_path existing state reason
+  local idx="$1" wt_path existing state reason since utc
   wt_path="${WT_PATHS[idx]}"
   existing="${WT_REASONS[idx]}"
   state="$(classify_lock_state "$idx" "$session_id")"
   case "$state" in
     ours)
+      since="${existing#*" session $session_id since "}"
+      since="${since%%;*}"
+      TZ=UTC0 printf -v utc '%(%Y-%m-%dT%H:%M:%SZ)T' -1
+      if worktree_timestamp_valid "$since" && [[ "$since" < "$utc" ]]; then
+        reason="${existing/ since $since/ since $utc}"
+        relock "$wt_path" "$existing" "$reason" || return
+        existing="$reason"
+      fi
       printf '%s\n' "$existing"
       return "$EX_OK"
       ;;
@@ -746,18 +764,43 @@ registry_readable() {
 }
 
 session_is_free() {
-  local entry_sid entry_pid entry_start rc
+  local wt="$1" owner="${2:-}" sid pid start cwd canon rc
   registry_readable || return 1
-  while IFS=$'\t' read -r entry_sid entry_pid entry_start _; do
-    [[ "$entry_sid" == "$1" ]] || continue
-    proc_start_time "$entry_pid"
+  while IFS=$'\t' read -r sid pid start cwd; do
+    [[ -n "$sid" ]] || continue
+    if [[ -n "$owner" && "$owner" != "$sid" ]]; then
+      [[ -n "$cwd" ]] || continue
+      cwd="$(posix_cwd "$cwd")" || {
+        STALE_NOTE="not provable: cannot resolve session $sid working directory"
+        return 1
+      }
+      canonicalize_path_to canon "$cwd"
+      at_or_under "$canon" "$wt" || continue
+    fi
+    proc_start_time "$pid"
     rc=$?
     if ((rc == 2)); then
-      STALE_NOTE="not provable: cannot read the start time of process $entry_pid on this host"
+      STALE_NOTE="not provable: cannot read the start time of process $pid on this host"
       return 1
     fi
-    if ((rc == 0)) && [[ "$PROC_START" == "$entry_start" ]]; then
-      STALE_NOTE="not provable: session $1 is held by running process $entry_pid"
+    if ((rc != 0)) || [[ "$PROC_START" != "$start" ]]; then
+      continue
+    fi
+    if [[ "$sid" == "$owner" ]]; then
+      STALE_NOTE="not provable: session $sid is held by running process $pid"
+      return 1
+    fi
+    if [[ -z "$cwd" ]]; then
+      STALE_NOTE="not provable: live session $sid records no cwd"
+      return 1
+    fi
+    if ! cwd="$(posix_cwd "$cwd")" || [[ -z "$cwd" ]]; then
+      STALE_NOTE="not provable: live session $sid has a non-POSIX cwd and cygpath is not available to convert it"
+      return 1
+    fi
+    canonicalize_path_to canon "$cwd"
+    if at_or_under "$canon" "$wt"; then
+      STALE_NOTE="not provable: live session $sid (process $pid) works in $canon"
       return 1
     fi
   done <<<"$REGISTRY_ROWS"
@@ -821,15 +864,29 @@ PROC_CWD_SCAN=""
 PROC_CWDS=()
 scan_proc_cwds() {
   [[ -z "$PROC_CWD_SCAN" ]] || return 0
-  local line
-  while IFS= read -r line; do
-    PROC_CWDS+=("$line")
-  done < <(find /proc -mindepth 2 -maxdepth 2 -name cwd -printf '%h\t%l\n' 2>/dev/null)
-  if ((${#PROC_CWDS[@]} > 0)); then PROC_CWD_SCAN=ok; else PROC_CWD_SCAN=failed; fi
+  PROC_CWD_SCAN=failed
+  # shellcheck source=lib/worktree-holders.sh
+  source "$SCRIPT_DIR/lib/worktree-holders.sh" || return 1
+  mapfile -d '' -t PROC_CWDS < <(holders_live_targets_z /proc cwd) || return 1
+  wait "$!" && ((${#PROC_CWDS[@]} > 0)) && PROC_CWD_SCAN=ok
+}
+
+lock_past_idle_window() {
+  local since="$1" now cutoff
+  if ! worktree_timestamp_valid "$since"; then
+    STALE_NOTE="not provable: the lock has no valid creation timestamp"
+    return 1
+  fi
+  printf -v now '%(%s)T' -1
+  TZ=UTC0 printf -v cutoff '%(%Y-%m-%dT%H:%M:%SZ)T' "$((now - 10#$idle_minutes * 60))"
+  if [[ ! "$since" < "$cutoff" ]]; then
+    STALE_NOTE="not provable: the lock was set within $idle_minutes minutes ($since)"
+    return 1
+  fi
 }
 
 sessionless_stale() {
-  local wt="$1" host="$2" since="$3" now cutoff sid pid start cwd canon rc hit line
+  local wt="$1" host="$2" since="$3" sid pid start cwd canon rc hit line
   if [[ "$host" != "$THIS_HOST" ]]; then
     STALE_NOTE="not provable: the lock is from host $host, not this host"
     return 1
@@ -839,38 +896,8 @@ sessionless_stale() {
     STALE_NOTE="not provable: a lock that names no session is judged on Linux only"
     return 1
   fi
-  printf -v now '%(%s)T' -1
-  TZ=UTC0 printf -v cutoff '%(%Y-%m-%dT%H:%M:%SZ)T' "$((now - idle_minutes * 60))"
-  if [[ ! "$since" < "$cutoff" ]]; then
-    STALE_NOTE="not provable: the lock was set within $idle_minutes minutes ($since)"
-    return 1
-  fi
-  registry_readable || return 1
-  while IFS=$'\t' read -r sid pid start cwd; do
-    [[ -n "$sid" ]] || continue
-    proc_start_time "$pid"
-    rc=$?
-    if ((rc == 2)); then
-      STALE_NOTE="not provable: cannot read the start time of process $pid on this host"
-      return 1
-    fi
-    if ((rc != 0)) || [[ "$PROC_START" != "$start" ]]; then
-      continue
-    fi
-    if [[ -z "$cwd" ]]; then
-      STALE_NOTE="not provable: live session $sid records no cwd"
-      return 1
-    fi
-    if ! cwd="$(posix_cwd "$cwd")" || [[ -z "$cwd" ]]; then
-      STALE_NOTE="not provable: live session $sid has a non-POSIX cwd and cygpath is not available to convert it"
-      return 1
-    fi
-    canonicalize_path_to canon "$cwd"
-    if at_or_under "$canon" "$wt"; then
-      STALE_NOTE="not provable: live session $sid (process $pid) works in $canon"
-      return 1
-    fi
-  done <<<"$REGISTRY_ROWS"
+  lock_past_idle_window "$since" || return 1
+  session_is_free "$wt" || return 1
   scan_proc_cwds
   if [[ "$PROC_CWD_SCAN" != ok ]]; then
     STALE_NOTE="not provable: cannot read process working directories under /proc"
@@ -940,7 +967,9 @@ stale_verdict() {
     STALE_NOTE="not provable: the lock is from host $host, not this host"
     return "$EX_UNCLAIMED_REPORT"
   fi
-  session_is_free "$sid" || return "$EX_UNCLAIMED_REPORT"
+  local since="${reason#*" session $sid since "}"
+  lock_past_idle_window "${since%%;*}" || return "$EX_UNCLAIMED_REPORT"
+  session_is_free "${WT_PATHS[idx]}" "$sid" || return "$EX_UNCLAIMED_REPORT"
   if ((batch)); then
     scan_transcripts '*.jsonl'
   else

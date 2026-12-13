@@ -51,6 +51,15 @@ assert_not_contains "echo does not lock an existing unclaimed tree" "$decoy" "lo
 assert_silent "echo produces no additionalContext" "$OUT"
 
 git -C "$REPO" worktree add -q "$EXT/wt-hook" -b feat/hook
+(
+  # shellcheck source=../scripts/lib/worktree-facts.sh
+  source "$SCRIPT_DIR/../scripts/lib/worktree-facts.sh"
+  worktree_claim_guard "$REPO" || exit 1
+  run "$REPO" "git worktree add $EXT/wt-hook -b feat/hook" "sess-hook-one" 8>&-
+  [[ "$RC" == 0 && "$OUT" == *"wt-hook"* && "$OUT" == *"claim failed"* ]]
+)
+assert_exit "a busy claim warns the session about the unprotected tree" 0 "$?"
+
 run "$REPO" "git worktree add $EXT/wt-hook -b feat/hook" "sess-hook-one"
 assert_exit "claim hook exits 0 after a real add" 0 "$RC"
 stanza=$(wt_stanza "$REPO" wt-hook)

@@ -61,6 +61,15 @@ git -C "$OTHER_REPO" worktree lock --reason "$(reason sess-end-2)" "$ROOT/prefix
 git -C "$OTHER_REPO" worktree add -q "$ROOT/manual" -b feat/manual
 git -C "$OTHER_REPO" worktree lock "$ROOT/manual"
 
+(
+  # shellcheck source=../scripts/lib/worktree-facts.sh
+  source "$SCRIPT_DIR/../scripts/lib/worktree-facts.sh"
+  worktree_claim_guard "$CWD_REPO" || exit 1
+  run "$CWD_REPO" sess-end 8>&-
+  [[ "$(stanza "$CWD_REPO" mine-cwd)" == *"session sess-end since"* ]]
+)
+assert_exit "a concurrent claim change keeps the ending session from unlocking the tree" 0 "$?"
+
 run "$CWD_REPO" sess-end
 assert_exit "the hook exits 0" 0 "$RC"
 assert_silent "a clean release prints nothing" "$OUT"
