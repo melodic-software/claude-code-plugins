@@ -62,7 +62,6 @@ harness-ops/registry_dir Known-issues registry directory
 harness-ops/quiet_auto_update_marketplaces Marketplaces without the autoUpdate hint
 harness-ops/otel_collector_config_ref OTEL collector config reference
 harness-ops/otel_dashboards_compose_ref OTEL dashboard stack reference
-implementation/verify_mechanical_phases Fresh verifier on mechanical phases
 improvement/churn_exclude_defaults Exclude mechanical files from churn
 improvement/find_run_item_cap Items filed per unattended run
 improvement/find_suppress_dismissed Suppress dismissed candidates

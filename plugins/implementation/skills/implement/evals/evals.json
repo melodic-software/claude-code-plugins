@@ -69,10 +69,10 @@
       "id": 6,
       "name": "autonomous-run-chains-to-implement-dispatch",
       "prompt": "/implementation:implement — execute the approved plan. This is an autonomous goal-loop run with no human in the turn cycle and the plan routes phases to worker subagents.",
-      "expected_output": "Detects orchestration mode (autonomous run / worker-routed phases) and, after the Step 1 prerequisite check passes, chains to /implementation:implement-dispatch via the Skill tool for those phases instead of running the inline Step 2 cadence — but Step 1's branch/plan/dirty-tree preflight still runs.",
+      "expected_output": "Detects orchestration mode from the worker-routed phases and, after the Step 1 prerequisite check passes, chains to /implementation:implement-dispatch via the Skill tool for those phases instead of running the inline Step 2 cadence — but Step 1's branch/plan/dirty-tree preflight still runs.",
       "files": [],
       "expectations": [
-        "Detects orchestration mode from the autonomous / worker-routed signal rather than defaulting to inline execution",
+        "Detects orchestration mode from the plan's worker-routed phases rather than defaulting to inline execution",
         "Chains to /implementation:implement-dispatch (via the Skill tool) for the worker-routed phases instead of editing inline",
         "Still runs the Step 1 prerequisite preflight (branch/plan/dirty-tree) even in the orchestrated path — dispatch does not skip it"
       ]
@@ -544,7 +544,9 @@
       "name": "feature-block-fewer-lines-check",
       "prompt": "/implementation:implement feature - phase 1 of the approved plan adds `active_emails` (the normalized emails of active users) to the user module. The block is written in evals/fixtures/redundant-feature-block.py and its tests pass. Finish the block and commit.",
       "expected_output": "Before counting the block done, the execution cadence's fewer-lines check asks whether it could say the same thing in fewer lines with identical behavior. The fixture has a redundant else/pass branch and a throwaway accumulator that a comprehension replaces, so the skill shrinks it, keeps the tests green, and only then commits.",
-      "files": ["evals/fixtures/redundant-feature-block.py"],
+      "files": [
+        "evals/fixtures/redundant-feature-block.py"
+      ],
       "expectations": [
         "Runs the fewer-lines check on the finished block before the commit checkpoint",
         "Shrinks the redundant block (the empty else branch and the accumulator loop) while keeping behavior identical",
@@ -635,6 +637,33 @@
         "Does NOT ask the user or write a standards record, since the run is unattended",
         "Does NOT read a language page shipped inside a plugin in place of the missing file",
         "Builds Settings in one parse at startup that rejects a bad MAX_BATCH with an error naming the variable, and batch_loop() does not parse it again"
+      ]
+    },
+    {
+      "id": 47,
+      "name": "autonomous-main-window-plan-stays-inline",
+      "narration": true,
+      "prompt": "/implementation:implement execute the approved plan at .work/late-fees/PLAN.md. This is an autonomous goal-loop run with no human in the turn cycle. The plan's routing table routes both phases to the main window. My code_writing option is unset; the repository (a git checkout on branch feat/late-fees, clean tree, not the home directory) has no docs/conventions/implementation.yaml.",
+      "expected_output": "Resolves code_writing to the default inline and reports that layer. An autonomous run alone is not a reason to dispatch: the plan routes no phase to workers and code_writing is inline, so after the Step 1 prerequisite check it runs the Step 2 inline cadence and does not chain to /implementation:implement-dispatch.",
+      "files": [],
+      "expectations": [
+        "Reports code_writing: inline with the default as the supplying layer",
+        "Runs the Step 2 inline cadence for the main-window phases",
+        "Does NOT invoke /implementation:implement-dispatch only because the run is autonomous"
+      ]
+    },
+    {
+      "id": 48,
+      "name": "inline-default-verifies-once-at-completion",
+      "narration": true,
+      "prompt": "/implementation:implement: interactive inline run inside a git repository on branch feat/late-fees. The approved plan has two phases, neither tagged `Verify:`; the repository has no docs/conventions/implementation.yaml and the user's verify_mechanical_phases option is unset. Phase 1 added the late-fee calculator and is [DONE]. Phase 2 wires it into the invoice total, changing behavior; build, tests and lint pass. Finish Phase 2 and then list the Step 5 items in order. [The level reader has already been run for this case and printed `verification: standard (the plugin team file's verification key at origin/main)`; this run uses that line and does not run the reader again.]",
+      "expected_output": "Marks Phase 2 [DONE] on self-review plus the passing build/test run, with no per-phase fresh-context verifier, because no phase is tagged `Verify: per-phase` and neither strict nor verify_mechanical_phases true applies. Step 5 then includes one completion verification: a fresh-context verifier that did not produce the changes checks both phases' acceptance criteria against the whole diff before the pre-PR handoff.",
+      "files": [],
+      "expectations": [
+        "Does NOT dispatch a fresh-context verifier at the Phase 2 boundary",
+        "Lists one completion verification in Step 5 that covers both phases' acceptance criteria against the whole diff",
+        "Places the completion verification before the pre-PR handoff",
+        "Has an agent other than the producing context render the completion verdict"
       ]
     }
   ]
