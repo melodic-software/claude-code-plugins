@@ -75,6 +75,7 @@ when needed (pptxgenjs cannot inline SVG with `currentColor`) or skip the provid
 | langchain | `langchain` | |
 | vscode | `visualstudiocode` | Other / Microsoft cross-listed |
 | huggingface | `huggingface` | |
+| firecrawl | `firecrawl` | add when first encountered |
 
 **Add providers through the maintained source map, not generated output.** Update
 `PROVIDER_LOGOS` in `emit-slides-data.js`. Prefer the text-only fallback. If a logo is
