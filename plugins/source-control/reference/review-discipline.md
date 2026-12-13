@@ -310,12 +310,16 @@ flow the PR's base repository takes `<owner>/<repo>`'s place, named explicitly.
   these writes when it has one; plain `gh` otherwise.
   Answering an inline finding with a detached issue comment orphans the reply from the thread
   the reviewer tracks: a routing error, not a style choice
-  - [ ] **verify reply exists, on the surface it was posted to:** inline threaded replies →
-    `gh api --paginate "repos/<owner>/<repo>/pulls/<pr>/comments?per_page=100" --jq '.[] |
-    select(.in_reply_to_id == <original-id> and .user.login == "<posting-identity>")'`;
+  - [ ] **verify reply exists, on the surface it was posted to:** `<reply-id>` is the comment id
+    the write returned (the `id` field of the `replies` response; the `#issuecomment-<id>` suffix
+    of the URL `gh pr comment` prints). A write that returned no id failed. Inline threaded
+    replies → `gh api --paginate "repos/<owner>/<repo>/pulls/<pr>/comments?per_page=100" --jq '.[] |
+    select(.id == <reply-id> and .in_reply_to_id == <original-id> and .user.login == "<posting-identity>")'`;
     issue-level → `gh api --paginate "repos/<owner>/<repo>/issues/<pr>/comments?per_page=100"
-    --jq '.[] | select(.user.login == "<posting-identity>" and (.body | contains("<!-- d5 finding=")))
-    | .body'`. Without the identity filter any existing comment passes a failed write. Querying only
+    --jq '.[] | select(.id == <reply-id> and .user.login == "<posting-identity>" and (.body |
+    contains("<!-- d5 finding="))) | .body'`. Without the reply id an earlier D5 reply by the same
+    account (to another finding, or earlier in the same thread) passes a failed write; without the
+    identity filter any existing comment does. Querying only
     issues/comments false-fails a correctly posted inline reply; so does dropping `--paginate`,
     since one page can miss your reply, the newest item (page size and order: [GitHub, About
     pagination](https://docs.github.com/en/rest/using-the-rest-api/using-pagination-in-the-rest-api#about-pagination))
