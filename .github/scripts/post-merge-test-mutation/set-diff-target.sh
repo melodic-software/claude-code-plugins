@@ -18,9 +18,7 @@ else
   echo "::warning::no usable previous head; mutating only the head commit $AFTER"
 fi
 printf '.base/\n.lane/\nmutation-data/\n' >>.git/info/exclude
-# shellcheck disable=SC2016 # the backticks are the markdown fence
-printf '# Written by post-merge-test-mutation.yml.\n\n```yaml\ndiff-target: %s\n```\n' "$target" \
-  >.claude/mutation-testing.local.md
+printf 'diff-target: %s\n' "$target" >docs/conventions/mutation-testing.local.yaml
 [[ -z "$(git status --porcelain)" ]] || {
   echo "::error::the checkout is not clean before the audit"
   exit 1

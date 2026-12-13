@@ -57,11 +57,11 @@ cache build rather than adding to it, so a snapshot need not hold all of them at
 
 Pinned toolchains found:
 
-- **.NET SDK 10.0.400**, pinned by medley and claude-code-account-rotation, which set
-  `rollForward: disable`, so the exact patch is required, and by ci-workflows without a
-  `rollForward`. **10.0.401** (github-iac, also `rollForward: disable`) is now in the fallback
-  list too. The fallback list matches the fleet pins above, `10.0.400 10.0.401` (per
-  `components/cloud-environment/setup.sh` in standards, verified 2026-09-15).
+- **.NET SDK 11.0.100**, pinned by medley, which sets `rollForward: disable`, so the exact patch
+  is required, and by ci-workflows without a `rollForward`. github-iac and
+  claude-code-account-rotation pin **11.0.101** with `rollForward: latestPatch`. The fallback list
+  is `11.0.100` (`DOTNET_FALLBACK_VERSIONS` in `components/cloud-environment/setup.sh` in
+  standards, verified 2026-12-13).
 - **Node 24.21.0**, the fleet fallback the setup script installs when the checked-out repo pins no
   `.node-version` (`NODE_FALLBACK_VERSION` in `components/cloud-environment/setup.sh` in
   standards, verified 2026-11-06); this repository pins the same version. Compare it

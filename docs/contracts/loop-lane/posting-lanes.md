@@ -16,7 +16,15 @@ Record for the loop-lane [confirm-then-record pattern](README.md#confirm-then-re
 | `post-merge-file-demotion-issues` | alert issue or comment | concurrency: per workflow, event and head sha |
 | `post-merge-test-mutation` | one PR comment on surviving/uncovered mutants (`report` job) | concurrency: `post-merge-test-mutation`, `cancel-in-progress: false`; [details](posting-lanes-details.md#post-merge-and-release) |
 | `release-publish-plugins` | release commit/branch/PR, auto-merge | concurrency: `release-plugins`; [details](posting-lanes-details.md#post-merge-and-release) |
-| `pr-run-plugin-evals`, `maintenance-check-links-online` (standards-synced), `maintenance-audit-test-selection`, `factory-pr-pipeline-review-signal`, `post-merge-detect-silent-revert`, `pr-test-platforms` | none (read-only token) | not a posting lane |
+| `pr-run-plugin-evals` | eval-pair record comment on the PR in compare mode (`compare-record` job) | concurrency: `eval-compare-<pr>-<target>-<cases>`, `cancel-in-progress: true` |
+| `upstream-apply-changelog` | branches, PRs, handoff issues | concurrency: `upstream-apply-changelog`, `queue: max` |
+| `maintenance-tidy-code-upkeep` | tidy branches and PRs | concurrency: `maintenance-tidy-code-upkeep-batch`, `cancel-in-progress: false` |
+| `maintenance-scan-architecture` | files issues | concurrency: `maintenance-scan-architecture`, `cancel-in-progress: false` |
+| `maintenance-measure-skill-edit` | branch and draft PR | concurrency: `maintenance-measure-skill-edit-<plugin>-<skill>`, `cancel-in-progress: false` |
+| `maintenance-file-dead-links` | one rollup issue | concurrency: `maintenance-file-dead-links`, `cancel-in-progress: false` |
+| `maintenance-delete-stale-branches` | deletes branches | concurrency: `maintenance-delete-stale-branches`, `cancel-in-progress: false` |
+| `intake-label-outside-actor-activity` | label, Work status, one comment per outside actor | concurrency: `security-outside-actor-<number>`, `queue: max` |
+| `maintenance-check-links-online` (standards-synced), `maintenance-audit-test-selection`, `factory-pr-pipeline-review-signal`, `post-merge-detect-silent-revert`, `pr-test-platforms` | none (read-only token) | not a posting lane |
 
 ## Local loop lanes
 

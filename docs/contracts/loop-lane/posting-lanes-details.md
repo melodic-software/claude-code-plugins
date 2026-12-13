@@ -8,5 +8,5 @@ Uncovered. Label and body-edit events take per-run concurrency groups (`ci-contr
 
 ## Post-merge and release
 
-- **`post-merge-test-mutation`**: model-free `report` job posts one comment only when mutants survive or lack coverage (other outcomes go to step summary; refusals/all-not-run emit `::warning::`). Group `post-merge-test-mutation-<head sha>` (`cancel-in-progress: false`) serializes per head, and check-then-act edits the existing `<!-- post-merge-test-mutation -->` `github-actions[bot]` comment.
+- **`post-merge-test-mutation`**: model-free `report` job posts one comment only when mutants survive or lack coverage (other outcomes go to step summary; refusals/all-not-run emit `::warning::`). Group `post-merge-test-mutation` (`cancel-in-progress: false`) serializes every run, and check-then-act edits the existing `<!-- post-merge-test-mutation -->` `github-actions[bot]` comment.
 - **`release-publish-plugins`**: concurrency `release-plugins`. `cancel-in-progress` applies on scheduled/dispatched runs (could cancel between head write and PR edit); push runs and runs triggered when PR Require Checks completes on `release/plugins` wait.

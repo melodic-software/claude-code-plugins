@@ -63,9 +63,8 @@ Fill every `{{...}}` variable per [variables-and-injection.md](variables-and-inj
 > instead; unrouted or complex phases stay on `implementer`. Pass an explicit per-invocation `model`
 > only for the exceptions the agent frontmatter does not carry:
 > `opus` for conflict resolution and any security-surface work,
-> unconditionally (the frontier rung waits on an owner decision and a per-week Fable allowance, as the
-> CI lane profiles' ladder paragraph under "Models" in
-> `docs/conventions/pr-pipeline/README.md` records; recheck when both are set); the strong tier (`opus`) for a judgment-call dispatch that does not
+> unconditionally (the frontier rung waits on an owner decision and a per-week Fable allowance;
+> recheck when both are set); the strong tier (`opus`) for a judgment-call dispatch that does not
 > ride the implementer surface. Those aliases follow the loop-lane
 > convention ("Capability tiers" and "Alias binding", whose note on
 > Agent dispatches is why the frontier work above names `opus`), and the

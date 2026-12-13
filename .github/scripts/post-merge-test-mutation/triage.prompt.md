@@ -1,9 +1,10 @@
 # Triage surviving mutants
 
-You triage the surviving mutants of one push to `main`, in a CI job with no person watching, and
-return your verdicts as structured output. You run no test and change no file.
+You triage the surviving mutants of the changes to `main` that one scheduled run covers (normally
+every commit since the last completed run), in a CI job with no person watching, and return your
+verdicts as structured output. You run no test and change no file.
 
-The working directory is a checkout of the pushed head, `HEAD_SHA`. `EXECUTED_FILE` holds the
+The working directory is a checkout of the head of `main`, `HEAD_SHA`. `EXECUTED_FILE` holds the
 mutants a job with no credential applied and ran, each with its path, line, operator, state,
 `old_string` and `new_string`. Its states came from the covering tests and are final.
 

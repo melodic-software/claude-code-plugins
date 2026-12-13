@@ -24,16 +24,6 @@ or out.
 The driving tool's `## Launch`. Only terminal-session entry points need it: a `logs` capture runs
 Claude Code in print mode and starts and stops its own process.
 
-The pr-verify capture and the whole-map pass type no turn in a terminal session: our decision
-for a driven session that runs on the pr-verify API key. Before changing it, read which usage
-that key's credits pay for:
-<https://platform.claude.com/docs/en/about-claude/api-credits-for-subscribers#what-the-credits-cover>.
-In those two runs, launch the session, since the Mask's `values:` source reads it, and type no
-turn in it. Record each entry point typed at the prompt as
-`not driven (the key's credits do not cover interactive Claude Code)`, drive the print-mode entry
-point alone, and take every step's result, the Proof included, from its `logs` capture: a step
-that asks for a terminal screenshot records the `logs` path and its `Budget:` values instead.
-
 Data: none: a run reuses the person's signed-in Claude Code config directory, per the driving
 tool's `Data:` line.
 
@@ -66,10 +56,7 @@ The driving tool's `## Mask`.
 
 - A local drive launches Claude Code with `--restricted`. A skill step that needs a tool that launch
   removes stops there: record the step and its entry point, and never drop the flag. Which tools it
-  removes: the `--restricted` row of <https://code.claude.com/docs/en/cli-reference#cli-flags>. The
-  pr-verify capture's driven session launches through the broker with `--in-sandbox`, without
-  `--restricted`, so Bash is there, and starts in a writable clone of the pull request's head with
-  its git history.
+  removes: the `--restricted` row of <https://code.claude.com/docs/en/cli-reference#cli-flags>.
 - A Parts line marked `No slash command.` or `No plain-words entry.` names the entry points that
   skill lacks.
 - After the first turn the session may draw "Teach auto mode about your environment?". Escape
@@ -120,10 +107,12 @@ The driving tool's `## Mask`.
 - docs-naming | features/docs-naming/README.md | entry points: 4 | sources: plugins/docs-naming/skills/*/SKILL.md
 - domain-driven-design | features/domain-driven-design/README.md | entry points: 4 | sources: plugins/domain-driven-design/skills/*/SKILL.md
 - education | features/education/README.md | entry points: 4 | sources: plugins/education/skills/*/SKILL.md
+- engineering-guidance | features/engineering-guidance/README.md | entry points: 4 | sources: plugins/engineering-guidance/skills/*/SKILL.md
 - eol-normalizer | features/eol-normalizer/README.md | entry points: 4 | sources: plugins/eol-normalizer/skills/*/SKILL.md
 - evals | features/evals/README.md | entry points: 4 | sources: plugins/evals/skills/*/SKILL.md
 - event-storming | features/event-storming/README.md | entry points: 4 | sources: plugins/event-storming/skills/*/SKILL.md
 - explainer-video | features/explainer-video/README.md | entry points: 4 | sources: plugins/explainer-video/skills/*/SKILL.md
+- external-agents | features/external-agents/README.md | entry points: 4 | sources: plugins/external-agents/skills/*/SKILL.md
 - firecrawl | features/firecrawl/README.md | entry points: 4 | sources: plugins/firecrawl/skills/*/SKILL.md
 - fleet | features/fleet/README.md | entry points: 4 | sources: plugins/fleet/skills/*/SKILL.md
 - formal-verification | features/formal-verification/README.md | entry points: 4 | sources: plugins/formal-verification/skills/*/SKILL.md
@@ -156,6 +145,7 @@ The driving tool's `## Mask`.
 - playbooks | features/playbooks/README.md | entry points: 4 | sources: plugins/playbooks/skills/*/SKILL.md
 - playgrounds | features/playgrounds/README.md | entry points: 4 | sources: plugins/playgrounds/skills/*/SKILL.md
 - playwright | features/playwright/README.md | entry points: 4 | sources: plugins/playwright/skills/*/SKILL.md
+- plugin-profiles | features/plugin-profiles/README.md | entry points: 4 | sources: plugins/plugin-profiles/skills/*/SKILL.md
 - plugin-quality | features/plugin-quality/README.md | entry points: 4 | sources: plugins/plugin-quality/skills/*/SKILL.md
 - powershell-format | features/powershell-format/README.md | entry points: 4 | sources: plugins/powershell-format/skills/*/SKILL.md
 - prototype | features/prototype/README.md | entry points: 4 | sources: plugins/prototype/skills/*/SKILL.md
@@ -171,6 +161,7 @@ The driving tool's `## Mask`.
 - source-control | features/source-control/README.md | entry points: 4 | sources: plugins/source-control/skills/*/SKILL.md
 - speech | features/speech/README.md | entry points: 4 | sources: plugins/speech/skills/*/SKILL.md
 - spelling | features/spelling/README.md | entry points: 4 | sources: plugins/spelling/skills/*/SKILL.md
+- sql-server | features/sql-server/README.md | entry points: 4 | sources: plugins/sql-server/skills/*/SKILL.md
 - tdd | features/tdd/README.md | entry points: 4 | sources: plugins/tdd/skills/*/SKILL.md
 - testing | features/testing/README.md | entry points: 4 | sources: plugins/testing/skills/*/SKILL.md
 - toolchain | features/toolchain/README.md | entry points: 4 | sources: plugins/toolchain/skills/*/SKILL.md

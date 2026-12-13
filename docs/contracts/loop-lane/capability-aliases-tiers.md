@@ -21,8 +21,8 @@ The reasons behind each binding:
   `model` takes
   ([subagents: choose a model](https://code.claude.com/docs/en/sub-agents#choose-a-model)). A
   lane's frontier-tier Agent dispatch, the security-surface rule's included, therefore names `opus`
-  while the Fable rung waits on an owner decision and a per-week Fable allowance, as the CI lane profiles' ladder paragraph under "Models" in
-  `docs/conventions/pr-pipeline/README.md` records, and `fable` once both are set. The lane prompts follow this note.
+  while the Fable rung waits on an owner decision and a per-week Fable allowance, and `fable` once
+  both are set. The lane prompts follow this note.
   One exception: the explicit-`autopilot` pre-escalation resolver (babysit-loop's
   `reference/pre-escalation-dispatch.md`) does not take `opus`, because `opus` is also the strong
   tier's alias and adds no capability over the review-work model that reference rules out; while
