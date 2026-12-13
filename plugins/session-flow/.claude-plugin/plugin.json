@@ -158,6 +158,12 @@
       "description": "Comma-separated finding categories that auto-send holds until the turn ends instead of appending mid-turn, such as improvement; they are written to the ledger at once. A repository's observer.defer_kinds wins over this. Empty by default.",
       "default": ""
     },
+    "observer_route_ceilings": {
+      "type": "string",
+      "title": "Observer route ceilings",
+      "description": "Comma-separated category:route pairs, each the most urgent route a finding of that category can take: now, next, digest or band (see reference/observer.md). The command gate honors only band. A category left out keeps its default.",
+      "default": "decision:now,verification:now,process:now,instruction:now,request:next,skill:next,improvement:next"
+    },
     "observer_followup_turns": {
       "type": "number",
       "title": "Observer follow-up turns",

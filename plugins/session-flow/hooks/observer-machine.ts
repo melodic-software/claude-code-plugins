@@ -8,12 +8,15 @@ import {
   GUIDANCE_MAX,
   LIST_MAX,
   PERSON_NOTE,
+  ROUTES,
   SKIP_MAX,
   TYPED_PAST_FREE,
   cap,
+  type CheckCategory,
   type Finding,
   type FinishDetail,
   type ParseFailure,
+  type Route,
   type Trigger,
   checksToSkipAfterIgnored,
   isKnown,
@@ -22,6 +25,7 @@ import {
   noteFor,
   parseReply,
   remember,
+  ruleKey,
 } from './observer-live.js'
 import type { HarnessOptions } from './observer-harness.js'
 
@@ -55,7 +59,35 @@ export type Options = HarnessOptions & {
   codifyThreshold: number
   followupTurns: number
   collisionCheck: boolean
+  routeCeilings: Ceilings
 }
+
+export type Ceilings = Readonly<Record<CheckCategory, Route>>
+
+export const ROUTE_CEILINGS: Ceilings = { decision: 'now', verification: 'now', process: 'now', instruction: 'now', request: 'next', skill: 'next', improvement: 'next' }
+
+const lower = (a: Route, b: Route) => (ROUTES.indexOf(a) <= ROUTES.indexOf(b) ? a : b)
+const given = (f: Finding): Route | undefined => (f.urgency === 'invalid' ? undefined : f.urgency)
+
+export const routeOf = (f: Finding, ceilings: Ceilings): Route => {
+  if (f.fix?.route === 'session') return 'band'
+  if (f.category === 'harness') return given(f) ?? 'now'
+  const ceiling = ceilings[f.category]
+  return lower(ceiling, given(f) ?? ceiling)
+}
+
+export const shownFields = (f: Finding, ceilings: Ceilings) => ({ urgency: f.urgency ?? 'missing', route: routeOf(f, ceilings), ...(f.source === undefined ? {} : { source: f.source }), ruleKey: ruleKey(f) })
+
+const gateFields = (f: Finding) => ({ finding: f.finding, category: f.category, rule: f.rule, evidence: f.evidence, ...(f.source === undefined ? {} : { source: f.source }), urgency: f.urgency ?? 'missing' })
+
+const ceilingPairs = (v: string) =>
+  v
+    .split(',')
+    .filter(p => p.trim() !== '')
+    .map(p => p.split(':').map(t => t.trim()))
+
+const isCeilingList = (v: unknown) =>
+  typeof v === 'string' && ceilingPairs(v).every(([category, route, ...rest]) => rest.length === 0 && (CATEGORIES as readonly unknown[]).includes(category) && (ROUTES as readonly unknown[]).includes(route))
 
 const KINDS: readonly string[] = [...CATEGORIES, 'harness']
 
@@ -112,6 +144,7 @@ export const readOptions = (raw: Readonly<Record<string, unknown>>): { options: 
     deferKinds: pick('observer_defer_kinds', [], v => typeof v === 'string' && v.split(',').every(k => k.trim() === '' || KINDS.includes(k.trim())), (v: string) => v.split(',').map(k => k.trim()).filter(Boolean)),
     codifyThreshold: int('observer_codify_threshold', 3, 0),
     followupTurns: int('observer_followup_turns', 1, 0),
+    routeCeilings: pick('observer_route_ceilings', ROUTE_CEILINGS, isCeilingList, (v: string): Ceilings => ({ ...ROUTE_CEILINGS, ...Object.fromEntries(ceilingPairs(v)) })),
     harnessCheck: bool('observer_harness_check', false),
     collisionCheck: bool('observer_collision_check', false),
     hookP95Ms: int('observer_hook_p95_ms', 1000, 1),
@@ -128,7 +161,7 @@ export const readOptions = (raw: Readonly<Record<string, unknown>>): { options: 
 
 export type Delivery = 'append' | 'submit'
 
-export type Card = { id: number; finding: Finding; ledger: string; source: string; promptsSurvived: number; isOpen: boolean; sent?: Delivery; queued?: boolean }
+export type Card = { id: number; finding: Finding; ledger: string; source: string; route: Route; promptsSurvived: number; isOpen: boolean; sent?: Delivery; queued?: boolean }
 
 export type State = {
   on: boolean
@@ -375,13 +408,16 @@ export const step = (s: State, e: Event, o: Options): Result => {
       const row = { trigger: 'gate', latencyMs: e.latencyMs, usage: e.usage, ...(e.waitMs === undefined ? {} : { waitMs: e.waitMs }), ...(e.pending ? { pending: e.pending } : {}), ...(times > 0 ? { repeat: true } : {}) }
       const parsed = e.reply.isAnswered ? parseReply(e.reply.text, o.fieldMax) : undefined
       if (parsed?.kind === 'finding') {
-        const found = { finding: parsed.value.finding, category: parsed.value.category, command: cap(e.command.replace(/\s+/g, ' ').trim(), FIELD_MAX) }
+        const f = parsed.value
+        const found = { ...gateFields(f), command: cap(e.command.replace(/\s+/g, ' ').trim(), FIELD_MAX) }
+        const refusable = f.urgency !== 'next' && f.urgency !== 'digest' && f.category !== 'harness' && o.routeCeilings[f.category] !== 'band'
         if (o.gateRefusals === 0) return { state: s, effects: [{ kind: 'record', row: { ...row, outcome: 'observed', ...found } }] }
-        if (o.deferKinds.includes(found.category)) return { state: s, effects: [{ kind: 'record', row: { ...row, outcome: 'deferred', ...found } }] }
+        if (o.deferKinds.includes(f.category)) return { state: s, effects: [{ kind: 'record', row: { ...row, outcome: 'deferred', ...found } }] }
+        if (!refusable) return { state: s, effects: [{ kind: 'record', row: { ...row, outcome: 'observed', ...found } }] }
         if (times < o.gateRefusals)
           return {
             state: { ...s, refused: { ...s.refused, [e.command]: times + 1 } },
-            effects: [{ kind: 'record', row: { ...row, outcome: 'refused', ...found } }, { kind: 'deny', text: noteFor(parsed.value, 'plugin', o.autoNote) }],
+            effects: [{ kind: 'record', row: { ...row, outcome: 'refused', ...found } }, { kind: 'deny', text: noteFor(f, 'plugin', o.autoNote) }],
           }
       }
       const outcome = !e.reply.isAnswered ? e.reply.reason : parsed?.kind === 'finding' ? 'allowed_after_refusals' : parsed?.kind === 'none' ? 'none' : 'parse_failed'
@@ -429,17 +465,19 @@ export const step = (s: State, e: Event, o: Options): Result => {
     case 'finding-accepted': {
       if (e.ledger === undefined) return { state: s, effects: [{ kind: 'finish', req: e.req, outcome: 'unsafe_memory_root' }] }
       const source = e.req.source ?? (e.req.trigger === 'turn-end' ? 'turn end' : `${e.req.trigger} ${e.req.step}`)
-      const card: Card = { id: s.nextCard, finding: e.finding, ledger: e.ledger, source, promptsSurvived: 0, isOpen: false }
+      const route = routeOf(e.finding, o.routeCeilings)
+      const card: Card = { id: s.nextCard, finding: e.finding, ledger: e.ledger, source, route, promptsSurvived: 0, isOpen: false }
       const state = { ...s, card, nextCard: s.nextCard + 1 }
       const effects: Effect[] = [{ kind: 'invalidate' }]
       const idle = !s.turnRunning && !s.submitWaiting
       const waits = s.lastTurnWasObserver ? s.followups < o.followupTurns : s.held.length > 0 || (e.req.trigger === 'harness' && checking(s))
-      if (o.autoSend && s.on && e.finding.fix?.route !== 'session' && s.turnRunning && o.deferKinds.includes(e.finding.category)) {
+      const sends = o.autoSend && s.on && route !== 'band'
+      if (sends && s.turnRunning && o.deferKinds.includes(e.finding.category)) {
         state.deferred = [...s.deferred, card]
-      } else if (o.autoSend && s.on && e.finding.fix?.route !== 'session' && idle && waits) {
+      } else if (sends && idle && waits) {
         const r = followUp({ ...state, held: [...s.held, card] }, o, false)
         return { state: r.state, effects: [...effects, ...r.effects, { kind: 'finish', req: e.req, outcome: 'shown' }] }
-      } else if (o.autoSend && s.on && e.finding.fix?.route !== 'session') {
+      } else if (sends) {
         const delivery: Delivery = !s.turnRunning && !s.submitWaiting && !s.lastTurnWasObserver ? 'submit' : 'append'
         const text = noteFor(card.finding, 'plugin', o.autoNote)
         if (delivery === 'submit') Object.assign(state, { submitWaiting: true, pendingSubmit: text })

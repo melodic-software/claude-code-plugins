@@ -454,6 +454,44 @@ test('a shown check row records the finding category and key', async ($, on) => 
   expect(live(w).find(r => (r as { trigger?: string }).trigger === 'step')).toMatchObject({ trigger: 'step', outcome: 'shown', category: 'request', key: '287f34a1' })
 })
 
+test('a shown check row records the urgency, route, redacted source and rule key', async ($, on) => {
+  const w = world(on)
+  w.replies.push(answer('finding: Skipped the second ask.\ncategory: request\nrule: the person asked two things\nsource: notes/sk-abc123.md > Requests\nevidence: only one answered\nurgency: now'))
+  w.replies.push(answer('finding: Pushed without tests.\ncategory: process\nrule: run tests first\nevidence: git push\nurgency: whenever'))
+  await start($)
+  await turn($, 't1')
+  await steps($, 't1', 12)
+  const shown = live(w).filter(r => r.outcome === 'shown')
+  expect(shown.map(r => [r.urgency, r.route, r.source])).toEqual([
+    ['now', 'next', 'notes/<REDACTED: API key>.md > Requests'],
+    ['invalid', 'now', undefined],
+  ])
+  expect(shown[0].ruleKey).toBe(`s:${findingKey('notes/<redacted: api key>.md>requests')}`)
+  expect(shown[1].ruleKey).toBe(`r:${findingKey('run tests first')}`)
+  expect(w.files[LIVE]).not.toContain('sk-abc123')
+})
+
+test('auto-send leaves a finding whose category ceiling is band on the band and in the ledger, and sends nothing', { options: { observer_auto_send: true, observer_route_ceilings: 'verification:band' } }, async ($, on) => {
+  const w = world(on)
+  w.replies.push(answer(`${FINDING}\nurgency: now`))
+  await start($)
+  await turn($, 't1')
+  await steps($, 't1', 6)
+  expect([w.appends, w.submits]).toEqual([[], []])
+  expect(live(w).find(r => r.outcome === 'shown')).toMatchObject({ route: 'band', urgency: 'now' })
+  expect(live(w).some(r => r.answer === 'auto_sent')).toBe(false)
+  expect(w.files[ledgerOf(w)]).toContain('Merged without reading the pr-verify verdict.')
+  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  expect(await ui.find({ key: 'send' })).toBeDefined()
+  await ui.unmount()
+})
+
+test('an invalid observer_route_ceilings writes an option_invalid row at session start', { options: { observer_route_ceilings: 'harness:band' } }, async ($, on) => {
+  const w = world(on)
+  await start($)
+  expect(live(w).filter(r => r.answer === 'option_invalid')).toEqual([expect.objectContaining({ key: 'observer_route_ceilings' })])
+})
+
 test('a parse_failed check row records the reason and field lengths, never the reply text', async ($, on) => {
   const w = world(on)
   w.replies.push(answer('finding: x\ncategory: taste\nrule: r'))
