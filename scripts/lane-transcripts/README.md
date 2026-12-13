@@ -170,7 +170,8 @@ holds; the next pass drops and reads again a job an interrupted pull left with f
 
 It keeps the transcript pull's rules under the state's `outcomes` key, apart from the pull's own:
 the same retries and rate-limit stop, a run whose jobs or annotations still fail counts as
-`fetch_failed`, holds its last success and holds its workflow's cursor at that run, and a budget
+`fetch_failed`, holds its last success and holds its workflow's cursor at that run while the
+listing reads on past it, and a budget
 of `OUTCOME_CALL_BUDGET` (1,000) `gh` calls of its own. At the budget it stops with
 `budget_exhausted` and the oldest cursor as `resume_cutoff_at`, so the backlog alert names the
 oldest run still unread; each cursor stays at the run it stopped on. A cursor never moves into the

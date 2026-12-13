@@ -595,10 +595,11 @@ export function pullOutcomes({ sink, repo, deps, log }) {
 /**
  * The transcript pull's retry, budget and fork rules, kept under the state's
  * `outcomes` key, with a cursor per workflow: the creation time of its oldest
- * run not yet read. Each step lists the workflow whose cursor is oldest from
- * its cursor on and reads those runs oldest first, so a budget stop leaves
- * each cursor at the run it stopped on. A cursor never passes a run whose read
- * failed, nor the last 6 hours, where a run may still be in progress.
+ * run not yet read. Each step lists the workflow whose listing is furthest
+ * behind from where it stands and reads those runs oldest first, so a budget
+ * stop leaves each cursor at the run it stopped on. A cursor never passes a
+ * run whose read failed, nor the last 6 hours, where a run may still be in
+ * progress; the listing goes on past a failed run to the last 6 hours.
  */
 function pullOutcomesWithin({ sink, repo, deps, log }) {
   const now = deps.now();
@@ -614,17 +615,18 @@ function pullOutcomesWithin({ sink, repo, deps, log }) {
   const read = { ...own.read_runs };
   const tally = { runs: 0, read_runs: 0, fork: 0, skipped_runs: 0, jobs: 0, known_jobs: 0, records: 0, mismatched: 0, fetch_failed: 0 };
   const failedKinds = new Set();
+  const listed = { ...cursors };
+  const failedAt = {};
   const done = new Set();
   let exhausted = false;
   writeState(sink, { ...state, outcomes: { ...own, last_attempt_at: new Date(now).toISOString() } });
   try {
     for (let open = LANE_WORKFLOWS; open.length > 0; open = LANE_WORKFLOWS.filter((w) => !done.has(w))) {
-      const workflow = open.reduce((oldest, w) => (cursors[w] < cursors[oldest] ? w : oldest));
-      const from = cursors[workflow];
-      const { to, runs } = runWindow(deps, repo, workflow, from, now);
-      let held = Number.POSITIVE_INFINITY;
+      const workflow = open.reduce((oldest, w) => (listed[w] < listed[oldest] ? w : oldest));
+      const { to, runs } = runWindow(deps, repo, workflow, listed[workflow], now);
+      const held = () => failedAt[workflow] ?? Number.POSITIVE_INFINITY;
       for (const run of runs) {
-        cursors[workflow] = Math.min(held, settled, Date.parse(run.created_at));
+        cursors[workflow] = Math.min(held(), settled, Date.parse(run.created_at));
         if (!run.id || run.head_repository?.id !== run.repository?.id) {
           tally.fork++;
           continue;
@@ -646,11 +648,12 @@ function pullOutcomesWithin({ sink, repo, deps, log }) {
           if (!(error instanceof FetchFailed)) throw error;
           tally.fetch_failed++;
           failedKinds.add(error.message);
-          held = Math.min(held, Date.parse(run.created_at));
+          failedAt[workflow] = Math.min(held(), Date.parse(run.created_at));
         }
       }
-      cursors[workflow] = Math.min(held, settled, to);
-      if (held !== Number.POSITIVE_INFINITY || to >= settled) done.add(workflow);
+      listed[workflow] = to;
+      cursors[workflow] = Math.min(held(), settled, to);
+      if (to >= settled) done.add(workflow);
     }
   } catch (error) {
     if (!(error instanceof BudgetSpent)) throw error;

@@ -1051,3 +1051,18 @@ test("a run whose read failed holds its workflow's cursor, and the next pass rea
   assert.deepEqual(jobReads(second), [951]);
   assert.equal(stateOf(sink).outcomes.cursors[LANE_WORKFLOWS[0]], stamp(NOW - 6 * 3600_000));
 });
+
+test("a failed run read followed by more than 1,000 runs holds the cursor while the pass reads every later run", () => {
+  const sink = sinkDir();
+  seedState(sink, { outcomes: caughtUp(LANE_WORKFLOWS[0]) });
+  const later = Array.from({ length: 1200 }, (_, i) => laneRun(30_001 + i, { created: NOW - 19 * DAYS + i * 10 * 60_000 }));
+  const runs = { [LANE_WORKFLOWS[0]]: [laneRun(30_000, { created: NOW - 20 * DAYS }), ...later] };
+  const first = { ...outcomeDeps({ runs, failing: [30_000] }), outcomeCallBudget: 5000 };
+  assert.equal(run(["pull-outcomes", "--sink", sink], { deps: first }).code, 0);
+  assert.deepEqual(new Set(jobReads(first)), new Set([30_000, ...later.map((r) => r.id)]));
+  assert.equal(stateOf(sink).outcomes.cursors[LANE_WORKFLOWS[0]], stamp(NOW - 20 * DAYS));
+  const second = { ...outcomeDeps({ runs }), outcomeCallBudget: 5000 };
+  assert.equal(run(["pull-outcomes", "--sink", sink], { deps: second }).code, 0);
+  assert.deepEqual(jobReads(second), [30_000]);
+  assert.equal(stateOf(sink).outcomes.cursors[LANE_WORKFLOWS[0]], stamp(NOW - 6 * 3600_000));
+});
