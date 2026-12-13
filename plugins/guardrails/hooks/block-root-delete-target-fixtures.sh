@@ -10,7 +10,6 @@ GUARD_UNDER_TEST="$HOOK"
 
 # shellcheck source=guardrails-test-helpers.sh
 source "$HOOK_DIR/guardrails-test-helpers.sh"
-unset CLAUDE_CODE_SESSION_ATTENDED
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 
 rdt_rep() {
