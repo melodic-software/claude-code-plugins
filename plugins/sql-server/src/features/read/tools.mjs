@@ -16,7 +16,7 @@ export const READ_TOOLS = [
         'and @@ globals other than @@SERVERNAME, @@VERSION and @@SPID are refused. ' +
         "Returns columns, rows, rowCount and truncated: rows stop at the environment's row cap with truncated true, " +
         "and a call that runs past the environment's request timeout is cancelled and returns an error. " +
-        'describe_environments gives the limits in force.',
+        'describe_environments gives both limits.',
       inputSchema: {
         type: 'object',
         additionalProperties: false,

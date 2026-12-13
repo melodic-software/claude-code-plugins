@@ -455,10 +455,8 @@ assert_contains 'protected: the message names the class' "$GUARD_ERR" 'A protect
 assert_contains 'protected: the message carries a Fix line' "$GUARD_ERR" 'Fix:'
 guard_invoke "${RDT_CWD[@]}" --command "rm -rf '$RDT_KP/data'" -- "$RDT_PK=$RDT_KP/data"
 assert_contains 'protected: a listed tree names the key' "$GUARD_ERR" 'a tree in block_root_delete_target_protected_trees'
-expect 'protected: attended, a .git delete asks' 0 "${RDT_CWD[@]}" --command 'rm -rf .git' \
+expect 'protected: attended, a .git delete denies' 2 "${RDT_CWD[@]}" --command 'rm -rf .git' \
   -- CLAUDE_CODE_SESSION_ATTENDED=1
-assert_eq 'protected: attended, the decision is ask' ask \
-  "$(jq -r '.hookSpecificOutput.permissionDecision // empty' <<<"$GUARD_OUT")"
 
 RDT_FIND_FORMS=(
   'find TGT -delete'
@@ -679,10 +677,8 @@ guard_invoke "${RDT_CWD[@]}" --command 'find /opt/nonexistent-rdt/x -type f | xa
 assert_contains 'pipe: the refusal names the start point' "$GUARD_ERR" "the operand '/opt/nonexistent-rdt/x'"
 guard_invoke --cwd / --command 'git ls-files | xargs rm -rf'
 assert_contains 'pipe: the refusal names the git ls-files entry' "$GUARD_ERR" "the operand '(a file git ls-files lists)'"
-expect 'pipe: attended, an unconfined listing asks' 0 --command 'cat list | xargs rm -rf' \
+expect 'pipe: attended, an unconfined listing denies' 2 --command 'cat list | xargs rm -rf' \
   -- CLAUDE_CODE_SESSION_ATTENDED=1
-assert_eq 'pipe: attended, the decision is ask' ask \
-  "$(jq -r '.hookSpecificOutput.permissionDecision // empty' <<<"$GUARD_OUT")"
 
 RDT_RSYNC_FORMS=(
   'rsync -a --delete src/ TGT'

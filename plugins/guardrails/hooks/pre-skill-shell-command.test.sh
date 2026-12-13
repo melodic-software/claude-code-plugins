@@ -102,14 +102,9 @@ assert_exit "a refusal holds whatever skill, source and invoker the payload name
 run_row PreSkillShellCommand Bash "git status --short" source-control:commit projectSettings other
 assert_exit "an allow holds whatever skill, source and invoker the payload names" 0 "$ROW_RC"
 
-# An ask blocks an injected command the same as a deny:
-# https://code.claude.com/docs/en/hooks#preskillshellcommand-decision-control
 export CLAUDE_CODE_SESSION_ATTENDED=1
 run_row PreSkillShellCommand Bash "git reset --hard"
-assert_exit "attended: git reset --hard exits 0 with its ask" 0 "$ROW_RC"
-assert_eq "attended: the decision is ask, which blocks an injected command" ask "$ROW_DECISION"
-assert_eq "attended: the reply names hookEventName PreToolUse" PreToolUse \
-  "$(jq -rs 'map(.hookSpecificOutput.hookEventName // empty) | join(",")' <<<"$ROW_OUT")"
+assert_exit "attended: git reset --hard is refused" 2 "$ROW_RC"
 export CLAUDE_CODE_SESSION_ATTENDED=0
 
 event_identity_reads() {
