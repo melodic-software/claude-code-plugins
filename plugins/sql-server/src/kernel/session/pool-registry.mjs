@@ -60,8 +60,8 @@ export function compareConnectionIdentity(before, after, role, settingsBefore, s
 /**
  * The connections of every environment one process serves: a pool per (environment, principal)
  * with FIFO waiters, each holding the deadline its call started with; idle and lifetime
- * closes; per-pool, process and per-host caps; one breaker per environment; and a connect
- * that retries a transient failure once, inside the budget, for reads only.
+ * closes; per-pool, process, per-host and per-environment caps; one breaker per environment;
+ * and a connect that retries a transient failure once, inside the budget, for reads only.
  *
  * @param {object} ports
  * @param {import('../ports/ports.mjs').Driver} ports.driver
@@ -76,6 +76,7 @@ export function createPoolRegistry({ driver, clock, log = () => {}, limits = {},
   const pools = new Map();
   const waiters = [];
   const inFlightByHost = new Map();
+  const inFlightByEnvironment = new Map();
   const breakers = new Map();
   const loginFailures = new Map();
   const retiredRoles = new Set();
@@ -133,8 +134,16 @@ export function createPoolRegistry({ driver, clock, log = () => {}, limits = {},
     return entry;
   }
 
-  function hostAllows(pool) {
+  /** The environment's own limits.maxInFlight replaces the process-wide per-host cap for its calls. */
+  function inFlightAllows(pool) {
+    const own = pool.settings.limits.maxInFlight;
+    if (own !== undefined) return (inFlightByEnvironment.get(pool.environment) ?? 0) < own;
     return limits.maxInFlightPerHost === undefined || (inFlightByHost.get(pool.host) ?? 0) < limits.maxInFlightPerHost;
+  }
+
+  function countInFlight(pool, delta) {
+    inFlightByHost.set(pool.host, (inFlightByHost.get(pool.host) ?? 0) + delta);
+    inFlightByEnvironment.set(pool.environment, (inFlightByEnvironment.get(pool.environment) ?? 0) + delta);
   }
 
   function freeAPool() {
@@ -144,7 +153,7 @@ export function createPoolRegistry({ driver, clock, log = () => {}, limits = {},
 
   /** A grant for the waiter, or undefined while it must wait; may start closes that free room. */
   function tryGrant(pool, target) {
-    if (!hostAllows(pool)) return undefined;
+    if (!inFlightAllows(pool)) return undefined;
     const entry = takeIdle(pool, target);
     if (entry) return { entry };
     const poolCapReached = limits.maxPools !== undefined && pool.open === 0 && heldPools() >= limits.maxPools;
@@ -158,7 +167,7 @@ export function createPoolRegistry({ driver, clock, log = () => {}, limits = {},
   }
 
   function admit(pool, grant) {
-    inFlightByHost.set(pool.host, (inFlightByHost.get(pool.host) ?? 0) + 1);
+    countInFlight(pool, 1);
     return grant;
   }
 
@@ -441,7 +450,7 @@ export function createPoolRegistry({ driver, clock, log = () => {}, limits = {},
         if (released) return Promise.resolve();
         released = true;
         entry.uses += 1;
-        inFlightByHost.set(pool.host, (inFlightByHost.get(pool.host) ?? 1) - 1);
+        countInFlight(pool, -1);
         if (reusable && !closed && !pool.retired && !entry.connection.broken() && !expired(pool, entry)) {
           entry.idleTimer = clock.setTimeout(() => closeEntry(pool, entry, 'idle'), pool.settings.connection.idleTimeoutMs);
           entry.idleTimer?.unref?.();
@@ -490,7 +499,7 @@ export function createPoolRegistry({ driver, clock, log = () => {}, limits = {},
         const connection = await connect(pool, request);
         return lease(pool, { id: ++nextEntry, connection, database, target, openedAt: clock.monotonic(), uses: 0, idleTimer: undefined });
       } catch (error) {
-        inFlightByHost.set(pool.host, (inFlightByHost.get(pool.host) ?? 1) - 1);
+        countInFlight(pool, -1);
         Promise.resolve(error?.closing)
           .catch(() => {})
           .finally(() => {
@@ -542,12 +551,13 @@ export function createPoolRegistry({ driver, clock, log = () => {}, limits = {},
       return loginHook(environment, role);
     },
 
-    /** Open connections, idle connections and waiters per key, and calls in flight per host. */
+    /** Open connections, idle connections and waiters per key, and calls in flight per host and per environment. */
     stats() {
       return {
         pools: Object.fromEntries([...pools.values()].map((pool) => [pool.key, { open: pool.open, idle: pool.idle.length, waiters: waiters.filter((waiter) => waiter.pool === pool).length }])),
         heldPools: heldPools(),
         inFlightByHost: Object.fromEntries(inFlightByHost),
+        inFlightByEnvironment: Object.fromEntries(inFlightByEnvironment),
       };
     },
 

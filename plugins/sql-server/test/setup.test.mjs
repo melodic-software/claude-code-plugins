@@ -1,5 +1,6 @@
 // test-scope: plugins/sql-server/.claude-plugin/plugin.json plugins/sql-server/README.md plugins/sql-server/package-lock.json
 // test-scope: plugins/sql-server/skills/** plugins/sql-server/src/**
+// test-scope: plugins/sql-server/* # the installed-copy test copies the whole plugin root (copySet lists its '' target)
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -63,6 +64,13 @@ describe('check-setup.mjs', () => {
     assert.equal(result.status, 1);
     assert.match(result.stdout, /^FAIL {2}config: .*literal password/m);
     assert.ok(!result.stdout.includes('not-a-real-secret'));
+  });
+
+  it('fails a misplaced limit, naming where it belongs', () => {
+    const config = { schemaVersion: 1, limits: { rowCap: 100 }, environments: { alpha: { server: 'localhost', databases: ['app'], auth: { type: 'entra-default' } } } };
+    const result = check('--config', writeConfig('misplaced-limit.json', JSON.stringify(config)));
+    assert.equal(result.status, 1);
+    assert.match(result.stdout, /^\/limits\/rowCap: unknown property; it belongs under defaults, defaults\.limits or environments\.<name>\.limits$/m);
   });
 
   it('fails an environment the config does not name', () => {
@@ -201,7 +209,14 @@ describe('check-setup.mjs check --effective', () => {
     assert.equal(overrides.limits.rowCap, 5000);
     assert.equal(overrides.limits.requestTimeoutMs, 20_000);
     assert.equal(overrides.connection.trustServerCertificate, false);
-    assert.deepEqual(overrides.write, { enabled: true, mode: 'approve', maxRows: 40, confirmAbove: null, previewTokenLifetimeMs: null });
+    assert.deepEqual(overrides.write, {
+      enabled: true,
+      mode: 'approve',
+      maxRows: 40,
+      limits: { requestTimeoutMs: 20_000, lockTimeoutMs: 5000, wallClockMs: 35_000 },
+      confirmAbove: null,
+      previewTokenLifetimeMs: null,
+    });
     assert.deepEqual(overrides.scripts, { mode: 'approve', maxBytes: 1000, limits: { batchTimeoutMs: 15_000, totalMs: 9000, lockTimeoutMs: 3000 } });
     assert.deepEqual(overrides.acceptedClients, ['client-a']);
     assert.deepEqual(overrides.audit, { keepText: true, scriptsKeepText: null });

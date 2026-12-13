@@ -106,7 +106,7 @@ config reload included; only a valid `--no-approval` changes the `_meta` of `wri
 
 | Tool | Arguments | Returns |
 | --- | --- | --- |
-| `describe_environments` | none | Each allowed environment's database names and patterns, default database, read mode, `local`, whether reads go through the reject list, write and script modes, and the limits in force; the `fingerprint` of the config in force; and `serverCopy` when the server copy it runs differs from the installed plugin |
+| `describe_environments` | none | Each allowed environment's database names and patterns, default database, read mode, `local`, whether reads go through the reject list, write and script modes, and the limits in force, with the write limits under `write.limits` when the environment takes writes; the `fingerprint` of the config in force; and `serverCopy` when the server copy it runs differs from the installed plugin |
 | `query` | `sql` (one `SELECT`, optionally led by `WITH`), `environment`, `database` | The rows |
 | `list_databases` | `environment` | `databases`: the names on the environment's server its allow-list admits, sorted; `complete`, false with a `reason` when the server may hold more: the row cap stopped the list; off Azure SQL Database, the login holds none of `ALTER ANY DATABASE`, `VIEW ANY DATABASE` or `CREATE DATABASE` in `master`; on Azure SQL Database, where it reads `master`, the login cannot sign in to `master`. A list read from `master` on Azure SQL Database counts as complete: there `sys.databases` holds every database on the server ([Remarks](https://learn.microsoft.com/en-us/sql/relational-databases/system-catalog-views/sys-databases-transact-sql#remarks)), and the `public` role's default `VIEW ANY DATABASE` shows them to every login ([Permissions](https://learn.microsoft.com/en-us/sql/relational-databases/system-catalog-views/sys-databases-transact-sql#permissions)). The plugin does not check that permission there, so a login without it, or an offline database a low-privileged login cannot see, still reads as complete. It runs in the default database, so an environment without one refuses it |
 | `list_objects` | `environment`, `database`, `schema`, `schemas` (1 to 50 names, plus `schema` when given; duplicates dropped) | Schemas, tables and views, in the named schemas when either is given |
@@ -598,7 +598,8 @@ Each call has one time budget, `limits.wallClockMs` (left out, `requestTimeoutMs
 connection, resolving its credentials, the connect and the request. The request's own timer is the
 smaller of `requestTimeoutMs` and the budget left, and cancels the running request when it fires.
 A call that outruns its budget fails with `busy` (still waiting for a connection) or `timeout`,
-naming the phase.
+naming the phase. A `write` takes `requestTimeoutMs`, `lockTimeoutMs` and `wallClockMs` from
+`write.limits` where it sets them.
 The row cap counts rows as they stream: the first row past `rowCap` cancels the request, and the
 call returns the rows it kept with `truncated: true` and `truncatedBy: "rows"`. A `query` result
 is also bounded in size: the row that would take its JSON text past `limits.maxResultChars`
@@ -620,7 +621,10 @@ after `connection.idleTimeoutMs` idle (default `IDLE_TIMEOUT_MS`), and one older
 returned; no timer ever opens one. A connection returns to its pool only after a clean call. The
 config's top-level `limits` adds two optional caps across environments, off when unset:
 `limits.maxPools`, the most pools holding connections at once, and `limits.maxInFlightPerHost`,
-the most calls in flight to one server and port. A read whose connect fails with a transient
+the most calls in flight to one server and port. An environment's own `limits.maxInFlight`
+replaces `limits.maxInFlightPerHost` for that environment's calls, higher or lower, so a
+constrained server (one reached through a tunnel, say) keeps a lower cap than the rest; a call
+past it waits like any queued call while other environments still run. A read whose connect fails with a transient
 error retries once on a new connection after `retry.baseDelayMs` (with up to 20% added), inside
 its budget; a write never retries. After `breaker.failureThreshold` connect failures in a row an
 environment's breaker fails its calls at once with `unreachable` for `breaker.breakMs`, then lets
@@ -704,7 +708,8 @@ What the list lets through, because it is a heuristic:
   `POOL_MAX`), so a session's connection count is at most the sum over the environments it
   reaches, and an environment it never calls opens none. Idle connections close after
   `connection.idleTimeoutMs` and old ones after `connection.maxLifetimeMs`. The optional
-  top-level `limits.maxPools` and `limits.maxInFlightPerHost` cap the total across environments.
+  top-level `limits.maxPools` and `limits.maxInFlightPerHost` cap the total across environments,
+  and an environment's `limits.maxInFlight` caps its own calls in place of the per-host cap.
   The measurement's topology tables record, per process count and per environment count in one
   process, which sessions waited on which.
 - **Locking reads on SQL Server.** `READ_COMMITTED_SNAPSHOT` is off by default on SQL Server, so a
@@ -757,10 +762,10 @@ reference, an environment variable or a helper command (see [Secret references](
 `limits` takes `requestTimeoutMs`, `lockTimeoutMs` (when set, below `requestTimeoutMs`; unset, it
 is 5000 or half of `requestTimeoutMs`, whichever is smaller), `rowCap`,
 `wallClockMs` (at least `requestTimeoutMs`), `deadlockPriority`, `maxDop`, `maxGrantPercent`,
-`maxQueue`, `maxResultChars` and `maxStatementChars`. `defaults` takes the same limits, at its top level or under
+`maxQueue`, `maxInFlight`, `maxResultChars` and `maxStatementChars`. `defaults` takes the same limits, at its top level or under
 `limits`, plus `readMode`, `read`, `connection`, `retry` and `breaker`; an environment's own value
 wins. `defaults` also takes the write and script settings an environment would otherwise repeat:
-`write.maxRows`, `write.confirmAbove`, `acceptedClients` and `audit.keepText` reach each
+`write.maxRows`, `write.confirmAbove`, `write.limits`, `acceptedClients` and `audit.keepText` reach each
 environment that has its own `write` block, and `scripts.maxBytes`, `scripts.limits` and
 `audit.scripts.keepText` each one that has its own `scripts` block. No default turns a tier on:
 `defaults` refuses `write.mode`, `write.auth`, `write.previewTokenLifetimeMs` and `scripts.mode`,
@@ -802,6 +807,7 @@ The rest of an environment's keys are optional:
 | `limits.deadlockPriority` | `LOW` (the default), `NORMAL`, `HIGH` or -10 to 10, set on each call. |
 | `limits.maxDop`, `limits.maxGrantPercent` | Appended to each `query` as `OPTION (MAXDOP n, MAX_GRANT_PERCENT = p)`; unset by default. `maxDop` is 1 or more, `maxGrantPercent` above 0 and at most 100. A shared or production server should set both. |
 | `limits.maxQueue` | The most calls that may wait for one pool's connection; unset, waits are bounded only by the budget. |
+| `limits.maxInFlight` | The most calls in flight at once to this environment, across its principals; when set it replaces the top-level `limits.maxInFlightPerHost` for this environment's calls. A call past it waits, then fails `busy` when its budget ends. Unset by default. |
 | `limits.maxResultChars` | The size bound of a `query` result's JSON text (default `MAX_RESULT_CHARS`). |
 | `limits.maxStatementChars` | The most characters one `query` statement may hold; a longer one is refused with `statement-too-long` before any connection. Unset by default, so statements are not capped. |
 | `retry` | `{ "maxRetries": 0 or 1, "baseDelayMs", "maxDelayMs" }`: the read connect retry. |
@@ -811,12 +817,13 @@ The rest of an environment's keys are optional:
 | `write.maxRows` | The most rows one write may expect to affect: a `write` whose `expectedRows` is larger is refused before connecting. At most `expectedRows`'s own ceiling. |
 | `write.confirmAbove` | A `write` expecting more rows than this needs a `previewToken` from `preview_write`. |
 | `write.previewTokenLifetimeMs` | How long a preview token stays good (default `PREVIEW_TOKEN_LIFETIME_MS`). |
+| `write.limits` | `requestTimeoutMs`, `lockTimeoutMs` and `wallClockMs` for each `write`, which runs as the write principal; `preview_write` is a read and keeps the read limits. Each left out takes the environment's read limit, and the same rules hold across them as under `limits`. A script run also connects as the write principal, so its wait for a connection is bounded by the write `wallClockMs` and its session starts under the write `lockTimeoutMs`; its batches then run under `scripts.limits`. |
 | `acceptedClients` | The client names a `write` is taken from, as each client reports its own name: a heuristic, never a control. |
 | `audit.keepText` | `true` keeps each write's statement text in its audit line beside the digest; the text can hold row values. Off by default. |
 | `allowedProjectRoots` | This environment's project fence; it replaces the top-level list for this environment (see [Project fence](#project-fence)). |
 
 The config's top level may hold `limits` with `maxPools` and `maxInFlightPerHost`, the caps across
-environments described under [The executor](#the-executor); `audit` with `dir`, the absolute path of
+environments (an environment's `limits.maxInFlight` replaces the latter for its calls) described under [The executor](#the-executor); `audit` with `dir`, the absolute path of
 an existing directory outside the project where writes are recorded, required for a write to an
 environment without `local: true`; `stats` with `dir`, where one line per tool call goes (see
 [Writes](#writes)); and `allowedProjectRoots`, the project fence below.

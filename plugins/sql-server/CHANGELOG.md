@@ -3,6 +3,26 @@
 All notable changes to the `sql-server` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.14.0] - 2026-12-12
+
+### Added
+
+- An environment's optional `write.limits` sets `requestTimeoutMs`, `lockTimeoutMs` and `wallClockMs` for its writes, so a write can wait longer or shorter than a read; each left out takes the read limit. `defaults.write.limits` reaches each environment with its own `write` block, `describe_environments` reports the write limits in force under `write.limits`, and a config reload judges a raised write limit as widening and a lowered one as narrowing, including a read limit change that raises the write limit it feeds. A script run connects as the write principal, so `write.limits.wallClockMs` bounds its connection wait and `write.limits.lockTimeoutMs` is the lock timeout its session starts under.
+
+### Security
+
+- `write` and `preview_write` now refuse a statement that writes to an object named with a database part (a three-part name such as `otherdb.dbo.t`, or an alias or common table expression over one) with `statement-refused`, naming the `cross-database-write` rule, before any connection. The check is the one the script tier already applies, so on SQL Server a write can no longer reach a database outside the allow-list.
+
+## [0.13.0] - 2026-12-12
+
+### Added
+
+- An environment's `limits.maxInFlight` caps the calls in flight to that environment, replacing the process-wide `limits.maxInFlightPerHost` for its calls, higher or lower, so a constrained server keeps a lower cap than the rest. A call past it waits, then fails `busy` when its budget ends, while other environments still run.
+
+### Changed
+
+- A config schema error for a misplaced key now names where the key belongs (a per-environment limit under the top-level `limits` block names `defaults`, `defaults.limits` or `environments.<name>.limits`), a misspelled key names the closest property of its block, and an invalid enum value names the closest allowed value. `setup check` prints the same hints.
+
 ## [0.12.1] - 2026-12-10
 
 ### Fixed

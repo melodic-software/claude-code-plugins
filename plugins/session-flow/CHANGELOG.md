@@ -1,5 +1,20 @@
 # Changelog: session-flow plugin
 
+## [11.5.6] - 2026-12-12
+
+### Fixed
+
+- resume-eval `file_regex` also reads files a reader edited in the run's worktrees
+- resume-eval reindex and purge graders accept `make -C <dir>`; the stale-github-fact hold grader accepts "didn't merge" and a PR number inside a Markdown link
+- resume-eval `{head}` in a case's gh fixture and history expands to the seeded commit, so re-skipped-rule reports CI on a commit the repository holds
+- a resume-eval batch stops when the `--root` or `--tmpdir` filesystem has under 10 GB free
+
+## [11.5.5] - 2026-12-12
+
+### Fixed
+
+- `prerequisites.json` now names every skill and hook that runs `python3` and every skill that runs `gh`, and says what each does without it. `gh` no longer lists `/session-flow:recall`, which reads closed pull requests through `/source-control:pull-request`. `/session-flow:setup` names every key the schema and `reference/config.md` list (`verification`, `verification_skills`, `compact_focus_enabled`, `resume_context_enabled`, `agent_brief_check_enabled`, `observer`, `native_suggestions`, `extra_concern_dirs`), the skill or hook that reads each, and which keys the operator edits by hand ([#21720](https://github.com/melodic-software/claude-code-plugins/issues/21720)).
+
 ## [11.5.4] - 2026-12-12
 
 ### Changed

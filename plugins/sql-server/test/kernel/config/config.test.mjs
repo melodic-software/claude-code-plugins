@@ -175,3 +175,31 @@ describe('compileSchema', () => {
     assert.deepEqual(validate(JSON.parse('{"constructor": 1}')), ['/constructor: unknown property']);
   });
 });
+
+describe('a schema error names the fix', () => {
+  const validate = compileSchema(JSON.parse(readFileSync(new URL('../../../schemas/config.v1.schema.json', import.meta.url), 'utf8')));
+  const environment = { server: 'localhost', databases: ['app'], auth: { type: 'entra-default' } };
+  const config = (top, fields = {}) => ({ schemaVersion: 1, ...top, environments: { alpha: { ...environment, ...fields } } });
+
+  it('a per-environment limit under the top-level limits block names where it belongs', () => {
+    assert.deepEqual(validate(config({ limits: { rowCap: 100 } })), [
+      '/limits/rowCap: unknown property; it belongs under defaults, defaults.limits or environments.<name>.limits',
+    ]);
+  });
+
+  it('a key placed in the wrong block names the top level when that is its place', () => {
+    assert.deepEqual(validate(config({}, { stats: { dir: '/var/log' } })), ['/environments/alpha/stats: unknown property; it belongs at the top level']);
+  });
+
+  it('a misspelled key names the closest property of its block', () => {
+    assert.deepEqual(validate(config({}, { acceptedClient: ['claude-code'] })), ['/environments/alpha/acceptedClient: unknown property; did you mean acceptedClients?']);
+  });
+
+  it('an invalid enum value names the closest allowed value', () => {
+    assert.deepEqual(validate(config({}, { scripts: { mode: 'on' } })), ['/environments/alpha/scripts/mode: must be one of "off", "approve"; the closest is "off"']);
+  });
+
+  it('an enum value close to no allowed value names none', () => {
+    assert.deepEqual(validate(config({}, { scripts: { mode: 'sometimes-maybe' } })), ['/environments/alpha/scripts/mode: must be one of "off", "approve"']);
+  });
+});

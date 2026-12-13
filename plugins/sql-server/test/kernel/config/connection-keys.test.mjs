@@ -22,7 +22,7 @@ const FULL = withAlpha(
       idleTimeoutMs: 60_000,
       maxLifetimeMs: 600_000,
     },
-    limits: { deadlockPriority: -5, maxDop: 1, maxGrantPercent: 12.5, maxQueue: 4, maxResultChars: 80_000 },
+    limits: { deadlockPriority: -5, maxDop: 1, maxGrantPercent: 12.5, maxQueue: 4, maxInFlight: 2, maxResultChars: 80_000 },
     retry: { maxRetries: 0, baseDelayMs: 1_000, maxDelayMs: 2_000 },
     breaker: { failureThreshold: 3, breakMs: 10_000, maxBreakMs: 20_000 },
   },
@@ -40,6 +40,7 @@ describe('the connection, limit, retry and breaker keys', () => {
     assert.equal(binding.retry.maxRetries, 0);
     assert.equal(binding.breaker.breakMs, 10_000);
     assert.equal(binding.limits.maxResultChars, 80_000);
+    assert.equal(effectiveSettings(binding).limits.maxInFlight, 2, "the environment's in-flight cap reaches its settings");
     assert.deepEqual(processLimits(config), { maxPools: 4, maxInFlightPerHost: 8 });
     const settings = effectiveSettings(binding);
     assert.equal(settings.limits.wallClockMs, 30_000 + 20_000, 'wallClockMs left out is requestTimeoutMs plus connectTimeoutMs');
@@ -69,6 +70,7 @@ describe('the connection, limit, retry and breaker keys', () => {
     ['CFG6 breaker.enabled not a boolean', withAlpha({ breaker: { enabled: 'no' } }), /\/environments\/alpha\/breaker\/enabled/],
     ['S82 a relative caFile', withAlpha({ connection: { caFile: 'certs/ca.pem' } }), /\/environments\/alpha\/connection\/caFile/],
     ['S134 maxDop 0', withAlpha({ limits: { maxDop: 0 } }), /\/environments\/alpha\/limits\/maxDop/],
+    ['S92 maxInFlight 0', withAlpha({ limits: { maxInFlight: 0 } }), /\/environments\/alpha\/limits\/maxInFlight/],
     ['S134 maxGrantPercent 0', withAlpha({ limits: { maxGrantPercent: 0 } }), /\/environments\/alpha\/limits\/maxGrantPercent: must be above 0/],
     ['S134 maxGrantPercent 101', withAlpha({ limits: { maxGrantPercent: 101 } }), /\/environments\/alpha\/limits\/maxGrantPercent/],
     ['CFG6 retry.maxRetries 2', withAlpha({ retry: { maxRetries: 2 } }), /\/environments\/alpha\/retry\/maxRetries/],

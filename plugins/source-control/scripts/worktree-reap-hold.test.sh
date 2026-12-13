@@ -59,6 +59,18 @@ held_rc=0
 bash "$HELD" "$ROOT_HOLD/wt-plan" --regenerable '*' >/dev/null 2>&1 || held_rc=$?
 assert_eq "held files: a glob as a regenerable name is a usage error" "2" "$held_rc"
 
+printf 'shared\n' >"$REPO_HOLD/shared.local"
+ln "$REPO_HOLD/shared.local" "$ROOT_HOLD/wt-same/shared.local" || exit 1
+cat >"$TEST_TMPDIR/cmp" <<'EOF'
+#!/usr/bin/env bash
+printf 'compared %s\n' "${4##*/}"
+exec "$REAL_CMP" "$@"
+EOF
+chmod +x "$TEST_TMPDIR/cmp"
+real_cmp="$(command -v cmp)"
+comparisons="$(REAL_CMP="$real_cmp" PATH="$TEST_TMPDIR:$PATH" bash "$HELD" "$ROOT_HOLD/wt-same")" || exit 1
+assert_eq "held files: compare separate copies but skip two names for the same file" "compared settings.local" "$comparisons"
+
 HOLD_SCRIPTS="$TEST_TMPDIR/hold-scripts"
 mkdir -p "$TEST_TMPDIR/lib"
 cp -p "$SCRIPT_DIR/../lib/gh.sh" "$TEST_TMPDIR/lib/"

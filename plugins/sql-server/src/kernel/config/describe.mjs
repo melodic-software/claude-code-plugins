@@ -1,4 +1,4 @@
-import { effectiveSettings, scriptSettings } from './defaults.mjs';
+import { effectiveSettings, scriptSettings, writeSettings } from './defaults.mjs';
 
 /**
  * What describe_environments reports for one bound environment, and what setup's `check --effective`
@@ -18,10 +18,17 @@ export const describeEnvironment = (binding) => ({
     enabled: binding.write !== undefined && binding.write.mode !== 'off',
     mode: binding.write?.mode ?? null,
     maxRows: binding.write?.maxRows ?? null,
+    ...(binding.write === undefined ? {} : { limits: writeLimits(binding) }),
   },
   scripts: describeScripts(binding),
   ...describeSettings(effectiveSettings(binding)),
 });
+
+/** The timeouts a write runs under: write.limits over the read limits. */
+function writeLimits(binding) {
+  const { requestTimeoutMs, lockTimeoutMs, wallClockMs } = writeSettings(binding).limits;
+  return { requestTimeoutMs, lockTimeoutMs, wallClockMs };
+}
 
 /** The script mode in force, with the size cap and limits a script run gets when it is on. */
 function describeScripts(binding) {
@@ -42,6 +49,7 @@ function describeSettings({ limits, connection }) {
       maxDop: limits.maxDop ?? null,
       maxGrantPercent: limits.maxGrantPercent ?? null,
       maxQueue: limits.maxQueue ?? null,
+      maxInFlight: limits.maxInFlight ?? null,
       maxStatementChars: limits.maxStatementChars ?? null,
     },
     connection: {

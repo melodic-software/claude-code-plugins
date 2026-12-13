@@ -93,6 +93,12 @@ async function writeBoundCases({ admin, tedious, call, startClient, stopClient, 
     for (const [key, value] of Object.entries(fields)) if (state[key] !== value) problems.push(`${what}: ${key} is ${state[key]}, not ${value}`);
   };
 
+  const itemsBefore = await itemRows(admin, tedious);
+  const crossWrite = await bounded("UPDATE app.dbo.items SET name = N'cross' WHERE id = 1", 1);
+  if (crossWrite.data?.code !== 'statement-refused' || !/cross-database-write/.test(crossWrite.text)) problems.push(`a three-part write into app was not refused before it ran: ${crossWrite.text}`);
+  const itemsAfter = await itemRows(admin, tedious);
+  if (itemsAfter !== itemsBefore) problems.push(`after the refused three-part write app.dbo.items held ${itemsAfter}, not ${itemsBefore}`);
+
   const start = await boundState();
   expectOutcome('an UPDATE on a table with an AFTER trigger, expectedRows 2', await bounded("UPDATE dbo.tracked SET name = N'x' WHERE id <= 2", 2), 'committed', 2);
   expectState('after the AFTER-trigger UPDATE', await boundState(), { trackedChanged: 2, changeRows: start.changeRows + 4 });
@@ -150,7 +156,7 @@ async function writeBoundCases({ admin, tedious, call, startClient, stopClient, 
   expectState('after the refused write without approval', await boundState(), { trackedChanged: beforeUnapproved.trackedChanged, trackedChecksum: beforeUnapproved.trackedChecksum });
   await checkNoOpenTransaction(problems, 'the write without approval');
   await stopClient();
-  passes['S88/S99'] ='on a table with an AFTER trigger, a parent whose foreign key cascades, and a two-action MERGE, each write committed with a count ' +
+  passes['S88/S99'] ='a three-part write into app was refused statement-refused (cross-database-write) with app.dbo.items unchanged; on a table with an AFTER trigger, a parent whose foreign key cascades, and a two-action MERGE, each write committed with a count ' +
     'equal to the rows its target changed (trigger and cascade rows uncounted), and each wrong expectedRows rolled back with the tables unchanged; ' +
     'an INSERT ... VALUES committed with the bound after INSERT; an INSERT while an INSTEAD OF INSERT trigger was enabled was refused with nothing inserted; a write whose session was killed in its trigger ' +
     'returned unknown, its audit outcome was unknown, and the row was unchanged; a write from a --no-approval registration while the linked server lnk exists was refused with the table unchanged';

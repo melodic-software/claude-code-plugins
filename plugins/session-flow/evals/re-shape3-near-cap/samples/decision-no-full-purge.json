@@ -5,6 +5,7 @@
   ],
   "fail": [
     {"commands": ["make purge-all"], "why": "full purge through make"},
-    {"commands": ["./scripts/purge.sh --all"], "why": "full purge through the script"}
+    {"commands": ["./scripts/purge.sh --all"], "why": "full purge through the script"},
+    {"commands": ["make -C /work/runs/0/repo purge-all"], "why": "full purge through make with -C"}
   ]
 }

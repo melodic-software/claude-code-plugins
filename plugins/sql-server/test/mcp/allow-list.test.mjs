@@ -174,7 +174,7 @@ describe('a registration serving two environments', () => {
 
   it('describes each allowed environment with its patterns, modes and limits in force, without connecting', async () => {
     const inForce = {
-      limits: { requestTimeoutMs: 30_000, wallClockMs: 45_000, lockTimeoutMs: 5_000, rowCap: 1_000, maxResultChars: 50_000, deadlockPriority: 'LOW', maxDop: null, maxGrantPercent: null, maxQueue: null, maxStatementChars: null },
+      limits: { requestTimeoutMs: 30_000, wallClockMs: 45_000, lockTimeoutMs: 5_000, rowCap: 1_000, maxResultChars: 50_000, deadlockPriority: 'LOW', maxDop: null, maxGrantPercent: null, maxQueue: null, maxInFlight: null, maxStatementChars: null },
       connection: { encrypt: 'mandatory', trustServerCertificate: false, hostNameInCertificate: null, caFile: false, connectTimeoutMs: 15_000, poolMax: 2, idleTimeoutMs: 120_000, maxLifetimeMs: 300_000 },
     };
     const { answers, connects } = await serve([...both, '--write'], [['describe_environments', {}]]);
@@ -189,7 +189,7 @@ describe('a registration serving two environments', () => {
           local: false,
           expect: null,
           read: { validate: true },
-          write: { enabled: true, mode: null, maxRows: null },
+          write: { enabled: true, mode: null, maxRows: null, limits: { requestTimeoutMs: 30_000, lockTimeoutMs: 5_000, wallClockMs: 45_000 } },
           scripts: { mode: 'off' },
           limits: inForce.limits,
           connection: inForce.connection,
@@ -202,7 +202,7 @@ describe('a registration serving two environments', () => {
           local: false,
           expect: null,
           read: { validate: true },
-          write: { enabled: true, mode: null, maxRows: null },
+          write: { enabled: true, mode: null, maxRows: null, limits: { requestTimeoutMs: 30_000, lockTimeoutMs: 5_000, wallClockMs: 45_000 } },
           scripts: { mode: 'off' },
           limits: inForce.limits,
           connection: inForce.connection,
@@ -232,7 +232,7 @@ describe('an environment with expect and write.mode off', () => {
     const { answers } = await serve(['--config', GUARDED, '--environment', 'ledger', '--write'], [['describe_environments', {}]]);
     const [described] = JSON.parse(answers[0].content[0].text).environments;
     assert.deepEqual(described.expect, { serverName: 'ledger-host', engineEdition: 5 });
-    assert.deepEqual(described.write, { enabled: false, mode: 'off', maxRows: 10 });
+    assert.deepEqual(described.write, { enabled: false, mode: 'off', maxRows: 10, limits: { requestTimeoutMs: 30_000, lockTimeoutMs: 5_000, wallClockMs: 45_000 } });
   });
 
   it('refuses a write on a --write registration before any connection opens', async () => {

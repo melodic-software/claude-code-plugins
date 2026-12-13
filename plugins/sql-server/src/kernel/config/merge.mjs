@@ -7,6 +7,7 @@ const LIMIT_KEYS = Object.freeze([
   'maxDop',
   'maxGrantPercent',
   'maxQueue',
+  'maxInFlight',
   'maxResultChars',
   'maxStatementChars',
 ]);
