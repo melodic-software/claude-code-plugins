@@ -78,11 +78,11 @@ Resolve `<project root>` in its own Bash call per [`tracker-seam.md`](${CLAUDE_P
 
 - **`[intake]` rows:** invoke `/work-items:triage <number>` via Skill (interactive direction gate applies).
 - **`[escalated]` issue rows:** read marker comment, restate brief, drive decision via `/planning:interview` (if enabled) else ask focused questions inline one at a time. **Write the answer back as an issue comment** (in-thread if supported), **then update the item body** to state the chosen option, link the comment, and mark ruled-out options as not chosen **before** adding `agent-ready` (editing title/body after `agent-ready` causes the issue lane to fail until `agent-ready` is removed and re-added).
-  - **Provenance-removal hold:** a plain flip does not clear a below-`write` removal of `provenance: untrusted` or `provenance: signal`. If trusted, a `write` user (only if this session holds `write`) re-applies and removes that provenance label before flipping; if untrusted, re-apply and leave it on (stays human-gated).
+  - **Provenance-removal hold:** a plain flip does not clear a below-`write` removal of `provenance: untrusted` or `provenance: signal`. If trusted, a `write` user re-applies and then removes that provenance label before flipping; this session makes that edit only when its own identity holds `write`, otherwise ask the operator. If untrusted, re-apply and leave it on (stays human-gated).
 - **`[escalated]` PR rows:** comment the answer on the PR without editing its body; if blocker lifted, remove the human-gated role label alone (never add `agent-ready` to PRs; never merge).
 - **`[human-gated]` rows (one at a time):** state total count, offer only the oldest row, advance only after disposition or skip, never combine two items in one question. Claim, restate brief (naming the label-test condition waited on), interview, write comment + body update, then apply flip rules. Items still meeting the label test, or sized `split` / uncertainty mode ≠ `run` (route to `/work-items:decompose` or named probe), keep the human-gated label with comment recording completion route.
 - **`[held]` and `[post-merge]` rows (prompt-only):** restate brief naming the holding label or failing run and leave next action to the operator. Never claim, edit labels, close records, revert, or merge.
-- **Flip to agent-ready (issues only):** in one atomic edit, add resolved autonomous-eligible role label and remove resolved human-gated role label + lifted holds. On field storage, set Work status `agent-ready` first ("Lifting a hold" in `tracker-seam.md`; stop and report on failure). Never dispatch from this lane. Only `provenance: untrusted` or `provenance: signal` blocks this flip:
+- **Flip to agent-ready.** Issues only: in one atomic edit, add resolved autonomous-eligible role label and remove resolved human-gated role label + lifted holds. On field storage, set Work status `agent-ready` first ("Lifting a hold" in `tracker-seam.md`; stop and report on failure). Never dispatch from this lane. Only `provenance: untrusted` or `provenance: signal` blocks this flip:
   - **Reclassify, then flip** (if operator confirms trusted): `write` user removes provenance labels under the provenance-removal rule in the same edit as the flip and comments the reason.
   - **Keep human-gated** (default when floor class stands): keep human-gated label, never add `agent-ready` (removing human-gated strands floored items off both frontier and queue), and comment the attended completion route or decline.
 
@@ -159,6 +159,6 @@ In `reference/` files, replace `<plugin-root>` with `${CLAUDE_PLUGIN_ROOT}` befo
 ## Gotchas
 
 - **Hold alone ≠ escalation:** only a trusted machine-marked comment qualifies `[escalated]`; parked items list last as `[human-gated]`.
-- **Atomic flip:** add `agent-ready` and remove `needs-human` in one edit while holding the claim, then `release`.
-- **Never clear `needs-human` off a floor class** (`provenance: untrusted`/`provenance: signal`) without reclassifying in the same edit, or the item becomes invisible.
+- **Atomic flip:** add the resolved autonomous-eligible role label and remove the resolved human-gated role label (from `config.role_labels`) in one edit while holding the claim, then `release`.
+- **Never clear the human-gated role label off a floor class** (`provenance: untrusted`/`provenance: signal`) without reclassifying in the same edit, or the item becomes invisible.
 - **Judgment only:** never execute items or merge PRs here; never re-triage already-routed items.

@@ -81,7 +81,7 @@ When a change spans too many call sites for one item without breaking consumers,
 
 Present numbered draft items (**work the frontier**, unblocked first), each showing:
 - **Title** (per [`issue-house-style.md`](${CLAUDE_PLUGIN_ROOT}/reference/issue-house-style.md))
-- **Type**: HITL / AFK with `Basis:` (`verified` + `file:line`/source section, or `judgment`, never `judgment` for consequential calls; withhold unsettled consequential calls as HITL + investigation ticket; [`recommendation-basis.md`](../../context/recommendation-basis.md))
+- **Type**: HITL / AFK with `Basis:` (`verified` + `file:line`/source section, or `judgment`, never `judgment` for consequential calls (cross-repo, shared infra, irreversible, security); withhold unsettled consequential calls as HITL + investigation ticket; [`recommendation-basis.md`](../../context/recommendation-basis.md))
 - **Blocked by** (item numbers; stacked PR option per [`execution-shape.md`](${CLAUDE_PLUGIN_ROOT}/reference/execution-shape.md))
 - **User stories covered** (if PRD)
 - **Criteria carried** (`AC` ids)
@@ -113,7 +113,7 @@ mktemp
   --type "<Bug|Feature|Task>" \
   --labels "area: <a>,<agent-ready|needs-human>" \
   --blocked-by "<blocker-id>[,<blocker-id>]"
-# Call 3: always clean temp path (even if call 2 fails)
+# Call 3: always clean temp path (even if call 2 fails); a retry restarts at call 1 with a fresh path
 rm -f "<temp path from call 1>"
 ```
 
