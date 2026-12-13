@@ -121,7 +121,7 @@ When the reviewer runs on a trivial single-file plan (3–5 bullets, no new type
 
 ## Step 3b: Assess Blast Radius
 
-Every plan gets a blast-radius check. Read [context/stress-test-triggers.md](stress-test-triggers.md) and assess whether this plan warrants a formal stress-test via `/planning:devils-advocate`; under `auto`, Step 3 already made this assessment, so present it, reassessing when a Step 3 fix changed the plan's files or scope.
+Every plan gets a blast-radius check. Read [context/stress-test-triggers.md](stress-test-triggers.md) and assess the blast radius and whether a trigger matches; under `auto`, Step 3 already made this assessment, so present it, reassessing when a Step 3 fix changed the plan's files or scope.
 
 Present the assessment:
 
@@ -132,7 +132,7 @@ Stress-test needed: [Yes — invoking /planning:devils-advocate / No — researc
 Reason: <1-2 sentences>
 ```
 
-Under `plan_stress_test`'s `auto`, the draft gets one fresh-context review: if HIGH or CRITICAL, or the user asks for a stress-test, proceed to Step 4, then Steps 4.5-4.7; otherwise (LOW or MEDIUM, with or without a matching trigger) skip Step 4 (Formal Stress-Test) only, since Step 3's plan-reviewer is the single check, and continue at Step 4.5, then Steps 4.6-4.7 before presenting. Under `reviewer`, skip Step 4 and answer `No` on the `Stress-test needed` line, whatever the assessment says. Under `devils-advocate` or `both`, proceed to Step 4 and answer `Yes`, whatever the assessment says. Name the setting as the reason when it overrides the assessment.
+Under `plan_stress_test`'s `auto`, the trigger list decides only the Step 3 plan-reviewer; the `Stress-test needed` line follows the blast radius and the user's request. If HIGH or CRITICAL, or the user asks for a stress-test, answer `Yes` and proceed to Step 4, then Steps 4.5-4.7, so `/planning:devils-advocate` runs in addition to the plan-reviewer; otherwise (LOW or MEDIUM, with or without a matching trigger) answer `No`, skip Step 4 (Formal Stress-Test) only, and continue at Step 4.5, then Steps 4.6-4.7 before presenting. Under `reviewer`, skip Step 4 and answer `No` on the `Stress-test needed` line, whatever the assessment says. Under `devils-advocate` or `both`, proceed to Step 4 and answer `Yes`, whatever the assessment says. Name the setting as the reason when it overrides the assessment.
 
 ## Step 4: Formal Stress-Test and Research-Iterate (conditional)
 
