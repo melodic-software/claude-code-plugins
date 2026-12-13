@@ -6,7 +6,7 @@ charting a too-big, foggy effort as a map of decision items, divergence, product
 engineering contract (including hand-off of a decision another person holds), contract
 validation, goal authoring, design exploration, the design→plan gate, adversarial review,
 and the implementation plan itself, plus a re-runnable `setup` action that settles
-where artifacts land in the consuming repo.
+where the consuming repo's standards live and the repository layer of the plugin's settings.
 
 | Skill | Stage | What it does |
 |---|---|---|
@@ -20,7 +20,7 @@ where artifacts land in the consuming repo.
 | `/planning:design-handoff` | Design→plan gate | Gates a finished design for `/planning:plan`. The gate is a binary check that every `design-threads.md` thread is RESOLVED, directional, or TAGGED-DEFERRED. Then it packages the plan-ready summary and resume prompt, or FAILs and routes back to `/planning:design`. On PASS and FAIL alike it also emits an advisory six-dimension coverage table (what, how, where, who, when, why) that never contributes to the verdict; uncovered dimensions ride along in the handoff summary and the resume prompt. |
 | `/planning:devils-advocate` | Adversarial review | Stress-tests plans via assumption extraction, evidence checks, failure scenarios, and operational-gotcha sweeps. Every finding evidence-backed, never generic warnings. An `incumbent` mode turns the same lens on the status quo: an Alternatives Sweep that stress-tests keeping an incumbent tool/approach against alternatives (native > official > vetted ladder, coupling priced, KEEP / MIGRATE / RESEARCH verdict), exploring the incumbent first-hand in a fresh sub-agent. |
 | `/planning:plan` | Implementation plan | Produces a structured plan (goal, approach, test strategy, blast radius, parallelism analysis, tagged unilateral decisions) with a fresh-context `plan-reviewer` stress-test, run by default on MEDIUM-or-higher plans and on request and set per mode by `plan_stress_test`, and a user approval gate, persisted to PLAN.md. |
-| `/planning:setup` | Configuration | `check` inspects the standards index read-only; `apply` interviews the consumer and bootstraps the standards index (idempotent; re-run to reconfigure). |
+| `/planning:setup` | Configuration | `check` inspects the standards index and settings read-only; `apply` interviews the consumer, bootstraps the standards index and writes `docs/conventions/planning.yaml` (idempotent; re-run to reconfigure). |
 
 The pipeline composes end-to-end. `wayfind` charts the undecided questions upstream when an effort
 is too big to hold at once, then `brainstorm → interview → design →

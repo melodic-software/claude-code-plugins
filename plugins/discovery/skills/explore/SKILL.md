@@ -196,7 +196,7 @@ This file is the authoritative stage summary, a fresh session must be able to re
 Both answer "what is in this codebase", so a request to explore can route to either.
 
 - **`Explore` (built-in subagent)**: a one-shot locator that returns excerpts to its caller and
-  skips CLAUDE.md. It mutates nothing: it cannot write files. It is reached through the Agent
+  skips CLAUDE.md. Its tools: [subagents: built-in subagents](https://code.claude.com/docs/en/sub-agents#built-in-subagents). It is reached through the Agent
   tool's `subagent_type`. Record: [`${CLAUDE_PLUGIN_ROOT}/reference/parent-contract.md`](${CLAUDE_PLUGIN_ROOT}/reference/parent-contract.md),
   "Harness facts the dispatch design rests on".
 - **This skill (marketplace plugin)**: the full exploration: six dimensions, the project's rules
