@@ -35,7 +35,8 @@ write to that ledger and add no second format.
 interrupted; when `observer_change_check` is on, at the step after one whose tool calls match
 `observer_change_tools` (default `Edit,Write,NotebookEdit`); and when `observer_gate_check` is on,
 before each Bash command matching `observer_gate_pattern` (see "Gate"). One check runs at a time per
-session: a trigger while one is in flight starts none, except a gate check, which always runs. The checks run only where a person is at the prompt (the
+session, except a gate check, which always runs: a trigger while one is in flight starts none and
+is counted in the next check's `busyDropped` (see "Usage"). The checks run only where a person is at the prompt (the
 `session.start` event's `isInteractive`) and never in the catch-up's own analysis run
 (`SESSION_FLOW_OBSERVER_ANALYSIS` set).
 
@@ -75,11 +76,14 @@ each of which wins over the user option of the same name with the `observer_` pr
 `## Observer guidance` section of `session-flow.md` in the same convention home, added to every
 check before the person's `observer_guidance`, each cut to `observer_guidance_max`. An invalid
 repository value is dropped, the user's value stands, and an `option_invalid` row names it as
-`team:<key>`. An unreadable default branch or a `session-flow.yaml` that does not parse leaves the
-user's options in force, and each note the reader returns is recorded as a `team_unread` row. A
-session whose root is `$HOME`, an ancestor of it, or not inside a git working tree has no repository
-layer and writes no row. The module
-(`hooks/observer-team.ts`) validates the team keys and passes those notes on.
+`team:<key>`. The reader runs `default-branch-file.sh` with the bash the hook launcher finds
+(`resolveBash` in `hooks/exec-bash.mjs`), so on Windows it never runs the WSL relay in System32.
+An unreadable default branch, no bash found, or a `session-flow.yaml` that does not parse leaves
+the user's options in force, and each note the reader returns is recorded as a `team_unread` row;
+the no-bash note names the fix. A session whose root is `$HOME`, an ancestor of it, or not inside
+a git working tree has no repository layer and writes no row, except the no-bash note, which is
+written before the root is checked. The module (`hooks/observer-team.ts`) validates the team keys
+and passes those notes on.
 
 **Stale and repeated replies.** A reply that arrives after the next turn started, or after the
 session ended, is dropped as `stale`; its row's `held` says whether it carried a finding. Findings already reported (the last `observer_list_max`, default 50, across sessions) and
@@ -102,7 +106,8 @@ prompt, with a blank line above it as the built-in side agent's has, led by a `â
 (`step 12`, `turn end`), with buttons `5` Send to Claude (appends a quoted note to the prompt box,
 marked as background the person did not write), `6` Noted (marks the ledger entry confirmed), `7`
 Dispute (marks it disputed and suppresses it for good), `8` Why (shows the rule, the evidence, this
-session's check cost and how to pause) and `9` Dismiss. The hotkeys are `5` to `9` because the
+session's check cost and how to pause) and `9` Dismiss (appends a `Dismissed` line to the ledger entry,
+as `/observer off` does for a finding still shown). The hotkeys are `5` to `9` because the
 built-in side agent's band uses `1` to `4` and `0`, and a hotkey two plugins share presses neither.
 Nothing reaches the main conversation unless the person sends it or auto-send is on. After Dismiss, one row offers
 the built-in side agent's answers on our hotkeys: `5` That was helpful, `6` Not relevant, `7`
@@ -222,9 +227,12 @@ answering clears. Past `observer_ignored_free` (default 2) such findings in a ro
 the count. A delivered finding clears the same way without counting as ignored.
 
 **Usage.** Each check appends one line to `<plugin data>/session-flow-observer/live-<session>.jsonl`:
-time, trigger, turn, step, outcome, latency and the fork's token usage; each answer (sent, noted,
+time, trigger, turn, step, outcome, latency and the fork's token usage, plus `busyDropped`, the
+number of this session's check triggers dropped since its last check because one was in flight,
+when there were any (a trigger the backoff or a pause skips is not counted); each answer (sent, noted,
 disputed, dismissed, ignored, resolved, and the answers after Dismiss) appends one too, with the
-finding's `category` and `key` (8 hex digits of the FNV-1a hash of its lowercased text). Auto-send adds
+finding's `category` and `key` (8 hex digits of the FNV-1a hash of its lowercased text), and so
+does each opening of a finding's Why view, as `why_opened`. Auto-send adds
 `auto_sent` rows (delivery `append` or `submit`, note length in `chars`, and `stepsLate` for an
 append), `auto_send_failed` rows with the error, and one row per observer turn with its token usage;
 gate rows carry trigger `gate`, outcome `refused`, `observed` (with `finding` and `category` when `observer_gate_refusals` is `0`), `deferred` (a finding of an `observer_defer_kinds` category, which never refuses), `none`, `timeout`, `error` or
