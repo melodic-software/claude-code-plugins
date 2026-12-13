@@ -41,7 +41,12 @@ for each Bash command matching `observer_gate_pattern` (see "Gate"). One check r
 session, except a gate check, which always runs: a trigger while one is in flight starts none and
 is counted in the next check's `busyDropped` (see "Usage"). The checks run only where a person is at the prompt (the
 `session.start` event's `isInteractive`) and never in the catch-up's own analysis run
-(`SESSION_FLOW_OBSERVER_ANALYSIS` set).
+(`SESSION_FLOW_OBSERVER_ANALYSIS` set). Checks that are on continue after `/clear` and a resume in the same
+process: the session ends with reason `clear` or `resume` and goes on under a new session id with
+no `session.start`, so the observer registers `/observer` again, drops the old session's card, held
+or deferred findings and any note still waiting to submit, treats a check still in flight as stale,
+starts none requested but not yet started, and writes the next check under the new id. Any other end
+reason stops checks until the next session start.
 
 **What.** A check is a `$.model.fork` with a prompt only: it reuses the main thread's cached
 request, has no tools and writes nothing to the transcript. The prompt asks for at most one fault in
@@ -133,8 +138,8 @@ as `/observer off` does for a finding still shown). The hotkeys are `5` to `9` b
 built-in side agent's band uses `1` to `4` and `0`, and a hotkey two plugins share presses neither.
 Nothing reaches the main conversation unless the person sends it or auto-send is on. After Dismiss, one row offers
 the built-in side agent's answers on our hotkeys: `5` That was helpful, `6` Not relevant, `7`
-Couldn't understand, `8` Turn off checks (live checks stop for this session only; `/observer off`
-pauses every session) and `9` Close. It clears itself after `observer_feedback_seconds` (20); the answer goes to the usage
+Couldn't understand, `8` Turn off checks (live checks stop in this session, and after `/clear` or a
+resume in the same process, until `/observer on`; `/observer off` pauses every session) and `9` Close. It clears itself after `observer_feedback_seconds` (20); the answer goes to the usage
 file, so `/observer` can show how often findings were worth showing. Not relevant also adds the
 finding to a stored list the next checks are told not to report, nor faults like it; Couldn't
 understand makes every later check ask for plain words. Nothing is sent outside the machine.
@@ -275,7 +280,7 @@ reports, once per peer and item in this session, an item a live peer also holds.
 names the peer's session id and working directory and the shared item, and offers to message it
 with `SendMessage` or `$.session.send({ to: { sessionId }, text })`; nothing is sent on its own.
 A record not refreshed for 12 hours (a crashed session) is ignored and deleted; a session deletes
-its own record at `session.end`. The pure module `hooks/observer-peers.ts` holds the logic; it calls
+its own record at `session.end`, and after `/clear` or a resume registers again under its new id. The pure module `hooks/observer-peers.ts` holds the logic; it calls
 no model and runs no process. It sees only peers that load session-flow with the option on, and
 headless runs never register.
 
