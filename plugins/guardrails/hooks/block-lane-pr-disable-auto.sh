@@ -160,8 +160,7 @@ lpd::segment() {
       LPD_CD=1
       return 0
       ;;
-    bash | sh | zsh | dash | ksh | mksh | ash | yash | csh | tcsh | fish | busybox | pwsh | powershell | eval | source | . | \
-      sudo | doas | su | ssh | at | batch | env | xargs | perl | perl[0-9]* | ruby | ruby[0-9]* | php | php[0-9]*)
+    bash | sh | zsh | dash | ksh | mksh | ash | yash | csh | tcsh | fish | busybox | pwsh | powershell | eval | source | . | sudo | doas | su | ssh | at | batch | env | xargs | perl | perl[0-9]* | ruby | ruby[0-9]* | php | php[0-9]*)
       LPD_SHELL=1
       return 0
       ;;
