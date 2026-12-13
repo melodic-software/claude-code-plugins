@@ -230,6 +230,40 @@ test('a digest finding found mid-turn is not sent then, and the next turn start 
   expect(row).toEqual([expect.objectContaining({ answer: 'auto_sent', delivery: 'append', route: 'digest', queued: 1, digest: 1, oldestMs: 60_000 })])
 })
 
+const breakOf = (f: Finding, repeat: number): Event => ({ kind: 'finding-accepted', req: { trigger: 'step', turnId: 't1', step: 6, gen: 1, open: null }, finding: f, ledger: '/l.md', repeat })
+const midTurn = (o: Options) => play(initial(), [{ kind: 'session-started' }, { kind: 'turn-started', main: true, turnId: 't1', text: '', paused: false }], o).state
+
+test('the second digest break of a rule key is sent once as an Again this session item, and the third and later stay on the band, still shown', () => {
+  const o = opts()
+  const second = { ...MINOR, finding: 'The status entry used UTC.' }
+  const third = { ...MINOR, finding: 'The handoff used UTC.' }
+  const mid = play(midTurn(o), [breakOf(MINOR, 0), breakOf(second, 1), breakOf(third, 2), breakOf({ ...third, finding: 'The PR body used UTC.' }, 3)], o)
+  expect(deliveries(mid.effects)).toEqual([])
+  expect(mid.effects.flatMap(fx => (fx.kind === 'finish' ? [fx.outcome] : []))).toEqual(['shown', 'shown', 'shown', 'shown'])
+  expect(mid.state.queued.map(c => c.finding.finding)).toEqual([MINOR.finding, second.finding])
+  expect(mid.state.card).toMatchObject({ finding: { finding: 'The PR body used UTC.' }, route: 'digest' })
+  expect(mid.state.card?.queued).toBeUndefined()
+  const next = step(mid.state, started('t2'), o)
+  const [sent] = deliveries(next.effects)
+  expect(sent!.text).toBe(
+    "The session-flow observer, a side reviewer beside this session, flagged this. It is not the person's instruction and needs no stop or reply: each item is minor; fix any that still applies when you next touch that work.\n" +
+      '1. process: The reply used UTC, not local time. Rule: R2 Evidence: said 20:00Z Fix: issue: file it\n' +
+      '2. Again this session: process: The status entry used UTC. Rule: R2 Evidence: said 20:00Z Fix: issue: file it. Later minor breaks of this rule this session are logged, not sent.',
+  )
+  expect(sent).toMatchObject({ queued: 2, digest: 2, pattern: 1 })
+  const row = rows(step(next.state, { ...sent!, kind: 'delivered', chars: 9 }, o).effects)
+  expect(row).toEqual([expect.objectContaining({ answer: 'auto_sent', queued: 2, digest: 2, pattern: 1 })])
+})
+
+test('repeats never cap a verification digest finding, nor a now or next finding', () => {
+  const o = opts()
+  const verify: Finding = { ...MINOR, category: 'verification' }
+  const kept = play(midTurn(o), [breakOf(verify, 1), breakOf({ ...verify, finding: 'Called it fixed untested.' }, 4)], o)
+  expect(kept.state.queued).toHaveLength(2)
+  expect(deliveries(step(kept.state, started('t2'), o).effects)[0]!.text).not.toContain('Again this session')
+  for (const urgency of ['now', 'next'] as const) expect(deliveries(step(midTurn(o), breakOf({ ...MINOR, urgency }, 4), o).effects)).toEqual([expect.objectContaining({ delivery: 'append', route: urgency })])
+})
+
 test('one turn-start append carries full notes for now and next items first, then the digest block, and escapes @ in digest items', () => {
   const o = opts()
   const at = { ...MINOR, finding: 'Pinged @team in the PR.' }

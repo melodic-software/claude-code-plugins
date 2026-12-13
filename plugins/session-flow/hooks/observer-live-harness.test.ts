@@ -2,6 +2,7 @@ import type { ModelForkResult, SessionRateLimit } from 'claude-code'
 import { type Engine, expect } from 'claude-code/testing'
 
 import { snapshotPath } from './context-zone-reader.js'
+import { ruleKey } from './observer-live.js'
 import SAMPLE from './observer-harness.transcript.js'
 import { CONTEXT_NOTE } from './observer-live.js'
 import { addItems, peerInitial, peerKey } from './observer-peers.js'
@@ -181,11 +182,41 @@ test('a rule found across sessions past the threshold suggests one codify sessio
   const ledger = ledgerOf(w)
   expect(w.files[ledger]).toContain('A rule was broken in 3 observer findings across 3 sessions')
   expect(w.files[ledger]).toContain('claude -n codify-r6-merge-only-after-the-verdict "/corrections:codify R6 merge only after the verdict (handoff Current rules)"')
-  expect(w.store.codified).toEqual([rule])
+  expect(w.store.codified).toEqual([ruleKey({ rule })])
   expect(live(w).find(r => r.outcome === 'shown')).toMatchObject({ rule })
   expect(w.forks.length).toBe(forks)
   await steps($, 't1', 12)
   expect((w.files[ledger]?.match(/A rule was broken/g) ?? []).length).toBe(1)
+})
+
+const SOURCE = 'handoff > Current rules'
+const shownRow = (rule: string) => `${JSON.stringify({ outcome: 'shown', rule, ruleKey: ruleKey({ rule, source: SOURCE }) })}\n`
+
+test('codify counts findings by their rule source across wordings and sessions, names the source in its prompt, and stores the key', { options: { observer_harness_check: true } }, async ($, on) => {
+  const w = world(on)
+  w.files[`${DATA}/session-flow-observer/live-a.jsonl`] = shownRow('merge waits for the verdict') + shownRow('no merge before pr-verify says so')
+  w.replies.push(answer(`${FINDING}\nsource: ${SOURCE}`))
+  await start($)
+  await turn($, 't1')
+  await steps($, 't1', 6)
+  const ledger = w.files[ledgerOf(w)]
+  expect(ledger).toContain('A rule was broken in 3 observer findings across 2 sessions: R6 merge only after the verdict (handoff Current rules)')
+  expect(ledger).toContain('claude -n codify-handoff-current-rules "/corrections:codify R6 merge only after the verdict (handoff Current rules) (written in handoff > Current rules)"')
+  expect(w.store.codified).toEqual([ruleKey({ rule: 'any', source: SOURCE })])
+})
+
+test('a rule already in the codified list as text does not fire codify again under its new source key', { options: { observer_harness_check: true } }, async ($, on) => {
+  const w = world(on)
+  const rule = 'R6 merge only after the verdict (handoff Current rules)'
+  w.files[`${DATA}/session-flow-observer/live-a.jsonl`] = shownRow('merge waits for the verdict') + shownRow('no merge before pr-verify says so')
+  w.store.codified = [`${rule}.`]
+  w.replies.push(answer(`${FINDING}\nsource: ${SOURCE}`))
+  await start($)
+  await turn($, 't1')
+  await steps($, 't1', 6)
+  expect(live(w).find(r => r.outcome === 'shown')).toMatchObject({ ruleKey: ruleKey({ rule, source: SOURCE }) })
+  expect(w.files[ledgerOf(w)]).not.toContain('A rule was broken')
+  expect(w.store.codified).toEqual([`${rule}.`])
 })
 
 test('after /clear the codify count reads the ended session as another session', { options: { observer_harness_check: true } }, async ($, on) => {

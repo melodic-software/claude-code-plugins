@@ -13,7 +13,7 @@ The cycle for fixing an identified bug and proving it fixed.
        │
 4. RETEST ────→ The originally failing test must now pass
        │
-5. REGRESSION ─→ Run ALL affected tests (not just the fix)
+5. REGRESSION ─→ Run all affected tests (not just the fix)
        │
 6. EVALUATE ──→ All green? Exit. New failure? Loop back to step 1
 ```
