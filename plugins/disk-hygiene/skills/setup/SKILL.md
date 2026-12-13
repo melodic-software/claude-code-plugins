@@ -75,16 +75,17 @@ fails closed like every other guard-relevant unknown in this plugin.
 
    **`node` and bash**, probed with the Bash tool, not through the launcher. FAIL if
    `command -v node` finds nothing: every guard and detector row runs `node`, so none launches; only the two
-   `hygiene.py` engine-gate rows still deny their call (on Claude Code 2.1.295 or later), and no
-   other guard is enforced. FAIL if no bash resolves in the launcher's own order, which `resolveBash` in
+   `hygiene.py` engine-gate rows, which set `"onFailure": "block"`, can still deny their call
+   (which clients honor that key: the Block the action pointer above), and no other guard is
+   enforced. FAIL if no bash resolves in the launcher's own order, which `resolveBash` in
    `${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs` sets per platform (read it; do not recite it). On
    Windows the remediation is either `CLAUDE_CODE_GIT_BASH_PATH`, a Git for Windows install, or a
    `bash.exe` on `PATH` outside `System32`, `Sysnative` and `WindowsApps`; elsewhere, a `bash` on
    `PATH`. Both FAILs stay FAIL with the toggle disabled, like the interpreter ladder. State the
-   consequence in the remediation: the hook fails to launch. On Claude Code 2.1.295 or later the two
-   `hygiene.py` engine-gate rows set `"onFailure": "block"`, so an engine call is denied. Every other
-   guard row is not enforced and its call proceeds. An older client ignores the key, so there the
-   engine call proceeds too. What the user and the model see then is in the Other exit codes record below. A missing `node` cannot be
+   consequence in the remediation: the hook fails to launch. The two `hygiene.py` engine-gate rows
+   set `"onFailure": "block"`; whether that denies the engine call on the user's client, and which
+   versions honor the key, is in the Block the action pointer above, fetched live. Every other
+   guard row is not enforced and its call proceeds. What the user and the model see then is in the Other exit codes record below. A missing `node` cannot be
    reported by the launcher or the Stop detector, which both need `node` to start. `node` on
    `PATH` is a prerequisite separate from Claude Code itself.
    - **Pointer**: when checking whether Claude Code ships or needs Node, fetch
