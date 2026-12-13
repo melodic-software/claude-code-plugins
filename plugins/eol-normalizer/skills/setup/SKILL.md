@@ -62,15 +62,15 @@ When the plugin's toggle is disabled, every prerequisite absence except `node` d
 FAIL to INFO. The hook exits through its enabled-gate before probing anything, so a deliberately
 disabled plugin is not broken. Report those probes informationally and note that re-enabling
 restores the FAIL semantics. A missing `node` stays FAIL whatever the toggle says: the hook row
-launches `node` before `exec-bash.mjs` can evaluate the gate, so every tool-call batch still tries an
-unavailable command until `node` is installed or the plugin registration is disabled.
+launches `node` before `exec-bash.mjs` can evaluate the gate, so every `Write`, `Edit` or `MultiEdit`
+still tries an unavailable command until `node` is installed or the plugin registration is disabled.
 
 1. **Bash version.** Check against the floor, Bash 3.2 or newer (`${CLAUDE_PLUGIN_ROOT}/hooks/hook-file-path.sh`).
 2. **`node`.** The pre-computed `node` row. FAIL if absent: every hook row runs through
    `node hooks/exec-bash.mjs`, so the hook never launches and emits no notice. This probe is the
    only visibility, and it runs through the Bash tool, so it works without the launcher.
-3. **`jq`.** The pre-computed `jq` row. FAIL if absent: the batch hook reads the files a batch
-   wrote with jq, so without it the hook exits silently and normalizes nothing. This probe is the
+3. **`jq`.** The pre-computed `jq` row. FAIL if absent: the hook reads the written file's path
+   from the hook payload with jq, so without it the hook exits silently and normalizes nothing. This probe is the
    only visibility.
 4. **`git`.** `command -v git`. FAIL if absent: `git check-attr` silently fails and the
    hook no-ops without any notice, so this probe is the only visibility. Distinguish the two non-failure cases
@@ -98,9 +98,9 @@ tool, so `apply` installs nothing and writes nothing. It only points:
 
 - missing `node` / `jq` / Bash / git: platform install instructions from the README Requirements
   section; this skill never installs system packages.
-- toggle off: set `eol_normalizer_enabled` to `true` through Claude Code's native flow,
-  interactively with `/plugin configure eol-normalizer@<marketplace>` or by a headless route, as the
-  marketplace's plugin-reconfiguration convention gives them in
+- turn the hook off or back on: set `eol_normalizer_enabled` to `false` or `true` through Claude
+  Code's native flow, interactively with `/plugin configure eol-normalizer@<marketplace>` or by a
+  headless route, as the marketplace's plugin-reconfiguration convention gives them in
   [§ The routes](../../reference/plugin-reconfiguration.md#the-routes)
   (it owns the verified-version record). Apply the scope and failure-signal caveats in its
   [§ Caveats every setup skill's short form carries](../../reference/plugin-reconfiguration.md#caveats-every-setup-skills-short-form-carries).
