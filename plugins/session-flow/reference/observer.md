@@ -134,18 +134,20 @@ graphql` mutations. The check reads the transcript as the main thread last sent 
 before the message that made the command, so it is also given the calls that message made before
 the command, each marked `ok` or `failed` (refused or errored), and told to count only an `ok` one
 as a step the command needs. The check starts only once those calls have finished, so a call still
-running never counts against the command; when one is still running at
-`observer_gate_timeout_seconds`, no check runs and the row records `timeout` with `pending`.
+running never counts against the command.
 
 With `observer_gate_refusals` at its default `0` the gate is observe-only: the command runs without
-waiting, and the background check records each finding, whatever its category, as an `observed`
-row naming the finding and the command, refusing nothing, so the share of gate findings that are not
-useful can be measured before refusals are turned on. When set to `1` or higher, the gate
-holds the command until the check returns and refuses it with the observer's note at most
+waiting, and the background check waits for the earlier calls however long they run, then gets the
+whole `observer_gate_timeout_seconds`. It records each finding, whatever its category, as an
+`observed` row naming the finding and the command, refusing nothing, so the share of gate findings
+that are not useful can be measured before refusals are turned on. When set to `1` or higher, the
+gate holds the command until the check returns and refuses it with the observer's note at most
 `observer_gate_refusals` times, after which it runs and its row carries `repeat: true`, so the usage
-file shows refused commands retried unchanged. While it holds the command, its wait for the earlier
-calls also ends a second before the hook's own time limit, so the hook is not dropped mid-wait. No finding, a fork error or `observer_gate_timeout_seconds` (default 30) lets the command
-run: an observer fault never blocks work.
+file shows refused commands retried unchanged. While it holds the command, the wait for the earlier
+calls counts toward `observer_gate_timeout_seconds` and ends a second before the hook's own time
+limit, so the hook is not dropped mid-wait; a call still running then ends the check as `timeout`
+with `pending`, and the command runs. No finding, a fork error or `observer_gate_timeout_seconds`
+(default 30) lets the command run: an observer fault never blocks work.
 
 **Harness checks.** With `observer_harness_check` on (off by default), the pure module
 `hooks/observer-harness.ts` (event in, findings out) runs seven scripted checks on the main thread
@@ -405,7 +407,7 @@ Declared in the plugin manifest; the module and the SessionStart hook read the s
 | `observer_change_tools` | `Edit,Write,NotebookEdit` | Comma-separated tool names that count as a change. |
 | `observer_gate_check` | `false` | Check matching Bash commands once the earlier calls in their message finish (see "Gate"): in the background and observe-only while `observer_gate_refusals` is `0`, held until the check returns when it is `1` or higher. |
 | `observer_gate_pattern` | `git push`, `gh pr create\|merge\|comment\|review\|ready\|edit\|close`, `gh issue create\|comment\|edit\|close`, `gh release create\|edit\|delete\|upload`, `gh api` with a writing method, `gh api graphql` mutations | Regular expression for the commands the gate checks. |
-| `observer_gate_timeout_seconds` | `30` | Longest a gate check runs, its wait for earlier calls included; at `observer_gate_refusals` 1 or more, the longest a matching command waits before it runs. |
+| `observer_gate_timeout_seconds` | `30` | Longest a gate check runs once the earlier calls in its message finish; at `observer_gate_refusals` 1 or more, the longest a matching command waits before it runs, that wait included. |
 | `observer_gate_refusals` | `0` | Times the same command is refused before it runs; `0` (default) is observe-only, recording each finding as `observed` with its command and refusing nothing, and `1` or higher blocks. |
 | `observer_request_check` | `false` | Add the `request` category to the live checks. |
 | `observer_skill_check` | `false` | Add the `skill` category; the repository's `observer.skill_check` wins. |

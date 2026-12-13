@@ -211,7 +211,7 @@ const deliver = async ($: EngineInterface, fx: Extract<Effect, { kind: 'deliver'
 const gate = async ($: EngineInterface, command: string, siblings: readonly Call[], holdMs: number) => {
   const { effects } = await dispatch($, { kind: 'gate-requested', command, paused: (await $.store.get('paused')) === true })
   if (!effects.some(fx => fx.kind === 'gate-fork')) return undefined
-  const runGate = async (waitLimitMs: number) => {
+  const runGate = async (holdLimitMs?: number) => {
     let sessionId = st.sid
     let liveFile = st.liveFile
     try {
@@ -220,7 +220,7 @@ const gate = async ($: EngineInterface, command: string, siblings: readonly Call
       liveFile = st.liveFile
       const started = await $.clock.now()
       const after = (ms: number) => new Promise<'timeout'>(resolve => $.clock.after(ms, () => resolve('timeout')))
-      const timeout = after(opts.gateTimeoutMs)
+      const deadline = holdLimitMs === undefined ? undefined : after(opts.gateTimeoutMs)
       const [seen, disputed, notRelevant, unclear, named] = [await list($, 'seen'), await list($, 'disputed'), await list($, 'notRelevant'), (await count($, 'unclear')) > 0, await $.session.redact(command)]
       const replied = async (reply: GateReply, extra: { usage?: object; waitMs?: number; pending?: number } = {}) => {
         const e: Event = { kind: 'gate-replied', command: named, reply, latencyMs: (await $.clock.now()) - started, ...extra }
@@ -231,7 +231,8 @@ const gate = async ($: EngineInterface, command: string, siblings: readonly Call
       const running = siblings.filter(c => c.status === 'pending')
       let waitMs: number | undefined
       if (running.length > 0) {
-        const settled = await Promise.race([Promise.all(running.map(c => c.settled)), waitLimitMs < opts.gateTimeoutMs ? after(waitLimitMs) : timeout])
+        const all = Promise.all(running.map(c => c.settled))
+        const settled = await (holdLimitMs === undefined ? all : Promise.race([all, after(holdLimitMs)]))
         waitMs = (await $.clock.now()) - started
         if (settled === 'timeout') return await replied({ isAnswered: false, reason: 'timeout' }, { waitMs, pending: siblings.filter(c => c.status === 'pending').length })
       }
@@ -246,7 +247,7 @@ const gate = async ($: EngineInterface, command: string, siblings: readonly Call
         heldCommand: command,
         batch: batchLines(siblings),
       })
-      const r = await Promise.race([$.model.fork({ prompt }), timeout]).catch(() => 'error' as const)
+      const r = await Promise.race([$.model.fork({ prompt }), deadline ?? after(opts.gateTimeoutMs)]).catch(() => 'error' as const)
       const reply = r === 'timeout' || r === 'error' ? { isAnswered: false as const, reason: r } : r.isAnswered ? { isAnswered: true as const, text: await $.session.redact(r.text) } : { isAnswered: false as const, reason: 'error' as const }
       return await replied(reply, { usage: typeof r === 'object' && r.isAnswered ? r.usage : undefined, waitMs })
     } catch {
@@ -256,7 +257,7 @@ const gate = async ($: EngineInterface, command: string, siblings: readonly Call
     }
   }
   if (opts.gateRefusals === 0) {
-    void runGate(opts.gateTimeoutMs).catch(() => undefined)
+    void runGate().catch(() => undefined)
     return undefined
   }
   const done = await runGate(Math.max(0, Math.min(opts.gateTimeoutMs, holdMs)))

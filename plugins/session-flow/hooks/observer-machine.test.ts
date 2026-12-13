@@ -33,7 +33,7 @@ test('readOptions gives every default when nothing is set', () => {
   expect(options.gatePattern.test('gh pr view 12')).toBe(false)
 })
 
-test('the default gate pattern covers pr ready/edit/close, issue edit/close, release writes and graphql mutations, and skips their reads', () => {
+test('the default gate pattern covers pr ready/edit/close, issue edit/close, release writes and graphql mutations with flags before graphql, and skips their reads and a mutation word in a later command', () => {
   const { gatePattern } = readOptions({}).options
   const outward = [
     'gh pr ready 12',
@@ -49,8 +49,22 @@ test('the default gate pattern covers pr ready/edit/close, issue edit/close, rel
     `gh api graphql -f query='mutation{resolveReviewThread(input:{threadId:"T"}){thread{id}}}'`,
     `gh api graphql -f query='mutation { a:resolveReviewThread(input:{threadId:"T"}){thread{id}} }'`,
     `gh api graphql -f query='\n  mutation {\n    addComment(input:{subjectId:"S",body:"x"}){clientMutationId}\n  }'`,
+    `gh api -H 'GraphQL-Features: x' graphql -f query='mutation{resolveReviewThread(input:{threadId:"T"}){thread{id}}}'`,
+    `gh api --hostname example.com graphql -f query='mutation{a}'`,
   ]
-  const reads = ['gh pr view 12', 'gh pr list', 'gh issue view 7', 'gh release view v1.2.0', 'gh release list', 'gh release download v1.2.0', `gh api graphql -f query='query{repository(owner:"o",name:"r"){id}}'`, `gh api graphql -f query='{viewer{login}}'`]
+  const reads = [
+    'gh pr view 12',
+    'gh pr list',
+    'gh issue view 7',
+    'gh release view v1.2.0',
+    'gh release list',
+    'gh release download v1.2.0',
+    `gh api graphql -f query='query{repository(owner:"o",name:"r"){id}}'`,
+    `gh api graphql -f query='{viewer{login}}'`,
+    `gh api graphql -f query='query{viewer{login}}' -F mutationId=1`,
+    `gh api graphql -f query='{viewer{login}}' && echo mutation`,
+    `gh api graphql -f query='{viewer{login}}' | grep mutation`,
+  ]
   expect(outward.filter(c => !gatePattern.test(c))).toEqual([])
   expect(reads.filter(c => gatePattern.test(c))).toEqual([])
 })

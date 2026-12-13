@@ -62,7 +62,7 @@ const KINDS: readonly string[] = [...CATEGORIES, 'harness']
 export const optionalKinds = (o: Options) =>
   (['request', 'skill', 'improvement'] as const).filter(k => (k === 'request' ? o.requestCheck : k === 'skill' ? o.skillCheck : o.improvementCheck))
 
-export const GATE_PATTERN = String.raw`\b(git\s+push|gh\s+pr\s+(create|merge|comment|review|ready|edit|close)|gh\s+issue\s+(create|comment|edit|close)|gh\s+release\s+(create|edit|delete|upload)|gh\s+api\b.*\s(-X|--method)\s*(POST|PATCH|PUT|DELETE)|gh\s+api\s+graphql\b[\s\S]*\bmutation)\b`
+export const GATE_PATTERN = String.raw`\b(git\s+push|gh\s+pr\s+(create|merge|comment|review|ready|edit|close)|gh\s+issue\s+(create|comment|edit|close)|gh\s+release\s+(create|edit|delete|upload)|gh\s+api\b.*\s(-X|--method)\s*(POST|PATCH|PUT|DELETE)|gh\s+api\b[^|;&]*?\bgraphql\b[^|;&]*\bmutation)\b`
 
 export const readOptions = (raw: Readonly<Record<string, unknown>>): { options: Options; invalid: string[] } => {
   const invalid: string[] = []

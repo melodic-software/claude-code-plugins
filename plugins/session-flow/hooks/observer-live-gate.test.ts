@@ -116,7 +116,7 @@ test('the gate check waits for the calls made before the command in its message 
   expect(w.forks[1]).not.toContain('the assistant also made these tool calls')
 })
 
-test('a gate check whose earlier call is still running at observer_gate_timeout_seconds records a timeout with the pending count and forks nothing', GATE, async ($, on) => {
+test('by default the gate check waits for an earlier call past observer_gate_timeout_seconds, then checks with its whole timeout', GATE, async ($, on) => {
   const w = world(on)
   await start($)
   await turn($, 't1')
@@ -127,14 +127,35 @@ test('a gate check whose earlier call is still running at observer_gate_timeout_
   await settle()
   expect(await push($)).not.toHaveProperty('deny')
   await settle()
-  await w.clock.advance(30_000)
+  await w.clock.advance(120_000)
   await settle()
   expect(w.forks).toEqual([])
-  expect(live(w).filter(r => r.trigger === 'gate')).toEqual([expect.objectContaining({ outcome: 'timeout', pending: 1, waitMs: 30_000 })])
+  expect(live(w).filter(r => r.trigger === 'gate')).toEqual([])
   release()
   await held
   await settle()
+  expect(w.forks[0]).toContain('- Read: /repo/policies/merging.md (ok)\n')
+  expect(live(w).filter(r => r.trigger === 'gate')).toEqual([expect.objectContaining({ outcome: 'none', waitMs: 120_000 })])
+})
+
+test('with observer_gate_refusals 1 an earlier call still running when the hold ends lets the command run and records a timeout with the pending count', GATE_BLOCKING, async ($, on) => {
+  const w = world(on)
+  await start($)
+  await turn($, 't1')
+  await step($, 't1', 0)
+  let release = () => {}
+  w.toolResult = e => (e.tool === 'Read' ? new Promise<undefined>(r => (release = () => r(undefined))) : undefined)
+  const held = $.tool.call({ tool: 'Read', file_path: '/repo/policies/merging.md' })
+  await settle()
+  w.replies.push(answer(FINDING))
+  const pushed = push($)
+  await settle()
+  await w.clock.advance(30_000)
+  expect(await pushed).not.toHaveProperty('deny')
   expect(w.forks).toEqual([])
+  expect(live(w).filter(r => r.trigger === 'gate')).toEqual([expect.objectContaining({ outcome: 'timeout', pending: 1, waitMs: expect.any(Number) })])
+  release()
+  await held
 })
 
 test('with observer_gate_refusals 1 the gate holds the command until an earlier call finishes, then checks and refuses it', GATE_BLOCKING, async ($, on) => {
