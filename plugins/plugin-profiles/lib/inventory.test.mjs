@@ -7,7 +7,7 @@ import { InventoryError, installPlugin, inventory, knownMarketplaces, recordsFro
 function fixture() {
   const root = tempDir();
   writeTree(root, {
-    "cache/impl/.claude-plugin/plugin.json": { name: "impl", dependencies: ["lib", "ext@vendor", { name: "obj" }] },
+    "cache/impl/.claude-plugin/plugin.json": { name: "impl", dependencies: ["lib", "ext@vendor", { name: "obj" }, { name: "far", marketplace: "vendor" }, { name: "blank", marketplace: "" }] },
     "cache/impl/hooks/hooks.json": { hooks: { PreToolUse: [] } },
     "cache/srv/.claude-plugin/plugin.json": { name: "srv" },
     "cache/srv/.mcp.json": { mcpServers: { s: {} } },
@@ -25,7 +25,7 @@ test("installed plugins carry their dependencies as name@marketplace and what th
     projectDir: project,
     records: [record("impl@m", "user", join(root, "cache/impl")), record("srv@m", "user", join(root, "cache/srv"))],
   });
-  assert.deepEqual(found.get("impl@m").dependsOn, ["lib@m", "ext@vendor", "obj@m"]);
+  assert.deepEqual(found.get("impl@m").dependsOn, ["lib@m", "ext@vendor", "obj@m", "far@vendor", "blank@m"]);
   assert.deepEqual(found.get("impl@m").ships, { hooks: true, mod: false, mcp: false, lsp: false });
   assert.deepEqual(found.get("srv@m").ships, { hooks: false, mod: true, mcp: true, lsp: false });
 });
