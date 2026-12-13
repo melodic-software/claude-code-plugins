@@ -35,7 +35,7 @@ modules=()
 for path in tests/test_*.py; do
   name="${path##*/}"
   case "$name" in
-    test_babysit_merge_policy.py) owner=b ;;
+    test_babysit_merge_policy*.py) owner=b ;;
     test_babysit_postmerge*.py) owner=c ;;
     test_babysit_*.py) owner=d ;;
     *) owner=a ;;

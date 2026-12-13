@@ -1,0 +1,749 @@
+# test-scope: plugins/source-control/lib/parse-concern-value.sh
+"""Bash resolver, rung, kill switch, rung cap, identity, and promotion tests."""
+
+from __future__ import annotations
+
+import json
+import pathlib
+import shutil
+import subprocess
+import sys
+import unittest
+from datetime import timedelta
+from typing import Any
+from unittest import mock
+
+_TESTS_DIR = str(pathlib.Path(__file__).resolve().parent)
+_SCRIPTS_DIR = str(pathlib.Path(__file__).resolve().parent.parent)
+for _path in (_SCRIPTS_DIR, _TESTS_DIR):
+    if _path not in sys.path:
+        sys.path.insert(0, _path)
+
+import babysit_merge_policy_fixtures as fixtures  # noqa: E402
+
+fixtures.clear_git_env()
+
+import babysit_merge_policy as policy  # noqa: E402
+from babysit_merge_policy_fixtures import (  # noqa: E402
+    HUMANS,
+    IDENTITY,
+    OPERATOR,
+    REPO,
+    GhFake,
+    bot,
+    permissions,
+    user,
+)
+
+from tests.node_gate import needs_node  # noqa: E402
+
+
+class ResolveBash(unittest.TestCase):
+    """`lib/exec-bash.mjs`'s candidate order and refusals, ported to Python."""
+
+    def resolve(
+        self, env: dict[str, str], files: set[str], platform: str = "win32"
+    ) -> Any:
+        return policy.resolve_bash(env, platform, files.__contains__)
+
+    def test_system32_first_on_path_is_skipped_for_the_next_bash(self) -> None:
+        env = {"PATH": r"C:\Windows\System32;D:\tools\git\bin"}
+        files = {r"C:\Windows\System32\bash.exe", r"D:\tools\git\bin\bash.exe"}
+        self.assertEqual(self.resolve(env, files), r"D:\tools\git\bin\bash.exe")
+
+    def test_system32_alone_resolves_nothing(self) -> None:
+        env = {"PATH": r"C:\Windows\System32"}
+        self.assertIsNone(self.resolve(env, {r"C:\Windows\System32\bash.exe"}))
+
+    def test_sysnative_and_windowsapps_are_refused(self) -> None:
+        env = {
+            "PATH": r"C:\Windows\Sysnative;C:\Users\<user>\AppData\Local\Microsoft\WindowsApps"
+        }
+        files = {
+            r"C:\Windows\Sysnative\bash.exe",
+            r"C:\Users\<user>\AppData\Local\Microsoft\WindowsApps\bash.exe",
+        }
+        self.assertIsNone(self.resolve(env, files))
+
+    def test_git_bash_path_variable_wins_when_named_bash(self) -> None:
+        env = {
+            "CLAUDE_CODE_GIT_BASH_PATH": r"E:\git\bin\bash.exe",
+            "ProgramFiles": r"C:\Program Files",
+        }
+        files = {r"E:\git\bin\bash.exe", r"C:\Program Files\Git\bin\bash.exe"}
+        self.assertEqual(self.resolve(env, files), r"E:\git\bin\bash.exe")
+
+    def test_git_bash_path_variable_with_another_name_is_ignored(self) -> None:
+        env = {"CLAUDE_CODE_GIT_BASH_PATH": r"E:\tools\wsl.exe", "PATH": r"D:\b"}
+        files = {r"E:\tools\wsl.exe", r"D:\b\bash.exe"}
+        self.assertEqual(self.resolve(env, files), r"D:\b\bash.exe")
+
+    def test_git_bash_path_variable_naming_system32_is_refused(self) -> None:
+        env = {"CLAUDE_CODE_GIT_BASH_PATH": r"C:\Windows\System32\bash.exe"}
+        self.assertIsNone(self.resolve(env, {r"C:\Windows\System32\bash.exe"}))
+
+    def test_program_files_git_comes_before_path(self) -> None:
+        env = {"ProgramFiles": r"C:\Program Files", "PATH": r"D:\b"}
+        files = {r"C:\Program Files\Git\usr\bin\bash.exe", r"D:\b\bash.exe"}
+        self.assertEqual(
+            self.resolve(env, files), r"C:\Program Files\Git\usr\bin\bash.exe"
+        )
+
+    def test_relative_and_quoted_path_entries(self) -> None:
+        env = {"PATH": r'tools;"D:\quoted dir"'}
+        files = {r"tools\bash.exe", r"D:\quoted dir\bash.exe"}
+        self.assertEqual(self.resolve(env, files), r"D:\quoted dir\bash.exe")
+
+    def test_posix_takes_path_then_bin(self) -> None:
+        self.assertEqual(
+            self.resolve({"PATH": "rel:/opt/b"}, {"/opt/b/bash", "/bin/bash"}, "linux"),
+            "/opt/b/bash",
+        )
+        self.assertEqual(
+            self.resolve({"PATH": ""}, {"/bin/bash"}, "linux"), "/bin/bash"
+        )
+
+
+class EffectiveRung(unittest.TestCase):
+    def rung(self, **overrides: Any) -> Any:
+        inputs = {
+            "config_rung": "C3",
+            "loop_merge": "c3-autonomous",
+            "cap": None,
+            "demoted": False,
+        } | overrides
+        return policy.effective_rung(**inputs)
+
+    def test_the_minimum_of_four_inputs(self) -> None:
+        self.assertEqual(self.rung().rung, "C3")
+        self.assertEqual(self.rung(loop_merge="c2-mechanical").rung, "C2")
+        self.assertEqual(self.rung(cap="C2").rung, "C2")
+        self.assertEqual(self.rung(config_rung="C2").rung, "C2")
+        self.assertEqual(self.rung(demoted=True).rung, "off")
+
+    def test_full_autonomy_maps_no_higher_than_c3(self) -> None:
+        self.assertEqual(self.rung(loop_merge="full-autonomy").rung, "C3")
+
+    def test_unknown_inputs_are_off(self) -> None:
+        for overrides in (
+            {"config_rung": "C4"},
+            {"loop_merge": None},
+            {"loop_merge": "c3-this-run"},
+            {"cap": "C5"},
+            {"loop_merge": "human-only"},
+        ):
+            with self.subTest(overrides):
+                self.assertEqual(self.rung(**overrides).rung, "off")
+
+    def test_names_the_input_that_holds_it_off(self) -> None:
+        self.assertEqual(self.rung(cap="off").limited_by, "rungCap")
+
+    def test_a_rung_name_ranks_as_its_code(self) -> None:
+        for name, code in (("merge", "C2"), ("merge-reviewed", "C3")):
+            with self.subTest(name=name):
+                self.assertEqual(self.rung(config_rung=name).rung, code)
+                self.assertEqual(self.rung(cap=name).rung, code)
+
+
+class KillSwitch(unittest.TestCase):
+    VARS = f"repos/{REPO}/actions/variables"
+
+    def fake(
+        self, org: str | None = "true", repo: Any = "true", shadow: Any = 404
+    ) -> GhFake:
+        gh = GhFake().install(self)
+        gh.rest[f"{self.VARS}?per_page=1"] = {"total_count": 0, "variables": []}
+        org_vars = [{"name": "FACTORY_REVIEW_DISABLED", "value": "false"}]
+        if org is not None:
+            org_vars.append({"name": "FACTORY_LANES_ENABLED", "value": org})
+        gh.rest[f"repos/{REPO}/actions/organization-variables?per_page=100"] = {
+            "total_count": len(org_vars),
+            "variables": org_vars,
+        }
+        gh.rest[f"{self.VARS}/FACTORY_LANES_REPO_ENABLED"] = (
+            repo
+            if isinstance(repo, int)
+            else {"name": "FACTORY_LANES_REPO_ENABLED", "value": repo}
+        )
+        gh.rest[f"{self.VARS}/FACTORY_LANES_ENABLED"] = (
+            shadow
+            if isinstance(shadow, int)
+            else {"name": "FACTORY_LANES_ENABLED", "value": shadow}
+        )
+        return gh
+
+    def test_both_exactly_true_and_no_shadow_proceeds(self) -> None:
+        self.fake()
+        self.assertTrue(policy.read_kill_switch(REPO).proceed)
+
+    def test_every_other_state_refuses(self) -> None:
+        cases = {
+            "org false": {"org": "false"},
+            "org absent": {"org": None},
+            "org True": {"org": "True"},
+            "repo false": {"repo": "false"},
+            "repo absent": {"repo": 404},
+            "repo unreadable": {"repo": 500},
+            "shadow present": {"shadow": "true"},
+            "shadow unreadable": {"shadow": 403},
+        }
+        for name, overrides in cases.items():
+            with self.subTest(name):
+                self.fake(**overrides)
+                self.assertFalse(policy.read_kill_switch(REPO).proceed)
+
+    def test_an_unreadable_variables_surface_refuses(self) -> None:
+        gh = self.fake()
+        gh.rest[f"{self.VARS}?per_page=1"] = 403
+        self.assertFalse(policy.read_kill_switch(REPO).proceed)
+
+
+class RungCap(unittest.TestCase):
+    VARS = f"repos/{REPO}/actions/variables"
+
+    def cap(self, listing: Any, value: Any) -> Any:
+        gh = GhFake().install(self)
+        gh.rest[f"{self.VARS}?per_page=1"] = listing
+        gh.rest[f"{self.VARS}/CLAUDE_LANES_MERGE_RUNG_CAP"] = (
+            value if isinstance(value, int) else {"name": "x", "value": value}
+        )
+        return policy.read_rung_cap(REPO).value
+
+    def test_404_after_a_readable_listing_is_no_cap(self) -> None:
+        self.assertIsNone(self.cap({"variables": []}, 404))
+
+    def test_404_with_an_unreadable_listing_is_off(self) -> None:
+        self.assertEqual(self.cap(403, 404), "off")
+
+    def test_a_set_value_caps_and_an_unknown_value_is_off(self) -> None:
+        self.assertEqual(self.cap({"variables": []}, "C2"), "C2")
+        self.assertEqual(self.cap({"variables": []}, "C4"), "off")
+        self.assertEqual(self.cap({"variables": []}, 500), "off")
+
+    def test_a_rung_name_caps_as_its_code(self) -> None:
+        self.assertEqual(self.cap({"variables": []}, "merge"), "C2")
+        self.assertEqual(self.cap({"variables": []}, "merge-reviewed"), "C3")
+
+    def test_the_lane_value_takes_a_rung_name_or_its_code(self) -> None:
+        for value, expected in (
+            ("merge", "C2"),
+            ("C2", "C2"),
+            ("merge-reviewed", "C3"),
+            ("C3", "C3"),
+            ("merge-verified", "off"),
+        ):
+            with self.subTest(value=value):
+                cap = policy.rung_cap(REPO, authority=policy.PR_MERGE, lane_value=value)
+                self.assertEqual(cap.value, expected)
+
+
+class IsHuman(unittest.TestCase):
+    def human(self, actor: Any, identity: str | None = IDENTITY, **kw: Any) -> bool:
+        return policy.is_human(
+            actor, repo=REPO, agent_identity=identity, permission=HUMANS, **kw
+        )
+
+    def test_a_user_with_write_or_admin_is_human(self) -> None:
+        self.assertTrue(self.human(user(OPERATOR)))
+        self.assertTrue(self.human(user("maintainer")))
+
+    def test_a_user_below_write_is_not(self) -> None:
+        self.assertFalse(self.human(user("reader")))
+        self.assertFalse(self.human(user("stranger")))
+
+    def test_a_null_actor_is_not(self) -> None:
+        self.assertFalse(self.human(None))
+
+    def test_the_configured_identity_as_a_user_is_not(self) -> None:
+        identity_table = permissions({"agent-lanes": "admin", "machine-user": "write"})
+        for identity, actor in (
+            (IDENTITY, user("agent-lanes")),
+            ("machine-user", user("machine-user")),
+            ("Machine-User", user("machine-user")),
+        ):
+            with self.subTest(identity):
+                self.assertFalse(
+                    policy.is_human(
+                        actor,
+                        repo=REPO,
+                        agent_identity=identity,
+                        permission=identity_table,
+                    )
+                )
+
+    def test_bots_and_automation_logins_are_not(self) -> None:
+        self.assertFalse(self.human(bot("renovate")))
+        self.assertFalse(self.human(user("github-actions")))
+        self.assertFalse(self.human(user("some-app[bot]")))
+        self.assertFalse(
+            self.human(user(OPERATOR), self_logins=frozenset({"Operator"}))
+        )
+
+    def test_an_unreadable_permission_is_not(self) -> None:
+        def broken(login: str) -> str:
+            raise policy.PolicyReadError("permission read failed")
+
+        self.assertFalse(
+            policy.is_human(
+                user(OPERATOR), repo=REPO, agent_identity=IDENTITY, permission=broken
+            )
+        )
+
+
+class ResolveIdentity(unittest.TestCase):
+    def test_equal_logins_resolve(self) -> None:
+        result = policy.resolve_identity(IDENTITY, "Agent-Lanes[bot]")
+        self.assertEqual((result.login, result.reason), (IDENTITY, None))
+
+    def test_refusals(self) -> None:
+        cases = {
+            "unset": (None, IDENTITY, frozenset(), "agent-identity-unconfigured"),
+            "blank": ("  ", IDENTITY, frozenset(), "agent-identity-unconfigured"),
+            "a user login": (
+                "machine-user",
+                "machine-user",
+                frozenset(),
+                "agent-identity-invalid",
+            ),
+            "a shared bot": (
+                "github-actions[bot]",
+                "github-actions[bot]",
+                frozenset(),
+                "agent-identity-invalid",
+            ),
+            "unequal": (IDENTITY, OPERATOR, frozenset(), "acting-login-mismatch"),
+            "unreadable": (IDENTITY, None, frozenset(), "acting-login-unreadable"),
+            "bare slug": (
+                IDENTITY,
+                "agent-lanes",
+                frozenset(),
+                "acting-login-mismatch",
+            ),
+            "self login": (
+                IDENTITY,
+                IDENTITY,
+                frozenset({IDENTITY}),
+                "agent-identity-self-login",
+            ),
+        }
+        for name, (configured, acting, selves, reason) in cases.items():
+            with self.subTest(name):
+                result = policy.resolve_identity(configured, acting, selves)
+                self.assertEqual(result.reason, reason)
+
+
+class LaneWritable(unittest.TestCase):
+    def test_a_writable_ancestor_directory_is_lane_writable(self) -> None:
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp).resolve()
+            target = root / "a" / "b" / "evidence.json"
+            target.parent.mkdir(parents=True)
+            target.write_text("[]", encoding="utf-8")
+            with (
+                mock.patch.object(
+                    policy.os, "access", side_effect=lambda p, _m: p == root / "a"
+                ),
+                mock.patch.object(policy.os, "getuid", return_value=-1, create=True),
+            ):
+                self.assertTrue(policy._lane_writable(target))
+            with (
+                mock.patch.object(policy.os, "access", return_value=False),
+                mock.patch.object(policy.os, "getuid", return_value=-1, create=True),
+            ):
+                self.assertFalse(policy._lane_writable(target))
+
+
+EVALUATION = (
+    "Effective promotion state (evaluation mode):\n"
+    "- C2-auto-merge: bound promoted -> effective promoted\n"
+    "- C3-auto-merge: bound unpromoted -> effective unpromoted\n"
+)
+
+
+def _host_configures_promotion() -> bool:
+    """Host managed settings that set these options would decide the result."""
+    managed = pathlib.Path("/etc/claude-code")
+    files = [managed / "managed-settings.json", *managed.glob("managed-settings.d/*")]
+    for path in files:
+        try:
+            if "promotion_evidence_" in path.read_text(encoding="utf-8"):
+                return True
+        except OSError:
+            continue
+    return False
+
+
+@unittest.skipIf(_host_configures_promotion(), "host managed settings set the options")
+@needs_node
+class RealResolver(unittest.TestCase):
+    """`read_promotion` runs the real `resolve-promotion-evidence.mjs`, copied
+    into a marketplace install layout so it finds its user settings there. The
+    checker is the operator's program, so a recording stub stands in for it.
+
+    Every file here is the test user's own, so the resolver's own writability
+    check would refuse first; the cases run its `main()` through a seam wrapper
+    that judges every path administrator-owned, leaving the gate's
+    `writable` as the layer under test."""
+
+    def setUp(self) -> None:
+        import tempfile
+
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        base = pathlib.Path(tmp.name).resolve()
+        config = base / "config"
+        scripts = config.joinpath(
+            "plugins", "cache", "mkt", "source-control", "9.9.9"
+        ).joinpath("skills", "babysit-loop", "scripts")
+        scripts.mkdir(parents=True)
+        for name in ("resolve-promotion-evidence.mjs", "operator-options.mjs"):
+            shutil.copy(policy.PROMOTION_RESOLVER.parent / name, scripts / name)
+        self.resolver = scripts / "resolve-promotion-evidence.mjs"
+        seam = scripts / "seam.mjs"
+        seam.write_text(
+            'import { main } from "./resolve-promotion-evidence.mjs";\n'
+            'main({ platform: "linux", uid: 1000, access: () => false, '
+            "stat: () => ({ uid: 0 }) });\n",
+            encoding="utf-8",
+        )
+        patcher = mock.patch.object(policy, "PROMOTION_RESOLVER", seam)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.ops = base / "ops"
+        (self.ops / "probe").mkdir(parents=True)
+        self.prior = {
+            "cell": "C2-auto-merge",
+            "event": "reverted-merge",
+            "at": "2026-10-01T00:00:00Z",
+        }
+        self.source = self.ops / "evidence.json"
+        self.source.write_text(json.dumps([self.prior]), encoding="utf-8")
+        (self.ops / "binding.json").write_text("{}", encoding="utf-8")
+        self.record = self.ops / "record.json"
+        checker = self.ops / "checker.mjs"
+        checker.write_text(
+            'import { readFileSync, writeFileSync } from "node:fs";\n'
+            "const evidence = process.argv[process.argv.indexOf('--evidence') + 1];\n"
+            f"writeFileSync({json.dumps(str(self.record))}, JSON.stringify("
+            "{ evidence, argv: process.argv.slice(2), "
+            'events: JSON.parse(readFileSync(evidence, "utf8")) }));\n'
+            f"process.stdout.write({json.dumps(EVALUATION)});\n",
+            encoding="utf-8",
+        )
+        self.settings = config / "settings.json"
+        options = {
+            "promotion_evidence_binding": str(self.ops / "binding.json"),
+            "promotion_evidence_root": str(self.ops / "probe"),
+            "promotion_evidence_source": str(self.source),
+            "promotion_evidence_checker": str(checker),
+        }
+        self.settings.write_text(
+            json.dumps({"pluginConfigs": {"source-control@mkt": {"options": options}}}),
+            encoding="utf-8",
+        )
+        self.checkout = base / "checkout"
+        self.checkout.mkdir()
+
+    def read(self, **kwargs: Any) -> Any:
+        arguments: dict[str, Any] = {
+            "checkout": self.checkout,
+            "window_start": None,
+            "worktrees": lambda c: [str(self.checkout)],
+            "writable": lambda p: False,
+        }
+        return policy.read_promotion(**(arguments | kwargs))
+
+    def seen(self) -> dict[str, Any]:
+        return json.loads(self.record.read_text(encoding="utf-8"))
+
+    def test_the_resolver_promotes_from_the_operator_settings(self) -> None:
+        result = self.read()
+        self.assertIsNone(result.reason)
+        self.assertTrue(result.promoted("C2"))
+        self.assertFalse(result.promoted("C3"))
+        self.assertEqual(self.seen()["evidence"], str(self.source))
+
+    def test_operator_credential_roots_reach_the_checker(self) -> None:
+        self.read()
+        self.assertNotIn("--credential-roots", self.seen()["argv"])
+        settings = json.loads(self.settings.read_text(encoding="utf-8"))
+        options = settings["pluginConfigs"]["source-control@mkt"]["options"]
+        options["promotion_evidence_credential_roots"] = "/srv/probe-creds"
+        self.settings.write_text(json.dumps(settings), encoding="utf-8")
+        result = self.read()
+        self.assertIsNone(result.reason)
+        self.assertEqual(
+            self.seen()["argv"][-2:], ["--credential-roots", "/srv/probe-creds"]
+        )
+
+    def bound_and_sidecar(self, age: timedelta) -> str:
+        """Set the age bound to 24 hours and write the publisher's sidecar for
+        the source, generated `age` ago; return its `generated_at`."""
+        import hashlib
+
+        settings = json.loads(self.settings.read_text(encoding="utf-8"))
+        options = settings["pluginConfigs"]["source-control@mkt"]["options"]
+        options["promotion_evidence_max_age_hours"] = "24"
+        self.settings.write_text(json.dumps(settings), encoding="utf-8")
+        generated = (
+            (policy.datetime.now(policy.UTC) - age)
+            .isoformat(timespec="milliseconds")
+            .replace("+00:00", "Z")
+        )
+        digest = hashlib.sha256(self.source.read_bytes()).hexdigest()
+        (self.ops / "evidence.meta.json").write_text(
+            json.dumps({"generated_at": generated, "sha256": digest}),
+            encoding="utf-8",
+        )
+        return generated
+
+    def test_a_demotion_restarts_the_window_at_its_creation(self) -> None:
+        start = policy.datetime(2026, 10, 11, 7, 0, 0, 500000, tzinfo=policy.UTC)
+        self.bound_and_sidecar(timedelta(hours=1))
+        result = self.read(window_start=start)
+        self.assertIsNone(result.reason)
+        seen = self.seen()
+        self.assertNotEqual(seen["evidence"], str(self.source))
+        self.assertEqual(
+            seen["events"],
+            [
+                self.prior,
+                *(
+                    {"cell": c, "event": "gate-failure", "at": "2026-10-11T07:00:01Z"}
+                    for c in policy.PROMOTABLE_CELLS
+                ),
+            ],
+        )
+
+    def test_a_re_earn_from_stale_evidence_promotes_nothing(self) -> None:
+        start = policy.datetime(2026, 10, 11, 7, 0, 0, tzinfo=policy.UTC)
+        generated = self.bound_and_sidecar(timedelta(hours=25))
+        result = self.read(window_start=start)
+        self.assertEqual(
+            result.reason,
+            f"promotion_evidence_source {self.source} is stale: generated_at "
+            f"{generated} is older than promotion_evidence_max_age_hours 24",
+        )
+        self.assertFalse(result.promoted("C2"))
+
+    def test_a_surface_in_a_sibling_worktree_refuses(self) -> None:
+        result = self.read(worktrees=lambda c: [str(self.checkout), str(self.ops)])
+        self.assertRegex(result.reason or "", "is inside")
+        self.assertFalse(result.promoted("C2"))
+
+    def test_a_lane_writable_value_or_settings_file_refuses(self) -> None:
+        self.assertEqual(
+            self.read(writable=policy._lane_writable).reason,
+            "evidence-lane-writable:promotion_evidence_binding",
+        )
+        only_settings = self.read(writable=lambda p: p == self.settings)
+        self.assertEqual(
+            only_settings.reason, "settings-lane-writable:promotion_evidence_binding"
+        )
+        checker = self.ops / "checker.mjs"
+        self.assertEqual(
+            self.read(writable=lambda p: p == checker).reason,
+            "evidence-lane-writable:promotion_evidence_checker",
+        )
+
+    def test_the_resolver_itself_refuses_a_lane_writable_surface(self) -> None:
+        with mock.patch.object(policy, "PROMOTION_RESOLVER", self.resolver):
+            result = self.read()
+        self.assertEqual(
+            result.reason,
+            "writability-unverifiable-on-win32"
+            if sys.platform == "win32"
+            else "lane-writable:promotion_evidence_checker",
+        )
+        self.assertFalse(result.promoted("C2"))
+
+
+class ReadPromotion(unittest.TestCase):
+    """The resolver call shape, with the resolver itself stubbed."""
+
+    CELLS = {c: {"effective": "promoted"} for c in policy.PROMOTABLE_CELLS}
+
+    def run_resolver(
+        self, payload: dict[str, Any] | None = None, **kwargs: Any
+    ) -> tuple[Any, list[list[str]]]:
+        seen: list[list[str]] = []
+        options = {
+            o: {"value": f"/opt/p/{o}", "scope": "managed", "file": "/etc/m.json"}
+            for o in policy.PROMOTION_OPTIONS
+        }
+
+        def fake_run(argv: list[str], **_: Any) -> Any:
+            seen.append(argv)
+            answer = payload or {
+                "failClosedReason": None,
+                "options": options,
+                "cells": self.CELLS,
+            }
+            return subprocess.CompletedProcess(argv, 0, json.dumps(answer), "")
+
+        arguments: dict[str, Any] = {
+            "checkout": pathlib.Path("/w/main"),
+            "window_start": None,
+            "worktrees": lambda c: [],
+            "writable": lambda p: False,
+        }
+        with mock.patch.object(policy, "run_command", fake_run):
+            result = policy.read_promotion(**(arguments | kwargs))
+        return result, seen
+
+    def test_every_worktree_is_a_root_the_resolver_refuses(self) -> None:
+        roots = ["/w/main", "/w/sibling"]
+        _, seen = self.run_resolver(worktrees=lambda c: roots)
+        argv = seen[0]
+        passed = [argv[i + 1] for i, a in enumerate(argv) if a == "--worktree-root"]
+        self.assertEqual(passed, roots)
+
+    def test_unlisted_worktrees_promote_nothing(self) -> None:
+        result, seen = self.run_resolver(worktrees=lambda c: None)
+        self.assertEqual(result.reason, "worktrees-unreadable")
+        self.assertEqual(seen, [])
+
+    def test_worktree_roots_come_from_git(self) -> None:
+        proc = subprocess.CompletedProcess(
+            [],
+            0,
+            "worktree /w/main\nHEAD abc\nbranch refs/heads/main\n\n"
+            "worktree /w/side\nHEAD def\ndetached\n",
+            "",
+        )
+        with mock.patch.object(policy, "run_command", return_value=proc):
+            self.assertEqual(
+                policy.worktree_roots(pathlib.Path("/w/main")), ["/w/main", "/w/side"]
+            )
+        failed = subprocess.CompletedProcess([], 128, "", "not a git repository")
+        with mock.patch.object(policy, "run_command", return_value=failed):
+            self.assertIsNone(policy.worktree_roots(pathlib.Path("/w/main")))
+
+    def test_credential_roots_check_only_their_settings_file(self) -> None:
+        absent = "/nonexistent-probe-host/creds"
+        creds_file = "/etc/claude-code/managed-settings.d/20-creds.json"
+        payload = {
+            "failClosedReason": None,
+            "options": {
+                o: {"value": f"/opt/p/{o}", "scope": "managed", "file": "/etc/m.json"}
+                for o in policy.PROMOTION_OPTIONS
+            }
+            | {
+                "promotion_evidence_credential_roots": {
+                    "value": absent,
+                    "scope": "managed",
+                    "file": creds_file,
+                }
+            },
+            "cells": self.CELLS,
+        }
+
+        def writable(path: pathlib.Path) -> bool:
+            if path == pathlib.Path(absent):
+                return policy._lane_writable(path)
+            return path == pathlib.Path(creds_file)
+
+        result, _ = self.run_resolver(payload, writable=writable)
+        self.assertEqual(
+            result.reason, "settings-lane-writable:promotion_evidence_credential_roots"
+        )
+        result, _ = self.run_resolver(
+            payload,
+            writable=lambda p: (
+                policy._lane_writable(p) if p == pathlib.Path(absent) else False
+            ),
+        )
+        self.assertIsNone(result.reason)
+        self.assertTrue(result.promoted("C3"))
+
+    def test_the_age_bound_checks_only_its_settings_file(self) -> None:
+        bound_file = "/etc/claude-code/managed-settings.d/30-age.json"
+        payload = {
+            "failClosedReason": None,
+            "options": {
+                o: {"value": f"/opt/p/{o}", "scope": "managed", "file": "/etc/m.json"}
+                for o in policy.PROMOTION_OPTIONS
+            }
+            | {
+                "promotion_evidence_max_age_hours": {
+                    "value": "24",
+                    "scope": "managed",
+                    "file": bound_file,
+                }
+            },
+            "cells": self.CELLS,
+        }
+        result, _ = self.run_resolver(
+            payload, writable=lambda p: p == pathlib.Path(bound_file)
+        )
+        self.assertEqual(
+            result.reason, "settings-lane-writable:promotion_evidence_max_age_hours"
+        )
+        result, _ = self.run_resolver(payload, writable=lambda p: False)
+        self.assertIsNone(result.reason)
+        self.assertTrue(result.promoted("C3"))
+
+    def test_unset_credential_roots_are_not_a_refusal(self) -> None:
+        result, _ = self.run_resolver()
+        self.assertIsNone(result.reason)
+        unfiled = {
+            "failClosedReason": None,
+            "cells": self.CELLS,
+            "options": {
+                o: {"value": "/opt/p", "scope": "managed", "file": "/etc/m.json"}
+                for o in policy.PROMOTION_OPTIONS
+            }
+            | {"promotion_evidence_credential_roots": {"value": "/srv/probe-creds"}},
+        }
+        result, _ = self.run_resolver(unfiled)
+        self.assertEqual(
+            result.reason, "option-unreported:promotion_evidence_credential_roots"
+        )
+
+    def test_an_unreported_option_refuses(self) -> None:
+        payload = {"failClosedReason": None, "options": {}, "cells": self.CELLS}
+        result, _ = self.run_resolver(payload)
+        self.assertEqual(result.reason, "option-unreported:promotion_evidence_binding")
+        self.assertFalse(result.promoted("C2"))
+
+    def test_only_an_on_rung_is_promoted(self) -> None:
+        result, _ = self.run_resolver()
+        self.assertTrue(result.promoted("C2"))
+        self.assertTrue(result.promoted("C3"))
+        self.assertTrue(result.promoted("merge"))
+        self.assertTrue(result.promoted("merge-reviewed"))
+        for other in ("off", None, "C1", "C4", "C5"):
+            self.assertFalse(result.promoted(other))
+
+    def test_each_rung_needs_its_own_cells(self) -> None:
+        cells = self.CELLS | {"C3-ai-review-blocking": {"effective": "unpromoted"}}
+        options = {
+            o: {"value": f"/opt/p/{o}", "scope": "managed", "file": "/etc/m.json"}
+            for o in policy.PROMOTION_OPTIONS
+        }
+        payload = {"failClosedReason": None, "options": options, "cells": cells}
+        result, _ = self.run_resolver(payload)
+        self.assertTrue(result.promoted("C2"))
+        self.assertFalse(result.promoted("C3"))
+        self.assertTrue(result.promoted("merge"))
+        self.assertFalse(result.promoted("merge-reviewed"))
+        payload["cells"] = self.CELLS | {"C2-auto-merge": {"effective": "unpromoted"}}
+        result, _ = self.run_resolver(payload)
+        self.assertFalse(result.promoted("C2"))
+        self.assertFalse(result.promoted("C3"))
+
+    def test_a_fail_closed_resolver_promotes_nothing(self) -> None:
+        payload = {"failClosedReason": "checker exited 1", "cells": {}}
+        result, _ = self.run_resolver(payload)
+        self.assertEqual(result.reason, "checker exited 1")
+        self.assertFalse(result.promoted("C2"))
+
+
+def setUpModule() -> None:
+    fixtures.start_policy_module()
+
+
+def tearDownModule() -> None:
+    fixtures.stop_policy_module()
