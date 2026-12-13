@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# A service checkout bound to the offline local-markdown tracker whose binding remaps the
-# autonomous-eligible role to an empty string.
 set -euo pipefail
 
 git init -q -b main
