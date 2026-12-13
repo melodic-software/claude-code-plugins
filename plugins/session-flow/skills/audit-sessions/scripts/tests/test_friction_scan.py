@@ -607,6 +607,14 @@ HANDOFF = ["handoff/other"]
         ("**Decision needed:** none; the evidence settled both questions.", []),
         ("I ran both checks; you don't need to run anything yourself.", []),
         ("Both PRs merged. No step is waiting on you.", []),
+        (
+            "**Done**\n- Merged.\n\n**Needs you**\n- None.\n\n**Waiting on me**\n- nothing",
+            [],
+        ),
+        ("## Needs you\n\n1. Nothing.", []),
+        ("**Needs you**\n\n**Waiting on me**\n- CI on PR 9.", []),
+        ("**Needs you:** (none)", []),
+        ("I'll run the migration myself, not yourself.", []),
     ],
     ids=[
         "decision-heading",
@@ -626,6 +634,11 @@ HANDOFF = ["handoff/other"]
         "decision-heading-none",
         "negated-yourself",
         "negated-waiting",
+        "bulleted-none",
+        "numbered-nothing",
+        "heading-then-next-heading",
+        "parenthesized-none",
+        "not-yourself",
     ],
 )
 def test_a_handoff_is_read_from_the_whole_final_message(text: str, keys: list[str]):
@@ -653,6 +666,8 @@ def test_a_handoff_is_read_from_the_whole_final_message(text: str, keys: list[st
             "handoff/rejected",
         ),
         ("ok", False, "handoff/approve"),
+        ("thanks, when you do that, ping me", False, "handoff/other"),
+        ("if you do this, tag the release too", False, "handoff/other"),
         (
             "ok\n\n<pasted_content>I can do it for me later</pasted_content>",
             False,

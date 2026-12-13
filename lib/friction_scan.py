@@ -73,10 +73,14 @@ HANDOFF_HEADING_RE = re.compile(
     r"^[ \t>]*(?:[-*+][ \t]+)?(?:#{1,6}[ \t]*)?(?:\*\*|__)?[ \t]*(?:needs you|decisions? needed)\b(?P<rest>.*)$",
     re.I | re.M,
 )
-EMPTY_SECTION_RE = re.compile(r"(?:none|nothing|n/?a)\b", re.I)
+EMPTY_SECTION_RE = re.compile(
+    r"(?:none|nothing|n/?a)\b|\([ \t]*(?:none|nothing|n/?a)[ \t]*\.?[ \t]*\)", re.I
+)
+LIST_MARKER_RE = re.compile(r"^(?:[-*+>]|\d+[.)])[ \t]+")
+SECTION_HEADING_RE = re.compile(r"^(?:#{1,6}[ \t]|(?:\*\*|__)[^\n]*(?:\*\*|__):?$)")
 YOURSELF_RE = re.compile(
     r"\b(?:run|make|add|apply|merge|approve|click|resolve|edit|paste|type|open|set|install|change)\b"
-    r"[^\n.;]{0,80}?\byourself\b|\byou make the (?:edit|change)s?\b",
+    r"[^\n.;]{0,80}?(?<!\bnot )\byourself\b|\byou make the (?:edit|change)s?\b",
     re.I,
 )
 NEGATED_RE = re.compile(
@@ -84,6 +88,7 @@ NEGATED_RE = re.compile(
 )
 DO_IT_FOR_ME_RE = re.compile(
     r"\b(?:do|make|add|run|apply|resolve|fix|handle|merge|open|edit)\b[^\n]{0,40}?\bfor me\b|"
+    r"(?<!\bwhen )(?<!\bif )(?<!\bonce )(?<!\bafter )(?<!\bbefore )(?<!\buntil )"
     r"\byou do (?:it|this|that|these|them)\b|"
     r"\bi want you to (?:do|make|add|run|apply|resolve|fix|handle|merge|open|edit)\b",
     re.I,
@@ -235,8 +240,8 @@ def _matched_line(text: str, match: re.Match) -> str:
 
 def handoff_line(text: str) -> str | None:
     """The line that hands the person a step anywhere in `text`, or None: a `Needs you` or
-    `Decision needed` heading whose section is not none or nothing, or an unnegated "... yourself",
-    "you make the edit" or `HANDOFF_RE` phrase."""
+    `Decision needed` heading whose section is not empty (none, nothing, or the next heading), or an
+    unnegated "... yourself", "you make the edit" or `HANDOFF_RE` phrase."""
     for match in HANDOFF_HEADING_RE.finditer(text):
         line = _matched_line(text, match)
         body = match["rest"].strip(" \t*_:-–—")
@@ -246,7 +251,10 @@ def handoff_line(text: str) -> str | None:
                 "",
             )
             line = f"{line} {body}".strip()
-        if not EMPTY_SECTION_RE.match(body):
+            if SECTION_HEADING_RE.match(body):
+                continue
+            body = LIST_MARKER_RE.sub("", body).strip(" \t*_:-–—")
+        if body and not EMPTY_SECTION_RE.match(body):
             return line
     for pattern in (YOURSELF_RE, HANDOFF_RE):
         for match in pattern.finditer(text):
