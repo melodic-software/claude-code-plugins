@@ -352,7 +352,8 @@ write identity needs no `--env` entry: its `clientId` comes from the config.
   cannot approve it. `script_dry_run`, `script_commit` and `apply_config` carry the same flag; the
   six tools that reach no write stay unflagged. The one exception is a valid
   `--no-approval` (see [The server](#the-server)): every allowed environment that takes writes
-  declares `local: true`, so the flag is dropped from `write`, and a write to an environment whose
+  declares `local: true`, so the flag is dropped from `write`, `script_dry_run` and `script_commit`
+  (never from `apply_config`), and a write to an environment whose
   config in force no longer declares `local: true` is refused (`write-not-opted-in`). Removing
   `local: true` from an environment narrows, so it applies on the next call: from then on the
   environment takes no write without approval, its reads go through the reject list, and its login

@@ -463,7 +463,7 @@ fired: the MCP revision changed.
   read once at start; a lookup matches a served URI exactly and never builds a path from request
   text. The setup skill is excluded by name, because it runs scripts on the person's machine, so it
   is never served or reported.
-- **Annotations are hints.** The five tools that reach no write declare `readOnlyHint`, and `write`
+- **Annotations are hints.** The six tools that reach no write declare `readOnlyHint`, and `write`
   declares `destructiveHint`; every write-class tool must declare `destructiveHint` true and set
   `_meta["anthropic/requiresUserInteraction"]` true, no write-class tool may declare `readOnlyHint`
   or `idempotentHint`, and the tool registry refuses an entry that breaks this at load, except
