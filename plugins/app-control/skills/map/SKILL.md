@@ -232,9 +232,9 @@ conversion moves out of.
    (refresh.md § Upkeep branch). Steps 4 to 6 then run in that worktree, so the source wave and the
    live pass read the tree the upkeep pull request ships and the starting checkout is never
    switched. List every local and remote `feature-map-upkeep/*`
-   branch and report each one by name, never adopting it. One `app-control:source-reader` agent
-   (Read, Grep and Glob only) per feature file, in waves capped at 6, each filled to the cap
-   before the next starts: 8 features run as 6 then 2. The cap is fixed here. A legacy map is converted first (an attended pass asks before),
+   branch and report each one by name, never adopting it. Send the source questions through
+   `app-control:source-reader` agents (Read, Grep and Glob only); group features per reader as
+   their sources allow, and run readers in parallel up to the session's subagent limit. A legacy map is converted first (an attended pass asks before),
    uncommitted in the upkeep worktree, so both passes read the control skill. The wave also sweeps
    the changed files for user-facing surfaces no feature lists, each with its source path, and the
    source for data sources an environment's `sources` misses or has moved, and you
