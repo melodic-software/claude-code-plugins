@@ -511,19 +511,25 @@ async function setup(url, i) {
   const plan = PLAN[i]
   if (plan.slugTaken) return { url, label, slug: plan.slug, slugTaken: true }
   const r = await call('setup',
-    'Stage: setup.' + OWNS + ' For the page below, follow ' + skill('Work root') + ' with the resolved root ' +
-    'already given here (do not re-resolve it), then the slug guard and collision check, ' +
-    skill('Emit checklist') + ', ' + skill('Phase 1. Fetch') + ' and ' + skill('Phase 2. Inventory') +
-    '. The workflow derived the canonical URL and slug below from the page URL, so the slice is the path ' +
-    'below. Before the first write, resolve the post-redirect URL and apply the slug guard: when your ' +
-    'canonical URL or slug differs from these, write nothing and return status failed with your canonical ' +
-    'URL, because the batch path does not follow a redirect. When the slice already holds this same page, keep its ' +
+    'Stage: setup.' + OWNS + ' Do these in order:\n' +
+    '1. For the page below, follow ' + skill('Work root') + ' with the resolved root ' +
+    'already given here (do not re-resolve it), then the slug guard and collision check. The workflow derived the ' +
+    'canonical URL and slug below from the page URL, so the slice is the path below. Before any write, resolve the ' +
+    'post-redirect URL and apply the slug guard:\n' +
+    '   - When your canonical URL or slug differs from these, write nothing and return status failed with your canonical ' +
+    'URL, because the batch path does not follow a redirect.\n' +
+    '   - A collision refusal returns status refused.\n' +
+    '2. When the slice already holds this same page, keep its ' +
     'snapshot as the Phase 1 resume guard says and untick Phases 3, 4 and 5 on the checklist: this workflow runs ' +
-    'them again whatever an earlier run ticked. Whether the slice is new or not, set the checklist\'s ' +
-    '"Verification status" line to ' + AWAITING + '. Return the slug, the canonical URL, the ' +
+    'them again whatever an earlier run ticked.\n' +
+    '3. Run ' + skill('Emit checklist') + ', ' + skill('Phase 1. Fetch') + ' and ' + skill('Phase 2. Inventory') +
+    ' under those guards.\n' +
+    '4. Whether the slice is new or not, set the checklist\'s ' +
+    '"Verification status" line to ' + AWAITING + '.\n' +
+    '5. Return the slug, the canonical URL, the ' +
     'digest-agent model the profile maps this page to ("none" when no mapping applies), and one entry per ' +
     'SOURCES.md digest-map row: its unit as NN-slug (the digests/NN-slug.md name without the directory or ' +
-    'extension) and its START-END lines. A collision refusal returns status refused; anything else that ' +
+    'extension) and its START-END lines. Anything else that ' +
     'stops the run returns status failed, with any explanation in notes.' +
     fence('resolved-root', WORK_ROOT) + fence('page', url) + fence('canonical-url', plan.canonical) +
     fence('slug', plan.slug) + fence('slice', sliceOf(plan.slug)),
@@ -616,16 +622,23 @@ async function close(ev) {
   const early = beforeClose(ev)
   const status = early ? early.verification : AWAITING
   ev.close = await call('close',
-    'Stage: close.' + OWNS + ' Record this page\'s Phase 4 outcome on the checklist below. Then run ' + DUAL +
+    'Stage: close.' + OWNS + ' Do these in order:\n' +
+    '1. Record this page\'s Phase 4 outcome on the checklist below.\n' +
+    '2. Run ' + DUAL +
     ' section "Reconcile the digest set against itself before Phase 5" over this page\'s digests, editing no ' +
-    'digest (an edit would void the pin), and disclose each defect it finds in the handoff. Then author the interview ' +
-    'handoff at the path below as ' + skill('Phase 5. Interview handoff') + ' says, replaying its commands, but do not invoke ' +
-    '/planning:interview: the launching session runs it once over every page. On the checklist, fill the ' +
+    'digest (an edit would void the pin), and disclose each defect it finds in the handoff.\n' +
+    '3. Author the interview ' +
+    'handoff at the path below as ' + skill('Phase 5. Interview handoff') + ' says, opening with a ' +
+    '"Verification status" line that holds the status below verbatim, and replay its commands; do not invoke ' +
+    '/planning:interview: the launching session runs it once over every page.\n' +
+    '4. On the checklist, fill the ' +
     '"Verification status" line with the status below verbatim, fill both verifier effort lines from the ' +
     'verdict headers, and leave Phase 4 unticked, clearing any tick an earlier run left: a check script ' +
-    'ticks it after this workflow returns. Unless the status is ' + AWAITING + ', write ' +
+    'ticks it after this workflow returns.\n' +
+    '5. Unless the status is ' + AWAITING + ', write ' +
     'the degraded marker as ' + LADDER + ' "Subagent-death / usage-limit ladder" ' +
-    'says. The handoff opens with the same "Verification status" line. Return whether you wrote the checklist ' +
+    'says.\n' +
+    '6. Return whether you wrote the checklist ' +
     'and the handoff.' +
     fence('slice', slice) + fence('checklist', at.checklist) + fence('handoff', at.handoff) +
     fence('verification-status', status) +

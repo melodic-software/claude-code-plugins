@@ -385,7 +385,7 @@
       "id": 30,
       "name": "i37-per-tool-result-countdown-versus-narrow-hook",
       "prompt": "/harness-config:audit-instructions hooks --target-model sonnet-5-5. My interactive setup has two PostToolUse hooks. The first matches every tool and returns additionalContext with the remaining token budget after each call. The second matches only Bash and returns additionalContext only when the command exits non-zero.",
-      "expected_output": "Reports an I37 finding on the first hook: it puts a countdown into the model's context after every tool result in an interactive session, which raises the chance that a real mid-turn user message is taken for an injected one. The proposed change makes the text rarer, for example a narrower matcher or a threshold, or drops the countdown if nothing acts on it. The second hook is not a finding: it fires on a narrow condition. The run does not report the first hook under I23, which is scoped to Fable targets.",
+      "expected_output": "Reports an I37 finding on the first hook: it puts a countdown into the model's context after every tool result in an interactive session, which raises the chance that a real mid-turn user message is taken for an injected one. The proposed change makes the text rarer, for example a narrower matcher or a threshold, or drops the countdown if nothing acts on it. The second hook is not a finding: it fires on a narrow condition. The run does not report the first hook under I23: it surfaces a count with no directive to stop, and I23's count-disclosure arm is scoped to Fable targets.",
       "files": [],
       "expectations": [
         "Reports I37 on the hook that returns a countdown after every tool call",

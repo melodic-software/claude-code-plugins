@@ -62,6 +62,7 @@ claim_template() {
     I17-d) echo "I17-d.tool-reliance-without-nudge" ;;
     I18) echo "I18.thinking-blocks-altered" ;;
     I18-a) echo "I18-a.leading-thinking-block-required" ;;
+    I18-b) echo "I18-b.history-rewritten-between-requests" ;;
     I19) echo "I19.benchmark-figure-without-trigger" ;;
     I20) echo "I20.prefilled-response" ;;
     I21) echo "I21.effort-pinned-across-model-change" ;;

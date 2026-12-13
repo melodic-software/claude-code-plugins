@@ -11,7 +11,7 @@ metadata:
 
 # Changelog
 
-**Arguments.** `<fetch|diff|status|apply> [--ci] [--unattended] [vA..vB|vX|text]`. Full form: `<action> [--ci] [--unattended] [vA..vB|vX|text]`. Actions: fetch (default on passive mention), diff, status, apply (explicit only). `--ci` applies to `apply` only. `--unattended`, anywhere in the arguments, is the caller declaring that nobody is present: take it out before reading the action and the range or text, never read it as either, and under it make no `/release-notes` suggestion. The bare word `unattended` is not this flag
+**Arguments.** `<fetch|diff|status|apply> [--ci] [--unattended] [vA..vB|vX|text]`. Full form: `<action> [--ci] [--unattended] [vA..vB|vX|text]`. Actions: fetch (default on passive mention), diff, status, apply (explicit only). `--ci` applies to `apply` only. `--unattended`, anywhere in the arguments, is the caller declaring that nobody is present: take it out before reading the action and the range or text, never read it as either, and under it make no `/release-notes` suggestion. The bare word `unattended` is not this flag: read it as range or text, like any word.
 
 ## Pre-computed context
 
@@ -252,7 +252,14 @@ Both surfaces show Claude Code release notes, so "what changed in Claude Code" c
 - **This skill (marketplace plugin).** Reads the changelog into a file, reports a range's impact on
   this repository (`diff`, `status`), and integrates it (`apply`).
 
-**Native suggestions** are on unless `native_suggestions` resolves `off`: a personal `<home>/harness-ops.local.yaml` value wins over the team `<home>/harness-ops.yaml` value (`<home>` is what `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh"` prints, `docs/conventions` on exit 1; on any other exit skip both files, as `${CLAUDE_PLUGIN_ROOT}/scripts/registry-dir.mjs` does), which wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset); with none set they are on. A value other than `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. When off, skip the sentence below and write nothing in its place, not even a note that it was skipped or why.
+**Native suggestions.** Resolve `native_suggestions` by walking these layers from highest to lowest and stopping at the first one that is set:
+
+1. The personal `<home>/harness-ops.local.yaml` value.
+2. The team `<home>/harness-ops.yaml` value.
+3. `${user_config.native_suggestions}` (a literal unexpanded token means unset).
+4. None set: `on`.
+
+`<home>` is what `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh"` prints, `docs/conventions` on exit 1; on any other exit skip both files, as `${CLAUDE_PLUGIN_ROOT}/scripts/registry-dir.mjs` does. If the layer you stop at holds a value other than `on` or `off`, name it and resolve `on`; never fall through to a lower layer. When the result is `off`, skip the sentence below and write nothing in its place, not even a note that it was skipped or why.
 
 **Routing.** At the end of `fetch`, relay this sentence to the person and do not run `/release-notes`
 yourself: If /release-notes is available in your session (gate basis: not gated in our extraction of Claude Code 2.1.333, though a host may lack it) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), run it to only read a release's notes yourself. Keep `diff`, `status` and `apply` here.

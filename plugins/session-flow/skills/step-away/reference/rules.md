@@ -62,7 +62,9 @@ through compaction:
   route's notes about skipped vendors under **Found**.
 - Delegated work follows this file. Never delegate a refused or parked action. Park an outside
   delegation that could bill under the person's own cost rules. Put no secret value in any brief.
-  Every brief to an outside vendor carries these three lines.
+  Every brief to an outside vendor repeats these rules in full: never delegate a refused or parked
+  action; park an outside delegation that could bill under the person's own cost rules; put no
+  secret value in any brief.
 
 ## Refused actions
 

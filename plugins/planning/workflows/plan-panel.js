@@ -96,7 +96,7 @@ async function inWaves(thunks, cap) {
   return out
 }
 
-const BRIEF = 'Task to plan:\n' + TASK + (CONTEXT ? '\n\nContext from the caller:\n' + CONTEXT : '')
+const BRIEF = '<task>\n' + TASK + '\n</task>' + (CONTEXT ? '\n<context>\n' + CONTEXT + '\n</context>' : '')
 const READ_ONLY = ' Read the code and docs you need. Do not edit, create or delete any file.'
 
 const DRAFT_SCHEMA = {
@@ -111,7 +111,7 @@ const DRAFT_SCHEMA = {
 phase('Draft')
 
 const drafted = await inWaves(angles.map(a => () => agentRetry(
-  BRIEF + '\n\nDraft an implementation plan from one angle: ' + a.name + ', meaning ' + a.focus + '. ' +
+  BRIEF + '\n\nDraft an implementation plan for the task in <task> from one angle: ' + a.name + ', meaning ' + a.focus + '. ' +
   'Other planners draft from other angles; commit to yours rather than hedging toward a middle. ' +
   'Ground every claim in the files you read and name them.' + READ_ONLY,
   { schema: DRAFT_SCHEMA, label: 'draft:' + a.name, phase: 'Draft', ...opts(R.worker.fanout) }
@@ -168,7 +168,7 @@ const SCORE_SCHEMA = {
   required: ['scores', 'dissent'],
 }
 
-const draftBlock = drafts.map(d => '### Draft ' + d.id + '\n' + d.plan).join('\n\n')
+const draftBlock = '<drafts>\n' + drafts.map(d => '<draft id="' + d.id + '">\n' + d.plan + '\n</draft>').join('\n') + '\n</drafts>'
 
 let scores = drafts.map(d => ({ draft: d.id, angle: d.angle, judges: 0, ...Object.fromEntries(RUBRIC.map(k => [k, 0])), total: 0 }))
 let judgeNulls = []
@@ -179,9 +179,10 @@ let winner = drafts[0]
 if (drafts.length > 1) {
   phase('Judge')
   const judged = await inWaves(Array.from({ length: JUDGES }, (_, j) => () => agentRetry(
-    BRIEF + '\n\nYou are judge ' + (j + 1) + ' of ' + JUDGES + ', scoring independently. ' + RUBRIC_TEXT +
-    ' Score every draft by its letter, check its claims against the code where a score turns on them, and give a ' +
-    'one-line rationale per draft.' + READ_ONLY + '\n\n' + draftBlock,
+    BRIEF + '\n\n' + draftBlock + '\n\nYou are judge ' + (j + 1) + ' of ' + JUDGES +
+    ', scoring independently the drafts in <drafts> against the task in <task>. ' + RUBRIC_TEXT +
+    ' Score every draft by its id, check its claims against the code where a score turns on them, and give a ' +
+    'one-line rationale per draft.' + READ_ONLY,
     { schema: SCORE_SCHEMA, label: 'judge:' + (j + 1), phase: 'Judge', ...opts(R.verifier.fanout) }
   )), MAX_CONCURRENT)
 
@@ -254,15 +255,15 @@ const SYNTH_SCHEMA = {
 const runners = drafts.filter(d => d !== winner)
 const scoreLines = scores.map(s => s.draft + ' (' + s.angle + '): total ' + s.total + ' from ' + s.judges + ' judge(s)').join('\n')
 const synthesized = await agentRetry(
-  BRIEF + '\n\nBuild one implementation plan. Start from the winning draft ' + winner.id + ' and keep its structure. ' +
-  'Graft an idea from a runner-up only where it improves ' + RUBRIC_LIST + ' ' +
+  BRIEF + '\n\n<scores>\n' + scoreLines + '\n</scores>' +
+  (judgeDissent.length ? '\n<judge_concerns>\n- ' + judgeDissent.join('\n- ') + '\n</judge_concerns>' : '') +
+  '\n<winning_draft id="' + winner.id + '">\n' + winner.plan + '\n</winning_draft>' +
+  runners.map(d => '\n<runner_up id="' + d.id + '">\n' + d.plan + '\n<key_ideas>' + d.key_ideas.join('; ') + '</key_ideas>\n</runner_up>').join('') +
+  '\n\nBuild one implementation plan. Start from <winning_draft> and keep its structure. ' +
+  'Graft an idea from a <runner_up> only where it improves ' + RUBRIC_LIST + ' ' +
   'without contradicting the winner, and record each graft with its draft letter. Record each runner-up idea you ' +
   'considered and did not graft as left_behind, with its draft letter and why. List as dissent every judge ' +
-  'concern and runner-up objection the plan does not resolve.' + READ_ONLY +
-  '\n\nScores:\n' + scoreLines +
-  (judgeDissent.length ? '\n\nJudge concerns:\n- ' + judgeDissent.join('\n- ') : '') +
-  '\n\n### Winning draft ' + winner.id + '\n' + winner.plan +
-  runners.map(d => '\n\n### Runner-up ' + d.id + '\n' + d.plan + '\nKey ideas: ' + d.key_ideas.join('; ')).join(''),
+  'concern and runner-up objection the plan does not resolve.' + READ_ONLY,
   { schema: SYNTH_SCHEMA, label: 'synthesize', phase: 'Synthesize', ...opts(R.orchestrator.single) }
 )
 

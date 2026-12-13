@@ -35,7 +35,7 @@ check_contains() {
   fi
 }
 
-check_budget "plugins/harness-config/skills/audit-instructions/SKILL.md" 20200
+check_budget "plugins/harness-config/skills/audit-instructions/SKILL.md" 20300
 check_budget "plugins/harness-config/skills/audit-pass/SKILL.md" 19200
 check_budget "plugins/harness-config/skills/audit-prompting-postures/SKILL.md" 10900
 

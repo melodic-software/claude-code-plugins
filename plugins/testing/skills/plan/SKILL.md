@@ -27,9 +27,13 @@ Examples: /testing:plan, /testing:plan HEAD~3, /testing:plan the auth module.
 
 ### 1. Analyze the diff
 
+When a range is passed, use it instead of the merge-base. When `origin/HEAD` does not resolve, say so and ask for a range instead of guessing one.
+
 ```bash
-git diff --stat HEAD~N   # or appropriate range
-git diff --name-only HEAD~N
+MB=$(git merge-base origin/HEAD HEAD) || { echo "origin/HEAD does not resolve: pass a range" >&2; exit 1; }
+git diff --stat "$MB"
+git diff --name-only "$MB"
+git ls-files --others --exclude-standard
 ```
 
 Classify each changed file:

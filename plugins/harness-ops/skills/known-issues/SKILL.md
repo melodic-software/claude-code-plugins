@@ -11,7 +11,7 @@ metadata:
 
 # Known issues
 
-**Arguments.** `<status|search|check-all|scan|list|quality|create> [--unattended] [args]`. Full form: `<action> [--unattended] [args]`. Actions: status (default), search, check-all, scan, list, quality, create. e.g., 'search Stop hook', 'check-all', 'create bug "title"'. `--unattended`, anywhere in the arguments, is the caller declaring that nobody is present: take it out before reading the action and its subject, and never read it as either. Under it, the Boundary section's offers are recorded in the output and never asked. The bare word `unattended` is not this flag
+**Arguments.** `<status|search|check-all|scan|list|quality|create> [--unattended] [args]`. Full form: `<action> [--unattended] [args]`. Actions: status (default), search, check-all, scan, list, quality, create. e.g., 'search Stop hook', 'check-all', 'create bug "title"'. `--unattended`, anywhere in the arguments, is the caller declaring that nobody is present: take it out before reading the action and its subject, and never read it as either. Under it, the Boundary section's offers are recorded in the output and never asked. The bare word `unattended` is not this flag: read it as the action's subject, like any word.
 
 ## Pre-computed context
 
@@ -148,7 +148,14 @@ Two native surfaces sit beside this skill when Claude Code itself misbehaves.
 What each native surface does, what turns it off and where its output goes are read live from the
 pointers in [reference/native-surfaces.md](reference/native-surfaces.md).
 
-**Native suggestions** are on unless `native_suggestions` resolves `off`: a personal `<home>/harness-ops.local.yaml` value wins over the team `<home>/harness-ops.yaml` value (`<home>` is what `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh"` prints, `docs/conventions` on exit 1; on any other exit skip both files, as `${CLAUDE_PLUGIN_ROOT}/scripts/registry-dir.mjs` does), which wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset); with none set they are on. A value other than `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. When off, skip the offer below and write nothing in its place, not even a note that it was skipped or why.
+**Native suggestions.** Resolve `native_suggestions` by walking these layers from highest to lowest and stopping at the first one that is set:
+
+1. The personal `<home>/harness-ops.local.yaml` value.
+2. The team `<home>/harness-ops.yaml` value.
+3. `${user_config.native_suggestions}` (a literal unexpanded token means unset).
+4. None set: `on`.
+
+`<home>` is what `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh"` prints, `docs/conventions` on exit 1; on any other exit skip both files, as `${CLAUDE_PLUGIN_ROOT}/scripts/registry-dir.mjs` does. If the layer you stop at holds a value other than `on` or `off`, name it and resolve `on`; never fall through to a lower layer. When the result is `off`, skip the offer below and write nothing in its place, not even a note that it was skipped or why.
 
 **Routing, `debug`.** When the problem is Claude Code misbehaving in this session (a hook, a tool
 call, a permission), offer it to the person: If /debug is available in your session (gate basis: `disableBundledSkills` or a `skillOverrides` entry can hide it) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), you can run it instead of or alongside this skill.
