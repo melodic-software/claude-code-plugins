@@ -96,17 +96,18 @@ hook::bash_binding() {
   HOOK_BIND_KIND=""
   HOOK_BIND_VALUES=()
   # shellcheck disable=SC2016  # a regex that matches a literal $
-  local __hb_re='^\$([A-Za-z_][A-Za-z0-9_]*)$|^\$\{([A-Za-z_][A-Za-z0-9_]*)(:\?[^}]*)?\}$' __hb_n __hb_out
+  local __hb_re='^\$([A-Za-z_][A-Za-z0-9_]*)$|^\$\{([A-Za-z_][A-Za-z0-9_]*)(:\?[^}]*)?\}$' __hb_n __hb_out __hb_sh
   local -a __hb_to=()
   [[ "$1" =~ $__hb_re ]] || return 1
   __hb_n=${BASH_REMATCH[1]:-${BASH_REMATCH[2]}}
   [[ "$__hb_n" =~ $HOOK_BIND_SPECIAL_RE ]] && return 1
   hash shfmt 2>/dev/null || { [[ -x "${HOME:-}/.local/bin/shfmt" ]] && hash -p "$HOME/.local/bin/shfmt" shfmt; } || return 1
   hash jq 2>/dev/null || return 1
+  __hb_sh=$(hash -t shfmt) || return 1
   command -v timeout >/dev/null 2>&1 && __hb_to=(timeout "${HOOK_BPS_TIMEOUT:-5}")
   __hb_out=$(
     set -o pipefail
-    printf '%s' "$2" | ${__hb_to[@]+"${__hb_to[@]}"} shfmt -ln bash --to-json 2>/dev/null |
+    printf '%s' "$2" | ${__hb_to[@]+"${__hb_to[@]}"} "$__hb_sh" -ln bash --to-json 2>/dev/null |
       MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' jq -r --arg n "$__hb_n" --arg tmp "${TMPDIR:-/tmp}" "$HOOK_BIND_JQ" 2>/dev/null
   ) || return 1
   __hb_out=${__hb_out//$'\r'/}
@@ -217,7 +218,7 @@ HOOK_BPS_MEMO_KEY=()
 HOOK_BPS_MEMO_VAL=()
 # shellcheck disable=SC2030,SC2031  # pipefail belongs to this subshell
 hook::_bps_shfmt_to() {
-  local __hu_bs_out __hu_bs_st __hu_bs_i __hu_bs_t0 __hu_bs_ms=unknown __hu_bs_rr
+  local __hu_bs_out __hu_bs_st __hu_bs_i __hu_bs_t0 __hu_bs_ms=unknown __hu_bs_rr __hu_bs_sh
   HOOK_BPS_FAIL=""
   if ((HOOK_BPS_MEMO)); then
     for ((__hu_bs_i = 0; __hu_bs_i < ${#HOOK_BPS_MEMO_KEY[@]}; __hu_bs_i++)); do
@@ -267,15 +268,16 @@ hook::_bps_shfmt_to() {
       HOOK_BPS_FAIL="shfmt or jq ended on signal $((__hu_bs_st - 128)) after $__hu_bs_ms ms, not on the ${HOOK_BPS_TIMEOUT:-5} s bound (status $__hu_bs_st)"
     else
       local -a __hu_bs_to=()
+      __hu_bs_sh=$(hash -t shfmt 2>/dev/null) || __hu_bs_sh=shfmt
       command -v timeout >/dev/null 2>&1 && __hu_bs_to=(timeout "${HOOK_BPS_TIMEOUT:-5}")
-      __hu_bs_out=$(printf '%s' "$2" | ${__hu_bs_to[@]+"${__hu_bs_to[@]}"} shfmt -ln bash 2>&1 >/dev/null)
+      __hu_bs_out=$(printf '%s' "$2" | ${__hu_bs_to[@]+"${__hu_bs_to[@]}"} "$__hu_bs_sh" -ln bash 2>&1 >/dev/null)
       __hu_bs_rr=$?
       __hu_bs_out=${__hu_bs_out%%$'\n'*}
       if ((__hu_bs_rr == 124)); then
         HOOK_BPS_FAIL="shfmt's bash re-read ran past ${HOOK_BPS_TIMEOUT:-5} s (status 124)"
       elif [[ -n "$__hu_bs_out" ]]; then
         HOOK_BPS_FAIL="shfmt rejects it as bash: $__hu_bs_out"
-        printf '%s' "$2" | ${__hu_bs_to[@]+"${__hu_bs_to[@]}"} shfmt -ln zsh >/dev/null 2>&1 && hook::_bps_zsh_hint "$2"
+        printf '%s' "$2" | ${__hu_bs_to[@]+"${__hu_bs_to[@]}"} "$__hu_bs_sh" -ln zsh >/dev/null 2>&1 && hook::_bps_zsh_hint "$2"
       else
         HOOK_BPS_FAIL="shfmt or jq failed (status $__hu_bs_st after $__hu_bs_ms ms)"
       fi

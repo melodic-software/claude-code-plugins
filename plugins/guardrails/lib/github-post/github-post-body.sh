@@ -49,13 +49,14 @@ ghpost::reset() {
 }
 
 ghpost::_heredoc_tie() {
-  local j n=0 d=""
+  local j n=0 d="" out=0
   for ((j = 0; j < ${#HOOK_SEG_REDIR_OP[@]}; j++)); do
     case "${HOOK_SEG_REDIR_OP[j]}" in
       '<<' | '<<-')
         n=$((n + 1))
         d="${HOOK_SEG_REDIR_TARGET[j]}"
         ;;
+      '>' | '>>' | '>|') [[ "${HOOK_SEG_REDIR_FD[j]:-1}" == 1 ]] && out=1 ;;
       *) ;;
     esac
   done
@@ -69,7 +70,7 @@ ghpost::_heredoc_tie() {
     *) GHPOST_HD_CUR="?" ;;
   esac
   GHPOST_HD_PREV=""
-  (($# == 1 && n == 1)) && [[ "$1" == cat ]] && GHPOST_HD_PREV="$GHPOST_HD_CUR"
+  ((n == 1 && ! out)) && [[ "${1##*/}" != gh && "${1##*/}" != gh.exe ]] && GHPOST_HD_PREV="$GHPOST_HD_CUR"
   GHPOST_HD_SEEN=$((GHPOST_HD_SEEN + n))
 }
 

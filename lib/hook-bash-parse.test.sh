@@ -100,6 +100,36 @@ if command -v timeout >/dev/null 2>&1; then
   else
     fail "bash re-read bound: rc=$rc after $((SECONDS - started)) s out=$out"
   fi
+  stub_dir="$(mktemp -d)"
+  mkdir -p "$stub_dir/home/.local/bin" "$stub_dir/bin"
+  printf '%s\n' '#!/usr/bin/env bash' 'cat >/dev/null' 'echo "<standard input>:1:1: not bash" >&2' 'exit 1' >"$stub_dir/home/.local/bin/shfmt"
+  chmod +x "$stub_dir/home/.local/bin/shfmt"
+  for tool in env bash cat jq timeout; do ln -s "$(command -v "$tool")" "$stub_dir/bin/$tool"; done
+  rc=0
+  # shellcheck disable=SC2030,SC2031  # the PATH and HOME changes stay inside this subshell
+  out=$(
+    PATH="$stub_dir/bin"
+    HOME="$stub_dir/home"
+    hook::bash_parse_segments 'echo x' collect 2>&1
+  ) || rc=$?
+  rm -rf "$stub_dir"
+  if [[ "$rc" -eq 2 && "$out" == *"shfmt rejects it as bash: <standard input>:1:1: not bash"* && "$out" != *"failed to run"* ]]; then
+    ok "a shfmt found only in ~/.local/bin still runs under the timeout for the re-read"
+  else
+    fail "local-bin shfmt re-read: rc=$rc out=$out"
+  fi
+  stub_dir="$(mktemp -d)"
+  mkdir -p "$stub_dir/home/.local/bin" "$stub_dir/bin"
+  ln -s "$(command -v shfmt)" "$stub_dir/home/.local/bin/shfmt"
+  for tool in env bash cat jq timeout; do ln -s "$(command -v "$tool")" "$stub_dir/bin/$tool"; done
+  # shellcheck disable=SC2030,SC2031  # the PATH and HOME changes stay inside this subshell
+  out=$(
+    PATH="$stub_dir/bin"
+    HOME="$stub_dir/home"
+    hook::bash_binding '$n' 'for n in 42; do gh pr merge $n; done' && printf '%s %s' "$HOOK_BIND_KIND" "${HOOK_BIND_VALUES[*]}"
+  )
+  rm -rf "$stub_dir"
+  if [[ "$out" == "for 42" ]]; then ok "bash_binding runs a shfmt found only in ~/.local/bin under the timeout"; else fail "local-bin bash_binding: $out"; fi
 fi
 
 bind() {
