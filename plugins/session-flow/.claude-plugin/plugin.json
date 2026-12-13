@@ -155,7 +155,7 @@
     "observer_defer_kinds": {
       "type": "string",
       "title": "Observer deferred kinds",
-      "description": "Comma-separated finding categories that auto-send holds until the turn ends instead of appending mid-turn, such as improvement; they are written to the ledger at once. A repository's observer.defer_kinds wins over this. Empty by default.",
+      "description": "Comma-separated finding categories auto-send holds to the turn's end instead of appending mid-turn; the ledger gets them at once. At the end, a held batch with a now-route finding starts an observer turn, else it waits for the next turn. A repository's observer.defer_kinds wins. Empty by default.",
       "default": ""
     },
     "observer_route_ceilings": {
@@ -167,7 +167,7 @@
     "observer_followup_turns": {
       "type": "number",
       "title": "Observer follow-up turns",
-      "description": "With auto-send on, how many observer turns may follow an observer turn before the person writes again. Findings that arrive right after an observer turn are sent together in one follow-up turn; past this count they wait for the person's next message. 0 sends none. Default 1.",
+      "description": "With auto-send on, how many follow-up observer turns may run before the person writes again. Now-route findings found right after an observer turn go together in one follow-up turn; past this count, or at 0, they wait in the queue for the next turn's start. Default 1.",
       "default": 1,
       "min": 0
     },

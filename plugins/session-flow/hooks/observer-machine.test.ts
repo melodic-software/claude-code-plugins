@@ -282,11 +282,11 @@ test('the round-two options default off, take valid values and reject unknown de
 })
 
 test('a deferred finding mid-turn is held, sent once at the turn end, and dropped by /observer off', () => {
-  const o = readOptions({ observer_auto_send: true, observer_defer_kinds: 'improvement' }).options
+  const o = readOptions({ observer_auto_send: true, observer_defer_kinds: 'process' }).options
   const req = { trigger: 'step' as const, turnId: 't1', step: 6, gen: 1, open: null }
   let s = step(initial(), { kind: 'session-started' }, o).state
   s = step(s, { kind: 'turn-started', main: true, turnId: 't1', text: '', paused: false }, o).state
-  const held = step(s, { kind: 'finding-accepted', req, finding: { ...F, category: 'improvement' }, ledger: '/l.md' }, o)
+  const held = step(s, { kind: 'finding-accepted', req, finding: { ...F, category: 'process' }, ledger: '/l.md' }, o)
   expect(held.effects.some(fx => fx.kind === 'deliver')).toBe(false)
   expect(held.state.deferred).toHaveLength(1)
   const end = step(held.state, { kind: 'turn-completed', main: true, turnId: 't1', isAborted: false }, o)
@@ -310,11 +310,11 @@ test('at the default refusals of 0, a gate finding of a deferred kind is observe
 })
 
 test('a deferred finding the person disputes, dismisses or sends, or a check resolves, is not sent at the turn end; Noted keeps it', () => {
-  const o = readOptions({ observer_auto_send: true, observer_defer_kinds: 'improvement' }).options
+  const o = readOptions({ observer_auto_send: true, observer_defer_kinds: 'process' }).options
   const req = { trigger: 'step' as const, turnId: 't1', step: 6, gen: 1, open: null }
   let s = step(initial(), { kind: 'session-started' }, o).state
   s = step(s, { kind: 'turn-started', main: true, turnId: 't1', text: '', paused: false }, o).state
-  const held = step(s, { kind: 'finding-accepted', req, finding: { ...F, category: 'improvement' }, ledger: '/l.md' }, o).state
+  const held = step(s, { kind: 'finding-accepted', req, finding: { ...F, category: 'process' }, ledger: '/l.md' }, o).state
   const sent = (state: typeof held) => step(state, { kind: 'turn-completed', main: true, turnId: 't1', isAborted: false }, o).effects.some(fx => fx.kind === 'deliver')
   expect(sent(step(held, { kind: 'dispute', disputed: [] }, o).state)).toBe(false)
   expect(sent(step(held, { kind: 'dismiss' }, o).state)).toBe(false)
@@ -470,8 +470,8 @@ test('an auto_sent row keeps its finding\'s category and key when the card was a
   expect(sent.state.card).toBe(null)
   expect(rows(step(sent.state, delivered(submit), o))).toEqual([{ answer: 'auto_sent', delivery: 'submit', chars: submit.text.length, category: F.category, key: findingKey(F.finding) }])
 
-  const d = readOptions({ observer_auto_send: true, observer_defer_kinds: 'improvement' }).options
-  const A: Finding = { finding: 'No test covers the new branch.', category: 'improvement', rule: 'r', evidence: 'e' }
+  const d = readOptions({ observer_auto_send: true, observer_defer_kinds: 'process' }).options
+  const A: Finding = { finding: 'No test covers the new branch.', category: 'process', rule: 'r', evidence: 'e' }
   const running = { ...initial(), on: true, turnRunning: true }
   const a = step(running, { kind: 'finding-accepted', req, finding: A, ledger: '/l.md' }, d)
   const b = step(a.state, { kind: 'finding-accepted', req, finding: F, ledger: '/l.md' }, d)
@@ -479,15 +479,16 @@ test('an auto_sent row keeps its finding\'s category and key when the card was a
   const ended = step(b.state, { kind: 'turn-completed', main: true, turnId: 't1', isAborted: false }, d)
   const deferred = pick(ended)
   expect(deferred.deferred).toBe(1)
-  expect(rows(step(ended.state, delivered(deferred), d))).toEqual([{ answer: 'auto_sent', delivery: 'submit', chars: deferred.text.length, deferred: 1, category: 'improvement', key: findingKey(A.finding) }])
+  expect(rows(step(ended.state, delivered(deferred), d))).toEqual([{ answer: 'auto_sent', delivery: 'submit', chars: deferred.text.length, deferred: 1, category: 'process', key: findingKey(A.finding) }])
 })
 
-test('with no follow-up turns, a finding after an observer turn is attached and marked queued, since no turn will read it until the person writes', () => {
+test('with no follow-up turns, a finding after an observer turn waits in the observer\'s own queue, marked queued, and nothing is appended until a turn starts', () => {
   const { options } = readOptions({ observer_auto_send: true, observer_followup_turns: 0 })
   const req = { trigger: 'turn-end' as const, turnId: 't2', step: -1, gen: 1, open: null }
   const s = { ...initial(), on: true, gen: 1, turnRunning: false, lastTurnWasObserver: true }
-  const r = step(s, { kind: 'finding-accepted', req, finding: { finding: 'x.', category: 'skill', rule: 'r', evidence: 'e' }, ledger: '/l.md' }, options)
-  expect(r.effects).toContainEqual(expect.objectContaining({ kind: 'deliver', delivery: 'append' }))
+  const r = step(s, { kind: 'finding-accepted', req, finding: { finding: 'x.', category: 'process', rule: 'r', evidence: 'e' }, ledger: '/l.md' }, options)
+  expect(r.effects.some(fx => fx.kind === 'deliver')).toBe(false)
+  expect(r.state.queued).toHaveLength(1)
   expect(r.state.card?.queued).toBe(true)
   const mid = step({ ...s, turnRunning: true, lastTurnWasObserver: false }, { kind: 'finding-accepted', req: { ...req, trigger: 'step' as const, step: 6 }, finding: { finding: 'y.', category: 'process', rule: 'r', evidence: 'e' }, ledger: '/l.md' }, options)
   expect(mid.state.card?.queued).toBeUndefined()
