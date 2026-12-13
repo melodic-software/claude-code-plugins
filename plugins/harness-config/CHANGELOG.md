@@ -5,6 +5,12 @@ All notable changes to the `harness-config` plugin are documented here. Format f
 
 Versions 0.51.8 to 0.51.9 and 0.51.11 to 0.51.14 were reserved by parallel branches and never released.
 
+## [7.4.3] - 2026-12-13
+
+### Changed
+
+- Prune three `harness-config` skill bodies (`audit-instructions`, `audit-pass`, `audit-prompting-postures`) from 94,496 B to 48,600 B (-48.6%) after blinded 3-condition ablation proved pruned bodies beat or tied baseline (`98.0` / `100.0` vs `98.0` / `98.0` median) while cutting Turn-2 prompt tokens by 14% to 19%, and add byte-ceiling + invariant budget test (`scripts/check-harness-config-skill-budgets.test.sh`).
+
 ## [7.4.2] - 2026-12-12
 
 ### Added
