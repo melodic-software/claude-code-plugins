@@ -258,6 +258,11 @@ deny "an assignment before cat feeding its heredoc to a create" "LC_ALL=C cat <<
 deny "tee feeding its heredoc to a create breaking the format" "tee notes.md <<'EOF' | gh pr create -t t -F -"$'\n'"$NOFIX"$'\n'"EOF" "$FULL" 'Missing a "## Fix" section'
 deny "--body-file /dev/stdin reading a piped heredoc breaking the format" "cat <<'EOF' | gh pr create -t t --body-file /dev/stdin"$'\n'"$NOFIX"$'\n'"EOF" "$FULL" 'Missing a "## Fix" section'
 deny "-F /dev/fd/0 reading a piped heredoc breaking the format" "cat <<'EOF' | gh pr create -t t -F /dev/fd/0"$'\n'"$NOFIX"$'\n'"EOF" "$FULL" 'Missing a "## Fix" section'
+pass "python3 interpreting its heredoc into a compliant create body" "python3 <<'PY' | gh pr create -t t -F -"$'\n'"$NOFIX"$'\n'"PY" "$FULL"
+pass "sed transforming its heredoc before a create" "sed 's/TODO/## Fix/' <<'EOF' | gh pr create -t t -F -"$'\n'"$NOFIX"$'\n'"EOF" "$FULL"
+pass "cat concatenating a file with its heredoc before a create" "cat extra.md - <<'EOF' | gh pr create -t t -F -"$'\n'"$NOFIX"$'\n'"EOF" "$FULL"
+deny "tee passing its heredoc to a create breaking the format" "tee <<'EOF' | gh pr create -t t -F -"$'\n'"$NOFIX"$'\n'"EOF" "$FULL" 'Missing a "## Fix" section'
+pass "envsubst -v lists variables, so its heredoc is not the body" "envsubst -v <<'EOF' | gh pr create -t t -F -"$'\n'"$NOFIX"$'\n'"EOF" "$FULL"
 BOTH=$(mkrepo both $'pr_body_required_sections:\n  - Summary\n  - Fix\n'"$IKEY")
 pass "an issue heredoc then a PR heredoc, each judged against its own template" "$(hd 'gh issue create --title t' "$IGOOD")"$'\n'"$(hd 'gh pr create --title t' "$GOOD")" "$BOTH"
 deny "an issue heredoc then a PR heredoc missing a section" "$(hd 'gh issue create --title t' "$IGOOD")"$'\n'"$(hd 'gh pr create --title t' "$NOFIX")" "$BOTH" 'Missing a "## Fix" section'

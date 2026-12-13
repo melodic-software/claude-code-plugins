@@ -58,7 +58,10 @@ ghpost::_identity_producer() {
     cat)
       for w in "$@"; do [[ "$w" == - ]] || return 1; done
       ;;
-    envsubst | tee) ;;
+    envsubst)
+      for w in "$@"; do [[ "$w" != -* ]] || return 1; done
+      ;;
+    tee) ;;
     *) return 1 ;;
   esac
 }
