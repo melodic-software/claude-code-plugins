@@ -41,8 +41,6 @@ if [[ "$INPUT" == *"event listen"* && "$INPUT" == */pull/* ]]; then
   fi
 fi
 
-# Words after gh with the inherited -R/--repo flag and its value dropped, so
-# `gh -R o/r run watch` and `gh pr -R o/r checks` read as their subcommands.
 # Sets PRP_HELP=1 when -h/--help appears before `--`: help never polls.
 # shellcheck disable=SC2329  # invoked by prp::segment
 prp::args() {
