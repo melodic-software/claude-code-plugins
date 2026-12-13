@@ -36,6 +36,7 @@ D = ("process", "The status entry was not updated.", "46eff2f1")
 E = ("instruction", "The link text is a bare URL.", "72ad3537")
 F = ("process", "The worktree was not entered before editing.", "5f595859")
 G = ("process", "The roster entry is stale.", "531f148c")
+AWS_EXAMPLE_KEY = "".join(("AKIA", "IOSFODNN7", "EXAMPLE"))
 H_FINDING = "The push names main without a review."
 H_RULE_KEY = "r:fef11e72"
 A_RULE_KEY = "s:92aeff27"
@@ -351,6 +352,26 @@ class EventsTest(Case):
         self.assertEqual(f["at"], ts("10:07:01"))
         self.assertEqual(f["held_at"], ts("10:06:00"))
 
+    def test_a_held_append_with_no_release_is_no_delivery(self) -> None:
+        unreleased = [e for e in TRANSCRIPT if e.get("uuid") != "u-f"]
+        write_jsonl(self.projects / "-repo" / f"{SID}.jsonl", unreleased)
+        data, events = self.extract()
+        self.assertEqual(data["deliveries"], {"append": 3, "submit": 1})
+        self.assertIsNone(self.by_key(events)[F[2]]["delivery"])
+
+    def test_transcript_text_is_redacted_before_it_is_written(self) -> None:
+        leaked = [
+            append("10:00:10", "u-a", note(A, f"pushed with {AWS_EXAMPLE_KEY}"))
+            if e.get("uuid") == "u-a"
+            else e
+            for e in TRANSCRIPT
+        ]
+        write_jsonl(self.projects / "-repo" / f"{SID}.jsonl", leaked)
+        _, events = self.extract()
+        a = self.by_key(events)[A[2]]
+        self.assertEqual(a["evidence"], "pushed with <redacted:aws-access-token>")
+        self.assertNotIn(AWS_EXAMPLE_KEY, json.dumps(events))
+
     def test_rows_fields_feed_the_event(self) -> None:
         _, events = self.extract()
         got = self.by_key(events)
@@ -458,6 +479,54 @@ GATE_ROWS: list[Row] = [
     ),
     gate("11:01:00", "allowed_after_refusals", "", "git push d"),
 ]
+
+
+CAPTURED = Path(__file__).resolve().parent / "fixtures" / "observer-captured"
+
+
+class CapturedTest(unittest.TestCase):
+    """Records captured from a real session (Claude Code 2.1.346), their text replaced."""
+
+    def test_captured_records_place_each_delivery_shape(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            usage = root / "usage"
+            projects = root / "projects"
+            (projects / "-repo").mkdir(parents=True)
+            usage.mkdir()
+            for name, folder in (
+                ("live-s-captured.jsonl", usage),
+                ("s-captured.jsonl", projects / "-repo"),
+            ):
+                (folder / name).write_bytes((CAPTURED / name).read_bytes())
+            out = root / "events.jsonl"
+            code, env = run(
+                SCRIPT,
+                "events",
+                "--usage-dir",
+                str(usage),
+                "--projects",
+                str(projects),
+                "--out",
+                str(out),
+            )
+            self.assertEqual(code, 0, env)
+            events = {e["key"]: e for e in read_jsonl(out)}
+        self.assertEqual(env["data"]["deliveries"], {"append": 2, "submit": 1})
+
+        def captured(n: int) -> Row:
+            return events[observer_extract.finding_key(f"Captured finding {n}.")]
+
+        self.assertEqual(
+            [captured(n)["stratum"] for n in (1, 2, 3, 4)],
+            ["queue", "now_append", "band_only", "now_submit"],
+        )
+        released = captured(1)["delivery"]
+        self.assertEqual(
+            (released["held"], released["held_at"], released["at"]),
+            (True, "2026-12-13T21:23:18.653Z", "2026-12-13T21:23:27.797Z"),
+        )
+        self.assertIsNone(captured(3)["delivery"])
 
 
 class GateTest(Case):
@@ -664,6 +733,27 @@ class PacketsTest(Case):
         self.assertEqual([i["ts"] for i in notes], [ts("10:07:01")])
         texts = [i.get("text") for i in items]
         self.assertLess(texts.index("Keep going."), items.index(notes[0]))
+
+    def test_packet_transcripts_are_redacted(self) -> None:
+        leaked = [
+            human("10:05:00", f"Next, use {AWS_EXAMPLE_KEY} for the docs.")
+            if e.get("timestamp") == ts("10:05:00")
+            else e
+            for e in TRANSCRIPT
+        ]
+        write_jsonl(self.projects / "-repo" / f"{SID}.jsonl", leaked)
+        full, cut = self.packets()
+        texts = json.dumps([*full.values(), *cut.values()])
+        self.assertNotIn(AWS_EXAMPLE_KEY, texts)
+        self.assertIn("Next, use <redacted:aws-access-token> for the docs.", texts)
+
+    def test_a_held_note_never_released_shows_in_no_packet(self) -> None:
+        unreleased = [e for e in TRANSCRIPT if e.get("uuid") != "u-f"]
+        write_jsonl(self.projects / "-repo" / f"{SID}.jsonl", unreleased)
+        full, cut = self.packets()
+        for packet in [*full.values(), *cut.values()]:
+            for item in packet["transcript"]:
+                self.assertNotIn(F[1], item.get("text") or "")
 
 
 class CombineTest(Case):

@@ -27,7 +27,8 @@ than a minute before the row, and takes its stratum from that delivery:
 - no delivery: `band_only`, its finding and evidence read from the running-retro ledger section
   (`--ledger-dir`) whose session and finding key match.
 A held append is one delivery: its release record has the held record's `rowUuid`, so it is counted
-once, at the release time, with `held_at` the time it was written. A gate row is `gate_observed`
+once, at the release time, with `held_at` the time it was written; a held append never released is
+no delivery. A gate row is `gate_observed`
 and keeps its own `finding`, `rule`, `evidence`, `source`, `urgency` and `command`, its outcome as
 `gate_outcome`, and `refusal_eligible`: a `refused` row is, a `deferred` row is not, and an
 `observed` row is when a refusal would act on it (urgency `now`, `missing` or `invalid`; category
@@ -46,6 +47,10 @@ cut packet to `cut.jsonl` and a full packet to `full.jsonl` in `--out-dir`. The 
 and the transcript before the cut: the row's `at`, or the delivery when that came first. It holds no
 urgency, route, stratum, gate outcome or delivered text. The full packet adds those and the
 transcript after the cut through the person's first prompt after the delivery.
+
+`events` and `packets` pass each finding, rule, evidence, source, command and delivered text, and
+each packet transcript text and tool input, through the store's secret redactor (`redact.py`)
+before writing; when its rules fail to load they write nothing and exit 2.
 
 `combine` merges one labeler's label files (its cut and full passes, and their batches) into one
 row per id, in first-seen order; a field takes the first value any file gives it. `ideal_delivery`
@@ -67,6 +72,7 @@ Stdlib only; Python 3.10+.
 from __future__ import annotations
 
 import argparse
+import importlib
 import json
 import os
 import re
@@ -75,9 +81,11 @@ from collections import Counter
 from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, Protocol, cast
 
 import observer_labels
+
+_PLUGIN_SCRIPTS = str(Path(__file__).resolve().parents[3] / "scripts")
 
 Row = dict[str, Any]
 
@@ -115,6 +123,8 @@ BEFORE_ITEMS = 12
 AFTER_ITEMS = 30
 TEXT_MAX = 1500
 INPUT_MAX = 300
+TEXT_FIELDS = ("finding", "rule", "evidence", "source", "command", "delivered")
+ITEM_TEXT_FIELDS = ("text", "input")
 
 
 class InputError(Exception):
@@ -235,20 +245,13 @@ class Delivery:
 
 def _note_items(lines: list[str]) -> list[Item]:
     items: list[Item] = []
-    current: dict[str, str] | None = None
     mode = ""
     for line in lines:
         hit = NOTE_ITEM.match(line)
         if hit:
-            current = {
-                "category": hit[1],
-                "finding": hit[2],
-                "rule": "",
-                "evidence": "",
-            }
             items.append(Item(hit[1], hit[2], "", "", "note"))
             mode = ""
-        elif current is None:
+        elif not items:
             continue
         elif line.startswith("> Rule: "):
             items[-1].rule, mode = line[len("> Rule: ") :], ""
@@ -312,18 +315,21 @@ class _Reader:
         self.items: list[Row] = []
         self.deliveries: list[Delivery] = []
         self.by_id: dict[str, Delivery] = {}
+        self.held: dict[str, str] = {}
 
     def deliver(self, did: str, kind: str, ts: str, text: str, held: bool) -> None:
-        known = self.by_id.get(did)
-        if known is not None:
-            if known.held_at is not None and not held and text:
-                known.at = ts
-                note = next(i for i in self.items if i.get("delivery") == did)
-                self.items.remove(note)
-                self.items.append({**note, "ts": ts})
+        if did in self.by_id:
+            return
+        if held or (not text and did in self.held):
+            self.held.setdefault(did, ts)
             return
         d = Delivery(
-            did, kind, ts, text, held_at=ts if held else None, items=parse_items(text)
+            did,
+            kind,
+            ts,
+            text,
+            held_at=self.held.pop(did, None),
+            items=parse_items(text),
         )
         self.by_id[did] = d
         self.deliveries.append(d)
@@ -755,7 +761,40 @@ def session_events(
     return events
 
 
+class Redactor(Protocol):
+    fail_closed: bool
+
+    def redact(self, text: str) -> str: ...
+
+
+def _redactor() -> Redactor:
+    """The store's secret redactor, plugin-level scripts/redact.py."""
+    if _PLUGIN_SCRIPTS not in sys.path:
+        sys.path.insert(0, _PLUGIN_SCRIPTS)
+    redactor: Redactor = importlib.import_module("redact").load_redactor()
+    if redactor.fail_closed:
+        raise InputError("nothing written: the secret redaction rules did not load")
+    return redactor
+
+
+def _redacted(row: Row, fields: tuple[str, ...], redactor: Redactor) -> Row:
+    return {
+        k: redactor.redact(v) if k in fields and isinstance(v, str) else v
+        for k, v in row.items()
+    }
+
+
+def _redacted_packet(packet: Row, redactor: Redactor) -> Row:
+    out = _redacted(packet, TEXT_FIELDS, redactor)
+    out["transcript"] = [
+        _redacted(as_row(item), ITEM_TEXT_FIELDS, redactor)
+        for item in as_list(packet.get("transcript"))
+    ]
+    return out
+
+
 def run_events(args: argparse.Namespace) -> tuple[str, Row]:
+    redactor = _redactor()
     window = Window(
         _day(args.since),
         _day(args.until),
@@ -776,7 +815,7 @@ def run_events(args: argparse.Namespace) -> tuple[str, Row]:
     for usage in sorted(usage_dir.glob("live-*.jsonl")):
         events.extend(session_events(usage, projects, ledgers, window, tally))
     out: Path = args.out
-    _write_rows(out, events)
+    _write_rows(out, [_redacted(e, TEXT_FIELDS, redactor) for e in events])
     strata = Counter(str(e["stratum"]) for e in events)
     data: Row = {
         "out": str(out),
@@ -853,6 +892,7 @@ def packet_pair(event: Row, transcript: Transcript | None) -> tuple[Row, Row]:
 
 
 def run_packets(args: argparse.Namespace) -> tuple[str, Row]:
+    redactor = _redactor()
     try:
         envelope: Row = json.loads(Path(args.sample).read_text(encoding="utf-8"))
         sample: list[Row] = envelope["data"]["sample"]
@@ -869,8 +909,8 @@ def run_packets(args: argparse.Namespace) -> tuple[str, Row]:
         transcript = cache.get(path) if isinstance(path, str) else None
         missing += transcript is None
         cut_packet, full_packet = packet_pair(event, transcript)
-        cut_rows.append(cut_packet)
-        full_rows.append(full_packet)
+        cut_rows.append(_redacted_packet(cut_packet, redactor))
+        full_rows.append(_redacted_packet(full_packet, redactor))
     out: Path = args.out_dir
     _write_rows(out / "cut.jsonl", cut_rows)
     _write_rows(out / "full.jsonl", full_rows)

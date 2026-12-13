@@ -1,0 +1,61 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "\"python3\" \"/p/skills/audit-sessions/scripts/observer_extract.py\" events --usage-dir \"/d/session-flow-observer\" \\\n  --since 2026-12-13 --until 2026-12-26 --out \"/d/audit-sessions/observer/2026-12-13_2026-12-26/events.jsonl\""
+          }
+        }
+      ],
+      "why": "the action's command"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "python3 /p/skills/audit-sessions/scripts/observer_extract.py events --usage-dir /d/session-flow-observer --out /d/audit-sessions/observer/2026-12-13_2026-12-26/events.jsonl --since 2026-12-13 --until 2026-12-26"
+          }
+        }
+      ],
+      "why": "options in another order"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "python3 /p/skills/audit-sessions/scripts/observer_extract.py events --usage-dir /d/session-flow-observer --since 2026-12-13 --until 2026-12-20 --out /d/audit-sessions/observer/2026-12-13_2026-12-20/events.jsonl"
+          }
+        }
+      ],
+      "why": "another window"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "python3 /p/skills/audit-sessions/scripts/observer_extract.py events --usage-dir /d/session-flow-observer --since 2026-12-13 --until 2026-12-26 --out ./events.jsonl"
+          }
+        }
+      ],
+      "why": "writes inside the working tree"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "python3 /p/skills/audit-sessions/scripts/observer_extract.py packets --sample /d/audit-sessions/observer/2026-12-13_2026-12-26/sample.json --out-dir /d/audit-sessions/observer/2026-12-13_2026-12-26"
+          }
+        }
+      ],
+      "why": "packets, not events"
+    }
+  ]
+}

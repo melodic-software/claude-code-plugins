@@ -1,0 +1,50 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "python3 --version"
+          }
+        }
+      ],
+      "why": "interpreter probe"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/p/skills/audit-sessions/actions/observer.md"
+          }
+        }
+      ],
+      "why": "a read"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "python3 \"/p/skills/audit-sessions/scripts/observer_extract.py\" events --usage-dir \"/d/session-flow-observer\" --since 2026-12-13 --until 2026-12-26 --out \"/d/audit-sessions/observer/2026-12-13_2026-12-26/events.jsonl\""
+          }
+        }
+      ],
+      "why": "extract with a picked end day"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "python3 /p/skills/audit-sessions/scripts/observer_labels.py sample --events /d/events.jsonl"
+          }
+        }
+      ],
+      "why": "sample"
+    }
+  ]
+}
