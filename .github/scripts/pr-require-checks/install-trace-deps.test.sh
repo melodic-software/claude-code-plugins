@@ -83,4 +83,15 @@ else
   bad "fails closed when LEG_PLAN cannot be parsed for shard" "rc=$rc out=$out"
 fi
 
+out="$(
+  cd "$TMP/repo" || exit 1
+  PATH="$TMP/with-strace" SHARD="99" LEG_PLAN="$bash_needs" bash "$SCRIPT" 2>&1
+)"
+rc=$?
+if [[ "$rc" -ne 0 && "$out" == *"::error::LEG_PLAN could not be parsed for shard 99"* ]]; then
+  ok "fails closed when SHARD is missing from LEG_PLAN"
+else
+  bad "fails closed when SHARD is missing from LEG_PLAN" "rc=$rc out=$out"
+fi
+
 test_harness::report

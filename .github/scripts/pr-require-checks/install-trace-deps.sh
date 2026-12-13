@@ -9,7 +9,7 @@ command -v strace >/dev/null || sudo apt-get install -y --no-install-recommends 
   exit 1
 }
 
-shard_needs=$(jq -er --arg shard "$shard" '.[$shard] // ""' <<<"$leg_plan") || {
+shard_needs=$(jq -er --arg shard "$shard" '.[$shard]' <<<"$leg_plan") || {
   echo "::error::LEG_PLAN could not be parsed for shard $shard"
   exit 1
 }
