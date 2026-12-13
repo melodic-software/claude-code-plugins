@@ -19,7 +19,7 @@ reports.
 
 ## Why the verdict is complementary
 
-This skill is the security logic a CI workflow runs when it invokes this skill, with
+This skill is the security logic the `claude-security-review` reusable workflow runs in CI, with
 the wrapper owning posting and this skill owning what to hunt for. The native command is a local
 single pass a developer runs on a branch before pushing, and it cannot run under the Actions
 checkout at all. Neither wraps the other. The Claude Security plugin and the managed products are
