@@ -32,6 +32,11 @@ REGRESS = {
     "expect": "absent",
     "feeds": ["tokens.main"],
 }
+OBSERVER_CANARIES = {
+    "key_path:attachment:attachment.durationMs": "attachment_type:hook_success",
+    "key_path:system:hookInfos[].command": "system_subtype:stop_hook_summary",
+    "key_path:attachment:attachment.organizationUuid": "attachment_type:credential_org",
+}
 
 
 def rec(session_id: str, buckets: dict, unknown: dict | None = None) -> dict:
@@ -394,6 +399,25 @@ def test_no_canary_feeds_active_time_from_the_turn_duration_record():
     ]
 
 
+@pytest.mark.parametrize(("key", "population"), OBSERVER_CANARIES.items())
+def test_bundled_observer_canaries_report_a_lost_key_and_withhold_no_metric(
+    key, population
+):
+    canaries = [
+        c
+        for c in census.load_canaries(census.BUNDLED_CANARIES)["canaries"]
+        if c["key"] == key
+    ]
+    assert [(c.get("population"), c["feeds"]) for c in canaries] == [(population, [])]
+    record_type = f"record_type:{canaries[0]['record_type']}"
+    held = [rec("a", {"1.0.2|*": {record_type: 30, population: 30, key: 30}})]
+    lost = [rec("a", {"1.0.2|*": {record_type: 30, population: 30}})]
+    assert classes(drift(held, canaries, min_count=1), "canary-lost") == []
+    result = drift(lost, canaries, min_count=1)
+    assert classes(result, "canary-lost") == [key]
+    assert result["degraded_metrics"] == []
+
+
 def test_unknown_record_types_surface_with_counts():
     records = [
         rec("a", {"1.0.1|*": {"record_type:mode": 3}}, unknown={"mode": 3}),
@@ -752,7 +776,7 @@ def test_bundled_canaries_are_well_formed():
         assert bundled[field]
     for canary in bundled["canaries"]:
         assert canary["key"].split(":", 1)[0] in census.SECTIONS
-        assert canary["feeds"]
+        assert canary["feeds"] or canary["key"] in OBSERVER_CANARIES
         assert canary.get("expect", "present") in ("present", "absent")
 
 
