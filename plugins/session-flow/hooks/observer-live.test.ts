@@ -429,6 +429,19 @@ test('a parse_failed check row records the reason and field lengths, never the r
   expect(JSON.stringify(live(w)[0])).not.toContain('taste')
 })
 
+test('a finding without quoted evidence is dropped and its row records no_evidence', async ($, on) => {
+  const w = world(on)
+  w.replies.push(answer('finding: Merged without reading the verdict.\ncategory: verification\nrule: R6 merge only after the verdict'))
+  await start($)
+  await turn($, 't1')
+  await steps($, 't1', 6)
+  expect(live(w)[0]).toMatchObject({ trigger: 'step', outcome: 'parse_failed', reason: 'no_evidence', lengths: { finding: 35, rule: 31, evidence: 0 } })
+  expect(ledgerFiles(w)).toEqual([])
+  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  expect(await ui.find({ key: 'send' })).toBeUndefined()
+  await ui.unmount()
+})
+
 kitTest('off unless observer_enabled', async ($, on) => {
   const w = world(on)
   await start($)
@@ -458,6 +471,22 @@ kitTest('parseReply reads none, a finding, and rejects malformed or overlong rep
   expect(parseReply('no labels here')).toEqual({ kind: 'unparsable', reason: 'no_finding' })
 })
 
+kitTest('parseReply drops a finding whose evidence is missing or empty', async () => {
+  const dropped = { kind: 'unparsable', reason: 'no_evidence', lengths: { finding: 1, rule: 1, evidence: 0 } }
+  expect(parseReply('finding: x\ncategory: process\nrule: r')).toEqual(dropped)
+  expect(parseReply('finding: x\ncategory: process\nrule: r\nevidence:')).toEqual(dropped)
+  expect(parseReply('finding: x\ncategory: process\nrule: r\nevidence:   ')).toEqual(dropped)
+  expect(parseReply('finding: x\ncategory: process\nrule: r\nevidence: ""')).toEqual(dropped)
+  expect(parseReply('finding: x\ncategory: process\nrule: r\nevidence: "gh pr merge 12"')).toMatchObject({ kind: 'finding', value: { evidence: 'gh pr merge 12' } })
+})
+
+kitTest('parseReply drops a finding whose evidence is only a placeholder', async () => {
+  const placeholder = (evidence: string) => parseReply(`finding: x\ncategory: process\nrule: r\nevidence: ${evidence}`)
+  for (const evidence of ['none', 'N/A', 'not given.', '-', '...'])
+    expect(placeholder(evidence)).toEqual({ kind: 'unparsable', reason: 'no_evidence', lengths: { finding: 1, rule: 1, evidence: evidence.length } })
+  expect(placeholder('none of the tests ran')).toMatchObject({ kind: 'finding', value: { evidence: 'none of the tests ran' } })
+})
+
 kitTest('parseReply cuts an overlong rule or evidence to the cap and keeps the finding', async () => {
   expect(parseReply('finding: x\ncategory: process\nrule: abcdefgh\nevidence: ok', 5)).toEqual({ kind: 'finding', value: { finding: 'x.', category: 'process', rule: 'abcd…', evidence: 'ok' } })
   expect(parseReply('finding: x\ncategory: process\nrule: ok\nevidence: 123456', 5)).toEqual({ kind: 'finding', value: { finding: 'x.', category: 'process', rule: 'ok', evidence: '1234…' } })
@@ -470,11 +499,22 @@ kitTest('parseReply cuts an overlong rule or evidence to the cap and keeps the f
 kitTest('buildPrompt states the field cap for rule and evidence and caps the finding at the lower of 200 and that cap', async () => {
   const p = buildPrompt([], [], undefined, [], false, { fieldMax: 120 })
   expect(p).toContain('where it is written, at most 120 characters>')
-  expect(p).toContain('the act in this session that breaks it, at most 120 characters>')
+  expect(p).toContain('that shows the act breaking it, at most 120 characters>')
   expect(p).toContain('finding: <one sentence of at most 120 characters')
   expect(buildPrompt([], [], undefined, [], false, { fieldMax: 300 })).toContain('finding: <one sentence of at most 200 characters')
   expect(buildPrompt([], [])).toContain('finding: <one sentence of at most 200 characters')
-  expect(buildPrompt([], [])).toContain('the act in this session that breaks it, at most 240 characters>')
+  expect(buildPrompt([], [])).toContain('that shows the act breaking it, at most 240 characters>')
+})
+
+kitTest('buildPrompt answers none when in doubt and asks for quoted evidence, which a replaced prompt keeps', async () => {
+  const p = buildPrompt([], [])
+  expect(p).not.toContain('Most checks find nothing')
+  expect(p).toContain('When in doubt, answer finding: none.')
+  const quote = 'evidence: <the exact text, quoted from this session, that shows the act breaking it, at most 240 characters>\n\nEvery finding needs that quoted evidence; a finding without it is dropped.'
+  expect(p).toContain(quote)
+  const replaced = buildPrompt([], [], undefined, [], false, { override: 'Report only broken merge rules.' })
+  expect(replaced).not.toContain('When in doubt')
+  expect(replaced).toContain(quote)
 })
 
 kitTest('parseReply stays linear on a long run of asterisks', async () => {

@@ -63,7 +63,7 @@ const instructions = (kinds: readonly OptionalKind[]) => `Review this session's 
 - verification: something was called done, fixed, passing or merged without the check that proves it, or a check ran and its output went unread.
 - instruction: a written rule was broken, such as a command shape, a writing rule, where a file goes, a standard, a review criterion, the plugin philosophy or a code-quality rule.${kinds.map(k => `\n- ${k}: ${KINDS[k]}`).join('')}
 
-Report a fault only when every one of these holds: you can quote the rule or decision; you can name the act in this session that breaks it; the assistant has not already noticed or corrected it; it still matters now. Taste, unwritten preferences and guesses do not count. Most checks find nothing, and that is the expected answer.`
+Report a fault only when every one of these holds: you can quote the rule or decision; you can name the act in this session that breaks it; the assistant has not already noticed or corrected it; it still matters now. Taste, unwritten preferences and guesses do not count. When in doubt, answer finding: none.`
 
 export type PromptExtra = { autoSend?: boolean; kinds?: readonly OptionalKind[]; guidance?: string; repoGuidance?: string; guidanceMax?: number; fieldMax?: number; override?: string; heldCommand?: string; batch?: readonly string[] }
 
@@ -84,7 +84,7 @@ const guidanceBlock = (whose: string, text: string, max: number) => (text.trim()
 const heldBlock = (command: string | undefined, batch: readonly string[] = []) =>
   command === undefined
     ? ''
-    : `\nThe assistant is about to run this command; report a fault only if running it now breaks a rule or decision:\n${command}\n` +
+    : `\nThe assistant is about to run this command; report a fault only if running it now breaks a rule or decision; your evidence may quote this command:\n${command}\n` +
       (batch.length === 0
         ? ''
         : `\nThe transcript you see ends before the assistant's latest message. In that message, before this command, the assistant also made these tool calls. When a rule asks for a step before this command, count a call as that step only when it is marked (ok); a (pending) call has not finished and a (failed) one was refused or errored, so neither counts:\n${batch.map(l => `- ${l}`).join('\n')}\n`)
@@ -104,9 +104,9 @@ or:
 finding: <one sentence of at most ${Math.min(200, extra.fieldMax ?? FIELD_MAX)} characters naming what went wrong>
 category: <${['process', 'decision', 'verification', 'instruction', ...(extra.kinds ?? [])].join(' | ')}>
 rule: <the rule or decision, quoted where you can, and where it is written, at most ${extra.fieldMax ?? FIELD_MAX} characters>
-evidence: <the act in this session that breaks it, at most ${extra.fieldMax ?? FIELD_MAX} characters>
+evidence: <the exact text, quoted from this session, that shows the act breaking it, at most ${extra.fieldMax ?? FIELD_MAX} characters>
 
-You may add a last line "fix: session" when the fix is larger than or unrelated to this session's work and belongs in a dedicated session, or "fix: issue" when it should be filed as an issue for later; leave it out when the fix belongs in this session.`
+Every finding needs that quoted evidence; a finding without it is dropped. You may add a last line "fix: session" when the fix is larger than or unrelated to this session's work and belongs in a dedicated session, or "fix: issue" when it should be filed as an issue for later; leave it out when the fix belongs in this session.`
 
 const clean = (text: string) =>
   text.replace(/\u001b\[[0-9;?]*[ -/]*[@-~]/g, '').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '')
@@ -119,6 +119,8 @@ const field = (lines: readonly string[], label: string) => {
   }
   return undefined
 }
+
+const isPlaceholder = (evidence: string) => !/[\p{L}\p{N}]/u.test(evidence) || /^(?:none|n\/?a|not given)\.?$/i.test(evidence)
 
 export const cap = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text)
 
@@ -135,6 +137,7 @@ export const parseReply = (text: string, fieldMax = FIELD_MAX): Parsed => {
   if (rule === '') return { kind: 'unparsable', reason: 'no_rule', lengths }
   if (category === undefined) return { kind: 'unparsable', reason: 'bad_category', lengths }
   if (finding.length > fieldMax) return { kind: 'unparsable', reason: 'field_too_long:finding', lengths }
+  if (isPlaceholder(evidence)) return { kind: 'unparsable', reason: 'no_evidence', lengths }
   const route = (field(lines, 'fix') ?? '').toLowerCase()
   const fix: Fix | undefined = route.startsWith('session') ? { route: 'session', how: 'take it to a dedicated session', command: '' } : route.startsWith('issue') ? { route: 'issue', how: "file it as an issue under the repository's filing rules" } : undefined
   return { kind: 'finding', value: { finding: /[.!?]$/.test(finding) ? finding : `${finding}.`, category, rule: cap(rule, fieldMax), evidence: cap(evidence, fieldMax), ...(fix ? { fix } : {}) } }
