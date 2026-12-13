@@ -1,3 +1,4 @@
+# test-scope: plugins/session-flow/.claude-plugin/plugin.json
 """Unit tests for the friction parsing: transcript_reader's permission helpers and friction_scan's shapes.
 
 Records are synthetic, written from the transcript shapes the reader documents, except two captured
@@ -18,7 +19,7 @@ import pytest
 import redact
 import session_record
 import transcript_reader
-from conftest import FIXTURES
+from conftest import FIXTURES, PLUGIN_ROOT
 
 
 def denial_record(
@@ -390,7 +391,7 @@ HOOK_DECISION = {"decision": "reject", "source": "hook", "reasonType": "hook"}
 HOOK_TEXT = "Error: PreToolUse:Bash hook error: [guard]: BLOCKED: file write. Use the Write or Edit tool.\n\nThis hook comes from the guardrails@m plugin."
 
 
-def call(use_id: str, name: str, **tool_input) -> dict:
+def call(use_id: str, name: str, **tool_input: object) -> dict[str, object]:
     return {
         "type": "assistant",
         "message": {
@@ -401,7 +402,7 @@ def call(use_id: str, name: str, **tool_input) -> dict:
     }
 
 
-def result(use_id: str, *, error: bool = False) -> dict:
+def result(use_id: str, *, error: bool = False) -> dict[str, object]:
     return {
         "type": "user",
         "message": {
@@ -469,6 +470,14 @@ def test_an_observer_flag_is_keyed_as_its_own_cause_not_a_rule():
     scan.add(record)
     assert [friction_scan.event_key(e) for e in scan.events] == ["denied/observer"]
     assert scan.counts == {("main", "denied/observer"): 1}
+
+
+def test_the_shipped_observer_lead_opens_with_the_sentence_the_scan_matches():
+    manifest = json.loads(
+        (PLUGIN_ROOT / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8")
+    )
+    lead = manifest["userConfig"]["observer_auto_note"]["default"]
+    assert lead.startswith(friction_scan.OBSERVER_FLAG)
 
 
 def test_a_rule_denial_without_the_observer_lead_stays_a_rule():

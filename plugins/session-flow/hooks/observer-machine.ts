@@ -485,7 +485,7 @@ export const step = (s: State, e: Event, o: Options): Result => {
     case 'dispute': {
       if (s.card === null) return none()
       const { finding, ledger } = s.card
-      const r = answered(undefer(s, s.card), 'disputed', 'observer: disputed; it will not be reported again')
+      const r = answered(undefer(s, s.card), 'disputed', `observer: disputed; it will not be reported again until ${o.listMax} other ${o.listMax === 1 ? 'finding is' : 'findings are'} disputed`)
       return { state: r.state, effects: [{ kind: 'store', key: 'disputed', value: remember(e.disputed, finding.finding, o.listMax) }, { kind: 'ledger', path: ledger, line: 'disputed', finding }, ...r.effects] }
     }
     case 'why': {
