@@ -42,8 +42,8 @@ Run these in order. Skip a step only when its input is genuinely absent
    points at a specific turn, claim, or artifact and at the specific part
    of the discipline it breaks. If there are none, say so plainly. Do not
    invent findings to look diligent. For work that others depend on (code,
-   config, a recommendation, or a claim something downstream cites), you may
-   confirm a clean self-audit with a fresh-context subagent when the
+   config, a recommendation, or a claim something downstream cites), confirm
+   a clean self-audit with a fresh-context subagent when the
    self-audit was shallow or the stakes are high (the work is about to merge,
    ship, or be handed on); otherwise report clean. The confirming subagent
    gets the discipline's source and the work, not your audit, audits it

@@ -73,7 +73,7 @@ for instance, already emit the scaffold with no generation cost.
 
 ## Audit. What to look for
 
-Name concrete, located findings (per the method doc's step 2, self-audit; on high-stakes or shallowly audited load-bearing work a fresh-context subagent, or a review skill that runs in its own context, may confirm a clean result, a declared delta: either one audits the work without this context's reasoning. Running the change's code or tests is this audit's own work and re-reading it inline is self-audit, so neither confirms):
+Name concrete, located findings (per the method doc's step 2, self-audit; on high-stakes or shallowly audited load-bearing work a fresh-context subagent, or a review skill that runs in its own context, confirms a clean result, a declared delta: either one audits the work without this context's reasoning. Running the change's code or tests is this audit's own work and re-reading it inline is self-audit, so neither confirms):
 
 - a count, total, or tally produced by reading and adding in prose rather
   than by a command whose output was read back;
