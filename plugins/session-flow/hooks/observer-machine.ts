@@ -234,7 +234,7 @@ export const initial = (): State => ({
 
 export type CheckRequest = { trigger: Trigger; turnId: string; step: number; gen: number; open: Card | null; source?: string; carried?: Finding; busyDropped?: number }
 export type Reply = { isAnswered: true; text: string } | { isAnswered: false; reason: string }
-export type LedgerKind = 'confirmed' | 'disputed' | 'dismissed' | 'resolved' | 'auto-sent'
+export type LedgerKind = 'confirmed' | 'disputed' | 'dismissed' | 'not-relevant' | 'resolved' | 'auto-sent'
 export type Rate = 'helpful' | 'not_relevant' | 'unclear' | 'turned_off' | 'closed'
 
 export type Event =
@@ -634,7 +634,7 @@ export const step = (s: State, e: Event, o: Options): Result => {
     case 'not-relevant': {
       if (s.card === null) return none()
       const r = answered(undefer(s, s.card), 'not_relevant')
-      return { state: r.state, effects: [{ kind: 'store', key: 'notRelevant', value: remember(e.notRelevant, s.card.finding.finding, o.listMax) }, ...r.effects] }
+      return { state: r.state, effects: [{ kind: 'store', key: 'notRelevant', value: remember(e.notRelevant, s.card.finding.finding, o.listMax) }, { kind: 'ledger', path: s.card.ledger, line: 'not-relevant', finding: s.card.finding }, ...r.effects] }
     }
     case 'asked-expired':
       return { state: { ...s, asked: false }, effects: [{ kind: 'invalidate' }] }

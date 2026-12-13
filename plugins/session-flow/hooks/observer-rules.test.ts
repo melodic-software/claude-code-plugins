@@ -578,12 +578,13 @@ test('dismiss on a sent or queued card asks nothing after it, so no answer row f
   }
 })
 
-test('not-relevant on a card records not_relevant with about, adds it to the not-relevant list, clears it and takes it out of the queue', () => {
+test('not-relevant on a card records not_relevant with about, adds it to the not-relevant list, writes a Not relevant ledger line, clears it and takes it out of the queue', () => {
   const queued = card({ queued: true })
   const r = step(on({ card: queued, queued: [queued] }), { kind: 'not-relevant', notRelevant: ['old.'] }, opts())
   expect(r.state).toMatchObject({ card: null, asked: false, queued: [] })
   expect(r.effects).toEqual([
     { kind: 'store', key: 'notRelevant', value: ['old.', 'Merged without the verdict.'] },
+    { kind: 'ledger', path: queued.ledger, line: 'not-relevant', finding: queued.finding },
     { kind: 'record', row: { answer: 'not_relevant', ...ABOUT } },
     { kind: 'store', key: 'typedPast', value: 0 },
     { kind: 'store', key: 'skip', value: 0 },

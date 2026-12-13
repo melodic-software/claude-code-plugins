@@ -131,8 +131,9 @@ case-insensitively without a trailing period.
 (`<main checkout>/.work/running-retros/`, found by its `session_id:` frontmatter, created with
 `observer: live`) under `## Live check <time> (<trigger>, turn <id>, step <n>)`, after the same
 self-ignore guard the catch-up uses. The section ends with `Status: open`, which is never
-rewritten: Noted, Dispute, Dismiss, auto-clear and auto-send each append a later line naming the
-finding (`Confirmed`, `Disputed`, `Dismissed`, `Resolved by the assistant`, `Auto-sent`), and the
+rewritten: Noted, Dispute, Dismiss, Not relevant on a receipt, auto-clear and auto-send each append
+a later line naming the finding (`Confirmed`, `Disputed`, `Dismissed`, `Not relevant`,
+`Resolved by the assistant`, `Auto-sent`), and the
 latest such line is the finding's status. A turn-start delivery of the queue appends `Auto-sent`
 for every finding it carries. Any other auto-send appends it only for the finding it delivered (for a batch, its
 last finding), and only if the band still shows that finding when the delivery lands; any other
@@ -172,7 +173,7 @@ included; its category, `harness`, already names it.
 A finding auto-send has sent or queued shows as a receipt instead:
 `◆ observer · sent · urgent · decision · <finding>` (or `queued`, with the tier word as above), and
 below it only `6` Not relevant (records `not_relevant`, adds the finding to the not-relevant list,
-takes it out of the queue and clears the receipt) and `8` Details (the Details view, as Why). It
+appends a `Not relevant` line to the ledger entry, takes it out of the queue and clears the receipt) and `8` Details (the Details view, as Why). It
 clears after `observer_clear_after_prompts` person prompts, as before. `/observer details` prints the
 shown finding, its rule, evidence and fix; `/observer not-relevant` answers it as the button does.
 
