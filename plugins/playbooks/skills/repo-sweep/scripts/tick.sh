@@ -77,6 +77,7 @@ fi
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
+# shellcheck disable=SC2311 # pipefail fails the assignment on a failed read, so set -e still stops the script
 body=$(gh pr view --json body | jq -r .body)
 rc=0
 printf '%s\n' "$body" | awk -v BINMODE=3 -v id="$id" -v mode="$mode" -v done_text="$versions$suffix" -v newf="$tmp/new" '

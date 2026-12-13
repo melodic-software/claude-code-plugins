@@ -1,6 +1,5 @@
 # shellcheck shell=bash
 
-# A script that sources lib/gh.sh runs gh plainly in CI (RUNNER_TEMP set); suites stub gh on PATH.
 export RUNNER_TEMP="${RUNNER_TEMP:-${TMPDIR:-/tmp}}"
 unset GHX_BIN
 
@@ -35,9 +34,6 @@ assert_not_contains() {
   esac
 }
 
-# run_under_gh_cool_down DIR CMD...: runs CMD (a command or function) outside CI with a
-# live GitHub cool-down on every pool and DIR/bin/gh recording each call in DIR/gh-called,
-# so a script whose gh calls go through lib/gh.sh leaves no DIR/gh-called.
 run_under_gh_cool_down() {
   local d=$1 p
   shift

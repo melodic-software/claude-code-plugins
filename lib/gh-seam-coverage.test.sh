@@ -18,8 +18,6 @@ assert_eq() {
   fi
 }
 
-# An assignment prefix's value is a quoted string or an unquoted word, so the text inside
-# msg="the gh pr subcommand" is not read as a command.
 ASSIGNMENT_VALUE='("[^"]*"|'"'[^']*'"'|[^[:space:]"'"'"']*)'
 GH_AT_COMMAND_POSITION='(^|[;&|({]|\$\(|(^|[=;&|(])[[:space:]]*`|(^|[^[:alnum:]_])(then|do|else|elif|exec|if|while|until|time|command|xargs|env|!)[[:space:]])[[:space:]]*([A-Za-z_][A-Za-z0-9_]*='"$ASSIGNMENT_VALUE"'[[:space:]]+)*(timeout([[:space:]]+(-[^[:space:]]+|[0-9.]+[smhd]?))+[[:space:]]+)?gh[[:space:]]+[a-z]'
 
@@ -66,16 +64,12 @@ printf '#!/usr/bin/env bash\n# gh api is named in a comment only\necho "run: gh 
 printf '#!/usr/bin/env bash\n# GENERATED from lib/x.sh by scripts/sync-shared-copies.sh.\ngh api user\n' >"$TEST_TMPDIR/plant/lib/gh.sh"
 assert_eq "the detector names only the scripts that call gh without the seam" "$expected" "$(bare_gh_scripts_skipping_shared_lib_copies "$TEST_TMPDIR/plant")"
 
-# Scripts that still call gh without lib/gh.sh. Remove a line when its script sources the
-# plugin's lib/gh.sh copy (a plugin without one registers lib/gh.sh and lib/gh-reads.sh in
-# scripts/shared-copies.txt); add none.
-pending=(
-  # A help probe (`gh issue artifact --help`) that makes no API call.
+matches_that_make_no_github_call=(
   work-items/tools/work-item-tracker/lib/gh-version.sh
-  # An awk pattern that matches gh commands in the file under audit.
   plugin-quality/skills/audit/scripts/collect-standards.sh
-  # A behavior-probe payload: the probe checks that a hook blocks this command.
   harness-ops/skills/behavior-probes/cases/lib/bot-thread-repo.sh
+)
+not_yet_routed=(
   code-tidying/skills/tidy/scripts/open-pr-count.sh
   coupling/skills/reduce/scripts/collision-hotspots.sh
   kindle-dedrm/skills/manage/scripts/check-drift.sh
@@ -87,7 +81,7 @@ pending=(
   work-items/tools/work-item-tracker/conformance/e2e-probe.sh
 )
 out=$(bare_gh_scripts_skipping_shared_lib_copies "$REPO_ROOT/plugins")
-assert_eq "every plugin script that calls gh sources its plugin's lib/gh.sh, so lib/gh-reads.sh logs and gates the call (source lib/gh.sh in each one named; drop a pending line that no longer appears)" \
-  "$(printf '%s\n' "${pending[@]}" | LC_ALL=C sort)" "$out"
+assert_eq "every plugin script that calls gh sources its plugin's lib/gh.sh, so lib/gh-reads.sh logs and gates the call (source lib/gh.sh in a new script named here, registering lib/gh.sh and lib/gh-reads.sh copies in scripts/shared-copies.txt for a plugin without them; drop a not_yet_routed line once its script is routed)" \
+  "$(printf '%s\n' "${matches_that_make_no_github_call[@]}" "${not_yet_routed[@]}" | LC_ALL=C sort)" "$out"
 
 [[ $FAILED -eq 0 ]] || exit 1

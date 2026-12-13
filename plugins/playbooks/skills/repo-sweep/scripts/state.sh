@@ -76,6 +76,7 @@ dirty=no
 [[ -n $(git status --porcelain -- ':/' ':(top,exclude).work') ]] && dirty=yes
 printf 'dirty %s\n' "$dirty"
 
+# shellcheck disable=SC2311 # a failed jq fails the assignment, so set -e still stops the script
 base=origin/$(jq -r .baseRefName "$tmp/pr")
 range=$base..HEAD
 if ! git rev-parse -q --verify "$base" >/dev/null; then
