@@ -149,6 +149,11 @@ assert_contains "I28-z is a counted decline, not dropped" \
   "$UNP_OUT" "Declined candidates: I28-z count=1 reason=unparsable-row"
 assert_contains "prose and blank lines share the unparsable-row bucket" \
   "$UNP_OUT" "Declined candidates: (unparsable) count=2 reason=unparsable-row"
+SUFFIX_H="$TEST_TMPDIR/suffix-h.txt"
+printf '%s\n' "$FIXTURES/quoted-trigger.md:8:I8-h" >"$SUFFIX_H"
+SUFFIX_H_OUT=$(emit "$SUFFIX_H" "$TEST_TMPDIR/suffix-h.md")
+assert_contains "an I8-h row passes intake and declines as report-only" \
+  "$SUFFIX_H_OUT" "Declined candidates: I8-h count=1 reason=no-severity-crosswalk-row"
 assert_contains "I100-a still declines as no-severity-crosswalk-row" \
   "$UNP_OUT" "Declined candidates: I100-a count=1 reason=no-severity-crosswalk-row"
 

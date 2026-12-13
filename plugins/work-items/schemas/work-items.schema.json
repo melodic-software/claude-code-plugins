@@ -183,8 +183,8 @@
             "container_label": { "type": "string", "description": "The label that marks a spec container. Absent or empty: spec-container." },
             "role_labels": {
               "type": "object",
-              "additionalProperties": { "type": "string" },
-              "description": "Canonical role to label remaps (human-gated, autonomous-eligible, recurring-maintenance, owner-decision, session-owned); an absent or empty value keeps the default label."
+              "additionalProperties": { "type": "string", "minLength": 1 },
+              "description": "Canonical role to label remaps (human-gated, autonomous-eligible, recurring-maintenance, owner-decision, session-owned); an absent value keeps the default label, and an empty one is a configuration error."
             },
             "hold_labels": {
               "type": "array",

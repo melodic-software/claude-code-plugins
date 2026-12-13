@@ -54,6 +54,9 @@ emits the results labeled unverified instead of skipping them.
 - An invalid value at either key (not `off`, `light`, `standard` or `strict`, or a list or map),
   and a file that does not parse, are named and resolve `standard`: a team that set a level keeps
   a floor through a typo. A failed fetch reads the last fetched copy and says it may be stale.
+- A refused or denied `read-verification.sh` call resolves `light` with that reason, like the
+  skips above: an adopting skill need not grant the reader in `allowed-tools`, so the call may
+  prompt.
 
 ## Interactions with other settings
 
@@ -94,7 +97,7 @@ every run.
 | every `/discipline` corrector on the shared method but `/discipline:scrutinize-dont-coast`, and `/discipline:sweep-all` | the fresh-context confirmation of a clean audit on critical work (shared method, step 2), the fresh-context re-derivation (step 3) and the fan-out tiers' dispatch; `strict` takes do-your-research's fan-out tier at `full` depth |
 | `/education:quiz-me` | the fresh-context answer-key pass |
 | `/planning:plan` | the plan-reviewer dispatch in Step 3; `strict` dispatches it for every plan, which `plan_stress_test`'s `auto` otherwise skips on LOW plans; under `light` and `off` the user's own request for a plan review or stress-test still dispatches it |
-| `/session-flow:orchestrate`, `/session-flow:workflow`, `/session-flow:retro` | imperative 3's verifier in a primed session; the fresh-context reviewer in pre-PR step 2, without which Stage 10 is not done; retro's single-pass analysis and scoring under `retro_lenses: 1` |
+| `/session-flow:orchestrate`, `/session-flow:workflow`, `/session-flow:retro` | imperative 3's completion check in a primed session; pre-PR step 7's fresh-context completion check (defects and outcome on the final diff), with `strict` adding step 2's fresh-context reviewer, without which Stage 10 is not done under `strict`; retro's single-pass analysis and scoring under `retro_lenses: 1` |
 | `/harness-config:audit-automation-gaps` | the fresh-context refusal gate (2.3), whose verdicts `light` lists as `unverified`, and the Phase 4 step 5 reviewer |
 | `/harness-config:audit-instructions` | the Phase C verifiers (per lane, B2 and I33) |
 | `/harness-config:audit-pass` | the Phase 5 apply-verify dispatch and the Phase 6 main-session verification |

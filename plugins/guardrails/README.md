@@ -72,6 +72,9 @@ guards that carry that ceiling refuse such a command unread, and the row now ans
 Claude Code would let the call through unchecked (#4528). Each guard keeps its kill
 switch; with one disabled, the next guard carrying the ceiling blocks.
 The [hook budget accounting](#hook-budget-accounting) carries the measurement.
+Each shfmt parse is bounded at 5 s, 15 s on Windows (`shfmt_parse_timeout_seconds` changes it, up
+to 15 s). The 10-second block-foreground-wait and block-pr-poller rows pass
+`--parse-timeout-cap 6`, so a slow parse is refused by the guard before the row's own timeout.
 `workflow-resilience-check` is not always-on and is registered on its own.
 `settings-write-ask` and `connected-page-gate` are node scripts with rows of their own that run
 `node` on the script directly, outside the dispatcher; both fail open on any internal error.
@@ -1992,6 +1995,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | `settings_write_ask_enabled` | boolean | `true` | Runs the PreToolUse hook that denies Write, Edit, and NotebookEdit calls aimed at a Claude Code settings file, so the owner makes the change. On by default. Shell writes and files rendered into place are outside its matcher. |
 | `connected_page_guard_enabled` | boolean | `true` | Runs the PreToolUse hook that denies an Artifact publish of an HTML page whose content security policy names a loopback connect-src. On by default. Turn off to allow publishing such a page. |
 | `stdin_read_timeout` | number, *min 1* | `2` | Idle bound on reading the hook payload from stdin: how long a silent pipe is tolerated before a blocking guard fails closed. Default 2. Only a JSON payload the pipe closed on mid-document is allowed with a notice; a stalled pipe stays a block. |
+| `shfmt_parse_timeout_seconds` | number, *min 1, max 15* | `5` | Seconds the Bash guards wait for shfmt to read one command before they refuse the call. Default 5; left unset on Windows, 15. A value over 15 counts as 15, and a hook row with a shorter timeout of its own lowers it further. |
 | `deny_on_crash` | string | *(none)* | Comma-separated guard names (e.g. block-dangerous-git) whose crash denies the tool call instead of allowing it with the guard-did-not-run notice. Empty, the default, lets every crashed guard allow with the notice. An unknown name is reported and ignored. Team-file layer: README Option details. |
 
 ### How to set these

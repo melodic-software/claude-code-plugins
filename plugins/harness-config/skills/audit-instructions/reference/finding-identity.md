@@ -68,6 +68,7 @@ prints `#REFUSED`, the row, and the reason, and is never given an id.
 | I8-e | `I8-e.forced-interim-status` | 1 |
 | I8-f | `I8-f.think-carefully-steer` | 1 |
 | I8-g | `I8-g.keep-going-exhortation` | 1 |
+| I8-h | `I8-h.delegation-mandate` | 1 |
 | I9 | `I9.example-hygiene` | 1 |
 | I10 | `I10.reasoning-echo-directive` | 1 |
 | I11 | `I11.mcp-where-cli-equivalent` | 1 |
@@ -96,6 +97,7 @@ prints `#REFUSED`, the row, and the reason, and is never given an id.
 | I28 | `I28.trigger-emphasis` | 1 |
 | I28-a | `I28-a.forced-compliance-emphasis` | 1 |
 | I28-b | `I28-b.blanket-tool-default` | 1 |
+| I28-c | `I28-c.thoroughness-wording` | 1 |
 | I29 | `I29.body-restatement` | 1 |
 | I29-a | `I29-a.description-restatement` | 1 |
 | I29-b | `I29-b.sibling-restatement` | 1 |

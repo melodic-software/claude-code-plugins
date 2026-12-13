@@ -1,0 +1,4 @@
+skills/workflow/SKILL.md#Argument parsing
+skills/workflow/context/pre-pr.md#Pre-PR Sequence
+skills/workflow/context/pre-pr.md#Scope tips
+skills/workflow/context/philosophy.md#Verification scales to what can break
