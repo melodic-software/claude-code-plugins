@@ -179,6 +179,53 @@ def test_gate_unit_is_the_first_finding_per_command_with_at_most_10_per_session(
     }
 
 
+@pytest.mark.parametrize(
+    "first, later",
+    [
+        ("2026-12-01T10:00:00Z", "2026-12-01T10:00:00.500Z"),
+        ("2026-12-01T11:00:00+02:00", "2026-12-01T10:00:00Z"),
+        ("2026-12-01T10:00:00Z", 1796126401),
+    ],
+)
+def test_gate_unit_orders_at_by_time_not_by_text(tmp_path, first, later):
+    rows = [gate_row(1, "s1", "git push", later), gate_row(0, "s1", "git push", first)]
+    events = write_jsonl(tmp_path / "events.jsonl", rows)
+    data = ok(run_cli(SCRIPT, "sample", "--events", str(events)))
+    assert [e["id"] for e in data["sample"]] == ["g0"]
+
+
+def test_an_at_that_is_not_a_time_is_an_error(tmp_path):
+    events = write_jsonl(
+        tmp_path / "events.jsonl", [gate_row(0, "s1", "git push", "yesterday")]
+    )
+    result = run_cli(SCRIPT, "sample", "--events", str(events))
+    assert result.returncode == 2
+    assert "yesterday" in envelope(result)["summary"]
+
+
+@pytest.mark.parametrize("key", [7, ["r:a"]])
+def test_a_rule_key_that_is_not_a_string_is_an_error(tmp_path, key):
+    rows = [{"id": f"e{k}", "stratum": "queue", "rule_key": "r:a"} for k in range(3)]
+    rows += [{"id": f"x{k}", "stratum": "queue", "rule_key": key} for k in range(3)]
+    events = write_jsonl(tmp_path / "events.jsonl", rows)
+    result = run_cli(SCRIPT, "sample", "--events", str(events))
+    assert result.returncode == 2
+    assert envelope(result)["status"] == "error"
+
+
+def test_a_rule_key_cell_with_no_sampled_event_is_reported_as_uncovered():
+    import observer_labels
+
+    units = (
+        [{"id": f"a{k}", "stratum": "now_append", "rule_key": "r:k"} for k in range(3)]
+        + [{"id": "q0", "stratum": "queue", "rule_key": "r:k"}]
+        + [{"id": f"q{k}", "stratum": "queue"} for k in range(1, 6)]
+    )
+    sample = units[:3] + units[4:6]
+    _, uncovered = observer_labels.weights(units, sample, {"r:k"})
+    assert uncovered == {"now_append": 0, "queue": 1}
+
+
 STRATA = {
     "now_append": 600,
     "next_append": 250,
@@ -224,6 +271,7 @@ def test_sample_meets_the_stratum_and_rule_key_minima_and_fills_to_100(tmp_path)
         assert data["strata"][stratum] == {
             "population": size,
             "sampled": by_stratum[stratum],
+            "uncovered": 0,
         }
     rare = sum(e.get("rule_key") == "r:rare" for e in sample)
     assert rare >= 3, "a rule key with 4 events gets at least 3"

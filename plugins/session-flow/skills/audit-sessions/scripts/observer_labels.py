@@ -10,8 +10,8 @@ The fields, values and tiers are defined in ../reference/observer-label-guide.md
 
 `sample` reads events as JSON lines: `id` and `stratum` (a route stratum: `now_append`,
 `now_submit`, `next_append`, `queue`, `digest`, `band_only`, `gate_observed`), an optional
-`rule_key`, and for `gate_observed` also `session`, `command` and `at` (an ISO-8601 string or a
-number). Other fields pass through.
+string `rule_key`, and for `gate_observed` also `session`, `command` and `at` (an ISO-8601 time,
+read as UTC without an offset, or epoch seconds). Other fields pass through.
 - A repeated id keeps its first event.
 - Gate unit: the first event per distinct command per session, by `at`, and at most 10 per session.
 - With `--size` (100) or fewer units, every unit is sampled. Otherwise each rule key with 3 or more
@@ -19,7 +19,8 @@ number). Other fields pass through.
   from each stratum in proportion to the units it has left (largest remainder).
 - Each sampled event gets a `weight`: population over sample count of its cell, a cell being the
   stratum and the rule key when that key got a minimum, rescaled so a stratum's weights sum to its
-  population. Weighted shares then undo the minima.
+  population. Weighted shares then undo the minima. A stratum's `uncovered` counts units in cells
+  no sampled event covers: the weights let the stratum's other cells stand in for them.
 
 `alpha` reads one labels file per labeler (JSON lines, `id` plus fields). Per field it reports
 Krippendorff's alpha (ordinal for `value`, `response_cost` and `timeliness`, nominal otherwise),
@@ -44,6 +45,7 @@ import math
 import random
 import sys
 from collections import Counter, defaultdict
+from datetime import datetime, timezone
 from pathlib import Path
 from statistics import NormalDist
 
@@ -143,13 +145,24 @@ def read_jsonl(path: Path) -> list[dict]:
     return rows
 
 
-def _at_key(row: dict, path: str) -> tuple:
+def _at_key(row: dict, path: str) -> float:
+    """Epoch seconds; an ISO-8601 time with no offset is read as UTC."""
     at = row.get("at")
     if isinstance(at, (int, float)) and not isinstance(at, bool):
-        return (0, float(at), "")
+        return float(at)
     if isinstance(at, str):
-        return (1, 0.0, at)
-    raise InputError(f"{path}: gate event {row['id']} needs an `at` string or number")
+        text = at[:-1] + "+00:00" if at.endswith(("Z", "z")) else at
+        try:
+            when = datetime.fromisoformat(text)
+        except ValueError:
+            pass
+        else:
+            if when.tzinfo is None:
+                when = when.replace(tzinfo=timezone.utc)
+            return when.timestamp()
+    raise InputError(
+        f"{path}: gate event {row['id']} has `at` {at!r}, not an ISO-8601 time or epoch seconds"
+    )
 
 
 def units_of(events: list[dict], path: str) -> tuple[list[dict], dict]:
@@ -164,6 +177,10 @@ def units_of(events: list[dict], path: str) -> tuple[list[dict], dict]:
         if row.get("stratum") not in STRATA:
             raise InputError(
                 f"{path}: event {row['id']} has stratum {row.get('stratum')!r}, not one of {STRATA}"
+            )
+        if not isinstance(row.get("rule_key"), (str, type(None))):
+            raise InputError(
+                f"{path}: event {row['id']} has a rule_key that is not a string"
             )
         kept.append(row)
     gate = [(i, r) for i, r in enumerate(kept) if r["stratum"] == GATE_STRATUM]
@@ -242,7 +259,11 @@ def draw(
     return [units[i] for i in sorted(chosen)], boosted
 
 
-def weights(units: list[dict], sample: list[dict], boosted: set[str]) -> list[float]:
+def weights(
+    units: list[dict], sample: list[dict], boosted: set[str]
+) -> tuple[list[float], dict[str, int]]:
+    """Each sampled unit's weight, and per stratum the units in cells no sampled unit covers."""
+
     def cell(u: dict) -> tuple:
         key = u.get("rule_key")
         return (u["stratum"], key if key in boosted else None)
@@ -253,19 +274,22 @@ def weights(units: list[dict], sample: list[dict], boosted: set[str]) -> list[fl
     covered: Counter[str] = Counter()
     for c in got_cell:
         covered[c[0]] += pop_cell[c]
-    return [
+    out = [
         pop_cell[cell(u)]
         / got_cell[cell(u)]
         * pop_stratum[u["stratum"]]
         / covered[u["stratum"]]
         for u in sample
     ]
+    uncovered = {s: pop_stratum[s] - covered[s] for s in sorted(pop_stratum)}
+    return out, uncovered
 
 
 def run_sample(args: argparse.Namespace) -> tuple[str, dict]:
     units, population = units_of(read_jsonl(args.events), str(args.events))
     sample, boosted = draw(units, args.size, random.Random(args.seed))
-    rows = [{**u, "weight": w} for u, w in zip(sample, weights(units, sample, boosted))]
+    unit_weights, uncovered = weights(units, sample, boosted)
+    rows = [{**u, "weight": w} for u, w in zip(sample, unit_weights)]
     pop_stratum = Counter(u["stratum"] for u in units)
     got_stratum = Counter(u["stratum"] for u in sample)
     pop_key = Counter(u["rule_key"] for u in units if u.get("rule_key") in boosted)
@@ -275,7 +299,11 @@ def run_sample(args: argparse.Namespace) -> tuple[str, dict]:
         "seed": args.seed,
         "population": population,
         "strata": {
-            s: {"population": pop_stratum[s], "sampled": got_stratum[s]}
+            s: {
+                "population": pop_stratum[s],
+                "sampled": got_stratum[s],
+                "uncovered": uncovered[s],
+            }
             for s in sorted(pop_stratum)
         },
         "rule_keys": {

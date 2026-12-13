@@ -75,7 +75,9 @@ The not-useful share is no / (yes + no), reported with its Wilson 95% interval.
 ## Labelers and agreement
 
 - Labeler A labels every sampled event, and labeler B labels every sampled event blind to A.
-  Labeler C adjudicates their disagreements blind, and a three-way split becomes `unclear`.
+  Labeler C adjudicates their disagreements blind. A three-way split becomes `unclear`, or null on
+  a field with no `unclear` value. A share counts either one and keeps it out of the denominator
+  (`--exclude unclear`; a null is always kept out).
 - Agreement per field is Krippendorff's α, nominal or ordinal as marked above, with a bootstrap
   95% interval over events. Raw agreement is reported beside it.
 
