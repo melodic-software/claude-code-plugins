@@ -4,4 +4,4 @@ bump: patch
 
 ### Fixed
 
-- **The plugin description, the `bash_format_enabled` option and the README describe the edit hook.** They still said the hook runs once per batch of tool calls; it runs after each `Write` or `Edit` of a `.sh` or `.bash` file.
+- **The README says the format hook reads only the file path from its payload.** Its "Drift already in the file is rewritten whole" item described a batch payload; the hook reads the file path and never the pre-edit content.

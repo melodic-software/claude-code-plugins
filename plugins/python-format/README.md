@@ -139,7 +139,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
-| `python_format_enabled` | boolean | `true` | After each Write or Edit, run the resolved format command over the Python file it wrote |
+| `python_format_enabled` | boolean | `true` | After each batch of tool calls, run the resolved format command over the Python files it wrote |
 | `python_format_lint_gitignored` | boolean | `false` | By default the hook leaves a file the repository gitignores alone: it is not rewritten or linted, since a rewrite of an ignored file has no git checkout to undo it. Set true to act on gitignored files too. A tracked file that matches an ignore pattern is always in scope. |
 
 ### How to set these
