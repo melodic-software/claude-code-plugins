@@ -80,7 +80,7 @@ path, the resolved config and its `Config:` line, the Phase 0 snapshot and basel
 resolved regime, the cached test selection, the Phase 1 mutant set after the coverage drop and
 suppression, and the suppression dispositions Phase 5 reports.
 
-## Survivor classification runs in this session
+## Survivor classification runs from this session
 
 A repository's subagent runs Phases 2 and 3 and returns its survivors with each mutated line, its
 surrounding code and the tests that covered it. Phase 4 then runs from this session, one
