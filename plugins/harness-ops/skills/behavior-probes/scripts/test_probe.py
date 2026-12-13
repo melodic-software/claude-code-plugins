@@ -646,6 +646,50 @@ class AutocompactCaseTests(unittest.TestCase):
         )
 
 
+class RuleMatchingCaseTests(unittest.TestCase):
+    def setUp(self):
+        self.cases = {
+            c["id"]: c
+            for c in probe.discover(probe.DEFAULT_CASES)
+            if c["area"] == "rule-matching"
+        }
+
+    @staticmethod
+    def read(case, name):
+        return (case["dir"] / name).read_text(encoding="utf-8")
+
+    def test_each_negative_case_differs_from_its_control_in_one_file(self):
+        negatives = [c for c in self.cases.values() if c["outcome"] in probe.NEGATIVE]
+        self.assertTrue(negatives)
+        for c in negatives:
+            control = self.cases[c["control"]]
+            differs = [
+                name
+                for name in ("settings.json", "prompt.md")
+                if self.read(c, name) != self.read(control, name)
+            ]
+            self.assertEqual(len(differs), 1, (c["id"], differs))
+
+    def test_upper_r_case_keeps_the_deny_rows_its_control_proves_live(self):
+        upper = self.cases["rule-matching/gh-pr-review-upper-r-not-matched"]
+        control = self.cases[upper["control"]]
+        self.assertEqual(control["outcome"], "deny")
+        self.assertEqual(
+            json.loads(self.read(upper, "settings.json")),
+            json.loads(self.read(control, "settings.json")),
+        )
+
+    def test_every_gh_case_runs_the_stub_first_on_path(self):
+        gh_cases = [
+            c for c in self.cases.values() if "gh " in c["target"]["example"].get("command", "")
+        ]
+        self.assertEqual(len(gh_cases), 5)
+        for c in gh_cases:
+            self.assertIn("gh-stub.sh", self.read(c, "scaffold.sh"), c["id"])
+            path = json.loads(self.read(c, "settings.json"))["env"]["PATH"]
+            self.assertTrue(path.startswith("${PROBE_WORKDIR}/bin:"), c["id"])
+
+
 class ControlTests(unittest.TestCase):
     def test_negative_without_passing_control_is_inconclusive(self):
         cases = {"n": case(id="n", control="p"), "p": case(id="p", outcome="ran")}

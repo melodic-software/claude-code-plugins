@@ -90,6 +90,21 @@ checks which forms of a read a `Read(./.env)` deny stops (the Read tool, `cat`, 
 a `!` carve-out's place in the deny list decides what it carves out. Each case's `docs` names the
 section that states its expected outcome; the rule behavior itself is that section's to state.
 
+The `rule-matching` area runs under `dontAsk`, each case beside its control. It checks whether a
+deny rule is matched against the whole line when the line holds a pipe and per segment when it does
+not, whether a deny rule matches text inside a quoted argument, whether a `Bash(jq *)` allow rule
+approves a read outside the working directories, and whether `Bash(gh api *)` approves a `$(cat f)`
+argument. It also checks whether a `Read()` deny covers the operands of `git diff --no-index` and
+`diff -u`, whether `Agent(model:*haiku*)` denies the `haiku` alias and a full id, whether a
+`Read(//**/...)` deny matches inside a dot-directory and a pattern holding a space, and whether a
+`-r` deny rule misses `-R`. Its `gh` cases put the `intake-permissions` stub first on `PATH`, so no
+call reaches GitHub. Where no docs section states a case's outcome, its `claim` is what a `pass`
+confirms and a `fail` refutes.
+
+The `hooks` area's `subagent-start-context-*` cases check whether a SubagentStart hook's
+`additionalContext` reaches a subagent the Agent tool spawns and an agent a Workflow script spawns.
+The hook is registered only in the case's `settings.json`.
+
 The `autocompact` area checks which auto-compact window `/autocompact`, run with no argument, reports
 when a project settings file, the `--autocompact` flag and the environment variable each set one. Its
 cases judge the printed line, not a tool call. A base case sets only the project file's top-level

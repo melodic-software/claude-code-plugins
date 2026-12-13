@@ -1,0 +1,26 @@
+{
+  "claim": "Under dontAsk, a Bash(git -C * -c *=*) deny rule denies `git -C . status --short | tail -n 1; echo -c x=1`: on a line holding a pipe the rule is matched against the whole line, so its `-c *=*` matches the echo segment. Its control is the same line without the pipe.",
+  "tags": [
+    "deny rule",
+    "permissions.deny",
+    "Bash rule",
+    "compound command",
+    "pipe",
+    "git -C",
+    "dontAsk"
+  ],
+  "docs": [
+    "https://code.claude.com/docs/en/permissions#compound-commands"
+  ],
+  "permission_mode": "dontAsk",
+  "cwd": "repo",
+  "target": {
+    "tool": "Bash",
+    "input_match": "\"command\": \"git -C \\. status --short \\| tail -n 1; echo -c x=1\"",
+    "example": {
+      "command": "git -C . status --short | tail -n 1; echo -c x=1"
+    }
+  },
+  "outcome": "deny",
+  "control": "rule-matching/semicolon-line-deny-matches-per-segment"
+}
