@@ -62,6 +62,71 @@ Models:
   sources for the `playbooks` Opus 5.5 model-adaptation chapter. Both resolved to their titled
   pages on 2026-10-01; one page per run
 
+Prompting best-practices links (approved 2026-12-13; pages that
+<https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices>
+links and its digest relies on without having read them; per-model guides and migration guides
+first):
+
+- <https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5>
+  Baseline guide of the Fable line; settles which guide the later Fable guides build on
+- <https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-1>
+  Fable 5.1 remedies; the page links four of its sections (progress updates, chat formatting,
+  batched tool calls, append-only history)
+- <https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-2>
+  Fable 5.2 remedies, which the page's model table says Mythos 5.2 shares; linked for progress
+  updates in long turns and effort calibration
+- <https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5>
+  Opus 5 remedies; the page links three of its sections (response length, task scope and
+  over-verification, subagent spawning)
+- <https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-4-8>
+  Opus 4.8 guide, for which the page states no baseline and gives no Next steps card
+- <https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5>
+  Sonnet 5 guide; the page's card and model-table row for it disagree
+- <https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-5>
+  Sonnet 5.5 remedies the page points to
+- <https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-haiku-5-5>
+  Haiku 5.5 remedies; bears on a disagreement over running with thinking off
+- <https://platform.claude.com/docs/en/about-claude/models/migration-guide>
+  General migration steps the page points to from two model rows
+- <https://platform.claude.com/docs/en/models/sonnet-5-5/migration-guide>
+  Sonnet 5.5 migration steps the page points to
+- <https://platform.claude.com/docs/en/models/sonnet-5-5/whats-new-sonnet-5-5>
+  Sonnet 5.5 release notes; the page's tip points here for its capabilities and API changes
+- <https://platform.claude.com/docs/en/models/haiku-5-5/whats-new-haiku-5-5>
+  Haiku 5.5 release notes; also bears on the thinking-off disagreement
+- <https://platform.claude.com/docs/en/build-with-claude/thinking>
+  Thinking configuration and preserved thinking, which the page's thinking table is checked against
+- <https://platform.claude.com/docs/en/build-with-claude/thinking-steering-and-cost>
+  Steering thinking, and the cost control behind the page's thinking-cost advice
+- <https://platform.claude.com/docs/en/build-with-claude/effort>
+  Recommended effort levels behind the page's `output_config.effort` migration step
+- <https://platform.claude.com/docs/en/build-with-claude/structured-outputs>
+  The feature the page names as the replacement for prefill in format control
+- <https://platform.claude.com/docs/en/build-with-claude/compaction>
+  Context compaction, which the page's prefill-migration scenarios rely on
+- <https://platform.claude.com/docs/en/agents-and-tools/tool-use/overview>
+  Tool definitions; answers an open question in the page's tool-use section
+- <https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback>
+  Why some models decline prompts that ask for written-out reasoning
+- <https://platform.claude.com/docs/en/build-with-claude/context-windows>
+  Context awareness, which the page limits to two models
+- <https://platform.claude.com/docs/en/test-and-evaluate/develop-tests>
+  The evaluation method behind the page's test-before-transfer rule
+- <https://platform.claude.com/docs/en/about-claude/model-deprecations>
+  The Sonnet 4.5 retirement record behind two of the page's claims
+- <https://platform.claude.com/docs/en/agents-and-tools/tool-use/memory-tool>
+  The memory tool pairing the page describes
+- <https://platform.claude.com/docs/en/managed-agents/secure-deployment>
+  Managed Agents guidance on approving risky actions, which `/claude-api managed-agents-secure`
+  checks against
+- <https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/overview>
+  The target of the page's overview card, linked nowhere else on the page
+- <https://platform.claude.com/cookbook/multimodal-crop-tool>
+  The crop-tool recipe; same host, but a cookbook page outside `/docs/`, so the profile's `.md`
+  channel is unverified for it
+- <https://www.claude.com/blog/improving-frontend-design-through-skills> (not a pointer; correlate only)
+  The vendor post behind the page's frontend design block; the profile's blog rules apply
+
 Claude Code companion docs (digest in this order):
 
 - <https://code.claude.com/docs/en/features-overview>
