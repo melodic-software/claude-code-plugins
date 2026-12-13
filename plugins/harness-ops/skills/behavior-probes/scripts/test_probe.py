@@ -705,6 +705,94 @@ class ControlTests(unittest.TestCase):
         )
 
 
+RECORDS_HEAD = """# Records
+
+**Unconditional expiry:**
+Claude Code 2.1.320 or 2027-01-08, whichever comes first; a record last run on 2.1.320 or later
+is current until 2027-01-08.
+
+"""
+
+
+def record(
+    number: int, version: str, expired: bool = False, verdict: str = "pass"
+) -> str:
+    line = f"**Expired:** last run on Claude Code {version}.\n\n" if expired else ""
+    return (
+        f"## {number}. Claim {number}\n\n{line}"
+        f"Run on Claude Code {version}, 2026-11-13.\n\n"
+        "| Case | Expected | Observed | Verdict |\n|---|---|---|---|\n"
+        f"| `area/case-{number}` | ran | ran | {verdict} |\n\n"
+    )
+
+
+class RecordExpiryTests(unittest.TestCase):
+    def problems(self, text: str, today: str) -> list[str]:
+        return probe.record_problems(text, probe.date.fromisoformat(today))
+
+    def test_record_on_old_version_without_expired_line_is_flagged(self):
+        text = RECORDS_HEAD + record(1, "2.1.296") + record(2, "2.1.323")
+        problems = self.problems(text, "2026-12-13")
+        self.assertEqual(len(problems), 1)
+        self.assertIn("record 1", problems[0])
+        self.assertIn("2.1.296", problems[0])
+
+    def test_old_version_is_not_expired_until_the_cutoff_version_is_seen(self):
+        text = RECORDS_HEAD + record(1, "2.1.296") + record(2, "2.1.312")
+        self.assertEqual(self.problems(text, "2026-12-13"), [])
+
+    def test_past_the_expiry_date_every_record_needs_an_expired_line(self):
+        text = (
+            RECORDS_HEAD
+            + record(1, "2.1.296", expired=True)
+            + record(4, "2.1.323")
+            + record(5, "2.1.340")
+        )
+        problems = self.problems(text, "2027-01-09")
+        self.assertEqual(len(problems), 2)
+        self.assertIn("record 4", problems[0])
+        self.assertIn("record 5", problems[1])
+        self.assertIn("2027-01-08", problems[0])
+
+    def test_expired_line_on_a_current_all_pass_record_is_flagged(self):
+        text = RECORDS_HEAD + record(7, "2.1.330", expired=True)
+        problems = self.problems(text, "2026-12-13")
+        self.assertEqual(len(problems), 1)
+        self.assertIn("record 7", problems[0])
+        self.assertIn("Expired", problems[0])
+
+    def test_expired_line_stays_on_a_current_record_with_a_failing_case(self):
+        text = RECORDS_HEAD + record(17, "2.1.340", expired=True, verdict="fail")
+        self.assertEqual(self.problems(text, "2026-12-13"), [])
+
+    def test_missing_expiry_basis_is_a_problem(self):
+        self.assertEqual(len(self.problems(record(1, "2.1.330"), "2026-12-13")), 1)
+
+    def test_shipped_records_past_expiry_fail_validate_naming_each_record(self):
+        err = io.StringIO()
+        with (
+            mock.patch.object(probe, "today", return_value=probe.date(2027, 1, 9)),
+            contextlib.redirect_stderr(err),
+        ):
+            self.assertEqual(probe.main(["validate"]), 1)
+        text = probe.RECORDS.read_text(encoding="utf-8")
+        current = [
+            n
+            for n, body in probe.record_sections(text)
+            if not probe.EXPIRED_RE.search(body)
+        ]
+        self.assertTrue(current)
+        for number in current:
+            self.assertIn(f"record {number}:", err.getvalue())
+
+    def test_validate_reads_records_from_the_given_path(self):
+        path = Path(tempfile.mkdtemp(prefix="probe-records-")) / "records.md"
+        self.addCleanup(shutil.rmtree, path.parent, True)
+        path.write_text(RECORDS_HEAD + record(1, "2.1.296") + record(2, "2.1.323"))
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(probe.main(["validate", "--records", str(path)]), 1)
+
+
 class SuiteTests(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="probe-test-"))

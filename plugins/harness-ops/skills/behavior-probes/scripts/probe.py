@@ -30,9 +30,11 @@ commands such as /clear before its prompt:
 
 Subcommands (standard library only):
 
-  validate [--cases DIR]
+  validate [--cases DIR] [--records FILE]
       Check every case: expect.json fields, a paired positive control for every
-      negative case, settings.json is JSON, prompt.md exists.
+      negative case, settings.json is JSON, prompt.md exists. Check records.md
+      against its unconditional expiry: a record past it needs an **Expired**
+      line, and a current record whose cases all passed must not carry one.
 
   run (--dry-run | --live) [--cases DIR] [--case ID]... [--area A]...
       [--model M] [--max-cost-usd X] [--max-runs N] [--retries N]
@@ -85,12 +87,14 @@ import subprocess
 import sys
 import tempfile
 import uuid
+from datetime import date
 from pathlib import Path
 
 MIN_PYTHON = (3, 10)
 
 SKILL_DIR = Path(__file__).resolve().parent.parent
 DEFAULT_CASES = SKILL_DIR / "cases"
+RECORDS = SKILL_DIR / "records.md"
 CHANGELOG_PARSER = SKILL_DIR.parent.parent / "scripts" / "changelog-releases.sh"
 STATE_ISSUE_RESOLVER = SKILL_DIR.parent.parent / "scripts" / "probe-state-issue.mjs"
 
@@ -1481,6 +1485,78 @@ def recheck(cases: list[dict], items: list[tuple[str, str]], args) -> list[str]:
     return lines
 
 
+EXPIRY_RE = re.compile(
+    r"\*\*Unconditional expiry:\*\*\s+Claude Code (" + VERSION_RE + r") or "
+    r"(\d{4}-\d{2}-\d{2})"
+)
+EXPIRED_RE = re.compile(r"^\*\*Expired:\*\*", re.MULTILINE)
+
+
+def today() -> date:
+    return date.today()
+
+
+def record_sections(text: str) -> list[tuple[str, str]]:
+    """(number, body) for every `## <n>. ...` record heading in records.md."""
+    parts = re.split(r"^## ", text, flags=re.MULTILINE)[1:]
+    return [(m.group(1), part) for part in parts if (m := re.match(r"(\d+)\.\s", part))]
+
+
+def verdict_cells(body: str) -> list[str]:
+    """Every cell under a `Verdict` column of the record's tables."""
+    out: list[str] = []
+    column: int | None = None
+    for line in body.splitlines():
+        if not line.startswith("|"):
+            column = None
+            continue
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if column is None:
+            column = cells.index("Verdict") if "Verdict" in cells else -1
+        elif 0 <= column < len(cells) and not set(cells[column]) <= set("-:"):
+            out.append(cells[column])
+    return out
+
+
+def record_problems(text: str, on: date) -> list[str]:
+    """Records whose **Expired** line disagrees with the unconditional expiry.
+
+    A record's last run is the newest Claude Code version its section names. The
+    version arm counts as reached once any record names that version or later.
+    """
+    basis = EXPIRY_RE.search(text)
+    if not basis:
+        return ["records.md: no **Unconditional expiry:** version and date found"]
+    cutoff, until = vkey(basis.group(1)), date.fromisoformat(basis.group(2))
+    sections = record_sections(text)
+    shipped = any(
+        vkey(v) >= cutoff for _, body in sections for v in re.findall(VERSION_RE, body)
+    )
+    problems: list[str] = []
+    for number, body in sections:
+        seen = sorted(re.findall(VERSION_RE, body), key=vkey)
+        last = seen[-1] if seen else None
+        if on > until:
+            reason = f"past the {until.isoformat()} expiry"
+        elif last is None:
+            reason = "names no Claude Code version it ran on"
+        elif shipped and vkey(last) < cutoff:
+            reason = f"last run on {last}, before {basis.group(1)}"
+        else:
+            reason = None
+        expired = EXPIRED_RE.search(body)
+        if reason and not expired:
+            problems.append(f"record {number}: {reason}, and no **Expired** line")
+        elif not reason and expired:
+            cells = verdict_cells(body)
+            if cells and all(cell.startswith("pass") for cell in cells):
+                problems.append(
+                    f"record {number}: **Expired** line, but last run on {last}"
+                    " with every case passing"
+                )
+    return problems
+
+
 def main(argv: list[str] | None = None) -> int:
     if sys.version_info < MIN_PYTHON:
         print(f"python {MIN_PYTHON[0]}.{MIN_PYTHON[1]}+ required", file=sys.stderr)
@@ -1492,6 +1568,7 @@ def main(argv: list[str] | None = None) -> int:
 
     p_validate = sub.add_parser("validate")
     p_validate.add_argument("--cases", type=Path, default=DEFAULT_CASES)
+    p_validate.add_argument("--records", type=Path, default=RECORDS)
 
     p_run = sub.add_parser("run")
     mode = p_run.add_mutually_exclusive_group(required=True)
@@ -1539,6 +1616,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "validate":
         by_id = {case["id"]: case for case in cases}
         problems = [p for case in cases for p in case_problems(case, by_id)]
+        problems += record_problems(args.records.read_text(encoding="utf-8"), today())
         for problem in problems:
             print(problem, file=sys.stderr)
         if not cases:
