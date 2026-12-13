@@ -92,7 +92,7 @@ Fill every `{{...}}` variable per [variables-and-injection.md](variables-and-inj
 > you cannot prove inert per path is not mechanical. Fail toward the higher
 > class.
 >
-> Never route a `work-class:` label through `/work-items:track`. That
-> path validates against a taxonomy that does not yet carry the axis.
+> Never route a `work-class:` label through `/work-items:track`. These
+> labels are applied only by me; hand me the command instead.
 >
 > **=== COPY TO HERE ===**
