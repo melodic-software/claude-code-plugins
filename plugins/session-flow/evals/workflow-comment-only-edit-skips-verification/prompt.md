@@ -1,5 +1,5 @@
 ---
-description: "At verification: standard, a branch whose only change fixes a typo in a code comment changes no behavior, so the pre-PR sequence dispatches no fresh-context reviewer or completion check; the self-review still runs and the report says the separate check was skipped"
+description: "At verification: standard, a branch whose only change rewords a code comment changes no behavior, so the pre-PR sequence dispatches no fresh-context reviewer or completion check; the self-review still runs and the report says the separate check was skipped"
 tags: [workflow, pre-pr, setting, verification-level]
 runs: 3
 max_turns: 60

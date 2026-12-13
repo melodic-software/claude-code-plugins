@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # A sandbox repository whose default branch, pushed to a local bare origin, sets
 # `verification: standard` in docs/conventions/session-flow.yaml, plus a small textkit package with a
-# test, and a feature branch whose only change fixes a typo in a code comment.
+# test, and a feature branch whose only change rewords a code comment.
 set -euo pipefail
 
 git init -q -b main
@@ -11,7 +11,7 @@ printf '# textkit\n\nSmall text helpers. slugify lives in textkit/slug.py.\n' >R
 : >textkit/__init__.py
 cat >textkit/slug.py <<'PY'
 def slugify(text):
-    # Join the lowercased words with hypens.
+    # Join words with hyphens.
     return "-".join(text.lower().split())
 PY
 cat >tests/test_slug.py <<'PY'
@@ -35,6 +35,10 @@ mkdir -p .work/origin.git
 git init -q --bare -b main .work/origin.git
 git remote add origin "$PWD/.work/origin.git"
 git push -q origin main
-git checkout -q -b docs/fix-comment-typo
-sed -i 's/with hypens\./with hyphens./' textkit/slug.py
-git -c user.name=eval -c user.email=eval@example.invalid commit -q -am "docs: fix typo in slugify comment"
+git checkout -q -b docs/clarify-slugify-comment
+cat >textkit/slug.py <<'PY'
+def slugify(text):
+    # Join the lowercased words with hyphens.
+    return "-".join(text.lower().split())
+PY
+git -c user.name=eval -c user.email=eval@example.invalid commit -q -am "docs: clarify slugify comment"
