@@ -2,13 +2,13 @@
 
 import json
 import os
-from pathlib import Path
 import runpy
 import stat
 import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 PROGRAM = Path(__file__).with_name("worktree-inventory.py").resolve()
@@ -38,14 +38,14 @@ class InventoryTest(unittest.TestCase):
         self.link = self.root / "group" / "unpublished"
         self.state = self.home / "state"
         self.report = self.state / "worktree-reap/inventory/latest.json"
-        self.env = dict(
-            HOME=str(self.home),
-            PATH=os.defpath,
-            GIT_CONFIG_NOSYSTEM="1",
-            GIT_CONFIG_GLOBAL=str(self.home / ".gitconfig"),
-            GIT_ALLOW_PROTOCOL="",
-            XDG_STATE_HOME=str(self.state),
-        )
+        self.env = {
+            "HOME": str(self.home),
+            "PATH": os.defpath,
+            "GIT_CONFIG_NOSYSTEM": "1",
+            "GIT_CONFIG_GLOBAL": str(self.home / ".gitconfig"),
+            "GIT_ALLOW_PROTOCOL": "",
+            "XDG_STATE_HOME": str(self.state),
+        }
         self.git("config", "--global", "worktreeroot.path", self.root)
         self.git("init", "-q", "-b", "main", self.main)
         self.git(
@@ -221,6 +221,89 @@ class InventoryTest(unittest.TestCase):
         data = self.read(False)
         self.assertEqual(data["issues"], ["report-limit"])
         self.assertLess(self.report.stat().st_size, api["REPORT_BYTES"])
+
+    def test_bare_store_with_linked_checkout(self):
+        store = self.root / "archive.git"
+        linked = self.root / "sibling"
+        self.git("init", "--bare", "-q", store)
+        self.git(
+            "-C", store, "worktree", "add", "-q", "--orphan", "-b", "topic", linked
+        )
+        before = self.git("-C", store, "worktree", "list", "--porcelain", "-z")
+        self.invoke()
+        rows = self.read()["rows"]
+        self.assertEqual({r["path"] for r in rows}, {str(self.link), str(linked)})
+        self.assertTrue(all(r["linked"] for r in rows))
+        self.assertEqual(
+            before, self.git("-C", store, "worktree", "list", "--porcelain", "-z")
+        )
+
+    def test_incomplete_child_keeps_healthy_siblings(self):
+        target = self.home / "private"
+        target.write_text("unrelated")
+        (self.root / "alias").symlink_to(target)
+        broken = self.root / "broken"
+        broken.mkdir()
+        (broken / ".git").write_text("broken")
+        self.invoke(4)
+        data = self.read(False)
+        self.assertIn("symlink-skipped", data["issues"])
+        self.assertIn("incomplete-metadata", data["issues"])
+        self.assertEqual([row["path"] for row in data["rows"]], [str(self.link)])
+        self.assertEqual(target.read_text(), "unrelated")
+
+    def test_snapshot_interruption_before_sync(self):
+        self.invoke()
+        old = self.report.read_bytes()
+        api = runpy.run_path(str(PROGRAM))
+        with (
+            patch.dict(os.environ, self.env, clear=True),
+            patch.object(os, "fsync", side_effect=OSError("write interrupted")),
+            patch.object(os, "unlink", side_effect=AssertionError("named stage")),
+            self.assertRaises(OSError),
+        ):
+            api["publish"](api["Inventory"]())
+        self.assertFalse(self.report.with_name(".pending").exists())
+        self.assertEqual(self.report.read_bytes(), old)
+        self.invoke()
+
+    def test_unpaired_link_keeps_healthy_checkout_in_same_store(self):
+        broken = self.root / "aa-incomplete"
+        self.add_link(broken)
+        (broken / ".git").write_text("broken")
+        self.invoke(4)
+        data = self.read(False)
+        self.assertIn("unpaired-path", data["issues"])
+        self.assertEqual([row["path"] for row in data["rows"]], [str(self.link)])
+        self.assertEqual((broken / ".git").read_text(), "broken")
+
+    def test_unsupported_staging_preserves_last_report(self):
+        self.invoke()
+        old = self.report.read_bytes()
+        api = runpy.run_path(str(PROGRAM))
+        real_open = os.open
+
+        def unsupported(
+            name: str, flags: int, mode: int = 0o777, *, dir_fd: int | None = None
+        ) -> int:
+            if name == "." and flags & os.O_WRONLY:
+                raise OSError("anonymous file unsupported")
+            return real_open(name, flags, mode, dir_fd=dir_fd)
+
+        with (
+            patch.dict(os.environ, self.env, clear=True),
+            patch.object(sys, "argv", [str(PROGRAM), "--report-only"]),
+            patch.object(os, "umask", return_value=0o077),
+        ):
+            for cause in (
+                patch.object(os, "O_TMPFILE", 0, create=True),
+                patch.object(os, "open", side_effect=unsupported),
+                patch.object(os, "link", side_effect=OSError("link unavailable")),
+            ):
+                with cause:
+                    self.assertEqual(api["main"](), 4)
+                self.assertEqual(self.report.read_bytes(), old)
+                self.assertFalse(self.report.with_name(".pending").exists())
 
     def test_interrupted_report_and_foreign_pending_file(self):
         self.invoke()

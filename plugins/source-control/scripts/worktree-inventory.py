@@ -20,8 +20,6 @@ REPORT_BYTES = 1024 * 1024
 HERE = Path(__file__).resolve().parent
 SCHEMA = "worktree-inventory/1"
 
-# The shared resolver also visits conditional includes. Its process substitutions
-# hide failures, so return a separate NUL record on the original output descriptor.
 ROOTS = r"""
 set -eo pipefail
 exec 3>&1
@@ -37,7 +35,7 @@ for root in "${WORKTREE_ROOT_ALL[@]}"; do printf '%s\0' "$root"; done
 """
 
 
-class Incomplete(Exception):
+class IncompleteError(Exception):
     pass
 
 
@@ -50,7 +48,7 @@ class Row(TypedDict):
 
 def require(condition: object, reason: str) -> None:
     if not condition:
-        raise Incomplete(reason)
+        raise IncompleteError(reason)
 
 
 def read_line(path: Path) -> str:
@@ -67,7 +65,6 @@ def read_line(path: Path) -> str:
 
 
 def locate(base: Path, value: str) -> Path:
-    # A gitfile can point to an absolute or relative administrative directory.
     path = (base / value).resolve(strict=True)
     require(path.is_dir(), "invalid-gitdir")
     return path
@@ -173,19 +170,25 @@ class Inventory:
             )
             self.visited.add(here)
             try:
-                (here / ".git").lstat()
-            except FileNotFoundError:
-                # Descend grouping directories only. Never walk tracked files.
-                with os.scandir(here) as children:
-                    for child in children:
-                        require(len(pending) < LIMIT, "scan-limit")
-                        if child.is_symlink():
-                            raise Incomplete("symlink-skipped")
-                        if child.is_dir(follow_symlinks=False):
-                            pending.append(Path(child.path))
-                continue
-            common, admin = store_for(here)
-            self.stores.setdefault(common, {})[here] = admin
+                self.visit_one(here, pending)
+            except (OSError, IncompleteError, RuntimeError) as error:
+                self.issue(error)
+
+    def visit_one(self, here: Path, pending: list[Path]) -> None:
+        try:
+            (here / ".git").lstat()
+        except FileNotFoundError:
+            with os.scandir(here) as children:
+                for child in children:
+                    require(len(pending) < LIMIT, "scan-limit")
+                    if child.is_symlink():
+                        if "symlink-skipped" not in self.issues:
+                            self.issues.append("symlink-skipped")
+                    elif child.is_dir(follow_symlinks=False):
+                        pending.append(Path(child.path))
+            return
+        common, admin = store_for(here)
+        self.stores.setdefault(common, {})[here] = admin
 
     def inspect(self, common: Path, observed: dict[Path, Path | None]) -> None:
         entries = registrations(common)
@@ -211,16 +214,19 @@ class Inventory:
         require(set(listing) - {main} == entries.keys(), "partial-list")
         require(observed.keys() <= listing.keys(), "unlisted-checkout")
         for path, flags in listing.items():
+            if path == main and b"bare" in flags:
+                continue
             if not any(path.is_relative_to(root) for root in self.roots):
                 if path != main:
                     self.outside += 1
                 continue
             require(len(self.rows) < LIMIT, "row-limit")
-            require(
-                path in observed and entries.get(path) == observed[path],
-                "unpaired-path",
-            )
-            require(b"prunable" not in flags, "stale-registration")
+            if path not in observed or entries.get(path) != observed[path]:
+                self.issues.append("unpaired-path")
+                continue
+            if b"prunable" in flags:
+                self.issues.append("stale-registration")
+                continue
             self.rows.append(
                 Row(
                     path=str(path),
@@ -251,14 +257,14 @@ class Inventory:
                     root.resolve(strict=True) == root and root.is_dir(), "invalid-root"
                 )
                 self.visit(root)
-            except (OSError, Incomplete, RuntimeError) as error:
+            except (OSError, IncompleteError, RuntimeError) as error:
                 self.issue(error)
         for common, observed in self.stores.items():
             try:
                 self.inspect(common, observed)
             except (
                 OSError,
-                Incomplete,
+                IncompleteError,
                 RuntimeError,
                 subprocess.TimeoutExpired,
             ) as error:
@@ -269,12 +275,11 @@ class Inventory:
 
     def issue(self, error: Exception) -> None:
         self.issues.append(
-            str(error) if isinstance(error, Incomplete) else type(error).__name__
+            str(error) if isinstance(error, IncompleteError) else type(error).__name__
         )
 
 
 def open_state(folder: Path) -> int:
-    # Check existing ancestors before creating anything, even on discovery failure.
     require(
         folder.is_absolute()
         and ".git" not in folder.parts
@@ -290,7 +295,7 @@ def open_state(folder: Path) -> int:
             except FileNotFoundError:
                 pass
             else:
-                raise Incomplete("state-in-checkout")
+                raise IncompleteError("state-in-checkout")
             if part is None:
                 break
             try:
@@ -323,7 +328,6 @@ def verify_previous(fd: int, name: str) -> bool:
         )
         data = src.read(REPORT_BYTES + 1)
         if name == ".pending":
-            # A killed writer can leave the one reserved temporary file incomplete.
             prefix = json.dumps({"schema": SCHEMA})[:-1].encode()
             require(data.startswith(prefix), "foreign-pending")
         else:
@@ -350,37 +354,36 @@ def publish(inventory: Inventory) -> None:
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         name = "latest.json"
         verify_previous(fd, name)
-        report: dict[str, object] = dict(
-            schema=SCHEMA,
-            mode="report-only",
-            complete=not inventory.issues,
-            time=datetime.now(timezone.utc).isoformat(),
-            roots=list(map(str, inventory.roots)),
-            stores=len(inventory.stores),
-            outside=inventory.outside,
-            rows=inventory.rows,
-            issues=inventory.issues,
-            removed=0,
-            would=0,
-        )
+        report: dict[str, object] = {
+            "schema": SCHEMA,
+            "mode": "report-only",
+            "complete": not inventory.issues,
+            "time": datetime.now(timezone.utc).isoformat(),
+            "roots": list(map(str, inventory.roots)),
+            "stores": len(inventory.stores),
+            "outside": inventory.outside,
+            "rows": inventory.rows,
+            "issues": inventory.issues,
+            "removed": 0,
+            "would": 0,
+        }
         body = json.dumps(report).encode()
         if len(body) > REPORT_BYTES:
             inventory.issues.append("report-limit")
             report.update(complete=False, rows=[], roots=[], issues=["report-limit"])
             body = json.dumps(report).encode()
         tmp = ".pending"
-        if verify_previous(fd, tmp):
-            os.unlink(tmp, dir_fd=fd)
-        out = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600, dir_fd=fd)
-        try:
-            with os.fdopen(out, "wb") as sink:
-                sink.write(body)
-                sink.flush()
-                os.fsync(sink.fileno())
-            os.replace(tmp, name, src_dir_fd=fd, dst_dir_fd=fd)
-        except BaseException:
-            os.unlink(tmp, dir_fd=fd)
-            raise
+        anonymous = getattr(os, "O_TMPFILE", 0)
+        require(anonymous != 0, "anonymous-staging-unavailable")
+        out = os.open(".", os.O_WRONLY | anonymous, 0o600, dir_fd=fd)
+        with os.fdopen(out, "wb") as sink:
+            sink.write(body)
+            sink.flush()
+            os.fsync(sink.fileno())
+            if verify_previous(fd, tmp):
+                os.unlink(tmp, dir_fd=fd)
+            os.link(f"/proc/self/fd/{sink.fileno()}", tmp, dst_dir_fd=fd)
+        os.replace(tmp, name, src_dir_fd=fd, dst_dir_fd=fd)
         os.fsync(fd)
         print(
             f"inventory complete={report['complete']} observed={len(inventory.rows)} issues={len(inventory.issues)}"
@@ -404,11 +407,11 @@ def main() -> int:
     inventory = Inventory()
     try:
         inventory.collect()
-    except (Incomplete, OSError, RuntimeError, subprocess.TimeoutExpired) as error:
+    except (IncompleteError, OSError, RuntimeError, subprocess.TimeoutExpired) as error:
         inventory.issue(error)
     try:
         publish(inventory)
-    except (Incomplete, OSError, ValueError, RuntimeError, AttributeError):
+    except (IncompleteError, OSError, ValueError, RuntimeError, AttributeError):
         print("inventory report unavailable", file=sys.stderr)
         return 4
     return 4 if inventory.issues else 0
