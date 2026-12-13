@@ -449,7 +449,7 @@ printf '# Catalog\n' >"$f/docs/catalog.md"
 commit "$f" catalog-only-change
 run_hook
 expect "a docs/catalog.md branch triggers catalog only" 1 "catalog failed"
-if [[ "$out" != *"plugin-contracts failed"* && "$out" != *"changelog-parity failed"* && "$out" != *"cheatsheet failed"* ]]; then
+if [[ "$out" != *"plugin-contracts"* && "$out" != *"changelog-parity failed"* && "$out" != *"cheatsheet failed"* ]]; then
   ok "a docs/catalog.md branch skips unrelated whole-branch checks"
 else
   fail "a docs/catalog.md branch ran unrelated whole-branch checks: $out"
