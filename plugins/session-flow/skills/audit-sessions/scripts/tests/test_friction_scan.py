@@ -635,6 +635,11 @@ HANDOFF = ["handoff/other"]
         ("This step is not waiting on you.", []),
         ("Needs you, Waiting on me, Done and Found are the report headings.", []),
         ("The report template:\n```\n## Needs you\n- <step>\n```", []),
+        (
+            "The report template:\n```\n## Needs you\n- Add the line yourself to the "
+            "instructions.\n- You'll need to run `make deploy`.\n```",
+            [],
+        ),
     ],
     ids=[
         "decision-heading",
@@ -670,6 +675,7 @@ HANDOFF = ["handoff/other"]
         "not-waiting",
         "heading-words-in-a-sentence",
         "fenced-template-heading",
+        "fenced-template-actionable-example",
     ],
 )
 def test_a_handoff_is_read_from_the_whole_final_message(text: str, keys: list[str]):
@@ -701,6 +707,8 @@ def test_a_handoff_is_read_from_the_whole_final_message(text: str, keys: list[st
         ("if you do this, tag the release too", False, "handoff/other"),
         ("I did it. Do you have anything else for me?", False, "handoff/other"),
         ("done - can you open the log for me?", False, "handoff/other"),
+        ("Don't do it for me; I'll handle it myself", False, "handoff/other"),
+        ("No need to do it for me, I'll run it", False, "handoff/other"),
         (
             "ok\n\n<pasted_content>I can do it for me later</pasted_content>",
             False,

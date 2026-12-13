@@ -250,8 +250,8 @@ def _matched_line(text: str, match: re.Match) -> str:
 def handoff_line(text: str, phrases_from: int = 0) -> str | None:
     """The line that hands the person a step anywhere in `text`, or None: a `Needs you` or
     `Decision needed` heading outside a code fence whose section is not empty (none, nothing, or
-    the next heading), an unnegated "... yourself" or "you make the edit" phrase, or an unnegated
-    `HANDOFF_RE` phrase at or after `phrases_from`."""
+    the next heading), an unnegated "... yourself" or "you make the edit" phrase outside a code
+    fence, or an unnegated `HANDOFF_RE` phrase outside a code fence at or after `phrases_from`."""
     fences = [m.span() for m in FENCE_RE.finditer(text)]
     for match in HANDOFF_HEADING_RE.finditer(text):
         if any(start <= match.start() < end for start, end in fences):
@@ -271,6 +271,8 @@ def handoff_line(text: str, phrases_from: int = 0) -> str | None:
             return line
     for pattern, pos in ((YOURSELF_RE, 0), (HANDOFF_RE, max(phrases_from, 0))):
         for match in pattern.finditer(text, pos):
+            if any(start <= match.start() < end for start, end in fences):
+                continue
             if not _negated(text, match):
                 return _matched_line(text, match)
     return None
@@ -487,7 +489,10 @@ class FrictionScan:
         )
         if handoff is not None:
             first_line = text.strip().split("\n", 1)[0]
-            if DO_IT_FOR_ME_RE.search(first_line):
+            if any(
+                not _negated(first_line, m)
+                for m in DO_IT_FOR_ME_RE.finditer(first_line)
+            ):
                 reply = "rejected"
             self._event("handoff", ts, reply=reply, target=handoff)
         elif ask and asks:
