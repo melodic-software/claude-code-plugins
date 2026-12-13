@@ -606,6 +606,8 @@ run "a one-word for-list still checks the PR it names" 'for n in 42; do gh pr me
 assert_contains "one-word for-list, unresolved thread -> refused on readiness" "$ERR" "Unresolved review threads"
 multi "a for-list of two merges" 'for n in 41 42; do gh pr merge $n -R acme/widgets --squash; done'
 assert_contains "two-word for-list -> counts both merges" "$ERR" "holds 2 merges"
+multi "a for-list named like gh's subcommand word" 'for pr in 1 2; do gh pr merge "$pr" -R acme/widgets; done'
+assert_contains "for-list named pr -> counts both merges" "$ERR" "holds 2 merges"
 multi "a for-list of subcommands holding two merges" 'for v in merge merge; do gh pr $v 42 -R acme/widgets; done'
 scenario none none green green
 run "a for-list subcommand naming merge resolves" 'for v in view merge; do gh pr $v 42 -R acme/widgets; done' 0

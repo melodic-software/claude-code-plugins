@@ -765,7 +765,7 @@ _mg_live_runs() {
   local ids
   _mg_live='[]'
   # shellcheck disable=SC2016
-  ids="$(jq -c '[.[] | select(.status == "completed" and .conclusion == "cancelled")
+  ids="$(jq -c '[.[] | select(.status == "completed" and .conclusion == "cancelled" and (.app.slug // "") == "github-actions")
     | {r: ((.details_url // "") | capture("/actions/runs/(?<r>[0-9]+)(/|$)").r // empty), at: (.completed_at // "")}]
     | group_by(.r) | map({r: .[0].r, at: (map(.at) | max)})' <<<"$_mg_checks_raw" 2>/dev/null)" || return 0
   [[ "$ids" != '[]' && -n "$ids" ]] || return 0
@@ -959,7 +959,8 @@ merge_readiness::check() {
   # shellcheck disable=SC2016
   if [[ -n "$_mg_failed" && "${_mg_cancelled_json:-[]}" != '[]' ]] &&
     MG_OUT="$(jq -rn --argjson h "${_mg_held_json:-[]}" --argjson c "${_mg_cancelled_json:-[]}" \
-      '"\([$h[] | select(IN($c[]) | not)] | join(", "))\u001f\([$h[] | select(IN($c[]))] | join(", "))"' 2>/dev/null)"; then
+      '(reduce $c[] as $x ($h; (index([$x]) // null) as $i | if $i == null then . else del(.[$i]) end)) as $f
+        | "\($f | join(", "))\u001f\([$c[] | select(IN($h[]))] | join(", "))"' 2>/dev/null)"; then
     IFS=$'\x1f' read -r _mg_fail_line _mg_cancel_line <<<"$MG_OUT"
   fi
   [[ -n "$_mg_fail_line" ]] && lines+=("Failing checks: $_mg_fail_line")

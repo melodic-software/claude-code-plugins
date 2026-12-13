@@ -84,6 +84,8 @@ def bind:
 [.. | objects] as $all
 | ("(^|[^A-Za-z0-9_])" + $n + "([^A-Za-z0-9_]|$)") as $tok
 | ([paths(objects and .Type? == "Lit") as $p | select(($p[-1] | IN("Param", "Name")) | not)
+    | select(($p | length) >= 5 and $p[-4] == "Args" and ($p[-3] | IN(1, 2)) and $p[-2] == "Parts" and $p[-1] == 0
+        and (getpath($p[:-2]) | plain) and (getpath($p[:-4]) | .Args[0] | plain and lit == "gh") | not)
     | getpath($p).Value | select(test($tok))] | length) as $nlit
 | ([$all[] | .Assigns? // empty | .[] | select(.Name.Value == $n)] | length) as $na
 | ([$all[] | select(.Type == "ForClause" and .Loop.Name.Value? == $n)] | length) as $nf

@@ -164,9 +164,10 @@ _bfv_bash() {
     esac
   done
   ((${#judged[@]})) || exit 0
+  [[ "${GUARDRAILS_BFV_PARENT-}" == "$PPID" ]] || unset GUARDRAILS_BFV_SEGMENT
   if [[ -z "${GUARDRAILS_BFV_SEGMENT:-}" ]] && ((${#judged[@]} > 1)); then
     for k in "${judged[@]}"; do
-      GUARDRAILS_BFV_SEGMENT=$k bash "${BASH_SOURCE[0]}" <<<"$INPUT" || exit 2
+      GUARDRAILS_BFV_SEGMENT=$k GUARDRAILS_BFV_PARENT=$BASHPID bash "${BASH_SOURCE[0]}" <<<"$INPUT" || exit 2
     done
     exit 0
   fi

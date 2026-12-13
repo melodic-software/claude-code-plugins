@@ -387,6 +387,19 @@ superseded_cancel in_progress
 checks "$(jq -c '.check_runs + [{"id":912,"name":"test","app":{"id":15368,"slug":"github-actions"},"check_suite":{"id":1},"status":"completed","conclusion":"failure","details_url":"https://github.com/acme/widgets/actions/runs/7001/job/3"}]' "$FIX/checks.json")"
 run "rollup: --auto still refuses a failure in a run a newer run superseded" 'gh pr merge 42 --auto --squash' 2
 assert_contains "superseded run's failure -> still failing" "$ERR" "Failing checks: test"
+superseded_cancel in_progress
+checks "$(jq -c '.check_runs | map(.app = {id: 4242, slug: "ext-ci"})' "$FIX/checks.json")"
+run "rollup: --auto refuses a cancelled check another app posted, though its link names a run in flight" 'gh pr merge 42 --auto --squash' 2
+assert_contains "non-Actions cancelled check -> named as cancelled" "$ERR" "a cancelled check holds until a run of it passes): CI Status, lint"
+assert_eq "non-Actions cancelled check -> not pending" "" "$(grep "Pending checks" <<<"$ERR")"
+scenario none none green green
+checks "$(jq -nc '[{id: 930, name: "build", app: {id: 15368, slug: "github-actions"}, check_suite: {id: 1}, status: "completed", conclusion: "cancelled",
+  started_at: "2026-12-13T08:44:00Z", completed_at: "2026-12-13T08:45:00Z", details_url: "https://github.com/acme/widgets/actions/runs/7101/job/1"},
+  {id: 931, name: "build", app: {id: 4242, slug: "ext-ci"}, check_suite: {id: 2}, status: "completed", conclusion: "failure",
+  started_at: "2026-12-13T08:44:00Z", completed_at: "2026-12-13T08:45:00Z"}]')"
+run "rollup: one name with a failed and a cancelled check" 'gh pr merge 42 --squash' 2
+assert_contains "failed and cancelled under one name -> the failure is listed" "$ERR" "Failing checks: build"
+assert_contains "failed and cancelled under one name -> the cancel is listed" "$ERR" "a cancelled check holds until a run of it passes): build"
 
 scenario none none ci-superseded-full-success green
 checks "$(jq -c '.check_runs |= (map(if .id == 902 then .started_at = "2026-10-14T10:00:00Z" | .conclusion = "failure" else .started_at = "2026-10-14T10:20:00Z" end)

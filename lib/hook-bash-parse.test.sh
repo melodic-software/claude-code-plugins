@@ -76,6 +76,9 @@ check_bind() {
 }
 check_bind "literal for-list" '$n' 'for n in 21813 21814; do gh pr view $n; done' "for 21813 21814"
 check_bind "quoted use of a for-list" '$n' 'for n in a b; do echo "$n"; done' "for a b"
+check_bind "a name that is also a gh subcommand word" '$pr' 'for pr in 1 2; do gh pr merge "$pr" -R o/r; done' "for 1 2"
+check_bind "the name as a later gh argument" '$pr' 'for pr in 1 2; do gh pr merge "$pr" -R o/r pr; done' none
+check_bind "the name as another command's word" '$pr' 'for pr in 1 2; do echo pr; gh pr view "$pr"; done' none
 check_bind "MKT -d" '$D' 'D=$(MKT -d); rm -rf -- "$D"' "MKT ${TMPDIR:-/tmp}/tmp.XXXXXXXXXX"
 check_bind "MKT -d -t TEMPLATE through :?" '${D:?}' 'D=$(MKT -d -t p.XXXXXX) && rm -rf -- "${D:?}"' "MKT ${TMPDIR:-/tmp}/p.XXXXXX"
 check_bind "a body that reads into the name" '$n' 'for n in 1 2; do read -r n; done' none

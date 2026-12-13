@@ -235,6 +235,13 @@ deny "a breaking create here, then a short body for another repository named bef
 pass "--repo= before the action naming another repository" "gh pr --repo=other/repo create -t t -F nofix.md" "$FULL"
 deny "--repo= before the action naming this repository" "gh pr --repo=acme/widgets create -t t -F nofix.md" "$FULL" 'Missing a "## Fix" section'
 pass "two compliant segments" "gh pr create --title t --body-file good.md && gh pr edit 5 --body-file good.md" "$FULL"
+RC=0
+OUT=$(GUARDRAILS_BFV_SEGMENT=9 bash "$HOOK" <<<"$(payload "gh pr create --title t --body-file good.md" "$FULL")" 2>&1) || RC=$?
+assert_eq "an inherited segment index without its parent marker -> ignored" "0" "$RC"
+RC=0
+OUT=$(GUARDRAILS_BFV_SEGMENT=9 GUARDRAILS_BFV_PARENT=1 bash "$HOOK" <<<"$(payload "gh pr create --title t --body-file nofix.md" "$FULL")" 2>&1) || RC=$?
+assert_eq "an inherited index with a foreign parent marker -> judged normally" "2" "$RC"
+assert_contains "an inherited index with a foreign parent marker -> names what is missing" "$OUT" 'Missing a "## Fix" section'
 
 printf '%s\n' "$INOAC" >"$ISSUE/edited.md"
 deny "C4 replay: sed -i on the body file, then issue create" "sed -i 's/^## Problem\$/## Context/' edited.md; gh issue create --title t --body-file edited.md" "$ISSUE" 'edit the file in a separate call' # portability-ok: payload text fed to the guard, never run

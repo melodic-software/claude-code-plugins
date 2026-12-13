@@ -11,8 +11,8 @@
 def at: [.started_at, .created_at, .completed_at | select(. != null and . != "")][0] // "";
 def order: [(.id | tonumber? // -1), at];
 def actions_run: (.details_url // "") | if type == "string" then (capture("/actions/runs/(?<r>[0-9]+)(/|$)").r // "") else "" end;
-# A cancelled run whose Actions run has a newer run of its workflow in flight on this head waits like a pending one.
-def live: ._b == "cancel" and (actions_run as $r | $r != "" and ($r | IN(($ARGS.named.live // [])[])));
+# A cancelled GitHub Actions run whose Actions run has a newer run of its workflow in flight on this head waits like a pending one.
+def live: ._b == "cancel" and (.app.slug // "") == "github-actions" and (actions_run as $r | $r != "" and ($r | IN(($ARGS.named.live // [])[])));
 def holds:
   [.[] | select((._b | IN("fail","cancel")) and (live | not))] as $fr
   | [$fr[] | .name] as $f
