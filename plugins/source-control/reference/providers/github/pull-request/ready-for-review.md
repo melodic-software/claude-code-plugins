@@ -225,7 +225,7 @@ The run lists here and below name no workflow: they count every `pull_request` r
 SHA, so they work in any repository without knowing its CI file name. A run listed for the head
 SHA means the push's event reached the workflows; the wait never looks at a run's result. The push
 starts one run per workflow, possibly a few seconds apart, so the wait ends only when the count is
-above zero and unchanged across two polls, keeping a late sibling out of the flip's snapshot. Skip
+above zero and unchanged across two reads, keeping a late sibling out of the flip's snapshot. Skip
 the wait when the head is unchanged, but still run the `PR_TREE` and `HEAD_SHA` assignments, which
 the flip block reads.
 
@@ -235,8 +235,8 @@ history, whichever checkout the shell sits in, and exits non-zero when none has.
 the checkout the phase names
 ([PR worktree](../../../../skills/pull-request/reference/ready-for-review.md), "2.5.3 Review and verify the updated head"),
 and the flip's `verify-gate.sh check` reads the record through `--dir "$PR_TREE"`. GitHub's
-`headRefOid` can lag a push by a read, so the block polls the PR's head until it equals
-`HEAD_SHA`, up to 60 seconds, instead of trusting the first read. A head that never matches (a peer push, a push that failed, local commits never
+`headRefOid` can lag a push by a read, so the block waits up to 60 seconds for the PR's head
+to equal `HEAD_SHA` instead of trusting the first read. A head that never matches (a peer push, a push that failed, local commits never
 pushed) leaves `HEAD_MATCH=0`, and the flip below refuses.
 
 ```bash
@@ -253,11 +253,12 @@ printf '%s\n' "PR_TREE=$PR_TREE" "HEAD_SHA=$HEAD_SHA" "HEAD_MATCH=$HEAD_MATCH" "
 
 `FOUND=0` after the wait is a timeout: report it and flip anyway.
 
-The polls live in `ready-wait.sh` (`head`: 12 polls x 5 s; `push-runs`: 18 x 5 s; `ready-run`
-below: 24 x 5 s), so the command the session runs holds no `sleep` loop. The guardrails
-`block-pr-poller` guard refuses a Monitor command, or a background Bash command, whose own text
-loops, sleeps and reads a pull request. It reads only the command text, so a command that calls
-the script passes it. The waits can run for minutes, so run this block alone, in the background
+The waits live in `ready-wait.sh`, whose `--help` gives each one's limit and reads. `head` and
+`head-left` wait on the pull request's events and read its head when the stream attaches and
+after each event. No event marks a run's registration, so `push-runs` and `ready-run` read the
+run list every 10 seconds over REST, where an unchanged answer costs no rate limit. The command
+the session runs holds no `sleep` loop, which the guardrails `block-pr-poller` guard refuses in a
+Monitor or background Bash command. The waits can run for minutes, so run this block alone, in the background
 when needed, and read its last four lines when it finishes: they name `PR_TREE`, `HEAD_SHA`,
 `HEAD_MATCH` and `FOUND` (`skipped` when the head was unchanged), so a timeout shows. Never put the
 flip in this command: the phase runs the hold re-check and the closing-claims check between the
@@ -266,8 +267,11 @@ below as one command of their own, which share `RUNS_BEFORE`, `FLIP` and `ready_
 `PR_TREE`, `HEAD_SHA`, `HEAD_MATCH` and `FOUND` at its top from the values this block printed.
 
 `--commit` and `--event` filter the list server side, and `-L 100` lifts the default page so a
-repository with many workflows is counted in full. Pointer:
-[gh run list](https://cli.github.com/manual/gh_run_list) for the flags and the default limit.
+repository with many workflows is counted in full; `ready-wait.sh` sends the same filters as
+`head_sha`, `event` and `per_page=100`. Pointer:
+[gh run list](https://cli.github.com/manual/gh_run_list) for the flags and the default limit;
+[list workflow runs for a repository](https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-repository)
+for the REST parameters.
 
 ## Flip to ready
 
@@ -320,7 +324,7 @@ else the preceding command's or the call's failure as a non-zero `FLIP`.
 A new run id for the head after the flip shows a run started, not that it carries the ready
 payload: a draft-payload run that registers late is also a new id, and it cancels the ready run
 through the per-PR concurrency group. Define `ready_run_seen` first, always, since the toggle below
-calls it (24 polls x 5 s = 120 s):
+calls it (up to 120 s):
 
 ```bash
 ready_run_seen() {
