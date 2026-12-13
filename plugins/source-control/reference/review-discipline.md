@@ -180,7 +180,7 @@ Report only the ledger + a one-line summary count ("Extracted N findings: X CRIT
 2. For each ledger row, the main session runs D4.5 (react) + D4.6 (ground any `VALID (defer)`:
    provenance and scope tests first; tracker item filed and verified before the D5 reply cites it) + D5
    (reply with the per-finding sub-row from the ledger) + D6 (fix if `VALID (fix now)`) + D7
-   (follow-up SHA). A subagent ledger row saying
+   (follow-up SHA) with verification gates between each step. A subagent ledger row saying
    `VALID (defer)` is a classification, not a grounding. D4.6 runs on it like any other
 3. The subagent ledger is the D1–D4 work product. The main session never skips D4.5–D7 by
    trusting the ledger alone. The ledger feeds the work, it doesn't replace it
@@ -212,11 +212,6 @@ prose replies.
 D steps operate **per-finding**, not per-comment. One comment with 5 findings = 5 individual
 D1–D7 cycles. Exploration and validation must run on the PR's head branch.
 
-A reaction, reply or follow-up write proves itself: its command exits non-zero on failure, and
-its exit status and response body are the evidence it landed, so no read-back follows it. The
-two checks below that a write's response cannot settle stay: D4.6's tracker-item lookup and D6's
-pushed-commit reachability check.
-
 `<checkout>` and `<owner>/<repo>` are as the GitHub monitor reference's
 [Resolve PR identity](providers/github/pull-request/monitor.md#resolve-pr-identity) defines them:
 the checkout of the PR's repository the session works on, and the repository
@@ -245,9 +240,11 @@ flow the PR's base repository takes `<owner>/<repo>`'s place, named explicitly.
 - [ ] D4.5. React to the parent comment via `gh api .../reactions`. One reaction per comment
   (not per finding). **Tiebreaker for mixed-finding comments:** `+1` if any finding is VALID
   (signals action taken), `-1` only when all are INCORRECT, `eyes` when all UNCERTAIN or INTENTIONAL, or a
-  mix of those with INCORRECT and zero VALID. Use `pulls/comments/<id>/reactions` for inline
-  review comments. **Exemption:** PR review bodies have no reactions endpoint in the REST API, so
-  skip the reaction there; the D5 reply is the audit signal
+  mix of those with INCORRECT and zero VALID
+  - [ ] **verify reaction exists:** GET the same reactions endpoint filtered by your posting
+    identities. Non-zero confirms. Use `pulls/comments/<id>/reactions` for inline review
+    comments. **Exemption:** PR review bodies have no reactions endpoint in the REST API, so skip
+    the reaction there; the D5 reply is the audit signal
 - [ ] D4.6. **Ground a `VALID (defer)`.** <!-- contract-restatement-begin: D4.6-deferral-grounding --> A deferral ships the change without the fix, so it
   counts as a disposition only when it is durable and someone else can find it: file a tracker
   item carrying the finding's own evidence, meaning the reviewer's claim, your D2–D3 validation, and
@@ -313,6 +310,19 @@ flow the PR's base repository takes `<owner>/<repo>`'s place, named explicitly.
   these writes when it has one; plain `gh` otherwise.
   Answering an inline finding with a detached issue comment orphans the reply from the thread
   the reviewer tracks: a routing error, not a style choice
+  - [ ] **verify reply exists, on the surface it was posted to:** `<reply-id>` is the comment id
+    the write returned (the `id` field of the `replies` response; the `#issuecomment-<id>` suffix
+    of the URL `gh pr comment` prints). A write that returned no id failed. Inline threaded
+    replies → `gh api --paginate "repos/<owner>/<repo>/pulls/<pr>/comments?per_page=100" --jq '.[] |
+    select(.id == <reply-id> and .in_reply_to_id == <original-id> and .user.login == "<posting-identity>")'`;
+    issue-level → `gh api --paginate "repos/<owner>/<repo>/issues/<pr>/comments?per_page=100"
+    --jq '.[] | select(.id == <reply-id> and .user.login == "<posting-identity>" and (.body |
+    contains("<!-- d5 finding="))) | .body'`. Without the reply id an earlier D5 reply by the same
+    account (to another finding, or earlier in the same thread) passes a failed write; without the
+    identity filter any existing comment does. Querying only
+    issues/comments false-fails a correctly posted inline reply; so does dropping `--paginate`,
+    since one page can miss your reply, the newest item (page size and order: [GitHub, About
+    pagination](https://docs.github.com/en/rest/using-the-rest-api/using-pagination-in-the-rest-api#about-pagination))
 - [ ] D6. Fix if VALID (fix now) → edit, `git add <specific-files>` (never `-A` or `.`),
   commit. Do not push per finding: the round pushes once, after every VALID (fix now) finding in
   it has its D6 commit and every reviewer on the head has finished, since each push starts a full
@@ -332,7 +342,18 @@ flow the PR's base repository takes `<owner>/<repo>`'s place, named explicitly.
     turns into a false "missing", and never a repository-scoped `commits/<fix-sha>` lookup alone,
     which answers "does this object exist anywhere in the repo?" and can pass when the commit was
     force-pushed off the PR branch
-- [ ] D7. Post a follow-up reply citing the fix commit SHA, on the same surface routing as D5
+- [ ] D7. Post a follow-up reply citing the fix commit SHA
+  - [ ] **verify follow-up reply posted, same surface routing as D5:** inline thread →
+    `pulls/<pr>/comments` filtered by `in_reply_to_id`, the fix SHA and the posting identity (the
+    D5 reply already matches `in_reply_to_id` alone); issue-level → `gh api --paginate
+    "repos/<owner>/<repo>/issues/<pr>/comments?per_page=100" --jq '.[] |
+    select((.body | contains("<sha>")) and .user.login == "<posting-identity>") | .body'`.
+    Constrain on both the SHA and the posting identity, and never on `.[-1]`. `.[-1]` is wrong
+    because on an unpaginated list it is the last item of one page, not the newest comment (page
+    size and order: [GitHub, About pagination](https://docs.github.com/en/rest/using-the-rest-api/using-pagination-in-the-rest-api#about-pagination)). SHA alone is wrong because this is a control gate you act on: anyone else quoting the
+    fix SHA, a reviewer or another bot, satisfies it, and the check reports your reply as posted
+    when the write failed. `<posting-identity>` is the login you posted as (the bot-identity
+    wrapper's account when the project has one, your own otherwise)
 - [ ] D7.5. Resolve review thread. **Author- and classification-conditional, inline review
   comments only** (this section is the canonical policy). <!-- contract-restatement-begin: D7.5-thread-eligibility --> **Resolution is a thread-level act
   while dispositions are per-finding, so eligibility is a property of the whole thread:** every
@@ -409,7 +430,6 @@ named. An unreachable authorization is never a license to self-resolve. Never re
 wrapper to raw `resolveReviewThread`; that bypasses every guard the wrapper exists to apply, and
 bulk loops over it are refused by design.
 
-**"Done" means GitHub shows evidence.** A per-finding work item is addressed only when its
-writes' exit statuses and response bodies show they landed (§3), and a fix commit passes D6's
-reachability check. Model memory of "I posted a reply" or "I pushed the fix" from an earlier
-iteration is not evidence; compaction can lose it between iterations, so re-read GitHub then.
+**"Done" means GitHub shows evidence.** A per-finding work item is addressed only when the
+verification sub-step confirms the action landed on GitHub. Model memory of "I posted a reply"
+or "I pushed the fix" is not evidence; compaction can lose it between iterations. Re-query the API.
