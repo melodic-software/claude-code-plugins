@@ -971,7 +971,7 @@ conditional form.
   models](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-2#review-instructions-written-for-earlier-models)
   and [set expectations for
   subagents](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-2#set-expectations-for-subagents);
-  correlate with [the post, mis-calibrated
+  correlate with [the post, miscalibrated
   sub-agents](https://claude.dev/blog/unhobbling-agent-harnesses/#mis-calibrated-sub-agents),
   whose wider rule against any mandatory delegation is not this row's. **As of 2026-12-13** (each
   page read whole as raw markdown; no artifact stored). **Recheck trigger:** the best-practices
