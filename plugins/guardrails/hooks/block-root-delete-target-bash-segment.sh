@@ -405,10 +405,13 @@ rdt_check_segment() {
 rdt_parse() {
   local rdt_feed_in="$rdt_seg_feed" rdt_prev="" rdt_flat=1 b=$'\\' t="$1" rdt_hd_n=0
   local rdt_dec_prev="${rdt_dec_feed:-0}" rdt_sink=0 rdt_text_prev="${rdt_text_feed:-}"
+  local rdt_sink_lit=0 rdt_dec_wait=0
   [[ "$rdt_text_prev" == h* ]] && rdt_text_prev=""
   local rdt_bq=$'(^|[;&|(\n])[[:space:]]*((then|do|else|elif|if|while|until|!|\\{)[[:space:]]+)*`'
   local -a rdt_hd_lang=() rdt_hd_st=()
-  [[ "$1" =~ $rdt_bq ]] && rdt_sink=1
+  if [[ "$1" =~ $rdt_bq ]]; then
+    if rdt_bq_quoted "$1"; then rdt_sink_lit=1; else rdt_sink=1; fi
+  fi
   if [[ "$t" == *"$b"* ]]; then
     t="${t//"$b$b"/}"
     t="${t//"$b("/}"
@@ -427,6 +430,7 @@ rdt_parse() {
     rdt_feed_in=open
   fi
   hook::bash_parse_segments "$1" rdt_segment
+  ((rdt_dec_wait)) && rdt_block "decoder-sink"
   if ((${#rdt_hd_lang[@]})); then
     rdt_load_interp
     rdt_ix_heredocs "$1"

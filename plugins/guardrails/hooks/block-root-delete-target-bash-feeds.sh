@@ -50,11 +50,62 @@ rdt_segment() {
   done
   rdt_dec_class "$@"
   ((rdt_dec_out && rdt_sink)) && rdt_block "decoder-sink"
+  ((rdt_sink_lit)) && rdt_dec_grep "$@"
   rdt_feed_class "$@"
   rdt_text_class "$@"
   rdt_check_segment "$@"
   rdt_dec_prev=$rdt_dec_out
   rdt_text_prev=$rdt_text_out
+}
+
+rdt_dec_grep() {
+  local i=1 b
+  while ((i <= $#)) && [[ "${!i}" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; do
+    i=$((i + 1))
+  done
+  b="${!i-}"
+  b="${b##*/}"
+  b="${b,,}"
+  b="${b%.exe}"
+  case "$b" in
+    grep | egrep | fgrep) rdt_dec_wait=0 ;;
+    *)
+      ((rdt_dec_wait)) && rdt_block "decoder-sink"
+      rdt_dec_wait=$rdt_dec_out
+      ;;
+  esac
+  return 0
+}
+
+# shellcheck disable=SC1003  # '\' compares a literal backslash char, not a quote escape
+rdt_bq_quoted() {
+  local s="$1" o="" c q=""
+  local -i i
+  [[ "$s" == *$'\n'* || "$s" == *'<<'* || "$s" == *"\$'"* ]] && return 1
+  for ((i = 0; i < ${#s}; i++)); do
+    c="${s:i:1}"
+    if [[ "$q" == "'" ]]; then
+      [[ "$c" == "'" ]] && q=""
+      continue
+    fi
+    if [[ "$c" == '\' ]]; then
+      o+="${s:i:2}"
+      i=$((i + 1))
+      continue
+    fi
+    case "$c" in
+      '"') if [[ "$q" == '"' ]]; then q=""; else q='"'; fi ;;
+      "'") [[ "$q" == '"' ]] || q="'" ;;
+      *) ;;
+    esac
+    [[ "$q" == "'" ]] || o+="$c"
+  done
+  [[ -z "$q" ]] || return 1
+  # shellcheck disable=SC2016  # literal substitution openers, not expansions
+  case "$o" in
+    *'`'* | *'$('* | *'${'* | *'<('* | *'>('*) return 1 ;;
+    *) return 0 ;;
+  esac
 }
 
 rdt_text_class() {
