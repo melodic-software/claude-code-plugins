@@ -98,6 +98,7 @@ seam"). Report overage and justification together.
    - A command Claude can't guess? → KEEP
    - A gotcha or non-obvious pattern? → KEEP
    - A project-specific convention? → KEEP
+   - The stated reason for an instruction on another line (why it matters)? → KEEP: a stated reason lets Claude apply the rule to cases the text does not list
    - Could Claude figure this out by reading the code? → FLAG
    - A standard convention any senior engineer knows? → FLAG
    - Detailed reference material better suited to a skill? → FLAG
@@ -107,6 +108,8 @@ seam"). Report overage and justification together.
 
 **Why**: This is the docs' per-line pruning test, applied line by line; we treat surplus lines as
 diluting the ones that matter.
+
+**Provenance**: the rationale KEEP branch is a **repo extension, not doc-derived**, so the `update` action must not overwrite it.
 
 - **Pointer**: [Keep CLAUDE.md short](https://code.claude.com/docs/en/best-practices#keep-claude-md-short).
 

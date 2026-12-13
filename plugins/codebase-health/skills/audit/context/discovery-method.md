@@ -57,7 +57,11 @@ git op.
    when the same path also appears as another dimension's primary-source. Forbidden = every other
    primary-source file (except those doubling as verification-sources, per the read-only exception),
    any write, any git op. Each agent applies the claim-extraction method above to its file and
-   returns findings + a verified-count. It is done when every claim in its file is either a finding or
+   returns findings + a verified-count. The brief carries what the agent cannot see: the
+   claim-extraction method and 'Verify all claims' rule above, the repo conventions Phase 0 loaded
+   (their text or a digest of the rules that bear on the file, not paths outside the agent's allowed
+   surface), the dimension's `example-claims`, its allowed and forbidden paths, and the 'What to
+   report' format below. It is done when every claim in its file is either a finding or
 counted as verified; it returns early, naming the blocker, when a claim can only be checked against
 a file outside its allowed surface. Use repo-relative paths only (never absolute machine
    paths, agents must audit the current worktree). Throttle in waves so a large enumeration does not

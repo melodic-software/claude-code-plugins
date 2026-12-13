@@ -63,7 +63,7 @@ test('three findings that arrive while a check is in flight go out together in o
   const sent = deliveries(settled.effects)
   expect(sent).toHaveLength(1)
   expect(sent[0]).toMatchObject({ delivery: 'submit', held: 3, text: three.map(f => noteFor(f, 'plugin', AUTO_NOTE)).join('\n\n') })
-  const row = step(settled.state, { kind: 'delivered', cardId: sent[0]!.cardId, delivery: 'submit', chars: 10, held: 3 }, o).effects
+  const row = step(settled.state, { kind: 'delivered', cardId: sent[0]!.cardId, delivery: 'submit', chars: 10, held: 3, about: sent[0]!.about }, o).effects
   expect(row).toContainEqual({ kind: 'record', row: expect.objectContaining({ answer: 'auto_sent', delivery: 'submit', held: 3 }) })
 })
 

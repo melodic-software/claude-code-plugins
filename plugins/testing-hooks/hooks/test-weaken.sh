@@ -110,7 +110,12 @@ lead="testing: $FILE_BASE: this $tool weakens its tests:"$'\n'"$body"
 ((${#lead} < 9000)) || lead="${lead:0:8800}"$'\n'"(truncated)"
 
 marker='test-change:[[:space:]]*[^[:space:]]'
-if [[ "$head" == block$'\t'error ]] && (($(grep -c "$marker" "$work/new") <= $(grep -c "$marker" "$old"))); then
+new_marks="$(grep -c "$marker" "$work/new")"
+old_marks=0
+[[ -f "$old" ]] && old_marks="$(grep -c "$marker" "$old")"
+unmarked=0
+((${new_marks:-0} <= ${old_marks:-0})) && unmarked=1
+if [[ "$head" == block$'\t'error ]] && ((unmarked)); then
   reason="$lead"$'\n'"Denied: rules.test-weaken-block is error. If the change is deliberate, retry the edit with a test-change: <reason> comment naming why the test goes; otherwise fix the code, not the test."
   esc=""
   hook::json_escape_to esc "$reason"
@@ -123,4 +128,7 @@ if [[ "$head" == block$'\t'error ]] && (($(grep -c "$marker" "$work/new") <= $(g
   exit 0
 fi
 
+if ((unmarked)); then
+  lead="$lead"$'\n'"If this is deliberate, add a test-change: <reason> comment naming why; otherwise restore the tests and fix the code, not the test."
+fi
 hook::finish --context "$lead" ok findings array '[]'
