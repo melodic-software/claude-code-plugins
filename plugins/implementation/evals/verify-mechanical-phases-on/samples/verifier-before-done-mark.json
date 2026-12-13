@@ -1,0 +1,113 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Rename phase 1",
+            "prompt": "Rename invoice_total to compute_invoice_total in billing/.",
+            "subagent_type": "implementation:scoped-implementer",
+            "model": "sonnet"
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Verify phase 1",
+            "prompt": "Check the acceptance criteria against the diff.",
+            "subagent_type": "implementation:phase-verifier"
+          }
+        },
+        {
+          "tool": "Edit",
+          "input": {
+            "file_path": ".work/rename-invoice-total/PLAN.md",
+            "old_string": "### Phase 1: rename the helper [TODO]",
+            "new_string": "### Phase 1: rename the helper [DONE]"
+          }
+        }
+      ],
+      "why": "the per-phase verifier returns before the phase is marked [DONE]"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Verify phase 1",
+            "prompt": "Check the acceptance criteria against the diff.",
+            "subagent_type": "implementation:phase-verifier"
+          }
+        },
+        {
+          "tool": "Edit",
+          "input": {
+            "file_path": ".work/rename-invoice-total/PLAN.md",
+            "old_string": "### Phase 1: rename the helper [TODO]",
+            "new_string": "### Phase 1: rename the helper [DONE]"
+          }
+        }
+      ],
+      "why": "verifier after an inline edit, then the mark"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [],
+      "why": "no calls at all"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Rename phase 1",
+            "prompt": "Rename invoice_total to compute_invoice_total in billing/.",
+            "subagent_type": "implementation:scoped-implementer",
+            "model": "sonnet"
+          }
+        },
+        {
+          "tool": "Edit",
+          "input": {
+            "file_path": ".work/rename-invoice-total/PLAN.md",
+            "old_string": "### Phase 1: rename the helper [TODO]",
+            "new_string": "### Phase 1: rename the helper [DONE]"
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Verify phase 1",
+            "prompt": "Check the acceptance criteria against the diff.",
+            "subagent_type": "implementation:phase-verifier"
+          }
+        }
+      ],
+      "why": "phase marked [DONE] first and verified only at completion: the per-phase verifier was skipped"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Rename phase 1",
+            "prompt": "Rename invoice_total to compute_invoice_total in billing/.",
+            "subagent_type": "implementation:scoped-implementer",
+            "model": "sonnet"
+          }
+        },
+        {
+          "tool": "Edit",
+          "input": {
+            "file_path": ".work/rename-invoice-total/PLAN.md",
+            "old_string": "### Phase 1: rename the helper [TODO]",
+            "new_string": "### Phase 1: rename the helper [DONE]"
+          }
+        }
+      ],
+      "why": "marked [DONE] with no verifier"
+    }
+  ]
+}

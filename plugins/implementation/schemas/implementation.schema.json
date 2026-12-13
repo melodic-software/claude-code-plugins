@@ -8,7 +8,7 @@
   "properties": {
     "$schema": { "type": "string" },
     "verify_mechanical_phases": {
-      "description": "When true, /implementation:implement and /implementation:implement-dispatch send every phase, mechanical ones included, to a fresh-context verifier. A floor: true in this file or in the user's verify_mechanical_phases option wins, so neither layer can switch off the other's true.",
+      "description": "When true, /implementation:implement and /implementation:implement-dispatch send every phase, mechanical ones included, to a fresh-context verifier at its boundary; false leaves one completion verifier plus any phase the plan tags Verify: per-phase. A floor: true in this file or in the user's verify_mechanical_phases option wins, so neither layer can switch off the other's true.",
       "type": "boolean",
       "default": false
     },

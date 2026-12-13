@@ -60,7 +60,7 @@ emits the results labeled unverified instead of skipping them.
 - **`proof_level`** (verification plugin, stricter wins) is unchanged: `off` never drops evidence a
   resolved `live` or `strict` proof level requires.
 - **`verify_mechanical_phases`** (implementation plugin, floor `true`): `true` keeps the phase
-  verifier on every phase under `light` and `off`. `strict` implies `true`.
+  verifier on every phase, and the completion verifier, under `light` and `off`. `strict` implies `true`.
 - **`pre_ready`** (source-control) decides whether the ready flow's verify step runs;
   `verification` decides only what happens inside it.
 - **The PR-prep gate.** When PR prep calls `/verification:confirm`, a `NOT VERIFIED` whose only

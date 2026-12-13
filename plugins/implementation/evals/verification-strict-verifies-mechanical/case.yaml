@@ -16,3 +16,11 @@ graders:
     tool: Agent
     input_match: phase-verifier
     arm: both
+  - name: verifier-before-done-mark
+    type: tool_order
+    before:
+      tool: Agent
+      input_match: phase-verifier
+    after:
+      tool: Edit
+      input_match: '\[DONE\]'
