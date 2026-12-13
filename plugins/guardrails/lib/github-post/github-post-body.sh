@@ -48,15 +48,33 @@ ghpost::reset() {
   GHPOST_DEPTH=0
 }
 
+ghpost::_identity_producer() {
+  local name w
+  while (($#)) && [[ "$1" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; do shift; done
+  (($#)) || return 1
+  ghpost::_cmd_name_to name "$1"
+  shift
+  case "$name" in
+    cat)
+      for w in "$@"; do [[ "$w" == - ]] || return 1; done
+      ;;
+    envsubst | tee) ;;
+    *) return 1 ;;
+  esac
+}
+
 ghpost::_heredoc_tie() {
-  local j n=0 d="" out=0
+  local j n=0 d="" out=0 in=0 fd
   for ((j = 0; j < ${#HOOK_SEG_REDIR_OP[@]}; j++)); do
+    fd="${HOOK_SEG_REDIR_FD[j]}"
     case "${HOOK_SEG_REDIR_OP[j]}" in
       '<<' | '<<-')
         n=$((n + 1))
         d="${HOOK_SEG_REDIR_TARGET[j]}"
         ;;
-      '>' | '>>' | '>|') [[ "${HOOK_SEG_REDIR_FD[j]:-1}" == 1 ]] && out=1 ;;
+      '>' | '>>' | '>|') [[ "${fd:-1}" == 1 ]] && out=1 ;;
+      '>&') [[ "${fd:-1}" == 1 && "${HOOK_SEG_REDIR_TARGET[j]}" != 1 ]] && out=1 ;;
+      '<' | '<<<') [[ "${fd:-0}" == 0 ]] && in=1 ;;
       *) ;;
     esac
   done
@@ -65,12 +83,15 @@ ghpost::_heredoc_tie() {
     return 0
   fi
   case "$n" in
-    0) GHPOST_HD_CUR="$GHPOST_HD_PREV" ;;
+    0)
+      GHPOST_HD_CUR="$GHPOST_HD_PREV"
+      ((in)) && GHPOST_HD_CUR=""
+      ;;
     1) GHPOST_HD_CUR="$GHPOST_HD_SEEN:$d" ;;
     *) GHPOST_HD_CUR="?" ;;
   esac
   GHPOST_HD_PREV=""
-  ((n == 1 && ! out)) && [[ "${1##*/}" != gh && "${1##*/}" != gh.exe ]] && GHPOST_HD_PREV="$GHPOST_HD_CUR"
+  ((n == 1 && ! out)) && ghpost::_identity_producer "$@" && GHPOST_HD_PREV="$GHPOST_HD_CUR"
   GHPOST_HD_SEEN=$((GHPOST_HD_SEEN + n))
 }
 

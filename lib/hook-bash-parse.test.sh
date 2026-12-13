@@ -68,19 +68,20 @@ if [[ "$rc" -eq 2 && "$out" != *"parses as zsh"* ]]; then ok "a plain syntax err
 if command -v timeout >/dev/null 2>&1; then
   stub_dir=""
   trap 'rm -rf "${stub_dir:-}"' EXIT
-  # shellcheck disable=SC2030,SC2031  # the stub PATH stays inside this subshell
-  parse_with_stub() (
-    PATH="$stub_dir:$PATH"
-    HOOK_BPS_TIMEOUT=1
-    hook::bash_parse_segments 'echo x' collect
-  )
+  # Runs the program $1 in a child bash that sources the parser, under the environment given after it.
+  in_child() {
+    local prog=$1
+    shift
+    env "$@" bash -c 'source "$1"; collect() { :; }; HOOK_BPS_TIMEOUT=1; eval "$2"' _ "$LIB_DIR/hook-bash-parse.sh" "$prog"
+  }
+  parse_prog="hook::bash_parse_segments 'echo x' collect"
   stub_dir="$(mktemp -d)"
   printf '%s\n' '#!/usr/bin/env bash' 'cat >/dev/null' 'case " $* " in' '  *" zsh "*) exec sleep 20 ;;' \
     '  *) echo "<standard input>:1:1: not bash" >&2; exit 1 ;;' 'esac' >"$stub_dir/shfmt"
   chmod +x "$stub_dir/shfmt"
   rc=0
   started=$SECONDS
-  out=$(parse_with_stub 2>&1) || rc=$?
+  out=$(in_child "$parse_prog" PATH="$stub_dir:$PATH" 2>&1) || rc=$?
   rm -rf "$stub_dir"
   if [[ "$rc" -eq 2 && $((SECONDS - started)) -lt 8 ]]; then
     ok "the zsh probe after a bash parse error is bounded by HOOK_BPS_TIMEOUT"
@@ -93,7 +94,7 @@ if command -v timeout >/dev/null 2>&1; then
   chmod +x "$stub_dir/shfmt"
   rc=0
   started=$SECONDS
-  out=$(parse_with_stub 2>&1) || rc=$?
+  out=$(in_child "$parse_prog" PATH="$stub_dir:$PATH" 2>&1) || rc=$?
   rm -rf "$stub_dir"
   if [[ "$rc" -eq 2 && $((SECONDS - started)) -lt 8 && "$out" == *"bash re-read ran past 1 s"* ]]; then
     ok "the bash re-read after a failed parse is bounded by HOOK_BPS_TIMEOUT and says so"
@@ -106,14 +107,9 @@ if command -v timeout >/dev/null 2>&1; then
   chmod +x "$stub_dir/home/.local/bin/shfmt"
   for tool in env bash cat jq timeout; do ln -s "$(command -v "$tool")" "$stub_dir/bin/$tool"; done
   rc=0
-  # shellcheck disable=SC2030,SC2031  # the PATH and HOME changes stay inside this subshell
-  out=$(
-    PATH="$stub_dir/bin"
-    HOME="$stub_dir/home"
-    hook::bash_parse_segments 'echo x' collect 2>&1
-  ) || rc=$?
+  out=$(in_child "$parse_prog" PATH="$stub_dir/bin" HOME="$stub_dir/home" 2>&1) || rc=$?
   rm -rf "$stub_dir"
-  if [[ "$rc" -eq 2 && "$out" == *"shfmt rejects it as bash: <standard input>:1:1: not bash"* && "$out" != *"failed to run"* ]]; then
+  if [[ "$rc" -eq 2 && "$out" == *"shfmt rejects it as bash: <standard input>:1:1: not bash"* && "$out" != *"failed to"* ]]; then
     ok "a shfmt found only in ~/.local/bin still runs under the timeout for the re-read"
   else
     fail "local-bin shfmt re-read: rc=$rc out=$out"
@@ -122,12 +118,8 @@ if command -v timeout >/dev/null 2>&1; then
   mkdir -p "$stub_dir/home/.local/bin" "$stub_dir/bin"
   ln -s "$(command -v shfmt)" "$stub_dir/home/.local/bin/shfmt"
   for tool in env bash cat jq timeout; do ln -s "$(command -v "$tool")" "$stub_dir/bin/$tool"; done
-  # shellcheck disable=SC2030,SC2031  # the PATH and HOME changes stay inside this subshell
-  out=$(
-    PATH="$stub_dir/bin"
-    HOME="$stub_dir/home"
-    hook::bash_binding '$n' 'for n in 42; do gh pr merge $n; done' && printf '%s %s' "$HOOK_BIND_KIND" "${HOOK_BIND_VALUES[*]}"
-  )
+  bind_prog='hook::bash_binding "\$n" "for n in 42; do gh pr merge \$n; done" && printf "%s %s" "$HOOK_BIND_KIND" "${HOOK_BIND_VALUES[*]}"'
+  out=$(in_child "$bind_prog" PATH="$stub_dir/bin" HOME="$stub_dir/home")
   rm -rf "$stub_dir"
   if [[ "$out" == "for 42" ]]; then ok "bash_binding runs a shfmt found only in ~/.local/bin under the timeout"; else fail "local-bin bash_binding: $out"; fi
 fi
