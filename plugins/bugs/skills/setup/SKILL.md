@@ -124,9 +124,9 @@ Run `check` first, then converge the **team** YAML. Never touch `settings.json`,
    `native_suggestions` only when the user names it: `on`, the default, unless the team wants no
    line suggesting a Claude Code command only the person can run (`off`).
 4. **Write conservatively.** Scaffold the file in the reference's format when absent; otherwise
-   make a targeted update. Write only the keys step 3 settled and leave every other absent key out,
-   so its documented default applies. Preserve comments, and report rather than silently rewrite
-   anything you cannot reconcile. Never rewrite a file you did not first read.
+   make a targeted update. Fill absent keys at their documented defaults, preserve comments, and
+   report rather than silently rewrite anything you cannot reconcile. Never rewrite a file you did
+   not first read.
 5. **Verify after writing.** Re-run the `check` B probes against the file on disk: it parses, it
    meets the schema, every focus area declares `name` and `globs`, the globs match real paths (a focus area
    matching nothing is reported as skipped), and `git check-ignore -v docs/conventions/bugs.yaml`
