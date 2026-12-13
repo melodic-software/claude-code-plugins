@@ -576,8 +576,8 @@ removal_guard() {
   ((rc == 1)) || return 1
   guard_reason="head-moved"
   [[ "$(git -C "$wt" symbolic-ref -q HEAD)" == "$ref" &&
-    "$(git -C "$wt" rev-parse -q --verify HEAD)" == "$expected" &&
-    "$(git -C "$repo" rev-parse -q --verify "$ref")" == "$expected" ]] || return 1
+  "$(git -C "$wt" rev-parse -q --verify HEAD)" == "$expected" &&
+  "$(git -C "$repo" rev-parse -q --verify "$ref")" == "$expected" ]] || return 1
   gd="$(git -C "$wt" rev-parse --absolute-git-dir)" && [[ -d "$gd" ]] || return 1
   guard_reason="operation-in-progress"
   worktree_operation_idle "$gd" || return 1
