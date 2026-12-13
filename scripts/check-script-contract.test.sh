@@ -77,6 +77,7 @@ REGISTRY=(
   "check-skill-portability.sh|-|-|-"
   "check-skill-precompute-compose.sh|-|-|-"
   "check-skill-prose-rules.sh|python3|-|-"
+  "check-spoke-heading-cites.sh|python3|-|-"
   "check-spoke-plugin-root.sh|-|-|spoke_plugin_root"
   "check-stale-base-overlap.sh|-|-|-"
   "check-standards-contract-bump.sh|-|-|-"
