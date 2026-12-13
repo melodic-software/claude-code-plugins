@@ -389,7 +389,7 @@ function offerRegistration(ctx, config) {
   for (const note of plan.notes) out(note);
   if (TRANSIENT_NODE.test(plan.argv[plan.argv.indexOf('--') + 1])) out(`warning: ${process.execPath} is a per-shell link; rerun setup from a node that stays installed`);
   const found = readRegistrations({ name: ctx.name, projectDir: ctx.projectDir, env: ctx.env, platform: ctx.platform });
-  const wider = registrationWidens(found.user, plan.argv);
+  const wider = registrationWidens(found.user, plan.argv, ctx.platform);
   const same = wider.length === 0 && JSON.stringify(found.user?.args) === JSON.stringify(plan.argv.slice(plan.argv.indexOf('--') + 2));
   if (same) {
     out(`registration ${ctx.name} is already in place`);

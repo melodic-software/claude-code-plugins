@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { isAbsolute, join, resolve } from 'node:path';
+import { isAbsolute, join, posix, resolve, win32 } from 'node:path';
 import { ConfigError } from '../../../src/kernel/config/model.mjs';
 import { parseRegistrationArgs } from '../../../src/mcp/launch-args.mjs';
 import { printedCommands } from './launch-command.mjs';
@@ -72,6 +72,15 @@ export function storedEntries({ projectDir, env = process.env, readFile = readFi
   ];
 }
 
+const pathKey = (path, platform) => {
+  const flavor = platform === 'win32' ? win32 : posix;
+  const normalized = platform === 'win32' ? win32.normalize(path).toLowerCase() : posix.normalize(path);
+  return normalized.endsWith(flavor.sep) && normalized.length > flavor.parse(normalized).root.length ? normalized.slice(0, -1) : normalized;
+};
+
+/** Whether two stored path strings name one path: separators and dot segments normalized, letter case ignored on win32 only. */
+const sameStoredPath = (a, b, platform) => a === b || (typeof a === 'string' && typeof b === 'string' && pathKey(a, platform) === pathKey(b, platform));
+
 const tailOf = (args) => {
   try {
     return parseRegistrationArgs(args);
@@ -87,9 +96,10 @@ const tailOf = (args) => {
  *
  * @param {{ command?: string, args?: string[], env?: Record<string, string> } | undefined} stored
  * @param {string[]} argv From registrationArgv.
+ * @param {string} [platform] Paths compare case-blind with either separator on win32.
  * @returns {string[]}
  */
-export function registrationWidens(stored, argv) {
+export function registrationWidens(stored, argv, platform = process.platform) {
   if (stored === undefined) return ['no registration of this name is stored yet'];
   const dash = argv.indexOf('--');
   const [nodePath, launchPath, ...serverArgs] = argv.slice(dash + 1);
@@ -98,10 +108,11 @@ export function registrationWidens(stored, argv) {
   const before = tailOf((stored.args ?? []).slice(1));
   if (next === undefined || before === undefined) return ['the stored registration does not read as a sql-server launch'];
   const reasons = [];
-  if (stored.command !== nodePath) reasons.push(`the node path changes from ${stored.command} to ${nodePath}`);
-  if (stored.args[0] !== launchPath) reasons.push(`the launch path changes from ${stored.args[0]} to ${launchPath}`);
-  if (before.configPath !== next.configPath) reasons.push(`the config changes from ${before.configPath} to ${next.configPath}`);
-  if (before.dataDir !== next.dataDir) reasons.push(`the data dir changes from ${before.dataDir ?? '(none)'} to ${next.dataDir ?? '(none)'}`);
+  const differs = (a, b) => !sameStoredPath(a, b, platform);
+  if (differs(stored.command, nodePath)) reasons.push(`the node path changes from ${stored.command} to ${nodePath}`);
+  if (differs(stored.args[0], launchPath)) reasons.push(`the launch path changes from ${stored.args[0]} to ${launchPath}`);
+  if (differs(before.configPath, next.configPath)) reasons.push(`the config changes from ${before.configPath} to ${next.configPath}`);
+  if (differs(before.dataDir, next.dataDir)) reasons.push(`the data dir changes from ${before.dataDir ?? '(none)'} to ${next.dataDir ?? '(none)'}`);
   for (const environment of next.environments.filter((e) => !before.environments.includes(e))) reasons.push(`environment ${environment} is added`);
   if (next.write && !before.write) reasons.push('--write is added');
   if (next.approvalOptOut && !before.approvalOptOut) reasons.push('--no-approval is added');
