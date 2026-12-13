@@ -663,11 +663,8 @@ def verdict(case: dict, obs: dict) -> dict:
         "version": obs["version"],
         "cost_usd": obs["cost"],
     }
-    # A run killed before its init event hung at startup, so its note names the
-    # timeout rather than blaming the session start. A usage limit still wins
-    # over a timeout once the session started.
-    killed = obs["timeout"] is not None and not obs["usage_limited"]
-    if killed or obs["version"] is None:
+    killed_without_usage_limit = obs["timeout"] is not None and not obs["usage_limited"]
+    if killed_without_usage_limit or obs["version"] is None:
         return with_verdict(
             row,
             "inconclusive",
