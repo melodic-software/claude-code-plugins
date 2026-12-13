@@ -333,5 +333,29 @@ assert_exit "quotes and backslashes in text stay valid JSON" "$?" "0"
 assert_contains "the escaped text round-trips" \
   "$(echo "$ESC_OUT" | jq -r '.directories[0].files[0].stamp_lines[0].text')" 'back\slash'
 
+EMPTY_DIR="$TEST_TMPDIR/empty-only"
+mkdir -p "$EMPTY_DIR"
+: >"$EMPTY_DIR/blank.md"
+EMPTY_OUT="$(run --files "$DIR_B/sibling.md" "$EMPTY_DIR/blank.md" "$DIR_A/bare.md" 2>/dev/null)"
+assert_eq "groups are ordered by directory name" \
+  "$(echo "$EMPTY_OUT" | jq -r '[.directories[].dir | split("/") | last] | join(",")')" \
+  "empty-only,other,topic"
+assert_eq "a group holding only an empty file is still listed, with no file entries" \
+  "$(echo "$EMPTY_OUT" | jq -r '.directories[0].files | length')" "0"
+assert_eq "an empty file still counts toward counts.files" \
+  "$(echo "$EMPTY_OUT" | jq -r '.counts.files')" "3"
+
+SHIM_DIR="$TEST_TMPDIR/shim"
+mkdir -p "$SHIM_DIR"
+REAL_AWK="$(command -v awk)"
+printf '#!/usr/bin/env bash\necho x >>"%s"\nexec "%s" "$@"\n' \
+  "$TEST_TMPDIR/awk-calls" "$REAL_AWK" >"$SHIM_DIR/awk"
+chmod +x "$SHIM_DIR/awk"
+: >"$TEST_TMPDIR/awk-calls"
+PATH="$SHIM_DIR:$PATH" bash "$EXTRACT" --files "$DIR_A/notes.md" "$DIR_B/sibling.md" \
+  "$STRADDLE_DIR/straddle.md" "$MAY_DIR/modal-may.md" >/dev/null 2>&1
+assert_eq "four directory groups are extracted in a single awk pass" \
+  "$(wc -l <"$TEST_TMPDIR/awk-calls" | tr -d ' ')" "1"
+
 printf '\nPassed: %s  Failed: %s\n' "$((CASE_NUM - FAILED))" "$FAILED"
 [[ "$FAILED" -eq 0 ]]
