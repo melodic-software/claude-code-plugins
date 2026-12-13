@@ -247,13 +247,29 @@ All checks emit the schema in `reference/shared/output-schema.md`, and dot-sourc
   ```powershell
   Get-WinGetPackage | Where-Object IsUpdateAvailable  # Microsoft.WinGet.Client 1.12+
   winget upgrade --include-unknown --accept-source-agreements  # fallback
+  winget pin list
   ```
 
   `scripts/windows/lib/Get-WingetPackageUpdate.ps1` reads pending upgrades from the module when it is installed and otherwise parses the CLI's text output. Either path yields `name`, `id`, `current_version`, `available_version` and `source`.
 
+- **Held packages:** an upgrade is held, not behind, when a Pinning, Blocking or PinnedByManifest
+  [winget pin](https://learn.microsoft.com/en-us/windows/package-manager/winget/pinning) names its
+  `Id`, when a Gating pin names it and the available version is outside the gated range, or when a
+  package-lock outcome file locks it and its installed version is at or past the lock (a lock still
+  holds an upgrade a Gating pin on the same id allows). A lock file is JSON `{ "packages": [ { "id", "lock", ... } ] }`; the check reads
+  `%LOCALAPPDATA%\package-sync\user-packages.json` and
+  `%ProgramData%\provisioning\task-output\machine-packages.json` when they exist (`-LockFile`
+  replaces the list). A package below its own lock still counts as behind. Held upgrades go to
+  `detail.held_upgrades` with `held_by` and are counted in `held_count`; `upgrades` and
+  `upgrades_count` hold only the rest, so held packages never raise the >10 `WARN` or the count
+  trend. KEV correlation still covers every upgrade, held or not. When the pin list or a lock file
+  cannot be read (including a pin table whose header or ids winget localized or truncated), every
+  upgrade it would have held counts as behind, `notes` says why, and `upgrades_count` is `null`, so
+  that run never moves the count trend (`scripts/windows/lib/Get-WingetLockedPackage.ps1`).
+
 - **Severity rubric:**
   - `WARN`: any upgradable app whose winget `Id`, or a shorter `.`-prefix of it, equals a KEV
-    entry's `<vendorProject>.<product>` (case-insensitive), or >10 apps behind. A KEV match is a
+    entry's `<vendorProject>.<product>` (case-insensitive), or >10 apps behind (held ones not counted). A KEV match is a
     name match only: the feed carries no affected-version range (see the KEV feed record below)
     and the installed version is never compared, so a match against a long-patched build is
     common. The summary names the CVEs, each
@@ -261,7 +277,7 @@ All checks emit the schema in `reference/shared/output-schema.md`, and dot-sourc
     reports `CRIT`; a CRIT tier needs version evidence the check does not have. The trend rule
     never raises a KEV name-match `WARN` (`kev_match_count` > 0) either. A `WARN` from >10 apps
     behind with no KEV match can still be raised to `CRIT` when `upgrades_count` rises by 5 or more.
-  - `INFO`: 1–10 apps behind, none on KEV.
+  - `INFO`: 1–10 apps behind, or only held upgrades, none on KEV.
   - `OK`: no upgrades available.
   - `UNKNOWN`: upgrades are pending but no usable KEV list exists (the fetch failed with no prior
     cache, the feed came back empty, or the lookup threw), so "no KEV match" cannot be vouched
