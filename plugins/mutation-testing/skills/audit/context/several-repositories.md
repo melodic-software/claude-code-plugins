@@ -80,12 +80,12 @@ path, the resolved config and its `Config:` line, the Phase 0 snapshot and basel
 resolved regime, the cached test selection, the Phase 1 mutant set after the coverage drop and
 suppression, and the suppression dispositions Phase 5 reports.
 
-## Survivor classification stays fresh
+## Survivor classification runs in this session
 
 A repository's subagent runs Phases 2 and 3 and returns its survivors with each mutated line, its
 surrounding code and the tests that covered it. Phase 4 then runs from this session, one
 classification per repository as Phase 4 says, with that repository's worktree path in any
-subagent brief; the lint over each arid proposal runs here too. The context that ran a repository's
+dispatched subagent's brief; the lint over each arid proposal runs here too. The context that ran a repository's
 mutants never grades them.
 
 ## Merged report

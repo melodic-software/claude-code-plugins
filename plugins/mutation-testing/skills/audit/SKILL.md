@@ -244,6 +244,8 @@ prints: run it first in this phase and copy its line into the report
 `standard` and `strict` run the rest of this phase as written.
 
 **Under `standard`, a fresh-context (non-fork) subagent is available for this judgment and is preferred when more than five mutants survived; under `strict`, it is always dispatched.**
+The count is per classification pass: one repository's survivors in a `--full` run over several
+repositories, and the file's `survived` entries under `--phase classify`.
 A context that generated the mutants and ran them carries the `self-grade` bias, and a fork inherits
 that reasoning rather than removing it ([what a fork inherits](https://code.claude.com/docs/en/sub-agents#how-forks-differ-from-other-subagents)).
 Either way, the verdict is judged from the artifact alone, the mutated line, its surrounding code, and the tests that
