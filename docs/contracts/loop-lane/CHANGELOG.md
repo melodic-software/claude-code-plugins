@@ -5,6 +5,12 @@ topology, the escalation contract, the capability-tier vocabulary, or any loop-l
 major bump, and additive guidance is a minor bump. A new model release re-audits the capability-tier
 table (§3); drift found by that audit is recorded here.
 
+## [22.0.1] - 2026-12-13
+
+Patch. The autonomy-ladder policy names the trust-hold label the merge gate reads,
+`provenance: untrusted`, in place of `work-class: untrusted-provenance`, which held nothing. No
+topology, escalation contract, capability tier or invariant changes.
+
 ## [22.0.0] - 2026-12-13
 
 Major. The subagent discipline preamble invariant is gone: a lane runs no once-per-cycle
