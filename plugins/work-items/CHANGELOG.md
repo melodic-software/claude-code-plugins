@@ -3,6 +3,12 @@
 All notable changes to the `work-items` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [17.3.9] - 2026-12-13
+
+### Changed
+
+- Prune verbose restatement prose across the 6 `>= 25 KB` `work-items` skills (`triage`, `work`, `work-loop`, `decompose`, `morning-brief`, `attend-queue`: `234,222 B -> 123,129 B`, `-47.4%`, `-111,093 B`) under `#21308` Wave 4A after blinded 3-condition ablation verification, and add byte-ceiling regression tests.
+
 ## [17.3.8] - 2026-12-13
 
 ### Fixed
