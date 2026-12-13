@@ -48,6 +48,10 @@ from collections import Counter, defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
 from statistics import NormalDist
+from typing import Any, cast
+
+Row = dict[str, Any]
+Pairs = dict[tuple[str, str], float]
 
 SCHEMA = "audit-sessions.observer-labels/v1"
 GATE_STRATUM = "gate_observed"
@@ -126,8 +130,8 @@ def check_field(field: str) -> None:
         raise InputError(f"field {field!r} is not one of {tuple(FIELDS)}")
 
 
-def read_jsonl(path: Path) -> list[dict]:
-    rows = []
+def read_jsonl(path: Path) -> list[Row]:
+    rows: list[Row] = []
     try:
         lines = path.read_text(encoding="utf-8").splitlines()
     except OSError as exc:
@@ -136,16 +140,19 @@ def read_jsonl(path: Path) -> list[dict]:
         if not line.strip():
             continue
         try:
-            row = json.loads(line)
+            row: Any = json.loads(line)
         except json.JSONDecodeError as exc:
             raise InputError(f"{path}:{number}: not JSON ({exc.msg})") from exc
-        if not isinstance(row, dict) or not isinstance(row.get("id"), str):
+        if not isinstance(row, dict):
             raise InputError(f"{path}:{number}: a row needs a string id")
-        rows.append(row)
+        record = cast(Row, row)
+        if not isinstance(record.get("id"), str):
+            raise InputError(f"{path}:{number}: a row needs a string id")
+        rows.append(record)
     return rows
 
 
-def _at_key(row: dict, path: str) -> float:
+def _at_key(row: Row, path: str) -> float:
     """Epoch seconds; an ISO-8601 time with no offset is read as UTC."""
     at = row.get("at")
     if isinstance(at, (int, float)) and not isinstance(at, bool):
@@ -165,9 +172,9 @@ def _at_key(row: dict, path: str) -> float:
     )
 
 
-def units_of(events: list[dict], path: str) -> tuple[list[dict], dict]:
+def units_of(events: list[Row], path: str) -> tuple[list[Row], Row]:
     seen: set[str] = set()
-    kept: list[dict] = []
+    kept: list[Row] = []
     duplicates = 0
     for row in events:
         if row["id"] in seen:
@@ -183,7 +190,9 @@ def units_of(events: list[dict], path: str) -> tuple[list[dict], dict]:
                 f"{path}: event {row['id']} has a rule_key that is not a string"
             )
         kept.append(row)
-    gate = [(i, r) for i, r in enumerate(kept) if r["stratum"] == GATE_STRATUM]
+    gate: list[tuple[int, Row]] = [
+        (i, r) for i, r in enumerate(kept) if r["stratum"] == GATE_STRATUM
+    ]
     for _, r in gate:
         if not isinstance(r.get("session"), str) or not isinstance(
             r.get("command"), str
@@ -191,7 +200,11 @@ def units_of(events: list[dict], path: str) -> tuple[list[dict], dict]:
             raise InputError(
                 f"{path}: gate event {r['id']} needs a session and a command"
             )
-    gate.sort(key=lambda p: (_at_key(p[1], path), p[0]))
+
+    def order(pair: tuple[int, Row]) -> tuple[float, int]:
+        return (_at_key(pair[1], path), pair[0])
+
+    gate.sort(key=order)
     commands: set[tuple[str, str]] = set()
     per_session: Counter[str] = Counter()
     dropped = {"repeat_command": 0, "session_cap": 0}
@@ -229,11 +242,9 @@ def _allocate(total: int, sizes: dict[str, int]) -> dict[str, int]:
     return shares
 
 
-def draw(
-    units: list[dict], size: int, rng: random.Random
-) -> tuple[list[dict], set[str]]:
-    key_counts = Counter(
-        u.get("rule_key") for u in units if u.get("rule_key") is not None
+def draw(units: list[Row], size: int, rng: random.Random) -> tuple[list[Row], set[str]]:
+    key_counts: Counter[str] = Counter(
+        u["rule_key"] for u in units if u.get("rule_key") is not None
     )
     boosted = {k for k, n in key_counts.items() if n >= RULE_KEY_MIN}
     if len(units) <= size:
@@ -260,16 +271,16 @@ def draw(
 
 
 def weights(
-    units: list[dict], sample: list[dict], boosted: set[str]
+    units: list[Row], sample: list[Row], boosted: set[str]
 ) -> tuple[list[float], dict[str, int]]:
     """Each sampled unit's weight, and per stratum the units in cells no sampled unit covers."""
 
-    def cell(u: dict) -> tuple:
+    def cell(u: Row) -> tuple[str, str | None]:
         key = u.get("rule_key")
         return (u["stratum"], key if key in boosted else None)
 
     pop_cell = Counter(cell(u) for u in units)
-    pop_stratum = Counter(u["stratum"] for u in units)
+    pop_stratum: Counter[str] = Counter(u["stratum"] for u in units)
     got_cell = Counter(cell(u) for u in sample)
     covered: Counter[str] = Counter()
     for c in got_cell:
@@ -285,16 +296,20 @@ def weights(
     return out, uncovered
 
 
-def run_sample(args: argparse.Namespace) -> tuple[str, dict]:
+def run_sample(args: argparse.Namespace) -> tuple[str, Row]:
     units, population = units_of(read_jsonl(args.events), str(args.events))
     sample, boosted = draw(units, args.size, random.Random(args.seed))
     unit_weights, uncovered = weights(units, sample, boosted)
     rows = [{**u, "weight": w} for u, w in zip(sample, unit_weights)]
-    pop_stratum = Counter(u["stratum"] for u in units)
-    got_stratum = Counter(u["stratum"] for u in sample)
-    pop_key = Counter(u["rule_key"] for u in units if u.get("rule_key") in boosted)
-    got_key = Counter(u["rule_key"] for u in sample if u.get("rule_key") in boosted)
-    data = {
+    pop_stratum: Counter[str] = Counter(u["stratum"] for u in units)
+    got_stratum: Counter[str] = Counter(u["stratum"] for u in sample)
+    pop_key: Counter[str] = Counter(
+        u["rule_key"] for u in units if u.get("rule_key") in boosted
+    )
+    got_key: Counter[str] = Counter(
+        u["rule_key"] for u in sample if u.get("rule_key") in boosted
+    )
+    data: Row = {
         "size": args.size,
         "seed": args.seed,
         "population": population,
@@ -315,22 +330,21 @@ def run_sample(args: argparse.Namespace) -> tuple[str, dict]:
     return f"sampled {len(rows)} of {len(units)} units", data
 
 
-def _ordinal_delta(
-    order: tuple[str, ...], totals: Counter
-) -> dict[tuple[str, str], float]:
-    delta = {}
+def _ordinal_delta(order: tuple[str, ...], totals: dict[str, float]) -> Pairs:
+    delta: Pairs = {}
     for a, c in enumerate(order):
         for b, k in enumerate(order):
             lo, hi = min(a, b), max(a, b)
-            between = sum(totals[order[g]] for g in range(lo, hi + 1))
-            delta[c, k] = (between - (totals[c] + totals[k]) / 2) ** 2
+            between = sum(totals.get(order[g], 0.0) for g in range(lo, hi + 1))
+            mid = (totals.get(c, 0.0) + totals.get(k, 0.0)) / 2
+            delta[c, k] = (between - mid) ** 2
     return delta
 
 
-def unit_pairs(values: list[str]) -> Counter:
+def unit_pairs(values: list[str]) -> Pairs:
     """One unit's contribution to the coincidence matrix."""
     m = len(values)
-    out: Counter = Counter()
+    out: Pairs = defaultdict(float)
     for i, c in enumerate(values):
         for j, k in enumerate(values):
             if i != j:
@@ -339,12 +353,13 @@ def unit_pairs(values: list[str]) -> Counter:
 
 
 def alpha_from(
-    contributions: list[Counter], order: tuple[str, ...] | None
+    contributions: list[Pairs], order: tuple[str, ...] | None
 ) -> float | None:
-    coincidence: Counter = Counter()
+    coincidence: Pairs = defaultdict(float)
     for unit in contributions:
-        coincidence.update(unit)
-    totals: Counter = Counter()
+        for pair, v in unit.items():
+            coincidence[pair] += v
+    totals: dict[str, float] = defaultdict(float)
     for (c, _), v in coincidence.items():
         totals[c] += v
     n = sum(totals.values())
@@ -382,16 +397,16 @@ def tier(alpha: float | None) -> str | None:
 
 
 def field_alpha(
-    field: str, coders: list[dict[str, dict]], bootstrap: int, rng: random.Random
-) -> dict:
+    field: str, coders: list[dict[str, Row]], bootstrap: int, rng: random.Random
+) -> Row:
     allowed = FIELDS.get(field)
     order = allowed if field in ORDINAL else None
     ids = sorted({i for coder in coders for i in coder})
     units: list[list[str]] = []
     for i in ids:
-        values = []
+        values: list[str] = []
         for coder in coders:
-            v = coder.get(i, {}).get(field)
+            v = coder[i].get(field) if i in coder else None
             if v is None:
                 continue
             if not isinstance(v, str) or (allowed is not None and v not in allowed):
@@ -407,9 +422,9 @@ def field_alpha(
             for b in range(a + 1, len(u)):
                 pairs += 1
                 agree += u[a] == u[b]
-    ci = None
+    ci: list[float] | None = None
     if alpha is not None and bootstrap > 0:
-        draws = []
+        draws: list[float] = []
         for _ in range(bootstrap):
             picked = [contributions[rng.randrange(len(units))] for _ in units]
             value = alpha_from(picked, order)
@@ -429,25 +444,27 @@ def field_alpha(
     }
 
 
-def run_alpha(args: argparse.Namespace) -> tuple[str, dict]:
-    if len(args.labels) < 2:
+def run_alpha(args: argparse.Namespace) -> tuple[str, Row]:
+    paths: list[Path] = args.labels
+    if len(paths) < 2:
         raise InputError("alpha needs a labels file per labeler, at least 2")
-    for field in args.field or []:
+    named: list[str] = args.field or []
+    for field in named:
         check_field(field)
-    coders = []
-    for path in args.labels:
-        rows: dict[str, dict] = {}
+    coders: list[dict[str, Row]] = []
+    for path in paths:
+        rows: dict[str, Row] = {}
         for row in read_jsonl(path):
             if row["id"] in rows:
                 raise InputError(f"{path}: id {row['id']} is labeled twice")
             rows[row["id"]] = row
         coders.append(rows)
-    fields = args.field or [
+    fields = named or [
         f for f in FIELDS if any(f in row for coder in coders for row in coder.values())
     ]
     rng = random.Random(args.seed)
     out = {f: field_alpha(f, coders, args.bootstrap, rng) for f in fields}
-    data = {
+    data: Row = {
         "labelers": len(coders),
         "bootstrap": args.bootstrap,
         "seed": args.seed,
@@ -466,20 +483,24 @@ def wilson(k: float, n: float) -> list[float] | None:
     return [max(0.0, center - half), min(1.0, center + half)]
 
 
-def run_share(args: argparse.Namespace) -> tuple[str, dict]:
-    check_field(args.field)
+def run_share(args: argparse.Namespace) -> tuple[str, Row]:
+    field: str = args.field
+    exclude: list[str] = args.exclude
+    check_field(field)
     labels = read_jsonl(args.labels)
     weight_of: dict[str, float] | None = None
     if args.sample is not None:
+        sample_path: Path = args.sample
         try:
-            env = json.loads(args.sample.read_text(encoding="utf-8"))
-            weight_of = {e["id"]: float(e["weight"]) for e in env["data"]["sample"]}
+            env: Any = json.loads(sample_path.read_text(encoding="utf-8"))
+            entries: list[Any] = env["data"]["sample"]
+            weight_of = {str(e["id"]): float(e["weight"]) for e in entries}
         except (OSError, ValueError, KeyError, TypeError) as exc:
-            raise InputError(f"{args.sample}: not a sample envelope ({exc!r})") from exc
-    allowed = FIELDS[args.field]
+            raise InputError(f"{sample_path}: not a sample envelope ({exc!r})") from exc
+    allowed = FIELDS[field]
     excluded: Counter[str] = Counter()
     counts: Counter[str] = Counter()
-    weighted: Counter[str] = Counter()
+    weighted: dict[str, float] = defaultdict(float)
     missing = 0
     seen: set[str] = set()
     weight_sum = weight_sq = 0.0
@@ -489,15 +510,15 @@ def run_share(args: argparse.Namespace) -> tuple[str, dict]:
         seen.add(row["id"])
         if weight_of is not None and row["id"] not in weight_of:
             raise InputError(f"{args.labels}: id {row['id']} is not in the sample")
-        v = row.get(args.field)
+        v = row.get(field)
         if v is None:
             missing += 1
             continue
         if not isinstance(v, str) or (allowed is not None and v not in allowed):
             raise InputError(
-                f"{args.field}: value {v!r} on {row['id']} is not one of {allowed}"
+                f"{field}: value {v!r} on {row['id']} is not one of {allowed}"
             )
-        if v in args.exclude:
+        if v in exclude:
             excluded[v] += 1
             continue
         counts[v] += 1
@@ -507,20 +528,20 @@ def run_share(args: argparse.Namespace) -> tuple[str, dict]:
         weight_sq += w * w
     n = sum(counts.values())
     n_eff = weight_sum * weight_sum / weight_sq if weight_sq else 0.0
-    values = {}
+    values: dict[str, Row] = {}
     for v in sorted(counts, key=lambda v: (-counts[v], v)):
-        row = {
+        entry: Row = {
             "count": counts[v],
             "share": counts[v] / n,
             "wilson95": wilson(counts[v], n),
         }
         if weight_of is not None:
             share = weighted[v] / weight_sum
-            row["weighted_share"] = share
-            row["weighted_wilson95"] = wilson(share * n_eff, n_eff)
-        values[v] = row
-    data = {
-        "field": args.field,
+            entry["weighted_share"] = share
+            entry["weighted_wilson95"] = wilson(share * n_eff, n_eff)
+        values[v] = entry
+    data: Row = {
+        "field": field,
         "weighted": weight_of is not None,
         "n": n,
         "excluded": dict(sorted(excluded.items())),
@@ -530,7 +551,7 @@ def run_share(args: argparse.Namespace) -> tuple[str, dict]:
     if weight_of is not None:
         data["effective_n"] = n_eff
         data["unlabeled"] = len(set(weight_of) - seen)
-    return f"{args.field}: {n} labels in the share", data
+    return f"{field}: {n} labels in the share", data
 
 
 def _non_negative(text: str) -> int:
@@ -547,7 +568,7 @@ def _positive(text: str) -> int:
     return value
 
 
-def emit(command: str, status: str, summary: str, data: dict, code: int) -> int:
+def emit(command: str, status: str, summary: str, data: Row, code: int) -> int:
     print(
         json.dumps(
             {

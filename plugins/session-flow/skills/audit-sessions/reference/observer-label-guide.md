@@ -89,5 +89,5 @@ The not-useful share is no / (yes + no), reported with its Wilson 95% interval.
 
 The tiers come from Krippendorff: "it is customary to require α ≥ .800. Where tentative
 conclusions are still acceptable, α ≥ .667 is the lowest conceivable limit" (2004, p. 241, as
-quoted in [McDonald, Schoenebeck and Forte 2019](https://dl.acm.org/doi/pdf/10.1145/3359174)).
+quoted in [McDonald, Schoenebeck and Forte 2019](https://doi.org/10.1145/3359174)).
 The script's `tier` reads the point estimate. The interval beside it shows a borderline result.
