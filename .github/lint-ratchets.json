@@ -509,7 +509,6 @@
         ".github/scripts/lib/handoff-evidence.test.mjs": 2,
         ".github/scripts/lib/lane-level-replay.mjs": 1,
         ".github/scripts/lib/lane-level.test.mjs": 2,
-        ".github/scripts/lib/lane-registry.test.mjs": 2,
         ".github/scripts/lib/lane-vocabulary.test.mjs": 1,
         ".github/scripts/lib/retry-fetch.test.mjs": 1,
         ".github/scripts/lib/trusted-actors.mjs": 2,

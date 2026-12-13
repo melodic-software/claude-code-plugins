@@ -205,10 +205,6 @@ merge:
         class: gate
       - glob: ".github/scripts/lib/lane-branch.mjs"
         class: gate
-      - glob: ".github/scripts/lib/lane-registry.mjs"
-        class: gate
-      - glob: ".github/lane-registry.json"
-        class: gate
       - glob: ".github/scripts/post-merge-demotion-alert/file-demotion-issue.sh"
         class: gate
       - glob: "scripts/sync-hold-floor.py"
