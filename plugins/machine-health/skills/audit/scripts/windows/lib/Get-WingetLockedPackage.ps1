@@ -180,8 +180,6 @@ function Get-WingetLockedPackage {
                 if (-not $locked.ContainsKey($key)) {
                     $locked[$key] = @{ basis = $lockBasis; lock = "$($row.lock)"; gate = $null }
                 } elseif ($locked[$key]['gate'] -and $null -eq $locked[$key]['lock']) {
-                    # A Gating pin holds only upgrades outside its range, so keep the
-                    # file lock too: it still holds an upgrade the gate allows.
                     $locked[$key]['lock'] = "$($row.lock)"
                     $locked[$key]['lock_basis'] = $lockBasis
                 }
