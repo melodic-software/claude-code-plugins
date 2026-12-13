@@ -41,6 +41,31 @@ if [[ "$INPUT" == *"event listen"* && "$INPUT" == */pull/* ]]; then
   fi
 fi
 
+# Words after gh with the inherited -R/--repo flag and its value dropped, so
+# `gh -R o/r run watch` and `gh pr -R o/r checks` read as their subcommands.
+# Sets PRP_HELP=1 when -h/--help appears before `--`: help never polls.
+# shellcheck disable=SC2329  # invoked by prp::segment
+prp::args() {
+  local word
+  PRP_ARGS=()
+  PRP_HELP=0
+  while (($#)); do
+    word="$1"
+    shift
+    case "$word" in
+      --)
+        PRP_ARGS+=("$word" "$@")
+        return 0
+        ;;
+      -R | --repo) (($#)) && shift ;;
+      --repo=* | -R?*) ;;
+      -h | --help) PRP_HELP=1 ;;
+      *) PRP_ARGS+=("$word") ;;
+    esac
+  done
+  return 0
+}
+
 # shellcheck disable=SC2329  # invoked by hook::bash_parse_segments
 prp::segment() {
   [[ -z "$PRP_WATCH_HIT" ]] || return 0
@@ -55,9 +80,14 @@ prp::segment() {
     [[ "${w[i]##*[/\\]}" == gh || "${w[i]##*[/\\]}" == gh.exe ]] && break
   done
   ((i + 2 < n)) || return 0
-  case "${w[i + 1]} ${w[i + 2]}" in
+  prp::args "${w[@]:i+1}"
+  ((PRP_HELP)) && return 0
+  w=("${PRP_ARGS[@]}")
+  n=${#w[@]}
+  ((n >= 2)) || return 0
+  case "${w[0]} ${w[1]}" in
     "pr checks")
-      for ((j = i + 3; j < n; j++)); do
+      for ((j = 2; j < n; j++)); do
         case "${w[j]}" in
           --) return 0 ;;
           --watch | --watch=1 | --watch=[tT] | --watch=[tT]rue | --watch=TRUE)
@@ -69,7 +99,7 @@ prp::segment() {
       done
       ;;
     "run watch")
-      for ((j = i + 3; j < n; j++)); do
+      for ((j = 2; j < n; j++)); do
         case "${w[j]}" in
           --) break ;;
           -i | --interval) interval="${w[++j]-}" ;;
@@ -91,8 +121,10 @@ if [[ "$INPUT" == *gh* && "$INPUT" == *watch* ]]; then
   hook::jq_fields "$INPUT" '.tool_input.command' '.tool_name' || exit 0
   ((HOOK_JQ_FIELDS_NUL)) && exit 0
   PRP_WATCH_HIT=""
+  PRP_REPO_RE='([[:space:]]+(-R|--repo)(=|[[:space:]]+)?[^[:space:]]+)*'
+  PRP_WATCH_RE="(^|[^[:alnum:]_.-])gh(\\.exe)?${PRP_REPO_RE}[[:space:]]+(pr${PRP_REPO_RE}[[:space:]]+checks|run${PRP_REPO_RE}[[:space:]]+watch)([^[:alnum:]_-]|\$)"
   if [[ "${HOOK_JQ_FIELDS[1]:-Bash}" == Bash || "${HOOK_JQ_FIELDS[1]}" == Monitor ]] &&
-    [[ "${HOOK_JQ_FIELDS[0]}" =~ (^|[^[:alnum:]_.-])gh(\.exe)?[[:space:]]+(pr[[:space:]]+checks|run[[:space:]]+watch)([^[:alnum:]_-]|$) ]]; then
+    [[ "${HOOK_JQ_FIELDS[0]}" =~ $PRP_WATCH_RE ]]; then
     hook::bash_parse_segments "${HOOK_JQ_FIELDS[0]}" prp::segment
   fi
   if [[ "$PRP_WATCH_HIT" == checks ]]; then
