@@ -582,11 +582,11 @@ bash "<skill-dir>/scripts/push-branch.sh" --pr "$PR_NUMBER" || exit 1   # only w
 The [sequence's rule for a later push](#decide-and-carry-out-the-update) applies here.
 
 **Wait for the push's CI run.** When the PR was already out of draft at 2.5.1, skip the wait. Take
-the head commit from the PR worktree's HEAD (2.5.3), the commit the verify gate recorded, and poll
-the forge until the PR's head equals it, up to 60 seconds. When it is not the `HEAD_BEFORE`
+the head commit from the PR worktree's HEAD (2.5.3), the commit the verify gate recorded, and wait
+up to 60 seconds for the PR's head on the forge to equal it. When it is not the `HEAD_BEFORE`
 recorded in 2.5.2 (the base merge, a rebase, the forge's update or a push of local commits moved it), wait up
-to 90 seconds, polling every 5, for CI runs to exist for the new head commit and their count to
-hold steady across two polls.
+to 90 seconds, reading every 10, for CI runs to exist for the new head commit and their count to
+hold steady across two reads.
 The wait counts the head's runs from every workflow, so it needs no CI workflow name
 ([GitHub](../../../reference/providers/github/pull-request/ready-for-review.md#wait-for-the-pushs-ci-run)).
 Then flip whether or not one appeared; a timeout is reported, and the backstop below covers it.
@@ -618,8 +618,8 @@ and prints its one line, which the 2.5.7 report carries. Otherwise, when
 ready
 ([GitHub](../../../reference/providers/github/pull-request/ready-for-review.md#flip-to-ready)).
 
-**Confirm a ready run, toggle once if missing.** After the flip, wait up to 120 seconds, polling
-every 5, for a CI run on the head that did not exist before the flip
+**Confirm a ready run, toggle once if missing.** After the flip, wait up to 120 seconds, reading
+every 10, for a CI run on the head that did not exist before the flip
 ([GitHub](../../../reference/providers/github/pull-request/ready-for-review.md#confirm-a-ready-run)).
 When none appears, switch the PR back to draft and mark it ready again, once, then wait the same
 way. A rerun does not help: it replays the draft payload. Never toggle a second time. When the

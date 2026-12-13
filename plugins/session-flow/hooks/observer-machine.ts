@@ -8,11 +8,15 @@ import {
   GUIDANCE_MAX,
   LIST_MAX,
   PERSON_NOTE,
+  ROUTES,
   SKIP_MAX,
   TYPED_PAST_FREE,
+  cap,
+  type CheckCategory,
   type Finding,
   type FinishDetail,
   type ParseFailure,
+  type Route,
   type Trigger,
   checksToSkipAfterIgnored,
   isKnown,
@@ -21,6 +25,7 @@ import {
   noteFor,
   parseReply,
   remember,
+  ruleKey,
 } from './observer-live.js'
 import type { HarnessOptions } from './observer-harness.js'
 
@@ -54,14 +59,42 @@ export type Options = HarnessOptions & {
   codifyThreshold: number
   followupTurns: number
   collisionCheck: boolean
+  routeCeilings: Ceilings
 }
+
+export type Ceilings = Readonly<Record<CheckCategory, Route>>
+
+export const ROUTE_CEILINGS: Ceilings = { decision: 'now', verification: 'now', process: 'now', instruction: 'now', request: 'next', skill: 'next', improvement: 'next' }
+
+const lower = (a: Route, b: Route) => (ROUTES.indexOf(a) <= ROUTES.indexOf(b) ? a : b)
+const given = (f: Finding): Route | undefined => (f.urgency === 'invalid' ? undefined : f.urgency)
+
+export const routeOf = (f: Finding, ceilings: Ceilings): Route => {
+  if (f.fix?.route === 'session') return 'band'
+  if (f.category === 'harness') return given(f) ?? 'now'
+  const ceiling = ceilings[f.category]
+  return lower(ceiling, given(f) ?? ceiling)
+}
+
+export const shownFields = (f: Finding, ceilings: Ceilings) => ({ urgency: f.urgency ?? 'missing', route: routeOf(f, ceilings), ...(f.source === undefined ? {} : { source: f.source }), ruleKey: ruleKey(f) })
+
+const gateFields = (f: Finding) => ({ finding: f.finding, category: f.category, rule: f.rule, evidence: f.evidence, ...(f.source === undefined ? {} : { source: f.source }), urgency: f.urgency ?? 'missing' })
+
+const ceilingPairs = (v: string) =>
+  v
+    .split(',')
+    .filter(p => p.trim() !== '')
+    .map(p => p.split(':').map(t => t.trim()))
+
+const isCeilingList = (v: unknown) =>
+  typeof v === 'string' && ceilingPairs(v).every(([category, route, ...rest]) => rest.length === 0 && (CATEGORIES as readonly unknown[]).includes(category) && (ROUTES as readonly unknown[]).includes(route))
 
 const KINDS: readonly string[] = [...CATEGORIES, 'harness']
 
 export const optionalKinds = (o: Options) =>
   (['request', 'skill', 'improvement'] as const).filter(k => (k === 'request' ? o.requestCheck : k === 'skill' ? o.skillCheck : o.improvementCheck))
 
-export const GATE_PATTERN = String.raw`\b(git\s+push|gh\s+pr\s+(create|merge|comment|review)|gh\s+issue\s+(create|comment)|gh\s+api\b.*\s(-X|--method)\s*(POST|PATCH|PUT|DELETE))\b`
+export const GATE_PATTERN = String.raw`\b(git\s+push|gh\s+pr\s+(create|merge|comment|review|ready|edit|close)|gh\s+issue\s+(create|comment|edit|close)|gh\s+release\s+(create|edit|delete|upload)|gh\s+api\b.*\s(-X|--method)\s*(POST|PATCH|PUT|DELETE)|gh\s+api\b[^|;&]*?\bgraphql\b[^|;&]*\bmutation)\b`
 
 export const readOptions = (raw: Readonly<Record<string, unknown>>): { options: Options; invalid: string[] } => {
   const invalid: string[] = []
@@ -111,6 +144,7 @@ export const readOptions = (raw: Readonly<Record<string, unknown>>): { options: 
     deferKinds: pick('observer_defer_kinds', [], v => typeof v === 'string' && v.split(',').every(k => k.trim() === '' || KINDS.includes(k.trim())), (v: string) => v.split(',').map(k => k.trim()).filter(Boolean)),
     codifyThreshold: int('observer_codify_threshold', 3, 0),
     followupTurns: int('observer_followup_turns', 1, 0),
+    routeCeilings: pick('observer_route_ceilings', ROUTE_CEILINGS, isCeilingList, (v: string): Ceilings => ({ ...ROUTE_CEILINGS, ...Object.fromEntries(ceilingPairs(v)) })),
     harnessCheck: bool('observer_harness_check', false),
     collisionCheck: bool('observer_collision_check', false),
     hookP95Ms: int('observer_hook_p95_ms', 1000, 1),
@@ -127,7 +161,7 @@ export const readOptions = (raw: Readonly<Record<string, unknown>>): { options: 
 
 export type Delivery = 'append' | 'submit'
 
-export type Card = { id: number; finding: Finding; ledger: string; source: string; promptsSurvived: number; isOpen: boolean; sent?: Delivery; queued?: boolean }
+export type Card = { id: number; finding: Finding; ledger: string; source: string; route: Route; promptsSurvived: number; isOpen: boolean; sent?: Delivery; queued?: boolean }
 
 export type State = {
   on: boolean
@@ -157,6 +191,8 @@ export type State = {
   requestedTurn: string | null
   carried: Finding | null
   checkFromOldSession: boolean
+  submitFromOldSession: boolean
+  oldSessionTurn: string | null
 }
 
 export const initial = (): State => ({
@@ -187,6 +223,8 @@ export const initial = (): State => ({
   requestedTurn: null,
   carried: null,
   checkFromOldSession: false,
+  submitFromOldSession: false,
+  oldSessionTurn: null,
 })
 
 export type CheckRequest = { trigger: Trigger; turnId: string; step: number; gen: number; open: Card | null; source?: string; carried?: Finding; busyDropped?: number }
@@ -197,11 +235,11 @@ export type Rate = 'helpful' | 'not_relevant' | 'unclear' | 'turned_off' | 'clos
 export type Event =
   | { kind: 'session-started' }
   | { kind: 'session-changed' }
-  | { kind: 'session-ended' }
+  | { kind: 'session-ended'; reason: string }
   | { kind: 'turn-started'; main: boolean; turnId: string; text: string; paused: boolean }
   | { kind: 'tool-called'; main: boolean; name: string }
   | { kind: 'gate-requested'; command: string; paused: boolean }
-  | { kind: 'gate-replied'; command: string; reply: Reply | { isAnswered: false; reason: 'timeout' | 'error' }; latencyMs: number; usage?: object }
+  | { kind: 'gate-replied'; command: string; reply: Reply | { isAnswered: false; reason: 'timeout' | 'error' }; latencyMs: number; usage?: object; waitMs?: number; pending?: number }
   | { kind: 'step'; main: boolean; turnId: string; index: number }
   | { kind: 'turn-completed'; main: boolean; turnId: string; isAborted: boolean; durationMs?: number; usage?: object }
   | { kind: 'check-requested'; trigger: Trigger; turnId: string; step: number; paused: boolean; skip: number; failed?: boolean }
@@ -257,6 +295,12 @@ const undefer = (s: State, card: Card | null): State => (card === null ? s : { .
 const notes = (cards: readonly Card[], o: Options) => cards.map(c => noteFor(c.finding, 'plugin', o.autoNote)).join('\n\n')
 
 const checking = (s: State) => s.inFlight || s.requested > 0
+
+export const processGoesOn = (reason: string) => reason === 'clear' || reason === 'resume'
+
+const SESSION_CHANGED = 'session changed'
+
+const leaveSession = (s: State): State => ({ ...s, card: null, deferred: [], held: [], carried: null, checkFromOldSession: s.inFlight, busyDropped: 0 })
 
 const queueCheck = (s: State, trigger: Trigger, turnId: string, step: number): Result => ({
   state: { ...s, requested: (s.requestedTurn === turnId ? s.requested : 0) + 1, requestedTurn: turnId },
@@ -323,9 +367,13 @@ export const step = (s: State, e: Event, o: Options): Result => {
     case 'session-started':
       return none({ ...s, ended: false, on: true })
     case 'session-changed':
-      return none({ ...s, card: null, deferred: [], held: [], carried: null, checkFromOldSession: s.inFlight, busyDropped: 0 })
+      return none(leaveSession(s))
     case 'session-ended':
-      return none({ ...s, ended: true, on: false })
+      return none(
+        processGoesOn(e.reason)
+          ? { ...leaveSession(s), gen: s.gen + 1, requested: 0, requestedTurn: null, oldSessionTurn: s.requested > 0 ? s.requestedTurn : s.oldSessionTurn, submitFromOldSession: s.submitFromOldSession || s.submitWaiting, submitWaiting: false, pendingSubmit: null }
+          : { ...s, ended: true, on: false },
+      )
     case 'turn-started': {
       if (!e.main) return none()
       const p = s.pendingSubmit
@@ -357,17 +405,21 @@ export const step = (s: State, e: Event, o: Options): Result => {
       return s.on && o.gateCheck && !e.paused && o.gatePattern.test(e.command) ? { state: s, effects: [{ kind: 'gate-fork', command: e.command }] } : none()
     case 'gate-replied': {
       const times = s.refused[e.command] ?? 0
-      const row = { trigger: 'gate', latencyMs: e.latencyMs, usage: e.usage, ...(times > 0 ? { repeat: true } : {}) }
+      const row = { trigger: 'gate', latencyMs: e.latencyMs, usage: e.usage, ...(e.waitMs === undefined ? {} : { waitMs: e.waitMs }), ...(e.pending ? { pending: e.pending } : {}), ...(times > 0 ? { repeat: true } : {}) }
       const parsed = e.reply.isAnswered ? parseReply(e.reply.text, o.fieldMax) : undefined
-      if (parsed?.kind === 'finding' && o.deferKinds.includes(parsed.value.category))
-        return { state: s, effects: [{ kind: 'record', row: { ...row, outcome: 'deferred', finding: parsed.value.finding, category: parsed.value.category } }] }
-      if (parsed?.kind === 'finding' && o.gateRefusals === 0)
-        return { state: s, effects: [{ kind: 'record', row: { ...row, outcome: 'observed', finding: parsed.value.finding, category: parsed.value.category } }] }
-      if (parsed?.kind === 'finding' && times < o.gateRefusals)
-        return {
-          state: { ...s, refused: { ...s.refused, [e.command]: times + 1 } },
-          effects: [{ kind: 'record', row: { ...row, outcome: 'refused', finding: parsed.value.finding, category: parsed.value.category } }, { kind: 'deny', text: noteFor(parsed.value, 'plugin', o.autoNote) }],
-        }
+      if (parsed?.kind === 'finding') {
+        const f = parsed.value
+        const found = { ...gateFields(f), command: cap(e.command.replace(/\s+/g, ' ').trim(), FIELD_MAX) }
+        const refusable = f.urgency !== 'next' && f.urgency !== 'digest' && f.category !== 'harness' && o.routeCeilings[f.category] !== 'band'
+        if (o.gateRefusals === 0) return { state: s, effects: [{ kind: 'record', row: { ...row, outcome: 'observed', ...found } }] }
+        if (o.deferKinds.includes(f.category)) return { state: s, effects: [{ kind: 'record', row: { ...row, outcome: 'deferred', ...found } }] }
+        if (!refusable) return { state: s, effects: [{ kind: 'record', row: { ...row, outcome: 'observed', ...found } }] }
+        if (times < o.gateRefusals)
+          return {
+            state: { ...s, refused: { ...s.refused, [e.command]: times + 1 } },
+            effects: [{ kind: 'record', row: { ...row, outcome: 'refused', ...found } }, { kind: 'deny', text: noteFor(f, 'plugin', o.autoNote) }],
+          }
+      }
       const outcome = !e.reply.isAnswered ? e.reply.reason : parsed?.kind === 'finding' ? 'allowed_after_refusals' : parsed?.kind === 'none' ? 'none' : 'parse_failed'
       return { state: s, effects: [{ kind: 'record', row: { ...row, outcome, ...(parsed?.kind === 'unparsable' ? failure(parsed) : {}) } }] }
     }
@@ -398,6 +450,7 @@ export const step = (s: State, e: Event, o: Options): Result => {
     }
     case 'check-requested': {
       const state = e.turnId === s.requestedTurn ? { ...s, requested: Math.max(0, s.requested - 1) } : s
+      if (e.turnId === s.oldSessionTurn) return followUp(state, o, false)
       if (e.failed || e.paused) return followUp(state, o, true)
       if (s.inFlight) return followUp({ ...state, busyDropped: s.busyDropped + 1 }, o, false)
       if (e.skip > 0) {
@@ -412,17 +465,19 @@ export const step = (s: State, e: Event, o: Options): Result => {
     case 'finding-accepted': {
       if (e.ledger === undefined) return { state: s, effects: [{ kind: 'finish', req: e.req, outcome: 'unsafe_memory_root' }] }
       const source = e.req.source ?? (e.req.trigger === 'turn-end' ? 'turn end' : `${e.req.trigger} ${e.req.step}`)
-      const card: Card = { id: s.nextCard, finding: e.finding, ledger: e.ledger, source, promptsSurvived: 0, isOpen: false }
+      const route = routeOf(e.finding, o.routeCeilings)
+      const card: Card = { id: s.nextCard, finding: e.finding, ledger: e.ledger, source, route, promptsSurvived: 0, isOpen: false }
       const state = { ...s, card, nextCard: s.nextCard + 1 }
       const effects: Effect[] = [{ kind: 'invalidate' }]
       const idle = !s.turnRunning && !s.submitWaiting
       const waits = s.lastTurnWasObserver ? s.followups < o.followupTurns : s.held.length > 0 || (e.req.trigger === 'harness' && checking(s))
-      if (o.autoSend && s.on && e.finding.fix?.route !== 'session' && s.turnRunning && o.deferKinds.includes(e.finding.category)) {
+      const sends = o.autoSend && s.on && route !== 'band'
+      if (sends && s.turnRunning && o.deferKinds.includes(e.finding.category)) {
         state.deferred = [...s.deferred, card]
-      } else if (o.autoSend && s.on && e.finding.fix?.route !== 'session' && idle && waits) {
+      } else if (sends && idle && waits) {
         const r = followUp({ ...state, held: [...s.held, card] }, o, false)
         return { state: r.state, effects: [...effects, ...r.effects, { kind: 'finish', req: e.req, outcome: 'shown' }] }
-      } else if (o.autoSend && s.on && e.finding.fix?.route !== 'session') {
+      } else if (sends) {
         const delivery: Delivery = !s.turnRunning && !s.submitWaiting && !s.lastTurnWasObserver ? 'submit' : 'append'
         const text = noteFor(card.finding, 'plugin', o.autoNote)
         if (delivery === 'submit') Object.assign(state, { submitWaiting: true, pendingSubmit: text })
@@ -436,7 +491,12 @@ export const step = (s: State, e: Event, o: Options): Result => {
       const card = s.card?.id === e.cardId ? s.card : null
       if (e.error !== undefined)
         return {
-          state: e.delivery === 'submit' ? { ...s, submitWaiting: false, pendingSubmit: null, nextTurnIsObserver: false } : s,
+          state:
+            e.delivery !== 'submit' || e.error === `dropped: ${SESSION_CHANGED}`
+              ? s
+              : s.submitFromOldSession
+                ? { ...s, submitFromOldSession: false }
+                : { ...s, submitWaiting: false, pendingSubmit: null, nextTurnIsObserver: false },
           effects: [{ kind: 'record', row: { answer: 'auto_send_failed', delivery: e.delivery, error: e.error } }],
         }
       const effects: Effect[] = [{ kind: 'record', row: { answer: 'auto_sent', delivery: e.delivery, chars: e.chars, ...(e.stepsLate === undefined ? {} : { stepsLate: e.stepsLate }), ...(e.deferred === undefined ? {} : { deferred: e.deferred }), ...(e.held === undefined ? {} : { held: e.held }), ...e.about } }]
@@ -447,6 +507,7 @@ export const step = (s: State, e: Event, o: Options): Result => {
     case 'check-finished':
       return followUp({ ...s, inFlight: false }, o, e.paused)
     case 'prompt-submitted': {
+      if (e.ours && s.submitFromOldSession) return { state: { ...s, submitFromOldSession: false }, effects: [{ kind: 'drop', reason: SESSION_CHANGED }] }
       if (e.ours && s.submitWaiting) return !s.on || e.paused ? { state: { ...s, submitWaiting: false }, effects: [{ kind: 'drop', reason: 'observer off' }] } : none({ ...s, nextTurnIsObserver: true, pendingSubmit: null })
       const card = s.card
       if (card === null || !e.byPerson) return none()
@@ -483,7 +544,7 @@ export const step = (s: State, e: Event, o: Options): Result => {
     case 'dispute': {
       if (s.card === null) return none()
       const { finding, ledger } = s.card
-      const r = answered(undefer(s, s.card), 'disputed', 'observer: disputed; it will not be reported again')
+      const r = answered(undefer(s, s.card), 'disputed', `observer: disputed; it will not be reported again until ${o.listMax} other ${o.listMax === 1 ? 'finding is' : 'findings are'} disputed`)
       return { state: r.state, effects: [{ kind: 'store', key: 'disputed', value: remember(e.disputed, finding.finding, o.listMax) }, { kind: 'ledger', path: ledger, line: 'disputed', finding }, ...r.effects] }
     }
     case 'why': {

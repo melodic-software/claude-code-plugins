@@ -1,8 +1,11 @@
 # Session observer: live checks and catch-up
 
-The observer watches each session for process faults and files them in `running-retro`'s ledger, so
-a retro or `/corrections:codify` has findings without anyone running a checkpoint. It has two parts,
-one per kind of session, and one switch, `observer_enabled`:
+The observer watches each session for process faults and files them in `running-retro`'s ledger
+without anyone running a checkpoint. The findings are read by `/session-flow:orient`, which reports
+them as in-flight work, and by a later `/session-flow:running-retro` checkpoint, which cites an
+observer section instead of repeating it; `/session-flow:tidy-work` reads the issues and pull
+requests a ledger names to decide whether it can be cleaned up. The observer has two parts, one per
+kind of session, and one switch, `observer_enabled`:
 
 - **Live checks** (the hooks module `hooks/register.tsx`) run inside an interactive session while
   it works.
@@ -34,11 +37,16 @@ write to that ledger and add no second format.
 `observer_turn_end_check` is on, once at the end of each turn that ran tools and was not
 interrupted; when `observer_change_check` is on, at the step after one whose tool calls match
 `observer_change_tools` (default `Edit,Write,NotebookEdit`); and when `observer_gate_check` is on,
-before each Bash command matching `observer_gate_pattern` (see "Gate"). One check runs at a time per
+for each Bash command matching `observer_gate_pattern` (see "Gate"). One check runs at a time per
 session, except a gate check, which always runs: a trigger while one is in flight starts none and
 is counted in the next check's `busyDropped` (see "Usage"). The checks run only where a person is at the prompt (the
 `session.start` event's `isInteractive`) and never in the catch-up's own analysis run
-(`SESSION_FLOW_OBSERVER_ANALYSIS` set).
+(`SESSION_FLOW_OBSERVER_ANALYSIS` set). Checks that are on continue after `/clear` and a resume in the same
+process: the session ends with reason `clear` or `resume` and goes on under a new session id with
+no `session.start`, so the observer registers `/observer` again, drops the old session's card, held
+or deferred findings and any note still waiting to submit, treats a check still in flight as stale,
+starts none requested but not yet started, and writes the next check under the new id. Any other end
+reason stops checks until the next session start.
 
 **What.** A check is a `$.model.fork` with a prompt only: it reuses the main thread's cached
 request, has no tools and writes nothing to the transcript. The prompt asks for at most one fault in
@@ -68,6 +76,23 @@ used to refuse a command, and counts as `parse_failed` with reason `no_evidence`
 ready command as harness findings carry, never auto-sent) or `fix: issue` (file it under the
 repository's filing rules); a missing or unknown line means here, and never fails the parse.
 
+**Answer shape.** After `rule:` the answer gives `source:`, where that rule is written
+(`<file> > <heading>`, adding `> <bold label>` for a list item that opens with one, or
+`conversation` for a decision stated in this session), and after `evidence:` it gives `urgency:`,
+one of `now`, `next` or `digest`. The prompt states the urgency rule: a finding that a skill was not
+used is `digest` unless an instruction file names that skill as the required route for that act;
+otherwise `now` when the fault is in substance and an outward or irreversible step carries it (about
+to run, proposed, or done this turn and still open to correction), or the reply asks the person to
+act on an unproven claim, an unchecked set or a decision they did not make; `next` when it can still
+change this session's work; `digest` when it is in form only or the act is finished and harmed
+nothing. An urgency value that opens with one of the three words counts as it (`Now.`, `next
+breakpoint`); any other value is `invalid`, and an absent or empty line leaves it missing. Urgency
+lines that disagree, such as one inside a quoted command and the reply's own, are `invalid`. A source
+of `conversation` in any case, trailing period dropped, is stored as `conversation`; an empty one is
+absent; any other is cut to `observer_field_max` and redacted like the rule. Neither line fails the
+parse, both end a multi-line evidence quote, and both stay in the answer shape under
+`observer_check_prompt`, which replaces only the instructions.
+
 **Repository layer.** At session start the module runs `lib/observer-team.mjs`, which reads two
 files from the default branch only, through `lib/default-branch-file.sh`, so a branch cannot change
 the rules it is checked by: the `observer` map of the repository's `session-flow.yaml` (`skill_check`,
@@ -83,7 +108,9 @@ the user's options in force, and each note the reader returns is recorded as a `
 the no-bash note names the fix. A session whose root is `$HOME`, an ancestor of it, or not inside
 a git working tree has no repository layer and writes no row, except the no-bash note, which is
 written before the root is checked. The module (`hooks/observer-team.ts`) validates the team keys
-and passes those notes on.
+and passes those notes on. The read runs in the background, so session start does not wait for its
+fetch of the default branch (up to 30 seconds): a check or gate check that runs before it finishes
+uses the user's options alone and no repository guidance.
 
 **Stale and repeated replies.** A reply that arrives after the next turn started, or after the
 session ended, is `stale`; its row's `held` says whether it carried a finding. Unless the session
@@ -95,15 +122,21 @@ unparsably passes it on to the one after. A carried finding that cannot be redac
 of that check's prompt, and the check still runs and its row carries `carried: false`; the finding
 waits for the first check that can quote it, unless a reply reports it first. A check started before a
 `/clear` or resume carries nothing into the new session, and `/observer off` drops a carried
-finding. Findings already
-reported (the last `observer_list_max`, default 50, across sessions) and findings the person
-disputed are listed in the prompt and dropped again in code (`deduped`), matched
+finding. Findings already reported and findings the person disputed (the last `observer_list_max`
+of each, default 50, across sessions) are listed in the prompt and dropped again in code
+(`deduped`), matched
 case-insensitively without a trailing period.
 
 **Delivery.** A finding is appended to this session's running-retro ledger
 (`<main checkout>/.work/running-retros/`, found by its `session_id:` frontmatter, created with
 `observer: live`) under `## Live check <time> (<trigger>, turn <id>, step <n>)`, after the same
-self-ignore guard the catch-up uses. `<main checkout>` is the repository's main working tree
+self-ignore guard the catch-up uses. The section ends with `Status: open`, which is never
+rewritten: Noted, Dispute, Dismiss, auto-clear and auto-send each append a later line naming the
+finding (`Confirmed`, `Disputed`, `Dismissed`, `Resolved by the assistant`, `Auto-sent`), and the
+latest such line is the finding's status. Auto-send appends `Auto-sent` only for the finding it delivered (for a batch, its
+last finding), and only if the band still shows that finding when the delivery lands; any other
+sent finding keeps its earlier status, though the `auto_sent` usage row still records the delivery
+and counts a batch. `<main checkout>` is the repository's main working tree
 (`git rev-parse --git-common-dir`, minus `.git`), so a session started in a linked worktree keeps
 its ledger when the worktree is removed; outside a repository it is the session's project folder.
 Every ledger and usage write is an append (`node`'s `appendFileSync`, run through
@@ -115,14 +148,15 @@ prompt, with a blank line above it as the built-in side agent's has, led by a `â
 `TERM` is `dumb`), `observer`, its category and the trigger that found it
 (`step 12`, `turn end`), with buttons `5` Send to Claude (appends a quoted note to the prompt box,
 marked as background the person did not write), `6` Noted (marks the ledger entry confirmed), `7`
-Dispute (marks it disputed and suppresses it for good), `8` Why (shows the rule, the evidence, this
+Dispute (marks it disputed and keeps it from being reported again until `observer_list_max` (50)
+other findings are disputed), `8` Why (shows the rule, the evidence, this
 session's check cost and how to pause) and `9` Dismiss (appends a `Dismissed` line to the ledger entry,
 as `/observer off` does for a finding still shown). The hotkeys are `5` to `9` because the
 built-in side agent's band uses `1` to `4` and `0`, and a hotkey two plugins share presses neither.
 Nothing reaches the main conversation unless the person sends it or auto-send is on. After Dismiss, one row offers
 the built-in side agent's answers on our hotkeys: `5` That was helpful, `6` Not relevant, `7`
-Couldn't understand, `8` Turn off checks (live checks stop for this session only; `/observer off`
-pauses every session) and `9` Close. It clears itself after `observer_feedback_seconds` (20); the answer goes to the usage
+Couldn't understand, `8` Turn off checks (live checks stop in this session, and after `/clear` or a
+resume in the same process, until `/observer on`; `/observer off` pauses every session) and `9` Close. It clears itself after `observer_feedback_seconds` (20); the answer goes to the usage
 file, so `/observer` can show how often findings were worth showing. Not relevant also adds the
 finding to a stored list the next checks are told not to report, nor faults like it; Couldn't
 understand makes every later check ask for plain words. Nothing is sent outside the machine.
@@ -133,7 +167,10 @@ it as resolved by the assistant, even when that reply is stale.
 
 **Auto-send.** With `observer_auto_send` on (off by default, attended or away alike), a finding
 reaches the agent without a button press, framed as the observer's note, never the person's words
-(`observer_auto_note` sets its lead). Found while a main turn runs, it is appended with
+(`observer_auto_note` sets its lead, which also leads a gate refusal). Keep the default's first
+sentence, "The session-flow observer, a side reviewer beside this session, flagged this.", word for
+word in a custom lead: session-flow's friction scan attributes a refused command to the observer
+only when the refusal carries that sentence. Found while a main turn runs, it is appended with
 `$.session.append` and rides the agent's next model request, starting no turn. Found while the
 session is idle, it starts one observer turn with `$.prompt.submit`, unless an observer prompt is
 already waiting, when it is appended and rides that turn. Found right after an observer turn, it is
@@ -160,17 +197,63 @@ turn is not a follow-up and does not count against `observer_followup_turns`; ri
 observer turn, the follow-up rule above applies. `observer_guidance` steers what checks look for; it does not choose what is sent:
 to stop sending, turn auto-send off.
 
+**Routes.** Each finding gets one route; from least to most urgent they are `band`, `digest`,
+`next` and `now`. A check finding's route is the lower of its category's ceiling in
+`observer_route_ceilings` and its urgency line; a missing or `invalid` line takes the ceiling. A
+`fix: session` finding routes `band`, and a harness finding `now`. A `band` finding goes to the
+ledger, the band and its `shown` row only and is never sent to the agent, whatever auto-send says;
+Send to Claude still works. `next` and `digest` take effect with route delivery; until then such a
+finding is delivered as a `now` one is. The default ceilings come from the observer audit's judged
+findings (#20318):
+
+| Category | Ceiling | Judged immediate, all deliveries | Judged immediate among idle submits |
+|---|---|---|---|
+| `decision` | `now` | 45 of 122 | 3 of 8 |
+| `verification` | `now` | 38 of 206 | 12 of 101 |
+| `process` | `now` | 20 of 191 | 3 of 71 |
+| `instruction` | `now` | 12 of 126 | 3 of 61 |
+| `request` | `next` | 3 of 40 | 0 of 6 |
+| `skill` | `next` | 5 of 82 | 0 of 34 |
+| `improvement` | `next` | 3 of 61 | 0 of 9 |
+
+The `now` categories were judged immediate in 9.5% to 36.9% of their deliveries and the `next` ones
+in 4.9% to 7.5%, with none of the 49 idle submits in the `next` categories judged immediate. A
+ceiling bounds the model-written line because the judges agreed on a finding's delivery only 79.2%
+of the time. The ceilings rest on one owner's labels, so they are a user option.
+
 **Gate.** With `observer_gate_check` on, a Bash command matching `observer_gate_pattern` gets a
-check that sees the command, and its evidence may quote that command. The check reads the transcript as the main thread last sent it, which
-ends before the message that made the command, so it is also given the calls that message made
-before the command, each marked `ok`, `pending` or `failed` (refused or errored), and told to count
-only an `ok` one as a step the command needs. With `observer_gate_refusals` at its default `0`, the
-command runs without blocking while a background check records any finding as `observed` (with
-`finding` and `category`) with no mid-turn tool error. When set to `1` or higher, the gate holds
-the command until the check returns and refuses it with the observer's note at most
+check that sees the command, and its evidence may quote that command. The default pattern matches
+outward GitHub and git writes: `git push`; `gh pr` create, merge, comment, review, ready, edit and
+close; `gh issue` create, comment, edit and close; `gh release` create, edit, delete and upload;
+`gh api` with a writing method; and `gh api graphql` mutations. The check reads the transcript as
+the main thread last sent it, which can end before the message that made the command, so it is
+also given the calls that message made before the command, each marked `ok` or `failed` (refused
+or errored), and told to count only an `ok` one as a step the command needs. The check starts
+only once those calls have finished, so a call still running never counts against the command.
+
+With `observer_gate_refusals` at its default `0` the gate is observe-only: the command runs without
+waiting, and the background check waits for the earlier calls however long they run, then gets the
+whole `observer_gate_timeout_seconds`. Since the command did not wait, the check is told it already
+ran and that the transcript may show it. A call still unfinished when the message's step ends (the
+next model step or the turn's end) ends the check as `timeout` with `pending`, and a pause during
+the wait skips the check. It records each finding, whatever its category, as an
+`observed` row naming the finding and the command, refusing nothing, so the share of gate findings
+that are not useful can be measured before refusals are turned on. When set to `1` or higher, the
+gate holds the command until the check returns and refuses it with the observer's note at most
 `observer_gate_refusals` times, after which it runs and its row carries `repeat: true`, so the usage
-file shows refused commands retried unchanged. No finding, a fork error or
-`observer_gate_timeout_seconds` (default 30) lets the command run: an observer fault never blocks work.
+file shows refused commands retried unchanged. Of the route ceilings the gate honors only `band`: a
+finding with urgency `next` or `digest`, or in a category whose ceiling is `band`, is recorded
+`observed` and refuses nothing. The `now`, `next` and `digest` ceilings do not apply there, since
+the gate fires only before an outward command, which the `now` rule names, while `band` means never
+sent to the agent and a refusal's note would send it. While it holds the command, the wait for the earlier
+calls counts toward `observer_gate_timeout_seconds` and ends a second before the hook's own time
+limit, so the hook is not dropped mid-wait; a call still running then ends the check as `timeout`
+with `pending`, and the command runs. No finding, a fork error or `observer_gate_timeout_seconds`
+(default 30) lets the command run: an observer fault never blocks work.
+A gate finding that refuses nothing is recorded only: an `observed` one, whose command ran without
+waiting for it, a `deferred` one (an `observer_defer_kinds` category, at `observer_gate_refusals`
+`1` or higher), and an `allowed_after_refusals` one, whose command already used its refusals, each
+get a usage row and never reach the ledger, the band or the agent.
 
 **Harness checks.** With `observer_harness_check` on (off by default), the pure module
 `hooks/observer-harness.ts` (event in, findings out) runs seven scripted checks on the main thread
@@ -210,6 +293,14 @@ that call no model, so they cost no tokens:
   (default 3, `0` off) across two or more sessions, it reports one finding routed to a dedicated
   session running `/corrections:codify <rule>`, once per rule across sessions.
 
+The hook timing records, the Stop hook summary and the `credential_org` entry are transcript records
+Claude Code does not document. `reference/canaries.json` watches the keys holding each hook's timing,
+each Stop hook's label and the organization id: when no attachment or system record of the newest
+Claude Code version carries one, a `/session-flow:audit-sessions` report lists it under Drift as
+`canary-lost`, leaving the report's status unchanged, since no audit metric reads these keys. A key
+one record type drops while another keeps it, such as a hook timing `hook_success` loses and
+`hook_non_blocking_error` keeps, is not reported.
+
 A resumed session reads its context zone, rate-limit resets and shown cache-miss causes back from
 its usage rows (`zone`, `window` and `resetsAt`, `cause`), so a new process does not show them again.
 
@@ -234,7 +325,7 @@ reports, once per peer and item in this session, an item a live peer also holds.
 names the peer's session id and working directory and the shared item, and offers to message it
 with `SendMessage` or `$.session.send({ to: { sessionId }, text })`; nothing is sent on its own.
 A record not refreshed for 12 hours (a crashed session) is ignored and deleted; a session deletes
-its own record at `session.end`. The pure module `hooks/observer-peers.ts` holds the logic; it calls
+its own record at `session.end`, and after `/clear` or a resume registers again under its new id. The pure module `hooks/observer-peers.ts` holds the logic; it calls
 no model and runs no process. It sees only peers that load session-flow with the option on, and
 headless runs never register.
 
@@ -250,14 +341,24 @@ when there were any (a trigger the backoff or a pause skips is not counted); eac
 disputed, dismissed, ignored, resolved, and the answers after Dismiss) appends one too, with the
 finding's `category` and `key` (8 hex digits of the FNV-1a hash of its lowercased text), and so
 does each opening of a finding's Why view, as `why_opened`. Auto-send adds
-`auto_sent` rows (delivery `append` or `submit`, note length in `chars`, and `stepsLate` for an
-append), `auto_send_failed` rows with the error, and one row per observer turn with its token usage;
-gate rows carry trigger `gate`, outcome `refused`, `observed` (with `finding` and `category` when `observer_gate_refusals` is `0`), `deferred` (a finding of an `observer_defer_kinds` category, which never refuses), `none`, `timeout`, `error` or
-`allowed_after_refusals`, and `repeat`. A `parse_failed` row, check or gate, adds `reason`
+`auto_sent` rows (delivery `append` or `submit`, note length in `chars`, `stepsLate` for an
+append, and the finding's `category` and `key`; a row that sends a batch counts it in `held` or
+`deferred` and names only the batch's last finding), `auto_send_failed` rows with the error, and
+one row per observer turn with its token usage; gate rows carry trigger `gate`, outcome `observed` (every finding while `observer_gate_refusals` is `0`, or at `1` or higher one the route rule in "Gate" lets run), `refused`, `deferred` (at `1` or higher, a finding of an `observer_defer_kinds` category, recorded only: it never refuses and is never delivered), `none`, `timeout`, `error` or
+`allowed_after_refusals`, and `repeat`. An `observed`, `refused` or `deferred` row carries the
+finding's `finding`, `category`, `rule` and `evidence` (redacted and cut to `observer_field_max`),
+its `source` when given, its `urgency` (`missing` when absent), and the `command`, redacted, on one
+line and cut to 240 characters. A gate
+check that waited for earlier calls in its message adds `waitMs`, which its `latencyMs` leaves out
+(a held command waited both), and one that stopped waiting adds `pending`, the count still running.
+A `parse_failed` row, check or gate, adds `reason`
 (`no_finding`, `no_rule`, `bad_category`, `field_too_long:finding` or `no_evidence`) and, when the reply had a
 finding, the `lengths` of its finding, rule and evidence; never the reply text. A `shown` check row
-and a `refused` gate row carry the finding's `category`; a `shown` check row also carries its
-`key` and redacted `rule`, which the codify check counts. A `stale` check row carries `held`, and
+carries the finding's `category`, `key` and redacted `rule`, which the codify check counts; its
+`urgency` (`now`, `next`, `digest`, `missing` or `invalid`), `route`, redacted `source` when given,
+and `ruleKey`: `s:` and the FNV-1a hash of the source (lowercased, `\` as `/`, a leading `./`
+dropped, whitespace collapsed, no space around `>`, no trailing period), or, with no source or
+`conversation`, `r:` and the hash of the rule. A `stale` check row carries `held`, and
 the next check's row carries `carried: true` when its prompt quoted that stale finding, or
 `carried: false` when it could not be redacted and was left out. That file is
 how a day's cost is read, and its presence tells the catch-up this session had live checks.
@@ -283,8 +384,10 @@ this session and for the last 24 hours of usage files, the checks by trigger and
 The lasting switches are the `observer_*` options in `/plugin configure`.
 
 **Cost.** Every check bills the session's account. The end-of-turn trigger fires on most turns of a
-working session, so it stays off by default until one working session's per-check usage and checks
-per hour have been measured from the usage file and accepted.
+working session, so it stays off by default. One user's usage files from 2026-11-25 to 2026-12-13
+measured its cost: a turn-end check took a median 7.5 s (4,787 checks), a check of any trigger used
+a mean 413k cache-read tokens (9,100 checks), and 17.5% of turn-end checks came back `stale`. Checks
+per hour is still unmeasured.
 
 ## Catch-up
 
@@ -424,20 +527,21 @@ Declared in the plugin manifest; the module and the SessionStart hook read the s
 | `observer_turn_end_check` | `false` | Live check at the end of each tool-using turn (see "Cost" above). Idle delivery under auto-send needs it on. |
 | `observer_step_every` | `6` | Model steps between step checks. |
 | `observer_auto_send` | `false` | Deliver findings to the agent without a button press (see "Auto-send"). |
-| `observer_auto_note` | the plugin-voice note | Text that leads an auto-sent note or a gate refusal. |
+| `observer_auto_note` | the plugin-voice note | Text that leads an auto-sent note or a gate refusal; keep its first sentence word for word (see "Auto-send"). |
 | `observer_guidance` | `""` | The person's own guidance, added to every live check's prompt; never the catch-up's. |
 | `observer_guidance_max` | `2000` | Characters of guidance kept. |
 | `observer_check_prompt` | `""` | Replaces the built-in check instructions; the already-reported lists and the answer shape stay. A replacement that breaks the answer shape shows as `parse_failed`. |
 | `observer_change_check` | `false` | Check at the step after one that called a tool in `observer_change_tools`. |
 | `observer_change_tools` | `Edit,Write,NotebookEdit` | Comma-separated tool names that count as a change. |
-| `observer_gate_check` | `false` | Check matching Bash commands (see "Gate"): in the background while `observer_gate_refusals` is `0`, held until the check returns when it is `1` or higher. |
-| `observer_gate_pattern` | `git push`, `gh pr create\|merge\|comment\|review`, `gh issue create\|comment`, `gh api` with a writing method | Regular expression for the commands the gate checks. |
-| `observer_gate_timeout_seconds` | `30` | Longest a gate check runs; at `observer_gate_refusals` 1 or more, the longest a matching command waits before it runs. |
-| `observer_gate_refusals` | `0` | Times the same command is refused before it runs; `0` (default) records findings as `observed` without refusing, and `1` or higher blocks. |
+| `observer_gate_check` | `false` | Check matching Bash commands once the earlier calls in their message finish (see "Gate"): in the background and observe-only while `observer_gate_refusals` is `0`, held until the check returns when it is `1` or higher. |
+| `observer_gate_pattern` | `git push`, `gh pr create\|merge\|comment\|review\|ready\|edit\|close`, `gh issue create\|comment\|edit\|close`, `gh release create\|edit\|delete\|upload`, `gh api` with a writing method, `gh api graphql` mutations | Regular expression for the commands the gate checks. |
+| `observer_gate_timeout_seconds` | `30` | Longest a gate check runs once the earlier calls in its message finish; at `observer_gate_refusals` 1 or more, the longest a matching command waits before it runs, that wait included. |
+| `observer_gate_refusals` | `0` | Times the same command is refused before it runs; `0` (default) is observe-only, recording each finding as `observed` with its command and refusing nothing, and `1` or higher blocks. |
 | `observer_request_check` | `false` | Add the `request` category to the live checks. |
 | `observer_skill_check` | `false` | Add the `skill` category; the repository's `observer.skill_check` wins. |
 | `observer_improvement_check` | `false` | Add the `improvement` category; the repository's `observer.improvement_check` wins. |
 | `observer_defer_kinds` | `""` | Categories auto-send holds to the turn's end; the repository's `observer.defer_kinds` wins. |
+| `observer_route_ceilings` | `decision:now,verification:now,process:now,instruction:now,request:next,skill:next,improvement:next` | Comma-separated `category:route` pairs, each the most urgent route a finding of that category can take (see "Routes"). Categories are the seven check categories, not `harness`; routes are `now`, `next`, `digest` and `band`. A category left out keeps its default. One invalid pair drops the whole value to the default and writes an `option_invalid` row. The gate honors only `band`. Not a repository-layer key. |
 | `observer_followup_turns` | `1` | With auto-send on, follow-up observer turns allowed between two turns the person starts; past it, or at `0`, findings are appended and ride the next turn (see "Auto-send"). |
 | `observer_codify_threshold` | `3` | Rule findings across sessions before a codify finding; `0` is off; the repository's `observer.codify_threshold` wins. |
 | `observer_harness_check` | `false` | Run the scripted harness checks (see "Harness checks"); they call no model. |
@@ -513,6 +617,10 @@ is never reclaimed** (staleness is a dead pid; age is only a fallback when liven
   `previous_session_id` pointers, because applying retro's Phase 1.0 continuity gate needs an
   in-session judgment; a later in-session checkpoint reconciles them. **Trigger:** a safe headless way
   to resolve the continuity gate.
+- **Repository-layer route key.** `observer_route_ceilings` is a user option only; the repository
+  layer has no route key, because the default ceilings rest on one owner's labels. **Trigger:**
+  labels from more than one consumer support one set of ceilings, or another plugin reads the route
+  fields.
 - **Cross-session spend report.** Each check's usage is in its session's live usage file and each
   catch-up run's in its status file; totals across sessions are `harness-ops:observability`
   territory. **Trigger:** a need to report observer spend across sessions.
