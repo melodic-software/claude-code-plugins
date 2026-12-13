@@ -19,6 +19,7 @@ write to that ledger and add no second format.
 ## Contents
 
 - [Live checks](#live-checks)
+- [Measuring the observer](#measuring-the-observer)
 - [Catch-up](#catch-up)
 - [Redaction and the untrusted-data boundary](#redaction-and-the-untrusted-data-boundary)
 - [The analysis run: flags and the `--bare` / auth coupling](#the-analysis-run-flags-and-the---bare--auth-coupling)
@@ -429,6 +430,46 @@ working session, so it stays off by default. One user's usage files from 2026-11
 measured its cost: a turn-end check took a median 7.5 s (4,787 checks), a check of any trigger used
 a mean 413k cache-read tokens (9,100 checks), and 17.5% of turn-end checks came back `stale`. Checks
 per hour is still unmeasured.
+
+## Measuring the observer
+
+`/session-flow:audit-sessions observer --since <day> --until <day>` labels one window of live-check
+findings; that skill's `actions/observer.md` runs it and its `reference/observer-label-guide.md`
+defines the fields. One event is a `shown` row or a gate `observed` row. The sample holds at least
+100 events, at least 10 per delivery stratum (now append, now submit, next append, queue delivery,
+digest item, band only, gate observed) and 3 per rule key with 3 or more events, and its shares are
+weighted back to the population. Two labelers label every event blind to each other, judging
+`ideal_delivery` from the transcript cut at the finding's time, so the delivered text does not give
+the route away; a third settles their disagreements blind.
+
+**Bars.** Agreement is Krippendorff's α per field, with a bootstrap 95% interval:
+
+| Use of the field | α needed |
+|---|---|
+| Changes a shipped default or turns gate refusals on: `compliance` (the auto-send lead), `would_change` (gate refusals), `ideal_delivery` (a route ceiling) | ≥ .800 |
+| Tunes your own config or monitors: `outcome`, `value` | ≥ .667, tentative |
+| Below .667 | Decides nothing; the label guide is revised before the next run |
+
+- **Gate refusals.** Of gate findings a refusal would act on (urgency `now`, `missing` or `invalid`,
+  a category outside `observer_defer_kinds`, a ceiling other than `band`), the not-useful share is
+  no / (yes + no) of `would_change`. Under 10% on at least 100 decided labels, its Wilson 95%
+  interval beside it, lets your config set `observer_gate_refusals` to 1; the shipped default stays
+  0 until the bar holds on more than one consumer's labels. While refusals are on, each run labels
+  `refused` rows the same way, and a share of 10% or more sets it back to 0.
+- **Route ceilings.** A `next`-ceiling category's judged-immediate share among idle findings that
+  reaches the lowest such share among the `now`-ceiling categories, with at least 30 labeled idle
+  findings or non-overlapping Wilson 95% intervals, raises that category in your
+  `observer_route_ceilings` first; the shipped default follows only when this holds on more than one
+  consumer's labels.
+- **Queue age.** If queue deliveries whose oldest item waited over an hour (`oldestMs`) have a
+  higher negative-or-dropped share than sooner ones, with non-overlapping Wilson 95% intervals, a
+  queued finding gets a one-hour limit after which it is checked again instead of delivered.
+
+**Cadence.** One run per 14-day window while a decision above waits on labels, each labeled within
+16 days of its window's close, before the window's first transcripts pass Claude Code's default
+30-day [`cleanupPeriodDays`](https://code.claude.com/docs/en/settings-reference#cleanupperioddays).
+Once those decisions are made, one pair of windows, before and after, per shipped change to the
+check prompt, the routes or the auto-send leads, and no standing runs.
 
 ## Catch-up
 

@@ -10,15 +10,15 @@ metadata:
 
 # Audit sessions
 
-**Arguments.** `[sweep|pr|trends…] [--scope machine|project] [--since <day>] [--until <day>] [--write-report]`. Full form: `[sweep|sweep-only|excerpts-only|now|ticket|pr|correction|trends|resumed] [--unattended]` and the options above.
+**Arguments.** `[sweep|pr|trends…] [--scope machine|project] [--since <day>] [--until <day>] [--write-report]`. Full form: `[sweep|sweep-only|excerpts-only|now|ticket|pr|correction|trends|resumed|observer] [--unattended]` and the options above.
 
 ## Purpose
 
-Audits sessions across this machine (or a PR) for wasted time/tokens against shipped baselines, routing findings to skills without applying fixes. `correction` judges flagged short turns unranked; `trends` reads `/session-flow:retro` score history + delivery metrics; `resumed` compares resumed-session context across releases. **Not** single-session `/session-flow:retro`, a code/config review, or Claude Code's built-in usage report (see Boundary).
+Audits sessions across this machine (or a PR) for wasted time/tokens against shipped baselines, routing findings to skills without applying fixes. `correction` judges flagged short turns unranked; `trends` reads `/session-flow:retro` score history + delivery metrics; `resumed` compares resumed-session context across releases; `observer` labels a window of session-flow observer findings and scores the labels. **Not** single-session `/session-flow:retro`, a code/config review, or Claude Code's built-in usage report (see Boundary).
 
 ## Arguments
 
-Read `$ARGUMENTS` whole. Strip `--unattended` first (anywhere; governs Boundary). Nine actions (`sweep` = default):
+Read `$ARGUMENTS` whole. Strip `--unattended` first (anywhere; governs Boundary). Ten actions (`sweep` = default):
 
 - `sweep`: passes `--scope`, `--since`, `--until` (UTC `YYYY-MM-DD`), `--write-report` to `sweep.py`.
 - `sweep-only`, `correction`: refuse `--write-report`.
@@ -27,6 +27,7 @@ Read `$ARGUMENTS` whole. Strip `--unattended` first (anywhere; governs Boundary)
 - `ticket`: requires `--pattern '<regex>'` (stop if missing), accepts `--branch '<name>'`, `--scope`, `--since`, `--until`; refuses `--write-report`.
 - `pr`: requires `--number <n>` and `--repo '<owner/repo>'`, accepts `--branch`, `--scope`, `--since`, `--until`; refuses `--write-report`.
 - `resumed`: accepts `--cwd-prefix '<prefix>'` (repeatable), `--since`, `--until`, `--baseline '<v>'` + `--candidate '<v>'`, `--min-per-side <n>`; refuses `--scope` and `--write-report`.
+- `observer`: requires `--since` and `--until`; refuses everything else.
 Stop and name this accepted set on any other token; never guess.
 
 ## Consumer modes (`sweep-only` & `excerpts-only`)
@@ -110,6 +111,7 @@ Run before replying on every action except `sweep-only`/`excerpts-only` (`trends
   6. Present `Judged (unranked)`: state calls are model judgments with no labeled agreement figure, never ranked beside measured findings; suggest `/corrections:codify` (if enabled) (or `(not installed)`).
 - **`trends`**: no options, skips Steps 1–2 and first-collect disclosure; follow [actions/trends.md](actions/trends.md).
 - **`resumed`**: skips Steps 1–2, read-only; follow [actions/resumed.md](actions/resumed.md).
+- **`observer`**: labels one window of session-flow observer findings; skips Steps 1–2; follow [actions/observer.md](actions/observer.md).
 
 ## Boundary, the built-in `/insights` command
 

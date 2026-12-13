@@ -3,6 +3,8 @@
 How a labeler judges one observer finding, and how labels are sampled and checked for agreement.
 [`scripts/observer_labels.py`](../scripts/observer_labels.py) computes the sample, α and shares;
 a test keeps its `FIELDS` values equal to the Fields table below.
+[`scripts/observer_extract.py`](../scripts/observer_extract.py) builds the events, the packets and
+the adjudicated labels; [`actions/observer.md`](../actions/observer.md) runs them in order.
 
 ## Events and units
 
