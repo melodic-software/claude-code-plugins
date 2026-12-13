@@ -183,7 +183,14 @@ the denominator beside it. `NOTHING TO AUDIT` is **not** that outcome; see "Repo
 - **This skill (marketplace plugin).** Audits grants for portability and auto mode durability
   across frontmatter and every settings scope, and writes nothing.
 
-**Native suggestions** are on unless `native_suggestions` resolves `off`: the `native_suggestions` key of `<home>/harness-config.local.yaml` wins over the same key of `<home>/harness-config.yaml` (`<home>` is what `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh"` prints, else `docs/conventions`), which wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset); with none set they are on. A value other than `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. When off, skip the offer below and write nothing in its place, not even a note that it was skipped or why.
+**Native suggestions.** Resolve `native_suggestions` by walking these layers from highest to lowest and stopping at the first one that is set:
+
+1. The `native_suggestions` key of `<home>/harness-config.local.yaml`.
+2. The same key of `<home>/harness-config.yaml`.
+3. `${user_config.native_suggestions}` (a literal unexpanded token means unset).
+4. None set: `on`.
+
+`<home>` is what `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh"` prints, else `docs/conventions`. If the layer you stop at holds a value other than `on` or `off`, name it and resolve `on`; never fall through to a lower layer. When the result is `off`, skip the offer below and write nothing in its place, not even a note that it was skipped or why.
 
 **Routing.** When a finding calls for adding, removing, or rewriting a settings rule, offer it to
 the person: If /permissions is available in your session (gate basis: not gated in the extraction,

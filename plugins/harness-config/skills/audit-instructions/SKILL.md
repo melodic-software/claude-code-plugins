@@ -37,7 +37,14 @@ Report-only, no `--fix`; every diff is human-gated and a clean audit is valid. `
 
 - **`doctor` (`prompt-audit`):** operator-run vendor audit ([reference/native-doctor.md](reference/native-doctor.md)); never chain into `/doctor` or ask it to apply proposals.
 
-**Native suggestions (`native_suggestions`):** on unless resolved `off`: `<home>/harness-config.local.yaml` > `<home>/harness-config.yaml` (`<home>` from `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh"`; exit 1 or 4 -> `docs/conventions`; any other exit e.g. 5 -> read neither file) > `${user_config.native_suggestions}` (literal unexpanded token = unset) > default `on`. A value other than `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. **When off, skip the offer below and write nothing in its place, not even a note that it was skipped or why.**
+**Native suggestions.** Resolve `native_suggestions` by walking these layers from highest to lowest and stopping at the first one that is set:
+
+1. The `native_suggestions` key of `<home>/harness-config.local.yaml`.
+2. The same key of `<home>/harness-config.yaml`.
+3. `${user_config.native_suggestions}` (a literal unexpanded token means unset).
+4. None set: `on`.
+
+`<home>` comes from `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh"`; exit 1 or 4 -> `docs/conventions`; any other exit e.g. 5 -> read neither file. If the layer you stop at holds a value other than `on` or `off`, name it and resolve `on`; never fall through to a lower layer. **When the result is `off`, skip the offer below and write nothing in its place, not even a note that it was skipped or why.**
 
 **Routing.** At the end of the run, offer it to the person:
 If /doctor is available in your session (gate basis: the settings that can hide it, and our rule to offer it only when the bundled `claude-api` skill also resolves; records in [reference/native-doctor.md](reference/native-doctor.md)) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), you can run `/doctor prompt-audit` alongside this skill. An unattended run omits the offer, writes `Withheld suggestion (unattended): /doctor` in the output, and does not ask.
@@ -145,8 +152,8 @@ Tier is `mechanical` or `behavioral`. Each actionable finding includes a fenced 
 
 ## Gotchas
 
-- **Examples are not scaffolding:** flag only when pinning task approach, never output format ([use examples effectively](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices#use-examples-effectively)).
-- **Bare prohibitions go positive first:** rewrite to what to do; add rationale only where a hard "never" survives.
+- **Examples are not scaffolding:** never flag output-format examples or problem-method-answer worked examples; flag only an example that pins one approach where several are valid ([use examples effectively](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices#use-examples-effectively)).
+- **Bare prohibitions get their reason:** add why; for output-format prohibitions, also say what to do instead.
 - **Behavioral findings are proposals, not confident cuts** (see Deletion tiers in [criteria.md](reference/criteria.md)).
 - **Windows:** run bash pre-scans through Git Bash. **Conflict pairs need two files:** single-surface `conflict-scan.sh` always reports clean.
 

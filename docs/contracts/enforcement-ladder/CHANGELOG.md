@@ -4,6 +4,12 @@ Notable changes to the enforcement ladder (SemVer). Renaming, removing or moving
 bump. Adding a rung, a reader's selection rule or a boundary-rule location is a minor bump.
 Wording-only clarification is a patch.
 
+## [3.5.1] - 2026-12-13
+
+- Changed: Tier 4 states a guidance rule with the reason it matters, and "A recurring correction"
+  adds a missing reason when it strengthens a loaded and ignored rule. No rung, id or rule
+  changes.
+
 ## [3.5.0] - 2026-11-28
 
 - Added: the guardrail criterion opens with a classify step by the organization's enforceability

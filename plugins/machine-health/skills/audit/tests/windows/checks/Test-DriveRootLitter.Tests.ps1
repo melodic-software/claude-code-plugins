@@ -121,7 +121,7 @@ Describe 'Test-DriveRootLitter' -Tag 'check' {
             @($first.detail.residue.name) | Should -Be @('aaa-stray', 'mmm-stray', 'zzz-stray')
             ($first.detail.residue | ConvertTo-Json -Depth 5) |
                 Should -Be ($second.detail.residue | ConvertTo-Json -Depth 5) `
-                -Because 'identical machine state must produce identical findings (identical_streak)'
+                -Because 'identical machine state must produce identical findings, so the demotion rule sees an unchanged check'
         }
     }
 

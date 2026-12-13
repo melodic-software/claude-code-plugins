@@ -155,6 +155,9 @@ across models.
 - **Force a tool only on a model whose row accepts it.** Where the forcing-tool-use table rejects
   `any` and `tool`, name the tool in the prompt under `auto`, use strict tool use for schema-valid
   arguments, or structured outputs for a fixed JSON shape.
+- **End the request on a user turn.** On the models the prefill pointer names, a prefilled last
+  assistant turn returns a 400: ask for the shape in the prompt, and use structured outputs or a
+  tool with an enum for a fixed format or label.
 - **Pass thinking blocks back unchanged across a model switch**, and let the API decide which
   blocks the target reads; strip none yourself. What a dropped block costs, and whether a stripped
   one errors, resolve at the preservation pointer.
@@ -171,6 +174,8 @@ across models.
   [Forcing tool use](https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools#forcing-tool-use)
   and
   [Response prefill and forced tool use](https://platform.claude.com/docs/en/build-with-claude/thinking#response-prefill-and-forced-tool-use);
+  for prefill, see
+  [Migrating away from prefilled responses](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices#migrating-away-from-prefilled-responses);
   for which models keep prior thinking and read which blocks, see
   [Thinking block preservation by model](https://platform.claude.com/docs/en/build-with-claude/thinking#thinking-block-preservation-by-model);
   for trading effort against model choice, see
