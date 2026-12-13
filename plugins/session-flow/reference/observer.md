@@ -154,8 +154,9 @@ the command until the check returns and refuses it with the observer's note at m
 file shows refused commands retried unchanged. No finding, a fork error or
 `observer_gate_timeout_seconds` (default 30) lets the command run: an observer fault never blocks work.
 A gate finding that refuses nothing is recorded only: an `observed` one, whose command ran without
-waiting for it, and a `deferred` one (an `observer_defer_kinds` category, at any
-`observer_gate_refusals`) each get a usage row and never reach the ledger, the band or the agent.
+waiting for it, a `deferred` one (an `observer_defer_kinds` category, at any
+`observer_gate_refusals`), and an `allowed_after_refusals` one, whose command already used its
+refusals, each get a usage row and never reach the ledger, the band or the agent.
 
 **Harness checks.** With `observer_harness_check` on (off by default), the pure module
 `hooks/observer-harness.ts` (event in, findings out) runs seven scripted checks on the main thread
