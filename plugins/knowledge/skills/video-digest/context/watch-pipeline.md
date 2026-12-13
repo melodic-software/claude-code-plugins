@@ -155,7 +155,7 @@ watch records it as a source-quality red flag in `recommendations/questions.md`.
 the slice directory and the temp session, never the `--target` repo, and synthesis never
 implements ([Phase 8](#phase-8-synthesis)).
 
-Mark each phase in `watch.json` after the wave completes (idempotent, re-running an
+Mark each phase in `watch.json` after the stage completes (idempotent, re-running an
 already-marked phase is a no-op):
 
 ```bash
