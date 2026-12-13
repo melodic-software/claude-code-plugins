@@ -230,6 +230,10 @@ deny "a label edit, then a create whose body breaks the format" "gh pr edit 5 --
 deny "a comment, then a create whose body breaks the format" "gh pr comment 5 --body hi; gh pr create --title t --body-file nofix.md" "$FULL" 'Missing a "## Fix" section'
 deny "a compliant create, then an edit whose body breaks the format" "gh pr create --title t --body-file good.md; gh pr edit 5 --body-file nofix.md" "$FULL" 'Missing a "## Fix" section'
 deny "another repository's create, then this repository's create breaking the format" "gh issue create -R other/repo --title t --body x; gh pr create -R acme/widgets --title t --body-file nofix.md" "$FULL" 'Missing a "## Fix" section'
+pass "a compliant create here, then a short body for another repository named before the action" "gh pr -R acme/widgets create --title t --body-file good.md; gh pr -R other/repo create --title t --body short" "$FULL"
+deny "a breaking create here, then a short body for another repository named before the action" "gh pr -R acme/widgets create --title t --body-file nofix.md; gh pr -R other/repo create --title t --body short" "$FULL" 'Missing a "## Fix" section'
+pass "--repo= before the action naming another repository" "gh pr --repo=other/repo create --title t --body-file nofix.md" "$FULL"
+deny "--repo= before the action naming this repository" "gh pr --repo=acme/widgets create --title t --body-file nofix.md" "$FULL" 'Missing a "## Fix" section'
 pass "two compliant segments" "gh pr create --title t --body-file good.md && gh pr edit 5 --body-file good.md" "$FULL"
 
 printf '%s\n' "$INOAC" >"$ISSUE/edited.md"

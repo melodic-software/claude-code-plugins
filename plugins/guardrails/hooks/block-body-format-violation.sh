@@ -175,9 +175,9 @@ _bfv_bash() {
   form="${GHPOST_SEG_FORM[k]}"
   _BFV_FORM="${form#gh-}"
   GHPOST_TEXTS=("${GHPOST_TEXTS[@]:GHPOST_SEG_START[k]:GHPOST_SEG_LEN[k]}")
-  local re_repo='(^|[[:space:]])(-R|--repo)(=|[[:space:]]+)?([^[:space:];&|)]+)'
-  if [[ " ${GHPOST_TEXTS[*]} " =~ $re_repo || "$COMMAND" =~ $re_repo ]]; then
-    local r="${BASH_REMATCH[4]}"
+  local r="${GHPOST_SEG_REPO[k]-}" re_repo='(^|[[:space:]])(-R|--repo)(=|[[:space:]]+)?([^[:space:];&|)]+)'
+  [[ -z "$r" && " ${GHPOST_TEXTS[*]} " =~ $re_repo ]] && r="${BASH_REMATCH[4]}"
+  if [[ -n "$r" ]]; then
     r="${r//[\"\']/}"
     _bfv_slug_to _BFV_TARGET "$r" || exit 0
   fi
