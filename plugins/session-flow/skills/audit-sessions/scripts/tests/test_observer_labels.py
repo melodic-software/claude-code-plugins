@@ -242,10 +242,10 @@ class SampleTests(Case):
             rows.append(
                 gate_row(k, "s1", f"git push {k}", f"2026-12-01T10:{k:02d}:00Z")
             )
-        for k in range(3):
-            rows.append(
-                gate_row(200 + k, "s2", "gh pr create", f"2026-12-01T11:0{k}:00Z")
-            )
+        rows.extend(
+            gate_row(200 + k, "s2", "gh pr create", f"2026-12-01T11:0{k}:00Z")
+            for k in range(3)
+        )
         data = self.sample(rows)
         ids = {e["id"] for e in data["sample"]}
         self.assertEqual(ids, {f"g{k}" for k in range(10)} | {"g200"}, sorted(ids))
@@ -301,7 +301,7 @@ class SampleTests(Case):
         data = self.sample(population())
         sample: list[Row] = data["sample"]
         self.assertEqual(len(sample), 100)
-        by_stratum = {s: 0 for s in STRATA}
+        by_stratum = dict.fromkeys(STRATA, 0)
         for e in sample:
             by_stratum[e["stratum"]] += 1
         for stratum, size in STRATA.items():
