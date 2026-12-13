@@ -161,8 +161,9 @@ refusal is reported and the session moves on, as in 4.2.
 
 Behind a merge queue (claude-code-plugins) the queue sets the strategy, so pass no strategy flag.
 Pass `--auto` only on a merge-queue or auto-merge base, always pinned to `HEAD_SHA`. Never pass
-`--admin` on a merge-queue base: it merges past the queue, so the merged tree never ran the
-merge-group checks; arm `--auto --match-head-commit` instead. On any other base, pass `--admin`
+`--admin` on a merge-queue base
+([GitHub](../../../reference/providers/github/pull-request/merge.md#merge-command)); arm
+`--auto --match-head-commit` instead. On any other base, pass `--admin`
 only where a required code-owner review blocks an otherwise ready merge and the consumer's policy
 allows an admin merge for the repository. Confirm queue entry per
 [4.2.2](#422-confirm-queue-entry), then wait, in the background, until the PR reads `MERGED` or
