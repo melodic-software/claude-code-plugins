@@ -42,6 +42,8 @@ test('isResolved reads its line outside the evidence quote only', async () => {
   expect(isResolved('finding: none\nresolved: yes')).toBe(true)
   expect(isResolved('finding: x\nevidence: ```\nresolved: yes\n```\nrule: r')).toBe(false)
   expect(isResolved('finding: x\nevidence:\n> resolved: yes\nrule: r')).toBe(false)
+  expect(isResolved('finding: x\nevidence:\n> ran push\n```\nresolved: yes\n```')).toBe(false)
+  expect(isResolved('finding: x\nevidence: ran push\n```\nresolved: yes\n```')).toBe(false)
   expect(isResolved('finding: x\nevidence: ```\nresolved: yes\n```\nresolved: yes')).toBe(true)
 })
 
@@ -62,6 +64,8 @@ test('parseReply reads a block opened on the evidence line and ends the quote wh
   expect(reply('evidence:\n```gh pr merge 12\nfix: issue')).toMatchObject({ kind: 'finding', value: { evidence: 'gh pr merge 12', fix: { route: 'issue' } } })
   expect(reply('evidence:\n```gh pr merge 12\n```\n\nThat skipped the verdict.\nfix: issue')).toMatchObject({ kind: 'finding', value: { evidence: 'gh pr merge 12', fix: { route: 'issue' } } })
   expect(evidence('evidence:\n> gh pr merge 12\n```\nunrelated snippet\n```')).toBe('gh pr merge 12')
+  expect(reply('evidence:\n> ran push\n```\nfix: session\n```')).toEqual({ kind: 'finding', value: { finding: 'x.', category: 'process', rule: 'r', evidence: 'ran push' } })
+  expect(reply('evidence: ran push\n```\nfix: session\n```\nfix: issue')).toMatchObject({ kind: 'finding', value: { evidence: 'ran push', fix: { route: 'issue' } } })
   expect(evidence('evidence:\n  > ran gh pr merge 12\n> without a verdict')).toBe('ran gh pr merge 12 without a verdict')
   expect(parseReply('finding: x\nevidence: ```bash\ngh pr merge 12\ncategory: process\nrule: r')).toMatchObject({ kind: 'finding', value: { evidence: 'gh pr merge 12', category: 'process', rule: 'r' } })
   expect(reply('evidence:\n> fix: session cleanup')).toEqual({ kind: 'finding', value: { finding: 'x.', category: 'process', rule: 'r', evidence: 'fix: session cleanup' } })

@@ -141,30 +141,41 @@ const readEvidence = (lines: readonly string[]) => {
   if (at < 0) return { evidence: '', rest: lines }
   const inline = (EVIDENCE.exec(lines[at] ?? '')?.[1] ?? '').trim()
   const f = fenceOf(inline)
+  const bare = (line: string) => line.replace(/^[\s>]*/, '').trim()
+  const tail = (after: number) => {
+    let inside = false
+    const unfenced = lines.slice(after).filter(l => {
+      const g = fenceOf(bare(l))
+      if (g.open && !(g.close && g.inner !== '')) inside = !inside
+      return !g.open && !inside
+    })
+    return [...lines.slice(0, at + 1), ...unfenced]
+  }
   const opensFence = (g: ReturnType<typeof fenceOf>) => g.open && !g.close && TAG.test(g.inner)
   const fencedInline = opensFence(f)
-  if (!fencedInline && !OPENS_BLOCK.test(inline)) return { evidence: unquote(f.open && f.close ? f.inner : inline), rest: lines }
+  if (!fencedInline && !OPENS_BLOCK.test(inline)) return { evidence: unquote(f.open && f.close ? f.inner : inline), rest: tail(at + 1) }
   const base = depth(lines[at] ?? '')
-  const bare = (line: string) => line.replace(/^[\s>]*/, '').trim()
   const isLabel = (line: string) => LABEL.test(line) && depth(line) <= base
-  const keep = (from: number, to: number, after: number) => ({
-    evidence: unquote(lines.slice(from, to).map(bare).filter(t => t !== '').join(' ')),
-    rest: [...lines.slice(0, at + 1), ...lines.slice(after)],
-  })
   let start = at + 1
   if (!fencedInline) while (start < lines.length && bare(lines[start] ?? '') === '') start++
   const first = lines[start] ?? ''
-  if (fencedInline || opensFence(fenceOf(bare(first)))) {
+  const g0 = fenceOf(bare(first))
+  if (fencedInline || (g0.open && !g0.close)) {
     const from = fencedInline ? at + 1 : start + 1
+    const lead = fencedInline || TAG.test(g0.inner) ? [] : [g0.inner]
     const closes = (l: string) => {
       const g = fenceOf(bare(l))
       return g.open && g.inner === ''
     }
+    const keep = (to: number, after: number) => ({
+      evidence: unquote([...lead, ...lines.slice(from, to).map(bare)].filter(t => t !== '').join(' ')),
+      rest: tail(after),
+    })
     const close = lines.findIndex((l, i) => i >= from && closes(l))
-    if (close >= 0) return keep(from, close, close + 1)
+    if (close >= 0) return keep(close, close + 1)
     const label = lines.findIndex((l, i) => i >= from && isLabel(l))
     const stop = label < 0 ? lines.length : label
-    return keep(from, stop, stop)
+    return keep(stop, stop)
   }
   const quoted = depth(first) > base
   const margin = indent(first)
@@ -178,7 +189,7 @@ const readEvidence = (lines: readonly string[]) => {
     if (end > start && (g.open || (quoted ? depth(line) <= base : indent(line) < margin))) break
     quote.push(g.open ? g.inner : text)
   }
-  return { evidence: unquote(quote.join(' ')), rest: [...lines.slice(0, at + 1), ...lines.slice(end)] }
+  return { evidence: unquote(quote.join(' ')), rest: tail(end) }
 }
 
 export const isResolved = (text: string) => readEvidence(clean(text).split(/\r?\n/)).rest.some(l => /^\s*resolved\s*:\s*yes\b/i.test(l))

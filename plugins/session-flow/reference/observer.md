@@ -57,7 +57,7 @@ When the `evidence:` line is empty or only opens a block (a code fence, `|`, `>`
 below"), the quote under it counts as the evidence: one fenced block up to its closing fence (a fence
 left open ends at the next label), or else one paragraph, which ends at a blank line, a label, a
 fence line, or a line that leaves the block quote or the indent of its first line. No other field,
-`resolved: yes` included, is read from inside the quote. A finding with no evidence, or evidence that only says there is none (such as `none`,
+`resolved: yes` included, is read from inside the quote or from a code fence after the label. A finding with no evidence, or evidence that only says there is none (such as `none`,
 `n/a`, `not given`, `unknown`, or text with no letter or digit), is dropped, never shown, sent or
 used to refuse a command, and counts as `parse_failed` with reason `no_evidence`. An optional last line routes the fix: `fix: session` (a dedicated session, with a
 ready command as harness findings carry, never auto-sent) or `fix: issue` (file it under the
