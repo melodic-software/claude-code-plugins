@@ -308,7 +308,7 @@ const runCheck = async ($: EngineInterface, trigger: Trigger, turnId: string, st
     const paused = await $.store.get('paused').then(v => v === true, () => true)
     await dispatch($, { kind: 'check-finished', paused }).catch(() => undefined)
     const latencyMs = (await $.clock.now()) - started
-    await record($, { at: await iso($), trigger, turnId, step: stepIndex, outcome, latencyMs, usage, ...detail, ...(category ? { category, key, rule } : {}), ...(carried ? { carried: true } : {}) }).catch(() => undefined)
+    await record($, { at: await iso($), trigger, turnId, step: stepIndex, outcome, latencyMs, usage, ...(req.busyDropped ? { busyDropped: req.busyDropped } : {}), ...detail, ...(category ? { category, key, rule } : {}), ...(carried ? { carried: true } : {}) }).catch(() => undefined)
   }
   if (rule !== undefined) await codifyCheck($, rule).catch(() => undefined)
 }
