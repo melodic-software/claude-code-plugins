@@ -54,7 +54,8 @@ graphql)
     echo "gh: GitHub GraphQL is not available from Claude Code sessions; use the REST API (HTTP 403)" >&2
     exit 1
   fi
-  if [[ "$query" == *"node("* ]]; then f=graphql_node.json
+  if [[ "$query" == *isMergeQueueEnabled* ]]; then f=graphql_queue.json
+  elif [[ "$query" == *"node("* ]]; then f=graphql_node.json
   elif [[ "$query" == *"object("* ]]; then f=graphql_scope.json
   elif [[ "$query" == *"nodes("* ]]; then f=graphql_labels.json
   elif [[ -n "$cursor" ]]; then f="graphql_threads_$cursor.json"
@@ -96,6 +97,7 @@ graphql)
 */actions/runs\?*) f=runs_list.json ;;
 */pulls\?*) f=pulls_list.json ;;
 */pulls/[0-9]*) f=pr.json ;;
+*/issues/[0-9]*) f=issue.json ;;
 *) echo "gh: Not Found (HTTP 404)" >&2; exit 1 ;;
 esac
 # Page n of a list is <fixture>_page<n>.json where the test wrote one; else the fixture.
@@ -125,6 +127,7 @@ scenario() {
 {"state":"open","head":{"sha":"abc123"},"base":{"repo":{"full_name":"acme/widgets"}}}
 J
   echo '[{"number":42}]' >"$FIX/pulls_list.json"
+  echo '{"data":{"repository":{"pullRequest":{"isMergeQueueEnabled":false}}}}' >"$FIX/graphql_queue.json"
   echo '{"data":{"node":{"number":42,"repository":{"nameWithOwner":"acme/widgets"}}}}' >"$FIX/graphql_node.json"
   local resolved=false
   [[ "$1" == resolved ]] && resolved=true

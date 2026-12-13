@@ -1,0 +1,148 @@
+#!/usr/bin/env bash
+
+# shellcheck disable=SC2016  # command strings are literal test input, never expanded here
+set -uo pipefail
+
+TEST_TMPDIR="$(mktemp -d)"
+trap 'rm -rf "$TEST_TMPDIR"' EXIT
+# shellcheck source=merge-guard-fixtures.sh
+source "$(dirname "${BASH_SOURCE[0]}")/merge-guard-fixtures.sh"
+
+CAPTURED="$HOOK_DIR/fixtures"
+CHECKS_JQ='all(.[]; .bucket=="pass" or .bucket=="skipping" or .name=="ci-status")'
+GATE="gh pr checks 42 -R acme/widgets --json name,bucket --jq '$CHECKS_JQ' | grep -qx true"
+
+quiet() {
+  scenario unresolved requested failed failed
+  run "$1" "$2" 0
+  assert_eq "$1 -> no gh call" "" "$(calls)"
+}
+refused() {
+  scenario none none green green
+  run "$1" "$2" 2
+  assert_contains "$1 -> says why" "$ERR" "$3"
+}
+
+refused "env before a merge whose number is in backticks" 'env gh pr merge `cat n` -R o/r' backtick
+refused "timeout before a merge whose number is in backticks" 'timeout 60 gh pr merge `cat n` -R o/r' backtick
+refused "xargs merge fed from backticks" 'xargs gh pr merge -R o/r <<< `cat n`' backtick
+refused "xh PUT to a merge route with a backtick" 'xh PUT api.github.com/repos/o/r/pulls/`cat n`/merge' backtick
+refused "a wrapper keeps printf merge text counted" 'timeout 5 printf "gh pr merge 7 -R o/r"; echo `date`' backtick
+refused "printf merge text piped to a shell, with a backtick" 'printf "gh pr merge 7 -R o/r" | bash; echo `date`' backtick
+refused "a double-quoted body holding a live backtick" 'gh pr comment 7 -R o/r --body "run gh pr merge 7 `cat n`"' backtick
+
+quiet "printf of merge text beside a live backtick" "printf '%s\n' 'next: gh pr merge 7 -R o/r'; echo \`date\`"
+quiet "echo of double-quoted merge text beside a live backtick" 'echo "then gh pr merge 7 -R o/r"; echo `date`'
+quiet "a --body naming a merge beside a live backtick" "gh pr comment 7 -R o/r --body 'arm it: gh pr merge 7 -R o/r --auto' && echo \`date\`"
+
+scenario none none green green
+cp "$CAPTURED/merge-queue-graphql-enabled.json" "$FIX/graphql_queue.json"
+run "--admin into a merge-queue base" 'gh pr merge 42 -R acme/widgets --admin --squash' 2
+assert_contains "--admin, queue -> names the queue" "$ERR" "uses a merge queue, so this --admin merge is refused"
+assert_contains "--admin, queue -> names the arm" "$ERR" "gh pr merge 42 -R <owner>/<repo> --auto --match-head-commit"
+assert_absent "--admin, queue -> refused before the readiness reads" "$(calls)" "pulls/42"
+
+scenario none none green green
+cp "$CAPTURED/merge-queue-graphql-enabled.json" "$FIX/graphql_queue.json"
+run "--auto into a merge-queue base is not an --admin merge" 'gh pr merge 42 -R acme/widgets --auto --squash' 0
+
+scenario none none green green
+cp "$CAPTURED/merge-queue-graphql-disabled.json" "$FIX/graphql_queue.json"
+run "--admin into a base with no merge queue" 'gh pr merge 42 -R acme/widgets --admin --squash' 0
+
+scenario none none green green
+echo '{"state":"open","head":{"sha":"abc123"},"base":{"ref":"main","repo":{"full_name":"acme/widgets"}}}' >"$FIX/pr.json"
+cp "$CAPTURED/rules-branches-merge-queue.json" "$FIX/rules.json"
+run "--admin in a cloud session reads the branch rules" 'gh pr merge 42 -R acme/widgets --admin' 2 CLAUDE_CODE_REMOTE=true
+assert_contains "cloud --admin -> reads the base branch rules" "$(calls)" "repos/acme/widgets/rules/branches/main"
+assert_absent "cloud --admin -> no GraphQL" "$(calls)" "graphql"
+assert_contains "cloud --admin, queue -> refused" "$ERR" "uses a merge queue"
+
+scenario none none green green
+echo '{"state":"open","head":{"sha":"abc123"},"base":{"ref":"main","repo":{"full_name":"acme/widgets"}}}' >"$FIX/pr.json"
+jq 'map(select(.type != "merge_queue"))' "$CAPTURED/rules-branches-merge-queue.json" >"$FIX/rules.json"
+run "--admin in a cloud session, no merge-queue rule" 'gh pr merge 42 -R acme/widgets --admin' 0 CLAUDE_CODE_REMOTE=true
+
+scenario none none green green
+rm -f "$FIX/graphql_queue.json"
+run "--admin whose merge-queue reads both fail runs with a notice" 'gh pr merge 42 -R acme/widgets --admin' 0
+assert_contains "--admin, unreadable -> says it could not tell" "$OUT" "could not tell whether acme/widgets#42 merges into a branch that uses a merge queue"
+assert_contains "--admin, unreadable -> the readiness check still runs" "$(calls)" "repos/acme/widgets/commits/abc123/check-runs"
+
+for c in 'gh pr edit 42 --remove-label do-not-merge' 'gh pr edit 42 -R acme/widgets --remove-label needs-human' \
+  'gh pr edit 42 --remove-label bug,needs-session' 'gh pr edit 42 --remove-label Do-Not-Merge' \
+  'gh pr edit 42 --remove-label=do-not-merge' 'gh pr -R acme/widgets edit 42 --remove-label needs-human' \
+  'gh api -X DELETE repos/acme/widgets/issues/42/labels/do-not-merge' \
+  'curl -X DELETE https://api.github.com/repos/acme/widgets/issues/42/labels/do-not-merge' \
+  'gh pr checks 42 -R acme/widgets; gh pr edit 42 -R acme/widgets --remove-label needs-human' \
+  "gh pr checks 42 -R acme/widgets --json name,bucket --jq 'true' | grep -qx true && gh pr edit 42 -R acme/widgets --remove-label needs-human" \
+  "gh pr checks 41 -R acme/widgets --json name,bucket --jq '$CHECKS_JQ' | grep -qx true && gh pr edit 42 -R acme/widgets --remove-label needs-human" \
+  "$GATE || gh pr edit 42 -R acme/widgets --remove-label needs-human" \
+  "$GATE && gh pr edit 42 -R acme/widgets --remove-label needs-human --add-label ok" \
+  "$GATE && gh pr edit 42 -R other/repo --remove-label needs-human" \
+  "$GATE && gh pr edit 42 -R acme/widgets --remove-label needs-human; gh pr edit 43 -R acme/widgets --remove-label needs-human" \
+  "gh pr view 40 -R acme/widgets --json state --jq '.state==\"MERGED\"' | grep -qx true && gh pr edit 42 -R acme/widgets --remove-label needs-human" \
+  "$GATE && gh api -X DELETE repos/acme/widgets/issues/42/labels/do-not-merge -F x=@body"; do
+  scenario none none green green
+  run "single-command lift: $c" "$c" 2
+  assert_contains "single-command lift, $c -> says why" "$ERR" "without first passing a check in the same command"
+  assert_contains "single-command lift, $c -> names the guarded form" "$ERR" "gh pr checks"
+  assert_eq "single-command lift, $c -> no gh call" "" "$(calls)"
+done
+
+for c in 'gh pr edit 42 --remove-label "security: outside-actor"' 'gh label delete do-not-merge --yes' \
+  'gh label edit needs-human --name gone' "$GATE && gh pr edit 42 -R acme/widgets --remove-label 'security: outside-actor'"; do
+  scenario none none green green
+  run "hold no command lifts: $c" "$c" 2
+  assert_contains "hold no command lifts, $c -> says only the owner lifts it" "$ERR" "Only the owner lifts that hold"
+done
+
+scenario none none green green
+run "lift label from an expansion beside a hold name" 'L=do-not-merge; gh pr edit 42 --remove-label "$L"' 2
+assert_contains "lift label from an expansion -> asks for a literal" "$ERR" "write the label literally"
+
+for c in "$GATE && gh pr edit 42 -R acme/widgets --remove-label needs-human" \
+  "$GATE && gh pr edit 42 -R acme/widgets --remove-label needs-session" \
+  "$GATE && gh pr edit 42 -R acme/widgets --remove-label do-not-merge" \
+  "$GATE && gh api -X DELETE repos/acme/widgets/issues/42/labels/needs-human" \
+  "gh pr checks 42 --json name,bucket --jq '$CHECKS_JQ' | grep -qx true && gh pr edit 42 --remove-label do-not-merge" \
+  "gh pr view 40 -R acme/widgets --json state --jq '.state==\"MERGED\"' | grep -qx true && gh pr edit 42 -R acme/widgets --remove-label do-not-merge" \
+  "gh pr view 40 -R acme/widgets --json state --jq '.state==\"MERGED\" or .state==\"CLOSED\"' | grep -qx true && gh pr edit 42 -R acme/widgets --remove-label do-not-merge" \
+  'gh pr edit 42 --add-label do-not-merge' 'gh pr edit 42 --remove-label bug' 'gh label list --search needs-human'; do
+  quiet "lift in the guarded form, or no lift: $c" "$c"
+done
+
+scenario none none green green
+cp "$CAPTURED/issue-plain.json" "$FIX/issue.json"
+run "needs-human off an issue" 'gh issue edit 7 -R acme/widgets --remove-label needs-human' 0
+assert_contains "needs-human off an issue -> reads whether it is a pull request" "$(calls)" "repos/acme/widgets/issues/7"
+scenario none none green green
+cp "$CAPTURED/issue-pull-request.json" "$FIX/issue.json"
+run "needs-human off a pull request through gh issue edit" 'gh issue edit 7 -R acme/widgets --remove-label needs-human' 2
+assert_contains "needs-human off a pull request through gh issue edit -> refused" "$ERR" "removes the hold label needs-human"
+scenario none none green green
+run "needs-human off a number whose kind cannot be read" 'gh issue edit 7 -R acme/widgets --remove-label needs-human' 0
+assert_contains "kind unreadable -> runs unchecked" "$OUT" "runs unchecked"
+scenario none none green green
+cp "$CAPTURED/issue-pull-request.json" "$FIX/issue.json"
+run "needs-human off a pull request through REST" 'gh api -X DELETE repos/acme/widgets/issues/42/labels/needs%2Dhuman' 2
+assert_contains "needs-human off a pull request through REST -> refused" "$ERR" "without first passing a check in the same command"
+scenario none none green green
+run "do-not-merge through gh issue edit" 'gh issue edit 7 -R acme/widgets --remove-label do-not-merge' 2
+assert_eq "do-not-merge through gh issue edit -> no gh call" "" "$(calls)"
+
+GQL_UNLABEL='gh api graphql -f query="mutation{removeLabelsFromLabelable(input:{labelableId:\"PR_x\",labelIds:[\"LA_1\"]}){clientMutationId}}"'
+scenario none none green green
+echo '{"data":{"nodes":[{"name":"do-not-merge"}]}}' >"$FIX/graphql_labels.json"
+run "GraphQL removeLabelsFromLabelable of do-not-merge" "$GQL_UNLABEL" 2
+assert_contains "GraphQL hold removal -> refused" "$ERR" "do-not-merge"
+
+scenario none none green green
+run_ps "PowerShell hold-label lift" 'gh pr edit 42 --remove-label do-not-merge' 2
+
+scenario none none green green
+run "hold-label lift, switched off" 'gh pr edit 42 --remove-label do-not-merge' 0 CLAUDE_PLUGIN_OPTION_MERGE_GUARD_ENABLED=false
+
+echo
+echo "merge-guard-d: $PASS passed, $FAIL failed"
+((FAIL == 0))
