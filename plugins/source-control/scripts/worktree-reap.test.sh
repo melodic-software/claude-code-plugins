@@ -349,6 +349,29 @@ truncate -s 1048577 "$DEFAULT_LOG"
 log_case
 assert_eq "one generation replaces the prior log" 1048577 "$(wc -c <"$DEFAULT_LOG.1")"
 assert_file_absent "no older generations accumulate" "$DEFAULT_LOG.2"
+mkdir -p "$LOG_STATE/bsd"
+cat >"$LOG_STATE/bsd/stat" <<'EOF'
+#!/bin/sh
+[ "$1" = -f ] && [ "$2" = '%l' ] || exit 1
+echo 1
+EOF
+cat >"$LOG_STATE/bsd/mv" <<'EOF'
+#!/bin/sh
+case "$1" in *T*) exit 1 ;; esac
+exec /bin/mv "$@"
+EOF
+chmod +x "$LOG_STATE/bsd/stat" "$LOG_STATE/bsd/mv"
+truncate -s 1048578 "$DEFAULT_LOG"
+PATH="$LOG_STATE/bsd:$PATH" log_case
+assert_exit "BSD link count and move flags permit rotation" 0 "$?"
+assert_eq "BSD rotation preserves all bytes" 1048578 "$(wc -c <"$DEFAULT_LOG.1")"
+rm -f "$DEFAULT_LOG.1"
+mkdir "$DEFAULT_LOG.1"
+truncate -s 1048576 "$DEFAULT_LOG"
+log_case
+assert_exit "refuses an archive directory" 2 "$?"
+assert_eq "a directory cannot absorb the active log" 1048576 "$(wc -c <"$DEFAULT_LOG")"
+rmdir "$DEFAULT_LOG.1"
 custom="$LOG_STATE/other.log"
 truncate -s 1048576 "$custom"
 printf 'keep' >"$custom.1"

@@ -325,10 +325,11 @@ if $use_log; then
   fi
   mkdir -p -- "$state_dir" || exit 2
   check_log_path() {
-    local identity
+    local links
     if [[ ! -L "$state_dir" && ! -L "$1" ]]; then
       [[ -e "$1" ]] || return 0
-      identity=$(recovery_file_id "$1") && [[ "$identity" == '1 '* ]] && return 0
+      # portability-ok: GNU stat -c and BSD stat -f both report the hard link count
+      [[ -f "$1" ]] && links=$(stat -c %h -- "$1" 2>/dev/null || stat -f %l -- "$1") && [[ "$links" == 1 ]] && return 0
     fi
     printf '%s: refusing unsafe log path %s\n' "$PROG" "$1" >&2
     exit 2
@@ -348,7 +349,7 @@ if $use_log; then
       }
       if ((log_bytes >= 1048576)); then
         check_log_path "$log.1"
-        mv -fT -- "$log" "$log.1" || exit 2
+        mv -f -- "$log" "$log.1" || exit 2
       fi
     fi
     (umask 077 && : >>"$log") || exit 2
