@@ -51,7 +51,7 @@ run() {
   shift $(($# < 3 ? $# : 3))
   local payload
   payload=$(printf '{"tool_name":"%s","cwd":"%s","tool_input":{"file_path":"%s"}}' "$tool" "$cwd" "$path")
-  env HOME="$FAKEHOME" CLAUDE_CODE_SESSION_ATTENDED=1 "$@" node "$HOOK" <<<"$payload"
+  env HOME="$FAKEHOME" "$@" node "$HOOK" <<<"$payload"
 }
 
 assert_denies "$(run Write "$REPO/.claude/settings.json")" \
