@@ -11,7 +11,7 @@ metadata:
 
 # Babysit loop
 
-**Arguments.** `<owner/repo> [safe|worker|autopilot] [--drain] [--strip-do-not-merge] [--<dimension> <value>]`. Repo is required; default: standing mode at configured tier.
+**Arguments.** `<owner/repo> [safe|worker|autopilot] [--drain] [--strip-do-not-merge]` (optional `[--<dimension> <value>]`). Repo is required; default: standing mode at configured tier.
 
 ## Variables
 

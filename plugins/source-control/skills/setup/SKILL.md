@@ -7,7 +7,7 @@ disable-model-invocation: true
 
 # Setup
 
-**Arguments.** `[check|apply] [layer=team|local] [subject_pattern=<anchored-regex | 'Conventional Commits'>] [branch_issue_pattern=<ERE>]`. Empty or `check` runs read-only check; `apply` runs check then remediates (`layer=` defaults to `team`; passing `subject_pattern=` or `branch_issue_pattern=` writes non-interactively, otherwise runs the interactive interview).
+**Arguments.** `[check|apply] [layer=team|local] [subject_pattern=<pattern>] [branch_issue_pattern=<ERE>]` (`<pattern>` is an anchored regex or `'Conventional Commits'`). Empty or `check` runs read-only check; `apply` runs check then remediates (`layer=` defaults to `team`; passing `subject_pattern=` or `branch_issue_pattern=` writes non-interactively, otherwise runs the interactive interview).
 
 ## Purpose
 
