@@ -35,7 +35,7 @@ The plugin ships no rules of its own.
   - **Pointer**: when comparing this walk with Ruff's own, fetch
     [Config file discovery](https://docs.astral.sh/ruff/configuration/#config-file-discovery)
     live.
-- **Pre-existing drift is rewritten whole.** The batch payload carries no pre-edit bytes, so a
+- **Pre-existing drift is rewritten whole.** The hook reads only the file path from its payload, never the pre-edit content, so a
   file that already drifted from your config is formatted in full, as the pre-commit entry would.
 - **Respects your excludes.** The adapter passes `--force-exclude` and `--no-cache`. Files under
   `.githooks/` (installed copies) and gitignored files (unless `python_format_lint_gitignored` is

@@ -42,7 +42,11 @@ stale() { echo "  [STALE]   $*"; }
 unreachable() { echo "  [UNREACH] $*"; }
 note() { echo "            $*"; }
 
-http_status() { curl -sI -o /dev/null -w "%{http_code}" "$1" 2>/dev/null || echo "000"; }
+http_status() {
+  local code
+  code=$(curl -sI -o /dev/null -w "%{http_code}" "$1" 2>/dev/null) || code="000"
+  printf '%s' "${code}"
+}
 
 DL_DIR="${HOME}/Downloads"
 verify_sha() {
