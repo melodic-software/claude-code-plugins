@@ -3,334 +3,10 @@ version: 2
 
 activities:
   resolve-issue:
-    skill: work-items:work
-    args: --ci
-    checks: ["scripts/check-changelog-fragments.sh --check", "scripts/check-changed-skills.sh --merge-base"]
-    self-checks: ["scripts/check-affected.sh --uncommitted"]
-    verify-scripts:
-      - plugins/testing/skills/audit/scripts/cant-fail-scan.sh
-      - scripts/git-mv-rm.sh
-      - plugins/skill-quality/scripts/check-evals-quality.sh
-      - scripts/sync-shared-copies.sh
-      - scripts/new-changelog-fragment.sh
-    web-access:
-      enabled: true
-      domains: any
-    tidy:
-      entry: code-tidying:tidy-diff
-      passes:
-        - docs-hygiene:write-for-agents
-        - docs-hygiene:write-for-humans
-        - ai-slop:audit
-      turn-share: 25
-      cutoffs:
-        max-files: 10
-        max-lines: 300
-        max-areas: 1
-        shared-paths:
-          - .github/
-          - .claude/
-          - .claude-plugin/
-          - scripts/
-          - lib/
-          - docs/conventions/
-          - docs/standards/
-          - AGENTS.md
-          - CLAUDE.md
-    effect: read
-    applied-by:
-      patch: apply-issue-patch
-      work-outcome: report-outcome
-    gating: advisory
-    reads-untrusted: true
-    inputs: [issue]
     applies-when:
-      events: [field_added]
       labels-absent: [needs-human, needs-owner-decision, needs-reporter-info, attended, host-run, "security: outside-actor"]
-      labels: [agent-ready]
-  apply-issue-patch:
-    script: .github/scripts/apply-patch/apply-patch.mjs
-    prepare: apply-patch
-    effect: mutate-branch
-    gating: advisory
-    reads-untrusted: true
-    inputs:
-      - issue
-    applies-when:
-      labels-absent:
-        - needs-human
-        - needs-owner-decision
-        - needs-reporter-info
-        - attended
-        - host-run
-        - "security: outside-actor"
-      labels:
-        - agent-ready
-  report-outcome:
-    script: .github/scripts/work-resolve-issue/report-outcome.mjs
-    effect: publish-artifact
-    checkout: base
-    gating: advisory
-    reads-untrusted: false
-    inputs: [issue]
-  label-unblocked:
-    script: .github/scripts/work-unblock/label-unblocked.mjs
-    effect: mutate-tracker
-    gating: advisory
-    reads-untrusted: true
-    inputs: [issue]
-  publish-lane-level:
-    script: .github/scripts/work-unblock/publish-lane-level.mjs
-    effect: mutate-variable
-    gating: advisory
-    reads-untrusted: false
-    inputs: []
-  triage-issue:
-    skill: work-items:triage
-    args: --ci
-    effect: read
-    applied-by:
-      triage-verdict: post-triage
-    gating: advisory
-    reads-untrusted: true
-    inputs: [issue]
-  post-triage:
-    script: .github/scripts/intake-triage/post-triage.mjs
-    effect: mutate-tracker
-    gating: advisory
-    reads-untrusted: true
-    inputs: [issue]
-  apply-verdict:
-    script: .github/scripts/intake-triage/apply-verdict.mjs
-    effect: mutate-tracker
-    gating: advisory
-    reads-untrusted: true
-    inputs: [issue]
-  apply-elaboration:
-    script: .github/scripts/intake-triage/elaborate.mjs
-    effect: mutate-tracker
-    gating: advisory
-    reads-untrusted: true
-    inputs: [issue]
-  apply-changelog:
-    skill: harness-ops:changelog
-    args: apply --ci --unattended
-    effect: read
-    gating: advisory
-    reads-untrusted: true
-  apply-changelog-branches:
-    script: .github/scripts/upstream-apply-changelog/upstream-apply-changelog.mjs
-    args: push
-    effect: mutate-branch
-    gating: advisory
-    reads-untrusted: true
-  publish-changelog-intake:
-    script: .github/scripts/upstream-apply-changelog/upstream-apply-changelog.mjs
-    args: publish
-    effect: publish-artifact
-    gating: advisory
-    reads-untrusted: true
-  push-native-baseline-branch:
-    script: .github/scripts/upstream-apply-changelog/native-baseline-publish.mjs
-    args: push
-    effect: mutate-branch
-    gating: advisory
-    reads-untrusted: true
-  publish-native-baseline-pr:
-    script: .github/scripts/upstream-apply-changelog/native-baseline-publish.mjs
-    args: publish
-    effect: publish-artifact
-    gating: advisory
-    reads-untrusted: true
-  apply-upkeep-branches:
-    script: .github/scripts/maintenance-tidy-code-upkeep/batch.mjs
-    args: push
-    effect: mutate-branch
-    gating: advisory
-    reads-untrusted: true
-  publish-upkeep-prs:
-    script: .github/scripts/maintenance-tidy-code-upkeep/batch.mjs
-    args: publish
-    effect: publish-artifact
-    gating: advisory
-    reads-untrusted: true
-  apply-skill-edit-branch:
-    script: .github/scripts/plugin-eval/hill-climb-publish.mjs
-    args: push
-    effect: mutate-branch
-    gating: advisory
-    reads-untrusted: true
-  publish-skill-edit-pr:
-    script: .github/scripts/plugin-eval/hill-climb-publish.mjs
-    args: publish
-    effect: publish-artifact
-    gating: advisory
-    reads-untrusted: true
-  file-architecture-findings:
-    script: .github/scripts/maintenance-scan-architecture/file-findings.mjs
-    args: file
-    effect: mutate-tracker
-    gating: advisory
-    reads-untrusted: true
-  push-prototype-branch:
-    script: .github/scripts/work-prototype-issue/publish.mjs
-    args: push
-    effect: mutate-branch
-    gating: advisory
-    reads-untrusted: true
-  post-prototype-comment:
-    script: .github/scripts/work-prototype-issue/publish.mjs
-    args: comment
-    effect: publish-artifact
-    gating: advisory
-    reads-untrusted: true
-
-lanes:
-  work-resolve-issue:
-    stage: build
-    slots:
-      - activity: resolve-issue
-      - activity: apply-issue-patch
-        needs:
-          - resolve-issue
-      - activity: report-outcome
-        needs:
-          - resolve-issue
-          - apply-issue-patch
-  pr-refine:
-    stage: refine
-  work-unblock:
-    stage: admit
-    slots:
-      - activity: label-unblocked
-      - activity: publish-lane-level
-  intake-triage:
-    stage: intake
-    slots:
-      - activity: triage-issue
-      - activity: post-triage
-        needs: [triage-issue]
-      - activity: apply-verdict
-      - activity: apply-elaboration
-        needs: [apply-verdict]
-  upstream-apply-changelog:
-    stage: upstream
-    slots:
-      - activity: apply-changelog
-      - activity: apply-changelog-branches
-        needs: [apply-changelog]
-      - activity: publish-changelog-intake
-        needs: [apply-changelog-branches]
-      - activity: push-native-baseline-branch
-      - activity: publish-native-baseline-pr
-        needs: [push-native-baseline-branch]
-  maintenance-tidy-code-upkeep:
-    stage: maintenance
-    slots:
-      - activity: apply-upkeep-branches
-      - activity: publish-upkeep-prs
-        needs: [apply-upkeep-branches]
-  maintenance-measure-skill-edit:
-    stage: maintenance
-    slots:
-      - activity: apply-skill-edit-branch
-      - activity: publish-skill-edit-pr
-        needs: [apply-skill-edit-branch]
-  maintenance-scan-architecture:
-    stage: maintenance
-    enabled: true
-    every-days: 1
-    scans:
-      - label: "source: architecture-improve"
-        max-open: 5
-        select: 'the candidates find''s "Architecture candidates" step marks may be filed, `recommendation: Strong` with `signal-verified: true` under a `standard` or `strict` verification level'
-      - label: "source: improvement-find"
-        max-open: 5
-        select: "every other candidate, from any scan dimension, that find's unattended filing flow would file under `source: improvement-find`"
-    slots:
-      - activity: file-architecture-findings
-  maintenance-audit-lane-runs:
-    stage: maintenance
-  post-merge-test-mutation:
-    stage: post-merge
-  pr-explain:
-    stage: verify
-  pr-merge:
-    stage: merge
-  pr-require-checks:
-    stage: verify
-  pr-review:
-    stage: verify
-  pr-run-checks:
-    stage: verify
-  pr-run-plugin-evals:
-    stage: verify
-  pr-unblock:
-    stage: fix
-  work-prototype-issue:
-    stage: build
-    slots:
-      - activity: push-prototype-branch
-      - activity: post-prototype-comment
-        needs: [push-prototype-branch]
 
 models:
-  profiles:
-    standard:
-      model: opus
-      max-turns: 75
-    # verify-pr, review-dependency and adjudicate-feedback check work, so high:
-    # https://code.claude.com/docs/en/model-config#choose-an-effort-level
-    review:
-      model: opus
-      effort: high
-      max-turns: 60
-    pr-review:
-      model: opus
-      effort: high
-      max-turns: 75
-    triage:
-      model: sonnet
-      effort: medium
-      max-turns: 30
-    summary:
-      model: sonnet
-      effort: medium
-      max-turns: 10
-    code-fix:
-      role: worker
-      workload: code
-      effort-role: verifier
-      max-turns: 75
-      escalate-to: code-xhigh
-    apply-changelog:
-      role: worker
-      workload: code
-      max-turns: 90
-    code-xhigh:
-      model: opus
-      effort: xhigh
-      max-turns: 75
-    docs-fix:
-      role: worker
-      workload: mechanical
-      max-turns: 75
-    merge-risk:
-      model: opus
-      effort: high
-      subagent-model: opus
-      max-turns: 40
-  default-profile: standard
-  routes:
-    verify-pr: review
-    merge-risk: merge-risk
-    review-code: pr-review
-    review-security: pr-review
-    triage-issue: triage
-    summarize-reuse: summary
-    resolve-issue: code-fix
-    apply-changelog: apply-changelog
-    adjudicate-feedback: review
   issue-dimensions:
     fields:
       size:
@@ -359,13 +35,10 @@ models:
         base-turns: 150
         timeout-minutes: 115
       large: split
-    split-child-size: medium
     complexity:
       low: 1
       medium: 1.5
       high: 2
-    complexity-profiles:
-      high: code-xhigh
     uncertainty:
       known: run
       knowable: run
@@ -417,52 +90,9 @@ models:
       - confirmed
       - needs-triage
 
-test-scope:
-  apply: false
 loop:
   review-rounds: 3
   findings-after-first-review: blocking-only
-  dependency-review-rounds: 2
-  fix-ci-rounds: 3
-
-limits:
-  fix-ci-per-run: 2
-  fix-ci-restarts: 1
-  fix-docs-per-run: 2
-  wip-cap: 12
-  turn-cap-restarts: 1
-  admission-factor: 0.8
-  admission-min-per-hour: 1
-  restarts-per-run: 10
-  refire-queue-per-slot: 2
-  refire-budget-per-slot: 2
-  stale-queued-minutes: 60
-  sweep-gap-minutes: 5
-  stranded-backoff-hours:
-    no-run: 1
-    no-report: 3
-    failed-again: 3
-    failed-mint: 1
-    kill-switch: 1
-  upstream-apply-changelog-per-day: 3
-  lane-level:
-    floor: 2
-    ceiling: 4
-    default: 3
-    clean-windows: 2
-    pools: [lanes-app]
-    shadow: true
-    variable: CLAUDE_LANE_LEVEL
-    valid-minutes: 150
-
-wip:
-  target-lead-time-hours: 2
-  min-cap: 12
-  merge-rate-window-hours: 24
-  opened-to-merged-ratio: 0.8
-  held-cap: 10
-  held-alarm-hours: 24
-  pause-from: "2026-10-22T00:00:00Z"
 
 red-main:
   dry-run: false
@@ -471,12 +101,6 @@ red-main:
   confirm-wait-minutes: 55
   remedy: rollback
 
-post-merge:
-  paths:
-    owner-agent:
-      mode: record
-      enqueuers: [kyle-sexton]
-
 adoption:
   idle-hours: 2
   spec-from-body-apps: [337859524, 300666570] # magic-id: allow GitHub App bot user IDs (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
@@ -484,81 +108,18 @@ adoption:
 
 review-threads:
   reviewer-ids: [199175422, 62310815] # magic-id: allow GitHub reviewer bot user IDs (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
-  lane-cleared:
-    resolve: true
-    never-clear: [token, secret, credential, password, private key, signing key, api key, ssh key, account, billing, cost, spend]
-
-attended:
-  classes:
-    dns: a DNS record or registrar change
-    cloud-resource: a cloud resource created outside an IaC repository's preview and deploy flow
-    credential: an API key, token or secret created or rotated
-    host-elevation: an elevated (UAC or sudo) pass on a host
-    network: a network or IP address registration
-
-branch-cleanup:
-  max-deletes-per-run: 25
-
-monitor:
-  lane-holds:
-    threshold: 4
-    window-hours: 24
-  incidents:
-    main-red:
-      open-hours: 0
-      close-hours: 6
-    ceiling:
-      open-hours: 2
-      close-hours: 6
-    throttling:
-      open-hours: 4
-      close-hours: 3
-    merge-queue-ejections:
-      open-hours: 4
-      close-hours: 6
-    held-prs:
-      open-hours: 4
-      close-hours: 6
-    report-only-audit:
-      open-hours: 2
-      close-hours: 6
-    throughput:
-      open-hours: 6
-      close-hours: 4
-    lane-stop:
-      open-hours: 3
-      close-hours: 6
-    stalled-lane-stop:
-      open-hours: 8
-      close-hours: 5
-    post-merge-unreadable:
-      open-hours: 2
-      close-hours: 6
-    listing-held:
-      open-hours: 2
-      close-hours: 6
-    lane-holds:
-      open-hours: 2
-      close-hours: 6
-    lane-variables:
-      open-hours: 0
-      close-hours: 168
 
 merge:
   rung: merge
   authority: pr-merge
   agent-identity: melodic-automation-lanes[bot]
-  trust-path-hold-apps:
-    - trust-path-hold-off[bot]
   untrusted-removal-bot-hold: false
   report-only: false
-  full-run-cap-bypass: true
   lane-prs: native
   baseline-file: docs/upstream/claude-code-native-surfaces.min.json
   synced-copy:
     apps: [300666570] # magic-id: allow melodic-standards-sync[bot] user ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
     branch: chore/standards-sync
-  refire-skip-branches: [release/plugins]
   require-verifier-verdict: true
   max-in-flight: 11
   in-flight-sizing:
@@ -573,9 +134,6 @@ merge:
   check-inputs:
     - scripts/shared-copies.txt
     - scripts/docs-only-paths.txt
-  gate-budget-minutes: 10
-  gate-candidate-minutes: 4
-  gate-deferred-minutes: 20
   risk-escalation-minutes: 60
   skip-unchanged:
     max-minutes: 0
@@ -594,19 +152,6 @@ merge:
   dependabot:
     mode: enforce
     majors: review
-    trusted-action-owners:
-      - actions
-      - anthropics
-      - aws-actions
-      - azure
-      - docker
-      - github
-      - google
-      - google-github-actions
-      - hashicorp
-      - melodic-software
-      - microsoft
-      - openai
   diff-check:
     denied-paths: []
     high-path-floor: false

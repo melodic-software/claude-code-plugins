@@ -28,7 +28,6 @@ const FIND_USES = "./.github/workflows/maintenance-scan-architecture-find.yml";
 const LEG_TEXT = readFileSync(join(REPO_ROOT, ".github/workflows/maintenance-scan-architecture-find-leg.yml"), "utf8");
 const LEG_USES = "./.github/workflows/maintenance-scan-architecture-find-leg.yml";
 const legJob = () => parse(LEG_TEXT).jobs.leg;
-const CONFIG = readFileSync(join(REPO_ROOT, "docs/conventions/pr-pipeline.yaml"), "utf8");
 const LANE_CONFIG = JSON.parse(readFileSync(join(REPO_ROOT, ".github/lane-config.json"), "utf8"));
 const ARCHITECTURE = "source: architecture-improve";
 const IMPROVEMENT = "source: improvement-find";
@@ -274,9 +273,6 @@ test("File Findings alone files, on a lanes App token the broker grants its trac
     assert.ok(!JSON.stringify(other).includes("request-lane-token") && !JSON.stringify(other).includes("setup-maintenance-write"), `${name} requests no lane token`);
   }
   assert.ok(!FIND_TEXT.includes("request-lane-token") && !LEG_TEXT.includes("request-lane-token"), "no model leg holds a lane token");
-  const config = parse(CONFIG);
-  assert.equal(config.activities["file-architecture-findings"].effect, "mutate-tracker");
-  assert.deepEqual(config.lanes["maintenance-scan-architecture"].slots, [{ activity: "file-architecture-findings" }]);
   const factory = JSON.parse(readFileSync(join(REPO_ROOT, ".factory.json"), "utf8"));
   assert.deepEqual(factory.lanes["maintenance-scan-architecture"].activities["file-architecture-findings"], { enabled: true, effect: "mutate-issue" });
 });
@@ -739,7 +735,7 @@ test("every entry at max-open 0 stops the gate at-cap without counting, and a fu
   assert.deepEqual([zero.run, zero.reason], [false, "at-cap"]);
   assert.ok(!fake.calls.some((path) => path.includes("/issues?")), `no open count read: ${fake.calls.join(", ")}`);
   const counts = byLabel({ [ARCHITECTURE]: 5, [IMPROVEMENT]: 1 });
-  const scans = scansOf(parse(CONFIG).lanes[LANE]);
+  const scans = scansOf(LANE_CONFIG.lanes[LANE]);
   const counted = await countScans({ scans, call: counts.call, repository: "o/r" });
   assert.deepEqual(counted.map((entry) => [entry.label, entry.open, entry.room]), [[ARCHITECTURE, 5, 0], [IMPROVEMENT, 1, 4]]);
   const both = byLabel({ [ARCHITECTURE]: 5, [IMPROVEMENT]: 7 });
@@ -747,7 +743,7 @@ test("every entry at max-open 0 stops the gate at-cap without counting, and a fu
 });
 
 test("an open count that cannot be read gives that entry no room and leaves the other entry counted", async () => {
-  const scans = scansOf(parse(CONFIG).lanes[LANE]);
+  const scans = scansOf(LANE_CONFIG.lanes[LANE]);
   const good = forge({ open: 1 });
   const call = async (method, path) => {
     if (path.includes(encodeURIComponent(ARCHITECTURE))) throw new Error("HTTP 502");
