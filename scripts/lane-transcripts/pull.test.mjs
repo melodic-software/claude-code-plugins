@@ -720,6 +720,9 @@ function listedPage(runs, created, page, perPage = 100) {
 
 test("the run-listing fake answers each captured GitHub filtered listing as GitHub did", () => {
   const captured = JSON.parse(readFileSync(path.join(import.meta.dirname, "pull-outcomes-listing.fixture.json"), "utf8"));
+  const answerTo = (pattern) => Object.entries(captured).find(([query]) => pattern.test(query))[1];
+  assert.ok(answerTo(/created=2026-10-15[^&]*&status=completed&per_page=3&page=1$/).total_count > 1000, "page 1 reports the span's full count past the 1,000-run cap");
+  assert.deepEqual(answerTo(/per_page=100&page=11$/), { total_count: 0, workflow_runs: [] }, "a page past the 1,000th run reports no count and no runs");
   const seen = [...new Map(Object.values(captured).flatMap((answer) => answer.workflow_runs.map((r) => [r.id, r]))).values()];
   for (const [query, answer] of Object.entries(captured)) {
     const m = /created=([^&]+)&status=completed&per_page=(\d+)&page=(\d+)$/.exec(query);
