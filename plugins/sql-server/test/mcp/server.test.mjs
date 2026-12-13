@@ -943,6 +943,7 @@ describe('the refusal text', () => {
     ['write-not-opted-in', twoEnvironments(false), 'write', { sql: 'DELETE FROM orders WHERE id = 1', expectedRows: 1, environment: 'alpha', database: 'app' }],
     ['expected-rows-above-max', twoEnvironments(true), 'write', { sql: 'DELETE FROM orders', expectedRows: 6, environment: 'alpha', database: 'app' }],
     ['statement-refused', twoEnvironments(false), 'query', { sql: 'DELETE FROM orders', environment: 'beta' }],
+    ['statement-too-long', alphaWith((binding) => ({ ...binding, limits: { ...binding.limits, maxStatementChars: 8 } })), 'query', { sql: 'SELECT 1 AS one', environment: 'alpha', database: 'app' }],
     ['invalid-arguments', twoEnvironments(false), 'describe_object', { environment: 'beta', server: 'other-host', name: 'orders' }],
     ['policy-error', brokenMatcher, 'preview_write', { name: 'orders', database: 'app' }],
     ['config-fingerprint-mismatch', fromFakeFile(FILE_CONFIG), 'apply_config', { configText: JSON.stringify(FILE_CONFIG), expectedFingerprint: 'sha256:not-the-file' }],

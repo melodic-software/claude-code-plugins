@@ -22,6 +22,7 @@ export const REFUSALS = Object.freeze({
   'client-not-accepted': "the environment's acceptedClients does not list this client's name; use a listed client, or change acceptedClients",
   'audit-unavailable': 'set audit.dir to an existing directory outside the project that this user can write, or fix the cause the message names; nothing was sent',
   'statement-refused': 'rewrite the statement so the reject list accepts it',
+  'statement-too-long': "shorten the statement to the environment's limits.maxStatementChars or less; describe_environments gives the cap in force",
   'scripts-not-opted-in': 'run scripts on an environment that sets scripts.mode approve, from a registration started with --write',
   'script-refused': 'rewrite the script so the rule the message names accepts it; nothing was sent',
   'script-token-unknown': 'run script_dry_run for this script and pass the token it returns',
