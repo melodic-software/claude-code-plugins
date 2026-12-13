@@ -287,7 +287,16 @@ rdt_lit_case_bind() {
   rdt_lit_shape "$c"
 }
 
+# A whole $NAME that a literal for-list or a NAME=$(mktemp ...) sets reads as each value it takes.
 rdt_check_operand() {
+  local v
+  if [[ "$TOOL_NAME" != "PowerShell" && "$1" == '$'* ]] && ((rdt_depth == 1 && rdt_in_subst == 0)) &&
+    hook::bash_binding "$1" "$COMMAND"; then
+    for v in "${HOOK_BIND_VALUES[@]}"; do
+      rdt_check_reading "$v" "$2" "$v" "" ""
+    done
+    return 0
+  fi
   rdt_check_reading "$1" "$2" "$1" "$RDT_LIT_NAME" "$RDT_LIT_VAL"
   [[ "$TOOL_NAME" != "PowerShell" ]] || ((RDT_PS_BASHC)) || return 0
   rdt_check_case "$1" "$2" set "$RDT_LIT_SET_NAME" "$RDT_LIT_SET_VAL"

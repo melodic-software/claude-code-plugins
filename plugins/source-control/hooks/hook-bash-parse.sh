@@ -41,6 +41,79 @@ hook::_bps_chars() {
   done
 }
 
+# hook::bash_binding <word> <command>: when <word> is the whole $NAME, ${NAME} or ${NAME:?...} and <command> sets NAME
+# exactly once, in a statement that always runs in the command's own shell, before every use, by `for NAME in <plain
+# words>` or `NAME=$(mktemp [-d] [-q] [-t] [TEMPLATE])`, and nothing in <command> can set NAME another way (eval, read,
+# declare, printf -v, arithmetic, a function, a trap, an IFS, PATH or TMPDIR change, a command word that is not literal),
+# sets HOOK_BIND_KIND to for or mktemp and HOOK_BIND_VALUES to every value NAME takes (for mktemp, one path standing for
+# the fresh one: its directory and template). A plain word holds no quote, glob, brace, tilde, `$` or space, so $NAME
+# and "$NAME" read the same. Returns 1 otherwise, or when shfmt or jq cannot read the command.
+# shellcheck disable=SC2016  # jq program, not a shell expansion
+HOOK_BIND_JQ='
+def plain: ((.Parts // []) | length == 1) and .Parts[0].Type == "Lit" and (.Parts[0].Value | test("^[A-Za-z0-9_./:@%+,=#-]+$"));
+def lit: .Parts[0].Value;
+def sure: select(.Background | not) | ., (.Cmd | if .Type == "Block" then (.Stmts[]? | sure)
+  elif .Type == "BinaryCmd" and (.Op == "&&" or .Op == "||") then (.X | sure) else empty end);
+def mk($tmp):
+  (.Cmd.Args | map(lit)) as $a
+  | select($a[0] == "mktemp" and all($a[1:][]; IN("-d", "--directory", "-q", "--quiet", "-t")
+      or ((startswith("-") | not) and contains("XXX") and (contains("/") | not))))
+  | [$a[1:][] | select(startswith("-") | not)] as $t
+  | select(($t | length) <= 1)
+  | if ($t | length) == 0 or ($a | index("-t")) then "\($tmp)/\($t[0] // "tmp.XXXXXXXXXX")" else $t[0] end;
+def risky:
+  (.Type // "" | IN("ArithmCmd", "ArithmExp", "LetClause", "DeclClause", "FuncDecl", "CoprocClause", "CStyleLoop", "TestDecl"))
+  or (.Type == "ForClause" and .Select)
+  or (.Type == "ParamExp" and .Param.Value == $n and (.Exp.Op? // "" | IN("=", ":=")))
+  or ((.Assigns? // []) | any(.[]; .Name.Value | IN("IFS", "PATH", "TMPDIR", "BASH_ENV", "ENV")))
+  or (.Type == "CallExpr" and ((.Args // []) | length) > 0 and (.Args[0] as $w
+    | ($w | plain | not)
+      or ($w | lit | IN("eval", "source", ".", "read", "mapfile", "readarray", "getopts", "unset", "let", "declare", "typeset",
+        "local", "export", "readonly", "alias", "hash", "enable", "builtin", "command", "trap", "wait", "shopt"))
+      or (($w | lit) == "printf" and any(.Args[1:][]; (.Parts // []) | any(.[]; .Value? // "" | startswith("-v"))))));
+def bind:
+  if .Cmd.Type == "ForClause" and .Cmd.Loop.Type == "WordIter" and .Cmd.Loop.Name.Value == $n
+    and ((.Cmd.Loop.Items // []) | length > 0 and all(.[]; plain))
+  then {k: "for", at: .Pos.Offset, v: [.Cmd.Loop.Items[] | lit]}
+  elif .Cmd.Type == "CallExpr" and ((.Cmd.Args // []) | length) == 0 and ((.Redirs // []) | length) == 0
+    and ((.Cmd.Assigns // []) | length) == 1
+    and (.Cmd.Assigns[0] | .Name.Value == $n and (.Append | not) and (.Naked | not) and .Index == null and .Array == null
+      and ((.Value.Parts // []) | length) == 1 and .Value.Parts[0].Type == "CmdSubst" and (.Value.Parts[0].Stmts | length) == 1)
+    and (.Cmd.Assigns[0].Value.Parts[0].Stmts[0] | (.Background | not) and (.Negated | not)
+      and ((.Redirs // []) | length) == 0 and .Cmd.Type == "CallExpr" and ((.Cmd.Assigns // []) | length) == 0
+      and (.Cmd.Args | all(.[]; plain)))
+  then .Pos.Offset as $at | [.Cmd.Assigns[0].Value.Parts[0].Stmts[0] | mk($tmp)] | select(length == 1) | {k: "mktemp", at: $at, v: .}
+  else empty end;
+[.. | objects] as $all
+| ([$all[] | .Assigns? // empty | .[] | select(.Name.Value == $n)] | length) as $na
+| ([$all[] | select(.Type == "ForClause" and .Loop.Name.Value? == $n)] | length) as $nf
+| [$all[] | select(.Type == "ParamExp" and .Param.Value == $n) | .Pos.Offset] as $uses
+| [.Stmts[]? | sure | bind] as $b
+| if any($all[]; risky) or ($na + $nf) != 1 or ($b | length) != 1 or any($uses[]; . <= $b[0].at) then empty
+  else ($b[0].k, $b[0].v[]) end'
+
+hook::bash_binding() {
+  HOOK_BIND_KIND=""
+  HOOK_BIND_VALUES=()
+  local __hb_re='^\$([A-Za-z_][A-Za-z0-9_]*)$|^\$\{([A-Za-z_][A-Za-z0-9_]*)(:\?[^}]*)?\}$' __hb_n __hb_out
+  local -a __hb_to=()
+  [[ "$1" =~ $__hb_re ]] || return 1
+  __hb_n=${BASH_REMATCH[1]:-${BASH_REMATCH[2]}}
+  hash shfmt 2>/dev/null || { [[ -x "${HOME:-}/.local/bin/shfmt" ]] && hash -p "$HOME/.local/bin/shfmt" shfmt; } || return 1
+  hash jq 2>/dev/null || return 1
+  command -v timeout >/dev/null 2>&1 && __hb_to=(timeout "${HOOK_BPS_TIMEOUT:-5}")
+  __hb_out=$(
+    set -o pipefail
+    printf '%s' "$2" | ${__hb_to[@]+"${__hb_to[@]}"} shfmt -ln bash --to-json 2>/dev/null |
+      jq -r --arg n "$__hb_n" --arg tmp "${TMPDIR:-/tmp}" "$HOOK_BIND_JQ" 2>/dev/null
+  ) || return 1
+  [[ -n "$__hb_out" ]] || return 1
+  mapfile -t HOOK_BIND_VALUES <<<"$__hb_out"
+  HOOK_BIND_KIND=${HOOK_BIND_VALUES[0]}
+  HOOK_BIND_VALUES=("${HOOK_BIND_VALUES[@]:1}")
+  ((${#HOOK_BIND_VALUES[@]} > 0))
+}
+
 hook::bash_parse_segments() {
   hook::bash_parse_segments_uncached "$@"
 }
@@ -132,6 +205,9 @@ HOOK_BPS_TIMEOUT=5
 HOOK_BPS_MAX_PARSES=64
 
 HOOK_BPS_FAIL_OPEN=0
+
+# Backtick substitutions bash would run in the last command parsed: a backtick inside single quotes or escaped is text.
+HOOK_BPS_BACKQUOTES=0
 
 HOOK_BPS_MEMO=0
 HOOK_BPS_MEMO_KEY=()
@@ -330,6 +406,7 @@ hook::_bps_tree_decode() {
         fi
         ;;
       B)
+        HOOK_BPS_BACKQUOTES=$((${HOOK_BPS_BACKQUOTES:-0} + 1))
         __hu_bs=${__hu_bt[__hu_bi++]}
         __hu_be=${__hu_bt[__hu_bi++]}
         __hu_bc=${__hu_bt[__hu_bi++]}
@@ -418,6 +495,7 @@ hook::bash_parse_segments_shfmt() {
   if [[ -z "${__hu_bps_in:-}" ]]; then
     local __hu_bps_in=1
     HOOK_BPS_PARSES=0
+    HOOK_BPS_BACKQUOTES=0
   fi
   HOOK_BPS_PARSES=$((${HOOK_BPS_PARSES:-0} + 1))
   if ((HOOK_BPS_PARSES > HOOK_BPS_MAX_PARSES)); then

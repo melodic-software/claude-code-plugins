@@ -143,7 +143,7 @@ run "a cancelled run between a failure and a skip does not clear the failure" 'g
 assert_contains "blocks naming test" "$ERR" "Failing checks: test"
 scenario none none newer-cancelled green
 run "a newest cancelled run still blocks" 'gh pr merge 42 --squash' 2
-assert_contains "names the cancelled check" "$ERR" "Failing checks: test"
+assert_contains "names the cancelled check" "$ERR" "a cancelled check holds until a run of it passes): test"
 scenario none none matrix-cancelled-then-legs green
 run "a cancelled matrix job is superseded by its newer legs" 'gh pr merge 42 --squash' 0
 assert_eq "matrix cancelled then legs -> no stderr" "" "$ERR"
@@ -152,25 +152,25 @@ run "a failing leg still blocks after its cancelled matrix job" 'gh pr merge 42 
 assert_eq "names only the failing leg" "Failing checks: test-bash (1)" "$(grep 'Failing checks:' <<<"$ERR")"
 scenario none none matrix-leg-older green
 run "a leg older than the cancelled run does not clear it" 'gh pr merge 42 --squash' 2
-assert_eq "older leg -> names the bare run" "Failing checks: test-bash" "$(grep 'Failing checks:' <<<"$ERR")"
+assert_eq "older leg -> names the bare run" "test-bash" "$(sed -n 's/^Cancelled checks [^:]*: //p' <<<"$ERR")"
 scenario none none matrix-leg-other-app green
 run "a leg from another app does not clear a cancelled run" 'gh pr merge 42 --squash' 2
-assert_eq "other-app leg -> names the bare run" "Failing checks: test-bash" "$(grep 'Failing checks:' <<<"$ERR")"
+assert_eq "other-app leg -> names the bare run" "test-bash" "$(sed -n 's/^Cancelled checks [^:]*: //p' <<<"$ERR")"
 scenario none none matrix-leg-cancelled green
 run "a cancelled leg still blocks" 'gh pr merge 42 --squash' 2
 assert_contains "cancelled leg -> names the leg" "$ERR" "test-bash (0)"
 scenario none none matrix-other-name green
 run "a newer run not named <name> (...) does not clear a cancelled run" 'gh pr merge 42 --squash' 2
-assert_eq "other name -> names the bare run" "Failing checks: test-bash" "$(grep 'Failing checks:' <<<"$ERR")"
+assert_eq "other name -> names the bare run" "test-bash" "$(sed -n 's/^Cancelled checks [^:]*: //p' <<<"$ERR")"
 scenario none none matrix-failed-then-leg green
 run "a newer leg does not clear a failed bare run" 'gh pr merge 42 --squash' 2
 assert_eq "failed bare run -> names it" "Failing checks: test" "$(grep 'Failing checks:' <<<"$ERR")"
 scenario none none matrix-leg-skipped green
 run "a skipped leg does not clear a cancelled bare run" 'gh pr merge 42 --squash' 2
-assert_eq "skipped leg -> names the bare run" "Failing checks: test" "$(grep 'Failing checks:' <<<"$ERR")"
+assert_eq "skipped leg -> names the bare run" "test" "$(sed -n 's/^Cancelled checks [^:]*: //p' <<<"$ERR")"
 scenario none none matrix-same-suite-sibling green
 run "a same-suite sibling does not clear a cancelled run" 'gh pr merge 42 --squash' 2
-assert_eq "same-suite sibling -> names the bare run" "Failing checks: build" "$(grep 'Failing checks:' <<<"$ERR")"
+assert_eq "same-suite sibling -> names the bare run" "build" "$(sed -n 's/^Cancelled checks [^:]*: //p' <<<"$ERR")"
 scenario none none merge-lane-pending green
 run "the merge lane's own pending check does not block" 'gh pr merge 42 --squash' 0
 assert_eq "merge lane pending -> no stderr" "" "$ERR"
@@ -567,9 +567,29 @@ run "continuation inside a double-quoted GraphQL mutation name" $'gh api graphql
 quiet "continuation in a command that is not a merge" $'git commit -m "tidy" \\\n  -m "merge the two helpers"'
 unresolvable "merge inside backticks, echoed" 'echo `gh pr merge 42 -R acme/widgets`'
 unresolvable "merge inside backticks, assigned" 'x=`gh pr merge 42 -R o/r`'
-unresolvable "single-quoted body with a backtick" 'gh pr merge 42 -R acme/widgets --squash --body '"'"'see `notes.md`'"'"''
-assert_contains "single-quoted backtick -> names --body-file" "$ERR" "--body-file"
-unresolvable "escaped backtick" 'gh pr merge 42 -R acme/widgets --squash --body "see \`notes\`"'
+# A backtick bash never runs (single-quoted or escaped) hides no target: the merge is checked as written.
+scenario none none green green
+run "single-quoted body with a backtick -> checked, not refused" 'gh pr merge 42 -R acme/widgets --squash --body '"'"'see `notes.md`'"'"'' 0
+assert_contains "single-quoted backtick -> read the PR" "$(calls)" "pulls/42"
+scenario unresolved none green green
+run "single-quoted backtick, unresolved thread -> readiness still refuses" 'gh pr merge 42 -R acme/widgets --squash --body '"'"'see `notes.md`'"'"'' 2
+assert_contains "single-quoted backtick, unresolved thread -> names the thread" "$ERR" "Unresolved review threads"
+scenario none none green green
+run "escaped backtick -> checked, not refused" 'gh pr merge 42 -R acme/widgets --squash --body "see \`notes\`"' 0
+# Replays of the block audit's rows 43, 17 and 26: backtick text bash never runs, beside a merge or a merge-shaped quote.
+quiet "row 43: merge text in backticks inside a single-quoted sed program" \
+  "sed -i 's/^Rollout script now has a Merge stage/arm \`gh pr merge <N> -R o\\/r --auto --squash --match-head-commit <sha>\` per PR/' notes.md"
+scenario none none green green
+run "row 17: a literal merge, then a comment whose single-quoted body holds backticks" \
+  "gh pr merge 42 -R acme/widgets --squash; gh pr comment 42 -R acme/widgets --body 'merged with \`gh pr merge 42\`'" 0
+quiet "row 26: a double-quoted comment body with escaped backticks naming a merge" \
+  'gh pr comment 21656 -R acme/widgets --body "arm it with \`gh pr merge 21656 --auto\` once green"'
+quiet "printf of probe text with merge text in single-quoted backticks" "printf '%s\\n' 'probe: \`gh pr merge 7 -R o/r\`'"
+# A backtick bash runs still refuses, and so does any backtick in a program a shell reads.
+unresolvable "backtick command word before pr merge" '`echo gh` pr merge 42 -R acme/widgets'
+unresolvable "live backtick beside single-quoted text" "gh pr merge 42 -R acme/widgets --body 'x' \`cat n\`"
+unresolvable "backtick in a bash -c program naming a merge" "bash -c 'gh pr merge \`cat n\` -R acme/widgets'"
+unresolvable "backtick in an unquoted heredoc body before a merge" $'cat <<EOF\n\'`id`\'\nEOF\ngh pr merge 5 -R acme/widgets'
 multi() {
   unresolvable "$1" "$2"
   assert_contains "$1 -> says to run each merge alone" "$ERR" "run each merge as its own command"
@@ -578,6 +598,24 @@ multi "two literal merges with &&" 'gh pr merge 1 -R acme/widgets --squash && gh
 multi "two literal merges with ;" 'gh pr merge 1 -R acme/widgets; gh pr merge 2 -R acme/widgets'
 multi "a literal merge, then a variable merge" 'gh pr merge 1 -R acme/widgets && gh pr merge $n -R acme/widgets'
 multi "gh pr merge, then a REST merge" 'gh pr merge 1 -R acme/widgets && gh api -X PUT repos/acme/widgets/pulls/2/merge'
+# Block audit B5: a literal for-list names each merge the loop runs.
+scenario none none green green
+run "a one-word for-list resolves the merge target" 'for n in 42; do gh pr merge $n -R acme/widgets --squash; done' 0
+assert_contains "one-word for-list -> read that PR" "$(calls)" "pulls/42"
+scenario unresolved none green green
+run "a one-word for-list still checks the PR it names" 'for n in 42; do gh pr merge "$n" -R acme/widgets --squash; done' 2
+assert_contains "one-word for-list, unresolved thread -> refused on readiness" "$ERR" "Unresolved review threads"
+multi "a for-list of two merges" 'for n in 41 42; do gh pr merge $n -R acme/widgets --squash; done'
+assert_contains "two-word for-list -> counts both merges" "$ERR" "holds 2 merges"
+multi "a for-list of subcommands holding two merges" 'for v in merge merge; do gh pr $v 42 -R acme/widgets; done'
+scenario none none green green
+run "a for-list subcommand naming merge resolves" 'for v in view merge; do gh pr $v 42 -R acme/widgets --squash; done' 0
+quiet "a for-list subcommand that never merges" 'for v in view checks; do gh pr $v 42 -R acme/widgets; done'
+unresolvable "a for-list whose variable the body reads in" 'for n in 42; do read -r n; gh pr merge $n -R acme/widgets; done'
+unresolvable "a for-list whose variable is set again" 'for n in 42; do n=7; gh pr merge $n -R acme/widgets; done'
+unresolvable "a for-list after a function definition" 'f() { n=7; }; for n in 42; do f; gh pr merge $n -R acme/widgets; done'
+unresolvable "a for-list only one branch runs" 'if x; then for n in 42; do :; done; fi; gh pr merge $n -R acme/widgets'
+unresolvable "a glob for-list" 'for n in *; do gh pr merge $n -R acme/widgets; done'
 
 quiet "backtick in git merge-base" 'git merge-base HEAD `git rev-parse origin/main`'
 quiet "heredoc commit mentioning merge in backticks" $'git commit -F - <<\'EOF\'\nfix(guardrails): tighten the `merge` path\n\nThe `merge` guard reads `pulls/`.\nEOF'

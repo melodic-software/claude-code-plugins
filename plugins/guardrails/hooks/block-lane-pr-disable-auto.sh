@@ -44,6 +44,7 @@ LPD_TARGETS=()
 LPD_UNRESOLVED=""
 LPD_CD=0
 LPD_FOUND=0
+LPD_SHELL=0
 
 # lpd::literal <word>: true when the word holds no `$` or backtick.
 # shellcheck disable=SC2329  # reached from the parse callback
@@ -79,13 +80,30 @@ lpd::cli() {
   done
   ((disable)) || return 0
   LPD_FOUND=1
-  if ! lpd::literal "$sel" || ! lpd::literal "$repo"; then
-    LPD_UNRESOLVED="the pull request or repository is not literal"
-  elif [[ -z "$sel" ]]; then
-    LPD_UNRESOLVED="it names no pull request number or URL"
-  else
-    LPD_TARGETS+=("cli ${sel#\#} ${repo:--}")
+  # A literal for-list names each target the loop runs: check every one.
+  local -a sels=("$sel") repos=("$repo")
+  local w
+  if ! lpd::literal "$sel" && hook::bash_binding "$sel" "$LPD_COMMAND" && [[ "$HOOK_BIND_KIND" == for ]]; then
+    sels=("${HOOK_BIND_VALUES[@]}")
   fi
+  if ! lpd::literal "$repo" && hook::bash_binding "$repo" "$LPD_COMMAND" && [[ "$HOOK_BIND_KIND" == for ]]; then
+    repos=("${HOOK_BIND_VALUES[@]}")
+  fi
+  for w in "${sels[@]}" "${repos[@]}"; do
+    lpd::literal "$w" || {
+      LPD_UNRESOLVED="the pull request or repository is not literal"
+      return 0
+    }
+  done
+  if [[ -z "$sel" ]]; then
+    LPD_UNRESOLVED="it names no pull request number or URL"
+    return 0
+  fi
+  for sel in "${sels[@]}"; do
+    for repo in "${repos[@]}"; do
+      LPD_TARGETS+=("cli ${sel#\#} ${repo:--}")
+    done
+  done
 }
 
 # lpd::graphql_args <args after `gh api`>
@@ -143,6 +161,10 @@ lpd::segment() {
       LPD_CD=1
       return 0
       ;;
+    bash | sh | zsh | dash | ksh | mksh | ash | yash | fish | busybox | eval | source | . | sudo | doas | su | ssh | env | xargs)
+      LPD_SHELL=1
+      return 0
+      ;;
     gh) ;;
     *) return 0 ;;
   esac
@@ -197,7 +219,8 @@ LPD_CMD_BARE="${LPD_COMMAND,,}"
 LPD_CMD_BARE="${LPD_CMD_BARE//[\"\'\\]/}"
 LPD_BT=0
 LPD_SHAPE_RE='pr.*merge.*disable-auto|disablepullrequestautomerge'
-[[ "$LPD_COMMAND" == *'`'* ]] &&
+# A backtick counts when bash would run it, or anywhere once a shell reads a program from the command.
+{ ((HOOK_BPS_BACKQUOTES > 0)) || { ((LPD_SHELL)) && [[ "$LPD_COMMAND" == *'`'* ]]; }; } &&
   { ((LPD_FOUND)) || [[ "$LPD_CMD_BARE" =~ $LPD_SHAPE_RE ]]; } && LPD_BT=1
 ((LPD_FOUND || LPD_BT)) || exit 0
 

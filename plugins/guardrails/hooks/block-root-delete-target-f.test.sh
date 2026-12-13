@@ -242,4 +242,22 @@ expect_both "python heredoc with a tab-stripping opener and a backticked rm bloc
 expect_both "python heredoc with a CRLF opener and prose in a backtick span allowed" 0 --command $'python3 - <<\'EOF\'\r\nprint("`the form check (x)`")\r\nEOF\r'
 expect_both "python heredoc with a CRLF opener and a backticked rm blocks" 2 --command $'python3 - <<\'EOF\'\r\nprint("`rm -rf /`")\r\nEOF\r'
 
+# Block audit B13 row 56 and B5: a mktemp binding and a literal for-list read as the values they set.
+expect_both 'row 56: a mktemp -d scratch directory, used then deleted' 0 "${RDT_CWD[@]}" --command \
+  'D=$(mktemp -d); echo $D; ./read-pr.sh view '"'"'21829'"'"' --out "$D/facts.json"; ./decide.mjs < "$D/facts.json" | jq -r .verdict; rm -rf -- "$D"'
+expect_both 'a mktemp -d -t directory deleted through ${D:?}' 0 "${RDT_CWD[@]}" --command 'D=$(mktemp -d -t probe.XXXXXX) && rm -rf -- "${D:?}"'
+expect_both 'a literal for-list of build directories' 0 "${RDT_CWD[@]}" --command 'for d in build dist; do rm -rf -- "$d"; done'
+expect_both 'a literal for-list naming root blocks' 2 "${RDT_CWD[@]}" --command 'for d in build /; do rm -rf -- "$d"; done'
+expect_both 'a literal for-list naming /etc blocks' 2 "${RDT_CWD[@]}" --command 'for d in build /etc; do rm -rf -- "$d"; done'
+expect_both 'a quoted glob for-list blocks' 2 "${RDT_CWD[@]}" --command "for d in '*'; do rm -rf -- \$d; done"
+expect_both 'a for-list the body reads into blocks' 2 "${RDT_CWD[@]}" --command 'for d in build; do read -r d; rm -rf -- "$d"; done'
+expect_both 'a mktemp binding set again blocks' 2 "${RDT_CWD[@]}" --command 'D=$(mktemp -d); D=/; rm -rf -- "$D"'
+expect_both 'a mktemp binding after the delete blocks' 2 "${RDT_CWD[@]}" --command 'rm -rf -- "$D"; D=$(mktemp -d)'
+expect_both 'a mktemp binding only one branch sets blocks' 2 "${RDT_CWD[@]}" --command 'x && D=$(mktemp -d); rm -rf -- "$D"'
+expect_both 'a mktemp binding in a subshell blocks' 2 "${RDT_CWD[@]}" --command '(D=$(mktemp -d)); rm -rf -- "$D"'
+expect_both 'a mktemp -u name blocks' 2 "${RDT_CWD[@]}" --command 'D=$(mktemp -d -u); rm -rf -- "$D"'
+expect_both 'a mktemp after a PATH change blocks' 2 "${RDT_CWD[@]}" --command 'PATH=/x:$PATH; D=$(mktemp -d); rm -rf -- "$D"'
+expect_both 'a mktemp shadowed by a function blocks' 2 "${RDT_CWD[@]}" --command 'mktemp() { echo /; }; D=$(mktemp -d); rm -rf -- "$D"'
+expect_both 'a mktemp binding read with :- / blocks' 2 "${RDT_CWD[@]}" --command 'D=$(mktemp -d); rm -rf -- "${D:-/}"'
+
 rdt_finish

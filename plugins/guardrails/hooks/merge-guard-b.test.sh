@@ -307,7 +307,7 @@ assert_contains "status with no state -> pending" "$ERR" "Pending checks (use --
 scenario none none green green
 cp "$ROLLUP_FIX/startup-failure/check-runs-1.edit-app-gitguardian.json" "$FIX/checks.json"
 run "rollup: two apps posting one check name are two checks" 'gh pr merge 42 --squash' 2
-assert_eq "two apps -> both CI Status checks fail" 2 "$(grep 'Failing checks:' <<<"$ERR" | grep -o 'CI Status' | wc -l | tr -d ' ')"
+assert_eq "two apps -> both CI Status checks hold" 2 "$(grep -E '^(Failing|Cancelled) checks' <<<"$ERR" | grep -o 'CI Status' | wc -l | tr -d ' ')"
 
 scenario none none green green
 checks "$(run_ga '[{"id":902,"name":"build","conclusion":"failure","started_at":"2026-10-14T10:00:00Z","completed_at":"2026-10-14T10:06:00Z"},
@@ -345,11 +345,47 @@ scenario none none green green
 checks "$(run_ga '[{"id":905,"name":"test","check_suite":{"id":1},"conclusion":"cancelled","started_at":"2026-10-14T10:00:00Z","completed_at":"2026-10-14T10:01:00Z"},
   {"id":903,"name":"test (0)","check_suite":{"id":2},"conclusion":"success","started_at":"2026-10-14T10:10:00Z","completed_at":"2026-10-14T10:15:00Z"}]')"
 run "rollup: a leg with a lower id than the cancelled run does not clear it, whatever its start" 'gh pr merge 42 --squash' 2
-assert_eq "lower-id leg -> names the cancelled run" "Failing checks: test" "$(grep 'Failing checks:' <<<"$ERR")"
+assert_contains "lower-id leg -> names the cancelled run" "$ERR" "a cancelled check holds until a run of it passes): test"
 scenario none none green green
 checks "$(run_ga '[{"id":901,"name":"test","check_suite":{"id":1},"conclusion":"cancelled","started_at":"2026-10-14T10:10:00Z","completed_at":"2026-10-14T10:11:00Z"},
   {"id":903,"name":"test (0)","check_suite":{"id":2},"conclusion":"success","started_at":"2026-10-14T10:00:00Z","completed_at":"2026-10-14T10:05:00Z"}]')"
 run "rollup: a leg with a higher id supersedes the cancelled run, whatever its start" 'gh pr merge 42 --squash' 0
+
+# A newer run of the same workflow on this head cancelled the run (a concurrency group): GitHub's auto-merge waits for it.
+superseded_cancel() {
+  scenario none none green green
+  checks "$(run_ga '[{"id":910,"name":"CI Status","check_suite":{"id":1},"conclusion":"cancelled","started_at":"2026-12-13T08:44:00Z","completed_at":"2026-12-13T08:45:35Z","details_url":"https://github.com/acme/widgets/actions/runs/7001/job/1"},
+    {"id":911,"name":"lint","check_suite":{"id":1},"conclusion":"cancelled","started_at":"2026-12-13T08:44:00Z","completed_at":"2026-12-13T08:45:35Z","details_url":"https://github.com/acme/widgets/actions/runs/7001/job/2"}]')"
+  jq -n --arg s "$1" '{workflow_runs: [{id: 7001, workflow_id: 55, status: "completed", conclusion: "cancelled", run_started_at: "2026-12-13T08:44:00Z"},
+    {id: 7002, workflow_id: 55, status: $s, conclusion: null, run_started_at: "2026-12-13T08:45:30Z"}]}' >"$FIX/runs_list.json"
+}
+superseded_cancel in_progress
+run "rollup: --auto arms over a run cancelled by a newer in-flight run of its workflow (medley#2586)" 'gh pr merge 2586 -R acme/widgets --auto --squash --match-head-commit abc123' 0
+superseded_cancel queued
+run "rollup: a run cancelled by a newer queued run is pending without --auto" 'gh pr merge 42 --squash' 2
+assert_contains "superseded cancel -> pending, not failing" "$ERR" "Pending checks (use --auto to merge once they pass): CI Status, lint"
+assert_eq "superseded cancel -> not failing" "" "$(grep "Failing checks" <<<"$ERR")"
+superseded_cancel completed
+run "rollup: --auto still refuses a cancelled run once the newer run has finished" 'gh pr merge 42 --auto --squash' 2
+assert_contains "finished newer run -> cancelled checks named" "$ERR" "Cancelled checks (no newer run of their workflow is in flight on this head, so re-run each one; a cancelled check holds until a run of it passes): CI Status, lint"
+superseded_cancel in_progress
+jq '.workflow_runs[1].workflow_id = 56' "$FIX/runs_list.json" >"$FIX/runs_list.tmp" && mv "$FIX/runs_list.tmp" "$FIX/runs_list.json"
+run "rollup: --auto refuses a cancelled run when only another workflow is in flight" 'gh pr merge 42 --auto --squash' 2
+superseded_cancel in_progress
+jq '.workflow_runs[1].id = 6999' "$FIX/runs_list.json" >"$FIX/runs_list.tmp" && mv "$FIX/runs_list.tmp" "$FIX/runs_list.json"
+run "rollup: --auto refuses a cancelled run when only an older run of its workflow is in flight" 'gh pr merge 42 --auto --squash' 2
+superseded_cancel in_progress
+jq '.workflow_runs = [.workflow_runs[0] | .status = "in_progress" | .run_started_at = "2026-12-13T08:44:00Z"]' "$FIX/runs_list.json" >"$FIX/runs_list.tmp" && mv "$FIX/runs_list.tmp" "$FIX/runs_list.json"
+run "rollup: --auto refuses a cancelled job inside a run attempt still in flight" 'gh pr merge 42 --auto --squash' 2
+jq '.workflow_runs[0].run_started_at = "2026-12-13T08:46:00Z"' "$FIX/runs_list.json" >"$FIX/runs_list.tmp" && mv "$FIX/runs_list.tmp" "$FIX/runs_list.json"
+run "rollup: --auto arms over a cancelled run whose re-run attempt started after it" 'gh pr merge 42 --auto --squash' 0
+superseded_cancel in_progress
+rm -f "$FIX/runs_list.json"
+run "rollup: --auto refuses a cancelled run when the run list cannot be read" 'gh pr merge 42 --auto --squash' 2
+superseded_cancel in_progress
+checks "$(jq -c '.check_runs + [{"id":912,"name":"test","app":{"id":15368,"slug":"github-actions"},"check_suite":{"id":1},"status":"completed","conclusion":"failure","details_url":"https://github.com/acme/widgets/actions/runs/7001/job/3"}]' "$FIX/checks.json")"
+run "rollup: --auto still refuses a failure in a run a newer run superseded" 'gh pr merge 42 --auto --squash' 2
+assert_contains "superseded run's failure -> still failing" "$ERR" "Failing checks: test"
 
 scenario none none ci-superseded-full-success green
 checks "$(jq -c '.check_runs |= (map(if .id == 902 then .started_at = "2026-10-14T10:00:00Z" | .conclusion = "failure" else .started_at = "2026-10-14T10:20:00Z" end)

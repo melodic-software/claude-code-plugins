@@ -76,7 +76,11 @@ for conclusion in timed_out cancelled action_required startup_failure stale fail
     status: "completed", conclusion: $c}]}' >"$FIX/checks.json"
   check acme/widgets 42
   assert_exit "a $conclusion check -> held" 1 "$RC"
-  assert_contains "$conclusion -> named as failing" "$OUT" "Failing checks: build"
+  if [[ "$conclusion" == cancelled ]]; then
+    assert_contains "cancelled -> named as cancelled" "$OUT" "a cancelled check holds until a run of it passes): build"
+  else
+    assert_contains "$conclusion -> named as failing" "$OUT" "Failing checks: build"
+  fi
 done
 
 scenario none none green green
