@@ -43,7 +43,7 @@ The plugin ships no rules of its own.
   a file. For what each does, see the DESCRIPTION section and the `--apply-ignore` entry of the
   [shfmt manual page](https://github.com/mvdan/sh/blob/master/cmd/shfmt/shfmt.1.scd), which the
   [mvdan/sh README: shfmt](https://github.com/mvdan/sh#shfmt) section links.
-- **Drift already in the file is rewritten whole.** The hook payload carries no pre-edit bytes, so a
+- **Drift already in the file is rewritten whole.** The hook reads only the file path from its payload, never the pre-edit content, so a
   file that already drifted from your style is formatted in full, as the pre-commit entry would.
 - **A rewrite that would change an array subscript is put back.** shfmt parses an unquoted
   subscript as arithmetic and spaces it, because it cannot know the array is associative, so
