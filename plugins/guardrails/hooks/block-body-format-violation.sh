@@ -109,7 +109,6 @@ _bfv_body_from_word() {
   return 0
 }
 
-# Sets _BFV_KIND (word or file), _BFV_VAL and _BFV_GIVEN from the first body flag in GHPOST_TEXTS[$1, $1 + $2).
 _bfv_body_flag() {
   local i end=$(($1 + $2)) w
   _BFV_KIND="" _BFV_VAL="" _BFV_GIVEN=0
@@ -147,7 +146,6 @@ _bfv_body() {
   [[ "$val" != - ]] && _BFV_BODY_FILE="$val"
   if [[ "$val" == - ]]; then
     ghpost::heredocs
-    # Each judged segment reading its body from stdin takes the here-doc at its own position.
     ((${#GHPOST_HEREDOCS[@]} == _BFV_STDIN_N)) || return 1
     _BFV_BODY="${GHPOST_HEREDOCS[_BFV_STDIN_ORD]%$'\n'}"
     _BFV_BODY="${_BFV_BODY%"${_BFV_BODY##*$'\n'}"}"

@@ -761,7 +761,6 @@ _mg_binding_holds() {
     }
 }
 
-# Sets _mg_live and _mg_live_read: 1 when the in-flight runs were read, 0 when _mg_live is a fallback.
 _mg_live_runs() {
   local ids
   _mg_live='[]'
