@@ -246,6 +246,10 @@ assert_contains "an inherited index with a foreign parent marker -> names what i
 printf '%s\n' "$INOAC" >"$ISSUE/edited.md"
 deny "C4 replay: sed -i on the body file, then issue create" "sed -i 's/^## Problem\$/## Context/' edited.md; gh issue create --title t --body-file edited.md" "$ISSUE" 'edit the file in a separate call' # portability-ok: payload text fed to the guard, never run
 deny "a python edit of the body file, then pr create" "python3 -c 'open(\"nofix.md\",\"a\").write(\"x\")'; gh pr create --title t --body-file nofix.md" "$FULL" 'edit the file in a separate call'
+deny "another file whose name ends in the body file's name, then pr create" "cat old-nofix.md; gh pr create --title t --body-file nofix.md" "$FULL" 'Missing a "## Fix" section'
+assert_eq "a longer file name -> no stale-file note" "" "$(grep 'separate call' <<<"$OUT_D")"
+deny "a title naming the body file" "gh pr create --title 'update nofix.md' --body-file nofix.md" "$FULL" 'Missing a "## Fix" section'
+assert_eq "a title naming the body file -> no stale-file note" "" "$(grep 'separate call' <<<"$OUT_D")"
 deny "a body file named only by the flag gets the plain reason" "gh issue create --title t --body-file edited.md" "$ISSUE" 'Missing a "### Acceptance criteria" heading'
 assert_absent "a body file named only by the flag has no separate-call note" "$OUT_D" 'separate call'
 pass "a conforming body file the command also touches first" "touch good.md; gh pr create --title t --body-file good.md" "$FULL"

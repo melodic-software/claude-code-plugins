@@ -67,6 +67,8 @@ assert_contains "lanes PR: says the lane re-arms it" "$GUARD_ERR" "re-arms the p
 assert_contains "lanes PR: names the user's escape" "$GUARD_ERR" "block_lane_pr_disable_auto_enabled"
 assert_eq "lanes PR: one author read" "pr view 42 -R acme/widgets --json author --jq .author.login" "$(calls)"
 check "a [bot] login from REST is read the same" 2 'acme-lanes[bot]' 'gh pr merge 42 -R acme/widgets --disable-auto' "$REASON_LANE"
+check "a timeout-wrapped disable on a lanes App PR" 2 "$LANE" 'timeout 60 gh pr merge 42 -R acme/widgets --disable-auto' "$REASON_LANE"
+check "a timeout-wrapped disable on another author's PR" 0 "$OTHER" 'timeout 60 gh pr merge 42 -R acme/widgets --disable-auto'
 check "-R before merge" 2 "$LANE" 'gh pr -R acme/widgets merge 42 --disable-auto' "$REASON_LANE"
 check "a PR URL" 2 "$LANE" 'gh pr merge https://github.com/acme/widgets/pull/42 --disable-auto' "$REASON_LANE"
 check "after an env prefix and in a chain" 2 "$LANE" 'git fetch && GH_PROMPT_DISABLED=1 gh pr merge 42 -R acme/widgets --disable-auto' "$REASON_LANE"
@@ -113,6 +115,9 @@ check "an escaped backtick in a disable's body" 0 "$OTHER" 'gh pr merge 42 -R ac
 check "a backtick in a bash -c disable" 2 "$OTHER" "bash -c 'gh pr merge \`echo 42\` -R acme/widgets --disable-auto'" "$REASON_UNREAD"
 check "a backtick in a perl -e disable" 2 "$OTHER" "perl -e 'print \`gh pr merge 42 -R acme/widgets --disable-auto\`'" "$REASON_UNREAD"
 check "a backtick in a ruby -e disable" 2 "$OTHER" "ruby -e 'puts \`gh pr merge 42 -R acme/widgets --disable-auto\`'" "$REASON_UNREAD"
+check "a backtick in a timeout-wrapped bash -c disable" 2 "$OTHER" "timeout 5 bash -c 'gh pr merge \`echo 42\` -R acme/widgets --disable-auto'" "$REASON_UNREAD"
+check "a backtick in a nice-wrapped bash -c disable" 2 "$OTHER" "nice -n 5 bash -c 'gh pr merge \`echo 42\` -R acme/widgets --disable-auto'" "$REASON_UNREAD"
+check "a backtick behind stacked wrappers" 2 "$OTHER" "nohup stdbuf -o L timeout -s KILL 5 sh -c 'gh pr merge \`echo 42\` -R acme/widgets --disable-auto'" "$REASON_UNREAD"
 check "a backtick in a php -r disable" 2 "$OTHER" "php -r 'echo \`gh pr merge 42 -R acme/widgets --disable-auto\`;'" "$REASON_UNREAD"
 check "a backtick inside double quotes near a disable" 2 "$OTHER" 'gh pr merge 42 -R acme/widgets --disable-auto --body "`cat notes`"' "$REASON_UNREAD"
 check "a gh pr subcommand from a variable" 2 "$OTHER" 'gh pr $VERB 42 -R acme/widgets --disable-auto' "$REASON_UNREAD"

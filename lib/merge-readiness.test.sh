@@ -557,6 +557,14 @@ assert_exit "a review list longer than the page cap -> UNCHECKED, which the skil
 assert_contains "past the cap -> says why" "$OUT" "more than 80 items at repos/acme/widgets/pulls/42/reviews"
 CLI="$CLI_REAL"
 
+LIVE_OUT=$(bash -c 'source "$1"
+  _mg_api_pages() { MG_RATE_LIMITED=1 MG_ERR="GitHub rate limit, retry after the cool-down: x"; return 75; }
+  MG_RATE_LIMITED=0 MG_ERR="earlier" MG_REPO=acme/widgets _mg_sha=abc123
+  _mg_checks_raw='\''[{"status":"completed","conclusion":"cancelled","app":{"slug":"github-actions"},"details_url":"https://github.com/acme/widgets/actions/runs/7/job/1"}]'\''
+  _mg_live_runs
+  echo "$MG_RATE_LIMITED|$MG_ERR|$_mg_live"' _ "$CLI")
+assert_eq "a rate-limited optional runs read -> leaves no rate-limit mark or error" "0|earlier|[]" "$LIVE_OUT"
+
 BG_OUT=$(bash -c 'trap '\''echo "prior trap: $?"'\'' EXIT
   source "$1"
   _mg_spawn slow sleep 30

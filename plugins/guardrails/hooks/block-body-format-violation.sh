@@ -424,10 +424,52 @@ _bfv_issue_kinds() {
 
 _BFV_PROBLEMS=()
 
+_bfv_names_file() {
+  local w="$1" f="$_BFV_BODY_FILE" pre post
+  while [[ "$w" == *"$f"* ]]; do
+    pre="${w%%"$f"*}"
+    post="${w#*"$f"}"
+    pre="${pre%./}"
+    [[ (-z "$pre" || "$pre" =~ [^A-Za-z0-9._/-]$) && (-z "$post" || "$post" =~ ^[^A-Za-z0-9._/-]) ]] && return 0
+    w="$post"
+  done
+  return 1
+}
+
+# hook::bash_parse_segments callback: notes a segment that names the body file before the gh command that reads it.
+# shellcheck disable=SC2329  # invoked through hook::bash_parse_segments
+_bfv_stale_seg() {
+  ((_BFV_STALE_END || _BFV_STALE_HIT)) && return 0
+  local w first=""
+  for w in ${HOOK_SEG_REDIR_TARGET[@]+"${HOOK_SEG_REDIR_TARGET[@]}"}; do
+    _bfv_names_file "$w" && _BFV_STALE_HIT=1 && return 0
+  done
+  for w in "$@"; do
+    [[ "$w" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] && continue
+    first="${w##*/}"
+    break
+  done
+  first="${first,,}"
+  if [[ "${first%.exe}" == gh ]]; then
+    for w in "$@"; do
+      _bfv_names_file "$w" && _BFV_STALE_END=1
+    done
+    return 0
+  fi
+  for w in "$@"; do
+    _bfv_names_file "$w" && _BFV_STALE_HIT=1 && return 0
+  done
+}
+
 _bfv_stale_first() {
   [[ -n "$_BFV_BODY_FILE" && "$COMMAND" == *"$_BFV_BODY_FILE"*"$_BFV_BODY_FILE"* ]] || return 0
-  local pre="${COMMAND%%"$_BFV_BODY_FILE"*}" re_flag='(--body-file|-F)[=[:space:]]*["'\'']?$'
-  [[ "$pre" =~ $re_flag ]] && return 0
+  _BFV_STALE_END=0 _BFV_STALE_HIT=0
+  if hook::bash_parse_segments "$COMMAND" _bfv_stale_seg >/dev/null 2>&1; then
+    ((_BFV_STALE_HIT)) || return 0
+  else
+    local pre="${COMMAND%%"$_BFV_BODY_FILE"*}" re_flag='(--body-file|-F)[=[:space:]]*["'\'']?$'
+    [[ "$pre" =~ $re_flag ]] && return 0
+  fi
   printf 'BLOCKED: this command also names its --body-file %s before gh reads it, and this hook reads that file now, before the command runs, so it judged the content the file holds now.\n' "$_BFV_BODY_FILE"
   printf 'Fix: edit the file in a separate call, then run the gh command alone. The content it holds now has these problems:\n'
 }

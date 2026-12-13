@@ -141,14 +141,47 @@ lpd::graphql_args() {
 # hook::bash_parse_segments callback: one segment's argv words.
 # shellcheck disable=SC2329  # invoked through hook::bash_parse_segments
 lpd::segment() {
+  local w optarg bare
   while (($#)); do
     case "$1" in
-      '{' | '}' | '!' | then | do | else | elif | if | while | until | command | time | exec | nohup | -p | --) shift ;;
-      *)
-        [[ "$1" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] || break
+      '{' | '}' | '!' | then | do | else | elif | if | while | until | command | -p | --)
         shift
+        continue
         ;;
+      *) ;;
     esac
+    if [[ "$1" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; then
+      shift
+      continue
+    fi
+    w="${1##*/}"
+    w="${w,,}"
+    bare=0
+    case "${w%.exe}" in
+      timeout) optarg=" -s --signal -k --kill-after " bare=1 ;;
+      nice | ionice) optarg=" -n --adjustment -c --class --classdata -p --pid " ;;
+      stdbuf) optarg=" -i -o -e --input --output --error " ;;
+      chrt) optarg=" -D --sched-deadline -P --sched-period -T --sched-runtime " bare=1 ;;
+      taskset) optarg="" bare=1 ;;
+      time) optarg=" -f --format -o --output " ;;
+      exec) optarg=" -a " ;;
+      nohup | setsid | unbuffer) optarg="" ;;
+      *) break ;;
+    esac
+    shift
+    while (($#)); do
+      case "$1" in
+        --)
+          shift
+          break
+          ;;
+        -*)
+          if [[ "$optarg" == *" $1 "* ]] && (($# > 1)); then shift 2; else shift; fi
+          ;;
+        *) break ;;
+      esac
+    done
+    ((bare && $#)) && shift
   done
   (($#)) || return 0
   local cmd="${1##*/}" pre_repo=""

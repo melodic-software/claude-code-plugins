@@ -769,7 +769,11 @@ _mg_live_runs() {
     | {r: ((.details_url // "") | capture("/actions/runs/(?<r>[0-9]+)(/|$)").r // empty), at: (.completed_at // "")}]
     | group_by(.r) | map({r: .[0].r, at: (map(.at) | max)})' <<<"$_mg_checks_raw" 2>/dev/null)" || return 0
   [[ "$ids" != '[]' && -n "$ids" ]] || return 0
-  _mg_api_pages "repos/$MG_REPO/actions/runs?head_sha=$_mg_sha" .workflow_runs || return 0
+  local rl="$MG_RATE_LIMITED" err="$MG_ERR"
+  _mg_api_pages "repos/$MG_REPO/actions/runs?head_sha=$_mg_sha" .workflow_runs || {
+    MG_RATE_LIMITED=$rl MG_ERR=$err
+    return 0
+  }
   # A newer attempt of the same run counts only when it started after the cancelled check run ended.
   # shellcheck disable=SC2016
   _mg_live="$(jq -c --argjson ids "$ids" '. as $w | [$ids[] as $x | ($w[] | select((.id | tostring) == $x.r)) as $c
