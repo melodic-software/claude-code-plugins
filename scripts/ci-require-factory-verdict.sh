@@ -146,14 +146,16 @@ elif [[ "$pr_author" == "melodic-release[bot]" ]]; then
     echo "::error::could not parse paginated commits of melodic-release[bot] PR #$pr; refusing fail-closed."
     exit 1
   }
-  release_verified=$(jq -r \
+  # Linux limits each argument to 32 pages (https://man7.org/linux/man-pages/man2/execve.2.html).
+  release_verified=$(printf '%s\n' "$pr_detail" "$all_commits" "$all_files" | jq -rs \
     --arg repo "$GITHUB_REPOSITORY" \
     --arg sha "$head_sha" \
     --argjson bot_id "$MELODIC_RELEASE_BOT_ID" \
     --argjson web_flow_id "$WEB_FLOW_BOT_ID" \
     --argjson changed_files "$changed_files" \
-    --argjson commits "$all_commits" \
-    --argjson files "$all_files" '
+    '
+    if length != 3 then error("expected PR, commits and files") else . end |
+    .[1] as $commits | .[2] as $files | .[0] |
     (.user.login // "") == "melodic-release[bot]"
     and (.user.id // 0) == $bot_id
     and ((.head.ref // "") | startswith("release/"))
@@ -179,7 +181,7 @@ elif [[ "$pr_author" == "melodic-release[bot]" ]]; then
       ))
       or ((.status == "removed") and ((.filename // "") | test("^\\.changes/[^/]+/[^/]+\\.md$")))
     )
-  ' <<<"$pr_detail") || {
+  ') || {
     echo "::error::could not verify melodic-release[bot] PR #$pr provenance and files; refusing fail-closed."
     exit 1
   }
