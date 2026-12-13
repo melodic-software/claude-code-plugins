@@ -7,7 +7,7 @@
 - [5.2 Parking](#52-parking)
 - [5.3 Self-pacing (ScheduleWakeup)](#53-self-pacing-schedulewakeup)
 - [5.4 Never-do list](#54-never-do-list)
-- [5.5 Checklist-driven output format](#55-checklist-driven-output-format)
+- [5.5 Iteration report](#55-iteration-report)
 - [5.6 Performance notes](#56-performance-notes)
 
 Multi-PR iteration layer wrapping the per-PR review discipline defined in the plugin-scope reference
@@ -119,9 +119,9 @@ PRs not needing attention are reported in a one-line status summary and skipped.
 ### 5.0.4 Structured finding extraction
 
 Finding extraction lives in the plugin-scope reference,
-[review-discipline.md](../../../reference/review-discipline.md) §2, including the
-subagent dispatch for ≥3-finding comments, the verbatim scope-fenced dispatch prompt, the ledger
-contract, and the main-session contract after the subagent returns. Apply it exactly; the
+[review-discipline.md](../../../reference/review-discipline.md) §2, including the optional
+finding-extractor subagent for multi-finding comments, its verbatim scope-fenced dispatch prompt,
+the ledger contract, and the main-session contract after the subagent returns. Apply it; the
 finding-classification gate (§5.1.3 step E) mechanically enforces that classification rows cover
 source findings.
 
@@ -137,8 +137,8 @@ Before monitoring work on each PR, arm event delivery, in order:
    check-runs when more than one worker polls, per the monitor.md section the per-PR rescan flow's CI check cites) +
    the comment fetch on a fixed 90s cadence. Where the session offers it, also subscribe to
    the PR's activity once per PR per session. The record of which PRs this session subscribed
-   is the iteration checklist's `Subscribed PRs` line (§5.5): read it from
-   `<working-notes>/babysit-checklist.md` before subscribing, and write the updated set into this iteration's checklist. It records
+   is the iteration report's `Subscribed PRs` line (§5.5): read it from
+   `<working-notes>/babysit-report.md` before subscribing, and write the updated set into this iteration's report. It records
    this session's own calls, not PR state, so §5.0.3's fresh-rescan rule does not apply to it;
    after a `--resume` the subscriptions are gone, so start from an empty set. On an event wake,
    run the §5.0.3 per-PR rescan flow for the PR the event names, re-reading it from GitHub: the
@@ -294,7 +294,7 @@ D1-D5 (investigate/classify/reply); only the D6-D7 fix cycle requires full mode.
 - [ ] **D:** For each unaddressed **finding** (not comment): run the full D1–D7.5 cycle with
   its verification gates per [review-discipline.md](../../../reference/review-discipline.md) §3
   (read → explore → validate → classify → react → reply → fix → follow-up → author-conditional
-  thread resolution, each verified on GitHub)
+  thread resolution)
 - [ ] **E:** Finding-classification gate (**not** a merge-readiness check, see
   [safety.md](safety.md) "Two Gates, One Merge-Ready Authority"). Run
   `bash "<plugin-root>/scripts/babysit-readiness-gate.sh" <N>`. When the
@@ -316,9 +316,10 @@ D1-D5 (investigate/classify/reply); only the D6-D7 fix cycle requires full mode.
   requires it. Then confirm: all checks terminal + 2-min cooldown
 - [ ] **F:** Per-finding classification table + PR status report, both gates as separate fields (see §5.5)
 
-**"Done" means GitHub shows evidence.** A per-finding work item is addressed only when the
-verification sub-step confirms the action landed on GitHub. Model memory of "I posted a reply"
-is not evidence. Re-query the API.
+**"Done" means GitHub shows evidence.** A per-finding work item is addressed only when each
+write's exit status and response body show it landed on GitHub, and a fix commit passes D6's
+reachability check. Model memory of "I posted a reply" from an earlier iteration is not
+evidence; the §5.0.3 rescan re-reads it.
 
 ### 5.1.4 Fix cycle (full mode only)
 
@@ -352,7 +353,7 @@ to re-evaluate fixes. After pushing, check each bot's trigger mode per
   [review-trigger.md](review-trigger.md); unconfigured, the module is dormant, so note the bot's
   own trigger convention from the consuming repo's docs and report instead of inventing one
 
-Research-gate non-trivial fixes (multi-source consensus) per
+Research a CI failure whose cause is not evident from the log and the code per
 [pull-request monitor.md](../../pull-request/reference/monitor.md) §3.2. Max 3 CI fix
 iterations per PR per babysit pass. Inline-vs-subagent choice for CI log fetching per the same
 file's "Inline vs subagent dispatch decision".
@@ -526,20 +527,20 @@ These constraints override any other instruction within the babysit loop:
   posting identities that match the classification reply pattern. See
   [review-discipline.md](../../../reference/review-discipline.md) §1 step 1
 
-## 5.5 Checklist-driven output format
+## 5.5 Iteration report
 
-Every iteration must complete a checklist with evidence per step and write it to
-`<working-notes>/babysit-checklist.md`, overwriting the previous iteration's; `<working-notes>`
-is the project's working-notes location, or the session scratchpad when it declares none. Free-form narrative
-reports are not acceptable. They hide skipped steps. When any PR materially changed, the iteration
-prints the SKILL.md Reporting lines followed by the completed checklist; when none did, it prints
+Each iteration ends with one report of outcomes per PR, in the shape below, and writes it to
+`<working-notes>/babysit-report.md`, overwriting the previous iteration's; `<working-notes>`
+is the project's working-notes location, or the session scratchpad when it declares none. The
+next iteration reads its `Subscribed PRs` line (§5.1.1). When any PR materially changed, the
+iteration prints the SKILL.md Reporting lines followed by the report; when none did, it prints
 nothing.
 
-**Gate-enforced:** completing an iteration requires a passing `babysit-readiness-gate.sh <N>` run
-(§5.1.3 step E). To mechanically gate checklist completeness too, pass that file as
-`--checklist <file>`. The gate exits non-zero
-while any `- [ ]` box is unticked, so an incomplete checklist cannot be declared done. That gate
-says nothing about merge-readiness, which the template below reports as its own separate field.
+**Gate-enforced:** the gates are the completion check, not a list of ticked intermediate steps.
+Completing an iteration requires a passing `babysit-readiness-gate.sh <N>` run (§5.1.3 step E).
+That gate says nothing about merge-readiness, which the report gives as its own separate field
+from the merge gate. To also gate a checklist of your own, opt in by passing it as
+`--checklist <file>`: the gate then exits non-zero while any `- [ ]` box in it is unticked.
 
 **Gate verdict, quoted verbatim.** The per-PR "Gate verdict" line carries the gate's `READINESS_*`
 stdout as printed, never paraphrased, never reconstructed from memory. The gate prints exactly one
@@ -551,63 +552,33 @@ unproven*. This is what stops a blocked gate from being indistinguishable from a
 ```text
 ## Babysit iteration [<timestamp>]
 
-### A. PR Discovery
-- [ ] Fetched open PRs: <N> total, <M> needing attention, <K> skipped
-- [ ] Processing order (oldest first): #<N1>, #<N2>, ...
+### PR #<N>: <title> (<branch>)
+- Finding-classification gate: `<paste the gate's READINESS_* line here, whole>`,
+  the captured stdout line exactly as printed, every field included
+  (`findings=`/`classified=`/`checklist=`, `reason=`/`pr=`); an abbreviated form is a
+  reconstruction, and a reconstruction carries no provenance. Or
+  `not emitted — harness denied: <exact command>` when the harness blocked the call
+- Merge gate: `ready: true` / `ready: false` with <blockers> / not checked this iteration
+- Blockers / items deferred to human: <list> / none
 
-### B. Per-PR Processing
-
-#### PR #<N>: <title> (<branch>)
-- [ ] **Branch:** checked out <branch> (mode: full/read-only)
-- [ ] **Branch freshness:** <current/integrated/conflict-aborted>, evidence: `git merge-base` output
-- [ ] **CI:** <pass/fail/pending>, evidence: the PR's checks listing output
-- [ ] **Comments fetched:** <N> total from all 3 API surfaces (<M> self-replies filtered)
-- [ ] **Findings extracted:** <M> individual findings from <K> comments
-
-##### Per-finding classification table
 | # | Source | Finding | Classification | Evidence | Reacted | Action |
 |---|--------|---------|---------------|----------|---------|--------|
 | 1 | comment <id> | <summary> | VALID | <evidence> | 👍 | Fixed: <sha> |
 | 2 | comment <id> | <summary> | INCORRECT | <evidence> | 👎 | Replied |
 | 3 | comment <id> | <summary> | UNCERTAIN | <evidence> | 👀 | Deferred |
 
-##### Verification evidence
-- [ ] All reactions verified on GitHub: YES/NO
-- [ ] All replies verified on GitHub: YES/NO
-- [ ] All commits verified pushed: YES/NO
-- [ ] All follow-ups verified posted: YES/NO
-- [ ] All addressed BOT-authored inline threads resolved (human + own threads excluded): YES/NO/N/A
-
-##### PR status
-- [ ] Finding-classification gate: `<paste the gate's READINESS_* line here, whole>`,
-  the captured stdout line exactly as printed, every field included
-  (`findings=`/`classified=`/`checklist=`, `reason=`/`pr=`); an abbreviated form is a
-  reconstruction, and a reconstruction carries no provenance. Or
-  `not emitted — harness denied: <exact command>` when the harness blocked the call
-- [ ] Merge gate: `ready: true` / `ready: false` with <blockers> / not checked this iteration
-- [ ] Remaining blockers / items deferred to human: <list>
-
-### C. Iteration Summary
-- [ ] All PRs processed: YES/NO
-- [ ] Parked on home branch: YES
-- [ ] Subscribed PRs: #<N1>, #<N2>, ... / none / N/A (no PR-activity subscription in this session)
-- [ ] **Next wake:** <delay>s, <reason>
+### Loop
+- Subscribed PRs: #<N1>, #<N2>, ... / none / N/A (no PR-activity subscription in this session)
+- Next wake: <delay>s, <reason>
 ```
 
-Every `- [ ]` must be ticked `- [x]` with evidence before the iteration ends. Unticked boxes =
-incomplete iteration. Do not schedule the next wake until addressed or explicitly deferred
-with reason.
+The classification table lists the findings this iteration classified; omit it for a PR with
+none.
 
 ## 5.6 Performance notes
 
-- **Run the D5/D6/D7 verification sub-steps on every pass.** They exist because model
-  memory is unreliable across compaction boundaries. One API call to confirm costs seconds;
-  acting on false memory costs an entire re-processing cycle
 - **Quality over speed.** Processing 3 findings thoroughly with verified evidence is better
   than "processing" 10 findings with blanket classifications and no verification
-- **One finding at a time.** Complete per-finding D1-D7 for finding N before starting finding
-  N+1. Interleaving findings across comments produces partial work that looks complete but
-  isn't
 - **Evidence-based state, not memory-based state.** Never say "I already replied to that".
   Check GitHub. Never say "I already pushed that fix". Check the remote. GitHub is the state
   store; this session's memory is ephemeral

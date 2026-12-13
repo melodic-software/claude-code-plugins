@@ -163,7 +163,7 @@ Oldest-first FIFO ([reference/loop.md](reference/loop.md)):
 - [ ] **Step 5, Commit + push:** one refspec push per wave; replies cite commit SHAs.
 - [ ] **Step 6–7, Transition & self-pace:** next-oldest PR; schedule next wake per §5.3.
 
-Write completed evidence checklist to `<working-notes>/babysit-checklist.md` (§5.5). Print Reporting lines + checklist only on material change; verify actions on forge rather than model memory; §5.4 never-do list overrides all else.
+Write the per-PR outcome report to `<working-notes>/babysit-report.md` (§5.5). Print Reporting lines + report only on material change; verify actions on forge rather than model memory; §5.4 never-do list overrides all else.
 
 ## Operational runbook (engine-backed cycle)
 
@@ -219,7 +219,7 @@ Replace `<skill-dir>` with `${CLAUDE_SKILL_DIR}` and `<plugin-root>` with `${CLA
 
 - **Survey-without-classifying:** gate via `babysit-readiness-gate.sh`, never prose claims.
 - **`READINESS_OK` ≠ merge-ready:** only `source-control-babysit-merge`'s `ready` field authorizes MERGE-READY.
-- **Multi-finding comments:** N severity markers = N items; ≥3 findings require extractor-subagent dispatch ([review-discipline](../../reference/review-discipline.md) §2).
+- **Multi-finding comments:** N severity markers = N items; dispatch the extractor subagent when the findings would crowd the main context ([review-discipline](../../reference/review-discipline.md) §2).
 - **Forge is state store:** re-query API rather than trusting memory; checkout PR head before D2; filter own prior replies (§1); parse JSON `action` fields rather than exit 0 alone.
 - **Self-blocking required CI check:** cannot gate-merge; surface for one-time human admin-merge bootstrap.
 - **Shared [API budget](../../reference/providers/github/README.md#api-budget):** one background watch per session (≥90 s), serial writes, stop on first rate-limit error.

@@ -33,10 +33,10 @@ Unless this section says otherwise, treat a failure (not a repository, git unava
 
 Drive a single PR end-to-end (prep, create, ready, monitor, comments, merge, post-merge worktree transition), detecting state and resuming.
 
-**Two non-negotiable gates:**
+**Two gates:**
 
 1. **Finding verification** (prep): verify every agent review finding against current docs and actual code before presenting it.
-2. **Research-gated CI fixes** (monitor): establish multi-source research consensus on root cause before writing a CI fix.
+2. **Evidence-backed CI fixes** (monitor): establish the root cause from the failure log and the code, researching official docs when they do not make it evident, before writing a CI fix.
 
 ## Adapting to your environment (graceful degrade)
 
@@ -235,7 +235,7 @@ Replace `<skill-dir>` = `${CLAUDE_SKILL_DIR}`, `<plugin-root>` = `${CLAUDE_PLUGI
 - **Prioritized CI log fetch:** annotations (`fetch-logs <pr>` / `--failed`) → full archive (`fetch-logs <run> --raw` or `--job <id>`; pass `--max-bytes <val>` to `fetch-failed-logs.sh` for the Tier 2 archive fetch in [reference/monitor.md](reference/monitor.md) §3.2 when `${user_config.fetch_logs_max_bytes}` is a number other than `52428800`) → failed-log view last. Never broad-grep `error|fail`.
 - **OIDC workflow-file failures:** readiness exempts only non-required checks that ran base branch's copy; otherwise blocking.
 - **Always pass explicit `<pr_number>`**; use `git branch -D` after squash merge; ban `git add -A`/`.`.
-- **Bot comments:** react (👍/👎/👀) + per-finding classification reply, read back to verify; resolve bot-only threads only when D7.5 holds ([monitor.md](reference/monitor.md)). Never resolve human/own threads.
+- **Bot comments:** react (👍/👎/👀) + per-finding classification reply, each write's exit status as its evidence; resolve bot-only threads only when D7.5 holds ([monitor.md](reference/monitor.md)). Never resolve human/own threads.
 - **Check mergeable before polling CI** (conflicts prevent new CI runs; [`pull_request`](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request)).
 - **Judge review lanes by output (B2), not green check rows**; never merge with unclassified `FAILURE` checks (`merge_guard_ignored_checks` or fix; [readiness.md](reference/readiness.md)); observe 2-min cooldown (Gate 5); security scans always block; discover actors dynamically.
 - **Stash unrelated uncommitted changes** (`git stash push -m "..." -- <files>`) before staging or post-merge worktree transition so branch deletion cannot lose them.

@@ -252,7 +252,7 @@ They answer different questions and are not interchangeable:
 
 | Script | Question it answers | What it never checks |
 | --- | --- | --- |
-| `<plugin-root>/scripts/babysit-readiness-gate.sh`, the **finding-classification gate** | Did this iteration individually classify every source finding, and is the iteration checklist complete? | Branch rules, review decision, unresolved threads, required checks, head match. Nothing about GitHub's merge state |
+| `<plugin-root>/scripts/babysit-readiness-gate.sh`, the **finding-classification gate** | Did this iteration individually classify every source finding, and, when one is passed with `--checklist`, is that checklist complete? | Branch rules, review decision, unresolved threads, required checks, head match. Nothing about GitHub's merge state |
 | `source-control-babysit-merge`, the **merge gate** | May this PR be merged right now under the plugin's full merge policy, where GitHub's own mergeability *and* the plugin's policy both hold? | Nothing about finding decomposition |
 
 `ready` is the plugin's **merge-policy** verdict, not a readout of GitHub's mergeability alone.
