@@ -134,13 +134,13 @@ conversation comments carry only `created_at`.
 
 | Operation | GitHub command |
 |---|---|
-| React to a comment | `POST` to the comment's `/reactions` endpoint (`+1`, `-1`, `eyes`); verify with a `GET` on the same endpoint. Review bodies have no reactions endpoint |
+| React to a comment | `POST` to the comment's `/reactions` endpoint (`+1`, `-1`, `eyes`); verify with a `GET` on the same endpoint filtered on your login and the reaction's `content`. Review bodies have no reactions endpoint |
 | Reply on an inline thread | `gh api repos/<owner>/<repo>/pulls/<N>/comments/<id>/replies -F body=@<body-file>` |
 | Reply on the conversation | `gh pr comment <N> -R <owner>/<repo> --body-file <body-file>` |
 | Verify an inline reply (D5, before any fix) | the inline surface filtered with `--jq '.[] \| select(.id == <reply-id> and .in_reply_to_id == <original-id> and .user.login == "<posting-identity>")'`, `<reply-id>` being the `id` the `replies` write returned |
 | Verify a conversation reply (D5, before any fix) | the conversation surface filtered with `--jq '.[] \| select(.id == <reply-id> and .user.login == "<posting-identity>" and (.body \| contains("<!-- d5 finding="))) \| .body'`, `<reply-id>` being the `#issuecomment-<id>` suffix of the URL `gh pr comment` printed |
-| Verify an inline follow-up citing the fix | the inline surface filtered with `--jq '.[] \| select(.in_reply_to_id == <original-id> and (.body \| contains("<sha>")) and .user.login == "<posting-identity>")'`, never `.[-1]` |
-| Verify a conversation follow-up citing the fix | the conversation surface filtered with `--jq '.[] \| select((.body \| contains("<sha>")) and .user.login == "<posting-identity>") \| .body'`, never `.[-1]` |
+| Verify an inline follow-up citing the fix | the inline surface filtered with `--jq '.[] \| select(.id == <reply-id> and .in_reply_to_id == <original-id> and (.body \| contains("<sha>")) and .user.login == "<posting-identity>")'`, `<reply-id>` from the follow-up write, never `.[-1]` |
+| Verify a conversation follow-up citing the fix | the conversation surface filtered with `--jq '.[] \| select(.id == <reply-id> and (.body \| contains("<sha>")) and .user.login == "<posting-identity>") \| .body'`, `<reply-id>` from the follow-up write, never `.[-1]` |
 | Tell a bot from a person | REST `user.type == "Bot"`; GraphQL `author.__typename == "Bot"` |
 | Resolve a review thread | the GraphQL `resolveReviewThread` mutation, then confirm `isResolved == true` over GraphQL |
 
