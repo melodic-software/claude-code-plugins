@@ -91,6 +91,23 @@ else
   bad "falls back to **/*.md when workflow changes" "out=$(cat "$TMP/out")"
 fi
 
+init_repo "$TMP/r4"
+(
+  cd "$TMP/r4" || exit 1
+  base=$(git rev-parse HEAD)
+  mkdir -p .github/scripts/pr-require-checks
+  printf '#!/usr/bin/env bash\n' >.github/scripts/pr-require-checks/select-changed-markdown.sh
+  git add .github/scripts/pr-require-checks/select-changed-markdown.sh
+  git commit -q -m selector
+  printf '%s' "$base" >"$TMP/base"
+)
+run_select "$TMP/r4" "$(cat "$TMP/base")"
+if grep -qxF 'globs=**/*.md' "$TMP/out"; then
+  ok "falls back to **/*.md when select-changed-markdown.sh changes"
+else
+  bad "falls back to **/*.md when select-changed-markdown.sh changes" "out=$(cat "$TMP/out")"
+fi
+
 run_select "$TMP/r1" ""
 if grep -qxF 'globs=**/*.md' "$TMP/out"; then
   ok "falls back to **/*.md when DIFF_BASE is empty"

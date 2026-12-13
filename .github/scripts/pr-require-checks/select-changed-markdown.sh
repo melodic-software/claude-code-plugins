@@ -3,7 +3,7 @@ set -euo pipefail
 
 globs='**/*.md'
 if [ -n "${DIFF_BASE:-}" ] && changed=$(git diff --name-only --diff-filter=d "$DIFF_BASE...HEAD") &&
-  ! grep -qE '(^|/)\.markdownlint[^/]*$|^\.github/workflows/pr-require-checks\.yml$' <<<"$changed"; then
+  ! grep -qE '(^|/)\.markdownlint[^/]*$|^\.github/(workflows/pr-require-checks\.yml|scripts/pr-require-checks/select-changed-markdown\.sh)$' <<<"$changed"; then
   md=$(grep -E '\.md$' <<<"$changed" || true)
   if [ -z "$md" ]; then
     globs=README.md

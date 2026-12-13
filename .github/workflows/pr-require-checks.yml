@@ -806,6 +806,7 @@ jobs:
               scripts/check-all-skills-verb-contract*.sh
               scripts/lib/**
               .github/workflows/pr-require-checks.yml
+              .github/scripts/pr-require-checks/run-skill-verb-contract.sh
             manifests:
               .github/**
               .claude-plugin/**
