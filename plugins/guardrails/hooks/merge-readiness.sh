@@ -980,7 +980,7 @@ merge_readiness::check() {
   [[ -n "$_mg_cancel_line" ]] &&
     lines+=("Cancelled checks (no newer run of their workflow is in flight on this head, so re-run each one; a cancelled check holds until a run of it passes): $_mg_cancel_line")
   [[ -n "$_mg_cancel_unread" ]] &&
-    lines+=("Cancelled checks (this guard could not tell whether a newer run of each is in flight on this head, because the workflow-run list did not read or another app posted the check; re-run each one unless a newer run is already in flight, as a cancelled check holds until a run of it passes): $_mg_cancel_unread")
+    lines+=("Cancelled checks (this guard could not tell whether a newer run of each is in flight on this head, because the workflow-run list could not be read or another app posted the check; re-run each one unless a newer run is already in flight, as a cancelled check holds until a run of it passes): $_mg_cancel_unread")
   [[ -n "$_mg_nonreq_line" ]] && lines+=("$_mg_nonreq_line")
   [[ -n "$_mg_pending" ]] && lines+=("Pending checks (use --auto to merge once they pass): $_mg_pending")
   lines+=("Fix: read each thread and address it, then resolve the thread; get the changes-requested review updated; fix failing checks; a failed check clears only by passing or through merge_guard_ignored_checks. Then merge.")

@@ -83,6 +83,23 @@ if command -v timeout >/dev/null 2>&1; then
   else
     fail "zsh probe bound: rc=$rc after $((SECONDS - started)) s out=$out"
   fi
+  stub_dir="$(mktemp -d)"
+  printf '%s\n' '#!/usr/bin/env bash' 'cat >/dev/null' 'case " $* " in' '  *" --to-json "*) exit 1 ;;' \
+    '  *) exec sleep 20 ;;' 'esac' >"$stub_dir/shfmt"
+  chmod +x "$stub_dir/shfmt"
+  rc=0
+  started=$SECONDS
+  out=$(
+    PATH="$stub_dir:$PATH"
+    HOOK_BPS_TIMEOUT=1
+    hook::bash_parse_segments 'echo x' collect 2>&1
+  ) || rc=$?
+  rm -rf "$stub_dir"
+  if [[ "$rc" -eq 2 && $((SECONDS - started)) -lt 8 && "$out" == *"bash re-read ran past 1 s"* ]]; then
+    ok "the bash re-read after a failed parse is bounded by HOOK_BPS_TIMEOUT and says so"
+  else
+    fail "bash re-read bound: rc=$rc after $((SECONDS - started)) s out=$out"
+  fi
 fi
 
 bind() {

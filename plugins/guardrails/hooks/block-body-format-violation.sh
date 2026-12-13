@@ -146,8 +146,13 @@ _bfv_body() {
   [[ "$val" != - ]] && _BFV_BODY_FILE="$val"
   if [[ "$val" == - ]]; then
     ghpost::heredocs
-    ((${#GHPOST_HEREDOCS[@]} == _BFV_STDIN_N)) || return 1
-    _BFV_BODY="${GHPOST_HEREDOCS[_BFV_STDIN_ORD]%$'\n'}"
+    local h=0
+    if ((${#GHPOST_HEREDOCS[@]} == _BFV_STDIN_N)); then
+      h=$_BFV_STDIN_ORD
+    else
+      ((${#GHPOST_HEREDOCS[@]} == 1)) || return 1
+    fi
+    _BFV_BODY="${GHPOST_HEREDOCS[h]%$'\n'}"
     _BFV_BODY="${_BFV_BODY%"${_BFV_BODY##*$'\n'}"}"
     return 0
   fi
