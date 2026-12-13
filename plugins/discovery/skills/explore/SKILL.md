@@ -196,7 +196,8 @@ This file is the authoritative stage summary, a fresh session must be able to re
 Both answer "what is in this codebase", so a request to explore can route to either.
 
 - **`Explore` (built-in subagent)**: a one-shot locator that returns excerpts to its caller and
-  skips CLAUDE.md. It mutates nothing: it cannot write files. It is reached through the Agent
+  skips CLAUDE.md. It holds no edit tools, so it cannot write the artifact set, but it holds Bash,
+  so a shell command it runs can still change state. It is reached through the Agent
   tool's `subagent_type`. Record: [`${CLAUDE_PLUGIN_ROOT}/reference/parent-contract.md`](${CLAUDE_PLUGIN_ROOT}/reference/parent-contract.md),
   "Harness facts the dispatch design rests on".
 - **This skill (marketplace plugin)**: the full exploration: six dimensions, the project's rules
@@ -207,7 +208,7 @@ bare locate ("where is X", "what calls Y"); use this skill when the four tests u
 send the run to `discovery:explorer`. Inside this skill's run, `Explore` is the locate-tier scout,
 never the worker.
 
-**Mutation gate.** `Explore` writes nothing. This skill writes the artifact set in the memory slice
+**Mutation gate.** Brief `Explore` to locate only, with no command that changes state. This skill writes the artifact set in the memory slice
 only.
 
 The four-part records live in [reference/native-explore.md](reference/native-explore.md).

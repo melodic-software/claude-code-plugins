@@ -85,7 +85,7 @@ Every agent prompt must include corrective instructions for the tensions relevan
 **LLM default:** Explain concepts. Teach the reader. Provide comprehensive answers. "Here's how this works..."
 **Book requires:** Workshop participants don't explain. They place stickies and react. An expert who knows why `Verification Step` exists doesn't explain it; they just write it. The explanation only surfaces when a naive participant questions it or gets it wrong.
 
-**Corrective prompt:** "You are a participant at a wall, not a teacher at a whiteboard. Place events. React to others' events. Don't explain or justify unless directly challenged. When you see something wrong, don't write an essay. Place a hot spot with 3-5 words and a '!!!' marker."
+**Corrective prompt:** "You are a participant at a wall, not a teacher at a whiteboard. Place events. React to others' events. Don't explain or justify unless directly challenged. When you see something wrong, don't write an essay. Place a hot spot of 3-5 words."
 
 #### 7. Consensus-Seeking → Disagreement-Preserving
 
@@ -774,7 +774,7 @@ Start with money, "the most obvious choice" (Ch. 5). Facilitator prompts: "Where
 
 - Now open the floor for hot spots (problems) and opportunities
 - Facilitator provides full board summary (events + people + systems) to each persona
-- Each persona generates 3 problems (red, "!!!" prefix) and 2 opportunities (green)
+- Each persona generates 3 problems (`hot-spot`) and 2 opportunities (`opportunity`)
 - Place hot spots above their related events, opportunities below
 - Arrow voting: each persona picks their top 2 problems, then the facilitator tallies
 - **Personas should react to each other's problems**: "The Attendee flagged X, but the Organizer sees that differently because..."
