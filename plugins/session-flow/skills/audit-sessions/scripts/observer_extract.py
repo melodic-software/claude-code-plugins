@@ -4,16 +4,18 @@
 
     observer_extract.py events --usage-dir DIR --out FILE [--projects DIR ...] [--ledger-dir DIR ...]
                                [--since DAY] [--until DAY] [--stratum NAME ...]
+                               [--defer-kinds LIST] [--route-ceilings LIST] [--refusal-eligible]
     observer_extract.py packets --sample FILE --out-dir DIR
-    observer_extract.py combine --labels FILE [FILE ...] --out FILE
+    observer_extract.py combine [--cut FILE ...] [--full FILE ...] --out FILE
     observer_extract.py adjudicate --a FILE --b FILE [--c FILE] --out FILE
+    observer_extract.py rules --labels FILE --sample FILE --field NAME
 
 The run is described in ../actions/observer.md; fields, strata and packets in
 ../reference/observer-label-guide.md.
 
 `events` reads the observer's usage files (`live-<session>.jsonl` in `--usage-dir`) and writes one
-event per `shown` row and per gate `observed` row to `--out` as JSON lines, the input
-`observer_labels.py sample --events` reads. Each `shown` row is matched by its finding `key` to the
+event per `shown` row and per gate `observed`, `refused` or `deferred` row to `--out` as JSON
+lines, the input `observer_labels.py sample --events` reads. Each `shown` row is matched by its finding `key` to the
 earliest observer delivery in its session's transcript (`<session>.jsonl` one folder under a
 `--projects` dir; default `$CLAUDE_CONFIG_DIR/projects`, else `~/.claude/projects`) written no more
 than a minute before the row, and takes its stratum from that delivery:
@@ -25,27 +27,36 @@ than a minute before the row, and takes its stratum from that delivery:
 - no delivery: `band_only`, its finding and evidence read from the running-retro ledger section
   (`--ledger-dir`) whose session and finding key match.
 A held append is one delivery: its release record has the held record's `rowUuid`, so it is counted
-once, at the release time, with `held_at` the time it was written. A gate `observed` row is
-`gate_observed` and keeps its own `finding`, `rule`, `evidence`, `source`, `urgency` and `command`.
-`rule_key` is the row's `ruleKey`, else computed from its rule and source as the mod computes it.
+once, at the release time, with `held_at` the time it was written. A gate row is `gate_observed`
+and keeps its own `finding`, `rule`, `evidence`, `source`, `urgency` and `command`, its outcome as
+`gate_outcome`, and `refusal_eligible`: a `refused` row is, a `deferred` row is not, and an
+`observed` row is when a refusal would act on it (urgency `now`, `missing` or `invalid`; category
+not `harness`, not in `--defer-kinds` and without a `band` ceiling in `--route-ceilings`, both in
+their option's format; omitted, the shipped defaults). `rule_key` is the row's `ruleKey`, else
+computed from its rule and source as the mod computes it, else null when no rule text is known.
 `--since` and `--until` (UTC `YYYY-MM-DD`, inclusive) bound the row's `at`; `--stratum` keeps only
-the named strata. A session with `shown` rows and no transcript is counted as `unplaced`.
+the named strata and `--refusal-eligible` only refusal-eligible gate events. A session with `shown`
+rows and no transcript is counted as `unplaced`.
 
 `packets` reads the envelope `observer_labels.py sample` printed and writes, per sampled event, a
 cut packet to `cut.jsonl` and a full packet to `full.jsonl` in `--out-dir`. The cut packet (for
 `ideal_delivery`) holds the finding, its category, rule, evidence and source (and a gate's command)
 and the transcript before the cut: the row's `at`, or the delivery when that came first. It holds no
-urgency, route, stratum or delivered text. The full packet adds those and the transcript after the
-cut through the person's first prompt after the delivery.
+urgency, route, stratum, gate outcome or delivered text. The full packet adds those and the
+transcript after the cut through the person's first prompt after the delivery.
 
 `combine` merges one labeler's label files (its cut and full passes, and their batches) into one
-row per id, in first-seen order; a field takes the first value any file gives it.
+row per id, in first-seen order; a field takes the first value any file gives it. `ideal_delivery`
+comes only from `--cut` files, and every other field only from `--full` files.
 
 `adjudicate` reads labeler A's and B's labels (JSON lines, `id` plus fields). Without `--c` it writes
 each id with the guide fields A and B both labeled and labeled differently, the list labeler C labels
 blind. With `--c` it writes the final labels: an agreed value stands; on a disagreement C's value
 stands when it matches A or B; otherwise the field is `unclear`, or null when the field has no
 `unclear` value. A field only one of A and B labeled takes that value; a free-text field takes A's.
+
+`rules` counts one label field's values per rule: by the sampled event's `rule_key`, else by the
+label's `rule_family`. Labels with no value for the field are left out.
 
 Prints one JSON envelope (schema `audit-sessions.observer-extract/v1`). Exit 0 pass, 2 error.
 Stdlib only; Python 3.10+.
@@ -89,8 +100,11 @@ CATEGORIES = (
 _CATS = "|".join(CATEGORIES)
 NOTE_ITEM = re.compile(rf"^> ({_CATS}): (.+)$")
 DIGEST_ITEM = re.compile(rf"^\d+\. ({_CATS}): ")
+FIX_LABEL = r"Fix(?: \([^)]*\))?: "
+NOTE_FIX = re.compile(rf"^> {FIX_LABEL}")
 DIGEST_PARTS = re.compile(
-    rf"^\d+\. ({_CATS}): (.+?[.!?]) Rule: (.*?) Evidence: (.*?)(?: Fix: (.*))?$", re.S
+    rf"^\d+\. ({_CATS}): (.+?[.!?]) Rule: (.*?) Evidence: (.*?)(?: {FIX_LABEL}(.*))?$",
+    re.S,
 )
 SUBMIT_PREFIX = f"The {PLUGIN} plugin sent a message:\n"
 DELIVERY_SLACK_S = 60.0
@@ -238,7 +252,7 @@ def _note_items(lines: list[str]) -> list[Item]:
             items[-1].rule, mode = line[len("> Rule: ") :], ""
         elif line.startswith("> Evidence: "):
             items[-1].evidence, mode = line[len("> Evidence: ") :], "evidence"
-        elif line.startswith("> Fix: ") or not line.strip():
+        elif NOTE_FIX.match(line) or not line.strip():
             mode = ""
         elif mode == "evidence":
             items[-1].evidence += "\n" + line
@@ -547,6 +561,13 @@ def _source(row: Row) -> str | None:
     return source if isinstance(source, str) else None
 
 
+def _rule_key(row: Row, rule: str) -> str | None:
+    key = row.get("ruleKey")
+    if isinstance(key, str) and key:
+        return key
+    return rule_key(rule, _source(row)) if rule else None
+
+
 def _shown_event(
     row: Row, hit: tuple[Delivery, Item] | None, ledger: Row | None
 ) -> Row:
@@ -558,7 +579,7 @@ def _shown_event(
     text = hit[1] if hit else None
     return {
         "stratum": stratum_of(row, hit),
-        "rule_key": row.get("ruleKey") or rule_key(rule, _source(row)),
+        "rule_key": _rule_key(row, rule),
         "trigger": row.get("trigger"),
         "category": row.get("category"),
         "key": row.get("key"),
@@ -573,12 +594,63 @@ def _shown_event(
     }
 
 
-def _gate_event(row: Row) -> Row:
+GATE_OUTCOMES = ("observed", "refused", "deferred")
+CEILING_CATEGORIES = tuple(c for c in CATEGORIES if c != "harness")
+REFUSABLE_URGENCY = ("now", "missing", "invalid")
+
+
+@dataclass
+class Refusals:
+    """The `observer_defer_kinds` and `observer_route_ceilings` refusals run under."""
+
+    defer_kinds: set[str] = field(default_factory=lambda: set[str]())
+    band: set[str] = field(default_factory=lambda: set[str]())
+
+    def eligible(self, row: Row) -> bool:
+        """Would a refusal act on this gate finding, as the mod decides it."""
+        outcome = row.get("outcome")
+        if outcome != "observed":
+            return outcome == "refused"
+        category = row.get("category")
+        return (
+            (row.get("urgency") or "missing") in REFUSABLE_URGENCY
+            and category != "harness"
+            and category not in self.defer_kinds
+            and category not in self.band
+        )
+
+
+def _refusals(defer_kinds: str | None, ceilings: str | None) -> Refusals:
+    kinds = {k.strip() for k in (defer_kinds or "").split(",") if k.strip()}
+    for kind in kinds:
+        if kind not in CATEGORIES:
+            raise InputError(f"--defer-kinds: {kind!r} is not one of {CATEGORIES}")
+    band: set[str] = set()
+    for pair in (p for p in (ceilings or "").split(",") if p.strip()):
+        parts = [t.strip() for t in pair.split(":")]
+        if (
+            len(parts) != 2
+            or parts[0] not in CEILING_CATEGORIES
+            or parts[1] not in ("now", "next", "digest", "band")
+        ):
+            raise InputError(
+                f"--route-ceilings: {pair.strip()!r} is not category:route"
+            )
+        if parts[1] == "band":
+            band.add(parts[0])
+        else:
+            band.discard(parts[0])
+    return Refusals(kinds, band)
+
+
+def _gate_event(row: Row, refusals: Refusals) -> Row:
     rule = str(row.get("rule") or "")
     return {
         "stratum": observer_labels.GATE_STRATUM,
-        "rule_key": rule_key(rule, _source(row)),
+        "rule_key": _rule_key(row, rule),
         "trigger": "gate",
+        "gate_outcome": row.get("outcome"),
+        "refusal_eligible": refusals.eligible(row),
         "category": row.get("category"),
         "key": finding_key(str(row.get("finding") or "")),
         "finding": row.get("finding"),
@@ -595,7 +667,7 @@ def _gate_event(row: Row) -> Row:
 
 def _is_event(row: Row) -> bool:
     if row.get("trigger") == "gate":
-        return row.get("outcome") == "observed"
+        return row.get("outcome") in GATE_OUTCOMES
     return row.get("trigger") is not None and row.get("outcome") == "shown"
 
 
@@ -604,6 +676,8 @@ class Window:
     since: date | None
     until: date | None
     strata: set[str] | None
+    refusals: Refusals = field(default_factory=Refusals)
+    refusal_eligible: bool = False
 
 
 def session_events(
@@ -640,7 +714,7 @@ def session_events(
             tally["unplaced"] += in_window
             continue
         if gate:
-            event = _gate_event(row)
+            event = _gate_event(row, window.refusals)
         else:
             assert transcript is not None
             hit = _match(row, transcript.deliveries, taken)
@@ -648,6 +722,8 @@ def session_events(
         if not in_window:
             continue
         if window.strata is not None and event["stratum"] not in window.strata:
+            continue
+        if window.refusal_eligible and not event.get("refusal_eligible"):
             continue
         events.append(
             {
@@ -663,7 +739,11 @@ def session_events(
 
 def run_events(args: argparse.Namespace) -> tuple[str, Row]:
     window = Window(
-        _day(args.since), _day(args.until), set(args.stratum) if args.stratum else None
+        _day(args.since),
+        _day(args.until),
+        set(args.stratum) if args.stratum else None,
+        _refusals(args.defer_kinds, args.route_ceilings),
+        args.refusal_eligible,
     )
     for name in window.strata or ():
         if name not in observer_labels.STRATA:
@@ -743,6 +823,7 @@ def packet_pair(event: Row, transcript: Transcript | None) -> tuple[Row, Row]:
         **base,
         "at": event.get("at"),
         "trigger": event.get("trigger"),
+        "gate_outcome": event.get("gate_outcome"),
         "urgency": event.get("urgency"),
         "route": event.get("route"),
         "stratum": event.get("stratum"),
@@ -827,19 +908,55 @@ def _write_rows(out: Path, rows: list[Row]) -> None:
         fh.writelines(json.dumps(r, ensure_ascii=False) + "\n" for r in rows)
 
 
+CUT_FIELD = "ideal_delivery"
+
+
 def run_combine(args: argparse.Namespace) -> tuple[str, Row]:
+    cut: list[Path] = args.cut or []
+    full: list[Path] = args.full or []
+    if not cut and not full:
+        raise InputError("combine needs --cut or --full files")
     merged: dict[str, Row] = {}
-    for path in args.labels:
+    for path, from_cut in [*((p, True) for p in cut), *((p, False) for p in full)]:
         for i, row in _labels(path).items():
             into = merged.setdefault(i, {"id": i})
             for name, value in row.items():
-                into.setdefault(name, value)
+                if name != "id" and (name == CUT_FIELD) == from_cut:
+                    into.setdefault(name, value)
     _write_rows(args.out, list(merged.values()))
     return f"{len(merged)} events", {
         "out": str(args.out),
         "labels": len(merged),
-        "files": len(args.labels),
+        "files": len(cut) + len(full),
     }
+
+
+def run_rules(args: argparse.Namespace) -> tuple[str, Row]:
+    name: str = args.field
+    try:
+        observer_labels.check_field(name)
+    except observer_labels.InputError as exc:
+        raise InputError(str(exc)) from exc
+    try:
+        envelope: Row = json.loads(Path(args.sample).read_text(encoding="utf-8"))
+        keys = {str(e["id"]): e.get("rule_key") for e in envelope["data"]["sample"]}
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        raise InputError(f"{args.sample}: not a sample envelope ({exc!r})") from exc
+    groups: dict[tuple[str, object], Counter[str]] = {}
+    for i, row in _labels(args.labels).items():
+        if row.get(name) is None:
+            continue
+        key = keys.get(i)
+        group = ("rule_key", key) if key else ("rule_family", row.get("rule_family"))
+        groups.setdefault(group, Counter())[str(row[name])] += 1
+    out = [
+        {by: rule, "n": sum(c.values()), "values": dict(sorted(c.items()))}
+        for (by, rule), c in sorted(
+            groups.items(),
+            key=lambda g: (-sum(g[1].values()), g[0][0], g[0][1] is None, str(g[0][1])),
+        )
+    ]
+    return f"{len(out)} rule groups", {"field": name, "groups": out}
 
 
 def run_adjudicate(args: argparse.Namespace) -> tuple[str, Row]:
@@ -902,12 +1019,20 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--since")
     p.add_argument("--until")
     p.add_argument("--stratum", action="append")
+    p.add_argument("--defer-kinds")
+    p.add_argument("--route-ceilings")
+    p.add_argument("--refusal-eligible", action="store_true")
     p = sub.add_parser("packets", help="cut and full packets for a sample")
     p.add_argument("--sample", type=Path, required=True)
     p.add_argument("--out-dir", type=Path, required=True)
     p = sub.add_parser("combine", help="merge one labeler's pass and batch files by id")
-    p.add_argument("--labels", type=Path, nargs="+", required=True)
+    p.add_argument("--cut", type=Path, nargs="+")
+    p.add_argument("--full", type=Path, nargs="+")
     p.add_argument("--out", type=Path, required=True)
+    p = sub.add_parser("rules", help="a label field's values per rule")
+    p.add_argument("--labels", type=Path, required=True)
+    p.add_argument("--sample", type=Path, required=True)
+    p.add_argument("--field", required=True)
     p = sub.add_parser("adjudicate", help="disagreements for C, or final labels")
     p.add_argument("--a", type=Path, required=True)
     p.add_argument("--b", type=Path, required=True)
@@ -923,6 +1048,7 @@ def main(argv: list[str] | None = None) -> int:
         "events": run_events,
         "packets": run_packets,
         "combine": run_combine,
+        "rules": run_rules,
         "adjudicate": run_adjudicate,
     }[args.command]
     try:

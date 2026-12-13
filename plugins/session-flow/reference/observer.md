@@ -435,12 +435,12 @@ per hour is still unmeasured.
 
 `/session-flow:audit-sessions observer --since <day> --until <day>` labels one window of live-check
 findings; that skill's `actions/observer.md` runs it and its `reference/observer-label-guide.md`
-defines the fields. One event is a `shown` row or a gate `observed` row. The sample holds at least
-100 events, at least 10 per delivery stratum (now append, now submit, next append, queue delivery,
-digest item, band only, gate observed) and 3 per rule key with 3 or more events, and its shares are
-weighted back to the population. Two labelers label every event blind to each other, judging
-`ideal_delivery` from the transcript cut at the finding's time, so the delivered text does not give
-the route away; a third settles their disagreements blind.
+defines the fields. One event is a `shown` row or a gate `observed`, `refused` or `deferred` row.
+The sample holds at least 100 events, at least 10 per delivery stratum (now append, now submit,
+next append, queue delivery, digest item, band only, gate observed) and 3 per rule key with 3 or
+more events, and its shares are weighted back to the population. Two labelers label every event
+blind to each other, judging `ideal_delivery` from the transcript cut at the finding's time, so the
+delivered text does not give the route away; a third settles their disagreements blind.
 
 **Bars.** Agreement is Krippendorff's α per field, with a bootstrap 95% interval:
 

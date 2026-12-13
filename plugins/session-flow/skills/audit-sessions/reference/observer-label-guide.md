@@ -8,8 +8,8 @@ the adjudicated labels; [`actions/observer.md`](../actions/observer.md) runs the
 
 ## Events and units
 
-- One event is one `shown` row or one gate `observed` row, matched to its place in the transcript.
-  A repeated id keeps its first event.
+- One event is one `shown` row or one gate `observed`, `refused` or `deferred` row, matched to its
+  place in the transcript. A repeated id keeps its first event.
 - A band-only event takes its finding, rule and evidence from the ledger section written when it
   was accepted. A gate event takes them from its row.
 - **Gate unit:** the first finding per distinct command per session, with at most 10 per session.
@@ -24,8 +24,9 @@ the adjudicated labels; [`actions/observer.md`](../actions/observer.md) runs the
   least 3. The rest is drawn in proportion to what each stratum has left.
 - Headline shares are weighted back to the population. Each sampled event carries a weight, so the
   minima do not tilt a share.
-- The gate quota for the not-useful share needs 100 decided labels. It is its own stratum, and
-  may need its own run over gate events only.
+- The gate quota for the not-useful share needs 100 decided labels, counted only over gate
+  findings a refusal would act on (`refusal_eligible`). It is its own stratum, and may need its own
+  run over those events only. Other gate findings are labeled and reported outside the bar.
 
 ## Packets
 

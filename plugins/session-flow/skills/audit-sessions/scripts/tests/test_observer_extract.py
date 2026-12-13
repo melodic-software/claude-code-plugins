@@ -404,6 +404,183 @@ class EventsTest(Case):
         self.assertEqual(env["data"]["population"]["units"], 8)
 
 
+def gate(clock: str, outcome: str, finding: str, command: str, **extra: Any) -> Row:
+    return {
+        "at": ts(clock),
+        "trigger": "gate",
+        "outcome": outcome,
+        "latencyMs": 1000,
+        "finding": finding,
+        "category": "process",
+        "rule": "rule for process",
+        "evidence": command,
+        "command": command,
+        **extra,
+    }
+
+
+GATE_ROWS: list[Row] = [
+    gate("11:00:00", "observed", "Now finding.", "git push a", urgency="now"),
+    gate("11:00:10", "observed", "Missing urgency.", "git push b", urgency="missing"),
+    gate("11:00:20", "observed", "Digest finding.", "git push c", urgency="digest"),
+    gate("11:00:30", "refused", "Refused finding.", "git push d", urgency="now"),
+    gate("11:00:40", "deferred", "Deferred finding.", "git push e", urgency="now"),
+    gate(
+        "11:00:50",
+        "observed",
+        "Harness finding.",
+        "git push f",
+        urgency="now",
+        category="harness",
+    ),
+    gate("11:01:00", "allowed_after_refusals", "", "git push d"),
+]
+
+
+class GateTest(Case):
+    def setUp(self) -> None:
+        super().setUp()
+        write_jsonl(self.usage / "live-s2.jsonl", GATE_ROWS)
+
+    def gates(self, *extra: str) -> dict[str, Row]:
+        _, events = self.extract("--stratum", "gate_observed", *extra)
+        return {e["finding"]: e for e in events if e["session"] == "s2"}
+
+    def test_observed_refused_and_deferred_rows_are_gate_events_with_their_outcome(
+        self,
+    ) -> None:
+        got = self.gates()
+        self.assertEqual(
+            {f: e["gate_outcome"] for f, e in got.items()},
+            {
+                "Now finding.": "observed",
+                "Missing urgency.": "observed",
+                "Digest finding.": "observed",
+                "Refused finding.": "refused",
+                "Deferred finding.": "deferred",
+                "Harness finding.": "observed",
+            },
+        )
+
+    def test_only_findings_a_refusal_would_act_on_are_refusal_eligible(self) -> None:
+        got = self.gates()
+        self.assertEqual(
+            {f: e["refusal_eligible"] for f, e in got.items()},
+            {
+                "Now finding.": True,
+                "Missing urgency.": True,
+                "Digest finding.": False,
+                "Refused finding.": True,
+                "Deferred finding.": False,
+                "Harness finding.": False,
+            },
+        )
+
+    def test_defer_kinds_and_a_band_ceiling_take_a_category_out_of_the_bar(
+        self,
+    ) -> None:
+        for option in (
+            ["--defer-kinds", "decision, process"],
+            ["--route-ceilings", "process:band"],
+        ):
+            got = self.gates(*option)
+            self.assertFalse(got["Now finding."]["refusal_eligible"], option)
+            self.assertTrue(got["Refused finding."]["refusal_eligible"], option)
+
+    def test_the_refusal_eligible_filter_keeps_the_bar_population(self) -> None:
+        got = self.gates("--refusal-eligible")
+        self.assertEqual(
+            sorted(got), ["Missing urgency.", "Now finding.", "Refused finding."]
+        )
+
+    def test_a_bad_ceiling_list_is_an_error(self) -> None:
+        code, env = run(
+            SCRIPT,
+            "events",
+            "--usage-dir",
+            str(self.usage),
+            "--out",
+            str(self.tmp / "e.jsonl"),
+            "--route-ceilings",
+            "process:soon",
+        )
+        self.assertEqual(code, 2)
+        self.assertEqual(env["status"], "error")
+
+
+class ParseTest(unittest.TestCase):
+    def test_a_labeled_fix_line_ends_the_evidence_of_a_note_and_a_digest_item(
+        self,
+    ) -> None:
+        text = (
+            f"{AUTO}\n> process: One.\n> Rule: r1\n> Evidence: e1\n"
+            "> Fix (this session): do it\n\n"
+            f"{DIGEST}\n1. process: Two. Rule: r2 Evidence: e2 Fix (file an issue): file it"
+        )
+        items = observer_extract.parse_items(text)
+        self.assertEqual(
+            [(i.finding, i.rule, i.evidence) for i in items],
+            [("One.", "r1", "e1"), ("Two.", "r2", "e2")],
+        )
+
+    def test_an_event_with_no_rule_text_has_no_rule_key(self) -> None:
+        row = shown("10:00:00", G)
+        del row["rule"]
+        self.assertIsNone(observer_extract._shown_event(row, None, None)["rule_key"])
+
+
+class RulesTest(Case):
+    def test_outcomes_group_by_rule_key_else_by_rule_family(self) -> None:
+        sample = self.tmp / "sample.json"
+        sample.write_text(
+            json.dumps(
+                {
+                    "data": {
+                        "sample": [
+                            {"id": "e1", "rule_key": "s:1", "weight": 1.0},
+                            {"id": "e2", "rule_key": "s:1", "weight": 1.0},
+                            {"id": "e3", "rule_key": None, "weight": 1.0},
+                            {"id": "e4", "weight": 1.0},
+                        ]
+                    }
+                }
+            ),
+            encoding="utf-8",
+        )
+        labels = write_jsonl(
+            self.tmp / "labels.jsonl",
+            [
+                {"id": "e1", "outcome": "outcome_changing", "rule_family": "x"},
+                {"id": "e2", "outcome": "valid_but_ignored", "rule_family": "y"},
+                {"id": "e3", "outcome": "outcome_changing", "rule_family": "proof"},
+                {"id": "e4", "outcome": "unclear"},
+            ],
+        )
+        code, env = run(
+            SCRIPT,
+            "rules",
+            "--labels",
+            str(labels),
+            "--sample",
+            str(sample),
+            "--field",
+            "outcome",
+        )
+        self.assertEqual(code, 0, env)
+        self.assertEqual(
+            env["data"]["groups"],
+            [
+                {
+                    "rule_key": "s:1",
+                    "n": 2,
+                    "values": {"outcome_changing": 1, "valid_but_ignored": 1},
+                },
+                {"rule_family": "proof", "n": 1, "values": {"outcome_changing": 1}},
+                {"rule_family": None, "n": 1, "values": {"unclear": 1}},
+            ],
+        )
+
+
 class PacketsTest(Case):
     def packets(self) -> tuple[dict[str, Row], dict[str, Row]]:
         self.extract()
@@ -460,7 +637,7 @@ class CombineTest(Case):
             self.tmp / "a-cut-1.jsonl",
             [
                 {"id": "e1", "ideal_delivery": "immediate"},
-                {"id": "e2", "ideal_delivery": "drop"},
+                {"id": "e2", "ideal_delivery": "drop", "value": "high"},
             ],
         )
         full = write_jsonl(
@@ -468,11 +645,12 @@ class CombineTest(Case):
             [
                 {"id": "e2", "value": "low", "ideal_delivery": "immediate"},
                 {"id": "e1", "value": "high"},
+                {"id": "e3", "value": "medium", "ideal_delivery": "immediate"},
             ],
         )
         out = self.tmp / "labels-a.jsonl"
         code, env = run(
-            SCRIPT, "combine", "--labels", str(cut), str(full), "--out", str(out)
+            SCRIPT, "combine", "--cut", str(cut), "--full", str(full), "--out", str(out)
         )
         self.assertEqual(code, 0, env)
         self.assertEqual(
@@ -480,6 +658,7 @@ class CombineTest(Case):
             [
                 {"id": "e1", "ideal_delivery": "immediate", "value": "high"},
                 {"id": "e2", "ideal_delivery": "drop", "value": "low"},
+                {"id": "e3", "value": "medium"},
             ],
         )
 
