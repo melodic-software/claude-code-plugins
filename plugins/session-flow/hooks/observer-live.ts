@@ -120,7 +120,7 @@ const field = (lines: readonly string[], label: string) => {
   return undefined
 }
 
-const cap = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text)
+export const cap = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text)
 
 export const parseReply = (text: string, fieldMax = FIELD_MAX): Parsed => {
   const lines = clean(text).split(/\r?\n/)

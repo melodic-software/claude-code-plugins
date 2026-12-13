@@ -94,9 +94,13 @@ function pendingWideningRow(dataDir) {
   const file = join(dataDir, RELOAD_STATE_FILE);
   if (!existsSync(file)) return { status: 'PASS', item: 'pending widening', detail: 'none held' };
   try {
-    const { pending = [], since } = readJson(file);
-    if (pending.length === 0) return { status: 'PASS', item: 'pending widening', detail: 'none held' };
-    return { status: 'WARN', item: 'pending widening', detail: `${pending.join(', ')} held since ${since}; they apply at the next server start` };
+    const { pending = [], closed = [], since } = readJson(file);
+    if (pending.length === 0 && closed.length === 0) return { status: 'PASS', item: 'pending widening', detail: 'none held' };
+    const parts = [
+      ...(pending.length === 0 ? [] : [`${pending.join(', ')} held since ${since}; they apply at the next server start`]),
+      ...(closed.length === 0 ? [] : [`environment ${closed.join(', ')} closed since ${since}; the next server start serves it again`]),
+    ];
+    return { status: 'WARN', item: 'pending widening', detail: parts.join('; ') };
   } catch {
     return { status: 'WARN', item: 'pending widening', detail: `${file} does not parse` };
   }
@@ -302,7 +306,8 @@ function statusLines({ configPath, dataDir, name, projectDir, env, platform }) {
     lines.push({ kind: 'server-copy', state, liveVersion, previousVersion, ...(interrupted ? { interrupted } : {}) });
     const reload = join(dataDir, RELOAD_STATE_FILE);
     try {
-      lines.push({ kind: 'pending-widening', keys: existsSync(reload) ? (readJson(reload).pending ?? []) : [] });
+      const held = existsSync(reload) ? readJson(reload) : {};
+      lines.push({ kind: 'pending-widening', keys: held.pending ?? [], closed: held.closed ?? [] });
     } catch {
       lines.push({ kind: 'pending-widening', error: `${reload} does not parse` });
     }

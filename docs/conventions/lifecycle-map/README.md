@@ -8,7 +8,7 @@ until a production repository exists (ledger Q1023). The rules each lane follows
 in [the PR pipeline contract](../pr-pipeline/README.md) and `docs/conventions/pr-pipeline.yaml`;
 this map only places the tasks.
 
-This map is a point-in-time snapshot, written by hand. **As of**: 2026-12-07, every
+This map is a point-in-time snapshot, written by hand. **As of**: 2026-12-13, every
 `.github/workflows/*.yml` file has a row, named in its Task cell or its Shape cell, and every
 plugin in `.claude-plugin/marketplace.json` is listed once under [Plugins](#plugins). Required CI
 runs `scripts/check-lifecycle-map.sh --check` to enforce that file and plugin parity; triggers,
@@ -116,7 +116,7 @@ So the table has only the step and what it produces.
 | Delete stale branches (`maintenance-delete-stale-branches.yml`) | own run | git host | no | schedule, daily; `workflow_dispatch` | branches; PR and issue state; rulesets | branches deleted; ledger artifact | 7 runs, median 1.5 min per run; no lane-outcome record (Actions runs API) | none: no model |
 | Report changed areas for tidying | step in `maintenance-tidy-code-upkeep.yml` | observability | no | push to main | the pushed range | job summary | no record of its own; the whole `maintenance-tidy-code-upkeep.yml` run: 1054 runs, median 0.6 min per run | none: no model |
 | Tidy code by area | step in `maintenance-tidy-code-upkeep.yml` | git host | yes | schedule, daily; `workflow_dispatch` | settings; open tidy PRs; sweep records | one tidy branch and PR per area | its run's records are not split by task; the whole `maintenance-tidy-code-upkeep.yml` run: 1054 runs, median 0.6 min per run; no lane-outcome record in the runs read (rerun `work` with a larger `--runs`) | 7 transcripts: skills code-tidying:tidy ×17 |
-| Gate the architecture scan | step in `maintenance-scan-architecture.yml` | orchestrator | no | schedule, daily; `workflow_dispatch` | `lanes` block in `pr-pipeline.yaml` (read by check-kill-switch's lane gate; its `scans` entries read by the gate step); open issues under each entry's label; earlier runs; main history | run or a named stop reason | no record of its own; the whole `maintenance-scan-architecture.yml` run: 6 runs, median 15.2 min per run | none: no model |
+| Gate the architecture scan | step in `maintenance-scan-architecture.yml` | orchestrator | no | schedule, daily; `workflow_dispatch` | `lanes.maintenance-scan-architecture` block in `.github/lane-config.json` (read by check-kill-switch's lane gate; its `scans` entries read by the gate step); open issues under each entry's label; earlier runs; main history | run or a named stop reason | no record of its own; the whole `maintenance-scan-architecture.yml` run: 6 runs, median 15.2 min per run | none: no model |
 | Scan the architecture (`maintenance-scan-architecture-find.yml`, calling `maintenance-scan-architecture-find-leg.yml`) | reusable called by `maintenance-scan-architecture.yml` | tracker | yes | the gate says run | the repository at main; each scan entry's label, room and selection rule | issues labeled `source: architecture-improve` or `source: improvement-find`, one entry's label each, filed by the lanes App, which admission takes as own-agent filings | its run's records are not split by task; the whole `maintenance-scan-architecture.yml` run: 6 runs, median 15.2 min per run; per run, median of 3 read: 82 turns, 11.8 min in the model, 4532k tokens; claude-opus-5-5 | 6 transcripts: skills architecture:improve ×6, improvement:find ×6; subagents Explore ×28, general-purpose ×2 |
 | Measure a skill edit (`maintenance-measure-skill-edit.yml`) | own run | git host | yes | `workflow_dispatch` by a listed human | plugin and skill names; the skill's eval suite | draft PR when the edit scores better than the merged skill | no runs in window | no transcripts in window |
 | Factory sweep (`factory-sweep.yml`) | own run | git host | yes | schedule, daily; `workflow_dispatch` | `.factory.json`; main merge window; open issues | periodic `chore/sweep-simplify` PR when threshold reached; backlog replenishment; OTel telemetry artifact | no runs yet | `factory-sweep` in `melodic-software/ci-workflows` |
@@ -146,7 +146,6 @@ Plugin evals is the subject of that task, not part of it, so that alone does not
 | `implementation` | Apply a Claude Code release loads it; the changelog skill's CI mode runs `/implementation:implement` |
 | `improvement` | Scan the architecture loads `improvement:find` unattended |
 | `instruction-placement` | Required CI runs its `render-index.sh check` on `CLAUDE.md` |
-| `multi-agent` | The model profiles of Tidy code by area, Scan the architecture, Measure a skill edit and Apply a Claude Code release resolve through its role map, `reference/defaults.yaml` |
 | `mutation-testing` | Mutation test the change loads `mutation-testing:audit` |
 | `performance` | Required CI runs its `ratchet.py check` |
 | `planning` | Apply a Claude Code release loads it and runs `/planning:plan --unattended` |
@@ -172,7 +171,7 @@ otherwise they run only in a person's own Claude Code session:
 `education`, `engineering-guidance`, `eol-normalizer`, `event-storming`, `explainer-video`, `external-agents`, `fleet`,
 `gaming`, `github`, `go-format`, `harness-config`, `harness-memory`,
 `javascript-format`, `kindle-dedrm`, `knowledge`, `machine-health`, `markdown-format`, `mcp-tools`, `miro`,
-`naming`, `overengineering`, `pixel-art`, `playgrounds`, `plugin-diagnostics`,
+`multi-agent`, `naming`, `overengineering`, `pixel-art`, `playgrounds`, `plugin-diagnostics`,
 `plugin-profiles`, `plugin-quality`, `powershell-format`, `prototype`, `python-format`,
 `repo-fleet-hygiene`, `repo-hygiene`, `retro-audio`, `review`, `songwriting`,
 `speech`, `spelling`, `sql-server`, `tdd`, `testing-hooks`, `themes`, `toolchain`, `user-experience`,
@@ -206,14 +205,10 @@ cheapest post-merge place:
 - A schedule starts it, not a merge, so the brakes on merge-started runs do not apply to it.
 
 **Brakes on a merge-started run** (the deferred item "A merge starts the next run" of
-[#17133](https://github.com/melodic-software/claude-code-plugins/issues/17133)): every model lane
-that a merge starts stops at its `check-kill-switch` per-lane block: on/off, open-item cap and
-cadence. That block lands with
-[#19806](https://github.com/melodic-software/claude-code-plugins/issues/19806), still open as of
-the date above. A lane that opens pull
-requests from issues also passes `check-wip-cap`. The model lanes a merge starts:
+[#17133](https://github.com/melodic-software/claude-code-plugins/issues/17133)). The model lane a
+merge starts:
 
-- `factory-work`, through `factory-work.yml`'s `workflow_run` trigger when `Factory PR Pipeline Merge` completes successfully on `main`; its `work` job runs only while `FACTORY_LANES_ENABLED` and `FACTORY_LANES_REPO_ENABLED` read `true`.
+- `factory-work`, through `factory-work.yml`'s `workflow_run` trigger when `Factory PR Pipeline Merge` completes successfully on `main`. Its `gate` and `work` jobs run only while `FACTORY_LANES_ENABLED` and `FACTORY_LANES_REPO_ENABLED` read `true`, the `gate` job calls `ci-workflows` `_factory-gate.yml`, and `.factory.json` holds its on/off setting (`stages.work`) and the CONWIP limits (`conveyor.conwip`). It has no block in `.github/lane-config.json`, which the lanes that run `check-kill-switch` read.
 
 ## Is a lifecycle UI needed?
 
@@ -225,7 +220,7 @@ run and Skill use columns are joined per issue and kept for longer than 7 days.
 
 **Evidence**:
 
-- **The structure fits one page.** The tables above hold 38 automated tasks in six stages,
+- **The structure fits one page.** The tables above hold every automated task in six stages,
   one row each, plus four attended steps.
 - **Live state already has read-only views**:
   - [`/work-items:morning-brief`](../../../plugins/work-items/skills/morning-brief/SKILL.md) shows

@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { parse } from "./yaml-subset.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
+const NOT_A_REPO = /^default-branch-file: the root is (\$HOME or an ancestor of it|not inside a git working tree)$/;
 
 export const section = (markdown, title = "Observer guidance") => {
   const lines = markdown.split(/\r?\n/);
@@ -36,7 +37,7 @@ export const team = (run = read) => {
     } catch (err) {
       out.notes.push(`session-flow.yaml: ${err.message}`);
     }
-  } else if (yaml.code !== 1) out.notes.push(yaml.err.trim());
+  } else if (yaml.code !== 1 && !NOT_A_REPO.test(yaml.err.trim())) out.notes.push(yaml.err.trim());
   const home = homeOf(yaml.err);
   if (home !== undefined) {
     const md = run(["--path", `${home}/session-flow.md`]);

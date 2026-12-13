@@ -4067,6 +4067,17 @@ test("#18314: an added plugin brings its dependencies, from a marketplace the pr
   assert.equal("widget@vendor" in pluginsIn(r.file), false, "widget, from the same marketplace, is left alone");
 });
 
+test("an added plugin brings an object dependency from the marketplace it declares, and one without a marketplace from its own", () => {
+  const w = world();
+  addInstalled(w, "gizmo@other");
+  addInstalled(w, "sprocket@vendor");
+  addInstalled(w, "gadget@vendor", { dependencies: [{ name: "gizmo", marketplace: "other" }, { name: "sprocket" }], skills: ["gadget-skill"] });
+  const recorded = sessionInBuild(w, "abc-1");
+  const r = reopen(w, ["--resume", "abc-1", "--profile-add", "gadget-skill"]);
+  assert.deepEqual(pluginsIn(r.file), { ...pluginsIn(recorded), "gadget@vendor": true, "gizmo@other": true, "sprocket@vendor": true });
+  assert.equal("gizmo@vendor" in pluginsIn(r.file), false, "never the dependent's marketplace");
+});
+
 test("#18314: --profile-add refuses an ambiguous name with the candidates, a plugin that is not installed with its install line, and settings text, before claude starts", () => {
   const w = world();
   addInstalled(w, "songwriting@vendor");

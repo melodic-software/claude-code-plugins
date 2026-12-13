@@ -120,10 +120,12 @@ The driving tool's `## Mask`.
 - docs-naming | features/docs-naming/README.md | entry points: 4 | sources: plugins/docs-naming/skills/*/SKILL.md
 - domain-driven-design | features/domain-driven-design/README.md | entry points: 4 | sources: plugins/domain-driven-design/skills/*/SKILL.md
 - education | features/education/README.md | entry points: 4 | sources: plugins/education/skills/*/SKILL.md
+- engineering-guidance | features/engineering-guidance/README.md | entry points: 4 | sources: plugins/engineering-guidance/skills/*/SKILL.md
 - eol-normalizer | features/eol-normalizer/README.md | entry points: 4 | sources: plugins/eol-normalizer/skills/*/SKILL.md
 - evals | features/evals/README.md | entry points: 4 | sources: plugins/evals/skills/*/SKILL.md
 - event-storming | features/event-storming/README.md | entry points: 4 | sources: plugins/event-storming/skills/*/SKILL.md
 - explainer-video | features/explainer-video/README.md | entry points: 4 | sources: plugins/explainer-video/skills/*/SKILL.md
+- external-agents | features/external-agents/README.md | entry points: 4 | sources: plugins/external-agents/skills/*/SKILL.md
 - firecrawl | features/firecrawl/README.md | entry points: 4 | sources: plugins/firecrawl/skills/*/SKILL.md
 - fleet | features/fleet/README.md | entry points: 4 | sources: plugins/fleet/skills/*/SKILL.md
 - formal-verification | features/formal-verification/README.md | entry points: 4 | sources: plugins/formal-verification/skills/*/SKILL.md
@@ -156,6 +158,7 @@ The driving tool's `## Mask`.
 - playbooks | features/playbooks/README.md | entry points: 4 | sources: plugins/playbooks/skills/*/SKILL.md
 - playgrounds | features/playgrounds/README.md | entry points: 4 | sources: plugins/playgrounds/skills/*/SKILL.md
 - playwright | features/playwright/README.md | entry points: 4 | sources: plugins/playwright/skills/*/SKILL.md
+- plugin-profiles | features/plugin-profiles/README.md | entry points: 4 | sources: plugins/plugin-profiles/skills/*/SKILL.md
 - plugin-quality | features/plugin-quality/README.md | entry points: 4 | sources: plugins/plugin-quality/skills/*/SKILL.md
 - powershell-format | features/powershell-format/README.md | entry points: 4 | sources: plugins/powershell-format/skills/*/SKILL.md
 - prototype | features/prototype/README.md | entry points: 4 | sources: plugins/prototype/skills/*/SKILL.md
@@ -171,6 +174,7 @@ The driving tool's `## Mask`.
 - source-control | features/source-control/README.md | entry points: 4 | sources: plugins/source-control/skills/*/SKILL.md
 - speech | features/speech/README.md | entry points: 4 | sources: plugins/speech/skills/*/SKILL.md
 - spelling | features/spelling/README.md | entry points: 4 | sources: plugins/spelling/skills/*/SKILL.md
+- sql-server | features/sql-server/README.md | entry points: 4 | sources: plugins/sql-server/skills/*/SKILL.md
 - tdd | features/tdd/README.md | entry points: 4 | sources: plugins/tdd/skills/*/SKILL.md
 - testing | features/testing/README.md | entry points: 4 | sources: plugins/testing/skills/*/SKILL.md
 - toolchain | features/toolchain/README.md | entry points: 4 | sources: plugins/toolchain/skills/*/SKILL.md

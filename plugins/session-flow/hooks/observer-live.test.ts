@@ -953,7 +953,7 @@ test('a live finding routed to a session gets a ready command and is never auto-
   await steps($, 't1', 6)
   expect(w.appends).toEqual([])
   const ledger = ledgerOf(w)
-  expect(w.files[ledger]).toMatch(/- Fix: take it to a dedicated session: cd '\/proj' && claude -n merged-without-reading-the-pr-verify-ver "An observer in another session found: /)
+  expect(w.files[ledger]).toMatch(/- Fix: take it to a dedicated session: cd '\/proj' && claude -n merged-without-reading-the-pr-verify "An observer in another session found: /)
   w.replies.push(answer(`${FINDING.replace('Merged without', 'Pushed without')}\nfix: issue`))
   await steps($, 't1', 12)
   expect(w.appends.length).toBe(1)

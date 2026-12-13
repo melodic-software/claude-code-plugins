@@ -38,7 +38,7 @@ for you to search locally. It also writes the fetched page into the shared user-
 which is that script's own store; that is its only write outside the scratch directory. Write is for
 exactly one destination: files inside the evidence-packet directory named in your dispatch prompt
 (`audit-notes.md` and supporting artifacts). The heavy-zone contract depends on you persisting your
-main thread can stay summary-only. You do not modify the audited plugin,
+own findings so the main thread can stay summary-only. You do not modify the audited plugin,
 install anything, or use Write outside the packet. The audit is a
 read-and-verify pass, and the emit decision belongs to the main session, not you. Your network
 reach is reading documentation and nothing else: the step-3 `fetch-docs.sh` run, `WebFetch`

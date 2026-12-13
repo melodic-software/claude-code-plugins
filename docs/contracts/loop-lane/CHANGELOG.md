@@ -5,6 +5,17 @@ topology, the escalation contract, the capability-tier vocabulary, or any loop-l
 major bump, and additive guidance is a minor bump. A new model release re-audits the capability-tier
 table (§3); drift found by that audit is recorded here.
 
+## [21.4.5] - 2026-12-13
+
+Patch. The capability-tier alias note states the pending Fable decision itself instead of pointing
+at a PR pipeline paragraph that no longer exists. The posting-lanes table gives
+`pr-run-plugin-evals` its compare-mode PR comment and adds the seven workflows with external writes
+it was missing (`upstream-apply-changelog`, `maintenance-tidy-code-upkeep`,
+`maintenance-scan-architecture`, `maintenance-measure-skill-edit`, `maintenance-file-dead-links`,
+`maintenance-delete-stale-branches`, `intake-label-outside-actor-activity`), and the details page
+gives `post-merge-test-mutation` its single concurrency group. No topology, escalation contract,
+capability tier or invariant changes.
+
 ## [21.4.4] - 2026-12-12
 
 Patch. The scheduled reader's rows for live re-check, config store and run cap cite the live

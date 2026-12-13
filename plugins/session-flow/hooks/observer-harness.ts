@@ -1,4 +1,4 @@
-import { type Finding, type Fix, keyOf } from './observer-live.js'
+import { cap, type Finding, type Fix, keyOf } from './observer-live.js'
 
 export type HarnessOptions = {
   harnessCheck: boolean
@@ -79,8 +79,22 @@ export const p95 = (values: readonly number[]) => {
   return sorted[Math.max(0, Math.ceil(sorted.length * 0.95) - 1)] ?? 0
 }
 
-const safe = (text: string) => text.replace(/["'`$\\]/g, '')
-const slug = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40)
+const safe = (text: string) => text.replace(/["'`$\\‘-‟]/g, '')
+const slug = (text: string) => {
+  const name = text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+  if (name.length <= 40) return name
+  const cut = name.slice(0, 40)
+  if (name[40] === '-') return cut
+  const at = cut.lastIndexOf('-')
+  return at > 0 ? cut.slice(0, at) : cut
+}
+const clip = (text: string, max: number) => {
+  if (text.length <= max) return text
+  const cut = text.slice(0, max - 1)
+  if (text[max - 1] === ' ') return `${cut.trimEnd()}…`
+  const at = cut.lastIndexOf(' ')
+  return `${(at > 0 ? cut.slice(0, at) : cut).trimEnd()}…`
+}
 
 export const sessionCommand = (where: Where, name: string, prompt: string) => {
   const repo = where.repo.replace(/'/g, where.platform === 'windows' ? "''" : `'\\''`)
@@ -217,7 +231,7 @@ export const errorKey = (text: string) =>
     .join('\n')
     .slice(0, 4000)
 
-const errorLine = (error: string) => (error.split('\n').find(l => !/^exit code #$/i.test(l)) ?? error.split('\n')[0] ?? '').slice(0, 160)
+const errorLine = (error: string) => cap(error.split('\n').find(l => !/^exit code #$/i.test(l)) ?? error.split('\n')[0] ?? '', 160)
 
 const loop = (s: HarnessState, e: Extract<HarnessEvent, { kind: 'tool-ran' }>, o: HarnessOptions): HarnessResult => {
   if (e.error === undefined) {
@@ -231,7 +245,7 @@ const loop = (s: HarnessState, e: Extract<HarnessEvent, { kind: 'tool-ran' }>, o
   if (o.loopRepeat < 1 || n < o.loopRepeat || s.loops.includes(id)) return { state, findings: [], rows: [] }
   const f = finding(
     'loop',
-    `${e.key} failed ${n} times in a row with the same error: ${errorLine(e.error).slice(0, 80) || 'no error text'}`,
+    `${e.key} failed ${n} times in a row with the same error: ${clip(errorLine(e.error), 80) || 'no error text'}`,
     `observer_loop_repeat: a tool call that fails the same way ${o.loopRepeat} times in a row is a loop; change the approach instead of retrying`,
     `${n} failures: ${errorLine(e.error) || 'no error text'}`,
     here('stop retrying: read the error, then change the command or the approach, or report what blocks it'),
@@ -297,7 +311,7 @@ export const codify = (rows: readonly RuleRow[], rule: string, threshold: number
   if (hits.length < threshold || sessions < 2) return undefined
   return finding(
     'codify',
-    `A rule was broken in ${hits.length} observer findings across ${sessions} sessions: ${rule.slice(0, 100)}`,
+    `A rule was broken in ${hits.length} observer findings across ${sessions} sessions: ${clip(rule, 100)}`,
     `observer_codify_threshold: a rule the observer reports ${threshold} or more times across sessions is turned into a check`,
     `${hits.length} findings in ${sessions} sessions cite: ${rule}`,
     session(where, `codify-${rule}`, 'codify it into a check in a dedicated session', `/corrections:codify ${rule}`),

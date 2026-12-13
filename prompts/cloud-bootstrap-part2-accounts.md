@@ -1,7 +1,6 @@
 # Part 2: per-account cloud environment setup
 
-Hub: [cloud-bootstrap-rollout.md](cloud-bootstrap-rollout.md). Complete
-[Part 1](cloud-bootstrap-part1-standards.md) first. Takes ~2 minutes per account.
+Hub: [cloud-bootstrap-rollout.md](cloud-bootstrap-rollout.md). Takes ~2 minutes per account.
 
 For each claude.ai account, at [claude.ai/code](https://claude.ai/code) → environment selector →
 edit **Default** (one environment per account; see
