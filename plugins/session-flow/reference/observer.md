@@ -213,8 +213,8 @@ the count. A delivered finding clears the same way without counting as ignored.
 
 **Usage.** Each check appends one line to `<plugin data>/session-flow-observer/live-<session>.jsonl`:
 time, trigger, turn, step, outcome, latency and the fork's token usage, plus `busyDropped`, the
-number of check triggers dropped since the last check because one was in flight, when there were
-any (a trigger the backoff or a pause skips is not counted); each answer (sent, noted,
+number of this session's check triggers dropped since its last check because one was in flight,
+when there were any (a trigger the backoff or a pause skips is not counted); each answer (sent, noted,
 disputed, dismissed, ignored, resolved, and the answers after Dismiss) appends one too, with the
 finding's `category` and `key` (8 hex digits of the FNV-1a hash of its lowercased text), and so
 does each opening of a finding's Why view, as `why_opened`. Auto-send adds

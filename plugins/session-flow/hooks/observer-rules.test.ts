@@ -39,6 +39,12 @@ test('check-requested counts no busy drop for a paused trigger, and a backoff sk
   expect(skipped.state.busyDropped).toBe(1)
 })
 
+test('session-changed drops the busy count, so the next session\'s first check row carries none', () => {
+  const s = step(on({ busyDropped: 2 }), { kind: 'session-changed' }, opts()).state
+  expect(s.busyDropped).toBe(0)
+  expect(step(s, ask, opts()).effects).toEqual([{ kind: 'fork', req: { trigger: 'step', turnId: 't1', step: 6, gen: 0, open: null } }])
+})
+
 test('check-requested does nothing while paused', () => {
   const r = step(on(), { kind: 'check-requested', trigger: 'step', turnId: 't1', step: 6, paused: true, skip: 0 }, opts())
   expect(r.effects).toEqual([])

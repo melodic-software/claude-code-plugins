@@ -295,7 +295,7 @@ export const step = (s: State, e: Event, o: Options): Result => {
     case 'session-started':
       return none({ ...s, ended: false, on: true })
     case 'session-changed':
-      return none({ ...s, card: null, deferred: [], held: [] })
+      return none({ ...s, card: null, deferred: [], held: [], busyDropped: 0 })
     case 'session-ended':
       return none({ ...s, ended: true, on: false })
     case 'turn-started': {
