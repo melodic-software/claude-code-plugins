@@ -365,6 +365,29 @@ class EventsTest(Case):
         self.assertIsNone(got[F[2]]["urgency"])
         self.assertEqual(got[F[2]]["rule_key"], F_RULE_KEY)
 
+    def test_an_undelivered_row_does_not_take_a_later_rows_delivery(self) -> None:
+        text = "The same finding came back."
+        later = ("process", text, observer_extract.finding_key(text))
+        for sid, first in (
+            ("s3", shown("10:00:00", later)),
+            ("s4", shown("10:00:00", later, urgency="now", route="band")),
+        ):
+            write_jsonl(
+                self.usage / f"live-{sid}.jsonl",
+                [first, shown("10:03:01", later, urgency="now", route="now")],
+            )
+            write_jsonl(
+                self.projects / "-repo" / f"{sid}.jsonl",
+                [
+                    human("09:59:00", "Go."),
+                    append("10:03:00", f"u-{sid}", note(later, "seen again")),
+                ],
+            )
+        _, events = self.extract()
+        for sid in ("s3", "s4"):
+            got = [e["stratum"] for e in events if e["session"] == sid]
+            self.assertEqual(got, ["band_only", "now_append"], sid)
+
     def test_a_band_only_event_takes_its_text_from_the_ledger(self) -> None:
         _, events = self.extract()
         g = self.by_key(events)[G[2]]
@@ -629,6 +652,14 @@ class PacketsTest(Case):
         self.assertIn("observer: holds", texts)
         gate = next(p for p in full.values() if p.get("command"))
         self.assertEqual(gate["command"], "git push origin main")
+
+    def test_a_held_note_shows_in_the_transcript_when_it_was_released(self) -> None:
+        full, _ = self.packets()
+        items = full[F[2]]["transcript"]
+        notes = [i for i in items if i["k"] == "observer" and F[1] in i["text"]]
+        self.assertEqual([i["ts"] for i in notes], [ts("10:07:01")])
+        texts = [i.get("text") for i in items]
+        self.assertLess(texts.index("Keep going."), items.index(notes[0]))
 
 
 class CombineTest(Case):

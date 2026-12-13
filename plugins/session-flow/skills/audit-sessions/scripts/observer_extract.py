@@ -36,7 +36,9 @@ their option's format; omitted, the shipped defaults). `rule_key` is the row's `
 computed from its rule and source as the mod computes it, else null when no rule text is known.
 `--since` and `--until` (UTC `YYYY-MM-DD`, inclusive) bound the row's `at`; `--stratum` keeps only
 the named strata and `--refusal-eligible` only refusal-eligible gate events. A session with `shown`
-rows and no transcript is counted as `unplaced`.
+rows and no transcript is counted as `unplaced`. Rows are matched latest first, so an undelivered
+row never takes a later row's delivery, and a row with route `band` takes none. A held note sits in
+the packet transcript at its release time, when the agent received it.
 
 `packets` reads the envelope `observer_labels.py sample` printed and writes, per sampled event, a
 cut packet to `cut.jsonl` and a full packet to `full.jsonl` in `--out-dir`. The cut packet (for
@@ -316,6 +318,9 @@ class _Reader:
         if known is not None:
             if known.held_at is not None and not held and text:
                 known.at = ts
+                note = next(i for i in self.items if i.get("delivery") == did)
+                self.items.remove(note)
+                self.items.append({**note, "ts": ts})
             return
         d = Delivery(
             did, kind, ts, text, held_at=ts if held else None, items=parse_items(text)
@@ -702,7 +707,20 @@ def session_events(
         for d in transcript.deliveries:
             d.row = _sent_row(d, sent, used)
             tally[f"delivery:{d.kind}"] += 1
-    taken: set[tuple[str, int]] = set()
+    hits: dict[int, tuple[Delivery, Item] | None] = {}
+    if transcript is not None:
+        taken: set[tuple[str, int]] = set()
+        latest_first = sorted(
+            (
+                n
+                for n, r in enumerate(rows)
+                if _is_event(r) and r.get("trigger") != "gate"
+            ),
+            key=lambda n: -(epoch(rows[n].get("at")) or 0.0),
+        )
+        for n in latest_first:
+            if rows[n].get("route") != "band":
+                hits[n] = _match(rows[n], transcript.deliveries, taken)
     events: list[Row] = []
     for line, row in enumerate(rows, 1):
         if not _is_event(row):
@@ -716,8 +734,7 @@ def session_events(
         if gate:
             event = _gate_event(row, window.refusals)
         else:
-            assert transcript is not None
-            hit = _match(row, transcript.deliveries, taken)
+            hit = hits.get(line - 1)
             event = _shown_event(row, hit, ledgers.get((session, str(row.get("key")))))
         if not in_window:
             continue
