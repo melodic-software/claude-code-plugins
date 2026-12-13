@@ -593,6 +593,12 @@ def _gate_event(row: Row) -> Row:
     }
 
 
+def _is_event(row: Row) -> bool:
+    if row.get("trigger") == "gate":
+        return row.get("outcome") == "observed"
+    return row.get("trigger") is not None and row.get("outcome") == "shown"
+
+
 @dataclass
 class Window:
     since: date | None
@@ -609,6 +615,11 @@ def session_events(
 ) -> list[Row]:
     session = usage.name[len("live-") : -len(".jsonl")]
     rows = read_rows(usage)
+    if not any(
+        _is_event(r) and _in_window(r.get("at"), window.since, window.until)
+        for r in rows
+    ):
+        return []
     path = find_transcript(projects, session)
     transcript = read_transcript(path) if path else None
     if transcript is not None:
@@ -620,14 +631,13 @@ def session_events(
     taken: set[tuple[str, int]] = set()
     events: list[Row] = []
     for line, row in enumerate(rows, 1):
-        gate = row.get("trigger") == "gate" and row.get("outcome") == "observed"
-        shown = (
-            row.get("trigger") not in (None, "gate") and row.get("outcome") == "shown"
-        )
-        if not (gate or shown):
+        if not _is_event(row):
             continue
+        gate = row.get("trigger") == "gate"
+        shown = not gate
+        in_window = _in_window(row.get("at"), window.since, window.until)
         if shown and transcript is None:
-            tally["unplaced"] += 1
+            tally["unplaced"] += in_window
             continue
         if gate:
             event = _gate_event(row)
@@ -635,7 +645,7 @@ def session_events(
             assert transcript is not None
             hit = _match(row, transcript.deliveries, taken)
             event = _shown_event(row, hit, ledgers.get((session, str(row.get("key")))))
-        if not _in_window(row.get("at"), window.since, window.until):
+        if not in_window:
             continue
         if window.strata is not None and event["stratum"] not in window.strata:
             continue
