@@ -291,7 +291,7 @@ function slicesFor(urls) {
 }
 
 async function judged(build, o, urls, allowed) {
-  const first = await agentRetry(build(fence('slices', slicesFor(urls)) + SLICE_RULE), o)
+  const first = await agentRetry(build(fence('slices', slicesFor(urls)) + SLICE_RULE, ''), o)
   const asked = (first && Array.isArray(first.requests) ? first.requests : [])
     .filter(q => q && typeof q.url === 'string')
     .map(q => ({ url: pageOf(q.url.trim()), sections: idsOf(q.sections) }))
@@ -302,7 +302,7 @@ async function judged(build, o, urls, allowed) {
   for (const q of asked) await fetchOne(q)
   const label = o.label + ':r2'
   secondRounds.push(label)
-  const again = await agentRetry(build(fence('slices', slicesFor([...urls, ...asked.map(q => q.url)])) + SLICE_RULE + FINAL_ROUND), { ...o, label })
+  const again = await agentRetry(build(fence('slices', slicesFor([...urls, ...asked.map(q => q.url)])) + SLICE_RULE, FINAL_ROUND), { ...o, label })
   if (again == null) nulls.push(label)
   return again == null ? first : again
 }
@@ -495,8 +495,8 @@ log('Fetch: ' + [...slices.values()].filter(s => s.state === 'read').length + '/
 phase('Read')
 
 const readers = selected.map((s, i) => ({ label: 'read:' + (i + 1), src: s }))
-const reads = await inWaves(readers.map(r => () => judged(extra =>
-  'Stage: read. Read the source URL below in full, from its slices when they cover it. Record whether ' +
+const reads = await inWaves(readers.map(r => () => judged((data, tail) => data +
+  '\n\nStage: read. Read the source URL below in full, from its slices when they cover it. Record whether ' +
   'the read succeeded, the tool used (docs-raw for a page read from the slices, else WebFetch), and the ' +
   'outcome in one line. Extract every claim on the page that bears on the ' +
   'question, each with a verbatim quote, what the source actually measured or states (variable, ' +
@@ -504,7 +504,7 @@ const reads = await inWaves(readers.map(r => () => judged(extra =>
   'scope limit the source attaches to it. Name the publisher and its pool (the organization whose ' +
   'content this is; two pages from one organization are one pool). Do not add claims the page does ' +
   'not make, and fetch no other address than a sitemap that dates the page.' + TIERS + DATED + DATED_BY +
-  fence('question', QUESTION) + fence('source-url', r.src.url) + extra,
+  fence('source-url', r.src.url) + fence('question', QUESTION) + tail,
   { label: r.label, phase: 'Read', schema: READ_SCHEMA, ...opts(R.worker.fanout) },
   [r.src.url], u => u === pageOf(r.src.url) || sitemapsOf(r.src.url).includes(u),
 )), MAX_CONCURRENT)
@@ -531,11 +531,12 @@ if (readOk.length) {
     claims: r.claims.map(c => ({ claim: c.claim, quote: c.quote, measures: c.measures || 'unstated', applies_to: c.applies_to || 'unstated', qualifiers: c.qualifiers || [] })),
   }))
   const merged = await agentRetry(
-    'Stage: consolidate. The data below holds claims extracted from the sources that were read. Merge ' +
+    fence('evidence', evidence) +
+    '\n\nStage: consolidate. The evidence block above holds claims extracted from the sources that were read. Merge ' +
     'claims that state the same thing into one, listing every URL that makes it and keeping every ' +
     'qualifier any of them attaches. Keep claims that contradict each other as separate entries. Mark a ' +
     'claim loadBearing when the answer to the question depends on it. Do not add claims, do not judge ' +
-    'whether they are true, and fetch nothing.' + fence('question', QUESTION) + fence('evidence', evidence),
+    'whether they are true, and fetch nothing.' + fence('question', QUESTION),
     { label: 'consolidate', phase: 'Consolidate', schema: CONSOLIDATE_SCHEMA, ...opts(R.worker.single) }
   )
   if (merged == null) nulls.push('consolidate')
@@ -551,16 +552,16 @@ if (overCap.length) log('Consolidate: ' + overCap.length + ' load-bearing claims
 phase('Verify')
 
 const panel = toVerify.flatMap(c => Array.from({ length: SKEPTICS }, (_, k) => ({ c, k })))
-const votes = await inWaves(panel.map(({ c, k }) => () => judged(extra =>
-  'Stage: skeptic. You are skeptic ' + (k + 1) + ' of ' + SKEPTICS + ', working independently. Try to ' +
+const votes = await inWaves(panel.map(({ c, k }) => () => judged((data, tail) => data +
+  '\n\nStage: skeptic. You are skeptic ' + (k + 1) + ' of ' + SKEPTICS + ', working independently. Try to ' +
   'refute the claim below. Re-read its cited URLs from the slices and search for counter-evidence; a ' +
   'counter-evidence page you find can go in requests to be read raw. Look for a newer release, a ' +
   'changelog reversal, an open issue, a primary source that says otherwise, or a cited page that does ' +
   'not actually say it. Return "refuted" when the evidence contradicts the claim, "upheld" when you ' +
   'checked and it holds, and "unverifiable" when you could not check it (a fetch failed, a rate limit, ' +
   'no access). Never return "refuted" only because you could not check. List what you checked.' +
-  fence('question', QUESTION) +
-  fence('claim', { claim: c.claim, applies_to: c.applies_to || 'unstated', cited_urls: c.urls }) + extra,
+  fence('claim', { claim: c.claim, applies_to: c.applies_to || 'unstated', cited_urls: c.urls }) +
+  fence('question', QUESTION) + tail,
   { label: 'skeptic:' + c.id + ':' + (k + 1), phase: 'Verify', schema: VERDICT_SCHEMA, ...opts(R.verifier.fanout) },
   c.urls, () => true,
 )), MAX_CONCURRENT)
@@ -654,7 +655,10 @@ if (survived.length || refuted.length || unverified.length) {
     }),
   }))
   const synthPrompt =
-    'Stage: synthesize. Write the findings of this research run. The survived list below holds the ' +
+    fence('survived', brief) +
+    fence('refuted', refuted.map(t => ({ claim: t.claim, reasons: t.reasons }))) +
+    fence('unverified', unverified.map(t => t.claim)) +
+    '\n\nStage: synthesize. Write the findings of this research run. The survived list above holds the ' +
     'claims that survived adversarial verification, with their sources. Return one finding per ' +
     'surviving claim, keyed by its id: the claim as the sources support it, a confidence (HIGH only ' +
     'when Tier 0/1 sources from at least three distinct pools back it, one of them a dated primary), ' +
@@ -666,9 +670,7 @@ if (survived.length || refuted.length || unverified.length) {
     'Do not add claims that are not listed. Then list dissent: skeptic ' +
     'objections that did not carry, sources that disagree, and the refuted claims. Write a summary of ' +
     'two or three sentences that answers the question from the findings only. Fetch nothing.' +
-    TIERS + DATED + fence('question', QUESTION) + fence('survived', brief) +
-    fence('refuted', refuted.map(t => ({ claim: t.claim, reasons: t.reasons }))) +
-    fence('unverified', unverified.map(t => t.claim))
+    TIERS + DATED + fence('question', QUESTION)
   const synthOpts = { phase: 'Synthesize', schema: SYNTH_SCHEMA, ...opts(R.orchestrator.single) }
   synthesis = await agentRetry(synthPrompt, { ...synthOpts, label: 'synthesize' })
   if (synthesis == null) nulls.push('synthesize')

@@ -171,7 +171,8 @@ except the pointer swap that **Cutting text** exempts ([Measurement](#measuremen
   line naming the rule. Each pair shows the input the skill is given (a described change, a
   request) and the output it should produce from it, labeled apart, as in `Input:`/`Output:`.
   A `Bad:`/`Good:` contrast of two outputs is not such a pair, because it never shows which
-  input calls for the good output. Name a default tool, and an escape hatch
+  input calls for the good output. Set each multi-line example apart from the instructions, in
+  its own fenced block or `<example>` tags (several in `<examples>`). Name a default tool, and an escape hatch
   only with its trigger.
 - Deterministic work goes in a bundled script. SKILL.md cites it as
   `${CLAUDE_SKILL_DIR}/scripts/<name>` with the verb ("Run" to execute, "See" to read), forward

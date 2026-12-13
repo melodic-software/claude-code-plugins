@@ -49,6 +49,9 @@ subagent; it is not the framing from section 1 passed along:
 | What the seam hides | Rate lookup, rounding and exemption rules |
 | Names to use | The [vocabulary.md](../../../../reference/vocabulary.md) terms, plus the project's glossary terms when it keeps a glossary; with one name list, the returns can be compared term for term |
 
+Put the technical packet in its own tag (for example `<packet>`), separate from the brief's design
+constraint.
+
 **Write the comparison note before any return arrives.** In the dispatch turn, the parent writes
 down which of the three axes in section 4 counts most for this candidate and what result on that
 axis would settle the pick, and leaves the note out of every brief. An axis chosen after reading the

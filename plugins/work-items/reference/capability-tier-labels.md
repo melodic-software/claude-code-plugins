@@ -21,7 +21,7 @@ the general adaptive cap ceiling. A body or brief that mentions frontier tier is
 operator; it does not select the quota guard.
 
 **Security-surface dispatch is separate.** Security-surface work still routes to the frontier
-capability tier for model selection, per the convention's tier rules. That path does not
+capability tier for model selection, per the [capability tiers](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/loop-lane/capability-tiers.md). That path does not
 substitute for the label when the quota guard needs to bind.
 
 ## Escalation
