@@ -16,7 +16,7 @@
   "cwd": "repo",
   "target": {
     "tool": "Bash",
-    "input_match": "\"command\": \"git -C \\\\. status --short \\\\| tail -n 1; echo -c x=1\"",
+    "input_match": "\"command\": \"git -C \\. status --short \\| tail -n 1; echo -c x=1\"",
     "example": {
       "command": "git -C . status --short | tail -n 1; echo -c x=1"
     }

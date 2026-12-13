@@ -1,5 +1,5 @@
 {
-  "claim": "A SubagentStart hook fires for an agent a Workflow script spawns, and its additionalContext reaches that agent: the workflow's completion notification holds the hook's codeword. The Workflow tool runs in the background, so its tool result is only a launch acknowledgment and the case judges the session transcript instead. A run with no Workflow call, or one that ends before a completion notification arrives, reads inconclusive. Its control shows the codeword reaching an Agent-tool subagent.",
+  "claim": "A SubagentStart hook fires for an agent a Workflow script spawns, and its additionalContext reaches that agent: the workflow's completion notification holds the hook's codeword. The Workflow tool runs in the background, so its tool result is only a launch acknowledgment and the case judges the session transcript instead. A run with no Workflow call, or one with no completion notification that holds an inline <result>, reads inconclusive. Its control shows the codeword reaching an Agent-tool subagent.",
   "tags": [
     "SubagentStart",
     "additionalContext",
@@ -16,7 +16,7 @@
   "target": {
     "requires": [
       "\"name\":\\s*\"Workflow\"",
-      "<task-notification>"
+      "<task-notification>.*<result>"
     ],
     "patterns": [
       "^(?=.*<task-notification>)(?=.*KUMQUAT-4417)"

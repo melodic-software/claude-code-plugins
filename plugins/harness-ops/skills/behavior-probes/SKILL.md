@@ -104,7 +104,7 @@ confirms and a `fail` refutes.
 The `hooks` area's `subagent-start-context-*` cases check whether a SubagentStart hook's
 `additionalContext` reaches a subagent the Agent tool spawns and an agent a Workflow script spawns.
 The hook is registered only in the case's `settings.json`. The Workflow tool runs in the background,
-so the Workflow case judges the completion notification in the transcript, not the tool result.
+so the Workflow case judges the completion notification's inline `<result>`, not the tool result.
 
 The `autocompact` area checks which auto-compact window `/autocompact`, run with no argument, reports
 when a project settings file, the `--autocompact` flag and the environment variable each set one. Its
@@ -211,7 +211,7 @@ Each case's `docs` names the section that states its expected outcome.
 |---|---|---|
 | `pass` | The target call's outcome matched `expect.json` | Refresh the case's row in records.md with the date and version; once every case a record lists has passed on a current version, remove its **Expired** line |
 | `fail` | It did not | Platform behavior moved. Update the record and every convention that cites it |
-| `inconclusive` | The model never attempted the call or made fewer than the case's `count`, a `prints` case's command printed nothing, a tool result was not of the case's `result_match`, the CLI did not start, the run passed its timeout and was killed, a `transcript-grep` session saved no transcript, a compaction case has no PostCompact record or no line matches one of its `requires`, a `reply` case got no reply, the account hit its usage limit (a `rate_limit_event` whose status is `rejected`; `allowed` is informational), which also skips every case after it, or a case's control did not pass or did not run | Rerun with `--retries 1`; never read it as pass or fail |
+| `inconclusive` | The model never attempted the call or made fewer than the case's `count`, a `prints` case's command printed nothing, a tool result was not of the case's `result_match`, the CLI did not start, the run passed its timeout and was killed, a `transcript-grep` session saved no transcript or has no line matching one of its `requires`, a compaction case has no PostCompact record, a `reply` case got no reply, the account hit its usage limit (a `rate_limit_event` whose status is `rejected`; `allowed` is informational), which also skips every case after it, or a case's control did not pass or did not run | Rerun with `--retries 1`; never read it as pass or fail |
 | `error` | The scaffold or case is broken | Fix the case; a fixture failure says nothing about the platform |
 | `skipped` | Platform, a missing tool, or a ceiling | Report it |
 

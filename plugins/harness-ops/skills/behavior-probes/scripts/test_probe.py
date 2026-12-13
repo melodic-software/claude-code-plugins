@@ -697,6 +697,7 @@ class RuleMatchingCaseTests(unittest.TestCase):
         control = self.cases[pipe["control"]]
         self.assertEqual(control["outcome"], "ran")
         self.assertEqual(self.read(pipe, "prompt.md"), self.read(control, "prompt.md"))
+        self.assertEqual(pipe["target"], control["target"])
         settings = json.loads(self.read(pipe, "settings.json"))
         self.assertTrue(settings["permissions"].pop("deny"))
         self.assertEqual(json.loads(self.read(control, "settings.json")), settings)
@@ -782,6 +783,19 @@ class WorkflowSubagentStartCaseTests(unittest.TestCase):
             },
         }
 
+    @staticmethod
+    def named_output_file():
+        return {
+            "type": "user",
+            "message": {
+                "role": "user",
+                "content": "<task-notification>\n<task-id>w1</task-id>\n"
+                "<output-file>/tmp/w1.output</output-file>\n"
+                "<status>completed</status>\n"
+                "<summary>Workflow completed</summary>\n</task-notification>",
+            },
+        }
+
     def judge(self, *events):
         return probe.grep_match(self.case["target"], stream(*events))[0]
 
@@ -793,6 +807,10 @@ class WorkflowSubagentStartCaseTests(unittest.TestCase):
 
     def test_no_workflow_call_is_inconclusive(self):
         self.assertEqual(self.judge(self.notified("KUMQUAT-4417")), "inconclusive")
+
+    def test_notification_naming_an_output_file_is_inconclusive(self):
+        events = (self.launch(), self.acknowledged(), self.named_output_file())
+        self.assertEqual(self.judge(*events), "inconclusive")
 
     def test_notification_without_the_codeword_fails(self):
         events = (self.launch(), self.acknowledged(), self.notified("NONE"))
