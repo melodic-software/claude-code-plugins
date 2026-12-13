@@ -41,6 +41,36 @@ ghpost::reset() {
   GHPOST_SEG_START=()
   GHPOST_SEG_LEN=()
   GHPOST_SEG_REPO=()
+  GHPOST_SEG_HD=()
+  GHPOST_HD_SEEN=0
+  GHPOST_HD_PREV=""
+  GHPOST_HD_CUR=""
+  GHPOST_DEPTH=0
+}
+
+ghpost::_heredoc_tie() {
+  local j n=0 d=""
+  for ((j = 0; j < ${#HOOK_SEG_REDIR_OP[@]}; j++)); do
+    case "${HOOK_SEG_REDIR_OP[j]}" in
+      '<<' | '<<-')
+        n=$((n + 1))
+        d="${HOOK_SEG_REDIR_TARGET[j]}"
+        ;;
+      *) ;;
+    esac
+  done
+  if ((GHPOST_DEPTH)); then
+    ((n)) && GHPOST_HD_CUR="?"
+    return 0
+  fi
+  case "$n" in
+    0) GHPOST_HD_CUR="$GHPOST_HD_PREV" ;;
+    1) GHPOST_HD_CUR="$GHPOST_HD_SEEN:$d" ;;
+    *) GHPOST_HD_CUR="?" ;;
+  esac
+  GHPOST_HD_PREV=""
+  (($# == 1 && n == 1)) && [[ "$1" == cat ]] && GHPOST_HD_PREV="$GHPOST_HD_CUR"
+  GHPOST_HD_SEEN=$((GHPOST_HD_SEEN + n))
 }
 
 ghpost::file_operand() {
@@ -233,6 +263,7 @@ ghpost::_literal_operand() {
 # shellcheck disable=SC2329  # invoked through hook::bash_parse_segments
 ghpost::segment() {
   local j cmd form="" seg_repo=""
+  ghpost::_heredoc_tie "$@"
   for ((j = 0; j < ${#HOOK_SEG_REDIR_OP[@]}; j++)); do
     ((${HOOK_SEG_REDIR_OPAQUE[j]:-0})) && continue
     case "${HOOK_SEG_REDIR_OP[j]}" in
@@ -246,7 +277,9 @@ ghpost::segment() {
     esac
   done
   if hook::shell_c_operand "$@"; then
+    GHPOST_DEPTH=$((GHPOST_DEPTH + 1))
     hook::bash_parse_segments "$HOOK_SHELL_C_OPERAND" ghpost::segment
+    GHPOST_DEPTH=$((GHPOST_DEPTH - 1))
     return 0
   fi
   while (($#)); do
@@ -273,7 +306,11 @@ ghpost::segment() {
         inner+=("$j")
         continue
       fi
-      ((${#inner[@]})) && ghpost::segment "${inner[@]}"
+      if ((${#inner[@]})); then
+        GHPOST_DEPTH=$((GHPOST_DEPTH + 1))
+        ghpost::segment "${inner[@]}"
+        GHPOST_DEPTH=$((GHPOST_DEPTH - 1))
+      fi
       inner=()
     done
     return 0
@@ -282,7 +319,9 @@ ghpost::segment() {
   shift
   case "$cmd" in
     eval)
+      GHPOST_DEPTH=$((GHPOST_DEPTH + 1))
       hook::bash_parse_segments "$*" ghpost::segment
+      GHPOST_DEPTH=$((GHPOST_DEPTH - 1))
       return 0
       ;;
     cp | mv | ln | install | rsync | tee)
@@ -385,6 +424,7 @@ ghpost::segment() {
   GHPOST_SEG_START+=("$seg_start")
   GHPOST_SEG_LEN+=($((${#GHPOST_TEXTS[@]} - seg_start)))
   GHPOST_SEG_REPO+=("$seg_repo")
+  GHPOST_SEG_HD+=("$GHPOST_HD_CUR")
   return 0
 }
 
