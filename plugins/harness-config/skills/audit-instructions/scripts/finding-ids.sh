@@ -260,14 +260,14 @@ site_of() {
 
 process_row() {
   local row="$1" id pa la pb lb claim s1 s2 fid gid pairwise=0
-  if [[ "$row" =~ ^(.+):([0-9]+)\|(.+):([0-9]+)\|(I[0-9]+(-[a-g])?)$ ]]; then
+  if [[ "$row" =~ ^(.+):([0-9]+)\|(.+):([0-9]+)\|(I[0-9]+(-[a-h])?)$ ]]; then
     pa="${BASH_REMATCH[1]}"
     la="${BASH_REMATCH[2]}"
     pb="${BASH_REMATCH[3]}"
     lb="${BASH_REMATCH[4]}"
     id="${BASH_REMATCH[5]}"
     pairwise=1
-  elif [[ "$row" =~ ^(.+):([0-9]+):(I[0-9]+(-[a-g])?)$ ]]; then
+  elif [[ "$row" =~ ^(.+):([0-9]+):(I[0-9]+(-[a-h])?)$ ]]; then
     pa="${BASH_REMATCH[1]}"
     la="${BASH_REMATCH[2]}"
     id="${BASH_REMATCH[3]}"

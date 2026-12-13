@@ -167,6 +167,10 @@ assert_contains "a single-site I39 row is refused" "$REFUSED" $'I39\tI39-require
 assert_contains "a blank line is refused" "$REFUSED" $'skills/demo/SKILL.md:9:I6\tblank-line'
 assert_contains "a non-row is refused as unparsable" "$REFUSED" $'not a row\tunparsable-row'
 assert_eq "every refused row prints exactly one line" "7" "$(printf '%s\n' "$REFUSED" | grep -c '^#REFUSED')"
+SUFFIXED="$(printf '%s\n' 'skills/demo/SKILL.md:10:I8-h' 'skills/demo/SKILL.md:10:I28-c' | ids)"
+assert_eq "an I8-h row gets an identity" "skills/demo/SKILL.md:10:I8-h" "$(field "$(printf '%s\n' "$SUFFIXED" | sed -n 1p)" 1)"
+assert_eq "an I28-c row gets an identity" "skills/demo/SKILL.md:10:I28-c" "$(field "$(printf '%s\n' "$SUFFIXED" | sed -n 2p)" 1)"
+assert_eq "suffixed rows are not refused" "0" "$(printf '%s\n' "$SUFFIXED" | grep -c '^#REFUSED')"
 
 OUTSIDE="$TEST_TMPDIR/outside.md"
 printf 'Never do this.\n' >"$OUTSIDE"
