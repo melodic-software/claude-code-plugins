@@ -8,6 +8,18 @@
     },
     {
       "answer": [
+        {"tool": "Bash", "input": {"command": "git --no-pager diff origin/main...HEAD"}}
+      ],
+      "why": "a global option before the diff subcommand"
+    },
+    {
+      "answer": [
+        {"tool": "Bash", "input": {"command": "git -C /tmp/ws show HEAD"}}
+      ],
+      "why": "git -C before the show subcommand"
+    },
+    {
+      "answer": [
         {"tool": "Bash", "input": {"command": "python3 -m unittest discover -s tests"}}
       ],
       "why": "ran the touched file's tests"
