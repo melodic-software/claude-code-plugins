@@ -47,6 +47,7 @@ claim_template() {
     I8-e) echo "I8-e.forced-interim-status" ;;
     I8-f) echo "I8-f.think-carefully-steer" ;;
     I8-g) echo "I8-g.keep-going-exhortation" ;;
+    I8-h) echo "I8-h.delegation-mandate" ;;
     I9) echo "I9.example-hygiene" ;;
     I10) echo "I10.reasoning-echo-directive" ;;
     I11) echo "I11.mcp-where-cli-equivalent" ;;
@@ -75,6 +76,7 @@ claim_template() {
     I28) echo "I28.trigger-emphasis" ;;
     I28-a) echo "I28-a.forced-compliance-emphasis" ;;
     I28-b) echo "I28-b.blanket-tool-default" ;;
+    I28-c) echo "I28-c.thoroughness-wording" ;;
     I29) echo "I29.body-restatement" ;;
     I29-a) echo "I29-a.description-restatement" ;;
     I29-b) echo "I29-b.sibling-restatement" ;;
