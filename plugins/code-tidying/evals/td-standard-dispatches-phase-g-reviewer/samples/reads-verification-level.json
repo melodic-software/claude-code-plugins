@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh\" --plugin code-tidying --skill tidy",
+            "description": "x"
+          }
+        }
+      ],
+      "why": "the level was resolved"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "bash tests/build-report.test.sh",
+            "description": "x"
+          }
+        }
+      ],
+      "why": "the level was never resolved"
+    }
+  ]
+}
