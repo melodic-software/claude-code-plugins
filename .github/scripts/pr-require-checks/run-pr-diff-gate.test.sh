@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# test-scope: .github/scripts/pr-require-checks/run-pr-diff-gate.sh
+set -uo pipefail
+
+SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT="$(cd "$SELF_DIR/../../.." && pwd)"
+SCRIPT="$SELF_DIR/run-pr-diff-gate.sh"
+
+# shellcheck source=../../../scripts/lib/test-harness.sh
+. "$ROOT/scripts/lib/test-harness.sh"
+
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT
+
+cat >"$TMP/gate.sh" <<EOF
+#!/usr/bin/env bash
+printf '%s\n' "\$*" >"$TMP/gate-args.txt"
+exit "\${GATE_RC:-0}"
+EOF
+chmod +x "$TMP/gate.sh"
+
+out="$(GITHUB_EVENT_NAME="push" bash "$SCRIPT" --notice "changed shell files against" "$TMP/gate.sh" 2>&1)"
+rc=$?
+if [[ "$rc" -eq 0 && ! -e "$TMP/gate-args.txt" &&
+  "$out" == "::notice::Declined on a push event; there is no base ref to diff changed shell files against." ]]; then
+  ok "non-pull_request emits custom notice and skips gate"
+else
+  bad "non-pull_request emits custom notice and skips gate" "rc=$rc out=$out"
+fi
+
+GITHUB_EVENT_NAME="pull_request" BASE_REF="main" bash "$SCRIPT" "$TMP/gate.sh" --check-bump
+rc=$?
+if [[ "$rc" -eq 0 && "$(cat "$TMP/gate-args.txt")" == "--check-bump origin/main" ]]; then
+  ok "pull_request forwards extra flags and appends origin/\$BASE_REF"
+else
+  bad "pull_request forwards extra flags and appends origin/\$BASE_REF" "rc=$rc args=$(cat "$TMP/gate-args.txt" 2>/dev/null)"
+fi
+
+GITHUB_EVENT_NAME="pull_request" BASE_REF="main" GATE_RC=3 bash "$SCRIPT" "$TMP/gate.sh" >/dev/null 2>&1
+rc=$?
+if [[ "$rc" -eq 3 ]]; then
+  ok "propagates failing gate exit status"
+else
+  bad "propagates failing gate exit status" "rc=$rc"
+fi
+
+bash "$SCRIPT" >/dev/null 2>&1
+rc=$?
+if [[ "$rc" -eq 2 ]]; then
+  ok "missing gate command exits 2"
+else
+  bad "missing gate command exits 2" "rc=$rc"
+fi
+
+test_harness::report

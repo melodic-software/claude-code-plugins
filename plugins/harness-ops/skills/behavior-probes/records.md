@@ -36,6 +36,8 @@ claim, basis and tables say only what the runs in its basis did. A convention ma
 evidence of those runs, never as how Claude Code behaves now. A live rerun of its cases refreshes
 it: a `pass` updates its rows with the date and version, the line goes once every case the record
 lists has passed, and a `fail` is handled as [Reading a result](SKILL.md#reading-a-result) says.
+`probe.py validate` fails on a record past the expiry with no **Expired** line, and on an
+**Expired** line left on a record last run on 2.1.320 or later whose cases all passed.
 
 ## 1. A PreToolUse `allow` hook skips the classifier
 

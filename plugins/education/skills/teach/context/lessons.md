@@ -164,7 +164,7 @@ When `SendUserFile` resolves in this session, also send the lesson file with it
 
 ## Artifact share (flavor)
 
-When the session can publish Claude artifacts (the capability exists in the harness) and step 0 of "Lesson format" above did not drop the artifact offer, offer to publish the lesson as a private artifact page for viewing on other devices. The workspace file stays the source of truth; the artifact is a rendering, re-published on change.
+When the session can publish Claude artifacts (the capability exists in the harness) and step 0 of "Lesson format" above did not drop the artifact offer, offer to publish the lesson as an artifact page (new artifacts are private until shared: [Share an artifact](https://code.claude.com/docs/en/artifacts#share-an-artifact)) for viewing on other devices. The workspace file stays the source of truth; the artifact is a rendering, re-published on change.
 
 ## Codebase mode
 

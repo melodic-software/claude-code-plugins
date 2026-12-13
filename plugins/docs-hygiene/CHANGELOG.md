@@ -1,5 +1,40 @@
 # Changelog: docs-hygiene plugin
 
+## [5.0.30] - 2026-12-13
+
+### Fixed
+
+- **`compress` treats chezmoi source names and `.claude/agents/*.md` as
+  signal 1.** `audit-scan.sh` now maps each path segment to its chezmoi target
+  name (`dot_` becomes `.`, and `private_`, `readonly_`, `executable_` and a
+  trailing `.tmpl` are dropped) before it matches signal 1 paths, and it also
+  matches `.claude/agents/*.md`. Paths such as `dot_claude/CLAUDE.md.tmpl`,
+  `dot_codex/AGENTS.md.tmpl`, `dot_claude/rules/x.md` and
+  `dot_claude/agents/x.md` now classify as `SKIP` and no longer go on to the
+  density checks.
+
+## [5.0.29] - 2026-12-13
+
+### Fixed
+
+- `/docs-hygiene:audit-derivability` now searches every tracked file, not only markdown, for inbound references before a `delete` or `convert-to-pointer` verdict. It lists each hit in the verdict block. A hit in a non-markdown file, such as a systemd unit's `Documentation=` line, turns a `delete` verdict provisional.
+
+- `/docs-hygiene:audit-encapsulation` now scans every text file that `git ls-files` lists, tracked or untracked but not ignored, in place of a fixed set of directories and root files. It now reports skill cites in folders such as `tools/`, `modules/` and `runbooks/`, and in root config files such as `.markdownlint-cli2.jsonc`. It still skips `node_modules/`, `.claude/worktrees/` and, unless you pass `--include-skills`, `.claude/skills/`. Outside a git repository it walks the working directory.
+
+## [5.0.28] - 2026-12-13
+
+### Fixed
+
+- `/docs-hygiene:audit-noise` no longer reports a `negation` finding inside a table row, and a table row no longer joins the wrapped sentence around it.
+- `/docs-hygiene:audit-noise` now reports a prohibition over a comma-separated verb list, such as "Never clone, push or delete a branch here." A clause after a comma counts as the positive alternative only when it opens with `use` or `prefer`. A clause after an em dash, semicolon or colon still counts when it opens with any bare imperative.
+- `/docs-hygiene:audit-noise` now audits `*.md.tmpl` files, both from `git status` and when it expands a directory. It routes `ticket-pr-residue` in a `SKILL.md.tmpl` to the skill owner, as it already does for `SKILL.md`.
+
+## [5.0.27] - 2026-12-13
+
+### Fixed
+
+- `lib/config-root.sh` `resolve` now returns the git toplevel of `CLAUDE_PROJECT_DIR` (of the current directory when that is unset), else that directory itself, instead of `CLAUDE_PROJECT_DIR` verbatim, so a session started in a repository subdirectory reads the team layer from the repository root.
+
 ## [5.0.26] - 2026-12-13
 
 ### Changed

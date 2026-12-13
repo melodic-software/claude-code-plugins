@@ -97,7 +97,7 @@ if [[ ${#TARGETS[@]} -eq 0 ]]; then
       if [[ "${record:0:1}" == [RC] || "${record:1:1}" == [RC] ]]; then
         IFS= read -r -d '' _rename_origin || true
       fi
-      [[ "$local_path" == *.md ]] || continue
+      [[ "$local_path" == *.md || "$local_path" == *.md.tmpl ]] || continue
       TARGETS+=("$local_path")
       # With -z, git status prints pathnames as is, without quoting.
       # https://git-scm.com/docs/git-status
@@ -120,7 +120,7 @@ for target in ${TARGETS[@]+"${TARGETS[@]}"}; do
   if [[ -d "$target" ]]; then
     while IFS= read -r md; do
       EXPANDED+=("$md")
-    done < <(find "$target" -type f -name '*.md' 2>/dev/null)
+    done < <(find "$target" -type f \( -name '*.md' -o -name '*.md.tmpl' \) 2>/dev/null)
   else
     EXPANDED+=("$target")
   fi
@@ -194,7 +194,7 @@ audit_file() {
 
   local owner_routed=0 file_dir="/."
   [[ "$file" == */* ]] && file_dir="/${file%/*}"
-  if [[ "${file##*/}" == "SKILL.md" || "$file_dir" == */agents ]]; then
+  if [[ "${file##*/}" == SKILL.md || "${file##*/}" == SKILL.md.tmpl || "$file_dir" == */agents ]]; then
     owner_routed=1
   fi
 
@@ -335,10 +335,14 @@ audit_file() {
     if [[ -z "${line//[[:space:]]/}" ]]; then
       continue
     fi
+    trimmed="${line#"${line%%[![:space:]]*}"}"
+    if [[ "$trimmed" == '|'* ]]; then
+      flush_negation
+      continue
+    fi
     if [[ "$line" =~ $list_item_re ]] && [[ ${#neg_line_nums[@]} -gt 0 ]]; then
       flush_negation
     fi
-    trimmed="${line#"${line%%[![:space:]]*}"}"
     audit_noise_unwrap_backticks "$trimmed" uwrapped
     if [[ -n "$neg_unwrapped" ]]; then
       neg_unwrapped+=" "

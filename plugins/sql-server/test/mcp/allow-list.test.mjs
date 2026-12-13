@@ -174,7 +174,7 @@ describe('a registration serving two environments', () => {
 
   it('describes each allowed environment with its patterns, modes and limits in force, without connecting', async () => {
     const inForce = {
-      limits: { requestTimeoutMs: 30_000, wallClockMs: 45_000, lockTimeoutMs: 5_000, rowCap: 1_000, maxResultChars: 50_000, deadlockPriority: 'LOW', maxDop: null, maxGrantPercent: null, maxQueue: null, maxInFlight: null },
+      limits: { requestTimeoutMs: 30_000, wallClockMs: 45_000, lockTimeoutMs: 5_000, rowCap: 1_000, maxResultChars: 50_000, deadlockPriority: 'LOW', maxDop: null, maxGrantPercent: null, maxQueue: null, maxInFlight: null, maxStatementChars: null },
       connection: { encrypt: 'mandatory', trustServerCertificate: false, hostNameInCertificate: null, caFile: false, connectTimeoutMs: 15_000, poolMax: 2, idleTimeoutMs: 120_000, maxLifetimeMs: 300_000 },
     };
     const { answers, connects } = await serve([...both, '--write'], [['describe_environments', {}]]);

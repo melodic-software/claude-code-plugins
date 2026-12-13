@@ -1390,6 +1390,51 @@ assert_contains "SKILL.md still flags conversational-antecedent" "$owned_skill_o
 owned_agent_other="$(bash "$DETECT" "$TEST_TMPDIR/owned/agents/worker.md")"
 assert_contains "agents/*.md still flags conversational-antecedent" "$owned_agent_other" "Finding shape: conversational-antecedent"
 
+NEG_REPRO="$TEST_TMPDIR/negation-table-multiverb.md"
+cat >"$NEG_REPRO" <<'EOF'
+# Table and multi-verb fixture
+
+| Key | Meaning |
+|-----|---------|
+| foo | Turns on the cache. Never set it in CI. |
+
+Never clone, push or delete a branch here.
+
+Never clone a repository here.
+EOF
+neg_repro_out="$(bash "$DETECT" "$NEG_REPRO")"
+assert_contains "both prose prohibitions flag, the table row does not" \
+  "count=$(count_negations "$neg_repro_out")" "count=2"
+assert_not_contains "a table row never enters the negation buffer" \
+  "$neg_repro_out" "Finding line: 5"
+assert_contains "a comma verb list sharing the prohibition is not an alternative" \
+  "$neg_repro_out" $'Finding shape: negation\nFinding line: 7'
+
+NEG_COMMA_CUE="$TEST_TMPDIR/negation-comma-cue.md"
+cat >"$NEG_COMMA_CUE" <<'EOF'
+# Comma pairing-cue fixture
+
+Never hardcode the roster, use a category citation.
+
+Never edit the lockfile by hand, just use the package manager.
+EOF
+neg_comma_cue_out="$(bash "$DETECT" "$NEG_COMMA_CUE")"
+assert_not_contains "a comma clause opening with a pairing cue still suppresses" \
+  "$neg_comma_cue_out" "Finding shape: negation"
+
+TMPL_REPO="$TEST_TMPDIR/tmpl-repo"
+init_fixture_repo "$TMPL_REPO"
+mkdir -p "$TMPL_REPO/skills/demo"
+printf '%s\n' 'Empirically observed in the template file.' >"$TMPL_REPO/notes.md.tmpl"
+printf '%s\n' "$OWNED_LINE" >"$TMPL_REPO/skills/demo/SKILL.md.tmpl"
+tmpl_status_out="$(cd "$TMPL_REPO" && bash "$DETECT" 2>/dev/null)"
+assert_contains "git-status mode discovers a .md.tmpl file" "$tmpl_status_out" "Summary file: notes.md.tmpl"
+tmpl_dir_out="$(bash "$DETECT" "$TMPL_REPO" 2>/dev/null)"
+assert_contains "directory expansion discovers a .md.tmpl file" "$tmpl_dir_out" "notes.md.tmpl | T1=1"
+assert_contains "directory expansion discovers SKILL.md.tmpl" "$tmpl_dir_out" "SKILL.md.tmpl | T1=0"
+assert_not_contains "SKILL.md.tmpl routes ticket-pr-residue like SKILL.md" \
+  "$tmpl_dir_out" "Finding shape: ticket-pr-residue"
+
 if [[ "$FAILED" -eq 0 ]]; then
   printf '\nAll %d checks passed (%d skipped).\n' "$CASE_NUM" "$SKIPPED"
   exit 0

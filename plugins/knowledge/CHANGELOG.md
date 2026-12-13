@@ -4,6 +4,18 @@ All notable changes to the `knowledge` plugin are recorded here. The `version` i
 `.claude-plugin/plugin.json` is the delivery vehicle. A consumer receives a change
 only after that version increases.
 
+## [3.7.22] - 2026-12-13
+
+### Fixed
+
+- **`docpage-digest`: the batch check's result file is named by page slug.** Batch path step 7 writes each page's result entry to `<workRoot>/.work/batch-<date>-<slug>.json` instead of `batch-<date>-<label>.json`, so two batch runs over different pages on the same day from the same work root no longer overwrite each other's file (`p1`, `p2` repeat per run) and `verify-batch-page.py --result` grades the page it was run for.
+
+## [3.7.21] - 2026-12-13
+
+### Fixed
+
+- `lib/config-root.sh` `resolve` now returns the git toplevel of `CLAUDE_PROJECT_DIR` (of the current directory when that is unset), else that directory itself, instead of `CLAUDE_PROJECT_DIR` verbatim, so a session started in a repository subdirectory reads the team layer from the repository root.
+
 ## [3.7.20] - 2026-12-09
 
 ### Fixed

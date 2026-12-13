@@ -294,6 +294,9 @@ const CASES = [
 
   ['environment rowCap lowered is narrowing', alphaWith({ limits: { rowCap: 500 } }), alphaWith({ limits: { rowCap: 100 } }), { narrowing: [N(`${A}/limits/rowCap`, 'changed', 'limit-lowered')] }],
   ['environment rowCap raised is widening', alphaWith({ limits: { rowCap: 500 } }), alphaWith({ limits: { rowCap: 5000 } }), { widening: [W(`${A}/limits/rowCap`, 'changed', 'limit-raised')] }],
+  ['maxStatementChars set where it was unset is narrowing', base(), alphaWith({ limits: { maxStatementChars: 4000 } }), { narrowing: [N(`${A}/limits/maxStatementChars`, 'added', 'limit-lowered')] }],
+  ['maxStatementChars raised is widening', alphaWith({ limits: { maxStatementChars: 4000 } }), alphaWith({ limits: { maxStatementChars: 8000 } }), { widening: [W(`${A}/limits/maxStatementChars`, 'changed', 'limit-raised')] }],
+  ['maxStatementChars removed is widening', alphaWith({ limits: { maxStatementChars: 4000 } }), base(), { widening: [W(`${A}/limits/maxStatementChars`, 'removed', 'limit-raised')] }],
   ['rowCap override removed so the server default applies is widening', alphaWith({ limits: { rowCap: 500 } }), base(), { widening: [W(`${A}/limits/rowCap`, 'removed', 'limit-raised')] }],
   [
     'rowCap override removed so a higher defaults value applies is widening',

@@ -1,5 +1,18 @@
 # Changelog: session-flow plugin
 
+## [11.5.8] - 2026-12-13
+
+### Fixed
+
+- `lib/config-root.sh` `resolve` now returns the git toplevel of `CLAUDE_PROJECT_DIR` (of the current directory when that is unset), else that directory itself, instead of `CLAUDE_PROJECT_DIR` verbatim, so a session started in a repository subdirectory reads the team layer from the repository root.
+
+## [11.5.7] - 2026-12-13
+
+### Fixed
+
+- Tighten `orchestrate/context/coordinator.md` rule 3 so quiet loop ticks emit at most one short line saying nothing changed without re-listing worker status, standing orders, or open parked items (`oc-coordinator-quiet-tick-parked-gate`).
+- Instruct `step-away` step 3 to invoke `/session-flow:orchestrate` via the Skill tool right after `focus.py set` whenever `away.py start` prints `posture=orchestrator` (`sa-posture-words-arm-orchestrate`).
+
 ## [11.5.6] - 2026-12-12
 
 ### Fixed

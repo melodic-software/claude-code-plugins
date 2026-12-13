@@ -1370,11 +1370,17 @@ second=$(CLAUDE_CONFIG_DIR="$reuse_cfg" bash "$HELPER" --name feat/again --root 
 assert_exit "same session, same name: reuse exits 0" 0 "$code"
 assert_eq "same session, same name: the same path on stdout" "$first" "$second"
 assert_eq "reuse does not copy .worktreeinclude files over the tree's edits" "edited-in-tree" "$(cat "$first/local.env")"
-assert_eq "reuse keeps the session's lock as it was" "$reason_before" "$(lock_reason_of "$first")"
+reason_after="$(lock_reason_of "$first")"
+assert_eq "reuse preserves the lock owner and creator" "${reason_before% since *}" "${reason_after% since *}"
 assert_contains "reuse is named on stderr" "$(cat "$TEST_TMPDIR/reuse-own.err")" "reusing"
 
 root="$TEST_TMPDIR/wtreuse-stale"
 first=$(CLAUDE_CONFIG_DIR="$reuse_cfg" bash "$HELPER" --name feat/relaunch --root "$root" --session-id s-gone --repo-dir "$repo" 2>/dev/null)
+reason="$(lock_reason_of "$first")"
+CLAUDE_CONFIG_DIR="$reuse_cfg" bash "$CLAIM" stale "$first" --repo-dir "$repo" >/dev/null 2>&1
+assert_exit "a just-created lane without a transcript is protected" 1 "$?"
+git -C "$repo" worktree unlock "$first"
+git -C "$repo" worktree lock --reason "${reason%% since *} since 2020-01-01T00:00:00Z;${reason#*;}" "$first"
 code=0
 second=$(CLAUDE_CONFIG_DIR="$reuse_cfg" bash "$HELPER" --name feat/relaunch --root "$root" --session-id s-next \
   --repo-dir "$repo" 2>"$TEST_TMPDIR/reuse-stale.err") || code=$?

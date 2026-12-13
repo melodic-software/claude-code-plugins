@@ -3,6 +3,18 @@
 All notable changes to the `harness-ops` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.2.13] - 2026-12-13
+
+### Fixed
+
+- behavior-probes: `probe.py validate` now checks `records.md` against its unconditional expiry. It fails on a record last run before the expiry version, or any record once the expiry date has passed, that has no **Expired** line, and on an **Expired** line left on a current record whose cases all passed ([#21448](https://github.com/melodic-software/claude-code-plugins/issues/21448)).
+
+## [13.2.12] - 2026-12-13
+
+### Fixed
+
+- `lib/config-root.sh` `resolve` now returns the git toplevel of `CLAUDE_PROJECT_DIR` (of the current directory when that is unset), else that directory itself, instead of `CLAUDE_PROJECT_DIR` verbatim, so a session started in a repository subdirectory reads the team layer from the repository root.
+
 ## [13.2.11] - 2026-12-12
 
 ### Changed

@@ -146,6 +146,8 @@ rdt_init_state() {
   RDT_BOUND_UNSET=()
   rdt_text_feed=""
   rdt_sink=0
+  rdt_sink_lit=0
+  rdt_dec_wait=0
   rdt_hd_lang=()
   rdt_hd_st=()
   rdt_hd_n=0

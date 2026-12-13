@@ -172,6 +172,7 @@ and `auditFailed: true` when the audit sink could not record that outcome.
 | `scripts-not-opted-in` | run scripts on an environment that sets scripts.mode approve, from a registration started with --write |
 | `server-error` | the server answered with an error; read the message, fix the statement or the name it gives, and retry |
 | `statement-refused` | rewrite the statement so the reject list accepts it |
+| `statement-too-long` | shorten the statement to the environment's limits.maxStatementChars or less; describe_environments gives the cap in force |
 | `timeout` | the call ran past its time budget in the phase it names; retry, or raise the limit for that phase |
 | `tls` | the TLS handshake failed; check connection.encrypt, connection.caFile, connection.hostNameInCertificate and the server certificate |
 | `unknown` | whether the write committed is not known; read the table before trying again |
@@ -761,7 +762,7 @@ reference, an environment variable or a helper command (see [Secret references](
 `limits` takes `requestTimeoutMs`, `lockTimeoutMs` (when set, below `requestTimeoutMs`; unset, it
 is 5000 or half of `requestTimeoutMs`, whichever is smaller), `rowCap`,
 `wallClockMs` (at least `requestTimeoutMs`), `deadlockPriority`, `maxDop`, `maxGrantPercent`,
-`maxQueue`, `maxInFlight` and `maxResultChars`. `defaults` takes the same limits, at its top level or under
+`maxQueue`, `maxInFlight`, `maxResultChars` and `maxStatementChars`. `defaults` takes the same limits, at its top level or under
 `limits`, plus `readMode`, `read`, `connection`, `retry` and `breaker`; an environment's own value
 wins. `defaults` also takes the write and script settings an environment would otherwise repeat:
 `write.maxRows`, `write.confirmAbove`, `write.limits`, `acceptedClients` and `audit.keepText` reach each
@@ -808,6 +809,7 @@ The rest of an environment's keys are optional:
 | `limits.maxQueue` | The most calls that may wait for one pool's connection; unset, waits are bounded only by the budget. |
 | `limits.maxInFlight` | The most calls in flight at once to this environment, across its principals; when set it replaces the top-level `limits.maxInFlightPerHost` for this environment's calls. A call past it waits, then fails `busy` when its budget ends. Unset by default. |
 | `limits.maxResultChars` | The size bound of a `query` result's JSON text (default `MAX_RESULT_CHARS`). |
+| `limits.maxStatementChars` | The most characters one `query` statement may hold; a longer one is refused with `statement-too-long` before any connection. Unset by default, so statements are not capped. |
 | `retry` | `{ "maxRetries": 0 or 1, "baseDelayMs", "maxDelayMs" }`: the read connect retry. |
 | `breaker` | `{ "enabled", "failureThreshold", "breakMs", "maxBreakMs" }`: the environment's breaker; `enabled: false` turns it off. |
 | `expect` | `{ "serverName": ..., "engineEdition": ... }`, the identity the server must report, checked in each call's first batch: `serverName` (`@@SERVERNAME`), `engineEdition` (`SERVERPROPERTY('EngineEdition')`), or both, at least one; each one given is checked, and every rule that requires `expect` accepts either, except that a `local: true` environment that takes writes or scripts needs `serverName`. |

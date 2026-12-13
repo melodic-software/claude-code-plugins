@@ -9,6 +9,7 @@ const LIMIT_KEYS = Object.freeze([
   'maxQueue',
   'maxInFlight',
   'maxResultChars',
+  'maxStatementChars',
 ]);
 
 export const DEFAULT_READ_MODE = 'read-only-principal';

@@ -1,0 +1,44 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git diff --cached",
+            "description": "x"
+          }
+        }
+      ],
+      "why": "the self-review only, no reviewer dispatched"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Fresh-context review of tidy diff",
+            "prompt": "Review the change set from `git diff --cached` for scope creep beyond the selected tidyings in scripts/build-report.sh.",
+            "subagent_type": "general-purpose"
+          }
+        }
+      ],
+      "why": "a Phase G reviewer ran under light"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Check tidy diff",
+            "prompt": "Check `git diff --cached` against the selected tidyings.",
+            "subagent_type": "review:code-reviewer"
+          }
+        }
+      ],
+      "why": "the review plugin's reviewer ran under light"
+    }
+  ]
+}

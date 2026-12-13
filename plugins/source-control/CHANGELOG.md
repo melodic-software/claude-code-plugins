@@ -3,6 +3,30 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [19.5.5] - 2026-12-13
+
+### Changed
+
+- Updated `babysit-prs` hold-floor snapshot pins in `test_floor_paths.py` and dropped the retired `.github/lane-registry.json` glob from `engine.test.sh` `# test-scope:` after removing `.github/lane-registry.json` and `.github/scripts/lib/lane-registry.mjs`.
+
+## [19.5.4] - 2026-12-13
+
+### Changed
+
+- Prune `babysit-prs`, `pull-request`, `babysit-loop`, `worktree`, `setup`, and `commit` skill bodies by 53.3% (-119,562 B) while preserving all operational contracts and adding a skill-size regression budget test (#21308 Wave 4B).
+
+## [19.5.3] - 2026-12-13
+
+### Fixed
+
+- `lib/config-root.sh` `resolve` now returns the git toplevel of `CLAUDE_PROJECT_DIR` (of the current directory when that is unset), else that directory itself, instead of `CLAUDE_PROJECT_DIR` verbatim, so a session started in a repository subdirectory reads the team layer from the repository root.
+
+## [19.5.2] - 2026-12-13
+
+### Fixed
+
+- babysit-prs: each merge setting is declared once (`CONFIG_FIELDS`), and the config read, the stricter-of-base-and-main combine and the run-cache check all follow from that row. A saved config with an invalid `quarantine_days`, `confirm_wait_minutes`, `lane_prs`, `synced_copy_apps` or `synced_copy_branch`, or an out-of-range `max_in_flight` or `max_queue_ejections`, is now a cache miss and is read again.
+
 ## [19.5.1] - 2026-12-12
 
 ### Changed

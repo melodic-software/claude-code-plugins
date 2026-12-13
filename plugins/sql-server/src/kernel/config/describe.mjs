@@ -50,6 +50,7 @@ function describeSettings({ limits, connection }) {
       maxGrantPercent: limits.maxGrantPercent ?? null,
       maxQueue: limits.maxQueue ?? null,
       maxInFlight: limits.maxInFlight ?? null,
+      maxStatementChars: limits.maxStatementChars ?? null,
     },
     connection: {
       encrypt: connection.encrypt,

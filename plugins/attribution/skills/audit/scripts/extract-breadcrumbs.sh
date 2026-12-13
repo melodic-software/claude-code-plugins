@@ -91,24 +91,36 @@ else
 fi
 
 GROUP_DIRS=()
-declare -A GROUP_MEMBERS=()
+FILE_DIRS=()
+declare -A DIR_COUNT=()
+
+dir_of() {
+  local p="$1"
+  while [[ "$p" == */ && "$p" != / ]]; do p="${p%/}"; done
+  if [[ "$p" != */* ]]; then
+    REPLY="."
+    return
+  fi
+  p="${p%/*}"
+  while [[ "$p" == */ ]]; do p="${p%/}"; done
+  REPLY="${p:-/}"
+}
 
 for f in ${FILES[@]+"${FILES[@]}"}; do
-  d="$(dirname "$f")"
-  if [[ -z "${GROUP_MEMBERS[$d]:-}" ]]; then
-    GROUP_DIRS+=("$d")
-    GROUP_MEMBERS["$d"]=""
-  fi
-  GROUP_MEMBERS["$d"]="${GROUP_MEMBERS[$d]}${f}"$'\n'
+  dir_of "$f"
+  FILE_DIRS+=("$REPLY")
+  n="${DIR_COUNT[$REPLY]:-0}"
+  DIR_COUNT["$REPLY"]=$((n + 1))
 done
 
-if [[ "${#GROUP_DIRS[@]}" -gt 1 ]]; then
-  mapfile -t GROUP_DIRS < <(printf '%s\n' "${GROUP_DIRS[@]}" | LC_ALL=C sort)
+if [[ "${#DIR_COUNT[@]}" -gt 0 ]]; then
+  mapfile -t GROUP_DIRS < <(printf '%s\n' "${!DIR_COUNT[@]}" | LC_ALL=C sort)
 fi
 
-extract_group() {
-  LC_ALL=C awk '
+extract_all() {
+  LC_ALL=C awk -v sizes="$1" -v ndirs="$2" '
 function jesc(s,   out, i, c) {
+  if (s !~ /[\\"\001-\037]/) return s
   out = ""
   for (i = 1; i <= length(s); i++) {
     c = substr(s, i, 1)
@@ -120,6 +132,21 @@ function jesc(s,   out, i, c) {
     else out = out c
   }
   return out
+}
+
+# The "dir" value, quoted with the same escapes as lib.sh json_str().
+function jstr(s,   out, i, c) {
+  out = ""
+  for (i = 1; i <= length(s); i++) {
+    c = substr(s, i, 1)
+    if (c == "\\") out = out "\\\\"
+    else if (c == "\"") out = out "\\\""
+    else if (c == "\t") out = out "\\t"
+    else if (c == "\r") out = out "\\r"
+    else if (c == "\n") out = out "\\n"
+    else out = out c
+  }
+  return "\"" out "\""
 }
 
 function trim(s) {
@@ -143,6 +170,17 @@ function first_iso(s) {
   return ""
 }
 
+# bmatch(s, re, edge): match(s, re), but only where re starts a word: at the
+# start of s or after a character in the class edge, so "march" in "unmarched"
+# and "dec" in "codec" are not months. On a match RSTART and RLENGTH describe
+# re alone, never the boundary character before it. check-stamps.sh carries the
+# same body and the same edge classes.
+function bmatch(s, re, edge) {
+  if (!match(s, "(^|" edge ")" re)) return 0
+  if (substr(s, RSTART, 1) ~ ("^" edge "$")) { RSTART++; RLENGTH-- }
+  return 1
+}
+
 # may_form(w, worig): does this window carry the MONTH May rather than the
 # ordinary English modal? "w" is the lowered window and "worig" the same span of
 # the original line. Either signal alone is enough: a digit beside it, which
@@ -157,7 +195,12 @@ function first_iso(s) {
 # RLENGTH = -1. check-stamps.sh carries the same body and its known costs.
 function may_form(w, worig,   ds, dl, cs, cl) {
   ds = 0; dl = 0
-  if (match(w, /(may[^a-z]*[0-9]|[0-9][^a-z]*may)/)) { ds = RSTART; dl = RLENGTH }
+  # A leading boundary on the month-first form, so "dismay: 3" is not a date.
+  # The match then starts on the boundary character, which is skipped.
+  if (match(w, /(^|[^a-z])may[^a-z]*[0-9]|[0-9][^a-z]*may/)) {
+    ds = RSTART; dl = RLENGTH
+    if (substr(w, ds, 1) !~ /[a-z0-9]/) { ds++; dl-- }
+  }
   cs = 0; cl = 0
   if (match(worig, /May([^a-z]|$)/)) { cs = RSTART; cl = RLENGTH }
   # A tie keeps the digit match, matching check-stamps.sh may_form().
@@ -170,8 +213,12 @@ function may_form(w, worig,   ds, dl, cs, cl) {
 # year_form(w): does this window carry a bare year as a date? A year is four
 # digits standing alone: not inside a longer token ("SC2034", "20260901T100000Z",
 # "Finder_2024"), and the first number after the keyword. check-stamps.sh carries
-# the same test and adds the "-MM" extension its classifier reads; the two must
-# accept the same lines. A false return leaves RSTART = 0 and RLENGTH = -1.
+# the same test and adds two things: the "-MM" extension its classifier reads,
+# and an --as-of bound that treats a year after the as-of year as prose. This
+# inventory has no reference date, so it keeps such a line ("Verified ...
+# through 2077") as a stamp line that the check then ignores: an intended
+# difference, and the only one in which the two accept different lines.
+# A false return leaves RSTART = 0 and RLENGTH = -1.
 function year_form(w,   off, s, pre, post) {
   off = 0
   while (match(substr(w, off + 1), /(19|20)[0-9][0-9]/)) {
@@ -228,12 +275,14 @@ function is_stamp(line,   low, pos, rest, rest_orig, off, kw, wlen, s) {
     # from the modal.
     rest = substr(low, pos, wlen + 9)
     rest_orig = substr(line, pos, wlen + 9)
-    if (match(rest, /[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]/) && RSTART <= wlen) return 1
-    if (match(rest, /[0-9]+\/[0-9]+\/[0-9]+/) && RSTART <= wlen) return 1
+    # Each date token must start a word, with the same edge classes as
+    # check-stamps.sh keyword_window().
+    if (bmatch(rest, ISO_RE, ISO_EDGE) && RSTART <= wlen) return 1
+    if (bmatch(rest, SLASH_RE, SLASH_EDGE) && RSTART <= wlen) return 1
     if (year_form(rest) && RSTART <= wlen) return 1
-    if (match(rest, /(january|february|march|april|june|july|august|september|october|november|december)/) && RSTART <= wlen) return 1
+    if (bmatch(rest, MONTH_RE, WORD_EDGE) && RSTART <= wlen) return 1
     if (may_form(rest, rest_orig) && RSTART <= wlen) return 1
-    if (match(rest, /(jan|feb|mar|apr|jun|jul|aug|sep|oct|nov|dec)[^a-z]/) && RSTART <= wlen) return 1
+    if (bmatch(rest, ABBR_RE, WORD_EDGE) && RSTART <= wlen) return 1
     off = pos
     if (off >= length(low)) return 0
   }
@@ -325,9 +374,67 @@ function reset_file(name) {
   comment_text = ""; comment_start = 0
 }
 
-BEGIN { emitted = 0; current = "" }
+function open_group(g) {
+  printf("%s    {\n", g == 1 ? "\n" : ",\n")
+  printf("      \"dir\": %s,\n", jstr(gdir[g]))
+  printf("      \"files\": [\n")
+  emitted = 0
+}
 
-FNR == 1 { emit_file(); reset_file(FILENAME) }
+function close_group() {
+  printf("\n      ]\n    }")
+}
+
+# Open and close groups for every operand up to file k, so a group whose files
+# are all empty (and so never reach FNR == 1) still prints.
+function advance_to(k,   j) {
+  for (j = done_k + 1; j <= k; j++) {
+    if (fgroup[j] == cur_g) continue
+    if (cur_g) close_group()
+    cur_g = fgroup[j]
+    open_group(cur_g)
+  }
+  if (k > done_k) done_k = k
+}
+
+function finish() {
+  if (cur_g) printf("\n  ")
+  printf("],\n")
+  printf("  \"counts\": {\"directories\": %d, \"files\": %d, \"urls\": %d, \"fences\": %d, \"stamp_lines\": %d, \"quote_lines\": %d}\n", \
+    ndirs, nfiles, tot_urls, tot_fences, tot_stamps, tot_quotes)
+  printf("}\n")
+}
+
+BEGIN {
+  emitted = 0; current = ""; cur_g = 0; done_k = 0; nfiles = 0
+  # The date tokens and edge classes is_stamp() reads; the same values as the
+  # check-stamps.sh BEGIN block.
+  ISO_RE = "[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]"
+  ISO_EDGE = "[^0-9a-z_]"
+  SLASH_RE = "[0-9]+/[0-9]+/[0-9]+"
+  SLASH_EDGE = "[^0-9a-z_/]"
+  MONTH_RE = "(january|february|march|april|june|july|august|september|october|november|december)"
+  ABBR_RE = "(jan|feb|mar|apr|jun|jul|aug|sep|oct|nov|dec)[^a-z]"
+  WORD_EDGE = "[^a-z]"
+  ng = split(sizes, gsize, " ")
+  a = 1
+  for (g = 1; g <= ng; g++) {
+    gdir[g] = ARGV[a]; ARGV[a] = ""; a++
+    for (m = 1; m <= gsize[g]; m++) {
+      nfiles++; fname[nfiles] = ARGV[a]; fgroup[nfiles] = g; a++
+    }
+  }
+  printf("{\n")
+  printf("  \"directories\": [")
+  if (nfiles == 0) { finish(); skip_end = 1; exit }
+}
+
+FNR == 1 {
+  emit_file(); current = ""
+  for (k = done_k + 1; k < nfiles && fname[k] != FILENAME; k++) ;
+  advance_to(k)
+  reset_file(FILENAME)
+}
 
 {
   line = $0
@@ -376,50 +483,31 @@ FNR == 1 { emit_file(); reset_file(FILENAME) }
 }
 
 END {
-  emit_file()
-  printf("\n")
-  printf("%d %d %d %d\n", tot_urls, tot_fences, tot_stamps, tot_quotes) > "/dev/stderr"
+  if (skip_end) exit
+  emit_file(); current = ""
+  advance_to(nfiles)
+  if (cur_g) close_group()
+  finish()
 }
-' "$@"
+' "${@:3}"
 }
 
-TOTALS_FILE="$(mktemp)"
-trap 'rm -f "$TOTALS_FILE"' EXIT
-
-total_files=0
-total_urls=0
-total_fences=0
-total_stamps=0
-total_quotes=0
-
-printf '{\n'
-printf '  "directories": ['
-first_group=1
+AWK_ARGS=()
+SIZES=""
+declare -A DIR_NEXT=()
+pos=0
 for d in ${GROUP_DIRS[@]+"${GROUP_DIRS[@]}"}; do
-  members=()
-  while IFS= read -r m; do
-    [[ -n "$m" ]] && members+=("$m")
-  done <<<"${GROUP_MEMBERS[$d]}"
-  [[ "${#members[@]}" -eq 0 ]] && continue
-
-  [[ "$first_group" -eq 1 ]] && printf '\n' || printf ',\n'
-  first_group=0
-  printf '    {\n'
-  printf '      "dir": %s,\n' "$(json_str "$d")"
-  printf '      "files": [\n'
-  extract_group "${members[@]}" 2>"$TOTALS_FILE"
-  printf '      ]\n'
-  printf '    }'
-
-  total_files=$((total_files + ${#members[@]}))
-  read -r g_urls g_fences g_stamps g_quotes <"$TOTALS_FILE"
-  total_urls=$((total_urls + g_urls))
-  total_fences=$((total_fences + g_fences))
-  total_stamps=$((total_stamps + g_stamps))
-  total_quotes=$((total_quotes + g_quotes))
+  n="${DIR_COUNT[$d]}"
+  AWK_ARGS[pos]="$d"
+  DIR_NEXT["$d"]=$((pos + 1))
+  SIZES+="$n "
+  pos=$((pos + 1 + n))
 done
-[[ "$first_group" -eq 1 ]] || printf '\n  '
-printf '],\n'
-printf '  "counts": {"directories": %s, "files": %s, "urls": %s, "fences": %s, "stamp_lines": %s, "quote_lines": %s}\n' \
-  "${#GROUP_DIRS[@]}" "$total_files" "$total_urls" "$total_fences" "$total_stamps" "$total_quotes"
-printf '}\n'
+for i in ${FILES[@]+"${!FILES[@]}"}; do
+  d="${FILE_DIRS[i]}"
+  pos="${DIR_NEXT[$d]}"
+  AWK_ARGS[pos]="${FILES[i]}"
+  DIR_NEXT["$d"]=$((pos + 1))
+done
+
+extract_all "$SIZES" "${#GROUP_DIRS[@]}" ${AWK_ARGS[@]+"${AWK_ARGS[@]}"}

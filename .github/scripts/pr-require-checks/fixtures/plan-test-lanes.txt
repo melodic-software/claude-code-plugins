@@ -1,0 +1,16 @@
+bash=true
+bash_legs=[0,1,2,3]
+bash_plan={"0":["scripts/pre-push-timing.test.sh",".github/scripts/pr-require-checks/setup-python-toolchains.test.sh","scripts/check-affected-comment-lint.test.sh","scripts/lib/gate-entry.test.sh"],"1":["scripts/check-affected.test.sh",".github/scripts/pr-require-checks/read-node-leg-packages.test.sh",".github/scripts/pr-require-checks/validate-touched-plugins.test.sh","scripts/check-affected-gates.test.sh","lib/hook-file-path.test.sh","plugins/harness-ops/skills/audit-native-overlap/scripts/overlap.test.sh","plugins/harness-ops/skills/changelog/scripts/native_drift.test.sh","scripts/validate-plugins.test.sh"],"2":["scripts/pre-push-branch-checks.test.sh","scripts/check-script-contract.test.sh","plugins/animation/scripts/animation.test.sh",".github/scripts/pr-require-checks/setup-bash-toolchains.test.sh","plugins/source-control/skills/pull-request/scripts/pr-worktree.test.sh","scripts/lefthook-config.test.sh"],"3":["scripts/check-git-hook-time-budget.test.sh","plugins/source-control/skills/babysit-prs/scripts/engine.test.sh",".github/scripts/pr-require-checks/install-trace-deps.test.sh",".github/scripts/pr-require-checks/run-hook-time-budget.test.sh",".github/scripts/upstream-apply-changelog/check-native-surfaces.test.sh","scripts/check-affected-vocabulary.test.sh"]}
+bash_needs={"0":"","1":"duckdb","2":"animation","3":""}
+python=true
+python_legs=[0]
+python_plan={"0":["plugins/harness-ops/skills/inventory/scripts/test_parser_reader.py","plugins/harness-ops/skills/inventory/scripts/test_bun_aot_and_regex.py","plugins/harness-ops/skills/inventory/scripts/test_inventory_facade.py","plugins/harness-ops/skills/inventory/scripts/test_skills_index.py","plugins/source-control/skills/babysit-prs/scripts/tests/test_merge_holds_sync.py","plugins/animation/scripts/test_pydeps.py","plugins/animation/scripts/test_render.py","plugins/animation/scripts/test_produce.py","plugins/harness-ops/skills/inventory/scripts/test_fixture_parse.py","plugins/harness-ops/skills/inventory/scripts/test_inventory.py","plugins/harness-ops/skills/inventory/scripts/test_inventory_under_parser.py","plugins/harness-ops/skills/inventory/scripts/test_reader_findings.py","plugins/animation/scripts/test_inkstats.py","plugins/animation/scripts/test_woodcut_marks.py","plugins/animation/skills/rotoscope/scripts/test_regress.py","plugins/harness-ops/skills/audit-native-overlap/scripts/test_overlap.py","plugins/harness-ops/skills/changelog/scripts/test_native_drift.py","plugins/harness-ops/skills/inventory/scripts/test_compare_reports.py"]}
+python_needs={"0":"animation inventory duckdb"}
+node=true
+node_legs=[0]
+node_plan={"0":["plugins/miro/server",".github/scripts/lib",".github/scripts/pr-require-checks",".github/actions/log-api-budget",".github/scripts/upstream-apply-changelog"]}
+node_needs={"0":""}
+node_packages=plugins/miro/server .github/actions/log-api-budget .github/scripts/lib .github/scripts/pr-require-checks .github/scripts/upstream-apply-changelog
+windows_jobs=["test-windows-rename-1","test-windows-lib"]
+windows_steps=["scripts/pre-push-timing.test.sh","scripts/check-git-hook-time-budget.test.sh","lib/hook-bash-parse.test.sh"]
+unmapped=0

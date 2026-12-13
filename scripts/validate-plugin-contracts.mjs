@@ -890,13 +890,21 @@ if (requestedBaseRef === null) {
     }
     contractsBaseSha = compareSha;
     retirementsAtBase = new Map();
-    let listing = "";
+    let changedRetirements = "";
     try {
-      listing = gitText(["ls-tree", "-r", "--name-only", compareSha, "--", "plugins"]);
+      changedRetirements = gitText([
+        "diff",
+        "--name-only",
+        "--no-renames",
+        "--diff-filter=DM",
+        compareSha,
+        "--",
+        "plugins/*/retirements.yaml",
+      ]);
     } catch {
-      listing = "";
+      changedRetirements = "";
     }
-    for (const line of listing.split(/\r?\n/)) {
+    for (const line of changedRetirements.split(/\r?\n/)) {
       if (!/^plugins\/[^/]+\/retirements\.yaml$/.test(line)) continue;
       const { records, errors } = parseRetirementsManifest(
         gitText(["show", `${compareSha}:${line}`]),
@@ -1617,8 +1625,10 @@ for (const path of pluginFiles) {
   if (parts.length < 3 || (parts[1] !== "skills" && parts[1] !== "agents") || !path.endsWith(".md")) continue;
   if (parts.slice(2, -1).some((part) => DOCS_ANCHOR_SKIPPED_DIRS.has(part))) continue;
   const rel = relative(root, path).split(sep).join("/");
+  const content = read(path);
+  if (!content.includes("http")) continue;
   const hits = [];
-  read(path)
+  content
     .split(/\r?\n/)
     .forEach((line, index) => {
       for (const [url] of line.matchAll(ANCHORLESS_DOCS_LINK)) {

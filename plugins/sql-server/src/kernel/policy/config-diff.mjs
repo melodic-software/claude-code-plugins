@@ -26,7 +26,7 @@ const WIDENING = 'widening';
 /** A container row: the block adds no Change of its own and its members are compared even when it is absent on one side. */
 const LEAVES = Object.freeze({ leaves: true });
 
-const LIMIT_KEYS = ['requestTimeoutMs', 'wallClockMs', 'lockTimeoutMs', 'rowCap'];
+const LIMIT_KEYS = ['requestTimeoutMs', 'wallClockMs', 'lockTimeoutMs', 'rowCap', 'maxStatementChars'];
 
 const isObject = (value) => typeof value === 'object' && value !== null && !Array.isArray(value);
 const ceiling = (value) => value ?? Number.POSITIVE_INFINITY;

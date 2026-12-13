@@ -200,6 +200,35 @@ state itself, the verdict is `keep-owns-facts`. Otherwise the verdict ships
 provisional with the text `reverses a recorded decision`, is excluded from the
 actionable subset, and the author decides.
 
+### Inbound-reference precondition
+
+This applies to the same verdicts as the deliberate-state precondition: every
+`delete` and `convert-to-pointer` that recommends a change. Before the verdict
+ships, search every tracked file for links to the audited doc, not only markdown:
+
+```bash
+git grep -n -F -e '<repo-relative path>' -e '<basename>'
+```
+
+Give no pathspec: a `'*.md'` pathspec would hide exactly the links this check
+exists to find. When the basename is too common to search usefully (`README.md`),
+search the repo-relative path and the parent directory plus basename instead, and
+say so in the rationale.
+
+- **List every hit** outside the audited file on the verdict's
+  `Inbound references:` line, as `<path>:<line>`. Write `none` when nothing
+  matched, so the line shows the check ran.
+- **Non-markdown hit + `delete`**: the verdict ships provisional with the text
+  `inbound references from non-markdown files`, and it is left out of the
+  actionable subset. A systemd unit's `Documentation=` line, a script's usage
+  text, a config value, or a code comment would break silently, because markdown
+  link checks never read those files. The author decides whether to repoint each
+  hit first.
+- **Markdown-only hits + `delete`**: the verdict stays actionable, and the listed
+  hits are the links the author must update or remove with the deletion.
+- **`convert-to-pointer`**: the file stays at its path, so inbound links still
+  resolve. List the hits; the verdict stays actionable.
+
 ## Keep-sample protocol
 
 The spot-test above bounds false-deletes. A keep verdict can be wrong too, and
@@ -228,6 +257,7 @@ a sweep cannot spot-test every keep, so it samples.
 | A `.claude/rules/` file listing the public methods of a well-named class | Derivable (code); cheap; high drift (methods change); owns nothing | `delete` (agent-facing, full axe) |
 | A root `CLAUDE.md` that only routes to `README.md`, CI headers, and rules files | Routing index (Factor 1 exception); launch-loaded, so it is what tells the agent where to look | `convert-to-pointer (already satisfied)`. Not actionable; count in aggregate |
 | A doc whose `git log` shows a commit recording a decision about it. Case 1: an empty root `CLAUDE.md` deliberately emptied as an instruction-baseline reset. Case 2: a `docs/deploy-notes.md` restating config values, whose creating commit says it was kept on purpose | `git log` is checked before every `delete`/`convert-to-pointer` that recommends a change. The decision in the commit message is an owned fact (Factor 4 "decisions" class), though the file's mechanical history is derivable | Case 1: `keep-owns-facts`, the emptiness is the decision. Case 2: the verdict ships provisional, `reverses a recorded decision` |
+| A `worker-notes.md` restating the values in `worker.env`, named by a tracked systemd unit's `Documentation=file:///opt/acme-worker/worker-notes.md` line | Derivable (config); cheap; high drift; owns nothing. `git grep -n -F -e worker-notes.md` across all tracked files finds the `.service` hit, which a markdown-only search would miss | `delete` ships provisional, `inbound references from non-markdown files`, with the `.service` hit listed |
 | A skill's `templates/checklist.md` that the skill instructs agents to copy and tick | Runtime scaffold a component consumes, not a document; the four factors do not apply | `out-of-scope: functional artifact` (no verdict) |
 | A hand-kept table restating a large generated OpenAPI spec, no regen script, no recheck trigger | Derivable; expensive; high drift; owns nothing; **no drift control** | `keep-as-derivation-cache` **demotes** → `convert-to-pointer` (point at the spec) |
 | A doc explaining *why* the retry count is 3 (rate limit, past incident, breaker invariant) | Bare value derivable, but owns rationale + constraint + cross-cutting invariant | `keep-owns-facts` |

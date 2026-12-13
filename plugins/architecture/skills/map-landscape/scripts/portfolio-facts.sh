@@ -307,6 +307,40 @@ effective_scope() {
   if dotdir_path "$1"; then printf 'development'; else printf '%s' "$2"; fi
 }
 
+pyproject_group_names() {
+  awk '
+    { sub(/\r$/, "") }
+    /^[[:space:]]*\[/ && !grab {
+      sec = $0; sub(/^[[:space:]]*\[/, "", sec); sub(/\].*$/, "", sec)
+      insec = (sec == "dependency-groups"); next
+    }
+    !insec { next }
+    {
+      line = $0
+      sub(/#.*$/, "", line)
+      if (!grab) {
+        if (line !~ /=/) next
+        sub(/^[^=]*=/, "", line)
+        depth = 0
+        grab = 1
+      }
+      buf = buf line
+      depth += gsub(/\[/, "[", line) - gsub(/\]/, "]", line)
+      if (depth <= 0) grab = 0
+    }
+    END {
+      gsub(/\{[^}]*\}/, "", buf)
+      while (match(buf, /"[^"]*"/)) {
+        s = substr(buf, RSTART + 1, RLENGTH - 2)
+        sub(/[[<>=!~;[].*$/, "", s)
+        gsub(/[[:space:]]/, "", s)
+        if (s != "") print s
+        buf = substr(buf, RSTART + RLENGTH)
+      }
+    }
+  ' "$1"
+}
+
 pyproject_scope() {
   if grep -q '^[[:space:]]*\[project\]' "$1" 2>/dev/null; then
     printf 'runtime'
@@ -401,28 +435,27 @@ for raw_path in "$@"; do
   fi
 
   py_manifest=""
-  py_dev_manifest=""
+  py_root_requirements=""
+  py_dev_manifests=()
   py_scope="runtime"
+  while IFS= read -r hit; do
+    [[ -n "$hit" ]] || continue
+    if [[ "$(effective_scope "$hit" "$(requirements_scope "$hit")")" == "development" ]]; then
+      py_dev_manifests+=("$hit")
+    elif [[ "$hit" != */* && -z "$py_root_requirements" ]]; then
+      py_root_requirements="$hit"
+    fi
+  done < <(find_all 'requirements*.txt')
   if find_first 'pyproject.toml'; then
     py_manifest="$FIND_HIT"
     py_scope="$(effective_scope "$py_manifest" "$(pyproject_scope "$repo/$py_manifest")")"
-  else
-    while IFS= read -r hit; do
-      [[ -n "$hit" ]] || continue
-      if [[ "$(effective_scope "$hit" "$(requirements_scope "$hit")")" == "development" ]]; then
-        [[ -n "$py_dev_manifest" ]] || py_dev_manifest="$hit"
-      elif [[ "$hit" != */* ]]; then
-        py_manifest="$hit"
-        break
-      fi
-    done < <(find_all 'requirements*.txt')
-    if [[ -z "$py_manifest" ]] && find_first 'setup.py'; then
-      py_manifest="$FIND_HIT"
-    fi
-    if [[ -z "$py_manifest" && -n "$py_dev_manifest" ]]; then
-      py_manifest="$py_dev_manifest"
-      py_scope="development"
-    fi
+  elif [[ -n "$py_root_requirements" ]]; then
+    py_manifest="$py_root_requirements"
+  elif find_first 'setup.py'; then
+    py_manifest="$FIND_HIT"
+  elif [[ ${#py_dev_manifests[@]} -gt 0 ]]; then
+    py_manifest="${py_dev_manifests[0]}"
+    py_scope="development"
   fi
   [[ -n "$py_manifest" ]] && add_family python "$py_manifest" "$py_scope"
 
@@ -582,7 +615,23 @@ for raw_path in "$@"; do
       [[ -n "$hits" ]] && dep_raw="$dep_raw$hits"$'\n'
       append_csv dep_sources "$py_manifest"
     fi
+    if [[ "$py_manifest" == *pyproject.toml ]]; then
+      hits="$(pyproject_group_names "$repo/$py_manifest")"
+      if [[ -n "$hits" ]]; then
+        dev_dep_raw="$dev_dep_raw$hits"$'\n'
+        append_csv dev_dep_sources "$py_manifest ([dependency-groups])"
+      fi
+    fi
   fi
+
+  for dev_manifest in ${py_dev_manifests[@]+"${py_dev_manifests[@]}"}; do
+    [[ "$dev_manifest" != "$py_manifest" ]] || continue
+    hits="$(requirements_names <"$repo/$dev_manifest")"
+    if [[ -n "$hits" ]]; then
+      dev_dep_raw="$dev_dep_raw$hits"$'\n'
+      append_csv dev_dep_sources "$dev_manifest (development scope)"
+    fi
+  done
 
   if [[ -n "$go_manifest" ]]; then
     hits="$(awk '

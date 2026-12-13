@@ -13,13 +13,13 @@ trap 'rm -rf "$TMP_ROOT"' EXIT
 
 gates="$(bash "$SCRIPT" --list-gates)"
 count="$(printf '%s\n' "$gates" | grep -c '[^[:space:]]')"
-if [[ "$count" -eq 10 ]]; then
-  ok "--list-gates prints all 10 consolidated check-skills hygiene gates"
+if [[ "$count" -eq 11 ]]; then
+  ok "--list-gates prints all 11 consolidated check-skills hygiene gates"
 else
-  bad "--list-gates prints all 10 consolidated check-skills hygiene gates" "got count=$count"
+  bad "--list-gates prints all 11 consolidated check-skills hygiene gates" "got count=$count"
 fi
 
-if grep -qx 'detector-findings-crosswalk' <<<"$gates" && grep -qx 'eval-cases' <<<"$gates" && grep -qx 'precompute-compose' <<<"$gates"; then
+if grep -qx 'detector-findings-crosswalk' <<<"$gates" && grep -qx 'spoke-heading-cites' <<<"$gates" && grep -qx 'eval-cases' <<<"$gates" && grep -qx 'precompute-compose' <<<"$gates"; then
   ok "--list-gates includes expected skill hygiene gates"
 else
   bad "--list-gates includes expected skill hygiene gates" "$gates"

@@ -465,6 +465,43 @@ out="$(cd "$consumer_repo" && bash "$SCRIPT" 2>/dev/null)"
 assert_exit "consumer repo root/SKILL.md/scripts cites → exit 0" 0 "$?"
 assert_silent "consumer repo emits nothing for the new shapes" "$out"
 
+wide_cite="plugins/beta/skills/foo/context/notes.md"
+wide_hit="plugins/beta/skills/foo/context/"
+wide_repo="$(new_fixture_repo)"
+(
+  cd "$wide_repo" || exit 1
+  mkdir -p tools modules node_modules/pkg .claude/worktrees/wt .claude/skills/foo
+  printf 'see %s\n' "$wide_cite" >tools/x.md
+  printf '# see %s\n' "$wide_cite" >modules/x.ps1
+  printf '{ "see": "%s" }\n' "$wide_cite" >.markdownlint-cli2.jsonc
+  printf 'see %s\n' "$wide_cite" >node_modules/pkg/README.md
+  printf 'see %s\n' "$wide_cite" >.claude/worktrees/wt/README.md
+  printf 'see %s\n' "$wide_cite" >.claude/skills/foo/SKILL.md
+  printf 'see %s\n' "$wide_cite" >ignored.md
+  printf 'ignored.md\n' >.gitignore
+  git add tools modules .markdownlint-cli2.jsonc .gitignore
+)
+out="$(cd "$wide_repo" && bash "$SCRIPT" 2>/dev/null)"
+assert_exit "cites outside the old fixed scope → exit 1" 1 "$?"
+assert_contains "tools/x.md cite emitted" "$out" "$(printf 'tools/x.md\t1\t%s' "$wide_hit")"
+assert_contains "modules/x.ps1 cite emitted" "$out" "$(printf 'modules/x.ps1\t1\t%s' "$wide_hit")"
+assert_contains ".markdownlint-cli2.jsonc cite emitted" "$out" \
+  "$(printf '.markdownlint-cli2.jsonc\t1\t%s' "$wide_hit")"
+assert_not_contains "node_modules/ stays skipped" "$out" "node_modules/"
+assert_not_contains ".claude/worktrees/ stays skipped" "$out" ".claude/worktrees/"
+assert_not_contains ".claude/skills/ skipped without --include-skills" "$out" ".claude/skills/foo/SKILL.md"
+assert_not_contains "gitignored file skipped" "$out" "ignored.md"
+
+nogit_repo="$(mktemp -d)"
+printf '%s\0' "$nogit_repo" >>"$FIXTURE_LIST"
+mkdir -p "$nogit_repo/tools" "$nogit_repo/node_modules/pkg"
+printf 'see %s\n' "$wide_cite" >"$nogit_repo/tools/x.md"
+printf 'see %s\n' "$wide_cite" >"$nogit_repo/node_modules/pkg/README.md"
+out="$(cd "$nogit_repo" && GIT_CEILING_DIRECTORIES="$(dirname "$nogit_repo")" bash "$SCRIPT" 2>/dev/null)"
+assert_exit "outside git → scans the working directory, exit 1" 1 "$?"
+assert_contains "outside git → tools/x.md cite emitted" "$out" "$(printf 'tools/x.md\t1\t%s' "$wide_hit")"
+assert_not_contains "outside git → node_modules/ stays skipped" "$out" "node_modules/"
+
 assert_contains "--help names the allowlist" "$help_out" "--allowlist"
 assert_contains "--help names the marketplace id check" "$help_out" "marketplace"
 

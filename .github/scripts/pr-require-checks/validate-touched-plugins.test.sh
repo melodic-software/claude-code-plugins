@@ -1,0 +1,100 @@
+#!/usr/bin/env bash
+# test-scope: .github/scripts/pr-require-checks/validate-touched-plugins.sh
+set -uo pipefail
+
+SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT="$(cd "$SELF_DIR/../../.." && pwd)"
+SCRIPT="$SELF_DIR/validate-touched-plugins.sh"
+
+# shellcheck source=../../../scripts/lib/test-harness.sh
+. "$ROOT/scripts/lib/test-harness.sh"
+
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT
+
+unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+
+init_repo() {
+  local dir="$1"
+  rm -rf "$dir"
+  mkdir -p "$dir/scripts" "$dir/plugins/alpha" "$dir/plugins/beta"
+  cat >"$dir/scripts/validate-plugins.sh" <<EOF
+#!/usr/bin/env bash
+if [[ "\$#" -eq 0 ]]; then
+  printf 'FULL\n' >"$TMP/args.txt"
+else
+  printf '%s\n' "\$*" >"$TMP/args.txt"
+fi
+exit "\${FAIL_VAL:-0}"
+EOF
+  chmod +x "$dir/scripts/validate-plugins.sh"
+  (
+    cd "$dir" || exit 1
+    git init -q -b main
+    git config user.name test
+    git config user.email test@example.com
+    printf 'a\n' >plugins/alpha/a.txt
+    printf 'b\n' >plugins/beta/b.txt
+    git add .
+    git commit -q -m init
+    git rev-parse HEAD >"$TMP/base"
+  )
+}
+
+init_repo "$TMP/r1"
+(
+  cd "$TMP/r1" || exit 1
+  printf 'a2\n' >plugins/alpha/a.txt
+  git add plugins/alpha/a.txt
+  git commit -q -m alpha
+  DIFF_BASE="$(cat "$TMP/base")" bash "$SCRIPT" scripts/validate-plugins.sh
+)
+rc=$?
+if [[ "$rc" -eq 0 && "$(cat "$TMP/args.txt")" == "--only alpha " ]]; then
+  ok "narrows validation to touched plugins"
+else
+  bad "narrows validation to touched plugins" "rc=$rc args=$(cat "$TMP/args.txt")"
+fi
+
+init_repo "$TMP/r2"
+(
+  cd "$TMP/r2" || exit 1
+  mkdir -p .github/workflows
+  printf 'x\n' >.github/workflows/pr-require-checks.yml
+  printf 'a2\n' >plugins/alpha/a.txt
+  git add .github/workflows/pr-require-checks.yml plugins/alpha/a.txt
+  git commit -q -m wf
+  DIFF_BASE="$(cat "$TMP/base")" bash "$SCRIPT" scripts/validate-plugins.sh
+)
+rc=$?
+if [[ "$rc" -eq 0 ]] && grep -qxF 'FULL' "$TMP/args.txt"; then
+  ok "runs full validation when pr-require-checks.yml changed"
+else
+  bad "runs full validation when pr-require-checks.yml changed" "rc=$rc args=$(cat "$TMP/args.txt")"
+fi
+
+(
+  cd "$TMP/r1" || exit 1
+  rm -f "$TMP/args.txt"
+  DIFF_BASE="" bash "$SCRIPT" scripts/validate-plugins.sh
+)
+rc=$?
+if [[ "$rc" -eq 0 ]] && grep -qxF 'FULL' "$TMP/args.txt"; then
+  ok "runs full validation when DIFF_BASE is empty"
+else
+  bad "runs full validation when DIFF_BASE is empty" "rc=$rc"
+fi
+
+(
+  cd "$TMP/r1" || exit 1
+  FAIL_VAL=1 DIFF_BASE="" bash "$SCRIPT" scripts/validate-plugins.sh >/dev/null 2>&1
+)
+rc=$?
+if [[ "$rc" -eq 1 ]]; then
+  ok "propagates validator failure"
+else
+  bad "propagates validator failure" "rc=$rc"
+fi
+
+test_harness::report

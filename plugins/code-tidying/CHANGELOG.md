@@ -3,6 +3,18 @@
 All notable changes to the `code-tidying` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.9.6] - 2026-12-13
+
+### Fixed
+
+- Recognize `factory-checks.yml` and `run-checks.yml` as reusable `comment-lint-ci` workflow callers in `comment-lint-ci-scan.py`.
+
+## [2.9.5] - 2026-12-13
+
+### Fixed
+
+- `lib/config-root.sh` `resolve` now returns the git toplevel of `CLAUDE_PROJECT_DIR` (of the current directory when that is unset), else that directory itself, instead of `CLAUDE_PROJECT_DIR` verbatim, so a session started in a repository subdirectory reads the team layer from the repository root.
+
 ## [2.9.4] - 2026-12-09
 
 ### Fixed

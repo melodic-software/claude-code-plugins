@@ -14,6 +14,7 @@ if ! command -v jq >/dev/null 2>&1; then
   exit 0
 fi
 
+PIP_USER_SITE_HOME="${HOME:-}"
 export HOME="$TEST_TMPDIR/home"
 export CLAUDE_PROJECT_DIR="$TEST_TMPDIR/noconfig"
 mkdir -p "$HOME" "$CLAUDE_PROJECT_DIR"
@@ -419,6 +420,206 @@ assert_eq "repeat runs produce identical output" "$RUN_A" "$RUN_B"
 ESC="$(run "$DIR/esc.md" 2>/dev/null)"
 echo "$ESC" | jq -e . >/dev/null 2>&1
 assert_exit "quotes and backslashes stay valid JSON" "$?" "0"
+
+{
+  echo '# Word boundaries'
+  echo ''
+  echo 'Verified the unmarched sample set.'
+  echo 'Verified the codec: it still decodes.'
+  echo 'Verified dismay: 3 users reported it.'
+  echo 'Checked build r12026-01-05 artifact.'
+  echo 'Verified (April 2026) on the page.'
+  echo 'Checked on Dec 3, 2025 against the page.'
+  echo 'Verified 17 May 2026 against the page.'
+} >"$DIR/boundaries.md"
+
+OUT="$(run "$DIR/boundaries.md" 2>/dev/null)"
+assert_eq "a month name inside a longer word is not a candidate" \
+  "$(echo "$OUT" | jq -r '[.declined[].examples[] | select(.line == 3)] | length')" "0"
+assert_eq "a month abbreviation ending a longer word is not a candidate" \
+  "$(echo "$OUT" | jq -r '[.declined[].examples[] | select(.line == 4)] | length')" "0"
+assert_eq "\"may\" ending a longer word is not a May date" \
+  "$(echo "$OUT" | jq -r '[.declined[].examples[] | select(.line == 5)] | length')" "0"
+assert_eq "an ISO date inside a longer token is not a candidate" \
+  "$(echo "$OUT" | jq -r '.counts.parsed')" "0"
+assert_eq "bounded month forms are still candidates" \
+  "$(echo "$OUT" | jq -r '.counts.candidates')" "3"
+assert_eq "every bounded month form declines as a month name" \
+  "$(echo "$OUT" | jq -r '[.declined[] | select(.reason | test("month name")) | .count] | add')" "3"
+
+{
+  echo '# Multi-date lines'
+  echo ''
+  echo 'Verified the 2025-01-01 regression fix; as of 2026-08-01 still current.'
+  echo 'Verified 2026-01-01 that the 2027-06-01 deadline holds.'
+  echo 'Checked 2025-01-01 first; re-verified 2026-08-01 after the release.'
+  echo 'Verified 2026-13-01 by mistake; as of 2026-08-01 it is current.'
+  echo 'Verified 2026-02-30 against the page.'
+  echo 'Verified 2027-01-01 and 2027-02-01 in the plan.'
+} >"$DIR/multi-date.md"
+
+OUT="$(run "$DIR/multi-date.md" 2>/dev/null)"
+assert_eq "a later as-of date on the line is the stamp date, not an earlier date" \
+  "$(echo "$OUT" | jq -r '[.findings[] | select(.line == 3)] | length')" "0"
+assert_eq "a future date on the line does not hide an expired stamp" \
+  "$(echo "$OUT" | jq -r '.findings[] | select(.line == 4) | .stamp_date')" "2026-01-01"
+assert_eq "the expired stamp's days over count from its own date" \
+  "$(echo "$OUT" | jq -r '.findings[] | select(.line == 4) | .days_over')" "59"
+assert_eq "a re-verified date later on the line wins over the first" \
+  "$(echo "$OUT" | jq -r '[.findings[] | select(.line == 5)] | length')" "0"
+assert_eq "an invalid date does not shadow a valid stamp date on the same line" \
+  "$(echo "$OUT" | jq -r '[.declined[].examples[] | select(.line == 6)] | length')" "0"
+assert_eq "a line with only an invalid date still declines as invalid" \
+  "$(echo "$OUT" | jq -r '.declined[] | select(any(.examples[]; .line == 7)) | .reason')" \
+  "unparsed stamp date: not a valid calendar date"
+assert_eq "an all-future line is parsed and never expires" \
+  "$(echo "$OUT" | jq -r '[.findings[] | select(.line == 8)] | length')" "0"
+assert_eq "every multi-date line with a valid date is parsed" \
+  "$(echo "$OUT" | jq -r '.counts.parsed')" "5"
+assert_eq "only the stamp past its window is a finding" \
+  "$(echo "$OUT" | jq -r '.findings | length')" "1"
+
+{
+  echo '# Glued dates'
+  echo ''
+  echo 'Verified 2025-01-01 against build 2025-01-012026-08-01.'
+} >"$DIR/glued-dates.md"
+
+OUT="$(run "$DIR/glued-dates.md" 2>/dev/null)"
+assert_eq "a date glued to the end of another date is not read as a stamp date" \
+  "$(echo "$OUT" | jq -r '.findings[] | select(.line == 3) | .stamp_date')" "2025-01-01"
+
+{
+  echo '# Prose years'
+  echo ''
+  echo 'Verified the plan holds through 2077 at least.'
+  echo 'As of 2077-03 the roadmap says so.'
+  echo 'Checked as of 2026 and fine.'
+} >"$DIR/prose-years.md"
+
+OUT="$(run "$DIR/prose-years.md" 2>/dev/null)"
+assert_eq "a bare year after the as-of year is prose, not a stamp" \
+  "$(echo "$OUT" | jq -r '[.declined[].examples[] | select(.line == 3 or .line == 4)] | length')" "0"
+assert_eq "a bare year in the as-of year is still a candidate" \
+  "$(echo "$OUT" | jq -r '.counts.candidates')" "1"
+
+bash "$CHECK" --json --show-config >/dev/null 2>&1
+assert_exit "--json with --show-config is a usage error" "$?" "2"
+bash "$CHECK" --repo "$TEST_TMPDIR/absent-repo" --json >/dev/null 2>&1
+assert_exit "--repo naming no directory is a usage error" "$?" "2"
+
+HREPO="$TEST_TMPDIR/handoff-repo"
+mkdir -p "$HREPO/docs"
+git init -q "$HREPO" >/dev/null 2>&1
+{
+  echo '# Handoff'
+  echo ''
+  echo 'Verified 2025-01-01 against the vendor page.'
+  echo 'Verified 2026-08-01 against the vendor page.'
+} >"$HREPO/docs/a.md"
+git -C "$HREPO" add docs/a.md >/dev/null 2>&1
+
+handoff() { (cd "$TEST_TMPDIR" && bash "$CHECK" --as-of "$AS_OF" --json --unattended "$@"); }
+
+validate_envelope() {
+  local validator="${CHECK_JSONSCHEMA_BIN:-check-jsonschema}" f="$TEST_TMPDIR/envelope.json"
+  printf '%s\n' "$2" >"$f"
+  if command -v "$validator" >/dev/null 2>&1; then
+    HOME="$PIP_USER_SITE_HOME" "$validator" --schemafile "$SCRIPT_DIR/../../../../../docs/contracts/candidate-handoff/candidate-handoff.schema.json" "$f" >/dev/null 2>&1
+    assert_exit "$1 validates against the candidate-handoff schema" "$?" "0"
+  fi
+  jq -e '
+    (keys == ["candidates","elapsed_ms","gaps","producer","repo","schema_version","status"])
+    and .schema_version == "candidate-handoff/v1"
+    and (.elapsed_ms | type == "number" and . >= 0 and floor == .)
+    and (if .status == "ok" then (.gaps | length) == 0
+         elif .status == "partial" then (.gaps | length) > 0
+         else .status == "gap" and (.candidates | length) == 0 and (.gaps | length) > 0 end)
+    and all(.candidates[];
+      (keys - ["metrics","size_hint"] | sort) == ["confidence","dimension","evidence","human_gated","id","locations","rung","summary"]
+      and (.locations | length) > 0
+      and all(.locations[]; (.path | test("^[^/]") and (test("(^|/)\\.\\.(/|$)|\\\\") | not))))
+    and all(.gaps[]; keys == ["code","detail","surface"])' "$f" >/dev/null 2>&1
+  assert_exit "$1 has the candidate-handoff/v1 shape" "$?" "0"
+}
+
+OUT="$(handoff --repo "$HREPO")"
+assert_exit "an envelope run exits 0" "$?" "0"
+validate_envelope "an ok envelope" "$OUT"
+assert_eq "--json prints one envelope with status ok" "$(echo "$OUT" | jq -r '.status')" "ok"
+assert_eq "the envelope names its producer" \
+  "$(echo "$OUT" | jq -c '.producer')" \
+  '{"plugin":"attribution","skill":"audit","script":"skills/audit/scripts/check-stamps.sh"}'
+assert_eq "an expired stamp is the only candidate" "$(echo "$OUT" | jq -r '.candidates | length')" "1"
+assert_eq "a candidate is located relative to the read root" \
+  "$(echo "$OUT" | jq -c '.candidates[0].locations')" '[{"path":"docs/a.md","line":3}]'
+assert_eq "a candidate id is rule, path and line" \
+  "$(echo "$OUT" | jq -r '.candidates[0].id')" "rule-stamp-expired:docs/a.md:3"
+assert_eq "a candidate's dimension is its rule" \
+  "$(echo "$OUT" | jq -r '.candidates[0].dimension')" "rule-stamp-expired"
+CAND0="$(echo "$OUT" | jq -c '.candidates[0]')"
+assert_eq "a candidate cites the structural evidence step" "$(echo "$CAND0" | jq -r '.rung')" "3"
+assert_eq "a candidate sits at that step's highest confidence" \
+  "$(echo "$CAND0" | jq -r '.confidence')" "medium-low"
+assert_eq "a candidate is not human-gated" "$(echo "$CAND0" | jq -r '.human_gated')" "false"
+assert_eq "a candidate carries its measurements" \
+  "$(echo "$OUT" | jq -c '.candidates[0].metrics')" \
+  '{"rule":"attribution/audit/rule-stamp-expired","stamp_date":"2025-01-01","as_of":"2026-08-28","window_days":180,"days_over":424}'
+assert_eq "a repository with no origin is named by its absolute path" \
+  "$(echo "$OUT" | jq -r '.repo')" "$(cd "$HREPO" && pwd -P)"
+
+git -C "$HREPO" remote add origin git@github.com:example/stamps.git
+assert_eq "a repository with an origin is named by its identity" \
+  "$(handoff --repo "$HREPO" | jq -r '.repo')" "example/stamps"
+
+for cred_url in 'https://user:s3cret@github.com/example/stamps.git' \
+  'ftp://user:s3cret@host.example/example/stamps'; do
+  git -C "$HREPO" remote set-url origin "$cred_url"
+  assert_eq "an origin URL's userinfo never reaches the envelope ($cred_url)" \
+    "$(handoff --repo "$HREPO" | jq -r '.repo')" "example/stamps"
+done
+for cred_url in 'https://user:s3cret@github.com' 'weird:user:s3cret@host'; do
+  git -C "$HREPO" remote set-url origin "$cred_url"
+  assert_eq "an origin with no usable path is named by the read root ($cred_url)" \
+    "$(handoff --repo "$HREPO" | jq -r '.repo')" "$(cd "$HREPO" && pwd -P)"
+done
+git -C "$HREPO" remote set-url origin git@github.com:example/stamps.git
+
+assert_eq "a relative file resolves against the read root" \
+  "$(handoff --repo "$HREPO" docs/a.md | jq -r '.candidates[0].locations[0].path')" "docs/a.md"
+
+OUT="$(handoff --repo "$HREPO" --trigger-less)"
+validate_envelope "a trigger-less envelope" "$OUT"
+assert_eq "--trigger-less adds its candidates to the envelope" \
+  "$(echo "$OUT" | jq -r '[.candidates[] | select(.dimension == "rule-trigger-less-stamp")] | length')" "2"
+
+echo 'Verified in June against the vendor page.' >>"$HREPO/docs/a.md"
+OUT="$(handoff --repo "$HREPO")"
+validate_envelope "a partial envelope" "$OUT"
+assert_eq "an unparsed stamp makes the run partial" "$(echo "$OUT" | jq -r '.status')" "partial"
+assert_eq "an unparsed stamp form is a gap" \
+  "$(echo "$OUT" | jq -r '.gaps[0].code')" "unparsed-stamp-date"
+assert_contains "the gap names where the unparsed stamp is" \
+  "$(echo "$OUT" | jq -r '.gaps[0].detail')" "docs/a.md:5"
+assert_eq "a partial run still carries its candidates" "$(echo "$OUT" | jq -r '.candidates | length')" "1"
+
+RUN_A="$(handoff --repo "$HREPO" | jq -c 'del(.elapsed_ms)')"
+RUN_B="$(handoff --repo "$HREPO" | jq -c 'del(.elapsed_ms)')"
+assert_eq "repeat envelope runs agree apart from elapsed_ms" "$RUN_A" "$RUN_B"
+
+NOREPO="$TEST_TMPDIR/not-a-repo"
+mkdir -p "$NOREPO"
+OUT="$(handoff --repo "$NOREPO")"
+assert_exit "a read root outside git still exits 0" "$?" "0"
+validate_envelope "a gap envelope" "$OUT"
+assert_eq "a read root outside git is a gap" \
+  "$(echo "$OUT" | jq -r '"\(.status) \(.gaps[0].code)"')" "gap not-a-repository"
+
+EMPTYREPO="$TEST_TMPDIR/empty-repo"
+mkdir -p "$EMPTYREPO"
+git init -q "$EMPTYREPO" >/dev/null 2>&1
+assert_eq "a repository with no markdown is a gap" \
+  "$(handoff --repo "$EMPTYREPO" | jq -r '"\(.status) \(.gaps[0].code)"')" "gap no-markdown"
 
 printf '\nPassed: %s  Failed: %s\n' "$((CASE_NUM - FAILED))" "$FAILED"
 [[ "$FAILED" -eq 0 ]]

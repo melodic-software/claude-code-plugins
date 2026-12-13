@@ -1,5 +1,39 @@
 # Changelog
 
+## [0.25.0] - 2026-12-13
+
+### Added
+
+- **`audit`: `check-stamps.sh` emits `candidate-handoff/v1`.** `--repo <dir>` makes a directory the read root (its tracked markdown, its config, relative files resolved against it), `--json` prints one envelope with a Rung 3 candidate per finding and each unparsed stamp form as an `unparsed-stamp-date` gap, and `--unattended` keeps git lock-free and prompt-free. A missing git, a read root outside git and an empty corpus become gaps in an envelope that exits 0. Without `--json` the output is unchanged. `/attribution:audit` is registered as a candidate-handoff adopter.
+
+### Fixed
+
+- **`audit`: `check-stamps.sh` reads fewer prose dates as stamps.** A month name, month abbreviation, month-first `may`, ISO date or slash date must now start a word, so `unmarched`, `codec:` and `r12026-01-05` are no longer stamps. `extract-breadcrumbs.sh` applies the same word-boundary rules, so the inventory and the check agree on these lines. A bare year (or year and month) later than the `--as-of` year, such as `2077`, is prose and is ignored by the check; the inventory has no reference date and still lists such a line, an intended difference. On a line with several dates, the stamp date is the latest valid ISO date on or before `--as-of` within a stamp keyword's window, falling back to the latest future date, so an earlier date on the same line no longer reports a false expiry and an invalid date no longer shadows a valid one. A date run on from another date (`2025-01-012026-08-01`) is not read as a second date.
+- **`audit`: the envelope `repo` never carries origin credentials.** Only the path of an origin URL is printed; a URL with no path, or any other form carrying `@`, falls back to the read root's absolute path.
+
+## [0.24.0] - 2026-12-13
+
+### Added
+
+- `/attribution:audit`'s `list-corpus.sh` accepts `--repo <dir>`, which scans that directory as if run from inside it and reads that repository's config cascade, and `--unattended`, a non-interactive caller marker that leaves the output unchanged.
+
+### Changed
+
+- The bundled `excluded_paths` default now also declines eval trees (`**/evals/**`) and changelogs (`**/CHANGELOG.md`); a config layer that sets `excluded_paths` still replaces the default whole.
+- `list-corpus.sh` filters and renders the corpus in one awk pass instead of a per-file shell loop, so a repository-wide listing of about 9,000 files drops from about 8 seconds to under 1.
+
+## [0.23.16] - 2026-12-13
+
+### Changed
+
+- **`audit` inventories a whole repository in one pass.** `extract-breadcrumbs.sh` now reads every file in a single `awk` run instead of starting one per directory, and groups files by directory without a `dirname` call per file. Across this repository (9,048 markdown files in 4,843 directories) the run drops from about 52 seconds to under 4, with byte-identical output.
+
+## [0.23.15] - 2026-12-13
+
+### Fixed
+
+- `lib/config-root.sh` `resolve` now returns the git toplevel of `CLAUDE_PROJECT_DIR` (of the current directory when that is unset), else that directory itself, instead of `CLAUDE_PROJECT_DIR` verbatim, so a session started in a repository subdirectory reads the team layer from the repository root.
+
 ## [0.23.14] - 2026-12-09
 
 ### Changed

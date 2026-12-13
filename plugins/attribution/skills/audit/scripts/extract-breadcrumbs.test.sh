@@ -276,6 +276,32 @@ assert_eq "both scripts agree on the year-shapes candidates" \
   "$(echo "$YEAR_OUT" | jq -r "$YEAR_FILE | .stamp_lines | length")" "$YEAR_CANDIDATES"
 assert_eq "and they agree on five" "$YEAR_CANDIDATES" "5"
 
+BOUND_DIR="$TEST_TMPDIR/word-bounds"
+mkdir -p "$BOUND_DIR"
+{
+  echo '# Word bounds'
+  echo ''
+  echo 'Verified the unmarched rows against the table.'
+  echo 'Checked the codec: it decodes.'
+  echo 'Verified to our dismay: 3 rows were wrong.'
+  echo 'Verified build r12026-01-05 against the page.'
+  echo 'Verified path a1/2/3 against the page.'
+  echo 'Verified March 2026 against the vendor page.'
+  echo 'Checked on 2026-01-05 against the page.'
+  echo 'Verified on 1/2/2026 against the page.'
+} >"$BOUND_DIR/word-bounds.md"
+
+BOUND_OUT="$(run --files "$BOUND_DIR/word-bounds.md" 2>/dev/null)"
+BOUND_FILE='.directories[0].files[0]'
+assert_eq "a date token must start a word to make a stamp line" \
+  "$(echo "$BOUND_OUT" | jq -r "$BOUND_FILE | [.stamp_lines[].line] | join(\",\")")" "8,9,10"
+
+BOUND_CANDIDATES="$(bash "$SCRIPT_DIR/check-stamps.sh" --as-of 2026-08-28 \
+  "$BOUND_DIR/word-bounds.md" 2>/dev/null | jq -r '.counts.candidates')"
+assert_eq "both scripts agree on the word-bounds candidates" \
+  "$(echo "$BOUND_OUT" | jq -r "$BOUND_FILE | .stamp_lines | length")" "$BOUND_CANDIDATES"
+assert_eq "and they agree on three" "$BOUND_CANDIDATES" "3"
+
 COPIED='.directories[0].files[] | select(.file | endswith("copied.md"))'
 assert_eq "an HTML comment carrying a URL is a fence" \
   "$(echo "$OUT" | jq -r "$COPIED | .fences[0].source_url")" "https://github.com/acme/repo"
@@ -332,6 +358,30 @@ assert_exit "quotes and backslashes in text stay valid JSON" "$?" "0"
 # portability-ok: the \s is the fixture's literal document text round-tripping through the
 assert_contains "the escaped text round-trips" \
   "$(echo "$ESC_OUT" | jq -r '.directories[0].files[0].stamp_lines[0].text')" 'back\slash'
+
+EMPTY_DIR="$TEST_TMPDIR/empty-only"
+mkdir -p "$EMPTY_DIR"
+: >"$EMPTY_DIR/blank.md"
+EMPTY_OUT="$(run --files "$DIR_B/sibling.md" "$EMPTY_DIR/blank.md" "$DIR_A/bare.md" 2>/dev/null)"
+assert_eq "groups are ordered by directory name" \
+  "$(echo "$EMPTY_OUT" | jq -r '[.directories[].dir | split("/") | last] | join(",")')" \
+  "empty-only,other,topic"
+assert_eq "a group holding only an empty file is still listed, with no file entries" \
+  "$(echo "$EMPTY_OUT" | jq -r '.directories[0].files | length')" "0"
+assert_eq "an empty file still counts toward counts.files" \
+  "$(echo "$EMPTY_OUT" | jq -r '.counts.files')" "3"
+
+SHIM_DIR="$TEST_TMPDIR/shim"
+mkdir -p "$SHIM_DIR"
+REAL_AWK="$(command -v awk)"
+printf '#!/usr/bin/env bash\necho x >>"%s"\nexec "%s" "$@"\n' \
+  "$TEST_TMPDIR/awk-calls" "$REAL_AWK" >"$SHIM_DIR/awk"
+chmod +x "$SHIM_DIR/awk"
+: >"$TEST_TMPDIR/awk-calls"
+PATH="$SHIM_DIR:$PATH" bash "$EXTRACT" --files "$DIR_A/notes.md" "$DIR_B/sibling.md" \
+  "$STRADDLE_DIR/straddle.md" "$MAY_DIR/modal-may.md" >/dev/null 2>&1
+assert_eq "four directory groups are extracted in a single awk pass" \
+  "$(wc -l <"$TEST_TMPDIR/awk-calls" | tr -d ' ')" "1"
 
 printf '\nPassed: %s  Failed: %s\n' "$((CASE_NUM - FAILED))" "$FAILED"
 [[ "$FAILED" -eq 0 ]]

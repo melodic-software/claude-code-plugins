@@ -3,6 +3,18 @@
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+now_ms() {
+  local ms
+  ms="$(date +%s%3N 2>/dev/null)"
+  if [[ "$ms" =~ ^[0-9]+$ ]]; then
+    printf '%s\n' "$ms"
+  else
+    printf '%s000\n' "$(date +%s)"
+  fi
+}
+START_MS="$(now_ms)"
+
 # shellcheck source=./lib/discover.sh
 . "$SCRIPT_DIR/lib/discover.sh"
 
@@ -11,14 +23,18 @@ usage() {
 detect.sh — deterministic fact emitter for instruction-placement's audit.
 
 Usage:
-  detect.sh [--root <dir>] [--tier core|expanded] [--] [<path>...]
+  detect.sh [--root <dir>] [--tier core|expanded] [--json] [--unattended]
+            [--] [<path>...]
   detect.sh identity [--root <dir>] --file <path> --start <n>
                      --direction demote|promote --destination <rung>
 
   --root <dir>       repository root (default: cwd)
+  --repo <dir>       the same as --root
   --tier core        instruction surfaces only; skip ordinary documentation
   --tier expanded    instruction surfaces plus tracked documentation (default)
   <path>...          emit facts for exactly these files, ignoring tier
+  --json             print one candidate-handoff/v1 envelope instead of the TSV
+  --unattended       strictly read-only, never prompts
 
 Records (TSV, sorted, deterministic):
   FILE     path  tier  total_lines
@@ -33,7 +49,10 @@ Records (TSV, sorted, deterministic):
 
 identity rungs: path-scoped-rule, nested-agents-md, skill, linter, deletion.
 
-Facts only — this script classifies nothing and proposes nothing.
+Facts only — this script classifies nothing and proposes nothing. --json maps
+the facts to candidates by fixed rules (docs/contracts/candidate-handoff/
+adopters/instruction-placement.md); a check it cannot run becomes a gaps[]
+entry and the envelope still exits 0.
 
 Exit: 0 success; 2 usage error.
 EOF
@@ -46,6 +65,7 @@ die() {
 
 ROOT="$PWD"
 TIER="expanded"
+JSON=0
 declare -a EXPLICIT=()
 IDENTITY=0
 ID_FILE="" ID_START="" ID_DIRECTION="" ID_RUNG=""
@@ -62,7 +82,7 @@ if [[ "${1:-}" == "identity" ]]; then
   while [[ $# -gt 0 ]]; do
     [[ $# -lt 2 ]] && id_die "$1 needs a value"
     case "$1" in
-      --root) ROOT="$2" ;;
+      --root | --repo) ROOT="$2" ;;
       --file) ID_FILE="$2" ;;
       --start) ID_START="$2" ;;
       --direction) ID_DIRECTION="$2" ;;
@@ -97,10 +117,18 @@ while [[ $IDENTITY -eq 0 && $# -gt 0 ]]; do
       usage
       exit 0
       ;;
-    --root)
-      [[ $# -lt 2 ]] && die "--root needs a path"
+    --root | --repo)
+      [[ $# -lt 2 ]] && die "$1 needs a path"
       ROOT="$2"
       shift 2
+      ;;
+    --json)
+      JSON=1
+      shift
+      ;;
+    --unattended)
+      export GIT_OPTIONAL_LOCKS=0 GIT_TERMINAL_PROMPT=0
+      shift
       ;;
     --tier)
       [[ $# -lt 2 ]] && die "--tier needs core or expanded"
@@ -157,23 +185,43 @@ declare -a FILES=()
 SKIPPED=0
 SKIP_ROWS="$(mktemp)"
 ROWS="$(mktemp)"
-trap 'rm -f "$SKIP_ROWS" "$ROWS"' EXIT
+GAPS="$(mktemp)"
+trap 'rm -f "$SKIP_ROWS" "$ROWS" "$GAPS"' EXIT
 
 skip_row() {
   printf 'SKIP\t%s\t%s\n' "$1" "$2" >>"$SKIP_ROWS"
   SKIPPED=$((SKIPPED + 1))
 }
 
+gap_row() {
+  printf '%s\t%s\t%s\n' "$1" "$2" "$3" >>"$GAPS"
+}
+
 if ((${#EXPLICIT[@]} > 0)); then
   for f in "${EXPLICIT[@]}"; do
     f="${f#./}"
+    case "/$f/" in
+      //* | */../* | *\\* | /[A-Za-z]:*)
+        if ((JSON)); then
+          gap_row outside-read-root "$f" "a named path that is absolute or leaves the read root has no root-relative location, so it was not read"
+          continue
+        fi
+        ;;
+      *) ;;
+    esac
     if [[ ! -f "$f" ]]; then
       skip_row "$f" "not a readable file"
+      gap_row file-unreadable "$f" "the named path is not a readable file under the read root"
       continue
     fi
     FILES+=("$f")
   done
 else
+  if ! command -v git >/dev/null 2>&1; then
+    gap_row tool-missing git "git is not on PATH, so tracked status is unknown and every markdown file under the read root was swept"
+  elif ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    gap_row not-a-repository git "$PWD is not a git work tree, so tracked status is unknown and every markdown file under it was swept"
+  fi
   tracked="$(git ls-files -z 2>/dev/null | tr '\0' '\n')"
   if [[ -z "$tracked" ]]; then
     tracked="$(find . -type f -name '*.md' 2>/dev/null | sed 's|^\./||')"
@@ -418,6 +466,105 @@ emit_identity() {
     "$ID_FILE" "$want" "$check" "$claim" "$anchor" "${fid:0:16}" "$display"
 }
 
+repo_identity() {
+  local url
+  url="$(git remote get-url origin 2>/dev/null | tr -d '\r')"
+  url="${url%.git}"
+  if [[ "$url" =~ ^(https?|ssh)://[^/]+/(.+)$ ]]; then
+    printf '%s\n' "${BASH_REMATCH[2]}"
+  elif [[ "$url" =~ ^[^@/]+@[^:]+:(.+)$ ]]; then
+    printf '%s\n' "${BASH_REMATCH[1]}"
+  elif [[ -n "$url" ]]; then
+    printf '%s\n' "$url"
+  else
+    pwd -P
+  fi
+}
+
+emit_envelope() {
+  ((${#FILES[@]} > 0)) || gap_row no-markdown . "no markdown file was left to sweep under the read root"
+  local elapsed=$(($(now_ms) - START_MS))
+  ((elapsed >= 0)) || elapsed=0
+  LC_ALL=C sort -t $'\t' -k1,1 -k2,2 -k3,3n "$ROWS" | LC_ALL=C awk -F'\t' \
+    -v repo="$(repo_identity)" -v elapsed="$elapsed" -v gapfile="$GAPS" -v nfiles="${#FILES[@]}" '
+    function esc(s,   out, i, c) {
+      out = ""
+      for (i = 1; i <= length(s); i++) {
+        c = substr(s, i, 1)
+        if (c == "\\") out = out "\\\\"
+        else if (c == "\"") out = out "\\\""
+        else if (c < " ") out = out " "
+        else out = out c
+      }
+      return "\"" out "\""
+    }
+    function str_array(csv,   parts, n, i, out) {
+      n = split(csv, parts, ",")
+      out = ""
+      for (i = 1; i <= n; i++) if (parts[i] != "") out = out (out == "" ? "" : ",") esc(parts[i])
+      return "[" out "]"
+    }
+    function candidate(id, dim, summary, path, line, evidence, conf, metrics) {
+      cands = cands (cands == "" ? "" : ",") \
+        "{\"id\":" esc(id) ",\"dimension\":\"" dim "\",\"summary\":" esc(summary) \
+        ",\"locations\":[{\"path\":" esc(path) (line ? ",\"line\":" line : "") "}]" \
+        ",\"evidence\":" esc(evidence) ",\"rung\":3,\"confidence\":\"" conf "\"" \
+        ",\"metrics\":{" metrics "},\"size_hint\":\"S\",\"human_gated\":true}"
+    }
+    $1 == "FILE" { tier[$2] = $3 }
+    $1 == "RULE" { scope[$2] = $3; if ($3 == "unscoped") unscoped[++nrules] = $2 }
+    $1 == "SECTION" { k = $2 SUBSEP $3; sec[++nsec] = k; spath[k] = $2; sstart[k] = $3; send[k] = $4; slevel[k] = $5; shead[k] = $6 }
+    $1 == "SIGNAL" { k = $2 SUBSEP $3; hits[k] = $4; marks[k] = $5 }
+    $1 == "HINT" {
+      k = $2 SUBSEP $3
+      hints[k] = hints[k] (hints[k] == "" ? "" : ",") "{\"kind\":" esc($4) ",\"value\":" esc($5) "}"
+      hintvals[k] = hintvals[k] (hintvals[k] == "" ? "" : ", ") $5
+    }
+    END {
+      cands = ""
+      for (i = 1; i <= nrules; i++) {
+        p = unscoped[i]
+        if (!(p in tier)) continue
+        candidate("unscoped-rule:" p, "unscoped-rule", "Rule " p " has no paths: glob, so it loads in every session",
+          p, 0, p " has no paths: frontmatter, so Claude Code loads it at session start like CLAUDE.md",
+          "medium-low", "\"tier\":" esc(tier[p]))
+      }
+      for (i = 1; i <= nsec; i++) {
+        k = sec[i]; p = spath[k]
+        if (!(k in hits)) continue
+        hinted = (k in hints)
+        range = "lines " sstart[k] "-" send[k]
+        metrics = "\"tier\":" esc(tier[p]) ",\"start\":" sstart[k] ",\"end\":" send[k] \
+          ",\"level\":" slevel[k] ",\"heading\":" esc(shead[k]) \
+          ",\"normative_hits\":" hits[k] ",\"markers\":" str_array(marks[k]) \
+          ",\"hints\":[" hints[k] "]"
+        if (tier[p] == "core" && scope[p] != "scoped" && hinted)
+          candidate("demote-section:" p ":" sstart[k], "demote-section",
+            "Section \"" shead[k] "\" in " p " names a narrower scope than the file that carries it",
+            p, sstart[k],
+            "section \"" shead[k] "\" (" range ") of instruction file " p " has " hits[k] \
+              " normative marker hit(s) (" marks[k] ") and literally names a narrower scope: " hintvals[k],
+            "low", metrics)
+        else if (tier[p] != "core")
+          candidate("promote-section:" p ":" sstart[k], "promote-section",
+            "Section \"" shead[k] "\" in " p " states a convention Claude Code never loads",
+            p, sstart[k],
+            "section \"" shead[k] "\" (" range ") of " tier[p] " documentation " p \
+              ", which Claude Code does not load, has " hits[k] " normative marker hit(s) (" marks[k] ")",
+            "low", metrics)
+      }
+      gaps = ""; ngaps = 0
+      while ((getline line < gapfile) > 0) {
+        split(line, g, "\t")
+        gaps = gaps (ngaps++ ? "," : "") "{\"code\":\"" g[1] "\",\"surface\":" esc(g[2]) ",\"detail\":" esc(g[3]) "}"
+      }
+      status = ngaps == 0 ? "ok" : (nfiles == 0 ? "gap" : "partial")
+      printf "{\"schema_version\":\"candidate-handoff/v1\",\"producer\":{\"plugin\":\"instruction-placement\",\"skill\":\"audit\",\"script\":\"scripts/detect.sh\"}"
+      printf ",\"repo\":%s,\"status\":\"%s\",\"elapsed_ms\":%d,\"candidates\":[%s],\"gaps\":[%s]}\n", \
+        esc(repo), status, elapsed, cands, gaps
+    }'
+}
+
 if ((IDENTITY)); then
   emit_identity
   exit 0
@@ -444,6 +591,11 @@ while IFS= read -r rule; do
   fi
   RULE_COUNT=$((RULE_COUNT + 1))
 done < <(ip_discover_rules .)
+
+if ((JSON)); then
+  emit_envelope
+  exit 0
+fi
 
 SECTION_COUNT="$(grep -c '^SECTION	' "$ROWS" || true)"
 
