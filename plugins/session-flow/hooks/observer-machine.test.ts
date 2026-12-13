@@ -324,6 +324,110 @@ test('a deferred finding the person disputes, dismisses or sends, or a check res
   expect(sent(step(held, { kind: 'noted', ok: true }, o).state)).toBe(true)
 })
 
+test('a /clear or resume end keeps checks on under the new session id, dropping the old card and batch and carrying nothing from a check in flight', () => {
+  const o = readOptions({ observer_auto_send: true, observer_defer_kinds: 'improvement' }).options
+  const reply = { isAnswered: true as const, text: 'finding: Slow step.\ncategory: improvement\nrule: R\nevidence: E' }
+  for (const reason of ['clear', 'resume']) {
+    let s = step(initial(), { kind: 'session-started' }, o).state
+    s = step(s, { kind: 'turn-started', main: true, turnId: 't1', text: '', paused: false }, o).state
+    const forked = step(s, { kind: 'check-requested', trigger: 'step', turnId: 't1', step: 6, paused: false, skip: 0 }, o)
+    const old = forked.effects.find(fx => fx.kind === 'fork')
+    if (old?.kind !== 'fork') throw new Error('no check forked before the end')
+    s = step(forked.state, { kind: 'finding-accepted', req: old.req, finding: { ...F, category: 'improvement' }, ledger: '/l.md' }, o).state
+    s = step(s, { kind: 'session-ended', reason }, o).state
+    expect(s).toMatchObject({ on: true, ended: false, card: null, deferred: [], held: [] })
+    const stale = step(s, { kind: 'check-replied', req: old.req, reply, paused: false, seen: [], disputed: [] }, o)
+    expect(stale.effects).toEqual([{ kind: 'finish', req: old.req, outcome: 'stale', detail: { held: true } }])
+    expect(stale.state.carried).toBeNull()
+    s = step(stale.state, { kind: 'check-finished', paused: false }, o).state
+    s = step(s, { kind: 'session-changed' }, o).state
+    s = step(s, { kind: 'turn-started', main: true, turnId: 't2', text: '', paused: false }, o).state
+    const checked = step(s, { kind: 'step', main: true, turnId: 't2', index: 6 }, o)
+    expect(checked.effects).toEqual([{ kind: 'check', trigger: 'step', turnId: 't2', step: 6 }])
+    expect(step(checked.state, { kind: 'check-requested', trigger: 'step', turnId: 't2', step: 6, paused: false, skip: 0 }, o).effects.map(fx => fx.kind)).toEqual(['fork'])
+  }
+})
+
+test('/observer on after a /clear end turns checks on; any other end reason still ends the observer', () => {
+  const o = readOptions({}).options
+  const checksAfter = (reason: string) => {
+    let s = step(initial(), { kind: 'session-started' }, o).state
+    s = step(s, { kind: 'session-ended', reason }, o).state
+    s = step(s, { kind: 'command', arg: 'on' }, o).state
+    s = step(s, { kind: 'turn-started', main: true, turnId: 't2', text: '', paused: false }, o).state
+    return step(s, { kind: 'step', main: true, turnId: 't2', index: 6 }, o).effects.some(fx => fx.kind === 'check')
+  }
+  expect(checksAfter('clear')).toBe(true)
+  expect(checksAfter('prompt_input_exit')).toBe(false)
+  expect(step(step(initial(), { kind: 'session-started' }, o).state, { kind: 'session-ended', reason: 'prompt_input_exit' }, o).state).toMatchObject({ on: false, ended: true })
+})
+
+test('a submit still waiting from before a /clear or resume end is dropped, and the new session\'s next submit runs as an observer turn', () => {
+  const o = readOptions({ observer_auto_send: true }).options
+  const ours = { kind: 'prompt-submitted', byPerson: false, ours: true, paused: false, typedPast: 0 } as const
+  for (const reason of ['clear', 'resume']) {
+    let s = step(initial(), { kind: 'session-started' }, o).state
+    const req = { trigger: 'step' as const, turnId: 't1', step: 6, gen: s.gen, open: null }
+    const sent = step(s, { kind: 'finding-accepted', req, finding: F, ledger: '/l.md' }, o)
+    expect(sent.effects).toContainEqual(expect.objectContaining({ kind: 'deliver', delivery: 'submit' }))
+    s = step(sent.state, { kind: 'session-ended', reason }, o).state
+    const late = step(s, ours, o)
+    expect(late.effects).toEqual([{ kind: 'drop', reason: 'session changed' }])
+    expect(late.state).toMatchObject({ submitWaiting: false, nextTurnIsObserver: false })
+    const next = step(late.state, { kind: 'finding-accepted', req: { ...req, turnId: 't2', gen: late.state.gen }, finding: { ...F, finding: 'Pushed without the tests.' }, ledger: '/l.md' }, o)
+    expect(next.effects).toContainEqual(expect.objectContaining({ kind: 'deliver', delivery: 'submit' }))
+    const own = step(next.state, ours, o)
+    expect(own.effects).toEqual([])
+    expect(own.state.nextTurnIsObserver).toBe(true)
+  }
+})
+
+test('a submit from before a /clear or resume end is still dropped when the new session starts a turn before it arrives, and that turn is not an observer turn', () => {
+  const o = readOptions({ observer_auto_send: true }).options
+  const ours = { kind: 'prompt-submitted', byPerson: false, ours: true, paused: false, typedPast: 0 } as const
+  for (const reason of ['clear', 'resume']) {
+    let s = step(initial(), { kind: 'session-started' }, o).state
+    const req = { trigger: 'step' as const, turnId: 't1', step: 6, gen: s.gen, open: null }
+    const sent = step(s, { kind: 'finding-accepted', req, finding: F, ledger: '/l.md' }, o)
+    const old = sent.effects.find(fx => fx.kind === 'deliver')
+    expect(old).toMatchObject({ delivery: 'submit' })
+    s = step(sent.state, { kind: 'session-ended', reason }, o).state
+    s = step(s, { kind: 'session-changed' }, o).state
+    const started = step(s, { kind: 'turn-started', main: true, turnId: 't2', text: 'a person prompt', paused: false }, o)
+    expect(started.state).toMatchObject({ observerTurnId: null, observerTurnMatched: false, submitWaiting: false })
+    const late = step(started.state, ours, o)
+    expect(late.effects).toEqual([{ kind: 'drop', reason: 'session changed' }])
+    expect(late.state).toMatchObject({ submitFromOldSession: false, nextTurnIsObserver: false })
+    s = step(late.state, { kind: 'turn-completed', main: true, turnId: 't2', isAborted: false }, o).state
+    const next = step(s, { kind: 'finding-accepted', req: { ...req, turnId: 't2', gen: s.gen }, finding: { ...F, finding: 'Pushed without the tests.' }, ledger: '/l.md' }, o)
+    expect(next.effects).toContainEqual(expect.objectContaining({ kind: 'deliver', delivery: 'submit' }))
+    expect(next.state.submitWaiting).toBe(true)
+    if (old?.kind !== 'deliver') throw new Error('no old delivery')
+    const oldDropped = step(next.state, { kind: 'delivered', cardId: old.cardId, delivery: 'submit', chars: old.text.length, error: 'dropped: session changed', about: old.about }, o)
+    expect(oldDropped.state.submitWaiting).toBe(true)
+    const own = step(oldDropped.state, ours, o)
+    expect(own.effects).toEqual([])
+    expect(own.state.nextTurnIsObserver).toBe(true)
+  }
+})
+
+test('a check requested before a /clear or resume end but not yet forked starts no check; the new session\'s next request does', () => {
+  const o = readOptions({}).options
+  for (const reason of ['clear', 'resume']) {
+    let s = step(initial(), { kind: 'session-started' }, o).state
+    s = step(s, { kind: 'turn-started', main: true, turnId: 't1', text: '', paused: false }, o).state
+    const queued = step(s, { kind: 'step', main: true, turnId: 't1', index: 6 }, o)
+    expect(queued.effects).toEqual([{ kind: 'check', trigger: 'step', turnId: 't1', step: 6 }])
+    s = step(queued.state, { kind: 'session-ended', reason }, o).state
+    const late = step(s, { kind: 'check-requested', trigger: 'step', turnId: 't1', step: 6, paused: false, skip: 0 }, o)
+    expect(late.effects.map(fx => fx.kind)).not.toContain('fork')
+    expect(late.state.inFlight).toBe(false)
+    s = step(late.state, { kind: 'turn-started', main: true, turnId: 't2', text: '', paused: false }, o).state
+    s = step(s, { kind: 'step', main: true, turnId: 't2', index: 6 }, o).state
+    expect(step(s, { kind: 'check-requested', trigger: 'step', turnId: 't2', step: 6, paused: false, skip: 0 }, o).effects.map(fx => fx.kind)).toEqual(['fork'])
+  }
+})
+
 test('findingKey is the 32-bit FNV-1a hash of the finding\'s comparison key, as 8 hex digits', () => {
   expect(findingKey('')).toBe('811c9dc5')
   expect(findingKey('a')).toBe('e40c292c')

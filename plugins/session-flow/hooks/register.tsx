@@ -2,7 +2,7 @@ import type { EngineInterface, Register } from 'claude-code'
 
 import { readZone } from './context-zone-reader.js'
 import { askedRow, band } from './observer-band.js'
-import { type CheckRequest, type Effect, type Event, type Options, type Rate, initial, optionalKinds, readOptions, shownFields, step } from './observer-machine.js'
+import { type CheckRequest, type Effect, type Event, type Options, type Rate, initial, optionalKinds, processGoesOn, readOptions, shownFields, step } from './observer-machine.js'
 import { about, type BatchCall, batchLines, buildPrompt, type Finding, type FinishDetail, isKnown, ledgerHeader, ledgerLine, ledgerSection, remember, summarize, type Trigger } from './observer-live.js'
 import { codify, commandKey, errorKey, type HarnessEvent, type HarnessFinding, harness, harnessInitial, harnessResume, type HookRun, type Platform, type RuleRow, sessionCommand, transcriptScan } from './observer-harness.js'
 import { teamLayer } from './observer-team.js'
@@ -26,6 +26,7 @@ let m = initial()
 let hs = harnessInitial()
 let opts: Options
 let me: Peer | undefined
+let rejoin = false
 let notified: string[] = []
 let batch: Call[] = []
 let endBatch = () => {}
@@ -283,7 +284,10 @@ const syncSession = async ($: EngineInterface) => {
   st.sid = sid
   st.liveFile = `${st.dataDir}/live-${sid}.jsonl`
   st.otherRules = undefined
-  if (me !== undefined) await join($, me.sessionId)
+  if (me !== undefined || rejoin) {
+    rejoin = false
+    await join($, me?.sessionId)
+  }
   const rates = hs.rates
   hs = harnessInitial()
   await run($, { kind: 'session-changed' })
@@ -364,6 +368,9 @@ const report = async ($: EngineInterface, found: readonly HarnessFinding[]) => {
   }
 }
 
+const registerCommand = ($: EngineInterface) =>
+  $.command.register({ name: 'observer', description: 'Session observer: show its checks and token use, or turn its live checks on or off on this machine' })
+
 const join = async ($: EngineInterface, old?: string) => {
   if (old !== undefined) await $.store.delete(peerKey(old)).catch(() => undefined)
   me = peerInitial(st.sid, st.repoDir, st.projectDir, await $.clock.now())
@@ -439,6 +446,7 @@ export const register: Register = (on, options) => {
   m = initial()
   hs = harnessInitial()
   me = undefined
+  rejoin = false
   notified = []
   newBatch()
   if (options.observer_enabled !== true) return
@@ -466,7 +474,7 @@ export const register: Register = (on, options) => {
     void readTeam($, env, options).catch(() => undefined)
     await run($, { kind: 'session-started' })
     for (const key of read.invalid) await record($, { at: await iso($), answer: 'option_invalid', key }).catch(() => undefined)
-    await $.command.register({ name: 'observer', description: 'Session observer: show its checks and token use, or turn its live checks on or off on this machine' })
+    await registerCommand($)
     return result
   }).catch(($, e, next) => next(e))
 
@@ -492,10 +500,13 @@ export const register: Register = (on, options) => {
   })
 
   on('session.end', async ($, e, next) => {
-    await run($, { kind: 'session-ended' })
+    await run($, { kind: 'session-ended', reason: e.reason })
     if (me !== undefined) await $.store.delete(peerKey(me.sessionId)).catch(() => undefined)
+    rejoin = me !== undefined && processGoesOn(e.reason)
     me = undefined
-    return next(e)
+    const result = await next(e)
+    if (processGoesOn(e.reason) && st.dataDir !== '') await registerCommand($).catch(() => undefined)
+    return result
   })
 
   on('turn.start', async ($, e, next) => {
@@ -516,7 +527,7 @@ export const register: Register = (on, options) => {
     }
     if (main) batch = [...batch, own]
     try {
-      if (main && me !== undefined) await checkPeers($, e.tool, e as unknown as Record<string, unknown>).catch(() => undefined)
+      if (main && (me !== undefined || rejoin)) await checkPeers($, e.tool, e as unknown as Record<string, unknown>).catch(() => undefined)
       if (main && e.tool === 'Bash' && typeof command === 'string') {
         const deny = await gate($, command.trim(), batch.filter(c => c !== own), next.budget.remainingMs - HOLD_MARGIN_MS)
         if (deny !== undefined) {

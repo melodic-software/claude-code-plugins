@@ -38,6 +38,7 @@ export type World = {
   appends: string[]
   submits: string[]
   aborts: string[]
+  registered: string[]
   appendDeny?: string
   team?: object
   offsets: number[]
@@ -48,7 +49,7 @@ export type World = {
 }
 
 export const world = (on: On, env: Record<string, string> = {}, hasProcess = true) => {
-  const w: World = { sid: SID, files: {}, store: {}, forks: [], replies: [], fills: [], toasts: [], rewrites: [], clock: mock.clock(on, { now: 1_791_050_400_000 }), runs: [], appends: [], submits: [], aborts: [], offsets: [] }
+  const w: World = { sid: SID, files: {}, store: {}, forks: [], replies: [], fills: [], toasts: [], rewrites: [], clock: mock.clock(on, { now: 1_791_050_400_000 }), runs: [], appends: [], submits: [], aborts: [], registered: [], offsets: [] }
   const ran = (exitCode: number, stdout: string, stderr = '') => ({ value: { exitCode, stdout, stderr, isStdoutTruncated: false, isStderrTruncated: false } })
   on('process.run', ($: unknown, e: { argv: readonly string[]; init?: { stdin?: string } }) => {
     if (!hasProcess) throw new Error('process.run is not available on this surface')
@@ -62,7 +63,7 @@ export const world = (on: On, env: Record<string, string> = {}, hasProcess = tru
     return ran(0, '')
   })
   on('ui.toast', ($: unknown, e: { text: string }) => (w.toasts.push(e.text), { value: undefined }))
-  on('command.register', ($: unknown, e: { name: string }) => ({ value: { command: e.name } }))
+  on('command.register', ($: unknown, e: { name: string }) => (w.registered.push(e.name), { value: { command: e.name } }))
   on('command.run', () => ({ text: 'beneath' }))
   mock.env(on, env)
   on('session.id', () => ({ value: w.sid }))

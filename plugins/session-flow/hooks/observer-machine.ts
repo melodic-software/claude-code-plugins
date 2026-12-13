@@ -191,6 +191,8 @@ export type State = {
   requestedTurn: string | null
   carried: Finding | null
   checkFromOldSession: boolean
+  submitFromOldSession: boolean
+  oldSessionTurn: string | null
 }
 
 export const initial = (): State => ({
@@ -221,6 +223,8 @@ export const initial = (): State => ({
   requestedTurn: null,
   carried: null,
   checkFromOldSession: false,
+  submitFromOldSession: false,
+  oldSessionTurn: null,
 })
 
 export type CheckRequest = { trigger: Trigger; turnId: string; step: number; gen: number; open: Card | null; source?: string; carried?: Finding; busyDropped?: number }
@@ -231,7 +235,7 @@ export type Rate = 'helpful' | 'not_relevant' | 'unclear' | 'turned_off' | 'clos
 export type Event =
   | { kind: 'session-started' }
   | { kind: 'session-changed' }
-  | { kind: 'session-ended' }
+  | { kind: 'session-ended'; reason: string }
   | { kind: 'turn-started'; main: boolean; turnId: string; text: string; paused: boolean }
   | { kind: 'tool-called'; main: boolean; name: string }
   | { kind: 'gate-requested'; command: string; paused: boolean }
@@ -291,6 +295,12 @@ const undefer = (s: State, card: Card | null): State => (card === null ? s : { .
 const notes = (cards: readonly Card[], o: Options) => cards.map(c => noteFor(c.finding, 'plugin', o.autoNote)).join('\n\n')
 
 const checking = (s: State) => s.inFlight || s.requested > 0
+
+export const processGoesOn = (reason: string) => reason === 'clear' || reason === 'resume'
+
+const SESSION_CHANGED = 'session changed'
+
+const leaveSession = (s: State): State => ({ ...s, card: null, deferred: [], held: [], carried: null, checkFromOldSession: s.inFlight, busyDropped: 0 })
 
 const queueCheck = (s: State, trigger: Trigger, turnId: string, step: number): Result => ({
   state: { ...s, requested: (s.requestedTurn === turnId ? s.requested : 0) + 1, requestedTurn: turnId },
@@ -357,9 +367,13 @@ export const step = (s: State, e: Event, o: Options): Result => {
     case 'session-started':
       return none({ ...s, ended: false, on: true })
     case 'session-changed':
-      return none({ ...s, card: null, deferred: [], held: [], carried: null, checkFromOldSession: s.inFlight, busyDropped: 0 })
+      return none(leaveSession(s))
     case 'session-ended':
-      return none({ ...s, ended: true, on: false })
+      return none(
+        processGoesOn(e.reason)
+          ? { ...leaveSession(s), gen: s.gen + 1, requested: 0, requestedTurn: null, oldSessionTurn: s.requested > 0 ? s.requestedTurn : s.oldSessionTurn, submitFromOldSession: s.submitFromOldSession || s.submitWaiting, submitWaiting: false, pendingSubmit: null }
+          : { ...s, ended: true, on: false },
+      )
     case 'turn-started': {
       if (!e.main) return none()
       const p = s.pendingSubmit
@@ -436,6 +450,7 @@ export const step = (s: State, e: Event, o: Options): Result => {
     }
     case 'check-requested': {
       const state = e.turnId === s.requestedTurn ? { ...s, requested: Math.max(0, s.requested - 1) } : s
+      if (e.turnId === s.oldSessionTurn) return followUp(state, o, false)
       if (e.failed || e.paused) return followUp(state, o, true)
       if (s.inFlight) return followUp({ ...state, busyDropped: s.busyDropped + 1 }, o, false)
       if (e.skip > 0) {
@@ -476,7 +491,12 @@ export const step = (s: State, e: Event, o: Options): Result => {
       const card = s.card?.id === e.cardId ? s.card : null
       if (e.error !== undefined)
         return {
-          state: e.delivery === 'submit' ? { ...s, submitWaiting: false, pendingSubmit: null, nextTurnIsObserver: false } : s,
+          state:
+            e.delivery !== 'submit' || e.error === `dropped: ${SESSION_CHANGED}`
+              ? s
+              : s.submitFromOldSession
+                ? { ...s, submitFromOldSession: false }
+                : { ...s, submitWaiting: false, pendingSubmit: null, nextTurnIsObserver: false },
           effects: [{ kind: 'record', row: { answer: 'auto_send_failed', delivery: e.delivery, error: e.error } }],
         }
       const effects: Effect[] = [{ kind: 'record', row: { answer: 'auto_sent', delivery: e.delivery, chars: e.chars, ...(e.stepsLate === undefined ? {} : { stepsLate: e.stepsLate }), ...(e.deferred === undefined ? {} : { deferred: e.deferred }), ...(e.held === undefined ? {} : { held: e.held }), ...e.about } }]
@@ -487,6 +507,7 @@ export const step = (s: State, e: Event, o: Options): Result => {
     case 'check-finished':
       return followUp({ ...s, inFlight: false }, o, e.paused)
     case 'prompt-submitted': {
+      if (e.ours && s.submitFromOldSession) return { state: { ...s, submitFromOldSession: false }, effects: [{ kind: 'drop', reason: SESSION_CHANGED }] }
       if (e.ours && s.submitWaiting) return !s.on || e.paused ? { state: { ...s, submitWaiting: false }, effects: [{ kind: 'drop', reason: 'observer off' }] } : none({ ...s, nextTurnIsObserver: true, pendingSubmit: null })
       const card = s.card
       if (card === null || !e.byPerson) return none()
