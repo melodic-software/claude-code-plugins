@@ -110,6 +110,7 @@ while IFS= read -r -d '' f; do
   case "$f" in
     node_modules/* | */node_modules/* | .git/* | .claude/worktrees/*) continue ;;
     .claude/skills/*) [[ "$INCLUDE_SKILLS" -eq 0 ]] && continue ;;
+    *) ;;
   esac
   SCOPE_FILES+=("$f")
 done < <(list_candidate_files)
