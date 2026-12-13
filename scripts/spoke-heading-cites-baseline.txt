@@ -1,0 +1,46 @@
+# Shrink-only baseline of pre-existing broken spoke citations to SKILL.md
+# headings/anchors. Format: <spoke-path> <count>
+# Regenerate only when reducing counts; never add new files here.
+plugins/code-tidying/skills/remove-comments/actions/remove.md 2
+plugins/docs-hygiene/skills/audit-noise/context/persist-findings.md 2
+plugins/education/skills/teach/context/assessment.md 2
+plugins/education/skills/teach/context/lessons.md 1
+plugins/education/skills/teach/context/mission.md 1
+plugins/firecrawl/skills/update/context/update-flow.md 1
+plugins/harness-ops/skills/observability/context/output-format.md 1
+plugins/implementation/skills/implement/context/phase-boundary.md 1
+plugins/improvement/skills/find/context/ci-health.md 1
+plugins/improvement/skills/find/context/delegation-funnel.md 1
+plugins/improvement/skills/find/context/disconnected.md 1
+plugins/improvement/skills/find/context/hotspots.md 1
+plugins/mutation-testing/skills/audit/context/config-fallback.md 1
+plugins/mutation-testing/skills/audit/context/persist-findings.md 1
+plugins/planning/skills/interview/context/ears.md 1
+plugins/planning/skills/interview/context/lane-document.md 1
+plugins/planning/skills/interview/context/lane-page.md 4
+plugins/planning/skills/interview/context/lane-shared.md 1
+plugins/planning/skills/interview/context/lane-terminal.md 1
+plugins/planning/skills/interview/context/lightning.md 1
+plugins/planning/skills/interview/context/loop.md 1
+plugins/planning/skills/plan/context/close-out.md 2
+plugins/planning/skills/plan/context/create.md 2
+plugins/planning/skills/plan/context/review-mode.md 1
+plugins/planning/skills/wayfind/context/chart-mode.md 1
+plugins/planning/skills/wayfind/context/map-anatomy.md 1
+plugins/planning/skills/wayfind/context/tracker-mechanics.md 1
+plugins/planning/skills/wayfind/context/work-mode.md 1
+plugins/prototype/skills/build-generator/reference/visual-research.md 1
+plugins/prototype/skills/explore-directions/reference/data-controls.md 1
+plugins/review/skills/fanout/context/run-everything-mode.md 1
+plugins/session-flow/skills/audit-sessions/actions/trends.md 3
+plugins/songwriting/skills/suno/context/genre-taxonomy.md 1
+plugins/songwriting/skills/suno/context/power-tips.md 1
+plugins/source-control/skills/babysit-loop/reference/cycle-shape.md 1
+plugins/source-control/skills/pull-request/reference/create.md 1
+plugins/source-control/skills/pull-request/reference/merge.md 1
+plugins/source-control/skills/pull-request/reference/monitor.md 1
+plugins/source-control/skills/pull-request/reference/review-venue.md 1
+plugins/visualization/skills/visualize/context/diagram-target.md 1
+plugins/work-items/skills/setup/reference/autonomous-apply.md 1
+plugins/work-items/skills/setup/reference/check.md 1
+plugins/work-items/skills/work-loop/reference/mode-drain.md 1
