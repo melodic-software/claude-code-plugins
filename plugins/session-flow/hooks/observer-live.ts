@@ -141,46 +141,42 @@ const readEvidence = (lines: readonly string[]) => {
   if (at < 0) return { evidence: '', rest: lines }
   const inline = (EVIDENCE.exec(lines[at] ?? '')?.[1] ?? '').trim()
   const f = fenceOf(inline)
-  let fenced = f.open && !f.close && TAG.test(f.inner)
-  if (!fenced && !OPENS_BLOCK.test(inline)) return { evidence: unquote(f.open && f.close ? f.inner : inline), rest: lines }
+  const opensFence = (g: ReturnType<typeof fenceOf>) => g.open && !g.close && TAG.test(g.inner)
+  const fencedInline = opensFence(f)
+  if (!fencedInline && !OPENS_BLOCK.test(inline)) return { evidence: unquote(f.open && f.close ? f.inner : inline), rest: lines }
   const base = depth(lines[at] ?? '')
+  const bare = (line: string) => line.replace(/^[\s>]*/, '').trim()
+  const isLabel = (line: string) => LABEL.test(line) && depth(line) <= base
+  const keep = (from: number, to: number, after: number) => ({
+    evidence: unquote(lines.slice(from, to).map(bare).filter(t => t !== '').join(' ')),
+    rest: [...lines.slice(0, at + 1), ...lines.slice(after)],
+  })
+  let start = at + 1
+  if (!fencedInline) while (start < lines.length && bare(lines[start] ?? '') === '') start++
+  const first = lines[start] ?? ''
+  if (fencedInline || opensFence(fenceOf(bare(first)))) {
+    const from = fencedInline ? at + 1 : start + 1
+    const closes = (l: string) => {
+      const g = fenceOf(bare(l))
+      return g.open && g.inner === ''
+    }
+    const close = lines.findIndex((l, i) => i >= from && closes(l))
+    if (close >= 0) return keep(from, close, close + 1)
+    const label = lines.findIndex((l, i) => i >= from && isLabel(l))
+    const stop = label < 0 ? lines.length : label
+    return keep(from, stop, stop)
+  }
+  const quoted = depth(first) > base
+  const margin = indent(first)
   const quote: string[] = []
-  let quoted = false
-  let margin = 0
-  let label: { end: number; kept: number } | undefined
-  let end = at + 1
+  let end = start
   for (; end < lines.length; end++) {
     const line = lines[end] ?? ''
-    const text = line.replace(/^[\s>]*/, '').trim()
+    const text = bare(line)
     const g = fenceOf(text)
-    const isLabel = LABEL.test(line) && depth(line) <= base
-    if (fenced) {
-      if (g.open && g.inner === '') {
-        fenced = false
-        break
-      }
-      if (isLabel && label === undefined) label = { end, kept: quote.length }
-      if (text !== '') quote.push(text)
-      continue
-    }
-    if (isLabel) break
-    if (g.open && !g.close && TAG.test(g.inner)) {
-      fenced = true
-      continue
-    }
-    if (text === '') {
-      if (quote.length > 0) break
-      continue
-    }
-    if (quote.length === 0) {
-      quoted = depth(line) > base
-      margin = indent(line)
-    } else if ((quoted && depth(line) <= base) || indent(line) < margin) break
+    if (text === '' || isLabel(line)) break
+    if (end > start && (g.open || (quoted ? depth(line) <= base : indent(line) < margin))) break
     quote.push(g.open ? g.inner : text)
-  }
-  if (fenced && label !== undefined) {
-    quote.splice(label.kept)
-    end = label.end
   }
   return { evidence: unquote(quote.join(' ')), rest: [...lines.slice(0, at + 1), ...lines.slice(end)] }
 }

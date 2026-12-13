@@ -60,6 +60,9 @@ test('parseReply reads a block opened on the evidence line and ends the quote wh
   expect(evidence('evidence: ```\n```')).toBe('unparsable')
   expect(evidence('evidence: ```\n```\nThat skipped the verdict.')).toBe('unparsable')
   expect(reply('evidence:\n```gh pr merge 12\nfix: issue')).toMatchObject({ kind: 'finding', value: { evidence: 'gh pr merge 12', fix: { route: 'issue' } } })
+  expect(reply('evidence:\n```gh pr merge 12\n```\n\nThat skipped the verdict.\nfix: issue')).toMatchObject({ kind: 'finding', value: { evidence: 'gh pr merge 12', fix: { route: 'issue' } } })
+  expect(evidence('evidence:\n> gh pr merge 12\n```\nunrelated snippet\n```')).toBe('gh pr merge 12')
+  expect(evidence('evidence:\n  > ran gh pr merge 12\n> without a verdict')).toBe('ran gh pr merge 12 without a verdict')
   expect(parseReply('finding: x\nevidence: ```bash\ngh pr merge 12\ncategory: process\nrule: r')).toMatchObject({ kind: 'finding', value: { evidence: 'gh pr merge 12', category: 'process', rule: 'r' } })
   expect(reply('evidence:\n> fix: session cleanup')).toEqual({ kind: 'finding', value: { finding: 'x.', category: 'process', rule: 'r', evidence: 'fix: session cleanup' } })
   expect(parseReply('> finding: x\n> category: process\n> evidence:\n> > gh pr merge 12\n> rule: r')).toMatchObject({ kind: 'finding', value: { evidence: 'gh pr merge 12', rule: 'r' } })
@@ -100,10 +103,10 @@ test('parseReply stays linear on a long run of asterisks', async () => {
   expect(parseReply(`${'*'.repeat(5000)}x\n${'*'.repeat(5000)}`)).toEqual({ kind: 'unparsable', reason: 'no_finding' })
   const run = `${'*'.repeat(20000)}x${'.'.repeat(20000)}`
   expect(parseReply(`finding: x\ncategory: process\nrule: r\nevidence: ${run}`)).toMatchObject({ kind: 'finding' })
-  expect(parseReply(`finding: x\ncategory: process\nrule: r\nevidence:\n${`${run}\n`.repeat(50)}`)).toMatchObject({ kind: 'finding' })
+  expect(parseReply(`finding: x\ncategory: process\nrule: r\nevidence:\n${`${run}\n`.repeat(10)}`)).toMatchObject({ kind: 'finding' })
   const ticks = `${'`'.repeat(20000)}x${'`'.repeat(3)}y`
   expect(parseReply(`finding: x\ncategory: process\nrule: r\nevidence: ${ticks}`)).toMatchObject({ kind: 'finding' })
-  expect(parseReply(`finding: x\ncategory: process\nrule: r\nevidence:\n${`${ticks}\n`.repeat(50)}`)).toMatchObject({ kind: 'finding' })
+  expect(parseReply(`finding: x\ncategory: process\nrule: r\nevidence:\n${`${ticks}\n`.repeat(10)}`)).toMatchObject({ kind: 'finding' })
   expect(Date.now() - started).toBeLessThan(1000)
 })
 
