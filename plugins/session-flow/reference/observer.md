@@ -37,7 +37,7 @@ write to that ledger and add no second format.
 `observer_turn_end_check` is on, once at the end of each turn that ran tools and was not
 interrupted; when `observer_change_check` is on, at the step after one whose tool calls match
 `observer_change_tools` (default `Edit,Write,NotebookEdit`); and when `observer_gate_check` is on,
-before each Bash command matching `observer_gate_pattern` (see "Gate"). One check runs at a time per
+for each Bash command matching `observer_gate_pattern` (see "Gate"). One check runs at a time per
 session, except a gate check, which always runs: a trigger while one is in flight starts none and
 is counted in the next check's `busyDropped` (see "Usage"). The checks run only where a person is at the prompt (the
 `session.start` event's `isInteractive`) and never in the catch-up's own analysis run
@@ -176,20 +176,34 @@ observer turn, the follow-up rule above applies. `observer_guidance` steers what
 to stop sending, turn auto-send off.
 
 **Gate.** With `observer_gate_check` on, a Bash command matching `observer_gate_pattern` gets a
-check that sees the command, and its evidence may quote that command. The check reads the transcript as the main thread last sent it, which
-ends before the message that made the command, so it is also given the calls that message made
-before the command, each marked `ok`, `pending` or `failed` (refused or errored), and told to count
-only an `ok` one as a step the command needs. With `observer_gate_refusals` at its default `0`, the
-command runs without blocking while a background check records any finding as `observed` (with
-`finding` and `category`) with no mid-turn tool error. When set to `1` or higher, the gate holds
-the command until the check returns and refuses it with the observer's note at most
+check that sees the command, and its evidence may quote that command. The default pattern matches
+outward GitHub and git writes: `git push`; `gh pr` create, merge, comment, review, ready, edit and
+close; `gh issue` create, comment, edit and close; `gh release` create, edit, delete and upload;
+`gh api` with a writing method; and `gh api graphql` mutations. The check reads the transcript as
+the main thread last sent it, which can end before the message that made the command, so it is
+also given the calls that message made before the command, each marked `ok` or `failed` (refused
+or errored), and told to count only an `ok` one as a step the command needs. The check starts
+only once those calls have finished, so a call still running never counts against the command.
+
+With `observer_gate_refusals` at its default `0` the gate is observe-only: the command runs without
+waiting, and the background check waits for the earlier calls however long they run, then gets the
+whole `observer_gate_timeout_seconds`. Since the command did not wait, the check is told it already
+ran and that the transcript may show it. A call still unfinished when the message's step ends (the
+next model step or the turn's end) ends the check as `timeout` with `pending`, and a pause during
+the wait skips the check. It records each finding, whatever its category, as an
+`observed` row naming the finding and the command, refusing nothing, so the share of gate findings
+that are not useful can be measured before refusals are turned on. When set to `1` or higher, the
+gate holds the command until the check returns and refuses it with the observer's note at most
 `observer_gate_refusals` times, after which it runs and its row carries `repeat: true`, so the usage
-file shows refused commands retried unchanged. No finding, a fork error or
-`observer_gate_timeout_seconds` (default 30) lets the command run: an observer fault never blocks work.
+file shows refused commands retried unchanged. While it holds the command, the wait for the earlier
+calls counts toward `observer_gate_timeout_seconds` and ends a second before the hook's own time
+limit, so the hook is not dropped mid-wait; a call still running then ends the check as `timeout`
+with `pending`, and the command runs. No finding, a fork error or `observer_gate_timeout_seconds`
+(default 30) lets the command run: an observer fault never blocks work.
 A gate finding that refuses nothing is recorded only: an `observed` one, whose command ran without
-waiting for it, a `deferred` one (an `observer_defer_kinds` category, at any
-`observer_gate_refusals`), and an `allowed_after_refusals` one, whose command already used its
-refusals, each get a usage row and never reach the ledger, the band or the agent.
+waiting for it, a `deferred` one (an `observer_defer_kinds` category, at `observer_gate_refusals`
+`1` or higher), and an `allowed_after_refusals` one, whose command already used its refusals, each
+get a usage row and never reach the ledger, the band or the agent.
 
 **Harness checks.** With `observer_harness_check` on (off by default), the pure module
 `hooks/observer-harness.ts` (event in, findings out) runs seven scripted checks on the main thread
@@ -272,8 +286,12 @@ does each opening of a finding's Why view, as `why_opened`. Auto-send adds
 `auto_sent` rows (delivery `append` or `submit`, note length in `chars`, `stepsLate` for an
 append, and the finding's `category` and `key`; a row that sends a batch counts it in `held` or
 `deferred` and names only the batch's last finding), `auto_send_failed` rows with the error, and
-one row per observer turn with its token usage; gate rows carry trigger `gate`, outcome `refused`, `observed` (with `finding` and `category` when `observer_gate_refusals` is `0`), `deferred` (a finding of an `observer_defer_kinds` category, recorded only: it never refuses and is never delivered), `none`, `timeout`, `error` or
-`allowed_after_refusals`, and `repeat`. A `parse_failed` row, check or gate, adds `reason`
+one row per observer turn with its token usage; gate rows carry trigger `gate`, outcome `observed` (every finding while `observer_gate_refusals` is `0`), `refused`, `deferred` (at `1` or higher, a finding of an `observer_defer_kinds` category, recorded only: it never refuses and is never delivered), `none`, `timeout`, `error` or
+`allowed_after_refusals`, and `repeat`. An `observed`, `refused` or `deferred` row carries the
+`finding`, its `category` and the `command`, redacted, on one line and cut to 240 characters. A gate
+check that waited for earlier calls in its message adds `waitMs`, which its `latencyMs` leaves out
+(a held command waited both), and one that stopped waiting adds `pending`, the count still running.
+A `parse_failed` row, check or gate, adds `reason`
 (`no_finding`, `no_rule`, `bad_category`, `field_too_long:finding` or `no_evidence`) and, when the reply had a
 finding, the `lengths` of its finding, rule and evidence; never the reply text. A `shown` check row
 and a `refused` gate row carry the finding's `category`; a `shown` check row also carries its
@@ -452,10 +470,10 @@ Declared in the plugin manifest; the module and the SessionStart hook read the s
 | `observer_check_prompt` | `""` | Replaces the built-in check instructions; the already-reported lists and the answer shape stay. A replacement that breaks the answer shape shows as `parse_failed`. |
 | `observer_change_check` | `false` | Check at the step after one that called a tool in `observer_change_tools`. |
 | `observer_change_tools` | `Edit,Write,NotebookEdit` | Comma-separated tool names that count as a change. |
-| `observer_gate_check` | `false` | Check matching Bash commands (see "Gate"): in the background while `observer_gate_refusals` is `0`, held until the check returns when it is `1` or higher. |
-| `observer_gate_pattern` | `git push`, `gh pr create\|merge\|comment\|review`, `gh issue create\|comment`, `gh api` with a writing method | Regular expression for the commands the gate checks. |
-| `observer_gate_timeout_seconds` | `30` | Longest a gate check runs; at `observer_gate_refusals` 1 or more, the longest a matching command waits before it runs. |
-| `observer_gate_refusals` | `0` | Times the same command is refused before it runs; `0` (default) records findings as `observed` without refusing, and `1` or higher blocks. |
+| `observer_gate_check` | `false` | Check matching Bash commands once the earlier calls in their message finish (see "Gate"): in the background and observe-only while `observer_gate_refusals` is `0`, held until the check returns when it is `1` or higher. |
+| `observer_gate_pattern` | `git push`, `gh pr create\|merge\|comment\|review\|ready\|edit\|close`, `gh issue create\|comment\|edit\|close`, `gh release create\|edit\|delete\|upload`, `gh api` with a writing method, `gh api graphql` mutations | Regular expression for the commands the gate checks. |
+| `observer_gate_timeout_seconds` | `30` | Longest a gate check runs once the earlier calls in its message finish; at `observer_gate_refusals` 1 or more, the longest a matching command waits before it runs, that wait included. |
+| `observer_gate_refusals` | `0` | Times the same command is refused before it runs; `0` (default) is observe-only, recording each finding as `observed` with its command and refusing nothing, and `1` or higher blocks. |
 | `observer_request_check` | `false` | Add the `request` category to the live checks. |
 | `observer_skill_check` | `false` | Add the `skill` category; the repository's `observer.skill_check` wins. |
 | `observer_improvement_check` | `false` | Add the `improvement` category; the repository's `observer.improvement_check` wins. |
