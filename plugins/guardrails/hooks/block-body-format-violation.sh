@@ -424,6 +424,7 @@ _bfv_issue_kinds() {
 
 _BFV_PROBLEMS=()
 
+# shellcheck disable=SC2329  # called from _bfv_stale_seg, a hook::bash_parse_segments callback
 _bfv_names_file() {
   local w="$1" f="$_BFV_BODY_FILE" pre post
   while [[ "$w" == *"$f"* ]]; do
