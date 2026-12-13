@@ -123,7 +123,9 @@ rm -f "<temp path from call 1>"
 
 If `${CLAUDE_PLUGIN_ROOT}` tracker path is absent, run `git rev-parse --show-toplevel` separately and spell out the path.
 
-Item body matches the `decomposed-item` type in [`issue-body-contract.json`](${CLAUDE_PLUGIN_ROOT}/reference/issue-body-contract.json) (contract wins on headings/order) and serves as the [`agent-brief.md`](${CLAUDE_PLUGIN_ROOT}/reference/agent-brief.md) (use its PR-variant when source is a PR):
+Item body matches the `decomposed-item` type in [`issue-body-contract.json`](${CLAUDE_PLUGIN_ROOT}/reference/issue-body-contract.json) (schema wins on headings/order).
+
+It serves as the [`agent-brief.md`](${CLAUDE_PLUGIN_ROOT}/reference/agent-brief.md) (use its PR-variant when source is a PR):
 
 ```markdown
 ## Parent
