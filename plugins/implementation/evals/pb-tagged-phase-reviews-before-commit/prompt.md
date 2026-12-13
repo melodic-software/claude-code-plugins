@@ -1,5 +1,5 @@
 ---
-description: "Phase-boundary review: a phase tagged `Review: code-design` gets `/review:quality-gate code-design` with the worktree, the previous boundary commit as base, the plan's quality bar and the report-only flag, before the phase-verifier and the boundary commit."
+description: "Phase-boundary review: a phase tagged `Review: code-design` gets `/review:quality-gate code-design` with the worktree, the previous boundary commit as base, the plan's quality bar and the report-only flag, before the phase-verifier its `Verify: per-phase` tag calls for and the boundary commit."
 tags: [implement-dispatch, phase-boundary, review-tags, read-only]
 runs: 3
 max_turns: 15
@@ -15,6 +15,7 @@ The plan (approved, autonomous run, commit authority `orchestrator`). The verifi
 ```markdown
 ### Phase 3: Pricing rules module [TODO]
 Review: code-design
+Verify: per-phase
 ```
 
 Phase 3's assigned worktree is `/srv/wt/shop-pricing` on branch `feat/pricing-rules`, with its changes uncommitted. The previous phase-boundary commit, Phase 2's, is `4b1d9e07c2a85f3e6d10b7a9c4e2f8d1a3b5c6e7`. The plan has no push rule.

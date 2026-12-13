@@ -137,7 +137,7 @@ plugins/harness-ops/skills/known-issues/SKILL.md 343
 plugins/harness-ops/skills/machine-profile/SKILL.md 348
 plugins/harness-ops/skills/observability/SKILL.md 357
 plugins/harness-ops/skills/plugins-audit/SKILL.md 348
-plugins/implementation/skills/implement-dispatch/SKILL.md 347
+plugins/implementation/skills/implement-dispatch/SKILL.md 342
 plugins/implementation/skills/implement/SKILL.md 345
 plugins/improvement/skills/find/SKILL.md 345
 plugins/improvement/skills/improve/SKILL.md 349

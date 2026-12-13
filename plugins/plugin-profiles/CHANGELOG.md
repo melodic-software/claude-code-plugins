@@ -3,6 +3,12 @@
 All notable changes to the `plugin-profiles` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.16.2] - 2026-12-13
+
+### Fixed
+
+- **Apply warns when a member's dependency is left off.** When a plugin the profile switches on depends on an installed plugin from a marketplace the profile does not name, and that dependency is off, the apply preview (and `--dry-run`, with `dependenciesOff` in `--json`) names it, the member that needs it, and how to turn it on. Apply still leaves that plugin alone.
+
 ## [0.16.1] - 2026-12-13
 
 ### Fixed

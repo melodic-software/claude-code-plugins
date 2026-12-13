@@ -5,7 +5,6 @@ tools: Read, Grep, Glob
 model: opus # reason: this repository's choice; a fresh-context judge of another agent's artifact gets a strong model, and no upstream page sets one
 # effort: https://code.claude.com/docs/en/model-config#choose-an-effort-level, as of 2026-10-31; recheck when that table's levels or rows change
 effort: high # reason: an evaluation is verification work, which the linked table maps to this level
-maxTurns: 30
 ---
 
 # Evaluator
@@ -34,9 +33,10 @@ your verdicts stay as the brief sets them.
    every row of its table at every place the design asks a person to choose, agree or leave.
 3. Rate severity on the reference's scale. You are one evaluator, and a model: label every finding
    a likely problem until people confirm it.
-4. Your limit is `maxTurns: 30`, from this definition's frontmatter, and the run stops there
-   wherever it is. Leave enough turns to return the table, and name in the return each heuristic,
-   step or row of the method you did not reach.
+4. Cover every heuristic, step or row the method names. This definition sets no `maxTurns`: the
+   artifact sets how long an evaluation runs, and a turn cap would stop it partway. If you still
+   cannot reach part of the method, name each heuristic, step or row you did not reach in the
+   return.
 
 ## Return
 

@@ -367,6 +367,13 @@ function alwaysOnLines(r) {
   ];
 }
 
+/** How to turn on a dependency apply leaves off, by the settings level that keeps it off. */
+export function dependencyFix(d, target) {
+  if (d.offAt === "managed") return "managed settings keep it off, so ask whoever manages them";
+  const scope = d.offAt === "local" || d.offAt === "project" ? " --scope local" : "";
+  return `turn it on with: claude plugin enable ${d.id}${scope}${target === "session" ? ", then run this apply again" : ""}`;
+}
+
 function previewLines(p, gate, { nameUntouched = true } = {}) {
   const r = p.plan;
   const on = r.enabled.map((id) => (r.repositoryOn.includes(id) ? `${id} (from a repository profile)` : id));
@@ -399,6 +406,9 @@ function previewLines(p, gate, { nameUntouched = true } = {}) {
   lines.push(nameUntouched || !r.untouched.length
     ? `${leftAlone}: ${list(r.untouched)}`
     : `${leftAlone}; to name them, run in a terminal: node "${fileURLToPath(import.meta.url)}" apply ${r.profile} --for ${r.target} --dry-run`);
+  for (const d of r.dependenciesOff) {
+    lines.push(`Off and left alone, though ${list(d.neededBy)} ${d.neededBy.length === 1 ? "needs" : "need"} it: ${d.id}. Apply does not switch it on, since this profile does not name its marketplace; ${dependencyFix(d, r.target)}`);
+  }
   for (const g of gate) {
     const tool = g.tool ? `${g.tool}: ${g.detail}.` : `${g.detail}.`;
     lines.push(`Missing required prerequisite of ${g.plugin}: ${tool}${g.degrade ? ` ${g.degrade}` : ""}${g.install.length ? ` Install (${g.install.join("; ")}).` : ""}`);
@@ -418,6 +428,7 @@ const previewJson = (p, gate, upToDate, others) => ({
   hookPluginsOff: p.plan.hookPluginsOff,
   alwaysOnOff: p.plan.alwaysOnOff,
   alwaysOnKept: p.plan.alwaysOnKept,
+  dependenciesOff: p.plan.dependenciesOff,
   prerequisitesMissing: gate.map((g) => g.plugin),
   ignored: p.plan.ignored,
   repositoryOn: p.plan.repositoryOn,

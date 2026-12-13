@@ -11,7 +11,7 @@ The log is the only record of an unwatched run, so:
 
 Interactive sessions may opt into this same log (see `/implementation:implement` "Step 3: Divergence Detection"); the house posture lives in `docs/finding-your-unknowns.md` in the marketplace repository. An entry whose evidence does not resolve, or whose result was never verified, is the PR review catching a gap. Major divergence still stops the run (Gates): park it with a handoff note rather than improvising a new design. Interactive sessions keep the Step 3 escalation ladder unchanged.
 
-**Trail review (autonomous runs only).** Once the last phase is `[DONE]` and any post-phase verifier (Phase boundaries) has returned, and before `/implementation:implement` Step 5, an autonomous run dispatches `implementation:phase-verifier` one more time, to check the run's own record. Withhold your rationale; hand it the `DEVIATIONS.md` path, the run's diff (the base ref the run started from and the current head), and these binary criteria:
+**Trail review (autonomous runs only).** Once the last phase is `[DONE]` and any completion verifier (Phase boundaries) has returned, and before `/implementation:implement` Step 5, an autonomous run dispatches `implementation:phase-verifier` one more time, to check the run's own record. Withhold your rationale; hand it the `DEVIATIONS.md` path, the run's diff (the base ref the run started from and the current head), and these binary criteria:
 
 1. Every change in the diff that differs from what the plan called for is accounted for by an entry.
 2. Every deviation entry answers plan said, found, chose and revisit.

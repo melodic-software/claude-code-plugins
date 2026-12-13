@@ -3,6 +3,12 @@
 All notable changes to the `user-experience` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.4.38] - 2026-12-13
+
+### Changed
+
+- `user-experience:evaluator` sets no `maxTurns`: it covers every heuristic, step or row of the method and names any part it did not reach, instead of budgeting against a turn cap it cannot observe.
+
 ## [0.4.37] - 2026-12-09
 
 ### Fixed
