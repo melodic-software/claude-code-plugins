@@ -86,8 +86,18 @@ written before the root is checked. The module (`hooks/observer-team.ts`) valida
 and passes those notes on.
 
 **Stale and repeated replies.** A reply that arrives after the next turn started, or after the
-session ended, is dropped as `stale`; its row's `held` says whether it carried a finding. Findings already reported (the last `observer_list_max`, default 50, across sessions) and
-findings the person disputed are listed in the prompt and dropped again in code (`deduped`), matched
+session ended, is `stale`; its row's `held` says whether it carried a finding. Unless the session
+ended, a stale reply still acts in two ways. A `resolved: yes` clears the card it was asked about
+if that card is still shown (see "Auto-clear"). Its finding, unless already reported or disputed,
+is carried into the next check, whose prompt quotes it and asks for it again only if it still
+holds; that check's row carries `carried: true`. A check that errs, times out or answers
+unparsably passes it on to the one after. A carried finding that cannot be redacted is left out
+of that check's prompt, and the check still runs and its row carries `carried: false`; the finding
+waits for the first check that can quote it, unless a reply reports it first. A check started before a
+`/clear` or resume carries nothing into the new session, and `/observer off` drops a carried
+finding. Findings already
+reported (the last `observer_list_max`, default 50, across sessions) and findings the person
+disputed are listed in the prompt and dropped again in code (`deduped`), matched
 case-insensitively without a trailing period.
 
 **Delivery.** A finding is appended to this session's running-retro ledger
@@ -119,7 +129,7 @@ understand makes every later check ask for plain words. Nothing is sent outside 
 
 **Auto-clear.** While a finding is shown, the next check is told about it and answers
 `resolved: yes` when the assistant has since fixed it; the band then clears and the ledger records
-it as resolved by the assistant.
+it as resolved by the assistant, even when that reply is stale.
 
 **Auto-send.** With `observer_auto_send` on (off by default, attended or away alike), a finding
 reaches the agent without a button press, framed as the observer's note, never the person's words
@@ -127,7 +137,7 @@ reaches the agent without a button press, framed as the observer's note, never t
 `$.session.append` and rides the agent's next model request, starting no turn. Found while the
 session is idle, it starts one observer turn with `$.prompt.submit`, unless an observer prompt is
 already waiting, when it is appended and rides that turn. Found right after an observer turn, it is
-held until no check is in flight, then every held finding, with any deferred one, goes in one
+held until no check is in flight or about to start, then every held finding, with any deferred one, goes in one
 follow-up observer turn as one prompt; its `auto_sent` row carries `held`, the count sent.
 `observer_followup_turns` (default 1) caps the follow-up turns between two turns the person starts,
 and a person turn resets it. Past the cap, or at 0, the finding is appended, the band reads "queued
@@ -140,7 +150,14 @@ and when it does not, the turn runs and its usage row reads `matched: false`. Th
 Send hidden and Noted, Dispute, Why and Dismiss working; a refused delivery leaves it unsent and
 records the error. A category in `observer_defer_kinds` (empty by default) found while a main turn
 runs is written to the ledger and band at once but held, and every finding held that turn goes in
-one observer turn when it ends, except one the person disputed, dismissed or sent, or a check marked resolved; its `auto_sent` row carries `deferred`, the count sent. `observer_guidance` steers what checks look for; it does not choose what is sent:
+one observer turn when it ends, except one the person disputed, dismissed or sent, or a check marked resolved; its `auto_sent` row carries `deferred`, the count sent.
+An observer turn that starts while a check is in flight makes that check stale, so two submits
+wait. After a turn the person started, a harness finding found while the session is idle and a
+check is in flight or about to start, and that turn's deferred findings when it ends while one is
+(the turn-end check counts), are held until that check settles. They then go with its finding in
+one observer turn as one prompt, and the `auto_sent` row carries `held`, the count sent. Such a
+turn is not a follow-up and does not count against `observer_followup_turns`; right after an
+observer turn, the follow-up rule above applies. `observer_guidance` steers what checks look for; it does not choose what is sent:
 to stop sending, turn auto-send off.
 
 **Gate.** With `observer_gate_check` on, a Bash command matching `observer_gate_pattern` gets a
@@ -240,7 +257,9 @@ gate rows carry trigger `gate`, outcome `refused`, `observed` (with `finding` an
 (`no_finding`, `no_rule`, `bad_category`, `field_too_long:finding` or `no_evidence`) and, when the reply had a
 finding, the `lengths` of its finding, rule and evidence; never the reply text. A `shown` check row
 and a `refused` gate row carry the finding's `category`; a `shown` check row also carries its
-`key` and redacted `rule`, which the codify check counts. That file is
+`key` and redacted `rule`, which the codify check counts. A `stale` check row carries `held`, and
+the next check's row carries `carried: true` when its prompt quoted that stale finding, or
+`carried: false` when it could not be redacted and was left out. That file is
 how a day's cost is read, and its presence tells the catch-up this session had live checks.
 
 **Storage and retention.** One usage file per session and per machine, each with one writer, so no
