@@ -323,38 +323,9 @@ if $use_log; then
     printf '%s: --log needs flock or perl to hold its lock; install one or pass --no-log\n' "$PROG" >&2
     exit 2
   fi
-  mkdir -p -- "$state_dir" || exit 2
-  check_log_path() {
-    local links
-    if [[ ! -L "$state_dir" && ! -L "$1" ]]; then
-      [[ -e "$1" ]] || return 0
-      # portability-ok: GNU stat -c and BSD stat -f both report the hard link count
-      [[ -f "$1" ]] && links=$(stat -c %h -- "$1" 2>/dev/null || stat -f %l -- "$1") && [[ "$links" == 1 ]] && return 0
-    fi
-    printf '%s: refusing unsafe log path %s\n' "$PROG" "$1" >&2
-    exit 2
-  }
-  if $default_log; then check_log_path "$log.lock"; fi
-  exec 9>>"$log.lock" || exit 2
-  if ! lock_fd9; then
-    printf '%s another reap run holds %s; exiting\n' "$(date -Is)" "$log.lock"
-    exit 0
-  fi
-  if $default_log; then
-    check_log_path "$log"
-    if ! $dry_run && [[ -f "$log" ]]; then
-      log_bytes=$(wc -c <"$log") || {
-        printf '%s: cannot read log size: %s\n' "$PROG" "$log" >&2
-        exit 2
-      }
-      if ((log_bytes >= 1048576)); then
-        check_log_path "$log.1"
-        mv -f -- "$log" "$log.1" || exit 2
-      fi
-    fi
-    (umask 077 && : >>"$log") || exit 2
-  fi
-  exec > >(tee -a -- "$log") 2>&1
+  # shellcheck source=lib/worktree-reap-log.sh
+  . "$SCRIPT_DIR/lib/worktree-reap-log.sh" 2>/dev/null || lib_missing worktree-reap-log.sh
+  reap_log_open "$state_dir" "$log" "$default_log" "$dry_run"
 fi
 
 export GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=never
