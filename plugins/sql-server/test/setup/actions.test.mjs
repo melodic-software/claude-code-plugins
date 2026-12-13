@@ -177,6 +177,25 @@ describe('diff, apply, check and status change nothing (B13, S142)', () => {
     assert.equal(line.keys, undefined);
   });
 
+  it('check and status report an environment the server closed when nothing is pending', async () => {
+    const box = sandbox();
+    writeFileSync(join(box.dirs.data, RELOAD_STATE_FILE), JSON.stringify({ pending: [], closed: ['prod'], since: '2026-12-01T00:00:00.000Z' }));
+    const check = await box.run('check');
+    assert.match(check.stdout, /^WARN {2}pending widening: .*\bprod\b closed since 2026-12-01T00:00:00\.000Z/m);
+    assert.doesNotMatch(check.stdout, /^PASS {2}pending widening/m);
+    const status = await box.run('status');
+    assert.equal(status.status, 0, status.stderr);
+    const line = status.stdout.split('\n').map((text) => JSON.parse(text)).find(({ kind }) => kind === 'pending-widening');
+    assert.deepEqual(line, { kind: 'pending-widening', keys: [], closed: ['prod'] });
+  });
+
+  it('check reports held widening and a closed environment together', async () => {
+    const box = sandbox();
+    writeFileSync(join(box.dirs.data, RELOAD_STATE_FILE), JSON.stringify({ pending: ['/environments/added'], closed: ['prod'], since: '2026-12-01T00:00:00.000Z' }));
+    const check = await box.run('check');
+    assert.match(check.stdout, /^WARN {2}pending widening: \/environments\/added held .*\bprod\b closed/m);
+  });
+
   for (const broken of ['.claude.json', '.mcp.json']) {
     it(`check reports a ${broken} that does not parse as a FAIL row and status as a JSON line, instead of stopping`, async () => {
       const box = sandbox();

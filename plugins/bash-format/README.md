@@ -1,10 +1,10 @@
 # bash-format
 
 A Claude Code plugin that formats and lints shell scripts as two separate concerns, each where your
-repository has opted into its tool. Formatting runs [shfmt](https://github.com/mvdan/sh) once per
-batch of tool calls in a Claude Code session and again at git pre-commit for every author; linting
-runs [ShellCheck](https://www.shellcheck.net/) at pre-commit and reports on the lines the commit
-adds. No finding reaches Claude on each edit, and nothing fixes a lint finding for you.
+repository has opted into its tool. Formatting runs [shfmt](https://github.com/mvdan/sh) after each
+`Write` or `Edit` of a shell script in a Claude Code session and again at git pre-commit for every
+author; linting runs [ShellCheck](https://www.shellcheck.net/) at pre-commit and reports on the
+lines the commit adds. No finding reaches Claude on each edit, and nothing fixes a lint finding for you.
 
 The hooks run only the plugin's two shipped adapters: the **shfmt adapter**, where an `.editorconfig`
 section names shell files, and the **ShellCheck adapter**, for every staged `.sh` and `.bash`
@@ -43,7 +43,7 @@ The plugin ships no rules of its own.
   a file. For what each does, see the DESCRIPTION section and the `--apply-ignore` entry of the
   [shfmt manual page](https://github.com/mvdan/sh/blob/master/cmd/shfmt/shfmt.1.scd), which the
   [mvdan/sh README: shfmt](https://github.com/mvdan/sh#shfmt) section links.
-- **Drift already in the file is rewritten whole.** The batch payload carries no pre-edit bytes, so a
+- **Drift already in the file is rewritten whole.** The hook payload carries no pre-edit bytes, so a
   file that already drifted from your style is formatted in full, as the pre-commit entry would.
 - **A rewrite that would change an array subscript is put back.** shfmt parses an unquoted
   subscript as arithmetic and spaces it, because it cannot know the array is associative, so
@@ -225,7 +225,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
-| `bash_format_enabled` | boolean | `true` | After each batch of tool calls, run shfmt over the shell scripts it wrote, where the repository's .editorconfig opts in |
+| `bash_format_enabled` | boolean | `true` | After each Write or Edit, run shfmt over the shell script it wrote, where the repository's .editorconfig opts in |
 | `bash_format_lint_gitignored` | boolean | `false` | By default the hook leaves a file the repository gitignores alone: it is not rewritten or linted, since a rewrite of an ignored file has no git checkout to undo it. Set true to act on gitignored files too. A tracked file that matches an ignore pattern is always in scope. |
 
 ### How to set these

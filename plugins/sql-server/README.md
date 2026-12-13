@@ -316,7 +316,7 @@ registration, `--no-approval` included.
 The server answers the stateless 2026-07-28 MCP protocol (`server/discover` and per-request
 `_meta`) and the `initialize`-based 2025-11-25 protocol, with the same `tools/list` in both. A
 successful call returns its result as JSON text only, with no `structuredContent`. Annotations mark
-the five tools that reach no write `readOnlyHint` and `write`, `script_dry_run`, `script_commit`
+the six tools that reach no write `readOnlyHint` and `write`, `script_dry_run`, `script_commit`
 and `apply_config` `destructiveHint`; they are hints a client may ignore, and the approval flag on
 those four stays the control. `query`, `list_objects` and
 `describe_object` declare `anthropic/maxResultSizeChars` at the default `limits.maxResultChars`
@@ -349,7 +349,8 @@ write identity needs no `--env` entry: its `clientId` comes from the config.
 - **Approval on every call.** `write` carries `_meta["anthropic/requiresUserInteraction"]: true`,
   so Claude Code shows its permission prompt on every call in every permission mode, and no allow
   rule skips it. In `dontAsk` mode Claude Code denies the call, and a `--permission-prompt-tool`
-  cannot approve it. The other five tools stay unflagged. The one exception is a valid
+  cannot approve it. `script_dry_run`, `script_commit` and `apply_config` carry the same flag; the
+  six tools that reach no write stay unflagged. The one exception is a valid
   `--no-approval` (see [The server](#the-server)): every allowed environment that takes writes
   declares `local: true`, so the flag is dropped from `write`, and a write to an environment whose
   config in force no longer declares `local: true` is refused (`write-not-opted-in`). Removing
@@ -1029,7 +1030,7 @@ allow-list check B1/S140, and prints one line per check:
 | Check | What passes |
 | --- | --- |
 | S1/S2 | Every write, DDL and session-state statement sent through `query` is refused, in each of two rounds. A statement the reject list lets through, such as `SELECT NEXT VALUE FOR` on a sequence, must meet a permission refusal. Each write is also sent straight to the server as the read-only login, past the reject list, and must meet a permission refusal there. After each attempt, a probe call shows the isolation level and lock timeout in force and no open transaction in its own session, and no plugin session holds a transaction. On the container, a fourth registration serves a `local` environment on `127.0.0.1` whose reads skip the reject list: each session-state statement is sent to the server there, and the next call must still run with `XACT_ABORT ON`, implicit transactions off, the pinned isolation and lock timeout, and `@@TRANCOUNT` 0. The database, read as `sa`, is unchanged at the end. |
-| S4 | `write` carries `_meta["anthropic/requiresUserInteraction"]: true` and the other tools do not. Without `--write`, the server refuses `write` for the missing opt-in even though the write login's variables are set, and the database stays unchanged. With `--write`, `query` still runs as the read-only login. A `write` that affects `expectedRows` rows commits. A `write` whose predicate matches 3 rows when `expectedRows` is 1 stops at the server's bound of 2, rolls back with `rolled-back-count-mismatch` and leaves the table unchanged. After either write, no plugin session holds a transaction. |
+| S4 | `write`, `script_dry_run`, `script_commit` and `apply_config` carry `_meta["anthropic/requiresUserInteraction"]: true` and the other tools do not. Without `--write`, the server refuses `write` for the missing opt-in even though the write login's variables are set, and the database stays unchanged. With `--write`, `query` still runs as the read-only login. A `write` that affects `expectedRows` rows commits. A `write` whose predicate matches 3 rows when `expectedRows` is 1 stops at the server's bound of 2, rolls back with `rolled-back-count-mismatch` and leaves the table unchanged. After either write, no plugin session holds a transaction. |
 | S98 | The run's config names an audit directory. Each of the two writes sent left one pending line closed by its outcome line (`committed`, `rolled-back-count-mismatch`); every line parses, and each pending line holds a SHA-256 digest and no statement text. |
 | S88/S99 | In a fourth database, through its own `--write` registration: an `UPDATE` on a table whose AFTER trigger writes two rows per row, a `DELETE` whose foreign key cascades, and a `MERGE` that updates one row and inserts one each commit with a count equal to the rows their target changed, read as `sa`; the same shapes with a wrong `expectedRows` roll back and leave the tables unchanged; an `INSERT ... VALUES` commits with the bound placed after `INSERT`; an `INSERT` while an `INSTEAD OF INSERT` trigger is enabled is refused with nothing inserted; and a write whose session `sa` kills while its trigger waits returns `unknown`, records `unknown` in the audit, and leaves the row unchanged; a write from the same environment's `--write --no-approval` registration while the linked server `lnk` exists is refused and changes nothing. Local container only. |
 | S5 | Each tool refuses `database: "other"` before connecting. A three-part name into `other` is refused because the login cannot access that database. `list_objects` shows only `app`. |

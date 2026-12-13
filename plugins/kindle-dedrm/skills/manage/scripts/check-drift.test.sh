@@ -106,6 +106,25 @@ fi
 assert_contains "missing-pin error names the file" "$(cat "${TMP}/pin.err")" \
   "${TMP}/versions.md"
 
+awk '
+  /^http_status\(\)/ { keep = 1 }
+  keep { print }
+  keep && /^}$/ { exit }
+' "${SUT}" >"${TMP}/http_status.sh"
+# shellcheck source=/dev/null
+source "${TMP}/http_status.sh"
+
+mkdir -p "${TMP}/bin-ok" "${TMP}/bin-down"
+printf '#!/usr/bin/env bash\nprintf 200\n' >"${TMP}/bin-ok/curl"
+printf '#!/usr/bin/env bash\nprintf 000\nexit 6\n' >"${TMP}/bin-down/curl"
+chmod +x "${TMP}/bin-ok/curl" "${TMP}/bin-down/curl"
+
+got_ok="$(PATH="${TMP}/bin-ok:${PATH}" http_status "https://example.test/")"
+assert_eq "http_status() passes a reachable host's code through" "200" "${got_ok}"
+got_down="$(PATH="${TMP}/bin-down:${PATH}" http_status "https://example.test/")"
+assert_eq "http_status() reports 000 when curl prints 000 and exits non-zero (host unreachable), matching the [UNREACH] arms" \
+  "000" "${got_down}"
+
 if ((fails > 0)); then
   printf 'FAIL: %d assertion(s) failed\n' "${fails}" >&2
   exit 1
