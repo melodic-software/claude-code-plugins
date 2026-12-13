@@ -315,7 +315,8 @@ flow the PR's base repository takes `<owner>/<repo>`'s place, named explicitly.
     select(.in_reply_to_id == <original-id>)'`; issue-level → `gh api --paginate
     "repos/<owner>/<repo>/issues/<pr>/comments?per_page=100" --jq '.[].body'`. Querying only
     issues/comments false-fails a correctly posted inline reply; so does dropping `--paginate`,
-    since these endpoints return 30 per page oldest-first and your reply is the newest item
+    since one page can miss your reply, the newest item (page size and order: [GitHub, About
+    pagination](https://docs.github.com/en/rest/using-the-rest-api/using-pagination-in-the-rest-api#about-pagination))
 - [ ] D6. Fix if VALID (fix now) → edit, `git add <specific-files>` (never `-A` or `.`),
   commit. Do not push per finding: the round pushes once, after every VALID (fix now) finding in
   it has its D6 commit and every reviewer on the head has finished, since each push starts a full
@@ -341,8 +342,8 @@ flow the PR's base repository takes `<owner>/<repo>`'s place, named explicitly.
     "repos/<owner>/<repo>/issues/<pr>/comments?per_page=100" --jq '.[] |
     select((.body | contains("<sha>")) and .user.login == "<posting-identity>") | .body'`.
     Constrain on both the SHA and the posting identity, and never on `.[-1]`. `.[-1]` is wrong
-    because these endpoints return oldest-first, so on an unpaginated list it is the 30th-oldest
-    comment. SHA alone is wrong because this is a control gate you act on: anyone else quoting the
+    because on an unpaginated list it is the last item of one page, not the newest comment (page
+    size and order: [GitHub, About pagination](https://docs.github.com/en/rest/using-the-rest-api/using-pagination-in-the-rest-api#about-pagination)). SHA alone is wrong because this is a control gate you act on: anyone else quoting the
     fix SHA, a reviewer or another bot, satisfies it, and the check reports your reply as posted
     when the write failed. `<posting-identity>` is the login you posted as (the bot-identity
     wrapper's account when the project has one, your own otherwise)
