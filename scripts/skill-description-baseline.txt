@@ -220,7 +220,7 @@ plugins/songwriting/skills/practice/SKILL.md 349
 plugins/songwriting/skills/revise/SKILL.md 346
 plugins/songwriting/skills/rhyme/SKILL.md 336
 plugins/songwriting/skills/song-form/SKILL.md 334
-plugins/songwriting/skills/suno/SKILL.md 337
+plugins/songwriting/skills/suno/SKILL.md 336
 plugins/songwriting/skills/workflow/SKILL.md 344
 plugins/source-control/skills/babysit-loop/SKILL.md 303
 plugins/source-control/skills/babysit-prs/SKILL.md 348
