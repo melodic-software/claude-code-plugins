@@ -265,7 +265,7 @@ dropped straight to `unknown` on a single missing field would contradict it:
 A "not computable" shape drops out of the combination rule; the surviving shape stands alone, and
 `unknown` follows only when neither survives. Absurd values fail open, never closed: the consumer
 never skips its conservative path on data it cannot trust, and never fabricates a zone. `unknown`
-means there is no reading, and each consumer then takes the path it states for `unknown`.
+always means "take the conservative route".
 
 ## Occupancy and combination rule
 
@@ -833,8 +833,7 @@ the OpenTelemetry `claude_code.api_request` event and the session transcript, wh
 occupancy, still cannot supply a snapshot.
 
 **What a consumer must do.** Nothing changes about the resolution rules. `unknown` still means
-there is no reading, and each consumer takes the path it states for it. What changes is how a
-consumer *reports* it:
+take the conservative route. What changes is how a consumer *reports* it:
 
 - Report `unknown` in such a session as **"no instrument in this environment"**, never as a defect,
   a broken install, or a reason to ask the operator to fix something.
@@ -846,8 +845,8 @@ consumer *reports* it:
   format we do not treat as a stable interface, where a field can keep its name and stop meaning
   full-context occupancy with nothing to detect it; and the OpenTelemetry token metric is
   a cumulative counter, not occupancy. A wrong zone is strictly worse than `unknown`: `unknown`
-  sends each consumer to the path it states for a missing reading, while a misread occupancy can
-  read `light` on a nearly full window.
+  routes to the conservative path, while a misread occupancy can read `light` on a nearly full
+  window.
 - **`unknown` carries no direction.** It is not evidence of a full window and not evidence of an
   empty one. A consumer that wants a fork or handoff trigger in an environment with no instrument
   must drive it from something else, either an explicit operator request or an observation it

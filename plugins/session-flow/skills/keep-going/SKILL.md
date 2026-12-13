@@ -72,7 +72,7 @@ Keep taken-over and redone lists separate; never redo confirmed items.
 ## Zone input, active verification & autonomy policy
 
 - **Zone input:** Query `mcp__context-usage__status` (or reader contract) before step 5 continuation; never self-estimate. Absent/`unknown` -> judge conservatively from response quality. Degraded zone/evidence does not stop steps 1–4; route continuation via `/session-flow:workflow continue` ([`../workflow/context/continuation.md`](../workflow/context/continuation.md)).
-- **Active-verification protocol:** Read real output first; elapsed time raises suspicion only and never authorizes a kill; **treat ambiguous evidence as alive**.
+- **Active verification:** Read real output first; elapsed time raises suspicion only and never authorizes a kill; **treat ambiguous evidence as alive**.
 - **Autonomy:** Auto-resume safe/idempotent/read-only work without asking (put status notes in the same message as the next action; never stop on an offer to continue). **Gate** before re-firing external side effects (push, PR comment, message, deploy, mutation) or killing/restarting work whose death step 2 could not prove.
 
 ## After a usage limit lifts. Go, don't summarize
@@ -84,7 +84,7 @@ Keep taken-over and redone lists separate; never redo confirmed items.
   python3 "${CLAUDE_PLUGIN_ROOT}/skills/keep-going/scripts/check-usage-limit-reset.py" "<limit message text>" --received "<ISO-8601 with offset or Z>"
   ```
 
-  Pass `--received` with the timestamp of the transcript entry holding the message (or else the time it was captured); without it, a clock time already past today reads as passed even when it meant tomorrow. When no time is known, omit `--received` and treat exit `0` like exit `1`: provisional until the live re-check confirms it. Exit `0` = reset passed (resumable); exit `1` = provisional until live re-check confirms (only then `/session-flow:handoff` and stop); exit `2` = unparsable (incl. `no reset clause found` -> ask operator, bad `--received` -> fix & rerun, or date-bearing `Sep 8, 6pm` -> never treat as lifted); exit `3` = timezone resolution failure.
+  Pass `--received` with the timestamp of the transcript entry holding the message (or else the time it was captured); without it, a clock time already past today reads as passed even when it meant tomorrow. When no time is known, omit `--received` and treat exit `0` as provisional (`1`). Exit `0` = reset passed (resumable); exit `1` = provisional until live re-check confirms (only then `/session-flow:handoff` and stop); exit `2` = unparsable (incl. `no reset clause found` -> ask operator, bad `--received` -> fix & rerun, or date-bearing `Sep 8, 6pm` -> never treat as lifted); exit `3` = timezone resolution failure.
 - **Live re-check:** A captured limit message is account-bound and never drives still-blocked alone. Use `/usage` (operator-relayed) or `mcp__rate-limits__status`. If no live reading is obtainable (mods off, plugin disabled, policy refusal, `verdict: "unknown"`), **ask the operator** which account is active and whether it has headroom; never invent a window or conclude still-blocked.
 - **Account comparison:** Run before reading message against live data (whole `claude auth status --json`, never truncated; don't drive account rotation):
 
