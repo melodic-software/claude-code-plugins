@@ -249,3 +249,42 @@ describe('registrationWidens compares a new argv with the stored entry', () => {
     assert.deepEqual(registrationWidens(undefined, argvOf()), ['no registration of this name is stored yet']);
   });
 });
+
+describe('registrationWidens compares the four paths as paths', () => {
+  const argvFrom = ({ node, launch, config, dataDir }) => ['--scope', 'user', 'sql-server', '--', node, launch, '--config', config, '--environment', 'alpha', '--data-dir', dataDir];
+  const storedFrom = ({ node, launch, config, dataDir }) => ({ type: 'stdio', command: node, args: [launch, '--config', config, '--environment', 'alpha', '--data-dir', dataDir], env: {} });
+
+  const winStored = { node: 'C:/Users/me/node.exe', launch: 'C:/Users/me/data/server/src/launch.mjs', config: 'C:/Users/me/sql.json', dataDir: '/Users/me/data' };
+  const winNext = { node: 'C:\\Users\\me\\node.exe', launch: 'c:\\users\\ME\\data\\server\\src\\launch.mjs', config: 'C:\\Users\\Me\\sql.json', dataDir: '/users/ME/data' };
+
+  it('finds nothing wider on win32 when the paths differ only by separator or letter case', () => {
+    assert.deepEqual(registrationWidens(storedFrom(winStored), argvFrom(winNext), 'win32'), []);
+  });
+
+  for (const key of ['node', 'launch', 'config', 'dataDir']) {
+    it(`names a really different ${key} path on win32, as written`, () => {
+      const reasons = registrationWidens(storedFrom(winStored), argvFrom({ ...winNext, [key]: `${winNext[key]}2` }), 'win32');
+      assert.equal(reasons.length, 1);
+      assert.ok(reasons[0].includes(winStored[key]) && reasons[0].includes(`${winNext[key]}2`), reasons[0]);
+    });
+  }
+
+  const posixStored = { node: '/opt/node/bin/node', launch: '/home/me/data/server/src/launch.mjs', config: '/home/me/sql.json', dataDir: '/home/me/data' };
+
+  it('finds nothing wider on posix when the paths differ only by redundant separators or dot segments', () => {
+    const next = { node: '/opt//node/bin/node', launch: '/home/me/./data/server/src/launch.mjs', config: '/home/me//sql.json', dataDir: '/home/me/data/.' };
+    assert.deepEqual(registrationWidens(storedFrom(posixStored), argvFrom(next), 'linux'), []);
+  });
+
+  for (const key of ['node', 'launch', 'config', 'dataDir']) {
+    it(`names a ${key} path differing only in case on posix`, () => {
+      const reasons = registrationWidens(storedFrom(posixStored), argvFrom({ ...posixStored, [key]: posixStored[key].toUpperCase() }), 'linux');
+      assert.equal(reasons.length, 1, reasons.join('; '));
+    });
+
+    it(`names a ${key} path differing only by a backslash on posix`, () => {
+      const reasons = registrationWidens(storedFrom(posixStored), argvFrom({ ...posixStored, [key]: posixStored[key].replace(/\/(?=[^/]*$)/, '\\') }), 'linux');
+      assert.equal(reasons.length, 1, reasons.join('; '));
+    });
+  }
+});
