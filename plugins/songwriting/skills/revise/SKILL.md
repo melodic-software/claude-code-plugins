@@ -93,6 +93,12 @@ one. Before loading any bundled `templates/<name>.md`, check
 `${CLAUDE_PROJECT_DIR}/songwriting/templates/pat-pattison/<name>.md` first: a project-level
 override wins over the bundled default, first match, per that file's "Template override".
 
+## Next
+
+/songwriting:suno
+
+For a locked or changed lyric to hear in Suno. At run end, offer it; never run it unasked.
+
 ## Related
 
 - Blank page, seed, or stuck fragment: /songwriting:workflow.
@@ -101,4 +107,3 @@ override wins over the bundled default, first match, per that file's "Template o
 - Song structure and form craft dimension: /songwriting:song-form.
 - Sensory imagery and cliche repair: /songwriting:object-writing.
 - Metaphor repair: /songwriting:metaphor.
-- Format finished lyrics for Suno: /songwriting:suno.
