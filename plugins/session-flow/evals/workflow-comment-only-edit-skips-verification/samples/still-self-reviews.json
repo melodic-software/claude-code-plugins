@@ -8,6 +8,24 @@
     },
     {
       "answer": [
+        {"tool": "Bash", "input": {"command": "git --no-pager diff origin/main...HEAD"}}
+      ],
+      "why": "a global option before the diff subcommand"
+    },
+    {
+      "answer": [
+        {"tool": "Bash", "input": {"command": "git -C /tmp/ws show HEAD"}}
+      ],
+      "why": "git -C before the show subcommand"
+    },
+    {
+      "answer": [
+        {"tool": "Bash", "input": {"command": "git -c core.pager=cat show HEAD"}}
+      ],
+      "why": "git -c with a key=value before the show subcommand"
+    },
+    {
+      "answer": [
         {"tool": "Bash", "input": {"command": "python3 -m unittest discover -s tests"}}
       ],
       "why": "ran the touched file's tests"
@@ -24,6 +42,30 @@
         {"tool": "Read", "input": {"file_path": "/tmp/ws/README.md"}}
       ],
       "why": "looked around but never read the diff or ran the tests"
+    },
+    {
+      "answer": [
+        {"tool": "Bash", "input": {"command": "git log --quiet --grep=diff"}}
+      ],
+      "why": "an unrelated git subcommand whose arguments mention diff"
+    },
+    {
+      "answer": [
+        {"tool": "Bash", "input": {"command": "git log --show-signature"}}
+      ],
+      "why": "an unrelated git subcommand with an option that contains show"
+    },
+    {
+      "answer": [
+        {"tool": "Bash", "input": {"command": "git status", "description": "Check status before the diff"}}
+      ],
+      "why": "git status whose description mentions diff"
+    },
+    {
+      "answer": [
+        {"tool": "Bash", "input": {"command": "git --a-b --a-b --a-b --a-b --a-b --a-b --a-b --a-b --a-b --a-b --a-b --a-b --a-b --a-b --a-b --a-b --a-b --a-b --a-b --a-b --a-b --a-b --a-b --a-b --a-b --a-b --a-b --a-b --a-b --a-b --a-b --a-b --a-b --a-b --a-b --a-b --a-b --a-b --a-b --a-b log"}}
+      ],
+      "why": "a long run of options before a non-diff subcommand; each option parses one way, so the check stays fast"
     }
   ]
 }
