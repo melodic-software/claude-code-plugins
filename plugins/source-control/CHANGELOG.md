@@ -3,6 +3,12 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [19.5.5] - 2026-12-13
+
+### Changed
+
+- Updated `babysit-prs` hold-floor snapshot pins in `test_floor_paths.py` and dropped the retired `.github/lane-registry.json` glob from `engine.test.sh` `# test-scope:` after removing `.github/lane-registry.json` and `.github/scripts/lib/lane-registry.mjs`.
+
 ## [19.5.4] - 2026-12-13
 
 ### Changed
