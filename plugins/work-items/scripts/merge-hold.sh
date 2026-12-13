@@ -60,7 +60,7 @@ done
   exit 2
 }
 # shellcheck source=../lib/gh.sh
-. "${BASH_SOURCE[0]%/*}/../lib/gh.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/../lib/gh.sh"
 gh_present || {
   err "gh is not on PATH"
   exit 8
