@@ -49,6 +49,15 @@ from statistics import NormalDist
 
 SCHEMA = "audit-sessions.observer-labels/v1"
 GATE_STRATUM = "gate_observed"
+STRATA = (
+    "now_append",
+    "now_submit",
+    "next_append",
+    "queue",
+    "digest",
+    "band_only",
+    GATE_STRATUM,
+)
 GATE_PER_SESSION = 10
 STRATUM_MIN = 10
 RULE_KEY_MIN = 3
@@ -110,6 +119,11 @@ class InputError(Exception):
     pass
 
 
+def check_field(field: str) -> None:
+    if field not in FIELDS:
+        raise InputError(f"field {field!r} is not one of {tuple(FIELDS)}")
+
+
 def read_jsonl(path: Path) -> list[dict]:
     rows = []
     try:
@@ -147,8 +161,10 @@ def units_of(events: list[dict], path: str) -> tuple[list[dict], dict]:
             duplicates += 1
             continue
         seen.add(row["id"])
-        if not isinstance(row.get("stratum"), str):
-            raise InputError(f"{path}: event {row['id']} needs a string stratum")
+        if row.get("stratum") not in STRATA:
+            raise InputError(
+                f"{path}: event {row['id']} has stratum {row.get('stratum')!r}, not one of {STRATA}"
+            )
         kept.append(row)
     gate = [(i, r) for i, r in enumerate(kept) if r["stratum"] == GATE_STRATUM]
     for _, r in gate:
@@ -388,6 +404,8 @@ def field_alpha(
 def run_alpha(args: argparse.Namespace) -> tuple[str, dict]:
     if len(args.labels) < 2:
         raise InputError("alpha needs a labels file per labeler, at least 2")
+    for field in args.field or []:
+        check_field(field)
     coders = []
     for path in args.labels:
         rows: dict[str, dict] = {}
@@ -421,6 +439,7 @@ def wilson(k: float, n: float) -> list[float] | None:
 
 
 def run_share(args: argparse.Namespace) -> tuple[str, dict]:
+    check_field(args.field)
     labels = read_jsonl(args.labels)
     weight_of: dict[str, float] | None = None
     if args.sample is not None:
@@ -429,7 +448,7 @@ def run_share(args: argparse.Namespace) -> tuple[str, dict]:
             weight_of = {e["id"]: float(e["weight"]) for e in env["data"]["sample"]}
         except (OSError, ValueError, KeyError, TypeError) as exc:
             raise InputError(f"{args.sample}: not a sample envelope ({exc!r})") from exc
-    allowed = FIELDS.get(args.field)
+    allowed = FIELDS[args.field]
     excluded: Counter[str] = Counter()
     counts: Counter[str] = Counter()
     weighted: Counter[str] = Counter()

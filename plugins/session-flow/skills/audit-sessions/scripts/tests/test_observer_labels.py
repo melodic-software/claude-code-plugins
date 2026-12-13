@@ -114,6 +114,15 @@ def test_a_value_outside_the_field_schema_is_an_error(tmp_path):
     assert "Valid" in envelope(result)["summary"]
 
 
+@pytest.mark.parametrize("command", ["alpha", "share"])
+def test_a_field_outside_the_guide_is_an_error(tmp_path, command):
+    files = coder_files(tmp_path, "would_change", [["yes"], ["no"]])
+    labels = files if command == "alpha" else files[:1]
+    result = run_cli(SCRIPT, command, "--labels", *labels, "--field", "wouldchange")
+    assert result.returncode == 2
+    assert "wouldchange" in envelope(result)["summary"]
+
+
 def test_the_label_guide_lists_the_values_the_script_accepts():
     import observer_labels
 
@@ -221,6 +230,15 @@ def test_sample_meets_the_stratum_and_rule_key_minima_and_fills_to_100(tmp_path)
     assert by_stratum["now_append"] > by_stratum["next_append"] > by_stratum["queue"], (
         "the rest is proportional"
     )
+
+
+def test_a_stratum_outside_the_route_strata_is_an_error(tmp_path):
+    rows = [gate_row(k, "s1", "git push", f"2026-12-01T10:0{k}:00Z") for k in range(3)]
+    rows[1]["stratum"] = "gate-observed"
+    events = write_jsonl(tmp_path / "events.jsonl", rows)
+    result = run_cli(SCRIPT, "sample", "--events", str(events))
+    assert result.returncode == 2
+    assert "gate-observed" in envelope(result)["summary"]
 
 
 def test_sample_takes_every_event_when_the_window_holds_fewer_than_100(tmp_path):
