@@ -216,11 +216,14 @@ resolve through the `claude-api` skill at the moment of use; this chapter carrie
 - **Carries, as method:** worker returns are recall-grade; find first, filter separately when
   recall matters; for destructive or irreversible operations under auto-accept, a mechanism (a
   `PreToolUse` hook or a `permissions.deny` rule) is the control and a written rule is the weaker
-  one; hard facts are pointers.
+  one; hard facts are pointers; remove instructed self-check lines from prompts you author, while
+  architected review (a fresh-context reviewer that never saw your rationale, or a
+  different-vendor verifier) and the security, destructive-operation, managed-upstream-file, and PR
+  merge gates stay as standing policy.
 - **Reversed:** the `high` effort default, the thinking-disable configuration rule, and the
   stated-facts finding.
-- **Not imported:** the instructed re-check removal, the delegation floor, and the
-  correction-narration rule. The verification and orchestration chapters apply unchanged.
+- **Not imported:** the delegation floor and the correction-narration rule. The verification and
+  orchestration chapters apply unchanged.
 - **Do not read another version's chapter.** Meta-rule 3 in the skill body owns this routing.
 
 ## Sources
