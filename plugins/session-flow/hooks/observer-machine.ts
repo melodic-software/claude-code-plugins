@@ -396,8 +396,7 @@ export const step = (s: State, e: Event, o: Options): Result => {
     }
     case 'check-requested': {
       const state = e.turnId === s.requestedTurn ? { ...s, requested: Math.max(0, s.requested - 1) } : s
-      if (e.failed) return followUp(state, o, true)
-      if (e.paused) return followUp(state, o, true)
+      if (e.failed || e.paused) return followUp(state, o, true)
       if (s.inFlight) return followUp({ ...state, busyDropped: s.busyDropped + 1 }, o, false)
       if (e.skip > 0) {
         const r = followUp(state, o, false)
