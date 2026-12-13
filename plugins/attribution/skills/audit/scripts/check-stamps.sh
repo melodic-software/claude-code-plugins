@@ -158,10 +158,6 @@ repo_identity() {
   local url
   url="$(git -c core.fsmonitor= -C "$1" remote get-url origin 2>/dev/null | tr -d '\r')"
   url="${url%.git}"
-  # Only the path of an origin URL is printed: the host, and any userinfo
-  # (a token or password) before it, never reach the envelope. A URL with a
-  # scheme but no path, or any other form carrying an "@", falls back to the
-  # read root's absolute path.
   if [[ "$url" =~ ^[A-Za-z][A-Za-z0-9+.-]*://[^/]*/(.+)$ ]]; then
     printf '%s' "${BASH_REMATCH[1]}"
   elif [[ "$url" =~ ^[^@/]+@[^:/]+:(.+)$ ]]; then

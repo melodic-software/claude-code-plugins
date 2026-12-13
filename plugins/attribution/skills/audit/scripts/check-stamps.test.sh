@@ -14,7 +14,6 @@ if ! command -v jq >/dev/null 2>&1; then
   exit 0
 fi
 
-# check-jsonschema is a pip --user install in CI; its user site lives under the real HOME.
 PIP_USER_SITE_HOME="${HOME:-}"
 export HOME="$TEST_TMPDIR/home"
 export CLAUDE_PROJECT_DIR="$TEST_TMPDIR/noconfig"
