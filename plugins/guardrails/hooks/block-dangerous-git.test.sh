@@ -2098,9 +2098,10 @@ if (ulimit -s 512) 2>/dev/null; then
   assert_exit "512 KB stack: a huge-stack limits file still denies the 141-hop chain" 2 "$BDG_RC"
   assert_contains "512 KB stack: the huge-stack-file deny names the alias chain" "$BDG_ERR" "alias chain"
 fi
-expect "attended: two dangerous forms deny on the first" 2 \
+expect "attended: two dangerous forms deny once, naming both" 2 \
   --command "git reset --hard; git clean -fd" --cwd "$REPO_SHA1" --chdir "$REPO_SHA1" -- CLAUDE_CODE_SESSION_ATTENDED=1
 assert_contains "attended: the reason names reset --hard" "$GUARD_ERR" "git reset --hard discards"
+assert_contains "attended: the reason names clean -f" "$GUARD_ERR" "git clean with a force flag"
 expect "attended: a dangerous form beside an unreadable PowerShell sink denies" 2 \
   --tool PowerShell --command 'git reset --hard; iex "x"' --cwd "$REPO_SHA1" --chdir "$REPO_SHA1" -- CLAUDE_CODE_SESSION_ATTENDED=1
 for _att in 1 0 "" true; do

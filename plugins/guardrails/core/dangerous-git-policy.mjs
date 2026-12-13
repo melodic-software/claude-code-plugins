@@ -326,6 +326,16 @@ export function evaluateDangerousGitCommand(input) {
       warnings: ctx.warnings,
     };
   }
+  if (ctx.findings.length > 0) {
+    return {
+      decision: "deny",
+      reason: ctx.findings.map((f) => f.reason).join("\n\n"),
+      ruleId: ctx.findings[0].ruleId,
+      form: ctx.findings[0].form,
+      findings: ctx.findings,
+      warnings: ctx.warnings,
+    };
+  }
   return {
     decision: "allow",
     reason: "",

@@ -264,6 +264,8 @@ for rdt_att in 1 0 ""; do
   assert_absent "attended=[$rdt_att]: a root delete is never handed to the owner" "$GUARD_ERR" "! prefix"
 done
 expect "attended unset: rm -rf / denies" 2 --command 'rm -rf /'
+assert_eq "attended unset: no ask document" "" "$GUARD_OUT"
+assert_absent "attended unset: a root delete is never handed to the owner" "$GUARD_ERR" "! prefix"
 expect "attended: a bare variable denies" 2 --command 'rm -rf "$X"' -- CLAUDE_CODE_SESSION_ATTENDED=1
 expect "attended: a target outside the tree denies" 2 "${RDT_CWD[@]}" --command 'rm -rf /etc/x' -- CLAUDE_CODE_SESSION_ATTENDED=1
 assert_contains "attended: the outside-tree reason names the target" "$GUARD_ERR" "recursive delete of '/etc/x'"

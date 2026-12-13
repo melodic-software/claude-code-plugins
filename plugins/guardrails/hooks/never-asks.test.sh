@@ -80,7 +80,7 @@ assert_contains "block-root-delete-target: a root delete says BLOCKED" "$GUARD_E
 assert_absent "block-root-delete-target: a root delete is never handed to the owner" "$GUARD_ERR" "! prefix"
 
 UNSAFE_NOTE='holds characters that cannot be shown safely'
-for unsafe in $'git reset --hard main\u202e' $'git reset --hard main\e[2K'; do
+for unsafe in $'git reset --hard main\xe2\x80\xae' $'git reset --hard main\e[2K'; do
   label=$(printf '%q' "$unsafe")
   guard_invoke --hook "$HOOK_DIR/block-dangerous-git.sh" --command "$unsafe" \
     --cwd "$REPO" --chdir "$REPO" -- HOME="$TEST_TMPDIR/home"
@@ -101,7 +101,7 @@ done
 
 DH_LIB="$TOP/plugins/disk-hygiene/lib"
 for tail_tool in Bash PowerShell; do
-  for tail_cmd in 'git reset --hard' $'git reset --hard main\u202e'; do
+  for tail_cmd in 'git reset --hard' $'git reset --hard main\xe2\x80\xae'; do
     label="$tail_tool $(printf '%q' "$tail_cmd")"
     guard_invoke --tool "$tail_tool" --hook "$HOOK_DIR/block-dangerous-git.sh" --command "$tail_cmd" \
       --cwd "$REPO" --chdir "$REPO" -- HOME="$TEST_TMPDIR/home"
@@ -117,6 +117,42 @@ for tail_tool in Bash PowerShell; do
     assert_eq "owner-run tail: refuse.sh and block-dangerous-git.mjs agree ($label)" "$sh_tail" "$node_tail"
     assert_eq "owner-run tail: refuse.sh and disk-hygiene agree ($label)" "${sh_tail%$'\n'}" "$py_tail"
   done
+done
+
+RH_SCRIPTS="$TOP/plugins/repo-hygiene/skills/clean/scripts"
+RH_DATA="$TEST_TMPDIR/repo-hygiene-data"
+# shellcheck source=../../repo-hygiene/skills/clean/scripts/lib/run-marker.sh
+source "$RH_SCRIPTS/lib/run-marker.sh"
+RH_MARKER=""
+run_marker_path_to RH_MARKER "$RH_DATA" never-asks
+run_marker_write "$RH_MARKER"
+
+withheld_by_all() {
+  local ch="$1" out
+  guard_invoke --hook "$HOOK_DIR/block-dangerous-git.sh" --command "git reset --hard a${ch}b" \
+    --cwd "$REPO" --chdir "$REPO" -- HOME="$TEST_TMPDIR/home"
+  [[ "$GUARD_ERR" == *"$UNSAFE_NOTE"* ]] && printf 'sh '
+  out=$(jq -n --arg c "git reset --hard a${ch}b" --arg d "$REPO" '{tool_name:"Bash",cwd:$d,tool_input:{command:$c}}' |
+    HOME="$TEST_TMPDIR/home" node "$HOOK_DIR/block-dangerous-git.mjs" 2>&1 >/dev/null)
+  [[ "$out" == *"$UNSAFE_NOTE"* ]] && printf 'mjs '
+  out=$(python3 -I -c 'import sys; sys.path.insert(0, sys.argv[1]); import guard_powershell_rules as g; print(g.owner_run_tail(sys.argv[2], "Bash"))' \
+    "$DH_LIB" "git clean -fdx a${ch}b")
+  [[ "$out" == *"$UNSAFE_NOTE"* ]] && printf 'py '
+  out=$(jq -n --arg c "git clean -fdx a${ch}b" '{tool_name:"Bash",session_id:"never-asks",tool_input:{command:$c}}' |
+    CLAUDE_PLUGIN_DATA="$RH_DATA" bash "$RH_SCRIPTS/destructive-guard.sh" 2>&1 >/dev/null)
+  [[ "$out" == *"holds characters that cannot be shown safely"* ]] && printf 'rh '
+  return 0
+}
+
+ALL4='sh mjs py rh '
+for ch in $'\x01' $'\x08' $'\x0a' $'\x1b' $'\x1f' $'\x7f' $'\xc2\x80' $'\xc2\x9f' $'\xc2\xad' $'\xd8\x9c' \
+  $'\xe1\xa0\x8e' $'\xe2\x80\x8b' $'\xe2\x80\x8f' $'\xe2\x80\xa8' $'\xe2\x80\xa9' $'\xe2\x80\xaa' \
+  $'\xe2\x80\xae' $'\xe2\x81\xa0' $'\xe2\x81\xa4' $'\xe2\x81\xa6' $'\xe2\x81\xa9' $'\xe2\x81\xaa' \
+  $'\xe2\x81\xaf' $'\xef\xbb\xbf'; do
+  assert_eq "unsafe set parity: $(printf '%q' "$ch") is withheld by every copy" "$ALL4" "$(withheld_by_all "$ch")"
+done
+for ch in $'\t' $'\xc3\xa9' $'\xc2\xa0' $'\xe2\x80\x90' $'\xe2\x80\xb0' $'\xe2\x81\xa5' $'\xe2\x81\xb0' $'\xe2\x9c\x93'; do
+  assert_eq "unsafe set parity: $(printf '%q' "$ch") is shown by every copy" "" "$(withheld_by_all "$ch")"
 done
 
 echo "never-asks: $PASS passed, $FAIL failed"

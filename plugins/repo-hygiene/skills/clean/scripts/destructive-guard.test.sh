@@ -583,7 +583,7 @@ assert_contains "block reason names the guard" "$reason" "destructive guard"
 assert_contains "block reason ends with the command to run with the ! prefix" "$reason" \
   $'run it themselves with the ! prefix:\n! git clean -fdx'
 assert_not_contains "block reason offers no ack spelling" "$reason" "CLEAN_GUARD_ACK"
-for unsafe in $'git clean -fdx main\u202e' $'git clean -fdx\e[2K'; do
+for unsafe in $'git clean -fdx main\xe2\x80\xae' $'git clean -fdx\e[2K'; do
   label=$(printf '%q' "$unsafe")
   reason=$(jq -n --arg c "$unsafe" '{tool_name:"Bash",tool_input:{command:$c}}' | bash "$SCRIPT" 2>&1 >/dev/null)
   assert_exit "$label is denied" 2 "$(guard_exit "$unsafe")"

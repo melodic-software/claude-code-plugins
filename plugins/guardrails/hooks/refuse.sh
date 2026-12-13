@@ -1,11 +1,15 @@
 # shellcheck shell=bash
 
+HOOK_REFUSE_PENDING=()
+
 hook::display_unsafe() {
   local LC_ALL=C s="$1"
   [[ "$s" == *[$'\x01'-$'\x08'$'\x0a'-$'\x1f'$'\x7f']* ]] && return 0
-  [[ "$s" == *$'\xc2'[$'\x80'-$'\x9f']* ]] && return 0
-  [[ "$s" == *$'\xe2\x80'[$'\x8b'-$'\x8f'$'\xaa'-$'\xae']* ]] && return 0
-  [[ "$s" == *$'\xe2\x81'[$'\xa6'-$'\xa9']* ]] && return 0
+  [[ "$s" == *$'\xc2'[$'\x80'-$'\x9f'$'\xad']* ]] && return 0
+  [[ "$s" == *$'\xd8\x9c'* ]] && return 0
+  [[ "$s" == *$'\xe1\xa0\x8e'* ]] && return 0
+  [[ "$s" == *$'\xe2\x80'[$'\x8b'-$'\x8f'$'\xa8'-$'\xae']* ]] && return 0
+  [[ "$s" == *$'\xe2\x81'[$'\xa0'-$'\xa4'$'\xa6'-$'\xaf']* ]] && return 0
   [[ "$s" == *$'\xef\xbb\xbf'* ]] && return 0
   return 1
 }
@@ -25,4 +29,23 @@ hook::refuse() {
       "! ${HOOK_REFUSE_COMMAND-}" >&2
   fi
   exit 2
+}
+
+hook::refuse_queue() {
+  local __rf_r
+  for __rf_r in ${HOOK_REFUSE_PENDING[@]+"${HOOK_REFUSE_PENDING[@]}"}; do
+    [[ "$__rf_r" == "$1" ]] && return 0
+  done
+  HOOK_REFUSE_PENDING+=("$1")
+  # shellcheck disable=SC2034  # read by abort-boundary.sh's settle
+  _GAB_POSTURE=closed
+}
+
+hook::refuse_flush() {
+  ((${#HOOK_REFUSE_PENDING[@]})) || return 0
+  local __rf_all="" __rf_r
+  for __rf_r in "${HOOK_REFUSE_PENDING[@]}"; do
+    __rf_all+="${__rf_all:+$'\n\n'}$__rf_r"
+  done
+  hook::refuse "$__rf_all"
 }
