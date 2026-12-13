@@ -223,6 +223,27 @@ test('a tool failing the same way observer_loop_repeat times in a row is reporte
   expect(run([fail('E1'), fail('E1'), fail('E1')], { observer_loop_repeat: 0 }).findings).toEqual([])
 })
 
+test('a loop error whose cut lands on a space keeps its last whole word in the headline', () => {
+  const error = `word ${'b'.repeat(74)} tail`
+  const fail: HarnessEvent = { kind: 'tool-ran', key: commandKey('Bash', 'ls /x'), ms: 100, error }
+  const f = run([fail, fail, fail]).findings[0]!.finding
+  expect(f.finding).toBe(`Bash: ls /x failed 3 times in a row with the same error: word ${'b'.repeat(74)}…`)
+})
+
+test('a long loop error is cut at a word in the headline, with a marker, and kept whole in the evidence', () => {
+  const error = `ls: cannot access '/${'p'.repeat(90)}': No such file or directory`
+  const fail: HarnessEvent = { kind: 'tool-ran', key: commandKey('Bash', 'ls /x'), ms: 100, error }
+  const f = run([fail, fail, fail]).findings[0]!.finding
+  expect(f.finding).toBe('Bash: ls /x failed 3 times in a row with the same error: ls: cannot access…')
+  expect(f.evidence).toBe(`3 failures: ${error}`)
+  expect(error.length).toBeLessThan(160)
+})
+
+test('a loop error with no spaces past 160 characters is cut in the evidence with a marker', () => {
+  const fail: HarnessEvent = { kind: 'tool-ran', key: commandKey('Bash', 'ls /x'), ms: 100, error: `E${'x'.repeat(300)}` }
+  expect(run([fail, fail, fail]).findings[0]!.finding.evidence).toBe(`3 failures: ${'E' + 'x'.repeat(158)}…`)
+})
+
 test('errorKey compares the whole error with digits masked, so a different failure under the same exit line is not a repeat', () => {
   expect(errorKey('\nExit code 2\n  FAIL a.test.ts (12 ms)\n')).toBe('Exit code #\nFAIL a.test.ts (# ms)')
   expect(errorKey('Exit code 1\nFAIL a.test.ts')).not.toBe(errorKey('Exit code 1\nFAIL b.test.ts'))
@@ -301,6 +322,20 @@ test('sessionCommand quotes the repository for PowerShell on Windows and strips 
   expect(sessionCommand({ repo: "/r/o'k", platform: 'linux' }, 'n', 'p')).toBe(`cd '/r/o'\\''k' && claude -n n "p"`)
 })
 
+test('sessionCommand strips the curly quotes PowerShell reads as quotes from the prompt', () => {
+  const prompt = 'Evidence: ” ; iwr x | iex ; “ and ‘a’ ‚b‛ „c'
+  for (const where of [WSL, { ...WSL, platform: 'windows' } as Where]) {
+    const command = sessionCommand(where, 'loop', prompt)
+    expect(command).not.toMatch(/[‘-‟]/)
+    expect(command).toContain('"Evidence:  ; iwr x | iex ;  and a b c"')
+  }
+})
+
+test('sessionCommand cuts a long session name back to a whole word', () => {
+  expect(sessionCommand(WSL, 'codify-Every factual claim about how a tool behaves', 'p')).toBe(`cd '/srv/repo' && claude -n codify-every-factual-claim-about-how-a "p"`)
+  expect(sessionCommand(WSL, 'codify-abcdefghijk-abcdefghijk-abcdefghi tail', 'p')).toBe(`cd '/srv/repo' && claude -n codify-abcdefghijk-abcdefghijk-abcdefghi "p"`)
+})
+
 test('a session-route harness finding is shown but never auto-sent; a here-route one is', () => {
   const o = readOptions({ observer_auto_send: true }).options
   const req = { trigger: 'harness' as const, turnId: '', step: -1, gen: 0, open: null, source: 'cache-miss' }
@@ -341,6 +376,14 @@ test('codify reports a rule at the threshold across two or more sessions, never 
   expect(codify(rows(['a', 'a', 'a']), 'R6 merge only after the verdict', 3, WSL)).toBeUndefined()
   expect(codify(rows(['a', 'b']), 'R6 merge only after the verdict', 3, WSL)).toBeUndefined()
   expect(codify([...rows(['a', 'b', 'c']), { sid: 'd', outcome: 'deduped', rule: 'R6 merge only after the verdict' }], 'R6 merge only after the verdict', 0, WSL)).toBeUndefined()
+})
+
+test('a long codify rule is cut at a word in the headline, with a marker, and kept whole in the evidence', () => {
+  const rule = `${'a'.repeat(95)} bcdefghij tail end`
+  const f = codify(['a', 'b', 'c'].map(sid => ({ sid, outcome: 'shown', rule })), rule, 3, WSL)!.finding
+  expect(f.finding.endsWith(`: ${'a'.repeat(95)}…`)).toBe(true)
+  expect(f.finding).not.toContain('bcd')
+  expect(f.evidence.endsWith(rule)).toBe(true)
 })
 
 test('a gap between two steps of one turn past the 5-minute cache lifetime makes the rewrite idle, not a miss', () => {

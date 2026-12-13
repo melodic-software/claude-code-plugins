@@ -64,7 +64,9 @@ each of which wins over the user option of the same name with the `observer_` pr
 check before the person's `observer_guidance`, each cut to `observer_guidance_max`. An invalid
 repository value is dropped, the user's value stands, and an `option_invalid` row names it as
 `team:<key>`. An unreadable default branch or a `session-flow.yaml` that does not parse leaves the
-user's options in force, and each note the reader returns is recorded as a `team_unread` row. The module
+user's options in force, and each note the reader returns is recorded as a `team_unread` row. A
+session whose root is `$HOME`, an ancestor of it, or not inside a git working tree has no repository
+layer and writes no row. The module
 (`hooks/observer-team.ts`) validates the team keys and passes those notes on.
 
 **Stale and repeated replies.** A reply that arrives after the next turn started, or after the
@@ -124,7 +126,7 @@ runs is written to the ledger and band at once but held, and every finding held 
 one observer turn when it ends, except one the person disputed, dismissed or sent, or a check marked resolved; its `auto_sent` row carries `deferred`, the count sent. `observer_guidance` steers what checks look for; it does not choose what is sent:
 to stop sending, turn auto-send off.
 
-**Gate.** With `observer_gate_check` on, a Bash command matching `observer_gate_pattern` waits for a
+**Gate.** With `observer_gate_check` on, a Bash command matching `observer_gate_pattern` gets a
 check that sees the command. The check reads the transcript as the main thread last sent it, which
 ends before the message that made the command, so it is also given the calls that message made
 before the command, each marked `ok`, `pending` or `failed` (refused or errored), and told to count
@@ -389,14 +391,15 @@ Declared in the plugin manifest; the module and the SessionStart hook read the s
 | `observer_check_prompt` | `""` | Replaces the built-in check instructions; the already-reported lists and the answer shape stay. A replacement that breaks the answer shape shows as `parse_failed`. |
 | `observer_change_check` | `false` | Check at the step after one that called a tool in `observer_change_tools`. |
 | `observer_change_tools` | `Edit,Write,NotebookEdit` | Comma-separated tool names that count as a change. |
-| `observer_gate_check` | `false` | Hold matching Bash commands until a check returns (see "Gate"). |
-| `observer_gate_pattern` | `git push`, `gh pr create\|merge\|comment\|review`, `gh issue create\|comment`, `gh api` with a writing method | Regular expression for the held commands. |
-| `observer_gate_timeout_seconds` | `30` | Longest hold; the command then runs. |
+| `observer_gate_check` | `false` | Check matching Bash commands (see "Gate"): in the background while `observer_gate_refusals` is `0`, held until the check returns when it is `1` or higher. |
+| `observer_gate_pattern` | `git push`, `gh pr create\|merge\|comment\|review`, `gh issue create\|comment`, `gh api` with a writing method | Regular expression for the commands the gate checks. |
+| `observer_gate_timeout_seconds` | `30` | Longest a gate check runs; at `observer_gate_refusals` 1 or more, the longest a matching command waits before it runs. |
 | `observer_gate_refusals` | `0` | Times the same command is refused before it runs; `0` (default) records findings as `observed` without refusing, and `1` or higher blocks. |
 | `observer_request_check` | `false` | Add the `request` category to the live checks. |
 | `observer_skill_check` | `false` | Add the `skill` category; the repository's `observer.skill_check` wins. |
 | `observer_improvement_check` | `false` | Add the `improvement` category; the repository's `observer.improvement_check` wins. |
 | `observer_defer_kinds` | `""` | Categories auto-send holds to the turn's end; the repository's `observer.defer_kinds` wins. |
+| `observer_followup_turns` | `1` | With auto-send on, follow-up observer turns allowed between two turns the person starts; past it, or at `0`, findings are appended and ride the next turn (see "Auto-send"). |
 | `observer_codify_threshold` | `3` | Rule findings across sessions before a codify finding; `0` is off; the repository's `observer.codify_threshold` wins. |
 | `observer_harness_check` | `false` | Run the scripted harness checks (see "Harness checks"); they call no model. |
 | `observer_collision_check` | `false` | Report a file, branch, pull request or issue another live session also touched (see "Collision check"); calls no model and runs one `git remote get-url` at session start. |
@@ -413,7 +416,7 @@ Declared in the plugin manifest; the module and the SessionStart hook read the s
 | `observer_skip_max` | `16` | Most checks the backoff skips in a row. |
 | `observer_send_note` | the person-voice note | Text that leads a finding the Send button puts in the prompt. |
 | `observer_field_max` | `240` | Most characters in a reply's rule or evidence, stated in the prompt and cut to; a longer finding counts as `parse_failed`. |
-| `observer_feedback_seconds` | `20` | How long the Useful/Not useful row stays after Dismiss. |
+| `observer_feedback_seconds` | `20` | How long the row of answers after Dismiss (That was helpful, Not relevant, Couldn't understand, Turn off checks, Close) stays. |
 | `observer_list_max` | `50` | Most findings each remembered list (reported, disputed, not relevant) keeps. |
 | `observer_keep_days` | `30` | Observer files older than this are pruned at session start. |
 | `observer_analysis_enabled` | `true` | Run the catch-up. Off, ended sessions are not analyzed; live checks are unaffected. |

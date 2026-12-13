@@ -117,13 +117,13 @@
     "observer_gate_pattern": {
       "type": "string",
       "title": "Observer gate pattern",
-      "description": "Regular expression for commands the gate holds: by default git push, gh pr create/merge/comment/review, gh issue create/comment, and gh api with a writing method.",
+      "description": "Regular expression for commands the gate checks: by default git push, gh pr create/merge/comment/review, gh issue create/comment, and gh api with a writing method.",
       "default": "\\b(git\\s+push|gh\\s+pr\\s+(create|merge|comment|review)|gh\\s+issue\\s+(create|comment)|gh\\s+api\\b.*\\s(-X|--method)\\s*(POST|PATCH|PUT|DELETE))\\b"
     },
     "observer_gate_timeout_seconds": {
       "type": "number",
       "title": "Observer gate timeout (seconds)",
-      "description": "Longest the gate holds a command; the command then runs. Default 30.",
+      "description": "Longest a gate check runs. When observer_gate_refusals is 1 or more, also the longest a matching command waits for it; the command then runs. Default 30.",
       "default": 30,
       "min": 1
     },
@@ -162,7 +162,8 @@
       "type": "number",
       "title": "Observer follow-up turns",
       "description": "With auto-send on, how many observer turns may follow an observer turn before the person writes again. Findings that arrive right after an observer turn are sent together in one follow-up turn; past this count they wait for the person's next message. 0 sends none. Default 1.",
-      "default": 1
+      "default": 1,
+      "min": 0
     },
     "observer_codify_threshold": {
       "type": "number",
@@ -174,7 +175,7 @@
     "observer_harness_check": {
       "type": "boolean",
       "title": "Observer harness checks",
-      "description": "Run the scripted harness checks (hook latency, prompt-cache misses, slow repeated tools, rises of the zone context-usage publishes, rate-limit approach) beside the live checks. They call no model. Off by default.",
+      "description": "Run the scripted harness checks (hook latency, prompt-cache misses, slow repeated tools, repeated identical failures, rises of the zone context-usage publishes, rate-limit approach, rules reported often enough to codify) beside the live checks. They call no model. Off by default.",
       "default": false
     },
     "observer_collision_check": {
@@ -275,7 +276,7 @@
     "observer_feedback_seconds": {
       "type": "number",
       "title": "Observer feedback row seconds",
-      "description": "How long the Useful/Not useful row stays after Dismiss; default 20.",
+      "description": "How long the row of answers shown after Dismiss stays; default 20.",
       "default": 20,
       "min": 1
     },

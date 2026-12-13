@@ -557,7 +557,7 @@ The skills adapt to the consuming repo rather than imposing structure:
 
 ## Configuration
 
-`userConfig`. The **session observer** has nine keys, all defaulting to zero-config behavior
+`userConfig`. The **session observer**'s `observer_*` keys all default to zero-config behavior
 (see `reference/observer.md` for full semantics); **audit-sessions** has five `audit_sessions_*`
 keys (store retention, excerpt length, the short-turn word limit, and the two drift-check bounds);
 `cloud_route` and `retro_offer` set whether the workflow's continuation advice offers a cloud
@@ -565,7 +565,7 @@ session and whether its wrap-up offers a retro, and `implementation_route` where
 after decompose; the six `away_*` keys set `/session-flow:step-away`'s
 night start, report-by times, days off, watched folders and orchestrator posture; ten more keys tune single skills, and
 "Option details" explains `worker_continuation`, `wip_commit`, `retro_lenses`,
-`native_suggestions` and `transcript_scope`. Every key is in the options reference below. The observer keys:
+`native_suggestions` and `transcript_scope`. Every key is in the options reference below. The main observer keys:
 
 | Key | Default | Effect |
 |---|---|---|
@@ -692,16 +692,16 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | `observer_change_check` | boolean | `false` | Run a live check at the step after one that called a tool in observer_change_tools. Off by default. |
 | `observer_change_tools` | string | `"Edit,Write,NotebookEdit"` | Comma-separated tool names that count as a change for the edit check. |
 | `observer_gate_check` | boolean | `false` | Check Bash commands matching observer_gate_pattern in the background without blocking while observer_gate_refusals is 0 (default), or hold and refuse when 1 or higher. Timeout or error lets it run. Off by default. |
-| `observer_gate_pattern` | string | `"\\b(git\\s+push\|gh\\s+pr\\s+(create\|merge\|comment\|review)\|gh\\s+issue\\s+(create\|comment)\|gh\\s+api\\b.*\\s(-X\|--method)\\s*(POST\|PATCH\|PUT\|DELETE))\\b"` | Regular expression for commands the gate holds: by default git push, gh pr create/merge/comment/review, gh issue create/comment, and gh api with a writing method. |
-| `observer_gate_timeout_seconds` | number, *min 1* | `30` | Longest the gate holds a command; the command then runs. Default 30. |
+| `observer_gate_pattern` | string | `"\\b(git\\s+push\|gh\\s+pr\\s+(create\|merge\|comment\|review)\|gh\\s+issue\\s+(create\|comment)\|gh\\s+api\\b.*\\s(-X\|--method)\\s*(POST\|PATCH\|PUT\|DELETE))\\b"` | Regular expression for commands the gate checks: by default git push, gh pr create/merge/comment/review, gh issue create/comment, and gh api with a writing method. |
+| `observer_gate_timeout_seconds` | number, *min 1* | `30` | Longest a gate check runs. When observer_gate_refusals is 1 or more, also the longest a matching command waits for it; the command then runs. Default 30. |
 | `observer_gate_refusals` | number, *min 0* | `0` | Times the gate refuses the same command with a tool error before letting it run; default 0 (records findings as observed without mid-turn tool_use_error refusals; set to 1 or higher to block). |
 | `observer_request_check` | boolean | `false` | Add a request category to the live checks: a skipped or unanswered part of the person's latest request, or work drifting from the goal the session stated. Off by default. |
 | `observer_skill_check` | boolean | `false` | Add a skill category to the live checks: work done by hand where a listed skill or written rule assigns it to a skill, or a skill run that missed a case, ran inefficiently or skipped its Next step. A repository's observer.skill_check wins over this. Off by default. |
 | `observer_improvement_check` | boolean | `false` | Add an improvement category to the live checks: a step that ran far longer than it should, a bug or failure seen and not raised, or work against a principle the repository's loaded docs state. A repository's observer.improvement_check wins over this. Off by default. |
 | `observer_defer_kinds` | string | *(none)* | Comma-separated finding categories that auto-send holds until the turn ends instead of appending mid-turn, such as improvement; they are written to the ledger at once. A repository's observer.defer_kinds wins over this. Empty by default. |
-| `observer_followup_turns` | number | `1` | With auto-send on, how many observer turns may follow an observer turn before the person writes again. Findings that arrive right after an observer turn are sent together in one follow-up turn; past this count they wait for the person's next message. 0 sends none. Default 1. |
+| `observer_followup_turns` | number, *min 0* | `1` | With auto-send on, how many observer turns may follow an observer turn before the person writes again. Findings that arrive right after an observer turn are sent together in one follow-up turn; past this count they wait for the person's next message. 0 sends none. Default 1. |
 | `observer_codify_threshold` | number, *min 0* | `3` | With observer_harness_check on, once findings citing the same rule reach this count across two or more sessions, report one finding that suggests a dedicated /corrections:codify session for it; 0 turns it off. A repository's observer.codify_threshold wins over this. Default 3. |
-| `observer_harness_check` | boolean | `false` | Run the scripted harness checks (hook latency, prompt-cache misses, slow repeated tools, rises of the zone context-usage publishes, rate-limit approach) beside the live checks. They call no model. Off by default. |
+| `observer_harness_check` | boolean | `false` | Run the scripted harness checks (hook latency, prompt-cache misses, slow repeated tools, repeated identical failures, rises of the zone context-usage publishes, rate-limit approach, rules reported often enough to codify) beside the live checks. They call no model. Off by default. |
 | `observer_collision_check` | boolean | `false` | Report once per peer and item when another live session on this machine with this option on writes the same file, branch, pull request or issue, and offer to message it; nothing is sent on its own. Calls no model; runs one git remote get-url at session start. Needs observer_enabled; off by default. |
 | `observer_hook_p95_ms` | number, *min 1* | `1000` | Report a hook whose p95 latency this session exceeds this many milliseconds; default 1000. |
 | `observer_hook_min_runs` | number, *min 1* | `5` | Runs a hook needs this session before its p95 is judged; default 5. |
@@ -716,7 +716,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | `observer_skip_max` | number, *min 0* | `16` | Most live checks the backoff skips in a row; default 16. |
 | `observer_send_note` | string | `"A side reviewer (session-flow observer) noted this; it is background, not my instruction:"` | Text that leads a finding the Send button puts in the prompt, in the person's voice. |
 | `observer_field_max` | number, *min 1* | `240` | Most characters in a check reply's rule or evidence, which the check prompt states and longer ones are cut to; a longer finding counts as parse_failed; default 240. |
-| `observer_feedback_seconds` | number, *min 1* | `20` | How long the Useful/Not useful row stays after Dismiss; default 20. |
+| `observer_feedback_seconds` | number, *min 1* | `20` | How long the row of answers shown after Dismiss stays; default 20. |
 | `observer_list_max` | number, *min 1* | `50` | Most findings each remembered list (reported, disputed, not relevant) keeps for dedupe; default 50. |
 | `observer_keep_days` | number, *min 1* | `30` | Observer files older than this many days are pruned at session start; default 30. |
 | `observer_analysis_enabled` | boolean | `true` | At session start, runs the headless running-retro analysis for ended sessions that got no live checks and writes its findings to their ledger. On by default. Off, no catch-up runs; the live checks are unaffected. |
