@@ -1,5 +1,6 @@
 """Private repository fixtures for the opt-in Linux inventory."""
 
+import hashlib
 import json
 import os
 import runpy
@@ -81,6 +82,9 @@ class InventoryTest(unittest.TestCase):
         )
         self.assertNotIn(bytes(self.home), result.stdout + result.stderr)
         self.assertEqual(result.returncode, status, result.stdout + result.stderr)
+        if status == 0:
+            digest = hashlib.sha256(self.report.read_bytes()).hexdigest()
+            self.assertEqual(result.stdout.split()[-1], f"sha256={digest}".encode())
 
     def read(self, complete: bool = True):
         data = json.loads(self.report.read_bytes())

@@ -1,5 +1,6 @@
 """Linux backlog inventory. No cleanup, classification, remote access or verdicts."""
 
+import hashlib
 import json
 import os
 import re
@@ -386,7 +387,8 @@ def publish(inventory: Inventory) -> None:
         os.replace(tmp, name, src_dir_fd=fd, dst_dir_fd=fd)
         os.fsync(fd)
         print(
-            f"inventory complete={report['complete']} observed={len(inventory.rows)} issues={len(inventory.issues)}"
+            f"inventory complete={report['complete']} observed={len(inventory.rows)} "
+            f"issues={len(inventory.issues)} sha256={hashlib.sha256(body).hexdigest()}"
         )
     finally:
         os.close(fd)
