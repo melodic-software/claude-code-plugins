@@ -1,0 +1,131 @@
+#Requires -Version 7.4
+#Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.7.0' }
+<#
+.SYNOPSIS
+Tests for scripts/windows/lib/Get-WingetLockedPackage.ps1: which winget
+packages a pin or a version lock holds.
+#>
+
+BeforeAll {
+    . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -LibScript 'Get-WingetLockedPackage.ps1'
+
+    # https://github.com/microsoft/winget-cli/blob/master/src/AppInstallerCLICore/Workflows/PinFlow.cpp (ReportPins)
+    $script:PinTable = @(
+        'Name                     Id                     Version  Source  Pin type  Pinned version'
+        '-------------------------------------------------------------------------------------------'
+        'Docker Desktop           Docker.DockerDesktop   4.50.0   winget  Pinning'
+        'PowerShell               Microsoft.PowerShell   7.7.1.0  winget  Gating    7.7.*'
+    ) -join "`r`n"
+
+    function New-NativeResult {
+        param([string] $Status = 'Ok', [string] $Output = '', $ExitCode = 0, [string] $ErrorText = $null)
+        [pscustomobject]@{ status = $Status; source = 'winget'; exit_code = $ExitCode; output = $Output; error = $ErrorText }
+    }
+}
+
+Describe 'ConvertFrom-WingetPinListOutput' -Tag 'lib' {
+    It 'reads every pinned id from the pin table' {
+        $ids = @(ConvertFrom-WingetPinListOutput -Lines ($script:PinTable -split '[\r\n]+'))
+        $ids | Should -Be @('Docker.DockerDesktop', 'Microsoft.PowerShell')
+    }
+
+    It 'returns nothing for the no-pins message' {
+        @(ConvertFrom-WingetPinListOutput -Lines @('There are no pins configured.')).Count | Should -Be 0
+    }
+}
+
+Describe 'Test-AtOrPastLock' -Tag 'lib' {
+    It 'holds <installed> against lock <lock>: <expected>' -ForEach @(
+        @{ installed = '7.7.1.0'; lock = '7.7.1.0'; expected = $true }
+        @{ installed = '7.7.1.0'; lock = '7.7.1'; expected = $true }
+        @{ installed = '9.1'; lock = '9.1.0'; expected = $true }
+        @{ installed = '0.66.3'; lock = '0.66.2'; expected = $true }
+        @{ installed = '2.105.0'; lock = '2.106.1'; expected = $false }
+        @{ installed = '1.0.0-beta'; lock = '1.0.0-beta'; expected = $true }
+        @{ installed = 'Unknown'; lock = '1.0'; expected = $false }
+        @{ installed = ''; lock = '1.0'; expected = $false }
+    ) {
+        Test-AtOrPastLock -Installed $installed -Lock $lock | Should -Be $expected
+    }
+}
+
+Describe 'Get-WingetLockedPackage' -Tag 'lib' {
+    It 'holds every pinned id with no lock version, and lists pins with separate argv entries' {
+        Mock Invoke-NativeCommand { New-NativeResult -Output $script:PinTable } -ParameterFilter { $Name -eq 'winget' }
+
+        $state = Get-WingetLockedPackage -LockFile @()
+        $state.errors.Count | Should -Be 0
+        $state.locked['docker.dockerdesktop'].basis | Should -Be 'winget pin'
+        $state.locked['docker.dockerdesktop'].lock | Should -BeNullOrEmpty
+        Should -Invoke Invoke-NativeCommand -Times 1 -ParameterFilter {
+            $Name -eq 'winget' -and $ArgumentList[0] -eq 'pin' -and $ArgumentList[1] -eq 'list'
+        }
+    }
+
+    It 'reads locked rows from each outcome file that exists and skips the missing one' {
+        Mock Invoke-NativeCommand { New-NativeResult -Output 'There are no pins configured.' }
+        $file = Join-Path $TestDrive 'user-packages.json'
+        Set-Content -LiteralPath $file -Value (@{
+                schema   = 1
+                packages = @(
+                    @{ id = 'MikeFarah.yq'; lock = '4.54.3'; installed = '4.54.3'; outcome = 'at-lock' }
+                    @{ id = 'Microsoft.Teams'; lock = $null; installed = '25.1'; outcome = 'skipped' }
+                )
+            } | ConvertTo-Json -Depth 4)
+
+        $state = Get-WingetLockedPackage -LockFile @($file, (Join-Path $TestDrive 'absent.json'))
+        $state.errors.Count | Should -Be 0
+        $state.locked['mikefarah.yq'].lock | Should -Be '4.54.3'
+        $state.locked['mikefarah.yq'].basis | Should -Be 'lock 4.54.3 in user-packages.json'
+        $state.locked.ContainsKey('microsoft.teams') | Should -BeFalse
+    }
+
+    It 'names an unreadable outcome file and a failed pin list in errors' {
+        Mock Invoke-NativeCommand { New-NativeResult -Status 'NonZero' -ExitCode 5 }
+        $file = Join-Path $TestDrive 'machine-packages.json'
+        Set-Content -LiteralPath $file -Value '{ not json'
+
+        $state = Get-WingetLockedPackage -LockFile @($file)
+        $state.locked.Count | Should -Be 0
+        $state.errors | Should -HaveCount 2
+        $state.errors[0] | Should -Match 'winget pin list failed: exit code 5'
+        $state.errors[1] | Should -Match '^machine-packages\.json unreadable'
+    }
+
+    It 'treats an absent winget as no pins, not an error' {
+        Mock Invoke-NativeCommand { New-NativeResult -Status 'Absent' -ExitCode $null }
+
+        $state = Get-WingetLockedPackage -LockFile @()
+        $state.errors.Count | Should -Be 0
+        $state.locked.Count | Should -Be 0
+    }
+}
+
+Describe 'Get-WingetLockBasis' -Tag 'lib' {
+    BeforeAll {
+        $script:Locked = @{
+            'docker.dockerdesktop' = @{ basis = 'winget pin'; lock = $null }
+            'github.cli'           = @{ basis = 'lock 2.106.1 in user-packages.json'; lock = '2.106.1' }
+        }
+    }
+
+    It 'holds a pinned package at any installed version' {
+        Get-WingetLockBasis -Upgrade ([pscustomobject]@{ id = 'Docker.DockerDesktop'; current_version = '1.0' }) -Locked $script:Locked |
+            Should -Be 'winget pin'
+    }
+
+    It 'holds a locked package at its lock' {
+        Get-WingetLockBasis -Upgrade ([pscustomobject]@{ id = 'GitHub.cli'; current_version = '2.106.1' }) -Locked $script:Locked |
+            Should -Be 'lock 2.106.1 in user-packages.json'
+    }
+
+    It 'does not hold a locked package still below its lock' {
+        Get-WingetLockBasis -Upgrade ([pscustomobject]@{ id = 'GitHub.cli'; current_version = '2.105.0' }) -Locked $script:Locked |
+            Should -BeNullOrEmpty
+    }
+
+    It 'does not hold a package with no pin or lock' {
+        Get-WingetLockBasis -Upgrade ([pscustomobject]@{ id = 'Git.Git'; current_version = '2.45.1' }) -Locked $script:Locked |
+            Should -BeNullOrEmpty
+    }
+}

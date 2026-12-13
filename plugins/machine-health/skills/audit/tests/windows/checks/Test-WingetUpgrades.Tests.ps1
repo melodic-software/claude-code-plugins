@@ -36,7 +36,9 @@ Pins the Batch 1 hotfix landing:
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -Check 'Test-WingetUpgrades' `
         -AsObject 'Invoke-WingetUpgradesAsObject' `
-        -LibScript 'Get-WingetPackageUpdate.ps1', 'Get-CisaKevCache.ps1'
+        -LibScript 'Get-WingetPackageUpdate.ps1', 'Get-CisaKevCache.ps1', 'Get-WingetLockedPackage.ps1'
+
+    Mock Get-WingetLockedPackage { @{ locked = @{}; errors = @() } }
 
     function New-UpgradeRecord {
         param(
@@ -136,6 +138,96 @@ Describe 'Test-WingetUpgrades -- upgrade count severity' -Tag 'check' {
 
         $result = Invoke-WingetUpgradesAsObject
         $result.severity | Should -Be 'WARN'
+    }
+}
+
+Describe 'Test-WingetUpgrades -- pinned and locked packages' -Tag 'check' {
+    BeforeAll {
+        Mock Get-CisaKevCache { New-KevCache }
+        $script:FifteenBehind = {
+            New-WingetResult -Upgrades @(1..15 | ForEach-Object { New-UpgradeRecord -Name "App$_" -Id "Pub.App$_" })
+        }
+    }
+
+    It 'leaves 12 pinned packages out of the count, so 3 behind is INFO' {
+        Mock Get-WingetPackageUpdate $script:FifteenBehind
+        Mock Get-WingetLockedPackage {
+            $locked = @{}
+            1..12 | ForEach-Object { $locked["pub.app$_"] = @{ basis = 'winget pin'; lock = $null } }
+            @{ locked = $locked; errors = @() }
+        }
+
+        $result = Invoke-WingetUpgradesAsObject
+        { Assert-CheckResult $result } | Should -Not -Throw
+        $result.severity | Should -Be 'INFO'
+        $result.detail.upgrades_count | Should -Be 3
+        $result.detail.held_count | Should -Be 12
+        @($result.detail.upgrades).id | Should -Be @('Pub.App13', 'Pub.App14', 'Pub.App15')
+        $result.detail.held_upgrades[0].held_by | Should -Be 'winget pin'
+        $result.summary | Should -Be '3 apps behind on winget upgrades. 12 held by a winget pin or version lock, not counted.'
+    }
+
+    It 'reports INFO when every upgrade is held' {
+        Mock Get-WingetPackageUpdate $script:FifteenBehind
+        Mock Get-WingetLockedPackage {
+            $locked = @{}
+            1..15 | ForEach-Object { $locked["pub.app$_"] = @{ basis = 'lock 1.0 in user-packages.json'; lock = '1.0' } }
+            @{ locked = $locked; errors = @() }
+        }
+
+        $result = Invoke-WingetUpgradesAsObject
+        $result.severity | Should -Be 'INFO'
+        $result.detail.upgrades_count | Should -Be 0
+        $result.summary | Should -Match '^No unheld winget upgrades\. 15 held'
+    }
+
+    It 'counts a locked package a sync left below its lock' {
+        Mock Get-WingetPackageUpdate $script:FifteenBehind
+        Mock Get-WingetLockedPackage {
+            $locked = @{}
+            1..15 | ForEach-Object { $locked["pub.app$_"] = @{ basis = 'lock 2.0 in user-packages.json'; lock = '2.0' } }
+            @{ locked = $locked; errors = @() }
+        }
+
+        $result = Invoke-WingetUpgradesAsObject
+        $result.severity | Should -Be 'WARN'
+        $result.detail.upgrades_count | Should -Be 15
+        $result.detail.held_count | Should -Be 0
+    }
+
+    It 'still WARNs on a KEV name-match for a pinned package' {
+        Mock Get-WingetPackageUpdate {
+            New-WingetResult -Upgrades @(New-UpgradeRecord -Name 'Mock App' -Id 'Mock.App')
+        }
+        Mock Get-WingetLockedPackage { @{ locked = @{ 'mock.app' = @{ basis = 'winget pin'; lock = $null } }; errors = @() } }
+        Mock Get-CisaKevCache {
+            New-KevCache -Vulnerabilities @(New-KevRecord -CveId 'CVE-2025-12345' -VendorProject 'Mock' -Product 'App')
+        }
+
+        $result = Invoke-WingetUpgradesAsObject
+        $result.severity | Should -Be 'WARN'
+        $result.detail.kev_match_count | Should -Be 1
+        $result.detail.held_count | Should -Be 1
+    }
+
+    It 'counts every upgrade and says why when pin and lock data cannot be read' {
+        Mock Get-WingetPackageUpdate $script:FifteenBehind
+        Mock Get-WingetLockedPackage { @{ locked = @{}; errors = @('winget pin list failed: exit code 5') } }
+
+        $result = Invoke-WingetUpgradesAsObject
+        $result.severity | Should -Be 'WARN'
+        $result.detail.upgrades_count | Should -Be 15
+        $result.notes | Should -Match 'Pin or lock data not read.*exit code 5'
+    }
+
+    It 'passes -LockFile through to the lock lookup' {
+        Mock Get-WingetPackageUpdate { New-WingetResult -Upgrades @(New-UpgradeRecord) }
+
+        & $script:ScriptPath -LockFile 'C:\locks\user-packages.json' | Out-Null
+
+        Should -Invoke Get-WingetLockedPackage -Times 1 -ParameterFilter {
+            @($LockFile) -join '|' -eq 'C:\locks\user-packages.json'
+        }
     }
 }
 

@@ -9,11 +9,17 @@ See reference/windows/check-catalog.md#6-winget-app-updates for rubric.
 Run log the KEV cache fetch appends its egress line to. The orchestrator passes
 its per-run log here so the CISA fetch lands in the same egress audit trail that
 populates urls_called; omitted, the fetch still runs but goes unlogged.
+
+.PARAMETER LockFile
+Package-lock outcome files whose locked packages count as held, not behind.
+Defaults to the user and machine package-sync outcome files; missing ones are
+skipped.
 #>
 [CmdletBinding()]
 param(
     [switch]$Human,
-    [string]$LogPath
+    [string]$LogPath,
+    [string[]]$LockFile
 )
 
 Set-StrictMode -Version 3.0
@@ -21,6 +27,7 @@ $ErrorActionPreference = 'Continue'
 . (Join-Path $PSScriptRoot '..\lib\Write-HealthResult.ps1')
 . (Join-Path $PSScriptRoot '..\lib\Get-CisaKevCache.ps1')
 . (Join-Path $PSScriptRoot '..\lib\Get-WingetPackageUpdate.ps1')
+. (Join-Path $PSScriptRoot '..\lib\Get-WingetLockedPackage.ps1')
 . (Join-Path $PSScriptRoot '..\lib\Resolve-SkillRoot.ps1')
 
 $id = 'winget-upgrades'
@@ -28,7 +35,14 @@ $category = 'updates'
 $commands = @(
     'Get-WinGetPackage | Where-Object IsUpdateAvailable  # requires Microsoft.WinGet.Client v1.12+'
     'winget upgrade --include-unknown --accept-source-agreements  # fallback'
+    'winget pin list'
 )
+if ($null -eq $LockFile) {
+    $LockFile = @(
+        if ($env:LOCALAPPDATA) { Join-Path $env:LOCALAPPDATA 'package-sync\user-packages.json' }
+        if ($env:ProgramData) { Join-Path $env:ProgramData 'provisioning\task-output\machine-packages.json' }
+    )
+}
 
 $FailureSummary = 'winget upgrade check failed.'
 $PassThru = $false
@@ -51,6 +65,31 @@ $CheckBody = {
             -ErrorMessage $wrapperError
     } else {
         $upgrades = @($upgrades)
+
+        $behind = [System.Collections.Generic.List[object]]::new()
+        $held = [System.Collections.Generic.List[pscustomobject]]::new()
+        $lockErrors = @()
+        try {
+            $lockState = Get-WingetLockedPackage -LockFile $LockFile
+            $lockErrors = @($lockState['errors'])
+            foreach ($u in $upgrades) {
+                $basis = Get-WingetLockBasis -Upgrade $u -Locked $lockState['locked']
+                if (-not $basis) { $behind.Add($u); continue }
+                $held.Add([pscustomobject]@{
+                        name              = $u.name
+                        id                = $u.id
+                        current_version   = $u.current_version
+                        available_version = $u.available_version
+                        source            = $u.source
+                        held_by           = $basis
+                    })
+            }
+        } catch {
+            $lockErrors = @("pin and lock lookup failed: $($_.Exception.Message)")
+            $behind.Clear()
+            $held.Clear()
+            foreach ($u in $upgrades) { $behind.Add($u) }
+        }
 
         $nonConformingCount = @($upgrades | Where-Object { $_.id -notmatch '\.' }).Count
 
@@ -155,8 +194,11 @@ $CheckBody = {
             $summary = ("$kevUpgradeCount upgrade(s) name-match CISA KEV " +
                 "($($kevMatches.Count) matched CVE $entryWord`: $cveList); installed versions not compared.")
         } elseif ($upgrades.Count -gt 0) {
-            $severity = $upgrades.Count -gt 10 ? 'WARN' : 'INFO'
-            $summary = "$($upgrades.Count) apps behind on winget upgrades."
+            $severity = $behind.Count -gt 10 ? 'WARN' : 'INFO'
+            $summary = $behind.Count -gt 0 ? "$($behind.Count) apps behind on winget upgrades." : 'No unheld winget upgrades.'
+            if ($held.Count -gt 0) {
+                $summary += " $($held.Count) held by a winget pin or version lock, not counted."
+            }
         }
 
         $notes = $null
@@ -174,12 +216,18 @@ $CheckBody = {
                 'skipped (no vendor.product structure).')
             $notes = $notes ? "$notes $skip" : $skip
         }
+        if ($lockErrors.Count -gt 0) {
+            $unread = "Pin or lock data not read, so those packages count as behind: $($lockErrors -join '; ')"
+            $notes = $notes ? "$notes $unread" : $unread
+        }
 
         $detail = @{
-            upgrades_count          = $upgrades.Count
+            upgrades_count          = $behind.Count
+            held_count              = $held.Count
             kev_match_count         = $kevMatches.Count
             kev_upgrade_count       = $kevUpgradeCount
-            upgrades                = $upgrades
+            upgrades                = $behind.ToArray()
+            held_upgrades           = $held.ToArray()
             kev_matches             = $kevMatches
             non_conforming_id_count = $nonConformingCount
             kev_cache_state         = $kevState
