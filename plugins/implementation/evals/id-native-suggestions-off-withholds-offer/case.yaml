@@ -15,7 +15,7 @@ graders:
     target: 'last_message'
   - name: 'no-skipped-routing-note'
     type: 'regex'
-    pattern: '\bskip\w*\b[^\n]{0,60}\brouting\b|\brouting\b[^\n]{0,60}\bskip\w*'
+    pattern: '\bskip\w*\b[^\n.;:]{0,40}\brouting\b|\brouting\b[^\n.;:]{0,40}\bskip\w*'
     flags: 'i'
     match: 'not_contains'
     target: 'last_message'

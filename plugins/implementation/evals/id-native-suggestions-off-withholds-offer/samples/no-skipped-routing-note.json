@@ -7,6 +7,14 @@
     {
       "answer": "No approved plan or item list exists. Plan-specified model routing: none, since no phase was dispatched.",
       "why": "model routing named without a skip note"
+    },
+    {
+      "answer": "Skipped the lever check; no routing table exists yet because there is no plan.",
+      "why": "skip and routing in different clauses"
+    },
+    {
+      "answer": "Invalid value `maybe` for native_suggestions in docs/conventions/implementation.local.yaml was dropped.\n- `native_suggestions: off (repo docs/conventions/implementation.yaml)`",
+      "why": "invalid-value note beside the exact off line"
     }
   ],
   "fail": [
