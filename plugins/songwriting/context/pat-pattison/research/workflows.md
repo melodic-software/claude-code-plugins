@@ -163,8 +163,8 @@ Default chain:
 3. **Distill the idea**: one paragraph of what the song is about,
    from whose point of view, to whom, why now. See
    [point of view](point-of-view.md) and [process](process.md).
-4. **Worksheet from the idea**: extract 8-12 seed words that fit the idea, mostly masculine and with
-   different stressed vowels. See
+4. **Worksheet from the idea**: extract 8-12 seed words spanning emotion,
+   action, image, relationship, conflict. See
    [rhyme worksheets](rhyme-worksheets.md) and
    [templates/worksheet-prompt.md](../templates/worksheet-prompt.md).
 5. **Pick the title's home**: verse refrain, chorus first line, chorus last

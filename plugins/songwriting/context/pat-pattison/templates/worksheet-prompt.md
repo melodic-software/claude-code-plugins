@@ -21,15 +21,15 @@ Section target:
 
 Process:
 1. Focus the idea in one clear paragraph.
-2. Extract 8-12 seed words that fit the idea, title words included: mostly
-   masculine, with different stressed vowels. Do not sort them into theme
-   buckets.
-3. For each seed, suggest rhyme candidates that fit the idea.
-4. Label candidates as strong, usable with care, reject/watch, identity risk,
+2. Extract 8-12 seed words from the title, emotional pressure, actions,
+   relationship, images, and conflict.
+3. Prefer seeds with varied vowel sounds.
+4. For each seed, suggest rhyme candidates that fit the idea.
+5. Label candidates as strong, usable with care, reject/watch, identity risk,
    cliche risk, or grammar risk.
-5. Include idea paths opened by the strongest candidates.
-6. Mark words that should probably stay out of rhyming positions.
-7. End with 3-5 drafting notes for the requested section.
+6. Include idea paths opened by the strongest candidates.
+7. Mark words that should probably stay out of rhyming positions.
+8. End with 3-5 drafting notes for the requested section.
 
 Return format:
 

@@ -30,9 +30,8 @@ A row reading `[shell command execution disabled by policy]` carries no result: 
 
 Thin check-centric setup per the uniform setup contract (`docs/plugin-philosophy.md`
 "Setup is explicit and repeatable" in the marketplace repository): `check` inspects and
-reports, `apply` resolves. This plugin reads one optional team file, `playwright.yaml` in the
-repository's convention home (keys: the plugin README, "Configuration"), and this skill does not
-write it. Its `userConfig` options are set through the plugin's options, not by this skill. It recommends
+reports, `apply` resolves. This plugin owns no consumer-project configuration. Its
+`userConfig` options are set through the plugin's options, not by this skill. It recommends
 `@playwright/cli`'s own defaults: this skill checks the `playwright-cli` binary and a browser,
 and `/playwright:demo-video` reports its own prerequisites through its launcher. `apply` is
 guidance-and-verify with exactly one write path: the explicitly invoked `apply install-cli`
@@ -62,10 +61,9 @@ table with one remediation line per FAIL. Do not modify anything.
    host and, when it is not, surface the `playwright-cli install-browser` step and the
    sandbox-egress caveat from that reference. Do not assert a browser requirement the shipped
    docs do not; read them and report what they say.
-3. **Artifact directory**. INFO: captures go to the artifact directory the main skill resolves; one
-   given no path, and every trace, lands in `.playwright-cli/` relative to the working directory, so
-   note whether that folder is gitignored in the current project (the skill recommends adding it).
-   No write. Reporting only.
+3. **Artifact directory**. INFO: artifacts land in `.playwright-cli/` relative to the working
+   directory; note whether it is gitignored in the current project (the skill recommends
+   adding it). No write. Reporting only.
 
 ## `apply` (idempotent)
 

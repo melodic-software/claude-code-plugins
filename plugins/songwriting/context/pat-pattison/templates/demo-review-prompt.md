@@ -75,7 +75,7 @@ Run sequenced diagnose:
 9. Hook check
 10. Read aloud, final pass
 
-Identify the dominant problem and lead with it; give secondary problems one line each, without fixes (Step 4).
+Identify the dominant problem. Stop there.
 
 ### Near-final / polish
 
