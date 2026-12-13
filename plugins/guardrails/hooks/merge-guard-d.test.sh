@@ -35,6 +35,22 @@ quiet "printf of merge text beside a live backtick" "printf '%s\n' 'next: gh pr 
 quiet "echo of double-quoted merge text beside a live backtick" 'echo "then gh pr merge 7 -R o/r"; echo `date`'
 quiet "a --body naming a merge beside a live backtick" "gh pr comment 7 -R o/r --body 'arm it: gh pr merge 7 -R o/r --auto' && echo \`date\`"
 
+MR='repos/o/r/pulls/5/merge'
+for c in "gh api \`echo '$MR'\` -X PUT" "curl -X PUT \`echo 'https://api.github.com/$MR'\`" \
+  "xh PUT \`echo 'api.github.com/$MR'\`" "gh api graphql -f query=\`echo 'mutation{mergePullRequest(...)}'\`" \
+  "gh api \`echo -n '$MR'\` -X PUT" "gh api -X PUT \`git log -b '$MR'\`" \
+  "gh api \`echo '$MR'\` -X PUT; echo '$MR'" "gh api -X PUT \$(echo '$MR') -F x=\`date\`" \
+  "gh api -X PUT \`printf '%s' \"$MR\"\`" "echo '$MR' >f; gh api -X PUT \`cat f\`" \
+  "{ echo '$MR'; } >f; gh api -X PUT \`cat f\`" "f() { echo '$MR'; }; gh api -X PUT \`f\`" \
+  "git log -b '$MR'; gh api -X PUT \`cat n\`" "printf -v u '$MR'; gh api -X PUT \`echo \$u\`"; do
+  scenario none none green green
+  run "merge text a substitution, file or function reuses: $c" "$c" 2
+  assert_eq "merge text reused, $c -> no gh call" "" "$(calls)"
+done
+
+quiet "a -b body naming a merge beside a live backtick" "gh pr comment 7 -R o/r -b 'gh pr merge 7 -R o/r' && echo \`date\`"
+quiet "printf of merge text in a subshell beside a live backtick" "( printf 'gh pr merge 7 -R o/r' ); echo \`date\`"
+
 scenario none none green green
 cp "$CAPTURED/merge-queue-graphql-enabled.json" "$FIX/graphql_queue.json"
 run "--admin into a merge-queue base" 'gh pr merge 42 -R acme/widgets --admin --squash' 2
@@ -68,6 +84,19 @@ rm -f "$FIX/graphql_queue.json"
 run "--admin whose merge-queue reads both fail runs with a notice" 'gh pr merge 42 -R acme/widgets --admin' 0
 assert_contains "--admin, unreadable -> says it could not tell" "$OUT" "could not tell whether acme/widgets#42 merges into a branch that uses a merge queue"
 assert_contains "--admin, unreadable -> the readiness check still runs" "$(calls)" "repos/acme/widgets/commits/abc123/check-runs"
+
+for c in 'gh pr merge 42 -R acme/widgets --admin=true' 'gh pr merge 42 -R acme/widgets --admin=1' 'gh pr merge 42 -R acme/widgets --admin=T'; do
+  scenario none none green green
+  cp "$CAPTURED/merge-queue-graphql-enabled.json" "$FIX/graphql_queue.json"
+  run "--admin=value into a merge-queue base: $c" "$c" 2
+  assert_contains "--admin=value, queue, $c -> names the queue" "$ERR" "uses a merge queue, so this --admin merge is refused"
+done
+scenario none none green green
+cp "$CAPTURED/merge-queue-graphql-enabled.json" "$FIX/graphql_queue.json"
+run "--admin=false into a merge-queue base is not an --admin merge" 'gh pr merge 42 -R acme/widgets --admin=false' 0
+scenario none none green green
+run "--admin from an expansion" 'gh pr merge 42 -R acme/widgets --admin="$A"' 2
+assert_contains "--admin from an expansion -> asks for a literal" "$ERR" "--admin value"
 
 for c in 'gh pr edit 42 --remove-label do-not-merge' 'gh pr edit 42 -R acme/widgets --remove-label needs-human' \
   'gh pr edit 42 --remove-label bug,needs-session' 'gh pr edit 42 --remove-label Do-Not-Merge' \
@@ -142,6 +171,33 @@ run_ps "PowerShell hold-label lift" 'gh pr edit 42 --remove-label do-not-merge' 
 
 scenario none none green green
 run "hold-label lift, switched off" 'gh pr edit 42 --remove-label do-not-merge' 0 CLAUDE_PLUGIN_OPTION_MERGE_GUARD_ENABLED=false
+
+for c in 'gh api -X DELETE repos/acme/widgets/issues/42/labels' "gh api -X PUT repos/acme/widgets/issues/42/labels -f 'labels[]=bug'" \
+  "gh api --method PATCH repos/acme/widgets/issues/42 -f 'labels[]=bug'" 'curl -X DELETE https://api.github.com/repos/acme/widgets/issues/42/labels' \
+  'gh api graphql -f query="mutation{clearLabelsFromLabelable(input:{labelableId:\"PR_x\"}){clientMutationId}}"' \
+  'gh api graphql -f query="mutation{updatePullRequest(input:{pullRequestId:\"PR_x\",labelIds:[]}){clientMutationId}}"' \
+  'gh api graphql -f query="mutation{updateIssue(input:{id:\"I_x\",labelIds:[\"LA_1\"]}){clientMutationId}}"'; do
+  scenario none none green green
+  run "clears or replaces the label set: $c" "$c" 2
+  assert_contains "label set cleared, $c -> says why" "$ERR" "clears or replaces every label"
+  assert_eq "label set cleared, $c -> no gh call" "" "$(calls)"
+done
+for c in 'gh api repos/acme/widgets/issues/42/labels' "gh api -X POST repos/acme/widgets/issues/42/labels -f 'labels[]=bug'" \
+  "gh api -X PATCH repos/acme/widgets/issues/42 -f title=x" 'gh pr view 42 --json labels'; do
+  quiet "reads or adds labels: $c" "$c"
+done
+
+scenario none none green green
+run "needs-human off a number whose kind cannot be read, through REST" 'gh api -X DELETE repos/acme/widgets/issues/7/labels/needs-human' 2
+assert_contains "kind unreadable, REST -> says it could not read" "$ERR" "could not read whether #7 is a pull request"
+SEAM_STATE="$TEST_TMPDIR/seam-state/source-control"
+mkdir -p "$SEAM_STATE"
+for p in core graphql search code_search; do printf '%s test\n' "$(($(date -u +%s) + 600))" >"$SEAM_STATE/cooldown-$p"; done
+scenario none none green green
+cp "$CAPTURED/issue-plain.json" "$FIX/issue.json"
+run "needs-human off a number whose kind a rate limit hides" 'gh issue edit 7 -R acme/widgets --remove-label needs-human' 2 \
+  RUNNER_TEMP= XDG_STATE_HOME="${SEAM_STATE%/*}"
+assert_contains "kind rate-limited -> says to retry" "$ERR" "rate-limit cool-down"
 
 echo
 echo "merge-guard-d: $PASS passed, $FAIL failed"

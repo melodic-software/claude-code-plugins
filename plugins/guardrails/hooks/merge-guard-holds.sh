@@ -1,0 +1,190 @@
+# shellcheck shell=bash disable=SC2154  # BUPM_* state and the _bupm_* helpers come from merge-guard.sh, which sources this file
+
+_bupm_hold_set() {
+  local l
+  _bupm_holdset=$'\x1f'needs-human$'\x1f'needs-session$'\x1f'
+  while IFS= read -r l; do
+    l="${l%$'\r'}"
+    [[ -n "$l" ]] && _bupm_holdset+="$l"$'\x1f'
+  done < <(jq -r '.[] | strings | ascii_downcase' "$_HOOK_SELF/merge-hold-labels.json" 2>/dev/null)
+  [[ "$_bupm_holdset" == *$'\x1f'do-not-merge$'\x1f'* ]] ||
+    _bupm_block hold-label-list-unreadable \
+      "BLOCKED: this command removes a label, and guardrails could not read its hold-label list $_HOOK_SELF/merge-hold-labels.json to tell whether that label is a hold." \
+      'Fix: reinstall the guardrails plugin, then reissue the call.'
+}
+
+_bupm_checks_jq='all(.[]; .bucket=="pass" or .bucket=="skipping" or .name=="ci-status")'
+
+_bupm_seg() {
+  local i o=0
+  for ((i = 0; i < $1; i++)); do o=$((o + BUPM_SEG_LEN[i])); done
+  _bupm_sw=("${BUPM_SEG_WORDS[@]:o:BUPM_SEG_LEN[$1]}")
+}
+
+_bupm_lift_shape() {
+  local label="$1" masked="" c i n=${#COMMAND} q=""
+  [[ "$label" == do-not-merge || "$label" == needs-human || "$label" == needs-session ]] || return 1
+  for ((i = 0; i < n; i++)); do
+    c="${COMMAND:i:1}"
+    if [[ "$q" == "'" ]]; then
+      [[ "$c" == "'" ]] && q=""
+      continue
+    elif [[ "$q" == '"' ]]; then
+      [[ "$c" == [\$\`\\] ]] && return 1
+      [[ "$c" == '"' ]] && q=""
+      continue
+    fi
+    case "$c" in
+      "'" | '"')
+        q="$c"
+        masked+=Q
+        ;;
+      *) masked+="$c" ;;
+    esac
+  done
+  [[ -z "$q" ]] || return 1
+  local seg_re='[^];&|<>()$`\\{}#!*?[[:cntrl:]]*'
+  local shape_re="^[[:space:]]*gh[[:space:]]$seg_re\\|[[:space:]]*grep[[:space:]]+-(qx|xq)[[:space:]]+true[[:space:]]*&&[[:space:]]*gh[[:space:]]$seg_re\$"
+  [[ "$masked" =~ $shape_re ]] || return 1
+  ((${#BUPM_SEG_LEN[@]} == 3)) || return 1
+  _bupm_seg 1
+  [[ "${_bupm_sw[*]}" == "grep -qx true" || "${_bupm_sw[*]}" == "grep -xq true" ]] || return 1
+
+  local gate="" gnum="" grepo="" gjson="" gjq="" a
+  _bupm_seg 0
+  set -- "${_bupm_sw[@]}"
+  [[ "${1-}" == gh && "${2-}" == pr && ("${3-}" == checks || "${3-}" == view) ]] || return 1
+  gate="$3"
+  shift 3
+  while (($#)); do
+    a="$1"
+    shift
+    case "$a" in
+      -R | --repo) grepo="${1-}" && (($#)) && shift ;;
+      --json) gjson="${1-}" && (($#)) && shift ;;
+      --jq | -q) gjq="${1-}" && (($#)) && shift ;;
+      -*) return 1 ;;
+      *)
+        [[ -z "$gnum" && "$a" =~ ^[0-9]+$ ]] || return 1
+        gnum="$a"
+        ;;
+    esac
+  done
+  [[ -n "$gnum" ]] || return 1
+  if [[ "$gate" == checks ]]; then
+    [[ "$gjson" == name,bucket && "$gjq" == "$_bupm_checks_jq" ]] || return 1
+  else
+    [[ "$label" == do-not-merge && "$gjson" == state ]] || return 1
+    [[ "$gjq" == '.state=="MERGED"' || "$gjq" == '.state=="MERGED" or .state=="CLOSED"' ]] || return 1
+  fi
+
+  local lnum="" lrepo="" lrm="" lmethod="" lpath=""
+  _bupm_seg 2
+  set -- "${_bupm_sw[@]}"
+  [[ "${1-}" == gh ]] || return 1
+  if [[ "${2-}" == pr && "${3-}" == edit ]]; then
+    shift 3
+    while (($#)); do
+      a="$1"
+      shift
+      case "$a" in
+        -R | --repo) lrepo="${1-}" && (($#)) && shift ;;
+        --remove-label)
+          [[ -z "$lrm" ]] || return 1
+          lrm="${1-}" && (($#)) && shift
+          ;;
+        -*) return 1 ;;
+        *)
+          [[ -z "$lnum" && "$a" =~ ^[0-9]+$ ]] || return 1
+          lnum="$a"
+          ;;
+      esac
+    done
+  elif [[ "${2-}" == api ]]; then
+    shift 2
+    while (($#)); do
+      a="$1"
+      shift
+      case "$a" in
+        -X | --method) lmethod="${1-}" && (($#)) && shift ;;
+        --jq | -q) (($#)) && shift ;;
+        --silent) ;;
+        -*) return 1 ;;
+        *)
+          [[ -z "$lpath" ]] || return 1
+          lpath="$a"
+          ;;
+      esac
+    done
+    [[ "${lmethod^^}" == DELETE ]] || return 1
+    lpath="${lpath#/}"
+    [[ "$lpath" =~ ^repos/([^/]+/[^/]+)/issues/([0-9]+)/labels/([^/?]+)$ ]] || return 1
+    lrepo="${BASH_REMATCH[1]}" lnum="${BASH_REMATCH[2]}" lrm="${BASH_REMATCH[3]}"
+    printf -v lrm '%b' "${lrm//%/\\x}"
+    [[ -n "$grepo" ]] || return 1
+  else
+    return 1
+  fi
+  [[ -n "$lnum" && "${lrm,,}" == "$label" && "${grepo,,}" == "${lrepo,,}" ]] || return 1
+  [[ "$gate" == view || "$gnum" == "$lnum" ]]
+}
+
+_bupm_hold_lifts() {
+  local r kind label repo num l
+  local -a held=()
+  _bupm_hold_set
+  if ((BUPM_UNLABEL_VAR)); then
+    while IFS= read -r -d $'\x1f' l; do
+      [[ -n "$l" && "${_bupm_bare-}" == *"$l"* ]] || continue
+      _bupm_block hold-label-removal-unresolvable \
+        "BLOCKED: this command removes a label named by an expansion, in a command that names the hold label $l, so guardrails cannot tell whether it lifts that hold." \
+        'Fix: write the label literally.'
+    done <<<"$_bupm_holdset"
+  fi
+  for r in ${BUPM_LIFTS[@]+"${BUPM_LIFTS[@]}"}; do
+    IFS=$'\x1f' read -r kind label repo num <<<"$r"
+    [[ "$_bupm_holdset" == *$'\x1f'"$label"$'\x1f'* ]] && held+=("$r")
+  done
+  ((${#held[@]})) || return 0
+  if ((${#held[@]} == 1)) && [[ "$TOOL_NAME" != PowerShell ]]; then
+    IFS=$'\x1f' read -r kind label repo num <<<"${held[0]}"
+    [[ "$kind" == pr || "$kind" == rest ]] && _bupm_lift_shape "$label" && return 0
+  fi
+  local names="" lifts=0 msg
+  for r in "${held[@]}"; do
+    IFS=$'\x1f' read -r kind label repo num <<<"$r"
+    if [[ ("$label" == needs-human || "$label" == needs-session) && ("$kind" == issue || "$kind" == rest) && "$num" =~ ^[0-9]+$ ]]; then
+      [[ -n "$repo" ]] || repo='{owner}/{repo}'
+      if _bupm_api "repos/$repo/issues/$num" --jq '.pull_request != null'; then
+        [[ "$BUPM_OUT" == false ]] && continue
+      else
+        ((MG_RATE_LIMITED)) &&
+          _bupm_block rate-limited "BLOCKED: guardrails could not read whether #$num is a pull request ($BUPM_ERR), so it cannot tell whether removing $label lifts a pull-request hold." \
+            'Fix: retry after the GitHub rate-limit cool-down ends.'
+        [[ "$kind" == rest ]] &&
+          _bupm_block hold-label-kind-unreadable \
+            "BLOCKED: guardrails could not read whether #$num is a pull request ($BUPM_ERR), so it cannot tell whether this REST or curl removal of $label lifts a pull-request hold." \
+            "Fix: on an issue, remove it with gh issue edit $num -R <owner>/<repo> --remove-label $label; on a pull request, only as one command that first passes its checks guard."
+        msg="guardrails merge-guard: could not read whether #$num is a pull request ($BUPM_ERR), so the removal of $label runs unchecked. On a pull request that hold lifts only as one command that first passes its checks guard."
+        hook::emit_channels PreToolUse "$msg" "$msg"
+        continue
+      fi
+    fi
+    [[ ("$kind" == pr || "$kind" == issue || "$kind" == rest) && ("$label" == do-not-merge || "$label" == needs-human || "$label" == needs-session) ]] && lifts=1
+    names+="${names:+, }$label"
+  done
+  [[ -n "$names" ]] || return 0
+  local pr_num="<N>" rp="<owner>/<repo>"
+  IFS=$'\x1f' read -r kind label repo num <<<"${held[0]}"
+  [[ "$num" =~ ^[0-9]+$ ]] && pr_num="$num"
+  [[ -n "$repo" ]] && _bupm_literal "$repo" && rp="$repo"
+  if ((lifts)); then
+    _bupm_block hold-label-removal \
+      "BLOCKED: this command removes the hold label $names without first passing a check in the same command." \
+      "A hold lifts only once the owner has decided it, and only as ONE command that removes that one label after its checks guard passes: gh pr checks $pr_num -R $rp --json name,bucket --jq '$_bupm_checks_jq' | grep -qx true && gh pr edit $pr_num -R $rp --remove-label <label>" \
+      "A do-not-merge hold that waited on another pull request <M> lifts as: gh pr view <M> -R $rp --json state --jq '.state==\"MERGED\"' | grep -qx true && gh pr edit $pr_num -R $rp --remove-label do-not-merge"
+  fi
+  _bupm_block hold-label-removal \
+    "BLOCKED: this command removes, deletes or renames the hold label $names, which no agent command lifts this way." \
+    'Only the owner lifts that hold. An agent lifts only a do-not-merge, needs-human or needs-session label of one pull request, as one gh pr edit or gh api DELETE after its checks guard. Report the hold to the user.'
+}
