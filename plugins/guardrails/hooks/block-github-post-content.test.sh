@@ -116,6 +116,14 @@ new = 'log at $HOME_PATH'
 open('$BF','w').write(new)
 EOF
 gh pr edit 2586 -R o/r --body-file $BF" path
+deny "a stdin body naming another post's body-file path" "gh pr edit 1 -R o/r --body-file $BF; gh issue comment 2 -R o/r --body-file - <<'EOF'
+see $BF
+EOF" path
+SBF="/ho""me/alice/b"
+deny "a short body-file path does not mask a longer home path it starts" "cat > $SBF <<'EOF'
+log at ${SBF}uild/x.log
+EOF
+gh pr edit 2586 -R o/r --body-file $SBF" path
 deny "heredoc body naming a home path that only shares the body file's prefix" "cat > $BF <<'EOF'
 see ${BF%.md}-notes.md
 EOF

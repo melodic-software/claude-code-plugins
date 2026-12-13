@@ -364,6 +364,8 @@ superseded_cancel queued
 run "rollup: a run cancelled by a newer queued run is pending without --auto" 'gh pr merge 42 --squash' 2
 assert_contains "superseded cancel -> pending, not failing" "$ERR" "Pending checks (use --auto to merge once they pass): CI Status, lint"
 assert_eq "superseded cancel -> not failing" "" "$(grep "Failing checks" <<<"$ERR")"
+superseded_cancel action_required
+run "rollup: --auto refuses a cancelled run whose newer run waits on an approval" 'gh pr merge 42 --auto --squash' 2
 superseded_cancel completed
 run "rollup: --auto still refuses a cancelled run once the newer run has finished" 'gh pr merge 42 --auto --squash' 2
 assert_contains "finished newer run -> cancelled checks named" "$ERR" "Cancelled checks (no newer run of their workflow is in flight on this head, so re-run each one; a cancelled check holds until a run of it passes): CI Status, lint"

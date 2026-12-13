@@ -5,7 +5,8 @@ it separately because the two acts fail differently: a tracker escalation waits 
 queue, while a merge-capable lane may act on a PR within minutes, so a hold carries a hard
 real-time deadline. A hold that lands after the merge is not a hold.
 
-- **The `do-not-merge` label is the only cross-lane hold.** It is the only label that holds a merge:
+- **The `do-not-merge` label is the only cross-lane hold.** It is the only hold label lanes, sessions and people set (automation also
+  holds a merge on the other labels in `lib/merge-hold-labels.json`):
   `needs-human` and `needs-session` take work off the unattended path and lift only as
   [owner hold labels](escalation-owner-holds.md) says. Lanes, sessions and people set
   `do-not-merge`; a

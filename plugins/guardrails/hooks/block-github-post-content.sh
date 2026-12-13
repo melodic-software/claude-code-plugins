@@ -101,6 +101,21 @@ if ((_bgpc_secrets)); then
   ((_bgpc_hit)) && block_secret "$GHPOST_POST" "${_bgpc_labels:-a secret pattern}"
 fi
 
+_bgpc_strip_to() {
+  local -n __bgpc_o="$1"
+  local t="$2" f="$3" out="" pre
+  while [[ "$t" == *"$f"* ]]; do
+    pre="${t%%"$f"*}"
+    t="${t#*"$f"}"
+    if [[ "${pre: -1}" == [A-Za-z0-9._/~-] || "${t:0:1}" == [A-Za-z0-9._/~-] ]]; then
+      out+="$pre$f"
+    else
+      out+="$pre<body-file>"
+    fi
+  done
+  __bgpc_o="$out$t"
+}
+
 if ((_bgpc_paths)); then
   hpp::resolve_scan_root "${CLAUDE_PROJECT_DIR:-}"
   _bgpc_viol=""
@@ -154,10 +169,11 @@ if ((_bgpc_paths)); then
     _bgpc_fsp+=(\~/"$_bgpc_r" "\$HOME/$_bgpc_r" "\${HOME}/$_bgpc_r")
     [[ -n "${HOME:-}" && "$HOME" != / ]] && _bgpc_fsp+=("$HOME/$_bgpc_r")
   done
+  ((GHPOST_STDIN)) && _bgpc_fsp=()
   _bgpc_hds=()
   for _bgpc_t in ${GHPOST_HEREDOCS[@]+"${GHPOST_HEREDOCS[@]}"}; do
     for _bgpc_f in ${_bgpc_fsp[@]+"${_bgpc_fsp[@]}"}; do
-      _bgpc_t="${_bgpc_t//"$_bgpc_f"/<body-file>}"
+      _bgpc_strip_to _bgpc_t "$_bgpc_t" "$_bgpc_f"
     done
     _bgpc_hds+=("$_bgpc_t")
   done

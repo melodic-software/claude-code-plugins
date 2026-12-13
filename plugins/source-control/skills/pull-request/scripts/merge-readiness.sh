@@ -775,8 +775,8 @@ _mg_live_runs() {
   # A newer attempt of the same run counts only when it started after the cancelled check run ended.
   # shellcheck disable=SC2016
   _mg_live="$(jq -c --argjson ids "$ids" '. as $w | [$ids[] as $x | ($w[] | select((.id | tostring) == $x.r)) as $c
-    | select(($c.status != "completed" and $x.at != "" and ($c.run_started_at // "") > $x.at)
-      or any($w[]; .workflow_id == $c.workflow_id and .id > $c.id and .status != "completed"))
+    | select(($c.status | IN("queued", "in_progress")) and $x.at != "" and ($c.run_started_at // "") > $x.at
+      or any($w[]; .workflow_id == $c.workflow_id and .id > $c.id and (.status | IN("queued", "in_progress"))))
     | $x.r] | unique' <<<"$MG_OUT" 2>/dev/null)" || _mg_live='[]'
   [[ -n "$_mg_live" ]] || _mg_live='[]'
 }

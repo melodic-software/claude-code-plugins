@@ -97,6 +97,15 @@ check_bind "an IFS change" '$n' 'IFS=1; for n in 212; do echo $n; done' none
 check_bind "printf -v" '$n' 'printf -v n x; for n in a; do echo $n; done' none
 check_bind "a command word from a variable" '$n' '$c n=/; for n in a; do echo $n; done' none
 check_bind "\${NAME:=...}" '$D' 'D=$(mktemp -d); : ${D:=/}; rm -rf "$D"' none
+check_bind "RANDOM, which bash reseeds" '$RANDOM' 'for RANDOM in 42; do gh pr merge $RANDOM; done' none
+check_bind "PWD, which cd changes" '$PWD' 'PWD=$(mktemp -d); cd ~; rm -rf -- "$PWD"' none
+check_bind "a test operand assigning the name" '$n' 'for n in 1; do [[ 1 -eq n=2 ]]; echo $n; done' none
+check_bind "an array subscript assigning the name" '$n' 'for n in 1; do a[n=2]=1; echo $n; done' none
+check_bind "a slice offset assigning the name" '$n' 'for n in 1; do : ${x:n=0}; echo $n; done' none
+check_bind "printf with an escaped -v" '$n' 'for n in 1; do printf \-v n %s 2; echo $n; done' none
+check_bind "printf with a quoted -v" '$n' 'for n in 1; do printf "-v" n %s 2; echo $n; done' none
+check_bind "exec with a named descriptor" '$n' 'for n in 1; do exec {n}>/dev/null; echo $n; done' none
+check_bind "a here-doc expanding the name" '$n' $'bash <<EOF; for n in 42; do :; done\ngh pr merge $n\nEOF' none
 check_bind "a word that is not the whole name" '$D/x' 'D=$(mktemp -d); rm -rf "$D/x"' none
 
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"

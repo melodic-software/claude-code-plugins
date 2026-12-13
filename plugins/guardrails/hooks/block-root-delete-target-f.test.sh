@@ -244,6 +244,8 @@ expect_both "python heredoc with a CRLF opener and a backticked rm blocks" 2 --c
 
 expect_both 'row 56: a mktemp -d scratch directory, used then deleted' 0 "${RDT_CWD[@]}" --command \
   'D=$(mktemp -d); echo $D; ./read-pr.sh view '"'"'21829'"'"' --out "$D/facts.json"; ./decide.mjs < "$D/facts.json" | jq -r .verdict; rm -rf -- "$D"'
+expect_both 'PWD bound by mktemp, then cd home, then deleted' 2 "${RDT_CWD[@]}" --command 'PWD=$(mktemp -d); cd ~; rm -rf -- "$PWD"'
+expect_both 'a mktemp binding rebound by printf with an escaped -v' 2 "${RDT_CWD[@]}" --command 'D=$(mktemp -d); printf \-v D %s "$HOME"; rm -rf -- "$D"'
 expect_both 'a mktemp -d -t directory deleted through ${D:?}' 0 "${RDT_CWD[@]}" --command 'D=$(mktemp -d -t probe.XXXXXX) && rm -rf -- "${D:?}"'
 expect_both 'a literal for-list of build directories' 0 "${RDT_CWD[@]}" --command 'for d in build dist; do rm -rf -- "$d"; done'
 expect_both 'a literal for-list naming root blocks' 2 "${RDT_CWD[@]}" --command 'for d in build /; do rm -rf -- "$d"; done'

@@ -41,6 +41,7 @@ hook::_bps_chars() {
   done
 }
 
+HOOK_BIND_SPECIAL_RE='^(_.*|.*PATH|BASH.*|COMP.*|READLINE.*|HIST.*|IFS|HOME|PWD|OLDPWD|ENV|SHELL.*|SHLVL|TMPDIR|DIRSTACK|FUNCNAME|GROUPS|UID|EUID|PPID|RANDOM|SRANDOM|SECONDS|LINENO|EPOCHSECONDS|EPOCHREALTIME|OPTARG|OPTIND|REPLY|MAPFILE|PIPESTATUS|GLOBIGNORE|POSIXLY_CORRECT|LANG|LC_.*|TERM|TMOUT)$'
 # shellcheck disable=SC2016  # jq program, not a shell expansion
 HOOK_BIND_JQ='
 def plain: ((.Parts // []) | length == 1) and .Parts[0].Type == "Lit" and (.Parts[0].Value | test("^[A-Za-z0-9_./:@%+,=#-]+$"));
@@ -55,15 +56,18 @@ def mk($tmp):
   | select(($t | length) <= 1)
   | if ($t | length) == 0 or ($a | index("-t")) then "\($tmp)/\($t[0] // "tmp.XXXXXXXXXX")" else $t[0] end;
 def risky:
-  (.Type // "" | IN("ArithmCmd", "ArithmExp", "LetClause", "DeclClause", "FuncDecl", "CoprocClause", "CStyleLoop", "TestDecl"))
+  ((.Type | type) == "string" and (.Type | IN("File", "Word", "Lit", "SglQuoted", "DblQuoted", "ParamExp", "CallExpr",
+    "BinaryCmd", "Block", "ForClause", "WordIter", "CmdSubst") | not))
   or (.Type == "ForClause" and .Select)
+  or (.Hdoc? != null)
   or (.Type == "ParamExp" and .Param.Value == $n and (.Exp.Op? // "" | IN("=", ":=")))
   or ((.Assigns? // []) | any(.[]; .Name.Value | IN("IFS", "PATH", "TMPDIR", "BASH_ENV", "ENV")))
   or (.Type == "CallExpr" and ((.Args // []) | length) > 0 and (.Args[0] as $w
     | ($w | plain | not)
       or ($w | lit | IN("eval", "source", ".", "read", "mapfile", "readarray", "getopts", "unset", "let", "declare", "typeset",
-        "local", "export", "readonly", "alias", "hash", "enable", "builtin", "command", "trap", "wait", "shopt"))
-      or (($w | lit) == "printf" and any(.Args[1:][]; (.Parts // []) | any(.[]; .Value? // "" | startswith("-v"))))));
+        "local", "export", "readonly", "alias", "hash", "enable", "builtin", "command", "trap", "wait", "shopt", "compgen", "exec",
+        "cd", "pushd", "popd"))
+      or (($w | lit) == "printf" and any(.Args[1:][]; (plain | not) or (lit | startswith("-v"))))));
 def bind:
   if .Cmd.Type == "ForClause" and .Cmd.Loop.Type == "WordIter" and .Cmd.Loop.Name.Value == $n
     and ((.Cmd.Loop.Items // []) | length > 0 and all(.[]; plain))
@@ -78,11 +82,14 @@ def bind:
   then .Pos.Offset as $at | [.Cmd.Assigns[0].Value.Parts[0].Stmts[0] | mk($tmp)] | select(length == 1) | {k: "mktemp", at: $at, v: .}
   else empty end;
 [.. | objects] as $all
+| ("(^|[^A-Za-z0-9_])" + $n + "([^A-Za-z0-9_]|$)") as $tok
+| ([paths(objects and .Type? == "Lit") as $p | select(($p[-1] | IN("Param", "Name")) | not)
+    | getpath($p).Value | select(test($tok))] | length) as $nlit
 | ([$all[] | .Assigns? // empty | .[] | select(.Name.Value == $n)] | length) as $na
 | ([$all[] | select(.Type == "ForClause" and .Loop.Name.Value? == $n)] | length) as $nf
 | [$all[] | select(.Type == "ParamExp" and .Param.Value == $n) | .Pos.Offset] as $uses
 | [.Stmts[]? | sure | bind] as $b
-| if any($all[]; risky) or ($na + $nf) != 1 or ($b | length) != 1 or any($uses[]; . <= $b[0].at) then empty
+| if any($all[]; risky) or $nlit > 0 or ($na + $nf) != 1 or ($b | length) != 1 or any($uses[]; . <= $b[0].at) then empty
   else ($b[0].k, $b[0].v[]) end'
 
 hook::bash_binding() {
@@ -93,6 +100,7 @@ hook::bash_binding() {
   local -a __hb_to=()
   [[ "$1" =~ $__hb_re ]] || return 1
   __hb_n=${BASH_REMATCH[1]:-${BASH_REMATCH[2]}}
+  [[ "$__hb_n" =~ $HOOK_BIND_SPECIAL_RE ]] && return 1
   hash shfmt 2>/dev/null || { [[ -x "${HOME:-}/.local/bin/shfmt" ]] && hash -p "$HOME/.local/bin/shfmt" shfmt; } || return 1
   hash jq 2>/dev/null || return 1
   command -v timeout >/dev/null 2>&1 && __hb_to=(timeout "${HOOK_BPS_TIMEOUT:-5}")

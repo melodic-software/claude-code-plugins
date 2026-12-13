@@ -369,13 +369,15 @@ _bupm_command() {
           local v hit=0
           if _bupm_for_list "$1"; then
             for v in "${HOOK_BIND_VALUES[@]}"; do
-              [[ "$v" == edit ]] && _bupm_label_edit "${@:2}"
+              [[ "$v" == edit ]] && {
+                _bupm_label_edit "${@:2}"
+                hit=1
+              }
               [[ "$v" == merge ]] || continue
               ((hit++)) && ((++BUPM_EXTRA_MERGES))
               _bupm_gh_pr_merge ${pre_repo:+-R "$pre_repo"} "${@:2}"
             done
-            ((hit)) || return 1
-            return 0
+            ((hit)) && return 0
           fi
           BUPM_FORM=gh-pr-merge
           BUPM_UNRESOLVED="the gh pr subcommand $1 is not literal"

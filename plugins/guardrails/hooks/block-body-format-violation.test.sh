@@ -229,6 +229,7 @@ pass "C3 replay: a label edit, then a comment whose body is not a PR body" "gh p
 deny "a label edit, then a create whose body breaks the format" "gh pr edit 5 --add-label x; gh pr create --title t --body-file nofix.md" "$FULL" 'Missing a "## Fix" section'
 deny "a comment, then a create whose body breaks the format" "gh pr comment 5 --body hi; gh pr create --title t --body-file nofix.md" "$FULL" 'Missing a "## Fix" section'
 deny "a compliant create, then an edit whose body breaks the format" "gh pr create --title t --body-file good.md; gh pr edit 5 --body-file nofix.md" "$FULL" 'Missing a "## Fix" section'
+deny "another repository's create, then this repository's create breaking the format" "gh issue create -R other/repo --title t --body x; gh pr create -R acme/widgets --title t --body-file nofix.md" "$FULL" 'Missing a "## Fix" section'
 pass "two compliant segments" "gh pr create --title t --body-file good.md && gh pr edit 5 --body-file good.md" "$FULL"
 
 printf '%s\n' "$INOAC" >"$ISSUE/edited.md"

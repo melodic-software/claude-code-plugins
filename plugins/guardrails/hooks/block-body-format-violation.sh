@@ -171,12 +171,12 @@ _bfv_bash() {
     exit 0
   fi
   k="${GUARDRAILS_BFV_SEGMENT:-${judged[0]}}"
-  [[ " ${judged[*]} " == *" $k "* ]] || exit 0
+  [[ " ${judged[*]} " == *" $k "* ]] || exit 2
   form="${GHPOST_SEG_FORM[k]}"
   _BFV_FORM="${form#gh-}"
   GHPOST_TEXTS=("${GHPOST_TEXTS[@]:GHPOST_SEG_START[k]:GHPOST_SEG_LEN[k]}")
   local re_repo='(^|[[:space:]])(-R|--repo)(=|[[:space:]]+)?([^[:space:];&|)]+)'
-  if [[ "$COMMAND" =~ $re_repo ]]; then
+  if [[ " ${GHPOST_TEXTS[*]} " =~ $re_repo || "$COMMAND" =~ $re_repo ]]; then
     local r="${BASH_REMATCH[4]}"
     r="${r//[\"\']/}"
     _bfv_slug_to _BFV_TARGET "$r" || exit 0
