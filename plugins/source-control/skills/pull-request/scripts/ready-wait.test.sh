@@ -13,27 +13,55 @@ source "$SCRIPT_DIR/../../../scripts/test-helpers.sh"
 SHA=1111111111111111111111111111111111111111
 OTHER=2222222222222222222222222222222222222222
 NL=$'\n'
+STUB_URL=https://github.com/acme/app/pull/5
+EVENTS="com.github.pull_request.review.submitted.v1,com.github.pull_request.state.changed.v1,com.github.pull_request.head.changed.v1,com.github.pull_request.merge_conflict.v1,com.github.pull_request.check_suite.status.changed.v1"
+REAL_SLEEP="$(command -v sleep)"
+export REAL_SLEEP STUB_URL
+export EV_BANNER="$SCRIPT_DIR/fixtures/gh-event-listen-attach.stderr.txt"
+export EV_EVENT="$SCRIPT_DIR/fixtures/gh-event-listen-check-suite.jsonl"
+unset GH_REPO SOURCE_CONTROL_PR_EVENT_TYPES READY_WAIT_ATTACH_TIMEOUT
 
 STUB_DIR="$TEST_TMPDIR/stubs"
 mkdir -p "$STUB_DIR"
 cat >"$STUB_DIR/sleep" <<'STUB_EOF'
 #!/usr/bin/env bash
-echo x >>"$STUB_STATE/slept"
+echo "$*" >>"$STUB_STATE/slept"
 STUB_EOF
 cat >"$STUB_DIR/gh" <<'STUB_EOF'
 #!/usr/bin/env bash
-case "$1 $2" in
-"pr view") kind=heads ;;
-"run list") kind=runs ;;
+if [[ "$1 $2" == "event listen" ]]; then
+  echo "$*" >>"$STUB_STATE/listen-args"
+  echo "$$" >>"$STUB_STATE/listen-pid"
+  n=$(($(cat "$STUB_STATE/listen.n" 2>/dev/null || echo 0) + 1))
+  echo "$n" >"$STUB_STATE/listen.n"
+  f="$STUB_STATE/events.$n"
+  [[ -f "$f" ]] || f="$STUB_STATE/events"
+  [[ -f "$f" ]] || { echo 'event streams are not enabled for this account' >&2 && exit 1; }
+  while IFS= read -r step; do
+    case "$step" in
+    ATTACH) cat "$EV_BANNER" >&2 ;;
+    EVENT) cat "$EV_EVENT" ;;
+    EXIT*) exit "${step#EXIT }" ;;
+    HANG) exec "$REAL_SLEEP" 30 ;;
+    esac
+  done <"$f"
+  exit 0
+fi
+[[ "$1" == api ]] || exit 1
+echo "$*" >>"$STUB_STATE/calls"
+case "$*" in
+*graphql*) kind=queue ;;
+*actions/runs*) kind=runs ;;
+*pulls/*) kind=heads ;;
 *) exit 1 ;;
 esac
-echo "$*" >>"$STUB_STATE/calls"
 n=$(($(cat "$STUB_STATE/$kind.n" 2>/dev/null || echo 0) + 1))
 echo "$n" >"$STUB_STATE/$kind.n"
 line=$(sed -n "${n}p" "$STUB_STATE/$kind")
 [[ -n "$line" ]] || line=$(tail -n 1 "$STUB_STATE/$kind")
 [[ "$line" == FAIL ]] && exit 1
-[[ "$line" == EMPTY ]] && line=""
+[[ "$line" == EMPTY ]] && exit 0
+[[ "$kind" == runs ]] || line="$line $STUB_URL"
 echo "$line"
 STUB_EOF
 chmod +x "$STUB_DIR/gh" "$STUB_DIR/sleep"
@@ -45,49 +73,129 @@ run_wait() {
   mkdir -p "$STATE"
   printf '%s\n' "$1" >"$STATE/heads"
   printf '%s\n' "$2" >"$STATE/runs"
-  shift 2
-  PATH="$STUB_DIR:$PATH" STUB_STATE="$STATE" timeout 30 bash "$SCRIPT" "$@" >/dev/null 2>&1
+  printf '%s\n' "$3" >"$STATE/queue"
+  [[ "$4" == - ]] || printf '%s\n' "$4" >"$STATE/events"
+  shift 4
+  OUT=$(PATH="$STUB_DIR:$PATH" STUB_STATE="$STATE" XDG_STATE_HOME="$STATE/xdg" \
+    timeout 30 bash "$SCRIPT" "$@" 2>&1)
   RC=$?
-  SLEPT=0
-  [[ ! -e "$STATE/slept" ]] || SLEPT=$(($(wc -l <"$STATE/slept")))
+}
+count() { [[ -e "$STATE/$1" ]] && cat "$STATE/$1" || echo 0; }
+slept() { [[ -e "$STATE/slept" ]] && paste -sd, "$STATE/slept" || echo none; }
+listener_gone() {
+  local p
+  while IFS= read -r p; do
+    kill -0 "$p" 2>/dev/null && { echo running && return; }
+  done <"$STATE/listen-pid"
+  echo gone
 }
 
-run_wait "$OTHER$NL$SHA" 0 head --pr 5 --sha "$SHA"
-assert_exit "head: the second read matches" 0 "$RC"
-assert_eq "head: one sleep before the match" 1 "$SLEPT"
+run_wait "$SHA" 0 "" - head --pr 5 --sha "$SHA"
+assert_exit "head: a first read that matches ends the wait" 0 "$RC"
+assert_eq "head: no event stream is opened when the first read matches" 0 "$(count listen.n)"
+assert_contains "head: the head is read over REST, where an unchanged answer is a free 304" \
+  "$(cat "$STATE/calls")" "api repos/{owner}/{repo}/pulls/5"
 
-run_wait "$OTHER" 0 head --pr 5 --sha "$SHA"
-assert_exit "head: a head that never matches times out" 1 "$RC"
-assert_eq "head: 12 polls" 12 "$(cat "$STATE/heads.n")"
+run_wait "$OTHER$NL$OTHER$NL$SHA" 0 "" "ATTACH${NL}EVENT${NL}HANG" head --pr 5 --sha "$SHA"
+assert_exit "head: an event wakes a read that matches" 0 "$RC"
+assert_eq "head: reads first, once the stream attaches, then after the event" 3 "$(count heads.n)"
+assert_eq "head: an event wait never sleeps" none "$(slept)"
+assert_contains "head: the stream listens on the pull request's URL" "$(cat "$STATE/listen-args")" "--resource $STUB_URL"
+assert_contains "head: the stream listens for the full event set" "$(cat "$STATE/listen-args")" "--event $EVENTS"
+assert_contains "head: the stream keeps listening until the wait ends" "$(cat "$STATE/listen-args")" "--follow"
+[[ "$(cat "$STATE/listen-args")" =~ --timeout\ (5[0-9]|60)s ]] && bounded=yes || bounded=no
+assert_eq "head: the stream is bounded by the 60 s wait" yes "$bounded"
+assert_eq "head: the stream is stopped once the wait ends" gone "$(listener_gone)"
 
-run_wait "EMPTY$NL$SHA$NL$OTHER" 0 head-left --pr 5 --sha "$SHA"
+run_wait "$OTHER$NL$SHA" 0 "" "ATTACH${NL}HANG" head --pr 5 --sha "$SHA"
+assert_exit "head: the read after the stream attaches catches a change made before it" 0 "$RC"
+assert_eq "head: two reads" 2 "$(count heads.n)"
+
+run_wait "$OTHER" 0 "" "ATTACH${NL}EXIT 8" head --pr 5 --sha "$SHA"
+assert_exit "head: a stream that times out ends the wait" 1 "$RC"
+assert_eq "head: one safety read after the timeout" 3 "$(count heads.n)"
+assert_eq "head: a timed-out stream is not followed by polling" none "$(slept)"
+
+run_wait "$OTHER$NL$OTHER$NL$SHA" 0 "" "ATTACH${NL}EXIT 8" head --pr 5 --sha "$SHA"
+assert_exit "head: the safety read can still see the head" 0 "$RC"
+
+run_wait "$OTHER" 0 "" - head --pr 5 --sha "$SHA"
+assert_exit "head: without event streams, a head that never matches times out" 1 "$RC"
+assert_eq "head: without event streams, the reads are 10 s apart" "10,10,10,10,10,10" "$(slept)"
+assert_eq "head: without event streams, the first read and six more" 7 "$(count heads.n)"
+
+export READY_WAIT_ATTACH_TIMEOUT=1
+run_wait "$OTHER$NL$SHA" 0 "" "HANG" head --pr 5 --sha "$SHA"
+unset READY_WAIT_ATTACH_TIMEOUT
+assert_exit "head: a stream that never attaches falls back to reads" 0 "$RC"
+assert_eq "head: after a stream that never attaches, the reads are 10 s apart" "10" "$(slept)"
+assert_eq "head: the stream that never attached is stopped" gone "$(listener_gone)"
+
+run_wait "$SHA${NL}EMPTY${NL}$OTHER" 0 "" "ATTACH${NL}EVENT${NL}HANG" head-left --pr 5 --sha "$SHA"
 assert_exit "head-left: an empty read and the old head do not count; a new head does" 0 "$RC"
-assert_eq "head-left: three reads" 3 "$(cat "$STATE/heads.n")"
+assert_eq "head-left: three reads" 3 "$(count heads.n)"
+assert_contains "head-left: the stream starts once a read names the pull request's URL" \
+  "$(cat "$STATE/listen-args")" "--resource $STUB_URL"
 
-run_wait "FAIL" 0 head-left --pr 5 --sha "$SHA"
+run_wait "FAIL" 0 "" - head-left --pr 5 --sha "$SHA"
 assert_exit "head-left: failed reads time out" 1 "$RC"
+assert_eq "head-left: a failed first read names no URL, so no stream opens" 0 "$(count listen.n)"
 
-run_wait "" "0${NL}2${NL}3${NL}3" push-runs --sha "$SHA"
-assert_exit "push-runs: a count held across two polls ends the wait" 0 "$RC"
-assert_eq "push-runs: four reads" 4 "$(cat "$STATE/runs.n")"
-assert_contains "push-runs: the read filters the head's pull_request runs" "$(head -n 1 "$STATE/calls")" "--commit $SHA --event pull_request -L 100"
+run_wait "" "0${NL}2${NL}3${NL}3" "" - push-runs --sha "$SHA"
+assert_exit "push-runs: a count held across two reads ends the wait" 0 "$RC"
+assert_eq "push-runs: four reads" 4 "$(count runs.n)"
+assert_contains "push-runs: the read lists the head's pull_request runs over REST" "$(head -n 1 "$STATE/calls")" \
+  "api repos/{owner}/{repo}/actions/runs?head_sha=$SHA&event=pull_request&per_page=100"
+assert_eq "push-runs: the reads are 10 s apart" "10,10,10" "$(slept)"
 
-run_wait "" "0" push-runs --sha "$SHA"
+run_wait "" "0" "" - push-runs --sha "$SHA"
 assert_exit "push-runs: no runs time out" 1 "$RC"
-assert_eq "push-runs: 18 polls" 18 "$(cat "$STATE/runs.n")"
+assert_eq "push-runs: 9 reads over 90 s" 9 "$(count runs.n)"
 
-run_wait "" "FAIL${NL}garbage${NL}1" ready-run --sha "$SHA" --before '[11, 12]'
+run_wait "" "FAIL${NL}garbage${NL}1" "" - ready-run --sha "$SHA" --before '[11, 12]'
 assert_exit "ready-run: a failed and a non-numeric read count as zero, then a new run ends the wait" 0 "$RC"
 assert_contains "ready-run: the query excludes the ids taken before the flip" "$(head -n 1 "$STATE/calls")" "[11, 12] | index(\$id) | not"
 
-run_wait "" "0" ready-run --sha "$SHA" --before '[]'
+run_wait "" "0" "" - ready-run --sha "$SHA" --before '[]'
 assert_exit "ready-run: no new run times out" 1 "$RC"
-assert_eq "ready-run: 24 polls" 24 "$(cat "$STATE/runs.n")"
+assert_eq "ready-run: 12 reads over 120 s" 12 "$(count runs.n)"
 
-run_wait "" "1" ready-run --sha "$SHA" --before '.[] | halt'
+run_wait "" "1" "" - ready-run --sha "$SHA" --before '.[] | halt'
 assert_exit "ready-run: --before that is not an id array is refused" 1 "$RC"
 [[ -e "$STATE/calls" ]] && called=yes || called=no
 assert_eq "ready-run: a refused --before makes no gh call" no "$called"
+
+run_wait "" 0 "OPEN true${NL}OPEN true${NL}MERGED false" "ATTACH${NL}EVENT${NL}HANG" queue --pr 5
+assert_exit "queue: the read an event wakes sees the merge" 0 "$RC"
+assert_contains "queue: a merge is reported" "$OUT" "merged"
+assert_eq "queue: reads first, once the stream attaches, then after the event" 3 "$(count queue.n)"
+assert_contains "queue: the read asks for the state and queue membership" "$(cat "$STATE/calls")" "state isInMergeQueue url"
+assert_contains "queue: the stream listens for the full event set" "$(cat "$STATE/listen-args")" "--event $EVENTS"
+assert_contains "queue: each stream lasts the 600 s safety interval" "$(cat "$STATE/listen-args")" "--timeout 600s"
+assert_eq "queue: the stream is stopped once the wait ends" gone "$(listener_gone)"
+
+RUN=$((RUN + 1))
+STATE="$TEST_TMPDIR/state-$RUN"
+mkdir -p "$STATE"
+printf '%s\n' "OPEN true" "OPEN true" "OPEN false" >"$STATE/queue"
+printf '%s\n' ATTACH "EXIT 8" >"$STATE/events.1"
+printf '%s\n' ATTACH HANG >"$STATE/events.2"
+OUT=$(PATH="$STUB_DIR:$PATH" STUB_STATE="$STATE" XDG_STATE_HOME="$STATE/xdg" timeout 30 bash "$SCRIPT" queue --pr 5 2>&1)
+RC=$?
+assert_exit "queue: leaving the queue unmerged, which sends no event, is seen by the read after the stream re-attaches" 1 "$RC"
+assert_contains "queue: leaving the queue is reported with the state read" "$OUT" "left the merge queue unmerged (OPEN false)"
+assert_eq "queue: a timed-out stream re-attaches" 2 "$(count listen.n)"
+
+run_wait "" 0 "OPEN true${NL}OPEN true${NL}MERGED false" - queue --pr 5
+assert_exit "queue: without event streams, the reads see the merge" 0 "$RC"
+assert_eq "queue: without event streams, the reads are 90 s apart" "90,90" "$(slept)"
+
+run_wait "" 0 "CLOSED false" - queue --pr 5
+assert_exit "queue: a closed pull request ends the wait" 1 "$RC"
+
+run_wait "" 0 "FAIL" - queue --pr 5
+assert_exit "queue: a failed read ends the wait" 1 "$RC"
+assert_contains "queue: a failed read is reported" "$OUT" "read failed"
 
 SEAM_PATH="$TEST_TMPDIR/seam-path"
 mkdir -p "$SEAM_PATH"
@@ -96,16 +204,20 @@ chmod +x "$SEAM_PATH/gh"
 STATE="$TEST_TMPDIR/state-seam"
 mkdir -p "$STATE"
 printf '%s\n' "$SHA" >"$STATE/heads"
-GHX_BIN="$STUB_DIR/gh" PATH="$SEAM_PATH:$STUB_DIR:$PATH" STUB_STATE="$STATE" \
+GHX_BIN="$STUB_DIR/gh" PATH="$SEAM_PATH:$STUB_DIR:$PATH" STUB_STATE="$STATE" XDG_STATE_HOME="$STATE/xdg" \
   timeout 30 bash "$SCRIPT" head --pr 5 --sha "$SHA" >/dev/null 2>&1
 assert_exit "GHX_BIN: the head is read while the gh on PATH fails" 0 "$?"
-assert_contains "GHX_BIN: the named gh read the pull request" "$(cat "$STATE/calls")" "pr view 5"
+assert_contains "GHX_BIN: the named gh read the pull request" "$(cat "$STATE/calls")" "pulls/5"
 
-run_wait "$SHA" 0 head --pr 5 --sha abc123
+run_wait "$SHA" 0 "" - head --pr 5 --sha abc123
 assert_exit "a short sha is refused" 1 "$RC"
-run_wait "$SHA" 0 push-runs --pr 5 --sha "$SHA"
-assert_exit "--pr outside head and head-left is refused" 1 "$RC"
-run_wait "$SHA" 0 wait --sha "$SHA"
+run_wait "$SHA" 0 "" - push-runs --pr 5 --sha "$SHA"
+assert_exit "--pr outside head, head-left and queue is refused" 1 "$RC"
+run_wait "" 0 "MERGED false" - queue --pr 5 --sha "$SHA"
+assert_exit "queue: --sha is refused" 1 "$RC"
+run_wait "" 0 "MERGED false" - queue
+assert_exit "queue: --pr is required" 1 "$RC"
+run_wait "$SHA" 0 "" - wait --sha "$SHA"
 assert_exit "an unknown subcommand is refused" 1 "$RC"
 
 [[ $FAILED -eq 0 ]] || exit 1

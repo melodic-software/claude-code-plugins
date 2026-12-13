@@ -160,20 +160,22 @@ print the pinned head and the merge mode. Then run the merge command per 4.2 as 
 refusal is reported and the session moves on, as in 4.2.
 
 Behind a merge queue (claude-code-plugins) the queue sets the strategy, so pass no strategy flag.
-Pass `--auto` only on a merge-queue or auto-merge base, always pinned to `HEAD_SHA`, and `--admin` only where a code-owner
-review or merge queue blocks an otherwise ready merge and the consumer's policy allows an admin
-merge for the repository. Confirm queue entry per
-[4.2.2](#422-confirm-queue-entry), then poll the PR's state over REST every 60
-seconds, reading queue membership once when that read changes, until it reads `MERGED` or leaves
-the queue unmerged (run the loop in the background or under
-a monitor; [GitHub](../../../reference/providers/github/pull-request/merge.md#poll-the-merge-queue)).
+Pass `--auto` only on a merge-queue or auto-merge base, always pinned to `HEAD_SHA`. Never pass
+`--admin` on a merge-queue base: it merges past the queue, so the merged tree never ran the
+merge-group checks; arm `--auto --match-head-commit` instead. On any other base, pass `--admin`
+only where a required code-owner review blocks an otherwise ready merge and the consumer's policy
+allows an admin merge for the repository. Confirm queue entry per
+[4.2.2](#422-confirm-queue-entry), then wait, in the background, until the PR reads `MERGED` or
+leaves the queue unmerged: the wait reads the PR's state and queue membership when its event
+stream attaches, after each event, and every 10 minutes, since leaving the queue sends no event
+([GitHub](../../../reference/providers/github/pull-request/merge.md#wait-on-the-merge-queue)).
 
 A PR that leaves the queue unmerged is reported to the user, not re-enqueued, and 4.3 does not run.
 Delete the head branch per 4.2 only once the PR reads `MERGED`.
 
 The CLI's merge-queue behavior and its recheck trigger, which also fires on a rename of the AI
 review lanes' check names, are recorded in the
-[GitHub provider reference](../../../reference/providers/github/pull-request/merge.md#poll-the-merge-queue).
+[GitHub provider reference](../../../reference/providers/github/pull-request/merge.md#wait-on-the-merge-queue).
 
 ### 4.2.2 Confirm queue entry
 
