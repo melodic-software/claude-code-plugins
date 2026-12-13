@@ -348,7 +348,7 @@ function slicesFor(urls) {
 }
 
 async function judged(build, o, urls) {
-  const first = await agentRetry(build(fence('slices', slicesFor(urls)) + SLICE_RULE), o)
+  const first = await agentRetry(fence('slices', slicesFor(urls)) + '\n\n' + build(SLICE_RULE), o)
   const asked = (first && Array.isArray(first.requests) ? first.requests : [])
     .filter(q => q && typeof q.url === 'string' && rawable(pageOf(q.url.trim())) && SOURCE_HOSTS.has(hostOf(q.url.trim())))
     .slice(0, REQUEST_CAP)
@@ -358,7 +358,7 @@ async function judged(build, o, urls) {
   for (const q of asked) await fetchOne(q)
   const label = o.label + ':r2'
   secondRounds.push(label)
-  const again = await agentRetry(build(fence('slices', slicesFor([...urls, ...asked.map(q => q.url)])) + SLICE_RULE + FINAL_ROUND), { ...o, label })
+  const again = await agentRetry(fence('slices', slicesFor([...urls, ...asked.map(q => q.url)])) + '\n\n' + build(SLICE_RULE + FINAL_ROUND), { ...o, label })
   if (again == null) nulls.push(label)
   return again == null ? first : again
 }

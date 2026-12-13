@@ -140,6 +140,9 @@ pre-scoring filters could not match.
    - **moment-of-use.** Name for how it reads at the call site;
    - **domain-lore.** Name from the domain's ubiquitous language.
 
+   Tell each generator what to return: a list of candidates, one per line
+   as `name: one-line rationale tied to its lens`, and nothing else.
+
    Running them blind and independent is deliberate anti-anchoring; the
    method grounding is in [`context/sources.md`](context/sources.md).
 3. **Merge and score.** For a name used as an utterance, a skill, command,
@@ -205,8 +208,9 @@ pass.
 
 `/naming:name-it-better tournament` is for a high-stakes name that will be
 hard to refactor later. Widen to ~5 generators (optionally different
-models), then run elimination rounds with independent scoring judges until
-one candidate remains, and present it plus the runners-up for the human
+models), then run elimination rounds with independent scoring judges (each
+judge returns, per pairing, the winner and one line naming the settled
+criterion that decided it) until one candidate remains, and present it plus the runners-up for the human
 choice.
 
 The default pass's merge filters still apply before the elimination rounds

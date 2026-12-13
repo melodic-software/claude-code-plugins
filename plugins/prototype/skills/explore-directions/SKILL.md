@@ -356,13 +356,18 @@ as [real-stack.md](reference/real-stack.md#the-notes-harness) says: `git grep -n
 Before acting on a row, read [reference/boundaries.md](reference/boundaries.md) for the full rule.
 
 - **`design` (bundled skill)**: only the person runs `/design`; never run or publish the canvas or
-  cite it in tracked files. **Native suggestions** are on unless `native_suggestions` resolves
-  `off`: a personal `<home>/prototype.local.yaml` value wins over the team `<home>/prototype.yaml`
-  value, which wins over the per-user value `${user_config.native_suggestions}` (a literal
-  unexpanded token means unset), with `<home>` resolved and the file layers skipped as
-  [reference/config.md](../../reference/config.md#layers) says; with none set they are on. A value
-  other than `on` or `off` is named and that layer dropped: a valid higher layer still wins,
-  otherwise `on`, never a lower layer's value. When off, skip the offer below
+  cite it in tracked files. **Native suggestions.** Resolve `native_suggestions` by walking these
+  layers from highest to lowest and stopping at the first one that is set:
+
+  1. The personal `<home>/prototype.local.yaml` value.
+  2. The team `<home>/prototype.yaml` value.
+  3. `${user_config.native_suggestions}` (a literal unexpanded token means unset).
+  4. None set: `on`.
+
+  `<home>` is resolved and the file layers skipped as
+  [reference/config.md](../../reference/config.md#layers) says. If the layer you stop at holds a
+  value other than `on` or `off`, name it and resolve `on`; never fall through to a lower layer.
+  When the result is `off`, skip the offer below
   and write nothing in its place, not even a note that it was skipped or why. Before building on the mockup host, unless the medium keeps the
   view on this machine, tell the user (under `--unattended`, omit the offer and write
   `Withheld suggestion (unattended): /design` in the output instead):
