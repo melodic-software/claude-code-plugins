@@ -1,0 +1,96 @@
+#!/usr/bin/env bash
+# test-scope: .github/scripts/pr-require-checks/run-hook-time-budget.sh
+set -uo pipefail
+
+SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT="$(cd "$SELF_DIR/../../.." && pwd)"
+SCRIPT="$SELF_DIR/run-hook-time-budget.sh"
+
+# shellcheck source=../../../scripts/lib/test-harness.sh
+. "$ROOT/scripts/lib/test-harness.sh"
+
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT
+
+mkdir -p "$TMP/repo/scripts"
+cat >"$TMP/repo/scripts/check-git-hook-time-budget.sh" <<EOF
+#!/usr/bin/env bash
+printf '%s\n' "\$*" >"$TMP/args.txt"
+if [[ "\${FAIL_CHECK:-0}" == "1" ]]; then
+  exit 1
+fi
+printf 'applies=%s\n' "\${SCOPE_APPLIES:-false}"
+EOF
+chmod +x "$TMP/repo/scripts/check-git-hook-time-budget.sh"
+
+(
+  cd "$TMP/repo" || exit 1
+  : >"$TMP/out"
+  GITHUB_EVENT_NAME="pull_request" GITHUB_OUTPUT="$TMP/out" bash "$SCRIPT" --scope-only
+)
+rc=$?
+if [[ "$rc" -eq 0 && "$(cat "$TMP/args.txt")" == "--base HEAD^1 --scope-only" && "$(cat "$TMP/out")" == "applies=false" ]]; then
+  ok "--scope-only on pull_request uses script output"
+else
+  bad "--scope-only on pull_request uses script output" "rc=$rc out=$(cat "$TMP/out")"
+fi
+
+(
+  cd "$TMP/repo" || exit 1
+  : >"$TMP/out"
+  GITHUB_EVENT_NAME="merge_group" GITHUB_OUTPUT="$TMP/out" FAIL_CHECK=1 bash "$SCRIPT" --scope-only
+)
+rc=$?
+if [[ "$rc" -eq 0 && "$(cat "$TMP/out")" == "applies=true" ]]; then
+  ok "--scope-only falls back to applies=true when scope probe fails"
+else
+  bad "--scope-only falls back to applies=true when scope probe fails" "rc=$rc out=$(cat "$TMP/out")"
+fi
+
+(
+  cd "$TMP/repo" || exit 1
+  : >"$TMP/out"
+  rm -f "$TMP/args.txt"
+  GITHUB_EVENT_NAME="schedule" GITHUB_OUTPUT="$TMP/out" bash "$SCRIPT" --scope-only
+)
+rc=$?
+if [[ "$rc" -eq 0 && ! -e "$TMP/args.txt" && "$(cat "$TMP/out")" == "applies=true" ]]; then
+  ok "--scope-only sets applies=true without probing on schedule"
+else
+  bad "--scope-only sets applies=true without probing on schedule" "rc=$rc"
+fi
+
+(
+  cd "$TMP/repo" || exit 1
+  GITHUB_EVENT_NAME="pull_request" bash "$SCRIPT" >/dev/null
+)
+rc=$?
+if [[ "$rc" -eq 0 && "$(cat "$TMP/args.txt")" == "--base HEAD^1" ]]; then
+  ok "full check passes --base HEAD^1 on pull_request"
+else
+  bad "full check passes --base HEAD^1 on pull_request" "rc=$rc args=$(cat "$TMP/args.txt")"
+fi
+
+(
+  cd "$TMP/repo" || exit 1
+  GITHUB_EVENT_NAME="push" bash "$SCRIPT" >/dev/null
+)
+rc=$?
+if [[ "$rc" -eq 0 && "$(cat "$TMP/args.txt")" == "--force" ]]; then
+  ok "full check passes --force outside pull_request and merge_group"
+else
+  bad "full check passes --force outside pull_request and merge_group" "rc=$rc args=$(cat "$TMP/args.txt")"
+fi
+
+(
+  cd "$TMP/repo" || exit 1
+  GITHUB_EVENT_NAME="pull_request" FAIL_CHECK=1 bash "$SCRIPT" >/dev/null 2>&1
+)
+rc=$?
+if [[ "$rc" -ne 0 ]]; then
+  ok "full check propagates failure"
+else
+  bad "full check propagates failure" "rc=$rc"
+fi
+
+test_harness::report
