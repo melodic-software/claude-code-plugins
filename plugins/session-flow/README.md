@@ -264,7 +264,10 @@ plugin is installed. The `pr` action looks back over one pull request: it finds 
 linked it or ran on its head branch in its repository, subagents included, reads them in subagents
 sized to the transcripts, and hands the PR's review comments to `/corrections:codify reviews --pr`
 when that plugin is installed, which proposes checks only for a PR in the current checkout's
-repository.
+repository. The `observer` action labels one window of session-flow observer findings: it extracts
+them from the usage files and transcripts, samples them, has two labelers label each blind and a
+third settle their disagreements, and reports label agreement and weighted shares
+(`reference/observer.md`, "Measuring the observer").
 
 ```shell
 /session-flow:audit-sessions                                # collect, then sweep every session
@@ -273,6 +276,7 @@ repository.
 /session-flow:audit-sessions --scope project --write-report # this repository, saved report
 /session-flow:audit-sessions correction --since 2026-09-01  # model-judged corrections, reported unranked
 /session-flow:audit-sessions trends                         # cross-session score history and delivery metrics
+/session-flow:audit-sessions observer --since 2026-12-01 --until 2026-12-14  # label a window of observer findings
 ```
 
 ### audit-friction
