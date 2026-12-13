@@ -229,8 +229,9 @@ append), `auto_send_failed` rows with the error, and one row per observer turn w
 gate rows carry trigger `gate`, outcome `observed` (every finding while `observer_gate_refusals` is `0`), `refused`, `deferred` (at `1` or higher, a finding of an `observer_defer_kinds` category, which never refuses), `none`, `timeout`, `error` or
 `allowed_after_refusals`, and `repeat`. An `observed`, `refused` or `deferred` row carries the
 `finding`, its `category` and the `command`, redacted, on one line and cut to 240 characters. A gate
-check that waited for earlier calls in its message adds `waitMs`, and one that stopped waiting adds
-`pending`, the count still running. A `parse_failed` row, check or gate, adds `reason`
+check that waited for earlier calls in its message adds `waitMs`, which its `latencyMs` leaves out
+(a held command waited both), and one that stopped waiting adds `pending`, the count still running.
+A `parse_failed` row, check or gate, adds `reason`
 (`no_finding`, `no_rule`, `bad_category` or `field_too_long:finding`) and, when the reply had a
 finding, the `lengths` of its finding, rule and evidence; never the reply text. A `shown` check row
 and a `refused` gate row carry the finding's `category`; a `shown` check row also carries its

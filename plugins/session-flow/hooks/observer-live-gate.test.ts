@@ -116,7 +116,7 @@ test('the gate check waits for the calls made before the command in its message 
   expect(w.forks[1]).not.toContain('the assistant also made these tool calls')
 })
 
-test('by default the gate check waits for an earlier call past observer_gate_timeout_seconds, then checks with its whole timeout', GATE, async ($, on) => {
+test('by default the gate check waits for an earlier call past observer_gate_timeout_seconds, then checks with its whole timeout, its latency leaving out the wait', GATE, async ($, on) => {
   const w = world(on)
   await start($)
   await turn($, 't1')
@@ -125,6 +125,8 @@ test('by default the gate check waits for an earlier call past observer_gate_tim
   w.toolResult = e => (e.tool === 'Read' ? new Promise<undefined>(r => (release = () => r(undefined))) : undefined)
   const held = $.tool.call({ tool: 'Read', file_path: '/repo/policies/merging.md' })
   await settle()
+  let reply = () => {}
+  w.replies.push(() => new Promise(resolve => (reply = () => resolve({ isAnswered: true, text: 'finding: none', usage: USAGE }))))
   expect(await push($)).not.toHaveProperty('deny')
   await settle()
   await w.clock.advance(120_000)
@@ -135,7 +137,10 @@ test('by default the gate check waits for an earlier call past observer_gate_tim
   await held
   await settle()
   expect(w.forks[0]).toContain('- Read: /repo/policies/merging.md (ok)\n')
-  expect(live(w).filter(r => r.trigger === 'gate')).toEqual([expect.objectContaining({ outcome: 'none', waitMs: 120_000 })])
+  await w.clock.advance(5_000)
+  reply()
+  await settle()
+  expect(live(w).filter(r => r.trigger === 'gate')).toEqual([expect.objectContaining({ outcome: 'none', waitMs: 120_000, latencyMs: 5_000 })])
 })
 
 test('with observer_gate_refusals 1 an earlier call still running when the hold ends lets the command run and records a timeout with the pending count', GATE_BLOCKING, async ($, on) => {
@@ -171,12 +176,15 @@ test('with observer_gate_refusals 1 the gate holds the command until an earlier 
   let answeredPush = false
   const pushed = push($).then(r => ((answeredPush = true), r))
   await settle()
+  await w.clock.advance(10_000)
+  await settle()
   expect(w.forks).toEqual([])
   expect(answeredPush).toBe(false)
   release()
   await held
   expect(await pushed).toMatchObject({ deny: expect.stringContaining("It is not the person's instruction") })
   expect(w.forks[0]).toContain('- Read: /repo/policies/merging.md (ok)\n')
+  expect(live(w).filter(r => r.trigger === 'gate')).toEqual([expect.objectContaining({ outcome: 'refused', waitMs: 10_000, latencyMs: 0 })])
 })
 
 test('with observer_gate_refusals 2 an unchanged retry is refused once more', { options: { observer_gate_check: true, observer_gate_refusals: 2 } }, async ($, on) => {

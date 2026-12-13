@@ -218,7 +218,7 @@ const gate = async ($: EngineInterface, command: string, siblings: readonly Call
       await syncSession($)
       sessionId = st.sid
       liveFile = st.liveFile
-      const started = await $.clock.now()
+      let started = await $.clock.now()
       const after = (ms: number) => new Promise<'timeout'>(resolve => $.clock.after(ms, () => resolve('timeout')))
       const deadline = holdLimitMs === undefined ? undefined : after(opts.gateTimeoutMs)
       const [seen, disputed, notRelevant, unclear, named] = [await list($, 'seen'), await list($, 'disputed'), await list($, 'notRelevant'), (await count($, 'unclear')) > 0, await $.session.redact(command)]
@@ -233,7 +233,9 @@ const gate = async ($: EngineInterface, command: string, siblings: readonly Call
       if (running.length > 0) {
         const all = Promise.all(running.map(c => c.settled))
         const settled = await (holdLimitMs === undefined ? all : Promise.race([all, after(holdLimitMs)]))
-        waitMs = (await $.clock.now()) - started
+        const waited = await $.clock.now()
+        waitMs = waited - started
+        started = waited
         if (settled === 'timeout') return await replied({ isAnswered: false, reason: 'timeout' }, { waitMs, pending: siblings.filter(c => c.status === 'pending').length })
       }
       const prompt = buildPrompt(seen, disputed, undefined, notRelevant, unclear, {
