@@ -42,7 +42,7 @@ Run **for every commit** in a session (commands, not memory):
 3. **Format** scoped to this commit's paths, re-staging fixes ([reference/format-check.md](reference/format-check.md)).
 4. **Exec-bit** (`exec-bit-check.sh --fix -- <paths>`) **after** step 3.
 5. **Pre-check** drafted subject against resolved pattern.
-6. **Fragments** (if `scripts/fragment-plugins.txt` exists): pipe message to `write-changelog-fragments.sh` and stage printed paths.
+6. **Fragments** (for fragment-mode repos per [reference/changelog-fragments.md](reference/changelog-fragments.md)): pipe message to `write-changelog-fragments.sh` and stage printed paths.
 7. **Commit** via Bash tool (`git commit -F - --cleanup=verbatim` with single-quoted heredoc + `--trailer` per `trailer_policy`).
 8. **Report** resulting SHA + subject.
 
@@ -79,8 +79,9 @@ Examples: `feat(auth): add OAuth login flow`, `fix(api): handle null user in /me
    bash "${CLAUDE_PLUGIN_ROOT}/skills/commit/scripts/exec-bit-check.sh" --fix -- <path>...
    ```
 
-5. Draft subject + optional body scoped to staged diff and pre-check subject against resolved pattern (on mismatch, show convention + examples and ask).
-6. If `scripts/fragment-plugins.txt` exists, pipe drafted message from repo root and `git add` printed paths (on exit 2, rerun with `--level major|minor|patch|none`; [reference/changelog-fragments.md](reference/changelog-fragments.md)):
+5. Draft subject + optional body scoped to the staged diff.
+6. Pre-check the drafted subject against the resolved pattern (on mismatch, show convention + examples and ask).
+7. For fragment-mode repos ([reference/changelog-fragments.md](reference/changelog-fragments.md)), pipe drafted message from repo root and `git add` printed paths (on exit 2, rerun with `--level major|minor|patch|none`):
 
    ```bash
    bash "${CLAUDE_PLUGIN_ROOT}/scripts/write-changelog-fragments.sh" <<'EOF'
@@ -88,8 +89,8 @@ Examples: `feat(auth): add OAuth login flow`, `fix(api): handle null user in /me
    EOF
    ```
 
-7. Commit via Bash tool heredoc (`git commit -F - --cleanup=verbatim`), adding `--trailer` only when `trailer_policy` calls for one.
-8. Report commit SHA + subject.
+8. Commit via Bash tool heredoc (`git commit -F - --cleanup=verbatim`), adding `--trailer` only when `trailer_policy` calls for one.
+9. Report commit SHA + subject.
 
 ## Canonical bash form
 

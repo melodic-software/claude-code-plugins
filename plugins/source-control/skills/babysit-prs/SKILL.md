@@ -31,11 +31,11 @@ Read [`${CLAUDE_PLUGIN_ROOT}/reference/review-discipline.md`](../../reference/re
 
 ## Modes and arguments
 
-Parse `[mode] [--unattended] [scope]` orthogonally (`--unattended` anywhere, no value; strip it first before parsing mode/scope). `--unattended` governs only the `/autofix-pr` offer under "Boundary" and never selects/raises a tier or passes to scripts/skills. Bare `unattended` or `--unattended=<value>` is invalid: stop and name `--unattended`.
+Parse `[mode] [--unattended] [scope]` orthogonally: `--unattended`, anywhere in the string, is neither a mode nor a scope; strip it first before parsing mode/scope. It governs only the `/autofix-pr` offer under "Boundary", never selects or raises a tier, and passes it to no script or skill. The bare word `unattended` and `--unattended=<value>` are not this modifier: stop and name `--unattended`.
 
 | Mode | Behavior |
 | --- | --- |
-| *(none)* (`default_tier`, default `safe`) | Own PRs under watched/current owner; fix branch issues, report blockers/cadence; never resolves threads or merges |
+| *(none)* (`default_tier`, default `safe`) | Own PRs under watched/current owner; fix branch issues, report blockers/cadence. Never resolves threads or merges. |
 | `worker` | Safe + auto-resolves *pre-push-outdated* bot threads (on own PRs, only those a lane login already answered; never CRITICAL/security or human threads) + gate-proven merges; requires Python |
 | `autopilot` | All authors under watched owners; fix + resolve addressed threads (bot/AI/human) + gate-proven merges + ready-flip completed drafts; requires Python; deliberate solo-owner opt-in |
 | `help` / `?` | Print common flows + effective configuration and stop |
@@ -68,7 +68,7 @@ Own-authorship is the default safety boundary (widened only by explicit user ord
 | --- | --- | --- | --- |
 | Discover, snapshot, report | yes | yes | yes (**all authors**) |
 | Fix clear branch-owned CI/bot-review issues, commit, push | yes | yes | yes (research before giving up) |
-| Dedicated conflict worker (`git merge`, never rebase; resolves locally, orchestrator verifies & pushes, [reference/orchestration.md](reference/orchestration.md)) | no, report (inline mechanical freshness merges per [reference/loop.md](reference/loop.md)) | mechanical/textual only, escalate ambiguity | mechanical/textual only, escalate ambiguity |
+| Dispatch a dedicated conflict worker (`git merge`, never rebase; worker never pushes, the orchestrator re-verifies and pushes; [reference/orchestration.md](reference/orchestration.md)) | no, report (inline mechanical freshness merges per [reference/loop.md](reference/loop.md)) | mechanical/textual only, escalate ambiguity | mechanical/textual only, escalate ambiguity |
 | Resolve review threads | no, report | **pre-push-outdated bot threads only** | any **addressed** thread (bot/AI/human) |
 | Merge PR | no, report readiness | gate-proven 100% ready only | gate-proven 100% ready only |
 | Mark completed draft ready (`/source-control:pull-request ready --unattended`) | no, report | no, report | yes (after worker completeness check) |
@@ -80,22 +80,23 @@ Own-authorship is the default safety boundary (widened only by explicit user ord
 - **Merge-conflict blocker string:** `"merge conflict; dedicated conflict-resolution agent required"` is mode-agnostic; safe tier still reports without dispatching a conflict worker.
 - **Cross-tier invariants (all tiers):** never force-push (merge-only refspec fast-forward), never `--admin`, never delete dirty/unmerged branch or worktree, never change forge settings/secrets/protection/billing, never act outside `watched_owners`, never resolve unaddressed threads, never bypass the deterministic merge gate. Cap advisory-only fix rounds ([reference/orchestration.md](reference/orchestration.md)); never cap blocking defects.
 - **Dependency hold-merge:** never autonomously merge Dependabot/Renovate PRs in any tier (merge gate refuses without `--allow-dependency`, used only on explicit user merge order).
-- **Do-not-merge hold:** `do-not-merge` blocks unconditionally in every tier (`--unattended` and autopilot merge tier also block on `needs-human` + `--block-labels`). PR body/comment wording is never a hold (except blocking-defect member review feedback and maintainer "do not merge" revoking a decision-default).
-- **Draft policy:** drafts always enter scope. Safe reports only; worker/autopilot route zero-blocker drafts to a worker; only autopilot flips completed drafts via `/source-control:pull-request ready --unattended`. Unchecked human-only body items or `Draft:` lines hold drafts across all tiers.
+- **Do-not-merge hold:** `do-not-merge` blocks unconditionally in every tier; `--unattended` and the autopilot merge tier also block on the resolved human-gated label (`needs-human` by default); `--block-labels` adds labels in the autopilot merge tier. No PR body or comment wording is ever a hold (blocking-defect member review feedback and a maintainer's "do not merge" revoking a decision-default are comment readers, neither a hold).
+
+**Draft policy (per tier).** Drafts always enter scope. Safe reports only; worker and autopilot route zero-blocker drafts to a worker; only autopilot flips completed drafts with `/source-control:pull-request ready --unattended` rather than a bare draft flip. Unchecked human-only body items or `Draft:` lines hold drafts across all tiers.
 
 ## Autopilot
 
-Solo-owner opt-in tier (never default; unsuitable with active human reviewers). Full rules, exclusions, draft handling, and widened scopes: [reference/autopilot.md](reference/autopilot.md).
+A set-aside power-user tier (solo-owner opt-in, never default; unsuitable with active human reviewers). Full rules, exclusions, draft handling, and widened scopes: [reference/autopilot.md](reference/autopilot.md).
 
 ## Autopilot merge tier
 
-Off by default unless `babysit_autopilot_merge_tier` is set. When enabled, runs a genuine review pass under a **second bot account** (author ≠ approver), approving only when clean, then runs the pinned merge gate with `--autopilot-merge-tier` layered onto `--merge --expected-head <sha>` (fail-closed; all criteria in [reference/safety.md](reference/safety.md)). The gate's `--unattended` path activates only when target `pr-pipeline.yaml` sets `merge.authority: local-babysit` and `merge.agent-identity` (enqueues LOW eligible PRs at pinned head once rung cells are promoted; comments MED/HIGH reasons; dequeues on stop/hold; [reference/safety.md#unattended-merge-path](reference/safety.md#unattended-merge-path)).
+This config-gated escalation is off by default and active only while the operator sets `babysit_autopilot_merge_tier`. When enabled, it runs a genuine review pass under a second bot account (author ≠ approver), approving only when clean, then invokes the pinned merge gate with `--autopilot-merge-tier` layered onto `--merge --expected-head <sha>` (fail-closed; never routes around the gate; all criteria in [reference/safety.md](reference/safety.md)). The gate's `--unattended` path activates only when target `pr-pipeline.yaml` sets `merge.authority: local-babysit` and `merge.agent-identity` (enqueues LOW eligible PRs at pinned head once rung cells are promoted; comments MED/HIGH reasons; dequeues on stop/hold; [reference/safety.md#unattended-merge-path](reference/safety.md#unattended-merge-path)).
 
 ## Guarded mutations: deterministic gates, agent judgment
 
 Invoke mutation gates **only** via their bundled `scripts/` wrappers (never bare command names or raw Python); both fail closed without `--allowed-owners`. **Read [reference/safety.md](reference/safety.md) ("Guarded Mutation Wrappers") before composing either command**; never reconstruct flags from memory.
 
-- **Merge readiness (`${CLAUDE_PLUGIN_ROOT}/scripts/source-control-babysit-merge`):** safe runs read-only; worker/autopilot pass `--merge --expected-head <vetted-head-sha>` (preceded by `gh pr checks <N> -R owner/repo --required &&` for immediate merge, not arm/enqueue). Missing/stale pin refuses → re-snapshot (never pass `--allow-unpinned-head`, and never pass override flags unattended). **This gate's `ready` field is the sole authority for MERGE-READY**, never `babysit-readiness-gate.sh`'s `READINESS_OK`.
+- **Merge readiness** (`${CLAUDE_PLUGIN_ROOT}/scripts/source-control-babysit-merge`): safe runs read-only; worker/autopilot pass `--merge --expected-head <vetted-head-sha>` (preceded by `gh pr checks <N> -R owner/repo --required &&` for immediate merge, not arm/enqueue). If the expected-head pin is missing or no longer matches the live head, refuse and re-snapshot and reassess the new head instead of using `--allow-unpinned-head` (and never pass override flags unattended). This gate's `ready` field is the sole authority for calling a PR merge-ready, never the finding-classification gate's `READINESS_OK` (see [reference/safety.md](reference/safety.md) "Two Gates, One Merge-Ready Authority").
 - **Once ready, stop:** after proving readiness (safe) or human-deferred merge, report and end the PR's cycle without arming a background monitor ([reference/orchestration.md](reference/orchestration.md)).
 - **Thread resolution (`source-control-babysit-resolve-thread`):** safe lists only; worker resolves `--autonomous` limited to pre-push-outdated bot threads; autopilot widens to addressed threads including human. Always parse per-thread JSON `action` fields (exit 0 alone never proves resolution).
 - **Independent resolution (`--independent-resolver`):** fresh-context non-author/non-merger resolver for addressed threads that never become `isOutdated` (e.g. docs PRs). One pinned thread per call, machine-validated evidence; refuses multi-finding threads (`skipped-multi-finding-thread`) and escalates; bot-only + security/P1 rules hold ([reference/independent-resolution.md](reference/independent-resolution.md)).
@@ -103,11 +104,15 @@ Invoke mutation gates **only** via their bundled `scripts/` wrappers (never bare
 
 ## Fan out: one fresh worker per PR that needs one, per cycle
 
-Engine-backed cycles acquire the queue lease, run orchestrator-only transitions (stale-branch refresh, review triggers, global cleanup), and spawn one fresh worker per actionable PR (`needs_worker`) up to `babysit_worker_concurrency_cap` (untrusted PR fields fenced as data; [reference/orchestration.md](reference/orchestration.md)). Unchanged PRs get no worker; non-draft PRs with zero blockers and no untriaged material feedback get a direct merge-gate check (safe read-only; worker/autopilot pinned `--merge`). Zero-blocker drafts always route through a worker. Each worker acquires its PR lease + isolated worktree ([reference/worktrees.md](reference/worktrees.md)), freshens/fixes/pushes, cleans up on merge, and releases lease (conflict workers never push).
+Engine-backed cycles acquire the queue lease, run orchestrator-only transitions (stale-branch refresh, review triggers, global cleanup), and spawn one fresh worker per actionable PR (`needs_worker`) up to `babysit_worker_concurrency_cap` (untrusted PR fields fenced as data; [reference/orchestration.md](reference/orchestration.md)). Unchanged PRs get no worker. Each worker acquires its PR lease + isolated worktree ([reference/worktrees.md](reference/worktrees.md)), freshens/fixes/pushes, cleans up on merge, and releases lease (conflict workers never push).
+
+A non-draft PR with zero blockers and no untriaged material feedback goes directly to the merge gate: in default (safe) mode, run without `--merge` and report readiness without merging; pass `--merge --expected-head <snapshotted-head-sha>` only in `worker` or `autopilot` mode or on an explicit user order to merge that PR, pinned to the exact head SHA from the snapshot (a missing or stale pin must refuse the merge, never an unattended unpinned override). When active, an enabled autopilot merge tier adds the tier flags from [reference/safety.md](reference/safety.md), never the flagless base command.
+
+**Zero-blocker drafts are the exception:** always route them through a worker and never directly to the merge gate. In autopilot, that worker assesses readiness: a completed draft is marked ready with `/source-control:pull-request ready --unattended`, while a genuinely in-progress draft stays draft and is reported and escalated with the reason.
 
 ## Effective configuration (substituted at load)
 
-Unexpanded `${user_config.…}` tokens mean unset. Fill `<angle-bracket>` slots in reference files from this table; pass values to scripts as explicit CLI flags only ([Reference a saved value](https://code.claude.com/docs/en/plugins/manifest-reference#reference-a-saved-value)).
+Configuration selects targets and thresholds; it never widens tier authority or turns an auto-routed invocation into standing merge authority. Unexpanded `${user_config.…}` tokens mean unset. Fill `<angle-bracket>` slots in reference files from this table; pass values to scripts as explicit CLI flags only ([Reference a saved value](https://code.claude.com/docs/en/plugins/manifest-reference#reference-a-saved-value)).
 
 | Key | Value | Flag delivery | Unset behavior |
 | --- | --- | --- | --- |

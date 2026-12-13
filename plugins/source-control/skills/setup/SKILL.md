@@ -49,9 +49,9 @@ Per-layer verdicts:
      bash "${CLAUDE_PLUGIN_ROOT}/scripts/babysit-readiness-gate.sh" --help
      ```
 
-     Tool-call denial on either → **FAILED** prerequisite (name denied form, state production shapes were not probed, report denial verbatim, never retry as raw interpreter). A pass is provisional reachability, not a guarantee (mid-cycle denials stay fail-honest via `READINESS_UNPROVEN` in `loop.md` §5.5).
+     Tool-call denial on either is a FAILED prerequisite (name denied form, state production shapes were not probed, report denial verbatim, never retry as raw interpreter). A pass is reachability, not a guarantee (mid-cycle denials stay fail-honest via `READINESS_UNPROVEN` in `loop.md` §5.5, where the Gate verdict line must quote that stdout verbatim).
    - **Auto-mode config:** run `claude auto-mode config` (or `claude --settings <file> auto-mode config` when launched with `--settings`; report scope-incomplete for Agent SDK objects; [auto-mode-config](https://code.claude.com/docs/en/auto-mode-config#inspect-the-defaults-and-your-effective-config)). Narrow/missing block is INFO, not FAIL.
-   - **GraphQL reachability:** read-only viewer-login query per [GitHub provider reference](../../reference/providers/github/README.md) ("Sandboxed sessions"). HTTP 403 → **INFO** (REST fallback works, but thread resolution `isResolved` stays `UNPROVEN` blocking merges; never remediate by re-authenticating; run merges where GraphQL is served).
+   - **GraphQL reachability:** read-only viewer-login query per [GitHub provider reference](../../reference/providers/github/README.md) ("Sandboxed sessions"). HTTP 403 → **INFO** (REST fallback works, but the merge gate reports `threadResolutionProven: false` and holds every PR as readiness `UNPROVEN`; never remediate by re-authenticating; run merges where GraphQL is served).
 
 ### Hook launcher
 

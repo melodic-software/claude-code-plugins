@@ -60,8 +60,8 @@ Seven dimensions (1 discovery, 2 fixing, 3 thread resolution, 4 draft elevation,
 
 Read [reference/cycle-shape.md](reference/cycle-shape.md) at first cycle start and after interrupts. Every cycle runs `babysit-postmerge.sh` (step 1) before any merge (non-zero = no merge that cycle; exit 5 = auto-merge unverified).
 
-- **Unattended merges:** when target `pr-pipeline.yaml` sets `merge.authority: local-babysit` and `merge.agent-identity`, merge only via `--unattended --merge --expected-head <pin>` under that identity (never `--auto`; [safety.md](../babysit-prs/reference/safety.md) "Unattended Merge Path"). Launch with the identity's installation token as sole GitHub credential; cycle-shape step 0 runs `lane-push.sh --check` (unreadable config refuses) and all pushes use `lane-push.sh` (never bare `git push`). Options live in managed settings not writable by the lane user ([promotion-evidence-bootstrap.md](reference/promotion-evidence-bootstrap.md#deployment-requirements-by-host)).
-- **Promotion-evidence gate (fail-closed):** PRs merge only when effective rung is merge-capable **and** required cells (`RUNG_CELLS`: `C2-auto-merge` for C2, all promotable cells for C3/full-autonomy) are **effective-promoted** (C5 never eligible). Read [reference/promotion-evidence-resolution.md](reference/promotion-evidence-resolution.md) before first resolution; report bound-to-effective pairs, source, and fail-closed reasons at cycle start. Unattended path enforces via `scripts/resolve-promotion-evidence.mjs` from managed/user settings (refusing lane-writable settings; restarting window at `--window-start` demotion record).
+- **Unattended merges:** when target `pr-pipeline.yaml` sets `merge.authority: local-babysit` and `merge.agent-identity`, merge only via `--unattended --merge --expected-head <pin>` under that identity (never `--auto`; [safety.md](../babysit-prs/reference/safety.md) "Unattended Merge Path"). Launch with the identity's installation token as sole GitHub credential; cycle-shape's identity gate, first in every cycle (ahead of step 0), reads `pr-pipeline.yaml` from the target's default branch and runs the merge gate's identity preflight and `lane-push.sh --check` (unreadable config refuses; step 0 is the once-per-lane preflight), and all pushes use `lane-push.sh` (never bare `git push`). Options live in managed settings not writable by the lane user ([promotion-evidence-bootstrap.md](reference/promotion-evidence-bootstrap.md#deployment-requirements-by-host)).
+- **Promotion-evidence gate (trusted seam, fail-closed):** PRs merge only when effective rung is merge-capable **and** required cells (`RUNG_CELLS`: `C2-auto-merge` for C2, all promotable cells for C3/full-autonomy) are **effective-promoted** (C5 never eligible; until promoted, operators keep `--merge human-only` on launch lines). Read [reference/promotion-evidence-resolution.md](reference/promotion-evidence-resolution.md) before first resolution; report bound-to-effective pairs, source, and fail-closed reasons at cycle start. Unattended path enforces via `scripts/resolve-promotion-evidence.mjs` from managed/user settings (refusing lane-writable settings; restarting window at `--window-start` demotion record).
 
 ## Promotion-evidence bootstrap options (substituted at load)
 
@@ -77,7 +77,7 @@ Read these options from this block only (unexpanded `${user_config.…}` = unset
 
 ## do-not-merge
 
-Respected in every tier/rung (reported, never merged or stripped) unless `--strip-do-not-merge` is passed explicitly on that invocation (never persisted or configured).
+Reported and never merged in every tier/rung; the label is never removed except behind the explicit per-invocation `--strip-do-not-merge` flag (never a config key, never persisted).
 
 ## Escalation
 
@@ -159,7 +159,7 @@ Additional reader-contract rules (outside byte-audited block):
 
 ## Subagents
 
-Resolution dispatches use `babysit-prs` fan-out (conflict workers never push; other workers push via refspec). Plugin version-bump collisions resolve via `${CLAUDE_PLUGIN_ROOT}/scripts/resolve-version-bump-conflict.sh` (for `scripts/fragment-plugins.txt` plugins, keep main's `plugin.json`/`CHANGELOG.md` and move entry to a changelog fragment; [ready-for-review](../pull-request/reference/ready-for-review.md)). Subagents run at the **frontier capability tier** (runtime alias only) with the discipline sweep preamble (invoke `discipline` sweep if enabled, else inline). Pre-escalation dispatches require **context independence** (fresh subagent sharing no history with PR author or prior responder).
+Resolution dispatches use `babysit-prs` fan-out (the dispatched conflict worker never pushes; other workers push via refspec). Plugin version-bump collisions resolve via `${CLAUDE_PLUGIN_ROOT}/scripts/resolve-version-bump-conflict.sh` (for fragment-mode plugins, keep main's `plugin.json`/`CHANGELOG.md` and move the entry to a changelog fragment; [ready-for-review](../pull-request/reference/ready-for-review.md)). Subagents run at the **frontier capability tier** (runtime alias only) with the discipline sweep preamble (invoke `discipline` sweep if enabled, else inline). Pre-escalation dispatches require **context independence** (fresh subagent sharing no history with PR author or prior responder).
 
 ## Pacing and session budget
 

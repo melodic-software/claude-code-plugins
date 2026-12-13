@@ -79,7 +79,8 @@ For continuous all-PR fleet management, use `/source-control:babysit-prs`.
 
 ## Action defaults
 
-- **Merge mode:** squash by default ([reference/merge.md](reference/merge.md) §4.2; follow repo convention; stacked PRs per [stacked-prs.md](../../reference/stacked-prs.md)).
+- **Merge mode:** squash by default ([reference/merge.md](reference/merge.md) §4.2; follow repo convention).
+- **Stack or separate:** before `create` builds on another open PR, decide whether to stack or open sequential PRs using "When to stack" in [stacked-prs.md](../../reference/stacked-prs.md).
 - **Monitor cadence:** 90 s REST poll via Monitor watch or `run_in_background` (never foreground `sleep`/`until` or blocking CLI checks watch; report pending jobs as queued/running first; [API budget](../../reference/providers/github/README.md#api-budget)). Dispatched subagents stop after `ready` and report head SHA.
 - **Required reviewers:** `create` requests no reviewers (§2.4.3).
 
@@ -116,7 +117,7 @@ Strip `--unattended` first (pass on to `ready` only). If no action remains, run 
 
 ## Monitor entry
 
-Before polling CI or evaluating comments (`monitor`, `comments`, `full`), read [reference/monitor.md](reference/monitor.md) (entry checklist first, then per-iteration checklist). Standalone `create` runs Steps 1–3 when continuing on the PR (`create --pushed` leaves them to caller). Read [reference/reviewer-shapes.md](reference/reviewer-shapes.md) before summoning reviewers or reading completion signals.
+Before polling CI or evaluating comments (`monitor`, `comments`, `full`), read [reference/monitor.md](reference/monitor.md) (entry checklist first, then per-iteration checklist); `comments --ci` skips this, and the other `--ci` actions do not enter Phase 3. Standalone `create` runs Steps 1–3 when continuing on the PR (`create --pushed` leaves them to caller). Read [reference/reviewer-shapes.md](reference/reviewer-shapes.md) before summoning reviewers or reading completion signals.
 
 ## Full lifecycle (`/source-control:pull-request full`)
 
@@ -231,7 +232,7 @@ Replace `<skill-dir>` = `${CLAUDE_SKILL_DIR}`, `<plugin-root>` = `${CLAUDE_PLUGI
 ## Gotchas
 
 - **Verify every finding** against docs/code before presenting.
-- **Prioritized CI log fetch:** annotations (`fetch-logs <pr>` / `--failed`) → full archive (`fetch-logs <run> --raw` or `--job <id>`, passing `--max-bytes <val>` to `fetch-logs` when `${user_config.fetch_logs_max_bytes}` differs from `52428800`) → failed-log view last. Never broad-grep `error|fail`.
+- **Prioritized CI log fetch:** annotations (`fetch-logs <pr>` / `--failed`) → full archive (`fetch-logs <run> --raw` or `--job <id>`; pass `--max-bytes <val>` to `fetch-failed-logs.sh` for the Tier 2 archive fetch in [reference/monitor.md](reference/monitor.md) §3.2 when `${user_config.fetch_logs_max_bytes}` is a number other than `52428800`) → failed-log view last. Never broad-grep `error|fail`.
 - **OIDC workflow-file failures:** readiness exempts only non-required checks that ran base branch's copy; otherwise blocking.
 - **Always pass explicit `<pr_number>`**; use `git branch -D` after squash merge; ban `git add -A`/`.`.
 - **Bot comments:** react (👍/👎/👀) + per-finding classification reply, read back to verify; resolve bot-only threads only when D7.5 holds ([monitor.md](reference/monitor.md)). Never resolve human/own threads.

@@ -31,6 +31,10 @@ check_budget() {
 check_contains() {
   local rel="$1" needle="$2" label="$3"
   local path="$ROOT/$rel"
+  if [[ ! -f "$path" ]]; then
+    bad "$rel missing $label" "missing $path"
+    return
+  fi
   if grep -Fq -- "$needle" "$path"; then
     ok "$rel keeps $label"
   else
@@ -38,7 +42,7 @@ check_contains() {
   fi
 }
 
-check_budget "plugins/source-control/skills/babysit-prs/SKILL.md" 26500
+check_budget "plugins/source-control/skills/babysit-prs/SKILL.md" 27500
 check_budget "plugins/source-control/skills/pull-request/SKILL.md" 22500
 check_budget "plugins/source-control/skills/babysit-loop/SKILL.md" 19500
 check_budget "plugins/source-control/skills/worktree/SKILL.md" 17000

@@ -60,10 +60,10 @@ Runs on plain `git` plus optional forge CLI ([GitHub provider reference](../../r
 Full procedure: [context/create.md](context/create.md). Safety invariants:
 
 - **Use shared helper, never `EnterWorktree(name:)`** (in-repo `.claude/worktrees/` violates [nesting-invariant.md](reference/nesting-invariant.md)). Write `${user_config.worktree_root}` and `${CLAUDE_PLUGIN_DATA}` via `Write` tool to temp files (never shell-parse raw `${user_config.*}`) and pass `--fallback-root-file` + `--data-root-file` ([context/create.md#create-the-worktree](context/create.md#create-the-worktree)). On non-zero helper exit (e.g. exit 3 = unusable/in-repo/cross-drive root), surface guidance and stop; never silently fall back to `EnterWorktree(name:)`.
-- **Substitute placeholders in `context/` files:** `<scripts-dir>` = `${CLAUDE_PLUGIN_ROOT}/scripts`, plus literal `${CLAUDE_PLUGIN_DATA}` and `--session-id "${CLAUDE_SESSION_ID}"` (stop if `${CLAUDE_SESSION_ID}` or `${CLAUDE_PLUGIN_DATA}` is unexpanded; [manifest reference](https://code.claude.com/docs/en/plugins/manifest-reference#where-each-variable-resolves), [probe records](reference/native-worktree.md#probe-records-behind-the-create-and-sandbox-rules)).
+- **Substitute placeholders in `context/` files:** `<scripts-dir>` = `${CLAUDE_PLUGIN_ROOT}/scripts`, plus literal `${CLAUDE_PLUGIN_DATA}` and `--session-id "${CLAUDE_SESSION_ID}"` (Pass this session's id on every direct helper invocation. Stop if `${CLAUDE_SESSION_ID}` or `${CLAUDE_PLUGIN_DATA}` is unexpanded; [manifest reference](https://code.claude.com/docs/en/plugins/manifest-reference#where-each-variable-resolves), [probe records](reference/native-worktree.md#probe-records-behind-the-create-and-sandbox-rules)).
 - **Run Workspace environment `setup`** from fetched default branch through Bash inside the new worktree (`WORKSPACE_ID`, `WORKSPACE_ROOT`; skip for untrusted input; [context/create.md#workspace-environment-setup](context/create.md#workspace-environment-setup)).
 - **Explicit path vs `EnterWorktree(path:)`:** if the worktree root is already in session working dirs (`additionalDirectories`), or headless/background/auto-mode, work by explicit path (`git -C <path>`) without `EnterWorktree` ([docs](https://code.claude.com/docs/en/worktrees#ask-claude-to-create-a-worktree)). Otherwise call `EnterWorktree(path: "<printed-path>")` as the final action.
-- **Orchestrated provisioning:** resident orchestrators (`/work-items:work` (if enabled)) never call `create` (`EnterWorktree` moves the orchestrator); workers run `worktree-create.sh` directly (adding `--repo-dir <toplevel>`, `--data-root-file`, and `--base-ref head` if `worktree.baseRef=head`) or `git worktree add` + `scripts/worktree-claim.sh claim <path>`, then run `setup` and work via `git -C <path>`.
+- **Orchestrated provisioning:** resident orchestrators (`/work-items:work` (if enabled)) never call `create` (`EnterWorktree` moves the orchestrator); workers run `worktree-create.sh` directly with the full interactive flag set (`--session-id "${CLAUDE_SESSION_ID}"`, `--fallback-root-file`, `--data-root-file`, plus `--repo-dir <toplevel>`, and `--base-ref head` if `worktree.baseRef=head`) or `git worktree add` + `scripts/worktree-claim.sh claim <path> --session-id "${CLAUDE_SESSION_ID}"`, then run `setup` and work via `git -C <path>`.
 - **Claim gate before writing in an existing worktree:**
 
 ```bash
@@ -78,9 +78,9 @@ Collect facts with `bash "${CLAUDE_PLUGIN_ROOT}/scripts/lib/worktree-facts.sh" l
 
 ## Action: `cleanup [<path>...] [--dry-run]`
 
-Full 5-step procedure: [context/cleanup.md](context/cleanup.md) (`--dry-run` mutates nothing; explicit `<path>` restricts scope; bare `cleanup` in a single-worktree session asks target worktree vs whole repo per [context/cleanup.md#scope-explicit-paths-or-the-whole-repository](context/cleanup.md#scope-explicit-paths-or-the-whole-repository)). Safety invariants:
+Full 5-step procedure: [context/cleanup.md](context/cleanup.md) (`--dry-run` mutates nothing; explicit `<path>` restricts scope; a bare `cleanup` in a session that created, entered, or merged a PR from one worktree asks target worktree vs whole repo per [context/cleanup.md#scope-explicit-paths-or-the-whole-repository](context/cleanup.md#scope-explicit-paths-or-the-whole-repository)). Safety invariants:
 
-- **Stranded-work guard:** never remove a worktree or run/emit `git branch -D` while work is `stranded` or `unknown`. Offer `git -C <path> push -u origin HEAD` first; override requires explicit per-worktree `--acknowledge-stranded` (never bare `--force`).
+- **Stranded-work guard:** Never remove a worktree, and never run or emit its `git branch -D`, while its work is stranded (or `unknown`). Offer `git -C <path> push -u origin HEAD` first; override requires explicit per-worktree `--acknowledge-stranded` (never bare `--force`).
 - **Lock respect:** helper-created worktrees are locked; propose a locked worktree only when `worktree-claim.sh stale <path>` exits 0 (reap age never overrides live locks; never `--force --force`).
 - **Step 4a teardown order (only after confirmation + guards clear):** stop worktree-rooted file-lock processes/build servers → run default-branch Workspace environment `down` → reap project-scope plugin install records via `${CLAUDE_PLUGIN_ROOT}/scripts/reap-project-plugin-records.sh --worktree-path <path>` (only on active teardown, never on bare path non-resolution; never `-s user`, `--prune`, or hand-editing `installed_plugins.json`; report non-zero exit without escalating) → remove worktree (never swallow stderr with `2>/dev/null`) → verify physical deletion. Orphaned-directory removal applies strictly to verified `empty` or `husk` (`.git` file pointing to gone `<common>/worktrees/<name>` under live `<common>`, nothing else); live trees with moved main clones stay `unknown`.
 - **Step 4b `git branch -D` + self-removal:** run inline on Linux/macOS after confirmation + guard pass; emit for the user on Windows or when a hook blocks (never bypass hooks).
@@ -91,16 +91,16 @@ Periodic infrastructure health check ([context/audit.md](context/audit.md)): Ste
 
 ## Sandboxed sessions
 
-When Bash runs sandboxed ([confirm sandboxing](https://code.claude.com/docs/en/sandboxing#confirm-commands-run-inside-the-sandbox)), this section overrides the `create`/`cleanup`/Boundary rules prohibiting `EnterWorktree(name:)` or `ExitWorktree(action: "remove")`:
+When Bash runs sandboxed ([reference/native-worktree.md](reference/native-worktree.md)), this section overrides the `create`/`cleanup`/Boundary rules prohibiting `EnterWorktree(name:)` or `ExitWorktree(action: "remove")`:
 
 - **Require a git repo** (else stop).
-- **Create:** resolve `worktree.baseRef` (stop if `head` is needed; hook uses `fresh`), follow [context/create.md](context/create.md) name validation + explain block, call `EnterWorktree(name: "<validated name>")` (`WorktreeCreate` hook creates/claims at external root; [WorktreeCreate](https://code.claude.com/docs/en/hooks#worktreecreate), [sandboxing](https://code.claude.com/docs/en/sandboxing#what-runs-outside-the-sandbox)), then run Workspace environment `setup` (report failure without retrying).
-- **Commit** from inside the entered worktree, never `git -C <worktree>` from main ([filesystem isolation](https://code.claude.com/docs/en/sandboxing#filesystem-isolation)).
+- **Create:** resolve `worktree.baseRef` (stop if `head` is needed; hook uses `fresh`), follow [context/create.md](context/create.md) name validation + explain block, call `EnterWorktree(name: "<validated name>")` (`WorktreeCreate` hook creates/claims at external root; [WorktreeCreate](https://code.claude.com/docs/en/hooks#worktreecreate), [reference/native-worktree.md](reference/native-worktree.md)), then run Workspace environment `setup` (report failure without retrying).
+- **Commit** from inside the entered worktree, never `git -C <worktree>` from main ([reference/native-worktree.md](reference/native-worktree.md)).
 - **Remove** only the worktree this session created via `EnterWorktree(name:)`: run read-only stranded-work + carried-file guards → `down` → `ExitWorktree(action: "remove")` (`WorktreeRemove` hook reaps/removes; skip Bash reap; [WorktreeRemove](https://code.claude.com/docs/en/hooks#worktreeremove), [clean up worktrees](https://code.claude.com/docs/en/worktrees#clean-up-worktrees)). If guard keeps it and push fails in sandbox, leave via `ExitWorktree(action: "keep")` and report. Report other candidates and sandbox-refused `git branch -D` for an unsandboxed session.
 
 ### The nesting invariant, dated measurement
 
-Worktrees stay outside every repository's tree. Measured basis and expiry live in [reference/nesting-invariant.md](reference/nesting-invariant.md).
+Worktrees are never nested inside any repository's tree. Measured basis and expiry live in [reference/nesting-invariant.md](reference/nesting-invariant.md).
 
 ## Boundary, the built-in `EnterWorktree` and `ExitWorktree` tools
 
