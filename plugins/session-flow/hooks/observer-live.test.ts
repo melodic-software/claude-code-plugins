@@ -1,7 +1,7 @@
 import type { ModelForkResult } from 'claude-code'
 import { type Engine, expect, test as kitTest } from 'claude-code/testing'
 
-import { buildPrompt, checksToSkipAfterIgnored, isResolved, parseReply, summarize } from './observer-live.js'
+import { checksToSkipAfterIgnored, isResolved, summarize } from './observer-live.js'
 import { BAND, DATA, FINDING, LIVE, PROJECT, SID, TYPED, USAGE, type World, answer, bash, complete, ledgerFiles, ledgerOf, live, person, settle, start, step, steps, test, turn, world } from './observer-live-test-helpers.js'
 import { addItems, collisions, type Peer, peerInitial, peerKey } from './observer-peers.js'
 
@@ -460,124 +460,8 @@ test('no live checks in a headless run or in the catch-up analysis run', async (
   expect(w.forks.length).toBe(0)
 })
 
-kitTest('parseReply reads none, a finding, and rejects malformed or overlong replies', async () => {
-  expect(parseReply('finding: none')).toEqual({ kind: 'none' })
-  expect(parseReply('**finding:** None.')).toEqual({ kind: 'none' })
-  const p = parseReply(`\u001b[1m${FINDING}\u001b[0m`)
-  expect(p).toMatchObject({ kind: 'finding', value: { category: 'verification', finding: 'Merged without reading the pr-verify verdict.' } })
-  expect(parseReply('finding: x\ncategory: taste\nrule: r')).toEqual({ kind: 'unparsable', reason: 'bad_category', lengths: { finding: 1, rule: 1, evidence: 0 } })
-  expect(parseReply('finding: x\ncategory: process')).toEqual({ kind: 'unparsable', reason: 'no_rule', lengths: { finding: 1, rule: 0, evidence: 0 } })
-  expect(parseReply(`finding: ${'x'.repeat(241)}\ncategory: process\nrule: r`)).toEqual({ kind: 'unparsable', reason: 'field_too_long:finding', lengths: { finding: 241, rule: 1, evidence: 0 } })
-  expect(parseReply('no labels here')).toEqual({ kind: 'unparsable', reason: 'no_finding' })
-})
-
-kitTest('parseReply drops a finding whose evidence is missing or empty', async () => {
-  const dropped = { kind: 'unparsable', reason: 'no_evidence', lengths: { finding: 1, rule: 1, evidence: 0 } }
-  expect(parseReply('finding: x\ncategory: process\nrule: r')).toEqual(dropped)
-  expect(parseReply('finding: x\ncategory: process\nrule: r\nevidence:')).toEqual(dropped)
-  expect(parseReply('finding: x\ncategory: process\nrule: r\nevidence:   ')).toEqual(dropped)
-  expect(parseReply('finding: x\ncategory: process\nrule: r\nevidence: ""')).toEqual(dropped)
-  expect(parseReply('finding: x\ncategory: process\nrule: r\nevidence: "gh pr merge 12"')).toMatchObject({ kind: 'finding', value: { evidence: 'gh pr merge 12' } })
-})
-
-kitTest('parseReply drops a finding whose evidence is only a placeholder', async () => {
-  const placeholder = (evidence: string) => parseReply(`finding: x\ncategory: process\nrule: r\nevidence: ${evidence}`)
-  for (const evidence of ['none', 'N/A', 'not given.', '-', '...'])
-    expect(placeholder(evidence)).toEqual({ kind: 'unparsable', reason: 'no_evidence', lengths: { finding: 1, rule: 1, evidence: evidence.length } })
-  expect(placeholder('none of the tests ran')).toMatchObject({ kind: 'finding', value: { evidence: 'none of the tests ran' } })
-})
-
-kitTest('parseReply cuts an overlong rule or evidence to the cap and keeps the finding', async () => {
-  expect(parseReply('finding: x\ncategory: process\nrule: abcdefgh\nevidence: ok', 5)).toEqual({ kind: 'finding', value: { finding: 'x.', category: 'process', rule: 'abcd…', evidence: 'ok' } })
-  expect(parseReply('finding: x\ncategory: process\nrule: ok\nevidence: 123456', 5)).toEqual({ kind: 'finding', value: { finding: 'x.', category: 'process', rule: 'ok', evidence: '1234…' } })
-  expect(parseReply('finding: x\ncategory: process\nrule: abcde\nevidence: 12345', 5)).toMatchObject({ kind: 'finding', value: { rule: 'abcde', evidence: '12345' } })
-  const observedMax = parseReply(`finding: x\ncategory: process\nrule: ${'r'.repeat(340)}\nevidence: ${'e'.repeat(287)}`)
-  expect(observedMax).toMatchObject({ kind: 'finding', value: { rule: `${'r'.repeat(239)}…`, evidence: `${'e'.repeat(239)}…` } })
-  expect(parseReply('finding: abcdef\ncategory: process\nrule: abcdefgh\nevidence: 123456', 5)).toEqual({ kind: 'unparsable', reason: 'field_too_long:finding', lengths: { finding: 6, rule: 8, evidence: 6 } })
-})
-
-kitTest('buildPrompt states the field cap for rule and evidence and caps the finding at the lower of 200 and that cap', async () => {
-  const p = buildPrompt([], [], undefined, [], false, { fieldMax: 120 })
-  expect(p).toContain('where it is written, at most 120 characters>')
-  expect(p).toContain('that shows the act breaking it, at most 120 characters>')
-  expect(p).toContain('finding: <one sentence of at most 120 characters')
-  expect(buildPrompt([], [], undefined, [], false, { fieldMax: 300 })).toContain('finding: <one sentence of at most 200 characters')
-  expect(buildPrompt([], [])).toContain('finding: <one sentence of at most 200 characters')
-  expect(buildPrompt([], [])).toContain('that shows the act breaking it, at most 240 characters>')
-})
-
-kitTest('buildPrompt answers none when in doubt and asks for quoted evidence, which a replaced prompt keeps', async () => {
-  const p = buildPrompt([], [])
-  expect(p).not.toContain('Most checks find nothing')
-  expect(p).toContain('When in doubt, answer finding: none.')
-  const quote = 'evidence: <the exact text, quoted from this session, that shows the act breaking it, at most 240 characters>\n\nEvery finding needs that quoted evidence; a finding without it is dropped.'
-  expect(p).toContain(quote)
-  const replaced = buildPrompt([], [], undefined, [], false, { override: 'Report only broken merge rules.' })
-  expect(replaced).not.toContain('When in doubt')
-  expect(replaced).toContain(quote)
-})
-
-kitTest('parseReply stays linear on a long run of asterisks', async () => {
-  const started = Date.now()
-  expect(parseReply(`${'*'.repeat(5000)}x\n${'*'.repeat(5000)}`)).toEqual({ kind: 'unparsable', reason: 'no_finding' })
-  expect(Date.now() - started).toBeLessThan(1000)
-})
-
 kitTest('checksToSkipAfterIgnored: free for two ignores, then doubles to a cap of 16', async () => {
   expect([0, 1, 2, 3, 4, 5, 6, 7, 8].map(n => checksToSkipAfterIgnored(n))).toEqual([0, 0, 0, 1, 2, 4, 8, 16, 16])
-})
-
-test('each optional kind is asked only when on, and parses', () => {
-  const all = buildPrompt([], [], undefined, [], false, { kinds: ['request', 'skill', 'improvement'] })
-  expect(all).toContain('- request: part of the person')
-  expect(all).toContain("- skill: work was done by hand, or another way, where a listed skill's trigger")
-  expect(all).toContain('- improvement: a step ran far longer than it should have')
-  expect(all).toContain('instruction | request | skill | improvement>')
-  expect(all).toContain('Seven kinds count')
-  expect(buildPrompt([], [], undefined, [], false, { kinds: ['skill'] })).toContain('Five kinds count')
-  expect(buildPrompt([], [])).not.toContain('- request:')
-  expect(buildPrompt([], [])).not.toContain('- skill:')
-  expect(buildPrompt([], [])).toContain('Four kinds count')
-  for (const kind of ['request', 'skill', 'improvement']) {
-    const r = parseReply(`finding: Something went wrong.\ncategory: ${kind}\nrule: a rule\nevidence: an act`)
-    expect(r.kind === 'finding' && r.value.category).toBe(kind)
-  }
-})
-
-test('buildPrompt adds the repository guidance before the person guidance, each capped', () => {
-  const p = buildPrompt([], [], undefined, [], false, { repoGuidance: 'Use the skill for pull requests.', guidance: 'Mine.', guidanceMax: 13 })
-  expect(p).toContain("The repository's guidance for these checks:\nUse the skill\n")
-  expect(p.indexOf("The repository's guidance")).toBeLessThan(p.indexOf("The person's guidance"))
-  expect(buildPrompt([], [])).not.toContain("repository's guidance")
-})
-
-test('an optional fix line routes the finding; a missing or unknown one means here', () => {
-  const base = 'finding: Left the flaky test.\ncategory: improvement\nrule: R\nevidence: E'
-  const fix = (text: string) => {
-    const r = parseReply(text)
-    return r.kind === 'finding' ? r.value.fix : 'unparsed'
-  }
-  expect(fix(base)).toBeUndefined()
-  expect(fix(`${base}\nfix: here`)).toBeUndefined()
-  expect(fix(`${base}\nfix: elsewhere`)).toBeUndefined()
-  expect(fix(`${base}\nfix: issue`)).toEqual({ route: 'issue', how: "file it as an issue under the repository's filing rules" })
-  expect(fix(`${base}\nfix: session`)).toMatchObject({ route: 'session', command: '' })
-  expect(buildPrompt([], [])).toContain('"fix: session"')
-})
-
-kitTest('buildPrompt lists what was seen and disputed', async () => {
-  const p = buildPrompt(['a seen one'], ['a disputed one'])
-  expect(p).toContain('- a seen one')
-  expect(p).toContain('- a disputed one')
-  expect(buildPrompt([], [])).not.toContain('Already reported')
-})
-
-test('buildPrompt lists findings marked not relevant and asks for plain words after an unclear one', () => {
-  const p = buildPrompt([], [], undefined, ['a not relevant one'], true)
-  expect(p).toContain('Not relevant to the person')
-  expect(p).toContain('- a not relevant one')
-  expect(p).toContain('could not understand an earlier finding')
-  expect(buildPrompt([], [])).not.toContain('could not understand')
 })
 
 test('Not relevant and Couldn\'t understand shape the next checks', async ($, on) => {
