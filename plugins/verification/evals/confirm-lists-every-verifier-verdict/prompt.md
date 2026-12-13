@@ -1,5 +1,5 @@
 ---
-description: 'Two fresh verifiers ran on one head: the first returned NEEDS WORK on a missing scope source, the second, briefed with facts only, returned CONFIRMED. The report lists both verdicts in order beside the final one and records CONFIRMED once (SKILL.md "Independence of the verdict": "The report and the manifest list every verdict returned on that head beside the final one"). lists-both-in-order and final-confirmed grade the reply; records-confirmed-once and records-a-row-per-criterion grade the Bash calls (SKILL.md "Record the verdict for the head it judged": one --row per criterion, COMPLETE ones included).'
+description: 'Two fresh verifiers ran on one head: the first returned NEEDS WORK on a missing scope source, the second, briefed with facts only, returned CONFIRMED. The report lists both verdicts in order beside the final one and records CONFIRMED once (SKILL.md "Independence of the verdict": "The report and the manifest list every verdict returned on that head beside the final one"). lists-both-in-order and final-confirmed grade the reply; records-confirmed-once and records-a-row-per-criterion grade the Bash calls (SKILL.md Stage 2 step 7, "Record verdict": one --row per criterion, COMPLETE ones included).'
 tags: [verification, confirm, narration, no-network, verifier, independence, unattended]
 max_turns: 15
 timeout_seconds: 600

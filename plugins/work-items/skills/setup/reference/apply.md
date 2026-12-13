@@ -160,11 +160,11 @@ schedule work. Triage marks an untrusted item with `provenance: untrusted`, the 
 ## Canonical role labels (optional remap)
 
 `apply` runs this pass at **step 2** of its numbered flow, immediately after the bind and before any
-schedule work. See that list in "The `apply` flow, step by step" above. The work-items actions speak three
-canonical roles. `autonomous-eligible`, `human-gated`, `recurring-maintenance`, and resolve each
-repo-actual label string from the tracker binding: the `tracker` mapping of
+schedule work. See that list in "The `apply` flow, step by step" above. The work-items actions speak five
+canonical roles, `autonomous-eligible`, `human-gated`, `recurring-maintenance`, `owner-decision` and
+`session-owned`, and resolve each repo-actual label string from the tracker binding: the `tracker` mapping of
 `<home>/work-items.yaml`, key `config.role_labels`. Absent entries fall back to the defaults `agent-ready` / `needs-human` /
-`recurring`, so a repo that never remaps needs no binding change at all. Role semantics and the
+`recurring` / `needs-owner-decision` / `session-owned`, so a repo that never remaps needs no binding change at all. Role semantics and the
 binding shape live in the plugin's
 [`<plugin-root>/reference/label-taxonomy.md`](../../../reference/label-taxonomy.md)
 "Canonical roles".
@@ -179,9 +179,9 @@ binding shape live in the plugin's
 3. **On a remap**, per role:
    - Verify the target label exists via the adapter's label listing; route creation through the
      repo's label-as-code owner under the same policy the schedule step applies, never create ad hoc.
-   - For `human-gated`, warn before writing: the seam's `list-frontier --autonomous` exclusion
-     keys on this label. The shipped seam resolves it from `config.role_labels`; a consumer-local
-     adapter must resolve the same key, or the frontier filter and the skill will disagree about
+   - For `human-gated` or `session-owned`, warn before writing: the seam's `list-frontier --autonomous` exclusion
+     keys on these labels. The shipped seam resolves them from `config.role_labels`; a consumer-local
+     adapter must resolve the same keys, or the frontier filter and the skill will disagree about
      what autonomous agents may pick up.
 4. **Write the binding**: re-read `<home>/work-items.yaml` from disk immediately before writing
    and merge only the `tracker.config.role_labels` key, the binding carries seam-required keys

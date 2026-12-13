@@ -199,8 +199,8 @@ file or absent entry falls back to the documented default silently (setup omits 
 purpose). Keep
 those resolved strings for that invocation and
 use them in every adapter query and core-side label comparison. Never put a default literal such as
-`recurring` into a provider query after the role has been remapped. A present binding with invalid
-JSON, a non-string role value, or an empty role value is a configuration error: stop and report it
+`recurring` into a provider query after the role has been remapped. A present binding that does not
+parse, a non-string role value, or an empty role value is a configuration error: stop and report it
 rather than silently querying the default.
 
 ## Reading an item's status

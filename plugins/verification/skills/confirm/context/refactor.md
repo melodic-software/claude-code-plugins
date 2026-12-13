@@ -98,8 +98,8 @@ Show what changed structurally with `git diff --stat` and `git diff --name-statu
 - Verifier verdicts: <each verdict returned on this head, in order, as returned; the last is the verdict> / none (no verifier ran: <why>)
 ```
 
-**Criterion rows.** The first `--row` the verdict record stores (SKILL.md, "Record the verdict for
-the head it judged") is `behavior preserved: same tests pass`, the files the refactor changed, the
+**Criterion rows.** The first `--row` the verdict record stores (SKILL.md, Stage 2 step 7, "Record
+verdict") is `behavior preserved: same tests pass`, the files the refactor changed, the
 suite Stage 1 ran (and, for a Replace, the differential run), and its result. Any other acceptance
 criterion the plan states gets a row of its own.
 

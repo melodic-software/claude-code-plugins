@@ -102,8 +102,8 @@ Pay special attention to tests in same module or feature area as the fix. These 
 <did the same pattern exist elsewhere? If so, were those instances fixed too?>
 ```
 
-**Criterion rows.** The first `--row` the verdict record stores (SKILL.md, "Record the verdict for
-the head it judged") is the reported symptom: the Symptom, the Files changed, the reproduction test,
+**Criterion rows.** The first `--row` the verdict record stores (SKILL.md, Stage 2 step 7, "Record
+verdict") is the reported symptom: the Symptom, the Files changed, the reproduction test,
 and its result on both commits, such as `fails on base, passes on head`. A second row covers
 regression: `existing tests still pass`, the suite Stage 1 ran, and its result. Any other
 acceptance criterion the bug report states gets a row of its own.
