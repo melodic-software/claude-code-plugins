@@ -66,8 +66,9 @@ Fill every `{{...}}` variable per [variables-and-injection.md](variables-and-inj
 > prefix, casing, and spacing are per-repository, and a guessed string
 > either errors or creates a stray label. Run
 > `gh label list --limit 200 | grep -i work-class` at the start of the
-> session and use what it returns, mapping C1 through C5 onto the five
-> members in ascending risk order.
+> session and use what it returns, mapping C1 through C4 onto the
+> `work-class:` members in ascending risk order and C5 onto
+> `provenance: untrusted`.
 >
 > **If that returns nothing, do not stop.** No merge rung reads a work
 > class, so a repository with no label axis merges exactly as one with it.
@@ -92,7 +93,7 @@ Fill every `{{...}}` variable per [variables-and-injection.md](variables-and-inj
 > you cannot prove inert per path is not mechanical. Fail toward the higher
 > class.
 >
-> Never route a `work-class:` label through `/work-items:track`. That
-> path validates against a taxonomy that does not yet carry the axis.
+> Never route a `work-class:` label through `/work-items:track`. These
+> labels are applied only by me; hand me the command instead.
 >
 > **=== COPY TO HERE ===**

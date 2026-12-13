@@ -589,7 +589,7 @@ export const register: Register = (on, options) => {
     on('session.measure', async ($, e, next) => {
       const result = await next(e)
       const z = await readZone($, await $.session.id(), await $.clock.now()).catch(() => undefined)
-      const context = z && { zone: z.zone, rank: z.rank, used_percentage: z.used_percentage, basis_source: z.basis_source }
+      const context = z && { zone: z.zone, rank: z.rank, used_percentage: z.used_percentage, basis_source: z.basis_source, bands: z.bands }
       await runHarness($, { kind: 'measured', tokens: e.context.tokens, context, rateLimits: e.rateLimits })
       return result
     }).catch(($, e, next) => next(e))

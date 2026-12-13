@@ -4,6 +4,8 @@ import { type Engine, expect } from 'claude-code/testing'
 import { snapshotPath } from './context-zone-reader.js'
 import { ruleKey } from './observer-live.js'
 import SAMPLE from './observer-harness.transcript.js'
+import { CONTEXT_NOTE } from './observer-live.js'
+import { addItems, peerInitial, peerKey } from './observer-peers.js'
 import { BAND, DATA, FINDING, PROJECT, SID, USAGE, type World, answer, complete, ledgerFiles, ledgerOf, live, settle, start, steps, test, turn, world } from './observer-live-test-helpers.js'
 
 const HARNESS = { options: { observer_harness_check: true, observer_step_check: false } }
@@ -12,8 +14,10 @@ const hookLines = (label: string, ms: number[]) =>
   ms.map(d => JSON.stringify({ isSidechain: false, type: 'attachment', attachment: { type: 'hook_success', hookEvent: 'PreToolUse', command: label, durationMs: d } })).join('\n') + '\n'
 const measure = ($: Engine, tokens: number, percent = 10, rateLimits: SessionRateLimit[] = []) => $.session.measure({ context: { tokens, window: 1_000_000, percent }, rateLimits, changed: ['context'] }).then(settle)
 const HOME = '/srv/u'
-const publish = (w: World, zone: string, used_percentage: number) => {
-  w.files[snapshotPath(HOME, SID)] = JSON.stringify({ session_id: SID, valid_until: '2100-01-01T00:00:00Z', zone, context_window: { used_percentage, basis_source: 'auto_compact' } })
+const PEER = 'sess-2'
+const SHARED = `${PROJECT}/src/x.ts`
+const publish = (w: World, zone: string, used_percentage: number, bands?: object) => {
+  w.files[snapshotPath(HOME, SID)] = JSON.stringify({ session_id: SID, valid_until: '2100-01-01T00:00:00Z', zone, context_window: { used_percentage, basis_source: 'auto_compact' }, ...(bands ? { bands } : {}) })
 }
 
 test('harness checks read hook timing from the transcript at turn end and context from session.measure, call no model, and reach the ledger and band with a command in the repository root', HARNESS, async ($, on) => {
@@ -61,25 +65,101 @@ test('a zone rise context-usage publishes during a measure is reported on that s
   expect(live(w).filter(r => r.harness === 'context').map(r => r.subject)).toEqual(['600000 tokens, 60% of the auto-compact window, moderate zone'])
 })
 
-test('an idle harness finding waits for the turn-end check in flight, then goes with its finding in one observer turn', { options: { ...HARNESS.options, observer_auto_send: true, observer_turn_end_check: true } }, async ($, on) => {
+const SENDS = { options: { ...HARNESS.options, observer_auto_send: true, observer_turn_end_check: true } }
+
+test('an idle collision finding waits for the turn-end check in flight, then goes with its finding in one observer turn', { options: { ...SENDS.options, observer_collision_check: true } }, async ($, on) => {
   const w = world(on)
-  on('session.measure', (_, e) => ({ changed: e.changed }))
+  w.store[peerKey(PEER)] = addItems(peerInitial(PEER, PROJECT, '/wt-2', w.clock.now()), [{ kind: 'file', value: SHARED }], w.clock.now())
   let release = (_: ModelForkResult) => {}
   w.replies.push(() => new Promise(r => (release = r)))
   await start($)
   await turn($, 't1')
   await $.tool.call({ tool: 'Bash', command: 'true' })
   await complete($, 't1')
-  await measure($, 100_000, 10, [{ kind: 'five_hour', percentUsed: 85, resetsAt: 'r1' }])
-  expect(live(w)).toContainEqual(expect.objectContaining({ harness: 'rate-limit' }))
+  await $.tool.call({ tool: 'Write', file_path: SHARED, content: 'x' }).then(settle)
   expect(w.submits).toEqual([])
   release({ isAnswered: true, text: FINDING, usage: USAGE })
   await settle()
   expect(w.submits).toHaveLength(1)
-  expect(w.submits[0]).toContain('> harness: The five_hour rate-limit window is 85% used.')
+  expect(w.submits[0]).toContain('> harness: Another live session (sess-2')
   expect(w.submits[0]).toContain('> verification: Merged without reading the pr-verify verdict.')
-  expect(live(w).find(r => r.answer === 'auto_sent')).toMatchObject({ delivery: 'submit', held: 2 })
-  expect(live(w).find(r => r.trigger === 'turn-end')).toMatchObject({ outcome: 'shown' })
+  expect(live(w).find(r => r.answer === 'auto_sent')).toMatchObject({ delivery: 'submit', held: 2, route: 'now' })
+})
+
+test('band-only harness findings reach the ledger and band in plain words, start no observer turn and deliver nothing, mid-turn or idle', SENDS, async ($, on) => {
+  const w = world(on, { HOME })
+  on('session.measure', (_, e) => ({ changed: e.changed }))
+  const resetsAt = '2026-12-18T00:00:00Z'
+  await start($)
+  await turn($, 't1')
+  publish(w, 'moderate', 60)
+  await measure($, 600_000, 60)
+  await complete($, 't1')
+  await measure($, 600_000, 60, [{ kind: 'seven_day', percentUsed: 92, resetsAt }])
+  expect(live(w).filter(r => r.harness !== undefined).map(r => r.harness)).toEqual(['context', 'rate-limit'])
+  expect(w.files[ledgerOf(w)]).toContain('Seven-day usage limit 92% used; resets ')
+  expect(w.submits).toEqual([])
+  expect(w.appends).toEqual([])
+  expect(live(w).some(r => r.answer === 'auto_sent')).toBe(false)
+  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  expect(await ui.find({ type: 'Text', text: /observer · harness \(rate-limit\) · Seven-day usage limit 92% used; resets \w{3}/ })).toBeDefined()
+  await ui.unmount()
+  await turn($, 't2')
+  expect(w.appends).toEqual([])
+})
+
+test('a heavy-zone context reading appends CONTEXT_NOTE mid-turn, even with a custom observer_auto_note, and its row carries heavy: true', { options: { ...SENDS.options, observer_auto_note: 'Stop now and fix it.' } }, async ($, on) => {
+  const w = world(on, { HOME })
+  on('session.measure', (_, e) => ({ changed: e.changed }))
+  await start($)
+  await turn($, 't1')
+  publish(w, 'heavy', 80)
+  await measure($, 800_000, 80)
+  expect(w.appends).toHaveLength(1)
+  expect(w.appends[0]!.split('\n')[0]).toBe(CONTEXT_NOTE)
+  expect(w.appends[0]).not.toContain('Stop now')
+  expect(w.submits).toEqual([])
+  expect(live(w).find(r => r.harness === 'context')).toMatchObject({ heavy: true })
+  expect(live(w).find(r => r.answer === 'auto_sent')).toMatchObject({ delivery: 'append', route: 'next' })
+  publish(w, 'heavy', 85)
+  await measure($, 850_000, 85)
+  expect(w.appends).toHaveLength(1)
+})
+
+test('the heavy edge comes from the bands in the published snapshot', SENDS, async ($, on) => {
+  const w = world(on, { HOME })
+  on('session.measure', (_, e) => ({ changed: e.changed }))
+  await start($)
+  await turn($, 't1')
+  publish(w, 'moderate', 72, { light_max_used_percentage: 40, moderate_max_used_percentage: 70 })
+  await measure($, 720_000, 72)
+  expect(w.appends).toHaveLength(1)
+  expect(live(w).find(r => r.harness === 'context')).toMatchObject({ heavy: true })
+})
+
+test('an idle heavy-zone context reading queues and rides the next main turn start, never submitting', SENDS, async ($, on) => {
+  const w = world(on, { HOME })
+  on('session.measure', (_, e) => ({ changed: e.changed }))
+  await start($)
+  publish(w, 'heavy', 80)
+  await measure($, 800_000, 80)
+  expect(w.submits).toEqual([])
+  expect(w.appends).toEqual([])
+  await turn($, 't1')
+  expect(w.appends).toHaveLength(1)
+  expect(w.appends[0]!.split('\n')[0]).toBe(CONTEXT_NOTE)
+  expect(w.submits).toEqual([])
+})
+
+test('a collision finding still routes now with the configured lead', { options: { observer_collision_check: true, observer_step_check: false, observer_auto_send: true, observer_auto_note: 'Custom lead.' } }, async ($, on) => {
+  const w = world(on)
+  w.store[peerKey(PEER)] = addItems(peerInitial(PEER, PROJECT, '/wt-2', w.clock.now()), [{ kind: 'file', value: SHARED }], w.clock.now())
+  await start($)
+  await turn($, 't1')
+  await $.tool.call({ tool: 'Write', file_path: SHARED, content: 'x' }).then(settle)
+  expect(w.appends).toHaveLength(1)
+  expect(w.appends[0]!.split('\n')[0]).toBe('Custom lead.')
+  expect(live(w).find(r => r.answer === 'auto_sent')).toMatchObject({ delivery: 'append', route: 'now' })
 })
 
 test('with harness checks off no harness hook reads the transcript or records a row', async ($, on) => {
