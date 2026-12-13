@@ -1264,6 +1264,8 @@ lib/opt-value.sh plugins/harness-config/lib/opt-value.sh
 lib/opt-value.sh plugins/harness-ops/lib/opt-value.sh
 lib/merge-readiness.sh plugins/guardrails/hooks/merge-readiness.sh
 lib/merge-readiness.sh plugins/source-control/skills/pull-request/scripts/merge-readiness.sh
+lib/merge-readiness-threads.sh plugins/guardrails/hooks/merge-readiness-threads.sh
+lib/merge-readiness-threads.sh plugins/source-control/skills/pull-request/scripts/merge-readiness-threads.sh
 lib/merge-hold-labels.json plugins/guardrails/hooks/merge-hold-labels.json
 lib/merge-hold-labels.json plugins/source-control/skills/pull-request/scripts/merge-hold-labels.json
 lib/yaml-subset.awk plugins/source-control/skills/pull-request/scripts/yaml-subset.awk

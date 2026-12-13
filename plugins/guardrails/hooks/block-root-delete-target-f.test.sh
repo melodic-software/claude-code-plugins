@@ -242,7 +242,6 @@ expect_both "python heredoc with a tab-stripping opener and a backticked rm bloc
 expect_both "python heredoc with a CRLF opener and prose in a backtick span allowed" 0 --command $'python3 - <<\'EOF\'\r\nprint("`the form check (x)`")\r\nEOF\r'
 expect_both "python heredoc with a CRLF opener and a backticked rm blocks" 2 --command $'python3 - <<\'EOF\'\r\nprint("`rm -rf /`")\r\nEOF\r'
 
-# Block audit B13 row 56 and B5: a mktemp binding and a literal for-list read as the values they set.
 expect_both 'row 56: a mktemp -d scratch directory, used then deleted' 0 "${RDT_CWD[@]}" --command \
   'D=$(mktemp -d); echo $D; ./read-pr.sh view '"'"'21829'"'"' --out "$D/facts.json"; ./decide.mjs < "$D/facts.json" | jq -r .verdict; rm -rf -- "$D"'
 expect_both 'a mktemp -d -t directory deleted through ${D:?}' 0 "${RDT_CWD[@]}" --command 'D=$(mktemp -d -t probe.XXXXXX) && rm -rf -- "${D:?}"'

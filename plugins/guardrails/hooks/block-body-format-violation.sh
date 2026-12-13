@@ -46,6 +46,7 @@ _BFV_LOCAL_REL="docs/conventions/source-control.local.yaml"
 _BFV_FORM=""
 _BFV_TARGET=""
 _BFV_BODY=""
+_BFV_BODY_FILE=""
 
 emit_tel() {
   [[ -n "$start" ]] || return 0
@@ -134,6 +135,7 @@ _bfv_body() {
     _bfv_body_from_word "$val"
     return
   fi
+  [[ "$val" != - ]] && _BFV_BODY_FILE="$val"
   if [[ "$val" == - ]]; then
     ghpost::heredocs
     ((${#GHPOST_HEREDOCS[@]} == 1)) || return 1
@@ -153,12 +155,27 @@ _bfv_bash() {
   local re_cd='(^|[;&|({]|'$'\n'')[[:space:]]*((builtin|command)[[:space:]]+)?(cd|pushd|popd)([[:space:]]|$)'
   [[ "$COMMAND" =~ $re_cd ]] && exit 0
   ghpost::collect "$COMMAND" "$_BFV_CWD" "$TOOL_NAME"
-  case "$GHPOST_POST" in
-    gh-pr-create) _BFV_FORM=pr-create ;;
-    gh-pr-edit) _BFV_FORM=pr-edit ;;
-    gh-issue-create) _BFV_FORM=issue-create ;;
-    *) exit 0 ;;
-  esac
+  # Each create or edit segment is judged against its own body flags, never another gh segment's.
+  local k form
+  local -a judged=()
+  for k in "${!GHPOST_SEG_FORM[@]}"; do
+    case "${GHPOST_SEG_FORM[k]}" in
+      gh-pr-create | gh-pr-edit | gh-issue-create) judged+=("$k") ;;
+      *) ;;
+    esac
+  done
+  ((${#judged[@]})) || exit 0
+  if [[ -z "${GUARDRAILS_BFV_SEGMENT:-}" ]] && ((${#judged[@]} > 1)); then
+    for k in "${judged[@]}"; do
+      GUARDRAILS_BFV_SEGMENT=$k bash "${BASH_SOURCE[0]}" <<<"$INPUT" || exit 2
+    done
+    exit 0
+  fi
+  k="${GUARDRAILS_BFV_SEGMENT:-${judged[0]}}"
+  [[ " ${judged[*]} " == *" $k "* ]] || exit 0
+  form="${GHPOST_SEG_FORM[k]}"
+  _BFV_FORM="${form#gh-}"
+  GHPOST_TEXTS=("${GHPOST_TEXTS[@]:GHPOST_SEG_START[k]:GHPOST_SEG_LEN[k]}")
   local re_repo='(^|[[:space:]])(-R|--repo)(=|[[:space:]]+)?([^[:space:];&|)]+)'
   if [[ "$COMMAND" =~ $re_repo ]]; then
     local r="${BASH_REMATCH[4]}"
@@ -407,6 +424,16 @@ _bfv_issue_kinds() {
 
 _BFV_PROBLEMS=()
 
+# The hook reads a --body-file before the command runs; when the command names that file elsewhere too (sed -i F, a
+# program that rewrites it), the verdict is on the old content, so the refusal says to edit it in a separate call.
+_bfv_stale_first() {
+  [[ -n "$_BFV_BODY_FILE" && "$COMMAND" == *"$_BFV_BODY_FILE"*"$_BFV_BODY_FILE"* ]] || return 0
+  local pre="${COMMAND%%"$_BFV_BODY_FILE"*}" re_flag='(--body-file|-F)[=[:space:]]*["'\'']?$'
+  [[ "$pre" =~ $re_flag ]] && return 0
+  printf 'BLOCKED: this command also names its --body-file %s before gh reads it, and this hook reads that file now, before the command runs, so it judged the content the file holds now.\n' "$_BFV_BODY_FILE"
+  printf 'Fix: edit the file in a separate call, then run the gh command alone. The content it holds now has these problems:\n'
+}
+
 if [[ "$_BFV_FORM" == issue-create ]]; then
   _bfv_gate issue_body_format_gate
   _bfv_issue_kinds || exit 0
@@ -427,6 +454,7 @@ if [[ "$_BFV_FORM" == issue-create ]]; then
     fi
   done
   {
+    _bfv_stale_first
     printf 'BLOCKED: this issue body matches none of the issue kinds %s declares (%s: %s).\n' "$_BFV_SELF" "$_BFV_ISSUE_SRC" "${_BFV_KINDS[*]}"
     _bfv_list="${_BFV_KIND_HEADS[$_bfv_best]%$'\n'}"
     printf 'Closest kind, %s, requires: %s.\n' "$_bfv_best" "${_bfv_list//$'\n'/, }"
@@ -495,6 +523,7 @@ if ((${#_BFV_PROBLEMS[@]} == 0)); then
 fi
 
 {
+  _bfv_stale_first
   printf 'BLOCKED: this pull request body breaks the body format %s declares:\n' "$_BFV_SELF"
   if [[ -n "$_BFV_SECTIONS_SRC" ]]; then
     _bfv_list=""

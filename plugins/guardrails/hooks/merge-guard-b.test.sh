@@ -351,7 +351,6 @@ checks "$(run_ga '[{"id":901,"name":"test","check_suite":{"id":1},"conclusion":"
   {"id":903,"name":"test (0)","check_suite":{"id":2},"conclusion":"success","started_at":"2026-10-14T10:00:00Z","completed_at":"2026-10-14T10:05:00Z"}]')"
 run "rollup: a leg with a higher id supersedes the cancelled run, whatever its start" 'gh pr merge 42 --squash' 0
 
-# A newer run of the same workflow on this head cancelled the run (a concurrency group): GitHub's auto-merge waits for it.
 superseded_cancel() {
   scenario none none green green
   checks "$(run_ga '[{"id":910,"name":"CI Status","check_suite":{"id":1},"conclusion":"cancelled","started_at":"2026-12-13T08:44:00Z","completed_at":"2026-12-13T08:45:35Z","details_url":"https://github.com/acme/widgets/actions/runs/7001/job/1"},
@@ -403,7 +402,7 @@ assert_eq "ignored check -> only build fails" "Failing checks: build" "$(grep 'F
 NO_RULE="$TEST_TMPDIR/no-rule"
 mkdir -p "$NO_RULE"
 ln -sf "$HOOK_DIR/abort-boundary.sh" "$HOOK_DIR"/hook-*.sh "$HOOK_DIR/merge-hold-labels.json" "$HOOK_DIR/yaml-subset.awk" \
-  "$HOOK_DIR/pr-verify-run.jq" "$HOOK_DIR/merge-readiness-checks.jq" "$HOOK_DIR/merge-readiness.sh" "$HOOK_DIR/gh.sh" \
+  "$HOOK_DIR/pr-verify-run.jq" "$HOOK_DIR/merge-readiness-checks.jq" "$HOOK_DIR/merge-readiness.sh" "$HOOK_DIR/merge-readiness-threads.sh" "$HOOK_DIR/gh.sh" \
   "$HOOK_DIR/gh-reads.sh" "$HOOK_DIR/resolve-convention-home.sh" "$HOOK" "$NO_RULE/"
 scenario none none green green
 OUT=$(env PATH="$BIN:$PATH" FAKE_GH_DIR="$FIX" bash "$NO_RULE/merge-readiness.sh" acme/widgets 42 2>&1)

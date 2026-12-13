@@ -8,6 +8,8 @@
 
 _MG_DIR="${BASH_SOURCE[0]%/*}"
 [[ "$_MG_DIR" == "${BASH_SOURCE[0]}" ]] && _MG_DIR=.
+# shellcheck source=merge-readiness-threads.sh
+source "$_MG_DIR/merge-readiness-threads.sh" || return 3 2>/dev/null || exit 3
 
 MG_OUT=""
 MG_ERR=""
@@ -275,47 +277,6 @@ _mg_exempt() {
     | "\($held | join(", "))\u001f\($kept | join(", "))\u001f\($held | tojson)"')" ||
     return 1
   IFS=$'\x1f' read -r _mg_failed _mg_nonreq _mg_held_json <<<"$MG_OUT"
-}
-
-_mg_threads_graphql() {
-  local cursor="" all="" line pages=0 next
-  local -a page
-  # shellcheck disable=SC2016  # GraphQL variables, not shell
-  local q='query($o:String!,$r:String!,$n:Int!,$c:String){repository(owner:$o,name:$r){pullRequest(number:$n){reviewThreads(first:100,after:$c){pageInfo{hasNextPage endCursor} nodes{isResolved path line originalLine comments(first:1){nodes{body url}}}}}}}'
-  while :; do
-    ((++pages <= MG_MAX_PAGES)) || {
-      MG_ERR="more than $((MG_MAX_PAGES * 100)) review threads"
-      return 1
-    }
-    page=(-F o="${MG_REPO%%/*}" -F r="${MG_REPO#*/}" -F n="$MG_NUM")
-    [[ -n "$cursor" ]] && page+=(-f c="$cursor")
-    # shellcheck disable=SC2016  # jq string interpolation, not shell
-    _mg_api graphql -f query="$q" "${page[@]}" --jq '
-      .data.repository.pullRequest.reviewThreads as $t
-      | if $t == null then error("no reviewThreads in the response") else . end
-      | (if $t.pageInfo.hasNextPage then "\u001fnext \($t.pageInfo.endCursor // "")" else empty end),
-        ($t.nodes[] | select(.isResolved == false)
-          | "\(.path):\(.line // .originalLine // "?")  \((.comments.nodes[0].body // "") | split("\n")[0] | .[0:120])  \(.comments.nodes[0].url // "")")' ||
-      return 1
-    next=""
-    while IFS= read -r line; do
-      if [[ "$line" == $'\x1f'next\ * ]]; then
-        next="${line#*next }"
-      elif [[ -n "$line" ]]; then
-        all+="$line"$'\n'
-      fi
-    done <<<"$MG_OUT"
-    [[ -n "$next" ]] || break
-    cursor="$next"
-  done
-  MG_OUT="${all%$'\n'}"
-}
-_mg_threads_ccr() {
-  local base="https://github.com/$MG_REPO/pull/$MG_NUM#discussion_r"
-  _mg_api "repos/$MG_REPO/pulls/$MG_NUM/ccr/review_threads" --jq '
-    if type != "array" then error("unexpected review_threads response") else . end
-    | .[] | select(.resolved == false)
-    | "\(.path):\(.line // "?")  \(if ((.comment_ids // []) | length) > 0 then "'"$base"'\(.comment_ids[0])" else "" end)"'
 }
 
 MG_PV_WF=.github/workflows/pr-verify.yml
@@ -800,9 +761,6 @@ _mg_binding_holds() {
     }
 }
 
-# A run cancelled because a newer run of its workflow started on the same head (a concurrency group, a re-run) is
-# superseded while that run is in flight: https://docs.github.com/rest/actions/workflow-runs#list-workflow-runs-for-a-repository
-# _mg_live is the JSON list of cancelled Actions run ids so superseded; any read error leaves it empty, so they hold.
 _mg_live_runs() {
   local ids
   _mg_live='[]'

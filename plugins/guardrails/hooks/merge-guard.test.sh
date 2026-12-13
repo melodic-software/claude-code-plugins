@@ -567,7 +567,6 @@ run "continuation inside a double-quoted GraphQL mutation name" $'gh api graphql
 quiet "continuation in a command that is not a merge" $'git commit -m "tidy" \\\n  -m "merge the two helpers"'
 unresolvable "merge inside backticks, echoed" 'echo `gh pr merge 42 -R acme/widgets`'
 unresolvable "merge inside backticks, assigned" 'x=`gh pr merge 42 -R o/r`'
-# A backtick bash never runs (single-quoted or escaped) hides no target: the merge is checked as written.
 scenario none none green green
 run "single-quoted body with a backtick -> checked, not refused" 'gh pr merge 42 -R acme/widgets --squash --body '"'"'see `notes.md`'"'"'' 0
 assert_contains "single-quoted backtick -> read the PR" "$(calls)" "pulls/42"
@@ -576,7 +575,6 @@ run "single-quoted backtick, unresolved thread -> readiness still refuses" 'gh p
 assert_contains "single-quoted backtick, unresolved thread -> names the thread" "$ERR" "Unresolved review threads"
 scenario none none green green
 run "escaped backtick -> checked, not refused" 'gh pr merge 42 -R acme/widgets --squash --body "see \`notes\`"' 0
-# Replays of the block audit's rows 43, 17 and 26: backtick text bash never runs, beside a merge or a merge-shaped quote.
 quiet "row 43: merge text in backticks inside a single-quoted sed program" \
   "sed -i 's/^Rollout script now has a Merge stage/arm \`gh pr merge <N> -R o\\/r --auto --squash --match-head-commit <sha>\` per PR/' notes.md"
 scenario none none green green
@@ -585,7 +583,6 @@ run "row 17: a literal merge, then a comment whose single-quoted body holds back
 quiet "row 26: a double-quoted comment body with escaped backticks naming a merge" \
   'gh pr comment 21656 -R acme/widgets --body "arm it with \`gh pr merge 21656 --auto\` once green"'
 quiet "printf of probe text with merge text in single-quoted backticks" "printf '%s\\n' 'probe: \`gh pr merge 7 -R o/r\`'"
-# A backtick bash runs still refuses, and so does any backtick in a program a shell reads.
 unresolvable "backtick command word before pr merge" '`echo gh` pr merge 42 -R acme/widgets'
 unresolvable "live backtick beside single-quoted text" "gh pr merge 42 -R acme/widgets --body 'x' \`cat n\`"
 unresolvable "backtick in a bash -c program naming a merge" "bash -c 'gh pr merge \`cat n\` -R acme/widgets'"
@@ -598,7 +595,6 @@ multi "two literal merges with &&" 'gh pr merge 1 -R acme/widgets --squash && gh
 multi "two literal merges with ;" 'gh pr merge 1 -R acme/widgets; gh pr merge 2 -R acme/widgets'
 multi "a literal merge, then a variable merge" 'gh pr merge 1 -R acme/widgets && gh pr merge $n -R acme/widgets'
 multi "gh pr merge, then a REST merge" 'gh pr merge 1 -R acme/widgets && gh api -X PUT repos/acme/widgets/pulls/2/merge'
-# Block audit B5: a literal for-list names each merge the loop runs.
 scenario none none green green
 run "a one-word for-list resolves the merge target" 'for n in 42; do gh pr merge $n -R acme/widgets --squash; done' 0
 assert_contains "one-word for-list -> read that PR" "$(calls)" "pulls/42"
@@ -780,7 +776,7 @@ quiet "gh pr -R repo view is not a merge" 'gh pr -R acme/widgets view 42'
 
 SHORT="$TEST_TMPDIR/short-budget"
 mkdir -p "$SHORT"
-ln -sf "$HOOK_DIR/abort-boundary.sh" "$HOOK_DIR"/hook-*.sh "$HOOK_DIR/merge-hold-labels.json" "$HOOK_DIR/yaml-subset.awk" "$HOOK_DIR/pr-verify-run.jq" "$HOOK_DIR/gh.sh" "$HOOK_DIR/gh-reads.sh" "$HOOK" "$SHORT/"
+ln -sf "$HOOK_DIR/abort-boundary.sh" "$HOOK_DIR"/hook-*.sh "$HOOK_DIR/merge-hold-labels.json" "$HOOK_DIR/yaml-subset.awk" "$HOOK_DIR/pr-verify-run.jq" "$HOOK_DIR/gh.sh" "$HOOK_DIR/gh-reads.sh" "$HOOK_DIR/merge-readiness-threads.sh" "$HOOK" "$SHORT/"
 sed 's/^MG_BUDGET_S=35$/MG_BUDGET_S=2/' "$HOOK_DIR/merge-readiness.sh" >"$SHORT/merge-readiness.sh"
 assert_eq "the short-budget copy rewrote the budget line" "1" \
   "$(grep -c '^MG_BUDGET_S=2$' "$SHORT/merge-readiness.sh")"

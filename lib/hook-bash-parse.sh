@@ -39,13 +39,6 @@ hook::_bps_chars() {
   done
 }
 
-# hook::bash_binding <word> <command>: when <word> is the whole $NAME, ${NAME} or ${NAME:?...} and <command> sets NAME
-# exactly once, in a statement that always runs in the command's own shell, before every use, by `for NAME in <plain
-# words>` or `NAME=$(mktemp [-d] [-q] [-t] [TEMPLATE])`, and nothing in <command> can set NAME another way (eval, read,
-# declare, printf -v, arithmetic, a function, a trap, an IFS, PATH or TMPDIR change, a command word that is not literal),
-# sets HOOK_BIND_KIND to for or mktemp and HOOK_BIND_VALUES to every value NAME takes (for mktemp, one path standing for
-# the fresh one: its directory and template). A plain word holds no quote, glob, brace, tilde, `$` or space, so $NAME
-# and "$NAME" read the same. Returns 1 otherwise, or when shfmt or jq cannot read the command.
 # shellcheck disable=SC2016  # jq program, not a shell expansion
 HOOK_BIND_JQ='
 def plain: ((.Parts // []) | length == 1) and .Parts[0].Type == "Lit" and (.Parts[0].Value | test("^[A-Za-z0-9_./:@%+,=#-]+$"));
@@ -204,7 +197,6 @@ HOOK_BPS_MAX_PARSES=64
 
 HOOK_BPS_FAIL_OPEN=0
 
-# Backtick substitutions bash would run in the last command parsed: a backtick inside single quotes or escaped is text.
 HOOK_BPS_BACKQUOTES=0
 
 HOOK_BPS_MEMO=0
@@ -265,6 +257,7 @@ hook::_bps_shfmt_to() {
       __hu_bs_out=${__hu_bs_out%%$'\n'*}
       if [[ -n "$__hu_bs_out" ]]; then
         HOOK_BPS_FAIL="shfmt rejects it as bash: $__hu_bs_out"
+        printf '%s' "$2" | shfmt -ln zsh >/dev/null 2>&1 && hook::_bps_zsh_hint "$2"
       else
         HOOK_BPS_FAIL="shfmt or jq failed (status $__hu_bs_st after $__hu_bs_ms ms)"
       fi
@@ -277,6 +270,29 @@ hook::_bps_shfmt_to() {
     HOOK_BPS_MEMO_VAL+=("$__hu_bs_out")
   fi
   printf -v "$1" '%s' "$__hu_bs_out"
+}
+
+# hook::_bps_zsh_hint <command>: the command parses as zsh but not as bash, and the guards read bash only, so name the
+# zsh-only construct and its bash spelling in HOOK_BPS_FAIL.
+# shellcheck disable=SC2016  # the `$` spellings are literal advice and regex text, not expansions
+hook::_bps_zsh_hint() {
+  local __hu_zh="a zsh-only construct: write it in bash syntax"
+  local __hu_split='[$][{]=[A-Za-z_]' __hu_flags='[$][{][(][^)]*[)]' __hu_sw='[$][{][~^][A-Za-z_]'
+  local __hu_tmp='(^|[[:space:];&|(])=[(]' __hu_qual='[]*?][(][^)]*[)]' __hu_loop='(^|[[:space:];&|])(foreach|repeat)[[:space:]]'
+  if [[ "$1" =~ $__hu_split ]]; then
+    __hu_zh='${=NAME}, zsh word splitting: in bash, split with read -ra ARR <<<"$NAME" and loop over "${ARR[@]}"'
+  elif [[ "$1" =~ $__hu_flags ]]; then
+    __hu_zh='${(flags)NAME}, zsh parameter flags: in bash, use mapfile -t, read -ra or ${NAME//from/to}'
+  elif [[ "$1" =~ $__hu_sw ]]; then
+    __hu_zh='${^NAME} or ${~NAME}, zsh expansion switches: in bash, loop over an array or glob the pattern unquoted'
+  elif [[ "$1" =~ $__hu_tmp ]]; then
+    __hu_zh='=(command), zsh temp-file substitution: in bash, use <(command) or a mktemp file'
+  elif [[ "$1" =~ $__hu_qual ]]; then
+    __hu_zh='a zsh glob qualifier such as *(.) or *(N): in bash, use find, or shopt -s nullglob before the glob'
+  elif [[ "$1" =~ $__hu_loop ]]; then
+    __hu_zh="${BASH_REMATCH[2]}, a zsh loop: in bash, use for or while"
+  fi
+  HOOK_BPS_FAIL+="; it parses as zsh, which the Bash tool may run, but the guards read bash only. It uses $__hu_zh"
 }
 
 HOOK_BPS_INSTALL_NOTE='.local/state/claude-guardrails/shfmt-install-failed'

@@ -93,7 +93,6 @@ check "a PR number from \$(...)" 2 "$OTHER" 'gh pr merge "$(gh pr list --json nu
 check "a backtick" 2 "$OTHER" 'gh pr merge `echo 42` -R acme/widgets --disable-auto' "$REASON_UNREAD"
 check "no PR number" 2 "$OTHER" 'gh pr merge --disable-auto' "$REASON_UNREAD"
 
-# Block audit B5: a literal for-list names every target, so each one is checked.
 LOOP='for n in 21813 21814 21815 21816 21818; do gh pr merge $n -R acme/widgets --disable-auto; done'
 check "a literal for-list on other authors' PRs" 0 "$OTHER" "$LOOP"
 assert_eq "for-list: each PR's author read" 5 "$(grep -c '^pr view 2181[3-8] -R acme/widgets' <<<"$(calls)")"
@@ -108,7 +107,6 @@ check "a for-list only one branch runs" 2 "$OTHER" 'if x; then for n in 1; do :;
 check "a variable used before its for-list" 2 "$OTHER" 'gh pr merge $n -R acme/widgets --disable-auto; for n in 1; do :; done' "$REASON_UNREAD"
 check "a for-list beside eval" 2 "$OTHER" 'eval "$X"; for n in 1; do gh pr merge $n -R acme/widgets --disable-auto; done' "$REASON_UNREAD"
 
-# Block audit B4: a backtick bash never runs hides no target.
 check "a single-quoted backtick in a disable's subject" 0 "$OTHER" "gh pr merge 42 -R acme/widgets --disable-auto --subject 'see \`notes\`'"
 check "an escaped backtick in a disable's body" 0 "$OTHER" 'gh pr merge 42 -R acme/widgets --disable-auto --body "see \`notes\`"'
 check "a backtick in a bash -c disable" 2 "$OTHER" "bash -c 'gh pr merge \`echo 42\` -R acme/widgets --disable-auto'" "$REASON_UNREAD"

@@ -139,7 +139,30 @@ if ((_bgpc_paths)); then
     esac
     _bgpc_texts+=("$_bgpc_t")
   done
-  for _bgpc_t in ${_bgpc_texts[@]+"${_bgpc_texts[@]}"} ${GHPOST_HEREDOCS[@]+"${GHPOST_HEREDOCS[@]}"}; do
+  # A here-doc program that writes the body file names that file's own path, which is never posted.
+  _bgpc_fsp=()
+  for _bgpc_f in ${GHPOST_FILES[@]+"${GHPOST_FILES[@]}"}; do
+    [[ "$_bgpc_f" == */* ]] || continue
+    _bgpc_fsp+=("$_bgpc_f")
+    _bgpc_r=""
+    case "$_bgpc_f" in
+      "~/"*) _bgpc_r="${_bgpc_f#\~/}" ;;
+      "\$HOME/"*) _bgpc_r="${_bgpc_f#\$HOME/}" ;;
+      "\${HOME}/"*) _bgpc_r="${_bgpc_f#\$\{HOME\}/}" ;;
+      *) [[ -n "${HOME:-}" && "$HOME" != / && "$_bgpc_f" == "$HOME/"* ]] && _bgpc_r="${_bgpc_f#"$HOME"/}" ;;
+    esac
+    [[ -n "$_bgpc_r" ]] || continue
+    _bgpc_fsp+=("~/$_bgpc_r" "\$HOME/$_bgpc_r" "\${HOME}/$_bgpc_r")
+    [[ -n "${HOME:-}" && "$HOME" != / ]] && _bgpc_fsp+=("$HOME/$_bgpc_r")
+  done
+  _bgpc_hds=()
+  for _bgpc_t in ${GHPOST_HEREDOCS[@]+"${GHPOST_HEREDOCS[@]}"}; do
+    for _bgpc_f in ${_bgpc_fsp[@]+"${_bgpc_fsp[@]}"}; do
+      _bgpc_t="${_bgpc_t//"$_bgpc_f"/<body-file>}"
+    done
+    _bgpc_hds+=("$_bgpc_t")
+  done
+  for _bgpc_t in ${_bgpc_texts[@]+"${_bgpc_texts[@]}"} ${_bgpc_hds[@]+"${_bgpc_hds[@]}"}; do
     _bgpc_t="${_bgpc_t//\/home\/runner\//<runner>/}"
     _bgpc_t="${_bgpc_t//\/Users\/runner\//<runner>/}"
     _bgpc_t="${_bgpc_t//Users\\runneradmin\\/<runner>\\}"

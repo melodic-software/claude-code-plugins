@@ -37,6 +37,9 @@ ghpost::reset() {
   GHPOST_BODY_SRC=()
   GHPOST_BODY_KIND=()
   GHPOST_PATHS=()
+  GHPOST_SEG_FORM=()
+  GHPOST_SEG_START=()
+  GHPOST_SEG_LEN=()
 }
 
 ghpost::file_operand() {
@@ -321,7 +324,8 @@ ghpost::segment() {
   esac
   [[ -n "$form" ]] || return 0
   [[ -n "$GHPOST_POST" ]] || GHPOST_POST="$form"
-  local w rest skip=0 attach=0 prev="" before cap=0
+  # Each posting segment's own words: GHPOST_TEXTS[start, start+len).
+  local w rest skip=0 attach=0 prev="" before cap=0 seg_start=${#GHPOST_TEXTS[@]}
   # shellcheck disable=SC2016  # a regex: `$(` is matched, not expanded
   local re_sub='(\$\(|`)(cat[[:space:]]+|<[[:space:]]*)([^)`]*)'
   [[ "$GHPOST_TOOL" != PowerShell ]] && [[ "$form" == gh-pr-* || "$form" == gh-issue-* ]] && cap=1
@@ -372,6 +376,9 @@ ghpost::segment() {
     fi
     GHPOST_TEXTS+=("$w")
   done
+  GHPOST_SEG_FORM+=("$form")
+  GHPOST_SEG_START+=("$seg_start")
+  GHPOST_SEG_LEN+=($((${#GHPOST_TEXTS[@]} - seg_start)))
   return 0
 }
 

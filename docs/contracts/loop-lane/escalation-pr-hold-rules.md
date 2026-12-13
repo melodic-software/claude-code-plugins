@@ -5,7 +5,10 @@ it separately because the two acts fail differently: a tracker escalation waits 
 queue, while a merge-capable lane may act on a PR within minutes, so a hold carries a hard
 real-time deadline. A hold that lands after the merge is not a hold.
 
-- **The `do-not-merge` label is the only cross-lane hold.** Lanes, sessions and people set it; a
+- **The `do-not-merge` label is the only cross-lane hold.** It is the only label that holds a merge:
+  `needs-human` and `needs-session` take work off the unattended path and lift only as
+  [owner hold labels](escalation-owner-holds.md) says. Lanes, sessions and people set
+  `do-not-merge`; a
   PR held from creation opens with it (`gh pr create --label do-not-merge`). ci-status reads no
   body or comment text and no `pr-unblock/*` stop status. The label is enforced
   server-side: the org ruleset requires the `ci-status` check, whose `check-contract` step fails on the

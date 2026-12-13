@@ -287,7 +287,6 @@ rdt_lit_case_bind() {
   rdt_lit_shape "$c"
 }
 
-# A whole $NAME that a literal for-list or a NAME=$(mktemp ...) sets reads as each value it takes.
 rdt_check_operand() {
   local v
   if [[ "$TOOL_NAME" != "PowerShell" && "$1" == '$'* ]] && ((rdt_depth == 1 && rdt_in_subst == 0)) &&

@@ -51,5 +51,55 @@ rc=0
 HOOK_BPS_MAX_PARSES=0 hook::bash_parse_segments_shfmt 'echo ok' collect 1 >/dev/null 2>&1 || rc=$?
 if [[ "$rc" -eq 1 ]]; then ok "bash_parse_segments_shfmt soft mode returns 1 on max parses"; else fail "soft mode max parses rc=$rc"; fi
 
+# Block audit B11 replay: zsh-only syntax still refuses, and the reason names the construct and its bash spelling.
+rc=0
+out=$(hook::bash_parse_segments 'for row in 1 2; do cs=$(echo a b); for c in ${=cs}; do echo "$c"; done; done' collect 2>&1) || rc=$?
+if [[ "$rc" -eq 2 && "$out" == *"parses as zsh"* && "$out" == *'${=NAME}, zsh word splitting'* && "$out" == *"read -ra"* ]]; then
+  ok "zsh word splitting still refuses, naming the construct and its bash spelling"
+else
+  fail "zsh word splitting: rc=$rc out=$out"
+fi
+rc=0
+out=$(hook::bash_parse_segments 'echo ${(f)x}' collect 2>&1) || rc=$?
+if [[ "$rc" -eq 2 && "$out" == *'${(flags)NAME}'* ]]; then ok "zsh parameter flags refuse with their hint"; else fail "zsh flags: rc=$rc out=$out"; fi
+rc=0
+out=$(hook::bash_parse_segments 'echo (' collect 2>&1) || rc=$?
+if [[ "$rc" -eq 2 && "$out" != *"parses as zsh"* ]]; then ok "a plain syntax error gets no zsh hint"; else fail "plain error hint: rc=$rc out=$out"; fi
+
+# hook::bash_binding: a literal for-list or a mktemp binding names what a whole $NAME holds; anything that can set NAME
+# another way leaves it unresolved.
+bind() {
+  if hook::bash_binding "$1" "$2"; then printf '%s %s' "$HOOK_BIND_KIND" "${HOOK_BIND_VALUES[*]}"; else printf none; fi
+}
+check_bind() {
+  local got
+  got=$(bind "$2" "$3")
+  if [[ "$got" == "$4" ]]; then ok "binding: $1"; else fail "binding: $1: want '$4', got '$got'"; fi
+}
+check_bind "literal for-list" '$n' 'for n in 21813 21814; do gh pr view $n; done' "for 21813 21814"
+check_bind "quoted use of a for-list" '$n' 'for n in a b; do echo "$n"; done' "for a b"
+check_bind "mktemp -d" '$D' 'D=$(mktemp -d); rm -rf -- "$D"' "mktemp ${TMPDIR:-/tmp}/tmp.XXXXXXXXXX"
+check_bind "mktemp -d -t TEMPLATE through :?" '${D:?}' 'D=$(mktemp -d -t p.XXXXXX) && rm -rf -- "${D:?}"' "mktemp ${TMPDIR:-/tmp}/p.XXXXXX"
+check_bind "a body that reads into the name" '$n' 'for n in 1 2; do read -r n; done' none
+check_bind "a second assignment" '$D' 'D=$(mktemp -d); D=/; rm -rf "$D"' none
+check_bind "a use before the binding" '$D' 'rm -rf "$D"; D=$(mktemp -d)' none
+check_bind "a binding only one branch runs" '$D' 'x && D=$(mktemp -d); rm -rf "$D"' none
+check_bind "a binding in a subshell" '$D' '(D=$(mktemp -d)); rm -rf "$D"' none
+check_bind "a binding in the background" '$D' 'D=$(mktemp -d) & rm -rf "$D"' none
+check_bind "a piped loop used after it" '$n' 'for n in 1; do :; done | cat; echo $n' none
+check_bind "a quoted or glob item" '$d' 'for d in "*"; do rm -rf $d; done' none
+check_bind "a brace item" '$d' 'for d in {a,b}; do rm -rf $d; done' none
+check_bind "mktemp -u" '$D' 'D=$(mktemp -d -u); rm -rf "$D"' none
+check_bind "mktemp -p" '$D' 'D=$(mktemp -d -p /); rm -rf "$D"' none
+check_bind "a PATH change" '$D' 'PATH=/x:$PATH; D=$(mktemp -d); rm -rf "$D"' none
+check_bind "a function" '$D' 'mktemp() { echo /; }; D=$(mktemp -d); rm -rf "$D"' none
+check_bind "eval" '$n' 'eval "$x"; for n in a; do echo $n; done' none
+check_bind "a trap" '$n' 'trap "n=/" DEBUG; for n in a; do echo $n; done' none
+check_bind "an IFS change" '$n' 'IFS=1; for n in 212; do echo $n; done' none
+check_bind "printf -v" '$n' 'printf -v n x; for n in a; do echo $n; done' none
+check_bind "a command word from a variable" '$n' '$c n=/; for n in a; do echo $n; done' none
+check_bind "\${NAME:=...}" '$D' 'D=$(mktemp -d); : ${D:=/}; rm -rf "$D"' none
+check_bind "a word that is not the whole name" '$D/x' 'D=$(mktemp -d); rm -rf "$D/x"' none
+
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 ((FAIL == 0))

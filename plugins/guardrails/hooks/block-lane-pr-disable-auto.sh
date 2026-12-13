@@ -80,7 +80,6 @@ lpd::cli() {
   done
   ((disable)) || return 0
   LPD_FOUND=1
-  # A literal for-list names each target the loop runs: check every one.
   local -a sels=("$sel") repos=("$repo")
   local w
   if ! lpd::literal "$sel" && hook::bash_binding "$sel" "$LPD_COMMAND" && [[ "$HOOK_BIND_KIND" == for ]]; then
@@ -219,7 +218,6 @@ LPD_CMD_BARE="${LPD_COMMAND,,}"
 LPD_CMD_BARE="${LPD_CMD_BARE//[\"\'\\]/}"
 LPD_BT=0
 LPD_SHAPE_RE='pr.*merge.*disable-auto|disablepullrequestautomerge'
-# A backtick counts when bash would run it, or anywhere once a shell reads a program from the command.
 { ((HOOK_BPS_BACKQUOTES > 0)) || { ((LPD_SHELL)) && [[ "$LPD_COMMAND" == *'`'* ]]; }; } &&
   { ((LPD_FOUND)) || [[ "$LPD_CMD_BARE" =~ $LPD_SHAPE_RE ]]; } && LPD_BT=1
 ((LPD_FOUND || LPD_BT)) || exit 0

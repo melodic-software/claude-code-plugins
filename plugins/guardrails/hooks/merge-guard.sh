@@ -60,7 +60,6 @@ BUPM_UNLABEL_GQL=0
 
 # shellcheck disable=SC2329  # reached from the recorders below
 _bupm_literal() { [[ "$1" != *'$'* && "$1" != *'`'* ]]; }
-# _bupm_for_list <word>: HOOK_BIND_VALUES holds every value of a bash word a literal for-list sets.
 _bupm_for_list() { [[ "$TOOL_NAME" != PowerShell ]] && hook::bash_binding "$1" "$COMMAND" && [[ "$HOOK_BIND_KIND" == for ]]; }
 
 emit_tel() {
@@ -217,7 +216,6 @@ _bupm_gh_pr_merge() {
     fi
     [[ -z "$sel" ]] && sel="$a"
   done
-  # A literal for-list names each merge the loop runs; more than one refuses below as several merges.
   local -a sels=("$sel") repos=("$repo")
   if ! _bupm_literal "$sel" && _bupm_for_list "$sel"; then
     sels=("${HOOK_BIND_VALUES[@]}")
@@ -536,7 +534,6 @@ else
   hook::_c_locale _bupm_strip_bodies
   _bupm_joined="${_bupm_text,,}"
   _bupm_joined="${_bupm_joined//$'\\\n'/}"
-  # A backtick counts when bash would run it, or anywhere in a program a shell or a kept here-doc reader reads.
   if [[ "$TOOL_NAME" != PowerShell ]] &&
     { ((HOOK_BPS_BACKQUOTES > 0)) || { ((BUPM_SHELL || _bupm_body_bt)) && [[ "$_bupm_text" == *'`'* ]]; }; } &&
     { [[ "$_bupm_joined" =~ $_bupm_rest_re|$_bupm_gql_re ]] || _bupm_gh_pr_shaped; }; then
