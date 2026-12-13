@@ -25,7 +25,7 @@ and update status as you go (`SKILL.md` step 5 covers sessions without them). Ta
 progress visible; for state that must survive `/clear`, use the durable checklist or a `/session-flow:handoff`
 save-point. In-memory tasks do not persist.
 
-## Current information is non-negotiable
+## Current information
 
 **Never operate on stale knowledge.** Exploration establishes what is; research establishes what
 should be. Together they are the knowledge-gathering prerequisite for every task.
