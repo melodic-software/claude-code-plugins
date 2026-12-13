@@ -45,6 +45,7 @@ test("AC1: a dependency of a desired plugin is desired too, through every level 
     inventory: installed({ id: "impl@m", dependsOn: ["lib@m"] }, { id: "lib@m", dependsOn: ["base@m"] }, "base@m", "other@m"),
   });
   assert.deepEqual(result.writes, { "impl@m": true, "lib@m": true, "base@m": true, "other@m": false });
+  assert.deepEqual(result.dependenciesOff, [], "a dependency apply writes on is never reported as left off");
 });
 
 test("AC16: plugins of a marketplace the profile does not name are listed untouched and never written", () => {
@@ -90,6 +91,15 @@ test("an off left-alone dependency and the off dependency it needs are both repo
     { id: "mid@vendor", neededBy: ["impl@m"], offAt: "user" },
     { id: "leaf@vendor", neededBy: ["mid@vendor"], offAt: "user" },
   ]);
+});
+
+test("an off dependency several members need is reported once, naming each of them in order", () => {
+  const result = run({
+    build: profile("build", { plugins: ["a@m", "b@m"] }),
+    inventory: installed({ id: "a@m", dependsOn: ["dep@vendor"] }, { id: "b@m", dependsOn: ["dep@vendor"] }, "dep@vendor"),
+    layers: { user: { enabledPlugins: { "dep@vendor": false } } },
+  });
+  assert.deepEqual(result.dependenciesOff, [{ id: "dep@vendor", neededBy: ["a@m", "b@m"], offAt: "user" }]);
 });
 
 test("an off dependency of a member that stays off is not reported", () => {
@@ -274,4 +284,5 @@ test("#18314: an added plugin and its dependencies are switched on, even when th
   assert.deepEqual(without.writes, { "impl@m": true, "off@m": false, "toy@m": false });
   assert.deepEqual(added.writes, { "impl@m": true, "off@m": false, "toy@m": true, "gadget@vendor": true, "gizmo@vendor": true });
   assert.deepEqual(added.untouched, ["third@vendor"]);
+  assert.deepEqual(added.dependenciesOff, [], "an added plugin's dependency is written on, not reported as left off");
 });

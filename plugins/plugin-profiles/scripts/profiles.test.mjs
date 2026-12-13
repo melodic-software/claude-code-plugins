@@ -116,9 +116,13 @@ test("apply warns of a member's installed dependency that is off in a marketplac
   assert.doesNotMatch(on.stdout, /Off and left alone/);
 
   const folderOff = world({ local: JSON.stringify({ enabledPlugins: { "widget@vendor": false } }) });
-  writeTree(folderOff.root, { "installs/implementation/.claude-plugin/plugin.json": { name: "implementation", dependencies: ["widget@vendor"] } });
+  writeTree(folderOff.root, {
+    "installs/implementation/.claude-plugin/plugin.json": { name: "implementation", dependencies: ["widget@vendor"] },
+    "installs/toolchain/.claude-plugin/plugin.json": { name: "toolchain", dependencies: ["widget@vendor"] },
+  });
   const local = folderOff.run(["apply", "build", "--for", "folder", "--dry-run"]);
   assert.equal(local.status, 0, local.stderr);
+  assert.match(local.stdout, /though implementation@melodic-software, toolchain@melodic-software need it: widget@vendor\./);
   assert.match(local.stdout, /widget@vendor\. .*claude plugin enable widget@vendor --scope local/);
   assert.doesNotMatch(local.stdout, /then run this apply again/);
   const session = folderOff.run(["apply", "build", "--for", "session", "--dry-run"]);
