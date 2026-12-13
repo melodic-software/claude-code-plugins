@@ -92,6 +92,10 @@ state has silent hooks: prompts would wait all night and no report would exist.
 
    A non-zero exit does not stop the launch; quote its error in step 4. `focus=skipped` is no
    failure: the absence runs the same without the focus file.
+
+   When `start` printed `posture=orchestrator`, invoke `/session-flow:orchestrate` via the Skill
+   tool now (right after `focus.py set`, before ending the launch turn), so the orchestrator
+   imperatives are armed before work begins.
 4. **End the launch turn with one message to the person**, doing no work in scope this turn: the
    Stop hook blocks the turn's end while task items are open and brings the run straight back to
    work, so this message is the last thing they read before leaving. It holds: the report path; the report-by time, or "until you are

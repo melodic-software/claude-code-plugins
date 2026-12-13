@@ -27,7 +27,8 @@ or account rotation then loses none of it.
    session has (`/loop` when available; otherwise the user re-enters it). A tick reads each
    worker's evidence: commits and branch heads, pull request and check state, tracker changes,
    output files. A worker's own summary of its progress is not evidence. When nothing changed
-   since the last tick, the tick sends no catch-up: at most one line saying nothing changed. When
+   since the last tick, the tick sends no catch-up: at most one short line saying nothing changed,
+   without re-listing worker status, standing orders, or open parked items. When
    something changed, report only what changed and any newly parked item.
 4. **One writer per shared surface.** Each shared surface (a branch, a file, a tracker item, a pull
    request) has exactly one worker that writes it, from the brief that assigns it until that
