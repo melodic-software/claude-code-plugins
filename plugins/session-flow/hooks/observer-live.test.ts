@@ -346,7 +346,7 @@ kitTest('summarize totals checks, tokens, latency, answers, and flags a cold-cac
   expect(isResolved('finding: none')).toBe(false)
 })
 
-test('Dispute marks the ledger and suppresses the finding for good', async ($, on) => {
+test('Dispute marks the ledger and adds the finding to the disputed list', async ($, on) => {
   const w = world(on)
   w.replies.push(answer(FINDING))
   await start($)
