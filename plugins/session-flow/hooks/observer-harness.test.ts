@@ -274,7 +274,7 @@ test('with no percent list each rise of the published zone is reported once, nam
     'Context reached the heavy zone: 80% of the auto-compact window.',
     'Context reached the moderate zone: 52% of the full window.',
   ])
-  expect(r.rows.filter(row => (row as { harness?: string }).harness === 'context').map(row => (row as { zone?: number }).zone)).toEqual([RANK_OF_WORD.moderate, RANK_OF_WORD.heavy, RANK_OF_WORD.moderate])
+  expect(r.rows.filter(row => (row as { harness?: string }).harness === 'context').map(row => (row as { zone?: number }).zone)).toEqual([RANK_OF_WORD.moderate, RANK_OF_WORD.heavy, RANK_OF_WORD.light, RANK_OF_WORD.moderate])
 })
 
 test('the same zone again gives no finding', () => {
@@ -464,6 +464,14 @@ test('a resumed state that holds a heavy append does not append again while abov
   const resumed = harnessResume([...first.rows, ...later.rows])
   expect(resumed.heavy).toBe(false)
   expect(urgencies(run([measured(1, zone('heavy', 80))], {}, resumed))).toEqual(['next'])
+})
+
+test('a drop below the heavy edge with no rise, as after compaction, writes a re-arm row a resumed session reads, and the summary does not count it as reported', () => {
+  const first = run([measured(1, zone('heavy', 80)), { kind: 'compacted' }, measured(1, zone('light', 30))])
+  expect(first.findings).toHaveLength(1)
+  expect(harnessResume(first.rows)).toMatchObject({ heavy: false, zone: RANK_OF_WORD.light })
+  expect(urgencies(run([measured(1, zone('heavy', 80))], {}, harnessResume(first.rows)))).toEqual(['next'])
+  expect(summarize(first.rows)).toContain('harness: context 1 reported')
 })
 
 test('every scripted harness check other than heavy context is band-only, with a plain rule naming its setting last', () => {

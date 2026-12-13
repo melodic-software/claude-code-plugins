@@ -348,7 +348,7 @@ export const summarize = (rows: readonly Row[]) => {
   const checks = rows.filter(r => r.trigger !== undefined)
   const harness = rows.filter(r => r.harness !== undefined)
   const misses = harness.filter(r => r.harness === 'cache-miss').length
-  const harnessLine = harness.length === 0 ? [] : [`harness: ${countOf(r => r.harness, harness.filter(r => r.harness !== 'cache-miss' || r.finding)) || 'none'} reported; ${misses} cache miss(es) seen`]
+  const harnessLine = harness.length === 0 ? [] : [`harness: ${countOf(r => r.harness, harness.filter(r => (r.harness === 'cache-miss' ? r.finding : r.finding !== false))) || 'none'} reported; ${misses} cache miss(es) seen`]
   if (checks.length === 0) return ['no checks yet', ...harnessLine].join('\n')
   const sum = (pick: (r: Row) => number | undefined) => checks.reduce((n, r) => n + (pick(r) ?? 0), 0)
   const countBy = countOf

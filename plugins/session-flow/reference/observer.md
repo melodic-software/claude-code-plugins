@@ -351,7 +351,9 @@ one record type drops while another keeps it, such as a hook timing `hook_succes
 
 A resumed session reads its context zone, heavy-edge state, rate-limit resets and shown cache-miss
 causes back from its usage rows (`zone`, `heavy`, `window` and `resetsAt`, `cause`), so a new
-process does not show them again.
+process does not show them again. A reading that falls below the heavy edge with no finding writes
+a context row with `heavy: false` and `finding: false`, which `/observer` does not count, so a
+resumed session still sends the next crossing.
 
 **Routes.** The checks set each finding's route in code; the urgency line and
 `observer_route_ceilings` do not apply. Every finding above goes to the band, the ledger and the

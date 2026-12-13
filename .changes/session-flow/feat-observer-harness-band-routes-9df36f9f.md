@@ -11,4 +11,4 @@ bump: minor
 
 ### Added
 
-- The context usage row of a heavy-edge crossing carries `heavy: true`, and a resumed session reads it back so it does not send the crossing again.
+- The context usage row of a heavy-edge crossing carries `heavy: true`, and a resumed session reads it back so it does not send the crossing again. A reading that falls below the edge writes a `heavy: false` context row, uncounted as a finding, so a resumed session still sends the next crossing.
