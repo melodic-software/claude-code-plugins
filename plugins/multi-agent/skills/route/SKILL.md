@@ -90,7 +90,9 @@ keep routing authority fixed to `vendor-decide`'s closed Decision JSON.
    in `manifest.json` with `state: "read"`, dispatch one `multi-agent:board-reader` subagent
    (`Read` only) with the board's `file` path, its `parsed_file` when that is not null, its
    registry row, `<work_type>`, and the candidate vendors' current model ids as `models.json`
-   names them; each record's `model` is one of them verbatim, or `null`. Save each reader's JSON
+   names them; each record's `model` is one of them verbatim, or `null`. Pass each reader the
+   `model` and `effort` of `roles.worker.fanout` in `<tmp-dir>/settings.json`, and omit `model`
+   when that variant's `omit_model` is true. Save each reader's JSON
    to `<tmp-dir>/records-<source_id>.json`. Do not read the page files in this session.
 6. Run the trust-model decider with the resolved `vendors` settings, binding to its manifest
    `source_id` a board's `records_file` only when its `unmatched` is 0, and the reader output for
