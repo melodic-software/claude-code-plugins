@@ -657,6 +657,17 @@ class AuditSuiteTests(unittest.TestCase):
             self.assertEqual(
                 run_audit(str(plugin), "--counter", "no-such-counter").returncode, 2
             )
+            self.assertEqual(
+                run_audit(str(plugin), "--counter", "legacy_sets", "--json").returncode,
+                2,
+            )
+            self.assertEqual(
+                run_audit(
+                    str(plugin), "--counter", "legacy_sets", "--size-guide", "3"
+                ).returncode,
+                2,
+            )
+            self.assertEqual(run_audit(str(plugin), "--size-guide", "3").returncode, 2)
 
     def test_live_evals_plugin_runs_cleanly(self):
         run = run_audit(str(EVALS_PLUGIN), "--json")

@@ -530,6 +530,10 @@ def main(argv=None):
         args.size_guide is None or args.size_guide < 0
     ):
         parser.error("--counter cases_over_guide needs --size-guide N (N >= 0)")
+    if args.counter and args.json:
+        parser.error("--json and --counter print different shapes; pass one")
+    if args.size_guide is not None and args.counter != "cases_over_guide":
+        parser.error("--size-guide applies only to --counter cases_over_guide")
 
     targets: list[str] = []
     for raw in args.target:
