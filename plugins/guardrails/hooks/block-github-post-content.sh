@@ -103,14 +103,22 @@ fi
 
 _bgpc_strip_to() {
   local -n __bgpc_o="$1"
-  local t="$2" f="$3" out="" pre
+  local t="$2" f="$3" out="" pre q
+  local re_target='(open\([[:space:]]*|>>?[[:space:]]*)(["'"'"']?)$'
   while [[ "$t" == *"$f"* ]]; do
     pre="${t%%"$f"*}"
     t="${t#*"$f"}"
-    if [[ "${pre: -1}" == [A-Za-z0-9._/~-] || "${t:0:1}" == [A-Za-z0-9._/~-] ]]; then
-      out+="$pre$f"
+    q=""
+    if [[ "$pre" =~ $re_target ]]; then
+      q="${BASH_REMATCH[2]}"
     else
+      out+="$pre$f"
+      continue
+    fi
+    if [[ -n "$q" && "${t:0:1}" == "$q" ]] || [[ -z "$q" && "${t:0:1}" != [A-Za-z0-9._/~-] ]]; then
       out+="$pre<body-file>"
+    else
+      out+="$pre$f"
     fi
   done
   __bgpc_o="$out$t"

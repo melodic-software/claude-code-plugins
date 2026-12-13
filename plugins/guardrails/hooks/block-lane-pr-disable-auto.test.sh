@@ -111,6 +111,9 @@ check "a for-list beside eval" 2 "$OTHER" 'eval "$X"; for n in 1; do gh pr merge
 check "a single-quoted backtick in a disable's subject" 0 "$OTHER" "gh pr merge 42 -R acme/widgets --disable-auto --subject 'see \`notes\`'"
 check "an escaped backtick in a disable's body" 0 "$OTHER" 'gh pr merge 42 -R acme/widgets --disable-auto --body "see \`notes\`"'
 check "a backtick in a bash -c disable" 2 "$OTHER" "bash -c 'gh pr merge \`echo 42\` -R acme/widgets --disable-auto'" "$REASON_UNREAD"
+check "a backtick in a perl -e disable" 2 "$OTHER" "perl -e 'print \`gh pr merge 42 -R acme/widgets --disable-auto\`'" "$REASON_UNREAD"
+check "a backtick in a ruby -e disable" 2 "$OTHER" "ruby -e 'puts \`gh pr merge 42 -R acme/widgets --disable-auto\`'" "$REASON_UNREAD"
+check "a backtick in a php -r disable" 2 "$OTHER" "php -r 'echo \`gh pr merge 42 -R acme/widgets --disable-auto\`;'" "$REASON_UNREAD"
 check "a backtick inside double quotes near a disable" 2 "$OTHER" 'gh pr merge 42 -R acme/widgets --disable-auto --body "`cat notes`"' "$REASON_UNREAD"
 check "a gh pr subcommand from a variable" 2 "$OTHER" 'gh pr $VERB 42 -R acme/widgets --disable-auto' "$REASON_UNREAD"
 check "no -R after a cd" 2 "$OTHER" 'cd ../other && gh pr merge 42 --disable-auto' "could not tell which repository"

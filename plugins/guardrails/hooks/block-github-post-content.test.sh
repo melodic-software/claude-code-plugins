@@ -111,6 +111,14 @@ new = 'Closes #2586'
 open('$BF','w').write(new)
 EOF
 gh pr edit 2586 -R o/r --body-file $BF"
+deny "python heredoc writing the --body-file, its body naming that same path" "python3 - <<'EOF'
+open('$BF','w').write('draft kept at $BF')
+EOF
+gh pr edit 2586 -R o/r --body-file $BF" path
+deny "a heredoc body naming its own path in prose, written by a redirect" "cat > $BF <<'EOF'
+draft kept at $BF
+EOF
+gh pr edit 2586 -R o/r --body-file $BF" path
 deny "python heredoc writing the --body-file, its body naming another home path" "python3 - <<'EOF'
 new = 'log at $HOME_PATH'
 open('$BF','w').write(new)

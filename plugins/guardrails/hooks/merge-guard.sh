@@ -329,6 +329,7 @@ _bupm_runs_shell() {
     w="${w,,}"
     case "${w%.exe}" in
       bash | sh | zsh | dash | ksh | mksh | ash | yash | csh | tcsh | fish | busybox | pwsh | powershell | sudo | doas | su | ssh | at | batch) return 0 ;;
+      perl | perl[0-9]* | ruby | ruby[0-9]* | php | php[0-9]*) return 0 ;;
       *) ;;
     esac
   done
@@ -366,18 +367,16 @@ _bupm_command() {
           esac
         done
         if [[ "${1-}" == *[\$\`]* ]]; then
-          local v hit=0
+          local v edits=0 merges=0
           if _bupm_for_list "$1"; then
             for v in "${HOOK_BIND_VALUES[@]}"; do
-              [[ "$v" == edit ]] && {
-                _bupm_label_edit "${@:2}"
-                hit=1
-              }
+              [[ "$v" == edit ]] && ((++edits)) && _bupm_label_edit "${@:2}"
               [[ "$v" == merge ]] || continue
-              ((hit++)) && ((++BUPM_EXTRA_MERGES))
+              ((merges++)) && ((++BUPM_EXTRA_MERGES))
               _bupm_gh_pr_merge ${pre_repo:+-R "$pre_repo"} "${@:2}"
             done
-            ((hit)) && return 0
+            ((merges)) && return 0
+            ((edits)) && return 1
           fi
           BUPM_FORM=gh-pr-merge
           BUPM_UNRESOLVED="the gh pr subcommand $1 is not literal"

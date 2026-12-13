@@ -585,6 +585,10 @@ quiet "printf of probe text with merge text in single-quoted backticks" "printf 
 unresolvable "backtick command word before pr merge" '`echo gh` pr merge 42 -R acme/widgets'
 unresolvable "live backtick beside single-quoted text" "gh pr merge 42 -R acme/widgets --body 'x' \`cat n\`"
 unresolvable "backtick in a bash -c program naming a merge" "bash -c 'gh pr merge \`cat n\` -R acme/widgets'"
+unresolvable "backtick in a perl -e program naming a merge" "perl -e 'print \`gh pr merge 7 -R o/r --admin\`'"
+unresolvable "backtick in a ruby -e program naming a merge" "ruby -e 'puts \`gh pr merge 7 -R o/r --admin\`'"
+unresolvable "backtick in a php -r program naming a merge" "php -r 'echo \`gh pr merge 7 -R o/r --admin\`;'"
+unresolvable "backtick in a versioned perl naming a merge" "/usr/bin/perl5.36 -e 'print \`gh pr merge 7 -R o/r --admin\`'"
 unresolvable "backtick in an unquoted heredoc body before a merge" $'cat <<EOF\n\'`id`\'\nEOF\ngh pr merge 5 -R acme/widgets'
 multi() {
   unresolvable "$1" "$2"
@@ -605,6 +609,9 @@ assert_contains "two-word for-list -> counts both merges" "$ERR" "holds 2 merges
 multi "a for-list of subcommands holding two merges" 'for v in merge merge; do gh pr $v 42 -R acme/widgets; done'
 scenario none none green green
 run "a for-list subcommand naming merge resolves" 'for v in view merge; do gh pr $v 42 -R acme/widgets; done' 0
+run "a for-list of edit then merge counts one merge" 'for s in edit merge; do gh pr $s 42 -R acme/widgets; done' 0
+assert_absent "edit then merge is not two merges" "$ERR" "holds 2 merges"
+quiet "a for-list of edits only is judged as an edit" 'for s in edit; do gh pr $s 42 -R acme/widgets; done; echo merge'
 quiet "a for-list subcommand that never merges, with no merge text" 'for v in view checks; do gh pr $v 42 -R acme/widgets; done'
 unresolvable "a for-list subcommand that never merges or edits, beside merge text, keeps the refusal" 'for v in view checks; do gh pr $v 42 -R acme/widgets; done; echo merge'
 unresolvable "printf with an escaped -v rebinding the subcommand" 'for c in view; do printf \-v c %s merge; gh pr $c 42 -R acme/widgets; done'

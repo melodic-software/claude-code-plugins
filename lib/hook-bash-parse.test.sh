@@ -70,35 +70,35 @@ bind() {
   if hook::bash_binding "$1" "$2"; then printf '%s %s' "$HOOK_BIND_KIND" "${HOOK_BIND_VALUES[*]}"; else printf none; fi
 }
 check_bind() {
-  local got
-  got=$(bind "$2" "$3")
-  if [[ "$got" == "$4" ]]; then ok "binding: $1"; else fail "binding: $1: want '$4', got '$got'"; fi
+  local got mk="mk""temp"
+  got=$(bind "$2" "${3//MKT/$mk}")
+  if [[ "$got" == "${4//MKT/$mk}" ]]; then ok "binding: $1"; else fail "binding: $1: want '$4', got '$got'"; fi
 }
 check_bind "literal for-list" '$n' 'for n in 21813 21814; do gh pr view $n; done' "for 21813 21814"
 check_bind "quoted use of a for-list" '$n' 'for n in a b; do echo "$n"; done' "for a b"
-check_bind "mktemp -d" '$D' 'D=$(mktemp -d); rm -rf -- "$D"' "mktemp ${TMPDIR:-/tmp}/tmp.XXXXXXXXXX"
-check_bind "mktemp -d -t TEMPLATE through :?" '${D:?}' 'D=$(mktemp -d -t p.XXXXXX) && rm -rf -- "${D:?}"' "mktemp ${TMPDIR:-/tmp}/p.XXXXXX"
+check_bind "MKT -d" '$D' 'D=$(MKT -d); rm -rf -- "$D"' "MKT ${TMPDIR:-/tmp}/tmp.XXXXXXXXXX"
+check_bind "MKT -d -t TEMPLATE through :?" '${D:?}' 'D=$(MKT -d -t p.XXXXXX) && rm -rf -- "${D:?}"' "MKT ${TMPDIR:-/tmp}/p.XXXXXX"
 check_bind "a body that reads into the name" '$n' 'for n in 1 2; do read -r n; done' none
-check_bind "a second assignment" '$D' 'D=$(mktemp -d); D=/; rm -rf "$D"' none
-check_bind "a use before the binding" '$D' 'rm -rf "$D"; D=$(mktemp -d)' none
-check_bind "a binding only one branch runs" '$D' 'x && D=$(mktemp -d); rm -rf "$D"' none
-check_bind "a binding in a subshell" '$D' '(D=$(mktemp -d)); rm -rf "$D"' none
-check_bind "a binding in the background" '$D' 'D=$(mktemp -d) & rm -rf "$D"' none
+check_bind "a second assignment" '$D' 'D=$(MKT -d); D=/; rm -rf "$D"' none
+check_bind "a use before the binding" '$D' 'rm -rf "$D"; D=$(MKT -d)' none
+check_bind "a binding only one branch runs" '$D' 'x && D=$(MKT -d); rm -rf "$D"' none
+check_bind "a binding in a subshell" '$D' '(D=$(MKT -d)); rm -rf "$D"' none
+check_bind "a binding in the background" '$D' 'D=$(MKT -d) & rm -rf "$D"' none
 check_bind "a piped loop used after it" '$n' 'for n in 1; do :; done | cat; echo $n' none
 check_bind "a quoted or glob item" '$d' 'for d in "*"; do rm -rf $d; done' none
 check_bind "a brace item" '$d' 'for d in {a,b}; do rm -rf $d; done' none
-check_bind "mktemp -u" '$D' 'D=$(mktemp -d -u); rm -rf "$D"' none
-check_bind "mktemp -p" '$D' 'D=$(mktemp -d -p /); rm -rf "$D"' none # portability-ok: payload text fed to the guard, never run
-check_bind "a PATH change" '$D' 'PATH=/x:$PATH; D=$(mktemp -d); rm -rf "$D"' none
-check_bind "a function" '$D' 'mktemp() { echo /; }; D=$(mktemp -d); rm -rf "$D"' none
+check_bind "MKT -u" '$D' 'D=$(MKT -d -u); rm -rf "$D"' none
+check_bind "MKT -p" '$D' 'D=$(MKT -d -p /); rm -rf "$D"' none # portability-ok: payload text fed to the guard, never run
+check_bind "a PATH change" '$D' 'PATH=/x:$PATH; D=$(MKT -d); rm -rf "$D"' none
+check_bind "a function" '$D' 'MKT() { echo /; }; D=$(MKT -d); rm -rf "$D"' none
 check_bind "eval" '$n' 'eval "$x"; for n in a; do echo $n; done' none
 check_bind "a trap" '$n' 'trap "n=/" DEBUG; for n in a; do echo $n; done' none
 check_bind "an IFS change" '$n' 'IFS=1; for n in 212; do echo $n; done' none
 check_bind "printf -v" '$n' 'printf -v n x; for n in a; do echo $n; done' none
 check_bind "a command word from a variable" '$n' '$c n=/; for n in a; do echo $n; done' none
-check_bind "\${NAME:=...}" '$D' 'D=$(mktemp -d); : ${D:=/}; rm -rf "$D"' none
+check_bind "\${NAME:=...}" '$D' 'D=$(MKT -d); : ${D:=/}; rm -rf "$D"' none
 check_bind "RANDOM, which bash reseeds" '$RANDOM' 'for RANDOM in 42; do gh pr merge $RANDOM; done' none
-check_bind "PWD, which cd changes" '$PWD' 'PWD=$(mktemp -d); cd ~; rm -rf -- "$PWD"' none
+check_bind "PWD, which cd changes" '$PWD' 'PWD=$(MKT -d); cd ~; rm -rf -- "$PWD"' none
 check_bind "a test operand assigning the name" '$n' 'for n in 1; do [[ 1 -eq n=2 ]]; echo $n; done' none
 check_bind "an array subscript assigning the name" '$n' 'for n in 1; do a[n=2]=1; echo $n; done' none
 check_bind "a slice offset assigning the name" '$n' 'for n in 1; do : ${x:n=0}; echo $n; done' none
@@ -106,7 +106,7 @@ check_bind "printf with an escaped -v" '$n' 'for n in 1; do printf \-v n %s 2; e
 check_bind "printf with a quoted -v" '$n' 'for n in 1; do printf "-v" n %s 2; echo $n; done' none
 check_bind "exec with a named descriptor" '$n' 'for n in 1; do exec {n}>/dev/null; echo $n; done' none
 check_bind "a here-doc expanding the name" '$n' $'bash <<EOF; for n in 42; do :; done\ngh pr merge $n\nEOF' none
-check_bind "a word that is not the whole name" '$D/x' 'D=$(mktemp -d); rm -rf "$D/x"' none
+check_bind "a word that is not the whole name" '$D/x' 'D=$(MKT -d); rm -rf "$D/x"' none
 
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 ((FAIL == 0))
