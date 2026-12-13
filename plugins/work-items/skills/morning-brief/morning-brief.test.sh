@@ -277,7 +277,11 @@ cat >"$TMP/billing-budgets-clear.json" <<'EOF'
   {"id": "b2", "budget_type": "BundlePricing", "budget_product_sku": "ai_credits", "budget_amount": 0, "prevent_further_usage": true}
 ], "has_next_page": false, "total_count": 2}
 EOF
-cat >"$TMP/azure-clear.json" <<'EOF'
+# A Usage peak query's response as `az rest -o json` printed it from the Logs query API; tests swap in their own rows.
+LA_CAPTURE="$SCRIPT_DIR/fixtures/az-rest-la-usage-query.json"
+la_usage() { jq -c --argjson rows "$1" '.tables[0].rows = $rows' "$LA_CAPTURE"; }
+jq --argjson u "$(la_usage '[["2026-07-10T00:00:00Z", 0.2]]')" '.laUsage = {"11111111-1111-1111-1111-111111111111": $u}' \
+  >"$TMP/azure-clear.json" <<'EOF'
 {
   "account": {"id": "00000000-0000-0000-0000-000000000001", "name": "sub-example", "state": "Enabled"},
   "budgets": {"value": [
@@ -287,8 +291,6 @@ cat >"$TMP/azure-clear.json" <<'EOF'
   "scheduledActions": {"value": [{"name": "anomaly-example", "kind": "InsightAlert",
     "properties": {"status": "Enabled", "schedule": {"frequency": "Daily", "endDate": "2030-01-01T00:00:00Z"}}}]},
   "workspaces": [{"name": "log-example", "customerId": "11111111-1111-1111-1111-111111111111", "workspaceCapping": {"dailyQuotaGb": 1.0}}],
-  "laUsage": {"11111111-1111-1111-1111-111111111111": {"tables": [{"name": "PrimaryResult",
-    "columns": [{"name": "Day", "type": "datetime"}, {"name": "GB", "type": "real"}], "rows": [["2026-07-10T00:00:00Z", 0.2]]}]}},
   "pricings": {"value": [{"name": "VirtualMachines", "pricingTier": "Free"}, {"name": "StorageAccounts", "pricingTier": "Free"}, {"name": "Arm", "pricingTier": "Free"}]},
   "defenderCost": {"properties": {"nextLink": null,
     "columns": [{"name": "Cost", "type": "Number"}, {"name": "ServiceName", "type": "String"}, {"name": "MeterCategory", "type": "String"}, {"name": "Currency", "type": "String"}, {"name": "UsageDate", "type": "Number"}],
@@ -2197,7 +2199,7 @@ cat >"$TMP/org-scan-alert.json" <<'EOF'
                  {"path": ".github/workflows/commented.yml", "text": "on:\n  push:\n# on: pull_request_target\njobs:\n  t:\n    steps:\n      - run: echo ${{ secrets.THIRD_CLAUDE_KEY }} ${{ github.event.workflow_run.id }}\n"}]}
 ]}
 EOF
-jq '.budgets.value = [
+jq --slurpfile la "$LA_CAPTURE" --argjson uncapped "$(la_usage '[["2026-07-13T00:00:00Z", 0.1]]')" '.budgets.value = [
       {"name": "at-cap", "properties": {"amount": 50, "currentSpend": {"amount": 50, "unit": "USD"}, "forecastSpend": {"amount": 50, "unit": "USD"},
        "timePeriod": {"endDate": "2030-01-01T00:00:00Z"}}},
       {"name": "under-cap", "properties": {"amount": 50, "currentSpend": {"amount": 49.99, "unit": "USD"}, "forecastSpend": {"amount": 49.99, "unit": "USD"},
@@ -2209,10 +2211,8 @@ jq '.budgets.value = [
   | .scheduledActions.value[0].properties.status = "Disabled"
   | .workspaces = [{"name": "log-busy", "customerId": "22222222-2222-2222-2222-222222222222", "workspaceCapping": {"dailyQuotaGb": 1.0}},
                    {"name": "log-uncapped", "customerId": "33333333-3333-3333-3333-333333333333", "workspaceCapping": {"dailyQuotaGb": -1}}]
-  | .laUsage = {"22222222-2222-2222-2222-222222222222": {"tables": [{"name": "PrimaryResult",
-                  "columns": [{"name": "GB", "type": "real"}, {"name": "Day", "type": "datetime"}], "rows": [[0.6, "2026-07-12T00:00:00Z"]]}]},
-                "33333333-3333-3333-3333-333333333333": {"tables": [{"name": "PrimaryResult",
-                  "columns": [{"name": "Day", "type": "datetime"}, {"name": "GB", "type": "real"}], "rows": [["2026-07-13T00:00:00Z", 0.1]]}]}}
+  | .laUsage = {"22222222-2222-2222-2222-222222222222": ($la[0] | .tables[0].columns |= reverse | .tables[0].rows = [[0.6, "2026-07-12T00:00:00Z"]]),
+                "33333333-3333-3333-3333-333333333333": $uncapped}
   | .pricings.value[0].pricingTier = "Standard"
   | .defenderCost.properties.rows += [[4.2, "Microsoft Defender for Cloud", "Microsoft Defender for Servers", "USD"],
                                        [1.3, "Other", "Security Center", "USD"]]
@@ -2465,14 +2465,12 @@ assert_contains "fail closed: an activity event with no operation is UNREADABLE"
 assert_contains "fail closed: a cost row naming no service or meter category is UNREADABLE" "$COST_UNCLASSIFIED" \
   "UNREADABLE Azure Defender charges, month to date: could not parse the defenderCost response"
 
-jq '.activity += [{"operationName": {"value": ""}, "caller": "x@example.invalid", "eventTimestamp": "2000-01-01T00:00:00Z"}]
+jq --slurpfile la "$LA_CAPTURE" '.activity += [{"operationName": {"value": ""}, "caller": "x@example.invalid", "eventTimestamp": "2000-01-01T00:00:00Z"}]
   | .defenderCost.properties.rows += [[9, [3, 5, 7], 4, "USD"]]
   | .workspaces += [{"name": "log-path", "customerId": "../../other", "workspaceCapping": {"dailyQuotaGb": 1.0}},
                     {"name": "log-partial", "customerId": "44444444-4444-4444-4444-444444444444", "workspaceCapping": {"dailyQuotaGb": 1.0}}]
-  | .laUsage["11111111-1111-1111-1111-111111111111"] = {"tables": []}
-  | .laUsage["44444444-4444-4444-4444-444444444444"] = {"tables": [{"name": "PrimaryResult",
-      "columns": [{"name": "Day", "type": "datetime"}, {"name": "GB", "type": "real"}], "rows": [["2026-07-10T00:00:00Z", 0.2]]}],
-      "error": {"code": "PartialError", "message": "There were some errors when processing your query."}}' \
+  | .laUsage["11111111-1111-1111-1111-111111111111"] = ($la[0] | .tables = [])
+  | .laUsage["44444444-4444-4444-4444-444444444444"] = ($la[0] | .error = {"code": "PartialError", "details": []})' \
   "$TMP/azure-clear.json" >"$TMP/azure-wrong-types.json"
 COST_WRONG_TYPES="$(section "$(cost_brief --billing-usage-json "$TMP/billing-usage-clear.json" \
   --billing-budgets-json "$TMP/billing-budgets-clear.json" --azure-json "$TMP/azure-wrong-types.json")" "== Cost")"
