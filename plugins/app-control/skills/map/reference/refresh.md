@@ -273,8 +273,8 @@ backstop behind the agent's tool list: it cannot see a write under `.git/` (hook
 ignored path, or outside the checkout, and the report states those three blind spots.
 
 **Spot-check cited drift.** Before step 5, open at least one cited `file:line` from each feature's
-answer that reports drift and confirm the source says what the claim says; when one fails, check
-every claim in that feature's answer. A claim its citation does not support is dropped from triage and listed in
+answer, and from the hub reader's hub and data-source answers, that reports drift and confirm the
+source says what the claim says; when one fails, check every claim in that answer. A claim its citation does not support is dropped from triage and listed in
 the report. A feature an answer reports unchanged is not checked again here: the live pass covers
 it. An unmapped surface with no source path is dropped too.
 
