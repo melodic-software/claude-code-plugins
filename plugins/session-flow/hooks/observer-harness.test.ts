@@ -2,7 +2,7 @@ import { expect, test } from 'claude-code/testing'
 
 import { RANK_OF_WORD } from './context-zone-reader.js'
 import { accountFrom, codify, commandKey, type ContextZone, errorKey, harness, harnessInitial, harnessResume, type HarnessEvent, type HarnessState, hookRunsFrom, p95, READ_MAX, sessionCommand, transcriptScan, type Where } from './observer-harness.js'
-import { fixText, ledgerSection, noteFor, summarize } from './observer-live.js'
+import { fixLine, ledgerSection, noteFor, summarize } from './observer-live.js'
 import { initial, readOptions, step } from './observer-machine.js'
 import HOOK_TIMING from './observer-harness.hook-timing.js'
 import TRANSCRIPT from './observer-harness.transcript.js'
@@ -348,12 +348,14 @@ test('a session-route harness finding is shown but never auto-sent; a here-route
   expect(near.effects.some(fx => fx.kind === 'deliver')).toBe(true)
 })
 
-test('the fix route reaches the ledger and the agent note', () => {
+test('the fix route reaches the ledger and the agent note under its plain label', () => {
   const f = { finding: 'F.', category: 'harness' as const, rule: 'r', evidence: 'e', fix: { route: 'session' as const, how: 'do it elsewhere', command: 'cd x && claude' } }
-  expect(fixText(f.fix)).toBe('do it elsewhere: cd x && claude')
+  expect(fixLine(f.fix)).toBe('Fix (dedicated session): do it elsewhere: cd x && claude')
+  expect(fixLine({ route: 'here', how: 'keep working' })).toBe('Fix (this session): keep working')
+  expect(fixLine({ route: 'issue', how: 'file it' })).toBe('Fix (file an issue): file it')
   expect(ledgerSection('T', 'harness', '', -1, f)).toContain('(harness)\n')
-  expect(ledgerSection('T', 'harness', '', -1, f)).toContain('  - Fix: do it elsewhere: cd x && claude\n')
-  expect(noteFor(f, 'plugin')).toContain('> Fix: do it elsewhere: cd x && claude')
+  expect(ledgerSection('T', 'harness', '', -1, f)).toContain('  - Fix (dedicated session): do it elsewhere: cd x && claude\n')
+  expect(noteFor(f, 'plugin')).toContain('> Fix (dedicated session): do it elsewhere: cd x && claude')
 })
 
 test('summarize shows harness findings beside the live checks', () => {

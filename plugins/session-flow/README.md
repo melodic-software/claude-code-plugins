@@ -314,8 +314,10 @@ asked. Its hooks module runs a live check every `observer_step_every` model step
 `observer_turn_end_check` is on, at the end of each tool-using turn): a no-tools fork of the main
 conversation that reports at most one process fault tied to a written rule or owner decision, with
 the session text that shows it quoted as evidence; a finding with no evidence is dropped. A
-finding goes to this session's running-retro ledger and to one row above the prompt, where `5` sends
-it to Claude, `6` notes it, `7` disputes it, `8` shows why and `9` dismisses it. At each session
+finding goes to this session's running-retro ledger and to one row above the prompt, marked
+`urgent` or `minor` when its route is `now` or `digest`, where `5` sends it to Claude, `6` notes it,
+`7` disputes it, `8` shows why and `9` dismisses it. A finding already sent or queued shows as a
+receipt with only `6` Not relevant and `8` Details. At each session
 start a SessionStart hook analyzes, with a headless `claude -p`, up to two ended sessions that got
 no live checks, such as headless lanes. The module needs Claude Code 2.1.331 or later and was tested with `claude plugin test`
 on 2.1.331; it runs no checks in `-p` sessions.

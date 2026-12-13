@@ -1,8 +1,9 @@
 import type { ModelForkResult } from 'claude-code'
 import { type Engine, expect, test as kitTest } from 'claude-code/testing'
 
-import { checksToSkipAfterIgnored, findingKey, isResolved, summarize } from './observer-live.js'
-import { BAND, DATA, FINDING, IMPROVEMENT_FINDING, LIVE, PROJECT, SID, TYPED, USAGE, type World, answer, bash, complete, ledgerFiles, ledgerOf, live, person, settle, start, step, steps, test, turn, world } from './observer-live-test-helpers.js'
+import { tierOf } from './observer-band.js'
+import { checksToSkipAfterIgnored, findingKey, isResolved, ROUTES, summarize } from './observer-live.js'
+import { BAND, DATA, FINDING, IMPROVEMENT_FINDING, LIVE, PROJECT, SID, TYPED, USAGE, type World, answer, bash, complete, leaf, ledgerFiles, ledgerOf, live, person, settle, start, step, steps, test, turn, world } from './observer-live-test-helpers.js'
 import { addItems, collisions, type Peer, peerInitial, peerKey } from './observer-peers.js'
 
 test('step trigger: checks on steps 6 and 12 of the main thread only', async ($, on) => {
@@ -88,7 +89,7 @@ test('a finding lands in a new self-ignored ledger and the band, and Send fills 
   expect(w.files[ledger]).toContain('Rule: R6 merge only after the verdict')
   expect(w.files[`${PROJECT}/.work/.gitignore`]).toBe('*\n')
   const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
-  expect(await ui.find({ type: 'Text', text: /observer · verification \(step 6\) · Merged without reading/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /observer · urgent · verification \(step 6\) · Merged without reading/ })).toBeDefined()
   await ui.press({ key: 'send' })
   expect(w.fills.length).toBe(1)
   expect(w.fills[0]).toContain('> verification: Merged without reading the pr-verify verdict.')
@@ -172,7 +173,7 @@ test('without process.run, appends fall back to read-and-write, so later finding
 
 test('Why shows the rule, the evidence and the off switch, and each opening writes a why_opened row; the row alone shows neither', async ($, on) => {
   const w = world(on)
-  w.replies.push(answer(FINDING))
+  w.replies.push(answer(`${FINDING}\nfix: issue`))
   await start($)
   await turn($, 't1')
   await steps($, 't1', 6)
@@ -182,10 +183,13 @@ test('Why shows the rule, the evidence and the off switch, and each opening writ
     await closed.press({ key: 'why' })
     await closed.unmount()
     const open = await $.ui.mount({ ...BAND, surface })
-    expect(await open.find({ type: 'Text', text: /R6 merge only after the verdict/ })).toBeDefined()
-    expect(await open.find({ type: 'Text', text: /gh pr merge ran before/ })).toBeDefined()
+    expect(await open.find({ type: 'Text', text: /^Rule: R6 merge only after the verdict/ })).toBeDefined()
+    expect(await open.find({ type: 'Text', text: /^Evidence: gh pr merge ran before/ })).toBeDefined()
+    expect(await open.find({ type: 'Text', text: "Fix (file an issue): file it as an issue under the repository's filing rules" })).toBeDefined()
+    expect(await leaf(open, 'Rule: ')).toMatchObject({ props: { dimColor: true } })
     expect(await open.find({ type: 'Text', text: /pause: \/observer off/ })).toBeDefined()
-    expect(await open.find({ type: 'Text', text: /this session: .*cache read/ })).toBeDefined()
+    expect(await leaf(open, '1 check this session; /observer for cost')).toBeDefined()
+    expect(await open.find({ type: 'Text', text: /cache read/ })).toBeUndefined()
     await open.press({ key: 'why' })
     await open.unmount()
   }
@@ -212,7 +216,7 @@ test('buttons put Send first and use hotkeys 5 to 9, clear of the built-in side 
   await ui.unmount()
 })
 
-test('after Dismiss the row offers the built-in side agent\'s answers on hotkeys 5 to 9, and Turn off stops live checks in this session only', async ($, on) => {
+test('after Dismiss the row offers the built-in side agent\'s answers on 5 to 8 and Close on c, nothing on 9, and Turn off stops live checks in this session only', async ($, on) => {
   const w = world(on)
   w.replies.push(answer(FINDING))
   await start($)
@@ -228,8 +232,13 @@ test('after Dismiss the row offers the built-in side agent\'s answers on hotkeys
     ['not-relevant', '6', 'Not relevant'],
     ['unclear', '7', "Couldn't understand"],
     ['turn-off', '8', 'Turn off checks'],
-    ['close', '9', 'Close'],
+    ['close', 'c', 'Close'],
   ])
+  expect(buttons.some(b => b.props.hotkey === '9')).toBe(false)
+  const icon = await leaf(asked, '◆ ')
+  expect(icon).toBeDefined()
+  expect(icon?.props.color).toBeUndefined()
+  expect(await asked.find({ type: 'Text', text: /observer · Dismissed\./ })).toMatchObject({ props: { dimColor: true } })
   await asked.press({ key: 'turn-off' })
   await asked.unmount()
   expect(w.store.paused).toBeUndefined()
@@ -328,7 +337,7 @@ test('/observer reports this session and the last day from the usage files', asy
   expect(r.text).toContain('Last 24 hours, all sessions:\n2 checks (turn-end 1, step 1)')
   expect(r.text).toContain('latency: 4s total, 2s per check')
   const bad = await $.command.run({ command: 'observer', args: 'sideways', ...TYPED })
-  expect(bad.text).toContain('Usage: /observer [on|off]')
+  expect(bad.text).toContain('Usage: /observer [on|off|details|not-relevant]')
 })
 
 kitTest('summarize totals checks, tokens, latency, answers, and flags a cold-cache check', async () => {
@@ -631,9 +640,117 @@ test('auto-send during a running turn appends the plugin-voice note and starts n
   expect(w.files[ledger]).toContain('- Auto-sent ')
   expect(w.files[ledger]).toContain('(append): Merged without reading')
   const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
-  expect(await ui.find({ key: 'send' })).toBeUndefined()
-  expect(await ui.find({ type: 'Text', text: 'sent to Claude' })).toBeDefined()
-  expect(await ui.find({ key: 'noted' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /^◆ observer · sent · urgent · verification · Merged without reading the pr-verify verdict\.$/ })).toBeDefined()
+  const buttons = await ui.findAll({ type: 'Button' })
+  expect(buttons.map(b => [b.key, b.props.hotkey, b.props.label])).toEqual([
+    ['not-relevant', '6', 'Not relevant'],
+    ['why', '8', 'Details'],
+  ])
+  await ui.unmount()
+})
+
+test('a receipt\'s Details opens the details view with a why_opened row, and Not relevant stores the finding, clears the receipt and asks nothing after', AUTO, async ($, on) => {
+  const w = world(on)
+  w.store.notRelevant = ['old.']
+  w.replies.push(answer(FINDING))
+  await start($)
+  await turn($, 't1')
+  await steps($, 't1', 7)
+  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  await ui.press({ key: 'why' })
+  await ui.unmount()
+  const open = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  expect(await open.find({ type: 'Text', text: /^Rule: R6 merge only after the verdict/ })).toBeDefined()
+  expect(await open.find({ key: 'why' })).toMatchObject({ props: { label: 'Hide' } })
+  await open.press({ key: 'not-relevant' })
+  await open.unmount()
+  const about = { category: 'verification', key: findingKey('Merged without reading the pr-verify verdict.') }
+  expect(live(w).filter(r => r.answer && r.answer !== 'auto_sent').map(({ answer, category, key }) => ({ answer, category, key }))).toEqual([
+    { answer: 'why_opened', ...about },
+    { answer: 'not_relevant', ...about },
+  ])
+  expect(w.store.notRelevant).toEqual(['old.', 'Merged without reading the pr-verify verdict.'])
+  const gone = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  expect(await gone.findAll({ type: 'Button' })).toEqual([])
+  await gone.unmount()
+})
+
+const tierParts = async ($: Engine) => {
+  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  const row = (await ui.findAll({ type: 'Text', text: /^◆ observer · / }))[0]
+  const parts = { row: row?.text, icon: (await leaf(ui, '◆ '))?.props, category: (await leaf(ui, 'verification'))?.props, urgent: await leaf(ui, 'urgent'), minor: await leaf(ui, 'minor') }
+  await ui.unmount()
+  return parts
+}
+
+test('the receipt names the tier: urgent in warning for now, no word and the default color for next, minor dimmed for a queued digest', AUTO, async ($, on) => {
+  const w = world(on)
+  await start($)
+  await turn($, 't1')
+  w.replies.push(answer(`${FINDING}\nurgency: now`))
+  await steps($, 't1', 6)
+  const now = await tierParts($)
+  expect(now.row).toBe('◆ observer · sent · urgent · verification · Merged without reading the pr-verify verdict.')
+  expect([now.icon, now.category, now.urgent?.props]).toEqual([expect.objectContaining({ color: 'warning' }), expect.objectContaining({ color: 'warning' }), expect.objectContaining({ color: 'warning' })])
+  await person($)
+  await person($)
+  w.replies.push(answer(`${FINDING.replace('Merged without', 'Pushed without')}\nurgency: next`))
+  await steps($, 't1', 12)
+  const next = await tierParts($)
+  expect(next.row).toBe('◆ observer · sent · verification · Pushed without reading the pr-verify verdict.')
+  expect([next.urgent, next.minor]).toEqual([undefined, undefined])
+  for (const p of [next.icon, next.category]) expect([p?.color, p?.dimColor]).toEqual([undefined, undefined])
+  await person($)
+  await person($)
+  w.replies.push(answer(`${FINDING.replace('Merged without', 'Tagged without')}\nurgency: digest`))
+  await steps($, 't1', 18)
+  const digest = await tierParts($)
+  expect(digest.row).toBe('◆ observer · queued · minor · verification · Tagged without reading the pr-verify verdict.')
+  for (const p of [digest.icon, digest.category, digest.minor?.props]) expect([p?.color, p?.dimColor]).toEqual([undefined, true])
+})
+
+test('a card that was not sent shows its tier the same way, beside the trigger', async ($, on) => {
+  const w = world(on)
+  w.replies.push(answer(`${FINDING}\nurgency: digest`))
+  await start($)
+  await turn($, 't1')
+  await steps($, 't1', 6)
+  const parts = await tierParts($)
+  expect(parts.row).toBe('◆ observer · minor · verification (step 6) · Merged without reading the pr-verify verdict.')
+  expect(parts.category).toMatchObject({ dimColor: true })
+})
+
+kitTest('harness findings are dim at every route and carry no tier word; a band-route check finding is dim with no word', () => {
+  for (const route of ROUTES) expect(tierOf('harness', route)).toEqual({ dimColor: true })
+  expect(tierOf('decision', 'now')).toEqual({ color: 'warning', word: 'urgent' })
+  expect(tierOf('decision', 'next')).toEqual({})
+  expect(tierOf('process', 'digest')).toEqual({ dimColor: true, word: 'minor' })
+  expect(tierOf('process', 'band')).toEqual({ dimColor: true })
+})
+
+test('/observer details prints the open finding and /observer not-relevant answers as the button does', async ($, on) => {
+  const w = world(on)
+  await start($)
+  expect((await $.command.run({ command: 'observer', args: 'details', ...TYPED })).text).toBe('No observer finding is shown.')
+  w.replies.push(answer(`${FINDING}\nfix: issue`))
+  await turn($, 't1')
+  await steps($, 't1', 6)
+  const details = await $.command.run({ command: 'observer', args: 'details', ...TYPED })
+  expect(details.text).toBe(
+    [
+      'verification: Merged without reading the pr-verify verdict.',
+      'Rule: R6 merge only after the verdict (handoff Current rules)',
+      'Evidence: gh pr merge ran before monitor-poll --verdict',
+      "Fix (file an issue): file it as an issue under the repository's filing rules",
+    ].join('\n'),
+  )
+  const r = await $.command.run({ command: 'observer', args: 'not-relevant', ...TYPED })
+  expect(r.text).toBe('Marked not relevant; later checks will not report it or faults like it.')
+  expect(w.store.notRelevant).toEqual(['Merged without reading the pr-verify verdict.'])
+  expect(live(w).at(-1)).toMatchObject({ answer: 'not_relevant' })
+  expect((await $.command.run({ command: 'observer', args: 'not-relevant', ...TYPED })).text).toBe('No observer finding is shown.')
+  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  expect(await ui.findAll({ type: 'Button' })).toEqual([])
   await ui.unmount()
 })
 
@@ -754,7 +871,7 @@ test('an improvement finding from an idle check queues for the next turn instead
   expect(w.submits).toEqual([])
   expect(live(w).find(r => r.outcome === 'shown')).toMatchObject({ route: 'next', urgency: 'missing' })
   const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
-  expect(await ui.find({ type: 'Text', text: 'queued for your next message' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /^◆ observer · queued · improvement · The flaky test failure was not raised\.$/ })).toBeDefined()
   await ui.unmount()
   await w.clock.advance(90_000)
   await turn($, 't2')
@@ -837,11 +954,11 @@ test('a live finding routed to a session gets a ready command and is never auto-
   await steps($, 't1', 6)
   expect(w.appends).toEqual([])
   const ledger = ledgerOf(w)
-  expect(w.files[ledger]).toMatch(/- Fix: take it to a dedicated session: cd '\/proj' && claude -n merged-without-reading-the-pr-verify "An observer in another session found: /)
+  expect(w.files[ledger]).toMatch(/- Fix \(dedicated session\): take it to a dedicated session: cd '\/proj' && claude -n merged-without-reading-the-pr-verify "An observer in another session found: /)
   w.replies.push(answer(`${FINDING.replace('Merged without', 'Pushed without')}\nfix: issue`))
   await steps($, 't1', 12)
   expect(w.appends.length).toBe(1)
-  expect(w.appends[0]).toContain("> Fix: issue: file it as an issue under the repository's filing rules")
+  expect(w.appends[0]).toContain("> Fix (file an issue): file it as an issue under the repository's filing rules")
 })
 
 const COLLIDE = { options: { observer_collision_check: true, observer_step_check: false } }

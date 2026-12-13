@@ -151,4 +151,6 @@ export const ledgerOf = (w: World) => {
   if (ledger === undefined) throw new Error('no running-retro ledger was written')
   return ledger
 }
-export const answer = (text: string) => async (): Promise<ModelForkResult> => ({ isAnswered: true, text, usage: USAGE })
+type Found = { text: string; props: Record<string, unknown> }
+export const leaf = async (ui: { findAll: (q: { type: string; text: string }) => Promise<Found[]> }, text: string) => (await ui.findAll({ type: 'Text', text })).find(t => t.text === text)
+export const answer = (text: string) =>async (): Promise<ModelForkResult> => ({ isAnswered: true, text, usage: USAGE })

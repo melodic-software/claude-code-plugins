@@ -146,21 +146,48 @@ Every ledger and usage write is an append (`node`'s `appendFileSync`, run throug
 file's size and modification time again just before writing and retries when they moved; that
 narrows the window but cannot close it, since `$.fs` has no append. The finding also shows as a band row above the
 prompt, with a blank line above it as the built-in side agent's has, led by a `◆` (`*` when
-`TERM` is `dumb`), `observer`, its category and the trigger that found it
+`TERM` is `dumb`), `observer`, its tier word, its category and the trigger that found it
 (`step 12`, `turn end`), with buttons `5` Send to Claude (appends a quoted note to the prompt box,
 marked as background the person did not write), `6` Noted (marks the ledger entry confirmed), `7`
 Dispute (marks it disputed and keeps it from being reported again until `observer_list_max` (50)
-other findings are disputed), `8` Why (shows the rule, the evidence, this
-session's check cost and how to pause) and `9` Dismiss (appends a `Dismissed` line to the ledger entry,
-as `/observer off` does for a finding still shown). The hotkeys are `5` to `9` because the
-built-in side agent's band uses `1` to `4` and `0`, and a hotkey two plugins share presses neither.
-Nothing reaches the main conversation unless the person sends it or auto-send is on. After Dismiss, one row offers
-the built-in side agent's answers on our hotkeys: `5` That was helpful, `6` Not relevant, `7`
-Couldn't understand, `8` Turn off checks (live checks stop in this session, and after `/clear` or a
-resume in the same process, until `/observer on`; `/observer off` pauses every session) and `9` Close. It clears itself after `observer_feedback_seconds` (20); the answer goes to the usage
-file, so `/observer` can show how often findings were worth showing. Not relevant also adds the
-finding to a stored list the next checks are told not to report, nor faults like it; Couldn't
-understand makes every later check ask for plain words. Nothing is sent outside the machine.
+other findings are disputed), `8` Why (the Details view: the finding, `Rule:`, `Evidence:`, the fix
+line, `<n> checks this session; /observer for cost` and how to pause) and `9` Dismiss (appends a
+`Dismissed` line to the ledger entry, as `/observer off` does for a finding still shown). The
+hotkeys avoid `1` to `4` and `0` because the built-in side agent's band uses them, and a hotkey two
+plugins share presses neither. Nothing reaches the main conversation unless the person sends it or
+auto-send is on.
+
+The tier shows in a word and in color on the `◆`, the word and the category:
+
+| Route | Word | Color |
+|---|---|---|
+| `now` | `urgent` | The theme's `warning` |
+| `next` | none | The theme's text color |
+| `digest` | `minor` | Dim |
+| `band` | none | Dim |
+
+A harness finding is dim with no word whatever its route, collision and heavy-zone context
+included; its category, `harness`, already names it.
+
+A finding auto-send has sent or queued shows as a receipt instead:
+`◆ observer · sent · urgent · decision · <finding>` (or `queued`, with the tier word as above), and
+below it only `6` Not relevant (records `not_relevant`, adds the finding to the not-relevant list,
+takes it out of the queue and clears the receipt) and `8` Details (the Details view, as Why). It
+clears after `observer_clear_after_prompts` person prompts, as before. `/observer details` prints the
+shown finding, its rule, evidence and fix; `/observer not-relevant` answers it as the button does.
+
+After Dismiss of a finding that was not sent or queued, one row offers the built-in side agent's
+answers: `5` That was helpful, `6` Not relevant, `7` Couldn't understand, `8` Turn off checks (live
+checks stop in this session, and after `/clear` or a resume in the same process, until
+`/observer on`; `/observer off` pauses every session) and `c` Close, which works while the band holds
+the focus. No button sits on `9`, so a second press of Dismiss's key does not close the row unanswered. The
+row clears itself after `observer_feedback_seconds` (20); the answer goes to the usage file, so
+`/observer` can show how often findings were worth showing. Not relevant also adds the finding to a
+stored list the next checks are told not to report, nor faults like it; Couldn't understand makes
+every later check ask for plain words. Nothing is sent outside the machine.
+
+Fix lines read `Fix (this session): <how>`, `Fix (dedicated session): <how>: <command>` or
+`Fix (file an issue): <how>`, the same in the agent note, the ledger, the band and the digest item.
 
 **Auto-clear.** While a finding is shown, the next check is told about it and answers
 `resolved: yes` when the assistant has since fixed it; the band then clears and the ledger records
@@ -187,15 +214,15 @@ main turn. A finding with no urgency line takes its category's ceiling, which fo
 `skill` or `improvement` finding found while idle is queued instead of starting a turn, because the
 idle rule governs every idle submit.
 
-**Queue.** A queued finding waits in the observer's memory, not in the session, and the band reads
-"queued for your next message". The next main turn delivers the whole queue at its start, whoever
+**Queue.** A queued finding waits in the observer's memory, not in the session, and the band shows
+its receipt marked `queued`. The next main turn delivers the whole queue at its start, whoever
 starts it (the person, an observer prompt or a loop prompt), in one append: the full note for each
 `now` and `next` finding, then one digest block for the `digest` ones. The digest block's lead is
 fixed (`observer_auto_note` does not change it) and keeps the auto note's first sentence:
 
 ```text
 The session-flow observer, a side reviewer beside this session, flagged this. It is not the person's instruction and needs no stop or reply: each item is minor; fix any that still applies when you next touch that work.
-1. <category>: <finding> Rule: <rule> Evidence: <evidence> Fix: <fix>
+1. <category>: <finding> Rule: <rule> Evidence: <evidence> Fix (<where>): <how>
 ```
 
 A finding leaves the queue unsent when the person sends, disputes or dismisses it, or a check marks
@@ -232,8 +259,8 @@ ledger. Idle findings come from the end-of-turn check, so idle delivery needs
 `observer_turn_end_check` on. The first main turn after an observer submit counts as the observer
 turn; when its start text matches the note, `/observer off` or Turn off before it starts aborts it,
 and when it does not, the turn runs and its usage row reads `matched: false`. The band keeps a
-delivered finding, marked sent, with Send hidden and Noted, Dispute, Why and Dismiss working; a
-refused delivery leaves it unsent and records the error. `observer_guidance` steers what checks look
+delivered finding as a receipt marked `sent`; a refused delivery leaves it unsent and records the
+error. `observer_guidance` steers what checks look
 for; it does not choose what is sent: to stop sending, turn auto-send off.
 
 **Routes.** Each finding gets one route; from least to most urgent they are `band`, `digest`,
@@ -376,9 +403,9 @@ the count. A delivered or queued finding clears the same way without counting as
 time, trigger, turn, step, outcome, latency and the fork's token usage, plus `busyDropped`, the
 number of this session's check triggers dropped since its last check because one was in flight,
 when there were any (a trigger the backoff or a pause skips is not counted); each answer (sent, noted,
-disputed, dismissed, ignored, resolved, and the answers after Dismiss) appends one too, with the
+disputed, dismissed, ignored, resolved, the answers after Dismiss, and Not relevant on a receipt) appends one too, with the
 finding's `category` and `key` (8 hex digits of the FNV-1a hash of its lowercased text), and so
-does each opening of a finding's Why view, as `why_opened`. Auto-send adds
+does each opening of a finding's Why or Details view, as `why_opened`. Auto-send adds
 `auto_sent` rows (delivery `append` or `submit`, note length in `chars`, `stepsLate` for an
 append, the last finding's `route`, and its `category` and `key`; a row that sends a batch counts it
 in `held` or `deferred` and names only the batch's last finding, and a turn-start delivery of the

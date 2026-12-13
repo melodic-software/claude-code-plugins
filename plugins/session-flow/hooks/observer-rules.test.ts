@@ -569,6 +569,29 @@ test('dismiss asks why, keeps the dismissed finding, appends a Dismissed ledger 
   expect(r.effects.findIndex(fx => fx.kind === 'invalidate')).toBeLessThan(ledger)
 })
 
+test('dismiss on a sent or queued card asks nothing after it, so no answer row follows a receipt', () => {
+  for (const extra of [{ sent: 'append' }, { sent: 'submit' }, { queued: true }] as const) {
+    const r = step(on({ card: card(extra), queued: extra.sent === undefined ? [card(extra)] : [] }), { kind: 'dismiss' }, opts())
+    expect(r.state).toMatchObject({ card: null, asked: false, queued: [] })
+    expect(r.effects.some(fx => fx.kind === 'after')).toBe(false)
+    expect(r.effects).toContainEqual({ kind: 'record', row: { answer: 'dismissed', ...ABOUT } })
+  }
+})
+
+test('not-relevant on a card records not_relevant with about, adds it to the not-relevant list, clears it and takes it out of the queue', () => {
+  const queued = card({ queued: true })
+  const r = step(on({ card: queued, queued: [queued] }), { kind: 'not-relevant', notRelevant: ['old.'] }, opts())
+  expect(r.state).toMatchObject({ card: null, asked: false, queued: [] })
+  expect(r.effects).toEqual([
+    { kind: 'store', key: 'notRelevant', value: ['old.', 'Merged without the verdict.'] },
+    { kind: 'record', row: { answer: 'not_relevant', ...ABOUT } },
+    { kind: 'store', key: 'typedPast', value: 0 },
+    { kind: 'store', key: 'skip', value: 0 },
+    { kind: 'invalidate' },
+  ])
+  expect(step(on(), { kind: 'not-relevant', notRelevant: [] }, opts())).toEqual({ state: on(), effects: [] })
+})
+
 test('asked-expired clears asked', () => {
   const r = step(on({ asked: true }), { kind: 'asked-expired' }, opts())
   expect(r.state.asked).toBe(false)

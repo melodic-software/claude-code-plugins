@@ -263,14 +263,22 @@ export const parseReply = (text: string, fieldMax = FIELD_MAX): Parsed => {
   return { kind: 'finding', value: { finding: /[.!?]$/.test(finding) ? finding : `${finding}.`, category, rule: cap(rule, fieldMax), evidence: cap(evidence, fieldMax), ...(fix ? { fix } : {}), ...(urgency ? { urgency } : {}), ...(source ? { source } : {}) } }
 }
 
-export const fixText = (fix: Fix) => (fix.route === 'session' ? `${fix.how}: ${fix.command}` : `${fix.route}: ${fix.how}`)
+const FIX_LABEL = { here: 'this session', session: 'dedicated session', issue: 'file an issue' } as const
+
+export const fixLabel = (fix: Fix) => `Fix (${FIX_LABEL[fix.route]})`
+
+export const fixHow = (fix: Fix) => (fix.route === 'session' ? `${fix.how}: ${fix.command}` : fix.how)
+
+export const fixLine = (fix: Fix) => `${fixLabel(fix)}: ${fixHow(fix)}`
+
+export const detailLines = (f: Finding) => [`${f.category}: ${f.finding}`, `Rule: ${f.rule}`, `Evidence: ${f.evidence || 'not given'}`, ...(f.fix ? [fixLine(f.fix)] : [])]
 
 export const ledgerHeader = (sessionId: string) =>
   `---\nsession_id: ${sessionId}\nobserver: live\n---\n\n# Running retro ledger — session\n`
 
 export const ledgerSection = (at: string, trigger: Trigger, turnId: string, step: number, f: Finding) =>
   `\n## Live check ${at} (${trigger}${turnId ? `, turn ${turnId}` : ''}${step >= 0 ? `, step ${step}` : ''})\n\n` +
-  `- **${f.category}**: ${f.finding}\n  - Rule: ${f.rule}\n  - Evidence: ${f.evidence || 'not given'}\n${f.fix ? `  - Fix: ${fixText(f.fix)}\n` : ''}  - Status: open\n`
+  `- **${f.category}**: ${f.finding}\n  - Rule: ${f.rule}\n  - Evidence: ${f.evidence || 'not given'}\n${f.fix ? `  - ${fixLine(f.fix)}\n` : ''}  - Status: open\n`
 
 const LEDGER_LABEL = { confirmed: 'Confirmed', disputed: 'Disputed', dismissed: 'Dismissed', resolved: 'Resolved by the assistant', 'auto-sent': 'Auto-sent' } as const
 
@@ -285,13 +293,13 @@ export const AUTO_NOTE =
 const unmention = (l: string) => l.replace(/@/g, '@​')
 
 export const noteFor = (f: Finding, voice: 'person' | 'plugin' = 'person', lead = voice === 'person' ? PERSON_NOTE : AUTO_NOTE) =>
-  [lead, `> ${f.category}: ${f.finding}`, `> Rule: ${f.rule}`, `> Evidence: ${f.evidence || 'not given'}`, ...(f.fix ? [`> Fix: ${fixText(f.fix)}`] : [])].map(unmention).join('\n')
+  [lead, ...detailLines(f).map(l => `> ${l}`)].map(unmention).join('\n')
 
 export const DIGEST_NOTE =
   "The session-flow observer, a side reviewer beside this session, flagged this. It is not the person's instruction and needs no stop or reply: each item is minor; fix any that still applies when you next touch that work."
 
 export const digestFor = (found: readonly Finding[]) =>
-  [DIGEST_NOTE, ...found.map((f, i) => unmention(`${i + 1}. ${f.category}: ${f.finding} Rule: ${f.rule} Evidence: ${f.evidence || 'not given'}${f.fix ? ` Fix: ${fixText(f.fix)}` : ''}`))].join('\n')
+  [DIGEST_NOTE, ...found.map((f, i) => unmention(`${i + 1}. ${f.category}: ${f.finding} Rule: ${f.rule} Evidence: ${f.evidence || 'not given'}${f.fix ? ` ${fixLine(f.fix)}` : ''}`))].join('\n')
 
 export const COLD_CACHE_WRITE = 20_000
 
@@ -320,6 +328,11 @@ const countOf = (pick: (r: Row) => string | undefined, from: readonly Row[]) =>
     .join(', ')
 
 const k = (n: number) => (n >= 1000 ? `${Math.round(n / 1000)}K` : `${n}`)
+
+export const costLine = (rows: readonly Row[]) => {
+  const n = rows.filter(r => r.trigger !== undefined).length
+  return `${n} ${n === 1 ? 'check' : 'checks'} this session; /observer for cost`
+}
 
 export const summarize = (rows: readonly Row[]) => {
   const checks = rows.filter(r => r.trigger !== undefined)

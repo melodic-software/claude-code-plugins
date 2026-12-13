@@ -259,6 +259,7 @@ export type Event =
   | { kind: 'dispute'; disputed: readonly string[] }
   | { kind: 'why' }
   | { kind: 'dismiss' }
+  | { kind: 'not-relevant'; notRelevant: readonly string[] }
   | { kind: 'asked-expired' }
   | { kind: 'rate'; answer: Rate; notRelevant: readonly string[]; unclear: number }
 
@@ -625,8 +626,15 @@ export const step = (s: State, e: Event, o: Options): Result => {
     }
     case 'dismiss': {
       if (s.card === null) return none()
-      const r = answered({ ...undefer(s, s.card), dismissed: s.card.finding }, 'dismissed')
-      return { state: { ...r.state, asked: true }, effects: [...r.effects, dismissedLine(s.card), { kind: 'after', ms: o.askedMs, event: { kind: 'asked-expired' } }, { kind: 'invalidate' }] }
+      const asks = s.card.sent === undefined && !s.card.queued
+      const r = answered({ ...undefer(s, s.card), ...(asks ? { dismissed: s.card.finding } : {}) }, 'dismissed')
+      const ask: Effect[] = asks ? [{ kind: 'after', ms: o.askedMs, event: { kind: 'asked-expired' } }, { kind: 'invalidate' }] : []
+      return { state: { ...r.state, asked: asks }, effects: [...r.effects, dismissedLine(s.card), ...ask] }
+    }
+    case 'not-relevant': {
+      if (s.card === null) return none()
+      const r = answered(undefer(s, s.card), 'not_relevant')
+      return { state: r.state, effects: [{ kind: 'store', key: 'notRelevant', value: remember(e.notRelevant, s.card.finding.finding, o.listMax) }, ...r.effects] }
     }
     case 'asked-expired':
       return { state: { ...s, asked: false }, effects: [{ kind: 'invalidate' }] }
