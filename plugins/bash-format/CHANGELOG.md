@@ -3,6 +3,12 @@
 All notable changes to the `bash-format` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [5.1.4] - 2026-12-13
+
+### Fixed
+
+- **The README says the format hook reads only the file path from its payload.** Its "Drift already in the file is rewritten whole" item described a batch payload; the hook reads the file path and never the pre-edit content.
+
 ## [5.1.3] - 2026-12-12
 
 ### Changed

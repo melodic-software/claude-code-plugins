@@ -3,6 +3,12 @@
 All notable changes to the `playwright` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.0.13] - 2026-12-13
+
+### Fixed
+
+- The README no longer gives the wrapper skill's line count as a fixed number.
+
 ## [3.0.12] - 2026-12-13
 
 ### Fixed

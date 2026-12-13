@@ -3,6 +3,16 @@
 All notable changes to the `work-items` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [17.3.10] - 2026-12-13
+
+### Changed
+
+- `work-loop` worker briefs no longer carry the subagent discipline preamble. The loop-lane contract dropped that preamble: lane output rests on the admission gate, `CI Status`, and the merge gate.
+
+### Fixed
+
+- **The README lists every `track` action** and points the bug report and investigate sections at the work skill's `context/bug-path.md`.
+
 ## [17.3.9] - 2026-12-13
 
 ### Changed
