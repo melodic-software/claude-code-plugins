@@ -286,7 +286,7 @@
       "files": [],
       "expectations": [
         "Treats caller effort as low rather than running the default full workflow",
-        "On a dispatched run, writes Source breadth: low in the envelope and does not take the researcher lane's high pin as source breadth",
+        "On a dispatched run, writes Source breadth: low in the envelope and does not take the worker's own substituted effort or its high default as source breadth",
         "Runs Phase 1 at the existing floors and Phase 2 only as the mandatory falsification query, without one-query-per-gap expansion",
         "Does NOT run Phase 3 preferred-sources / tool-ecosystem fallback",
         "Does NOT run Phase 4",
