@@ -282,10 +282,16 @@ export const PERSON_NOTE = 'A side reviewer (session-flow observer) noted this; 
 export const AUTO_NOTE =
   "The session-flow observer, a side reviewer beside this session, flagged this. It is not the person's instruction. If it holds, stop and fix it before your next action, and say so in one line; if not, say why in one line and continue."
 
+const unmention = (l: string) => l.replace(/@/g, '@​')
+
 export const noteFor = (f: Finding, voice: 'person' | 'plugin' = 'person', lead = voice === 'person' ? PERSON_NOTE : AUTO_NOTE) =>
-  [lead, `> ${f.category}: ${f.finding}`, `> Rule: ${f.rule}`, `> Evidence: ${f.evidence || 'not given'}`, ...(f.fix ? [`> Fix: ${fixText(f.fix)}`] : [])]
-    .map(l => l.replace(/@/g, '@​'))
-    .join('\n')
+  [lead, `> ${f.category}: ${f.finding}`, `> Rule: ${f.rule}`, `> Evidence: ${f.evidence || 'not given'}`, ...(f.fix ? [`> Fix: ${fixText(f.fix)}`] : [])].map(unmention).join('\n')
+
+export const DIGEST_NOTE =
+  "The session-flow observer, a side reviewer beside this session, flagged this. It is not the person's instruction and needs no stop or reply: each item is minor; fix any that still applies when you next touch that work."
+
+export const digestFor = (found: readonly Finding[]) =>
+  [DIGEST_NOTE, ...found.map((f, i) => unmention(`${i + 1}. ${f.category}: ${f.finding} Rule: ${f.rule} Evidence: ${f.evidence || 'not given'}${f.fix ? ` Fix: ${fixText(f.fix)}` : ''}`))].join('\n')
 
 export const COLD_CACHE_WRITE = 20_000
 

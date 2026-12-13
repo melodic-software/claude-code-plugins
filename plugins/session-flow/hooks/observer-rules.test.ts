@@ -281,7 +281,7 @@ test('finding-accepted with auto-send on while idle submits and waits for the ob
   expect(r.state.submitWaiting).toBe(true)
   expect(r.effects).toEqual([
     { kind: 'invalidate' },
-    { kind: 'deliver', cardId: 1, delivery: 'submit', text, stepsLate: undefined, about: ABOUT },
+    { kind: 'deliver', cardId: 1, delivery: 'submit', text, route: 'now', stepsLate: undefined, about: ABOUT },
     { kind: 'finish', req: req(), outcome: 'shown' },
   ])
 })
@@ -294,15 +294,64 @@ test('finding-accepted appends during a running turn and reports how many steps 
   expect(r.state.pendingSubmit).toBeNull()
 })
 
-test('finding-accepted appends while a submit is still waiting', () => {
-  const r = accepted(on({ gen: 1, submitWaiting: true }), { observer_auto_send: true })
-  expect(r.effects.find(fx => fx.kind === 'deliver')).toMatchObject({ delivery: 'append' })
-  expect(r.state.pendingSubmit).toBeNull()
+test('finding-accepted queues while a submit is still waiting and leaves the waiting prompt alone', () => {
+  const r = accepted(on({ gen: 1, submitWaiting: true, pendingSubmit: 'note' }), { observer_auto_send: true })
+  expect(r.effects.some(fx => fx.kind === 'deliver')).toBe(false)
+  expect(r.state).toMatchObject({ submitWaiting: true, pendingSubmit: 'note', queued: [expect.objectContaining({ finding: F })], card: expect.objectContaining({ queued: true }) })
 })
 
-test('with no follow-up turns, finding-accepted appends right after an observer turn', () => {
+test('with no follow-up turns, finding-accepted queues right after an observer turn', () => {
   const r = accepted(on({ gen: 1, lastTurnWasObserver: true }), { observer_auto_send: true, observer_followup_turns: 0 })
-  expect(r.effects.find(fx => fx.kind === 'deliver')).toMatchObject({ delivery: 'append' })
+  expect(r.effects.some(fx => fx.kind === 'deliver')).toBe(false)
+  expect(r.state.queued).toHaveLength(1)
+})
+
+const NEXT_CARD = card({ id: 2, finding: { ...F, category: 'request' }, route: 'next' })
+const ended = (s: State, o: Record<string, unknown> = {}) => step(s, { kind: 'turn-completed', main: true, turnId: 't1', isAborted: false }, opts({ observer_auto_send: true, ...o }))
+const delivered = (r: { effects: readonly { kind: string }[] }) => r.effects.filter(fx => fx.kind === 'deliver')
+
+test('a turn-end batch without a now card queues on any turn, even with a check in flight', () => {
+  for (const extra of [{}, { observerTurnId: 't1' }, { inFlight: true }, { requested: 1, requestedTurn: 't1' }, { submitWaiting: true, pendingSubmit: 'note' }]) {
+    const r = ended(on({ turnRunning: true, deferred: [NEXT_CARD], ...extra }))
+    expect(delivered(r)).toEqual([])
+    expect(r.state).toMatchObject({ deferred: [], held: [], queued: [NEXT_CARD] })
+  }
+})
+
+test('a turn-end batch with a now card submits after a turn the person started, carrying the next card with it', () => {
+  const r = ended(on({ turnRunning: true, deferred: [card(), NEXT_CARD] }))
+  expect(delivered(r)).toEqual([expect.objectContaining({ delivery: 'submit', deferred: 2, cardId: 2, route: 'next' })])
+  expect(r.state).toMatchObject({ deferred: [], queued: [], submitWaiting: true })
+})
+
+test('a turn-end batch with a now card while a submit waits queues and leaves pendingSubmit unchanged', () => {
+  const r = ended(on({ turnRunning: true, deferred: [card()], submitWaiting: true, pendingSubmit: 'waiting note' }))
+  expect(delivered(r)).toEqual([])
+  expect(r.state).toMatchObject({ queued: [card()], submitWaiting: true, pendingSubmit: 'waiting note' })
+})
+
+test('a turn-end batch with a now card is held while a check is in flight, and the check settling submits it uncounted', () => {
+  const r = ended(on({ turnRunning: true, deferred: [card()], inFlight: true }))
+  expect(delivered(r)).toEqual([])
+  expect(r.state.held).toEqual([card()])
+  const settled = step(r.state, { kind: 'check-finished', paused: false }, opts({ observer_auto_send: true }))
+  expect(delivered(settled)).toEqual([expect.objectContaining({ delivery: 'submit', held: 1 })])
+  expect(settled.state.followups).toBe(0)
+})
+
+test('a held batch without a now card is never submitted when the check settles; it moves to the queue', () => {
+  const r = step(on({ held: [NEXT_CARD], inFlight: true, card: NEXT_CARD }), { kind: 'check-finished', paused: false }, opts({ observer_auto_send: true }))
+  expect(delivered(r)).toEqual([])
+  expect(r.state).toMatchObject({ held: [], queued: [NEXT_CARD], submitWaiting: false, card: { queued: true } })
+})
+
+test('a stale "resolved: yes" for an open queued card takes it out of the queue, so the next turn start sends nothing', () => {
+  const o = opts({ observer_auto_send: true })
+  const queued = card({ queued: true })
+  const r = replied(on({ gen: 2, card: queued, queued: [queued] }), answered('finding: none\nresolved: yes'), { req: req({ open: queued }) })
+  expect(r.effects.find(fx => fx.kind === 'finish')).toMatchObject({ outcome: 'stale' })
+  expect(r.state.queued).toEqual([])
+  expect(delivered(step(r.state, { kind: 'turn-started', main: true, turnId: 't2', text: '', paused: false }, o))).toEqual([])
 })
 
 test('finding-accepted from a turn-end check during a running turn reports no stepsLate', () => {
@@ -380,10 +429,12 @@ test('a card survives typed prompts until clearAfterPrompts, counting each', () 
   expect(r2.state.card?.promptsSurvived).toBe(2)
 })
 
-test('a sent card is cleared by the last prompt without an ignored row', () => {
-  const r = typed(on({ card: card({ sent: 'append' }) }), { observer_clear_after_prompts: 1 })
-  expect(r.state.card).toBeNull()
-  expect(r.effects).toEqual([{ kind: 'invalidate' }])
+test('a sent card, or a queued one the next turn start will send, is cleared by the last prompt without an ignored row', () => {
+  for (const sent of [card({ sent: 'append' }), card({ queued: true })]) {
+    const r = typed(on({ card: sent }), { observer_clear_after_prompts: 1 })
+    expect(r.state.card).toBeNull()
+    expect(r.effects).toEqual([{ kind: 'invalidate' }])
+  }
 })
 
 test('an unsent card cleared by a prompt records ignored and stores no skip within the free allowance', () => {

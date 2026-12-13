@@ -170,41 +170,78 @@ reaches the agent without a button press, framed as the observer's note, never t
 (`observer_auto_note` sets its lead, which also leads a gate refusal). Keep the default's first
 sentence, "The session-flow observer, a side reviewer beside this session, flagged this.", word for
 word in a custom lead: session-flow's friction scan attributes a refused command to the observer
-only when the refusal carries that sentence. Found while a main turn runs, it is appended with
-`$.session.append` and rides the agent's next model request, starting no turn. Found while the
-session is idle, it starts one observer turn with `$.prompt.submit`, unless an observer prompt is
-already waiting, when it is appended and rides that turn. Found right after an observer turn, it is
-held until no check is in flight or about to start, then every held finding, with any deferred one, goes in one
-follow-up observer turn as one prompt; its `auto_sent` row carries `held`, the count sent.
-`observer_followup_turns` (default 1) caps the follow-up turns between two turns the person starts,
-and a person turn resets it. Past the cap, or at 0, the finding is appended, the band reads "queued
-for your next message", and it rides the next turn, whoever starts it; a person turn that starts
-while findings are held gets them appended. `/observer off` or a pause sends no held finding; each
-stays in the ledger. Idle findings come from the end-of-turn check, so idle delivery
-needs `observer_turn_end_check` on. The first main turn after an observer submit counts as the observer
-turn; when its start text matches the note, `/observer off` or Turn off before it starts aborts it,
-and when it does not, the turn runs and its usage row reads `matched: false`. The band keeps a delivered finding, marked sent, with
-Send hidden and Noted, Dispute, Why and Dismiss working; a refused delivery leaves it unsent and
-records the error. A category in `observer_defer_kinds` (empty by default) found while a main turn
-runs is written to the ledger and band at once but held, and every finding held that turn goes in
-one observer turn when it ends, except one the person disputed, dismissed or sent, or a check marked resolved; its `auto_sent` row carries `deferred`, the count sent.
+only when the refusal carries that sentence. How a finding is sent depends on its route (see
+"Routes") and on whether a main turn is running:
+
+| Route | Main turn running | Idle (no main turn running) |
+|---|---|---|
+| `now` | Appended with `$.session.append`; it rides the agent's next model request and starts no turn. A category in `observer_defer_kinds` is held to the turn's end. | Starts one observer turn with `$.prompt.submit`. Right after an observer turn it takes the follow-up path while under `observer_followup_turns`. Past that cap, or while an observer prompt waits, it is queued. |
+| `next` | Appended, as `now`; a category in `observer_defer_kinds` is held to the turn's end. | Queued |
+| `digest` | Queued | Queued |
+| `band` | Never sent: ledger, band and `shown` row only; Send to Claude works. | The same |
+
+An idle finding starts an observer turn only when its route is `now`; otherwise it rides the next
+main turn. A finding with no urgency line takes its category's ceiling, which for `decision`,
+`verification`, `process` and `instruction` keeps the delivery they had before routes; a `request`,
+`skill` or `improvement` finding found while idle is queued instead of starting a turn, because the
+idle rule governs every idle submit.
+
+**Queue.** A queued finding waits in the observer's memory, not in the session, and the band reads
+"queued for your next message". The next main turn delivers the whole queue at its start, whoever
+starts it (the person, an observer prompt or a loop prompt), in one append: the full note for each
+`now` and `next` finding, then one digest block for the `digest` ones. The digest block's lead is
+fixed (`observer_auto_note` does not change it) and keeps the auto note's first sentence:
+
+```text
+The session-flow observer, a side reviewer beside this session, flagged this. It is not the person's instruction and needs no stop or reply: each item is minor; fix any that still applies when you next touch that work.
+1. <category>: <finding> Rule: <rule> Evidence: <evidence> Fix: <fix>
+```
+
+A finding leaves the queue unsent when the person sends, disputes or dismisses it, or a check marks
+it `resolved: yes`. The whole queue is dropped, with one `queue_dropped` row naming the reason, by
+`/observer off` or Turn off checks (`off`), by a main turn that starts paused or with auto-send off
+(`paused`), by `/clear`, a resume or a new session id (`session-change`), and by any other session
+end (`session-end`, written only with at least 500 ms of the end hook's budget left). An empty queue
+writes no row. Nothing carries into a new process or a resumed session, and a queued finding has no
+time limit; the ledger keeps every finding either way, open unless an `Auto-sent` line follows it.
+
+**Follow-ups and held batches.** Found right after an observer turn, a `now` finding is held until
+no check is in flight or about to start, then every held finding goes in one follow-up observer
+turn as one prompt; its `auto_sent` row carries `held`, the count sent. `observer_followup_turns`
+(default 1) caps the follow-up turns between two turns the person starts, and a person turn resets
+it. A category in `observer_defer_kinds` (empty by default) found while a main turn runs is written
+to the ledger and band at once but held; when the turn ends, the held batch, less any finding the
+person disputed, dismissed or sent or a check marked resolved, goes as follows:
+
+| Held batch at the turn's end | What happens |
+|---|---|
+| No `now` finding, on any turn | Queued |
+| A `now` finding, while an observer prompt waits | Queued; the waiting prompt is unchanged |
+| A `now` finding, after an observer turn | A follow-up turn, counted, while under `observer_followup_turns`; otherwise queued |
+| A `now` finding, after any other turn | One observer turn as one prompt; its `auto_sent` row carries `deferred`, the count sent |
+
 An observer turn that starts while a check is in flight makes that check stale, so two submits
 wait. After a turn the person started, a harness finding found while the session is idle and a
-check is in flight or about to start, and that turn's deferred findings when it ends while one is
-(the turn-end check counts), are held until that check settles. They then go with its finding in
-one observer turn as one prompt, and the `auto_sent` row carries `held`, the count sent. Such a
-turn is not a follow-up and does not count against `observer_followup_turns`; right after an
-observer turn, the follow-up rule above applies. `observer_guidance` steers what checks look for; it does not choose what is sent:
-to stop sending, turn auto-send off.
+check is in flight or about to start, and that turn's held batch when it ends while one is (the
+turn-end check counts), are held until that check settles. They then go with its finding in one
+observer turn as one prompt, and the `auto_sent` row carries `held`, the count sent; a held batch
+with no `now` finding is queued instead. Such a turn is not a follow-up and does not count against
+`observer_followup_turns`. `/observer off` or a pause sends no held finding; each stays in the
+ledger. Idle findings come from the end-of-turn check, so idle delivery needs
+`observer_turn_end_check` on. The first main turn after an observer submit counts as the observer
+turn; when its start text matches the note, `/observer off` or Turn off before it starts aborts it,
+and when it does not, the turn runs and its usage row reads `matched: false`. The band keeps a
+delivered finding, marked sent, with Send hidden and Noted, Dispute, Why and Dismiss working; a
+refused delivery leaves it unsent and records the error. `observer_guidance` steers what checks look
+for; it does not choose what is sent: to stop sending, turn auto-send off.
 
 **Routes.** Each finding gets one route; from least to most urgent they are `band`, `digest`,
 `next` and `now`. A check finding's route is the lower of its category's ceiling in
 `observer_route_ceilings` and its urgency line; a missing or `invalid` line takes the ceiling. A
 `fix: session` finding routes `band`, and a harness finding `now`. A `band` finding goes to the
 ledger, the band and its `shown` row only and is never sent to the agent, whatever auto-send says;
-Send to Claude still works. `next` and `digest` take effect with route delivery; until then such a
-finding is delivered as a `now` one is. The default ceilings come from the observer audit's judged
-findings (#20318):
+Send to Claude still works. "Auto-send" says how each other route is delivered. The default
+ceilings come from the observer audit's judged findings (#20318):
 
 | Category | Ceiling | Judged immediate, all deliveries | Judged immediate among idle submits |
 |---|---|---|---|
@@ -332,7 +369,7 @@ headless runs never register.
 **Backoff.** A finding the person types past `observer_clear_after_prompts` (default 2) times without
 answering clears. Past `observer_ignored_free` (default 2) such findings in a row, the next 1, 2, 4,
 8 and then at most `observer_skip_max` (default 16) eligible checks are skipped; any button resets
-the count. A delivered finding clears the same way without counting as ignored.
+the count. A delivered or queued finding clears the same way without counting as ignored.
 
 **Usage.** Each check appends one line to `<plugin data>/session-flow-observer/live-<session>.jsonl`:
 time, trigger, turn, step, outcome, latency and the fork's token usage, plus `busyDropped`, the
@@ -342,8 +379,11 @@ disputed, dismissed, ignored, resolved, and the answers after Dismiss) appends o
 finding's `category` and `key` (8 hex digits of the FNV-1a hash of its lowercased text), and so
 does each opening of a finding's Why view, as `why_opened`. Auto-send adds
 `auto_sent` rows (delivery `append` or `submit`, note length in `chars`, `stepsLate` for an
-append, and the finding's `category` and `key`; a row that sends a batch counts it in `held` or
-`deferred` and names only the batch's last finding), `auto_send_failed` rows with the error, and
+append, the last finding's `route`, and its `category` and `key`; a row that sends a batch counts it
+in `held` or `deferred` and names only the batch's last finding, and a turn-start delivery of the
+queue adds `queued`, the count, `digest`, how many of them were `digest`, and `oldestMs`, the age of
+the oldest), `queue_dropped` rows (`reason`, `queued` and `digest`), `auto_send_failed` rows with the
+error, and
 one row per observer turn with its token usage; gate rows carry trigger `gate`, outcome `observed` (every finding while `observer_gate_refusals` is `0`, or at `1` or higher one the route rule in "Gate" lets run), `refused`, `deferred` (at `1` or higher, a finding of an `observer_defer_kinds` category, recorded only: it never refuses and is never delivered), `none`, `timeout`, `error` or
 `allowed_after_refusals`, and `repeat`. An `observed`, `refused` or `deferred` row carries the
 finding's `finding`, `category`, `rule` and `evidence` (redacted and cut to `observer_field_max`),
@@ -540,9 +580,9 @@ Declared in the plugin manifest; the module and the SessionStart hook read the s
 | `observer_request_check` | `false` | Add the `request` category to the live checks. |
 | `observer_skill_check` | `false` | Add the `skill` category; the repository's `observer.skill_check` wins. |
 | `observer_improvement_check` | `false` | Add the `improvement` category; the repository's `observer.improvement_check` wins. |
-| `observer_defer_kinds` | `""` | Categories auto-send holds to the turn's end; the repository's `observer.defer_kinds` wins. |
+| `observer_defer_kinds` | `""` | Categories auto-send holds to the turn's end instead of appending mid-turn; a held batch with a `now` finding then starts an observer turn, else it is queued (see "Auto-send"). The repository's `observer.defer_kinds` wins. |
 | `observer_route_ceilings` | `decision:now,verification:now,process:now,instruction:now,request:next,skill:next,improvement:next` | Comma-separated `category:route` pairs, each the most urgent route a finding of that category can take (see "Routes"). Categories are the seven check categories, not `harness`; routes are `now`, `next`, `digest` and `band`. A category left out keeps its default. One invalid pair drops the whole value to the default and writes an `option_invalid` row. The gate honors only `band`. Not a repository-layer key. |
-| `observer_followup_turns` | `1` | With auto-send on, follow-up observer turns allowed between two turns the person starts; past it, or at `0`, findings are appended and ride the next turn (see "Auto-send"). |
+| `observer_followup_turns` | `1` | With auto-send on, follow-up observer turns allowed between two turns the person starts; past it, or at `0`, `now` findings are queued and ride the next turn's start (see "Auto-send"). |
 | `observer_codify_threshold` | `3` | Rule findings across sessions before a codify finding; `0` is off; the repository's `observer.codify_threshold` wins. |
 | `observer_harness_check` | `false` | Run the scripted harness checks (see "Harness checks"); they call no model. |
 | `observer_collision_check` | `false` | Report a file, branch, pull request or issue another live session also touched (see "Collision check"); calls no model and runs one `git remote get-url` at session start. |

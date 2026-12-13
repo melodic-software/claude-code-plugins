@@ -67,13 +67,16 @@ test('three findings that arrive while a check is in flight go out together in o
   expect(row).toContainEqual({ kind: 'record', row: expect.objectContaining({ answer: 'auto_sent', delivery: 'submit', held: 3 }) })
 })
 
-test('a finding after the follow-up turn, with the budget spent, is appended and marked queued', () => {
+test('a finding after the follow-up turn, with the budget spent, is queued and appended at the next turn start', () => {
   const o = opts()
   const s = afterObserverTurn(o).state
   const spent = play(s, [...check('t2', finding('Second.')), ...observerTurn('t3')], o).state
   const r = play(spent, check('t3', finding('Third.')), o)
-  expect(deliveries(r.effects)).toEqual([expect.objectContaining({ delivery: 'append' })])
+  expect(deliveries(r.effects)).toEqual([])
   expect(r.state.card?.queued).toBe(true)
+  const next = step(r.state, { kind: 'turn-started', main: true, turnId: 't4', text: 'next task', paused: false }, o)
+  expect(deliveries(next.effects)).toEqual([expect.objectContaining({ delivery: 'append', route: 'now', queued: 1, digest: 0, text: noteFor(finding('Third.'), 'plugin', AUTO_NOTE) })])
+  expect(next.state.queued).toEqual([])
 })
 
 test('a turn the person starts resets the follow-up budget', () => {
@@ -85,14 +88,33 @@ test('a turn the person starts resets the follow-up budget', () => {
   expect(deliveries(r.effects)).toEqual([expect.objectContaining({ delivery: 'submit', held: 1 })])
 })
 
-test('a follow-up carries the findings deferred during the observer turn in the same prompt', () => {
+const SLOW_NEXT: Finding = { finding: 'Slow step.', category: 'improvement', rule: 'R', evidence: 'E' }
+const duringObserverTurn = (o: Options) =>
+  play(initial(), [{ kind: 'session-started' }, ...turn('t1'), ...check('t1', finding('First.')), { kind: 'prompt-submitted', byPerson: false, ours: true, paused: false, typedPast: 0 }, { kind: 'turn-started', main: true, turnId: 't2', text: '', paused: false }], o).state
+
+test('a deferred batch with a now card at an observer turn\'s end takes the counted follow-up path under observer_followup_turns, and queues past it', () => {
+  const deferred: Finding = { finding: 'Pushed before the tests ran.', category: 'process', rule: 'R', evidence: 'E' }
+  for (const turns of [1, 0]) {
+    const o = opts({ observer_defer_kinds: 'process', observer_followup_turns: turns })
+    const end = play(duringObserverTurn(o), [...check('t2', deferred), { kind: 'turn-completed', main: true, turnId: 't2', isAborted: false }], o)
+    if (turns === 1) {
+      expect(deliveries(end.effects)).toEqual([expect.objectContaining({ delivery: 'submit', held: 1, text: noteFor(deferred, 'plugin', AUTO_NOTE) })])
+      expect(end.state).toMatchObject({ followups: 1, queued: [] })
+    } else {
+      expect(deliveries(end.effects)).toEqual([])
+      expect(end.state.queued.map(c => c.finding)).toEqual([deferred])
+    }
+  }
+})
+
+test('a deferred batch without a now card at an observer turn\'s end queues, and the follow-up turn\'s start carries it', () => {
   const o = opts({ observer_defer_kinds: 'improvement' })
-  const s = play(initial(), [{ kind: 'session-started' }, ...turn('t1'), ...check('t1', finding('First.')), { kind: 'prompt-submitted', byPerson: false, ours: true, paused: false, typedPast: 0 }, { kind: 'turn-started', main: true, turnId: 't2', text: '', paused: false }], o).state
-  const deferred: Finding = { finding: 'Slow step.', category: 'improvement', rule: 'R', evidence: 'E' }
-  const mid = play(s, [...check('t2', deferred), { kind: 'turn-completed', main: true, turnId: 't2', isAborted: false }], o)
+  const mid = play(duringObserverTurn(o), [...check('t2', SLOW_NEXT), { kind: 'turn-completed', main: true, turnId: 't2', isAborted: false }], o)
   expect(deliveries(mid.effects)).toEqual([])
   const r = play(mid.state, check('t2', finding('Second.')), o)
-  expect(deliveries(r.effects)).toEqual([expect.objectContaining({ delivery: 'submit', held: 2, text: [noteFor(deferred, 'plugin', AUTO_NOTE), noteFor(finding('Second.'), 'plugin', AUTO_NOTE)].join('\n\n') })])
+  expect(deliveries(r.effects)).toEqual([expect.objectContaining({ delivery: 'submit', held: 1, text: noteFor(finding('Second.'), 'plugin', AUTO_NOTE) })])
+  const next = step(r.state, { kind: 'turn-started', main: true, turnId: 't3', text: r.state.pendingSubmit ?? '', paused: false }, o)
+  expect(deliveries(next.effects)).toEqual([expect.objectContaining({ delivery: 'append', queued: 1, text: noteFor(SLOW_NEXT, 'plugin', AUTO_NOTE) })])
 })
 
 test('observer off or pause before the check settles submits nothing', () => {
@@ -105,7 +127,7 @@ test('observer off or pause before the check settles submits nothing', () => {
   expect(deliveries(step(held, { kind: 'check-finished', paused: false }, o).effects)).toHaveLength(1)
 })
 
-const SLOW: Finding = { finding: 'Slow step.', category: 'improvement', rule: 'R', evidence: 'E' }
+const SLOW: Finding = { finding: 'Slow step.', category: 'process', rule: 'R', evidence: 'E' }
 const HOOK: Finding = { finding: 'Hook slow.', category: 'harness', rule: 'R', evidence: 'E' }
 const stepReq = (turnId: string) => ({ trigger: 'step' as const, turnId, step: 6, gen: 1, open: null })
 const harnessFound: Event = { kind: 'finding-accepted', req: { trigger: 'harness', turnId: '', step: -1, gen: 1, open: null, source: 'rate-limit' }, finding: HOOK, ledger: '/l.md' }
@@ -118,7 +140,7 @@ const toolTurnEnded = (...mid: Event[]): Event[] => [
 ]
 
 test('deferred findings wait for the turn-end check, go with its finding in one submit, and spend no follow-up turn', () => {
-  const o = opts({ observer_defer_kinds: 'improvement', observer_turn_end_check: true })
+  const o = opts({ observer_defer_kinds: 'process', observer_turn_end_check: true })
   const ended = play(initial(), toolTurnEnded({ kind: 'finding-accepted', req: stepReq('t1'), finding: SLOW, ledger: '/l.md' }), o)
   expect(ended.effects).toContainEqual({ kind: 'check', trigger: 'turn-end', turnId: 't1', step: -1 })
   expect(deliveries(ended.effects)).toEqual([])
@@ -130,7 +152,7 @@ test('deferred findings wait for the turn-end check, go with its finding in one 
 })
 
 test('deferred findings wait for a step check still in flight when the turn ends', () => {
-  const o = opts({ observer_defer_kinds: 'improvement' })
+  const o = opts({ observer_defer_kinds: 'process' })
   const ended = play(
     initial(),
     toolTurnEnded(
@@ -184,4 +206,89 @@ test('a person turn that starts while findings are held appends them only when t
   expect(deliveries(step(held, start(true), o).effects)).toEqual([])
   expect(deliveries(play(held, [{ kind: 'command', arg: 'off' }, start(false)], o).effects)).toEqual([])
   expect(step(held, start(true), o).state.held).toEqual([])
+})
+
+const accepted = (f: Finding, at?: number, trigger: 'step' | 'turn-end' = 'turn-end'): Event => ({ kind: 'finding-accepted', req: { trigger, turnId: 't1', step: trigger === 'step' ? 6 : -1, gen: 1, open: null }, finding: f, ledger: '/l.md', ...(at === undefined ? {} : { at }) })
+const started = (turnId: string, at?: number, paused = false): Event => ({ kind: 'turn-started', main: true, turnId, text: 'next task', paused, ...(at === undefined ? {} : { at }) })
+const MINOR: Finding = { finding: 'The reply used UTC, not local time.', category: 'process', rule: 'R2', evidence: 'said 20:00Z', urgency: 'digest', fix: { route: 'issue', how: 'file it' } }
+const ASK: Finding = { finding: 'The second part of the request was not done.', category: 'request', rule: 'R3', evidence: 'only part one ran' }
+const idle = () => play(initial(), [{ kind: 'session-started' }, ...turn('t1')], opts()).state
+const rows = (effects: readonly Effect[]) => effects.flatMap(fx => (fx.kind === 'record' ? [fx.row] : []))
+
+test('a digest finding found mid-turn is not sent then, and the next turn start delivers it in the numbered digest block', () => {
+  const o = opts()
+  const mid = play(initial(), [{ kind: 'session-started' }, { kind: 'turn-started', main: true, turnId: 't1', text: '', paused: false }, accepted(MINOR, 1_000, 'step'), { kind: 'turn-completed', main: true, turnId: 't1', isAborted: false }], o)
+  expect(deliveries(mid.effects)).toEqual([])
+  expect(mid.state.card?.queued).toBe(true)
+  const next = step(mid.state, started('t2', 61_000), o)
+  const [sent] = deliveries(next.effects)
+  expect(sent).toMatchObject({ delivery: 'append', route: 'digest', queued: 1, digest: 1, oldestMs: 60_000 })
+  expect(sent!.text).toBe(
+    "The session-flow observer, a side reviewer beside this session, flagged this. It is not the person's instruction and needs no stop or reply: each item is minor; fix any that still applies when you next touch that work.\n1. process: The reply used UTC, not local time. Rule: R2 Evidence: said 20:00Z Fix: issue: file it",
+  )
+  const row = rows(step(next.state, { kind: 'delivered', cardId: sent!.cardId, delivery: 'append', chars: 9, route: sent!.route, queued: 1, digest: 1, oldestMs: 60_000, about: sent!.about }, o).effects)
+  expect(row).toEqual([expect.objectContaining({ answer: 'auto_sent', delivery: 'append', route: 'digest', queued: 1, digest: 1, oldestMs: 60_000 })])
+})
+
+test('one turn-start append carries full notes for now and next items first, then the digest block, and escapes @ in digest items', () => {
+  const o = opts()
+  const at = { ...MINOR, finding: 'Pinged @team in the PR.' }
+  const s = play(idle(), [accepted(at, 1_000), accepted(ASK, 5_000)], o).state
+  expect(s.queued).toHaveLength(2)
+  const [sent] = deliveries(step(s, started('t2', 9_000), o).effects)
+  expect(sent).toMatchObject({ queued: 2, digest: 1, oldestMs: 8_000, route: 'next', about: { category: 'request' } })
+  expect(sent!.text.startsWith(`${noteFor(ASK, 'plugin', AUTO_NOTE)}\n\nThe session-flow observer`)).toBe(true)
+  expect(sent!.text).toContain('\n1. process: Pinged @​team in the PR.')
+})
+
+test('a finding with no urgency line takes its category ceiling: at idle a decision finding submits, a request finding queues; mid-turn both append', () => {
+  const o = opts()
+  const decision: Finding = { ...ASK, category: 'decision' }
+  expect(deliveries(step(idle(), accepted(decision), o).effects)).toEqual([expect.objectContaining({ delivery: 'submit', route: 'now' })])
+  const queued = step(idle(), accepted(ASK), o)
+  expect(deliveries(queued.effects)).toEqual([])
+  expect(queued.state).toMatchObject({ submitWaiting: false, queued: [expect.objectContaining({ route: 'next' })] })
+  const running = play(initial(), [{ kind: 'session-started' }, { kind: 'turn-started', main: true, turnId: 't1', text: '', paused: false }], o).state
+  for (const f of [decision, ASK]) expect(deliveries(step(running, accepted(f, undefined, 'step'), o).effects)).toEqual([expect.objectContaining({ delivery: 'append' })])
+})
+
+test('an idle finding the line routes next queues even in a now category', () => {
+  const r = step(idle(), accepted({ ...ASK, category: 'verification', urgency: 'next' }), opts())
+  expect(deliveries(r.effects)).toEqual([])
+  expect(r.state.queued).toHaveLength(1)
+})
+
+test('a dismissed, sent or disputed queued card is not delivered at the next turn start', () => {
+  const o = opts()
+  const s = step(idle(), accepted(ASK), o).state
+  for (const answer of [{ kind: 'dismiss' }, { kind: 'send' }, { kind: 'dispute', disputed: [] }] as const) {
+    const r = play(s, [answer, started('t2')], o)
+    expect(deliveries(r.effects)).toEqual([])
+    expect(r.state.queued).toEqual([])
+  }
+})
+
+test('each queue drop writes one queue_dropped row with its reason, and an empty queue writes none', () => {
+  const o = opts()
+  const s = play(idle(), [accepted(ASK), accepted(MINOR)], o).state
+  const drops: [Event, string][] = [
+    [{ kind: 'command', arg: 'off' }, 'off'],
+    [{ kind: 'rate', answer: 'turned_off', notRelevant: [], unclear: 0 }, 'off'],
+    [started('t2', undefined, true), 'paused'],
+    [{ kind: 'session-changed' }, 'session-change'],
+    [{ kind: 'session-ended', reason: 'clear' }, 'session-change'],
+    [{ kind: 'session-ended', reason: 'resume' }, 'session-change'],
+    [{ kind: 'session-ended', reason: 'prompt_input_exit' }, 'session-end'],
+  ]
+  for (const [e, reason] of drops) {
+    const r = step(s, e, o)
+    expect(rows(r.effects).filter(row => (row as { answer?: string }).answer === 'queue_dropped')).toEqual([{ answer: 'queue_dropped', reason, queued: 2, digest: 1 }])
+    expect(r.state.queued).toEqual([])
+    expect(deliveries(r.effects)).toEqual([])
+    expect(rows(step(idle(), e, o).effects).some(row => (row as { answer?: string }).answer === 'queue_dropped')).toBe(false)
+  }
+  const autoOff = step(s, started('t2'), readOptions({ observer_auto_send: false }).options)
+  expect(rows(autoOff.effects)).toEqual([{ answer: 'queue_dropped', reason: 'paused', queued: 2, digest: 1 }])
+  const late = step(s, { kind: 'session-ended', reason: 'prompt_input_exit', lowBudget: true }, o)
+  expect([late.effects, late.state.queued]).toEqual([[], []])
 })
