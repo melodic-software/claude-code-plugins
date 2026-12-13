@@ -153,6 +153,10 @@ write_binding "$BINDING" '{"schema_version":"1.0","provider":"github","config":{
 ERR="$(wit_read_binding "$BINDING" 2>&1 >/dev/null)"
 assert_contains "an empty role label names its key" "$ERR" 'invalid config.role_labels.recurring-maintenance: ""'
 
+write_binding "$BINDING" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"role_labels":"oops"}}'
+ERR="$(wit_read_binding "$BINDING" 2>&1 >/dev/null)"
+assert_contains "a non-map role_labels names the parent key" "$ERR" 'invalid config.role_labels: "oops"'
+
 write_binding "$BINDING" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24}}'
 wit_read_binding "$BINDING"
 assert_eq "container label defaults to spec-container when unset" "spec-container" "$WIT_CONTAINER_LABEL"

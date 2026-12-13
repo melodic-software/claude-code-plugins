@@ -224,6 +224,8 @@ wit_effective_binding_json() {
 
 wit_role_label() {
   local path="$1" json="$2" role="$3"
+  jq -e '.config.role_labels | . == null or type == "object"' <<<"$json" >/dev/null 2>&1 ||
+    wit_invalid "$path" config.role_labels "$(jq -c '.config.role_labels' <<<"$json" 2>/dev/null)" || return 1
   jq -r -e --arg role "$role" --arg default "$4" '.config.role_labels[$role]
     | if . == null then $default elif type == "string" and length > 0 then . else error("not a label") end' \
     <<<"$json" 2>/dev/null ||
