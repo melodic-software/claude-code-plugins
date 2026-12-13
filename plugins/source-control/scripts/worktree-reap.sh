@@ -322,7 +322,7 @@ with_timeout() {
 . "$SCRIPT_DIR/lib/worktree-recovery.sh" 2>/dev/null || lib_missing worktree-recovery.sh
 # shellcheck source=lib/worktree-reap-cleanup.sh
 . "$SCRIPT_DIR/lib/worktree-reap-cleanup.sh" 2>/dev/null || lib_missing worktree-reap-cleanup.sh
-declare -F reap_report_open reap_report_receipt reap_plugin_records cleanup_metadata removal_guard cleanup_guard report_check report_error reap_report_expire >/dev/null || lib_missing worktree-reap-cleanup.sh
+declare -F reap_resolve_roots reap_report_open reap_report_receipt reap_plugin_records cleanup_metadata removal_guard cleanup_guard report_check report_error reap_report_expire >/dev/null || lib_missing worktree-reap-cleanup.sh
 win_processes=""
 if $on_windows; then
   if ! win_processes="$(holders_win_listing with_timeout 120)" || [[ -z "$win_processes" ]]; then
@@ -361,17 +361,7 @@ raw_roots=()
 if ((${#cli_roots[@]} > 0)); then
   raw_roots=("${cli_roots[@]}")
 else
-  while IFS= read -r line; do
-    line="${line%$'\r'}"
-    [[ -n "$line" ]] && raw_roots+=("$line")
-  done < <(bash "$scripts/worktree-root-resolve.sh" --all 2>/dev/null)
-  if $cleanup_only && { ! wait "$!" || ((${#raw_roots[@]} == 0)); }; then
-    printf '%s: cannot determine configured worktree roots, refusing\n' "$PROG" >&2
-    exit 2
-  fi
-  if ((${#raw_roots[@]} == 0)); then
-    raw_roots=("$HOME/worktrees")
-  fi
+  reap_resolve_roots
 fi
 
 roots=()

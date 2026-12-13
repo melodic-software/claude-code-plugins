@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-declare runs_dir state_dir cleanup_only dry_run installed_plugins scripts
+declare PROG runs_dir state_dir cleanup_only dry_run installed_plugins scripts
 declare repo cleanup_tip on_windows proc_root find_printf
 declare -a raw_roots
 declare -A cand_reason
@@ -180,6 +180,21 @@ proof = subprocess.run(["git", "--no-replace-objects", "-C", wt, "rev-list", "-1
                        input=history, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=15)
 require(proof.returncode == 0 and not proof.stdout, "private-history")
 PY
+}
+
+reap_resolve_roots() {
+  local line
+  while IFS= read -r line; do
+    line="${line%$'\r'}"
+    [[ -n "$line" ]] && raw_roots+=("$line")
+  done < <(bash "$scripts/worktree-root-resolve.sh" --all 2>/dev/null)
+  if $cleanup_only && { ! wait "$!" || ((${#raw_roots[@]} == 0)); }; then
+    printf '%s: cannot determine configured worktree roots, refusing\n' "$PROG" >&2
+    exit 2
+  fi
+  if ((${#raw_roots[@]} == 0)); then
+    raw_roots=("$HOME/worktrees")
+  fi
 }
 
 reap_plugin_records() {
