@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# test-scope: plugins/work-items/tools/work-item-tracker/adapters/github/capabilities.json plugins/work-items/tools/work-item-tracker/adapters/github/claim.sh
+# test-scope: plugins/work-items/tools/work-item-tracker/adapters/github/create-item.sh plugins/work-items/tools/work-item-tracker/adapters/github/renew-lease.sh
 # shellcheck disable=SC2154  # FAILED/CASE_NUM initialized by the sourced lib
 set -uo pipefail
 
@@ -24,8 +26,9 @@ assert_not_contains "probe never regresses to wayfind:task (no space)" "$SRC" "$
 
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
-WIT_CONFORMANCE_GITHUB_REPO=owner/repo run_under_gh_cool_down "$TMP/cool" bash "$S" >/dev/null 2>&1
+held="$(WIT_CONFORMANCE_GITHUB_REPO=owner/repo run_under_gh_cool_down "$TMP/cool" bash "$S" 2>&1 >/dev/null)"
 assert_eq "a live GitHub cool-down fails the probe" "1" "$?"
+assert_contains "a live GitHub cool-down: the probe's first gh request is held" "${held%%$'\n'*}" "gh-reads: GitHub rate limit cool-down"
 assert_eq "a live GitHub cool-down: every gh request goes through lib/gh.sh and none is sent" "" \
   "$(grep -vxF -e --version "$TMP/cool/gh-called")"
 
