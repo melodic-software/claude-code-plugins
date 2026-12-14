@@ -107,6 +107,19 @@ else
   fail "the pre-push range should hold the one fixture file whatever the change's size, held: $(cat "$r/rec/range" 2>/dev/null)"
 fi
 
+r="$TMP/branchchecks"
+make_root "$r" ':' "${RECORD_RANGE//wide/branchchecks}"
+mkdir -p "$r/scripts"
+printf '%s\n' '#!/usr/bin/env bash' 'exit 0' >"$r/scripts/pre-push-branch-checks.sh"
+g "$r" add -A
+g "$r" commit -q -m "a root with the branch checks script"
+gate --root "$r" --force --runs 1 >/dev/null 2>&1
+if [[ "$(cat "$r/rec/range" 2>/dev/null)" == 11 ]] && [[ "$(git -C "$r" diff --name-only)" == "" ]]; then
+  ok "where the root has the branch checks script, the fixture commit also changes it, so the push runs every whole-branch check"
+else
+  fail "the fixture commit should add scripts/pre-push-branch-checks.sh to the 10 fixture files and leave the root untouched, held: $(cat "$r/rec/range" 2>/dev/null)"
+fi
+
 r="$TMP/ownroot"
 make_root "$r" ':' ':'
 mkdir -p "$r/scripts"

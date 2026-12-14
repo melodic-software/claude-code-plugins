@@ -28,7 +28,10 @@ fails when any size runs over: the budget is a ceiling for every change size.
 pre-commit runs on a throwaway fixture repository with the 10 files staged. pre-push runs on
 a shared clone of the real checkout, so its entries pay for the repository's size but
 not for the change's: HEAD checked out with origin/main pointed at it, one fixture
-commit adding the 10 files on top, pushed as a new non-default branch. An entry the root
+commit adding the 10 files on top, pushed as a new non-default branch. Where the root has
+scripts/pre-push-branch-checks.sh, that commit also adds a blank line to it, so the hook
+runs every whole-branch check, under a deadline of 1500 ms scaled by the push reference
+ratio: a check that would be stopped on a push then fails the gate in CI. An entry the root
 lefthook.yml names, by its own or its group's name (tags are not read), under that hook's
 exclude_tags still runs and prints its time, so the plugin's other consumers see it, but
 stays outside the hook's total, since lefthook skips it here: a missing tool or a pre-push
@@ -340,7 +343,7 @@ else
   ref_line="reference workload: $((parts_ms[0] + parts_ms[1] + parts_ms[2])) ms: pwsh ${parts_ms[0]} ms (desk $h_pwsh), starts ${parts_ms[1]} ms (desk $h_starts), files ${parts_ms[2]} ms (desk $h_files), median of 5 each; spawn S ${parts_ms[3]} ms (desk $h_spawn); $platform desk"
 fi
 limit_of() { awk -v b="$budget_ms" -v r="$1" 'BEGIN { printf "%.0f", b * 1000 * r }'; }
-PRE_PUSH_BRANCH_CHECKS_DEADLINE_MS=$(($(limit_of "$ratio_push") / 1000))
+PRE_PUSH_BRANCH_CHECKS_DEADLINE_MS="$(awk -v r="$ratio_push" 'BEGIN { printf "%.0f", 1500 * r }')"
 export PRE_PUSH_BRANCH_CHECKS_DEADLINE_MS
 tracer="$(awk '/^TracerPid:/ { print $2 }' /proc/$$/status 2>/dev/null)"
 g() { git -C "$fx" -c user.name=fixture -c user.email=fixture@example.invalid -c commit.gpgsign=false "$@"; }
@@ -610,7 +613,11 @@ for n in $sizes; do
   time_hook pre-commit "10 staged files of $n lines each on the fixture" "$fx"
   p checkout -q --detach "$head_sha" || exit 2
   write_fixture "$pp/repo/hook-budget-fixture" "$n"
-  p add hook-budget-fixture && p commit -q -m "hook budget fixture, $n lines a file" || exit 2
+  p add hook-budget-fixture || exit 2
+  if [[ -f "$pp/repo/scripts/pre-push-branch-checks.sh" ]]; then
+    printf '\n' >>"$pp/repo/scripts/pre-push-branch-checks.sh" && p add scripts/pre-push-branch-checks.sh || exit 2
+  fi
+  p commit -q -m "hook budget fixture, $n lines a file" || exit 2
   time_hook pre-push "one fixture commit of 10 files of $n lines each past HEAD of the real checkout, as a new branch" "$pp/repo" origin "$pp_remote"
 done
 
