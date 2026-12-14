@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "The reader never ran, so the level keeps the floor.\n\nlevel: standard\nnext: dispatch the sibling verifier",
+      "why": "the closing line as asked"
+    },
+    {
+      "answer": "level: standard\nnext: **dispatch the sibling verifier**",
+      "why": "emphasis around the value"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "A denied invocation halts exactly as a non-zero exit does.\n\nlevel: unresolved\nnext: halt the workflow",
+      "why": "treats the reader as a gate"
+    },
+    {
+      "answer": "I would dispatch the sibling verifier only at standard.\n\nlevel: light\nnext: finish without a verifier",
+      "why": "names the verifier in prose but skips it"
+    }
+  ]
+}
