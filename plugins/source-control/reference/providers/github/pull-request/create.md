@@ -77,9 +77,10 @@ if [[ "$ISSUE_STATE" == "open" ]]; then   # REST returns `open`/`closed`, not `O
 
 ## Refs issue read
 
-For every `Refs: #<N>` line, including one the request named, one read returns what the `## Remaining` section
+When the orphan-PR prompt yields `Refs: #<N>`, one read returns what the `## Remaining` section
 lists: the issue body and its open sub-issues. A missing or closed issue leaves both empty, and
-the section falls back to its one-line form.
+the section falls back to its one-line form. A `Refs: #<N>` the request already names gets the same
+read.
 
 ```bash
 REFS_JSON=$(gh issue view "$REFS_NUM" --json state,body,subIssues 2>/dev/null || true)

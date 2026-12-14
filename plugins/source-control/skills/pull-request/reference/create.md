@@ -13,7 +13,7 @@
 
 ## At a glance
 
-From SKILL.md "Arguments", the `create` row: Branch-name check + commit + changelog fragments where the repo releases from them ([reference/create.md](create.md) §2.3.3) + push + open the PR as a draft, its body carrying the plan Brief's acceptance criteria when the branch implements a plan and `Closes` only for an issue whose done-when items the diff delivers, else `Refs:` with a `## Remaining` section listing that issue's open items, read from the issue even when the request names the `Refs:` line ([reference/create.md](create.md) §2.4.0, §2.4.1), then run `ready` on it when the resolved PR open state is `ready`; `--draft` requests a draft whose `Draft:` line names the reason. Reports the PR URL, its open state and the level that set it, then arms event delivery ([reference/create.md](create.md) §2.6) when the session keeps acting on the PR, else stops
+From SKILL.md "Arguments", the `create` row: Branch-name check + commit + changelog fragments where the repo releases from them ([reference/create.md](create.md) §2.3.3) + push + open the PR as a draft, its body carrying the plan Brief's acceptance criteria when the branch implements a plan and `Closes` only for an issue whose done-when items the diff delivers, else `Refs:` with a `## Remaining` section listing the open items read from that issue ([reference/create.md](create.md) §2.4.0, §2.4.1), then run `ready` on it when the resolved PR open state is `ready`; `--draft` requests a draft whose `Draft:` line names the reason. Reports the PR URL, its open state and the level that set it, then arms event delivery ([reference/create.md](create.md) §2.6) when the session keeps acting on the PR, else stops
 
 ## 2.1 Pre-flight
 
@@ -223,10 +223,10 @@ Append each accepted `Closes #X` line to `${CLOSES_LINE}` (newline-separated); c
 
 `Refs: #N` (or `Relates to: #N`) counts as linkage only with the colon and alone on its line; the exact accepted forms are in the header of [`hooks/pr-linkage-validator.sh`](../../../hooks/pr-linkage-validator.sh). A `Refs #N` without the colon is not linkage at the §2.4.2 pre-create gate or in CI, and a `Refs #N — <why>` entry collected into `${REFS_LINES}` (§2.4.1) is a `## Related` bullet, so a PR carrying only those still needs one of the three options above.
 
-For every `Refs: #N` line, whether the request named it, option 2 gave it, or the step below moved
-it off `${CLOSES_LINE}`, read that issue's body and open sub-issues before writing §2.4.1's
-`## Remaining` section ([GitHub](../../../reference/providers/github/pull-request/create.md#refs-issue-read));
-on the tracker-bound path, the `refs` item's `ISSUE_BODY` serves.
+When option 2 is chosen, read that issue's body and open sub-issues for §2.4.1's `## Remaining`
+section ([GitHub](../../../reference/providers/github/pull-request/create.md#refs-issue-read));
+on the tracker-bound path, the `refs` item's `ISSUE_BODY` serves. Do the same read for a `Refs: #N`
+the request already names and for one the step below moves off `${CLOSES_LINE}`.
 
 Persist chosen line(s) into `${CLOSES_LINE}`. Never wrap a closing keyword in an HTML comment: `<!-- Closes #N -->` still parses and auto-closes the issue on merge. Fenced code blocks are inert, so example snippets are safe.
 
@@ -434,9 +434,10 @@ item. With no plan and no item body, add no line.
 `refs` text), append a `## Remaining` section after the scaffold
 blocks, never added to `${REQUIRED_SECTIONS[@]}`, listing as plain bullets what stays open on that
 issue (one section, a sub-list per issue when there are several): its unchecked `- [ ]` acceptance items, its open sub-issues, or the slices its body lists,
-leaving out any this PR delivers. Only when the issue you read has none, or that read came back
-empty, write one line naming what this PR delivers and the condition that closes the issue, with no closing keyword before an issue
-number (`#N closes when the export ships`, never `Closes #N when`). The `Summary` (or the first scaffold section)
+leaving out any this PR delivers. When the issue has none, write one line naming what this PR
+delivers and the condition that closes the issue, with no closing keyword before an issue
+number (`#N closes when the export ships`, never `Closes #N when`). Read the issue before choosing
+that one-line form. The `Summary` (or the first scaffold section)
 names the part this PR delivers, which is what the pr-verify lane judges a `Refs:` pull request
 by; the section is for reviewers, and pr-verify does not require it
 ([`docs/conventions/pr-pipeline/README.md` § Verifier verdict](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/conventions/pr-pipeline/README.md#verifier-verdict)).
