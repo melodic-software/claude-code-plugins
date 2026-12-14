@@ -423,6 +423,33 @@ class IssueHoldLabels(fixtures.LaneEligibilityBaseMixin, unittest.TestCase):
             policy.issue_hold_refusal({**issue, "number": 41}, holds, unwidened)
         )
 
+    def test_a_role_remapped_only_by_case_holds_its_work_status(self) -> None:
+        config = policy.IssueStatusConfig(
+            field_id=48484079,
+            options=(("1", "Needs-Owner-Decision"), ("2", "agent-ready")),
+            labels=(("agent-ready", ("agent-ready",)),),
+            order=("Needs-Owner-Decision", "agent-ready"),
+        )
+        widened = policy.with_hold_roles(
+            config, ("needs-human", "Needs-Owner-Decision", "needs-owner-decision")
+        )
+        self.assertIn("Needs-Owner-Decision", widened.hold_states)
+        states = {41: "Needs-Owner-Decision", 42: "agent-ready"}
+
+        class FieldReads(policy.IssueStatusReader):
+            def __call__(self, number: int) -> str | None:
+                return states[number]
+
+        reader = FieldReads(REPO, widened)
+        issue = self.issue_node(labels=[])
+        self.assertEqual(
+            policy.issue_hold_refusal({**issue, "number": 41}, self.ROLES, reader),
+            "closing-issue-held:Needs-Owner-Decision",
+        )
+        self.assertIsNone(
+            policy.issue_hold_refusal({**issue, "number": 42}, self.ROLES, reader)
+        )
+
     def test_a_listed_hold_states_block_keeps_its_own_list(self) -> None:
         config = policy.IssueStatusConfig(
             field_id=48484079,
@@ -457,12 +484,22 @@ class IssueHoldLabels(fixtures.LaneEligibilityBaseMixin, unittest.TestCase):
             def __call__(self, number: int) -> str | None:
                 return states[number]
 
-        states = {41: "agent-ready", 42: "needs-human"}
+        states = {41: "agent-ready", 42: "needs-human", 43: None}
         reader = FieldReads(REPO, config)
         holds = ("needs-human", "attended")
         labeled = self.issue_node(labels=["needs-human"])
         self.assertIsNone(
             policy.issue_hold_refusal({**labeled, "number": 41}, holds, reader)
+        )
+        self.assertEqual(
+            policy.issue_hold_refusal({**labeled, "number": 43}, holds, reader),
+            "closing-issue-held:needs-human",
+            "with the Work status unset, the labels decide, as the seam reads them",
+        )
+        self.assertIsNone(
+            policy.issue_hold_refusal(
+                {**self.issue_node(labels=[]), "number": 43}, holds, reader
+            )
         )
         self.assertEqual(
             policy.issue_hold_refusal({**labeled, "number": 42}, holds, reader),

@@ -153,6 +153,21 @@ class FakeGitHub:
             return subprocess.CompletedProcess(args, 1, "", "gh: boom (HTTP 502)")
         return subprocess.CompletedProcess(args, 0, json.dumps(answer), "")
 
+    def field_values(self) -> list[dict[str, Any]]:
+        """Each field's value the events leave, as `issueFieldValues` nodes."""
+        values: dict[str, str] = {}
+        for event in self.events:
+            field = (event.get("issueField") or {}).get("fullDatabaseId")
+            value = event.get("newValue", event.get("value"))
+            if event["__typename"] == "IssueFieldRemovedEvent":
+                values.pop(field, None)
+            elif isinstance(value, str):
+                values[field] = value
+        return [
+            {"name": value, "field": {"fullDatabaseId": field}}
+            for field, value in values.items()
+        ]
+
     def __call__(
         self, args: list[str], **kwargs: Any
     ) -> subprocess.CompletedProcess[str]:
@@ -191,7 +206,10 @@ class FakeGitHub:
                 }
                 return self.served("comment-page", args, kwargs, answer)
             if f"query={ve.merge_policy.ISSUE_STATUS_QUERY}" in args:
-                nodes = {"timelineItems": {"nodes": self.events}}
+                nodes = {
+                    "issueFieldValues": {"nodes": self.field_values()},
+                    "timelineItems": {"nodes": self.events},
+                }
                 answer = {"data": {"repository": {"issue": nodes}}}
                 return self.served("events", args, kwargs, answer)
             raise AssertionError(f"unexpected query: {args}")
@@ -223,7 +241,10 @@ class FakeGitHub:
             if a.startswith(f"repos/{REPO}/contents/{ve.ADMISSION_RULES_PATH}?"):
                 return self.served("rules", args, kwargs, self.rules)
             if a.startswith(f"repos/{REPO}/contents/{ve.TRUSTED_ACTORS_PATH}?"):
-                return ok(ACTORS)
+                if "Accept: application/vnd.github.raw" in args:
+                    return ok(ACTORS)
+                content = base64.b64encode(json.dumps(ACTORS).encode()).decode()
+                return ok({"type": "file", "encoding": "base64", "content": content})
             if a.startswith(f"repos/{REPO}/contents/{ve.RECURRING_SCHEDULE_PATH}?"):
                 return ok({"items": []})
         if f"repos/{REPO}/contents/{tracker_binding.YAML_PATH}" in args:

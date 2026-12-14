@@ -165,7 +165,9 @@ def issue_hold_labels(
     role names (`hold_role_labels`: the human-gated and owner-decision role
     labels, each with its default name). Empty when `roles` did not resolve,
     even with `issue_holds`, since the Work status holds on `roles` too
-    (`with_hold_roles`); `issue_hold_refusal` refuses empty holds."""
+    (`with_hold_roles`); `issue_hold_refusal` refuses empty holds. A listed
+    `issue_holds` is used as written, with no role names added, as
+    `with_hold_roles` keeps a listed `hold-states`."""
     if not roles:
         return ()
     return config.issue_holds or tuple(roles)
@@ -177,10 +179,11 @@ def with_hold_roles(
     """`status` whose default hold states (`HOLD_STATES`, the block naming no
     `hold-states`) also hold on `roles`, as the tracker seam's default
     `hold_states` holds on the role names. A block that lists its own
-    `hold-states` keeps them, unless it lists exactly the defaults."""
+    `hold-states` keeps them, unless it lists exactly the defaults. Each
+    spelling is kept, since a Work status matches its hold state exactly."""
     if status is None or not roles or tuple(status.hold_states) != _p().HOLD_STATES:
         return status
-    holds = hold_role_names(status.hold_states, roles)
+    holds = tuple(dict.fromkeys(n for n in (*status.hold_states, *roles) if n))
     return status if holds == status.hold_states else replace(status, hold_states=holds)
 
 
@@ -198,8 +201,10 @@ def issue_hold_refusal(
     status (`issue_status_reader`), a state in `hold_states` (by default the
     reader's config's, else `HOLD_STATES`), named, or a read that raises
     `PolicyReadError`. With a Work status reader, a hold label `models.issue-status`
-    maps holds nothing: the field alone holds; `mapped` names those labels when
-    `status` is a plain reader. A person clears a hold by removing
+    maps holds nothing while the Work status is set: the field alone holds; with
+    the status unset the labels decide, as the tracker seam's autonomous
+    frontier reads them. `mapped` names those labels when `status` is a plain
+    reader. A person clears a hold by removing
     the label or setting the field; an edit to the issue is the verifier's
     (`verify:spec-changed`)."""
     if hold_states is None:
@@ -213,18 +218,26 @@ def issue_hold_refusal(
     if isinstance(status, _p().IssueStatusReader):
         mapped = [n for _, group in status.config.labels for n in group]
     folded = {n.casefold() for n in mapped}
-    holds = [h for h in holds if h.casefold() not in folded]
     labels = _p()._label_names(issue)
     if labels is None:
         return "issue-labels-unreadable"
     names = {label.casefold() for label in labels}
-    held = next((h for h in holds if h.casefold() in names), None)
-    if held or status is None:
+
+    def held_by(candidates: Iterable[str]) -> str | None:
+        held = next((h for h in candidates if h.casefold() in names), None)
         return f"closing-issue-held:{held}" if held else None
+
+    if not status:
+        return held_by(holds)
+    refusal = held_by(h for h in holds if h.casefold() not in folded)
+    if refusal:
+        return refusal
     try:
         state = status(issue["number"])
     except _p().PolicyReadError:
         return "closing-issue-status-unreadable"
+    if state is None:
+        return held_by(holds)
     return f"closing-issue-held:{state}" if state in hold_states else None
 
 

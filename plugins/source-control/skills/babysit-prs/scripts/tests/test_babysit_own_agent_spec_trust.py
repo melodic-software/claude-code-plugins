@@ -773,6 +773,45 @@ class ABriefedFilingNoOneHoldsIsTrusted(unittest.TestCase):
         with self.assertRaises(ve._Unreadable):
             brief(fail="binding")
 
+    HELD_STATUS_CONFIG = (
+        f"{STATUS_CONFIG}"
+        "    options:\n"
+        '      "1": needs-human\n'
+        '      "2": needs-owner-decision\n'
+        '      "3": agent-ready\n'
+        "    labels:\n"
+        "      needs-human:\n"
+        "        - needs-human\n"
+        "      needs-owner-decision:\n"
+        "        - needs-owner-decision\n"
+        "      agent-ready:\n"
+        "        - agent-ready\n"
+        "    order:\n"
+        "      - needs-human\n"
+        "      - needs-owner-decision\n"
+        "      - agent-ready\n"
+    )
+
+    def test_a_work_status_hold_refuses_the_brief(self) -> None:
+        def set_to(value: str) -> list[dict[str, Any]]:
+            return [field_event(APP), status_set(HUMAN, value=value)]
+
+        for value in ("needs-human", "needs-owner-decision"):
+            with self.subTest(value):
+                self.assertIs(
+                    brief(config=self.HELD_STATUS_CONFIG, events=set_to(value)), False
+                )
+        self.assertIs(
+            brief(config=self.HELD_STATUS_CONFIG, events=set_to("agent-ready")), True
+        )
+        self.assertIs(brief(config=self.HELD_STATUS_CONFIG), True)
+        self.assertIs(brief(events=set_to("needs-human")), True)
+
+    def test_an_unreadable_work_status_refuses_the_brief(self) -> None:
+        self.assertIs(brief(fail="events"), True)
+        with self.assertRaises(ve._Unreadable):
+            brief(config=self.HELD_STATUS_CONFIG, fail="events")
+
 
 @needs_node
 class TheGateAndPrVerifyAgreeOnABrief(unittest.TestCase):

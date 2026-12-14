@@ -57,23 +57,56 @@ class _ReaderSpecTrustMixin:
                         f"#{number}: the issue's comments could not be read"
                     )
                 node = node | {"comments": comments}
-            roles = self._hold_roles
-            if roles is None:
-                try:
-                    roles = ve.hold_roles(self.repo)
-                except ve.postmerge.PostMergeReadError as exc:
-                    raise _UnreadableError(
-                        f"#{number}: hold role labels: {exc}"
-                    ) from exc
-                self._hold_roles = roles
-            self._briefed_issues[number] = (
-                ve.briefed_issue(node, app_id, roles),
-                tuple(taken),
-            )
+            # Holds only refuse, so a filing unbriefed with none reads no more.
+            briefed = ve.briefed_issue(node, app_id)
+            with rc.track() as held_taken:
+                if briefed:
+                    roles = self._read_hold_roles(number)
+                    briefed = ve.briefed_issue(
+                        node, app_id, roles
+                    ) and not self._work_status_holds(number, roles)
+            self._briefed_issues[number] = (briefed, (*taken, *held_taken))
         briefed, read_at = self._briefed_issues[number]
         for at in read_at:
             rc.note(at)
         return briefed
+
+    def _read_hold_roles(self, number: int) -> tuple[str, ...]:
+        """`hold_roles` for the repository, read once per Reader; a failed
+        binding read raises `_UnreadableError`."""
+        ve = _ve()
+        if self._hold_roles is None:
+            try:
+                self._hold_roles = ve.hold_roles(self.repo)
+            except ve.postmerge.PostMergeReadError as exc:
+                raise _UnreadableError(f"#{number}: hold role labels: {exc}") from exc
+        return self._hold_roles
+
+    def _work_status_holds(self, number: int, roles: tuple[str, ...]) -> bool:
+        """Whether issue `number`'s Work status holds it: a hold state of the
+        default branch's `models.issue-status` (`with_hold_roles` over `roles`),
+        read as the lane's merge check reads it (`issue_status`). False with no
+        such block or an unset status, where its labels decide
+        (`briefed_issue`); a failed read raises `_UnreadableError`."""
+        ve = _ve()
+        mp = ve.merge_policy
+        text, at = self._default_branch_file(
+            "pipeline-config-text",
+            mp.CONFIG_PATH,
+            "pipeline config",
+            read=self._text_file,
+        )
+        ve.run_cache.note(at)
+        status = mp._issue_status_config(text)
+        if status is None:
+            return False
+        status = mp.with_hold_roles(status, roles) or status
+        try:
+            ref = self._tip(mp._default_branch(self.repo, shared=True))
+            state = mp.issue_status(self.repo, ref, number, status)
+        except mp.PolicyReadError as exc:
+            raise _UnreadableError(f"#{number}: Work status: {exc}") from exc
+        return state is not None and state in status.hold_states
 
     def _drift(self, issue: dict[str, Any], pr: Any, head: Any) -> bool:
         """Whether recorded linked issue `issue`, which github-actions[bot]
