@@ -446,8 +446,9 @@ Four rules govern what a graduated artifact may do with a slice's rows:
   this repository's style without the page's all-caps emphasis, and enters a live prompt only after
   the behavior it targets is observed on that surface. An audit row that flags existing text is
   preferred over a new standing instruction. A guide's "in testing" effect graduates as a pointer
-  to the sentence that states it, restating no figure. A block the page says to add exactly as
-  written is carried byte-exact.
+  to the sentence that states it, restating no figure. Only the payments block and the
+  medication-dosing blocks (rulings D8 and D9) are exempt from restatement and carried byte-exact;
+  any other block a page says to add exactly as written goes to the owner before it is exempted.
 - **Placement.** A snippet for unattended runs only goes in the system prompt those runs append;
   general guidance goes in `CLAUDE.md`; no output style carries either. Placing general guidance
   in `CLAUDE.md` is `unverified-inference`, and that mark lives in this record, never inline in

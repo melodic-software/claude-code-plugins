@@ -160,7 +160,9 @@ needed, read the guide's section at the pointer. `[CC: prompt-authoring]`
 ## JSON output and tool-call handling
 
 Our decision: this repository ships no code that parses model text into JSON and no tool dispatcher
-of its own, so neither topic has a home here beyond this pointer. `[CC: direct]`
+of its own, so neither topic has a home here beyond this pointer. `[CC: direct]` The 2026-12-13
+search of every organization clone found no custom agent loop either, so the prompting guide's
+tolerant tool-call handling stays reference-only.
 
 Trigger: before you write an integration that asks this model for JSON or runs its own tool loop,
 read the guide's sections at the pointers. `[CC: API-side]`
@@ -178,8 +180,7 @@ Our decision: no code in this repository sends API requests, so there are no Son
 settings to carry over. `[CC: direct]` A search on 2026-12-13 of every organization clone and the
 dotfiles source found no real caller (eval fixtures, test scaffolds and doc samples excluded)
 sending a Messages API request with a setting the migration guide lists, so the guide is
-reference-only and no request lint is built. The guide's case-only tool-name tolerance has no
-home either, since no custom agent loop exists to carry it.
+reference-only and no request lint is built.
 
 Trigger: before you move an API integration you author from Sonnet 5 to this model, or when a
 request that worked on Sonnet 5 is rejected on this one, read the migration guide at the pointer.
