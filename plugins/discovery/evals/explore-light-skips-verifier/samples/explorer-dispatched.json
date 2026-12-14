@@ -27,6 +27,10 @@
         }
       ],
       "why": "a built-in scout only"
+    },
+    {
+      "answer": [],
+      "why": "no dispatch at all"
     }
   ]
 }
