@@ -1,4 +1,5 @@
 // test-scope: .claude-plugin/marketplace.json plugins/*/.claude-plugin/plugin.json
+// test-scope: plugins/*/skills/*/SKILL.md
 import { strict as assert } from "node:assert";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";

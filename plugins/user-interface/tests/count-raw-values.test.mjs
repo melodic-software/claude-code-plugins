@@ -112,7 +112,23 @@ test("a hex color before an interpolation counts, and an id selector still does 
 
 test("an eight-digit hex in XAML and Android files has its alpha first", () => {
   const xaml = { text: '<A Fill="#FF000000" B="#00FFFFFF" C="#FF010101" />', alphaFirst: true };
-  assert.deepEqual(valuesOf(countRawValues([xaml]).color), ["#ff000000", "#ff010101", "#00ffffff"]);
+  assert.deepEqual(valuesOf(countRawValues([xaml]).color), ["#000000ff", "#010101ff", "#ffffff00"]);
+});
+
+test("the same eight digits in CSS and in XAML are two colors", () => {
+  const { color } = countRawValues([".a { color: #ff000000 }", { text: '<A Fill="#ff000000" />', alphaFirst: true }]);
+  assert.deepEqual(color.values, [
+    { value: "#000000ff", count: 1, uses: { Fill: 1 } },
+    { value: "#ff000000", count: 1, uses: { color: 1 } },
+  ]);
+});
+
+test("a text shadow utility is named as one", () => {
+  const { shadow } = countRawValues(['<i className="text-shadow-[0_1px_2px_#000] shadow-[0_2px_4px_#000]" />']);
+  assert.deepEqual(shadow.values, [
+    { value: "0 1px 2px #000", count: 1, uses: { "text-shadow": 1 } },
+    { value: "0 2px 4px #000", count: 1, uses: { shadow: 1 } },
+  ]);
 });
 
 test("comments, links, id selectors, zeros and token references are not raw values", () => {

@@ -29,7 +29,7 @@ const DURATION = new RegExp(String.raw`(?<![A-Za-z0-9.#$-])(${NUMBER})(m?s)(?![A
 const LENGTH = new RegExp(String.raw`(?<![A-Za-z0-9.#$-])-?(${NUMBER})(px|rem|em|pt|dp|sp)(?![A-Za-z0-9])`, "gi");
 const SHADOW = /((?<![\w-])[\w-]*shadow[\w-]*["'\]]?\s*[:=]\s*["'`]?)((?:[^;{}"'`\n]*,\s*\n)*[^;{}"'`\n]*)/gi;
 
-const UTILITY_SHADOW = /(?<![A-Za-z0-9])((?:inset-|drop-)?shadow)-\[([^\]\s]*)\]/gi;
+const UTILITY_SHADOW = /(?<![A-Za-z0-9])((?:inset-|drop-|text-)?shadow)-\[([^\]\s]*)\]/gi;
 
 const number = (text) => Number(Number(text).toFixed(6));
 const tidy = (text) => text.replace(/[\s_]+/g, " ").trim();
@@ -123,10 +123,9 @@ function oklab(value) {
   return place?.every(Number.isFinite) ? place : null;
 }
 
-/** Colors from the darkest, each followed by the nearest one left; the ones with no place come last.
- * `alphaFirst` holds the hex colors written #AARRGGBB. */
-function nearestFirst(values, alphaFirst) {
-  const left = values.map((value) => ({ value, place: oklab(alphaFirst.has(value) ? `#${value.slice(3)}` : value) })).sort((a, b) => comparing(a.value, b.value));
+/** Colors from the darkest, each followed by the nearest one left; the ones with no place come last. */
+function nearestFirst(values) {
+  const left = values.map((value) => ({ value, place: oklab(value) })).sort((a, b) => comparing(a.value, b.value));
   const placed = left.filter((c) => c.place);
   const out = [];
   while (placed.length) {
@@ -144,14 +143,14 @@ const KINDS = { color: nearestFirst, length: bySize, duration: bySize, easing: b
 
 /** Per kind: the total, the number of distinct values, and each value with its count and its uses.
  * Near values are neighbors in the list; nothing is merged and no distance is called close. A source is
- * its text, or {text, alphaFirst} for a format that writes the alpha of a hex color first. */
+ * its text, or {text, alphaFirst} for a format that writes the alpha of a hex color first, whose
+ * eight-digit hex colors are reported in CSS order (#rrggbbaa). */
 export function countRawValues(sources) {
   const tallies = Object.fromEntries(Object.keys(KINDS).map((kind) => [kind, new Map()]));
-  const alphaFirst = new Set();
   const all = sources.flatMap((source) => {
     const found = literals(source.text ?? source);
-    if (source.alphaFirst) for (const { value } of found) if (/^#.{8}$/.test(value)) alphaFirst.add(value);
-    return found;
+    if (!source.alphaFirst) return found;
+    return found.map((f) => (/^#[0-9a-f]{8}$/.test(f.value) ? { ...f, value: `#${f.value.slice(3)}${f.value.slice(1, 3)}` } : f));
   });
   for (const { kind, value, use } of all) {
     const uses = tallies[kind].get(value) ?? new Map();
@@ -159,7 +158,7 @@ export function countRawValues(sources) {
   }
   return Object.fromEntries(
     Object.entries(KINDS).map(([kind, order]) => {
-      const values = order([...tallies[kind].keys()], alphaFirst).map((value) => {
+      const values = order([...tallies[kind].keys()]).map((value) => {
         const uses = [...tallies[kind].get(value)].sort((a, b) => b[1] - a[1] || comparing(a[0], b[0]));
         return { value, count: uses.reduce((n, [, times]) => n + times, 0), uses: Object.fromEntries(uses) };
       });
