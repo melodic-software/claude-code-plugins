@@ -51,6 +51,7 @@ last-updated: 2026-12-13
   - [I40: Own-repository history reference in an agent definition](#i40-own-repository-history-reference-in-an-agent-definition)
   - [I41: Unneeded text in an agent definition](#i41-unneeded-text-in-an-agent-definition)
   - [I42: Rigid step script for judgment work in an agent definition](#i42-rigid-step-script-for-judgment-work-in-an-agent-definition)
+  - [I43: Unqualified "never"](#i43-unqualified-never)
 - [Stopping condition](#stopping-condition)
 - [Out-of-catalog defects](#out-of-catalog-defects)
 - [AGENTS.md content-home advisory](#agentsmd-content-home-advisory)
@@ -173,7 +174,7 @@ non-memory surfaces (skill bodies, agent definitions, hook instruction text, out
 memory-layer surfaces (CLAUDE.md, a natively read AGENTS.md, CLAUDE.local.md, `.claude/rules/`,
 `~/.claude/rules/`) their findings route to the `harness-memory` plugin's `audit` skill when it is
 enabled, and fall back to the official include/exclude guidance (I1–I5 source below) when it is
-not. Checks I6–I12, I16–I28, I30, and I35–I39 apply to all surfaces. I15 also applies to all
+not. Checks I6–I12, I16–I28, I30, I35–I39, and I43 apply to all surfaces. I15 also applies to all
 surfaces, but its unit is a pair, so Phase B2 answers it rather than a per-surface lane. I13, I14,
 I29, I31, I32, I33, I34, and I40–I42 name narrower surface sets in their own rows, and a lane runs
 each only on the surfaces its row names.
@@ -844,6 +845,13 @@ report one finding per line rather than two.
   turns](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-2#keep-users-informed-during-long-turns).
   Recheck trigger: that section stops recommending the line, or limits it to
   something other than a person watching the work.
+- **Hedged on an `opus-4-8` target.** The Opus 4.8 guide offers the removal as something to try,
+  not a rule, so on that target report the finding as advice to try removing the cadence and
+  re-test, never as a ban, and propose no cadence cap or frequency limit in its place; the guide
+  names only the length and contents of updates as what to calibrate. Pointer: [Opus 4.8 guide,
+  user-facing progress
+  updates](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-4-8#user-facing-progress-updates).
+  Recheck trigger: that section stops hedging the removal.
 - **Source:** Sonnet 5 guide, "User-facing progress updates" (removing forced status scaffolding,
   and the Remediate line's second half). Convergent second model guide (the gate-meeting one): Opus
   4.8 guide, "User-facing progress updates".
@@ -1002,8 +1010,8 @@ Tier `behavioral` · Authority `ANTHROPIC-DOCS` · Severity `info` · Surfaces: 
 ### I10: Reasoning-echo directives
 
 Tier `mechanical` · Authority `ANTHROPIC-DOCS` · Severity `error` · Surfaces: all · Model scope:
-`fable-5, fable-5-1, fable-5-2, opus-5-5, sonnet-5-5` (the cited refusal category is documented
-per model; promotion gate unmet, see "Unscoping considered" below).
+`fable-5, fable-5-1, fable-5-2, haiku-5-5, opus-5-5, sonnet-5-5` (the cited refusal category is
+documented per model; promotion gate unmet, see "Unscoping considered" below).
 
 - **Detect:** instructions asking the model to put its internal reasoning into the reply itself,
   whether by showing, repeating, writing out, or narrating it. The deterministic pre-scan marks
@@ -1058,12 +1066,14 @@ per model; promotion gate unmet, see "Unscoping considered" below).
   and [What's new in Claude Fable 5.2, refusals, fallback, and
   billing](https://platform.claude.com/docs/en/models/fable-5-2/whats-new-fable-5-2#refusals-fallback-and-billing).
   Recheck trigger: either section drops the `reasoning_extraction` category.
-- **Considered for `haiku-5-5` on 2026-10-10 and declined.** Our read of the section below that
-  day put Haiku 5.5 outside the scope rule this row follows, so the row stays inert there. Pointer:
-  [Haiku 5.5
-  guide, safeguard
+- **Widened to `haiku-5-5` on 2026-12-14.** The Haiku 5.5 guide lists `reasoning_extraction` among
+  that model's refusal categories and prescribes removing prompt, skill, and tool-description text
+  that asks for reasoning in the response. Fire on the same Detect and remediate as above. Pointer:
+  [Haiku 5.5 guide, safeguard
   refusals](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-haiku-5-5#safeguard-refusals).
-  Recheck trigger: that refusal section lists `reasoning_extraction`.
+  As of: 2026-12-14 (our probe: the guide's raw `.md`, 16,655 bytes, MD5
+  `ea225fc1133bfe4c23f8baa032a30b02`). Recheck trigger: that section drops the
+  `reasoning_extraction` category.
 - **Unscoping considered on 2026-10-01 and declined.** Four model guides now name the category
   (Sonnet 5.5, Opus 5.5, Fable 5.1 and Fable 5), which on its face meets the convergent-guides arm
   of the promotion gate. We keep the row scoped because we read the category as a per-model
@@ -2871,6 +2881,37 @@ Unscoped.
 - **Source:** `/playbooks:skill-authoring` `## Agents`; skill authoring best practices, "Set
   appropriate degrees of freedom". Pointer: [set appropriate degrees of
   freedom](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices#set-appropriate-degrees-of-freedom).
+
+### I43: Unqualified "never"
+
+Tier `mechanical` · Authority `ANTHROPIC-DOCS` · Severity `warning` · Surfaces: all · Model scope:
+`fable-5-2` (one model guide states the claim; promotion gate unmet).
+
+- **Detect:** a line that directs with "never" and attaches no exception or condition: no
+  "unless", "except", "without", "until", "before", "other than", "if" or "when" clause, and no
+  approval step ("ask", "approval", "confirm", "permission"). A rationale does not qualify the
+  rule, since the model still reads it as absolute. The deterministic pre-scan seeds every such
+  line, after dropping code spans.
+- **Must NOT flag:** "never" that describes a fact rather than directing ("this field is never
+  null"); a quoted example; fenced code; a document *about* the pattern, on the audience test I8-b
+  applies.
+- **Adjacent rows:** I6 also seeds a line whose sentence opens with "never" and gives no reason; on
+  a `fable-5-2` target, report that line once, under this row, whose remediation covers I6's. I28-a
+  owns the all-caps emphasis form.
+- **Remediate:** propose one of three, and apply none without the operator's approval for that
+  line: "ask before X" where the model should keep the action under its own judgment; a deny rule
+  or hook where the action must be blocked; or the exception the rule always meant, stated. Verify
+  per Deletion tiers: rewording a rule that governs a situation is consequential.
+- **Source:** Fable 5.2 guide, "Keep caution from piling up" (an instruction containing "never" is
+  read as absolute; the ask-for-approval rewrite). Correlate: Claude Code best practices puts "never"
+  rules that must hold in deny rules or hooks, a statement about enforcement rather than about how
+  a model reads the word, so it does not meet the promotion gate. Pointer: [Fable 5.2 guide, keep
+  caution from piling
+  up](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-2#keep-caution-from-piling-up)
+  and [best practices, limit access with permission rules and the
+  sandbox](https://code.claude.com/docs/en/best-practices#limit-access-with-permission-rules-and-the-sandbox).
+  Recheck trigger: that guide section stops saying the model reads "never" as absolute, or a second
+  model guide or a model-agnostic page says it.
 
 ---
 

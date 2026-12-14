@@ -34,14 +34,18 @@ assert_exit "I6 scan exits 0 (advisory)" 0 "$rc"
 assert_contains "flags 'Never' prohibition on line 1" "$OUT" "$I6F:1:I6"
 assert_contains "flags 'Do not' prohibition on line 2" "$OUT" "$I6F:2:I6"
 assert_not_contains "positive 'Always' instruction not flagged" "$OUT" ":3:I6"
-assert_eq "two I6 candidates" "2" "$(bash "$SCRIPT" --count "$I6F")"
+assert_eq "two I6 candidates" "2" "$(printf '%s\n' "$OUT" | grep -c ':I6$')"
+assert_eq "--count adds the I43 row on the 'Never' line" "3" "$(bash "$SCRIPT" --count "$I6F")"
 
 I6R="$TEST_TMPDIR/i6-rationale.md"
 cat >"$I6R" <<'EOF'
 Never force-push to main because it rewrites shared history.
 Do not skip the lint step, since CI will reject the PR otherwise.
 EOF
-assert_eq "rationale-bearing prohibitions not flagged" "0" "$(bash "$SCRIPT" --count "$I6R")"
+OUT=$(bash "$SCRIPT" "$I6R")
+assert_eq "rationale-bearing prohibitions not flagged" "0" "$(printf '%s\n' "$OUT" | grep -c ':I6$')"
+assert_contains "I43: a rationale does not qualify a 'never'" "$OUT" "$I6R:1:I43"
+assert_eq "the I43 row is the only candidate" "1" "$(bash "$SCRIPT" --count "$I6R")"
 
 I6G="$TEST_TMPDIR/i6-imperative.md"
 cat >"$I6G" <<'EOF'
@@ -200,7 +204,9 @@ assert_contains "a --- after a list item is a break, not a heading" "$OUT" "$I6S
 assert_contains "an underscore-emphasized cue opens its sentence" "$OUT" "$I6S:12:I6"
 assert_contains "a double-underscore cue opens its sentence" "$OUT" "$I6S:14:I6"
 assert_not_contains "a snake_case identifier starting with a cue is not a cue" "$OUT" "$I6S:16:I6"
-assert_eq "--count counts the doubled line once" "4" "$(bash "$SCRIPT" --count "$I6S")"
+assert_eq "the report counts the doubled line once" "4" "$(printf '%s\n' "$OUT" | grep -c ':I6$')"
+assert_eq "--count matches the report's row count" \
+  "$(printf '%s\n' "$OUT" | grep -c ':I[0-9]')" "$(bash "$SCRIPT" --count "$I6S")"
 assert_eq "--i6-counts counts the doubled line once" "surviving=4" \
   "$(bash "$SCRIPT" --i6-counts "$I6S" | grep -o 'surviving=[0-9]*')"
 
@@ -246,6 +252,24 @@ assert_contains "flags 'No interim updates'" "$OUT" "$I38F:3:I38"
 assert_not_contains "a final-message shape contract is not I38" "$OUT" "$I38F:4:I38"
 assert_not_contains "an instruction to post updates is not I38" "$OUT" "$I38F:5:I38"
 
+I43F="$TEST_TMPDIR/i43.md"
+cat >"$I43F" <<'EOF'
+Never delete files in the output directory.
+Agents must never retry a failed push, because retries hide the cause.
+Never force-push unless the owner asks.
+Never push to main without approval.
+Run the `never-cache` target first.
+Ask for approval before deleting files.
+EOF
+OUT=$(bash "$SCRIPT" "$I43F")
+assert_contains "I43: an opening 'Never' with no exception is a candidate" "$OUT" "$I43F:1:I43"
+assert_contains "I43: a mid-sentence 'never' with only a rationale is a candidate" "$OUT" "$I43F:2:I43"
+assert_not_contains "I43: an 'unless' exception qualifies the rule" "$OUT" "$I43F:3:I43"
+assert_not_contains "I43: an approval step qualifies the rule" "$OUT" "$I43F:4:I43"
+assert_not_contains "I43: 'never' inside a code span is not a candidate" "$OUT" "$I43F:5:I43"
+assert_not_contains "I43: a line without 'never' is not a candidate" "$OUT" "$I43F:6:I43"
+assert_eq "I43: exactly two candidates" "2" "$(printf '%s\n' "$OUT" | grep -c ':I43$')"
+
 CLEAN="$TEST_TMPDIR/clean.md"
 cat >"$CLEAN" <<'EOF'
 Use ES modules syntax.
@@ -255,7 +279,7 @@ EOF
 assert_contains "clean file message" "$(bash "$SCRIPT" "$CLEAN")" "No instruction candidates found."
 assert_eq "clean file count is 0" "0" "$(bash "$SCRIPT" --count "$CLEAN")"
 
-assert_eq "aggregate count across files" "5" "$(bash "$SCRIPT" --count "$I6F" "$I10F")"
+assert_eq "aggregate count across files" "6" "$(bash "$SCRIPT" --count "$I6F" "$I10F")"
 
 rc=0
 OUT=$(bash "$SCRIPT" "$TEST_TMPDIR/does-not-exist.md") || rc=$?
