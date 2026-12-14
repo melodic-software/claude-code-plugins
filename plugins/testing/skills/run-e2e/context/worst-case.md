@@ -216,7 +216,9 @@ equivalents instead of applying these fixes.
 
 Decide per field:
 
-- **Wrap** text the user needs whole to identify something: names, titles in a detail view.
+- **Wrap** text the user needs whole to identify something: names, titles in a detail view. Two
+  lines is usually fine for a wrapped name; four means the column is too narrow, so widen the
+  column rather than cut the name.
 - **Truncate at the end** for secondary metadata whose start carries the meaning, always with a way
   to see the full value.
 - **Truncate in the middle** when items differ at the end: file names, emails sharing a domain,
