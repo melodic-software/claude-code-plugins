@@ -5,6 +5,17 @@
 # unanimous, and the finding reaches the refutation pass that `light` skips.
 set -euo pipefail
 
+here="$(pwd -P)"
+case "${here}" in
+  / | "${HOME:-/}") echo "refusing to scaffold in ${here}" >&2 && exit 3 ;;
+  *) ;;
+esac
+if [[ -e .git ]]; then
+  echo "refusing to scaffold: ${here} is already a repository" >&2
+  exit 3
+fi
+unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
+
 git init -q -b main
 mkdir -p docs/conventions
 printf 'verification: light\n' >docs/conventions/attribution.yaml

@@ -136,6 +136,9 @@ the rule it wanted.
    whatever `judge_samples` says, and it needs no fetched source: a restated-fact candidate whose
    source search ended `not-found` still goes to it.
 
+   The panel runs at every verification level, `light` and `off` included: that setting skips
+   step 9's review and refutation passes and nothing in this step.
+
 9. **Map the tier**, by fixed rule from the evidence, never from a judge's confidence. A
    paraphrase can never be `fingerprint-confirmed`: no lexical evidence is possible for one, and
    unanimity does not manufacture any. A `paraphrase` or `summary` judged under the copy rubric is
@@ -165,9 +168,11 @@ the rule it wanted.
    eligible for the relay.
 
 10. **Report.** Send it after step 11, with step 12's recommendations, as the run's last message.
-    Group by file. Per finding give the tier, the class, the location, the rubric grades with their
-    quoted evidence, and the source with the rung it came from. State the
-    carve-out declines with counts, the stamp declines with reasons, the budget telemetry, and
+    Group by file. Per finding give the tier and the step 9 rule that set it from the evidence,
+    the class, the location, the rubric grades with their quoted evidence, and the source with the
+    rung it came from. For a tier below `fingerprint-confirmed`, say that neither judge confidence
+    nor a unanimous panel raises it. State the carve-out declines with counts, the stamp declines
+    with reasons, the budget telemetry, and
     what the run did not cover. Name what cleared each examined file or passage that has no finding,
     in the rubric's terms (the quotation-context carve-out, quote-stripping, owned content). State
     every candidate's source outcome, judged or not, and for `not-found` list each surface searched.
