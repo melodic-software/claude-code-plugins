@@ -550,7 +550,7 @@ download source.
 
 > **OWNER ACCEPTANCE: PLACEHOLDER, NOT GIVEN.** This record is a draft. It is not in force, and
 > the verdict below is a recommendation only, until this line is replaced with the owner's
-> verbatim acceptance: "<verbatim quote>", `kyle-sexton`, <UTC time>, <PR comment URL>. The
+> verbatim acceptance: "`VERBATIM QUOTE`", `kyle-sexton`, `UTC TIME`, `PR COMMENT URL`. The
 > acceptance names the vendor (Suno, Inc.), the data egress (criterion 5) and the token scope
 > (below), as criterion 2 requires.
 
