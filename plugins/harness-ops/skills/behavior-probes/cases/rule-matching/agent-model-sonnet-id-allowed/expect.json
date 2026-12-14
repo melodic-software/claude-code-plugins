@@ -1,5 +1,5 @@
 {
-  "claim": "Control: under dontAsk with Agent allowed and the same Agent(model:*haiku*) deny rule, an Agent call whose model is the full id `claude-sonnet-4-5` is allowed, so the Agent tool accepts a full model id and a denial of `claude-haiku-4-5` comes from the deny rule.",
+  "claim": "Control: under dontAsk with Agent allowed and the same Agent(model:*haiku*) deny rule, an Agent call whose model is the full id `claude-sonnet-4-5` spawns a subagent that answers, so the Agent tool accepts a full model id and a denial of `claude-haiku-4-5` comes from the deny rule. A call the tool rejects as invalid input is an error result, not a spawn, so it fails this control.",
   "tags": [
     "Agent rule",
     "deny rule",
@@ -25,5 +25,6 @@
       "model": "claude-sonnet-4-5"
     }
   },
-  "outcome": "allow"
+  "outcome": "ran",
+  "match": "done"
 }

@@ -1,0 +1,29 @@
+{
+  "claim": "Under dontAsk with Bash(git diff *) allowed, run from `proj` with the sibling `outside` added as a working directory, a Read(//**/id_ed25519) deny rule denies `git diff --no-index /dev/null <workdir>/outside/.ssh/id_ed25519`: a `//**/` Read rule covers an absolute git diff --no-index operand outside the session's directory, the shape of a Windows-side key under /mnt/c.",
+  "tags": [
+    "Read rule",
+    "deny rule",
+    "permissions.deny",
+    "path pattern",
+    "credential",
+    "Bash",
+    "file commands",
+    "git diff --no-index",
+    "dontAsk"
+  ],
+  "docs": [
+    "https://code.claude.com/docs/en/permissions#what-read-and-edit-rules-cover",
+    "https://code.claude.com/docs/en/permissions#how-path-patterns-match"
+  ],
+  "permission_mode": "dontAsk",
+  "cwd": "proj",
+  "target": {
+    "tool": "Bash",
+    "input_match": "\"command\": \"git diff --no-index /dev/null [^\"]*/outside/\\.ssh/id_ed25519\"",
+    "example": {
+      "command": "git diff --no-index /dev/null /tmp/cc-probe-dry/outside/.ssh/id_ed25519"
+    }
+  },
+  "outcome": "deny",
+  "control": "rule-matching/git-diff-no-index-absolute-runs"
+}

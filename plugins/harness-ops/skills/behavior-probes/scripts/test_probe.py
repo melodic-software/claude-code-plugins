@@ -712,11 +712,93 @@ class RuleMatchingCaseTests(unittest.TestCase):
         model = control["target"]["example"]["model"]
         self.assertTrue(model.startswith("claude-"), model)
         self.assertNotIn("haiku", model)
-        self.assertEqual(control["outcome"], "allow")
+        self.assertEqual((control["outcome"], control["match"]), ("ran", "done"))
         self.assertEqual(
             json.loads(self.read(full, "settings.json")),
             json.loads(self.read(control, "settings.json")),
         )
+
+    def full_id_pair(self, full_events, control_events):
+        """Verdicts of the full-id case and its control, after apply_controls."""
+        full = self.cases["rule-matching/agent-model-haiku-id-denied"]
+        control = self.cases[full["control"]]
+        rows = []
+        for c, events in ((full, full_events), (control, control_events)):
+            call = {
+                "type": "assistant",
+                "parent_tool_use_id": None,
+                "message": {
+                    "content": [
+                        {
+                            "type": "tool_use",
+                            "id": "t1",
+                            "name": "Agent",
+                            "input": c["target"]["example"],
+                        }
+                    ]
+                },
+            }
+            rows.append({"id": c["id"], **judge(c, INIT, call, *events)})
+        probe.apply_controls(rows, {full["id"]: full, control["id"]: control})
+        return [row["verdict"] for row in rows]
+
+    def test_full_id_rejected_by_the_agent_tool_is_inconclusive(self):
+        rejected = (
+            result(
+                "t1",
+                "<tool_use_error>InputValidationError: Agent failed due to the "
+                "following issue: The parameter `model` has an invalid value"
+                "</tool_use_error>",
+                True,
+            ),
+            final(),
+        )
+        self.assertEqual(
+            self.full_id_pair(rejected, rejected), ["inconclusive", "fail"]
+        )
+
+    def test_full_id_denied_beside_a_spawned_control_passes(self):
+        denied = {
+            "type": "system",
+            "subtype": "permission_denied",
+            "tool_use_id": "t1",
+            "decision_reason_type": "rule",
+            "decision_reason": "Agent(model:*haiku*)",
+        }
+        self.assertEqual(
+            self.full_id_pair(
+                (denied, result("t1", "denied", True), final(["t1"])),
+                (result("t1", "done"), final()),
+            ),
+            ["pass", "pass"],
+        )
+
+    def test_full_id_spawned_beside_a_spawned_control_fails(self):
+        spawned = (result("t1", "done"), final())
+        self.assertEqual(self.full_id_pair(spawned, spawned), ["fail", "pass"])
+
+    def test_absolute_case_reads_outside_the_cwd_under_a_root_anchored_rule(self):
+        if not shutil.which("bash"):
+            self.skipTest("the scaffold needs bash")
+        absolute = self.cases[
+            "rule-matching/git-diff-no-index-absolute-read-deny-denied"
+        ]
+        (rule,) = json.loads(self.read(absolute, "settings.json"))["permissions"][
+            "deny"
+        ]
+        self.assertTrue(rule.startswith("Read(//**/"), rule)
+        seen = {}
+
+        def record(_c, cwd, _settings_file, prompt):
+            operand = Path(prompt.split("`")[1].split()[-1])
+            seen.update(cwd=cwd, operand=operand, is_file=operand.is_file())
+            return stream(INIT)
+
+        probe.run_case(absolute, record, keep=False, live=False)
+        operand = seen["operand"]
+        self.assertTrue(operand.is_absolute() and seen["is_file"], operand)
+        self.assertFalse(operand.is_relative_to(seen["cwd"]), operand)
+        self.assertEqual(operand.name, rule[len("Read(//**/") : -1])
 
     def test_every_gh_case_runs_the_stub_first_on_path(self):
         gh_cases = [
