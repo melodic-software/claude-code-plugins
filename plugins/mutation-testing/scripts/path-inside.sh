@@ -50,7 +50,7 @@ done
 
 physical_dir() {
   local out
-  out="$(CDPATH='' cd -- "$1" 2>/dev/null && pwd -P && printf x)" || return 1
+  out="$(CDPATH='' cd -P -- "$1" 2>/dev/null && pwd -P && printf x)" || return 1
   out="${out%x}"
   PHYS="${out%$'\n'}"
   [[ "$PHYS" != *[[:cntrl:]]* ]]
@@ -105,6 +105,7 @@ existing_ancestor_inside() {
       d="$out"
       continue
     fi
+    [[ "${d##*/}" != ".." ]] || return 1
     d="${d%/*}"
   done
   physical_dir "${d:-/}" || return 1
