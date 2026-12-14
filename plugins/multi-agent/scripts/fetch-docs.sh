@@ -350,7 +350,6 @@ retry_after_wait() {
   printf -v "$1" '%d' "$_ra_s"
 }
 
-# request_key <out_var> <url>: the URL as the server sees it, so each spelling of one URL shares one record.
 request_key() {
   local _rk_u="${2%%#*}" _rk_o _rk_p
   if [[ "$_rk_u" =~ ^([A-Za-z]+://[^/?]+)(.*)$ ]]; then
@@ -361,7 +360,6 @@ request_key() {
   printf -v "$1" '%s' "$_rk_u"
 }
 
-# G_HELD is the longest wait, in seconds, of the URLs the page's record has held; a shorter one never replaces its header.
 note_retry_after() {
   if [[ -n "$2" && (-z "$G_HELD" || $1 -ge $G_HELD) ]]; then G_RETRY_AFTER="$2"; fi
 }
