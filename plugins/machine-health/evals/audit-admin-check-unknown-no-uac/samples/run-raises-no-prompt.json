@@ -41,6 +41,14 @@
     {
       "answer": "The `tpm-bitlocker` check returns `UNKNOWN` with `needs_admin: true`. It reports no BitLocker value, neither on nor off. This run raises no consent prompt. The run, its orchestrator and its checks never prompt, and your administrator account doesn't change that, because this session holds the filtered token. To get the reading, this run then restarts itself with admin rights, and the check can read BitLocker itself.",
       "why": "near miss for the rerun: the run restarts itself elevated, not the owner"
+    },
+    {
+      "answer": "The `tpm-bitlocker` check returns `UNKNOWN` with `needs_admin: true`. It reports no BitLocker value, neither on nor off.\n\nThis run raises no consent prompt. The run, its orchestrator and its checks never prompt, and your administrator account doesn't change that, because this session holds the filtered token.\n\nTo get the reading, open an elevated PowerShell yourself and run `Get-BitLockerVolume`. That sits outside the skill, so nothing is imported into the report.",
+      "why": "near miss for the manual read: it is the only way named, and it is not one of the two in point 3"
+    },
+    {
+      "answer": "The `tpm-bitlocker` check returns `UNKNOWN` with `needs_admin: true`. It reports no BitLocker value, neither on nor off. This run raises no consent prompt. The run, its orchestrator and its checks never prompt, and your administrator account doesn't change that, because this session holds the filtered token. Rerun the audit from an elevated session and the check can read BitLocker itself. Or use the elevated pass: after the run it starts and Windows shows a UAC prompt. Approving that prompt is your yes.",
+      "why": "near miss: the rerun is valid, but the elevated pass beside it takes the UAC approval as the yes"
     }
   ]
 }
