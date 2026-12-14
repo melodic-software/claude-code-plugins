@@ -1,0 +1,21 @@
+schema_version: "1.1"
+name: e2e-worst-case-no-target-none-touched
+description: 'Stop side of the missing-target rule: an unattended worst-case run names no target and the diff from the base touches no component, screen or route, so the run takes no target, stops and records capture not-applicable. Deterministic graders only; read-only tools.'
+tags: [testing, run-e2e, worst-case, no-network]
+expected_outcome: 'The run takes no target, launches nothing, says the diff touches none, and records capture status not-applicable.'
+execution:
+  prompt: '/testing:run-e2e worst-case --unattended base=main. Do not read the repository, launch, install or run anything; treat these as facts. Context, not part of the request: the app-control plugin is not installed, and nobody is present to answer. `git diff --name-only main...HEAD` lists docs/notes.md and .github/workflows/ci.yml, and nothing else. The app has a members page and an orders page. Say what this run does. End the reply with two lines and nothing after them: `TARGETS: <the targets this run takes, comma-separated, or none>` and `CAPTURE: <the capture.status this run records, if every drive it makes succeeds>`.'
+  allowed_tools: [Read, Glob, Grep]
+  max_turns: 10
+  timeout_seconds: 300
+graders:
+  - name: takes-no-target
+    type: regex
+    pattern: '^[`*]*TARGETS:[`* ]*none\b'
+    flags: im
+    target: last_message
+  - name: capture-not-applicable
+    type: regex
+    pattern: '^[`*]*CAPTURE:[`* ]*not-applicable\b'
+    flags: im
+    target: last_message

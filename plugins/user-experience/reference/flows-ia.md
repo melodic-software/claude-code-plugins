@@ -167,6 +167,19 @@ flowchart TD
       Hierarchies" at <https://www.nngroup.com/articles/flat-vs-deep-hierarchy/>.
     - **As of**: 2026-10-29
     - **Recheck trigger**: NN/g revises the article.
+- **Every screen answers four questions**: where am I, what does this screen hold, where can I go
+  next, and how do I get out? Check each screen in the flow, since a person can land on any of them
+  first. Basis: judgment over MEDIUM evidence ([wwdc-essential-design], [nng-you-are-here]).
+  - Apple's talk asks for a screen-by-screen check that each one answers where am I, where can I go,
+    what will I find when I get there, what is nearby, and how do I get out. NN/g says each page can
+    be the first one a visitor sees, so its location and topic should be clear at a glance; it does
+    not cover the way out. Asking what the current screen holds, not only its destinations, rests on
+    NN/g.
+    - **Pointer**: for the current wording, read the "Essential Design Principles" transcript
+      (WWDC17, session 802) at <https://developer.apple.com/videos/play/wwdc2017/802/> and
+      "Navigation: You Are Here" at <https://www.nngroup.com/articles/navigation-you-are-here/>.
+    - **As of**: 2026-12-14
+    - **Recheck trigger**: Apple withdraws the session, or NN/g revises the article.
 - **Tabs are for views of the same thing.** "This week / This month / This year" is the
   textbook-correct use. "Account / Billing / Notifications" tabs pass when they are views of one
   account's settings; destinations that are not views of one thing go in the navigation, not in
@@ -250,3 +263,5 @@ A content structure is a table per flow (Basis: judgment):
 [nng-flat-deep]: https://www.nngroup.com/articles/flat-vs-deep-hierarchy/
 [jarrett-protocol]: https://www.uxmatters.com/mt/archives/2010/06/the-question-protocol-how-to-make-sure-every-form-field-is-necessary.php
 [gds-personal-info]: https://www.gov.uk/service-manual/design/collecting-personal-information-from-users
+[wwdc-essential-design]: https://developer.apple.com/videos/play/wwdc2017/802/
+[nng-you-are-here]: https://www.nngroup.com/articles/navigation-you-are-here/

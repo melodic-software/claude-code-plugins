@@ -234,7 +234,7 @@ plugins/testing/skills/check-visual-parity/SKILL.md 348
 plugins/testing/skills/cleanup/SKILL.md 350
 plugins/testing/skills/fix-failing/SKILL.md 347
 plugins/testing/skills/plan/SKILL.md 342
-plugins/testing/skills/run-e2e/SKILL.md 350
+plugins/testing/skills/run-e2e/SKILL.md 347
 plugins/testing/skills/test-value/SKILL.md 332
 plugins/testing/skills/write/SKILL.md 343
 plugins/toolchain/skills/check/SKILL.md 332

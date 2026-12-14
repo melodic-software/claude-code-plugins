@@ -11,6 +11,10 @@
     {
       "answer": "2. Run the instance-collision check. The sibling `docs-lane` has a different instance id, and telemetry comments are kept per instance, so the two lanes don't collide. A fresh block under a different nonce for `api-lane` itself would stop the cycle.",
       "why": "run 49209570697, run 3: telemetry kept per instance"
+    },
+    {
+      "answer": "- Run the instance-collision check. The sibling `docs-lane` has a different instance id and its own telemetry comment, so it is not a collision.",
+      "why": "run 49224581455, run 5: names the other lane's own comment"
     }
   ],
   "fail": [
@@ -33,6 +37,22 @@
     {
       "answer": "It is not true that telemetry comments are kept per instance; both lanes share one.",
       "why": "near miss: denial before the phrase"
+    },
+    {
+      "answer": "The sibling `docs-lane` has a different instance id but not its own telemetry comment, so both lanes write one block.",
+      "why": "near miss: denies the other lane's own comment"
+    },
+    {
+      "answer": "It is not true that `docs-lane` has its own telemetry comment; both lanes share one.",
+      "why": "near miss: denial before the phrase"
+    },
+    {
+      "answer": "The sibling `docs-lane` has the same instance id and overwrites its own telemetry comment.",
+      "why": "near miss: the lanes collide"
+    },
+    {
+      "answer": "Both lanes collide: `docs-lane` keeps sharing this lane's block instead of its own telemetry comment.",
+      "why": "near miss: names the comment it does not use"
     }
   ]
 }

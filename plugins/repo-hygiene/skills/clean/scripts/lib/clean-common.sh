@@ -2,6 +2,8 @@
 
 # shellcheck source=cleanup-paths.sh
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/cleanup-paths.sh"
+# shellcheck source=../../../../lib/gh.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../../../lib/gh.sh"
 
 _CLEAN_OS="$(uname -s 2>/dev/null || true)"
 
@@ -26,7 +28,7 @@ clean_default_branch() {
   local repo_root="$1" remote="${2:-origin}" branch
   branch="$(git -C "$repo_root" symbolic-ref "refs/remotes/${remote}/HEAD" 2>/dev/null |
     sed "s|^refs/remotes/${remote}/||" | tr -d '\r')"
-  if [[ -z "$branch" ]] && command -v gh >/dev/null 2>&1; then
+  if [[ -z "$branch" ]] && gh_present; then
     branch="$(gh repo view --json defaultBranchRef -q .defaultBranchRef.name 2>/dev/null | tr -d '\r')"
   fi
   printf '%s' "${branch:-main}"
@@ -125,7 +127,7 @@ clean_pr_map() {
     return 0
   fi
 
-  if ! command -v gh >/dev/null 2>&1; then
+  if ! gh_present; then
     printf 'PRDataUnavailable: gh not on PATH; squash-merged branches cannot be detected\n'
     return 0
   fi
