@@ -55,6 +55,9 @@ baseline.
 - **Every dependency is a coupling point.** Weigh, at adoption time, the
   cost this coupling can impose later: abandonment, a pricing pivot, a
   license change, security posture, and exit cost.
+  Size exit cost by its cheapest exit: patching the dependency in place or
+  forking it, which most package managers and build tools support through a
+  patch or source-override mechanism, against rewriting what depends on it.
   Name all five of these costs in the reply, in those words, including when the research is still to come.
 - **Building what already exists is a finding.** Re-implementing a solved,
   well-served problem (native or vetted) is a selection error in the other
@@ -123,6 +126,7 @@ which carves tool/dependency selection out to this skill.
 - Load-bearing field survey and vendor evaluation: /discovery:research.
 - Challenge inherited precedent generally: /discipline:reason-dont-recite.
 - Idiom or structure consistency without dependency choice: /discipline:reuse-or-replace.
+- Build or adopt an interface component (dialog, menu, date picker): /user-interface:design (if enabled).
 
 ## Gotchas
 
