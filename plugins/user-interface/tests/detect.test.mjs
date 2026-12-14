@@ -885,6 +885,15 @@ describe("own marketplace", () => {
     assert.match(out.uncertain?.["/playwright:playwright"] ?? "", /playwright@claude-plugins-official/);
   });
 
+  test("Expo's own copy of its plugin counts as installed, and another marketplace's expo is uncertain", () => {
+    const route = "expo@claude-plugins-official";
+    assert.ok(detectWith([self(), record(route)]).installed.includes(route));
+    assert.ok(detectWith([self(), record("expo@expo-plugins")]).installed.includes(route));
+    const other = detectWith([self(), record("expo@other-market")]);
+    assert.ok(!other.installed.includes(route));
+    assert.equal(other.uncertain?.[route], "expo is installed as expo@other-market, not expo@claude-plugins-official");
+  });
+
   test("a record with a missing installPath does not null detection", () => {
     const out = detectWith([
       record("ghost@fixture-market", { installPath: join(scratch, "no-such-dir") }),

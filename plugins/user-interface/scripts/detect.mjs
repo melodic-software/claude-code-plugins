@@ -24,6 +24,8 @@ const PACKAGES = [
 ];
 /** The stacks a routing row's `stack` may name, each the name of the package a project on it depends on. */
 const STACKS = ["expo"];
+/** Expo also publishes its plugin from its own marketplace: https://docs.expo.dev/skills/ */
+const VENDOR_COPIES = { "expo@claude-plugins-official": ["expo@expo-plugins"] };
 const TOKEN_FILE = /(^|[.-])tokens?\.json$|\.tokens$|^style-dictionary\.config\./i;
 const TOKEN_DIRS = ["", "tokens", "design", "styles", "src/styles"];
 const DOC_FILE = /^(design|design-system|styleguide|style-guide)\.md$/i;
@@ -468,7 +470,7 @@ const lists = {
   pluginList: once(() => fromFileOr(opts["plugin-list-json"], ["plugin", "list", "--json"])),
   mcpList: once(() => fromFileOr(opts["mcp-list"], ["mcp", "list"])),
 };
-const detectRows = (rows) => installed(rows, { pluginRoot: ROOT, home: opts.home, projectDir: opts.project, projectMcpServers: project.mcp_servers, ...lists });
+const detectRows = (rows) => installed(rows, { pluginRoot: ROOT, home: opts.home, projectDir: opts.project, projectMcpServers: project.mcp_servers, vendorCopies: VENDOR_COPIES, ...lists });
 const presence = (rows) => {
   const { installed: ids } = detectRows(rows.map((r, i) => ({ ...r, id: `${r.id}\u0000${i}` })));
   return rows.map((r, i) => (ids ? ids.includes(`${r.id}\u0000${i}`) : null));
