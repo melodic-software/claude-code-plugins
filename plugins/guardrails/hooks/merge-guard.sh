@@ -439,7 +439,7 @@ def uq: if all((.Parts // [])[]; .Type == "Lit" or (.Type == "SglQuoted" and (.D
   then [(.Parts // [])[] | if .Type == "SglQuoted" then .Value else ([.Value // (.Parts[]?.Value)] | join("")) | gsub("\\\\(?<c>.)"; .c) end] | join("")
   else null end;
 def cw: (.Args // []) | map(uq) | . as $w
-  | ([range(0; length) | select(($w[.] // "") | IN("command", "builtin", "-p", "--") | not)] | first) as $i
+  | ([range(0; length) | select(($w[.] // "") | IN("command", "builtin", "nohup", "-p", "--") | not)] | first) as $i
   | if $i == null then "" else $w[$i] end;
 def repo($r; $j): if ($r[$j] // "") | IN("-R", "--repo") then repo($r; $j + 2)
   elif ($r[$j] // "") | test("^(--repo=|-R.)") then repo($r; $j + 1) else $j end;

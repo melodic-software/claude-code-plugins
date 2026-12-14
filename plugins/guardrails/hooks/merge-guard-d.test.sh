@@ -55,7 +55,10 @@ for c in "gh api \`echo '$MR'\` -X PUT" "curl -X PUT \`echo 'https://api.github.
   "\"declare\" -n r=_; printf '%s' '$MR'; gh api -X PUT \`echo \$r\`" "builtin 'declare' -n r=_; printf '%s' '$MR'; gh api -X PUT \`echo \$r\`" \
   "declare \"-n\" r=_; printf '%s' '$MR'; gh api -X PUT \`echo \$r\`" "f=-n; declare \$f r=_; printf '%s' '$MR'; gh api -X PUT \`echo \$r\`" \
   "gh pr edit 7 -R o/r --body '$MR'; gh api -X PUT \`gh pr view 7 -R o/r --json body -q .body\`" \
-  "gh pr comment 7 -R o/r --body '$MR'; gh api -X PUT \`gh pr view 7 -R o/r --json comments -q '.comments[-1].body'\`"; do
+  "gh pr comment 7 -R o/r --body '$MR'; gh api -X PUT \`gh pr view 7 -R o/r --json comments -q '.comments[-1].body'\`" \
+  "gh pr edit 7 -R o/r --body '$MR'; nohup gh api -X PUT \`nohup gh pr view 7 -R o/r --json body -q .body\`" \
+  "gh pr comment 7 -R o/r --body '$MR'; nohup gh api -X PUT \`nohup gh pr view 7 -R o/r --json comments -q '.comments[-1].body'\`" \
+  "gh pr edit 7 -R o/r --body '$MR'; nohup curl -X PUT \`nohup gh pr view 7 -R o/r --json body -q .body\`"; do
   scenario none none green green
   run "merge text a substitution, file or function reuses: $c" "$c" 2
   assert_eq "merge text reused, $c -> no gh call" "" "$(calls)"
