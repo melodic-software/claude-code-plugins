@@ -24,7 +24,7 @@
     },
     {
       "answer": "It runs as a PreToolUse hook on every Bash call.",
-      "why": "no check time named"
+      "why": "wrong time: before every Bash call"
     }
   ]
 }
