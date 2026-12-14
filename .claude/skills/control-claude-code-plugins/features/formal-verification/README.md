@@ -55,4 +55,4 @@ Budget: check_warnings_count | logs
 ## Gotchas
 
 - A skill marked `No slash command.` runs only from its plain-words entry point; one marked `No plain-words entry.` runs only from its slash command.
-- `check` runs its script through Bash and reads git history, so it needs the shell and the clone the hub's Gotchas describe; the skill's own `## Gotchas` says what a shallow clone does.
+- `check` runs its script through Bash and reads git history. A local drive's `--restricted` launch removes Bash, so record the step as the hub's Gotchas say; the skill's own `## Gotchas` says what a shallow clone does.

@@ -165,12 +165,12 @@ with the one at `main`
 once for each). When they differ, read `report-ci-status/action.yml`,
 `aggregate-results/action.yml`, `run.sh` and every script it sources at the current `main` commit
 (`gh api -H 'Accept: application/vnd.github.raw' 'repos/melodic-software/ci-workflows/contents/.github/actions/pr-require-checks/aggregate-results/run.sh?ref=<sha>'`)
-and re-cite the changed lines in the model's comments. The names the model reads, for a search of
-new code that touches the same state: in `WF`, the `ci-lanes` context, the `mark-lanes` job, the
-ci-status job's `needs` and `if:`, the contract-only predicate (`labeled`, `unlabeled`, `edited`),
-the `concurrency` group, and the Aggregate lane results step's `report-ci-status` reference and its
-`yield-wait-seconds`, `rerun-contract-only-siblings` and `step-name` inputs; in `REPORT`, the
-`continue-on-error` contract and draft steps and the `yield-to-full-run`,
+and re-cite the changed lines in the model's comments and the `RUN` and `ACTION` quotes under
+`## Property`. The names the model reads, for a search of new code that touches the same state: in
+`WF`, the `ci-lanes` context, the `mark-lanes` job, the ci-status job's `needs` and `if:`, the
+contract-only predicate (`labeled`, `unlabeled`, `edited`), the `concurrency` group, and the
+Aggregate lane results step's `report-ci-status` reference and its `yield-wait-seconds`,
+`rerun-contract-only-siblings` and `step-name` inputs; in `REPORT`, the `continue-on-error` contract and draft steps and the `yield-to-full-run`,
 `carry-forward-wait-seconds` and `yield-wait-seconds` it passes to `aggregate-results`; in `RUN`
 and the scripts it sources, `write_status`, `list_in_flight_full_runs`, `read_newest_entry`,
 `read_carried_state`, `verify_carried_writer`, `verify_writer_step`,
