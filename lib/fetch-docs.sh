@@ -334,7 +334,7 @@ http_get() {
 retry_after_wait() {
   local _ra_s _ra_ref
   if [[ "$H_RETRY_AFTER" =~ ^[0-9]+$ ]]; then
-    _ra_s=$((RETRY_AFTER_CAP_S + 1))
+    _ra_s=999999999
     [[ ${#H_RETRY_AFTER} -gt 9 ]] || _ra_s=$((10#$H_RETRY_AFTER))
   elif dc_http_date_epoch _ra_s "$H_RETRY_AFTER"; then
     if ! dc_http_date_epoch _ra_ref "$H_DATE"; then
@@ -364,9 +364,11 @@ note_retry_after() {
   if [[ -n "$2" && (-z "$G_HELD" || $1 -ge $G_HELD) ]]; then G_RETRY_AFTER="$2"; fi
 }
 
+raise_held() { [[ -n "$G_HELD" && $G_HELD -gt $1 ]] || G_HELD="$1"; }
+
 hold() {
   map_put HELD "$1" "$H_STATUS $2 $H_RETRY_AFTER"
-  [[ -n "$G_HELD" && $G_HELD -gt $2 ]] || G_HELD="$2"
+  raise_held "$2"
 }
 
 http_get_patient() {
@@ -376,6 +378,7 @@ http_get_patient() {
   if map_get HELD "$key" held; then
     read -r held told after <<<"$held"
     note_retry_after "$told" "$after"
+    raise_held "$told"
     H_RC=0 H_STATUS="$held" H_EFF="$1" H_CTYPE="" H_CTYPE_LC=""
     return 0
   fi

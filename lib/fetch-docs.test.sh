@@ -1312,6 +1312,22 @@ generic_case rcg-index-first https://docs.test/guide/page https://docs.test/llms
 assert_eq "retry: a page that is held from an earlier request records the header it gave" "unread http-429 61" \
   "$(jq -r '.pages[1] | "\(.state) \(.reason) \(.retry_after)"' "$src.out/manifest.json")"
 
+printf 9999999999 >"$TEST_TMPDIR/served-rcg-longer-copy/page.retry-after"
+generic_case rcg-longer-copy https://docs.test/guide/page
+assert_eq "retry: a ten-digit Retry-After counts as longer than one of 900 s" 9999999999 \
+  "$(jq -r '.pages[0].retry_after' "$src.out/manifest.json")"
+
+generic_served rcg-held-copy
+printf 429 >"$TEST_TMPDIR/served-rcg-held-copy/page.status"
+printf 5 >"$TEST_TMPDIR/served-rcg-held-copy/page.retry-after"
+printf '%s\n' '# Page' >"$TEST_TMPDIR/served-rcg-held-copy/index.md"
+printf 429 >"$TEST_TMPDIR/served-rcg-held-copy/index.md.status"
+printf 900 >"$TEST_TMPDIR/served-rcg-held-copy/index.md.retry-after"
+printf '%s\n' '- [Page](https://docs.test/guide/page/index.md): p' >"$TEST_TMPDIR/served-rcg-held-copy/llms.txt"
+generic_case rcg-held-copy https://docs.test/guide/page/index.md https://docs.test/guide/page
+assert_eq "retry: a copy held from an earlier page keeps its longer Retry-After on this page's record" 900 \
+  "$(jq -r '.pages[1].retry_after' "$src.out/manifest.json")"
+
 src="$TEST_TMPDIR/served-rc-generic"
 mkdir -p "$src"
 printf '%s\n' '# Page' 'body' >"$src/page"
