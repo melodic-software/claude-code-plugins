@@ -9,7 +9,8 @@ table (§3); drift found by that audit is recorded here.
 
 Patch. The "No standing discipline pass" invariant names the gates per lane: `CI Status` and the
 merge gate for every lane, and the admission gate for the Worker lane only, since the Merge lane has
-none. No topology, escalation contract, capability tier or invariant changes.
+none; `capability-aliases-windows.md` says the same. No topology, escalation contract or capability
+tier changes, and no invariant's meaning changes.
 
 ## [22.1.0] - 2026-12-13
 

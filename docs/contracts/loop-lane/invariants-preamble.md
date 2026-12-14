@@ -25,5 +25,6 @@ redundant with a lane that has the gate armed.
 
 **No standing discipline pass.** A lane runs no per-cycle discipline sweep, and its dispatch briefs
 carry no discipline preamble. A lane's output rests on its deterministic gates: `CI Status` and the
-merge gate for every lane, plus the admission gate for the Worker lane, the same premise that leaves ordinary loop output with no routine
-independent review ([capability-aliases-windows.md](capability-aliases-windows.md)).
+merge gate for every lane, plus the admission gate for the Worker lane, the same premise that
+leaves ordinary loop output with no routine independent review
+([capability-aliases-windows.md](capability-aliases-windows.md)).
