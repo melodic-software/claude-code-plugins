@@ -130,7 +130,7 @@ run_wait "$OTHER$NL$OTHER$NL$SHA" 0 "" "LIMIT${NL}EXIT 1" head --pr 5 --sha "$SH
 assert_exit "head: a stream gh refused for the subscription limit falls back to reads" 0 "$RC"
 assert_eq "head: after the limit refusal, the reads are 10 s apart" "10,10" "$(slept)"
 assert_contains "head: the limit refusal is reported on one EVENTS-LIMIT line" "$OUT" \
-  "ready-wait: EVENTS-LIMIT — gh refused the event stream for the account's subscription limit"
+  "ready-wait: EVENTS-LIMIT — gh rejected the event stream, possibly for the account's subscription limit"
 assert_eq "head: the EVENTS-LIMIT line prints once" 1 "$(grep -c EVENTS-LIMIT <<<"$OUT")"
 
 run_wait "$OTHER$NL$SHA" 0 "" "EXIT 1" head --pr 5 --sha "$SHA"

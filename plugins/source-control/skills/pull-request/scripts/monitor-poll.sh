@@ -33,8 +33,10 @@ reference/providers/github/pull-request/monitor.md "Poll checks over REST" in th
                       (clamped up to --interval if --interval is larger)
   --no-events         disable gh event listen and poll on --interval (same as MONITOR_POLL_EVENTS=0).
                       The watch also polls every PR on --interval when any PR's stream fails to
-                      attach or ends, first printing one EVENTS-LIMIT line when gh refused a
-                      stream for the account's event subscription limit
+                      attach or ends, first printing one EVENTS-LIMIT line when gh rejected a
+                      stream with the error it gives when the account's event subscription limit
+                      may have been reached. A finished PR's stream ending stops nothing; an
+                      open PR's stream ending polls that PR at once
   --baseline          re-arm only: the file a --snapshot run of this script wrote
   --snapshot          read the checks and the verdicts once, write them to this file under a marker line, then exit
   --cache-dir         keep each of this script's own reads' ETag and body (not the check reads, which
@@ -454,6 +456,7 @@ ev_review=""
 ev_safety=0
 ev_next_safety=0
 ev_done=""
+ev_ended=""
 
 ev_note_pid() {
   ev_pids+=" $1"
@@ -546,7 +549,7 @@ ev_note_limit() {
   ev_limited=1
   local p=""
   [[ "$multi" -eq 1 ]] && p="PR #$ev_pr "
-  echo "${p}EVENTS-LIMIT — gh refused an event stream for the account's subscription limit; the watch polls every ${INTERVAL}s"
+  echo "${p}EVENTS-LIMIT — gh rejected an event stream, possibly for the account's subscription limit; the watch polls every ${INTERVAL}s"
 }
 
 ev_note_line() {
@@ -590,7 +593,12 @@ ev_wait() {
     IFS= read -r -t "$rem" line <&3 || rc=$?
     if ((rc == 0)); then
       ev_split "$line"
-      [[ "$line" == __END__ ]] && ev_is_done "$ev_pr" && continue
+      if [[ "$line" == __END__ ]]; then
+        ev_is_done "$ev_pr" && continue
+        ev_wake+=" $ev_pr"
+        ev_ended+=" $ev_pr"
+        return 0
+      fi
       if [[ "$line" != __END__ ]]; then
         ev_is_wakeup_line "$line" || {
           ev_note_limit
@@ -607,7 +615,8 @@ ev_wait() {
             drained=$((drained + 1))
             if [[ "$line" == __END__ ]]; then
               ev_is_done "$ev_pr" && continue
-              ev_stop
+              ev_wake+=" $ev_pr"
+              ev_ended+=" $ev_pr"
               break
             fi
             ev_note_line
@@ -790,6 +799,13 @@ while true; do
       open_prs=$((open_prs - 1))
     fi
   done
+  for ended_pr in $ev_ended; do
+    ev_is_done "$ended_pr" || {
+      ev_stop
+      break
+    }
+  done
+  ev_ended=""
   ((round_full == 1)) && ev_next_safety=$((SECONDS + SAFETY_INTERVAL))
   ((open_prs > 0)) || exit 0
   [[ "$ONCE" -eq 1 && "$emitted" -eq 1 ]] && exit 0

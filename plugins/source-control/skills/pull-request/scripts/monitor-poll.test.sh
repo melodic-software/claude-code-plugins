@@ -455,7 +455,7 @@ out=$(STUB_EV_MODE=limit run_poll --safety-interval 60)
 assert_exit "subscription limit on attach: falls back and exits 0" 0 "$?"
 assert_contains "subscription limit on attach: watch completes" "$out" "PR #5 MERGED — watch complete"
 assert_contains "subscription limit on attach: one EVENTS-LIMIT line names the limit and the polling" "$out" \
-  "EVENTS-LIMIT — gh refused an event stream for the account's subscription limit; the watch polls every 0s"
+  "EVENTS-LIMIT — gh rejected an event stream, possibly for the account's subscription limit; the watch polls every 0s"
 assert_eq "subscription limit on attach: the line prints once" 1 "$(grep -c EVENTS-LIMIT <<<"$out")"
 assert_not_contains "subscription limit on attach: gh's own text stays out of the watch" "$out" "HTTP 422"
 
@@ -730,6 +730,39 @@ assert_contains "two PRs, a merged PR's stream ends: PR 6 completes on its event
   "PR #6 MERGED — watch complete"
 sleep 0.2
 assert_eq "two PRs, a merged PR's stream ends: every gh event listen is cleaned up on exit" "gone" "$(all_gone "$EVME/pid")"
+
+EVMU="$TEST_TMPDIR/ev-multi-unpolled"
+mkdir -p "$EVMU/feed"
+mkfifo "$EVMU/feed/5" "$EVMU/feed/6"
+exec 4<>"$EVMU/feed/5" 5<>"$EVMU/feed/6"
+echo 99 >"$EVMU/merge_at"
+echo 99 >"$EVMU/merge_at.6"
+(cd "$OUTSIDE" && PATH="$STUB_DIR:$PATH" \
+  GH_STUB_COUNT="$EVMU/count" \
+  STUB_EV_MODE=feed \
+  STUB_EV_FEED_DIR="$EVMU/feed" \
+  STUB_EV_PID="$EVMU/pid" \
+  STUB_MERGE_FILE="$EVMU/merge_at" \
+  timeout 20 bash "$POLL" --pr 5,6 --interval 60 --safety-interval 60 --checkout "$CHECKOUT" >"$EVMU/out" 2>&1) &
+mp_pid=$!
+wait_count "$EVMU/count.6" 1
+echo 2 >"$EVMU/merge_at"
+printf '__EOF__\n' >&4
+wait_count "$EVMU/count" 2
+sleep 0.5
+assert_contains "two PRs, a PR's stream ends before the watch saw it merge: that PR is polled at once" \
+  "$(cat "$EVMU/out")" "PR #5 MERGED — watch complete"
+echo 2 >"$EVMU/merge_at.6"
+ev_json "com.github.pull_request.state.changed.v1" >&5
+wait "$mp_pid"
+rc=$?
+exec 4>&- 5>&-
+assert_exit "two PRs, a PR's stream ends before the watch saw it merge: the other PR's event still wakes the watch" 0 "$rc"
+assert_contains "two PRs, a PR's stream ends before the watch saw it merge: PR 6 completes on its event" \
+  "$(cat "$EVMU/out")" "PR #6 MERGED — watch complete"
+sleep 0.2
+assert_eq "two PRs, a PR's stream ends before the watch saw it merge: every gh event listen is cleaned up" "gone" \
+  "$(all_gone "$EVMU/pid")"
 
 EVMF="$TEST_TMPDIR/ev-multi-fail"
 mkdir -p "$EVMF"

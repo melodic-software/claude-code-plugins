@@ -192,12 +192,13 @@ The poll keeps its 90s cadence: readiness needs every check terminal, the curren
      `MONITOR_POLL_EVENTS=0`). Exits 0 with `PR #<N> <state> — watch complete` once the PR is
      merged or closed. With several PRs, that line marks one PR leaving the watch, and the watch
      exits 0 after the last PR's line.
-   - Prints one `EVENTS-LIMIT — …` line (after the PR number, with several PRs) when gh refused a
-     stream for the account's event subscription limit, then polls every PR on `--interval`. On
+   - Prints one `EVENTS-LIMIT — …` line (after the PR number, with several PRs) when gh rejected a
+     stream with the error it gives when the account's event subscription limit may have been
+     reached, then polls every PR on `--interval`. On
      that line, delete the event subscriptions of merged and closed PRs as §3.0.6 does, then re-arm
      the watch once as at the deadline (`TaskStop`, the snapshot run, the arming call with
      `--baseline`). When the re-armed watch prints `EVENTS-LIMIT` again, leave it polling and report
-     that the account's subscription limit holds the watch to polling.
+     that gh rejected the stream, possibly for the account's subscription limit, so the watch polls.
    - Exits 2 with a `RATE-LIMITED` line on a rate-limit error. Re-arm only after the wait the
      [API budget](../../../reference/providers/github/README.md#api-budget) sets.
    - Emits one `name: bucket` line for each check that newly reaches `pass`, `fail` or `cancel`,
