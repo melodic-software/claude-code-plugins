@@ -174,7 +174,7 @@ otherwise they run only in a person's own Claude Code session:
 `multi-agent`, `naming`, `overengineering`, `pixel-art`, `playgrounds`, `plugin-diagnostics`,
 `plugin-profiles`, `plugin-quality`, `powershell-format`, `prototype`, `python-format`,
 `repo-fleet-hygiene`, `repo-hygiene`, `retro-audio`, `review`, `songwriting`,
-`speech`, `spelling`, `sql-server`, `tdd`, `testing-hooks`, `themes`, `toolchain`, `user-experience`,
+`speech`, `spelling`, `sql-server`, `suno`, `tdd`, `testing-hooks`, `themes`, `toolchain`, `user-experience`,
 `visualization`, `wizard`, `work-items`, `writing`, `x`.
 
 ## Simplify pass on every pull request

@@ -575,10 +575,13 @@ approval) and appear as standard tools. The connect cost differs by transport: a
 costs a **local process spawn on every session that enables the plugin**, used or not; an **HTTP/SSE/WS**
 server spawns no local process but still auto-connects (its trust prompt + tool-schema context cost).
 Tool-search deferral hides the tool *schema* from context until first use but does **not** defer the
-stdio spawn or the connect. That auto-start cost is why the default is **not** to ship MCP: exactly
-one marketplace plugin ships one (`miro`, the dedicated Miro board capability, per
-[ADR 0092](adr/0092-carry-only-the-miro-mcp-server-in-a-plugin.md)), and the
-discriminator below keeps it rare, reserved for a plugin genuinely useless without its server. A
+stdio spawn or the connect. That auto-start cost is why the default is **not** to ship MCP: two
+marketplace plugins ship one, each a dedicated server plugin under rule 2 below (`miro`, the
+Miro board capability, per [ADR 0092](adr/0092-carry-only-the-miro-mcp-server-in-a-plugin.md); and
+`suno`, Suno's vendor-hosted server, per
+[ADR 0151](adr/0151-ship-suno-s-official-mcp-server-in-a-dedicated-suno-plugin.md) and
+[its review record](plugin-acceptance-security-reviews.md#review-record-suno-third-party-remote-mcp-server)),
+and the discriminator below keeps it rare, reserved for a plugin genuinely useless without its server. A
 credentialed SHIP additionally ships `defaultEnabled: false`, so its server does not auto-start for
 consumers who never opt in.
 
@@ -809,8 +812,10 @@ interpolation, or what a plugin may bundle.
 2. **MCP servers: `.mcp.json` / inline in `plugin.json`.** `miro` is the only plugin that ships a
    **local** `stdio`, bundled server (its record in
    [the review log](plugin-acceptance-security-reviews.md#review-record-miro-first-party-mcp-server-accept-2026-07-12));
-   no plugin ships a **remote**
-   server, which remains the higher-scrutiny case. A plugin's MCP server **starts automatically when the plugin is enabled**
+   `suno` is the only plugin that ships a **remote** server, Suno's vendor-hosted `https://api.suno.com/mcp`
+   (its record in
+   [the review log](plugin-acceptance-security-reviews.md#review-record-suno-third-party-remote-mcp-server)).
+   A remote server remains the higher-scrutiny case. A plugin's MCP server **starts automatically when the plugin is enabled**
    (subject to per-server approval), unless it ships `defaultEnabled: false`. Check: the server host/URL and who runs it (first-party vs a third party you're delegating trust
    to); transport (local `stdio` vs remote `http`/`sse`/`ws`); **what data leaves the machine**, since a remote
    server receives whatever Claude sends and, if it returns external content, is a prompt-injection vector
@@ -1108,5 +1113,7 @@ playbook:
   consuming repo and integration flow (2026-07-13).
 - [ADR 0092](adr/0092-carry-only-the-miro-mcp-server-in-a-plugin.md), the MCP carry verdicts for
   medley's servers (2026-07-12).
+- [ADR 0151](adr/0151-ship-suno-s-official-mcp-server-in-a-dedicated-suno-plugin.md), Suno's official
+  MCP server shipped in a dedicated `suno` plugin, a second rule-2 SHIP (2026-12-13).
 - [ADR 0101](adr/0101-resolve-ecosystem-specifics-from-the-consumer-repository.md), ecosystem
   specifics resolved from the consumer repository (2026-11-13).
