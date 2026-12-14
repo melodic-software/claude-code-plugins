@@ -515,6 +515,14 @@ assert_eq "the default frontier reads no status" "#1,#2,#3,#4,#5|" "$(ids)|$(cat
 run_field_frontier field '{"fieldfake:o/r#1":"needs-human","fieldfake:o/r#2":"needs-triage","fieldfake:o/r#3":"needs-spec","fieldfake:o/r#4":"needs-triage","fieldfake:o/r#5":"agent-ready"}' --autonomous
 assert_eq "a field that mirrors the labels changes no frontier answer" "#2,#5" "$(ids)"
 
+printf '%s\n' '{"schema_version":"1.0","provider":"fieldfake","config":{"lease_ttl_hours":24,"role_labels":{"human-gated":"gated","owner-decision":"awaiting-owner"}}}' >"$FIELD_BINDING"
+run_field_frontier field '{"fieldfake:o/r#1":"gated","fieldfake:o/r#2":"awaiting-owner","fieldfake:o/r#3":"needs-human","fieldfake:o/r#4":"needs-owner-decision","fieldfake:o/r#5":"agent-ready"}' --autonomous
+assert_eq "with the hold roles remapped, the role label and the default name are both hold states" "#5" "$(ids)"
+
+printf '%s\n' '{"schema_version":"1.0","provider":"fieldfake","config":{"lease_ttl_hours":24,"role_labels":{"owner-decision":""}}}' >"$FIELD_BINDING"
+run_field_frontier field "$FIELD_ALL" --autonomous
+assert_eq "a role label that cannot be resolved stops the frontier" "3|" "$RC|$OUT"
+
 STATUS_LM_BINDING="$TEST_TMPDIR/status-local-markdown.json"
 jq -n --arg dir "$TEST_TMPDIR/status-lm-items" \
   '{schema_version:"1.0",provider:"local-markdown",config:{lease_ttl_hours:24,storage_dir:$dir}}' \

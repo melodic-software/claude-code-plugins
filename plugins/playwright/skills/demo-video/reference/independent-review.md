@@ -12,7 +12,7 @@ Brief to send, filled in:
 ```text
 Review a demo video for a pull request. You did not make it; judge only what the frames show.
 
-Video: <work>/demo.mp4 (30 fps; frame N is at t = (N - 1) / 30)
+Video: <work>/demo.mp4 (<fps> fps, from the edit plan; frame N is at t = (N - 1) / <fps>)
 Quality-control sheets: <work>/quality-control/sheet-key-moments.png, <work>/quality-control/sheet-fail-*.png if present
 Quality-control report: <work>/quality-control/quality-control.json (machine checks; confirm or refute them from frames, do not trust them)
 What the demo should show: <one line per step, from script.json>

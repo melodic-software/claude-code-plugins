@@ -556,10 +556,12 @@ a skill-invoked shell script) takes the value through non-sensitive `${user_conf
 in skill or agent content, an explicit argument, or a component field that substitutes it. The
 custom environment variable is retired when the migration lands.
 
-A hook kill switch is such a scalar: per-hook selectivity ships as a `userConfig` boolean with a
-`default` of `true`, read through the hook mirror. Per-project control stays whole-plugin via
-scope-level `enabledPlugins`; a genuinely project-scoped per-hook behavior graduates to the tracked
-consumer-project file on demonstrated need, never a custom env channel.
+Every hook except the gates that confine a subagent must have its own `<name>_enabled` setting, never
+a custom env channel; a few shipped hooks do not have one yet.
+[hook-enablement](contracts/hook-enablement/README.md) owns the key, its user and repository layers
+and their precedence; for a security guard, a repository value can only turn the guard on. Some
+hooks, the `guardrails` guards among them, read only the user's value today.
+`enabledPlugins` turns the whole plugin on or off.
 
 A mod follows the same ownership. Its `register` receives the plugin's `userConfig` values as
 `options`, read from `pluginConfigs` in user settings or in managed settings for an organization.

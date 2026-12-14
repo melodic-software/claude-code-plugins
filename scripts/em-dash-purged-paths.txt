@@ -163,7 +163,6 @@ plugins/harness-config/*.md
 plugins/harness-config/skills/*/SKILL.md
 plugins/harness-config/skills/*/context/*.md
 plugins/harness-config/skills/*/reference/*.md
-plugins/harness-config/skills/*/templates/*.md
 # The harness-memory plugin was purged whole.
 plugins/harness-memory/*.md
 plugins/harness-memory/skills/*/SKILL.md

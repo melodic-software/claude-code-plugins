@@ -42,8 +42,8 @@ REMAPPED='{
   ]
 }'
 IDS="$(frontier_ids true "do-not-auto-pick" <<<"$REMAPPED")"
-assert_eq "autonomous frontier drops the configured remap, not the stale default" \
-  "github:o/r#1,github:o/r#5" "$IDS"
+assert_eq "autonomous frontier drops the configured remap and the default human-gated label" \
+  "github:o/r#1" "$IDS"
 
 EMPTY='{"schema_version":"1.0","items":[]}'
 COUNT="$(frontier_count false <<<"$EMPTY")"
@@ -210,6 +210,11 @@ assert_eq "configured hold lists and wayfind prefix decide the autonomous fronti
   "github:o/r#1,github:o/r#3,github:o/r#6" \
   "$(WIT_HOLD_LABELS_JSON='["on hold"]' WIT_HOLD_STATES_JSON='["parked"]' \
     WIT_WAYFIND_PREFIX='map:' frontier_ids true <<<"$CONFIGURED")"
+
+GATED_FIELD='{"schema_version":"1.0","items":[
+  {"id":"github:o/r#1","state":"open","assignees":[],"labels":["needs-human","gated"],"blocked_by_count":0,"status":"agent-ready"}]}'
+assert_eq "on field storage neither human-gated name holds as a label" \
+  "github:o/r#1" "$(frontier_ids true gated <<<"$GATED_FIELD")"
 
 LABELED='{"schema_version":"1.0","truncated":true,"items":[
   {"id":"github:o/r#1","labels":["area: ci"]},
