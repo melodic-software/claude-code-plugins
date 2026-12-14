@@ -76,9 +76,9 @@ the gate with the tool's name, since CI installs every hook tool first.
 
   --base <ref>     run only when the diff from <ref> touches lefthook.yml, .lefthook/**,
                    plugins/*/git-hooks/**, a hook plugin's lib/git-hooks/**, an asset
-                   its git-hooks/entries.json lists or this script, or adds or removes
-                   a plugins/*/.claude-plugin/plugin.json; otherwise report not
-                   applicable
+                   its git-hooks/entries.json lists, this script or one of its two
+                   scripts/git-hook-*.txt lists, or adds or removes a
+                   plugins/*/.claude-plugin/plugin.json; otherwise report not applicable
   --force          run whatever the diff
   --root <dir>     the repository whose hook entries are timed (default: this one)
   --runs <n>       runs per entry; an entry's time is the median (default 3)
@@ -198,7 +198,7 @@ over_list=scripts/git-hook-over-budget.txt
 if [[ -f "$ROOT/$over_list" ]]; then
   while read -r x os from _; do
     [[ -n "$x" && "$x" != \#* ]] || continue
-    [[ "$os" =~ ^(linux|windows)$ && "$from" =~ ^[1-9][0-9]*$ ]] || {
+    [[ "$os" =~ ^(linux|windows)$ && "$from" =~ ^[1-9][0-9]{0,8}$ ]] || {
       echo "GIT HOOK TIME BUDGET: $over_list: want <entry> <linux|windows> <lines>, got: $x $os $from" >&2
       exit 2
     }
@@ -366,7 +366,17 @@ done
 [[ -f "$fx/ruff.toml" ]] || : >"$fx/ruff.toml"
 [[ -f "$fx/biome.json" ]] || echo '{}' >"$fx/biome.json"
 [[ -f "$fx/.markdownlint-cli2.jsonc" ]] || echo '{}' >"$fx/.markdownlint-cli2.jsonc"
-[[ -f "$fx/PSScriptAnalyzerSettings.psd1" ]] || echo '@{}' >"$fx/PSScriptAnalyzerSettings.psd1"
+[[ -f "$fx/PSScriptAnalyzerSettings.psd1" ]] || cat >"$fx/PSScriptAnalyzerSettings.psd1" <<'EOF'
+@{
+    Rules = @{
+        PSPlaceOpenBrace           = @{ Enable = $true; OnSameLine = $true; NewLineAfter = $true; IgnoreOneLineBlock = $true }
+        PSPlaceCloseBrace          = @{ Enable = $true; NewLineAfter = $false; IgnoreOneLineBlock = $true }
+        PSUseConsistentIndentation = @{ Enable = $true; Kind = 'space'; IndentationSize = 4 }
+        PSUseConsistentWhitespace  = @{ Enable = $true; CheckOpenBrace = $true; CheckOpenParen = $true; CheckOperator = $true; CheckSeparator = $true }
+        PSAvoidUsingCmdletAliases  = @{ Enable = $true }
+    }
+}
+EOF
 printf 'fixture\n' >"$fx/README.md"
 g add -A && g commit -q -m base || exit 2
 base_sha="$(g rev-parse HEAD)"
@@ -390,7 +400,7 @@ write_fixture() {
   write_file src/four.js 'export const value%d = "item-%d";' ''
   write_file src/five.ts 'export const total%d: number = %d;' ''
   write_file src/six.go 'var value%d = "item-%d"' 'package fixture'
-  write_file src/seven.ps1 "Write-Output 'line %d of %d'" ''
+  write_file src/seven.ps1 "Write-Output 'line %d of %d'" $'git --version\ncurl --version\ndocker --version\njq --version'
   write_file docs/eight.md '- Item %d: the fixture lists entry %d.' $'# Fixture list\n'
   write_file docs/nine.md 'Line %d of the fixture guide, item %d.' $'# Fixture guide\n'
   write_file config/ten.json '  "key_%d": %d,' '{' '  "end": 0

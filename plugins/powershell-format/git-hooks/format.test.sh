@@ -99,8 +99,13 @@ cp "$NATIVE/random" "$NATIVE/random.cmd"
 new_repo
 alias_settings
 printf 'random\ngci .\n' >"$REPO/a.ps1"
-git -C "$REPO" add a.ps1
+# shellcheck disable=SC2016
+printf 'ran`dom\ngci .\n' >"$REPO/c.ps1"
+git -C "$REPO" add a.ps1 c.ps1
 PATH="$NATIVE:$PATH" check "$REPO" >/dev/null
+# shellcheck disable=SC2016
+expect "a program whose name holds a backtick is not rewritten either" \
+  "$(printf 'ran`dom\nGet-ChildItem .')" "$(git -C "$REPO" show :c.ps1)"
 expect "a program on PATH is not rewritten to the Get- command of the same name" \
   "$(printf 'random\nGet-ChildItem .')" "$(git -C "$REPO" show :a.ps1)"
 expect "the program itself never ran" "no" "$([[ -e "$WORK/native-ran" ]] && echo yes || echo no)"

@@ -174,6 +174,16 @@ if ((rc == 1)) && [[ "$out" == *"FAIL: commit-entry alone took"*"repositories th
 else
   fail "the excluded entry should fail at 120 lines when its row starts at 400 (exit $rc): $out"
 fi
+other=windows
+((x == 10)) && other=linux
+printf '%s\n' "commit-entry $other 120" >"$over"
+out="$(gate --root "$r" --force --runs 1 --budget-ms $((400 * x)) 2>&1)"
+rc=$?
+if ((rc == 1)) && [[ "$out" == *"FAIL: commit-entry alone took"* ]]; then
+  ok "an over-budget row for the other platform does not excuse the entry here"
+else
+  fail "a row for $other should not excuse the entry on this platform (exit $rc): $out"
+fi
 rm -f "$over"
 out="$(gate --root "$r" --force --runs 1 --budget-ms $((400 * x)) 2>&1)"
 rc=$?
@@ -189,6 +199,15 @@ if ((rc == 2)) && [[ "$out" == *"got: commit-entry mac 120"* ]]; then
   ok "a malformed over-budget row is a setup error that names the row"
 else
   fail "a malformed row should exit 2 naming it (exit $rc): $out"
+fi
+
+r="$TMP/ps-rules"
+make_root "$r" "cp PSScriptAnalyzerSettings.psd1 '$TMP/ps-rules.psd1'" ':'
+gate --root "$r" --force --runs 1 >/dev/null 2>&1
+if grep -q 'PSAvoidUsingCmdletAliases.*Enable = [$]true' "$TMP/ps-rules.psd1" 2>/dev/null; then
+  ok "a root with no analyzer settings still times PowerShell entries with formatting rules on"
+else
+  fail "the fixture's analyzer settings should turn formatting rules on: $(cat "$TMP/ps-rules.psd1" 2>&1)"
 fi
 
 r="$TMP/excluded-ci"

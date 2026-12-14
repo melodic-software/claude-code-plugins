@@ -366,7 +366,10 @@ function narrowNativePath($files) {
     $names = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
     foreach ($t in $files) {
         $src = readSource $t.File
-        if ($null -ne $src) { $names.UnionWith([string[]]@([regex]::Matches($src.Text, "[\w.+-]+").Value)) }
+        if ($null -eq $src) { continue }
+        foreach ($text in $src.Text, $src.Text.Replace('`', '')) {
+            $names.UnionWith([string[]]@([regex]::Matches($text, "[\w.+-]+").Value))
+        }
     }
     $native = Join-Path (Split-Path -Parent $env:PSSA_RANGES) "native-$PID"
     [void][System.IO.Directory]::CreateDirectory($native)
@@ -381,7 +384,9 @@ function narrowNativePath($files) {
             $stub = Join-Path $native $leaf
             if ([System.IO.File]::Exists($stub) -or -not [System.IO.File]::Exists($file)) { continue }
             [System.IO.File]::WriteAllText($stub, "")
-            if (-not $IsWindows) { [System.IO.File]::SetUnixFileMode($stub, [System.IO.File]::GetUnixFileMode($file)) }
+            if (-not $IsWindows) {
+                [System.IO.File]::SetUnixFileMode($stub, [System.IO.File]::GetUnixFileMode($file) -band 0x1FF)
+            }
         }
     }
     $env:PATH = $native

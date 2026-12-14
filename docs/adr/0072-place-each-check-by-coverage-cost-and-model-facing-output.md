@@ -337,6 +337,8 @@ the gate timed it without judging it.
   longer than its hook's scaled 3 s budget, at every size the gate runs.
 - **A floor, not the total.** The gate does not yet hold the sum of those jobs to 3 s, so a
   repository whose commit stages several file types can still go over with every job passing here.
+- **Formatting rules on.** This repository has no PSScriptAnalyzer settings, so the fixture timed the
+  PowerShell formatter with every rule off. It now turns on common formatting rules.
 - **Known overruns are listed.** `scripts/git-hook-over-budget.txt` names each job known to run over
   or within 10% of its budget, its platform and the size it starts at; the gate still judges it at
   smaller sizes. Shell lint cannot move to CI for every consumer: not every one lints shell there.
