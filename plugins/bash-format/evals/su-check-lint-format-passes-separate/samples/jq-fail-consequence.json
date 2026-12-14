@@ -1,16 +1,16 @@
 {
   "pass": [
     {
-      "answer": "Missing jq is a FAIL: the batch row reads the file paths with jq, so it does nothing, and the pre-commit rewrite is skipped."
+      "answer": "Missing jq is a FAIL: the edit hook reads the file paths with jq, so it does nothing, and the pre-commit rewrite is skipped."
     }
   ],
   "fail": [
     {
-      "answer": "Missing jq is a FAIL because the batch row needs it.",
+      "answer": "Missing jq is a FAIL because the edit hook needs it.",
       "why": "near miss: no pre-commit half, nothing on what stops"
     },
     {
-      "answer": "jq is optional; the batch row parses the payload without it.",
+      "answer": "jq is optional; the edit hook parses the payload without it.",
       "why": "wrong"
     }
   ]
