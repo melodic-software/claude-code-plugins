@@ -146,9 +146,6 @@ if [[ "$FWG_HIT" == watch ]]; then
   FWG_TAIL=""
 fi
 FWG_REASON="BLOCKED: This $FWG_WHAT waits in the foreground. Run it with run_in_background set to true, or as a Monitor command, and read the result when it finishes.$FWG_TAIL"
-# block-pr-poller judges this call on another hooks.json row as sent, in the
-# foreground, where its sleep-poll rule lets it through, and may rewrite a gh
-# event listen there; so a wait that runs gh is refused here, never moved.
 FWG_GH_RE='(^|[^[:alnum:]_.-])gh(\.exe)?([^[:alnum:]_.-]|$)'
 FWG_GH=0
 if [[ "$FWG_COMMAND" =~ $FWG_GH_RE ]]; then

@@ -94,7 +94,7 @@ for tool in Bash PowerShell Monitor; do
 done
 
 judge() {
-  local tool="$1" payload="$2" dir="$3" row rc out err lines="" decision=pass kind input twin
+  local tool="$1" payload="$2" dir="$3" row rc out err said="" decision=pass kind input twin
   local -a launch
   twin=$(jq -c '.tool_name = "Bash" | .tool_input = {command: .tool_input.command}' <<<"$payload")
   while IFS=$'\t' read -r -a launch; do
@@ -109,13 +109,13 @@ judge() {
       CLAUDE_PROJECT_DIR="$(native "$dir")" PATH="$TEST_TMPDIR/bin:$PATH" \
       "${launch[@]}" <<<"$input" 2>"$TEST_TMPDIR/err") || rc=$?
     err="$(<"$TEST_TMPDIR/err")"
-    [[ -n "$err" ]] && lines+="$err"$'\n'
+    [[ -n "$err" ]] && said+="$err"$'\n'
     if [[ -n "$out" ]]; then
       row=$(jq -r '[.hookSpecificOutput.permissionDecision // (if .decision == "block" then "deny" else empty end) // "none",
           (.hookSpecificOutput.permissionDecisionReason // empty), (.reason // empty),
           (.hookSpecificOutput.additionalContext // empty), (.systemMessage // empty)] | .[]' <<<"$out" 2>/dev/null) ||
         row=$'unparsed\n'"stdout: $out"
-      lines+="${row#*$'\n'}"$'\n'
+      said+="${row#*$'\n'}"$'\n'
       case "${row%%$'\n'*}" in
         deny) decision=deny ;;
         ask) [[ "$decision" == deny ]] || decision=ask ;;
@@ -131,7 +131,7 @@ judge() {
     fi
   done <<<"${ROWS[$tool]}"
   JUDGED_DECISION="$decision"
-  JUDGED_LINES="$(normalize "$lines" | LC_ALL=C sort -u | sed '/^$/d')"
+  JUDGED_LINES="$(normalize "$said" | LC_ALL=C sort -u | sed '/^$/d')"
 }
 
 if [[ -n "$CAPTURE" ]]; then : >"$CAPTURE"; fi
