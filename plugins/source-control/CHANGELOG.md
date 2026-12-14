@@ -3,6 +3,12 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [19.7.1] - 2026-12-14
+
+### Fixed
+
+- **`pull-request`: `open-pr-overlap.sh` says why it skipped the open pull request list**, adding the first line of `gh`'s or jq's error to its `skipped:` line instead of discarding it.
+
 ## [19.7.0] - 2026-12-14
 
 ### Added
