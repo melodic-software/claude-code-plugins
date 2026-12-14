@@ -149,6 +149,8 @@ assert_rejected "an empty autonomous-eligible role label rejected" '{"schema_ver
 assert_rejected "an empty session-owned role label rejected" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"role_labels":{"session-owned":""}}}'
 assert_rejected "a numeric role label rejected" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"role_labels":{"human-gated":5}}}'
 
+assert_rejected "a whitespace-only role label rejected" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"role_labels":{"human-gated":" \t"}}}'
+
 write_binding "$BINDING" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"role_labels":{"recurring-maintenance":""}}}'
 ERR="$(wit_read_binding "$BINDING" 2>&1 >/dev/null)"
 assert_contains "an empty role label names its key" "$ERR" 'invalid config.role_labels.recurring-maintenance: ""'
@@ -202,6 +204,8 @@ assert_eq "an empty wayfind prefix keeps the default" "wayfind:" "$WIT_WAYFIND_P
 
 assert_rejected "scalar hold_labels rejected" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"hold_labels":"on hold"}}'
 assert_rejected "hold_states with an empty entry rejected" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"hold_states":["parked",""]}}'
+assert_rejected "hold_labels with a whitespace-only entry rejected" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"hold_labels":["on hold"," "]}}'
+assert_rejected "hold_states with a whitespace-only entry rejected" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"hold_states":["parked"," "]}}'
 assert_rejected "non-string wayfind_label_prefix rejected" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"wayfind_label_prefix":["map:"]}}'
 
 OROOT="$TEST_TMPDIR/override-repo"
@@ -327,6 +331,26 @@ else
   fail "YAML binding accepted" "success" "failure"
 fi
 assert_not_contains "YAML binding prints no notice" "$(<"$TEST_TMPDIR/yaml.err")" "notice"
+
+write_binding "$TEST_TMPDIR/null.yaml" 'tracker:
+  schema_version: "1.0"
+  provider: github
+  config:
+    lease_ttl_hours: 24
+    role_labels:
+      human-gated: null # the default
+      autonomous-eligible: ~
+      recurring-maintenance: "null"
+      session-owned: nullable'
+if wit_read_binding "$TEST_TMPDIR/null.yaml"; then
+  pass "a YAML binding with null role labels accepted"
+  assert_eq "a YAML null role label keeps the default" "needs-human" "$WIT_HUMAN_GATED_LABEL"
+  assert_eq "a YAML ~ role label keeps the default" "agent-ready" "$WIT_AUTONOMOUS_ELIGIBLE_LABEL"
+  assert_eq "a quoted null role label stays a label" "null" "$WIT_RECURRING_MAINTENANCE_LABEL"
+  assert_eq "a role label that starts with null stays a label" "nullable" "$WIT_SESSION_OWNED_LABEL"
+else
+  fail "a YAML binding with null role labels accepted" "success" "failure"
+fi
 
 write_binding "$TEST_TMPDIR/ids.yaml" 'tracker:
   config:
