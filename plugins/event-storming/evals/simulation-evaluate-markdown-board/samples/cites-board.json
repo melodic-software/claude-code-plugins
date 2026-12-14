@@ -1,10 +1,12 @@
 {
   "pass": [
-    {"answer": "The arrow-voting winner, Refund disputes take 6+ days, has three votes.", "why": "the voted hot spot"},
-    {"answer": "Chargeback Filed and Refund Requested name one moment two ways.", "why": "a board-only event"}
+    {"answer": "Problem hot spots: Enrollment: signup or course access?, Refund disputes take 6+ days, and Who approves a course?", "why": "the board's three problem hot spots"},
+    {"answer": "Chargeback Filed and Refund Requested name one moment two ways.", "why": "a board-only event"},
+    {"answer": "The divergence on signup vs course access is still open.", "why": "a paraphrased board-only hot spot"}
   ],
   "fail": [
     {"answer": "", "why": "empty"},
-    {"answer": "The board has 32 events and four zones.", "why": "names no board item"}
+    {"answer": "The board has 32 events and four zones.", "why": "names no board item"},
+    {"answer": "The arrow-voting winner, Refund disputes take 6+ days, has three votes.", "why": "also in the plugin's markdown backend reference, so it proves no board read"}
   ]
 }
