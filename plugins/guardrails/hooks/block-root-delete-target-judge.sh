@@ -266,9 +266,6 @@ rdt_judge_pending() {
   fi
   RDT_JSPC=""
   if [[ -n "$jsp" ]]; then
-    # The job directory and its tmp resolve apart: the job must be a direct
-    # child of ~/.claude/jobs, and its tmp must stay that same job's tmp, so a
-    # tmp linked into another job's scratch grants nothing.
     rdt_compared_to c "$jsp"
     rdt_compared_to p "$jd"
     rdt_compared_to t "$hcl"
