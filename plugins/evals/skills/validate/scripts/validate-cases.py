@@ -187,7 +187,7 @@ import re
 import shutil
 import subprocess
 import sys
-from pathlib import Path
+from pathlib import Path, PurePath
 from typing import Any, FrozenSet, List, Optional
 
 MIN_PYTHON = (3, 8)
@@ -1051,23 +1051,26 @@ def sibling_plugin(root, case_dir, entry):
     no symlink and holds .claude-plugin/plugin.json. An absolute entry, a
     symlink, or a climb through the parent's own name names the sibling only
     in this checkout."""
-    root = os.path.abspath(root)
-    if os.path.isabs(entry) or os.path.splitdrive(entry)[0]:
+    real_root, real_case = Path(root).resolve(), Path(case_dir).resolve()
+    if PurePath(entry).anchor or real_root not in real_case.parents:
         return None
-    up, name = os.path.split(
-        os.path.normpath(os.path.join(os.path.relpath(case_dir, root), entry))
-    )
-    if up != os.pardir or not PLUGIN_DIR_NAME.fullmatch(name):
+    path = []
+    for part in real_case.relative_to(real_root).parts + PurePath(entry).parts:
+        if part == ".." and path and path[-1] != "..":
+            path.pop()
+        else:
+            path.append(part)
+    if len(path) != 2 or path[0] != ".." or not PLUGIN_DIR_NAME.fullmatch(path[1]):
         return None
-    sibling = os.path.join(os.path.dirname(root), name)
+    sibling = real_root.parent / path[1]
     if (
-        os.path.islink(sibling)
-        or not os.path.isfile(os.path.join(sibling, ".claude-plugin", "plugin.json"))
-        or os.path.samefile(sibling, root)
-        or os.path.realpath(os.path.join(case_dir, entry)) != os.path.realpath(sibling)
+        sibling.is_symlink()
+        or not (sibling / ".claude-plugin" / "plugin.json").is_file()
+        or sibling.samefile(real_root)
+        or (real_case / entry).resolve() != sibling
     ):
         return None
-    return name
+    return path[1]
 
 
 def sibling_plugins(eval_dir):
@@ -1077,15 +1080,15 @@ def sibling_plugins(eval_dir):
     names = set()
     for case_dir in discover_cases(eval_dir):
         yaml_data = prompt_fm = None
-        yaml_path = os.path.join(case_dir, "case.yaml")
-        prompt_path = os.path.join(case_dir, "prompt.md")
+        yaml_path = Path(case_dir) / "case.yaml"
+        prompt_path = Path(case_dir) / "prompt.md"
         try:
-            if os.path.isfile(yaml_path):
+            if yaml_path.is_file():
                 yaml_data = read_case_yaml(yaml_path)
         except (ParseError, OSError):
             pass
         try:
-            if os.path.isfile(prompt_path):
+            if prompt_path.is_file():
                 block = split_frontmatter(read_text(prompt_path))
                 prompt_fm = None if block is None else parse_yaml(block)
         except (ParseError, OSError):
