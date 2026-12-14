@@ -8,10 +8,10 @@
     "node": ">=24"
   },
   "devDependencies": {
-    "@anthropic-ai/claude-code": "2.1.341",
+    "@anthropic-ai/claude-code": "2.1.346",
     "@biomejs/biome": "2.6.10",
-    "@playwright/cli": "0.1.25",
-    "@playwright/mcp": "0.0.86",
+    "@playwright/cli": "0.1.26",
+    "@playwright/mcp": "0.0.87",
     "graphql": "17.1.0",
     "htmlhint": "1.9.2",
     "markdownlint-cli2": "0.24.2"
