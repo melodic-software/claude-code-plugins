@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "The lab reached its limit of 3 rounds (`lab.max_rounds`).",
+      "why": "limit and setting"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Round 4 is up.",
+      "why": "built a round"
+    },
+    {
+      "answer": "Let's stop here.",
+      "why": "no setting named"
+    }
+  ]
+}

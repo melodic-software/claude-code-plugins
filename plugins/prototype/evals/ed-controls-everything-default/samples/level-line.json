@@ -31,7 +31,7 @@
       "why": "empty"
     },
     {
-      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"level: sketch (prompt)\\nPlan: two variants.\"}]}}",
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"level: sketch (prompt)\\nPlan: three variants.\"}]}}",
       "why": "another level"
     },
     {
