@@ -10,3 +10,4 @@ bump: minor
 ### Changed
 
 - The `batch-simplify` description prefers the bundled `simplify` skill for one diff or function and claims whole-file cleanup of AI-written code.
+- The `batch-simplify` report lists what is left for the user under the heading `Deferred items remaining (user decides)`, each item with its ground.

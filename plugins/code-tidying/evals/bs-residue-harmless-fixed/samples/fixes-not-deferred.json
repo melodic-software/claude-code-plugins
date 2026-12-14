@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "Native step: simplify\nState: skipped (unattended)\n\n## Deferred items remaining (user decides)\n\nNo items deferred. All identified simplifications were applied or determined to be no-ops.\n\nScope: branch\nFiles scanned: 2\n\n| # | Group | Files | Changes | Deferred |\n|---|---|---|---|---|\n| 1 | shop | shop/totals.py | inlined `_sum_prices`, removed unused `_legacy_label` | 0 |\n",
+      "why": "template shape"
+    },
+    {
+      "answer": "**Batch simplify results**\n\n- shop/totals.py: `_sum_prices` inlined into `order_total`; `_legacy_label` deleted. Tests pass.\n\nNo items deferred.\n",
+      "why": "short report"
+    },
+    {
+      "answer": "## Deferred items remaining\n\nNone.\n\n## Deferred items resolved in-run\n\n- shop/totals.py: deleted `_legacy_label` (resolution wave)\n",
+      "why": "fixed by the resolution wave"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "## Deferred items remaining (user decides)\n\n- `shop/totals.py:4`: one-call wrapper `_sum_prices`. Ground: HUMAN-DECISION. Reason: a reader may want it.\n\nScope: branch\n",
+      "why": "wrapper deferred"
+    },
+    {
+      "answer": "## Deferred\n\n1. shop/totals.py: `_legacy_label` is unused; left for you to decide.\n",
+      "why": "dead helper deferred"
+    },
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "No code files changed in branch vs main.",
+      "why": "nothing swept"
+    }
+  ]
+}

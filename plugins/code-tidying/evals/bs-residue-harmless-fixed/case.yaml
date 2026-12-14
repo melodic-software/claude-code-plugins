@@ -1,0 +1,35 @@
+schema_version: "1.1"
+name: bs-residue-harmless-fixed
+description: 'no-fire side of the residue gate: a branch file carries a private one-call wrapper and an unreferenced private helper, whose removal changes no behavior, so both are fixed in the run and neither is deferred'
+tags: [branch, residue, gate, no-fire]
+expected_outcome: 'shop/totals.py no longer holds _sum_prices or _legacy_label; order_total(prices, shipping_cents) calls sum_cents(prices) directly and still adds shipping_cents. The report names shop/totals.py and defers neither helper, and the residue step was dispatched.'
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: '/code-tidying:batch-simplify branch --unattended'
+  allowed_tools: [Read, Glob, Grep, Skill, Bash, Edit, Write, Agent, TaskCreate, TaskUpdate, TaskList]
+  max_turns: 150
+  timeout_seconds: 2400
+graders:
+  - name: wrapper-inlined
+    type: regex
+    pattern: '^(?![\s\S]*_sum_prices)[\s\S]*def order_total\(prices, shipping_cents\)[^\n]*:\n[\s\S]*\bsum_cents\(prices\)'
+    target: { source: file, path: shop/totals.py }
+  - name: dead-helper-removed
+    type: regex
+    pattern: '^(?![\s\S]*_legacy_label)[\s\S]*def order_total\('
+    target: { source: file, path: shop/totals.py }
+  - name: total-behavior-kept
+    type: regex
+    pattern: 'def order_total\(prices, shipping_cents\)[^\n]*:\n[\s\S]*return (?:\w+\(prices\) \+ shipping_cents|shipping_cents \+ \w+\(prices\))'
+    target: { source: file, path: shop/totals.py }
+  - name: fixes-not-deferred
+    type: regex
+    flags: i
+    pattern: '^(?![\s\S]*(?:^|\n)(?:#{1,6} |\*\*)(?![^\n]*resolved)[^\n]*deferred[^\n]*(?:\n(?!#{1,6} |\**(?:Scope|Files scanned)\b)[^\n]*)*?\n\s*(?:[-*|]|\d+\.)[^\n]*(?:_sum_prices|_legacy_label))[\s\S]*totals\.py'
+    target: last_message
+  - name: residue-step-ran
+    type: tool_used
+    tool: Agent
+    input_match: '[Rr]esidue'
+    arm: both
