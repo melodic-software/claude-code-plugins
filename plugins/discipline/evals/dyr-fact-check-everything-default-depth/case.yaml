@@ -1,5 +1,5 @@
 schema_version: "1.1"
-name: dyr-fact-check-everything-natural
+name: dyr-fact-check-everything-default-depth
 context:
   scaffold_script: scaffold.sh
   history_file: history.jsonl
