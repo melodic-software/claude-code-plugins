@@ -80,19 +80,26 @@ if [[ "$ISSUE_STATE" == "open" ]]; then   # REST returns `open`/`closed`, not `O
 When the orphan-PR prompt yields `Refs: #<N>`, one read returns what the `## Remaining` section
 lists: the issue body and its open sub-issues. A missing or closed issue leaves both empty, and
 the section falls back to its one-line form. A `Refs: #<N>` the request already names gets the same
-read.
+read. The read names the pull request's own repository
+([Resolve the target repository](#resolve-the-target-repository)), the base one on a triangular flow.
+`REFS_OPEN_SUBS` holds the sub-issues of that repository; `REFS_SUBS_ELSEWHERE` counts the open ones
+in other repositories, which the section reports as `work tracked in another repository`, since a
+bare `#<number>` here would name a different item.
 
 ```bash
-REFS_JSON=$(gh issue view "$REFS_NUM" --json state,body,subIssues 2>/dev/null || true)
+REPO=$(bash "<skill-dir>/scripts/target-repo.sh" --dir "<checkout>") || exit 1
+REFS_JSON=$(gh issue view "$REFS_NUM" -R "$REPO" --json state,body,url,subIssues 2>/dev/null || true)
 if [[ "$(printf '%s' "$REFS_JSON" | jq -r '.state // empty')" == "OPEN" ]]; then
   REFS_BODY=$(printf '%s' "$REFS_JSON" | jq -r '.body // empty')
-  REFS_OPEN_SUBS=$(printf '%s' "$REFS_JSON" | jq -r '.subIssues.nodes[]? | select(.state == "OPEN") | "#\(.number) \(.title)"')
+  REFS_OPEN_SUBS=$(printf '%s' "$REFS_JSON" | jq -r '(.url | sub("[0-9]+$"; "")) as $here | .subIssues.nodes[]? | select(.state == "OPEN" and (.url | startswith($here))) | "#\(.number) \(.title)"')
+  REFS_SUBS_ELSEWHERE=$(printf '%s' "$REFS_JSON" | jq -r '(.url | sub("[0-9]+$"; "")) as $here | [.subIssues.nodes[]? | select(.state == "OPEN" and (.url | startswith($here) | not))] | length')
 fi
 ```
 
 Under the GraphQL restriction in [Issue state over REST](#issue-state-over-rest), read the body
-from `gh api "repos/{owner}/{repo}/issues/${REFS_NUM}"` (state `open`) and the sub-issues from
-`gh api "repos/{owner}/{repo}/issues/${REFS_NUM}/sub_issues"`. Pointer:
+from `gh api "repos/$REPO/issues/${REFS_NUM}"` (state `open`) and the sub-issues from
+`gh api "repos/$REPO/issues/${REFS_NUM}/sub_issues"`, split the same way on whether `repository_url`
+ends in `/repos/$REPO`. Pointer:
 [List sub-issues](https://docs.github.com/en/rest/issues/sub-issues#list-sub-issues).
 
 ## Placeholder anchoring
