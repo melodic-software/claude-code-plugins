@@ -5,6 +5,12 @@ All notable changes to the `harness-config` plugin are documented here. Format f
 
 Versions 0.51.8 to 0.51.9 and 0.51.11 to 0.51.14 were reserved by parallel branches and never released.
 
+## [7.5.1] - 2026-12-14
+
+### Changed
+
+- **`setup` probes `python3` at load time.** The check now has a pre-computed `python3` row, and `allowed-tools` grants only `command -v python3`, so the probe runs without a prompt. `assemble.sh` and `restatement-scan.py` need python3 to run. The skill still grants no way to run python3 itself.
+
 ## [7.5.0] - 2026-12-14
 
 ### Added
