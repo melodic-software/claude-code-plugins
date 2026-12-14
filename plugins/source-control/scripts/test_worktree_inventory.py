@@ -1,9 +1,10 @@
-"""Private repository fixtures for the opt-in Linux inventory."""
+"""Private repository fixtures for report-only worktree inventory."""
 
 import hashlib
 import json
 import os
 import runpy
+import shutil
 import stat
 import subprocess
 import sys
@@ -18,22 +19,21 @@ PROGRAM = Path(__file__).with_name("worktree-inventory.py").resolve()
 class Contract(unittest.TestCase):
     def test_refuses_other_platforms_before_discovery(self):
         with (
-            patch.object(sys, "platform", "win32"),
+            patch.object(sys, "platform", "darwin"),
             self.assertRaises(SystemExit) as refused,
         ):
             runpy.run_path(str(PROGRAM), run_name="__main__")
         self.assertEqual(refused.exception.code, 2)
 
 
-@unittest.skipUnless(sys.platform == "linux", "Linux/WSL inventory")
-class InventoryTest(unittest.TestCase):
+class Fixture(unittest.TestCase):
     def setUp(self):
         self.enterContext(patch.dict(os.environ))
         for name in ("GIT_DIR", "GIT_WORK_TREE", "GIT_CONFIG"):
             os.environ.pop(name, None)
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
-        self.home = Path(temp.name)
+        self.home = Path(temp.name).resolve()
         self.root = self.home / "work trees"
         self.main = self.home / "main"
         self.link = self.root / "group" / "unpublished"
@@ -47,6 +47,12 @@ class InventoryTest(unittest.TestCase):
             "GIT_ALLOW_PROTOCOL": "",
             "XDG_STATE_HOME": str(self.state),
         }
+        if sys.platform == "win32":
+            self.env.update(
+                SystemRoot=os.environ["SystemRoot"],
+                USERPROFILE=str(self.home),
+                PATH=os.environ["PATH"],
+            )
         self.git("config", "--global", "worktreeroot.path", self.root)
         self.git("init", "-q", "-b", "main", self.main)
         self.git(
@@ -70,6 +76,160 @@ class InventoryTest(unittest.TestCase):
     def add_link(self, path: Path) -> None:
         self.git("-C", self.main, "worktree", "add", "-q", "--detach", path)
 
+
+@unittest.skipUnless(sys.platform == "win32", "Native Windows inventory")
+class WindowsInventoryTest(Fixture):
+    def setUp(self):
+        super().setUp()
+        git = shutil.which("git")
+        if git is None:
+            self.fail("Git for Windows is required")
+        candidates = [p / "bin/bash.exe" for p in Path(git).resolve().parents]
+        candidates.append(Path(os.environ["ProgramFiles"]) / "Git/bin/bash.exe")
+        self.bash = next(
+            p for p in candidates if p.is_file() and p.with_name("git.exe").is_file()
+        )
+        self.assertTrue(self.bash.is_file())
+        self.args = ["--report-only", "--git-bash", str(self.bash)]
+
+    def preview(self, status=0, args=None):
+        proc = subprocess.run(
+            [
+                sys.executable,
+                "-I",
+                "-B",
+                PROGRAM,
+                *(self.args if args is None else args),
+            ],
+            cwd=self.home,
+            env=self.env,
+            timeout=20,
+            capture_output=True,
+        )
+        self.assertEqual(proc.returncode, status, proc.stdout + proc.stderr)
+        self.assertFalse(self.state.exists())
+        if status:
+            self.assertEqual(proc.stdout, b"")
+            return {}
+        self.assertEqual(proc.stderr, b"")
+        self.assertEqual(len(proc.stdout.splitlines()), 1)
+        result = json.loads(proc.stdout)
+        self.assertEqual(
+            set(result),
+            {
+                "schema",
+                "time",
+                "mode",
+                "complete",
+                "roots",
+                "observed",
+                "locked",
+                "outside",
+                "stores",
+                "issues",
+                "removed",
+                "would",
+            },
+        )
+        self.assertEqual(result["schema"], "worktree-inventory/1")
+        self.assertEqual(result["mode"], "report-only")
+        self.assertIs(result["complete"], True)
+        self.assertEqual([result[k] for k in ("issues", "removed", "would")], [0, 0, 0])
+        self.assertNotIn(b"unpublished", proc.stdout)
+        self.assertNotIn(b"private", proc.stdout)
+        return result
+
+    def test_locked_private_and_conditional_root(self):
+        other = self.home / "another root"
+        other.mkdir()
+        include = self.home / "conditional.inc"
+        self.git("config", "--file", include, "worktreeroot.path", other.as_posix())
+        self.git(
+            "config", "--global", "includeIf.gitdir:/other/.path", include.as_posix()
+        )
+        (self.home / ".config/git").mkdir(parents=True)
+        self.git("config", "--global", "include.path", "~/.config/git/maintenance.inc")
+        self.git("-C", self.main, "worktree", "lock", "--reason", "private", self.link)
+        self.add_link(self.home / "outside")
+        marker = self.link / "private"
+        marker.write_bytes(b"keep")
+        before = self.git("-C", self.main, "worktree", "list", "--porcelain", "-z")
+        result = self.preview()
+        self.assertEqual(
+            [result[k] for k in ("roots", "stores", "observed", "locked", "outside")],
+            [2, 1, 1, 1, 1],
+        )
+        self.assertEqual(
+            before, self.git("-C", self.main, "worktree", "list", "--porcelain", "-z")
+        )
+        self.assertEqual(marker.read_bytes(), b"keep")
+        include.unlink()
+        self.preview(4)
+
+    def test_empty_and_unavailable_roots_differ(self):
+        root = self.home / "empty"
+        root.mkdir()
+        self.git("config", "--global", "worktreeroot.path", root)
+        self.assertEqual(self.preview()["observed"], 0)
+        root.rmdir()
+        self.preview(4)
+        self.git("config", "--global", "worktreeroot.path", self.home.anchor)
+        self.preview(4)
+
+    def test_missing_registration_fails(self):
+        with (self.link / ".git").open("r+b") as marker:
+            marker.write(b"gitdir: nowhere\n")
+            marker.truncate()
+        self.preview(4)
+
+    def test_directory_junction_is_not_traversed(self):
+        junction = self.root / "jump"
+        self.make_junction(junction, self.home)
+        self.preview(4)
+
+    def make_junction(self, junction, target):
+        subprocess.run(
+            [os.environ["COMSPEC"], "/d", "/c", "mklink", "/j", junction, target],
+            check=True,
+            capture_output=True,
+            timeout=10,
+        )
+        self.addCleanup(junction.rmdir)
+
+    def test_corrupt_outside_checkout_is_incomplete(self):
+        outside = self.home / "sibling"
+        self.add_link(outside)
+        with (outside / ".git").open("r+b") as marker:
+            marker.write((self.link / ".git").read_bytes())
+            marker.truncate()
+        self.preview(4)
+
+    def test_registration_through_an_outside_junction_is_incomplete(self):
+        other = self.home / "other"
+        other.mkdir()
+        self.add_link(other / "checkout")
+        junction = self.home / "alias"
+        self.make_junction(junction, other)
+        admin = self.main / ".git/worktrees/checkout"
+        (admin / "gitdir").write_bytes(
+            (junction / "checkout/.git").as_posix().encode() + b"\n"
+        )
+        self.preview(4)
+
+    def test_no_default_git_bash_or_cleanup(self):
+        for args in (
+            [],
+            ["--report-only"],
+            self.args + ["--apply"],
+            [*self.args[:-1], "bash"],
+        ):
+            self.preview(2, args)
+        self.env["WORKTREE_REAP_SCRIPTS"] = str(self.home)
+        self.preview(2)
+
+
+@unittest.skipUnless(sys.platform == "linux", "Linux/WSL inventory")
+class InventoryTest(Fixture):
     def invoke(
         self, status: int = 0, args: tuple[str, ...] = ("--report-only",)
     ) -> None:
