@@ -3454,11 +3454,13 @@ def slash_skill(case, root):
 
 
 def skill_inputs(skill):
-    """The Skill call inputs that name a plugin skill, in both JSON spacings."""
+    """The Skill call inputs that name a plugin skill, with and without args, in
+    both JSON spacings."""
     short = skill.split(":", 1)[1]
     return [
-        json.dumps({"skill": name}, separators=separators)
+        json.dumps(call, separators=separators)
         for name in (skill, short)
+        for call in ({"skill": name}, {"skill": name, "args": ""})
         for separators in ((", ", ": "), (",", ":"))
     ]
 
