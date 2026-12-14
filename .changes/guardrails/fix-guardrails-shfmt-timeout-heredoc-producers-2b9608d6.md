@@ -9,5 +9,6 @@ bump: patch
 - The body-format guard judges a here-doc piped into `gh pr create`,
   `gh pr edit` or `gh issue create` from `cat`, `cat -`, `envsubst` or `tee`,
   also behind wrapper words such as `env` or `command`, never a program's
-  source such as `python3 - <<'PY'`, and treats
+  source such as `python3 - <<'PY'` or a here-doc a later `<` redirect
+  replaces, and treats
   `--body-file /dev/stdin` and `/dev/fd/0` like `--body-file -`.

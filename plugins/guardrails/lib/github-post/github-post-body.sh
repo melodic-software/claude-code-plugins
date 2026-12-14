@@ -114,7 +114,10 @@ ghpost::_heredoc_tie() {
       GHPOST_HD_CUR="$GHPOST_HD_PREV"
       ((in)) && GHPOST_HD_CUR=""
       ;;
-    1) GHPOST_HD_CUR="$GHPOST_HD_SEEN:$d" ;;
+    1)
+      GHPOST_HD_CUR="$GHPOST_HD_SEEN:$d"
+      ((late)) && GHPOST_HD_CUR=""
+      ;;
     *) GHPOST_HD_CUR="?" ;;
   esac
   GHPOST_HD_PREV=""

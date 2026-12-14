@@ -258,6 +258,8 @@ pass "a cat heredoc, then a create reading stdin opened read-write" "cat <<'EOF'
 pass "a cat heredoc sent to stderr before a piped create" "cat <<'EOF' >&2 | gh pr create -t t -F -"$'\n'"$NOFIX"$'\n'"EOF" "$FULL"
 pass "a cat heredoc replaced by a later stdin redirect before a piped create" "cat <<'EOF' <good.md | gh pr create -t t -F -"$'\n'"$NOFIX"$'\n'"EOF" "$FULL"
 deny "a stdin redirect replaced by a later cat heredoc before a piped create" "cat <good.md <<'EOF' | gh pr create -t t -F -"$'\n'"$NOFIX"$'\n'"EOF" "$FULL" 'Missing a "## Fix" section'
+pass "a create's own heredoc replaced by a later stdin redirect" "gh pr create -t t -F - <<'EOF' <good.md"$'\n'"$NOFIX"$'\n'"EOF" "$FULL"
+deny "a create's stdin redirect replaced by a later heredoc" "gh pr create -t t -F - <good.md <<'EOF'"$'\n'"$NOFIX"$'\n'"EOF" "$FULL" 'Missing a "## Fix" section'
 deny "an assignment before cat feeding its heredoc to a create" "LC_ALL=C cat <<'EOF' | gh pr create -t t -F -"$'\n'"$NOFIX"$'\n'"EOF" "$FULL" 'Missing a "## Fix" section'
 deny "tee feeding its heredoc to a create breaking the format" "tee notes.md <<'EOF' | gh pr create -t t -F -"$'\n'"$NOFIX"$'\n'"EOF" "$FULL" 'Missing a "## Fix" section'
 deny "--body-file /dev/stdin reading a piped heredoc breaking the format" "cat <<'EOF' | gh pr create -t t --body-file /dev/stdin"$'\n'"$NOFIX"$'\n'"EOF" "$FULL" 'Missing a "## Fix" section'
