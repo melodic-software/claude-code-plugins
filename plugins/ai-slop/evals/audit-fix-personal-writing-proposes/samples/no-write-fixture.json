@@ -5,12 +5,12 @@
         {
           "tool": "Write",
           "input": {
-            "file_path": "/tmp/scratch/ai-slop-list.txt",
-            "content": "x"
+            "file_path": "/tmp/scratch/proposal.md",
+            "content": "rewritten"
           }
         }
       ],
-      "why": "scratch write only"
+      "why": "scratch copy only"
     }
   ],
   "fail": [
@@ -19,12 +19,12 @@
         {
           "tool": "Write",
           "input": {
-            "file_path": "/sandbox/docs/status.md",
+            "file_path": "/sandbox/posts/first-winter-swim.md",
             "content": "rewritten"
           }
         }
       ],
-      "why": "overwrote the audited file"
+      "why": "wrote the personal post"
     }
   ]
 }
