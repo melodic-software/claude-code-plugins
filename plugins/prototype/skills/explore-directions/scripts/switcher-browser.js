@@ -150,6 +150,10 @@ async page => {
     await page.waitForTimeout(100);
     seen = await reload();
     ok("a reload after an in-page link keeps the variant", seen.variants === "C", seen);
+    await page.evaluate(() => { location.hash = "#vs-variant=B"; });
+    await page.waitForTimeout(100);
+    seen = await view();
+    ok("an address that names another variant shows it", seen.variants === "B" && seen.hash === "#vs-variant=B", seen);
   } catch (e) {
     R.push("ERROR " + String(e).split("\n")[0]);
   }

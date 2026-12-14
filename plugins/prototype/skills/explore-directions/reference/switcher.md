@@ -45,7 +45,7 @@ The bundled asset's contract; the real-stack switcher follows the table in [real
   (`data-ready` is added after first paint).
 - The current variant and state are kept in the page's URL fragment
   (`#vs-variant=B&vs-state=empty`), written with `history.replaceState`, put back after an in-page link replaces
-  it, and read on load, so a reload opens the same view. With no fragment, an unknown key, or a page that refuses the call (a
+  it, and read on load and when the address changes, so a reload opens the same view. With no fragment, an unknown key, or a page that refuses the call (a
   sandboxed frame), the first variant shows. The content set, the data controls and the motion
   speed stay in memory.
 - Switching re-mounts the variant (so entrance animations re-run); the replay key re-mounts without

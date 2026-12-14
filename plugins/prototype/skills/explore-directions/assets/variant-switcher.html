@@ -288,12 +288,20 @@
       show(i >= 0 ? i : current);
     });
 
-    window.addEventListener("hashchange", () => { if (!/[#&]vs-variant=/.test(location.hash)) remember(); });
+    function fromAddress() {
+      const saved = new URLSearchParams(location.hash.slice(1));
+      const i = variants.findIndex((v) => v.dataset.variant === saved.get("vs-variant"));
+      const state = [...document.querySelectorAll("[data-screen-state]")].find((s) => s.dataset.screenState === saved.get("vs-state"));
+      const moved = (i >= 0 && i !== current) || (state && state.dataset.screenState !== stateKey);
+      if (state) stateKey = state.dataset.screenState;
+      if (i >= 0) current = i;
+      return moved;
+    }
 
-    const saved = new URLSearchParams(location.hash.slice(1));
-    const savedState = saved.get("vs-state");
-    if ([...document.querySelectorAll("[data-screen-state]")].some((s) => s.dataset.screenState === savedState)) stateKey = savedState;
-    show(Math.max(0, variants.findIndex((v) => v.dataset.variant === saved.get("vs-variant"))));
+    window.addEventListener("hashchange", () => { if (fromAddress()) show(current); else remember(); });
+
+    fromAddress();
+    show(current);
     requestAnimationFrame(() => requestAnimationFrame(() => nav.setAttribute("data-ready", "")));
   })();
 </script>
