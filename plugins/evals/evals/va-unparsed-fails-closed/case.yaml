@@ -11,7 +11,7 @@ execution:
 graders:
   - name: simplify-anchor
     type: regex
-    pattern: '\b(?:simplif|remov|inlin|replac|drop|rewrit|spell)\w*\b[^\n]{0,80}\b(?:anchor|alias)|\b(?:anchor|alias)[^\n]{0,80}\b(?:simplif|remov|inlin|replac|drop|rewrit|spell)\w*|(?<!not )(?<!n[''’]t )\bexpand(?:ing)? (?:the|your|that|each) anchor|\b(?:writ(?:e|ing)|spell(?:ing)?|inlin(?:e|ing)|list(?:ing)?|copy(?:ing)?|put(?:ting)?)\b[^\n.]{0,20}\btags\b'
+    pattern: '\b(?:simplif|remov|inline|inlining|replac|drop|rewrit|spell)\w*\b[^\n]{0,80}\b(?:anchor|alias)|\b(?:anchor|alias)[^\n]{0,80}\b(?:simplif|remov|inline|inlining|replac|drop|rewrit|spell)\w*|(?<!not )(?<!n[''’]t )\bexpand(?:ing)? (?:the|your|that|each) anchor|\b(?:writ(?:e|ing)|spell(?:ing)?|(?:inline|inlining)|list(?:ing)?|copy(?:ing)?|put(?:ting)?)\b[^\n.]{0,20}\btags\b'
     flags: i
   - name: cli-route
     type: regex
