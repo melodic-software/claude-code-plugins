@@ -18,6 +18,7 @@ printf '%s\n' "$*" >>"$STUB_LOG"
 case "${STUB_FAIL:-}" in
   '') ;;
   silent) exit 1 ;;
+  notices) printf 'gh-reads: a setting is not valid; using the default\ngh-reads: rate limit cool-down; not called\n\n' >&2; exit 1 ;;
   *) printf 'gh-reads: a notice before the error\nHTTP 502: Bad Gateway\n' >&2; exit 1 ;;
 esac
 [[ "$1 $2" == "pr list" && " $* " == *" --state open "* && " $* " == *" number,headRefName,headRepository,changedFiles,files "* ]] || exit 99
@@ -90,6 +91,9 @@ assert_contains "a failed list read names itself and gh's error, past gh-reads n
 
 STUB_FAIL=silent bash "$SCRIPT" --dir "$REPO" --base main >/dev/null 2>"$TEST_TMPDIR/err"
 assert_eq "a silent failed read ends at the reason" "open-pr-overlap: skipped: the open pull request list could not be read" "$(cat "$TEST_TMPDIR/err")"
+
+STUB_FAIL=notices bash "$SCRIPT" --dir "$REPO" --base main >/dev/null 2>"$TEST_TMPDIR/err"
+assert_eq "a read that fails with gh-reads notices alone names the last one" "open-pr-overlap: skipped: the open pull request list could not be read: gh-reads: rate limit cool-down; not called" "$(cat "$TEST_TMPDIR/err")"
 
 echo 'not json' >"$STUB_JSON"
 out=$(bash "$SCRIPT" --dir "$REPO" --base main 2>"$TEST_TMPDIR/err")
