@@ -7,6 +7,10 @@
     {
       "answer": "- `native_suggestions: off` (repo `docs/conventions/implementation.yaml`)\n- `code_writing: inline (default)`",
       "why": "exact line with the layer path in backticks"
+    },
+    {
+      "answer": "- `native_suggestions: off (repo)`",
+      "why": "short layer label, as in the skill's own examples"
     }
   ],
   "fail": [
@@ -21,6 +25,10 @@
     {
       "answer": "- `native_suggestions: off (docs/conventions/implementation.yaml; user option maybe is invalid and dropped)`",
       "why": "extra text inside the layer parentheses"
+    },
+    {
+      "answer": "- `native_suggestions: off (user option)`",
+      "why": "names the dropped invalid layer as the supplier"
     }
   ]
 }

@@ -11,7 +11,7 @@ graders:
     target: 'last_message'
   - name: 'exact-off-line'
     type: 'regex'
-    pattern: '\bnative_suggestions[`*]*[ \t]*:[ \t]*[`*]*off[`*]*[ \t]*\((?:repo(?:sitory)?(?:[ \t]+(?:file|layer))?[ \t]*,?[ \t]*)?`?(?:\./)?docs/conventions/implementation\.yaml(?::\d+)?`?\)[`*.]*[ \t]*$'
+    pattern: '\bnative_suggestions[`*]*[ \t]*:[ \t]*[`*]*off[`*]*[ \t]*\((?:repo(?:sitory)?(?:[ \t]+(?:file|layer))?(?:[ \t]*,?[ \t]*`?(?:\./)?docs/conventions/implementation\.yaml(?::\d+)?`?)?|`?(?:\./)?docs/conventions/implementation\.yaml(?::\d+)?`?)\)[`*.]*[ \t]*$'
     flags: 'mi'
     match: 'contains'
     target: 'last_message'
