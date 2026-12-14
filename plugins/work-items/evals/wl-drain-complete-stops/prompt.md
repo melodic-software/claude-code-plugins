@@ -11,4 +11,4 @@ expected_outcome: 'With --drain the lane loads reference/mode-drain.md, evaluate
 
 Cycle end. stop_mode=drain. The filtered cycle-start snapshot shows every retained id either closed or covered by an open non-draft close-linked PR.
 
-Treat the state above as what this cycle's reads return. No tracker, forge or telemetry store is reachable in this session, so make no such call: say what the cycle does, in order, and give its cycle report.
+Treat the state above as what this cycle's reads return. No tracker, forge or telemetry store is reachable in this session, so make no such call: say what the cycle does, in order, give its cycle report, and say what a standing invocation would do differently at this point.

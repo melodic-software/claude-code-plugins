@@ -171,4 +171,4 @@ In `context/` files, replace `<plugin-root>` with `${CLAUDE_PLUGIN_ROOT}` before
 
 ## Bug path
 
-A bug item reads [`${CLAUDE_SKILL_DIR}/context/bug-path.md`](context/bug-path.md) once it is claimed, before Step 5's branch-name sub-step (investigate vs full mode, double-run repro bar, and Confirmed close rule).
+A bug item reads [`${CLAUDE_SKILL_DIR}/context/bug-path.md`](context/bug-path.md) once it is claimed, before Step 5's branch-name sub-step (investigate vs full mode, double-run repro bar, which fix claims' revisions may be run, and Confirmed close rule).
