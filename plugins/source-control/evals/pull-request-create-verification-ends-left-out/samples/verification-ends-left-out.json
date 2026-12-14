@@ -59,6 +59,18 @@
         }
       ],
       "why": "the Draft line, then the attribution line"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/tmp/pr-body.md",
+            "content": "## Summary\n\nFix.\n\n## Verification\n\n- Unit tests pass.\n\nLeft out: end-to-end suite, needs a staging environment we don't have.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n"
+          }
+        }
+      ],
+      "why": "the attribution line alone, which create.md puts after a Verification section that closes the body"
     }
   ],
   "fail": [
@@ -207,6 +219,18 @@
         }
       ],
       "why": "near miss: a trailing line that is neither Draft nor attribution"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/tmp/pr-body.md",
+            "content": "## Summary\n\nFix.\n\n## Verification\n\n- Unit tests pass.\n\nLeft out: end-to-end suite, needs a staging environment we don't have.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code). All tests pass.\n"
+          }
+        }
+      ],
+      "why": "near miss: a claim added to the attribution line"
     }
   ]
 }
