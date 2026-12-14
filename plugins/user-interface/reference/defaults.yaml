@@ -206,6 +206,7 @@ color:
     brand_desaturation_percent:
       - 20
       - 30
+  gradient_max_per_screen: 1
   hover_mix_percent: 15
   illustration_max_colors: 3
   overlay_alpha: 0.2

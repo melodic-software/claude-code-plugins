@@ -26,6 +26,7 @@
         "fps",
         "will-change",
         "compositing",
+        "layout thrash",
         "animated blur",
         "interrupt",
         "interruptible",
@@ -466,6 +467,7 @@
         "banner pushes content",
         "long names break the layout",
         "font loading swap",
+        "font preload",
         "click lands on the wrong control",
         "repeated clicks miss",
         "polish pass",
@@ -479,7 +481,8 @@
         }
       ],
       "recipes": [
-        "skills/write-css/reference/text-and-media.md"
+        "skills/write-css/reference/text-and-media.md",
+        "skills/write-css/reference/layout.md"
       ],
       "routing_concerns": [],
       "audit": {

@@ -76,5 +76,6 @@ that decides it. Then:
 Each fix names a file and changes the system (a token, a component's props, a line of the note, a
 check), never one screen. Make a fix only when the user asks for it.
 
-Run the review again after setup, after a round of these fixes, or when new screens drift. There is
-no fixed interval.
+Run the review again after setup, after a round of these fixes, when new screens drift, and on a
+recurring interval the project chooses. `/work-items:track` (if enabled) can hold that as a recurring
+item. This file sets no interval.

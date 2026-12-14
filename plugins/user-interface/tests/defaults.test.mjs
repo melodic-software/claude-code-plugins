@@ -70,6 +70,7 @@ const CONTRACT = {
   color: {
     border: { dark_solid_l: 0.285, light_alpha: 0.08 },
     dark_mode: { brand_desaturation_percent: [20, 30] },
+    gradient_max_per_screen: 1,
     hover_mix_percent: 15,
     illustration_max_colors: 3,
     overlay_alpha: 0.2,
@@ -152,6 +153,17 @@ test("the nested-radius gap limit takes an integer of at least 0 and keeps 24 ot
   assert.deepEqual(gapWith("0"), { gap: 0, error_keys: [] });
   assert.deepEqual(gapWith("-1"), { gap: 24, error_keys: ["css.concentric_radius.max_gap_px"] });
   assert.deepEqual(gapWith("1.5"), { gap: 24, error_keys: ["css.concentric_radius.max_gap_px"] });
+});
+
+test("the gradient count takes an integer of at least 0 and keeps 1 otherwise", () => {
+  const countWith = (raw) => {
+    const { values, layers } = resolve({ plugin: "user-interface", projectRoot: PLUGIN, home: "no-such-home", schema, defaults, userConfig: { color_gradient_max_per_screen: raw }, teamOnly: ["routing"], userHome: join(PLUGIN, "no-such-user") });
+    return { count: values.color.gradient_max_per_screen, error_keys: layers[1].error_keys };
+  };
+  assert.deepEqual(countWith("2"), { count: 2, error_keys: [] });
+  assert.deepEqual(countWith("0"), { count: 0, error_keys: [] });
+  assert.deepEqual(countWith("-1"), { count: 1, error_keys: ["color.gradient_max_per_screen"] });
+  assert.deepEqual(countWith("1.5"), { count: 1, error_keys: ["color.gradient_max_per_screen"] });
 });
 
 test("the long-form reading size takes an integer of at least 16 and keeps 18 otherwise", () => {

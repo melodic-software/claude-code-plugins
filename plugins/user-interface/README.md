@@ -130,13 +130,14 @@ order. Keys and allowed values are in [`reference/team.schema.json`](reference/t
 | `animation.cleanup_order` | `removal`, `review`, `opportunities`, `performance` | a list of `removal`, `review`, `opportunities`, `performance`: the passes `/user-interface:audit cleanup` runs, in order |
 | `color.border.dark_solid_l`, `.light_alpha` | `0.285`, `0.08` | 0 to 1: a solid border's OKLCH lightness in a dark theme, a translucent border's alpha in a light one |
 | `color.dark_mode.brand_desaturation_percent` | `20`, `30` | two percents, low then high: how far a brand color is pulled back on a large fill in a dark theme |
+| `color.gradient_max_per_screen` | `1` | a whole number, 0 or more: the most gradients one screen holds |
 | `color.hover_mix_percent` | `15` | percent of black mixed into a base color for its hover shade |
 | `color.illustration_max_colors` | `3` | the most colors an illustration uses |
 | `color.overlay_alpha` | `0.2` | 0 to 1: a translucent fill on a small control |
 | `color.ramp.chroma_percent` | `30`, `85` | two percents of the sRGB chroma ceiling: at the ramp's ends, at its peak |
 | `color.ramp.endpoints_l` | `0.97`, `0.22` | two OKLCH lightnesses: the lightest step, the darkest step |
 | `color.ramp.hue_spread_max_deg` | `10` | degrees: the largest hue spread across a ramp |
-| `color.subtle_mix_percent` | `12` | percent of a base color in a subtle tint |
+| `color.subtle_mix_percent` | `12` | percent of the base color mixed into the surface for a subtle tint |
 | `color.triage.light_surface_min_l` | `0.6` | OKLCH lightness above which a surface reads as light |
 | `color.triage.near_black_l` | `0.25`, `0.75`, `0.3` | three lightnesses: a near-black surface's highest, the lowest for text on it, the bottom of the mid-tone band |
 | `color.triage.near_white_l` | `0.85`, `0.45` | two lightnesses: a near-white surface's lowest, the highest for text on it |

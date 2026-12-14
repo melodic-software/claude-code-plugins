@@ -259,7 +259,7 @@
           "description": "Decorative motion on one small illustration element; never a background or a large area.",
           "properties": {
             "amplitude_px": {"type": "number", "minimum": 0, "description": "How far the element moves from rest, in px."},
-            "period_ms": {"type": "integer", "minimum": 1, "description": "One full cycle, in milliseconds, for motion that runs past five seconds. Keep it outside 2500 to 5000 (0.2 to 0.4 Hz), the range people are most sensitive to."}
+            "period_ms": {"type": "integer", "minimum": 1, "description": "One full cycle, in milliseconds, for motion that runs past five seconds. Keep it outside 2500 to 5000 (0.2 to 0.4 Hz), the range people are most sensitive to.", "$comment": "Pointer: Diels and Howarth, Frequency Characteristics of Visually Induced Motion Sickness, Human Factors 55(3):595-604, https://doi.org/10.1177/0018720812469046: sickness from simulated fore-and-aft motion peaked between 0.2 and 0.4 Hz. As of: 2026-12-14. Recheck trigger: the paper is corrected or retracted, or a later study reports a different peak. Pointer: Apple Human Interface Guidelines, Motion, visionOS section, https://developer.apple.com/design/human-interface-guidelines/motion: avoid a sustained oscillation of around 0.2 Hz. As of: 2026-12-14. Recheck trigger: the page changes or drops that frequency."}
           }
         },
         "countdown": {
@@ -336,6 +336,7 @@
             "brand_desaturation_percent": {"type": "array", "items": {"type": "number", "minimum": 0, "maximum": 100}, "minItems": 2, "maxItems": 2, "description": "How far a brand color's saturation is pulled back where it fills a large area in a dark theme, in percent, in order: low, high. A smaller accent is picked again from its scale instead."}
           }
         },
+        "gradient_max_per_screen": {"type": "integer", "minimum": 0, "description": "The most gradients one screen holds."},
         "hover_mix_percent": {"type": "number", "minimum": 0, "maximum": 100, "description": "The share of black, in percent, mixed into a base color for its hover shade."},
         "illustration_max_colors": {"type": "integer", "minimum": 1, "description": "The most colors an illustration's palette holds."},
         "overlay_alpha": {"type": "number", "minimum": 0, "maximum": 1, "description": "The alpha of a translucent fill on a small control."},
@@ -349,7 +350,7 @@
             "hue_spread_max_deg": {"type": "integer", "minimum": 0, "description": "The largest hue spread in degrees across the ramp."}
           }
         },
-        "subtle_mix_percent": {"type": "number", "minimum": 0, "maximum": 100, "description": "The share of a base color, in percent, in a subtle tint."},
+        "subtle_mix_percent": {"type": "number", "minimum": 0, "maximum": 100, "description": "The share of the base color, in percent, mixed into the surface for a subtle tint."},
         "triage": {
           "type": "object",
           "additionalProperties": false,

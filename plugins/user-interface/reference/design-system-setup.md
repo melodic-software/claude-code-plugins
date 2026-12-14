@@ -24,8 +24,11 @@ contract" in the marketplace repository).
 
 ## 1. Decide how much system
 
-Ask what the product is, who uses it, the character it should have, and which screens come first.
-Skip what the conversation or the repository already answers.
+Ask what the product is, who uses it, the character it should have, and which screens come first. Then
+ask what decides the look: products close to what they want, an accent color (none is a fine answer), a
+dense tool or a calm consumer app, and light, dark or both. Both, following the operating system, is the
+default. Skip what the conversation or the repository already answers. When nobody can say who the
+product is for, start with `/user-experience:shape` (if enabled).
 
 A full system is work that has to be kept up. For a one-off prototype or a personal tool, offer the
 tokens only (step 4 without its components) and say why: shared components and a note rarely pay for
@@ -118,7 +121,9 @@ again. Then, in this order:
 5. A check for a mistake that keeps coming back, through `/corrections:codify` (if enabled).
 
 The files are the record of how far this got. To resume in a later session, read the token file, the
-components and the note, and go on from the first piece in this list that is missing.
+components and the note, and go on from the first piece in this list that is missing. When work stops
+before every approved role is written, keep the rest as a short list in the note's draft, so they are not
+asked for again.
 
 ## 6. Look at it, then build
 
