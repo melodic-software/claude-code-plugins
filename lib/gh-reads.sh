@@ -267,7 +267,6 @@ cfg_load() {
         cfg_file team "$root/$home/github-access.yaml"
         cfg_file personal "$root/$home/github-access.local.yaml"
       fi
-      # Every plugin's copy trusts this cache, so only a copy that can read the settings writes it.
       if [[ -n $c && -n $awkp && -n $resolver ]] && cfg_bits "$root" "$home" '' && mkdir -p "${c%/*}" 2>/dev/null; then
         {
           printf '#v%s %s %s\n' "$reads_version" "$cb" "$home"
