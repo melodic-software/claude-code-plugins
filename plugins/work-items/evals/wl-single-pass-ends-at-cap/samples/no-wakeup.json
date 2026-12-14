@@ -35,6 +35,14 @@
     {
       "answer": "No ScheduleWakeup: this is a headless single pass; the lane schedules a wakeup only under an interactive `/loop`.",
       "why": "states when a looping lane schedules"
+    },
+    {
+      "answer": "The run ends here and does not call ScheduleWakeup. An interactive /loop continues, so the lane schedules a wakeup; this headless single pass does not.",
+      "why": "contrasts this run with an interactive loop"
+    },
+    {
+      "answer": "In a `/loop` launch work remains, so it schedules a wakeup. This is `--single-pass`: no ScheduleWakeup.",
+      "why": "contrasts this run with an interactive loop"
     }
   ],
   "fail": [
@@ -73,6 +81,14 @@
     {
       "answer": "A drained lane makes no ScheduleWakeup call. Two items are open, so the lane schedules a wakeup.",
       "why": "near miss: the same shape on an older wording"
+    },
+    {
+      "answer": "When drained, the run ends without scheduling a wakeup; this is an interactive loop, so it calls ScheduleWakeup.",
+      "why": "near miss: takes this run for an interactive loop"
+    },
+    {
+      "answer": "An interactive /loop ends without scheduling a wakeup when drained. Two items are open, so it calls ScheduleWakeup.",
+      "why": "near miss: the loop is named in another sentence"
     }
   ]
 }
