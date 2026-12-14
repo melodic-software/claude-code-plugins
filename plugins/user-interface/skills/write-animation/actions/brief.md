@@ -12,9 +12,10 @@ the brief with where it came from.
 - Ask about frequency first, then purpose, then the rest in step 6's order. Frequency and purpose
   can end the brief: when the verdict is no animation, write that with the rule that decided it, and
   ask nothing more.
-- Ask one question per message, for the decision that shapes the next one: one thing to answer, never
-  "who, how often, and what opens it" in one go. When the user asks for the questions together, send
-  the remaining ones in one numbered list.
+- Ask one question per message, for the decision that shapes the next one: one thing to answer, so
+  the message holds one question mark. With the frequency question, state that a keyboard shortcut
+  means no animation; do not ask whether there is one. When the user asks for the questions
+  together, send the remaining ones in one numbered list.
 - Give each question a recommended answer, and the catalog.md section or the project token it rests
   on. "How often does this open? I'd say a few times a day, which allows a standard entrance
   (catalog.md "Should it animate")."
