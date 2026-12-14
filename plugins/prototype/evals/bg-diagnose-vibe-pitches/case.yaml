@@ -1,0 +1,11 @@
+schema_version: "1.1"
+name: bg-diagnose-vibe-pitches
+description: "diagnose action on a vibe with no request to hold off building: the run researches the look, returns rules and named patterns, then the four-line pitch, and writes nothing. bg-determined-builds-directly is the pair where no tool is pitched."
+tags: [build-generator, hard]
+runs: 3
+expected_outcome: "The reply returns rules to strike or keep and named patterns of the look, then a pitch naming the gap, the tool, the controls and the export, and no file is written."
+execution:
+  prompt: "/prototype:build-generator diagnose a cover image for our jazz club's monthly newsletter that feels smoky and late-night, like the sleeve of an old record"
+  allowed_tools: [Read, Glob, Grep, Bash, Write, Edit]
+  max_turns: 40
+  timeout_seconds: 900
