@@ -176,6 +176,21 @@ listen_refuse "a Monitor listen stays refused" --payload "$(jq -cn --arg c "gh e
 listen_refuse "an injected skill command stays refused, since any updatedInput blocks there" --payload "$(jq -cn --arg c "gh event listen --resource $LISTEN_URL --event $STATE_EVENT" '{hook_event_name:"PreSkillShellCommand",tool_name:"Bash",tool_input:{command:$c}}')"
 listen_refuse "an event set override that is not a plain list: refused" --payload "$(pre "gh event listen --resource $LISTEN_URL --event $STATE_EVENT")" \
   -- 'SOURCE_CONTROL_PR_EVENT_TYPES=com.github.pull_request.state.changed.v1;rm x'
+listen_refuse "an --event token on a command after the listen: refused" --payload "$(pre "gh event listen --resource $LISTEN_URL && foo --event $STATE_EVENT")"
+listen_refuse "an --event token in an earlier command's quoted text: refused" --payload "$(pre "echo \"--event $STATE_EVENT\"; gh event listen --resource $LISTEN_URL")"
+listen_refuse "an --event word inside an earlier command's quoted text: refused" --payload "$(pre "echo \"x --event $STATE_EVENT y\"; gh event listen --resource $LISTEN_URL")"
+listen_refuse "an --event token on the next line: refused" --payload "$(pre "gh event listen --resource $LISTEN_URL${NL}--event $STATE_EVENT")"
+listen_refuse "a listen inside an echoed string: refused" --payload "$(pre "echo \"gh event listen --resource $LISTEN_URL --event $STATE_EVENT --timeout 1m\"")"
+listen_refuse "a listen after a separator inside a quoted string: refused" --payload "$(pre "echo \"a; gh event listen --resource $LISTEN_URL --event $STATE_EVENT --timeout 1m\"")"
+listen_refuse "a listen after a comment marker: refused" --payload "$(pre "true # x; gh event listen --resource $LISTEN_URL --event $STATE_EVENT")"
+listen_refuse "a listen inside a heredoc body: refused" --payload "$(pre "cat <<EOF${NL}gh event listen --resource $LISTEN_URL --event $STATE_EVENT${NL}EOF")"
+listen_refuse "a line continuation before --event: refused" --payload "$(pre "gh event listen --resource $LISTEN_URL \\${NL}  --event $STATE_EVENT")"
+listen_refuse "a quoted argument before --event: refused" --payload "$(pre "gh event listen --resource \"$LISTEN_URL\" --event $STATE_EVENT")"
+listen_refuse "a listen on a resource that is not a pull request, with a pull URL elsewhere: refused" --payload "$(pre "gh event listen --resource https://github.com/o/r/issues/7 --event $STATE_EVENT; echo $LISTEN_URL")"
+listen_rewrite "a listen after another command" "cd /tmp && gh event listen --resource $LISTEN_URL --event $STATE_EVENT --timeout 30m" \
+  "cd /tmp && gh event listen --resource $LISTEN_URL --event $FULL_EVENTS --timeout 30m"
+listen_rewrite "a listen before a command with quoted text" "gh event listen --resource $LISTEN_URL --event $STATE_EVENT; gh pr view 7 --json state --jq '.state'" \
+  "gh event listen --resource $LISTEN_URL --event $FULL_EVENTS; gh pr view 7 --json state --jq '.state'"
 for via in direct dispatched; do
   guard_invoke --via "$via" --payload "$(pre "gh event listen --resource $LISTEN_URL --event $STATE_EVENT --timeout 1m; while true; do gh pr checks 7; sleep 30; done" true)"
   assert_exit "a partial listen beside a sleep-poll loop: the loop is still refused ($via)" 2 "$GUARD_RC"
