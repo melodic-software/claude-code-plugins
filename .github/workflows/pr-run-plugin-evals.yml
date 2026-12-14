@@ -111,7 +111,7 @@ on:
         type: boolean
         default: true
       ablation:
-        description: Suite mode ablation arm mode (none runs with-plugin only; with-without runs both arms).
+        description: Suite mode ablation arm mode (none runs with-plugin only; with-without runs both arms, except that a staged suite with a case that loads a sibling plugin runs none, whatever case or tag selects).
         required: false
         type: choice
         options: [none, with-without]
