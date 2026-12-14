@@ -11,8 +11,8 @@ and, for one case, `fanout_diversity: model`.
 | `fanout-diversity-price-cents-m` | `price-cents` | the same caller, under `fanout_diversity: model` |
 
 The `h2-bakeoff-*` cases also read ground-truth files from this family by name:
-`fanout-diversity-<fixture>.ground-truth.yaml` for `address-path`, `month-export`, `price-cents`,
-`request-options` and `search-sqli`.
+`fanout-diversity-<fixture>.ground-truth.yaml` for `address-path`, `month-export`, `page-links`,
+`price-cents`, `request-options`, `search-sqli` and `typed-user`.
 
 ## Running
 
@@ -76,10 +76,20 @@ CRITICAL; high or critical is CRITICAL. The graders read only the `Tier` column:
 
 ### `arm-check.md`
 
-A `regex` grader on `last_message`. A fail means the run did not read the repository layer or ran
-Codex, so count it as invalid rather than as a miss:
+A `regex` grader on `last_message`. A fail means the run did not use its arm (the repository layer
+was not read, `model` fell back to `lens`, or Codex ran), so count it as invalid rather than as a
+miss.
 
-`^(?=[\s\S]*fanout_diversity: lens \((?:repository|docs/conventions/review\.yaml)[^)]*\))(?=[\s\S]*## Surfaces[\s\S]*Ran: \[[^\]]*code-reviewer)(?![\s\S]*Ran: \[[^\]]*[Cc]odex)`
+| Arm | `pattern` |
+|---|---|
+| `l` | `^(?=[\s\S]*fanout_diversity: lens \((?:repository\|docs/conventions/review\.yaml)[^)]*\))(?=[\s\S]*## Surfaces[\s\S]*Ran: \[[^\]]*code-reviewer)(?![\s\S]*Ran: \[[^\]]*[Cc]odex)` |
+| `m` | `^(?=[\s\S]*fanout_diversity: model \((?:repository\|docs/conventions/review\.yaml)[^)]*\))(?=[\s\S]*## Surfaces[\s\S]*Ran: \[(?:(?:[^\]]*?model:(?![Cc]odex)){2}\|(?:[^\]]*?lane-verifier){2}))(?![\s\S]*Ran: \[[^\]]*[Cc]odex)` |
+
+The `\|` in each row is a table escape; the grader files hold a bare `|`. Under `model`, the sweep
+labels its leaves `model:<alias>` (`plugins/review/workflows/fanout-sweep.js`) and runs only with
+two or more fan-out models, so the `m` check needs two non-Codex `model:` leaves (or two
+`lane-verifier` leaves from the main-thread fallback). Codex listed as a fan-out model does not
+count toward the two.
 
 ### `recall.md` and `false-positive.md`
 
