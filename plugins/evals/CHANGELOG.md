@@ -1,5 +1,27 @@
 # Changelog: evals
 
+## [0.33.3] - 2026-12-14
+
+### Fixed
+
+- `run-validity.py` ends an INVALID verdict with `case-scoped: <case> ...` when a permission denial is its only failure, every trace was read, and each denied case has a unique plain name. CI's compare verdict then voids only those cases and judges the rest, and a suite summary's `Validity:` line names the cases left without a score, so one stray denial no longer voids a whole compare or suite run (`reading-results.md`, Case-scoped denials).
+
+- `/evals:methodology` now receives the `split_policy` value you set. Before, `reporting-only` had no effect.
+
+## [0.33.2] - 2026-12-14
+
+### Fixed
+
+- **`win-test.py` names `failed` as a health reading that keeps its case.** A summary health line can
+  now read `skill loaded: failed`. The script leaves out only `no` and `unknown` cases, as before, and
+  its usage text says the validity gate judges a failed load.
+
+## [0.33.1] - 2026-12-14
+
+### Fixed
+
+- `/evals:plugin-eval` says, where Run step 3 creates the run root, that the `r-` prefix costs two of the 24 characters the run directory may hold, so a 12-character `$HOME` needs five `X`s.
+
 ## [0.33.0] - 2026-12-14
 
 ### Added

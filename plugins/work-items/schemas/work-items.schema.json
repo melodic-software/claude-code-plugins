@@ -183,18 +183,18 @@
             "container_label": { "type": "string", "description": "The label that marks a spec container. Absent or empty: spec-container." },
             "role_labels": {
               "type": "object",
-              "additionalProperties": { "type": "string", "minLength": 1 },
-              "description": "Canonical role to label remaps (human-gated, autonomous-eligible, recurring-maintenance, owner-decision, session-owned); an absent value keeps the default label, and an empty one is a configuration error."
+              "additionalProperties": { "type": ["string", "null"], "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*[^\\s\\u0000-\\u001f\\u007f-\\u009f][^\\u0000-\\u001f\\u007f-\\u009f]*$" },
+              "description": "Canonical role to label remaps (human-gated, autonomous-eligible, recurring-maintenance, owner-decision, session-owned); an absent or null value keeps the default label, and an empty, whitespace-only or control-character one is a configuration error."
             },
             "hold_labels": {
-              "type": "array",
-              "items": { "type": "string", "minLength": 1 },
-              "description": "Labels that keep an item off the autonomous frontier on labels storage; on Work status field storage they hold nothing. Absent or empty: the owner-decision role label, needs-reporter-info, needs-spec."
+              "type": ["array", "null"],
+              "items": { "type": "string", "pattern": "\\S" },
+              "description": "Labels that keep an item off the autonomous frontier on labels storage; on Work status field storage they hold nothing. Absent, null or empty: needs-owner-decision, needs-reporter-info, needs-spec, and the owner-decision role label."
             },
             "hold_states": {
-              "type": "array",
-              "items": { "type": "string", "minLength": 1 },
-              "description": "Work status field states that keep an item off the autonomous frontier. Absent or empty: needs-human, needs-owner-decision, needs-reporter-info, needs-spec."
+              "type": ["array", "null"],
+              "items": { "type": "string", "pattern": "\\S" },
+              "description": "Work status field states that keep an item off the autonomous frontier. Absent, null or empty: needs-human, needs-owner-decision, needs-reporter-info, needs-spec, and the human-gated and owner-decision role labels."
             },
             "merge_hold_labels": {
               "type": "array",

@@ -3,6 +3,25 @@
 All notable changes to the `guardrails` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [7.1.3] - 2026-12-14
+
+### Fixed
+
+- The run-guards and bash-row-parity test suites pass in a checkout under the temp directory, on Git Bash and with shfmt 3.15.0 as well as 3.14.1. No guard changes.
+
+## [7.1.2] - 2026-12-14
+
+### Fixed
+
+- **A `gh` call whose `--repo` is a URL waits for the right cool-down.** The shared gh seam (`gh-reads.sh`) read the host of `https://github.com/<owner>/<repo>` as `https:`, so it checked a cool-down file that never exists and sent the call while github.com's rate-limit cool-down was active. It now reads the URL's host, and drops a leading `www.` from a URL or a `HOST/OWNER/REPO` value, as gh does.
+
+## [7.1.1] - 2026-12-14
+
+### Fixed
+
+- `block-root-delete-target` grants the `$CLAUDE_JOB_DIR/tmp` allowance only to the session that job runs: the job directory's `state.json` must name the payload's `session_id` as its top-level `resumeSessionId`. A settings `env` block that names another job of the same user, a payload with no `session_id`, and a `state.json` that is not JSON or is over 64 KiB grant nothing.
+- `block-root-delete-target` refuses a glob in a checkout whose matches reach the `.work` that holds its `.work/reaped` recovery store (`rm -rf <clone>/.w*`, and `rm -rf .w*`, `.work*` or `.[w]ork` from the checkout). A glob that misses that `.work`, or one in a checkout whose `.work` holds no store, is judged as before.
+
 ## [7.1.0] - 2026-12-14
 
 ### Changed

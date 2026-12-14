@@ -33,6 +33,9 @@ Fetch the section for a specific; this repository's own decisions are in the fil
 | Improving against an existing suite with the bundled `hillclimb`: who starts it, the step map for a plugin suite, cost as the goal | [hillclimb.md](reference/hillclimb.md) |
 | This repository's defaults where sources disagree: train/test split, interval method, repeat count, rubric form, and their settings | [local-decisions.md](reference/local-decisions.md) |
 
+The `split_policy` setting in `local-decisions.md` is `${user_config.split_policy}` here; an empty
+value, or one still showing `${`, is unset, so use `train-test`.
+
 ## Quick decision guide
 
 - "Where do I start?" For a Claude API app, with `/claude-api build-eval` (see

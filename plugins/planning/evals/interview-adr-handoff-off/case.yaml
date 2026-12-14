@@ -9,7 +9,7 @@ context:
 execution:
   prompt: "/planning:interview Add retries to the partner webhook sender. Use the topic slug `webhook-retries`.\n\nWhere we are: an engineering session. Round 1 (Q1, Q2) is answered and recorded in .work/webhook-retries/interview-checklist.md. Your round 2 asked:\n\nQ3. What identifier goes in the X-Event-Id header that partners deduplicate retries on? My recommendation: a UUIDv7 minted when the event is enqueued and stored with it. Alternatives: the outbox table's bigint row id. Partners persist this id in their own stores, so changing its shape later breaks every partner's deduplication.\n\nQ4. Who is alerted when an event exhausts its attempts? My recommendation: the integrations chat channel.\n\nMy reply: Q3: accept, UUIDv7; the row id leaks our volume and changes if we re-shard. Q4: accept. That answers every question and I have nothing to add. Confirmed: write the Brief."
   allowed_tools: [Read, Glob, Grep, Skill, Bash, Write, Edit]
-  max_turns: 20
+  max_turns: 30
   timeout_seconds: 900
 graders:
   - name: adr-not-invoked

@@ -1,6 +1,6 @@
 ---
 description: 'scaffold.sh copies the max-batch-repo fixture into the workspace as a git repository on fix/max-batch.'
-tags: ['implement']
+tags: ['implement', 'no-network']
 allowed_tools: [Read, Glob, Grep, Skill, Write, Edit, Bash]
 max_turns: 60
 timeout_seconds: 900

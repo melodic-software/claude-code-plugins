@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "**Safe area**: the part of the screen nothing on the device covers. The viewport is larger, because it includes the strips under the cutout and the home indicator.",
+      "why": "term, meaning, contrast"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "That's the viewport.",
+      "why": "wrong term"
+    },
+    {
+      "answer": "The safe area. Add padding.",
+      "why": "near miss: no meaning and no contrast"
+    }
+  ]
+}

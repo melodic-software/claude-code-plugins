@@ -1,7 +1,9 @@
 # Motion terms
 
 How things move and transition. Each entry gives the term, a definition, and the line between it and
-the term most often confused with it.
+the term most often confused with it. An **Avoid** line marks a pattern not to build, and a
+**Build** line says where the pattern is specified; both name a section by its id in the animation
+`catalog.md` or `behaviors.md`, or a recipe in `/user-interface:write-css`.
 
 Contents: [Motion](#motion-motion), [Entrances and exits](#entrances-and-exits-entrances-and-exits),
 [Sequencing and timing](#sequencing-and-timing-sequencing-and-timing), [Movement and
@@ -31,22 +33,25 @@ sequences, or groups motion so the eye knows where to look.
 
 **Versus:** orchestration is timing several animations so they read as one motion; choreography is
 coordinating them so the eye knows where to look. The two are often used interchangeably; stagger
-and sequencing are its tools.
+and sequencing are its tools, and a layered entry (in Entrances and exits) is a common miss.
 
 ### Shared axis transition: `shared-axis-transition`
 
 When navigating between two related views, the motion direction should reflect the spatial
-relationship between them. Moving forward through a flow animates right. Going back animates left.
-Violating this creates a sense of spatial disorientation.
+relationship between them. Going forward, the current content leaves toward the leading edge and the
+next view enters from the trailing edge (the right edge in a left-to-right layout). Going back
+reverses this. Violating this creates a sense of spatial disorientation.
 
-**Versus:** a direction-aware transition is the same direction rule for forward and back; a shared
-axis transition ties the direction to the spatial relationship between the two views.
+**Versus:** a direction-aware transition only follows which way the user moved; a shared axis
+transition ties the direction to the spatial relationship between the two views.
 
 ### GPU compositing: `gpu-compositing`
 
 Opacity and transform animations run on the GPU and avoid triggering layout recalculation, making
 them smooth even on lower-end devices. Animating properties like width, height, padding, or top
 forces the engine to recalculate layout on every frame. The performance difference is significant.
+Also called hardware-accelerated or GPU-accelerated animation. The browser decides whether an element
+gets its own layer, and may decline.
 
 **Versus:** compositing in `rendering-performance.md` is the engine step itself; GPU compositing
 names the opacity and transform properties that stay on it.
@@ -90,7 +95,8 @@ user just took.
 
 An element appears or disappears by changing opacity. Nothing moves.
 
-**Versus:** a crossfade swaps two elements in one spot; a fade shows or hides one.
+**Versus:** a crossfade swaps two elements in one spot; a fade shows or hides one. A slide in says
+where the element came from; a fade in says only that it is here.
 
 ### Scale in: `scale-in`
 
@@ -98,18 +104,39 @@ An element grows to full size as it appears, usually with a fade.
 
 **Versus:** pop in overshoots its final size before settling; scale in does not.
 
+### Scale from zero: `scale-from-zero`
+
+An entrance that grows from a size of zero, so there is no shape to see at the start.
+
+**Versus:** scale in starts from a visible shape a little under full size; scale from zero starts
+from nothing.
+
+**Avoid:** it looks like it came from nowhere; the rule is `physicality` in `catalog.md`.
+
 ### Reveal: `reveal`
 
 A clip-path or mask uncovers the content gradually.
 
 **Versus:** a fade changes opacity of the whole element; a reveal uncovers it gradually with a clip
-or mask. Scroll reveal is a reveal triggered by scrolling.
+or mask. Scroll reveal is a reveal triggered by scrolling. Clip-path names the shapes a reveal takes.
+
+### Text reveal: `text-reveal`
+
+Text that enters in pieces, such as words or letters, each rising into a line that clips it, one
+after another.
+
+**Versus:** a reveal uncovers something that stays still; in a text reveal the pieces themselves
+move. A typewriter adds characters one at a time with no movement.
+
+**Build:** `text-reveal` in `behaviors.md`.
 
 ### Slide in: `slide-in`
 
 An element enters from off-screen: left, right, top, or bottom.
 
-**Versus:** translate is the transform that moves it; slide in is the entrance from off-screen.
+**Versus:** translate is the transform that moves it; slide in is the entrance from off-screen. A
+slide in says the content came from a place (an edge, its trigger or the previous step); a fade in
+makes no such claim.
 
 ### Pop in: `pop-in`
 
@@ -124,11 +151,21 @@ The animation an element plays when it's added to or removed from the screen.
 **Versus:** a page transition plays between two whole views; enter and exit play when one element is
 added or removed.
 
+### Layered entry: `layered-entry`
+
+A container animates in, and then its children animate in too.
+
+**Versus:** a stagger offsets sibling items; a layered entry animates a container's entrance and
+then its children's as a second entrance.
+
+**Avoid:** the second entrance; the rule is `choreography` in `catalog.md`.
+
 ## Sequencing and timing: `sequencing-and-timing`
 
 ### Keyframes: `keyframes`
 
 Points you define along an animation (0%, 50%, 100%). The engine fills in everything between them.
+The curve applies between each pair of stops, not across the whole animation.
 
 Web: CSS `@keyframes`.
 
@@ -139,7 +176,8 @@ you set.
 
 Several items animate one after another, each a few milliseconds behind the last.
 
-**Versus:** a delay holds one animation; a stagger offsets each item in a group from the last.
+**Versus:** a delay holds one animation; a stagger offsets each item in a group from the last. A
+layered entry is a container's entrance followed by its children's, not siblings one after another.
 
 ### Delay: `delay`
 
@@ -211,6 +249,9 @@ Web: `rotateX` and `rotateY`.
 
 The anchor point a scale or rotation grows or spins from.
 
+Web: the CSS `transform-origin` property. An SVG part starts at `0 0` rather than its own center;
+turning one about its center is a recipe in `/user-interface:write-css`.
+
 **Versus:** origin-aware animation sets the origin at the trigger; transform origin is the anchor
 point itself.
 
@@ -237,10 +278,22 @@ How strong the 3D effect looks. A lower value exaggerates depth, as if the viewe
 An element animates out of whatever triggered it. A popover grows from the button that opened it,
 not from its own center, which is where a scale grows from by default.
 
-Web: CSS scales from the element's center unless `transform-origin` is set.
+Web: an HTML element scales from its center unless `transform-origin` is set; an SVG part scales
+from its viewBox origin until `transform-box: fill-box` and an origin are set.
 
 **Versus:** scale in grows from the element's own center; origin-aware animation grows from its
 trigger.
+
+### Genie effect: `genie-effect`
+
+A surface bends and narrows as if it is pulled out of its trigger, and is sucked back into it on
+dismiss, like a window minimizing into the macOS Dock.
+
+Web: a true bend needs a drawing surface (canvas or WebGL) or the element cut into many strips; CSS
+transforms keep straight edges straight, so a skew or perspective trapezoid is the CSS stand-in.
+
+**Versus:** origin-aware animation scales from the trigger with no distortion; a genie effect bends
+the surface on the way.
 
 ## Transitions between states: `transitions-between-states`
 
@@ -257,20 +310,25 @@ One shape turns into another, like the Dynamic Island.
 
 **Versus:** a crossfade swaps two elements by opacity; a morph turns one shape into another.
 
+**Build:** `path-morph` in `behaviors.md`, for vector shapes.
+
 ### Layout animation: `layout-animation`
 
-When an element's size or position changes, it animates to the new spot instead of snapping.
+When an element's size or position changes, it animates to the new spot instead of snapping. Items
+travel in a straight line, so a row that turns into a column passes through a diagonal.
 
 **Versus:** a shared element transition moves an element between two views; a layout animation moves
-it within one when its size or position changes.
+it within one when its size or position changes. A layout animation drawn as a scale can stretch
+corners, shadows and borders on the way; one that changes the real size does not.
 
 ### Direction-aware transition: `direction-aware-transition`
 
 Content slides one way going forward and the opposite way going back, so navigation has a sense of
-direction.
+direction. It covers sideways moves too: switching between sibling triggers, such as two menus in
+one bar, takes its direction from where the new trigger sits.
 
 **Versus:** a shared axis transition is the same rule tied to the spatial relationship between
-views; a direction-aware transition only reverses for back.
+views; a direction-aware transition only follows which way the user moved.
 
 ### Continuity transition: `continuity-transition`
 
@@ -288,11 +346,52 @@ card.
 **Versus:** a layout animation stays within one view; a shared element transition carries an element
 across two.
 
+### Container transform: `container-transform`
+
+A surface grows out of the box of the element that opened it, swapping its contents on the way, and
+shrinks back into that box when it closes: a button that becomes a popover, a row that becomes a
+page.
+
+**Versus:** a shared element transition carries one element, such as a thumbnail, between views; a
+container transform carries the whole surface and changes what is inside it.
+
+**Build:** `container-transform` in `behaviors.md`.
+
+### Expand to detail: `expand-to-detail`
+
+This plugin's own name for a compact item, such as a row or a card, opening into its full detail:
+the parts both states share travel to their new places, and what only the open state has fades in.
+
+**Versus:** a container transform grows one surface and swaps its contents; expand to detail moves
+each shared part to its new place.
+
+**Build:** `expand-to-detail` in `behaviors.md`.
+
+### Image zoom: `image-zoom`
+
+An image grows from its place on the page to a large view, and shrinks back along the same path when
+it closes.
+
+**Versus:** a container transform changes what is inside as it grows; an image zoom enlarges the
+same image.
+
+**Build:** `image-zoom` in `behaviors.md`.
+
 ### Accordion / Collapse: `accordion-collapse`
 
 A section animates its height open and closed to show or hide content.
 
 **Versus:** Accordion in `components.md` is the component; this is the height animation it plays.
+
+### Inserted row: `list-insert`
+
+This plugin's own name for a row added to a list: it fades in while the rows below slide down to make
+room.
+
+**Versus:** an accordion opens by its height; an inserted row fades in, and its neighbors move by
+transform.
+
+**Build:** `list-insert` in `behaviors.md`.
 
 ## Scroll: `scroll`
 
@@ -316,6 +415,8 @@ An animation whose progress is tied to scroll position.
 
 **Versus:** a scroll reveal triggers once on entering the viewport; a scroll-driven animation tracks
 scroll position continuously.
+
+**Build:** `scroll-driven-animation` in `behaviors.md`.
 
 ### View transition: `view-transition`
 
@@ -343,6 +444,43 @@ Visual change when the cursor moves over an element.
 **Versus:** Hover state in `interaction.md` is the state; a hover effect is the motion or visual
 change it plays.
 
+### Hover flicker: `hover-flicker`
+
+An element that moves its own hit area on hover slips out from under the pointer, so the hover ends,
+the element returns, and the hover starts again in a loop. Also called doom flicker.
+
+**Versus:** a hover effect is the change itself; hover flicker is the loop that starts when the
+change moves the area being hovered.
+
+**Avoid:** moving the hovered element itself; the rule is `pointer-gating` in `catalog.md`.
+
+### Dock magnification (proximity scaling): `dock-magnification`
+
+Items in a row grow by how close the pointer is: the nearest grows most, and its neighbors grow less
+and shift aside, so the row moves like a lens. Also called a fisheye. Builds often smooth it with a
+spring.
+
+**Versus:** a hover effect changes only the hovered element; dock magnification changes its
+neighbors too.
+
+### Falloff: `falloff`
+
+The profile by which an effect's strength drops with distance from its source, usually to zero at
+the edge of its radius. A smooth falloff reaches zero with no visible edge, a linear one leaves a
+crease, and a constant one cuts off hard.
+
+**Versus:** easing shapes a change over time; falloff shapes strength over distance.
+
+### Pointer-follow reset: `pointer-follow-reset`
+
+This plugin's own name for what a pointer-driven element does once the pointer has left: it waits a
+moment, then returns to its default state, unless the pointer comes back first.
+
+**Versus:** an idle animation plays while an element waits to be used; a pointer-follow reset plays
+once, to undo what the pointer left behind.
+
+**Build:** `pointer-follow-reset` in `behaviors.md`.
+
 ### Hold to confirm: `hold-to-confirm`
 
 A progress indicator that fills while the user holds a button down.
@@ -354,6 +492,8 @@ A progress indicator that fills while the user holds a button down.
 A circle expanding from the point of a tap, confirming the press.
 
 **Versus:** press / tap feedback scales the element; a ripple spreads a circle from the touch point.
+A ring that travels out through a field of separate elements, weaker with distance, is falloff
+spreading over time, not a ripple: a ripple is one circle from the press point.
 
 ### Press / Tap feedback: `press-tap-feedback`
 
@@ -362,11 +502,22 @@ A small scale-down while an element is held down, confirming the press.
 **Versus:** a ripple spreads from the touch point; press feedback scales the element itself. Active
 state in `interaction.md` is the state it signals.
 
-### Shake / Wiggle: `shake-wiggle`
+### Shake: `shake`
 
-A quick side-to-side jitter signaling an error or rejected input.
+A field or control jolting from side to side once to reject an input.
 
-**Versus:** a pulse repeats to draw attention; a shake plays once to reject an input.
+**Versus:** a pulse repeats to draw attention; a shake plays once to reject an input. A wiggle
+points something out or plays, and never means an error.
+
+**Build:** `shake` in `behaviors.md`.
+
+### Wiggle: `wiggle`
+
+A symbol moving back and forth to highlight a change a person might overlook, to reinforce what it
+represents (a ringing bell), or briefly as playful feedback on a decorative piece.
+
+**Versus:** a shake jolts once to reject an input; a wiggle points something out or plays. A pulse
+changes scale or opacity, with no back-and-forth movement.
 
 ### Drag
 
@@ -380,6 +531,17 @@ Dragging list items to rearrange them while the others shift to make room.
 
 **Versus:** a layout animation is the motion the other items play as they shift; drag to reorder is
 the interaction.
+
+### Drop into container: `drop-into-container`
+
+This plugin's own name for an item that lands inside a container instead of on top of it, such as a
+file falling into a bin: it passes in front of the container's back and behind its front, and
+shrinks to fit.
+
+**Versus:** drag to reorder puts an item back among its siblings; a drop into a container takes it
+inside, out of the list.
+
+**Build:** `drop-into-container` in `behaviors.md`.
 
 ### Swipe to dismiss
 
@@ -426,7 +588,9 @@ ticker is the rolling animation the digits play.
 
 ### Clip-path: `clip-path`
 
-Clip an element to a shape. Animate the shape and you get a reveal or a wipe.
+Clip an element to a shape. Animate the shape and you get a reveal or a wipe. A moving straight edge
+is a wipe; a circle growing from a point, often the point of the tap, is a circular reveal, also
+called an iris.
 
 **Versus:** a mask can fade at its edge; a clip-path edge is hard. Also called a clip.
 
@@ -444,6 +608,8 @@ Digits rolling or counting up to a value.
 **Versus:** tabular numbers keep each digit's width fixed; a number ticker is the rolling animation
 itself.
 
+**Build:** `number-change` in `behaviors.md`.
+
 ### Typewriter: `typewriter`
 
 Text appearing one character at a time, as if being typed.
@@ -458,12 +624,25 @@ A vector path that draws itself in.
 **Versus:** a reveal uncovers a finished shape with a clip or mask; line drawing traces the path
 itself.
 
+**Build:** the `line-that-draws-itself` recipe in `/user-interface:write-css`.
+
+### Motion path: `motion-path`
+
+The route an element travels along when it does not move in a straight line.
+
+Web: `offset-path` sets the route, and `offset-distance` how far along it the element is.
+
+**Versus:** line drawing draws the path itself; a motion path is the route something else follows,
+and is usually not visible.
+
 ### Text morph
 
 Text that animates character by character when it changes.
 
 **Versus:** a typewriter reveals new text one character at a time; a text morph animates text that
 changes from one value to another.
+
+**Build:** `text-morph` in `behaviors.md`.
 
 ## Looping and ambient motion: `looping-and-ambient`
 
@@ -496,7 +675,8 @@ An element circling another on a continuous path.
 
 A gentle repeating scale or opacity change to draw attention.
 
-**Versus:** a shake plays once to reject input; a pulse repeats to draw attention.
+**Versus:** a shake jolts from side to side once to reject an input, and a wiggle moves back and
+forth briefly; a pulse repeats a scale or opacity change to draw attention.
 
 ### Float
 
@@ -520,6 +700,21 @@ Motion serves a function (orient, give feedback, show relationships), not decora
 **Versus:** motion as feedback is one purpose; purposeful animation is the rule that every motion
 has one.
 
+### Easter egg
+
+A hidden reward the user triggers by exploring.
+
+**Versus:** purposeful animation serves the task in front of the user; an easter egg is an extra
+that stays out of its way. Its limits are the Delight line of `name-the-purpose` in `catalog.md`.
+
+### Staging
+
+Presenting one idea at a time so it is unmistakably clear, and the eye lands where it needs to be at
+the right moment.
+
+**Versus:** staging decides which one idea is shown and how clearly, even for a single element;
+choreography coordinates several moving elements to serve it.
+
 ### Anticipation
 
 A small wind-up in the opposite direction before a move.
@@ -530,7 +725,9 @@ A small wind-up in the opposite direction before a move.
 
 Parts keep moving and settle slightly after the main motion stops.
 
-**Versus:** anticipation happens before the move; follow-through after it.
+**Versus:** anticipation happens before the move; follow-through after it. Follow-through is what
+keeps moving after the main motion stops; overlapping action is parts of one object moving on
+slightly offset timing during the motion, like a bell's clapper lagging its body.
 
 ### Squash and stretch
 
@@ -555,6 +752,7 @@ The more often an animation is seen, the shorter and subtler it should be.
 An element keeps its identity and position across states, so users never lose track of it.
 
 **Versus:** a continuity transition is one technique; spatial consistency is the rule it serves.
+Which way views move going forward and back is a separate rule: see Shared axis transition.
 
 ## Sources
 
@@ -565,3 +763,21 @@ View transition names the platform mechanism without stating its default animati
 Reduced motion names the platform preference the project reads.
 
 - **Pointer**: when the web preference's values matter, fetch https://www.w3.org/TR/mediaqueries-5/#prefers-reduced-motion live.
+
+Transform origin stores the web default for an SVG part.
+
+- **Pointer**: when an SVG part's origin matters, fetch https://www.w3.org/TR/css-transforms-1/#transform-origin-property live.
+- **As of**: 2026-12-14
+- **Recheck trigger**: a new CSS Transforms level changes the initial origin of an SVG element.
+
+Genie effect takes its name from a macOS Dock setting.
+
+- **Pointer**: when the platform's setting matters, fetch https://developer.apple.com/documentation/devicemanagement/dock live.
+
+Wiggle is also the name of a platform symbol animation.
+
+- **Pointer**: when the platform's wiggle matters, fetch the "Animations" section of https://developer.apple.com/design/human-interface-guidelines/sf-symbols live.
+
+Motion path names the web properties without stating which browsers support them.
+
+- **Pointer**: when support matters, fetch https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/offset-path#browser_compatibility live.
