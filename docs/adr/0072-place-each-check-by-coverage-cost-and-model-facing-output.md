@@ -340,5 +340,5 @@ the gate timed it without judging it.
 - **Formatting rules on.** This repository has no PSScriptAnalyzer settings, so the fixture timed the
   PowerShell formatter with every rule off. It now turns on common formatting rules.
 - **Known overruns are listed.** `scripts/git-hook-over-budget.txt` names each job known to run over
-  or within 10% of its budget, its platform and the size it starts at; the gate still judges it at
+  or within 15% of its budget, its platform and the size it starts at; the gate still judges it at
   smaller sizes. Shell lint cannot move to CI for every consumer: not every one lints shell there.

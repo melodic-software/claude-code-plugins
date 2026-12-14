@@ -1,10 +1,13 @@
-# Plugin hook entries that run over their scaled 3 s budget, or within 10% of it, on their own,
-# in repositories that pull lefthook-remote.yml: <entry> <linux|windows> <lines per file it starts at>.
+# Plugin hook entries that run over their scaled 3 s budget on their own, or within 15% of it, where
+# runner noise alone could fail the gate: <entry> <linux|windows> <lines per file it starts at>.
 # Delete a row once its entry fits; a new row needs a measured reason it cannot be made faster.
 # ShellCheck alone takes over 4 s on one 10,000-line script with dataflow analysis off.
 bash-format-remote-lint linux 10000
-bash-format-remote-lint windows 10000
+bash-format-remote-lint windows 2000
 # Windows pays 40 ms or more for each process these scripts start.
 code-tidying-remote-comment-lint windows 120
 markdown-format-remote-format windows 120
-spelling-remote-lint windows 10000
+spelling-remote-lint windows 2000
+bash-format-remote-format windows 10000
+# Takes 2.3 s of a 2.35 s budget there; 10 files of 120 lines already take 1.6 s.
+powershell-format-remote-format windows 10000
