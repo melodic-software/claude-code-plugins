@@ -1,5 +1,5 @@
 ---
-description: "Write human-facing prose (README, RFC, design doc, release note, changelog, tutorial, how-to, reference, explanation). Use when 'write the README', 'write a how-to for X', 'document this for users', or asking what kind of doc to write. Not for agent markdown: /docs-hygiene:write-for-agents; an AI-sounding draft: /ai-slop:audit fix (if enabled). Load it before drafting any such doc, even a short one."
+description: "Write human-facing prose (README, RFC, design doc, release note, changelog, tutorial, how-to, reference, explanation). Use when 'write the README', 'write a how-to for X', 'document this for users', or asking what kind of doc to write. Not for agent markdown: /docs-hygiene:write-for-agents; an AI-sounding draft: /ai-slop:audit fix (if enabled). Load it before drafting any such doc, even from pasted notes."
 argument-hint: "[<doc or section being written>]"
 user-invocable: true
 disable-model-invocation: false
@@ -108,7 +108,7 @@ Run these four checks over a finished draft:
 | Is each claim as concrete as the facts allow? | "Caching can cause problems." | Name the case: "A stale cache serves last week's prices." |
 | Where the mode allows a view, does the text reach one? | An explanation that sets advantages beside disadvantages and stops. | Say which way the trade-off comes out, and why. Reference pages stay neutral. |
 | Do the sentence lengths differ? | Paragraph after paragraph of equally short sentences. | Keep short sentences for a point that should land; let a sentence run longer when a fact needs its condition or consequence beside it. Below the load caps, split by thought, not length: a sentence with two thoughts splits in two, and a long sentence with one stays whole. |
-| Does a note announcing something that happens on its own say what starts it, when it stops, what the reader can change, and where? | "Backups run automatically." | Answer each from the text or its sources: "Backups start at 02:00 and stop after the retention window; change both in `backup.yaml`." Name a missing answer instead of supplying it. |
+| Does a note announcing something that happens on its own say what starts it, when it stops, what the reader can change, and where? | "Backups run automatically." | Answer each from the text or its sources: "Backups start at 02:00 every day until you set `enabled: false`; change either in `backup.yaml`." Name a missing answer instead of supplying it. |
 
 ## Write the sentences
 
