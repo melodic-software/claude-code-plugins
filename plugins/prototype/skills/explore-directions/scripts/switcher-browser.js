@@ -75,6 +75,35 @@ async page => {
       });
       ok(`at 390px the highlight stays on variant ${variant} after ${keys.join(", ")} change control labels`, Math.abs(after.dx) <= 1 && Math.abs(after.dy) <= 1 && Math.abs(after.dw) <= 1, after);
     }
+
+    await page.setViewportSize({ width: 1440, height: 800 });
+    const arrow = (handled) => page.evaluate((h) => {
+      const take = (e) => e.preventDefault();
+      if (h) document.body.addEventListener("keydown", take);
+      document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }));
+      document.body.removeEventListener("keydown", take);
+      return document.querySelector(".vs-item[aria-current='true']").textContent;
+    }, handled);
+    await page.keyboard.press("1");
+    ok("an arrow key the page already handled leaves the variant alone", (await arrow(true)) === "A Editorial column");
+    await page.keyboard.press("1");
+    ok("the same arrow key unhandled steps to the next variant", (await arrow(false)) === "B Split board");
+
+    for (const [label, index] of [["a step button", 0], ["a variant button", 3], ["the current variant's button", 2]]) {
+      const button = page.locator(".vs .vs-item").nth(index);
+      const look = async () => {
+        await page.waitForTimeout(250);
+        return button.evaluate((b) => { const s = getComputedStyle(b); return { color: s.color, background: s.backgroundColor, transform: s.transform, scale: s.scale }; });
+      };
+      await button.hover();
+      const hovered = await look();
+      await page.mouse.down();
+      const pressed = await look();
+      await page.mouse.move(0, 0);
+      await page.mouse.up();
+      ok(`pressing ${label} shifts its color`, pressed.color !== hovered.color || pressed.background !== hovered.background, { hovered, pressed });
+      ok(`pressing ${label} does not scale it`, pressed.transform === "none" && pressed.scale === "none", pressed);
+    }
   } catch (e) {
     R.push("ERROR " + String(e).split("\n")[0]);
   }

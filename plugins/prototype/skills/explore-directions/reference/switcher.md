@@ -7,13 +7,13 @@ reads from the page. It stays identical across every project so it always reads 
 never as part of the design being judged. Do not restyle it with the project's tokens, fonts, or
 colors.
 
-It is a floating dark pill, bottom center. Dark glass works on top of any page, light or dark,
-which is why it is not theme-aware.
+It is a floating pill, bottom center: an opaque light surface, or a dark one when the system prefers
+a dark color scheme. Its own border and shadow keep it readable on top of any page, light or dark.
 
 ## Rules
 
 - **Verbatim.** The asset's markup, styles and wiring are the spec. No project fonts, no brand
-  colors, no theme switching, no extra shadows or borders.
+  colors, no theme beyond the asset's own light and dark, no extra shadows or borders.
 - **The highlight slides; the variant swap stays instant.** The active item's highlight animates
   between buttons (250ms, a strong ease-out: user-interface's `animation.duration_ms.medium` and
   `animation.easing_library.out.quint`) as spatial feedback on the switcher itself, but the
@@ -35,7 +35,8 @@ The bundled asset's contract; the real-stack switcher follows the table in [real
 
 - Number keys `1` to `N` and the left and right arrow keys switch variants, wrapping around; `R`
   replays, `W` flips demo and worst content, `S` steps the motion speed. Ignore key events when
-  focus is in an input, textarea, select, or contenteditable, or when a modifier is held.
+  focus is in an input, textarea, select, or contenteditable, when a modifier is held, or when the
+  page already handled the key with `preventDefault()`, as a menu or slider inside a variant does.
 - The state button and the up and down arrow keys step through the current variant's
   `data-screen-state` blocks, wrapping around and keeping the chosen state across a variant switch;
   with fewer than two states the arrows scroll the page as usual.

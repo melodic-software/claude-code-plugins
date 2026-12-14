@@ -97,6 +97,7 @@
   }
   .vs-item:focus-visible { outline: 2px solid var(--uif-accent); outline-offset: 2px; }
   .vs-item[aria-current="true"], .vs-item[aria-pressed="true"] { color: var(--uif-accent-text); }
+  .vs-item:active { color: var(--uif-ink); background: var(--uif-sunk); }
   .vs-divider { inline-size: 1px; block-size: 16px; margin: 0 4px; background: var(--uif-line); }
   .vs-state { color: var(--uif-ink); }
   .vs-speed::after, .vs-replay::after {
@@ -252,6 +253,7 @@
     nav.querySelectorAll(".vs-item").forEach((b) => resized.observe(b));
 
     document.addEventListener("keydown", (e) => {
+      if (e.defaultPrevented) return;
       const t = e.target;
       if (t instanceof HTMLElement && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable)) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
