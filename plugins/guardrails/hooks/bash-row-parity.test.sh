@@ -135,7 +135,12 @@ judge() {
   JUDGED_LINES="$(normalize "$said" | LC_ALL=C sort -u | sed '/^$/d')"
 }
 
-SHFMT_VERSION="$(shfmt --version)"
+SHFMT_VERSION="$(shfmt --version 2>&1)"
+[[ "$SHFMT_VERSION" =~ ^v?[0-9]+(\.[0-9]+)*$ ]] || {
+  bad "shfmt --version gives a release version, got: $SHFMT_VERSION"
+  report
+  exit 1
+}
 JQ_VER='def ver: ltrimstr("v") | split(".") | map(tonumber); def since: .since_shfmt // "0" | ver;'
 CAPTURED="$TEST_TMPDIR/captured.jsonl"
 : >"$CAPTURED"
@@ -181,11 +186,13 @@ done <"$CASES"
 
 if [[ -n "$CAPTURE" ]]; then
   [[ -f "$EXPECTED" ]] || EXPECTED=/dev/null
-  merged="$(jq -cs --arg v "$SHFMT_VERSION" --slurpfile got "$CAPTURED" "$JQ_VER"'
-    . as $old | $got[] | . as $g | [$old[] | select(.id == $g.id)] | sort_by(since)
-    | (map(since <= ($v | ver)) | rindex(true)) as $at
-    | if $at == null then [$g] + . else .[$at] |= {id} + (if .since_shfmt then {since_shfmt} else {} end) + $g end
-    | .[]' <"$EXPECTED")" || exit 1
+  merged="$(jq -cs --arg v "$SHFMT_VERSION" --slurpfile got "$CAPTURED" --slurpfile cases "$CASES" "$JQ_VER"'
+    . as $old | (($cases | map(.id)) - ($got | map(.id))) as $skipped
+    | [$old[] | select(.id | IN($skipped[]))] + [$got[] | . as $g | [$old[] | select(.id == $g.id)] | sort_by(since)
+      | (map(since <= ($v | ver)) | rindex(true)) as $at
+      | if $at == null then [$g] + . else .[$at] |= {id} + (if .since_shfmt then {since_shfmt} else {} end) + $g end
+      | .[]]
+    | sort_by(.id) | .[]' <"$EXPECTED")" || exit 1
   printf '%s\n' "$merged" >"$CAPTURE"
   echo "captured $(wc -l <"$CAPTURED") cases from $ROOT"
   exit 0
@@ -195,11 +202,12 @@ RECAPTURE="$TEST_TMPDIR/recapture/hooks"
 mkdir -p "$RECAPTURE/fixtures"
 cp "${BASH_SOURCE[0]}" "$RECAPTURE/suite.sh"
 cp "$HOOK_DIR/guardrails-test-helpers.sh" "$RECAPTURE/"
-jq -c 'select(.id == 19 or .id == 53)' <"$CASES" >"$RECAPTURE/fixtures/${CASES##*/}"
+jq -c 'select(.id == 19 or .id == 53), (select(.id == 258) | .only = "skipped")' <"$CASES" >"$RECAPTURE/fixtures/${CASES##*/}"
 jq -c 'select(.id == 19 or .id == 53)' <"$EXPECTED" >"$TEST_TMPDIR/recapture.want"
+printf '{"id":258,"decision":"deny","lines":["kept"]}\n' >>"$TEST_TMPDIR/recapture.want"
 jq -c 'if .id == 19 then .decision = "stale" else . end' <"$TEST_TMPDIR/recapture.want" >"$RECAPTURE/fixtures/${EXPECTED##*/}"
 bash "$RECAPTURE/suite.sh" --capture "$ROOT" "$RECAPTURE/fixtures/${EXPECTED##*/}" >/dev/null
 assert_contains "recapture: the fixture holds a since_shfmt record" "$(<"$TEST_TMPDIR/recapture.want")" since_shfmt
-assert_eq "recapture: a stale record is replaced and since_shfmt records stay" "$(<"$TEST_TMPDIR/recapture.want")" "$(<"$RECAPTURE/fixtures/${EXPECTED##*/}")"
+assert_eq "recapture: a stale record is replaced; since_shfmt and skipped-case records stay" "$(<"$TEST_TMPDIR/recapture.want")" "$(<"$RECAPTURE/fixtures/${EXPECTED##*/}")"
 
 report
