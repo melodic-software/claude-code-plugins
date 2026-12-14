@@ -287,8 +287,8 @@ prose**, and a unanimous panel does not upgrade one.
 |---|---|---|---|
 | `fingerprint-confirmed` | A matched span above the separation rule, against an identity-checked fetched source | Yes | Yes, for a class `reference/dispositions.md` declares |
 | `vendored-snapshot` | The source was read from a committed snapshot because the live fetch was unavailable or failed; the finding records `source.route: vendored-snapshot` and names the snapshot path, its declared upstream ref and its sync date; a paraphrase or summary stays `llm-suspected` | No, human report | No |
-| `source-fetched-similar` | Source fetched, below the deterministic rule, unanimous STANDS | No, human report | No |
-| `llm-suspected` | No lexical evidence is possible (paraphrase, summary) | No, human report | No |
+| `source-fetched-similar` | Source fetched, below the deterministic rule, unanimous STANDS, for a class other than paraphrase or summary | No, human report | No |
+| `llm-suspected` | No lexical evidence is possible (paraphrase, summary), whether or not the source was fetched | No, human report | No |
 | `not-found` | Budgets exhausted with no source; every searched surface named | No, human report | No |
 
 The relay column is the copy class's. A restated-fact finding maps to a row above by the same fixed

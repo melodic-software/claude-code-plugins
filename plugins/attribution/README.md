@@ -49,8 +49,8 @@ Evidence tiers are discrete and evidence-gated, never verbalized probabilities:
 |---|---|---|
 | `fingerprint-confirmed` | matched span above the separation rule against an identity-checked source | `near-verbatim` only; `verbatim` stays report-only |
 | `vendored-snapshot` | source read from a committed snapshot because the live fetch failed | no, human report |
-| `source-fetched-similar` | source fetched, below the deterministic rule, judges unanimous | no, human report |
-| `llm-suspected` | no lexical evidence is possible (paraphrase, summary) | no, human report |
+| `source-fetched-similar` | source fetched, below the deterministic rule, judges unanimous, for a class other than paraphrase or summary | no, human report |
+| `llm-suspected` | no lexical evidence is possible (paraphrase, summary), whether or not the source was fetched | no, human report |
 | `not-found` | budgets exhausted; every searched surface is named | no, human report |
 
 A passage that states a checkable external fact in its own words (a default, a limit) is judged
