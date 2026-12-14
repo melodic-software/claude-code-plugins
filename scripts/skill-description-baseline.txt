@@ -17,7 +17,7 @@
 plugins/adhd/skills/clarify/SKILL.md 346
 plugins/adhd/skills/shape/SKILL.md 347
 plugins/ai-briefing/skills/generate/SKILL.md 310
-plugins/ai-slop/skills/audit/SKILL.md 343
+plugins/ai-slop/skills/audit/SKILL.md 338
 plugins/animation/skills/learn-style/SKILL.md 341
 plugins/animation/skills/produce/SKILL.md 331
 plugins/animation/skills/rotoscope/SKILL.md 347

@@ -4,6 +4,12 @@ Notable changes to the detector-findings contract (SemVer). Changing a producer-
 the coexistence obligations, or an enforceability verdict is a major bump; additive guidance or a new
 adopter row is a minor bump; docs-only clarification is a patch.
 
+## [3.13.0] - 2026-12-14
+
+**Minor, additive.** New adopter row `ai-slop/audit/rule-title-case`: a title-case heading,
+SUGGESTION, not auto-applicable. The `rule-negative-parallelism` row names its "not just X, it's Y"
+selection. No existing tier, producer-owned field's rule or enforceability verdict moves.
+
 ## [3.12.4] - 2026-12-13
 
 **Patch, docs-only.** The `mutation-testing:audit` row and the mapping-determinism paragraph say its
