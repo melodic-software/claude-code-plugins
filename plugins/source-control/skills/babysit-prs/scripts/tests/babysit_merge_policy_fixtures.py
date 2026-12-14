@@ -47,32 +47,29 @@ clear_git_env()
 import babysit_merge_policy as policy  # noqa: E402
 import babysit_postmerge  # noqa: E402
 
-_MODULE_PATCH_STACK: list[
-    tuple[mock._patch[Any], mock._patch[Any], mock._patch[Any]]
-] = []
+_MODULE_PATCH_STACK: list[contextlib.ExitStack] = []
 
 
 def start_policy_module() -> None:
-    role_patcher = mock.patch.object(
-        babysit_postmerge, "_role_label", return_value="needs-human"
+    patches = contextlib.ExitStack()
+    patches.enter_context(
+        mock.patch.object(babysit_postmerge, "_role_label", return_value="needs-human")
     )
-    hold_patcher = mock.patch.object(
-        babysit_postmerge, "_merge_hold_labels", return_value=policy.MERGE_HOLD_LABELS
+    patches.enter_context(
+        mock.patch.object(
+            babysit_postmerge,
+            "_merge_hold_labels",
+            return_value=policy.MERGE_HOLD_LABELS,
+        )
     )
-    states_patcher = mock.patch.object(
-        babysit_postmerge, "_hold_states", return_value=()
+    patches.enter_context(
+        mock.patch.object(babysit_postmerge, "_hold_states", return_value=())
     )
-    role_patcher.start()
-    hold_patcher.start()
-    states_patcher.start()
-    _MODULE_PATCH_STACK.append((role_patcher, hold_patcher, states_patcher))
+    _MODULE_PATCH_STACK.append(patches)
 
 
 def stop_policy_module() -> None:
-    role_patcher, hold_patcher, states_patcher = _MODULE_PATCH_STACK.pop()
-    states_patcher.stop()
-    hold_patcher.stop()
-    role_patcher.stop()
+    _MODULE_PATCH_STACK.pop().close()
 
 
 REPO = "owner/repo"

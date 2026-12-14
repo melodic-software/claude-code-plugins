@@ -349,11 +349,12 @@ def _hold_states(owner: str, name: str) -> tuple[str, ...]:
     (`_role_label`'s read), or () when it lists none. A failed read other
     than a 404 raises `PostMergeReadError`."""
     pm = _pm()
+
+    def read(path: str) -> str | None:
+        return pm._default_branch_text(owner, name, path)
+
     try:
-        return pm.tracker_binding.hold_states(
-            lambda path: pm._default_branch_text(owner, name, path),
-            pm.policy.yaml_records,
-        )
+        return pm.tracker_binding.hold_states(read, pm.policy.yaml_records)
     except (pm.policy.PolicyReadError, pm.tracker_binding.BindingError) as exc:
         raise PostMergeReadError(f"tracker binding: {exc}") from exc
 

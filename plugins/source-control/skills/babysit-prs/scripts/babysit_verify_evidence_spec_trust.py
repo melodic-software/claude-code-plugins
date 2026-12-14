@@ -6,6 +6,8 @@ import base64
 import importlib
 import sys
 import urllib.parse
+from collections.abc import Callable
+from datetime import datetime
 from types import ModuleType
 from typing import Any
 
@@ -24,6 +26,13 @@ def _ve() -> ModuleType:
 
 
 class _ReaderSpecTrustMixin:
+    repo: str
+    _briefed_issues: dict[int, tuple[bool, tuple[datetime, ...]]]
+    _hold_roles: tuple[str, ...] | None
+    _default_branch_file: Callable[..., tuple[Any, datetime]]
+    _text_file: Callable[[str, str, str], str]
+    _tip: Callable[[str], str]
+
     def _briefed(self, issue: dict[str, Any]) -> bool:
         """Whether recorded linked issue `issue`, which the lanes App wrote,
         is one intake briefed and no one holds (`briefed_issue`), read live
@@ -57,7 +66,6 @@ class _ReaderSpecTrustMixin:
                         f"#{number}: the issue's comments could not be read"
                     )
                 node = node | {"comments": comments}
-            # Holds only refuse, so a filing unbriefed with none reads no more.
             briefed = ve.briefed_issue(node, app_id)
             with rc.track() as held_taken:
                 if briefed:

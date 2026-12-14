@@ -44,6 +44,13 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
 import babysit_merge_policy as policy  # noqa: E402
+from babysit_merge_escalations import close_capped  # noqa: E402
+from babysit_merge_policy_issue_status import issue_status_reader  # noqa: E402
+from babysit_merge_policy_models import (  # noqa: E402
+    IssueStatusConfig,
+    PipelineConfig,
+)
+from babysit_verify_evidence_cli import main as ve_main  # noqa: E402
 import babysit_postmerge as pm  # noqa: E402
 import babysit_verify_evidence as ve  # noqa: E402
 import test_babysit_merge_unattended as unttd  # noqa: E402
@@ -1284,6 +1291,9 @@ class TheBlockReachesEveryRead(unttd.Unattended):
     re-read before the enqueue, the gate's capped close, and the capped-close
     command."""
 
+    status: IssueStatusConfig
+    config: PipelineConfig
+
     def setUp(self) -> None:
         super().setUp()
         self.status = live_config()
@@ -1341,7 +1351,11 @@ class TheBlockReachesEveryRead(unttd.Unattended):
         self,
     ) -> None:
         made: list[tuple[Any, ...]] = []
-        real = policy.issue_status_reader
+
+        def reader(*a: Any) -> Any:
+            made.append(a)
+            return issue_status_reader(*a)
+
         for states, held in (((), self.status.hold_states), (("parked",), None)):
             made.clear()
             with (
@@ -1351,7 +1365,7 @@ class TheBlockReachesEveryRead(unttd.Unattended):
                 mock.patch.object(
                     policy,
                     "issue_status_reader",
-                    side_effect=lambda *a: made.append(a) or real(*a),
+                    side_effect=reader,
                 ),
             ):
                 self.run_main(
@@ -1388,7 +1402,7 @@ class TheBlockReachesEveryRead(unttd.Unattended):
                 ve, "capped_close", return_value={"closed": False}
             ) as close,
         ):
-            unttd.merge.close_capped(
+            close_capped(
                 REPO, 7, IDENTITY, "main", self.config, {"pr": {"head": {"sha": SHA}}}
             )
         held = close.call_args.kwargs["issue_status"].hold_states
@@ -1462,7 +1476,7 @@ class TheBlockReachesEveryRead(unttd.Unattended):
             ) as close,
             contextlib.redirect_stdout(io.StringIO()),
         ):
-            ve.main(["capped-close", "--repo", REPO, "--base-sha", SHA, "50", "a" * 40])
+            ve_main(["capped-close", "--repo", REPO, "--base-sha", SHA, "50", "a" * 40])
         held = close.call_args.kwargs["issue_status"].hold_states
         self.assertEqual(held, (*self.status.hold_states, "parked"))
 

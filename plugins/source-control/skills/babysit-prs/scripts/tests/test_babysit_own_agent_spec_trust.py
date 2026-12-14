@@ -23,6 +23,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 import babysit_postmerge as postmerge
 import babysit_verify_evidence as ve
+from babysit_verify_evidence_models import _UnreadableError
 from own_agent_fake import (
     ACTIONS,
     ACTIONS_ID,
@@ -745,7 +746,7 @@ class ABriefedFilingNoOneHoldsIsTrusted(unittest.TestCase):
                 "nodes": fake_short,
             },
         ):
-            with self.assertRaises(ve._Unreadable):
+            with self.assertRaises(_UnreadableError):
                 brief()
 
     def test_a_malformed_app_record_refuses(self) -> None:
@@ -770,7 +771,7 @@ class ABriefedFilingNoOneHoldsIsTrusted(unittest.TestCase):
         self.assertIs(brief(labels=["decide"]), True)
 
     def test_an_unreadable_binding_refuses_the_brief(self) -> None:
-        with self.assertRaises(ve._Unreadable):
+        with self.assertRaises(_UnreadableError):
             brief(fail="binding")
 
     HELD_STATUS_CONFIG = (
@@ -841,7 +842,7 @@ class ABriefedFilingNoOneHoldsIsTrusted(unittest.TestCase):
 
     def test_an_unreadable_work_status_refuses_the_brief(self) -> None:
         self.assertIs(brief(fail="events"), True)
-        with self.assertRaises(ve._Unreadable):
+        with self.assertRaises(_UnreadableError):
             brief(config=self.HELD_STATUS_CONFIG, fail="events")
 
 

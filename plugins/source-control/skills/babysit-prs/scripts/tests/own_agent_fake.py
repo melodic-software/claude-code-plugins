@@ -155,9 +155,10 @@ class FakeGitHub:
 
     def field_values(self) -> list[dict[str, Any]]:
         """Each field's value the events leave, as `issueFieldValues` nodes."""
-        values: dict[str, str] = {}
+        values: dict[object, str] = {}
         for event in self.events:
-            field = (event.get("issueField") or {}).get("fullDatabaseId")
+            issue_field: dict[str, Any] = event.get("issueField") or {}
+            field: object = issue_field.get("fullDatabaseId")
             value = event.get("newValue", event.get("value"))
             if event["__typename"] == "IssueFieldRemovedEvent":
                 values.pop(field, None)

@@ -10,6 +10,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 import babysit_merge_policy as policy
 import babysit_merge_skip as skip
 import babysit_tracker_binding as binding
+from babysit_merge_policy_yaml import yaml_records
 
 YAML = "docs/conventions/work-items.yaml"
 RETIRED = ".work-item-tracker.json"
@@ -35,7 +36,7 @@ def yaml_binding(label: str) -> str:
 
 class HoldStates(unittest.TestCase):
     def states(self, text: str | None) -> tuple[str, ...]:
-        return binding.hold_states(lambda path: text, policy.yaml_records)
+        return binding.hold_states(lambda path: text, yaml_records)
 
     def test_the_listed_hold_states_in_order(self) -> None:
         text = (

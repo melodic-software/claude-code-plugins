@@ -11,7 +11,7 @@ from collections.abc import Iterable
 from datetime import UTC, datetime
 from pathlib import Path
 from types import ModuleType
-from typing import Any
+from typing import Any, cast
 
 from babysit_classify import normalize_login_set
 from babysit_merge_constants import (
@@ -53,12 +53,11 @@ def hold_role_labels(repo: str) -> tuple[str, ...]:
     `PostMergeReadError` and is never shared."""
     bm = _bm()
     cached = bm.run_cache.get(HOLD_ROLES_SECTION, repo, bm.run_cache.MAX_AGE)
-    if (
-        isinstance(cached, list)
-        and cached
-        and all(isinstance(x, str) and x for x in cached)
-    ):
-        return tuple(cached)
+    if isinstance(cached, list):
+        entries = cast(list[object], cached)
+        names = tuple(x for x in entries if isinstance(x, str) and x)
+        if names and len(names) == len(entries):
+            return names
     owner, name = repo.split("/", 1)
     pm = bm.postmerge
     decision = pm._role_label(
@@ -104,8 +103,12 @@ def merge_hold_label(
     carries either. An attended merge, the person that label asks for,
     passes None."""
     names = {str(name).casefold() for name in labels}
-    gated = (human_gated, _bm().merge_policy.DEFAULT_HUMAN_GATED_LABEL)
-    holds = (*holds, *(gated if human_gated else ()))
+    gated: tuple[str, ...] = (
+        (human_gated, str(_bm().merge_policy.DEFAULT_HUMAN_GATED_LABEL))
+        if human_gated
+        else ()
+    )
+    holds = (*holds, *gated)
     return next((label for label in holds if label.casefold() in names), None)
 
 

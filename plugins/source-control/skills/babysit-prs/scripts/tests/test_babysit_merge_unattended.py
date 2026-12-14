@@ -53,6 +53,9 @@ from test_babysit_merge import (
 import test_babysit_merge_async as async_fixtures
 from diff_risk import ChangedFile, LaneEvidence
 from repo_config_fake import RepoConfigFake
+from babysit_merge_constants import HOLD_ROLES_SECTION
+from babysit_merge_primitives import hold_role_labels
+from babysit_postmerge_models import PostMergeReadError
 
 HEAD = fixtures.HEAD
 BASE = "c" * 40
@@ -230,9 +233,8 @@ class RemappedHumanGatedLabel(unittest.TestCase):
         self.assertEqual(
             prefilter.hold({"labels": ["Human-Review"]}, self.LABEL), self.LABEL
         )
-        default = _evaluate(
-            fixtures._pr(labels=[{"name": "needs-human"}]), HEAD, None, permits
-        )
+        default_pr = fixtures._pr(labels=[{"name": "needs-human"}])
+        default = _evaluate(default_pr, HEAD, None, permits)
         self.assertTrue(
             any("'needs-human' label" in b for b in default["blockers"]),
             default["blockers"],
@@ -241,7 +243,7 @@ class RemappedHumanGatedLabel(unittest.TestCase):
             prefilter.hold({"labels": ["needs-human"]}, self.LABEL), "needs-human"
         )
         free = _evaluate(
-            fixtures._pr(labels=[{"name": "needs-review"}]), HEAD, None, permits
+            {**default_pr, "labels": [{"name": "needs-review"}]}, HEAD, None, permits
         )
         self.assertEqual(free["blockers"], [])
         self.assertIsNone(prefilter.hold({"labels": ["needs-review"]}, self.LABEL))
@@ -261,43 +263,64 @@ class HoldRoleLabels(unittest.TestCase):
         self.addCleanup(patcher.stop)
 
     @staticmethod
-    def remapped(owner, name, *, strict=False, role="human-gated", default=""):
+    def remapped(
+        owner: str,
+        name: str,
+        *,
+        strict: bool = False,
+        role: str = "human-gated",
+        default: str = "",
+    ) -> str:
         return {"human-gated": "awaiting", "owner-decision": "decide"}[role]
 
     def test_both_roles_hold_by_both_names_and_are_shared(self) -> None:
         with mock.patch.object(
             postmerge, "_role_label", side_effect=self.remapped
         ) as read:
-            first = merge.hold_role_labels("owner/repo")
+            first = hold_role_labels("owner/repo")
             calls = read.call_count
             self.assertEqual(
                 first, ("awaiting", "needs-human", "decide", "needs-owner-decision")
             )
-            self.assertEqual(merge.hold_role_labels("owner/repo"), first)
+            self.assertEqual(hold_role_labels("owner/repo"), first)
             self.assertEqual(read.call_count, calls)
 
     def test_an_unmapped_binding_holds_on_the_defaults(self) -> None:
-        def unmapped(owner, name, *, strict=False, role="human-gated", default=""):
+        def unmapped(
+            owner: str,
+            name: str,
+            *,
+            strict: bool = False,
+            role: str = "human-gated",
+            default: str = "",
+        ) -> str:
             return default
 
         with mock.patch.object(postmerge, "_role_label", side_effect=unmapped):
             self.assertEqual(
-                merge.hold_role_labels("owner/repo"),
+                hold_role_labels("owner/repo"),
                 ("needs-human", "needs-owner-decision"),
             )
 
     def test_a_failed_read_raises_and_shares_nothing(self) -> None:
-        def failed(owner, name, *, strict=False, role="human-gated", default=""):
+        def failed(
+            owner: str,
+            name: str,
+            *,
+            strict: bool = False,
+            role: str = "human-gated",
+            default: str = "",
+        ) -> str:
             if role == "owner-decision":
-                raise postmerge.PostMergeReadError("tracker: HTTP 502")
+                raise PostMergeReadError("tracker: HTTP 502")
             return "awaiting"
 
         with (
             mock.patch.object(postmerge, "_role_label", side_effect=failed),
-            self.assertRaises(postmerge.PostMergeReadError),
+            self.assertRaises(PostMergeReadError),
         ):
-            merge.hold_role_labels("owner/repo")
-        self.assertIsNone(run_cache.get(merge.HOLD_ROLES_SECTION, "owner/repo", None))
+            hold_role_labels("owner/repo")
+        self.assertIsNone(run_cache.get(HOLD_ROLES_SECTION, "owner/repo", None))
 
 
 class UnreadableHumanGatedLabel(unittest.TestCase):
@@ -1445,7 +1468,7 @@ class LaneMode(Unattended):
         with mock.patch.object(
             merge,
             "hold_role_labels",
-            side_effect=postmerge.PostMergeReadError("tracker: HTTP 502"),
+            side_effect=PostMergeReadError("tracker: HTTP 502"),
         ):
             code, out = self.lane()
         self.assert_no_merge(code)
@@ -1459,7 +1482,7 @@ class LaneMode(Unattended):
         with mock.patch.object(
             postmerge,
             "_hold_states",
-            side_effect=postmerge.PostMergeReadError("tracker: HTTP 502"),
+            side_effect=PostMergeReadError("tracker: HTTP 502"),
         ):
             code, out = self.lane()
         self.assert_no_merge(code)
