@@ -64,7 +64,7 @@ Most Suno issues are **prompt-side preventable**. The model can't fix audio post
 4. Join no more than the phrasing needs, then regenerate and compare against the version without the joins, because every join gives up a melodic boundary you may have wanted
 5. Do not "fix" this by cutting words or shortening the section
 
-**Evidence:** the line-break mechanism is established at MEDIUM and is not in question. The **failure edge**, that short-line stacks over-separate and that joining at the prompt layer fixes it, is `writer-observed, single session (2026-08-12), n=1, not externally corroborated`: one five-line clipped bridge on a model before v6, fixed on regeneration; unverified on v6 by joining lines in the Suno field while the page lyric kept its lineation. Where a first-hand observation sits relative to the confidence ladder: see [Confidence flags](../SKILL.md). Full mechanism statement: [lyrics.md](lyrics.md) "Line breaks cut both ways".
+**Evidence:** the line-break mechanism is established at MEDIUM and is not in question. The **failure edge**, that short-line stacks over-separate and that joining at the prompt layer fixes it, is `writer-observed, single session (2026-08-12), n=1, not externally corroborated`: one five-line clipped bridge on a model before v6, fixed on regeneration by joining lines in the Suno field while the page lyric kept its lineation; unverified on v6. Where a first-hand observation sits relative to the confidence ladder: see [Confidence flags](../SKILL.md). Full mechanism statement: [lyrics.md](lyrics.md) "Line breaks cut both ways".
 
 ### "BPM is off by 20+"
 

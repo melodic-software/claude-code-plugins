@@ -142,7 +142,7 @@ This guidance is **community-empirical, not officially documented by Suno**:
 
 ### Front-load the highest-priority tag
 
-Genre first; mood second; everything else after. That the first tag carries the most weight is rated LOW-MEDIUM, for terse comma-separated prompts only ([power-tips.md](power-tips.md)).
+For a terse comma-separated prompt, try leading with genre, then mood; this is a suggestion, not a required order (descriptive v6 prompts cover the six layers in any order, see [style.md](style.md)). That the first tag carries the most weight is rated LOW-MEDIUM, for terse comma-separated prompts only ([power-tips.md](power-tips.md)).
 
 ### Use sound descriptors instead of artist names
 

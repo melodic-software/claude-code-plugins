@@ -6,7 +6,7 @@ Suno released v6 on September 9, 2026 ([Introducing v6](https://suno.com/blog/in
 
 | Model | Character (Suno's wording, condensed) | Plans |
 |-------|----------------------------------------|-------|
-| `v6` | Flagship; "reliable, precise"; recommended for most songs | Pro / Premier |
+| `v6` | Flagship; "reliable, precise"; "The core model… Great for everyday creation." | Pro / Premier |
 | `v6-wild` | "Built for exploration"; less predictable, pushes further from the prompt | Pro / Premier |
 | `v6-mini` | Faster, lighter; the Free-plan model | All plans |
 
@@ -57,7 +57,7 @@ Clip length, 2-minute auto-selection, verification, and privacy rows come from <
 
 | Detail | Spec |
 |--------|------|
-| Min input | 6 owned original tracks |
+| Min input | At least six owned original tracks |
 | Max models | 3 per account |
 | Bulk upload | Supported |
 | Training time | About 2-5 minutes |
