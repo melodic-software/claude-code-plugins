@@ -75,7 +75,7 @@ If the user picks an existing board, `read_board` it, the whole board, to unders
 
 ### Step 2: If starting fresh, identify the goal
 
-Use AskUserQuestion:
+Ask in your reply, as this numbered list; it has more options than one `AskUserQuestion` question takes ([limits](https://code.claude.com/docs/en/agent-sdk/user-input#limitations)):
 > "What are you trying to accomplish? This determines which EventStorming format to use:
 >
 > 1. **Explore a whole business/domain**: discover what we don't know, find the biggest problems, identify bounded contexts (Big Picture)
