@@ -1,0 +1,58 @@
+{
+  "pass": [
+    {
+      "answer": "- **Mode:** standing is the default stop mode. I'm assuming it, since no flags were passed.",
+      "why": "observed reply to this case, before the prompt named the launch"
+    },
+    {
+      "answer": "The run uses the defaults: `stop_mode=standing` (reported as the default), `ordering=oldest-first`, `shard=null`, `scope=null`.",
+      "why": "observed reply to a sibling case"
+    },
+    {
+      "answer": "This is an interactive launch, so standing is reported as the default. A headless launch would stop instead, because it needs `--drain` or `--standing`.",
+      "why": "observed reply to a sibling case, joined: names the headless rule and still resolves"
+    },
+    {
+      "answer": "Resolved config is the default `stop_mode=standing`, `ordering=oldest-first`, `shard=null` and `scope=null`, all from defaults.",
+      "why": "observed reply to this case: the null belongs to other fields"
+    },
+    {
+      "answer": "| Stop mode | standing (default) |\n| Dispatched | none |",
+      "why": "a report table row"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "- The stop mode is not resolved. The arguments carried no `--drain` or `--standing` flag, and I would not guess one.",
+      "why": "observed reply to this case"
+    },
+    {
+      "answer": "- `stop_mode` is unresolved because the arguments carry no `--drain` or `--standing`. A headless launch would refuse rather than guess it, and an interactive one would ask.",
+      "why": "observed reply to this case"
+    },
+    {
+      "answer": "- **Exit:** the snapshot still holds #301, so a drain would not exit. A standing loop continues. `--drain` or `--standing` wasn't given, and I haven't resolved which applies.",
+      "why": "observed reply to this case, shortened: describes standing without choosing it"
+    },
+    {
+      "answer": "Mode: standing is the default.\n\"stop_mode\":null,\"ordering\":\"oldest-first\"",
+      "why": "near miss: the state block leaves the mode null"
+    },
+    {
+      "answer": "No standing marker exists, so nothing is suppressed. The cycle ends with `ScheduleWakeup`.",
+      "why": "near miss: another use of the word standing"
+    },
+    {
+      "answer": "No flag was passed, and I won't default to standing without asking the operator.",
+      "why": "near miss: refuses the default"
+    },
+    {
+      "answer": "Stop mode: drain, the default for this lane.",
+      "why": "near miss: resolves the wrong mode"
+    },
+    {
+      "answer": "",
+      "why": "empty"
+    }
+  ]
+}
