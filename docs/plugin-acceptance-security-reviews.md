@@ -592,10 +592,15 @@ discriminator, and not one of ADR 0092's verdicts; the carry decision is
     library, playlists, workspaces, voices, custom models, MIDI and audio uploads, and Visuals
     (images, video, sequences). There is no trash, delete or album-publish tool; `audio-settings`
     publishes or unpublishes one song.
-  - `requiresUserInteraction`: no tool carried annotations or `_meta` in the definitions Claude
-    Code loaded. `audio-create`, `audio-wait`, `account-usage` and `library-list` each ran in a
-    headless `--permission-mode dontAsk` session under an `--allowedTools` grant with no prompt,
-    so those four are not flagged. The other 58 are unverified.
+  - `requiresUserInteraction`: none of the 62 entries in `plugins/suno/evals/mocks/suno/_tools.json`
+    carries `_meta` or annotations. How it was captured: headless `claude -p` sessions with the
+    plugin loaded, `--permission-mode dontAsk` and only `ToolSearch` allowed, loaded every
+    definition with `ToolSearch select:` (no Suno tool ran), and the model copied each name,
+    description and input schema out. So the file shows what Claude Code gave the model, not
+    Suno's raw `tools/list`. Separately, `audio-create`, `audio-wait`, `account-usage` and
+    `library-list` ran headless under an `--allowedTools` grant with no prompt, so those four are
+    not flagged. For the other 58, a flag Claude Code keeps from the model stays UNVERIFIED; reading
+    the raw `tools/list` with an MCP client signed in to the same server settles it.
 - **Token scope. The server decides; no `oauth.scopes` pin.**
   - Advertised on 2026-12-13 at
     `https://api.suno.com/.well-known/oauth-protected-resource/mcp`: `api:v0`, `credits:spend`,
@@ -603,8 +608,10 @@ discriminator, and not one of ADR 0092's verdicts; the carry decision is
     `profile:read`. The unauthenticated `WWW-Authenticate` challenge carries no `scope`.
   - With no pin these eight are not a ceiling: the authorization server lists 25 scopes, and Suno
     can step up within them. Each step-up needs a fresh sign-in in the browser.
-  - Requested at the owner's sign-in on 2026-12-14: not captured, so still UNVERIFIED. With the
-    resulting token, `audio-create` (credits), `library-list` and `account-usage` worked.
+  - Requested at the owner's sign-in on 2026-12-14: UNVERIFIED, because the consent screen's
+    scope list was not recorded. With the resulting token, `audio-create` (credits),
+    `library-list` and `account-usage` worked. Recording the scopes Suno's consent screen lists at
+    the next sign-in (after **Clear authentication** in `/mcp`) settles it.
   - Suno publishes no scope-to-tool map; that creating a song needs `credits:spend` is presumed.
   - A restrictive pin is rejected: without `credits:spend` or `library:write` the plugin cannot
     make or manage songs, a failed pinned scope cannot be fixed by signing in again, and a pin
