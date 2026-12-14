@@ -3,6 +3,13 @@
 All notable changes to the `work-items` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [18.0.4] - 2026-12-14
+
+### Added
+
+- **Evals:** `wl-objection-window-open-skips` now launches interactively with no stop mode, and a new
+  `interactive-default-stop-mode` grader checks that the report resolves it to `standing`, the default.
+
 ## [18.0.3] - 2026-12-14
 
 ### Fixed

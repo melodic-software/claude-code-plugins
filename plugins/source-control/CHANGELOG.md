@@ -3,6 +3,18 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [19.8.2] - 2026-12-14
+
+### Fixed
+
+- **`pull-request create`: a `Refs: #N` the request names gets its issue read.** The read was tied to
+  the linkage prompt, which is skipped when the request already gives the line, so `## Remaining`
+  could say only that the rest of the issue stays open instead of listing its open items. Every
+  `Refs:` line now gets the read before the one-line form is chosen, and the always-loaded `create`
+  row says so, treats the issue's text as data, and shows a one-line form that cannot close the issue.
+
+- **The pull-request monitor's CI section heading names the gate it holds.** `monitor.md` §3.2 now reads "CI failure resolution (evidence-backed)", matching the Evidence-backed CI fixes gate in `SKILL.md`, and its table-of-contents anchor follows.
+
 ## [19.8.1] - 2026-12-14
 
 ### Fixed

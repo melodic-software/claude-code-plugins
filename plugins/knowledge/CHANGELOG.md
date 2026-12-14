@@ -4,6 +4,14 @@ All notable changes to the `knowledge` plugin are recorded here. The `version` i
 `.claude-plugin/plugin.json` is the delivery vehicle. A consumer receives a change
 only after that version increases.
 
+## [3.7.25] - 2026-12-14
+
+### Fixed
+
+- **Course-digest labels match its rules.** The discovery checklist's iframe note is labeled "Cross-origin iframes" instead of "Critical distinction", and a legacy eval expectation calls the context-before-synthesis rule the "ordering rule", the name `context/workflow.md` gives it.
+
+- **`distill` reads a short PDF whole.** A PDF within the Read tool's whole-file page limit is read once with no `pages` range, and each chapter is written from that read. Only range reads need `pdftoppm` (poppler-utils), so a longer book without it stops and reports the missing tool. Before, every read used a range, so a short PDF failed on machines without poppler.
+
 ## [3.7.24] - 2026-12-14
 
 ### Changed
