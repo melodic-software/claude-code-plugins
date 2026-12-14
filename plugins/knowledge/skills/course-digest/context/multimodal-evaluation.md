@@ -10,7 +10,7 @@ Evaluation of audio processing and multi-modal gaps in the course digest pipelin
 | Video frames | ffmpeg scene detection + interval | Raw PNG files, contact sheets, dedup, manifests | Yes: [Phase 3](workflow.md#phase-3-synthesize) visual review reads curated frames |
 | Audio | Not extracted | None | No |
 | Code from video | Frames, read in Phase 3 visual review | No OCR | Yes |
-| Slide text | Frames, read in Phase 3 visual review | No OCR | Yes |
+| Slide text | Not extracted | None | No |
 
 ## Gap Analysis (Priority Order)
 
@@ -38,9 +38,9 @@ Option A is built, run Tesseract on all frames (free, fast), then send high-valu
 
 ### P2: Slide Content Extraction. MEDIUM VALUE, LOW EFFORT
 
-**Problem**: Phase 3 visual review reads slides and diagrams from the curated frames, but no
-per-slide text is stored. Text on slides contains structured information (definitions,
-comparisons, workflows) not present in the spoken transcript.
+**Problem**: Architecture diagrams, bullet point slides, visual aids captured as frames
+but not processed. Text on slides contains structured information (definitions, comparisons,
+workflows) not present in spoken transcript.
 
 **Why**: slides carry structured text (definitions, comparisons, workflows) that the spoken
 transcript summarizes rather than states, so slide OCR adds content transcripts alone do not.
