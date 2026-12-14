@@ -1,5 +1,5 @@
 ---
-standards-contract: 2.0.3
+standards-contract: 2.0.4
 ---
 
 <!-- GENERATED from docs/contracts/standards/README.md by scripts/sync-shared-copies.sh. Do not edit this copy:
@@ -82,7 +82,7 @@ in the index itself. A short scope preamble is allowed.
 
 ```markdown
 ---
-standards-contract: 2.0.3
+standards-contract: 2.0.4
 ---
 
 # Standards index
@@ -570,7 +570,7 @@ and all repo-relative paths resolve against it.
 3. Index present (`<standards_dir>/README.md` passing the presence test)
    → use it: match task context against `Applies when` clues, load the
    matched files.
-4. Index absent → infer from repository context that is NOT auto-loaded:
+4. Index absent → infer from repository context that is not auto-loaded:
    docs directories, ecosystem configs, a `CODING_STANDARDS.md` and a
    `CONTRIBUTING.md` at the resolution root, a standards location declared
    in the consumer's `CLAUDE.md` (its ambient content is an inference
@@ -631,7 +631,7 @@ concern-file key moves it. Absent, the step contributes nothing.
 **Ambient-content rule:** content already in context (fired `.claude/rules`
 directives, auto-loaded `CLAUDE.md`) is never re-pulled by a grounding
 step. After compaction or in a fresh task, previously loaded standards do
-NOT count as ambient; re-resolve for the task at hand.
+not count as ambient; re-resolve for the task at hand.
 
 **Tolerant reader:** a skill reading an index at an OLDER contract version
 than its binding (major.minor; see Versioning) degrades to best-effort routing and surfaces "index at
@@ -678,12 +678,12 @@ skills implement this section by reference; they do not restate it.
    inferred from the repository. Before writing the concern file, apply
    the same `git check-ignore -v` guard to `docs/conventions/standards.yaml`
    itself: an ignored concern file would leave future clones silently
-   falling back to the default root; on a match, STOP and surface the
+   falling back to the default root; on a match, stop and surface the
    rule.
 5. Committed-root guard, then write the skeleton: before creating
    anything, run `git check-ignore -v` on a representative path inside
    the root (e.g. `<standards_dir>/README.md`); if a consumer ignore rule
-   matches, STOP and surface the exact rule and source line. An ignored
+   matches, stop and surface the exact rule and source line. An ignored
    "team" layer can never be the committed, shared surface this contract
    depends on, and resolving the rule is the consumer's edit to make.
    Then write `<standards_dir>/README.md` (index with the
@@ -700,12 +700,12 @@ diff.
 
 **Migration (inside re-runnable setup, with no separate action):** setup
 compares the index's `standards-contract` frontmatter to the bundled
-contract version on major.minor (see Versioning). Detection is DIRECTIONAL:
+contract version on major.minor (see Versioning). Detection is directional:
 
 - Index OLDER than the bundled contract → explain the delta and offer
   guided migration. Idempotent: re-run after migration → no diff.
 - Index NEWER than the bundled contract → best-effort read, report
-  "update the `<plugin>` plugin", and NEVER offer migration: setup
+  "update the `<plugin>` plugin", and never offer migration: setup
   never downgrades an index, and two plugins at different bundled
   versions must not nag in a loop.
 - A `.claude/standards.yaml` with no `docs/conventions/standards.yaml` →

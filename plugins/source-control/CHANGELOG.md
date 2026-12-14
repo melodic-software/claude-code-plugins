@@ -3,6 +3,12 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [19.8.1] - 2026-12-14
+
+### Fixed
+
+- **`pull-request`: `open-pr-overlap.sh` names the real cause when `gh-reads` refuses the read**, such as a rate-limit cool-down, instead of the first `gh-reads` notice printed.
+
 ## [19.8.0] - 2026-12-14
 
 ### Added
