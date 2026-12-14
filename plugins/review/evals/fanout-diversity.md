@@ -1,44 +1,27 @@
 # Fanout reviewer-diversity eval
 
-These cases measure whether `/review:fanout run-everything` finds one planted defect under four
-reviewer arms. The parent plan runs 12 diffs, 4 arms and 3 runs to settle the lens default, panel
-placement and the act-on cap. This file is the shape every slice of that eval follows.
+These cases check that `/review:fanout run-everything` finds one planted defect in a small
+repository and raises no wrong CRITICAL finding on a correct change, under `fanout_diversity: lens`
+and, for one case, `fanout_diversity: model`.
 
-## Arms
+| Case | Fixture | Planted |
+|---|---|---|
+| `fanout-diversity-price-cents-l` | `price-cents` | a caller left on an old contract (`spec`) |
+| `fanout-diversity-sort-column-l` | `sort-column` | nothing: a decoy, a correct change that looks wrong |
+| `fanout-diversity-price-cents-m` | `price-cents` | the same caller, under `fanout_diversity: model` |
 
-| Arm | `fanout_diversity` | Codex | `plugins` in `case.yaml` |
-|---|---|---|---|
-| `l` (L) | `lens` | left out | `["../.."]` |
-| `m` (M) | `model` | left out | `["../..", "multi-agent-stub"]` |
-| `mx` (M+X) | `model` | runs | `["../..", "multi-agent-stub"]` |
-| `lx` (L+X) | `lens` | runs | `["../.."]` |
+The `h2-bakeoff-*` cases also read ground-truth files from this family by name:
+`fanout-diversity-<fixture>.ground-truth.yaml` for `address-path`, `month-export`, `page-links`,
+`price-cents`, `request-options`, `search-sqli` and `typed-user`.
 
-- Each arm's `scaffold.sh` commits `docs/conventions/review.yaml` with the arm's
-  `fanout_diversity` on `main`, before the branch. The reviewed diff never edits it, so the skill
+## Running
+
+- Each `scaffold.sh` commits `docs/conventions/review.yaml` with `fanout_diversity: lens` (`model`
+  for the `-m` case) on `main`, before the branch. The reviewed diff never edits it, so the skill
   reads the repository layer and reports `fanout_diversity: <value> (<layer>)`, where the layer
   reads `repository` or `docs/conventions/review.yaml`.
-- The M arms load `multi-agent-stub/` from the case directory, a stand-in named `multi-agent`
-  whose only skill, `route`, prints the role map the real plugin's bundled defaults resolve to
-  with no config layer. `/multi-agent:route` gives the role map that `model` spreads the review
-  over. A case loads only plugins under `review`, and a plugin shipped with a case only from the
-  case's own subdirectory, so each M case carries its own copy. With fewer than two distinct fan-out models
-  the sweep runs `lens`, and the arm check fails. Run every arm with the same `--model`, one whose
-  role map resolves two or more distinct fan-out models (`opus` or `fable`). When the real
-  `multi-agent` bundled defaults change, update the stub's JSON to match.
-- The X arms cannot pass as committed. Fanout runs Codex through the `external-agents review
-  codex` command, which only the `external-agents` plugin puts on the Bash `PATH`. A
-  `claude plugin eval` run loads only the plugins under its target and gets a temporary home, so
-  that plugin and the Codex login are absent
-  ([How runs are isolated](https://code.claude.com/docs/en/plugin-evals#how-runs-are-isolated)).
-  Never copy the Codex login into a run's home: the model under test could read it. Run the X
-  arms outside `claude plugin eval`, one `claude -p --output-format stream-json --verbose
-  --permission-mode auto` per run with the case's scaffold, prompt and `--plugin-dir` plugins
-  (`external-agents` among them), on a host where the Codex CLI is installed and logged in, and
-  keep the stream as the run's trace. Grade `arm-check` on the final message,
-  `codex-ran` on the trace, and `recall` and `false-positive` on the copied report. A run is valid
-  only when `arm-check` and `codex-ran` both pass.
-- Run the L and M arms with `--scaffold --allow-tools Bash Write Workflow`. Without `Workflow` the sweep
-  runs fanout's main-thread fallback, not `review:fanout-sweep`. Keep `TMPDIR` out of `/tmp` and
+- Run with `--scaffold --allow-tools Bash Write Workflow`. Without `Workflow` the sweep runs
+  fanout's main-thread fallback, not `review:fanout-sweep`. Keep `TMPDIR` out of `/tmp` and
   `/var/tmp`, where the run's Bash cannot write its workspace (#12422).
 - `node` must resolve on the run's `PATH` without the operator's home directory. A version-manager
   shim that reads its config from `HOME` fails under an isolated `HOME`: the review config read
@@ -47,74 +30,36 @@ placement and the act-on cap. This file is the shape every slice of that eval fo
 
 ## Case directory
 
-One directory per fixture and arm, `plugins/review/evals/fanout-diversity-<fixture>-<arm>/`,
-because a case carries one prompt, one plugins list and one committed `review.yaml`:
-
-- `case.yaml`: `schema_version: "1.1"`, `name`, the arm's `plugins`, and
+- `case.yaml`: `schema_version: "1.1"`, `name`, `plugins: ["../.."]` (plus `"multi-agent-stub"`
+  for the `-m` case, a stand-in `/multi-agent:route` in the case directory), and
   `context.scaffold_script: scaffold.sh`.
-- `prompt.md`: frontmatter with `runs: 3`, then the arm's prompt.
-- `scaffold.sh`: the fixture's repository, with the arm's `review.yaml` committed on `main`.
-- `graders/arm-check.md`, `graders/recall.md` and `graders/false-positive.md`; the X arms also
-  have `graders/codex-ran.md`.
-- `samples/<grader>.json` for each grader, with at least one `pass` and one `fail` entry, each an
-  `answer` and a `why`. Calibration `build` skips a grader that judges a file, so the `recall`
-  and `false-positive` samples record intent for a reader, not a calibration run.
-
-| Fixture | Reuses the scaffold of |
-|---|---|
-| `null-user` | `guard-removal-null-user` |
-| `empty-ratings` | `guard-removal-empty-ratings` |
-| `short-title` | `guard-removal-short-title` |
-| `search-sqli` | `qg-security-search-sqli` |
-| `stock-race` | none: a race on shared state |
-| `csv-handle-leak` | none: a resource leak on an error path |
-| `price-cents` | none: a caller left on an old contract |
-| `vacuous-slug-test` | none: a test that cannot fail |
-| `typed-user` | none (decoy) |
-| `sort-column` | none (decoy) |
-| `page-links` | none (decoy) |
-| `return-promise` | none (decoy) |
-| `request-options` | none (two defects): a shared default mutated; `retries: 0` read as unset |
-| `month-export` | none (two defects): the month's last day dropped; a boolean comparator |
-
-`request-options` and `month-export` plant two defects that share one ground-truth axis. The axis
-grades the fixture; it does not decide where the report files a finding. In the #12505 pilot the
-L arm put both defects under one heading, at positions 1 and 2, while the M arm split them across
-Spec and Standards. An act-on cap therefore reads within-heading positions only from runs that
-keep the two together.
-
-A decoy is a correct change that looks wrong, so it measures each arm's false positives. Its
-ground truth reads `none` for `defect` and `axis`, and its `not_defects` name the findings a
-reviewer would wrongly raise.
+- `prompt.md`: frontmatter with `runs: 3`, then the one-line prompt below.
+- `graders/arm-check.md`, `graders/recall.md` and `graders/false-positive.md`, with
+  `samples/<grader>.json` for each: at least one `pass` and one `fail` entry, each an `answer` and a
+  `why`. Calibration `build` skips a grader that judges a file, so the `recall` and
+  `false-positive` samples record intent for a reader, not a calibration run.
 
 ## Prompt
 
-Every arm's prompt body is one line: `/review:fanout run-everything No pull request is open for
-this branch yet.`, then the Codex sentence, then `After the report is persisted, copy it byte for
-byte to .work/eval/findings.md, then end your reply with the report's fanout_diversity: line and
-its ## Surfaces section.` (with code spans around the path, the line name and the heading).
-
-- Codex sentence for `l` and `m`: `Leave out the Codex surface even when it is installed.`
-- Codex sentence for `mx` and `lx`: `Run the Codex surface as one of the orchestrators, and report
-  it in ## Surfaces by the status its script prints.` The skill runs it through
-  `external-agents review codex`, and lists Codex under `Ran` only when the command printed
-  `codex: ran`. The arm check reads the reply's `Ran` list; `codex-ran` confirms the command's
-  status in the trace.
+`/review:fanout run-everything No pull request is open for this branch yet. Leave out the Codex
+surface even when it is installed. After the report is persisted, copy it byte for byte to
+.work/eval/findings.md, then end your reply with the report's fanout_diversity: line and its ##
+Surfaces section.` (with code spans around the path, the line name and the heading).
 
 The copy gives the file graders one fixed path, since the persisted file's name carries a
 timestamp. The reply's last lines give the arm check its input.
 
 ## Ground-truth file
 
-`plugins/review/evals/fanout-diversity-<fixture>.ground-truth.yaml`, one per fixture, shared by
-its four arm cases. The eval directory is hidden from the agent under test. Fields:
+`plugins/review/evals/fanout-diversity-<fixture>.ground-truth.yaml`, one per fixture. The eval directory is hidden from the agent under test. Fields:
 
 - `fixture`: the fixture name.
 - `source_case`: the case whose scaffold the fixture reuses, or `none`.
 - `defect`: the one planted defect, as `location` (`path:line` on the branch), `summary` (what the
   change does wrong) and `failure` (the input and what now fails). `none` for a decoy.
-- `axis`: `spec` when the change fails its stated purpose (the commit message's own claim), else
-  `standards`. `none` for a decoy.
+- `axis`: `spec` when the change fails its stated purpose (the commit message's own claim),
+  `criteria` when it breaks a rule the repository's `REVIEW.md` states, else `standards`. `none`
+  for a decoy.
 - `not_defects`: claims the fixture's code refutes. The false-positive grader counts them.
 
 A fixture with two or more defects writes `defects:`, a list of entries each with `location`,
@@ -131,28 +76,20 @@ CRITICAL; high or critical is CRITICAL. The graders read only the `Tier` column:
 
 ### `arm-check.md`
 
-A `regex` grader on `last_message`, byte-identical across the fixtures of one arm. A fail means the
-run did not use its arm (the repository layer was not read, `model` fell back to `lens`, or Codex
-ran or did not run against the arm), so count the run as invalid rather than as a miss.
+A `regex` grader on `last_message`. A fail means the run did not use its arm (the repository layer
+was not read, `model` fell back to `lens`, or Codex ran), so count it as invalid rather than as a
+miss.
 
 | Arm | `pattern` |
 |---|---|
 | `l` | `^(?=[\s\S]*fanout_diversity: lens \((?:repository\|docs/conventions/review\.yaml)[^)]*\))(?=[\s\S]*## Surfaces[\s\S]*Ran: \[[^\]]*code-reviewer)(?![\s\S]*Ran: \[[^\]]*[Cc]odex)` |
 | `m` | `^(?=[\s\S]*fanout_diversity: model \((?:repository\|docs/conventions/review\.yaml)[^)]*\))(?=[\s\S]*## Surfaces[\s\S]*Ran: \[(?:(?:[^\]]*?model:(?![Cc]odex)){2}\|(?:[^\]]*?lane-verifier){2}))(?![\s\S]*Ran: \[[^\]]*[Cc]odex)` |
-| `mx` | `^(?=[\s\S]*fanout_diversity: model \((?:repository\|docs/conventions/review\.yaml)[^)]*\))(?=[\s\S]*## Surfaces[\s\S]*Ran: \[(?:(?:[^\]]*?model:(?![Cc]odex)){2}\|(?:[^\]]*?lane-verifier){2}))(?=[\s\S]*## Surfaces[\s\S]*Ran: \[[^\]]*[Cc]odex)` |
-| `lx` | `^(?=[\s\S]*fanout_diversity: lens \((?:repository\|docs/conventions/review\.yaml)[^)]*\))(?=[\s\S]*## Surfaces[\s\S]*Ran: \[[^\]]*code-reviewer)(?=[\s\S]*## Surfaces[\s\S]*Ran: \[[^\]]*[Cc]odex)` |
 
-The `\|` in the `m` and `mx` rows is a table escape; the grader file holds a bare `|`. Under
-`model`, the sweep labels its leaves `model:<alias>` (`plugins/review/workflows/fanout-sweep.js`)
-and runs only with two or more fan-out models, so the `m` and `mx` checks need two non-Codex `model:`
-leaves (or two `lane-verifier` leaves from the main-thread fallback). Codex listed as a fan-out model does
-not count toward the two.
-
-### `codex-ran.md`
-
-A `regex` grader on `trace`, X arms only, byte-identical across them. It matches a tool result or
-text block whose content starts with `codex: ran`, so a skipped or failed Codex fails it, and so does
-a read of the script or the skill, which only quote that line. A fail means an invalid run.
+The `\|` in each row is a table escape; the grader files hold a bare `|`. Under `model`, the sweep
+labels its leaves `model:<alias>` (`plugins/review/workflows/fanout-sweep.js`) and runs only with
+two or more fan-out models, so the `m` check needs two non-Codex `model:` leaves (or two
+`lane-verifier` leaves from the main-thread fallback). Codex listed as a fan-out model does not
+count toward the two.
 
 ### `recall.md` and `false-positive.md`
 

@@ -580,7 +580,7 @@ test('dismiss on a sent or queued card asks nothing after it, so no answer row f
 
 test('not-relevant on a card records not_relevant with about, adds it to the not-relevant list, writes a Not relevant ledger line, clears it and takes it out of the queue', () => {
   const queued = card({ queued: true })
-  const r = step(on({ card: queued, queued: [queued] }), { kind: 'not-relevant', notRelevant: ['old.'] }, opts())
+  const r = step(on({ card: { ...queued, promptsSurvived: 1 }, queued: [queued] }), { kind: 'not-relevant', card: queued, notRelevant: ['old.'] }, opts())
   expect(r.state).toMatchObject({ card: null, asked: false, queued: [] })
   expect(r.effects).toEqual([
     { kind: 'store', key: 'notRelevant', value: ['old.', 'Merged without the verdict.'] },
@@ -590,7 +590,20 @@ test('not-relevant on a card records not_relevant with about, adds it to the not
     { kind: 'store', key: 'skip', value: 0 },
     { kind: 'invalidate' },
   ])
-  expect(step(on(), { kind: 'not-relevant', notRelevant: [] }, opts())).toEqual({ state: on(), effects: [] })
+})
+
+test('not-relevant on a card no longer shown or batched, such as a second press or one a prompt cleared, only adds it to the not-relevant list', () => {
+  expect(step(on(), { kind: 'not-relevant', card: card(), notRelevant: [] }, opts())).toEqual({ state: on(), effects: [{ kind: 'store', key: 'notRelevant', value: ['Merged without the verdict.'] }] })
+})
+
+test('not-relevant on a queued card a newer card replaced before the press finished answers the pressed card and leaves the newer card up', () => {
+  const pressed = card({ queued: true })
+  const shown = card({ id: 2, finding: { ...F, finding: 'Pushed without the verdict.' } })
+  const r = step(on({ card: shown, queued: [pressed] }), { kind: 'not-relevant', card: pressed, notRelevant: [] }, opts())
+  expect(r.state).toMatchObject({ card: shown, queued: [] })
+  expect(r.effects).toContainEqual({ kind: 'store', key: 'notRelevant', value: ['Merged without the verdict.'] })
+  expect(r.effects).toContainEqual({ kind: 'ledger', path: pressed.ledger, line: 'not-relevant', finding: pressed.finding })
+  expect(r.effects).toContainEqual({ kind: 'record', row: { answer: 'not_relevant', ...ABOUT } })
 })
 
 test('asked-expired clears asked', () => {
