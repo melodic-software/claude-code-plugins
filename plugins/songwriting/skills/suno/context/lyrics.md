@@ -1,5 +1,9 @@
 # Lyrics lane: full reference
 
+The lyrics field holds **the words to be sung plus bracketed section labels** (`[Verse]`, `[Chorus]`), with short cues inside the brackets. It is not a prose-prompt field: describe the song in the style field ([style.md](style.md)), not here.
+
+**Source standing.** None of the Suno help pages reviewed shows bracket syntax: the [v6 FAQ](https://help.suno.com/en/articles/13924481) and the lyrics help articles ([Can I use my own lyrics?](https://help.suno.com/en/articles/2415873), [How do I edit the lyrics in an existing song?](https://help.suno.com/en/articles/15021953)) never mention brackets or section labels, and neither do the other Models and Lyrics & Creative Controls help articles reviewed on 2026-12-14. The rest of the help center was not checked. Every bracket convention in this file is **community-sourced**, carried over from guides written for the models before v6, and unverified on v6.
+
 Suno reads lyrics as a **structured document**. Tags on their own line tell the model what's a verse vs chorus vs interlude; vocal/performance tags tell it how to sing. Tags placed mid-line are sung as literal lyrics, so always put them on their own line or in `(parentheses)` for inline cues.
 
 **Custom mode required** for any tag syntax. Simple mode auto-generates lyrics and ignores tags.
@@ -137,7 +141,7 @@ Empirical community consensus: **4-7 descriptors per `[Tag: ...]` block** produc
 - **4-7 elements** → sweet spot, model has clear direction without internal conflict
 - **8+ elements** → "muddy results where descriptors compete," model picks subset randomly
 
-### Recognized core section labels (HIGH reliability in v5.5 except `[Fade In]`)
+### Recognized core section labels (community-sourced; `[Fade In]` unverified)
 
 Use these labels for structural section tags. Non-standard labels (`[Hook Variation]`, `[Final Push]`) get parsed as sung lyrics text, not structure. Instrument-specific solo labels are covered below.
 
@@ -166,7 +170,7 @@ For anything else, **describe via parameterized syntax** instead of inventing a 
 - **Ambiguous descriptors**: `[Verse: better]` does nothing. Be specific: `[Verse: piano only, no drums]`
 - **Lyric density mismatch**: `[Verse: piano only]` paired with 8 lines of dense lyrics gets ignored. The model fills sonic space to support the vocal load. Either (a) shorter lyrics for sparse arrangements, or (b) more sonic descriptors to convince the model
 
-### Brackets vs Parentheses: the v5.5 distinction
+### Brackets vs Parentheses
 
 | Syntax | Purpose | Example |
 |--------|---------|---------|
@@ -214,7 +218,7 @@ Well-attested across community guides and Reddit but not officially documented. 
 
 **The fix lives at the prompt layer, not in the lyric.** Join the lines that should sing as one phrase in the **Suno lyrics field**; the page lyric keeps its artistic lineation. These are two artifacts, the song and the Suno input, and only the second one changes. Nothing here asks a writer to un-write a line.
 
-**Basis.** The line-break mechanism carries this section's MEDIUM rung and is not rated down. The failure edge and the join fix are `writer-observed, single session (2026-08-12), n=1, not externally corroborated`: one v5.5 session, one section, fixed on regeneration. What would settle it: the same section joined and un-joined across several generations each, plus one external report of the same edge. Diagnosis and fix steps: [troubleshoot.md](troubleshoot.md) "There's too much pause between lines".
+**Basis.** The line-break mechanism carries this section's MEDIUM rung and is not rated down. The failure edge and the join fix are `writer-observed, single session (2026-08-12), n=1, not externally corroborated`: one session on a model before v6, one section, fixed on regeneration; unverified on v6. What would settle it: the same section joined and un-joined across several generations each, plus one external report of the same edge. Diagnosis and fix steps: [troubleshoot.md](troubleshoot.md) "There's too much pause between lines".
 
 ## Hallucinated-lyrics prevention
 

@@ -2520,7 +2520,7 @@
         "Co-write rules, titles, and line dumps: /songwriting:co-write",
         "Draft diagnosis, audit, and rewrites: /songwriting:revise",
         "Daily practice curriculum: /songwriting:practice",
-        "Suno v5.5 prompt formatting: /songwriting:suno"
+        "Suno v6 prompt formatting: /songwriting:suno"
       ]
     },
     "source-control:babysit-loop": {
