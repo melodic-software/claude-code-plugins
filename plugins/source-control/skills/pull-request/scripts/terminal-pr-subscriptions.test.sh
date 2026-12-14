@@ -25,6 +25,11 @@ fi
 if [[ "$1 $2" == "api graphql" ]]; then
   echo x >>"$STUB_STATE/graphql.n"
   [[ -e "$STUB_STATE/graphql-fail" ]] && { echo 'HTTP 502: Bad Gateway' >&2 && exit 1; }
+  if [[ -e "$STUB_STATE/graphql-null-data" ]]; then
+    echo '{"data":null,"errors":[{"type":"FORBIDDEN","message":"SAML enforcement"}]}'
+    echo 'gh: SAML enforcement' >&2
+    exit 1
+  fi
   shift 2
   data='{}'
   while (($#)); do
@@ -42,6 +47,11 @@ if [[ "$1 $2" == "api graphql" ]]; then
     fi
     shift
   done
+  if [[ -e "$STUB_STATE/graphql-partial" ]]; then
+    printf '{"data":%s,"errors":[{"type":"FORBIDDEN","path":["s9"],"message":"SAML enforcement"}]}\n' "$data"
+    echo 'gh: SAML enforcement' >&2
+    exit 1
+  fi
   printf '{"data":%s}\n' "$data"
   exit 0
 fi
@@ -120,8 +130,8 @@ run_prune '[{"id":"sub_gone","resourceUrl":"'"$U"'/404"},{"id":"sub_m","resource
 assert_exit "a PR whose state reads null: the read succeeds" 0 "$RC"
 assert_eq "a PR whose state reads null (deleted, or no access) is not printed" "sub_m" "$OUT"
 
-run_prune '[{"id":"sub_1;touch x","resourceUrl":"'"$U"'/1"},{"id":"sub_ok","resourceUrl":"'"$U"'/1"}]' "$U/1 MERGED"
-assert_eq "an ID with characters a literal command would misread is not printed" "sub_ok" "$OUT"
+run_prune '[{"id":"sub_1;touch x","resourceUrl":"'"$U"'/1"},{"id":"-h","resourceUrl":"'"$U"'/1"},{"id":"sub_ok","resourceUrl":"'"$U"'/1"}]' "$U/1 MERGED"
+assert_eq "an ID with characters a literal command would misread, or a leading dash, is not printed" "sub_ok" "$OUT"
 assert_contains "the refused ID is reported on stderr" "$ERR" "terminal-pr-subscriptions:"
 
 run_prune "$SUBS" "$STATES"
@@ -141,6 +151,47 @@ OUT=$(PATH="$STUB_DIR:$PATH" STUB_STATE="$STATE" bash "$SCRIPT" 2>/dev/null)
 RC=$?
 assert_exit "state read fails: exits 1" 1 "$RC"
 assert_silent "state read fails: no ID is printed, terminal or not" "$OUT"
+
+RUN=$((RUN + 1))
+STATE="$TEST_TMPDIR/state-$RUN"
+mkdir -p "$STATE"
+printf '%s\n' "$SUBS" >"$STATE/subs"
+printf '%s\n' "$STATES" >"$STATE/states"
+touch "$STATE/graphql-partial"
+OUT=$(PATH="$STUB_DIR:$PATH" STUB_STATE="$STATE" bash "$SCRIPT" 2>"$STATE/stderr")
+RC=$?
+assert_exit "state read answers with data and errors: exits 0" 0 "$RC"
+assert_eq "state read answers with data and errors: the PRs that read are still judged" \
+  "sub_merged1${NL}sub_merged2${NL}sub_closed" "$OUT"
+assert_contains "state read answers with data and errors: stderr says some states did not read" \
+  "$(cat "$STATE/stderr")" "terminal-pr-subscriptions:"
+
+rm -f "$STATE/graphql-partial" "$STATE/graphql.n"
+touch "$STATE/graphql-null-data"
+OUT=$(PATH="$STUB_DIR:$PATH" STUB_STATE="$STATE" bash "$SCRIPT" 2>/dev/null)
+RC=$?
+assert_exit "state read answers errors with no data: exits 1" 1 "$RC"
+assert_silent "state read answers errors with no data: nothing is printed" "$OUT"
+
+REAL_JQ=$(command -v jq)
+CRLF_DIR="$TEST_TMPDIR/crlf"
+mkdir -p "$CRLF_DIR"
+printf '#!/usr/bin/env bash
+"%s" "$@" | sed "s/$/\r/"
+' "$REAL_JQ" >"$CRLF_DIR/jq"
+chmod +x "$CRLF_DIR/jq"
+RUN=$((RUN + 1))
+STATE="$TEST_TMPDIR/state-$RUN"
+mkdir -p "$STATE"
+printf '%s\n' "$SUBS" >"$STATE/subs"
+printf '%s\n' "$STATES" >"$STATE/states"
+OUT=$(PATH="$CRLF_DIR:$STUB_DIR:$PATH" STUB_STATE="$STATE" bash "$SCRIPT" 2>/dev/null)
+RC=$?
+assert_exit "jq writing CRLF lines (Windows): the read succeeds" 0 "$RC"
+assert_eq "jq writing CRLF lines (Windows): the same IDs print, with no carriage return" \
+  "sub_merged1${NL}sub_merged2${NL}sub_closed" "$OUT"
+assert_not_contains "jq writing CRLF lines (Windows): no URL sent to GraphQL carries a carriage return" \
+  "$(cat "$STATE/calls")" $'\r'
 
 run_prune '{"message":"not a list"}' ""
 assert_exit "a list answer that is not an array: exits 1" 1 "$RC"

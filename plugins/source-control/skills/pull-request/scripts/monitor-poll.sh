@@ -518,7 +518,7 @@ ev_start() {
       ev_note_pid "${line#__PID__:}"
     elif [[ "$line" == __END__ ]]; then
       break
-    elif [[ "$line" == *"$EV_LIMIT_TEXT"* ]]; then
+    elif [[ "$line" != "{"* && "$line" == *"$EV_LIMIT_TEXT"* ]]; then
       ev_note_limit
     elif [[ "$line" == *"Listening for events."* && "$attached" != *" $ev_pr "* ]]; then
       attached+="$ev_pr "
@@ -537,7 +537,7 @@ ev_is_wakeup_line() {
 }
 
 ev_note_limit() {
-  [[ "$ev_limited" -eq 0 && "$line" == *"$EV_LIMIT_TEXT"* ]] || return 0
+  [[ "$ev_limited" -eq 0 && "$line" != "{"* && "$line" == *"$EV_LIMIT_TEXT"* ]] || return 0
   ev_limited=1
   local p=""
   [[ "$multi" -eq 1 ]] && p="PR #$ev_pr "

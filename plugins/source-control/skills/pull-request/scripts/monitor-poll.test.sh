@@ -459,6 +459,13 @@ assert_contains "subscription limit on attach: one EVENTS-LIMIT line names the l
 assert_eq "subscription limit on attach: the line prints once" 1 "$(grep -c EVENTS-LIMIT <<<"$out")"
 assert_not_contains "subscription limit on attach: gh's own text stays out of the watch" "$out" "HTTP 422"
 
+EVL="$TEST_TMPDIR/ev-limit-json"
+mkdir -p "$EVL"
+printf '%s\n__EOF__\n' "$(jq -c '.data.note = "the subscription limit may have been reached"' "$EV_CHECK_SUITE_FIXTURE")" >"$EVL/feed"
+out=$(STUB_EV_MODE=feed STUB_EV_FEED="$EVL/feed" run_poll --safety-interval 60)
+assert_exit "an event whose JSON holds the limit text: exits 0" 0 "$?"
+assert_not_contains "an event whose JSON holds the limit text: no EVENTS-LIMIT line" "$out" "EVENTS-LIMIT"
+
 out=$(STUB_EV_MODE=attach-limit run_poll --safety-interval 60)
 assert_exit "subscription limit after attach: falls back and exits 0" 0 "$?"
 assert_contains "subscription limit after attach: the EVENTS-LIMIT line prints" "$out" "EVENTS-LIMIT — "
