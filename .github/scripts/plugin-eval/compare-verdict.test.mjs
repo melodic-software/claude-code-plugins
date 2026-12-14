@@ -106,7 +106,6 @@ test("two cases with one name are void, so a lost case cannot hide behind its na
 });
 
 const two = (a, b) => ({ cases: [...arm(a, { name: "measurable-criterion" }).cases, ...arm(b).cases] });
-// Captured run-validity.py output; test_run_validity.py checks the script still prints it.
 const SCOPED = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "fixtures", "scoped-validity.txt"), "utf8");
 
 test("a case-scoped denial voids only its case, and the record covers the rest", () => {

@@ -69,7 +69,7 @@ class RunValidityTest(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.dir = Path(self.tmp.name)
 
-    def run_script(self, path, *args):
+    def run_script(self, path: object, *args: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
             [sys.executable, str(SCRIPT), str(path), *args],
             capture_output=True,
@@ -96,7 +96,9 @@ class RunValidityTest(unittest.TestCase):
             (self.dir / "suite" / case["dir"]).mkdir(parents=True, exist_ok=True)
         return result
 
-    def assertVerdict(self, proc, verdict, code):
+    def assertVerdict(
+        self, proc: subprocess.CompletedProcess[str], verdict: str, code: int
+    ) -> None:
         self.assertEqual(proc.returncode, code, proc.stdout + proc.stderr)
         self.assertTrue(
             proc.stdout.strip().splitlines()[-1].startswith("verdict: " + verdict),
@@ -1931,12 +1933,11 @@ class RunValidityTest(unittest.TestCase):
         self.assertVerdict(proc, "VALID", 0)
 
     def test_a_denial_as_the_only_fail_scopes_the_verdict_to_its_cases(self):
-        def verdict(proc):
+        def verdict(proc: subprocess.CompletedProcess[str]) -> str:
             return proc.stdout.strip().splitlines()[-1]
 
         proc = self.denied_second_run("with", 0, root=self.PLUGIN)
         self.assertVerdict(proc, "INVALID", 1)
-        # compare-verdict.test.mjs parses this captured output.
         captured = (
             HERE.parents[4] / ".github/scripts/plugin-eval/fixtures/scoped-validity.txt"
         )
