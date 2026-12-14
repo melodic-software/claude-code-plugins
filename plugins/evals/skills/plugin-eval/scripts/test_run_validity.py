@@ -5052,7 +5052,7 @@ class RunValidityTest(unittest.TestCase):
 
     def test_a_dispatch_forwarding_non_ascii_slash_args_is_not_unfired(self):
         result = self.slash_dispatch(
-            None, 'other","args":"caf\u00e9"', prompt="/suite:methodology caf\u00e9"
+            None, 'other","args":"ma\u00f1ana"', prompt="/suite:methodology ma\u00f1ana"
         )
         proc = self.run_script(self.write(result), "--runs", "1")
         self.assertNotIn("unfired:", proc.stdout)
@@ -5063,8 +5063,8 @@ class RunValidityTest(unittest.TestCase):
     ):
         result = self.slash_dispatch(
             None,
-            '"skill":"suite:methodology","args":"caf\u00e9"|"skill":"suite:other"',
-            prompt="/suite:methodology caf\u00e9",
+            '"skill":"suite:methodology","args":"ma\u00f1ana"|"skill":"suite:other"',
+            prompt="/suite:methodology ma\u00f1ana",
         )
         proc = self.run_script(self.write(result), "--runs", "1")
         self.assertVerdict(proc, "INVALID", 1)
