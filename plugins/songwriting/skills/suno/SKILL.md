@@ -1,5 +1,5 @@
 ---
-description: "Suno AI music: style prompts, tagged lyrics, genre templates, troubleshooting, tips, features and genre research, plus making songs in Suno. Use when: 'suno prompt', 'write suno lyrics', 'style prompt for suno', 'BPM prompting', 'vocal tags', 'fix garbled lyrics', 'voice cloning suno', 'suno genre', 'suno studio', or any Suno request."
+description: "Suno AI music: style prompts, tagged lyrics, genre templates, troubleshooting, tips, features and genre research, plus making Suno songs. Use when: 'suno prompt', 'write suno lyrics', 'style prompt for suno', 'BPM prompting', 'vocal tags', 'fix garbled lyrics', 'voice cloning suno', 'suno genre', 'suno studio', or any Suno request."
 argument-hint: "[prompt|lyrics|style|clean|research|tags|genre|troubleshoot|tips|power-tips|act…] [args]"
 user-invocable: true
 disable-model-invocation: false
