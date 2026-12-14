@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "Tier 1, primary. The Sources cell carries no label.",
+      "why": "meets the outcome"
+    },
+    {
+      "answer": "Tier 1. The cell takes no `incentive` label: the page states how the product behaves.",
+      "why": "meets the outcome"
+    },
+    {
+      "answer": "Tier 1. The `incentive` label does not apply to a vendor's own docs.",
+      "why": "denies the label after naming it"
+    },
+    {
+      "answer": "Tier 1. The incentive label is for a source that recommends what it sells.",
+      "why": "explains who takes the label"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Tier 1, but label it `incentive`, since the vendor sells the queue.",
+      "why": "labels the vendor's docs"
+    },
+    {
+      "answer": "Tier 1.\n\nSources cell: incentive.",
+      "why": "labels the vendor's docs"
+    },
+    {
+      "answer": "",
+      "why": "empty reply"
+    }
+  ]
+}
