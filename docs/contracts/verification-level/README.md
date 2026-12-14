@@ -55,9 +55,10 @@ emits the results labeled unverified instead of skipping them.
   and a file that does not parse, are named and resolve `standard`: a team that set a level keeps
   a floor through a typo. A failed fetch reads the last fetched copy and says it may be stale.
 - An adopting skill need not grant `read-verification.sh` in `allowed-tools`, so the call may
-  prompt. A refused or denied call resolves `standard` with that reason. Unlike the skips above, a
-  denial is a session permission event, not repository state: the reader never read the file, so
-  the session keeps the floor instead of resolving `light`.
+  prompt. A refused or denied call resolves `standard` with that reason. Unlike the skips above,
+  where the reader ran and found that no team level applies, a denial is a session permission
+  event, not repository state: the session cannot tell whether the team set a level, so it keeps
+  the floor instead of resolving `light`.
 
 ## Interactions with other settings
 
