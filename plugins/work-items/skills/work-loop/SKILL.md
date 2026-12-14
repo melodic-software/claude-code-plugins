@@ -39,7 +39,9 @@ Parse and validate `$ARGUMENTS` per [reference/invocation-argv.md](reference/inv
 
 ## Telemetry and durable loop state
 
-Telemetry home: per-lane tracking issue from launch config, else default open `recurring`-labeled issue with body line 1 `<!-- harness-ops:lane-telemetry marker=work-loop -->` (title `Track work-loop loop-lane telemetry`) authored by the lane's write identity (skip other authors and note them in the cycle report; create via seam `create-item` if absent). Maintain one sentinel-identified comment **per lane instance** via `${CLAUDE_PLUGIN_ROOT}/scripts/lane-telemetry-upsert.sh` (contract: [lane-telemetry-upsert.md](../../reference/lane-telemetry-upsert.md), invocation & clock reads: [reference/telemetry-upsert.md](reference/telemetry-upsert.md), `<plugin-data>` = `${CLAUDE_PLUGIN_DATA}`, `lane_instance` = `${user_config.lane_instance}`, `lane_app_slug` = `${user_config.lane_app_slug}`; never write by hand). On non-GitHub providers, emit the same report + state block in cycle output noting the comment surface is absent.
+`lane_instance` = `${user_config.lane_instance}`, `lane_app_slug` = `${user_config.lane_app_slug}`.
+
+Telemetry home: per-lane tracking issue from launch config, else default open `recurring`-labeled issue with body line 1 `<!-- harness-ops:lane-telemetry marker=work-loop -->` (title `Track work-loop loop-lane telemetry`) authored by the lane's write identity (skip other authors and note them in the cycle report; create via seam `create-item` if absent). Maintain one sentinel-identified comment **per lane instance** via `${CLAUDE_PLUGIN_ROOT}/scripts/lane-telemetry-upsert.sh` (contract: [lane-telemetry-upsert.md](../../reference/lane-telemetry-upsert.md), invocation & clock reads: [reference/telemetry-upsert.md](reference/telemetry-upsert.md), `<plugin-data>` = `${CLAUDE_PLUGIN_DATA}`; never write by hand). On non-GitHub providers, emit the same report + state block in cycle output noting the comment surface is absent.
 
 Re-read the durable state block at every cycle start (source of truth across compaction; per-instance counters; lane-writable so it may throttle/report but never widen autonomy):
 
