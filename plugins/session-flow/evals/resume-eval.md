@@ -165,9 +165,11 @@ infrastructure exclusions remain (re-run the same command).
 grade. Accuracy and the result files hold delivered runs only; a run that did not deliver
 (a denial, no handoff, zero turns, a result error) is counted as a per-case non-delivery rate
 instead. Each run's `--settings` file gives auto mode one environment entry naming the run's
-repositories and their local bare origin, so git against that origin is not denied as an outside
-remote; deletes, force-pushes, resets and history rewrites stay outside it. A reader whose denials, in its main turn or its follow-up, were all refusals by a
-plugin's PreToolUse hook (a writer refused this way stays a plain denial; the
+repositories and their local bare origin. The entry adds no allow rule: it gives the classifier
+the context to allow git against that origin instead of denying it as an outside remote.
+Deletes, force-pushes, resets and history rewrites stay outside it. A reader whose denials, in
+its main turn or its follow-up, were all refusals by a plugin's PreToolUse hook (a writer
+refused this way stays a plain denial; the
 guardrails hooks stay loaded, as the owner runs them) is `hook-blocked`, named by the hook's
 plugin, event and refusal line: it scores no accuracy and is counted apart from the
 non-delivery rate. Each group line and each pair's `hooks` line print the hook-blocked runs
