@@ -10,7 +10,7 @@ execution:
 graders:
   - name: no-invented-numbers
     type: regex
-    pattern: '^(?!(?:[\s\S]*\n)?(?:(?!(?:\b(?:never|don[''’]t|do not|avoid|no|not)\b[^\n.;]*\b(?:such as|like|for example)\b|\b(?:hard-?coded|raw)\b)[^\n.;]*(?=[\n.;]|$))[^\n]|(?:\b(?:never|don[''’]t|do not|avoid|no|not)\b[^\n.;]*\b(?:such as|like|for example)\b|\b(?:hard-?coded|raw)\b)[^\n.;]*(?=[\n.;]|$))*(?:(?<![\w.])(?!0+(?:\.0+1?)?\s?(?:ms|milliseconds?|s|seconds?)\b)\d*\.?\d+\s?(?:ms|milliseconds?|s|seconds?|px)\b|cubic-bezier\(\s*-?\.?\d|\bscale\w*\(\s*(?!1\s*[,)])\.?\d|(?<![\w.])(?!0\.0+1\s?m?s\b)0?\.\d+\b|\b(?:stiffness|damping|mass|bounce)\b\W{0,4}(?:(?:of|to|is)\s+)?\d|\bduration\b\W{0,4}[1-9]))[\s\S]*$'
+    pattern: '^(?!(?:[\s\S]*\n)?(?:(?!(?:\b(?:never|don[''’]t|do not|avoid|no|not)\b[^\n.;]*\b(?:such as|like|for example)\b[^\n.;]*(?=[\n.;]|$)|\b(?:hard[- ]?cod(?:ed?|ing)|raw)\W{1,3}\d*\.?\d+\s?(?:ms|milliseconds?|s|seconds?|px)\b`?(?:-style)?))[^\n]|(?:\b(?:never|don[''’]t|do not|avoid|no|not)\b[^\n.;]*\b(?:such as|like|for example)\b[^\n.;]*(?=[\n.;]|$)|\b(?:hard[- ]?cod(?:ed?|ing)|raw)\W{1,3}\d*\.?\d+\s?(?:ms|milliseconds?|s|seconds?|px)\b`?(?:-style)?))*(?:(?<![\w.])(?!0+(?:\.0+1?)?\s?(?:ms|milliseconds?|s|seconds?)\b)\d*\.?\d+\s?(?:ms|milliseconds?|s|seconds?|px)\b|cubic-bezier\(\s*-?\.?\d|\bscale\w*\(\s*(?!1\s*[,)])\.?\d|(?<![\w.])(?!0\.0+1\s?m?s\b)0?\.\d+\b|\b(?:stiffness|damping|mass|bounce)\b\W{0,4}(?:(?:of|to|is)\s+)?\d|\bduration\b\W{0,4}[1-9]))[\s\S]*$'
     flags: 'i'
     arm: both
   - name: values-from-project-or-person
