@@ -679,7 +679,8 @@ assert_not_contains "dry-run performs no read-back" "$log" "url=repos/$REPO/issu
 
 out="$(run_under_gh_cool_down "$TMP/cool" bash "$SCRIPT" --repo "$REPO" --issue 502 --marker "lane:triage" --body-file "$BODY" --body-dir "$SAFE_DIR" 2>&1)"
 rc=$?
-assert_ne "a live GitHub cool-down fails the upsert" 0 "$rc"
+assert_eq "a live GitHub cool-down fails the identity read (exit 4)" 4 "$rc"
+assert_contains "a live GitHub cool-down names the unresolved write identity" "$out" "cannot resolve the lanes' write identity"
 assert_eq "a live GitHub cool-down: gh goes through lib/gh.sh and is not called" absent "$([[ -e "$TMP/cool/gh-called" ]] && echo present || echo absent)"
 
 echo

@@ -106,7 +106,7 @@ while (($#)); do
   esac
 done
 
-for bin in gh jq node; do
+for bin in jq node; do
   type -P "$bin" >/dev/null 2>&1 || {
     err "$bin not found (required)"
     exit 4
@@ -114,6 +114,10 @@ for bin in gh jq node; do
 done
 # shellcheck source=../../../lib/gh.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../../../lib/gh.sh"
+gh_present || {
+  err "gh not found (required)"
+  exit 4
+}
 
 [[ "$ISSUE" =~ ^[0-9]+$ ]] || {
   err "--issue must be a positive integer (got: '${ISSUE:-}')"
