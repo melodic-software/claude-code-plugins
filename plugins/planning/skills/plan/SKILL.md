@@ -72,6 +72,8 @@ These hold after a compaction re-attach. Later steps say how to carry them out.
 
 ### Step 4.7: Outcome gate (before Step 5. Verify the PLAN, not a recap)
 
+This step writes to disk, so it runs with plan mode off: when plan mode is active, say why, ask the user to exit it, and continue once they have.
+
 Before presenting at Step 5, persist the composed plan as a **draft** to `<memory_dir>/<topic-slug>/PLAN.md` (default `.work/`; the final-persist step updates the same file after approval and applies `plan_store`; the draft is never published), then check the artifact against binary criteria read off it, not a holistic "is the plan good?" recap. Any FAIL → fix the PLAN before presenting.
 
 Run `bash "${CLAUDE_PLUGIN_ROOT}/scripts/check-plan-outcome.sh" <PLAN.md>` and require exit 0. It prints one `criterion=<name> status=<pass|fail>` line per mechanical criterion:
