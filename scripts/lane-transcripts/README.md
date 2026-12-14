@@ -151,17 +151,24 @@ floor would pass it and drop the rest. Every pull, failed or not, ends with a
 
 It lists the completed runs of each workflow in `LANE_WORKFLOWS` (`pull.mjs`): those that run
 `report-lane-outcome` or `run-claude-cli`, a ci-workflows lane reusable, or a local reusable that
-does. `pull.test.mjs` fails when that list and the workflows differ. Each workflow keeps a cursor
-in the state's `outcomes.cursors`: the creation time of its oldest run not yet read (30 days back
-on the first run). Each step takes the workflow whose cursor is oldest, lists its runs from the
-cursor on, and reads them oldest first. A run listing filtered by creation time returns at most
-1,000 runs, so a span holding more is narrowed until it fits, down to one second, which GitHub's
-limit of 500 queued runs per 10 seconds keeps under 1,000. `pull-outcomes-listing.fixture.json`
-holds captured listings the test fake is checked against. For each run it reads the jobs of every
-attempt and each job's check-run annotations, and keeps every lane-outcome record that
-`.github/scripts/lib/lane-outcome.mjs` validates, with only its known fields. It skips a fork's
-run, a first-attempt run whose conclusion is `skipped` (no job ran, so it costs no call), a skipped
-job, a job it already holds a record from, and a record whose own run id, attempt
+does. `pull-outcomes.test.mjs` fails when that list and the workflows differ. Each workflow keeps a
+cursor in the state's `outcomes.cursors`: the creation time of its oldest run not yet read (30 days
+back on the first run). A pass first reads each workflow's recent runs, from the previous pass's
+start less 6 hours (this pass's on the first run) to now, then spends what is left of its budget on
+the backlog, from the cursor to where the recent read started; once the backlog is read, the cursor
+joins the recent read's end. A recent read the budget cuts short joins the next pass's backlog, so
+each pass still starts with the newest runs. Each step takes the workflow whose front is oldest,
+lists its runs from that front on, and reads them oldest first. A
+run listing filtered by creation time returns at most 1,000 runs, so a span holding more is
+narrowed until it fits, down to one second, which GitHub's limit of 500 queued runs per 10 seconds
+keeps under 1,000. `pull-outcomes-listing.fixture.json` holds captured listings the test fake is
+checked against. For each run it reads the jobs of every attempt and the check-run annotations of
+each job that ran a step named as `LANE_STEP` (`pull.mjs`) describes, the shape of every name a
+`report-lane-outcome` step has had (`pull-outcomes.test.mjs` fails when a step that writes a record
+has another name; a job whose steps are not listed is read too), and keeps every lane-outcome
+record that `.github/scripts/lib/lane-outcome.mjs` validates, with only its known fields. It skips
+a fork's run, a first-attempt run whose conclusion is `skipped` (no job ran, so it costs no call), a
+skipped job, a job it already holds a record from, and a record whose own run id, attempt
 or trace id names another run attempt (`mismatched`). It reads annotations only, never the
 `report-check-run` check run's copy of the same record. Each `outcomes.jsonl` row holds
 `run_id`, `run_attempt`, `trace_id`, `check_run_id`, `job_name`, `lane`, `workflow`,
@@ -170,8 +177,8 @@ holds; the next pass drops and reads again a job an interrupted pull left with f
 
 It keeps the transcript pull's rules under the state's `outcomes` key, apart from the pull's own:
 the same retries and rate-limit stop, a run whose jobs or annotations still fail counts as
-`fetch_failed`, holds its last success and holds its workflow's cursor at that run while the
-listing reads on past it, and a budget
+`fetch_failed`, holds its last success and holds the cursor it was read under at that run while
+the listing reads on past it, and a budget
 of `OUTCOME_CALL_BUDGET` (1,000) `gh` calls of its own. At the budget it stops with
 `budget_exhausted` and the oldest cursor as `resume_cutoff_at`, so the backlog alert names the
 oldest run still unread; each cursor stays at the run it stopped on. A cursor never moves into the
