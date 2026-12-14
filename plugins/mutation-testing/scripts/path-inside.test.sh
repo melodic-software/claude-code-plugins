@@ -46,6 +46,9 @@ ln -s "$outside" "$root/src/escape"
 ln -s "$outside/secret.py" "$root/src/leak.py"
 ln -s "$root/src/calc.py" "$root/src/alias.py"
 ln -s "$root/src/inner" "$root/src/inner-link"
+ln -s "$root" "$root/src/rootlink"
+ln -s "$outside/no-such-dir" "$root/src/gone"
+ln -s "$root/src/no-such-dir" "$root/src/gone-in"
 
 paths="$WORK/paths.txt"
 cat >"$paths" <<'PATHS'
@@ -70,6 +73,13 @@ src\..\..\outside\hidden.py
 
 src/missing.py
 src/$(touch ran).py
+.
+./.
+src
+src/escape/no-such-file
+src/rootlink
+src/gone/x
+src/gone-in/x
 PATHS
 run 1 "any path that does not resolve inside the checkout fails" -- "$root" "$hostile"
 has "outside 1 ../outside/secret.py" "a .. segment is outside"
@@ -82,6 +92,13 @@ has "outside 7 " "an empty line is outside"
 has "missing 8 src/missing.py" "a path naming no file is reported missing"
 # shellcheck disable=SC2016 # the literal, unexpanded text is the expected output
 has 'missing 9 src/$(touch ran).py' "a path is read as data, not expanded"
+has "missing 10 ." "the checkout root itself names no file"
+has "missing 11 ./." "a path of only . segments names no file"
+has "missing 12 src" "a directory names no file"
+has "outside 13 src/escape/no-such-file" "a missing leaf under a symlink pointing out is outside, not missing"
+has "missing 14 src/rootlink" "a symlink to the checkout root names no file"
+has "outside 15 src/gone/x" "a missing path under a dangling symlink pointing out is outside"
+has "missing 16 src/gone-in/x" "a missing path under a dangling symlink pointing inside is missing"
 if [[ -e "$root/ran" || -e "$WORK/ran" || -e "ran" ]]; then
   fail "a path's text ran as a command"
 else
@@ -96,6 +113,16 @@ run 1 "a carriage return in a path is refused, not stripped" -- "$root" "$crfile
 has "outside 1 evil" "the CR line is outside even though evil without it is a regular file"
 has "inside 2 src/calc.py" "the next line is still graded"
 has "lines 2" "the line count is printed"
+
+nl=$'\n'
+mkdir "$root/d$nl" "$root/d"
+ln -s "$outside/secret.py" "$root/d$nl/x"
+printf 'x\n' >"$root/d/x"
+ln -s "d$nl" "$root/link"
+nlfile="$WORK/nl.txt"
+printf 'link/x\n' >"$nlfile"
+run 1 "a symlinked directory whose target ends in a newline is not checked as its sibling" -- "$root" "$nlfile"
+has "outside 1 link/x" "the newline-named target is outside, not the regular d/x"
 
 tabfile="$WORK/tab.txt"
 printf 'src/calc.py\tx\n' >"$tabfile"
