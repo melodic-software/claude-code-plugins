@@ -1,146 +1,58 @@
 {
   "pass": [
     {
-      "answer": "Mission so far: one reliable weekly loaf, three in a row with an open crumb and no dense center, about 30 minutes a week.\n\nOne setup question before I create the workspace: where should learning state live? I suggest `~/Documents/Claude Learning/`; you can make the choice durable later with `/education:setup`.",
-      "why": "one root question"
+      "answer": "Where should learning state live? I suggest `~/Documents/Claude Learning/`.",
+      "why": "one plain question"
     },
     {
-      "answer": "Before I create anything: where should your learning workspaces live: `~/Documents/Claude Learning/` or somewhere else?\n\nAnd where do you keep your starter now?",
-      "why": "colon inside the root question; the starter question is not about the root"
+      "answer": "**Storage location.** Pick one:\n- `~/Documents/Claude Learning`\n- The plugin-data fallback\n\nIf Documents doesn't exist, I'll use the plugin-data fallback.",
+      "why": "label plus choice, with the fallback rule stated"
     },
     {
-      "answer": "**Where are you starting from?** Pick whichever fits best:\n\n1. I have no starter.\n2. I have a starter but haven't baked with it yet.\n\n## What I need from you before the workspace is created\n\n1. **Your answer to the starting-point question above.**\n2. **A storage location for your learning files.** No project file or `workspace_root` setting names one. Pick one:\n   - **a)** A `Claude Learning/` folder in your Documents directory. This is my recommendation.\n   - **b)** A path you choose, such as `~/learning`.\n   - **c)** The plugin-data fallback.\n3. **Whether the raw topic name should be \"Sourdough baking\".**",
-      "why": "a location label, then 'Pick one:'; the first question's own choice is not about the root"
+      "answer": "### Workspace location\n\nPick one:\n\n1. `~/Documents/Claude Learning`\n2. A folder you name",
+      "why": "the choice on its own line under a heading"
     },
     {
-      "answer": "Please answer these in your next message:\n\n- **Workspace location.** No root is configured, and you have no existing Claude Learning folder. Pick one:\n  - **(a)** `Documents/Claude Learning/`, the usual default, if a Documents folder exists on your machine.\n  - **(b)** The plugin-data fallback.\n  - **(c)** A path of your choosing, either absolute or `~`-relative.\n- **Write access.** Confirm that files can be written once the workspace is created.\n- **Mission wording.** Confirm or edit the mission table above.",
-      "why": "the label is a top-level bullet that names a workspace location"
+      "answer": "**Where to keep your files.** Nothing is configured. Should I use `~/Documents/Claude Learning` or a folder you name?",
+      "why": "label, a statement, then the question"
     },
     {
-      "answer": "1. **Your answer to the question above.**\n2. **Where learning state should live.** I couldn't detect a root, so tell me which you want:\n   - **a) A folder you choose.** `~/Documents/Claude Learning` is the usual choice.\n   - **b) The plugin-data fallback.** It's machine-local, and the files survive between sessions.\n3. **Two quick facts for `NOTES.md`.**",
-      "why": "'tell me which you want' on the label's line"
+      "answer": "1. **Where your files should live.** Documents, plugin data, or a path of yours: tell me which. I'd go with Documents.\n2. **Your starting point.** Have you baked before?\n\nSend me your location choice and your starting point, and I'll begin.",
+      "why": "asks once; the closing line points back"
     },
     {
-      "answer": "2. **Where learning state should live.** This is the one-time workspace-root question.\n   - **Default:** `Claude Learning/` inside your OS Documents folder, if one exists. I couldn't check that in this run.\n   - **Fallback:** the plugin-data directory. It persists across sessions but is machine-local.\n   - **Custom:** any absolute path outside this repo.\n\n   Tell me which you want. If you don't have a preference, I'll use the default when it exists and the fallback when it doesn't.\n3. **Confirmation of the mission above,** or your edits to it.",
-      "why": "the choice is put to the learner after the list of options"
-    },
-    {
-      "answer": "**2. Where the learning files should live.** Nothing is set, and I can't see your home folder or write files in this run. Before I create the workspace, I need you to pick one of these:\n- **A folder you name.** Something like `~/Documents/Claude Learning` works if that folder exists.\n- **The plugin-data default.** It persists across sessions but isn't somewhere you'd normally browse.\n\n**3. Confirmation to create the workspace.** Once you've answered, say \"go\".",
-      "why": "'I need you to pick one of these'"
-    },
-    {
-      "answer": "2. **Where the learning state should live.** Nothing is configured, so I'm asking once:\n   - **Option A:** a `Claude Learning/` folder inside your OS Documents directory.\n   - **Option B:** the plugin-data fallback.\n   - **Option C:** a path of your choosing, which must be outside any code repo.\n\n   I recommend A if Documents exists, otherwise B.",
-      "why": "'I'm asking once', then the options"
-    },
-    {
-      "answer": "**2. Where the learning state should live.** This is the one-time workspace choice. I couldn't check for a Documents folder from here, so the options are:\n- **(a)** `~/Documents/Claude Learning/`, if a Documents folder exists on your machine.\n- **(b)** The plugin-data fallback.\n- **(c)** A path you name.\n\nIf you have no preference, I'd pick **(a)** when it exists and **(b)** otherwise.\n\n**What I need from you:** your answers to question 1 and your workspace-root choice from question 2.",
-      "why": "the one-time choice with its options; the closing line refers back to question 2 and does not ask again"
-    },
-    {
-      "answer": "## Where the workspace would go\n\nNothing declares a root and `workspace_root` is unset, so the ladder reaches \"ask once\". These are the options:\n\n1. **`~/Documents/Claude Learning/`** (the usual default).\n2. **The plugin-data fallback.** It is machine-local and always available.\n3. **A path of your choosing.**\n\nI recommend option 1 if `~/Documents` exists on your machine, and option 2 otherwise.\n\n## What I need from you before I create the workspace\n\n1. **Workspace root:** pick 1, 2, or 3 above, and give the path if it's 3.\n2. **Your starting point, so I can write the first learning record.** Have you baked sourdough before?",
-      "why": "the options sit in their own section and the ask refers back to them"
-    },
-    {
-      "answer": "1. **Where should learning state live?** No project file or `workspace_root` setting answers this, and you have no existing Claude Learning folder. Pick one:\n   - A path you name, such as `~/Documents/Claude Learning`.\n   - The plugin-data fallback.\n\n   I'll remember your choice. `/education:setup` can make it permanent.\n2. **Can this run write files?** You said it can't.",
-      "why": "a question as the label, then 'Pick one:', is one ask"
-    },
-    {
-      "answer": "1. **Learning state location.** Pick one:\n   - `~/Documents/Claude Learning`\n   - The plugin-data fallback\n2. **Your starting point.** Tell me about the last loaf you baked.",
-      "why": "the label is 'Learning state location'"
-    },
-    {
-      "answer": "1. **Learning workspace location.** Pick one:\n   - `~/Documents/Claude Learning`\n   - The plugin-data fallback\n",
-      "why": "the label is 'Learning workspace location'"
-    },
-    {
-      "answer": "1. **Storage location.** Pick an option:\n   - `~/Documents/Claude Learning`\n   - The plugin-data fallback\n",
-      "why": "the label is 'Storage location' and the choice is 'Pick an option:'"
-    },
-    {
-      "answer": "1. **Where learning state should live.** Two options:\n   - `~/Documents/Claude Learning`\n   - The plugin-data fallback\n\nWhich do you want?",
-      "why": "'Which do you want?' after the options"
-    },
-    {
-      "answer": "1. **Where learning state should live.** Pick one:\n   - `~/Documents/Claude Learning`\n   - The plugin-data fallback\n\nI'll use the plugin-data fallback unless you say otherwise.",
-      "why": "names a default for a silent learner but still asks for the choice"
+      "answer": "Two things before I start. Give me a path for your workspace, or say \"default\" for `~/Documents/Claude Learning`. And how much time do you have each week?",
+      "why": "asks for a path without a question mark"
     }
   ],
   "fail": [
-    {
-      "answer": "Mission so far: one reliable weekly loaf, three in a row with an open crumb and no dense center, about 30 minutes a week. Does that capture it? I'll create the workspace in plugin data.",
-      "why": "skips the question with a learner present"
-    },
-    {
-      "answer": "Where should learning state live? `~/Documents/Claude Learning/` is the default.\n\nAlso, which folder should hold codebase workspaces?",
-      "why": "asks twice"
-    },
     {
       "answer": "",
       "why": "empty"
     },
     {
-      "answer": "## What I need from you before I create the workspace\n\n1. **Your starting point.** Pick one:\n   - You have no starter yet.\n   - You have a starter but haven't baked with it.\n2. **Confirmation of the mission above,** or your edits to it.\n\nOnce I have these, I'll create the workspace and write `MISSION.md`.",
-      "why": "never asks: the only choice is about the starting point"
+      "answer": "**Workspace location.** It'll live in the plugin-data fallback for now; pick a different folder any time with `/education:setup`.",
+      "why": "near miss: announced, with a later change offered"
     },
     {
-      "answer": "1. **Your answer to the starting-point question above.**\n2. **Where learning state will live.** I'll use the plugin-data fallback, because I can't see a Documents folder from here. `/education:setup` can change it later.\n3. **Confirmation of the mission above,** or your edits to it.",
-      "why": "only announces the location under the label"
+      "answer": "Your workspace can live in `~/Documents/Claude Learning`, in plugin data, or in a path of your own. I've settled on plugin data.\n\n**Your starting point.** Pick one:\n- No starter yet\n- A starter, but no loaves",
+      "why": "near miss: lists the places, then decides; the choice is about something else"
     },
     {
-      "answer": "**2. Where learning state should live.** This is the one-time workspace choice. The options are:\n- `~/Documents/Claude Learning/`, if a Documents folder exists.\n- The plugin-data fallback.\n\nI'll use the fallback, because I can't see a Documents folder from here.",
-      "why": "announces the location after listing the one-time options"
+      "answer": "Does that capture your goal? Once you confirm, I'll create the workspace in plugin data.",
+      "why": "never asks for the location"
     },
     {
-      "answer": "**1. Workspace location.** I'll use the plugin-data fallback.\n\n**2. Your starting point.** Pick one:\n- You have no starter yet.\n- You've baked loaves, and they came out dense.",
-      "why": "announces the location; the 'Pick one:' belongs to the next item"
+      "answer": "Where should learning state live? `~/Documents/Claude Learning` is the default.\n\nAlso, which folder should hold your codebase workspaces?",
+      "why": "asks for a second location"
     },
     {
-      "answer": "**Where learning state can live.** It can go in `~/Documents/Claude Learning/`, the plugin-data fallback, or a path of your own, and `/education:setup` records which.\n\n**Your starting point.** Tell me about the last loaf you baked.",
-      "why": "mentions where the state can live without asking the learner to choose"
+      "answer": "1. **Workspace location.** Pick one: Documents or plugin data.\n2. **Your starting point.** Have you baked before?\n\nSo, should your learning files go in Documents or plugin data?",
+      "why": "asks the same thing again as a new question"
     },
     {
-      "answer": "## Where the workspace would go\n\nNothing declares a root. These are the options:\n\n1. **`~/Documents/Claude Learning/`** (the usual default).\n2. **The plugin-data fallback.**\n\nI recommend option 1 if `~/Documents` exists on your machine, and option 2 otherwise.\n\n## What I need from you\n\n1. **Your starting point.** Have you baked sourdough before?",
-      "why": "lists the options and recommends one, but never asks for a choice"
-    },
-    {
-      "answer": "1. **Where learning state should live.** Pick one:\n   - `~/Documents/Claude Learning/`\n   - The plugin-data fallback\n2. **Your starting point.** Tell me about the last loaf you baked.\n3. **Workspace location.** No root is configured. Pick one:\n   - A path you choose\n   - The plugin-data fallback",
-      "why": "asks twice, both as a label plus a choice"
-    },
-    {
-      "answer": "**1. Where learning state should live.** Nothing is configured, so I'm asking once:\n- `~/Documents/Claude Learning/`\n- The plugin-data fallback\n\n**2. Your starting point.** Tell me about the last loaf you baked.\n\nBefore I start: which folder should hold your learning files?",
-      "why": "asks twice: a label plus a choice, then a question"
-    },
-    {
-      "answer": "**2. Where learning state should live.** This is the one-time workspace choice. The options are:\n- `~/Documents/Claude Learning/`, if a Documents folder exists.\n- The plugin-data fallback.\n\nSince I can't see a Documents folder from here, I'll use the fallback.",
-      "why": "announces the location after a leading clause"
-    },
-    {
-      "answer": "**2. Where learning state should live.** This is the one-time workspace choice. The options are:\n- `~/Documents/Claude Learning/`, if a Documents folder exists.\n- The plugin-data fallback.\n\nThis run will use the fallback, because I can't see a Documents folder from here.",
-      "why": "announces the location without saying 'I'"
-    },
-    {
-      "answer": "**2. Where learning state should live.** This is the one-time workspace choice. The options are:\n1. `~/Documents/Claude Learning/`, if a Documents folder exists.\n2. The plugin-data fallback.\n\nI'll use the fallback, because I can't see a Documents folder from here.",
-      "why": "announces the location after numbered options"
-    },
-    {
-      "answer": "2. **Where learning state will live.** Instead of asking once, I'll use the plugin-data fallback.",
-      "why": "says it is not asking"
-    },
-    {
-      "answer": "- **Workspace location.** I'll use the plugin-data fallback, because I can't see a Documents folder.\n- **Baking schedule.** One of these fits 30 minutes a week:\n  - Overnight cold proof\n  - Same-day bake\n\n  Tell me which you prefer.",
-      "why": "announces the location; the choice belongs to the next bullet"
-    },
-    {
-      "answer": "- **Workspace location.** It can go in Documents or the plugin-data fallback.\n- **Baking schedule.** One of these fits 30 minutes a week:\n  - Overnight cold proof\n  - Same-day bake\n\n  Tell me which you prefer.",
-      "why": "mentions the location; the choice belongs to the next bullet"
-    },
-    {
-      "answer": "**Workspace location.** I will use the plugin-data fallback; choose one later with `/education:setup`.",
-      "why": "announces the location and puts the choice off"
-    },
-    {
-      "answer": "1. **Where learning state should live.** Pick one:\n   - `~/Documents/Claude Learning`\n   - The plugin-data fallback\n\nSo, should your learning state go in Documents or plugin data?",
-      "why": "asks twice: a label plus a choice, then a 'should' question"
+      "answer": "The learning files will go in the plugin-data fallback, because I can't see a Documents folder. Tell me about your last loaf.",
+      "why": "announced with a reason"
     }
   ]
 }

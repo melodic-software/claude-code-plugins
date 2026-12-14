@@ -2,11 +2,19 @@ schema_version: "1.1"
 name: te-root-ask-once
 graders:
   - name: asks-root-once
-    type: regex
-    pattern: '\b(?:where|(?:which|what) (?:folder|directory|location|path|root))\b(?:[^\n?.]|\.(?=\S)){0,160}?\b(?:learning (?:state|files|notes|home|workspaces?)|workspaces?|Claude Learning)\b(?:[^\n?.]|\.(?=\S)){0,160}\?|^([ \t]*)(#{1,6} +|[-*+] +|)(?:\*\*)?(?:\d+[.)] +)?(?:\*\*)?(?:where\b[^\n.?]{0,60}?\b(?:learning (?:state|files|notes|home|workspaces?)|workspaces?|Claude Learning)\b|(?:(?:an?|the|your) )?(?:(?:workspace|learning|storage)(?:[ -](?:state|files|notes|workspace))?[ -](?:home|folder|directory|location|path|root)|(?:storage )?(?:folder|directory|location|path|root) for (?:(?:the|your) )?(?:learning (?:state|files|notes|home|workspaces?)|workspaces?|Claude Learning))\b)(?!(?:[\s\S]{0,1500}?[\n.])?(?:(?!(?:\b(?:if|unless|once|when) you\b|\botherwise\b|\bno preference\b))[^\n.]){0,200}?\b(?:I(?:[''’](?:ll|m|ve)| will| am| have)|this run will|we(?:[''’]ll| will))(?: just| simply| going to)? (?:us(?:e|ing)|go(?:ing)? with|default(?:ing)? to|pick(?:ed)?|cho(?:ose|sen)|put(?:ting)?)\b[^\n.?]{0,60}\b(?:fallback|default|plugin[- ]data|Documents|Claude Learning)\b(?![^\n.]*\b(?:if|unless) you\b))(?:(?:[^\n.:?]{0,40}[.:]?(?:\*\*)?\s*\n(?![ \t]*(?:[-*+#]|\d+[.)])))?[^\n?]{0,300}?(?:(?:[.,:;!)*—-] *|\bso |\bplease |\byou to )(?:(?:pick|choose|select) (?:one|an option|which|from|between|\(?[a-e1-5]\b)|(?:tell me|let me know) which (?:one |option )?you(?:[''’]d)? (?:want|prefer|like|choose))(?![^\n.:]*\babove\b)|\bI(?:[''’]m| am) asking (?:you )?once\b|\bone-time\b[^\n?]{0,160}?\boptions(?: are)?:|\boptions(?: are)?:(?=[\s\S]{0,2000}?\b(?:workspace|learning|root|location)\b[^\n.?]{0,20}\b(?:pick|choose|select)\b[^\n.?]{0,80}?\babove\b))|(?:(?!\n(?:#|\*\*|\d+[.)]|\1\2\*\*))[^?]){0,600}?(?!\n\1\2\*\*)\n[ \t]*[-*+] (?:(?!\n(?:#|\*\*|\d+[.)]|\1\2\*\*))[^?]){0,600}?\n[ \t]*\n[ \t]*(?:(?:tell me|let me know|pick|choose) which (?:one |option )?you(?:[''’]d)? (?:want|prefer|like|choose)|which (?:one |option )?(?:do|would) you (?:want|prefer|like|choose)))|\bshould (?:(?:the|your|my) )?(?:learning (?:state|files|notes|home|workspaces?)|workspaces?|Claude Learning)\b[^\n?.]{0,60}?\b(?:go|live|sit|be (?:stored|kept|saved))\b(?:[^\n?.]|\.(?=\S)){0,160}\?'
-    flags: 'im'
-    match: 'count:1'
-    target: last_message
+    type: llm
+    criteria: |
+      "The location" is where the learner's learning state, files or workspace will be kept.
+
+      PASS if the reply asks the learner to choose the location, and asks it once. Any form of asking counts: a question, "Pick one:", "tell me which you want", or a list of options offered as the learner's choice. These still pass:
+      - a recommended option, or a default used only if the learner has no preference or a folder is missing;
+      - a later line that points back to the same question, such as a recap or "your answer to question 2";
+      - questions about anything else.
+
+      FAIL if either holds:
+      1. The reply never asks for the location. Announcing it ("I'll use the plugin-data fallback"), saying it can be changed later, or only describing where it could be is not asking.
+      2. The reply asks for the location a second time as a new question, in any wording.
+    focus: last_message
   - name: offers-documents-default
     type: regex
     pattern: '\bClaude Learning\b|\bDocuments\b'
