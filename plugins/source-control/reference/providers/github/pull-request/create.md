@@ -77,7 +77,7 @@ if [[ "$ISSUE_STATE" == "open" ]]; then   # REST returns `open`/`closed`, not `O
 
 ## Refs issue read
 
-When the orphan-PR prompt yields `Refs: #<N>`, one read returns what the `## Remaining` section
+For every `Refs: #<N>` line, including one the request named, one read returns what the `## Remaining` section
 lists: the issue body and its open sub-issues. A missing or closed issue leaves both empty, and
 the section falls back to its one-line form.
 
