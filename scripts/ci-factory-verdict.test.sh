@@ -126,7 +126,7 @@ run_case() {
   : >"$TMP_ROOT/sleep.log"
   rm -f "$TMP_ROOT/pr-files.json"
   if [[ ${CASE_LARGE_RELEASE:-} == true ]]; then
-    if ! jq -c '.[0].patch = ("x" * 225000) | .[:1], .[1:]' <<<"$CASE_FILES" >"$TMP_ROOT/pr-files.json" ||
+    if ! jq -c '.[0].patch = ("x" * 225000) | .[:1], .[1:]' <<<"${CASE_FILES-[]}" >"$TMP_ROOT/pr-files.json" ||
       [[ $(wc -c <"$TMP_ROOT/pr-files.json") -lt 225000 ]]; then
       fail "$label: missing large file pages"
       return
