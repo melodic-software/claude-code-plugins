@@ -3,6 +3,8 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SUT="${SCRIPT_DIR}/check-drift.sh"
+# shellcheck source=../../../lib/gh-seam-test-helpers.sh
+source "${SCRIPT_DIR}/../../../lib/gh-seam-test-helpers.sh"
 
 fails=0
 pass() { printf 'ok   - %s\n' "$1"; }
@@ -124,6 +126,14 @@ assert_eq "http_status() passes a reachable host's code through" "200" "${got_ok
 got_down="$(PATH="${TMP}/bin-down:${PATH}" http_status "https://example.test/")"
 assert_eq "http_status() reports 000 when curl prints 000 and exits non-zero (host unreachable), matching the [UNREACH] arms" \
   "000" "${got_down}"
+
+mkdir -p "${TMP}/cool/bin" "${TMP}/home"
+cp "${TMP}/bin-ok/curl" "${TMP}/cool/bin/curl"
+cool_out="$(run_under_gh_cool_down "${TMP}/cool" env HOME="${TMP}/home" bash "${SUT}" 2>&1)"
+assert_contains "a live GitHub cool-down reports the release lookup unreachable" "${cool_out}" \
+  "[UNREACH] gh api Satsuoni/DeDRM_tools/releases"
+assert_eq "a live GitHub cool-down: gh goes through lib/gh.sh and is not called" absent \
+  "$([[ -e "${TMP}/cool/gh-called" ]] && echo present || echo absent)"
 
 if ((fails > 0)); then
   printf 'FAIL: %d assertion(s) failed\n' "${fails}" >&2
