@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -uo pipefail
-export RUNNER_TEMP="${RUNNER_TEMP:-${TMPDIR:-/tmp}}"
-unset GHX_BIN
+# shellcheck source=../lib/test-helpers.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../lib/test-helpers.sh"
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 
 S="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/merge-hold.sh"
@@ -93,19 +93,10 @@ mkdir -p "$TMP/nogh"
 env PATH="$TMP/nogh" "$(command -v bash)" "$S" --repo o/r --issue 7 >/dev/null 2>&1
 check "gh missing exits 8" 8 "" "$?" ""
 
-COOL="$TMP/cool"
-mkdir -p "$COOL/bin" "$COOL/state/source-control"
-for p in core graphql search code_search; do
-  printf '%s test\n' "$(($(date -u +%s) + 600))" >"$COOL/state/source-control/cooldown-$p"
-done
-# shellcheck disable=SC2016 # literal stub text
-printf '#!/bin/sh\necho "$*" >>"%s/gh-called"\n' "$COOL" >"$COOL/bin/gh"
-chmod +x "$COOL/bin/gh"
-env -u RUNNER_TEMP -u GH_TOKEN -u GITHUB_TOKEN -u GH_HOST -u GHX_STATE_DIR -u GHX_COOLDOWN_FILE \
-  XDG_STATE_HOME="$COOL/state" PATH="$COOL/bin:$PATH" bash "$S" --repo o/r --issue 7 >/dev/null 2>&1
+run_under_gh_cool_down "$TMP/cool" bash "$S" --repo o/r --issue 7 >/dev/null 2>&1
 rc=$?
 check "a live GitHub cool-down refuses (11) and gh goes through lib/gh.sh, not called" 11 absent "$rc" \
-  "$([[ -e "$COOL/gh-called" ]] && echo present || echo absent)"
+  "$([[ -e "$TMP/cool/gh-called" ]] && echo present || echo absent)"
 
 for args in "" "--repo o/r" "--issue 7" "--repo bad --issue 7" "--repo o/r --issue 0" "--repo o/r --issue 7 --x 1"; do
   # shellcheck disable=SC2086 # word splitting is the point: each string is an argument list

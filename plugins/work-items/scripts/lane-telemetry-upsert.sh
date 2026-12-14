@@ -82,14 +82,18 @@ esac
 # shellcheck disable=SC2016  # the placeholder is matched literally, never expanded
 [[ "$APP_SLUG" != '${user_config.'* ]] || APP_SLUG=""
 
-for bin in gh jq node; do
+# shellcheck source=../lib/gh.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../lib/gh.sh"
+gh_present || {
+  err "gh not found (required)"
+  exit 8
+}
+for bin in jq node; do
   command -v "$bin" >/dev/null 2>&1 || {
     err "$bin not found (required)"
     exit 8
   }
 done
-# shellcheck source=../lib/gh.sh
-. "$(dirname "${BASH_SOURCE[0]}")/../lib/gh.sh"
 
 # shellcheck source=telemetry-body-gate.sh
 . "${BASH_SOURCE[0]%/*}/telemetry-body-gate.sh"
