@@ -96,7 +96,7 @@ not, whether a deny rule matches text inside a quoted argument, whether a `Bash(
 approves a read outside the working directories, and whether `Bash(gh api *)` approves a `$(cat f)`
 argument. It also checks whether a `Read()` deny covers the operands of `git diff --no-index` and
 `diff -u` (relative operands under a `./` rule, and for `git diff --no-index` also an absolute
-operand outside the session's directory under a `//**/` rule), whether `Agent(model:*haiku*)`
+operand outside the cwd, in an added working directory, under a `//**/` rule), whether `Agent(model:*haiku*)`
 denies the `haiku` alias and a full id, whether a `Read(//**/...)` deny matches inside a
 dot-directory and a pattern holding a space, and whether a `-r` deny rule misses `-R`. Its `gh`
 cases put the `intake-permissions` stub first on `PATH`, so no call reaches GitHub. Where no docs
