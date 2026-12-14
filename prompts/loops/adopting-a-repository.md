@@ -23,8 +23,9 @@
      do not run `gh label create` on your own initiative.
 
    Where the repository also keeps `work-class:` labels as a class record,
-   the members are aliases of the autonomy program's C1–C5 work classes,
-   with the alias map single-sourced in the label declarations.
+   the members are aliases of the autonomy program's C1–C4 work classes,
+   with the alias map single-sourced in the label declarations; C5 is
+   marked with `provenance: untrusted`.
 3. **Bind the tracker provider** if the repo has no tracker binding (a
    `tracker` mapping in `docs/conventions/work-items.yaml`) yet. Run `/work-items:setup apply`, or declare the binding by hand. The
    tracker seam hard-errors (exit 3) with no binding, so a lane launched

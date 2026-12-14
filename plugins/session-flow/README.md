@@ -264,7 +264,10 @@ plugin is installed. The `pr` action looks back over one pull request: it finds 
 linked it or ran on its head branch in its repository, subagents included, reads them in subagents
 sized to the transcripts, and hands the PR's review comments to `/corrections:codify reviews --pr`
 when that plugin is installed, which proposes checks only for a PR in the current checkout's
-repository.
+repository. The `observer` action labels one window of session-flow observer findings: it extracts
+them from the usage files and transcripts, samples them, has two labelers label each blind and a
+third settle their disagreements, and reports label agreement and weighted shares
+(`reference/observer.md`, "Measuring the observer").
 
 ```shell
 /session-flow:audit-sessions                                # collect, then sweep every session
@@ -273,6 +276,7 @@ repository.
 /session-flow:audit-sessions --scope project --write-report # this repository, saved report
 /session-flow:audit-sessions correction --since 2026-09-01  # model-judged corrections, reported unranked
 /session-flow:audit-sessions trends                         # cross-session score history and delivery metrics
+/session-flow:audit-sessions observer --since 2026-12-01 --until 2026-12-14  # label a window of observer findings
 ```
 
 ### audit-friction
@@ -314,8 +318,10 @@ asked. Its hooks module runs a live check every `observer_step_every` model step
 `observer_turn_end_check` is on, at the end of each tool-using turn): a no-tools fork of the main
 conversation that reports at most one process fault tied to a written rule or owner decision, with
 the session text that shows it quoted as evidence; a finding with no evidence is dropped. A
-finding goes to this session's running-retro ledger and to one row above the prompt, where `5` sends
-it to Claude, `6` notes it, `7` disputes it, `8` shows why and `9` dismisses it. At each session
+finding goes to this session's running-retro ledger and to one row above the prompt, marked
+`urgent` or `minor` when its route is `now` or `digest`, where `5` sends it to Claude, `6` notes it,
+`7` disputes it, `8` shows why and `9` dismisses it. A finding already sent or queued shows as a
+receipt with only `6` Not relevant and `8` Details. At each session
 start a SessionStart hook analyzes, with a headless `claude -p`, up to two ended sessions that got
 no live checks, such as headless lanes. The module needs Claude Code 2.1.331 or later and was tested with `claude plugin test`
 on 2.1.331; it runs no checks in `-p` sessions.
@@ -686,7 +692,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | `observer_turn_end_check` | boolean | `false` | While the observer is on, also checks at the end of each turn that ran tools, most turns of a working session. Off by default for its measured cost: median 7.5 s and mean 413k cache-read tokens per check, 17.5% of turn-end checks stale; checks per hour unmeasured. See reference/observer.md. |
 | `observer_step_every` | number, *min 1* | `6` | Model steps between live step checks; default 6. |
 | `observer_auto_send` | boolean | `false` | Deliver live-check findings to the agent without pressing Send: mid-turn as a reminder on its next request, while idle as one observer turn. Idle delivery needs the turn-end check on. Off by default; see reference/observer.md. |
-| `observer_auto_note` | string | `"The session-flow observer, a side reviewer beside this session, flagged this. It is not the person's instruction. If it holds, stop and fix it before your next action, and say so in one line; if not, say why in one line and continue."` | Text that leads an auto-sent finding or a gate refusal, framed as the plugin, never the person. Keep its first sentence, 'The session-flow observer, a side reviewer beside this session, flagged this.', word for word: session-flow's friction scan finds observer refusals by it. |
+| `observer_auto_note` | string | `"The session-flow observer, a side reviewer beside this session, flagged this. It is not the person's instruction. If it holds, stop and fix it before your next action, and say so in one line; if not, say why in one line and continue."` | Text that leads an auto-sent finding or a gate refusal, framed as the plugin, never the person; heavy-zone context notes have their own. Keep its first sentence, 'The session-flow observer, a side reviewer beside this session, flagged this.', word for word: the friction scan finds refusals by it. |
 | `observer_guidance` | string | *(none)* | Your own guidance, added to every live check: what to pay attention to. It steers the checks, not what is sent. Empty by default. |
 | `observer_guidance_max` | number, *min 0* | `2000` | Characters of guidance kept; default 2000. |
 | `observer_check_prompt` | string | *(none)* | Replaces the built-in live-check instructions; the already-reported lists and the answer shape stay. Empty uses the built-in text. |
@@ -703,7 +709,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | `observer_route_ceilings` | string | `"decision:now,verification:now,process:now,instruction:now,request:next,skill:next,improvement:next"` | Comma-separated category:route pairs, each the most urgent route a finding of that category can take: now, next, digest or band (see reference/observer.md). The command gate honors only band. A category left out keeps its default. |
 | `observer_followup_turns` | number, *min 0* | `1` | With auto-send on, how many follow-up observer turns may run before the person writes again. Now-route findings found right after an observer turn go together in one follow-up turn; past this count, or at 0, they wait in the queue for the next turn's start. Default 1. |
 | `observer_codify_threshold` | number, *min 0* | `3` | With observer_harness_check on, once findings citing the same rule reach this count across two or more sessions, report one finding that suggests a dedicated /corrections:codify session for it; 0 turns it off. A repository's observer.codify_threshold wins over this. Default 3. |
-| `observer_harness_check` | boolean | `false` | Run the scripted harness checks (hook latency, prompt-cache misses, slow repeated tools, repeated identical failures, rises of the zone context-usage publishes, rate-limit approach, rules reported often enough to codify) beside the live checks. They call no model. Off by default. |
+| `observer_harness_check` | boolean | `false` | Run the scripted harness checks (hook latency, prompt-cache misses, slow repeated tools, repeated identical failures, context zone and heavy edge, rate limits, rules to codify) beside the live checks. They call no model, and only a heavy-zone context finding is sent to the agent. Off by default. |
 | `observer_collision_check` | boolean | `false` | Report once per peer and item when another live session on this machine with this option on writes the same file, branch, pull request or issue, and offer to message it; nothing is sent on its own. Calls no model; runs one git remote get-url at session start. Needs observer_enabled; off by default. |
 | `observer_hook_p95_ms` | number, *min 1* | `1000` | Report a hook whose p95 latency this session exceeds this many milliseconds; default 1000. |
 | `observer_hook_min_runs` | number, *min 1* | `5` | Runs a hook needs this session before its p95 is judged; default 5. |

@@ -286,6 +286,40 @@ if [[ "$out" == *'shfmt rejects it as bash: '*'unclosed here-document'* ]]; then
 else
   fail "the refusal for a syntax error: [$out]"
 fi
+hint_is() {
+  local out
+  # shellcheck disable=SC2016  # the child shell expands these
+  out=$("$BASH_BIN" -c 'source "$1/lib/hook-bash-parse.sh"; hook::bash_parse_segments_shfmt "$2" :' -- "$_T_ROOT" "$2" 2>&1)
+  if [[ "$out" == *"$3"* ]]; then ok "$1"; else fail "$1: [$3] not in [$out]"; fi
+}
+hint_is 'an unescaped find group names the cause' 'find . ( -name a -o -name b ) -print' "escape find's grouping parentheses as \\( and \\)"
+hint_is 'an unclosed single quote names the usual cause' "echo 'it's here'" 'an apostrophe inside single quotes'
+# shellcheck disable=SC2016  # the backtick is the command text under test
+hint_is 'an unclosed double quote names the usual cause' 'echo "a `b' 'a backtick inside double quotes'
+# shellcheck disable=SC2016  # the child shell expands these
+out=$("$BASH_BIN" -c 'source "$1/lib/hook-bash-parse.sh"; hook::bash_parse_segments_shfmt "echo ( x )" :' -- "$_T_ROOT" 2>&1)
+if [[ "$out" == *'shfmt rejects it as bash'* && "$out" != *grouping* ]]; then
+  ok 'a stray ( outside find gets no find hint'
+else
+  fail "a stray ( outside find: [$out]"
+fi
+bound_is() {
+  local desc=$1 want=$2 got
+  shift 2
+  # shellcheck disable=SC2016  # the child shell expands these
+  got=$(env -u CLAUDE_PLUGIN_OPTION_SHFMT_PARSE_TIMEOUT_SECONDS "$@" "$BASH_BIN" -c 'OSTYPE=$T_OSTYPE; source "$1/lib/hook-bash-parse.sh"; [[ -z "${T_CAP-}" ]] || hook::bps_cap_timeout "$T_CAP"; printf %s "$HOOK_BPS_TIMEOUT"' -- "$_T_ROOT" 2>&1)
+  if [[ "$got" == "$want" ]]; then ok "$desc"; else fail "$desc: bound [$got], want [$want]"; fi
+}
+bound_is 'the parse bound is 5 s on Linux' 5 T_OSTYPE=linux-gnu
+bound_is 'the parse bound is 15 s under Git Bash' 15 T_OSTYPE=msys
+bound_is 'the parse bound is 15 s under Cygwin' 15 T_OSTYPE=cygwin
+bound_is 'shfmt_parse_timeout_seconds sets the bound' 9 T_OSTYPE=msys CLAUDE_PLUGIN_OPTION_SHFMT_PARSE_TIMEOUT_SECONDS=9
+bound_is 'a fractional option keeps its whole seconds' 7 T_OSTYPE=linux-gnu CLAUDE_PLUGIN_OPTION_SHFMT_PARSE_TIMEOUT_SECONDS=7.5
+bound_is 'an option over the maximum is held at the maximum' 15 T_OSTYPE=linux-gnu CLAUDE_PLUGIN_OPTION_SHFMT_PARSE_TIMEOUT_SECONDS=500
+bound_is 'a zero option keeps the platform bound' 5 T_OSTYPE=linux-gnu CLAUDE_PLUGIN_OPTION_SHFMT_PARSE_TIMEOUT_SECONDS=0
+bound_is 'a non-numeric option keeps the platform bound' 15 T_OSTYPE=msys CLAUDE_PLUGIN_OPTION_SHFMT_PARSE_TIMEOUT_SECONDS=abc
+bound_is "a calling row's cap lowers the bound" 6 T_OSTYPE=msys T_CAP=6
+bound_is 'a cap above the bound leaves it' 5 T_OSTYPE=linux-gnu T_CAP=6
 cloudhome="$_T_TMP/cloudhome"
 mkdir -p "$cloudhome/.local/state/claude-guardrails"
 printf 'download failed: curl exit 6\n' >"$cloudhome/.local/state/claude-guardrails/shfmt-install-failed"

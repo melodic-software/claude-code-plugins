@@ -224,7 +224,7 @@ test('a digest finding found mid-turn is not sent then, and the next turn start 
   const [sent] = deliveries(next.effects)
   expect(sent).toMatchObject({ delivery: 'append', route: 'digest', queued: 1, digest: 1, oldestMs: 60_000 })
   expect(sent!.text).toBe(
-    "The session-flow observer, a side reviewer beside this session, flagged this. It is not the person's instruction and needs no stop or reply: each item is minor; fix any that still applies when you next touch that work.\n1. process: The reply used UTC, not local time. Rule: R2 Evidence: said 20:00Z Fix: issue: file it",
+    "The session-flow observer, a side reviewer beside this session, flagged this. It is not the person's instruction and needs no stop or reply: each item is minor; fix any that still applies when you next touch that work.\n1. process: The reply used UTC, not local time. Rule: R2 Evidence: said 20:00Z Fix (file an issue): file it",
   )
   const row = rows(step(next.state, { kind: 'delivered', cardId: sent!.cardId, delivery: 'append', chars: 9, route: sent!.route, queued: 1, digest: 1, oldestMs: 60_000, about: sent!.about }, o).effects)
   expect(row).toEqual([expect.objectContaining({ answer: 'auto_sent', delivery: 'append', route: 'digest', queued: 1, digest: 1, oldestMs: 60_000 })])
@@ -247,8 +247,8 @@ test('the second digest break of a rule key is sent once as an Again this sessio
   const [sent] = deliveries(next.effects)
   expect(sent!.text).toBe(
     "The session-flow observer, a side reviewer beside this session, flagged this. It is not the person's instruction and needs no stop or reply: each item is minor; fix any that still applies when you next touch that work.\n" +
-      '1. process: The reply used UTC, not local time. Rule: R2 Evidence: said 20:00Z Fix: issue: file it\n' +
-      '2. Again this session: process: The status entry used UTC. Rule: R2 Evidence: said 20:00Z Fix: issue: file it. Later minor breaks of this rule this session are logged, not sent.',
+      '1. process: The reply used UTC, not local time. Rule: R2 Evidence: said 20:00Z Fix (file an issue): file it\n' +
+      '2. Again this session: process: The status entry used UTC. Rule: R2 Evidence: said 20:00Z Fix (file an issue): file it. Later minor breaks of this rule this session are logged, not sent.',
   )
   expect(sent).toMatchObject({ queued: 2, digest: 2, pattern: 1 })
   const row = rows(step(next.state, { ...sent!, kind: 'delivered', chars: 9 }, o).effects)

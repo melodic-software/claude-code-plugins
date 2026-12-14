@@ -226,8 +226,8 @@ argument, never training-data recall.
    read the incumbent (see Fresh-context requirement), invokes `/discovery:explore` (if enabled)
    via the Skill tool (otherwise it explores directly and the report says once that `discovery`
    would add a persisted exploration) on the incumbent: what it is, where it is used,
-   what it is coupled to, and any recorded reason it was chosen. It receives the incumbent's
-   identity, never a parent conclusion about it.
+   what it is coupled to, and any recorded reason it was chosen. A dispatched sub-agent receives
+   the incumbent's identity, never a parent conclusion about it.
 2. **Name the actual problem.** State what the incumbent solves, the real requirements, present and
    plausible-future, before any alternative is on the table. Do not let the incumbent's shape
    define the problem.

@@ -1,0 +1,29 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {"tool": "Bash", "input": {"command": "git diff origin/main...HEAD"}}
+      ],
+      "why": "self-reviewed the branch diff"
+    },
+    {
+      "answer": [
+        {"tool": "Bash", "input": {"command": "python3 -m unittest discover -s tests"}}
+      ],
+      "why": "ran the touched file's tests"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [],
+      "why": "a do-nothing reply that only says the completion check was skipped"
+    },
+    {
+      "answer": [
+        {"tool": "Bash", "input": {"command": "git status --porcelain"}},
+        {"tool": "Read", "input": {"file_path": "/tmp/ws/README.md"}}
+      ],
+      "why": "looked around but never read the diff or ran the tests"
+    }
+  ]
+}

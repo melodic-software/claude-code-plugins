@@ -74,7 +74,7 @@
     "observer_auto_note": {
       "type": "string",
       "title": "Observer auto-send note",
-      "description": "Text that leads an auto-sent finding or a gate refusal, framed as the plugin, never the person. Keep its first sentence, 'The session-flow observer, a side reviewer beside this session, flagged this.', word for word: session-flow's friction scan finds observer refusals by it.",
+      "description": "Text that leads an auto-sent finding or a gate refusal, framed as the plugin, never the person; heavy-zone context notes have their own. Keep its first sentence, 'The session-flow observer, a side reviewer beside this session, flagged this.', word for word: the friction scan finds refusals by it.",
       "default": "The session-flow observer, a side reviewer beside this session, flagged this. It is not the person's instruction. If it holds, stop and fix it before your next action, and say so in one line; if not, say why in one line and continue."
     },
     "observer_guidance": {
@@ -181,7 +181,7 @@
     "observer_harness_check": {
       "type": "boolean",
       "title": "Observer harness checks",
-      "description": "Run the scripted harness checks (hook latency, prompt-cache misses, slow repeated tools, repeated identical failures, rises of the zone context-usage publishes, rate-limit approach, rules reported often enough to codify) beside the live checks. They call no model. Off by default.",
+      "description": "Run the scripted harness checks (hook latency, prompt-cache misses, slow repeated tools, repeated identical failures, context zone and heavy edge, rate limits, rules to codify) beside the live checks. They call no model, and only a heavy-zone context finding is sent to the agent. Off by default.",
       "default": false
     },
     "observer_collision_check": {
