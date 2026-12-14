@@ -182,6 +182,8 @@ below it only `6` Not relevant (records `not_relevant`, adds the finding to the 
 appends a `Not relevant` line to the ledger entry, takes it out of the queue and clears the receipt) and `8` Details (the Details view, as Why). It
 clears after `observer_clear_after_prompts` person prompts, as before. `/observer details` prints the
 shown finding, its rule, evidence and fix; `/observer not-relevant` answers it as the button does.
+Both mark the finding shown when pressed; a newer finding that replaced it before the answer
+finished stays up.
 
 After Dismiss of a finding that was not sent or queued, one row offers the built-in side agent's
 answers: `5` That was helpful, `6` Not relevant, `7` Couldn't understand, `8` Turn off checks (live
@@ -241,8 +243,12 @@ Evidence: <evidence> Fix (<where>): <how>. Later minor breaks of this rule this 
 sent.`, and the third and later reach the ledger, the band and their `shown` row only.
 `verification` findings and `now` and `next` findings are never capped.
 
-A finding leaves the queue unsent when the person marks it Not relevant (on its receipt or with
-`/observer not-relevant`), or a check marks it `resolved: yes`. The whole queue is dropped, with one `queue_dropped` row naming the reason, by
+Besides delivery at the next main turn's start, a finding leaves the queue unsent when the person
+marks it Not relevant (on its receipt or with `/observer not-relevant`) or a check marks it
+`resolved: yes`. Send, Dispute and Dismiss take their finding out the same way, but they are drawn
+only on a card that is not a receipt, and a queued card always shows as one; on a card held to the
+turn's end or held for a follow-up they take the finding out of that batch, so it is never
+delivered. The whole queue is dropped, with one `queue_dropped` row naming the reason, by
 `/observer off` or Turn off checks (`off`), by a main turn that starts paused or with auto-send off
 (`paused`), by `/clear`, a resume or a new session id (`session-change`), and by any other session
 end (`session-end`, written only with at least 500 ms of the end hook's budget left). An empty queue

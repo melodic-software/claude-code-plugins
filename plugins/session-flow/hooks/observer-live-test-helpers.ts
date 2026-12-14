@@ -26,6 +26,7 @@ export type World = {
   sid: string
   files: Record<string, string>
   store: Record<string, unknown>
+  storeGate?: (key: string) => Promise<void> | undefined
   forks: string[]
   replies: (() => Promise<ModelForkResult>)[]
   fills: string[]
@@ -89,7 +90,10 @@ export const world = (on: On, env: Record<string, string> = {}, hasProcess = tru
       .filter(f => f.startsWith(`${e.path}/`) && !f.slice(e.path.length + 1).includes('/'))
       .map(f => ({ name: f.slice(e.path.length + 1), kind: 'file', size: 0, mtimeMs: 1_791_050_400_000, isLink: false })),
   }))
-  on('store.get', ($: unknown, e: { key: string }) => ({ value: w.store[e.key] }))
+  on('store.get', ($: unknown, e: { key: string }) => {
+    const gate = w.storeGate?.(e.key)
+    return gate ? gate.then(() => ({ value: w.store[e.key] })) : { value: w.store[e.key] }
+  })
   on('store.set', ($: unknown, e: { key: string; value: unknown }) => ((w.store[e.key] = e.value), { value: undefined }))
   on('store.delete', ($: unknown, e: { key: string }) => (delete w.store[e.key], { value: undefined }))
   on('store.keys', () => ({ value: Object.keys(w.store) }))
