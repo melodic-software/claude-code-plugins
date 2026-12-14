@@ -1070,8 +1070,8 @@ documented per model; promotion gate unmet, see "Unscoping considered" below).
   and [What's new in Claude Fable 5.2, refusals, fallback, and
   billing](https://platform.claude.com/docs/en/models/fable-5-2/whats-new-fable-5-2#refusals-fallback-and-billing).
   Recheck trigger: either section drops the `reasoning_extraction` category.
-- **Widened to `haiku-5-5`.** The Haiku 5.5 guide lists `reasoning_extraction` among that
-  model's refusal categories and prescribes removing prompt, skill, and tool-description text
+- **Widened to `haiku-5-5` on 2026-12-14.** The Haiku 5.5 guide lists `reasoning_extraction` among
+  that model's refusal categories and prescribes removing prompt, skill, and tool-description text
   that asks for reasoning in the response. Fire on the same Detect and remediate as above. Pointer:
   [Haiku 5.5 guide, safeguard
   refusals](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-haiku-5-5#safeguard-refusals).
