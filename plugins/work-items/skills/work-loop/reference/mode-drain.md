@@ -52,6 +52,9 @@ label, or a status in the binding's `config.hold_states` (when that is absent or
 `WIT_HUMAN_FLOOR_STATUS_STATES`), read from the snapshot's status read
 ([snapshot-reads.md](snapshot-reads.md)), whose values count only trusted setters when the binding
 configures that.
+When the human-gated or owner-decision role is remapped, either of its names counts: the label
+`needs-human` on label storage, and, when `config.hold_states` is absent or empty, a status equal to
+either role label.
 
 ## Cordoned items
 

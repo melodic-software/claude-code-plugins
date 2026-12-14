@@ -82,7 +82,8 @@ requested_labels="$labels"
 status_field="" status_value="" status_named=0
 hold_states="$(wit_hold_states_json | jq -r '.[]')" || exit "$EX_INTERNAL"
 default_hold_states="$(wit_default_hold_states_json | jq -r '.[]')" || exit "$EX_INTERNAL"
-status_names="$(printf '%s\n' ${hold_states:+"$hold_states"} "$default_hold_states" agent-ready needs-triage confirmed ready deferred)"
+status_names="$(printf '%s\n' ${hold_states:+"$hold_states"} "$default_hold_states" \
+  "${WIT_HUMAN_GATED_LABEL:-}" "${WIT_OWNER_DECISION_LABEL:-}" agent-ready needs-triage confirmed ready deferred)"
 IFS=',' read -ra requested <<<"$labels"
 for label in "${requested[@]+"${requested[@]}"}"; do
   if [[ "$label" == "status: "* ]] || grep -qxF -- "$label" <<<"$status_names"; then
@@ -106,7 +107,13 @@ if ((status_named)); then
     IFS=',' read -ra requested <<<"$labels"
     for label in "${requested[@]+"${requested[@]}"}"; do
       state="${label#status: }"
-      if grep -qxF -- "$state" <<<"$options"; then
+      alias=""
+      if ! grep -qxF -- "$state" <<<"$options"; then
+        alias="$(grep -xF -m1 -- "$options" <<<"$(wit_hold_role_names "$state")")"
+        grep -qxF -- "$alias" <<<"$hold_states" || alias=""
+      fi
+      if grep -qxF -- "$state" <<<"$options" || [[ -n "$alias" ]]; then
+        state="${alias:-$state}"
         [[ -n "$picked" ]] || picked="$state"
         dropped="${dropped:+$dropped,}$label"
         if [[ -z "$held" ]] && grep -qxF -- "$state" <<<"$hold_states"; then
