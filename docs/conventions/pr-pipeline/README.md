@@ -5,7 +5,7 @@ Vertical-slice pointer hub for CI and factory lanes (`#20855`, `#20856`, `contro
 ## Canonical sources
 
 - **ADR:** [ADR 0148](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/adr/0148-adopt-composable-ci-workflows-factory-architecture.md)
-- **Config:** [`.factory.json`](../../../.factory.json) (runners, stages, routing, CONWIP `10/25`, OTel)
+- **Config:** [`automation.json`](../../../automation.json) (runners, stages, routing, CONWIP `10/25`, OTel)
 - **Glossary:** [`factory-glossary.md`](https://github.com/melodic-software/standards/blob/main/standards/process/factory-glossary.md)
 - **`ci-workflows` slices:** [slices](https://github.com/melodic-software/ci-workflows/tree/main/packages/factory-core/src/slices) and [`shared/README.md`](https://github.com/melodic-software/ci-workflows/blob/main/packages/factory-core/src/shared/README.md)
 - **Local (until Slice 4i):** [`pr-pipeline.yaml`](../pr-pipeline.yaml), [`pr-pipeline.schema.json`](pr-pipeline.schema.json), [`CHANGELOG.md`](CHANGELOG.md)
@@ -134,7 +134,7 @@ Retired in Slice 4b-1; pin/relock checks remain in `pr-require-checks.yml`.
 
 ### Changing this config
 
-Edit [`.factory.json`](../../../.factory.json); [`pr-pipeline.yaml`](../pr-pipeline.yaml) retires in Slice 4i.
+Edit [`automation.json`](../../../automation.json); [`pr-pipeline.yaml`](../pr-pipeline.yaml) retires in Slice 4i.
 
 ### Concurrency
 

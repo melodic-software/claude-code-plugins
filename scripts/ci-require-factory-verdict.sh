@@ -16,11 +16,11 @@ PR_CHANGED_FILES="${PR_CHANGED_FILES:-}"
 if [[ "$EVENT_NAME" == merge_group ]]; then
   pr=$(sed -nE 's#^(refs/heads/)?gh-readonly-queue/.+/pr-([0-9]+)-[0-9a-f]{40}$#\2#p' <<<"$GITHUB_REF")
   if [[ -z "$pr" ]]; then
-    echo "::error::cannot read a pull request number from the merge-group ref '$GITHUB_REF' to verify Factory PR Pipeline."
+    echo "::error::cannot read a pull request number from the merge-group ref '$GITHUB_REF' to verify Review Pull Request."
     exit 1
   fi
   pr_meta=$(gh_read "repos/$GITHUB_REPOSITORY/pulls/$pr" --jq '{sha: (.head.sha // ""), repo: (.head.repo.full_name // ""), author: (.user.login // ""), changed_files: (.changed_files // -1)}') || {
-    echo "::error::could not read #$pr head metadata to verify Factory PR Pipeline; re-run this run."
+    echo "::error::could not read #$pr head metadata to verify Review Pull Request; re-run this run."
     exit 1
   }
   head_sha=$(jq -r '.sha // ""' <<<"$pr_meta")
@@ -39,7 +39,7 @@ if [[ ! $pr =~ ^[0-9]+$ ]]; then
   exit 1
 fi
 if [[ "$head_repo" != "$GITHUB_REPOSITORY" ]]; then
-  echo "::error::head repository '$head_repo' does not match '$GITHUB_REPOSITORY' (fork PR); refusing merge without trusted Factory PR Pipeline verdict."
+  echo "::error::head repository '$head_repo' does not match '$GITHUB_REPOSITORY' (fork PR); refusing merge without trusted Review Pull Request verdict."
   exit 1
 fi
 if [[ ! $head_sha =~ ^[0-9a-f]{40}$ ]]; then
@@ -90,11 +90,17 @@ if [[ "$pr_author" == "dependabot[bot]" ]]; then
       echo "::error::could not parse commits of Dependabot PR #$pr; refusing fail-closed."
       exit 1
     }
+    cfg_path=""
+    if [[ -s "${BASE_DIR:-}/automation.json" ]]; then
+      cfg_path="${BASE_DIR:-}/automation.json"
+    elif [[ -s "${BASE_DIR:-}/.factory.json" ]]; then
+      cfg_path="${BASE_DIR:-}/.factory.json"
+    fi
     tier_json=$(printf '%s\n' "$pr_detail" "$all_commits" "$all_files" | jq -cs \
-      --arg repo "$GITHUB_REPOSITORY" --arg sha "$head_sha" --arg policy "$policy_file" --arg cfg "${BASE_DIR:-}/.factory.json" \
+      --arg repo "$GITHUB_REPOSITORY" --arg sha "$head_sha" --arg policy "$policy_file" --arg cfg "$cfg_path" \
       'if length != 3 then error("expected PR, commits and files") else . end |
       .[0] as $pr | .[1] as $commits | .[2] as $files |
-      {repository:$repo,pr:{authorLogin:($pr.user.login // ""),authorId:($pr.user.id // null),title:($pr.title // ""),body:($pr.body // ""),headSha:$sha,headRef:($pr.head.ref // "")},commits:$commits,commitsTruncated:(($commits|length)!=($pr.commits // -1)),files:$files,filesTruncated:false,policyFile:$policy,factoryConfigFile:$cfg}' |
+      {repository:$repo,pr:{authorLogin:($pr.user.login // ""),authorId:($pr.user.id // null),title:($pr.title // ""),body:($pr.body // ""),headSha:$sha,headRef:($pr.head.ref // "")},commits:$commits,commitsTruncated:(($commits|length)!=($pr.commits // -1)),files:$files,filesTruncated:false,policyFile:$policy,automationConfigFile:$cfg}' |
       node "$classifier") || {
       echo "::error::#$pr by dependabot[bot] failed policy tier evaluation; refusing fail-closed."
       exit 1
@@ -106,10 +112,10 @@ if [[ "$pr_author" == "dependabot[bot]" ]]; then
       exempt_label="Dependabot auto-tier"
       echo "#$pr by dependabot[bot] verified auto-tier ($seen_files file(s) checked); AI review is not required."
     else
-      echo "#$pr by dependabot[bot] classified review-tier (${tier_reasons:-policy}); requiring Factory PR Pipeline verdict."
+      echo "#$pr by dependabot[bot] classified review-tier (${tier_reasons:-policy}); requiring Review Pull Request verdict."
     fi
   else
-    echo "#$pr by dependabot[bot] has no local policy checkout; requiring Factory PR Pipeline verdict."
+    echo "#$pr by dependabot[bot] has no local policy checkout; requiring Review Pull Request verdict."
   fi
 elif [[ "$pr_author" == "melodic-release[bot]" ]]; then
   if [[ ! $changed_files =~ ^[0-9]+$ || "$changed_files" -eq 0 ]]; then
@@ -192,10 +198,10 @@ elif [[ "$pr_author" == "melodic-release[bot]" ]]; then
     exempt_label="melodic-release[bot] release PR"
     echo "#$pr by melodic-release[bot] verified release branch ($seen_files file(s) and commit provenance checked); AI review is not required."
   else
-    echo "#$pr by melodic-release[bot] failed verified release-branch provenance or file allowlist check; requiring Factory PR Pipeline verdict."
+    echo "#$pr by melodic-release[bot] failed verified release-branch provenance or file allowlist check; requiring Review Pull Request verdict."
   fi
 fi
-runs_query="repos/$GITHUB_REPOSITORY/actions/workflows/factory-pr-pipeline.yml/runs?head_sha=$head_sha&per_page=20"
+runs_query="repos/$GITHUB_REPOSITORY/actions/workflows/on-pull-request-review.yml/runs?head_sha=$head_sha&per_page=20"
 max_attempts=1
 if [[ "$EVENT_NAME" == pull_request && "$ai_review_exempt" != true ]]; then
   max_attempts=3
@@ -204,17 +210,17 @@ attempt=0
 while [[ "$attempt" -lt "$max_attempts" ]]; do
   attempt=$((attempt + 1))
   runs=$(gh_read "$runs_query") || {
-    echo "::error::could not read Factory PR Pipeline workflow runs for $head_sha; re-run this run."
+    echo "::error::could not read On Pull Request Review workflow runs for $head_sha; re-run this run."
     exit 1
   }
   matched=$(jq -c --arg sha "$head_sha" --arg repo "$GITHUB_REPOSITORY" --argjson pr "$pr" '
     [.workflow_runs // [] | .[] | select(
-      .path == ".github/workflows/factory-pr-pipeline.yml"
+      .path == ".github/workflows/on-pull-request-review.yml"
       and .head_sha == $sha
       and .head_repository.full_name == $repo
       and (.event == "pull_request" or .event == "pull_request_target")
       and (((.pull_requests // []) | length == 0) or any(.pull_requests // [] | .[]; .number == $pr))
-      and any(.referenced_workflows // [] | .[]; .path == "melodic-software/ci-workflows/.github/workflows/factory-pr-pipeline.yml@main" and .ref == "refs/heads/main")
+      and any(.referenced_workflows // [] | .[]; .path == "melodic-software/ci-workflows/.github/workflows/review-pull-request.yml@main" and .ref == "refs/heads/main")
     )]' <<<"$runs")
   latest=$(jq -c '([.[] | select(.conclusion != "skipped")] | sort_by(.id) | last) // (sort_by(.id) | last) // empty' <<<"$matched")
   if [[ -n "$latest" ]]; then
@@ -224,10 +230,10 @@ while [[ "$attempt" -lt "$max_attempts" ]]; do
     url=$(jq -r '.html_url // ""' <<<"$latest")
     if [[ "$status" == completed && ("$conclusion" == success || "$conclusion" == failure) ]]; then
       if [[ ! $suite_id =~ ^[0-9]+$ ]]; then
-        echo "::error::$head_sha: Factory PR Pipeline run ($url) has no valid check_suite_id; refusing merge."
+        echo "::error::$head_sha: On Pull Request Review run ($url) has no valid check_suite_id; refusing merge."
         exit 1
       fi
-      checks=$(gh_read "repos/$GITHUB_REPOSITORY/check-suites/$suite_id/check-runs?check_name=PR%20Pipeline%20%2F%20Publish%20Pipeline%20Verdict&per_page=20") || {
+      checks=$(gh_read "repos/$GITHUB_REPOSITORY/check-suites/$suite_id/check-runs?check_name=Review%20Pull%20Request%20%2F%20Publish%20Pipeline%20Verdict&per_page=20") || {
         echo "::error::$head_sha: could not read Publish Pipeline Verdict check run for suite $suite_id ($url); re-run this run."
         exit 1
       }
@@ -235,39 +241,39 @@ while [[ "$attempt" -lt "$max_attempts" ]]; do
       verdict_status=$(jq -r '.status // ""' <<<"$verdict")
       verdict_conclusion=$(jq -r '.conclusion // ""' <<<"$verdict")
       if [[ "$verdict_status" == completed && "$verdict_conclusion" == success ]]; then
-        echo "$head_sha: .github/workflows/factory-pr-pipeline.yml Publish Pipeline Verdict passed ($url)."
+        echo "$head_sha: .github/workflows/on-pull-request-review.yml Publish Pipeline Verdict passed ($url)."
         exit 0
       fi
-      echo "::error::$head_sha: Factory PR Pipeline run ($url) did not execute a passing 'PR Pipeline / Publish Pipeline Verdict' job (status='${verdict_status:-missing}', conclusion='${verdict_conclusion:-missing}'); refusing merge."
+      echo "::error::$head_sha: On Pull Request Review run ($url) did not execute a passing 'Review Pull Request / Publish Pipeline Verdict' job (status='${verdict_status:-missing}', conclusion='${verdict_conclusion:-missing}'); refusing merge."
       exit 1
     fi
     if [[ "$status" == completed && "$conclusion" == skipped && "$ai_review_exempt" == true ]]; then
-      echo "$head_sha: #$pr is verified $exempt_label; accepting skipped .github/workflows/factory-pr-pipeline.yml run ($url)."
+      echo "$head_sha: #$pr is verified $exempt_label; accepting skipped .github/workflows/on-pull-request-review.yml run ($url)."
       exit 0
     fi
     if [[ "$status" == completed ]]; then
-      echo "::error::$head_sha: .github/workflows/factory-pr-pipeline.yml completed with conclusion '$conclusion' ($url); refusing merge."
+      echo "::error::$head_sha: .github/workflows/on-pull-request-review.yml completed with conclusion '$conclusion' ($url); refusing merge."
       exit 1
     fi
     if [[ "$ai_review_exempt" == true ]]; then
-      echo "$head_sha: #$pr is verified $exempt_label; not blocking on in-progress .github/workflows/factory-pr-pipeline.yml ($url)."
+      echo "$head_sha: #$pr is verified $exempt_label; not blocking on in-progress .github/workflows/on-pull-request-review.yml ($url)."
       exit 0
     fi
-    echo "::error::$head_sha: .github/workflows/factory-pr-pipeline.yml is $status ($url) and did not complete with success yet; Factory PR Pipeline Merge re-runs CI Status only when that run concludes 'success', lists this pull request and passes its verdict checks, so if CI Status is still red after the run completes, re-run CI Status on this head."
+    echo "::error::$head_sha: .github/workflows/on-pull-request-review.yml is $status ($url) and did not complete with success yet; On Pull Request Merge re-runs CI Status only when that run concludes 'success', lists this pull request and passes its verdict checks, so if CI Status is still red after the run completes, re-run CI Status on this head."
     exit 1
   elif [[ "$ai_review_exempt" == true ]]; then
-    echo "$head_sha: #$pr is verified $exempt_label; exempt from Factory PR Pipeline AI review."
+    echo "$head_sha: #$pr is verified $exempt_label; exempt from On Pull Request Review AI review."
     exit 0
   elif [[ "$EVENT_NAME" == pull_request && "$attempt" -ge "$max_attempts" ]]; then
-    echo "::error::$head_sha: no .github/workflows/factory-pr-pipeline.yml run started on this head that matches the trusted path, event, head repository, pull request and ci-workflows pin after $max_attempts reads 5s apart (a run not registered yet, a disabled workflow, or an untrusted run); refusing merge."
+    echo "::error::$head_sha: no .github/workflows/on-pull-request-review.yml run started on this head that matches the trusted path, event, head repository, pull request and ci-workflows pin after $max_attempts reads 5s apart (a run not registered yet, a disabled workflow, or an untrusted run); refusing merge."
     exit 1
   elif [[ "$EVENT_NAME" != pull_request ]]; then
-    echo "::error::$head_sha: .github/workflows/factory-pr-pipeline.yml did not complete with success; refusing merge."
+    echo "::error::$head_sha: .github/workflows/on-pull-request-review.yml did not complete with success; refusing merge."
     exit 1
   else
-    echo "Attempt $attempt/$max_attempts: waiting 5s for .github/workflows/factory-pr-pipeline.yml run registration on $head_sha."
+    echo "Attempt $attempt/$max_attempts: waiting 5s for .github/workflows/on-pull-request-review.yml run registration on $head_sha."
     sleep 5
   fi
 done
-echo "::error::$head_sha: .github/workflows/factory-pr-pipeline.yml did not complete with success; refusing merge."
+echo "::error::$head_sha: .github/workflows/on-pull-request-review.yml did not complete with success; refusing merge."
 exit 1

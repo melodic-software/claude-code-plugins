@@ -1,0 +1,94 @@
+name: On Simplify Code
+
+on:
+  schedule:
+    - cron: '37 4 * * *'
+  # workflow_run runs this file from the default branch; no PR code is checked out.
+  workflow_run: # zizmor: ignore[dangerous-triggers]
+    workflows: [On Pull Request Merge]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      pr-number:
+        description: Optional PR number for targeted simplification.
+        required: false
+        type: string
+        default: ''
+      scope:
+        description: Optional simplification scope override.
+        required: false
+        type: string
+        default: ''
+      targets:
+        description: Optional comma-separated target paths or issue reference.
+        required: false
+        type: string
+        default: ''
+
+permissions: {}
+
+concurrency:
+  group: >-
+    on-simplify-code-${{
+      (github.event_name == 'workflow_run' && (github.event.workflow_run.repository.full_name != github.repository || github.event.workflow_run.head_repository.full_name != github.repository || github.event.workflow_run.head_branch != 'main' || github.event.workflow_run.conclusion != 'success')) && format('skip-{0}', github.run_id) ||
+      inputs['pr-number'] || 'batch'
+    }}
+  cancel-in-progress: false
+
+jobs:
+  verify-trigger:
+    name: Verify Trigger
+    if: >-
+      (vars.AUTOMATION_LANES_ENABLED == 'true' || vars.FACTORY_LANES_ENABLED == 'true') &&
+      (vars.AUTOMATION_LANES_REPO_ENABLED == 'true' || vars.FACTORY_LANES_REPO_ENABLED == 'true') &&
+      ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_run' &&
+      github.event.workflow_run.repository.full_name == github.repository &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.conclusion == 'success'))
+    cache-mode: none
+    permissions:
+      actions: read
+      contents: read
+      issues: read
+    uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main
+    with:
+      runner: ubuntu-24.04
+      trusted-workflow-run-path: .github/workflows/on-pull-request-merge.yml
+      trusted-workflow-run-job: Merge Pull Request
+      config-path: automation.json
+
+  simplify-code:
+    name: Simplify Code
+    needs: [verify-trigger]
+    if: >-
+      !cancelled() &&
+      (vars.AUTOMATION_LANES_ENABLED == 'true' || vars.FACTORY_LANES_ENABLED == 'true') &&
+      (vars.AUTOMATION_LANES_REPO_ENABLED == 'true' || vars.FACTORY_LANES_REPO_ENABLED == 'true') &&
+      ((github.event_name == 'schedule' && github.ref == 'refs/heads/main') ||
+      needs.verify-trigger.outputs.proceed == 'true')
+    cache-mode: none
+    permissions:
+      contents: read
+      id-token: write
+    uses: melodic-software/ci-workflows/.github/workflows/simplify-code.yml@main
+    with:
+      agent-runner: ubuntu-24.04
+      control-runner: ubuntu-24.04
+      pr-number: ${{ inputs['pr-number'] || '' }}
+      scope: ${{ inputs.scope || '' }}
+      targets: ${{ inputs.targets || '' }}
+      role: automations
+      config-path: automation.json
+      broker-url: ${{ vars.LANES_BROKER_URL }}
+      broker-audience: ${{ vars.LANES_BROKER_AUDIENCE }}
+      traceparent: ${{ needs.verify-trigger.outputs.traceparent }}
+    secrets:
+      CLAUDE_API_KEY: ${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}
+      FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
+      CUSTOM_AGENT_TOKEN: ${{ secrets.CUSTOM_AGENT_TOKEN }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}

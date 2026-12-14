@@ -81,7 +81,7 @@ test("the kill switch is checked before the report reads anything", () => {
   const kill = job.indexOf("check-kill-switch");
   const work = job.indexOf("node .base/.github/scripts/post-merge-demotion-alert/report.mjs");
   assert.ok(kill > 0 && work > kill);
-  assert.match(job, /value: \$\{\{ vars\.FACTORY_LANES_ENABLED \}\}/);
+  assert.match(job, /value: \$\{\{ vars\.AUTOMATION_LANES_ENABLED \|\| vars\.FACTORY_LANES_ENABLED \}\}/);
   for (const step of job.split("\n      - name: ").filter((s) => /^Report the culprit/.test(s))) {
     assert.match(step, /\n {8}if: steps\.kill\.outputs\.proceed == 'true'\n/);
   }
@@ -146,6 +146,7 @@ test("the alert's job if admits exactly the workflow_run events the file step ac
     .replace(/fromJSON\('([^']*)'\)/g, "$1")
     .replace(/\bcontains\(/g, "C(")
     .replace(/\bformat\(/g, "F(")
+    .replace(/\bneeds\.verify-trigger\./g, "ctx.vt.")
     .replace(/\binputs\.([a-z-]+)/g, 'ctx.inputs?.["$1"]')
     .replace(/github\.event\.workflow_run\./g, "ctx.wr.")
     .replace(/github\./g, "ctx.")
@@ -229,15 +230,19 @@ test("the alert's job if admits exactly the workflow_run events the file step ac
     const ctx = {
       event_name: "workflow_run",
       repository: "o/r",
+      vt: { result: "skipped", outputs: {} },
       wr: { name: c.name, event: c.event, conclusion: c.conclusion, run_attempt: c.attempt, head_branch: c.branch, head_repository: { full_name: c.repo } },
     };
     return admits(ctx, C, F) !== (acted[i] === "acts");
   });
   assert.deepEqual(mismatches, [], "the job if and the file step disagree on these workflow_run events");
   assert.ok(acted.includes("acts") && acted.includes("exits"), "the cases cover both outcomes");
-  const dispatch = (inputs) => admits({ event_name: "workflow_dispatch", repository: "o/r", wr: {}, inputs }, C, F);
+  const dispatch = (inputs, vt = { result: "success", outputs: { proceed: "true", reason: "ok" } }) =>
+    admits({ event_name: "workflow_dispatch", repository: "o/r", vt, wr: {}, inputs }, C, F);
   assert.equal(dispatch({ "run-id": "41", "head-sha": "0".repeat(40), "close-cleared": "" }), true, "a red-run dispatch runs");
   assert.equal(dispatch({ "run-id": "41", "head-sha": "0".repeat(40) }), true, "a red-run dispatch without the input runs");
+  assert.equal(dispatch({ "run-id": "41", "head-sha": "0".repeat(40) }, { result: "success", outputs: { proceed: "false", reason: "automation-lanes-disabled" } }), true, "a red-run dispatch still files when lanes switch is off");
+  assert.equal(dispatch({ "run-id": "41", "head-sha": "0".repeat(40) }, { result: "success", outputs: { proceed: "false", reason: "untrusted-actor" } }), false, "an untrusted dispatch is stopped by verify-trigger");
   assert.equal(dispatch({ "close-cleared": "true" }), false, "a close-cleared dispatch files nothing");
 });
 
@@ -263,13 +268,14 @@ test("close-cleared runs on every completed scheduled full run on main and on a 
     .map((line) => line.trim())
     .filter(Boolean)
     .join(" ")
+    .replace(/\bneeds\.verify-trigger\./g, "ctx.vt.")
     .replace(/\binputs\.([a-z-]+)/g, 'ctx.inputs?.["$1"]')
     .replace(/github\.event\.workflow_run\./g, "ctx.wr.")
     .replace(/github\./g, "ctx.")
     .replace(/([!=])=/g, "$1==");
   const admits = new Function("ctx", `return (${js});`);
   const base = { name: "PR Require Checks", event: "schedule", conclusion: "success", run_attempt: 1, head_branch: "main", head_repository: { full_name: "o/r" } };
-  const ctx = (wr, event_name = "workflow_run", inputs) => ({ event_name, repository: "o/r", wr: { ...base, ...wr }, inputs });
+  const ctx = (wr, event_name = "workflow_run", inputs, vt = { result: "skipped", outputs: {} }) => ({ event_name, repository: "o/r", vt, wr: { ...base, ...wr }, inputs });
   assert.equal(admits(ctx({})), true);
   assert.equal(admits(ctx({ conclusion: "failure" })), true, "a red scheduled run still scans");
   assert.equal(admits(ctx({ run_attempt: 2 })), true, "a re-run still scans");
@@ -281,9 +287,11 @@ test("close-cleared runs on every completed scheduled full run on main and on a 
   ]) {
     assert.equal(admits(ctx({ [field]: value })), false, `${field}=${JSON.stringify(value)} is not admitted`);
   }
-  assert.equal(admits(ctx({}, "workflow_dispatch", { "run-id": "41", "close-cleared": "" })), false, "a red-run dispatch does not run it");
-  assert.equal(admits(ctx({}, "workflow_dispatch", { "close-cleared": "false" })), false, "only 'true' runs it");
-  assert.equal(admits(ctx({}, "workflow_dispatch", { "close-cleared": "true" })), true, "a close-cleared dispatch runs it");
+  const greenDispatchVt = { result: "success", outputs: { proceed: "true", reason: "ok" } };
+  assert.equal(admits(ctx({}, "workflow_dispatch", { "run-id": "41", "close-cleared": "" }, greenDispatchVt)), false, "a red-run dispatch does not run it");
+  assert.equal(admits(ctx({}, "workflow_dispatch", { "close-cleared": "false" }, greenDispatchVt)), false, "only 'true' runs it");
+  assert.equal(admits(ctx({}, "workflow_dispatch", { "close-cleared": "true" }, greenDispatchVt)), true, "a close-cleared dispatch runs it");
+  assert.equal(admits(ctx({}, "workflow_dispatch", { "close-cleared": "true" }, { result: "success", outputs: { proceed: "false", reason: "untrusted-actor" } })), false, "an untrusted close-cleared dispatch is stopped");
   assert.match(closer, /\n {4}concurrency:\n {6}group: post-merge-close-cleared\n {6}cancel-in-progress: false\n/);
   const block = /\n {4}permissions:\n((?: {6}[a-z-]+: [a-z]+.*\n)+)/.exec(closer)[1];
   assert.deepEqual(Object.fromEntries([...block.matchAll(/ {6}([a-z-]+): ([a-z]+)/g)].map((m) => [m[1], m[2]])), {

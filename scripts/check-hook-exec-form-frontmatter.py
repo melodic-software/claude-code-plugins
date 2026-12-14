@@ -40,6 +40,7 @@ body is never frontmatter at all.
 """
 
 import os
+import pathlib
 import sys
 
 try:
@@ -249,7 +250,7 @@ def main(argv: list[str]) -> int:
             dirnames.sort()
             for filename in sorted(filenames):
                 if filename.endswith(".md"):
-                    scan_file(os.path.join(directory, filename).replace(os.sep, "/"))
+                    scan_file((pathlib.Path(directory) / filename).as_posix())
     return 0
 
 

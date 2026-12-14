@@ -1,0 +1,119 @@
+name: On Pull Request Merge
+
+on:
+  # workflow_run runs this file from the default branch; no PR code is checked out.
+  workflow_run: # zizmor: ignore[dangerous-triggers]
+    workflows: [On Pull Request Review, PR Require Checks]
+    types: [completed]
+    branches-ignore: ['gh-readonly-queue/**']
+  pull_request_target: # zizmor: ignore[dangerous-triggers]
+    types: [opened, synchronize, ready_for_review, reopened, unlabeled]
+  workflow_dispatch:
+    inputs:
+      pr-number:
+        description: Positive integer pull request number to reconcile merge state.
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  resolve-merge:
+    name: Resolve Merge
+    # magic-id: allow dependabot[bot] (49699333) and melodic-release[bot] (337859524) user IDs (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
+    if: (vars.AUTOMATION_LANES_ENABLED == 'true' || vars.FACTORY_LANES_ENABLED == 'true') && (vars.AUTOMATION_LANES_REPO_ENABLED == 'true' || vars.FACTORY_LANES_REPO_ENABLED == 'true') && ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request_target' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.id == github.repository_id && !github.event.pull_request.draft && (github.event.action != 'unlabeled' || github.event.label.name == 'do-not-merge') && !contains(github.event.pull_request.labels.*.name, 'do-not-merge') && ((github.event.sender.id == 49699333 && github.event.pull_request.user.id == 49699333) || (github.event.sender.id == 337859524 && github.event.pull_request.user.login == 'melodic-release[bot]' && github.event.pull_request.user.id == 337859524 && startsWith(github.event.pull_request.head.ref, 'release/')))) || (github.event_name == 'workflow_run' && github.event.workflow_run.repository.full_name == github.repository && github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.conclusion != 'skipped' && github.event.workflow_run.conclusion != 'cancelled' && github.event.workflow_run.conclusion != 'neutral' && (github.event.workflow_run.event == 'pull_request' || github.event.workflow_run.event == 'pull_request_target' || github.event.workflow_run.event == 'workflow_dispatch') && (github.event.workflow_run.name != 'PR Require Checks' || (github.event.workflow_run.event == 'pull_request' && (github.event.workflow_run.conclusion == 'failure' || (github.event.workflow_run.conclusion == 'success' && startsWith(github.event.workflow_run.head_branch, 'dependabot')))))))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      checks: read
+      contents: read
+      issues: read
+      pull-requests: read
+    env:
+      API_BUDGET_TOKEN: github-token
+    outputs:
+      proceed: ${{ steps.resolve.outputs.proceed }}
+      pr-number: ${{ steps.resolve.outputs['pr-number'] }}
+      head-sha: ${{ steps.resolve.outputs['head-sha'] }}
+      base-ref: ${{ steps.resolve.outputs['base-ref'] }}
+      pipeline-outcome: ${{ steps.resolve.outputs['pipeline-outcome'] }}
+      verify-hold: ${{ steps.resolve.outputs['verify-hold'] }}
+      is-fork: ${{ steps.resolve.outputs['is-fork'] }}
+      is-draft: ${{ steps.resolve.outputs['is-draft'] }}
+    steps:
+      - name: Resolve main's tip
+        id: tip
+        uses: melodic-software/ci-workflows/.github/actions/resolve-branch-tip@main
+        with:
+          branch: main
+      - name: Check out merge resolver
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ steps.tip.outputs.sha }}
+          path: .base
+          persist-credentials: false
+          sparse-checkout: |
+            /automation.json
+            /.factory.json
+            /.github/actions/log-api-budget/
+            /.github/scripts/factory-pr-pipeline/
+          sparse-checkout-cone-mode: false
+      - name: Download standards
+        id: standards
+        if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request_target' || (github.event.workflow_run.path == '.github/workflows/pr-require-checks.yml' && github.event.workflow_run.conclusion == 'success') }}
+        continue-on-error: true
+        uses: melodic-software/ci-workflows/.github/actions/download-standards@main
+      - name: Resolve PR merge inputs
+        id: resolve
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_PR: ${{ inputs['pr-number'] || (github.event_name == 'pull_request_target' && format('{0}', github.event.pull_request.number) || '') }}
+          WR_RUN_ID: ${{ github.event.workflow_run.id }}
+          WR_RUN_PATH: ${{ github.event.workflow_run.path }}
+          WR_HEAD_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
+          WR_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          WR_PR_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}
+          WR_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          STANDARDS_POLICY_FILE: ${{ steps.standards.outputs.path != '' && format('{0}/components/dependabot-policy/policy.json', steps.standards.outputs.path) || '' }}
+          AUTOMATION_CONFIG_FILE: .base/automation.json
+          FACTORY_CONFIG_FILE: .base/.factory.json
+        run: bash .base/.github/scripts/factory-pr-pipeline/resolve-merge.sh
+      - name: Log the API budget at the end
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        with:
+          tokens: github-token
+
+  merge-pull-request:
+    name: Merge Pull Request
+    needs: [resolve-merge]
+    if: >-
+      needs.resolve-merge.outputs.proceed == 'true' &&
+      (vars.AUTOMATION_LANES_ENABLED == 'true' || vars.FACTORY_LANES_ENABLED == 'true') &&
+      (vars.AUTOMATION_LANES_REPO_ENABLED == 'true' || vars.FACTORY_LANES_REPO_ENABLED == 'true') &&
+      needs.resolve-merge.outputs['pr-number'] != ''
+    cache-mode: none
+    permissions:
+      contents: read
+      id-token: write
+    uses: melodic-software/ci-workflows/.github/workflows/merge-pull-request.yml@main
+    with:
+      runner: ubuntu-24.04
+      pr-number: ${{ needs.resolve-merge.outputs['pr-number'] }}
+      head-sha: ${{ needs.resolve-merge.outputs['head-sha'] }}
+      pipeline-outcome: ${{ needs.resolve-merge.outputs['pipeline-outcome'] }}
+      verify-hold: ${{ needs.resolve-merge.outputs['verify-hold'] }}
+      merge-enabled: 'true'
+      is-fork: ${{ needs.resolve-merge.outputs['is-fork'] }}
+      is-draft: ${{ needs.resolve-merge.outputs['is-draft'] }}
+      config-path: automation.json
+      broker-url: ${{ vars.LANES_BROKER_URL }}
+      broker-audience: ${{ vars.LANES_BROKER_AUDIENCE }}

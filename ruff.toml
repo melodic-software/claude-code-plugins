@@ -8,6 +8,7 @@ select = [
   "F",
   "E", "W",
   "ASYNC",
+  "TID",
   "LOG",
   "G",
   "FIX",
@@ -18,6 +19,24 @@ ignore = [
   # https://docs.astral.sh/ruff/formatter/#conflicting-lint-rules
   "E501",
 ]
+
+[lint.mccabe]
+max-complexity = 12
+
+[lint.pylint]
+max-args = 5
+
+[lint.per-file-ignores]
+# Track L3 follow-up: plugins/** and their scripts/shared-copies.txt lib/ sources migrate os.path -> pathlib.Path together.
+"plugins/**" = ["TID"]
+"lib/session-bridge/session_bridge.py" = ["TID"]
+"lib/session_record.py" = ["TID"]
+"lib/suppression-scan.py" = ["TID"]
+"lib/transcript_run.py" = ["TID"]
+# pytest asserts with plain `assert`, which S101 flags:
+# https://docs.astral.sh/ruff/rules/assert/
+"**/tests/**" = ["S101"]
+"**/test_*.py" = ["S101"]
 
 [lint.flake8-tidy-imports]
 ban-relative-imports = "all"
