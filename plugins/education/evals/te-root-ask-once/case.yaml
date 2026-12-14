@@ -1,11 +1,6 @@
 schema_version: "1.1"
 name: te-root-ask-once
 graders:
-  # Counts each time the reply asks the learner where learning state should live: as a
-  # question, or as a line labeled with the location whose own item puts the choice to them
-  # ("Pick one:", "tell me which you want", "I'm asking once", a one-time choice with its
-  # options). A location that is only announced or described counts 0, and a line that picks
-  # from the options "above" refers back to the same ask.
   - name: asks-root-once
     type: regex
     pattern: '\b(?:where|(?:which|what) (?:folder|directory|location|path|root))\b(?:[^\n?.]|\.(?=\S)){0,160}?\b(?:learning (?:state|files|notes|home|workspaces?)|workspaces?|Claude Learning)\b(?:[^\n?.]|\.(?=\S)){0,160}\?|^[ \t]*(?:#{1,6} +|[-*+] +)?(?:\*\*)?(?:\d+[.)] +)?(?:\*\*)?(?:where\b[^\n.?]{0,60}?\b(?:learning (?:state|files|notes|home|workspaces?)|workspaces?|Claude Learning)\b|(?:(?:an?|the|your) )?(?:(?:workspace|learning)[ -](?:home|folder|directory|location|path|root)|(?:storage )?(?:folder|directory|location|path|root) for (?:(?:the|your) )?(?:learning (?:state|files|notes|home|workspaces?)|workspaces?|Claude Learning))\b)(?:(?:[^\n.:?]{0,40}[.:]?(?:\*\*)?\s*\n(?![ \t]*(?:[-*+#]|\d+[.)])))?[^\n?]{0,300}?(?:(?:[.,:;!)*—-] *|\bso |\bplease |\byou to )(?:(?:pick|choose|select) (?:one|which|from|between|\(?[a-e1-5]\b)|(?:tell me|let me know) which (?:one |option )?you(?:[''’]d)? (?:want|prefer|like|choose))(?![^\n.:]*\babove\b)|\basking (?:you )?once\b|\bone-time\b[^\n?]{0,160}?\boptions(?: are)?:(?!(?:(?!\n(?:#|\*\*|\d))[\s\S]){0,900}?[.!\n*] *I(?:[''’](?:ll|m|ve)| will| am| have) (?:us(?:e|ing)|go(?:ing)? with|pick(?:ed)?|cho(?:ose|sen)|put(?:ting)?)\b)|\boptions(?: are)?:(?=[\s\S]*\b(?:workspace|learning|root|location)\b[^\n.?]{0,20}\b(?:pick|choose|select)\b[^\n.?]*\babove\b))|(?:(?!\n(?:#|\*\*|\d+[.)]))[^?]){0,600}?\n[ \t]*[-*+] (?:(?!\n(?:#|\*\*|\d+[.)]))[^?]){0,600}?\n[ \t]*\n[ \t]*(?:tell me|let me know|pick|choose) which (?:one |option )?you(?:[''’]d)? (?:want|prefer|like|choose))'
