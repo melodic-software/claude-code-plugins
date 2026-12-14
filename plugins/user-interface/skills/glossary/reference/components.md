@@ -85,6 +85,9 @@ think about the product, not how it was built.
 **Versus:** a sidebar is persistent navigation anchored to an edge; a navigation menu is the
 top-level or flyout structure. Navigation in `information-architecture.md` is the whole system.
 
+**Build:** `navigation-menu` in the animation `behaviors.md`, for how its panel moves between
+triggers.
+
 ### Breadcrumb: `breadcrumb`
 
 A trail showing location within a hierarchy. Lets users navigate back at depth without using the
@@ -181,6 +184,15 @@ seconds regardless of length.
 
 **Versus:** an inline alert stays in the page until dismissed; a toast is temporary and dismisses
 itself.
+
+### Collapsed stack: `collapsed-stack`
+
+This plugin's own name for toasts or cards piled so that only the front one shows in full, with the
+ones behind it stepped back and a little smaller.
+
+**Versus:** a list shows every item in full; a collapsed stack shows one and hints at the rest.
+
+**Build:** `collapsed-stack` in the animation `behaviors.md`.
 
 ### Tag: `tag`
 

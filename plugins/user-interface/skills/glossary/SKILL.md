@@ -41,20 +41,27 @@ or fails, the better the answer.
 - **Answer with the term first**, then its definition from the term file, quoted rather than
   paraphrased, then its **Versus** line, so the user learns the boundary as well as the word. An
   entry that reads only "Defined in" another file takes both from that file. When two terms
-  compete, name one or two alternates and the line between them.
+  compete, name one or two alternates and the line between them. An **Avoid** or **Build** line
+  comes last; it names a section, by id, in the animation
+  [catalog.md](../../reference/animation/catalog.md) or
+  [behaviors.md](../../reference/animation/behaviors.md), which you read when the user asks why or
+  how.
 - **A forward lookup** ("what does X mean", "am I using it right") gets the definition and the
   nearest confusable term, so the user can confirm they mean the right one.
 - **A feel request becomes named terms.** "Snappier" or "smoother" becomes the terms that carry it
   (an easing, a duration, a spring), so the request that builds it can name each one. A good
   request names the property and the target: "add 0.02em of tracking to the uppercase labels in
-  the header, leave the body text as is", not "the header text feels cramped".
+  the header, leave the body text as is", not "the header text feels cramped". For a complaint about
+  an animation that already exists ("sluggish", "robotic", "janky"), find the likely cause in
+  [symptoms.md](../../reference/animation/symptoms.md) and name the term for that cause.
 - **In review** of copy, a spec or a pull request, swap vague phrasing for the exact term where one
   exists ("make the lines less cramped" becomes leading, not tracking or gap). Precision is the
   goal, not density: keep plain language where it is clearer.
 - **When no term file covers the category**, answer from the field's established vocabulary and
   say the glossary has no entry for it.
 - **When no term fits**, name the closest term and say it is an approximation, or describe the
-  thing in the files' words ("a stagger of scale-in entrances"). Never coin a term. A screenshot or
+  thing in the files' words ("a stagger of scale-in entrances"). Never coin a term, and when an
+  entry is marked as this plugin's own name, say it is not an established one. A screenshot or
   a link to an interface often says more than any word: when even the closest term is a guess, ask
   for a reference image, a recording or a link to an example.
 - **Keep it tight.** A naming question wants a name, not an essay; expand only when asked.
