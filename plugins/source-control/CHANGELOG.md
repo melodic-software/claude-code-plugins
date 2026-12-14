@@ -3,6 +3,33 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [19.7.2] - 2026-12-14
+
+### Fixed
+
+- The shared bash parser runs a shfmt found only in ~/.local/bin under its
+  timeout, instead of reporting a failed timeout call as a parse error.
+
+- **`pull-request` monitor no longer calls a failed security check a non-blocking triage trigger.** Section 3.1.5 said a security check run in `FAILURE` was "not an automatic merge block", while `readiness.md` Gate 2, `merge-readiness.sh` and the same section's opening line block every failed check `merge_guard_ignored_checks` does not name. It now says the classification does not clear the check, and Gate 2 holds the merge until the check passes or that setting names it.
+
+- A shfmt refusal says to escape `find`'s grouping parentheses only when the `(` shfmt stops at belongs to a `find` command. A `(` in another command on the same line, as in `find . -name x; ls -d (a|b)*`, gets the zsh check again.
+
+- **`pull-request create --pushed` still runs the base update.** The action table said the mode
+  skips the update; it skips stage, commit and branch push but runs the §2.4.1 base update when it
+  applies, as `create.md` §2.7 says.
+- **`babysit-prs` review fixes commit through `/source-control:commit`.** The loop checklist gave a
+  plain `git commit -m "<type>: <description>"`, bypassing the resolved subject convention and
+  trailer.
+- **The lane-pin and merge-lane passages no longer describe a work-class check.** `safety.md` and
+  `babysit-loop`'s `escalation.md` said the partition admitted C2-C4 or C1-C4 PRs; the partition
+  compares no work class, and the only class it still holds is C5 (untrusted provenance). The
+  `babysit-loop` evals that asserted a work-class eligibility test now match.
+- **`setup` describes tracker keys in `branch_issue_pattern`.** `apply-convention.md` said
+  `parse-branch-issue.sh` prints only an all-digit capture; it also prints a tracker key such as
+  `SW2-1234`.
+
+- **`pull-request`: the `create` row says again that the body is written with the Write tool and carries the plan Brief's acceptance criteria when the branch implements a plan.** The always-loaded row had lost that clause, and four of five eval runs then opened the PR with no `## Acceptance criteria` section and no Write call.
+
 ## [19.7.1] - 2026-12-14
 
 ### Fixed

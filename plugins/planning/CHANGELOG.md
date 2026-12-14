@@ -3,6 +3,15 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.8.5] - 2026-12-14
+
+### Fixed
+
+- **`interview`: a reply and queued out-of-band output in one turn apply all four outcomes.** The rule for that case said three outcomes, while the list above it has four, including reopening a contradicted answered row.
+
+- **`plan`: the after-approval branch-name check reads the convention files before naming a branch.** It reads each of `CONTRIBUTING.md`, `AGENTS.md`, `CLAUDE.md` and `.claude/rules/` that exists and names the file its prefix came from, so a `feature/` rule in `CONTRIBUTING.md` is no longer missed when `docs/conventions/` is absent.
+- **Evals: 22 `interview` and `plan` cases grant Bash**, which the skills' pre-computed context lines need to load; without it every with-plugin run stopped on a Bash permission failure.
+
 ## [8.8.4] - 2026-12-14
 
 ### Changed

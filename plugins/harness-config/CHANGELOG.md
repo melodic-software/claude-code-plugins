@@ -5,6 +5,12 @@ All notable changes to the `harness-config` plugin are documented here. Format f
 
 Versions 0.51.8 to 0.51.9 and 0.51.11 to 0.51.14 were reserved by parallel branches and never released.
 
+## [7.5.2] - 2026-12-14
+
+### Fixed
+
+- **`setup`: the per-script tool list says `finding-identity.sh validate-record` and `guarded-append` need python3.** Both subcommands exit naming python3 when it is absent (`guarded-append` validates each record first); the line listed only sort.
+
 ## [7.5.1] - 2026-12-14
 
 ### Changed

@@ -52,9 +52,9 @@ The producer tag is the user's own or an invented one, never a real producer's o
 
 ## Tweak knobs
 
-- **Subgenre swap:** `trap hip-hop` → `melodic trap`, `dark trap`, `cloud trap`, `rage trap`, `Latin trap`, `Detroit trap`
+- **Subgenre swap:** `trap hip-hop` → `melodic trap`, `dark trap`, `cloud trap`, `rage trap`, `dembow trap`, `Detroit trap`
 - **808 character:** `deep 808 sub-bass` → `sliding 808s`, `distorted 808s`, `dry punchy 808s`
-- **Flow:** `mumbling melodic flow` → `aggressive shouted flow`, `whispered flow`, `auto-tuned crooning`
+- **Flow:** `mumbling melodic flow` → `aggressive shouted flow`, `whispered flow`, `pitch-corrected crooning`
 - **Tempo:** 140 BPM standard → 70 BPM half-time feel (same 140 hi-hats, slow vocal) → 160 BPM rage trap
 - **Mood:** `dark and menacing` → `triumphant and flexing` / `melancholic and reflective`
 

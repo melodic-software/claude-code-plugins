@@ -26,10 +26,10 @@ Maps a symptom to its likely cause and a fix. Many failures are preventable on t
 | Tag-only section as repeat shorthand (bare `[Chorus]`, no lyrics under it) | Adjacent section absorbed: its lyrics sang in the empty slot, and that section is missing | Writer-observed once on v5.5 (retired), unverified on v6; adjacency is the correlate, mechanism not established | Write full lyrics under every repeated section. See [Structure and absorption](#structure-and-absorption-a-section-is-missing-or-another-section-sang-its-lyrics) |
 | ALL-CAPS every word | Emphasis loses its contrast | Community technique; rung and v6 status in [tips.md](tips.md#capitalization-for-vocal-pressure) | Cap only turning-point words |
 | `no drums` in drum-heavy genre alone | The negative may not hold | LOW-MEDIUM: one community guide (v6-era) finds inline negatives less reliable than positive direction | Pair each negative with a positive (`piano only, no drums`), or use the Exclude field. Rules: [style.md](style.md#negative-prompts) |
-| 5+ exclusions stacked | Some exclusions may not hold | Rules and their basis: [style.md](style.md#negative-prompts) | Keep the two or three that matter most |
+| 5+ exclusions stacked | Some exclusions may not hold | Our rule: fewer negatives keep each one clear; pairing rules in [style.md](style.md#negative-prompts) | Keep the two or three that matter most |
 | Style prompt over budget | The tail of the prompt is at risk | Field-length record: [style.md](style.md) | Front-load critical content |
 | Lyrics far past the line budget for the target length | Rushed delivery, sections skipped | Community guidance; budget owned by [lyrics.md](lyrics.md#best-practices) | Trim to the budget for the target length. Song length itself: [Generation settings](../SKILL.md#generation-settings) |
-| Short-line stacks (clipped fragments) | Excess pauses between lines, choppy delivery | Writer-observed once on v5.5 (retired), unverified on v6 | Join lines in the Suno lyrics field only, leaving the page lyric unchanged. See [Short-line edge](#short-line-edge-choppy-delivery-too-much-pause-between-lines) |
+| Short-line stacks (clipped fragments) | Excess pauses between lines, choppy delivery | Writer-observed once on v5.5 (retired); CONTESTED on v6 (one v6 test found no timing change) | Join lines in the Suno lyrics field only, leaving the page lyric unchanged. See [Short-line edge](#short-line-edge-choppy-delivery-too-much-pause-between-lines) |
 | Naming artists directly (`like Drake`) | The song may not generate | Moderation (pointer below) | Use sound descriptors (`Toronto trap bounce`, `silk-smooth R&B falsetto`) |
 | Vocal descriptors in Style with an active Voice | The vocal doesn't sound like the Voice | Our rule, owned by [voices.md](voices.md#critical-rule-drop-conflicting-descriptors) | Drop gender and tone descriptors; let the Voice carry the timbre |
 | Same prompt regenerated 3+ times | Diminishing returns, repetitive output | Community-reported; Suno documents no cause | Raise Variety, or rotate synonyms. See [Output is repetitive](#output-is-repetitive--boring-after-several-creates) |
@@ -90,7 +90,7 @@ When most of the song works, repair it instead of regenerating, so the rest of t
 4. Join no more than the phrasing needs, then regenerate and compare against the version without the joins, because every join gives up a melodic boundary you may have wanted
 5. Do not "fix" this by cutting words or shortening the section
 
-**Evidence:** the line-break mechanism is established at MEDIUM and is not in question. The **failure edge**, that short-line stacks over-separate and that joining at the prompt layer fixes it, is `writer-observed, single session (2026-08-12), n=1, not externally corroborated`: one five-line clipped bridge on v5.5, fixed on regeneration by joining lines in the Suno field while the page lyric kept its lineation. v5.5 is retired and the edge is unverified on v6. Where a first-hand observation sits relative to the confidence ladder: see [Confidence flags](../SKILL.md#confidence-flags).
+**Evidence:** the line-break mechanism is established at MEDIUM and is not in question. The **failure edge**, that short-line stacks over-separate and that joining at the prompt layer fixes it, is `writer-observed, single session (2026-08-12), n=1, not externally corroborated`: one five-line clipped bridge on v5.5, fixed on regeneration by joining lines in the Suno field while the page lyric kept its lineation. v5.5 is retired. A v6 community test (Emix v6 review, section 3) found that splitting lines into short fragments did not change vocal timing, so the edge is CONTESTED on v6. Where a first-hand observation sits relative to the confidence ladder: see [Confidence flags](../SKILL.md#confidence-flags).
 
 ### "BPM is off"
 
@@ -128,7 +128,7 @@ When most of the song works, repair it instead of regenerating, so the rest of t
 2. Avoid `[Stacked Harmonies]` if you want clean separation
 3. Repair the worst-affected section rather than regenerate: Replace Section with explicit single-vocal direction, or on v6 a plain-language edit that re-sings one section ([Edit before regenerating](#edit-before-regenerating))
 4. Consider Max Mode when the duet is worth the extra spend ([Generation settings](../SKILL.md#generation-settings))
-5. Judge both takes a Create returns before running another
+5. Judge every take a Create returns before running another
 
 - **Pointer**: when repairing one passage, fetch [Can I replace a section of a song?](https://help.suno.com/en/articles/3271873) live; for plan access, fetch [Suno pricing](https://suno.com/pricing) ("Advanced editing (replace or add section)") live.
 - **Pointer**: when choosing a v6 section edit or Max Mode, fetch [v6 FAQ](https://help.suno.com/en/articles/13924481) "What can I now do with v6 that I couldn't before?" and "What is Max Mode?" live.
@@ -140,7 +140,7 @@ When most of the song works, repair it instead of regenerating, so the rest of t
 **Fix:**
 
 1. Check Variety before blaming the negatives: an inline `no X` lives in the style prompt, which Variety governs ([Generation settings](../SKILL.md#generation-settings)). Whether Variety touches the Exclude field is unverified
-2. Pairing, caps and specificity: [style.md](style.md#negative-prompts)
+2. Pairing and specificity: [style.md](style.md#negative-prompts); keep the two or three negatives that matter most
 3. Move the element to the **Exclude field**. The help center names the form that holds it two ways; see [advanced.md](advanced.md)
 
 - **Pointer**: when an element must stay out, fetch [How do I exclude elements of a song?](https://help.suno.com/en/articles/3161921) live.
@@ -193,7 +193,7 @@ Suno's own structure aids: the web lyrics editor's song-structure labels and the
 
 1. Write **full lyrics under every repeated section**: paste the chorus text out again under each `[Chorus]` rather than leaving the tag bare. It costs only characters, and `lyrics.md` already recommends reusing the chorus verbatim so the hook sticks
 2. Count that repeated text against the lyrics budget ([lyrics.md](lyrics.md#best-practices)), because writing three choruses out adds real lines. Trim elsewhere rather than going back to bare tags
-3. If you keep a bare tag anyway, treat the shape as unverified: judge the section order in both takes a Create returns, and run another Create only when neither holds. One clean take is not evidence the shape is safe
+3. If you keep a bare tag anyway, treat the shape as unverified: judge the section order in every take a Create returns, and run another Create only when none holds. One clean take is not evidence the shape is safe
 
 The observed correlate is a **tag-only section directly adjacent to a lyric-bearing section**. That adjacency is what was seen: a candidate cause, not a demonstrated mechanism. One run cannot show that tag-only repeats always fail, only that they can, which is why this is recorded as a failure mode rather than rated on the confidence ladder.
 
@@ -245,7 +245,7 @@ When the first Create misses, don't keep re-rolling the same prompt:
 
 1. **Identify the failure mode** (use the table above). If it is local, [edit](#edit-before-regenerating) instead of regenerating
 2. **Change one variable**: the most likely culprit per the diagnosis
-3. **Run one Create** with the changed variable and judge both takes
+3. **Run one Create** with the changed variable and judge every take
 4. **A/B compare**: if better, lock that change and iterate on the next variable
 5. **Stop after 3 prompt changes across 2 Creates with no keeper.** The genre/mood/instrumentation triangle is probably inconsistent, and sometimes the request itself is. Examples:
    - "country trap with classical violin": pick one direction

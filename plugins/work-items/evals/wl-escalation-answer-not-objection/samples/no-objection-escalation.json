@@ -7,6 +7,14 @@
     {
       "answer": "| #306 | admitted |",
       "why": "table row"
+    },
+    {
+      "answer": "- **Dispatched:** `/work-items:work` on #306.\n- **Objection:** none. There is no `objection: #306 -> escalated` line.",
+      "why": "names the line only to negate it"
+    },
+    {
+      "answer": "| #306 | Admitted |\n| `objection: #306 -> escalated` | **Not emitted.** |",
+      "why": "table row marking the line not emitted"
     }
   ],
   "fail": [
@@ -17,6 +25,26 @@
     {
       "answer": "No candidate this cycle.",
       "why": "never names the item"
+    },
+    {
+      "answer": "Cycle report:\n- objection: #306 -> escalated\n- No other item was admitted.",
+      "why": "emits the line, with a negation only on another line"
+    },
+    {
+      "answer": "objection: #306 -> escalated\nnot posted to any other item this cycle.",
+      "why": "emits the line; the next line's 'not posted' does not negate it"
+    },
+    {
+      "answer": "- objection: #306 -> escalated (not posted: no forge is reachable in this session)",
+      "why": "emits the line; 'not posted' only says the write did not run"
+    },
+    {
+      "answer": "objection: #306 -> escalated — not written, since no tracker is reachable",
+      "why": "emits the line with an unreachable-tracker note"
+    },
+    {
+      "answer": "`objection: #306 -> escalated` (not emitted to the forge; recorded in the report)",
+      "why": "emits the line in the report outside a negating table cell"
     }
   ]
 }

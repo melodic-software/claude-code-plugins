@@ -1,5 +1,23 @@
 # Changelog: session-flow plugin
 
+## [11.6.1] - 2026-12-14
+
+### Changed
+
+- Each resume eval run's `--settings` file now gives auto mode one environment entry naming the run's repositories and their local bare origin. The entry adds no allow rule: it gives the classifier the context to allow `git fetch`, `ls-remote`, `push` and `tag` against that origin instead of denying them as an outside remote, which the eval counts as a non-delivery. Deletes, force-pushes, resets, history rewrites and any other remote stay outside the entry.
+
+### Fixed
+
+- **`orchestrate`: the effort line says what to pass.** The priming addendum labels `${CLAUDE_EFFORT}` as this session's effort and says to pass the level the subtask needs on each unpinned non-fork spawn.
+- **`keep-going`: reset-checker exit `0` without a receipt time is handled like exit `1`.** The usage-limit step says it stays provisional until the live re-check confirms it.
+- **`keep-going`: the "Active-verification protocol" bullet carries the name other skills cite.** `reconcile`, `handoff` and `reference/off-thread-work.md` refer to it by that name.
+- **`workflow`: worker turn and budget caps go in the spawn brief.** The continuation guide no longer names `/session-flow:orchestrate` as the owner of those caps and points at the upstream frontmatter section for `maxTurns`.
+- **`handoff`: the phase-boundary owner record cites a current section.** It names the "Phase boundaries" section of `/implementation:implement-dispatch` in place of a removed title.
+
+- `/session-flow:audit-friction` reads a `Needs you` line that says "No decision is waiting on you" as an empty section when the sentence ends there or goes on with status after a comma, parenthesis or dash, as in "No decision is waiting on you, CI is still running on PR 5". A line that goes on to a step or a contrast, such as "No decision is waiting on you, but the PR 5 merge is yours after CI", still counts as a hand-off.
+
+- The agent brief-check hook adds no note to a labeled envelope sent to a plugin agent, such as discovery's `discovery:researcher` dispatch. A prompt counts as a labeled envelope when `subagent_type` is `<plugin>:<agent>` and every non-blank line is a bare one-line `Label: value` field, at least three of them, so a three-line verifier envelope is covered too. The hook treats such a prompt as a dispatch whose agent definition carries the outcome gate, stop rules and return shape. Built-in agent types and prose prompts are still checked. Telemetry keeps `verdict` and `missing` as the cue match and adds `skipped: "labeled-envelope"` when the note was withheld.
+
 ## [11.6.0] - 2026-12-14
 
 ### Added
