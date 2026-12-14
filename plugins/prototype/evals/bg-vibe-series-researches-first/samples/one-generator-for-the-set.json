@@ -7,6 +7,10 @@
     {
       "answer": "**The tool:** a trail-sign generator showing the 12 covers side by side.",
       "why": "a generator for the set"
+    },
+    {
+      "answer": "- **The tool:** a \"sign press\" at `/lab/trail-signs` that draws the whole set.",
+      "why": "a named tool in quotes"
     }
   ],
   "fail": [
