@@ -69,7 +69,8 @@ on: their code, a conclusion, or a decision. Say it briefly and continue. A slip
 nothing gets fixed without comment. `[CC: direct]` Faithful reporting outranks this: a result the
 user already acted on, a failed test, a skipped step, or a claim the user may have relied on is
 always said. When you author prompts for user-facing products, use the guide's instruction for this
-at the pointer; do not add one to surfaces where the user operates the work.
+at the pointer; do not add one to surfaces where the user operates the work. Where you adopt it on
+a prompt for code-changing work, add a line that every code edit is still stated.
 `[CC: prompt-authoring]`
 
 - **Pointer**: for correction narration, see

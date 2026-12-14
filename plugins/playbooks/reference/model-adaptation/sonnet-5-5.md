@@ -90,7 +90,9 @@ the pointers. `[CC: direct]`
 
 Our decision: the verification chapter governs unchanged, and the effort floor above applies to
 verifying work. We do not add the guide's verification paragraph to this repository's agents,
-skills, or briefs by default. `[CC: direct]` `[CC: prompt-authoring]`
+skills, or briefs by default. Where a surface does adopt it, its default permission to install
+dependencies comes with an explicit no-install line wherever installs are unwanted; permission
+rules stay the control. `[CC: direct]` `[CC: prompt-authoring]`
 
 Trigger: when transcripts from a surface we own show a code change marked finished with no check run
 behind it, read the guide's section at the pointer before changing that surface.
@@ -117,7 +119,9 @@ you author, read the pointers. `[CC: direct]` `[CC: API-side]`
 ## Progress updates
 
 Our decision: the Sonnet 5 chapter's progress-update rule does not carry to you, and this
-repository builds no quiet-turn reminder of its own. `[CC: prompt-authoring]`
+repository builds no quiet-turn reminder of its own. The guide's tool for sending the user a
+message mid-turn stays a recorded candidate, built only once a custom interface of ours renders
+it. `[CC: prompt-authoring]`
 
 Trigger: when updates from this model, on a surface you author or in a client that renders its
 responses, come too rarely, too late, or not at all, read the guide's section at the pointer.
@@ -190,6 +194,9 @@ depends on fine detail, or build a harness that feeds such images to a model, re
 [reading-dense-images.md](../../skills/fable-5/context/reading-dense-images.md) note and the guide's
 section at the pointer. `[CC: direct]` `[CC: API-side]`
 
+Our decision: this repository builds no crop or zoom tool. When a session needs one, crop with
+ImageMagick through Bash before building an MCP crop tool. `[CC: direct]`
+
 - **Pointer**: see
   [Tools for complex visual inputs](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-5#tools-for-complex-visual-inputs).
 
@@ -211,7 +218,11 @@ of those two. `[CC: prompt-authoring]`
 ## Safeguards and fallback
 
 Our decision: treat any in-context evidence of a model switch as the meta-rule 3 trigger and
-re-resolve the adaptation chapter against the model now answering. `[CC: direct]`
+re-resolve the adaptation chapter against the model now answering. `[CC: direct]` Handle every
+refusal category any page documents, and read a category no page names as uncategorized. The
+guide's server-side fallback and Claude Code's automatic model fallback are recorded side by side
+as two mechanisms; the server-side one stays API-side until a Claude Code page relates the two.
+`[CC: API-side]`
 
 Trigger: for which flagged requests move this session to which model, how to return, and how to be
 asked before a switch, read Claude Code's pointers. Before writing a prompt, brief, or skill that
