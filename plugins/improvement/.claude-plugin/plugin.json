@@ -74,7 +74,7 @@
     "find_suppress_dismissed": {
       "type": "boolean",
       "title": "Suppress dismissed candidates",
-      "description": "Whether an unattended run leaves out candidates an operator dismissed before. Unset: true."
+      "description": "Whether an unattended or interactive run leaves out candidates an operator dismissed before. Unset: true."
     },
     "find_dismissal_breaker_percent": {
       "type": "number",
