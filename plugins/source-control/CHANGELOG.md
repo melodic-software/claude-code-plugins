@@ -3,6 +3,12 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [19.8.5] - 2026-12-14
+
+### Fixed
+
+- `/source-control:babysit-loop` now receives the `lane_instance` and `lane_app_slug` values you set, and `/source-control:setup` receives your three `setup_inference_*` values. Before, the values you set were ignored. If you had set `lane_instance`, the lane now starts a new status comment under that id and leaves the old one, with its saved loop state, in place.
+
 ## [19.8.4] - 2026-12-14
 
 ### Fixed
