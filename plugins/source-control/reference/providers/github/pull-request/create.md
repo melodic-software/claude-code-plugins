@@ -26,6 +26,8 @@ gh api "repos/<base-owner>/<repo>/contents/docs/conventions/source-control.yaml?
 ## Closes line without a tracker
 
 ```bash
+# Keep a $REPO already resolved. Triangular flow: REPO=<base-owner>/<repo>. <checkout> is $WT under §2.7.
+[[ -n "${REPO:-}" ]] || REPO=$(bash "<skill-dir>/scripts/target-repo.sh" --dir "<checkout>") || exit 1
 CLOSES_LINE=""
 REFS_LINES=""  # newline-separated `Refs #Y — <why>` bullets for the ## Related section, populated
                 # by the multi-issue or orphan-PR prompts below; never a closing keyword and
@@ -37,7 +39,7 @@ if [[ "$ISSUE_NUM" =~ ^[0-9]+$ ]]; then   # the GitHub default needs an issue nu
   # and is open at merge time. A typo'd branch like
   # `feat/99999-foo` would otherwise ship a misleading `Closes #99999` line.
   # One read returns the body beside the state, for the Summary's Problem and intent fallback.
-  ISSUE_JSON=$(gh issue view "$ISSUE_NUM" --json state,body 2>/dev/null || true)
+  ISSUE_JSON=$(gh issue view "$ISSUE_NUM" -R "$REPO" --json state,body 2>/dev/null || true)
   ISSUE_STATE=$(printf '%s' "$ISSUE_JSON" | jq -r '.state // empty' || true)
   ISSUE_BODY=$(printf '%s' "$ISSUE_JSON" | jq -r '.body // empty' || true)
   if [[ "$ISSUE_STATE" == "OPEN" ]]; then
@@ -68,8 +70,12 @@ null. Pointer:
 [Create an issue](https://docs.github.com/en/rest/issues/issues#create-an-issue)'s. As-of:
 2026-10-26. Recheck trigger: either field's type changes there.
 
+A REST read of a moved issue answers from its new repository, so the read counts only when
+`repository_url` is the address of `$REPO` itself.
+
 ```bash
-ISSUE_JSON=$(gh api "repos/{owner}/{repo}/issues/${ISSUE_NUM}" 2>/dev/null || true)
+REPO_URL=$(gh api "repos/$REPO" --jq .url 2>/dev/null || true)
+ISSUE_JSON=$(gh api "repos/$REPO/issues/${ISSUE_NUM}" 2>/dev/null | jq --arg repo "$REPO_URL" 'select(.repository_url == $repo)' || true)
 ISSUE_STATE=$(printf '%s' "$ISSUE_JSON" | jq -r '.state // empty' || true)
 ISSUE_BODY=$(printf '%s' "$ISSUE_JSON" | jq -r '.body // empty' || true)
 if [[ "$ISSUE_STATE" == "open" ]]; then   # REST returns `open`/`closed`, not `OPEN`/`CLOSED`
@@ -78,17 +84,21 @@ if [[ "$ISSUE_STATE" == "open" ]]; then   # REST returns `open`/`closed`, not `O
 ## Refs issue read
 
 When the orphan-PR prompt yields `Refs: #<N>`, one read returns what the `## Remaining` section
-lists: the issue body and its open sub-issues. A missing or closed issue leaves both empty, and
+lists: the issue body and its open sub-issues. A missing or closed issue leaves every `REFS_` value empty, and
 the section falls back to its one-line form. A `Refs: #<N>` the request already names gets the same
-read. The read names the pull request's own repository
-([Resolve the target repository](#resolve-the-target-repository)), the base one on a triangular flow.
+read. `REFS_NUM` is the number alone. The read names the pull request's own repository
+([Resolve the target repository](#resolve-the-target-repository)), the base one on a triangular flow;
+for `Refs: <owner>/<repo>#<N>`, set `REPO` to that repository for this read only.
 `REFS_OPEN_SUBS` holds the sub-issues of that repository; `REFS_SUBS_ELSEWHERE` counts the open ones
 in other repositories, which the section reports as `work tracked in another repository`, since a
-bare `#<number>` here would name a different item.
+bare `#<number>` here would name a different item. For the closing check, a count above 0 is an
+undelivered item.
 
 ```bash
-REPO=$(bash "<skill-dir>/scripts/target-repo.sh" --dir "<checkout>") || exit 1
-REFS_JSON=$(gh issue view "$REFS_NUM" -R "$REPO" --json state,body,url,subIssues 2>/dev/null || true)
+# Keep a $REPO already resolved. Triangular flow: REPO=<base-owner>/<repo>. <checkout> is $WT under §2.7.
+[[ -n "${REPO:-}" ]] || REPO=$(bash "<skill-dir>/scripts/target-repo.sh" --dir "<checkout>") || exit 1
+REFS_JSON=""
+[[ "$REFS_NUM" =~ ^[0-9]+$ ]] && REFS_JSON=$(gh issue view "$REFS_NUM" -R "$REPO" --json state,body,url,subIssues 2>/dev/null || true)
 if [[ "$(printf '%s' "$REFS_JSON" | jq -r '.state // empty')" == "OPEN" ]]; then
   REFS_BODY=$(printf '%s' "$REFS_JSON" | jq -r '.body // empty')
   REFS_OPEN_SUBS=$(printf '%s' "$REFS_JSON" | jq -r '(.url | sub("[0-9]+$"; "")) as $here | .subIssues.nodes[]? | select(.state == "OPEN" and (.url | startswith($here))) | "#\(.number) \(.title)"')
@@ -97,9 +107,9 @@ fi
 ```
 
 Under the GraphQL restriction in [Issue state over REST](#issue-state-over-rest), read the body
-from `gh api "repos/$REPO/issues/${REFS_NUM}"` (state `open`) and the sub-issues from
-`gh api "repos/$REPO/issues/${REFS_NUM}/sub_issues"`, split the same way on whether `repository_url`
-ends in `/repos/$REPO`. Pointer:
+from `gh api "repos/$REPO/issues/${REFS_NUM}"` (state `open`), kept only when its `repository_url` is
+`$REPO_URL` as above, and the sub-issues from `gh api "repos/$REPO/issues/${REFS_NUM}/sub_issues"`,
+split the same way on whether each `repository_url` equals the issue's own. Pointer:
 [List sub-issues](https://docs.github.com/en/rest/issues/sub-issues#list-sub-issues).
 
 ## Placeholder anchoring
