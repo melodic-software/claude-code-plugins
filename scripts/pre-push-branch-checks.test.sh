@@ -383,8 +383,8 @@ for state in missing stale fresh; do
   esac
   before="$(cat "$cache" 2>/dev/null)"
   run_hook
-  expect "a 3.5 s check is left to CI past the fixed 3000 ms budget with a $state 10 ms host reference cache" 0 \
-    "cheatsheet is left to CI (over the 3000 ms hook budget)" "over the 3000 ms hook budget (owner-decisions L413)"
+  expect "a 3.5 s check is left to CI past the fixed 1500 ms deadline with a $state 10 ms host reference cache" 0 \
+    "cheatsheet is left to CI (over the 1500 ms deadline)"
   after="$(cat "$cache" 2>/dev/null)"
   if [[ "$after" == "$before" ]] && { [[ "$state" != missing ]] || ! compgen -G "$f/.git/pre-push-host-reference*" >/dev/null; }; then
     ok "a push with a $state host reference cache writes no cache file"

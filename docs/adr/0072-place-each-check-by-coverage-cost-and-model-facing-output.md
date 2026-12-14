@@ -344,3 +344,22 @@ the gate timed it without judging it.
 - **Known overruns are listed.** `scripts/git-hook-over-budget.txt` names each job known to run over
   or within 15% of its budget, its platform and the size it starts at; the gate still judges it at
   smaller sizes. Shell lint cannot move to CI for every consumer: not every one lints shell there.
+
+## Addendum (2026-12-14): the branch checks stop at 1.5 s
+
+This amends the 2026-12-03 "Fixed budget", which set the push-time warning and the deadline both to
+3000 ms. Guardrails `pre-push-content` runs after `branch-checks`, so a `branch-checks` that used its
+whole 3 s left no time for the scan and the push went over.
+
+- **Deadline.** The whole-branch checks stop 1500 ms after the hook starts, on every host. That is
+  the 3 s less the scan's 1,440 ms p90 below and the time to stop the checks. A stopped check is still
+  named as left to CI, where Check Plugins and Check Catalog run it.
+- **Warning.** It stays at 3000 ms, the hook's budget, so only fragment checks, which run outside the
+  deadline, can reach it. `PRE_PUSH_BRANCH_CHECKS_DEADLINE_MS` still sets both.
+- **Evidence.** lefthook's own times for 146 real pushes from one host over three days (WSL2, 32
+  CPUs, 2026-12-11 to 2026-12-14): p50 and p90 were 1,630 and 3,110 ms for `branch-checks`, 370 and
+  1,440 ms for the scan, 2,020 and 4,180 ms together; 52 pushes took over 3 s. With each push's
+  `branch-checks` cut at 1500 ms, 15 of them would still be over 3 s, from the scan or the fragment
+  checks alone. A 2000 ms deadline would leave 21 over and 2500 ms would leave 41.
+- **Cost.** 76 of those 146 pushes ran `branch-checks` past 1500 ms, so about half the pushes from a
+  host that busy leave at least one check to CI.

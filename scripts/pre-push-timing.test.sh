@@ -21,6 +21,7 @@ HOOK="$SELF_DIR/pre-push-branch-checks.sh"
 
 export PRE_PUSH_BRANCH_CHECKS_DEADLINE_MS=600000
 BUDGET_DESK_MS=3000
+DEADLINE_DESK_MS=1500
 ROUNDS=3
 ZERO=0000000000000000000000000000000000000000
 f=""
@@ -110,7 +111,7 @@ elif ((hook_ms <= budget_ms)); then
   clean=0 warned=0 warned_out=""
   while ((clean * 2 <= ROUNDS && warned * 2 <= ROUNDS)); do
     push_at_hook_budget
-    if [[ "$out" == *"over the "*" ms hook budget"* ]]; then
+    if [[ "$out" == *"over the "*" ms hook budget"* || "$out" == *"is left to CI (over the "* ]]; then
       warned=$((warned + 1)) warned_out=$out
     else
       clean=$((clean + 1))
@@ -158,11 +159,16 @@ else
 fi
 if [[ -n "${ref_ms:-}" ]]; then
   push_at_hook_budget
-  if [[ "$out" == *"checks took "*" ms (git state and fragment checks "*"whole-branch checks "*" ms), over the ${BUDGET_DESK_MS} ms hook budget"* &&
-    "$out" == *"changelog-parity is left to CI (over the ${BUDGET_DESK_MS} ms hook budget)"* ]]; then
-    ok "a push slowed past the hook's ${BUDGET_DESK_MS} ms budget warns with the time split by phase and leaves the slow check to CI"
+  if [[ "$out" == *"changelog-parity is left to CI (over the ${DEADLINE_DESK_MS} ms deadline)"* ]]; then
+    ok "a push slowed past the hook's ${DEADLINE_DESK_MS} ms deadline leaves the slow check to CI"
   else
-    fail "a push slowed past the hook's ${BUDGET_DESK_MS} ms budget did not warn and stop the slow check: $out"
+    fail "a push slowed past the hook's ${DEADLINE_DESK_MS} ms deadline did not stop the slow check: $out"
+  fi
+  out="$(cd "$f" && push_line | PRE_PUSH_BRANCH_CHECKS_DEADLINE_MS=$DEADLINE_DESK_MS bash scripts/pre-push-branch-checks.sh origin 2>&1)"
+  if [[ "$out" == *"checks took "*" ms (git state and fragment checks "*"whole-branch checks "*" ms), over the ${DEADLINE_DESK_MS} ms deadline"* ]]; then
+    ok "a push over its budget warns with the time split by phase"
+  else
+    fail "a push over its ${DEADLINE_DESK_MS} ms budget did not warn with the time split by phase: $out"
   fi
 fi
 
