@@ -1413,7 +1413,7 @@ class SiblingPlugins(ValidatorTestCase):
             '{"name": "other"}',
         )
         case_yaml = 'schema_version: "1.1"\nname: c\nplugins: %s\n'
-        prompt = '---\nplugins: %s\n---\n\nHi.\n'
+        prompt = "---\nplugins: %s\n---\n\nHi.\n"
         self.case(
             "prompt-adds",
             prompt=prompt % '["../..", "../../../partner"]',
@@ -1449,6 +1449,59 @@ class SiblingPlugins(ValidatorTestCase):
 
     def test_suite_without_siblings_lists_none(self):
         self.plugins_case('["../.."]')
+        self.assertEqual([], self.siblings())
+
+    def test_case_yaml_after_a_document_marker_lists_its_sibling(self):
+        self.case(
+            "marked",
+            prompt=CLEAN_PROMPT,
+            case_yaml='---\nschema_version: "1.1"\nname: marked\n'
+            'plugins: ["../..", "../../../partner"]\n',
+            graders={"names-conftest": REGEX_GRADER},
+        )
+        self.assert_clean(self.validate_without_node())
+        self.assertEqual(["partner"], self.siblings())
+
+    def test_the_plugin_named_through_the_parent_is_no_sibling(self):
+        self.assert_clean(self.plugins_case('["../../../demo"]'))
+        self.assertEqual([], self.siblings())
+
+    # A suite that loads a sibling runs from a parent holding copies of the
+    # plugin and the sibling, where only a relative entry that climbs to the
+    # parent and ends in the sibling's own plain directory name still names it.
+    @unittest.skipIf(os.name == "nt", "a directory symlink needs a privilege")
+    def test_sibling_reached_through_a_symlink_fails(self):
+        os.symlink("partner", str(self.plugins / "alias"), target_is_directory=True)
+        self.assert_fail(
+            self.plugins_case('["../..", "../../../alias"]'),
+            'plugins entry "../../../alias" is not loadable: it resolves outside',
+        )
+        self.assertEqual([], self.siblings())
+
+    def test_absolute_sibling_entry_fails(self):
+        entry = (self.plugins / "partner").as_posix()
+        self.assert_fail(
+            self.plugins_case('["../..", "%s"]' % entry),
+            'plugins entry "%s" is not loadable: it resolves outside' % entry,
+        )
+        self.assertEqual([], self.siblings())
+
+    def test_climb_through_the_parent_s_own_name_fails(self):
+        self.assert_fail(
+            self.plugins_case('["../..", "../../../../plugins/partner"]'),
+            'plugins entry "../../../../plugins/partner" is not loadable',
+        )
+        self.assertEqual([], self.siblings())
+
+    def test_sibling_whose_name_is_not_plain_fails(self):
+        write(
+            self.plugins / "bad name" / ".claude-plugin" / "plugin.json",
+            '{"name": "bad"}',
+        )
+        self.assert_fail(
+            self.plugins_case('["../..", "../../../bad name"]'),
+            'plugins entry "../../../bad name" is not loadable: it resolves outside',
+        )
         self.assertEqual([], self.siblings())
 
 

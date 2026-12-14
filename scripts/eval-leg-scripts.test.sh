@@ -58,25 +58,25 @@ mkdir -p "$T/src/demo/evals/c1" "$T/copies/demo"
 printf 'hi\n' >"$T/src/demo/evals/c1/prompt.md"
 printf 'stale\n' >"$T/copies/demo/stale.txt"
 expect "a plugin is copied and its copy's path printed" 0 "$T/copies/demo" \
-  "$P" PLUGIN_COPY_ROOT="$T/copies" -- "$S/plugin-eval/copy-plugin.sh" "$T/src/demo"
+  "$P" PLUGIN_COPY_ROOT="$T/copies" -- "$S/plugin-eval/copy-plugin.sh" "$T/src/demo" evals
 if [[ -f "$T/copies/demo/evals/c1/prompt.md" && ! -e "$T/copies/demo/stale.txt" ]]; then
   ok "the copy replaces an earlier one"
 else
   fail "the copy kept stale files or missed the suite"
 fi
 expect "HOME/.ep is the default copy root" 0 "$T/home/.ep/demo" \
-  "$P" HOME="$T/home" -- "$S/plugin-eval/copy-plugin.sh" "$T/src/demo"
+  "$P" HOME="$T/home" -- "$S/plugin-eval/copy-plugin.sh" "$T/src/demo" evals
 expect "a relative copy root is refused" 1 "::error::PLUGIN_COPY_ROOT must be an absolute path" \
-  "$P" PLUGIN_COPY_ROOT=copies -- "$S/plugin-eval/copy-plugin.sh" "$T/src/demo"
+  "$P" PLUGIN_COPY_ROOT=copies -- "$S/plugin-eval/copy-plugin.sh" "$T/src/demo" evals
 expect "a copy root inside a repository is refused" 1 "::error::$ROOT/.ep sits inside the repository at $ROOT" \
-  "$P" PLUGIN_COPY_ROOT="$ROOT/.ep" -- "$S/plugin-eval/copy-plugin.sh" "$T/src/demo"
+  "$P" PLUGIN_COPY_ROOT="$ROOT/.ep" -- "$S/plugin-eval/copy-plugin.sh" "$T/src/demo" evals
 expect "a missing plugin directory is refused" 1 "::error::$T/src/none is not a directory" \
-  "$P" PLUGIN_COPY_ROOT="$T/copies" -- "$S/plugin-eval/copy-plugin.sh" "$T/src/none"
+  "$P" PLUGIN_COPY_ROOT="$T/copies" -- "$S/plugin-eval/copy-plugin.sh" "$T/src/none" evals
 
 mkdir -p "$T/repo/plugins/demo/evals"
 git_init_safe "$T/repo"
 expect "a plugin in a checkout is copied" 0 "$T/copies/demo" \
-  "$P" PLUGIN_COPY_ROOT="$T/copies" -- "$S/plugin-eval/copy-plugin.sh" "$T/repo/plugins/demo"
+  "$P" PLUGIN_COPY_ROOT="$T/copies" -- "$S/plugin-eval/copy-plugin.sh" "$T/repo/plugins/demo" evals
 repo="$(cd "$T/repo" && pwd -P)"
 if [[ "$(cat "$T/copies/demo.checkout" 2>&1)" == "$repo" ]]; then
   ok "the copy's .checkout names the checkout it came from"
@@ -84,7 +84,7 @@ else
   fail "demo.checkout holds [$(cat "$T/copies/demo.checkout" 2>&1)], not $repo"
 fi
 expect "a plugin outside any checkout is copied" 0 "$T/copies/demo" \
-  "$P" PLUGIN_COPY_ROOT="$T/copies" -- "$S/plugin-eval/copy-plugin.sh" "$T/src/demo"
+  "$P" PLUGIN_COPY_ROOT="$T/copies" -- "$S/plugin-eval/copy-plugin.sh" "$T/src/demo" evals
 if [[ ! -e "$T/copies/demo.checkout" ]]; then
   ok "a copy from outside any checkout leaves no .checkout behind"
 else

@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 
 import { netRawDiff } from "../upstream-apply-changelog/upstream-apply-changelog.mjs";
 import { BRANCH_PREFIX, bodyOf, branchOf, diffRefusal, existingHead, failureMessage, fragmentOf, frontmatterOf, frontmatterRefusal, openDraft, SPEC_ISSUE, titleOf } from "./hill-climb-publish.mjs";
@@ -75,6 +76,39 @@ test("an edit that changes a skill file's frontmatter is refused; a body-only ed
   assert.equal(frontmatterRefusal(["SKILL.md"], show, "base", "tools"), "a frontmatter change in SKILL.md");
   assert.equal(frontmatterRefusal(["SKILL.md"], show, "base", "hook"), "a frontmatter change in SKILL.md");
   assert.equal(frontmatterRefusal(["ref.md"], show, "base", "added"), "a frontmatter change in ref.md");
+});
+
+test("each pass is described by the arms it ran: with versus without, or one arm under ablation none", () => {
+  const body = bodyOf({ plugin: "p", skill: "s", runUrl: "u", winTest: "w", summaryA: "a", summaryB: "b", ablationA: "none", ablationB: "with-without", fragment: "f" });
+  assert.match(body, /\nPass a, the merged skill, one arm, with the plugin \(ablation none\):\n/);
+  assert.match(body, /\nPass b, with the edit, with versus without the plugin:\n/);
+  const unset = bodyOf({ plugin: "p", skill: "s", runUrl: "u", winTest: "w", summaryA: "a", summaryB: "b", fragment: "f" });
+  assert.equal(unset.match(/, with versus without the plugin:\n/g)?.length, 2, "a result with no ablation ran the CLI's default, with-without");
+});
+
+test("the body command reads each pass's ablation from its results.json", () => {
+  const work = mkdtempSync(join(tmpdir(), "hill-climb-body-"));
+  try {
+    const win = join(work, "win");
+    for (const [pass, ablation] of [["a", "none"], ["b", "none"]]) {
+      execFileSync("mkdir", ["-p", join(win, pass)]);
+      writeFileSync(join(win, pass, "summary.md"), `summary ${pass}\n`);
+      writeFileSync(join(win, pass, "results.json"), JSON.stringify({ suite: { ablation } }));
+    }
+    writeFileSync(join(win, "edit.patch"), "p");
+    writeFileSync(join(win, "win-test.txt"), "w");
+    const run = spawnSync(process.execPath, [fileURLToPath(new URL("./hill-climb-publish.mjs", import.meta.url)), "body"], {
+      encoding: "utf8",
+      env: { PATH: process.env.PATH, PLUGIN: "testing", SKILL: "write", RUN_ID: "7", WIN_DIR: win, OUT: join(work, "out"), RUN_URL: "u" },
+    });
+    assert.equal(run.status, 0, run.stdout + run.stderr);
+    const body = readFileSync(join(work, "out", "body.md"), "utf8");
+    assert.match(body, /\nPass a, the merged skill, one arm, with the plugin \(ablation none\):\n/);
+    assert.match(body, /\nPass b, with the edit, one arm, with the plugin \(ablation none\):\n/);
+    assert.doesNotMatch(body, /with versus without/);
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
 });
 
 test("the draft body says the frontmatter is unchanged", () => {

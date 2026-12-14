@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
-src=${1:?usage: copy-plugin.sh <plugin-dir>}
+usage='usage: copy-plugin.sh <plugin-dir> <staged suite dir, relative to the plugin dir>'
+src=${1:?$usage}
+suite=${2:?$usage}
 root=${PLUGIN_COPY_ROOT:-$HOME/.ep}
 validator="$(dirname "${BASH_SOURCE[0]}")/../../../plugins/evals/skills/validate/scripts/validate-cases.py"
 if [[ ! -d "$src" ]]; then
@@ -30,17 +32,17 @@ dest="$root/$(basename "$src")"
 mkdir -p "$root"
 copy "$src"
 # A case may load a sibling plugin, which loads only when the eval runs from the copies' parent,
-# so the siblings are copied beside this plugin and listed in $dest.siblings for the run scripts.
+# so the siblings the staged suite's cases load are copied beside this plugin and listed in
+# $dest.siblings for the run scripts.
 rm -f "$dest.siblings"
-eval_dir=$(jq -r '.experimental.evals // "evals"' "$src/.claude-plugin/plugin.json" 2>/dev/null || echo evals)
-if [[ -d "$src/$eval_dir" ]]; then
+if [[ -d "$src/$suite" ]]; then
   siblings=$(python3 -I -c '
 import importlib.util, sys
 spec = importlib.util.spec_from_file_location("validate_cases", sys.argv[1])
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 print("\n".join(module.sibling_plugins(sys.argv[2])))
-' "$validator" "$src/$eval_dir")
+' "$validator" "$src/$suite")
   while IFS= read -r name; do
     [[ -n "$name" ]] || continue
     if ! [[ $name =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
