@@ -436,7 +436,7 @@ BOUNDARY = {
 }
 
 
-def summary(text):
+def summary(text: str) -> dict[str, Any]:
     return {
         "type": "user",
         "isCompactSummary": True,
@@ -456,7 +456,7 @@ def post_compact(text, trigger="auto"):
     }
 
 
-def grep_case(**target):
+def grep_case(**target: object) -> dict[str, Any]:
     return {
         "id": "hooks/g",
         "area": "hooks",
@@ -466,7 +466,7 @@ def grep_case(**target):
     }
 
 
-def grep_judge(c, *transcript):
+def grep_judge(c: dict[str, Any], *transcript: object) -> dict[str, Any]:
     obs = probe.parse_stream(stream(INIT, final()))
     obs["transcript"] = stream(*transcript)
     return probe.verdict(c, obs)
@@ -661,14 +661,14 @@ class AutocompactCaseTests(unittest.TestCase):
 
 class RuleMatchingCaseTests(unittest.TestCase):
     def setUp(self):
-        self.cases = {
+        self.cases: dict[str, dict[str, Any]] = {
             c["id"]: c
             for c in probe.discover(probe.DEFAULT_CASES)
             if c["area"] == "rule-matching"
         }
 
     @staticmethod
-    def read(case, name):
+    def read(case: dict[str, Any], name: str) -> str:
         return (case["dir"] / name).read_text(encoding="utf-8")
 
     def test_each_negative_case_differs_from_its_control_in_one_file(self):
@@ -720,11 +720,13 @@ class RuleMatchingCaseTests(unittest.TestCase):
             json.loads(self.read(control, "settings.json")),
         )
 
-    def full_id_pair(self, full_events, control_events):
+    def full_id_pair(
+        self, full_events: tuple[object, ...], control_events: tuple[object, ...]
+    ) -> list[str]:
         """Verdicts of the full-id case and its control, after apply_controls."""
         full = self.cases["rule-matching/agent-model-haiku-id-denied"]
         control = self.cases[full["control"]]
-        rows = []
+        rows: list[dict[str, Any]] = []
         for c, events in ((full, full_events), (control, control_events)):
             call = {
                 "type": "assistant",
@@ -789,9 +791,11 @@ class RuleMatchingCaseTests(unittest.TestCase):
             "deny"
         ]
         self.assertTrue(rule.startswith("Read(//**/"), rule)
-        seen = {}
+        seen: dict[str, Any] = {}
 
-        def record(_c, cwd, settings_file, prompt):
+        def record(
+            _c: dict[str, Any], cwd: Path, settings_file: Path, prompt: str
+        ) -> list[str]:
             operand = Path(prompt.split("`")[1].split()[-1])
             settings = json.loads(settings_file.read_text(encoding="utf-8"))
             granted = settings["permissions"].get("additionalDirectories", [])
@@ -876,7 +880,7 @@ class WorkflowSubagentStartCaseTests(unittest.TestCase):
         }
 
     @staticmethod
-    def notified(result):
+    def notified(result: str) -> dict[str, Any]:
         return {
             "type": "user",
             "message": {
@@ -900,7 +904,7 @@ class WorkflowSubagentStartCaseTests(unittest.TestCase):
             },
         }
 
-    def judge(self, *events):
+    def judge(self, *events: object) -> str:
         return probe.grep_match(self.case["target"], stream(*events))[0]
 
     def test_case_judges_the_transcript_not_the_launch_result(self):
