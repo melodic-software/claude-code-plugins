@@ -135,6 +135,8 @@ class WinTest(unittest.TestCase):
             "Health, with-arm runs:\n\n"
             "- c1: skill loaded: yes; fired in 3 of 3 runs with a kept trace (3 runs)\n"
             "- c2: skill loaded: no; fired in 0 of 3 runs with a kept trace (3 runs)\n"
+            "- c3: skill loaded: failed; its pre-computed command failed in 3 of 3 runs"
+            " with a kept trace; fired in 3 of 3 runs with a kept trace (3 runs)\n"
             "- x@​y: skill loaded: unknown (no kept trace lists skills); no kept trace of 3 runs\n",
         )
         proc = self.run_test(QUIET, WIN, extra=["--health", summary])
@@ -143,6 +145,7 @@ class WinTest(unittest.TestCase):
         self.assertIn("excluded: case x@y (skill loaded: unknown)", proc.stdout)
         self.assertIn("paired over 3 cases", proc.stdout)
         self.assertNotIn("excluded: case c1", proc.stdout)
+        self.assertNotIn("excluded: case c3", proc.stdout)
 
     def test_too_few_cases_after_exclusions(self):
         names = NAMES[:4]
