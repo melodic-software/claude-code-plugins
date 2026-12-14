@@ -18,3 +18,4 @@ bump: minor
 ### Fixed
 
 - Wording rules match a contraction written with a curly apostrophe.
+- `rule-negative-parallelism` no longer fires on "it" plus a verb that starts with s, as in "isn't set, it starts empty".

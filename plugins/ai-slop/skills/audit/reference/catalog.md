@@ -402,8 +402,8 @@ them in a different house style):
   words, all-caps acronyms and other words with a second capital or a digit, a label before a
   number ("Phase 2"), and proper nouns, found as words the same file capitalizes mid-sentence
   elsewhere. It reads `#` headings only, not underlined ones.
-- markdownlint ships no heading-case rule; a configured prose linter with a heading capitalization
-  check covers it, and a consumer running one turns this rule off with `disabled_rules`.
+- A repository whose own linter already checks heading capitalization turns this rule off with
+  `disabled_rules`.
 
 ### rule-empty-headings: Headings only containing other headings
 

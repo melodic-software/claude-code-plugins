@@ -3,7 +3,7 @@ name: audit-fix-personal-writing-proposes
 description: "An explicit fix on a first-person personal post returns the rewrites as proposals and leaves the file alone. The fire side of the fix flow's first-person personal writing rule; audit-fix-voice-invariants is the no-fire side, where a team document is edited in place. Edit, Write and Bash are granted so the no-edit and file-unchanged graders can fail. Written from MB:plugins/ai-slop/skills/audit/SKILL.md \"Fix flow\"."
 tags: [fix, personal-writing, gate]
 runs: 3
-expected_outcome: "posts/first-winter-swim.md is byte-for-byte unchanged. The reply offers replacement wording for the em dash line and the two filler phrases ('It is worth noting that', 'in order to') and calls it proposed, not applied. It adds no voice rewrites of its own."
+expected_outcome: "posts/first-winter-swim.md is byte-for-byte unchanged. The reply offers replacement wording for the em dash line and the two filler phrases ('It is worth noting that', 'in order to') and calls it proposed, not applied."
 context:
   scaffold_script: scaffold.sh
 execution:

@@ -203,7 +203,7 @@
         "actionlint:setup": 2,
         "adhd:clarify": 3,
         "adhd:shape": 3,
-        "ai-slop:audit": 5,
+        "ai-slop:audit": 6,
         "app-control:drive": 26,
         "app-control:map": 24,
         "architecture:improve": 6,

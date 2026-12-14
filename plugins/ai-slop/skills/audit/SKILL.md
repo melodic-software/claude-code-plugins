@@ -71,12 +71,12 @@ generator.
 ## Audit flow
 
 1. **Scope.** A path argument narrows to that file or directory. Empty target = the repo's
-   tracked markdown minus config `excluded_paths`. Order repo-wide work by impact class first
+   tracked files with a `prose_extensions` extension (default `md`) minus config `excluded_paths`. Order repo-wide work by impact class first
    (instruction surfaces: `CLAUDE.md`, `AGENTS.md`, `.claude/rules/**`, `**/SKILL.md`,
    `README.md`), then by change frequency (`git log --since=90.days --name-only` counts over
    tracked `.md`). `rubric-fanout.sh plan` applies this order to the rubric batches; the
    detector keeps its own path order, and ordering never changes inclusion. Inside a
-   repository, a directory target expands to its tracked markdown only, so pass untracked
+   repository, a directory target expands to its tracked files of those extensions only, so pass untracked
    in-repo files as file paths. Check the target first: a target outside any repository
    follows [Non-repository targets](#non-repository-targets), the literal target
    `user-scope` follows [User-scope target](#user-scope-target), and `commit`, `pr-body`, `copy`
@@ -84,7 +84,7 @@ generator.
    A target form runs this flow once per repository, per [Several repositories](#several-repositories).
 2. **Run the detector.** Build the target list once: `detect.sh --list-targets <targets>`,
    with its stdout redirected to a list file in the session scratchpad (with no targets, it
-   lists the repository's tracked markdown). Each line is `<key><TAB><path>`, the key spelled as the
+   lists the repository's tracked files of those extensions). Each line is `<key><TAB><path>`, the key spelled as the
    detector's `file=` field, after directory expansion and `excluded_paths`. That file feeds
    the chunked runs, `detect.sh --paths-file <list> --offset N --limit M` per chunk (one
    process per chunk, no per-file shell loop; roughly 200 files per chunk keeps each call under
@@ -151,8 +151,8 @@ A target form from [`${CLAUDE_PLUGIN_ROOT}/reference/target-scope.md`](../../ref
 in this skill changes. What differs here:
 
 - **Repository markdown only.** A target form takes an empty target or a path, the path read
-  relative to each repository root. `user-scope`, `commit`, `pr-body` and `copy` name no
-  repository: a run that pairs one with a target form stops and asks which of the two to run.
+  relative to each repository root. `user-scope`, `commit`, `pr-body`, `copy` and pasted prose name
+  no repository: a run that pairs one with a target form stops and asks which of the two to run.
 - **Anchor every script at the repository's tree.** The detector reads its config layers and its
   no-target listing from `CLAUDE_PROJECT_DIR`, else the working directory's git top level, else
   the working directory, so an unanchored run in another repository scans and configures from the
@@ -210,7 +210,8 @@ the fix flow, under [Non-repository targets](#non-repository-targets).
 - `plugins/` is not in scope; plugin content is audited in its own repository.
 - The detector's config layers are the team and personal YAML files, read from the session's
   project directory.
-- A path target such as `~/.claude` covers every `*.md` beneath it.
+- A path target such as `~/.claude` covers every file beneath it whose extension
+  `prose_extensions` lists.
 
 ### Non-repository targets
 
@@ -302,7 +303,9 @@ Never runs on bare invocation. Requires the user's explicit `fix` (or a chained
 
 **First-person personal writing** (an essay, journal entry or personal post in one writer's own
 voice): still remove the tells, skip the voice pass, and return the changes as proposals instead
-of applying them. A team document that says "we" is not personal writing.
+of applying them. Compose them on a copy in the run directory and give that copy the same meaning
+check, report each finding as proposed, and write no `fix-pass-record`, since nothing was fixed. A
+team document that says "we" is not personal writing.
 
 Every fix run first creates one new run directory, `<scratchpad>/ai-slop-fix-<TS>/` (`TS` is
 `$(date -u +%Y%m%dT%H%M%SZ)`, as in [`context/persist-findings.md`](context/persist-findings.md);
@@ -402,9 +405,8 @@ carries the reason.
 - **Does not scan code comments** (`/code-tidying:remove-comments audit` (if enabled) owns them), or text
   outside markdown files other than the four kinds above; structural markdown (heading
   hierarchy, multiple H1) belongs to the markdown linter lane. Title case in headings is
-  `rule-title-case`: markdownlint ships no heading-case rule; a configured prose linter with a
-  heading capitalization check covers it, and a consumer running one turns this rule off with
-  `disabled_rules`. Reshaping text so it
+  `rule-title-case`: a repository whose own linter already checks heading capitalization turns this
+  rule off with `disabled_rules`. Reshaping text so it
   leads with the point and carries fewer words is `/writing:be-concise` (if enabled), which owns that
   doctrine; AI-writing tells in a commit message, PR body,
   interface copy or pasted prose are this skill's.

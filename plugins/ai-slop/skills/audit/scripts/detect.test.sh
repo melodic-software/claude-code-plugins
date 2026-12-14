@@ -20,7 +20,7 @@ make_repo() {
 
 # shellcheck source=lib/test-helpers.sh
 source "$SCRIPT_DIR/lib/test-helpers.sh"
-EXPECTED_CASES=333
+EXPECTED_CASES=336
 
 assert_eq() {
   if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "$3" "$2"; fi
@@ -226,11 +226,17 @@ It is not just a tool, it's a platform.
 This is not merely a cache; it's a store.
 The flag affects not only new runs. It's read at startup.
 Pass it not only in CI, where the runner sets it.
+If the value is not just a path, it should be quoted.
+When this is not only a warning, it stops the run.
+When the flag isn't set, it starts empty.
 EOF
 out="$(bash "$DETECT" "$NOTJUST" 2>&1)"
 assert_contains "negative parallelism: not just X, it's Y fires with a comma and a semicolon" "$out" "rule=ai-slop/audit/rule-negative-parallelism findings=2"
 assert_not_contains "negative parallelism: the halves in two sentences do not fire" "$out" "line=5"
 assert_not_contains "negative parallelism: not only with no it's and no but does not fire" "$out" "line=6"
+for line in 7 8 9; do
+  assert_not_contains "negative parallelism: a conditional with it plus an s- verb does not fire (line $line)" "$out" "line=$line"
+done
 
 TITLECASE="$TEST_TMPDIR/title-case.md"
 cat >"$TITLECASE" <<'EOF'
