@@ -51,13 +51,32 @@ def merge_hold_labels(
     """The binding's `config.merge_hold_labels`, in order, or () when no
     binding file is present or it lists none. `read` and `records` and the
     errors are `role_label`'s."""
+    return _list(read, records, "merge_hold_labels")
+
+
+def hold_states(
+    read: Callable[[str], str | None],
+    records: Callable[[str], Mapping[str, str]],
+) -> tuple[str, ...]:
+    """The binding's `config.hold_states`, in order, or () when no binding
+    file is present or it lists none: the Work status states the tracker
+    seam holds on in place of its defaults. `read` and `records` and the
+    errors are `role_label`'s."""
+    return _list(read, records, "hold_states")
+
+
+def _list(
+    read: Callable[[str], str | None],
+    records: Callable[[str], Mapping[str, str]],
+    name: str,
+) -> tuple[str, ...]:
     text = read(YAML_PATH)
     if text is None:
         return ()
     found = records(text)
     if "tracker" in found:
         raise BindingError(f"{YAML_PATH}: tracker is not a mapping")
-    key = "tracker.config.merge_hold_labels."
+    key = f"tracker.config.{name}."
     items = sorted(
         (int(k[len(key) :]), v)
         for k, v in found.items()

@@ -38,7 +38,9 @@ def _read_lane_eligibility(state: _AssessState) -> Any:
     state.inputs["issue_holds"] = _p().issue_hold_labels(state.config, opts.hold_roles)
     state.inputs["issue_status"] = _p().issue_status_reader(
         state.repo,
-        _p().with_hold_roles(state.config.issue_status, opts.hold_roles),
+        _p().with_hold_roles(
+            state.config.issue_status, opts.hold_roles, opts.hold_states
+        ),
         state.default,
     )
     pr_head = str(_p().json_object(state.pr.get("head")).get("sha") or "")

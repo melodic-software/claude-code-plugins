@@ -84,7 +84,8 @@ class _ReaderSpecTrustMixin:
 
     def _work_status_holds(self, number: int, roles: tuple[str, ...]) -> bool:
         """Whether issue `number`'s Work status holds it: a hold state of the
-        default branch's `models.issue-status` (`with_hold_roles` over `roles`),
+        default branch's `models.issue-status` (`with_hold_roles` over `roles`
+        and the binding's `hold_states`),
         read as the lane's merge check reads it (`issue_status`). False with no
         such block or an unset status, where its labels decide
         (`briefed_issue`); a failed read, or no pipeline config on the
@@ -101,7 +102,12 @@ class _ReaderSpecTrustMixin:
         status = mp._issue_status_config(text)
         if status is None:
             return False
-        status = mp.with_hold_roles(status, roles) or status
+        owner, _, name = self.repo.partition("/")
+        try:
+            binding_states = ve.postmerge._hold_states(owner, name)
+        except ve.postmerge.PostMergeReadError as exc:
+            raise _UnreadableError(f"#{number}: hold states: {exc}") from exc
+        status = mp.with_hold_roles(status, roles, binding_states) or status
         try:
             ref = self._tip(mp._default_branch(self.repo, shared=True))
             state = mp.issue_status(self.repo, ref, number, status)

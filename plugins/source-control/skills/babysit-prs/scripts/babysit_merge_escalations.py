@@ -170,6 +170,7 @@ def close_capped(*args: Any, **kwargs: Any) -> dict[str, Any]:
     label = bm.human_gated_label(req.repo)
     roles = bm.hold_role_labels(req.repo)
     owner, _, name = req.repo.partition("/")
+    hold_states = bm.postmerge._hold_states(owner, name)
     admission = bm.postmerge._role_label(
         owner,
         name,
@@ -190,7 +191,7 @@ def close_capped(*args: Any, **kwargs: Any) -> dict[str, Any]:
         **(
             {
                 "issue_status": bm.merge_policy.with_hold_roles(
-                    req.config.issue_status, roles
+                    req.config.issue_status, roles, hold_states
                 )
             }
             if req.config.issue_status

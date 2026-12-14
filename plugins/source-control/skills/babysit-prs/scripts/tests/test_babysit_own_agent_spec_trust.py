@@ -834,6 +834,10 @@ class ABriefedFilingNoOneHoldsIsTrusted(unittest.TestCase):
             True,
         )
         self.assertIs(brief(config=config, events=set_to("decide")), True)
+        listed = f"{self.REMAPPED}    hold_states: [parked]\n"
+        self.assertIs(
+            brief(config=config, events=set_to("decide"), binding=listed), True
+        )
 
     def test_an_unreadable_work_status_refuses_the_brief(self) -> None:
         self.assertIs(brief(fail="events"), True)

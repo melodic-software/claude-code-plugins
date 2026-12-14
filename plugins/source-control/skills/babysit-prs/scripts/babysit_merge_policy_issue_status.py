@@ -166,24 +166,28 @@ def issue_hold_labels(
     labels, each with its default name). Empty when `roles` did not resolve,
     even with `issue_holds`, since the Work status holds on `roles` too
     (`with_hold_roles`); `issue_hold_refusal` refuses empty holds. A listed
-    `issue_holds` is used as written, with no role names added, as
-    `with_hold_roles` keeps a listed `hold-states`."""
+    `issue_holds` is used as written, with no role names added."""
     if not roles:
         return ()
     return config.issue_holds or tuple(roles)
 
 
 def with_hold_roles(
-    status: IssueStatusConfig | None, roles: Collection[str] | None
+    status: IssueStatusConfig | None,
+    roles: Collection[str] | None,
+    binding_states: Collection[str],
 ) -> IssueStatusConfig | None:
-    """`status` whose default hold states (`HOLD_STATES`, the block naming no
-    `hold-states`) also hold on `roles`, as the tracker seam's default
-    `hold_states` holds on the role names. A block that lists its own
-    `hold-states` keeps them, unless it lists exactly the defaults. Each
-    spelling is kept, since a Work status matches its hold state exactly."""
-    if status is None or not roles or tuple(status.hold_states) != _p().HOLD_STATES:
+    """`status` whose hold states also hold on the tracker seam's: the
+    binding's `hold_states` (`binding_states`), or, when it lists none, the
+    defaults (`HOLD_STATES`) and `roles`, the hold role names. So the lane
+    holds every Work status the seam holds, and its own `hold-states` too.
+    Unchanged when `roles` did not resolve, where `issue_hold_labels`
+    refuses. Each spelling is kept, since a Work status matches its hold
+    state exactly."""
+    if status is None or not roles:
         return status
-    holds = tuple(dict.fromkeys(n for n in (*status.hold_states, *roles) if n))
+    seam = tuple(binding_states) or (*_p().HOLD_STATES, *roles)
+    holds = tuple(dict.fromkeys(n for n in (*status.hold_states, *seam) if n))
     return status if holds == status.hold_states else replace(status, hold_states=holds)
 
 

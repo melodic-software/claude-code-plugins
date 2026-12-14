@@ -21,6 +21,17 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 import babysit_verify_evidence as ve  # noqa: E402
 
+_hold_states = mock.patch.object(ve.postmerge, "_hold_states", return_value=())
+
+
+def setUpModule() -> None:
+    _hold_states.start()
+
+
+def tearDownModule() -> None:
+    _hold_states.stop()
+
+
 REPO = "melodic-software/claude-code-plugins"
 BOT = "melodic-automation-lanes[bot]"
 HEAD = "a" * 40

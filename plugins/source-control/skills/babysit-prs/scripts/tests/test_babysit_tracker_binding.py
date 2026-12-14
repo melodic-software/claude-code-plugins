@@ -33,6 +33,26 @@ def yaml_binding(label: str) -> str:
     )
 
 
+class HoldStates(unittest.TestCase):
+    def states(self, text: str | None) -> tuple[str, ...]:
+        return binding.hold_states(lambda path: text, policy.yaml_records)
+
+    def test_the_listed_hold_states_in_order(self) -> None:
+        text = (
+            "tracker:\n  provider: github\n  config:\n"
+            "    hold_states: [parked, needs-human]\n"
+        )
+        self.assertEqual(self.states(text), ("parked", "needs-human"))
+
+    def test_no_file_or_no_list_is_empty(self) -> None:
+        self.assertEqual(self.states(None), ())
+        self.assertEqual(self.states(yaml_binding("awaiting")), ())
+
+    def test_a_scalar_tracker_raises(self) -> None:
+        with self.assertRaises(binding.BindingError):
+            self.states("tracker: github\n")
+
+
 class RoleLabel(unittest.TestCase):
     def label(self, files: dict[str, str]) -> str:
         self.reads: list[str] = []

@@ -1350,6 +1350,23 @@ class TheBlockReachesEveryRead(unttd.Unattended):
             )
         self.assertIs(close.call_args.kwargs["issue_status"], self.status)
 
+    def test_the_gates_capped_close_holds_the_binding_hold_states(self) -> None:
+        with (
+            mock.patch.object(policy, "entry_hold", return_value=None),
+            mock.patch.object(unttd.merge, "human_gated_label", return_value="h"),
+            mock.patch.object(
+                unttd.merge.postmerge, "_hold_states", return_value=("parked",)
+            ),
+            mock.patch.object(
+                ve, "capped_close", return_value={"closed": False}
+            ) as close,
+        ):
+            unttd.merge.close_capped(
+                REPO, 7, IDENTITY, "main", self.config, {"pr": {"head": {"sha": SHA}}}
+            )
+        held = close.call_args.kwargs["issue_status"].hold_states
+        self.assertEqual(held, (*self.status.hold_states, "parked"))
+
     def test_the_gates_capped_close_takes_a_remapped_admission_label(self) -> None:
         def role_label(
             owner: str,
@@ -1404,6 +1421,23 @@ class TheBlockReachesEveryRead(unttd.Unattended):
         ):
             ve.main(["capped-close", "--repo", REPO, "--base-sha", SHA, "50", "a" * 40])
         self.assertIs(close.call_args.kwargs["issue_status"], self.status)
+
+    def test_the_capped_close_command_holds_the_binding_hold_states(self) -> None:
+        config = dataclasses.replace(self.config, issue_holds=("needs-human",))
+        with (
+            mock.patch.object(ve.merge_policy, "config_at", return_value=config),
+            mock.patch.object(
+                ve.merge_policy, "with_default_branch", return_value=config
+            ),
+            mock.patch.object(ve.postmerge, "_hold_states", return_value=("parked",)),
+            mock.patch.object(
+                ve, "capped_close", return_value={"closed": True}
+            ) as close,
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            ve.main(["capped-close", "--repo", REPO, "--base-sha", SHA, "50", "a" * 40])
+        held = close.call_args.kwargs["issue_status"].hold_states
+        self.assertEqual(held, (*self.status.hold_states, "parked"))
 
 
 if __name__ == "__main__":

@@ -4631,6 +4631,7 @@ _role_label = mock.patch.object(postmerge, "_role_label", return_value="needs-hu
 _merge_hold_labels = mock.patch.object(
     postmerge, "_merge_hold_labels", return_value=postmerge.policy.MERGE_HOLD_LABELS
 )
+_hold_states = mock.patch.object(postmerge, "_hold_states", return_value=())
 
 
 _tip_reads = mock.patch.object(
@@ -4645,11 +4646,13 @@ def setUpModule() -> None:
     _no_pages.start()
     _role_label.start()
     _merge_hold_labels.start()
+    _hold_states.start()
     _tip_reads.start()
 
 
 def tearDownModule() -> None:
     _tip_reads.stop()
+    _hold_states.stop()
     _merge_hold_labels.stop()
     _role_label.stop()
     _no_pages.stop()

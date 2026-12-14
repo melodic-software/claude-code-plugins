@@ -1454,6 +1454,32 @@ class LaneMode(Unattended):
             out["blockers"],
         )
 
+    def test_unreadable_binding_hold_states_refuse_the_lane_merge(self) -> None:
+        self.closing_issue_now([])
+        with mock.patch.object(
+            postmerge,
+            "_hold_states",
+            side_effect=postmerge.PostMergeReadError("tracker: HTTP 502"),
+        ):
+            code, out = self.lane()
+        self.assert_no_merge(code)
+        self.assertTrue(
+            any("closing-issue-holds-unresolved" in b for b in out["blockers"]),
+            out["blockers"],
+        )
+
+    def test_the_binding_hold_states_reach_the_work_status_read(self) -> None:
+        self.closing_issue_now([])
+        real = merge.merge_policy.with_hold_roles
+        with (
+            mock.patch.object(postmerge, "_hold_states", return_value=("parked",)),
+            mock.patch.object(
+                merge.merge_policy, "with_hold_roles", side_effect=real
+            ) as widen,
+        ):
+            self.lane()
+        self.assertEqual([c.args[2] for c in widen.call_args_list], [("parked",)])
+
     def test_a_remapped_owner_decision_label_on_the_closing_issue_refuses(
         self,
     ) -> None:

@@ -394,7 +394,7 @@ class IssueHoldLabels(fixtures.LaneEligibilityBaseMixin, unittest.TestCase):
             ),
             order=("decide", "needs-spec", "agent-ready"),
         )
-        widened = policy.with_hold_roles(config, self.ROLES)
+        widened = policy.with_hold_roles(config, self.ROLES, ())
         self.assertEqual(
             widened.hold_states, (*policy.HOLD_STATES, "awaiting", "decide")
         )
@@ -431,7 +431,7 @@ class IssueHoldLabels(fixtures.LaneEligibilityBaseMixin, unittest.TestCase):
             order=("Needs-Owner-Decision", "agent-ready"),
         )
         widened = policy.with_hold_roles(
-            config, ("needs-human", "Needs-Owner-Decision", "needs-owner-decision")
+            config, ("needs-human", "Needs-Owner-Decision", "needs-owner-decision"), ()
         )
         self.assertIn("Needs-Owner-Decision", widened.hold_states)
         states = {41: "Needs-Owner-Decision", 42: "agent-ready"}
@@ -450,22 +450,72 @@ class IssueHoldLabels(fixtures.LaneEligibilityBaseMixin, unittest.TestCase):
             policy.issue_hold_refusal({**issue, "number": 42}, self.ROLES, reader)
         )
 
-    def test_a_listed_hold_states_block_keeps_its_own_list(self) -> None:
-        config = policy.IssueStatusConfig(
-            field_id=48484079,
-            options=(("1", "decide"),),
-            labels=(("decide", ("decide",)),),
-            order=("decide",),
-            hold_states=("parked",),
+    LISTED = policy.IssueStatusConfig(
+        field_id=48484079,
+        options=(
+            ("1", "decide"),
+            ("2", "parked"),
+            ("3", "needs-spec"),
+            ("4", "agent-ready"),
+        ),
+        labels=(("agent-ready", ("agent-ready",)),),
+        order=("decide", "parked", "needs-spec", "agent-ready"),
+        hold_states=("needs-human", "needs-owner-decision", "needs-spec"),
+    )
+
+    def refusals(
+        self, config: policy.IssueStatusConfig | None
+    ) -> dict[str, str | None]:
+        states = dict(enumerate(("decide", "parked", "needs-spec", "agent-ready")))
+
+        class FieldReads(policy.IssueStatusReader):
+            def __call__(self, number: int) -> str | None:
+                return states[number]
+
+        reader = FieldReads(REPO, config)
+        issue = self.issue_node(labels=[])
+        return {
+            state: policy.issue_hold_refusal({**issue, "number": n}, self.ROLES, reader)
+            for n, state in states.items()
+        }
+
+    def test_a_listed_block_holds_the_seam_default_role_states_too(self) -> None:
+        widened = policy.with_hold_roles(self.LISTED, self.ROLES, ())
+        self.assertEqual(
+            self.refusals(widened),
+            {
+                "decide": "closing-issue-held:decide",
+                "parked": None,
+                "needs-spec": "closing-issue-held:needs-spec",
+                "agent-ready": None,
+            },
         )
-        self.assertIs(policy.with_hold_roles(config, self.ROLES), config)
-        self.assertIsNone(policy.with_hold_roles(None, self.ROLES))
+        self.assertIsNone(self.refusals(self.LISTED)["decide"])
+
+    def test_binding_hold_states_replace_the_seam_defaults(self) -> None:
+        widened = policy.with_hold_roles(self.LISTED, self.ROLES, ("parked",))
+        self.assertEqual(
+            self.refusals(widened),
+            {
+                "decide": None,
+                "parked": "closing-issue-held:parked",
+                "needs-spec": "closing-issue-held:needs-spec",
+                "agent-ready": None,
+            },
+        )
+
+    def test_unresolved_roles_or_no_block_leave_the_status_as_is(self) -> None:
+        self.assertIs(
+            policy.with_hold_roles(self.LISTED, None, ("parked",)), self.LISTED
+        )
+        self.assertIsNone(policy.with_hold_roles(None, self.ROLES, ()))
         default = policy.IssueStatusConfig(
             field_id=48484079, options=(), labels=(), order=("x",)
         )
-        self.assertIs(policy.with_hold_roles(default, None), default)
         self.assertIs(
-            policy.with_hold_roles(default, ("needs-human", "needs-owner-decision")),
+            policy.with_hold_roles(
+                default, ("needs-human", "needs-owner-decision"), ()
+            ),
             default,
         )
 

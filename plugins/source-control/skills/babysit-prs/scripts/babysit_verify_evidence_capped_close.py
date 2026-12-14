@@ -207,6 +207,7 @@ def _capped_close_main(args: argparse.Namespace, now: datetime | None) -> int:
         holds = tuple(h for h in args.hold_label if h)
         owner, _, name = args.repo.partition("/")
         roles = ve.hold_roles(args.repo)
+        hold_states = pm._hold_states(owner, name)
         issue_holds = mp.issue_hold_labels(config, roles)
         admission = pm._role_label(
             owner,
@@ -224,7 +225,7 @@ def _capped_close_main(args: argparse.Namespace, now: datetime | None) -> int:
             issue_holds=issue_holds,
             reason=args.reason,
             **(
-                {"issue_status": mp.with_hold_roles(status, roles)}
+                {"issue_status": mp.with_hold_roles(status, roles, hold_states)}
                 if isinstance(status := config.issue_status, mp.IssueStatusConfig)
                 else {}
             ),
