@@ -91,7 +91,7 @@ For a web corpus, settle these before fetching anything, instead of surveying a 
 
 For a book:
 
-Read the table of contents (usually the first 5-10 PDF pages, or the EPUB TOC from `toc.ncx` / `nav.xhtml` after unzip). Build the chapter list with page numbers (PDF) or chapter XHTML paths (EPUB). For PDF, determine the **page offset**, the difference between PDF page numbers and content page numbers (e.g., if Chapter 1 starts on content page 3 but PDF page 23, offset = 20).
+Read the table of contents (usually the first 5-10 PDF pages, or the EPUB TOC from `toc.ncx` / `nav.xhtml` after unzip). Read a short PDF whole, with no `pages` range: only range reads render through `pdftoppm` (poppler-utils), and without it a range read fails with `pdftoppm is not installed`; a book over the whole-file page limit needs it, so report the missing tool then (the limit is at the pointer under "Reading a chapter (PDF)"). Build the chapter list with page numbers (PDF) or chapter XHTML paths (EPUB). For PDF, determine the **page offset**, the difference between PDF page numbers and content page numbers (e.g., if Chapter 1 starts on content page 3 but PDF page 23, offset = 20).
 
 ### 1.3 Create the file plan
 
