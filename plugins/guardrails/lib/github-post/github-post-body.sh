@@ -48,9 +48,31 @@ ghpost::reset() {
   GHPOST_DEPTH=0
 }
 
+ghpost::_lead_to() {
+  local -n __ghp_lead="$1"
+  shift
+  __ghp_lead=0
+  while (($#)); do
+    case "$1" in
+      '{' | '}' | '!' | then | do | else | elif | if | while | until | command | builtin | time | exec | nohup | sudo | doas | env | nice | timeout | --) ;;
+      -u | -g | -C | -D)
+        if (($# > 1)); then
+          shift
+          __ghp_lead=$((__ghp_lead + 1))
+        fi
+        ;;
+      -* | [0-9]*) ;;
+      *) [[ "$1" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] || return 0 ;;
+    esac
+    shift
+    __ghp_lead=$((__ghp_lead + 1))
+  done
+}
+
 ghpost::_identity_producer() {
-  local name w
-  while (($#)) && [[ "$1" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; do shift; done
+  local name w lead
+  ghpost::_lead_to lead "$@"
+  shift "$lead"
   (($#)) || return 1
   ghpost::_cmd_name_to name "$1"
   shift
@@ -309,20 +331,8 @@ ghpost::segment() {
     GHPOST_DEPTH=$((GHPOST_DEPTH - 1))
     return 0
   fi
-  while (($#)); do
-    case "$1" in
-      '{' | '}' | '!' | then | do | else | elif | if | while | until | command | builtin | time | exec | nohup | sudo | doas | env | nice | timeout | --) shift ;;
-      -u | -g | -C | -D)
-        shift
-        (($#)) && shift
-        ;;
-      -* | [0-9]*) shift ;;
-      *)
-        [[ "$1" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] || break
-        shift
-        ;;
-    esac
-  done
+  ghpost::_lead_to j "$@"
+  shift "$j"
   (($#)) || return 0
   if ghpost::_wrapper "$@"; then
     shift "$GHPOST_WRAP_AT"

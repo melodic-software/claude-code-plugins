@@ -8,5 +8,6 @@ bump: patch
   timeout, instead of reporting a failed timeout call as a parse error.
 - The body-format guard judges a here-doc piped into `gh pr create`,
   `gh pr edit` or `gh issue create` from `cat`, `cat -`, `envsubst` or `tee`,
-  never a program's source such as `python3 - <<'PY'`, and treats
+  also behind wrapper words such as `env` or `command`, never a program's
+  source such as `python3 - <<'PY'`, and treats
   `--body-file /dev/stdin` and `/dev/fd/0` like `--body-file -`.
