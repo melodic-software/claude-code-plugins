@@ -1,8 +1,5 @@
 ---
-bump: patch
+bump: none
 ---
 
-### Fixed
-
-- **`teach`: the HTML lesson guidance no longer says this marketplace ships no frontend-design skill.** When to delegate the visual design, and the link to Anthropic's plugin, are unchanged.
-- **Evals: `te-root-ask-once` recognizes a workspace-root question asked as a label plus a choice.** Its `asks-root-once` grader needed a question mark in the same sentence as the location, so it failed replies that ask with "**Where learning state should live.** Pick one:". It still fails a reply that never asks, only announces or mentions the location, or asks twice.
+No release needed (test): the te-root-ask-once case's asks-root-once grader recognizes a workspace-root question asked as a label plus a choice, and still fails a reply that never asks, only announces or mentions the location, or asks twice
