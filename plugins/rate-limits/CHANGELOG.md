@@ -3,6 +3,12 @@
 All notable changes to the `rate-limits` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [5.0.10] - 2026-12-14
+
+### Changed
+
+- The reader contract's operable floor states the account-switch read as "a consumer reads `.oauthAccount.emailAddress` directly" without the `MUST` booster; the reason already follows in the same bullet, and the requirement is unchanged.
+
 ## [5.0.9] - 2026-12-12
 
 ### Changed

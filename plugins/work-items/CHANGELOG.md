@@ -3,6 +3,38 @@
 All notable changes to the `work-items` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [18.0.0] - 2026-12-14
+
+### Changed
+
+- **`work` CI mode: issue fields are one bullet each, and step 4 is split into labeled sub-steps**; the run stops when the issue number is not the one requested.
+- **`work-loop`, `attend-queue`: convention references are links** to the loop-lane README and the capability-tier contract.
+- **Shared session bridge: the channel instructions say to run the command in the `next` field of the events tool's result** to apply the session's reply.
+
+- The GitHub adapter's waiting rule polls a run at 90 s or longer (`gh run watch <id> --exit-status -i 90`), the floor guardrails' block-pr-poller enforces.
+
+- **The pipeline shape sets a goal instead of a fixed lane sequence.** `reference/pipeline-shape.md` requires a tested change that passes one completion check against the item's done-when; the worker chooses which of Explore, Research, Plan and Devil's advocate an item needs. Order stays fixed only for claim before work and Implement and Test before the completion check.
+- **One completion check replaces the separate Review and Verify lanes.** A single fresh-context check of the finished change, by an agent that did not write it, runs before the PR; the post-green PR review pass is unchanged. The three fixed implementer, reviewer and verifier roles are gone: the worker splits context as the item needs, with a separate earlier reviewer suggested for high-blast-radius or security-surface diffs.
+- **`work` Step 5 makes subagent dispatch optional.** Implementation still happens only in an isolated out-of-tree worktree pushed through `lane-push.sh`, never in the default-branch checkout, but the orchestrator may implement directly or dispatch a scope-fenced subagent when the item splits into independent pieces or needs a fresh context. Direct implementation edits only through absolute paths under that worktree. A new pre-PR Completion check sub-step has a fresh-context agent that did not write the change check the diff against the item's done-when.
+- The work-loop and attend-queue rate-limit floor's account-switch bullet states the `.oauthAccount.emailAddress` read without the `MUST` booster, re-inlined from `rate-limits`' reader contract.
+
+- **Breaking:** the tracker seam rejects an empty or non-string role label. A `config.role_labels` entry set to `""` (or, in a JSON binding, to a number, boolean, list or map) now fails the binding read with `invalid config.role_labels.<role>`, and every seam verb exits 3, as an empty `hold_labels` or `hold_states` entry already did; before, it fell back to the default label. A `config.role_labels` that is not a map fails the same way, naming `config.role_labels`. An absent entry still keeps the default. The schema requires a non-empty string too. This matches what `reference/label-taxonomy.md` and `reference/tracker-seam.md` already said: an empty role value is a configuration error. Migrate by removing the empty entry or setting it to a label.
+
+- **Fewer, sharper eval cases.** Removes 8 eval cases that repeated another case's contract, ran a design experiment, or could not tell a working skill from a broken one ([what a case must earn](../../docs/review/evals.md#what-a-case-must-earn)).
+
+### Deprecated
+
+- `bug_path.fix_gate.evidence_reviewed`, `verification` and `verification_skills` in `docs/conventions/work-items.yaml` have no effect; the schema still accepts them so an existing file loads, and the fix gate names a set one as ignored. The plugin's copy of `lib/read-verification.sh` is removed.
+
+### Removed
+
+- **The bug path's reproduction capture check.** The two reproduction runs, judged against broken and expected states named in advance, settle reproduction; the before-and-after proof is still checked at PR time. The `evidence_reviewed` fix-gate floor goes with it, so the fix gate has six conditions and four floors.
+
+### Fixed
+
+- **`work`: the branch-name step holds when the orchestrator implements directly.** Autonomous runs use the suggested branch for whichever agent implements, not only a dispatched worker.
+- **README: retired keys are named.** The Configuration section says `bug_path.fix_gate.evidence_reviewed`, `verification` and `verification_skills` are still accepted and have no effect.
+
 ## [17.3.10] - 2026-12-13
 
 ### Changed
