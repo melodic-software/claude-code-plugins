@@ -27,10 +27,26 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  verify-trigger:
+    name: Verify Trigger
+    if: >-
+      github.event_name == 'workflow_dispatch'
+      && (vars.AUTOMATION_LANES_ENABLED || vars.FACTORY_LANES_ENABLED) == 'true'
+      && (vars.AUTOMATION_LANES_REPO_ENABLED || vars.FACTORY_LANES_REPO_ENABLED) == 'true'
+    permissions:
+      actions: read
+      contents: read
+      issues: read
+    cache-mode: none
+    uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main
+    with:
+      runner: ubuntu-24.04
+
   review-pull-request:
     name: Review Pull Request
+    needs: [verify-trigger]
     # magic-id: allow dependabot[bot] (49699333) and melodic-release[bot] (337859524) user IDs (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
-    if: (vars.AUTOMATION_LANES_ENABLED == 'true' || vars.FACTORY_LANES_ENABLED == 'true') && (vars.AUTOMATION_LANES_REPO_ENABLED == 'true' || vars.FACTORY_LANES_REPO_ENABLED == 'true') && ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.id == github.repository_id && !github.event.pull_request.draft && (github.event.action != 'unlabeled' || github.event.label.name == 'do-not-merge') && !contains(github.event.pull_request.labels.*.name, 'do-not-merge') && !(github.event.sender.id == 337859524 && github.event.pull_request.user.login == 'melodic-release[bot]' && github.event.pull_request.user.id == 337859524 && startsWith(github.event.pull_request.head.ref, 'release/')) && ((github.event_name == 'pull_request' && github.event.sender.id != 49699333) || (github.event_name == 'pull_request_target' && github.event.sender.id == 49699333 && github.event.pull_request.user.id == 49699333))))
+    if: (needs.verify-trigger.result == 'skipped' || needs.verify-trigger.outputs.proceed == 'true') && (vars.AUTOMATION_LANES_ENABLED || vars.FACTORY_LANES_ENABLED) == 'true' && (vars.AUTOMATION_LANES_REPO_ENABLED || vars.FACTORY_LANES_REPO_ENABLED) == 'true' && ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.id == github.repository_id && !github.event.pull_request.draft && (github.event.action != 'unlabeled' || github.event.label.name == 'do-not-merge') && !contains(github.event.pull_request.labels.*.name, 'do-not-merge') && !(github.event.sender.id == 337859524 && github.event.pull_request.user.login == 'melodic-release[bot]' && github.event.pull_request.user.id == 337859524 && startsWith(github.event.pull_request.head.ref, 'release/')) && ((github.event_name == 'pull_request' && github.event.sender.id != 49699333) || (github.event_name == 'pull_request_target' && github.event.sender.id == 49699333 && github.event.pull_request.user.id == 49699333))))
     cache-mode: none
     permissions:
       contents: read

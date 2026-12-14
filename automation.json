@@ -177,7 +177,7 @@
     "mutationTesting": {
       "enabled": true,
       "setupCommand": "bash scripts/setup-env.sh",
-      "coveringTestCommand": "f=$(git diff --name-only HEAD | head -n 1) && test -n \"$f\" && bash scripts/run-covering-tests.sh \"$f\"",
+      "coveringTestCommand": "f=$(git diff --name-only HEAD | head -n 1); test -n \"$f\" || exit 0; bash scripts/run-covering-tests.sh \"$f\"; rc=$?; test \"$rc\" -eq 2 && exit 0; exit \"$rc\"",
       "mutateGlobs": [
         "**/*.sh",
         "**/*.mjs",

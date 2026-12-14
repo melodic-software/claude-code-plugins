@@ -12,16 +12,13 @@ Vertical-slice pointer hub for CI and factory lanes (`#20855`, `#20856`, `contro
 
 ## Lanes
 
-Factory callers (`factory-*.yml`) invoke `ci-workflows` facades from `.factory.json`. Surviving config-backed lanes (`.github/lane-config.json`):
+Automation callers (`on-*.yml`) invoke reusable workflows in `melodic-software/ci-workflows` configured by `automation.json`. Surviving local config-backed lanes (`.github/lane-config.json`):
 
 | Lane | Starts on |
 |---|---|
 | `pr-require-checks` | PR/MQ |
 | `pr-run-plugin-evals` | Dispatch |
 | `maintenance-measure-skill-edit` | Dispatch |
-| `maintenance-scan-architecture` | Daily |
-| `maintenance-tidy-code-upkeep` | Daily |
-| `post-merge-test-mutation` | Daily |
 | `upstream-apply-changelog` | Schedule |
 
 ## Claude Code CLI releases
@@ -38,19 +35,19 @@ Retained anchors (pre-Slice-4e narrative lives in git history):
 
 ### Stages
 
-`.factory.json` (`stages`); [`pr-pipeline.schema.json`](pr-pipeline.schema.json).
+[`automation.json`](../../../automation.json) (`stages`); [`pr-pipeline.schema.json`](pr-pipeline.schema.json).
 
 ### Activities
 
-`ci-workflows` `slices/pr-pipeline`.
+`ci-workflows` `capabilities`.
 
 ### Limits
 
-`.factory.json`; [`pr-pipeline.yaml`](../pr-pipeline.yaml).
+[`automation.json`](../../../automation.json); [`pr-pipeline.yaml`](../pr-pipeline.yaml).
 
 ### Models
 
-`.factory.json` (`routing.stages`) for factory lanes; `.github/lane-config.json` (`modelRoutes`) for the lanes above that call `lane-config.mjs model-route` (all but `pr-require-checks` and `pr-run-plugin-evals`).
+[`automation.json`](../../../automation.json) (`execution.stages`) and `standards/components/model-routing/catalog.json` for `on-*.yml` callers; `.github/lane-config.json` (`modelRoutes`) for local lanes above that call `lane-config.mjs model-route` (all but `pr-require-checks` and `pr-run-plugin-evals`).
 
 ### Funding
 
@@ -86,7 +83,7 @@ OIDC broker (`azure-iac`; `.github/actions/request-lane-token`).
 
 ### Loop caps
 
-`.factory.json` (`conveyor.conwip`); `ci-workflows` `slices/intake`.
+[`automation.json`](../../../automation.json) (`workAdmission`); `ci-workflows` `admit-work-items.yml`.
 
 ### Attended work
 
@@ -94,11 +91,11 @@ OIDC broker (`azure-iac`; `.github/actions/request-lane-token`).
 
 ### Patch rules
 
-Retired with `resolve-config`; active grant checks live in `.factory.json`.
+Retired with `resolve-config`; active grant checks live in [`automation.json`](../../../automation.json).
 
 ### Native auto-merge
 
-GitHub merge queue; `factory-pr-pipeline.yml` (`stages.merge`).
+GitHub merge queue; `.github/workflows/on-pull-request-merge.yml` (`stages.merge`).
 
 ### Red main
 
@@ -106,15 +103,15 @@ GitHub merge queue; `factory-pr-pipeline.yml` (`stages.merge`).
 
 ### Review-lane holds
 
-`.github/workflows/factory-pr-pipeline.yml`; `pr-require-checks.yml`.
+`.github/workflows/on-pull-request-review.yml`; `pr-require-checks.yml`.
 
 ### Verifier verdict
 
-`ci-workflows` `slices/pr-pipeline`.
+`ci-workflows` `review-pull-request.yml`.
 
 ### The Merge-Risk line
 
-`.factory.json` (`stages.merge-risk`).
+[`automation.json`](../../../automation.json) (`stages.merge-risk`).
 
 ### The pr-merge lane
 
@@ -138,11 +135,11 @@ Edit [`automation.json`](../../../automation.json); [`pr-pipeline.yaml`](../pr-p
 
 ### Concurrency
 
-Per-PR and per-issue groups in `.github/workflows/factory-*.yml`.
+Per-PR and per-issue groups in `.github/workflows/on-*.yml`.
 
 ### The lane sweep
 
-Retired in Slice 4b-2; replaced by `.github/workflows/factory-sweep.yml`.
+Replaced by `.github/workflows/on-work-admission.yml`, `.github/workflows/on-telemetry-schedule.yml`, `.github/workflows/on-simplify-code.yml`, and `.github/workflows/on-tidy-code.yml`.
 
 ### Adoption
 

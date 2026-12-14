@@ -60,7 +60,7 @@ So the table has only the step and what it produces.
 | Task | Shape | Component | Model | Trigger | Inputs | Outputs | Work per run | Skill use |
 |---|---|---|---|---|---|---|---|---|
 | Flag outside-actor activity (`intake-label-outside-actor-activity.yml`) | own run | tracker | no | `issues`, `issue_comment`, `pull_request_review`, `pull_request_review_comment` and `pull_request_target` events | event payload; trusted-actor list on main | `security: outside-actor` label; Work status `needs-human` or the PR's `needs-human` label; one comment per outside actor | 2500+ runs, median 0 min per run; no lane-outcome record (Actions runs API) | none: no model |
-| Triage issue (`on-issue-triage.yml`) | own run | tracker | yes | `issues` opened, reopened, labeled; `workflow_dispatch` | `automation.json`; issue and comments | `needs-triage` floor label; allowed triage labels; OTel telemetry artifact | no runs yet | `triage-work-item` in `melodic-software/ci-workflows` |
+| Triage issue (`on-issue-triage.yml`) | own run | tracker | yes | `issues` opened, reopened; `workflow_dispatch` | `automation.json`; issue and comments | `needs-triage` floor label; allowed triage labels; OTel telemetry artifact | no runs yet | `triage-work-item` in `melodic-software/ci-workflows` |
 | Command label (`on-command-label.yml`) | own run | orchestrator | yes | `issues` labeled (`needs-exploration`, `needs-research`, `needs-simplification`); `workflow_dispatch` | `automation.json`; issue and repository files | exploration, research, or simplification output per command label; OTel telemetry artifact | no runs yet | `explore`, `research`, or `simplify-code` in `melodic-software/ci-workflows` |
 | Triage explore (`on-triage-explore.yml`) | own run after `on-issue-triage.yml` | git host | yes | `on-issue-triage.yml` completes on `main`; `workflow_dispatch` | `automation.json`; issue and repository files | exploration dossier comment or `dossier/issue-<n>` branch; OTel telemetry artifact | no runs yet | `explore` in `melodic-software/ci-workflows` |
 | Triage research (`on-triage-research.yml`) | own run after `on-issue-triage.yml` | git host | yes | `on-issue-triage.yml` completes on `main`; `workflow_dispatch` | `automation.json`; issue and repository files | research dossier comment or `dossier/issue-<n>` branch; OTel telemetry artifact | no runs yet | `research` in `melodic-software/ci-workflows` |
@@ -184,7 +184,7 @@ otherwise they run only in a person's own Claude Code session:
 **Placement**: the pass runs in two places.
 
 - **A pull request opened by an `on-work-implement.yml` run**: inside that run, before the pull
-  request opens: its pre-push `tidy-diff` (`stages.implement.prePushSimplify` in `automation.json`).
+  request opens: its pre-push `tidy-diff` (`execution.stages.work-implementation.prePushSimplify` in `automation.json`).
 - **Every other pull request**, except the batch's own `chore/tidy-adhoc-*` pull requests: after
   the merge, in `on-simplify-code.yml` / `on-tidy-code.yml` (calling `simplify-code.yml` and
   `tidy-code.yml` in `melodic-software/ci-workflows`). The gate looks back over the merge window,
@@ -208,7 +208,7 @@ cheapest post-merge place:
 [#17133](https://github.com/melodic-software/claude-code-plugins/issues/17133)). The model lane a
 merge starts:
 
-- `on-work-implement.yml` and `on-simplify-code.yml`, via `workflow_run` when `On Pull Request Merge` completes successfully on `main`. Both validate triggers via `verify-trigger.yml@main` and run only while `AUTOMATION_LANES_ENABLED` / `AUTOMATION_LANES_REPO_ENABLED` (or fallback `FACTORY_LANES_*`) read `true`; `automation.json` holds their stage toggles (`stages.implement`, `stages.simplify`) and CONWIP limits (`conwip`).
+- `on-work-implement.yml` and `on-simplify-code.yml`, via `workflow_run` when `On Pull Request Merge` completes successfully on `main`. Both validate triggers via `verify-trigger.yml@main` and run only while `AUTOMATION_LANES_ENABLED` / `AUTOMATION_LANES_REPO_ENABLED` (or fallback `FACTORY_LANES_*`) read `true`; `automation.json` holds their stage toggles (`stages.work-implementation`, `stages.code-simplification`) and admission limits (`workAdmission`).
 
 ## Is a lifecycle UI needed?
 

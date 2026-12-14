@@ -237,13 +237,17 @@ test("the alert's job if admits exactly the workflow_run events the file step ac
   });
   assert.deepEqual(mismatches, [], "the job if and the file step disagree on these workflow_run events");
   assert.ok(acted.includes("acts") && acted.includes("exits"), "the cases cover both outcomes");
-  const dispatch = (inputs, vt = { result: "success", outputs: { proceed: "true", reason: "ok" } }) =>
-    admits({ event_name: "workflow_dispatch", repository: "o/r", vt, wr: {}, inputs }, C, F);
+  const dispatch = (inputs, vt = { result: "success", outputs: { proceed: "true", reason: "ok" } }, ref = "refs/heads/main") =>
+    admits({ event_name: "workflow_dispatch", ref, repository: "o/r", vt, wr: {}, inputs }, C, F);
   assert.equal(dispatch({ "run-id": "41", "head-sha": "0".repeat(40), "close-cleared": "" }), true, "a red-run dispatch runs");
   assert.equal(dispatch({ "run-id": "41", "head-sha": "0".repeat(40) }), true, "a red-run dispatch without the input runs");
   assert.equal(dispatch({ "run-id": "41", "head-sha": "0".repeat(40) }, { result: "success", outputs: { proceed: "false", reason: "automation-lanes-disabled" } }), true, "a red-run dispatch still files when lanes switch is off");
+  assert.equal(dispatch({ "run-id": "41", "head-sha": "0".repeat(40) }, undefined, "refs/heads/feature"), false, "an off-main dispatch is stopped");
   assert.equal(dispatch({ "run-id": "41", "head-sha": "0".repeat(40) }, { result: "success", outputs: { proceed: "false", reason: "untrusted-actor" } }), false, "an untrusted dispatch is stopped by verify-trigger");
   assert.equal(dispatch({ "close-cleared": "true" }), false, "a close-cleared dispatch files nothing");
+  for (const key of ["TRUST_LANES_DISABLED", "CURRENT_RUN_ID", "CURRENT_RUN_ATTEMPT", "RUN_PATH", "TRUSTED_ACTORS_PATH"]) {
+    assert.match(alert, new RegExp(`\\n {10}${key}: \\$\\{\\{ `), `Read the failed run receives ${key}`);
+  }
 });
 
 test("label-paths can label pull requests and runs no model", () => {
@@ -275,7 +279,7 @@ test("close-cleared runs on every completed scheduled full run on main and on a 
     .replace(/([!=])=/g, "$1==");
   const admits = new Function("ctx", `return (${js});`);
   const base = { name: "PR Require Checks", event: "schedule", conclusion: "success", run_attempt: 1, head_branch: "main", head_repository: { full_name: "o/r" } };
-  const ctx = (wr, event_name = "workflow_run", inputs, vt = { result: "skipped", outputs: {} }) => ({ event_name, repository: "o/r", vt, wr: { ...base, ...wr }, inputs });
+  const ctx = (wr, event_name = "workflow_run", inputs, vt = { result: "skipped", outputs: {} }, ref = "refs/heads/main") => ({ event_name, ref, repository: "o/r", vt, wr: { ...base, ...wr }, inputs });
   assert.equal(admits(ctx({})), true);
   assert.equal(admits(ctx({ conclusion: "failure" })), true, "a red scheduled run still scans");
   assert.equal(admits(ctx({ run_attempt: 2 })), true, "a re-run still scans");
@@ -291,6 +295,7 @@ test("close-cleared runs on every completed scheduled full run on main and on a 
   assert.equal(admits(ctx({}, "workflow_dispatch", { "run-id": "41", "close-cleared": "" }, greenDispatchVt)), false, "a red-run dispatch does not run it");
   assert.equal(admits(ctx({}, "workflow_dispatch", { "close-cleared": "false" }, greenDispatchVt)), false, "only 'true' runs it");
   assert.equal(admits(ctx({}, "workflow_dispatch", { "close-cleared": "true" }, greenDispatchVt)), true, "a close-cleared dispatch runs it");
+  assert.equal(admits(ctx({}, "workflow_dispatch", { "close-cleared": "true" }, greenDispatchVt, "refs/heads/feature")), false, "an off-main close-cleared dispatch is stopped");
   assert.equal(admits(ctx({}, "workflow_dispatch", { "close-cleared": "true" }, { result: "success", outputs: { proceed: "false", reason: "untrusted-actor" } })), false, "an untrusted close-cleared dispatch is stopped");
   assert.match(closer, /\n {4}concurrency:\n {6}group: post-merge-close-cleared\n {6}cancel-in-progress: false\n/);
   const block = /\n {4}permissions:\n((?: {6}[a-z-]+: [a-z]+.*\n)+)/.exec(closer)[1];

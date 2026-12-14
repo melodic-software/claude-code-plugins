@@ -9,6 +9,10 @@ ACTOR_ID="${ACTOR_ID:-}"
 TRIGGERING_ACTOR="${TRIGGERING_ACTOR:-}"
 APP_SENDER_ID="${APP_SENDER_ID:-}"
 TRUSTED_ACTORS_PATH="${TRUSTED_ACTORS_PATH:-}"
+TRUST_LANES_DISABLED="${TRUST_LANES_DISABLED:-}"
+CURRENT_RUN_ID="${CURRENT_RUN_ID:-}"
+CURRENT_RUN_ATTEMPT="${CURRENT_RUN_ATTEMPT:-}"
+RUN_PATH="${RUN_PATH:-}"
 RUN_WORKFLOW="${RUN_WORKFLOW:-}"
 RUN_EVENT="${RUN_EVENT:-}"
 RUN_CONCLUSION="${RUN_CONCLUSION:-}"
@@ -27,6 +31,8 @@ GITHUB_OUTPUT="${GITHUB_OUTPUT:-}"
 
 [[ -z "${RUNNER_TEMP:-}" ]] || ! . "${BASH_SOURCE[0]%/*}/../../../.github/actions/log-api-budget/api-budget.bash" 2>/dev/null || api_budget_wrap_gh github-token
 
+ACTIONS_BOT_ID=41898282 # magic-id: allow GitHub platform github-actions[bot] user ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
+
 if [[ "$EVENT_NAME" == workflow_dispatch ]]; then
   if [[ ! "$INPUT_RUN_ID" =~ ^[1-9][0-9]{0,14}$ ]]; then
     echo "::error::run-id must be a run id (digits only)"
@@ -44,7 +50,6 @@ if [[ "$EVENT_NAME" == workflow_dispatch ]]; then
     echo "::error::untrusted-actor: the lanes App cannot send a run here"
     exit 1
   fi
-  ACTIONS_BOT_ID=41898282 # magic-id: allow GitHub platform github-actions[bot] user ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
   if ! jq -e --argjson id "$ACTOR_ID" --argjson app "$APP_SENDER_ID" --argjson actions_bot_id "$ACTIONS_BOT_ID" --arg login "$TRIGGERING_ACTOR" '
       def human: .kind == "human" and .id != $app;
       .version == 1
@@ -80,6 +85,64 @@ if [[ "$EVENT_NAME" == workflow_dispatch ]]; then
       .head_branch, .head_repository.full_name, .head_sha, .html_url, .id, .workflow_id, .created_at,
       .run_attempt, .triggering_actor.login] | @tsv' <<<"$run")
   RUN_COMMIT_MESSAGE="$(jq -r '.head_commit.message // ""' <<<"$run")"
+elif [[ "$EVENT_NAME" == workflow_run && "$TRUST_LANES_DISABLED" == true ]]; then
+  if [[ "$RUN_PATH" != ".github/workflows/post-merge-detect-silent-revert.yml" ||
+    "$RUN_BRANCH" != "main" || "$RUN_REPO" != "$GITHUB_REPOSITORY" || "$RUN_CONCLUSION" != "success" ]]; then
+    echo "::error::untrusted-actor: workflow_run metadata does not match a trusted Post Merge Detect Silent Revert push run"
+    exit 1
+  fi
+  if [[ ! "$RUN_ID" =~ ^[1-9][0-9]{0,19}$ || ! "$RUN_ATTEMPT" =~ ^[1-9][0-9]{0,4}$ ||
+    ! "$CURRENT_RUN_ID" =~ ^[1-9][0-9]{0,19}$ || ! "$CURRENT_RUN_ATTEMPT" =~ ^[1-9][0-9]{0,4}$ ||
+    ! "$RUN_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+    echo "::error::untrusted-actor: workflow_run identifiers or head SHA are malformed"
+    exit 1
+  fi
+  if [[ ! "$APP_SENDER_ID" =~ ^[1-9][0-9]*$ ]]; then
+    echo "::error::the AUTOMATION_LANES_APP_SENDER_ID variable must hold the lanes App bot's numeric user id"
+    exit 1
+  fi
+  upstream="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID")" || {
+    echo "::error::untrusted-actor: could not read upstream run $RUN_ID"
+    exit 1
+  }
+  if ! jq -e --arg repo "$GITHUB_REPOSITORY" --arg sha "$RUN_SHA" --argjson id "$RUN_ID" --argjson attempt "$RUN_ATTEMPT" '
+      .id == $id and .run_attempt == $attempt
+      and .path == ".github/workflows/post-merge-detect-silent-revert.yml"
+      and .head_branch == "main" and .head_sha == $sha
+      and .repository.full_name == $repo and .head_repository.full_name == $repo
+      and .conclusion == "success"
+    ' <<<"$upstream" >/dev/null; then
+    echo "::error::untrusted-actor: upstream run $RUN_ID does not match a succeeded Post Merge Detect Silent Revert run on main"
+    exit 1
+  fi
+  if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/main" >/dev/null 2>&1; then
+    echo "::error::untrusted-actor: tags/main shadows refs/heads/main"
+    exit 1
+  fi
+  tip_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq 'select(.ref == "refs/heads/main") | .object.sha' 2>/dev/null || true)"
+  if [[ ! "$tip_sha" =~ ^[0-9a-f]{40}$ ]] || ! gh api "repos/$GITHUB_REPOSITORY/compare/$RUN_SHA...$tip_sha" |
+    jq -e '.status == "ahead" or .status == "identical"' >/dev/null; then
+    echo "::error::untrusted-actor: upstream head $RUN_SHA is not on main"
+    exit 1
+  fi
+  own="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CURRENT_RUN_ID")" || {
+    echo "::error::untrusted-rerunner: could not read current run $CURRENT_RUN_ID"
+    exit 1
+  }
+  rerunner_id="$(jq -r 'select(.id == ($cur_id | tonumber) and .run_attempt == ($cur_attempt | tonumber)) | .triggering_actor.id // empty' \
+    --arg cur_id "$CURRENT_RUN_ID" --arg cur_attempt "$CURRENT_RUN_ATTEMPT" <<<"$own" 2>/dev/null || true)"
+  if [[ ! "$rerunner_id" =~ ^[1-9][0-9]*$ ]]; then
+    echo "::error::untrusted-rerunner: current run rerunner could not be resolved"
+    exit 1
+  fi
+  if ! jq -e --argjson id "$rerunner_id" --argjson app "$APP_SENDER_ID" --argjson actions_bot_id "$ACTIONS_BOT_ID" --argjson attempt "$CURRENT_RUN_ATTEMPT" '
+      .version == 1
+      and (if $attempt == 1 then ($id == $actions_bot_id or any(.actors[]; .id == $id))
+           else any(.actors[]; .id == $id and .kind == "human" and .id != $app) end)
+    ' "$TRUSTED_ACTORS_PATH" >/dev/null; then
+    echo "::error::untrusted-rerunner: actor $rerunner_id is not trusted to run this attempt while automation lanes are disabled"
+    exit 1
+  fi
 fi
 delimiter="EOF_$(openssl rand -hex 16)"
 {
