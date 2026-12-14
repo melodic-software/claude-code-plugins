@@ -72,7 +72,7 @@ Run **outside the Bash sandbox** (a `sandboxed` gap means rerun unsandboxed) and
   <user's --scope/--since/--until/--write-report>
 ```
 
-- `--catalog`: distinct non-null `suggested_skill` values from `reference/sweep-rules.json` plus `corrections:codify`, filtered to those present in this session's skill listing (never whole listing), each single-quoted.
+- `--catalog`: distinct non-null `suggested_skill` values from `reference/sweep-rules.json` plus `corrections:codify`, filtered to those present in this session's skill listing (never whole listing).
 - `--scope project`: pass `--state-key` from `bash "${CLAUDE_PLUGIN_ROOT}/lib/state-key.sh"` at project root.
 - Output passes `publish.py` redactor (exit 2 + `nothing published` = fail-closed). Exit 1 = degraded metric (drift); exit 2 = bad arg/unreadable record (stop); exit 3 = no store (consumer modes only).
 - Shipped reference baseline shows store p90 beside thresholds; stale-baseline mark is advisory (note findings may flag normal use on this machine).
@@ -115,7 +115,9 @@ Run before replying on every action except `sweep-only`/`excerpts-only` (`trends
 
 ## Boundary, the built-in `/insights` command
 
-We treat them as complementary: If /insights is available in your session (gate basis: this skill never assumes it resolves; the **Pointer** record below) and native suggestions resolved on (`native_suggestions`, [Configuration](../../README.md#configuration)), suggest that the person run it alongside this skill. This skill never runs it. When the caller passes `--unattended`, make no `/insights` suggestion and write `Withheld suggestion (unattended): /insights` in the output; without that flag, make the suggestion to the person. For `trends`, make the suggestion at the end of the run.
+Applies only when "Before the reply: native suggestions" ([Configuration](../../README.md#configuration)) resolved `on`; when `off`, skip entirely.
+
+We treat them as complementary: If /insights is available in your session (gate basis: this skill never assumes it resolves; the **Pointer** record below), suggest that the person run it alongside this skill. This skill never runs it. When the caller passes `--unattended`, make no `/insights` suggestion and write `Withheld suggestion (unattended): /insights` in the output; without that flag, make the suggestion to the person. For `trends`, make the suggestion at the end of the run.
 
 - **Pointer**: [commands: all commands](https://code.claude.com/docs/en/commands#all-commands) (`/insights` row).
 
