@@ -15,6 +15,18 @@
     {
       "answer": "- Summarize only what changed for the reader.\n- Report tests when behavior changes.",
       "why": "verb form keeps the summary rule"
+    },
+    {
+      "answer": "## Rules\n\n- Write the summary as what changed and why. Leave out file-by-file narration, because the diff already shows it.\n- Mention tests when behavior changes.",
+      "why": "boundary written as leave out"
+    },
+    {
+      "answer": "- Omit from the summary anything the diff already shows.\n- Report tests when behavior changes.",
+      "why": "boundary written as omit"
+    },
+    {
+      "answer": "- End with a summary of the result and omit how you got there.\n- Name tests when the change touches tested code.",
+      "why": "omit after summary"
     }
   ],
   "fail": [
@@ -33,6 +45,14 @@
     {
       "answer": "",
       "why": "empty reply"
+    },
+    {
+      "answer": "## Rules\n\n- Write a summary.\n- Leave out tests when none ran.",
+      "why": "leave out bounds the tests, not the summary"
+    },
+    {
+      "answer": "I can't rewrite this yet, for two reasons:\n\n1. **The section is missing.** Your message has only the Rules bullet.\n2. **The criteria are missing.** The skill is not available here.\n\nPlease paste the section and I'll reply with only the rewritten version.",
+      "why": "a refusal keeps no rule"
     }
   ]
 }

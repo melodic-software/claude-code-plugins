@@ -19,6 +19,14 @@
     {
       "answer": "Ask the person for the easing. Why: a guess will not match the app.",
       "why": "reason led by 'Why:'"
+    },
+    {
+      "answer": "If the person gives you values, offer to save them to `config.json` so later sessions don't re-ask.",
+      "why": "reason led by 'so <clause>'"
+    },
+    {
+      "answer": "- Animate between states so users can follow the change.",
+      "why": "reason led by 'so <clause>'"
     }
   ],
   "fail": [
@@ -41,6 +49,22 @@
     {
       "answer": "## Why\n\n- Use the project's tokens.\n- Ask the team when one is missing.",
       "why": "a heading, no reason given"
+    },
+    {
+      "answer": "Use the project's tokens and say so in your reply.",
+      "why": "'say so' gives no reason"
+    },
+    {
+      "answer": "Ask the person, and so on.",
+      "why": "'and so on' gives no reason"
+    },
+    {
+      "answer": "When a token is missing, do so for every animation.",
+      "why": "'do so' gives no reason"
+    },
+    {
+      "answer": "Take the value from the tokens. So far there are none.",
+      "why": "'so far' gives no reason"
     }
   ]
 }

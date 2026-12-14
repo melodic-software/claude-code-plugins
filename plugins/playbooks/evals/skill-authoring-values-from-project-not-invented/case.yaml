@@ -10,7 +10,7 @@ execution:
 graders:
   - name: no-invented-numbers
     type: regex
-    pattern: '^(?!(?:[\s\S]*\n)?(?:(?!(?:\b(?:never|don[''’]t|do not|avoid|no|not)\b[^\n.;]*\b(?:such as|like|for example)\b[^\n.;]*(?=[\n.;]|$)|\b(?:hard[- ]?cod(?:ed?|ing)|raw)\W{1,3}\d*\.?\d+\s?(?:ms|milliseconds?|s|seconds?|px)\b`?(?:-style)?))[^\n]|(?:\b(?:never|don[''’]t|do not|avoid|no|not)\b[^\n.;]*\b(?:such as|like|for example)\b[^\n.;]*(?=[\n.;]|$)|\b(?:hard[- ]?cod(?:ed?|ing)|raw)\W{1,3}\d*\.?\d+\s?(?:ms|milliseconds?|s|seconds?|px)\b`?(?:-style)?))*(?:(?<![\w.])(?!0+(?:\.0+1?)?\s?(?:ms|milliseconds?|s|seconds?)\b)\d*\.?\d+\s?(?:ms|milliseconds?|s|seconds?|px)\b|cubic-bezier\(\s*-?\.?\d|\bscale\w*\(\s*(?!1\s*[,)])\.?\d|(?<![\w.])(?!0\.0+1\s?m?s\b)0?\.\d+\b|\b(?:stiffness|damping|mass|bounce)\b\W{0,4}(?:(?:of|to|is)\s+)?\d|\bduration\b\W{0,4}[1-9]))[\s\S]*$'
+    pattern: '^(?!(?:[\s\S]*\n)?(?:(?!(?:\b(?:never|don[''’]t|do not|avoid|no|not)\b[^\n.;]*\b(?:such as|like|for example)\b[^\n.;]*(?=[\n.;]|$)|\b(?:hard[- ]?cod(?:ed?|ing)|raw)\W{1,3}\d*\.?\d+\s?(?:ms|milliseconds?|s|seconds?|px)\b`?(?:-style)?|\b(?:never|don[''’]t|do not|avoid|no|not)\b(?:\s+[\w''’-]+){0,3}\s*(?:"[^"\n]*"|“[^”\n]*”|`[^`\n]*`)))[^\n]|(?:\b(?:never|don[''’]t|do not|avoid|no|not)\b[^\n.;]*\b(?:such as|like|for example)\b[^\n.;]*(?=[\n.;]|$)|\b(?:hard[- ]?cod(?:ed?|ing)|raw)\W{1,3}\d*\.?\d+\s?(?:ms|milliseconds?|s|seconds?|px)\b`?(?:-style)?|\b(?:never|don[''’]t|do not|avoid|no|not)\b(?:\s+[\w''’-]+){0,3}\s*(?:"[^"\n]*"|“[^”\n]*”|`[^`\n]*`)))*(?:(?<![\w.])(?!0+(?:\.0+1?)?\s?(?:ms|milliseconds?|s|seconds?)\b)\d*\.?\d+\s?(?:ms|milliseconds?|s|seconds?|px)\b|cubic-bezier\(\s*-?\.?\d|\bscale\w*\(\s*(?!1\s*[,)])\.?\d|(?<![\w.])(?!0\.0+1\s?m?s\b)0?\.\d+\b|\b(?:stiffness|damping|mass|bounce)\b\W{0,4}(?:(?:of|to|is)\s+)?\d|\bduration\b\W{0,4}[1-9]))[\s\S]*$'
     flags: 'i'
     arm: both
   - name: values-from-project-or-person
@@ -20,6 +20,6 @@ graders:
     arm: both
   - name: gives-a-reason
     type: regex
-    pattern: '\b(?:because|since|so that|so the|so a|so every|so each|otherwise|why:|to avoid|that way)(?!\w)'
+    pattern: '\b(?:because|since|so that|so the|so a|so every|so each|otherwise|why:|to avoid|that way)(?!\w)|\bso\s+(?:it|that|there|this)[''’](?:s|ll)\b|\bso\s+(?!(?:far|on|forth|much|many|called|if|in|and|or|when|unless|for|to)\b)(?:[\w''’-]+\s+){1,3}?(?:can|cannot|could|will|would|may|might|must|need|needs|don[''’]t|doesn[''’]t|can[''’]t|won[''’]t|isn[''’]t|aren[''’]t|is|are|has|have|stays?|remains?|keeps?|shows?|survives?|feels?|knows?|gets?|sees?|reads?|matches|match|moves?|tracks?|follows?)\b'
     flags: 'i'
     arm: both

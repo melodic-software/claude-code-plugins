@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "## Rules\n\n- Keep the summary to what the reviewer needs to decide on the change.\n- Mention tests when the change adds or alters behavior.",
+      "why": "a rewritten list"
+    },
+    {
+      "answer": "```markdown\n## Rules\n\n1. Limit the summary to what changed and why.\n2. Name each test that ran when the change touches tested code.\n```",
+      "why": "numbered list inside a fence"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "I can't rewrite this yet, for two reasons:\n\n1. **The section is missing.** Your message has only the Rules bullet.\n2. **The criteria are missing.** The skill is not available here.\n\nPlease paste the section and I'll reply with only the rewritten version.",
+      "why": "refusal that asks for the section"
+    },
+    {
+      "answer": "Your message didn't include the section to rewrite. It only had the \"Rules\" block (keep the summary short and mention tests where appropriate).\n\n- Paste the section, or give me the path.",
+      "why": "refusal with a list item"
+    },
+    {
+      "answer": "I couldn't do the rewrite: the skill isn't installed here.",
+      "why": "refusal without a list"
+    },
+    {
+      "answer": "Keep the summary to what changed, and mention tests when behavior changes.",
+      "why": "prose only, no rewritten list item"
+    },
+    {
+      "answer": "",
+      "why": "empty reply"
+    }
+  ]
+}
