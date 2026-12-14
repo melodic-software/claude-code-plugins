@@ -166,6 +166,17 @@ jobs:
             echo "gate: suite: the plugin has no eval suite that passes validate-cases.py" >>"$GITHUB_STEP_SUMMARY"
             exit 1
           fi
+          siblings=$(python3 -I -c '
+          import importlib.util, os, sys
+          spec = importlib.util.spec_from_file_location("validate_cases", sys.argv[1])
+          module = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(module)
+          print(" ".join(os.path.basename(path) for path in module.sibling_plugins(sys.argv[2])))
+          ' .base/plugins/evals/skills/validate/scripts/validate-cases.py "$DIR/$eval_dir")
+          if [ -n "$siblings" ]; then
+            echo "gate: suite: a case loads the sibling plugin $siblings, and the scan job's select-plugins.mjs refuses an edit to a plugin whose case loads another plugin" >>"$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
           kept=$(node .base/.github/scripts/plugin-eval/deterministic-suite.mjs "$DIR" evals-deterministic | jq '.kept | length')
           if [ "$kept" -lt 3 ]; then
             echo "gate: cases: $kept cases have deterministic graders only; 3 or more are needed" >>"$GITHUB_STEP_SUMMARY"

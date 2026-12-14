@@ -164,7 +164,7 @@ on:
         type: boolean
         default: false
       ablation:
-        description: Ablation arm mode (none for with-plugin only, with-without for both arms; suite defaults to none, pass empty runs both).
+        description: Ablation arm mode (none for with-plugin only, with-without for both arms; suite defaults to none and runs none for a staged suite with a case that loads a sibling plugin, pass empty runs both).
         required: false
         type: string
         default: ""

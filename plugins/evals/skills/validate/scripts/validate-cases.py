@@ -289,7 +289,7 @@ REMOVED_TOOLS = frozenset(["TaskOutput"])
 PRECOMPUTED = re.compile(r"(?:^|(?<=\s))!`[^`\n]+`|^[ \t]*```!", re.MULTILINE)
 SLASH_SKILL = re.compile(r"^\s*/(?:[\w.-]+:)?([\w-]+(?:\.[\w-]+)*)(?=[\s:,.;]|$)")
 SKILL_NAME = re.compile(r"^[\w-][\w.-]*$")
-PLUGIN_DIR_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+PLUGIN_DIR_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*")
 
 BOUNDS = (("runs", 1, 50), ("max_turns", 1, 200), ("timeout_seconds", 1, 3600))
 
@@ -1040,19 +1040,32 @@ def case_plugins(yaml_data, prompt_fm):
     return None
 
 
+def sibling_root(eval_dir):
+    """The plugin a suite's sibling entries climb out of, or None: the suite's
+    parent directory, when it is also the suite's containment root. A copy of
+    the suite's plugin gets its siblings beside it, so a suite under any other
+    root, such as one holding its own plugin.json, loads no sibling."""
+    suite = Path(eval_dir).resolve()
+    if Path(containment_root(str(suite))).resolve() != suite.parent:
+        return None
+    return suite.parent
+
+
 def sibling_plugin(root, case_dir, entry):
-    """The directory name of the sibling plugin a `plugins` entry names, or
-    None. The binary loads a plugin beside the root only when the suite runs
-    from their shared parent: claude plugin eval <parent> --eval-dir
-    <plugin>/<eval dir>. That parent often holds copies of the two side by
-    side, so the entry must still name the sibling there: a relative path
-    that, read from the case's directory, climbs to the parent and no further,
-    ending in a plain directory name (letters, digits, '.', '_', '-') that is
-    no symlink and holds .claude-plugin/plugin.json. An absolute entry, a
-    symlink, or a climb through the parent's own name names the sibling only
-    in this checkout."""
+    """The resolved directory of the sibling plugin a `plugins` entry names, or
+    None. The binary loads a plugin beside the root (sibling_root) only when
+    the suite runs from their shared parent: claude plugin eval <parent>
+    --eval-dir <plugin>/<eval dir>. That parent often holds copies of the two
+    side by side, so the entry must still name the sibling there: a relative
+    path that, read from the case's directory, climbs to the parent and no
+    further through no symlink, ending in a plain directory name (letters,
+    digits, '_', '-') that holds .claude-plugin/plugin.json and reaches it
+    through no symlink. An absolute entry, a symlink, or a climb through the
+    parent's own name names the sibling only in this checkout."""
+    if root is None or PurePath(entry).anchor:
+        return None
     real_root, real_case = Path(root).resolve(), Path(case_dir).resolve()
-    if PurePath(entry).anchor or real_root not in real_case.parents:
+    if real_root not in real_case.parents:
         return None
     path = []
     for part in real_case.relative_to(real_root).parts + PurePath(entry).parts:
@@ -1062,22 +1075,27 @@ def sibling_plugin(root, case_dir, entry):
             path.append(part)
     if len(path) != 2 or path[0] != ".." or not PLUGIN_DIR_NAME.fullmatch(path[1]):
         return None
+    step = real_case
+    for part in PurePath(entry).parts:
+        step /= part
+        if step.is_symlink():
+            return None
     sibling = real_root.parent / path[1]
+    manifest = sibling / ".claude-plugin" / "plugin.json"
     if (
-        sibling.is_symlink()
-        or not (sibling / ".claude-plugin" / "plugin.json").is_file()
+        not manifest.is_file()
+        or manifest.resolve() != manifest
         or sibling.samefile(real_root)
-        or (real_case / entry).resolve() != sibling
     ):
         return None
-    return path[1]
+    return sibling
 
 
 def sibling_plugins(eval_dir):
-    """The directory names of the sibling plugins the suite's cases load,
+    """The resolved directories of the sibling plugins the suite's cases load,
     sorted. A file that does not parse sets no `plugins` field."""
-    root = containment_root(eval_dir)
-    names = set()
+    root = sibling_root(eval_dir)
+    found = set()
     for case_dir in discover_cases(eval_dir):
         yaml_data = prompt_fm = None
         yaml_path = Path(case_dir) / "case.yaml"
@@ -1096,10 +1114,10 @@ def sibling_plugins(eval_dir):
         plugins = case_plugins(yaml_data, prompt_fm)
         value = plugins[0] if plugins else None
         for entry in value if isinstance(value, list) else ():
-            name = isinstance(entry, str) and sibling_plugin(root, case_dir, entry)
-            if name:
-                names.add(name)
-    return sorted(names)
+            sibling = isinstance(entry, str) and sibling_plugin(root, case_dir, entry)
+            if sibling:
+                found.add(str(sibling))
+    return sorted(found)
 
 
 def check_plugins(case_dir, root, eval_dir, value, case, path, findings):
@@ -1124,14 +1142,15 @@ def check_plugins(case_dir, root, eval_dir, value, case, path, findings):
             continue
         target = os.path.realpath(os.path.join(case_dir, entry))
         if not _within(real_root, target):
-            if sibling_plugin(root, case_dir, entry):
+            if sibling_plugin(sibling_root(eval_dir), case_dir, entry):
                 continue
             message = (
                 "it resolves outside the plugin under evaluation, and outside it "
-                "only a sibling plugin loads: a directory beside it that holds "
-                ".claude-plugin/plugin.json, has a plain name (letters, digits, "
-                "'.', '_', '-') and is no symlink, named by a relative path that "
-                "climbs to their shared parent and no further"
+                "only a sibling plugin loads: a directory beside it, when it is "
+                "the suite's parent, that has a plain name (letters, digits, "
+                "'_', '-') and reaches .claude-plugin/plugin.json through no "
+                "symlink, named by a relative path that climbs to their shared "
+                "parent and no further through no symlink"
             )
         elif target == real_root or (
             target != real_case and _within(real_case, target)

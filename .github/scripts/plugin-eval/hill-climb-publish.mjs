@@ -86,9 +86,7 @@ const cut = (text) => {
   return `${kept}\n(cut at ${SUMMARY_MAX} characters; the run's win artifact holds the whole file)\n`;
 };
 
-const armsOf = (ablation) => (ablation === "none" ? "one arm, with the plugin (ablation none)" : "with versus without the plugin");
-
-export function bodyOf({ plugin, skill, runUrl, winTest, summaryA, summaryB, ablationA, ablationB, fragment }) {
+export function bodyOf({ plugin, skill, runUrl, winTest, summaryA, summaryB, fragment }) {
   return [
     `Refs: #${SPEC_ISSUE}`,
     "",
@@ -107,11 +105,11 @@ export function bodyOf({ plugin, skill, runUrl, winTest, summaryA, summaryB, abl
     "",
     fenced(winTest),
     "",
-    `Pass a, the merged skill, ${armsOf(ablationA)}:`,
+    "Pass a, the merged skill, with versus without the plugin:",
     "",
     fenced(cut(summaryA)),
     "",
-    `Pass b, with the edit, ${armsOf(ablationB)}:`,
+    "Pass b, with the edit, with versus without the plugin:",
     "",
     fenced(cut(summaryB)),
     "",
@@ -188,14 +186,10 @@ function body(env) {
   const branch = branchOf(plugin, skill, runId);
   const patch = readFileSync(join(dir, "edit.patch"));
   const read = (name) => readFileSync(join(dir, name), "utf8");
-  const ablation = (pass) => JSON.parse(read(`${pass}/results.json`))?.suite?.ablation;
   const fragment = fragmentOf(plugin, skill, branch, patch).path;
   mkdirSync(out, { recursive: true });
   writeFileSync(join(out, "title.txt"), titleOf(plugin, skill));
-  writeFileSync(
-    join(out, "body.md"),
-    bodyOf({ plugin, skill, runUrl, winTest: read("win-test.txt"), summaryA: read("a/summary.md"), summaryB: read("b/summary.md"), ablationA: ablation("a"), ablationB: ablation("b"), fragment }),
-  );
+  writeFileSync(join(out, "body.md"), bodyOf({ plugin, skill, runUrl, winTest: read("win-test.txt"), summaryA: read("a/summary.md"), summaryB: read("b/summary.md"), fragment }));
   output("branch", branch);
 }
 

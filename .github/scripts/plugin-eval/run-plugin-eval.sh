@@ -139,7 +139,7 @@ while IFS=$'\t' read -r dir eval_dir; do
     target="$(dirname "$dir")"
     suite="$(basename "$dir")/$eval_dir"
     if [[ "$ablation" != none ]]; then
-      echo "::notice::$(basename "$dir") loads a sibling plugin, so its suite runs from $target with --ablation none"
+      echo "::notice::a case in $suite loads a sibling plugin, so the whole run, case and tag filters included, goes from $target with --ablation none; to keep with-without, name the other cases in cases"
       suite_ablation=none
     fi
   fi

@@ -29,6 +29,13 @@ copy() {
   out="$(PLUGIN_COPY_ROOT="$COPIES" bash "$SCRIPT" "$@" 2>&1)"
   rc=$?
 }
+copies() {
+  local path names=()
+  for path in "$COPIES"/*; do
+    if [[ -e "$path" || -L "$path" ]]; then names+=("${path##*/}"); fi
+  done
+  printf '%s' "${names[*]}"
+}
 
 copy "$PLUGINS/demo" evals
 if [[ $rc -eq 0 && "$out" == "$COPIES/demo" && -f "$COPIES/demo/evals/pair/case.yaml" &&
@@ -73,38 +80,61 @@ else
 fi
 
 ln -s partner "$PLUGINS/alias"
-mkdir -p "$PLUGINS/bad name/.claude-plugin"
+mkdir -p "$PLUGINS/bad name/.claude-plugin" "$PLUGINS/demo.checkout/.claude-plugin" "$PLUGINS/linked-file/.claude-plugin" \
+  "$PLUGINS/linked-dir" "$TMP_ROOT/outside/.claude-plugin"
 printf '{"name":"bad"}\n' >"$PLUGINS/bad name/.claude-plugin/plugin.json"
-for entry in ../../../alias "$PLUGINS/partner" ../../../../plugins/partner "../../../bad name"; do
+printf '{"name":"demo-checkout"}\n' >"$PLUGINS/demo.checkout/.claude-plugin/plugin.json"
+printf '{"name":"outside"}\n' >"$TMP_ROOT/outside/.claude-plugin/plugin.json"
+ln -s ../partner/.claude-plugin "$PLUGINS/linked-dir/.claude-plugin"
+ln -s "$TMP_ROOT/outside/.claude-plugin/plugin.json" "$PLUGINS/linked-file/.claude-plugin/plugin.json"
+ln -s "$PLUGINS" "$PLUGINS/demo/evals/pair/hop"
+for entry in ../../../alias "$PLUGINS/partner" ../../../../plugins/partner "../../../bad name" ../../../demo.checkout \
+  ../../../linked-dir ../../../linked-file hop/../../../../partner; do
   pair "[\"../..\", \"$entry\"]"
   copy "$PLUGINS/demo" evals
-  if [[ $rc -eq 0 && ! -e "$COPIES/demo.siblings" && ! -e "$COPIES/partner" && ! -e "$COPIES/alias" &&
-    ! -e "$COPIES/bad name" ]]; then
+  if [[ $rc -eq 0 && "$(copies)" == demo ]]; then
     ok "stages no sibling for $entry, which the validator also fails"
   else
-    fail "unstageable entry $entry: rc=$rc out='$out' siblings='$(cat "$COPIES/demo.siblings" 2>/dev/null)'"
+    fail "unstageable entry $entry: rc=$rc out='$out' copies='$(copies)'"
   fi
 done
+rm "$PLUGINS/demo/evals/pair/hop"
+
+mkdir -p "$PLUGINS/framed/.claude-plugin" "$PLUGINS/framed/evals/c" "$PLUGINS/framed/x/.claude-plugin"
+printf '{"name":"framed"}\n' >"$PLUGINS/framed/.claude-plugin/plugin.json"
+printf '{"name":"suite"}\n' >"$PLUGINS/framed/evals/plugin.json"
+printf '{"name":"x"}\n' >"$PLUGINS/framed/x/.claude-plugin/plugin.json"
+printf 'schema_version: "1.1"\nname: c\nplugins: ["../../x"]\n' >"$PLUGINS/framed/evals/c/case.yaml"
+ln -s "$TMP_ROOT/outside" "$PLUGINS/x"
+copy "$PLUGINS/framed" evals
+if [[ $rc -eq 0 && "$(copies)" == framed ]]; then
+  ok "a suite holding its own plugin.json stages no sibling, so nothing beside the plugin is copied"
+else
+  fail "suite with its own manifest: rc=$rc out='$out' copies='$(copies)'"
+fi
 
 STUB="$TMP_ROOT/stub"
 mkdir -p "$STUB/.github/scripts/plugin-eval" "$STUB/plugins/evals/skills/validate/scripts"
 cp "$SCRIPT" "$STUB/.github/scripts/plugin-eval/copy-plugin.sh"
-printf 'def sibling_plugins(eval_dir):\n    return ["bad name"]\n' >"$STUB/plugins/evals/skills/validate/scripts/validate-cases.py"
-rm -rf "$COPIES"
-out="$(PLUGIN_COPY_ROOT="$COPIES" bash "$STUB/.github/scripts/plugin-eval/copy-plugin.sh" "$PLUGINS/demo" evals 2>&1)"
-rc=$?
-if [[ $rc -ne 0 && "$out" == *"::error::sibling plugin directory name bad name is not a plugin name"* && ! -e "$COPIES/bad name" ]]; then
-  ok "refuses a listed sibling whose directory name is not a plugin name"
-else
-  fail "bad sibling name: rc=$rc out='$out'"
-fi
+REAL="$(cd -P "$PLUGINS" && pwd -P)"
+for listed in "$REAL/bad name" "$REAL/demo/x" "$TMP_ROOT/outside"; do
+  printf 'def sibling_plugins(eval_dir):\n    return ["%s"]\n' "$listed" >"$STUB/plugins/evals/skills/validate/scripts/validate-cases.py"
+  rm -rf "$COPIES"
+  out="$(PLUGIN_COPY_ROOT="$COPIES" bash "$STUB/.github/scripts/plugin-eval/copy-plugin.sh" "$PLUGINS/demo" evals 2>&1)"
+  rc=$?
+  if [[ $rc -ne 0 && "$out" == *"::error::$listed is not a plugin directory beside $PLUGINS/demo"* && "$(copies)" == demo ]]; then
+    ok "refuses a listed sibling at $listed, which is not a plain name beside the plugin"
+  else
+    fail "listed sibling $listed: rc=$rc out='$out'"
+  fi
+done
 
-out="$(PLUGIN_COPY_ROOT="$COPIES" bash "$SCRIPT" "$PLUGINS/demo" 2>&1)"
-rc=$?
-if [[ $rc -ne 0 && "$out" == *"usage: copy-plugin.sh <plugin-dir> <staged suite dir"* ]]; then
-  ok "refuses a call that names no staged suite"
+pair '["../..", "../../../partner"]'
+copy "$PLUGINS/demo"
+if [[ $rc -eq 0 && "$out" == "$COPIES/demo" && "$(copies)" == demo ]]; then
+  ok "a call that names no staged suite copies the plugin and no sibling"
 else
-  fail "no suite: rc=$rc out='$out'"
+  fail "no suite: rc=$rc out='$out' copies='$(copies)'"
 fi
 
 out="$(PLUGIN_COPY_ROOT=relative bash "$SCRIPT" "$PLUGINS/demo" evals 2>&1)"

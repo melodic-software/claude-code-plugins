@@ -21,5 +21,5 @@ if [ "$(jq '.kept | length' <<<"$split")" -eq 0 ]; then
   echo "::error::the suite has no case with deterministic graders only"
   exit 1
 fi
-copy=$(bash .base/.github/scripts/plugin-eval/copy-plugin.sh "$DIR" evals-deterministic)
+copy=$(bash .base/.github/scripts/plugin-eval/copy-plugin.sh "$DIR")
 echo "dir=$copy" >>"$GITHUB_OUTPUT"

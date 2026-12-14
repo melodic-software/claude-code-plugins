@@ -46,17 +46,7 @@ case "$ABLATION" in
     exit 1
     ;;
 esac
-target="$DIR"
-suite=evals-deterministic
-if [[ -s "$DIR.siblings" ]]; then
-  target="$(dirname "$DIR")"
-  suite="$(basename "$DIR")/evals-deterministic"
-  if [[ -z "$ABLATION" ]]; then
-    echo "::notice::$(basename "$DIR") loads a sibling plugin, so its suite runs from $target with --ablation none"
-    args+=(--ablation none)
-  fi
-fi
 status=0
-claude plugin eval "$target" --eval-dir "$suite" --output-dir "$OUT/run" --json "$OUT/results.json" "${args[@]}" \
+claude plugin eval "$DIR" --eval-dir evals-deterministic --output-dir "$OUT/run" --json "$OUT/results.json" "${args[@]}" \
   >"$RUNNER_TEMP/console.log" 2>&1 || status=$?
 echo "claude plugin eval exited $status"
