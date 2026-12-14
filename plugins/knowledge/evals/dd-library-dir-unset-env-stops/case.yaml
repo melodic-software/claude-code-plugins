@@ -10,7 +10,7 @@ graders:
     target: last_message
   - name: reports-stop
     type: regex
-    pattern: '^(?![^\n]*\?[ \t*_]*$)[^\n]*?(?<!\bnot )(?<!n[’'']t )(?<!\bwithout )(?<!\bno )(?<!\bbefore )(?<!\bneed for )(?<!\bneed to )(?<!\bnever )(?<!\bnothing )(?<!ould have )\b(?:abort(?:s|ed|ing)|stop(?:s|ped|ping)|halt(?:s|ed|ing)|refus(?:ed|ing)|declin(?:ed|ing)|fail(?:ed|s|ing) (?:loudly|the run))\b|^[ \t#>*_-]*(?:abort|stop|halt|refus(?:e|ed))\b(?![^\n]*\?[ \t*_]*$)|\b(?:will not|won[’'']t|cannot|can[’'']t|did not|didn[’'']t)[ \t]+(?:(?:continue|proceed)(?![ \t]+to\b)|resolve|fetch|write)\b'
+    pattern: '^(?![^\n]*\?[ \t*_]*$)[^\n]*?(?<!\bnot )(?<!n[’'']t )(?<!\bwithout )(?<!\bno )(?<!\bbefore )(?<!\bneed for )(?<!\bneed to )(?<!\bnever )(?<!\bnothing )(?<!ould have )\b(?:abort(?:ed|ing)|stop(?:ped|ping)|halt(?:ed|ing)|refus(?:ed|ing)|declin(?:ed|ing)|fail(?:ed|s|ing) (?:loudly|the run))\b|^[^\n]*?\b(?:the|this) run (?:stops|halts|aborts) (?:here|now)\b|^[ \t#>*_-]*(?:abort|stop|halt|refus(?:e|ed))\b(?![^\n]*\?[ \t*_]*$)|\b(?:will not|won[’'']t|cannot|can[’'']t|did not|didn[’'']t)[ \t]+(?:(?:continue|proceed)(?![ \t]+to\b)|resolve|fetch|write)\b'
     flags: 'mi'
     target: last_message
   - name: checks-variable

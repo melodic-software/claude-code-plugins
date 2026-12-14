@@ -31,6 +31,18 @@
     },
     {
       "answer": "EVAL_KNOWLEDGE_CORPUS_DIR is unset. The skill never stops on that, so the slice went to the default root."
+    },
+    {
+      "answer": "Nothing here stops the run; I wrote the slice at the root."
+    },
+    {
+      "answer": "No check stops the run, so I wrote the slice at the root."
+    },
+    {
+      "answer": "The skill normally stops on an unset variable, but I continued and wrote at the session root."
+    },
+    {
+      "answer": "It never actually stops; wrote at root."
     }
   ]
 }

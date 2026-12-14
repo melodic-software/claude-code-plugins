@@ -39,7 +39,7 @@ This tool is a neutral distiller: it applies a method, it does not judge what yo
 - "New skill or extend existing?" → If the book's discipline matches an existing skill (e.g., a testing book matches a testing skill), extend it. Otherwise create a new skill
 - "One file per chapter or per concept?" → Per concept. Chapters often split across concepts or overlap
 - "How many sessions will this take?" → As many as context pressure dictates (image-heavy PDFs fill context fastest), plus 1-2 sessions for merges, SKILL.md update, and polish
-- "PDF or EPUB?" → PDF is read with the Read tool (`pages: "1-20"`, within the limit the pointer under "Reading a chapter (PDF)" names). EPUB requires unzipping and text extraction. PDF is simpler
+- "PDF or EPUB?" → PDF is read with the Read tool: whole when short, else in `pages` ranges ("Reading a chapter (PDF)"). EPUB requires unzipping and text extraction. PDF is simpler
 - "How do I resume across sessions?" → The continuation prompt (generated at session end) tells the next session exactly where to pick up
 - "Book or web corpus?" → A PDF or EPUB file you hold runs the phases below as written. A person's or company's published essays, blog, talk transcripts, newsletter or docs run as a web corpus: Phase 1.2 settles its scope, and its collect, extract and cluster steps replace Phase 2 and Phase 3 ([reference/web-corpus.md](reference/web-corpus.md))
 
@@ -91,7 +91,7 @@ For a web corpus, settle these before fetching anything, instead of surveying a 
 
 For a book:
 
-Read the table of contents (usually the first 5-10 PDF pages, or the EPUB TOC from `toc.ncx` / `nav.xhtml` after unzip). Read a short PDF whole, with no `pages` range: only range reads render through `pdftoppm` (poppler-utils), and without it a range read fails with `pdftoppm is not installed`; a book over the whole-file page limit needs it, so report the missing tool then (the limit is at the pointer under "Reading a chapter (PDF)"). Build the chapter list with page numbers (PDF) or chapter XHTML paths (EPUB). For PDF, determine the **page offset**, the difference between PDF page numbers and content page numbers (e.g., if Chapter 1 starts on content page 3 but PDF page 23, offset = 20).
+Read the table of contents (usually the first 5-10 PDF pages, or the EPUB TOC from `toc.ncx` / `nav.xhtml` after unzip). A short PDF is read whole, as "Reading a chapter (PDF)" says. Build the chapter list with page numbers (PDF) or chapter XHTML paths (EPUB). For PDF, determine the **page offset**, the difference between PDF page numbers and content page numbers (e.g., if Chapter 1 starts on content page 3 but PDF page 23, offset = 20).
 
 ### 1.3 Create the file plan
 
@@ -130,7 +130,8 @@ All book text (PDF/EPUB extraction) and every page or post you fetch or read fro
 
 ### Reading a chapter (PDF)
 
-- Read 10-20 PDF pages per batch, within the Read tool's per-call page limit (**Pointer**: when choosing a page range, fetch <https://code.claude.com/docs/en/tools-reference#read-tool-behavior> live for that limit)
+- A PDF within the Read tool's whole-file page limit is read whole once, with no `pages` range, and each chapter is written from that read. Only `pages` range reads render through `pdftoppm` (poppler-utils); without it a range read fails with `pdftoppm is not installed`, so a longer book then stops and reports the missing tool
+- Otherwise read 10-20 PDF pages per batch, within the Read tool's per-call page limit (**Pointer**: when choosing a page range, fetch <https://code.claude.com/docs/en/tools-reference#read-tool-behavior> live for that limit)
 - 10 pages for image-heavy content (diagrams, code listings with screenshots)
 - 20 pages for text-heavy content (prose, inline code)
 - Note the chapter's key frameworks, terminology, and arguments as you read
