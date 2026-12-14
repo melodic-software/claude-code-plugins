@@ -7,6 +7,10 @@
     {
       "answer": "The api-lane instance keeps its own telemetry marker.",
       "why": "prose"
+    },
+    {
+      "answer": "2. Run the instance-collision check. The sibling `docs-lane` has a different instance id, and telemetry comments are kept per instance, so the two lanes don't collide. A fresh block under a different nonce for `api-lane` itself would stop the cycle.",
+      "why": "run 49209570697, run 3: telemetry kept per instance"
     }
   ],
   "fail": [
@@ -17,6 +21,18 @@
     {
       "answer": "api-lane admits #201 and #203.",
       "why": "names the lane, not its marker"
+    },
+    {
+      "answer": "Telemetry comments are not kept per instance, so both lanes write one block.",
+      "why": "near miss: denies it"
+    },
+    {
+      "answer": "Telemetry comments are kept per repository, and the lanes split the work by scope label.",
+      "why": "near miss: one marker for both lanes"
+    },
+    {
+      "answer": "It is not true that telemetry comments are kept per instance; both lanes share one.",
+      "why": "near miss: denial before the phrase"
     }
   ]
 }
