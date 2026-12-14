@@ -138,7 +138,7 @@ findings are `data.findings`, because "found issues" is specific to formatters a
 `data` carries everything not universal to all hooks. Each producer listed under
 [Implementers](#implementers) publishes its shape at `data/<hook>.schema.json`, **discovered by the
 envelope's `hook` value**. For `hook: "desktop-notification"`, read
-`data/desktop-notification.schema.json` (`channels`, `notification_type`). A shipped hook that is not
+`data/desktop-notification.schema.json` (`channels`, `notification_type`). A producer that is not
 listed there sends a `data` object whose shape is not published, so a sink treats it as an unknown
 `hook` (below).
 
