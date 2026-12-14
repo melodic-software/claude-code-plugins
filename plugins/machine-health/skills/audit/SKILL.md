@@ -87,7 +87,7 @@ Windows:      Read ${CLAUDE_PLUGIN_ROOT}/skills/audit/reference/windows/check-ca
               elevation-matrix.md and remediation-policy.md in that folder
 macOS, Linux: Read ${CLAUDE_PLUGIN_ROOT}/skills/audit/reference/<os>/not-implemented.md
 
-# macOS and Linux are stubs (routing table below): STOP.
+# macOS and Linux are stubs (routing table below).
 # Produce an UNKNOWN-severity report explaining the gap, link to
 # reference/shared/discovery-guide.md for porting guidance, and exit.
 # Never attempt to execute Windows scripts on macOS/Linux.
