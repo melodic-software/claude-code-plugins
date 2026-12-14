@@ -79,8 +79,24 @@ Clicking the label must focus the input:
 </label>
 ```
 
-**Audit: Blocking.** An input with no associated label, or a label that doesn't focus its input when
-clicked.
+A screen reader announces an unlabeled input with no name, so the person filling it in has to guess
+what goes there. A search field with no room for a visible label still needs one: an `aria-label`,
+or a label that is hidden only visually.
+
+A placeholder is not a label. When a drawn stand-in takes the place of the hint, such as one that
+animates, keep the field's own non-empty `placeholder` and make it transparent through
+`::placeholder { color: transparent; }`. Never lower `opacity` on the field, which hides what the
+user types too. Mark the stand-in `aria-hidden="true"`, and give the field a real name all the same.
+How the stand-in moves is `../../animation/behaviors.md` `container-transform`.
+
+- **Pointer**: W3C Web Accessibility Initiative, Forms tutorial, Form Instructions, "Placeholder
+  text", <https://www.w3.org/WAI/tutorials/forms/instructions/#placeholder-text>
+
+Hunt for: a `<label>` with no `for` that does not wrap its input; an input whose only text is its
+`placeholder`; an input with neither a label nor an `aria-label` or `aria-labelledby`.
+
+**Audit: Blocking.** An input with no accessible name (no associated label, `aria-label` or
+`aria-labelledby`), or a visible label that doesn't focus its input when clicked.
 
 ## 3. Use the right input type and `autocomplete`
 

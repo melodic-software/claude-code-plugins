@@ -22,7 +22,9 @@ the WCAG 3 draft has not chosen its contrast algorithm.
 - Body text: at least 4.5:1 for level AA; 7:1 for AAA
 - Large text (18pt, or 14pt bold; at 1pt = 1.333px, approximately 24px and 18.5px): 3:1 for
   AA; 4.5:1 for AAA
-- UI components and meaningful graphics: 3:1
+- UI components and meaningful graphics: 3:1. The edge of a control counts only where nothing else
+  shows the control is there: one with visible content, such as a button with a text label, needs no
+  border at all
 
 Text that is pure decoration, part of an inactive control, or part of a logo has no contrast
 requirement. Placeholder text isn't exempt: if it carries information it needs 4.5:1 too, which
@@ -48,7 +50,11 @@ bar.
 
 **Audit: Blocking.** Against its real background, in either theme: body text or informative
 placeholder text under 4.5:1; large text, an icon, a control border or a meaningful graphic under
-3:1. These are the AA floors.
+3:1. These are the AA floors. An inactive (disabled) control is exempt, and a control border counts
+only where no visible content identifies the control.
+
+- **Pointer**: WCAG 2.2, Understanding Success Criterion 1.4.11 Non-text Contrast,
+  <https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html>
 
 **Audit: Important.** For a project held to AAA, text under its AAA ratio above.
 

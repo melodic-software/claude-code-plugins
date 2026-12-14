@@ -57,9 +57,9 @@ to click text that goes nowhere.
 
 ## Selection and highlights
 
-- `::selection` restyles highlighted text: an easy, quiet brand touch. Whatever
-  background/foreground pair you choose has to remain comfortably readable; a decorative selection
-  nobody can read is worse than the default.
+- `::selection` restyles highlighted text. The platform default comes first, and `../typography.md`
+  "Finish" says when a tint has a job to do. Whatever background/foreground pair you choose has to
+  remain comfortably readable; a selection nobody can read is worse than the default.
 - `user-select: none` belongs on button labels and control chrome, where a blue smear of selection
   reads as malfunction. Audit what select-all actually grabs on the page: it should collect
   content, not interface.
@@ -76,7 +76,8 @@ Baseline: [`::target-text`](https://developer.mozilla.org/en-US/docs/Web/CSS/::t
 
 - `::placeholder` restyles the ghost text in empty inputs. Keep it visibly lighter than entered
   text, but not so faint it fails contrast for the people who need it most; the ratio is the
-  `color` concern's.
+  `color` concern's. When a drawn stand-in takes the place of the hint, the rules for the native
+  placeholder are the `forms` concern's section 2.
 - `caret-color` tints the insertion bar to match the brand. That single property is effectively the
   whole API: replacing the caret outright means rebuilding text editing, which is almost never a
   good trade.

@@ -107,8 +107,12 @@ leads, and the review checklist below checks only what was built.
   [post](https://x.com/gabriell_lab/status/2081021694441914372),
   [corner-smoothing-skill](https://github.com/gabrielobholz/corner-smoothing-skill) (MIT).
 - **Layout changes keep each element's identity.** Give items stable keys and tween position, size
-  and radius; text moves with its box and never scales. For the library or view-transition API, take
-  the `animation-authoring` route in `routing.json`. Sources:
+  and radius. Size changes through a scale transform, and the text and other children inside are
+  counter-scaled, so they move with the box and never look stretched
+  (`../animation/catalog.md` "Properties"; an image that opens larger is `image-zoom` in
+  `../animation/behaviors.md`). The CSS and script are `/user-interface:write-css` recipe
+  `layout-change-that-animates`. For an animation library, take the `animation-authoring` route in
+  `routing.json`. Sources:
   [post](https://x.com/gabriell_lab/status/2089016710745534571),
   [post](https://x.com/gabriell_lab/status/2091140734560669972).
 - **Brief motion in named terms and numbers, not adjectives.** Name the scroll effect

@@ -24,7 +24,7 @@ people who need longer are the `accessibility` concern; how a toast or skeleton 
 
 Contents: 1 every view has four states, 2 empty states, 3 failed requests, 4 wait indicators, 5
 loading states hold the page's shape, 6 optimistic updates, 7 copy actions confirm, 8 feedback while
-the user acts, 9 toast duration, 10 badges and tags.
+the user acts, 9 messages that dismiss themselves, 10 badges and tags.
 
 ## 1. Every view has four states
 
@@ -137,6 +137,11 @@ that flashes on a fast response because nothing delays it.
 
 ## 5. Loading states hold the page's shape
 
+For navigation inside the app, remove the wait first: fetch the next view's data on an intent
+signal such as hover, or serve it from a client cache, so the view renders complete; skeletons and
+spinners cover the wait that is left. How to prefetch is in the documentation of the project's own
+router and data library; finding which wait to remove first is `/performance:target` (if enabled).
+
 A spinner collapses the page to nothing, then the content arrives and everything jumps. A skeleton
 occupies the same box the loaded content will, so nothing moves when the data lands.
 
@@ -195,6 +200,18 @@ Press feedback can still start on press: the feedback shows the press, and the a
 release. The rule covers an action the click commits (a submit, a delete, a navigation); opening a
 menu or a select, or starting a drag, on press commits nothing.
 
+A stepper button, which moves a value by one step, is the one control that may commit on press. With
+a mouse it steps on press and repeats while held: the first repeat comes after
+`animation.delay_ms.repeat_start`, the next ones every `animation.delay_ms.repeat_interval`. By
+touch, a tap steps on release and sliding off the button cancels it, and a held finger starts
+repeating after `animation.delay_ms.touch_repeat_start`. The repeat stops on release, on a canceled
+pointer, on blur and at the minimum or maximum. The keyboard and assistive technology step once per
+press. Pressing is safe here because the opposite button or the arrow keys undo a step.
+
+- **Pointer**: WCAG 2.2, Success Criterion 2.5.2 Pointer Cancellation, the "Abort or Undo" option,
+  <https://www.w3.org/TR/WCAG22/#pointer-cancellation>, and failure F101, "Description",
+  <https://www.w3.org/WAI/WCAG22/Techniques/failures/F101>
+
 Auto-advancing inputs (verification codes) feel clever until someone needs to correct a digit.
 Waiting for tab is safer.
 
@@ -202,17 +219,52 @@ Sliders update their value live during drag. On-release-only feels disconnected 
 values hard to hit.
 
 **Audit: Important.** An action that commits on `mousedown` or `pointerdown`, so dragging away
-cannot cancel it. A menu, a select or a drag that starts on press is not this finding.
+cannot cancel it. A menu, a select, a drag or a stepper button that acts on press is not this
+finding.
 
 **Audit: Suggestion.** A hover state that changes only color on a control nothing else marks as
 interactive; a code input that moves focus on its own; a slider that updates only on release.
 
-## 9. Toast duration scales with content
+## 9. A message that dismisses itself stays long enough to read
 
-Toast duration scales with content: compute it from word count at a reading speed in the
-`states.toast_reading_wpm` range instead of a flat 2s for every message.
+A message that goes away on its own and carries words (a toast, an inline text confirmation, a
+popover's success state) stays as long as its words take to read: compute the time from word count
+at a reading speed in the `states.toast_reading_wpm` range instead of a flat 2s for every message.
+A confirmation that is only an icon keeps `states.copy_confirm_ms` (section 7).
 
-**Audit: Suggestion.** One flat duration for every toast, whatever its length.
+A toast or snackbar also stays at least `states.toast_min_ms`, however few its words. A team may
+set a higher floor. No other message takes that floor.
+
+Neither time is enough by itself for someone who reads slowly or is looking elsewhere. When the
+information appears nowhere else, the message stays until the user dismisses it, or the page shows
+the same information inline. Pausing the time that is left is the `accessibility` concern's
+section 12.
+
+- **Pointer**: WCAG 2.2, Understanding Success Criterion 2.2.1 Timing Adjustable, the toast
+  example, <https://www.w3.org/WAI/WCAG22/Understanding/timing-adjustable.html>
+- **Pointer**: Material Design, Snackbar guidelines, the guidance for the web,
+  <https://m3.material.io/components/snackbar/guidelines>
+
+At most `states.toast_visible_max` toasts show at once, whichever way they stack; 1 means one at a
+time. The rest queue, and a queued toast's dismiss timer starts when it shows, not when it was
+raised. Where the project already stacks its toasts its own way, follow that and say where
+`states.toast_visible_max` disagrees with it.
+
+One operation gives one result. A toast that says an action is loading always ends in success or
+error, on a failure and on a timeout too, and never stays behind beside the result. Replacing the
+loading text in the same toast is one way to do that.
+
+**Audit: Important.** A loading toast that some path, a failure or a timeout included, never moves
+to success or error; a loading toast left on screen beside its result; or more than one result
+toast for one operation.
+
+Raise a toast from the action that caused it, not as a side effect of rendering, and give a toast
+with no timer a visible way to dismiss it. A form whose spinner never stops is the `forms`
+concern's section 8.
+
+**Audit: Suggestion.** One flat duration for every worded message that dismisses itself, whatever
+its length; a toast raised as a side effect of rendering; or a toast with no timer and no visible
+way to dismiss it.
 
 ## 10. Badges count, tags categorize
 

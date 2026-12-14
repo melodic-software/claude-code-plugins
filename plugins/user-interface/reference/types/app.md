@@ -18,6 +18,15 @@ before it inherits a brand, so read the project, then the platform.
 - Touch targets and spacing follow the platform guideline for the device.
 - An Electron or web-stack app follows `web.md` for its content and the host platform for its
   window chrome, menus and shortcuts.
+- Pick how a screen is presented by what the user is doing, unless the platform's own pattern says
+  otherwise. Going deeper in a hierarchy is a push. A short task tied to the current screen is a
+  sheet. Long, multi-step or immersive work gets a full screen. Always give a visible close control
+  besides the swipe, and make Back close it where the platform has one. Tab switches are `view-swap`
+  (`../animation/behaviors.md`), not a presentation.
+- Show one sheet or drawer at a time. If an action inside a sheet needs another sheet, close the
+  first and reopen it afterwards if needed. A short modal dialog (an alert, a confirmation, a brief
+  result) may open on top of a sheet or dialog; on close, focus returns to the control that opened
+  it. Never show more than one alert at once.
 
 - **Pointer**: Apple Human Interface Guidelines, <https://developer.apple.com/design/human-interface-guidelines>;
   Material 3, <https://m3.material.io/>; Fluent 2, <https://fluent2.microsoft.design/>

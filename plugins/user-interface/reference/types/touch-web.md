@@ -111,6 +111,20 @@ holding buttons; feedback shown only in a hover tooltip.
 **Audit: Important.** An action, or feedback, reachable only through hover: a control that is not
 rendered, or is invisible, until the pointer hovers its container.
 
+**One tap fires hover and click together.** On touch, a single tap sends `mouseenter` and `click`
+one after the other, so a hover animation and the click's own animation start at the same moment.
+When the hover state carries content, make the first tap show it, the second tap act, and a tap
+outside reset it. When it carries none, skip the hover animation on touch. Branch on the
+`pointerType` of each event (`pointerenter`, `pointerdown`), never on the viewport's width or on a
+media query for the primary pointer alone, because one device can send both kinds. Check the result
+on a phone: a browser that already holds the first tap back for hover can turn two taps into three.
+
+- **Pointer**: when reading which pointer sent an event, fetch W3C, Pointer Events, `pointerType`,
+  <https://www.w3.org/TR/pointerevents3/#dom-pointerevent-pointertype>
+
+Hunt for: `onMouseEnter` and `onClick` that both animate the same element, with no `pointerType`
+branch.
+
 **Tap highlight.** The browser's own tap highlight is the single loudest "this is a website"
 signal, and it fights whatever press feedback you designed. Which browsers paint it is the
 pointer's to say. Turn it off once, globally, with `-webkit-tap-highlight-color`. Then make sure
@@ -313,6 +327,32 @@ Hunt for: `100vh`, `h-screen`, `min-h-screen`, `max-h-screen`, `calc(100vh - …
 **Audit: Important.** `100vh` (or `h-screen`) on an app shell or bottom-pinned UI, or `100dvh` on a
 marketing hero, outside a desktop-only tool.
 
+**A block the user must see whole fits the smallest phone.** Some blocks fail when part of them is
+off screen, such as a dialog whose buttons sit below the edge. Such a block fits in `100svh` on the
+smallest phone the project supports. It still scrolls when zoom or larger text makes it taller.
+
+Take the phone's size from the project's stated device targets, otherwise `touch.check_width_px` by
+`touch.check_height_px`. Never scale one of the two sizes from the other.
+
+To check it, use `/playwright:playwright` (if enabled) or the project's own browser tool:
+
+1. Set the viewport's width and height to that size yourself, never through a device preset, which
+   replaces them with its own. Keep text at its default size and zoom at 100%. A headless browser
+   draws no browser bars, so `svh`, `dvh`, `lvh` and `vh` all equal the height you set.
+2. Read the height in px of an element set to `height: 100svh`. If it differs from the height you
+   set, report `fit not checked: rendered <probe> px, stated <H> px` and give no verdict.
+3. Measure the block in its shown state, rounding its height up. One exactly as tall as the viewport
+   fits. One that is taller only under zoom or larger text is no finding, as long as it scrolls.
+
+A finding reads `at <W>x<H>: block <N> px` and names where each of the two sizes came from. With no
+browser tool, list the block as not checked.
+
+- **Pointer**: when setting the viewport for a check, fetch Playwright, "Emulation", "Viewport",
+  <https://playwright.dev/docs/emulation#viewport>
+
+**Audit: Suggestion.** A block the user must see whole that is taller than the viewport at that
+size.
+
 **Safe areas are respected.** By default the browser letterboxes your page inside the safe area,
 leaving the notch, Dynamic Island, and home-indicator zones the body's background color. A native
 app paints edge to edge and pads its *content* away from those zones. `viewport-fit=cover` lets the
@@ -357,7 +397,8 @@ and sets only the vertical longhand on the root, leaving the horizontal axis to 
 When a modal or sheet is open, the page behind it must not scroll. Use a dialog primitive that locks
 scroll rather than `overflow: hidden` on `body`, which iOS Safari has a long history of ignoring for
 touch scrolling. Which primitive, and where its documentation lives, is
-`../component-libraries.md`'s choice; read its dialog page for how it locks scroll.
+`../component-libraries.md`'s choice; read its dialog page for how it locks scroll. When to use a
+sheet, a full screen or a page, and how many sheets show at once, is that file's rule too.
 
 - **Pointer**: when choosing an overscroll value, fetch MDN, `overscroll-behavior`, "Values",
   <https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/overscroll-behavior#values>
@@ -451,14 +492,15 @@ exceptions.
 **Audit: Important.** A page that scrolls sideways at `touch.check_width_px` wide, or
 `overflow-x: hidden` on `body` covering an element that overflows.
 
-**Fades on scrollers.** A fade on content that scrolls is allowed only on the four terms of recipe
+**Fades on scrollers.** A fade on content that scrolls is allowed only on the five terms of recipe
 `styles-that-apply-only-when-a-scroller-overflows`, which holds the rule and its code.
 
 Hunt for: `mask-image` or a gradient overlay on an element with `overflow: auto` or `scroll`.
 
-**Audit: Important.** A fade over a scrolling list that breaks one of the recipe's four terms:
-static, left on at an edge with nothing beyond it, the only sign the list scrolls, or fading a focus
-ring.
+**Audit: Important.** A fade over a scrolling list that breaks one of the recipe's five terms:
+static, left on at an edge with nothing beyond it, the only sign the list scrolls, fading a focus
+ring, or used where an edge shadow belongs, because the content must stay legible up to the edge or
+fixed chrome bounds the scroller.
 
 **The page scrollbar stays native.** Styled scrollbars belong only inside small scrollers, such as
 a code block; recipe `scrollbars-styled-only-inside-small-scrollers` holds the rule and its code.

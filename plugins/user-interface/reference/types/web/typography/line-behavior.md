@@ -6,15 +6,22 @@ characters belong in them. The rules these explain are in `../typography.md` "Li
 
 ## Measure
 
-The measure is the character count per line, and it has a comfort zone around
-`typography.measure_ch` characters for sustained reading. Far beyond it, the eye struggles to track
-back and find the next line's start; far below it, reading turns choppy.
+The measure is the character count per line. Its comfort zone for sustained reading is
+`typography.measure_ch_range` characters, and `typography.measure_ch` is the target inside it.
+Beyond the zone, the eye struggles to track back and find the next line's start; below it, reading
+turns choppy.
 
 The direct way to state it is `max-width: {{typography.measure_ch}}ch`, filled as
 [`values.md`](../../../values.md) says: the `ch` unit equals the width of the font's `0`, so it
 counts characters natively. A rem-based cap can land in the same zone; the unit is
 unimportant so long as a cap exists, and it should be rechecked whenever the body size or family
 changes, since the same width holds a different character count in a different font.
+
+Chinese, Japanese and Korean characters are about twice as wide, so cap that text in `ic`, the unit
+for a full-width character, at half the maximum of `typography.measure_ch_range`.
+
+- **Pointer**: WCAG 2.2, Understanding Success Criterion 1.4.8 Visual Presentation, the line length
+  for CJK text, <https://www.w3.org/WAI/WCAG22/Understanding/visual-presentation.html>
 
 ## Wrap modes
 

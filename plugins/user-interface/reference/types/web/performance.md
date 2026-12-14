@@ -99,8 +99,13 @@ positioned too (`position: relative`), so each row's `top` is measured from the 
 not from the nearest positioned element outside the scroller.
 
 Rendering 2,000 rows renders 2,000 rows. Only what's visible should exist in the DOM. The dev
-database had forty rows; the first real customer imports ten thousand. Lists over
-`performance.virtualize_min_items` items are virtualized.
+database had forty rows; the first real customer imports ten thousand. A list that can reach more
+than `performance.virtualize_min_items` rows is virtualized: count the rows it can reach, not the
+rows it has now. Where a profile of the list exists, the cost it measured decides instead of the
+count.
+
+- **Pointer**: when judging what a large DOM costs, fetch Chrome for Developers, "Optimize DOM
+  size", <https://developer.chrome.com/docs/performance/insights/dom-size>
 
 Hunt for: `.map()` over data with no cap, no pagination, and no virtualizer, in tables, feeds, logs,
 comboboxes, and pickers.
@@ -117,8 +122,8 @@ dependency the person approves.
 **Audit: Blocking.** A list, table, feed, log, combobox or picker that renders every item of data
 with no upper bound (user content, imports, logs) and has no cap, pagination or virtualizer.
 
-**Audit: Important.** A bounded list of more than `performance.virtualize_min_items` items rendered
-whole with no virtualizer.
+**Audit: Important.** A bounded list that can reach more than `performance.virtualize_min_items`
+rows, rendered whole with no virtualizer, unless a profile shows that its cost is small.
 
 ## 4. Stop work that's off-screen
 

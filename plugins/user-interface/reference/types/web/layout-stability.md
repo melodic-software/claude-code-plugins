@@ -71,19 +71,23 @@ a different height or row count than the loaded content, or text bars as tall as
 rather than the line; a list or table that empties on every filter, sort or page change;
 `next/image` with `fill` inside a parent that has no size; embeds and ad slots.
 
-**Audit: Blocking.** A dynamic number or async value with no reserved space or tabular numbers: it
-will shift the layout. Blocking applies where it arrives after first paint and moves content that is
-already on screen.
+What a shift moves decides its grade, here and in sections 3 and 6. A shift that moves a control on
+screen that a person can press is Blocking, because a click already on its way lands on something
+else. Any other shift costs the reader their place, and is Important.
 
-**Audit: Blocking.** Media with no reserved box that lands after first paint above content already
-on screen: an image, video, `<iframe>`, embed or ad slot with no dimensions or `aspect-ratio`, or a
-`next/image` with `fill` in a parent that has no size, placed in the first viewport.
+**Audit: Blocking.** A dynamic number or async value with no reserved space or tabular numbers that
+arrives after first paint and moves a control on screen that a person can press.
 
-**Audit: Important.** The same media placed below the first viewport, a skeleton or placeholder
-whose box differs from the loaded content, or a list that empties and regrows on every filter, sort
-or page change.
+**Audit: Blocking.** Media with no reserved box that lands after first paint and moves a control on
+screen that a person can press: an image, video, `<iframe>`, embed or ad slot with no dimensions or
+`aspect-ratio`, or a `next/image` with `fill` in a parent that has no size.
 
-Preload fonts so text doesn't reflow when they land:
+**Audit: Important.** The same number, value or media where it moves nothing a person can press, a
+skeleton or placeholder whose box differs from the loaded content, or a list that empties and
+regrows on every filter, sort or page change.
+
+Preload the font files the first viewport's text uses, and no others, so that text doesn't reflow
+when they land:
 
 ```jsx
 import { preload } from 'react-dom';
@@ -132,11 +136,21 @@ until the client knows the visitor is signed in, needs the same fixed or minimum
 submit button that changes its label while its request runs (the `forms` concern owns the pending
 state itself).
 
+Text that arrives late and whose width nobody knows, such as a user's or a team's name, goes last on
+a start-aligned line and stays on one line, truncated, so its arrival moves nothing else. In a
+centered, end-aligned or space-between row its growth still moves what sits beside it. By default a
+fixed-size stand-in, such as an avatar or an icon, can hold the place until the text lands.
+
+A number whose digits roll or animate can also keep its neighbors still by reserving the slot for the
+widest value. Its width, how the digits move, the one accessible name the whole value needs and the
+Blocking grade for exposing its digit columns are `../../animation/behaviors.md` `number-change`.
+
 Hunt for: counters, timers, prices, percentages, table number columns, and pagination without
 `tabular-nums`; buttons with swapping labels and no fixed or minimum width.
 
 A number that updates in place while on screen (a timer, a counter, a live price) with proportional
-digits takes the Blocking tag of section 2.
+digits takes section 2's grade: Blocking when its jitter moves a control a person can press,
+Important when it does not.
 
 **Audit: Important.** A button or call to action whose label changes with no fixed or minimum width,
 or percentages and pagination that change between views with proportional digits.
@@ -243,8 +257,22 @@ thread, or new entries added above a feed the reader has scrolled into. Keep wha
 where it was. Where the browser's scroll anchoring does not hold it in a browser the project
 targets, measure the height added above and scroll by that much before the next paint.
 
-**Audit: Important.** A banner, bar or prompt that mounts after load in the flow and pushes the page
-down, or items inserted above the reader that move what they were reading.
+When the server pushes items in, prefer a control that says how many are waiting ("Show 3 new") to
+inserting them at or above the reader's position, wherever the reader is. At the very top of a
+scroller the browser never picks an anchor, so an arrival pushes down what the reader sees unless it
+is held back or that measured scroll makes up for it. Further down, anchoring or the measured scroll
+holds the place, and the control still lets the reader decide when the content changes. A view that
+follows the live edge, such as a chat, a log or a ticker, keeps appending as items arrive. Items the
+reader asked for, such as older messages, keep the measured scroll.
+
+- **Pointer**: WCAG 2.2, technique G76, letting the user control when content updates,
+  <https://www.w3.org/WAI/WCAG22/Techniques/general/G76>, and CSS Scroll Anchoring, "Anchor Node
+  Selection", <https://drafts.csswg.org/css-scroll-anchoring/#anchor-node-selection>
+
+**Audit: Blocking.** A banner, bar or prompt that mounts after load in the flow, or items inserted
+above the reader, pushing a control on screen that a person can press.
+
+**Audit: Important.** The same where it moves only what the person was reading.
 
 ## 7. Long content is handled
 

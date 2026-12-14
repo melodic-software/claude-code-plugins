@@ -61,7 +61,8 @@ the other theme is the `theming` concern; the framework's default page title and
    tell: a page can survive a common layout, but not indigo-to-purple.
 4. Put a point of view back in (see "Looking designed by someone").
 5. Final read: "What here would make a designer suspect a model built this?" Fix it. Repeat until
-   the answer is nothing.
+   the answer is nothing. Check the fix too: it must not have landed on the next stock template,
+   such as a cream ground under a high-contrast serif.
 
 ## 2. Subtract first
 
@@ -127,6 +128,15 @@ product is used, not from vibes.
 
 **Audit: Suggestion.** A dark default theme with glowing borders or neon accents that nothing about
 the product's use explains.
+
+### Cream is where the purple page went next
+
+A cream or pale-paper ground, often under a high-contrast serif, is the stock answer to the indigo
+page. Cream is not banned; *unchosen* cream is. Keep it when the product's brand, content or setting
+calls for a warm, papery surface. When nothing does, take the ground from the palette you derived.
+
+**Audit: Suggestion.** On a marketing or brand surface, a cream or pale-paper ground where nothing
+in the project chose it.
 
 ## 4. Typography
 
@@ -221,7 +231,8 @@ applying the effect without its reason, which is exactly how a model uses it.
 
 Blurred gradient orbs and animated blobs exist to fill space nobody decided how to use.
 Delete them. If the background feels empty afterward, the foreground content is too weak: fix that
-instead.
+instead. One small element inside an illustration may drift as decoration, on the terms of the
+`marketing-pages` concern's section 2.
 
 **Audit: Suggestion.** A `backdrop-filter` blur over a flat background, or a blurred orb or blob
 whose only job is filling space.

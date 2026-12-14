@@ -17,10 +17,10 @@ This concern goes first on almost every interface feature. It owns hierarchy, sp
 alignment.
 
 A worked example: a domains settings page that looks generated, a card with a gradient, emoji and
-badges around a table and an add-domain field. The layout pass asked to fix the hierarchy and
-spacing, and to drop anything that isn't adding value. After it, the card, the gradient, and the
-sparkle are gone. The title is now the biggest thing on the page, the status is a dot with quiet
-text, and there's one primary button. The page now has a clear hierarchy and one next step.
+badges around a table and an add-domain field. The direction picked for it drops the card, the
+gradient and the sparkle, because none of them adds value. Layout then makes the title the biggest
+thing on the page, turns the status into a dot with quiet text, and leaves one primary button. The
+page now has a clear hierarchy and one next step.
 
 The form is still broken though: no validation, and any text is added to the list. That's fine,
 because layout doesn't own forms. Next comes one concern for whatever the screen is made of:
@@ -35,9 +35,10 @@ because layout doesn't own forms. Next comes one concern for whatever the screen
 
 1. **One primary action per view.** If three buttons carry equal visual weight, none of them is the
    next step. Demote: primary, secondary ghost, text link. Secondary actions are visually quieter.
-2. **Hierarchy is subtraction.** Make the important thing prominent by making everything else
-   recede; don't make everything louder, because equal emphasis everywhere leaves no focal point.
-   Fewer borders, fewer shadows, fewer competing focal points.
+2. **Hierarchy is subtraction.** Name the one element that matters most on the screen and make it
+   the biggest. Make the important thing prominent by making everything else recede; don't make
+   everything louder, because equal emphasis everywhere leaves no focal point. Fewer borders, fewer
+   shadows, fewer competing focal points.
 3. **Space with system, not eyeballing.** Spacing follows a consistent scale, not arbitrary one-off
    values, and `gap` over per-child margins.
 4. **Know when to break the rules.** A rule here is the default; context decides, as the
@@ -60,6 +61,12 @@ concern. A finding against principles 5 to 8 takes its severity from that owner.
 
 **Audit: Suggestion.** Everything emphasized at once: competing focal points, or borders and
 shadows added where removing something would have made the important thing stand out.
+
+**Audit: Suggestion.** A grid of tiles that each hold one fact about the same thing (its plan, its
+owner, its status), where a list of labels and values (`<dl>`) says as much with less around it. By
+default, merge related facts, and fold a status word into the line it qualifies with a color or icon
+cue beside it, as the dot with quiet text does in section 1. Never leave a status as plain text
+alone where people scan a list of items for it.
 
 Generic copy ("Submit", "Invalid input") is graded by `../../principles.md`, "Plain-language copy";
 a field error that names no fix is the `forms` concern's.
@@ -88,12 +95,12 @@ Mathematical centering often reads as off-center; nudge elements until they look
 
 - Button with trailing icon: icon-side padding = text-side padding − `spacing.optical_icon_px`
   (`pl-4 pr-3.5`). Those are Tailwind classes; in plain CSS, `padding-inline: 16px 14px`.
-- Play triangles: shift `spacing.optical_icon_px` toward the pointed side (a `margin-left`).
-- Asymmetric icons (stars, arrows, carets): fix the SVG viewBox/path itself; a
-  `spacing.optical_icon_px` margin is the fallback.
+- Asymmetric icons (play triangles, stars, arrows, carets): fix the SVG viewBox/path itself. How far
+  to shift one you cannot fix is the `icons` concern, section 2, item 5.
 
 **Audit: Suggestion.** Edges that almost line up, or an icon visually off-center in a button: trim
-the icon-side padding by `spacing.optical_icon_px`; fix the SVG for asymmetric icons.
+the icon-side padding by `spacing.optical_icon_px`, and fix or shift an asymmetric icon as the
+`icons` concern says.
 
 ## 5. Grids and containers
 

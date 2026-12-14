@@ -14,7 +14,7 @@
 - [10. Async changes are announced](#10-async-changes-are-announced)
 - [11. Tooltips hold no interactive content, and feedback stays on the page](#11-tooltips-hold-no-interactive-content-and-feedback-stays-on-the-page)
 - [12. Time-limited actions pause when the tab is hidden](#12-time-limited-actions-pause-when-the-tab-is-hidden)
-- [13. Shortcuts show the right modifier](#13-shortcuts-show-the-right-modifier)
+- [13. Shortcuts show the right modifier and never fire by accident](#13-shortcuts-show-the-right-modifier-and-never-fire-by-accident)
 - [14. Submenus keep a safe path](#14-submenus-keep-a-safe-path)
 - [15. Disabled controls are disabled](#15-disabled-controls-are-disabled)
 - [16. Checking the focus path](#16-checking-the-focus-path)
@@ -53,6 +53,10 @@ recipe carves out.
 **Audit: Important.** A card wrapped whole in one link while it also holds another link or a
 button, or a card whose several links all go to the same place: keyboard and screen-reader users
 meet nested or repeated targets.
+
+**Audit: Suggestion.** A card holding text a person may read or copy, wrapped whole in one link
+outside the tile that recipe carves out: its text cannot be selected, and the whole card becomes
+the link's name. Where the wrapped content gives the link no name at all, section 3 grades it.
 
 ## 1. Every action works from the keyboard
 
@@ -139,8 +143,8 @@ is a blocker.
 
 The code-built illustration's role and name are the `marketing-pages` concern's rule.
 
-**Audit: Blocking.** An icon-only button or link with no accessible name, or the only product shot
-with no `alt`.
+**Audit: Blocking.** A button or link with no accessible name (an icon-only control, or a link
+wrapping content that gives none), or the only product shot with no `alt`.
 
 **Audit: Important.** A label that names the element or the icon instead of the action; an `<img>`
 with no `alt`, or with a file name as its `alt`; a decorative icon or `<svg>` left exposed beside
@@ -200,7 +204,17 @@ that attribute depends on the framework and its version: check its own documenta
 version the project runs before passing one.
 
 `display: none` also works when the panel doesn't animate. To keep an exit animation, delay the
-flip: `transition: visibility 0s 200ms` on close.
+flip on close until the exit ends, and list it beside the exit's own transitions:
+
+```css
+.panel[data-closed] {
+  transition-property: visibility;
+  transition-duration: 0s;
+  transition-delay: 200ms; /* as long as the exit */
+}
+```
+
+Why the delay is its own longhand is in `/user-interface:write-css` recipe `motion-tokens`.
 
 `aria-hidden="true"` alone is not this fix: it leaves the panel's controls in the tab order, which
 is what this check grades. What `inert` takes out of reach is in the pointer.
@@ -404,7 +418,7 @@ toasts that don't pause on hover or focus.
 a toast that does not pause on hover or focus, or an authentication or session-expiry timer that
 pauses while the tab is hidden.
 
-## 13. Shortcuts show the right modifier
+## 13. Shortcuts show the right modifier and never fire by accident
 
 "⌘K" on Windows is a lie. Detect the platform, show `Ctrl` elsewhere, and bind the matching key
 (`e.metaKey || e.ctrlKey`).
@@ -426,17 +440,53 @@ use.
 **Audit: Suggestion.** A shortcut hint that shows `⌘` or `Cmd` on every platform, or a binding that
 listens for only one of `metaKey` and `ctrlKey`.
 
+A shortcut made only of characters (a letter, Shift plus a letter, a digit, punctuation, a symbol)
+is easy to set off by accident, above all for people who control the computer by voice. At page
+level it needs one of three ways out: the user can turn it off, the user can remap it to include a
+non-printable key such as Ctrl or Alt, or it works only while the component it belongs to has
+focus.
+
+It also stays quiet while the user is typing in a field. That guard is good practice and is not one
+of the three ways out. Two kinds of shortcut belong inside a field and are no finding: one the
+focused field owns, such as a slash command in an editor, and a modifier chord that conventionally
+works there (Ctrl/Cmd+Enter, Ctrl/Cmd+S).
+
+**Hunt for:** a `keydown` listener on `window` or `document` that compares `event.key` with a bare
+character, with no setting that turns the shortcut off or remaps it, or no check of what has focus.
+
+- **Pointer**: WCAG 2.2, Understanding Success Criterion 2.1.4 Character Key Shortcuts,
+  <https://www.w3.org/WAI/WCAG22/Understanding/character-key-shortcuts.html>, and its failure F99,
+  <https://www.w3.org/WAI/WCAG22/Techniques/failures/F99>
+
+**Audit: Blocking.** A page-level shortcut made only of character keys that the user can neither
+turn off nor remap to include a non-printable key, and that is not limited to while its component
+has focus.
+
+**Audit: Important.** A page-level character-key shortcut that still fires while focus is in an
+`input`, `textarea`, `select` or `contenteditable` element.
+
 ## 14. Submenus keep a safe path
 
 **Submenu safe area.** Users move the cursor diagonally from a parent item toward its submenu.
 Without a safe zone, that diagonal path exits the trigger and the submenu closes. Carve out a
-triangular safe area with `clip-path`:
+triangular safe area with `clip-path`, and give it a size: a positioned pseudo-element with empty
+content and no size is zero wide and zero tall, so there is nothing to clip.
 
 ```css
-.submenu-trigger::after {
+.submenu-trigger {
+  position: relative;
+}
+
+/* Only while the submenu is open, so it never covers the items under a closed one */
+.submenu-trigger[aria-expanded="true"]::after {
   content: '';
   position: absolute;
-  /* Creates a "safe zone" for cursor movement */
+  z-index: 1;
+  inset-block-start: 0;
+  inset-inline: 0;
+  /* The open submenu's height; three times the trigger's own height until that is set */
+  block-size: var(--submenu-height, 300%);
+  /* Creates a "safe zone" for cursor movement toward a submenu on the right */
   clip-path: polygon(0 0, 100% 0, 100% 100%);
   /* Adjust based on submenu position */
 }

@@ -20,7 +20,22 @@
         "drag",
         "swipe",
         "jank",
-        "dropped frames"
+        "dropped frames",
+        "stutter",
+        "lag",
+        "fps",
+        "will-change",
+        "compositing",
+        "animated blur",
+        "interrupt",
+        "interruptible",
+        "jumps when closed quickly",
+        "cannot close until it opens",
+        "tooltip delay",
+        "reading progress",
+        "scroll progress",
+        "feels slow",
+        "make it faster"
       ],
       "spokes": [
         {
@@ -29,7 +44,7 @@
         },
         {
           "path": "reference/animation/behaviors.md",
-          "read_when": "a known component moves: modal, popover, menu, toast, tooltip, drawer, accordion, icon swap, section entrance"
+          "read_when": "a known component moves: modal, popover, menu, toast, tooltip, drawer, accordion, card stack, icon swap, changing number, image zoom, section entrance, scroll reveal (reveal on scroll), reading or scroll progress"
         },
         {
           "path": "reference/animation/gestures.md",
@@ -49,7 +64,7 @@
         "animation-audit"
       ],
       "audit": {
-        "order": 4,
+        "order": 6,
         "procedure": "skills/audit/reference/motion.md"
       }
     },
@@ -75,7 +90,10 @@
         "asChild",
         "render prop",
         "slot props",
-        "forward ref"
+        "forward ref",
+        "prop drilling",
+        "boolean props",
+        "too many props"
       ],
       "spokes": [
         {
@@ -88,7 +106,7 @@
         "component-libraries"
       ],
       "audit": {
-        "order": 8,
+        "order": 10,
         "procedure": null
       }
     },
@@ -111,7 +129,8 @@
         "primary action",
         "z-index",
         "stacking order",
-        "density"
+        "density",
+        "toast sits behind a dialog"
       ],
       "spokes": [
         {
@@ -126,7 +145,7 @@
       ],
       "routing_concerns": [],
       "audit": {
-        "order": 5,
+        "order": 7,
         "procedure": null
       }
     },
@@ -149,7 +168,18 @@
         "text wrapping",
         "truncation",
         "underline",
-        "variable font"
+        "variable font",
+        "OpenType features",
+        "font weight",
+        "readability",
+        "text selection",
+        "caret",
+        "placeholder styling",
+        "font smoothing",
+        "text-box trim",
+        "smart quotes",
+        "drop cap",
+        "right-to-left"
       ],
       "spokes": [
         {
@@ -185,7 +215,7 @@
         "typography-color"
       ],
       "audit": {
-        "order": 6,
+        "order": 8,
         "procedure": null
       }
     },
@@ -240,7 +270,7 @@
         "typography-color"
       ],
       "audit": {
-        "order": 11,
+        "order": 4,
         "procedure": null
       }
     },
@@ -278,7 +308,7 @@
       ],
       "routing_concerns": [],
       "audit": {
-        "order": 7,
+        "order": 9,
         "procedure": null
       }
     },
@@ -301,7 +331,18 @@
         "Enter to submit",
         "autocomplete",
         "checkbox",
-        "signup form"
+        "signup form",
+        "delete confirmation",
+        "destructive action",
+        "autofocus",
+        "disabled or loading button",
+        "login form",
+        "password field",
+        "radio button",
+        "clear button",
+        "input icon",
+        "keyboard shortcut",
+        "onClick on a div or span"
       ],
       "spokes": [
         {
@@ -314,7 +355,7 @@
       ],
       "routing_concerns": [],
       "audit": {
-        "order": 12,
+        "order": 3,
         "procedure": null
       }
     },
@@ -337,7 +378,19 @@
         "documentation site",
         "call to action",
         "open graph image",
-        "RSS feed"
+        "RSS feed",
+        "scroll reveal",
+        "reveal on scroll",
+        "scroll or intro animation",
+        "parallax",
+        "scrolljacking",
+        "pinned or sticky section",
+        "auto-advancing carousel",
+        "SEO metadata",
+        "copy-code button",
+        "copy as markdown",
+        "nav dropdown",
+        "waitlist"
       ],
       "spokes": [
         {
@@ -411,7 +464,13 @@
         "bold on hover",
         "flash on refresh",
         "banner pushes content",
-        "long names break the layout"
+        "long names break the layout",
+        "font loading swap",
+        "click lands on the wrong control",
+        "repeated clicks miss",
+        "polish pass",
+        "feels unfinished",
+        "feels cheap"
       ],
       "spokes": [
         {
@@ -424,8 +483,8 @@
       ],
       "routing_concerns": [],
       "audit": {
-        "order": 3,
-        "procedure": null
+        "order": 5,
+        "procedure": "skills/audit/reference/layout-stability.md"
       }
     },
     {
@@ -447,7 +506,9 @@
         "optimistic update",
         "copy to clipboard",
         "toast display time",
-        "badge or tag"
+        "badge or tag",
+        "toast shows twice",
+        "toast never closes"
       ],
       "spokes": [
         {
@@ -458,7 +519,7 @@
       "recipes": [],
       "routing_concerns": [],
       "audit": {
-        "order": 10,
+        "order": 12,
         "procedure": null
       }
     },
@@ -517,7 +578,8 @@
         "emoji icons",
         "fake testimonials",
         "placeholder content",
-        "lorem ipsum"
+        "lorem ipsum",
+        "looks like every other site"
       ],
       "spokes": [
         {
@@ -554,7 +616,12 @@
         "inert",
         "navigation drawer",
         "closed panel",
-        "icon button"
+        "icon button",
+        "keyboard shortcut",
+        "submenu",
+        "countdown",
+        "session timer",
+        "toast timer"
       ],
       "spokes": [
         {
@@ -595,7 +662,16 @@
         "scrolls sideways",
         "page zooms in",
         "maximum-scale",
-        "pinch to zoom"
+        "pinch to zoom",
+        "keyboard covers the input",
+        "browser toolbar",
+        "address bar",
+        "home indicator",
+        "long press selects text",
+        "tap feels laggy",
+        "feels like a website",
+        "PWA",
+        "carousel"
       ],
       "spokes": [
         {
@@ -635,7 +711,14 @@
         "static generation",
         "autoplay video",
         "thousands of rows",
-        "list scrolls slowly"
+        "list scrolls slowly",
+        "feels slow",
+        "make it faster",
+        "scroll stutters",
+        "infinite scroll",
+        "off-screen work",
+        "re-renders",
+        "IntersectionObserver"
       ],
       "spokes": [
         {
@@ -646,7 +729,7 @@
       "recipes": [],
       "routing_concerns": [],
       "audit": {
-        "order": 9,
+        "order": 11,
         "procedure": null
       }
     }

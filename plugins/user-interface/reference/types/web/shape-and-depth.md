@@ -1,9 +1,9 @@
 # Shape and depth
 
-Read this when a web surface is styled or looks off where surfaces meet: cards, buttons,
-containers, modals, dropdowns and images, their radii, shadows, borders, gradients, fades and image
-edges. The project's own shadow, radius and border tokens and its styling system win over every
-rule here; suggest a change to them, never override them.
+Read this when a web surface is styled or looks off where surfaces meet: cards, buttons, containers,
+modals, dropdowns, fixed or translucent bars and images, their radii, shadows, borders, gradients,
+fades and image edges. The project's own shadow, radius and border tokens and its styling system win
+over every rule here; suggest a change to them, never override them.
 
 The CSS that implements these rules is in `/user-interface:write-css`: its `spacing-and-shape.md`,
 `motion.md` and `scroll-and-viewport.md` recipes, named by id beside the rule that uses them.
@@ -23,7 +23,8 @@ dark mode. Each is cheap to fix.
 - [3. Hairline borders on high-density screens](#3-hairline-borders-on-high-density-screens)
 - [4. Eased gradients, masks for fades](#4-eased-gradients-masks-for-fades)
 - [5. Image outlines: pure black or pure white only](#5-image-outlines-pure-black-or-pure-white-only)
-- [6. Next to this concern](#6-next-to-this-concern)
+- [6. Translucent controls and navigation](#6-translucent-controls-and-navigation)
+- [7. Next to this concern](#7-next-to-this-concern)
 
 ## 1. Derive nested radii, don't repeat them
 
@@ -129,28 +130,35 @@ against one specific background, and the edge reads flat. Replace it with a shad
 three ingredients: a `css.border_px.standard` spread that stands in for the border, a tight crisp
 layer just beneath the element, and a wider soft layer for ambient depth.
 
-Stacked depth shadows can't be seen against dark surfaces. When the theme goes dark, collapse each
-shadow token down to one low-opacity white ring at `css.border_px.standard`.
+The light stack can't be seen against dark surfaces, so cards that keep it disappear when the theme
+goes dark. Two fixes work: collapse each shadow token down to one low-opacity white ring at
+`css.border_px.standard`, which is what the `css.elevation.dark` keys hold by default, or set those
+keys to a stronger dark stack.
+
+The four keys are starting values, one shadow list each. The project's own elevation tokens win over
+them; `../../values.md` says how a key fills a placeholder.
 
 ```css
 :root {
-  --elevation-raised:
-    0 0 0 1px oklch(0 0 none / 0.05),
-    0 1px 3px oklch(0 0 none / 0.05),
-    0 4px 10px -4px oklch(0 0 none / 0.05);
-  --elevation-raised-hover:
-    0 0 0 1px oklch(0 0 none / 0.07),
-    0 1px 3px oklch(0 0 none / 0.07),
-    0 4px 10px -4px oklch(0 0 none / 0.08);
+  --elevation-raised: {{css.elevation.light.raised}};
+  --elevation-raised-hover: {{css.elevation.light.raised_hover}};
 }
 
 /* Hook into however the project switches themes:
    a class, a data attribute, or prefers-color-scheme */
 .dark {
-  --elevation-raised: 0 0 0 1px oklch(1 0 none / 0.09);
-  --elevation-raised-hover: 0 0 0 1px oklch(1 0 none / 0.14);
+  --elevation-raised: {{css.elevation.dark.raised}};
+  --elevation-raised-hover: {{css.elevation.dark.raised_hover}};
 }
 ```
+
+A shadow is for a surface that sits above its neighbors. Neighbors on the same plane, such as a
+sidebar beside the page or two panels side by side, separate by a step in background tone instead.
+Where that step is the only thing that identifies an interactive surface, its edge keeps 3:1 against
+what is next to it.
+
+- **Pointer**: WCAG 2.2, Understanding Success Criterion 1.4.11 Non-text Contrast,
+  <https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html>
 
 For hover, transition only the shadow, nothing else:
 
@@ -193,13 +201,20 @@ layouts.
 one-off shadow values, or depth borders on some surfaces and shadow tokens on others.
 
 **Audit: Important.** A dark theme that keeps the light shadow stack, so cards disappear in dark
-mode; collapse it to the white ring.
+mode. Either fix clears it: the white ring, or a stronger dark stack set through the
+`css.elevation.dark` keys.
 
 **Audit: Important.** A form field's visible edge, a row divider or a table gridline converted to a
 shadow.
 
 **Audit: Suggestion.** A card, bordered button or container that signals depth with a solid border,
 so it looks flat against the page rather than raised; swap in the layered shadow token.
+
+**Audit: Suggestion.** A card at rest with the shadow of a dialog: one large offset and a wide blur,
+with no ring to draw its edge, at the largest steps of the elevation ramp. A resting card takes the
+low steps, and the largest ones belong to dialogs. Judge it by offset and blur, never by how many
+layers the shadow has. The ramp is the project's own; with none, the one its styling framework
+ships; with neither, this is no finding.
 
 **Audit: Suggestion.** A shadow hover that transitions `all` and feels laggy or heavy; scope the
 transition to `box-shadow` only.
@@ -251,6 +266,15 @@ content or background, where a gradient overlay only matches one background colo
 
 A fade on content that scrolls is a different case with its own rules: recipe
 `styles-that-apply-only-when-a-scroller-overflows`.
+
+**An edge under a fixed bar.** Where page content scrolls under a fixed bar, an edge treatment may
+replace the bar's divider, shown only while content is underneath. Default to an edge shadow or a
+more opaque edge, the same choice that recipe makes for a scroller bounded by fixed chrome. Use a
+soft fade only after checking that the bar's controls and text stay legible over the lightest and
+the darkest content that can pass beneath it. Under `prefers-contrast: more`, keep a solid edge.
+
+- **Pointer**: MDN, `prefers-contrast`,
+  <https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/At-rules/@media/prefers-contrast>
 
 **Audit: Suggestion.** Gradients and fades that are not smooth: visible stripes across a large
 gradient (banding) or a hard stop; add eased intermediate stops.
@@ -321,7 +345,40 @@ around a photo. In forced colors mode the browser replaces the authored outline 
 the accent color, so its edges look dirty or smudged; switch to pure black or white at
 `css.image_outline.opacity`, `css.border_px.standard` wide and inset by its width.
 
-## 6. Next to this concern
+## 6. Translucent controls and navigation
+
+A control or a navigation bar that floats over content may be translucent, with the content blurred
+behind it, when all four of these hold:
+
+- **Small.** It covers a bar or a control, never the viewport. What a blur costs grows with the area
+  it covers.
+- **Measured.** Its scrolling was measured on the slowest device the project targets.
+- **An opaque fallback.** Where the blur is not supported, the surface is solid:
+
+  ```css
+  @supports not (backdrop-filter: blur(1px)) {
+    .toolbar {
+      background: var(--surface); /* the project's opaque surface token */
+    }
+  }
+  ```
+
+- **Readable.** Its text and icons keep the `color` concern's contrast over the worst content that
+  can pass beneath it, not over the page at rest.
+
+A solid surface under `prefers-reduced-transparency` is a welcome addition and never the only
+fallback; the pointer says where it works. Glass as decoration, with nothing meaningful behind it,
+is the `generic-defaults` concern's finding.
+
+- **Pointer**: web.dev, backdrop-filter, <https://web.dev/articles/backdrop-filter>, and MDN,
+  `prefers-reduced-transparency`,
+  <https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/At-rules/@media/prefers-reduced-transparency>
+
+**Audit: Important.** A `backdrop-filter` blur on a control or a bar over scrolling content that
+nobody measured on the slowest target device. A blur on a full-viewport overlay or a sticky header
+is graded in `../../animation/performance.md`, not again here.
+
+## 7. Next to this concern
 
 Flipping a numbered variable scale at the theme root instead of per-component `dark:` overrides
 belongs to `theming`. Which colors the dark-mode surfaces take is the `color` concern's dark mode

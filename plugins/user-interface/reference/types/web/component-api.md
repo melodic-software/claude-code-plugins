@@ -145,6 +145,14 @@ Layer customization in this order:
 3. **className**: escape hatch for one-off overrides
 4. **asChild**: render as a different element (section 7)
 
+Where a component offers `className`, the consumer's override must actually win the cascade. Drop
+the component's own conflicting classes when the two lists merge, or put the component's styles in
+an earlier cascade layer or at zero specificity. Never rely on the order of names in the `class`
+attribute: it plays no part in which declaration wins.
+
+- **Pointer**: MDN, Introduction to the CSS cascade,
+  <https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Cascade/Introduction>
+
 Boolean soup instead of variants is the common way to get this wrong. `<Button primary large
 rounded>` invites invalid combinations. Use `<Button variant="primary" size="lg" radius="full">`.
 
@@ -173,8 +181,19 @@ in the layers above, because an agent given an arbitrary `className` can use it 
 and colors; keep it for components only people compose. A project can go further and allow only its
 own components, never raw HTML elements, in agent-written code.
 
-- **Pointer**: Figma, design-system guidelines for Make kits, the example `button.md`,
+A call site may place such a component and never restyles it. By default the placement comes from
+around the component: a layout wrapper or the parent's own stack or grid sets the gap, the width and
+the alignment. A project that wants placement on the component itself can add one prop typed to the
+placement properties only (margin, width, flex and grid item, position), so a color, a type style or
+the internal padding passed through it fails the build.
+
+- **Pointer**: for closed variant sets, Figma, design-system guidelines for Make kits, the example
+  `button.md`,
   <https://help.figma.com/hc/en-us/articles/43602393097239-Write-design-system-guidelines-for-Make-kits#h_01S60MHT1T2MH1K3JKFQJCMAK8>
+- **Pointer**: for leaving `className` out, Shopify Polaris, "Pass through `className` and `style`
+  props", <https://github.com/Shopify/polaris-react-archive/issues/726>
+- **Pointer**: for a prop typed to the placement properties, React Spectrum, Styling, "Spectrum
+  components", <https://react-spectrum.adobe.com/styling#spectrum-components>
 - **Correlate with**: Polar's post on its LLM-safe design system,
   <https://polar.sh/blog/orbit-llm-safe-design-system>
 
@@ -182,7 +201,15 @@ own components, never raw HTML elements, in agent-written code.
 existing values would make an invented one fail the build, or a call site using a variant the
 component does not define.
 
+**Audit: Important.** A call site that restyles a component agents build with: its color, type,
+internal padding, radius or effects changed through a class, an inline style or a selector that
+reaches inside it, where a variant or a token should carry the change.
+
 ## 4. Name props like the platform does
+
+A thin styled wrapper over a primitives library, in a project with no naming convention of its own,
+keeps that library's part and prop names, so its documentation still applies to the wrapper. A
+design system that promises a stable API across library changes may keep its own names.
 
 Be consistent across every component, mirror HTML where possible:
 
@@ -224,7 +251,8 @@ Event handlers are prefixed with `on`:
 Props are named for intent, and the common case is a one-liner.
 
 **Audit: Suggestion.** A prop name that differs from the HTML attribute or from the same prop on a
-sibling component, a negative boolean, or an event handler without the `on` prefix.
+sibling component, a negative boolean, or an event handler without the `on` prefix. A name kept
+from the wrapped library is no finding.
 
 ## 5. Support both controlled and uncontrolled state
 
