@@ -26,6 +26,8 @@ Cards group one record each.
 
 - Do keep one primary button per view.
 EOF
-printf 'Run `npm test` before committing.\n' >AGENTS.md
+cat >AGENTS.md <<'EOF'
+Run `npm test` before committing.
+EOF
 git add .
 git commit -q -m "docs: add design notes"

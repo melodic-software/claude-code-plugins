@@ -1,6 +1,6 @@
 ---
 description: "Count a recurring mistake, pick the strongest rung, propose a check (never auto-installs). Modes: findings file, instruction rules, review comments, closed bug issues, session preferences, design taste (DESIGN.md), note, group, count-checks. Use when: 'codify this', 'prove this check', 'keep my design fixes', 'how many corrections became checks'."
-argument-hint: "<<desc> [#PR]|findings <f>|rules <f>...|reviews|issues|note|preferences|taste [f]|group|count-checks>"
+argument-hint: "<<desc> [PR]|findings <f>|rules <f>...|reviews|issues|note|preferences|taste [f]|group|count-checks>"
 user-invocable: true
 disable-model-invocation: false
 allowed-tools: ["Bash(node ${CLAUDE_PLUGIN_ROOT}/scripts/codify-settings.mjs:*)", "Bash(node \"${CLAUDE_PLUGIN_ROOT}/scripts/codify-settings.mjs\":*)", "Bash(node ${CLAUDE_PLUGIN_ROOT}/scripts/count-checks.mjs:*)", "Bash(node \"${CLAUDE_PLUGIN_ROOT}/scripts/count-checks.mjs\":*)", "Bash(node ${CLAUDE_PLUGIN_ROOT}/scripts/rules-ledger.mjs:*)", "Bash(node \"${CLAUDE_PLUGIN_ROOT}/scripts/rules-ledger.mjs\":*)", "Bash(node ${CLAUDE_PLUGIN_ROOT}/scripts/uncovered-rules.mjs:*)", "Bash(node \"${CLAUDE_PLUGIN_ROOT}/scripts/uncovered-rules.mjs\":*)", "Bash(git log:*)", "Bash(git rev-parse:*)", "Bash(git merge-base:*)", "Bash(git branch --show-current)", "Bash(git symbolic-ref:*)", "Write(.work/codify/**)"]
