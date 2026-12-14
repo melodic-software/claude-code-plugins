@@ -52,6 +52,24 @@ class HoldStates(unittest.TestCase):
         with self.assertRaises(binding.BindingError):
             self.states("tracker: github\n")
 
+    def test_a_list_the_seam_rejects_raises(self) -> None:
+        head = "tracker:\n  provider: github\n  config:\n    hold_states:"
+        for why, rest in {
+            "scalar": " parked\n",
+            "mapping": "\n      a: parked\n",
+            "empty entry": ' [parked, ""]\n',
+            "blank entry": '\n      - parked\n      - " "\n',
+            "control character": ' ["a\\tb"]\n',
+        }.items():
+            with self.subTest(why), self.assertRaises(binding.BindingError):
+                self.states(head + rest)
+
+    def test_a_null_or_empty_list_is_none(self) -> None:
+        head = "tracker:\n  provider: github\n  config:\n    hold_states:"
+        for rest in (" null\n", " []\n", "\n"):
+            with self.subTest(rest):
+                self.assertEqual(self.states(head + rest), ())
+
 
 class RoleLabel(unittest.TestCase):
     def label(self, files: dict[str, str]) -> str:

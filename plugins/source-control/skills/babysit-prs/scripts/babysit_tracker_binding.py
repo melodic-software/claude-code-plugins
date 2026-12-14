@@ -11,6 +11,7 @@ the pull request's base branch), at the default convention home
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Mapping
 
 YAML_PATH = "docs/conventions/work-items.yaml"
@@ -61,14 +62,16 @@ def hold_states(
     """The binding's `config.hold_states`, in order, or () when no binding
     file is present or it lists none: the Work status states the tracker
     seam holds on in place of its defaults. `read` and `records` and the
-    errors are `role_label`'s."""
-    return _list(read, records, "hold_states")
+    errors are `role_label`'s; a list the seam rejects (a scalar or mapping,
+    or a blank or control-character entry) raises `BindingError` too."""
+    return _list(read, records, "hold_states", strict=True)
 
 
 def _list(
     read: Callable[[str], str | None],
     records: Callable[[str], Mapping[str, str]],
     name: str,
+    strict: bool = False,
 ) -> tuple[str, ...]:
     text = read(YAML_PATH)
     if text is None:
@@ -77,12 +80,26 @@ def _list(
     if "tracker" in found:
         raise BindingError(f"{YAML_PATH}: tracker is not a mapping")
     key = f"tracker.config.{name}."
+    if strict and (
+        found.get(key[:-1], "null") not in ("null", "~")
+        or any(
+            not k[len(key) :].isdigit() or not v.strip() or _CONTROL.search(v)
+            for k, v in found.items()
+            if k.startswith(key)
+        )
+    ):
+        raise BindingError(
+            f"{YAML_PATH}: tracker.config.{name} is not a list of labels"
+        )
     items = sorted(
         (int(k[len(key) :]), v)
         for k, v in found.items()
         if k.startswith(key) and k[len(key) :].isdigit()
     )
     return tuple(v for _, v in items)
+
+
+_CONTROL = re.compile("[\x00-\x1f\x7f-\x9f]")
 
 
 def _label(value: object, default: str) -> str:
