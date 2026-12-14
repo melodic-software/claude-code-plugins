@@ -65,7 +65,7 @@ Run `check` first, then remediate.
 
 Normative write path: read [reference/apply-convention.md](reference/apply-convention.md) before writing any layer.
 
-Option values for that file, where Read shows `${user_config.…}` unexpanded (an empty value, or one still showing `${`, is unset): `setup_inference_window` is `${user_config.setup_inference_window}`, `setup_inference_recency_days` is `${user_config.setup_inference_recency_days}`, `setup_inference_min_commits` is `${user_config.setup_inference_min_commits}`.
+Option values for that file (an empty value, or one still showing `${`, is unset): `setup_inference_window` is `${user_config.setup_inference_window}`, `setup_inference_recency_days` is `${user_config.setup_inference_recency_days}`, `setup_inference_min_commits` is `${user_config.setup_inference_min_commits}`.
 
 - **Target layer:** `team` (default) or `local`; refuse `layer=user` and refuse when `REPO_ROOT` is `$HOME` or outside git. State layer choice before writing.
 - **Non-interactive:** `subject_pattern=` updates in place (recomputing `type_list`/`pr_title_pattern`, rejecting non-machine-checkable values, omitting `local` keys identical to `team`); `branch_issue_pattern=` updates that quoted scalar (rejecting invalid ERE, backreferences, or missing capture group; verify with `parse-branch-issue.sh`).
