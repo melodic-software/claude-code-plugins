@@ -215,11 +215,14 @@ jobs:
         if: contains(fromJSON(needs.select-tests-windows.outputs.steps), 'plugins/guardrails/hooks/hardcoded-path-check.test.sh')
         run: bash plugins/guardrails/hooks/hardcoded-path-check.test.sh
       - name: Install pinned shfmt
-        if: contains(fromJSON(needs.select-tests-windows.outputs.steps), 'plugins/guardrails/hooks/block-root-delete-target-resolve.test.sh')
+        if: contains(fromJSON(needs.select-tests-windows.outputs.steps), 'plugins/guardrails/hooks/block-root-delete-target-resolve.test.sh') || contains(fromJSON(needs.select-tests-windows.outputs.steps), 'plugins/guardrails/hooks/bash-row-parity.test.sh')
         uses: $/.github/actions/setup-pinned-shfmt
       - name: Test block-root-delete-target-resolve on Windows
         if: contains(fromJSON(needs.select-tests-windows.outputs.steps), 'plugins/guardrails/hooks/block-root-delete-target-resolve.test.sh')
         run: bash plugins/guardrails/hooks/block-root-delete-target-resolve.test.sh
+      - name: Test Bash-row parity on Windows
+        if: contains(fromJSON(needs.select-tests-windows.outputs.steps), 'plugins/guardrails/hooks/bash-row-parity.test.sh')
+        run: bash plugins/guardrails/hooks/bash-row-parity.test.sh
       - name: Test block-main-checkout-edit on Windows
         if: contains(fromJSON(needs.select-tests-windows.outputs.steps), 'plugins/guardrails/hooks/block-main-checkout-edit.test.sh')
         run: bash plugins/guardrails/hooks/block-main-checkout-edit.test.sh

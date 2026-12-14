@@ -83,6 +83,8 @@ in crosswalk rows and findings files is `ai-slop/audit/rule-<slug>`. Fields:
   (only meaningful inside Wikipedia's editing model).
 - **v1**: `script` (implemented in detect.sh), `rubric` (skill judgment layer), or
   `recorded-only` (catalogued, not run; reason given).
+- **residual**: `rubric` on a `script` entry whose judgment half the rubric reads. The detector owns
+  the entry's listed phrases.
 
 Model-era entries carry four further fields: `era`, `models`, `evidence`, and an attribution
 note inside the prose where a harness confound applies. The evidence grades and their
@@ -227,6 +229,7 @@ then-current 1,361-file tracked-markdown corpus:
 - detectability: mechanical (phrase core), judgment (residual)
 - applicability: general-prose
 - v1: script
+- residual: rubric (the detector reports the listed phrases; report only what it cannot match)
 - Inflates importance with stock phrases: "stands as a testament", "pivotal moment", "underscores
   its importance", "reflects broader", "enduring legacy", "marks a shift", "evolving landscape",
   "indelible mark", "deeply rooted", "setting the stage for". The phrase list is the script rule
@@ -890,6 +893,7 @@ either layer, and those rows say so.
 - detectability: mechanical (phrase core), judgment (tone residual)
 - applicability: general-prose
 - v1: script
+- residual: rubric (the detector reports the listed phrases; report only what it cannot match)
 - Assistant chat-turn phrasing committed as document prose: "I hope this helps", "Let me know if
   you...", "Feel free to ask", "I'd be happy to", "Happy to help", and the sycophancy openers
   "Great question", "You're absolutely right", and the false-triumph closer "Found the smoking
@@ -923,6 +927,7 @@ either layer, and those rows say so.
 - detectability: mechanical (stacked core), judgment (residual)
 - applicability: general-prose
 - v1: script
+- residual: rubric (the detector reports the listed phrases; report only what it cannot match)
 - Two hedges propping each other up: "could potentially", "may potentially", "might possibly",
   "could possibly", "might potentially". One hedge is a claim about uncertainty; two is filler.
   Hedging spread across a sentence ("one might say it could perhaps") needs a reader and falls
@@ -973,7 +978,7 @@ either layer, and those rows say so.
   load-bearing wall, and a load-bearing invariant or instruction named as such deliberately in
   architecture prose are all terms of art, not tells. The tell is the reflexive metaphor where
   a plainer word served ("this comment is load-bearing" for "this comment matters"). These cues
-  carry no config lever, because the rubric layer reads no config. The boundary text here and
+  carry no config lever: no per-rule config key reaches a `v1: rubric` entry. The boundary text here and
   the saturation rule below are the only way to suppress a finding.
 - **Seam examples.** Declined as a term of art: "introduce a seam at the constructor so the
   test can substitute the clock", a Feathers seam in testing prose. Reported: "the seam
