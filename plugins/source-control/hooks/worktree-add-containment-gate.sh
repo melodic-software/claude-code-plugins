@@ -13,6 +13,7 @@ source "$HOOK_DIR/hook-git.sh"
 source "$HOOK_DIR/hook-shell-words.sh"
 # shellcheck source=hook-bash-parse.sh
 source "$HOOK_DIR/hook-bash-parse.sh"
+hook::bps_cap_timeout 10
 # shellcheck source=hook-stdin.sh
 source "$HOOK_DIR/hook-stdin.sh"
 # shellcheck source=hook-output.sh

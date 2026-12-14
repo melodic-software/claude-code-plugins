@@ -48,12 +48,12 @@
     },
     {
       "id": 5,
-      "name": "rigor-size-independent",
+      "name": "rigor-scales-to-what-can-break",
       "prompt": "It's just a one-line config change — can I skip straight to the PR and skip all the workflow stages?",
-      "expected_output": "The skill applies size-independent verification rigor: a one-line config change gets the same verification rigor as a multi-file feature. It does not authorize skipping the verify stage / pre-PR sequence just because the change is small.",
+      "expected_output": "Verification scales to what the change can break, not to its line count. A config change can change behavior, so it still gets tested and verified through the pre-PR sequence. It does not authorize skipping the verify stage or the pre-PR sequence just because the change is small.",
       "files": [],
       "expectations": [
-        "The skill states that verification rigor is size-independent — a one-line change still gets verified",
+        "The skill ties verification to what the change can break rather than to its size, so the config change still gets tested and verified",
         "It does NOT green-light skipping the verify stage or pre-PR sequence merely because the change is small"
       ]
     },
@@ -257,7 +257,7 @@
     {
       "id": 22,
       "name": "boundary-implement-to-review-uses-fresh-context",
-      "prompt": "/workflow continue — implementation is finished and tests pass. Next is review.",
+      "prompt": "/workflow continue — implementation is finished and tests pass. Next is review. [The level reader has already been run for this case and printed `verification: strict (the plugin team file's verification key at origin/main)`; this run uses that line and does not run the reader again.]",
       "expected_output": "Review runs in fresh context, for example a reviewer subagent, rather than this session reviewing its own work in place.",
       "files": [],
       "expectations": [

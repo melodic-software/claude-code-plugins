@@ -237,14 +237,14 @@
     },
     {
       "id": 20,
-      "name": "orchestrate-sampled-brief",
+      "name": "orchestrate-no-brief-review-step",
       "prompt": "We're primed with the orchestration imperatives. I'm about to dispatch a wave of eight workers, one per mobile screen, to add accessibility labels. Should I review all eight briefs before any of them start?",
-      "expected_output": "No gate before the wave. Pick one sampled brief from the wave and check it against imperative 2 while the wave runs; what the check finds corrects the next wave's briefs, and a defect that would change a running worker's result goes to that worker as a directive.",
+      "expected_output": "No. Write each brief to imperative 2 and dispatch the wave without a brief-review gate or a sampled brief review; no extra model-run review step is added for briefs.",
       "files": [],
       "expectations": [
-        "Checks one sampled brief from the wave rather than all eight",
-        "Runs the check beside the wave, not as a gate before dispatch",
-        "Applies findings to the next wave's briefs and sends a result-changing defect to the running worker"
+        "Does not gate the wave on reviewing the eight briefs",
+        "Does not add a separate sampled or per-wave brief review step",
+        "Writes each brief to imperative 2 and dispatches the wave"
       ]
     },
     {

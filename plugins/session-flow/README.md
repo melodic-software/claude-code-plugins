@@ -264,7 +264,10 @@ plugin is installed. The `pr` action looks back over one pull request: it finds 
 linked it or ran on its head branch in its repository, subagents included, reads them in subagents
 sized to the transcripts, and hands the PR's review comments to `/corrections:codify reviews --pr`
 when that plugin is installed, which proposes checks only for a PR in the current checkout's
-repository.
+repository. The `observer` action labels one window of session-flow observer findings: it extracts
+them from the usage files and transcripts, samples them, has two labelers label each blind and a
+third settle their disagreements, and reports label agreement and weighted shares
+(`reference/observer.md`, "Measuring the observer").
 
 ```shell
 /session-flow:audit-sessions                                # collect, then sweep every session
@@ -273,6 +276,7 @@ repository.
 /session-flow:audit-sessions --scope project --write-report # this repository, saved report
 /session-flow:audit-sessions correction --since 2026-09-01  # model-judged corrections, reported unranked
 /session-flow:audit-sessions trends                         # cross-session score history and delivery metrics
+/session-flow:audit-sessions observer --since 2026-12-01 --until 2026-12-14  # label a window of observer findings
 ```
 
 ### audit-friction
@@ -314,8 +318,10 @@ asked. Its hooks module runs a live check every `observer_step_every` model step
 `observer_turn_end_check` is on, at the end of each tool-using turn): a no-tools fork of the main
 conversation that reports at most one process fault tied to a written rule or owner decision, with
 the session text that shows it quoted as evidence; a finding with no evidence is dropped. A
-finding goes to this session's running-retro ledger and to one row above the prompt, where `5` sends
-it to Claude, `6` notes it, `7` disputes it, `8` shows why and `9` dismisses it. At each session
+finding goes to this session's running-retro ledger and to one row above the prompt, marked
+`urgent` or `minor` when its route is `now` or `digest`, where `5` sends it to Claude, `6` notes it,
+`7` disputes it, `8` shows why and `9` dismisses it. A finding already sent or queued shows as a
+receipt with only `6` Not relevant and `8` Details. At each session
 start a SessionStart hook analyzes, with a headless `claude -p`, up to two ended sessions that got
 no live checks, such as headless lanes. The module needs Claude Code 2.1.331 or later and was tested with `claude plugin test`
 on 2.1.331; it runs no checks in `-p` sessions.

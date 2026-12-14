@@ -169,8 +169,16 @@ rdt_judge_pending() {
       allow+=("$c")
     fi
   done
-  local hcl=""
+  local hcl="" jd="${CLAUDE_JOB_DIR:-}" jsp="" jdc jdr
   if rdt_is_abs "$home" && ! rdt_is_unc "$home"; then hcl="${home%/}/.claude"; fi
+  jd="${jd//\\//}"
+  while [[ "$jd" == ?*/ ]]; do jd="${jd%/}"; done
+  if [[ -n "$hcl" && -n "$jd" && "$jd" != *[$'\n\r*?[']* && "/$jd/" != */../* && "/$jd/" != */./* ]] &&
+    rdt_is_abs "$jd" && ! rdt_is_unc "$jd"; then
+    jsp="$jd/tmp"
+  else
+    jd=""
+  fi
   ((${#allow[@]} + ${#pdir[@]} + ${#sdir[@]})) || home=""
 
   rdt_worktrees "$tree"
@@ -210,7 +218,7 @@ rdt_judge_pending() {
     prot+=("$c")
   done
 
-  rdt_resolve_all ${tp[@]+"${tp[@]}"} ${temps[@]+"${temps[@]}"} "$sp" "$tree" ${allow[@]+"${allow[@]}"} ${pdir[@]+"${pdir[@]}"} \
+  rdt_resolve_all ${tp[@]+"${tp[@]}"} ${temps[@]+"${temps[@]}"} "$sp" "$jd" "$jsp" "$tree" ${allow[@]+"${allow[@]}"} ${pdir[@]+"${pdir[@]}"} \
     ${sdir[@]+"${sdir[@]}"} "$home" \
     ${wts[@]+"${wts[@]}"} "$hcl" ${prot[@]+"${prot[@]}"}
   local n0=${#tp[@]} l
@@ -237,7 +245,7 @@ rdt_judge_pending() {
     targets[k]="$p"
   done
   local -a others=()
-  for c in ${temps[@]+"${temps[@]}"} "$sp" "$tree" ${allow[@]+"${allow[@]}"} ${pdir[@]+"${pdir[@]}"} \
+  for c in ${temps[@]+"${temps[@]}"} "$sp" "$jd" "$jsp" "$tree" ${allow[@]+"${allow[@]}"} ${pdir[@]+"${pdir[@]}"} \
     ${sdir[@]+"${sdir[@]}"} "$home" ${wts[@]+"${wts[@]}"} "$hcl" ${prot[@]+"${prot[@]}"}; do
     [[ -n "$c" ]] && others+=("${RDT_RES[$c]}")
   done
@@ -254,6 +262,16 @@ rdt_judge_pending() {
     for t in ${RDT_TEMPC[@]+"${RDT_TEMPC[@]}"}; do
       [[ "$c" == "$t"/* ]] && RDT_SPC="$c" && break
     done
+  fi
+  RDT_JSPC=""
+  if [[ -n "$jd" ]]; then
+    rdt_compared_to jdc "$jd"
+    rdt_compared_to c "$jsp"
+    rdt_compared_to t "$hcl"
+    jdr="${RDT_RES[$jd]}"
+    x="${jdc#"$t"/jobs/}"
+    [[ "$jdc" == "$t"/jobs/?* && "$x" != */* && "$x" != . && "$x" != .. && "$c" == "$jdc"/tmp && ! -L "$jd" ]] &&
+      [[ -O "$jdr" && -f "$jdr/state.json" && ! -L "$jdr/state.json" ]] && RDT_JSPC="$c"
   fi
   RDT_TREEC=""
   if [[ -n "$tree" ]]; then
@@ -296,8 +314,10 @@ rdt_judge_pending() {
   done
   RDT_PROT_A=()
   RDT_PROT_AW=()
+  RDT_PROT_A_HOME=-1
   if [[ -n "$hcl" ]]; then
     rdt_compared_to t "$hcl"
+    RDT_PROT_A_HOME=${#RDT_PROT_A[@]}
     RDT_PROT_A+=("$t")
     # shellcheck disable=SC2088  # the label names the directory, nothing expands it
     RDT_PROT_AW+=("~/.claude")
