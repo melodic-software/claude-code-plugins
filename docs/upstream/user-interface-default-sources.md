@@ -43,8 +43,9 @@ changes any of these keys through its config, and a project's own tokens beat th
 ## Heuristic keys
 
 These defaults have no upstream source. `animation.scroll_reveal` and
-`animation.scroll_reveal_min_width_px` are project policy: the rejected-rule rows of the course
-record say why scroll reveals wait for a request.
+`animation.scroll_reveal_min_width_px` are project policy; row `S28-r2` of the
+[course record](aiforui-course.md#rejected) holds the rule they set and the research behind its
+conditions.
 
 - `animation.ambient.period_ms`
 - `color.subtle_mix_percent`

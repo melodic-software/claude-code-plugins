@@ -9,11 +9,11 @@ in skill files.
 
 **Last audited upstream state:** `index-how/vocabulary@b2d53205a03a6538c394b22f28ea175fdbfb97e3` under `skills/` (committed 2026-06-09T21:07:25Z, the repository's only commit; no license file, tags or releases).
 
-**Coverage.** At the pin, the index file lists 188 terms in 12 categories, and the definitions file
-holds 161 entries for 160 different terms. Only those 160 can be rechecked here: 28 names in the
-index have no definition, and one defined term is missing from the index. The page at index.how
-shows 188 terms, part of the 244 the course page holds, so the course page stays the source for the
-rest.
+**Coverage.** At the pin, the index file lists 188 entries in 12 categories, 187 of them different
+("Empty state" appears twice), and the definitions file holds 161 entries for 160 different terms.
+Only those 160 can be rechecked here: 28 names in the index have no definition, and one defined term
+is missing from the index. The page at index.how shows 188 terms, part of the 244 the course page
+holds, so the course page stays the source for the rest.
 
 - **Pointer**: when re-auditing a row, fetch the compare view of upstream against the pin live:
   <https://github.com/index-how/vocabulary/compare/b2d53205a03a6538c394b22f28ea175fdbfb97e3...main>.

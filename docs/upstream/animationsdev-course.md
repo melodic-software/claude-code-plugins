@@ -233,19 +233,19 @@ Parts with no home yet. A cell names the topic only.
 | L13-r2 | Transforms | the comparison between easing and a car | analogy, no rule |
 | L15-r1 | Keyframes | a per-letter delay and a total length for a text reveal | no key earns them yet; the reveal reads `animation.stagger_ms.word` and the `out` expo curve |
 | L15-r2 | Keyframes | choosing keyframes because they can pause and transitions cannot | false: the Web Animations API pauses both |
-| L16-r1 | Clipping with clip-path | a 1500 ms hold | kept as an alternative a team can set; `animation.duration_ms.hold` follows the longer value the other course uses |
+| L16-r1 | Clipping with clip-path | a 1500 ms hold | kept as an alternative a team can set; `animation.duration_ms.hold` follows the longer value in the author's public repository, [emilkowalski-skills.md](emilkowalski-skills.md) |
 | L17-r1 | Why use an animation library | the claim that documentation covers only the easy path | dated; the rule to read the troubleshooting page stays |
 | L18-r1 | First steps with the library | an icon swap starting at half scale | `animation.scale.swap_start` keeps the deeper scale a swap needs; the choice is taste with no deciding source |
 | L18-r2 | First steps with the library | a button label that rolls through from one edge to the other | author taste; `view-swap` stays a crossfade |
 | L21-r1 | A chart the pointer scrubs | numeric damping ratios for the follow and return springs | only the order between them has a basis |
 | L22-r1 | A multi-step panel | a 110% travel | the distance is computed from the gap and shadow, never a fixed percent |
-| L23-r1 | A feedback popover | the success state’s 32 px and 8 px travel, 4 px blur and 1.8 s dwell | the travel exceeds `animation.travel_px.large`, and the dwell follows reading time and WCAG 2.2.1 |
+| L23-r1 | A feedback popover | the success state’s 32 px entrance, the form’s 8 px exit, a 4 px blur and a 1.8 s dwell | the 32 px entrance exceeds `animation.travel_px.large`, the blur and the 8 px exit earn no key of their own, and the dwell follows reading time and WCAG 2.2.1 |
 | L24-r1 | Dropping items into a container | a fixed 0.7 shrink | replaced by a shrink fitted to the container, which meets the lesson’s own test that nothing spills out |
-| L26-r1 | Finishing details | a 4 px blur on an icon swap | the icon swap reads `animation.blur_px.swap` |
 | L28-r1 | Accessibility of motion | whether a server render should assume reduced motion | author taste |
 | L31-r1 | Timer view | 12 px digit travel | the `animation.travel_px` keys govern |
 | L31-r2 | Timer view | a spring bounce of 0.35 on digits | above `animation.spring.bounce.playful_max` |
 | L31-r3 | Timer view | a separate duration of about 0.1 s for each half of an icon swap | recorded as the author’s value; the exit stays within `exit_factor` of the small spring |
+| L31-r4 | Timer view | a 4 px blur on an icon swap; L24 uses the same blur on its enter and exit motion | the icon swap reads `animation.blur_px.swap` |
 | L32-r1 | Ring view | spring bounces of 0.5 and 0.35 on small morphs | above Apple’s bouncy preset (0.3), and 0.5 is above Material 3 Expressive’s loosest spatial spring (damping 0.6) |
 | L32-r2 | Ring view | a one-word label swap by scale, blur and fade | NN/g: motion should not displace text being read; SwiftUI falls back to an opacity change for a changed string |
 | L32-r3 | Ring view | shake distances, and a longer shake for a stronger event | taste with no source; the shake reads `animation.travel_px.small` |
@@ -253,7 +253,7 @@ Parts with no home yet. A cell names the topic only.
 | L39-r1 | Animating it | a fixed 200 px slide between panels | the rule is one fixed distance; the project picks it |
 | L39-r2 | Animating it | a start scale closer to 1 for a larger panel | Material Components uses one start scale for every size |
 | L44-r1 | Clock motion | the first delay, gap, swing length and angle of an attention loop | taste; WCAG 2.2.2 sets the limit that matters |
-| L45-r1 | Click motion | a click pulse’s dip and overshoot | the lesson’s prose and its code disagree, and no source sets either |
+| L44-r2 | Clock motion | a click pulse’s dip and overshoot | the lesson’s prose and its playground disagree, and no source sets either; a repeat click is acknowledged by press feedback |
 | L46-r1 | Polish | ambient loops of 2.5 to 5 s | people are most sensitive to sustained movement in that range; `animation.ambient.period_ms` stays outside it |
 | V0-r1 | Vault | the intro and the filter demo | page interface, no rule |
 | P0-r1 | Skill pages | the install lead, command and token | installs outside this marketplace, and a token is never stored |
