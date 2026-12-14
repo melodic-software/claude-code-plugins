@@ -169,7 +169,7 @@ router's spoke; surface each entry with its own label and scope.
 Before any action whose result would land in Suno, check the session for MCP tools served by a Suno
 server ([Gotchas](#gotchas) lists the name forms), and read each tool's name, description and input
 schema from the session's tool definitions. When more than one Suno server is present, use one for
-the whole run, preferring the `suno` plugin's; never split a run or retry a failed or
+the whole run, preferring a plugin-provided one; never split a run or retry a failed or
 signed-out call on another server, because each may be signed in to a different account and a retry
 could spend credits twice. When a control the prompt depends on has no listed parameter, leave it
 unset and say in the report which form control the user would set.
@@ -286,7 +286,7 @@ At run end, offer the one matching bullet; never run it unasked.
 
 ## Gotchas
 
-- Suno tools can appear under three server-name forms: the `suno` plugin's server, a
+- Suno tools can appear under three server-name forms: a plugin-provided `suno` server, a
   user-added `suno` server and the claude.ai Suno connector. More than one can be present at once;
   [Detecting the tools](#detecting-the-tools) says which to use.
 - The help center contradicts itself in places, such as the Create view's name and which model a

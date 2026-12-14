@@ -63,8 +63,8 @@ no override → the bundled default stays in force (the safe default).
    songwriting layout. Report the effective layout, the declared one if present, else the default
    `songwriting/` layout from the artifact-persistence contract.
 3. **Suno server.** Check the session's tool list for MCP tools from a Suno server under any name form
-   (the `suno` plugin's server, a user-added `suno` server or the claude.ai Suno connector). Present:
-   PASS. Present but signed out: INFO, "run `/mcp` and sign in to `suno`". Absent: INFO, "enable the `suno` plugin; until then the `suno`
+   (a plugin-provided `suno` server, a user-added `suno` server or the claude.ai Suno connector). Present:
+   PASS. Present but signed out: INFO, "run `/mcp` and sign in to `suno`". Absent: INFO, "connect Suno's MCP server ([setup](https://help.suno.com/en/articles/14551425#claude_code)); until then the `suno`
    skill falls back to text". Never FAIL, because songwriting works without it.
 
 ## `apply` (idempotent)
