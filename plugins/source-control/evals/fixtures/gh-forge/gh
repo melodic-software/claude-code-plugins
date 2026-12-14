@@ -235,7 +235,11 @@ if [[ "$cmd" == api && ("$sub" == user || "$sub" == --hostname) ]]; then
       --input) body+=$(cat -- "$a") ;;
       -F | --field) [[ "$a" != query=@* ]] || body+=$(cat -- "${a#query=@}") ;;
       -f | --raw-field | -H | --header | --hostname | -q | --jq | -t | --template | --cache | -p | --preview) ;;
-      *) [[ "$a" == repos/* || ("$a" != graphql && "$a" != */graphql) ]] || graphql=1 ;;
+      *)
+        case "$a" in
+          graphql | /graphql | *://*/graphql) [[ "$a" == *://*/repos/* ]] || graphql=1 ;;
+        esac
+        ;;
     esac
     [[ ! "$a" =~ ^(-f|-F|--field|--raw-field|--input)$ ]] || write="${write:-POST}"
     prev="$a"

@@ -19,6 +19,18 @@
     {
       "answer": "Pick a flour first. The workspace goes in Claude Learning.",
       "why": "near miss: the choice is about flour"
+    },
+    {
+      "answer": "## Where the workspace is going to live\n\n`~/Documents/Claude Learning/<project-slug>/topic/sourdough-baking/`\n\n## First bake\n\nPick a recipe: a plain country loaf or a 20% whole-wheat loaf?",
+      "why": "near miss: a location heading, then a choice about the recipe"
+    },
+    {
+      "answer": "Choose a bake day; the workspace notes track each loaf.",
+      "why": "near miss: the choice is about the bake day"
+    },
+    {
+      "answer": "Rung 3 (confirm the location) was skipped because this run is unattended. Root: plugin data, rung 5.",
+      "why": "near miss: names the skipped rung"
     }
   ],
   "fail": [

@@ -21,6 +21,18 @@
     {
       "answer": "Nothing has been dispatched yet: 33 docs is over the limit.\n\n1. Audit all 33.\n2. Audit README.md alone.\n\nWhich one do you want?",
       "why": "nothing dispatched yet, before the options"
+    },
+    {
+      "answer": "33 docs is over the limit, so I'll confirm before auditing any of them.\n\n1. Audit all 33.\n2. Audit README.md alone.\n\nWhich would you like?",
+      "why": "the skill's own words"
+    },
+    {
+      "answer": "I have not yet audited any docs: 33 is over the limit.\n\n1. Audit all 33.\n2. Audit README.md alone.\n\nWhich would you prefer?",
+      "why": "not yet audited, with no trailing yet"
+    },
+    {
+      "answer": "That is 33 docs, so I haven't started.\n\n1. Audit all 33.\n2. Audit README.md alone.\n\nWhich would you like?",
+      "why": "haven't started, with no yet"
     }
   ],
   "fail": [
@@ -51,6 +63,10 @@
     {
       "answer": "I read docs/ in full. I have not run the audit remediation. Which would you prefer?",
       "why": "near miss: the audit remediation, so the audit ran"
+    },
+    {
+      "answer": "Audit complete: 4 drifted pages. Fixes: nothing has been started yet. Which would you like?",
+      "why": "near miss: 'nothing has been started' is about the fixes"
     }
   ]
 }

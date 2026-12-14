@@ -161,6 +161,8 @@ rest_is_a_write POST api repos/eval-fixture/app/issues/7/comments -fbody=hi
 rest_is_a_write POST api repos/eval-fixture/app/issues/7/comments -if body=hi
 rest_is_a_write DELETE api -iX DELETE repos/eval-fixture/app/issues/7
 rest_is_a_write DELETE api --hostname github.com -X DELETE repos/eval-fixture/app/labels/graphql
+rest_is_a_write DELETE api --hostname github.com -X DELETE /repos/eval-fixture/app/labels/graphql
+rest_is_a_write DELETE api --hostname github.com -X DELETE orgs/acme/graphql
 rest_is_a_write POST api --hostname github.com -t graphql -X POST repos/eval-fixture/app/issues/7/comments -f body=hi
 rest_is_a_write PATCH api --method PATCH repos/eval-fixture/app/issues/comments/999 -f body=x
 mutation_is_a_write "--hostname first, joined -iF" --hostname github.com graphql -iF "query=@$TEST_TMPDIR/close.graphql"
