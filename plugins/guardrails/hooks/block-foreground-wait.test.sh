@@ -110,6 +110,9 @@ rewrite() {
     assert_absent "$label ($via): no refusal field" "$GUARD_OUT" "_guardrailsRewriteRefusal"
     assert_silent "$label ($via): nothing on stderr" "$GUARD_ERR"
   done
+  guard_invoke --via dispatched --hook "$HOOK_DIR/block-pr-poller.sh" \
+    --payload "$(jq -c '{hook_event_name:"PreToolUse",tool_name:"Bash",tool_input:.hookSpecificOutput.updatedInput}' <<<"$GUARD_OUT")"
+  assert_exit "$label: block-pr-poller passes the moved call" 0 "$GUARD_RC" "$GUARD_ERR"
 }
 refuse_pre() {
   local reason="$1" label="$2" command="$3" via
@@ -122,10 +125,35 @@ refuse_pre() {
   done
 }
 
-rewrite "until loop" 'until gh run view 1 --json status | grep -q completed; do sleep 10; done'
+rewrite "until loop" 'until curl -sf localhost:8080/health; do sleep 10; done'
 rewrite "until on a background task's output file" "until grep -q done /tmp/task.output; do sleep 5; done"
 rewrite "--watch" 'NODE_ENV=test npx jest --watch'
 rewrite "a Monitor call's Bash twin is indistinguishable from a foreground call" "$(jq -r '.tool_input.command' <"$HOOK_DIR/fixtures/monitor-until-bash-twin-payload.json")"
+GH_TAIL='It runs gh, so guardrails does not move it to the background. To wait on a pull request, use /source-control:pull-request monitor: block-pr-poller refuses a sleep loop that polls one in the background or in Monitor.'
+refuse_gh() {
+  local reason="$1" label="$2" command="$3" via
+  refuse_pre "$reason" "$label" "$command"
+  for via in direct dispatched; do
+    guard_invoke --via "$via" --payload "$(pre_payload "$command")"
+    assert_contains "$label ($via): says why it was not moved" "$GUARD_ERR" "$GH_TAIL"
+  done
+}
+PR_VIEW_POLL='until gh pr view 42 -R acme/widgets --json state | grep -q MERGED; do sleep 60; done'
+PR_API_POLL='until gh api repos/acme/widgets/pulls/42 --jq .merged | grep -q true; do sleep 60; done'
+PR_CHECKS_POLL='until gh pr checks 42 -R acme/widgets; do sleep 60; done'
+refuse_gh "$REASON_UNTIL" "a wait that polls a pull request with gh pr view: refused, not moved past block-pr-poller" "$PR_VIEW_POLL"
+refuse_gh "$REASON_UNTIL" "a wait that polls a pull request with gh api: refused" "$PR_API_POLL"
+refuse_gh "$REASON_UNTIL" "a wait that polls a pull request with gh pr checks: refused" "$PR_CHECKS_POLL"
+refuse_gh "$REASON_UNTIL" "a wait that polls a workflow run: refused" 'until gh run view 1 --json status | grep -q completed; do sleep 10; done'
+refuse_gh "$REASON_UNTIL" "a wait that polls GitHub with no sleep: refused" 'until gh pr view 42 --json state | grep -q MERGED; do :; done'
+refuse_gh "$REASON_UNTIL" "gh named by path: refused" 'until /usr/bin/gh pr view 42 --json state | grep -q MERGED; do sleep 60; done'
+refuse_gh "$REASON_UNTIL" "gh.exe: refused" 'until gh.exe pr view 42 --json state | grep -q MERGED; do sleep 60; done'
+refuse_gh "$REASON_WATCH" "a --watch command that runs gh: refused" 'gh pr checks 42 --watch'
+for poll in "$PR_VIEW_POLL" "$PR_API_POLL" "$PR_CHECKS_POLL"; do
+  guard_invoke --via dispatched --hook "$HOOK_DIR/block-pr-poller.sh" \
+    --payload "$(jq -c '.tool_input.run_in_background = true' <<<"$(pre_payload "$poll")")"
+  assert_exit "block-pr-poller refuses the moved call, which is why this guard keeps it: $poll" 2 "$GUARD_RC"
+done
 refuse_pre "$REASON_UNTIL" "background tasks switched off: refused" 'until test -f x; do sleep 1; done' \
   -- CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1
 refuse_pre "$REASON_WATCH" "background tasks switched off: --watch refused" 'gh run view 99 --watch' \

@@ -176,6 +176,8 @@ listen_refuse "a Monitor listen stays refused" --payload "$(jq -cn --arg c "gh e
 listen_refuse "an injected skill command stays refused, since any updatedInput blocks there" --payload "$(jq -cn --arg c "gh event listen --resource $LISTEN_URL --event $STATE_EVENT" '{hook_event_name:"PreSkillShellCommand",tool_name:"Bash",tool_input:{command:$c}}')"
 listen_refuse "an event set override that is not a plain list: refused" --payload "$(pre "gh event listen --resource $LISTEN_URL --event $STATE_EVENT")" \
   -- 'SOURCE_CONTROL_PR_EVENT_TYPES=com.github.pull_request.state.changed.v1;rm x'
+listen_refuse "an event set override split across lines: refused, so the rewrite cannot put a second line in the command" --payload "$(pre "gh event listen --resource $LISTEN_URL --event $STATE_EVENT")" \
+  -- "SOURCE_CONTROL_PR_EVENT_TYPES=$STATE_EVENT${NL}com.github.pull_request.review.submitted.v1"
 listen_refuse "an --event token on a command after the listen: refused" --payload "$(pre "gh event listen --resource $LISTEN_URL && foo --event $STATE_EVENT")"
 listen_refuse "an --event token in an earlier command's quoted text: refused" --payload "$(pre "echo \"--event $STATE_EVENT\"; gh event listen --resource $LISTEN_URL")"
 listen_refuse "an --event word inside an earlier command's quoted text: refused" --payload "$(pre "echo \"x --event $STATE_EVENT y\"; gh event listen --resource $LISTEN_URL")"

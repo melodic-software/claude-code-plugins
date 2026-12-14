@@ -1360,6 +1360,10 @@ assert_absent "a rewrite from a fresh dispatcher: the refusal field is stripped"
 stub rawrw.sh 'hook::emit_document "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"updatedInput\":{\"command\":\"echo raw\"}}}"'
 run "$PAYLOAD" "$TEST_TMPDIR/rawrw.sh" "$TEST_TMPDIR/ctx1.sh"
 assert_absent "an updatedInput not handed to run_guards::rewrite is not merged in" "$OUT" "echo raw"
+run "$PAYLOAD" "$TEST_TMPDIR/rw1.sh" "$TEST_TMPDIR/rawrw.sh"
+assert_exit "a rewrite beside a raw updatedInput: denied, since the merge carries neither" 2 "$RC"
+assert_absent "a rewrite beside a raw updatedInput: no updatedInput on stdout" "$OUT" "updatedInput"
+assert_contains "a rewrite beside a raw updatedInput: the rewriting guard's refusal" "$ERR" "BLOCKED: rw1 fallback"
 standalone=$(bash "$TEST_TMPDIR/rw1.sh" <<<"$PAYLOAD")
 assert_absent "a rewriting guard run alone prints no refusal field" "$standalone" "_guardrailsRewriteRefusal"
 assert_contains "a rewriting guard run alone prints its updatedInput" "$standalone" '"updatedInput"'

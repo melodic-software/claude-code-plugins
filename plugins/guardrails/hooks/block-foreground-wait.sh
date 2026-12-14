@@ -146,10 +146,18 @@ if [[ "$FWG_HIT" == watch ]]; then
   FWG_TAIL=""
 fi
 FWG_REASON="BLOCKED: This $FWG_WHAT waits in the foreground. Run it with run_in_background set to true, or as a Monitor command, and read the result when it finishes.$FWG_TAIL"
+# block-pr-poller judges this call on another hooks.json row as sent, in the
+# foreground, where its sleep-poll rule lets it through, and may rewrite a gh
+# event listen there; so a wait that runs gh is refused here, never moved.
+FWG_GH_RE='(^|[^[:alnum:]_.-])gh(\.exe)?([^[:alnum:]_.-]|$)'
+FWG_GH=0
+if [[ "$FWG_COMMAND" =~ $FWG_GH_RE ]]; then
+  FWG_GH=1
+  FWG_REASON+=" It runs gh, so guardrails does not move it to the background. To wait on a pull request, use /source-control:pull-request monitor: block-pr-poller refuses a sleep loop that polls one in the background or in Monitor."
+fi
 
-FWG_LISTEN_RE='event[[:space:]]+listen'
 hook::jq_fields "$INPUT" '.hook_event_name' || HOOK_JQ_FIELDS=("")
-if [[ "${HOOK_JQ_FIELDS[0]-}" == PreToolUse && ! "$FWG_COMMAND" =~ $FWG_LISTEN_RE ]] &&
+if [[ "${HOOK_JQ_FIELDS[0]-}" == PreToolUse ]] && ((FWG_GH == 0)) &&
   [[ -z "${CLAUDE_CODE_DISABLE_BACKGROUND_TASKS-}" || "${CLAUDE_CODE_DISABLE_BACKGROUND_TASKS}" == 0 ||
     "${CLAUDE_CODE_DISABLE_BACKGROUND_TASKS}" == false ]]; then
   FWG_DOC=$(jq -c --arg ctx "guardrails moved this wait to the background. In the main session its result arrives as a task-complete notice. In a foreground subagent, a background command stops when your run ends and no notice arrives: read its output file, or keep working, before your final answer; do not end the run expecting a notice." \

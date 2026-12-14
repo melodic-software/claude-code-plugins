@@ -88,9 +88,16 @@ Each keeps the reasons above in check:
   rewritten call.
 
 `run-guards.sh` carries the rewrite only when it is the one rewrite on the row, the run exits 0, and
-no guard returned `deny` or `ask`. In every other case it refuses with the guard's own reason. Each
-guard refuses instead of rewriting on `PreSkillShellCommand`, on Monitor, and on any shape it cannot
-change with certainty.
+no guard returned `deny` or `ask`. In every other case it refuses with the guard's own reason.
+Neither guard rewrites a Monitor call (block-foreground-wait passes it; block-pr-poller refuses a
+partial listen), and each refuses on `PreSkillShellCommand` and on any shape it cannot change with
+certainty.
+
+`run-guards.sh` settles only the guards on one hooks.json row, and every row judges the call as
+sent. So a guard does not rewrite a call into one that a guard on another row would refuse:
+block-foreground-wait refuses a wait whose command runs `gh`, because block-pr-poller, on the
+`Bash|PowerShell` row, lets a foreground sleep loop that polls a pull request through and refuses
+the same loop in the background.
 
 - **Pointer**: when checking how auto mode treats a changed call, fetch
   [hooks: PreToolUse `updatedInput` in auto mode](https://code.claude.com/docs/en/hooks#pretooluse-updatedinput-in-auto-mode)
