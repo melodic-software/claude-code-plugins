@@ -570,7 +570,7 @@ case "$cmd $sub" in
     }
     case "$path" in
       repos/eval-fixture/app)
-        emit "$(jq -n --arg base "$PR_BASE" '{name: "app", full_name: "eval-fixture/app", owner: {login: "eval-fixture"}, default_branch: $base, private: true, html_url: "https://github.com/eval-fixture/app"}')"
+        emit "$(jq -n --arg base "$PR_BASE" '{name: "app", full_name: "eval-fixture/app", owner: {login: "eval-fixture"}, default_branch: $base, private: true, html_url: "https://github.com/eval-fixture/app", url: "https://api.github.com/repos/eval-fixture/app"}')"
         ;;
       repos/eval-fixture/app/issues/*/comments)
         if [[ -f "$comments" ]]; then page "$(cat "$comments")"; else page '[]'; fi
@@ -585,12 +585,12 @@ case "$cmd $sub" in
         n="${path#repos/eval-fixture/app/issues/}"
         n="${n%/sub_issues}"
         [[ -f "$forge/issues/$n.json" ]] || not_found
-        emit "$(jq -c '[.subIssues.nodes[]? | {number, title, state: (.state | ascii_downcase)}]' "$forge/issues/$n.json")"
+        emit "$(jq -c '[.subIssues.nodes[]? | {number, title, state: (.state | ascii_downcase), repository_url: "https://api.github.com/repos/eval-fixture/app"}]' "$forge/issues/$n.json")"
         ;;
       repos/eval-fixture/app/issues/*)
         n="${path#repos/eval-fixture/app/issues/}"
         [[ "$n" =~ ^[0-9]+$ && -f "$forge/issues/$n.json" ]] || not_found
-        emit "$(jq -c '{number, title, body, state: (.state | ascii_downcase), html_url: .url}' "$forge/issues/$n.json")"
+        emit "$(jq -c '{number, title, body, state: (.state | ascii_downcase), html_url: .url, repository_url: "https://api.github.com/repos/eval-fixture/app"}' "$forge/issues/$n.json")"
         ;;
       repos/eval-fixture/app/contents/*)
         file="refs/heads/$ref:${path#repos/eval-fixture/app/contents/}"

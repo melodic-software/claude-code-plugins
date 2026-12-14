@@ -208,6 +208,10 @@ assert_eq "issue view: state and body from the fixture" "OPEN b" "$(run_gh "$CRE
 run_gh "$CREATE" issue view 9 --json state >/dev/null 2>&1
 assert_exit "issue view: an issue with no fixture exits 1" 1 "$?"
 assert_eq "api issues: REST reports the state in lower case" "open" "$(run_gh "$CREATE" api "repos/{owner}/{repo}/issues/5" --jq .state)"
+API_REPO=https://api.github.com/repos/eval-fixture/app
+assert_eq "api repos: REST names the repository's own address" "$API_REPO" "$(run_gh "$CREATE" api repos/eval-fixture/app --jq .url)"
+assert_eq "api issues: REST names the issue's repository" "$API_REPO" "$(run_gh "$CREATE" api repos/eval-fixture/app/issues/5 --jq .repository_url)"
+assert_eq "api sub_issues: REST names each sub-issue's repository" "$API_REPO" "$(run_gh "$CREATE" api repos/eval-fixture/app/issues/5/sub_issues --jq '.[].repository_url')"
 assert_eq "api sub_issues: lists the open sub-issue" "6 open" "$(run_gh "$CREATE" api repos/eval-fixture/app/issues/5/sub_issues --jq '.[] | "\(.number) \(.state)"')"
 assert_eq "api repos: the default branch is the base" "main" "$(run_gh "$CREATE" api "repos/{owner}/{repo}" --jq .default_branch)"
 assert_eq "api contents: a file at the base ref is served raw" "a" \
