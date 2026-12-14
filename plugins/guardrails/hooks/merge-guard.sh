@@ -605,12 +605,14 @@ else
   _bupm_rest_re='pulls/([^/[:space:]`]|`[^`]*`)+/(ccr/auto_)?merge'
   _bupm_word="(\"[^\"]*\"|'[^']*'|[^-[:space:]][^[:space:]]*)"
   _bupm_pr_re="(^|[^a-z0-9_-])pr[[:space:]]+(-[^[:space:]]+[[:space:]]+(${_bupm_word}[[:space:]]+)?)*merge"
-  _bupm_cli_re="$_bupm_pr_re|$_bupm_rest_re"
+  _bupm_pr_repo_re='(^|[^a-z0-9_-])pr[[:space:]]+((-r|--repo)[=[:space:]]*[^[:space:]]+[[:space:]]+)*merge'
+  _bupm_cli_re="$_bupm_pr_repo_re|$_bupm_pr_re|$_bupm_rest_re"
   _bupm_gql_re='mergepullrequest|enqueuepullrequest|enablepullrequestautomerge'
-  _bupm_gh_pr_shaped() {
-    local text="$1" seen="" m lead before word w1 w2 w3 t i toks
+  _bupm_gh_pr_shaped() { _bupm_gh_pr_led "$1" "$_bupm_pr_repo_re" || _bupm_gh_pr_led "$1" "$_bupm_pr_re"; }
+  _bupm_gh_pr_led() {
+    local text="$1" re="$2" seen="" m lead before word w1 w2 w3 t i toks
     local redir_re='^[0-9]*&?[<>]+&?[^[:space:]]+$' redir_op_re='^[0-9]*&?[<>]+&?$'
-    while [[ "$text" =~ $_bupm_pr_re ]]; do
+    while [[ "$text" =~ $re ]]; do
       m="${BASH_REMATCH[0]}"
       lead="${BASH_REMATCH[1]}"
       before="${text%%"$m"*}"
