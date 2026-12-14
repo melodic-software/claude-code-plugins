@@ -13,6 +13,9 @@ RDT_JH="$TEST_TMPDIR/rdt-job-home"
 RDT_JD="$RDT_JH/.claude/jobs/job-1"
 mkdir -p "$RDT_JD/tmp/x/sub" "$RDT_JD/out" "$RDT_JH/.claude/jobs/job-2/tmp/y" "$RDT_JH/.claude/other/job-3/tmp/z" \
   "$RDT_JH/.claude/projects/p/tmp/w"
+for j in "$RDT_JD" "$RDT_JH/.claude/jobs/job-2" "$RDT_JH/.claude/other/job-3" "$RDT_JH/.claude/projects/p"; do
+  printf '{}\n' >"$j/state.json"
+done
 rdt_job() {
   expect_both "job scratch: $1" "$2" "${RDT_CWD[@]}" --command "$3" -- "HOME=$RDT_JH" "CLAUDE_JOB_DIR=$4" \
     "${@:5}"
@@ -31,10 +34,12 @@ rdt_job 'unset, the path blocks' 2 "rm -rf '$RDT_JD/tmp/x'" ""
 rdt_job 'a relative value grants nothing' 2 "rm -rf '$RDT_JD/tmp/x'" ".claude/jobs/job-1"
 rdt_job 'a value with a dotdot component grants nothing' 2 "rm -rf '$RDT_JD/tmp/x'" "$RDT_JH/.claude/jobs/job-2/../job-1"
 mkdir -p "$RDT_JH/.claude/jobs/glob*/tmp/q"
+printf '{}\n' >"$RDT_JH/.claude/jobs/glob*/state.json"
 rdt_job 'a value with a glob grants nothing' 2 "rm -rf '$RDT_JH/.claude/jobs/glob*/tmp/q'" "$RDT_JH/.claude/jobs/glob*"
 rdt_job 'a job directory outside ~/.claude/jobs grants nothing' 2 "rm -rf '$RDT_JH/.claude/other/job-3/tmp/z'" \
   "$RDT_JH/.claude/other/job-3"
 mkdir -p "$RDT_JD/tmp/x/tmp/q"
+printf '{}\n' >"$RDT_JD/tmp/x/state.json"
 rdt_job 'a nested value grants nothing' 2 "rm -rf '$RDT_JD/tmp/x/tmp/q'" "$RDT_JD/tmp/x"
 rdt_job 'the jobs directory as the value grants nothing' 2 "rm -rf '$RDT_JH/.claude/jobs/tmp/q'" "$RDT_JH/.claude/jobs"
 rdt_job 'the command text cannot set it' 2 "CLAUDE_JOB_DIR='$RDT_JD' rm -rf '$RDT_JD/tmp/x'" ""
@@ -42,6 +47,11 @@ rdt_job 'a protected tree inside tmp still blocks' 2 "rm -rf '$RDT_JD/tmp/x'" "$
   "CLAUDE_PLUGIN_OPTION_BLOCK_ROOT_DELETE_TARGET_PROTECTED_TREES=$RDT_JD/tmp/x"
 mkdir -p "$RDT_JD/tmp/repo/.git"
 rdt_job 'a directory holding a .git inside tmp still blocks' 2 "rm -rf '$RDT_JD/tmp/repo'" "$RDT_JD"
+RDT_JJ="$RDT_JH/.claude/jobs"
+mkdir -p "$RDT_JJ/job-nm/tmp/x" "$RDT_JJ/job-sd/tmp/x" "$RDT_JJ/job-sd/state.json"
+rdt_job 'a job directory with no state.json grants nothing' 2 "rm -rf '$RDT_JJ/job-nm/tmp/x'" "$RDT_JJ/job-nm"
+rdt_job 'a state.json that is a directory grants nothing' 2 "rm -rf '$RDT_JJ/job-sd/tmp/x'" "$RDT_JJ/job-sd"
+rdt_job 'a job directory that does not exist grants nothing' 2 "rm -rf '$RDT_JJ/job-gone/tmp/x'" "$RDT_JJ/job-gone"
 expect_both 'job scratch: PS a path under $CLAUDE_JOB_DIR/tmp allowed' 0 --tool PowerShell "${RDT_CWD[@]}" \
   --command "Remove-Item -Recurse '$RDT_JD/tmp/x'" -- "HOME=$RDT_JH" "CLAUDE_JOB_DIR=$RDT_JD"
 expect_both 'job scratch: PS tmp itself blocks' 2 --tool PowerShell "${RDT_CWD[@]}" \
@@ -49,23 +59,32 @@ expect_both 'job scratch: PS tmp itself blocks' 2 --tool PowerShell "${RDT_CWD[@
 if ln -s "$RDT_JH/.claude/projects/p" "$RDT_JH/.claude/jobs/job-link" 2>/dev/null && [[ -L "$RDT_JH/.claude/jobs/job-link" ]]; then
   rdt_job 'a job directory linked out of ~/.claude/jobs grants nothing' 2 "rm -rf '$RDT_JH/.claude/projects/p/tmp/w'" \
     "$RDT_JH/.claude/jobs/job-link"
+  mkdir -p "$RDT_JJ/job-sl/tmp/x"
+  ln -s "$RDT_JD/state.json" "$RDT_JJ/job-sl/state.json"
+  ln -s "$RDT_JJ/job-2" "$RDT_JJ/job-alias"
+  rdt_job 'a job directory linked to another job grants nothing' 2 "rm -rf '$RDT_JJ/job-2/tmp/y'" "$RDT_JJ/job-alias"
+  rdt_job 'a state.json that is a symlink grants nothing' 2 "rm -rf '$RDT_JJ/job-sl/tmp/x'" "$RDT_JJ/job-sl"
 else
-  rdt_skip "ln -s makes no real symlink on this host (1 case)"
+  rdt_skip "ln -s makes no real symlink on this host (3 cases)"
 fi
 mkdir -p "$RDT_JH/.claude/jobs/job-4"
+printf '{}\n' >"$RDT_JH/.claude/jobs/job-4/state.json"
 if ln -s "$RDT_JH/.claude/jobs/job-2/tmp" "$RDT_JH/.claude/jobs/job-4/tmp" 2>/dev/null &&
   [[ -L "$RDT_JH/.claude/jobs/job-4/tmp" ]]; then
   rdt_job "a tmp linked into another job's tmp grants nothing" 2 "rm -rf '$RDT_JH/.claude/jobs/job-2/tmp/y'" \
     "$RDT_JH/.claude/jobs/job-4"
+  rdt_job "a path through a tmp linked into another job's tmp blocks" 2 "rm -rf '$RDT_JH/.claude/jobs/job-4/tmp/y'" \
+    "$RDT_JH/.claude/jobs/job-4"
 else
-  rdt_skip "ln -s makes no real symlink on this host (1 case)"
+  rdt_skip "ln -s makes no real symlink on this host (2 cases)"
 fi
 
 mkdir -p "$RDT_TOP/.work"
 RDT_GB=$(mktemp -d "$RDT_TOP/.work/rdt-job-scratch.XXXXXX")
 RDT_GH="$RDT_GB/home"
 RDT_GD="$RDT_GH/.claude/jobs/job-1"
-mkdir -p "$RDT_GD/tmp/x" "$RDT_GD/out"
+mkdir -p "$RDT_GD/tmp/x" "$RDT_GD/out" "$RDT_GH/.claude/jobs/job-nm/tmp/x"
+printf '{}\n' >"$RDT_GD/state.json"
 rdt_jobo() {
   expect_both "job scratch, home outside temp roots: $1" "$2" --cwd / --command "$3" -- "HOME=$RDT_GH" \
     "CLAUDE_JOB_DIR=$4"
@@ -75,6 +94,8 @@ rdt_jobo 'tmp itself blocks' 2 "rm -rf '$RDT_GD/tmp'" "$RDT_GD"
 rdt_jobo 'a glob over tmp blocks' 2 "rm -rf '$RDT_GD/tmp/'*" "$RDT_GD"
 rdt_jobo 'a sibling of tmp blocks' 2 "rm -rf '$RDT_GD/out'" "$RDT_GD"
 rdt_jobo 'unset, the path blocks' 2 "rm -rf '$RDT_GD/tmp/x'" ""
+rdt_jobo 'a job directory with no state.json grants nothing' 2 "rm -rf '$RDT_GH/.claude/jobs/job-nm/tmp/x'" \
+  "$RDT_GH/.claude/jobs/job-nm"
 
 RDT_RB="$TEST_TMPDIR/rdt-reaped"
 RDT_RC="$RDT_RB/clone"

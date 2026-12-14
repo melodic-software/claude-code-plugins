@@ -169,16 +169,15 @@ rdt_judge_pending() {
       allow+=("$c")
     fi
   done
-  local hcl="" jd="" jsp="${CLAUDE_JOB_DIR:-}"
+  local hcl="" jd="${CLAUDE_JOB_DIR:-}" jsp="" jdc jdr
   if rdt_is_abs "$home" && ! rdt_is_unc "$home"; then hcl="${home%/}/.claude"; fi
-  jsp="${jsp//\\//}"
-  while [[ "$jsp" == ?*/ ]]; do jsp="${jsp%/}"; done
-  if [[ -n "$hcl" && -n "$jsp" && "$jsp" != *[$'\n\r*?[']* && "/$jsp/" != */../* && "/$jsp/" != */./* ]] &&
-    rdt_is_abs "$jsp" && ! rdt_is_unc "$jsp"; then
-    jd="$jsp"
-    jsp+=/tmp
+  jd="${jd//\\//}"
+  while [[ "$jd" == ?*/ ]]; do jd="${jd%/}"; done
+  if [[ -n "$hcl" && -n "$jd" && "$jd" != *[$'\n\r*?[']* && "/$jd/" != */../* && "/$jd/" != */./* ]] &&
+    rdt_is_abs "$jd" && ! rdt_is_unc "$jd"; then
+    jsp="$jd/tmp"
   else
-    jsp=""
+    jd=""
   fi
   ((${#allow[@]} + ${#pdir[@]} + ${#sdir[@]})) || home=""
 
@@ -265,12 +264,14 @@ rdt_judge_pending() {
     done
   fi
   RDT_JSPC=""
-  if [[ -n "$jsp" ]]; then
+  if [[ -n "$jd" ]]; then
+    rdt_compared_to jdc "$jd"
     rdt_compared_to c "$jsp"
-    rdt_compared_to p "$jd"
     rdt_compared_to t "$hcl"
-    x="${p#"$t"/jobs/}"
-    [[ "$p" == "$t"/jobs/?* && "$x" != */* && "$x" != . && "$x" != .. && "$c" == "$p"/tmp ]] && RDT_JSPC="$c"
+    jdr="${RDT_RES[$jd]}"
+    x="${jdc#"$t"/jobs/}"
+    [[ "$jdc" == "$t"/jobs/?* && "$x" != */* && "$x" != . && "$x" != .. && "$c" == "$jdc"/tmp && ! -L "$jd" ]] &&
+      [[ -O "$jdr" && -f "$jdr/state.json" && ! -L "$jdr/state.json" ]] && RDT_JSPC="$c"
   fi
   RDT_TREEC=""
   if [[ -n "$tree" ]]; then
