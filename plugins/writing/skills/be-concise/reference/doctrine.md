@@ -69,6 +69,13 @@ The rules converge across all of them, which is the real reason to follow them.
   pyramid (Nielsen Norman Group).
 - Rank what follows. Key points, then supporting detail, then background
   (inverted pyramid).
+- Text that announces something to readers outside the team (a launch post, a
+  public announcement, release notes) opens with what the reader gets: what it
+  does for them, the problem it solves, or how it was made so they can reuse
+  it. Test the first line with "why would a stranger care?" Figures that
+  matter only to the author move lower in the text, not out, under the
+  completeness floor (Nielsen Norman Group microcontent; GitHub Docs release
+  notes).
 - Front-load headings and the opening words of each paragraph with the words
   that carry the information. GOV.UK asks that headings be descriptive,
   front-loaded, active, and removable, meaning the text still reads correctly

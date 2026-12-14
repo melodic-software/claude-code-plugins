@@ -121,6 +121,17 @@ As of: 2026-09-05
 Recheck when: the article changes either number, or withdraws the finding that
 expert readers prefer plain language.
 
+### Microcontent (Loranger and Nielsen, 2017)
+
+Our use: property 1 cites this article for the announcement bullet: a headline
+or opening line has to stand on its own when the rest of the text is not
+available, and is phrased as a benefit to the reader or as addressing the
+reader's need. It takes no wording from the article beyond those few words.
+
+- **Pointer**: when checking the announcement bullet against its source, fetch
+  [Microcontent: How to Write Headlines, Page Titles, and Subject Lines](https://www.nngroup.com/articles/microcontent-how-to-write-headlines-page-titles-and-subject-lines/)
+  live.
+
 ### Nielsen Norman Group licensing terms
 
 Our rule: this repository vendors no Nielsen Norman Group article text. The
@@ -182,6 +193,17 @@ idiom or humor) under property 4. It takes no sentence-length number from it.
 
 - **Pointer**: when checking a rule the doctrine credits to Google, fetch
   [Google developer documentation style guide highlights](https://developers.google.com/style/highlights)
+  live.
+
+### GitHub Docs style guide, release notes
+
+Our use: property 1 cites the release-notes guidance for the announcement
+bullet: its features template opens with the audience and what they can do, so
+the reader's gain comes first. It stores nothing from the guide.
+
+- **Pointer**: when checking the announcement bullet against this source, fetch
+  the release-notes section of the
+  [GitHub Docs style guide](https://docs.github.com/en/contributing/style-guide-and-content-model/style-guide#release-notes)
   live.
 
 ### Microsoft Writing Style Guide
