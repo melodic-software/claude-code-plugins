@@ -331,8 +331,8 @@ function markClean($units) {
     }
 }
 
-# Invoke-Formatter runs its rules in this order and gives each the same range, so a rule that shortens
-# the range's last line makes the next one throw "Invalid Range". Only then is each rule run alone.
+# outside-limit: Invoke-Formatter's own rule order, and the end column it never updates between rules:
+# https://github.com/PowerShell/PSScriptAnalyzer/blob/1.25.0/Engine/Formatter.cs#L38-L71
 $formatRules = @(
     "PSPlaceCloseBrace", "PSPlaceOpenBrace", "PSUseConsistentWhitespace", "PSUseConsistentIndentation",
     "PSAlignAssignmentStatement", "PSUseCorrectCasing", "PSAvoidUsingCmdletAliases",
