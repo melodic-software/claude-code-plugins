@@ -4,4 +4,4 @@ bump: patch
 
 ### Fixed
 
-- **`simulation-evaluate-markdown-board` asks for the board's problem hot spots.** At the default `light` verification level the skill scores nothing, so correct replies in run 49142611877 reported every criterion unscored and named no board item, failing `cites-board`. The prompt now asks for the hot spots, which only a read of the board can name.
+- **`simulation-evaluate-markdown-board` asks for the board's problem hot spots and grades only board-only items.** The run cannot score (no Bash for the level reader, no Agent for a scorer), so correct replies reported every criterion unscored and named no board item. The prompt now asks for the hot spots, and `cites-board` matches only items absent from the plugin's reference text (Chargeback Filed, Course Went Live, the signup-or-course-access divergence).
