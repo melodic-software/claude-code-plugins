@@ -5040,6 +5040,36 @@ class RunValidityTest(unittest.TestCase):
         self.assertVerdict(proc, "INVALID", 1)
         self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
 
+    def test_an_ungraded_dispatch_result_beside_a_passed_own_call_is_unfired(self):
+        result = self.slash_dispatch(None, own=True)
+        result["cases"][2]["arms"]["with"][0]["graders"][0] = {
+            "name": "dispatched",
+            "passed": None,
+        }
+        proc = self.run_script(self.write(result), "--runs", "1")
+        self.assertVerdict(proc, "INVALID", 1)
+        self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
+
+    def test_a_dispatch_forwarding_non_ascii_slash_args_is_not_unfired(self):
+        result = self.slash_dispatch(
+            None, 'other","args":"caf\u00e9"', prompt="/suite:methodology caf\u00e9"
+        )
+        proc = self.run_script(self.write(result), "--runs", "1")
+        self.assertNotIn("unfired:", proc.stdout)
+        self.assertVerdict(proc, "VALID", 0)
+
+    def test_a_missed_call_naming_the_slash_skill_with_non_ascii_args_is_unfired(
+        self,
+    ):
+        result = self.slash_dispatch(
+            None,
+            '"skill":"suite:methodology","args":"caf\u00e9"|"skill":"suite:other"',
+            prompt="/suite:methodology caf\u00e9",
+        )
+        proc = self.run_script(self.write(result), "--runs", "1")
+        self.assertVerdict(proc, "INVALID", 1)
+        self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
+
     def test_a_slash_fired_run_with_a_dispatch_row_missing_passed_is_unfired(self):
         proc = self.ungraded({"name": "dispatched"})
         self.assertVerdict(proc, "INVALID", 1)

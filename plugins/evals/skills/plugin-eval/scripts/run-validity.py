@@ -257,8 +257,8 @@ call aimed only at another plugin's skill is scored as behavior. So is a require
 call whose input match names another skill of the same plugin and not the skill
 the prompt opens by slash-invoking (a dispatch), in a run whose init line lists
 that skill and whose trace shows no failed pre-computed command; a run left with
-only dispatch graders counts as fired when its row holds a true or false result
-for every required grader. Calls are probed by full name, short name and slash
+only dispatch graders counts as fired when its row holds a result for every
+required grader, and a dispatch result that is not true or false reads unfired. Calls are probed by full name, short name and slash
 form, with no args, empty args and the slash command's own args, so a dispatch
 grader bound to other args stays in the check. A case is a no-trigger control, and exempt, when its tags (prompt.md or
 case.yaml) or description mark it one, or it has a max-0 Skill grader with no input_match (or one
@@ -3486,7 +3486,7 @@ def skill_inputs(skill: str, args: str = "") -> list[str]:
         for given in dict.fromkeys(("", args))
     ]
     return [
-        json.dumps(call, separators=separators)
+        json.dumps(call, separators=separators, ensure_ascii=False)
         for call in calls
         for separators in ((", ", ": "), (",", ":"))
     ]
@@ -3575,14 +3575,18 @@ def check_fired(cases, runs, root, measured_fire=frozenset()):
                 continue
             results = {g.get(GRADER_NAME): g for g in as_list(r.row.get(RUN_GRADERS))}
             names = requiring
+            ungraded = False
             if invoked is not None and dispatch and slash_fired(r, invoked):
                 names = [n for n in requiring if n not in dispatch]
+                ungraded = any(
+                    n in results and not isinstance(results[n].get(GRADER_PASSED), bool)
+                    for n in dispatch
+                )
             verdicts = [results[n].get(GRADER_PASSED) for n in names if n in results]
             if not names and all(n in results for n in requiring):
-                graded = all(
-                    isinstance(results[n].get(GRADER_PASSED), bool) for n in requiring
-                )
-                verdicts = [True] if graded else [None]
+                verdicts = [True]
+            if verdicts and ungraded:
+                verdicts.append(None)
             if not verdicts:
                 unread.append("%s: no skill-fired grader result" % r.where)
             elif probe:
