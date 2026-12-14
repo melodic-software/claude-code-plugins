@@ -67,18 +67,19 @@ ghpost::_identity_producer() {
 }
 
 ghpost::_heredoc_tie() {
-  local j n=0 d="" out=0 in=0 fd
+  local j n=0 d="" out=0 in=0 late=0 fd
   for ((j = 0; j < ${#HOOK_SEG_REDIR_OP[@]}; j++)); do
     fd="${HOOK_SEG_REDIR_FD[j]}"
     case "${HOOK_SEG_REDIR_OP[j]}" in
       '<<' | '<<-')
         n=$((n + 1))
+        late=0
         d="${HOOK_SEG_REDIR_TARGET[j]}"
         ;;
       '>' | '>>' | '>|') [[ "${fd:-1}" == 1 ]] && out=1 ;;
       '>&') [[ "${fd:-1}" == 1 && "${HOOK_SEG_REDIR_TARGET[j]}" != 1 ]] && out=1 ;;
-      '<' | '<<<' | '<>') [[ "${fd:-0}" == 0 ]] && in=1 ;;
-      '<&') [[ "${fd:-0}" == 0 && "${HOOK_SEG_REDIR_TARGET[j]}" != 0 ]] && in=1 ;;
+      '<' | '<<<' | '<>') [[ "${fd:-0}" == 0 ]] && in=1 late=1 ;;
+      '<&') [[ "${fd:-0}" == 0 && "${HOOK_SEG_REDIR_TARGET[j]}" != 0 ]] && in=1 late=1 ;;
       *) ;;
     esac
   done
@@ -95,7 +96,7 @@ ghpost::_heredoc_tie() {
     *) GHPOST_HD_CUR="?" ;;
   esac
   GHPOST_HD_PREV=""
-  ((n == 1 && ! out)) && ghpost::_identity_producer "$@" && GHPOST_HD_PREV="$GHPOST_HD_CUR"
+  ((n == 1 && ! out && ! late)) && ghpost::_identity_producer "$@" && GHPOST_HD_PREV="$GHPOST_HD_CUR"
   GHPOST_HD_SEEN=$((GHPOST_HD_SEEN + n))
 }
 
