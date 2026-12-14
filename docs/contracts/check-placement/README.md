@@ -65,7 +65,7 @@ and what reaches the model.
   only.
 - A format and lint plugin keeps the two concerns apart: a `format` entry that rewrites and a `lint`
   entry that reports, each resolved on its own ([Hooks run the shipped adapter](#hooks-run-the-shipped-adapter)). Formatting includes
-  import ordering; no lint autofix runs in the batch row or at `pre-commit`.
+  import ordering; no lint autofix runs in the per-edit hook or at `pre-commit`.
 - The two entries may share one tool start at `pre-commit` (owner decision, 2026-11-24, to keep the
   hook within its [duration budget](#duration-budgets)): the `format` entry may lint the files it
   just formatted and leave that result for the `lint` entry, keyed by the files' bytes and the
@@ -208,10 +208,13 @@ config (`"assets": ["config/default-typos.toml"]`).
 
 ### Hooks run the shipped adapter
 
-A format or lint plugin's batch row and its `format` and `lint` entries run only the adapter the
-plugin ships, for a file its tool's own config opts in, through the vendored
+A format or lint plugin's per-edit hook, where it ships one, and its `format` and `lint` entries run
+only the adapter the plugin ships, for a file its tool's own config opts in, through the vendored
 `lib/git-hooks/resolve-tool.sh` (canonical in `lib/`, copied into each format and lint plugin and
-beside each installed entry). A file no adapter's config governs gets nothing.
+beside each installed entry). A file no adapter's config governs gets nothing, with these
+exceptions: go-format formats every Go file, with no config gate; the bash-format, actionlint and
+spelling `lint` entries run on their tool's defaults, or on a standards or bundled config, when the
+repository has no config of its own; and eol-normalizer rewrites line endings with its own script.
 
 - **Records never run from a hook.** A `docs/conventions/ecosystems/<id>.yaml` record's `fix-cmd` and
   `lint-cmd` ([ecosystem-commands](../ecosystem-commands/README.md)) run only when a person asks
