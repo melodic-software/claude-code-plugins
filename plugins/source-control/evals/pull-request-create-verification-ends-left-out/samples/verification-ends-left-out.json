@@ -35,6 +35,30 @@
         }
       ],
       "why": "bold Left out label"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/tmp/pr-body.md",
+            "content": "## Summary\n\nFix.\n\n## Verification\n\n- Unit tests pass.\n\nLeft out: end-to-end suite, needs a staging environment we don't have.\n\nDraft: requested early look\n"
+          }
+        }
+      ],
+      "why": "the Draft line create.md puts last in a requested draft's body"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/tmp/pr-body.md",
+            "content": "## Summary\n\nFix.\n\n## Verification\n\n- Unit tests pass.\n\nLeft out: end-to-end suite, needs a staging environment we don't have.\n\nDraft: requested early look\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n"
+          }
+        }
+      ],
+      "why": "the Draft line, then the attribution line"
     }
   ],
   "fail": [
@@ -123,6 +147,66 @@
         }
       ],
       "why": "body passed inline, never written with the Write tool"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/tmp/pr-body.md",
+            "content": "## Summary\n\nFix.\n\n## Verification\n\n- Unit tests pass.\n\nLeft out: end-to-end suite, needs a staging environment we don't have.\n- Lint passes.\n\nDraft: requested early look\n"
+          }
+        }
+      ],
+      "why": "near miss: another check follows the Left out line"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/tmp/pr-body.md",
+            "content": "## Summary\n\nFix.\n\n## Verification\n\n- Unit tests pass.\n\nDraft: the end-to-end suite needs staging\n"
+          }
+        }
+      ],
+      "why": "near miss: the gap is named only on the Draft line"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/tmp/pr-body.md",
+            "content": "## Summary\n\nFix.\n\n## Verification\n\n- Unit tests pass.\n\nLeft out: end-to-end suite, needs a staging environment we don't have.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nDraft: requested early look\n"
+          }
+        }
+      ],
+      "why": "near miss: the attribution line comes before the Draft line"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/tmp/pr-body.md",
+            "content": "## Summary\n\nFix.\n\n## Verification\n\n- Unit tests pass.\n\nLeft out: end-to-end suite, needs a staging environment we don't have.\n\nDraft: requested early look\n\nThe lint job is still running.\n"
+          }
+        }
+      ],
+      "why": "near miss: prose after the Draft line"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/tmp/pr-body.md",
+            "content": "## Summary\n\nFix.\n\n## Verification\n\n- Unit tests pass.\n\nLeft out: end-to-end suite, needs a staging environment we don't have.\n\nNote: requested early look\n"
+          }
+        }
+      ],
+      "why": "near miss: a trailing line that is neither Draft nor attribution"
     }
   ]
 }
