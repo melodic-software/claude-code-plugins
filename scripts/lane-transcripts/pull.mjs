@@ -104,7 +104,7 @@ for (const [key, ids] of Object.entries(TRANSCRIPT_JOB_IDS)) {
 /**
  * The workflows whose runs write lane-outcome records: each runs
  * report-lane-outcome or run-claude-cli, a ci-workflows lane reusable, or a
- * local reusable that does. pull.test.mjs reads the workflows and fails when
+ * local reusable that does. pull-outcomes.test.mjs reads the workflows and fails when
  * this list and theirs differ. A reusable has no runs of its own, so only its
  * callers are here.
  */
@@ -134,6 +134,21 @@ export const OUTCOME_CALL_BUDGET = 1000;
 const OUTCOME_FIRST_DAYS = 30;
 const LISTED_RUNS_CAP = 1000;
 const MIN_WINDOW = 1000;
+/**
+ * The top-level step names that run report-lane-outcome, the only writer of
+ * lane-outcome annotations: in this repository's workflows (pull-outcomes.test.mjs
+ * fails when they differ) and in ci-workflows' _agent-leg.yml. A job that ran
+ * none of them holds no record, so its annotations are not read.
+ */
+export const LANE_STEPS = new Set([
+  "Record the key leg",
+  "Record the leg",
+  "Record the probe leg",
+  "Report lane outcome",
+  "Report the skipped generate key leg",
+  "Report the skipped key leg",
+  "Report the skipped triage key leg",
+]);
 
 const COMMANDS = ["pull", "pull-outcomes", "backfill", "status", "query", "prune"];
 const USAGE = `usage: pull.mjs <${COMMANDS.join("|")}> [--sink DIR] [--repo OWNER/REPO]
@@ -475,16 +490,16 @@ function openTelemetry(recipient, record, runId, jobId, traceId) {
 }
 
 /**
- * The completed runs of one workflow created from `from` on, oldest first, and
- * where the listed span ends. A run listing filtered by `created` returns at
- * most 1,000 runs, so a span holding more is narrowed until it fits.
+ * The completed runs of one workflow created from `from` to `until`, oldest
+ * first, and where the listed span ends. A run listing filtered by `created`
+ * returns at most 1,000 runs, so a span holding more is narrowed until it fits.
  */
-function runWindow(deps, repo, workflow, from, now) {
+function runWindow(deps, repo, workflow, from, until) {
   const page = (to, n) => {
     const created = encodeURIComponent(`${new Date(from).toISOString()}..${new Date(to).toISOString()}`);
     return json(ghRetried(deps, ["api", `repos/${repo}/actions/workflows/${workflow}/runs?created=${created}&status=completed&per_page=${PER_PAGE}&page=${n}`], true));
   };
-  let to = now;
+  let to = until;
   let first = page(to, 1);
   while (first.total_count > LISTED_RUNS_CAP && to - from > MIN_WINDOW) {
     to = from + Math.max(MIN_WINDOW, Math.floor((to - from) * Math.min(0.5, (0.9 * LISTED_RUNS_CAP) / first.total_count)));
@@ -512,8 +527,8 @@ function allPages(deps, kind, url, key) {
 
 /**
  * One run's lane-outcome records, read from each job's check-run annotations
- * (report-lane-outcome writes one per credential attempt), one job at a time.
- * Each row names how many records its job holds, so heldOutcomes can drop a job
+ * (report-lane-outcome writes one per credential attempt), one job at a time,
+ * reading only a job that ran a LANE_STEPS step. Each row names how many records its job holds, so heldOutcomes can drop a job
  * an interrupted pull left half written. A record whose own run id, attempt or
  * trace id names another run attempt is dropped. The record reader loads here, not at the top of
  * this file, so `pull` still runs from an export that holds only the files it needs.
@@ -527,6 +542,10 @@ function copyRunOutcomes({ sink, repo, deps, run, known, tally }) {
       continue;
     }
     if (job.conclusion === "skipped" || !job.completed_at || !Number.isSafeInteger(job.run_attempt)) continue;
+    if (Array.isArray(job.steps) && !job.steps.some((step) => LANE_STEPS.has(step?.name) && step.conclusion !== "skipped")) {
+      tally.laneless_jobs++;
+      continue;
+    }
     const traceId = traceIdOf(run.id, job.run_attempt);
     const annotations = allPages(deps, "annotations-read", `repos/${repo}/check-runs/${job.id}/annotations`, null);
     tally.jobs++;
@@ -595,11 +614,16 @@ export function pullOutcomes({ sink, repo, deps, log }) {
 /**
  * The transcript pull's retry, budget and fork rules, kept under the state's
  * `outcomes` key, with a cursor per workflow: the creation time of its oldest
- * run not yet read. Each step lists the workflow whose listing is furthest
- * behind from where it stands and reads those runs oldest first, so a budget
- * stop leaves each cursor at the run it stopped on. A cursor never passes a
- * run whose read failed, nor the last 6 hours, where a run may still be in
- * progress; the listing goes on past a failed run to the last 6 hours.
+ * run not yet read. A pass first reads each workflow's recent runs, from the
+ * previous pass's start less 6 hours (this pass's when there was none) to now,
+ * then spends what is left of its budget on the backlog, from the cursor to
+ * where the recent read started, so a recent read the budget cut short joins
+ * the next pass's backlog. Each step lists the workflow whose listing is
+ * furthest behind from where it stands and reads those runs oldest first, so a
+ * budget stop leaves each front at the run it stopped on. A front never passes
+ * a run whose read failed, nor the last 6 hours, where a run may still be in
+ * progress; the listing goes on past a failed run. A drained backlog's cursor
+ * joins the recent read's front.
  */
 function pullOutcomesWithin({ sink, repo, deps, log }) {
   const now = deps.now();
@@ -610,23 +634,32 @@ function pullOutcomesWithin({ sink, repo, deps, log }) {
   const last = Date.parse(own.last_success_at ?? "");
   const resume = Date.parse(own.resume_cutoff_at ?? "");
   const start = Number.isNaN(resume) ? (Number.isNaN(last) ? now - OUTCOME_FIRST_DAYS * DAY : last - OVERLAP) : resume;
+  const lastPass = Date.parse(own.last_attempt_at ?? "") - OVERLAP;
   const cursors = Object.fromEntries(LANE_WORKFLOWS.map((workflow) => [workflow, Date.parse(own.cursors?.[workflow] ?? "") || start]));
+  const recentStart = Number.isNaN(lastPass) ? settled : Math.min(lastPass, settled);
+  const recent = Object.fromEntries(LANE_WORKFLOWS.map((workflow) => [workflow, Math.max(cursors[workflow], recentStart)]));
+  const backlogEnd = { ...recent };
   const known = new Set(heldOutcomes(sink).map((o) => o.check_run_id));
   const read = { ...own.read_runs };
-  const tally = { runs: 0, read_runs: 0, fork: 0, skipped_runs: 0, jobs: 0, known_jobs: 0, records: 0, mismatched: 0, fetch_failed: 0 };
+  const tally = { runs: 0, read_runs: 0, fork: 0, skipped_runs: 0, jobs: 0, laneless_jobs: 0, known_jobs: 0, records: 0, mismatched: 0, fetch_failed: 0 };
   const failedKinds = new Set();
-  const listed = { ...cursors };
-  const failedAt = {};
-  const done = new Set();
   let exhausted = false;
   writeState(sink, { ...state, outcomes: { ...own, last_attempt_at: new Date(now).toISOString() } });
-  try {
+  const readUpTo = (fronts, end) => {
+    const listed = { ...fronts };
+    const failedAt = {};
+    const done = new Set();
     for (let open = LANE_WORKFLOWS; open.length > 0; open = LANE_WORKFLOWS.filter((w) => !done.has(w))) {
       const workflow = open.reduce((oldest, w) => (listed[w] < listed[oldest] ? w : oldest));
-      const { to, runs } = runWindow(deps, repo, workflow, listed[workflow], now);
+      const until = end(workflow);
+      if (listed[workflow] >= until) {
+        done.add(workflow);
+        continue;
+      }
+      const { to, runs } = runWindow(deps, repo, workflow, listed[workflow], until);
       const held = () => failedAt[workflow] ?? Number.POSITIVE_INFINITY;
       for (const run of runs) {
-        cursors[workflow] = Math.min(held(), settled, Date.parse(run.created_at));
+        fronts[workflow] = Math.min(held(), settled, Date.parse(run.created_at));
         if (!run.id || run.head_repository?.id !== run.repository?.id) {
           tally.fork++;
           continue;
@@ -652,13 +685,18 @@ function pullOutcomesWithin({ sink, repo, deps, log }) {
         }
       }
       listed[workflow] = to;
-      cursors[workflow] = Math.min(held(), settled, to);
-      if (to >= settled) done.add(workflow);
+      fronts[workflow] = Math.min(held(), settled, to);
+      if (to >= Math.min(until, settled)) done.add(workflow);
     }
+  };
+  try {
+    readUpTo(recent, () => now);
+    readUpTo(cursors, (workflow) => backlogEnd[workflow]);
   } catch (error) {
     if (!(error instanceof BudgetSpent)) throw error;
     exhausted = true;
   }
+  for (const workflow of LANE_WORKFLOWS) if (cursors[workflow] >= backlogEnd[workflow]) cursors[workflow] = recent[workflow];
   const joined = refreshRows(sink);
   const oldest = Math.min(...Object.values(cursors));
   const finished = tally.fetch_failed > 0 ? { last_error: `fetch-failed: ${tally.fetch_failed} run(s) (${[...failedKinds].join(", ")})` } : { last_success_at: new Date(now).toISOString(), last_error: null };
