@@ -1,5 +1,5 @@
 ---
-description: "Suno AI music prompts (v5.5): style prompts, tagged lyrics, genre templates, troubleshooting, tips, features and genre research. Use when: 'suno prompt', 'write suno lyrics', 'style prompt for suno', 'BPM prompting', 'vocal tags', 'fix garbled lyrics', 'voice cloning suno', 'suno genre', 'suno studio', or any Suno prompt-craft request."
+description: "Suno AI music prompts (v6): style prompts, tagged lyrics, genre templates, troubleshooting, tips, features and genre research. Use when: 'suno prompt', 'write suno lyrics', 'style prompt for suno', 'BPM prompting', 'vocal tags', 'fix garbled lyrics', 'voice cloning suno', 'suno genre', 'suno studio', or any Suno prompt-craft request."
 argument-hint: "[prompt|lyrics|style|clean|research|tags|genre|troubleshoot|tips|power-tips…] [args]"
 user-invocable: true
 disable-model-invocation: false
@@ -9,17 +9,24 @@ disable-model-invocation: false
 
 ## Purpose
 
-Generate, refine, and debug both Suno fields, **style/genre** and **lyrics**, with v5.5-era
-practice, the documented tag taxonomy, and community-validated performance tricks. This skill
-writes the text that goes into Suno; Suno makes the audio. Suno v5.5 (released March 26, 2026;
-verified 2026-07-18 against <https://suno.com/blog/v5-5>) kept v5's prompt syntax; it improved
-adherence to nuanced descriptors and added three personalization layers (Voices, Custom Models, My
-Taste). Everything below targets v5.5 unless noted.
+Generate, refine, and debug both Suno fields, **style/genre** and **lyrics**, with v6-era
+practice, the community tag taxonomy, and community-validated performance tricks. This skill
+writes the text that goes into Suno; Suno makes the audio. Everything below targets Suno v6
+(`v6`, `v6-wild`, `v6-mini`), released September 9, 2026; Suno's
+[v6 FAQ](https://help.suno.com/en/articles/13924481) states that all models prior to v6 have been
+retired. Model detail: [context/features.md](context/features.md).
 
-> **Deprecation horizon:** Suno and Warner Music Group committed to launching licensed models in
-> 2026 and deprecating the current models when those launch; they announced no date. Re-check
-> Suno's release notes before relying on v5.5-specific behavior. Source:
-> [joint WMG/Suno announcement, 2025-11-25](https://www.prnewswire.com/news-releases/warner-music-group-and-suno-forge-groundbreaking-partnership-302626017.html).
+The two fields take different formats:
+
+- **Style field**: describe the song in natural language. Short phrases and clauses work, and a
+  comma-separated head is still fine. Suno says v6 understands "the language and building blocks
+  musicians use" (v6 FAQ); its [llms.txt](https://suno.com/llms.txt), last updated before v6,
+  already said Custom mode reads "rich, conversational prompts". No source has tested whether sentences beat tags, so
+  claim neither.
+- **Lyrics field**: the words to be sung plus bracketed section labels (`[Verse]`, `[Chorus]`)
+  with short cues inside the brackets. It is not a prose-prompt field: song description goes in
+  the style field. Suno's v6 help pages show no bracket syntax, so the bracket guidance in this
+  skill is community-sourced.
 
 ## Action Router
 
@@ -31,15 +38,15 @@ actionable context exists.
 |--------|---------|--------|
 | `prompt <intent>` | Build a complete style prompt + lyrics from a song idea | inline + [context/style.md](context/style.md) + [context/lyrics.md](context/lyrics.md) |
 | `lyrics <intent>` | Generate or refine lyrics with section tags, vocal tags, **per-section style overrides**, performance cues | [context/lyrics.md](context/lyrics.md) |
-| `style <intent>` | Generate a style prompt using the 6-layer formula | [context/style.md](context/style.md) |
+| `style <intent>` | Generate a style prompt covering the six layers | [context/style.md](context/style.md) |
 | `clean <text>` | Review user's existing prompt, flag pitfalls, propose rewrite | [context/troubleshoot.md](context/troubleshoot.md) + [context/style.md](context/style.md) |
 | `research <topic>` | **On-the-fly external research**. Artist sonic profiles, current trends, niche genres, specific reference songs (BPM/key/instrumentation). Translates findings into Suno descriptors. | [context/research-recipes.md](context/research-recipes.md) |
 | `tags` | Show the full tag taxonomy (structural, vocal, instrument, mood, ending) | [context/lyrics.md](context/lyrics.md) |
 | `genre <name>` | Genre handler. 4 modes: load template (12 built-ins), research a niche genre, suggest genres for a vibe, or show a genre family tree | [`templates/<name>.md`](templates/) + [context/genre-taxonomy.md](context/genre-taxonomy.md) |
 | `troubleshoot <symptom>` | Diagnose a specific failure (hallucinated lyrics, BPM ignored, vocal artifacts, exclusions failing, a section absorbed / missing, choppy over-paused delivery) | [context/troubleshoot.md](context/troubleshoot.md) |
 | `tips` | Community-validated lyric-side performance tricks (caps, vowel stretch, ellipses, parentheticals). MEDIUM confidence | [context/tips.md](context/tips.md) |
-| `power-tips` | Power-user techniques (tag order, genre fusion anchor/accent, stem-loop refinement, two-pass vocal isolation, persona-as-draft, punctuation cadence, describe-this-song, Custom Model tricks). **Confidence is per section, not per file**: genre fusion anchor/accent sits between LOW-MEDIUM and MEDIUM (three guides, one corroborating Reddit post. Corroboration, not consensus); tag-order front-loading is LOW-MEDIUM on one Reddit post, **for terse comma-separated prompts only** and unverified for the v5.5 conversational style this skill targets; middle-tag softening and bare-position weighting stay unsourced | [context/power-tips.md](context/power-tips.md) |
-| `features` | v5.5 feature index. Voices, Custom Models, Personas, Cover, Extend, Replace, Stems, Studio, Sliders, Duration | [context/v55-features.md](context/v55-features.md) + [context/advanced.md](context/advanced.md) |
+| `power-tips` | Power-user techniques (tag order, genre fusion anchor/accent, stem-loop refinement, two-pass vocal isolation, persona-as-draft, punctuation cadence, describe-this-song, Custom Model tricks). **Confidence is per section, not per file**: genre fusion anchor/accent sits between LOW-MEDIUM and MEDIUM (three guides, one corroborating Reddit post. Corroboration, not consensus); tag-order front-loading is LOW-MEDIUM on one Reddit post, **for terse comma-separated prompts only** and unverified for the descriptive v6 style prompts this skill targets; middle-tag softening and bare-position weighting stay unsourced | [context/power-tips.md](context/power-tips.md) |
+| `features` | v6 models and feature index. Variety slider, Max Mode, Voices, Custom Models, Personas, Cover, Extend, Replace, Stems, Studio, Sliders, Duration | [context/features.md](context/features.md) + [context/advanced.md](context/advanced.md) |
 | `voices` | Voice cloning deep dive. Recording, verification, conflict rules with style prompt | [context/voices.md](context/voices.md) |
 | `studio` | Suno Studio (GAW). What's possible, clip ops, Take Lanes, Warp Markers, MIDI, stems | [context/studio.md](context/studio.md) |
 | `workflow <recipe>` | Demo upload, edit/rearrange, add instruments, vocal comping, multi-genre cover chain. 8 recipes | [context/workflow-recipes.md](context/workflow-recipes.md) |
@@ -48,10 +55,12 @@ If the action is unknown, show this table and ask what the user wants.
 
 ## Load-bearing fundamentals (inline. Every action assumes these)
 
-### The 6-layer formula (style prompt ordering)
+### The six layers (style prompt checklist)
 
-Lay the prompt out in this order, genre first. That early tags carry more weight is rated
-LOW-MEDIUM, for terse comma-separated prompts only (`power-tips` row above).
+A style prompt should cover these six layers. They are a checklist of what to include, not a
+required format or order: write them as descriptive phrases or clauses, or as a comma-separated
+head followed by description. That earlier terms carry more weight is rated LOW-MEDIUM, for terse
+comma-separated prompts only (`power-tips` row above).
 
 1. **Genre / subgenre**. Specific, not "pop" → `synth-pop, 80s-inspired`
 2. **Mood**. 2-3 words → `nostalgic, hopeful` (not 9 conflicting moods)
@@ -60,24 +69,24 @@ LOW-MEDIUM, for terse comma-separated prompts only (`power-tips` row above).
 5. **BPM**. Numeric → `128 BPM` (not "fast")
 6. **Production**. `polished mix`, `lo-fi tape hiss`, `compressed and aggressive`
 
-Sweet spot: **5–8 distinct tags**. Fewer than 4 → generic. More than 10 → conflicting signals.
+Sweet spot: **5–8 distinct descriptors**. Fewer than 4 → generic. More than 10 → conflicting signals.
 
 ### Character budgets
 
 | Field | Limit | Notes |
 |-------|-------|-------|
-| Style prompt (v5/v5.5) | **~1,000 chars** | Up from ~200 in v4. Late-prompt attention may decay; silent truncation is unverified. Front-load critical content. |
-| Lyrics | **5,000-char hard cap** (v4.5/v5/v5.5) | 3,000 was the v4-era cap. Quality sweet spot stays **~3,000** (line counts: [context/lyrics.md](context/lyrics.md#best-practices)). Past that Suno rushes, skips sections, or cuts output short. |
-| Title | **~100 chars** | Up from ~80 in v4. Minimal or no known effect on musical output; community reports differ |
+| Style prompt | **~1,000 chars** | Reported before v6; unverified on v6. Late-prompt attention may decay; silent truncation is unverified. Front-load critical content. |
+| Lyrics | **5,000-char hard cap** (reported before v6; unverified on v6) | Quality sweet spot stays **~3,000** (line counts: [context/lyrics.md](context/lyrics.md#best-practices)). Past that Suno rushes, skips sections, or cuts output short. |
+| Title | **~100 chars** | Minimal or no known effect on musical output; community reports differ |
 | Exclude field | Free-text in Advanced Options (Custom mode) | Same vocabulary as inline negatives |
 
-**Verified 2026-07-18**. No official Suno page states field limits; figures are third-party tester
-consensus ([hookgenius character limits](https://hookgenius.app/learn/suno-character-limits/),
+No official Suno page states field limits, and no v6 test of them was found; figures are
+third-party tester consensus from before v6 ([hookgenius character limits](https://hookgenius.app/learn/suno-character-limits/),
 [aimusicapi cheat sheet, 2026-07-03](https://aimusicapi.ai/en/blog/suno-ai-prompt-character-limits)).
 
 **Recheck trigger:** hookgenius or the aimusicapi cheat sheet revises the character-limit figures
-above, **or** an official Suno page states style-prompt / lyrics / title limits directly. Not a
-date.
+above or tests them on v6, **or** an official Suno page states style-prompt / lyrics / title limits
+directly. Not a date.
 
 ### The lyrics field is a second style channel
 
@@ -119,10 +128,9 @@ Keep modifiers short (2-4 words each). Match section to tone: "explosive drop" o
 **Style prompt:**
 
 ```text
-synth-pop, 80s-inspired, nostalgic and hopeful,
-shimmering analog synths, warm Moog bass, punchy drum machine,
-ethereal female vocals with reverb tail, 95 BPM,
-polished radio-ready production, no autotune
+Synth-pop with an 80s feel, nostalgic and hopeful. Shimmering analog synths over warm Moog bass
+and a punchy drum machine. Ethereal female vocal with a long reverb tail. 95 BPM, polished
+radio-ready production, no autotune.
 ```
 
 **Lyrics (skeleton):**
@@ -174,7 +182,7 @@ mode's Advanced Options is the structural alternative.
 
 ### Custom mode is required for tag syntax
 
-Simple mode = unified prompt + auto-lyrics. **Custom mode** = separate fields (style, lyrics,
+Simple mode = unified description + auto-lyrics. **Custom mode** = separate fields (style, lyrics,
 title) + Advanced Options + tag syntax + Creative Sliders. Whenever the user wants
 `[Verse]`/`[Chorus]`/`[Female Vocal]`-style tags, they must be in Custom mode. See
 [context/advanced.md](context/advanced.md).
@@ -190,7 +198,7 @@ with section structure (`[Verse 1]`, `[Chorus]`, etc.). Include 1-2 performance 
 (parentheticals, ellipses) where they fit naturally. Stay ≤3,000 chars, the quality sweet spot
 (the hard cap is 5,000), unless the user asked for max.
 
-**`style <intent>`**. Load [context/style.md](context/style.md). Walk the 6-layer formula. Output
+**`style <intent>`**. Load [context/style.md](context/style.md). Cover the six layers. Output
 one fenced style-prompt block + character count. Suggest 2-3 alternatives (different mood,
 different production).
 
@@ -241,19 +249,21 @@ directives, hyphenation for staccato, line breaks for melodic separation). Cavea
 confidence, consensus across multiple community sources but no official Suno doc, **except where
 an entry flags itself lower: the timing-cue entry is LOW-MEDIUM.**
 
-**`features`**. Load [context/v55-features.md](context/v55-features.md) (what's new in v5.5)
+**`features`**. Load [context/features.md](context/features.md) (v6 models and features)
 and/or [context/advanced.md](context/advanced.md) (modes, Personas, Cover, Extend, Replace Section,
 Stems, Sliders, Studio). Answer only the section the user asked about.
 
 ## Confidence flags (be honest about source quality)
 
 - **HIGH confidence**: confirmed by Suno's official help center (`help.suno.com`) or
-  `suno.com/blog`. The 6-layer formula, structural and vocal tag names, Custom mode requirements,
-  Voices/Custom Models/My Taste mechanics, and Creative Slider names and qualitative endpoints are
-  all HIGH. Character budgets are not officially published: third-party tester consensus only
+  `suno.com/blog`. v6's retirement of earlier models, describing genre, mood, instrumentation,
+  vocals and production in natural language, Custom mode's separate style and lyrics fields,
+  Voices/Custom Models/My Taste mechanics, the Variety slider's FAQ wording, and Creative Slider
+  names and qualitative endpoints are all HIGH. Bracketed section and vocal labels are not: no
+  first-party v6 source shows them. Character budgets are not officially published: third-party tester consensus only
   (MEDIUM-HIGH).
 - **MEDIUM confidence**: community-validated across multiple guides + Reddit consensus, but no
-  official Suno doc. Capitalization weighting magnitude, vowel-stretching letter counts,
+  official Suno doc. Bracketed section and vocal tag names, capitalization weighting magnitude, vowel-stretching letter counts,
   hyphenation staccato, the `(x2)` failure mode, and **every numeric Creative Slider setting or
   range in this skill except the Audio Influence entry value** are community-empirical. Treat exact
   magnitudes and slider numbers as starting points for A/B tests, not official values.
@@ -302,7 +312,7 @@ Nothing below is needed to write a prompt. It is the maintainer surface for this
 ## What this skill does not do
 
 - **Generate audio**. Suno does that. This skill produces text prompts.
-- **Cover legacy v4 prompting**, the ~200-char style-prompt era is out of scope. Targets v5.5.
+- **Cover retired models**. Prompting for models before v6 is out of scope. Targets v6.
 - **Make commercial-use determinations**. Cover and Voices have commercial constraints noted in
   `context/advanced.md`; treat as informational, not legal advice.
 - **Replace Suno's web UI workflow**. Workflow steps requiring clicks in Suno's UI (Replace

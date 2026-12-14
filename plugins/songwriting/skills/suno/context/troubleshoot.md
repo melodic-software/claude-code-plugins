@@ -40,7 +40,7 @@ Most Suno issues are **prompt-side preventable**. The model can't fix audio post
 
 ### "Lyrics are garbled / don't match what I wrote"
 
-**Why:** Complex rhyme schemes, run-on sentences, missing punctuation, or lyrics exceeding ~3,000 chars, the quality threshold past which Suno rushes, skips, or garbles (hard cap is 5,000 on v4.5/v5/v5.5; verified 2026-07-18, third-party testers, no official limit published).
+**Why:** Complex rhyme schemes, run-on sentences, missing punctuation, or lyrics exceeding ~3,000 chars, the quality threshold past which Suno rushes, skips, or garbles (hard cap is 5,000, reported by third-party testers before v6 and unverified on v6; no official limit published).
 
 **Fix:**
 
@@ -64,7 +64,7 @@ Most Suno issues are **prompt-side preventable**. The model can't fix audio post
 4. Join no more than the phrasing needs, then regenerate and compare against the version without the joins, because every join gives up a melodic boundary you may have wanted
 5. Do not "fix" this by cutting words or shortening the section
 
-**Evidence:** the line-break mechanism is established at MEDIUM and is not in question. The **failure edge**, that short-line stacks over-separate and that joining at the prompt layer fixes it, is `writer-observed, single session (2026-08-12), n=1, not externally corroborated`: one five-line clipped bridge on v5.5, fixed on regeneration by joining lines in the Suno field while the page lyric kept its lineation. Where a first-hand observation sits relative to the confidence ladder: see [Confidence flags](../SKILL.md). Full mechanism statement: [lyrics.md](lyrics.md) "Line breaks cut both ways".
+**Evidence:** the line-break mechanism is established at MEDIUM and is not in question. The **failure edge**, that short-line stacks over-separate and that joining at the prompt layer fixes it, is `writer-observed, single session (2026-08-12), n=1, not externally corroborated`: one five-line clipped bridge on a model before v6, fixed on regeneration; unverified on v6 by joining lines in the Suno field while the page lyric kept its lineation. Where a first-hand observation sits relative to the confidence ladder: see [Confidence flags](../SKILL.md). Full mechanism statement: [lyrics.md](lyrics.md) "Line breaks cut both ways".
 
 ### "BPM is off by 20+"
 
@@ -147,7 +147,7 @@ Expected. The title has minimal or no known effect on musical output; community 
 
 ### "My bridge is missing / another section sang its lyrics"
 
-**Why:** An empty `[Chorus]` tag, the tag alone on its line with no lyrics under it, used as "repeat the chorus" shorthand, sat immediately above a `[Bridge]` that did carry lyrics. Suno sang the bridge's lyrics in the chorus slot and dropped the bridge entirely. Observed once, 2026-08-12, on Suno v5.5.
+**Why:** An empty `[Chorus]` tag, the tag alone on its line with no lyrics under it, used as "repeat the chorus" shorthand, sat immediately above a `[Bridge]` that did carry lyrics. Suno sang the bridge's lyrics in the chorus slot and dropped the bridge entirely. Observed once, 2026-08-12, on a Suno model before v6; unverified on v6.
 
 **Fix:**
 
@@ -169,4 +169,4 @@ When the first 4 generations all miss, don't keep re-rolling the same prompt:
 2. **Change one variable**: the most likely culprit per the diagnosis
 3. **Generate 4 more** with the changed variable
 4. **A/B compare**: if better, lock that change and iterate on the next variable
-5. **If no improvement after 3 variable changes**, the genre/mood/instrumentation triangle may be inconsistent. Rebuild the prompt from scratch using the 6-layer formula
+5. **If no improvement after 3 variable changes**, the genre/mood/instrumentation triangle may be inconsistent. Rebuild the prompt from scratch, covering the six layers

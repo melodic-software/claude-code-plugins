@@ -109,7 +109,7 @@ Small variation in the second line (parenthetical, ad-lib, descriptor) sounds mo
 
 ### Inline backing vocals / FX
 
-Where effect tags and inline backing cues go: [lyrics.md](lyrics.md#brackets-vs-parentheses-the-v55-distinction).
+Where effect tags and inline backing cues go: [lyrics.md](lyrics.md#brackets-vs-parentheses).
 
 ### Timing cues
 
@@ -217,4 +217,4 @@ If after 5 regenerations and 3 variable changes the output still misses, the und
 - "aggressive lullaby": pick energetic or soft
 - "ambient drum'n'bass": pick still or fast
 
-Rebuild the prompt from the 6-layer formula. Sometimes the issue isn't the prompt's wording. The user is asking for something incoherent.
+Rebuild the prompt around the six layers. Sometimes the issue isn't the prompt's wording. The user is asking for something incoherent.

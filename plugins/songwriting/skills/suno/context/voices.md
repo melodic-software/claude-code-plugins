@@ -1,6 +1,6 @@
 # Voices: full guide
 
-Voices clones your singing identity. v5.5 only. 18+, geographically gated.
+Voices clones your singing identity. 18+, geographically gated. Stay on a model compatible with Voices ([How do I change models?](https://help.suno.com/en/articles/13924993)).
 
 **Tier: Pro / Premier, plus a free-plan trial.** The release note says free plans can "try" Voices; **a trial is not all-tier entitlement, so do not describe Voices as available on every tier.** <https://suno.com/release-notes>, Aug 7 2026: "We brought Voices to both iOS and Android. Record your voice once and use it on any song. Now available to try on free plans." **Caveat:** that entry carries no `Web` tag (unlike other web-touching entries in the same window), `suno.com/pricing` lists no Voices bullet under Free, and both Voices help articles are silent on plan gating, so free-plan Voices may be mobile-only. Unresolved; verify in-app.
 
@@ -29,7 +29,7 @@ Voices clones your singing identity. v5.5 only. 18+, geographically gated.
 | Music underneath OK? | Yes, auto-isolated via stem split, but quality drops |
 | Mic | Decent mic essential (USB condenser or better) |
 | Room | Acoustically neutral; no echoey bathroom takes |
-| Model gate | Must select v5.5 in Custom mode |
+| Model gate | Select a Voices-compatible model in Custom mode |
 
 Clip length, 2-minute auto-selection, and acapella-preferred rows verified 2026-07-18 against <https://help.suno.com/en/articles/11362369> (which also confirms the 18+ and geographic restrictions above); mic/room/model-gate rows are community best practice.
 

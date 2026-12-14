@@ -18,7 +18,7 @@ the craft term.
 | `co-write` | `/songwriting:co-write <action>` | Collaboration and volume, the No-Free-Zone co-write protocol, the Title Game, title generation, and high-volume line/section dumps. |
 | `revise` | `/songwriting:revise <action>` | Review and revise. Report-only full-draft diagnosis (the default), demo review and pre-lock audit checklist; variations and rewrite change the lyric. |
 | `practice` | `/songwriting:practice <action>` | Habit, the daily craft routine and numbered exercises across all four Pat Pattison books. |
-| `suno` | `/songwriting:suno <action>` | Suno v5.5 prompt engineering. Style prompts (6-layer formula), tagged lyrics with per-section overrides, 12 genre templates, genre research, troubleshooting, and feature guidance (Voices, Custom Models, Studio). |
+| `suno` | `/songwriting:suno <action>` | Suno v6 prompt engineering. Style prompts (six-layer checklist), tagged lyrics with per-section overrides, 12 genre templates, genre research, troubleshooting, and feature guidance (Voices, Custom Models, Studio). |
 | `setup` | `/songwriting:setup` | `check` (default) inventories the project-level prompt-template overrides under `songwriting/templates/pat-pattison/` and reports the effective artifact layout; `apply scaffold <name>` copies a bundled default into an override, `apply remove <name>` clears one. Idempotent; scaffold only the templates you intend to customize. |
 
 The lyric-craft skills and `suno` are deliberately paired: the lyric-craft skills develop the lyric;
