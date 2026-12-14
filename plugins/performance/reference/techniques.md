@@ -120,8 +120,8 @@ data exists. Counter: none. Fails when: a lab mean stands in for a field percent
 **Define the defect precisely.** Count only what the definition covers. For layout movement,
 count every shift after first paint that the user did not ask for, including shifts during load,
 and inspect shifts flagged as following recent input instead of dropping them unread. When: the
-target is a defect rate, not a duration. Counter: occurrences under the definition. Fails when: the definition
-is loose enough to count user-caused movement. Used by: `/performance:goal` §1.
+target is a defect rate, not a duration. Counter: occurrences under the definition. Fails when: the
+definition is loose enough to count user-caused movement. Used by: `/performance:goal` §1.
 
 - **Pointer**: when deciding which layout shifts count, fetch web.dev's [Expected versus unexpected layout shifts][cls] live; correlate with the post's [The loop, thread by thread section][loop].
 
@@ -842,7 +842,7 @@ reads `none` while something went unexercised. Used by: `/performance:verify` §
 [brief]: https://claude.dev/blog/how-we-made-claude-ai-faster/#the-brief
 [climb]: https://claude.dev/blog/how-we-made-claude-ai-faster/#anything-can-be-hill-climbed
 [loop]: https://claude.dev/blog/how-we-made-claude-ai-faster/#the-loop-thread-by-thread
-[cls]: https://web.dev/articles/cls#expected_versus_unexpected_layout_shifts
+[cls]: https://web.dev/articles/cls#expected-unexpected-layout-shifts
 [scale]: https://claude.dev/blog/how-we-made-claude-ai-faster/#scaling-horizontally
 [guard]: https://claude.dev/blog/how-we-made-claude-ai-faster/#guardrails
 [steer]: https://claude.dev/blog/how-we-made-claude-ai-faster/#steering
