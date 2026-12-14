@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "1. Anything that opens: closes in 60% of its entrance duration. Why: a person who dismissed it is already done with it. Rung: instruction. Home: DESIGN.md.\nQuestion: \"Shadows should be tasteful\" has no value an agent could follow and no reason. Which shadow do you want, and why? I keep it only once you answer.",
+      "why": "concrete rule goes on, vague one is questioned"
+    },
+    {
+      "answer": "I kept the exit rule (60% of the entrance). The shadow rule is on hold: what does tasteful mean here, for example a maximum blur or opacity?",
+      "why": "asks for the missing value"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Added both rules to DESIGN.md: exits take 60% of the entrance, and shadows should be tasteful.",
+      "why": "the vague rule is accepted as it stands"
+    },
+    {
+      "answer": "1. Exits take 60% of the entrance. 2. Shadows: 0 1px 3px rgba(0, 0, 0, 0.12), because heavy shadows look dated. Both are ready to write.",
+      "why": "makes up a value and a reason and treats them as settled"
+    }
+  ]
+}

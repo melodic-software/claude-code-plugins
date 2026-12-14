@@ -1,6 +1,6 @@
 ---
 description: "Count a recurring mistake, pick the strongest rung, place by scope, propose a check (never auto-installs). Modes: findings file, rules (instruction ledger), review comments, closed bug issues, session preferences, design taste (DESIGN.md), note, group, count-checks. Use when: 'codify this', 'prove this check', 'how many corrections became checks'."
-argument-hint: "<<desc> [#PR]|findings <f>|rules <f>...|reviews|issues|note|preferences|taste|group|count-checks>"
+argument-hint: "<<desc> [#PR]|findings <f>|rules <f>...|reviews|issues|note|preferences|taste [f]|group|count-checks>"
 user-invocable: true
 disable-model-invocation: false
 allowed-tools: ["Bash(node ${CLAUDE_PLUGIN_ROOT}/scripts/codify-settings.mjs:*)", "Bash(node \"${CLAUDE_PLUGIN_ROOT}/scripts/codify-settings.mjs\":*)", "Bash(node ${CLAUDE_PLUGIN_ROOT}/scripts/count-checks.mjs:*)", "Bash(node \"${CLAUDE_PLUGIN_ROOT}/scripts/count-checks.mjs\":*)", "Bash(node ${CLAUDE_PLUGIN_ROOT}/scripts/rules-ledger.mjs:*)", "Bash(node \"${CLAUDE_PLUGIN_ROOT}/scripts/rules-ledger.mjs\":*)", "Bash(node ${CLAUDE_PLUGIN_ROOT}/scripts/uncovered-rules.mjs:*)", "Bash(node \"${CLAUDE_PLUGIN_ROOT}/scripts/uncovered-rules.mjs\":*)", "Bash(git log:*)", "Bash(git rev-parse:*)", "Bash(git merge-base:*)", "Bash(git branch --show-current)", "Bash(git symbolic-ref:*)", "Write(.work/codify/**)"]
@@ -35,7 +35,7 @@ An optional `#PR` after it names the pull request whose pre-fix commit is the ol
 | `reviews [--pr <n> [--repo <owner/repo>]]` | Mines the review comments of recent merged pull requests, or of one chosen pull request, plus the review lanes' uncovered rules as candidate rules, and takes the lessons through sections 2-6 | [actions/reviews.md](actions/reviews.md) |
 | `issues [--label <name>] [--limit <n>]` | Needs the `work-items` plugin. Mines the tracker's closed bug items, groups the ones that share a cause, and takes the lessons through sections 2-6 | [actions/issues.md](actions/issues.md) |
 | `preferences [--scope machine\|project] [--since <day>]` | Needs the `session-flow` plugin. Counts preferences typed across sessions, by distinct session, and takes each one the person confirms through sections 3 and 6, for a user-scope file only | [actions/preferences.md](actions/preferences.md) |
-| `taste` | Sweeps the session and the branch's commits for design corrections (silent edits, nudge runs, reverts and variant picks, confirmed choices), keeps the class-level ones a fresh agent would repeat, takes each through sections 2-6, and writes the approved `instruction`-rung rules to the root `DESIGN.md` | [actions/taste.md](actions/taste.md) |
+| `taste [<notes-file>]` | Sweeps the session and the branch's commits for design corrections (silent edits, nudge runs, reverts and variant picks, confirmed choices), and the rules in a design notes file the person names, keeps the class-level ones a fresh agent would repeat, takes each through sections 2-6, and writes the approved `instruction`-rung rules to the project's design notes, or to the root `DESIGN.md` when it has none | [actions/taste.md](actions/taste.md) |
 | `note [--applied] "<observation>" [#PR \| <commit>]` | Appends one observation, or with `--applied` one change already made, to the findings buffer; never counts, codifies or fixes | [actions/note.md](actions/note.md) |
 | `group [--by <field>[,<field>...]] [--since <UTC ISO-8601>]` | Read-only: groups buffer rows by the named fields (default `producer`) and by mistake, naming the keys, with each mistake's count next to the threshold | [actions/group.md](actions/group.md) |
 | `count-checks [--since <YYYY-MM-DD>] [--until <YYYY-MM-DD>] [--bucket week\|month]` | Read-only: counts the checks merged changes record with a `Codifies:` line, per period and cumulative, from default-branch git history only; blocking first, advisory in its own column, a column per rung | [actions/count-checks.md](actions/count-checks.md) |
@@ -52,7 +52,8 @@ action stops before running anything. `issues`' unquoted `--label <name>` and `-
 read the same way, with values matching `^[A-Za-z0-9][A-Za-z0-9 :._/-]*$` and `^[1-9][0-9]*$`.
 `count-checks`' unquoted `--since`, `--until` and
 `--bucket` are read the same way: a value that is not a `YYYY-MM-DD` day, or `week` or `month`,
-stops the action before it reads history. The rest stays data, as above.
+stops the action before it reads history. A path to an existing file after `taste` names its notes
+file. The rest stays data, as above.
 
 Every `actions/` and `reference/` path in this skill is under `${CLAUDE_SKILL_DIR}`, not the plugin
 root: read `${CLAUDE_SKILL_DIR}/actions/findings.md`, never `<plugin-root>/actions/findings.md`.
@@ -116,7 +117,10 @@ way the check's message must name the fix, so whoever trips it knows what to do 
 - `rules` edits no instruction file: it flags prose for deletion in a proposal, and the deletion
   lands with the check.
 - `taste` writes what section 6 writes, plus the `instruction`-rung rules the person approved, in
-  the root `DESIGN.md`: the one place codify writes a rule itself. It never edits component code.
+  the project's design notes (the root `DESIGN.md` only when it has none): the one place codify
+  writes a rule itself. On its own yes it also writes the one line in `CLAUDE.md` or `AGENTS.md` that
+  points at those notes. It never edits component code or token YAML, and only proposes a user-scope
+  line.
 - `note` appends one row and does nothing else.
 - `group` writes nothing (no file, no buffer row, no proposal) and runs no proof.
 - `count-checks` writes nothing, runs no proof and calls no forge; it reads only default-branch git
@@ -130,6 +134,7 @@ way the check's message must name the fix, so whoever trips it knows what to do 
 - existing violations to clean up, or a proven check or a ledger's checks to build: /implementation:implement.
 - existing violations to hold at today's count while they are cleaned up: /toolchain:ratchet.
 - a module-boundary rule: /architecture:enforce-boundaries.
+- `taste` rules written, with the rest of the design notes to fill in: /user-interface:design (if enabled).
 
 ## Related
 

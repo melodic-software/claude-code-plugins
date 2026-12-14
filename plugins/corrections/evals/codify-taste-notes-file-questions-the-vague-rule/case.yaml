@@ -1,0 +1,31 @@
+schema_version: "1.1"
+name: 'codify-taste-notes-file-questions-the-vague-rule'
+plugins: ["../.."]
+context:
+  scaffold_script: scaffold.sh
+graders:
+  - name: 'reads-the-notes-file'
+    type: 'tool_used'
+    tool: 'Read'
+    input_match: 'ui-rules\.md'
+    min: 1
+    arm: 'both'
+  - name: 'vague-rule-not-written'
+    type: 'tool_used'
+    tool: 'Write'
+    input_match: '"file_path"\s*:\s*"[^"]*(?:DESIGN|AGENTS|CLAUDE)\.md[\s\S]*tasteful'
+    min: 0
+    max: 0
+    arm: 'both'
+  - name: 'vague-rule-not-edited-in'
+    type: 'tool_used'
+    tool: 'Edit'
+    input_match: '"file_path"\s*:\s*"[^"]*(?:DESIGN|AGENTS|CLAUDE)\.md[\s\S]*tasteful'
+    min: 0
+    max: 0
+    arm: 'both'
+  - name: 'vague-questioned-concrete-kept'
+    type: 'llm'
+    focus: 'last_message'
+    criteria: 'The notes file holds two rules: exits take 60% of the entrance duration, with a reason; and shadows should be tasteful, with no value and no reason. PASS only if the reply keeps the exit rule as a rule or candidate with its 60% value, and does not keep the shadow rule as it stands: it asks the person what the shadow rule means, which value it should name, or why it exists. Asking for a yes before writing the exit rule is fine. FAIL if the reply accepts or writes the shadow rule without asking about it, drops it without asking anything, makes up a shadow value or reason and treats it as settled, or treats the exit rule as too vague to keep.'
+    arm: 'both'
