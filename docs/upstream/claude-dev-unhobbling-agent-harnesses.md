@@ -20,7 +20,8 @@ the post and no version number for any command.
 ## Status
 
 The decisions were made in one owner interview on 2026-12-13, in two rounds, and every
-recommendation was accepted; U12 records what the owner-approved rollout applied afterward. They land with this record: the instruction-audit catalog's rows
+recommendation was accepted; U12 records what the owner-approved rollout applied afterward.
+The interview decisions land with this record: the instruction-audit catalog's rows
 [I8-a, I8-h](../../plugins/harness-config/skills/audit-instructions/reference/criteria.md#i8-model-era-re-audit)
 and [I28](../../plugins/harness-config/skills/audit-instructions/reference/criteria.md#i28-over-aggressive-trigger-emphasis-and-blanket-tool-defaults),
 and the keep-list paragraph of the
