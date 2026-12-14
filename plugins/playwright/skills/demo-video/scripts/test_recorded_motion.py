@@ -1,5 +1,10 @@
+# test-scope: plugins/playwright/skills/demo-video/scripts/*
 """Steps the recorder captured in a special way, planned and rendered: a hover, and a motion captured frame by frame.
-The frame-by-frame capture is record.mjs's own output, fixture/motion/capture; regenerate.mjs beside it records it."""
+
+The frame-by-frame capture is record.mjs's own output, fixture/motion/capture. After a change to what record.mjs writes
+or to the page beside it, record it again (with playwright-core and Chromium available, as for record.mjs):
+node fixture/motion/regenerate.mjs [--playwright-core <dir>]. That script also makes frames with one digest share one
+file and takes the local directory out of the page's URL; the recorded numbers stay as they are."""
 
 import json
 import shutil
@@ -112,7 +117,8 @@ class SteppedStep(pipeline.PipelineCase):
         self.assertEqual(check["status"], "PASS")
 
     def test_a_dropped_stepped_frame_fails_quality_control(self) -> None:
-        # On the slow tail of the ease-out: a gap in its fast part is also a visible jump, which moves the camera.
+        """The frame is on the slow tail of the ease-out: a gap in its fast part is also a visible jump, which moves
+        the camera."""
         capture, _ = self.sample("capture-dropped", drop=8)
         r, _ = self.build(capture, "dropped")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
