@@ -212,9 +212,11 @@ A format or lint plugin's per-edit hook, where it ships one, and its `format` an
 only the adapter the plugin ships, for a file its tool's own config opts in, through the vendored
 `lib/git-hooks/resolve-tool.sh` (canonical in `lib/`, copied into each format and lint plugin and
 beside each installed entry). A file no adapter's config governs gets nothing, with these
-exceptions: go-format formats every Go file, with no config gate; the bash-format, actionlint and
-spelling `lint` entries run on their tool's defaults, or on a standards or bundled config, when the
-repository has no config of its own; and eol-normalizer rewrites line endings with its own script.
+exceptions: go-format formats every Go file not marked as generated, with no config gate;
+markdown-format runs on the standards config, when one is available, if the repository has none; the
+bash-format, actionlint and spelling `lint` entries run on their tool's defaults, or on a standards
+or bundled config, when the repository has no config of its own; and eol-normalizer rewrites line
+endings with its own script.
 
 - **Records never run from a hook.** A `docs/conventions/ecosystems/<id>.yaml` record's `fix-cmd` and
   `lint-cmd` ([ecosystem-commands](../ecosystem-commands/README.md)) run only when a person asks
