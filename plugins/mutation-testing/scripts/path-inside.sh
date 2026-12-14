@@ -92,15 +92,18 @@ resolve() {
 }
 
 existing_ancestor_inside() {
-  local d="${1%/*}" out
+  local d="${1%/*}" out hops=0
   while [[ -n "$d" && ! -d "$d" ]]; do
     if [[ -L "$d" ]]; then
-      command -v realpath >/dev/null 2>&1 || return 1
-      out="$(realpath -m -- "$d" 2>/dev/null && printf x)" || return 1
+      hops=$((hops + 1))
+      ((hops <= 40)) || return 1
+      out="$(readlink -- "$d" 2>/dev/null && printf x)" || return 1
       out="${out%x}"
       out="${out%$'\n'}"
-      [[ "$out" != *[[:cntrl:]]* ]] || return 1
-      [[ "$out" == "$root_p" || "$out" == "$root_p"/* ]] || return 1
+      [[ -n "$out" && "$out" != *[[:cntrl:]]* ]] || return 1
+      [[ "$out" == /* ]] || out="${d%/*}/$out"
+      d="$out"
+      continue
     fi
     d="${d%/*}"
   done
