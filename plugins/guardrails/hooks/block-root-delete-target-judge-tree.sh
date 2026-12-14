@@ -231,11 +231,11 @@ rdt_read_line_to() {
   printf -v "$1" '%s' "$__rd_l"
 }
 
-# shellcheck disable=SC2154  # HOOK_JQ_FIELDS and HOOK_JQ_FIELDS_NUL are hook::jq_fields', loaded by the hook
 rdt_read_state() {
   ! IFS= read -r -d '' -n 65537 st 2>/dev/null <"$1"
 }
 
+# shellcheck disable=SC2154  # HOOK_JQ_FIELDS and HOOK_JQ_FIELDS_NUL are hook::jq_fields', loaded by the hook
 rdt_job_session() {
   local sid st=""
   rdt_read_session_id_to sid
