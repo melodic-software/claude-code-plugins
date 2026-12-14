@@ -115,8 +115,8 @@ listing scorer, or a fleet audit's re-run moving the flipped-set arithmetic past
    triggering signal is private to the human (e.g. `discipline:wait-what`, where only the human knows
    comprehension broke), or it enters a persistent session-consuming mode the human should choose
    deliberately (e.g. `education:teach`). Why: started by the model, a skill in this class
-   begins work the human did not ask for, such as questions about an idea they did not bring up;
-   only the human knows when it fits.
+   begins work the human did not ask for, such as questioning the person about the idea they are
+   working on when they did not ask for that; only the human knows when it fits.
 2. **(ii) Setup skills.** Per the plugin-philosophy setup contract ("Setup is explicit and
    repeatable"): `setup` skills are named `setup` and carry `disable-model-invocation: true`. The
    class covers `setup` only. The flag is per skill, so `apply` stays manual and a hook's notice names the
