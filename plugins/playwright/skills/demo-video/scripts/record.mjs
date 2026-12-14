@@ -77,9 +77,10 @@ await context.addInitScript(() => {
   });
 });
 await context.exposeBinding('__demoCursor', (_, kind) => {
-  if (kind === cursorKind || typeof kind !== 'string') return;
-  cursorKind = kind;
-  events.push({ name: 'cursor', t: now(), kind });
+  const known = kind === 'pointer' || kind === 'text' ? kind : 'default';
+  if (known === cursorKind) return;
+  cursorKind = known;
+  events.push({ name: 'cursor', t: now(), kind: known });
 });
 await context.addInitScript(() => {
   const overText = (x, y) => {
@@ -125,6 +126,23 @@ function addFrame(buf, t, t0, extra = {}) {
 }
 
 const shoot = () => page.screenshot({ type: 'png', scale: 'device', animations: 'allow', caret: 'initial', timeout: 3000 });
+
+/** A screenshot of a page held still, so a slow one is simply taken again. */
+async function shootHeld() {
+  for (let left = 2; ; left--) {
+    try { return await shoot(); } catch (e) { if (!left) throw e; }
+  }
+}
+
+/** Waits until two frames were captured after `t`. */
+async function twoFramesAfter(step, t) {
+  const asked = now();
+  if (!capturing) throw new Error(`step ${step}: nothing is being captured; open the page with demo.goto`);
+  while (frames.filter((f) => f.t0 > t).length < 2) {
+    if (now() - asked > 20) throw new Error(`step ${step}: no new frame in 20 s; a lower DEMO_DSF makes screenshots faster`);
+    await page.waitForTimeout(15);
+  }
+}
 
 async function stopCapture() {
   capturing = false;
@@ -267,7 +285,7 @@ const demo = {
     mark('hover', { step, ...at, box, block: blk, hold });
     const t = now();
     await page.waitForTimeout(1000 * (hold ?? cfg.pacing.hold));
-    while (frames.filter((f) => f.t0 > t).length < 2) await page.waitForTimeout(15);
+    await twoFramesAfter(step, t);
   },
   async animate(step, { target, ms, block = null } = {}) {
     if (!(ms > 0)) throw new Error(`step ${step}: demo.animate needs ms, the length of the motion to record`);
@@ -292,7 +310,7 @@ const demo = {
     for (let k = 0; k < count; k++) {
       if (k) await stepClock(page, msAt(k) - msAt(k - 1));
       const progress = await page.evaluate((v) => window.__demoSeek(v), (k * 1000) / FPS);
-      addFrame(await shoot(), t + k / FPS, t + k / FPS, { progress });
+      addFrame(await shootHeld(), t + k / FPS, t + k / FPS, { progress });
     }
     await page.evaluate(() => window.__demoRelease());
     await setPlaybackRate(1);
@@ -307,8 +325,7 @@ const demo = {
     for (const ch of text) {
       await page.keyboard.type(ch);
       mark('key', { step, ch });
-      const tk = now();
-      while (frames.filter((f) => f.t0 > tk).length < 2) await page.waitForTimeout(15);
+      await twoFramesAfter(step, now());
     }
     mark('typed', { step });
   },

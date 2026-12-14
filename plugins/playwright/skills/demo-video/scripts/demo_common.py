@@ -43,6 +43,11 @@ def load_config(override: str | Path | None = None) -> Any:
                     f"config: unknown keys {sorted(unknown)} in section {section!r} of {override}"
                 )
             cfg[section].update(values)
+    fps = cfg["output"]["fps"]
+    if type(fps) is not int or not 1 <= fps <= 240:
+        raise SystemExit(
+            f"config: output.fps must be a whole number from 1 to 240, got {fps}"
+        )
     return cfg
 
 

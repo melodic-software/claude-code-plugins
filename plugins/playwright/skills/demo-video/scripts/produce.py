@@ -483,9 +483,12 @@ def main(argv=None):
     proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
     logs = []
     with Pool(a.jobs, initializer=_init, initargs=(edl, off)) as pool:
-        for buf, log in pool.imap(_render, range(nframes), chunksize=6):
-            proc.stdin.write(buf)
-            logs.append(log)
+        window = 6 * a.jobs
+        for first in range(0, nframes, window):
+            batch = range(first, min(first + window, nframes))
+            for buf, log in pool.imap(_render, batch, chunksize=6):
+                proc.stdin.write(buf)
+                logs.append(log)
     proc.stdin.close()
     if proc.wait():
         raise SystemExit("ffmpeg video encode failed")

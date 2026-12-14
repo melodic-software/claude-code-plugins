@@ -40,7 +40,7 @@ Rules the edit relies on:
 - The cursor does not travel while the interface animates: settle the step before the next call that
   moves it. `record.mjs` stops on a move inside an `animate: true` step that has not settled.
 - With the page clock installed, `demo.settle` ends an `animate: true` step after 300 ms of page time with no
-  change. Motion that a later timer starts plays at full speed: record that step with `demo.animate`.
+  change, or 10 s of recording when the slow-down is above 33. Motion that a later timer starts plays at full speed: record that step with `demo.animate`.
 - `animate` shows nothing on a step whose URL changes, so the edit refuses it there.
 - A cropped component at the edge of the viewport gets padding only on its open sides; scroll it away
   from the edge to get even padding. Every click target must lie inside the crop.

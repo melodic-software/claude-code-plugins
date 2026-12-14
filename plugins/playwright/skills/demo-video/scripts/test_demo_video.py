@@ -879,16 +879,23 @@ class SegmentCut(unittest.TestCase):
     """Cutting a loading or navigation window out of a segment; standard library only, so it runs on CI."""
 
     def test_a_paced_segment_keeps_its_duration_across_the_parts(self):
-        self.assertEqual(cut_segment(0, 4, 1, 3, 0.5), [(0, 1, 0.25), (3, 4, 0.25)])
+        self.assertEqual(cut_segment((0, 4), [(1, 3)], 0.5), [(0, 1, 0.25), (3, 4, 0.25)])
 
     def test_a_slowed_segment_plays_what_is_left_at_real_speed(self):
-        self.assertEqual(cut_segment(0, 40, 10, 30, 4.0, slow=10), [(0, 10, 1.0), (30, 40, 1.0)])
+        self.assertEqual(cut_segment((0, 40), [(10, 30)], 4.0, slow=10), [(0, 10, 1.0), (30, 40, 1.0)])
 
     def test_a_slowed_segment_keeps_its_shortest_length(self):
-        self.assertEqual(cut_segment(0, 4, 1, 3, 0.6, slow=10, floor=0.6), [(0, 1, 0.3), (3, 4, 0.3)])
+        self.assertEqual(cut_segment((0, 4), [(1, 3)], 0.6, slow=10, floor=0.6), [(0, 1, 0.3), (3, 4, 0.3)])
+        parts = cut_segment((0, 8), [(1, 3), (5, 7)], 0.8, slow=10, floor=0.8)
+        self.assertEqual([(p, q) for p, q, _ in parts], [(0, 1), (3, 5), (7, 8)])
+        self.assertAlmostEqual(sum(d for *_, d in parts), 0.8)
 
     def test_a_segment_wholly_inside_the_cut_is_gone(self):
-        self.assertEqual(cut_segment(1, 2, 0, 3, 0.5), [])
+        self.assertEqual(cut_segment((1, 2), [(0, 3)], 0.5), [])
+
+    def test_a_segment_no_cut_touches_is_unchanged(self):
+        self.assertEqual(cut_segment((1, 2), [(2, 3)], 0.5, slow=10), [(1, 2, 0.5)])
+        self.assertEqual(cut_segment((1, 1), [(0, 3)], 0.5), [(1, 1, 0.5)])
 
 
 class CropGeometry(unittest.TestCase):
@@ -983,7 +990,7 @@ class RecorderAgreement(unittest.TestCase):
             r = self.node('demo_config.mjs', code, path)
             self.assertEqual(json.loads(r.stdout), load_config(path), r.stderr)
             self.assertEqual(json.loads(r.stdout)['cursor']['bow_start'], 0)
-            for bad, name in (('{"cursor": {"bowl": 1}}', 'bowl'), ('{"toString": {}}', 'toString')):
+            for bad, name in (('{"cursor": {"bowl": 1}}', 'bowl'), ('{"toString": {}}', 'toString'), ('{"output": {"fps": 0}}', 'output.fps')):
                 path.write_text(bad)
                 r = self.node('demo_config.mjs', code, path)
                 self.assertEqual(r.returncode, 1, r.stdout)
@@ -1014,16 +1021,24 @@ class PageMotion(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         return json.loads(r.stdout)
 
-    def test_a_clock_that_moved_on_before_the_pause_is_paused_on_the_second_try(self):
-        got = self.node("""
-            let now = 100, asked = [];
-            const page = { evaluate: async () => now, clock: { pauseAt: async (t) => {
-              asked.push(t);
-              if (asked.length === 1) { now = 116; throw new Error('Cannot fast-forward to the past'); }
-            } } };
-            await m.holdClock(page);
-            console.log(JSON.stringify(asked));""")
-        self.assertEqual(got, [100, 116])
+    HELD_PAGE = """
+        const asked = [], clocks = [100, 140];
+        const frames = clocks.map((_, i) => ({ evaluate: async () => clocks[i] }));
+        frames.push({ evaluate: async () => { throw new Error('detached'); } });
+        const page = { context: () => ({ pages: () => [{ frames: () => frames }] }), clock: { pauseAt: async (t) => {
+          asked.push(t);
+          if (refuse(asked.length)) { clocks[1] += 16; throw new Error('Cannot fast-forward to the past'); }
+        } } };
+        const error = await m.holdClock(page).then(() => null, (e) => e.message);
+        console.log(JSON.stringify({ asked, error }));"""
+
+    def test_a_clock_that_moved_on_before_the_pause_is_paused_ahead_of_every_frame(self):
+        got = self.node("const refuse = (n) => n === 1;" + self.HELD_PAGE)
+        self.assertEqual(got, {'asked': [140, 176], 'error': None})
+
+    def test_a_clock_that_never_pauses_is_reported(self):
+        got = self.node("const refuse = () => true;" + self.HELD_PAGE)
+        self.assertEqual((len(got['asked']), got['error']), (5, 'Cannot fast-forward to the past'))
 
     def test_a_throwing_page_timer_does_not_stop_the_stepping(self):
         got = self.node("""
@@ -1067,6 +1082,24 @@ class PageMotion(unittest.TestCase):
             window.__demoRelease();
             console.log(JSON.stringify({ first, second, at: kept.currentTime, kept: kept.calls.at(-1), gone: gone.calls, late: late.calls }));""")
         self.assertEqual(got, {'first': 3, 'second': 2, 'at': 100, 'kept': 'play', 'gone': [], 'late': []})
+
+    def test_an_animation_the_page_starts_again_is_followed_from_its_new_start(self):
+        got = self.node("""
+            class DocumentTimeline {}
+            globalThis.DocumentTimeline = DocumentTimeline;
+            globalThis.window = globalThis;
+            const a = { playState: 'running', playbackRate: 1, currentTime: 0, timeline: new DocumentTimeline(),
+              effect: { getComputedTiming: () => ({ endTime: 100, progress: a.currentTime / 100 }) },
+              pause() { this.playState = 'paused'; }, play() { this.playState = 'running'; }, finish() { this.playState = 'finished'; } };
+            globalThis.document = { getAnimations: () => [a] };
+            m.installSeek();
+            const at = (ms) => window.__demoSeek(ms)[0];
+            const seen = [at(50), at(100)];
+            a.currentTime = 0;
+            a.play();
+            seen.push(at(150), at(180));
+            console.log(JSON.stringify(seen));""")
+        self.assertEqual(got, [0.5, 'finished', 0, 0.3])
 
 
 class RippleGeometry(unittest.TestCase):

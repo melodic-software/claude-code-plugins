@@ -465,16 +465,14 @@ def main(argv=None):
     for e in ev:
         if e['name'] == 'loading':
             forbidden.append((e['t'] - 0.2, e['t1'] + 0.2))
-    for a0, a1 in forbidden:
-        kept = []
-        for sg in segments:
-            if sg['src1'] <= a0 or sg['src0'] >= a1 or sg['src0'] == sg['src1']:
-                kept.append(sg)
-                continue
-            slowed = sg['step'] in animated and sg['kind'] in ('open', 'modal', 'results', 'settle')
-            kept += [{**sg, 'src0': p, 'src1': q, 'dur': d} for p, q, d in cut_segment(
-                sg['src0'], sg['src1'], a0, a1, sg['dur'], slow if slowed else None, floors[sg['step']] if sg['kind'] == 'modal' else 0.0)]
-        segments[:] = kept
+    segments[:] = [
+        {**sg, 'src0': p, 'src1': q, 'dur': d}
+        for sg in segments
+        for p, q, d in cut_segment(
+            (sg['src0'], sg['src1']), forbidden, sg['dur'],
+            slow if sg['step'] in animated and sg['kind'] in ('open', 'modal', 'results', 'settle') else None,
+            floors[sg['step']] if sg['kind'] == 'modal' else 0.0)
+    ]
 
     def seg_idx(s, kind):
         return [j for j, sg in enumerate(segments) if sg['step'] == s and sg['kind'] == kind]

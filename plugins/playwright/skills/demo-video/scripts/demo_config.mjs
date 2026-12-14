@@ -5,13 +5,14 @@ const DEFAULTS = new URL('./defaults.json', import.meta.url);
 /** defaults.json with the keys of an override file (same shape) replacing the defaults, refusing unknown ones. */
 export function loadConfig(override) {
   const cfg = JSON.parse(fs.readFileSync(DEFAULTS, 'utf8'));
-  if (!override) return cfg;
-  for (const [section, values] of Object.entries(JSON.parse(fs.readFileSync(override, 'utf8')))) {
+  for (const [section, values] of Object.entries(override ? JSON.parse(fs.readFileSync(override, 'utf8')) : {})) {
     if (!Object.hasOwn(cfg, section)) throw new Error(`config: unknown section '${section}' in ${override}`);
     const unknown = Object.keys(values).filter((k) => !Object.hasOwn(cfg[section], k)).sort();
     if (unknown.length) throw new Error(`config: unknown keys ${unknown.join(', ')} in section '${section}' of ${override}`);
     Object.assign(cfg[section], values);
   }
+  const { fps } = cfg.output;
+  if (!Number.isInteger(fps) || fps < 1 || fps > 240) throw new Error(`config: output.fps must be a whole number from 1 to 240, got ${fps}`);
   return cfg;
 }
 

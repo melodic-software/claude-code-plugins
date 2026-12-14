@@ -10,7 +10,8 @@ the video carries none to begin with.
 
 Both local routes below attach the file, and GitHub limits how large an attached video may be. Read
 the MP4's size in bytes first. When it is more than `demo_attach_max_mb` (in MB of 1,000,000 bytes),
-attach nothing: report the size, the limit and the file's path, and say that the option raises the
+attach nothing: report the size, the limit and the file's path, and do not call the evidence step for
+this video, because without `--attach` it attaches every video its `publishable` list names. Say that the option raises the
 limit where the repository's plan allows a larger video. The CI route uploads an artifact, so it has
 no such check.
 
