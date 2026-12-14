@@ -53,6 +53,12 @@
       "description": "Rule slugs switched off for the whole repository. Replaces the lower layer's list whole.",
       "items": { "type": "string", "pattern": "^rule-[a-z0-9-]+$" }
     },
+    "prose_extensions": {
+      "type": "array",
+      "default": ["md"],
+      "description": "File-name extensions, without the dot, that a repository-wide scan and a directory target read. Replaces the lower layer's list whole; an empty list keeps the default. The detector reads every file as markdown, so a format that mixes code into its prose, such as MDX, needs format-aware parsing to be read exactly and can report code as prose.",
+      "items": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$" }
+    },
     "vocab_add": {
       "$ref": "#/$defs/words",
       "description": "Words added to the rule-ai-vocabulary list."

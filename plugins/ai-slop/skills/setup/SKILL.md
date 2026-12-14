@@ -45,6 +45,7 @@ for the repository to delete.
 |---|---|---|
 | `excluded_paths` | glob list | Files the audit never scans |
 | `em_dash_allowed_paths` | glob list | Documents exempt from the zero-tolerance em-dash rule |
+| `prose_extensions` | extension list | File extensions, without the dot, that a repository-wide scan and a directory target read (default `md`); files are read as markdown, so add `mdx` only where reading its code as prose is acceptable |
 | `vocab_add` | word list | Additions to the AI-vocabulary list |
 | `vocab_remove` | word list | Removals from the AI-vocabulary list |
 | `phrase_add` | ERE fragment list | Additions to the model-era phrase roster (`rule-model-era-phrases`); whole fragments, spaces allowed, apostrophes spelled `.` |

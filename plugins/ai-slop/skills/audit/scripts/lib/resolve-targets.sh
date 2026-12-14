@@ -1,7 +1,17 @@
 # shellcheck shell=bash
 
+PROSE_EXTENSIONS=(md)
+
 list_tracked_markdown() {
-  git -c core.fsmonitor= -c core.hooksPath=/dev/null -C "$1" -c core.quotePath=false ls-files '*.md'
+  local -a globs=("${PROSE_EXTENSIONS[@]/#/*.}")
+  git -c core.fsmonitor= -c core.hooksPath=/dev/null -C "$1" -c core.quotePath=false ls-files -- "${globs[@]}"
+}
+
+walk_prose_files() {
+  local -a names=()
+  local ext
+  for ext in "${PROSE_EXTENSIONS[@]}"; do names+=(-o -name "*.$ext"); done
+  find "$1" \( "${names[@]:1}" \) -type f 2>/dev/null
 }
 
 normalize_dir_target() {
@@ -19,7 +29,7 @@ list_tracked_or_fallback() {
   if ! command -v git >/dev/null 2>&1; then
     if [[ "$mode" == walk ]]; then
       echo "detect.sh: git is not on PATH; directory $dir expanded via filesystem walk (tracked-files-only is not achievable)" >&2
-      find "$dir" -name '*.md' -type f 2>/dev/null
+      walk_prose_files "$dir"
     else
       echo "detect.sh: git is not on PATH; a bare invocation has no tracked markdown to list (pass paths explicitly)" >&2
     fi
@@ -33,7 +43,7 @@ list_tracked_or_fallback() {
       echo "detect.sh: git could not confirm a work tree under $dir (exit $status); expanding via filesystem walk" >&2
     fi
     if [[ "$status" -ne 0 || "$inside" != "true" ]]; then
-      find "$dir" -name '*.md' -type f 2>/dev/null
+      walk_prose_files "$dir"
       return 0
     fi
   elif [[ "$status" -ne 0 || "$inside" != "true" ]]; then
