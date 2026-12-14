@@ -181,7 +181,8 @@ unset and say in the report which form control the user would set.
   it names. Hearing a take never implies a download.
 - **Offer, then act.** A request for a prompt, a field or the text ("suno prompt for…", "write the
   lyrics", "give me the style", "draft") returns the finished text and, when Suno's tools are present,
-  one closing line offering to make the song in Suno. A yes is a make request and acts with no
+  one closing line offering to make the song in Suno, on its own line apart from the run-end
+  `## Next` offer. A yes is a make request and acts with no
   further question. "Write me a Suno song about X" returns text plus the offer. Never send a prompt
   unasked; spend nothing when the request says not to generate.
 - **Ready to create**: no placeholder line remains, the output passes the pitfalls table and the
