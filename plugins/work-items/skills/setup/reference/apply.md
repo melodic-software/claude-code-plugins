@@ -172,31 +172,38 @@ binding shape live in the plugin's
 1. **Skip silently when no binding exists**, the tracker seam isn't bound in this repo, so there
    is nothing to remap.
 2. **Read the current binding first** and present each role with its currently-resolved label
-   (the default when unset). RECOMMENDED: keep the defaults. Remap only when the repo already
+   (the default when unset). RECOMMENDED: keep the current labels. Remap only when the repo already
    uses a different vocabulary for these markers. With no interactive user, take that recommendation
    silently per `apply`'s "Autonomous invocation" rule: the pass completes as a no-op, leaving
    `config.role_labels` absent so every role resolves to its documented fallback.
-3. **On a remap**, per role:
+3. **On a remap**, per role. This pass never adds, changes or removes a label on an item or a pull request:
    - Verify the target label exists via the adapter's label listing; route creation through the
      repo's label-as-code owner under the same policy the schedule step applies, never create ad hoc.
-   - List the open items that carry the old label. Readers match the label string, so an item left with
-     only the old one loses its role: `list-frontier --autonomous` stops excluding it (`human-gated`,
-     `session-owned`, `owner-decision`), the autonomous lanes skip it (`autonomous-eligible`), or `due`
-     misses it and `done` closes it without the recurring warning (`recurring-maintenance`). Show the
-     user that list and this order, and follow it only on a yes: add the new label beside the old one
-     on each item, write the binding, and remove the old label once the binding change is on the
-     default branch. Swapping the labels first exposes the item while the old binding is still read.
-     With items on the list and no yes, leave this role unmapped and say why.
-   - For `owner-decision`, also set `tracker.config.hold_labels` to the list in effect (the default is in
-     `label-taxonomy.md` "Hold lists and the wayfind prefix") plus the new label and
-     `needs-owner-decision`. Triage applies that default by name whatever the remap says, and a
-     `hold_labels` list already in the binding replaces the default, so a remap alone never reaches it.
+   - **List what carries the role's current label:** open items with `work-item-tracker.sh list-items
+     --state open --label '<current label>'` and, when the repository is on GitHub, open pull requests
+     (github adapter: "List pull requests", with `LIMIT=1000`). When anything carries it, or a listing
+     fails or is cut short (`truncated: true`, or as many pull requests as the limit), keep the role's
+     current mapping and report what is in the way. Readers match the label string, so each of those
+     would lose the role once the new binding is read. Do not suggest relabeling them first: until the
+     binding change is on the default branch, readers still go by the current label.
+   - **For `autonomous-eligible`, also list the open items that carry the target label.** The new binding
+     makes each of them eligible for autonomous pickup. Show the list to the user as data, and bind only
+     when the user confirms that every item on it is approved for that. A failed or cut-short listing
+     means no bind.
+   - For `human-gated` and `owner-decision`, set `tracker.config.hold_labels` to the list in effect (the
+     default is in `label-taxonomy.md` "Hold lists and the wayfind prefix") plus the role's current,
+     target and default labels. A label applied later by an old name then still holds the item. A list
+     already in the binding replaces the default, so the remap alone never reaches it.
    - A consumer-local adapter must resolve the same keys as the shipped seam, or the frontier filter and
      the skill will disagree about what autonomous agents may pick up.
 4. **Write the binding**: re-read `<home>/work-items.yaml` from disk immediately before writing
    and merge only the `tracker.config.role_labels` key (and the `hold_labels` list step 3 set), the binding carries seam-required keys
-   (`provider`, `config.lease_ttl_hours`, …) that must survive untouched. Omit entries that keep
-   their default rather than snapshotting defaults into the file.
+   (`provider`, `config.lease_ttl_hours`, …) that must survive untouched. Omit `role_labels` entries that keep
+   their default, and drop the entry of a role that goes back to it, rather than snapshotting defaults into the file.
+5. **Repeat step 3's listings right before the binding change merges** into the default branch. When one
+   now blocks the remap, or names an item the user has not approved, restore the role's previous mapping
+   before the merge. When this session will not make that merge, give the user the listing commands and say
+   the change must not merge until they come back clean.
 
 Re-running `apply` once every role resolves as intended changes nothing **in this pass** and reports
 "already configured" for the role labels. That says nothing about the rest of `apply`: a schedule still
