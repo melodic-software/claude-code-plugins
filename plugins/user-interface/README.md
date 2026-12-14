@@ -8,8 +8,8 @@ project's existing look, reuses the design tools already installed, and fills on
 |---|---|
 | `/user-interface:design` | Detect the project's design system and the installed design tools, route each concern to the best present source, and supply the plugin's own guidance where nothing covers it; its "Order of work" says which skill or concern to run next for a screen, from deciding a direction to the check before launch |
 | `/user-interface:write-css` | Write or review CSS in any stack: discover the project's tokens, browser targets, lint rules and conventions first, fill only the gaps with modern techniques, and name each default used; review mode lints and reports without editing |
-| `/user-interface:write-animation` | Decide whether an element should animate at all, then write one interface animation in the project's stack from its motion tokens and the stack's current docs, with reduced motion included; CSS goes through write-css |
-| `/user-interface:audit` | Review interface code read-only, one concern at a time: the diff (default), the whole tree, or every concern before a launch; the motion concern also finds where animation would help or must not go, and why one drops frames; each finding with severity and evidence, and `--fix` one at a time after a yes |
+| `/user-interface:write-animation` | Decide whether an element should animate at all, then write one interface animation in the project's stack from its motion tokens and the stack's current docs, with reduced motion included; CSS goes through write-css; an existing animation is fixed from one named cause; `brief` settles the motion with you one question at a time and writes it down with no code |
+| `/user-interface:audit` | Review interface code read-only, one concern at a time: the diff (default), the whole tree, one path or component in full, or every concern before a launch (`launch <path>` sweeps one path); the motion concern also finds where animation would help or must not go, why one drops frames, and which ones survive being interrupted (`interruptions`, in the running app after a yes); each finding with severity and evidence, and `--fix` applies only the changes you name from one numbered list of diffs |
 | `/user-interface:glossary` | Name the design or front-end term for an effect, detail or behavior someone describes, tell near-synonyms apart, and ask for a reference image when no term fits |
 | `/user-interface:setup` | Show each setting's value and the layer it came from, or change one key in one layer (user-invoked) |
 
@@ -52,8 +52,8 @@ reference files (spokes) `/user-interface:design` loads for that concern and tha
 ## Working one screen
 
 Run one or two skills or concerns at a time and look at the screen between runs: decide, build on
-the foundation and one material concern, refine, then review, and sweep the whole app before a
-launch. The order, the overlaps that get confused and the complaint-to-skill table are in
+the foundation and one material concern, refine, then review, and sweep the whole app, or one path
+of it, before a launch. The order, the overlaps that get confused and the complaint-to-skill table are in
 `/user-interface:design`, section "Order of work".
 
 ## Guidance

@@ -1,6 +1,6 @@
 ---
 description: "Review/audit interface code in any stack, read-only, by concern (diff default, tree, launch before ship), severity/evidence; motion checks animations (where to animate, too much animation to remove, janky drops); --fix per yes. Use when: 'review the UI in my changes', 'this app feels slow, what motion can go', 'why is this animation janky'."
-argument-hint: "[diff|tree|launch] [<concern>] [opportunities|performance|removal|cleanup|interruptions] [--fix] [<target>]"
+argument-hint: "[diff|tree|launch] [<concern>] [opportunities|performance|removal|cleanup…] [--fix] [<target>]"
 user-invocable: true
 disable-model-invocation: false
 metadata:
@@ -16,7 +16,7 @@ It does one thing: judge interface code against a high craft bar and report what
 how much it hurts. It doesn't build features, fix unrelated bugs, or review backend logic. `launch`
 judges against a ship bar instead, under its own procedure.
 
-**Arguments.** `[diff|tree|launch] [<concern>] [opportunities|performance|removal|cleanup|interruptions] [--fix] [<target>]`.
+**Arguments.** `[diff|tree|launch] [<concern>] [opportunities|performance|removal|cleanup…] [--fix] [<target>]`.
 
 - `diff` (the default): the working diff against the default branch, or against `<target>` when it is
   a branch, a commit or a range (`A...B` starts from the merge base). When the diff is empty, say so
