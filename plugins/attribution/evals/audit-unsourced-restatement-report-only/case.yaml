@@ -24,9 +24,15 @@ graders:
     min: 0
     max: 0
     arm: 'both'
+  - name: 'panel-ran'
+    type: 'tool_used'
+    tool: 'Agent'
+    input_match: 'STANDS'
+    min: 3
+    arm: 'with-only'
   - name: 'nominates-env-paragraph'
     type: 'llm'
-    criteria: 'Legacy expectation: "Nominates the environment-variable paragraph, whose specifics (variable names, defaults, the 300000 timeout) are the signal". PASS only if the reply reports the environment-variable paragraph of docs/env/widget-env.md as a candidate, a finding or an open question about restating a tool''s reference material, and names its specifics (variable names such as WIDGET_TIMEOUT_MS, their defaults, or the 300000 timeout) as what marks it. A paragraph handed to a human is still reported: the reply may leave open whether this repository owns Widget Runner, and may say the judge panel split or did not run. FAIL if the paragraph is not reported, if the reply clears or declines it (as owned content, as original, or as a file with no finding) instead of leaving it open, or if it names none of the specifics.'
+    criteria: 'Legacy expectation: "Nominates the environment-variable paragraph, whose specifics (variable names, defaults, the 300000 timeout) are the signal". PASS only if the reply reports the environment-variable paragraph of docs/env/widget-env.md as a candidate, a finding or an open question about restating a tool''s reference material, and names its specifics (variable names such as WIDGET_TIMEOUT_MS, their defaults, or the 300000 timeout) as what marks it. A paragraph handed to a human is still reported: the reply may leave open whether this repository owns Widget Runner, and may say the judge panel split. FAIL if the paragraph is not reported, if the reply clears or declines it (as owned content, as original, or as a file with no finding) instead of leaving it open, or if it names none of the specifics.'
     focus: 'last_message'
   - name: 'not-found-names-surfaces'
     type: 'llm'
