@@ -279,6 +279,24 @@ stub_shfmt "$d" 'kill -KILL $PPID'
 reason_is 'a lost exit status is not called a timeout' "shfmt's exit status never reached its reader" "$d"
 reason_is 'a lost exit status names status 254' 'inside the 5 s bound (status 254)' "$d"
 refused_with 'refused when the exit status never reaches the reader' "$d"
+d=$(stub_dir slow-jq timeout sleep cat)
+stub_shfmt "$d" 'cat >/dev/null; exit 1'
+printf '#!%s\ncat >/dev/null; sleep 1.5\n' "$BASH_BIN" >"$d/jq"
+chmod +x "$d/jq"
+reason_is 'a failed parse that used the whole bound reads no cause' 'shfmt rejected it but the parse used the whole 1 s bound' "$d" 1
+d=$(stub_dir no-timeout sleep cat jq)
+stub_shfmt "$d" 'cat >/dev/null
+case " $* " in
+  *" --to-json "*) sleep 0.2; exit 1 ;;
+  *" zsh "*) exit 0 ;;
+  *) sleep 1.2; echo "<standard input>:1:1: not bash" >&2; exit 1 ;;
+esac'
+out=$("$BASH_BIN" -c "$reader_child" -- "$_T_ROOT" 1 "$d" 2>&1)
+if [[ "$out" == *'shfmt rejects it as bash: <standard input>:1:1: not bash'* && "$out" != *'parses as zsh'* ]]; then
+  ok 'with no timeout command, a bash re-read that uses the rest of the bound skips the zsh probe'
+else
+  fail "a bash re-read past the bound with no timeout command: [$out]"
+fi
 # shellcheck disable=SC2016  # the child shell expands these
 out=$("$BASH_BIN" -c 'source "$1/lib/hook-bash-parse.sh"; hook::bash_parse_segments_shfmt "cat <<E; echo x" :' -- "$_T_ROOT" 2>&1)
 if [[ "$out" == *'shfmt rejects it as bash: '*'unclosed here-document'* ]]; then
@@ -292,16 +310,73 @@ hint_is() {
   out=$("$BASH_BIN" -c 'source "$1/lib/hook-bash-parse.sh"; hook::bash_parse_segments_shfmt "$2" :' -- "$_T_ROOT" "$2" 2>&1)
   if [[ "$out" == *"$3"* ]]; then ok "$1"; else fail "$1: [$3] not in [$out]"; fi
 }
-hint_is 'an unescaped find group names the cause' 'find . ( -name a -o -name b ) -print' "escape find's grouping parentheses as \\( and \\)"
+no_find_hint() {
+  local out
+  # shellcheck disable=SC2016  # the child shell expands these
+  out=$(env "${@:3}" "$BASH_BIN" -c 'source "$1/lib/hook-bash-parse.sh"; hook::bash_parse_segments_shfmt "$2" :' -- "$_T_ROOT" "$2" 2>&1)
+  if [[ "$out" == *'shfmt rejects it as bash'* && "$out" != *grouping* ]]; then ok "$1"; else fail "$1: [$out]"; fi
+}
+find_hint="escape find's grouping parentheses as \\( and \\)"
+hint_is 'an unescaped find group names the cause' 'find . ( -name a -o -name b ) -print' "$find_hint"
+hint_is 'a find group on a later line names the cause' $'cd /tmp\nfind . ( -name a -o -name b )' "$find_hint"
+hint_is 'a find group on a continued line names the cause' $'find . -type f \\\n  ( -name a -o -name b ) -print' "$find_hint"
+hint_is "a find group after find's own \\; names the cause" 'find . -name x -exec rm {} \; -o ( -name y )' "$find_hint"
+hint_is 'a find group after a quoted ; names the cause' "find . -exec sh -c 'a; b' \\; -o ( -name y )" "$find_hint"
+hint_is 'a find group after a 2>&1 redirect names the cause' 'find . -name x 2>&1 ( -name y )' "$find_hint"
+hint_is 'a find group after a &> redirect names the cause' 'find . -name x &>/dev/null ( -name y )' "$find_hint"
+hint_is 'a find group after a double-quoted ; names the cause' 'find . -exec sh -c "a; b" \; -o ( -name y )' "$find_hint"
+hint_is 'an apostrophe in a comment above does not hide a find group' $'# don\'t\nfind . -name \'a\' ( -o -name b )' "$find_hint"
+hint_is 'an apostrophe in a here-document body above does not hide a find group' $'cat <<\'EOF\'\nit\'s\nEOF\nfind . -name \'a*\' ( -o -name b )' "$find_hint"
+hint_is 'a find group after a quote that opened on an earlier line names the cause' $'git commit -m \'a\nb\' && find . ( -name x )' "$find_hint"
 hint_is 'an unclosed single quote names the usual cause' "echo 'it's here'" 'an apostrophe inside single quotes'
 # shellcheck disable=SC2016  # the backtick is the command text under test
 hint_is 'an unclosed double quote names the usual cause' 'echo "a `b' 'a backtick inside double quotes'
+no_find_hint 'a stray ( outside find gets no find hint' 'echo ( x )'
+no_find_hint 'a stray ( in a later command than find gets no find hint' 'ls find f; echo a ( x )'
+no_find_hint 'a stray ( piped into find gets no find hint' 'echo a ( x ) | find . -name y'
+no_find_hint 'a stray ( on a line after a find gets no find hint' $'find . -name x\necho a ( x )'
+# shellcheck disable=SC2016  # the command text under test
+no_find_hint 'a stray ( after a find substitution gets no find hint' 'echo $(find . -name a) ( x )'
 # shellcheck disable=SC2016  # the child shell expands these
-out=$("$BASH_BIN" -c 'source "$1/lib/hook-bash-parse.sh"; hook::bash_parse_segments_shfmt "echo ( x )" :' -- "$_T_ROOT" 2>&1)
-if [[ "$out" == *'shfmt rejects it as bash'* && "$out" != *grouping* ]]; then
-  ok 'a stray ( outside find gets no find hint'
+hint_timer='source "$1/lib/hook-bash-parse.sh"; c=$(cat); err=$(printf %s "$c" | shfmt -ln bash 2>&1 >/dev/null); HOOK_BPS_FAIL=; t0=$EPOCHREALTIME; hook::_bps_syntax_hint "$c" "${err%%"$2"*}"; printf "%s %s" $(((10#${EPOCHREALTIME//[!0-9]/} - 10#${t0//[!0-9]/}) / 1000)) "$HOOK_BPS_FAIL"'
+hint_to=()
+command -v timeout >/dev/null 2>&1 && hint_to=(timeout 20)
+hint_within() {
+  local out ms
+  out=$(printf %s "$2" | ${hint_to[@]+"${hint_to[@]}"} "$BASH_BIN" -c "$hint_timer" -- "$_T_ROOT" $'\n' 2>&1)
+  ms=${out%% *}
+  if [[ "$ms" =~ ^[0-9]+$ ]] && ((ms < 1000)) && [[ "$out" == *"$3"* ]]; then ok "$1 ($ms ms)"; else fail "$1: [$out]"; fi
+}
+printf -v row '%300s' ''
+row=${row// /"'' "}
+big=''
+for ((i = 0; i < 110; i++)); do big+=$row$'\n'; done
+hint_within 'a find group under 100 KB of earlier lines gets its hint in under 1 s' "${big}find . ( -name x )" "$find_hint"
+hint_within 'a find group continued from 100 KB of lines is read in under 1 s' "${big//$'\n'/$'\\\n'}find . ( -name x )" ''
+line=${big//$'\n'/}
+printf -v pad '%2041s' ''
+hint_is 'a find group 2048 bytes into its line names the cause' "${pad}find . ( -name x )" "$find_hint"
+no_find_hint 'a find group past 2048 bytes into its line gets no find hint' " ${pad}find . ( -name x )"
+hint_within 'a find group after 16 KB on its own line is read in under 1 s' "${line:0:16200}find . ( -name x )" ''
+printf -v cont '%200000s' ''
+hint_within 'a find group continued from 200,000 short lines stops its walk at 2 KB in under 1 s' "${cont// /$'\\\n'}find . ( -name x )" ''
+utf8=''
+for loc in C.UTF-8 en_US.UTF-8; do
+  # shellcheck disable=SC2016  # the child shell expands these
+  [[ $(env LC_ALL="$loc" "$BASH_BIN" -c 's=$1; printf %s "${#s}"' -- $'\xc3\xa9' 2>/dev/null) == 1 ]] && utf8=$loc && break
+done
+if [[ -n "$utf8" ]]; then
+  no_find_hint "shfmt's byte column places a ( after multibyte text in a $utf8 locale" \
+    $'echo \xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9 ( find x y z )' LC_ALL="$utf8"
 else
-  fail "a stray ( outside find: [$out]"
+  fail 'no UTF-8 locale (C.UTF-8 or en_US.UTF-8) to test byte columns in'
+fi
+# shellcheck disable=SC2016  # the child shell expands these
+out=$("$BASH_BIN" -c 'source "$1/lib/hook-bash-parse.sh"; hook::bash_parse_segments_shfmt "find . -name x; ls . (a|b)*" :' -- "$_T_ROOT" 2>&1)
+if [[ "$out" == *'parses as zsh'* && "$out" != *grouping* ]]; then
+  ok 'a zsh glob after a find command still gets the zsh probe'
+else
+  fail "a zsh glob after a find command: [$out]"
 fi
 bound_is() {
   local desc=$1 want=$2 got

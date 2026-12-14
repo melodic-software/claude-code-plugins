@@ -1,5 +1,5 @@
 {
-  "description": "Normalizes the line endings of each file a Write or Edit changed, so a checkout's own EOL policy holds in the working tree.",
+  "description": "Normalizes the line endings of each file a Write, Edit or MultiEdit changed, so a checkout's own EOL policy holds in the working tree.",
   "hooks": {
     "PostToolUse": [
       {

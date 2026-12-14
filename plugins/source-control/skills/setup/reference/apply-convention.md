@@ -100,10 +100,10 @@ file.
   not compile as an ERE, or has no capture group. Check the first three by reading the value, never
   by compiling it, since compiling a large bounded repetition can exhaust memory.
   `parse-branch-issue.sh` applies the same limits: a layer that breaks any of the first five stops
-  resolution with a stderr note, printing no number rather than falling through to a lower
-  source; a pattern with no capture group can never yield a number either, so the script prints
-  nothing and exits 1. It reads the issue number from the **last** capture group and prints it
-  only when it is all digits ([config-resolution.md](../../../reference/config-resolution.md)).
+  resolution with a stderr note, printing no reference rather than falling through to a lower
+  source; a pattern with no capture group can never yield a reference either, so the script prints
+  nothing and exits 1. It reads the work-item reference from the **last** capture group and prints it
+  only when it is all digits or a tracker key such as `SW2-1234` ([config-resolution.md](../../../reference/config-resolution.md)).
 - **Alone** (no `subject_pattern=`): write or replace only the `branch_issue_pattern` key of the
   chosen layer, a single-quoted scalar line in the YAML
   (`branch_issue_pattern: '^[^/]+/([0-9]+)-'`), every other key and comment left byte-for-byte as it
@@ -116,7 +116,7 @@ file.
 - **Confirm the result.** After the write, run
   `bash "<plugin-root>/skills/pull-request/scripts/parse-branch-issue.sh" <sample-branch>` from
   `REPO_ROOT` with a branch name that follows the new grammar, and check it prints the expected
-  number with no stderr note naming the layer just written. A note or no output means the value is
+  reference with no stderr note naming the layer just written. A note or no output means the value is
   not usable as written (or the sample branch does not match it); fix it before reporting success.
   A higher layer that also sets the key wins over the one just written, so read the result against
   step 7's effective merge. Then run step 6 (verify the write for the layer) and

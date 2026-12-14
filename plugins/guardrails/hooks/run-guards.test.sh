@@ -1190,22 +1190,34 @@ if [[ "$BPS_MAX" =~ ^[1-9][0-9]*$ ]]; then
 else
   bad "hook-bash-parse.sh declares no HOOK_BPS_TIMEOUT_MAX"
 fi
+BPS_FN=$(sed -n '/^hook::_bps_shfmt_to() {$/,/^}$/p' "$HOOK_DIR/hook-bash-parse.sh")
+# shellcheck disable=SC2016  # the pattern is matched as literal text
+BPS_READS=$(grep -cE '(shfmt|"\$__hu_bs_sh") -ln (bash|zsh)' <<<"$BPS_FN")
+# shellcheck disable=SC2016  # the pattern is matched as literal text
+BPS_SHARED=$(grep -cF '(timeout "$__hu_bs_left")' <<<"$BPS_FN")
+BPS_BOUNDS=$((BPS_READS - BPS_SHARED))
+if ((BPS_READS > 0 && BPS_BOUNDS > 0)); then
+  ok "hook::_bps_shfmt_to reads through shfmt $BPS_READS times, $BPS_SHARED of them on the time the parse left: $BPS_BOUNDS full bound(s)"
+else
+  bad "hook::_bps_shfmt_to: $BPS_READS shfmt reads and $BPS_SHARED on the time the parse left give no bound count"
+fi
 while IFS=$'\t' read -r row_name row_timeout row_cap; do
   row_cap=${row_cap:-$BPS_MAX}
-  if ((row_cap + 4 <= row_timeout)); then
-    ok "$row_name: a parse bound of $row_cap s leaves 4 s of its $row_timeout s timeout"
+  if ((BPS_BOUNDS * row_cap + 4 <= row_timeout)); then
+    ok "$row_name: $BPS_BOUNDS shfmt read bound(s) of $row_cap s leave 4 s of its $row_timeout s timeout"
   else
-    bad "$row_name: a parse bound of $row_cap s does not leave 4 s of its $row_timeout s timeout; pass --parse-timeout-cap"
+    bad "$row_name: $BPS_BOUNDS shfmt read bound(s) of $row_cap s do not leave 4 s of its $row_timeout s timeout; pass --parse-timeout-cap"
   fi
 done < <(jq -r '.hooks | to_entries[] | .key as $ev | .value[] | .matcher as $m | .hooks[]
   | select((.args // []) | any(endswith("/run-guards.sh")))
   | [($ev + " " + ($m // "*")), (.timeout // 600), ((.args | index("--parse-timeout-cap")) as $i | if $i == null then "" else .args[$i + 1] end)]
   | @tsv' "$HOOKS_JSON" | tr -d '\r')
+BPS_NO_TIMEOUT_BOUNDS=$((BPS_BOUNDS + 1))
 while IFS=$'\t' read -r row_name row_timeout; do
-  if ((3 * BPS_MAX + 5 + 4 <= row_timeout)); then
-    ok "$row_name: a refused command's three shfmt reads (parse, bash re-read, zsh probe) at the $BPS_MAX s maximum and the 5 s Windows seed parse fit its $row_timeout s timeout"
+  if ((BPS_NO_TIMEOUT_BOUNDS * BPS_MAX + 5 + 4 <= row_timeout)); then
+    ok "$row_name: $BPS_NO_TIMEOUT_BOUNDS shfmt read bounds at the $BPS_MAX s maximum (with no timeout command the bash re-read is unbounded, so it counts as a full bound) and the 5 s Windows seed parse fit its $row_timeout s timeout"
   else
-    bad "$row_name: three reads at the $BPS_MAX s maximum and the seed parse do not fit its $row_timeout s timeout; lower HOOK_BPS_TIMEOUT_MAX"
+    bad "$row_name: $BPS_NO_TIMEOUT_BOUNDS shfmt read bounds at the $BPS_MAX s maximum (the bash re-read counts as a full bound with no timeout command) and the seed parse do not fit its $row_timeout s timeout; lower HOOK_BPS_TIMEOUT_MAX"
   fi
 done < <(jq -r '.hooks | to_entries[] | .key as $ev | .value[] | .matcher as $m | .hooks[]
   | select((.args // []) | (any(endswith("/run-guards.sh")) and (index("--parse-timeout-cap") == null)))

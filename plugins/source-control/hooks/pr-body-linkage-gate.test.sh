@@ -786,6 +786,17 @@ fi
 HOOKS_JSON="$HOOK_DIR/hooks.json"
 BPS_MAX=$(sed -n 's/^HOOK_BPS_TIMEOUT_MAX=\([0-9]*\)$/\1/p' "$HOOK_DIR/hook-bash-parse.sh")
 [[ "$BPS_MAX" =~ ^[1-9][0-9]*$ ]] || fail "hook-bash-parse.sh declares no HOOK_BPS_TIMEOUT_MAX"
+BPS_FN=$(sed -n '/^hook::_bps_shfmt_to() {$/,/^}$/p' "$HOOK_DIR/hook-bash-parse.sh")
+# shellcheck disable=SC2016  # the pattern is matched as literal text
+BPS_READS=$(grep -cE '(shfmt|"\$__hu_bs_sh") -ln (bash|zsh)' <<<"$BPS_FN")
+# shellcheck disable=SC2016  # the pattern is matched as literal text
+BPS_SHARED=$(grep -cF '(timeout "$__hu_bs_left")' <<<"$BPS_FN")
+BPS_BOUNDS=$((BPS_READS - BPS_SHARED))
+if ((BPS_READS > 0 && BPS_BOUNDS > 0)); then
+  ok "hook::_bps_shfmt_to reads through shfmt $BPS_READS times, $BPS_SHARED of them on the time the parse left: $BPS_BOUNDS full bound(s)"
+else
+  fail "hook::_bps_shfmt_to: $BPS_READS shfmt reads and $BPS_SHARED on the time the parse left give no bound count"
+fi
 rows_checked=0
 while IFS=$'\t' read -r row_script row_timeout; do
   row_script=${row_script##*/}
@@ -794,10 +805,10 @@ while IFS=$'\t' read -r row_script row_timeout; do
   rows_checked=$((rows_checked + 1))
   row_cap=$(sed -n 's/^hook::bps_cap_timeout \([0-9]*\)$/\1/p' "$HOOK_DIR/$row_script")
   row_cap=${row_cap:-$BPS_MAX}
-  if ((row_cap + 4 <= row_timeout)); then
-    ok "$row_script: a parse bound of $row_cap s leaves 4 s of its $row_timeout s row timeout"
+  if ((BPS_BOUNDS * row_cap + 4 <= row_timeout)); then
+    ok "$row_script: $BPS_BOUNDS shfmt read bound(s) of $row_cap s leave 4 s of its $row_timeout s row timeout"
   else
-    fail "$row_script: a parse bound of $row_cap s does not leave 4 s of its $row_timeout s row timeout; call hook::bps_cap_timeout"
+    fail "$row_script: $BPS_BOUNDS shfmt read bound(s) of $row_cap s do not leave 4 s of its $row_timeout s row timeout; call hook::bps_cap_timeout"
   fi
 done < <(jq -r '.hooks[][] | .hooks[] | select(.args != null) | [(.args[] | select(endswith(".sh"))), (.timeout // 600)] | @tsv' "$HOOKS_JSON" | tr -d '\r')
 ((rows_checked >= 3)) || fail "only $rows_checked hook rows run a script that reads commands through shfmt"
