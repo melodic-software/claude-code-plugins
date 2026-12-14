@@ -231,9 +231,9 @@ Loading four skills at once spreads the agent's attention across four craft bars
 none of them properly: the same reason a skill covers one aspect of the interface instead of
 everything. Here a concern of this skill, run as its own pass, counts as one of them.
 
-After each pass, render the screen and look at it when the session has a browser tool, and run a
-pass that missed again before starting the next. With no browser tool, name the pass as visually
-unchecked and go on.
+After each pass, render the screen and look at it when the session has a browser tool and the app is
+running, or the user has agreed to the exact command that starts it. Run a pass that missed again
+before starting the next. Otherwise name the pass as visually unchecked and go on.
 
 [reference/order-of-work.md](reference/order-of-work.md) holds the single-screen loop, the two
 routing questions, the phases (Decide, Start here, Build, Refine, Check, Underneath), Overlaps,

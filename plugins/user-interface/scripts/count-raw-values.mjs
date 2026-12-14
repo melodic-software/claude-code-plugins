@@ -24,7 +24,7 @@ const LINKS = /^(?:href|src|id|for|to|action)$/i;
 const COLOR_FUNCTION = /(?<![A-Za-z0-9])(?:rgba?|hsla?|hwb|oklch|oklab|lch|lab|color)\((?:[^()]|\([^()]*\))*\)/gi;
 const HEX = /(?<![A-Za-z0-9&])#(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3,4})(?![A-Za-z0-9-])(?![^;{}"'`]*(?<![$#])\{)/gi;
 const EASING = /cubic-bezier\([^()]*\)/gi;
-const NUMBER = String.raw`(?:\d+\.?\d*|\.\d+)`;
+const NUMBER = String.raw`(?:\d+(?:\.\d*)?|\.\d+)`;
 const DURATION = new RegExp(String.raw`(?<![A-Za-z0-9.#$-])(${NUMBER})(m?s)(?![A-Za-z0-9])`, "gi");
 const LENGTH = new RegExp(String.raw`(?<![A-Za-z0-9.#$-])-?(${NUMBER})(px|rem|em|pt|dp|sp)(?![A-Za-z0-9])`, "gi");
 const SHADOW = /((?<![\w-])[\w-]*shadow[\w-]*["'\]]?\s*[:=]\s*["'`]?)((?:[^;{}"'`\n]*,\s*\n)*[^;{}"'`\n]*)/gi;
