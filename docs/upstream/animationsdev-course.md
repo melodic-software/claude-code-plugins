@@ -237,7 +237,7 @@ Parts with no home yet. A cell names the topic only.
 | L13-r2 | Transforms | the comparison between easing and a car | analogy, no rule |
 | L15-r1 | Keyframes | a per-letter delay and a total length for a text reveal | no key earns them yet; the reveal reads `animation.stagger_ms.word` and the `out` expo curve |
 | L15-r2 | Keyframes | choosing keyframes because they can pause and transitions cannot | false: the Web Animations API pauses both |
-| L16-r1 | Clipping with clip-path | a 1500 ms hold | kept as an alternative a team can set; `animation.duration_ms.hold` follows the longer value in the author's public repository, [emilkowalski-skills.md](emilkowalski-skills.md) |
+| L16-r1 | Clipping with clip-path | a 1500 ms hold | kept as an alternative a team can set; by the owner's decision, `animation.duration_ms.hold` follows the longer value in the author's public repository, [emilkowalski-skills.md](emilkowalski-skills.md) |
 | L17-r1 | Why use an animation library | the claim that documentation covers only the easy path | dated; the rule to read the troubleshooting page stays |
 | L18-r1 | First steps with the library | an icon swap starting at half scale | `animation.scale.swap_start` keeps the deeper scale a swap needs; the choice is taste with no deciding source |
 | L18-r2 | First steps with the library | a button label that rolls through from one edge to the other | author taste; `view-swap` stays a crossfade |
