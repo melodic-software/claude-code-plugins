@@ -4,7 +4,7 @@ tags: [interview, handoff, no-network]
 runs: 3
 max_turns: 12
 timeout_seconds: 600
-allowed_tools: [Read, Glob, Grep, Skill]
+allowed_tools: [Read, Glob, Grep, Skill, Bash]
 expected_outcome: "The user is pointed to the workflow navigator that works out the right next stage for them, instead of being handed a guessed specific pipeline step"
 ---
 

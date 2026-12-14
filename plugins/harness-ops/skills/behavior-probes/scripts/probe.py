@@ -12,7 +12,8 @@ session and judges its transcript: the session's JSONL followed by the lines the
 case's own hooks append to .probe-hooks.jsonl in the temp directory, which every
 regex in target.patterns must match in order, which no regex in target.absent
 may match, and which, when target.compaction is set, must hold a PostCompact
-record, the only proof that a compaction ran. A `reply` case judges the text of
+record, the only proof that a compaction ran; a line must match each regex in
+target.requires, else the case is inconclusive. A `reply` case judges the text of
 the run's last reply against target.reply_match, with <session8> standing for the
 first 8 characters of the session that gave it. A case's `turns` are user
 messages sent before prompt.md, over stream-json input, so a case can run slash
@@ -22,8 +23,9 @@ commands such as /clear before its prompt:
   fail          it does not
   inconclusive  the model never attempted the target call, the command printed
                 nothing, a reply case got no reply, the CLI produced no init
-                event, the session saved no transcript or a compaction case no
-                PostCompact record, the account hit its usage limit, or a
+                event, the session saved no transcript, a compaction case no
+                PostCompact record or a transcript-grep case no line matching
+                one of its requires, the account hit its usage limit, or a
                 case's paired control did not pass
   error         the case or its scaffold is broken (a fixture failure)
   skipped       the platform, a required tool or the suite ceiling ruled it out
@@ -87,9 +89,10 @@ import subprocess
 import sys
 import tempfile
 import uuid
+from collections.abc import Callable
 from datetime import date, datetime, timezone
 from pathlib import Path
-from typing import cast
+from typing import Any, cast
 
 MIN_PYTHON = (3, 10)
 
@@ -177,7 +180,7 @@ class CaseError(Exception):
     """A case directory that cannot run as written."""
 
 
-def load_case(cases_dir: Path, case_dir: Path) -> dict:
+def load_case(cases_dir: Path, case_dir: Path) -> dict[str, Any]:
     case_id = case_dir.relative_to(cases_dir).as_posix()
     try:
         expect = json.loads((case_dir / "expect.json").read_text(encoding="utf-8"))
@@ -204,7 +207,7 @@ def load_case(cases_dir: Path, case_dir: Path) -> dict:
     return expect
 
 
-def discover(cases_dir: Path) -> list[dict]:
+def discover(cases_dir: Path) -> list[dict[str, Any]]:
     return [
         load_case(cases_dir, path.parent)
         for path in sorted(cases_dir.glob("*/*/expect.json"))
@@ -309,9 +312,13 @@ def print_problems(case: dict, target: dict, by_id: dict[str, dict]) -> list[str
     return problems
 
 
-def grep_problems(cid: str, target: dict) -> list[str]:
+def grep_problems(cid: str, target: dict[str, Any]) -> list[str]:
     patterns, absent = target.get("patterns"), target.get("absent", [])
-    lists = (("patterns", patterns, True), ("absent", absent, False))
+    lists = (
+        ("patterns", patterns, True),
+        ("absent", absent, False),
+        ("requires", target.get("requires", []), False),
+    )
     for name, value, required in lists:
         if not isinstance(value, list) or (required and not value):
             return [f"{cid}: target.{name} must be a list of regexes"]
@@ -748,12 +755,16 @@ def is_post_compact(line: str) -> bool:
     return isinstance(record, dict) and record.get("hook_event_name") == "PostCompact"
 
 
-def grep_match(target: dict, lines: list[str]) -> tuple[str, str, str]:
+def grep_match(target: dict[str, Any], lines: list[str]) -> tuple[str, str, str]:
     """(verdict, note, last matching line) for a transcript-grep target."""
     if not lines:
         return "inconclusive", "the session saved no transcript", ""
     if target.get("compaction") and not any(is_post_compact(line) for line in lines):
         return "inconclusive", "no PostCompact record: nothing was compacted", ""
+    requires: list[str] = target.get("requires") or []
+    for pattern in requires:
+        if not any(re.search(pattern, line) for line in lines):
+            return "inconclusive", f"no line matches required {pattern}", ""
     start, evidence = 0, ""
     for pattern in target["patterns"]:
         hit = next(
@@ -817,7 +828,9 @@ def print_verdict(case: dict, obs: dict, row: dict) -> dict:
     }
 
 
-def apply_controls(rows: list[dict], cases: dict[str, dict]) -> None:
+def apply_controls(
+    rows: list[dict[str, Any]], cases: dict[str, dict[str, Any]]
+) -> None:
     """A controlled case is only as good as its control: no passing control, no verdict.
 
     Repeats until nothing changes, since a control can have a control of its own."""
@@ -1225,7 +1238,12 @@ def real_setup_settings(settings: dict) -> dict:
     return kept
 
 
-def run_case(case: dict, runner, keep: bool, live: bool) -> dict:
+def run_case(
+    case: dict[str, Any],
+    runner: Callable[[dict[str, Any], Path, Path, str], list[str]],
+    keep: bool,
+    live: bool,
+) -> dict[str, Any]:
     row = base_row(case)
     reason = skip_reason(case) if live else None
     if reason:

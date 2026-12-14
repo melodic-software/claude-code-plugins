@@ -1,242 +1,85 @@
-# Advanced features: index
+# Suno features: index and routing
 
-Suno v6 has multiple generation modes, post-generation tools, and personalization layers. This is the **index**. Each feature links to its dedicated guide.
+This file indexes the Create-form modes and the post-generation tools. Each row gives our routing decision and a live pointer; the specifics live on the linked page.
 
-## Mode selector
+- **Pointer**: when the current model family matters, fetch [Current Models](https://help.suno.com/en/articles/13924737) and [How do I change models?](https://help.suno.com/en/articles/13924993) live.
 
-| Mode | Workflow | When to use |
-|------|----------|-------------|
-| **Simple** | One unified description; auto-generates lyrics + style | Rapid prototyping, casual creation |
-| **Custom** | Separate fields (style, lyrics, title) + Advanced Options | Production work, tag syntax, all features below |
+When Suno tools are connected, run a feature through them whenever the live tool list covers it, following [Acting in Suno](../SKILL.md#acting-in-suno). A capability the list does not show stays a manual step for the user.
 
-**Custom mode is required for:** structural tags, vocal direction tags, parameterized `[Tag: descriptor]` syntax, the Exclude field, Creative Sliders, voice selection, persona selection.
+## Create modes
 
-## Feature index
+This skill names a mode by the fields it shows, not by its label. Help pages disagree on the label for the view with the Lyrics field: [15021953](https://help.suno.com/en/articles/15021953), [10625537](https://help.suno.com/en/articles/10625537) and [suno.com/tools/lyrics-generator](https://suno.com/tools/lyrics-generator) call it Advanced, while [10153473](https://help.suno.com/en/articles/10153473) and [3484161](https://help.suno.com/en/articles/3484161) call it Custom. Match whichever label the user's screen shows.
 
-| Feature | Where to find it | Tier |
-|---------|------------------|------|
-| **Voices** (clone your singing identity) | [voices.md](voices.md), full guide | Pro / Premier; free plans got a **trial** on Aug 7 2026, possibly mobile-only. See [voices.md](voices.md) |
-| **Custom Models** (fine-tune on your catalog) | [features.md](features.md#2-custom-models-fine-tune-on-your-catalog) | Pro / Premier |
-| **My Taste** (passive preference learning) | [features.md](features.md#3-my-taste-passive-preference-learning) | All tiers |
-| **Personas** (vibe templates from existing songs) | this file, below | All tiers |
-| **Cover** (re-style preserving melody) | this file + [workflow-recipes.md](workflow-recipes.md#recipe-6-iterative-cover-chain) | All tiers |
-| **Extend** (lengthen songs) | this file | All tiers |
-| **Replace Section** (inpainting) | this file | Pro / Premier |
-| **Upload Audio** (demo as seed) | [workflow-recipes.md](workflow-recipes.md#recipe-1-demo-upload--finished-track) | All tiers (size varies) |
-| **Stems** (Split from Mix / Auto Split / Advanced Split) | [studio.md](studio.md#stem-isolation--export) | No stem separation on Free; Split from Mix + Auto Split on Pro+; Advanced Split Premier-only |
-| **Suno Studio (GAW)** (multitrack DAW) | [studio.md](studio.md), full guide | Premier |
-| **Creative Sliders** (Weirdness, Style Influence, Audio Influence) | this file, below | Custom mode |
-| **Variety slider** (v6) | [features.md](features.md#what-v6-changes-for-prompting) | Create form |
-| **Duration slider** (target song length) | this file, below | Released for Web on a pre-v6 model; v6 status unverified |
-| **ReMi** (lyric-generation model) | this file, below | All tiers |
+| View | Our decision | Pointer |
+|------|--------------|---------|
+| **Simple** (one description) | Route here for plain-language or multi-input requests (a song plus an image plus a voice memo, "edit the chorus"), as well as quick sketches | [v6 FAQ](https://help.suno.com/en/articles/13924481) "Can I give v6 multiple directions at once?" and "What's different about creating with v6 models?"; [Make a song in Simple Mode](https://help.suno.com/en/articles/2462273) |
+| **Lyrics-field view** (Advanced or Custom) | Use whenever the user's own lyrics and tags must be sung as written. Tags live in the Lyrics field, so any tagged lyric needs this view | [Can I use my own lyrics?](https://help.suno.com/en/articles/2415873) |
+| **Sounds** and **Speech (beta)** tabs | Separate tabs on the Create page; see the Sounds and Speech row below | [10625537](https://help.suno.com/en/articles/10625537), [14617089](https://help.suno.com/en/articles/14617089) |
 
-## Personas (distinct from Voices)
+**Lyrics in the Lyrics-field view.** The user can type their own lyrics or have Suno draft them. Write the lyrics yourself for anything production-grade; let Suno draft only sketches or starters you will then rewrite. **Pointer**: [2415873](https://help.suno.com/en/articles/2415873) and [iOS Create: Custom Mode](https://help.suno.com/en/articles/3197377).
 
-A **Persona** captures the **essence of an existing generated song** and makes it reusable: vocal character, energy, atmosphere.
+## Advanced Options
 
-- Created via song action menu → "Make Persona"
-- Reusable as vibe template across new prompts
-- Public or private toggle
-- Available in Custom mode under voice/style selector
-- **Persona ≠ Voice**: Voice is your singing identity; Persona is a song-level vibe template
+Exclude and the vocal gender control sit under Advanced Options. **Pointer**: [How do I exclude elements of a song?](https://help.suno.com/en/articles/3161921).
 
-## Cover
-
-Re-styles an existing song while preserving melody.
-
-- Chainable: cover → cover-of-cover → ...
-- Each version traces back to original
-- **Commercial use:** OK on your originals; not OK on someone else's track
-- See [workflow-recipes.md](workflow-recipes.md#recipe-6-iterative-cover-chain) for the chain pattern
-
-## Extend
-
-Lengthen a song from a chosen preservation point.
-
-1. Drag the white arrow on the waveform to where the original ends
-2. Add new lyrics and/or style for the continuation
-3. Generate; Suno extends from that point
-4. **"Get Whole Song"** stitches original + extension into a seamless track
-
-Tip: use a structural tag (`[Bridge]`, `[Outro]`, `[Chorus: ...]`) in the extension lyrics to guide section type.
-
-## Replace Section (Inpainting)
-
-**Pro / Premier only.** Edit a mid-song section without regenerating the whole track.
-
-1. Click-and-drag to highlight the section to replace
-2. Edit lyrics on the left; original highlighted on the right
-3. Toggle **"Make Same Length as Section"** off if you want a longer solo / break
-4. Generate, which produces 2 alternates
-5. Select preferred → produces a new whole song
-
-Fix for "the second verse is bad but the rest is perfect."
+- **Exclude.** The roles of Exclude versus inline negatives and the bare-noun convention live in [style.md Negative prompts](style.md#negative-prompts).
+- **Vocal gender.** Set the control whenever the singer's gender matters, and pair it with a matching vocal descriptor in the Style field. When Suno tools are connected, pass the gender parameter only if the create tool lists one. Leave the control unset while a Voice is active; that is our cheap safe default. **Pointer**: [Can I choose the gender of the singer in my song?](https://help.suno.com/en/articles/10153473).
 
 ## Creative Sliders
 
-Suno's official help names these controls and their qualitative endpoints. **Every percentage, numeric range, and numeric default below is presented as community-empirical (MEDIUM confidence), with one carve-out: the Audio Influence entry value is writer-observed, and carries its provenance in the note under the table.** No percentage here is an official recommendation; use the numbers as A/B-test starting points.
+**Pointer**: when a slider's endpoints or meaning matter, fetch [How to Use: Creative Sliders](https://help.suno.com/en/articles/6141377) live, plus "ADVANCED CONTROLS" on [Getting started with Suno Bridge](https://help.suno.com/en/articles/14695169). This skill stores no slider figures.
 
-| Slider | Range | Default | Effect |
-|--------|-------|---------|--------|
-| **Weirdness** | Safe ↔ Chaos | 50% | Left = conventional structure / familiar progressions; right = unconventional / genre-bending |
-| **Style Influence** | Loose ↔ Strong | 50% | Right = strict adherence to descriptors; left = creative interpretation |
-| **Audio Influence** | (with upload only) | **25%** on entry to the cover-from-upload flow; other entry flows unobserved. See note below | Weight of uploaded reference vs creative AI interpretation |
+- **Weirdness.** Raise it to explore; lower it to protect a known-good shape. When replacing a chorus, keep it low to hold the established hook; push it higher in a bridge where contrast is welcome.
+- **Style Influence.** Raise it when the written style must hold; lower it when you want Suno to interpret.
+- **Audio Influence** (only with an uploaded file). Read the slider in the flow you are in rather than assuming a starting value. Set it by what you are protecting:
+  - **The melody** (the demo's tune is the asset and you want new production around it): raise it. The cost is that the target genre lands closer to a re-skin than a re-imagining.
+  - **The new arrangement** (you want the target genre to reshape the song): keep it low. The cost is that what you liked about the demo may not survive.
+  - **Undecided**: pick the side you would regret losing, and move the slider on the next Create only if the take misses.
 
-**Audio Influence entry value: read the flow, not just the number.** The slider read **25%** on entry to the **cover-from-upload** flow (upload a file, then Cover it) on a model before v6; unverified on v6. Provenance: `writer-observed, single session (2026-08-12), n=1, not externally corroborated`, which sits off the [SKILL.md](../SKILL.md) confidence ladder rather than on a rung of it. First-hand does not mean stronger: this is one unreproduced reading.
+## Song length
 
-**Do not generalize it across entry flows.** The **Extend** flow and the **upload-as-melodic-seed** flow were not observed, and nothing here establishes that Suno seeds them identically. Treat 25% as what you will see on a cover opened from an upload, and re-read the slider in any other flow rather than assuming a starting value.
+When the user wants a target length, set the form's length control if the form shows one. With Suno tools connected, pass a duration only when the create tool lists that parameter, and read the allowed range from the control or the tool's schema; this skill stores no range. For a lyric track, leave length on automatic and set a duration only when exact length matters, because a short value can hard-cut or rush the lyric (LOW-MEDIUM: community, not observed first-party on v6; two reports whose independence is unverified). When the connected song data includes length, check the real runtime there.
 
-**What the slider trades on a cover-from-upload.** Audio Influence is the fidelity-versus-freedom dial for anything built on an uploaded file. High = the uploaded **melody** is the shape the new style gets applied over. Low = the model is freer to build its own arrangement, and the melodic contour is the first thing it spends. Set it by what you are protecting:
+- **Pointer**: for the per-generation maximum and lengthening a song, fetch [How long will my song be?](https://help.suno.com/en/articles/13924929) live.
 
-- **Protecting the melody**: the demo's tune is the asset and you want a new production around it. Raise it well above the observed entry value. Cost: the target genre lands closer to a re-skin than a re-imagining, because the shape it must fit is already fixed. Suno publishes no number; `>=70%` circulates as a community-derived, unverified starting point. See [troubleshoot.md](troubleshoot.md).
-- **Protecting the new arrangement**: you want the target genre to actually reshape the song. Leave it at or near the observed entry value. Cost: the melody can drift or be replaced, so what you liked about the demo may not survive the pass.
-- **Undecided**: generate one pass near each end before committing. The two ends usually differ more than any middle value suggests.
+## Feature index
 
-The consequence of the observed entry value: on the one flow observed, a cover-from-upload opens **low**, so its untouched behavior is arrangement freedom, not melody fidelity. If the uploaded melody is the asset, that is a setting to change deliberately rather than inherit.
+| Feature | Our decision | Pointer and owner |
+|---------|--------------|-------------------|
+| **Current models**, **Variety**, **Max Mode** | Settle the model and settings before writing the prompt | [Generation settings](../SKILL.md#generation-settings); [13924737](https://help.suno.com/en/articles/13924737), [What's new in v6?](https://help.suno.com/en/articles/13924801) |
+| **Plain-language edits** | For a small change, try a plain-language request first (one section, one lyric, a mashup, sample and isolate) before Replace Section or a full regeneration | [v6 FAQ](https://help.suno.com/en/articles/13924481) "What can I now do with v6 that I couldn't before?"; correlate with the [v6 release note](https://suno.com/release-notes/introducing-v6) |
+| **Edit Lyrics** (whole song) | Route a words-only change here, not to the Song Editor's section-level Edit Lyrics. Describe the result from what the call returned and the pointer, read live: what it creates and keeps can change | [How do I edit the lyrics in an existing song?](https://help.suno.com/en/articles/15021953); correlate with the [Edit Lyrics release note](https://suno.com/release-notes/edit-lyrics) |
+| **Replace Section** | The fix for "the second verse is bad but the rest is right". Words only: Edit Lyrics. Try a plain-language section edit first | [Can I replace a section of a song?](https://help.suno.com/en/articles/3271873); [Song Editor](https://help.suno.com/en/articles/6141505) "Replace a Section"; pricing "Advanced editing (replace or add section)" |
+| **Extend** | Lengthen a finished song. Put a section label (`[Bridge]`, `[Outro]`) in the extension lyrics to steer what comes next ([lyrics.md](lyrics.md)). Through Suno's tools, whether an extend-from point or a stitched whole song is available depends on the live tool list | [How do I make my song longer?](https://help.suno.com/en/articles/2409601); [Song Editor](https://help.suno.com/en/articles/6141505) "Extend the Song"; pricing "Remix songs (extend, cover, adjust speed)" |
+| **Cover** | Restyle a song while keeping its melody; chain covers as in [Recipe 6](workflow-recipes.md#recipe-6-iterative-cover-chain). [2872257](https://help.suno.com/en/articles/2872257) and pricing "Remix songs (extend, cover, adjust speed)" disagree on Cover's plan gating | [How do I make a Remix?](https://help.suno.com/en/articles/6050497) "Cover"; [Remix FAQ's](https://help.suno.com/en/articles/5663873) "What happens if someone remixes my song?" |
+| **Remaster** | Remaster to polish a take; Cover to restyle it | [Remaster](https://help.suno.com/en/articles/8105281) "How Remaster and Cover are related" |
+| **Reuse Prompt, Mashup, Sample, Inspo** | Pick by what the new song should keep from the old one; the [decision tree](workflow-recipes.md) routes between them | [6050497](https://help.suno.com/en/articles/6050497); [Can I change the voice or lyrics in my song?](https://help.suno.com/en/articles/2417409); [Inspire](https://help.suno.com/en/articles/6882753); pricing "Inspire" |
+| **Add Vocals, Add Instrumental** | Start from an instrumental you like: Add Vocals. Start from an a cappella: Add Instrumental | [Add Vocals](https://help.suno.com/en/articles/6882817); pricing "Add vocals" and "Add instrumental" |
+| **Upload Audio** | Seed a song from the user's demo, as in [Recipe 1](workflow-recipes.md#recipe-1-demo-upload--finished-track). [6141569](https://help.suno.com/en/articles/6141569) and pricing "Upload Audio" disagree on upload length | pricing "Upload Audio" |
+| **MIDI input** | Use when the user has the melody or chords as a MIDI file | [Using MIDI files in Create](https://help.suno.com/en/articles/14594177) |
+| **Stems** | Auto Split for a full mix headed to a DAW; Split from Mix to pull one part plus the rest; Advanced Split to choose specific instruments. Stems also come from the Library and Suno's tools, not only Studio ([studio.md](studio.md)) | [Advanced Stem Separation](https://help.suno.com/en/articles/12702337) "Choosing how to split your song"; [How do I get stems?](https://help.suno.com/en/articles/13925185) "What is Advanced Stem Separation?"; pricing "Extract Stems" |
+| **Suno Studio** | Multitrack editing once a song needs part-level work ([studio.md](studio.md)) | [Introducing Suno Studio 2.0](https://help.suno.com/en/articles/13670529); pricing "Suno Studio" |
+| **Bridge** | Generating straight onto a DAW timeline ([studio.md](studio.md)) | [Getting started with Suno Bridge](https://help.suno.com/en/articles/14695169) |
+| **Lyric assistance** | When the lyric editor offers a lyric-model choice or tools such as Lyricist or rhyme Variations, see [lyrics.md](lyrics.md) | pricing "Co-write with Suno"; correlate with the [Lyrics improvements release note](https://suno.com/release-notes/lyrics-improvements-on-web) |
+| **Sounds** and **Speech (beta)** | A loop, one-shot or sound effect goes to Sounds; a fully spoken piece goes to Speech (beta). Both sit outside lyric craft, so route only | [Suno Sounds](https://help.suno.com/en/articles/10625537); [What is Suno Speech (beta)?](https://help.suno.com/en/articles/14617089) |
+| **Visuals** | Cover art and video sit outside lyric craft, so route only. Make visuals through Suno's tools only when the request names them and a listed tool covers them | [What is Suno MCP?](https://help.suno.com/en/articles/14551361) (the Visuals bullet); [How do I create videos with Suno Visuals?](https://help.suno.com/en/articles/14662785); correlate with [suno.com/mcp](https://suno.com/mcp) |
+| **Visibility, publishing and Albums** | Leave visibility at the account default when creating. Make a song Public only when the request names that action; sharing works by link without Public. Publish an album or make a Persona public through a Suno tool only when the live tool list shows one for it; otherwise each is a suno.com step for the user ([no-tool rule](../SKILL.md#detecting-the-tools)). Before an album is published, list the songs in it that are not yet public, and read what publishing does to their visibility from [Publishing & Sharing your Album](https://help.suno.com/en/articles/14227585) live; do not state that effect from memory. [2565761](https://help.suno.com/en/articles/2565761) and [2481537](https://help.suno.com/en/articles/2481537) disagree with [2551041](https://help.suno.com/en/articles/2551041) on a new song's default visibility. | [How do I share my music?](https://help.suno.com/en/articles/2565761) "Private/Link Only"; [Publishing & Sharing your Album](https://help.suno.com/en/articles/14227585); [How to Add Songs to My Album](https://help.suno.com/en/articles/14227329) |
+| **Commercial use** | This skill makes no commercial-use determination ([What this skill does not do](../SKILL.md#what-this-skill-does-not-do)) | [Can I monetize a Remix?](https://help.suno.com/en/articles/9604993); [Remix FAQ's](https://help.suno.com/en/articles/5663873) "Are remixes eligible for commercial use?" |
+| **Voices** | Train and use a Voice per [voices.md](voices.md). [suno.com/voices](https://suno.com/voices) and pricing "Voices" disagree on Voices for Free accounts | [voices.md](voices.md) |
+| **Personas** | Pick a Persona for the sound and a Voice for who sings ([voices.md](voices.md)) | [What are Personas?](https://help.suno.com/en/articles/3484161) |
+| **Custom Models** | See [voices.md Custom Models](voices.md#custom-models) | [Using Custom Models](https://help.suno.com/en/articles/11362497) |
+| **My Taste** and the magic wand | See [style.md Magic wand and My Taste](style.md#magic-wand-and-my-taste) | [My Taste](https://help.suno.com/en/articles/11362561) |
 
-Community-empirical starting points:
+**Plan gating.** With Suno tools connected, read the user's plan and credits live. Otherwise, when gating matters, fetch [suno.com/pricing](https://suno.com/pricing) "Compare Suno plans" live. The "pricing" entries above name rows in that table.
 
-- **Polished pop / radio-ready**: Weirdness ~30%, Style Influence ~75%
-- **Genre-bending experimental**: Weirdness ~75%, Style Influence ~50%
-- **Faithful upload extension**: Audio Influence ~80%, Style Influence ~70%
-
-## Duration slider (Create form)
-
-Suno's release notes, Jul 20 2026: *"Drag the new Duration slider in the Create form to pick your song length. Available on Web using V5.5 model."*, tagged *Improvement, CREATE, WEB* (<https://suno.com/release-notes/duration-slider-on-web>, fetched 2026-08-12). **HIGH confidence** for the control's existence, its name, its home in the Create form, and that platform scoping when it shipped. The model it named was retired with v6 ([v6 FAQ](https://help.suno.com/en/articles/13924481)), and none of the v6 help articles reviewed (the v6 FAQ and the Models articles) mentions the slider, so **its presence and range on v6 are unverified**. Everything below that line is weaker and says so.
-
-**The platform scoping is first-party and narrow.** The entry carries `WEB` and no mobile tag, and no later release note through 2026-08-12 brings the slider to iOS or Android. Treat it as web-only until a release note says otherwise.
-
-| Detail | Value | Basis |
-|--------|-------|-------|
-| Where | Create form | First-party release note above |
-| Model | Shipped for V5.5 (retired); v6 unverified | Release note above; v6 FAQ |
-| Platform | Web; no mobile tag | First-party release note above |
-| Range | 10 seconds to 6 minutes | **LOW-MEDIUM**, pre-v6, see below. v6 generates up to 8 minutes ([How long will my song be?](https://help.suno.com/en/articles/13924929)), so a 6-minute ceiling may be stale |
-| Increment | 5 seconds | **LOW-MEDIUM**, one community post |
-| Default | Auto (Suno picks the length); Custom engages the slider | **LOW-MEDIUM**, one community post |
-
-**The range is attested twice, from two different directions, and still only reaches LOW-MEDIUM.** The writer read it off the UI first-hand in a single session on 2026-08-12, and one community post independently states the same "10 seconds to 6 minutes, in 5-second increments" ([a v5.5 duration-control guide](https://note.com/dreammii/n/n6e7cf9fc2ace), fetched 2026-08-12). Because it is corroborated it does **not** carry this skill's off-ladder writer-observed label defined in [SKILL.md](../SKILL.md), and is rated on the ladder instead. It stays LOW-MEDIUM anyway: no `help.suno.com` article states a range. The two length-related help articles both predate the slider and cover per-model maximums and Extend instead (<https://web.archive.org/web/20260611070620/https://help.suno.com/en/articles/2409473>, <https://help.suno.com/en/articles/2409601>), and the [Jack Righteous duration-slider guide](https://jackrighteous.com/en-us/blogs/guides-using-suno-ai-music-creation/suno-duration-slider-song-length-guide) (fetched 2026-08-12) declines to state a range or increment. Treat the numbers as what the UI is reported to offer, not as published limits.
-
-**The slider's Auto/Custom setting is not Suno's Simple/Custom generation mode.** Two unrelated uses of the word. Do not conflate them.
-
-**A selected duration is a target, not a guarantee**: *"not a guarantee that Suno will end on an exact second"* ([Jack Righteous song-length guide](https://jackrighteous.com/en-us/blogs/guides-using-suno-ai-music-creation/suno-duration-slider-song-length-guide), fetched 2026-08-12). Record the runtime you actually got rather than assuming the slider value.
-
-**Open question: what a duration target does to a lyric that does not fit it.** Unresolved as of 2026-08-12; **do not advise on this until it is settled.** The single community post above reports a hard cut rather than a fade when the target is reached, rushed delivery when a long lyric meets a short target, and trailing silence when the target overruns the lyric. Nothing first-party addresses it and the Jack Righteous guide cited above explicitly does not. The direction is plausible because this skill already documents the same failure family from the other end, past ~3,000 lyric chars Suno "rushes, skips sections, or cuts output short", but **a shared failure shape is not evidence that the slider causes it.** Settle it by generating one lyric against a short and a long target and recording both runtimes.
-
-**Recheck trigger:** any `help.suno.com` article on the Duration slider, or a release note or v6 help page naming it for v6 or for mobile.
-
-## More Options panel (Custom mode)
-
-The "More Options" expandable section contains five controls. Claims below are community-empirical unless explicitly identified as first-party; numeric thresholds are MEDIUM-confidence starting points. **The Duration slider is not one of the five.** The Jul 20 2026 release note places it in the Create form, and no source places it inside this panel, so the count above stands. See [Duration slider (Create form)](#duration-slider-create-form).
-
-### Exclude styles (text field)
-
-Operates at **different parsing stage** than inline `no X` negatives: Suno's negative-constraint pipeline vs style-prompt mixed pipeline. Inline `no X` in the style prompt is the primary placement; this field is the fallback when inline negatives are ignored (see [style.md Negative prompts](style.md#negative-prompts)).
-
-**Convention: enter bare nouns, not negation phrases.** This is the documented convention, not a demonstrated requirement. Suno's own instruction for the field is first-party, "Enter any information (instruments, etc) that you do not want in your track" (`help.suno.com/en/articles/3161921`), and community worked examples for the field list bare nouns. **No source shows negation phrases failing.**
-
-| Convention | Off-convention |
-|------------|----------------|
-| `drums` | `no drums` |
-| `synthesizers, autotune` | `without synthesizers, no autotune` |
-| `electric guitar` | `exclude electric guitar` |
-
-The field is already negative, so "no" / "without" / "exclude" are redundant inside it. What the parser does with them is untested. Use the bare-noun column because it is the attested form, not because the other column is known to be ignored.
-
-**Complex exclusions like "no drums except cymbals" fail in this field.** Handle via per-section style overrides in the lyrics field instead (see [lyrics.md](lyrics.md)).
-
-**Division of labor:**
-
-- **Style prompt** = song-wide negatives first, as inline `no X` (see [style.md Negative prompts](style.md#negative-prompts))
-- **Exclude styles field** = song-wide fallback when inline negatives are ignored (bare nouns)
-- **Per-section overrides in lyrics** = section-scoped exclusions (`[Verse: piano only, no drums]`)
-
-### Vocal Gender (Male / Female toggle)
-
-When **set**, the toggle **overrides contrary text** in the style prompt. It operates at the synthesis pre-text-parsing stage, so the toggle wins any conflict.
-
-When **unspecified** (neither selected), the model **infers** from genre conventions:
-
-- "energetic pop" → likely female
-- "soulful blues" → likely male
-- "ambient electronic" → ambiguous
-
-Inference is **unreliable**. Explicitly set the toggle when you care.
-
-**Conflict with active Voices:** setting the toggle while using a Voice produces gender-shifted derivatives of the Voice timbre (artifacts). **Leave the toggle unspecified when using a Voice.**
-
-**Interaction with Style Influence:**
-
-The following percentages are community-empirical, not official thresholds:
-
-- At SI ≥80%, the toggle's impact diminishes (style descriptors dominate)
-- At SI 40-50%, the toggle dominates over text descriptors
-- **Best practice:** explicit toggle + complementary descriptor in style prompt + SI 65-75%
-
-### Lyrics Mode (Manual / Auto toggle)
-
-Quality gap is substantial, described as **"approaching a full model-version difference."**
-
-| Mode | Behavior |
-|------|----------|
-| **Manual** | Your typed lyrics respected; **parameterized metatags work**; section markers reliable; vocal modifiers (`[Whisper]`, `[Belted]`, `[Falsetto]`) honored |
-| **Auto** | Suno generates lyrics from style prompt + intent; **brackets ignored entirely** (treated as literal text or undifferentiated sequence) |
-
-**Auto only acceptable for:**
-
-- Short experimental loops
-- Starter templates you'll then refine in Manual
-- Pure instrumentals where lyrics field is unused
-
-**Default rule:** Auto in Simple Mode, **Manual in Custom Mode** for anything production-grade.
-
-### Weirdness slider (community-empirical numeric guidance)
-
-Community-empirical sweet spot: **60-65% for distinctive output that maintains coherence**. The 50% baseline used here is also treated as community-empirical.
-
-| Range | Output character | Use case |
-|-------|------------------|----------|
-| 0-25% | Formulaic, radio-safe | Protect-the-chorus during section replacement |
-| 26-49% | Conservative mainstream | Mainstream pop / country / hip-hop |
-| 50% | Balanced default | First-pass exploration |
-| **60-65%** | **Professional-sounding, artistically distinctive** | **Community sweet spot: jazz, indie, electronic, alternative** |
-| 75-85% | Experimental, risky | Genre-bending, intentional weirdness |
-| 86%+ | Chaos, rarely usable | A/B sanity check only |
-
-**Community-empirical protect-the-chorus principle:** when using Replace Section to swap a chorus, try Weirdness at 25-40% to preserve the established hook character. Push higher in bridges where contrast is welcome.
-
-### Style Influence slider (community-empirical numeric guidance)
-
-| Range | Effect |
-|-------|--------|
-| <25% | Style prompt nearly ignored and output drifts genre |
-| 40-55% | Balanced iteration starting point |
-| 65-80% | Strict genre adherence (mainstream pop, country, classical) |
-| 85%+ | Diminishing returns, repetitive, over-fits to descriptors |
-
-**Community-empirical inverse interaction with Weirdness:** high Weirdness + high Style Influence may create incoherent competition.
-
-Community testers coordinate the sliders as **balanced opposition:**
-
-- Weirdness 65-75% + Style Influence 55-70%: distinctive but coherent
-- Weirdness 30-40% + Style Influence 75-85%: polished and on-genre
-- Weirdness 50% + Style Influence 50%: exploratory default
-
-## ReMi (lyric-generation model)
-
-Beta lyric model accessed via "Write with Suno" dropdown in Custom mode.
-
-- **Classic** model: standard lyric generation
-- **ReMi**: edgier, less polished, more experimental
-- All tiers (no Pro requirement)
-- Use for: rap / punk / metal where polished pop lyrics feel wrong; first-draft generation that you'll edit
+**Checking a result.** With Suno tools connected, check a finished take through the song analysis before calling it done, and use its tempo reading for BPM troubleshooting. **Pointer**: [What is Suno MCP?](https://help.suno.com/en/articles/14551361). Credit checks before spending follow [Acting in Suno](../SKILL.md#acting-in-suno).
 
 ## Where to go from here
 
 | Need | File |
 |------|------|
 | Train a Voice and use it without conflicts | [voices.md](voices.md) |
-| Edit / rearrange / add instruments to existing songs | [studio.md](studio.md) |
-| End-to-end workflow recipes (demo → finished track) | [workflow-recipes.md](workflow-recipes.md) |
-| v6 models, Variety slider, Max Mode | [features.md](features.md) |
-| Lookup an artist / song / current trend | [research-recipes.md](research-recipes.md) |
+| Edit, rearrange or add instruments to existing songs | [studio.md](studio.md) |
+| End-to-end workflow recipes (demo to finished track) | [workflow-recipes.md](workflow-recipes.md) |
+| Current models and generation settings | [SKILL.md Generation settings](../SKILL.md#generation-settings) |
+| Look up an artist, song or current trend | [research-recipes.md](research-recipes.md) |

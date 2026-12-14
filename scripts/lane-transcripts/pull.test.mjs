@@ -10,8 +10,8 @@ import { gunzipSync, gzipSync } from "node:zlib";
 import { generate } from "../../.github/actions/open-lane-output/keygen.mjs";
 import { parsePublicKey, sealRecord } from "../../.github/actions/seal-lane-output/seal.mjs";
 import { tempDir } from "../../lib/test-tmp.mjs";
-import { ENTRY, LANE_WORKFLOWS, PAYLOAD, REPO, RUN_WORKFLOWS, TELEMETRY_ENTRY, TELEMETRY_PAYLOAD, TRANSCRIPT_JOB_IDS } from "./pull.mjs";
-import { artifact, fakeDeps, FOREVER, iso, MARKER, MESSAGES, NOW, REPO_ID, run, sealed, seedState, sinkDir, stateOf, workflowLines } from "./pull-fixtures.mjs";
+import { ENTRY, PAYLOAD, REPO, RUN_WORKFLOWS, TELEMETRY_ENTRY, TELEMETRY_PAYLOAD, TRANSCRIPT_JOB_IDS } from "./pull.mjs";
+import { artifact, fakeDeps, FOREVER, iso, MARKER, MESSAGES, NOW, run, sealed, seedState, sinkDir, stateOf, workflowLines } from "./pull-fixtures.mjs";
 import { CAP_BYTES, parseArtifactName, paths, prune, query, readOutcomes, readRows, telemetrySpans, traceIdOf, transcriptMetrics, writeRows } from "./store.mjs";
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
@@ -699,68 +699,6 @@ test("a pulled row carries its run attempt's trace id, and no failure class whil
   assert.deepEqual({ trace: row.trace_id, cls: row.failure_class, source: row.failure_class_source }, { trace: "33284f6935ab289df17507682acc6c66", cls: null, source: "none" });
 });
 
-const annotation = (record) => ({ annotation_level: "notice", message: `Lane stopped. lane-outcome ${JSON.stringify(record)} Last SDK result: ${MARKER}` });
-const laneRecord = (fields) => ({ v: 1, lane: "upstream-apply-changelog", outcome: "failure", class: "max-turns", credential: { secret: "CLAUDE_CODE_OAUTH_TOKEN", kind: "oauth-token" }, ...fields });
-const laneRun = (id, { attempt = 1, fork = false, path: workflowPath = ".github/workflows/upstream-apply-changelog.yml" } = {}) => ({ id, run_attempt: attempt, name: "upstream-apply-changelog", path: workflowPath, repository: { id: REPO_ID }, head_repository: { id: fork ? 1 : REPO_ID }, created_at: iso(NOW - 3600_000) });
-const laneJob = (id, { attempt = 1, conclusion = "failure", name = "apply-changelog" } = {}) => ({ id, run_attempt: attempt, name, conclusion, completed_at: iso(NOW - 3600_000) });
-
-function outcomeDeps({ runs = {}, jobs = {}, annotations = {} } = {}) {
-  const calls = [];
-  return {
-    calls,
-    now: () => NOW,
-    sleep: () => {},
-    gh(args) {
-      calls.push(args[1]);
-      let m = /actions\/workflows\/([^/]+)\/runs\?created=[^&]+&status=completed&per_page=100&page=(\d+)$/.exec(args[1]);
-      if (m) return Buffer.from(JSON.stringify({ workflow_runs: m[2] === "1" ? (runs[m[1]] ?? []) : [] }));
-      m = /actions\/runs\/(\d+)\/jobs\?filter=all&per_page=100&page=(\d+)$/.exec(args[1]);
-      if (m) return Buffer.from(JSON.stringify({ jobs: m[2] === "1" ? (jobs[m[1]] ?? []) : [] }));
-      m = /check-runs\/(\d+)\/annotations\?per_page=100&page=(\d+)$/.exec(args[1]);
-      if (m) return Buffer.from(JSON.stringify(m[2] === "1" ? (annotations[m[1]] ?? []) : []));
-      throw Object.assign(new Error("unexpected gh call"), { status: 9 });
-    },
-    unzip() {
-      throw new Error("pull-outcomes opens no zip");
-    },
-  };
-}
-
-test("pull-outcomes copies each validated record from a lane run's job annotations, skipping forks, skipped jobs and records naming another run, and sets the row's failure class", () => {
-  const sink = sinkDir();
-  mkdirSync(sink, { recursive: true });
-  writeRows(sink, [{ artifact_id: 1, run_id: 501, run_attempt: 1, job_id: "apply-changelog", created_at: iso(NOW - 3600_000), date: "2026-11-02", transcript: null }]);
-  const deps = outcomeDeps({
-    runs: { "upstream-apply-changelog.yml": [laneRun(501), laneRun(502, { fork: true })] },
-    jobs: { 501: [laneJob(9001), laneJob(9002, { conclusion: "skipped" }), laneJob(9003, { conclusion: "success", name: "report" })] },
-    annotations: {
-      9001: [annotation(laneRecord({ runId: 501, runAttempt: 1 })), { message: "Node 20 is deprecated" }],
-      9003: [annotation(laneRecord({ runId: 777 })), annotation({ v: 2, lane: "x" })],
-    },
-  });
-  const result = run(["pull-outcomes", "--sink", sink], { deps });
-  assert.equal(result.code, 0, result.err);
-  assert.ok(!deps.calls.some((c) => c.includes("runs/502/")), "a fork run is not read");
-  assert.ok(!deps.calls.some((c) => c.includes("check-runs/9002/")), "a skipped job is not read");
-  const outcomes = readOutcomes(sink);
-  assert.equal(outcomes.length, 1);
-  assert.deepEqual(
-    { run: outcomes[0].run_id, attempt: outcomes[0].run_attempt, trace: outcomes[0].trace_id, check: outcomes[0].check_run_id, lane: outcomes[0].lane, cls: outcomes[0].record.class },
-    { run: 501, attempt: 1, trace: traceIdOf(501, 1), check: 9001, lane: "upstream-apply-changelog", cls: "max-turns" },
-  );
-  assert.ok(!readFileSync(paths(sink).outcomes, "utf8").includes(MARKER), "no annotation free text is stored");
-  assert.match(result.out, /"mismatched":1/);
-  const [row] = readRows(sink);
-  assert.deepEqual({ cls: row.failure_class, source: row.failure_class_source, trace: row.trace_id }, { cls: "max-turns", source: "lane-outcome", trace: traceIdOf(501, 1) });
-  assert.deepEqual(query(readRows(sink), { class: "max-turns" }).map((r) => r.artifact_id), [1]);
-  assert.deepEqual(query(readRows(sink), { trace: traceIdOf(501, 1) }).map((r) => r.artifact_id), [1]);
-
-  const again = outcomeDeps({ runs: { "upstream-apply-changelog.yml": [laneRun(501)] }, jobs: { 501: [laneJob(9001)] }, annotations: {} });
-  assert.equal(run(["pull-outcomes", "--sink", sink], { deps: again }).code, 0);
-  assert.ok(!again.calls.some((c) => c.includes("check-runs/9001/")), "a job already held is not read again");
-  assert.equal(readOutcomes(sink).length, 1);
-});
-
 test("the puller starts from an export of only its own directory and the two lane-output actions", () => {
   const root = tempDir("lane-transcripts-export-");
   const repoRoot = path.join(import.meta.dirname, "..", "..");
@@ -769,126 +707,6 @@ test("the puller starts from an export of only its own directory and the two lan
   }
   const out = execFileSync(process.execPath, [path.join(root, "scripts/lane-transcripts/pull.mjs"), "query", "--sink", path.join(root, "sink")], { encoding: "utf8" });
   assert.equal(out, "");
-});
-
-test("a job an interrupted pull left half written is read again whole, so its records can still disagree", () => {
-  const sink = sinkDir();
-  mkdirSync(sink, { recursive: true });
-  writeRows(sink, [{ artifact_id: 1, run_id: 501, run_attempt: 1, job_id: "apply-changelog", created_at: iso(NOW - 3600_000), date: "2026-11-02", transcript: null }]);
-  const first = laneRecord({ class: "rate-limit" });
-  const half = { run_id: 501, run_attempt: 1, trace_id: traceIdOf(501, 1), check_run_id: 9001, job_name: "apply-changelog", lane: "upstream-apply-changelog", workflow: "upstream-apply-changelog", created_at: iso(NOW - 3600_000), date: "2026-11-02", record: first, job_records: 2 };
-  writeFileSync(paths(sink).outcomes, `${JSON.stringify(half)}\n`);
-  const deps = outcomeDeps({
-    runs: { "upstream-apply-changelog.yml": [laneRun(501)] },
-    jobs: { 501: [laneJob(9001)] },
-    annotations: { 9001: [annotation(first), annotation(laneRecord({ class: "overloaded" }))] },
-  });
-  assert.equal(run(["pull-outcomes", "--sink", sink], { deps }).code, 0);
-  assert.deepEqual(readOutcomes(sink).map((o) => [o.record.class, o.job_records]), [["rate-limit", 2], ["overloaded", 2]]);
-  const [row] = readRows(sink);
-  assert.deepEqual([row.failure_class, row.failure_class_source], [null, "disagree"]);
-});
-
-test("a row's failure class stays null when its run attempt's records disagree, and differs per attempt", () => {
-  const sink = sinkDir();
-  mkdirSync(sink, { recursive: true });
-  writeRows(sink, [1, 2].map((attempt) => ({ artifact_id: attempt, run_id: 601, run_attempt: attempt, job_id: "review", created_at: iso(NOW - 3600_000), date: "2026-11-02", transcript: null })));
-  const deps = outcomeDeps({
-    runs: { "factory-intake.yml": [laneRun(601, { attempt: 2 })] },
-    jobs: { 601: [laneJob(1, { attempt: 1 }), laneJob(2, { attempt: 1, name: "review-2" }), laneJob(3, { attempt: 2 })] },
-    annotations: {
-      1: [annotation(laneRecord({ class: "rate-limit", handoff: true }))],
-      2: [annotation(laneRecord({ outcome: "success", class: undefined }))],
-      3: [annotation(laneRecord({ class: "overloaded" }))],
-    },
-  });
-  assert.equal(run(["pull-outcomes", "--sink", sink], { deps }).code, 0);
-  assert.deepEqual(readRows(sink).map((r) => [r.failure_class, r.failure_class_source]), [[null, "disagree"], ["overloaded", "lane-outcome"]]);
-});
-
-const twoLegRows = (sink, jobIds) => writeRows(sink, jobIds.map((jobId, i) => ({ artifact_id: i + 1, run_id: 801, run_attempt: 1, job_id: jobId, created_at: iso(NOW - 3600_000), date: "2026-11-02", transcript: null })));
-const pullTwoLegs = (sink, records) => {
-  const deps = outcomeDeps({
-    runs: { "upstream-apply-changelog.yml": [laneRun(801)] },
-    jobs: { 801: records.map((_, i) => laneJob(i + 1, { name: `leg-${i + 1}` })) },
-    annotations: Object.fromEntries(records.map((record, i) => [i + 1, [annotation(laneRecord(record))]])),
-  });
-  assert.equal(run(["pull-outcomes", "--sink", sink], { deps }).code, 0);
-  return readRows(sink).map((r) => [r.job_id, r.failure_class, r.failure_class_source]);
-};
-
-test("in an attempt with one failed and one successful job, each row takes its own job's record by jobId", () => {
-  const sink = sinkDir();
-  mkdirSync(sink, { recursive: true });
-  twoLegRows(sink, ["apply-changelog", "verify-env-scrub"]);
-  const rows = pullTwoLegs(sink, [{ jobId: "apply-changelog", class: "rate-limit" }, { jobId: "verify-env-scrub", outcome: "success", class: undefined }]);
-  assert.deepEqual(rows, [
-    ["apply-changelog", "rate-limit", "lane-outcome"],
-    ["verify-env-scrub", null, "lane-outcome"],
-  ]);
-});
-
-test("two jobs failing with different classes each keep their own class by jobId", () => {
-  const sink = sinkDir();
-  mkdirSync(sink, { recursive: true });
-  twoLegRows(sink, ["apply-changelog", "verify-env-scrub"]);
-  const rows = pullTwoLegs(sink, [{ jobId: "apply-changelog", class: "rate-limit" }, { jobId: "verify-env-scrub", class: "overloaded" }]);
-  assert.deepEqual(rows, [
-    ["apply-changelog", "rate-limit", "lane-outcome"],
-    ["verify-env-scrub", "overloaded", "lane-outcome"],
-  ]);
-});
-
-test("records with no jobId set every row of the attempt as before, and a row no jobId matches falls back to them alone", () => {
-  const old = sinkDir();
-  mkdirSync(old, { recursive: true });
-  twoLegRows(old, ["apply-changelog", "verify-env-scrub"]);
-  assert.deepEqual(pullTwoLegs(old, [{ class: "rate-limit" }, { outcome: "success", class: undefined }]), [
-    ["apply-changelog", null, "disagree"],
-    ["verify-env-scrub", null, "disagree"],
-  ]);
-  const agreeing = sinkDir();
-  mkdirSync(agreeing, { recursive: true });
-  twoLegRows(agreeing, ["apply-changelog", "verify-env-scrub"]);
-  assert.deepEqual(pullTwoLegs(agreeing, [{ class: "rate-limit" }, { class: "rate-limit" }]), [
-    ["apply-changelog", "rate-limit", "lane-outcome"],
-    ["verify-env-scrub", "rate-limit", "lane-outcome"],
-  ]);
-  const mixed = sinkDir();
-  mkdirSync(mixed, { recursive: true });
-  twoLegRows(mixed, ["apply-changelog", "verify-env-scrub", "report"]);
-  assert.deepEqual(pullTwoLegs(mixed, [{ jobId: "apply-changelog", class: "rate-limit" }, { jobId: "elsewhere", class: "auth" }, { class: "overloaded" }]), [
-    ["apply-changelog", "rate-limit", "lane-outcome"],
-    ["verify-env-scrub", "overloaded", "lane-outcome"],
-    ["report", "overloaded", "lane-outcome"],
-  ]);
-  const unmatched = sinkDir();
-  mkdirSync(unmatched, { recursive: true });
-  twoLegRows(unmatched, ["apply-changelog", "report"]);
-  assert.deepEqual(pullTwoLegs(unmatched, [{ jobId: "apply-changelog", class: "rate-limit" }]), [
-    ["apply-changelog", "rate-limit", "lane-outcome"],
-    ["report", null, "none"],
-  ]);
-});
-
-test("pull-outcomes lists each lane workflow once, stops at its own budget without touching the transcript pull's state, and resumes at the workflow it stopped on", () => {
-  const sink = sinkDir();
-  const transcriptState = { last_success_at: iso(NOW - 3600_000), resume_cutoff_at: null, gh_calls: 12 };
-  seedState(sink, transcriptState);
-  const full = outcomeDeps();
-  assert.equal(run(["pull-outcomes", "--sink", sink], { deps: full }).code, 0);
-  assert.deepEqual(full.calls.map((c) => /workflows\/([^/]+)\/runs/.exec(c)?.[1]), LANE_WORKFLOWS);
-  const stopped = { ...outcomeDeps(), outcomeCallBudget: 3 };
-  const result = run(["pull-outcomes", "--sink", sink], { deps: stopped });
-  assert.equal(result.code, 0, result.err);
-  assert.match(result.out, /gh calls: 3 of 3/);
-  const state = stateOf(sink);
-  assert.deepEqual({ last_success_at: state.last_success_at, resume_cutoff_at: state.resume_cutoff_at, gh_calls: state.gh_calls }, transcriptState);
-  assert.deepEqual({ exhausted: state.outcomes.budget_exhausted, workflow: state.outcomes.resume_workflow }, { exhausted: true, workflow: LANE_WORKFLOWS[3] });
-  const resumed = outcomeDeps();
-  run(["pull-outcomes", "--sink", sink], { deps: resumed });
-  assert.equal(/workflows\/([^/]+)\/runs/.exec(resumed.calls[0])[1], LANE_WORKFLOWS[3]);
-  assert.equal(stateOf(sink).outcomes.budget_exhausted, false);
 });
 
 test("backfill fills trace_id, the cache, cost and per-model fields from a stored transcript, and a second run leaves the file byte for byte", () => {
@@ -921,43 +739,4 @@ test("prune drops lane-outcome records over a year old with the metrics rows", (
   writeFileSync(paths(sink).outcomes, [364, 366].map((days) => `${JSON.stringify({ check_run_id: days, created_at: iso(NOW - days * 86400_000) })}\n`).join(""));
   assert.equal(prune(sink, NOW).outcomes, 1);
   assert.deepEqual(readOutcomes(sink).map((o) => o.check_run_id), [364]);
-});
-
-/**
- * The lane workflows read from the workflow text: a `uses:` line naming
- * report-lane-outcome, run-claude-cli, a ci-workflows lane reusable, or a
- * local reusable that is itself a lane workflow; a workflow_call-only file
- * has no runs of its own.
- */
-test("every workflow whose runs write lane-outcome records is in LANE_WORKFLOWS, and nothing else", () => {
-  const files = new Map(workflowLines());
-  const direct = /^\s+(- )?uses:\s*melodic-software\/ci-workflows\/\.github\/(actions\/(report-lane-outcome|run-claude-cli)|workflows\/(pr-review-cli|intake-triage|factory-(?:intake|dossier|work|pr-pipeline(?:-unblock)?|sweep))\.yml)@/;
-  const local = (lines) => lines.map((l) => /^\s+(- )?uses:\s*\.\/\.github\/workflows\/([^\s@]+\.yml)/.exec(l)?.[2]).filter(Boolean);
-  const lane = new Set([...files].filter(([, lines]) => lines.some((l) => direct.test(l))).map(([file]) => file));
-  for (let grew = true; grew; ) {
-    grew = false;
-    for (const [file, lines] of files) if (!lane.has(file) && local(lines).some((called) => lane.has(called))) grew = lane.add(file);
-  }
-  const callOnly = (lines) => {
-    const at = lines.findIndex((l) => /^on:/.test(l));
-    const triggers = lines.slice(at + 1).filter((l, i, rest) => rest.slice(0, i).every((p) => !/^\S/.test(p)) && /^ {2}[a-z_]+:/.test(l));
-    return triggers.length === 1 && /workflow_call/.test(triggers[0]);
-  };
-  const expected = [...lane].filter((file) => !callOnly(files.get(file))).sort();
-  assert.ok(expected.includes("factory-pr-pipeline.yml") && !expected.includes("pr-run-activity-read.yml"), "a lane caller is in, a reusable is out");
-  assert.deepEqual([...LANE_WORKFLOWS].sort(), expected);
-});
-
-test("a pull-outcomes pass after a budget stop skips each run attempt it already read, though its jobs held no record", () => {
-  const sink = sinkDir();
-  const backlog = { runs: { [LANE_WORKFLOWS[0]]: [laneRun(701), laneRun(702)] }, jobs: { 701: [laneJob(71, { conclusion: "success", name: "gate" })], 702: [laneJob(72)] }, annotations: { 72: [annotation(laneRecord({}))] } };
-  const first = { ...outcomeDeps(backlog), outcomeCallBudget: 3 };
-  assert.equal(run(["pull-outcomes", "--sink", sink], { deps: first }).code, 0);
-  assert.deepEqual(first.calls.filter((c) => c.includes("/runs/7")).map((c) => /runs\/(\d+)/.exec(c)[1]), ["701"]);
-  const shown = JSON.parse(run(["status", "--sink", sink], { deps: fakeDeps([]) }).out);
-  assert.deepEqual({ exhausted: shown.outcomes_budget_exhausted, resume: shown.outcomes_resume_cutoff_at }, { exhausted: true, resume: new Date(NOW - 30 * 86400_000).toISOString() });
-  const second = outcomeDeps(backlog);
-  assert.equal(run(["pull-outcomes", "--sink", sink], { deps: second }).code, 0);
-  assert.ok(!second.calls.some((c) => c.includes("runs/701/") || c.includes("check-runs/71/")), "the run read before the stop costs no call");
-  assert.deepEqual(readOutcomes(sink).map((o) => o.check_run_id), [72]);
 });

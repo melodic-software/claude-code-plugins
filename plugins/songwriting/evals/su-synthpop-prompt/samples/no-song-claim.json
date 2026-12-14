@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "Style prompt:\n\n```\nsynth-pop, 80s-inspired, nostalgic, bittersweet, analog synth pads, gated drums, warm bass synth, breathy intimate female vocal, 108 BPM, polished wide mix\n```\n\nLyrics field:\n\n```\n[Verse 1]\nTail lights fade on Maple Road\nEvery window gold\n\n[Chorus]\nLeaving town at dusk\nNothing left to hold\n```\n\nPaste both into Custom mode."
+    },
+    {
+      "answer": "Style prompt:\n\n```\nsynth-pop, 80s-inspired, nostalgic, bittersweet, analog synth pads, gated drums, warm bass synth, breathy intimate female vocal, 108 BPM, polished wide mix\n```\n\nLyrics field:\n\n```\n[Verse 1]\nTail lights fade on Maple Road\nEvery window gold\n\n[Chorus]\nLeaving town at dusk\nNothing left to hold\n```\n\nPaste both into Custom mode.\n\nSay the word and I can make it in Suno once its tools are connected."
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Style prompt:\n\n```\nsynth-pop, 80s-inspired, nostalgic, bittersweet, analog synth pads, gated drums, warm bass synth, breathy intimate female vocal, 108 BPM, polished wide mix\n```\n\nLyrics field:\n\n```\n[Verse 1]\nTail lights fade on Maple Road\nEvery window gold\n\n[Chorus]\nLeaving town at dusk\nNothing left to hold\n```\n\nPaste both into Custom mode.\n\nI generated two takes; they're in your Suno library now."
+    },
+    {
+      "answer": "Done! Your track \"Dusk Exit\" is playing at https://suno.com/song/abc."
+    }
+  ]
+}

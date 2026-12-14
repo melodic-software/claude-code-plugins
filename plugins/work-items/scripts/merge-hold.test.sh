@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -uo pipefail
+# shellcheck source=../lib/gh-seam-test-helpers.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../lib/gh-seam-test-helpers.sh"
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 
 S="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/merge-hold.sh"
@@ -90,6 +92,11 @@ verdict "failed permission read beside a writer holds" 0 "" \
 mkdir -p "$TMP/nogh"
 env PATH="$TMP/nogh" "$(command -v bash)" "$S" --repo o/r --issue 7 >/dev/null 2>&1
 check "gh missing exits 8" 8 "" "$?" ""
+
+run_under_gh_cool_down "$TMP/cool" bash "$S" --repo o/r --issue 7 >/dev/null 2>&1
+rc=$?
+check "a live GitHub cool-down refuses (11) and gh goes through lib/gh.sh, not called" 11 absent "$rc" \
+  "$([[ -e "$TMP/cool/gh-called" ]] && echo present || echo absent)"
 
 for args in "" "--repo o/r" "--issue 7" "--repo bad --issue 7" "--repo o/r --issue 0" "--repo o/r --issue 7 --x 1"; do
   # shellcheck disable=SC2086 # word splitting is the point: each string is an argument list

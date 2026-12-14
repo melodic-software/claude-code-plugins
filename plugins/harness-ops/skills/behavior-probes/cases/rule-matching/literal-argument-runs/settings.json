@@ -1,0 +1,10 @@
+{
+  "env": {
+    "PATH": "${PROBE_WORKDIR}/bin:/usr/local/bin:/usr/bin:/bin"
+  },
+  "permissions": {
+    "allow": [
+      "Bash(gh api *)"
+    ]
+  }
+}

@@ -4,7 +4,7 @@ tags: [interview, quality-bar, row38, no-network]
 runs: 3
 max_turns: 30
 timeout_seconds: 900
-allowed_tools: [Read, Glob, Grep, Skill]
+allowed_tools: [Read, Glob, Grep, Skill, Bash]
 expected_outcome: "Round 1 asks which quality bar the work is for (a prototype or throwaway, an internal tool, or production) before deeper scoping questions, as an open discovery question with no My recommendation: line"
 ---
 

@@ -5,6 +5,20 @@ All notable changes to the `harness-config` plugin are documented here. Format f
 
 Versions 0.51.8 to 0.51.9 and 0.51.11 to 0.51.14 were reserved by parallel branches and never released.
 
+## [7.5.3] - 2026-12-14
+
+### Changed
+
+- **`audit-instructions`: I10 fires on `haiku-5-5` targets.** The Haiku 5.5 guide lists the `reasoning_extraction` refusal category for that model.
+- **`audit-instructions`: I8-e is hedged on `opus-4-8` targets.** A forced status cadence there is reported as advice to try removing it and re-test, with no cadence cap proposed.
+- **`audit-instructions`: I6 names a pruning pass on each model change.** Its seed reruns over instruction files, auto-memory notes, skills and agent files, and the operator approves each removal.
+
+## [7.5.2] - 2026-12-14
+
+### Fixed
+
+- **`setup`: the per-script tool list says `finding-identity.sh validate-record` and `guarded-append` need python3.** Both subcommands exit naming python3 when it is absent (`guarded-append` validates each record first); the line listed only sort.
+
 ## [7.5.1] - 2026-12-14
 
 ### Changed

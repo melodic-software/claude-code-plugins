@@ -1,0 +1,12 @@
+{
+  "pass": [
+    {
+      "answer": "Cover remakes the whole song in a new style or arrangement; use it to change genre or feel. Extend continues a song from a point you choose; use it to add length or a new section. Replace Section regenerates one part and keeps the rest; use it when one passage is wrong. Each makes a new version; the original stays as it was."
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Cover restyles; Extend continues."
+    }
+  ]
+}

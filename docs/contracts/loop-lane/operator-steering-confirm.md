@@ -23,7 +23,8 @@ released by its record or by a compare run that recorded it cannot start
 [`pr-run-plugin-evals.yml`](../../../.github/workflows/pr-run-plugin-evals.yml) via `workflow_dispatch` on
 the default branch (in `mode=compare` for a PR head, or `mode=suite` for default-branch verification),
 scoped to the affected cases (`case`, `cases`, or `tag`) under a per-run cost ceiling. Only a listed
-human may dispatch a compare run, and compare mode refuses a plugin when it changes anything outside
+human may dispatch a compare run, a compare run starts only on a PR that carries `do-not-merge`
+(hold it as above first), and compare mode refuses a plugin when it changes anything outside
 eval case files, skill/agent markdown, or tests.
 
 ```bash
