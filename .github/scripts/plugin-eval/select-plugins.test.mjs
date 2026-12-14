@@ -428,17 +428,20 @@ test("a case loading a plugin outside its own, or a stub directory the pull requ
     { mode: "100644", path: "plugins/x/evals/stubbed/case.yaml" },
     { mode: "100644", path: "plugins/x/evals/stubbed/stub/.claude-plugin/plugin.json" },
     { mode: "100644", path: "plugins/x/evals/other/prompt.md" },
+    { mode: "100644", path: "plugins/x/evals/marked/case.yaml" },
   ];
   const text = {
     "plugins/x/evals/own/case.yaml": CASE('plugins: ["../.."]\n'),
     "plugins/x/evals/kept/case.yaml": CASE('plugins: ["../..", "gh-forge-path"]\n'),
     "plugins/x/evals/stubbed/case.yaml": CASE('plugins: ["../..", "stub/"]\n'),
     "plugins/x/evals/other/prompt.md": '---\ndescription: d\nplugins: ["../../../y"]\n---\nDo it.\n',
+    "plugins/x/evals/marked/case.yaml": `---\n${CASE('plugins: ["../..", "../../../z"]\n')}`,
   };
   const read = (_side, path) => text[path] ?? null;
   assert.deepEqual(caseLoadRefusals(["plugins/x/evals/stubbed/stub/.claude-plugin/plugin.json"], ["plugins/x"], tree, read), [
     "plugins/x/evals/stubbed/case.yaml: loads stub/, which this pull request changes",
     "plugins/x/evals/other/prompt.md: loads ../../../y, outside plugins/x",
+    "plugins/x/evals/marked/case.yaml: loads ../../../z, outside plugins/x",
   ]);
 });
 

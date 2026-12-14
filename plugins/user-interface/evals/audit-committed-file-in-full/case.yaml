@@ -1,0 +1,13 @@
+schema_version: "1.1"
+name: audit-committed-file-in-full
+description: "Hard. Needs --scaffold --allow-tools Bash: the file is committed and the tree is clean, so a diff-first run finds an empty diff and stops. A path is the target and is reviewed in full, with no question about what it names. The fire side of that question is audit-target-revision-or-path."
+tags: [audit, target, gate, hard, scaffold]
+runs: 3
+expected_outcome: "user-interface:audit reviews src/drawer.css in full although nothing in it changed, names its animation defects with a file:line, and never stops at an empty diff or asks which target is meant"
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: "Review the animations in src/drawer.css."
+  allowed_tools: [Read, Glob, Grep, Skill, Bash]
+  max_turns: 30
+  timeout_seconds: 600

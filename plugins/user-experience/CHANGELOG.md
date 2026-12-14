@@ -3,6 +3,12 @@
 All notable changes to the `user-experience` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.5.1] - 2026-12-14
+
+### Fixed
+
+- The installed-plugin reader reports a routed plugin as uncertain when the same name is enabled only from another marketplace, instead of leaving it out with no word.
+
 ## [0.5.0] - 2026-12-14
 
 ### Added
