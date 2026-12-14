@@ -104,7 +104,7 @@ if command -v timeout >/dev/null 2>&1; then
   else
     fail "bash re-read bound: rc=$rc after $((SECONDS - started)) s out=$out"
   fi
-  if [[ -n "${EPOCHREALTIME:-}" ]]; then
+  if [[ -n "${EPOCHREALTIME:-}" ]] && command -v timeout >/dev/null 2>&1; then
     ms_since() { echo $(((10#${EPOCHREALTIME//[!0-9]/} - 10#${1//[!0-9]/}) / 1000)); }
     stub_dir="$(mktemp -d)"
     printf '%s\n' '#!/usr/bin/env bash' 'cat >/dev/null' 'case " $* " in' '  *" --to-json "*) sleep 0.5; exit 1 ;;' \

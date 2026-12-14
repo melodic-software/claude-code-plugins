@@ -1191,7 +1191,8 @@ else
   bad "hook-bash-parse.sh declares no HOOK_BPS_TIMEOUT_MAX"
 fi
 BPS_FN=$(sed -n '/^hook::_bps_shfmt_to() {$/,/^}$/p' "$HOOK_DIR/hook-bash-parse.sh")
-BPS_READS=$(grep -c 'shfmt -ln ' <<<"$BPS_FN")
+# shellcheck disable=SC2016  # the pattern is matched as literal text
+BPS_READS=$(grep -cE '(shfmt|"\$__hu_bs_sh") -ln (bash|zsh)' <<<"$BPS_FN")
 # shellcheck disable=SC2016  # the pattern is matched as literal text
 BPS_SHARED=$(grep -cF '(timeout "$__hu_bs_left")' <<<"$BPS_FN")
 BPS_BOUNDS=$((BPS_READS - BPS_SHARED))
