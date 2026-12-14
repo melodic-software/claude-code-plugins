@@ -214,10 +214,11 @@ only the adapter the plugin ships, for a file its tool's own config opts in, thr
 beside each installed entry). A file no adapter's config governs gets nothing, with these
 exceptions: go-format formats every Go file not marked as generated, with no config gate;
 markdown-format runs on the standards config, when one is available, for a file no markdownlint
-config governs; spelling's `lint` entry runs on typos defaults plus a standards or bundled config for
-a file no typos config governs, skipping generated files; the bash-format and actionlint `lint`
-entries run on their tool's defaults, or on a standards config, when the repository has no config of
-its own; and eol-normalizer rewrites line endings with its own script.
+config governs; spelling's `lint` entry skips generated files and runs on typos defaults plus a
+standards or bundled config for a file no typos config governs; bash-format's `lint` entry runs on
+ShellCheck defaults for a file no `.shellcheckrc` governs, or on the standards config when the
+repository has none anywhere; actionlint's runs on its defaults, or on a standards config, when the
+repository has no config of its own; and eol-normalizer rewrites line endings with its own script.
 
 - **Records never run from a hook.** A `docs/conventions/ecosystems/<id>.yaml` record's `fix-cmd` and
   `lint-cmd` ([ecosystem-commands](../ecosystem-commands/README.md)) run only when a person asks
