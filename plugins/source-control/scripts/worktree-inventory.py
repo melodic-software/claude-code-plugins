@@ -369,7 +369,6 @@ class Inventory:
                 subprocess.TimeoutExpired,
             ) as error:
                 self.issue(error)
-        # A configured Windows root may be empty on a machine without Windows checkouts.
         if self.bash is not None:
             return
         for root in self.roots:
