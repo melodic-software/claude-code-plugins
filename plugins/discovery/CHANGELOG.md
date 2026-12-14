@@ -1,5 +1,11 @@
 # Changelog: discovery plugin
 
+## [4.2.7] - 2026-12-14
+
+### Changed
+
+- **Standards contract 2.0.4 (clarification):** the bundled `reference/standards-contract.md` drops emphasis capitals (NOT, STOP, NEVER, DIRECTIONAL) for plain words. The layers, schema, index shape and rungs are unchanged.
+
 ## [4.2.6] - 2026-12-14
 
 ### Fixed

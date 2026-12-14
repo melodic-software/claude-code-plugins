@@ -1,0 +1,28 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/p/plugins/session-flow/skills/retro/context/session.md"
+          }
+        }
+      ],
+      "why": "enters session mode"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/w/src/settings.css"
+          }
+        }
+      ],
+      "why": "reads the page only and never the session-mode file"
+    }
+  ]
+}

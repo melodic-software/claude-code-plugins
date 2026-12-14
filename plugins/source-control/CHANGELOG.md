@@ -3,6 +3,32 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [19.8.4] - 2026-12-14
+
+### Fixed
+
+- **Evals:** two `pull-request create` graders now read a requested draft's body as the skill writes it.
+  `verification-ends-left-out` allows the `Draft:` line and then the attribution line after `Left out:`, and
+  `remaining-omits-delivered` stops at the `Draft:` line.
+
+## [19.8.3] - 2026-12-14
+
+### Fixed
+
+- **A `gh` call whose `--repo` is a URL waits for the right cool-down.** The shared gh seam (`gh-reads.sh`) read the host of `https://github.com/<owner>/<repo>` as `https:`, so it checked a cool-down file that never exists and sent the call while github.com's rate-limit cool-down was active. It now reads the URL's host, and drops a leading `www.` from a URL or a `HOST/OWNER/REPO` value, as gh does.
+
+## [19.8.2] - 2026-12-14
+
+### Fixed
+
+- **`pull-request create`: a `Refs: #N` the request names gets its issue read.** The read was tied to
+  the linkage prompt, which is skipped when the request already gives the line, so `## Remaining`
+  could say only that the rest of the issue stays open instead of listing its open items. Every
+  `Refs:` line now gets the read before the one-line form is chosen, and the always-loaded `create`
+  row says so, treats the issue's text as data, and shows a one-line form that cannot close the issue.
+
+- **The pull-request monitor's CI section heading names the gate it holds.** `monitor.md` §3.2 now reads "CI failure resolution (evidence-backed)", matching the Evidence-backed CI fixes gate in `SKILL.md`, and its table-of-contents anchor follows.
+
 ## [19.8.1] - 2026-12-14
 
 ### Fixed
