@@ -2,7 +2,7 @@
 
 # shellcheck disable=SC2016  # jq programs and the ${CLAUDE_PLUGIN_ROOT} placeholder are literal text
 # test-scope: plugins/guardrails/hooks/hooks.json plugins/guardrails/hooks/run-guards.sh plugins/guardrails/hooks/exec-bash.mjs plugins/guardrails/hooks/hook-bash-parse.sh
-# test-scope: plugins/guardrails/hooks/fixtures/bash-row-parity.expected.linux.jsonl
+# test-scope: plugins/guardrails/hooks/fixtures/bash-row-parity.expected.linux.jsonl plugins/guardrails/hooks/fixtures/bash-row-parity.expected.win32.jsonl
 set -uo pipefail
 
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -42,6 +42,7 @@ mkdir -p "$TEST_TMPDIR/home" "$TEST_TMPDIR/tmp" "$TEST_TMPDIR/data" "$TEST_TMPDI
 printf '#!/usr/bin/env bash\nexit 1\n' >"$TEST_TMPDIR/bin/gh"
 chmod +x "$TEST_TMPDIR/bin/gh"
 native() { if [[ "$PLATFORM" == win32 ]]; then cygpath -m -l "$1"; else printf '%s' "$1"; fi; }
+short() { if [[ "$PLATFORM" == win32 ]]; then cygpath -m -s "$1"; else printf '%s' "$1"; fi; }
 for repo in plain conv; do
   git -C "$TEST_TMPDIR" init -q -b main "$repo"
 done
@@ -53,7 +54,7 @@ spellings() {
   local p="$1" m
   printf '%s\n' "$p"
   [[ "$PLATFORM" == win32 ]] || return 0
-  for m in "$(cygpath -m "$p")" "$(cygpath -m -l "$p")" "$(cygpath -u "$(cygpath -m -l "$p")")"; do
+  for m in "$(cygpath -m "$p")" "$(cygpath -m -s "$p")" "$(cygpath -m -l "$p")" "$(cygpath -u "$(cygpath -m -l "$p")")"; do
     printf '%s\n%s\n' "$m" "${m//\//\\}"
   done
 }
@@ -134,22 +135,30 @@ judge() {
   JUDGED_LINES="$(normalize "$said" | LC_ALL=C sort -u | sed '/^$/d')"
 }
 
-if [[ -n "$CAPTURE" ]]; then : >"$CAPTURE"; fi
+SHFMT_VERSION="$(shfmt --version)"
+JQ_VER='def ver: ltrimstr("v") | split(".") | map(tonumber); def since: .since_shfmt // "0" | ver;'
+CAPTURED="$TEST_TMPDIR/captured.jsonl"
+: >"$CAPTURED"
 declare -A WANT=()
 if [[ -z "$CAPTURE" ]]; then
   while IFS= read -r rec; do
     WANT["$(jq -r .id <<<"$rec")"]="$rec"
-  done < <(jq -c --arg v "$(shfmt --version)" '
-    def ver: ltrimstr("v") | split(".") | map(tonumber);
-    select((.since_shfmt // "0" | ver) <= ($v | ver)) | del(.since_shfmt)' <"$EXPECTED")
+  done < <(jq -c --arg v "$SHFMT_VERSION" "$JQ_VER"'
+    select(since <= ($v | ver)) | del(.since_shfmt)' <"$EXPECTED")
 fi
 
 while IFS= read -r case_json; do
-  IFS=$'\t' read -r id tool repo must_deny < <(jq -r '[.id, .tool, (.repo // "plain"), (.deny // false)] | @tsv' <<<"$case_json")
+  IFS=$'\t' read -r id tool repo must_deny only < <(jq -r '[.id, .tool, (.repo // "plain"), (.deny // false), (.only // "any")] | @tsv' <<<"$case_json")
+  [[ "$only" == any || "$only" == "$PLATFORM" ]] || continue
   dir="$TEST_TMPDIR/$repo"
-  payload=$(MSYS_NO_PATHCONV=1 jq -c --arg d "$(native "$dir")" '
+  short_dir="$(short "$dir")"
+  if [[ "$case_json" == *@DIR83@* && "$short_dir" != *"~"* ]]; then
+    echo "skip: case $id ($tool): the temp volume has no 8.3 names"
+    continue
+  fi
+  payload=$(MSYS_NO_PATHCONV=1 jq -c --arg d "$(native "$dir")" --arg s "$short_dir" '
     {session_id: "parity", hook_event_name: "PreToolUse", cwd: $d, tool_name: .tool,
-     tool_input: ({command: (.command | gsub("@DIR@"; $d))} + (if .bg == true then {run_in_background: true} else {} end))}' \
+     tool_input: ({command: (.command | gsub("@DIR@"; $d) | gsub("@DIR83@"; $s))} + (if .bg == true then {run_in_background: true} else {} end))}' \
     <<<"$case_json")
   judge "$tool" "$payload" "$dir"
   got=$(jq -cn --argjson id "$id" --arg d "$JUDGED_DECISION" --arg l "$JUDGED_LINES" \
@@ -162,7 +171,7 @@ while IFS= read -r case_json; do
     fi
   fi
   if [[ -n "$CAPTURE" ]]; then
-    printf '%s\n' "$got" >>"$CAPTURE"
+    printf '%s\n' "$got" >>"$CAPTURED"
   elif [[ "$got" == "${WANT[$id]-}" ]]; then
     ok "case $id ($tool): $JUDGED_DECISION"
   else
@@ -171,7 +180,26 @@ while IFS= read -r case_json; do
 done <"$CASES"
 
 if [[ -n "$CAPTURE" ]]; then
-  echo "captured $(wc -l <"$CAPTURE") records from $ROOT"
+  [[ -f "$EXPECTED" ]] || EXPECTED=/dev/null
+  merged="$(jq -cs --arg v "$SHFMT_VERSION" --slurpfile got "$CAPTURED" "$JQ_VER"'
+    . as $old | $got[] | . as $g | [$old[] | select(.id == $g.id)] | sort_by(since)
+    | (map(since <= ($v | ver)) | rindex(true)) as $at
+    | if $at == null then [$g] + . else .[$at] |= {id} + (if .since_shfmt then {since_shfmt} else {} end) + $g end
+    | .[]' <"$EXPECTED")" || exit 1
+  printf '%s\n' "$merged" >"$CAPTURE"
+  echo "captured $(wc -l <"$CAPTURED") cases from $ROOT"
   exit 0
 fi
+
+RECAPTURE="$TEST_TMPDIR/recapture/hooks"
+mkdir -p "$RECAPTURE/fixtures"
+cp "${BASH_SOURCE[0]}" "$RECAPTURE/suite.sh"
+cp "$HOOK_DIR/guardrails-test-helpers.sh" "$RECAPTURE/"
+jq -c 'select(.id == 19 or .id == 53)' <"$CASES" >"$RECAPTURE/fixtures/${CASES##*/}"
+jq -c 'select(.id == 19 or .id == 53)' <"$EXPECTED" >"$TEST_TMPDIR/recapture.want"
+jq -c 'if .id == 19 then .decision = "stale" else . end' <"$TEST_TMPDIR/recapture.want" >"$RECAPTURE/fixtures/${EXPECTED##*/}"
+bash "$RECAPTURE/suite.sh" --capture "$ROOT" "$RECAPTURE/fixtures/${EXPECTED##*/}" >/dev/null
+assert_contains "recapture: the fixture holds a since_shfmt record" "$(<"$TEST_TMPDIR/recapture.want")" since_shfmt
+assert_eq "recapture: a stale record is replaced and since_shfmt records stay" "$(<"$TEST_TMPDIR/recapture.want")" "$(<"$RECAPTURE/fixtures/${EXPECTED##*/}")"
+
 report
