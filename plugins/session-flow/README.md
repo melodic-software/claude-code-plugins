@@ -377,8 +377,9 @@ paste-ready, tool-agnostic brief for a spawned worker or fresh session.
 A `PreToolUse` hook on `Agent` (`hooks/agent-brief-check.mjs`) checks each spawn's prompt for the
 brief parts imperative 2 asks for, with keyword cues, and when parts are missing adds one advisory
 note naming them; it never denies a spawn. It adds no note to a labeled envelope sent to a plugin
-agent (`<plugin>:<agent>`): every non-blank line a `Label: value` field, at least four, because
-that agent's definition owns its outcome gate, stop rules and return shape.
+agent (`<plugin>:<agent>`): every non-blank line a `Label: value` field, at least three. It treats
+such a prompt as a contract dispatch whose agent definition carries the outcome gate, stop rules and
+return shape, as discovery's dispatch envelopes do.
 `agent_brief_check_enabled` turns it off ([config.md](reference/config.md)). Hook cost ([hook
 budget](../../docs/contracts/hook-budget/README.md)): exec form, k = 1 (`node`, no other process; a
 configured `HOOK_TELEMETRY_SINK` adds one detached sink start). Measured 2026-12-08 on Linux (WSL2)

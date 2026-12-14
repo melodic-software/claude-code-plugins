@@ -13,7 +13,7 @@ const PLAIN_ID = /^[A-Za-z0-9._-]+$/
 const AGENT_TYPE = /^[A-Za-z0-9._:-]{1,128}$/
 const PLUGIN_AGENT = /^[A-Za-z0-9._-]+:[A-Za-z0-9._-]+$/
 const LABELED_LINE = /^[A-Z][A-Za-z0-9-]*(?: [A-Za-z0-9-]+){0,2}:\s+\S/
-const MIN_LABELED_LINES = 4
+const MIN_LABELED_LINES = 3
 
 export const PARTS = [
   {
@@ -59,7 +59,7 @@ export function contextFor(missing) {
 
 export function isLabeledEnvelope(subagentType, prompt) {
   if (typeof subagentType !== 'string' || !PLUGIN_AGENT.test(subagentType)) return false
-  const lines = String(prompt ?? '').split(/\r?\n/).map(line => line.trim()).filter(Boolean)
+  const lines = String(prompt ?? '').split(/\r\n?|\n/).map(line => line.trim()).filter(Boolean)
   return lines.length >= MIN_LABELED_LINES && lines.every(line => LABELED_LINE.test(line))
 }
 

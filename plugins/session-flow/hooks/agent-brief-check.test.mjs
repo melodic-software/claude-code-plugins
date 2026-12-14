@@ -214,7 +214,7 @@ function spawnAs(subagentType, prompt) {
 const ENVELOPE_GAPS = { done: PART_NAMES.done, stop: PART_NAMES.stop, context: PART_NAMES.context }
 
 function assertNamesEnvelopeGaps(context) {
-  for (const [id, name] of Object.entries(ENVELOPE_GAPS)) assert.match(context, name, `names ${id}, as issue #21826 reports`)
+  for (const [id, name] of Object.entries(ENVELOPE_GAPS)) assert.match(context, name, `names ${id}`)
   assert.doesNotMatch(context, PART_NAMES.why, 'Reason: satisfies why')
   assert.doesNotMatch(context, PART_NAMES.return, 'Return: satisfies return')
 }
@@ -252,8 +252,24 @@ test('an envelope with one prose line sent to a plugin agent still names its gap
   assertNamesEnvelopeGaps(contextOf(run(spawnAs('discovery:researcher', mixed)).stdout))
 })
 
-test('fewer than four labeled lines sent to a plugin agent still names its gaps', () => {
-  const short = ISSUE_ENVELOPE.split('\n').slice(0, 3).join('\n')
+const PUBLISH_VERIFIER_ENVELOPE = [
+  'Target: .work/research/a-streaming/index.md',
+  'Rows: 4, 7, 12, 14',
+  'Corroborators: 2',
+].join('\n')
+
+test('a three-line labeled envelope sent to a plugin agent adds no context', () => {
+  assert.equal(run(spawnAs('discovery:research-verifier', PUBLISH_VERIFIER_ENVELOPE)).stdout, '')
+})
+
+for (const [name, eol] of [['CRLF', '\r\n'], ['bare CR', '\r']]) {
+  test(`a labeled envelope with ${name} line endings sent to a plugin agent adds no context`, () => {
+    assert.equal(run(spawnAs('discovery:researcher', ISSUE_ENVELOPE.split('\n').join(eol))).stdout, '')
+  })
+}
+
+test('fewer than three labeled lines sent to a plugin agent still names its gaps', () => {
+  const short = ISSUE_ENVELOPE.split('\n').slice(0, 2).join('\n')
   const context = contextOf(run(spawnAs('discovery:researcher', short)).stdout)
   for (const name of Object.values(ENVELOPE_GAPS)) assert.match(context, name)
 })
