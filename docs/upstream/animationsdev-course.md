@@ -181,15 +181,15 @@ Each course skill has a page on the site. "Public skill" names the matching skil
 | P3 | `pick-ui-library` | `pick-ui-library` | `reference/component-libraries.md`; `reference/animation/catalog.md` `cheapest-tool` for an animation library | none added |
 | P4 | `animation-vocabulary` | `animation-vocabulary` | `/user-interface:glossary` | none added |
 | P5 | `animate` | `animate` | `/user-interface:write-animation` | none added |
-| P6 | `css-animations` | course only | `/user-interface:write-css`, `skills/write-css/reference/motion.md` (how perspective distance scales) | The example prompts became trigger probes for `/user-interface:write-animation` (`probes/write-animation.json`). Behavior evals wait until the card-that-flips recipe lands |
+| P6 | `css-animations` | course only | `/user-interface:write-css`, `skills/write-css/reference/motion.md` (how perspective distance scales) | The example prompts became trigger probes for `/user-interface:write-animation` (`probes/write-animation.json`). No behavior eval added |
 | P7 | `motion-react` | course only | the content-height exception in `reference/animation/catalog.md` `properties` and `reference/animation/performance.md`; library code is a run-time lookup | none added |
 | P8 | `scroll-animations` | course only | `reference/animation/behaviors.md` `scroll-reveal` and its scroll-linked progress section, `reference/types/web/marketing-pages.md` section 2, `skills/write-css/reference/scroll-and-viewport.md` | none added |
-| P9 | `gesture-ui` | `gestures` | `reference/animation/gestures.md` | The example prompts became trigger probes for `/user-interface:write-animation` (`probes/write-animation.json`). Behavior evals wait until the card-that-flips recipe lands |
+| P9 | `gesture-ui` | `gestures` | `reference/animation/gestures.md` | The example prompts became trigger probes for `/user-interface:write-animation` (`probes/write-animation.json`). No behavior eval added |
 | P10 | `animation-accessibility` | course only | `reference/animation/catalog.md` `reduced-motion` | two cases for `/user-interface:write-animation` that add reduced motion to an existing animation: a sidebar, and a keyboard-triggered or frequent one |
 | P11 | `animation-performance` | `animation-performance` | `reference/animation/performance.md`, pointed to from `skills/write-css/reference/motion.md` | none added |
-| P12 | `debug-animation` | course only | the fix branch of `skills/write-animation/SKILL.md`, `reference/animation/symptoms.md` | The example prompts became trigger probes for `/user-interface:write-animation` (`probes/write-animation.json`). Behavior evals wait until the card-that-flips recipe lands |
+| P12 | `debug-animation` | course only | the fix branch of `skills/write-animation/SKILL.md`, `reference/animation/symptoms.md` | The example prompts became trigger probes for `/user-interface:write-animation` (`probes/write-animation.json`). No behavior eval added |
 | P13 | `review-animations` | `review-animations` | `/user-interface:audit` motion lane | none added |
-| P14 | `find-animation-opportunities` | `find-animation-opportunities` | the `opportunities` sub-mode of `/user-interface:audit` | The example prompts became trigger probes for `/user-interface:write-animation` (`probes/write-animation.json`). Behavior evals wait until the card-that-flips recipe lands |
+| P14 | `find-animation-opportunities` | `find-animation-opportunities` | the `opportunities` sub-mode of `/user-interface:audit` | The example prompts became trigger probes for `/user-interface:write-animation` (`probes/write-animation.json`). No behavior eval added |
 | P15 | `improve-animations` | `improve-animations` | the `tree` scope of `/user-interface:audit` | none added |
 
 ## Other pages
