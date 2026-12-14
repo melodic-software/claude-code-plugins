@@ -1,5 +1,11 @@
 # Changelog: discovery plugin
 
+## [4.2.4] - 2026-12-14
+
+### Changed
+
+- **`research-sweep` workflow: stage prompts put their data first and the question last.** The read, skeptic, consolidate and synthesize stages lead with the fenced data, follow with the stage instructions, and end with the question and any final-round note.
+
 ## [4.2.3] - 2026-12-13
 
 ### Fixed

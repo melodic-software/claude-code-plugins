@@ -3,6 +3,16 @@
 All notable changes to the `sql-server` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.15.3] - 2026-12-14
+
+### Changed
+
+- **Fewer, sharper eval cases.** Removes 1 eval case that repeated another case's contract, ran a design experiment, or could not tell a working skill from a broken one ([what a case must earn](../../docs/review/evals.md#what-a-case-must-earn)).
+
+### Fixed
+
+- **`list_databases` says what it returns.** Its description now names the environment whose allow-list filters the list, says the names are sorted, and explains `complete` and `reason`. Four other tool descriptions were tightened so the tools list stays within its byte budget.
+
 ## [0.15.2] - 2026-12-13
 
 ### Fixed
