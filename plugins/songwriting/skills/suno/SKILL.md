@@ -187,7 +187,7 @@ unset and say in the report which form control the user would set.
 - **Ready to create**: no placeholder line remains, the output passes the pitfalls table and the
   moderation check (no artist or person names, trademarks or someone else's lyrics), and the plan and
   credits have been read and cover the batch.
-- **Spending.** Choose route and count without asking: one Create (two songs), judge, and run another
+- **Spending.** Choose route and count without asking: one Create, judge its takes, and run another
   only when no take is a keeper and credits allow. Send a local failure to the narrowest edit first,
   because it keeps the rest of the song. Decide Max Mode, image or video inputs and stem splits on
   judgment, and report each choice and why. When credits are short, cut Creates first, then Max
