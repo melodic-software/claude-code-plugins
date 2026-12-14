@@ -107,6 +107,22 @@ export function suiteGrant(selected, readOnly, given = []) {
   return { grant, missing };
 }
 
+const SHELLS = new Set(["Bash", "PowerShell"]);
+
+/**
+ * Each selected case tagged `<suite>-no-shell` that this grant hands a shell tool. A grant reaches
+ * every case in the run, so such a case runs only in a dispatch of its own tag.
+ */
+export function shellConflicts(selected, grant) {
+  const shells = [...new Set(grant.map(bareName).filter((tool) => SHELLS.has(tool)))];
+  if (shells.length === 0) {
+    return [];
+  }
+  return selected
+    .map((item) => ({ case: item.name, tag: item.tags.find((tag) => tag.endsWith("-no-shell")), shells }))
+    .filter((item) => item.tag !== undefined);
+}
+
 export function parseGrant(raw) {
   return String(raw ?? "")
     .split(",")
@@ -153,7 +169,11 @@ export function main(argv = process.argv.slice(2), stdin = () => readFileSync(0,
   for (const item of missing) {
     error(`::error::allow-tools leaves out tools case ${item.case} declares in allowed_tools: ${item.tools.join(", ")}; leave allow-tools empty to grant every selected case's tools, or add these`);
   }
-  if (missing.length > 0) {
+  const conflicts = shellConflicts(selected, grant);
+  for (const item of conflicts) {
+    error(`::error::case ${item.case} carries the ${item.tag} tag, so it must run with no shell tool, but this run grants ${item.shells.join(", ")} to every case; dispatch it alone with tag ${item.tag}`);
+  }
+  if (missing.length > 0 || conflicts.length > 0) {
     return 1;
   }
   const bad = grant.find((tool) => /[,\n]/.test(tool) || tool.startsWith("-"));
