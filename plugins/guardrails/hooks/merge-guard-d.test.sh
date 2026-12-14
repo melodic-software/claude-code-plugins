@@ -10,8 +10,22 @@ trap 'rm -rf "$TEST_TMPDIR"' EXIT
 source "$(dirname "${BASH_SOURCE[0]}")/merge-guard-fixtures.sh"
 
 CAPTURED="$HOOK_DIR/fixtures"
+FLAG_FIRST="$CAPTURED/merge-guard-flag-first.cases.jsonl"
 CHECKS_JQ='all(.[]; .bucket=="pass" or .bucket=="skipping" or .name=="ci-status")'
 GATE="gh pr checks 42 -R acme/widgets --json name,bucket --jq '$CHECKS_JQ' | grep -qx true"
+
+cases_valid() { jq -es 'length > 0 and all(.[]; (.set | type) == "string" and (.command | type) == "string")' "$1" >/dev/null 2>&1; }
+cases_valid "$FLAG_FIRST" || {
+  echo "merge-guard-d: a line of the flag-first fixture is not a case" >&2
+  exit 1
+}
+fixture_text="$(<"$FLAG_FIRST")"
+printf '%s\n' "${fixture_text%??}" >"$TEST_TMPDIR/cut.jsonl"
+cases_valid "$TEST_TMPDIR/cut.jsonl"
+assert_exit "a flag-first fixture whose last line is cut short is not valid" 1 "$(($? != 0))"
+printf '%s\n%s\n' "$fixture_text" '{"set":"quiet"}' >"$TEST_TMPDIR/no-command.jsonl"
+cases_valid "$TEST_TMPDIR/no-command.jsonl"
+assert_exit "a flag-first fixture line with no command is not valid" 1 "$(($? != 0))"
 
 cases_of() {
   local c l r
@@ -20,7 +34,7 @@ cases_of() {
     CASES+=("$c") LABELS+=("$l") REASONS+=("$r")
   done < <(jq -j --arg s "$1" --arg u $'\x1f' --arg e $'\x1e' \
     'select(.set == $s) | .command + $u + (.label // "") + $u + (.reason // "") + $e' \
-    "$CAPTURED/merge-guard-flag-first.cases.jsonl")
+    "$FLAG_FIRST")
   ((${#CASES[@]})) && return 0
   echo "merge-guard-d: the flag-first fixture has no $1 case" >&2
   exit 1
@@ -311,6 +325,52 @@ cp "$CAPTURED/issue-plain.json" "$FIX/issue_7.json"
 cp "$CAPTURED/issue-plain.json" "$FIX/issue_8.json"
 run "needs-human off two issues in one gh issue edit" 'gh issue edit 7 8 -R acme/widgets --remove-label needs-human' 0
 assert_contains "two issues -> reads the second number" "$(calls)" "repos/acme/widgets/issues/8"
+for c in 'cd ../other && gh issue edit 7 --remove-label needs-human' 'GH_REPO=o/x gh issue edit 7 --remove-label needs-session' \
+  'export GH_HOST=ghe.example.com; gh issue edit 7 --remove-label needs-human' \
+  'gh pr merge 42 -R acme/widgets; cd ../other; gh issue edit 7 --remove-label needs-human' \
+  'cd ../other && gh api -X DELETE repos/{owner}/{repo}/issues/7/labels/needs-human'; do
+  scenario none none green green
+  cp "$CAPTURED/issue-plain.json" "$FIX/issue.json"
+  run "needs-human off an issue of a repository the guard cannot tell: $c" "$c" 2
+  assert_contains "repository not named, $c -> asks for -R" "$ERR" "gh issue edit 7 -R <owner>/<repo> --remove-label needs-"
+  assert_eq "repository not named, $c -> no gh call" "" "$(calls)"
+done
+for c in 'cd ../other && gh issue edit 7 -R acme/widgets --remove-label needs-human' 'gh issue edit 7 -R github.com/acme/widgets --remove-label needs-human' \
+  'gh issue edit 7 -R https://github.com/acme/widgets --remove-label needs-human' \
+  'gh issue edit https://github.com/acme/widgets/issues/7 --remove-label needs-human' 'gh issue edit https://github.com/acme/widgets/issues/7#issuecomment-1 --remove-label needs-session' \
+  'cd ../other && gh issue edit https://github.com/acme/widgets/issues/7 -R other/repo --remove-label needs-human'; do
+  scenario none none green green
+  cp "$CAPTURED/issue-plain.json" "$FIX/issue.json"
+  run "needs-human off an issue of a named repository: $c" "$c" 0
+  assert_eq "issue of a named repository, $c -> reads that issue" "repos/acme/widgets/issues/7" "$(calls)"
+  cp "$CAPTURED/issue-pull-request.json" "$FIX/issue.json"
+  run "needs-human off a pull request of a named repository: $c" "$c" 2
+  assert_contains "pull request of a named repository, $c -> refused" "$ERR" "without first passing a check in the same command"
+done
+scenario none none green green
+cp "$CAPTURED/issue-plain.json" "$FIX/issue.json"
+run "needs-human off an issue on another host, beside a merge" 'gh issue edit 7 -R ghe.example.com/acme/widgets --remove-label needs-human; gh pr merge 42 -R acme/widgets' 0
+assert_eq "issue on another host -> only its own read goes to that host" "host ghe.example.com" "$(calls | grep '^host')"
+scenario none none green green
+cp "$CAPTURED/issue-plain.json" "$FIX/issue_7.json"
+cp "$CAPTURED/issue-pull-request.json" "$FIX/issue_42.json"
+run "a number beside an issue URL is in the URL's repository" 'gh issue edit 42 https://github.com/acme/widgets/issues/7 -R other/repo --remove-label needs-human' 2
+assert_contains "a number beside an issue URL -> reads it there" "$(calls)" "repos/acme/widgets/issues/42"
+for c in 'gh issue edit https://github.com/acme/widgets/pull/42 --remove-label needs-human' 'gh issue edit 7 http://github.com/acme/widgets/pull/42/files --remove-label needs-human'; do
+  scenario none none green green
+  cp "$CAPTURED/issue-plain.json" "$FIX/issue_7.json"
+  run "needs-human off a pull request URL: $c" "$c" 2
+  assert_contains "pull request URL, $c -> names its number and repository" "$ERR" "gh pr checks 42 -R acme/widgets"
+  assert_absent "pull request URL, $c -> not read" "$(calls)" "issues/42"
+done
+for c in 'gh issue edit https://ghe.example.com/acme/widgets/issues/7 --remove-label needs-human' 'gh issue edit https://github.com/acme/widgets/issues/ --remove-label needs-human' \
+  'gh issue edit https://github.com/acme/widgets/issues/7$N --remove-label needs-human' 'gh issue edit https://github.com/acme/widgets/issues/7#$N --remove-label needs-human' \
+  'gh issue edit https://github.com/acme/$R/issues/7 --remove-label needs-human'; do
+  scenario none none green green
+  cp "$CAPTURED/issue-plain.json" "$FIX/issue.json"
+  run "needs-human off an issue URL the guard cannot read: $c" "$c" 2
+  assert_eq "unreadable issue URL, $c -> no gh call" "" "$(calls)"
+done
 scenario none none green green
 run "do-not-merge off two pull requests in one gh pr edit" "$GATE && gh pr edit 42 43 -R acme/widgets --remove-label do-not-merge" 2
 assert_contains "do-not-merge off two pull requests -> names the label once" "$ERR" "removes the hold label do-not-merge without"

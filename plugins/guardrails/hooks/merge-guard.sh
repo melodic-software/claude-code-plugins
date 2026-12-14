@@ -50,6 +50,7 @@ BUPM_EXTRA_MERGES=0
 BUPM_BT=0
 BUPM_CONT=0
 BUPM_CD=0
+BUPM_CD_ANY=0
 BUPM_GHREPO=0
 BUPM_HOST=""
 BUPM_SHELL=0
@@ -103,10 +104,12 @@ _bupm_unlabel_value() {
   done
 }
 
+_bupm_issue_url_re='^https?://github\.com/([A-Za-z0-9._-]+/[A-Za-z0-9._-]+)/(issues|pull)/([0-9]+)([/?#][A-Za-z0-9._/?#=&%-]*)?$'
+
 # _bupm_label_edit <kind> <repo> <args>...: gh pr edit or gh issue edit.
 # shellcheck disable=SC2329
 _bupm_label_edit() {
-  local a n kind="$1" repo="$2"
+  local a k n kind="$1" repo="$2" pulls=" "
   local -a rm=() nums=()
   shift 2
   while (($#)); do
@@ -130,8 +133,19 @@ _bupm_label_edit() {
     esac
   done
   ((${#nums[@]})) || nums=("")
+  # A URL's repository wins over -R for every number in the command:
+  # https://github.com/cli/cli/blob/v2.106.1/pkg/cmd/issue/shared/lookup.go (ParseIssuesFromArgs)
+  for n in "${!nums[@]}"; do
+    [[ "$kind" == issue && "${nums[n]}" =~ $_bupm_issue_url_re ]] || continue
+    repo="${BASH_REMATCH[1]}" nums[n]="${BASH_REMATCH[3]}"
+    [[ "${BASH_REMATCH[2]}" == pull ]] && pulls+="${nums[n]} "
+  done
   for a in ${rm[@]+"${rm[@]}"}; do
-    for n in "${nums[@]}"; do _bupm_unlabel_value "$a" "$kind" "$repo" "$n"; done
+    for n in "${nums[@]}"; do
+      k="$kind"
+      [[ "$pulls" == *" $n "* ]] && k='pr'
+      _bupm_unlabel_value "$a" "$k" "$repo" "$n"
+    done
   done
   return 1
 }
@@ -378,7 +392,7 @@ _bupm_is_cd() {
 _bupm_segment() {
   BUPM_SEG_LEN+=("$#")
   BUPM_SEG_WORDS+=("$@")
-  ((BUPM_MERGES == 0)) && _bupm_is_cd "$@" && BUPM_CD=1
+  _bupm_is_cd "$@" && BUPM_CD_ANY=1 && ((BUPM_MERGES == 0)) && BUPM_CD=1
   _bupm_runs_shell "$@" && BUPM_SHELL=1
   _bupm_command "$@" && ((++BUPM_MERGES))
   return 0

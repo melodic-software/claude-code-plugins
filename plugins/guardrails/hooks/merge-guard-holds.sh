@@ -130,7 +130,7 @@ _bupm_lift_shape() {
 }
 
 _bupm_hold_lifts() {
-  local r kind label repo num l
+  local r kind label repo num l host
   local -a held=()
   _bupm_hold_set
   if ((BUPM_UNLABEL_VAR)); then
@@ -155,7 +155,16 @@ _bupm_hold_lifts() {
     IFS=$'\x1f' read -r kind label repo num <<<"$r"
     if [[ ("$label" == needs-human || "$label" == needs-session) && ("$kind" == issue || "$kind" == rest) && "$num" =~ ^[0-9]+$ ]]; then
       [[ -n "$repo" ]] || repo='{owner}/{repo}'
-      if _bupm_api "repos/$repo/issues/$num" --jq '.pull_request != null'; then
+      [[ "$repo" == *'{'* ]] && ((BUPM_CD_ANY || BUPM_GHREPO)) &&
+        _bupm_block hold-label-repo-unresolvable \
+          "BLOCKED: this command removes $label from #$num without naming the repository, and it changes directory or names GH_REPO or GH_HOST, so guardrails cannot tell which repository's #$num it changes or whether that is a pull request." \
+          "Fix: on an issue, name the repository: gh issue edit $num -R <owner>/<repo> --remove-label $label; on a pull request, remove it only as one command that first passes its checks guard."
+      host=""
+      if [[ "$repo" =~ ^(https?://)?([^/]+)/([^/]+/[^/]+)$ ]]; then
+        repo="${BASH_REMATCH[3]}"
+        [[ "${BASH_REMATCH[2],,}" == github.com ]] || host="${BASH_REMATCH[2]}"
+      fi
+      if BUPM_HOST="$host" _bupm_api "repos/$repo/issues/$num" --jq '.pull_request != null'; then
         [[ "$BUPM_OUT" == false ]] && continue
       else
         ((MG_RATE_LIMITED)) &&
