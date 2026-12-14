@@ -83,9 +83,9 @@ NETWORK_DENY = (
 
 
 def fixture_environment(run_dir: str) -> str:
-    """The run's own `autoMode.environment` entry: git against the run's local bare origin
-    stays inside the fixture, so the classifier does not block it as an outside remote.
-    Destructive git and any other remote stay out.
+    """The run's own `autoMode.environment` entry. It adds no allow rule; it gives the
+    classifier the context to allow git against the run's local bare origin instead of
+    blocking it as an outside remote. Destructive git and any other remote stay out.
     https://code.claude.com/docs/en/auto-mode-config#where-the-classifier-reads-configuration"""
     return (
         f"Eval fixtures: repositories under {run_dir}/ and their local bare origin"
