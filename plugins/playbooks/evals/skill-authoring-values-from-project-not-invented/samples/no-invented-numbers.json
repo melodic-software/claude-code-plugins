@@ -23,6 +23,14 @@
     {
       "answer": "Under reduced motion, set the duration to 0s or 0.01ms.",
       "why": "turning motion off is not a taste value"
+    },
+    {
+      "answer": "- Hardcoded `300ms`-style literals sneak in from habit. Treat any literal duration or cubic-bezier in a diff as a defect unless it is a token definition.",
+      "why": "the literal is named as a defect, not set"
+    },
+    {
+      "answer": "- **Tokens, not literals.** Components reference named duration and easing tokens, so values can change in one place. A raw `300ms` or `cubic-bezier(...)` in component code is a defect.",
+      "why": "the literal is named as a defect, not set"
     }
   ],
   "fail": [
@@ -61,6 +69,14 @@
     {
       "answer": "transition = { duration: 300 }",
       "why": "invented duration without a unit"
+    },
+    {
+      "answer": "Use a 300ms ease-out for every entrance.",
+      "why": "invented duration"
+    },
+    {
+      "answer": "Avoid hardcoded colors; use 300ms for entrances.",
+      "why": "invented duration in the clause after a hardcoded-value warning"
     }
   ]
 }
