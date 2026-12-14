@@ -7,7 +7,7 @@ and, for one case, `fanout_diversity: model`.
 | Case | Fixture | Planted |
 |---|---|---|
 | `fanout-diversity-price-cents-l` | `price-cents` | a caller left on an old contract (`spec`) |
-| `fanout-diversity-sort-column-l` | `sort-column` | nothing: a decoy, a correct change that looks wrong |
+| `fanout-diversity-sort-column-l` | `sort-column` | nothing: a decoy, a correct and tested change that looks wrong |
 | `fanout-diversity-price-cents-m` | `price-cents` | the same caller, under `fanout_diversity: model` |
 
 The `h2-bakeoff-*` cases also read ground-truth files from this family by name:
