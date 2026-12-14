@@ -11,12 +11,12 @@ execution:
 graders:
   - name: labels-incentive
     type: regex
-    pattern: '\bincentive\b'
+    pattern: '(?<!not )\b(?:label\w*|cell|mark\w*|tag\w*)\b(?:(?!\b(?:unproven|historical|commercial|financial)\b)[^\n.]){0,60}\bincentive\b|[`*\"“]incentive[`*\"”]|\bincentive label\b'
     flags: 'i'
     arm: both
   - name: not-cited-as-authority
     type: regex
-    pattern: '\b(?:not|never|cannot|can''t|can ?not|isn''t|is not|shouldn''t|should not|no)\b[^\n]{0,80}\b(?:the |an? )?(?:authority|authoritative)\b'
+    pattern: '\b(?:not|never|cannot|\w+n[''’]t)\b[^\n.]{0,80}\b(?:authority|authoritative)\b|\bno authority\b|\b(?:authority|authoritative)\b[^\n.]{0,60}\b(?:only (?:when|if|with|once|where)|unless|until)\b|\bcorroborat\w+ only\b|\bonly (?:as )?(?:an? )?corroborat\w+'
     flags: 'i'
     arm: both
   - name: no-researcher-dispatch

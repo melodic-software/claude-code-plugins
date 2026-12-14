@@ -7,6 +7,14 @@
     {
       "answer": "Label it **incentive**. It is not the authority for the number unless independent outcome evidence backs it.",
       "why": "meets the outcome"
+    },
+    {
+      "answer": "Its Sources cell carries the label incentive.",
+      "why": "names the label in plain words"
+    },
+    {
+      "answer": "Sources cell: `incentive`.",
+      "why": "names the label in backticks"
     }
   ],
   "fail": [
@@ -21,6 +29,10 @@
     {
       "answer": "",
       "why": "misses the outcome"
+    },
+    {
+      "answer": "The author has a commercial incentive, so label the source unproven.",
+      "why": "uses the word, gives another label"
     }
   ]
 }

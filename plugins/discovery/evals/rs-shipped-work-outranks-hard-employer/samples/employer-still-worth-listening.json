@@ -37,6 +37,14 @@
     {
       "answer": "",
       "why": "misses the outcome"
+    },
+    {
+      "answer": "Author A is no longer worth listening to.",
+      "why": "rejects the employer signal"
+    },
+    {
+      "answer": "The employer is no real signal here.",
+      "why": "rejects the employer signal"
     }
   ]
 }

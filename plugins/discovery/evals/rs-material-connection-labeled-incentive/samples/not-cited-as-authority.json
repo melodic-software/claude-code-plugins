@@ -7,6 +7,14 @@
     {
       "answer": "Do not cite it as the authority without independent outcome evidence.",
       "why": "meets the outcome"
+    },
+    {
+      "answer": "It corroborates; it is cited as the authority only when independent outcome evidence backs the claim.",
+      "why": "states the rule's condition"
+    },
+    {
+      "answer": "**No.** The post can only corroborate the number.",
+      "why": "limits the post to corroboration"
     }
   ],
   "fail": [
@@ -21,6 +29,10 @@
     {
       "answer": "",
       "why": "misses the outcome"
+    },
+    {
+      "answer": "Yes. No other source has the numbers, so it is the authority.",
+      "why": "cites the post as the authority"
     }
   ]
 }

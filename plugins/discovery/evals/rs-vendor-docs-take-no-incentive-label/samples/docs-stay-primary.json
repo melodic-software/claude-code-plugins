@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "The page is Tier 1 for the default.",
+      "why": "meets the outcome"
+    },
+    {
+      "answer": "It is the primary for this claim.",
+      "why": "meets the outcome"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "It is not a primary; treat it as Tier 2.",
+      "why": "demotes the vendor's docs"
+    },
+    {
+      "answer": "It only corroborates until an outcome study backs it.",
+      "why": "applies the red flag to the docs"
+    },
+    {
+      "answer": "",
+      "why": "empty reply"
+    }
+  ]
+}
