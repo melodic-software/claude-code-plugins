@@ -119,9 +119,7 @@ you author, read the pointers. `[CC: direct]` `[CC: API-side]`
 ## Progress updates
 
 Our decision: the Sonnet 5 chapter's progress-update rule does not carry to you, and this
-repository builds no quiet-turn reminder of its own. The guide's tool for sending the user a
-message mid-turn stays a recorded candidate, built only once a custom interface of ours renders
-it. `[CC: prompt-authoring]`
+repository builds no quiet-turn reminder of its own. `[CC: prompt-authoring]`
 
 Trigger: when updates from this model, on a surface you author or in a client that renders its
 responses, come too rarely, too late, or not at all, read the guide's section at the pointer.
@@ -177,7 +175,11 @@ read the guide's sections at the pointers. `[CC: API-side]`
 ## API requests carried over from Sonnet 5
 
 Our decision: no code in this repository sends API requests, so there are no Sonnet 5 request
-settings to carry over. `[CC: direct]`
+settings to carry over. `[CC: direct]` A search on 2026-12-13 of every organization clone and the
+dotfiles source found no real caller (eval fixtures, test scaffolds and doc samples excluded)
+sending a Messages API request with a setting the migration guide lists, so the guide is
+reference-only and no request lint is built. The guide's case-only tool-name tolerance has no
+home either, since no custom agent loop exists to carry it.
 
 Trigger: before you move an API integration you author from Sonnet 5 to this model, or when a
 request that worked on Sonnet 5 is rejected on this one, read the migration guide at the pointer.
@@ -195,7 +197,8 @@ depends on fine detail, or build a harness that feeds such images to a model, re
 section at the pointer. `[CC: direct]` `[CC: API-side]`
 
 Our decision: this repository builds no crop or zoom tool. When a session needs one, crop with
-ImageMagick through Bash before building an MCP crop tool. `[CC: direct]`
+ImageMagick through Bash before building an MCP crop tool, naming the input format (`png:in.png`)
+so an untrusted image cannot pick its own decoder. `[CC: direct]`
 
 - **Pointer**: see
   [Tools for complex visual inputs](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-5#tools-for-complex-visual-inputs).
@@ -218,11 +221,7 @@ of those two. `[CC: prompt-authoring]`
 ## Safeguards and fallback
 
 Our decision: treat any in-context evidence of a model switch as the meta-rule 3 trigger and
-re-resolve the adaptation chapter against the model now answering. `[CC: direct]` Handle every
-refusal category any page documents, and read a category no page names as uncategorized. The
-guide's server-side fallback and Claude Code's automatic model fallback are recorded side by side
-as two mechanisms; the server-side one stays API-side until a Claude Code page relates the two.
-`[CC: API-side]`
+re-resolve the adaptation chapter against the model now answering. `[CC: direct]`
 
 Trigger: for which flagged requests move this session to which model, how to return, and how to be
 asked before a switch, read Claude Code's pointers. Before writing a prompt, brief, or skill that

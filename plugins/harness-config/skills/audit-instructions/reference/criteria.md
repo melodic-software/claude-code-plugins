@@ -51,7 +51,6 @@ last-updated: 2026-12-13
   - [I40: Own-repository history reference in an agent definition](#i40-own-repository-history-reference-in-an-agent-definition)
   - [I41: Unneeded text in an agent definition](#i41-unneeded-text-in-an-agent-definition)
   - [I42: Rigid step script for judgment work in an agent definition](#i42-rigid-step-script-for-judgment-work-in-an-agent-definition)
-  - [I43: Unqualified "never"](#i43-unqualified-never)
 - [Stopping condition](#stopping-condition)
 - [Out-of-catalog defects](#out-of-catalog-defects)
 - [AGENTS.md content-home advisory](#agentsmd-content-home-advisory)
@@ -174,7 +173,7 @@ non-memory surfaces (skill bodies, agent definitions, hook instruction text, out
 memory-layer surfaces (CLAUDE.md, a natively read AGENTS.md, CLAUDE.local.md, `.claude/rules/`,
 `~/.claude/rules/`) their findings route to the `harness-memory` plugin's `audit` skill when it is
 enabled, and fall back to the official include/exclude guidance (I1–I5 source below) when it is
-not. Checks I6–I12, I16–I28, I30, I35–I39, and I43 apply to all surfaces. I15 also applies to all
+not. Checks I6–I12, I16–I28, I30, and I35–I39 apply to all surfaces. I15 also applies to all
 surfaces, but its unit is a pair, so Phase B2 answers it rather than a per-surface lane. I13, I14,
 I29, I31, I32, I33, I34, and I40–I42 name narrower surface sets in their own rows, and a lane runs
 each only on the surfaces its row names.
@@ -461,6 +460,11 @@ Tier `mechanical` · Authority `ANTHROPIC-DOCS` · Severity `warning` · Surface
   performance" example gives a "never"; where the prohibition steers output format, also state what
   to do instead ("Control the format of responses").
 - **Bounded by:** the **Stopping condition** below, which is enabled by default.
+- **Pruning pass on each model change.** Rerun this row's seed over instruction files, auto-memory
+  notes, skills and agent files, then review each seeded "never" by hand. The operator approves
+  each removal; the seed alone deletes nothing. Memory notes are reviewed on their own machine, and
+  only procedure and counts leave it. Pointer: [Fable 5.2 guide, keep caution from piling
+  up](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-2#keep-caution-from-piling-up).
 - **Source:** prompting best-practices, "Control the format of responses" (positive framing).
   Corroborated from the model-delta side (correlate with the context-engineering blog under
   Sources, its "Then and now" section, whose worked example is an instance of this row's
@@ -2881,37 +2885,6 @@ Unscoped.
 - **Source:** `/playbooks:skill-authoring` `## Agents`; skill authoring best practices, "Set
   appropriate degrees of freedom". Pointer: [set appropriate degrees of
   freedom](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices#set-appropriate-degrees-of-freedom).
-
-### I43: Unqualified "never"
-
-Tier `mechanical` · Authority `ANTHROPIC-DOCS` · Severity `warning` · Surfaces: all · Model scope:
-`fable-5-2` (one model guide states the claim; promotion gate unmet).
-
-- **Detect:** a line that directs with "never" and attaches no exception or condition: no
-  "unless", "except", "without", "until", "before", "other than", "if" or "when" clause, and no
-  approval step ("ask", "approval", "confirm", "permission"). A rationale does not qualify the
-  rule, since the model still reads it as absolute. The deterministic pre-scan seeds every such
-  line, after dropping code spans.
-- **Must NOT flag:** "never" that describes a fact rather than directing ("this field is never
-  null"); a quoted example; fenced code; a document *about* the pattern, on the audience test I8-b
-  applies.
-- **Adjacent rows:** I6 also seeds a line whose sentence opens with "never" and gives no reason; on
-  a `fable-5-2` target, report that line once, under this row, whose remediation covers I6's. I28-a
-  owns the all-caps emphasis form.
-- **Remediate:** propose one of three, and apply none without the operator's approval for that
-  line: "ask before X" where the model should keep the action under its own judgment; a deny rule
-  or hook where the action must be blocked; or the exception the rule always meant, stated. Verify
-  per Deletion tiers: rewording a rule that governs a situation is consequential.
-- **Source:** Fable 5.2 guide, "Keep caution from piling up" (an instruction containing "never" is
-  read as absolute; the ask-for-approval rewrite). Correlate: Claude Code best practices puts "never"
-  rules that must hold in deny rules or hooks, a statement about enforcement rather than about how
-  a model reads the word, so it does not meet the promotion gate. Pointer: [Fable 5.2 guide, keep
-  caution from piling
-  up](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-2#keep-caution-from-piling-up)
-  and [best practices, limit access with permission rules and the
-  sandbox](https://code.claude.com/docs/en/best-practices#limit-access-with-permission-rules-and-the-sandbox).
-  Recheck trigger: that guide section stops saying the model reads "never" as absolute, or a second
-  model guide or a model-agnostic page says it.
 
 ---
 

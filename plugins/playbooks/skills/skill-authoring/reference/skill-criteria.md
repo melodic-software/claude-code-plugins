@@ -329,16 +329,18 @@ pointer to its live upstream section, as the
 requires, needs no eval run; a removed sentence giving a reason the skill acts on still does, or it
 stays. A cut to a description also re-measures triggering on the probes (steps 3 and 4).
 
-**Re-auditing shipped skills.** On each model release, re-audit every shipped skill against this
-page on the new model, since a line the previous model needed may now fail the deletion test. Each
-cut the re-audit proposes takes the cutting-text route above, tested with and without the removed
-text. On Claude Fable 5, whose guide says skills written for earlier models can be too
-prescriptive, keep a refactor only when a blinded ablation, the two versions' outputs judged
-without knowing which is which, shows the model does better on its defaults without the older
-text. Edit a skill only in a reviewed change, never mid-task from the session that is using it.
+For a skill run on Claude Fable, whose guide says skills written for earlier models can be too
+prescriptive, judge removing older prescriptive text by a blinded ablation: the comparator above
+plus the eval run, for each candidate skill. Step 6 stays the ship bar. Edit a skill only in a
+reviewed change, never mid-task from the session that is using it.
 
 - **Pointer**: see [Fable 5 guide, recommended scaffolding
   changes](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5#recommended-scaffolding-changes).
+
+**Re-auditing shipped skills.** On each model release, re-audit every shipped skill against this
+page on the new model, since a line the previous model needed may now fail the deletion test. Each
+cut the re-audit proposes takes the cutting-text route above, tested with and without the removed
+text.
 
 Re-run on any change: a description change re-measures triggering, a body change re-measures
 output (`/evals:plugin-eval` for a plugin suite). Every skill has evals, since a change to a

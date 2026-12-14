@@ -3,7 +3,7 @@ set -uo pipefail
 
 usage() {
   cat <<'EOF'
-instruction-scan.sh: mark I6/I8/I10/I23/I25/I27/I28/I38/I40/I43 instruction candidates in given files.
+instruction-scan.sh: mark I6/I8/I10/I23/I25/I27/I28/I38/I40 instruction candidates in given files.
 
 Usage: instruction-scan.sh [--count | --i6-counts] [--body-only] [--help] FILE...
 
@@ -28,8 +28,7 @@ token on one line). I28 families: I28-a forced-compliance emphasis
 (case-sensitive), I28-b blanket tool defaults. I25: retired sampling
 parameters. I38: progress-update suppressors. I40: own-repository history
 references (#N, PR #N) in agents/*.md files, outside code spans, owner/repo#N,
-TODO(#N), fenced or indented code, and pointer-record blocks. I43: a line using
-"never" outside code spans with no exception, condition, or approval word.
+TODO(#N), fenced or indented code, and pointer-record blocks.
 
 Advisory: always exits 0 (candidates never fail the run). Requires grep, tr,
 and awk (exit 2 when one is absent). Seeds the candidate set of the audit-instructions
@@ -102,8 +101,6 @@ I27_BREVITY_ERE="${WB_L}short|${WB_L}brief|${WB_L}concise|${WB_L}terse|${WB_L}le
 I28_A_ERE="CRITICAL:|IMPORTANT:|(You|you) MUST|MANDATORY|ALWAYS use|NEVER skip"
 I28_B_ERE="${WB_L}default to (using|running|calling)${WB_R}|if in doubt,? use|${WB_L}always use${WB_R}|use even when"
 I25_ERE="${WB_L}temperature${WB_R}|${WB_L}top_p${WB_R}|${WB_L}top_k${WB_R}"
-I43_ERE="${WB_L}never${WB_R}"
-I43_QUALIFIER_ERE="${WB_L}(unless|except|without|until|before|other than|if|when|ask(s|ed|ing)?|approv(e|es|ed|al|ing)|confirm(s|ed|ation|ing)?|permission)${WB_R}"
 I40_REF_ERE="(^|[^[:alnum:]_&/.#-])#[0-9]+([^[:alnum:]_]|\$)|${WB_L}(pr|pull request)s? #?[0-9]+${WB_R}"
 I40_ASOF_ERE="as[- ]of[^0-9]{0,24}[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]"
 I40_RECHECK_ERE="${WB_L}re-?check"
@@ -132,11 +129,6 @@ substr($0, 1, 1) == "\001" { fam = substr($0, 2) + 0; next }
   c = index(hit, ":")
   if (c) { lineno = substr(hit, 1, c - 1); text = substr(hit, c + 1) } else { lineno = hit; text = hit }
   if (id[fam] == "I27" && tolower(text) !~ brevity) next
-  if (id[fam] == "I43") {
-    bare = tolower(text)
-    gsub(/`[^`]*`/, "", bare)
-    if (bare !~ never || bare ~ qualifier) next
-  }
   key = path SUBSEP fam
   if ((key SUBSEP lineno) in seen) next
   seen[key SUBSEP lineno] = 1
@@ -503,11 +495,9 @@ fi
   run_family 11 -nHiE "$I25_ERE"
   run_family 12 -nHiE "$I38_ERE"
   run_i40 13
-  run_family 14 -nHiE "$I43_ERE"
 } | tr '\000' '\003' | awk -v mode="$inner_mode" -v body_only="$body_only" \
-  -v ids="I10 I23 I8-a I8-b I8-c I8-f I8-g I27 I28-a I28-b I25 I38 I40 I43" \
-  -v brevity="$I27_BREVITY_ERE" -v never="$I43_ERE" -v qualifier="$I43_QUALIFIER_ERE" \
-  "$SCAN_AWK" >"$other_tmp"
+  -v ids="I10 I23 I8-a I8-b I8-c I8-f I8-g I27 I28-a I28-b I25 I38 I40" \
+  -v brevity="$I27_BREVITY_ERE" "$SCAN_AWK" >"$other_tmp"
 
 if [[ "$mode" == "count" ]]; then
   other=$(cat "$other_tmp")

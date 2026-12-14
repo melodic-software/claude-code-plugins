@@ -4,5 +4,5 @@ bump: patch
 
 ### Changed
 
-- **`skill-authoring`: skill criteria keep a Fable 5 refactor only on a blinded ablation**, and allow skill edits only in a reviewed change, never mid-task.
-- **Model-adaptation chapters record four conditional decisions.** Opus 5: an adopted correction-narration line on code-changing work keeps every code edit stated. Sonnet 5.5: an adopted verification paragraph comes with a no-install line where installs are unwanted; the send-a-message tool and a crop tool stay candidates, with ImageMagick through Bash tried first; refusal categories are handled as a union and server-side fallback stays API-side.
+- **`skill-authoring`: cutting older prescriptive text from a skill run on Claude Fable is judged by a blinded ablation**, with step 6 still the ship bar, and skill edits happen only in a reviewed change, never mid-task.
+- **Model-adaptation chapters record four decisions.** Opus 5: every code edit, including the fix of a slip, is always said. Sonnet 5.5: an adopted verification paragraph comes with a no-install line where installs are unwanted; a crop is tried with ImageMagick through Bash, naming the input format, before any crop tool is built; and the migration guide is reference-only, since no owned code sends Messages API requests.
