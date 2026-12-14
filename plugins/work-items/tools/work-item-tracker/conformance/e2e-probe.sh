@@ -4,7 +4,11 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TRACKER="$SCRIPT_DIR/../work-item-tracker.sh"
+gh_state_dir="${GHX_STATE_DIR:-}"
 source "$SCRIPT_DIR/../tests/lib.sh"
+GHX_STATE_DIR="$gh_state_dir"
+# shellcheck source=../../../lib/gh.sh
+source "$SCRIPT_DIR/../../../lib/gh.sh"
 
 if [[ "${1:-}" == "--help" || "${1:-}" == "-h" ]]; then
   echo "usage: e2e-probe.sh [--evidence <file>]  (drives the full lifecycle — map, items, edge, frontier, claim/lease, renew, close, graduation — against a live GitHub sandbox; target required: WIT_CONFORMANCE_GITHUB_REPO=owner/name)"

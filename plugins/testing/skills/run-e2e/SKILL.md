@@ -1,5 +1,5 @@
 ---
-description: "When bundled run resolves in this session, prefer it for quick launch; use for evidenced end-to-end live app verification: start app, drive UI/API/non-UI smoke tests (libs/MCP/hooks/scripts), capture screenshots/logs. Use verifying running app end to end ('e2e', 'smoke test', 'does it actually work'). Not for build/test/lint: /verification:confirm."
+description: "When bundled run resolves in this session, prefer it for quick launch; use for evidenced end-to-end live app verification: start app, drive UI/API/non-UI smoke tests (libs/MCP/hooks/scripts), capture screenshots/logs. Use when: 'e2e', 'smoke test', 'does it actually work', 'do long names break it'. Not for build/test/lint: /verification:confirm."
 argument-hint: "[map|worst-case…] [--unattended] [app=<app>] [base=<ref>] [trusted-root=<dir>] [scenario|<target>]"
 user-invocable: true
 disable-model-invocation: false
@@ -49,6 +49,9 @@ e.g., `/testing:run-e2e`, `/testing:run-e2e the login flow`, `/testing:run-e2e n
   merely starts with the word, such as `worst-case-scenario …`, stays a scenario). It takes a
   `<target>` (a component, screen or route) and runs the Worst-case content section below.
   `--keep`, right after it, keeps the injected fixture as a regression test.
+  A plain-language request with no action token that asks whether long, large, empty or otherwise
+  extreme data breaks a screen ("do long names break it") is this action too, without `--keep`:
+  take the screen it names as `<target>`.
 - `map`, optional: the action, only as the first token left once `--unattended` is out; its own
   tokens follow it in any order, and the `app=`, `base=` and `trusted-root=` rule above does not
   apply. It drives every feature of the control skill, with no base ref and no `affected` call, and
@@ -335,7 +338,7 @@ could produce and reports what breaks, following [context/worst-case.md](context
 map every rendered field and its limit, inject plausible worst-case values at the data boundary
 (network mocking through the browser tool first; a file only when the data is file-bound,
 never one that is already dirty, backed up byte for byte and reverted), render in the narrow, wide,
-zoom, dark and right-to-left environments, and report. Before injecting a file and after reverting
+zoom, dark, right-to-left and touch environments, and report. Before injecting a file and after reverting
 it, save `git diff HEAD` and `git status --porcelain --untracked-files=all --ignored` outside the
 tree and compare each pair with `cmp`; a difference ends the run degraded. Outside a git checkout,
 or with no mockable boundary, nothing is injected and every finding is labeled inferred. The
