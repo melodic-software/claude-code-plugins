@@ -586,8 +586,16 @@ discriminator, and not one of ADR 0092's verdicts; the carry decision is
     server outranks a plugin server, and in `claude -p`, Agent SDK and VS Code sessions a claude.ai
     connector at the same endpoint outranks it too
     ([MCP: Scope hierarchy and precedence](https://code.claude.com/docs/en/mcp#scope-hierarchy-and-precedence)).
-  - `requiresUserInteraction` on any tool: UNVERIFIED until the owner signs in and lists the
-    tools.
+  - Tool surface at the owner's sign-in (2026-12-14): 62 tools, covering the account
+    (`account-me`, `account-usage`, `account-upgrade`), song creation and editing (`audio-create`,
+    covers, extensions, mashups, stems, `audio-edit`, `sounds-create`, `speech-create`), the
+    library, playlists, workspaces, voices, custom models, MIDI and audio uploads, and Visuals
+    (images, video, sequences). There is no trash, delete or album-publish tool; `audio-settings`
+    publishes or unpublishes one song.
+  - `requiresUserInteraction`: no tool carried annotations or `_meta` in the definitions Claude
+    Code loaded. `audio-create`, `audio-wait`, `account-usage` and `library-list` each ran in a
+    headless `--permission-mode dontAsk` session under an `--allowedTools` grant with no prompt,
+    so those four are not flagged. The other 58 are unverified.
 - **Token scope. The server decides; no `oauth.scopes` pin.**
   - Advertised on 2026-12-13 at
     `https://api.suno.com/.well-known/oauth-protected-resource/mcp`: `api:v0`, `credits:spend`,
@@ -595,7 +603,8 @@ discriminator, and not one of ADR 0092's verdicts; the carry decision is
     `profile:read`. The unauthenticated `WWW-Authenticate` challenge carries no `scope`.
   - With no pin these eight are not a ceiling: the authorization server lists 25 scopes, and Suno
     can step up within them. Each step-up needs a fresh sign-in in the browser.
-  - Requested at the first real sign-in: UNVERIFIED until the owner signs in.
+  - Requested at the owner's sign-in on 2026-12-14: not captured, so still UNVERIFIED. With the
+    resulting token, `audio-create` (credits), `library-list` and `account-usage` worked.
   - Suno publishes no scope-to-tool map; that creating a song needs `credits:spend` is presumed.
   - A restrictive pin is rejected: without `credits:spend` or `library:write` the plugin cannot
     make or manage songs, a failed pinned scope cannot be fixed by signing in again, and a pin
@@ -606,7 +615,9 @@ discriminator, and not one of ADR 0092's verdicts; the carry decision is
   - Sign-out: **Clear authentication** in `/mcp`. Removing the plugin deletes the stored token
     but does not revoke it at Suno
     ([MCP: Authenticate with remote MCP servers](https://code.claude.com/docs/en/mcp#authenticate-with-remote-mcp-servers)).
-    The server-name form `claude mcp logout` takes for a plugin server is UNVERIFIED.
+    The plugin server's name for `claude mcp` commands is `plugin:suno:suno`: `claude mcp list`
+    shows it, `claude mcp get plugin:suno:suno` resolves it, and a bare `suno` does not.
+    `claude mcp logout plugin:suno:suno` itself was not run, so as not to sign the owner out.
 - **Consumer config (3).** No `userConfig`.
 - **Cache isolation (4).** Nothing reads or writes files; no `${CLAUDE_PLUGIN_ROOT}` or
   `${CLAUDE_PLUGIN_DATA}` reference.
@@ -635,14 +646,18 @@ discriminator, and not one of ADR 0092's verdicts; the carry decision is
   and model-honored, not runtime-enforced.
 - **Provenance and third-party trust (6).** Suno, Inc. is a named operator with dated Terms and
   Privacy Notice, and it publishes the Claude Code setup for this server itself. The plugin is
-  first-party and MIT-licensed. Whether any tool buys credits or changes the plan is UNVERIFIED.
+  first-party and MIT-licensed. `account-upgrade` ("Get more credits") shows a button and returns
+  a suno.com link to upgrade the plan or buy credits; it does not charge by itself, and the
+  purchase happens on suno.com. `audio-download` asks for a `confirm: true` call before it spends
+  a download credit. A consumer who wants Claude never to offer the upgrade link denies
+  `mcp__plugin_suno_suno__account-upgrade` in their own settings.
 - **Main-thread / PATH (7).** None; no `settings.json` `agent`, no `bin/`.
 - **Opt-in.** The marketplace entry sets `defaultEnabled: false`, so the plugin installs disabled
   and nothing connects until a consumer enables it.
 - **Residual.** The plugin grants no tool permissions, so each Suno call goes through the
   consumer's own permission settings. A consumer who allows the tools without prompting leaves a
-  consuming skill's instructions as the only gate before a credit spend, a visibility change or
-  an album publish, which cannot be taken back. Those instructions are advisory.
+  consuming skill's instructions as the only gate before a credit spend, which Suno does not
+  refund, or a publish (a visibility change to public), which others can see at once. Those instructions are advisory.
 
 **Verdict: ACCEPT.**
 Surfaces 1, 3, 4 and 7 absent. Surface 2 is one vendor-hosted server with browser OAuth and no
@@ -650,8 +665,8 @@ secret in the plugin, at an endpoint the vendor documents for Claude Code, with 
 alternative to wrap. Surfaces 5 and 6 are the substance: the egress is everything Claude sends
 to Suno, under terms that license it for training and keep it indefinitely, with no MCP-specific
 terms; the scope set is decided by Suno and can grow by step-up. Unknowns recorded rather than
-assumed: the scopes requested at sign-in, `requiresUserInteraction`, and whether a tool can buy
-credits or change the plan.
+assumed: the scopes requested at sign-in, and `requiresUserInteraction` on the 58 tools not yet
+run. No tool buys credits by itself; `account-upgrade` hands the user a suno.com link.
 
 **Recheck trigger.** Any of these re-opens this record: Suno's advertised scopes or authorization
 server change; the server URL changes; the plugin adds `oauth`, `headers`, `headersHelper`,
