@@ -9,7 +9,7 @@ disable-model-invocation: false
 
 ## Overview
 
-This skill performs a scheduled (monthly) or on-demand workstation health audit with a fail-safe posture: surface issues over silently fixing them. Findings always include reproduction commands so the human can rerun the check outside the skill. Remediations are narrow, logged, and only attempted when the OS-specific `remediation-policy.md` authorizes them. Trend adjusts severity upward only: a worsening metric or a repeat across runs can raise WARN to CRIT, and nothing lowers a reading later. A first run has no history, so every finding in it is a single, unmoderated reading. A custom check from the catalog overlay is capped at WARN until it has reported clean in 3 runs.
+This skill performs a scheduled (monthly) or on-demand workstation health audit with a fail-safe posture: surface issues over silently fixing them. Findings always include reproduction commands so the human can rerun the check outside the skill, and a reply that names a finding gives its command, not just the promise of one. Remediations are narrow, logged, and only attempted when the OS-specific `remediation-policy.md` authorizes them. Trend adjusts severity upward only: a worsening metric or a repeat across runs can raise WARN to CRIT, and nothing lowers a reading later. A first run has no history, so every finding in it is a single, unmoderated reading. A custom check from the catalog overlay is capped at WARN until it has reported clean in 3 runs.
 
 The skill is stateless about scheduling and never creates a scheduled task. A scheduled task or an ad-hoc `/machine-health:audit` invocation calls into it; `/machine-health:setup schedule` creates the monthly task, only on the owner's yes.
 

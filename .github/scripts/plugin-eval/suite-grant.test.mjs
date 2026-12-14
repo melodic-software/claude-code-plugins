@@ -34,6 +34,7 @@ const SUITE = {
   "evals/both-tags/case.yaml": caseYaml("both-tags", "joined", null),
   "evals/both-tags/prompt.md": "---\ntags: [narration]\nallowed_tools: [Bash, NotebookEdit]\n---\nNarrate it.\n",
   "evals/scoped/case.yaml": caseYaml("scoped", "scoped", '"Bash(git:*)", mcp__plugin_p_s__tool'),
+  "evals/no-shell/case.yaml": caseYaml("no-shell", "audit-no-shell", "Read, Grep, WebFetch"),
 };
 
 function run(dir, args) {
@@ -124,6 +125,18 @@ test("a bare tool covers its scoped form, and a mocked MCP tool is granted but n
     assert.match(run(dir, ["--case", "scoped", "--grant", "Bash(make:*)"]).err, /case scoped declares in allowed_tools: Bash\(git:\*\);/);
   });
   assert.equal(covers(["Bash(git:*)"], "Bash"), false);
+});
+
+test("a no-shell case runs alone by its tag and fails beside a case whose grant carries a shell", () => {
+  withPlugin(SUITE, (dir) => {
+    assert.deepEqual(run(dir, ["--tags", "audit-no-shell"]), { status: 0, out: "WebFetch", err: "" });
+    const mixed = run(dir, ["--case", "*"]);
+    assert.equal(mixed.status, 1);
+    assert.equal(mixed.out, "");
+    assert.match(mixed.err, /case no-shell carries the audit-no-shell tag, so it must run with no shell tool, but this run grants Bash to every case; dispatch it alone with tag audit-no-shell/);
+    assert.match(run(dir, ["--tags", "audit-no-shell", "--grant", "WebFetch,PowerShell"]).err, /grants PowerShell to every case/);
+    assert.equal(run(dir, ["--case", "codify-hand-off-a"]).status, 0);
+  });
 });
 
 test("a case glob matches the whole name with *, ? and a bracket class", () => {
