@@ -78,6 +78,16 @@ class Fixture(unittest.TestCase):
     def add_link(self, path: Path) -> None:
         self.git("-C", self.main, "worktree", "add", "-q", "--detach", path)
 
+    def enclose_link(self) -> Path:
+        self.add_link(self.root / "sibling")
+        self.git("-C", self.main, "worktree", "lock", "--reason", "private", self.link)
+        self.git("init", "-q", "-b", "main", self.link.parent)
+        extra = self.link.parent / "ignored"
+        extra.mkdir()
+        (extra / ".git").write_text("invalid")
+        marker = self.link / ".git"
+        return Path(marker.read_text().strip().removeprefix("gitdir: "))
+
 
 @unittest.skipUnless(sys.platform == "win32", "Native Windows inventory")
 class WindowsInventoryTest(Fixture):
@@ -172,6 +182,17 @@ class WindowsInventoryTest(Fixture):
         )
         self.assertEqual(marker.read_bytes(), b"keep")
         include.unlink()
+        self.preview(4)
+
+    def test_nested_registration_must_match(self):
+        self.enclose_link()
+        result = self.preview()
+        self.assertEqual(
+            [result[k] for k in ("stores", "observed", "locked")], [2, 3, 1]
+        )
+        with (self.link / ".git").open("r+b") as marker:
+            marker.write(b"broken")
+            marker.truncate()
         self.preview(4)
 
     def test_empty_and_unavailable_roots_differ(self):
@@ -498,6 +519,49 @@ class InventoryTest(Fixture):
         self.assertFalse(self.report.with_name(".pending").exists())
         self.assertEqual(self.report.read_bytes(), old)
         self.invoke()
+
+    def test_nested_registration_without_walking_checkout_contents(self):
+        self.enclose_link()
+        sentinel = self.link / "untracked"
+        sentinel.write_bytes(b"keep")
+        before = self.git("-C", self.main, "worktree", "list", "--porcelain", "-z")
+        self.invoke()
+        data = self.read()
+        self.assertEqual(len(data["rows"]), 3)
+        self.assertEqual(sum(row["locked"] for row in data["rows"]), 1)
+        self.assertEqual(
+            [row["path"] for row in data["rows"] if row["locked"]], [str(self.link)]
+        )
+        self.assertNotIn("private", self.report.read_text())
+        self.assertEqual(
+            before, self.git("-C", self.main, "worktree", "list", "--porcelain", "-z")
+        )
+        self.assertEqual(sentinel.read_bytes(), b"keep")
+
+    def test_nested_alias_or_bad_pair_stays_incomplete(self):
+        admin = self.enclose_link()
+        marker = self.link / ".git"
+        alias = self.home / "alias"
+        alias.symlink_to(admin)
+        for target, text in (
+            (marker, f"gitdir: {alias}\n"),
+            (marker, f"gitdir: {admin}/../{admin.name}\n"),
+            (admin / "gitdir", f"{self.link}/../{self.link.name}/.git\n"),
+            (admin / "commondir", "bad\n"),
+        ):
+            original = target.read_bytes()
+            target.write_text(text)
+            self.invoke(4)
+            data = self.read(False)
+            paths = [row["path"] for row in data["rows"]]
+            self.assertNotIn(str(self.link), paths)
+            self.assertIn(str(self.link.parent), paths)
+            if target == admin / "gitdir":
+                self.assertIn("partial-list", data["issues"])
+            else:
+                self.assertIn("unpaired-path", data["issues"])
+                self.assertIn(str(self.root / "sibling"), paths)
+            target.write_bytes(original)
 
     def test_unpaired_link_keeps_healthy_checkout_in_same_store(self):
         broken = self.root / "aa-incomplete"

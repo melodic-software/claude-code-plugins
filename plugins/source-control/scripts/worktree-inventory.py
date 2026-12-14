@@ -78,8 +78,9 @@ def direct(info: os.stat_result) -> bool:
     )
 
 
-def windows_directory(path: Path) -> None:
-    local_windows_path(path)
+def direct_directory(path: Path) -> None:
+    if sys.platform == "win32":
+        local_windows_path(path)
     for parent in (*reversed(path.parents), path):
         info = parent.lstat()
         require(stat.S_ISDIR(info.st_mode) and direct(info), "invalid-directory")
@@ -108,7 +109,7 @@ def read_line(path: Path) -> str:
 
 def locate(base: Path, value: str) -> Path:
     if sys.platform == "win32":
-        windows_directory(base / value)
+        direct_directory(base / value)
     path = (base / value).resolve(strict=True)
     require(path.is_dir(), "invalid-gitdir")
     return path
@@ -145,7 +146,7 @@ def registrations(common: Path) -> dict[Path, Path]:
         marker = admin / read_line(admin / "gitdir")
         require(marker.name == ".git", "invalid-backlink")
         if sys.platform == "win32":
-            windows_directory(marker.parent)
+            direct_directory(marker.parent)
             require(direct(marker.lstat()), "invalid-backlink")
         path = marker.parent.resolve()
         require(path not in entries, "duplicate-registration")
@@ -202,6 +203,7 @@ class Inventory:
         self.deadline = monotonic() + 90
         self.roots: list[Path] = []
         self.visited: set[Path] = set()
+        self.checkouts: set[Path] = set()
         self.stores: dict[Path, dict[Path, Path | None]] = {}
         self.rows: list[Row] = []
         self.issues: list[str] = []
@@ -276,7 +278,27 @@ class Inventory:
                         pending.append(Path(child.path))
             return
         common, admin = store_for(here)
+        self.checkouts.add(here)
         self.stores.setdefault(common, {})[here] = admin
+
+    def nested_link(self, path: Path, admin: Path | None) -> bool:
+        if (
+            admin is None
+            or path in self.visited
+            or not any(parent in self.checkouts for parent in path.parents)
+            or any(part.casefold() in {".git", ".."} for part in path.parts)
+        ):
+            return False
+        marker = path / ".git"
+        try:
+            direct_directory(path)
+            return (
+                read_line(admin / "gitdir") == marker.as_posix()
+                and read_line(marker) == f"gitdir: {admin.as_posix()}"
+                and read_line(admin / "commondir") == "../.."
+            )
+        except (OSError, IncompleteError):
+            return False
 
     def inspect(self, common: Path, observed: dict[Path, Path | None]) -> None:
         entries = registrations(common)
@@ -315,7 +337,13 @@ class Inventory:
                     self.outside += 1
                 continue
             require(len(self.rows) < LIMIT, "row-limit")
-            if path not in observed or entries.get(path) != observed[path]:
+            paired = (
+                entries.get(path) == observed[path]
+                if path in observed
+                else b"prunable" not in flags
+                and self.nested_link(path, entries.get(path))
+            )
+            if not paired:
                 self.issues.append("unpaired-path")
                 continue
             if b"prunable" in flags:
@@ -352,7 +380,7 @@ class Inventory:
             self.roots.append(root)
             try:
                 if self.bash is not None:
-                    windows_directory(root)
+                    direct_directory(root)
                 require(
                     root.resolve(strict=True) == root and root.is_dir(), "invalid-root"
                 )
