@@ -197,6 +197,22 @@ them.
 |---|-----------|-----------|----------|-----------------|
 | C21 | **A destructive tool has a preview counterpart**. A tool whose `readOnlyHint` is not true and whose `destructiveHint` is true (declared, or by C13's default) has a preview or dry-run counterpart, a separate tool or a mode of the same tool, that runs the same checks and changes nothing | OPINION | info | A read-only tool (`readOnlyHint: true`) or a non-destructive tool passes; `destructiveHint` counts only when `readOnlyHint` is false (MCP `ToolAnnotations`). Missing counterpart = info. A counterpart that skips checks the real call runs, or that can change state, does not count. The rule this mirrors is the `--dry-run` trait in "Writing the driver CLI" of the app-control control-skill contract (<https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/app-control/reference/control-skill.md#writing-the-driver-cli>): a dry run checks as a real run would, grants nothing, and is trusted only once a run was seen to change nothing |
 
+**Tool results and call names record.** Two rules from the per-model prompting guides apply to
+tools we write, and no criterion grades them, because each is scoped to one model's guide:
+
+- Return no base64-encoded data into the model's context. On Claude Fable 5.1 it can trigger
+  safeguard false positives, and removing it is the guide's fix; returning a file path instead is
+  this record's own unverified alternative.
+- Where our code dispatches the model's tool calls, accept a call whose name differs from exactly
+  one declared tool only in letter case; otherwise return an error result (`isError: true` in MCP,
+  `is_error: true` on the API) that names the expected tool. The Sonnet 5.5 guide states this.
+
+- **Pointer**: for base64, see
+  <https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-1#reduce-safeguard-false-positives>;
+  for near-match names, see
+  <https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-5#tolerant-tool-call-handling>.
+- **Recheck trigger**: either section changes its fix, or a second model guide states the same rule.
+
 ## Scoring
 
 - **21 criteria** across 9 categories.
