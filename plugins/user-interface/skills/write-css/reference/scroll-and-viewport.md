@@ -16,6 +16,7 @@ Each `Baseline:` line links the live compat entry; never copy version numbers fr
 - [No rubber-band bounce on desktop: `no-rubber-band-bounce-on-desktop`](#no-rubber-band-bounce-on-desktop-no-rubber-band-bounce-on-desktop)
 - [Content clear of the notch: `content-clear-of-the-notch`](#content-clear-of-the-notch-content-clear-of-the-notch)
 - [Full height that browser chrome cannot cover: `full-height-that-browser-chrome-cannot-cover`](#full-height-that-browser-chrome-cannot-cover-full-height-that-browser-chrome-cannot-cover)
+- [Bottom bar that follows the keyboard: `bottom-bar-that-follows-the-keyboard`](#bottom-bar-that-follows-the-keyboard-bottom-bar-that-follows-the-keyboard)
 - [Gesture surface that claims only its axis: `gesture-surface-that-claims-only-its-axis`](#gesture-surface-that-claims-only-its-axis-gesture-surface-that-claims-only-its-axis)
 - [Nothing wider than the viewport: `nothing-wider-than-the-viewport`](#nothing-wider-than-the-viewport-nothing-wider-than-the-viewport)
 - [Scrollbars styled only inside small scrollers: `scrollbars-styled-only-inside-small-scrollers`](#scrollbars-styled-only-inside-small-scrollers-scrollbars-styled-only-inside-small-scrollers)
@@ -27,7 +28,8 @@ Why: the carousel is a real scroll container, so swipe, trackpad, keyboard and m
 any script loads.
 
 Baseline: [`scroll-snap-type`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/scroll-snap-type#browser_compatibility),
-[`::scroll-button()`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/::scroll-button#browser_compatibility).
+[`::scroll-button()`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/::scroll-button#browser_compatibility),
+[`scrollend`](https://developer.mozilla.org/en-US/docs/Web/API/Element/scrollend_event#browser_compatibility).
 
 Use it for any horizontal row of cards.
 
@@ -64,12 +66,28 @@ never the page.
 ```js
 const carousel = document.querySelector(".carousel");
 const [prev, next] = document.querySelectorAll("[data-carousel-dir]");
-const sign = getComputedStyle(carousel).direction === "rtl" ? -1 : 1;
+const rtl = getComputedStyle(carousel).direction === "rtl";
+const slides = [...carousel.children];
+
+// How far a slide sits from its snapped position, measured now.
+const offset = (slide) => {
+  const box = carousel.getBoundingClientRect();
+  const item = slide.getBoundingClientRect();
+  const pad = parseFloat(getComputedStyle(carousel).scrollPaddingInlineStart) || 0;
+  return rtl ? item.right - box.right + pad : item.left - box.left - pad;
+};
+
+const nearest = () => slides.reduce(
+  (best, slide, i) => (Math.abs(offset(slide)) < Math.abs(offset(slides[best])) ? i : best), 0);
+
+let index = nearest();
 
 const step = (dir) => {
-  const card = carousel.firstElementChild.getBoundingClientRect().width;
-  carousel.scrollBy({ left: sign * dir * card });
+  index = Math.min(Math.max(index + dir, 0), slides.length - 1);
+  carousel.scrollBy({ left: offset(slides[index]) });
 };
+
+const settled = () => { index = nearest(); };
 
 const sync = () => {
   const max = carousel.scrollWidth - carousel.clientWidth;
@@ -77,6 +95,16 @@ const sync = () => {
   prev.disabled = scrolled <= 1;
   next.disabled = scrolled >= max - 1;
 };
+
+if ("onscrollend" in window) {
+  carousel.addEventListener("scrollend", settled);
+} else {
+  let timer;
+  carousel.addEventListener("scroll", () => {
+    clearTimeout(timer);
+    timer = setTimeout(settled, 150);
+  }, { passive: true });
+}
 
 prev.addEventListener("click", () => step(-1));
 next.addEventListener("click", () => step(1));
@@ -88,6 +116,10 @@ Rules:
 
 - Never move slides with `transform`, and never handle wheel or touch events yourself.
 - Match `scroll-padding-inline` to `padding-inline` so a snapped card lines up with page content.
+- Each press steps the pending `index`, never the live scroll offset: a new scroll aborts the one
+  still running, so stepping from the offset loses presses. The index is read again from the page
+  once scrolling settles, which also covers a swipe.
+- Check by hand: press next three times quickly; the carousel moves three slides.
 - CSS-drawn arrows and dots (`::scroll-button()`, `::scroll-marker`) can replace the script only
   where the target supports them; check their compat entries first.
 
@@ -351,7 +383,8 @@ Rules:
 - Use the `-y` longhand. `overscroll-behavior-x: none` also turns off swipe to go back.
 - Give inner scroll containers, such as a sheet, a chat list or a sidebar,
   `overscroll-behavior: contain`. They keep their own bounce and stop the page behind them moving.
-  Never use a `touchmove` listener with `preventDefault()` for this.
+  Never use a `touchmove` listener with `preventDefault()` for this. The one place such a listener
+  belongs is a sheet being dragged: `gesture-surface-that-claims-only-its-axis`.
 - The coarse-pointer reset is for a scrolling document, where pull-to-refresh is welcome on a
   phone. An app shell with its own scroll areas, a drawer the user drags down or a canvas keeps
   `none` at every pointer type, and leaves out the `@media (any-pointer: coarse)` block.
@@ -432,6 +465,53 @@ Rules:
 - **As of**: 2026-10-29
 - **Recheck trigger**: Tailwind renames these classes or changes the unit one compiles to.
 
+## Bottom bar that follows the keyboard: `bottom-bar-that-follows-the-keyboard`
+
+Why: where the browser ignores `interactive-widget`, the keyboard covers whatever is pinned to the
+bottom.
+
+Baseline: [`interactive-widget`](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/meta/name/viewport#browser_compatibility),
+[`VisualViewport`](https://developer.mozilla.org/en-US/docs/Web/API/VisualViewport#browser_compatibility).
+
+Use it on a fixed composer, form footer or bottom sheet with an input, while the browser target
+includes a browser that ignores the tag.
+
+```css
+.composer {
+  position: fixed;
+  inset-inline: 0;
+  inset-block-end: var(--keyboard-inset, 0px);
+}
+```
+
+```js
+function followKeyboard(element) {
+  const viewport = window.visualViewport;
+  if (!viewport) return () => {};
+  const update = () => {
+    if (viewport.scale > 1) return; // pinch zoom shrinks the visual viewport too
+    const covered = Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop);
+    element.style.setProperty("--keyboard-inset", `${covered}px`);
+  };
+  viewport.addEventListener("resize", update);
+  viewport.addEventListener("scroll", update);
+  update();
+  return () => {
+    viewport.removeEventListener("resize", update);
+    viewport.removeEventListener("scroll", update);
+  };
+}
+```
+
+Rules:
+
+- Keep the meta tag. Where it works the difference is zero and the script moves nothing.
+- Skip the update while the page is pinch-zoomed, or zoom reads as a keyboard.
+- Call the returned function when the sheet or composer closes.
+- Put no transition on the offset: it would trail the keyboard.
+- Cap a sheet's height at `calc(100dvh - var(--keyboard-inset, 0px))`, so its top stays on screen.
+- Check it on a phone (the `touch` concern, "7. Verify on hardware").
+
 ## Gesture surface that claims only its axis: `gesture-surface-that-claims-only-its-axis`
 
 Why: `touch-action` tells the browser which pans it keeps, so a swipe on a carousel or a drag on a
@@ -447,10 +527,22 @@ sheet, a slider, a canvas.
   touch-action: pan-y; /* the carousel handles horizontal; the browser keeps vertical */
 }
 .drag-surface {
-  touch-action: none;  /* a custom gesture (a drag-to-dismiss sheet, a slider, a canvas) owns every axis */
+  touch-action: none;  /* a custom gesture (a slider, a canvas, a sheet with nothing inside it that scrolls) owns every axis */
 }
 .vertical-sheet-handle {
   touch-action: pan-x; /* the sheet handles vertical drags; horizontal stays with the browser */
+}
+```
+
+A bottom sheet whose content scrolls switches at the scroll edge:
+
+```css
+.sheet-content {
+  overflow-y: auto;
+  touch-action: pan-x pan-y; /* scrolled away from the top: the browser scrolls */
+}
+.sheet-content[data-at-top] {
+  touch-action: pan-x pan-down; /* at the top: the sheet takes the downward pull, the browser still scrolls the content */
 }
 ```
 
@@ -462,6 +554,16 @@ Rules:
 - An element that needs both axes (a map, a canvas) takes `none` only once a tap activates it,
   unless `touch.both_axes_activation` is `always-active`: the touch concern's rule "Elements that
   need both axes tap to activate".
+- A bottom sheet whose content scrolls never takes `none` on the scroller or on anything inside it.
+  At the scroll edge it claims only the dismiss direction, as above. Set the attribute when the
+  scroll position reaches or leaves the edge: a change made during a gesture has no effect on that
+  gesture.
+- `pan-down` names the scroll direction, so the finger moves up. Where the browser target includes a
+  browser without it
+  ([`touch-action`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/touch-action#browser_compatibility)),
+  add a non-passive `touchmove` listener that calls `preventDefault()` only while the sheet is being
+  dragged, and remove it when the sheet closes. This is the one exception to the rule against that
+  listener in `no-rubber-band-bounce-on-desktop`.
 - A carousel on native scroll needs none of this: `carousel-on-native-scroll`.
 
 ## Nothing wider than the viewport: `nothing-wider-than-the-viewport`

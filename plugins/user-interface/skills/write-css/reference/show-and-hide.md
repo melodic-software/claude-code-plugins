@@ -247,6 +247,13 @@ Rules:
 - Fix it where the modal decides what counts as outside: a press inside the open popover's portal
   is inside the modal. The first outside click closes only the popover; a click on the backdrop
   with no popover open closes the modal.
+- An outside click counts only when the press also started outside. Selecting text in a field and
+  releasing over the backdrop keeps the dialog open: that drag fires its click on the dialog element,
+  so a handler that only checks the click's target closes it. Prefer the platform's own light
+  dismissal
+  ([`closedby`](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/dialog#closedby)
+  on `<dialog>`, where the project's browsers support it) or the component library's over a
+  hand-written backdrop handler.
 - Primitives from one library usually coordinate this already. Mixing a modal from one library
   with a select from another, or a hand-rolled outside-click handler, is where it breaks; look up
   how the project's library registers a nested layer before writing a handler of your own.
@@ -344,3 +351,5 @@ Rules:
   accordion uses `accordion-that-animates-its-height`.
 - Add `round` with a radius inside `inset()` only when the clip itself should have round corners.
   The element's own `border-radius` still applies.
+- For a circle that grows from a point, give its radius as a length or a percentage at both ends,
+  because a keyword radius snaps instead of animating, and end the circle past the corners.

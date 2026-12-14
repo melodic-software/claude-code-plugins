@@ -75,9 +75,10 @@ Run the steps in order before writing CSS: step 3 needs what steps 1 and 2 found
 - **Tokens**: never invent a token value. When no token matches, follow `css.token_fallback`
   (default `ask`): `ask` asks before writing any value for it, in CSS or in prose, and a proposed
   value may sit inside the question; `propose-token` adds a token to the project's token source
-  marked as a proposal; `literal` writes the value and names it. When the project has no token
-  source at all, say so, use each key's resolved value, and list each as a default the user can
-  replace, with its key.
+  marked as a proposal (only for a new role:
+  [design-system-doc.md](../../reference/design-system-doc.md), "Tokens"); `literal` writes the
+  value and names it. When the project has no token source at all, say so, use each key's resolved
+  value, and list each as a default the user can replace, with its key.
 - **Layers**: new CSS goes in a low-priority `@layer` (`css.layer` when set, otherwise one you name
   as a default) only when the project has no layer system; otherwise use the project's mechanism.
 - **Motion values**: the project's own easing and duration tokens first; where it has none, the
@@ -99,14 +100,16 @@ Run the steps in order before writing CSS: step 3 needs what steps 1 and 2 found
 
 | Read | Before you write |
 |---|---|
-| [reference/foundations.md](reference/foundations.md) | a reset or base stylesheet, color tokens, dark mode, a type or spacing scale |
-| [reference/layout.md](reference/layout.md) | a page container, a card grid, aligned card parts, a sidebar, a component in slots of different widths, overlapping layers, centered content that can overflow |
+| [reference/foundations.md](reference/foundations.md) | a reset or base stylesheet, color tokens, dark mode, a type or spacing scale, a surface that follows the contrast or transparency setting |
+| [reference/layout.md](reference/layout.md) | a page container, a card grid, aligned card parts, a sidebar, a component in slots of different widths, overlapping layers, labels that swap in place, a data table whose rows change, centered content that can overflow |
 | [reference/spacing-and-shape.md](reference/spacing-and-shape.md) | section spacing, stacked elements, one item pushed to the end of a row, nested rounded corners |
 | [reference/text-and-media.md](reference/text-and-media.md) | user or CMS text and images, icons beside labels, off-center labels, numbers in a column or that change in place, media that loads late |
-| [reference/interaction.md](reference/interaction.md) | focus, hover and press states, small tap targets, clickable cards, a card with its own separate link, form validation, textareas, parent state, scroll lock behind a modal |
+| [reference/interaction.md](reference/interaction.md) | focus, hover and press states, hold to confirm, small tap targets, clickable cards, a card with its own separate link, form validation, textareas, parent state, scroll lock behind a modal |
 | [reference/motion.md](reference/motion.md) | easing and duration tokens, reduced motion, one state driving several values, hover shadows, a hover lift that keeps its hit area, page transitions, a theme switch that crossfades, a layout change that animates, a sliding tab indicator, a stagger, a text reveal, a spring curve, a card flip, an SVG part that rotates or scales, a line that draws itself |
 | [reference/show-and-hide.md](reference/show-and-hide.md) | a dialog, popover, dropdown menu, tooltip or accordion, a menu that scales from its trigger, a popover inside a modal |
-| [reference/scroll-and-viewport.md](reference/scroll-and-viewport.md) | a carousel, an overflowing row, an edge fade or shadow on a scroller, a line or bar that follows scroll progress, a scroll area between header and footer, in-page links under a sticky header, an app shell, full height that browser chrome cannot cover, a swipe surface that leaves page scroll alone, nothing wider than the viewport, scrollbars inside small scrollers, menu items that fade at the container edge |
+| [reference/scroll-and-viewport.md](reference/scroll-and-viewport.md) | a carousel, an overflowing row, an edge fade or shadow on a scroller, a line or bar that follows scroll progress, a scroll area between header and footer, in-page links under a sticky header, an app shell, full height that browser chrome cannot cover, a bottom bar that follows the keyboard, a swipe surface that leaves page scroll alone, nothing wider than the viewport, scrollbars inside small scrollers, menu items that fade at the container edge |
+| `${CLAUDE_PLUGIN_ROOT}/reference/types/web/shape-and-depth.md`, section 2 | elevation, card shadows, the ring that separates dark-mode cards |
+| `${CLAUDE_PLUGIN_ROOT}/reference/types/web/color/contrast.md` and `${CLAUDE_PLUGIN_ROOT}/reference/types/web/color/converting-colors.md` | a contrast fix, a conversion from hex, `rgb()` or `hsl()` |
 
 ## Always-on rules
 

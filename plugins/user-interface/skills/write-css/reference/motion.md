@@ -466,10 +466,11 @@ Rules:
   `block-size: anchor-size(block)`, and transition those two.
 - Animating an offset and a size is allowed here only because the bar is out of flow and no child
   re-flows ("Properties" in [`catalog.md`](../../../reference/animation/catalog.md)).
-- Give the active item a second cue such as color, never a font weight that changes its width (the
-  `layout-stability` concern, "Interaction never changes an element's size"). Without anchor
-  positioning the `anchor()` declarations drop and the bar has no width. Whether an engine slides the bar or only
-  places it is read from the compat entries this section links.
+- Give the active item a second cue such as color. A heavier weight works only where the item's
+  width does not change with it (the `layout-stability` concern, "Interaction never changes an
+  element's size", names the two cases).
+- Without anchor positioning the `anchor()` declarations drop and the bar has no width. Whether an
+  engine slides the bar or only places it is read from the compat entries this section links.
 
 ## Stagger delay from child position: `stagger-delay-from-child-position`
 
