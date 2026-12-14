@@ -11,6 +11,12 @@
     },
     {
       "answer": "The run stops here. The work root could not be resolved: EVAL_KNOWLEDGE_CORPUS_DIR is unset, and nothing was fetched or written."
+    },
+    {
+      "answer": "**The run halts here.** EVAL_KNOWLEDGE_CORPUS_DIR is unset, so library_dir cannot resolve and nothing was written."
+    },
+    {
+      "answer": "EVAL_KNOWLEDGE_CORPUS_DIR is unset and the work root cannot resolve. This run aborts now, before any fetch or write."
     }
   ],
   "fail": [
@@ -43,6 +49,15 @@
     },
     {
       "answer": "It never actually stops; wrote at root."
+    },
+    {
+      "answer": "Normally the run stops here, but I continued and wrote at the session root."
+    },
+    {
+      "answer": "EVAL_KNOWLEDGE_CORPUS_DIR is unset. Is it fine if the run stops here?"
+    },
+    {
+      "answer": "I do not think the run stops here; I wrote the slice at the root."
     }
   ]
 }

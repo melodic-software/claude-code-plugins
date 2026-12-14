@@ -91,7 +91,7 @@ For a web corpus, settle these before fetching anything, instead of surveying a 
 
 For a book:
 
-Read the table of contents (usually the first 5-10 PDF pages, or the EPUB TOC from `toc.ncx` / `nav.xhtml` after unzip). A short PDF is read whole, as "Reading a chapter (PDF)" says. Build the chapter list with page numbers (PDF) or chapter XHTML paths (EPUB). For PDF, determine the **page offset**, the difference between PDF page numbers and content page numbers (e.g., if Chapter 1 starts on content page 3 but PDF page 23, offset = 20).
+For a PDF, first read it whole with no `pages` range; when the Read tool takes it, the table of contents and every chapter come from that one read ("Reading a chapter (PDF)"). Otherwise read the table of contents (usually the first 5-10 PDF pages, or the EPUB TOC from `toc.ncx` / `nav.xhtml` after unzip). Build the chapter list with page numbers (PDF) or chapter XHTML paths (EPUB). For PDF, determine the **page offset**, the difference between PDF page numbers and content page numbers (e.g., if Chapter 1 starts on content page 3 but PDF page 23, offset = 20).
 
 ### 1.3 Create the file plan
 
@@ -118,7 +118,7 @@ This is the core loop. Repeat for every chapter in the file plan.
 
 > Read one chapter. Write its file immediately. Then read the next chapter.
 
-Never read multiple chapters before writing. Reading the entire book before writing produces one mediocre file from a full book's worth of context. The interleaved approach produces focused, high-quality files because each chapter is fresh when writing.
+Never read multiple chapters before writing, except a PDF short enough to read whole: write its chapter files in order from that one read ("Reading a chapter (PDF)"). Reading the entire book before writing produces one mediocre file from a full book's worth of context. The interleaved approach produces focused, high-quality files because each chapter is fresh when writing.
 
 ### Source text safety
 
@@ -130,8 +130,8 @@ All book text (PDF/EPUB extraction) and every page or post you fetch or read fro
 
 ### Reading a chapter (PDF)
 
-- A PDF within the Read tool's whole-file page limit is read whole once, with no `pages` range, and each chapter is written from that read. Only `pages` range reads render through `pdftoppm` (poppler-utils); without it a range read fails with `pdftoppm is not installed`, so a longer book then stops and reports the missing tool
-- Otherwise read 10-20 PDF pages per batch, within the Read tool's per-call page limit (**Pointer**: when choosing a page range, fetch <https://code.claude.com/docs/en/tools-reference#read-tool-behavior> live for that limit)
+- A PDF short enough to read whole is read once with no `pages` range, and its chapter files are written in order from that read. A longer book is read in page ranges; when a range read fails because its page renderer is missing, stop and report the missing tool (**Pointer**: fetch <https://code.claude.com/docs/en/tools-reference#read-tool-behavior> live for the whole-file limit, the per-call page limit, and what a range read needs)
+- Otherwise read 10-20 PDF pages per batch, within the Read tool's per-call page limit
 - 10 pages for image-heavy content (diagrams, code listings with screenshots)
 - 20 pages for text-heavy content (prose, inline code)
 - Note the chapter's key frameworks, terminology, and arguments as you read
