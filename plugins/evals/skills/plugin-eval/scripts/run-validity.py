@@ -253,9 +253,11 @@ record read.
 
 A should-trigger case has a `tool_used` grader on the Skill tool that requires a
 call, with no input_match or one that matches the plugin's own skills; a required
-call aimed only at another plugin's skill is scored as behavior. So is, in a run
-whose kept trace loaded the skill the prompt slash-invokes, a required call aimed
-only at another skill of the same plugin (a dispatch). A case is a no-trigger control, and exempt, when its tags (prompt.md or
+call aimed only at another plugin's skill is scored as behavior. So is a required
+call whose input match names another skill of the same plugin and not the skill
+the prompt opens by slash-invoking (a dispatch), in a run whose init line lists
+that skill and whose trace shows no failed pre-computed command; a run left with
+only dispatch graders counts as fired. A case is a no-trigger control, and exempt, when its tags (prompt.md or
 case.yaml) or description mark it one, or it has a max-0 Skill grader with no input_match (or one
 aimed at the plugin's own skills) and no grader requiring a call. A case is an
 invocation probe when its tags include `invocation-probe`, as
@@ -507,7 +509,7 @@ TRACE_ERRORS = "errors"
 TRACE_TOOLS = "tools"
 TRACE_SKILLS = "skills"
 CASE_PROMPT_TEXT = "promptMarkdown"
-SLASH_SKILL = re.compile(r"\s*/([A-Za-z0-9][\w.-]*:[A-Za-z0-9][\w.-]*)")
+SLASH_SKILL = re.compile(r"\s*/([A-Za-z0-9][\w.-]*:[A-Za-z0-9][\w.-]*)(?=\s|$)")
 TRACE_PLUGINS, LOADED_NAME, LOADED_PATH = "plugins", "name", "path"
 TRACE_PLUGIN_ERRORS = "plugin_errors"
 ERROR_PLUGIN, ERROR_TYPE, ERROR_MESSAGE, ERROR_PATH = (
@@ -3451,43 +3453,69 @@ def slash_skill(case, root):
     return found.group(1) if found.group(1).startswith(plugin + ":") else None
 
 
+def skill_inputs(skill):
+    """The Skill call inputs that name a plugin skill, in both JSON spacings."""
+    short = skill.split(":", 1)[1]
+    return [
+        json.dumps({"skill": name}, separators=separators)
+        for name in (skill, short)
+        for separators in ((", ", ": "), (",", ":"))
+    ]
+
+
 def names_skill(pattern, skill):
+    """True when the pattern matches a call to the skill; a missing or invalid
+    pattern counts as naming it."""
     if pattern is None:
         return True
     try:
         found = re.compile(pattern)
     except re.error:
         return True
-    short = skill.split(":", 1)[1]
-    return any(found.search(json.dumps({"skill": name})) for name in (skill, short))
+    return any(found.search(text) for text in skill_inputs(skill))
+
+
+def targets_other_skill(pattern, invoked, root):
+    """True when the pattern matches a call to a skill of this plugin other than
+    the invoked one."""
+    try:
+        names = os.listdir(os.path.join(root, "skills"))
+        found = re.compile(pattern)
+    except (OSError, re.error, TypeError):
+        return False
+    plugin = invoked.split(":", 1)[0]
+    return any(
+        found.search(text)
+        for name in names
+        if "%s:%s" % (plugin, name) != invoked
+        for text in skill_inputs("%s:%s" % (plugin, name))
+    )
 
 
 def dispatch_graders(case, requiring, root):
-    """Required Skill graders aimed only at another skill of this plugin than the
-    one the prompt slash-invokes: they score that skill's dispatch, not its firing."""
+    """Required Skill graders that match a call to another skill of this plugin
+    and not one to the skill the prompt slash-invokes: they score that skill's
+    dispatch, not its firing."""
     invoked = slash_skill(case, root)
     if invoked is None:
         return None, set()
     defs = {g.get(GRADER_NAME): g for g in as_list(case.get(CASE_GRADER_DEFS))}
-    return invoked, {
-        name
-        for name in requiring
-        if name in defs
-        and not names_skill(grader_input_match(case, defs[name], root), invoked)
-    }
+    dispatch = set()
+    for name in requiring:
+        if name not in defs:
+            continue
+        pattern = grader_input_match(case, defs[name], root)
+        if not names_skill(pattern, invoked) and targets_other_skill(
+            pattern, invoked, root
+        ):
+            dispatch.add(name)
+    return invoked, dispatch
 
 
 def slash_fired(run, skill):
-    """True when the run's kept trace loaded the slash-invoked skill without a
-    failed pre-computed command."""
-    skills = next(
-        (
-            line.get(TRACE_SKILLS)
-            for line in run.trace or []
-            if (line.get(LINE_TYPE), line.get(LINE_SUBTYPE)) == TRACE_INIT
-        ),
-        None,
-    )
+    """True when the run's init line lists the slash-invoked skill and the trace
+    shows no failed pre-computed command."""
+    skills = init_line(run).get(TRACE_SKILLS)
     return isinstance(skills, list) and skill in skills and load_failure(run) is None
 
 

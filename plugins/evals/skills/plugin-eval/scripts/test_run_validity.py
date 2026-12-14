@@ -4762,10 +4762,10 @@ class RunValidityTest(unittest.TestCase):
         self.assertVerdict(proc, "VALID", 0)
         self.assertNotIn("unfired:", proc.stdout)
 
-    def slash_dispatch(self, skills):
+    def slash_dispatch(self, skills, match='"skill"\\s*:\\s*"(?:suite:)?other"'):
         """Case 2 slash-invokes suite:methodology and requires only a Skill call
-        to suite:other, which its with-arm run missed; the run's kept trace
-        loads the given skills."""
+        matching the given input match (by default one to suite:other), which
+        its with-arm run missed; the run's init line lists the given skills."""
         result = self.suite_with_guard(2, '"skill"\\s*:\\s*"claude-api"')
         (self.dir / "suite" / "skills" / "other").mkdir(parents=True)
         case = result["cases"][2]
@@ -4777,7 +4777,7 @@ class RunValidityTest(unittest.TestCase):
                 "config": {
                     "tool": "Skill",
                     "min": 1,
-                    "input_match": '"skill"\\s*:\\s*"(?:suite:)?other"',
+                    "input_match": match,
                 },
             }
         ]
@@ -4815,6 +4815,36 @@ class RunValidityTest(unittest.TestCase):
         proc = self.run_script(self.write(result), "--runs", "1")
         self.assertVerdict(proc, "INVALID", 1)
         self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
+
+    def test_a_missed_call_to_the_slash_skill_itself_in_compact_json_is_unfired(
+        self,
+    ):
+        result = self.slash_dispatch(
+            ["suite:methodology", "suite:other"], '"skill":"(?:suite:)?methodology"'
+        )
+        proc = self.run_script(self.write(result), "--runs", "1")
+        self.assertVerdict(proc, "INVALID", 1)
+        self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
+
+    def test_a_missed_call_to_no_skill_of_the_plugin_after_the_slash_skill_fired_is_unfired(
+        self,
+    ):
+        result = self.slash_dispatch(
+            ["suite:methodology", "suite:other"], '"skill"\\s*:\\s*"claude-api"'
+        )
+        proc = self.run_script(self.write(result), "--runs", "1")
+        self.assertVerdict(proc, "INVALID", 1)
+        self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
+
+    def test_a_compact_json_dispatch_after_the_slash_skill_fired_is_not_unfired(
+        self,
+    ):
+        result = self.slash_dispatch(
+            ["suite:methodology", "suite:other"], '"skill":"(?:suite:)?other"'
+        )
+        proc = self.run_script(self.write(result), "--runs", "1")
+        self.assertNotIn("unfired:", proc.stdout)
+        self.assertVerdict(proc, "VALID", 0)
 
     def test_an_own_skill_grader_that_also_matches_args_stays_the_fired_check(self):
         result = self.suite_with_guard(2, '"skill"\\s*:\\s*"claude-api"')
