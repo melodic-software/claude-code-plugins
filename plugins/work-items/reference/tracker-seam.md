@@ -224,11 +224,11 @@ never restate it. Verb forms are in `${CLAUDE_PLUGIN_ROOT}/tools/work-item-track
    or, when that is absent or empty, in the default `WIT_HUMAN_FLOOR_STATUS_STATES`
    (in [`${CLAUDE_PLUGIN_ROOT}/tools/work-item-tracker/lib/labels.sh`](${CLAUDE_PLUGIN_ROOT}/tools/work-item-tracker/lib/labels.sh)).
    A hold label holds nothing on field storage; to hold an item, set its Work status. Those states
-   are Work status option names; a `config.hold_states` list takes no `config.role_labels` remap. On `labels` storage the
+   are Work status option names and take no `config.role_labels` remap. On `labels` storage the
    human-gated role label (resolved as in "Role-label resolution is an action-entry invariant"
    above) or a `hold_labels` label holds it.
    When `config.hold_states` is absent or empty, an option named for the human-gated or
-   owner-decision role label is a hold state as well. On `labels` storage the label `needs-human`
+   owner-decision role label is a hold state as well. A list set in `config.hold_states` is read as written. On `labels` storage the label `needs-human`
    holds too when the human-gated role is remapped.
 5. **Who set the value.** Decision readers (the autonomous frontier, the work-loop's drain-terminal
    test) take setter trust from `get-statuses`, which counts only trusted setters when the binding
