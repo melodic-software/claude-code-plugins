@@ -56,7 +56,9 @@ Record an interaction, and then scrub through the recording straight in your bro
 
 You get a timeline you can drag through, and the page freezes at whatever frame you're sitting on.
 I want to emphasize that this is not a video of that frame, it's the *actual DOM* at that frame, so
-you can inspect it in devtools.
+you can inspect it in devtools. Inline values, and a page-wide rule that turns transitions and
+animations off, can belong to the tool that froze the frame: read the page's own declared rules
+beneath them.
 
 ## Annotate the frame
 
@@ -120,8 +122,8 @@ When the user wants motion reviewed, run this (the order is the point):
    moment; it does not have to reconstruct which element or which moment was meant.
 
 In the audit every step but reading the copy is the user's. The audit builds and records nothing:
-it reads what the user pastes, and changes code only under `--fix`, one finding at a time after a
-yes. It reports step 2 as a check for the user to run, and, after any change, a second capture of
+it reads what the user pastes, and changes code only under `--fix`, for the findings the user names
+from the numbered list. It reports step 2 as a check for the user to run, and, after any change, a second capture of
 the same interaction compared with the first, to show the change moved only what was asked.
 
 ## Reading an export
@@ -148,7 +150,9 @@ What an export can hold:
   through it is. A property driven by script carries no declared duration or easing; find its
   driver in code.
 - **What it left out.** A count of the ambient animations it did not list, and a note naming any
-  section it withheld. A section that is absent with no such note was not recorded.
+  section it withheld. A section that is absent with no such note was not recorded. When a finding
+  needs a withheld section, ask for the same frame in fuller detail, or capture it under "Capturing it
+  here"; never infer it.
 
 Reading rules:
 
@@ -163,6 +167,9 @@ Reading rules:
   before reporting it.
 - Compare when a change arrived across two captures of the same interaction: a class that came
   inside the click's handler and now comes much later through a timer is a debounce regression.
+- Align two captures at the event that started them, and compare progress and end state, not the same
+  millisecond. Compare performance only between full-speed passes of the same kind. One capture that
+  settles while the other never does is a finding.
 - On a heavy page the recorder can widen its frame spacing. A flaw shorter than the spacing can fall
   between two frames: scope the capture to the element, or step it more finely.
 - A finding read from an export cites the frame it came from: the moment, the element, and the
@@ -197,4 +204,6 @@ is paused and stepped frame by frame, with each value read from computed style.
 A recipe capture holds the frame and the Elements section above: per sampled frame, each animation
 on the element under review with its property, from and to values, current value, duration, easing
 and progress. It has no interaction state, annotations, triggers or count of ambient animations,
-and its performance figures come from a separate pass at full speed. Read only what it holds.
+and its performance figures come from a separate pass at full speed. Read only what it holds. It lists
+only the animations the document reports, so canvas and WebGL motion is absent, and an empty capture
+does not mean no motion: screenshot the canvas at each step, or record video and step through it.

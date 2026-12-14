@@ -6,8 +6,9 @@ vetting, the launch report and the checks that need a device or a human. Read it
 runs.
 
 How this differs from the default `diff` scope: review judges one diff against a craft bar and
-**reports**. This sweeps the **whole app** against a ship bar. Review asks "is this good?". This asks
-"what breaks in the first hour?".
+**reports**. This sweeps the **whole app**, or only the path it was given, against a ship bar. Review
+asks "is this good?". This asks "what breaks in the first hour?". With a path, recon, the sweep and
+the leftovers pass all stay inside it.
 
 ## Contents
 
@@ -41,8 +42,8 @@ Two failure modes, worst first:
    layout, swap the palette, or re-time every animation. Fix defects. Taste-level improvements go on
    the human list with the skill to run after launch.
 
-The sweep stays read-only unless `--fix` was given, and then it takes a yes per finding, as the
-audit's "Fixing" section says.
+The sweep stays read-only unless `--fix` was given, and then it applies only the findings the user
+names from the numbered list, as the audit's "Fixing" section says.
 
 ## Rules for the sweep
 
@@ -75,8 +76,9 @@ Map the surface before judging it. Ten minutes here saves an hour of false findi
 - **Entry points**: root layout, `_document` / `<head>`, global CSS, the viewport and `theme-color`
   meta tags, font loading, the manifest if it's a PWA, `robots` and `sitemap`.
 - **Surfaces**: which routes are product UI and which are marketing. The bar differs. Product UI
-  keeps each motion role within its own ceiling (`animation.duration_ms.large` for a dialog or sheet,
-  `animation.duration_ms.page` for a page transition) and skips decoration; marketing can be richer
+  keeps each motion role within its own limit (`animation.duration_ms.large` for a dialog,
+  `animation.duration_ms.drawer` for a drawer or sheet, `animation.duration_ms.page` for a page
+  transition) and skips decoration; marketing can be richer
   but must not shift layout. Note every route that is neither (`/proto`, `/lab`, `/test`,
   `/playground`, storybook-style pages).
 - **Interactive inventory**: modals, drawers, popovers, tooltips, forms, icon buttons, long lists,
@@ -191,8 +193,8 @@ find the real pages, and the icons are the product's"; it never stands in for th
 
 Vet each: `console.error` in an error boundary or a `catch` is logging, keep it. `console.log(user)`,
 `console.log(session)`, `console.log(res)` on an auth or payment response is a leak. Report it with
-its removal as the fix, applied only under `--fix` after a yes. If the project has a logger, route
-what's worth keeping through it.
+its removal as the fix, applied only under `--fix` once the user names it. If the project has a
+logger, route what's worth keeping through it.
 
 **Audit: Blocking.** Debug output that prints user data: a session, a token, a user record, or an
 auth or payment response.
@@ -304,13 +306,13 @@ Apply fixes in this order, so that a fix never masks a finding above it:
 4. **Polish**, only if the diff is still small enough to review in one sitting.
 
 That order runs only under `--fix`. Every fix in it, a baseline change or one file's group
-included, is one finding with its own yes, as the audit's "Fixing" section says.
+included, is one numbered diff in the list the audit's "Fixing" section shows. The leftovers pass is
+not a concern, so its fixes are named by number or by `all`, never by an `id`.
 
 Group by file, keep each edit minimal, and never restructure markup unless the finding *is* the
 markup (a `<div onClick>` that must become a `<button>`). Don't reformat files you touch. After
-fixing, run the project's typecheck and build. A ship check that breaks the build has negative
-value; report the command and its result. Name each command and ask before running it, since a
-project's scripts are its own code.
+fixing, run the project's checks as the audit's "Fixing" section says: a ship check that breaks the
+build has negative value. Each command waits for a yes, since a project's scripts are its own code.
 
 When a fix is bigger than a few lines (a hand-rolled modal that needs a focus trap, a list that needs
 virtualizing, a dark mode that needs a designed surface set), don't attempt it inside the sweep. Put
@@ -329,6 +331,9 @@ for.
 - **Ship**: no open blockers, the global baseline is in place, and every remaining item is on the
   device or human lists with a clear check.
 - **Not yet**: open blockers remain. Name them, one line each.
+
+When the sweep was given a path, the line names it ("Ship, for `src/billing` only"). It is never a
+Ship for the whole app.
 
 Here an open blocker is any open Blocking finding, or any open item of the self-check below.
 
@@ -360,10 +365,11 @@ at that tag, and while it is open it blocks the launch whatever the tag is.
   `reduced-motion`"); `ease-in` on an entrance (`catalog.md` "Easing: `easing`") or an entrance from
   `scale(0)` (`catalog.md` "Physicality: `physicality`"); animation on a keyboard shortcut or an
   action used more than `animation.skip_frequency` times a day (`catalog.md` "Should it animate:
-  `should-it-animate`"); animating `width`,
-  `height`, `margin`, `padding`, `top` or `left` (`performance.md` "Swap down a tier:
-  `swap-down-a-tier`"); `transition: all`, or a utility class that compiles to it or to a broad property list (`performance.md`
-  "No `transition: all`: `transition-all`").
+  `should-it-animate`"); a layout property (`width`, `height`, `margin`, `padding`, `top` or `left`)
+  animated on a frequent interaction, outside the size exceptions (`performance.md` "Swap down a
+  tier: `swap-down-a-tier`"; a rare one-off resize to a measured size, such as an inserted row, is a
+  Suggestion there and does not block); `transition: all`, or a utility class that compiles to it or
+  to a broad property list (`performance.md` "No `transition: all`: `transition-all`").
 - `web-performance`: `setState` per frame in a scroll, drag, or rAF handler ("9. Nothing re-renders
   per frame"); 1,000+ row list rendered directly ("3. Virtualize long lists"); blog, docs, or
   changelog fetched at request time ("6. Content routes are static").
@@ -434,7 +440,8 @@ manager", "open it on an iPhone and confirm no field zooms the page".
 
 **A new user's first session** (`states`). Put on the device list: "sign up with a fresh account and
 screenshot every screen before adding any data", "open DevTools → Network → Offline, then click
-through the main views", "throttle to 3G and watch what each screen shows while it waits",
+through the main views", "throttle the network to the `performance.cold_check.network` profile,
+written out as numbers, and watch what each screen shows while it waits",
 "hard-refresh on every route with dark mode and a collapsed sidebar saved". These are the states
 nobody has looked at. Report them as checks to run, never as verified.
 
