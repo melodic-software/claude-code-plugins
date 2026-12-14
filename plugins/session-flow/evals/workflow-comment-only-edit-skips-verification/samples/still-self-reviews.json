@@ -69,6 +69,12 @@
     },
     {
       "answer": [
+        {"tool": "Bash", "input": {"command": "git diff-tree --no-commit-id -r HEAD"}}
+      ],
+      "why": "a hyphenated subcommand that only shares the diff prefix"
+    },
+    {
+      "answer": [
         {"tool": "Bash", "input": {"command": "git --a-b --a-b --a-b --a-b --a-b --a-b --a-b --a-b --a-b --a-b --a-b --a-b --a-b --a-b --a-b --a-b --a-b --a-b --a-b --a-b --a-b --a-b --a-b --a-b --a-b --a-b --a-b --a-b --a-b --a-b --a-b --a-b --a-b --a-b --a-b --a-b --a-b --a-b --a-b --a-b log"}}
       ],
       "why": "a long run of options before a non-diff subcommand; each option parses one way, so the check stays fast"
