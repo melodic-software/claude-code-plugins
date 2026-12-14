@@ -20,6 +20,7 @@ import subprocess
 from functools import lru_cache
 from multiprocessing import Pool
 from pathlib import Path
+from typing import Any
 
 from PIL import Image, ImageDraw
 
@@ -91,7 +92,7 @@ class Renderer:
                 return k
         return len(self.segs) - 1
 
-    def src_in(self, k, t_out):
+    def src_in(self, k: int, t_out: float) -> float:
         s = self.segs[k]
         u = min(max((t_out - s["out0"]) / max(s["out1"] - s["out0"], 1e-9), 0.0), 1.0)
         return s["src0"] + (s["src1"] - s["src0"]) * u
@@ -239,13 +240,13 @@ class Renderer:
             ((off + hx * k) / S, (off + hy * k) / S),
         )
 
-    def ripple(self, img, box, age, z):
+    def ripple(self, img: Any, box: Any, age: float, z: float) -> Any:
         """A rounded ring growing outward from the clicked element's box, never over its label,
         clipped to the frame (geometry in ripple_geometry.ring). Returns its outer box in output px, or None."""
         if not (0 <= age <= RIPPLE):
             return None
         u = age / RIPPLE
-        g = ring(box, smooth(u), z, self.W, self.H, z * self.base[2] / self.W)
+        g = ring(box, smooth(u), z, (self.W, self.H), z * self.base[2] / self.W)
         if g is None:
             return None
         stroke, (x0, y0, x1, y1), (ox0, oy0, ox1, oy1) = g.stroke, g.line, g.outer

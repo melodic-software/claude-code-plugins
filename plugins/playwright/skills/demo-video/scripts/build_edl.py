@@ -36,6 +36,7 @@ import bisect
 import json
 import math
 from pathlib import Path
+from typing import Any, NoReturn
 
 import numpy as np
 
@@ -63,7 +64,7 @@ def parse_layers(style, spec, audio_dir=None):
     return layers
 
 
-def counts(integ, x0, y0, x1, y1, W, H):
+def counts(integ: Any, x0: Any, y0: Any, x1: Any, y1: Any, W: int, H: int) -> Any:
     """Vectorized area counts on an integral image; x*/y* broadcast to one shape."""
     x0 = np.clip(np.floor(x0), 0, W).astype(int)
     x1 = np.clip(np.ceil(x1), 0, W).astype(int)
@@ -72,7 +73,7 @@ def counts(integ, x0, y0, x1, y1, W, H):
     return integ[y1, x1] - integ[y0, x1] - integ[y1, x0] + integ[y0, x0]
 
 
-def move_seconds(origin, z, X, Y, W, H, motion):
+def move_seconds(origin: Any, z: float, X: Any, Y: Any, W: int, H: int, motion: Any) -> Any:
     """move_duration from `origin` to every candidate rect (zoom z, top-left X, Y), vectorized."""
     z0 = W / origin[2]
     dz = abs(math.log(z / z0))
@@ -168,7 +169,7 @@ def union_ink(keys, W, H, word_gap):
     return ink
 
 
-def in_shot(r, tb, W, H, margin):
+def in_shot(r: Any, tb: Any, W: int, H: int, margin: float) -> bool:
     """quality_control.py's target-headroom test: the box is inside rect r with `margin` on every side that is
     not the page boundary."""
     return ((tb[0] >= r[0] + margin or r[0] < 1) and (tb[1] >= r[1] + margin or r[1] < 1) and
@@ -228,7 +229,7 @@ def main(argv=None):
     full = [0.0, 0.0, float(W), float(H)]
     errs = []
 
-    def refuse(problem, rules):
+    def refuse(problem: str, rules: list[str]) -> NoReturn:
         Path(a.out).unlink(missing_ok=True)
         raise SystemExit(problem + ':\n  ' + '\n  '.join(rules))
 
@@ -395,17 +396,17 @@ def main(argv=None):
 
     segments, forbidden = [], []
 
-    def seg(src0, src1, dur, step, kind):
+    def seg(src0: float, src1: float, dur: float, step: str, kind: str) -> None:
         segments.append({'src0': src0, 'src1': src1, 'dur': dur, 'step': step, 'kind': kind})
 
     seg(start_t, steps[0]['mv']['t'], P['lead_in'], steps[0]['id'], 'lead')
     for k, stp in enumerate(steps):
         s, mv, ck, st, typ = stp['id'], stp['mv'], stp['ck'], stp['st'], stp['typ']
 
-        def real(src0, src1, paced, floor=0.0):
+        def real(src0: float, src1: float, paced: float, floor: float = 0.0, slowed: bool = s in animated) -> float:
             """Output seconds of a post-click segment: its pacing value, or its own length at real speed when
             the step was slowed for capture."""
-            return max((src1 - src0) / slow if s in animated else paced, floor)
+            return max((src1 - src0) / slow if slowed else paced, floor)
         seg(mv['t'], mv['t1'], max(P['move'], stp.get('travel', 0.0)), s, 'move')
         seg(mv['t1'], ck['t'], P['pre_click'], s, 'pre-click')
         if typ:
@@ -452,8 +453,8 @@ def main(argv=None):
         elif stp['navigates']:
             dur = max(P['hold'], P['after_cut'] + in_d + 1.0)
         else:
-            # A crop has no camera drift to break a still, so the settle before the hold counts against the limit.
-            dur = min(P['hold'], cfg['quality_control']['still_max'] - P['typed_to_settle']) if crop else P['hold']
+            longest_undrifted_hold = cfg['quality_control']['still_max'] - P['typed_to_settle']
+            dur = min(P['hold'], longest_undrifted_hold) if crop else P['hold']
         read = read_seconds(stp['outcome'], CAP) if stp['outcome'] and layers['captions'] else 0.0
         dur = max(dur, P['after_cut'] + in_d + read)
         seg(st['t'], nxt_mv if nxt_mv else min(st['t'] + (dur if stp['hover'] else 1.5), end_t), dur, s, 'hold')
@@ -568,7 +569,7 @@ def main(argv=None):
     segments[:] = [sg for sg in segments if sg['dur'] > 1e-6]
     total = retime()
 
-    def out_of(t, kind=None, step=None):
+    def out_of(t: float, kind: str | None = None, step: str | None = None) -> float:
         for sg in segments:
             if (kind is None or (sg['kind'] == kind and sg['step'] == step)) and sg['src0'] <= t <= sg['src1']:
                 return sg['out0'] + (sg['out1'] - sg['out0']) * (t - sg['src0']) / max(sg['src1'] - sg['src0'], 1e-9)

@@ -35,6 +35,7 @@ import subprocess
 import sys
 from functools import lru_cache
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageOps
@@ -79,7 +80,7 @@ def decode(video, w, h):
     return np.frombuffer(raw, np.uint8).reshape(-1, h, w).astype(np.float32)
 
 
-def grab_rgb(video, fi, fps, w, h):
+def grab_rgb(video: str | Path, fi: int, fps: int, w: int, h: int) -> bytes:
     """Frame fi of video as rgb24 bytes, for a contact-sheet tile."""
     raw = subprocess.run(
         [
@@ -130,7 +131,9 @@ class Registrar:
     of the template (rows >= `rows`): a caption pill is drawn there, not part of the page. `crop` is the part of
     the capture the video shows, in capture px, or None for all of it."""
 
-    def __init__(self, W, H, zmax, rows, crop=None):
+    def __init__(
+        self, W: int, H: int, zmax: float, rows: int, crop: Any = None
+    ) -> None:
         self.W, self.H, self.zmax, self.rows = W, H, zmax, rows
         self.full = lru_cache(maxsize=8)(
             lambda p: Image.open(p).crop(crop).convert("L")
@@ -456,7 +459,8 @@ def main(argv=None):
     in_motion |= {
         i
         for sg in edl["segments"]
-        if sg["step"] in slowed and sg.get("kind") in ("open", "modal", "results", "settle")
+        if sg["step"] in slowed
+        and sg.get("kind") in ("open", "modal", "results", "settle")
         for i in runtime
         if sg["out0"] - 1e-3 <= i / fps < sg["out1"] + 1 / fps
     }

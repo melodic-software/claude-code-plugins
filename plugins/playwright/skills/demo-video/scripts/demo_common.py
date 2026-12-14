@@ -5,8 +5,10 @@ timing rule, the cursor path, the page-change measure and the caption pill geome
 import json
 import math
 import subprocess
+from collections.abc import Mapping, Sequence
 from functools import lru_cache
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 from PIL import Image, ImageFont
@@ -28,7 +30,7 @@ FONT_CANDIDATES = (
 )
 
 
-def load_config(override=None):
+def load_config(override: str | Path | None = None) -> Any:
     """defaults.json, with any keys of the override file (same shape) replacing the defaults."""
     cfg = json.loads(DEFAULTS.read_text())
     if override:
@@ -49,7 +51,12 @@ def smooth(u):
     return u * u * u * (u * (u * 6 - 15) + 10)
 
 
-def cursor_point(frm, to, bow, u):
+def cursor_point(
+    frm: Mapping[str, float],
+    to: Mapping[str, float],
+    bow: Sequence[float] | None,
+    u: float,
+) -> tuple[float, ...]:
     """Where the cursor is at time share `u` of a move: cubic ease-in-out along a Bezier path whose handles sit
     off the straight line by the signed fractions `bow` ([start, end]) of the travel; no bow is a straight line.
     cursor_path.mjs holds the same expression for the recorder, operation for operation."""
@@ -85,7 +92,7 @@ def font(size, path=None):
     return ImageFont.load_default(size)
 
 
-def pill_width(text, cfg, font_path=None):
+def pill_width(text: str, cfg: Any, font_path: str | None = None) -> int:
     """Output px width of a caption pill: badge, gap, text, end padding."""
     c = cfg["captions"]
     return int(font(c["font_size"], font_path).getlength(text) + c["pill_h"] + 36)
@@ -97,7 +104,13 @@ def anchor_box(name, w, W, H, cfg):
     return (x, H - c["margin"] - c["pill_h"], w, c["pill_h"])
 
 
-def move_duration(r0, r1, nominal, W, motion):
+def move_duration(
+    r0: Sequence[float],
+    r1: Sequence[float],
+    nominal: float,
+    W: float,
+    motion: Mapping[str, float],
+) -> float:
     """Shortest duration >= nominal (and >= min_move_duration) for an eased move from rect r0 to r1
     that keeps zoom and pan rates and accelerations within the motion limits. Zoom is measured as
     d ln(scale)/dt; pan as content speed in frame widths per second."""
@@ -122,7 +135,7 @@ def move_duration(r0, r1, nominal, W, motion):
     return round(t * 1.02, 3)
 
 
-def pan_travel(r0, r1, W):
+def pan_travel(r0: Sequence[float], r1: Sequence[float], W: float) -> float:
     """Content travel of a move, in frame widths at the tighter of the two zooms."""
     c0 = (r0[0] + r0[2] / 2, r0[1] + r0[3] / 2)
     c1 = (r1[0] + r1[2] / 2, r1[1] + r1[3] / 2)
@@ -196,7 +209,7 @@ def _change_view(path):
     )
 
 
-def page_change(a, b):
+def page_change(a: str | Path, b: str | Path) -> float:
     """Share of pixels that differ between two captures (480x270 gray, step > 24). quality_control.py treats a
     change at or above quality_control.nav_change_min as a page cut the camera must be still across."""
     if str(a) == str(b):

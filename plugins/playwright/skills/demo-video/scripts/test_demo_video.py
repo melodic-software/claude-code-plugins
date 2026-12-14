@@ -8,6 +8,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from typing import Any
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -28,12 +29,12 @@ W, H = 960, 540
 T0 = 1000.0
 
 
-def _font(size):
+def _font(size) -> Any:
     from demo_common import font
     return font(size)
 
 
-def draw_page(name, typed='', results=False):
+def draw_page(name: str, typed: str = '', results: bool = False) -> Any:
     img = Image.new('RGB', (W, H), (255, 255, 255))
     d = ImageDraw.Draw(img)
     small, mid, big = _font(15), _font(20), _font(40)
@@ -79,7 +80,7 @@ def draw_docs_with_button():
     return img
 
 
-def draw_modal(typed='', results=False):
+def draw_modal(typed: str = '', results: bool = False) -> Any:
     img = draw_docs_with_button()
     d = ImageDraw.Draw(img)
     small = _font(15)
@@ -95,7 +96,7 @@ def draw_modal(typed='', results=False):
     return img
 
 
-def state_at(t, modal=False):
+def state_at(t: float, modal: bool = False) -> Any:
     if modal and 1009.0 <= t < 1015.4:
         key = state_at(t)
         return ('modal', key[1], key[2])
@@ -113,7 +114,7 @@ def state_at(t, modal=False):
     return ('trace', '', False)
 
 
-def make_capture(out, modal=False):
+def make_capture(out: Path, modal: bool = False) -> None:
     (out / 'frames').mkdir(parents=True)
     frames, cache = [], {}
     t = T0
@@ -183,11 +184,11 @@ SCRIPT = {
 }
 
 
-def run(*args):
+def run(*args: object) -> subprocess.CompletedProcess[str]:
     return subprocess.run([sys.executable, *map(str, args)], capture_output=True, text=True, cwd=HERE)
 
 
-def rewrite(src, dst, fn):
+def rewrite(src: Path, dst: Path, fn: Any) -> None:
     dec = subprocess.Popen(['ffmpeg', '-v', 'error', '-i', str(src), '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], stdout=subprocess.PIPE)
     enc = subprocess.Popen(['ffmpeg', '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{W}x{H}', '-r', '30',
                             '-i', '-', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '16', '-pix_fmt', 'yuv420p', str(dst)],
@@ -228,12 +229,12 @@ class DemoPipelineSmoke(unittest.TestCase):
         if not os.environ.get('DEMO_VIDEO_KEEP'):
             shutil.rmtree(cls.tmp, ignore_errors=True)
 
-    def quality_control(self, video, edl=None, name='quality-control'):
+    def quality_control(self, video: Path, edl: Path | None = None, name: str = 'quality-control') -> tuple[Any, Any]:
         r = run('quality_control.py', edl or self.edl, video, self.tmp / name)
         report = json.loads((self.tmp / name / 'quality-control.json').read_text()) if (self.tmp / name / 'quality-control.json').exists() else None
         return r, report
 
-    def failed(self, report):
+    def failed(self, report: Any) -> set[str]:
         return {c['check'] for c in report['checks'] if c['status'] == 'FAIL'}
 
     def test_produced_video_passes_quality_control(self):
@@ -276,7 +277,7 @@ class DemoPipelineSmoke(unittest.TestCase):
         layers = json.loads(edl_path.read_text())['layers']
         self.assertEqual({k for k, v in layers.items() if v}, {'cursor', 'ripple'})
 
-    def variant_capture(self, name, edit, **top):
+    def variant_capture(self, name: str, edit: Any, **top: object) -> Path:
         """A copy of the fixture capture whose events pass through edit(events), with `top` keys set beside them."""
         dst = self.tmp / name
         shutil.copytree(self.tmp / 'capture', dst)
@@ -286,26 +287,26 @@ class DemoPipelineSmoke(unittest.TestCase):
         (dst / 'timeline.json').write_text(json.dumps(tl))
         return dst
 
-    def build(self, capture, name, *args):
+    def build(self, capture: Path, name: str, *args: object) -> tuple[subprocess.CompletedProcess[str], Any]:
         """(result, the written EDL or None) of build_edl.py over `capture`."""
         path = self.tmp / f'edl-{name}.json'
         r = run('build_edl.py', capture, self.tmp / 'script.json', path, *args)
         return r, json.loads(path.read_text()) if path.exists() else None
 
-    def render(self, name, *args):
+    def render(self, name: str, *args: str) -> tuple[Path, Any]:
         """(the video, its render log's frames) of produce.py over the EDL build() wrote for `name`."""
         out = self.tmp / f'{name}.mp4'
         r = run('produce.py', self.tmp / f'edl-{name}.json', out, '--preset', 'veryfast', *args)
         self.assertEqual(r.returncode, 0, r.stderr)
         return out, json.loads(out.with_suffix('.render.json').read_text())['frames']
 
-    def frame_size(self, video):
+    def frame_size(self, video: Path) -> list[int]:
         out = subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height',
                               '-of', 'csv=p=0', str(video)], capture_output=True, text=True, check=True).stdout
         return [int(v) for v in out.strip().split(',')]
 
     @staticmethod
-    def click_in_place(ev):
+    def click_in_place(ev: Any) -> None:
         for e in ev:
             if e['name'] in ('click', 'settled') and e['step'] == 'open-result':
                 e['url'] = 'file:///docs.html'
@@ -313,7 +314,7 @@ class DemoPipelineSmoke(unittest.TestCase):
     def test_a_component_crop_shapes_the_frame_and_passes_quality_control(self):
         panel = [250, 222, 380, 150]
 
-        def edit(ev):
+        def edit(ev: Any) -> None:
             ev[:] = [e for e in ev if e.get('step') != 'get-started' or e['name'] == 'move']
             ev.insert(0, {'name': 'crop', 't': 1000.5, 'box': panel})
             self.click_in_place(ev)
@@ -333,13 +334,13 @@ class DemoPipelineSmoke(unittest.TestCase):
         self.assertEqual(next(c for c in report['checks'] if c['check'] == 'capture-match')['status'], 'PASS')
 
     def test_a_crop_off_the_page_or_without_its_click_targets_is_refused(self):
-        def off_page(ev):
+        def off_page(ev: Any) -> None:
             ev.insert(0, {'name': 'crop', 't': 1000.5, 'box': [700, 400, 400, 80]})
         r, edl = self.build(self.variant_capture('capture-crop-off', off_page), 'crop-off')
         self.assertEqual((r.returncode, edl), (1, None), r.stdout + r.stderr)
         self.assertIn('crop component [700, 400, 400, 80] is not inside the 960x540 page; scroll it into view in the replay', r.stderr)
 
-        def elsewhere(ev):
+        def elsewhere(ev: Any) -> None:
             ev.insert(0, {'name': 'crop', 't': 1000.5, 'box': [250, 222, 380, 150]})
         r, edl = self.build(self.variant_capture('capture-crop-elsewhere', elsewhere), 'crop-elsewhere')
         self.assertEqual((r.returncode, edl), (1, None), r.stdout + r.stderr)
@@ -378,7 +379,7 @@ class DemoPipelineSmoke(unittest.TestCase):
         self.assertEqual(edl['fps'], 24)
 
     def test_a_recorded_bow_reaches_the_drawn_cursor(self):
-        def edit(ev):
+        def edit(ev: Any) -> None:
             next(e for e in ev if e['name'] == 'move' and e['step'] == 'search')['bow'] = [0.2, 0.2]
         r, edl = self.build(self.variant_capture('capture-bow', edit), 'bow', '--style', 'plain')
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
@@ -391,7 +392,7 @@ class DemoPipelineSmoke(unittest.TestCase):
         self.assertGreater(off, 20)
 
     def test_the_drawn_sprite_follows_the_page_s_cursor(self):
-        def edit(ev):
+        def edit(ev: Any) -> None:
             ev += [{'name': 'cursor', 't': 1000.1, 'kind': 'default'}, {'name': 'cursor', 't': 1003.0, 'kind': 'pointer'},
                    {'name': 'cursor', 't': 1008.0, 'kind': 'text'}, {'name': 'cursor', 't': 1013.0, 'kind': 'grab'}]
         r, edl = self.build(self.variant_capture('capture-kinds', edit), 'kinds', '--style', 'plain')
@@ -406,13 +407,13 @@ class DemoPipelineSmoke(unittest.TestCase):
         self.assertTrue(all(1008.0 <= t < 1013.0 for t in seen['text']))
 
     def test_a_slowed_step_plays_back_at_real_speed(self):
-        def edit(ev):
+        def edit(ev: Any) -> None:
             ev.append({'name': 'animation', 'step': 'search', 't': 1008.7, 't1': 1011.3})
         r, edl = self.build(self.variant_capture('capture-slow', edit, animation_slow=10), 'slow')
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         _, plain = self.build(self.tmp / 'capture', 'not-slow')
         seen = set()
-        for s, p in zip(edl['segments'], plain['segments']):
+        for s, p in zip(edl['segments'], plain['segments'], strict=True):
             if s['step'] == 'search' and s['kind'] in ('open', 'results'):
                 seen.add(s['kind'])
                 self.assertAlmostEqual(s['out1'] - s['out0'], (s['src1'] - s['src0']) / 10, delta=1e-3)
@@ -447,14 +448,14 @@ class DemoPipelineSmoke(unittest.TestCase):
         self.assertEqual(self.failed(report), set(), r.stdout)
 
     def test_animate_on_a_navigating_step_is_refused(self):
-        def edit(ev):
+        def edit(ev: Any) -> None:
             ev.append({'name': 'animation', 'step': 'get-started', 't': 1004.1, 't1': 1005.3})
         r, edl = self.build(self.variant_capture('capture-slow-nav', edit, animation_slow=10), 'slow-nav')
         self.assertEqual((r.returncode, edl), (1, None), r.stdout + r.stderr)
         self.assertIn('step get-started: animate on a navigating step shows nothing', r.stderr)
 
-    def hover_capture(self, name, hold):
-        def edit(ev):
+    def hover_capture(self, name: str, hold: float | None) -> Path:
+        def edit(ev: Any) -> None:
             ev[:] = [e for e in ev if e.get('step') != 'open-result' or e['name'] in ('move', 'click')]
             for e in ev:
                 if e['name'] == 'click' and e['step'] == 'open-result':
@@ -487,7 +488,7 @@ class DemoPipelineSmoke(unittest.TestCase):
         self.assertEqual(self.failed(report), set(), r.stdout)
 
     def test_a_step_with_neither_click_nor_hover_is_refused(self):
-        def edit(ev):
+        def edit(ev: Any) -> None:
             ev[:] = [e for e in ev if not (e['name'] == 'click' and e['step'] == 'search')]
         r, edl = self.build(self.variant_capture('capture-no-click', edit), 'no-click')
         self.assertEqual((r.returncode, edl), (1, None), r.stdout + r.stderr)
@@ -495,7 +496,7 @@ class DemoPipelineSmoke(unittest.TestCase):
 
     STEPPED = 13
 
-    def stepped_capture(self, name, drop=None):
+    def stepped_capture(self, name: str, drop: int | None = None) -> Path:
         """The fixture with its last step in place and recorded frame by frame: a panel slides in on an ease-out
         curve over STEPPED frames at 30 fps. `drop` leaves that stepped frame out of the timeline."""
         dst = self.variant_capture(name, self.click_in_place)
@@ -541,7 +542,7 @@ class DemoPipelineSmoke(unittest.TestCase):
         self.assertIn('recorded frame by frame at 30 fps, but output.fps is 60', r.stderr)
 
     def test_move_only_step_is_cursor_travel(self):
-        def edit(ev):
+        def edit(ev: Any) -> None:
             k = next(i for i, e in enumerate(ev) if e['name'] == 'move' and e['step'] == 'search')
             ev[k]['from'] = {'x': 700, 'y': 60}
             ev.insert(k, {'name': 'move', 'step': 'point-at-nav', 't': 1005.4, 't1': 1006.2,
@@ -555,7 +556,7 @@ class DemoPipelineSmoke(unittest.TestCase):
         self.assertIn({'x': 700, 'y': 60}, [m['to'] for m in edl['cursor']['moves']])
 
     def test_typed_step_that_changes_url_is_a_navigation(self):
-        def edit(ev):
+        def edit(ev: Any) -> None:
             for e in ev:
                 if e['name'] == 'settled' and e['step'] == 'search' or e['name'] == 'click' and e['step'] == 'open-result':
                     e['url'] = 'file:///docs.html?q=abc'
@@ -592,7 +593,7 @@ class DemoPipelineSmoke(unittest.TestCase):
         self.assertEqual(self.failed(report), set(), r.stdout)
 
     def test_click_at_the_page_edge_gets_a_zoomed_shot(self):
-        def edit(ev):
+        def edit(ev: Any) -> None:
             for e in ev:
                 if e['name'] == 'move' and e['step'] == 'search':
                     e['to'] = {'x': 868, 'y': 22}
@@ -681,7 +682,7 @@ class DemoPipelineSmoke(unittest.TestCase):
                                                  {'search': 3.0, 'search.results': 2.0})
 
     def test_a_clicked_in_place_step_s_narration_ends_before_its_outcome_replaces_its_caption(self):
-        def edit(ev):
+        def edit(ev: Any) -> None:
             for e in ev:
                 if e['name'] in ('click', 'settled') and e['step'] == 'open-result':
                     e['url'] = 'file:///docs.html'
@@ -920,7 +921,7 @@ class CropGeometry(unittest.TestCase):
 class RecorderAgreement(unittest.TestCase):
     """The recorder is JavaScript and the edit is Python: both sides of each shared rule give the same answer."""
 
-    def node(self, module, code, *args):
+    def node(self, module: str, code: str, *args: object) -> Any:
         source = f'import * as m from {json.dumps((HERE / module).as_uri())};\n{code}'
         return subprocess.run(['node', '--input-type=module', '-e', source, *map(str, args)], capture_output=True, text=True)
 
@@ -986,14 +987,14 @@ class RippleGeometry(unittest.TestCase):
     def test_a_near_edge_limits_only_its_own_side(self):
         z, box = 1.6, (5, 400, 200, 60)
         self.assertGreaterEqual(box[2], SMALL_TARGET)
-        g = ring(box, 1.0, z, self.FW, self.FH)
+        g = ring(box, 1.0, z, (self.FW, self.FH))
         self.assertLess(g.gaps[0], 12 * z)
         for side in g.gaps[1:]:
             self.assertAlmostEqual(side, 12 * z)
 
     def test_a_small_target_at_zoom_1_gets_a_larger_ring_inside_the_frame(self):
         for grow in (0.0, 0.5, 1.0):
-            g = ring(self.SMALL, grow, 1.0, self.FW, self.FH)
+            g = ring(self.SMALL, grow, 1.0, (self.FW, self.FH))
             self.assertGreater(g.stroke, 3.0)
             for side in g.gaps:
                 self.assertGreater(side, 3 + 9 * grow)
@@ -1005,16 +1006,16 @@ class RippleGeometry(unittest.TestCase):
         for z in (1.1, 1.3, 1.6):
             for box in (self.SMALL, (700, 400, 400, 80)):
                 for grow in (0.25, 0.5, 1.0):
-                    g = ring(box, grow, z, self.FW, self.FH)
+                    g = ring(box, grow, z, (self.FW, self.FH))
                     self.assertAlmostEqual(g.stroke, 3 * z)
                     for side in g.gaps:
                         self.assertAlmostEqual(side, (3 + 9 * grow) * z)
 
     def test_a_larger_output_scales_the_ring_with_the_page(self):
-        g1 = ring(self.SMALL, 0.5, 1.0, self.FW, self.FH)
-        g2 = ring(tuple(2 * v for v in self.SMALL), 0.5, 2.0, 2 * self.FW, 2 * self.FH, zoom=1.0)
+        g1 = ring(self.SMALL, 0.5, 1.0, (self.FW, self.FH))
+        g2 = ring(tuple(2 * v for v in self.SMALL), 0.5, 2.0, (2 * self.FW, 2 * self.FH), zoom=1.0)
         self.assertAlmostEqual(g2.stroke, 2 * g1.stroke)
-        for a, b in zip(g1.gaps, g2.gaps):
+        for a, b in zip(g1.gaps, g2.gaps, strict=True):
             self.assertAlmostEqual(b, 2 * a)
 
     def test_a_small_target_near_an_edge_never_has_the_ring_over_it(self):
@@ -1022,7 +1023,7 @@ class RippleGeometry(unittest.TestCase):
         for d in range(9):
             for box in ((self.FW - w - d, d, w, h), (d, self.FH - h - d, w, h)):
                 for grow in (0.0, 0.1, 0.3, 0.6, 1.0):
-                    g = ring(box, grow, 1.0, self.FW, self.FH)
+                    g = ring(box, grow, 1.0, (self.FW, self.FH))
                     self.assertIsNotNone(g)
                     inset = (HALO - 0.5) * g.stroke
                     self.assertLessEqual(g.line[0] + inset, box[0] - 1 + 1e-9, (d, box, grow))
@@ -1032,7 +1033,7 @@ class RippleGeometry(unittest.TestCase):
 
     def test_the_small_target_scale_holds_through_a_zoom_change(self):
         cssw, cssh = 115, 30
-        strokes = [ring((900, 500, cssw * z, cssh * z), 0.5, z, self.FW, self.FH).stroke / z for z in (1.0, 1.02, 1.04, 1.05)]
+        strokes = [ring((900, 500, cssw * z, cssh * z), 0.5, z, (self.FW, self.FH)).stroke / z for z in (1.0, 1.02, 1.04, 1.05)]
         self.assertEqual(strokes, sorted(strokes, reverse=True))
         self.assertGreater(strokes[-1], 3.0)
 
