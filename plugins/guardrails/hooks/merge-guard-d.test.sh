@@ -42,7 +42,8 @@ for c in "gh api \`echo '$MR'\` -X PUT" "curl -X PUT \`echo 'https://api.github.
   "gh api \`echo '$MR'\` -X PUT; echo '$MR'" "gh api -X PUT \$(echo '$MR') -F x=\`date\`" \
   "gh api -X PUT \`printf '%s' \"$MR\"\`" "echo '$MR' >f; gh api -X PUT \`cat f\`" \
   "{ echo '$MR'; } >f; gh api -X PUT \`cat f\`" "f() { echo '$MR'; }; gh api -X PUT \`f\`" \
-  "git log -b '$MR'; gh api -X PUT \`cat n\`" "printf -v u '$MR'; gh api -X PUT \`echo \$u\`"; do
+  "git log -b '$MR'; gh api -X PUT \`cat n\`" "printf -v u '$MR'; gh api -X PUT \`echo \$u\`" \
+  "printf '%s' '$MR' | tee f; gh api -X PUT \`cat f\`" "gh pr checkout 7 -b '$MR'; gh api -X PUT \`git branch --show-current\`"; do
   scenario none none green green
   run "merge text a substitution, file or function reuses: $c" "$c" 2
   assert_eq "merge text reused, $c -> no gh call" "" "$(calls)"
@@ -174,6 +175,10 @@ run "hold-label lift, switched off" 'gh pr edit 42 --remove-label do-not-merge' 
 
 for c in 'gh api -X DELETE repos/acme/widgets/issues/42/labels' "gh api -X PUT repos/acme/widgets/issues/42/labels -f 'labels[]=bug'" \
   "gh api --method PATCH repos/acme/widgets/issues/42 -f 'labels[]=bug'" 'curl -X DELETE https://api.github.com/repos/acme/widgets/issues/42/labels' \
+  "gh api repos/acme/widgets/issues/42 -f 'labels[]=bug'" "gh api repos/acme/widgets/issues/42 --raw-field='labels[]=bug'" \
+  "gh api -X PATCH repos/acme/widgets/issues/42 -f'labels[]=bug'" "gh api -X PATCH repos/acme/widgets/issues/42 -F'labels[]=bug'" \
+  "gh api -X PATCH repos/acme/widgets/issues/42 -f='labels[]=bug'" "gh api -X PATCH repos/acme/widgets/issues/42 --field='labels[]=bug'" \
+  "curl -d '{\"labels\":[]}' https://api.github.com/repos/acme/widgets/issues/42" \
   'gh api graphql -f query="mutation{clearLabelsFromLabelable(input:{labelableId:\"PR_x\"}){clientMutationId}}"' \
   'gh api graphql -f query="mutation{updatePullRequest(input:{pullRequestId:\"PR_x\",labelIds:[]}){clientMutationId}}"' \
   'gh api graphql -f query="mutation{updateIssue(input:{id:\"I_x\",labelIds:[\"LA_1\"]}){clientMutationId}}"'; do
@@ -183,7 +188,9 @@ for c in 'gh api -X DELETE repos/acme/widgets/issues/42/labels' "gh api -X PUT r
   assert_eq "label set cleared, $c -> no gh call" "" "$(calls)"
 done
 for c in 'gh api repos/acme/widgets/issues/42/labels' "gh api -X POST repos/acme/widgets/issues/42/labels -f 'labels[]=bug'" \
-  "gh api -X PATCH repos/acme/widgets/issues/42 -f title=x" 'gh pr view 42 --json labels'; do
+  "gh api -X PATCH repos/acme/widgets/issues/42 -f title=x" 'gh pr view 42 --json labels' \
+  "gh api repos/acme/widgets/issues/42/labels -f 'labels[]=bug'" "gh api -X GET repos/acme/widgets/issues/42 -f 'labels[]=bug'" \
+  "curl -G -d 'labels=bug' https://api.github.com/repos/acme/widgets/issues/42"; do
   quiet "reads or adds labels: $c" "$c"
 done
 

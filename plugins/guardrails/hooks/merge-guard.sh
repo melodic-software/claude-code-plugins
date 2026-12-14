@@ -142,7 +142,7 @@ _bupm_rest_path() {
   p="${p%%\?*}"
   p="${p%/}"
   if { [[ "$p" =~ ^repos/[^/]+/[^/]+/issues/[^/]+/labels$ ]] && { [[ "$m" == DELETE || "$m" == PUT ]] || ! _bupm_literal "$m"; }; } ||
-    { [[ "$p" =~ ^repos/[^/]+/[^/]+/issues/[^/]+$ && "${3-}" == 1 ]] && { [[ "$m" == PATCH ]] || ! _bupm_literal "$m"; }; }; then
+    { [[ "$p" =~ ^repos/[^/]+/[^/]+/issues/[^/]+$ && "${3-}" == 1 ]] && { [[ "$m" == PATCH || "$m" == POST ]] || ! _bupm_literal "$m"; }; }; then
     BUPM_LABELS_CLEAR="$2 $p"
     return 1
   fi
@@ -289,7 +289,7 @@ _bupm_gh_pr_merge() {
 # shellcheck disable=SC2329
 _bupm_gh_api() {
   local -a all=("$@")
-  local a method="" endpoint="" lf=0
+  local a v method="" endpoint="" lf=0 body=0
   while (($#)); do
     a="$1"
     shift
@@ -297,12 +297,20 @@ _bupm_gh_api() {
       -X | --method) method="${1-}" && shift && continue ;;
       --method=*) method="${a#--method=}" && continue ;;
       -X?*) method="${a#-X}" && continue ;;
-      -f | --raw-field | -F | --field)
-        [[ "${1-}" == labels* ]] && lf=1
+      -f | --raw-field | -F | --field | --input)
+        body=1
+        [[ "$a" != --input && "${1-}" == labels* ]] && lf=1
         shift
         continue
         ;;
-      -H | --header | --input | -q | --jq | -t | --template | --hostname | --cache | -p | --preview)
+      -f?* | -F?* | --raw-field=* | --field=* | --input=*)
+        body=1
+        v="${a#--*=}"
+        [[ "$v" == "$a" ]] && v="${a:2}" && v="${v#=}"
+        [[ "$a" != --input=* && "$v" == labels* ]] && lf=1
+        continue
+        ;;
+      -H | --header | -q | --jq | -t | --template | --hostname | --cache | -p | --preview)
         shift
         continue
         ;;
@@ -315,6 +323,7 @@ _bupm_gh_api() {
     _bupm_graphql "${all[@]}"
     return
   fi
+  [[ -z "$method" ]] && ((body)) && method=POST
   _bupm_rest_path "$endpoint" "$method" "$lf"
 }
 
@@ -322,7 +331,7 @@ _bupm_gh_api() {
 # shellcheck disable=SC2329
 _bupm_curl() {
   local -a all=("$@")
-  local a method="" url="" upload=0 lf=0
+  local a method="" url="" upload=0 lf=0 data=0 get=0
   while (($#)); do
     [[ "$1" == *'"labels"'* || "$1" == labels=* ]] && lf=1
     a="$1"
@@ -333,11 +342,14 @@ _bupm_curl() {
       -X?*) method="${a#-X}" && continue ;;
       -T | --upload-file) upload=1 && shift && continue ;;
       --upload-file=* | -T?*) upload=1 && continue ;;
+      -G | --get) get=1 && continue ;;
+      -d* | --data | --data-* | --json | -F* | --form | --form-string) data=1 ;;
       *) ;;
     esac
     [[ "$a" == *api.github.com/* && -z "$url" ]] && url="$a"
   done
   [[ -z "$method" ]] && ((upload)) && method=PUT
+  [[ -z "$method" ]] && ((data && ! get)) && method=POST
   [[ -n "$url" ]] || return 1
   if [[ "${url%%\?*}" =~ api\.github\.com/graphql/?$ ]]; then
     _bupm_graphql "${all[@]}"
