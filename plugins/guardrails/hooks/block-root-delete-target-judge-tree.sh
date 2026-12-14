@@ -231,6 +231,16 @@ rdt_read_line_to() {
   printf -v "$1" '%s' "$__rd_l"
 }
 
+# shellcheck disable=SC2154  # HOOK_JQ_FIELDS and HOOK_JQ_FIELDS_NUL are hook::jq_fields', loaded by the hook
+rdt_job_session() {
+  local sid st=""
+  rdt_read_session_id_to sid
+  [[ -n "$sid" ]] || return 1
+  IFS= read -r -d '' -n 65536 st 2>/dev/null <"$1"
+  hook::jq_fields "$st" '.resumeSessionId' || return 1
+  ((HOOK_JQ_FIELDS_NUL == 0)) && [[ "${HOOK_JQ_FIELDS[0]}" == "$sid" ]]
+}
+
 rdt_worktrees() {
   local top="$1" line gd com f
   local -a regs=()
@@ -303,6 +313,10 @@ rdt_protected() {
     fi
     if rdt_pat_hits .git "$pat"; then
       RDT_PROT="the .git inside it"
+      return 0
+    fi
+    if [[ -e "$real/.work/reaped" || -L "$real/.work/reaped" ]] && rdt_pat_hits .work "$pat"; then
+      RDT_PROT="the .work/reaped recovery store inside it"
       return 0
     fi
   fi

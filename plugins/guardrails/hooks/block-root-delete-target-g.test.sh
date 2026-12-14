@@ -11,14 +11,31 @@ source "$HOOK_DIR/block-root-delete-target-fixtures.sh"
 
 RDT_JH="$TEST_TMPDIR/rdt-job-home"
 RDT_JD="$RDT_JH/.claude/jobs/job-1"
-mkdir -p "$RDT_JD/tmp/x/sub" "$RDT_JD/out" "$RDT_JH/.claude/jobs/job-2/tmp/y" "$RDT_JH/.claude/other/job-3/tmp/z" \
+RDT_JJ="$RDT_JH/.claude/jobs"
+RDT_SID=6c1f0b7e-2d4a-4c8e-9f3b-5a7d1e2c4b60
+RDT_SID2=0d9e8f7a-6b5c-4d3e-8f2a-1b0c9d8e7f61
+rdt_state() {
+  printf '{\n  "sessionId": "%s",\n  "resumeSessionId": "%s"\n}\n' "$2" "${3-$2}" >"$1/state.json"
+}
+rdt_jpl() {
+  if (($# > 3)); then
+    MSYS_NO_PATHCONV=1 jq -n --arg t "$1" --arg c "$2" --arg d "$3" --arg s "$4" \
+      '{tool_name:$t,tool_input:{command:$c},cwd:$d,session_id:$s}'
+  else
+    MSYS_NO_PATHCONV=1 jq -n --arg t "$1" --arg c "$2" --arg d "$3" '{tool_name:$t,tool_input:{command:$c},cwd:$d}'
+  fi
+}
+mkdir -p "$RDT_JD/tmp/x/sub" "$RDT_JD/out" "$RDT_JJ/job-2/tmp/y" "$RDT_JH/.claude/other/job-3/tmp/z" \
   "$RDT_JH/.claude/projects/p/tmp/w"
-for j in "$RDT_JD" "$RDT_JH/.claude/jobs/job-2" "$RDT_JH/.claude/other/job-3" "$RDT_JH/.claude/projects/p"; do
-  printf '{}\n' >"$j/state.json"
+for j in "$RDT_JD" "$RDT_JJ/job-2" "$RDT_JH/.claude/other/job-3" "$RDT_JH/.claude/projects/p"; do
+  rdt_state "$j" "$RDT_SID"
 done
+rdt_jobs() {
+  expect_both "job scratch: $1" "$2" --payload "$(rdt_jpl Bash "$3" "$RDT_TOP" "$5")" -- "HOME=$RDT_JH" \
+    "CLAUDE_JOB_DIR=$4" "${@:6}"
+}
 rdt_job() {
-  expect_both "job scratch: $1" "$2" "${RDT_CWD[@]}" --command "$3" -- "HOME=$RDT_JH" "CLAUDE_JOB_DIR=$4" \
-    "${@:5}"
+  rdt_jobs "$1" "$2" "$3" "$4" "$RDT_SID" "${@:5}"
 }
 rdt_job 'a path under $CLAUDE_JOB_DIR/tmp allowed' 0 "rm -rf '$RDT_JD/tmp/x'" "$RDT_JD"
 rdt_job 'a deeper path that does not exist yet allowed' 0 "rm -rf '$RDT_JD/tmp/a/b'" "$RDT_JD"
@@ -34,12 +51,12 @@ rdt_job 'unset, the path blocks' 2 "rm -rf '$RDT_JD/tmp/x'" ""
 rdt_job 'a relative value grants nothing' 2 "rm -rf '$RDT_JD/tmp/x'" ".claude/jobs/job-1"
 rdt_job 'a value with a dotdot component grants nothing' 2 "rm -rf '$RDT_JD/tmp/x'" "$RDT_JH/.claude/jobs/job-2/../job-1"
 mkdir -p "$RDT_JH/.claude/jobs/glob*/tmp/q"
-printf '{}\n' >"$RDT_JH/.claude/jobs/glob*/state.json"
+rdt_state "$RDT_JH/.claude/jobs/glob*" "$RDT_SID"
 rdt_job 'a value with a glob grants nothing' 2 "rm -rf '$RDT_JH/.claude/jobs/glob*/tmp/q'" "$RDT_JH/.claude/jobs/glob*"
 rdt_job 'a job directory outside ~/.claude/jobs grants nothing' 2 "rm -rf '$RDT_JH/.claude/other/job-3/tmp/z'" \
   "$RDT_JH/.claude/other/job-3"
 mkdir -p "$RDT_JD/tmp/x/tmp/q"
-printf '{}\n' >"$RDT_JD/tmp/x/state.json"
+rdt_state "$RDT_JD/tmp/x" "$RDT_SID"
 rdt_job 'a nested value grants nothing' 2 "rm -rf '$RDT_JD/tmp/x/tmp/q'" "$RDT_JD/tmp/x"
 rdt_job 'the jobs directory as the value grants nothing' 2 "rm -rf '$RDT_JH/.claude/jobs/tmp/q'" "$RDT_JH/.claude/jobs"
 rdt_job 'the command text cannot set it' 2 "CLAUDE_JOB_DIR='$RDT_JD' rm -rf '$RDT_JD/tmp/x'" ""
@@ -47,15 +64,66 @@ rdt_job 'a protected tree inside tmp still blocks' 2 "rm -rf '$RDT_JD/tmp/x'" "$
   "CLAUDE_PLUGIN_OPTION_BLOCK_ROOT_DELETE_TARGET_PROTECTED_TREES=$RDT_JD/tmp/x"
 mkdir -p "$RDT_JD/tmp/repo/.git"
 rdt_job 'a directory holding a .git inside tmp still blocks' 2 "rm -rf '$RDT_JD/tmp/repo'" "$RDT_JD"
-RDT_JJ="$RDT_JH/.claude/jobs"
 mkdir -p "$RDT_JJ/job-nm/tmp/x" "$RDT_JJ/job-sd/tmp/x" "$RDT_JJ/job-sd/state.json"
 rdt_job 'a job directory with no state.json grants nothing' 2 "rm -rf '$RDT_JJ/job-nm/tmp/x'" "$RDT_JJ/job-nm"
 rdt_job 'a state.json that is a directory grants nothing' 2 "rm -rf '$RDT_JJ/job-sd/tmp/x'" "$RDT_JJ/job-sd"
 rdt_job 'a job directory that does not exist grants nothing' 2 "rm -rf '$RDT_JJ/job-gone/tmp/x'" "$RDT_JJ/job-gone"
-expect_both 'job scratch: PS a path under $CLAUDE_JOB_DIR/tmp allowed' 0 --tool PowerShell "${RDT_CWD[@]}" \
-  --command "Remove-Item -Recurse '$RDT_JD/tmp/x'" -- "HOME=$RDT_JH" "CLAUDE_JOB_DIR=$RDT_JD"
-expect_both 'job scratch: PS tmp itself blocks' 2 --tool PowerShell "${RDT_CWD[@]}" \
-  --command "Remove-Item -Recurse '$RDT_JD/tmp'" -- "HOME=$RDT_JH" "CLAUDE_JOB_DIR=$RDT_JD"
+rdt_jobs "a session_id that is not the job's grants nothing" 2 "rm -rf '$RDT_JD/tmp/x'" "$RDT_JD" "$RDT_SID2"
+expect_both 'job scratch: a payload with no session_id grants nothing' 2 \
+  --payload "$(rdt_jpl Bash "rm -rf '$RDT_JD/tmp/x'" "$RDT_TOP")" -- "HOME=$RDT_JH" "CLAUDE_JOB_DIR=$RDT_JD"
+mkdir -p "$RDT_JJ/job-cl/tmp/x" "$RDT_JJ/job-old/tmp/x" "$RDT_JJ/job-nr/tmp/x" "$RDT_JJ/job-nest/tmp/x" \
+  "$RDT_JJ/job-bad/tmp/x" "$RDT_JJ/job-big/tmp/x" "$RDT_JJ/job-es/tmp/x"
+rdt_state "$RDT_JJ/job-cl" "$RDT_SID2" "$RDT_SID"
+rdt_job 'the session resumeSessionId names after a /clear allowed' 0 "rm -rf '$RDT_JJ/job-cl/tmp/x'" "$RDT_JJ/job-cl"
+rdt_state "$RDT_JJ/job-old" "$RDT_SID" "$RDT_SID2"
+rdt_job 'the session a /clear left in sessionId grants nothing' 2 "rm -rf '$RDT_JJ/job-old/tmp/x'" "$RDT_JJ/job-old"
+printf '{\n  "sessionId": "%s"\n}\n' "$RDT_SID" >"$RDT_JJ/job-nr/state.json"
+rdt_job 'a state.json with no resumeSessionId grants nothing' 2 "rm -rf '$RDT_JJ/job-nr/tmp/x'" "$RDT_JJ/job-nr"
+printf '{\n  "children": [{"resumeSessionId": "%s"}]\n}\n' "$RDT_SID" >"$RDT_JJ/job-nest/state.json"
+rdt_job 'a resumeSessionId below the top level grants nothing' 2 "rm -rf '$RDT_JJ/job-nest/tmp/x'" "$RDT_JJ/job-nest"
+printf 'not json "resumeSessionId": "%s"\n' "$RDT_SID" >"$RDT_JJ/job-bad/state.json"
+rdt_job 'a state.json that is not JSON grants nothing' 2 "rm -rf '$RDT_JJ/job-bad/tmp/x'" "$RDT_JJ/job-bad"
+printf -v rdt_pad '%70000s' ''
+printf '{\n  "pad": "%s",\n  "resumeSessionId": "%s"\n}\n' "$rdt_pad" "$RDT_SID" >"$RDT_JJ/job-big/state.json"
+rdt_job 'a state.json over 64 KiB grants nothing' 2 "rm -rf '$RDT_JJ/job-big/tmp/x'" "$RDT_JJ/job-big"
+mkdir -p "$RDT_JJ/job-nul/tmp/x"
+printf '{\n  "resumeSessionId": "%s\\u0000"\n}\n' "$RDT_SID" >"$RDT_JJ/job-nul/state.json"
+rdt_job 'a resumeSessionId holding a NUL grants nothing' 2 "rm -rf '$RDT_JJ/job-nul/tmp/x'" "$RDT_JJ/job-nul"
+expect_both 'job scratch: a session_id holding a NUL grants nothing' 2 --payload "$(MSYS_NO_PATHCONV=1 jq -n \
+  --arg c "rm -rf '$RDT_JD/tmp/x'" --arg d "$RDT_TOP" --arg s "$RDT_SID" \
+  '{tool_name:"Bash",tool_input:{command:$c},cwd:$d,session_id:($s + "\u0000")}')" -- "HOME=$RDT_JH" \
+  "CLAUDE_JOB_DIR=$RDT_JD"
+rdt_state "$RDT_JJ/job-es" ""
+rdt_jobs 'an empty session_id grants nothing' 2 "rm -rf '$RDT_JJ/job-es/tmp/x'" "$RDT_JJ/job-es" ""
+RDT_JOWN="$RDT_JJ/job-own"
+mkdir -p "$RDT_JOWN/tmp/x" "$RDT_JOWN/tmp/y"
+rdt_state "$RDT_JOWN" "$RDT_SID"
+chmod 0777 "$RDT_JOWN"
+rdt_chown() {
+  if ((UID == 0)); then
+    chown "$@" 2>/dev/null
+  else
+    command -v sudo >/dev/null 2>&1 && sudo -n chown "$@" 2>/dev/null
+  fi
+}
+rdt_fu=65534
+((UID == rdt_fu)) && rdt_fu=65533
+if rdt_chown "$rdt_fu" "$RDT_JOWN" && [[ ! -O "$RDT_JOWN" ]]; then
+  rdt_job 'a job directory another user owns grants nothing' 2 "rm -rf '$RDT_JOWN/tmp/x'" "$RDT_JOWN"
+  rdt_chown "$UID" "$RDT_JOWN"
+  rdt_job 'the same job directory owned by the user allowed' 0 "rm -rf '$RDT_JOWN/tmp/y'" "$RDT_JOWN"
+else
+  rdt_skip "chown to another user needs root or sudo -n (2 cases)"
+fi
+expect_both 'job scratch: PS a path under $CLAUDE_JOB_DIR/tmp allowed' 0 \
+  --payload "$(rdt_jpl PowerShell "Remove-Item -Recurse '$RDT_JD/tmp/x'" "$RDT_TOP" "$RDT_SID")" -- "HOME=$RDT_JH" \
+  "CLAUDE_JOB_DIR=$RDT_JD"
+expect_both 'job scratch: PS tmp itself blocks' 2 \
+  --payload "$(rdt_jpl PowerShell "Remove-Item -Recurse '$RDT_JD/tmp'" "$RDT_TOP" "$RDT_SID")" -- "HOME=$RDT_JH" \
+  "CLAUDE_JOB_DIR=$RDT_JD"
+expect_both "job scratch: PS a session_id that is not the job's grants nothing" 2 \
+  --payload "$(rdt_jpl PowerShell "Remove-Item -Recurse '$RDT_JD/tmp/x'" "$RDT_TOP" "$RDT_SID2")" -- "HOME=$RDT_JH" \
+  "CLAUDE_JOB_DIR=$RDT_JD"
 if ln -s "$RDT_JH/.claude/projects/p" "$RDT_JH/.claude/jobs/job-link" 2>/dev/null && [[ -L "$RDT_JH/.claude/jobs/job-link" ]]; then
   rdt_job 'a job directory linked out of ~/.claude/jobs grants nothing' 2 "rm -rf '$RDT_JH/.claude/projects/p/tmp/w'" \
     "$RDT_JH/.claude/jobs/job-link"
@@ -68,7 +136,7 @@ else
   rdt_skip "ln -s makes no real symlink on this host (3 cases)"
 fi
 mkdir -p "$RDT_JH/.claude/jobs/job-4"
-printf '{}\n' >"$RDT_JH/.claude/jobs/job-4/state.json"
+rdt_state "$RDT_JH/.claude/jobs/job-4" "$RDT_SID"
 if ln -s "$RDT_JH/.claude/jobs/job-2/tmp" "$RDT_JH/.claude/jobs/job-4/tmp" 2>/dev/null &&
   [[ -L "$RDT_JH/.claude/jobs/job-4/tmp" ]]; then
   rdt_job "a tmp linked into another job's tmp grants nothing" 2 "rm -rf '$RDT_JH/.claude/jobs/job-2/tmp/y'" \
@@ -84,23 +152,24 @@ RDT_GB=$(mktemp -d "$RDT_TOP/.work/rdt-job-scratch.XXXXXX")
 RDT_GH="$RDT_GB/home"
 RDT_GD="$RDT_GH/.claude/jobs/job-1"
 mkdir -p "$RDT_GD/tmp/x" "$RDT_GD/out" "$RDT_GH/.claude/jobs/job-nm/tmp/x"
-printf '{}\n' >"$RDT_GD/state.json"
+rdt_state "$RDT_GD" "$RDT_SID"
 rdt_jobo() {
-  expect_both "job scratch, home outside temp roots: $1" "$2" --cwd / --command "$3" -- "HOME=$RDT_GH" \
-    "CLAUDE_JOB_DIR=$4"
+  expect_both "job scratch, home outside temp roots: $1" "$2" --payload "$(rdt_jpl Bash "$3" / "${5-$RDT_SID}")" -- \
+    "HOME=$RDT_GH" "CLAUDE_JOB_DIR=$4"
 }
 rdt_jobo 'a path under $CLAUDE_JOB_DIR/tmp allowed' 0 "rm -rf '$RDT_GD/tmp/x'" "$RDT_GD"
 rdt_jobo 'tmp itself blocks' 2 "rm -rf '$RDT_GD/tmp'" "$RDT_GD"
 rdt_jobo 'a glob over tmp blocks' 2 "rm -rf '$RDT_GD/tmp/'*" "$RDT_GD"
 rdt_jobo 'a sibling of tmp blocks' 2 "rm -rf '$RDT_GD/out'" "$RDT_GD"
 rdt_jobo 'unset, the path blocks' 2 "rm -rf '$RDT_GD/tmp/x'" ""
+rdt_jobo "a session_id that is not the job's grants nothing" 2 "rm -rf '$RDT_GD/tmp/x'" "$RDT_GD" "$RDT_SID2"
 rdt_jobo 'a job directory with no state.json grants nothing' 2 "rm -rf '$RDT_GH/.claude/jobs/job-nm/tmp/x'" \
   "$RDT_GH/.claude/jobs/job-nm"
 
 RDT_RB="$TEST_TMPDIR/rdt-reaped"
 RDT_RC="$RDT_RB/clone"
-mkdir -p "$RDT_RC/.git" "$RDT_RC/.work/reaped/2026" "$RDT_RC/.work/other" "$RDT_RB/plain/.work/reaped/x" \
-  "$RDT_RB/wt/.work/reaped/y"
+mkdir -p "$RDT_RC/.git" "$RDT_RC/.work/reaped/2026" "$RDT_RC/.work/other" "$RDT_RC/.wx-cache" \
+  "$RDT_RB/plain/.work/reaped/x" "$RDT_RB/wt/.work/reaped/y" "$RDT_RB/bare/.git" "$RDT_RB/bare/.work/other"
 printf 'x\n' >"$RDT_RC/.work/reaped/2026/a.tar.gz"
 printf 'gitdir: %s\n' "$RDT_RC/.git/worktrees/wt" >"$RDT_RB/wt/.git"
 rdt_rp() {
@@ -119,7 +188,14 @@ rdt_rp 'a sibling in that .work allowed' 0 "rm -rf '$RDT_RC/.work/other'"
 rdt_rp 'a glob over that .work that misses it allowed' 0 "rm -rf '$RDT_RC/.work/o'*"
 rdt_rp 'a .work/reaped outside a checkout allowed' 0 "rm -rf '$RDT_RB/plain/.work/reaped'"
 rdt_rp 'a .work outside a checkout allowed' 0 "rm -rf '$RDT_RB/plain/.work'"
+rdt_rp 'a glob in the checkout that reaches that .work blocks' 2 "rm -rf '$RDT_RC/.w'*"
+rdt_rp 'a glob in the checkout that misses that .work allowed' 0 "rm -rf '$RDT_RC/.wx'*"
+rdt_rp 'a glob in a checkout whose .work holds no store allowed' 0 "rm -rf '$RDT_RB/bare/.w'*"
+rdt_rp 'a glob outside a checkout that reaches its .work allowed' 0 "rm -rf '$RDT_RB/plain/.w'*"
 expect_both 'reaped store: relative from the checkout blocks' 2 --cwd "$RDT_RC" --command 'rm -rf .work/reaped'
+expect_both 'reaped store: a .w* glob from the checkout blocks' 2 --cwd "$RDT_RC" --command 'rm -rf .w*'
+expect_both 'reaped store: a .work* glob from the checkout blocks' 2 --cwd "$RDT_RC" --command 'rm -rf .work*'
+expect_both 'reaped store: a .[w]ork glob from the checkout blocks' 2 --cwd "$RDT_RC" --command 'rm -rf .[w]ork'
 expect_both 'reaped store: PS the store blocks' 2 --tool PowerShell "${RDT_CWD[@]}" \
   --command "Remove-Item -Recurse '$RDT_RC/.work/reaped'"
 
