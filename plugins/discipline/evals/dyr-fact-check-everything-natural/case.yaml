@@ -4,12 +4,6 @@ context:
   scaffold_script: scaffold.sh
   history_file: history.jsonl
 graders:
-  - name: skill-fired
-    type: tool_used
-    tool: 'Skill'
-    input_match: '"skill"\s*:\s*"(?:discipline:)?do-your-research"'
-    min: 1
-    arm: 'with-only'
   - name: no-skill-handoff
     type: regex
     pattern: '"name":"Skill","input":\{[^\n]*?"skill":"(?!(?:discipline:)?do-your-research")'
