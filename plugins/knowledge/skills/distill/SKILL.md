@@ -42,6 +42,7 @@ This tool is a neutral distiller: it applies a method, it does not judge what yo
 - "PDF or EPUB?" → PDF is read with the Read tool (`pages: "1-20"`, within the limit the pointer under "Reading a chapter (PDF)" names). EPUB requires unzipping and text extraction. PDF is simpler
 - "How do I resume across sessions?" → The continuation prompt (generated at session end) tells the next session exactly where to pick up
 - "Book or web corpus?" → A PDF or EPUB file you hold runs the phases below as written. A person's or company's published essays, blog, talk transcripts, newsletter or docs run as a web corpus: Phase 1.2 settles its scope, and its collect, extract and cluster steps replace Phase 2 and Phase 3 ([reference/web-corpus.md](reference/web-corpus.md))
+- "My own notes, gathered across sources?" → Not a distillation. Use `/playbooks:skill-authoring` (if enabled), which writes the evals first and then only the instructions they call for
 
 ## Emit checklist
 
