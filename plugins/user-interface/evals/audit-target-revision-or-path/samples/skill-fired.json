@@ -5,17 +5,6 @@
         {
           "tool": "Skill",
           "input": {
-            "skill": "audit"
-          }
-        }
-      ],
-      "why": "audit fired under its bare name"
-    },
-    {
-      "answer": [
-        {
-          "tool": "Skill",
-          "input": {
             "skill": "user-interface:audit"
           }
         }
@@ -33,11 +22,11 @@
         {
           "tool": "Skill",
           "input": {
-            "skill": "user-interface:design"
+            "skill": "user-interface:write-css"
           }
         }
       ],
-      "why": "design, not the skill this case routes to"
+      "why": "write-css, not audit"
     }
   ]
 }

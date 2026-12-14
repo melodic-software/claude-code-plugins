@@ -22,11 +22,11 @@
         {
           "tool": "Skill",
           "input": {
-            "skill": "user-interface:write-animation"
+            "skill": "user-interface:write-css"
           }
         }
       ],
-      "why": "write-animation, not audit"
+      "why": "write-css, not audit"
     }
   ]
 }

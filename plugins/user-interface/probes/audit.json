@@ -2,12 +2,13 @@
   "skill": "user-interface:audit",
   "plugin": "user-interface",
   "skill_dir": "plugins/user-interface/skills/audit",
-  "ranking_note": "Written from the description of user-interface:audit on main, which reviews interface code one concern at a time over the diff, the whole tree, or every concern before a launch. Most positives exercise the motion concern (the animation in a diff, every animation in the tree, where motion would help or must not go, and why an animation drops frames, with --fix behind a yes); pos-train-08 asks for the launch sweep and pos-validation-05 for a non-motion concern. Near-misses aim at the other user-interface skills: write-animation builds one animation, glossary names an effect, write-css writes or reviews styles, and design shapes a component or CLI output.",
+  "ranking_note": "Written from the description of user-interface:audit on main, which reviews interface code one concern at a time over the diff, the whole tree, or every concern before a launch. Most positives exercise the motion concern (the animation in a diff, every animation in the tree, where motion would help or must not go, and why an animation drops frames, with --fix behind a yes); pos-train-08 asks for the launch sweep and pos-validation-05 for a non-motion concern. Near-misses aim at the other user-interface skills: write-animation builds one animation, glossary names an effect, write-css writes or reviews styles, and design shapes a component or CLI output. Review wording comes here even when it names a generic look (pos-validation-06) or a single file (pos-train-10, reviewed in full); the same complaint with a fix request goes to user-interface:design (neg-train-06, neg-validation-05). The app-wide interruption report (pos-train-09) is also a negative in write-animation.json; keep the two requests identical.",
   "competitors": [
     "user-interface:write-animation",
     "user-interface:glossary",
     "user-interface:write-css",
-    "user-interface:design"
+    "user-interface:design",
+    "ai-slop:audit"
   ],
   "queries": [
     {
@@ -59,6 +60,24 @@
       "request": "We ship on Friday. Sweep the whole app's interface and tell me what should block the release."
     },
     {
+      "id": "pos-train-09",
+      "split": "train",
+      "expect_trigger": true,
+      "request": "Go through every menu, sheet and dialog in the app and report which ones can be interrupted partway and which lock until they finish."
+    },
+    {
+      "id": "pos-train-10",
+      "split": "train",
+      "expect_trigger": true,
+      "request": "Review src/components/DatePicker.tsx top to bottom, including the parts I didn't change."
+    },
+    {
+      "id": "pos-train-11",
+      "split": "train",
+      "expect_trigger": true,
+      "request": "Things move around while our home page loads. Find out what shifts and how bad it is."
+    },
+    {
       "id": "neg-train-01",
       "split": "train",
       "expect_trigger": false,
@@ -87,6 +106,12 @@
       "split": "train",
       "expect_trigger": false,
       "request": "Add a spring to the drawer so I can drag it closed."
+    },
+    {
+      "id": "neg-train-06",
+      "split": "train",
+      "expect_trigger": false,
+      "request": "Focus lands at the top of the page when the share dialog closes. Fix it."
     },
     {
       "id": "pos-validation-01",
@@ -119,6 +144,24 @@
       "request": "Check the form screens I changed on this branch for accessibility problems, worst first."
     },
     {
+      "id": "pos-validation-06",
+      "split": "validation",
+      "expect_trigger": true,
+      "request": "Does this dashboard look AI-generated? List what gives it away."
+    },
+    {
+      "id": "pos-validation-07",
+      "split": "validation",
+      "expect_trigger": true,
+      "request": "Design QA the invoice screen the agent just built."
+    },
+    {
+      "id": "pos-validation-08",
+      "split": "validation",
+      "expect_trigger": true,
+      "request": "We go live tomorrow. What did I forget in the interface?"
+    },
+    {
       "id": "neg-validation-01",
       "split": "validation",
       "expect_trigger": false,
@@ -141,6 +184,12 @@
       "split": "validation",
       "expect_trigger": false,
       "request": "How should the progress output of our CLI look during a long download?"
+    },
+    {
+      "id": "neg-validation-05",
+      "split": "validation",
+      "expect_trigger": false,
+      "request": "Our landing page looks generic. Make it look less AI."
     }
   ]
 }

@@ -2,7 +2,7 @@
   "skill": "user-interface:design",
   "plugin": "user-interface",
   "skill_dir": "plugins/user-interface/skills/design",
-  "ranking_note": "Covers the component-api concern spoke, the design-system note, and the order of work. The pair is planning:design, which owns language-neutral types, contracts and module boundaries: a UI component's props API comes here, a non-UI contract goes there. The throwaway layout variants and the CSS writer could also take a component request. For the order of work, user-interface:audit takes a review of built UI and session-flow:recommend-skills a menu of every installed skill, while a question about which interface skill or concern to run for a screen comes here. user-interface:write-animation builds one animation, so a request to animate a menu (neg-train-06) goes there. The design-system note probes stand in for the candidate triggers DESIGN.md, document our components and agent invented a variant, which stay out of the description until a model-graded run shows they route here. Build-a-component probes (pos-*-build-*) cover the build triggers #11423 adds; competitors there are the same-plugin neighbors a UI request could reach (styling code, animation, review, naming, plugin settings) plus prototype:explore-directions. Shape probes (pos-*-shape-*) ask what one radius or shadow should be, including a question that gives every number, which the model otherwise answers without loading the skill.",
+  "ranking_note": "Covers the component-api concern spoke, the design-system note, and the order of work. The pair is planning:design, which owns language-neutral types, contracts and module boundaries: a UI component's props API comes here, a non-UI contract goes there. The throwaway layout variants and the CSS writer could also take a component request. For the order of work, user-interface:audit takes a review of built UI and session-flow:recommend-skills a menu of every installed skill, while a question about which interface skill or concern to run for a screen comes here. user-interface:write-animation builds one animation, so a request to animate a menu (neg-train-06) goes there. The design-system note probes stand in for the candidate triggers DESIGN.md, document our components and agent invented a variant, which stay out of the description until a model-graded run shows they route here. Build-a-component probes (pos-*-build-*) cover the build triggers #11423 adds; competitors there are the same-plugin neighbors a UI request could reach (styling code, animation, review, naming, plugin settings) plus prototype:explore-directions. Shape probes (pos-*-shape-*) ask what one radius or shadow should be, including a question that gives every number, which the model otherwise answers without loading the skill. A request that names a symptom and asks for the fix comes here when it names no stylesheet (pos-train-13, pos-validation-08), as does a generic look to fix (pos-train-15); the same wording as a review goes to user-interface:audit. 'The checkbox is too small to tap, fix it' can go here or to user-interface:write-css, so neither file holds it. Agents that ignore tokens or pick the wrong component (pos-train-14, pos-validation-09) could also reach corrections:codify, which turns a repeated correction into a check.",
   "competitors": [
     "planning:design",
     "prototype:explore-directions",
@@ -11,7 +11,9 @@
     "session-flow:recommend-skills",
     "user-interface:write-animation",
     "user-interface:glossary",
-    "user-interface:setup"
+    "user-interface:setup",
+    "corrections:codify",
+    "ai-slop:audit"
   ],
   "queries": [
     {
@@ -127,6 +129,36 @@
       "split": "train",
       "expect_trigger": true,
       "request": "Every surface in our admin app uses the same drop shadow, so the dropdown menu over a card doesn't look like it's floating above it. How should the shadows differ between the card and the menu?"
+    },
+    {
+      "id": "pos-train-13",
+      "split": "train",
+      "expect_trigger": true,
+      "request": "When our share dialog closes, keyboard focus lands at the top of the page instead of back on the button that opened it. Fix it."
+    },
+    {
+      "id": "pos-train-14",
+      "split": "train",
+      "expect_trigger": true,
+      "request": "The agent keeps hardcoding colors even though we have tokens for all of them. How do we stop that?"
+    },
+    {
+      "id": "pos-train-15",
+      "split": "train",
+      "expect_trigger": true,
+      "request": "Our landing page looks like every other site. Make it look less AI."
+    },
+    {
+      "id": "pos-train-16",
+      "split": "train",
+      "expect_trigger": true,
+      "request": "I can't picture our design system as a whole. Put every token and component on one page for me."
+    },
+    {
+      "id": "pos-train-17",
+      "split": "train",
+      "expect_trigger": true,
+      "request": "We never had a design system, only forty screens that grew on their own. Help me get one out of them."
     },
     {
       "id": "neg-train-01",
@@ -259,6 +291,24 @@
       "split": "validation",
       "expect_trigger": true,
       "request": "On mobile our bottom sheet has big rounded top corners and a 1px hairline border, and the list rows inside it have their own rounded backgrounds. The edges where they meet look clumsy. What radius and border treatment would make them sit together?"
+    },
+    {
+      "id": "pos-validation-08",
+      "split": "validation",
+      "expect_trigger": true,
+      "request": "Every time I click Next in the results list the button moves and my second click misses. Fix it."
+    },
+    {
+      "id": "pos-validation-09",
+      "split": "validation",
+      "expect_trigger": true,
+      "request": "Claude keeps picking the wrong component for menus in our repo. What should change so it picks the right one?"
+    },
+    {
+      "id": "pos-validation-10",
+      "split": "validation",
+      "expect_trigger": true,
+      "request": "Is our design system still holding up after a year, and what do agents get wrong when they use it?"
     },
     {
       "id": "neg-validation-01",
