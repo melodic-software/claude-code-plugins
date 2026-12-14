@@ -179,28 +179,25 @@ fi
 
 # gh issue create refuses a --label the repository lacks, where POST /issues
 # creates it, so the native create first makes sure the hold label exists.
+# When it can neither read nor make it, the item is created without it and
+# held by its Work status alone.
 ensure_hold_label() {
-  local encoded
+  local encoded err
   encoded="$(jq -rn --arg label "$hold_label" '$label | @uri')" || exit "$EX_INTERNAL"
-  local err
   wit_gh_capture read api "repos/$target_repo/labels/$encoded" && return 0
-  wit_gh_capture write api --method POST "repos/$target_repo/labels" -f "name=$hold_label" && return 0
   err="$WIT_GH_ERR"
-  wit_gh_capture read api "repos/$target_repo/labels/$encoded" && return 0
-  printf 'create-item: could not find or make %s, the label that holds the item until its Work status is written (%s); created nothing\n' \
+  if [[ "$err" == *"HTTP 404"* ]]; then
+    wit_gh_capture write api --method POST "repos/$target_repo/labels" -f "name=$hold_label" && return 0
+    err="$WIT_GH_ERR"
+    wit_gh_capture read api "repos/$target_repo/labels/$encoded" && return 0
+  fi
+  printf 'create-item: could not find or make %s (%s); creating the item without it, held by its Work status\n' \
     "$hold_label" "${err:0:300}" >&2
-  exit "$(wit_map_gh_error "$err")"
+  labels="$(tr ',' '\n' <<<"$labels" | grep -vxF -- "$hold_label" | paste -sd, -)"
+  hold_label=""
 }
 
 if ((native)); then
-  args=(issue create -R "$target_repo" --title "$title" --body "$body")
-  [[ -z "$type" ]] || args+=(--type "$type")
-  IFS=',' read -ra label_list <<<"$labels"
-  for label in ${label_list[@]+"${label_list[@]}"}; do
-    args+=(--label "$label")
-  done
-  [[ -z "$parent" ]] || args+=(--parent "$parent_url")
-
   if [[ -n "$blocked_by" ]]; then
     blocker_urls=""
     IFS=',' read -ra blocker_list <<<"$blocked_by"
@@ -208,10 +205,18 @@ if ((native)); then
       wit_require_github_id "$blocker" || wit_usage_error "malformed or non-github --blocked-by id: $blocker"
       blocker_urls+="${blocker_urls:+,}$(wit_issue_url "$WIT_ID_OWNER" "$WIT_ID_REPO" "$WIT_ID_NUMBER")"
     done
-    args+=(--blocked-by "$blocker_urls")
   fi
-
   [[ -z "$hold_label" ]] || ensure_hold_label
+
+  args=(issue create -R "$target_repo" --title "$title" --body "$body")
+  [[ -z "$type" ]] || args+=(--type "$type")
+  IFS=',' read -ra label_list <<<"$labels"
+  for label in ${label_list[@]+"${label_list[@]}"}; do
+    args+=(--label "$label")
+  done
+  [[ -z "$parent" ]] || args+=(--parent "$parent_url")
+  [[ -z "$blocked_by" ]] || args+=(--blocked-by "$blocker_urls")
+
   wit_run_gh_native write "${args[@]}"
   if (($? == 10)); then
     native=0
@@ -270,7 +275,8 @@ if [[ -n "$status_value" ]]; then
     fi
   elif [[ -n "$hold_label" ]] && ((! keep_hold)); then
     encoded="$(jq -rn --arg label "$hold_label" '$label | @uri')" || exit "$EX_INTERNAL"
-    if ! wit_gh_capture write api --method DELETE "repos/$target_repo/issues/$number/labels/$encoded"; then
+    if ! wit_gh_capture write api --method DELETE "repos/$target_repo/issues/$number/labels/$encoded" &&
+      [[ "$WIT_GH_ERR" != *"HTTP 404"* ]]; then
       printf 'create-item: set the Work status of %s#%s to %s but could not remove %s, the label it was created with to hold it (%s)\n' \
         "$target_repo" "$number" "$status_value" "$hold_label" "${WIT_GH_ERR:0:300}" >&2
     fi
