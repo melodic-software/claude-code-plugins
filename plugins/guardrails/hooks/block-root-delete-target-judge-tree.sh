@@ -232,11 +232,16 @@ rdt_read_line_to() {
 }
 
 # shellcheck disable=SC2154  # HOOK_JQ_FIELDS and HOOK_JQ_FIELDS_NUL are hook::jq_fields', loaded by the hook
+rdt_read_state() {
+  IFS= read -r -d '' -n 65537 st 2>/dev/null <"$1"
+  ((${#st} <= 65536))
+}
+
 rdt_job_session() {
   local sid st=""
   rdt_read_session_id_to sid
   [[ -n "$sid" ]] || return 1
-  IFS= read -r -d '' -n 65536 st 2>/dev/null <"$1"
+  hook::_c_locale rdt_read_state "$1" || return 1
   hook::jq_fields "$st" '.resumeSessionId' || return 1
   ((HOOK_JQ_FIELDS_NUL == 0)) && [[ "${HOOK_JQ_FIELDS[0]}" == "$sid" ]]
 }

@@ -67,6 +67,20 @@ rdt_job 'a directory holding a .git inside tmp still blocks' 2 "rm -rf '$RDT_JD/
 mkdir -p "$RDT_JJ/job-nm/tmp/x" "$RDT_JJ/job-sd/tmp/x" "$RDT_JJ/job-sd/state.json"
 rdt_job 'a job directory with no state.json grants nothing' 2 "rm -rf '$RDT_JJ/job-nm/tmp/x'" "$RDT_JJ/job-nm"
 rdt_job 'a state.json that is a directory grants nothing' 2 "rm -rf '$RDT_JJ/job-sd/tmp/x'" "$RDT_JJ/job-sd"
+mkdir -p "$RDT_JJ/job-fifo/tmp/x"
+if mkfifo "$RDT_JJ/job-fifo/state.json" 2>/dev/null && [[ -p "$RDT_JJ/job-fifo/state.json" ]]; then
+  rdt_fpl=$(rdt_jpl Bash "rm -rf '$RDT_JJ/job-fifo/tmp/x'" "$RDT_TOP" "$RDT_SID")
+  for rdt_via in direct dispatched; do
+    rdt_argv=(bash "$HOOK")
+    [[ "$rdt_via" == direct ]] || rdt_argv=(bash "$GUARD_DISPATCH" "$HOOK")
+    rdt_rc=0
+    timeout 20 env "HOME=$RDT_JH" "CLAUDE_JOB_DIR=$RDT_JJ/job-fifo" "${rdt_argv[@]}" <<<"$rdt_fpl" >/dev/null 2>&1 || rdt_rc=$?
+    ((rdt_rc != 124)) || : <>"$RDT_JJ/job-fifo/state.json"
+    assert_exit "job scratch: a state.json that is a FIFO grants nothing without blocking ($rdt_via)" 2 "$rdt_rc"
+  done
+else
+  rdt_skip "mkfifo makes no FIFO on this host (2 cases)"
+fi
 rdt_job 'a job directory that does not exist grants nothing' 2 "rm -rf '$RDT_JJ/job-gone/tmp/x'" "$RDT_JJ/job-gone"
 rdt_jobs "a session_id that is not the job's grants nothing" 2 "rm -rf '$RDT_JD/tmp/x'" "$RDT_JD" "$RDT_SID2"
 expect_both 'job scratch: a payload with no session_id grants nothing' 2 \
@@ -86,6 +100,31 @@ rdt_job 'a state.json that is not JSON grants nothing' 2 "rm -rf '$RDT_JJ/job-ba
 printf -v rdt_pad '%70000s' ''
 printf '{\n  "pad": "%s",\n  "resumeSessionId": "%s"\n}\n' "$rdt_pad" "$RDT_SID" >"$RDT_JJ/job-big/state.json"
 rdt_job 'a state.json over 64 KiB grants nothing' 2 "rm -rf '$RDT_JJ/job-big/tmp/x'" "$RDT_JJ/job-big"
+mkdir -p "$RDT_JJ/job-tail/tmp/x" "$RDT_JJ/job-64k/tmp/x" "$RDT_JJ/job-mb/tmp/x"
+printf '{\n  "resumeSessionId": "%s"\n}%s\n' "$RDT_SID" "$rdt_pad" >"$RDT_JJ/job-tail/state.json"
+rdt_job 'a state.json whose JSON ends inside 64 KiB but whose file runs past it grants nothing' 2 \
+  "rm -rf '$RDT_JJ/job-tail/tmp/x'" "$RDT_JJ/job-tail"
+rdt_head=$(printf '{\n  "resumeSessionId": "%s",\n  "pad": "' "$RDT_SID")
+printf -v rdt_pad '%*s' $((65536 - ${#rdt_head} - 4)) ''
+printf '%s%s"\n}\n' "$rdt_head" "$rdt_pad" >"$RDT_JJ/job-64k/state.json"
+assert_eq 'the 64 KiB state.json fixture is 65536 bytes' 65536 "$(wc -c <"$RDT_JJ/job-64k/state.json" | tr -d ' ')"
+rdt_job 'a state.json of exactly 64 KiB allowed' 0 "rm -rf '$RDT_JJ/job-64k/tmp/x'" "$RDT_JJ/job-64k"
+rdt_e=$'\303\251'
+rdt_u8=""
+for rdt_l in C.UTF-8 C.utf8 en_US.UTF-8; do
+  if [[ "$(LC_ALL=$rdt_l bash -c 'printf %s "${#1}"' _ "$rdt_e" 2>/dev/null)" == 1 ]]; then
+    rdt_u8=$rdt_l
+    break
+  fi
+done
+if [[ -n "$rdt_u8" ]]; then
+  printf -v rdt_pad '%40000s' ''
+  printf '{\n  "pad": "%s",\n  "resumeSessionId": "%s"\n}\n' "${rdt_pad// /$rdt_e}" "$RDT_SID" >"$RDT_JJ/job-mb/state.json"
+  rdt_job 'a state.json over 64 KiB in fewer than 65536 characters grants nothing' 2 "rm -rf '$RDT_JJ/job-mb/tmp/x'" \
+    "$RDT_JJ/job-mb" "LC_ALL=$rdt_u8"
+else
+  rdt_skip "no UTF-8 locale on this host (2 cases)"
+fi
 mkdir -p "$RDT_JJ/job-nul/tmp/x"
 printf '{\n  "resumeSessionId": "%s\\u0000"\n}\n' "$RDT_SID" >"$RDT_JJ/job-nul/state.json"
 rdt_job 'a resumeSessionId holding a NUL grants nothing' 2 "rm -rf '$RDT_JJ/job-nul/tmp/x'" "$RDT_JJ/job-nul"
@@ -102,8 +141,10 @@ chmod 0777 "$RDT_JOWN"
 rdt_chown() {
   if ((UID == 0)); then
     chown "$@" 2>/dev/null
-  else
+  elif [[ "${RDT_TEST_SUDO:-}" == 1 ]]; then
     command -v sudo >/dev/null 2>&1 && sudo -n chown "$@" 2>/dev/null
+  else
+    return 1
   fi
 }
 rdt_fu=65534
@@ -113,7 +154,7 @@ if rdt_chown "$rdt_fu" "$RDT_JOWN" && [[ ! -O "$RDT_JOWN" ]]; then
   rdt_chown "$UID" "$RDT_JOWN"
   rdt_job 'the same job directory owned by the user allowed' 0 "rm -rf '$RDT_JOWN/tmp/y'" "$RDT_JOWN"
 else
-  rdt_skip "chown to another user needs root or sudo -n (2 cases)"
+  rdt_skip "chown to another user needs root, or RDT_TEST_SUDO=1 and sudo -n (2 cases)"
 fi
 expect_both 'job scratch: PS a path under $CLAUDE_JOB_DIR/tmp allowed' 0 \
   --payload "$(rdt_jpl PowerShell "Remove-Item -Recurse '$RDT_JD/tmp/x'" "$RDT_TOP" "$RDT_SID")" -- "HOME=$RDT_JH" \
