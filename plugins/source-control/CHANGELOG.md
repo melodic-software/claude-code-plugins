@@ -3,6 +3,14 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [19.8.4] - 2026-12-14
+
+### Fixed
+
+- **Evals:** two `pull-request create` graders now read a requested draft's body as the skill writes it.
+  `verification-ends-left-out` allows the `Draft:` line and then the attribution line after `Left out:`, and
+  `remaining-omits-delivered` stops at the `Draft:` line.
+
 ## [19.8.3] - 2026-12-14
 
 ### Fixed

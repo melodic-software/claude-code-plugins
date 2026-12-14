@@ -275,7 +275,7 @@
         "source-control:pull-request": 29,
         "source-control:worktree": 3,
         "testing:audit": 13,
-        "testing:run-e2e": 52,
+        "testing:run-e2e": 54,
         "testing:test-value": 1,
         "testing:write": 11,
         "toolchain:check": 6,

@@ -1,5 +1,11 @@
 # Changelog: session-flow plugin
 
+## [11.6.2] - 2026-12-14
+
+### Changed
+
+- **A request to keep a session's design corrections now routes to `/corrections:codify taste` (if enabled).** `/session-flow:retro` names that skill and stops instead of running a retro, and says so when it is not enabled.
+
 ## [11.6.1] - 2026-12-14
 
 ### Changed
