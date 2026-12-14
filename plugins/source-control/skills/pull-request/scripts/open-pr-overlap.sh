@@ -71,9 +71,18 @@ if PUSH_REMOTE=$(bash "$HERE/resolve-remote.sh" --push "$BRANCH" 2>/dev/null); t
   OWN=$(github_repo_of "$(git remote get-url --push "$PUSH_REMOTE" 2>/dev/null)")
 fi
 
+ERR_FILE=$(mktemp) || skip "a temporary file could not be created"
+trap 'rm -f "$ERR_FILE"' EXIT
+
+error_reason() {
+  local first
+  first=$(head -n 1 "$ERR_FILE" | tr -d '\r')
+  printf '%s' "${first:+: $first}"
+}
+
 OPEN=$(gh pr list --state open --limit "$LIMIT" \
-  --json number,headRefName,headRepository,changedFiles,files ${REPO:+--repo "$REPO"} 2>/dev/null) ||
-  skip "the open pull request list could not be read"
+  --json number,headRefName,headRepository,changedFiles,files ${REPO:+--repo "$REPO"} 2>"$ERR_FILE") ||
+  skip "the open pull request list could not be read$(error_reason)"
 
 OUT=$(jq -r --arg branch "$BRANCH" --arg own "${OWN,,}" --arg mine "$MINE" --argjson limit "$LIMIT" '
   ($mine | split("\n") | map(select(length > 0)) | map({(.): true}) | add) as $set
@@ -84,7 +93,7 @@ OUT=$(jq -r --arg branch "$BRANCH" --arg own "${OWN,,}" --arg mine "$MINE" --arg
       | if $shared != "" then "#\(.number)\t\($head):\(.headRefName)\t\($shared)"
         elif (.changedFiles // 0) > (.files | length) then "partial: #\(.number) lists \(.files | length) of its \(.changedFiles) files"
         else empty end)
-' <<<"$OPEN" 2>/dev/null) || skip "the open pull request list did not parse"
+' <<<"$OPEN" 2>"$ERR_FILE") || skip "the open pull request list did not parse$(error_reason)"
 
 while IFS= read -r line; do
   case "$line" in

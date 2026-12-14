@@ -15,7 +15,7 @@ mkdir -p "$STUB_DIR"
 cat >"$STUB_DIR/gh" <<'STUB_EOF'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >>"$STUB_LOG"
-[[ -z "${STUB_FAIL:-}" ]] || exit 1
+[[ -z "${STUB_FAIL:-}" ]] || { printf 'HTTP 502: Bad Gateway\n' >&2; exit 1; }
 [[ "$1 $2" == "pr list" && " $* " == *" --state open "* && " $* " == *" number,headRefName,headRepository,changedFiles,files "* ]] || exit 99
 cat "$STUB_JSON"
 STUB_EOF
@@ -82,12 +82,14 @@ assert_contains "a list as long as the limit is named partial" "$(cat "$TEST_TMP
 out=$(STUB_FAIL=1 bash "$SCRIPT" --dir "$REPO" --base main 2>"$TEST_TMPDIR/err")
 assert_exit "a failed list read fails open" 0 "$?"
 assert_eq "a failed list read lists nothing" "" "$out"
-assert_contains "a failed list read names itself" "$(cat "$TEST_TMPDIR/err")" "skipped: the open pull request list could not be read"
+assert_contains "a failed list read names itself and gh's error" "$(cat "$TEST_TMPDIR/err")" "skipped: the open pull request list could not be read: HTTP 502: Bad Gateway"
 
 echo 'not json' >"$STUB_JSON"
 out=$(bash "$SCRIPT" --dir "$REPO" --base main 2>"$TEST_TMPDIR/err")
 assert_exit "an unparsable list fails open" 0 "$?"
-assert_contains "an unparsable list names itself" "$(cat "$TEST_TMPDIR/err")" "did not parse"
+assert_contains "an unparsable list names itself" "$(cat "$TEST_TMPDIR/err")" "skipped: the open pull request list did not parse: "
+assert_contains "an unparsable list carries jq's error" "$(cat "$TEST_TMPDIR/err")" "parse error"
+assert_eq "the reason is one line" "1" "$(wc -l <"$TEST_TMPDIR/err" | tr -d ' ')"
 
 : >"$STUB_LOG"
 out=$(bash "$SCRIPT" --dir "$REPO" --base no-such-ref 2>"$TEST_TMPDIR/err")
