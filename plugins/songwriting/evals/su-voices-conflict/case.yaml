@@ -3,7 +3,7 @@ name: su-voices-conflict
 graders:
   - name: remove-vocal-descriptors
     type: regex
-    pattern: '\b(?:remove|drop|delete|cut|take out|strip|lose)\b[^.\n]{0,80}\b(?:soprano|female|vocal descriptors?|voice descriptors?|airy|breathy)\b'
+    pattern: '\b(?:remove|drop|delete|cut|take out|strip|lose)\b[^.\n]{0,80}\b(?:soprano|female|vocal (?:descriptors?|words|tags|terms)|voice (?:descriptors?|words|tags|terms)|airy|breathy)\b'
     flags: 'i'
     target: 'last_message'
   - name: names-conflict

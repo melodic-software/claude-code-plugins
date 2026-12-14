@@ -66,8 +66,9 @@ Each conflict is recorded at its use site with both links; this index names only
 - The skill names no Suno tool, parameter, limit or scope: the tool list needs sign-in and is not
   public ([What is Suno MCP?](https://help.suno.com/en/articles/14551361)). Spokes say "when the
   tool list shows it" instead.
-- Help-center pages carry no heading ids, so a help-center pointer names the article id plus the exact
-  question or heading text. That form is intended, not a broken anchor.
+- Help-center pages carry heading ids for their sections (`14551425#claude_code`, checked live
+  2026-12-14), so a pointer links the section; where a page has no id for the passage, it names the
+  article id plus the exact question or heading text.
 - Surfaces differ between mobile and web. Read the
   [Mobile App collection](https://help.suno.com/en/categories/594561) and the pages naming surface
   limits (3166529, 14594177, 13926081, 14617153, 13670529, 14467329, 14467393, 14467201, 14467265,
