@@ -602,7 +602,7 @@ t_start=$SECONDS
   GH_STUB_COUNT="$EV_B32_EOF/count" \
   STUB_EV_MODE=feed \
   STUB_EV_FEED="$EV_B32_EOF/feed" \
-  STUB_MERGE_AT=3 \
+  STUB_MERGE_AT=4 \
   timeout 15 bash "$POLL" --pr 5 --interval 1 --safety-interval 60 --checkout "$CHECKOUT" >"$EV_B32_EOF/out" 2>&1) &
 mp_pid=$!
 wait_count "$EV_B32_EOF/count" 1
@@ -778,6 +778,11 @@ assert_exit "two PRs, one stream refused for the limit: exits 0" 0 "$?"
 assert_contains "two PRs, one stream refused for the limit: the line names the refused PR" "$out" "PR #6 EVENTS-LIMIT — "
 sleep 0.2
 assert_eq "two PRs, one stream refused for the limit: the attached stream is stopped" "gone" "$(all_gone "$EVMF/pid-limit")"
+
+out=$(STUB_EV_MODE_5=403 STUB_EV_MODE_6=limit STUB_EV_PID="$EVMF/pid-mixed" run_poll --pr 6 --safety-interval 60)
+assert_exit "two PRs, one stream refused and the other rejected with the limit error: exits 0" 0 "$?"
+assert_contains "two PRs, one stream refused and the other rejected with the limit error: the limit line still prints" \
+  "$out" "PR #6 EVENTS-LIMIT — "
 
 EVMR="$TEST_TMPDIR/ev-multi-race"
 mkdir -p "$EVMR"

@@ -504,7 +504,7 @@ ev_split() {
 }
 
 ev_start() {
-  local deadline rem line ev_pr attached=" " n_attached=0 pr
+  local deadline rem line ev_pr attached=" " n_attached=0 gone=" " n_gone=0 pr
   exec 3< <(
     for pr in "${PRS[@]}"; do
       ev_listen "$pr" &
@@ -521,7 +521,12 @@ ev_start() {
     if [[ "$line" == __PID__:* ]]; then
       ev_note_pid "${line#__PID__:}"
     elif [[ "$line" == __END__ ]]; then
-      break
+      [[ "$attached" != *" $ev_pr "* ]] || break
+      [[ "$gone" == *" $ev_pr "* ]] || {
+        gone+="$ev_pr "
+        n_gone=$((n_gone + 1))
+      }
+      ((n_attached + n_gone < npr)) || break
     elif [[ "$line" != "{"* && "$line" == *"$EV_LIMIT_TEXT"* ]]; then
       ev_note_limit
     elif [[ "$line" == *"Listening for events."* && "$attached" != *" $ev_pr "* ]]; then
@@ -531,6 +536,7 @@ ev_start() {
         ev_active=1
         return 0
       fi
+      ((n_attached + n_gone < npr)) || break
     fi
   done
   ev_stop
@@ -546,6 +552,7 @@ ev_is_wakeup_line() {
 
 ev_note_limit() {
   [[ "$ev_limited" -eq 0 && "$line" != "{"* && "$line" == *"$EV_LIMIT_TEXT"* ]] || return 0
+  ! ev_is_done "$ev_pr" || return 0
   ev_limited=1
   local p=""
   [[ "$multi" -eq 1 ]] && p="PR #$ev_pr "
