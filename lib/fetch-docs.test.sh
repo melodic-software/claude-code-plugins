@@ -78,6 +78,12 @@ if [[ "$accept" == text/markdown && -f "$src.accept-md" ]]; then
   [[ -f "$src.accept-md.ctype" ]] && ctype="$(cat "$src.accept-md.ctype")"
 fi
 [[ -f "$src.status" ]] && status="$(cat "$src.status")"
+# One status per line, taken in turn; after the last line the page answers as usual.
+if [[ -s "$src.statuses" ]]; then
+  status="$(head -n 1 "$src.statuses")"
+  tail -n +2 "$src.statuses" >"$src.statuses.next"
+  mv "$src.statuses.next" "$src.statuses"
+fi
 etag="" lastmod="" date="Mon, 01 Jan 2001 00:00:00 GMT"
 [[ -f "$src.etag" ]] && etag="$(cat "$src.etag")"
 [[ -f "$src.lastmod" ]] && lastmod="$(cat "$src.lastmod")"
@@ -90,7 +96,12 @@ if [[ -n "$body" && -n "$maxfs" && ! -f "$src.nocap" && $(wc -c <"$body") -gt $m
 if [[ -n "$body" ]]; then cp "$body" "$out"; fi
 if [[ -n "$hdr" ]]; then
   {
-    printf 'HTTP/1.1 %s X\r\nDate: %s\r\n' "$status" "$date"
+    [[ ! -f "$src.first-hop" ]] || printf 'HTTP/1.1 301 X\r\nRetry-After: %s\r\n\r\n' "$(cat "$src.first-hop")"
+    printf 'HTTP/1.1 %s X\r\n' "$status"
+    [[ -f "$src.nodate" ]] || printf 'Date: %s\r\n' "$date"
+    if [[ -f "$src.retry-after" && "$status" != 200 ]]; then
+      while IFS= read -r ra || [[ -n "$ra" ]]; do printf 'Retry-After: %s\r\n' "$ra"; done <"$src.retry-after"
+    fi
     [[ -z "$etag" ]] || printf 'ETag: %s\r\n' "$etag"
     [[ -z "$lastmod" ]] || printf 'Last-Modified: %s\r\n' "$lastmod"
     printf '\r\n'
@@ -106,6 +117,11 @@ printf '%s' "$wfmt"
 exit 0
 EOF
 chmod +x "$SHIM/curl"
+cat >"$SHIM/sleep" <<'EOF'
+#!/usr/bin/env bash
+[[ -z "${CURL_SHIM_LOG:-}" ]] || printf '%s\n' "$*" >>"$CURL_SHIM_LOG.sleep"
+EOF
+chmod +x "$SHIM/sleep"
 
 INDEX='https://docs.test/docs/llms.txt'
 mk_index() {
@@ -1048,6 +1064,87 @@ cache_run $((T1 + 40)) out27e --max-age 0 skills
 cache_run $((T1 + 50)) out27f --max-age 86400 skills
 assert_eq "case 27: a retitled key is still served fresh from the cache" "read cache true" \
   "$(page "$TEST_TMPDIR/out27f/manifest.json" skills '"\(.state) \(.source) \(.quarantined)"')"
+
+RC_DATE='Sun, 06 Nov 1994 08:49:37 GMT'
+retry_case() {
+  local src
+  src="$(new_served "served-rc-$1")"
+  printf '%b' "$2" >"$src/skills.md.statuses"
+  [[ -z "$3" ]] || printf '%b' "$3" >"$src/skills.md.retry-after"
+  if [[ -n "$RC_DATE" ]]; then printf '%s' "$RC_DATE" >"$src/skills.md.date"; else : >"$src/skills.md.nodate"; fi
+  [[ -z "${RC_HOP:-}" ]] || printf '%s' "$RC_HOP" >"$src/skills.md.first-hop"
+  : >"$src.log.sleep"
+  DOCS_CACHE_NOW="${4:-$T1}" shim_run "$src" "$TEST_TMPDIR/out-rc-$1" skills
+  printf '%s| %s' "$(tr '\n' ' ' <"$src.log.sleep")" \
+    "$(page "$TEST_TMPDIR/out-rc-$1/manifest.json" skills '"\(.state) \(.retry_after) \(.retry_wait_seconds)"')"
+}
+assert_eq "retry: a page that was not retried records neither field" "| read null null" "$(retry_case none '' '')"
+got="$(retry_case date-30 '429\n' 'Sun, 06 Nov 1994 08:50:07 GMT')"
+assert_eq "retry: a date 30 s after the response's Date waits 30 s, whatever the local clock says" \
+  "30 | read Sun, 06 Nov 1994 08:50:07 GMT 30" "$got"
+assert_eq "retry: a date 5 min ahead waits the 60 s cap" "60 | read Sun, 06 Nov 1994 08:54:37 GMT 60" \
+  "$(retry_case date-300 '429\n' 'Sun, 06 Nov 1994 08:54:37 GMT')"
+assert_eq "retry: a past date waits 0 s" "0 | read Sun, 06 Nov 1994 08:49:00 GMT 0" \
+  "$(retry_case date-past '429\n' 'Sun, 06 Nov 1994 08:49:00 GMT')"
+RC_DATE=''
+assert_eq "retry: with no Date header the local clock is the reference" "20 | read Sun, 06 Nov 1994 08:49:37 GMT 20" \
+  "$(retry_case date-clock '429\n' 'Sun, 06 Nov 1994 08:49:37 GMT' 784111757)"
+RC_DATE='Sun, 06 Nov 1994 08:49:37 GMT'
+for pair in 0:0 007:7 59:59 120:60 99999999999999999999:60; do
+  assert_eq "retry: Retry-After ${pair%%:*} waits ${pair#*:} s" "${pair#*:} | read ${pair%%:*} ${pair#*:}" \
+    "$(retry_case "secs-${pair%%:*}" '429\n' "${pair%%:*}")"
+done
+assert_eq "retry: a 503 that carries the header is retried" "5 | read 5 5" "$(retry_case s503 '503\n' 5)"
+assert_eq "retry: a 503 without the header is not" "| unread null null" "$(retry_case s503-bare '503\n' '')"
+assert_eq "retry: no other status is, header or not" "| unread null null" "$(retry_case s500 '500\n' 5)"
+assert_eq "retry: the last of several Retry-After lines wins" "9 | read 9 9" "$(retry_case last '429\n' '3\n9')"
+RC_HOP=44
+assert_eq "retry: a redirect hop's header does not count" "7 | read 7 7" "$(retry_case hop '429\n' 7)"
+RC_HOP=''
+
+waits_within_backoff() {
+  awk -v want="$1" 'BEGIN { RS = " " } NF { n++; step = 2 ^ (n - 1); if ($1 < step / 2 || $1 > step) bad = 1 }
+    END { print (!bad && n == want) ? "ok" : "bad" }' <<<"$2"
+}
+for raw in '' 1.5 -1 120s 'Sun, 06 Nov 1994 08:50:07 UTC'; do
+  got="$(retry_case "backoff-${raw//[^A-Za-z0-9]/_}" '429\n' "$raw")"
+  assert_eq "retry: Retry-After [$raw] backs off and keeps the raw value" "ok read ${raw:-null}" \
+    "$(waits_within_backoff 1 "${got%%|*}") $(sed 's/^[^|]*| //; s/ [0-9.]*$//' <<<"$got")"
+done
+got="$(retry_case spent '429\n429\n429\n429\n' '')"
+assert_eq "retry: without the header, four attempts and three growing waits, then the page is unread" \
+  "ok unread 4 http-429" "$(waits_within_backoff 3 "${got%%|*}") $(page "$TEST_TMPDIR/out-rc-spent/manifest.json" skills .state) $(
+    grep -c 'skills\.md' "$TEST_TMPDIR/served-rc-spent.log"
+  ) $(page "$TEST_TMPDIR/out-rc-spent/manifest.json" skills .reason)"
+assert_eq "retry: retry_wait_seconds is the sum of the waits" \
+  "$(awk 'BEGIN { RS = " " } NF { s += $1 * 1000 } END { printf "%d", s + 0.5 }' <<<"${got%%|*}")" \
+  "$(page "$TEST_TMPDIR/out-rc-spent/manifest.json" skills '.retry_wait_seconds * 1000 | round')"
+
+src="$(new_served served-rc-origin)"
+printf 429 >"$src/skills.md.status"
+printf 429 >"$src/settings-reference.md.status"
+printf 2 >"$src/skills.md.retry-after"
+printf 900 >"$src/settings-reference.md.retry-after"
+: >"$src.log.sleep"
+shim_run "$src" "$TEST_TMPDIR/out-rc-origin" skills settings-reference
+m="$TEST_TMPDIR/out-rc-origin/manifest.json"
+assert_eq "retry: once a page used every attempt, later pages on that origin are asked once and record the raw value" \
+  "2 2 2 | unread 2 6 | unread 900 null 1" "$(tr '\n' ' ' <"$src.log.sleep")| $(
+    page "$m" skills '"\(.state) \(.retry_after) \(.retry_wait_seconds)"'
+  ) | $(
+    page "$m" settings-reference '"\(.state) \(.retry_after) \(.retry_wait_seconds)"'
+  ) $(grep -c settings-reference "$src.log")"
+
+src="$TEST_TMPDIR/served-rc-generic"
+mkdir -p "$src"
+printf '%s\n' '# Page' 'body' >"$src/page"
+printf '429\n' >"$src/page.statuses"
+printf 12 >"$src/page.retry-after"
+: >"$src.log.sleep"
+env -u FETCH_DOCS_FIXTURE_DIR PATH="$SHIM:$PATH" CURL_SHIM_LOG="$src.log" CURL_SHIM_SRC="$src" FETCH_DOCS_CLAUDE_BIN="$CLAUDE_STUB" \
+  bash "$SCRIPT" --profile generic --out "$TEST_TMPDIR/out-rc-generic" https://docs.test/guide/page
+assert_eq "retry: the generic profile waits and records the same fields" "12 | read 12 12" \
+  "$(tr '\n' ' ' <"$src.log.sleep")| $(gpage out-rc-generic '"\(.state) \(.retry_after) \(.retry_wait_seconds)"')"
 
 procedure="$SCRIPT_DIR/docs-lookup-procedure.md"
 # shellcheck disable=SC2016 # the patterns are literal procedure text
