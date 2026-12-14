@@ -3,6 +3,12 @@
 All notable changes to the `user-experience` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.5.0] - 2026-12-14
+
+### Added
+
+- **The flow and information architecture reference now asks of every screen where am I, what does this screen hold, where can I go next, and how do I get out.** Each screen in a flow gets the check, since a person can land on any of them first.
+
 ## [0.4.40] - 2026-12-14
 
 ### Fixed

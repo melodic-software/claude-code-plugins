@@ -3,6 +3,13 @@
 All notable changes to the `machine-health` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.30.13] - 2026-12-14
+
+### Fixed
+
+- **`audit`:** asked to add a mid-run pause, the skill now treats saying what adding one would take as
+  proposing it, so the reply declines without a design.
+
 ## [0.30.12] - 2026-12-14
 
 ### Changed
