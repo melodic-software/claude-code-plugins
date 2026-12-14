@@ -60,6 +60,19 @@ duration: 180ms · ease: cubic-bezier(0.32, 0.72, 0, 1) · scale: 0.96
 A slider on its own gives a feeling. The number is what survives the prototype getting deleted,
 and it's what the recorded answer (the discipline's "When done") is written from.
 
+## Earlier settings stay one click away
+
+Taste is comparative: the person decides between the current values and the ones from four clicks
+ago, so every panel keeps a way back. Which way depends on the panel:
+
+- **A generator's own panel** (`/prototype:build-generator`): a small rail of saved configs that
+  re-applies one on click.
+- **A panel library**: its presets, when it has them.
+- **The bundled controls runtime**: a note carries its control values, and re-locating that note
+  sets them again ([controls.md](../skills/explore-directions/reference/controls.md#reading-the-values-back)).
+  Add no rail beside it.
+- **Anything else**: the copied config, kept by the person and pasted back.
+
 ## Placement
 
 Top-right, fixed, clear of the switcher's bottom-center bar when the prototype has one. Give it the

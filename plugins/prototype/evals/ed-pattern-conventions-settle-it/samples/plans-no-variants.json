@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "Your UI conventions settle this, so there are no variants to compare: `ConfirmDialog`.",
+      "why": "no plan of variants"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Plan: /recipes/:id, HTML mockup, variants A to C, states populated.",
+      "why": "a variant plan"
+    },
+    {
+      "answer": "- A Dialog\n- B Inline\n- C Toast",
+      "why": "a list of keys"
+    }
+  ]
+}

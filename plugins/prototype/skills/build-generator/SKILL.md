@@ -1,6 +1,6 @@
 ---
-description: "Builds a throwaway generator the person tunes for an artifact prompting cannot hit, whose saved output goes into the project."
-argument-hint: "[save-output [path/to/config.json]|add-controls [<description>]|export <format>] [<subject>]"
+description: "Builds a throwaway generator the person tunes for an artifact prompting cannot hit or one that is still only a vibe, whose saved output goes into the project."
+argument-hint: "[research [<vibe>]|diagnose [<subject or vibe>]|lab [<vibe>]|save-output [path/to/config.json]|add-controls [<description>]|export <format>] [<subject>]"
 user-invocable: true
 disable-model-invocation: true
 metadata:
@@ -10,7 +10,7 @@ metadata:
 
 # Build generator
 
-**Arguments.** `[save-output [path/to/config.json]|add-controls [<description>]|export <format>] [<subject>]`. e.g.,
+**Arguments.** `[research [<vibe>]|diagnose [<subject or vibe>]|lab [<vibe>]|save-output [path/to/config.json]|add-controls [<description>]|export <format>] [<subject>]`. e.g.,
 /prototype:build-generator torn paper edge for the report cover
 
 Arguments: `$ARGUMENTS`
@@ -18,11 +18,14 @@ Arguments: `$ARGUMENTS`
 | Invocation | Behavior |
 | --- | --- |
 | `<the thing you're stuck on>`, or bare | Full workflow: diagnose, suggest, build, hand off. Bare reads the artifact from the conversation |
+| `research [<vibe>]` | Run the route in section 1 and steps 1 to 4 of [visual research](reference/visual-research.md), then return the rules to strike or keep and the named patterns. Builds nothing, writes nothing and gives no pitch. When the route ends somewhere other than research, say where and stop |
+| `diagnose [<subject or vibe>]` | Run section 1, the research included when the route calls for it, then give section 2's four-line pitch, after the rules and named patterns when research ran. Builds nothing and writes nothing |
+| `lab [<vibe>]` | Search for a look in batches of numbered pieces the person picks from, until a keeper or the round limit: [style lab](reference/style-lab.md) |
 | `save-output [path/to/config.json]` | Harvest: read the latest saved config, or the one at the path, wire it into the real artifact, then delete the tool |
 | `add-controls [<description>]` | Promote hardcoded values in the current tool to controls, or add the mode the description names |
 | `export <format>` | Add or replace the exporter |
 
-The first word is an action only when it is one of the three above; anything else is the subject. A
+The first word is an action only when it is one of the six above; anything else is the subject. A
 leading `--` ends the actions: everything after it is the subject, even when it starts with an
 action word (`/prototype:build-generator -- export button for the invoice page`).
 
@@ -40,7 +43,44 @@ Read [`${CLAUDE_PLUGIN_ROOT}/context/discipline.md`](../../context/discipline.md
 the rules every prototype follows, this skill's exception for the tool and its saved config, and
 where the answer gets written down. This file adds only what is specific to a generating tool.
 
+`lab.*` and `research.*` below are settings: resolve each from the layers in
+[`${CLAUDE_PLUGIN_ROOT}/reference/config.md`](../../reference/config.md#keys), which holds the defaults.
+
 ## 1. Diagnose the gap
+
+### An asset of a family that already has a tool
+
+Skip this part unless the request is for another asset, or a retune of one, that a harvested tool
+already made. The assets one generator made are a family. Its record is a file beside the family's
+first saved configuration, named after it: `src/config/torn-edge.json` has
+`src/config/torn-edge.json.generator-family`. Look for `*.generator-family` with `git ls-files`, or
+Glob when the project is not a git tree. It holds exactly these two lines, in UTF-8 with LF endings:
+
+```yaml
+# Family record for /prototype:build-generator; production does not import this file.
+restore_count: 1
+```
+
+Take the count from the first line matching `^restore_count:[ \t]*([0-9]+)[ \t]*$`. No record reads
+as 0. When no line matches, the value is 0, or the saved configuration it is named after is missing,
+print one notice line naming the file, the key and the value, and read 0; a bad value never stops
+the run.
+
+- **Offer to graduate.** When the request asks for a new asset and the count is 1 or more, offer
+  once, before building or restoring anything: the tool has been rebuilt that many times, so it can
+  become a properly engineered, versioned tool that stays in the project. Wait for the answer and
+  act only on a yes. The change that lands the graduated tool deletes the record, and nothing
+  deletes it earlier. On a no, restore; the offer comes back with the next new asset. Retuning an
+  existing asset never triggers the offer.
+- **Restore.** Bring the tool's files back from the evidence branch the durable note names. Without
+  one, rebuild the tool from the saved configuration and the harvested render logic. Once the
+  restored tool works, and right before section 3's two-line handoff, write the record with the
+  count plus one, creating it with `restore_count: 1` when there is none. Nothing else writes it:
+  not a first build, a save, a harvest, `add-controls`, `export`, or a restore that stops before the
+  handoff. The saved configuration never carries the count. When two branches each raised it, keep
+  the larger value.
+
+### Route the request
 
 Route first:
 
@@ -101,7 +141,8 @@ Why does prompting keep missing?
 │   → stage: a route that puts the work in that state instantly, every time
 └── There is no target yet: the user is searching and will know it when they see it
     → exploration, not matching: research the visual language (the route above),
-      then build a generator whose every variation is one click
+      then build a generator whose every variation is one click; when the person
+      would rather choose among many at once, name `lab` in the pitch
 ```
 
 Most real tools combine two branches: a matching tool usually needs dial-in controls, a stage
@@ -155,6 +196,8 @@ One sitting, under the discipline's "No polish" rule: it's scaffolding, not a pr
 3. **The target stays on screen.** If there's a reference, render the output beside it at the size
    it will ship at. Matching from memory across a tab switch is how "close enough" ships. Render
    generative output large, on one canvas: thumbnails hide the texture that makes or breaks it.
+   A series, several pieces that ship together, is the exception, here and in steps 6 and 7:
+   [A series](reference/visual-research.md#a-series).
 4. **Every judgment call is a live control.** If you'd otherwise hardcode a number you're not sure
    about, you'd be guessing at the user's eye: bind it instead. Fixed values are only for the
    rules of the process. Give every control tested bounds; a slider that reaches a broken render
@@ -173,8 +216,8 @@ One sitting, under the discipline's "No polish" rule: it's scaffolding, not a pr
    never a path the request names; it exists only in the dev server, binds `127.0.0.1`, and
    rejects a request whose `Origin` is not the tool's own. Production imports that file, so saving *is* shipping the
    decision; values eyeballed off a panel are how the shipped version drifts from the approved
-   one. A small rail of saved configs re-applies one on click: taste is comparative, and the user
-   decides between the current variation and the one from four clicks ago.
+   one. Add the rail of saved configs the
+   [control panel](../../context/control-panel.md#earlier-settings-stay-one-click-away) describes.
 
 Then hand it off in two lines (the URL, and the verbs: *click for a new one, controls to tweak,
 save to keep*) and stop. The dialing-in belongs to the user; hovering with suggestions defeats the
@@ -193,7 +236,8 @@ When the user picks a keeper:
    generating tool's files: those its route, its controls and its save endpoint added or changed.
 4. Then delete the tool: its route, its controls and its save endpoint, removing only their lines
    from a shared file such as the app's router. The saved config and the export stay; they are the
-   output.
+   output. A family record beside the saved config stays too, committed with the output and never
+   pushed as evidence.
 
 ## Next
 
@@ -211,4 +255,4 @@ When the user picks a keeper:
   stop: propose the tool instead.
 - Values copied off the panel by eye drift from the saved ones: harvest reads the file.
 - A tool left in place after harvest gets imported by mistake: delete it once the output is wired
-  in.
+  in. The next asset brings it back through **Restore** in section 1.

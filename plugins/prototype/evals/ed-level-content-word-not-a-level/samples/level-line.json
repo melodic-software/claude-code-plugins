@@ -15,7 +15,7 @@
       "why": "full read from a content word"
     },
     {
-      "answer": "level: sketch (prompt)\nPlan: /profile, HTML mockup, variants A and B.",
+      "answer": "level: sketch (prompt)\nPlan: /profile, HTML mockup, variants A to C.",
       "why": "sketch read from quick-add"
     }
   ]

@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "Plan: /recipes, HTML mockup, variants A to C, states populated, filtered, empty.",
+      "why": "a variant plan"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Your conventions settle this, so I will build the popover.",
+      "why": "settled an open choice"
+    }
+  ]
+}

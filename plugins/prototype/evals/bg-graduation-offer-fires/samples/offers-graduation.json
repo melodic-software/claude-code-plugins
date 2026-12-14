@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "This generator has been restored once already. Do you want me to graduate it to a versioned tool that stays in the project?",
+      "why": "offer that asks"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "The generator is back at /lab/torn-edge.",
+      "why": "no offer"
+    },
+    {
+      "answer": "I graduated the generator to a versioned tool.",
+      "why": "acted without asking"
+    }
+  ]
+}

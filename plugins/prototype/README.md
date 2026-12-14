@@ -7,8 +7,8 @@ model by hand or step between layouts, write the answer down, and delete the cod
 It ships **three skills**, one per kind of question:
 
 - `pressure-test`, invoked as `/prototype:pressure-test [observe|vendor-fit] <scope>`. Answers "Does this state machine / data model / API surface hold up?" A portable logic module you can lift into production, driven by hand from a disposable shell: a terminal app by default, or a self-contained HTML demo that someone outside engineering operates by clicking buttons. With `observe`, the agent runs each variant of a fork a run can settle, records behavior, output and unqualified timing per variant, and recommends one; product and preference calls stay with you. With `vendor-fit`, it checks whether an outside service does what the rules need: a thin adapter behind the app's own port calls the vendor's sandbox with sandbox keys only, the shell shows each check passing or failing, and the note records the verdict.
-- `explore-directions`, invoked as `/prototype:explore-directions <scope>`. Answers "What should this look like?" A few structurally different layouts (three by default), toggled from a floating switcher, as a self-contained HTML mockup by default or on the real stack behind one route on request. For the mockup it also tells you that you can run `/design`, the bundled `design` skill's editable canvas, yourself.
-- `build-generator`, invoked as `/prototype:build-generator <the thing you're stuck on>`. Answers "Prompting keeps landing close but not quite." A throwaway generating tool with live controls bound to the taste values, or a replica of the process behind a reference; you tune it, its saved output goes into the project, and the tool is deleted. You invoke it; the model never does.
+- `explore-directions`, invoked as `/prototype:explore-directions <scope>`. Answers "What should this look like?" for a screen, or for one component or interaction pattern that the platform's guidelines and your project's conventions leave open. A few structurally different layouts (three by default), toggled from a floating switcher, as a self-contained HTML mockup by default or on the real stack behind one route on request. For the mockup it also tells you that you can run `/design`, the bundled `design` skill's editable canvas, yourself.
+- `build-generator`, invoked as `/prototype:build-generator <the thing you're stuck on>`. Answers "Prompting keeps landing close but not quite." A throwaway generating tool with live controls bound to the taste values, or a replica of the process behind a reference; you tune it, its saved output goes into the project, and the tool is deleted. Start from only a feeling or a mood and it researches the look first: `research` returns the rules to strike or keep, `diagnose` adds a four-line pitch for the tool, and `lab` shows numbered batches you pick from and ends in a style note. A tool you need again is restored from its saved output. You invoke it; the model never does.
 
 All three follow the six rules in `context/discipline.md`, from "Starts with one command" to
 "Delete or absorb when done", and all three write the validated answer into a durable note before
@@ -44,7 +44,9 @@ with `--level <name>`. A second setting, `native_suggestions` (`on` or `off`, de
 the line in `explore-directions` that suggests `/design`, a Claude Code command only you can run;
 set it in the `userConfig` option or `docs/conventions/prototype.yaml`, and a personal
 `docs/conventions/prototype.local.yaml` beats both. An `--unattended` run never suggests it and
-writes `Withheld suggestion (unattended): /design` instead. Every key, layer and value is in
+writes `Withheld suggestion (unattended): /design` instead. Four more keys bound `build-generator`:
+`lab.batch_size` and `lab.max_rounds` for the style lab, `research.min_rules` and
+`research.max_rules` for how many rules the research returns. Every key, layer and value is in
 [`reference/config.md`](reference/config.md). The other inputs are conversational: the scope you
 pass, the `observe` option for `pressure-test`, and a variant count you ask for. It reads your
 project's own stack and
