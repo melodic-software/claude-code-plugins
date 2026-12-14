@@ -46,8 +46,7 @@ the caller's shell directory; each launch empties that directory and makes it pr
 `--cwd <dir>` to start it in a directory the person names. `--restricted` keeps the file tools inside
 that working directory. Ready and `logs` run print mode in the directory the run starts in, so start
 them outside the checkout when a prompt may write. A launch under `--in-sandbox` (below) starts in
-the caller's own directory, since that sandbox is the boundary. Config isolation is the pr-verify
-capture's sandbox, which runs the broker with `--in-sandbox`: a local drive still uses the person's
+the caller's own directory, since that sandbox is the boundary. A local drive uses the person's
 config directory (`Data:`).
 
 The launch clears every API-key, gateway and provider variable and hides the working directory on
@@ -59,8 +58,7 @@ plugin under test's reach, so a CI job passes `--unattended` only with a dummy c
 the isolation probe of issue 8651 shows it is. The launch broker (`driver/broker.mjs`) is how a
 job does that: it runs `launch`, `ready` and `log` with `--unattended` where it runs, and hands the
 driver only a dummy `ANTHROPIC_API_KEY` that starts with `ccd-dummy-`; it refuses to start on any
-other key, or from any directory but the driver's. Its intended consumer is the pr-verify capture,
-which keeps the real key with a proxy outside the sandbox. Started with `--in-sandbox`, the broker
+other key, or from any directory but the driver's. Started with `--in-sandbox`, the broker
 adds `--in-sandbox` to every request: the launch then drops `--restricted`, so Bash is in the
 default tools, and sets no scrub, because the caller's own sandbox is the boundary and the scrub's
 nested sandbox cannot start inside it. Only a caller that runs the broker in such a sandbox passes
