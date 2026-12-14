@@ -791,9 +791,13 @@ dashboard is crisp and fast. The balance of opacity against height in a list whe
 leave has no formula: adjust until it feels right, then check again later.
 
 **Motion character is a brand decision**: the tempo, whether motion overshoots or settles, and how
-much it bounces. Make it once, at the system or theme level, from the project's brand direction, and
-ask when there is none. On marketing and brand surfaces, and in rare key moments, it may go past the
-duration roles (`duration` sets the ceiling). In product UI it chooses only within the roles. One
+much it bounces. Make it once, at the system or theme level, from the project's brand direction. When
+neither the request nor the repository gives one, stop and ask what the product should feel like
+before you settle any of the three, even when you are asked to decide them; put your recommended
+answer beside the question.
+
+On marketing and brand surfaces, and in rare key moments, motion may go past the duration roles
+(`duration` sets the ceiling). In product UI its character chooses only within the roles. One
 published way to split the two: [Carbon, Motion
 overview](https://www.carbondesignsystem.com/building-blocks/foundations/motion/overview).
 
