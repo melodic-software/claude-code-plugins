@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # test-scope: plugins/harness-ops/skills/inventory/scripts/docs_crosscheck.py
+# test-scope: plugins/harness-ops/scripts/fetch-docs.sh
 """The docs page read: its retry waits and requests fit inside its time limit."""
 
 from __future__ import annotations

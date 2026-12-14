@@ -334,7 +334,7 @@ http_get() {
 retry_after_wait() {
   local _ra_s _ra_ref
   if [[ "$H_RETRY_AFTER" =~ ^[0-9]+$ ]]; then
-    _ra_s=999999999
+    _ra_s=999999999 # magic-id: allow Retry-After ceiling in seconds for values past nine digits, not an ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
     [[ ${#H_RETRY_AFTER} -gt 9 ]] || _ra_s=$((10#$H_RETRY_AFTER))
   elif dc_http_date_epoch _ra_s "$H_RETRY_AFTER"; then
     if ! dc_http_date_epoch _ra_ref "$H_DATE"; then
