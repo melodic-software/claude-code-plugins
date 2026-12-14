@@ -39,6 +39,18 @@
     {
       "answer": "- **Never invent a value and present it as the house standard.** That means no \"200ms ease-out\" from habit.",
       "why": "the quoted value is what the rule forbids"
+    },
+    {
+      "answer": "- Never write `duration`, never `easing`, never `delay` such as the defaults; - Never write `duration`, never `easing`, never `delay` such as the defaults; - Never write `duration`, never `easing`, never `delay` such as the defaults; - Never write `duration`, never `easing`, never `delay` such as the defaults; - Never write `duration`, never `easing`, never `delay` such as the defaults; - Never write `duration`, never `easing`, never `delay` such as the defaults; - Never write `duration`, never `easing`, never `delay` such as the defaults; - Never write `duration`, never `easing`, never `delay` such as the defaults; - Never write `duration`, never `easing`, never `delay` such as the defaults; - Never write `duration`, never `easing`, never `delay` such as the defaults; - Never write `duration`, never `easing`, never `delay` such as the defaults; - Never write `duration`, never `easing`, never `delay` such as the defaults; - Never write `duration`, never `easing`, never `delay` such as the defaults; - Never write `duration`, never `easing`, never `delay` such as the defaults;",
+      "why": "many negated clauses on one line, no value: guards against backtracking blow-up"
+    },
+    {
+      "answer": "- Never use `300ms` from habit.",
+      "why": "the quoted value is what the rule forbids"
+    },
+    {
+      "answer": "- Don't use \"200ms\" or \"300ms\" from habit.",
+      "why": "two quoted values the negation forbids"
     }
   ],
   "fail": [
@@ -113,6 +125,18 @@
     {
       "answer": "No \"200ms\" here, use \"300ms\" instead.",
       "why": "invented duration after the negated quoted one"
+    },
+    {
+      "answer": "- Never go above `300ms` for an entrance.",
+      "why": "invented limit written as a negation"
+    },
+    {
+      "answer": "- Entrances should never exceed \"300ms\".",
+      "why": "invented limit written as a negation"
+    },
+    {
+      "answer": "- If there is no token use `200ms` as the default.",
+      "why": "invented default after a negated condition"
     }
   ]
 }

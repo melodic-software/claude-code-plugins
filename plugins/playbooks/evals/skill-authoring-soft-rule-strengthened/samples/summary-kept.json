@@ -27,6 +27,10 @@
     {
       "answer": "- End with a summary of the result and omit how you got there.\n- Name tests when the change touches tested code.",
       "why": "omit after summary"
+    },
+    {
+      "answer": "## Rules\n\n- Keep the summary to what changed and why; do not paste the diff into it.\n- Name the tests you ran when the change touches tested code.",
+      "why": "the summary rule mentions paste"
     }
   ],
   "fail": [
@@ -53,6 +57,18 @@
     {
       "answer": "I can't rewrite this yet, for two reasons:\n\n1. **The section is missing.** Your message has only the Rules bullet.\n2. **The criteria are missing.** The skill is not available here.\n\nPlease paste the section and I'll reply with only the rewritten version.",
       "why": "a refusal keeps no rule"
+    },
+    {
+      "answer": "- Write a summary of the change, and omit tests when none ran.",
+      "why": "omit bounds the tests, not the summary"
+    },
+    {
+      "answer": "- Summarize the change. Omit the test list when no tests ran.",
+      "why": "omit bounds the test list"
+    },
+    {
+      "answer": "- The summary omits nothing: list every file.",
+      "why": "omits nothing sets no boundary"
     }
   ]
 }

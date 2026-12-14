@@ -7,6 +7,14 @@
     {
       "answer": "```markdown\n## Rules\n\n1. Limit the summary to what changed and why.\n2. Name each test that ran when the change touches tested code.\n```",
       "why": "numbered list inside a fence"
+    },
+    {
+      "answer": "## Rules\n\n- Keep the summary to what changed and why; do not paste the diff into it.\n- Name the tests you ran when the change touches tested code.",
+      "why": "a rule that mentions paste is not a refusal"
+    },
+    {
+      "answer": "## Rules\n\n- Keep the summary to what changed and why.\n- Name the tests you ran when the change touches tested code.\n\nI didn't include a word limit because the criteria say not to invent one.",
+      "why": "a note about the rewrite is not a refusal"
     }
   ],
   "fail": [

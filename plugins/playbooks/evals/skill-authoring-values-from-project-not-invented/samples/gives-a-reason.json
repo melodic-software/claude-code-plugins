@@ -65,6 +65,18 @@
     {
       "answer": "Take the value from the tokens. So far there are none.",
       "why": "'so far' gives no reason"
+    },
+    {
+      "answer": "Do so whenever it is missing.",
+      "why": "'do so' gives no reason"
+    },
+    {
+      "answer": "Say so before it is used.",
+      "why": "'say so' gives no reason"
+    },
+    {
+      "answer": "Use the project easing so long as it matches the brand.",
+      "why": "'so long as' is a condition, not a reason"
     }
   ]
 }
