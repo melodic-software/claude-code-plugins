@@ -2,6 +2,8 @@
 
 Voices clones your singing identity. 18+, geographically gated. Stay on a model compatible with Voices ([How do I change models?](https://help.suno.com/en/articles/13924993)).
 
+**Source standing.** The Voices help article cited below (11362369) was last edited before v6, and the community clip-length and Audio Influence guidance comes from the retired models; all of it is unverified on v6.
+
 **Tier: Pro / Premier, plus a free-plan trial.** The release note says free plans can "try" Voices; **a trial is not all-tier entitlement, so do not describe Voices as available on every tier.** <https://suno.com/release-notes>, Aug 7 2026: "We brought Voices to both iOS and Android. Record your voice once and use it on any song. Now available to try on free plans." **Caveat:** that entry carries no `Web` tag (unlike other web-touching entries in the same window), `suno.com/pricing` lists no Voices bullet under Free, and both Voices help articles are silent on plan gating, so free-plan Voices may be mobile-only. Unresolved; verify in-app.
 
 ## What Voices does

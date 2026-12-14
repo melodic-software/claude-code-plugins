@@ -4,6 +4,8 @@ The style/genre prompt tells Suno **what kind of song to make**. On v6, write it
 
 **Variety slider.** In the v6 FAQ's words: *"The Variety slider is designed to introduce variety in your outputs by adjusting and updating your style prompts. If you'd like to retain full control of your style tags, reduce the Variety slider to 0."*
 
+**Recheck trigger:** the v6 FAQ changes its style-prompt or Variety slider wording, **or** `suno.com/llms.txt` changes its Custom Mode wording or its last-updated date. Not a date.
+
 ## Character budgets (reported limits)
 
 | Field | Limit | Notes |

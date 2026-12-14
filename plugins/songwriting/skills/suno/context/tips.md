@@ -2,6 +2,8 @@
 
 Techniques here are **MEDIUM confidence**: multi-source consensus across community guides, YouTube tutorials, Reddit threads, but **not officially documented by Suno**. Effects are real (everyone agrees they work); exact magnitudes are folk wisdom.
 
+**Source standing.** Every source cited here predates v6: these are community findings from the retired models, unverified on v6.
+
 Surface as **opt-in suggestions**, not commands. Default to HIGH-confidence techniques in `style.md` and `lyrics.md`.
 
 **An individual entry may flag itself lower than this header, and that flag wins.** The timing-cue entry below is LOW-MEDIUM; the rung is defined in the confidence ladder in `SKILL.md`.

@@ -78,7 +78,7 @@ Min input, max models, bulk upload, and training time come from [Using Custom Mo
 
 - No explicit action needed beyond normal voting
 - Powers the **Magic Wand** style suggestions
-- Effect builds over time. Early sessions feel generic; after 50-100 votes the bias is noticeable
+- Effect builds over time. Early sessions feel generic; after 50-100 votes the bias is noticeable (reported before v6; unverified on v6)
 - **Override:** explicit detailed prompts override My Taste preferences. If you want a specific output, prompt explicitly; My Taste is the silent default-shifter
 
 **Creative flattening debate (MEDIUM confidence, reported before v6):** community blind tests show disabled-MyTaste batches produce more instrumentation/tonal variety than enabled-MyTaste batches. Effect is bounded: verbose detailed prompting neutralizes it. Casual users with terse prompts get flattened toward voting history. For diversity: prompt verbosely OR temporarily disable My Taste in settings (if exposed in your tier).
@@ -88,6 +88,8 @@ Min input, max models, bulk upload, and training time come from [Using Custom Mo
 Style-prompt, lyrics, and title limits, and how far they are verified for v6: [style.md](style.md#character-budgets-reported-limits).
 
 ## Multilingual
+
+Everything in this section was reported before v6 and is unverified on v6.
 
 - ~50 languages supported with varying quality
 - **Best**: English, Spanish, Portuguese, French, Japanese, Korean, Mandarin. These seven are the sourceable set. German, Italian, Russian and Arabic are also commonly listed here but are **unsourced**: no source was found placing them in the top tier, and none was found placing them outside it either. Retained, unverified.
@@ -124,4 +126,4 @@ Style-prompt, lyrics, and title limits, and how far they are verified for v6: [s
 - Audio-upload row: <https://suno.com/pricing>, Free up to 8 minutes, Pro/Premier up to 30 minutes.
 - **Stem rows** per <https://suno.com/pricing>. Free reads "No stem separation". Pro carries "2 stem separation types (Auto; Split from mix)"; Premier carries "3 stem separation types (… and Advanced split)". Auto Split / Split from Mix / Advanced Split are three **modes**, not track counts; Auto Split yields up to 12 stems.
 
-**Recheck trigger:** Suno publishes a release note or help article naming a model after the v6 family, **or** `suno.com/pricing` changes any row in the Subscription tier matrix above, **or** `suno.com/release-notes` resolves the Free-plan Voices trial's missing `Web` tag one way or the other, **or** the v6 FAQ changes its Variety slider, Max Mode, or retirement wording, **or** `help.suno.com` articles 11362369, 11362497, 14616897, or 13924737 change the Voices, Custom Models, sharing, or model-tier figures cited above. Not a date.
+**Recheck trigger:** Suno publishes a release note or help article naming a model after the v6 family, **or** `suno.com/pricing` changes any row in the Subscription tier matrix above, **or** `suno.com/release-notes` resolves the Free-plan Voices trial's missing `Web` tag one way or the other, **or** the v6 FAQ changes its Variety slider, Max Mode, or retirement wording, **or** the v6 FAQ changes its credit-cost answer, **or** `help.suno.com` articles 11362369, 11362497, 14616897, 13924737, 13924801, 13924929, or 13924993 change the Voices, Custom Models, sharing, model-tier, song-length, or model-picker facts cited above. Not a date.

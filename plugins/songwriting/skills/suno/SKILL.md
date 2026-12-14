@@ -173,7 +173,7 @@ mode's Advanced Options is the structural alternative.
 | 5+ stacked genres | Muddy mix, incoherent style | Pick 1-2 max, or use a clear hybrid (`nu-metal dubstep`) |
 | 9+ mood words | Conflicting emotional signals | 2-3 related moods |
 | `amazing`, `epic`, `beautiful` | Zero effect on output | Replace with acoustic descriptors (`raspy`, `breathy`, `intimate`) |
-| BPM as descriptor (`fast`) | ±20 BPM drift | Use numeric (`128 BPM`). Adherence is high but no rate is published; see `context/style.md` |
+| BPM as descriptor (`fast`) | ±20 BPM drift | Use numeric (`128 BPM`). Adherence was reported as high before v6; no rate is published, and none was found for v6; see `context/style.md` |
 | `(x2)` after a lyric line | Repeat is largely ignored | Write the line twice with minor variation |
 | Naming artists directly (`like Drake`) | Blocked or ignored | Use sound descriptors (`Toronto trap bounce`, `silk-smooth R&B falsetto`) |
 | `no drums` in a drum-heavy genre alone | Drums still appear | Pair with positive (`piano only, no drums`) |
@@ -257,9 +257,10 @@ Stems, Sliders, Studio). Answer only the section the user asked about.
 ## Confidence flags (be honest about source quality)
 
 - **HIGH confidence**: confirmed by Suno's official help center (`help.suno.com`) or
-  `suno.com/blog`. v6's retirement of earlier models, describing genre, mood, instrumentation,
-  vocals and production in natural language, Custom mode's separate style and lyrics fields,
-  Voices/Custom Models/My Taste mechanics, the Variety slider's FAQ wording, and Creative Slider
+  `suno.com/blog`. v6's retirement of earlier models, describing mood, instrumentation, vocals
+  and structure in natural language, Custom mode's separate style and lyrics fields,
+  Custom Models and My Taste mechanics, Voices mechanics as its help article (last edited before
+  v6) states them, the Variety slider's FAQ wording, and Creative Slider
   names and qualitative endpoints are all HIGH. Bracketed section and vocal labels are not: no
   Suno help page reviewed shows them. Character budgets are not officially published: third-party tester consensus only
   (MEDIUM-HIGH).
