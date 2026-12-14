@@ -58,7 +58,7 @@ export function loadFailed(trace, turns) {
     for (const part of blocks) {
       if (part?.type === "tool_use" && part.name === "Skill") {
         skillCalls.add(part.id);
-      } else if (part?.type === "tool_result" && skillCalls.has(part.tool_use_id) && LOAD_COMMAND_FAILED.test(JSON.stringify(part.content) ?? "")) {
+      } else if (part?.type === "tool_result" && skillCalls.has(part.tool_use_id) && LOAD_COMMAND_FAILED.test(JSON.stringify(part.content))) {
         return true;
       }
     }

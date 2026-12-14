@@ -102,6 +102,7 @@ const LOADS = [
   ["a slash-invoked skill's failed command in a text block", true, 2, [INIT, { type: "user", message: { content: [{ type: "text", text: `<local-command-stderr>${FAILED}</local-command-stderr>` }] } }]],
   ["a 0-turn run whose result is the abort", true, 0, [INIT, { type: "result", result: REFUSED }]],
   ["a 0-turn run whose last assistant text is the abort", true, 0, [INIT, { type: "assistant", message: { content: [{ type: "text", text: `\n${FAILED}` }] } }]],
+  ["a 0-turn run whose abort precedes a text block that is not a string", true, 0, [INIT, { type: "assistant", message: { content: [{ type: "text", text: FAILED }] } }, { type: "assistant", message: { content: [{ type: "text", text: {} }] } }]],
   ["a user text block that is not a string", false, 2, [INIT, { type: "user", message: { content: [{ type: "text", text: { toString: 1, valueOf: 1 } }] } }]],
   ["a Skill call that loaded", false, 3, [INIT, CALL, answer("Launching skill: testing:write")]],
   ["a Read result that quotes the text", false, 3, [INIT, READ, answer(REFUSED)]],

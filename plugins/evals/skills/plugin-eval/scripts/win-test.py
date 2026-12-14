@@ -18,7 +18,9 @@ it and its numbers; with no --edit, passing every baseline gate prints
                 so a later pass of the same suite would not fit under it
     cases       fewer than 3 cases scored in every result, after leaving out
                 each case a --health file reads `skill loaded: no` or
-                `skill loaded: unknown` (summarize.mjs health lines)
+                `skill loaded: unknown` (summarize.mjs health lines); a case
+                read `skill loaded: failed` stays in, since the validity gate
+                judges a failed load
     headroom    A's with-arm mean is 0.95 or higher
     aa-noise    the A/A with-arm change (A2 minus A) has an interval that
                 excludes 0
@@ -43,7 +45,7 @@ from pathlib import Path
 
 MIN_PYTHON = (3, 8)
 
-HEALTH_LINE = re.compile(r"^- (.+?): skill loaded: (yes|no|unknown)\b")
+HEALTH_LINE = re.compile(r"^- (.+?): skill loaded: (yes|no|failed|unknown)\b")
 VALID_LINE = re.compile(r"^verdict: VALID\b")
 
 
@@ -73,12 +75,14 @@ def read_text(path):
 
 
 def excluded_cells(paths):
-    """{printed case name: reason} for each case a health file reads no or unknown."""
+    """{printed case name: reason} for each case a health file reads no or unknown.
+
+    A case read yes or failed stays in."""
     out = {}
     for path in paths:
         for line in read_text(path).splitlines():
             match = HEALTH_LINE.match(line)
-            if match and match.group(2) != "yes":
+            if match and match.group(2) in ("no", "unknown"):
                 out.setdefault(match.group(1), "skill loaded: %s" % match.group(2))
     return out
 
