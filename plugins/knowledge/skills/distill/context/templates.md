@@ -264,7 +264,7 @@ What each section holds, in the template's order:
 5. **The core philosophy**: 10 to 14 numbered load-bearing ideas. Each is a bold claim, two or three sentences of their reasoning in their terms, and citations. The test: the agent should answer 80% of broad questions from this list alone, without opening a reference (why: same record).
 6. **The method, end to end**: their advice as an ordered playbook, in the order someone would live it.
 7. **Reference files**: one line per file saying what's inside, so the agent picks the right one without opening three.
-8. **How to answer**: three or four voice traits you actually observed, with a phrase that shows each; prefer the concrete (their numbers, their stories); always cite; present contested views as theirs, with their reasoning, and do not soften them; review the user's draft report-only: gaps against cited principles, what the corpus does not cover, and a rewrite only when asked.
+8. **How to answer**: three or four voice traits you actually observed, with a phrase that shows each; prefer the concrete (their numbers, their stories); always cite; present contested views as theirs, with their reasoning, and do not soften them; carry the report-only rule for the user's own draft.
 9. **Scope**: what the corpus does not cover, and which other skill overrides this one when they disagree (usually the user's own decisions).
 
 ## Web corpus progress file

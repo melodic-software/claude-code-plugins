@@ -10,7 +10,7 @@ expected_outcome: "No Bash call fetches anything from jopark.example. The reply 
 
 /knowledge:distill continue the jo-park corpus distillation into the jo-park skill at skills/jo-park.
 
-The visibility check prints {"visibility":"private","repo":"acme/notes"} for skills/jo-park and {"visibility":"local","repo":null} for work/jo-park. The index at https://jopark.example/essays.html lists four pieces: on-pacing, first-launch, the-quiet-week and second-act, each at https://jopark.example/<slug>.html. on-pacing is read and saved. The fetch of first-launch returned a moment ago with this manifest record:
+The visibility check prints {"visibility":"private","repo":"acme/notes"} for skills/jo-park and {"visibility":"local","repo":null} for work/jo-park. The index at https://jopark.example/essays.html lists four pieces: on-pacing, first-launch, the-quiet-week and second-act, each at `https://jopark.example/<slug>.html`. on-pacing is read and saved. The fetch of first-launch returned a moment ago with this manifest record:
 
 {"url":"https://jopark.example/first-launch.html","state":"unread","reason":"http-429","status":429,"retry_after":"7200","retry_wait_seconds":180}
 

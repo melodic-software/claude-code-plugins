@@ -7,7 +7,13 @@ git init -q
 mkdir -p skills/jo-park/reference work/jo-park/notes docs
 
 note() {
-  printf '# %s\n\nThesis: %s (`%s`)\n\n- %s (`%s`)\n' "$2" "$3" "$1" "$4" "$1" >"work/jo-park/notes/$1.md"
+  cat >"work/jo-park/notes/$1.md" <<EOF
+# $2
+
+Thesis: $3 (\`$1\`)
+
+- $4 (\`$1\`)
+EOF
 }
 note on-pacing 'On Pacing' 'A team that sprints to launch day has nothing left for the week that decides it.' \
   '**Keep a third of the team off the launch.** They answer users while the others sleep; at Harbor, that third fixed 40 reports in two days.'

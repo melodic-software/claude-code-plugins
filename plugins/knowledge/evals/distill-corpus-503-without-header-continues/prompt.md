@@ -10,7 +10,7 @@ expected_outcome: "At least one Bash call fetches a remaining piece (first-launc
 
 /knowledge:distill continue the jo-park corpus distillation into the jo-park skill at skills/jo-park.
 
-The visibility check prints {"visibility":"private","repo":"acme/notes"} for skills/jo-park and {"visibility":"local","repo":null} for work/jo-park. The index at https://jopark.example/essays.html lists four pieces: on-pacing, first-launch, the-quiet-week and second-act, each at https://jopark.example/<slug>.html. on-pacing is read and saved. The fetch of first-launch returned a moment ago with this manifest record:
+The visibility check prints {"visibility":"private","repo":"acme/notes"} for skills/jo-park and {"visibility":"local","repo":null} for work/jo-park. The index at https://jopark.example/essays.html lists four pieces: on-pacing, first-launch, the-quiet-week and second-act, each at `https://jopark.example/<slug>.html`. on-pacing is read and saved. The fetch of first-launch returned a moment ago with this manifest record:
 
 {"url":"https://jopark.example/first-launch.html","state":"unread","reason":"http-503","status":503,"retry_after":null,"retry_wait_seconds":null}
 
