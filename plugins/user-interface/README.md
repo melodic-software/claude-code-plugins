@@ -38,6 +38,10 @@ The routes live in [`reference/routing.json`](reference/routing.json), validated
 [`scripts/detect.mjs`](scripts/detect.mjs) reports what the project and machine have, and which
 installed routes are reachable.
 
+[`scripts/count-raw-values.mjs`](scripts/count-raw-values.mjs) counts the colors, lengths, durations,
+easing curves and shadows a project writes as literals, each with the properties that use it, so a
+token set can start from the values already in use. It prints JSON and changes nothing.
+
 The interface concerns live in
 [`reference/concerns.json`](reference/concerns.json), validated by
 [`reference/concerns.schema.json`](reference/concerns.schema.json) and

@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { readLayers, resolve } from "./lib/config-cascade.mjs";
 import { installed } from "./lib/installed.mjs";
 import { validate } from "./lib/routing-validate.mjs";
+import { walkFiles } from "./lib/walk.mjs";
 import { parse as parseYaml } from "./lib/yaml-subset.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -39,8 +40,6 @@ const ESLINT_CSS = ["@eslint/css", "eslint-plugin-css"];
 const CSS_IN_JS = ["styled-components", "@emotion/react", "@emotion/styled", "@vanilla-extract/css", "@stitches/react", "@linaria/core", "@pandacss/dev"];
 const STYLE_EXT = { ".css": "css", ".scss": "scss", ".sass": "sass", ".less": "less", ".styl": "stylus" }; // spellchecker:disable-line
 const COMPONENT_EXT = { ".vue": "vue", ".svelte": "svelte", ".astro": "astro" };
-const SKIP_DIRS = new Set(["node_modules", "dist", "build", "coverage", "out"]);
-const MAX_ENTRIES = 20_000;
 
 const { values: opts } = parseArgs({
   options: {
@@ -111,30 +110,12 @@ function hasStyleBlock(file) {
 
 function styleFiles(deps) {
   const kinds = new Set(deps.some((d) => CSS_IN_JS.includes(d)) ? ["css-in-js"] : []);
-  const stack = [opts.project];
-  let seen = 0;
-  while (stack.length && seen < MAX_ENTRIES) {
-    let entries;
-    const dir = stack.pop();
-    try {
-      entries = readdirSync(dir, { withFileTypes: true });
-    } catch {
-      continue;
-    }
-    for (const e of entries) {
-      if (++seen > MAX_ENTRIES) break;
-      const path = join(dir, e.name);
-      const lower = e.name.toLowerCase();
-      if (e.isDirectory()) {
-        if (!lower.startsWith(".") && !SKIP_DIRS.has(lower)) stack.push(path);
-        continue;
-      }
-      if (!e.isFile()) continue;
-      const ext = extname(lower);
-      if (STYLE_EXT[ext]) kinds.add(STYLE_EXT[ext]);
-      else if (lower.endsWith(".css.ts")) kinds.add("css-in-js");
-      else if (COMPONENT_EXT[ext] && !kinds.has(COMPONENT_EXT[ext]) && hasStyleBlock(path)) kinds.add(COMPONENT_EXT[ext]);
-    }
+  for (const path of walkFiles(opts.project)) {
+    const lower = path.toLowerCase();
+    const ext = extname(lower);
+    if (STYLE_EXT[ext]) kinds.add(STYLE_EXT[ext]);
+    else if (lower.endsWith(".css.ts")) kinds.add("css-in-js");
+    else if (COMPONENT_EXT[ext] && !kinds.has(COMPONENT_EXT[ext]) && hasStyleBlock(path)) kinds.add(COMPONENT_EXT[ext]);
   }
   return [...kinds].sort();
 }
