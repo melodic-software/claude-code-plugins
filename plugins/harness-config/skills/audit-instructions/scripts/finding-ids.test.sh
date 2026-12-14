@@ -167,6 +167,10 @@ assert_contains "a single-site I39 row is refused" "$REFUSED" $'I39\tI39-require
 assert_contains "a blank line is refused" "$REFUSED" $'skills/demo/SKILL.md:9:I6\tblank-line'
 assert_contains "a non-row is refused as unparsable" "$REFUSED" $'not a row\tunparsable-row'
 assert_eq "every refused row prints exactly one line" "7" "$(printf '%s\n' "$REFUSED" | grep -c '^#REFUSED')"
+SUFFIXED="$(printf '%s\n' 'skills/demo/SKILL.md:10:I8-h' 'skills/demo/SKILL.md:10:I28-c' | ids)"
+assert_eq "an I8-h row gets an identity" "skills/demo/SKILL.md:10:I8-h" "$(field "$(printf '%s\n' "$SUFFIXED" | sed -n 1p)" 1)"
+assert_eq "an I28-c row gets an identity" "skills/demo/SKILL.md:10:I28-c" "$(field "$(printf '%s\n' "$SUFFIXED" | sed -n 2p)" 1)"
+assert_eq "suffixed rows are not refused" "0" "$(printf '%s\n' "$SUFFIXED" | grep -c '^#REFUSED')"
 
 OUTSIDE="$TEST_TMPDIR/outside.md"
 printf 'Never do this.\n' >"$OUTSIDE"
@@ -226,9 +230,9 @@ ln -s "$OUTSIDE" "$H/notes/out.md"
 assert_contains "a symlink from home to a file outside home and the repo is refused" \
   "$(surface_row notes/out.md)" $'\tsurface-outside-repository-and-home'
 
-script_table="$(sed -n 's/^    \(I[0-9][0-9]*\(-[a-g]\)\{0,1\}\)) echo "\([^"]*\)" ;;$/\1 \3/p' "$IDS" | LC_ALL=C sort)"
+script_table="$(sed -n 's/^    \(I[0-9][0-9]*\(-[a-z]\)\{0,1\}\)) echo "\([^"]*\)" ;;$/\1 \3/p' "$IDS" | LC_ALL=C sort)"
 # shellcheck disable=SC2016 # the backticks are literal markdown code spans
-ref_table="$(sed -n 's/^| \(I[0-9][0-9]*\(-[a-g]\)\{0,1\}\) | `\([^`]*\)` | [12] |$/\1 \3/p' \
+ref_table="$(sed -n 's/^| \(I[0-9][0-9]*\(-[a-z]\)\{0,1\}\) | `\([^`]*\)` | [12] |$/\1 \3/p' \
   "$SKILL_DIR/reference/finding-identity.md" | LC_ALL=C sort)"
 assert_eq "the script's claim table equals the reference's" "$ref_table" "$script_table"
 catalog_ids="$(sed -n 's/^### \(I[0-9][0-9]*\):.*/\1/p' "$SKILL_DIR/reference/criteria.md" |

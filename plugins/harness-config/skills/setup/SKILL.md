@@ -8,6 +8,7 @@ allowed-tools:
   - "Bash(command -v curl*)"
   - "Bash(command -v awk*)"
   - "Bash(command -v sort*)"
+  - "Bash(command -v python3*)"
   - "Bash(bash ${CLAUDE_PLUGIN_ROOT}/skills/setup/scripts/wsl-profile.sh *)"
 shell: bash
 ---
@@ -23,6 +24,7 @@ tool's path when present, or `absent` when missing:
 - `curl`: !`command -v curl 2>/dev/null || echo absent`
 - `awk`: !`command -v awk 2>/dev/null || echo absent`
 - `sort`: !`command -v sort 2>/dev/null || echo absent`
+- `python3`: !`command -v python3 2>/dev/null || echo absent`
 
 A row reading `[shell command execution disabled by policy]` carries no result: run that tool's
 `command -v` probe via Bash instead.
@@ -72,7 +74,7 @@ The runtime scripts and their tools:
 - `${CLAUDE_PLUGIN_ROOT}/skills/draft-auto-mode-rules/scripts/draft-automode-block.sh`: jq
 - `${CLAUDE_PLUGIN_ROOT}/skills/audit-pass/scripts/run-state.sh`: jq (falls back to python3, then to a scan that announces itself)
 - `${CLAUDE_PLUGIN_ROOT}/lib/check-retirements.sh`: awk (no jq)
-- `${CLAUDE_PLUGIN_ROOT}/skills/audit-pass/scripts/state-digest.sh` and `finding-identity.sh`: sort
+- `${CLAUDE_PLUGIN_ROOT}/skills/audit-pass/scripts/state-digest.sh` and `finding-identity.sh`: sort; `finding-identity.sh validate-record` and `guarded-append` also need python3 and exit naming it without it
 - `${CLAUDE_PLUGIN_ROOT}/skills/audit-pass/scripts/assemble.sh`: python3 (exits naming it without it)
 - `${CLAUDE_PLUGIN_ROOT}/skills/audit-instructions/scripts/instruction-scan.sh`: grep, tr and awk (no jq)
 - `${CLAUDE_PLUGIN_ROOT}/skills/audit-instructions/scripts/conflict-scan.sh`: awk **and** sort (no jq)

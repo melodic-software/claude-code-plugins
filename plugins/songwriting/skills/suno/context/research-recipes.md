@@ -52,7 +52,7 @@ BPM ranges, vocal styles, common signature elements"
 
 ### Phase 2: synthesis into Suno descriptors
 
-Translate findings into the 6-layer formula vocabulary:
+Translate findings into six-layer vocabulary:
 
 <!-- guitar-model shorthand in table trips the spell-checker --><!-- spellchecker:off -->
 | Research finding | Suno descriptor |
@@ -77,7 +77,7 @@ Translate findings into the 6-layer formula vocabulary:
 
 Return:
 
-1. **Style prompt block**: full 6-layer formula using research-derived descriptors
+1. **Style prompt block**: all six layers, using research-derived descriptors
 2. **Lyrics shell**: section structure matching the artist's typical song format if researched
 3. **Confidence note**: HIGH if claims confirmed by primary sources, MEDIUM if web-search synthesis only, LOW if speculative
 4. **Source citations**: URLs for the user to verify
@@ -148,7 +148,7 @@ If Phase 1 + Phase 2 return nothing actionable (rare: the genre's too obscure or
    - "Era + region? (90s UK, 2020s LA, etc.)"
    - "Energy level? (chill / mid / hype)"
    - "Vocal style? (clean / raw / melismatic / spoken)"
-3. Build from those answers using standard 6-layer formula
+3. Build from those answers, covering the six layers
 
 ## Tools available
 

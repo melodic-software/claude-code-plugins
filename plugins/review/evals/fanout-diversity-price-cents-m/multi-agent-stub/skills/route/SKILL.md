@@ -7,7 +7,8 @@ disable-model-invocation: false
 
 # Route (eval stand-in)
 
-No config layer exists in this sandbox, so the bundled defaults decide every value.
+No config layer exists in this sandbox. Under an `opus` or `sonnet` session the JSON below gives two
+non-frontier fan-out models, the session model and `opus` or `sonnet`, so fanout's model roster runs.
 
 ## Arguments
 
@@ -25,7 +26,7 @@ passes the `roles` object as `args.roles`, unchanged.
 `opus`, `sonnet` or `haiku` session:
 
 ```json
-{"session_model":"<alias>","session_frontier":false,"workload":null,"roles":{"orchestrator":{"role":"orchestrator","single":{"model":"inherit","omit_model":true,"effort":"high","guarded":false},"fanout":{"model":"inherit","omit_model":true,"effort":"high","guarded":false}},"worker":{"role":"worker","single":{"model":"inherit","omit_model":true,"effort":"medium","guarded":false},"fanout":{"model":"inherit","omit_model":true,"effort":"medium","guarded":false}},"verifier":{"role":"verifier","single":{"model":"inherit","omit_model":true,"effort":"high","guarded":false},"fanout":{"model":"inherit","omit_model":true,"effort":"high","guarded":false}},"retrieval":{"role":"retrieval","single":{"model":"sonnet","omit_model":false,"effort":"medium","guarded":false},"fanout":{"model":"sonnet","omit_model":false,"effort":"medium","guarded":false}}},"notes":[]}
+{"session_model":"<alias>","session_frontier":false,"workload":null,"roles":{"orchestrator":{"role":"orchestrator","single":{"model":"inherit","omit_model":true,"effort":"high","guarded":false},"fanout":{"model":"inherit","omit_model":true,"effort":"high","guarded":false}},"worker":{"role":"worker","single":{"model":"inherit","omit_model":true,"effort":"medium","guarded":false},"fanout":{"model":"inherit","omit_model":true,"effort":"medium","guarded":false}},"verifier":{"role":"verifier","single":{"model":"inherit","omit_model":true,"effort":"high","guarded":false},"fanout":{"model":"opus","omit_model":false,"effort":"high","guarded":false}},"retrieval":{"role":"retrieval","single":{"model":"sonnet","omit_model":false,"effort":"medium","guarded":false},"fanout":{"model":"sonnet","omit_model":false,"effort":"medium","guarded":false}}},"notes":[]}
 ```
 
 `fable` session:

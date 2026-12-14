@@ -277,7 +277,10 @@ cat >"$TMP/billing-budgets-clear.json" <<'EOF'
   {"id": "b2", "budget_type": "BundlePricing", "budget_product_sku": "ai_credits", "budget_amount": 0, "prevent_further_usage": true}
 ], "has_next_page": false, "total_count": 2}
 EOF
-cat >"$TMP/azure-clear.json" <<'EOF'
+LA_CAPTURE="$SCRIPT_DIR/fixtures/az-rest-la-usage-query.json"
+la_usage() { jq -c --argjson rows "$1" '.tables[0].rows = $rows' "$LA_CAPTURE"; }
+jq --argjson u "$(la_usage '[["2026-07-10T00:00:00Z", 0.2]]')" '.laUsage = {"11111111-1111-1111-1111-111111111111": $u}' \
+  >"$TMP/azure-clear.json" <<'EOF'
 {
   "account": {"id": "00000000-0000-0000-0000-000000000001", "name": "sub-example", "state": "Enabled"},
   "budgets": {"value": [
@@ -287,7 +290,6 @@ cat >"$TMP/azure-clear.json" <<'EOF'
   "scheduledActions": {"value": [{"name": "anomaly-example", "kind": "InsightAlert",
     "properties": {"status": "Enabled", "schedule": {"frequency": "Daily", "endDate": "2030-01-01T00:00:00Z"}}}]},
   "workspaces": [{"name": "log-example", "customerId": "11111111-1111-1111-1111-111111111111", "workspaceCapping": {"dailyQuotaGb": 1.0}}],
-  "laUsage": {"11111111-1111-1111-1111-111111111111": [{"Day": "2026-07-10T00:00:00Z", "GB": "0.2", "TableName": "PrimaryResult"}]},
   "pricings": {"value": [{"name": "VirtualMachines", "pricingTier": "Free"}, {"name": "StorageAccounts", "pricingTier": "Free"}, {"name": "Arm", "pricingTier": "Free"}]},
   "defenderCost": {"properties": {"nextLink": null,
     "columns": [{"name": "Cost", "type": "Number"}, {"name": "ServiceName", "type": "String"}, {"name": "MeterCategory", "type": "String"}, {"name": "Currency", "type": "String"}, {"name": "UsageDate", "type": "Number"}],
@@ -1008,14 +1010,17 @@ case "$1 $2 $3" in
   "rest --method post")
     # A next page of the cost query names its page in $skiptoken: key defenderCost_<n>.
     key=defenderCost
-    if [[ "$*" == *'$skiptoken='* ]]; then
+    if [[ "$*" == *"--url https://api.loganalytics.azure.com/v1/workspaces/"*"/query --resource https://api.loganalytics.io "* ]]; then
+      key="$*"
+      key="${key#*/v1/workspaces/}"
+      key="laUsage/${key%%/query *}"
+    elif [[ "$*" == *'$skiptoken='* ]]; then
       token="$*"
       token="${token##*\$skiptoken=}"
       key="defenderCost_${token%% *}"
     fi
     ;;
   "monitor log-analytics workspace") key=workspaces ;;
-  "monitor log-analytics query") key="laUsage/$5" ;;
   "monitor activity-log list") key=activity ;;
   "security secure-scores list") key=secureScores ;;
   "advisor recommendation list")
@@ -1416,7 +1421,7 @@ assert_contains "caps: the telemetry search still picks the oldest match it read
 assert_not_contains "caps: a search 0 the REST listing confirms is not flagged" "$QUEUES_CAPS" "count unavailable"
 
 FALSE0="$TMP/gql-false-zero"
-cp -r "$CAPS" "$FALSE0"
+cp -R "$CAPS" "$FALSE0"
 printf '[{"number": 9}]\n' >"$FALSE0/$(rest_key "$R/issues?state=open&per_page=100&labels=needs-human").json"
 QUEUES_FALSE0="$(section "$(MB_GH_FIXTURES="$FALSE0" run_stub gql --merged-json "$TMP/merged-clean.json" --lane-runs-json "$TMP/lanes-empty.json")" "== Queues")"
 assert_contains "false zero: a search 0 against a REST count above 0 is count unavailable" "$QUEUES_FALSE0" \
@@ -1431,7 +1436,7 @@ assert_contains "false zero: a REST check that fails is count unavailable too" \
 # --- A split parent with open sub-issues is not counted beside its children ---
 # https://github.com/melodic-software/claude-code-plugins/issues/17859
 PARENTS="$TMP/gql-parents"
-cp -r "$CAPS" "$PARENTS"
+cp -R "$CAPS" "$PARENTS"
 cat >"$PARENTS/issue-list-label-needs-triage.json" <<'EOF'
 [{"number": 10, "subIssuesSummary": {"total": 2, "completed": 0, "percentCompleted": 0}},
  {"number": 11, "subIssuesSummary": {"total": 0, "completed": 0, "percentCompleted": 0}},
@@ -1738,7 +1743,7 @@ assert_contains "stuck live: every queue label is searched" "$(cat "$TMP/log-stu
 assert_not_contains "stuck live: an empty search the REST listing confirms is not flagged" "$STUCK_LIVE_SEC" "count unavailable"
 
 STK0="$TMP/gql-stuck-false-zero"
-cp -r "$STK" "$STK0"
+cp -R "$STK" "$STK0"
 cp "$STK0/api-graphql-stuck-needs-human-first.json" "$STK0/api-graphql-stuck-status__ready-first.json"
 printf '[]\n' >"$STK0/$(rest_key "$R/issues?state=open&per_page=100&labels=status%3A%20ready").json"
 printf '[{"number": 9, "pull_request": {"url": "x"}}]\n' >"$STK0/$(rest_key "$R/issues?state=open&per_page=100&labels=needs-human").json"
@@ -2193,7 +2198,7 @@ cat >"$TMP/org-scan-alert.json" <<'EOF'
                  {"path": ".github/workflows/commented.yml", "text": "on:\n  push:\n# on: pull_request_target\njobs:\n  t:\n    steps:\n      - run: echo ${{ secrets.THIRD_CLAUDE_KEY }} ${{ github.event.workflow_run.id }}\n"}]}
 ]}
 EOF
-jq '.budgets.value = [
+jq --slurpfile la "$LA_CAPTURE" --argjson uncapped "$(la_usage '[["2026-07-13T00:00:00Z", 0.1]]')" '.budgets.value = [
       {"name": "at-cap", "properties": {"amount": 50, "currentSpend": {"amount": 50, "unit": "USD"}, "forecastSpend": {"amount": 50, "unit": "USD"},
        "timePeriod": {"endDate": "2030-01-01T00:00:00Z"}}},
       {"name": "under-cap", "properties": {"amount": 50, "currentSpend": {"amount": 49.99, "unit": "USD"}, "forecastSpend": {"amount": 49.99, "unit": "USD"},
@@ -2205,8 +2210,8 @@ jq '.budgets.value = [
   | .scheduledActions.value[0].properties.status = "Disabled"
   | .workspaces = [{"name": "log-busy", "customerId": "22222222-2222-2222-2222-222222222222", "workspaceCapping": {"dailyQuotaGb": 1.0}},
                    {"name": "log-uncapped", "customerId": "33333333-3333-3333-3333-333333333333", "workspaceCapping": {"dailyQuotaGb": -1}}]
-  | .laUsage = {"22222222-2222-2222-2222-222222222222": [{"Day": "2026-07-12T00:00:00Z", "GB": "0.6"}],
-                "33333333-3333-3333-3333-333333333333": [{"Day": "2026-07-13T00:00:00Z", "GB": "0.1"}]}
+  | .laUsage = {"22222222-2222-2222-2222-222222222222": ($la[0] | .tables[0].columns |= reverse | .tables[0].rows = [[0.6, "2026-07-12T00:00:00Z"]]),
+                "33333333-3333-3333-3333-333333333333": $uncapped}
   | .pricings.value[0].pricingTier = "Standard"
   | .defenderCost.properties.rows += [[4.2, "Microsoft Defender for Cloud", "Microsoft Defender for Servers", "USD"],
                                        [1.3, "Other", "Security Center", "USD"]]
@@ -2365,9 +2370,9 @@ else
 fi
 AZ_LOG="$(cat "$TMP/az-log")"
 assert_eq "cost live: one account read and eleven subscription reads" "12" "$(grep -c . <<<"$AZ_LOG")"
-assert_eq "cost live: the one POST is the Cost Management query" \
+assert_eq "cost live: the one ARM POST is the Cost Management query" \
   "rest --method post --url https://management.azure.com/subscriptions/00000000-0000-0000-0000-000000000001/providers/Microsoft.CostManagement/query?api-version=2023-11-01" \
-  "$(grep -- "--method post" <<<"$AZ_LOG" | sed 's/ --body .*//')"
+  "$(grep -- "--method post --url https://management" <<<"$AZ_LOG" | sed 's/ --body .*//')"
 assert_contains "cost live: the query sums month-to-date actual cost by service and meter category" "$AZ_LOG" \
   '--body {"type":"ActualCost","timeframe":"MonthToDate","dataset":{"granularity":"Daily","aggregation":{"cost":{"name":"Cost","function":"Sum"}},"grouping":[{"type":"Dimension","name":"ServiceName"},{"type":"Dimension","name":"MeterCategory"}]}}'
 assert_eq "cost live: every read after account show names its subscription" "11" \
@@ -2377,8 +2382,10 @@ assert_not_contains "cost live: Advisor is never refreshed" "$AZ_LOG" "--refresh
 assert_not_contains "cost live: Resource Graph is never called" "$AZ_LOG" "graph"
 assert_contains "cost live: budgets with their forecast are read with a GET" "$AZ_LOG" \
   "rest --method get --url https://management.azure.com/subscriptions/00000000-0000-0000-0000-000000000001/providers/Microsoft.Consumption/budgets?api-version=2024-08-01"
-assert_contains "cost live: each workspace's Usage table is queried for its peak day" "$AZ_LOG" \
-  "monitor log-analytics query --workspace 22222222-2222-2222-2222-222222222222 --analytics-query Usage | where TimeGenerated > ago(31d)"
+assert_contains "cost live: each workspace's Usage table is queried for its peak day through the core az rest" "$AZ_LOG" \
+  'rest --method post --url https://api.loganalytics.azure.com/v1/workspaces/22222222-2222-2222-2222-222222222222/query --resource https://api.loganalytics.io --body {"query":"Usage | where TimeGenerated > ago(31d)'
+assert_eq "cost live: one Usage query per workspace" "2" "$(grep -c -- "--url https://api.loganalytics.azure.com/" <<<"$AZ_LOG")"
+assert_not_contains "cost live: no az extension command runs" "$AZ_LOG" "log-analytics query"
 
 jq '.pricings.value[0].pricingTier = "Standard" | .defenderCost.properties.rows = [[7, "Storage", "Storage", "USD"]]' \
   "$TMP/azure-clear.json" >"$TMP/azure-plan-no-charge.json"
@@ -2457,8 +2464,13 @@ assert_contains "fail closed: an activity event with no operation is UNREADABLE"
 assert_contains "fail closed: a cost row naming no service or meter category is UNREADABLE" "$COST_UNCLASSIFIED" \
   "UNREADABLE Azure Defender charges, month to date: could not parse the defenderCost response"
 
-jq '.activity += [{"operationName": {"value": ""}, "caller": "x@example.invalid", "eventTimestamp": "2000-01-01T00:00:00Z"}]
-  | .defenderCost.properties.rows += [[9, [3, 5, 7], 4, "USD"]]' "$TMP/azure-clear.json" >"$TMP/azure-wrong-types.json"
+jq --slurpfile la "$LA_CAPTURE" '.activity += [{"operationName": {"value": ""}, "caller": "x@example.invalid", "eventTimestamp": "2000-01-01T00:00:00Z"}]
+  | .defenderCost.properties.rows += [[9, [3, 5, 7], 4, "USD"]]
+  | .workspaces += [{"name": "log-path", "customerId": "../../other", "workspaceCapping": {"dailyQuotaGb": 1.0}},
+                    {"name": "log-partial", "customerId": "44444444-4444-4444-4444-444444444444", "workspaceCapping": {"dailyQuotaGb": 1.0}}]
+  | .laUsage["11111111-1111-1111-1111-111111111111"] = ($la[0] | .tables = [])
+  | .laUsage["44444444-4444-4444-4444-444444444444"] = ($la[0] | .error = {"code": "PartialError", "details": []})' \
+  "$TMP/azure-clear.json" >"$TMP/azure-wrong-types.json"
 COST_WRONG_TYPES="$(section "$(cost_brief --billing-usage-json "$TMP/billing-usage-clear.json" \
   --billing-budgets-json "$TMP/billing-budgets-clear.json" --azure-json "$TMP/azure-wrong-types.json")" "== Cost")"
 assert_contains "fail closed: a cost row whose names are not strings is UNREADABLE" "$COST_WRONG_TYPES" \
@@ -2466,6 +2478,12 @@ assert_contains "fail closed: a cost row whose names are not strings is UNREADAB
 assert_not_contains "fail closed: such a row never reads as no Defender cost rows" "$COST_WRONG_TYPES" "no Defender cost rows"
 assert_contains "fail closed: an activity event with an empty operation is UNREADABLE" "$COST_WRONG_TYPES" \
   "UNREADABLE Azure activity, last 24h: could not parse the activity response"
+assert_contains "fail closed: a Log Analytics response with no result table is UNREADABLE" "$COST_WRONG_TYPES" \
+  "UNREADABLE Azure Log Analytics log-example: could not parse the Log Analytics response"
+assert_contains "fail closed: a workspace id that is not a GUID is never put in the query URL" "$COST_WRONG_TYPES" \
+  "UNREADABLE Azure Log Analytics log-path: workspace customerId is not a GUID"
+assert_contains "fail closed: a partial Log Analytics result is UNREADABLE, never a peak" "$COST_WRONG_TYPES" \
+  "UNREADABLE Azure Log Analytics log-partial: the Log Analytics query returned PartialError"
 
 NO_AZ_PATH="$TMP/no-az-bin"
 mkdir -p "$NO_AZ_PATH"
@@ -2603,7 +2621,7 @@ COST_ARGS=(--billing-usage-json "$TMP/billing-usage-clear.json" --billing-budget
 COST_PAGED_LIVE="$(section "$(MB_GH_FIXTURES="$COST_LIVE" MB_AZ_MODE=serve MB_AZ_FIXTURE="$TMP/azure-paged.json" MB_AZ_LOG="$TMP/az-log-paged" run_stub rest)" "== Cost")"
 COST_ARGS=("${CLEAR_COST_ARGS[@]}")
 assert_contains "pages live: the next page is read with az" "$COST_PAGED_LIVE" "ALERT      Azure Defender charges, month to date: 3 USD"
-assert_eq "pages live: one POST per page" "2" "$(grep -c -- "rest --method post" "$TMP/az-log-paged")"
+assert_eq "pages live: one POST per page" "2" "$(grep -c -- "rest --method post --url https://management" "$TMP/az-log-paged")"
 Q_URL="https://management.azure.com/subscriptions/00000000-0000-0000-0000-000000000001/providers/Microsoft.CostManagement/query?api-version=2023-11-01"
 BAD_NEXT=(
   "vm-start=https://management.azure.com/subscriptions/00000000-0000-0000-0000-000000000001/providers/Microsoft.Compute/virtualMachines/vm/start?api-version=2024-07-01&\$skiptoken=2"
@@ -2630,7 +2648,7 @@ COST_ARGS=(--billing-usage-json "$TMP/billing-usage-clear.json" --billing-budget
 COST_TOKEN_LIVE="$(section "$(MB_GH_FIXTURES="$COST_LIVE" MB_AZ_MODE=serve MB_AZ_FIXTURE="$TMP/azure-paged-token.json" MB_AZ_LOG="$TMP/az-log-token" run_stub rest)" "== Cost")"
 COST_ARGS=("${CLEAR_COST_ARGS[@]}")
 assert_contains "pages live: a skiptoken with encoded / + = is followed" "$COST_TOKEN_LIVE" "ALERT      Azure Defender charges, month to date: 3 USD"
-assert_eq "pages live: a skiptoken with encoded / + = gets one POST per page" "2" "$(grep -c -- "rest --method post" "$TMP/az-log-token")"
+assert_eq "pages live: a skiptoken with encoded / + = gets one POST per page" "2" "$(grep -c -- "rest --method post --url https://management" "$TMP/az-log-token")"
 jq --arg n "${Q_URL/subscriptions/subscr$'\xc4\xb0'ptions}&\$skiptoken=2" '.defenderCost.properties.nextLink = $n' \
   "$TMP/azure-paged.json" >"$TMP/azure-paged-nonascii.json"
 COST_NONASCII="$(section "$(LC_ALL=C.UTF-8 cost_brief --azure-json "$TMP/azure-paged-nonascii.json")" "== Cost")"

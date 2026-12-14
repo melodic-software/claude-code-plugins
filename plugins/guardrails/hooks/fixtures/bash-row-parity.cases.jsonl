@@ -252,3 +252,6 @@
 {"id":252,"tool":"Bash","command":"echo $(touch C:/tmp/y)"}
 {"id":253,"tool":"Bash","command":"cp ./a ./x 2>&1"}
 {"id":254,"tool":"Bash","command":"(mkdir -p ./x)"}
+{"id":255,"tool":"Bash","command":"until gh pr view 42 -R acme/widgets --json state | grep -q MERGED; do sleep 60; done","deny":true}
+{"id":256,"tool":"Bash","command":"until gh api repos/acme/widgets/pulls/42 --jq .merged | grep -q true; do sleep 60; done","deny":true}
+{"id":257,"tool":"Bash","command":"until gh pr checks 42 -R acme/widgets; do sleep 60; done","deny":true}

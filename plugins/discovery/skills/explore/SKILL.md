@@ -207,7 +207,7 @@ bare locate ("where is X", "what calls Y"); use this skill when the four tests u
 send the run to `discovery:explorer`. Inside this skill's run, `Explore` is the locate-tier scout,
 never the worker.
 
-**Mutation gate.** `Explore` writes nothing. This skill writes the artifact set in the memory slice
+**Mutation gate.** Brief `Explore` to locate only, with no command that changes state. This skill writes the artifact set in the memory slice
 only.
 
 The four-part records live in [reference/native-explore.md](reference/native-explore.md).

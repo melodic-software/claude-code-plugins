@@ -266,8 +266,8 @@ truth. Do not let the discovering agent grade its own findings. A model re-check
 rubber-stamps it; an independent agent re-reading the doc claim and the actual code catches both
 false positives and miscategorized-but-correct claims. Where the finding set is high-stakes and
 correlated blind spots are the risk, prefer a cross-vendor advisor **when one is enabled and set
-up**, e.g. the OpenAI Codex plugin, when its documented surface can take this artifact, invoked per
-its own docs, with the fresh-context same-vendor subagent as the stated fallback, never a route to
+up**, e.g. `/external-agents:codex` (if enabled), when its documented surface can take this artifact,
+invoked per its own docs, with the fresh-context same-vendor subagent as the stated fallback, never a route to
 a command that may not resolve. Fence each validator to read-only (its findings' files +
 verification-sources). Its brief carries the findings, the repo conventions Phase 0 loaded (as
 text, not paths), and the confidence tags below.

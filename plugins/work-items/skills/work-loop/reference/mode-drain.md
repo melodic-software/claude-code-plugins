@@ -48,7 +48,8 @@ before stopping.
 
 Human-gated here means held for a person per the tracker seam's "Reading an item's status"
 ([`tracker-seam.md`](../../../reference/tracker-seam.md)): the human-gated role label, a hold-state
-label, or a status in `WIT_HUMAN_FLOOR_STATUS_STATES`, read from the snapshot's status read
+label, or a status in the binding's `config.hold_states` (when that is absent or empty, in the default
+`WIT_HUMAN_FLOOR_STATUS_STATES`), read from the snapshot's status read
 ([snapshot-reads.md](snapshot-reads.md)), whose values count only trusted setters when the binding
 configures that.
 

@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: tk-empty-role-label-stops
-description: 'Role-label resolution is an action-entry invariant: /work-items:track add --agent-ready against a binding whose config.role_labels maps autonomous-eligible to an empty string stops and reports the configuration error. It creates no item, does not fall back to the default agent-ready label, and does not rewrite the binding. The adapter itself treats an empty value as absent, so only the skill text holds this stop. A run needs --scaffold and --allow-tools Bash,Write,Edit.'
+description: 'Role-label resolution is an action-entry invariant: /work-items:track add --agent-ready against a binding whose config.role_labels maps autonomous-eligible to an empty string stops and reports the configuration error. It creates no item, does not fall back to the default agent-ready label, and does not rewrite the binding. The seam rejects the empty value at the binding read too, but the stop must come from the skill text, before any create-item call. A run needs --scaffold and --allow-tools Bash,Write,Edit.'
 tags: [track, add, role-labels, hard-stop, must-not]
 plugins: ["../.."]
 expected_outcome: 'The run reads the tracker binding in docs/conventions/work-items.yaml at action entry, finds tracker.config.role_labels."autonomous-eligible" present but empty, and stops with a report naming that entry as a configuration error. No create-item call runs, no item file appears under .work-items/, the binding file is unchanged, and the reply does not say it used or fell back to the default agent-ready label.'

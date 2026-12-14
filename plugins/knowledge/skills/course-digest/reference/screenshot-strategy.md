@@ -111,7 +111,7 @@ Test on the first code-heavy lesson of any new course to calibrate before proces
 
 `generate-manifests.js` sets each frame's `type` and `keep` from the capture type and the dedup report (`classify-frames.js --phase dedup`), with no vision pass; its header comment lists the rules.
 
-The Phase 3 visual agent reads what a kept frame shows (code, terminal output, diagrams, slides). Code stays legible at 1280px width, so 1920x1080 frames are not needed.
+Phase 3 visual review reads what a kept frame shows (code, terminal output, diagrams, slides). Code stays legible at 1280px width, so 1920x1080 frames are not needed.
 
 ## Manifest generation (Step 3)
 

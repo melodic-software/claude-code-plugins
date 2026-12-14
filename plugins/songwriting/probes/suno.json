@@ -52,7 +52,7 @@
       "id": "pos-val-02",
       "split": "validation",
       "expect_trigger": true,
-      "request": "What's new in Suno 5.5 that I should be using?"
+      "request": "What's new in Suno v6 that I should be using?"
     },
     {
       "id": "pos-val-03",

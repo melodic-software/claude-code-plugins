@@ -243,6 +243,10 @@ pr OPEN "$(body '' '- [ ] one: p:a' | sed 's/playbook=fixture/playbook=..\/x/')"
 run
 assert_eq "sweep branch, unsafe playbook name: exit 1" "1" "$rc"
 
+(cd "$repo" && run_under_gh_cool_down "$TMP/cool" env GIT_CEILING_DIRECTORIES="$TMP" bash "$SCRIPT") >/dev/null 2>&1
+assert_eq "a live GitHub cool-down: exit 75 and gh goes through lib/gh.sh, not called" "75 absent" \
+  "$? $([[ -e "$TMP/cool/gh-called" ]] && echo present || echo absent)"
+
 if ((FAILED)); then
   printf '%d FAILED\n' "$FAILED" >&2
   exit 1

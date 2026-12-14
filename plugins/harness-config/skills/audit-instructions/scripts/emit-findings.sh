@@ -93,7 +93,7 @@ if [[ -z "$BRANCH" ]]; then
   }
 fi
 
-ROW_ERE='^.+:[0-9]+:I[0-9]+(-[a-g])?$'
+ROW_ERE='^.+:[0-9]+:I[0-9]+(-[a-h])?$'
 INPUTS=()
 [[ -n "$FROM" ]] && INPUTS+=("$FROM")
 [[ -n "$FROM_LANE" ]] && INPUTS+=("$FROM_LANE")
@@ -521,7 +521,7 @@ LC_ALL=C awk \
     is_lane = (lane_file != "" && FILENAME == lane_file)
     if (is_lane) nlane++; else nrows++
   }
-  /^.+:[0-9]+:I[0-9]+(-[a-g])?$/ {
+  /^.+:[0-9]+:I[0-9]+(-[a-h])?$/ {
     # Split from the RIGHT: a path may contain colons, the last two fields never do.
     id = $0; sub(/^.*:/, "", id)
     rest = $0; sub(/:[^:]*$/, "", rest)

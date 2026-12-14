@@ -176,10 +176,10 @@ shipped catalog, no remediations approved), so an absent overlay or absent appro
 ## `apply` (idempotent)
 
 Run `check` first. Then, if the invocation carries write arguments, apply each non-interactively;
-otherwise run the interview. After any write, re-read the target file and confirm the entry landed
-(or, for a removal, is gone).
-Never report success on the write alone. Only write entries that differ from the shipped catalog, so
-the overlay stays minimal.
+otherwise run the interview. Report each write from its result: `Set-ApprovalState` returns
+`Changed` for the target file, and the Edit or Write tool result confirms an overlay edit. Re-read
+only where an error can leave earlier writes in place ([reference/picks.md](reference/picks.md)).
+Only write entries that differ from the shipped catalog, so the overlay stays minimal.
 
 Read [reference/apply.md](reference/apply.md) and follow it.
 

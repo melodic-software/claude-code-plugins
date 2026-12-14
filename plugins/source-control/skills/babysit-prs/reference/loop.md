@@ -327,7 +327,8 @@ reviewer check run on the head has completed, and comments are classified VALID 
 validation, run one wave over all of them:
 
 - [ ] For each VALID comment: edit code to fix it, `git add <specific-files>` (never `-A` or
-      `.`), `git commit -m "<type>: <description>"`. No push yet
+      `.`), then commit it through `/source-control:commit` so the resolved subject convention
+      and trailer apply. No push yet
 - [ ] One `lane_push` for the whole wave: `push-branch.sh --dir` (it pushes `HEAD` by refspec to
       the PR's head branch, from a `--detach` checkout too) between two auto-merge
       disarms; never a bare `git push`
