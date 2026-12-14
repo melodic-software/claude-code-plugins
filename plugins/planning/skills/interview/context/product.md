@@ -72,7 +72,7 @@ still carries its source.
 
 ## The verdict
 
-When the interview ends, write this, and nothing else:
+When the interview ends, write the verdict. It holds these parts and nothing else; the one step that follows it is under [After the verdict](#after-the-verdict):
 
 1. **The one good idea**, in one sentence. If you cannot write it, that is the verdict.
 2. **The chain of must-be-trues**, at most four links, in order, with the link being tested right now marked.
