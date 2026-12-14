@@ -34,9 +34,13 @@ that edits nothing.
 
 The goal is the right word, with its boundary, in a line or two. Read for the sensation or
 behavior, not the keywords: what the eye sees, what the hand feels, or what the interface does.
-"Make it feel better" gives nothing to work with; "the panel slides in too slowly and the text
-appears before the panel settles" does, so the more precisely the user can say why something works
-or fails, the better the answer.
+Precision helps but is not required: "the panel slides in too slowly and the text appears before the
+panel settles" gets a sharper answer than "make it feel better".
+
+A user who knows only that something feels wrong can say just that. Work out the cause from the term
+files and the complaint table in [order-of-work.md](../design/reference/order-of-work.md), or, for
+motion, from [symptoms.md](../../reference/animation/symptoms.md), and do not push the user to guess
+a cause or a term. When the user does know the value they want, take it.
 
 - **Answer with the term first**, then its definition from the term file, quoted rather than
   paraphrased, then its **Versus** line, so the user learns the boundary as well as the word. An
@@ -45,7 +49,7 @@ or fails, the better the answer.
   comes last; it names a section, by id, in the animation
   [catalog.md](../../reference/animation/catalog.md) or
   [behaviors.md](../../reference/animation/behaviors.md), which you read when the user asks why or
-  how.
+  how, or a recipe in `/user-interface:write-css`.
 - **A forward lookup** ("what does X mean", "am I using it right") gets the definition and the
   nearest confusable term, so the user can confirm they mean the right one.
 - **A feel request becomes named terms.** "Snappier" or "smoother" becomes the terms that carry it
@@ -53,7 +57,9 @@ or fails, the better the answer.
   request names the property and the target: "add 0.02em of tracking to the uppercase labels in
   the header, leave the body text as is", not "the header text feels cramped". For a complaint about
   an animation that already exists ("sluggish", "robotic", "janky"), find the likely cause in
-  [symptoms.md](../../reference/animation/symptoms.md) and name the term for that cause.
+  [symptoms.md](../../reference/animation/symptoms.md) and name the term for that cause. When the
+  user already has a screenshot or a link showing the target, the rewritten request carries it beside
+  the named term.
 - **In review** of copy, a spec or a pull request, swap vague phrasing for the exact term where one
   exists ("make the lines less cramped" becomes leading, not tracking or gap). Precision is the
   goal, not density: keep plain language where it is clearer.
@@ -83,8 +89,9 @@ wrong half.
   visibility hidden keeps the space but removes interaction.
 - **Ease-in or ease-out**: ease-out for things entering the screen; ease-in only for things leaving
   it for good, such as a modal closing.
-- **Modal, sheet or drawer**: an overlay that interrupts, a panel sliding from a side edge, or a
-  panel pulling up from the bottom.
+- **Modal, sheet or drawer**: a modal interrupts in place. A panel from the bottom edge is a bottom
+  sheet, and a sheet on iPhone; one from the side is a side sheet, or a navigation drawer in Material
+  when it holds navigation. Match on the edge the panel comes from, not on the word.
 - **Voice or tone**: voice is the constant personality; tone shifts with the moment.
 - **Chroma or saturation**: chroma is the OKLCH, perceptually accurate equivalent of saturation.
 - **WCAG or APCA**: WCAG is the established contrast standard; APCA is the newer model that
@@ -121,6 +128,7 @@ and the motion forms of components keep an entry in each file, cross-linked by t
 
 - A named motion to build: /user-interface:write-animation.
 - A named visual change to style: /user-interface:write-css.
+- A named component pattern or component API to build: /user-interface:design.
 
 ## Gotchas
 

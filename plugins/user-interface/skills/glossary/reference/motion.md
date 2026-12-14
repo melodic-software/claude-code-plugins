@@ -3,7 +3,7 @@
 How things move and transition. Each entry gives the term, a definition, and the line between it and
 the term most often confused with it. An **Avoid** line marks a pattern not to build, and a
 **Build** line says where the pattern is specified; both name a section by its id in the animation
-`catalog.md` or `behaviors.md`.
+`catalog.md` or `behaviors.md`, or a recipe in `/user-interface:write-css`.
 
 Contents: [Motion](#motion-motion), [Entrances and exits](#entrances-and-exits-entrances-and-exits),
 [Sequencing and timing](#sequencing-and-timing-sequencing-and-timing), [Movement and
@@ -38,8 +38,9 @@ and sequencing are its tools, and a layered entry (in Entrances and exits) is a 
 ### Shared axis transition: `shared-axis-transition`
 
 When navigating between two related views, the motion direction should reflect the spatial
-relationship between them. Moving forward through a flow animates right. Going back animates left.
-Violating this creates a sense of spatial disorientation.
+relationship between them. Going forward, the current content leaves toward the leading edge and the
+next view enters from the trailing edge (the right edge in a left-to-right layout). Going back
+reverses this. Violating this creates a sense of spatial disorientation.
 
 **Versus:** a direction-aware transition only follows which way the user moved; a shared axis
 transition ties the direction to the spatial relationship between the two views.
@@ -49,6 +50,8 @@ transition ties the direction to the spatial relationship between the two views.
 Opacity and transform animations run on the GPU and avoid triggering layout recalculation, making
 them smooth even on lower-end devices. Animating properties like width, height, padding, or top
 forces the engine to recalculate layout on every frame. The performance difference is significant.
+Also called hardware-accelerated or GPU-accelerated animation. The browser decides whether an element
+gets its own layer, and may decline.
 
 **Versus:** compositing in `rendering-performance.md` is the engine step itself; GPU compositing
 names the opacity and transform properties that stay on it.
@@ -115,7 +118,7 @@ from nothing.
 A clip-path or mask uncovers the content gradually.
 
 **Versus:** a fade changes opacity of the whole element; a reveal uncovers it gradually with a clip
-or mask. Scroll reveal is a reveal triggered by scrolling.
+or mask. Scroll reveal is a reveal triggered by scrolling. Clip-path names the shapes a reveal takes.
 
 ### Text reveal: `text-reveal`
 
@@ -162,6 +165,7 @@ then its children's as a second entrance.
 ### Keyframes: `keyframes`
 
 Points you define along an animation (0%, 50%, 100%). The engine fills in everything between them.
+The curve applies between each pair of stops, not across the whole animation.
 
 Web: CSS `@keyframes`.
 
@@ -488,6 +492,8 @@ A progress indicator that fills while the user holds a button down.
 A circle expanding from the point of a tap, confirming the press.
 
 **Versus:** press / tap feedback scales the element; a ripple spreads a circle from the touch point.
+A ring that travels out through a field of separate elements, weaker with distance, is falloff
+spreading over time, not a ripple: a ripple is one circle from the press point.
 
 ### Press / Tap feedback: `press-tap-feedback`
 
@@ -582,7 +588,9 @@ ticker is the rolling animation the digits play.
 
 ### Clip-path: `clip-path`
 
-Clip an element to a shape. Animate the shape and you get a reveal or a wipe.
+Clip an element to a shape. Animate the shape and you get a reveal or a wipe. A moving straight edge
+is a wipe; a circle growing from a point, often the point of the tap, is a circular reveal, also
+called an iris.
 
 **Versus:** a mask can fade at its edge; a clip-path edge is hard. Also called a clip.
 
@@ -615,6 +623,8 @@ A vector path that draws itself in.
 
 **Versus:** a reveal uncovers a finished shape with a clip or mask; line drawing traces the path
 itself.
+
+**Build:** the `line-that-draws-itself` recipe in `/user-interface:write-css`.
 
 ### Motion path: `motion-path`
 
@@ -742,6 +752,7 @@ The more often an animation is seen, the shorter and subtler it should be.
 An element keeps its identity and position across states, so users never lose track of it.
 
 **Versus:** a continuity transition is one technique; spatial consistency is the rule it serves.
+Which way views move going forward and back is a separate rule: see Shared axis transition.
 
 ## Sources
 

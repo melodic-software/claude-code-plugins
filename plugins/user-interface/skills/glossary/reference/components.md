@@ -37,29 +37,32 @@ a save action.
 An overlay that interrupts the current flow to require attention. Focus must be trapped inside it
 and the background should be inert to screen readers.
 
-**Versus:** a sheet slides in from a screen edge and a drawer pulls up from the bottom; a modal
-interrupts the flow in place.
+**Versus:** a sheet or a drawer comes in from a screen edge; a modal interrupts the flow in place.
 
 ### Drawer: `drawer`
 
-A panel that pulls up from the base of the screen. A common mobile replacement for a dialog.
+A panel that comes in from an edge of the screen. Material calls the side panel that holds
+navigation a navigation drawer. The word is also used for a panel from the bottom edge, a common
+mobile replacement for a dialog, which is a bottom sheet.
 
-**Versus:** a sheet slides in from a side edge; a drawer pulls up from the bottom. A modal
-interrupts in place.
+**Versus:** match on the edge the panel comes from, not on the word: Sheet has the name for each
+edge. A modal interrupts in place.
 
 ### Tooltip: `tooltip`
 
-A small label on hover that explains an element. Cannot contain interactive content. If you need a
-link inside it, use a popover.
+A small label that explains an element, shown on hover or keyboard focus. It holds no interactive
+content.
 
-**Versus:** a popover is triggered by click and can hold interactive content; a tooltip cannot.
+**Versus:** interactive content separates them: a popover can hold links and controls, a tooltip
+holds none. An overlay opened by hover or focus that holds a link is a popover or a non-modal dialog.
 
 ### Badge: `badge`
 
-A small label attached to another element. Implies a count when numeric. When it carries a word like
-New or a status label, it behaves more like a tag and needs different treatment.
+A small label attached to another element: a count, or a short status marker such as "New", on a nav
+item or an icon.
 
-**Versus:** a tag is standalone, selectable or removable; a badge is attached and informational.
+**Versus:** a tag stands on its own and names a category, and can be selectable or removable; a badge
+is attached and informational.
 
 ### Accordion: `accordion`
 
@@ -112,8 +115,9 @@ or a generic icon.
 
 ### Data table: `data-table`
 
-A structured grid of rows and columns. Numbers should be right-aligned with tabular nums. Proper
-alignment does the work zebra striping is often used to compensate for.
+A structured grid of rows and columns. Numbers should be right-aligned with tabular nums. Their
+column header aligns the same way. Proper alignment does the work zebra striping is often used to
+compensate for.
 
 **Versus:** a list shows one item per row without columns to compare; a data table aligns values in
 columns.
@@ -163,19 +167,20 @@ range by dragging.
 
 ### Sheet: `sheet`
 
-A panel that slides in from the screen edge. Common on mobile for secondary navigation or contextual
-actions. Same focus and dismissal rules as a modal.
+A panel that slides in from a screen edge. From the bottom it is a bottom sheet in Material and a
+sheet on iPhone; from the side it is a side sheet. Common on mobile for secondary navigation or
+contextual actions. Same focus and dismissal rules as a modal.
 
-**Versus:** a drawer pulls up from the bottom; a sheet slides in from a side edge. A modal
-interrupts in place.
+**Versus:** match on the edge the panel comes from, not on the word: a drawer is often the same
+panel, and Material keeps that name for the side sheet that holds navigation. A modal interrupts in
+place.
 
 ### Popover: `popover`
 
-A small overlay anchored to an element, triggered by click. Can contain interactive content like
-links or buttons. Different from a tooltip, which cannot.
+A small overlay anchored to an element that can hold links and controls. Click is its usual trigger,
+not its definition.
 
-**Versus:** a tooltip is a label on hover with no interactive content; a popover is triggered by
-click and can hold it.
+**Versus:** interactive content separates them: a tooltip holds none, a popover can.
 
 ### Toast: `toast`
 
