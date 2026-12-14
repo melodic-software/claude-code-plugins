@@ -329,6 +329,15 @@ api -i repos/acme/app/pulls/8" "$(cat "$STUB/calls")"
 : >"$STUB/calls"
 probe pr view 8 -R acme/app >/dev/null 2>&1
 assert_eq "an OWNER/REPO -R is github.com's, so the cool-down stops it" "" "$(cat "$STUB/calls")"
+for r in https://github.com/acme/app https://u:p@www.GitHub.com/acme/app.git ssh://git@github.com:22/acme/app.git git@github.com:acme/app.git; do
+  probe pr list --repo "$r" >/dev/null 2>&1
+  probe pr list "--repo=$r" >/dev/null 2>&1
+done
+assert_eq "a github.com URL --repo is github.com's, so the cool-down stops it" "" "$(cat "$STUB/calls")"
+for r in https://ghe.example.com/acme/app ssh://git@ghe.example.com:22/acme/app.git git@ghe.example.com:acme/app.git; do
+  probe pr list -R "$r" >/dev/null 2>&1
+done
+assert_eq "github.com's cool-down stops no read to another host's URL" 3 "$(wc -l <"$STUB/calls" | tr -d ' ')"
 printf ratelimit >"$STUB/mode"
 RESET=$((now + 120)) probe api --hostname ghe.example.com repos/acme/app/pulls/9 >/dev/null 2>&1
 if [[ -e "$ST/cooldown-core-ghe.example.com" ]]; then ok "a limit on another host: its own cool-down file"; else bad "a limit on another host: its own cool-down file: missing $ST/cooldown-core-ghe.example.com"; fi

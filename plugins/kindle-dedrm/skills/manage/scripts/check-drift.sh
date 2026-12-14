@@ -2,6 +2,8 @@
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=../../../lib/gh.sh
+. "${SCRIPT_DIR}/../../../lib/gh.sh"
 VERSIONS_MD="${SCRIPT_DIR}/../reference/versions.md"
 SOURCES_MD="${SCRIPT_DIR}/../reference/sources.md"
 

@@ -330,10 +330,18 @@ esac
 classify "$@"
 [[ $mode == budget ]] && read=1
 
+# --repo takes [HOST/]OWNER/REPO or a URL: https://github.com/cli/cli/blob/trunk/internal/ghrepo/repo.go
+repohost() {
+  local h=${1%%/*}
+  if [[ $1 == *://* || $1 == git@* ]]; then
+    h=${1#*://} h=${h%%/*} h=${h##*@} h=${h%%:*} h=${h#www.}
+  elif [[ $1 != */*/* ]]; then return 0; fi
+  [[ -z $h ]] || host=$h
+}
 host=${GH_HOST:-github.com} hv=''
 for w in "$@"; do
   if [[ -n $hv ]]; then
-    [[ $hv == h || $w == */*/* ]] && host=${w%%/*}
+    if [[ $hv == h ]]; then host=${w%%/*}; else repohost "$w"; fi
     hv=''
     continue
   fi
@@ -341,7 +349,7 @@ for w in "$@"; do
     --hostname) hv=h ;;
     -R | --repo) hv=r ;;
     --hostname=*) host=${w#--hostname=} ;;
-    --repo=*/*/*) w=${w#--repo=} host=${w%%/*} ;;
+    --repo=*) repohost "${w#--repo=}" ;;
     *) ;;
   esac
 done

@@ -4,6 +4,8 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib/legacy-frontier-tier-signal.sh
 source "$SCRIPT_DIR/lib/legacy-frontier-tier-signal.sh"
+# shellcheck source=../lib/gh.sh
+source "$SCRIPT_DIR/../lib/gh.sh"
 
 CAPABILITY_TIER_LABEL='capability-tier: frontier'
 MODE="${1:-}"
@@ -40,7 +42,7 @@ if [[ -n "$REPO" ]]; then
 fi
 
 require_gh() {
-  command -v gh >/dev/null 2>&1 || {
+  gh_present || {
     echo "ERROR: gh required for backfill" >&2
     exit 1
   }
@@ -52,8 +54,9 @@ require_gh() {
 
 label_exists_in_repo() {
   require_gh
-  gh label list ${repo_args[@]+"${repo_args[@]}"} --limit 200 --json name |
-    jq -e --arg want "$CAPABILITY_TIER_LABEL" '[.[] | .name] | index($want) != null' >/dev/null
+  local labels
+  labels="$(gh label list ${repo_args[@]+"${repo_args[@]}"} --limit 200 --json name)" || exit
+  jq -e --arg want "$CAPABILITY_TIER_LABEL" '[.[] | .name] | index($want) != null' <<<"$labels" >/dev/null
 }
 
 list_open_items_without_label_json() {
@@ -61,7 +64,7 @@ list_open_items_without_label_json() {
   local items
   items="$(gh issue list ${repo_args[@]+"${repo_args[@]}"} --state open \
     --json number,title,body,labels \
-    --limit 1000 | tr -d '\r')"
+    --limit 1000 | tr -d '\r')" || return
 
   jq -c --arg label "$CAPABILITY_TIER_LABEL" '
     [.[] |
@@ -74,7 +77,7 @@ list_open_items_without_label_json() {
 
 collect_candidates() {
   local items body number
-  items="$(list_open_items_without_label_json)"
+  items="$(list_open_items_without_label_json)" || return
   jq -j '.[] | "\(.number)\u0000\(.body // "" | split("\u0000") | join(""))\u0000"' <<<"$items" |
     while IFS= read -r -d '' number && IFS= read -r -d '' body; do
       # shellcheck disable=SC2310  # regex probe; false means "no legacy stamp", not a fault
@@ -103,7 +106,9 @@ case "$MODE" in
       echo "Run /work-items:setup apply to provision the label axis first, or route to the label-as-code owner." >&2
       exit 1
     fi
-    mapfile -t candidates < <(collect_candidates)
+    listed="$(collect_candidates)"
+    candidates=()
+    [[ -z "$listed" ]] || mapfile -t candidates <<<"$listed"
     if [[ "${#candidates[@]}" -eq 0 ]]; then
       echo "No legacy frontier-tier body stamps need backfill."
       exit 0
