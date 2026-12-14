@@ -55,9 +55,9 @@ When a project has none of this, ship it first: it's the floor for any app a pho
 
 `viewport-fit=cover` is what makes `env(safe-area-inset-*)` non-zero.
 `interactive-widget=resizes-content` makes the software keyboard shrink the layout viewport, so
-`100dvh` and bottom-pinned inputs move above it; the pointer says which browsers honor it. Neither
-`maximum-scale` nor `user-scalable` appears, ever. Why each matters on a phone is the `touch`
-concern (`touch-web.md`).
+`100dvh` and bottom-pinned inputs move above it; the pointer's "Browser compatibility" table says
+which browsers honor it. Neither `maximum-scale` nor `user-scalable` appears, ever. Why each matters
+on a phone is the `touch` concern (`touch-web.md`).
 
 Next.js App Router equivalent, in the root layout:
 
@@ -76,7 +76,9 @@ before relying on it.
 - **Pointer**: Next.js, `generateViewport`, "Viewport Fields",
   <https://nextjs.org/docs/app/api-reference/functions/generate-viewport#viewport-fields>; MDN,
   viewport `<meta>`, "viewport-fit" and "interactive-widget",
-  <https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/meta/name/viewport#viewport-fit>
+  <https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/meta/name/viewport#viewport-fit>;
+  which browsers honor `interactive-widget`, "Browser compatibility",
+  <https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/meta/name/viewport#browser_compatibility>
 
 The rest of the head belongs to other concerns, one home each: `<html lang>` with the content's
 real language is the `typography` concern; `theme-color` and the `color-scheme` meta tag, which a
@@ -94,11 +96,12 @@ leads, and the review checklist below checks only what was built.
   [post](https://x.com/gabriell_lab/status/2077366193766232092),
   [post](https://x.com/gabriell_lab/status/2108552959168573810).
 - **Expand to content height** by animating `grid-template-rows` from `0fr` to `1fr` on a wrapper
-  set to `display: grid`, with the child set to `min-height: 0` and `overflow: hidden`, never by
-  animating `height: auto`. Hidden overflow still leaves the content reachable by keyboard and
-  assistive technology, so expose the open or closed state on the trigger and make the content
-  `inert` once it has closed. This is a deliberate exception to the checklist's
-  transform-and-opacity-only rule. Source:
+  set to `display: grid`, with the child set to `min-height: 0` and `overflow: hidden`. A measured
+  height or CSS `interpolate-size` is equally accepted (`../animation/catalog.md`, "Properties").
+  Never animate to a fixed number or jump to an unmeasured height. Hidden overflow still leaves the
+  content reachable by keyboard and assistive technology, so expose the open or closed state on the
+  trigger and make the content `inert` once it has closed. This is a deliberate exception to the
+  checklist's transform-and-opacity-only rule. Source:
   [post](https://x.com/gabriell_lab/status/2071947977766117468).
 - **A change in appearance never changes the layout box.** Loading states reserve the final size: a
   fallback font tuned to the web font's metrics, skeletons sized to the final layout. Corner, clip

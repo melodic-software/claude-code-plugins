@@ -181,6 +181,10 @@ in the layers above, because an agent given an arbitrary `className` can use it 
 and colors; keep it for components only people compose. A project can go further and allow only its
 own components, never raw HTML elements, in agent-written code.
 
+Reuse comes first. A component the project already exports is not built again from raw elements or
+copied into a local near-twin, because the copy drifts in size and insets and then counts as a second
+pattern.
+
 A call site may place such a component and never restyles it. By default the placement comes from
 around the component: a layout wrapper or the parent's own stack or grid sets the gap, the width and
 the alignment. A project that wants placement on the component itself can add one prop typed to the
@@ -194,6 +198,8 @@ the internal padding passed through it fails the build.
   props", <https://github.com/Shopify/polaris-react-archive/issues/726>
 - **Pointer**: for a prop typed to the placement properties, React Spectrum, Styling, "Spectrum
   components", <https://react-spectrum.adobe.com/styling#spectrum-components>
+- **Pointer**: for reusing what exists, Nielsen Norman Group, "Design Systems 101",
+  <https://www.nngroup.com/articles/design-systems-101/>
 - **Correlate with**: Polar's post on its LLM-safe design system,
   <https://polar.sh/blog/orbit-llm-safe-design-system>
 
@@ -204,6 +210,11 @@ component does not define.
 **Audit: Important.** A call site that restyles a component agents build with: its color, type,
 internal padding, radius or effects changed through a class, an inline style or a selector that
 reaches inside it, where a variant or a token should carry the change.
+
+**Audit: Important.** Markup or styles that rebuild a component the project already exports and that
+fits the use: a raw element styled to look like it, or a local near-copy. No finding when nothing
+exported fits, or when repeated code has no shared component yet (section 10). Bringing copies back
+to one component is `/discipline:reuse-or-replace` (if enabled).
 
 ## 4. Name props like the platform does
 
@@ -267,8 +278,16 @@ consumer needs it:
 <Input value={value} onChange={(e) => setValue(e.target.value)} />
 ```
 
+A component is controlled exactly when the consumer passes a value. Uncontrolled, it seeds its own
+state from the default and is the only writer of it; controlled, it never writes its own copy. The
+change callback fires in both modes, and the mode stays fixed for the component's life.
+
+- **Pointer**: React, `<input>`, "Controlling an input with a state variable",
+  <https://react.dev/reference/react-dom/components/input#controlling-an-input-with-a-state-variable>
+
 **Audit: Important.** A component that holds state and accepts only `value` and `onChange`, or only
-`defaultValue`.
+`defaultValue`; internal state written while controlled; a change callback skipped in one mode; or a
+mode that switches after mount.
 
 ## 6. Play nice with the DOM
 

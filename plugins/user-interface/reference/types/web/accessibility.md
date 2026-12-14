@@ -18,12 +18,15 @@
 - [14. Submenus keep a safe path](#14-submenus-keep-a-safe-path)
 - [15. Disabled controls are disabled](#15-disabled-controls-are-disabled)
 - [16. Checking the focus path](#16-checking-the-focus-path)
+- [17. Surfaces follow the contrast and transparency settings](#17-surfaces-follow-the-contrast-and-transparency-settings)
+- [18. Nothing flashes fast enough to cause a seizure](#18-nothing-flashes-fast-enough-to-cause-a-seizure)
 
-Read this when a web screen has anything a person reaches by keyboard, hears through a screen
-reader or has to notice in time: a button, an icon-only control, a link, an image, a dialog, a
-drawer or collapsed panel, a menu, a list whose rows can be removed, an error, a toast, a
-countdown, a keyboard shortcut, or a page and its headings. The project's own components, tokens
-and conventions win over every rule here; suggest a change to them, never override them.
+Read this when a web screen has anything a person reaches by keyboard, hears through a screen reader
+or has to notice in time: a button, an icon-only control, a link, an image, a dialog, a drawer or
+collapsed panel, a menu, a list whose rows can be removed, an error, a toast, a countdown, a
+keyboard shortcut, a translucent surface, a flashing effect, or a page and its headings. The
+project's own components, tokens and conventions win over every rule here; suggest a change to them,
+never override them.
 
 The accessibility floor in `../../principles.md` applies first; this file is its web detail. A
 mistake in this concern excludes people, so fix these first. Some users reach your interface through a
@@ -91,10 +94,12 @@ without a replacement:
 
 ```css
 :focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
+  outline: max(2px, {{css.focus_ring.width}}) solid var(--focus-ring);
+  outline-offset: {{css.focus_ring.offset_px}}px;
 }
 ```
+
+Fill each `{{key}}` placeholder as [`values.md`](../../values.md) says.
 
 The ring's color is the `--focus-ring` token, and the contrast it must keep is the `color`
 concern's rule. How the ring is drawn across components (width, offset, a `box-shadow` ring,
@@ -106,8 +111,13 @@ forced colors) is `/user-interface:write-css` recipe `one-focus-ring-with-focus-
 A focus ring clipped by `overflow: hidden` on the parent is the same failure. Move the ring inside
 with a negative `outline-offset`, or lift the clip.
 
-**Audit: Blocking.** A focus ring removed with no replacement, on any control, or one clipped out of
-sight by a parent's `overflow`.
+A control that keyboard focus reaches while it stays invisible (`opacity: 0` until hover) is the
+same failure: the opacity hides the ring too. Reveal it on `:focus-within`, or keep it visible at
+lower emphasis. The touch half, an action nobody can reach by touch, stays the `touch` concern's
+Important.
+
+**Audit: Blocking.** A focus ring removed with no replacement, on any control, one clipped out of
+sight by a parent's `overflow`, or a control that takes keyboard focus while it is invisible.
 
 **Audit: Suggestion.** A focus style written on bare `:focus` with no `:focus-visible` rule, so the
 ring shows on every mouse click.
@@ -125,7 +135,20 @@ the **action**, never the element or the icon.
 <button aria-label="Search"><SearchIcon /></button>
 ```
 
+Visually hidden text inside the button names it as well as `aria-label` does. Text hidden with
+`display: none` or the `hidden` attribute does not.
+
 Decorative icons next to visible text get `aria-hidden="true"` so the label isn't read twice.
+
+A link opens in the same tab by default. One that opens a new tab or window shows a visible cue and
+says so in text that assistive technology announces. That icon is informative: never `aria-hidden`
+it without a text equivalent.
+
+- **Pointer**: WCAG 2.2 technique G201 (advisory), Giving users advanced warning when opening a new
+  window, <https://www.w3.org/WAI/WCAG22/Techniques/general/G201>
+
+**Audit: Suggestion.** A link that opens a new tab or window with no visible cue, or with a cue that
+assistive technology does not announce.
 
 Code-built illustrations are announced as a pile of divs. Decorative images are announced by
 filename.
@@ -156,6 +179,9 @@ When a dialog opens, focus moves into it (the first interactive element, or the 
 While it's open, Tab cannot escape to the page behind. Escape closes it. When it closes, focus
 returns to the trigger. Content behind the modal is `inert`.
 
+A dialog that confirms something hard or impossible to undo puts its first focus on the least
+destructive action, so one stray Enter cannot commit it, and takes the `alertdialog` role.
+
 Whether an input or the dialog itself takes that first focus on a touch device, where focusing an
 input raises the keyboard, is the `forms` concern's autofocus rule.
 
@@ -177,11 +203,15 @@ code change cannot: here, the focus trap to build or the primitive to adopt.
   <https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/dialog#accessibility>;
   WAI-ARIA Authoring Practices Guide, Dialog (Modal) pattern, "Keyboard Interaction" (focus returns
   to the element that opened the dialog),
-  <https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/#keyboardinteraction>
+  <https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/#keyboardinteraction>, and Alert and
+  Message Dialogs pattern, <https://www.w3.org/WAI/ARIA/apg/patterns/alertdialog/>
 
 **Audit: Blocking.** A modal that does not move focus into itself, lets Tab reach the page behind,
 ignores Escape, or leaves focus on `<body>` when it closes; a hand-rolled modal where the project
 has a dialog primitive.
+
+**Audit: Important.** A dialog confirming something hard to undo whose first focus is the
+destructive button, or that has no `alertdialog` role.
 
 ## 5. Hidden things are out of the tab order
 
@@ -258,6 +288,10 @@ just activated; focusable elements inside horizontally scrolled or clipped conta
 
 Fix: after a removal, move focus to the next row, the previous one, or the list's heading. Focused
 elements inside scrollers scroll into view: `e.target.scrollIntoView({ block: "nearest" })`.
+
+When a region the user jumped into by shortcut (a toast region) empties or unmounts while it holds
+focus, return focus to the element that had it before the jump, without scrolling
+(`focus({ preventScroll: true })`). Leaving the region by Tab or by a click never pulls focus back.
 
 **Audit: Important.** Focus dropped to `<body>` after the focused element is removed, or a focused
 element left out of view inside a scroller or clipped container.
@@ -350,10 +384,17 @@ result counts; form-level errors rendered after submit.
 Render the live region once, empty, before its first message; the pointer says why a region
 mounted together with its message can stay silent. The common toast primitives do this already; the
 finding is the hand-rolled one. Confirm it for the library in use: its live region renders once,
-empty, before the first toast.
+empty, before the first toast. Where the toast host mounts is the `states` concern's section 9.
+Where the region sits beside a control, it also holds the space its message will take (the
+`layout-stability` concern, section 3).
+
+When the toast container is a region landmark or can take focus, give it an accessible name, such as
+"Notifications". A plain `role="status"` element needs none.
 
 - **Pointer**: MDN, ARIA live regions, "Live regions",
-  <https://developer.mozilla.org/en-US/docs/Web/Accessibility/ARIA/Guides/Live_regions#live_regions>
+  <https://developer.mozilla.org/en-US/docs/Web/Accessibility/ARIA/Guides/Live_regions#live_regions>;
+  ARIA `region` role,
+  <https://developer.mozilla.org/en-US/docs/Web/Accessibility/ARIA/Reference/Roles/region_role>
 
 **Audit: Important.** A toast, inline confirmation, result count or post-submit error that appears
 with no live region, or a live region mounted together with its first message.
@@ -407,6 +448,14 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 ```
+
+An action offered in a toast (Undo, View) is reachable from the keyboard before the toast goes, or
+the same action exists elsewhere on the page. A documented shortcut that moves focus to the toast
+region is one way; pick the key with the project, because no key is a safe default. A toast action
+only a mouse can reach in time is graded in section 1.
+
+- **Pointer**: WCAG 2.2, Understanding Success Criterion 2.2.1 Timing Adjustable,
+  <https://www.w3.org/WAI/WCAG22/Understanding/timing-adjustable.html>
 
 **Hunt for:** `setTimeout` driving user-visible countdowns with no `visibilitychange` listener;
 toasts that don't pause on hover or focus.
@@ -467,33 +516,14 @@ has focus.
 
 ## 14. Submenus keep a safe path
 
-**Submenu safe area.** Users move the cursor diagonally from a parent item toward its submenu.
-Without a safe zone, that diagonal path exits the trigger and the submenu closes. Carve out a
-triangular safe area with `clip-path`, and give it a size: a positioned pseudo-element with empty
-content and no size is zero wide and zero tall, so there is nothing to clip.
-
-```css
-.submenu-trigger {
-  position: relative;
-}
-
-/* Only while the submenu is open, so it never covers the items under a closed one */
-.submenu-trigger[aria-expanded="true"]::after {
-  content: '';
-  position: absolute;
-  z-index: 1;
-  inset-block-start: 0;
-  inset-inline: 0;
-  /* The open submenu's height; three times the trigger's own height until that is set */
-  block-size: var(--submenu-height, 300%);
-  /* Creates a "safe zone" for cursor movement toward a submenu on the right */
-  clip-path: polygon(0 0, 100% 0, 100% 100%);
-  /* Adjust based on submenu position */
-}
-```
+**Submenu safe area.** Users move the cursor diagonally from a parent item toward its submenu,
+crossing the items between. Use the menu primitive's own handling of that path (a safe polygon or a
+grace period; look up what the project's library calls it) instead of drawing one: a hand-made area
+has to know which side the submenu opens on and how tall it is. While the pointer heads for an open
+submenu, the submenu stays open and the parent items it crosses do not take the highlight.
 
 **Audit: Suggestion.** A submenu that closes while the cursor travels diagonally from its parent
-item toward it.
+item toward it, or parent items that take the highlight on the way.
 
 ## 15. Disabled controls are disabled
 
@@ -559,3 +589,35 @@ as whether the reading order makes sense, goes on the human list as a device che
 
 To see the path drawn over the live page (numbered stops, lines between them, the backward steps
 marked), a person can build a throwaway overlay with `/prototype:build-generator`.
+
+## 17. Surfaces follow the contrast and transparency settings
+
+Under `prefers-contrast: more`, a translucent surface turns near-solid and gets a defined border.
+Always write the value: the bare `(prefers-contrast)` also matches people who asked for less
+contrast. `prefers-reduced-transparency` is an extra that raises the surface's opacity and drops its
+blur. Some browsers never report it, as the pointer says, so a surface is readable without it.
+Neither setting excuses the `color` concern's contrast floor for everyone else. Recipe:
+`surfaces-that-follow-contrast-and-transparency-settings`.
+
+- **Pointer**: Media Queries Level 5, `prefers-contrast`,
+  <https://drafts.csswg.org/mediaqueries-5/#prefers-contrast>; MDN, `prefers-contrast`,
+  <https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/At-rules/@media/prefers-contrast>, and
+  `prefers-reduced-transparency`,
+  <https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/At-rules/@media/prefers-reduced-transparency#browser_compatibility>
+
+**Audit: Suggestion.** A translucent surface that keeps its transparency and has no border under
+`prefers-contrast: more`, or a bare `(prefers-contrast)` query used to raise contrast.
+
+## 18. Nothing flashes fast enough to cause a seizure
+
+A flicker, a blink or a power-on effect flashes no more than three times in any one second, or stays
+under the general and red flash thresholds the pointer defines. A reduced-motion version does not
+satisfy this, because the rule applies with motion allowed.
+
+- **Pointer**: WCAG 2.2, Understanding Success Criterion 2.3.1 Three Flashes or Below Threshold,
+  <https://www.w3.org/WAI/WCAG22/Understanding/three-flashes-or-below-threshold.html>
+- **As of**: 2026-12-14
+- **Recheck trigger**: a new WCAG version renumbers or rewords 2.3.1.
+
+**Audit: Blocking.** An effect that flashes more than three times in a second and is not shown to be
+under the flash thresholds.

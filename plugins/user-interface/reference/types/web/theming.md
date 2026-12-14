@@ -144,7 +144,9 @@ Hunt for: raw hex / `rgb()` / `white` / `black` in component styles; utility cla
 fixed palette color in a project that has semantic tokens; inline
 `fill="#000"` / `stroke="#111"` in SVG icons; `<img>` logos with baked-in dark text.
 
-Fix: point each at the project's existing token. Icons use `currentColor` so they follow the text:
+Fix: give each the project's token for that role. A token with the same value is only a candidate,
+because two roles can share one value. When no token fits the role, say so and follow
+`css.token_fallback`. Icons use `currentColor` so they follow the text:
 
 ```html
 <svg fill="none" stroke="currentColor">…</svg>

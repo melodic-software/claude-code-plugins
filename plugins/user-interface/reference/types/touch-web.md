@@ -64,13 +64,14 @@ exact code.
 | --- | --- | --- |
 | Hover state stuck after tap | Wrap in `@media (hover: hover) and (pointer: fine)` | 1 |
 | Gray/blue flash on tap | Kill `-webkit-tap-highlight-color` | 1 |
-| Layout has the wrong height | `100dvh` (app) or `100svh` (hero) | 5 |
+| Bottom button hidden behind the browser toolbar until you scroll | `100dvh` (app) or `100svh` (hero), never `100vh` | 5 |
 | Page zooms into input | Input text at the input floor | 4 |
 | Tap feels laggy | Feedback on pointer-down + `touch-action: manipulation` | 1 |
 | Taps miss small buttons | Hit area at the target floor through a pseudo-element | 2 |
 | Pull-to-refresh hijacks scroll | `overscroll-behavior-y: none` on `html, body` | 6 |
 | Content stops at the notch | `viewport-fit=cover` + `env(safe-area-inset-*)` | 5 |
-| Keyboard covers the input or the CTA | `interactive-widget=resizes-content` + `dvh` | 4 |
+| Bottom bar sits under the home indicator | Pad the bar with `env(safe-area-inset-bottom)` | 5 |
+| Keyboard covers the input or the CTA | `interactive-widget=resizes-content` + `dvh`, plus the visual viewport where the tag is ignored | 4 |
 | Keyboard opens by itself | No `autoFocus` on coarse pointers | the `forms` concern |
 | Long-press selects button text | `user-select: none` on controls only | 3 |
 | Carousel scrolls vertically | `touch-action: pan-y` on the gesture surface | 6 |
@@ -195,6 +196,9 @@ pagination.
 **Audit: Important.** A touch target under the touch floor with nothing extending its hit area (a
 24px icon with a 24px hit area), or two extended hit areas that overlap.
 
+**Audit: Suggestion.** A fine-pointer target between the AA floor and `touch.target_desktop_px` with
+nothing extending its hit area.
+
 ## 3. Long press
 
 Hold a finger on a web button and iOS selects its label, or pops the copy/share callout on a link.
@@ -263,25 +267,30 @@ username or code field that autocapitalizes or autocorrects.
 browsers disagree about what happens to the layout. Where the keyboard shrinks only the *visual*
 viewport, the browser scrolls the focused input into view. Where it overlays the page, a
 bottom-pinned composer or a fixed CTA ends up underneath it. Which browser does which by default is
-the pointer's to say. `interactive-widget=resizes-content` in the viewport meta tag makes the
-keyboard shrink the layout viewport, so `100dvh` and bottom-pinned inputs move above it. With that
-in place a chat composer at the bottom of a `100dvh` flex column stays above the keyboard with no
-JavaScript.
-The tag is in `web.md`, "Document head".
+the pointer's to say. Two things keep a bottom-pinned sheet or composer above it.
+`interactive-widget=resizes-content` in the viewport meta tag makes the keyboard shrink the layout
+viewport, so `100dvh` and bottom-pinned inputs move above it with no JavaScript, in the browsers that
+honor the tag. While the project's browser target includes one that does not, the element also
+follows the visual viewport. Recipe: `bottom-bar-that-follows-the-keyboard`. The tag is in `web.md`,
+"Document head".
 
 - **Pointer**: MDN, viewport `<meta>`, "interactive-widget" and "The effect of interactive UI
   widgets",
   <https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/meta/name/viewport#interactive-widget>
   and
-  <https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/meta/name/viewport#the_effect_of_interactive_ui_widgets>
-- **As of**: 2026-10-29
-- **Recheck trigger**: the page changes the default value or what `resizes-content` resizes.
+  <https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/meta/name/viewport#the_effect_of_interactive_ui_widgets>;
+  which browsers honor the tag, "Browser compatibility", the `interactive-widget` row,
+  <https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/meta/name/viewport#browser_compatibility>
+- **As of**: 2026-12-14
+- **Recheck trigger**: the page changes the default value or what `resizes-content` resizes, or every
+  browser in common targets honors the tag (then drop the visual-viewport half).
 
 Hunt for: chat composers, comment boxes, and sticky form footers pinned with `position: fixed;
 bottom: 0`; the viewport meta tag missing `interactive-widget`.
 
 **Audit: Important.** A bottom-pinned composer, comment box or form footer in a page whose viewport
-meta tag has no `interactive-widget=resizes-content`.
+meta tag has no `interactive-widget=resizes-content`, or one that relies on the tag alone while the
+project's browser target includes a browser that ignores it.
 
 **Fixed bottom CTAs don't cover the last field.** A fixed bottom button sits over the final form
 field and over the home indicator. Pad the scroll container by the CTA's height plus the safe area,
@@ -388,11 +397,14 @@ padding, so the target lands under the header.
 **Scroll doesn't chain or pull-to-refresh in app UI.** In an app with its own scroll containers, a
 drawer the user drags down, or a canvas, scrolling past an edge must not refresh the page or move
 the page behind it; on a document it may. Set `overscroll-behavior-y: none` on the root and
-`contain` on inner scrollers: an inner scroller may keep its own edge effect, and the page behind
-it must stay put. What each value turns off, and which browsers refresh or bounce at the edge, are
-the pointer's to say. Never reach for a `touchmove` + `preventDefault()` listener for this. It blocks scrolling entirely and makes the listener non-passive, which costs
-frames. Recipe: `no-rubber-band-bounce-on-desktop`, whose app-shell rule keeps `none` on phones
-and sets only the vertical longhand on the root, leaving the horizontal axis to the browser.
+`contain` on inner scrollers: an inner scroller may keep its own edge effect, and the page behind it
+must stay put. What each value turns off, and which browsers refresh or bounce at the edge, are the
+pointer's to say. Never reach for a `touchmove` + `preventDefault()` listener for this. It blocks
+scrolling entirely and makes the listener non-passive, which costs frames. The one exception is a
+sheet being dragged, in a browser that cannot hand over one pan direction: the listener cancels only
+during that drag (recipe `gesture-surface-that-claims-only-its-axis`). Recipe:
+`no-rubber-band-bounce-on-desktop`, whose app-shell rule keeps `none` on phones and sets only the
+vertical longhand on the root, leaving the horizontal axis to the browser.
 
 When a modal or sheet is open, the page behind it must not scroll. Use a dialog primitive that locks
 scroll rather than `overflow: hidden` on `body`, which iOS Safari has a long history of ignoring for
@@ -403,13 +415,13 @@ sheet, a full screen or a page, and how many sheets show at once, is that file's
 - **Pointer**: when choosing an overscroll value, fetch MDN, `overscroll-behavior`, "Values",
   <https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/overscroll-behavior#values>
 
-Hunt for: `preventDefault` inside `touchmove`; inner scroll containers (`overflow-y: auto`) without
-`overscroll-behavior`; modals whose background scrolls when the modal content hits its end;
-`overflow: hidden` on `body` as the only scroll lock.
+Hunt for: `preventDefault` inside `touchmove`, outside the dragged-sheet exception above; inner
+scroll containers (`overflow-y: auto`) without `overscroll-behavior`; modals whose background
+scrolls when the modal content hits its end; `overflow: hidden` on `body` as the only scroll lock.
 
 **Audit: Important.** In app UI, a page that chains scroll or pulls to refresh from an inner
-scroller, a `touchmove` listener that calls `preventDefault()` to stop it, or a modal whose only
-scroll lock is `overflow: hidden` on `body`.
+scroller, a `touchmove` listener that calls `preventDefault()` to stop it (the dragged-sheet
+exception above is no finding), or a modal whose only scroll lock is `overflow: hidden` on `body`.
 
 **Gesture surfaces declare their axis.** A horizontal swipe on a carousel is ambiguous to the
 browser. It doesn't know whether you're scrolling the page or the track, so it guesses, and the

@@ -24,7 +24,7 @@ people who need longer are the `accessibility` concern; how a toast or skeleton 
 
 Contents: 1 every view has four states, 2 empty states, 3 failed requests, 4 wait indicators, 5
 loading states hold the page's shape, 6 optimistic updates, 7 copy actions confirm, 8 feedback while
-the user acts, 9 messages that dismiss themselves, 10 badges and tags.
+the user acts, 9 toasts and messages that dismiss themselves, 10 badges and tags.
 
 ## 1. Every view has four states
 
@@ -95,12 +95,26 @@ The network will fail on launch day. A view that renders nothing, spins forever,
 white screen when its request fails is broken for everyone on a train.
 
 **Hunt for:** data fetches whose error state is never read; `fetch` with no `.ok` check; routes no
-error boundary covers; no not-found page; "Something went wrong" with no next step.
+error boundary covers; no not-found page; "Something went wrong" with no next step; a lazily loaded
+module with no handling for a load that fails; an image or avatar with no fallback when it fails to
+load, or whose fallback only listens for the `error` event.
 
 An error state says what happened and offers a specific recovery: a retry button that refetches, a
 link back to somewhere that works. "Something went wrong" plus a back button ends the journey. The
 framework's default error and 404 pages are findings; they're unstyled, off-brand, and in
 production they say nothing.
+
+A failed module load recovers by its cause. After a deploy that removed the old files, the open page
+still asks for them: reload the page once, and record that you did so it never loops. After a
+network failure, retry the import, unless the framework keeps the failed result, in which case a
+retry button does nothing and the one reload is the recovery again. Its own documentation says which
+it does. A view left empty by the failure is the Blocking finding below.
+
+- **Pointer**: MDN, `import()`, Description, which load failures a later import retries,
+  <https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/import#description>
+
+An image can fail before its `error` handler attaches, which is common on server-rendered pages, so
+after attaching also check `img.complete && img.naturalWidth === 0`.
 
 Write the message in product terms. Never render the raw exception message, response body or stack
 trace: it shows internals to whoever sees the screen. Log the detail, and where support needs it,
@@ -120,6 +134,9 @@ left in production.
 
 **Audit: Important.** An error state that renders a raw exception message, response body or stack
 trace.
+
+**Audit: Suggestion.** An image or avatar that shows the browser's broken-image icon when its source
+fails.
 
 ## 4. Every wait over `states.wait_indicator_ms` has an indicator
 
@@ -182,7 +199,18 @@ without telling the user.
 Copy-to-clipboard buttons must confirm: swap to a checkmark for `states.copy_confirm_ms`. Without
 feedback, users click three more times to check it worked.
 
-**Audit: Suggestion.** A copy-to-clipboard button with no confirmation.
+Confirm only after the write succeeds. The browser can refuse it (no permission, an insecure page,
+an embedded frame): then show a failure state and leave a way to copy by hand, such as selecting the
+text. To see that state, make the write reject in a test, or open the page inside a cross-origin
+frame.
+
+- **Pointer**: MDN, `Clipboard.writeText()`, Exceptions,
+  <https://developer.mozilla.org/en-US/docs/Web/API/Clipboard/writeText#exceptions>
+
+**Hunt for:** a success state set whatever the clipboard write returned.
+
+**Audit: Suggestion.** A copy-to-clipboard button with no confirmation, or one that confirms a copy
+that failed.
 
 ## 8. Feedback while the user acts
 
@@ -218,6 +246,11 @@ Waiting for tab is safer.
 Sliders update their value live during drag. On-release-only feels disconnected and makes precise
 values hard to hit.
 
+Warn before the user hits a limit or loses work, not only after: a character cap as the text nears
+it, a quota that is running out, a draft about to expire. Leaving a form with unsaved changes is the
+`forms` concern's section 14, and a session about to expire is the `accessibility` concern's
+section 12.
+
 **Audit: Important.** An action that commits on `mousedown` or `pointerdown`, so dragging away
 cannot cancel it. A menu, a select, a drag or a stepper button that acts on press is not this
 finding.
@@ -225,7 +258,7 @@ finding.
 **Audit: Suggestion.** A hover state that changes only color on a control nothing else marks as
 interactive; a code input that moves focus on its own; a slider that updates only on release.
 
-## 9. A message that dismisses itself stays long enough to read
+## 9. Toasts and messages that dismiss themselves
 
 A message that goes away on its own and carries words (a toast, an inline text confirmation, a
 popover's success state) stays as long as its words take to read: compute the time from word count
@@ -250,6 +283,21 @@ time. The rest queue, and a queued toast's dismiss timer starts when it shows, n
 raised. Where the project already stacks its toasts its own way, follow that and say where
 `states.toast_visible_max` disagrees with it.
 
+Mount one toast host at the app root, present from the first render, outside any transformed,
+filtered or clipping ancestor: never per page, never conditionally, and never two hosts that take
+the same toasts. Two such hosts show each toast twice; a host that mounts late shows or announces
+nothing.
+
+No `z-index` beats an open native modal dialog: it sits in the browser's top layer and makes the
+rest of the page inert. A toast raised while one is open renders inside that dialog, through the
+library's container or target option or through a dialog-scoped host that takes only toasts
+addressed to it; otherwise it shows after the dialog closes. How a toast is raised is the chosen
+library's API.
+
+- **Pointer**: MDN, `HTMLDialogElement.showModal()`,
+  <https://developer.mozilla.org/en-US/docs/Web/API/HTMLDialogElement/showModal>, and MDN, Top layer,
+  <https://developer.mozilla.org/en-US/docs/Glossary/Top_layer>
+
 One operation gives one result. A toast that says an action is loading always ends in success or
 error, on a failure and on a timeout too, and never stays behind beside the result. Replacing the
 loading text in the same toast is one way to do that.
@@ -258,7 +306,11 @@ loading text in the same toast is one way to do that.
 to success or error; a loading toast left on screen beside its result; or more than one result
 toast for one operation.
 
-Raise a toast from the action that caused it, not as a side effect of rendering, and give a toast
+**Audit: Important.** A toast host mounted per page or conditionally, two hosts that take the same
+toasts, or a toast raised outside an open native modal dialog while that dialog is open.
+
+Raise a toast from the action that caused it (the handler, or the request's own result), not as a
+side effect of rendering, so it does not reappear because the page was drawn again. Give a toast
 with no timer a visible way to dismiss it. A form whose spinner never stops is the `forms`
 concern's section 8.
 
@@ -268,8 +320,7 @@ way to dismiss it.
 
 ## 10. Badges count, tags categorize
 
-Badge vs tag semantics: a badge implies a count, a tag implies a category. A "New" feature marker is
-neither: it needs its own treatment.
+A badge implies a count or a short status marker, a tag implies a category. Where the line falls,
+a "New" marker included, is the `badge` entry of `/user-interface:glossary`.
 
-**Audit: Suggestion.** A badge used for a category, a tag used for a count, or a "New" marker styled
-as either.
+**Audit: Suggestion.** A count shown as a tag, or a category shown as a badge.

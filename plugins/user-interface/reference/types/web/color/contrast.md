@@ -72,6 +72,9 @@ Hunt for:
 - hardcoded color values inside components (`#6b7280`, `text-gray-500`, `text-black`, `bg-white`)
   that don't flip; muted / secondary / placeholder / disabled text tokens in the dark theme;
 - colored badges and alerts (tinted background + same-hue text); text over images;
+- translucent and blurred surfaces: measure their text against the lightest and the darkest content
+  that can scroll underneath, not against one screenshot (fix a failure by making the fill more
+  opaque first);
 - `opacity` on `:disabled` (passes on one background, fails on another; use a specific muted
   token: the rule and its severity are in `../color.md`, section 5).
 

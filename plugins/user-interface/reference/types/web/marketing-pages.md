@@ -121,8 +121,8 @@ progress); `wheel` listeners with `preventDefault`; `scroll-snap` on the page it
 `autoplay` / `setInterval`; a video or a demo that starts by itself.
 
 Removing these changes the design, so it's an ask, not a silent fix. Two exceptions are defects and
-get fixed outright: content that stays at `opacity: 0` when the observer never fires (no-JS, reduced
-motion, print, a trigger the element can never meet), and moving content that plays by itself with
+get fixed outright: content that stays at `opacity: 0` or fully clipped when the observer never fires
+(no-JS, reduced motion, print, a trigger the element can never meet), and moving content that plays by itself with
 no pause or stop control. When such content needs a control, and which starts count as automatic, is
 the looping rule in `../../animation/behaviors.md` `looping`.
 
@@ -132,8 +132,8 @@ that isn't 1:1 with scroll or that moves text or content, or an auto-advancing c
 marketing page; raise it as an ask. A reveal the setting allows that meets every condition is no
 finding.
 
-**Audit: Blocking.** Content left at `opacity: 0` when the observer never fires, or auto-playing
-moving content, a carousel included, with no pause or stop control where the looping rule asks for
+**Audit: Blocking.** Content left at `opacity: 0` or fully clipped when the observer never fires, or
+auto-playing moving content, a carousel included, with no pause or stop control where the looping rule asks for
 one.
 
 Intro animations (hero reveals, logo sequences) are fine, once. A hero entrance that replays on

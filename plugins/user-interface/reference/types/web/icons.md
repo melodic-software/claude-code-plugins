@@ -179,6 +179,14 @@ drawing's stroke, such as a 24-unit drawing at 16px still rendering 2px or a 16p
 
     **Audit: Important.** The star standing for both favorite and rating in one product.
 
+18. Prefer inline SVG to an icon font. Until the font loads, its icons show as other characters or
+    empty boxes that take a different amount of space, and a screen reader can read them out.
+
+    **Audit: Suggestion.** An icon font used for interface icons.
+
+    - **Pointer**: web.dev, "Best practices for fonts", Icon fonts,
+      <https://web.dev/articles/font-best-practices>
+
 ## 3. Illustrations
 
 An audit grades what the markup shows: an inline SVG's strokes, fills and colors, and the size it

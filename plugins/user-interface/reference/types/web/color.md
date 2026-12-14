@@ -180,6 +180,9 @@ distinguish "primary action" from "it worked". Pick a distinct confirmation colo
 
 **Audit: Important.** A success state in the same hue as the primary action color.
 
+Keep surfaces neutral and reserve the accent for what most needs emphasis, usually the screen's one
+primary action. One color carries one meaning.
+
 ## 7. The focus ring color
 
 The focus ring's color is one token, `--focus-ring`: a theme-aware neutral that meets the non-text contrast floor

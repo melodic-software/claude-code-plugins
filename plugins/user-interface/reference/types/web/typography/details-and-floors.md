@@ -50,10 +50,12 @@ One hard constraint on animation: of a native underline's parts, only the color 
 reliably. A link underline that grows, slides or thickens on hover must be its own element (border,
 pseudo-element, or background gradient) that you animate freely.
 
-Never underline non-links. Underline is a hyperlink affordance; using it for emphasis trains users
-to click text that goes nowhere.
+Never underline static text that is neither a link nor a clickable control. Underline is a hyperlink
+affordance; using it for emphasis trains users to click text that goes nowhere. The hover underline
+of a text-styled button is the `states` concern, section 8.
 
-**Audit: Important.** Underlined text that is not a link and has no dotted "more here" meaning.
+**Audit: Important.** Underlined static text that is neither a link nor a clickable control and has
+no dotted "more here" meaning.
 
 ## Selection and highlights
 
@@ -76,8 +78,9 @@ Baseline: [`::target-text`](https://developer.mozilla.org/en-US/docs/Web/CSS/::t
 
 - `::placeholder` restyles the ghost text in empty inputs. Keep it visibly lighter than entered
   text, but not so faint it fails contrast for the people who need it most; the ratio is the
-  `color` concern's. When a drawn stand-in takes the place of the hint, the rules for the native
-  placeholder are the `forms` concern's section 2.
+  `color` concern's. Do not take the placeholder color from the disabled token: disabled text is
+  exempt from contrast, placeholder text is not. When a drawn stand-in takes the place of the hint,
+  the rules for the native placeholder are the `forms` concern's section 2.
 - `caret-color` tints the insertion bar to match the brand. That single property is effectively the
   whole API: replacing the caret outright means rebuilding text editing, which is almost never a
   good trade.

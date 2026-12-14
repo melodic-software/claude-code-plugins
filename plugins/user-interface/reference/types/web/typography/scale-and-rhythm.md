@@ -61,6 +61,11 @@ Three anchors, tighter as the text grows:
 State it unitless. `line-height: 1.5` recomputes when the font size changes; `line-height: 24px`
 stays at 24px and breaks on the first size tweak or user zoom.
 
+Scripts with tall ascenders, deep descenders or stacked marks need more line height than the body
+range. Dense data UI may run tighter, but reading text never goes below
+`typography.line_height.body`. To check clipping with real scripts, use
+`/testing:run-e2e worst-case` (if enabled).
+
 ## Paragraph spacing
 
 Don't set paragraph spacing to an arbitrary value like 12px; set it to the paragraph part of

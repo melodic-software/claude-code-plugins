@@ -160,6 +160,9 @@ what is next to it.
 - **Pointer**: WCAG 2.2, Understanding Success Criterion 1.4.11 Non-text Contrast,
   <https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html>
 
+Pure `#000` or `#fff` is rarely right for a page background or canvas. A white raised surface (card,
+dialog, popover) on an off-white canvas is fine.
+
 For hover, transition only the shadow, nothing else:
 
 ```css
@@ -219,6 +222,9 @@ ships; with neither, this is no finding.
 **Audit: Suggestion.** A shadow hover that transitions `all` and feels laggy or heavy; scope the
 transition to `box-shadow` only.
 
+**Audit: Suggestion.** A page background or canvas set in pure `#000` or `#fff`. A white raised
+surface on an off-white canvas is not this finding.
+
 ## 3. Hairline borders on high-density screens
 
 For the borders you keep, use density-aware hairlines so dividers stay crisp on retina screens:
@@ -255,6 +261,14 @@ gradient: multiple stops following an easing curve.
 
 - **Pointer**: an easing-gradient generator, <https://larsenwork.com/easing-gradients/>
 
+**A named space between distant hues.** A gradient between hues far apart names a polar
+interpolation space (`in oklch`, with `shorter hue` or `longer hue`): rectangular spaces, OKLab
+included, gray the middle. Put a plain gradient first as the fallback, because an unsupported
+`in ...` drops the whole declaration.
+
+- **Pointer**: MDN, `linear-gradient()`, Browser compatibility,
+  <https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Values/gradient/linear-gradient#browser_compatibility>
+
 **Mask over gradient overlay.** To fade content out, prefer `mask-image`: it composites with any
 content or background, where a gradient overlay only matches one background color.
 
@@ -278,6 +292,9 @@ the darkest content that can pass beneath it. Under `prefers-contrast: more`, ke
 
 **Audit: Suggestion.** Gradients and fades that are not smooth: visible stripes across a large
 gradient (banding) or a hard stop; add eased intermediate stops.
+
+**Audit: Suggestion.** A gradient between hues far apart that turns gray in the middle because it
+names no polar interpolation space.
 
 **Audit: Suggestion.** A fade that only looks right on one background because it is a gradient
 overlay; rebuild it with `mask-image`.
@@ -366,9 +383,19 @@ behind it, when all four of these hold:
 - **Readable.** Its text and icons keep the `color` concern's contrast over the worst content that
   can pass beneath it, not over the page at rest.
 
+Use a more opaque material where text sits on it, and a thinner one where keeping the content behind
+it in view matters more. Never put a light translucent surface on another light translucent surface:
+the edge between them disappears. How to measure the text is
+[color/contrast.md](color/contrast.md).
+
+A modal surface that blocks the page gets a dimming layer behind it. A panel people use alongside the
+page gets none. How many sheets may show at once is
+[component-libraries.md](../../component-libraries.md).
+
 A solid surface under `prefers-reduced-transparency` is a welcome addition and never the only
 fallback; the pointer says where it works. Glass as decoration, with nothing meaningful behind it,
-is the `generic-defaults` concern's finding.
+is the `generic-defaults` concern's finding. That setting and `prefers-contrast` are the
+`accessibility` concern's section 17.
 
 - **Pointer**: web.dev, backdrop-filter, <https://web.dev/articles/backdrop-filter>, and MDN,
   `prefers-reduced-transparency`,
@@ -384,7 +411,3 @@ Flipping a numbered variable scale at the theme root instead of per-component `d
 belongs to `theming`. Which colors the dark-mode surfaces take is the `color` concern's dark mode
 section, and the contrast bar and the focus ring are the `color` concern's too; spacing and
 hierarchy are `web-layout`'s.
-
-Pure `#000`/`#fff` are rarely right for a surface.
-
-**Audit: Suggestion.** A page background or surface set in pure `#000` or `#fff`.

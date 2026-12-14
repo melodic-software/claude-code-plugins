@@ -72,6 +72,11 @@ twice.
 
 ## Cutting text off
 
+Decide per field, when designing it: wrap an identifier people need whole; cut at the end when the
+start carries the meaning; cut in the middle when items differ at their ends (paths, file names,
+hashes); clamp a preview; never cut a number, an amount or a date. To test the choice with long
+content, use `/testing:run-e2e worst-case` (if enabled).
+
 - **One line:** the trio of `white-space: nowrap`, `overflow: hidden` and
   `text-overflow: ellipsis` (Tailwind wraps all three in `truncate`).
 - **Several lines:** `line-clamp` with the line count, ellipsis included. Recipe
@@ -103,9 +108,9 @@ Keyboards offer approximations; typography wants the real marks:
   where they're syntax.
 - A numeric or date span takes an en dash, no spaces: `Mon–Fri`, `1998–2004`. The hyphen is for
   hyphenation.
-- An interrupting thought takes the em dash (`&mdash;`), not a pair of hyphens. `/ai-slop:audit`
-  flags the em dash in interface copy as a writing tell, so in copy a person reads, prefer a comma,
-  a colon or parentheses where one keeps the sentence.
+- An interrupting thought takes the em dash (`&mdash;`), not a pair of hyphens. In copy a person
+  reads, `/ai-slop:audit` (if enabled) flags the em dash as a writing tell: use a period or a comma,
+  or restructure the sentence.
 - One ellipsis character `…` replaces three periods; it spaces and wraps as a unit. Never type
   `...` in markup: use the `…` character, or `text-overflow: ellipsis` when truncation should
   respond to container width.
@@ -126,6 +131,8 @@ messages.
 - Declare `lang` on the document (and on any inline language switch). Quote style, hyphenation
   dictionaries and speech synthesis all key off it. `<html>` with no `lang` also breaks screen
   reader pronunciation and browser translation prompts.
+- For text from people whose writing direction is unknown, put `dir="auto"` on the whole field and
+  wrap a name inside a sentence in `<bdi>`. When the direction is known, set `dir` explicitly.
 - Right-to-left content needs `dir="rtl"`, and layout code that survives the flip.
 - The survival mechanism is logical properties: every physical direction has a flow-relative twin,
   and the twin is always the better choice.

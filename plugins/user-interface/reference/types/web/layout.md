@@ -17,10 +17,11 @@ This concern goes first on almost every interface feature. It owns hierarchy, sp
 alignment.
 
 A worked example: a domains settings page that looks generated, a card with a gradient, emoji and
-badges around a table and an add-domain field. The direction picked for it drops the card, the
-gradient and the sparkle, because none of them adds value. Layout then makes the title the biggest
-thing on the page, turns the status into a dot with quiet text, and leaves one primary button. The
-page now has a clear hierarchy and one next step.
+badges around a table and an add-domain field. The direction the user picked in the Decide step of
+`/user-interface:design` drops the card, the gradient and the sparkle, because none of them adds
+value. It makes the title the biggest thing on the page, turns the status into a dot with quiet text
+and leaves one primary button, so the page has a clear hierarchy and one next step. Layout then
+builds that picture before any other concern touches it.
 
 The form is still broken though: no validation, and any text is added to the list. That's fine,
 because layout doesn't own forms. Next comes one concern for whatever the screen is made of:
@@ -35,10 +36,12 @@ because layout doesn't own forms. Next comes one concern for whatever the screen
 
 1. **One primary action per view.** If three buttons carry equal visual weight, none of them is the
    next step. Demote: primary, secondary ghost, text link. Secondary actions are visually quieter.
-2. **Hierarchy is subtraction.** Name the one element that matters most on the screen and make it
-   the biggest. Make the important thing prominent by making everything else recede; don't make
-   everything louder, because equal emphasis everywhere leaves no focal point. Fewer borders, fewer
-   shadows, fewer competing focal points.
+2. **Hierarchy is subtraction.** Name the one element that matters most on the screen, picked by
+   what the person needs the moment the screen opens, and make it the biggest. Make the important
+   thing prominent by making everything else recede; don't make everything louder, because equal
+   emphasis everywhere leaves no focal point. Fewer borders, fewer shadows, fewer competing focal
+   points. Check the hierarchy on the rendered screen: blur it slightly (a CSS filter in a headless
+   browser works) and confirm the one important element still stands out.
 3. **Space with system, not eyeballing.** Spacing follows a consistent scale, not arbitrary one-off
    values, and `gap` over per-child margins.
 4. **Know when to break the rules.** A rule here is the default; context decides, as the
@@ -51,6 +54,9 @@ because layout doesn't own forms. Next comes one concern for whatever the screen
    visually distinct. A missing pressed state makes a button feel dead.
 8. **Accessibility is a floor.** Focus rings, labels wired to inputs, real `<button>` elements,
    color-plus-icon-plus-text for errors. Non-negotiable, not a polish pass.
+9. **A control sits by what it changes.** Put a control next to the thing it affects, and order a
+   group of controls the way their targets are arranged. A control that needs a sentence to say what
+   it affects is usually in the wrong place. Good placement never replaces its accessible name.
 
 The detail behind principles 5 to 8 lives in its own concern: copy in the plain-language rule of
 `../../principles.md`, tokens and color spaces in `color`, each state in `states`, and the floor in
@@ -68,6 +74,9 @@ default, merge related facts, and fold a status word into the line it qualifies 
 cue beside it, as the dot with quiet text does in section 1. Never leave a status as plain text
 alone where people scan a list of items for it.
 
+**Audit: Suggestion.** A control placed away from what it changes, or a group ordered differently
+from its targets, so it takes extra text to tell which affects what.
+
 Generic copy ("Submit", "Invalid input") is graded by `../../principles.md`, "Plain-language copy";
 a field error that names no fix is the `forms` concern's.
 
@@ -83,6 +92,11 @@ trailing gap after the last item. Inside components, prefer `gap` over `margin`:
 the component boundary, gap stays contained. Recipe: `space-between-siblings-set-by-the-parent`.
 
 **Audit: Important.** Per-child margins instead of parent `gap`.
+
+Gaps between related items are smaller than the gaps between groups, so the grouping reads from
+space alone.
+
+**Audit: Suggestion.** Equal spacing inside and between groups.
 
 Radius between nested surfaces is the `shape-and-depth` concern; paragraph spacing and line length
 are the `typography` concern.
@@ -101,6 +115,12 @@ Mathematical centering often reads as off-center; nudge elements until they look
 **Audit: Suggestion.** Edges that almost line up, or an icon visually off-center in a button: trim
 the icon-side padding by `spacing.optical_icon_px`, and fix or shift an asymmetric icon as the
 `icons` concern says.
+
+Two columns, or a label and its value, that both start with text align on the first text baseline,
+not on the top of the box. A media or sticky side keeps start alignment.
+
+**Audit: Suggestion.** Two sides that both start with text, aligned on the top of the box so their
+first lines sit at different heights.
 
 ## 5. Grids and containers
 
@@ -165,6 +185,11 @@ possible. Where a component only needs its children contained, so their z-index 
 above unrelated UI, give it its own stacking context with `isolation: isolate` rather than a
 z-index: it contains the children without placing the component on the scale.
 
+A larger z-index never lifts an overlay out of an ancestor's stacking context. Take the overlay out:
+portal it to the document root, where it still takes a step from the z-index scale, or use the
+browser's top layer (a popover or a modal dialog). A toast over a native modal dialog is the `states`
+concern's section 9.
+
 - **Pointer**: when a z-index escapes or is trapped and you need to know which ancestor formed the
   stacking context, fetch MDN, Stacking context, "Features creating stacking contexts",
   <https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Positioned_layout/Stacking_context#features_creating_stacking_contexts>
@@ -187,8 +212,8 @@ modal).
 **Audit: Important.** The same value in a project with no scale and no collision shown: note it
 rather than invent a scale mid-sweep.
 
-**Audit: Important.** Other `z-index` values off the project's scale, or portaled and non-portaled
-overlays mixed.
+**Audit: Important.** Other `z-index` values off the project's scale, a z-index raised to escape an
+ancestor's stacking context, or portaled and non-portaled overlays mixed.
 
 ## 7. Decorative layers are inert
 
