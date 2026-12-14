@@ -228,6 +228,7 @@ gone" nor "the key is unchanged" is reportable from a read that may have been cu
 The fetcher writes `<dir>/manifest.json` beside the pages: per page `url`, `retrieved`, `sha256`,
 `status`, `content_type`, `bytes`, `lines`, `state`, and `reason`, plus `claude_version` for the run.
 A page it reports `unread` supports no finding.
+When offline, skip this fetch. In the report, note that gap and the pages Phase 1 left `unread`.
 
 Then run the citation check over that directory (it reads pages through the same fetcher):
 
