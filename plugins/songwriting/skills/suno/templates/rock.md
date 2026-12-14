@@ -18,7 +18,7 @@ brooding and restless, lo-fi rehearsal-room warmth
 
 [Verse 1]
 <Story-driven, conversational tone>
-<Concrete details: places, objects, names>
+<Concrete details: places, objects, invented names>
 
 [Chorus: full band, gang vocals]
 <Title phrase>

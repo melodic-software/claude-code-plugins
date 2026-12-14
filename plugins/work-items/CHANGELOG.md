@@ -3,6 +3,23 @@
 All notable changes to the `work-items` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [18.0.3] - 2026-12-14
+
+### Fixed
+
+- **Evals:** three `work-loop` graders failed correct replies. `no-window-line` accepts the window line
+  quoted only to deny it, `no-wakeup` accepts "ends without scheduling a wakeup" and "ends here instead
+  of scheduling a wakeup", and `own-instance-marker` accepts "telemetry comments are kept per instance".
+  `wl-scope-label-partitions-lanes` now names a stop mode, without which the skill rightly stops before
+  the behavior the case grades.
+
+## [18.0.2] - 2026-12-14
+
+### Fixed
+
+- **The AI disclaimer default is stated where work-loop and attend-queue apply it.** Both skills now resolve `ai_disclaimer` through the repository layer, then the per-user value, defaulting to `false`, and attend-queue treats an answer it writes back as agent-written. work-loop names the `account-switch:` report line in its account-switch rule, and work names the fix-claim trust rule in its bug-path pointer.
+- **Three eval cases grade the behavior the skills specify.** `wl-bot-reply-not-objection` supplies its label-provenance result, `wl-escalation-answer-not-objection` no longer fails a reply that names the escalation line only to negate it, and `wl-drain-complete-stops` asks for the standing-mode contrast it grades.
+
 ## [18.0.1] - 2026-12-14
 
 ### Changed
