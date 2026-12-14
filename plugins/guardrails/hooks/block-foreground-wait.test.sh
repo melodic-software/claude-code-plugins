@@ -165,6 +165,7 @@ refuse_kept "$MPOLL_TAIL" "$REASON_UNTIL" "a wait that runs monitor-poll.sh: ref
 refuse_kept "$MPOLL_TAIL" "$REASON_UNTIL" "monitor-poll.sh named bare: refused" 'until monitor-poll.sh --pr 42; do sleep 30; done'
 guard_invoke --via direct --hook "$MPB_GATE" --payload "$(jq -c '.tool_input.run_in_background = true' <<<"$(pre_payload "$MPOLL_WAIT")")"
 assert_exit "source-control's monitor-poll-background-gate refuses the moved call, which is why this guard keeps it" 2 "$GUARD_RC"
+rewrite "a near miss on monitor-poll.sh, which neither this guard nor source-control's gate reads as that script: moved, and the gate passes it" 'until test -f monitor-poll.sh.lock; do sleep 1; done'
 refuse_pre "$REASON_UNTIL" "background tasks switched off: refused" 'until test -f x; do sleep 1; done' \
   -- CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1
 refuse_pre "$REASON_WATCH" "background tasks switched off: --watch refused" 'gh run view 99 --watch' \
