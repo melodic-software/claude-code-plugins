@@ -1313,7 +1313,7 @@ et_cloud_lane
 out="$(STUB_GH_INSTALL_RC=1 et_run_trusted start --data-dir "$ET_DATA" --dry-run 2>&1)"
 assert_contains "a failed installations read refuses the cloud launch" "$out" "cloud-session refused (no Claude GitHub App"
 out="$(ET_PATH="$TMP/cool/bin:$ET_PATH" run_under_gh_cool_down "$TMP/cool" et_run_trusted start --data-dir "$ET_DATA" --dry-run 2>&1)"
-assert_contains "a live GitHub cool-down refuses the cloud launch" "$out" "cloud-session refused"
+assert_contains "a live GitHub cool-down refuses the cloud launch" "$out" "cloud-session refused (lane telemetry could not be read: the gh-authenticated login could not be read"
 assert_eq "a live GitHub cool-down: gh goes through lib/gh.sh and is not called" absent "$([[ -e "$TMP/cool/gh-called" ]] && echo present || echo absent)"
 
 et_lanes fixture:trusted '{"telemetry":{"issue":5},"settings":{"pluginConfigs":{"autonomy@m":{"options":{"lane_stop_gate_enabled":true}}}}}'
