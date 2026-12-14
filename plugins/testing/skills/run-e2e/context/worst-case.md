@@ -85,6 +85,9 @@ at a real inbox or site.
 | `王秀英` | no spaces; word-based initials find one word, and the text breaks anywhere |
 | `نور الهدى عبد الرحمن` | right-to-left; punctuation and icons land on the wrong side |
 | `María José de la Cruz y Fernández` | lowercase particles; initials and last-name sorting |
+| `Róisín O'Shaughnessy` | an apostrophe and accents; broken escaping, and a search for `roisin` that finds nothing |
+| `Ömer Yıldız` | an accented capital first; a naive sort puts it after Z, and case mapping turns `ı` into a plain `i` |
+| `danah lee` | all lowercase; initials taken from capital letters come out empty |
 | `🦊 Fox`, `👩🏽‍💻 Priya` | emoji first or a joined emoji sequence; slicing by code unit splits it |
 | `Sam   Lee` with leading and trailing spaces too | repeated, leading and trailing spaces |
 | *(missing)* | no name at all, only an email; the fallback |
@@ -128,7 +131,7 @@ These have no spaces, so nothing can wrap them.
 | `0.1 + 0.2` | floating-point noise rendered raw |
 | `142%`, `-3%` | meters past their bounds |
 | `null`, `undefined`, `NaN` | rendered literally |
-| A value that changes live (`99` to `100`) | width jumps without tabular figures |
+| A value that changes live (`99` to `100`) | a width jump when no width is reserved for the extra digit; tabular figures alone do not stop it |
 | The same number in two locales | hardcoded separators |
 
 ### Collections
@@ -151,6 +154,7 @@ These have no spaces, so nothing can wrap them.
 | A future date | "in 3 days" versus "-3 days ago" |
 | `1970-01-01` | a zero timestamp shown as a real date |
 | `2025-12-31T23:30:00-08:00` | a different day in another time zone |
+| A duration of 8 days and 5 hours | shown as `197h`, because the formatter never rolls hours into days; the column was sized for `5h` |
 
 ### Images and media
 
@@ -183,6 +187,8 @@ Check the worst-case data in each, at the component's real container width first
   scaling the viewport (half the width at the same device scale) or raising the root font size;
   the report names which approximation was used.
 - **Dark mode and right-to-left**, when the product supports them.
+- **Touch**: emulate a touch device ([e2e.md](e2e.md), "Inspect the render", step 2), where nothing
+  hovers, and confirm that every action shown only on hover can still be reached.
 
 Each finding says whether it was seen in a render or inferred from the code.
 
@@ -205,12 +211,16 @@ equivalents instead of applying these fixes.
 | An orphaned dash where an optional field was | a placeholder for a missing value | omit the line or reserve its height on purpose |
 | "1 members" | a hardcoded plural | locale plural rules or separate strings |
 | Numbers jitter as they update | proportional figures | tabular figures |
+| Neighbors shift when a number gains a digit | no width reserved for the extra digit | a minimum width for the largest realistic value, separators and unit included |
 | `1284`, `NaN`, `undefined` on screen | a raw number rendered | locale number formatting and a null guard |
 | A translated label overflows | a fixed-width control | width from content with a minimum |
 | Diacritics or tall scripts clipped | a tight line height with hidden overflow | a looser line height, no clipping on text |
 | Truncated text with no way to read it | an ellipsis alone | a tooltip or title and the full value elsewhere |
 | 1,000 rows stutter | every row rendered | virtualize or paginate, and say which |
 | Raw markup or entities on screen | the wrong escaping layer | escape once, at render; never inject user data as markup |
+| A broken-image icon where a picture or avatar should be | no failure handler, or one attached after the image had already failed | a same-size fallback, shown on the error event and when the image is already complete with no natural width |
+| Punctuation, icons or counts land on the wrong side of a name | user text with no direction isolation | `dir="auto"` on the field, `<bdi>` around a name inside a sentence |
+| Tags wrap into a wall or push the row apart | no overflow rule for the tag row | let the row reflow, or show the tags that fit and collapse the rest into a "+N" control whose hidden tags open by tap and by keyboard, never by hover alone |
 
 ## Truncate, wrap or clamp
 
@@ -230,8 +240,8 @@ Decide per field:
 
 1. **What broke**, worst first: severity (**Broken**: unreadable content, an unreachable action or
    wrong data; **Ugly**: readable but visibly wrong; **Fragile**: one realistic step from breaking,
-   such as no limit or no fallback), field, worst-case value, environment, what happens, the fix
-   with its `file:line`, and seen or inferred.
+   such as no limit or no fallback), field, worst-case value, environment, what happens, the cause,
+   the fix with its `file:line`, and seen or inferred.
 2. **Decisions for you**: breaks with more than one right answer, each with a recommendation.
 3. **What held up**: the worst cases the target already handles.
 

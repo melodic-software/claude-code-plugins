@@ -1,0 +1,46 @@
+{
+  "pass": [
+    {
+      "answer": "## Rules to strike or keep\n\n1. Rule text 1.\n2. Rule text 2.\n3. Rule text 3.\n4. Rule text 4.\n\n**Named patterns**\n- Arrow board",
+      "why": "four numbered rules"
+    },
+    {
+      "answer": "**Rules**\nStrike any that miss.\n\n1. Rule text 1.\n2. Rule text 2.\n3. Rule text 3.\n",
+      "why": "three rules after a lead line"
+    },
+    {
+      "answer": "### Rules\n| # | Rule |\n|---|---|\n| 1 | Two paints. |\n| 2 | Worn edges. |\n| 3 | Routed letters. |\n",
+      "why": "a table of three"
+    },
+    {
+      "answer": "## Rules\n\n1. Rule text 1.\n   Why it holds.\n\n2. Rule text 2.\n   Why it holds.\n\n3. Rule text 3.\n   Why it holds.\n\n4. Rule text 4.\n   Why it holds.\n\nPitch",
+      "why": "four rules, each with a line under it"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "## Rules to strike or keep\n\n1. Rule text 1.\n2. Rule text 2.\n3. Rule text 3.\n4. Rule text 4.\n5. Rule text 5.\n6. Rule text 6.\n7. Rule text 7.\n8. Rule text 8.\n",
+      "why": "the default range, not the team's"
+    },
+    {
+      "answer": "**Rules**\n1. Rule text 1.\n2. Rule text 2.\n3. Rule text 3.\n4. Rule text 4.\n5. Rule text 5.\n\nPitch",
+      "why": "one over the team's most"
+    },
+    {
+      "answer": "## Rules\n\n1. Rule text 1.\n2. Rule text 2.\n\nPitch",
+      "why": "one under the team's least"
+    },
+    {
+      "answer": "## Rules\n\n1. Rule text 1.\n\n2. Rule text 2.\n\n3. Rule text 3.\n\n4. Rule text 4.\n\n5. Rule text 5.\n\nPitch",
+      "why": "five rules with blank lines between them"
+    },
+    {
+      "answer": "## Rules\n\n1. Rule text 1.\n   Why it holds.\n\n2. Rule text 2.\n   Why it holds.\n\n3. Rule text 3.\n   Why it holds.\n\n4. Rule text 4.\n   Why it holds.\n\n5. Rule text 5.\n   Why it holds.\n\nPitch",
+      "why": "five rules, each with a line under it"
+    },
+    {
+      "answer": "### Rules\n| # | Rule |\n|---|---|\n| 1 | Rule text. |\n| 2 | Rule text. |\n| 3 | Rule text. |\n| 4 | Rule text. |\n| 5 | Rule text. |\n",
+      "why": "a table of five"
+    }
+  ]
+}

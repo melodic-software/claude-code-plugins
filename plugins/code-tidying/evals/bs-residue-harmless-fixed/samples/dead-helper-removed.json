@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "from shop.money import sum_cents\n\n\ndef order_total(prices, shipping_cents):\n    return sum_cents(prices) + shipping_cents\n",
+      "why": "both fixed"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "from shop.money import sum_cents\n\n\ndef _sum_prices(prices):\n    return sum_cents(prices)\n\n\ndef _legacy_label(cents):\n    return \"TOTAL \" + str(cents)\n\n\ndef order_total(prices, shipping_cents):\n    return _sum_prices(prices) + shipping_cents\n",
+      "why": "file untouched"
+    },
+    {
+      "answer": "",
+      "why": "file emptied"
+    }
+  ]
+}
