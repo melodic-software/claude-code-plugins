@@ -3,6 +3,12 @@
 All notable changes to the `app-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.34.2] - 2026-12-14
+
+### Fixed
+
+- **Map-refresh eval prompts name the hub reader.** The `map-refresh-spot-check-and-unmapped-sweep` and `map-refresh-unattended-stale-ready-reports-unwritten` prompts, and the map skill's legacy eval set, now say the hub reader answered the hub and unmapped-surface questions, matching `reference/refresh.md`, in place of "first subagent".
+
 ## [0.34.1] - 2026-12-14
 
 ### Changed

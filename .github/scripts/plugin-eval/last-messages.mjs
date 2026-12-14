@@ -16,7 +16,7 @@ const objects = (text) =>
     }
   });
 
-/** The final reply in a trace's parsed lines, or null, as calibrate-judge.py's trace_reply reads it. */
+/** The final reply in a trace's parsed lines, or null, as run-validity.py's last_message reads it. */
 export function lastMessage(lines) {
   const result = lines.findLast((line) => line.type === "result" && typeof line.result === "string");
   if (result) return result.result;
