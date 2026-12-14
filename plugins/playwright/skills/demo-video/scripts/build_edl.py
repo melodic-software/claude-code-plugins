@@ -43,6 +43,7 @@ import numpy as np
 from crop_geometry import crop_box, crop_scale
 from demo_common import (SMOOTH_PEAK_A, SMOOTH_PEAK_V, Ink, anchor_box, clip_duration, cursor_point, edge_ink, load_config,
                          move_duration, page_change, pill_width, smooth)
+from segment_cut import cut_segment
 
 LAYERS = ('title', 'camera', 'cursor', 'ripple', 'captions', 'narration')
 STYLE_OFF = {'produced': set(), 'plain': {'title', 'camera', 'captions'}}
@@ -395,6 +396,7 @@ def main(argv=None):
                 cur = r or full
 
     segments, forbidden = [], []
+    floors = {s['id']: still + s.get('type_move', 0.0) for s in steps}
 
     def seg(src0: float, src1: float, dur: float, step: str, kind: str) -> None:
         segments.append({'src0': src0, 'src1': src1, 'dur': dur, 'step': step, 'kind': kind})
@@ -417,7 +419,7 @@ def main(argv=None):
             else:
                 frac = (ms - ck['t']) / max(typ['t'] - ck['t'], 1e-9)
                 seg(ck['t'], ms, real(ck['t'], ms, P['open_modal'] * frac), s, 'open')
-                seg(ms, typ['t'], real(ms, typ['t'], P['open_modal'] * (1 - frac), still + stp.get('type_move', 0.0)), s, 'modal')
+                seg(ms, typ['t'], real(ms, typ['t'], P['open_modal'] * (1 - frac), floors[s]), s, 'modal')
             keys = [e['t'] for e in by[s] if e['name'] == 'key'] or [typ['t']]
             bounds = [typ['t']] + keys[1:] + [typed['t']]
             for k0, k1 in zip(bounds, bounds[1:]):
@@ -447,7 +449,8 @@ def main(argv=None):
         in_d = move_duration(full, lr, 0.0, W, MOT) if lr else 0.0
         stp['land_ease'] = in_d
         if stp['hover']:
-            dur = stp['hover'].get('hold') or P['hold']
+            held = stp['hover'].get('hold')
+            dur = P['hold'] if held is None else held
         elif nxt_mv is None:
             dur = (P['after_cut'] + in_d if stp['navigates'] else 0.0) + P['end_hold']
         elif stp['navigates']:
@@ -468,9 +471,9 @@ def main(argv=None):
             if sg['src1'] <= a0 or sg['src0'] >= a1 or sg['src0'] == sg['src1']:
                 kept.append(sg)
                 continue
-            parts = [(p, q) for p, q in [(sg['src0'], min(a0, sg['src1'])), (max(a1, sg['src0']), sg['src1'])] if q - p > 1e-3]
-            span = sum(q - p for p, q in parts)
-            kept += [{**sg, 'src0': p, 'src1': q, 'dur': sg['dur'] * (q - p) / span} for p, q in parts]
+            slowed = sg['step'] in animated and sg['kind'] in ('open', 'modal', 'results', 'settle')
+            kept += [{**sg, 'src0': p, 'src1': q, 'dur': d} for p, q, d in cut_segment(
+                sg['src0'], sg['src1'], a0, a1, sg['dur'], slow if slowed else None, floors[sg['step']] if sg['kind'] == 'modal' else 0.0)]
         segments[:] = kept
 
     def seg_idx(s, kind):

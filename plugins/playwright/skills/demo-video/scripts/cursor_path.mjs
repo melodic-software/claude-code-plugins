@@ -12,3 +12,16 @@ export function cursorPoint(from, to, bow, u) {
   const at = (k) => s * s * s * from[k] + 3 * s * s * e * p1[k] + 3 * s * e * e * p2[k] + e * e * e * to[k];
   return { x: at('x'), y: at('y') };
 }
+
+/** The signed bow for a move on a `width` x `height` page: bowSide's, the other side when that path leaves the
+ *  page, and a straight line when both do. */
+export function bowInside(from, to, [start, end], width, height) {
+  const side = bowSide(from, to);
+  for (const k of [side, -side]) {
+    const bow = [k * start, k * end];
+    const inside = Array.from({ length: 31 }, (_, i) => cursorPoint(from, to, bow, (i + 1) / 32))
+      .every((p) => p.x >= 0 && p.x < width && p.y >= 0 && p.y < height);
+    if (inside) return bow;
+  }
+  return [0, 0];
+}

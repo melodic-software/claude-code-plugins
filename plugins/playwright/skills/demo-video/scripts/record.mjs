@@ -3,8 +3,9 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { bowSide, cursorPoint } from './cursor_path.mjs';
+import { bowInside, cursorPoint } from './cursor_path.mjs';
 import { animationSlow, loadConfig } from './demo_config.mjs';
+import { holdClock, installSeek, quietSeconds, stepClock, stillFrom } from './page_motion.mjs';
 
 const REMEDY = 'pass --playwright-core <dir>, run `npm i playwright-core` in the working directory, or install '
   + '@playwright/cli (/playwright:setup); then `npx playwright install chromium`';
@@ -130,19 +131,17 @@ async function stopCapture() {
   await grabber;
 }
 
-const holdClock = async () => page.clock.pauseAt(await page.evaluate(() => Date.now()));
-
 /** Slows the page's animations by animSlow from here to the step's settle: declarative ones by playback rate,
  *  script-driven ones by stepping the page clock, when the first goto installed it. */
 async function openSpan(step) {
   span = { step, t: now(), stepping: null, live: true };
   await setPlaybackRate(1 / animSlow);
   if (!clocked) return;
-  await holdClock();
+  await holdClock(page);
   span.stepping = (async (s) => {
     while (s.live) {
       const due = now() + (CLOCK_STEP * animSlow) / 1000;
-      await page.clock.runFor(CLOCK_STEP);
+      await stepClock(page, CLOCK_STEP);
       while (s.live && now() < due) await new Promise((res) => setTimeout(res, Math.min(20, Math.max(0, (due - now()) * 1000))));
     }
   })(span);
@@ -162,29 +161,6 @@ const unclosed = () => new Error(`step ${span.step}: animate span not closed by 
 
 const moving = () => page.evaluate(() => document.getAnimations().some((a) =>
   a.playState === 'running' && a.timeline instanceof DocumentTimeline && Number.isFinite(a.effect?.getComputedTiming().endTime)));
-
-/** In the page: __demoSeek(ms) holds every running animation and puts it where it would be `ms` after this call,
- *  one that starts later from its own start, and returns each one's progress. */
-function installSeek() {
-  const seen = new Map();
-  const ended = new Set();
-  const track = (at) => {
-    for (const a of document.getAnimations())
-      if (!seen.has(a) && a.timeline instanceof DocumentTimeline && a.playState !== 'paused') seen.set(a, { at, own: a.currentTime ?? 0 });
-  };
-  track(0);
-  window.__demoSeek = (ms) => {
-    track(ms);
-    return [...seen].map(([a, { at, own }]) => {
-      const time = own + (ms - at) * a.playbackRate;
-      const end = a.effect?.getComputedTiming().endTime ?? 0;
-      if (!ended.has(a) && (a.playbackRate < 0 ? time <= 0 : time >= end)) { ended.add(a); a.finish(); }
-      if (!ended.has(a)) { a.pause(); a.currentTime = time; }
-      return ended.has(a) ? 'finished' : a.effect?.getComputedTiming().progress ?? null;
-    });
-  };
-  window.__demoRelease = () => { for (const a of seen.keys()) if (!ended.has(a)) a.play(); };
-}
 
 function startCapture() {
   capturing = true;
@@ -217,7 +193,6 @@ const union = (a, b) => {
 };
 let mouse = { x: W * 0.62, y: H * 0.55 };
 
-const STILL = 4;
 async function settle(step, extra = {}) {
   await page.waitForLoadState('networkidle').catch(() => {});
   const slowed = span?.step === step;
@@ -225,17 +200,14 @@ async function settle(step, extra = {}) {
   let tStart = opened;
   for (;;) {
     if (slowed && await moving()) tStart = now();
-    const tail = frames.filter((f) => f.t0 >= tStart).slice(-STILL);
-    const spread = slowed && clocked ? (3 * CLOCK_STEP * animSlow) / 1000 : 0;
-    if (tail.length === STILL && tail.every((f) => f.digest === tail[0].digest) && now() - tail[0].t0 >= spread) {
-      let j = frames.lastIndexOf(tail[0]);
-      while (j > 0 && frames[j - 1].digest === tail[0].digest && frames[j - 1].t0 >= tStart) j--;
-      events.push({ name: 'settled', step, t: frames[j].t, url: page.url(), ...extra });
+    const still = stillFrom(frames, tStart, slowed && clocked ? quietSeconds(animSlow) : 0);
+    if (still) {
+      events.push({ name: 'settled', step, t: still.t, url: page.url(), ...extra });
       return;
     }
     if (now() - opened > 20)
       throw new Error(`step ${step}: page never went still`
-        + (slowed ? `; at animation_slow ${animSlow}, a transition longer than ${20 / animSlow} s needs a lower DEMO_ANIMATION_SLOW` : ''));
+        + (slowed ? `; at animation_slow ${animSlow}, motion longer than ${((20 - (clocked ? quietSeconds(animSlow) : 0)) / animSlow).toFixed(1)} s needs a lower DEMO_ANIMATION_SLOW` : ''));
     await page.waitForTimeout(50);
   }
 }
@@ -264,7 +236,7 @@ const demo = {
     if (span) throw unclosed();
     const p = Array.isArray(target) || typeof target !== 'object' || target.x === undefined ? centerOf(await boxOf(target)) : target;
     const from = { ...mouse }, t0 = now(), steps = Math.max(1, Math.round(ms / 25));
-    const side = bowSide(from, p), bow = [side * cfg.cursor.bow_start, side * cfg.cursor.bow_end];
+    const bow = bowInside(from, p, [cfg.cursor.bow_start, cfg.cursor.bow_end], W, H);
     for (let i = 1; i <= steps; i++) {
       const at = cursorPoint(from, p, bow, i / steps);
       await page.mouse.move(at.x, at.y);
@@ -308,7 +280,7 @@ const demo = {
     await page.waitForTimeout(250);
     await stopCapture();
     await setPlaybackRate(0);
-    await holdClock();
+    await holdClock(page);
     await page.evaluate(installSeek);
     const t = now(), count = Math.round((ms * FPS) / 1000) + 1;
     events.push({ name: 'click', t, step, ...at, box, block: blk, url });
@@ -318,7 +290,7 @@ const demo = {
     await page.waitForTimeout(60);
     const msAt = (k) => Math.round((k * 1000) / FPS);
     for (let k = 0; k < count; k++) {
-      if (k) await page.clock.runFor(msAt(k) - msAt(k - 1));
+      if (k) await stepClock(page, msAt(k) - msAt(k - 1));
       const progress = await page.evaluate((v) => window.__demoSeek(v), (k * 1000) / FPS);
       addFrame(await shoot(), t + k / FPS, t + k / FPS, { progress });
     }

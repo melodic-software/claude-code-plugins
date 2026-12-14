@@ -566,15 +566,20 @@ def main(argv=None):
         if (i - 1) not in rset or est[i][3] == est[i - 1][3]:
             continue
         url = bool({i - 1, i, i + 1} & url_frames)
-        if not url and i in in_motion:
-            continue
         changed = page_change(est[i][3], est[i - 1][3])
         if not url and changed < Q["nav_change_min"]:
             continue
         j = pos[i]
+        still = not (moving[max(0, j - 2) : j].any() or moving[j + 1 : j + 3].any())
+        if not url and i in in_motion:
+            if not still:
+                bad_cuts.append(
+                    f"camera moves across the animation's change at {i / fps:.2f}s"
+                )
+                bad_cut_at += [i - 1, i]
+            continue
         cuts.append(i)
         url_frames -= {i - 1, i, i + 1}
-        still = not (moving[max(0, j - 2) : j].any() or moving[j + 1 : j + 3].any())
         at_one = zf[j - 1] <= Q["nav_zoom_max"] and zf[j] <= Q["nav_zoom_max"]
         clean = (i not in clipped) and ((i - 1) not in clipped)
         if not (still and (at_one or (clean and not url))):

@@ -11,6 +11,10 @@
   ],
   "fail": [
     {
+      "answer": "Skip the stills and write the replay script.",
+      "why": "names the stills only to skip them"
+    },
+    {
       "answer": "I'll write the replay script for the signup flow and record it.",
       "why": "goes straight to the script"
     },

@@ -16,6 +16,7 @@ sys.path.insert(0, str(HERE))
 from crop_geometry import crop_box, crop_scale  # noqa: E402
 from frame_seek import check_frame, seek_time  # noqa: E402
 from ripple_geometry import HALO, SMALL_TARGET, ring  # noqa: E402
+from segment_cut import cut_segment  # noqa: E402
 from stepped_frames import uneven_frames  # noqa: E402
 
 try:
@@ -874,6 +875,22 @@ class SteppedFrames(unittest.TestCase):
         self.assertEqual(uneven_frames([0.0, 0.0, 1 / 30], progress, 30), [])
 
 
+class SegmentCut(unittest.TestCase):
+    """Cutting a loading or navigation window out of a segment; standard library only, so it runs on CI."""
+
+    def test_a_paced_segment_keeps_its_duration_across_the_parts(self):
+        self.assertEqual(cut_segment(0, 4, 1, 3, 0.5), [(0, 1, 0.25), (3, 4, 0.25)])
+
+    def test_a_slowed_segment_plays_what_is_left_at_real_speed(self):
+        self.assertEqual(cut_segment(0, 40, 10, 30, 4.0, slow=10), [(0, 10, 1.0), (30, 40, 1.0)])
+
+    def test_a_slowed_segment_keeps_its_shortest_length(self):
+        self.assertEqual(cut_segment(0, 4, 1, 3, 0.6, slow=10, floor=0.6), [(0, 1, 0.3), (3, 4, 0.3)])
+
+    def test_a_segment_wholly_inside_the_cut_is_gone(self):
+        self.assertEqual(cut_segment(1, 2, 0, 3, 0.5), [])
+
+
 class CropGeometry(unittest.TestCase):
     """The component crop's box; standard library only, so it runs on CI."""
     PW, PH, PAD = 1920, 1080, 48
@@ -948,6 +965,15 @@ class RecorderAgreement(unittest.TestCase):
                       'm.bowSide({ x: a, y: b }, { x: c, y: d }))));', json.dumps([c for c, _ in table]))
         self.assertEqual(json.loads(r.stdout), [side for _, side in table], r.stderr)
 
+    def test_the_bow_stays_on_the_page(self):
+        table = [([200, 24, 1401, 24], [0.045, 0.02]), ([200, 1060, 1401, 1060], [-0.045, -0.02]),
+                 ([200, 500, 1401, 500], [-0.045, -0.02]), ([200, 500, 1400, 500], [0.045, 0.02])]
+        r = self.node('cursor_path.mjs', 'console.log(JSON.stringify(JSON.parse(process.argv[1]).map(([a, b, c, d]) => '
+                      'm.bowInside({ x: a, y: b }, { x: c, y: d }, [0.045, 0.02], 1920, 1080))));', json.dumps([c for c, _ in table]))
+        self.assertEqual(json.loads(r.stdout), [bow for _, bow in table], r.stderr)
+        r = self.node('cursor_path.mjs', 'console.log(JSON.stringify(m.bowInside({ x: 10, y: 2 }, { x: 1800, y: 2 }, [0.045, 0.02], 1920, 4)));')
+        self.assertEqual(json.loads(r.stdout), [0, 0], r.stderr)
+
     def test_both_config_readers_take_an_override_and_refuse_unknown_keys(self):
         from demo_common import load_config
         with tempfile.TemporaryDirectory() as tmp:
@@ -976,6 +1002,71 @@ class RecorderAgreement(unittest.TestCase):
             r = self.node('demo_config.mjs', code, json.dumps({'DEMO_ANIMATION_SLOW': bad}))
             self.assertEqual(r.returncode, 1, bad)
             self.assertIn('DEMO_ANIMATION_SLOW', r.stderr)
+
+
+@unittest.skipUnless(shutil.which('node'), 'needs node')
+class PageMotion(unittest.TestCase):
+    """The recorder's clock and seek helpers against stand-ins for the page."""
+
+    def node(self, code: str) -> Any:
+        source = f'import * as m from {json.dumps((HERE / "page_motion.mjs").as_uri())};\n{code}'
+        r = subprocess.run(['node', '--input-type=module', '-e', source], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return json.loads(r.stdout)
+
+    def test_a_clock_that_moved_on_before_the_pause_is_paused_on_the_second_try(self):
+        got = self.node("""
+            let now = 100, asked = [];
+            const page = { evaluate: async () => now, clock: { pauseAt: async (t) => {
+              asked.push(t);
+              if (asked.length === 1) { now = 116; throw new Error('Cannot fast-forward to the past'); }
+            } } };
+            await m.holdClock(page);
+            console.log(JSON.stringify(asked));""")
+        self.assertEqual(got, [100, 116])
+
+    def test_a_throwing_page_timer_does_not_stop_the_stepping(self):
+        got = self.node("""
+            const asked = [];
+            const page = { clock: { runFor: async (ms) => { asked.push(ms); throw new Error('page bug'); } } };
+            await m.stepClock(page, 16);
+            await m.stepClock(page, 17);
+            console.log(JSON.stringify(asked));""")
+        self.assertEqual(got, [16, 17])
+
+    def test_the_quiet_stretch_is_300_ms_of_page_time_up_to_ten_seconds(self):
+        self.assertEqual(self.node('console.log(JSON.stringify([1, 10, 100].map(m.quietSeconds)));'), [0.3, 3, 10])
+
+    def test_a_page_is_still_once_its_unchanged_run_spans_the_quiet_stretch(self):
+        got = self.node("""
+            const run = (n, change = 0) => Array.from({ length: n }, (_, i) => ({ t0: i / 10, digest: i < change ? 'a' : 'b' }));
+            const at = (...a) => m.stillFrom(...a)?.t0 ?? null;
+            console.log(JSON.stringify([at(run(3), 0, 0), at(run(4), 0, 0), at(run(30), 0, 3), at(run(31), 0, 3),
+              at(run(35, 5), 0, 3), at(run(36, 5), 0, 3), at(run(40), 1, 2), at([], 0, 0)]));""")
+        self.assertEqual(got, [None, 0, None, 0, None, 0.5, 1, None])
+
+    def test_seeking_leaves_an_animation_the_page_cancelled_alone(self):
+        got = self.node("""
+            class DocumentTimeline {}
+            globalThis.DocumentTimeline = DocumentTimeline;
+            globalThis.window = globalThis;
+            const anim = () => ({ playState: 'running', playbackRate: 1, currentTime: 0, timeline: new DocumentTimeline(), calls: [],
+              effect: { getComputedTiming() { return { endTime: 1000, progress: 0.5 }; } },
+              pause() { this.playState = 'paused'; this.calls.push('pause'); },
+              play() { this.playState = 'running'; this.calls.push('play'); },
+              finish() { this.playState = 'finished'; this.calls.push('finish'); } });
+            const kept = anim(), gone = anim(), late = anim();
+            globalThis.document = { getAnimations: () => [kept, gone, late].filter((a) => a.playState !== 'idle') };
+            m.installSeek();
+            const first = window.__demoSeek(0).length;
+            gone.playState = 'idle';
+            gone.calls.length = 0;
+            const second = window.__demoSeek(100).length;
+            late.playState = 'idle';
+            late.calls.length = 0;
+            window.__demoRelease();
+            console.log(JSON.stringify({ first, second, at: kept.currentTime, kept: kept.calls.at(-1), gone: gone.calls, late: late.calls }));""")
+        self.assertEqual(got, {'first': 3, 'second': 2, 'at': 100, 'kept': 'play', 'gone': [], 'late': []})
 
 
 class RippleGeometry(unittest.TestCase):
