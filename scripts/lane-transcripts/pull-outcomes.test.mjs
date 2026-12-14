@@ -5,7 +5,7 @@ import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 
-import { LANE_STEPS, LANE_WORKFLOWS, RETIRED_LANE_STEPS } from "./pull.mjs";
+import { LANE_STEP, LANE_WORKFLOWS } from "./pull.mjs";
 import { fakeDeps, iso, MARKER, NOW, REPO_ID, run, seedState, sinkDir, stateOf, workflowLines } from "./pull-fixtures.mjs";
 import { paths, query, readOutcomes, readRows, traceIdOf, writeRows } from "./store.mjs";
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
@@ -345,42 +345,46 @@ test("a failed run read followed by more than 1,000 runs holds the cursor while 
 const annotationReads = (deps) => deps.calls.map((c) => /check-runs\/(\d+)\/annotations/.exec(c)?.[1]).filter(Boolean).map(Number);
 
 /**
- * Two runs' jobs as the jobs API returned them (`pull-outcomes-jobs.fixture.json`):
+ * Three runs' jobs as the jobs API returned them (`pull-outcomes-jobs.fixture.json`):
  * a PR pipeline run whose two agent legs ran `Report lane outcome` beside
- * setup and verdict jobs, and an upstream-apply-changelog run whose gate job
- * skipped `Report the skipped key leg`. A skipped job lists no steps.
+ * setup and verdict jobs, an upstream-apply-changelog run whose gate job
+ * skipped `Report the skipped key leg`, and a factory-work run whose gate job
+ * ran `Report API budget`. A skipped job lists no steps.
  */
 const capturedJobs = JSON.parse(readFileSync(path.join(import.meta.dirname, "pull-outcomes-jobs.fixture.json"), "utf8"));
 const jobsOf = (runId) => Object.entries(capturedJobs).find(([query]) => query.startsWith(`actions/runs/${runId}/jobs?`))[1].jobs;
 
-test("pull-outcomes reads the annotations of a captured job that ran a lane step, under its current or a retired name, or whose steps are not listed, and of no other job", () => {
+test("pull-outcomes reads the annotations of a captured job that ran a lane step, under any name a lane step has had, or whose steps are not listed, and of no other job", () => {
   const sink = sinkDir();
   const pipeline = jobsOf(49166786255);
   const changelog = jobsOf(49040255955);
+  const work = jobsOf(49211623000);
   const legs = pipeline.filter((job) => job.steps.some((step) => step.name === "Report lane outcome" && step.conclusion === "success"));
   assert.deepEqual(legs.map((job) => job.id), [151248328729, 151248332572]);
   assert.ok(changelog.some((job) => job.conclusion === "success" && job.steps.some((step) => step.name === "Report the skipped key leg" && step.conclusion === "skipped")), "the gate job skipped its lane step");
-  assert.ok([...pipeline, ...changelog].filter((job) => job.conclusion === "skipped").every((job) => job.steps.length === 0), "a skipped job lists no steps");
-  const renamed = { ...legs[0], id: 1, steps: legs[0].steps.map((step) => (step.name === "Report lane outcome" ? { ...step, name: "Record the subscription leg" } : step)) };
-  const { steps: _unlisted, ...unlisted } = { ...legs[1], id: 2 };
+  assert.ok(work.some((job) => job.steps.some((step) => step.name === "Report API budget" && step.conclusion === "success")), "the gate job ran a report step that writes no record");
+  assert.ok([...pipeline, ...changelog, ...work].filter((job) => job.conclusion === "skipped").every((job) => job.steps.length === 0), "a skipped job lists no steps");
+  const renamed = ["Record the subscription leg", "Report stage outcome", "Report chunk 1's outcome"].map((name, i) => ({ ...legs[0], id: i + 1, steps: legs[0].steps.map((step) => (step.name === "Report lane outcome" ? { ...step, name } : step)) }));
+  const { steps: _unlisted, ...unlisted } = { ...legs[1], id: 4 };
   const deps = outcomeDeps({
-    runs: { [LANE_WORKFLOWS[0]]: [laneRun(49166786255, { created: NOW - 3 * 3600_000 }), laneRun(49040255955, { created: NOW - 2 * 3600_000 }), laneRun(1101)] },
-    jobs: { 49166786255: pipeline, 49040255955: changelog, 1101: [renamed, unlisted] },
+    runs: { [LANE_WORKFLOWS[0]]: [laneRun(49166786255, { created: NOW - 4 * 3600_000 }), laneRun(49040255955, { created: NOW - 3 * 3600_000 }), laneRun(49211623000, { created: NOW - 2 * 3600_000 }), laneRun(1101)] },
+    jobs: { 49166786255: pipeline, 49040255955: changelog, 49211623000: work, 1101: [...renamed, unlisted] },
     annotations: { 151248328729: [annotation(laneRecord({}))] },
   });
   const result = run(["pull-outcomes", "--sink", sink], { deps });
   assert.equal(result.code, 0, result.err);
-  assert.deepEqual(annotationReads(deps), [151248328729, 151248332572, 1, 2]);
-  assert.match(result.out, /"laneless_jobs":8/);
+  assert.deepEqual(annotationReads(deps), [151248328729, 151248332572, 1, 2, 3, 4]);
+  assert.match(result.out, /"laneless_jobs":10/);
   assert.deepEqual(readOutcomes(sink).map((o) => o.check_run_id), [151248328729]);
 });
 
 /**
  * The named steps whose `uses:` line runs report-lane-outcome or the local
- * report-lane-otel wrapper; ci-workflows' _agent-leg.yml adds its own.
+ * report-lane-otel wrapper; ci-workflows' _agent-leg.yml and
+ * _execute-agent.yml add their own.
  */
-test("every workflow step that writes lane-outcome records is named in LANE_STEPS, and nothing else, and no retired name is in use", () => {
-  const names = new Set(["Report lane outcome"]);
+test("every workflow step that writes lane-outcome records has a LANE_STEP name", () => {
+  const names = new Set(["Report lane outcome", "Report stage outcome"]);
   for (const [file, lines] of workflowLines()) {
     lines.forEach((line, i) => {
       if (!/^\s+(- )?uses:\s*\S*\/\.github\/actions\/(report-lane-outcome|report-lane-otel)\b/.test(line)) return;
@@ -390,9 +394,8 @@ test("every workflow step that writes lane-outcome records is named in LANE_STEP
       names.add(name);
     });
   }
-  assert.ok(names.has("Record the leg") && names.size > 2, "the local steps are found");
-  assert.deepEqual([...LANE_STEPS].sort((a, b) => a.localeCompare(b)), [...names].sort((a, b) => a.localeCompare(b)));
-  assert.deepEqual([...RETIRED_LANE_STEPS].filter((name) => names.has(name)), []);
+  assert.ok(names.has("Record the leg") && names.size > 3, "the local steps are found");
+  assert.deepEqual([...names].filter((name) => !LANE_STEP.test(name)), []);
 });
 
 test("pull-outcomes reads the runs since its last pass before the backlog, and drains the backlog with what is left of its budget", () => {
