@@ -107,6 +107,16 @@ github\.com/meridian-labs/agent-cli/releases/tag/
 # https://github.com/melodic-software/claude-code-plugins/pull/21881
 ^https://doi\.org/10\.1145/3359174$
 
+# journals.sagepub.com answers 403 to the checker after the doi.org redirect; the DOI's Crossref metadata
+# names Diels and Howarth 2012, Human Factors (verified 2026-12-14).
+# https://github.com/melodic-software/claude-code-plugins/pull/22003
+^https://doi\.org/10\.1177/0018720812469046$
+
+# Cloudflare challenge: 403 to the runner and a browser User-Agent; the Wayback Machine's 2026-08-21
+# capture holds the article, by Michael Villar (verified 2026-12-14).
+# https://github.com/melodic-software/claude-code-plugins/pull/22003
+^https://medium\.com/bridge-collection/improve-the-payment-experience-with-animations-3d1b0a9b810e$
+
 # claude.ai connectors settings page behind sign-in: 403 on the runner and signed out (verified 2026-11-11).
 # https://github.com/melodic-software/claude-code-plugins/blob/d4656b05d8424880c820f0740182e9536939a965/.lycheeignore
 ^https://claude\.ai/customize/connectors$
