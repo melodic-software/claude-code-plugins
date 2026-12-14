@@ -150,7 +150,7 @@ _bupm_hold_lifts() {
     IFS=$'\x1f' read -r kind label repo num <<<"${held[0]}"
     [[ "$kind" == pr || "$kind" == rest ]] && _bupm_lift_shape "$label" && return 0
   fi
-  local names="" lifts=0 msg first=""
+  local names="" lifts=0 msg first="" seen=$'\x1f'
   for r in "${held[@]}"; do
     IFS=$'\x1f' read -r kind label repo num <<<"$r"
     if [[ ("$label" == needs-human || "$label" == needs-session) && ("$kind" == issue || "$kind" == rest) && "$num" =~ ^[0-9]+$ ]]; then
@@ -172,6 +172,8 @@ _bupm_hold_lifts() {
     fi
     [[ ("$kind" == pr || "$kind" == issue || "$kind" == rest) && ("$label" == do-not-merge || "$label" == needs-human || "$label" == needs-session) ]] && lifts=1
     [[ -n "$first" ]] || first="$r"
+    [[ "$seen" == *$'\x1f'"$label"$'\x1f'* ]] && continue
+    seen+="$label"$'\x1f'
     names+="${names:+, }$label"
   done
   [[ -n "$names" ]] || return 0

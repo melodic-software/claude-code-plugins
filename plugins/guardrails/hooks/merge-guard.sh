@@ -434,12 +434,23 @@ def fq: ((.Parts // []) | length) == 1 and (.Parts[0]
   | (.Type == "SglQuoted" and (.Dollar | not))
     or (.Type == "DblQuoted" and all(.Parts[]?; .Type == "Lit" and (.Value | test("[\\\\$`]") | not))));
 def span: "\(.Pos.Offset) \(.End.Offset)";
+def uq: if all((.Parts // [])[]; .Type == "Lit" or (.Type == "SglQuoted" and (.Dollar | not))
+    or (.Type == "DblQuoted" and all(.Parts[]?; .Type == "Lit")))
+  then [(.Parts // [])[] | if .Type == "SglQuoted" then .Value else ([.Value // (.Parts[]?.Value)] | join("")) | gsub("\\\\(?<c>.)"; .c) end] | join("")
+  else null end;
+def cw: (.Args // []) | map(uq) | . as $w
+  | ([range(0; length) | select(($w[.] // "") | IN("command", "builtin", "-p", "--") | not)] | first) as $i
+  | if $i == null then "" else $w[$i] end;
 def repo($r; $j): if ($r[$j] // "") | IN("-R", "--repo") then repo($r; $j + 2)
   elif ($r[$j] // "") | test("^(--repo=|-R.)") then repo($r; $j + 1) else $j end;
 . as $root
-| if any(.. | objects; (.Type? // "" | IN("FuncDecl", "CoprocClause"))
-    or (.Type? == "ParamExp" and .Param.Value? == "_")
-    or (.Type? == "CallExpr" and (((.Args // [])[0] // {}) | lv // "" | IN("exec", "eval", "source", ".", "alias", "trap", "enable"))))
+| [.. | objects | select(.Type? == "CallExpr") | cw] as $cws
+| ([$cws[] | select(. != null) | ascii_downcase | sub(".*/"; "") | sub("\\.exe$"; "")
+    | select(IN("gh", "curl", "wget", "xh", "http", "https", "git", "hub"))] | length) as $net
+| if any(.. | objects; (.Type? // "" | IN("FuncDecl", "CoprocClause", "DeclClause"))
+    or (.Type? == "ParamExp" and (.Param.Value? == "_" or .Excl == true or .Exp.Op? == "@")))
+    or any($cws[]; . == null or IN("exec", "eval", "source", ".", "alias", "trap", "enable",
+      "declare", "typeset", "local", "export", "readonly", "set", "shopt", "compgen"))
   then empty
   else
     paths(objects and .Type? == "CallExpr") as $p
@@ -454,7 +465,7 @@ def repo($r; $j): if ($r[$j] // "") | IN("-R", "--repo") then repo($r; $j + 2)
     | ($a[$i] | lv) as $c
     | if $c == "printf" or $c == "echo" then
         select(all($a[$i + 1:][]; (lv // "") | startswith("-v") | not)) | $a[$i + 1:][] | select(fq) | span
-      elif $c == "gh" then
+      elif $c == "gh" and $net == 1 then
         ($a[$i + 1:] | map(lv)) as $r
         | select(($r[0] // "") | IN("pr", "issue"))
         | select(($r[repo($r; 1)] // "") | IN("comment", "create", "edit", "merge", "review"))

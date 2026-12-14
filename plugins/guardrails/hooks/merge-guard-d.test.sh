@@ -45,7 +45,17 @@ for c in "gh api \`echo '$MR'\` -X PUT" "curl -X PUT \`echo 'https://api.github.
   "git log -b '$MR'; gh api -X PUT \`cat n\`" "printf -v u '$MR'; gh api -X PUT \`echo \$u\`" \
   "printf '%s' '$MR' | tee f; gh api -X PUT \`cat f\`" "gh pr checkout 7 -b '$MR'; gh api -X PUT \`git branch --show-current\`" \
   "printf '%s' '$MR'; gh api -X PUT \`echo \$_\`" "echo '$MR'; gh api -X PUT \`echo \${_}\`" \
-  "gh pr comment 7 -R o/r --body '$MR'; gh api -X PUT \`echo \$_\`"; do
+  "gh pr comment 7 -R o/r --body '$MR'; gh api -X PUT \`echo \$_\`" \
+  "x=_; printf '%s' '$MR'; gh api -X PUT \`echo \${!x}\`" "declare -n r=_; printf '%s' '$MR'; gh api -X PUT \`echo \$r\`" \
+  "printf -v x _; printf '%s' '$MR'; gh api -X PUT \`echo \${!x}\`" "typeset -gn r='_'; printf '%s' '$MR'; gh api -X PUT \`echo \$r\`" \
+  "builtin declare -n r=_; printf '%s' '$MR'; gh api -X PUT \`echo \$r\`" \
+  "printf '%s' '$MR'; gh api -X PUT \`declare -p _ | cut -d'\"' -f2\`" "printf '%s' '$MR'; gh api -X PUT \`typeset -p _ | cut -d'\"' -f2\`" \
+  "printf '%s' '$MR'; gh api -X PUT \`set | sed -n 's/^_=//p'\`" "x='\$_'; printf '%s' '$MR'; gh api -X PUT \`echo \${x@P}\`" \
+  "\\declare -n r=_; printf '%s' '$MR'; gh api -X PUT \`echo \$r\`" "'declare' -n r=_; printf '%s' '$MR'; gh api -X PUT \`echo \$r\`" \
+  "\"declare\" -n r=_; printf '%s' '$MR'; gh api -X PUT \`echo \$r\`" "builtin 'declare' -n r=_; printf '%s' '$MR'; gh api -X PUT \`echo \$r\`" \
+  "declare \"-n\" r=_; printf '%s' '$MR'; gh api -X PUT \`echo \$r\`" "f=-n; declare \$f r=_; printf '%s' '$MR'; gh api -X PUT \`echo \$r\`" \
+  "gh pr edit 7 -R o/r --body '$MR'; gh api -X PUT \`gh pr view 7 -R o/r --json body -q .body\`" \
+  "gh pr comment 7 -R o/r --body '$MR'; gh api -X PUT \`gh pr view 7 -R o/r --json comments -q '.comments[-1].body'\`"; do
   scenario none none green green
   run "merge text a substitution, file or function reuses: $c" "$c" 2
   assert_eq "merge text reused, $c -> no gh call" "" "$(calls)"
@@ -53,6 +63,7 @@ done
 
 quiet "a -b body naming a merge beside a live backtick" "gh pr comment 7 -R o/r -b 'gh pr merge 7 -R o/r' && echo \`date\`"
 quiet "printf of merge text in a subshell beside a live backtick" "( printf 'gh pr merge 7 -R o/r' ); echo \`date\`"
+quiet "a plain assignment beside printed merge text and a live backtick" "x=1; printf 'gh pr merge 7 -R o/r'; echo \`date\`"
 
 scenario none none green green
 cp "$CAPTURED/merge-queue-graphql-enabled.json" "$FIX/graphql_queue.json"
@@ -175,6 +186,13 @@ cp "$CAPTURED/issue-plain.json" "$FIX/issue_7.json"
 cp "$CAPTURED/issue-plain.json" "$FIX/issue_8.json"
 run "needs-human off two issues in one gh issue edit" 'gh issue edit 7 8 -R acme/widgets --remove-label needs-human' 0
 assert_contains "two issues -> reads the second number" "$(calls)" "repos/acme/widgets/issues/8"
+scenario none none green green
+run "do-not-merge off two pull requests in one gh pr edit" "$GATE && gh pr edit 42 43 -R acme/widgets --remove-label do-not-merge" 2
+assert_contains "do-not-merge off two pull requests -> names the label once" "$ERR" "removes the hold label do-not-merge without"
+scenario none none green green
+cp "$CAPTURED/issue-pull-request.json" "$FIX/issue.json"
+run "needs-human off two pull requests in one gh issue edit" 'gh issue edit 42 43 -R acme/widgets --remove-label needs-human' 2
+assert_contains "needs-human off two pull requests -> names the label once" "$ERR" "removes the hold label needs-human without"
 
 GQL_UNLABEL='gh api graphql -f query="mutation{removeLabelsFromLabelable(input:{labelableId:\"PR_x\",labelIds:[\"LA_1\"]}){clientMutationId}}"'
 scenario none none green green
