@@ -24,7 +24,7 @@ wit_filter_frontier() {
     items: [
       .items[]
       | (.labels // []) as $labels
-      | has("status") as $field
+      | ((.status | type) == "string") as $field
       | select(
           .state == "open"
           and .blocked_by_count == 0

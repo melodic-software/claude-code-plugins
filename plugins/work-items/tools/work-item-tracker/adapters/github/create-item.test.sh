@@ -177,11 +177,15 @@ EOF
   OUT="$(WIT_HOLD_STATES_JSON='["parked"' GH_STUB_VERSION=2.45.0 run_create --title t --body b --labels a --repo o/r 2>/dev/null)"
   assert_eq "create-item exits 1 when the hold states are not JSON" "1" "$?"
   assert_not_contains "create-item creates nothing when the hold states are not JSON" "$(cat "$STUB/calls.log" 2>/dev/null)" "repos/o/r/issues"
-  OUT="$(GH_STUB_VERSION=2.45.0 GH_STUB_FIELDS='48484079 needs-human\n' GH_STUB_FIELD_WRITE_ERR='gh: Server Error (HTTP 502)' run_create --title t --body b --labels a,needs-human --repo o/r 2>/dev/null)"
-  assert_eq "create-item exits 0 when the Work status write fails and the label fallback lands" "0" "$?"
-  assert_eq "create-item emits the created item after a failed Work status write" "github:o/r#42" "$(jq -r '.id' <<<"$OUT")"
+  OUT="$(GH_STUB_VERSION=2.45.0 GH_STUB_FIELDS='48484079 needs-human\n' GH_STUB_FIELD_WRITE_ERR='gh: Server Error (HTTP 502)' run_create --title t --body b --labels a,needs-human --repo o/r 2>"$STUB/err")"
+  assert_eq "create-item exits 1 when the hold-state field write fails" "1" "$?"
+  assert_contains "create-item names the hold state it could not write" "$(<"$STUB/err")" "needs-human is a hold state"
+  assert_eq "create-item emits the created item after a failed hold-state write" "github:o/r#42" "$(jq -r '.id' <<<"$OUT")"
   assert_contains "create-item applies the dropped status names as labels when the Work status write fails" "$(<"$STUB/calls.log")" \
     "api --method POST repos/o/r/issues/42/labels -f labels[]=needs-human"
+  OUT="$(GH_STUB_VERSION=2.45.0 GH_STUB_FIELDS='48484079 ready\n' GH_STUB_FIELD_WRITE_ERR='gh: Server Error (HTTP 502)' run_create --title t --body b --labels a,status:\ ready --repo o/r 2>/dev/null)"
+  assert_eq "create-item exits 0 when a non-hold field write fails and the label fallback lands" "0" "$?"
+  assert_eq "create-item emits the created item after a failed non-hold write" "github:o/r#42" "$(jq -r '.id' <<<"$OUT")"
   OUT="$(GH_STUB_VERSION=2.45.0 GH_STUB_FIELDS='48484079 needs-human\n' GH_STUB_FIELD_WRITE_ERR='gh: Server Error (HTTP 502)' GH_STUB_ADD_LABELS_ERR='gh: Server Error (HTTP 502)' run_create --title t --body b --labels needs-human --repo o/r 2>/dev/null)"
   rc=$?
   assert_eq "create-item exits 1, not the retryable 8, when the Work status write and the label fallback both fail" "1" "$rc"

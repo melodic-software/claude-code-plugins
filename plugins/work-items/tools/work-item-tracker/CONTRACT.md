@@ -326,7 +326,8 @@ role label, or that role's default name, names whichever of the two the field ha
 field only when an entry is a known status name (a hold state, either of those role labels, `agent-ready`, `needs-triage`,
 `confirmed`, `ready`, `deferred`, or any `status: <name>`); a failed read other than a 404 then
 creates nothing and exits with the mapped error code (`4` on a 401 or 403). When the field write
-fails after the issue is created, it applies those entries as labels instead and exits `0`; when
+fails after the issue is created, it applies those entries as labels instead and exits `0`, or `1`
+when the value it could not write is a hold state, printing the created item; when
 that label write fails too, it prints the created item and exits `1`, never the retryable `8`, so a
 retry cannot file a duplicate.
 
@@ -476,7 +477,8 @@ label `provenance: untrusted` (C5) or the
 (`config.hold_labels`, default `needs-owner-decision`, `needs-reporter-info`, `needs-spec` and the `owner-decision` role label),
 which wait on a person. When `status-storage` reports
 `field` and the adapter declares `get-statuses`, core reads the `Work status` of each open,
-unblocked, unassigned item and puts it on the item as `status`. An item with a `status` is held by
+unblocked, unassigned item and puts it on the item as `status`. An unset value counts as no `status`.
+An item with a `status` is held by
 the field alone: held when its `status` is a hold state (`config.hold_states`, default `needs-human`,
 `needs-owner-decision`, `needs-reporter-info`, `needs-spec` and the `human-gated` and `owner-decision`
 role labels), while the `needs-human`

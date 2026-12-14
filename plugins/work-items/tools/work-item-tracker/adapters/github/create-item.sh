@@ -232,6 +232,12 @@ if [[ -n "$status_value" ]]; then
       wit_emit_item "${target_repo%%/*}" "${target_repo##*/}" "$number"
       exit "$EX_INTERNAL"
     fi
+    if [[ -n "$held" ]]; then
+      printf 'create-item: %s#%s has no Work status, and %s is a hold state; set it by hand and do not retry the create\n' \
+        "$target_repo" "$number" "$held" >&2
+      wit_emit_item "${target_repo%%/*}" "${target_repo##*/}" "$number"
+      exit "$EX_INTERNAL"
+    fi
   fi
 fi
 
