@@ -1,0 +1,63 @@
+{"set":"label-removal","command":"gh GROUP --remove-label LABEL edit 42 -R acme/widgets"}
+{"set":"label-removal","command":"gh GROUP --remove-label=LABEL edit 42 -R acme/widgets"}
+{"set":"label-removal","command":"gh GROUP -R acme/widgets --remove-label LABEL edit 42"}
+{"set":"label-removal","command":"gh GROUP --repo=acme/widgets --remove-label=LABEL edit 42"}
+{"set":"label-removal","command":"gh GROUP -Racme/widgets edit 42 --remove-label LABEL"}
+{"set":"label-removal","command":"gh -R acme/widgets GROUP edit 42 --remove-label LABEL"}
+{"set":"label-removal","command":"gh --remove-label LABEL GROUP edit 42 -R acme/widgets"}
+{"set":"label-removal","command":"gh GROUP --made-up edit 42 -R acme/widgets --remove-label LABEL"}
+{"set":"label-removal","command":"gh GROUP --made-up x --remove-label LABEL edit 42 -R acme/widgets"}
+{"set":"refused","label":"a title flag does not hide a label removal","command":"gh pr edit 42 -R acme/widgets -t --remove-label pr-verify-failed","reason":"removes the pr-verify-failed label"}
+{"set":"refused","label":"a -R flag does not hide a label removal","command":"gh issue edit 42 -R --remove-label=pr-verify-failed","reason":"removes the pr-verify-failed label"}
+{"set":"refused","label":"label delete, -R first","command":"gh label -R acme/widgets delete do-not-merge --yes","reason":"renames the hold label do-not-merge"}
+{"set":"refused","label":"label delete, label first","command":"gh label --yes do-not-merge delete -R acme/widgets","reason":"renames the hold label do-not-merge"}
+{"set":"refused","label":"REST label removal, method first","command":"gh -X DELETE api repos/acme/widgets/issues/42/labels/do-not-merge","reason":"removes the hold label do-not-merge"}
+{"set":"refused","label":"a subcommand from an expansion after an unknown flag","command":"gh pr --squash \"$V\" 42 -R acme/widgets # merge","reason":"is not literal"}
+{"set":"refused","label":"gh issue, a label removal with no edit subcommand","command":"gh issue close 42 --remove-label pr-verify-failed","reason":"removes the pr-verify-failed label"}
+{"set":"refused","label":"gh issue, a label flag from an expansion first","command":"gh issue --remove-label=\"$L\" edit 42 # pr-verify-failed","reason":"removes the pr-verify-failed label"}
+{"set":"refused","label":"flags before merge, wrapped, number in backticks","command":"env gh pr --squash=true merge `cat n` -R o/r","reason":"backtick"}
+{"set":"refused","label":"a quoted flag value before merge, wrapped, number in backticks","command":"env gh pr --body 'a b' merge `cat n` -R o/r","reason":"backtick"}
+{"set":"refused","label":"flags before pr, wrapped, number in backticks","command":"env gh -R o/r pr merge `cat n`","reason":"backtick"}
+{"set":"refused","label":"a flag with its value before pr, wrapped, number in backticks","command":"env gh --repo=o/r pr merge `cat n`","reason":"backtick"}
+{"set":"refused","label":"a lone - as the -R value, wrapped, with a backtick","command":"env gh pr -R - merge 5 `echo`","reason":"backtick"}
+{"set":"refused","label":"a lone - as the -R value, wrapped, with a line continuation","command":"env gh pr -R - \\\nmerge 5","reason":"continues a line with a backslash"}
+{"set":"refused","label":"a flag before merge, wrapped, with a line continuation","command":"env gh pr --squash \\\nmerge 5","reason":"continues a line with a backslash"}
+{"set":"flag-from-expansion","command":"gh pr \"--$F=x\" y merge 42 -R acme/widgets"}
+{"set":"flag-from-expansion","command":"gh pr --body=\"$B\" merge 42 -R acme/widgets"}
+{"set":"flag-from-expansion","command":"gh pr --squash=true \"-$F\" merge 42 -R acme/widgets"}
+{"set":"flag-from-expansion","command":"gh \"--$F=x\" y pr merge 42 -R acme/widgets"}
+{"set":"merge-blocked","command":"gh pr --squash=true merge 42 -R acme/widgets"}
+{"set":"merge-blocked","command":"gh pr --admin=false merge 42 -R acme/widgets"}
+{"set":"merge-blocked","command":"gh pr --body x merge 42 -R acme/widgets"}
+{"set":"merge-blocked","command":"gh pr --body=x merge 42 -R acme/widgets"}
+{"set":"merge-blocked","command":"gh pr -b merge merge 42 -R acme/widgets"}
+{"set":"merge-blocked","command":"gh pr --subject \"a b\" merge 42 -R acme/widgets"}
+{"set":"merge-blocked","command":"gh pr --squash merge 42 -R acme/widgets"}
+{"set":"merge-blocked","command":"gh pr --squash 42 merge -R acme/widgets"}
+{"set":"merge-blocked","command":"gh pr -s edit merge 42 -R acme/widgets"}
+{"set":"merge-blocked","command":"gh pr --squash --body merge x 42 -R acme/widgets"}
+{"set":"merge-blocked","command":"gh pr --match-head-commit abc123 merge 42 -R acme/widgets"}
+{"set":"merge-blocked","command":"gh pr \"\" merge 42 -R acme/widgets"}
+{"set":"merge-blocked","command":"gh -R acme/widgets pr merge 42"}
+{"set":"merge-blocked","command":"gh --repo=acme/widgets pr --squash=true merge 42"}
+{"set":"merge-blocked","command":"gh pr -R acme/widgets --squash=true merge 42"}
+{"set":"merge-blocked","command":"gh pr --repo acme/widgets merge 42"}
+{"set":"merge-green","command":"gh pr --squash=true merge 42 -R acme/widgets"}
+{"set":"merge-green","command":"gh pr --body x merge 42 -R acme/widgets"}
+{"set":"merge-green","command":"gh -R acme/widgets pr merge 42 --squash"}
+{"set":"merge-admin","command":"gh pr --admin=true merge 42 -R acme/widgets"}
+{"set":"trailing-repo-flag","command":"gh issue -R; gh pr merge 42 -R acme/widgets"}
+{"set":"trailing-repo-flag","command":"gh pr -R; gh pr merge 42 -R acme/widgets"}
+{"set":"quiet","command":"gh pr --add-label do-not-merge edit 42"}
+{"set":"quiet","command":"gh pr --remove-label bug edit 42"}
+{"set":"quiet","command":"gh issue --remove-label bug edit 7 -R o/r"}
+{"set":"quiet","command":"gh pr -R \"$R\" view 42 --json mergeable"}
+{"set":"quiet","command":"gh pr --repo=\"$R\" view 42 --json mergeable"}
+{"set":"quiet","command":"gh pr -R\"$R\" view 42 --json mergeable"}
+{"set":"quiet","command":"gh pr --comments=true view merge"}
+{"set":"quiet","command":"gh pr -c=true view merge"}
+{"set":"quiet","command":"gh pr --help view merge"}
+{"set":"quiet","command":"gh pr --body merge view 42"}
+{"set":"quiet","command":"gh label -R o/r list --search needs-human"}
+{"set":"quiet","command":"gh pr --state merged list"}
+{"set":"quiet","command":"gh pr -- merge 42"}

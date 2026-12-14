@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# test-scope: plugins/guardrails/hooks/fixtures/merge-guard-flag-first.cases.jsonl
 
 # shellcheck disable=SC2016  # command strings are literal test input, never expanded here
 set -uo pipefail
@@ -11,6 +12,19 @@ source "$(dirname "${BASH_SOURCE[0]}")/merge-guard-fixtures.sh"
 CAPTURED="$HOOK_DIR/fixtures"
 CHECKS_JQ='all(.[]; .bucket=="pass" or .bucket=="skipping" or .name=="ci-status")'
 GATE="gh pr checks 42 -R acme/widgets --json name,bucket --jq '$CHECKS_JQ' | grep -qx true"
+
+cases_of() {
+  local c l r
+  CASES=() LABELS=() REASONS=()
+  while IFS=$'\x1f' read -r -d $'\x1e' c l r; do
+    CASES+=("$c") LABELS+=("$l") REASONS+=("$r")
+  done < <(jq -j --arg s "$1" --arg u $'\x1f' --arg e $'\x1e' \
+    'select(.set == $s) | .command + $u + (.label // "") + $u + (.reason // "") + $e' \
+    "$CAPTURED/merge-guard-flag-first.cases.jsonl")
+  ((${#CASES[@]})) && return 0
+  echo "merge-guard-d: the flag-first fixture has no $1 case" >&2
+  exit 1
+}
 
 quiet() {
   scenario unresolved requested failed failed
@@ -191,14 +205,14 @@ for c in 'gh pr edit 42 --remove-label "security: outside-actor"' 'gh label dele
   assert_contains "hold no command lifts, $c -> says only the owner lifts it" "$ERR" "Only the owner lifts that hold"
 done
 
+cases_of label-removal
 for l in pr-verify-failed do-not-merge needs-human needs-session; do
   why="removes the hold label $l"
   [[ "$l" == pr-verify-failed ]] && why="removes the pr-verify-failed label"
   for g in pr issue; do
-    for c in "gh $g --remove-label $l edit 42 -R acme/widgets" "gh $g --remove-label=$l edit 42 -R acme/widgets" \
-      "gh $g -R acme/widgets --remove-label $l edit 42" "gh $g --repo=acme/widgets --remove-label=$l edit 42" "gh $g -Racme/widgets edit 42 --remove-label $l" \
-      "gh -R acme/widgets $g edit 42 --remove-label $l" "gh --remove-label $l $g edit 42 -R acme/widgets" \
-      "gh $g --made-up edit 42 -R acme/widgets --remove-label $l" "gh $g --made-up x --remove-label $l edit 42 -R acme/widgets"; do
+    for c in "${CASES[@]}"; do
+      c="${c//GROUP/$g}"
+      c="${c//LABEL/$l}"
       scenario none none green green
       cp "$CAPTURED/issue-pull-request.json" "$FIX/issue.json"
       run "label removal, flags first: $c" "$c" 2
@@ -206,61 +220,49 @@ for l in pr-verify-failed do-not-merge needs-human needs-session; do
     done
   done
 done
-refused "a title flag does not hide a label removal" 'gh pr edit 42 -R acme/widgets -t --remove-label pr-verify-failed' "removes the pr-verify-failed label"
-refused "a -R flag does not hide a label removal" 'gh issue edit 42 -R --remove-label=pr-verify-failed' "removes the pr-verify-failed label"
-refused "label delete, -R first" 'gh label -R acme/widgets delete do-not-merge --yes' "renames the hold label do-not-merge"
-refused "label delete, label first" 'gh label --yes do-not-merge delete -R acme/widgets' "renames the hold label do-not-merge"
-refused "REST label removal, method first" 'gh -X DELETE api repos/acme/widgets/issues/42/labels/do-not-merge' "removes the hold label do-not-merge"
-refused "a subcommand from an expansion after an unknown flag" 'gh pr --squash "$V" 42 -R acme/widgets # merge' "is not literal"
-for c in 'gh pr "--$F=x" y merge 42 -R acme/widgets' 'gh pr --body="$B" merge 42 -R acme/widgets' 'gh pr --squash=true "-$F" merge 42 -R acme/widgets' 'gh "--$F=x" y pr merge 42 -R acme/widgets'; do
+cases_of refused
+for i in "${!CASES[@]}"; do
+  refused "${LABELS[i]}" "${CASES[i]}" "${REASONS[i]}"
+done
+cases_of flag-from-expansion
+for c in "${CASES[@]}"; do
   refused "a flag from an expansion before the subcommand: $c" "$c" "before the subcommand is not literal"
 done
 refused "a loop that merges twice" 'for v in merge merge; do gh pr $v 7 -R o/r; done' "holds 2 merges"
 refused "a loop of merge help beside a second merge" 'for v in merge; do gh pr $v 7 --help; done; gh pr merge 8 -R o/r' "holds 2 merges"
-refused "gh issue, a label removal with no edit subcommand" 'gh issue close 42 --remove-label pr-verify-failed' "removes the pr-verify-failed label"
-refused "gh issue, a label flag from an expansion first" 'gh issue --remove-label="$L" edit 42 # pr-verify-failed' "removes the pr-verify-failed label"
 
 scenario unresolved requested failed failed
 run "a plain merge of a blocked PR" 'gh pr merge 42 -R acme/widgets' 2
 PLAIN_ERR="$ERR"
-for c in 'gh pr --squash=true merge 42 -R acme/widgets' 'gh pr --admin=false merge 42 -R acme/widgets' 'gh pr --body x merge 42 -R acme/widgets' \
-  'gh pr --body=x merge 42 -R acme/widgets' 'gh pr -b merge merge 42 -R acme/widgets' 'gh pr --subject "a b" merge 42 -R acme/widgets' \
-  'gh pr --squash merge 42 -R acme/widgets' 'gh pr --squash 42 merge -R acme/widgets' 'gh pr -s edit merge 42 -R acme/widgets' \
-  'gh pr --squash --body merge x 42 -R acme/widgets' 'gh pr --match-head-commit abc123 merge 42 -R acme/widgets' 'gh pr "" merge 42 -R acme/widgets' \
-  'gh -R acme/widgets pr merge 42' 'gh --repo=acme/widgets pr --squash=true merge 42' \
-  'gh pr -R acme/widgets --squash=true merge 42' 'gh pr --repo acme/widgets merge 42'; do
+cases_of merge-blocked
+for c in "${CASES[@]}"; do
   scenario unresolved requested failed failed
   run "merge of a blocked PR, flags first: $c" "$c" 2
   if [[ "$c" != *'-s edit'* ]]; then
     assert_eq "merge, flags first, $c -> same refusal as the plain form" "$PLAIN_ERR" "$ERR"
   fi
 done
-for c in 'gh pr --squash=true merge 42 -R acme/widgets' 'gh pr --body x merge 42 -R acme/widgets' 'gh -R acme/widgets pr merge 42 --squash'; do
+cases_of merge-green
+for c in "${CASES[@]}"; do
   scenario none none green green
   run "merge of a green PR, flags first: $c" "$c" 0
 done
 scenario none none green green
 cp "$CAPTURED/merge-queue-graphql-enabled.json" "$FIX/graphql_queue.json"
-run "--admin=true before merge into a merge-queue base" 'gh pr --admin=true merge 42 -R acme/widgets' 2
+cases_of merge-admin
+run "--admin=true before merge into a merge-queue base" "${CASES[0]}" 2
 assert_contains "--admin=true before merge, queue -> names the queue" "$ERR" "uses a merge queue, so this --admin merge is refused"
-for c in 'gh issue -R; gh pr merge 42 -R acme/widgets' 'gh pr -R; gh pr merge 42 -R acme/widgets'; do
+cases_of trailing-repo-flag
+for c in "${CASES[@]}"; do
   scenario unresolved requested failed failed
   run "a trailing -R ends the flag scan: $c" "$c" 2 timeout 30
 done
-refused "flags before merge, wrapped, number in backticks" 'env gh pr --squash=true merge `cat n` -R o/r' backtick
-refused "a quoted flag value before merge, wrapped, number in backticks" "env gh pr --body 'a b' merge \`cat n\` -R o/r" backtick
-refused "flags before pr, wrapped, number in backticks" 'env gh -R o/r pr merge `cat n`' backtick
-refused "a flag with its value before pr, wrapped, number in backticks" 'env gh --repo=o/r pr merge `cat n`' backtick
 refused "a wrapper flag before gh, number in backticks" 'env -i gh pr merge `cat n` -R o/r' backtick
 refused "printed flag text before a wrapped merge, with a backtick" 'echo "pr -x " ; env gh pr merge 5 -R o/r `echo` ; echo " merge"' backtick
 refused "printed flag text before a bash -c merge, with a backtick" "echo \"pr -x \" ; bash -c 'gh pr merge 5 -R o/r' \`echo\` ; echo \" merge\"" backtick
 refused "printed flag text before an xargs merge, with a backtick" 'echo "pr -x " ; xargs gh pr merge -R o/r <<< `echo 5` ; echo " merge"' backtick
-refused "a lone - as the -R value, wrapped, with a backtick" 'env gh pr -R - merge 5 `echo`' backtick
-refused "a lone - as the -R value, wrapped, with a line continuation" $'env gh pr -R - \\\nmerge 5' "continues a line with a backslash"
-refused "a flag before merge, wrapped, with a line continuation" $'env gh pr --squash \\\nmerge 5' "continues a line with a backslash"
-for c in 'gh pr --add-label do-not-merge edit 42' 'gh pr --remove-label bug edit 42' 'gh issue --remove-label bug edit 7 -R o/r' \
-  'gh pr -R "$R" view 42 --json mergeable' 'gh pr --repo="$R" view 42 --json mergeable' 'gh pr -R"$R" view 42 --json mergeable' \
-  'gh pr --comments=true view merge' 'gh pr -c=true view merge' 'gh pr --help view merge' 'gh pr --body merge view 42' 'gh label -R o/r list --search needs-human' 'gh pr --state merged list' 'gh pr -- merge 42'; do
+cases_of quiet
+for c in "${CASES[@]}"; do
   quiet "flags before a subcommand that lifts and merges nothing: $c" "$c"
 done
 
@@ -275,7 +277,8 @@ for c in "$GATE && gh pr edit 42 -R acme/widgets --remove-label needs-human" \
   "gh pr checks 42 --json name,bucket --jq '$CHECKS_JQ' | grep -qx true && gh pr edit 42 --remove-label do-not-merge" \
   "gh pr view 40 -R acme/widgets --json state --jq '.state==\"MERGED\"' | grep -qx true && gh pr edit 42 -R acme/widgets --remove-label do-not-merge" \
   "gh pr view 40 -R acme/widgets --json state --jq '.state==\"MERGED\" or .state==\"CLOSED\"' | grep -qx true && gh pr edit 42 -R acme/widgets --remove-label do-not-merge" \
-  'gh pr edit 42 --add-label do-not-merge' 'gh pr edit 42 --remove-label bug' 'gh label list --search needs-human'; do
+  'gh pr edit 42 --add-label do-not-merge' 'gh pr edit 42 --remove-label bug' \
+  'gh label list --search needs-human'; do
   quiet "lift in the guarded form, or no lift: $c" "$c"
 done
 

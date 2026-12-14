@@ -5,6 +5,7 @@
 # lib/gh.sh instead of adding it here.
 
 # Matches that make no GitHub call.
+plugins/guardrails/hooks/merge-guard-holds.sh
 plugins/harness-ops/skills/behavior-probes/cases/lib/bot-thread-repo.sh
 plugins/plugin-quality/skills/audit/scripts/collect-standards.sh
 plugins/work-items/tools/work-item-tracker/lib/gh-version.sh
