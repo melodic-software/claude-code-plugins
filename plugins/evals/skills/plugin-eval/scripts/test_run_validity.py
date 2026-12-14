@@ -1931,14 +1931,17 @@ class RunValidityTest(unittest.TestCase):
         self.assertVerdict(proc, "VALID", 0)
 
     def test_a_denial_as_the_only_fail_scopes_the_verdict_to_its_cases(self):
-        verdict = lambda proc: proc.stdout.strip().splitlines()[-1]
+        def verdict(proc):
+            return proc.stdout.strip().splitlines()[-1]
+
         proc = self.denied_second_run("with", 0, root=self.PLUGIN)
         self.assertVerdict(proc, "INVALID", 1)
+        # compare-verdict.test.mjs parses this captured output.
+        captured = (
+            HERE.parents[4] / ".github/scripts/plugin-eval/fixtures/scoped-validity.txt"
+        )
         self.assertTrue(
-            verdict(proc).endswith(
-                "`/tmp/claude-eval-x`) case-scoped: measurable-criterion"
-            ),
-            proc.stdout,
+            proc.stdout.endswith(captured.read_text(encoding="utf-8")), proc.stdout
         )
         proc = self.denied_second_run("with", 0, root=self.PLUGIN, also_with=2)
         self.assertTrue(

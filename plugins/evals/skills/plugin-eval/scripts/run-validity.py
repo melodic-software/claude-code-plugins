@@ -3074,10 +3074,15 @@ def root_searches(calls, redactor):
     return ", ".join(shown)
 
 
-def check_denials(runs, roots, root, plugin_names=(), flags=frozenset(), scope=None):
-    """flags holds own-copy-search-warns and count-unread-denials when set. On a
-    FAIL with every trace read, scope (a list) gets the names of the cases whose
-    runs it counted."""
+def check_denials(runs, roots, root, options=None):
+    """options: plugin_names, the suite's plugin names; flags, holding
+    own-copy-search-warns and count-unread-denials when set; scope, a list that
+    on a FAIL with every trace read gets the names of the cases whose runs it
+    counted."""
+    options = options or {}
+    plugin_names = options.get("plugin_names", ())
+    flags = options.get("flags", frozenset())
+    scope = options.get("scope")
     own_copy_search_warns = "own-copy-search-warns" in flags
     count_unread = "count-unread-denials" in flags
     traced = [r for r in runs if r.trace is not None]
@@ -3845,16 +3850,18 @@ def main(argv=None):
                 runs,
                 plugin_roots,
                 root,
-                [name for name, _ in suite_plugins(suite, base)],
-                frozenset(
-                    flag
-                    for flag, on in (
-                        ("own-copy-search-warns", args.own_copy_search_warns),
-                        ("count-unread-denials", args.count_unread_denials),
-                    )
-                    if on
-                ),
-                denied_cases,
+                {
+                    "plugin_names": [name for name, _ in suite_plugins(suite, base)],
+                    "flags": frozenset(
+                        flag
+                        for flag, on in (
+                            ("own-copy-search-warns", args.own_copy_search_warns),
+                            ("count-unread-denials", args.count_unread_denials),
+                        )
+                        if on
+                    ),
+                    "scope": denied_cases,
+                },
             ),
         ),
         ("skill fired", check_fired(cases, runs, root, frozenset(args.measured_fire))),
