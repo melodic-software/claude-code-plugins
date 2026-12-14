@@ -192,13 +192,11 @@ The poll keeps its 90s cadence: readiness needs every check terminal, the curren
      `MONITOR_POLL_EVENTS=0`). Exits 0 with `PR #<N> <state> — watch complete` once the PR is
      merged or closed. With several PRs, that line marks one PR leaving the watch, and the watch
      exits 0 after the last PR's line.
-   - Prints one `EVENTS-LIMIT — …` line (after the PR number, with several PRs) when gh rejected a
-     stream with the error it gives when the account's event subscription limit may have been
-     reached, then polls every PR on `--interval`. On
-     that line, delete the event subscriptions of merged and closed PRs as §3.0.6 does, then re-arm
-     the watch once as at the deadline (`TaskStop`, the snapshot run, the arming call with
-     `--baseline`). When the re-armed watch prints `EVENTS-LIMIT` again, leave it polling and report
-     that gh rejected the stream, possibly for the account's subscription limit, so the watch polls.
+   - Prints one `EVENTS-LIMIT — …` line when the provider rejected a stream for the account's event
+     subscription limit, then polls on `--interval`. On that line, delete the event subscriptions of
+     merged and closed PRs as §3.0.6 does, then re-arm the watch once as at the deadline
+     (`TaskStop`, the snapshot run, the arming call with `--baseline`). When the re-armed watch
+     prints it again, leave it polling and report that it polls.
    - Exits 2 with a `RATE-LIMITED` line on a rate-limit error. Re-arm only after the wait the
      [API budget](../../../reference/providers/github/README.md#api-budget) sets.
    - Emits one `name: bucket` line for each check that newly reaches `pass`, `fail` or `cancel`,
@@ -300,7 +298,7 @@ This keeps context cost to ~50 tokens per iteration instead of a full report.
 
 ## 3.0.6 Multi-PR scan (after readiness-pass, merge, or close)
 
-When current-PR monitoring ends (readiness gates pass, PR merged, or PR closed), first delete the event subscriptions of every merged or closed PR on the account, whoever merged it: list their IDs with the helper and delete each with its own literal delete command ([GitHub](../../../reference/providers/github/pull-request/merge.md#delete-the-event-subscriptions-of-merged-and-closed-prs)). A merge-queue PR whose session handed back `queued` and ended merges with nobody watching, so the next session that ends any monitor clears its subscriptions; after [merge.md](merge.md) 4.5 already ran, the helper prints no IDs.
+When current-PR monitoring ends (readiness gates pass, PR merged, or PR closed), first delete the event subscriptions of every merged or closed PR on the account, one literal delete command per subscription ([GitHub](../../../reference/providers/github/pull-request/merge.md#delete-the-event-subscriptions-of-merged-and-closed-prs)). After [merge.md](merge.md) 4.5 already did this, no subscription is left to list.
 
 Then scan for other open PRs needing attention before going idle: list the open PRs with number, head branch, title and `statusCheckRollup` ([GitHub](../../../reference/providers/github/pull-request/monitor.md#list-other-open-prs)).
 

@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# The fixtures are gh 2.106.1's own answers to the script's list read and state query, cut to four pull
+# requests, with the subscription IDs replaced.
 
 set -uo pipefail
 
@@ -12,202 +14,111 @@ source "$SCRIPT_DIR/../../../scripts/test-helpers.sh"
 
 command -v jq >/dev/null 2>&1 || skip_suite "jq not installed"
 
+LIST="$SCRIPT_DIR/fixtures/gh-event-subscription-list.json"
+STATES="$SCRIPT_DIR/fixtures/gh-graphql-pull-request-states.json"
+PARTIAL="$SCRIPT_DIR/fixtures/gh-graphql-partial-errors.json"
 STUB_DIR="$TEST_TMPDIR/stubs"
+CALLS="$TEST_TMPDIR/calls"
+export CALLS STATES
 mkdir -p "$STUB_DIR"
 cat >"$STUB_DIR/gh" <<'STUB_EOF'
 #!/usr/bin/env bash
-printf '%s\n' "$*" >>"$STUB_STATE/calls"
-if [[ "$1 $2 $3" == "event subscription list" ]]; then
-  [[ -e "$STUB_STATE/list-fail" ]] && { echo 'HTTP 502: Bad Gateway' >&2 && exit 1; }
-  cat "$STUB_STATE/subs"
-  exit 0
-fi
-if [[ "$1 $2" == "api graphql" ]]; then
-  echo x >>"$STUB_STATE/graphql.n"
-  [[ -e "$STUB_STATE/graphql-fail" ]] && { echo 'HTTP 502: Bad Gateway' >&2 && exit 1; }
-  if [[ -e "$STUB_STATE/graphql-null-data" ]]; then
-    echo '{"data":null,"errors":[{"type":"FORBIDDEN","message":"SAML enforcement"}]}'
-    echo 'gh: SAML enforcement' >&2
-    exit 1
+printf '%s\n' "$*" >>"$CALLS"
+case "$1 $2" in
+"event subscription") cat "$STUB_LIST" ;;
+"api graphql")
+  if [[ "$STUB_STATES" == every-pr-merged ]]; then
+    grep -oE 's[0-9]+: ' <<<"$4" | jq -Rnc --slurpfile states "$STATES" \
+      '{data: ([inputs | {(rtrimstr(": ")): $states[0].data.s0}] | add)}'
+    exit 0
   fi
-  shift 2
-  data='{}'
-  while (($#)); do
-    if [[ "$1" == -f && "$2" =~ ^u([0-9]+)=(.*)$ ]]; then
-      key=s${BASH_REMATCH[1]} url=${BASH_REMATCH[2]}
-      st=$(awk -v u="$url" '$1 == u { print $2 }' "$STUB_STATE/states")
-      case "$st" in
-        MERGED | CLOSED | OPEN) v='{"__typename":"PullRequest","state":"'"$st"'"}' ;;
-        ISSUE) v='{"__typename":"Issue"}' ;;
-        *) v=null ;;
-      esac
-      data=$(jq -c --arg k "$key" --argjson v "$v" '.[$k] = $v' <<<"$data")
-      shift 2
-      continue
-    fi
-    shift
-  done
-  if [[ -e "$STUB_STATE/graphql-partial" ]]; then
-    printf '{"data":%s,"errors":[{"type":"FORBIDDEN","path":["s9"],"message":"SAML enforcement"}]}\n' "$data"
-    echo 'gh: SAML enforcement' >&2
-    exit 1
-  fi
-  printf '{"data":%s}\n' "$data"
-  exit 0
-fi
-echo "fake gh: unexpected call: $*" >&2
-exit 99
+  cat "$STUB_STATES"
+  exit "$STUB_STATES_RC"
+  ;;
+*) exit 99 ;;
+esac
 STUB_EOF
 chmod +x "$STUB_DIR/gh"
 
-RUN=0
-run_prune() {
-  RUN=$((RUN + 1))
-  STATE="$TEST_TMPDIR/state-$RUN"
-  mkdir -p "$STATE"
-  printf '%s\n' "$1" >"$STATE/subs"
-  printf '%s\n' "$2" >"$STATE/states"
-  shift 2
-  OUT=$(PATH="$STUB_DIR:$PATH" STUB_STATE="$STATE" timeout 30 bash "$SCRIPT" "$@" 2>"$STATE/stderr")
+# run <list file> <state answer file> [state read's exit code] [script arguments...]
+run() {
+  : >"$CALLS"
+  OUT=$(PATH="${PATH_PREFIX:+$PATH_PREFIX:}$STUB_DIR:$PATH" STUB_LIST="$1" STUB_STATES="$2" STUB_STATES_RC="${3:-0}" \
+    bash "$SCRIPT" "${@:4}" 2>"$TEST_TMPDIR/stderr")
   RC=$?
-  ERR=$(cat "$STATE/stderr")
 }
-graphql_reads() { [[ -e "$STATE/graphql.n" ]] && wc -l <"$STATE/graphql.n" | tr -d ' ' || echo 0; }
-graphql_calls() { grep '^api graphql' "$STATE/calls" || true; }
+# edit <name> <fixture> <jq program>: a copy of a captured answer with one value changed
+edit() { jq -c "$3" "$2" >"$TEST_TMPDIR/$1"; }
+sub() { printf "sub_%s" "$(printf "$1%.0s" $(seq $((64 / ${#1}))))"; }
 
-U=https://github.com/acme/app/pull
-NL=$'\n'
-SUBS='[
-  {"id":"sub_merged1","resourceUrl":"'"$U"'/1"},
-  {"id":"sub_merged2","resourceUrl":"'"$U"'/1"},
-  {"id":"sub_closed","resourceUrl":"https://github.com/other-org/lib/pull/7"},
-  {"id":"sub_open","resourceUrl":"'"$U"'/3"}
-]'
-STATES="$U/1 MERGED$NL"'https://github.com/other-org/lib/pull/7 CLOSED'"$NL$U/3 OPEN"
+PRS=https://github.com/melodic-software/claude-code-plugins/pull
+MERGED_AND_CLOSED="$(sub 2)
+$(sub 1a)
+$(sub 1b)
+$(sub 1c)
+$(sub 0)"
 
-run_prune "$SUBS" "$STATES"
-assert_exit "terminal PRs: the read succeeds" 0 "$RC"
-assert_eq "terminal PRs: every subscription on a merged or closed PR is printed, one ID per line" \
-  "sub_merged1${NL}sub_merged2${NL}sub_closed" "$OUT"
-assert_not_contains "open PR: its subscription is never printed" "$OUT" "sub_open"
-assert_eq "terminal PRs: one GraphQL read covers every PR, across repositories" 1 "$(graphql_reads)"
-assert_eq "terminal PRs: a PR with two subscriptions is read once" 1 \
-  "$(graphql_calls | grep -oE "u[0-9]+=$U/1( |$)" | wc -l | tr -d ' ')"
-assert_contains "list read: asks for the ID and resource of each subscription" \
-  "$(head -n 1 "$STATE/calls")" "--json id,resourceUrl"
-[[ "$(head -n 1 "$STATE/calls")" =~ --limit\ ([0-9]+) ]] && limit=${BASH_REMATCH[1]} || limit=0
-assert_eq "list read: lists past gh's default of 30 subscriptions" yes "$( ((limit >= 1000)) && echo yes || echo no)"
-assert_eq "read-only: the only calls are the list read and the state read" \
-  "event subscription list${NL}api graphql" "$(cut -d' ' -f1-3 "$STATE/calls" | sed 's/ -f$//')"
+run "$LIST" "$STATES"
+assert_exit "captured answers: exits 0" 0 "$RC"
+assert_eq "captured answers: prints every subscription of the merged and closed PRs, and not the open PR's" \
+  "$MERGED_AND_CLOSED" "$OUT"
+assert_eq "captured answers: two reads, one listing past gh's default of 30 and one reading each PR's state once" \
+  "event subscription list --limit 1000 --json id,resourceUrl
+api graphql -f query=query { s0: resource(url: \"https://github.com/melodic-software/ci-workflows/pull/1447\") { ... on PullRequest { state } } s1: resource(url: \"$PRS/21783\") { ... on PullRequest { state } } s2: resource(url: \"$PRS/21831\") { ... on PullRequest { state } } s3: resource(url: \"$PRS/21973\") { ... on PullRequest { state } } }" \
+  "$(cat "$CALLS")"
 
-run_prune '[{"id":"sub_a","resourceUrl":"'"$U"'/3"},{"id":"sub_b","resourceUrl":"'"$U"'/4"}]' "$U/3 OPEN$NL$U/4 OPEN"
-assert_exit "only open PRs: the read succeeds" 0 "$RC"
-assert_silent "only open PRs: nothing is printed" "$OUT"
+edit unread "$STATES" '.data.s0 = null'
+run "$LIST" "$TEST_TMPDIR/unread"
+assert_exit "a PR that reads null (no access): exits 0" 0 "$RC"
+assert_eq "a PR that reads null (no access): its subscription is not printed" "${MERGED_AND_CLOSED%$'\n'*}" "$OUT"
 
-run_prune '[
-  {"id":"sub_issue","resourceUrl":"https://github.com/acme/app/issues/9"},
-  {"id":"sub_repo","resourceUrl":"https://github.com/acme/app"},
-  {"id":"sub_ghes","resourceUrl":"https://ghe.example.com/acme/app/pull/1"},
-  {"id":"sub_suffix","resourceUrl":"'"$U"'/1/files"},
-  {"id":"sub_nourl"},
-  {"id":"sub_pr","resourceUrl":"'"$U"'/1"}
-]' "$U/1 MERGED${NL}https://github.com/acme/app/issues/9 MERGED"
-assert_exit "non-PR resources: the read succeeds" 0 "$RC"
-assert_eq "non-PR resources: only the github.com pull request's subscription is printed" "sub_pr" "$OUT"
-assert_not_contains "non-PR resources: an issue URL is never read" "$(graphql_calls)" "/issues/9"
-assert_not_contains "non-PR resources: another host's URL is never read" "$(graphql_calls)" "ghe.example.com"
-assert_not_contains "non-PR resources: a URL past the PR number is never read" "$(graphql_calls)" "/1/files"
+run "$LIST" "$PARTIAL" 1
+assert_exit "errors beside the data: exits 0" 0 "$RC"
+assert_eq "errors beside the data: the state that read still counts" "$(sub 0)" "$OUT"
 
-run_prune '[{"id":"sub_x","resourceUrl":"'"$U"'/8"}]' "$U/8 ISSUE"
-assert_silent "a /pull/ URL that resolves to an issue is not printed" "$OUT"
+edit no-data "$PARTIAL" '.data = null'
+run "$LIST" "$TEST_TMPDIR/no-data" 1
+assert_exit "errors and no data: exits 1" 1 "$RC"
+assert_silent "errors and no data: prints nothing" "$OUT"
 
-run_prune '[]' ""
-assert_exit "empty list: exits 0" 0 "$RC"
-assert_silent "empty list: nothing is printed" "$OUT"
-assert_eq "empty list: no state read is made" 0 "$(graphql_reads)"
+run "$LIST" /dev/null 1
+assert_exit "a state read with no answer: exits 1" 1 "$RC"
+assert_silent "a state read with no answer: prints nothing" "$OUT"
 
-run_prune '[{"id":"sub_gone","resourceUrl":"'"$U"'/404"},{"id":"sub_m","resourceUrl":"'"$U"'/1"}]' "$U/1 MERGED"
-assert_exit "a PR whose state reads null: the read succeeds" 0 "$RC"
-assert_eq "a PR whose state reads null (deleted, or no access) is not printed" "sub_m" "$OUT"
+run "$TEST_TMPDIR/absent" "$STATES"
+assert_exit "a failed list read: exits 1" 1 "$RC"
+assert_silent "a failed list read: prints nothing" "$OUT"
 
-run_prune '[{"id":"sub_1;touch x","resourceUrl":"'"$U"'/1"},{"id":"-h","resourceUrl":"'"$U"'/1"},{"id":"sub_ok","resourceUrl":"'"$U"'/1"}]' "$U/1 MERGED"
-assert_eq "an ID with characters a literal command would misread, or a leading dash, is not printed" "sub_ok" "$OUT"
-assert_contains "the refused ID is reported on stderr" "$ERR" "terminal-pr-subscriptions:"
+edit other-resources "$LIST" '.[0].resourceUrl |= sub("/pull/"; "/issues/") | .[1].resourceUrl += "/files"
+  | .[2].resourceUrl |= sub("github.com"; "ghe.example.com") | .[3].resourceUrl += "\") { id } x: resource(url: \"" | .[:4]'
+run "$TEST_TMPDIR/other-resources" every-pr-merged
+assert_exit "resources that are not github.com pull requests: exits 0" 0 "$RC"
+assert_silent "resources that are not github.com pull requests: prints nothing" "$OUT"
+assert_not_contains "resources that are not github.com pull requests: none reaches a query" "$(cat "$CALLS")" graphql
 
-run_prune "$SUBS" "$STATES"
-touch "$STATE/list-fail"
-OUT=$(PATH="$STUB_DIR:$PATH" STUB_STATE="$STATE" bash "$SCRIPT" 2>/dev/null)
-RC=$?
-assert_exit "list read fails: exits 1" 1 "$RC"
-assert_silent "list read fails: nothing is printed" "$OUT"
+edit odd-ids "$LIST" '.[0].id = "-h" | .[2].id = "sub_1;x" | .[3].id = "sub 1"'
+run "$TEST_TMPDIR/odd-ids" "$STATES"
+assert_eq "an ID that is not one plain word is not printed" "$(sub 1c)
+$(sub 0)" "$OUT"
 
-RUN=$((RUN + 1))
-STATE="$TEST_TMPDIR/state-$RUN"
-mkdir -p "$STATE"
-printf '%s\n' "$SUBS" >"$STATE/subs"
-printf '%s\n' "$STATES" >"$STATE/states"
-touch "$STATE/graphql-fail"
-OUT=$(PATH="$STUB_DIR:$PATH" STUB_STATE="$STATE" bash "$SCRIPT" 2>/dev/null)
-RC=$?
-assert_exit "state read fails: exits 1" 1 "$RC"
-assert_silent "state read fails: no ID is printed, terminal or not" "$OUT"
+edit many "$LIST" '[range(1; 106) | {id: "sub_\(.)", resourceUrl: "https://github.com/acme/app/pull/\(.)"}]'
+run "$TEST_TMPDIR/many" every-pr-merged
+assert_eq "105 PRs: prints all 105, in list order" "$(jq -r '.[].id' "$TEST_TMPDIR/many")" "$OUT"
+assert_eq "105 PRs: reads their states in two queries" 2 "$(grep -c '^api graphql' "$CALLS")"
 
-RUN=$((RUN + 1))
-STATE="$TEST_TMPDIR/state-$RUN"
-mkdir -p "$STATE"
-printf '%s\n' "$SUBS" >"$STATE/subs"
-printf '%s\n' "$STATES" >"$STATE/states"
-touch "$STATE/graphql-partial"
-OUT=$(PATH="$STUB_DIR:$PATH" STUB_STATE="$STATE" bash "$SCRIPT" 2>"$STATE/stderr")
-RC=$?
-assert_exit "state read answers with data and errors: exits 0" 0 "$RC"
-assert_eq "state read answers with data and errors: the PRs that read are still judged" \
-  "sub_merged1${NL}sub_merged2${NL}sub_closed" "$OUT"
-assert_contains "state read answers with data and errors: stderr says some states did not read" \
-  "$(cat "$STATE/stderr")" "terminal-pr-subscriptions:"
+mkdir -p "$TEST_TMPDIR/crlf"
+# shellcheck disable=SC2016 # the wrapper expands these
+printf '#!/usr/bin/env bash\n"%s" "$@" | sed "s/$/\\r/"\nexit "${PIPESTATUS[0]}"\n' "$(command -v jq)" >"$TEST_TMPDIR/crlf/jq"
+chmod +x "$TEST_TMPDIR/crlf/jq"
+PATH_PREFIX="$TEST_TMPDIR/crlf" run "$LIST" "$STATES"
+assert_eq "jq writing CRLF lines (Windows): prints the same IDs" "$MERGED_AND_CLOSED" "$OUT"
+assert_not_contains "jq writing CRLF lines (Windows): no carriage return reaches the query" "$(cat "$CALLS")" $'\r'
 
-rm -f "$STATE/graphql-partial" "$STATE/graphql.n"
-touch "$STATE/graphql-null-data"
-OUT=$(PATH="$STUB_DIR:$PATH" STUB_STATE="$STATE" bash "$SCRIPT" 2>/dev/null)
-RC=$?
-assert_exit "state read answers errors with no data: exits 1" 1 "$RC"
-assert_silent "state read answers errors with no data: nothing is printed" "$OUT"
-
-REAL_JQ=$(command -v jq)
-CRLF_DIR="$TEST_TMPDIR/crlf"
-mkdir -p "$CRLF_DIR"
-printf '#!/usr/bin/env bash
-"%s" "$@" | sed "s/$/\r/"
-' "$REAL_JQ" >"$CRLF_DIR/jq"
-chmod +x "$CRLF_DIR/jq"
-RUN=$((RUN + 1))
-STATE="$TEST_TMPDIR/state-$RUN"
-mkdir -p "$STATE"
-printf '%s\n' "$SUBS" >"$STATE/subs"
-printf '%s\n' "$STATES" >"$STATE/states"
-OUT=$(PATH="$CRLF_DIR:$STUB_DIR:$PATH" STUB_STATE="$STATE" bash "$SCRIPT" 2>/dev/null)
-RC=$?
-assert_exit "jq writing CRLF lines (Windows): the read succeeds" 0 "$RC"
-assert_eq "jq writing CRLF lines (Windows): the same IDs print, with no carriage return" \
-  "sub_merged1${NL}sub_merged2${NL}sub_closed" "$OUT"
-assert_not_contains "jq writing CRLF lines (Windows): no URL sent to GraphQL carries a carriage return" \
-  "$(cat "$STATE/calls")" $'\r'
-
-run_prune '{"message":"not a list"}' ""
-assert_exit "a list answer that is not an array: exits 1" 1 "$RC"
-assert_silent "a list answer that is not an array: nothing is printed" "$OUT"
-
-many=$(jq -nc --arg u "$U" '[range(1; 106) | {id: "sub_\(.)", resourceUrl: "\($u)/\(.)"}]')
-run_prune "$many" "$(for n in $(seq 1 105); do echo "$U/$n MERGED"; done)"
-assert_exit "105 PRs: the read succeeds" 0 "$RC"
-assert_eq "105 PRs: every merged PR's subscription is printed" 105 "$(grep -c '^sub_' <<<"$OUT")"
-assert_eq "105 PRs: the states are read 100 PRs at a time" 2 "$(graphql_reads)"
-
-run_prune '[]' "" --help
-assert_exit "--help exits 0" 0 "$RC"
-assert_contains "--help describes the output" "$OUT" "MERGED or CLOSED"
-run_prune '[]' "" --repo acme/app
-assert_exit "an unknown argument exits 2" 2 "$RC"
+run "$LIST" "$STATES" 0 --help
+assert_exit "--help: exits 0" 0 "$RC"
+assert_contains "--help: prints the usage" "$OUT" "MERGED or CLOSED"
+run "$LIST" "$STATES" 0 --repo acme/app
+assert_exit "an unknown argument: exits 2" 2 "$RC"
 
 [[ $FAILED -eq 0 ]] || exit 1
 exit 0

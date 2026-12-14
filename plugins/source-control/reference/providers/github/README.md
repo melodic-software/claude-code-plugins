@@ -230,16 +230,13 @@ follows this cadence:
   until `x-ratelimit-reset`, or `retry-after` when a secondary limit sends it, else at least one
   minute, then back off exponentially and give up after a few tries. `gh api rate_limit` does not
   show secondary limits and can count against them.
-- **Event subscriptions.** When `gh event listen` rejects a stream with "request rejected, or the
-  subscription limit may have been reached" (gh 2.105.0 to 2.107.0 give it for any HTTP 422 that
-  names no invalid field, so the limit is the likely cause, not a certain one), or
-  `monitor-poll.sh` or `ready-wait.sh` prints an `EVENTS-LIMIT` line, delete the subscriptions of
-  merged and closed PRs
+- **Event subscriptions.** When `gh event listen` fails with "request rejected, or the subscription
+  limit may have been reached", or `monitor-poll.sh` or `ready-wait.sh` prints an `EVENTS-LIMIT`
+  line, delete the event subscriptions of merged and closed PRs
   ([Delete the event subscriptions of merged and closed PRs](pull-request/merge.md#delete-the-event-subscriptions-of-merged-and-closed-prs)),
-  then retry the listen once (the pull-request monitor re-arms its watch). When gh rejects it
-  again, wait without events as **Waiting** says and report that gh rejected the stream, possibly
-  for the subscription limit, so the wait polls. `ready-wait.sh` has already read on its timer by the time it returns, so it
-  takes no retry.
+  then retry the listen once (the pull-request monitor re-arms its watch; `ready-wait.sh` has
+  already read on a timer, so it takes no retry). When it fails that way again, wait without events
+  as **Waiting** says and report that the wait polls.
 
 Pointer: [best practices for using the REST API](https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api),
 [REST rate limits](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api),

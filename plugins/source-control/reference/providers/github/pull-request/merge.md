@@ -415,20 +415,15 @@ gh run list -R <owner>/<repo> --branch "$DEFAULT_BRANCH" --limit 1 --json conclu
 
 ## Delete the event subscriptions of merged and closed PRs
 
-List the account's subscriptions, in every repository, whose pull request reads `MERGED` or
-`CLOSED`:
+List the event subscriptions, on every repository, whose pull request is merged or closed:
 
 ```bash
 bash "<skill-dir>/scripts/terminal-pr-subscriptions.sh"
 ```
 
-It deletes nothing and prints one subscription ID per line, from one `gh event subscription list`
-read and one GraphQL read of each pull request's state. It never prints the subscription of an
-open PR, of a resource other than a github.com pull request, or of a PR whose state did not read.
-Since it covers every PR on the account, the next session that runs it also clears a PR merged
-after its own session ended, such as a merge-queue run that handed back `queued`. A non-zero exit
-means a read failed and nothing was printed: report its stderr line and go on, since every
-subscription expires within 24 hours (`gh event subscription --help`).
+It prints one subscription ID per line and deletes nothing. It never prints the subscription of an
+open pull request or of one whose state did not read. When it exits non-zero, report its stderr
+line and go on: every subscription expires within 24 hours (`gh event subscription --help`).
 
 Delete each ID it prints with its own literal command, one per call, never a loop, script or
 variable, so the permission check sees each one:

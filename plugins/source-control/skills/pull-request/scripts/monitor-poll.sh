@@ -33,10 +33,8 @@ reference/providers/github/pull-request/monitor.md "Poll checks over REST" in th
                       (clamped up to --interval if --interval is larger)
   --no-events         disable gh event listen and poll on --interval (same as MONITOR_POLL_EVENTS=0).
                       The watch also polls every PR on --interval when any PR's stream fails to
-                      attach or ends, first printing one EVENTS-LIMIT line when gh rejected a
-                      stream with the error it gives when the account's event subscription limit
-                      may have been reached. A finished PR's stream ending stops nothing; an
-                      open PR's stream ending polls that PR at once
+                      attach, or ends before its PR is merged or closed. It first prints one
+                      EVENTS-LIMIT line when gh rejected a stream with its subscription limit error
   --baseline          re-arm only: the file a --snapshot run of this script wrote
   --snapshot          read the checks and the verdicts once, write them to this file under a marker line, then exit
   --cache-dir         keep each of this script's own reads' ETag and body (not the check reads, which
@@ -444,9 +442,6 @@ if ((EV_BASH_MAJOR >= 4)); then
 else
   EV_DRAIN_TIMEOUT=1
 fi
-# https://github.com/cli/cli/blob/v2.107.0/pkg/cmd/event/client/client.go#L34 (ErrSubscriptionLimit since gh 2.105.0)
-EV_LIMIT_TEXT='subscription limit may have been reached'
-ev_limited=0
 ev_active=0
 ev_fd_open=0
 ev_pids=""
@@ -455,8 +450,7 @@ ev_wake=""
 ev_review=""
 ev_safety=0
 ev_next_safety=0
-ev_done=""
-ev_ended=""
+ev_done=" "
 
 ev_note_pid() {
   ev_pids+=" $1"
@@ -504,7 +498,7 @@ ev_split() {
 }
 
 ev_start() {
-  local deadline rem line ev_pr attached=" " n_attached=0 gone=" " n_gone=0 pr
+  local deadline rem line ev_pr attached=" " n_attached=0 pr
   exec 3< <(
     for pr in "${PRS[@]}"; do
       ev_listen "$pr" &
@@ -521,14 +515,12 @@ ev_start() {
     if [[ "$line" == __PID__:* ]]; then
       ev_note_pid "${line#__PID__:}"
     elif [[ "$line" == __END__ ]]; then
-      [[ "$attached" != *" $ev_pr "* ]] || break
-      [[ "$gone" == *" $ev_pr "* ]] || {
-        gone+="$ev_pr "
-        n_gone=$((n_gone + 1))
-      }
-      ((n_attached + n_gone < npr)) || break
-    elif [[ "$line" != "{"* && "$line" == *"$EV_LIMIT_TEXT"* ]]; then
-      ev_note_limit
+      break
+    # ErrSubscriptionLimit: https://github.com/cli/cli/blob/v2.107.0/pkg/cmd/event/client/client.go#L34
+    elif [[ "$line" == *"subscription limit may have been reached"* ]]; then
+      [[ "$multi" -eq 0 ]] || printf 'PR #%s ' "$ev_pr"
+      echo "EVENTS-LIMIT — gh rejected an event stream, possibly for the account's subscription limit; the watch polls every ${INTERVAL}s"
+      break
     elif [[ "$line" == *"Listening for events."* && "$attached" != *" $ev_pr "* ]]; then
       attached+="$ev_pr "
       n_attached=$((n_attached + 1))
@@ -536,31 +528,21 @@ ev_start() {
         ev_active=1
         return 0
       fi
-      ((n_attached + n_gone < npr)) || break
     fi
   done
   ev_stop
 }
 
-ev_is_done() {
-  [[ "$ev_done " == *" $1 "* ]]
+# The stream of a PR already seen merged or closed ends when any session deletes its subscription.
+ev_is_done_end() {
+  [[ "$line" == __END__ && "$ev_done" == *" $ev_pr "* ]]
 }
 
 ev_is_wakeup_line() {
   [[ "$1" == "{"* || "$1" == *"Listening for events."* ]]
 }
 
-ev_note_limit() {
-  [[ "$ev_limited" -eq 0 && "$line" != "{"* && "$line" == *"$EV_LIMIT_TEXT"* ]] || return 0
-  ! ev_is_done "$ev_pr" || return 0
-  ev_limited=1
-  local p=""
-  [[ "$multi" -eq 1 ]] && p="PR #$ev_pr "
-  echo "${p}EVENTS-LIMIT — gh rejected an event stream, possibly for the account's subscription limit; the watch polls every ${INTERVAL}s"
-}
-
 ev_note_line() {
-  ev_note_limit
   ev_is_wakeup_line "$line" || return 0
   ev_wake+=" $ev_pr"
   [[ "$line" == *"com.github.pull_request.review.submitted.v1"* ]] && ev_review+=" $ev_pr"
@@ -600,17 +582,9 @@ ev_wait() {
     IFS= read -r -t "$rem" line <&3 || rc=$?
     if ((rc == 0)); then
       ev_split "$line"
-      if [[ "$line" == __END__ ]]; then
-        ev_is_done "$ev_pr" && continue
-        ev_wake+=" $ev_pr"
-        ev_ended+=" $ev_pr"
-        return 0
-      fi
+      ev_is_done_end && continue
       if [[ "$line" != __END__ ]]; then
-        ev_is_wakeup_line "$line" || {
-          ev_note_limit
-          continue
-        }
+        ev_is_wakeup_line "$line" || continue
         ev_note_line
         drained=0
         while ((drained < 50)); do
@@ -620,10 +594,9 @@ ev_wait() {
           if ((rc == 0)); then
             ev_split "$line"
             drained=$((drained + 1))
+            ev_is_done_end && continue
             if [[ "$line" == __END__ ]]; then
-              ev_is_done "$ev_pr" && continue
-              ev_wake+=" $ev_pr"
-              ev_ended+=" $ev_pr"
+              ev_stop
               break
             fi
             ev_note_line
@@ -802,17 +775,10 @@ while true; do
     pr_save "$i"
     if [[ "$closed" -eq 1 ]]; then
       pr_closed[i]=1
-      ev_done+=" $PR_NUMBER"
+      ev_done+="$PR_NUMBER "
       open_prs=$((open_prs - 1))
     fi
   done
-  for ended_pr in $ev_ended; do
-    ev_is_done "$ended_pr" || {
-      ev_stop
-      break
-    }
-  done
-  ev_ended=""
   ((round_full == 1)) && ev_next_safety=$((SECONDS + SAFETY_INTERVAL))
   ((open_prs > 0)) || exit 0
   [[ "$ONCE" -eq 1 && "$emitted" -eq 1 ]] && exit 0
