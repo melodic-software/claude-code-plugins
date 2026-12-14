@@ -80,7 +80,6 @@ emit_tel() {
 
 _bupm_mutation_re='(mergePullRequest|enablePullRequestAutoMerge|enqueuePullRequest)'
 
-# _bupm_unlabel_value <labels> <kind> [<repo> <number>]: record each label a command removes.
 # A graphql kind's labels are names the API returned, never command text.
 # shellcheck disable=SC2329  # reached from the recorders below
 _bupm_unlabel_value() {
@@ -445,7 +444,8 @@ def repo($r; $j): if ($r[$j] // "") | IN("-R", "--repo") then repo($r; $j + 2)
   elif ($r[$j] // "") | test("^(--repo=|-R.)") then repo($r; $j + 1) else $j end;
 . as $root
 | [.. | objects | select(.Type? == "CallExpr") | cw] as $cws
-| ([$cws[] | select(. != null) | ascii_downcase | sub(".*/"; "") | sub("\\.exe$"; "")
+| ([.. | objects | select(.Type? == "CallExpr") | (.Args // [])[] | uq | select(. != null)
+    | ascii_downcase | sub(".*/"; "") | sub("\\.exe$"; "")
     | select(IN("gh", "curl", "wget", "xh", "http", "https", "git", "hub"))] | length) as $net
 | if any(.. | objects; (.Type? // "" | IN("FuncDecl", "CoprocClause", "DeclClause"))
     or (.Type? == "ParamExp" and (.Param.Value? == "_" or .Excl == true or .Exp.Op? == "@")))

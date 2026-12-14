@@ -58,7 +58,10 @@ for c in "gh api \`echo '$MR'\` -X PUT" "curl -X PUT \`echo 'https://api.github.
   "gh pr comment 7 -R o/r --body '$MR'; gh api -X PUT \`gh pr view 7 -R o/r --json comments -q '.comments[-1].body'\`" \
   "gh pr edit 7 -R o/r --body '$MR'; nohup gh api -X PUT \`nohup gh pr view 7 -R o/r --json body -q .body\`" \
   "gh pr comment 7 -R o/r --body '$MR'; nohup gh api -X PUT \`nohup gh pr view 7 -R o/r --json comments -q '.comments[-1].body'\`" \
-  "gh pr edit 7 -R o/r --body '$MR'; nohup curl -X PUT \`nohup gh pr view 7 -R o/r --json body -q .body\`"; do
+  "gh pr edit 7 -R o/r --body '$MR'; nohup curl -X PUT \`nohup gh pr view 7 -R o/r --json body -q .body\`" \
+  "gh pr edit 7 -R o/r --body '$MR'; /usr/bin/nohup gh api -X PUT \`/usr/bin/nohup gh pr view 7 -R o/r --json body -q .body\`" \
+  "gh pr edit 7 -R o/r --body '$MR'; /usr/bin/time gh api -X PUT \`/usr/bin/time gh pr view 7 -R o/r --json body -q .body\`" \
+  "gh pr edit 7 -R o/r --body '$MR'; winpty gh api -X PUT \`winpty gh pr view 7 -R o/r --json body -q .body\`"; do
   scenario none none green green
   run "merge text a substitution, file or function reuses: $c" "$c" 2
   assert_eq "merge text reused, $c -> no gh call" "" "$(calls)"
