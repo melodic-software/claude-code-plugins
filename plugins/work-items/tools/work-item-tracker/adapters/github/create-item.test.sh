@@ -214,8 +214,15 @@ EOF
   assert_eq "create-item emits the created item after a failed hold-state write" "github:o/r#42" "$(jq -r '.id' <<<"$OUT")"
   assert_contains "create-item applies the dropped status names as labels when the Work status write fails" "$(<"$STUB/calls.log")" \
     "api --method POST repos/o/r/issues/42/labels -f labels[]=needs-human"
-  OUT="$(GH_STUB_VERSION=2.45.0 GH_STUB_FIELDS='48484079 ready\n' GH_STUB_FIELD_WRITE_ERR='gh: Server Error (HTTP 502)' run_create --title t --body b --labels a,status:\ ready --repo o/r 2>/dev/null)"
+  rm -f "$STUB/calls.log"
+  OUT="$(WIT_HUMAN_GATED_LABEL=gated GH_STUB_VERSION=2.45.0 GH_STUB_FIELDS='48484079 needs-owner-decision\n' GH_STUB_FIELD_WRITE_ERR='gh: Server Error (HTTP 502)' run_create --title t --body b --labels a,needs-owner-decision --repo o/r 2>/dev/null)"
+  assert_eq "create-item exits 1 when a remapped repo's hold-state field write fails" "1" "$?"
+  assert_contains "create-item adds the human-gated role label when a hold-state field write fails" "$(<"$STUB/calls.log")" \
+    "api --method POST repos/o/r/issues/42/labels -f labels[]=needs-owner-decision -f labels[]=gated"
+  rm -f "$STUB/calls.log"
+  OUT="$(WIT_HUMAN_GATED_LABEL=gated GH_STUB_VERSION=2.45.0 GH_STUB_FIELDS='48484079 ready\n' GH_STUB_FIELD_WRITE_ERR='gh: Server Error (HTTP 502)' run_create --title t --body b --labels a,status:\ ready --repo o/r 2>/dev/null)"
   assert_eq "create-item exits 0 when a non-hold field write fails and the label fallback lands" "0" "$?"
+  assert_not_contains "create-item adds no human-gated label when a non-hold field write fails" "$(<"$STUB/calls.log")" "labels[]=gated"
   assert_eq "create-item emits the created item after a failed non-hold write" "github:o/r#42" "$(jq -r '.id' <<<"$OUT")"
   OUT="$(GH_STUB_VERSION=2.45.0 GH_STUB_FIELDS='48484079 needs-human\n' GH_STUB_FIELD_WRITE_ERR='gh: Server Error (HTTP 502)' GH_STUB_ADD_LABELS_ERR='gh: Server Error (HTTP 502)' run_create --title t --body b --labels needs-human --repo o/r 2>/dev/null)"
   rc=$?

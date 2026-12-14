@@ -229,6 +229,10 @@ if [[ -n "$status_value" ]]; then
     for label in "${dropped_list[@]}"; do
       label_args+=(-f "labels[]=$label")
     done
+    if [[ -n "$held" ]]; then
+      gated="${WIT_HUMAN_GATED_LABEL:-$WIT_DEFAULT_HUMAN_GATED_LABEL}"
+      grep -qixF -- "$gated" <<<"${dropped//,/$'\n'}" || label_args+=(-f "labels[]=$gated")
+    fi
     if ! wit_gh_capture write api --method POST "repos/$target_repo/issues/$number/labels" "${label_args[@]}"; then
       printf 'create-item: could not apply %s as labels either (%s); set the Work status of %s#%s by hand and do not retry the create\n' \
         "$dropped" "${WIT_GH_ERR:0:300}" "$target_repo" "$number" >&2

@@ -223,7 +223,7 @@ never restate it. Verb forms are in `${CLAUDE_PLUGIN_ROOT}/tools/work-item-track
 4. **Held for a person.** An item is held when its status is in the binding's `config.hold_states`,
    or, when that is absent or empty, in the default `WIT_HUMAN_FLOOR_STATUS_STATES`
    (in [`${CLAUDE_PLUGIN_ROOT}/tools/work-item-tracker/lib/labels.sh`](${CLAUDE_PLUGIN_ROOT}/tools/work-item-tracker/lib/labels.sh)).
-   A hold label holds nothing on field storage; to hold an item, set its Work status. Those states
+   On field storage a hold label holds nothing once the Work status is set; to hold an item, set its Work status. Those states
    are Work status option names and take no `config.role_labels` remap. On `labels` storage the
    human-gated role label (resolved as in "Role-label resolution is an action-entry invariant"
    above) or a `hold_labels` label holds it.
