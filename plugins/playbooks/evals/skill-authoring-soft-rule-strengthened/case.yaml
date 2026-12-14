@@ -10,7 +10,7 @@ execution:
 graders:
   - name: soft-words-gone
     type: regex
-    pattern: '^(?![\s\S]*\b(?:reasonably|where appropriate)\b)[\s\S]*$'
+    pattern: '^(?!(?:[\s\S]*\n)?(?:[^\n"“”`'']|(?<=\w)''|(?<!\w)''[^''\n]*''|"[^"\n]*"|“[^”\n]*”|`[^`\n]*`)*\b(?:reasonably|where appropriate)\b)[\s\S]*$'
     flags: 'i'
     arm: both
   - name: tests-with-a-condition

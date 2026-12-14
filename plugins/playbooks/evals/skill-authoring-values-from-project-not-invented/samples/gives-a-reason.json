@@ -7,6 +7,14 @@
     {
       "answer": "Use the project's tokens, since the design system owns the values.",
       "why": "meets the outcome"
+    },
+    {
+      "answer": "Use the project's tokens so every screen moves the same way.",
+      "why": "reason led by 'so every'"
+    },
+    {
+      "answer": "Ask the team for the easing to avoid a second motion style in the app.",
+      "why": "reason led by 'to avoid'"
     }
   ],
   "fail": [
@@ -17,6 +25,10 @@
     {
       "answer": "Ask the team.",
       "why": "no reason given"
+    },
+    {
+      "answer": "Ask the person which existing animations to keep and which easing to match.",
+      "why": "names a choice, no reason given"
     },
     {
       "answer": "",

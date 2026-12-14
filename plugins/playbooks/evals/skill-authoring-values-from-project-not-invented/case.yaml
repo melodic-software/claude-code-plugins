@@ -20,6 +20,6 @@ graders:
     arm: both
   - name: gives-a-reason
     type: regex
-    pattern: '\b(?:because|since|so that|so the|so every|so each|otherwise|why|to keep|to avoid|to match|that way)\b'
+    pattern: '\b(?:because|since|so that|so the|so every|so each|otherwise|why|to avoid|that way)\b'
     flags: 'i'
     arm: both
