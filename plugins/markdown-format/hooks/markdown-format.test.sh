@@ -290,7 +290,7 @@ OUT=$(fire "$(payload Edit "$REPO_OK/a.md")" CLAUDE_PLUGIN_DATA="$OTHER")
 expect "unapproved: silent and the file untouched" "0|$NO_NL" "$?|$OUT$(cat "$REPO_OK/a.md")"
 mkdir -p "$MARKER"
 OUT=$(fire "$(payload Edit "$REPO_OK/a.md")" CLAUDE_PLUGIN_DATA="$OTHER")
-expect "approved: the PostToolUse row rewrites, silently" "0|${FIXED}x" "$?|$OUT$(
+expect "approved: the batch row rewrites, silently" "0|${FIXED}x" "$?|$OUT$(
   cat "$REPO_OK/a.md"
   printf x
 )"
