@@ -337,10 +337,11 @@ set by an untrusted actor holds nothing, so the label stays as the hold, and the
 the hold removes it. A failed removal is a warning. A requested human-gated label that is no Work
 status option, in any letter case, stays and stands in for it. The REST create sets labels only for
 a token with push access and drops them silently otherwise
-([Create an issue](https://docs.github.com/en/rest/issues/issues#create-an-issue)), so with such a
-token the item is held only once its Work status is written. Before the native create, which refuses
+([Create an issue](https://docs.github.com/en/rest/issues/issues#create-an-issue)), so with a
+token without push access the item is held only once its Work status is written. Before the native create, which refuses
 a label the repository lacks, it reads that label and makes it when missing; when it can do neither,
-it warns and creates the item without it, held by its Work status alone. After a failed hold-state
+it warns, naming the failed read or make, and creates the item without it, held by its Work status
+alone (under `status_trust`, only when the token is a trusted actor). After a failed hold-state
 write the label stays, holding the item while its Work status is unset, and it exits before any
 native-status write: the person who sets the Work status by hand sets that too, and removes the
 human-gated label unless the item was asked to carry it. A caller that gets exit `1` with a printed

@@ -275,6 +275,7 @@ EOF
   OUT="$(GH_STUB_LABEL_MISSING=1 GH_STUB_VERSION=2.94.0 GH_STUB_FIELDS='48484079 needs-human\n' run_create --title t --body b --labels a,needs-human --repo o/r)"
   assert_eq "create-item on the native path makes a missing hold label, then creates the item" "github:o/r#42" "$(jq -r '.id' <<<"$OUT")"
   assert_contains "create-item on the native path makes the missing hold label" "$(<"$STUB/calls.log")" "api --method POST repos/o/r/labels -f name=needs-human"
+  assert_contains "create-item on the native path creates with the hold label it made" "$(<"$STUB/calls.log")" "issue create -R o/r --title t --body b --label a --label needs-human"
   rm -f "$STUB/field.json"
   OUT="$(GH_STUB_LABEL_MISSING=1 GH_STUB_LABEL_CREATE_ERR='gh: Server Error (HTTP 502)' GH_STUB_VERSION=2.94.0 GH_STUB_FIELDS='48484079 needs-human\n' run_create --title t --body b --labels a,needs-human --repo o/r 2>"$STUB/err")"
   rc=$?
@@ -285,7 +286,7 @@ EOF
   assert_not_contains "create-item that cannot make the hold label sends no such label" "$CALLS" "--label needs-human"
   assert_eq "create-item that cannot make the hold label holds the item by its Work status" "needs-human" "$(jq -r '.issue_field_values[0].value' "$STUB/field.json")"
   assert_not_contains "create-item that cannot make the hold label removes none" "$CALLS" "--method DELETE"
-  assert_contains "create-item warns that it created the item without the hold label" "$(<"$STUB/err")" "could not find or make needs-human"
+  assert_contains "create-item warns that it could not make the hold label and created the item without it" "$(<"$STUB/err")" "could not make needs-human (gh: Server Error (HTTP 502)); creating the item without it, held by its Work status"
   OUT="$(GH_STUB_LABEL_MISSING=1 GH_STUB_LABEL_CREATE_ERR='gh: Forbidden (HTTP 403)' GH_STUB_VERSION=2.94.0 GH_STUB_FIELDS='48484079 needs-human\n' run_create --title t --body b --labels a,needs-human --repo o/r 2>"$STUB/err")"
   assert_eq "create-item that may not make the hold label still creates the item" "github:o/r#42" "$(jq -r '.id' <<<"$OUT")"
   assert_contains "create-item names the refused label write, not the later read" "$(<"$STUB/err")" "HTTP 403"
@@ -295,6 +296,7 @@ EOF
   assert_eq "create-item creates the item when another create made the hold label first" "github:o/r#42" "$(jq -r '.id' <<<"$OUT")"
   assert_contains "create-item reads the hold label again after a refused label write" "$(<"$STUB/calls.log")" \
     "api --method POST repos/o/r/labels -f name=needs-human"$'\n'"api repos/o/r/labels/needs-human"
+  assert_contains "create-item creates with the hold label another create made" "$(<"$STUB/calls.log")" "issue create -R o/r --title t --body b --label a --label needs-human"
   OUT="$(GH_STUB_LABEL_MISSING=1 GH_STUB_VERSION=2.94.0 GH_STUB_FIELDS='48484079 needs-human\n' run_create --title t --body b --labels a,needs-human --blocked-by bogus --repo o/r 2>/dev/null)"
   assert_eq "create-item with a bad --blocked-by exits 2 on a held item" "2" "$?"
   assert_not_contains "create-item with a bad --blocked-by makes no hold label" "$(<"$STUB/calls.log")" "repos/o/r/labels"
@@ -325,7 +327,9 @@ EOF
   rc=$?
   assert_eq "create-item that cannot read the hold label still creates the item" "0" "$rc"
   assert_not_contains "create-item that cannot read the hold label makes none" "$(<"$STUB/calls.log")" "--method POST repos/o/r/labels"
-  assert_contains "create-item names the failed hold label read" "$(<"$STUB/err")" "HTTP 502"
+  assert_contains "create-item names the failed hold label read" "$(<"$STUB/err")" "could not read needs-human (gh: Server Error (HTTP 502))"
+  OUT="$(WORK_ITEM_TRACKER_BINDING="$TRUST_BINDING" GH_STUB_LABEL_READ_ERR='gh: Server Error (HTTP 502)' GH_STUB_VERSION=2.94.0 GH_STUB_FIELDS='48484079 needs-human\n' run_create --title t --body b --labels a,needs-human --repo o/r 2>"$STUB/err")"
+  assert_contains "create-item under status_trust says the item is held only for a trusted token when it cannot read the hold label" "$(<"$STUB/err")" "only when this token is a trusted actor under status_trust"
   OUT="$(GH_STUB_VERSION=2.45.0 GH_STUB_FIELDS='48484079 needs-human\n' GH_STUB_DEL_LABEL_ERR='gh: Server Error (HTTP 502)' run_create --title t --body b --labels a,needs-human --repo o/r 2>"$STUB/err")"
   assert_eq "create-item exits 0 when only the hold label removal fails" "0" "$?"
   assert_contains "create-item names the hold label it could not remove" "$(<"$STUB/err")" "could not remove needs-human"

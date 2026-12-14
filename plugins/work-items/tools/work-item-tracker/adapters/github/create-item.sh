@@ -182,17 +182,18 @@ fi
 # When it can neither read nor make it, the item is created without it and
 # held by its Work status alone.
 ensure_hold_label() {
-  local encoded err
+  local encoded err failed=read held_by="held by its Work status"
   encoded="$(jq -rn --arg label "$hold_label" '$label | @uri')" || exit "$EX_INTERNAL"
   wit_gh_capture read api "repos/$target_repo/labels/$encoded" && return 0
   err="$WIT_GH_ERR"
   if [[ "$err" == *"HTTP 404"* ]]; then
     wit_gh_capture write api --method POST "repos/$target_repo/labels" -f "name=$hold_label" && return 0
-    err="$WIT_GH_ERR"
+    err="$WIT_GH_ERR" failed=make
     wit_gh_capture read api "repos/$target_repo/labels/$encoded" && return 0
   fi
-  printf 'create-item: could not find or make %s (%s); creating the item without it, held by its Work status\n' \
-    "$hold_label" "${err:0:300}" >&2
+  ((! keep_hold)) || held_by="held by its Work status only when this token is a trusted actor under status_trust"
+  printf 'create-item: could not %s %s (%s); creating the item without it, %s\n' \
+    "$failed" "$hold_label" "${err:0:300}" "$held_by" >&2
   labels="$(tr ',' '\n' <<<"$labels" | grep -vxF -- "$hold_label" | paste -sd, -)"
   hold_label=""
 }
