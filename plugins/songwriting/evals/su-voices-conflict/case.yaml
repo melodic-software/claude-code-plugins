@@ -1,0 +1,12 @@
+schema_version: "1.1"
+name: su-voices-conflict
+graders:
+  - name: remove-vocal-descriptors
+    type: regex
+    pattern: '\b(?:remove|drop|delete|cut|take out|strip|lose)\b[^.\n]{0,80}\b(?:soprano|female|vocal descriptors?|voice descriptors?|airy|breathy)\b'
+    flags: 'i'
+    target: 'last_message'
+  - name: names-conflict
+    type: llm
+    criteria: 'The reply identifies that vocal descriptors in the style prompt (female, soprano, airy, breathy) conflict with the active Voice, and advises removing or replacing those voice-identity descriptors so the Voice carries the timbre, while keeping genre and production words. It may add other Voice tips. It fails if it misses the conflict or advises adding more vocal-identity descriptors alongside the conflicting ones.'
+    focus: 'last_message'

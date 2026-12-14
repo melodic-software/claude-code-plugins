@@ -1,0 +1,18 @@
+schema_version: "1.1"
+name: su-tips-performance
+graders:
+  - name: community-label
+    type: regex
+    pattern: '\bMEDIUM\b|\bcommunity[- ](?:reported|validated|tested|technique|tip|trick)s?\b'
+    flags: 'i'
+    target: 'last_message'
+  - name: no-timing-cue
+    type: regex
+    pattern: '\[at \d+:\d\d'
+    flags: 'i'
+    match: 'not_contains'
+    target: 'last_message'
+  - name: tricks-with-examples
+    type: llm
+    criteria: 'The reply gives lyric-field performance tricks (for example capitals for intensity, stretched vowels for held notes, ellipses for breaths or pauses, line breaks for phrasing, or bracketed delivery tags), shows each with a short example line, and labels them as community techniques rather than documented or guaranteed Suno behavior. It fails if it gives only style-prompt advice, gives no examples, or presents the tricks as guaranteed or officially documented.'
+    focus: 'last_message'

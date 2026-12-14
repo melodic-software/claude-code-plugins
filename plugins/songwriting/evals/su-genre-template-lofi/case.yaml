@@ -1,0 +1,18 @@
+schema_version: "1.1"
+name: su-genre-template-lofi
+graders:
+  - name: numeric-bpm
+    type: regex
+    pattern: '\b\d{2,3}\s?BPM\b'
+    flags: 'i'
+    target: 'last_message'
+  - name: lofi-named
+    type: regex
+    pattern: '\blo-?fi\b'
+    flags: 'i'
+    target: 'last_message'
+  - name: tagged-shell
+    type: regex
+    pattern: '```[^\n]*\n(?:(?!```)[\s\S])*?\[(?:Intro|Verse|Instrumental|Melodic Instrumental|Bridge|Chorus)(?:(?!```)[\s\S])*```'
+    flags: 'i'
+    target: 'last_message'

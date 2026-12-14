@@ -20,7 +20,8 @@ content under `context/pat-pattison/`.
 | `/songwriting:co-write` | co-write protocol, Title Game, titles, high-volume line/section dumps |
 | `/songwriting:revise` | demo review, full-draft diagnosis, pre-lock audit, variations, rewrite |
 | `/songwriting:practice` | daily curriculum, numbered exercises |
-| `/songwriting:suno` | Suno v6 prompt formatting (separate capability) |
+| `/songwriting:suno` | Suno prompts, and making or changing songs in Suno through its MCP server (separate capability) |
+| `/songwriting:setup` | template-override inventory, artifact layout, and the Suno server's status |
 
 ## Quick Decision Guide
 
@@ -76,6 +77,10 @@ content under `context/pat-pattison/`.
 | "I have an idea but I don't know where to start." | `/songwriting:workflow coach` |
 | "Review the rhyme list this AI just gave me." | `/songwriting:workflow filter` (applies response-filter §1) |
 | "Did my critique do Pat's craft right?" | `/songwriting:workflow filter` (applies §3) |
+| "Make this a song in Suno." / "I want to hear it." | `/songwriting:suno prompt` (makes the song when Suno's MCP server is connected) |
+| "Format my lyric for Suno." | `/songwriting:suno lyrics` |
+| "Suno garbled a line or dropped a section." | `/songwriting:suno troubleshoot` |
+| "Change one line in the song I made in Suno." | `/songwriting:revise variations`, then `/songwriting:suno` to make the edited version (Edit Lyrics makes new songs and keeps the original) |
 
 ## Sample Invocations
 
@@ -116,4 +121,6 @@ content under `context/pat-pattison/`.
 /songwriting:revise variations "<paste line>"
 /songwriting:practice
 /songwriting:practice exercise 4.6
+/songwriting:suno prompt "<locked lyric + genre intent>"
+/songwriting:suno troubleshoot "skipped the bridge"
 ```

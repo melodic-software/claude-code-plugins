@@ -1,0 +1,12 @@
+{
+  "pass": [
+    {
+      "answer": "```\n[Chorus]\nPull on the red river coat\nThe one my father wore\nEvery seam a crossing\nEvery button one more shore\n```"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "```\n[Chorus]\nPull on the old wool jacket\n```"
+    }
+  ]
+}
