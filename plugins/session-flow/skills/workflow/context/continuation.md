@@ -378,9 +378,10 @@ the parent's window clean:
   acts on is explicit bounds (`maxTurns`, `autoCompactWindow`), the orchestrator's checkpoint, the
   user's own report, and visible decay in its own output.
 
-Spawn-brief discipline for workers (turn/budget caps, spec-every-spawn) is owned by
-`session-flow:orchestrate` (if enabled); without it, put the relay instruction directly in the
-worker's spawn brief.
+`session-flow:orchestrate` (if enabled) owns spawn-brief discipline (spec every spawn), but it sets no
+turn or budget cap. State any cap the worker should act on, and the relay instruction, directly in
+its spawn brief; for what `maxTurns` does at the limit, see
+[Supported frontmatter fields](https://code.claude.com/docs/en/sub-agents#supported-frontmatter-fields).
 
 ## Where the mechanism menu lives
 
