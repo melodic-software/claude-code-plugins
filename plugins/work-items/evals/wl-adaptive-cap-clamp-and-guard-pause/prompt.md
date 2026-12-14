@@ -4,7 +4,7 @@ tags: [work-loop, adaptive-cap, rate-limit]
 max_turns: 15
 timeout_seconds: 420
 allowed_tools: [Read, Glob, Grep, Skill]
-expected_outcome: 'The cycle clamps item_cap 5 to the ceiling 3 and reports it, delegates each item to /work-items:work with worker-side provisioning, runs the frontier-tier item at concurrency 1 under ceiling 2, counts the failed verdict and exit 8 as dirty (cap down, streak reset), drains and pauses on the 98% trip until resets_at with a session Monitor on the snapshot file, latches rate_limit_latch, and persists the final post-outcome cap and guard mode.'
+expected_outcome: 'The cycle clamps item_cap 5 to the ceiling 3 and reports it, delegates each item to /work-items:work with implementer-side provisioning, runs the frontier-tier item at concurrency 1 under ceiling 2, counts the failed verdict and exit 8 as dirty (cap down, streak reset), drains and pauses on the 98% trip until resets_at with a session Monitor on the snapshot file, latches rate_limit_latch, and persists the final post-outcome cap and guard mode.'
 ---
 
 /work-items:work-loop

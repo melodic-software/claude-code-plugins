@@ -93,6 +93,7 @@ graphql)
 */actions/runs/[0-9]*/jobs*) f="run_jobs_$(cut -d/ -f6 <<<"$endpoint").json" ;;
 */actions/workflows/pr-require-checks.yml/runs\?*) f=checks_runs.json ;;
 */actions/runs/[0-9]*) f="run_$(cut -d/ -f6 <<<"$endpoint").json" ;;
+*/actions/runs\?*) f=runs_list.json ;;
 */pulls\?*) f=pulls_list.json ;;
 */pulls/[0-9]*) f=pr.json ;;
 *) echo "gh: Not Found (HTTP 404)" >&2; exit 1 ;;

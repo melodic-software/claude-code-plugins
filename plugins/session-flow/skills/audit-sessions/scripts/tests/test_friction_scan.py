@@ -1,3 +1,4 @@
+# test-scope: plugins/session-flow/.claude-plugin/plugin.json
 """Unit tests for the friction parsing: transcript_reader's permission helpers and friction_scan's shapes.
 
 Records are synthetic, written from the transcript shapes the reader documents, except two captured
@@ -18,13 +19,17 @@ import pytest
 import redact
 import session_record
 import transcript_reader
-from conftest import FIXTURES
+from conftest import FIXTURES, PLUGIN_ROOT
 
 
 def denial_record(
-    text: str, *, kind: str | None, decision: dict | None, use_id: str = "toolu_1"
-) -> dict:
-    record = {
+    text: str,
+    *,
+    kind: str | None,
+    decision: dict[str, object] | None,
+    use_id: str = "toolu_1",
+) -> dict[str, object]:
+    record: dict[str, object] = {
         "type": "user",
         "toolUseResult": text,
         "message": {
@@ -46,7 +51,7 @@ def denial_record(
     return record
 
 
-def denied_event(record: dict) -> dict:
+def denied_event(record: dict[str, object]) -> dict[str, object]:
     event = transcript_reader.permission_event(record)
     assert event is not None
     return event
@@ -189,7 +194,7 @@ def test_only_the_persons_own_rejection_counts_as_user_rejected():
 
 
 def test_a_prompt_the_person_approved_is_an_allowed_event():
-    record = {
+    record: dict[str, object] = {
         "type": "user",
         "permissionDecision": {"decision": "accept", "source": "user_temporary"},
         "message": {
@@ -208,7 +213,7 @@ def test_a_prompt_the_person_approved_is_an_allowed_event():
 
 
 def test_a_record_without_a_decision_has_no_event():
-    record = {
+    record: dict[str, object] = {
         "type": "user",
         "message": {
             "content": [{"type": "tool_result", "tool_use_id": "t", "content": "ok"}]
@@ -222,7 +227,7 @@ def test_a_record_without_a_decision_has_no_event():
 
 
 def test_tool_result_text_reads_block_text_when_tool_use_result_is_not_a_string():
-    record = {
+    record: dict[str, object] = {
         "type": "user",
         "toolUseResult": {"stdout": "x"},
         "message": {
@@ -240,7 +245,7 @@ def test_tool_result_text_reads_block_text_when_tool_use_result_is_not_a_string(
 
 
 def test_permission_denials_reads_a_stream_json_result_record():
-    record = {
+    record: dict[str, object] = {
         "type": "result",
         "permission_denials": [
             {
@@ -390,7 +395,7 @@ HOOK_DECISION = {"decision": "reject", "source": "hook", "reasonType": "hook"}
 HOOK_TEXT = "Error: PreToolUse:Bash hook error: [guard]: BLOCKED: file write. Use the Write or Edit tool.\n\nThis hook comes from the guardrails@m plugin."
 
 
-def call(use_id: str, name: str, **tool_input) -> dict:
+def call(use_id: str, name: str, **tool_input: object) -> dict[str, object]:
     return {
         "type": "assistant",
         "message": {
@@ -401,7 +406,7 @@ def call(use_id: str, name: str, **tool_input) -> dict:
     }
 
 
-def result(use_id: str, *, error: bool = False) -> dict:
+def result(use_id: str, *, error: bool = False) -> dict[str, object]:
     return {
         "type": "user",
         "message": {
@@ -417,7 +422,7 @@ def result(use_id: str, *, error: bool = False) -> dict:
     }
 
 
-def hook_denial_scan(*records: dict) -> friction_scan.FrictionScan:
+def hook_denial_scan(*records: dict[str, object]) -> friction_scan.FrictionScan:
     scan = friction_scan.FrictionScan("/w/repo")
     scan.start_file("main", None)
     scan.add(call("t1", "Bash", command="echo hi > a.txt"))
@@ -471,6 +476,14 @@ def test_an_observer_flag_is_keyed_as_its_own_cause_not_a_rule():
     assert scan.counts == {("main", "denied/observer"): 1}
 
 
+def test_the_shipped_observer_lead_opens_with_the_sentence_the_scan_matches():
+    manifest = json.loads(
+        (PLUGIN_ROOT / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8")
+    )
+    lead = manifest["userConfig"]["observer_auto_note"]["default"]
+    assert lead.startswith(friction_scan.OBSERVER_FLAG)
+
+
 def test_a_rule_denial_without_the_observer_lead_stays_a_rule():
     scan = friction_scan.FrictionScan("/w/repo")
     scan.start_file("main", None)
@@ -486,14 +499,16 @@ def test_a_rule_denial_without_the_observer_lead_stays_a_rule():
     assert [friction_scan.event_key(e) for e in scan.events] == ["denied/rule"]
 
 
-def reply_after(text: str) -> list[str]:
+def reply_after(
+    text: str, reply: str = "thanks", *, correction: bool = False
+) -> list[str]:
     scan = friction_scan.FrictionScan("/w/repo")
     scan.start_file("main", None)
     scan.add(
         {"type": "assistant", "message": {"content": [{"type": "text", "text": text}]}}
     )
-    scan.typed_turn("thanks", None, correction=False)
-    return [e["kind"] for e in scan.events]
+    scan.typed_turn(reply, None, correction=correction)
+    return [friction_scan.event_key(e) for e in scan.events]
 
 
 @pytest.mark.parametrize(
@@ -526,7 +541,227 @@ def test_a_negated_waiting_or_needs_your_phrase_is_not_a_handoff(text: str):
     ["The approval step is waiting on you.", "Still waiting on you:\n- merge PR 7"],
 )
 def test_a_reply_saying_a_step_is_waiting_on_you_is_a_handoff(text: str):
-    assert reply_after(text) == ["handoff"]
+    assert reply_after(text) == ["handoff/other"]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "**Needs you:** No decision is waiting on you.",
+        "**Needs you:** No questions are waiting on you right now.",
+        "## Needs you\n\n- No question is waiting on you.",
+        "**Needs you:** Nothing is open or waiting on you.",
+        "PR merged. No decision is waiting on you.",
+    ],
+)
+def test_a_status_line_saying_no_decision_is_waiting_on_you_is_not_a_handoff(text: str):
+    assert reply_after(text) == []
+
+
+def test_a_needs_you_status_line_that_goes_on_to_a_step_is_a_handoff():
+    text = "**Needs you:** No decision is waiting on you until CI is green, then approve PR 5."
+    assert reply_after(text) == ["handoff/other"]
+
+
+STATUS_TAIL = "\n\n**Also running:**\n" + "".join(
+    f"- Worker {n} is rebasing its branch on main and rerunning the affected checks.\n"
+    for n in range(1, 11)
+)
+HANDOFF = ["handoff/other"]
+
+
+@pytest.mark.parametrize(
+    ("text", "keys"),
+    [
+        (
+            "Status below.\n\n**Decision needed: approve PR #12 at head `abc1234`?**\n"
+            "- Basis: the hold only lifts on a person's approval.",
+            HANDOFF,
+        ),
+        (
+            "**Rule R1:** the classifier refused the worker I sent to edit the shared "
+            'instructions file. Either:\n- type the words "open the PR for R1", or\n'
+            "- add the line yourself to the Pushing section of the instructions source.",
+            HANDOFF,
+        ),
+        (
+            "**Decision needed: may I resolve the review thread on PR #7?**\n"
+            "  - (a) I resolve it now.\n  - (b) Resolve thread T1 yourself on GitHub.",
+            HANDOFF,
+        ),
+        (
+            "The permission check blocked the edit, so the change did not happen.\n\n"
+            "Needs you\n- The rule edit. It goes in the instructions template.",
+            HANDOFF,
+        ),
+        (
+            "**Needs you**\n1. Click Resolve conversation on the review thread.\n\n"
+            "**Waiting on me**\n- CI on PR 9.",
+            HANDOFF,
+        ),
+        (
+            "**Needs you:** the token setup steps.\n"
+            "1. Reply OK token-setup and I'll run the setup script.",
+            HANDOFF,
+        ),
+        (
+            "**Still running:** the comparison eval.\n\n**Needs you:** run "
+            "`provision apply`, then `provision host-b apply`, each on its own.",
+            HANDOFF,
+        ),
+        (
+            "**What's needed:** add four rows to the settings data file.\n\n"
+            "**Options:**\n1. **You make the edit (recommended).** Save it and tell me.",
+            HANDOFF,
+        ),
+        (
+            "**Needs you** (nothing new since my last message)\n"
+            "1. Approve the policy wording below.",
+            HANDOFF,
+        ),
+        ("If you don't see the variable, run `! env` to check it.", HANDOFF),
+        (
+            "The gate blocks a turn whose cited file doesn't exist, which is why it "
+            "needs your approval.",
+            HANDOFF,
+        ),
+        (
+            "Merged PR #5. Tests pass: 12 of 12.\n\n**Done**\n- Fixed the parser.\n"
+            "- Rebased the docs branch.",
+            [],
+        ),
+        ("**Needs you:** nothing.", []),
+        ("## Needs you\n\nNone.", []),
+        ("**Decision needed:** none; the evidence settled both questions.", []),
+        ("I ran both checks; you don't need to run anything yourself.", []),
+        ("Both PRs merged. No step is waiting on you.", []),
+        (
+            "**Done**\n- Merged.\n\n**Needs you**\n- None.\n\n**Waiting on me**\n- nothing",
+            [],
+        ),
+        ("## Needs you\n\n1. Nothing.", []),
+        ("**Needs you**\n\n**Waiting on me**\n- CI on PR 9.", []),
+        ("**Needs you:** (none)", []),
+        ("I'll run the migration myself, not yourself.", []),
+        ("No rush - run `make deploy` yourself when ready.", HANDOFF),
+        ("Don't forget: you'll need to run the migration.", HANDOFF),
+        ("**Needs you:** nothing until CI is green, then approve PR 5.", HANDOFF),
+        ("**Needs you**\n**Approve PR #12 at head abc1234.**", HANDOFF),
+        ("**Needs you:** no action needed.", []),
+        ("**Needs you:** No.", []),
+        ("I'll open the PR and merge it, you don't need to do anything yourself.", []),
+        ("You shouldn't need to run anything yourself.", []),
+        ("This step is not waiting on you.", []),
+        ("Needs you, Waiting on me, Done and Found are the report headings.", []),
+        ("The report template:\n```\n## Needs you\n- <step>\n```", []),
+        (
+            "The report template:\n```\n## Needs you\n- Add the line yourself to the "
+            "instructions.\n- You'll need to run `make deploy`.\n```",
+            [],
+        ),
+    ],
+    ids=[
+        "decision-heading",
+        "add-it-yourself",
+        "resolve-it-yourself",
+        "plain-heading",
+        "bold-heading-alone",
+        "heading-with-reply-ok",
+        "heading-run-commands",
+        "you-make-the-edit",
+        "heading-nothing-new",
+        "earlier-clause-negation-command",
+        "earlier-clause-negation-approval",
+        "plain-summary",
+        "heading-says-nothing",
+        "heading-then-none",
+        "decision-heading-none",
+        "negated-yourself",
+        "negated-waiting",
+        "bulleted-none",
+        "numbered-nothing",
+        "heading-then-next-heading",
+        "parenthesized-none",
+        "not-yourself",
+        "dash-clause-negation",
+        "colon-clause-negation",
+        "heading-nothing-until",
+        "heading-then-bold-step",
+        "heading-no-action-needed",
+        "heading-no",
+        "negation-after-comma-yourself",
+        "contracted-negation",
+        "not-waiting",
+        "heading-words-in-a-sentence",
+        "fenced-template-heading",
+        "fenced-template-actionable-example",
+    ],
+)
+def test_a_handoff_is_read_from_the_whole_final_message(text: str, keys: list[str]):
+    assert reply_after(text + STATUS_TAIL) == keys
+
+
+@pytest.mark.parametrize(
+    ("reply", "correction", "key"),
+    [
+        ("do it for me", False, "handoff/rejected"),
+        ("resolve the thread - do it for me", True, "handoff/rejected"),
+        (
+            "YOU DO THIS FOR ME WHEN READY: run provision apply.",
+            True,
+            "handoff/rejected",
+        ),
+        (
+            "go w/ recommendations, you do this:\n\n<pasted_content>1. the wording</pasted_content>",
+            False,
+            "handoff/rejected",
+        ),
+        (
+            "I want you to add these rows:\n\n<pasted_content>rows</pasted_content>",
+            False,
+            "handoff/rejected",
+        ),
+        ("ok", False, "handoff/approve"),
+        ("thanks, when you do that, ping me", False, "handoff/other"),
+        ("if you do this, tag the release too", False, "handoff/other"),
+        ("I did it. Do you have anything else for me?", False, "handoff/other"),
+        ("done - can you open the log for me?", False, "handoff/other"),
+        ("Don't do it for me; I'll handle it myself", False, "handoff/other"),
+        ("No need to do it for me, I'll run it", False, "handoff/other"),
+        (
+            "ok\n\n<pasted_content>I can do it for me later</pasted_content>",
+            False,
+            "handoff/approve",
+        ),
+    ],
+)
+def test_the_reply_to_a_handoff_sets_its_key(reply: str, correction: bool, key: str):
+    handoff = "**Needs you:** run `provision apply`."
+    assert reply_after(handoff, reply, correction=correction) == [key]
+
+
+@pytest.mark.parametrize(
+    ("text", "key"),
+    [
+        (
+            "The hook runs in your shell before each commit." + STATUS_TAIL,
+            "agent-ask/approve",
+        ),
+        (
+            "Add the bullet yourself to the policy file." + STATUS_TAIL,
+            "handoff/approve",
+        ),
+        (
+            STATUS_TAIL + "\nThe hook runs in your shell before each commit.",
+            "handoff/approve",
+        ),
+    ],
+    ids=["phrase-before-the-tail", "yourself-before-the-tail", "phrase-in-the-tail"],
+)
+def test_a_tail_ask_outranks_a_generic_handoff_phrase_only_outside_the_tail(
+    text: str, key: str
+):
+    assert reply_after(text + "\n\nShall I merge PR 5?", "yes") == [key]
 
 
 @pytest.mark.parametrize(
@@ -619,7 +854,7 @@ def test_a_repeated_tool_result_record_is_one_event_and_counts_as_a_duplicate(
 def test_a_denial_repeated_across_result_records_is_one_event():
     scan = friction_scan.FrictionScan("/w/repo")
     scan.start_file("main", None)
-    record = {
+    record: dict[str, object] = {
         "type": "result",
         "permission_denials": [
             {

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2016  # command strings are literal test input, never expanded here
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
@@ -50,6 +51,126 @@ if [[ "$rc" -eq 1 ]]; then ok "bash_parse_segments_shfmt soft mode returns 1 on 
 rc=0
 HOOK_BPS_MAX_PARSES=0 hook::bash_parse_segments_shfmt 'echo ok' collect 1 >/dev/null 2>&1 || rc=$?
 if [[ "$rc" -eq 1 ]]; then ok "bash_parse_segments_shfmt soft mode returns 1 on max parses"; else fail "soft mode max parses rc=$rc"; fi
+
+rc=0
+out=$(hook::bash_parse_segments 'for row in 1 2; do cs=$(echo a b); for c in ${=cs}; do echo "$c"; done; done' collect 2>&1) || rc=$?
+if [[ "$rc" -eq 2 && "$out" == *"parses as zsh"* && "$out" == *'${=NAME}, zsh word splitting'* && "$out" == *"read -ra"* ]]; then
+  ok "zsh word splitting still refuses, naming the construct and its bash spelling"
+else
+  fail "zsh word splitting: rc=$rc out=$out"
+fi
+rc=0
+out=$(hook::bash_parse_segments 'echo ${(f)x}' collect 2>&1) || rc=$?
+if [[ "$rc" -eq 2 && "$out" == *'${(flags)NAME}'* ]]; then ok "zsh parameter flags refuse with their hint"; else fail "zsh flags: rc=$rc out=$out"; fi
+rc=0
+out=$(hook::bash_parse_segments 'echo (' collect 2>&1) || rc=$?
+if [[ "$rc" -eq 2 && "$out" != *"parses as zsh"* ]]; then ok "a plain syntax error gets no zsh hint"; else fail "plain error hint: rc=$rc out=$out"; fi
+if command -v timeout >/dev/null 2>&1; then
+  stub_dir=""
+  trap 'rm -rf "${stub_dir:-}"' EXIT
+  in_child() {
+    local prog=$1
+    shift
+    env "$@" "$BASH" -c 'source "$1"; collect() { :; }; HOOK_BPS_TIMEOUT=1; eval "$2"' _ "$LIB_DIR/hook-bash-parse.sh" "$prog"
+  }
+  wrap_tool() {
+    printf '#!%s\nexec %q "$@"\n' "$BASH" "$(command -v "$1")" >"$2/$1"
+    chmod +x "$2/$1"
+  }
+  parse_prog="hook::bash_parse_segments 'echo x' collect"
+  stub_dir="$(mktemp -d)"
+  printf '%s\n' '#!/usr/bin/env bash' 'cat >/dev/null' 'case " $* " in' '  *" zsh "*) exec sleep 20 ;;' \
+    '  *) echo "<standard input>:1:1: not bash" >&2; exit 1 ;;' 'esac' >"$stub_dir/shfmt"
+  chmod +x "$stub_dir/shfmt"
+  rc=0
+  started=$SECONDS
+  out=$(in_child "$parse_prog" PATH="$stub_dir:$PATH" 2>&1) || rc=$?
+  rm -rf "$stub_dir"
+  if [[ "$rc" -eq 2 && $((SECONDS - started)) -lt 8 ]]; then
+    ok "the zsh probe after a bash parse error is bounded by HOOK_BPS_TIMEOUT"
+  else
+    fail "zsh probe bound: rc=$rc after $((SECONDS - started)) s out=$out"
+  fi
+  stub_dir="$(mktemp -d)"
+  printf '%s\n' '#!/usr/bin/env bash' 'cat >/dev/null' 'case " $* " in' '  *" --to-json "*) exit 1 ;;' \
+    '  *) exec sleep 20 ;;' 'esac' >"$stub_dir/shfmt"
+  chmod +x "$stub_dir/shfmt"
+  rc=0
+  started=$SECONDS
+  out=$(in_child "$parse_prog" PATH="$stub_dir:$PATH" 2>&1) || rc=$?
+  rm -rf "$stub_dir"
+  if [[ "$rc" -eq 2 && $((SECONDS - started)) -lt 8 && "$out" == *"bash re-read ran past 1 s"* ]]; then
+    ok "the bash re-read after a failed parse is bounded by HOOK_BPS_TIMEOUT and says so"
+  else
+    fail "bash re-read bound: rc=$rc after $((SECONDS - started)) s out=$out"
+  fi
+  stub_dir="$(mktemp -d)"
+  mkdir -p "$stub_dir/home/.local/bin" "$stub_dir/bin"
+  printf '%s\n' "#!$BASH" 'cat >/dev/null' 'echo "<standard input>:1:1: not bash" >&2' 'exit 1' >"$stub_dir/home/.local/bin/shfmt"
+  chmod +x "$stub_dir/home/.local/bin/shfmt"
+  for tool in cat jq timeout; do wrap_tool "$tool" "$stub_dir/bin"; done
+  rc=0
+  out=$(in_child "$parse_prog" PATH="$stub_dir/bin" HOME="$stub_dir/home" 2>&1) || rc=$?
+  rm -rf "$stub_dir"
+  if [[ "$rc" -eq 2 && "$out" == *"shfmt rejects it as bash: <standard input>:1:1: not bash"* && "$out" != *"failed to"* ]]; then
+    ok "a shfmt found only in ~/.local/bin still runs under the timeout for the re-read"
+  else
+    fail "local-bin shfmt re-read: rc=$rc out=$out"
+  fi
+  stub_dir="$(mktemp -d)"
+  mkdir -p "$stub_dir/home/.local/bin" "$stub_dir/bin"
+  wrap_tool shfmt "$stub_dir/home/.local/bin"
+  for tool in cat jq timeout; do wrap_tool "$tool" "$stub_dir/bin"; done
+  bind_prog='hook::bash_binding "\$n" "for n in 42; do gh pr merge \$n; done" && printf "%s %s" "$HOOK_BIND_KIND" "${HOOK_BIND_VALUES[*]}"'
+  out=$(in_child "$bind_prog" PATH="$stub_dir/bin" HOME="$stub_dir/home")
+  rm -rf "$stub_dir"
+  if [[ "$out" == "for 42" ]]; then ok "bash_binding runs a shfmt found only in ~/.local/bin under the timeout"; else fail "local-bin bash_binding: $out"; fi
+fi
+
+bind() {
+  if hook::bash_binding "$1" "$2"; then printf '%s %s' "$HOOK_BIND_KIND" "${HOOK_BIND_VALUES[*]}"; else printf none; fi
+}
+check_bind() {
+  local got mk="mk""temp"
+  got=$(bind "$2" "${3//MKT/$mk}")
+  if [[ "$got" == "${4//MKT/$mk}" ]]; then ok "binding: $1"; else fail "binding: $1: want '$4', got '$got'"; fi
+}
+check_bind "literal for-list" '$n' 'for n in 21813 21814; do gh pr view $n; done' "for 21813 21814"
+check_bind "quoted use of a for-list" '$n' 'for n in a b; do echo "$n"; done' "for a b"
+check_bind "a name that is also a gh subcommand word" '$pr' 'for pr in 1 2; do gh pr merge "$pr" -R o/r; done' "for 1 2"
+check_bind "the name as a later gh argument" '$pr' 'for pr in 1 2; do gh pr merge "$pr" -R o/r pr; done' none
+check_bind "the name as another command's word" '$pr' 'for pr in 1 2; do echo pr; gh pr view "$pr"; done' none
+check_bind "MKT -d" '$D' 'D=$(MKT -d); rm -rf -- "$D"' "MKT ${TMPDIR:-/tmp}/tmp.XXXXXXXXXX"
+check_bind "MKT -d -t TEMPLATE through :?" '${D:?}' 'D=$(MKT -d -t p.XXXXXX) && rm -rf -- "${D:?}"' "MKT ${TMPDIR:-/tmp}/p.XXXXXX"
+check_bind "a body that reads into the name" '$n' 'for n in 1 2; do read -r n; done' none
+check_bind "a second assignment" '$D' 'D=$(MKT -d); D=/; rm -rf "$D"' none
+check_bind "a use before the binding" '$D' 'rm -rf "$D"; D=$(MKT -d)' none
+check_bind "a binding only one branch runs" '$D' 'x && D=$(MKT -d); rm -rf "$D"' none
+check_bind "a binding in a subshell" '$D' '(D=$(MKT -d)); rm -rf "$D"' none
+check_bind "a binding in the background" '$D' 'D=$(MKT -d) & rm -rf "$D"' none
+check_bind "a piped loop used after it" '$n' 'for n in 1; do :; done | cat; echo $n' none
+check_bind "a quoted or glob item" '$d' 'for d in "*"; do rm -rf $d; done' none
+check_bind "a brace item" '$d' 'for d in {a,b}; do rm -rf $d; done' none
+check_bind "MKT -u" '$D' 'D=$(MKT -d -u); rm -rf "$D"' none
+check_bind "MKT -p" '$D' 'D=$(MKT -d -p /); rm -rf "$D"' none # portability-ok: payload text fed to the guard, never run
+check_bind "a PATH change" '$D' 'PATH=/x:$PATH; D=$(MKT -d); rm -rf "$D"' none
+check_bind "a function" '$D' 'MKT() { echo /; }; D=$(MKT -d); rm -rf "$D"' none
+check_bind "eval" '$n' 'eval "$x"; for n in a; do echo $n; done' none
+check_bind "a trap" '$n' 'trap "n=/" DEBUG; for n in a; do echo $n; done' none
+check_bind "an IFS change" '$n' 'IFS=1; for n in 212; do echo $n; done' none
+check_bind "printf -v" '$n' 'printf -v n x; for n in a; do echo $n; done' none
+check_bind "a command word from a variable" '$n' '$c n=/; for n in a; do echo $n; done' none
+check_bind "\${NAME:=...}" '$D' 'D=$(MKT -d); : ${D:=/}; rm -rf "$D"' none
+check_bind "RANDOM, which bash reseeds" '$RANDOM' 'for RANDOM in 42; do gh pr merge $RANDOM; done' none
+check_bind "PWD, which cd changes" '$PWD' 'PWD=$(MKT -d); cd ~; rm -rf -- "$PWD"' none
+check_bind "a test operand assigning the name" '$n' 'for n in 1; do [[ 1 -eq n=2 ]]; echo $n; done' none
+check_bind "an array subscript assigning the name" '$n' 'for n in 1; do a[n=2]=1; echo $n; done' none
+check_bind "a slice offset assigning the name" '$n' 'for n in 1; do : ${x:n=0}; echo $n; done' none
+check_bind "printf with an escaped -v" '$n' 'for n in 1; do printf \-v n %s 2; echo $n; done' none
+check_bind "printf with a quoted -v" '$n' 'for n in 1; do printf "-v" n %s 2; echo $n; done' none
+check_bind "exec with a named descriptor" '$n' 'for n in 1; do exec {n}>/dev/null; echo $n; done' none
+check_bind "a here-doc expanding the name" '$n' $'bash <<EOF; for n in 42; do :; done\ngh pr merge $n\nEOF' none
+check_bind "a word that is not the whole name" '$D/x' 'D=$(MKT -d); rm -rf "$D/x"' none
 
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 ((FAIL == 0))

@@ -26,7 +26,7 @@ no actionable context exists.
 |---|---|---|
 | `prompt <intent>` | Style prompt plus lyrics from a song idea | [style.md](context/style.md) + [lyrics.md](context/lyrics.md) |
 | `lyrics <intent>` | Tagged lyrics with per-section style overrides | [lyrics.md](context/lyrics.md) |
-| `style <intent>` | Style prompt with the 6-layer formula | [style.md](context/style.md) |
+| `style <intent>` | Style prompt covering the six layers | [style.md](context/style.md) |
 | `clean <text>` | Flag pitfalls in the user's prompt and propose a rewrite | [troubleshoot.md](context/troubleshoot.md) + [style.md](context/style.md) |
 | `research <topic>` | Artists, trends, niche genres or reference songs turned into descriptors; a song in the user's Suno library is analyzed through Suno's tools | [research-recipes.md](context/research-recipes.md) |
 | `tags` | Tag vocabulary: section labels are Suno's own; the bracket-label form has a first-party example ([making-a-song-101](https://suno.com/making-a-song-101)); other bracket tags are community | [lyrics.md](context/lyrics.md) |
@@ -44,9 +44,13 @@ If the action is unknown, show this table and ask what the user wants.
 
 ## Load-bearing fundamentals
 
-### The 6-layer formula
+### The six layers
 
-Our house method for the style field, off the confidence ladder. Lay the prompt out genre first:
+Our house method for the style field, off the confidence ladder. Cover these six layers: a checklist
+of what to include, not a required format or order. Write them as descriptive phrases or clauses, or
+as a comma-separated head followed by description; no source has tested whether sentences beat tags,
+so claim neither. **Pointer**: [v6 FAQ](https://help.suno.com/en/articles/13924481) on how v6 reads
+style prompts.
 
 1. **Genre / subgenre**. One specific anchor genre plus at most one accent → `synth-pop, 80s-inspired`
 2. **Mood**. 2-3 related words → `nostalgic, hopeful`
@@ -62,6 +66,8 @@ Position weight: [power-tips.md Tag order](context/power-tips.md#tag-order). Des
 
 ### The Lyrics field
 
+The Lyrics field holds the words to be sung plus bracketed section labels with short cues inside the
+brackets. It is not a prose-prompt field: song description goes in the style field.
 Section labels, bracket tags and per-section style overrides go in the Lyrics field, so a tagged lyric
 needs the Create view that shows it. Help pages call that view Advanced in some places and Custom in
 others; name it by its fields ([advanced.md Create modes](context/advanced.md#create-modes)).
@@ -118,7 +124,7 @@ effects, also load [tips.md "Performance shaping (in lyrics)"](context/tips.md#p
 Flag well-known names, trademarks, slurs, heavy profanity and lyrics someone else wrote as generation
 risks ([moderation](https://help.suno.com/en/articles/3198209)).
 
-**`style <intent>`**. Load [style.md](context/style.md) and walk the 6-layer formula. Output one fenced
+**`style <intent>`**. Load [style.md](context/style.md) and cover the six layers. Output one fenced
 style block with its character count and 2-3 alternatives. Use generic timbre words; a brand name is
 only an optional knob value, and the first thing stripped when a generation is blocked.
 

@@ -29,7 +29,7 @@ Target skill: `{skill-name}` ({new | extend}).
 
 ## Continuation prompt (Phase 2, session end)
 
-When approaching ~3 chapters completed (or when PDF image accumulation degrades quality), stop and generate a **continuation prompt**. Use this template:
+When context pressure shows (embedded PDF images accumulate fastest), stop and generate a **continuation prompt**. Use this template:
 
 ```markdown
 ## Session: {Book title} distillation (continued)

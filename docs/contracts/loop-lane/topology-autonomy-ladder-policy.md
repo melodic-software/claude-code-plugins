@@ -16,8 +16,8 @@ The unattended merge gate (`/source-control:babysit-prs`, `--unattended`) reads 
 by [owner decision](https://github.com/melodic-software/claude-code-plugins/issues/9668#issuecomment-6386299330):
 no class caps its rung, its promotion evidence is read by rung, not class (`merge` (`C2`) needs
 `C2-auto-merge`, `merge-reviewed` (`C3`) every C3 cell), and its one class-named
-check is the trust hold, which refuses a pull request whose linked issue carries `work-class:
-untrusted-provenance` or had it removed by a non-human. Its rung and rung cap remain pacing caps.
+check is the trust hold, which refuses a pull request whose linked issue carries `provenance:
+untrusted` or had it removed by a non-human. Its rung and rung cap remain pacing caps.
 Higher rungs are opt-in per repository, up to full autonomy, where frontier-tier subagents resolve
 conflicts, answer review comments, and drive a PR to merge, and they are bounded by the C5 hold
 regardless of rung name.

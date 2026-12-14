@@ -80,7 +80,7 @@ Seed lanes once via a **central pre-scan** (extended Bash timeout/background on 
 bash "${CLAUDE_PLUGIN_ROOT}/skills/audit-instructions/scripts/instruction-scan.sh" <file>...
 ```
 
-Emits `file:line:check-id` candidates for `I6`, `I8` (`I8-a`, `I8-b`, `I8-c` minus tag-naming, `I8-f`, `I8-g`; base `I8`, `I8-d`, `I8-e` are lane-only), `I10`, `I23`, `I25`, `I27`, `I28` (`I28-a` case-sensitive, `I28-b`), `I38`, `I40` (`agents/*.md` only). Concatenate `python3 "${CLAUDE_PLUGIN_ROOT}/skills/audit-instructions/scripts/restatement-scan.py" <file>...` output with `instruction-scan.sh` (`--count` for row count) for `I29-a`/`I29-b`. All pre-scan rows are advisory; lanes refine against catalog fences and target model. `I33`, `I39`, `I41`, `I42` are lane-only.
+Emits `file:line:check-id` candidates for `I6`, `I8` (`I8-a`, `I8-b`, `I8-c` minus tag-naming, `I8-f`, `I8-g`; base `I8`, `I8-d`, `I8-e`, `I8-h` are lane-only), `I10`, `I23`, `I25`, `I27`, `I28` (`I28-a` case-sensitive, `I28-b`; `I28-c` lane-only), `I38`, `I40` (`agents/*.md` only). Concatenate `python3 "${CLAUDE_PLUGIN_ROOT}/skills/audit-instructions/scripts/restatement-scan.py" <file>...` output with `instruction-scan.sh` (`--count` for row count) for `I29-a`/`I29-b`. All pre-scan rows are advisory; lanes refine against catalog fences and target model. `I33`, `I39`, `I41`, `I42` are lane-only.
 
 ### Lane sizing, run files, and resume
 

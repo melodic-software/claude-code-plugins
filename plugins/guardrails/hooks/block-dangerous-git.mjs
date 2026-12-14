@@ -21,9 +21,10 @@ const HARD_STRUCTURAL_RULES = new Set([
 ]);
 const isHardStructuralRule = (ruleId) =>
   HARD_STRUCTURAL_RULES.has(ruleId) || String(ruleId ?? "").startsWith("powershell-unparsable-");
-const DISPLAY_UNSAFE_RE = /[\u0000-\u0008\u000A-\u001F\u007F-\u009F\u00AD\u061C\u180E\u200B-\u200F\u2028-\u202E\u2060-\u2064\u2066-\u206F\uFEFF]/u;
+const DISPLAY_UNSAFE_RE =
+  /[\p{Cc}\p{Cf}\p{Co}\p{Cn}\p{Cs}\p{Zl}\p{Zp}\p{Zs}\u034F\u115F\u1160\u17B4\u17B5\u180B-\u180F\u3164\uFFA0\uFE00-\uFE0F\u{E0000}-\u{E0FFF}]/u;
 function ownerRunTail(command, toolName) {
-  if (DISPLAY_UNSAFE_RE.test(command)) {
+  if (DISPLAY_UNSAFE_RE.test(command.replaceAll(/[\t ]/g, ""))) {
     return "Do not retry it another way. The command holds characters that cannot be shown safely, so it is not repeated for the owner to run.\n";
   }
   return toolName === "PowerShell"

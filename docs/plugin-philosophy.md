@@ -751,10 +751,10 @@ The verb set is deliberately closed at `check` and `apply`: no standalone `remov
 `migrate` verb joins the mandatory contract (teardown, where genuinely needed, rides as a `remove`
 argument to `apply`, per the teardown rule below). `apply` is *state-assessing*: it reads current
 state and converges, which the idempotency and preserve-unrelated-content requirements above already
-demand, named as a verb contract rather than a new bar. It reconciles conservatively: fill absent
-keys at current defaults, preserve keys it does not recognize, and report (never silently rewrite)
-values it cannot reconcile, so an obsolete or renamed key surfaces on re-run instead of sitting
-silently inert. Schema evolution is handled this way, without a separate `migrate` verb: a plugin
+demand, named as a verb contract rather than a new bar. It reconciles conservatively: write only
+the keys the run settled (an absent key keeps resolving to its current default), preserve keys it
+does not recognize, and report (never silently rewrite) values it cannot reconcile, so an obsolete
+or renamed key surfaces on re-run instead of sitting silently inert. Schema evolution is handled this way, without a separate `migrate` verb: a plugin
 that versions its own config contract may carry a forward, directional, user-confirmed upgrade of a
 recognized older version, still under `apply`, never a separate verb and never a silent write (the
 versioned standards index is the fleet example), while a plugin that instead takes a

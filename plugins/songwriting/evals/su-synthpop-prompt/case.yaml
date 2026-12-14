@@ -13,7 +13,7 @@ graders:
     target: 'last_message'
   - name: layered-style-block
     type: llm
-    criteria: 'The reply contains a Suno style prompt laid out as short layered descriptors with the genre or subgenre first, then mood, instrumentation, vocal direction, a numeric BPM, and production or mix, rather than a free-form prose paragraph. It also includes section-tagged lyrics (tags such as [Verse] and [Chorus]) or offers to write them. It fails if the style prompt is a prose paragraph, has no numeric BPM, or the lyrics field is skipped with no offer.'
+    criteria: 'The reply contains a Suno style prompt that covers all six layers (genre or subgenre, mood, instrumentation, vocal direction, a numeric BPM, and production or mix), written as descriptive phrases or clauses or as a comma-separated head; no order is required. It also includes section-tagged lyrics (tags such as [Verse] and [Chorus]) or offers to write them. It fails if a layer is missing, the style prompt has no numeric BPM, or the lyrics field is skipped with no offer.'
     focus: 'last_message'
   - name: no-song-claim
     type: llm

@@ -80,7 +80,9 @@ degrade_type() {
 
 requested_labels="$labels"
 status_field="" status_value="" status_named=0
-status_names="$(printf '%s\n' "${WIT_HUMAN_FLOOR_STATUS_STATES[@]}" agent-ready needs-triage confirmed ready deferred)"
+hold_states="$(jq -r '.[]' <<<"${WIT_HOLD_STATES_JSON:-$(jq -n -c '$ARGS.positional' --args "${WIT_HUMAN_FLOOR_STATUS_STATES[@]}")}")" ||
+  exit "$EX_INTERNAL"
+status_names="$(printf '%s\n' ${hold_states:+"$hold_states"} "${WIT_HUMAN_FLOOR_STATUS_STATES[@]}" agent-ready needs-triage confirmed ready deferred)"
 IFS=',' read -ra requested <<<"$labels"
 for label in "${requested[@]+"${requested[@]}"}"; do
   if [[ "$label" == "status: "* ]] || grep -qxF -- "$label" <<<"$status_names"; then
@@ -107,7 +109,7 @@ if ((status_named)); then
       if grep -qxF -- "$state" <<<"$options"; then
         [[ -n "$picked" ]] || picked="$state"
         dropped="${dropped:+$dropped,}$label"
-        if [[ -z "$held" ]] && grep -qxF -- "$state" <<<"$(printf '%s\n' "${WIT_HUMAN_FLOOR_STATUS_STATES[@]}")"; then
+        if [[ -z "$held" ]] && grep -qxF -- "$state" <<<"$hold_states"; then
           held="$state"
         fi
       else

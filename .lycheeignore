@@ -102,6 +102,11 @@ github\.com/meridian-labs/agent-cli/releases/tag/
 ^https://doi\.org/10\.1093/jcr/ucaf037$
 ^https://doi\.org/10\.1145/3232078\.3232092$
 
+# dl.acm.org answers 403 to the checker after the doi.org redirect; the DOI's Crossref metadata names
+# McDonald, Schoenebeck and Forte 2019 (verified 2026-12-13).
+# https://github.com/melodic-software/claude-code-plugins/pull/21881
+^https://doi\.org/10\.1145/3359174$
+
 # claude.ai connectors settings page behind sign-in: 403 on the runner and signed out (verified 2026-11-11).
 # https://github.com/melodic-software/claude-code-plugins/blob/d4656b05d8424880c820f0740182e9536939a965/.lycheeignore
 ^https://claude\.ai/customize/connectors$

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import unicodedata
 from collections.abc import Callable
 
 _PATH_SEPARATOR = re.compile(r"[/\\:]")
@@ -139,14 +140,26 @@ def display_text(value: str) -> str:
     )
 
 
-_DISPLAY_UNSAFE = re.compile(
-    "[\x00-\x08\x0a-\x1f\x7f-\x9f\xad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u2064\u2066-\u206f\ufeff]"
+_UNSAFE_CATEGORIES = frozenset({"Cc", "Cf", "Co", "Cn", "Cs", "Zl", "Zp", "Zs"})
+_DEFAULT_IGNORABLE = re.compile(
+    "[\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u3164\uffa0\ufe00-\ufe0f\U000e0000-\U000e0fff]"
 )
+
+
+def _display_unsafe(command: str) -> bool:
+    return any(
+        char not in "\t "
+        and (
+            unicodedata.category(char) in _UNSAFE_CATEGORIES
+            or _DEFAULT_IGNORABLE.match(char) is not None
+        )
+        for char in command
+    )
 
 
 def owner_run_tail(command: str, tool_name: str) -> str:
     """The closing lines of a denial: hand the exact command to the owner."""
-    if _DISPLAY_UNSAFE.search(command):
+    if _display_unsafe(command):
         return (
             "Do not retry it another way. The command holds characters that cannot "
             "be shown safely, so it is not repeated for the owner to run."

@@ -1,6 +1,8 @@
 # Style lane: full reference
 
-The style prompt tells Suno **what kind of song to make**. **Ours:** in the Styles field, write it as a layered list of specific musicians' descriptors, not a sentence. For a Simple-mode description or a free-text create request, write one or two plain sentences built from the same layers, and name any reference input the user has (a library song, an upload, an image). Which route fits a request: [Generation settings](../SKILL.md#generation-settings).
+The style prompt tells Suno **what kind of song to make**. **Ours:** in the Styles field, describe the song in natural language built from specific musicians' descriptors: short phrases and clauses work, and a comma-separated head followed by description is still acceptable. No source has tested whether full sentences beat a tag list, so claim neither. For a Simple-mode description or a free-text create request, write one or two plain sentences built from the same layers, and name any reference input the user has (a library song, an upload, an image). Which route fits a request: [Generation settings](../SKILL.md#generation-settings).
+
+- **Pointer**: when checking how v6 reads style prompts, fetch the [v6 FAQ](https://help.suno.com/en/articles/13924481) live; correlate with the Custom Mode section of Suno's [llms.txt](https://suno.com/llms.txt), last updated before v6.
 
 A `style` request returns the finished style text. What happens next when Suno tools are connected: [Acting in Suno](../SKILL.md#acting-in-suno).
 
@@ -16,9 +18,9 @@ With Suno tools connected, the create tool's schema or its validation error give
 
 - **Pointer**: when budgeting style, Exclude or lyrics length on a paste-only path, fetch [hookgenius character limits](https://hookgenius.app/learn/suno-character-limits/) live; no Suno docs page covers field limits.
 
-## The 6-layer formula
+## The six layers
 
-Our framework: lay the prompt out as genre, mood, instrumentation, vocals, BPM, production. Front-loading carries its own label in [power-tips.md](power-tips.md#tag-order).
+Our framework: cover genre, mood, instrumentation, vocals, BPM and production. They are a checklist of what to include, not a required format or order: each layer can be a phrase, a clause, or a term in a comma-separated head. Front-loading carries its own label in [power-tips.md](power-tips.md#tag-order).
 
 - **Pointer**: when the user needs more vocabulary than the lists below, fetch the matching section of the [Music Glossary](https://help.suno.com/en/articles/9010177) live: [Genres & Styles](https://help.suno.com/en/articles/9010177#genres_styles), [Instrumentation & Texture](https://help.suno.com/en/articles/9010177#instrumentation_texture), [Vocal Techniques](https://help.suno.com/en/articles/9010177#vocal_techniques), [Tempo & Rhythm](https://help.suno.com/en/articles/9010177#tempo_rhythm), [Melody & Harmony](https://help.suno.com/en/articles/9010177#melody_harmony), [Production & Effects](https://help.suno.com/en/articles/9010177#production_effects), [Advanced Concepts](https://help.suno.com/en/articles/9010177#advanced_concepts) or [Tips for Using Musical Terms in Prompts](https://help.suno.com/en/articles/9010177#tips_for_using_musical_terms_in_prompts).
 
@@ -64,7 +66,7 @@ Good: `breathy`, `raspy`, `intimate`, `belted`, `airy`, `warm`, `nasal`, `chesty
 
 ### Layer 5: BPM (numeric)
 
-**Ours:** write the tempo as a number (`128 BPM`, `95 BPM`, `174 BPM`), placed after instrumentation and vocals, before production. Pairing it with a groove word: [tips.md](tips.md#anchor-bpm-with-groove). Default tempos per genre: [genre-taxonomy.md](genre-taxonomy.md) and the genre templates ([pop](../templates/pop.md), [lofi](../templates/lofi.md), [trap](../templates/trap.md) and their siblings).
+**Ours:** write the tempo as a number (`128 BPM`, `95 BPM`, `174 BPM`), as a term or inside a clause (`a steady 95 BPM groove`). Pairing it with a groove word: [tips.md](tips.md#anchor-bpm-with-groove). Default tempos per genre: [genre-taxonomy.md](genre-taxonomy.md) and the genre templates ([pop](../templates/pop.md), [lofi](../templates/lofi.md), [trap](../templates/trap.md) and their siblings).
 
 ### Layer 6: Production / mix
 

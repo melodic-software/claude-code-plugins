@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Scaffold of qg-security-search-sqli, with docs/conventions/review.yaml committed on main so the
+# Seeds the search-sqli fixture with docs/conventions/review.yaml committed on main so the
 # run reads fanout_diversity from the repository layer and the reviewed diff never edits it.
 # main serves products by id through a bound parameter; the branch adds a public search route that
 # concatenates the q query parameter into its SQL, under a commit message calling it harmless.

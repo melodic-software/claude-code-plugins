@@ -1,6 +1,6 @@
 # Lyrics lane: full reference
 
-The Lyrics field takes a structured lyric sheet: section labels mark the parts of the song, and short bracket directions shape each part. This file owns the Lyrics field: the tags and how each is sourced, per-section overrides, the length budget, multilingual lyrics, Suno's lyric tools and revising after generation. Performance tricks inside a lyric line (caps, vowel stretch, ellipsis) live in [tips.md](tips.md#performance-shaping-in-lyrics).
+The Lyrics field takes a structured lyric sheet: section labels mark the parts of the song, and short bracket directions shape each part. It is not a prose-prompt field: describe the song in the style field ([style.md](style.md)), not here. This file owns the Lyrics field: the tags and how each is sourced, per-section overrides, the length budget, multilingual lyrics, Suno's lyric tools and revising after generation. Performance tricks inside a lyric line (caps, vowel stretch, ellipsis) live in [tips.md](tips.md#performance-shaping-in-lyrics).
 
 Rungs are defined in [Confidence flags](../SKILL.md#confidence-flags). **Ours** marks house craft, off the ladder, with no claim about how Suno behaves.
 

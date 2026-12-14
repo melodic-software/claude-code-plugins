@@ -174,7 +174,9 @@ assert_exit "attended: two refusing guards deny" 2 "$RC"
 assert_contains "attended: the reason names the git refusal" "$ERR" "git reset --hard discards uncommitted work"
 assert_contains "attended: the reason names the delete too" "$ERR" "filesystem root"
 att_run 1 'git reset --hard; git commit --no-verify -m x'
-assert_exit "attended: a guard that denies outright still denies" 2 "$RC"
+assert_exit "a mixed refusal denies" 2 "$RC"
+assert_contains "a mixed refusal names the git reset refusal" "$ERR" "git reset --hard discards uncommitted work"
+assert_contains "a mixed refusal names the --no-verify refusal too" "$ERR" "skips the hooks on this git commit"
 rg_many=""
 for ((rg_i = 1; rg_i <= 600; rg_i++)); do rg_many+=" a$rg_i"; done
 rg_cds=""
@@ -1177,6 +1179,38 @@ over_run "$PAYLOAD" --max-command-len 16k "$TEST_TMPDIR/allow.sh"
 assert_eq "a --max-command-len that is not a whole number runs no guard" "" "$(cat "$SEEN")"
 assert_contains "a --max-command-len that is not a whole number is reported" "$OUT$ERR" "run-guards"
 
+stub bound.sh 'printf "bound=%s\n" "$HOOK_BPS_TIMEOUT" >>"'"$SEEN"'"'
+over_run "$PAYLOAD" --parse-timeout-cap 3 "$TEST_TMPDIR/bound.sh"
+assert_eq "--parse-timeout-cap lowers the shfmt parse bound the guards read" "bound=3" "$(cat "$SEEN")"
+over_run "$PAYLOAD" --parse-timeout-cap 0 "$TEST_TMPDIR/bound.sh"
+assert_eq "a --parse-timeout-cap that is not a positive whole number runs no guard" "" "$(cat "$SEEN")"
+BPS_MAX=$(sed -n 's/^HOOK_BPS_TIMEOUT_MAX=\([0-9]*\)$/\1/p' "$HOOK_DIR/hook-bash-parse.sh")
+if [[ "$BPS_MAX" =~ ^[1-9][0-9]*$ ]]; then
+  ok "hook-bash-parse.sh declares HOOK_BPS_TIMEOUT_MAX=$BPS_MAX"
+else
+  bad "hook-bash-parse.sh declares no HOOK_BPS_TIMEOUT_MAX"
+fi
+while IFS=$'\t' read -r row_name row_timeout row_cap; do
+  row_cap=${row_cap:-$BPS_MAX}
+  if ((row_cap + 4 <= row_timeout)); then
+    ok "$row_name: a parse bound of $row_cap s leaves 4 s of its $row_timeout s timeout"
+  else
+    bad "$row_name: a parse bound of $row_cap s does not leave 4 s of its $row_timeout s timeout; pass --parse-timeout-cap"
+  fi
+done < <(jq -r '.hooks | to_entries[] | .key as $ev | .value[] | .matcher as $m | .hooks[]
+  | select((.args // []) | any(endswith("/run-guards.sh")))
+  | [($ev + " " + ($m // "*")), (.timeout // 600), ((.args | index("--parse-timeout-cap")) as $i | if $i == null then "" else .args[$i + 1] end)]
+  | @tsv' "$HOOKS_JSON" | tr -d '\r')
+while IFS=$'\t' read -r row_name row_timeout; do
+  if ((3 * BPS_MAX + 5 + 4 <= row_timeout)); then
+    ok "$row_name: a refused command's three shfmt reads (parse, bash re-read, zsh probe) at the $BPS_MAX s maximum and the 5 s Windows seed parse fit its $row_timeout s timeout"
+  else
+    bad "$row_name: three reads at the $BPS_MAX s maximum and the seed parse do not fit its $row_timeout s timeout; lower HOOK_BPS_TIMEOUT_MAX"
+  fi
+done < <(jq -r '.hooks | to_entries[] | .key as $ev | .value[] | .matcher as $m | .hooks[]
+  | select((.args // []) | (any(endswith("/run-guards.sh")) and (index("--parse-timeout-cap") == null)))
+  | [($ev + " " + ($m // "*")), (.timeout // 600)] | @tsv' "$HOOKS_JSON" | tr -d '\r')
+
 BASH_ROW=$(jq -r '.hooks.PreToolUse[] | select(.matcher == "Bash|PowerShell") | .hooks[] | if (.args | type) == "array" then (.args | map(tostring) | join(" ")) else .command end' "$HOOKS_JSON")
 read -r -a BASH_ROW_TOKS <<<"$BASH_ROW"
 BASH_ROW_ARGS=()
@@ -1298,5 +1332,72 @@ assert_eq "shared parse: after a cut-short parse the next guard sees every segme
 assert_eq "shared parse: and the guard after it too" "$SHARE_ALONE" "$(share_by_label c)"
 assert_eq "shared parse: a cut-short parse is not kept, so the command is walked twice" "2" \
   "$(grep -cxF "$SHARE_WALK" "$SEEN.walks")"
+
+rewrite_stub() {
+  stub "$1" 'doc="{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"updatedInput\":{\"command\":\"'"$2"'\"},\"additionalContext\":\"rewrote '"$2"'\"}}"
+if declare -F run_guards::rewrite >/dev/null; then run_guards::rewrite "$doc" "BLOCKED: '"$3"'"; else hook::emit_document "$doc"; fi
+exit 0'
+}
+rewrite_stub rw1.sh 'echo one' 'rw1 fallback'
+rewrite_stub rw1b.sh 'echo one' 'rw1b fallback'
+rewrite_stub rw2.sh 'echo two' 'rw2 fallback'
+hui() { jq -r ".hookSpecificOutput.updatedInput.$1 // empty" <<<"$OUT" | tr -d '\r'; }
+
+run "$PAYLOAD" "$TEST_TMPDIR/rw1.sh"
+assert_exit "a lone rewrite exits 0" 0 "$RC"
+assert_eq "a lone rewrite: its updatedInput is carried" "echo one" "$(hui command)"
+assert_eq "a lone rewrite: its context is carried" "rewrote echo one" "$(hsd additionalContext)"
+assert_absent "a lone rewrite: the runner's refusal field is stripped" "$OUT" "_guardrailsRewriteRefusal"
+assert_absent "a lone rewrite: no permissionDecision" "$OUT" "permissionDecision"
+assert_silent "a lone rewrite: nothing on stderr" "$ERR"
+
+run "$PAYLOAD" "$TEST_TMPDIR/rw1.sh" "$TEST_TMPDIR/allow.sh" "$TEST_TMPDIR/ctx2.sh"
+assert_exit "two-guard merge: a rewrite beside a notice exits 0" 0 "$RC"
+assert_eq "two-guard merge: one JSON document" "1" "$(jq -s 'length' <<<"$OUT")"
+assert_eq "two-guard merge: the updatedInput is carried" "echo one" "$(hui command)"
+assert_eq "two-guard merge: both contexts, in order" $'rewrote echo one\n\nctx two' "$(hsd additionalContext)"
+assert_eq "two-guard merge: the notice's systemMessage is kept" "sys two" "$(jq -r '.systemMessage' <<<"$OUT" | tr -d '\r')"
+assert_absent "two-guard merge: the runner's refusal field is stripped" "$OUT" "_guardrailsRewriteRefusal"
+assert_absent "two-guard merge: no permissionDecision" "$OUT" "permissionDecision"
+
+run "$PAYLOAD" "$TEST_TMPDIR/rw1.sh" "$TEST_TMPDIR/rw2.sh"
+assert_exit "two guards returning different updatedInput: denied" 2 "$RC"
+assert_absent "two different rewrites: no updatedInput on stdout" "$OUT" "updatedInput"
+assert_contains "two different rewrites: the first guard's refusal" "$ERR" "BLOCKED: rw1 fallback"
+assert_contains "two different rewrites: the second guard's refusal" "$ERR" "BLOCKED: rw2 fallback"
+run "$PAYLOAD" "$TEST_TMPDIR/rw1.sh" "$TEST_TMPDIR/rw1b.sh"
+assert_exit "two guards returning the same updatedInput: denied, only a lone rewrite is carried" 2 "$RC"
+assert_absent "two same rewrites: no updatedInput on stdout" "$OUT" "updatedInput"
+
+run "$PAYLOAD" "$TEST_TMPDIR/rw1.sh" "$TEST_TMPDIR/block.sh"
+assert_exit "a rewrite beside an exit 2: denied" 2 "$RC"
+assert_absent "a rewrite beside an exit 2: no updatedInput on stdout" "$OUT" "updatedInput"
+assert_contains "a rewrite beside an exit 2: the blocking guard's reason" "$ERR" "BLOCKED: stub"
+assert_contains "a rewrite beside an exit 2: the rewriting guard's refusal" "$ERR" "BLOCKED: rw1 fallback"
+run "$PAYLOAD" "$TEST_TMPDIR/deny.sh" "$TEST_TMPDIR/rw1.sh"
+assert_exit "a rewrite beside a deny document: denied" 2 "$RC"
+assert_absent "a rewrite beside a deny document: no updatedInput on stdout" "$OUT" "updatedInput"
+assert_contains "a rewrite beside a deny document: the rewriting guard's refusal" "$ERR" "BLOCKED: rw1 fallback"
+run "$PAYLOAD" "$TEST_TMPDIR/rw1.sh" "$TEST_TMPDIR/ask1.sh"
+assert_exit "a rewrite beside an ask document: denied" 2 "$RC"
+assert_absent "a rewrite beside an ask document: no updatedInput on stdout" "$OUT" "updatedInput"
+assert_absent "a rewrite beside an ask document: no ask on stdout" "$OUT" '"ask"'
+run "$PAYLOAD" "$TEST_TMPDIR/rw1.sh" "$TEST_TMPDIR/crash.sh"
+assert_exit "a rewrite beside a guard error: denied" 2 "$RC"
+assert_absent "a rewrite beside a guard error: no updatedInput on stdout" "$OUT" "updatedInput"
+run "$PAYLOAD" "$TEST_TMPDIR/restdeep.sh" "$TEST_TMPDIR/ctx1.sh" "$TEST_TMPDIR/rw1.sh"
+assert_exit "a rewrite from a fresh dispatcher: exits 0" 0 "$RC"
+assert_eq "a rewrite from a fresh dispatcher: its updatedInput is carried" "echo one" "$(hui command)"
+assert_absent "a rewrite from a fresh dispatcher: the refusal field is stripped" "$OUT" "_guardrailsRewriteRefusal"
+stub rawrw.sh 'hook::emit_document "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"updatedInput\":{\"command\":\"echo raw\"}}}"'
+run "$PAYLOAD" "$TEST_TMPDIR/rawrw.sh" "$TEST_TMPDIR/ctx1.sh"
+assert_absent "an updatedInput not handed to run_guards::rewrite is not merged in" "$OUT" "echo raw"
+run "$PAYLOAD" "$TEST_TMPDIR/rw1.sh" "$TEST_TMPDIR/rawrw.sh"
+assert_exit "a rewrite beside a raw updatedInput: denied, since the merge carries neither" 2 "$RC"
+assert_absent "a rewrite beside a raw updatedInput: no updatedInput on stdout" "$OUT" "updatedInput"
+assert_contains "a rewrite beside a raw updatedInput: the rewriting guard's refusal" "$ERR" "BLOCKED: rw1 fallback"
+standalone=$(bash "$TEST_TMPDIR/rw1.sh" <<<"$PAYLOAD")
+assert_absent "a rewriting guard run alone prints no refusal field" "$standalone" "_guardrailsRewriteRefusal"
+assert_contains "a rewriting guard run alone prints its updatedInput" "$standalone" '"updatedInput"'
 
 report

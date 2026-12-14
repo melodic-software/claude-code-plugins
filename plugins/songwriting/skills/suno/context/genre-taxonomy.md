@@ -582,7 +582,7 @@ When the row and this fallback both miss, offer routes built on the user's own s
   `../templates/edm.md`, `../templates/jazz.md`, `../templates/classical.md`,
   `../templates/folk.md`, `../templates/metal.md`, `../templates/ambient.md`,
   `../templates/lofi.md`, and `../templates/rnb.md`
-- 6-layer formula: [Load-bearing fundamentals](../SKILL.md#load-bearing-fundamentals)
+- Six layers: [Load-bearing fundamentals](../SKILL.md#load-bearing-fundamentals)
 - Confidence policy: [Confidence flags](../SKILL.md#confidence-flags)
 - Style-prompt construction details: `style.md`
 - Live research recipes for niche genres: `research-recipes.md`

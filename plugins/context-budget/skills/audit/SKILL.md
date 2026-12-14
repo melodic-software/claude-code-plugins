@@ -404,7 +404,9 @@ Write posture splits by scope, and the split is not negotiable:
   edit, fully resolved and paste-ready, for the operator to apply, as for user-global settings.
   It does not see a settings write made through `Bash` or `PowerShell`, or one rendered into
   place by another program such as a dotfile manager (the guardrails README's "Settings-write
-  ask" section names each route and records why the hook is not widened).
+  ask" section names each route and records why the hook is not widened). It is a checkpoint, not a
+  guarantee: `disableAllHooks` turns it off with every other hook, and it lets the write through
+  if the hook itself fails; say so before describing the protection.
 - **User-global** (`~/.claude/settings.json`): **never written by this skill.** Print the exact
   edit, fully resolved and paste-ready; applying it is the operator's. This skill never counts a
   protected-path prompt as a person confirming the write, so print-only is the posture. **Every

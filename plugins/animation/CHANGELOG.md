@@ -3,6 +3,12 @@
 All notable changes to the `animation` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.0.5] - 2026-12-14
+
+### Changed
+
+- **`produce`: the independent-review brief puts the pack check output in its own `<check_output>` tag**, apart from the reviewer's instructions.
+
 ## [3.0.4] - 2026-12-13
 
 ### Fixed

@@ -41,7 +41,9 @@ A key is `kind[/cause][/hook][/reason][/reply]`:
 - `prompt-approved`: the person approved a permission prompt. The collector does not count a
   decision with `reasonType: rule` as one, whatever its `user_*` source.
 - `agent-ask/<reply>`, `handoff/<reply>`: what the person replied: `approve`, `correction`,
-  `rejected` or `other`.
+  `rejected` or `other`. A hand-off is read from the agent's whole last message, including a
+  `Needs you` or `Decision needed` section; `handoff/rejected` means the reply's first line asked
+  the agent to do the step itself ("do it for me"), so the step was the agent's to run.
 - `user-command`, `correction`, `approve-reply`, `interrupt`.
 - `subagent-stop`: an interrupt marker in a subagent or Workflow agent transcript; it maps to no
   class, since the person's own stop is the main side's `interrupt`.

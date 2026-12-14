@@ -252,7 +252,7 @@ When the first Create misses, don't keep re-rolling the same prompt:
    - "aggressive lullaby": pick energetic or soft
    - "ambient drum'n'bass": pick still or fast
 
-   Rebuild the prompt from scratch using the [6-layer formula](../SKILL.md#load-bearing-fundamentals)
+   Rebuild the prompt from scratch, covering the [six layers](../SKILL.md#load-bearing-fundamentals)
 
 **Spending.** The agent decides how many Creates to run within the user's balance, without asking:
 

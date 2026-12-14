@@ -105,6 +105,37 @@ quiet "home path in a here-doc that feeds another command, not the post" "python
 print(open('$HOME_PATH').read())
 EOF
 gh pr comment 12 --body 'done'"
+BF="/ho""me/alice/wt/.work/pr-body-2586.md"
+quiet "python heredoc writing the --body-file it then posts" "python3 - <<'EOF'
+new = 'Closes #2586'
+open('$BF','w').write(new)
+EOF
+gh pr edit 2586 -R o/r --body-file $BF"
+deny "python heredoc writing the --body-file, its body naming that same path" "python3 - <<'EOF'
+open('$BF','w').write('draft kept at $BF')
+EOF
+gh pr edit 2586 -R o/r --body-file $BF" path
+deny "a heredoc body naming its own path in prose, written by a redirect" "cat > $BF <<'EOF'
+draft kept at $BF
+EOF
+gh pr edit 2586 -R o/r --body-file $BF" path
+deny "python heredoc writing the --body-file, its body naming another home path" "python3 - <<'EOF'
+new = 'log at $HOME_PATH'
+open('$BF','w').write(new)
+EOF
+gh pr edit 2586 -R o/r --body-file $BF" path
+deny "a stdin body naming another post's body-file path" "gh pr edit 1 -R o/r --body-file $BF; gh issue comment 2 -R o/r --body-file - <<'EOF'
+see $BF
+EOF" path
+SBF="/ho""me/alice/b"
+deny "a short body-file path does not mask a longer home path it starts" "cat > $SBF <<'EOF'
+log at ${SBF}uild/x.log
+EOF
+gh pr edit 2586 -R o/r --body-file $SBF" path
+deny "heredoc body naming a home path that only shares the body file's prefix" "cat > $BF <<'EOF'
+see ${BF%.md}-notes.md
+EOF
+gh pr edit 2586 -R o/r --body-file $BF" path
 quiet "hosted-runner path in a quoted CI log" "gh pr comment 12 --body 'CI failed: /ho""me/runner/work/r/r/x.sh: line 3: unbound variable'"
 quiet "generic Windows checkout root in a bug report" "gh pr comment 12 --body 'Reproduced on the Windows lane in D:\\re""pos\\claude-code-plugins: the hook exits 2.'"
 quiet "home-dir body file through a quoted \$(cat)" "gh pr comment 12 --body \"\$(cat /ho""me/alice/r/.tmp/body.md)\""

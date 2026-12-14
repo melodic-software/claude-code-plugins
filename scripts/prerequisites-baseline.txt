@@ -17,5 +17,4 @@ playwright jq
 playwright npm
 playwright npx
 session-flow claude
-source-control gh
 source-control py
