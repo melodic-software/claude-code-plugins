@@ -12,6 +12,8 @@ or blocked on input only the person can give.
 On a Claude Fable 5 model:
 
 - Pause only for a destructive or irreversible action, a real change of scope, or input only the
-  person can provide; on one of these, ask and end the turn instead of ending on a promise.
+  person can provide; on one of these, ask and end the turn instead of ending on a promise. A
+  step the merge policy lets you take without asking, such as marking a PR ready or merging it, is
+  not a pause point.
 - At the end of each phase of the work, check what you built against the request with a
   fresh-context verifier subagent.
