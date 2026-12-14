@@ -41,6 +41,7 @@ the behavior and look up the stack's own form. A rule that ends in **Audit:** gi
 - [View swap in one container: `view-swap`](#view-swap-in-one-container-view-swap)
 - [Container transform: `container-transform`](#container-transform-container-transform)
 - [Image zoom: `image-zoom`](#image-zoom-image-zoom)
+- [Comparison slider: `comparison-slider`](#comparison-slider-comparison-slider)
 - [Path morph: `path-morph`](#path-morph-path-morph)
 - [Drop into a container: `drop-into-container`](#drop-into-a-container-drop-into-container)
 - [Looping animation: `looping`](#looping-animation-looping)
@@ -56,6 +57,7 @@ the behavior and look up the stack's own form. A rule that ends in **Audit:** gi
 ## Button press: `press`
 
 - Any pressable element scales down slightly on press (`animation.scale.press`) and back on release.
+  It is there to acknowledge the press.
 - Role `press`, curve `out`. Feedback starts on press-down, never on release.
 - Children scale with it, which is what reads as physical.
 - No hover gate: a press is real on touch.
@@ -70,6 +72,8 @@ the behavior and look up the stack's own form. A rule that ends in **Audit:** gi
 - What may be skipped is the scale, not the pressed state: a button that skips it still shows
   `:active` some other way, such as a color shift, and a button with no `:active` state at all is
   the `forms` concern's finding.
+- A disabled control gets no press scale, whether it is disabled natively, by `aria-disabled`, or by a
+  disabled fieldset around it.
 
 **Audit: Suggestion.** A press scale below `animation.scale.press_min`. The project's value stands;
 the finding names the key and its resolved value.
@@ -142,7 +146,8 @@ component library exposes the trigger side; mirror it for right-to-left.
 - **Recheck trigger**: either library renames its delay-skip setting or its instant-open state.
 
 **Audit: Suggestion.** Sequential tooltips that each wait for the delay: a tooltip provider that's
-missing or mounted per tooltip instead of once.
+missing or mounted per tooltip instead of once. Or the opposite: a first tooltip that opens on hover
+with no delay, well under `animation.delay_ms.tooltip`.
 
 ## Modal and dialog: `modal`
 
@@ -153,8 +158,9 @@ missing or mounted per tooltip instead of once.
   they move as one unit.
 - Role `large` at most, curve `out`, though most modals feel right well short of the limit.
   Closing a modal is a permanent exit, so it accelerates away on `in` (`catalog.md`, "Easing").
-- The backdrop fades on the same timing, so both read as one surface. The CSS is the dialog recipe
-  in `/user-interface:write-css`.
+- The backdrop fades on the same timing, so both read as one surface. It stops taking the pointer once
+  closing starts (`catalog.md`, "Interruption and exit"). The CSS is the dialog recipe in
+  `/user-interface:write-css`.
 - Avoid: sliding modals in from off-screen, scaling from 0, bounce on a dialog (a dialog is
   already an interruption, and bounce makes it more intrusive).
 
@@ -180,13 +186,22 @@ what a scale stretches on the way, and how to correct it, is `catalog.md` "Prope
 
 - Slides in from its edge by its own full size (a percent translate) with a translate transition,
   which stays interruptible because users close drawers mid-open, and leaves through the same
-  edge, faster. The backdrop fades with the same timing. A drawer with a gap around it travels
-  further than its own size (`catalog.md`, "Properties").
+  edge, faster. The backdrop fades with the same timing and lets go of the pointer as `modal` says. A
+  drawer with a gap around it travels further than its own size (`catalog.md`, "Properties").
 - Role `drawer`, curve `drawer`, on the way in and on the way out: a drawer leaves but stays nearby.
   A small floating drawer that does not span the screen takes `small` or `medium` instead.
 - The open drawer rests at `transform: none`, for the reason in `section-entrance`.
 - Dragging it turns it into a gesture: `drag-to-dismiss` and `gestures.md`. If the drawer is
   draggable (mobile sheet), use a spring so release velocity carries into the animation.
+- Give a sheet with several resting heights named ones: a share of the screen when the sheet should
+  scale with the device, a fixed size when named content must always show. Which one a release settles
+  on is `gestures.md` `momentum-projection`.
+- A sheet people can resize shows a grabber that also changes its height on tap and from the keyboard,
+  so resizing never needs a drag (`gestures.md` `drag-details`).
+- A sheet with several resting heights dims and blocks the page at every height by default. When it is
+  meant to sit beside the page, pick the height up to which the page stays visible and usable, and dim
+  and block only above it. Up to that height it is not modal, so it neither traps focus nor makes the
+  page inert.
 
 Illustration (CSS):
 
@@ -203,7 +218,11 @@ Illustration (CSS):
 - Enters with translate + fade from its screen edge (at the bottom edge, up from
   `animation.travel_px.large` below), within `animation.duration_ms.large`, ease-out. Exit: fade +
   small translate toward the edge, faster. A dismissed toast is a permanent exit, so it leaves on
-  `in`.
+  `in`. Entering by its own height from the edge it is anchored to is an accepted alternative.
+- A swipe may dismiss it in the directions its position and the platform allow; a corner toast may take
+  its edge and its side. A committed swipe carries it out along the swipe from where the finger let go,
+  keeping its velocity (`gestures.md` `velocity-handoff`), never back to a fixed path. The fade toward
+  the edge above is for a timeout or a close button.
 - Motion that retargets from the current value, never a restarting keyframe, because toasts arrive
   in bursts.
 - When stacking, move existing toasts with `transform` (never re-layout), same easing, and use a
@@ -226,6 +245,11 @@ Toasts or cards piled behind the front one, which is index 0.
   written after a scale is scaled too, so the steps shrink.
 - Keyboard focus never lands on a covered item. Either the stack expands when focus enters it, or
   the covered items stay out of the focus order.
+- A toast stack also spreads on hover and on tap; a project may keep it spread. Spread, each toast sits
+  back by the measured heights of the toasts in front of it plus one gap per position, never by its
+  index times one height.
+- The gaps between spread toasts belong to the stack: fill them with a hit region, so crossing one ends
+  neither the spread nor the hover pause.
 - A toast stack shows as many items as `toast` says. How many cards a card stack shows is the
   project's choice.
 - Sheets and dialogs never stack this way. How many show at once is `../component-libraries.md` for
@@ -246,11 +270,16 @@ Toasts or cards piled behind the front one, which is index 0.
 - Items of a list or grid the user sees occasionally fade and rise a few pixels into place, at the
   stagger interval (`catalog.md`, "Stagger").
 - Never on a list the user scrolls past all day, and never blocking interaction while it plays.
+- In a virtualized list, rows mount and unmount as the user scrolls, so a row entrance replays each time
+  the row comes back into view. Animate only the rows the data adds (`list-insert`) or reorders, never a
+  row that mounts because of scrolling.
 
 ## Section entrance, split then stagger: `section-entrance`
 
 For page/section entrances, never move one monolithic wrapper. Carve the content into meaningful
 pieces (heading, supporting copy, call to action) and offset each by `animation.stagger_ms.section`.
+The heading travels further and runs longer than what supports it, and the gaps shrink toward the end
+(`catalog.md`, "Choreography").
 The softest layered enter pairs a fade with a short upward travel (`animation.travel_px.medium`)
 while a light blur of `animation.blur_px.soften` melts away. Hero headlines can go finer-grained:
 per-word offsets of `animation.stagger_ms.word`.
@@ -266,21 +295,30 @@ any of those, or an identity value left in place of `none` (`translate: 0 0`, `s
 `translateX(0)`), keeps the element a containing block: a `position: fixed` menu, dialog or toast
 inside it is then placed against the section instead of the viewport.
 
-Illustration (CSS; set `--n` per child, 0, 1, 2 and so on, in the markup):
+Illustration (CSS; `.lead` is the heading. Set `--at` per child in the markup, for example 0, 1 and
+1.75, so each gap is shorter than the last):
 
 ```css
 .entrance > * {
-  animation: rise-in {{animation.duration_ms.large}}ms cubic-bezier({{animation.easing.out}}) backwards;
-  animation-delay: calc(var(--n, 0) * {{animation.stagger_ms.section}}ms);
+  animation: rise-in {{animation.duration_ms.medium}}ms cubic-bezier({{animation.easing.out}}) backwards;
+  animation-delay: calc(var(--at, 0) * {{animation.stagger_ms.section}}ms);
+}
+.entrance > .lead {
+  --rise: {{animation.travel_px.large}}px;
+  animation-duration: {{animation.duration_ms.large}}ms;
 }
 @keyframes rise-in {
   from {
     opacity: 0;
-    translate: 0 {{animation.travel_px.medium}}px;
+    translate: 0 var(--rise, {{animation.travel_px.medium}}px);
     filter: blur({{animation.blur_px.soften}}px);
   }
 }
 ```
+
+**Audit: Important.** An element that can hold a `position: fixed` menu, dialog or toast and rests on a
+`forwards` fill or an identity transform instead of `none`, with that fixed element not moved to the
+document root.
 
 - **Pointer**: MDN, "Layout and the containing block", "Identifying the containing block",
   <https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Display/Containing_block>.
@@ -455,18 +493,21 @@ same container (`catalog.md`, "Choreography").
 - The content fade lengthens with the resize distance, clamped within the role: a tiny
   resize with a full-length fade reads as a flicker.
 - Two dense views in a container resizing on both axes nearly sequence instead: the old view fades
-  in a short slice at the start of the resize, well under its role, and the new one starts just
-  before the old is gone and fades in while the container still grows. The alternative is a
-  duplicate of the leaving view on top, fading out on its own path:
+  out in a short slice at the start of the resize, well under its role
+  (`animation.duration_ms.exit_factor` does not set it), and the new one starts just before the old is
+  gone and fades in while the container still grows. The alternative is a duplicate of the leaving view
+  on top, fading out on its own path:
   - The duplicate scales evenly to fit the container's width or height and is clipped, never
     stretched on one axis. It is the one exception to text never scaling with its box
     (`../types/web.md`, "Motion and interaction").
   - While it is mounted, its layer takes no pointer input and is inert, so clicks, Tab and screen
     readers reach only the live view (`../types/web/layout.md` section 7,
     `../types/web/accessibility.md` section 5).
-- Direction follows the step: forward and back slide opposite ways. A leaving view reads its
-  direction when its exit starts, so the newest direction has to reach it; how a stack passes it is
-  a run-time lookup.
+- Direction follows the step: in a flow, forward and back slide opposite ways. Peers have no direction:
+  top-level destinations (a tab bar, a bottom navigation) and tabs with no swipe change at once or
+  crossfade, and panels the user can swipe between may slide with the swipe. The tab indicator may
+  still slide (`tab-indicator`). A leaving view reads its direction when its exit starts, so the newest
+  direction has to reach it; how a stack passes it is a run-time lookup.
 - Sibling panels of unequal width slide one fixed distance, which the project picks, so both move at
   one speed. A percent of each panel's own width gives two speeds.
 - Small containers or near-identical views take a crossfade with a few pixels of shift, or with a
@@ -514,6 +555,17 @@ Where the technique is described:
   <https://developer.android.com/develop/ui/views/animations/transitions/start-activity>.
 - **As of**: 2026-12-13.
 - **Recheck trigger**: either page replaces the transform technique it describes.
+
+## Comparison slider: `comparison-slider`
+
+Two images or views in one box, and a handle that shows more of one and less of the other.
+
+- Both layers fill the same box. One position value clips the top layer. When each layer is masked
+  instead, both clips come from that one value, on opposite sides.
+- No transition while dragging: the clip follows the handle 1:1 (`gestures.md`, `direct-manipulation`).
+- Drive it with a native range input laid over the box, with a label that says what it compares and a
+  visible focus style. That one control gives the keyboard, a click on the track and the drag, so
+  dragging is never the only way (`gestures.md`, `drag-details`).
 
 ## Path morph: `path-morph`
 
@@ -649,16 +701,22 @@ A line, a fill or a drawing whose progress is the scroll position. The CSS is th
 ## Drag to dismiss: `drag-to-dismiss`
 
 - The element follows the pointer 1:1 from where it was grabbed.
-- It dismisses when dragged past `animation.gesture.distance_threshold` (a fraction of its travel,
-  0 to 1) or released fast enough, so a flick is enough. How speed is measured depends on the
-  element:
-  - A small element, such as a toast: the average over the swipe (`swipeAmount / timeTaken`),
-    compared with `animation.gesture.velocity_threshold`.
+- It dismisses when dragged past `animation.gesture.distance_threshold` in a direction it can leave by
+  (a fraction of its travel, 0 to 1) or released fast enough in that direction, so a flick is enough.
+  How speed is measured depends on the element:
+  - A small element, such as a toast: the average over the swipe in that direction
+    (`swipeAmount / timeTaken`), compared with `animation.gesture.velocity_threshold`.
   - A drawer or sheet: the release velocity in the dismiss direction, compared with
     `animation.gesture.velocity_threshold_large`.
+- An edge-attached surface (a sheet, a drawer, a side panel) leaves only toward the edge it entered
+  from. A fast release the other way springs back, and a drag that way past its fully open position
+  meets edge resistance (`gestures.md` `rubber-banding`).
+- Which directions a toast may leave by is `toast`. A committed release continues along the swipe with
+  its release velocity.
 - Otherwise it springs back fast with the release velocity; a slow return feels out of sync
   with the user's gesture.
-- Pointer capture, multi-touch protection, resistance past the edge: `gestures.md`.
+- Pointer capture, multi-touch protection, resistance past the edge, and which touches inside the
+  element may start the drag: `gestures.md` `drag-details`, `rubber-banding` and `gesture-intent`.
 
 ## Crossfade mask: `crossfade-mask`
 

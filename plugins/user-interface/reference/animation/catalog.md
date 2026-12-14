@@ -28,8 +28,8 @@ That config is `config.values.animation` in the output of `scripts/detect.mjs --
 detect cannot run, it is the `animation:` block of `reference/defaults.yaml`.
 
 Animation in a product interface is feedback, not decoration. The best UI animations go unnoticed:
-they make the interface feel fast, then stay out of the way. Default to
-less: a fast, well-eased 200ms transition beats an elaborate 500ms sequence every time. When in
+they make the interface feel quick, continuous from one state to the next, and physical, then they
+stay out of the way. Default to less: a fast, well-eased 200ms transition beats an elaborate 500ms sequence every time. When in
 doubt, don't animate. When you do animate, be exact. Easing and duration are decisions, not
 defaults you inherit from a snippet.
 
@@ -87,7 +87,9 @@ A frequently seen animation costs the user its full duration on every repeat.
 - When the user asks for different data, the change from the old values to the new ones may animate,
   to prevent a jarring change: a mark that stands for the same data item moves to its new value, and
   a new or removed item enters or leaves instead. This is allowed, never required, and covers the
-  change itself, not a trend played back as an animation. Basis: [Heer and
+  change itself, not a trend played back as an animation. A sort or a filter is such a change.
+  Replaying values on a page load, or on a refresh that changed nothing, is decoration: remove it.
+  Basis: [Heer and
   Robertson](https://doi.org/10.1109/TVCG.2007.70539). What stays on screen until the new data
   arrives is [layout stability, section
   2](../types/web/layout-stability.md#2-reserve-the-space-before-the-content-arrives).
@@ -128,6 +130,10 @@ it.
 
 Every animation answers "why does this move?": feedback, spatial continuity, state change, or
 preventing a jarring jump. "Looks cool" on a frequently-seen element is a block.
+
+Judge the whole page or flow, not only each animation. Several that each pass the gate still compete
+for attention when they play in one view: keep the few that tell the user the most, and let the rest
+change without moving.
 
 `fade-in-up` on scroll for every block, staggered children everywhere, `hover:scale-105` on cards,
 pulsing blobs: motion applied by default instead of by decision. The scroll entrances are graded by
@@ -227,7 +233,8 @@ project's existing stack does the job.
   A resize done one of these ways is not a finding; any other is graded by how often it happens
   (`performance.md` `swap-down-a-tier`).
 - **A clip** (an inset rectangle that eats in from each side) is a strong reveal tool: reveal on
-  scroll, a hold-to-confirm fill, a tab highlight, a comparison slider.
+  scroll, a hold-to-confirm fill, a tab highlight, a comparison slider (`behaviors.md`
+  `comparison-slider`).
 - **A translate in percent** moves by the element's own size, so an element of unknown height can
   slide fully out of view. Prefer it over a fixed pixel distance for an element that leaves the view
   completely; panels that replace each other in one container are `behaviors.md` `view-swap`.
@@ -252,6 +259,8 @@ project's existing stack does the job.
   `animation.scale.enter` (or `animation.scale.enter_small` for small elements) with `opacity: 0`,
   and settle to full scale and opacity. A start near `animation.scale.enter` keeps a shape, and so
   does one as low as 0.9; nothing in the physical world appears from nothing.
+- The start scale sets how noticeable the entrance is, and nearer 1 is subtler: small or frequent
+  elements start at `animation.scale.enter_small`, the rest at `animation.scale.enter`.
 - An element scaling up from nothing reads as a glitch; real objects always have a visible shape.
   The same goes for a toast that travels the full viewport height to arrive. Travel distances stay
   small (`animation.travel_px.medium` to `animation.travel_px.large`) unless the element really is
@@ -277,7 +286,9 @@ project's existing stack does the job.
 
 **Audit: Important.** An entrance from `scale(0)`, `scale: 0` or `initial={{ scale: 0 }}`, or a
 small element arriving from `translateY(100vh)` or `translateY(100%)`. A piece of split text rising
-inside the line that clips it (`behaviors.md` `text-reveal`) is not one.
+inside the line that clips it (`behaviors.md` `text-reveal`) is not one. A toast, drawer or sheet
+that enters from the screen edge it is anchored to by its own height (`translateY(100%)`) is not one
+either: a percent resolves against the element's own box.
 
 **Audit: Important.** An overlay and its content (a dialog and its backdrop, a drawer and its
 backdrop) with different durations or easing.
@@ -354,6 +365,11 @@ cubic Bezier whose last y control value sits above 1 overshoots without a spring
 by the pixels it overshoots over the actual travel, checked by sampling the curve, since a value
 barely above 1 overshoots by under a pixel.
 
+A keyframe animation's timing function runs once in each interval between stops, so a decelerating
+curve slows into every stop, and a curve on the last stop does nothing. For one continuous movement
+use two stops, a transition, curves set on purpose per stop, or the Web Animations API with the
+easing on the effect.
+
 **Audit: Important.** `ease-in` (not `ease-in-out`) on an entrance or on-screen motion, in a
 `transition`, an `animation`, a library's `ease` prop or a utility class.
 
@@ -366,6 +382,12 @@ drawer or popover that its trigger can close while it is open leaves on the curv
 - no curve at all, which gets the mechanism's own default (CSS `ease`, the Web Animations API
   `linear`, a utility framework's own);
 - the bare `ease-in` keyword on a permanent exit instead of an accelerate curve.
+
+**Audit: Suggestion.** One animation-level curve on a keyframe animation with more than two stops
+that is meant as one movement.
+
+**Audit: Suggestion.** An exit that both fades and moves, where the element is still clearly visible
+when the movement ends. Read the opacity at that moment, and fix the fade's curve before its length.
 
 Not findings: a hover, color or shadow change on `ease` (item 3), constant-rate motion on `linear`
 (item 4), and the gentler curves `personality` allows.
@@ -480,12 +502,16 @@ in `/user-interface:write-css`.
   restarts from its first frame is wrong there. A drawer closed while it's still opening jumps to
   fully open and then plays the close. A toast stack that re-runs its entrance whenever a sibling
   is added flickers. Transitions and springs retarget from wherever the element currently is.
+- **The input decides the state, not the animation.** State, focus and data change when the user
+  acts. An animation-end callback or a timer sized to a duration never sets them: every new input
+  cancels what is still pending, and an unmount that waits for an exit checks first that the element
+  is still meant to be closed.
 - **A view transition does not retarget.** Starting another skips the running one to its end state,
   and while it runs its scope ignores input: the whole page for a document-scoped transition, only
   the element for an element-scoped one, whose support is read from [its compat
   entry](https://developer.mozilla.org/en-US/docs/Web/API/Element/startViewTransition#browser_compatibility).
-- Put on the human list: "open and close each drawer, menu, and accordion as fast as you can and
-  watch for jumps".
+- Put on the human list: "open and close each drawer, menu, and accordion as fast as you can, watch
+  for jumps, and check that it settles in the state of the last press".
 - **Asymmetric timing where the user is deciding.** A deliberate phase (holding to confirm a
   destructive action) is slow and linear, because it is progress; the system's response on release
   is fast.
@@ -495,8 +521,12 @@ in `/user-interface:write-css`.
 - **Exits exist.** An element that animates in and then vanishes instantly severs the spatial
   context the entrance built. In a component framework the cause is usually conditional rendering
   with no presence wrapper: the node unmounts before any exit can play.
-- **A closing backdrop lets go of the pointer.** It takes `pointer-events: none` as soon as its overlay
-  starts to close, so the page under it answers while the backdrop is still fading.
+- **A closing overlay lets go of the pointer.** Its backdrop takes `pointer-events: none` as soon as
+  it starts to close, so a press on the page under it works while the backdrop is still fading. The
+  closing panel lets go too, unless the user can grab it back mid-close (`gestures.md`
+  `interruptible`). The press that closes the overlay is spent on closing it and never also activates
+  what lies beneath. This covers hand-rolled and library overlays; the native dialog recipe in
+  `/user-interface:write-css` needs no change.
 - **Masking a crossfade that will not settle.** When two overlapping states stay visible however
   the easing and duration are tuned, a small blur during the transition blends them into one
   perceived change. Keep it small: blur cost grows with radius and area (`performance.md`).
@@ -517,6 +547,9 @@ Illustration (CSS):
 .side-panel[data-open] { animation: panel-in 240ms var(--ease-out, ease-out) forwards; }
 ```
 
+Hunt for: an in-progress flag that returns early, a trigger disabled while something moves, and an
+end handler or a duration-sized timer that sets state or moves focus.
+
 **Audit: Important.** Motion that restarts or locks where it should retarget. Rapidly-triggered or
 gesture motion is interruptible: transitions or springs that retarget, not `@keyframes` restarting
 from zero. Any of:
@@ -532,6 +565,10 @@ from zero. Any of:
 Not a finding: enter and exit keyframes keyed to the open state, when the component library's
 presence waits only on CSS animations (look it up for the project's library). Where it waits for a
 transition too, prefer the transition.
+
+**Audit: Important.** State, focus or data that changes in an animation-end callback or in a timer
+sized to a duration, or an exit's end handler that unmounts without checking the current state. A
+control that ignores input while it moves is Blocking.
 
 **Audit: Important.** An entrance with no exit: a conditionally rendered element with an exit
 defined but nothing that keeps it mounted while the exit plays (an animation library's exit with no
@@ -597,8 +634,9 @@ moving parts, then run what is left in parallel unless the order means something
    - *Overlap* (a stagger, `stagger` above): order means something (reading order, cause and
      effect) and showing both at once would not look broken.
    - *Sequence*: showing both at once would look broken, such as two dense views in a container
-     resizing on both axes, one element visibly passing through another, or a drawing whose
-     second stroke is the effect of the first. Start the second part slightly before the first ends
+     resizing on both axes (behaviors.md `view-swap`), one element visibly passing through another,
+     or a drawing whose second stroke is the effect of the first. Parallel movements that cross or
+     crowd each other read as noise. Start the second part slightly before the first ends
      so the handoff reads as one gesture. An item that drops into a container is the worked case:
      behaviors.md `drop-into-container`.
    - *Carry*: when a child's own path cannot be controlled (a shared-layout transition), move its
@@ -614,7 +652,8 @@ moving parts, then run what is left in parallel unless the order means something
    of the same family.
 6. **Hook each secondary effect to a point in the lead's motion** (when it starts, lands or
    settles), on the event that causes it, rather than to a delay picked by eye. Accents land with
-   the lead's arrival. When the same action repeats with its setup already in place, it skips the
+   the lead's arrival. When several accents share that moment, the most important lands first and
+   the rest follow close behind. When the same action repeats with its setup already in place, it skips the
    buildup and plays at once. When it repeats with the sequence already at its end state, the press
    feedback acknowledges it (behaviors.md `press`) and resets when the interaction ends.
 7. **Fit the timing to how much changed.** A container resizing by a large amount needs its
@@ -650,7 +689,8 @@ the container, connects them. Never morph between unrelated elements.
 **Audit: Suggestion.** A container that animates its own entrance while its children also stagger
 in; a staggered group whose lead, support and decoration all share one distance and curve; a group
 exit that staggers in reverse; a sequence that waits for one part to finish where the parts could
-run together. An icon swap that plays a short exit first, within the limit behaviors.md `icon-swap`
+run together; two or more elements that make lead-sized moves on one event and cross or crowd each
+other (parts of one object moving together are not this finding). An icon swap that plays a short exit first, within the limit behaviors.md `icon-swap`
 gives, is accepted.
 
 ## Reduced motion: `reduced-motion`
@@ -685,10 +725,16 @@ fades; a multi-step form that slides crossfades instead. Never zero out feedback
 - **Smooth scrolling** is opt-in under `no-preference`, not opt-out under `reduce`; the CSS is the
   anchor-target recipe in `/user-interface:write-css`.
 - Avoid large moving backgrounds, slow looping oscillations and abrupt brightness jumps even without
-  the setting. The one exception is ambient motion on a small element of an illustration, on the
+  the setting. Apple's guidance for its immersive platform warns against movement that repeats at
+  around 0.2 Hz, about one cycle every five seconds. That is that platform's figure, not a floor for
+  the web. The one exception is ambient motion on a small element of an illustration, on the
   terms of [marketing pages, section
   2](../types/web/marketing-pages.md#2-motion-follows-the-visitor); never a background, a full-bleed
   layer or a large area.
+- A flicker or blink also has a hard limit that holds with motion allowed:
+  [accessibility, section
+  18](../types/web/accessibility.md#18-nothing-flashes-fast-enough-to-cause-a-seizure).
+- SVG's declarative animation ignores this query and needs its own guard (`cheapest-tool`).
 - How the stack reads the setting (a media query, a platform accessibility API, a library hook) is
   a lookup for the stack's own docs. In script, read it with
   `window.matchMedia("(prefers-reduced-motion: reduce)")` at start, subscribe to its `change` event,
@@ -697,6 +743,13 @@ fades; a multi-step form that slides crossfades instead. Never zero out feedback
 - Where an animation library has an app-wide reduced-motion setting, set it explicitly to follow the
   OS setting rather than leave it at the library's default, which its own documentation states.
   Check what that setting turns off, and guard any size animation it leaves running.
+
+Source of the 0.2 Hz figure:
+
+- **Pointer**: Apple Human Interface Guidelines, "Motion", the visionOS section,
+  <https://developer.apple.com/design/human-interface-guidelines/motion>
+- **As of**: 2026-12-13
+- **Recheck trigger**: the page drops or changes the frequency.
 
 Verify with the browser's rendering tools, emulating `prefers-reduced-motion: reduce`. The common
 failure is a "reduced" variant that still moves because one transform lives in a shared class.
@@ -768,8 +821,8 @@ When the result depends on feel that code cannot settle (a crossfade, a spring's
 entering list), say so and name the check instead of guessing a value:
 
 - Play it at two to five times its duration, or step through it frame by frame in the platform's
-  animation inspector, to see whether coordinated properties stay in sync and the easing ends
-  cleanly. Animation feels off and you can't say why: screen-record it and scrub frame by frame;
+  animation inspector, to see whether coordinated properties stay in sync, the element scales from
+  the right point and the easing ends cleanly. Animation feels off and you can't say why: screen-record it and scrub frame by frame;
   details invisible at full speed show up. Scrubbing is also how to find the one thing that feels
   off in an animation someone else built. To hand that frame to an agent, capture its state with
   `/app-control:drive capture --kind animation` (if enabled).
@@ -780,10 +833,19 @@ entering list), say so and name the check instead of guessing a value:
   baseline, capture each build the same way, and compare both at full speed and at
   `animation.inspect_playback_rate`. How to capture is the frame-capture reference of
   `/user-interface:audit`, or `/app-control:drive capture --kind animation` (if enabled).
+- **Judging a difference between two versions.** Show both at full size in the same surroundings and
+  flip between them in place with an instant swap, playing motion one version at a time. For a
+  detail a few pixels wide, zoom in on it first. The switcher `/prototype:explore-directions` (if
+  enabled) builds does this.
+- Judge motion on a release or production build, on a mid-range phone. A development build drops
+  frames the shipped one does not.
 - Put on the human list: "open each animated surface on a mid-range phone and watch the first
   frame", and "in the browser's animation panel, slow playback to `animation.inspect_playback_rate`
   and watch each enter and exit
   for a jump at the start or the end". Report these as checks to run, never as verified.
+- The browser's playback control slows declarative motion. Motion a script times from its own clock
+  or timers can keep full speed: slow that with a page clock installed before the page's scripts run,
+  or step it with a capture.
 - Test gestures on a real device, not an emulator or a laptop trackpad.
 - Put on the human list: "look at each new animation again on a later day, and remove the ones
   that grow annoying through daily use". Details that go unnoticed are the goal; users should
@@ -808,4 +870,5 @@ entering list), say so and name the check instead of guessing a value:
 When reviewing existing animation code, check in order: (1) should this animate at all (frequency)?
 (2) transform/opacity only? (3) easing matches the enter/move/hover rule? (4) duration within its
 own role, with a faster exit? (5) interruptible? (6) origin-aware? (7) reduced-motion path exists?
+When several fixes would each work, prefer deleting the motion, then reducing it, then tuning it.
 Report findings as a Before/After markdown table.

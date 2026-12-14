@@ -76,6 +76,7 @@ project's browser target.
 | offsets or margins to move | a translate (percent is relative to the element's own size) |
 | a display or visibility swap | opacity |
 | an animated box shadow | a drop-shadow filter, or the opacity of a pre-drawn shadow layer |
+| an animated radius on a large `filter: blur()` | the opacity of a layer blurred at a fixed radius |
 | `border-radius` | `clip-path: inset(0 round 12px)` |
 
 The shadow is the one people miss: an animated shadow looks harmless but repaints the element on
@@ -93,6 +94,10 @@ other resize is graded by how often it happens:
 - A rare one-off resize to a size that was measured first, such as a row that opens its own space
   when it is added, is a Suggestion. The better form slides the rows by transform (`behaviors.md`
   `list-insert` and `group-exit`).
+- A header that shrinks on scroll is a fixed-size box whose contents move by translate and are
+  clipped. Its height never animates on scroll, and the scroll value reaches the style without a
+  render per frame (`../types/web/performance.md` section 9). That its place in the flow stays
+  constant is `../types/web/layout-stability.md` section 6.
 
 **Audit: Blocking.** A layout property (`width`, `height`, `margin`, `padding`, `top`, `left`,
 `border-width`) animated in `transition:`, `@keyframes` or a library's `animate` on a frequent
@@ -200,6 +205,15 @@ is enough to mask a crossfade; keep blurs that small and off frequently-animatin
 measure a large or full-screen blur on the slowest target device before shipping it. No engine
 documents a radius limit, so `animation.blur_max_px` is a default a project may move.
 
+Fade a large blur; never animate its radius. Keep the radius fixed on the blurred layer and animate
+that layer's opacity. This gains nothing for `backdrop-filter`. Fade the element that carries
+`backdrop-filter` itself, never an ancestor: an ancestor below full opacity cuts the blur off from
+the page behind it until the fade ends. The small blurs of `animation.blur_px` in `behaviors.md` are
+not large and may still animate.
+
+- **Pointer**: which ancestors cut a backdrop filter off, Filter Effects Level 2, "Backdrop Root
+  Triggers", <https://www.w3.org/TR/filter-effects-2/#BackdropRootTriggers>
+
 A translucent control or navigation bar over scrolling content may keep its `backdrop-filter` when it
 meets every condition in [shape and depth, section
 6](../types/web/shape-and-depth.md#6-translucent-controls-and-navigation).
@@ -262,10 +276,13 @@ Name the cause before changing code. Work down this list, ordered by how often e
    into the real properties. Layout properties first, then shadows and radius.
 2. Does the drop coincide with a busy page (navigation, fetching, hydration, a long task)?
 3. Does a component re-render every frame?
-4. Does it get worse as content grows (an inherited value, too many elements animating at once)?
-5. Is a custom property animated at all, directly or through a library?
-6. Is a large or wide blur animated?
-7. Still shifting at start or end? Only now add the layer-promotion hint. Elements can shift ~1px
+4. Does script read layout (`offsetHeight`, `getBoundingClientRect()`) after it writes styles in the
+   same frame? Each such read forces a layout at once. Where the browser reports long animation
+   frames, each script's forced style-and-layout time names the culprit.
+5. Does it get worse as content grows (an inherited value, too many elements animating at once)?
+6. Is a custom property animated at all, directly or through a library?
+7. Is a large or wide blur animated?
+8. Still shifting at start or end? Only now add the layer-promotion hint. Elements can shift ~1px
    at the start/end of transform animations due to the CPU↔GPU rendering handoff.
 
 Confirm with a recording, not by feel: the browser's performance panel for dropped frames and long
@@ -276,6 +293,9 @@ animation capture.
 
 - **Pointer**: Chrome DevTools, "Inspect animations", Overview (which animations the panel lists),
   <https://developer.chrome.com/docs/devtools/css/animations#overview>
+- **Pointer**: when reading a script's forced layout time, MDN, "PerformanceScriptTiming:
+  forcedStyleAndLayoutDuration" (experimental, so detect support first),
+  <https://developer.mozilla.org/en-US/docs/Web/API/PerformanceScriptTiming/forcedStyleAndLayoutDuration>
 
 ## Report: `report`
 
