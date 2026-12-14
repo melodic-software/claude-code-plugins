@@ -211,6 +211,7 @@ equivalents instead of applying these fixes.
 | An orphaned dash where an optional field was | a placeholder for a missing value | omit the line or reserve its height on purpose |
 | "1 members" | a hardcoded plural | locale plural rules or separate strings |
 | Numbers jitter as they update | proportional figures | tabular figures |
+| Neighbors shift when a number gains a digit | no width reserved for the extra digit | a minimum width for the largest realistic value, separators and unit included |
 | `1284`, `NaN`, `undefined` on screen | a raw number rendered | locale number formatting and a null guard |
 | A translated label overflows | a fixed-width control | width from content with a minimum |
 | Diacritics or tall scripts clipped | a tight line height with hidden overflow | a looser line height, no clipping on text |
