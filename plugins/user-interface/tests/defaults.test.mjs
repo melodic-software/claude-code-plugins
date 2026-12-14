@@ -1,3 +1,4 @@
+// test-scope: plugins/user-interface/.claude-plugin/plugin.json
 import { strict as assert } from "node:assert";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";

@@ -1,3 +1,4 @@
+// test-scope: plugins/user-interface/tests/fixtures/*
 import { strict as assert } from "node:assert";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
