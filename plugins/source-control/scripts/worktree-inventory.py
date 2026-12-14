@@ -95,8 +95,10 @@ def read_line(path: Path) -> str:
         flags |= os.O_NOFOLLOW | os.O_NONBLOCK
     with os.fdopen(os.open(path, flags), "rb") as f:
         info = os.fstat(f.fileno())
+        current = path.lstat()
         require(
-            stat.S_ISREG(info.st_mode) and os.path.samestat(info, path.lstat()),
+            stat.S_ISREG(info.st_mode)
+            and (info.st_dev, info.st_ino) == (current.st_dev, current.st_ino),
             "invalid-metadata",
         )
         data = f.read(8193)
@@ -224,8 +226,8 @@ class Inventory:
         }
         cwd = "/"
         if self.bash is not None:
-            cwd = os.environ["SystemRoot"]
-            env.update(SystemRoot=cwd, USERPROFILE=os.environ["HOME"])
+            cwd = os.environ["SYSTEMROOT"]
+            env.update(SYSTEMROOT=cwd, USERPROFILE=os.environ["HOME"])
         result = subprocess.run(
             args,
             cwd=cwd,
@@ -561,7 +563,7 @@ def main() -> int:
         bash = Path(args[2]) if len(args) == 3 and args[1] == "--git-bash" else None
         if (
             bash is None
-            or not os.environ.get("SystemRoot")
+            or not os.environ.get("SYSTEMROOT")
             or not bash.is_absolute()
             or bash.name.lower() != "bash.exe"
             or not bash.is_file()
@@ -589,7 +591,7 @@ def main() -> int:
         inventory.collect()
     except (IncompleteError, OSError, RuntimeError, subprocess.TimeoutExpired) as error:
         inventory.issue(error)
-    if bash is not None:
+    if inventory.bash is not None:
         return windows_report(inventory)
     try:
         publish(inventory)

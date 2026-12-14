@@ -51,7 +51,7 @@ class Fixture(unittest.TestCase):
         }
         if sys.platform == "win32":
             self.env.update(
-                SystemRoot=os.environ["SystemRoot"],
+                SYSTEMROOT=os.environ["SYSTEMROOT"],
                 USERPROFILE=str(self.home),
                 PATH=os.environ["PATH"],
             )
@@ -97,7 +97,7 @@ class WindowsInventoryTest(Fixture):
         if git is None:
             self.fail("Git for Windows is required")
         candidates = [p / "bin/bash.exe" for p in Path(git).resolve().parents]
-        candidates.append(Path(os.environ["ProgramFiles"]) / "Git/bin/bash.exe")
+        candidates.append(Path(os.environ["PROGRAMFILES"]) / "Git/bin/bash.exe")
         valid = (
             p for p in candidates if p.is_file() and p.with_name("git.exe").is_file()
         )
@@ -107,7 +107,9 @@ class WindowsInventoryTest(Fixture):
         self.bash = bash
         self.args = ["--report-only", "--git-bash", str(self.bash)]
 
-    def preview(self, status=0, args=None):
+    def preview(
+        self, status: int = 0, args: list[str] | None = None
+    ) -> dict[str, str | int | bool]:
         proc = subprocess.run(
             [
                 sys.executable,
@@ -216,7 +218,7 @@ class WindowsInventoryTest(Fixture):
         self.make_junction(junction, self.home)
         self.preview(4)
 
-    def make_junction(self, junction, target):
+    def make_junction(self, junction: Path, target: Path) -> None:
         subprocess.run(
             [os.environ["COMSPEC"], "/d", "/c", "mklink", "/j", junction, target],
             check=True,
