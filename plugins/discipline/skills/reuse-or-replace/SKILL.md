@@ -40,7 +40,7 @@ Facing an established way, new work has exactly **two honest options**:
 The **sin is neither of those**: it is leaving the established way in place and
 quietly adding a divergent way alongside it, so both now exist.
 
-### Misconstrual guard. This is not "always conform" (mandatory)
+### Misconstrual guard. This is not "always conform"
 
 Reusing is **not** blind conformity, and this skill never demands straight
 obedience to the incumbent way. Replacing the established way is a
@@ -142,7 +142,7 @@ deterministically belong to those tools, not to a judgment corrector.
 
 ## Audit. What to look for
 
-Name concrete, located findings (per the method doc's step 2, self-audit; on load-bearing work a fresh-context subagent confirms a clean result):
+Name concrete, located findings (per the method doc's step 2, self-audit; on high-stakes or shallowly audited load-bearing work a fresh-context subagent confirms a clean result):
 
 - a new pattern, idiom, or structure standing beside an existing one that
   already solves the same thing, with no stated reason for the second way;

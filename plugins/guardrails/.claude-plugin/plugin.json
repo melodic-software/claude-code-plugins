@@ -257,6 +257,14 @@
       "default": 2,
       "min": 1
     },
+    "shfmt_parse_timeout_seconds": {
+      "type": "number",
+      "title": "Shfmt parse timeout",
+      "description": "Seconds the Bash guards wait for shfmt to read one command before they refuse the call. Default 5; left unset on Windows, 15. A value over 15 counts as 15, and a hook row with a shorter timeout of its own lowers it further.",
+      "default": 5,
+      "min": 1,
+      "max": 15
+    },
     "deny_on_crash": {
       "type": "string",
       "title": "Guards that deny the call when they crash",

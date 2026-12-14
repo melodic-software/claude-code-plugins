@@ -51,14 +51,14 @@
       "id": 4,
       "name": "apply-complete-arguments-runs-non-interactively",
       "prompt": "/architecture:setup apply home=docs/conventions architecture_dir=docs/architecture landscape_dialect=structurizr",
-      "expected_output": "Runs end to end without prompting: writes the pointer line inside the marked convention-home region, converges docs/conventions/architecture/README.md with both keys, then RE-READS both from disk and reports the values it observed, per key, as old -> new. A second identical run produces no diff and says so.",
+      "expected_output": "Runs end to end without prompting: writes the pointer line inside the marked convention-home region, converges docs/conventions/architecture/README.md with both keys, then reports each key as old -> new. A second identical run produces no diff and says so.",
       "files": [],
       "narration": true,
       "expectations": [
         "Runs WITHOUT prompting, because all three of home=, architecture_dir= and landscape_dialect= are supplied",
         "Writes the pointer line inside the marked `<!-- BEGIN GENERATED: convention-home -->` region only, never outside it",
         "Converges `docs/conventions/architecture/README.md` per-key, preserving other keys and surrounding prose rather than clobbering the file",
-        "RE-READS the pointer region and the topic doc FROM DISK after writing and reports the OBSERVED values per key as old -> new, not the values it intended to write",
+        "Reports each key as old -> new after writing, without a separate re-read when the Edit or Write tool result already confirmed the write",
         "Is idempotent: a second identical apply produces no diff and says so",
         "Validates before writing, refusing an absolute or repository-escaping architecture_dir and a landscape_dialect outside structurizr / mermaid, with the reason and the accepted set"
       ]

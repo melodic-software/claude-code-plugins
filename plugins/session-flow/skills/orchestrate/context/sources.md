@@ -50,9 +50,10 @@ it must not touch. Size the number of workers and their tool budgets to how hard
 
 ## Imperative 3: FRESH-CONTEXT VERIFY
 
-A finished batch goes to a separate verifier in a fresh context, never a self-review in the
-context that produced it. The verifier gets concrete pass/fail criteria, is scoped to correctness
-and the stated requirements, and judges the final state, not the process.
+A finished unit gets one completion check from a separate verifier in a fresh context, never a
+self-review in the context that produced it, and never a review per intermediate edit batch. The
+verifier gets concrete pass/fail criteria from the unit's brief, is scoped to correctness and the
+stated requirements, and judges the final state, not the process.
 
 - **Pointer**: for a fresh-context review step, see
   <https://code.claude.com/docs/en/best-practices#review-against-your-spec>; for giving the

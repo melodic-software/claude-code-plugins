@@ -207,7 +207,20 @@ def strip_q: [.Parts[]? |
          (if any(.. | objects; .Op == "<<" or .Op == "<<-") then 1 else 0 end)]] | add // [])
 | map(tostring | q) | join(" ")'
 
+HOOK_BPS_TIMEOUT_MAX=15
 HOOK_BPS_TIMEOUT=5
+case "${OSTYPE:-}" in
+  msys* | cygwin*) HOOK_BPS_TIMEOUT=15 ;;
+  *) ;;
+esac
+[[ "${CLAUDE_PLUGIN_OPTION_SHFMT_PARSE_TIMEOUT_SECONDS-}" =~ ^0*([1-9][0-9]{0,8})(\.[0-9]*)?$ ]] &&
+  HOOK_BPS_TIMEOUT=${BASH_REMATCH[1]}
+
+hook::bps_cap_timeout() {
+  ((HOOK_BPS_TIMEOUT > $1)) && HOOK_BPS_TIMEOUT=$1
+  return 0
+}
+hook::bps_cap_timeout "$HOOK_BPS_TIMEOUT_MAX"
 
 HOOK_BPS_MAX_PARSES=64
 
@@ -220,7 +233,7 @@ HOOK_BPS_MEMO_KEY=()
 HOOK_BPS_MEMO_VAL=()
 # shellcheck disable=SC2030,SC2031  # pipefail belongs to this subshell
 hook::_bps_shfmt_to() {
-  local __hu_bs_out __hu_bs_st __hu_bs_i __hu_bs_t0 __hu_bs_ms=unknown __hu_bs_rr __hu_bs_sh
+  local __hu_bs_out __hu_bs_st __hu_bs_i __hu_bs_t0 __hu_bs_s0 __hu_bs_ms=unknown __hu_bs_rr __hu_bs_left __hu_bs_sh
   HOOK_BPS_FAIL=""
   if ((HOOK_BPS_MEMO)); then
     for ((__hu_bs_i = 0; __hu_bs_i < ${#HOOK_BPS_MEMO_KEY[@]}; __hu_bs_i++)); do
@@ -240,6 +253,7 @@ hook::_bps_shfmt_to() {
     return 1
   }
   __hu_bs_t0=${EPOCHREALTIME:-}
+  __hu_bs_s0=$SECONDS
   __hu_bs_out=$(
     set -o pipefail
     {
@@ -270,16 +284,25 @@ hook::_bps_shfmt_to() {
       HOOK_BPS_FAIL="shfmt or jq ended on signal $((__hu_bs_st - 128)) after $__hu_bs_ms ms, not on the ${HOOK_BPS_TIMEOUT:-5} s bound (status $__hu_bs_st)"
     else
       local -a __hu_bs_to=()
+      if ! hook::_bps_budget_left __hu_bs_left "$__hu_bs_t0" "$__hu_bs_s0"; then
+        HOOK_BPS_FAIL="shfmt rejected it but the parse used the whole ${HOOK_BPS_TIMEOUT:-5} s bound, leaving no time to read why (status $__hu_bs_st after $__hu_bs_ms ms)"
+        return 1
+      fi
       __hu_bs_sh=$(hash -t shfmt 2>/dev/null) || __hu_bs_sh=shfmt
-      command -v timeout >/dev/null 2>&1 && __hu_bs_to=(timeout "${HOOK_BPS_TIMEOUT:-5}")
+      command -v timeout >/dev/null 2>&1 && __hu_bs_to=(timeout "$__hu_bs_left")
       __hu_bs_out=$(printf '%s' "$2" | ${__hu_bs_to[@]+"${__hu_bs_to[@]}"} "$__hu_bs_sh" -ln bash 2>&1 >/dev/null)
       __hu_bs_rr=$?
       __hu_bs_out=${__hu_bs_out%%$'\n'*}
       if ((__hu_bs_rr == 124)); then
-        HOOK_BPS_FAIL="shfmt's bash re-read ran past ${HOOK_BPS_TIMEOUT:-5} s (status 124)"
+        HOOK_BPS_FAIL="shfmt's bash re-read ran past ${HOOK_BPS_TIMEOUT:-5} s, the bound it shares with the parse (status 124)"
       elif [[ -n "$__hu_bs_out" ]]; then
         HOOK_BPS_FAIL="shfmt rejects it as bash: $__hu_bs_out"
-        printf '%s' "$2" | ${__hu_bs_to[@]+"${__hu_bs_to[@]}"} "$__hu_bs_sh" -ln zsh >/dev/null 2>&1 && hook::_bps_zsh_hint "$2"
+        hook::_bps_syntax_hint "$2" "$__hu_bs_out" || {
+          hook::_bps_budget_left __hu_bs_left "$__hu_bs_t0" "$__hu_bs_s0" && {
+            ((${#__hu_bs_to[@]} == 0)) || __hu_bs_to=(timeout "$__hu_bs_left")
+            printf '%s' "$2" | ${__hu_bs_to[@]+"${__hu_bs_to[@]}"} "$__hu_bs_sh" -ln zsh >/dev/null 2>&1
+          } && hook::_bps_zsh_hint "$2"
+        }
       else
         HOOK_BPS_FAIL="shfmt or jq failed (status $__hu_bs_st after $__hu_bs_ms ms)"
       fi
@@ -292,6 +315,33 @@ hook::_bps_shfmt_to() {
     HOOK_BPS_MEMO_VAL+=("$__hu_bs_out")
   fi
   printf -v "$1" '%s' "$__hu_bs_out"
+}
+
+hook::_bps_budget_left() {
+  local __hu_bl_ms
+  if [[ -n "$2" && -n "${EPOCHREALTIME:-}" ]]; then
+    __hu_bl_ms=$((${HOOK_BPS_TIMEOUT:-5} * 1000 - (10#${EPOCHREALTIME//[!0-9]/} - 10#${2//[!0-9]/}) / 1000))
+  else
+    __hu_bl_ms=$(((${HOOK_BPS_TIMEOUT:-5} - (SECONDS - $3)) * 1000))
+  fi
+  ((__hu_bl_ms > 0)) || return 1
+  printf -v "$1" '%d.%03d' $((__hu_bl_ms / 1000)) $((__hu_bl_ms % 1000))
+}
+
+# Appends the usual cause of shfmt error $2 for command $1; returns 1 when it knows none.
+# shellcheck disable=SC2016  # the backticks are shfmt's own message text, not substitutions
+hook::_bps_syntax_hint() {
+  local __hu_sh_find='(^|[[:space:];&|(])find[[:space:]]'
+  case "$2" in
+    *'encountered `(`'*)
+      [[ "$1" =~ $__hu_sh_find ]] || return 1
+      HOOK_BPS_FAIL+="; escape find's grouping parentheses as \( and \)"
+      ;;
+    *'without closing quote'*)
+      HOOK_BPS_FAIL+="; the usual cause is an apostrophe inside single quotes (write it as '\\'') or a backtick inside double quotes (use single quotes for patterns)"
+      ;;
+    *) return 1 ;;
+  esac
 }
 
 # shellcheck disable=SC2016  # the `$` spellings are literal advice and regex text, not expansions

@@ -405,7 +405,7 @@ lead, command, token and "rename skills" text are rejected (`O1-r1`).
 | P9 | Design System Docs | `emil-design-system-docs` (S21) | `plugins/user-interface/reference/design-system-doc.md` (28) | 28 |
 | P10 | Design Vocabulary | `emil-design-vocabulary` (S22-S24) | `/user-interface:glossary` term files (10) | 10 |
 | P11 | Engineering Vocabulary | `emil-engineering-vocabulary` (S25) | `plugins/user-interface/skills/glossary/reference/engineering.md` (10) | 10 |
-| P12 | Forms & Inputs | `emil-forms-and-inputs` (S26) | `plugins/user-interface/reference/types/web/forms.md` (25); example prompt as eval case `plugins/user-interface/evals/forms-signup-validation/` | 25 |
+| P12 | Forms & Inputs | `emil-forms-and-inputs` (S26) | `plugins/user-interface/reference/types/web/forms.md` (25) | 25 |
 | P13 | Get Creative | `emil-get-creative` (S27) | `/prototype:build-generator` (8) and `plugins/prototype/skills/build-generator/reference/visual-research.md` (19) | 19 |
 | P14 | Marketing Pages | `emil-marketing-pages` (S28) | `plugins/user-interface/reference/types/web/marketing-pages.md` (26) | 26 |
 | P15 | Mobile Native | `emil-mobile-native` (S29) | `plugins/user-interface/reference/types/touch-web.md` (34) | 34 |
