@@ -16,7 +16,7 @@ Record for the loop-lane [confirm-then-record pattern](README.md#confirm-then-re
 | `post-merge-file-demotion-issues` | alert issue or comment | concurrency: per workflow, event and head sha |
 | `post-merge-test-mutation` | one PR comment on surviving/uncovered mutants (`report` job) | concurrency: `post-merge-test-mutation`, `cancel-in-progress: false`; [details](posting-lanes-details.md#post-merge-and-release) |
 | `release-publish-plugins` | release commit/branch/PR, auto-merge | concurrency: `release-plugins`; [details](posting-lanes-details.md#post-merge-and-release) |
-| `pr-run-plugin-evals` | eval-pair record comment on the PR in compare mode (`compare-record` job) | concurrency: one group per stage after `compare-prepare`, `eval-compare-<pr>-<sha256 of target and selection>-<stage>`, `cancel-in-progress: true` |
+| `pr-run-plugin-evals` | eval-pair record comment on the PR in compare mode (`compare-record` job) | concurrency: `compare-prepare` in `eval-compare-prepare-<pr>`, `queue: max`; each later stage in `eval-compare-<pr>-<sha256 of target and selection>-<stage>`, `cancel-in-progress: true` |
 | `upstream-apply-changelog` | branches, PRs, handoff issues | concurrency: `upstream-apply-changelog`, `queue: max` |
 | `maintenance-tidy-code-upkeep` | tidy branches and PRs | concurrency: `maintenance-tidy-code-upkeep-batch`, `cancel-in-progress: false` |
 | `maintenance-scan-architecture` | files issues | concurrency: `maintenance-scan-architecture`, `cancel-in-progress: false` |

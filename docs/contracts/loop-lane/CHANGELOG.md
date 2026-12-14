@@ -15,7 +15,9 @@ invariant changes.
   while the arms run and the record still finds it open.
 - **The compare group is bounded.** `pr-run-plugin-evals` keys each stage after `compare-prepare`
   by a hash of the target and the case selection, since GitHub refuses a group of 400 characters
-  or more and a long `cases` list started no job. The same runs share a group as before.
+  or more and a long `cases` list started no job. The same runs share a group as before, except that
+  a trailing slash on the target no longer splits one. `compare-prepare` queues per pull request
+  (`queue: max`), so the newest dispatch still wins.
 
 ## [22.0.1] - 2026-12-13
 

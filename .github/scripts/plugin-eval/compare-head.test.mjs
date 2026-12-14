@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
@@ -36,13 +36,14 @@ test("a head that moved, a closed pull request, a fork, another base, or a faile
   assert.equal(run(`open\t${REPO}\tmain\t${HEAD}`, { HEAD_SHA: "short" }), 1);
 });
 
+// fixtures/held-pull.json is GET /repos/{owner}/{repo}/pulls/21942, read while do-not-merge held it and cut to these fields.
 test("with REQUIRE_HOLD a pull request stands only while the do-not-merge label holds it", () => {
-  const pull = (labels) =>
-    JSON.stringify({ state: "open", head: { repo: { full_name: REPO }, sha: HEAD }, base: { ref: "main" }, labels: labels.map((name) => ({ name })) });
-  const held = (labels, extra = {}) => run("", { STUB_JSON: pull(labels), ...extra });
-  assert.equal(held(["do-not-merge"], { REQUIRE_HOLD: "true" }), 0);
-  assert.equal(held(["needs-human", "do-not-merge"], { REQUIRE_HOLD: "true" }), 0);
-  assert.equal(held([], { REQUIRE_HOLD: "true" }), 1);
-  assert.equal(held(["needs-human", "do-not-merge-later"], { REQUIRE_HOLD: "true" }), 1);
-  assert.equal(held([]), 0, "the record step's head check does not read the hold");
+  const pull = JSON.parse(readFileSync(new URL("fixtures/held-pull.json", import.meta.url), "utf8"));
+  const label = pull.labels.find(({ name }) => name === "do-not-merge");
+  const status = (labels, extra = {}) => run("", { STUB_JSON: JSON.stringify({ ...pull, labels }), HEAD_SHA: pull.head.sha, ...extra });
+  assert.equal(status(pull.labels, { REQUIRE_HOLD: "true" }), 0);
+  assert.equal(status([{ ...label, name: "needs-human" }, label], { REQUIRE_HOLD: "true" }), 0);
+  assert.equal(status([], { REQUIRE_HOLD: "true" }), 1);
+  assert.equal(status([{ ...label, name: "needs-human" }, { ...label, name: "do-not-merge-later" }], { REQUIRE_HOLD: "true" }), 1);
+  assert.equal(status([]), 0, "the record step's head check does not read the hold");
 });
