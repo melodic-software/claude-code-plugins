@@ -1,7 +1,5 @@
 ---
-bump: patch
+bump: none
 ---
 
-### Fixed
-
-- **Evals: three interview cases get room to finish.** `interview-adr-handoff-auto` and `interview-adr-handoff-off` move to `max_turns: 30`, and `interview-coverage-unattended-unexamined` to `max_turns: 45`, so a run that needs more turns than the old cap of 20 is scored instead of erroring.
+Raises `max_turns` on the eval cases `interview-adr-handoff-auto` and `interview-adr-handoff-off` (20 to 30) and `interview-coverage-unattended-unexamined` (20 to 45), so runs that need more turns are scored instead of erroring. No skill behavior changes.
