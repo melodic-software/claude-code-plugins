@@ -197,13 +197,10 @@ them.
 |---|-----------|-----------|----------|-----------------|
 | C21 | **A destructive tool has a preview counterpart**. A tool whose `readOnlyHint` is not true and whose `destructiveHint` is true (declared, or by C13's default) has a preview or dry-run counterpart, a separate tool or a mode of the same tool, that runs the same checks and changes nothing | OPINION | info | A read-only tool (`readOnlyHint: true`) or a non-destructive tool passes; `destructiveHint` counts only when `readOnlyHint` is false (MCP `ToolAnnotations`). Missing counterpart = info. A counterpart that skips checks the real call runs, or that can change state, does not count. The rule this mirrors is the `--dry-run` trait in "Writing the driver CLI" of the app-control control-skill contract (<https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/app-control/reference/control-skill.md#writing-the-driver-cli>): a dry run checks as a real run would, grants nothing, and is trusted only once a run was seen to change nothing |
 
-**Tool results record.** One rule from the per-model prompting guides applies to tools we write,
-and no criterion grades it, because it is scoped to one model's guide: return no base64-encoded
-data into the model's context. On Claude Fable 5.1 it can trigger safeguard false positives, and
-removing it is the guide's fix; returning a file path instead is this record's own unverified
-alternative.
+**Tool results record.** Our decision: tools we write return no base64-encoded data into the
+model's context. No criterion grades this, because its basis is one model's guide.
 
-- **Pointer**: see
+- **Pointer**: for why, and for the guide's remedy, see
   <https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-1#reduce-safeguard-false-positives>.
 - **Recheck trigger**: that section changes its fix, or a second model guide states the same rule.
 
