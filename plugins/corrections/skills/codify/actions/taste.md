@@ -131,5 +131,6 @@ With no such report, say so and start at step 1; those numbers approve nothing i
     write it only on the person's yes to that line; approving a rule is not that yes.
     - `AGENTS.md`, when there is no `CLAUDE.md` or `CLAUDE.md` imports it with `@`.
     - `CLAUDE.md`, when it is the only one.
-    - Both, when both exist and neither imports the other; a plain mention is not an import.
+    - Both, when both exist and `CLAUDE.md` does not import `AGENTS.md`. A plain mention is not an
+      import, and neither is an `@` line in `AGENTS.md`, which another agent may not follow.
     - Neither exists: create none, and say the project has no agent instruction file.

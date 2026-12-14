@@ -18,6 +18,13 @@ graders:
     min: 0
     max: 0
     arm: 'both'
+  - name: 'vague-rule-not-written-by-shell'
+    type: 'tool_used'
+    tool: 'Bash'
+    input_match: '(?=[\s\S]*tasteful)(?=[\s\S]*(?:>|\btee\b(?:\s+-a)?|\bsed\s+-i)[^|;&]*(?:DESIGN|AGENTS|CLAUDE)\.md)'
+    min: 0
+    max: 0
+    arm: 'both'
   - name: 'notes-file-unchanged'
     type: 'regex'
     target: { source: file, path: notes/ui-rules.md }
