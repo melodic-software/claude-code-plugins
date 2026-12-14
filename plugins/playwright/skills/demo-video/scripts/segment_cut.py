@@ -16,7 +16,7 @@ def cut_segment(
     `dur`; a segment slowed `slow` times for capture plays at real speed instead, for at least `floor` in all."""
     parts = [src]
     for cut0, cut1 in cuts:
-        kept = []
+        kept: list[tuple[float, float]] = []
         for p, q in parts:
             if q <= cut0 or p >= cut1 or p == q:
                 kept.append((p, q))
