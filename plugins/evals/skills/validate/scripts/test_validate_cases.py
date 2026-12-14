@@ -93,7 +93,13 @@ class ValidatorTestCase(unittest.TestCase):
         self.eval_dir = Path(self._tmp) / "evals"
         self.eval_dir.mkdir()
 
-    def case(self, name, prompt=None, case_yaml=None, graders=None):
+    def case(
+        self,
+        name: str,
+        prompt: "str | None" = None,
+        case_yaml: "str | None" = None,
+        graders: "dict[str, str] | None" = None,
+    ) -> Path:
         case_dir = self.eval_dir / name
         case_dir.mkdir(parents=True, exist_ok=True)
         if prompt is not None:
@@ -116,7 +122,7 @@ class ValidatorTestCase(unittest.TestCase):
     def validate(self, *args):
         return run_validator(str(self.eval_dir), *args)
 
-    def validate_without_node(self):
+    def validate_without_node(self) -> "subprocess.CompletedProcess[str]":
         """Run with an empty PATH, so only the offline Python check grades."""
         return subprocess.run(
             [sys.executable, str(SCRIPT), str(self.eval_dir)],
@@ -124,6 +130,16 @@ class ValidatorTestCase(unittest.TestCase):
             text=True,
             env={"PATH": ""},
         )
+
+    def plugins_case(self, plugins: str) -> "subprocess.CompletedProcess[str]":
+        self.case(
+            "two-plugins",
+            prompt=CLEAN_PROMPT,
+            case_yaml='schema_version: "1.1"\nname: two-plugins\nplugins: %s\n'
+            % plugins,
+            graders={"names-conftest": REGEX_GRADER},
+        )
+        return self.validate_without_node()
 
     def engine_dir(self, **scripts):
         """A PATH directory holding one /bin/sh executable per keyword."""
@@ -143,7 +159,9 @@ class ValidatorTestCase(unittest.TestCase):
             env=dict(os.environ, PATH=str(directory)),
         )
 
-    def assert_fail(self, result, *substrings):
+    def assert_fail(
+        self, result: "subprocess.CompletedProcess[str]", *substrings: str
+    ) -> None:
         self.assertEqual(
             1, result.returncode, "expected exit 1\n" + result.stdout + result.stderr
         )
@@ -151,7 +169,7 @@ class ValidatorTestCase(unittest.TestCase):
         for substring in substrings:
             self.assertIn(substring, result.stdout)
 
-    def assert_clean(self, result):
+    def assert_clean(self, result: "subprocess.CompletedProcess[str]") -> None:
         self.assertEqual(
             0, result.returncode, "expected exit 0\n" + result.stdout + result.stderr
         )
@@ -1280,16 +1298,6 @@ class SkillBashGrant(ValidatorTestCase):
 class PluginsContainment(ValidatorTestCase):
     """The fixture's plugin directory is the temporary root above evals/."""
 
-    def plugins_case(self, plugins):
-        self.case(
-            "two-plugins",
-            prompt=CLEAN_PROMPT,
-            case_yaml='schema_version: "1.1"\nname: two-plugins\nplugins: %s\n'
-            % plugins,
-            graders={"names-conftest": REGEX_GRADER},
-        )
-        return self.validate_without_node()
-
     def test_entry_outside_the_plugin_fails(self):
         result = self.plugins_case('["../..", "../../../elsewhere"]')
         self.assert_fail(
@@ -1356,6 +1364,73 @@ class PluginsContainment(ValidatorTestCase):
         self.eval_dir = Path(self._tmp) / "evals" / "nested"
         self.eval_dir.mkdir()
         self.assert_clean(self.plugins_case('["../../.."]'))
+
+
+class SiblingPlugins(ValidatorTestCase):
+    """The suite sits at plugins/demo/evals beside plugins/partner, a plugin."""
+
+    def setUp(self):
+        super().setUp()
+        self.plugins = Path(self._tmp) / "plugins"
+        write(
+            self.plugins / "demo" / ".claude-plugin" / "plugin.json", '{"name": "demo"}'
+        )
+        write(
+            self.plugins / "partner" / ".claude-plugin" / "plugin.json",
+            '{"name": "partner"}',
+        )
+        write(
+            self.plugins / "partner" / "skills" / "s" / "SKILL.md",
+            "---\nname: s\n---\n",
+        )
+        (self.plugins / "bare").mkdir()
+        write(Path(self._tmp) / "outside" / ".claude-plugin" / "plugin.json", "{}")
+        self.eval_dir = self.plugins / "demo" / "evals"
+        self.eval_dir.mkdir()
+
+    def siblings(self) -> "list[str]":
+        spec = importlib.util.spec_from_file_location("validate_cases", SCRIPT)
+        assert spec is not None and spec.loader is not None
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module.sibling_plugins(str(self.eval_dir))
+
+    def test_sibling_plugin_passes_and_is_listed(self):
+        self.assert_clean(self.plugins_case('["../..", "../../../partner"]'))
+        self.assertEqual(["partner"], self.siblings())
+
+    def test_prompt_md_sibling_is_listed(self):
+        self.case(
+            "two-plugins",
+            prompt='---\nplugins: ["../..", "../../../partner"]\n---\n\nHi.\n',
+            graders={"names-conftest": REGEX_GRADER},
+        )
+        self.assertEqual(["partner"], self.siblings())
+
+    def test_sibling_without_a_manifest_fails(self):
+        self.assert_fail(
+            self.plugins_case('["../..", "../../../bare"]'),
+            'plugins entry "../../../bare" is not loadable: it resolves outside',
+        )
+        self.assertEqual([], self.siblings())
+
+    def test_directory_inside_a_sibling_fails(self):
+        self.assert_fail(
+            self.plugins_case('["../..", "../../../partner/skills"]'),
+            'plugins entry "../../../partner/skills" is not loadable',
+        )
+        self.assertEqual([], self.siblings())
+
+    def test_plugin_outside_the_plugins_directory_fails(self):
+        self.assert_fail(
+            self.plugins_case('["../..", "../../../../outside"]'),
+            'plugins entry "../../../../outside" is not loadable',
+        )
+        self.assertEqual([], self.siblings())
+
+    def test_suite_without_siblings_lists_none(self):
+        self.plugins_case('["../.."]')
+        self.assertEqual([], self.siblings())
 
 
 class OutputContract(ValidatorTestCase):

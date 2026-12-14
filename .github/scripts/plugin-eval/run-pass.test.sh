@@ -50,4 +50,18 @@ else
   fail "bad ablation: rc=$rc out='$out'"
 fi
 
+mkdir -p "$TMP_ROOT/ep/pair"
+printf 'partner\n' >"$TMP_ROOT/ep/pair.siblings"
+rm -f "$args_file"
+out="$(PATH="$BIN:$PATH" HOME="$TMP_ROOT/home" RUNNER_TEMP="$TMP_ROOT/runner" CAPTURED_ARGS="$args_file" \
+  MAX_COST=5 LANE_API_KEY="" CLAUDE_CODE_OAUTH_TOKEN="" EVAL_MODEL=sonnet EVAL_JUDGE_MODEL=haiku \
+  DIR="$TMP_ROOT/ep/pair" TAGS="" CASE="" ABLATION="" OUT="$TMP_ROOT/pass" bash "$SCRIPT" 2>&1)"
+rc=$?
+if [[ $rc -eq 0 && "$(cat "$args_file")" == "plugin eval $TMP_ROOT/ep --eval-dir pair/evals-deterministic "* ]] &&
+  grep -qF -- '--ablation none' "$args_file" && [[ "$out" == *"::notice::pair loads a sibling plugin"* ]]; then
+  ok "a pass whose suite lists a sibling plugin runs from the copies' parent with --ablation none"
+else
+  fail "sibling pass: rc=$rc out='$out' args='$(cat "$args_file" 2>/dev/null)'"
+fi
+
 test_harness::report

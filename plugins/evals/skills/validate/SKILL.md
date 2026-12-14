@@ -42,7 +42,7 @@ sharing a name, a non-positive `weight`, `runs` / `max_turns` / `timeout_seconds
 supplies both), a case with no prompt (`prompt.md` body or `execution.prompt`), a grader missing an
 option its type requires, a grader or `prompt.md` whose frontmatter holds `---` on a line other
 than its two delimiter lines (the binary cannot load the file; spell it `-{3}` in a regex), a
-`plugins` entry that resolves outside the plugin under evaluation, inside the eval directory to
+`plugins` entry that resolves outside the plugin under evaluation other than to a sibling plugin, inside the eval directory to
 anything but a subdirectory of the case, or to a directory other than the plugin itself that
 contains the case (see the containment record below), a regex `match` other than `contains`,
 `not_contains` or `count:N`, and a
@@ -206,6 +206,9 @@ suite with a plugin manifest, else the suite's parent. It passes a second plugin
 and outside the eval directory unless it contains the case's directory. It fails one inside the
 eval directory that is not in a subdirectory of the case's own directory, such as a stub shared
 between cases, and any entry other than the root that contains the case, such as the suite itself.
+Outside the root it passes only a sibling plugin: a directory directly beside the root that holds
+`.claude-plugin/plugin.json`. The CLI loads a sibling only when the suite runs from the root's
+parent: `claude plugin eval <parent> --eval-dir <plugin>/<eval dir> --ablation none`.
 
 - **Pointer**: the `plugins` field in
   <https://code.claude.com/docs/en/plugin-evals#prompt-md-fields>; the CLI's load refusal

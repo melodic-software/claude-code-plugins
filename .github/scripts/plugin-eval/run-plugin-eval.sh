@@ -67,7 +67,7 @@ args=(
 )
 ablation="${ABLATION:-none}"
 case "$ablation" in
-  none | with-without) args+=(--ablation "$ablation") ;;
+  none | with-without) ;;
   *)
     echo "::error::ablation must be none or with-without"
     exit 1
@@ -132,12 +132,23 @@ while IFS=$'\t' read -r dir eval_dir; do
       exit 1
     fi
   fi
-  echo "== claude plugin eval $dir --eval-dir $eval_dir (model=$model judge=$judge_model effort=${CLAUDE_CODE_EFFORT_LEVEL:-default})"
+  target="$dir"
+  suite="$eval_dir"
+  suite_ablation="$ablation"
+  if [[ -s "$dir.siblings" ]]; then
+    target="$(dirname "$dir")"
+    suite="$(basename "$dir")/$eval_dir"
+    if [[ "$ablation" != none ]]; then
+      echo "::notice::$(basename "$dir") loads a sibling plugin, so its suite runs from $target with --ablation none"
+      suite_ablation=none
+    fi
+  fi
+  echo "== claude plugin eval $target --eval-dir $suite (model=$model judge=$judge_model effort=${CLAUDE_CODE_EFFORT_LEVEL:-default})"
   status=0
   if [[ "$DISPATCH" == true ]]; then
-    claude plugin eval "$dir" --eval-dir "$eval_dir" --output-dir "$out" --json "$out/results.json" --judge-model "$judge_model" "${args[@]}" || status=$?
+    claude plugin eval "$target" --eval-dir "$suite" --output-dir "$out" --json "$out/results.json" --judge-model "$judge_model" "${args[@]}" --ablation "$suite_ablation" || status=$?
   else
-    claude plugin eval "$dir" --eval-dir "$eval_dir" --output-dir "$out" --json "$out/results.json" --judge-model "$judge_model" "${args[@]}" >"$out/console.log" 2>&1 || status=$?
+    claude plugin eval "$target" --eval-dir "$suite" --output-dir "$out" --json "$out/results.json" --judge-model "$judge_model" "${args[@]}" --ablation "$suite_ablation" >"$out/console.log" 2>&1 || status=$?
   fi
   echo "exit $status" >"$out/exit-code"
   printf '%s\n' "$judge_model" >"$out/judge-model"

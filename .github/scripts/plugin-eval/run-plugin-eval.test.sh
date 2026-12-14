@@ -196,4 +196,20 @@ else
   fail "bad ablation: rc=$rc out='$out'"
 fi
 
+mkdir -p "$TMP_ROOT/ep/pair"
+printf 'partner\n' >"$TMP_ROOT/ep/pair.siblings"
+rm -f "$args_file"
+out="$(PATH="$BIN:$PATH" HOME="$TMP_ROOT/home" CAPTURED_ARGS="$args_file" \
+  MAX_COST=5 DISPATCH=false MODEL="" EFFORT="" EVAL_MODEL=sonnet EVAL_JUDGE_MODEL=haiku \
+  RUNS=1 ALLOW_TOOLS="" TAGS="" CASE="" CASES="" REAL_SERVERS=false ABLATION=with-without \
+  SUITES="$(printf '%s\tevals\n' "$TMP_ROOT/ep/pair")" OUT="$out_dir" bash "$SCRIPT" 2>&1)"
+rc=$?
+if [[ $rc -eq 0 && "$(cat "$args_file")" == "plugin eval $TMP_ROOT/ep --eval-dir pair/evals --output-dir $out_dir/pair "* ]] &&
+  grep -qF -- '--ablation none' "$args_file" && ! grep -qF -- 'with-without' "$args_file" &&
+  [[ "$out" == *"::notice::pair loads a sibling plugin"* && -f "$out_dir/pair/exit-code" ]]; then
+  ok "a suite listing a sibling plugin runs from the copies' parent with --eval-dir <plugin>/<eval dir> and no ablation"
+else
+  fail "sibling suite: rc=$rc out='$out' args='$(cat "$args_file" 2>/dev/null)'"
+fi
+
 test_harness::report

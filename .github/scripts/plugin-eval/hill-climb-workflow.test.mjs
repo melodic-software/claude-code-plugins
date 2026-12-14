@@ -123,7 +123,7 @@ test("only a compare pass drops cases that need an ungranted tool, so a hill-cli
       writeFileSync(full, text);
     };
     stub(".base/.github/scripts/plugin-eval/deterministic-suite.mjs", "console.log(JSON.stringify({ kept: process.argv.slice(2) }));\n");
-    stub(".base/plugins/evals/skills/validate/scripts/validate-cases.py", "");
+    stub(".base/plugins/evals/skills/validate/scripts/validate-cases.py", "def sibling_plugins(eval_dir):\n    return []\n");
     stub(".base/.github/scripts/plugin-eval/copy-plugin.sh", readFileSync(new URL("./copy-plugin.sh", import.meta.url), "utf8"));
     stub("plugin/evals/c1/prompt.md", "Say hi.\n");
     const copies = join(work, "copies");

@@ -1022,11 +1022,57 @@ def _within(parent, path):
     return os.path.commonpath([parent, path]) == parent
 
 
+def sibling_plugin(root, target):
+    """Whether `target` is a plugin beside the one under evaluation: a
+    directory directly under the root's parent that holds
+    .claude-plugin/plugin.json. The binary loads it only when the suite runs
+    from that parent: claude plugin eval <parent> --eval-dir <plugin>/<eval dir>."""
+    root, target = Path(root), Path(target)
+    return (
+        target != root
+        and target.parent == root.parent
+        and (target / ".claude-plugin" / "plugin.json").is_file()
+    )
+
+
+def sibling_plugins(eval_dir):
+    """The directory names of the sibling plugins any case in the suite lists
+    under `plugins` (prompt.md frontmatter over case.yaml), sorted. A file
+    that does not parse lists none."""
+    root = Path(containment_root(eval_dir)).resolve()
+    names = set()
+    for case_dir in discover_cases(eval_dir):
+        value = None
+        for name in ("case.yaml", "prompt.md"):
+            path = Path(case_dir) / name
+            if not path.is_file():
+                continue
+            try:
+                text = read_text(path)
+                if name == "case.yaml":
+                    text = text.lstrip()
+                    data = parse_yaml(text[3:] if text.startswith("---") else text)
+                else:
+                    block = split_frontmatter(text)
+                    data = None if block is None else parse_yaml(block)
+            except (ParseError, OSError):
+                continue
+            if isinstance(data, dict) and "plugins" in data:
+                value = data["plugins"]
+        for entry in value if isinstance(value, list) else ():
+            if isinstance(entry, str):
+                target = (Path(case_dir) / entry).resolve()
+                if sibling_plugin(root, target):
+                    names.add(target.name)
+    return sorted(names)
+
+
 def check_plugins(case_dir, root, eval_dir, value, case, path, findings):
     """FAIL a `plugins` entry the binary refuses at load: one outside the
-    containment root, or one inside the eval directory or covering the case
-    that is neither the root itself nor a subdirectory of the case. An entry
-    elsewhere under the root, such as a sibling plugin, loads. Containment
+    containment root that is not a sibling plugin, or one inside the eval
+    directory or covering the case that is neither the root itself nor a
+    subdirectory of the case. An entry elsewhere under the root, such as a
+    nested plugin, loads. Containment
     rule source: the "Run the plugin eval" step log of
     https://github.com/melodic-software/claude-code-plugins/actions/runs/41894661524
     (as of 2026-11-04), and the case loader of Claude Code 2.1.332, which
@@ -1043,9 +1089,12 @@ def check_plugins(case_dir, root, eval_dir, value, case, path, findings):
             continue
         target = os.path.realpath(os.path.join(case_dir, entry))
         if not _within(real_root, target):
+            if sibling_plugin(real_root, target):
+                continue
             message = (
                 "it resolves outside the plugin under evaluation, and only "
-                "plugins under it load from a case"
+                "plugins under it, or a plugin directory directly beside it "
+                "holding .claude-plugin/plugin.json, load from a case"
             )
         elif target == real_root or (
             target != real_case and _within(real_case, target)
