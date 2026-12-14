@@ -461,8 +461,8 @@ expect "a regular file turned into a symlink is not judged" "0|" "$(check "$REPO
 SHIMS="$WORK/shims"
 mkdir "$SHIMS"
 for t in awk grep sed sort cut; do
-  # shellcheck disable=SC2016 # $* and $SHIM_FAIL expand when the shim runs
-  printf '#!/bin/sh\ncase " $* " in\n*"$SHIM_FAIL"*) echo "%s: cmd. line:2: fatal error: internal error" >&2; exit "${SHIM_RC:-2}" ;;\nesac\nexec %s "$@"\n' \
+  # shellcheck disable=SC2016 # $* and $SHIM_* expand when the shim runs
+  printf '#!/bin/sh\ncase " $* " in\n*"$SHIM_FAIL"*) echo "%s: cmd. line:2: fatal error: internal error" >&2; [ -z "$SHIM_RC" ] || cat >/dev/null; exit "${SHIM_RC:-2}" ;;\nesac\nexec %s "$@"\n' \
     "$t" "$(command -v "$t")" >"$SHIMS/$t"
   chmod +x "$SHIMS/$t"
 done
