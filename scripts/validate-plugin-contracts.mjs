@@ -395,6 +395,11 @@ if (existsSync(aiBriefingSkill)) {
   }
 }
 
+const methodologySkill = join(root, "plugins", "evals", "skills", "methodology", "SKILL.md");
+if (existsSync(methodologySkill) && !read(methodologySkill).includes("${user_config.split_policy}")) {
+  fail(methodologySkill, "must render split_policy in skill content");
+}
+
 const aiBriefingSetup = join(aiBriefingRoot, "skills", "setup", "SKILL.md");
 if (existsSync(aiBriefingSetup)) {
   const content = read(aiBriefingSetup);
@@ -1348,6 +1353,23 @@ if (contractsBaseSha === null && titleBaseline.size > 0) {
   }
 }
 
+// Claude Code substitutes option placeholders in SKILL.md, not in the files a skill reads.
+function failUnrenderedOptions(plugin, userConfig) {
+  const skills = join(pluginRoot, plugin, "skills");
+  for (const path of filesIn(skills)) {
+    const [skill, ...rest] = pluginPathParts(path).slice(2);
+    if (!path.endsWith(".md") || rest[0] === "SKILL.md" || rest[0] === "evals") continue;
+    const body = join(skills, skill, "SKILL.md");
+    if (!existsSync(body)) continue;
+    const named = new Set([...read(path).matchAll(/\$\{user_config\.(\w+)\}/g)].map(([, key]) => key));
+    for (const key of named) {
+      if (Object.hasOwn(userConfig, key) && !read(body).includes(`\${user_config.${key}}`)) {
+        fail(path, `names option "${key}", whose value reaches the model only where SKILL.md renders it; render it there`);
+      }
+    }
+  }
+}
+
 const titlesByKey = new Map();
 for (const path of pluginManifests) {
   const manifest = JSON.parse(read(path));
@@ -1357,6 +1379,7 @@ for (const path of pluginManifests) {
   }
   const userConfig = manifest.userConfig;
   if (typeof userConfig !== "object" || userConfig === null) continue;
+  failUnrenderedOptions(pluginPathParts(path)[0], userConfig);
   for (const [key, option] of Object.entries(userConfig)) {
     if (!option || typeof option !== "object") continue;
     if (typeof option.title === "string") {

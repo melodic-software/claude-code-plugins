@@ -89,6 +89,8 @@ Counter semantics: convention §4. Qualifying progress, `rate_limit_latch` held 
 
 ## Telemetry and durable loop state
 
+Option values for the reference files, where Read shows `${user_config.…}` unexpanded (a value still showing `${` here is unset): `lane_instance` is `${user_config.lane_instance}`, `lane_app_slug` is `${user_config.lane_app_slug}`.
+
 Telemetry home: tracking issue from launch config, else default open `recurring`-labeled issue with body line 1 `<!-- harness-ops:lane-telemetry marker=babysit-loop -->` (`Track babysit-loop loop-lane telemetry`) authored by the lane's write identity (skip other authors and note in cycle report). Maintain one per-instance comment via [reference/telemetry-upsert.md](reference/telemetry-upsert.md) + [reference/lane-instance-collision-check.md](reference/lane-instance-collision-check.md). Re-read durable state each cycle start:
 
 ```json

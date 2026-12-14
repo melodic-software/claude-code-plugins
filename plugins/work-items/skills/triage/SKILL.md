@@ -267,3 +267,5 @@ ticket, never from an autonomous lane.
 ## AI disclaimer
 
 Apply the AI disclaimer during autonomous/agent triage sessions per [`${CLAUDE_PLUGIN_ROOT}/reference/ai-disclaimer.md`](${CLAUDE_PLUGIN_ROOT}/reference/ai-disclaimer.md) (`{lane}` → `triage`; per-user value `${user_config.ai_disclaimer}`).
+
+Option value for [`escalation-marker.md`](${CLAUDE_PLUGIN_ROOT}/reference/escalation-marker.md) "Trusted escalation authors", which names the option but not its value (a value still showing `${` here is unset): `lane_app_slug` is `${user_config.lane_app_slug}`.

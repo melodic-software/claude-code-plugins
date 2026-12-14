@@ -65,6 +65,8 @@ Run `check` first, then remediate.
 
 Normative write path: read [reference/apply-convention.md](reference/apply-convention.md) before writing any layer.
 
+Option values for that file, where Read shows `${user_config.…}` unexpanded (a value still showing `${` here is unset): `setup_inference_window` is `${user_config.setup_inference_window}`, `setup_inference_recency_days` is `${user_config.setup_inference_recency_days}`, `setup_inference_min_commits` is `${user_config.setup_inference_min_commits}`.
+
 - **Target layer:** `team` (default) or `local`; refuse `layer=user` and refuse when `REPO_ROOT` is `$HOME` or outside git. State layer choice before writing.
 - **Non-interactive:** `subject_pattern=` updates in place (recomputing `type_list`/`pr_title_pattern`, rejecting non-machine-checkable values, omitting `local` keys identical to `team`); `branch_issue_pattern=` updates that quoted scalar (rejecting invalid ERE, backreferences, or missing capture group; verify with `parse-branch-issue.sh`).
 - **Interactive:** infer before asking (docs, commit-msg hook, commit history via `%cd`), interview one decision at a time with recommendation first, settle optional keys (`trailer_policy`, `pr_body_attribution`, `pr_body_required_sections`), ensure `.gitignore` has `docs/conventions/**/*.local.*`, verify tracked/ignored per layer, and report the new **effective merge**.

@@ -2272,4 +2272,40 @@ else
 fi
 rm -f "$TMP/scripts/docs-anchor-baseline.txt"
 
+UNRENDERED='names option "alpha_lane", whose value reaches the model only where SKILL.md renders it'
+write_option_skill() {
+  mkdir -p "$TMP/plugins/alpha/skills/$1/reference" "$TMP/plugins/alpha/skills/$1/evals/one"
+  printf '%s\n' '---' 'description: "Fixture."' '---' "$2" >"$TMP/plugins/alpha/skills/$1/SKILL.md"
+  printf '%s\n' "--instance '\${user_config.alpha_lane}' --other '\${user_config.KEY}'" \
+    >"$TMP/plugins/alpha/skills/$1/reference/run.md"
+  printf '%s\n' '\${user_config.alpha_lane}' >"$TMP/plugins/alpha/skills/$1/evals/one/prompt.md"
+}
+reset_fixture
+make_plugin alpha alpha_lane
+write_option_skill rendered 'The lane is `${user_config.alpha_lane}`.'
+write_option_skill named 'Set `alpha_lane` first.'
+out="$(run_fixture)"
+if [[ "$(grep -cF "$UNRENDERED" <<<"$out")" == 1 ]] &&
+  grep -qF "plugins/alpha/skills/named/reference/run.md: $UNRENDERED" <<<"$out"; then
+  ok "an option a reference file names fails unless its own SKILL.md renders the value"
+else
+  fail "only the skill whose SKILL.md does not render the option should fail: $out"
+fi
+
+SPLIT_UNRENDERED='must render split_policy in skill content'
+for body in 'The split is `${user_config.split_policy}`.' 'The split is `split_policy`.'; do
+  reset_fixture
+  make_plugin evals split_policy
+  mkdir -p "$TMP/plugins/evals/skills/methodology"
+  printf '%s\n' '---' 'description: "Fixture."' '---' "$body" >"$TMP/plugins/evals/skills/methodology/SKILL.md"
+  out="$(run_fixture)"
+  want=1
+  [[ "$body" != *user_config* ]] || want=0
+  if [[ "$(grep -cF "$SPLIT_UNRENDERED" <<<"$out")" == "$want" ]]; then
+    ok "methodology rendering split_policy draws $want failure(s): $body"
+  else
+    fail "methodology body '$body' should draw $want split_policy failure(s): $out"
+  fi
+done
+
 test_harness::report
