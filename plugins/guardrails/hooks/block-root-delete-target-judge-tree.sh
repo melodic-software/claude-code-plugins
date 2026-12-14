@@ -152,11 +152,13 @@ rdt_allowed() {
   local t="$1" deep="$2" link="${3:-0}" c i rest seg
   if ((deep == 0)); then
     [[ -n "$RDT_SPC" && "$t" == "$RDT_SPC" ]] && return 1
+    [[ -n "${RDT_JSPC:-}" && "$t" == "$RDT_JSPC" ]] && return 1
     for c in ${RDT_TEMPC[@]+"${RDT_TEMPC[@]}"}; do
       [[ "$t" == "$c" ]] && return 1
     done
   fi
   [[ -n "$RDT_SPC" && ("$t" == "$RDT_SPC"/* || (deep -eq 1 && "$t" == "$RDT_SPC")) ]] && return 0
+  [[ -n "${RDT_JSPC:-}" && "$t" == "$RDT_JSPC"/* ]] && return 0
   for c in ${RDT_TEMPC[@]+"${RDT_TEMPC[@]}"}; do
     [[ "$t" == "$c"/* || (deep -eq 1 && "$t" == "$c") ]] && return 0
   done
@@ -279,6 +281,21 @@ rdt_protected() {
     RDT_PROT="a .git"
     return 0
   fi
+  if rdt_reaped_store "$real"; then
+    RDT_PROT="a checkout's .work/reaped recovery store"
+    return 0
+  fi
+  if ((deep == 0 && link == 0)) && [[ "${p,,}" == .work ]] && [[ -e "$real/reaped" || -L "$real/reaped" ]] &&
+    [[ -e "${real%/*}/.git" || -L "${real%/*}/.git" ]]; then
+    if [[ -z "$pat" ]]; then
+      RDT_PROT="a directory holding a checkout's .work/reaped recovery store"
+      return 0
+    fi
+    if rdt_pat_hits reaped "$pat"; then
+      RDT_PROT="the .work/reaped recovery store inside it"
+      return 0
+    fi
+  fi
   if ((deep == 0 && link == 0 && free == 0)) && [[ -e "$real/.git" || -L "$real/.git" ]]; then
     if [[ -z "$pat" ]]; then
       RDT_PROT="a directory holding a .git"
@@ -306,6 +323,7 @@ rdt_protected() {
   done
   for ((i = 0; i < ${#RDT_PROT_A[@]}; i++)); do
     p="${RDT_PROT_A[i]}"
+    ((i == ${RDT_PROT_A_HOME:--1})) && [[ -n "${RDT_JSPC:-}" && "$c" == "$RDT_JSPC"/* ]] && continue
     if [[ "$c" == "$p" || "$c" == "$p"/* ]]; then
       RDT_PROT="${RDT_PROT_AW[i]}"
       return 0
@@ -343,6 +361,21 @@ rdt_protected() {
       RDT_PROT="another session's scratchpad"
       return 0
     fi
+  done
+  return 1
+}
+
+rdt_reaped_store() {
+  local r="$1" s="$1" h rest off=0
+  ((RDT_WIN)) && s="${s,,}"
+  while [[ "$s" == */.work/reaped* ]]; do
+    h="${s%%/.work/reaped*}"
+    rest="${s:${#h}+13}"
+    if [[ -z "$rest" || "$rest" == /* ]] && [[ -e "${r:0:off+${#h}}/.git" || -L "${r:0:off+${#h}}/.git" ]]; then
+      return 0
+    fi
+    ((off += ${#h} + 13))
+    s="$rest"
   done
   return 1
 }

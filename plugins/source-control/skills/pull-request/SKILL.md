@@ -149,7 +149,7 @@ Load [reference/review-venue.md](reference/review-venue.md) when invoked with `r
 - **Findings triage:**
   - **Bot VALID (small/scoped <~50 LOC):** auto-fix + test + 👍 + D5 reply, push batched fixes + D7 reply ([monitor.md](reference/monitor.md) §3.3.2). Pause for cross-cutting refactors.
   - **Bot INCORRECT:** 👎 + research-backed reply (never ignore).
-  - **Human comments:** always pause for user approval before reacting or fixing.
+  - **Human comments:** always pause for user approval before reacting or fixing. A user asking you to close out or resolve a person's thread approves a reply citing the fix, never the resolve.
 - **Non-code diffs:** `prep` reduces to lint; `ready` still reviews instruction-surface diffs ([ready-for-review.md](reference/ready-for-review.md#docs-only-and-instruction-surfaces)).
 
 ## Boundary, native Claude Code surfaces
@@ -242,7 +242,7 @@ Replace `<skill-dir>` = `${CLAUDE_SKILL_DIR}`, `<plugin-root>` = `${CLAUDE_PLUGI
 - **Prioritized CI log fetch:** annotations (`fetch-logs <pr>` / `--failed`) → full archive (`fetch-logs <run> --raw` or `--job <id>`; pass `--max-bytes <val>` to `fetch-failed-logs.sh` for the Tier 2 archive fetch in [reference/monitor.md](reference/monitor.md) §3.2 when `${user_config.fetch_logs_max_bytes}` is a number other than `52428800`) → failed-log view last. Never broad-grep `error|fail`.
 - **OIDC workflow-file failures:** readiness exempts only non-required checks that ran base branch's copy; otherwise blocking.
 - **Always pass explicit `<pr_number>`**; use `git branch -D` after squash merge; ban `git add -A`/`.`.
-- **Bot comments:** react (👍/👎/👀) + per-finding classification reply, read back to verify; resolve bot-only threads only when D7.5 holds ([monitor.md](reference/monitor.md)). Never resolve human/own threads.
+- **Bot comments:** react (👍/👎/👀) + per-finding classification reply, read back to verify; resolve bot-only threads only when D7.5 holds ([monitor.md](reference/monitor.md)). Never resolve human/own threads, even when the user asks: no user request lifts this. Leave the thread open and tell the user the reviewer resolves it.
 - **Check mergeable before polling CI** (conflicts prevent new CI runs; [`pull_request`](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request)).
 - **Judge review lanes by output (B2), not green check rows**; never merge with unclassified `FAILURE` checks (`merge_guard_ignored_checks` or fix; [readiness.md](reference/readiness.md)); observe 2-min cooldown (Gate 5); security scans always block; discover actors dynamically.
 - **Unrelated uncommitted changes:** before staging, offer to stash only this session's own leftovers with `git stash push -u -m "<unique-tag>" -- <files>` ([reference/create.md](reference/create.md) §2.3.1); a post-merge worktree transition stashes per [reference/merge.md](reference/merge.md) §4.3. Restore by SHA with `git stash apply <sha>`, never `pop`. Never stash another session's WIP.

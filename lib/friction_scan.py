@@ -78,7 +78,8 @@ HANDOFF_HEADING_RE = re.compile(
 FENCE_RE = re.compile(r"^[ \t]*(`{3,}|~{3,})[^\n]*\n.*?^[ \t]*\1[ \t]*$", re.M | re.S)
 EMPTY_SECTION_RE = re.compile(
     r"(?:(?:none|nothing|n/?a)\b|\([ \t]*(?:none|nothing|n/?a)[ \t]*\.?[ \t]*\)|"
-    r"no(?:[ \t]+\w+){0,2}[ \t]+(?:needed|required|pending)\b|no[ \t.!]*$)"
+    r"no(?:[ \t]+\w+){0,2}[ \t]+(?:needed|required|pending)\b|"
+    r"no(?:[ \t]+\w+){1,3}[ \t]+(?:is|are)[ \t]+waiting[ \t]+on[ \t]+you\b|no[ \t.!]*$)"
     r"(?![^\n]*\b(?:until|unless|then|once|except)\b)",
     re.I,
 )

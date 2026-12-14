@@ -234,7 +234,7 @@ export const initial = (): State => ({
 
 export type CheckRequest = { trigger: Trigger; turnId: string; step: number; gen: number; open: Card | null; source?: string; carried?: Finding; busyDropped?: number }
 export type Reply = { isAnswered: true; text: string } | { isAnswered: false; reason: string }
-export type LedgerKind = 'confirmed' | 'disputed' | 'dismissed' | 'resolved' | 'auto-sent'
+export type LedgerKind = 'confirmed' | 'disputed' | 'dismissed' | 'not-relevant' | 'resolved' | 'auto-sent'
 export type Rate = 'helpful' | 'not_relevant' | 'unclear' | 'turned_off' | 'closed'
 
 export type Event =
@@ -259,6 +259,7 @@ export type Event =
   | { kind: 'dispute'; disputed: readonly string[] }
   | { kind: 'why' }
   | { kind: 'dismiss' }
+  | { kind: 'not-relevant'; card: Card; notRelevant: readonly string[] }
   | { kind: 'asked-expired' }
   | { kind: 'rate'; answer: Rate; notRelevant: readonly string[]; unclear: number }
 
@@ -628,8 +629,18 @@ export const step = (s: State, e: Event, o: Options): Result => {
     }
     case 'dismiss': {
       if (s.card === null) return none()
-      const r = answered({ ...undefer(s, s.card), dismissed: s.card.finding }, 'dismissed')
-      return { state: { ...r.state, asked: true }, effects: [...r.effects, dismissedLine(s.card), { kind: 'after', ms: o.askedMs, event: { kind: 'asked-expired' } }, { kind: 'invalidate' }] }
+      const asks = s.card.sent === undefined && !s.card.queued
+      const r = answered({ ...undefer(s, s.card), ...(asks ? { dismissed: s.card.finding } : {}) }, 'dismissed')
+      const ask: Effect[] = asks ? [{ kind: 'after', ms: o.askedMs, event: { kind: 'asked-expired' } }, { kind: 'invalidate' }] : []
+      return { state: { ...r.state, asked: asks }, effects: [...r.effects, dismissedLine(s.card), ...ask] }
+    }
+    case 'not-relevant': {
+      const { card } = e
+      const remembered: Effect = { kind: 'store', key: 'notRelevant', value: remember(e.notRelevant, card.finding.finding, o.listMax) }
+      const shown = s.card?.id === card.id
+      if (!shown && ![...s.queued, ...s.held, ...s.deferred].some(c => c.id === card.id)) return { state: s, effects: [remembered] }
+      const r = answered({ ...undefer(s, card), card }, 'not_relevant')
+      return { state: shown ? r.state : { ...r.state, card: s.card, asked: s.asked }, effects: [remembered, { kind: 'ledger', path: card.ledger, line: 'not-relevant', finding: card.finding }, ...r.effects] }
     }
     case 'asked-expired':
       return { state: { ...s, asked: false }, effects: [{ kind: 'invalidate' }] }

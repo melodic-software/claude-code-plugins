@@ -37,9 +37,10 @@ Dispatch the stress-test to a fresh-context sub-agent in two cases:
   producing context shares the plan's blind spots and drifts toward approving its own work. When
   invoked on an artifact this context did not author (a file, a plan from another session, a
   diff), you are already the fresh pair of eyes. Proceed directly.
-- **`incumbent` mode**, always: any read of the incumbent you already hold is a digest. The
-  sub-agent invokes `/discovery:explore` (if enabled) via the Skill tool (otherwise explores directly)
-  on the incumbent itself (Alternatives Sweep, Step 1).
+- **`incumbent` mode**, when this session already formed a view of the incumbent: a read you
+  already hold is a digest. The sub-agent invokes `/discovery:explore` (if enabled) via the Skill
+  tool (otherwise explores directly) on the incumbent itself (Alternatives Sweep, Step 1). When this
+  session has not read the incumbent, explore it directly.
 
 The dispatch prompt carries only what to investigate (the plan artifact, or the incumbent's identity
 and location), never your conclusions: "here is the target; go look yourself," not "here is what I
@@ -221,12 +222,12 @@ job, a retry, a resumed run).
 Every finding is backed by a specific bug number, doc reference, code path, or concrete logical
 argument, never training-data recall.
 
-1. **Explore the incumbent first-hand.** The fresh sub-agent (see Fresh-context requirement)
-   invokes `/discovery:explore` (if enabled) via the Skill tool (otherwise it explores
-   directly and the report says once that `discovery` would add a persisted exploration) on the
-   incumbent: what it is, where it is used,
-   what it is coupled to, and any recorded reason it was chosen. It receives the incumbent's
-   identity, never a parent conclusion about it.
+1. **Explore the incumbent first-hand.** The fresh sub-agent, or this session when it has not
+   read the incumbent (see Fresh-context requirement), invokes `/discovery:explore` (if enabled)
+   via the Skill tool (otherwise it explores directly and the report says once that `discovery`
+   would add a persisted exploration) on the incumbent: what it is, where it is used,
+   what it is coupled to, and any recorded reason it was chosen. A dispatched sub-agent receives
+   the incumbent's identity, never a parent conclusion about it.
 2. **Name the actual problem.** State what the incumbent solves, the real requirements, present and
    plausible-future, before any alternative is on the table. Do not let the incumbent's shape
    define the problem.

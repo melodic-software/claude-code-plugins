@@ -1,5 +1,18 @@
 # Changelog: docs-hygiene plugin
 
+## [5.0.31] - 2026-12-14
+
+### Changed
+
+- **`write-for-agents`: the length-cap pointer says its measured basis is Fable 5.2**; on other models the rule is a house preference.
+- **Shared detector-findings contract synced to 3.12.3.** The coercive-emphasis and blanket-tool-default rows quote the current Prompting best practices "Tool usage" wording; no tier changes.
+
+- The bundled `detector-findings` contract copy is synced to 3.12.4; no other change to this plugin.
+
+- The rate-limit floor inlined in `extract-ssot`'s orchestrated mode re-inlines the reader contract's account-switch bullet, which now states the `.oauthAccount.emailAddress` read without the `MUST` booster.
+
+- **Fewer, sharper eval cases.** Removes 2 eval cases that repeated another case's contract, ran a design experiment, or could not tell a working skill from a broken one ([what a case must earn](../../docs/review/evals.md#what-a-case-must-earn)).
+
 ## [5.0.30] - 2026-12-13
 
 ### Fixed

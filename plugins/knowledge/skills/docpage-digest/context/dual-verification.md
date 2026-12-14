@@ -90,7 +90,8 @@ gathers their "New findings" sections. That index is the round's applied record 
 
 **Pin on agent-reported completion, never file presence.** A digest file on disk does not mean
 its agent is done: an agent can rewrite its file minutes after a presence-based pin.
-Pin the tree only after every dispatched digest agent has *returned*, then write
+Pin the tree only after every dispatched digest agent has *returned* and every inline unit is
+written, then write
 `<work-root>/verification/pin-manifest.json` with
 `python3 <skill-dir>/scripts/pin-manifest.py <work-root>` (path + sha256 per frozen file; shape
 in [pipeline-hardening.md](pipeline-hardening.md)). That manifest freezes the tree for the

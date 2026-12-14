@@ -3,13 +3,14 @@ import type { EngineInterface, Register } from 'claude-code'
 import { readZone } from './context-zone-reader.js'
 import { askedRow, band } from './observer-band.js'
 import { type CheckRequest, type Effect, type Event, type Options, type Rate, initial, optionalKinds, processGoesOn, readOptions, shownFields, step } from './observer-machine.js'
-import { about, type BatchCall, batchLines, buildPrompt, type Finding, type FinishDetail, isKnown, ledgerHeader, ledgerLine, ledgerSection, remember, ruleKey, summarize, type Trigger } from './observer-live.js'
+import { about, type BatchCall, batchLines, buildPrompt, costLine, detailLines, type Finding, type FinishDetail, isKnown, ledgerHeader, ledgerLine, ledgerSection, remember, ruleKey, summarize, type Trigger } from './observer-live.js'
 import { codify, type CodifyRule, commandKey, errorKey, type HarnessEvent, type HarnessFinding, harness, harnessInitial, harnessResume, type HookRun, isCodified, type Platform, type RuleRow, sessionCommand, transcriptScan } from './observer-harness.js'
 import { teamLayer } from './observer-team.js'
 import { addItems, collisions, PEER_PREFIX, type Peer, peerInitial, peerKey, repoSlug, touched } from './observer-peers.js'
 
 const DAY_MS = 86_400_000
-const USAGE = `Usage: /observer [on|off]. Bare /observer shows this session's and the last day's checks.`
+const USAGE = `Usage: /observer [on|off|details|not-relevant]. Bare /observer shows this session's and the last day's checks; details prints the shown finding; not-relevant answers it as the band's Not relevant does.`
+const NO_CARD = 'No observer finding is shown.'
 
 const PERSON_ORIGINS = ['composer', 'bridge']
 const PLUGIN = 'session-flow'
@@ -487,6 +488,13 @@ export const register: Register = (on, options) => {
       await run($, { kind: 'command', arg })
       return { text: arg === 'off' ? 'Live checks paused on this machine until /observer on. The catch-up for ended sessions still runs.' : 'Live checks on.' }
     }
+    if (arg === 'details') return { text: m.card === null ? NO_CARD : detailLines(m.card.finding).join('\n') }
+    if (arg === 'not-relevant') {
+      const card = m.card
+      if (card === null) return { text: NO_CARD }
+      await run($, { kind: 'not-relevant', card, notRelevant: await list($, 'notRelevant') })
+      return { text: 'Marked not relevant; later checks will not report it or faults like it.' }
+    }
     if (arg !== '') return { text: USAGE }
     const paused = (await $.store.get('paused')) === true
     return {
@@ -582,7 +590,7 @@ export const register: Register = (on, options) => {
     on('session.measure', async ($, e, next) => {
       const result = await next(e)
       const z = await readZone($, await $.session.id(), await $.clock.now()).catch(() => undefined)
-      const context = z && { zone: z.zone, rank: z.rank, used_percentage: z.used_percentage, basis_source: z.basis_source }
+      const context = z && { zone: z.zone, rank: z.rank, used_percentage: z.used_percentage, basis_source: z.basis_source, bands: z.bands }
       await runHarness($, { kind: 'measured', tokens: e.context.tokens, context, rateLimits: e.rateLimits })
       return result
     }).catch(($, e, next) => next(e))
@@ -626,7 +634,7 @@ export const register: Register = (on, options) => {
     const f = card.finding
     return (
       <Box flexDirection="column" marginTop={1}>
-        {band(ui, st.icon, f, card.source, card.isOpen, `this session: ${summarize(st.rows).split('\n')[1] ?? ''} (/observer for more)`, {
+        {band(ui, st.icon, card, costLine(st.rows), {
           noted: async () => {
             const ok = await appendTo($, card.ledger, ledgerLine('confirmed', await iso($), f)).then(() => true, () => false)
             await run($, { kind: 'noted', ok })
@@ -635,7 +643,8 @@ export const register: Register = (on, options) => {
           dispute: async () => run($, { kind: 'dispute', disputed: await list($, 'disputed') }),
           why: () => void run($, { kind: 'why' }),
           dismiss: () => run($, { kind: 'dismiss' }),
-        }, card.sent ?? (card.queued ? 'queued' : undefined))}
+          notRelevant: async () => run($, { kind: 'not-relevant', card, notRelevant: await list($, 'notRelevant') }),
+        })}
         {theirs}
       </Box>
     )

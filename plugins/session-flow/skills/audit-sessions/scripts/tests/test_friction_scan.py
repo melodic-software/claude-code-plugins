@@ -544,6 +544,25 @@ def test_a_reply_saying_a_step_is_waiting_on_you_is_a_handoff(text: str):
     assert reply_after(text) == ["handoff/other"]
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "**Needs you:** No decision is waiting on you.",
+        "**Needs you:** No questions are waiting on you right now.",
+        "## Needs you\n\n- No question is waiting on you.",
+        "**Needs you:** Nothing is open or waiting on you.",
+        "PR merged. No decision is waiting on you.",
+    ],
+)
+def test_a_status_line_saying_no_decision_is_waiting_on_you_is_not_a_handoff(text: str):
+    assert reply_after(text) == []
+
+
+def test_a_needs_you_status_line_that_goes_on_to_a_step_is_a_handoff():
+    text = "**Needs you:** No decision is waiting on you until CI is green, then approve PR 5."
+    assert reply_after(text) == ["handoff/other"]
+
+
 STATUS_TAIL = "\n\n**Also running:**\n" + "".join(
     f"- Worker {n} is rebasing its branch on main and rerunning the affected checks.\n"
     for n in range(1, 11)

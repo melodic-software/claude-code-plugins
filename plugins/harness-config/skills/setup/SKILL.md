@@ -8,6 +8,7 @@ allowed-tools:
   - "Bash(command -v curl*)"
   - "Bash(command -v awk*)"
   - "Bash(command -v sort*)"
+  - "Bash(command -v python3*)"
   - "Bash(bash ${CLAUDE_PLUGIN_ROOT}/skills/setup/scripts/wsl-profile.sh *)"
 shell: bash
 ---
@@ -23,6 +24,7 @@ tool's path when present, or `absent` when missing:
 - `curl`: !`command -v curl 2>/dev/null || echo absent`
 - `awk`: !`command -v awk 2>/dev/null || echo absent`
 - `sort`: !`command -v sort 2>/dev/null || echo absent`
+- `python3`: !`command -v python3 2>/dev/null || echo absent`
 
 A row reading `[shell command execution disabled by policy]` carries no result: run that tool's
 `command -v` probe via Bash instead.

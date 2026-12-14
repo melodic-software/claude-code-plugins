@@ -381,7 +381,9 @@ flow the PR's base repository takes `<owner>/<repo>`'s place, named explicitly.
   The author conditions apply in full; they narrow the eligible set, never widen it. Resolve
   only threads whose opening comment is authored by a
   bot reviewer that you addressed. Never resolve human-authored threads; the human resolves
-  their own after verifying the fix. Never resolve your own threads (any of your posting
+  their own after verifying the fix. A user's request to resolve or close out such a thread
+  does not change this: it approves the D5 reply citing the fix, and the thread stays open.
+  Never resolve your own threads (any of your posting
   identities, the same self set as §1 step 1). Skip issue-level comments (no thread). **Thread
   author = login of the thread-opening comment** (replying into it does not change the author).
   (The `source-control:babysit-prs` worker and autopilot tiers resolve threads through that
