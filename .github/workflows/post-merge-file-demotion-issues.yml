@@ -132,7 +132,7 @@ jobs:
           TRIGGERING_ACTOR: ${{ github.triggering_actor }}
           APP_SENDER_ID: ${{ vars.AUTOMATION_LANES_APP_SENDER_ID || vars.FACTORY_LANES_APP_SENDER_ID }}
           TRUSTED_ACTORS_PATH: ${{ steps.standards.outputs.path }}/components/trusted-actors/trusted-actors.json
-          TRUST_LANES_DISABLED: ${{ needs.verify-trigger.result != 'skipped' && needs.verify-trigger.outputs.proceed != 'true' && needs.verify-trigger.outputs.reason == 'automation-lanes-disabled' }}
+          TRUST_LANES_DISABLED: ${{ (vars.AUTOMATION_LANES_ENABLED || vars.FACTORY_LANES_ENABLED) != 'true' || ((vars.AUTOMATION_LANES_REPO_ENABLED || vars.FACTORY_LANES_REPO_ENABLED) != '' && (vars.AUTOMATION_LANES_REPO_ENABLED || vars.FACTORY_LANES_REPO_ENABLED) != 'true') }}
           CURRENT_RUN_ID: ${{ github.run_id }}
           CURRENT_RUN_ATTEMPT: ${{ github.run_attempt }}
           RUN_PATH: ${{ github.event.workflow_run.path }}
@@ -523,11 +523,11 @@ jobs:
         with: { drop-in-file: .base/.github/source-control-settings.json, drop-in-name: 50-source-control }
       - name: Download standards
         id: standards
-        if: needs.verify-trigger.result != 'skipped' && needs.verify-trigger.outputs.proceed != 'true' && needs.verify-trigger.outputs.reason == 'automation-lanes-disabled'
+        if: github.event_name == 'workflow_dispatch' && needs.verify-trigger.outputs.reason == 'automation-lanes-disabled'
         uses: melodic-software/ci-workflows/.github/actions/download-standards@main
       - name: Verify trusted trigger when lanes are disabled
         id: trust
-        if: needs.verify-trigger.result != 'skipped' && needs.verify-trigger.outputs.proceed != 'true' && needs.verify-trigger.outputs.reason == 'automation-lanes-disabled'
+        if: github.event_name == 'workflow_dispatch' && needs.verify-trigger.outputs.reason == 'automation-lanes-disabled'
         env:
           API_BUDGET_TOKEN: github-token
         uses: melodic-software/ci-workflows/.github/actions/check-trusted-trigger@main
@@ -537,7 +537,7 @@ jobs:
           require-kind: human
           lanes-app-id: ${{ vars.AUTOMATION_LANES_APP_SENDER_ID || vars.FACTORY_LANES_APP_SENDER_ID }}
           bot-sender-ids: "41898282" # magic-id: allow GitHub platform github-actions[bot] user ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
-          trusted-workflow-run-path: ${{ github.event_name == 'workflow_run' && '.github/workflows/pr-require-checks.yml' || '' }}
+          trusted-workflow-run-path: ""
       - name: Stop on untrusted trigger
         if: steps.trust.outcome != 'skipped' && steps.trust.outputs.proceed != 'true'
         env:

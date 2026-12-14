@@ -2372,6 +2372,22 @@ case "$endpoint" in
   */actions/runs/*/attempts/1) exec cat "$STUB_DIR/attempt.json" ;;
   */actions/runs/"${WR_UPSTREAM_ID}") exec cat "$STUB_DIR/upstream.json" ;;
   */actions/runs/"${WR_OWN_ID}") exec cat "$STUB_DIR/own.json" ;;
+  */git/ref/tags/main)
+    case "${WR_TAG_MODE:-404}" in
+      404)
+        echo "gh: Not Found (HTTP 404)" >&2
+        exit 1
+        ;;
+      exists)
+        echo '{"ref": "refs/tags/main"}'
+        exit 0
+        ;;
+      *)
+        echo "gh: Internal Server Error (HTTP 500)" >&2
+        exit 1
+        ;;
+    esac
+    ;;
   */git/ref/heads/main)
     if [[ -f "$STUB_DIR/tip.json" ]]; then
       jq -r "${filter:-.}" "$STUB_DIR/tip.json"
@@ -2412,7 +2428,7 @@ run_read() {
   jq -n '{version: 1, actors: [{id: 100, login: "a-human", kind: "human"},
     {id: 337, login: "lanes[bot]", kind: "bot"}, {id: 200, login: "a-bot", kind: "bot"}]}' >"$TMP_ROOT/read/trusted.json"
   OUT="$(PATH="$TMP_ROOT/bin-read:$PATH" STUB_DIR="$TMP_ROOT/read" GITHUB_OUTPUT="$TMP_ROOT/read/output" \
-    WR_UPSTREAM_ID="${WR_ID:-4242}" WR_OWN_ID="${CUR_ID:-9001}" \
+    WR_UPSTREAM_ID="${WR_ID:-4242}" WR_OWN_ID="${CUR_ID:-9001}" WR_TAG_MODE="${WR_TAG_MODE:-404}" \
     GH_TOKEN=x GITHUB_REPOSITORY=o/r EVENT_NAME="$1" INPUT_RUN_ID="$2" ACTOR_ID="$3" TRIGGERING_ACTOR="$4" \
     INPUT_HEAD_SHA="${READ_HEAD_SHA-$SHA}" APP_SENDER_ID=337 TRUSTED_ACTORS_PATH="$TMP_ROOT/read/trusted.json" \
     TRUST_LANES_DISABLED="${TRUST_LANES_DISABLED:-}" RUN_PATH="${WR_PATH:-}" \
@@ -2508,7 +2524,7 @@ refused "an answer for another run id is refused" workflow_dispatch 4242 4189828
 
 wr_upstream() {
   jq -n --arg sha "$SHA" '{id: 4242, run_attempt: 1, path: ".github/workflows/post-merge-detect-silent-revert.yml",
-    head_branch: "main", head_sha: $sha, repository: {full_name: "o/r"},
+    event: "push", head_branch: "main", head_sha: $sha, repository: {full_name: "o/r"},
     head_repository: {full_name: "o/r"}, conclusion: "success"}' | jq "${1:-.}"
 }
 wr_own() {
@@ -2565,8 +2581,56 @@ TRUST_LANES_DISABLED=true WR_NAME="Post Merge Detect Silent Revert" WR_PATH=".gi
   WR_EVENT=push WR_CONCLUSION=success WR_BRANCH=main WR_REPO=o/r WR_SHA="$SHA" WR_URL="$RUN_URL" \
   WR_ID=4242 WR_WORKFLOW_ID=77 WR_CREATED="$CREATED" WR_ATTEMPT=1 CUR_ID=9001 CUR_ATTEMPT=1 \
   WR_UPSTREAM="$(wr_upstream)" WR_OWN="$(wr_own 1 100)" WR_TIP="$WR_TIP_JSON" WR_COMPARE="$WR_COMPARE_OK" \
-  READ_HEAD_SHA='' refused "workflow_run with TRUST_LANES_DISABLED=true refuses a non-canary workflow path" workflow_run '' 100 a-human
+  READ_HEAD_SHA='' refused "workflow_run with TRUST_LANES_DISABLED=true refuses push event on pr-require-checks.yml" workflow_run '' 100 a-human
 [[ "$OUT" == *'workflow_run metadata does not match'* ]] || fail "expected metadata error, got out='$OUT'"
+
+TRUST_LANES_DISABLED=true WR_NAME="PR Require Checks" WR_PATH=".github/workflows/pr-require-checks.yml" \
+  WR_EVENT=schedule WR_CONCLUSION=failure WR_BRANCH=main WR_REPO=o/r WR_SHA="$SHA" WR_URL="$RUN_URL" \
+  WR_ID=4242 WR_WORKFLOW_ID=77 WR_CREATED="$CREATED" WR_ATTEMPT=1 CUR_ID=9001 CUR_ATTEMPT=1 \
+  WR_UPSTREAM="$(wr_upstream '.path = ".github/workflows/pr-require-checks.yml" | .event = "schedule" | .conclusion = "failure"')" \
+  WR_OWN="$(wr_own 1 41898282)" WR_TIP="$WR_TIP_JSON" WR_COMPARE="$WR_COMPARE_OK" \
+  READ_HEAD_SHA='' run_read workflow_run '' 41898282 'github-actions[bot]'
+if [[ "$RC" -eq 0 && "$(output id)|$(output conclusion)" == "4242|failure" ]]; then
+  ok "workflow_run with TRUST_LANES_DISABLED=true passes for a red PR Require Checks schedule attempt 1"
+else
+  fail "trusted red PR Require Checks attempt 1: rc=$RC out='$OUT'"
+fi
+
+TRUST_LANES_DISABLED=true WR_NAME="PR Require Checks" WR_PATH=".github/workflows/pr-require-checks.yml" \
+  WR_EVENT=schedule WR_CONCLUSION=failure WR_BRANCH=main WR_REPO=o/r WR_SHA="$SHA" WR_URL="$RUN_URL" \
+  WR_ID=4242 WR_WORKFLOW_ID=77 WR_CREATED="$CREATED" WR_ATTEMPT=1 CUR_ID=9001 CUR_ATTEMPT=2 \
+  WR_UPSTREAM="$(wr_upstream '.path = ".github/workflows/pr-require-checks.yml" | .event = "schedule" | .conclusion = "failure"')" \
+  WR_OWN="$(wr_own 2 555)" WR_TIP="$WR_TIP_JSON" WR_COMPARE="$WR_COMPARE_OK" \
+  READ_HEAD_SHA='' refused "workflow_run with TRUST_LANES_DISABLED=true refuses untrusted attempt-2 rerunner on PR Require Checks" workflow_run '' 555 someone
+[[ "$OUT" == *'untrusted-rerunner: actor 555'* ]] || fail "expected untrusted-rerunner for actor 555 on PR Require Checks, got out='$OUT'"
+
+TRUST_LANES_DISABLED=true WR_NAME="Post Merge Detect Silent Revert" WR_PATH=".github/workflows/post-merge-detect-silent-revert.yml" \
+  WR_EVENT=workflow_dispatch WR_CONCLUSION=success WR_BRANCH=main WR_REPO=o/r WR_SHA="$SHA" WR_URL="$RUN_URL" \
+  WR_ID=4242 WR_WORKFLOW_ID=77 WR_CREATED="$CREATED" WR_ATTEMPT=1 CUR_ID=9001 CUR_ATTEMPT=1 \
+  WR_UPSTREAM="$(wr_upstream)" WR_OWN="$(wr_own 1 100)" WR_TIP="$WR_TIP_JSON" WR_COMPARE="$WR_COMPARE_OK" \
+  READ_HEAD_SHA='' refused "workflow_run with TRUST_LANES_DISABLED=true refuses workflow_dispatch event on canary path" workflow_run '' 100 a-human
+[[ "$OUT" == *'workflow_run metadata does not match'* ]] || fail "expected canary event error, got out='$OUT'"
+
+TRUST_LANES_DISABLED=true WR_TAG_MODE=exists WR_NAME="Post Merge Detect Silent Revert" WR_PATH=".github/workflows/post-merge-detect-silent-revert.yml" \
+  WR_EVENT=push WR_CONCLUSION=success WR_BRANCH=main WR_REPO=o/r WR_SHA="$SHA" WR_URL="$RUN_URL" \
+  WR_ID=4242 WR_WORKFLOW_ID=77 WR_CREATED="$CREATED" WR_ATTEMPT=1 CUR_ID=9001 CUR_ATTEMPT=1 \
+  WR_UPSTREAM="$(wr_upstream)" WR_OWN="$(wr_own 1 100)" WR_TIP="$WR_TIP_JSON" WR_COMPARE="$WR_COMPARE_OK" \
+  READ_HEAD_SHA='' refused "workflow_run with TRUST_LANES_DISABLED=true refuses when tags/main shadows main" workflow_run '' 100 a-human
+[[ "$OUT" == *'tags/main shadows'* ]] || fail "expected tags/main shadow error, got out='$OUT'"
+
+TRUST_LANES_DISABLED=true WR_TAG_MODE=error WR_NAME="Post Merge Detect Silent Revert" WR_PATH=".github/workflows/post-merge-detect-silent-revert.yml" \
+  WR_EVENT=push WR_CONCLUSION=success WR_BRANCH=main WR_REPO=o/r WR_SHA="$SHA" WR_URL="$RUN_URL" \
+  WR_ID=4242 WR_WORKFLOW_ID=77 WR_CREATED="$CREATED" WR_ATTEMPT=1 CUR_ID=9001 CUR_ATTEMPT=1 \
+  WR_UPSTREAM="$(wr_upstream)" WR_OWN="$(wr_own 1 100)" WR_TIP="$WR_TIP_JSON" WR_COMPARE="$WR_COMPARE_OK" \
+  READ_HEAD_SHA='' refused "workflow_run with TRUST_LANES_DISABLED=true fails closed on non-404 tags/main API error" workflow_run '' 100 a-human
+[[ "$OUT" == *'could not verify tags/main'* ]] || fail "expected tags/main verify error, got out='$OUT'"
+
+TRUST_LANES_DISABLED=true WR_NAME="Post Merge Detect Silent Revert" WR_PATH=".github/workflows/unknown.yml" \
+  WR_EVENT=push WR_CONCLUSION=success WR_BRANCH=main WR_REPO=o/r WR_SHA="$SHA" WR_URL="$RUN_URL" \
+  WR_ID=4242 WR_WORKFLOW_ID=77 WR_CREATED="$CREATED" WR_ATTEMPT=1 CUR_ID=9001 CUR_ATTEMPT=1 \
+  WR_UPSTREAM="$(wr_upstream)" WR_OWN="$(wr_own 1 100)" WR_TIP="$WR_TIP_JSON" WR_COMPARE="$WR_COMPARE_OK" \
+  READ_HEAD_SHA='' refused "workflow_run with TRUST_LANES_DISABLED=true refuses an unknown workflow path" workflow_run '' 100 a-human
+[[ "$OUT" == *'not a trusted demotion upstream'* ]] || fail "expected unknown path error, got out='$OUT'"
 
 BLOCK='<!-- lift-content v1 {"paths":{"f.py":{"e3b0c44298fc":1}}} -->'
 push_repo "$REVERTS"

@@ -159,4 +159,4 @@ Tracked in `control-hub#39`.
 
 ### Merge authority
 
-GitHub merge queue, `ci-status`, and `factory-pr-pipeline.yml` (`stages.merge`).
+GitHub merge queue, `ci-status`, and `on-pull-request-merge.yml` / `merge-pull-request.yml` (`stages.merge`).

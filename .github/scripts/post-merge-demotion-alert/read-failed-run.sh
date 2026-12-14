@@ -86,15 +86,41 @@ if [[ "$EVENT_NAME" == workflow_dispatch ]]; then
       .run_attempt, .triggering_actor.login] | @tsv' <<<"$run")
   RUN_COMMIT_MESSAGE="$(jq -r '.head_commit.message // ""' <<<"$run")"
 elif [[ "$EVENT_NAME" == workflow_run && "$TRUST_LANES_DISABLED" == true ]]; then
-  if [[ "$RUN_PATH" != ".github/workflows/post-merge-detect-silent-revert.yml" ||
-    "$RUN_BRANCH" != "main" || "$RUN_REPO" != "$GITHUB_REPOSITORY" || "$RUN_CONCLUSION" != "success" ]]; then
-    echo "::error::untrusted-actor: workflow_run metadata does not match a trusted Post Merge Detect Silent Revert push run"
+  if [[ "$RUN_BRANCH" != "main" || "$RUN_REPO" != "$GITHUB_REPOSITORY" ]]; then
+    echo "::error::untrusted-actor: workflow_run metadata does not target $GITHUB_REPOSITORY main"
     exit 1
   fi
   if [[ ! "$RUN_ID" =~ ^[1-9][0-9]{0,19}$ || ! "$RUN_ATTEMPT" =~ ^[1-9][0-9]{0,4}$ ||
     ! "$CURRENT_RUN_ID" =~ ^[1-9][0-9]{0,19}$ || ! "$CURRENT_RUN_ATTEMPT" =~ ^[1-9][0-9]{0,4}$ ||
     ! "$RUN_SHA" =~ ^[0-9a-f]{40}$ ]]; then
     echo "::error::untrusted-actor: workflow_run identifiers or head SHA are malformed"
+    exit 1
+  fi
+  if [[ "$RUN_PATH" == ".github/workflows/post-merge-detect-silent-revert.yml" ]]; then
+    if [[ "$RUN_EVENT" != "push" || "$RUN_CONCLUSION" != "success" ]]; then
+      echo "::error::untrusted-actor: workflow_run metadata does not match a trusted Post Merge Detect Silent Revert push run"
+      exit 1
+    fi
+  elif [[ "$RUN_PATH" == ".github/workflows/pr-require-checks.yml" ]]; then
+    if [[ "$RUN_EVENT" != "schedule" && "$RUN_EVENT" != "workflow_dispatch" ]]; then
+      echo "::error::untrusted-actor: workflow_run metadata does not match a scheduled or dispatched PR Require Checks run"
+      exit 1
+    fi
+    case "$RUN_CONCLUSION" in
+      failure | timed_out | cancelled | startup_failure) ;;
+      success)
+        if ((RUN_ATTEMPT < 2)); then
+          echo "::error::untrusted-actor: attempt-1 succeeding PR Require Checks run does not trigger demotion alerting"
+          exit 1
+        fi
+        ;;
+      *)
+        echo "::error::untrusted-actor: workflow_run conclusion $RUN_CONCLUSION is not valid for PR Require Checks"
+        exit 1
+        ;;
+    esac
+  else
+    echo "::error::untrusted-actor: workflow_run path $RUN_PATH is not a trusted demotion upstream"
     exit 1
   fi
   if [[ ! "$APP_SENDER_ID" =~ ^[1-9][0-9]*$ ]]; then
@@ -105,18 +131,21 @@ elif [[ "$EVENT_NAME" == workflow_run && "$TRUST_LANES_DISABLED" == true ]]; the
     echo "::error::untrusted-actor: could not read upstream run $RUN_ID"
     exit 1
   }
-  if ! jq -e --arg repo "$GITHUB_REPOSITORY" --arg sha "$RUN_SHA" --argjson id "$RUN_ID" --argjson attempt "$RUN_ATTEMPT" '
+  if ! jq -e --arg repo "$GITHUB_REPOSITORY" --arg path "$RUN_PATH" --arg ev "$RUN_EVENT" \
+    --arg conc "$RUN_CONCLUSION" --arg sha "$RUN_SHA" --argjson id "$RUN_ID" --argjson attempt "$RUN_ATTEMPT" '
       .id == $id and .run_attempt == $attempt
-      and .path == ".github/workflows/post-merge-detect-silent-revert.yml"
+      and .path == $path and .event == $ev and .conclusion == $conc
       and .head_branch == "main" and .head_sha == $sha
       and .repository.full_name == $repo and .head_repository.full_name == $repo
-      and .conclusion == "success"
     ' <<<"$upstream" >/dev/null; then
-    echo "::error::untrusted-actor: upstream run $RUN_ID does not match a succeeded Post Merge Detect Silent Revert run on main"
+    echo "::error::untrusted-actor: upstream run $RUN_ID does not match its declared workflow_run metadata"
     exit 1
   fi
-  if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/main" >/dev/null 2>&1; then
+  if tag_err="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/main" 2>&1 >/dev/null)"; then
     echo "::error::untrusted-actor: tags/main shadows refs/heads/main"
+    exit 1
+  elif [[ "$tag_err" != *"404"* && "$tag_err" != *"Not Found"* ]]; then
+    echo "::error::untrusted-actor: could not verify tags/main absence"
     exit 1
   fi
   tip_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq 'select(.ref == "refs/heads/main") | .object.sha' 2>/dev/null || true)"
