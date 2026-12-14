@@ -98,15 +98,6 @@ inspectable, carry that into the report, and do not reach for another reader to 
 
 ---
 
-## Track progress
-
-For any full audit run (Phases 1-5), keep a phase checklist and tick each phase as it completes,
-either in-response or by copying `${CLAUDE_PLUGIN_ROOT}/skills/audit/templates/checklist.md`
-into wherever the consuming repo keeps working task notes. Phase 5 is SKIPPED in default report-only
-mode.
-
----
-
 ## Phase 1: Run the engine
 
 Run the engine once, with the findings file in the topic's memory slice (the `memory_dir` the
