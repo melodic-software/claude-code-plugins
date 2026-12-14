@@ -1,6 +1,7 @@
 # AI-writing rubric
 
-The entries of [catalog.md](catalog.md) that a reader judges, then the counter-signs.
+The entries of [catalog.md](catalog.md) that a reader judges, then the counter-signs. A
+section named here that this file lacks is in that catalog.
 
 <!-- BEGIN GENERATED: rubric. Edit catalog.md, then replace this region with the output of scripts/rubric-fanout.sh extract -->
 ## Rubric entries

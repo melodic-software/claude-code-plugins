@@ -138,7 +138,6 @@ assert_contains "extract: and the cap decline" "$out" "reason=cap"
 assert_contains "extract: the U+26A0 counter-sign ruling rides along" "$out" "U+26A0"
 # shellcheck disable=SC2016  # literal backticks, not a command substitution
 assert_contains "extract: the terse rule: reason ruling rides along" "$out" 'A terse `rule: reason` line'
-# That section says its entries are never findings, so no rubric entry may follow its heading.
 assert_eq "extract: no rubric entry sits under the human-writing heading" \
   "$(printf '%s\n' "$out" | sed '1,/^## Signs of human writing/d' | grep -cE '^- (v1|residual): rubric')" 0
 bash "$FANOUT" extract --out "$TEST_TMPDIR/rubric.md"
@@ -147,12 +146,10 @@ for slug in significance-inflation chatbot-artifacts stacked-hedging; do
   assert_contains "extract: the judgment half of rule-$slug is included" "$out" "### rule-$slug:"
 done
 
-# A single-file audit reads reference/rubric.md with the Read tool. Printed through a shell, the
-# rubric passed 10,000 characters, and a call that failed for another reason cut its middle out.
 RUBRIC="$SCRIPT_DIR/../reference/rubric.md"
 assert_eq "rubric.md: holds the whole extract (regenerate: see its first lines)" \
   "$(sed -e '1,/^<!-- BEGIN GENERATED: rubric\. /d' -e '/^<!-- END GENERATED: rubric -->$/,$d' "$RUBRIC")" "$out"
-# Read returns at most 25,000 tokens a call; 3 bytes a token is a low estimate for English prose.
+# 25,000 tokens a call: https://code.claude.com/docs/en/tools-reference#read-tool-behavior
 assert_eq "rubric.md: fits one Read call" "$(($(wc -c <"$RUBRIC") <= 75000))" 1
 step3="$(awk '/^3\. \*\*Apply the rubric\*\*/ { p = 1 } /^4\. / { p = 0 } p' "$SCRIPT_DIR/../SKILL.md")"
 assert_contains "SKILL.md step 3: the rubric is opened as a file" "$step3" "(reference/rubric.md)"
