@@ -3,6 +3,14 @@
 All notable changes to the `adhd` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.3.1] - 2026-12-14
+
+### Changed
+
+- **`shape`: the no-announcement rule governs the answer text.** In a Claude Fable 5.1 or 5.2 session, a one-line opener before a long run of tool calls is allowed, and the state line serves as the update between long stretches of calls.
+
+- **Fewer, sharper eval cases.** Removes 4 eval cases that repeated another case's contract, ran a design experiment, or could not tell a working skill from a broken one ([what a case must earn](../../docs/review/evals.md#what-a-case-must-earn)).
+
 ## [1.3.0] - 2026-12-09
 
 ### Changed

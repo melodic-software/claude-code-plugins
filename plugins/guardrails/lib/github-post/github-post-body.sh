@@ -48,14 +48,67 @@ ghpost::reset() {
   GHPOST_DEPTH=0
 }
 
+ghpost::_lead_to() {
+  local -n __ghp_lead="$1"
+  local cmd=0
+  shift
+  __ghp_lead=0
+  while (($#)); do
+    if ((cmd)) && [[ "$1" == -[!-]* && "$1" == *[vV]* ]]; then
+      __ghp_lead=$((__ghp_lead + $#))
+      return 0
+    fi
+    [[ "$1" == -* ]] || cmd=0
+    case "$1" in
+      command) cmd=1 ;;
+      '{' | '}' | '!' | then | do | else | elif | if | while | until | builtin | time | exec | nohup | sudo | doas | env | nice | timeout | --) ;;
+      -u | -g | -C | -D)
+        if (($# > 1)); then
+          shift
+          __ghp_lead=$((__ghp_lead + 1))
+        fi
+        ;;
+      -* | [0-9]*) ;;
+      *) [[ "$1" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] || return 0 ;;
+    esac
+    shift
+    __ghp_lead=$((__ghp_lead + 1))
+  done
+}
+
+ghpost::_identity_producer() {
+  local name w lead
+  ghpost::_lead_to lead "$@"
+  shift "$lead"
+  (($#)) || return 1
+  ghpost::_cmd_name_to name "$1"
+  shift
+  case "$name" in
+    cat)
+      for w in "$@"; do [[ "$w" == - ]] || return 1; done
+      ;;
+    envsubst)
+      for w in "$@"; do [[ "$w" != -* ]] || return 1; done
+      ;;
+    tee) ;;
+    *) return 1 ;;
+  esac
+}
+
 ghpost::_heredoc_tie() {
-  local j n=0 d=""
+  local j n=0 d="" out=0 in=0 late=0 fd
   for ((j = 0; j < ${#HOOK_SEG_REDIR_OP[@]}; j++)); do
+    fd="${HOOK_SEG_REDIR_FD[j]}"
     case "${HOOK_SEG_REDIR_OP[j]}" in
       '<<' | '<<-')
         n=$((n + 1))
+        late=0
         d="${HOOK_SEG_REDIR_TARGET[j]}"
         ;;
+      '>' | '>>' | '>|') [[ "${fd:-1}" == 1 ]] && out=1 ;;
+      '>&') [[ "${fd:-1}" == 1 && "${HOOK_SEG_REDIR_TARGET[j]}" != 1 ]] && out=1 ;;
+      '<' | '<<<' | '<>') [[ "${fd:-0}" == 0 ]] && in=1 late=1 ;;
+      '<&') [[ "${fd:-0}" == 0 && "${HOOK_SEG_REDIR_TARGET[j]}" != 0 ]] && in=1 late=1 ;;
       *) ;;
     esac
   done
@@ -64,12 +117,18 @@ ghpost::_heredoc_tie() {
     return 0
   fi
   case "$n" in
-    0) GHPOST_HD_CUR="$GHPOST_HD_PREV" ;;
-    1) GHPOST_HD_CUR="$GHPOST_HD_SEEN:$d" ;;
+    0)
+      GHPOST_HD_CUR="$GHPOST_HD_PREV"
+      ((in)) && GHPOST_HD_CUR=""
+      ;;
+    1)
+      GHPOST_HD_CUR="$GHPOST_HD_SEEN:$d"
+      ((late)) && GHPOST_HD_CUR=""
+      ;;
     *) GHPOST_HD_CUR="?" ;;
   esac
   GHPOST_HD_PREV=""
-  (($# == 1 && n == 1)) && [[ "$1" == cat ]] && GHPOST_HD_PREV="$GHPOST_HD_CUR"
+  ((n == 1 && ! out && ! late)) && ghpost::_identity_producer "$@" && GHPOST_HD_PREV="$GHPOST_HD_CUR"
   GHPOST_HD_SEEN=$((GHPOST_HD_SEEN + n))
 }
 
@@ -282,20 +341,8 @@ ghpost::segment() {
     GHPOST_DEPTH=$((GHPOST_DEPTH - 1))
     return 0
   fi
-  while (($#)); do
-    case "$1" in
-      '{' | '}' | '!' | then | do | else | elif | if | while | until | command | builtin | time | exec | nohup | sudo | doas | env | nice | timeout | --) shift ;;
-      -u | -g | -C | -D)
-        shift
-        (($#)) && shift
-        ;;
-      -* | [0-9]*) shift ;;
-      *)
-        [[ "$1" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] || break
-        shift
-        ;;
-    esac
-  done
+  ghpost::_lead_to j "$@"
+  shift "$j"
   (($#)) || return 0
   if ghpost::_wrapper "$@"; then
     shift "$GHPOST_WRAP_AT"

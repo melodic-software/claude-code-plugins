@@ -3,6 +3,17 @@
 All notable changes to the `corrections` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.11.23] - 2026-12-14
+
+### Changed
+
+- **`codify`: a guidance or human-rung proposal states the rule with the reason it matters**, taken from the occurrences or marked `inferred` when none was given, and puts one example of the failure beside it.
+- **Shared enforcement-ladder contract synced to 3.5.1.** Guidance-tier rules are stated with the reason they matter, and strengthening a loaded and ignored rule adds its missing reason.
+
+- The codify count-checks action drops capitalized emphasis from its stop-on-bad-arguments rule; the rule and its ordering stay.
+
+- **Fewer, sharper eval cases.** Removes 6 eval cases that repeated another case's contract, ran a design experiment, or could not tell a working skill from a broken one ([what a case must earn](../../docs/review/evals.md#what-a-case-must-earn)).
+
 ## [1.11.22] - 2026-12-06
 
 ### Changed

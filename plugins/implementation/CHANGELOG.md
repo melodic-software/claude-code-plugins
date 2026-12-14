@@ -3,6 +3,28 @@
 All notable changes to the `implementation` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.3.2] - 2026-12-14
+
+### Fixed
+
+- With `native_suggestions` off, `/implementation:implement-dispatch` now names an invalid, dropped `native_suggestions` layer on its own line, so the Settings line stays exactly `native_suggestions: off (<layer>)`.
+
+## [1.3.1] - 2026-12-14
+
+### Changed
+
+- **Fewer, sharper eval cases.** Removes 2 eval cases that repeated another case's contract, ran a design experiment, or could not tell a working skill from a broken one ([what a case must earn](../../docs/review/evals.md#what-a-case-must-earn)).
+
+### Fixed
+
+- With `native_suggestions` off, `/implementation:implement-dispatch` no longer names `/batch` anywhere in its reply, including a note beside the settings report that it was skipped or why.
+
+- `/implementation:implement-dispatch` offers `/batch`, or writes the withheld line under `--unattended`, for a large change split into independent units even when each unit needs its own rewrite, and asks no question in that unattended reply.
+
+- With `native_suggestions` off, `/implementation:implement-dispatch` writes that key's Settings line as exactly `native_suggestions: off (<layer>)` and never mentions Routing.
+
+- With `native_suggestions` off, `/implementation:implement-dispatch` now also names an invalid, dropped `native_suggestions` layer next to its exact `native_suggestions: off (<layer>)` Settings line, instead of letting the exact-line rule hide it.
+
 ## [1.3.0] - 2026-12-13
 
 ### Changed

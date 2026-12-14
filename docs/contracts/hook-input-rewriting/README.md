@@ -60,7 +60,9 @@ a dead end, and it is why no hook here needs to rewrite a call to get the right 
 
 This repository does not count on the escape hatch under auto mode: its unattended lanes run with
 `--permission-mode auto` and have no person to answer the `ask`, so a hook that can fire in a lane
-denies with instructions and never returns `updatedInput`.
+denies with instructions and never returns `updatedInput` with `ask`. The
+[owner-approved exception](#owner-approved-exception-a-narrow-correction-with-no-decision) returns no
+decision at all.
 
 - **Pointer**: when checking how auto mode treats a tool call whose input a hook changed, and which
   hooks that covers, fetch
@@ -68,6 +70,53 @@ denies with instructions and never returns `updatedInput`.
   and
   <https://code.claude.com/docs/en/plugins/mods/troubleshoot#a-hook-changed-this-calls-input-after-the-model-wrote-it>
   live.
+
+## Owner-approved exception: a narrow correction with no decision
+
+Two guardrails guards return `updatedInput` with **no** `permissionDecision` on a PreToolUse Bash
+call, by owner decision (2026-12-13, approving the automode-audit brief's Q15 and Q44):
+
+- `block-foreground-wait` sets `run_in_background` to true on a foreground `until` or `--watch` wait.
+- `block-pr-poller` replaces a `gh event listen` call's one partial `--event` list with the full set
+  it already demands.
+
+Each keeps the reasons above in check:
+
+- **Least astonishment:** each returns `additionalContext` saying what changed.
+- **Whole-object replacement:** each copies the whole `tool_input` and changes one field or one value.
+- **Rule re-evaluation:** neither returns `allow`. The permission rules and auto mode judge the
+  rewritten call.
+
+`run-guards.sh` carries the rewrite only when it is the one rewrite on the row, the run exits 0, and
+no guard returned `deny` or `ask`. In every other case it refuses with the guard's own reason.
+On the Monitor event neither guard rewrites: block-foreground-wait passes a Monitor call and
+block-pr-poller refuses a partial listen. A Monitor command also reaches the `Bash|PowerShell` row
+as a Bash call, where block-pr-poller may return the full `--event` set; a `Bash` matcher's
+`updatedInput` has no effect on a Monitor command
+([hooks: Match Monitor commands](https://code.claude.com/docs/en/hooks#match-monitor-commands)), and
+block-pr-poller on the `Monitor` row still refuses the call. Each guard refuses on
+`PreSkillShellCommand` and on any shape it cannot change with certainty.
+
+`run-guards.sh` settles only the guards on one hooks.json row, and every row judges the call as
+sent. Two guards in this marketplace read `run_in_background` on another row, and
+block-foreground-wait refuses, rather than moves, a wait that either would refuse once moved:
+
+- a command that runs `gh`, because block-pr-poller, on the `Bash|PowerShell` row, lets a
+  foreground sleep loop that polls a pull request through and refuses the same loop in the
+  background;
+- a command that names `monitor-poll.sh`, because source-control's
+  `monitor-poll-background-gate` refuses that script in the background without `--once`.
+
+`block-foreground-wait.test.sh` runs both guards on every moved call. No test covers any other
+guard, in this marketplace or outside it, so a guard that refuses a background call it lets through
+in the foreground can be passed by the move.
+
+- **Pointer**: when checking how auto mode treats a changed call, fetch
+  [hooks: PreToolUse `updatedInput` in auto mode](https://code.claude.com/docs/en/hooks#pretooluse-updatedinput-in-auto-mode)
+  live.
+- **As of**: 2026-12-13
+- **Recheck trigger**: that section starts denying plugin command hooks' changes to Bash calls, or
+  `updatedInput` with no decision starts approving a call.
 
 ## Boundary
 
@@ -83,12 +132,13 @@ denies with instructions and never returns `updatedInput`.
 
 ## Conformance
 
-Today every `PreToolUse` hook in this marketplace conforms, and none emits `updatedInput` at all:
-the guards deny (`exit 2` or a JSON `deny`; the pointer under
+Today every `PreToolUse` hook in this marketplace conforms. None pairs `updatedInput` with `allow`, and only
+the two guards under [the owner-approved exception](#owner-approved-exception-a-narrow-correction-with-no-decision)
+emit it at all. The other guards deny (`exit 2` or a JSON `deny`; the pointer under
 [The sanctioned escape hatch](#the-sanctioned-escape-hatch) covers what Claude sees of each), and
 none asks. `block-noncanonical-commit` is the conforming
 instance of the motivating case: it can identify the canonical form and it denies with
 instructions rather than substituting it.
 
-A hook that adds `updatedInput` must pair it with `"ask"` and say in its own header comment why the
-interruption is warranted.
+Any other hook that adds `updatedInput` must pair it with `"ask"` and say in its own header comment why
+the interruption is warranted.

@@ -3,6 +3,22 @@
 All notable changes to the `harness-ops` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.2.15] - 2026-12-14
+
+### Changed
+
+- **`audit-install-state`, `audit-skill-visibility`, `changelog`, `known-issues`: `native_suggestions` resolves through a numbered list of layers**, stopping at the first one set; an invalid value at that layer is named and resolves `on`.
+
+- `changelog` `diff` and `apply` delegate exploring and research to subagents only when a range has independent release or feature clusters large enough to repay a subagent's start-up reading, and otherwise work them in the session, in place of one explorer per fifty-item release cluster and one researcher per feature cluster. The citation rule and the level-gated local verifier are unchanged.
+
+- **Fewer, sharper eval cases.** Removes 1 eval case that repeated another case's contract, ran a design experiment, or could not tell a working skill from a broken one ([what a case must earn](../../docs/review/evals.md#what-a-case-must-earn)).
+
+### Fixed
+
+- **`changelog`, `known-issues`: an action word in the free-text argument is read as text.** The unfinished sentence about bare words now ends: read it as the range or text (`changelog`) or the action's subject (`known-issues`), like any word.
+
+- **A probe killed at its timeout reads `inconclusive`.** The live runner records the timeout in the saved stream, so the run and a later `rejudge` both report it as inconclusive instead of judging the cut-short output, where a `transcript-grep` case read `fail`.
+
 ## [13.2.14] - 2026-12-13
 
 ### Fixed

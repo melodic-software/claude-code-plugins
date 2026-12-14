@@ -145,5 +145,34 @@ if [[ "$FWG_HIT" == watch ]]; then
   FWG_WHAT='`--watch` command'
   FWG_TAIL=""
 fi
-echo "BLOCKED: This $FWG_WHAT waits in the foreground. Run it with run_in_background set to true, or as a Monitor command, and read the result when it finishes.$FWG_TAIL" >&2
+FWG_REASON="BLOCKED: This $FWG_WHAT waits in the foreground. Run it with run_in_background set to true, or as a Monitor command, and read the result when it finishes.$FWG_TAIL"
+FWG_GH_RE='(^|[^[:alnum:]_.-])gh(\.exe)?([^[:alnum:]_.-]|$)'
+FWG_MPOLL_RE='(^|[^[:alnum:]_.-])monitor-poll\.sh([^[:alnum:]_.-]|$)'
+FWG_KEEP=0
+if [[ "$FWG_COMMAND" =~ $FWG_GH_RE ]]; then
+  FWG_KEEP=1
+  FWG_REASON+=" It runs gh, so guardrails does not move it to the background. To wait on a pull request, use /source-control:pull-request monitor: block-pr-poller refuses a sleep loop that polls one in the background or in Monitor."
+elif [[ "$FWG_COMMAND" =~ $FWG_MPOLL_RE ]]; then
+  FWG_KEEP=1
+  FWG_REASON+=" It runs monitor-poll.sh, so guardrails does not move it to the background, where source-control refuses that script without --once. To wait on a pull request, use /source-control:pull-request monitor."
+fi
+
+hook::jq_fields "$INPUT" '.hook_event_name' || HOOK_JQ_FIELDS=("")
+if [[ "${HOOK_JQ_FIELDS[0]-}" == PreToolUse ]] && ((FWG_KEEP == 0)) &&
+  [[ -z "${CLAUDE_CODE_DISABLE_BACKGROUND_TASKS-}" || "${CLAUDE_CODE_DISABLE_BACKGROUND_TASKS}" == 0 ||
+    "${CLAUDE_CODE_DISABLE_BACKGROUND_TASKS}" == false ]]; then
+  FWG_DOC=$(jq -c --arg ctx "guardrails moved this wait to the background. In the main session its result arrives as a task-complete notice. In a foreground subagent, a background command stops when your run ends and no notice arrives: read its output file, or keep working, before your final answer; do not end the run expecting a notice." \
+    '{hookSpecificOutput: {hookEventName: "PreToolUse", updatedInput: (.tool_input + {run_in_background: true}), additionalContext: $ctx}}' \
+    <<<"$INPUT" 2>/dev/null)
+  FWG_DOC="${FWG_DOC//$'\r'/}"
+  if [[ -n "$FWG_DOC" ]]; then
+    if declare -F run_guards::rewrite >/dev/null; then
+      run_guards::rewrite "$FWG_DOC" "$FWG_REASON"
+    else
+      hook::emit_document "$FWG_DOC"
+    fi
+    exit 0
+  fi
+fi
+echo "$FWG_REASON" >&2
 exit 2
