@@ -1407,6 +1407,25 @@ class SiblingPlugins(ValidatorTestCase):
         )
         self.assertEqual(["partner"], self.siblings())
 
+    def test_prompt_md_plugins_win_over_case_yaml(self):
+        write(
+            self.plugins / "other" / ".claude-plugin" / "plugin.json",
+            '{"name": "other"}',
+        )
+        case_yaml = 'schema_version: "1.1"\nname: c\nplugins: %s\n'
+        prompt = '---\nplugins: %s\n---\n\nHi.\n'
+        self.case(
+            "prompt-adds",
+            prompt=prompt % '["../..", "../../../partner"]',
+            case_yaml=case_yaml % '["../.."]',
+        )
+        self.case(
+            "prompt-drops",
+            prompt=prompt % '["../.."]',
+            case_yaml=case_yaml % '["../..", "../../../other"]',
+        )
+        self.assertEqual(["partner"], self.siblings())
+
     def test_sibling_without_a_manifest_fails(self):
         self.assert_fail(
             self.plugins_case('["../..", "../../../bare"]'),

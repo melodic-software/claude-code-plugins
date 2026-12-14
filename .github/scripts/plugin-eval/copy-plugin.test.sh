@@ -47,6 +47,17 @@ else
   fail "stale siblings: rc=$rc out='$out'"
 fi
 
+mkdir -p "$PLUGINS/bad name/.claude-plugin"
+printf '{"name":"bad"}\n' >"$PLUGINS/bad name/.claude-plugin/plugin.json"
+printf 'schema_version: "1.1"\nname: pair\nplugins: ["../..", "../../../bad name"]\n' >"$PLUGINS/demo/evals/pair/case.yaml"
+out="$(PLUGIN_COPY_ROOT="$COPIES" bash "$SCRIPT" "$PLUGINS/demo" 2>&1)"
+rc=$?
+if [[ $rc -ne 0 && "$out" == *"::error::sibling plugin directory name bad name is not a plugin name"* && ! -e "$COPIES/bad name" ]]; then
+  ok "refuses a sibling whose directory name is not a plugin name"
+else
+  fail "bad sibling name: rc=$rc out='$out'"
+fi
+
 out="$(PLUGIN_COPY_ROOT=relative bash "$SCRIPT" "$PLUGINS/demo" 2>&1)"
 rc=$?
 if [[ $rc -ne 0 && "$out" == *"::error::PLUGIN_COPY_ROOT must be an absolute path"* ]]; then
