@@ -167,6 +167,7 @@ flowchart TD
       Hierarchies" at <https://www.nngroup.com/articles/flat-vs-deep-hierarchy/>.
     - **As of**: 2026-10-29
     - **Recheck trigger**: NN/g revises the article.
+- **Every screen answers four questions**: where am I, what does this screen hold, where can I go next, and how do I get out? Check each screen in the flow, since a person can land on any of them first. Basis: [wwdc-essential-design], [nng-you-are-here], HIGH.
 - **Tabs are for views of the same thing.** "This week / This month / This year" is the
   textbook-correct use. "Account / Billing / Notifications" tabs pass when they are views of one
   account's settings; destinations that are not views of one thing go in the navigation, not in
@@ -250,3 +251,5 @@ A content structure is a table per flow (Basis: judgment):
 [nng-flat-deep]: https://www.nngroup.com/articles/flat-vs-deep-hierarchy/
 [jarrett-protocol]: https://www.uxmatters.com/mt/archives/2010/06/the-question-protocol-how-to-make-sure-every-form-field-is-necessary.php
 [gds-personal-info]: https://www.gov.uk/service-manual/design/collecting-personal-information-from-users
+[wwdc-essential-design]: https://developer.apple.com/videos/play/wwdc2017/802/
+[nng-you-are-here]: https://www.nngroup.com/articles/navigation-you-are-here/
