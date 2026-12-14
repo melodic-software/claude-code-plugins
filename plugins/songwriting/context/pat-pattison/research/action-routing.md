@@ -20,7 +20,7 @@ content under `context/pat-pattison/`.
 | `/songwriting:co-write` | co-write protocol, Title Game, titles, high-volume line/section dumps |
 | `/songwriting:revise` | demo review, full-draft diagnosis, pre-lock audit, variations, rewrite |
 | `/songwriting:practice` | daily curriculum, numbered exercises |
-| `/songwriting:suno` | Suno v5.5 prompt formatting (separate capability) |
+| `/songwriting:suno` | Suno v6 prompt formatting (separate capability) |
 
 ## Quick Decision Guide
 

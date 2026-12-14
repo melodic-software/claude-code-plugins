@@ -57,7 +57,7 @@ the plugin-root `../../README.md` "Method content and the author seam".
 | co-write protocol, Title Game, titles, high-volume line/section dumps | `/songwriting:co-write` |
 | diagnose a draft, demo review, pre-lock audit, variations, rewrite | `/songwriting:revise` |
 | daily practice curriculum, numbered exercises | `/songwriting:practice` |
-| Suno v5.5 prompt formatting (separate capability) | `/songwriting:suno` |
+| Suno v6 prompt formatting (separate capability) | `/songwriting:suno` |
 
 ## Action Router
 
@@ -141,7 +141,7 @@ override wins over the bundled skill default, first match, per that file's "Temp
 - Co-write rules, titles, and line dumps: /songwriting:co-write.
 - Draft diagnosis, audit, and rewrites: /songwriting:revise.
 - Daily practice curriculum: /songwriting:practice.
-- Suno v5.5 prompt formatting: /songwriting:suno.
+- Suno v6 prompt formatting: /songwriting:suno.
 
 ## What this plugin does not do
 

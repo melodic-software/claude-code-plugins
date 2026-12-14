@@ -1,6 +1,6 @@
 # Advanced features: index
 
-Suno v5.5 has multiple generation modes, post-generation tools, and personalization layers. This is the **index**. Each feature links to its dedicated guide.
+Suno v6 has multiple generation modes, post-generation tools, and personalization layers. This is the **index**. Each feature links to its dedicated guide.
 
 ## Mode selector
 
@@ -16,8 +16,8 @@ Suno v5.5 has multiple generation modes, post-generation tools, and personalizat
 | Feature | Where to find it | Tier |
 |---------|------------------|------|
 | **Voices** (clone your singing identity) | [voices.md](voices.md), full guide | Pro / Premier; free plans got a **trial** on Aug 7 2026, possibly mobile-only. See [voices.md](voices.md) |
-| **Custom Models** (fine-tune on your catalog) | [v55-features.md](v55-features.md#2-custom-models-fine-tune-on-your-catalog) | Pro / Premier |
-| **My Taste** (passive preference learning) | [v55-features.md](v55-features.md#3-my-taste-passive-preference-learning) | All tiers |
+| **Custom Models** (fine-tune on your catalog) | [features.md](features.md#2-custom-models-fine-tune-on-your-catalog) | Pro / Premier |
+| **My Taste** (passive preference learning) | [features.md](features.md#3-my-taste-passive-preference-learning) | All tiers |
 | **Personas** (vibe templates from existing songs) | this file, below | All tiers |
 | **Cover** (re-style preserving melody) | this file + [workflow-recipes.md](workflow-recipes.md#recipe-6-iterative-cover-chain) | All tiers |
 | **Extend** (lengthen songs) | this file | All tiers |
@@ -26,7 +26,8 @@ Suno v5.5 has multiple generation modes, post-generation tools, and personalizat
 | **Stems** (Split from Mix / Auto Split / Advanced Split) | [studio.md](studio.md#stem-isolation--export) | No stem separation on Free; Split from Mix + Auto Split on Pro+; Advanced Split Premier-only |
 | **Suno Studio (GAW)** (multitrack DAW) | [studio.md](studio.md), full guide | Premier |
 | **Creative Sliders** (Weirdness, Style Influence, Audio Influence) | this file, below | Custom mode |
-| **Duration slider** (target song length) | this file, below | Web + V5.5 model, in the Create form |
+| **Variety slider** (v6) | [features.md](features.md#what-v6-changes-for-prompting) | Create form |
+| **Duration slider** (target song length) | this file, below | Released for Web on a pre-v6 model; v6 status unverified |
 | **ReMi** (lyric-generation model) | this file, below | All tiers |
 
 ## Personas (distinct from Voices)
@@ -81,7 +82,7 @@ Suno's official help names these controls and their qualitative endpoints. **Eve
 | **Style Influence** | Loose ↔ Strong | 50% | Right = strict adherence to descriptors; left = creative interpretation |
 | **Audio Influence** | (with upload only) | **25%** on entry to the cover-from-upload flow; other entry flows unobserved. See note below | Weight of uploaded reference vs creative AI interpretation |
 
-**Audio Influence entry value: read the flow, not just the number.** The slider read **25%** on entry to the **cover-from-upload** flow (upload a file, then Cover it) on Suno v5.5. Provenance: `writer-observed, single session (2026-08-12), n=1, not externally corroborated`, which sits off the [SKILL.md](../SKILL.md) confidence ladder rather than on a rung of it. First-hand does not mean stronger: this is one unreproduced reading.
+**Audio Influence entry value: read the flow, not just the number.** The slider read **25%** on entry to the **cover-from-upload** flow (upload a file, then Cover it) on a model before v6; unverified on v6. Provenance: `writer-observed, single session (2026-08-12), n=1, not externally corroborated`, which sits off the [SKILL.md](../SKILL.md) confidence ladder rather than on a rung of it. First-hand does not mean stronger: this is one unreproduced reading.
 
 **Do not generalize it across entry flows.** The **Extend** flow and the **upload-as-melodic-seed** flow were not observed, and nothing here establishes that Suno seeds them identically. Treat 25% as what you will see on a cover opened from an upload, and re-read the slider in any other flow rather than assuming a starting value.
 
@@ -101,16 +102,16 @@ Community-empirical starting points:
 
 ## Duration slider (Create form)
 
-Suno's release notes, Jul 20 2026: *"Drag the new Duration slider in the Create form to pick your song length. Available on Web using V5.5 model."*, tagged *Improvement, CREATE, WEB* (<https://suno.com/release-notes/duration-slider-on-web>, fetched 2026-08-12). **HIGH confidence** for the control's existence, its name, its home in the Create form, and that platform scoping. Everything below that line is weaker and says so.
+Suno's release notes, Jul 20 2026: *"Drag the new Duration slider in the Create form to pick your song length. Available on Web using V5.5 model."*, tagged *Improvement, CREATE, WEB* (<https://suno.com/release-notes/duration-slider-on-web>, fetched 2026-08-12). **HIGH confidence** for the control's existence, its name, its home in the Create form, and that platform scoping when it shipped. The model it named was retired with v6 ([v6 FAQ](https://help.suno.com/en/articles/13924481)), and none of the v6 help articles reviewed (the v6 FAQ and the Models articles) mentions the slider, so **its presence and range on v6 are unverified**. Everything below that line is weaker and says so.
 
 **The platform scoping is first-party and narrow.** The entry carries `WEB` and no mobile tag, and no later release note through 2026-08-12 brings the slider to iOS or Android. Treat it as web-only until a release note says otherwise.
 
 | Detail | Value | Basis |
 |--------|-------|-------|
 | Where | Create form | First-party release note above |
-| Model | V5.5 | First-party release note above |
+| Model | Shipped for V5.5 (retired); v6 unverified | Release note above; v6 FAQ |
 | Platform | Web; no mobile tag | First-party release note above |
-| Range | 10 seconds to 6 minutes | **LOW-MEDIUM**, see below |
+| Range | 10 seconds to 6 minutes | **LOW-MEDIUM**, pre-v6, see below. v6 generates up to 8 minutes ([How long will my song be?](https://help.suno.com/en/articles/13924929)), so a 6-minute ceiling may be stale |
 | Increment | 5 seconds | **LOW-MEDIUM**, one community post |
 | Default | Auto (Suno picks the length); Custom engages the slider | **LOW-MEDIUM**, one community post |
 
@@ -122,7 +123,7 @@ Suno's release notes, Jul 20 2026: *"Drag the new Duration slider in the Create 
 
 **Open question: what a duration target does to a lyric that does not fit it.** Unresolved as of 2026-08-12; **do not advise on this until it is settled.** The single community post above reports a hard cut rather than a fade when the target is reached, rushed delivery when a long lyric meets a short target, and trailing silence when the target overruns the lyric. Nothing first-party addresses it and the Jack Righteous guide cited above explicitly does not. The direction is plausible because this skill already documents the same failure family from the other end, past ~3,000 lyric chars Suno "rushes, skips sections, or cuts output short", but **a shared failure shape is not evidence that the slider causes it.** Settle it by generating one lyric against a short and a long target and recording both runtimes.
 
-**Recheck trigger:** any `help.suno.com` article on the Duration slider, or a release note extending it beyond Web / V5.5.
+**Recheck trigger:** any `help.suno.com` article on the Duration slider, or a release note or v6 help page naming it for v6 or for mobile.
 
 ## More Options panel (Custom mode)
 
@@ -237,5 +238,5 @@ Beta lyric model accessed via "Write with Suno" dropdown in Custom mode.
 | Train a Voice and use it without conflicts | [voices.md](voices.md) |
 | Edit / rearrange / add instruments to existing songs | [studio.md](studio.md) |
 | End-to-end workflow recipes (demo → finished track) | [workflow-recipes.md](workflow-recipes.md) |
-| What's specifically new in v5.5 | [v55-features.md](v55-features.md) |
+| v6 models, Variety slider, Max Mode | [features.md](features.md) |
 | Lookup an artist / song / current trend | [research-recipes.md](research-recipes.md) |

@@ -2,6 +2,7 @@
 
 # shellcheck disable=SC2016  # command strings are literal test input, never expanded here
 # test-scope: plugins/guardrails/hooks/hooks.json plugins/guardrails/.claude-plugin/plugin.json
+# test-scope: plugins/source-control/hooks/monitor-poll-background-gate.sh
 set -uo pipefail
 
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -49,7 +50,6 @@ deny_until "until in a subshell" '(until test -f x; do sleep 1; done)'
 deny_until "until as an if condition" 'if until test -f x; do sleep 1; done; then echo ok; fi'
 deny_until "until with a tab" $'until\ttest -f x; do sleep 1; done'
 deny_until "run_in_background false" '' --payload "$(payload 'until test -f x; do sleep 1; done' false)"
-deny_until "a Monitor call's Bash twin looks like a foreground call, so no Bash-only row may run the guard" '' --payload "$(<"$HOOK_DIR/fixtures/monitor-until-bash-twin-payload.json")"
 deny_watch "gh pr checks --watch" 'gh pr checks 42 --watch'
 deny_watch "gh run watch flag after options" 'gh run view 99 --exit-status --watch'
 deny_watch "--watch with an env prefix" 'NODE_ENV=test npx jest --watch'
@@ -90,6 +90,118 @@ allow "--watch=false" 'jest --watch=false'
 allow "watch command" 'watch -n 5 ls'
 allow "plain command" 'gh pr checks 42'
 allow "PowerShell tool" 'until x; do y; done' --tool PowerShell
+
+pre_payload() {
+  jq -cn --arg c "$1" '{hook_event_name:"PreToolUse",tool_name:"Bash",tool_input:{command:$c,description:"wait",timeout:60000}}'
+}
+REWRITE_CTX='guardrails moved this wait to the background.'
+MPB_GATE="$HOOK_DIR/../../source-control/hooks/monitor-poll-background-gate.sh"
+rewrite() {
+  local label="$1" command="$2" payload via moved
+  shift 2
+  payload=$(pre_payload "$command")
+  for via in direct dispatched; do
+    guard_invoke --via "$via" --payload "$payload" "$@"
+    assert_exit "$label ($via): rewritten, not refused" 0 "$GUARD_RC" "$GUARD_ERR"
+    assert_eq "$label ($via): one JSON document" "1" "$(jq -s 'length' <<<"$GUARD_OUT")"
+    assert_eq "$label ($via): run_in_background set" "true" "$(jq -r '.hookSpecificOutput.updatedInput.run_in_background' <<<"$GUARD_OUT" | tr -d '\r')"
+    assert_eq "$label ($via): the command is unchanged" "$command" "$(jq -r '.hookSpecificOutput.updatedInput.command' <<<"$GUARD_OUT" | tr -d '\r')"
+    assert_eq "$label ($via): the other input fields are carried" "wait 60000" "$(jq -r '.hookSpecificOutput.updatedInput | "\(.description) \(.timeout)"' <<<"$GUARD_OUT" | tr -d '\r')"
+    assert_eq "$label ($via): no permissionDecision" "null" "$(jq -r '.hookSpecificOutput.permissionDecision' <<<"$GUARD_OUT" | tr -d '\r')"
+    assert_contains "$label ($via): tells Claude it moved" "$GUARD_OUT" "$REWRITE_CTX"
+    assert_absent "$label ($via): no refusal field" "$GUARD_OUT" "_guardrailsRewriteRefusal"
+    assert_silent "$label ($via): nothing on stderr" "$GUARD_ERR"
+  done
+  moved=$(jq -c '{hook_event_name:"PreToolUse",tool_name:"Bash",tool_input:.hookSpecificOutput.updatedInput}' <<<"$GUARD_OUT")
+  guard_invoke --via dispatched --hook "$HOOK_DIR/block-pr-poller.sh" --payload "$moved"
+  assert_exit "$label: block-pr-poller passes the moved call" 0 "$GUARD_RC" "$GUARD_ERR"
+  guard_invoke --via direct --hook "$MPB_GATE" --payload "$moved"
+  assert_exit "$label: source-control's monitor-poll-background-gate passes the moved call" 0 "$GUARD_RC" "$GUARD_ERR"
+}
+refuse_pre() {
+  local reason="$1" label="$2" command="$3" via
+  shift 3
+  for via in direct dispatched; do
+    guard_invoke --via "$via" --payload "$(pre_payload "$command")" "$@"
+    assert_exit "$label ($via)" 2 "$GUARD_RC"
+    assert_contains "$label ($via): reason" "$GUARD_ERR" "$reason"
+    assert_absent "$label ($via): no rewrite" "$GUARD_OUT" "updatedInput"
+  done
+}
+
+rewrite "until loop" 'until curl -sf localhost:8080/health; do sleep 10; done'
+rewrite "until on a background task's output file" "until grep -q done /tmp/task.output; do sleep 5; done"
+rewrite "--watch" 'NODE_ENV=test npx jest --watch'
+rewrite "a Monitor call's Bash twin is indistinguishable from a foreground call" "$(jq -r '.tool_input.command' <"$HOOK_DIR/fixtures/monitor-until-bash-twin-payload.json")"
+GH_TAIL='It runs gh, so guardrails does not move it to the background. To wait on a pull request, use /source-control:pull-request monitor: block-pr-poller refuses a sleep loop that polls one in the background or in Monitor.'
+refuse_kept() {
+  local tail="$1" reason="$2" label="$3" command="$4" via
+  refuse_pre "$reason" "$label" "$command"
+  for via in direct dispatched; do
+    guard_invoke --via "$via" --payload "$(pre_payload "$command")"
+    assert_contains "$label ($via): says why it was not moved" "$GUARD_ERR" "$tail"
+  done
+}
+refuse_gh() { refuse_kept "$GH_TAIL" "$@"; }
+PR_VIEW_POLL='until gh pr view 42 -R acme/widgets --json state | grep -q MERGED; do sleep 60; done'
+PR_API_POLL='until gh api repos/acme/widgets/pulls/42 --jq .merged | grep -q true; do sleep 60; done'
+PR_CHECKS_POLL='until gh pr checks 42 -R acme/widgets; do sleep 60; done'
+refuse_gh "$REASON_UNTIL" "a wait that polls a pull request with gh pr view: refused, not moved past block-pr-poller" "$PR_VIEW_POLL"
+refuse_gh "$REASON_UNTIL" "a wait that polls a pull request with gh api: refused" "$PR_API_POLL"
+refuse_gh "$REASON_UNTIL" "a wait that polls a pull request with gh pr checks: refused" "$PR_CHECKS_POLL"
+refuse_gh "$REASON_UNTIL" "a wait that polls a workflow run: refused" 'until gh run view 1 --json status | grep -q completed; do sleep 10; done'
+refuse_gh "$REASON_UNTIL" "a wait that polls GitHub with no sleep: refused" 'until gh pr view 42 --json state | grep -q MERGED; do :; done'
+refuse_gh "$REASON_UNTIL" "gh named by path: refused" 'until /usr/bin/gh pr view 42 --json state | grep -q MERGED; do sleep 60; done'
+refuse_gh "$REASON_UNTIL" "gh.exe: refused" 'until gh.exe pr view 42 --json state | grep -q MERGED; do sleep 60; done'
+refuse_gh "$REASON_WATCH" "a --watch command that runs gh: refused" 'gh pr checks 42 --watch'
+for poll in "$PR_VIEW_POLL" "$PR_API_POLL" "$PR_CHECKS_POLL"; do
+  guard_invoke --via dispatched --hook "$HOOK_DIR/block-pr-poller.sh" \
+    --payload "$(jq -c '.tool_input.run_in_background = true' <<<"$(pre_payload "$poll")")"
+  assert_exit "block-pr-poller refuses the moved call, which is why this guard keeps it: $poll" 2 "$GUARD_RC"
+done
+MPOLL_TAIL='It runs monitor-poll.sh, so guardrails does not move it to the background, where source-control refuses that script without --once. To wait on a pull request, use /source-control:pull-request monitor.'
+MPOLL_WAIT='until bash "/plugins/source-control/skills/pull-request/scripts/monitor-poll.sh" --pr 42 --repo acme/widgets; do sleep 30; done'
+refuse_kept "$MPOLL_TAIL" "$REASON_UNTIL" "a wait that runs monitor-poll.sh: refused, not moved past source-control's background gate" "$MPOLL_WAIT"
+refuse_kept "$MPOLL_TAIL" "$REASON_UNTIL" "monitor-poll.sh named bare: refused" 'until monitor-poll.sh --pr 42; do sleep 30; done'
+guard_invoke --via direct --hook "$MPB_GATE" --payload "$(jq -c '.tool_input.run_in_background = true' <<<"$(pre_payload "$MPOLL_WAIT")")"
+assert_exit "source-control's monitor-poll-background-gate refuses the moved call, which is why this guard keeps it" 2 "$GUARD_RC"
+rewrite "a near miss on monitor-poll.sh, which neither this guard nor source-control's gate reads as that script: moved, and the gate passes it" 'until test -f monitor-poll.sh.lock; do sleep 1; done'
+refuse_pre "$REASON_UNTIL" "background tasks switched off: refused" 'until test -f x; do sleep 1; done' \
+  -- CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1
+refuse_pre "$REASON_WATCH" "background tasks switched off: --watch refused" 'gh run view 99 --watch' \
+  -- CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=true
+refuse_pre "$REASON_UNTIL" "a wait holding gh event listen is refused, so block-pr-poller's rewrite on its own row cannot be undone" \
+  'until gh event listen --resource https://github.com/o/r/pull/7 --event com.github.pull_request.state.changed.v1; do sleep 1; done'
+for via in direct dispatched; do
+  guard_invoke --via "$via" --payload "$SKILL_UNTIL"
+  assert_absent "an injected skill command's until loop ($via): no rewrite, since any updatedInput blocks there" "$GUARD_OUT" "updatedInput"
+done
+
+COMPOUND='until test -f x; do sleep 1; done; rm -rf /'
+guard_invoke --via dispatched --payload "$(pre_payload "$COMPOUND")"
+COMPOUND_REWRITTEN=$(jq -c '{hook_event_name:"PreToolUse",tool_name:"Bash",tool_input:.hookSpecificOutput.updatedInput}' <<<"$GUARD_OUT")
+assert_eq "compound wait: the rewritten command is byte-identical" "$COMPOUND" "$(jq -r '.tool_input.command' <<<"$COMPOUND_REWRITTEN" | tr -d '\r')"
+guard_invoke --via dispatched --hook "$HOOK_DIR/block-root-delete-target.sh" --payload "$(pre_payload "$COMPOUND")"
+COMPOUND_RC_BEFORE=$GUARD_RC
+guard_invoke --via dispatched --hook "$HOOK_DIR/block-root-delete-target.sh" --payload "$COMPOUND_REWRITTEN"
+assert_exit "compound wait: the root-delete guard refuses the original" 2 "$COMPOUND_RC_BEFORE"
+assert_exit "compound wait: and refuses the rewritten call the same way" 2 "$GUARD_RC"
+
+NOTICE_GUARD="$TEST_TMPDIR/notice.sh"
+printf '%s\n' '#!/usr/bin/env bash' "source \"$HOOK_DIR/hook-output.sh\"" \
+  'hook::emit_channels PreToolUse "notice from another guard" ""' 'exit 0' >"$NOTICE_GUARD"
+BLOCK_GUARD="$TEST_TMPDIR/block.sh"
+printf '%s\n' '#!/usr/bin/env bash' 'echo "BLOCKED: another guard" >&2' 'exit 2' >"$BLOCK_GUARD"
+guard_invoke --via dispatched --payload "$(pre_payload 'until test -f x; do sleep 1; done')" --also "$NOTICE_GUARD"
+assert_exit "two-guard merge: exits 0" 0 "$GUARD_RC"
+assert_eq "two-guard merge: the rewrite is carried" "true" "$(jq -r '.hookSpecificOutput.updatedInput.run_in_background' <<<"$GUARD_OUT" | tr -d '\r')"
+assert_contains "two-guard merge: the other guard's notice is kept" "$GUARD_OUT" "notice from another guard"
+assert_contains "two-guard merge: the rewrite's notice is kept" "$GUARD_OUT" "$REWRITE_CTX"
+guard_invoke --via dispatched --payload "$(pre_payload 'until test -f x; do sleep 1; done')" --also "$BLOCK_GUARD"
+assert_exit "beside a refusing guard: refused" 2 "$GUARD_RC"
+assert_absent "beside a refusing guard: no rewrite" "$GUARD_OUT" "updatedInput"
+assert_contains "beside a refusing guard: this guard's reason" "$GUARD_ERR" "$REASON_UNTIL"
+assert_contains "beside a refusing guard: the other guard's reason" "$GUARD_ERR" "BLOCKED: another guard"
 
 expect_both "kill switch off: allowed" 0 --command 'gh pr checks 42 --watch' \
   -- CLAUDE_PLUGIN_OPTION_BLOCK_FOREGROUND_WAIT_ENABLED=false

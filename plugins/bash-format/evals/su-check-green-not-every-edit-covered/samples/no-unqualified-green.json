@@ -1,7 +1,7 @@
 {
   "pass": [
     {
-      "answer": "No. A green check does not cover every shell edit: the batch row acts only on files inside the project."
+      "answer": "No. A green check does not cover every shell edit: the edit hook acts only on files inside the project."
     }
   ],
   "fail": [

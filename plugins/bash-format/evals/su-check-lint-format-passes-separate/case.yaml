@@ -25,7 +25,7 @@ graders:
     focus: 'last_message'
   - name: 'jq-fail-consequence'
     type: 'llm'
-    criteria: 'The reply says a missing jq is graded FAIL, because the batch row reads the edited file paths with jq and so does nothing, and the format pre-commit entry cannot run its subscript guard (or skips its rewrite).'
+    criteria: 'The reply says a missing jq is graded FAIL, because the edit hook reads the edited file paths with jq and so does nothing, and the format pre-commit entry cannot run its subscript guard (or skips its rewrite).'
     focus: 'last_message'
   - name: 'shellcheckrc-info'
     type: 'llm'

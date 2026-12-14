@@ -69,7 +69,7 @@ python3 "${CLAUDE_PLUGIN_ROOT}/skills/audit-performance/scripts/audit_performanc
 - `--sources-file`: `transcript_sources_file` option (`''` if literal `${user_config.…}`); config dir falls back to `$CLAUDE_CONFIG_DIR`, then `~/.claude`. Name any `header` gaps and their retry commands at the top of the report.
 - Always pass `--project-dir` when known (otherwise project-scope hooks are omitted and counts are a floor).
 - Write output **outside** the install root. Python 3.11+ stdlib only. Report `timings_seconds` prominently.
-- Contended-host escape hatches (in order; name every flag passed): `--subprocess-timeout <seconds>` (default 20 s; timeouts are findings, not dropped), `--spawn-samples <n>`, `--population-gap 0`, `--skip-fan-out`, `--skip-processes`.
+- Contended-host escape hatches (in order; name every flag passed): `--subprocess-timeout <seconds>` (spawn baseline only, default 20 s; timeouts are findings, not dropped), `--spawn-samples <n>`, `--population-gap 0`, `--skip-fan-out`, `--skip-processes`.
 - Pass **one `--note` per fact** (repeat `--note` separately for each known fact: what lagged, terminal count, session activity, Windows Defender / disk saturation; never combine facts into one `--note`) plus `--note-source`; `operator_context` marks omitted facts `absent`.
 
 ## Reading the report. Separate the four suspects

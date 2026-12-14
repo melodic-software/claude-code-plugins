@@ -3,6 +3,17 @@
 All notable changes to the `architecture` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [7.2.24] - 2026-12-14
+
+### Changed
+
+- **`improve`: deepening briefs tag their inputs.** The scan briefing puts the assigned area and glossary terms, and the return schema, in their own tags; the interface-design brief puts the technical packet in its own tag, apart from the design constraint.
+- **Shared enforcement-ladder contract synced to 3.5.1.** Guidance-tier rules are stated with the reason they matter, and strengthening a loaded and ignored rule adds its missing reason.
+
+- **`setup` reports each key as `old -> new` without a fixed re-read.** The Edit or Write tool result already confirms the write; the skill re-reads a target only after a write whose result does not confirm it, such as a shell redirect.
+
+- **Fewer, sharper eval cases.** Removes 2 eval cases that repeated another case's contract, ran a design experiment, or could not tell a working skill from a broken one ([what a case must earn](../../docs/review/evals.md#what-a-case-must-earn)).
+
 ## [7.2.23] - 2026-12-13
 
 ### Fixed

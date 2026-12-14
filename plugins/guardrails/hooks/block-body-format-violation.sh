@@ -143,6 +143,10 @@ _bfv_body() {
     _bfv_body_from_word "$val"
     return
   fi
+  case "$val" in
+    /dev/stdin | /dev/fd/0) val=- ;;
+    *) ;;
+  esac
   [[ "$val" != - ]] && _BFV_BODY_FILE="$val"
   if [[ "$val" == - ]]; then
     [[ "$_BFV_HD" == [0-9]*:* ]] || return 1

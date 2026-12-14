@@ -75,6 +75,10 @@ assert_eq "unknown base: exit 1" "1" "$rc"
 run "$base"
 assert_eq "no snapshot argument: exit 2" "2" "$rc"
 
+(cd "$repo" && run_under_gh_cool_down "$TMP/cool" env GIT_CEILING_DIRECTORIES="$TMP" bash "$SCRIPT" "$base" "$TMP/snap.json") >/dev/null 2>&1
+assert_eq "a live GitHub cool-down: exit 75 and gh goes through lib/gh.sh, not called" "75 absent" \
+  "$? $([[ -e "$TMP/cool/gh-called" ]] && echo present || echo absent)"
+
 if ((FAILED)); then
   printf '%d FAILED\n' "$FAILED" >&2
   exit 1
