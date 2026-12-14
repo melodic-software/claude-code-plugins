@@ -2292,20 +2292,22 @@ else
   fail "only the skill whose SKILL.md does not render the option should fail: $out"
 fi
 
-SPLIT_UNRENDERED='must render split_policy in skill content'
-for body in 'The split is `${user_config.split_policy}`.' 'The split is `split_policy`.'; do
-  reset_fixture
-  make_plugin evals split_policy
-  mkdir -p "$TMP/plugins/evals/skills/methodology"
-  printf '%s\n' '---' 'description: "Fixture."' '---' "$body" >"$TMP/plugins/evals/skills/methodology/SKILL.md"
-  out="$(run_fixture)"
-  want=1
-  [[ "$body" != *user_config* ]] || want=0
-  if [[ "$(grep -cF "$SPLIT_UNRENDERED" <<<"$out")" == "$want" ]]; then
-    ok "methodology rendering split_policy draws $want failure(s): $body"
-  else
-    fail "methodology body '$body' should draw $want split_policy failure(s): $out"
-  fi
+for row in 'evals methodology split_policy' 'work-items attend-queue lane_app_slug' 'work-items triage lane_app_slug'; do
+  read -r plugin skill key <<<"$row"
+  for body in "The value is \`\${user_config.$key}\`." "Set \`$key\` first."; do
+    reset_fixture
+    make_plugin "$plugin" "$key"
+    mkdir -p "$TMP/plugins/$plugin/skills/$skill"
+    printf '%s\n' '---' 'description: "Fixture."' '---' "$body" >"$TMP/plugins/$plugin/skills/$skill/SKILL.md"
+    out="$(run_fixture)"
+    want=1
+    [[ "$body" != *user_config* ]] || want=0
+    if [[ "$(grep -cF "plugins/$plugin/skills/$skill/SKILL.md: must render $key in skill content" <<<"$out")" == "$want" ]]; then
+      ok "$skill rendering $key draws $want failure(s): $body"
+    else
+      fail "$skill body '$body' should draw $want $key failure(s): $out"
+    fi
+  done
 done
 
 test_harness::report

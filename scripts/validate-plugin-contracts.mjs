@@ -395,9 +395,16 @@ if (existsSync(aiBriefingSkill)) {
   }
 }
 
-const methodologySkill = join(root, "plugins", "evals", "skills", "methodology", "SKILL.md");
-if (existsSync(methodologySkill) && !read(methodologySkill).includes("${user_config.split_policy}")) {
-  fail(methodologySkill, "must render split_policy in skill content");
+const optionsNamedInProse = [
+  ["evals", "methodology", "split_policy"],
+  ["work-items", "attend-queue", "lane_app_slug"],
+  ["work-items", "triage", "lane_app_slug"],
+];
+for (const [plugin, skill, key] of optionsNamedInProse) {
+  const body = join(pluginRoot, plugin, "skills", skill, "SKILL.md");
+  if (existsSync(body) && !read(body).includes(`\${user_config.${key}}`)) {
+    fail(body, `must render ${key} in skill content`);
+  }
 }
 
 const aiBriefingSetup = join(aiBriefingRoot, "skills", "setup", "SKILL.md");
@@ -1353,7 +1360,6 @@ if (contractsBaseSha === null && titleBaseline.size > 0) {
   }
 }
 
-// Claude Code substitutes option placeholders in SKILL.md, not in the files a skill reads.
 function failUnrenderedOptions(plugin, userConfig) {
   const skills = join(pluginRoot, plugin, "skills");
   for (const path of filesIn(skills)) {

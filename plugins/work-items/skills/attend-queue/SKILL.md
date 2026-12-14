@@ -93,7 +93,7 @@ Resolve `ai_disclaimer` before the first post per [`ai-disclaimer.md`](${CLAUDE_
 
 ## Telemetry
 
-Option values for the reference files, where Read shows `${user_config.…}` unexpanded (a value still showing `${` here is unset): `lane_instance` is `${user_config.lane_instance}`, `lane_app_slug` is `${user_config.lane_app_slug}` (here it only names a trusted escalation author).
+Option values for the reference files, where Read shows `${user_config.…}` unexpanded (an empty value, or one still showing `${`, is unset): `lane_instance` is `${user_config.lane_instance}`, `lane_app_slug` is `${user_config.lane_app_slug}` (here it only names a trusted escalation author).
 
 Maintain one sentinel-identified status comment per lane instance on the open `recurring`-labeled tracking issue with body line 1 `<!-- harness-ops:lane-telemetry marker=attend-queue -->` (title `Track attend-queue loop-lane telemetry`) authored by the lane's write identity (`gh api user` else `<app-slug>[bot]`; skip other authors and report them; create via `create-item` if absent). Update via `${CLAUDE_PLUGIN_ROOT}/scripts/lane-telemetry-upsert.sh` per [reference/telemetry-upsert.md](reference/telemetry-upsert.md) (`<plugin-data>` = `${CLAUDE_PLUGIN_DATA}`; never write by hand).
 
