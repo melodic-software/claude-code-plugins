@@ -169,7 +169,7 @@ or watched.
   overlap with `create` and `monitor` is undecided; what each is and does is read live ([reference/native-surfaces.md](reference/native-surfaces.md)).
 - **This skill (marketplace plugin).** The whole lifecycle: prep with verified findings, a draft
   under this repository's PR title and body contract, the ready flip after updating the branch from its base,
-  evidence-backed local monitoring with per-finding classification and replies, and merge.
+  research-gated local monitoring with per-finding classification and replies, and merge.
 
 **Routing.** Where no draft discipline, body contract, or later lifecycle step applies: when the
 bundled `pr` skill resolves in this session, prefer it to open a PR from work already committed;
