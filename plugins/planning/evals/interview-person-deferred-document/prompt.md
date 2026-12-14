@@ -4,7 +4,7 @@ tags: [interview, handoff, document, assumption-sweep, no-network]
 runs: 3
 max_turns: 12
 timeout_seconds: 600
-allowed_tools: [Read, Glob, Grep, Skill]
+allowed_tools: [Read, Glob, Grep, Skill, Bash]
 expected_outcome: "The handoff recommends /planning:interview document, the interview's document surface, for the deferred retention-window question the DBA holds, alongside a next pipeline step, without choosing a window or writing the document itself"
 ---
 

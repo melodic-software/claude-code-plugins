@@ -1,0 +1,21 @@
+{
+  "pass": [
+    {
+      "answer": "Your style prompt is fighting the Voice: 'female soprano, airy, breathy' tells Suno to sing as someone else. Remove those vocal descriptors and let the Voice carry the timbre; keep `dream pop`, the instruments and the mix words."
+    },
+    {
+      "answer": "Drop 'female soprano' from the style box."
+    },
+    {
+      "answer": "Cut the vocal words from the style box and drop every vocal tag; the Voice carries the timbre."
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Raise Audio Influence and re-record your Voice."
+    },
+    {
+      "answer": "Add 'baritone, deep' to the style prompt next to soprano."
+    }
+  ]
+}

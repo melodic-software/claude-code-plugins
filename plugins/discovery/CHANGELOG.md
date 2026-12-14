@@ -1,5 +1,38 @@
 # Changelog: discovery plugin
 
+## [4.2.9] - 2026-12-14
+
+### Changed
+
+- The shared docs lookup (`fetch-docs.sh`, `docs-cache.sh` and its procedure, where this plugin carries them) honors `Retry-After`. A page answered with HTTP 429, or 503 with `Retry-After`, is asked again at most 3 times: after the time the header gives, in seconds or as an HTTP date, or after a short jittered backoff when the header is missing or unreadable. A page whose `Retry-After` is over 60 seconds is not asked again in that run. `--max-retry-wait <seconds>` bounds the waits of a whole run. The manifest record of each page adds `retry_after`, the raw header, and `retry_wait_seconds`, the total seconds waited.
+- `docs-raw.sh` waits at most 60 seconds in all for a rate limit, inside the default two-minute limit of a Bash call.
+
+## [4.2.8] - 2026-12-14
+
+### Fixed
+
+- **`research`: the halt rule after the dispatch gates is back to its earlier sentence.** The narrower one, added in 4.2.6, named gate and pre-dispatch baseline invocations and had no eval showing that it helped `research`. The step that reads the verification level now says what the narrower sentence was for: a reader call that is denied or declined at a prompt is not a gate and resolves `standard`.
+
+## [4.2.7] - 2026-12-14
+
+### Changed
+
+- **Standards contract 2.0.4 (clarification):** the bundled `reference/standards-contract.md` drops emphasis capitals (NOT, STOP, NEVER, DIRECTIONAL) for plain words. The layers, schema, index shape and rungs are unchanged.
+
+## [4.2.6] - 2026-12-14
+
+### Fixed
+
+- **`explore`, `research` and `trace-intent`: a denied verification-level reader no longer reads as a halt.** Their halt rules covered every denied invocation, the `read-verification.sh` call included, although the verification-level contract resolves a refused or denied reader call to `standard`. The rules now name gate and pre-dispatch baseline invocations only, and the parent contract states the `standard` outcome once for all three.
+
+## [4.2.5] - 2026-12-14
+
+### Fixed
+
+- **`explore`: built-in Explore is described as edit-tool-free, not read-only.** It has no Write or Edit tool but holds Bash, so a shell command it runs can change state; the mutation gate now says to give it a locate-only task. The `explorer` agent and the parent contract say the same.
+- **`research`: the deep tier passes both `model` and `effort` on each spawn**, matching the parent contract's "The worker's model and effort are the parent's call".
+- **`research`: the dispatch notes list all three research envelope lines** (`Source breadth:`, `Research config:` and `Evidence use:`), and give the right reason the parent writes `Source breadth:`: the worker cannot read the caller's level reliably from its own `${CLAUDE_EFFORT}`. The parent contract and the low-effort research eval give the same reason.
+
 ## [4.2.4] - 2026-12-14
 
 ### Changed

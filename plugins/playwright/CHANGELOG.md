@@ -3,6 +3,20 @@
 All notable changes to the `playwright` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.0.15] - 2026-12-14
+
+### Fixed
+
+- **`/playwright:setup` names the optional `playwright.yaml` team file** instead of saying the plugin owns no consumer-project configuration.
+- **`/playwright:setup`'s artifact-directory check matches the main skill.** Captures go to the resolved artifact directory; only a capture given no path, and every trace, lands in `.playwright-cli/`.
+- **`/playwright:playwright`'s run-code reference points media emulation at the `set-*` and `clear-*` CLI commands**, matching its own command reference.
+
+## [3.0.14] - 2026-12-14
+
+### Fixed
+
+- **`demo-video`: the `verification: skipped (<level>)` line goes in the report at `light` and `off` even when the secrets check does not pass.** A stopped run now reports the skip as well as the failed secrets check.
+
 ## [3.0.13] - 2026-12-13
 
 ### Fixed

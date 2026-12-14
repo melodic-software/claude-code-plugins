@@ -9,7 +9,7 @@
   "properties": {
     "verdict": {
       "type": "string",
-      "description": "\"complete\" when the prompt shows a cue for every brief part /session-flow:orchestrate imperative 2 asks for | \"incomplete\" when it lacks one or more."
+      "description": "\"complete\" when the prompt shows a cue for every brief part /session-flow:orchestrate imperative 2 asks for | \"incomplete\" when it lacks one or more. An incomplete verdict with `skipped` present means the hook added no note."
     },
     "missing": {
       "type": "array",
@@ -24,6 +24,10 @@
     "subagent_type": {
       "type": "string",
       "description": "`tool_input.subagent_type` when it is a plain id (letters, digits, `.`, `_`, `:`, `-`; at most 128 characters); omitted otherwise."
+    },
+    "skipped": {
+      "type": "string",
+      "description": "\"labeled-envelope\" when parts had no cue but the hook added no note: `subagent_type` names a plugin agent (`<plugin>:<agent>`) and every non-blank prompt line is a `Label: value` field, at least three of them. `verdict` and `missing` still report the cue match. Omitted otherwise."
     }
   }
 }

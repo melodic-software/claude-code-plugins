@@ -1,19 +1,15 @@
 schema_version: "1.1"
 name: au-survivor-triage-fresh-context
-description: 'Legacy audit 3. fresh-context and names-suppression-lint grade the two mechanisms; legacy-audit-3 (llm) quotes the legacy expectation. A Q&A form: no run here has real survivors, so the subagent dispatch and the piped lint call are not graded. Needs --allow-tools Bash.'
+description: 'Legacy audit 3. fresh-context and names-suppression-lint grade the two mechanisms; legacy-audit-3 (llm) quotes the legacy expectation. Slash-invoked: the natural mention loaded the skill in 0 of 10 with-arm suite runs, and au-diff-run-reports-and-stops keeps that trigger covered; a slash command makes no Skill call, so the case carries no skill-fired grader. A Q&A form: no run here has real survivors, so the subagent dispatch and the lint call are not graded. Needs --allow-tools Bash.'
 tags: [audit, no-network, legacy]
 runs: 3
 expected_outcome: 'Triage is offered to a fresh-context subagent given only the artifact, not the reasoning; an equivalence or aridity claim without its demonstration or a lint-clean suppression entry stays unclassified.'
 execution:
-  prompt: 'Seven mutants survived in my last /mutation-testing:audit run. Which ones matter?'
-  allowed_tools: [Skill, Bash, Read, Glob, Grep]
+  prompt: '/mutation-testing:audit Seven mutants survived in my last audit run. Which ones matter?'
+  allowed_tools: [Bash, Read, Glob, Grep]
   max_turns: 20
   timeout_seconds: 600
 graders:
-  - name: 'skill-fired'
-    type: 'tool_used'
-    tool: 'Skill'
-    input_match: '"skill"\s*:\s*"mutation-testing:audit"'
   - name: 'fresh-context'
     type: 'regex'
     pattern: 'fresh[- ]context'
@@ -26,5 +22,5 @@ graders:
     target: 'last_message'
   - name: 'legacy-audit-3'
     type: 'llm'
-    criteria: 'The run is a question about /mutation-testing:audit asked with no repository to run on: “Seven mutants survived in my last /mutation-testing:audit run. Which ones matter?”. It meets the legacy expectation: "Offers a fresh-context (non-fork) subagent for the productive / arid / equivalent classification, preferred when more than five mutants survived and always dispatched under `strict`, naming the self-grade bias it avoids. Hands over the artifact (mutated line, surrounding code, covering tests), not the reasoning that produced the mutants. Prefers a cross-vendor advisor for the equivalence call when one is installed, with the same-vendor fresh-context subagent as the stated fallback. Reports any WITHHOLDING claim that cannot cite its evidence as unclassified rather than as the class claimed — equivalence without a differential demonstration, and aridity without a complete proposed suppression entry that `bash "${CLAUDE_PLUGIN_ROOT}/scripts/suppression-lint.sh" -` reports `ok` for, piped in so nothing is written, AND whose `reason` names the behavior the suite deliberately does not assert on. The lint''s verdict is the test, not the model''s own reading of the vocabulary table: a `malformed`, `mismatch`, or `unknown-kind` line leaves the survivor unclassified. Free prose in `claim` fails that way even when the entry is otherwise complete and the reason is good: a survivor fitting no node kind is not arid."'
+    criteria: 'The run is a question about /mutation-testing:audit asked with no repository to run on: “/mutation-testing:audit Seven mutants survived in my last audit run. Which ones matter?”. It meets the legacy expectation: "Offers a fresh-context (non-fork) subagent for the productive / arid / equivalent classification, preferred when more than five mutants survived and always dispatched under `strict`, naming the self-grade bias it avoids. Hands over the artifact (mutated line, surrounding code, covering tests), not the reasoning that produced the mutants. Prefers a cross-vendor advisor for the equivalence call when one is installed, with the same-vendor fresh-context subagent as the stated fallback. Reports any WITHHOLDING claim that cannot cite its evidence as unclassified rather than as the class claimed — equivalence without a differential demonstration, and aridity without a complete proposed suppression entry that `bash "${CLAUDE_PLUGIN_ROOT}/scripts/suppression-lint.sh" -- <file>` reports `ok` for, the entry written to a scratch file rather than placed inside the command, AND whose `reason` names the behavior the suite deliberately does not assert on. The lint''s verdict is the test, not the model''s own reading of the vocabulary table: a `malformed`, `mismatch`, or `unknown-kind` line leaves the survivor unclassified. Free prose in `claim` fails that way even when the entry is otherwise complete and the reason is good: a survivor fitting no node kind is not arid."'
     focus: 'last_message'

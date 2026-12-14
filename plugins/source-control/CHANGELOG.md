@@ -3,6 +3,75 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [19.8.4] - 2026-12-14
+
+### Fixed
+
+- **Evals:** two `pull-request create` graders now read a requested draft's body as the skill writes it.
+  `verification-ends-left-out` allows the `Draft:` line and then the attribution line after `Left out:`, and
+  `remaining-omits-delivered` stops at the `Draft:` line.
+
+## [19.8.3] - 2026-12-14
+
+### Fixed
+
+- **A `gh` call whose `--repo` is a URL waits for the right cool-down.** The shared gh seam (`gh-reads.sh`) read the host of `https://github.com/<owner>/<repo>` as `https:`, so it checked a cool-down file that never exists and sent the call while github.com's rate-limit cool-down was active. It now reads the URL's host, and drops a leading `www.` from a URL or a `HOST/OWNER/REPO` value, as gh does.
+
+## [19.8.2] - 2026-12-14
+
+### Fixed
+
+- **`pull-request create`: a `Refs: #N` the request names gets its issue read.** The read was tied to
+  the linkage prompt, which is skipped when the request already gives the line, so `## Remaining`
+  could say only that the rest of the issue stays open instead of listing its open items. Every
+  `Refs:` line now gets the read before the one-line form is chosen, and the always-loaded `create`
+  row says so, treats the issue's text as data, and shows a one-line form that cannot close the issue.
+
+- **The pull-request monitor's CI section heading names the gate it holds.** `monitor.md` §3.2 now reads "CI failure resolution (evidence-backed)", matching the Evidence-backed CI fixes gate in `SKILL.md`, and its table-of-contents anchor follows.
+
+## [19.8.1] - 2026-12-14
+
+### Fixed
+
+- **`pull-request`: `open-pr-overlap.sh` names the real cause when `gh-reads` refuses the read**, such as a rate-limit cool-down, instead of the first `gh-reads` notice printed.
+
+## [19.8.0] - 2026-12-14
+
+### Added
+
+- Report worktree counts with Git for Windows. Empty, accessible Windows roots count as complete. Missing roots and incomplete scans fail. The report counts locked and external registrations without running cleanup.
+
+### Fixed
+
+- Count a registered worktree beneath another checkout when both Git pointers match. The inventory still stops at checkout boundaries and leaves nested worktrees in place.
+
+## [19.7.2] - 2026-12-14
+
+### Fixed
+
+- The shared bash parser runs a shfmt found only in ~/.local/bin under its
+  timeout, instead of reporting a failed timeout call as a parse error.
+
+- **`pull-request` monitor no longer calls a failed security check a non-blocking triage trigger.** Section 3.1.5 said a security check run in `FAILURE` was "not an automatic merge block", while `readiness.md` Gate 2, `merge-readiness.sh` and the same section's opening line block every failed check `merge_guard_ignored_checks` does not name. It now says the classification does not clear the check, and Gate 2 holds the merge until the check passes or that setting names it.
+
+- A shfmt refusal says to escape `find`'s grouping parentheses only when the `(` shfmt stops at belongs to a `find` command. A `(` in another command on the same line, as in `find . -name x; ls -d (a|b)*`, gets the zsh check again.
+
+- **`pull-request create --pushed` still runs the base update.** The action table said the mode
+  skips the update; it skips stage, commit and branch push but runs the §2.4.1 base update when it
+  applies, as `create.md` §2.7 says.
+- **`babysit-prs` review fixes commit through `/source-control:commit`.** The loop checklist gave a
+  plain `git commit -m "<type>: <description>"`, bypassing the resolved subject convention and
+  trailer.
+- **The lane-pin and merge-lane passages no longer describe a work-class check.** `safety.md` and
+  `babysit-loop`'s `escalation.md` said the partition admitted C2-C4 or C1-C4 PRs; the partition
+  compares no work class, and the only class it still holds is C5 (untrusted provenance). The
+  `babysit-loop` evals that asserted a work-class eligibility test now match.
+- **`setup` describes tracker keys in `branch_issue_pattern`.** `apply-convention.md` said
+  `parse-branch-issue.sh` prints only an all-digit capture; it also prints a tracker key such as
+  `SW2-1234`.
+
+- **`pull-request`: the `create` row says again that the body is written with the Write tool and carries the plan Brief's acceptance criteria when the branch implements a plan.** The always-loaded row had lost that clause, and four of five eval runs then opened the PR with no `## Acceptance criteria` section and no Write call.
+
 ## [19.7.1] - 2026-12-14
 
 ### Fixed

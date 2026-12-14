@@ -3,6 +3,69 @@
 All notable changes to the `work-items` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [18.0.7] - 2026-12-14
+
+### Fixed
+
+- **Evals:** `wl-single-pass-ends-at-cap`'s `no-wakeup` grader now fails a reply that states when a run
+  ends without a wakeup and then says "so it calls ScheduleWakeup".
+- **Evals:** `wl-scope-label-partitions-lanes`'s `own-instance-marker` grader now accepts a reply that gives the
+  sibling lane "its own telemetry comment".
+
+## [18.0.6] - 2026-12-14
+
+### Fixed
+
+- **The capability-tier backfill no longer reports a failed read as nothing to do.** `backfill-capability-tier-labels.sh` exits with gh's status when the label or issue list cannot be read. Before, `check` printed nothing and exited 0, and `apply` said that no stamps needed backfill.
+- **The backfill and the live GitHub conformance scripts reach GitHub through the shared gh seam.** `backfill-capability-tier-labels.sh`, the conformance `github.sh` binding and `e2e-probe.sh` source `lib/gh.sh`, so outside CI every gh call is written to the call log and held while the machine-wide rate-limit cool-down is active (exit 75, gh not called). `run-conformance.sh` and `e2e-probe.sh` use the caller's `GHX_STATE_DIR` instead of the test library's, which turned the seam off.
+- **A `gh` call whose `--repo` is a URL waits for the right cool-down.** The shared gh seam (`gh-reads.sh`) read the host of `https://github.com/<owner>/<repo>` as `https:`, so it checked a cool-down file that never exists and sent the call while github.com's rate-limit cool-down was active. It now reads the URL's host, and drops a leading `www.` from a URL or a `HOST/OWNER/REPO` value, as gh does.
+
+## [18.0.5] - 2026-12-14
+
+### Fixed
+
+- **`work-loop`: the interactive stop-mode default and the single-pass exit reason are in the skill body.**
+  Runs that never opened `reference/invocation-argv.md` left the stop mode unresolved on an interactive
+  launch, and reported `--single-pass` itself as what ended a run. `SKILL.md` now says that an interactive
+  launch without `--drain` or `--standing` runs `standing`, names the headless launches (`-p`, `--bg`,
+  scheduled), and lists the four conditions that end a single pass.
+
+## [18.0.4] - 2026-12-14
+
+### Added
+
+- **Evals:** `wl-objection-window-open-skips` now launches interactively with no stop mode, and a new
+  `interactive-default-stop-mode` grader checks that the report resolves it to `standing`, the default.
+
+## [18.0.3] - 2026-12-14
+
+### Fixed
+
+- **Evals:** three `work-loop` graders failed correct replies. `no-window-line` accepts the window line
+  quoted only to deny it, `no-wakeup` accepts "ends without scheduling a wakeup" and "ends here instead
+  of scheduling a wakeup", and `own-instance-marker` accepts "telemetry comments are kept per instance".
+  `wl-scope-label-partitions-lanes` now names a stop mode, without which the skill rightly stops before
+  the behavior the case grades.
+
+## [18.0.2] - 2026-12-14
+
+### Fixed
+
+- **The AI disclaimer default is stated where work-loop and attend-queue apply it.** Both skills now resolve `ai_disclaimer` through the repository layer, then the per-user value, defaulting to `false`, and attend-queue treats an answer it writes back as agent-written. work-loop names the `account-switch:` report line in its account-switch rule, and work names the fix-claim trust rule in its bug-path pointer.
+- **Three eval cases grade the behavior the skills specify.** `wl-bot-reply-not-objection` supplies its label-provenance result, `wl-escalation-answer-not-objection` no longer fails a reply that names the escalation line only to negate it, and `wl-drain-complete-stops` asks for the standing-mode contrast it grades.
+
+## [18.0.1] - 2026-12-14
+
+### Changed
+
+- **Lane telemetry upsert and the human-merge hold read reach GitHub through the shared gh seam.** `scripts/lane-telemetry-upsert.sh` and `scripts/merge-hold.sh` source `lib/gh.sh`, so outside CI every gh call is written to the call log and held while the machine-wide rate-limit cool-down is active (exit 75, gh not called). A held upsert writes nothing and fails; a held hold read exits 11, so a hold is not ruled out.
+
+### Fixed
+
+- **`create-item` on the GitHub adapter honors the binding's `config.hold_states`.** It picked the held Work status, and recognized bare status names, from the built-in `WIT_HUMAN_FLOOR_STATUS_STATES` alone, while the binding and the frontier let `config.hold_states` replace that list. A configured hold state now wins the Work status value and counts as a status name. The tracker seam's "Held for a person" rule and the work-loop drain's human-gated definition now name `config.hold_states`, with `WIT_HUMAN_FLOOR_STATUS_STATES` as the default when it is absent or empty.
+
+- morning-brief: each Log Analytics workspace's Usage-table peak is read through core `az rest` against the Logs query API instead of the `log-analytics` az extension, so the `Log Analytics <workspace>` lines read with dynamic extension install off instead of always printing `UNREADABLE`. A workspace whose `customerId` is not a GUID is `UNREADABLE` and never put in the query URL, and a partial result (an `error` such as `PartialError` beside the tables) is `UNREADABLE` rather than a peak. An `--azure-json` `laUsage` entry now holds the API's `tables` response.
+
 ## [18.0.0] - 2026-12-14
 
 ### Changed

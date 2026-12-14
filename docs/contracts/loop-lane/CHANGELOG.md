@@ -5,6 +5,43 @@ topology, the escalation contract, the capability-tier vocabulary, or any loop-l
 major bump, and additive guidance is a minor bump. A new model release re-audits the capability-tier
 table (§3); drift found by that audit is recorded here.
 
+## [22.2.0] - 2026-12-14
+
+Minor. Two more compare outcomes release the eval hold; no topology, escalation contract,
+capability tier or invariant changes.
+
+- **A selection-only tool refusal releases the eval hold.** A compare run whose selected cases all
+  need a tool compare mode does not grant records `compare-selection-not-granted`. It now releases the
+  hold the way `compare-tool-not-granted` does: the PR merges once `/evals:validate` passes, and the
+  cases run in a default-branch suite, the only run that grants their tools.
+- **A compare VOID on main's arm alone releases it too.** A compare whose only void reason is `the
+  before arm did not read VALID` takes the same route, since main's text, not the PR, failed.
+- `operator-steering-confirm.md` points to the cannot-compare route in `docs/review/evals.md`
+  instead of listing the outcomes that release an eval hold.
+
+## [22.1.1] - 2026-12-14
+
+Patch. The "No standing discipline pass" invariant names the gates per lane: `CI Status` and the
+merge gate for every lane, and the admission gate for the Worker lane only, since the Merge lane has
+none; `capability-aliases-windows.md` says the same. No topology, escalation contract or capability
+tier changes, and no invariant's meaning changes.
+
+## [22.1.0] - 2026-12-13
+
+Minor. A compare run requires the eval hold; no topology, escalation contract, capability tier or
+invariant changes.
+
+- **A compare run starts only on a held pull request (Cross-lane PR hold).** `Compare Prepare`
+  fails before any arm runs unless the pull request carries `do-not-merge`, so no lane merges it
+  while the arms run and the record still finds it open.
+- **The compare group is bounded.** `pr-run-plugin-evals` keys each stage after `compare-prepare`
+  by a hash of the target, `case`, `cases` and `tag`, since GitHub refuses a group of 400 characters
+  or more and a long `cases` list started no job.
+- **Compare prepares queue per pull request (`queue: max`).** Several dispatches on one pull request
+  prepare one at a time, and a newer run of the same selection cancels an older run's arms once its
+  own prepare finishes. An older run already past its arms can still post a record for an unmoved
+  head.
+
 ## [22.0.1] - 2026-12-13
 
 Patch. The autonomy-ladder policy names the trust-hold label as `provenance: untrusted`, the label

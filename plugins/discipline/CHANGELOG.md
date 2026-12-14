@@ -5,6 +5,18 @@ All notable changes to the `discipline` plugin are documented here. Format follo
 
 Entries below `0.9.0` were released under the plugin's former name, `re-anchor`.
 
+## [0.32.0] - 2026-12-14
+
+### Changed
+
+- `/discipline:pick-for-the-problem` sizes exit cost by its cheapest exit (patch or fork in place against a rewrite), still within the five named coupling costs, and routes interface-component choices (dialog, menu, date picker) to `/user-interface:design` (if enabled). Its invocation probes add the component-choice rival and two no-fire queries.
+
+## [0.31.30] - 2026-12-14
+
+### Changed
+
+- The shared docs lookup (`fetch-docs.sh`, `docs-cache.sh` and its procedure, where this plugin carries them) honors `Retry-After`. A page answered with HTTP 429, or 503 with `Retry-After`, is asked again at most 3 times: after the time the header gives, in seconds or as an HTTP date, or after a short jittered backoff when the header is missing or unreadable. A page whose `Retry-After` is over 60 seconds is not asked again in that run. `--max-retry-wait <seconds>` bounds the waits of a whole run. The manifest record of each page adds `retry_after`, the raw header, and `retry_wait_seconds`, the total seconds waited.
+
 ## [0.31.29] - 2026-12-14
 
 ### Changed

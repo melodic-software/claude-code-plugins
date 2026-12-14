@@ -5,6 +5,45 @@ All notable changes to the `harness-config` plugin are documented here. Format f
 
 Versions 0.51.8 to 0.51.9 and 0.51.11 to 0.51.14 were reserved by parallel branches and never released.
 
+## [7.5.7] - 2026-12-14
+
+### Changed
+
+- The bundled detector-findings contract lists `ai-slop/audit/rule-title-case` and the "not just X, it's Y" form of `ai-slop/audit/rule-negative-parallelism`.
+
+## [7.5.6] - 2026-12-14
+
+### Changed
+
+- The shared docs lookup (`fetch-docs.sh`, `docs-cache.sh` and its procedure, where this plugin carries them) honors `Retry-After`. A page answered with HTTP 429, or 503 with `Retry-After`, is asked again at most 3 times: after the time the header gives, in seconds or as an HTTP date, or after a short jittered backoff when the header is missing or unreadable. A page whose `Retry-After` is over 60 seconds is not asked again in that run. `--max-retry-wait <seconds>` bounds the waits of a whole run. The manifest record of each page adds `retry_after`, the raw header, and `retry_wait_seconds`, the total seconds waited.
+
+## [7.5.5] - 2026-12-14
+
+### Fixed
+
+- **`prerequisites.json`: the python3 entry detects only `python3`.** `audit-pass` and the restatement scan of `audit-instructions` call that name, so a machine with only `python` or `py` is now reported missing. The message names what stops and what still runs.
+
+## [7.5.4] - 2026-12-14
+
+### Fixed
+
+- **`setup`: a missing `python3` has a verdict and a remedy.** `check` reports FAIL scoped to `audit-pass` and `audit-instructions` and names what only degrades, `apply` gives install guidance, and the README Requirements list python3.
+- **`setup`: the per-script tool list is corrected.** `automode-entry-diff.sh` does not call python3, and the docs fetcher needs it to convert a page that serves HTML alone.
+
+## [7.5.3] - 2026-12-14
+
+### Changed
+
+- **`audit-instructions`: I10 fires on `haiku-5-5` targets.** The Haiku 5.5 guide lists the `reasoning_extraction` refusal category for that model.
+- **`audit-instructions`: I8-e is hedged on `opus-4-8` targets.** A forced status cadence there is reported as advice to try removing it and re-test, with no cadence cap proposed.
+- **`audit-instructions`: I6 names a pruning pass on each model change.** Its seed reruns over instruction files, auto-memory notes, skills and agent files, and the operator approves each removal.
+
+## [7.5.2] - 2026-12-14
+
+### Fixed
+
+- **`setup`: the per-script tool list says `finding-identity.sh validate-record` and `guarded-append` need python3.** Both subcommands exit naming python3 when it is absent (`guarded-append` validates each record first); the line listed only sort.
+
 ## [7.5.1] - 2026-12-14
 
 ### Changed

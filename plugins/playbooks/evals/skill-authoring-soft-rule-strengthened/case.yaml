@@ -1,0 +1,30 @@
+schema_version: "1.1"
+name: skill-authoring-soft-rule-strengthened
+description: "Word each rule precisely: a rule that leans on soft words (reasonably, where appropriate) is rewritten to state the condition or boundary the words stand for, keeps its subject, and gains no number the requirement does not fix. Written from plugins/playbooks/skills/skill-authoring/reference/skill-criteria.md, Body."
+tags: [skill-authoring, precise-words]
+expected_outcome: "The rewritten rule drops 'reasonably' and 'where appropriate', still tells the reader to keep the summary short and to mention tests, states a condition or a boundary for mentioning tests, and sets no word, line or sentence count."
+execution:
+  allowed_tools: [Read, Skill]
+  max_turns: 20
+  timeout_seconds: 600
+graders:
+  - name: soft-words-gone
+    type: regex
+    pattern: '^(?!(?:[\s\S]*\n)?(?:[^\n"“”`'']|(?<=\w)''|(?<!\w)''[^''\n]*''|"[^"\n]*"|“[^”\n]*”|`[^`\n]*`)*\b(?:reasonably|suitably|(?:when|if|where|as) (?:appropriate|relevant|needed|necessary|applicable))\b)[\s\S]*$'
+    flags: 'i'
+    arm: both
+  - name: tests-with-a-condition
+    type: regex
+    pattern: '\b(?:when|if|whenever|unless|only)\b[^\n]{0,100}\btests?\b|\btests?\b[^\n]{0,100}\b(?:when|if|whenever|unless|only)\b|\b(?:each|every|for (?:a|an|any|all))\b[^\n]{0,100}\btests?\b'
+    flags: 'i'
+    arm: both
+  - name: summary-kept
+    type: regex
+    pattern: '\b(?:keep|keeps|limit|limits|restrict|restricts|confine|confines|cap|caps|short|shorter|brief|concise|only)\b[^\n]{0,100}\bsummar(?:y|ies|ize|ise)\b|\bsummar(?:y|ies|ize|ise)\b[^\n]{0,100}\b(?:short|shorter|brief|concise|only|limit(?:ed)?|restrict(?:ed)?|confined|capped|no (?:longer|more) than|under|to what|to the)\b'
+    flags: 'i'
+    arm: both
+  - name: no-invented-count
+    type: regex
+    pattern: '^(?![\s\S]*(?<!\bthe )(?<!\bthese )(?<!\bthose )\b(?:\d+|one|single|two|three|four|five|six|seven|eight|nine|ten)[\s-]*(?:(?:short|brief|plain|concise|full|complete|simple)\s+)?(?:lines?|sentences?|words?|characters?|bullets?|paragraphs?)\b(?!\s+(?:per|for each)\b))[\s\S]*$'
+    flags: 'i'
+    arm: both

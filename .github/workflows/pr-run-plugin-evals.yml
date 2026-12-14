@@ -119,10 +119,6 @@ on:
 
 permissions: {}
 
-concurrency:
-  group: ${{ inputs.mode == 'compare' && format('eval-compare-{0}-{1}-{2}', inputs.pr, inputs.target, inputs.cases || inputs.case || inputs.tag || 'all') || format('eval-run-{0}', github.run_id) }}
-  cancel-in-progress: ${{ inputs.mode == 'compare' }}
-
 jobs:
   check-key-credit:
     name: Check Key Credit
@@ -251,6 +247,7 @@ jobs:
       vars.CLAUDE_EVALS_DISABLED == 'false'
       && github.event_name == 'workflow_dispatch' && inputs.mode == 'compare'
       && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    concurrency: { group: "eval-compare-prepare-${{ inputs.pr }}", queue: max }
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -267,6 +264,7 @@ jobs:
       after-sha256: ${{ steps.arms.outputs.after-sha256 }}
       cannot-start: ${{ steps.arms.outputs.cannot-start || steps.key-stopped.outputs.cannot-start }}
       subscription: ${{ steps.author.outputs.proceed == 'true' && steps.human.outcome == 'success' }}
+      concurrency-group: ${{ steps.inputs.outputs.concurrency-group }}
     env:
       API_BUDGET_TOKEN: github-token
     steps:
@@ -355,13 +353,14 @@ jobs:
           for value in "${tags[@]}" "${cases[@]}" "$CASE"; do
             case "$value" in -*) echo "::error::a case, cases name or tag must not start with -"; exit 1 ;; esac
           done
-          echo "plugin=${target#plugins/}" >>"$GITHUB_OUTPUT"
+          printf 'plugin=%s\nconcurrency-group=eval-compare-%s-%s\n' "${target#plugins/}" "$PR" "$(printf '%s\0' "$target" "$CASE" "$CASES" "$TAGS" | sha256sum | cut -c1-64)" >>"$GITHUB_OUTPUT"
       - name: Check the pull request head
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ inputs.pr }}
           HEAD_SHA: ${{ inputs.head-sha }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          REQUIRE_HOLD: "true"
         run: bash .base/.github/scripts/plugin-eval/compare-head.sh
       - name: Check the pull request author
         id: author
@@ -431,7 +430,7 @@ jobs:
             exit 0
           fi
           if [ "$status" = 5 ] && grep -qx 'refused=selection-not-granted' "$GITHUB_OUTPUT"; then
-            echo "::notice::cannot-start=compare-selection-not-granted: every selected case needs a tool compare mode does not grant, so no arm runs and the eval hold stays"
+            echo "::notice::cannot-start=compare-selection-not-granted: every selected case needs a tool compare mode does not grant, so no arm runs; the cases run in a default-branch suite after merge"
             echo "cannot-start=compare-selection-not-granted" >>"$GITHUB_OUTPUT"
             exit 0
           fi
@@ -514,6 +513,7 @@ jobs:
       needs.compare-prepare.result == 'success'
       && needs.compare-prepare.outputs.cannot-start == ''
       && github.event_name == 'workflow_dispatch'
+    concurrency: { group: "${{ format('{0}-before', needs.compare-prepare.outputs.concurrency-group || github.run_id) }}", cancel-in-progress: true }
     cache-mode: read
     permissions:
       contents: read
@@ -543,6 +543,7 @@ jobs:
       needs.compare-prepare.result == 'success'
       && needs.compare-prepare.outputs.cannot-start == ''
       && github.event_name == 'workflow_dispatch'
+    concurrency: { group: "${{ format('{0}-after', needs.compare-prepare.outputs.concurrency-group || github.run_id) }}", cancel-in-progress: true }
     cache-mode: read
     permissions:
       contents: read
@@ -587,6 +588,7 @@ jobs:
   compare-verdict:
     name: Compare Verdict
     needs: [compare-prepare, compare-before, compare-after]
+    concurrency: { group: "${{ format('{0}-verdict', needs.compare-prepare.outputs.concurrency-group || github.run_id) }}", cancel-in-progress: true }
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -662,6 +664,7 @@ jobs:
     name: Compare Record
     needs: [compare-prepare, compare-verdict]
     if: ${{ needs.compare-verdict.outputs.verdict == 'PASS' }}
+    concurrency: { group: "${{ format('{0}-record', needs.compare-prepare.outputs.concurrency-group || github.run_id) }}", cancel-in-progress: true }
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:

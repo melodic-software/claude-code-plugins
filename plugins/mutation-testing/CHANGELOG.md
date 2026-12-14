@@ -3,6 +3,36 @@
 All notable changes to the `mutation-testing` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.25.17] - 2026-12-14
+
+### Changed
+
+- The bundled detector-findings contract lists `ai-slop/audit/rule-title-case` and the "not just X, it's Y" form of `ai-slop/audit/rule-negative-parallelism`.
+
+## [0.25.16] - 2026-12-14
+
+### Fixed
+
+- `scripts/path-inside.sh` follows a dangling symbolic link one hop at a time with plain `readlink` instead of GNU-only `realpath -m`, so on BSD and macOS a missing path under a dangling link that points inside the checkout reads `missing`, not `outside`.
+- `scripts/path-inside.sh` resolves `..` on disk (`cd -P`), and a `..` left after a missing directory reads `outside`, so a dangling link whose target climbs out through `..` is no longer reported `missing`.
+- `audit --phase classify` states that a `lines N` count mismatch refuses every entry as `path check count mismatch`, ahead of the per-line reason.
+
+## [0.25.15] - 2026-12-14
+
+### Security
+
+- `audit --phase classify` also refuses a survivor whose `path` names no regular file in the checkout (the root, a `.`-only path, a directory), and names every refusal with its reason: `path names no file in the checkout`, `path check count mismatch`, or `path outside the checkout`.
+- `scripts/path-inside.sh` keeps a trailing newline in a resolved path instead of dropping it, and reports a missing path that would sit outside the checkout (under a symbolic link pointing out, dangling or not) as `outside`, not `missing`.
+
+## [0.25.14] - 2026-12-14
+
+### Security
+
+- `audit` Phase 4 writes a proposed arid suppression entry to a scratch file and runs `suppression-lint.sh -- <file>` on it, so target-derived text in the entry is never placed inside a shell command.
+- `audit --phase classify` refuses a survivor whose `path` is absolute, carries `\`, `..` or a control character, or resolves outside the checkout through a symbolic link (the new `scripts/path-inside.sh`, which reads paths from a file), names it by index and path, reads none of its files, and reports it unclassified.
+- `audit` appends an accepted arid entry with Edit or Write, never through a shell command.
+- The Phase 4 untrusted-content framing and `context/suppression.md` name every suppression record field, the free-text `reason` included, as data.
+
 ## [0.25.13] - 2026-12-14
 
 ### Changed

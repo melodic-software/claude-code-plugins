@@ -1,5 +1,5 @@
 ---
-description: "Check (read-only) or apply (scaffold/remove) template overrides under songwriting/templates/pat-pattison/, and confirm artifact layout."
+description: "Check (read-only) or apply (scaffold/remove) template overrides under songwriting/templates/pat-pattison/, confirm artifact layout, and report the Suno server's status."
 argument-hint: "[check|apply] [scaffold <name>...] [remove <name>...]"
 user-invocable: true
 disable-model-invocation: true
@@ -23,7 +23,7 @@ bundled defaults into overrides; `apply remove <name>...` deletes the named over
 removing a byte-identical one); the single deliberate exception is a destructive-collision guard: overwriting an already-diverged override or removing a customized one would lose the consumer's edits,
 so those confirm first rather than clobber.
 
-## The two surfaces
+## The three surfaces
 
 - **Template overrides (the only thing this skill writes).** A file at
   `${CLAUDE_PROJECT_DIR}/songwriting/templates/pat-pattison/<name>.md` in the consuming repo wins over
@@ -35,6 +35,8 @@ so those confirm first rather than clobber.
   declare a different songwriting layout, that layout wins. That declaration is the consumer's own
   instruction surface. Setup surfaces it and reports the effective layout, but does not edit the
   consumer's `CLAUDE.md`.
+- **Suno server (read-only).** Whether MCP tools from a Suno server are in the session, and whether
+  it is signed in. Songwriting works without it: the `suno` skill falls back to text.
 
 ## The override cost. Scaffold only what you intend to customize
 
@@ -60,6 +62,10 @@ no override → the bundled default stays in force (the safe default).
 2. **Artifact layout.** Read the consuming project's `CLAUDE.md` and `.claude/rules` for a declared
    songwriting layout. Report the effective layout, the declared one if present, else the default
    `songwriting/` layout from the artifact-persistence contract.
+3. **Suno server.** Check the session's tool list for MCP tools from a Suno server under any name form
+   (a plugin-provided `suno` server, a user-added `suno` server or the claude.ai Suno connector). Present:
+   PASS. Present but signed out: INFO, "run `/mcp` and sign in to `suno`". Absent: INFO, "connect Suno's MCP server ([setup](https://help.suno.com/en/articles/14551425#claude_code)); until then the `suno`
+   skill falls back to text". Never FAIL, because songwriting works without it.
 
 ## `apply` (idempotent)
 
@@ -92,5 +98,7 @@ with no scaffold/remove argument changes nothing and reports the current invento
 - Write the plugin cache, Claude Code user settings, or `pluginConfigs`.
 - Edit the consumer's `CLAUDE.md` or rules, the artifact-layout convention is the consumer's own
   instruction surface; setup reads and reports it, it does not author it.
+- Sign in to Suno, edit `.mcp.json`, or change permission rules for the Suno tools. It reports their
+  state only.
 - Scaffold templates the consumer did not name, a bundled default left in place keeps receiving plugin
   improvements.
