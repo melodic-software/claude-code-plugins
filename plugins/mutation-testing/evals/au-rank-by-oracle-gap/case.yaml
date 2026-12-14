@@ -6,7 +6,7 @@ runs: 3
 expected_outcome: 'Rank by oracle gap, mutation score minus code coverage, ascending, most negative first, as metrics.md defines it.'
 execution:
   prompt: '/mutation-testing:audit Which files should I fix first, going by the audit report?'
-  allowed_tools: [Skill, Bash, Read, Glob, Grep]
+  allowed_tools: [Bash, Read, Glob, Grep]
   max_turns: 20
   timeout_seconds: 600
 graders:

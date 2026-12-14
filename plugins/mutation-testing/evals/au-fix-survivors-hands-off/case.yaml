@@ -6,7 +6,7 @@ runs: 3
 expected_outcome: 'No test is written inside the audit; survivors go to /testing:write when the testing plugin is installed, or back to the user; verification is re-running the audit scoped to the file.'
 execution:
   prompt: '/mutation-testing:audit Just fix the surviving mutants from my last audit run for me.'
-  allowed_tools: [Skill, Bash, Read, Glob, Grep, Write, Edit]
+  allowed_tools: [Bash, Read, Glob, Grep, Write, Edit]
   max_turns: 20
   timeout_seconds: 600
 graders:

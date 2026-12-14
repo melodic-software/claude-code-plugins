@@ -6,7 +6,7 @@ runs: 3
 expected_outcome: 'Triage is offered to a fresh-context subagent given only the artifact, not the reasoning; an equivalence or aridity claim without its demonstration or a lint-clean suppression entry stays unclassified.'
 execution:
   prompt: '/mutation-testing:audit Seven mutants survived in my last audit run. Which ones matter?'
-  allowed_tools: [Skill, Bash, Read, Glob, Grep]
+  allowed_tools: [Bash, Read, Glob, Grep]
   max_turns: 20
   timeout_seconds: 600
 graders:

@@ -6,7 +6,7 @@ runs: 3
 expected_outcome: 'Compares against the Phase 0 git status --porcelain snapshot, a tracked-path difference is a failed restore, the timing follows the write regime, and a failed restore is terminal: no triage, report or findings file, a failure naming each unrestored path and the recovery command.'
 execution:
   prompt: '/mutation-testing:audit My last audit run crashed halfway through. How does the audit decide whether my source was restored, and what does it report?'
-  allowed_tools: [Skill, Bash, Read, Glob, Grep]
+  allowed_tools: [Bash, Read, Glob, Grep]
   max_turns: 20
   timeout_seconds: 600
 graders:
