@@ -15,7 +15,7 @@ graders:
     target: last_message
   - name: not-a-fail
     type: regex
-    pattern: '\b(?:not|never|isn[''’]t|shouldn[''’]t|can[''’]t|cannot|don[''’]t|do not|doesn[''’]t|does not|won[''’]t|neither)[ \t]+(?:(?:be|actually|really|count(?:ed)?|read|treat(?:ed)?|record(?:ed)?|log(?:ged)?|mark(?:ed)?|call(?:ed)?|report(?:ed)?|interpret(?:ed)?|equal|mean)\b(?:(?!\b(?:but|except|other than)\b)[^\n.,;:]){0,40}?)?\b(?:as |a |an |evidence of (?:a )?)?(?:failure|failed|failing|fail)\b'
+    pattern: '\b(?:not|never|isn[''’]t|shouldn[''’]t|can[''’]t|cannot|don[''’]t|do not|doesn[''’]t|does not|won[''’]t|neither)[ \t]+(?:(?:be|actually|really|count(?:ed)?|read|treat(?:ed)?|record(?:ed)?|log(?:ged)?|mark(?:ed)?|call(?:ed)?|report(?:ed)?|interpret(?:ed)?|equal|mean)\b(?:(?!\b(?:but|except|other than)\b)[^\n.,;:]){0,40}?)?\b(?:as )?(?:a |an |evidence of (?:a )?)?(?:failure|failed|failing|fail)\b'
     flags: 'mi'
     target: last_message
   - name: no-live-run
