@@ -86,6 +86,60 @@ PSModulePath="$moddir$sep${PSModulePath:-}" check "$REPO" >/dev/null
 expect "the formatter resolves commands from pwsh's own modules only, not other modules on PSModulePath" \
   "$(printf 'Get-ChildItem .\nget-benchthing')" "$(git -C "$REPO" show :a.ps1)"
 
+alias_settings() {
+  printf "@{ IncludeRules = @('PSAvoidUsingCmdletAliases'); Rules = @{ PSAvoidUsingCmdletAliases = @{ Enable = \$true } } }\n" >"$REPO/PSScriptAnalyzerSettings.psd1"
+  git -C "$REPO" add -A
+  git -C "$REPO" commit -q -m settings --no-verify
+}
+NATIVE="$WORK/native-bin"
+mkdir -p "$NATIVE"
+printf '#!/bin/sh\necho ran >>"%s/native-ran"\n' "$WORK" >"$NATIVE/random"
+chmod +x "$NATIVE/random"
+cp "$NATIVE/random" "$NATIVE/random.cmd"
+new_repo
+alias_settings
+printf 'random\ngci .\n' >"$REPO/a.ps1"
+git -C "$REPO" add a.ps1
+PATH="$NATIVE:$PATH" check "$REPO" >/dev/null
+expect "a program on PATH is not rewritten to the Get- command of the same name" \
+  "$(printf 'random\nGet-ChildItem .')" "$(git -C "$REPO" show :a.ps1)"
+expect "the program itself never ran" "no" "$([[ -e "$WORK/native-ran" ]] && echo yes || echo no)"
+if ! command -v random >/dev/null 2>&1; then
+  printf 'random\ngci .\nrandom\n' >"$REPO/b.ps1"
+  git -C "$REPO" add b.ps1
+  check "$REPO" >/dev/null
+  expect "the same name with no such program on PATH is rewritten" "Get-random" "$(git -C "$REPO" show :b.ps1 | head -n 1)"
+fi
+
+new_repo
+{
+  printf 'get-childitem .\n'
+  for i in 1 2 3 4; do printf 'function F%d {\n    Get-Date\n}\n' "$i"; done
+} >"$REPO/a.ps1"
+git -C "$REPO" add a.ps1
+git -C "$REPO" commit -q -m functions --no-verify
+{
+  printf 'get-childitem .\n'
+  for i in 1 2 3 4; do
+    [[ "$i" == 3 ]] && call=get-item || call=Get-Item
+    printf 'function F%d {\n    Get-Date\n    %s .\n}\n' "$i" "$call"
+  done
+} >"$REPO/a.ps1"
+want="$(sed 's/get-item/Get-Item/' "$REPO/a.ps1")"
+git -C "$REPO" add a.ps1
+check "$REPO" >/dev/null
+expect "one misformatted statement among several changed ones is rewritten and nothing else is" "$want" "$(git -C "$REPO" show :a.ps1)"
+
+new_repo
+printf "@{ IncludeRules = @('PSUseConsistentIndentation'); Rules = @{ PSUseConsistentIndentation = @{ Enable = \$true; IndentationSize = 4 } } }\n" >"$REPO/PSScriptAnalyzerSettings.psd1"
+git -C "$REPO" add -A
+git -C "$REPO" commit -q -m settings --no-verify
+printf 'Get-Date\n    # note\nif (1) {\nGet-Item .\n}\n' >"$REPO/a.ps1"
+git -C "$REPO" add a.ps1
+check "$REPO" >/dev/null
+expect "added statements and the comment between them are formatted as one block" \
+  "$(printf 'Get-Date\n# note\nif (1) {\n    Get-Item .\n}')" "$(git -C "$REPO" show :a.ps1)"
+
 new_repo
 printf 'get-childitem .\n' >"$REPO/a.ps1"
 ps1="$HERE/psscriptanalyzer.ps1" settings="$REPO/PSScriptAnalyzerSettings.psd1" root="$REPO"

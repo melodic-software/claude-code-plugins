@@ -325,3 +325,18 @@ move" to `branch-checks`, and amends its "Seven whole-branch checks":
   `systemd-run --user --scope -p CPUQuota=100%`, where the old hook left a check to CI on 4 of 7
   runs and the new one on none; 1,530 ms to 830 ms at load average 13, with CPU time 3,030 ms
   to 1,460 ms. At `CPUQuota=50%` the parity job still reaches the deadline and is left to CI.
+
+## Addendum (2026-12-14): the gate judges jobs other repositories run
+
+This adds to the 2026-12-04 addendum's "Over budget moves to CI here"; the 3 s hook total stays the
+rule for every repository. `exclude_tags` in this repository's `lefthook.yml` takes a job out of
+this repository's hook only: every repository that pulls `lefthook-remote.yml` still runs it, and
+the gate timed it without judging it.
+
+- **Judged on its own.** A plugin job excluded here fails the hook budget gate when it alone takes
+  longer than its hook's scaled 3 s budget, at every size the gate runs.
+- **A floor, not the total.** The gate does not yet hold the sum of those jobs to 3 s, so a
+  repository whose commit stages several file types can still go over with every job passing here.
+- **Known overruns are listed.** `scripts/git-hook-over-budget.txt` names each job known to run over
+  or within 10% of its budget, its platform and the size it starts at; the gate still judges it at
+  smaller sizes. Shell lint cannot move to CI for every consumer: not every one lints shell there.

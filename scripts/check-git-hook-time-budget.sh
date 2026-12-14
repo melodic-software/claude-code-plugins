@@ -33,6 +33,11 @@ lefthook.yml names, by its own or its group's name (tags are not read), under th
 exclude_tags still runs and prints its time, so the plugin's other consumers see it, but
 stays outside the hook's total, since lefthook skips it here: a missing tool or a pre-push
 skip on it only prints, while a script that cannot start (exit 126 or 127) still fails.
+A plugin's entry excluded here is judged on its own: repositories that pull
+lefthook-remote.yml run it on every commit, so it fails the gate when it alone takes longer
+than its hook's scaled budget. The root's scripts/git-hook-over-budget.txt lists the entries
+known to run over (<entry> <linux|windows> <lines>, # comments): a listed entry prints at that
+--sizes size and every larger one, and is still judged at every smaller one.
 An entry named in the root's scripts/git-hook-budget-exempt.txt (one name a line, # comments)
 still runs and is judged like any other, but stays outside its hook's total at the largest
 --sizes size only; at every smaller size it counts like any other entry.
@@ -188,13 +193,25 @@ declare -A exempt=()
 if [[ -f "$ROOT/scripts/git-hook-budget-exempt.txt" ]]; then
   while read -r x _; do [[ -z "$x" || "$x" == \#* ]] || exempt[$x]=1; done <"$ROOT/scripts/git-hook-budget-exempt.txt"
 fi
+declare -A over_from=()
+over_list=scripts/git-hook-over-budget.txt
+if [[ -f "$ROOT/$over_list" ]]; then
+  while read -r x os from _; do
+    [[ -n "$x" && "$x" != \#* ]] || continue
+    [[ "$os" =~ ^(linux|windows)$ && "$from" =~ ^[1-9][0-9]*$ ]] || {
+      echo "GIT HOOK TIME BUDGET: $over_list: want <entry> <linux|windows> <lines>, got: $x $os $from" >&2
+      exit 2
+    }
+    [[ "$os" != "$platform" ]] || over_from[$x]=$from
+  done <"$ROOT/$over_list"
+fi
 if ((${#jobs[@]} == 0)); then
   not_applicable "no hook config holds a pre-commit or pre-push entry."
 fi
 
 if ((! force)); then
   (cd "$ROOT" && gate_entry::require_base "$base" "GIT HOOK TIME BUDGET: base $base is not a commit in this clone.")
-  watched=(lefthook.yml '.lefthook/*' 'plugins/*/git-hooks/*' scripts/check-git-hook-time-budget.sh)
+  watched=(lefthook.yml '.lefthook/*' 'plugins/*/git-hooks/*' scripts/check-git-hook-time-budget.sh scripts/git-hook-budget-exempt.txt "$over_list")
   for c in "${configs[@]:1}"; do
     plugin="${c%/git-hooks/*}"
     [[ "$plugin" != "$c" ]] || continue
@@ -447,9 +464,24 @@ judge_entry() {
   counted=1
 }
 
+judge_shipped() {
+  local name=$1 us=$2 limit=$3 from="${over_from[$1]:-}"
+  ((us > limit)) || return 0
+  [[ -z "$tracer" || "$tracer" == 0 ]] || return 0
+  if [[ -n "$from" ]] && ((size_now >= from)); then
+    echo "    over the $(secs "$limit") budget for the repositories that run it: known ($over_list)"
+    return 0
+  fi
+  over=1
+  echo >&2 "FAIL: $name alone took $(secs "$us"), over the scaled budget of $(secs "$limit"); exclude_tags skips it here, but the repositories that pull lefthook-remote.yml run it on every commit (ADR 0072). Make it faster."
+}
+
 time_hook() {
   local ev=$1 what=$2 repo=$3 line cfg e name runner kind val grp piped g2 total=0 slow="" slow_us=0 tree="" push_ref
-  local i j k n unit_us unit_name ex
+  local i j k n unit_us unit_name ex limit_us
+  local desk_ms=$desk_commit_ms ratio=$ratio_commit
+  [[ "$ev" == pre-push ]] && desk_ms=$desk_push_ms && ratio=$ratio_push
+  limit_us="$(limit_of "$ratio")"
   local -a rows=() parts
   shift 3
   [[ "$repo" == "$fx" ]] && tree="$(g write-tree)"
@@ -485,12 +517,13 @@ time_hook() {
     ((j - i > 1)) && echo "  group ${grp#*:} (piped):"
     parts=()
     for ((k = i; k < j; k++)); do
-      IFS=$'\037' read -r _ _ name _ _ _ g2 _ <<<"${rows[k]}"
+      IFS=$'\037' read -r cfg _ name _ _ _ g2 _ <<<"${rows[k]}"
       ex=0
       excluded_here "$ev" "$name" "$g2" && ex=1
       judge_entry "$k" "$name" "$ev" "$ex"
       if ((ex)); then
-        echo "    outside the total: lefthook.yml exclude_tags skips it here; only a script that cannot start fails the hook"
+        echo "    outside the total: lefthook.yml exclude_tags skips it here"
+        [[ "$cfg" == lefthook.yml ]] || ((! counted)) || judge_shipped "$name" "$(median <"$fx/.git/m$k.us")" "$limit_us"
       elif [[ -n "${exempt[$name]:-}" && "$size_now" == "$size_max" ]]; then
         ((counted)) && echo "    outside the total: exempt from the hook budget (scripts/git-hook-budget-exempt.txt)"
       elif ((counted)); then
@@ -513,9 +546,6 @@ time_hook() {
     echo "  no entry ran"
     return
   fi
-  local desk_ms=$desk_commit_ms ratio=$ratio_commit limit_us
-  [[ "$ev" == pre-push ]] && desk_ms=$desk_push_ms && ratio=$ratio_push
-  limit_us="$(limit_of "$ratio")"
   printf '  %-48s %9s  %7s\n' total "$(secs "$total")" "$(in_s "$total")"
   awk -v t="$total" -v d="$desk_ms" -v ref="$ratio" -v l="$limit_us" -v ev="$ev" -v ci="${GITHUB_ACTIONS:-}" 'BEGIN {
     hooks = t / 1000 / d

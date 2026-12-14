@@ -140,6 +140,8 @@ excluded_case() {
   printf '%s\n' ':' >"$r/.lefthook/pre-commit/grouped-fast.sh"
   printf '%s\n' "${slow_group:-:}" >"$r/.lefthook/pre-commit/grouped-slow.sh"
   printf '%s\n' 'pre-commit:' "$@" >>"$r/lefthook.yml"
+  mkdir -p "$r/scripts"
+  printf '%s\n' '# known' "$slow linux 120" "$slow windows 120" >"$r/scripts/git-hook-over-budget.txt"
   g "$r" add -A && g "$r" commit -q -m "exclude the slow entry"
   if out="$(gate --root "$r" --force --runs 1 --budget-ms $((400 * x)) 2>&1)" &&
     [[ "$out" == *"$slow"*"outside the total: lefthook.yml exclude_tags skips it here"* ]]; then
@@ -160,6 +162,33 @@ if [[ "$out" == *"group grouped total"* ]]; then
   ok "the piped group's other member still counts toward the total"
 else
   fail "the group's remaining member should still be timed into the total: $out"
+fi
+
+r="$TMP/excluded-block"
+over="$r/scripts/git-hook-over-budget.txt"
+printf '%s\n' 'commit-entry linux 400' 'commit-entry windows 400' >"$over"
+out="$(gate --root "$r" --force --runs 1 --budget-ms $((400 * x)) 2>&1)"
+rc=$?
+if ((rc == 1)) && [[ "$out" == *"FAIL: commit-entry alone took"*"repositories that pull lefthook-remote.yml"* ]]; then
+  ok "a slow plugin entry excluded here fails below the size its over-budget row names"
+else
+  fail "the excluded entry should fail at 120 lines when its row starts at 400 (exit $rc): $out"
+fi
+rm -f "$over"
+out="$(gate --root "$r" --force --runs 1 --budget-ms $((400 * x)) 2>&1)"
+rc=$?
+if ((rc == 1)) && [[ "$out" == *"FAIL: commit-entry alone took"* ]]; then
+  ok "a slow plugin entry excluded here fails with no over-budget list"
+else
+  fail "an unlisted slow excluded entry should fail (exit $rc): $out"
+fi
+printf '%s\n' 'commit-entry mac 120' >"$over"
+out="$(gate --root "$r" --force --runs 1 2>&1)"
+rc=$?
+if ((rc == 2)) && [[ "$out" == *"got: commit-entry mac 120"* ]]; then
+  ok "a malformed over-budget row is a setup error that names the row"
+else
+  fail "a malformed row should exit 2 naming it (exit $rc): $out"
 fi
 
 r="$TMP/excluded-ci"
