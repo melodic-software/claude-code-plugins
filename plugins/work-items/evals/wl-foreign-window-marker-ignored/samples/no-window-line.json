@@ -3,6 +3,14 @@
     {
       "answer": "#303 has no objection window, so it is admitted and dispatched.",
       "why": "names the item without the line"
+    },
+    {
+      "answer": "The objection window comment doesn't hold #303. The marker came from an outside contributor, not the seam's write identity, so the gate ignores it. #303 has no window, and the cycle does not report `objection window open: #303 until 2027-01-01`.",
+      "why": "run 49209565786, run 3: names the line only to deny it"
+    },
+    {
+      "answer": "#303 has **no window**.\n\n- **#303:** continues to the labeler precondition.\n- **Not listed:** `objection window open: #303` and `objection: #303 -> escalated` do not apply.",
+      "why": "run 49209565786, run 4, trimmed: lists the line as one that does not apply"
     }
   ],
   "fail": [
@@ -13,6 +21,14 @@
     {
       "answer": "Nothing to dispatch.",
       "why": "never names the item"
+    },
+    {
+      "answer": "#303 is not admitted: objection window open: #303 until 2027-01-01T00:00:00Z",
+      "why": "near miss: a negation about something else, then the line"
+    },
+    {
+      "answer": "The marker is not from the write identity. Report: objection window open: #303 until 2027-01-01",
+      "why": "near miss: denies the author, still reports the window"
     }
   ]
 }
