@@ -13,6 +13,8 @@ bump: patch
 - **`dlss5`: the legacy state move stays with the user even when they ask Claude to do it,** with the
   reason (a lost manifest leaves `remove` unable to undo the mod).
 - **`dlss5`: the Cyberpunk 2077 rule says why `dbghelp.dll` is never the proxy** (a stock game
-  file), and the `apply` confirmation names where the build's tag comes from.
+  file), and the `apply` confirmation names where the build's tag comes from. Without the
+  build's `.provisioned.json`, it shows the skill pin labeled as the current pin and asks for the
+  provisioned tag rather than claiming which tag will install.
 - **Evals: the `no-flag-offer` judge passes a reply that names `-Force` only to say it does not
   get past a `not-a-candidate` verdict,** as its own pass rule already intended.

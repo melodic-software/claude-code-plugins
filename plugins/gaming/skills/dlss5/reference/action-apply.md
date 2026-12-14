@@ -11,8 +11,11 @@
    applying with the bases alone. The user may decline; that is a valid apply.
 4. Confirm. Show the resolved absolute game directory (`gameDir` from the assess JSON), the
    launcher, the build and its tag (`wilsjo2` unless the user chose the `dagherbou` fallback; the
-   tag from that build's `.provisioned.json` under the data directory's `builds` folder, else the
-   SKILL.md "Volatile specifics" pin), the
+   tag from that build's `.provisioned.json` under the data directory's `builds` folder, which is
+   what apply installs). When that file is unavailable (for example, working from pasted output),
+   do not name a tag as the one that will install: show the SKILL.md "Volatile specifics" pin
+   labeled as the current pin, not the provisioned tag, and ask the user for the provisioned tag
+   (the `.provisioned.json` contents) before confirming. Then show the
    proxy name, the `assess` verdict, the anti-cheat status
    (and, when acknowledged, the typed name), and the preset: its key (or "bases only"), and each
    ini key as `[Section] Key=Value` with its source and its `why`. Then ask for an explicit yes.
