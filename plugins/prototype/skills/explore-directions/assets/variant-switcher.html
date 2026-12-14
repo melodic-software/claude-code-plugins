@@ -206,7 +206,7 @@
       const parts = location.hash.slice(1).split("&").filter((p) => p && !/^vs-(variant|state)=/.test(p));
       parts.push(`vs-variant=${encodeURIComponent(variants[current].dataset.variant)}`);
       if (stateKey) parts.push(`vs-state=${encodeURIComponent(stateKey)}`);
-      try { history.replaceState(null, "", `#${parts.join("&")}`); } catch { /* a sandboxed frame refuses the call */ }
+      try { history.replaceState(null, "", `#${parts.join("&")}`); } catch { return; }
     }
 
     function stepState(step) {
