@@ -10,6 +10,8 @@ source "$SCRIPT_DIR/lib/clean-common.sh"
 source "$SCRIPT_DIR/lib/git-noninteractive.sh"
 # shellcheck source=lib/batch-common.sh
 source "$SCRIPT_DIR/lib/batch-common.sh"
+# shellcheck source=../../../lib/gh.sh
+source "$SCRIPT_DIR/../../../lib/gh.sh"
 
 usage() {
   cat <<'EOF'
@@ -227,7 +229,7 @@ remote_audit() {
   fi
   heads="${heads//$'\r'/}"
   origin_url="$(git -C "$REPO_ROOT" remote get-url origin 2>/dev/null | tr -d '\r')"
-  command -v gh >/dev/null 2>&1 || why="gh not on PATH"
+  gh_present || why="gh not on PATH"
   if [[ -z "$why" ]] && ! command -v jq >/dev/null 2>&1; then why="jq not on PATH"; fi
   printf 'RemoteBranches: %s\n' "$(grep -c . <<<"$heads")"
   while IFS=$'\t' read -r tip ref; do

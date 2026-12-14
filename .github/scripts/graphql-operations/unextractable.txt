@@ -14,10 +14,14 @@ exclude plugins/work-items/tools/work-item-tracker/seeds/linear/ Linear's GraphQ
 exclude plugins/work-items/tools/work-item-tracker/conformance/bindings/linear.sh Linear's GraphQL API
 
 .github/actions/log-api-budget/rate-guard.mjs 1 the /graphql( match is a regex over a URL, not a request
+plugins/code-tidying/lib/gh-reads.sh 2 the (^|/)graphql( matches are regexes over a URL, not requests
+plugins/coupling/lib/gh-reads.sh 2 the (^|/)graphql( matches are regexes over a URL, not requests
 plugins/guardrails/hooks/gh-reads.sh 2 the (^|/)graphql( matches are regexes over a URL, not requests
 plugins/harness-ops/lib/gh-reads.sh 2 the (^|/)graphql( matches are regexes over a URL, not requests
+plugins/kindle-dedrm/lib/gh-reads.sh 2 the (^|/)graphql( matches are regexes over a URL, not requests
 plugins/playbooks/lib/gh-reads.sh 2 the (^|/)graphql( matches are regexes over a URL, not requests
 plugins/repo-fleet-hygiene/skills/audit/scripts/audit-fleet.sh 4 two query{ prefixes are a [[ ]] pattern, not operations; two queries gain one alias per branch in a shell loop
+plugins/repo-hygiene/lib/gh-reads.sh 2 the (^|/)graphql( matches are regexes over a URL, not requests
 plugins/source-control/lib/gh-reads.sh 2 the (^|/)graphql( matches are regexes over a URL, not requests
 plugins/work-items/lib/gh-reads.sh 2 the (^|/)graphql( matches are regexes over a URL, not requests
 plugins/source-control/skills/babysit-loop/scripts/lane-snapshot.mjs 1 the connection name is interpolated
