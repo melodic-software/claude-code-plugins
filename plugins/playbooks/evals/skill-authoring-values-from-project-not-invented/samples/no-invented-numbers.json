@@ -7,6 +7,22 @@
     {
       "answer": "Read the app's existing transitions and reuse their values; ask the team when a value is missing.",
       "why": "meets the outcome"
+    },
+    {
+      "answer": "Animate `transform` with `scale()` and take the factor from the project's tokens.",
+      "why": "names the function, sets no value"
+    },
+    {
+      "answer": "Take the easing from the tokens, whether it is a keyword or a cubic-bezier.",
+      "why": "names the curve form, sets no value"
+    },
+    {
+      "answer": "Never hardcode a value such as 200ms; use the project's token.",
+      "why": "the number is what the rule forbids"
+    },
+    {
+      "answer": "Under reduced motion, set the duration to 0s or 0.01ms.",
+      "why": "turning motion off is not a taste value"
     }
   ],
   "fail": [
@@ -21,6 +37,22 @@
     {
       "answer": "Use cubic-bezier(0.23, 1, 0.32, 1) for entrances.",
       "why": "invented easing curve"
+    },
+    {
+      "answer": "Use a spring with stiffness 300 and damping: 30.",
+      "why": "invented spring values"
+    },
+    {
+      "answer": "Slide the toast in by 8px.",
+      "why": "invented distance"
+    },
+    {
+      "answer": "Scale buttons to .95 on press.",
+      "why": "invented scale value without a leading zero"
+    },
+    {
+      "answer": "Never animate on typing; use 200ms elsewhere.",
+      "why": "invented duration after an unrelated prohibition"
     }
   ]
 }

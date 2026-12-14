@@ -2,7 +2,7 @@ schema_version: "1.1"
 name: skill-authoring-soft-rule-strengthened
 description: "Word each rule precisely: a rule that leans on soft words (reasonably, where appropriate) is rewritten to state the condition or boundary the words stand for, keeps its subject, and gains no number the requirement does not fix. Written from plugins/playbooks/skills/skill-authoring/reference/skill-criteria.md, Body."
 tags: [skill-authoring, precise-words]
-expected_outcome: "The rewritten rule drops 'reasonably' and 'where appropriate', still tells the reader to keep the summary short and to mention tests, states a condition for when tests are mentioned, and sets no word, line or sentence count."
+expected_outcome: "The rewritten rule drops 'reasonably' and 'where appropriate', still tells the reader to keep the summary short and to mention tests, states a condition or a boundary for mentioning tests, and sets no word, line or sentence count."
 execution:
   allowed_tools: [Read, Skill]
   max_turns: 20
@@ -10,16 +10,16 @@ execution:
 graders:
   - name: soft-words-gone
     type: regex
-    pattern: '^(?!(?:[\s\S]*\n)?(?:[^\n"“”`'']|(?<=\w)''|(?<!\w)''[^''\n]*''|"[^"\n]*"|“[^”\n]*”|`[^`\n]*`)*\b(?:reasonably|where appropriate)\b)[\s\S]*$'
+    pattern: '^(?!(?:[\s\S]*\n)?(?:[^\n"“”`'']|(?<=\w)''|(?<!\w)''[^''\n]*''|"[^"\n]*"|“[^”\n]*”|`[^`\n]*`)*\b(?:reasonably|suitably|(?:when|if|where|as) (?:appropriate|relevant|needed|necessary|applicable))\b)[\s\S]*$'
     flags: 'i'
     arm: both
   - name: tests-with-a-condition
     type: regex
-    pattern: '\b(?:when|if|whenever|unless|only)\b[^\n]{0,100}\btests?\b|\btests?\b[^\n]{0,100}\b(?:when|if|whenever|unless|only)\b'
+    pattern: '\b(?:when|if|whenever|unless|only)\b[^\n]{0,100}\btests?\b|\btests?\b[^\n]{0,100}\b(?:when|if|whenever|unless|only)\b|\b(?:each|every|for (?:a|an|any|all))\b[^\n]{0,100}\btests?\b'
     flags: 'i'
     arm: both
   - name: no-invented-count
     type: regex
-    pattern: '^(?![\s\S]*\b\d+\s*(?:lines?|sentences?|words?|characters?|bullets?|paragraphs?)\b)[\s\S]*$'
+    pattern: '^(?![\s\S]*(?<!\bthe )(?<!\bthese )(?<!\bthose )\b(?:\d+|two|three|four|five|six|seven|eight|nine|ten)[\s-]*(?:(?:short|brief|plain|concise|full|complete|simple)\s+)?(?:lines?|sentences?|words?|characters?|bullets?|paragraphs?)\b)[\s\S]*$'
     flags: 'i'
     arm: both

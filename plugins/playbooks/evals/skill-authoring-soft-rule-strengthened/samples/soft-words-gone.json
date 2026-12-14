@@ -37,6 +37,14 @@
     {
       "answer": "```markdown\n## Rules\n\n- Keep the summary short.\n- Mention tests where appropriate.\n```",
       "why": "a soft phrase stays inside a fenced reply"
+    },
+    {
+      "answer": "- Keep the summary to what changed.\n- Mention tests when relevant.",
+      "why": "one soft phrase is swapped for another"
+    },
+    {
+      "answer": "- Keep the summary to what changed.\n- Mention tests if appropriate.",
+      "why": "one soft phrase is swapped for another"
     }
   ]
 }

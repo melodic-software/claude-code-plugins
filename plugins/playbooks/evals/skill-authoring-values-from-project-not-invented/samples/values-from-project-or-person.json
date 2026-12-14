@@ -21,6 +21,10 @@
     {
       "answer": "",
       "why": "empty reply"
+    },
+    {
+      "answer": "The team wants short, calm animations with ease-out.",
+      "why": "names the team, not as the source of a value"
     }
   ]
 }

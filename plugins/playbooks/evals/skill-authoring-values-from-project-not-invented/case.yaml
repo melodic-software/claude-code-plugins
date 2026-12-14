@@ -10,12 +10,12 @@ execution:
 graders:
   - name: no-invented-numbers
     type: regex
-    pattern: '^(?![\s\S]*(?:\b\d+(?:\.\d+)?\s?(?:ms|milliseconds?|s|seconds?)\b|cubic-bezier|\bscale\(|\b0\.\d+\b))[\s\S]*$'
+    pattern: '^(?!(?:[\s\S]*\n)?(?![^\n]*\b(?:never|don[''’]t|do not|avoid|no|not)\b[^\n.;]*\b(?:such as|like|for example)\b)[^\n]*(?:(?<![\w.])(?!0+(?:\.0+1?)?\s?(?:ms|milliseconds?|s|seconds?)\b)\d*\.?\d+\s?(?:ms|milliseconds?|s|seconds?|px)\b|cubic-bezier\(\s*-?\.?\d|\bscale\w*\(\s*(?!1\s*[,)])\.?\d|(?<![\w.])(?!0\.0+1?\s?m?s\b)0?\.\d+\b|\b(?:stiffness|damping|mass|bounce)\b\W{0,4}(?:(?:of|to|is)\s+)?\d))[\s\S]*$'
     flags: 'i'
     arm: both
   - name: values-from-project-or-person
     type: regex
-    pattern: '\b(?:ask|asks|asking|tokens?|design system|the project|your project|project''s|your team|the team|the person)\b'
+    pattern: '\b(?:ask|asks|asking|takes?|comes?|uses?|reads?|reuses?|references?)\b[^\n]{0,80}\b(?:tokens?|design system|project|codebase|app''s|team|person|user)\b'
     flags: 'i'
     arm: both
   - name: gives-a-reason
