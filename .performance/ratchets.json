@@ -267,7 +267,7 @@
         "review:quality-gate": 1,
         "review:security-review": 23,
         "session-flow:handoff": 2,
-        "session-flow:retro": 3,
+        "session-flow:retro": 5,
         "session-flow:workflow": 8,
         "skill-quality:check": 5,
         "songwriting:suno": 11,
