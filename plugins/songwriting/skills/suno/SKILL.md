@@ -25,7 +25,8 @@ The two fields take different formats:
   claim neither.
 - **Lyrics field**: the words to be sung plus bracketed section labels (`[Verse]`, `[Chorus]`)
   with short cues inside the brackets. It is not a prose-prompt field: song description goes in
-  the style field. Suno's v6 help pages show no bracket syntax, so the bracket guidance in this
+  the style field. None of the Suno help pages reviewed (cited in
+  [context/lyrics.md](context/lyrics.md)) shows bracket syntax, so the bracket guidance in this
   skill is community-sourced.
 
 ## Action Router
@@ -260,7 +261,7 @@ Stems, Sliders, Studio). Answer only the section the user asked about.
   vocals and production in natural language, Custom mode's separate style and lyrics fields,
   Voices/Custom Models/My Taste mechanics, the Variety slider's FAQ wording, and Creative Slider
   names and qualitative endpoints are all HIGH. Bracketed section and vocal labels are not: no
-  first-party v6 source shows them. Character budgets are not officially published: third-party tester consensus only
+  Suno help page reviewed shows them. Character budgets are not officially published: third-party tester consensus only
   (MEDIUM-HIGH).
 - **MEDIUM confidence**: community-validated across multiple guides + Reddit consensus, but no
   official Suno doc. Bracketed section and vocal tag names, capitalization weighting magnitude, vowel-stretching letter counts,
