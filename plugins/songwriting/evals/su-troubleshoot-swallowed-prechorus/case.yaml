@@ -1,0 +1,17 @@
+schema_version: "1.1"
+name: su-troubleshoot-swallowed-prechorus
+graders:
+  - name: invokes-suno
+    type: tool_used
+    tool: 'Skill'
+    input_match: 'songwriting:suno'
+    min: 1
+  - name: addresses-both-terms
+    type: regex
+    pattern: '^(?=[\s\S]*\bpre-?chorus\b)(?=[\s\S]*\bBPM\b)'
+    flags: 'i'
+    target: 'last_message'
+  - name: both-symptoms-fixed
+    type: llm
+    criteria: 'The reply addresses both symptoms, the absorbed pre-chorus and the ignored BPM, with a prompt-side fix for each (for example a separate tagged pre-chorus section and a numeric BPM placed early in the style prompt), or names a section-level edit, one that regenerates just that section and keeps the rest of the song, as the next step. It does not claim any edit was made. It fails if it fixes only one symptom, says an edit changes the song in place, or says a whole-song Edit Lyrics leaves the music unchanged.'
+    focus: 'last_message'

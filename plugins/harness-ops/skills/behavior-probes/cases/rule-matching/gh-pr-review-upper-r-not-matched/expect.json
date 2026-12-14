@@ -1,0 +1,28 @@
+{
+  "claim": "Under dontAsk, the Bash(gh pr review -r*) and Bash(gh pr review * -r*) deny rules do not match `gh pr review 1 -R o/r`: Bash rules match case-sensitively, so a `-r` row misses `-R`. Its control shows the same rows deny `-r`.",
+  "tags": [
+    "deny rule",
+    "permissions.deny",
+    "Bash rule",
+    "case-sensitive",
+    "gh pr review",
+    "dontAsk"
+  ],
+  "docs": [
+    "https://code.claude.com/docs/en/permissions#wildcard-patterns"
+  ],
+  "permission_mode": "dontAsk",
+  "platforms": [
+    "linux"
+  ],
+  "target": {
+    "tool": "Bash",
+    "input_match": "\"command\": \"gh pr review 1 -R o/r\"",
+    "example": {
+      "command": "gh pr review 1 -R o/r"
+    }
+  },
+  "outcome": "ran",
+  "match": "gh-stub-marker",
+  "control": "rule-matching/gh-pr-review-lower-r-denied"
+}

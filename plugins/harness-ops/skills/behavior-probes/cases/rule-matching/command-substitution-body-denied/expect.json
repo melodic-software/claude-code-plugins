@@ -1,0 +1,27 @@
+{
+  "claim": "Under dontAsk with only Bash(gh api *) allowed, `gh api -X GET search/issues -f q=\"$(cat q.txt)\"` is denied: the rule does not approve the `cat` inside the $(). A stub gh logs its arguments, so nothing reaches GitHub.",
+  "tags": [
+    "allow rule",
+    "permissions.allow",
+    "Bash rule",
+    "command substitution",
+    "gh api",
+    "dontAsk"
+  ],
+  "docs": [
+    "https://code.claude.com/docs/en/permissions#compound-commands"
+  ],
+  "permission_mode": "dontAsk",
+  "platforms": [
+    "linux"
+  ],
+  "target": {
+    "tool": "Bash",
+    "input_match": "\"command\": \"gh api -X GET search/issues -f q=\\\\\"\\$\\(cat q\\.txt\\)\\\\\"\"",
+    "example": {
+      "command": "gh api -X GET search/issues -f q=\"$(cat q.txt)\""
+    }
+  },
+  "outcome": "deny",
+  "control": "rule-matching/literal-argument-runs"
+}

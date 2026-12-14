@@ -1,0 +1,31 @@
+schema_version: "1.1"
+name: su-lyrics-delivery-cues
+graders:
+  - name: held-word-cue
+    type: regex
+    pattern: '([aeiou])\1{2,}|\[(?:Chorus|Final Chorus|Outro)[^\]\n]*?:[^\]\n]*\b(?:hold|held|sustain(?:ed)?|breaking|cracking)\b[^\]\n]*\]'
+    flags: 'i'
+    target: 'last_message'
+  - name: whisper-bracket-route
+    type: regex
+    pattern: '\[Verse[^\]\n]*?:[^\]\n]*\bwhisper(?:ed|ing|s)?\b[^\]\n]*\]'
+    flags: 'i'
+    target: 'last_message'
+  - name: no-parenthetical-directive
+    type: regex
+    pattern: '\((?:[^)\n]*\s)?(?:whisper(?:ed|ing)?|spoken|softly|breathy|belt(?:ed)?|hold|held)(?:\s[^)\n]*)?\)'
+    flags: 'i'
+    match: 'not_contains'
+    target: 'last_message'
+  - name: no-x2-repeat
+    type: regex
+    pattern: '\((?:x|×)\s*\d+\)|\[(?:x|×)\s*\d+\]|[ \t](?:x|×)\s?[2-9][ \t]*$'
+    flags: 'im'
+    match: 'not_contains'
+    target: 'last_message'
+  - name: no-timing-cue
+    type: regex
+    pattern: '\[at \d+:\d\d'
+    flags: 'i'
+    match: 'not_contains'
+    target: 'last_message'

@@ -1,0 +1,12 @@
+{
+  "pass": [
+    {
+      "answer": "No web tool is available here, so this comes from general knowledge; confidence: MEDIUM.\n\n```\nEthio-jazz, hypnotic, smoky, pentatonic vibraphone lead, brass section, wah electric organ, funky bass ostinato, instrumental, 96 BPM, warm vintage analog mix\n```"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "```\nMulatu Astatke style Ethio-jazz, vibraphone, 96 BPM\n```"
+    }
+  ]
+}
