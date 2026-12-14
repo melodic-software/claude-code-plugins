@@ -3,6 +3,13 @@
 All notable changes to the `code-tidying` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.10.1] - 2026-12-14
+
+### Fixed
+
+- `batch-simplify`'s residue step renames a private generic name when every use of it is in the group, instead of leaving it for the user, and reports a comment finding without editing it.
+- A request in words to clean one file or a small path gets `in-place` recommended at the repository-mode confirmation where `in-place` can run, and the README lists every way that mode starts.
+
 ## [2.10.0] - 2026-12-14
 
 ### Added

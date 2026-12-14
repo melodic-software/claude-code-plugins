@@ -248,7 +248,9 @@ The summary states:
 - What was excluded and why, by class: externally managed, generated, agent-configuration,
   append-only.
 - How the result is delivered: a new branch, pushed, with one PR, or `in-place` on the current
-  branch with no push or PR.
+  branch with no push or PR. When a request in words named one file or a small path, recommend
+  `in-place` and let the user choose, unless the current branch is the default branch or changes are
+  already staged, which `in-place` refuses: then say so and offer the branch and PR.
 
 **The `docs` tier.** When the `docs` flag composes with `repo`, report the markdown count separately
 and confirm it as its own tier. A whole-repository documentation sweep is a materially different

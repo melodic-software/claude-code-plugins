@@ -229,6 +229,9 @@ section named here that this file lacks is in that catalog.
   generic enough to fit any project's docs.
 - Reported: "SQL you can read" and "types that follow your schema", where "`.toSQL()` returns
   the exact string sent to the database" and "a column rename fails the build" say what happens.
+- Reported: an opener that sweeps across reader types ("whether you're an X or a Y"), as in
+  "Whether you're a seasoned engineer or just getting started, this guide has you covered". It
+  fits any guide and says nothing about what this one does.
 - **Interface-copy cue.** On the interface-copy target kind: "Build faster. Ship smarter." A
   headline any of ten thousand products could run is a visual element that says nothing, however
   good it looks set in type. The test: could a competitor paste this headline unchanged? Then
