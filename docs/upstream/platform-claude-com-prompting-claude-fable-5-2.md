@@ -11,9 +11,10 @@ idea, under the upstream-drift convention's
 read upstream at each row's link for what it says. No figure from either page is recorded here:
 each row links the section that holds its measurement.
 
-The surfaces judged are the Fable 5.1 doctrine in `plugins/playbooks/skills/fable-5/` (`SKILL.md`
-and `context/*.md`) and the chapters in `plugins/playbooks/reference/model-adaptation/`. The owner
-decided that the 5.1 doctrine stays and that a links-only chapter,
+The surfaces judged are the Fable doctrine in `plugins/playbooks/skills/fable-5/` (`SKILL.md` and
+`context/*.md`), which Claude Fable 5.2 now writes, and the chapters in
+`plugins/playbooks/reference/model-adaptation/`. The owner decided that the doctrine stays and that
+a links-only chapter,
 `plugins/playbooks/reference/model-adaptation/fable-5-2.md`, carries every `take` and `adapt` row
 below. That chapter is not written by this record.
 
