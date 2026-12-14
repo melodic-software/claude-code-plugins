@@ -81,7 +81,8 @@ degrade_type() {
 requested_labels="$labels"
 status_field="" status_value="" status_named=0
 hold_states="$(wit_hold_states_json | jq -r '.[]')" || exit "$EX_INTERNAL"
-status_names="$(printf '%s\n' ${hold_states:+"$hold_states"} "${WIT_HUMAN_FLOOR_STATUS_STATES[@]}" agent-ready needs-triage confirmed ready deferred)"
+default_hold_states="$(wit_default_hold_states_json | jq -r '.[]')" || exit "$EX_INTERNAL"
+status_names="$(printf '%s\n' ${hold_states:+"$hold_states"} "$default_hold_states" agent-ready needs-triage confirmed ready deferred)"
 IFS=',' read -ra requested <<<"$labels"
 for label in "${requested[@]+"${requested[@]}"}"; do
   if [[ "$label" == "status: "* ]] || grep -qxF -- "$label" <<<"$status_names"; then
