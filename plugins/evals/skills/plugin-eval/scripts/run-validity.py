@@ -283,7 +283,7 @@ import re
 import shlex
 import sys
 from pathlib import Path
-from typing import NamedTuple
+from typing import Any, NamedTuple, cast
 
 MIN_PYTHON = (3, 8)
 
@@ -531,12 +531,18 @@ PASS, WARN, FAIL, UNCHECKED = "PASS", "WARN", "FAIL", "UNCHECKED"
 RAN, NOT_RAN, UNKNOWN, EXEMPT = "ran", "not run", "unknown", "exempt"
 
 
-def as_list(value):
-    return [v for v in value if isinstance(v, dict)] if isinstance(value, list) else []
+def as_list(value: object) -> list[dict[str, Any]]:
+    if not isinstance(value, list):
+        return []
+    return [
+        cast("dict[str, Any]", v)
+        for v in cast("list[object]", value)
+        if isinstance(v, dict)
+    ]
 
 
-def as_dict(value):
-    return value if isinstance(value, dict) else {}
+def as_dict(value: object) -> dict[str, Any]:
+    return cast("dict[str, Any]", value) if isinstance(value, dict) else {}
 
 
 def is_number(value):
@@ -619,7 +625,9 @@ def top_level_fields(text):
     return fields
 
 
-def grader_input_match(case, grader, root):
+def grader_input_match(
+    case: dict[str, Any], grader: dict[str, Any], root: str | None
+) -> str | None:
     config = as_dict(grader.get(GRADER_CONFIG))
     if isinstance(config.get(CONFIG_INPUT_MATCH), str):
         return config[CONFIG_INPUT_MATCH]
@@ -1317,7 +1325,7 @@ def suite_plugins(suite, base):
     return plugins
 
 
-def init_line(run):
+def init_line(run: Run) -> dict[str, Any]:
     return next(
         (
             line
@@ -3445,28 +3453,30 @@ def check_denials(runs, roots, root, options: DenialOptions | None = None):
     return PASS, "no denied tool call in %s" % plural(len(traced), "trace"), [], None
 
 
-def slash_skill(case, root):
+def slash_skill(case: dict[str, Any], root: str | None) -> str | None:
     """The skill of this plugin the case's prompt slash-invokes, or None."""
-    prompt = case.get(CASE_PROMPT_TEXT)
+    prompt: object = case.get(CASE_PROMPT_TEXT)
     found = SLASH_SKILL.match(prompt) if isinstance(prompt, str) else None
     if not found or not root:
         return None
-    plugin = os.path.basename(os.path.normpath(root))
+    plugin = Path(root).name
     return found.group(1) if found.group(1).startswith(plugin + ":") else None
 
 
-def slash_args(case):
+def slash_args(case: dict[str, Any]) -> str:
     """The text after the slash command that opens the case's prompt."""
-    prompt = case.get(CASE_PROMPT_TEXT)
-    found = SLASH_SKILL.match(prompt) if isinstance(prompt, str) else None
+    prompt: object = case.get(CASE_PROMPT_TEXT)
+    if not isinstance(prompt, str):
+        return ""
+    found = SLASH_SKILL.match(prompt)
     return prompt[found.end() :].strip() if found else ""
 
 
-def skill_inputs(skill, args=""):
+def skill_inputs(skill: str, args: str = "") -> list[str]:
     """The Skill call inputs that name a plugin skill: with no args, empty args
     and the slash command's own args, in both JSON spacings."""
     short = skill.split(":", 1)[1]
-    calls = [{"skill": name} for name in (skill, short)]
+    calls: list[dict[str, str]] = [{"skill": name} for name in (skill, short)]
     calls += [
         {"skill": call["skill"], "args": given}
         for call in calls[:2]
@@ -3479,7 +3489,7 @@ def skill_inputs(skill, args=""):
     ]
 
 
-def names_skill(pattern, skill, args=""):
+def names_skill(pattern: str | None, skill: str, args: str = "") -> bool:
     """True when the pattern matches a call to the skill; a missing or invalid
     pattern counts as naming it."""
     if pattern is None:
@@ -3491,11 +3501,15 @@ def names_skill(pattern, skill, args=""):
     return any(found.search(text) for text in skill_inputs(skill, args))
 
 
-def targets_other_skill(pattern, invoked, root, args=""):
+def targets_other_skill(
+    pattern: str | None, invoked: str, root: str, args: str = ""
+) -> bool:
     """True when the pattern matches a call to a skill of this plugin other than
     the invoked one."""
     try:
-        names = os.listdir(os.path.join(root, "skills"))
+        names = [entry.name for entry in (Path(root) / "skills").iterdir()]
+        if pattern is None:
+            return False
         found = re.compile(pattern)
     except (OSError, re.error, TypeError):
         return False
@@ -3508,7 +3522,9 @@ def targets_other_skill(pattern, invoked, root, args=""):
     )
 
 
-def dispatch_graders(case, requiring, root):
+def dispatch_graders(
+    case: dict[str, Any], requiring: list[str], root: str
+) -> tuple[str | None, set[str]]:
     """Required Skill graders that match a call to another skill of this plugin
     and not one to the skill the prompt slash-invokes: they score that skill's
     dispatch, not its firing."""
@@ -3516,8 +3532,10 @@ def dispatch_graders(case, requiring, root):
     if invoked is None:
         return None, set()
     args = slash_args(case)
-    defs = {g.get(GRADER_NAME): g for g in as_list(case.get(CASE_GRADER_DEFS))}
-    dispatch = set()
+    defs: dict[object, dict[str, Any]] = {
+        g.get(GRADER_NAME): g for g in as_list(case.get(CASE_GRADER_DEFS))
+    }
+    dispatch: set[str] = set()
     for name in requiring:
         if name not in defs:
             continue
@@ -3529,10 +3547,10 @@ def dispatch_graders(case, requiring, root):
     return invoked, dispatch
 
 
-def slash_fired(run, skill):
+def slash_fired(run: Run, skill: str) -> bool:
     """True when the run's init line lists the slash-invoked skill and the trace
     shows no failed pre-computed command."""
-    skills = init_line(run).get(TRACE_SKILLS)
+    skills: object = init_line(run).get(TRACE_SKILLS)
     return isinstance(skills, list) and skill in skills and load_failure(run) is None
 
 

@@ -23,7 +23,12 @@ structural lines of its kept traces, with no answer text:
                         on Claude Code 2.1.328; IF6xuu.jsonl
                         is cut from a recorded playbooks run (Claude Code
                         2.1.325) whose Skill call returned a failed
-                        pre-computed command, its ids replaced by placeholders
+                        pre-computed command, its ids replaced by placeholders;
+                        slash-invoked.jsonl is cut from a recorded run
+                        (Claude Code 2.1.347) of `/suite:methodology check
+                        this` against a two-skill plugin `suite`, kept to its
+                        init line's type, model, Bash and Skill tools and the
+                        plugin's skills, its one reply and its result
 
 The other tests copy a fixture into a temporary directory and change one field.
 
@@ -42,7 +47,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Optional
+from typing import Any, Optional
 from unittest import mock
 
 HERE = Path(__file__).resolve().parent
@@ -77,7 +82,7 @@ class RunValidityTest(unittest.TestCase):
             check=False,
         )
 
-    def write(self, result, absolute_traces=True):
+    def write(self, result: dict[str, Any], absolute_traces: bool = True) -> Path:
         """Write a result into the temp dir, its tracePaths pointed at the fixture traces."""
         result = copy.deepcopy(result)
         if absolute_traces:
@@ -87,7 +92,7 @@ class RunValidityTest(unittest.TestCase):
         path.write_text(json.dumps(result), encoding="utf-8")
         return path
 
-    def clean(self):
+    def clean(self) -> dict[str, Any]:
         """The clean result, its suite root a "suite" directory beside the
         written result that holds each case's dir and no case.yaml."""
         result = load(CLEAN)
@@ -4706,7 +4711,7 @@ class RunValidityTest(unittest.TestCase):
         )
         self.assertIn("; capped at max turns", proc.stdout)
 
-    def suite_with_guard(self, case, guard_match):
+    def suite_with_guard(self, case: int, guard_match: str) -> dict[str, Any]:
         """Give a case a max-0 Skill guard whose input_match is read from its grader file."""
         result = self.clean()
         case_result = result["cases"][case]
@@ -4764,16 +4769,18 @@ class RunValidityTest(unittest.TestCase):
 
     def slash_dispatch(
         self,
-        skills,
-        match='"skill"\\s*:\\s*"(?:suite:)?other"',
-        trace_lines="",
-        own=None,
-        prompt="/suite:methodology check this",
-    ):
+        skills: list[str] | None,
+        match: str = '"skill"\\s*:\\s*"(?:suite:)?other"',
+        trace_lines: str = "",
+        own: bool | None = None,
+        prompt: str = "/suite:methodology check this",
+    ) -> dict[str, Any]:
         """Case 2 slash-invokes suite:methodology (or runs the given prompt) and requires a Skill call
         matching the given input match (by default one to suite:other), which
-        its with-arm run missed; the run's init line lists the given skills and
-        the given trace lines follow it. With own set, the case also requires a
+        its with-arm run missed. The run's trace is the recorded
+        slash-invoked.jsonl, its init line listing the given skills (None keeps
+        the recorded suite:methodology and suite:other), with the given trace
+        lines after that init line. With own set, the case also requires a
         Skill call to suite:methodology, whose result is own."""
         result = self.suite_with_guard(2, '"skill"\\s*:\\s*"claude-api"')
         (self.dir / "suite" / "skills" / "other").mkdir(parents=True)
@@ -4790,20 +4797,17 @@ class RunValidityTest(unittest.TestCase):
                 },
             }
         ]
+        recorded = (TRACES / "slash-invoked.jsonl").read_text(encoding="utf-8")
+        init, *rest = recorded.splitlines(keepends=True)
         trace = self.dir / "slash.jsonl"
         trace.write_text(
-            json.dumps(
-                {
-                    "type": "system",
-                    "subtype": "init",
-                    "model": "claude-opus-5-5",
-                    "tools": ["Skill"],
-                    "skills": skills,
-                }
+            (
+                init
+                if skills is None
+                else json.dumps({**json.loads(init), "skills": skills}) + "\n"
             )
-            + "\n"
             + trace_lines
-            + '{"type":"result","subtype":"success","is_error":false,"permission_denials":[]}\n',
+            + "".join(rest),
             encoding="utf-8",
         )
         run = case["arms"]["with"][0]
@@ -4827,7 +4831,7 @@ class RunValidityTest(unittest.TestCase):
     def test_a_missed_same_plugin_dispatch_after_the_slash_skill_fired_is_not_unfired(
         self,
     ):
-        result = self.slash_dispatch(["suite:methodology", "suite:other"])
+        result = self.slash_dispatch(None)
         proc = self.run_script(self.write(result), "--runs", "1")
         self.assertNotIn("unfired:", proc.stdout)
         self.assertVerdict(proc, "VALID", 0)
