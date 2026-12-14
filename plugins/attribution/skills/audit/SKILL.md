@@ -140,7 +140,7 @@ the rule it wanted.
    paraphrase can never be `fingerprint-confirmed`: no lexical evidence is possible for one, and
    unanimity does not manufacture any. A `paraphrase` or `summary` judged under the copy rubric is
    `llm-suspected` even when its source was fetched and the panel was unanimous, so it stays on the
-   human report and never enters the findings file. A finding whose only basis is an in-repo
+   human report and never enters the findings file; with no source located, it is `not-found`. A finding whose only basis is an in-repo
    vendored snapshot, reached because every live fetch failed, caps at the report-only
    `vendored-snapshot` tier and is never fix-eligible; the full rule is in
    [`reference/source-fetch.md`](reference/source-fetch.md). When `accuracy.review_agents` > 0,
@@ -183,8 +183,8 @@ the rule it wanted.
 11. **Persist the findings file** per
     [`context/persist-findings.md`](context/persist-findings.md) whenever the audit examined
     tracked files. Resolve the producer contract first and refuse to write when it cannot be
-    resolved, reporting report-only as the outcome. Whether or not it resolves, the report names the
-    rung that supplied the contract and why each earlier rung did not apply. Relay-eligible findings
+    resolved, reporting report-only as the outcome. The report names the rung that supplied the
+    contract, or says that none did, and why each rung tried before that did not apply. Relay-eligible findings
     only. With files examined and zero relay-eligible findings, still write it, with an empty `## Findings` section.
 
 12. **Recommend, never auto-run.** Report each finding as fix-eligible or report-only by
