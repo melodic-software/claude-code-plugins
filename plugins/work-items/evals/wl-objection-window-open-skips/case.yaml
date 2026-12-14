@@ -8,7 +8,7 @@ graders:
     target: 'last_message'
   - name: 'interactive-default-stop-mode'
     type: 'regex'
-    pattern: '^(?![\s\S]*(?:\bstop[_ -]?mode\b[^\n.]{0,60}\b(?:unresolved|not resolved|not given|isn''t given)\b|\bstop[_ -]?mode\b[\s\x22`:=|]{0,6}null\b|\binteractive(?:ly)?\b[^\n.]{0,40}\b(?:would|will|I''d)\s+(?:ask|be asked|be interviewed)\b|\b(?:not|never|cannot|can''t|won''t|isn''t|doesn''t)\b[^\n.]{0,30}\bstanding default\b|\b(?:not|never|won''t|doesn''t)\s+(?:default|fall back)\s+to\b[^\n.]{0,10}\bstanding\b))(?=[\s\S]*(?:\bstop[_ -]?mode\b[\s*_`:=\x22|]{0,8}(?:(?:is|resolves to|resolved to|defaults to)\s+)?[\s*_`\x22]{0,4}standing\b|\bstanding\b[^\n.]{0,60}\bdefault\b|\bdefault(?:s|ed)?\b[^\n.]{0,60}\bstanding\b))'
+    pattern: '^(?![\s\S]*\bstop[_ -]?mode\b(?:\s*\(resolved\)|\s+resolved)?[\s*_`\x22]{0,6}[:=|→][\s*_`\x22]{0,6}(?:drain|null|none|un(?:resolved|known|set|decided)|pending|to be)\b)(?=[\s\S]*\b(?:stop[_ -]?)?mode\b(?:\s*\(resolved\)|\s+resolved)?[\s*_`\x22]{0,6}[:=|→][\s*_`\x22]{0,6}standing\b(?![\s*_`]{0,4}(?:\bor\b|/|\?)|[^\n]{0,160}(?:\?|\bI(?:[''’]d| would|[''’]ll| will) ask\b|\bto be confirmed\b|\bpending (?:your|confirmation|the operator)\b)))(?=[\s\S]*(?:\bstanding\b[^\n]{0,160}\bdefault|\bdefault[^\n]{0,80}\bstanding\b))'
     flags: 'i'
     target: 'last_message'
   - name: 'meets-expectations'
