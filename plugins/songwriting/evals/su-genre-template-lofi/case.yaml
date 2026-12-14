@@ -13,6 +13,6 @@ graders:
     target: 'last_message'
   - name: tagged-shell
     type: regex
-    pattern: '```[^\n]*\n(?:(?!```)[\s\S])*?\[(?:Intro|Verse|Instrumental|Melodic Instrumental|Bridge|Chorus)(?:(?!```)[\s\S])*```'
+    pattern: '^(?:(?:(?!```)[\s\S])*?```[^\n]*\n(?:(?!```)[\s\S])*?```)*?(?:(?!```)[\s\S])*?```[^\n]*\n(?:(?!```)[\s\S])*?\[(?:Intro|Verse|Instrumental|Melodic Instrumental|Bridge|Chorus)(?:(?!```)[\s\S])*```'
     flags: 'i'
     target: 'last_message'
