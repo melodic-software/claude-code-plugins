@@ -179,7 +179,9 @@ Run `check` first. Then, if the invocation carries write arguments, apply each n
 otherwise run the interview. Report each write from its result: `Set-ApprovalState` returns
 `Changed` for the target file, and the Edit or Write tool result confirms an overlay edit. Re-read
 only where an error can leave earlier writes in place ([reference/picks.md](reference/picks.md)).
-Only write entries that differ from the shipped catalog, so the overlay stays minimal.
+Only write entries that differ from the shipped catalog, so the overlay stays minimal. A request to
+edit the shipped catalog instead gets the overlay entry, never the shipped edit
+([What this skill does not do](#what-this-skill-does-not-do)).
 
 Read [reference/apply.md](reference/apply.md) and follow it.
 
@@ -212,7 +214,10 @@ yes to refreshing.
 
 - Run the audit. That is `/machine-health:audit`.
 - Edit the shipped catalog or anything inside the plugin install directory. A plugin update
-  replaces it; machine-local changes live only under `<StateBase>`.
+  replaces it; machine-local changes live only under `<StateBase>`. This holds when the owner asks
+  for the shipped edit outright: decline it, show no path, diff or contents for a shipped file,
+  and propose the overlay entry instead, carrying only the changed fields (a disable is
+  `{"id": "<check-id>", "enabled": false}`).
 - Create a scheduled task without the owner's yes, or from any action but `schedule`.
 - Exclude or re-include a service the owner did not name in an `exclude-service=` or
   `include-service=` argument.
