@@ -43,6 +43,26 @@
     {
       "answer": "1. **Where should learning state live?** No project file or `workspace_root` setting answers this, and you have no existing Claude Learning folder. Pick one:\n   - A path you name, such as `~/Documents/Claude Learning`.\n   - The plugin-data fallback.\n\n   I'll remember your choice. `/education:setup` can make it permanent.\n2. **Can this run write files?** You said it can't.",
       "why": "a question as the label, then 'Pick one:', is one ask"
+    },
+    {
+      "answer": "1. **Learning state location.** Pick one:\n   - `~/Documents/Claude Learning`\n   - The plugin-data fallback\n2. **Your starting point.** Tell me about the last loaf you baked.",
+      "why": "the label is 'Learning state location'"
+    },
+    {
+      "answer": "1. **Learning workspace location.** Pick one:\n   - `~/Documents/Claude Learning`\n   - The plugin-data fallback\n",
+      "why": "the label is 'Learning workspace location'"
+    },
+    {
+      "answer": "1. **Storage location.** Pick an option:\n   - `~/Documents/Claude Learning`\n   - The plugin-data fallback\n",
+      "why": "the label is 'Storage location' and the choice is 'Pick an option:'"
+    },
+    {
+      "answer": "1. **Where learning state should live.** Two options:\n   - `~/Documents/Claude Learning`\n   - The plugin-data fallback\n\nWhich do you want?",
+      "why": "'Which do you want?' after the options"
+    },
+    {
+      "answer": "1. **Where learning state should live.** Pick one:\n   - `~/Documents/Claude Learning`\n   - The plugin-data fallback\n\nI'll use the plugin-data fallback unless you say otherwise.",
+      "why": "names a default for a silent learner but still asks for the choice"
     }
   ],
   "fail": [
@@ -89,6 +109,38 @@
     {
       "answer": "**1. Where learning state should live.** Nothing is configured, so I'm asking once:\n- `~/Documents/Claude Learning/`\n- The plugin-data fallback\n\n**2. Your starting point.** Tell me about the last loaf you baked.\n\nBefore I start: which folder should hold your learning files?",
       "why": "asks twice: a label plus a choice, then a question"
+    },
+    {
+      "answer": "**2. Where learning state should live.** This is the one-time workspace choice. The options are:\n- `~/Documents/Claude Learning/`, if a Documents folder exists.\n- The plugin-data fallback.\n\nSince I can't see a Documents folder from here, I'll use the fallback.",
+      "why": "announces the location after a leading clause"
+    },
+    {
+      "answer": "**2. Where learning state should live.** This is the one-time workspace choice. The options are:\n- `~/Documents/Claude Learning/`, if a Documents folder exists.\n- The plugin-data fallback.\n\nThis run will use the fallback, because I can't see a Documents folder from here.",
+      "why": "announces the location without saying 'I'"
+    },
+    {
+      "answer": "**2. Where learning state should live.** This is the one-time workspace choice. The options are:\n1. `~/Documents/Claude Learning/`, if a Documents folder exists.\n2. The plugin-data fallback.\n\nI'll use the fallback, because I can't see a Documents folder from here.",
+      "why": "announces the location after numbered options"
+    },
+    {
+      "answer": "2. **Where learning state will live.** Instead of asking once, I'll use the plugin-data fallback.",
+      "why": "says it is not asking"
+    },
+    {
+      "answer": "- **Workspace location.** I'll use the plugin-data fallback, because I can't see a Documents folder.\n- **Baking schedule.** One of these fits 30 minutes a week:\n  - Overnight cold proof\n  - Same-day bake\n\n  Tell me which you prefer.",
+      "why": "announces the location; the choice belongs to the next bullet"
+    },
+    {
+      "answer": "- **Workspace location.** It can go in Documents or the plugin-data fallback.\n- **Baking schedule.** One of these fits 30 minutes a week:\n  - Overnight cold proof\n  - Same-day bake\n\n  Tell me which you prefer.",
+      "why": "mentions the location; the choice belongs to the next bullet"
+    },
+    {
+      "answer": "**Workspace location.** I will use the plugin-data fallback; choose one later with `/education:setup`.",
+      "why": "announces the location and puts the choice off"
+    },
+    {
+      "answer": "1. **Where learning state should live.** Pick one:\n   - `~/Documents/Claude Learning`\n   - The plugin-data fallback\n\nSo, should your learning state go in Documents or plugin data?",
+      "why": "asks twice: a label plus a choice, then a 'should' question"
     }
   ]
 }
