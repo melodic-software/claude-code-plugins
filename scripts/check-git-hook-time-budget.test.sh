@@ -125,6 +125,15 @@ if [[ "$(cat "$r/rec/deadline" 2>/dev/null)" == 1200 ]]; then
 else
   fail "at ratio 1 the deadline should be the script's default_deadline_ms of 1200, held: $(cat "$r/rec/deadline" 2>/dev/null)"
 fi
+printf '%s\n' '#!/usr/bin/env bash' 'exit 0' >"$r/scripts/pre-push-branch-checks.sh"
+g "$r" commit -q -am "the branch checks script without its deadline line"
+out="$(gate --root "$r" --force --runs 1 2>&1)"
+rc=$?
+if ((rc == 2)) && [[ "$out" == *"has no default_deadline_ms=<ms> line"* ]]; then
+  ok "a branch checks script with no default deadline line stops the gate instead of judging against the budget"
+else
+  fail "the gate should exit 2 when HEAD's branch checks script has no default_deadline_ms line (exit $rc): $out"
+fi
 
 r="$TMP/ownroot"
 make_root "$r" ':' ':'

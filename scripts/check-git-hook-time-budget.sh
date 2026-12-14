@@ -30,8 +30,8 @@ a shared clone of the real checkout, so its entries pay for the repository's siz
 not for the change's: HEAD checked out with origin/main pointed at it, one fixture
 commit adding the 10 files on top, pushed as a new non-default branch. Where the root has
 scripts/pre-push-branch-checks.sh, that commit also adds a blank line to it, so the hook
-runs every whole-branch check, under that script's default_deadline_ms (else the
-budget) scaled by the push reference ratio: a check that would be stopped on a push then
+runs every whole-branch check, under HEAD's copy's default_deadline_ms (exit 2 when it has
+none) scaled by the push reference ratio: a check that would be stopped on a push then
 fails the gate in CI. An entry's log holds every run's output, so a check stopped in any
 run counts. An entry the root
 lefthook.yml names, by its own or its group's name (tags are not read), under that hook's
@@ -345,7 +345,14 @@ else
   ref_line="reference workload: $((parts_ms[0] + parts_ms[1] + parts_ms[2])) ms: pwsh ${parts_ms[0]} ms (desk $h_pwsh), starts ${parts_ms[1]} ms (desk $h_starts), files ${parts_ms[2]} ms (desk $h_files), median of 5 each; spawn S ${parts_ms[3]} ms (desk $h_spawn); $platform desk"
 fi
 limit_of() { awk -v b="$budget_ms" -v r="$1" 'BEGIN { printf "%.0f", b * 1000 * r }'; }
-deadline_ms="$(sed -n 's/^default_deadline_ms=\([0-9][0-9]*\)$/\1/p' "$ROOT/scripts/pre-push-branch-checks.sh" 2>/dev/null | head -n 1)"
+deadline_ms=""
+if hook_src="$(git -C "$ROOT" show HEAD:scripts/pre-push-branch-checks.sh 2>/dev/null)"; then
+  deadline_ms="$(sed -n 's/^default_deadline_ms=\([0-9][0-9]*\)$/\1/p' <<<"$hook_src" | head -n 1)"
+  [[ -n "$deadline_ms" ]] || {
+    echo "GIT HOOK TIME BUDGET: HEAD's scripts/pre-push-branch-checks.sh has no default_deadline_ms=<ms> line, so the branch checks' deadline is unknown." >&2
+    exit 2
+  }
+fi
 PRE_PUSH_BRANCH_CHECKS_DEADLINE_MS="$(awk -v d="${deadline_ms:-$budget_ms}" -v r="$ratio_push" 'BEGIN { printf "%.0f", d * r }')"
 export PRE_PUSH_BRANCH_CHECKS_DEADLINE_MS
 tracer="$(awk '/^TracerPid:/ { print $2 }' /proc/$$/status 2>/dev/null)"
@@ -468,11 +475,11 @@ judge_entry() {
   elif [[ "$ev" == pre-push ]] && { ((rc != 0)) || awk -v win="$platform" '/left to CI|was not checked/ && !(win == "windows" && /^pre-push-branch-checks\.sh: on Windows the pre-push checks are left to CI /) { f = 1 } END { exit !f }' "$log"; }; then
     if [[ "$ci" == true ]]; then
       echo "FAIL: $name did not run every check on the pushed range (exit $rc):" >&2
-      sed -n '1,5s/^/    | /p' "$log" >&2
+      { grep -m 5 -E 'left to CI|was not checked' "$log" || head -n 5 "$log"; } | sed 's/^/    | /' >&2
       over=1
     else
       echo "    WARNING: $name did not run every check on the pushed range (exit $rc); in CI this fails:"
-      sed -n '1,5s/^/    | /p' "$log"
+      { grep -m 5 -E 'left to CI|was not checked' "$log" || head -n 5 "$log"; } | sed 's/^/    | /'
     fi
   elif ((rc != 0)); then
     echo "    WARNING: $name exited $rc on the fixture, so its time may not cover a full run:"
