@@ -42,6 +42,14 @@ function pluginList(records) {
 const detectWith = (records) => detect(["--project", join(FIX, "no-ds"), "--home", HOME, "--plugin-list-json", pluginList(records), "--mcp-list", MCP]);
 const PLUGINS = pluginList([...JSON.parse(readFileSync(join(FIX, "plugin-list.json"), "utf8")), self()]);
 const seams = ["--home", HOME, "--plugin-list-json", PLUGINS, "--mcp-list", MCP];
+const scratchProject = (name, files) => {
+  const dir = join(scratch, name);
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(dir, path)), { recursive: true });
+    writeFileSync(join(dir, path), text);
+  }
+  return dir;
+};
 
 describe("project signals", () => {
   test("a project with a design system reports each signal", () => {
@@ -66,20 +74,87 @@ describe("project signals", () => {
       browserslist: { query: null, source: null },
       lint: { stylelint: false, eslint_css: false, config_paths: [] },
       style_files: [],
+      stack: [],
+      design_doc_tokens: [],
     });
   });
 });
 
-describe("css signals", () => {
-  const scratchProject = (name, files) => {
-    const dir = join(scratch, name);
-    for (const [path, text] of Object.entries(files)) {
-      mkdirSync(dirname(join(dir, path)), { recursive: true });
-      writeFileSync(join(dir, path), text);
-    }
-    return dir;
-  };
+describe("stack signal", () => {
+  const stackOf = (name, pkg) => detect(["--project", scratchProject(name, { "package.json": JSON.stringify(pkg) }), ...seams]).project;
 
+  test("an expo dependency of any kind names the expo stack and is no design signal", () => {
+    for (const kind of ["dependencies", "devDependencies", "peerDependencies"]) {
+      const project = stackOf(`expo-${kind}`, { [kind]: { expo: "~57.0.0", "react-native": "0.86.0" } });
+      assert.deepEqual(project.stack, ["expo"], kind);
+      assert.deepEqual(project.packages, [], kind);
+    }
+  });
+
+  test("a package whose name merely starts with expo names no stack", () => {
+    assert.deepEqual(stackOf("expo-like", { dependencies: { "expo-server-sdk": "3.0.0", "react-native": "0.86.0" } }).stack, []);
+  });
+
+  test("every stack a routing row may name is one detect can report", () => {
+    const ids = JSON.parse(readFileSync(join(PLUGIN, "reference/routing.schema.json"), "utf8")).properties.rows.items.properties.stack.enum;
+    assert.ok(ids.length > 0);
+    for (const id of ids) assert.deepEqual(stackOf(`stack-${id}`, { dependencies: { [id]: "1.0.0" } }).stack, [id]);
+  });
+});
+
+// Documents follow the two forms in https://github.com/google-labs-code/design.md/blob/main/docs/spec.md#design-tokens
+describe("design document tokens", () => {
+  const FRONT = '---\nversion: alpha\nname: Daylight Prestige\ncolors:\n  primary: "#1A1C1E"\n---\n\n# Daylight Prestige\n';
+  const COLORS = '```yaml\ncolors:\n  primary: "#1A1C1E"\n```\n';
+  const TYPOGRAPHY = "```yaml\ntypography:\n  h1:\n    fontFamily: Public Sans\n    fontSize: 48px\n```\n";
+  let docs = 0;
+  const tokensOf = (text, path = "DESIGN.md") => detect(["--project", scratchProject(`design-doc-${++docs}`, { [path]: text }), ...seams]).project.design_doc_tokens;
+
+  test("front matter holding tokens is reported with its keys", () => {
+    assert.deepEqual(tokensOf(FRONT), [{ path: "DESIGN.md", keys: ["version", "name", "colors"], errors: [] }]);
+    assert.deepEqual(tokensOf(FRONT.replaceAll("\n", "\r\n"), "docs/design.md"), [{ path: "docs/design.md", keys: ["version", "name", "colors"], errors: [] }]);
+  });
+
+  test("fenced yaml blocks are read as one tree with the front matter", () => {
+    const text = `---\nversion: alpha\nname: Daylight Prestige\n---\n\n## Colors\n\n${COLORS}\n## Typography\n\n${TYPOGRAPHY}`;
+    assert.deepEqual(tokensOf(text), [{ path: "DESIGN.md", keys: ["version", "name", "colors", "typography"], errors: [] }]);
+  });
+
+  test("a block with any key outside the spec's schema is not token yaml", () => {
+    assert.deepEqual(tokensOf("## Deploy\n\n```yaml\nname: deploy\non: push\ncolors:\n  primary: red\n```\n"), []);
+    assert.deepEqual(tokensOf(`${COLORS}\n\`\`\`yaml\nservices:\n  web: {}\n\`\`\`\n`), [{ path: "DESIGN.md", keys: ["colors"], errors: [] }]);
+  });
+
+  test("a document with only a name and a description holds no tokens", () => {
+    assert.deepEqual(tokensOf("---\nname: Acme\ndescription: House style.\n---\n\n# Acme\n"), []);
+    assert.deepEqual(tokensOf("# Design system\n\nBrand blue on white.\n"), []);
+  });
+
+  test("a top-level key defined twice is an error, within a block or across blocks", () => {
+    const twice = [{ path: "DESIGN.md", keys: ["colors"], errors: ["duplicate top-level key colors"] }];
+    assert.deepEqual(tokensOf(`${COLORS}\n${COLORS}`), twice);
+    assert.deepEqual(tokensOf("```yaml\ncolors:\n  primary: red\ncolors:\n  accent: blue\n```\n"), twice);
+  });
+
+  test("a yaml example inside a longer fence, or in another language's fence, is not token yaml", () => {
+    assert.deepEqual(tokensOf(`\`\`\`\`markdown\n${COLORS}\`\`\`\`\n`), []);
+    assert.deepEqual(tokensOf(COLORS.replace("yaml", "text")), []);
+  });
+
+  test("only DESIGN.md is read for tokens", () => {
+    assert.deepEqual(tokensOf(FRONT, "styleguide.md"), []);
+  });
+
+  test("a DESIGN.md that links outside the project is not read", { skip: process.platform === "win32" && "file symlinks need a privilege on Windows" }, () => {
+    const outside = join(scratch, "outside-design.md");
+    writeFileSync(outside, FRONT);
+    const dir = scratchProject("linked-design-doc", { "package.json": "{}" });
+    symlinkSync(outside, join(dir, "DESIGN.md"));
+    assert.deepEqual(detect(["--project", dir, ...seams]).project.design_doc_tokens, []);
+  });
+});
+
+describe("css signals", () => {
   test("browserslist in package.json is the query, its entries joined", () => {
     const { project } = detect(["--project", join(FIX, "css-project"), ...seams]);
     assert.deepEqual(project.browserslist, { query: "> 0.5%, last 2 versions", source: "package.json" });

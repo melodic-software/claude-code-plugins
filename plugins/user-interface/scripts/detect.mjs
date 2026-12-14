@@ -21,10 +21,16 @@ const PACKAGES = [
   "react-bootstrap", "vuetify", "tailwindcss", "daisyui", "styled-components", "@emotion/react",
   "chalk", "kleur", "picocolors", "ink", "@clack/prompts", "@inquirer/prompts", "ora", "boxen", "cli-table3", "blessed", "figlet",
 ];
+/** The stacks a routing row's `stack` may name, each the name of the package a project on it depends on. */
+const STACKS = ["expo"];
 const TOKEN_FILE = /(^|[.-])tokens?\.json$|\.tokens$|^style-dictionary\.config\./i;
 const TOKEN_DIRS = ["", "tokens", "design", "styles", "src/styles"];
 const DOC_FILE = /^(design|design-system|styleguide|style-guide)\.md$/i;
 const DOC_DIRS = ["", "docs"];
+/** The top-level keys of https://github.com/google-labs-code/design.md/blob/main/docs/spec.md#schema
+ * (as of 2026-12-13; recheck when that spec's version leaves alpha). */
+const DESIGN_DOC_TOKENS = ["colors", "typography", "rounded", "spacing", "motion", "components"];
+const DESIGN_DOC_KEYS = ["version", "name", "description", "omitted", ...DESIGN_DOC_TOKENS];
 const BROWSERSLIST_FILES = [".browserslistrc", "browserslist"];
 const BROWSERSLIST_MAX_BYTES = 64 * 1024;
 const STYLELINT_CONFIG = /^(\.stylelintrc(\.(json|ya?ml|js|cjs|mjs))?|stylelint\.config\.(js|cjs|mjs|ts|cts|mts))$/;
@@ -133,21 +139,72 @@ function styleFiles(deps) {
   return [...kinds].sort();
 }
 
+/** A markdown document's front matter and each of its ```yaml blocks, as lists of lines. */
+function yamlBlocks(text) {
+  const lines = text.replace(/^\uFEFF/, "").split(/\r?\n/);
+  const close = lines[0] === "---" ? lines.indexOf("---", 1) : -1;
+  const blocks = close > 0 ? [lines.slice(1, close)] : [];
+  let fence = null;
+  for (const line of lines.slice(close + 1)) {
+    const [, run, info] = line.match(/^ {0,3}(`{3,}(?!.*`)|~{3,})(.*)$/) ?? [];
+    if (fence) {
+      if (run?.startsWith(fence.run) && !info.trim()) fence = null;
+      else fence.body.push(line);
+    } else if (run) {
+      fence = { run, body: [] };
+      if (/^yaml(\s|$)/i.test(info.trim())) blocks.push(fence.body);
+    }
+  }
+  return blocks;
+}
+
+/** A yaml block's top-level keys in order, or null when a line at the left margin is not one. */
+function topLevelKeys(lines) {
+  const keys = [];
+  for (const line of lines) {
+    if (/^(\s|#|-|$)/.test(line)) continue;
+    const key = line.match(/^(["']?)([\w-]+)\1\s*:(\s|$)/)?.[2];
+    if (!key) return null;
+    keys.push(key);
+  }
+  return keys;
+}
+
+/** The token YAML each DESIGN.md holds. The spec merges every block; counting only a block whose
+ * keys are all in its schema is this script's own guard against unrelated yaml examples. */
+function designDocTokens(docs) {
+  return docs.flatMap((path) => {
+    const file = join(opts.project, path);
+    if (!/(^|\/)design\.md$/i.test(path) || !isFile(file) || escapesProject(file)) return [];
+    const found = yamlBlocks(readFileSync(file, "utf8"))
+      .map(topLevelKeys)
+      .filter((keys) => keys?.every((k) => DESIGN_DOC_KEYS.includes(k)))
+      .flat();
+    if (!found.some((k) => DESIGN_DOC_TOKENS.includes(k))) return [];
+    const keys = [...new Set(found)];
+    const twice = keys.filter((k) => found.indexOf(k) !== found.lastIndexOf(k));
+    return [{ path, keys, errors: twice.map((k) => `duplicate top-level key ${k}`) }];
+  });
+}
+
 function projectSignals() {
   const json = readJson(join(opts.project, "package.json"));
   const pkg = isMapping(json) ? json : {};
   const deps = Object.keys({ ...pkg.dependencies, ...pkg.devDependencies, ...pkg.peerDependencies });
   const match = (d) => PACKAGES.some((p) => (p.endsWith("/") ? d.startsWith(p) : d === p));
+  const docs = DOC_DIRS.flatMap((d) => filesIn(d, DOC_FILE));
   return {
     tokens: TOKEN_DIRS.flatMap((d) => filesIn(d, TOKEN_FILE)),
     packages: deps.filter(match).sort(),
     components_json: existsSync(join(opts.project, "components.json")),
     storybook: isDir(join(opts.project, ".storybook")),
-    docs: DOC_DIRS.flatMap((d) => filesIn(d, DOC_FILE)),
+    docs,
     mcp_servers: Object.keys(readJson(join(opts.project, ".mcp.json"))?.mcpServers ?? {}).sort(),
     browserslist: browserslist(pkg),
     lint: lint(pkg, deps),
     style_files: styleFiles(deps),
+    stack: STACKS.filter((s) => deps.includes(s)),
+    design_doc_tokens: designDocTokens(docs),
   };
 }
 

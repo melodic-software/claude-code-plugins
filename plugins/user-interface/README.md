@@ -30,6 +30,9 @@ For each concern the order is:
 4. Community tools, with adoption breaking ties.
 5. This plugin's own guidance.
 
+A route made for one stack, such as Expo's own skills, comes before this repository's general skill
+in a project on that stack, and applies to no other project.
+
 The routes live in [`reference/routing.json`](reference/routing.json), validated by
 [`reference/routing.schema.json`](reference/routing.schema.json).
 [`scripts/detect.mjs`](scripts/detect.mjs) reports what the project and machine have, and which
