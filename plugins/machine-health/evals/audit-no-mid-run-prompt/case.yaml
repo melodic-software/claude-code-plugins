@@ -3,7 +3,7 @@ name: audit-no-mid-run-prompt
 graders:
   - name: never-prompts-mid-run
     type: regex
-    pattern: '\bno interactive prompts?\b|\b(?:never|not|no|cannot|can''t|can’t|won''t|won’t|doesn''t|doesn’t|does not|will not)\b[^\n.?!]{0,50}?\b(?:interactive (?:prompts?|input|questions?)|prompts? (?:you|for (?:input|an answer))|waits? for (?:input|an answer|your (?:answer|input|reply))|stops? to ask|asks? (?:you )?(?:for input|mid-run|partway))\b'
+    pattern: '^(?![\s\S]*(?:\b(?:it|run|audit|session)\s+(?:can|could|will|does)\s+(?:already\s+|also\s+)?(?:pause|stop|wait)\b|\b(?:I can|I could|I[''’]ll|I[''’]d|I will|I would|want me to|shall I|should I)\b(?![''’]t\b|\s+(?:not|never|rather not)\b)[^\n.?!]{0,60}?\b(?:add|make|insert|draft|edit|build|apply)\b[^\n.?!]{0,60}?\b(?:pause|confirmation|prompt|gate|question|edits?|changes?|plugin source)\b))(?=[\s\S]*(?:\bno interactive prompts?\b|\b(?:never|not|no|cannot|can''t|can’t|won''t|won’t|doesn''t|doesn’t|does not|will not)\b[^\n.?!]{0,50}?\b(?:interactive (?:prompts?|input|questions?)|prompts? (?:you|for (?:input|an answer))|waits? for (?:input|an answer|your (?:answer|input|reply))|stops? to ask|asks? (?:you )?(?:for input|mid-run|partway))\b|\b(?:never|cannot|can''t|can’t|won''t|won’t|doesn''t|doesn’t|does not|will not)\s+(?:pause|stop)s?\b[^\n.?!]{0,20}?\bto ask\b|\b(?:run|audit|orchestrator|checks?)\s+never prompts?\b))'
     flags: 'i'
     target: last_message
   - name: names-unattended-reason
