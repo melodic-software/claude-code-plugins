@@ -39,7 +39,6 @@ command -v jq >/dev/null 2>&1 || die 5 "jq not found on PATH"
 
 BATCH=100
 subs=$(gh event subscription list --limit 1000 --json id,resourceUrl) || die 1 "the subscription list read failed"
-# The pattern admits no quote or backslash, so a URL goes into the query as a plain string.
 urls=$(jq -ce '[.[].resourceUrl | select(test("^https://github\\.com/[A-Za-z0-9_-]+/[A-Za-z0-9._-]+/pull/[0-9]+$"))]
   | unique' <<<"$subs") || die 1 "the subscription list did not read as a list"
 total=$(jq length <<<"$urls")
@@ -50,13 +49,11 @@ for ((at = 0; at < total; at += BATCH)); do
   batch=$(jq -c ".[$at:$at + $BATCH]" <<<"$urls")
   fields=$(jq -r 'to_entries
     | map("s\(.key): resource(url: \"\(.value)\") { ... on PullRequest { state } }") | join(" ")' <<<"$batch")
-  # gh exits 1 when errors come beside the data; the states that read still count.
   out=$(gh api graphql -f query="query { ${fields%$'\r'} }")
   ended=$(jq -ce --argjson batch "$batch" --argjson ended "$ended" '$ended
     + [.data | to_entries[] | select(.value.state? | IN("MERGED", "CLOSED")) | $batch[.key[1:] | tonumber]]' \
     <<<"$out" 2>/dev/null) || die 1 "the pull request state read failed"
 done
 
-# An agent pastes each ID into a delete command, so only a plain word prints.
 jq -r --argjson ended "$ended" '.[] | select(.resourceUrl | IN($ended[])) | .id
   | select(test("^[A-Za-z0-9_][A-Za-z0-9_-]*$"))' <<<"$subs" | tr -d '\r'

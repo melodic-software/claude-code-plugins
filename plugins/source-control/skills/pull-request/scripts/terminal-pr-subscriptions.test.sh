@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# The fixtures are gh 2.106.1's own answers to the script's list read and state query, cut to four pull
-# requests, with the subscription IDs replaced.
 
 set -uo pipefail
 
@@ -40,15 +38,18 @@ esac
 STUB_EOF
 chmod +x "$STUB_DIR/gh"
 
-# run <list file> <state answer file> [state read's exit code] [script arguments...]
 run() {
+  local list_answer="$1" states_answer="$2" states_rc="${3:-0}"
+  local script_args=("${@:4}")
   : >"$CALLS"
-  OUT=$(PATH="${PATH_PREFIX:+$PATH_PREFIX:}$STUB_DIR:$PATH" STUB_LIST="$1" STUB_STATES="$2" STUB_STATES_RC="${3:-0}" \
-    bash "$SCRIPT" "${@:4}" 2>"$TEST_TMPDIR/stderr")
+  OUT=$(PATH="${PATH_PREFIX:+$PATH_PREFIX:}$STUB_DIR:$PATH" STUB_LIST="$list_answer" STUB_STATES="$states_answer" \
+    STUB_STATES_RC="$states_rc" bash "$SCRIPT" ${script_args[@]+"${script_args[@]}"} 2>/dev/null)
   RC=$?
 }
-# edit <name> <fixture> <jq program>: a copy of a captured answer with one value changed
-edit() { jq -c "$3" "$2" >"$TEST_TMPDIR/$1"; }
+edit() {
+  local edited_copy="$1" captured_answer="$2" jq_program="$3"
+  jq -c "$jq_program" "$captured_answer" >"$TEST_TMPDIR/$edited_copy"
+}
 sub() { printf "sub_%s" "$(printf "$1%.0s" $(seq $((64 / ${#1}))))"; }
 
 PRS=https://github.com/melodic-software/claude-code-plugins/pull

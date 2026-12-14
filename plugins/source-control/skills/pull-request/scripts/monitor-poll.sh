@@ -533,8 +533,7 @@ ev_start() {
   ev_stop
 }
 
-# The stream of a PR already seen merged or closed ends when any session deletes its subscription.
-ev_is_done_end() {
+ev_is_finished_pr_end() {
   [[ "$line" == __END__ && "$ev_done" == *" $ev_pr "* ]]
 }
 
@@ -582,7 +581,7 @@ ev_wait() {
     IFS= read -r -t "$rem" line <&3 || rc=$?
     if ((rc == 0)); then
       ev_split "$line"
-      ev_is_done_end && continue
+      ev_is_finished_pr_end && continue
       if [[ "$line" != __END__ ]]; then
         ev_is_wakeup_line "$line" || continue
         ev_note_line
@@ -594,7 +593,7 @@ ev_wait() {
           if ((rc == 0)); then
             ev_split "$line"
             drained=$((drained + 1))
-            ev_is_done_end && continue
+            ev_is_finished_pr_end && continue
             if [[ "$line" == __END__ ]]; then
               ev_stop
               break
