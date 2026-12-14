@@ -12,9 +12,9 @@ Each rule is an INVARIANT in `model/CarryForward.tla`. `WF` is
 `.github/workflows/pr-require-checks.yml`; `REPORT` is
 `.github/actions/pr-require-checks/report-ci-status/action.yml`, `RUN` is
 `.github/actions/pr-require-checks/aggregate-results/run.sh` and `ACTION` its `action.yml`, in
-`melodic-software/ci-workflows`. The ci-status job's Aggregate lane results step in `WF` calls
-`REPORT` at `main`, so these files can change with no edit in this repository. `REPORT` runs
-`aggregate-results` at its own commit.
+`melodic-software/ci-workflows`, quoted here at the ci-workflows commit the model's header names.
+The ci-status job's Aggregate lane results step in `WF` calls `REPORT` at `main`, so these files can
+change with no edit in this repository. `REPORT` runs `aggregate-results` at its own commit.
 
 | Rule | Plain sentence | Source |
 |---|---|---|
@@ -159,10 +159,11 @@ Known results at the sync commit (a run that shows only these has found nothing 
 When a covered file in `sync.yaml` changes, read the change against the model: a moved marker, a
 changed `needs` or a changed Aggregate lane results input means the model may change. The
 ci-workflows composite is called at `main`, so `sync.yaml` does not see its changes: before relying
-on a result, list what changed in it since the ci-workflows commit the model's header names
-(`gh api 'repos/melodic-software/ci-workflows/compare/<header commit>...main' --jq '.files[].filename | select(startswith(".github/actions/pr-require-checks/"))'`).
-When any file is listed, read `report-ci-status/action.yml`, `run.sh` and
-`aggregate-results/action.yml` at the current `main` commit
+on a result, compare the composite's tree SHA at the ci-workflows commit the model's header names
+with the one at `main`
+(`gh api 'repos/melodic-software/ci-workflows/contents/.github/actions?ref=<commit>' --jq '.[] | select(.name == "pr-require-checks") | .sha'`,
+once for each). When they differ, read `report-ci-status/action.yml`,
+`aggregate-results/action.yml`, `run.sh` and every script it sources at the current `main` commit
 (`gh api -H 'Accept: application/vnd.github.raw' 'repos/melodic-software/ci-workflows/contents/.github/actions/pr-require-checks/aggregate-results/run.sh?ref=<sha>'`)
 and re-cite the changed lines in the model's comments. The names the model reads, for a search of
 new code that touches the same state: in `WF`, the `ci-lanes` context, the `mark-lanes` job, the
@@ -170,12 +171,14 @@ ci-status job's `needs` and `if:`, the contract-only predicate (`labeled`, `unla
 the `concurrency` group, and the Aggregate lane results step's `report-ci-status` reference and its
 `yield-wait-seconds`, `rerun-contract-only-siblings` and `step-name` inputs; in `REPORT`, the
 `continue-on-error` contract and draft steps and the `yield-to-full-run`,
-`carry-forward-wait-seconds` and `yield-wait-seconds` it passes to `aggregate-results`; in `RUN`,
-`write_status`, `list_in_flight_full_runs`, `read_newest_entry`, `read_carried_state`, `verify_carried_writer`, `verify_writer_step`,
+`carry-forward-wait-seconds` and `yield-wait-seconds` it passes to `aggregate-results`; in `RUN`
+and the scripts it sources, `write_status`, `list_in_flight_full_runs`, `read_newest_entry`,
+`read_carried_state`, `verify_carried_writer`, `verify_writer_step`,
 `gate_step_outcome`, `verify_no_newer_verdict`, `writer_attempt_wrote`, `carried_postdates`,
 `held_success_carries`, `yield_hold` and `fail_superseded`. A promise changed on purpose means a
-rule changes, and only with the owner's yes. Never weaken a rule to make it hold. Move `commit` forward
-only after confirming the model describes the code at the new commit, which must be on the default
-branch; rerun both cfgs, the seeded break and the run without `VIEW`, and update the known results
-above. When a change edits the covered code itself, its stale-coverage warning is expected until
-it lands; move the sync commit in a follow-up change after it lands.
+rule changes, and only with the owner's yes. Never weaken a rule to make it hold. Move `commit` and
+the two commits the model's header names forward only after confirming the model describes the code
+at the new commits, each of which must be on its repository's default branch; rerun both cfgs, the
+seeded break and the run without `VIEW`, and update the known results above. When a change edits the
+covered code itself, its stale-coverage warning is expected until it lands; move the sync commit in a
+follow-up change after it lands.

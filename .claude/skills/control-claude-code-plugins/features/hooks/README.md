@@ -31,6 +31,7 @@ what the hook shows. Pick the module from the changed files.
 ## Gotchas
 
 - Drive a hook on session start, prompt submit or a file-tool event. Record a hook that only matches
-  Bash tool events as not driven: a local drive's launch removes Bash.
+  Bash tool events as not driven, unless the person asked for `--real-setup`: any other local
+  launch removes Bash.
 - Which tools a local drive's launch removes: the `--restricted` row of
   <https://code.claude.com/docs/en/cli-reference#cli-flags>.
