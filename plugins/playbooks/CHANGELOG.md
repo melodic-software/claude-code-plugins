@@ -4,6 +4,19 @@ All notable changes to the `playbooks` plugin are recorded here. The `version` i
 `.claude-plugin/plugin.json` is the delivery vehicle. A consumer receives a change
 only after that version increases.
 
+## [0.37.27] - 2026-12-14
+
+### Fixed
+
+- **A `gh` call whose `--repo` is a URL waits for the right cool-down.** The shared gh seam (`gh-reads.sh`) read the host of `https://github.com/<owner>/<repo>` as `https:`, so it checked a cool-down file that never exists and sent the call while github.com's rate-limit cool-down was active. It now reads the URL's host, and drops a leading `www.` from a URL or a `HOST/OWNER/REPO` value, as gh does.
+
+## [0.37.26] - 2026-12-14
+
+### Changed
+
+- **`skill-authoring`: cutting older prescriptive text from a skill run on Claude Fable is judged by a blinded ablation**, with step 6 still the ship bar, and skill edits happen only in a reviewed change, never mid-task.
+- **Model-adaptation chapters record four decisions.** Opus 5: every code edit, including the fix of a slip, is always said. Sonnet 5.5: an adopted verification paragraph comes with a no-install line where installs are unwanted; a crop is tried with ImageMagick through Bash, naming the input format, before any crop tool is built; and the migration guide is reference-only, since no owned code sends Messages API requests.
+
 ## [0.37.25] - 2026-12-14
 
 ### Changed
