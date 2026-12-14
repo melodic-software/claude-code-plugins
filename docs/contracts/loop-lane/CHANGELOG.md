@@ -14,8 +14,10 @@ capability tier or invariant changes.
   need a tool compare mode does not grant records `compare-selection-not-granted`. It now releases the
   hold the way `compare-tool-not-granted` does: the PR merges once `/evals:validate` passes, and the
   cases run in a default-branch suite, the only run that grants their tools.
-- **A compare VOID on main's arm alone releases it too.** A compare that is `VOID` only because its
-  before arm is INVALID takes the same route, since main's text, not the PR, failed.
+- **A compare VOID on main's arm alone releases it too.** A compare whose only void reason is `the
+  before arm did not read VALID` takes the same route, since main's text, not the PR, failed.
+- `operator-steering-confirm.md` points to the cannot-compare route in `docs/review/evals.md`
+  instead of listing the outcomes that release an eval hold.
 
 ## [22.1.1] - 2026-12-14
 
