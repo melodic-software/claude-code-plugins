@@ -147,7 +147,7 @@ def pan_travel(r0: Sequence[float], r1: Sequence[float], W: float) -> float:
     return math.hypot(c1[0] - c0[0], c1[1] - c0[1]) * max(W / r0[2], W / r1[2]) / W
 
 
-def clip_duration(path):
+def clip_duration(path: str | Path) -> float:
     out = subprocess.run(
         [
             "ffprobe",

@@ -47,7 +47,6 @@ from demo_common import (
     SMOOTH_PEAK_V,
     Ink,
     anchor_box,
-    clip_duration,
     cursor_point,
     edge_ink,
     load_config,
@@ -56,7 +55,16 @@ from demo_common import (
     pill_width,
     smooth,
 )
-from segment_cut import cut_segment
+from edl_document import (
+    caption_style,
+    cursor_track,
+    step_summaries,
+    title_card,
+)
+from edl_rules import camera_rules, source_rules
+from edl_segments import PlanOptions, SegmentPlan
+from edl_steps import Replay
+from edl_timeline import OutputTimeline, load_clips
 
 LAYERS = ("title", "camera", "cursor", "ripple", "captions", "narration")
 STYLE_OFF = {"produced": set(), "plain": {"title", "camera", "captions"}}
@@ -117,13 +125,6 @@ def move_seconds(
     both = (V * dz / t > f * zr) & (V * dp / t > f * pr)
     t = np.where(both, np.maximum(t, V * np.minimum(dz / (f * zr), dp / (f * pr))), t)
     return t * 1.02
-
-
-def read_seconds(text, captions):
-    """Time to read text on screen: seconds_per_word a word, never under min_seconds."""
-    return max(
-        captions["min_seconds"], captions["seconds_per_word"] * len(text.split())
-    )
 
 
 def focus_rect(
@@ -262,28 +263,6 @@ def contains(outer, inner, margin=0.0):
     )
 
 
-def load_clip(audio_dir, name):
-    """(file, trim, duration) for a narration clip, or None. With words.json the leading silence
-    before the first word is trimmed (Kokoro pads each clip) and the clip ends after the last word."""
-    d = Path(audio_dir)
-    f = d / name / "narration.wav"
-    if f.exists():
-        total = clip_duration(f)
-        words_file = f.with_name("words.json")
-        if words_file.exists():
-            words = json.loads(words_file.read_text()).get("words") or []
-            if words:
-                trim = max(0.0, words[0]["start"] - 0.05)
-                end = min(total, words[-1]["end"] + 0.15)
-                return str(f.resolve()), round(trim, 3), round(end - trim, 3)
-        return str(f.resolve()), 0.0, round(total, 3)
-    for ext in (".wav", ".m4a", ".mp3"):
-        f = d / f"{name}{ext}"
-        if f.exists():
-            return str(f.resolve()), 0.0, round(clip_duration(f), 3)
-    return None
-
-
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("capture")
@@ -302,12 +281,11 @@ def main(argv=None):
     ap.add_argument("--font")
     a = ap.parse_args(argv)
     cfg = load_config(a.config)
-    P, CAM, MOT, CAP, NAR = (
+    P, CAM, MOT, CAP = (
         cfg["pacing"],
         cfg["camera"],
         cfg["motion"],
         cfg["captions"],
-        cfg["narration"],
     )
     still, fps = MOT["min_still_between_moves"], cfg["output"]["fps"]
     layers = parse_layers(a.style, a.layers, a.audio_dir)
@@ -318,7 +296,6 @@ def main(argv=None):
     ev, frames = tl["events"], tl["frames"]
     ftimes = [f["t"] for f in frames]
     full = [0.0, 0.0, float(W), float(H)]
-    errs = []
 
     def refuse(problem: str, rules: list[str]) -> NoReturn:
         Path(a.out).unlink(missing_ok=True)
@@ -356,73 +333,15 @@ def main(argv=None):
     def capture_at(t):
         return cap / frames[max(0, bisect.bisect_right(ftimes, t) - 1)]["file"]
 
-    order = []
-    for e in ev:
-        if e.get("step") and e["name"] != "move" and e["step"] not in order:
-            order.append(e["step"])
-    by = {s: [e for e in ev if e.get("step") == s] for s in order}
-
-    def first(s, name):
-        return next((e for e in by[s] if e["name"] == name), None)
-
-    def last(s, name):
-        return next((e for e in reversed(by[s]) if e["name"] == name), None)
-
-    start_t = next(e["t"] for e in ev if e["name"] == "start")
+    replay = Replay(ev)
+    first = replay.first
     end_t = next(e["t"] for e in ev if e["name"] == "end")
     moves = [e for e in ev if e["name"] == "move"]
-    for s in order:
-        hover = first(s, "hover")
-        if hover and first(s, "click"):
-            errs.append(
-                f"step {s}: mixes a hover with a click (a hover is a step of its own)"
-            )
-        for need in ("move",) if hover else ("move", "click", "settled"):
-            if first(s, need) is None:
-                errs.append(
-                    f"step {s}: no {need} event (each step is a demo.click or demo.animate ... demo.settle, or one demo.hover)"
-                )
-        stepped = first(s, "stepped")
-        if stepped and stepped["fps"] != fps:
-            errs.append(
-                f"step {s}: recorded frame by frame at {stepped['fps']} fps, but output.fps is {fps}; record again with "
-                "the same --config"
-            )
+    errs = replay.problems(fps)
     if errs:
         refuse("capture is not a demo replay", errs)
-    slow = tl.get("animation_slow", 1)
+    steps = replay.steps(script)
     animated = {e["step"] for e in ev if e["name"] == "animation"}
-
-    infos = {s: script.get("steps", {}).get(s, {}) for s in order}
-    steps = []
-    for i, s in enumerate(order):
-        hover = first(s, "hover")
-        ck, st, typ = (
-            (hover, {"t": hover["t"]}, None)
-            if hover
-            else (first(s, "click"), last(s, "settled"), first(s, "type"))
-        )
-        mv = next(
-            (e for e in reversed(by[s]) if e["name"] == "move" and e["t"] <= ck["t"]),
-            first(s, "move"),
-        )
-        nav = (ck.get("url") or "") != (st.get("url") or ck.get("url") or "")
-        steps.append(
-            {
-                "id": s,
-                "mv": mv,
-                "ck": ck,
-                "st": st,
-                "typ": typ,
-                "navigates": nav,
-                "hover": hover,
-                "stepped": first(s, "stepped"),
-                "caption": infos[s].get("caption", s),
-                "outcome": infos[s].get("outcome"),
-                "target_box": ck["box"],
-                "block": ck.get("block"),
-            }
-        )
 
     unseen = [
         s["id"]
@@ -622,297 +541,26 @@ def main(argv=None):
                 stp["land_rect"] = r
                 cur = r or full
 
-    segments, forbidden = [], []
-    floors = {s["id"]: still + s.get("type_move", 0.0) for s in steps}
-
-    def seg(src0: float, src1: float, dur: float, step: str, kind: str) -> None:
-        segments.append(
-            {"src0": src0, "src1": src1, "dur": dur, "step": step, "kind": kind}
-        )
-
-    seg(start_t, steps[0]["mv"]["t"], P["lead_in"], steps[0]["id"], "lead")
-    for k, stp in enumerate(steps):
-        s, mv, ck, st, typ = stp["id"], stp["mv"], stp["ck"], stp["st"], stp["typ"]
-
-        def real(
-            src0: float,
-            src1: float,
-            paced: float,
-            floor: float = 0.0,
-            slowed: bool = s in animated,
-        ) -> float:
-            """Output seconds of a post-click segment: its pacing value, or its own length at real speed when
-            the step was slowed for capture."""
-            return max((src1 - src0) / slow if slowed else paced, floor)
-
-        seg(mv["t"], mv["t1"], max(P["move"], stp.get("travel", 0.0)), s, "move")
-        seg(mv["t1"], ck["t"], P["pre_click"], s, "pre-click")
-        if typ:
-            typed = first(s, "typed")
-            ms = stp["modal_at"]
-            if ms is None:
-                seg(
-                    ck["t"],
-                    typ["t"],
-                    real(ck["t"], typ["t"], P["open_modal"]),
-                    s,
-                    "open",
-                )
-            else:
-                frac = (ms - ck["t"]) / max(typ["t"] - ck["t"], 1e-9)
-                seg(ck["t"], ms, real(ck["t"], ms, P["open_modal"] * frac), s, "open")
-                seg(
-                    ms,
-                    typ["t"],
-                    real(ms, typ["t"], P["open_modal"] * (1 - frac), floors[s]),
-                    s,
-                    "modal",
-                )
-            keys = [e["t"] for e in by[s] if e["name"] == "key"] or [typ["t"]]
-            bounds = [typ["t"]] + keys[1:] + [typed["t"]]
-            for k0, k1 in zip(bounds, bounds[1:]):
-                seg(k0, k1, 1 / P["type_cps"], s, "type")
-        if stp["navigates"]:
-            t_act = typed["t"] if typ else ck["t"]
-            press = t_act + 0.05
-            seg(t_act, press, P["nav_press"], s, "press")
-            r = stp["type_rect"] or stp["click_shot"]
-            out_d = move_duration(r, full, 0.0, W, MOT) if r else 0.0
-            seg(press, press, out_d + P["cam_clear"], s, "exit")
-            stp["exit_ease"] = out_d
-            forbidden.append((press + 1e-3, st["t"]))
-        elif typ:
-            seg(
-                typed["t"],
-                st["t"],
-                real(typed["t"], st["t"], P["typed_to_settle"]),
-                s,
-                "results",
-            )
-        elif stp["stepped"]:
-            sp = stp["stepped"]
-            mid = sp["t"] + 0.5 / fps
-            end = mid + sp["frames"] / fps
-            segments[-1]["src1"] = mid
-            seg(mid, end, sp["frames"] / fps, s, "stepped")
-            seg(end, max(st["t"], end), P["typed_to_settle"], s, "settle")
-        elif not stp["hover"]:
-            seg(
-                ck["t"],
-                st["t"],
-                real(ck["t"], st["t"], P["typed_to_settle"]),
-                s,
-                "settle",
-            )
-        nxt_mv = steps[k + 1]["mv"]["t"] if k + 1 < len(steps) else None
-        lr = stp.get("land_rect")
-        in_d = move_duration(full, lr, 0.0, W, MOT) if lr else 0.0
-        stp["land_ease"] = in_d
-        if stp["hover"]:
-            held = stp["hover"].get("hold")
-            dur = P["hold"] if held is None else held
-        elif nxt_mv is None:
-            dur = (P["after_cut"] + in_d if stp["navigates"] else 0.0) + P["end_hold"]
-        elif stp["navigates"]:
-            dur = max(P["hold"], P["after_cut"] + in_d + 1.0)
-        else:
-            longest_undrifted_hold = (
-                cfg["quality_control"]["still_max"] - P["typed_to_settle"]
-            )
-            dur = min(P["hold"], longest_undrifted_hold) if crop else P["hold"]
-        read = (
-            read_seconds(stp["outcome"], CAP)
-            if stp["outcome"] and layers["captions"]
-            else 0.0
-        )
-        dur = max(dur, P["after_cut"] + in_d + read)
-        seg(
-            st["t"],
-            nxt_mv if nxt_mv else min(st["t"] + (dur if stp["hover"] else 1.5), end_t),
-            dur,
-            s,
-            "hold",
-        )
-        segments[-1]["read"] = round(read, 4)
-    for e in ev:
-        if e["name"] == "loading":
-            forbidden.append((e["t"] - 0.2, e["t1"] + 0.2))
-    segments[:] = [
-        {**sg, "src0": p, "src1": q, "dur": d}
-        for sg in segments
-        for p, q, d in cut_segment(
-            (sg["src0"], sg["src1"]),
-            forbidden,
-            sg["dur"],
-            slow
-            if sg["step"] in animated
-            and sg["kind"] in ("open", "modal", "results", "settle")
-            else None,
-            floors[sg["step"]] if sg["kind"] == "modal" else 0.0,
-        )
-    ]
-
-    def seg_idx(s, kind):
-        return [
-            j for j, sg in enumerate(segments) if sg["step"] == s and sg["kind"] == kind
-        ]
-
-    def retime():
-        o = P["title"] if layers["title"] else 0.0
-        for j, sg in enumerate(segments):
-            sg["out0"] = round(o, 4)
-            o += sg["dur"]
-            if j + 1 < len(segments) and segments[j + 1]["kind"] == "stepped":
-                o = math.ceil(o * fps - 1e-6) / fps
-            sg["out1"] = round(o, 4)
-            jump = j > 0 and abs(sg["src0"] - segments[j - 1]["src1"]) > 1e-3
-            sg["transition_in"] = {"type": "cut"} if jump else None
-        if layers["title"]:
-            segments[0]["transition_in"] = {
-                "type": "dip",
-                "duration": P["title_dip"],
-                "from": "title",
-            }
-        return o
-
-    def step_start(k):
-        return (
-            segments[0]["out0"]
-            if k == 0
-            else segments[seg_idx(steps[k]["id"], "move")[0]]["out0"]
-        )
-
-    def hold_seg(k):
-        return segments[seg_idx(steps[k]["id"], "hold")[0]]
-
-    def caption_spans(total):
-        caps = []
-        for k, stp in enumerate(steps):
-            nxt = step_start(k + 1) if k + 1 < len(steps) else total
-            hs = hold_seg(k)
-            end = hs["out0"] if stp["navigates"] or stp["outcome"] else nxt
-            caps.append(
-                {
-                    "step": stp["id"],
-                    "kind": "step",
-                    "badge": str(k + 1),
-                    "text": stp["caption"],
-                    "span": [round(step_start(k), 4), round(end, 4)],
-                }
-            )
-            if stp["outcome"]:
-                after = P["after_cut"] + stp["land_ease"]
-                caps.append(
-                    {
-                        "step": stp["id"],
-                        "kind": "outcome",
-                        "badge": "check",
-                        "text": stp["outcome"],
-                        "span": [round(hs["out0"] + after, 4), round(nxt, 4)],
-                        "hold_through_end": k + 1 == len(steps),
-                    }
-                )
-        return caps
-
-    clips = {}
-    if a.audio_dir and layers["narration"]:
-        for stp in steps:
-            for kind, name in (
-                ("step", stp["id"]),
-                ("outcome", f"{stp['id']}.outcome"),
-                ("results", f"{stp['id']}.results"),
-            ):
-                c = load_clip(a.audio_dir, name)
-                if c:
-                    clips[(stp["id"], kind)] = c
-    audio = []
-    total = retime()
-    captions = caption_spans(total)
-    for _ in range(40):
-        total = retime()
-        captions = caption_spans(total)
-        audio, prev_end = [], None
-        for ci, c in enumerate(captions):
-            lines = [(c["kind"], c["span"][0] + NAR["caption_lead"])]
-            if c["kind"] == "step":
-                rs = seg_idx(c["step"], "results")
-                if rs:
-                    lines.append(("results", segments[rs[0]]["out0"]))
-            for kind, earliest in lines:
-                clip = clips.get((c["step"], kind))
-                if not clip:
-                    continue
-                f, trim, d = clip
-                t0 = (
-                    earliest
-                    if prev_end is None
-                    else max(earliest, prev_end + NAR["gap"])
-                )
-                audio.append(
-                    {
-                        "caption": ci,
-                        "step": c["step"],
-                        "kind": kind,
-                        "file": f,
-                        "trim": trim,
-                        "start": round(t0, 4),
-                        "duration": d,
-                        "end": round(t0 + d, 4),
-                    }
-                )
-                prev_end = t0 + d
-        stretched = False
-        for k, stp in enumerate(steps):
-            mine = [x for x in audio if x["step"] == stp["id"]]
-            if not mine:
-                continue
-            own = [x for x in mine if x["kind"] != "outcome"]
-            if (stp["navigates"] or stp["outcome"]) and own:
-                need = max(x["end"] for x in own) - (hold_seg(k)["out0"] - NAR["pad"])
-                if need > 1e-3:
-                    grow = seg_idx(stp["id"], "results") or seg_idx(stp["id"], "move")
-                    segments[grow[0]]["dur"] += need
-                    stretched = True
-                    break
-            limit = (
-                total - NAR["end_pad"]
-                if k + 1 == len(steps)
-                else step_start(k + 1) - NAR["pad"]
-            )
-            need = max(x["end"] for x in mine) - limit
-            if need > 1e-3:
-                hold_seg(k)["dur"] += need
-                stretched = True
-                break
-        if not stretched:
-            break
-    first_clip = {}
-    for x in audio:
-        first_clip.setdefault(x["caption"], x)
-    for ci, x in first_clip.items():
-        c = captions[ci]
-        c["span"][0] = round(
-            min(max(c["span"][0], x["start"] - NAR["caption_lead"]), c["span"][1]), 4
-        )
-    segments[:] = [sg for sg in segments if sg["dur"] > 1e-6]
-    total = retime()
-
-    def out_of(t: float, kind: str | None = None, step: str | None = None) -> float:
-        for sg in segments:
-            if (kind is None or (sg["kind"] == kind and sg["step"] == step)) and sg[
-                "src0"
-            ] <= t <= sg["src1"]:
-                return sg["out0"] + (sg["out1"] - sg["out0"]) * (t - sg["src0"]) / max(
-                    sg["src1"] - sg["src0"], 1e-9
-                )
-        raise ValueError(t)
-
-    def src_of(t_out):
-        sg = next((s for s in segments if t_out < s["out1"]), segments[-1])
-        u = min(
-            max((t_out - sg["out0"]) / max(sg["out1"] - sg["out0"], 1e-9), 0.0), 1.0
-        )
-        return sg["src0"] + (sg["src1"] - sg["src0"]) * u
+    planned = SegmentPlan(
+        replay,
+        steps,
+        cfg,
+        (W, H),
+        PlanOptions(
+            slow=tl.get("animation_slow", 1),
+            captions=layers["captions"],
+            cropped=crop is not None,
+        ),
+    )
+    segments, forbidden = planned.segments, planned.forbidden
+    line = OutputTimeline(segments, steps, cfg, title=layers["title"])
+    seg_idx, step_start, hold_seg = line.seg_idx, line.step_start, line.hold_seg
+    out_of, src_of = line.out_of, line.src_of
+    narrated = a.audio_dir and layers["narration"]
+    captions, audio = line.fit_narration(
+        load_clips(a.audio_dir, steps) if narrated else {}
+    )
+    total = line.total
 
     cuts = [
         sg["out0"]
@@ -1274,41 +922,8 @@ def main(argv=None):
                 f"caption {c['text']!r} has no empty anchor ({c['anchor_occupancy']})"
             )
 
-    for sg in segments:
-        for a0, a1 in forbidden:
-            if (
-                sg["src1"] > sg["src0"]
-                and sg["src0"] < a1 - 1e-6
-                and sg["src1"] > a0 + 1e-6
-            ):
-                errs.append(
-                    f"{sg['kind']}/{sg['step']} shows source inside a navigation or loading window"
-                )
-    cmoves = [
-        (p["t"], q["t"], p["rect"], q["rect"])
-        for p, q in zip(cam, cam[1:])
-        if p["rect"] != q["rect"]
-    ]
-    for m0, m1, r0, r1 in cmoves:
-        if m1 - m0 < move_duration(r0, r1, 0.0, W, MOT) / 1.02 - 1e-3:
-            errs.append(
-                f"camera move {m0:.2f}-{m1:.2f}s is faster than the motion limits allow"
-            )
-    for (_, a1, _, _), (b0, _, _, _) in zip(cmoves, cmoves[1:]):
-        if b0 - a1 < still - 1e-3:
-            errs.append(
-                f"camera rests only {b0 - a1:.2f}s between moves at {a1:.2f}s (min {still})"
-            )
-    for c in cuts:
-        for m0, m1, _, _ in cmoves:
-            if m0 < c - 1e-6 and m1 > c - P["cam_clear"] + 1e-3:
-                errs.append(f"cut at {c:.2f}s while the camera moves")
-    for s in state_cuts:
-        for m0, m1, _, _ in cmoves:
-            if m0 < s + 2.5 / fps and m1 > s - 3.5 / fps:
-                errs.append(
-                    f"camera moves {m0:.2f}-{m1:.2f}s across the in-page change at {s:.2f}s"
-                )
+    errs += source_rules(segments, forbidden)
+    errs += camera_rules(cam, cuts, state_cuts, cfg, W)
     for c in nav_cuts:
         r = rect_at(c - 1e-3)
         if layers["camera"] and abs(W / r[2] - 1.0) > 1e-3:
@@ -1378,54 +993,16 @@ def main(argv=None):
         "config": cfg,
         "forbidden_source": [[round(x, 4), round(y, 4)] for x, y in forbidden],
         "content_masks": content_masks,
-        "title": {
-            "text": script.get("title", ""),
-            "subtitle": script.get("subtitle", ""),
-            "duration": P["title"] if layers["title"] else 0.0,
-        },
-        "caption_style": {
-            "height": CAP["pill_h"],
-            "fade": CAP["fade"],
-            "font_size": CAP["font_size"],
-            "font": a.font,
-            "background": [17, 20, 28],
-            "text": [255, 255, 255],
-            "margin": CAP["margin"],
-        },
+        "title": title_card(script, P, shown=layers["title"]),
+        "caption_style": caption_style(CAP, a.font),
         "segments": [{k: v for k, v in sg.items() if k != "dur"} for sg in segments],
         "cuts": [round(c, 4) for c in cuts],
         "nav_cuts": [round(c, 4) for c in nav_cuts],
         "camera": cam,
-        "cursor": {
-            "start": moves[0]["from"],
-            "moves": [
-                {k: e[k] for k in ("t", "t1", "from", "to", "bow") if k in e}
-                for e in moves
-            ],
-            "kinds": [
-                {"t": e["t"], "kind": e["kind"]} for e in ev if e["name"] == "cursor"
-            ],
-            "clicks": [
-                {"t": e["t"], "x": e["x"], "y": e["y"], "box": e["box"]}
-                for e in ev
-                if e["name"] == "click"
-            ],
-            "hidden_from": hidden_from,
-        },
+        "cursor": cursor_track(ev, hidden_from),
         "captions": captions,
         "audio": audio,
-        "steps": [
-            {
-                "id": s["id"],
-                "caption": s["caption"],
-                "outcome": s["outcome"],
-                "navigates": s["navigates"],
-                "target_box": s["target_box"],
-                "click_t": s["ck"]["t"],
-                "click_out": round(out_of(s["ck"]["t"]), 4),
-            }
-            for s in steps
-        ],
+        "steps": step_summaries(steps, out_of),
     }
     if errs:
         rejected = Path(a.out).with_suffix(".rejected.json")
