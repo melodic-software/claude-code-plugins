@@ -87,6 +87,8 @@ Run the steps in order before writing CSS: step 3 needs what steps 1 and 2 found
   nothing else works), `utilities-only` (utility classes), `allow`. State the reason in a CSS
   comment, or in the commit or pull request where the project's comment posture keeps no reason
   comments (code-tidying's `necessary` or `none`, if enabled).
+- **Changed colors**: report them as `${CLAUDE_PLUGIN_ROOT}/reference/types/web/color.md` section 9,
+  "Reporting color changes", says.
 - **Techniques**: before writing, read the topic references whose row matches the work; one
   component matches two or three, a page most of them. Skip any technique in
   `css.techniques.disable`.
@@ -102,9 +104,9 @@ Run the steps in order before writing CSS: step 3 needs what steps 1 and 2 found
 | [reference/spacing-and-shape.md](reference/spacing-and-shape.md) | section spacing, stacked elements, one item pushed to the end of a row, nested rounded corners |
 | [reference/text-and-media.md](reference/text-and-media.md) | user or CMS text and images, icons beside labels, off-center labels, numbers in a column or that change in place, media that loads late |
 | [reference/interaction.md](reference/interaction.md) | focus, hover and press states, small tap targets, clickable cards, a card with its own separate link, form validation, textareas, parent state, scroll lock behind a modal |
-| [reference/motion.md](reference/motion.md) | easing and duration tokens, reduced motion, one state driving several values, hover shadows, a hover lift that keeps its hit area, page transitions, a sliding tab indicator |
+| [reference/motion.md](reference/motion.md) | easing and duration tokens, reduced motion, one state driving several values, hover shadows, a hover lift that keeps its hit area, page transitions, a theme switch that crossfades, a layout change that animates, a sliding tab indicator, a stagger, a text reveal, a spring curve, a card flip, an SVG part that rotates or scales, a line that draws itself |
 | [reference/show-and-hide.md](reference/show-and-hide.md) | a dialog, popover, dropdown menu, tooltip or accordion, a menu that scales from its trigger, a popover inside a modal |
-| [reference/scroll-and-viewport.md](reference/scroll-and-viewport.md) | a carousel, an overflowing row, a scroll area between header and footer, in-page links under a sticky header, an app shell, full height that browser chrome cannot cover, a swipe surface that leaves page scroll alone, nothing wider than the viewport, scrollbars inside small scrollers, menu items that fade at the container edge |
+| [reference/scroll-and-viewport.md](reference/scroll-and-viewport.md) | a carousel, an overflowing row, an edge fade or shadow on a scroller, a line or bar that follows scroll progress, a scroll area between header and footer, in-page links under a sticky header, an app shell, full height that browser chrome cannot cover, a swipe surface that leaves page scroll alone, nothing wider than the viewport, scrollbars inside small scrollers, menu items that fade at the container edge |
 
 ## Always-on rules
 
@@ -113,18 +115,20 @@ Each applies only where the project is silent, and `css.rules.disable` turns one
 - `hover`: every `:hover` rule sits inside `@media (hover: hover) and (pointer: fine)`.
 - `logical`: inline and block properties and start and end values, never left, right, top, bottom.
 - `outline`: focus is styled with `:focus-visible` and `outline`; never `outline: none` or `0`.
-- `ease-in`: never `ease-in` on an entrance or on-screen motion; ease-out to enter or leave,
-  ease-in-out to move on screen. The named exception is a permanent exit (dismissed or removed
-  for good, not toggled closed by its own trigger, as the `motion` concern defines it), which
-  accelerates away on the configured `in` curve, never the bare keyword. An explicit request for an exit that accelerates
-  away wins too: use the `in` curve and warn that its slow start can read as lag.
+- `ease-in`: never `ease-in` on an entrance or on-screen motion; ease-out to enter, to leave or to
+  answer the user's own action on screen, ease-in-out for other on-screen motion. The named
+  exception is a permanent exit (dismissed or removed for good, not toggled closed by its own
+  trigger, as the `motion` concern defines it), which accelerates away on the configured `in` curve,
+  never the bare keyword. An explicit request for an exit that accelerates away wins too: use the
+  `in` curve and warn that its slow start can read as lag.
 - `color`: colors in `oklch()`, with `none` as the hue of grays; variants via `color-mix(in oklch, …)`.
 - `transition-all`: a transition names its properties, never `all`.
 - `motion`: a transition that moves or scales sits inside `@media (prefers-reduced-motion: no-preference)`.
 - `duration`: a UI transition lasts no longer than its role in `animation.duration_ms`: `press` for
-  press feedback, `hover` for hover feedback, `small` for tooltips and small popovers, `medium` for
-  dropdowns, menus and any other UI transition (color, focus), `large` for modals, dialogs, drawers,
-  sheets and toasts, `page` for page-level and full-screen transitions.
+  press feedback, `hover` for hover feedback and any other color or shadow change (selected, checked,
+  active), `small` for tooltips and small popovers, `medium` for dropdowns, menus and any other UI
+  transition, `large` for modals, dialogs and toasts, `drawer` for drawers and sheets, `page` for
+  page-level and full-screen transitions. The keyboard focus indicator takes no transition.
 
 Details: `hover` and `outline` in interaction.md, `logical` and `color` in foundations.md, the rest
 in motion.md.

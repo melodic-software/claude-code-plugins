@@ -18,6 +18,7 @@ memory.
 | `css.token_fallback` | what happens when no token matches: `ask`, `propose-token`, `literal` | every layer; userConfig `css_token_fallback` |
 | `css.concentric_radius.max_gap_px` | the widest gap (border width plus padding) at which the `concentric-nested-radius` recipe still derives a nested radius from its parent's | files only; shared with the `shape-and-depth` concern and `scripts/nested-radius.mjs` |
 | `css.border_px.hairline`, `.standard`, `.strong` | the line widths recipes write: a hairline, a separating border or media outline, an emphasis line such as a tab indicator | files only |
+| `css.elevation.light.raised`, `.raised_hover`, `css.elevation.dark.raised`, `.raised_hover` | the whole `box-shadow` value of a raised card or panel at rest and hovered, per theme | files only |
 | `css.focus_ring.width`, `css.focus_ring.offset_px` | the `one-focus-ring-with-focus-visible` ring's width (floored at 2px) and offset | files only |
 | `css.edge_fade.length`, `css.edge_fade.stops_percent` | the fade band in `styles-that-apply-only-when-a-scroller-overflows` | files only |
 | `css.image_outline.opacity` | the opacity of the outline around an image | files only |

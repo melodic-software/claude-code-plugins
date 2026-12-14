@@ -11,6 +11,7 @@ Each `Baseline:` line links the live compat entry; never copy version numbers fr
 - [Carousel on native scroll: `carousel-on-native-scroll`](#carousel-on-native-scroll-carousel-on-native-scroll)
 - [Scroll area between a fixed header and footer: `scroll-area-between-a-fixed-header-and-footer`](#scroll-area-between-a-fixed-header-and-footer-scroll-area-between-a-fixed-header-and-footer)
 - [Styles that apply only when a scroller overflows: `styles-that-apply-only-when-a-scroller-overflows`](#styles-that-apply-only-when-a-scroller-overflows-styles-that-apply-only-when-a-scroller-overflows)
+- [Progress line that follows scroll: `progress-line-that-follows-scroll`](#progress-line-that-follows-scroll-progress-line-that-follows-scroll)
 - [Anchor targets that clear a sticky header: `anchor-targets-that-clear-a-sticky-header`](#anchor-targets-that-clear-a-sticky-header-anchor-targets-that-clear-a-sticky-header)
 - [No rubber-band bounce on desktop: `no-rubber-band-bounce-on-desktop`](#no-rubber-band-bounce-on-desktop-no-rubber-band-bounce-on-desktop)
 - [Content clear of the notch: `content-clear-of-the-notch`](#content-clear-of-the-notch-content-clear-of-the-notch)
@@ -139,19 +140,35 @@ Rules:
 Why: a scroll timeline only runs when there is something to scroll, so the edges fade only then,
 replacing a `ResizeObserver` comparing `scrollWidth` with `clientWidth`.
 
-Baseline: [`animation-timeline`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/animation-timeline#browser_compatibility).
+Baseline: [`animation-timeline`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/animation-timeline#browser_compatibility),
+[`mask-composite`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/mask-composite#browser_compatibility).
 
-Use it on any row that may or may not fit: tabs, a toolbar, a table wrapper.
-
-A fade over a scrollable list restricts the viewable area and cuts off content the user is
-scrolling to read. A fade on a scroller is allowed only on these terms:
+Use it on a row of items that may or may not fit, such as tabs, chips or a toolbar. A fade is allowed
+only on these five terms:
 
 - Never fade a scroller statically. The fade exists only while there is more to scroll.
 - Clear each edge where no content remains: the start edge is sharp at the start, the end edge at
   the end.
 - Never make the fade the only scroll cue. Keep a scrollbar, a partly visible next item or an
-  arrow beside it.
-- Keep focus rings outside the masked band, so a focused item at the edge is not faded with it.
+  arrow beside it. With the scrollbar hidden, that cue keeps 3:1 contrast against the colors next
+  to it.
+- Keep focus rings out of the fade. Mask only the two bands, never the whole box with one gradient,
+  which cuts off the scroller's own focus outline. When the scroller snaps or holds focusable items,
+  set `scroll-padding` to the fade length, so an item scrolled into view stops clear of the band.
+- Use an edge shadow instead of a fade when the content has to stay legible up to the edge (a list
+  to read, long text, a table, a form), or when fixed chrome bounds the scroller (a dialog's header
+  and footer, a sticky table header). A fade there cuts off what the user is scrolling to read. A
+  fade suits a row of items, a background that is not one solid color, and a scroller with no
+  visible boundary. When neither side applies, a vertical scroller takes the shadow and a row takes
+  the fade.
+
+How to build the shadow, and the choice in more detail:
+
+- **Pointer**: Chrome for Developers, "Scrollability affordance hints", "Choosing between a shadow
+  and a fade",
+  <https://developer.chrome.com/docs/modern-web-guidance/guides/ui-atoms/scrollability-affordance-hints>.
+- **Pointer**: WCAG 2.2, Understanding Success Criterion 1.4.11 Non-text Contrast,
+  <https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html>.
 
 Register the two lengths and give the keyframes different ends, so only the side that still has
 content fades:
@@ -177,16 +194,16 @@ content fades:
 
 .scroller-edges {
   overflow-x: auto;
+  scroll-padding-inline: {{css.edge_fade.length}};
   animation: edges linear;
   animation-timeline: scroll(self inline);
-  mask-image: linear-gradient(
-    to right,
-    transparent,
-    oklch(0 0 none) var(--fade-start),
-    oklch(0 0 none) calc(100% - var(--fade-end)),
-    transparent
-  );
+  mask:
+    linear-gradient(oklch(0 0 none), oklch(0 0 none)) no-clip subtract,
+    linear-gradient(to right, oklch(0 0 none), transparent) left / var(--fade-start) 100% no-repeat no-clip,
+    linear-gradient(to left, oklch(0 0 none), transparent) right / var(--fade-end) 100% no-repeat no-clip;
 }
+
+.scroller-edges:dir(rtl) { mask-size: auto, var(--fade-end) 100%, var(--fade-start) 100%; }
 ```
 
 Rules:
@@ -196,8 +213,90 @@ Rules:
 - Any value can go in the keyframes, keywords included, such as flipping a row to `row-reverse`
   when it overflows.
 - Write no fallback. Without scroll timelines the row scrolls without the fade.
-- Gradient directions have no logical keyword, so `to right` stays physical: for right-to-left
-  text, repeat the `mask-image` with `to left` in a `:dir(rtl)` rule.
+- The first mask layer keeps everything, and the other two take one band away from it. `no-clip` is
+  what lets the scroller's own outline show past its border box.
+- Mask positions and gradient directions have no logical keyword, so the bands stay physical, and the
+  `:dir(rtl)` rule swaps their lengths.
+
+## Progress line that follows scroll: `progress-line-that-follows-scroll`
+
+Why: the browser ties the line to the scroll position itself, with no scroll listener and no
+component state.
+
+Baseline: [`animation-timeline`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/animation-timeline#browser_compatibility),
+[`animation-range`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/animation-range#browser_compatibility).
+
+Use it for a line that fills beside an article as it is read, or for a bar that shows how far down
+the page the reader is.
+
+```html
+<div class="reading-progress" aria-hidden="true"></div>
+
+<div class="article">
+  <div class="article-line" aria-hidden="true"></div>
+  <div>…</div>
+</div>
+```
+
+```css
+.article { display: flex; }
+
+/* Decoration: finished by default */
+.article-line {
+  inline-size: {{css.border_px.strong}}px;
+  background: currentColor;
+  transform-origin: top;
+}
+
+/* Information: hidden by default */
+.reading-progress {
+  display: none;
+  position: fixed;
+  inset-block-start: 0;
+  inset-inline: 0;
+  block-size: {{css.border_px.strong}}px;
+  background: currentColor;
+  transform-origin: left;
+}
+
+.reading-progress:dir(rtl) { transform-origin: right; }
+
+@keyframes fill-down {
+  from { scale: 1 0; }
+}
+
+@keyframes fill-across {
+  from { scale: 0 1; }
+}
+
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .article-line {
+      animation: fill-down linear both;
+      animation-timeline: view();
+      animation-range: entry-crossing;
+    }
+
+    .reading-progress {
+      display: block;
+      animation: fill-across linear both;
+      animation-timeline: scroll(root);
+    }
+  }
+}
+```
+
+Rules:
+
+- `linear` keeps the line level with the scroll position. Any other curve makes it run ahead or
+  trail.
+- `entry-crossing` runs from the moment the line's start edge meets the bottom of the viewport until
+  its end edge does, so the fill keeps pace with the content entering the screen.
+- `both` holds the empty line before the range and the finished one after it.
+- The two fallbacks differ on purpose. A decorative line without support is drawn in full. A progress
+  indicator carries information, so it is never shown finished: it stays hidden, or a scroll listener
+  writes one transform per frame, never component state (the `web-performance` concern, "Nothing
+  re-renders per frame").
 
 ## Anchor targets that clear a sticky header: `anchor-targets-that-clear-a-sticky-header`
 
