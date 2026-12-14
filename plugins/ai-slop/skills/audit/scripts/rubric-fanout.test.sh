@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# test-scope: plugins/ai-slop/skills/audit/SKILL.md
 set -uo pipefail
 
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
@@ -25,7 +26,7 @@ mkdir -p "$HOME" "$CLAUDE_PROJECT_DIR"
 
 # shellcheck source=lib/test-helpers.sh
 source "$SCRIPT_DIR/lib/test-helpers.sh"
-EXPECTED_CASES=186
+EXPECTED_CASES=187
 
 assert_eq() {
   if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "$3" "$2"; fi
@@ -137,6 +138,9 @@ assert_contains "extract: and the cap decline" "$out" "reason=cap"
 assert_contains "extract: the U+26A0 counter-sign ruling rides along" "$out" "U+26A0"
 # shellcheck disable=SC2016  # literal backticks, not a command substitution
 assert_contains "extract: the terse rule: reason ruling rides along" "$out" 'A terse `rule: reason` line'
+# That section says its entries are never findings, so no rubric entry may follow its heading.
+assert_eq "extract: no rubric entry sits under the human-writing heading" \
+  "$(printf '%s\n' "$out" | sed '1,/^## Signs of human writing/d' | grep -cE '^- (v1|residual): rubric')" 0
 bash "$FANOUT" extract --out "$TEST_TMPDIR/rubric.md"
 assert_eq "extract --out: writes the same text" "$(cat "$TEST_TMPDIR/rubric.md")" "$out"
 for slug in significance-inflation chatbot-artifacts stacked-hedging; do
@@ -147,7 +151,7 @@ done
 # rubric passed 10,000 characters, and a call that failed for another reason cut its middle out.
 RUBRIC="$SCRIPT_DIR/../reference/rubric.md"
 assert_eq "rubric.md: holds the whole extract (regenerate: see its first lines)" \
-  "$(sed '1,/^<!-- rubric-fanout.sh extract -->$/d' "$RUBRIC")" "$out"
+  "$(sed -e '1,/^<!-- BEGIN GENERATED: rubric\. /d' -e '/^<!-- END GENERATED: rubric -->$/,$d' "$RUBRIC")" "$out"
 # Read returns at most 25,000 tokens a call; 3 bytes a token is a low estimate for English prose.
 assert_eq "rubric.md: fits one Read call" "$(($(wc -c <"$RUBRIC") <= 75000))" 1
 step3="$(awk '/^3\. \*\*Apply the rubric\*\*/ { p = 1 } /^4\. / { p = 0 } p' "$SCRIPT_DIR/../SKILL.md")"

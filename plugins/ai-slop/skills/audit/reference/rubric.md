@@ -1,9 +1,10 @@
-# Rubric entries
+# AI-writing rubric
 
-Generated from [catalog.md](catalog.md). Do not edit: change the catalog, then replace everything
-below the marker with the output of `scripts/rubric-fanout.sh extract`.
+The entries of [catalog.md](catalog.md) that a reader judges, then the counter-signs.
 
-<!-- rubric-fanout.sh extract -->
+<!-- BEGIN GENERATED: rubric. Edit catalog.md, then replace this region with the output of scripts/rubric-fanout.sh extract -->
+## Rubric entries
+
 ### rule-significance-inflation: Undue emphasis on significance, legacy, and broader trends
 
 - detectability: mechanical (phrase core), judgment (residual)
@@ -77,36 +78,6 @@ below the marker with the output of `scripts/rubric-fanout.sh extract`.
 - applicability: general-prose
 - v1: rubric
 - Abrupt tone, vocabulary, or structure change inside one document relative to its history.
-
-## Signs of human writing
-
-Counter-signs: evidence against AI authorship. Catalogued for the rubric's calibration, never
-emitted as findings.
-
-A leading `U+26A0` (warning sign) opening a caveat line is not a counter-sign. It is an emoji
-used as a section marker, which the detector reports under `rule-emoji-formatting` (the fix is
-a text label such as "Caveat:"), so it never lowers a rubric verdict.
-
-### rule-pre-llm-text: Age of text relative to ChatGPT launch
-
-- detectability: mechanical
-- applicability: general-prose
-- v1: recorded-only
-- Text predating November 2022 cannot be modern-LLM output. Git history gives this for free.
-
-### rule-explainable-choices: Ability to explain editorial choices
-
-- detectability: judgment
-- applicability: general-prose
-- v1: recorded-only
-- An author who can articulate why a choice was made.
-
-### rule-human-syntax: Syntax inconsistent with LLM output
-
-- detectability: mechanical
-- applicability: general-prose
-- v1: recorded-only
-- Constructions models rarely produce.
 
 ### rule-chatbot-artifacts: Chat-turn residue and sycophancy
 
@@ -304,3 +275,33 @@ a text label such as "Caveat:"), so it never lowers a rubric verdict.
 - Reported, from a contributor guide: "Fork, branch per fix, PR w/ tests, wait CI green."
   Declined: the same steps as a numbered checklist in a skill's operative instructions.
 
+## Signs of human writing
+
+Counter-signs: evidence against AI authorship. Catalogued for the rubric's calibration, never
+emitted as findings.
+
+A leading `U+26A0` (warning sign) opening a caveat line is not a counter-sign. It is an emoji
+used as a section marker, which the detector reports under `rule-emoji-formatting` (the fix is
+a text label such as "Caveat:"), so it never lowers a rubric verdict.
+
+### rule-pre-llm-text: Age of text relative to ChatGPT launch
+
+- detectability: mechanical
+- applicability: general-prose
+- v1: recorded-only
+- Text predating November 2022 cannot be modern-LLM output. Git history gives this for free.
+
+### rule-explainable-choices: Ability to explain editorial choices
+
+- detectability: judgment
+- applicability: general-prose
+- v1: recorded-only
+- An author who can articulate why a choice was made.
+
+### rule-human-syntax: Syntax inconsistent with LLM output
+
+- detectability: mechanical
+- applicability: general-prose
+- v1: recorded-only
+- Constructions models rarely produce.
+<!-- END GENERATED: rubric -->

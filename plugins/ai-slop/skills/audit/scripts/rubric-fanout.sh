@@ -494,13 +494,14 @@ cmd_extract() {
   [[ -r "$CATALOG" ]] || die "extract: cannot read catalog: $CATALOG"
   # shellcheck disable=SC2016  # an awk program, not a shell expansion
   local prog='
+    BEGIN { print "## Rubric entries\n" }
     function flush() { if (rubric) printf "%s", buf; buf = ""; rubric = 0; inrule = 0 }
     { sub(/\r$/, "") }
     /^## / { flush(); human = ($0 ~ /^## Signs of human writing[[:space:]]*$/) }
     /^### / { flush(); if (!human && $0 ~ /^### rule-/) inrule = 1 }
-    human { print; next }
+    human { signs = signs $0 "\n"; next }
     inrule { buf = buf $0 "\n"; if ($0 ~ /^- (v1|residual): rubric([[:space:]]|$)/) rubric = 1 }
-    END { flush() }'
+    END { flush(); sub(/\n+$/, "\n", signs); printf "%s", signs }'
   if [[ -n "$out" ]]; then
     awk "$prog" "$CATALOG" >"$out" || die "extract: cannot write $out"
   else

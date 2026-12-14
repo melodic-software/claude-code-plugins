@@ -33,8 +33,8 @@ Two layers:
 2. A judgment rubric applied by the skill for tells no script can rule on: superficial analysis,
    promotional tone, vague attribution, elegant variation, false ranges, colon crutches,
    abstract metaphor jargon, figures of speech standing in for facts, over-compressed prose,
-   mechanism-free claims. (Significance inflation ships as a *script* rule, not a rubric tell,
-   because its stock-phrase core is mechanical.)
+   mechanism-free claims. Significance inflation, chatbot phrases and stacked hedging are in both
+   layers: the script reports their stock phrases, and the rubric reports what it cannot match.
 
 The rule inventory in [`skills/audit/reference/catalog.md`](skills/audit/reference/catalog.md) is
 distilled from Wikipedia's
