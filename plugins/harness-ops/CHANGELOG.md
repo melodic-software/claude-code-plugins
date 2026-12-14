@@ -3,6 +3,12 @@
 All notable changes to the `harness-ops` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.3.2] - 2026-12-14
+
+### Fixed
+
+- **`behavior-probes`: the `rule-matching` summary names where the absolute operand sits.** It now says the `git diff --no-index` pair covers an absolute operand outside the cwd, in an added working directory, matching the cases. It said "outside the session's directory", which read as if a path outside every working directory was covered.
+
 ## [13.3.1] - 2026-12-14
 
 ### Fixed
