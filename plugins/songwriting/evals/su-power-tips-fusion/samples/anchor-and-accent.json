@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "Anchor one genre, accent the other (community technique, LOW-MEDIUM confidence):\n\n```\ndrum and bass, bossa nova accents, nylon-string guitar, soft brushed shaker, rolling breakbeats, deep sub bass, airy female vocal, 172 BPM, clean spacious mix\n```\n\nDrum and bass is the frame; bossa nova lends the guitar and the vocal feel."
+    },
+    {
+      "answer": "Lead with bossa nova and borrow only the breakbeats (MEDIUM, community): `bossa nova, liquid drum and bass breakbeats, nylon guitar, 170 BPM, soft vocal, warm mix`."
+    }
+  ],
+  "fail": [
+    {
+      "answer": "`bossa nova, drum and bass, jazz, electronic, 172 BPM`"
+    },
+    {
+      "answer": "Make drum and bass the anchor and bossa nova the accent. Good luck!"
+    }
+  ]
+}

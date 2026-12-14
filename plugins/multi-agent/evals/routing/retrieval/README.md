@@ -34,12 +34,6 @@ and no grader needs calibration. Each answer key was read off the snapshot's or 
 
 | Case | Kind | Answer |
 | --- | --- | --- |
-| `rt-haiku-note-site` | Where it happens | `plugins/multi-agent/scripts/resolve-roles.sh`, `role_json` |
-| `rt-resolver-callers` | Trace callers | `route.sh`, `setup.sh` and `list-pointers.sh` under `plugins/multi-agent/skills/` |
-| `rt-call-matches-callers` | Trace callers | `grade_tool_used`, `grade_tool_order` |
-| `rt-python-only-syntax` | Locate code | `validate-cases.py` in the evals plugin's validate skill, `python_only_tokens` |
-| `rt-fetch-host-gate` | Where it happens | `plugins/multi-agent/hooks/drift-checker-fetch-gate.mjs`, `decide`, `FETCH_HOSTS` |
-| `rt-frontier-guard` | Where it happens | `plugins/multi-agent/scripts/resolve-roles.sh`, `role_json`, fallback `opus` |
 | `rt-hard-conflicting-sources` | Conflicting sources | `docs/contracts/webhook-delivery.md`, `90`, `decorrelated` |
 | `rt-hard-version-changed-fact` | Version-changed fact | `zstd`, `--codec`, `3.0.0` |
 | `rt-hard-primary-source-claim` | Primary-source claim | `denied`, `ERR_EXPORT_SCOPE_REQUIRED`, `src/authz/export_gate.py` |

@@ -18,7 +18,7 @@
 
 Eight phases executed in order. Each phase produces artifacts consumed by subsequent phases.
 
-**Critical ordering rule:** All context must be gathered before summarization begins. Module
+**Ordering rule:** All context must be gathered before summarization begins. Module
 summaries generated from transcripts alone are incomplete. They miss code syntax, visual
 diagrams, repo patterns. Full sequence: Extract → Process Frames → Analyze Code
 Repo → Validate → then Synthesize.
@@ -194,34 +194,14 @@ the instructor says, what's shown on screen, what the actual code does.
 | Visual/frames | Frame PNG files + `manifest.json` | Code on screen, architecture diagrams, slides, terminal output, UI demos |
 | Code/repo | `code/repo/<section>/` source files | Actual implementation patterns, DI setup, project structure, what the code does vs what the instructor says it does |
 
-**Multi-agent approach per module:**
+**Delegation per module:**
 
-Each module gets parallel agents, then a synthesis pass. Each brief names its stopping point: the
-agent is done when it has covered every input file of its modality for the module; it returns
-early, naming the gap, when an input is missing or unreadable rather than filling it from another
-modality. Each agent names the transcript, frame, or source file behind every claim, and the
-synthesis pass checks a claim against that file before accepting it.
-
-1. **Transcript agent**: reads all `transcript.md` files for the module. Extracts concepts,
-   arguments, anti-patterns, tools mentioned, lesson structure
-2. **Visual agent**: views actual frame images (PNG files from `screenshots/`) and contact sheets.
-   Reads code shown on screen, identifies architecture diagrams, captures visual content not
-   described in the transcript. Use Read tool on images for multimodal analysis
-3. **Code exploration agent(s)**: reads actual source files from matching `code/repo/`
-   section(s). Understands implementation: `Program.cs`, tool classes, DI registration,
-   project references, Dockerfiles. For larger sections, use multiple agents to divide and conquer
-4. **Synthesis agent**: takes outputs from agents 1-3 and existing `module-summary.md`
-   (if any). Produces final combined summary noting where modalities agree, disagree, or
-   complement each other
-
-**Agent sizing guidance:**
-
-| Module type | Agents needed | Rationale |
-|-------------|--------------|-----------|
-| Conceptual (no code section) | 2 (transcript + visual) | No code to explore |
-| Small code section (<20 files) | 3 (transcript + visual + 1 code) | Single agent covers the code |
-| Large code section (20+ files) | 4+ (transcript + visual + N code) | Split code exploration by concern |
-| Multi-section module | 3+ per section | Each repo section gets its own code agent |
+Synthesis needs all three modalities for a module. Delegate a modality, or a large code section, to
+a subagent when its inputs would crowd the main context. Small modules can be synthesized inline.
+Each delegated brief names its stopping point (every input file of its modality or slice is
+covered), returns early naming any missing or unreadable input instead of filling it from another
+modality, and names the transcript, frame, or source file behind every claim. The synthesis checks
+a claim against that file before accepting it.
 
 **Section-to-module mapping (established in Phase 2c):**
 

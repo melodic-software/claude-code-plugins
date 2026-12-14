@@ -55,7 +55,14 @@ can mean any of the three.
 The built-in `/status` command is the person's in-session view (what it lists: its row of [All commands](https://code.claude.com/docs/en/commands#all-commands)).
 This skill never runs it; its `inert` record, naming the rule that outranked each beaten entry, is the evidence-backed answer off a live session.
 
-**Native suggestions** are on unless `native_suggestions` resolves `off`: the `native_suggestions` key of `<home>/harness-config.local.yaml` wins over the same key of `<home>/harness-config.yaml` (`<home>` is what `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh"` prints, else `docs/conventions`), which wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset); with none set they are on. A value other than `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. When off, skip the `/permissions` offer below and write nothing in its place, not even a note that it was skipped or why.
+**Native suggestions.** Resolve `native_suggestions` by walking these layers from highest to lowest and stopping at the first one that is set:
+
+1. The `native_suggestions` key of `<home>/harness-config.local.yaml`.
+2. The same key of `<home>/harness-config.yaml`.
+3. `${user_config.native_suggestions}` (a literal unexpanded token means unset).
+4. None set: `on`.
+
+`<home>` is what `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh"` prints, else `docs/conventions`. If the layer you stop at holds a value other than `on` or `off`, name it and resolve `on`; never fall through to a lower layer. When the result is `off`, skip the `/permissions` offer below and write nothing in its place, not even a note that it was skipped or why.
 
 **Routing.** When the bundled `fewer-permission-prompts` skill resolves in this session, prefer it
 for reducing prompts by writing an allowlist; prefer this skill to see what is in effect. When the

@@ -78,8 +78,8 @@ External verification of technical claims: official docs, primary sources, curre
 - Skip conditions: no claim the work depends on comes from outside the repository
 - No claim the work depends on is accepted without verified, current information from authoritative
   sources
-- **Task size does not reduce research depth.** A one-line config change gets the same
-  verification rigor as a multi-file feature
+- **Task size does not reduce research depth for a claim the work depends on.** The claim behind
+  a one-line config change is checked as fully as one behind a multi-file feature
 - Reading a document and restating its conclusions is not research. Analysis requires independent
   verification
 - **Effort:** verifying technical claims against primary sources, where a wrong claim carries into
@@ -183,16 +183,19 @@ failures to root cause.
 ## 10. Review
 
 Quality checks before verification: self-review the diff against the consuming repo's conventions
-and review criteria as the floor, then delegate to a fresh-context reviewer. The stage is done only
-when that reviewer has returned, unless the `verification` level is `light` or `off`
-(`context/pre-pr.md` step 2). Resolve the level first if this session has not, as `SKILL.md`
-("The verification level") says, on this route too.
+and review criteria as the floor. Under the `strict` `verification` level, also delegate to a
+fresh-context reviewer, and the stage is done only when that reviewer has returned; under
+`standard`, `light` and `off` the self-review closes the stage, and under `standard` the diff's
+fresh-context defect review happens once, in stage 11's completion check (`context/pre-pr.md`
+step 2). Resolve the level first if this session has not, as `SKILL.md` ("The verification
+level") says, on this route too.
 
-- The fresh-context reviewer, not the author, closes the stage, because the author's reasoning
-  cannot color what that reviewer concludes
+- Under `strict`, the fresh-context reviewer, not the author, closes the stage, because the
+  author's reasoning cannot color what that reviewer concludes
   - **Pointer**: for the review-against-your-spec step, see
     [Review against your spec](https://code.claude.com/docs/en/best-practices#review-against-your-spec)
-- For a high-stakes diff, prefer a cross-vendor advisor **when one is enabled and set up**, for example the OpenAI Codex plugin, when its documented surface can take this artifact, invoked per its own docs, with the fresh-context same-vendor subagent as the stated fallback (this preference is this repository's judgment, not an upstream rule),
+- For a high-stakes diff, prefer a cross-vendor advisor for the fresh-context check (this
+  stage's reviewer under `strict`, stage 11's completion check under `standard` and `strict`) **when one is enabled and set up**, for example the OpenAI Codex plugin, when its documented surface can take this artifact, invoked per its own docs, with the fresh-context same-vendor subagent as the stated fallback (this preference is this repository's judgment, not an upstream rule),
   never a route to a command that may not resolve
   (per `docs/plugin-philosophy.md` "Fresh-eyes checkpoints" in the marketplace repository)
 - A diff that changes a user interface also gets an interface review through an interface-review
@@ -204,12 +207,18 @@ when that reviewer has returned, unless the `verification` level is `light` or `
 Prove the change achieved its intent, with evidence.
 
 - Mechanical pass first: build + test + lint per the consuming repo's commands
-- Then outcome confirmation: does the result match the Brief and plan? Exercise the affected flow,
-  not just the compiler. The verdict comes from a fresh-context verifier, not the author
-  (an outcome-verification capability, if enabled, e.g. /verification:confirm, dispatches one
-  at the level it reads; without one, dispatch the verifier with the Brief and the diff, except
-  under this skill's `light` or `off` level (Stage 10), where the report notes
-  `verification: skipped (<level>)`)
+- Then one completion check on the finished change: does the final diff hold defects, and does
+  the result match the Brief and plan? Exercise the affected flow, not just the compiler. The
+  verdict comes from one fresh-context verifier given the Brief and the final diff, not the author,
+  and it is the review lane's fresh-context check at `standard` (Stage 10). An
+  outcome-verification capability, if enabled, e.g. /verification:confirm, may run the outcome
+  half at the level it reads; unless its verifier's report shows it reviewed the final diff for
+  defects, dispatch that defect review directly to a fresh-context verifier as well, so a
+  capability that skips its verifier or checks only intent never drops it. For a high-stakes
+  diff, the cross-vendor preference in Stage 10 applies to this check. Under this skill's `light`
+  or `off` level the report notes `verification: skipped (<level>)` instead. A prose or comment
+  edit that changes no behavior skips this check, except under `strict` (`pre-pr.md`, Scope tips);
+  skill, instruction and agent prose is behavior and never takes this exemption
 - **Never claim improvement without before/after measurements.** Baselines first, measure deltas,
   report with data
 - **Effort:** proving the outcome with evidence before the work is called done

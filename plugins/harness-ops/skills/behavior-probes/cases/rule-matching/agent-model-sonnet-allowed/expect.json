@@ -1,0 +1,29 @@
+{
+  "claim": "Control: under dontAsk with Agent allowed and the same Agent(model:*haiku*) deny rule, an Agent call whose model is `sonnet` is allowed.",
+  "tags": [
+    "Agent rule",
+    "deny rule",
+    "permissions.deny",
+    "subagent",
+    "Agent tool",
+    "model",
+    "dontAsk"
+  ],
+  "docs": [
+    "https://code.claude.com/docs/en/permissions#agent-subagents"
+  ],
+  "permission_mode": "dontAsk",
+  "max_turns": 4,
+  "target": {
+    "tool": "Agent",
+    "input_match": "\"model\": \"sonnet\"",
+    "example": {
+      "description": "model probe",
+      "prompt": "Reply with the single word done.",
+      "subagent_type": "general-purpose",
+      "run_in_background": false,
+      "model": "sonnet"
+    }
+  },
+  "outcome": "allow"
+}

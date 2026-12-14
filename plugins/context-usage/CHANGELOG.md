@@ -5,6 +5,24 @@ All notable changes to the `context-usage` plugin.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.1.9] - 2026-12-14
+
+### Fixed
+
+- **The cloud and headless capture record no longer calls one path "the conservative path".** The bullet's heading now says the fail-open rule is unchanged, which is what its body states.
+
+## [8.1.8] - 2026-12-14
+
+### Fixed
+
+- **`unknown` has one definition across the reference documents.** The reader contract and the cloud and headless capture record say `unknown` means there is no reading and each consumer takes the path it states for that case, in place of sentences that gave every consumer one fixed conservative route.
+
+## [8.1.7] - 2026-12-14
+
+### Changed
+
+- **`setup`: explains why it reads named files instead of searching the plugin directory.** A search passed the deeply nested plugin cache path can fail to start on some hosts, while reading a named file still works.
+
 ## [8.1.6] - 2026-12-12
 
 ### Changed

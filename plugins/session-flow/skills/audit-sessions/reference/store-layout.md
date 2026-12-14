@@ -13,6 +13,7 @@ D/audit-sessions/
   reports/machine/<stamp>.json, <stamp>.md          --scope machine (the default)
   reports/<state-key>/<stamp>.json, <stamp>.md      --scope project
   correction-verdicts.json                          the correction lens's verdicts, deleted once merged
+  observer/<since>_<until>/                         one observer labeling run: events, sample, packets, labels, report
 ```
 
 ## Store

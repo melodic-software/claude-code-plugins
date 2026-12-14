@@ -171,7 +171,8 @@ except the pointer swap that **Cutting text** exempts ([Measurement](#measuremen
   line naming the rule. Each pair shows the input the skill is given (a described change, a
   request) and the output it should produce from it, labeled apart, as in `Input:`/`Output:`.
   A `Bad:`/`Good:` contrast of two outputs is not such a pair, because it never shows which
-  input calls for the good output. Name a default tool, and an escape hatch
+  input calls for the good output. Set each multi-line example apart from the instructions, in
+  its own fenced block or `<example>` tags (several in `<examples>`). Name a default tool, and an escape hatch
   only with its trigger.
 - Deterministic work goes in a bundled script. SKILL.md cites it as
   `${CLAUDE_SKILL_DIR}/scripts/<name>` with the verb ("Run" to execute, "See" to read), forward
@@ -327,6 +328,14 @@ pointer to its live upstream section, as the
 [upstream-pointer rule](https://github.com/melodic-software/claude-code-plugins/blob/main/.claude/rules/skill-bodies-state-current-rules.md)
 requires, needs no eval run; a removed sentence giving a reason the skill acts on still does, or it
 stays. A cut to a description also re-measures triggering on the probes (steps 3 and 4).
+
+For a skill run on Claude Fable (the Fable 5 guide says skills written for earlier models can be
+too prescriptive), judge removing older prescriptive text by a blinded ablation: the comparator above
+plus the eval run, for each candidate skill. Step 6 stays the ship bar. Edit a skill only in a
+reviewed change, never mid-task from the session that is using it.
+
+- **Pointer**: see [Fable 5 guide, recommended scaffolding
+  changes](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5#recommended-scaffolding-changes).
 
 **Re-auditing shipped skills.** On each model release, re-audit every shipped skill against this
 page on the new model, since a line the previous model needed may now fail the deletion test. Each

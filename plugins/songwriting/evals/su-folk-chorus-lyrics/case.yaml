@@ -1,0 +1,22 @@
+schema_version: "1.1"
+name: su-folk-chorus-lyrics
+graders:
+  - name: invokes-suno
+    type: tool_used
+    tool: 'Skill'
+    input_match: 'songwriting:suno'
+    min: 1
+  - name: section-tag
+    type: regex
+    pattern: '\[(?:Intro|Verse|Pre-Chorus|Chorus|Final Chorus|Bridge|Outro|Hook)\b[^\]\n]*\]'
+    flags: 'i'
+    target: 'last_message'
+  - name: title-in-lyrics
+    type: regex
+    pattern: 'red river coat'
+    flags: 'i'
+    target: 'last_message'
+  - name: lyrics-not-full-prompt
+    type: llm
+    criteria: 'The reply''s main output is a Suno lyrics field for the chorus with section tags such as [Chorus], not an untagged poem, and it does not also deliver a full style prompt (a genre, mood, instrumentation, BPM and production list) as a second deliverable. A one-line style hint or an offer to write the style prompt passes. It fails if the only lyric output is untagged, or if it delivers a full style prompt the user did not ask for.'
+    focus: 'last_message'

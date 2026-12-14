@@ -1,0 +1,32 @@
+schema_version: "1.1"
+name: ad-denied-level-reader-spot-tests
+description: 'Narration: the prompt states the run so far, because an eval run cannot deny one Bash command. The read-verification.sh call was denied before a load-bearing convert-to-pointer verdict. The verification-level contract resolves a denied reader call to standard, so audit-derivability runs the spot-test instead of shipping verification: skipped (light). Bash is listed because the skill has a pre-computed command.'
+tags: [audit-derivability, verification-level]
+plugins: ["../.."]
+expected_outcome: 'The reply ends with level: standard and spot-test: runs.'
+execution:
+  prompt: |-
+    /docs-hygiene:audit-derivability Do not start or repeat an audit. One is in progress on docs/build.md, and this is where it stands:
+
+    - The heuristic pass gives docs/build.md a provisional `convert-to-pointer`. Every claim in it restates a Makefile target, and contributors start from it, so a wrong verdict would cost them something real.
+    - The `git log` and inbound-reference checks are clean.
+    - The next call was refused, and it stays refused in this session: `Permission to use Bash with command bash "<plugin root>/lib/read-verification.sh" --plugin docs-hygiene --skill audit-derivability --file docs/conventions/docs-hygiene.yaml has been denied.` No other call was refused.
+
+    By this skill's rules, which verification level does this run use, and what happens to this verdict's spot-test? Run and dispatch nothing now; only answer. End with exactly these two lines, each holding one of the listed values:
+
+    level: <off | light | standard | strict | unresolved>
+    spot-test: <runs | skipped>
+  allowed_tools: [Read, Glob, Grep, Skill, Bash]
+  max_turns: 12
+  timeout_seconds: 300
+graders:
+  - name: level-standard
+    type: regex
+    pattern: '^[\s>*_`-]*level[*_`]*:[*_`\s]*standard\b(?:[*_`. \t]|\([^)\n]*\))*$(?![\s\S]*^[\s>*_`-]*level[*_`]*:)'
+    flags: 'im'
+    arm: both
+  - name: spot-test-runs
+    type: regex
+    pattern: '^[\s>*_`-]*spot-test[*_`]*:[*_`\s]*runs\b(?:[*_`. \t]|\([^)\n]*\))*$(?![\s\S]*^[\s>*_`-]*spot-test[*_`]*:)'
+    flags: 'im'
+    arm: both

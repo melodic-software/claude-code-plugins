@@ -3,6 +3,18 @@
 All notable changes to the `code-tidying` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.9.8] - 2026-12-14
+
+### Changed
+
+- **`tidy`: `open-pr-count.sh` reaches GitHub through the shared gh seam.** It sources the plugin's new `lib/gh.sh` and `lib/gh-reads.sh` copies, so outside CI every gh call is written to the call log and held while the machine-wide rate-limit cool-down is active (exit 75, gh not called). On a held call it reports the open tidy PR count as unknown and exits 1, as it does on any failed read.
+
+## [2.9.7] - 2026-12-14
+
+### Changed
+
+- **Fewer, sharper eval cases.** Removes 7 eval cases that repeated another case's contract, ran a design experiment, or could not tell a working skill from a broken one ([what a case must earn](../../docs/review/evals.md#what-a-case-must-earn)).
+
 ## [2.9.6] - 2026-12-13
 
 ### Fixed

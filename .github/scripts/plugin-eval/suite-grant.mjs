@@ -107,6 +107,22 @@ export function suiteGrant(selected, readOnly, given = []) {
   return { grant, missing };
 }
 
+const SHELLS = new Set(["Bash", "PowerShell"]);
+
+const shellsIn = (tools) => [...new Set(tools.map(bareName).filter((tool) => SHELLS.has(tool)))];
+
+/**
+ * Each selected case tagged `<suite>-no-shell` that this grant hands a shell tool, or that declares
+ * one itself (`own`). A grant reaches every case in the run, so such a case runs only in a dispatch
+ * of its own tag, and one that declares a shell contradicts its tag and runs in none.
+ */
+export function shellConflicts(selected, grant) {
+  const shells = shellsIn(grant);
+  return selected
+    .map((item) => ({ case: item.name, tag: item.tags.find((tag) => tag.endsWith("-no-shell")), shells, own: shellsIn(item.tools) }))
+    .filter((item) => item.tag !== undefined && (item.shells.length > 0 || item.own.length > 0));
+}
+
 export function parseGrant(raw) {
   return String(raw ?? "")
     .split(",")
@@ -150,10 +166,19 @@ export function main(argv = process.argv.slice(2), stdin = () => readFileSync(0,
     }
     error(`::warning::CLAUDE_CODE_SUBPROCESS_ENV_SCRUB is off for this run; Bash subprocesses can see the Claude credentials. Dispatched by ${options["--dispatcher"]}.`);
   }
-  for (const item of missing) {
+  const conflicts = shellConflicts(selected, grant);
+  const contradictory = new Set(conflicts.filter((item) => item.own.length > 0).map((item) => item.case));
+  for (const item of missing.filter((entry) => !contradictory.has(entry.case))) {
     error(`::error::allow-tools leaves out tools case ${item.case} declares in allowed_tools: ${item.tools.join(", ")}; leave allow-tools empty to grant every selected case's tools, or add these`);
   }
-  if (missing.length > 0) {
+  for (const item of conflicts) {
+    if (item.own.length > 0) {
+      error(`::error::case ${item.case} carries the ${item.tag} tag but declares ${item.own.join(", ")} in its own allowed_tools, so no dispatch can run it; drop the tool or the tag from the case`);
+      continue;
+    }
+    error(`::error::case ${item.case} carries the ${item.tag} tag, so it must run with no shell tool, but this run grants ${item.shells.join(", ")} to every case; dispatch it alone with tag ${item.tag} and no shell in allow-tools`);
+  }
+  if (missing.length > 0 || conflicts.length > 0) {
     return 1;
   }
   const bad = grant.find((tool) => /[,\n]/.test(tool) || tool.startsWith("-"));

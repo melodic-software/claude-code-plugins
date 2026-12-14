@@ -3,6 +3,12 @@
 All notable changes to the `speech` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.0.10] - 2026-12-14
+
+### Changed
+
+- **`narrate`: the openai voice instructions sit in `<openai_voice_instructions>` tags**, marked as tone text for the voice, not instructions to Claude.
+
 ## [2.0.9] - 2026-12-12
 
 ### Changed

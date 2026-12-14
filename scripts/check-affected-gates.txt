@@ -87,6 +87,7 @@ exec-form-windows-probe ci-only whole-repo scanner, scripts/check-exec-form-wind
 fixture-git-isolation ci-only whole-repo scanner, scripts/check-fixture-git-isolation.sh --check
 fleet-audit-doc-grammar ci-only whole-repo scanner, scripts/check-fleet-audit-doc-grammar.sh --check
 fleet-finding-test-coverage ci-only whole-repo scanner, scripts/check-fleet-finding-test-coverage.sh --check
+gh-seam-coverage ci-only whole-repo scanner, scripts/check-gh-seam-coverage.sh --check
 hook-exec-form ci-only whole-repo scanner, scripts/check-hook-exec-form.sh
 hook-slow-shapes ci-only whole-repo scanner, scripts/check-hook-slow-shapes.sh
 hook-wiring-liveness ci-only whole-repo scanner, scripts/check-hook-wiring-liveness.sh

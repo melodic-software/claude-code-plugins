@@ -4,7 +4,7 @@ Usage: `/corrections:codify count-checks [--since <YYYY-MM-DD>] [--until <YYYY-M
 
 - An argument other than these three options, a `--since` or `--until` value that is not a real
   day as `YYYY-MM-DD`, a `--since` after `--until`, or a `--bucket` other than `week` or `month`:
-  print the usage line above and STOP. These are checked before any history is read.
+  print the usage line above and stop. These are checked before any history is read.
 
 `count-checks` is read-only. It reads default-branch git history and nothing else: it writes no
 file, calls no forge, appends no buffer row and runs no proof.

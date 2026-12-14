@@ -40,7 +40,7 @@ emits the results labeled unverified instead of skipping them.
 - A plugin whose team file sits at a fixed path whatever the convention home passes it with
   `--file <path>`, and the convention home is not read: `bugs`, `discovery`,
   `docs-hygiene`, `education`, `implementation`, `mutation-testing`, `planning`, `playbooks`,
-  `session-flow`, `testing`, `verification` and `work-items` pass `--file docs/conventions/<plugin>.yaml`. Without `--file` the file is `<home>/<plugin>.yaml`.
+  `session-flow`, `testing` and `verification` pass `--file docs/conventions/<plugin>.yaml`. Without `--file` the file is `<home>/<plugin>.yaml`.
 - **Team layer only, read from the default branch.** Floor direction `team-only`
   ([config-cascade](../config-cascade/README.md#sanctioned-exception-class-policy-floor-precedence-inversion)):
   the file is read at `origin/<default>` after a fetch, never the working tree, so a branch cannot
@@ -54,6 +54,11 @@ emits the results labeled unverified instead of skipping them.
 - An invalid value at either key (not `off`, `light`, `standard` or `strict`, or a list or map),
   and a file that does not parse, are named and resolve `standard`: a team that set a level keeps
   a floor through a typo. A failed fetch reads the last fetched copy and says it may be stale.
+- An adopting skill need not grant `read-verification.sh` in `allowed-tools`, so the call may
+  prompt. A refused or denied call resolves `standard` with that reason. Unlike the skips above,
+  where the reader ran and found that no team level applies, a denial is a session permission
+  event, not repository state: the session cannot tell whether the team set a level, so it keeps
+  the floor instead of resolving `light`.
 
 ## Interactions with other settings
 
@@ -94,8 +99,8 @@ every run.
 | every `/discipline` corrector on the shared method but `/discipline:scrutinize-dont-coast`, and `/discipline:sweep-all` | the fresh-context confirmation of a clean audit on critical work (shared method, step 2), the fresh-context re-derivation (step 3) and the fan-out tiers' dispatch; `strict` takes do-your-research's fan-out tier at `full` depth |
 | `/education:quiz-me` | the fresh-context answer-key pass |
 | `/planning:plan` | the plan-reviewer dispatch in Step 3; `strict` dispatches it for every plan, which `plan_stress_test`'s `auto` otherwise skips on LOW plans; under `light` and `off` the user's own request for a plan review or stress-test still dispatches it |
-| `/session-flow:orchestrate`, `/session-flow:workflow`, `/session-flow:retro` | imperative 3's verifier in a primed session; the fresh-context reviewer in pre-PR step 2, without which Stage 10 is not done; retro's single-pass analysis and scoring under `retro_lenses: 1` |
-| `/harness-config:audit-automation-gaps` | the fresh-context refusal gate (2.3), whose verdicts `light` lists as `unverified`, and the Phase 4 step 6 reviewer |
+| `/session-flow:orchestrate`, `/session-flow:workflow`, `/session-flow:retro` | imperative 3's completion check in a primed session; pre-PR step 7's fresh-context completion check (defects and outcome on the final diff), with `strict` adding step 2's fresh-context reviewer, without which Stage 10 is not done under `strict`; retro's single-pass analysis and scoring under `retro_lenses: 1` |
+| `/harness-config:audit-automation-gaps` | the fresh-context refusal gate (2.3), whose verdicts `light` lists as `unverified`, and the Phase 4 step 5 reviewer |
 | `/harness-config:audit-instructions` | the Phase C verifiers (per lane, B2 and I33) |
 | `/harness-config:audit-pass` | the Phase 5 apply-verify dispatch and the Phase 6 main-session verification |
 | `/harness-config:audit-prompting-postures` | the Phase D verifier, on proposals and on verdicts |
@@ -123,7 +128,6 @@ every run.
 | `/playbooks:fable-5` | the fresh-context verifier gate (orchestration chapter, "Fresh-context verification"); the self-review floor runs at every level, and `strict` drops the mechanical-batch exemption |
 | `/plugin-quality:audit` | the adversarial re-examination step, the product: `light` labels the findings `unverified`; `standard` keeps its `high`-effort gate and `strict` runs it at every effort |
 | `/songwriting:co-write`, `/songwriting:revise` | the hard gate's skeptic refutation row; `standard` keeps it skippable by the writer's named reason, and `strict` runs it on every batch; the rubric's counted passes run at every level |
-| `/work-items:work` | the bug path's step 2 capture check, a fresh-context subagent per reproduction capture; `light` leaves the runs unconfirmed |
 | `/codebase-health:audit` | the Phase 2 separate false-positive validator; `strict` dispatches it after an inline Phase 1 too, and `light` reports the findings `unverified` |
 | `/developer-experience:build-cli` | the review mode's fresh-context reviewer, the product: `light` runs the review in the main session and labels every gap `unverified`; `strict` dispatches the reviewer for every review |
 | `/harness-ops:audit-install-state` | the fresh-context cross-review (evidence-discipline section 5); `strict` dispatches it for a single-agent run too |

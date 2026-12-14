@@ -20,7 +20,7 @@
           "min": "1.6"
         }
       },
-      "degrade": "Without jq, the destructive-command guard fails closed: it blocks every destructive pattern it can see, with no acknowledgement path, until jq is installed. The branch audit also skips pull-request evidence.",
+      "degrade": "Without jq, the destructive-command guard fails closed: it blocks every destructive pattern it can see in the raw hook input, whether or not a clean run is open, until jq is installed. The branch audit also skips pull-request evidence.",
       "install": {
         "docs": "https://jqlang.org/download/",
         "brew": "jq",

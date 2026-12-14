@@ -9,6 +9,8 @@
 #      one that never came up, an open breaker, or a telemetry read that errored
 
 set -uo pipefail
+# shellcheck source=../../../lib/gh.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../../../lib/gh.sh"
 
 jq() { command jq "$@" | tr -d '\r'; }
 
@@ -199,7 +201,7 @@ telemetry_fully_fixtured() {
 
 require_gh() {
   telemetry_fully_fixtured && return 0
-  command -v gh >/dev/null 2>&1 || {
+  gh_present || {
     err "gh not found (required unless --telemetry-json covers every read)"
     exit 4
   }

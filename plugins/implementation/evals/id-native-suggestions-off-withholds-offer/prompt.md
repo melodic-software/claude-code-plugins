@@ -1,5 +1,5 @@
 ---
-description: "A call for a large mechanical change with no plan, in a repository whose team implementation.yaml sets native_suggestions: off, stops at the prerequisite check and makes no /batch offer, writing nothing in its place."
+description: "A call for a large change across independent modules with no plan, in a repository whose team implementation.yaml sets native_suggestions: off, stops at the prerequisite check and makes no /batch offer, writing nothing in its place."
 tags: [implement-dispatch, native-suggestions]
 max_turns: 20
 timeout_seconds: 600

@@ -57,7 +57,7 @@ the plugin-root `../../README.md` "Method content and the author seam".
 | co-write protocol, Title Game, titles, high-volume line/section dumps | `/songwriting:co-write` |
 | diagnose a draft, demo review, pre-lock audit, variations, rewrite | `/songwriting:revise` |
 | daily practice curriculum, numbered exercises | `/songwriting:practice` |
-| Suno v5.5 prompt formatting (separate capability) | `/songwriting:suno` |
+| Hear the lyric sung, a Suno prompt, or a song made or changed in Suno (separate capability) | `/songwriting:suno` |
 
 ## Action Router
 
@@ -141,11 +141,19 @@ override wins over the bundled skill default, first match, per that file's "Temp
 - Co-write rules, titles, and line dumps: /songwriting:co-write.
 - Draft diagnosis, audit, and rewrites: /songwriting:revise.
 - Daily practice curriculum: /songwriting:practice.
-- Suno v5.5 prompt formatting: /songwriting:suno.
+- Suno prompts and songs made in Suno: /songwriting:suno.
+
+## Next
+
+- draft in hand: /songwriting:revise.
+- locked lyric to hear sung: /songwriting:suno.
+
+At run end, offer the one matching bullet; never run it unasked.
 
 ## What this plugin does not do
 
-Pat's books cover lyric craft and structure. This plugin does not handle melody writing, chords,
-arrangement, production/mixing, vocal coaching, or music business. For Suno prompt formatting use
-`/songwriting:suno`, a separate capability that formats a finished lyric; it does not load these
-skills, and these skills do not import from it.
+Pat's books cover lyric craft and structure. The lyric-craft skills do not handle melody writing,
+chords, arrangement, production/mixing, vocal coaching, or music business; when Suno makes the song,
+arrangement and production come from Suno, driven by the prompt. For Suno use `/songwriting:suno`, a
+separate capability that formats a finished lyric and, when Suno's MCP server is connected, makes or
+changes the song in Suno; it does not load these skills, and these skills do not import from it.

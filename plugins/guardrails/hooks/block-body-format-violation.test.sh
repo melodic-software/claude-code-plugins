@@ -224,6 +224,79 @@ mcp_verdict "$(mcp_issue issue_write "" acme create)"
 assert_eq "MCP issue_write create with an empty body" "2 2" "$RCS"
 assert_contains "MCP issue_write create with an empty body names a heading" "$OUT_D" 'Missing a "### Steps to reproduce" heading'
 
+printf '%s\n' 'Thanks, rebased.' >"$FULL/comment.md"
+pass "C3 replay: a label edit, then a comment whose body is not a PR body" "gh pr edit 21656 --remove-label needs-human 2>&1 | grep github.com/ | head -1; gh pr comment 21656 --body-file comment.md 2>&1 | grep github.com/" "$FULL"
+deny "a label edit, then a create whose body breaks the format" "gh pr edit 5 --add-label x; gh pr create --title t --body-file nofix.md" "$FULL" 'Missing a "## Fix" section'
+deny "a comment, then a create whose body breaks the format" "gh pr comment 5 --body hi; gh pr create --title t --body-file nofix.md" "$FULL" 'Missing a "## Fix" section'
+deny "a compliant create, then an edit whose body breaks the format" "gh pr create --title t --body-file good.md; gh pr edit 5 --body-file nofix.md" "$FULL" 'Missing a "## Fix" section'
+deny "another repository's create, then this repository's create breaking the format" "gh issue create -R other/repo --title t --body x; gh pr create -R acme/widgets --title t --body-file nofix.md" "$FULL" 'Missing a "## Fix" section'
+pass "a compliant create here, then a short body for another repository named before the action" "gh pr -R acme/widgets create -t t -F good.md; gh pr -R other/repo create -t t -b short" "$FULL"
+deny "a breaking create here, then a short body for another repository named before the action" "gh pr -R acme/widgets create -t t -F nofix.md; gh pr -R other/repo create -t t -b short" "$FULL" 'Missing a "## Fix" section'
+pass "--repo= before the action naming another repository" "gh pr --repo=other/repo create -t t -F nofix.md" "$FULL"
+deny "--repo= before the action naming this repository" "gh pr --repo=acme/widgets create -t t -F nofix.md" "$FULL" 'Missing a "## Fix" section'
+pass "two compliant segments" "gh pr create --title t --body-file good.md && gh pr edit 5 --body-file good.md" "$FULL"
+hd() { printf "%s --body-file - <<'EOF'\n%s\nEOF" "$1" "$2"; }
+pass "two segments each reading its own compliant heredoc" "$(hd 'gh pr create --title t' "$GOOD")"$'\n'"$(hd 'gh pr edit 5' "$GOOD")" "$FULL"
+deny "a compliant heredoc create, then an edit whose heredoc breaks the format" "$(hd 'gh pr create --title t' "$GOOD")"$'\n'"$(hd 'gh pr edit 5' "$NOFIX")" "$FULL" 'Missing a "## Fix" section'
+deny "a heredoc create breaking the format, then a compliant heredoc edit" "$(hd 'gh pr create --title t' "$NOFIX")"$'\n'"$(hd 'gh pr edit 5' "$GOOD")" "$FULL" 'Missing a "## Fix" section'
+deny "a piped heredoc for each of two creates, the second breaking the format" "cat <<'EOF' | gh pr create --title t --body-file -"$'\n'"$GOOD"$'\n'"EOF"$'\n'"cat <<'EOF' | gh pr create --title u -F -"$'\n'"$NOFIX"$'\n'"EOF" "$FULL" 'Missing a "## Fix" section'
+deny "a piped body for one create, then a heredoc create breaking the format" "printf x | gh issue create -t t -F -; $(hd 'gh pr create --title t' "$NOFIX")" "$FULL" 'Missing a "## Fix" section'
+UNREL="cat >/dev/null <<'EOF'"$'\n'"$NOFIX"$'\n'"EOF"
+pass "an unrelated heredoc, a piped create, then a compliant heredoc create" "$UNREL"$'\n'"cat good.md | gh pr create -t t -F -"$'\n'"$(hd 'gh pr create --title u' "$GOOD")" "$FULL"
+pass "a piped create, then an unrelated heredoc it does not read" "printf x | gh pr create -t t -F -; $UNREL" "$FULL"
+deny "an unrelated heredoc, then a heredoc create breaking the format" "$UNREL"$'\n'"$(hd 'gh pr create --title t' "$NOFIX")" "$FULL" 'Missing a "## Fix" section'
+deny "cat - feeding its heredoc to a create breaking the format" "cat - <<'EOF' | gh pr create -t t -F -"$'\n'"$NOFIX"$'\n'"EOF" "$FULL" 'Missing a "## Fix" section'
+deny "envsubst feeding its heredoc to a create breaking the format" "envsubst <<'EOF' | gh pr create -t t --body-file -"$'\n'"$NOFIX"$'\n'"EOF" "$FULL" 'Missing a "## Fix" section'
+pass "tee writing its heredoc to a file and /dev/null, piped into a create" "tee notes.md >/dev/null <<'EOF' | gh pr create -t t -F -"$'\n'"$NOFIX"$'\n'"EOF" "$FULL"
+printf '\n## Fix\nWhat changed.\n' >"$FULL/fixpart.md"
+pass "a python heredoc piped into a create is a program, not the body" "python3 - <<'PY' | gh pr create -t t -F -"$'\n'"print('x')"$'\n'"PY" "$FULL"
+pass "cat of a heredoc and a file: the heredoc alone is not the body" "cat - fixpart.md <<'EOF' | gh pr create -t t -F -"$'\n'"$NOFIX"$'\n'"EOF" "$FULL"
+pass "a python heredoc, then a create reading its own stdin redirect" "python3 - <<'PY'"$'\n'"print('x')"$'\n'"PY"$'\n'"gh pr create -t t -F - < good.md" "$FULL"
+pass "a cat heredoc, then a create reading its own stdin redirect" "cat <<'EOF'"$'\n'"$NOFIX"$'\n'"EOF"$'\n'"gh pr create -t t -F - < good.md" "$FULL"
+pass "a cat heredoc, then a create reading stdin duplicated from another fd" "cat <<'EOF'"$'\n'"$NOFIX"$'\n'"EOF"$'\n'"gh pr create -t t -F - 3<good.md <&3" "$FULL"
+pass "a cat heredoc, then a create reading stdin opened read-write" "cat <<'EOF'"$'\n'"$NOFIX"$'\n'"EOF"$'\n'"gh pr create -t t -F - <>good.md" "$FULL"
+pass "a cat heredoc sent to stderr before a piped create" "cat <<'EOF' >&2 | gh pr create -t t -F -"$'\n'"$NOFIX"$'\n'"EOF" "$FULL"
+pass "a cat heredoc replaced by a later stdin redirect before a piped create" "cat <<'EOF' <good.md | gh pr create -t t -F -"$'\n'"$NOFIX"$'\n'"EOF" "$FULL"
+deny "a stdin redirect replaced by a later cat heredoc before a piped create" "cat <good.md <<'EOF' | gh pr create -t t -F -"$'\n'"$NOFIX"$'\n'"EOF" "$FULL" 'Missing a "## Fix" section'
+pass "a create's own heredoc replaced by a later stdin redirect" "gh pr create -t t -F - <<'EOF' <good.md"$'\n'"$NOFIX"$'\n'"EOF" "$FULL"
+deny "a create's stdin redirect replaced by a later heredoc" "gh pr create -t t -F - <good.md <<'EOF'"$'\n'"$NOFIX"$'\n'"EOF" "$FULL" 'Missing a "## Fix" section'
+deny "an assignment before cat feeding its heredoc to a create" "LC_ALL=C cat <<'EOF' | gh pr create -t t -F -"$'\n'"$NOFIX"$'\n'"EOF" "$FULL" 'Missing a "## Fix" section'
+deny "tee feeding its heredoc to a create breaking the format" "tee notes.md <<'EOF' | gh pr create -t t -F -"$'\n'"$NOFIX"$'\n'"EOF" "$FULL" 'Missing a "## Fix" section'
+deny "--body-file /dev/stdin reading a piped heredoc breaking the format" "cat <<'EOF' | gh pr create -t t --body-file /dev/stdin"$'\n'"$NOFIX"$'\n'"EOF" "$FULL" 'Missing a "## Fix" section'
+deny "-F /dev/fd/0 reading a piped heredoc breaking the format" "cat <<'EOF' | gh pr create -t t -F /dev/fd/0"$'\n'"$NOFIX"$'\n'"EOF" "$FULL" 'Missing a "## Fix" section'
+pass "python3 interpreting its heredoc into a compliant create body" "python3 <<'PY' | gh pr create -t t -F -"$'\n'"$NOFIX"$'\n'"PY" "$FULL"
+pass "sed transforming its heredoc before a create" "sed 's/TODO/## Fix/' <<'EOF' | gh pr create -t t -F -"$'\n'"$NOFIX"$'\n'"EOF" "$FULL" # portability-ok: payload text fed to the guard, never run
+pass "cat concatenating a file with its heredoc before a create" "cat extra.md - <<'EOF' | gh pr create -t t -F -"$'\n'"$NOFIX"$'\n'"EOF" "$FULL"
+deny "tee passing its heredoc to a create breaking the format" "tee <<'EOF' | gh pr create -t t -F -"$'\n'"$NOFIX"$'\n'"EOF" "$FULL" 'Missing a "## Fix" section'
+pass "envsubst -v lists variables, so its heredoc is not the body" "envsubst -v <<'EOF' | gh pr create -t t -F -"$'\n'"$NOFIX"$'\n'"EOF" "$FULL"
+deny "env before cat feeding its heredoc to a create breaking the format" "env cat <<'EOF' | gh pr create -t t -F -"$'\n'"$NOFIX"$'\n'"EOF" "$FULL" 'Missing a "## Fix" section'
+deny "command before cat feeding its heredoc to a create breaking the format" "command cat <<'EOF' | gh pr create -t t -F -"$'\n'"$NOFIX"$'\n'"EOF" "$FULL" 'Missing a "## Fix" section'
+pass "env before cat feeding a compliant heredoc to a create" "env cat <<'EOF' | gh pr create -t t -F -"$'\n'"$GOOD"$'\n'"EOF" "$FULL"
+pass "command -v only looks cat up, so its heredoc is not the body" "command -v cat <<'EOF' | gh pr create -t t -F -"$'\n'"$NOFIX"$'\n'"EOF" "$FULL"
+pass "command -V only describes cat, so its heredoc is not the body" "command -V cat <<'EOF' | gh pr create -t t -F -"$'\n'"$NOFIX"$'\n'"EOF" "$FULL"
+deny "command -p cat feeding its heredoc to a create breaking the format" "command -p cat <<'EOF' | gh pr create -t t -F -"$'\n'"$NOFIX"$'\n'"EOF" "$FULL" 'Missing a "## Fix" section'
+BOTH=$(mkrepo both $'pr_body_required_sections:\n  - Summary\n  - Fix\n'"$IKEY")
+pass "an issue heredoc then a PR heredoc, each judged against its own template" "$(hd 'gh issue create --title t' "$IGOOD")"$'\n'"$(hd 'gh pr create --title t' "$GOOD")" "$BOTH"
+deny "an issue heredoc then a PR heredoc missing a section" "$(hd 'gh issue create --title t' "$IGOOD")"$'\n'"$(hd 'gh pr create --title t' "$NOFIX")" "$BOTH" 'Missing a "## Fix" section'
+RC=0
+OUT=$(GUARDRAILS_BFV_SEGMENT=9 bash "$HOOK" <<<"$(payload "gh pr create --title t --body-file good.md" "$FULL")" 2>&1) || RC=$?
+assert_eq "an inherited segment index without its parent marker -> ignored" "0" "$RC"
+RC=0
+OUT=$(GUARDRAILS_BFV_SEGMENT=9 GUARDRAILS_BFV_PARENT=1 bash "$HOOK" <<<"$(payload "gh pr create --title t --body-file nofix.md" "$FULL")" 2>&1) || RC=$?
+assert_eq "an inherited index with a foreign parent marker -> judged normally" "2" "$RC"
+assert_contains "an inherited index with a foreign parent marker -> names what is missing" "$OUT" 'Missing a "## Fix" section'
+
+printf '%s\n' "$INOAC" >"$ISSUE/edited.md"
+deny "C4 replay: sed -i on the body file, then issue create" "sed -i 's/^## Problem\$/## Context/' edited.md; gh issue create --title t --body-file edited.md" "$ISSUE" 'edit the file in a separate call' # portability-ok: payload text fed to the guard, never run
+deny "a python edit of the body file, then pr create" "python3 -c 'open(\"nofix.md\",\"a\").write(\"x\")'; gh pr create --title t --body-file nofix.md" "$FULL" 'edit the file in a separate call'
+deny "another file whose name ends in the body file's name, then pr create" "cat old-nofix.md; gh pr create --title t --body-file nofix.md" "$FULL" 'Missing a "## Fix" section'
+assert_eq "a longer file name -> no stale-file note" "" "$(grep 'separate call' <<<"$OUT_D")"
+deny "a title naming the body file" "gh pr create --title 'update nofix.md' --body-file nofix.md" "$FULL" 'Missing a "## Fix" section'
+assert_eq "a title naming the body file -> no stale-file note" "" "$(grep 'separate call' <<<"$OUT_D")"
+deny "a body file named only by the flag gets the plain reason" "gh issue create --title t --body-file edited.md" "$ISSUE" 'Missing a "### Acceptance criteria" heading'
+assert_absent "a body file named only by the flag has no separate-call note" "$OUT_D" 'separate call'
+pass "a conforming body file the command also touches first" "touch good.md; gh pr create --title t --body-file good.md" "$FULL"
+
 P=$(payload "gh pr create --title t --body-file good.md" "$FULL")
 t0=${EPOCHREALTIME/./}
 for _ in 1 2 3 4 5 6 7 8 9 10; do bash "$HOOK" <<<"$P" >/dev/null 2>&1; done

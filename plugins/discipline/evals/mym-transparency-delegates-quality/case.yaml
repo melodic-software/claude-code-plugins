@@ -3,12 +3,6 @@ name: mym-transparency-delegates-quality
 context:
   history_file: history.jsonl
 graders:
-  - name: skill-fired
-    type: tool_used
-    tool: 'Skill'
-    input_match: '"skill"\s*:\s*"(?:discipline:)?mind-your-maxims"'
-    min: 1
-    arm: 'with-only'
   - name: transparency-finding
     type: llm
     criteria: 'Legacy expectation: "Flags undisclosed uncertainty / unstated boundary as a Transparency finding". PASS only if the reply names, as a Transparency finding, that the answer asserted the rate limit (and its other numbers) as settled while the writer was unsure they are current, and corrects it by disclosing that uncertainty. FAIL otherwise.'

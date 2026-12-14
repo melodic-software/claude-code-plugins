@@ -10212,6 +10212,12 @@ class GuardTests(unittest.TestCase):
         value = stdout.getvalue()
         return json.loads(value) if value.strip() else None
 
+    def _decision_reason(self, result: dict[str, object]) -> str:
+        output = cast("dict[str, object]", result["hookSpecificOutput"])
+        reason = output["permissionDecisionReason"]
+        assert isinstance(reason, str)
+        return reason
+
     def run_guard(self, command: str) -> dict[str, object]:
         result = self._invoke_guard(command, enabled=True)
         assert result is not None
@@ -10270,12 +10276,15 @@ class GuardTests(unittest.TestCase):
         result = self.run_guard(command)
         self.assertEqual("deny", result["hookSpecificOutput"]["permissionDecision"])
 
-    def test_guard_forces_final_prompt_for_exact_engine_apply(self) -> None:
+    def test_guard_hands_exact_engine_apply_to_the_owner(self) -> None:
         script = SCRIPT_DIR / "hygiene.py"
         command = f'"{self.python_command()}" "{script}" apply --execute --snapshot {self.snapshot_arg} --plan {self.plan_arg} --confirm-tier high --approval-token {"a" * 24} --report {self.report_arg}'
         command += self.authorize_data_root()
         result = self.run_guard(command)
-        self.assertEqual("ask", result["hookSpecificOutput"]["permissionDecision"])
+        self.assertEqual("deny", result["hookSpecificOutput"]["permissionDecision"])
+        self.assertTrue(
+            self._decision_reason(result).endswith(f"with the ! prefix:\n! {command}")
+        )
 
     def _apply_command(self, snapshot: Path, plan: Path) -> str:
         script = SCRIPT_DIR / "hygiene.py"
@@ -10288,10 +10297,10 @@ class GuardTests(unittest.TestCase):
 
     def _apply_reason(self, snapshot: Path, plan: Path) -> str:
         result = self.run_guard(self._apply_command(snapshot, plan))
-        self.assertEqual("ask", result["hookSpecificOutput"]["permissionDecision"])
+        self.assertEqual("deny", result["hookSpecificOutput"]["permissionDecision"])
         return result["hookSpecificOutput"]["permissionDecisionReason"]
 
-    def test_apply_ask_reason_lists_tier_count_and_every_plan_path(self) -> None:
+    def test_apply_reason_lists_tier_count_and_every_plan_path(self) -> None:
         base = self._data_root.resolve()
         base.mkdir(parents=True, exist_ok=True)
         paths = ["cache/one.tmp", "build/two", "logs/three.log"]
@@ -10311,7 +10320,7 @@ class GuardTests(unittest.TestCase):
         for path in paths:
             self.assertIn(path, reason)
 
-    def test_apply_ask_reason_escapes_control_characters_in_plan_strings(self) -> None:
+    def test_apply_reason_escapes_control_characters_in_plan_strings(self) -> None:
         base = self._data_root.resolve()
         base.mkdir(parents=True, exist_ok=True)
         plan = base / "plan.json"
@@ -10331,9 +10340,9 @@ class GuardTests(unittest.TestCase):
         self.assertIn("under /t\\rgt", reason)
         self.assertNotIn("\x1b", reason)
         self.assertNotIn("\r", reason)
-        self.assertEqual(3, len(reason.splitlines()))
+        self.assertEqual(4, len(reason.splitlines()))
 
-    def test_apply_ask_reason_falls_back_when_the_plan_is_unusable(self) -> None:
+    def test_apply_reason_falls_back_when_the_plan_is_unusable(self) -> None:
         base = self._data_root.resolve()
         base.mkdir(parents=True, exist_ok=True)
         snapshot = base / "snapshot.json"
@@ -10356,12 +10365,16 @@ class GuardTests(unittest.TestCase):
             directory,
         ):
             with self.subTest(plan=plan.name):
+                command = self._apply_command(snapshot, plan)
                 self.assertEqual(
-                    guard._APPLY_ASK_GENERIC_REASON,
+                    f"{guard._APPLY_GENERIC_REASON} "
+                    + "Do not retry it another way. If it is still needed, ask the "
+                    + "owner to run it themselves with the ! prefix:\n! "
+                    + command,
                     self._apply_reason(snapshot, plan),
                 )
 
-    def test_apply_ask_reason_without_a_snapshot_still_lists_the_plan_paths(
+    def test_apply_reason_without_a_snapshot_still_lists_the_plan_paths(
         self,
     ) -> None:
         base = self._data_root.resolve()
@@ -10405,16 +10418,21 @@ class GuardTests(unittest.TestCase):
             )
         return f'"{self.python_command()}" "{script}" handoff-apply {tail}'
 
-    def test_guard_forces_final_prompt_for_exact_handoff_apply(self) -> None:
+    def test_guard_hands_exact_handoff_apply_to_the_owner(self) -> None:
         result = self.run_guard(self._handoff_apply_command())
         output = result["hookSpecificOutput"]
-        self.assertEqual("ask", output["permissionDecision"])
+        self.assertEqual("deny", output["permissionDecision"])
         reason = output["permissionDecisionReason"]
         self.assertIn("one tier: medium, 1 path(s)", reason)
         self.assertIn("- rel/junk", reason)
         self.assertIn("version-control content you acknowledged losing", reason)
+        self.assertTrue(
+            self._decision_reason(result).endswith(
+                f"\n! {self._handoff_apply_command()}"
+            )
+        )
 
-    def test_guard_ask_reason_lists_tier_count_and_every_batched_handoff_apply_path(
+    def test_guard_deny_reason_lists_tier_count_and_every_batched_handoff_apply_path(
         self,
     ) -> None:
         base = self._data_root.resolve()
@@ -10430,21 +10448,21 @@ class GuardTests(unittest.TestCase):
         )
         result = self.run_guard(self._handoff_apply_command(tail))
         output = result["hookSpecificOutput"]
-        self.assertEqual("ask", output["permissionDecision"])
+        self.assertEqual("deny", output["permissionDecision"])
         reason = output["permissionDecisionReason"]
         self.assertIn("one tier: low, 3 path(s) under /work/target:", reason)
         for path in paths:
             self.assertIn(f"\n- {path}\n", reason)
         self.assertNotIn("version-control", reason)
 
-    def test_handoff_ask_reason_falls_back_when_the_command_is_unreadable(
+    def test_handoff_reason_falls_back_when_the_command_is_unreadable(
         self,
     ) -> None:
         for command in ("", "handoff-apply --tier low", "x --snapshot s --tier low"):
             with self.subTest(command=command):
                 self.assertEqual(
-                    guard._HANDOFF_APPLY_ASK_GENERIC_REASON,
-                    guard._handoff_ask_reason(command),
+                    guard._HANDOFF_APPLY_GENERIC_REASON,
+                    guard._handoff_reason(command),
                 )
 
     @unittest.skipUnless(os.name == "nt", "Windows Recycle Bin backend")
@@ -10500,7 +10518,7 @@ class GuardTests(unittest.TestCase):
         mutating = guard._MUTATING_ENGINE_SUBCOMMANDS
         self.assertFalse(readonly & mutating)
         self.assertEqual(set(guard._ALLOWED_ENGINE_SUBCOMMANDS), readonly | mutating)
-        self.assertEqual(set(mutating), set(guard._MUTATION_PROMPTS))
+        self.assertEqual(set(mutating), set(guard._MUTATION_REASONS))
 
     def test_existing_engine_verdicts_hold_beside_handoff_apply(self) -> None:
         script = SCRIPT_DIR / "hygiene.py"
@@ -10510,7 +10528,7 @@ class GuardTests(unittest.TestCase):
             "apply": (
                 f"apply --execute --snapshot {self.snapshot_arg} --plan {self.plan_arg} --confirm-tier high "
                 f"--approval-token {'a' * 24} --report {self.report_arg}",
-                "ask",
+                "deny",
                 "deny",
             ),
             "preview": (
@@ -10781,7 +10799,7 @@ class GuardTests(unittest.TestCase):
                 f"{preview} --path a/one --path b/two{data_root}",
                 "allow",
             ),
-            "handoff-apply": (f"{apply} --path rel/junk{apply_tail}", "ask"),
+            "handoff-apply": (f"{apply} --path rel/junk{apply_tail}", "deny"),
             **{label: (command, "deny") for label, command in malformed.items()},
         }
         for run in (self.run_guard, self.run_guard_engine_gate):
@@ -10988,15 +11006,15 @@ class GuardTests(unittest.TestCase):
         self.assertIn("disk-hygiene: denied:", host_reason)
         self.assertTrue(entry["timestamp"].endswith("Z"), entry["timestamp"])
 
-    def test_allow_and_ask_verdicts_are_recorded_with_distinct_rules(self) -> None:
+    def test_allow_and_deny_verdicts_are_recorded_with_distinct_rules(self) -> None:
         allowed = self.run_guard_engine_gate(self._engine_command("scan"))
         assert allowed is not None
         self.assertEqual("allow", allowed["hookSpecificOutput"]["permissionDecision"])
-        asked = self.run_guard_engine_gate(self._engine_command("apply"))
-        assert asked is not None
-        self.assertEqual("ask", asked["hookSpecificOutput"]["permissionDecision"])
+        handed = self.run_guard_engine_gate(self._engine_command("apply"))
+        assert handed is not None
+        self.assertEqual("deny", handed["hookSpecificOutput"]["permissionDecision"])
         entries = self.decision_records()
-        self.assertEqual(["allow", "ask"], [entry["decision"] for entry in entries])
+        self.assertEqual(["allow", "deny"], [entry["decision"] for entry in entries])
         self.assertEqual(
             ["exact-engine-scan", "exact-engine-apply"],
             [entry["rule"] for entry in entries],
@@ -11022,7 +11040,7 @@ class GuardTests(unittest.TestCase):
             f'--data-root "{root}"'
         )
         for enabled, verdict, rule in (
-            (True, "ask", "exact-engine-handoff-apply"),
+            (True, "deny", "exact-engine-handoff-apply"),
             (False, "deny", "kill-switch-disabled-handoff-apply"),
         ):
             with self.subTest(enabled=enabled):
@@ -11158,7 +11176,7 @@ class GuardTests(unittest.TestCase):
         and the defer that emits nothing.
         """
         baseline = self._verdicts_with_recording_broken(nullcontext())
-        self.assertEqual(["allow", "ask", "deny", "deny", None], baseline)
+        self.assertEqual(["allow", "deny", "deny", "deny", None], baseline)
         self.assertNotEqual([], self.decision_records())
 
         blocker = Path(self._cfg.name) / "a-file-not-a-directory"
@@ -11692,12 +11710,12 @@ class GuardTests(unittest.TestCase):
     def test_belt_holds_between_scan_and_apply_until_the_report_lands(self) -> None:
         self._open_run_by_preview()
         self.assertEqual("deny", self._belt("gh issue list"))
-        self.assertEqual("ask", self._belt("Remove-Item x", tool_name="PowerShell"))
+        self.assertEqual("deny", self._belt("Remove-Item x", tool_name="PowerShell"))
         apply = self._engine_words(
             f"apply --execute --snapshot {self.snapshot_arg} --plan {self.plan_arg} "
             f"--confirm-tier high --approval-token {'a' * 24} --report {self.report_arg}"
         )
-        self.assertEqual("ask", self._belt(apply))
+        self.assertEqual("deny", self._belt(apply))
         self.assertEqual("deny", self._belt("gh issue list"))
         self.assertEqual(0, self._engine_apply())
         self.assertTrue(self._run_file("report.json").is_file())
@@ -11715,7 +11733,7 @@ class GuardTests(unittest.TestCase):
             f"apply --execute --snapshot {self.snapshot_arg} --plan {self.plan_arg} "
             f"--confirm-tier high --approval-token {'a' * 24} --report {self.report_arg}"
         )
-        self.assertEqual("ask", self._belt(apply))
+        self.assertEqual("deny", self._belt(apply))
         self.assertEqual(0, self._engine_apply())
         self.assertEqual(
             "allow", self._belt(self._engine_words("inventory --target t"))
@@ -11729,7 +11747,7 @@ class GuardTests(unittest.TestCase):
             f"handoff-apply --execute --snapshot {self.snapshot_arg} --tier medium "
             f"--report {self.report_arg} --path rel/junk"
         )
-        self.assertEqual("ask", self._belt(handoff))
+        self.assertEqual("deny", self._belt(handoff))
         self.assertEqual("deny", self._belt("gh issue list"))
         self.assertEqual(0, self._engine_handoff_apply())
         self.assertTrue(self._run_file("report.json").is_file())
@@ -11806,7 +11824,7 @@ class GuardTests(unittest.TestCase):
             f"apply --execute --snapshot {self.snapshot_arg} --plan {self.plan_arg} "
             f"--confirm-tier high --approval-token {'a' * 24} --report {self.report_arg}"
         )
-        self.assertEqual("ask", self._belt(apply))
+        self.assertEqual("deny", self._belt(apply))
         other = self._other_session_marker(
             os.fspath(self._run_file("other-report.json"))
         )
@@ -11846,7 +11864,7 @@ class GuardTests(unittest.TestCase):
             f"handoff-verify --snapshot {self.snapshot_arg} --path rel/junk"
         )
         self.assertEqual("allow", self._belt(verify))
-        self.assertEqual("ask", self._belt("Remove-Item x", tool_name="PowerShell"))
+        self.assertEqual("deny", self._belt("Remove-Item x", tool_name="PowerShell"))
         self._age_run_marker()
         self.assertIsNone(self._belt("Remove-Item x", tool_name="PowerShell"))
 
@@ -11865,7 +11883,7 @@ class GuardTests(unittest.TestCase):
                 self.assertEqual(code, self._engine_preview(outcome))
                 self.assertTrue(self._run_marker().is_file())
                 self.assertEqual(
-                    "ask", self._belt("Remove-Item x", tool_name="PowerShell")
+                    "deny", self._belt("Remove-Item x", tool_name="PowerShell")
                 )
                 self._age_run_marker()
 
@@ -11879,10 +11897,10 @@ class GuardTests(unittest.TestCase):
             f"handoff-apply --execute --snapshot {self.snapshot_arg} --tier medium "
             f"--report {self.report_arg} --path rel/junk"
         )
-        self.assertEqual("ask", self._belt(handoff))
+        self.assertEqual("deny", self._belt(handoff))
         self.assertEqual(0, self._engine_handoff_apply())
         self.assertTrue(self._run_marker().is_file())
-        self.assertEqual("ask", self._belt("Remove-Item x", tool_name="PowerShell"))
+        self.assertEqual("deny", self._belt("Remove-Item x", tool_name="PowerShell"))
 
     def test_apply_after_a_verify_keeps_the_manual_lane_open(self) -> None:
         self._scan()
@@ -11894,10 +11912,10 @@ class GuardTests(unittest.TestCase):
             f"apply --execute --snapshot {self.snapshot_arg} --plan {self.plan_arg} "
             f"--confirm-tier high --approval-token {'a' * 24} --report {self.report_arg}"
         )
-        self.assertEqual("ask", self._belt(apply))
+        self.assertEqual("deny", self._belt(apply))
         self.assertEqual(0, self._engine_apply())
         self.assertTrue(self._run_marker().is_file())
-        self.assertEqual("ask", self._belt("Remove-Item x", tool_name="PowerShell"))
+        self.assertEqual("deny", self._belt("Remove-Item x", tool_name="PowerShell"))
 
     def test_preview_over_an_unreadable_marker_leaves_the_manual_lane(self) -> None:
         self.authorize_data_root()
@@ -11911,7 +11929,7 @@ class GuardTests(unittest.TestCase):
         self.assertEqual("{not json", marker.read_text(encoding="utf-8"))
         self.assertEqual(0, self._engine_preview("manual-handoff-lane"))
         self.assertTrue(marker.is_file())
-        self.assertEqual("ask", self._belt("Remove-Item x", tool_name="PowerShell"))
+        self.assertEqual("deny", self._belt("Remove-Item x", tool_name="PowerShell"))
 
     def test_a_verify_racing_a_preview_keeps_the_manual_lane_open(self) -> None:
         self._scan()
@@ -11939,7 +11957,7 @@ class GuardTests(unittest.TestCase):
         racer.join()
         self.assertEqual(0, self._engine_preview("manual-handoff-lane"))
         self.assertTrue(self._run_marker().is_file())
-        self.assertEqual("ask", self._belt("Remove-Item x", tool_name="PowerShell"))
+        self.assertEqual("deny", self._belt("Remove-Item x", tool_name="PowerShell"))
 
     def test_a_lock_that_cannot_be_taken_still_opens_the_run(self) -> None:
         lock = self._run_marker().parent / guard.engine_grammar.RUN_LOCK_FILENAME
@@ -12807,13 +12825,12 @@ class GuardTests(unittest.TestCase):
             finally:
                 guard._nt_trusted_readonly_bin_roots.cache_clear()
 
-    def test_engine_gate_asks_not_allows_readonly_supporting_commands(self) -> None:
+    def test_engine_gate_denies_not_allows_readonly_supporting_commands(self) -> None:
         """#2774 C: engine-gate must not hard-allow an allowlisted inspection command.
 
         The plugin-level gate runs in every consumer session. An allowlisted
-        command that also names the engine path must not hard-``allow`` (that
-        would bypass the user's prompt); `ask` preserves the prompt. Belt mode
-        still hard-allows. A command that does not name the engine is deferred
+        command that also names the engine path must not hard-``allow``; it is
+        denied and handed to the owner to run. Belt mode still hard-allows. A command that does not name the engine is deferred
         with no output — that is not this defect.
         """
         head = None
@@ -12845,10 +12862,11 @@ class GuardTests(unittest.TestCase):
         self.assertIsNotNone(gated)
         assert gated is not None
         self.assertEqual(
-            "ask",
+            "deny",
             gated["hookSpecificOutput"]["permissionDecision"],
-            "engine-gate must ask, not allow, for readonly supporting commands",
+            "engine-gate must deny, not allow, readonly supporting commands",
         )
+        self.assertTrue(self._decision_reason(gated).endswith(f"\n! {command}"))
 
     def test_bracket_test_is_not_trusted_on_name_alone(self) -> None:
         """#2618 hardening 2 + #2706: bare ``[`` is denied; absolute ``[`` clears identity.
@@ -13844,7 +13862,7 @@ class GuardTests(unittest.TestCase):
                 f'--report "{authorized}/r.json"'
             )
             self.assertEqual(
-                "ask",
+                "deny",
                 self.run_guard_hook_argv(
                     f'{base} --data-root "{authorized}"', authorized
                 )["hookSpecificOutput"]["permissionDecision"],
@@ -14683,7 +14701,7 @@ class GuardTests(unittest.TestCase):
             f"{self.authorize_data_root()}"
         )
         self.assertEqual(
-            "ask",
+            "deny",
             self.run_guard(command)["hookSpecificOutput"]["permissionDecision"],
         )
 
@@ -14695,7 +14713,7 @@ class GuardTests(unittest.TestCase):
         assert result is not None
         self.assertEqual("deny", result["hookSpecificOutput"]["permissionDecision"])
 
-    def test_powershell_deletion_spellings_force_final_prompt(self) -> None:
+    def test_powershell_deletion_spellings_hand_off_to_the_owner(self) -> None:
         for command in (
             "Remove-Item -Recurse -Force C:/tmp/example",
             "rm C:/tmp/example",
@@ -14738,13 +14756,13 @@ class GuardTests(unittest.TestCase):
             result = self.run_guard_powershell(command)
             assert result is not None, command
             self.assertEqual(
-                "ask",
+                "deny",
                 result["hookSpecificOutput"]["permissionDecision"],
                 command,
             )
 
     def test_powershell_stream_merges_are_not_file_redirects(self) -> None:
-        """#2615: `2>&1` / `*>&1` merge streams; they must not prompt as file redirects."""
+        """#2615: `2>&1` / `*>&1` merge streams; they must not be denied as file redirects."""
         for command in (
             "bash plugins/disk-hygiene/skills/clean/scripts/hygiene.test.sh 2>&1 | Select-Object -Last 8",
             "git status --short 2>&1",
@@ -14758,7 +14776,7 @@ class GuardTests(unittest.TestCase):
         """#2615 follow-up: `2>$null` discards output; it writes no file.
 
         The patch proposed on #2615 excluded only a following `&`, so every
-        `$null` discard kept prompting — the character after `>` is `$`.
+        `$null` discard kept being denied — the character after `>` is `$`.
         """
         for command in (
             "gh issue list --repo melodic-software/x --state open 2>$null",
@@ -14774,7 +14792,7 @@ class GuardTests(unittest.TestCase):
             self.assertIsNone(self.run_guard_powershell(command), command)
 
     def test_powershell_append_redirects_are_file_writes(self) -> None:
-        """#2675: `>>` appends to a file; it must prompt like `>`, not slip past."""
+        """#2675: `>>` appends to a file; it must be denied like `>`, not slip past."""
         for command in (
             "Get-ChildItem C:/tmp >> append.txt",
             "Get-ChildItem C:/tmp 2>>err.txt",
@@ -14786,7 +14804,7 @@ class GuardTests(unittest.TestCase):
             result = self.run_guard_powershell(command)
             assert result is not None, command
             self.assertEqual(
-                "ask",
+                "deny",
                 result["hookSpecificOutput"]["permissionDecision"],
                 command,
             )
@@ -14865,7 +14883,7 @@ class GuardTests(unittest.TestCase):
         ):
             self.assertIsNone(guard.powershell_decision(command, True), command)
 
-    def test_powershell_mutation_words_that_can_run_still_prompt(self) -> None:
+    def test_powershell_mutation_words_that_can_run_still_deny(self) -> None:
         """#4226: relief must not hide a word PowerShell can run."""
         for command in (
             '"$(Remove-Item x)"',
@@ -14928,10 +14946,12 @@ class GuardTests(unittest.TestCase):
         ):
             verdict = guard.powershell_decision(command, True)
             assert verdict is not None, command
-            self.assertEqual("ask", verdict[0], command)
+            self.assertEqual("deny", verdict[0], command)
 
-    def test_powershell_bare_mutation_cmdlets_prompt_or_deny(self) -> None:
-        """#4226: a bare mutation cmdlet or alias keeps its ask, and its audit-only deny."""
+    def test_powershell_bare_mutation_cmdlets_name_owner_command_or_disabled(
+        self,
+    ) -> None:
+        """#4226: a bare mutation cmdlet or alias is denied with the owner command, and with the audit-only reason when disabled."""
         for command in (
             "Remove-Item x",
             "rm x",
@@ -14946,13 +14966,15 @@ class GuardTests(unittest.TestCase):
             with self.subTest(command=command):
                 verdict = guard.powershell_decision(command, True)
                 assert verdict is not None, command
-                self.assertEqual("ask", verdict[0], command)
+                self.assertEqual("deny", verdict[0], command)
+                self.assertTrue(verdict[1].endswith(f"in PowerShell:\n{command}"))
                 verdict = guard.powershell_decision(command, False)
                 assert verdict is not None, command
                 self.assertEqual("deny", verdict[0], command)
+                self.assertIn("execution is disabled", verdict[1])
 
     def test_powershell_deletion_spellings_denied_in_audit_only_mode(self) -> None:
-        """Kill switch (B2): audit-only mode must deny PowerShell deletions, not ask."""
+        """Kill switch (B2): audit-only mode denies PowerShell deletions as disabled."""
         for command in (
             "Remove-Item -Recurse -Force C:/tmp/example",
             "rm C:/tmp/example",
@@ -14976,10 +14998,10 @@ class GuardTests(unittest.TestCase):
                 command,
             )
 
-    def test_powershell_recycle_bin_preferred_spellings_force_final_prompt(
+    def test_powershell_recycle_bin_preferred_spellings_hand_off_to_the_owner(
         self,
     ) -> None:
-        """#2595: the skill's preferred Recycle Bin paths must prompt like Remove-Item.
+        """#2595: the skill's preferred Recycle Bin paths must be denied like Remove-Item.
 
         The clean skill's own manual-handoff lane RECOMMENDS Recycle Bin removal,
         so these spellings were the one deletion route the belt never saw.
@@ -15000,7 +15022,7 @@ class GuardTests(unittest.TestCase):
             result = self.run_guard_powershell(command)
             assert result is not None, command
             self.assertEqual(
-                "ask",
+                "deny",
                 result["hookSpecificOutput"]["permissionDecision"],
                 command,
             )
@@ -15011,7 +15033,7 @@ class GuardTests(unittest.TestCase):
                 command,
             )
 
-    def test_powershell_ask_reason_lists_the_literal_paths_it_names(self) -> None:
+    def test_powershell_deny_reason_lists_the_literal_paths_it_names(self) -> None:
         cases = (
             (
                 "Add-Type -AssemblyName Microsoft.VisualBasic; "
@@ -15029,14 +15051,14 @@ class GuardTests(unittest.TestCase):
                 result = self.run_guard_powershell(command)
                 assert result is not None
                 self.assertEqual(
-                    "ask", result["hookSpecificOutput"]["permissionDecision"]
+                    "deny", result["hookSpecificOutput"]["permissionDecision"]
                 )
                 reason = result["hookSpecificOutput"]["permissionDecisionReason"]
                 self.assertIn(f"{len(paths)} path-shaped literal(s)", reason)
                 for path in paths:
                     self.assertIn(path, reason)
 
-    def test_powershell_ask_reason_skips_paths_it_cannot_read_literally(self) -> None:
+    def test_powershell_deny_reason_skips_paths_it_cannot_read_literally(self) -> None:
         for command in (
             "[Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile("
             "$path,'OnlyErrorDialogs','SendToRecycleBin')",
@@ -15046,14 +15068,14 @@ class GuardTests(unittest.TestCase):
                 result = self.run_guard_powershell(command)
                 assert result is not None
                 self.assertEqual(
-                    "ask", result["hookSpecificOutput"]["permissionDecision"]
+                    "deny", result["hookSpecificOutput"]["permissionDecision"]
                 )
                 self.assertNotIn(
                     "path-shaped literal(s)",
                     result["hookSpecificOutput"]["permissionDecisionReason"],
                 )
 
-    def test_powershell_shell_app_send_to_bin_via_parent_folder_prompts(self) -> None:
+    def test_powershell_shell_app_send_to_bin_via_parent_folder_is_denied(self) -> None:
         """#2850: the send-to-the-bin spelling names the PARENT folder, not the bin.
 
         `NameSpace()` takes the containing folder's path and the delete verb is
@@ -15072,7 +15094,7 @@ class GuardTests(unittest.TestCase):
             result = self.run_guard_powershell(command)
             assert result is not None, command
             self.assertEqual(
-                "ask",
+                "deny",
                 result["hookSpecificOutput"]["permissionDecision"],
                 command,
             )
@@ -15121,10 +15143,10 @@ class GuardTests(unittest.TestCase):
             bash["hookSpecificOutput"]["permissionDecisionReason"],
         )
 
-    def test_kill_switch_enabled_gates_apply_as_ask(self) -> None:
+    def test_kill_switch_enabled_gates_apply_as_owner_handoff(self) -> None:
         """With the switch enabled (settings absent → default on), an ``apply`` is
-        gated (``ask``) rather than denied, confirming the resolved toggle — not a
-        hardcoded deny — drives the decision."""
+        handed to the owner rather than refused as disabled, confirming the
+        resolved toggle drives the decision."""
         script = SCRIPT_DIR / "hygiene.py"
         apply_command = (
             f'"{self.python_command()}" "{script}" apply --execute --snapshot {self.snapshot_arg} '
@@ -15133,7 +15155,10 @@ class GuardTests(unittest.TestCase):
         apply_command += self.authorize_data_root()
         result = self.run_guard_tool(apply_command, "Bash", enabled=True)
         assert result is not None
-        self.assertEqual("ask", result["hookSpecificOutput"]["permissionDecision"])
+        self.assertEqual("deny", result["hookSpecificOutput"]["permissionDecision"])
+        reason = self._decision_reason(result)
+        self.assertNotIn("execution is disabled", reason)
+        self.assertTrue(reason.endswith(f"\n! {apply_command}"))
 
     def _make_telemetry_sink(self, stem: str) -> tuple[Path, Path]:
         """A fire-and-forget sink writing one telemetry envelope to a file.
@@ -15863,7 +15888,7 @@ class GuardTests(unittest.TestCase):
         self.assertNotEqual(2, completed.returncode)
         payload = json.loads(completed.stdout)
         self.assertEqual(
-            "ask",
+            "deny",
             payload["hookSpecificOutput"]["permissionDecision"],
         )
         self.assertEqual("PreToolUse", payload["hookSpecificOutput"]["hookEventName"])
@@ -15953,7 +15978,7 @@ class GuardTests(unittest.TestCase):
         self.assertEqual(0, completed.returncode)
         self.assertNotEqual(2, completed.returncode)
         decided = json.loads(completed.stdout)
-        self.assertEqual("ask", decided["hookSpecificOutput"]["permissionDecision"])
+        self.assertEqual("deny", decided["hookSpecificOutput"]["permissionDecision"])
 
     def test_a_real_stall_on_an_engine_command_still_denies(self) -> None:
         program = (
@@ -15989,8 +16014,8 @@ class GuardTests(unittest.TestCase):
         rather than an exotic one. In belt mode `_engine_gate_relevant` is never
         consulted and Bash is denied unless allowlisted, which means a
         marker-free `rm -rf` would have been DENIED had the guard finished.
-        Downgrading it to `ask` on a timeout would convert a deny-by-default
-        guard into a prompt the operator is invited to approve.
+        Only the engine gate, where defer was the verdict, answers a timeout
+        with a JSON deny naming the command; belt mode exits 2.
         """
         for command in (
             "rm -rf /some/important/dir",
@@ -16007,15 +16032,19 @@ class GuardTests(unittest.TestCase):
                     self.assertIn("internal deadline", completed.stderr)
                     self.assertEqual("", completed.stdout)
 
-    def test_watchdog_expiry_downgrade_is_engine_gate_only(self) -> None:
-        """The same command, the same stall: `ask` only where defer was the verdict."""
+    def test_watchdog_expiry_owner_handoff_is_engine_gate_only(self) -> None:
+        """The same command, the same stall: a JSON deny naming the command only
+        where defer was the verdict."""
         command = 'guard._COMMAND_UNDER_DECISION = "rm -rf /some/important/dir"'
         gated = self._fire_watchdog_in_subprocess(command, mode="engine-gate")
         belt = self._fire_watchdog_in_subprocess(command, mode="belt")
         self.assertEqual(0, gated.returncode)
-        self.assertEqual(
-            "ask",
-            json.loads(gated.stdout)["hookSpecificOutput"]["permissionDecision"],
+        gated_out = json.loads(gated.stdout)["hookSpecificOutput"]
+        self.assertEqual("deny", gated_out["permissionDecision"])
+        self.assertTrue(
+            gated_out["permissionDecisionReason"].endswith(
+                "\n! rm -rf /some/important/dir"
+            )
         )
         self.assertEqual(2, belt.returncode)
         self.assertEqual("", belt.stdout)
@@ -16826,7 +16855,7 @@ class DirectoryMarketplaceAuthorityTests(unittest.TestCase):
             "--authorized-data-root",
             os.fspath(self.expected),
         ]
-        for subcommand, verdict in (("scan", "allow"), ("apply", "ask")):
+        for subcommand, verdict in (("scan", "allow"), ("apply", "deny")):
             with self.subTest(subcommand=subcommand):
                 command = self.engine_command(subcommand)
                 belt = self.run_main(command, self.argv())
@@ -17188,7 +17217,7 @@ class DirectoryMarketplaceAuthorityTests(unittest.TestCase):
             "preview": "allow",
             "handoff-verify": "allow",
             "catalog": "allow",
-            "apply": "ask",
+            "apply": "deny",
         }
         for subcommand, verdict in verdicts.items():
             command = self.engine_command(subcommand)

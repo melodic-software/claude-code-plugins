@@ -2424,15 +2424,16 @@
       ]
     },
     "songwriting:revise": {
-      "next": [],
+      "next": [
+        "locked or changed lyric to hear in Suno: /songwriting:suno."
+      ],
       "related": [
         "Blank page, seed, or stuck fragment: /songwriting:workflow",
         "Rhyme craft dimension: /songwriting:rhyme",
         "Scansion and stability craft dimension: /songwriting:meter-prosody",
         "Song structure and form craft dimension: /songwriting:song-form",
         "Sensory imagery and cliche repair: /songwriting:object-writing",
-        "Metaphor repair: /songwriting:metaphor",
-        "Format finished lyrics for Suno: /songwriting:suno"
+        "Metaphor repair: /songwriting:metaphor"
       ]
     },
     "songwriting:metaphor": {
@@ -2504,13 +2505,17 @@
       ]
     },
     "songwriting:suno": {
-      "next": [],
-      "related": [
-        "Craft or revise lyrics before Suno formatting: /songwriting:workflow"
-      ]
+      "next": [
+        "lyric still needs craft work: /songwriting:revise.",
+        "new song to start: /songwriting:workflow."
+      ],
+      "related": []
     },
     "songwriting:workflow": {
-      "next": [],
+      "next": [
+        "draft in hand: /songwriting:revise.",
+        "locked lyric to hear sung: /songwriting:suno."
+      ],
       "related": [
         "Rhyme choice and worksheets: /songwriting:rhyme",
         "Sensory object writing, cliches, and POV: /songwriting:object-writing",
@@ -2520,7 +2525,7 @@
         "Co-write rules, titles, and line dumps: /songwriting:co-write",
         "Draft diagnosis, audit, and rewrites: /songwriting:revise",
         "Daily practice curriculum: /songwriting:practice",
-        "Suno v5.5 prompt formatting: /songwriting:suno"
+        "Suno prompts and songs made in Suno: /songwriting:suno"
       ]
     },
     "source-control:babysit-loop": {

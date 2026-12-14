@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import unicodedata
 from collections.abc import Callable
 
 _PATH_SEPARATOR = re.compile(r"[/\\:]")
@@ -139,6 +140,41 @@ def display_text(value: str) -> str:
     )
 
 
+_UNSAFE_CATEGORIES = frozenset({"Cc", "Cf", "Co", "Cn", "Cs", "Zl", "Zp", "Zs"})
+_DEFAULT_IGNORABLE = re.compile(
+    "[\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u3164\uffa0\ufe00-\ufe0f\U000e0000-\U000e0fff]"
+)
+
+
+def _display_unsafe(command: str) -> bool:
+    return any(
+        char not in "\t "
+        and (
+            unicodedata.category(char) in _UNSAFE_CATEGORIES
+            or _DEFAULT_IGNORABLE.match(char) is not None
+        )
+        for char in command
+    )
+
+
+def owner_run_tail(command: str, tool_name: str) -> str:
+    """The closing lines of a denial: hand the exact command to the owner."""
+    if _display_unsafe(command):
+        return (
+            "Do not retry it another way. The command holds characters that cannot "
+            "be shown safely, so it is not repeated for the owner to run."
+        )
+    if tool_name == "PowerShell":
+        return (
+            "Do not retry it another way. If it is still needed, ask the owner to "
+            f"run it themselves in PowerShell:\n{command}"
+        )
+    return (
+        "Do not retry it another way. If it is still needed, ask the owner to "
+        f"run it themselves with the ! prefix:\n! {command}"
+    )
+
+
 def _consume_powershell_string(command: str, index: int) -> tuple[str, str, int] | None:
     here = _POWERSHELL_HERE_STRING_OPEN.match(command, index)
     if here:
@@ -270,7 +306,7 @@ def powershell_mutation_verdict(
         )
     try:
         paths = powershell_literal_paths(command)
-    except Exception:  # noqa: BLE001 -- text only; the verdict stays "ask"
+    except Exception:  # noqa: BLE001 -- text only; the verdict stays "deny"
         paths = []
     named = (
         f" The command contains {len(paths)} path-shaped literal(s), which may not "
@@ -281,9 +317,10 @@ def powershell_mutation_verdict(
         else ""
     )
     return (
-        "ask",
-        f"{flagged}{named} Confirm only if this is the explicitly approved manual "
-        "handoff and the command touches exactly the paths you approved.",
+        "deny",
+        f"{flagged}{named} Only the owner runs a deletion outside the engine, and "
+        "only as the explicitly approved manual handoff that touches exactly the "
+        "approved paths. " + owner_run_tail(command, "PowerShell"),
     )
 
 

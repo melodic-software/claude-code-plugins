@@ -30,6 +30,28 @@ Describe 'ConvertTo-AppendixMarkdown' -Tag 'lib' {
         $md | Should -Match 'Git\.Git'
     }
 
+    It 'renders held winget upgrades in their own block with what holds each' {
+        $check = [pscustomobject]@{
+            id     = 'winget-upgrades'
+            detail = [pscustomobject]@{
+                upgrades      = @()
+                held_upgrades = @(
+                    [pscustomobject]@{
+                        name              = 'yq'
+                        id                = 'MikeFarah.yq'
+                        current_version   = '4.54.3'
+                        available_version = '4.55.0'
+                        held_by           = 'lock 4.54.3 in user-packages.json'
+                    }
+                )
+            }
+        }
+        $md = ConvertTo-AppendixMarkdown -CheckResults @($check)
+        $md | Should -Match 'winget upgrades held by a pin or lock \(1\)'
+        $md | Should -Match '\| yq \| `MikeFarah\.yq` \| 4\.54\.3 \| 4\.55\.0 \| lock 4\.54\.3 in user-packages\.json \|'
+        $md | Should -Not -Match 'winget upgrades \(0\)'
+    }
+
     It 'renders driver + event-log + hotfix blocks when present' {
         $checks = @(
             [pscustomobject]@{

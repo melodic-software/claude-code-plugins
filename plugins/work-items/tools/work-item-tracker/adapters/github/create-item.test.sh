@@ -145,6 +145,18 @@ EOF
   assert_contains "create-item with a Work status field writes the hold state to the field" "$CALLS" \
     "api -X POST -H X-GitHub-Api-Version: 2026-03-10 repos/o/r/issues/42/issue-field-values --input -"
   assert_eq "create-item with a Work status field writes needs-human, the hold, as the value" "needs-human" "$(jq -r '.issue_field_values[0].value' "$STUB/field.json")"
+  rm -f "$STUB/field.json"
+  OUT="$(WIT_HOLD_STATES_JSON='["parked"]' GH_STUB_VERSION=2.45.0 GH_STUB_FIELDS='48484079 ready\n48484079 parked\n' run_create --title t --body b --labels a,status:\ ready,status:\ parked --repo o/r)"
+  assert_eq "create-item writes a configured hold state, not the first status, as the value" "parked" "$(jq -r '.issue_field_values[0].value' "$STUB/field.json")"
+  rm -f "$STUB/field.json"
+  OUT="$(WIT_HOLD_STATES_JSON='["parked"]' GH_STUB_VERSION=2.45.0 GH_STUB_FIELDS='48484079 parked\n' run_create --title t --body b --labels a,parked --repo o/r)"
+  CALLS="$(<"$STUB/calls.log")"
+  assert_contains "create-item reads a bare configured hold state as a status name" "$CALLS" \
+    "api --method POST repos/o/r/issues -f title=t -f body=b -f labels[]=a --jq .number"
+  assert_eq "create-item writes a bare configured hold state to the field" "parked" "$(jq -r '.issue_field_values[0].value' "$STUB/field.json")"
+  rm -f "$STUB/field.json"
+  OUT="$(WIT_HOLD_STATES_JSON='["parked"]' GH_STUB_VERSION=2.45.0 GH_STUB_FIELDS='48484079 ready\n48484079 needs-human\n' run_create --title t --body b --labels status:\ ready,needs-human --repo o/r)"
+  assert_eq "create-item holds on the configured hold states alone, not the default list" "ready" "$(jq -r '.issue_field_values[0].value' "$STUB/field.json")"
   OUT="$(GH_STUB_VERSION=2.45.0 GH_STUB_FIELDS='48484079 needs-human\n' GH_STUB_FIELD_WRITE_ERR='gh: Server Error (HTTP 502)' run_create --title t --body b --labels a,needs-human --repo o/r 2>/dev/null)"
   assert_eq "create-item exits 0 when the Work status write fails and the label fallback lands" "0" "$?"
   assert_eq "create-item emits the created item after a failed Work status write" "github:o/r#42" "$(jq -r '.id' <<<"$OUT")"

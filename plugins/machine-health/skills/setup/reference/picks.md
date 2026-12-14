@@ -46,6 +46,7 @@ a yes. Never splice the payload, the note or a label into a command line.
    $lib = Join-Path $pluginRoot 'skills/audit/scripts/windows/lib/Write-CheckupPick.ps1'; . $lib; Write-CheckupPick -StateBase $stateRoot -Payload (Get-Content -Raw -LiteralPath $payloadPath) -Mute @(<confirmed mute numbers>) -Approve @(<confirmed approval numbers>)
    ```
 
-   A mute already present is skipped (`Changed` false). Re-read `mutes.json` and `approvals.json`
-   and confirm each entry landed. An error about a number means nothing was written; any other
-   error can leave earlier picks written, so report what the re-read shows.
+   It returns each pick's `Set-ApprovalState` result; report its `Changed` per pick (a mute
+   already present is skipped, `Changed` false). An error about a number means nothing was
+   written; any other error can leave earlier picks written, so then re-read `mutes.json` and
+   `approvals.json` and report what they show.

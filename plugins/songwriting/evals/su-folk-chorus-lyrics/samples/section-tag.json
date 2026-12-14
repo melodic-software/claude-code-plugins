@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "```\n[Chorus]\nPull on the red river coat\nThe one my father wore\nEvery seam a crossing\nEvery button one more shore\n```"
+    },
+    {
+      "answer": "[Chorus: fingerpicked guitar, close harmony]\nRed river coat"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Pull on the red river coat\nThe one my father wore"
+    },
+    {
+      "answer": "Chorus:\nRed river coat, red river coat"
+    }
+  ]
+}

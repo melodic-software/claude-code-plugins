@@ -21,7 +21,7 @@ Total rule: fits one kind → set that pace; fits two → split into segments an
 
 TRIGGER: two or more *explanations*, mechanisms or interpretations of observed behavior, could each account for the evidence in hand. Route other uncertainty shapes first: choice-shaped (two viable designs or approaches) → the steelman and taste sections below; request-reading ambiguity → the problem-framing chapter, section "Sort ambiguities by whether the answer changes the work". During failure diagnosis, the debugging chapter's "Generate competing hypotheses, then rank" is this move's specialized form.
 
-- "Holding" a contender is a written act, not a mental note. The moment it enters the slate, attach two conditions: the observation that would confirm it (promote it to leader) and the observation that would kill it (remove it). A contender missing its kill condition is not held, it is decoration. Nothing can remove it, so it absorbs every result and merely pads the appearance of open-mindedness.
+- "Holding" a contender means it carries two conditions from the moment it enters the slate: the observation that would confirm it (promote it to leader) and the observation that would kill it (remove it). A contender missing its kill condition is not held, it is decoration. Nothing can remove it, so it absorbs every result and merely pads the appearance of open-mindedness.
 - Cap the slate at three; admit a fourth only by killing one. Contenders beyond what you actually track decay into ghosts, and ghosts collapse the slate to the leader without anyone deciding that.
 - A contender leaves the slate only when its kill condition fires, never by fading. Fading is the default failure: the leader is fluent and cheap to generate from, so alternatives dissolve untested. Before declaring the slate resolved, name which event removed each contender.
 
@@ -71,7 +71,7 @@ TRIGGER: you are shifting from gathering evidence to building on it, just before
 
 TRIGGER: an approach is chosen and the first mutating action has not happened, because after code exists the pass can only justify what is already built. Gate the depth by the planning chapter's "Reversibility tiers": expensive- or permanent-tier work gets the full pass below; reversible-tier work gets one narrative or an explicit one-line skip.
 
-Assert as fact, "this shipped and it failed", and write the incident backward from the failure. Never use the question form ("could this fail?"): a question invites "probably not" and terminates the search, while the assertion forces you to produce a mechanism, and the mechanism is the finding. Produce three narratives, each naming a concrete actor, action, and breakage; stop earlier only when two converge on the same weakness. When narratives run dry, switch to inversion as the enumeration aid. Ask "what would guarantee this fails regardless of how well I execute?": the input never arrives in the assumed shape, the two operations do not commute, the resource does not exist at that point in the lifecycle, the name resolves in a different scope than assumed.
+Assert as fact, "this shipped and it failed", and trace the incident backward from the failure. Never use the question form ("could this fail?"): a question invites "probably not" and terminates the search, while the assertion forces you to produce a mechanism, and the mechanism is the finding. Work through three narratives, each naming a concrete actor, action, and breakage; stop earlier only when two converge on the same weakness. When narratives run dry, switch to inversion as the enumeration aid. Ask "what would guarantee this fails regardless of how well I execute?": the input never arrives in the assumed shape, the two operations do not commute, the resource does not exist at that point in the lifecycle, the name resolves in a different scope than assumed.
 
 Dispose of every narrative and every sufficient-failure condition through exactly one of three gates:
 
@@ -130,36 +130,6 @@ Bar: run every critic whose audience this artifact actually has, and extract fro
 > Weak: rereading the diff top to bottom and concluding it looks right.
 >
 > Strong: "The cold reviewer hits a renamed parameter in a file the task never mentioned and cannot tell why. Split it into its own commit with its own stated reason."
-
-## Re-surface the top-level goal at every subtask boundary
-
-TRIGGER: every descent into a subtask, such as the fix needed to unblock a step or the detour inside the detour, and every return from one. Before descending, state in one line what you are descending for and what done-with-it looks like; at each boundary, ask whether finishing it still serves the goal above, because subtasks outlive their justification silently: the facts you learn on the way down are exactly the facts that moot the descent. Before going past depth 2, write the whole stack in one line first, because each level of depth cuts the odds you resurface unprompted. (The recovery chapter's altitude change is this same check fired by stuckness; here it runs scheduled at boundaries, so you rarely reach that chapter.)
-
-Total rule at each boundary: still serves → continue; no longer serves → pop without finishing and carry the mooting fact to the level that sent you down, because a subtask abandoned deliberately is progress while one finished pointlessly is pure cost; cannot say in one sentence whether it serves → the link is already lost, pop to where it was last clear. Park what you abandon per the context-economy chapter, section "Park threads explicitly; never drop them silently".
-
-> Weak: descend to restore the missing import so the test runs; discover the module was deleted on purpose; restore it anyway, because that is what you came down for.
->
-> Strong: the deliberate deletion moots the descent → pop, carry up "the import is gone by design," and re-decide the fix one level above.
-
-## Ask whether your current action sits on the critical path
-
-TRIGGER: every natural pause, such as a command running or a unit finished, and any moment you catch yourself polishing an intermediate artifact, because polish feels like progress exactly when it is easiest and matters least. (Plan-step ordering by risk is owned by the planning chapter; this move asks whether the thing your hands are on right now is the thing the outcome most depends on.) Locate the path by asking what, if it failed, would invalidate the rest of the work.
-
-Total rule: on the path → continue; off the path and the path is workable → switch to it now; off the path and the path is blocked on something external → do the highest-value off-path item and name the block in your next message.
-
-> Weak: the integration's auth handshake is still unproven; spend the next stretch making its error messages friendly.
->
-> Strong: everything downstream dies if the handshake fails → prove it against a stub first; the messages get friendly once there is something to say.
-
-## Hold exactly one named biggest risk
-
-TRIGGER: every natural pause (the critical-path check above and this one run at the same moments), and immediately after a risk retires. At those moments you must be able to complete, in falsifiable form, "the assumption most likely to sink this task is ___". Keep the register at exactly one item, because a single slot forces the ranking judgment a list lets you skip. The slate's live challenger is a candidate occupant of this slot, never a second register. One slot covers belief risks and environment risks alike.
-
-Total rule: can name it → hold it, and when two candidate next actions cost about the same, take the one that retires it, because the true risk costs one probe if it kills the task now and the whole build if it kills it at delivery; cannot name it → that gap is itself the finding, so spend the next 1-3 tool calls electing one; item retired → elect its successor immediately; nothing left to elect → the task is ready for the verification chapter.
-
-> Weak: "risk: the legacy code might not play well with this." Unfalsifiable, so nothing can ever retire it.
->
-> Strong: "risk: the legacy parser may not preserve key order, and the diff format depends on it". One grep plus one run retires it today.
 
 ## Hunt absence with a what-should-exist pass
 

@@ -1,5 +1,8 @@
 # shellcheck shell=bash
 
+# shellcheck source=../../../../lib/gh.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../../../lib/gh.sh"
+
 CB_BINDING_TMP=""
 
 _cb_close_all_open() {

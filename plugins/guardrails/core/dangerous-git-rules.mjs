@@ -37,9 +37,6 @@ export function recordFinding(ctx, form, msg, fix) {
   if (!ctx.findings.some((f) => f.reason === reason)) {
     ctx.findings.push({ form, ruleId: form, reason });
   }
-  if (!ctx.attended || ctx.unwatched) {
-    ctx.hardStop = { decision: "deny", reason, ruleId: form, form };
-  }
 }
 
 function checkTempScratch(ctx, inv, locatingOpts) {

@@ -39,7 +39,8 @@ Report which depth ran and why (strict verification level / argument / configure
    while the trivial / non-load-bearing ones are resolved inline (and still get a ledger row);
    under **full**, every item goes through the fan-out. Dispatch per
    [`fan-out.md`](../../../context/fan-out.md): blind fresh-context subagents, bounded waves,
-   failed-subset retry.
+   failed-subset retry. Each brief asks for the verdict, every source consulted, how many
+   independent sources agreed, and the date or version each reflects.
 3. **Match the method to the item type.** An externally-verifiable item (an asserted fact, a
    concrete specific) resolves against a source or the live environment. An internal item (an
    assumption, or a load-bearing premise with no external referent) has no citation to fetch. Its

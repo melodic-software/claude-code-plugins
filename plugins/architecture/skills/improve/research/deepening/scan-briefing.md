@@ -9,6 +9,9 @@ Assemble one briefing per subagent. Each briefing has five parts: vocabulary pri
 checklist, dependency categories, badge-acceptance heuristics, and the per-candidate return schema
 with its stopping point. The examples below use the tax case from [vocabulary.md](../../../../reference/vocabulary.md);
 a real briefing names the agent's own area instead.
+Put the agent's assigned area and glossary terms in their own tag (for example `<area>`) and the
+return schema in its own tag (for example `<return_schema>`), separate from the copied vocabulary
+and checklist.
 
 ## 1. Vocabulary primer
 

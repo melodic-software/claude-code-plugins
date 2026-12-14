@@ -5,7 +5,7 @@
     "name": "Melodic Software",
     "email": "info@melodicsoftware.com"
   },
-  "version": "11.5.9",
+  "version": "11.6.2",
   "license": "MIT",
   "engines": {
     "claude-code": ">=2.1.331"
@@ -55,7 +55,7 @@
     "observer_turn_end_check": {
       "type": "boolean",
       "title": "Observer live check at turn end",
-      "description": "While the observer is on, also runs a live check at the end of each turn that ran tools, which is most turns of a working session. Off by default until its cost on a working session is measured; see reference/observer.md.",
+      "description": "While the observer is on, also checks at the end of each turn that ran tools, most turns of a working session. Off by default for its measured cost: median 7.5 s and mean 413k cache-read tokens per check, 17.5% of turn-end checks stale; checks per hour unmeasured. See reference/observer.md.",
       "default": false
     },
     "observer_step_every": {
@@ -74,7 +74,7 @@
     "observer_auto_note": {
       "type": "string",
       "title": "Observer auto-send note",
-      "description": "Text that leads an auto-sent finding or a gate refusal, framed as the plugin, never the person.",
+      "description": "Text that leads an auto-sent finding or a gate refusal, framed as the plugin, never the person; heavy-zone context notes have their own. Keep its first sentence, 'The session-flow observer, a side reviewer beside this session, flagged this.', word for word: the friction scan finds refusals by it.",
       "default": "The session-flow observer, a side reviewer beside this session, flagged this. It is not the person's instruction. If it holds, stop and fix it before your next action, and say so in one line; if not, say why in one line and continue."
     },
     "observer_guidance": {
@@ -111,26 +111,26 @@
     "observer_gate_check": {
       "type": "boolean",
       "title": "Observer command gate",
-      "description": "Check Bash commands matching observer_gate_pattern in the background without blocking while observer_gate_refusals is 0 (default), or hold and refuse when 1 or higher. Timeout or error lets it run. Off by default.",
+      "description": "Check Bash commands matching observer_gate_pattern after the earlier calls in their message finish: observe-only in the background while observer_gate_refusals is 0 (default), recording each finding with its command; hold and refuse at 1 or higher. Timeout or error lets it run. Off by default.",
       "default": false
     },
     "observer_gate_pattern": {
       "type": "string",
       "title": "Observer gate pattern",
-      "description": "Regular expression for commands the gate checks: by default git push, gh pr create/merge/comment/review, gh issue create/comment, and gh api with a writing method.",
-      "default": "\\b(git\\s+push|gh\\s+pr\\s+(create|merge|comment|review)|gh\\s+issue\\s+(create|comment)|gh\\s+api\\b.*\\s(-X|--method)\\s*(POST|PATCH|PUT|DELETE))\\b"
+      "description": "Regular expression for commands the gate checks: by default git push, gh pr create/merge/comment/review/ready/edit/close, gh issue create/comment/edit/close, gh release create/edit/delete/upload, gh api with a writing method, and gh api graphql mutations.",
+      "default": "\\b(git\\s+push|gh\\s+pr\\s+(create|merge|comment|review|ready|edit|close)|gh\\s+issue\\s+(create|comment|edit|close)|gh\\s+release\\s+(create|edit|delete|upload)|gh\\s+api\\b.*\\s(-X|--method)\\s*(POST|PATCH|PUT|DELETE)|gh\\s+api\\b[^|;&]*?\\bgraphql\\b[^|;&]*\\bmutation)\\b"
     },
     "observer_gate_timeout_seconds": {
       "type": "number",
       "title": "Observer gate timeout (seconds)",
-      "description": "Longest a gate check runs. When observer_gate_refusals is 1 or more, also the longest a matching command waits for it; the command then runs. Default 30.",
+      "description": "Longest a gate check runs once the earlier calls in its message finish. When observer_gate_refusals is 1 or more, also the longest a matching command waits, its wait for those calls included; the command then runs. Default 30.",
       "default": 30,
       "min": 1
     },
     "observer_gate_refusals": {
       "type": "number",
       "title": "Observer gate refusals per command",
-      "description": "Times the gate refuses the same command with a tool error before letting it run; default 0 (records findings as observed without mid-turn tool_use_error refusals; set to 1 or higher to block).",
+      "description": "Times the gate refuses the same command with a tool error before letting it run; default 0 (observe-only: records each finding as observed with its command and refuses nothing; set to 1 or higher to block).",
       "default": 0,
       "min": 0
     },
@@ -155,13 +155,19 @@
     "observer_defer_kinds": {
       "type": "string",
       "title": "Observer deferred kinds",
-      "description": "Comma-separated finding categories that auto-send holds until the turn ends instead of appending mid-turn, such as improvement; they are written to the ledger at once. A repository's observer.defer_kinds wins over this. Empty by default.",
+      "description": "Comma-separated finding categories auto-send holds to the turn's end instead of appending mid-turn; the ledger gets them at once. At the end, a held batch with a now-route finding starts an observer turn, else it waits for the next turn. A repository's observer.defer_kinds wins. Empty by default.",
       "default": ""
+    },
+    "observer_route_ceilings": {
+      "type": "string",
+      "title": "Observer route ceilings",
+      "description": "Comma-separated category:route pairs, each the most urgent route a finding of that category can take: now, next, digest or band (see reference/observer.md). The command gate honors only band. A category left out keeps its default.",
+      "default": "decision:now,verification:now,process:now,instruction:now,request:next,skill:next,improvement:next"
     },
     "observer_followup_turns": {
       "type": "number",
       "title": "Observer follow-up turns",
-      "description": "With auto-send on, how many observer turns may follow an observer turn before the person writes again. Findings that arrive right after an observer turn are sent together in one follow-up turn; past this count they wait for the person's next message. 0 sends none. Default 1.",
+      "description": "With auto-send on, how many follow-up observer turns may run before the person writes again. Now-route findings found right after an observer turn go together in one follow-up turn; past this count, or at 0, they wait in the queue for the next turn's start. Default 1.",
       "default": 1,
       "min": 0
     },
@@ -175,7 +181,7 @@
     "observer_harness_check": {
       "type": "boolean",
       "title": "Observer harness checks",
-      "description": "Run the scripted harness checks (hook latency, prompt-cache misses, slow repeated tools, repeated identical failures, rises of the zone context-usage publishes, rate-limit approach, rules reported often enough to codify) beside the live checks. They call no model. Off by default.",
+      "description": "Run the scripted harness checks (hook latency, prompt-cache misses, slow repeated tools, repeated identical failures, context zone and heavy edge, rate limits, rules to codify) beside the live checks. They call no model, and only a heavy-zone context finding is sent to the agent. Off by default.",
       "default": false
     },
     "observer_collision_check": {

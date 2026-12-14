@@ -49,6 +49,63 @@
       }
     },
     {
+      "id": "gh",
+      "kind": "cli",
+      "need": "required",
+      "for": [
+        "skill:pull-request",
+        "skill:babysit-prs",
+        "skill:babysit-loop"
+      ],
+      "detect": {
+        "any": [
+          "gh"
+        ],
+        "version": {
+          "args": [
+            "--version"
+          ],
+          "pattern": "gh version ([0-9.]+)",
+          "min": "2.105.0"
+        }
+      },
+      "degrade": "Without gh, /source-control:pull-request, /source-control:babysit-prs and /source-control:babysit-loop cannot read or change a pull request and stop. A gh older than 2.105.0 has no gh event listen, so the pull-request monitor and its ready and merge-queue waits read on a timer instead of waking on pull request events.",
+      "install": {
+        "docs": "https://cli.github.com/",
+        "brew": "gh",
+        "winget": "GitHub.cli",
+        "apt": "gh"
+      },
+      "check": "/harness-ops:prerequisites"
+    },
+    {
+      "id": "gh-stack",
+      "kind": "cli",
+      "need": "optional",
+      "for": [
+        "skill:pull-request"
+      ],
+      "detect": {
+        "any": [
+          "gh"
+        ],
+        "version": {
+          "args": [
+            "stack",
+            "--version"
+          ],
+          "pattern": "gh stack version ([0-9.]+)",
+          "min": "0.2.0"
+        }
+      },
+      "degrade": "Without the gh stack extension (github/gh-stack), /source-control:pull-request cannot build or restack a stacked pull request; a release before 0.2.0 does not track stacks per repository inside a linked worktree. A pull request outside a stack is unaffected.",
+      "install": {
+        "docs": "https://github.com/github/gh-stack",
+        "gh": "gh extension install github/gh-stack"
+      },
+      "check": "/harness-ops:prerequisites"
+    },
+    {
       "id": "claude",
       "kind": "cli",
       "need": "required",

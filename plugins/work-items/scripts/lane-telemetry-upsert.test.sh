@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -uo pipefail
+# shellcheck source=../lib/gh-seam-test-helpers.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../lib/gh-seam-test-helpers.sh"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 UPSERT="$SCRIPT_DIR/lane-telemetry-upsert.sh"
@@ -760,6 +762,16 @@ ln -s "$ROOT/config" "$ROOT/work-items-x"
 bash "$UPSERT" --lane "$LANE" --instance "$INSTANCE" --repo "$REPO" --issue "$ISSUE" \
   --body-file "$ROOT/work-items-x/body.md" --body-dir "$ROOT/work-items-x" >/dev/null 2>"$STDERR"
 check_rc 16 "$?" "a --body-dir symlink named for the plugin but resolving elsewhere is refused (exit 16)"
+
+fresh_state
+run_under_gh_cool_down "$ROOT/cool" bash "$UPSERT" --lane "$LANE" --instance "$INSTANCE" \
+  --repo "$REPO" --issue "$ISSUE" --body-file "$GOOD" --body-dir "$WORK" >/dev/null 2>&1
+check_rc 15 "$?" "a live GitHub cool-down leaves the write identity unresolved (exit 15)"
+if [[ -e "$ROOT/cool/gh-called" ]]; then
+  fail "a live GitHub cool-down: gh goes through lib/gh.sh and is not called (gh was called)"
+else
+  pass "a live GitHub cool-down: gh goes through lib/gh.sh and is not called"
+fi
 
 if ((FAILED == 0)); then
   printf 'all lane-telemetry-upsert tests passed\n'

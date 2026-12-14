@@ -69,7 +69,7 @@ defined in SKILL.md.
 
 **Zero-PR fast path:** if discovery returns an empty list, report `No open PRs need
 attention.` and call `ScheduleWakeup(delaySeconds=1200, reason="no open PRs",
-prompt="/source-control:babysit-prs")`. Exit the iteration.
+prompt="<the exact input this loop fired with, verbatim>")`. Exit the iteration.
 
 ### 5.0.3 Evidence-based fresh rescan
 
@@ -294,7 +294,7 @@ D1-D5 (investigate/classify/reply); only the D6-D7 fix cycle requires full mode.
 - [ ] **D:** For each unaddressed **finding** (not comment): run the full D1–D7.5 cycle with
   its verification gates per [review-discipline.md](../../../reference/review-discipline.md) §3
   (read → explore → validate → classify → react → reply → fix → follow-up → author-conditional
-  thread resolution)
+  thread resolution, each verified on GitHub)
 - [ ] **E:** Finding-classification gate (**not** a merge-readiness check, see
   [safety.md](safety.md) "Two Gates, One Merge-Ready Authority"). Run
   `bash "<plugin-root>/scripts/babysit-readiness-gate.sh" <N>`. When the
@@ -316,10 +316,9 @@ D1-D5 (investigate/classify/reply); only the D6-D7 fix cycle requires full mode.
   requires it. Then confirm: all checks terminal + 2-min cooldown
 - [ ] **F:** Per-finding classification table + PR status report, both gates as separate fields (see §5.5)
 
-**"Done" means GitHub shows evidence.** A per-finding work item is addressed only when each
-write's exit status and response body show it landed on GitHub, and a fix commit passes D6's
-reachability check. Model memory of "I posted a reply" from an earlier iteration is not
-evidence; the §5.0.3 rescan re-reads it.
+**"Done" means GitHub shows evidence.** A per-finding work item is addressed only when the
+verification sub-step confirms the action landed on GitHub. Model memory of "I posted a reply"
+is not evidence. Re-query the API.
 
 ### 5.1.4 Fix cycle (full mode only)
 
@@ -328,7 +327,8 @@ reviewer check run on the head has completed, and comments are classified VALID 
 validation, run one wave over all of them:
 
 - [ ] For each VALID comment: edit code to fix it, `git add <specific-files>` (never `-A` or
-      `.`), `git commit -m "<type>: <description>"`. No push yet
+      `.`), then commit it through `/source-control:commit` so the resolved subject convention
+      and trailer apply. No push yet
 - [ ] One `lane_push` for the whole wave: `push-branch.sh --dir` (it pushes `HEAD` by refspec to
       the PR's head branch, from a `--detach` checkout too) between two auto-merge
       disarms; never a bare `git push`
@@ -439,9 +439,11 @@ single-session `/loop` wakeup. Reach for `/schedule` when that is what is wanted
 ScheduleWakeup(
   delaySeconds: <per the engine recommendation, or the ladder above>,
   reason: "<specific reason for this delay>",
-  prompt: "/source-control:babysit-prs"
+  prompt: "<the exact input this loop fired with, verbatim>"
 )
 ```
+
+Pass the input this iteration fired with unchanged, for example `/source-control:babysit-prs worker --unattended owner/repo#87`. A bare `/source-control:babysit-prs` runs the configured `default_tier` and re-resolves scope, which drops the typed tier, scope and `--unattended`. A `/source-control:babysit-loop` cycle that paces through this section wakes its own input, never babysit-prs.
 
 ## 5.4 Never-do list
 
@@ -577,6 +579,9 @@ none.
 
 ## 5.6 Performance notes
 
+- **Run the D4.5–D7 verification sub-steps on every pass.** They exist because model
+  memory is unreliable across compaction boundaries. One API call to confirm costs seconds;
+  acting on false memory costs an entire re-processing cycle
 - **Quality over speed.** Processing 3 findings thoroughly with verified evidence is better
   than "processing" 10 findings with blanket classifications and no verification
 - **Evidence-based state, not memory-based state.** Never say "I already replied to that".

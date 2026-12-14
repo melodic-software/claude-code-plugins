@@ -105,10 +105,9 @@ confirmed the plan. The dry-run surfaces this before any mutation.
   `--apply` aborts, same as the single-repo `tree`. The user re-invokes interactively.
 - The wrapper runs each child reset as a subprocess, so the session destructive
   guard sees only `bash git-tree-reset-batch.sh`, not an inline `reset --hard`.
-  Invoke via the wrapper, never inline git. The guard blocks
-  `git-tree-reset-batch.sh --apply` until the command starts with
-  `CLEAN_GUARD_ACK=1` (PowerShell: `$env:CLEAN_GUARD_ACK=1;`), added only after the
-  gate passes; a dry-run is not blocked.
+  Invoke via the wrapper, never inline git. The guard denies
+  `git-tree-reset-batch.sh --apply`; after the gate passes, the user runs it
+  themselves with `!`. A dry-run is not blocked.
 
 ## Examples
 
@@ -121,16 +120,16 @@ ghq list -p | bash <skill-dir>/scripts/git-tree-reset-batch.sh \
 ```
 
 Apply across an explicit set that is on default branches (fresh-clone reset),
-after confirming the dry-run:
+after the user confirms the dry-run (they run it themselves):
 
 ```bash
-CLEAN_GUARD_ACK=1 bash <skill-dir>/scripts/git-tree-reset-batch.sh --apply \
+! bash <skill-dir>/scripts/git-tree-reset-batch.sh --apply \
   --force-default-branch --repo ~/repos/a --repo ~/repos/b
 ```
 
 Include dirty repos (discards their uncommitted changes, confirm separately):
 
 ```bash
-CLEAN_GUARD_ACK=1 bash <skill-dir>/scripts/git-tree-reset-batch.sh --apply \
+! bash <skill-dir>/scripts/git-tree-reset-batch.sh --apply \
   --include-dirty --repos-from repos.txt
 ```

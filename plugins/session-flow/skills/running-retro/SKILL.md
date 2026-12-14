@@ -115,7 +115,11 @@ a compact findings block only; the verbose transcript stays in its context.
 
 Before appending, drop any returned finding that repeats one of this session's `## Live check`
 sections in the ledger (the observer's): reference it by its heading instead, with its status
-(open, confirmed, disputed or resolved).
+(open, confirmed, disputed, dismissed, resolved or auto-sent). The section's own `Status: open` line
+is never rewritten; read the status from the latest line appended later that names its finding, as
+[`observer.md`](${CLAUDE_PLUGIN_ROOT}/reference/observer.md) "Delivery" describes. Auto-send marks
+a finding only if the band still showed it when the delivery landed, and a batch only by its last
+finding, so a batched or deferred finding can read `open` though it was sent.
 
 ### 4. Append to the running ledger
 

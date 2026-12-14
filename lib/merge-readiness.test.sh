@@ -76,7 +76,11 @@ for conclusion in timed_out cancelled action_required startup_failure stale fail
     status: "completed", conclusion: $c}]}' >"$FIX/checks.json"
   check acme/widgets 42
   assert_exit "a $conclusion check -> held" 1 "$RC"
-  assert_contains "$conclusion -> named as failing" "$OUT" "Failing checks: build"
+  if [[ "$conclusion" == cancelled ]]; then
+    assert_contains "cancelled -> named as cancelled" "$OUT" "a cancelled check holds until a run of it passes): build"
+  else
+    assert_contains "$conclusion -> named as failing" "$OUT" "Failing checks: build"
+  fi
 done
 
 scenario none none green green
@@ -94,7 +98,7 @@ mkdir -p "$SKILL_COPY"
 SC_SCRIPTS="$LIB_DIR/../plugins/source-control/skills/pull-request/scripts"
 cp "$SC_SCRIPTS/merge-readiness.sh" "$SC_SCRIPTS/merge-guard-option.mjs" "$SC_SCRIPTS/plugin-options.mjs" \
   "$SC_SCRIPTS/merge-hold-labels.json" "$SC_SCRIPTS/yaml-subset.awk" "$SC_SCRIPTS/check-rollup.jq" "$SC_SCRIPTS/merge-readiness-checks.jq" \
-  "$SC_SCRIPTS/gh.sh" "$SC_SCRIPTS/gh-reads.sh" "$SKILL_COPY/"
+  "$SC_SCRIPTS/gh.sh" "$SC_SCRIPTS/gh-reads.sh" "$SC_SCRIPTS/merge-readiness-threads.sh" "$SKILL_COPY/"
 guardrails_setting() {
   jq -n --arg v "$1" '{pluginConfigs: {"guardrails@m": {options: {merge_guard_ignored_checks: $v}}}}' >"$CFG/settings.json"
 }
@@ -535,7 +539,7 @@ assert_eq "a checks run's jobs that do not read -> the FAIL counts" "BLOCKED ver
 PAGED="$TEST_TMPDIR/per-page-4"
 mkdir -p "$PAGED"
 cp "$SC_SCRIPTS/merge-guard-option.mjs" "$SC_SCRIPTS/plugin-options.mjs" "$SC_SCRIPTS/merge-hold-labels.json" "$SC_SCRIPTS/yaml-subset.awk" \
-  "$SC_SCRIPTS/check-rollup.jq" "$SC_SCRIPTS/merge-readiness-checks.jq" "$SC_SCRIPTS/gh.sh" "$SC_SCRIPTS/gh-reads.sh" "$PAGED/"
+  "$SC_SCRIPTS/check-rollup.jq" "$SC_SCRIPTS/merge-readiness-checks.jq" "$SC_SCRIPTS/gh.sh" "$SC_SCRIPTS/gh-reads.sh" "$SC_SCRIPTS/merge-readiness-threads.sh" "$PAGED/"
 sed 's/^MG_PER_PAGE=100$/MG_PER_PAGE=4/' "$CLI" >"$PAGED/merge-readiness.sh"
 assert_eq "the 4-per-page copy rewrote the page size" 1 "$(grep -c '^MG_PER_PAGE=4$' "$PAGED/merge-readiness.sh")"
 CLI_REAL="$CLI"
@@ -552,6 +556,14 @@ check acme/widgets 42
 assert_exit "a review list longer than the page cap -> UNCHECKED, which the skill holds on" 3 "$RC"
 assert_contains "past the cap -> says why" "$OUT" "more than 80 items at repos/acme/widgets/pulls/42/reviews"
 CLI="$CLI_REAL"
+
+LIVE_OUT=$(bash -c 'source "$1"
+  _mg_api_pages() { MG_RATE_LIMITED=1 MG_ERR="GitHub rate limit, retry after the cool-down: x"; return 75; }
+  MG_RATE_LIMITED=0 MG_ERR="earlier" MG_REPO=acme/widgets _mg_sha=abc123
+  _mg_checks_raw='\''[{"status":"completed","conclusion":"cancelled","app":{"slug":"github-actions"},"details_url":"https://github.com/acme/widgets/actions/runs/7/job/1"}]'\''
+  _mg_live_runs
+  echo "$MG_RATE_LIMITED|$MG_ERR|$_mg_live"' _ "$CLI")
+assert_eq "a rate-limited optional runs read -> leaves no rate-limit mark or error" "0|earlier|[]" "$LIVE_OUT"
 
 BG_OUT=$(bash -c 'trap '\''echo "prior trap: $?"'\'' EXIT
   source "$1"

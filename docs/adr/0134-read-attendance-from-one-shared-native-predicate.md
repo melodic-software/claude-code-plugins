@@ -3,13 +3,13 @@
 - Status: accepted
 - Date: 2026-11-25
 - Related: ADR 0019 (the per-plugin copies this ships through);
-  [guardrails Unwatched sessions](../../plugins/guardrails/README.md#unwatched-sessions)
+  [guardrails Owner-run commands](../../plugins/guardrails/README.md#owner-run-commands)
 
 ## Context
 
-Whether a person attends a session decides real behavior: guardrails asks instead of denying a
-destructive command or a settings write only then, and session-flow's observer catch-up arms only
-then. Each reader carried its own rule. guardrails read `CLAUDE_CODE_SESSION_ATTENDED == 1`;
+Whether a person attends a session decides real behavior: session-flow's observer catch-up arms
+only then, fleet probes peers only then, and planning offers interactive surfaces only then. Each
+reader carried its own rule. guardrails read `CLAUDE_CODE_SESSION_ATTENDED == 1`;
 session-flow read `CLAUDE_CODE_ENTRYPOINT == cli`, which skips any attended surface whose
 entrypoint reads another value. Neither
 variable is on the Claude Code environment-variables page
@@ -28,12 +28,12 @@ and values must live in one place.
    missing, empty or malformed data file, or anything unexpected, reads unattended; neither reader
    throws or aborts under `set -u`. One fixture table, `lib/session-attended.fixtures.mjs`, drives
    both readers.
-3. **Plugins take generated copies** through `scripts/shared-copies.txt`. guardrails (`refuse.sh`,
-   `settings-write-ask.mjs`) and session-flow (`observer-catchup.sh`) read only the predicate.
-   `settings-write-ask.mjs` imports it dynamically and denies when the import fails.
-4. **Callers add only stricter vetoes after it.** guardrails asks only when the predicate holds and
-   `GUARDRAILS_SESSION_UNWATCHED` is not `1`, so guardrails never becomes looser than before;
-   `plugins/guardrails/hooks/attended-veto.test.sh` checks every case against the old rule.
+3. **Plugins take generated copies** through `scripts/shared-copies.txt`: session-flow
+   (`observer-catchup.sh`), fleet (`peer-list.mjs`) and planning (`surfaces/registry.mjs`) read
+   only the predicate.
+4. **No permission decision reads it.** A permission prompt nobody answers stalls the session
+   whether or not it reads attended, so guardrails denies in every session and hands the owner the
+   command to run (`plugins/guardrails/hooks/never-asks.test.sh`).
 
 ## Alternatives considered
 
@@ -46,8 +46,6 @@ and values must live in one place.
 
 ## Consequences
 
-- An Agent SDK session (`sdk-*` entrypoint) that reads `ATTENDED=1` now gets a deny from guardrails
-  where it got an ask.
 - Recheck when Claude Code documents an attended signal, or renames either variable or changes its
   values. The readers change in one edit to `lib/session-attended.env` and a sync; the test suites
   that set or clear the variables by name change with it.

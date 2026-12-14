@@ -44,6 +44,7 @@ LPD_TARGETS=()
 LPD_UNRESOLVED=""
 LPD_CD=0
 LPD_FOUND=0
+LPD_SHELL=0
 
 # lpd::literal <word>: true when the word holds no `$` or backtick.
 # shellcheck disable=SC2329  # reached from the parse callback
@@ -79,13 +80,29 @@ lpd::cli() {
   done
   ((disable)) || return 0
   LPD_FOUND=1
-  if ! lpd::literal "$sel" || ! lpd::literal "$repo"; then
-    LPD_UNRESOLVED="the pull request or repository is not literal"
-  elif [[ -z "$sel" ]]; then
-    LPD_UNRESOLVED="it names no pull request number or URL"
-  else
-    LPD_TARGETS+=("cli ${sel#\#} ${repo:--}")
+  local -a sels=("$sel") repos=("$repo")
+  local w
+  if ! lpd::literal "$sel" && hook::bash_binding "$sel" "$LPD_COMMAND" && [[ "$HOOK_BIND_KIND" == for ]]; then
+    sels=("${HOOK_BIND_VALUES[@]}")
   fi
+  if ! lpd::literal "$repo" && hook::bash_binding "$repo" "$LPD_COMMAND" && [[ "$HOOK_BIND_KIND" == for ]]; then
+    repos=("${HOOK_BIND_VALUES[@]}")
+  fi
+  for w in "${sels[@]}" "${repos[@]}"; do
+    lpd::literal "$w" || {
+      LPD_UNRESOLVED="the pull request or repository is not literal"
+      return 0
+    }
+  done
+  if [[ -z "$sel" ]]; then
+    LPD_UNRESOLVED="it names no pull request number or URL"
+    return 0
+  fi
+  for sel in "${sels[@]}"; do
+    for repo in "${repos[@]}"; do
+      LPD_TARGETS+=("cli ${sel#\#} ${repo:--}")
+    done
+  done
 }
 
 # lpd::graphql_args <args after `gh api`>
@@ -124,14 +141,47 @@ lpd::graphql_args() {
 # hook::bash_parse_segments callback: one segment's argv words.
 # shellcheck disable=SC2329  # invoked through hook::bash_parse_segments
 lpd::segment() {
+  local w optarg bare
   while (($#)); do
     case "$1" in
-      '{' | '}' | '!' | then | do | else | elif | if | while | until | command | time | exec | nohup | -p | --) shift ;;
-      *)
-        [[ "$1" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] || break
+      '{' | '}' | '!' | then | do | else | elif | if | while | until | command | -p | --)
         shift
+        continue
         ;;
+      *) ;;
     esac
+    if [[ "$1" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; then
+      shift
+      continue
+    fi
+    w="${1##*/}"
+    w="${w,,}"
+    bare=0
+    case "${w%.exe}" in
+      timeout) optarg=" -s --signal -k --kill-after " bare=1 ;;
+      nice | ionice) optarg=" -n --adjustment -c --class --classdata -p --pid " ;;
+      stdbuf) optarg=" -i -o -e --input --output --error " ;;
+      chrt) optarg=" -D --sched-deadline -P --sched-period -T --sched-runtime " bare=1 ;;
+      taskset) optarg="" bare=1 ;;
+      time) optarg=" -f --format -o --output " ;;
+      exec) optarg=" -a " ;;
+      nohup | setsid | unbuffer) optarg="" ;;
+      *) break ;;
+    esac
+    shift
+    while (($#)); do
+      case "$1" in
+        --)
+          shift
+          break
+          ;;
+        -*)
+          if [[ "$optarg" == *" $1 "* ]] && (($# > 1)); then shift 2; else shift; fi
+          ;;
+        *) break ;;
+      esac
+    done
+    ((bare && $#)) && shift
   done
   (($#)) || return 0
   local cmd="${1##*/}" pre_repo=""
@@ -141,6 +191,10 @@ lpd::segment() {
   case "$cmd" in
     cd | pushd | popd)
       LPD_CD=1
+      return 0
+      ;;
+    bash | sh | zsh | dash | ksh | mksh | ash | yash | csh | tcsh | fish | busybox | pwsh | powershell | eval | source | . | sudo | doas | su | ssh | at | batch | env | xargs | perl | perl[0-9]* | ruby | ruby[0-9]* | php | php[0-9]*)
+      LPD_SHELL=1
       return 0
       ;;
     gh) ;;
@@ -197,7 +251,7 @@ LPD_CMD_BARE="${LPD_COMMAND,,}"
 LPD_CMD_BARE="${LPD_CMD_BARE//[\"\'\\]/}"
 LPD_BT=0
 LPD_SHAPE_RE='pr.*merge.*disable-auto|disablepullrequestautomerge'
-[[ "$LPD_COMMAND" == *'`'* ]] &&
+{ ((HOOK_BPS_BACKQUOTES > 0)) || { ((LPD_SHELL)) && [[ "$LPD_COMMAND" == *'`'* ]]; }; } &&
   { ((LPD_FOUND)) || [[ "$LPD_CMD_BARE" =~ $LPD_SHAPE_RE ]]; } && LPD_BT=1
 ((LPD_FOUND || LPD_BT)) || exit 0
 

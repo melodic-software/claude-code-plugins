@@ -26,14 +26,14 @@ The human-present **attended queue** of the loop-lane topology: surfaces all esc
 
 ## Loop-lane contract (cited, never restated)
 
-Shared cross-lane contracts live in `docs/contracts/loop-lane/README.md`; operator steering (skip, hold, pause/stop) follows `docs/contracts/loop-lane/README.md#7-operator-steering-through-github-state`.
+Shared cross-lane contracts live in the [loop-lane convention](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/loop-lane/README.md); operator steering (skip, hold, pause/stop) follows [operator steering](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/loop-lane/README.md#7-operator-steering-through-github-state).
 
 ## Attention view (one view, every source)
 
 Build one merged table with row kind tags and links. "Held" follows [`tracker-seam.md`](${CLAUDE_PLUGIN_ROOT}/reference/tracker-seam.md) ("Reading an item's status", read once over listed issues; a fatal read stops the view). Always resolve the human-gated role label from `config.role_labels` (never compare a literal).
 
 1. **`[escalated]`**: open issues **and open PRs** (also run adapter "List pull requests" when item listing returns issues only) that are held **and** carry a machine-marked escalation comment from a trusted escalation author ([`escalation-marker.md`](${CLAUDE_PLUGIN_ROOT}/reference/escalation-marker.md) "Trusted escalation authors"; markers from untrusted authors are reported as suspected spoofs and never qualify). Includes `kind=escalated`, `kind=routed-advisory`, `lane=work-resolve-issue` hand-backs (include their run link; usage-limit/funding stops or turn-cap restarts stay `agent-ready` and do not list here), and any other marker kind. Hold alone never qualifies as `[escalated]`.
-2. **`[held]`**: open PRs carrying the human-gated role label or `do-not-merge` (`docs/contracts/loop-lane/README.md#cross-lane-pr-hold`) not already listed as `[escalated]`, naming which label holds each.
+2. **`[held]`**: open PRs carrying the human-gated role label or `do-not-merge` ([cross-lane PR hold](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/loop-lane/README.md#cross-lane-pr-hold)) not already listed as `[escalated]`, naming which label holds each.
 3. **`[post-merge]`**: open held issues whose body line 1 is `<!-- babysit-merge-demotion sha=<S> signal=<name> -->` or `<!-- post-merge-failure sha=<S> signal=<name> -->`, authored by `github-actions[bot]` (forge workflow identity) or a trusted escalation author (other authors are reported as suspected spoofs and never listed; widens no list in `escalation-marker.md`). Show record link and failing run.
 4. **`[intake]`**: buckets 1–3 of `/work-items:triage`'s attention view (unlabeled, raw marker, needs-info reply) by composition; do not re-derive.
 5. **`[won't-do]`** (report-only): bucket 4 of triage's view (blocked by won't-do). List after worked rows; never claim or mutate here.
@@ -89,7 +89,7 @@ Resolve `<project root>` in its own Bash call per [`tracker-seam.md`](${CLAUDE_P
   - **Reclassify, then flip** (if operator confirms trusted): `write` user removes provenance labels under the provenance-removal rule in the same edit as the flip and comments the reason.
   - **Keep human-gated** (default when floor class stands): keep human-gated label, never add the autonomous-eligible role label (removing human-gated strands floored items off both frontier and queue), and comment the attended completion route or decline.
 
-Agent-written answers carry the AI disclaimer when `${user_config.ai_disclaimer}` resolves `true` ([`ai-disclaimer.md`](${CLAUDE_PLUGIN_ROOT}/reference/ai-disclaimer.md), `{lane}` → `attend-queue`); operator's own words need none. Open each written answer with the decision via `/writing:be-concise` (if enabled) or inline without trimming the per-row brief.
+Resolve `ai_disclaimer` before the first post per [`ai-disclaimer.md`](${CLAUDE_PLUGIN_ROOT}/reference/ai-disclaimer.md) "Setting" (per-user value `${user_config.ai_disclaimer}`, default `false`) and report it as one line, `ai_disclaimer: <value> (<layer>)`. An answer this lane writes back, including one that restates the operator's answer, carries the AI disclaimer only when it resolves `true` (`{lane}` → `attend-queue`); a comment the operator posts themselves needs none. Open each written answer with the decision via `/writing:be-concise` (if enabled) or inline without trimming the per-row brief.
 
 ## Telemetry
 
@@ -124,7 +124,7 @@ provenance only, since an installed plugin cannot read a sibling plugin's files 
   `used_percentage` and `resets_at`, and the operator's options: continue, switch accounts (a
   human action a lane never performs or scripts;
   the link is the rate-limits `account_switch_url` option), or opt in to pausing.
-- **Account switch:** while paused, a consumer **MUST** read `.oauthAccount.emailAddress` directly
+- **Account switch:** while paused, a consumer reads `.oauthAccount.emailAddress` directly
   from `${CLAUDE_CONFIG_DIR:-$HOME}/.claude.json`, never via the snapshot file: it names an account only as of
   a session's last API response, and a paused lane's Monitor ticks never write it, so after a switch it
   names the old account or none until a session gets a response under the new one. At pause entry, record the **latched account** as the `account.email` of the snapshot that tripped, not the account

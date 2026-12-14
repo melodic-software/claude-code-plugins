@@ -94,7 +94,7 @@ for tool in Bash PowerShell Monitor; do
 done
 
 judge() {
-  local tool="$1" payload="$2" dir="$3" row rc out err lines="" decision=pass kind input twin
+  local tool="$1" payload="$2" dir="$3" row rc out err said="" decision=pass kind input twin
   local -a launch
   twin=$(jq -c '.tool_name = "Bash" | .tool_input = {command: .tool_input.command}' <<<"$payload")
   while IFS=$'\t' read -r -a launch; do
@@ -109,13 +109,13 @@ judge() {
       CLAUDE_PROJECT_DIR="$(native "$dir")" PATH="$TEST_TMPDIR/bin:$PATH" \
       "${launch[@]}" <<<"$input" 2>"$TEST_TMPDIR/err") || rc=$?
     err="$(<"$TEST_TMPDIR/err")"
-    [[ -n "$err" ]] && lines+="$err"$'\n'
+    [[ -n "$err" ]] && said+="$err"$'\n'
     if [[ -n "$out" ]]; then
       row=$(jq -r '[.hookSpecificOutput.permissionDecision // (if .decision == "block" then "deny" else empty end) // "none",
           (.hookSpecificOutput.permissionDecisionReason // empty), (.reason // empty),
           (.hookSpecificOutput.additionalContext // empty), (.systemMessage // empty)] | .[]' <<<"$out" 2>/dev/null) ||
         row=$'unparsed\n'"stdout: $out"
-      lines+="${row#*$'\n'}"$'\n'
+      said+="${row#*$'\n'}"$'\n'
       case "${row%%$'\n'*}" in
         deny) decision=deny ;;
         ask) [[ "$decision" == deny ]] || decision=ask ;;
@@ -131,7 +131,7 @@ judge() {
     fi
   done <<<"${ROWS[$tool]}"
   JUDGED_DECISION="$decision"
-  JUDGED_LINES="$(normalize "$lines" | LC_ALL=C sort -u | sed '/^$/d')"
+  JUDGED_LINES="$(normalize "$said" | LC_ALL=C sort -u | sed '/^$/d')"
 }
 
 if [[ -n "$CAPTURE" ]]; then : >"$CAPTURE"; fi
@@ -143,7 +143,7 @@ if [[ -z "$CAPTURE" ]]; then
 fi
 
 while IFS= read -r case_json; do
-  IFS=$'\t' read -r id tool repo < <(jq -r '[.id, .tool, (.repo // "plain")] | @tsv' <<<"$case_json")
+  IFS=$'\t' read -r id tool repo must_deny < <(jq -r '[.id, .tool, (.repo // "plain"), (.deny // false)] | @tsv' <<<"$case_json")
   dir="$TEST_TMPDIR/$repo"
   payload=$(MSYS_NO_PATHCONV=1 jq -c --arg d "$(native "$dir")" '
     {session_id: "parity", hook_event_name: "PreToolUse", cwd: $d, tool_name: .tool,
@@ -152,6 +152,13 @@ while IFS= read -r case_json; do
   judge "$tool" "$payload" "$dir"
   got=$(jq -cn --argjson id "$id" --arg d "$JUDGED_DECISION" --arg l "$JUDGED_LINES" \
     '{id: $id, decision: $d, lines: ($l | split("\n") | map(select(. != "")))}')
+  if [[ "$must_deny" == true && -z "$CAPTURE" ]]; then
+    if [[ "$JUDGED_DECISION" == deny ]]; then
+      ok "case $id ($tool): some row refuses it, as the case requires"
+    else
+      bad "case $id ($tool): the case requires a refusal from some row, got $JUDGED_DECISION"
+    fi
+  fi
   if [[ -n "$CAPTURE" ]]; then
     printf '%s\n' "$got" >>"$CAPTURE"
   elif [[ "$got" == "${WANT[$id]-}" ]]; then

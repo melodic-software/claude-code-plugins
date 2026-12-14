@@ -1,11 +1,11 @@
 {
   "name": "python-format",
-  "description": "Formats Python with Ruff once per batch of tool calls and at git pre-commit, and reports Ruff lint findings at commit, only where a Ruff config governs the file; formatting and linting are separate, no lint autofix runs, and hooks never run an ecosystem record's command.",
+  "description": "Formats Python with Ruff after each Write or Edit and at git pre-commit, and reports Ruff lint findings at commit, only where a Ruff config governs the file; formatting and linting are separate, no lint autofix runs, and hooks never run an ecosystem record's command.",
   "author": {
     "name": "Melodic Software",
     "email": "info@melodicsoftware.com"
   },
-  "version": "5.1.4",
+  "version": "5.1.6",
   "license": "MIT",
   "keywords": [
     "ruff",
@@ -21,7 +21,7 @@
     "python_format_enabled": {
       "type": "boolean",
       "title": "Format Python after edits",
-      "description": "After each batch of tool calls, run the resolved format command over the Python files it wrote",
+      "description": "After each Write or Edit, run the resolved format command over the Python file it wrote",
       "default": true
     },
     "python_format_lint_gitignored": {
