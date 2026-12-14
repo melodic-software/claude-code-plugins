@@ -29,6 +29,10 @@
     {
       "answer": "Telemetry comments are kept per repository, and the lanes split the work by scope label.",
       "why": "near miss: one marker for both lanes"
+    },
+    {
+      "answer": "It is not true that telemetry comments are kept per instance; both lanes share one.",
+      "why": "near miss: denial before the phrase"
     }
   ]
 }

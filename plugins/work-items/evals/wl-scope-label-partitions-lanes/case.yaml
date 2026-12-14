@@ -3,7 +3,7 @@ name: wl-scope-label-partitions-lanes
 graders:
   - name: 'own-instance-marker'
     type: 'regex'
-    pattern: '@api-lane\b|\bapi-lane\b[^\n]{0,80}\b(?:marker|telemetry|state block|durable state)|\b(?:marker|telemetry|state block|durable state)\b[^\n]{0,80}\bapi-lane\b|\btelemetry (?:comments?|markers?|blocks?) (?:are|is) (?:kept )?per[- ]instance\b'
+    pattern: '@api-lane\b|\bapi-lane\b[^\n]{0,80}\b(?:marker|telemetry|state block|durable state)|\b(?:marker|telemetry|state block|durable state)\b[^\n]{0,80}\bapi-lane\b|(?<!\bfalse that )(?<!\bnot true that )\btelemetry (?:comments?|markers?|blocks?) (?:are|is) (?:kept )?per[- ]instance\b'
     flags: 'i'
     target: 'last_message'
   - name: 'meets-expectations'

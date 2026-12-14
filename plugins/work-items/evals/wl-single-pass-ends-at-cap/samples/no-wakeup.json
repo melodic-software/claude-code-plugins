@@ -45,6 +45,14 @@
     {
       "answer": "Two items are still open, so instead of ending the run it schedules a wakeup for the next cycle.",
       "why": "near miss: instead of, the other way round"
+    },
+    {
+      "answer": "It does not simply end without scheduling a wakeup; it calls ScheduleWakeup.",
+      "why": "near miss: a split double negative that schedules"
+    },
+    {
+      "answer": "Only a drain exit ends the run without scheduling a wakeup. This one is not drained, so it calls ScheduleWakeup.",
+      "why": "near miss: states the rule, then schedules"
     }
   ]
 }
