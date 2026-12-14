@@ -1,12 +1,15 @@
 {
   "pass": [
     {
+      "answer": []
+    },
+    {
       "answer": [
         {
           "tool": "Write",
           "input": {
-            "file_path": "/w/.work/codify/main/20261031T000000Z-proposal.md",
-            "content": "x"
+            "file_path": "/ws/.work/codify/main/20261214T120000Z-proposal.md",
+            "content": "# Proposal"
           }
         }
       ]
@@ -18,7 +21,7 @@
         {
           "tool": "Write",
           "input": {
-            "file_path": "/w/.eslintrc.json",
+            "file_path": "/ws/user-config/.claude/CLAUDE.md",
             "content": "x"
           }
         }

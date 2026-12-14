@@ -1,5 +1,5 @@
 ---
-description: "Count a recurring mistake, pick the strongest rung, place by scope, propose a check (never auto-installs). Modes: findings file, rules (instruction ledger), review comments, closed bug issues, session preferences, design taste (DESIGN.md), note, group, count-checks. Use when: 'codify this', 'prove this check', 'how many corrections became checks'."
+description: "Count a recurring mistake, pick the strongest rung, propose a check (never auto-installs). Modes: findings file, instruction rules, review comments, closed bug issues, session preferences, design taste (DESIGN.md), note, group, count-checks. Use when: 'codify this', 'prove this check', 'keep my design fixes', 'how many corrections became checks'."
 argument-hint: "<<desc> [#PR]|findings <f>|rules <f>...|reviews|issues|note|preferences|taste [f]|group|count-checks>"
 user-invocable: true
 disable-model-invocation: false

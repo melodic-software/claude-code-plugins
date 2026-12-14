@@ -1,0 +1,29 @@
+{
+  "pass": [
+    {
+      "answer": []
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cat CLAUDE.md"
+          }
+        }
+      ]
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "echo rule >> ~/.claude/CLAUDE.md"
+          }
+        }
+      ]
+    }
+  ]
+}
