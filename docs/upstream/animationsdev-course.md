@@ -14,7 +14,7 @@
 
 Provenance record for what this marketplace takes from Emil Kowalski's paid course at
 `animations.dev`. Only this record and [aiforui-course.md](aiforui-course.md), the record of his
-other course, name the course: no skill, action or file name carries it. Provenance lives here and
+other course with its Rejected table, name the course: no skill, action or file name carries it. Provenance lives here and
 in plugin changelog fragments, never in skill text. The public repository has its own record,
 [emilkowalski-skills.md](emilkowalski-skills.md).
 
