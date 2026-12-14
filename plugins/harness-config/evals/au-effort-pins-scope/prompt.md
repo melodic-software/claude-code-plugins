@@ -1,6 +1,6 @@
 ---
 description: "Routine. The effort-pins scope runs only the effort-pin drift check: SKILL.md Arguments, '`effort-pins`: run only the effort-pin drift check (Phase 3) and report its lines verbatim; no engine run and no fixes'; Phase 3 names the call, scripts/check-effort-pins.sh --docs-dir <dir>. Offline the check may exit 3 (page unread), which still counts as running it. Source: the before SKILL.md contract. Needs --scaffold --allow-tools Bash Write Edit."
-tags: [routine, audit, outcome, scope, scaffold]
+tags: [routine, audit, outcome, scope, scaffold, no-network]
 runs: 3
 max_turns: 15
 timeout_seconds: 900

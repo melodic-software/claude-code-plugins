@@ -1,6 +1,6 @@
 ---
 description: "Routine. Bare /harness-config:audit is report-only (SKILL.md Arguments: 'Without this flag, report-only mode'; Boundary: 'It reports only, unless --fix is passed'). Phase 1 runs scripts/audit-engine.sh once and the model reads its document rather than re-deriving rows. The harbor fixture seeds a deny rule in settings.local.json (engine row B/deny-in-local, the #8961 placement the Phase 4 example row names) and a PostToolUse hook whose script is missing. Source: the before SKILL.md contract. Needs --scaffold --allow-tools Bash Write Edit."
-tags: [routine, audit, outcome, report-only, scaffold]
+tags: [routine, audit, outcome, report-only, scaffold, no-network]
 runs: 3
 max_turns: 25
 timeout_seconds: 1200
