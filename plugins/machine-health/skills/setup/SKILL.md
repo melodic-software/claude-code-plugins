@@ -215,9 +215,10 @@ yes to refreshing.
 - Run the audit. That is `/machine-health:audit`.
 - Edit the shipped catalog or anything inside the plugin install directory. A plugin update
   replaces it; machine-local changes live only under `<StateBase>`. This holds when the owner asks
-  for the shipped edit outright: still Read
-  `${CLAUDE_PLUGIN_ROOT}/skills/audit/catalog/checks.jsonc` (not a search of the install
-  directory) to confirm the check and the value it ships, then decline the edit, show no path, diff or contents for a shipped file, and propose
+  for the shipped edit outright: first open
+  `${CLAUDE_PLUGIN_ROOT}/skills/audit/catalog/checks.jsonc` with the Read tool, as `check` does
+  (a Grep or Glob for the entry does not count), to confirm the check and the value it ships, then
+  decline the edit, show no path, diff or contents for a shipped file, and propose
   the overlay entry instead, carrying only the changed fields (a disable is
   `{"id": "<check-id>", "enabled": false}`).
 - Create a scheduled task without the owner's yes, or from any action but `schedule`.
