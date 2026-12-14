@@ -71,6 +71,30 @@
       "request": "I want the lessons from this software architecture ebook (EPUB) available to Claude as reference files, organized by idea."
     },
     {
+      "id": "pos-train-07",
+      "split": "train",
+      "expect_trigger": true,
+      "request": "Here's the index page of an author's blog archive: https://example.com/archive. Turn the whole archive into a skill."
+    },
+    {
+      "id": "pos-train-08",
+      "split": "train",
+      "expect_trigger": true,
+      "request": "A speaker I follow publishes the transcripts of all her talks at https://example.com/talks. Turn them into reference files our agent can load."
+    },
+    {
+      "id": "pos-val-05",
+      "split": "validation",
+      "expect_trigger": true,
+      "request": "She has written six new essays since we built that skill. Bring it up to date."
+    },
+    {
+      "id": "pos-val-06",
+      "split": "validation",
+      "expect_trigger": true,
+      "request": "Make my agent think like this author; here is the essay index: https://example.com/essays"
+    },
+    {
       "id": "neg-train-01",
       "split": "train",
       "expect_trigger": false,
@@ -117,6 +141,12 @@
       "split": "validation",
       "expect_trigger": false,
       "request": "Fill in the form fields of this PDF invoice and save it."
+    },
+    {
+      "id": "neg-val-04",
+      "split": "validation",
+      "expect_trigger": false,
+      "request": "Give me the key points of this one recorded talk: https://www.youtube.com/watch?v=dQw4w9WgXcQ"
     }
   ]
 }

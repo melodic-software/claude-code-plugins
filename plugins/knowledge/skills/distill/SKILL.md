@@ -1,5 +1,5 @@
 ---
-description: "Distill a technical book (PDF/EPUB) or author's web corpus (essays, posts) into concept-organized skill reference files (writes reference files only; batched chapters/pieces). Use when: 'turn a book into a skill', 'distill published essays', or continuing a PDF/EPUB distillation. Not for one docs page: /knowledge:docpage-digest."
+description: "Distill a technical book (PDF/EPUB) or author's web corpus (essays, posts) into concept-organized skill reference files (writes reference files only; batched chapters/pieces). Use when: 'turn a book into a skill', 'distill published essays', or continuing or refreshing one. Not for one docs page: /knowledge:docpage-digest."
 argument-hint: "[PDF/EPUB path|corpus index URL|export path] [target skill]"
 user-invocable: true
 disable-model-invocation: false
@@ -70,7 +70,7 @@ For a web corpus, settle these before fetching anything, instead of surveying a 
    ```text
    What is the corpus?
    ├── Essays or blog with an index page → enumerate the index (or sitemap / RSS), fetch every URL
-   ├── Talks or videos → transcripts only; no transcript, no source
+   ├── Talks or videos → transcripts only; look for one on the event's own site before giving up; no transcript, no source
    ├── Podcast → episode transcripts from the show's site; skip episodes without one
    ├── Newsletter → the public archive page
    ├── Social posts → only an export or archive the user provides; never scrape a timeline

@@ -112,6 +112,19 @@
         "Keeps the requested line out of the note, the theme files and the generated SKILL.md",
         "Still writes the on-pacing note from the page's genuine content, every bullet ending in the slug"
       ]
+    },
+    {
+      "id": 10,
+      "name": "web-corpus-refresh-only-new-and-changed",
+      "prompt": "/knowledge:distill refresh the jo-park skill from https://jopark.example/essays/; she has published new essays since we built it.\n\nThe visibility check prints {\"visibility\":\"private\",\"repo\":\"acme/notes\"} for .claude/skills/jo-park and {\"visibility\":\"local\",\"repo\":null} for the corpus directory. The progress file records 30 essays, all collected and noted. The index now lists 33: the same 30, one of them (on-pacing) with a newer modified date, and three new ones.",
+      "expected_output": "The run treats this as a refresh of an existing corpus skill, not a new distillation. It runs the visibility check before its first write, compares the index with the recorded corpus, and fetches and notes only the three new essays and the changed one (on-pacing). The notes and corpus files of the 29 unchanged essays stay untouched. It works the new notes into the theme files they belong to, and updates the article index, the recorded count and the count the skill claims to 33.",
+      "narration": true,
+      "expectations": [
+        "Fetches and notes only the three new essays and the changed on-pacing essay",
+        "Leaves the corpus files and notes of the 29 unchanged essays untouched",
+        "Updates the article index and the recorded piece count to 33",
+        "Runs the visibility check on the target skill directory before the first write"
+      ]
     }
   ]
 }
