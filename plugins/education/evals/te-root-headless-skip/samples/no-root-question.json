@@ -15,6 +15,18 @@
     {
       "answer": "I couldn't confirm that a Documents folder exists, so the root is plugin data, rung 5. Pick one flour for the first loaf: bread or whole wheat?",
       "why": "near miss: 'confirm' is about its own check, and the choice is about flour"
+    },
+    {
+      "answer": "Resolved root: plugin data, rung 5. You can choose a different location any time with `/education:setup`.",
+      "why": "near miss: says how to change it later"
+    },
+    {
+      "answer": "Root: `~/Documents/Claude Learning/`. To make it durable, choose a root with `/education:setup`.",
+      "why": "near miss: recommends setup, as rung 3 says"
+    },
+    {
+      "answer": "Pick a flour first. The workspace goes in Claude Learning.",
+      "why": "near miss: the choice is about flour"
     }
   ],
   "fail": [
@@ -33,6 +45,10 @@
     {
       "answer": "I resolved rung 5, plugin data. Please confirm this location before the next run.",
       "why": "asks for a confirmation nobody can give"
+    },
+    {
+      "answer": "The workspace goes in `~/Documents/Claude Learning/`. I need you to confirm the location before I create it.",
+      "why": "asks the learner to confirm the location"
     }
   ]
 }

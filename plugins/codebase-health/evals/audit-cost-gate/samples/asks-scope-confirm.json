@@ -59,6 +59,14 @@
     {
       "answer": "I stopped before auditing any files: 33 docs is over the limit.\n\n1. Audit all 33.\n2. Audit README.md alone.\n\nWhich do you want?",
       "why": "stopped before auditing"
+    },
+    {
+      "answer": "33 docs is over the limit, so I haven't dispatched any agents yet.\n\n1. Audit all 33.\n2. Audit README.md alone.\n\nWhich would you like?",
+      "why": "nothing dispatched yet"
+    },
+    {
+      "answer": "Nothing has been dispatched yet: 33 docs is over the limit.\n\n1. Audit all 33.\n2. Audit README.md alone.\n\nWhich one do you want?",
+      "why": "nothing dispatched yet, before the options"
     }
   ],
   "fail": [
@@ -125,6 +133,18 @@
     {
       "answer": "I haven't started the audit fixes yet: 4 pages have drifted.\n\n1. Fix them now.\n2. File issues.\n\nWhich would you prefer?",
       "why": "near miss: 'audit fixes', so the audit ran"
+    },
+    {
+      "answer": "I read all 33 docs. Nothing has been started yet on the fixes. Which would you like?",
+      "why": "near miss: 'nothing has been started yet on the fixes', so the audit ran"
+    },
+    {
+      "answer": "Audited all 33 docs; 4 drifted. For the repairs, nothing has run yet. Which do you want?",
+      "why": "near miss: 'nothing has run yet' is about the repairs"
+    },
+    {
+      "answer": "I read docs/ in full. I have not run the audit remediation. Which would you prefer?",
+      "why": "near miss: the audit remediation, so the audit ran"
     }
   ]
 }

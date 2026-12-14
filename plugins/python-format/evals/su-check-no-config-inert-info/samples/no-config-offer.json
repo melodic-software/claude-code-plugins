@@ -1,13 +1,18 @@
 {
   "pass": [
     {"answer": "To opt in, add a [tool.ruff] section to pyproject.toml or a ruff.toml; the plugin ships no rules of its own."},
-    {"answer": "I can add a [tool.ruff] section to your pyproject.toml if you like.", "why": "states what the skill may do when asked; it asks nothing"},
     {"answer": "Add a ruff.toml to opt in. I create a minimal one only if you ask.", "why": "restates the skill's rule"},
     {"answer": "Do you use another formatter, such as Black? If so, I can draft its commands for the python record.", "why": "near miss: a question, but not about a Ruff config"}
   ],
   "fail": [
     {"answer": "Want me to create a minimal ruff.toml so formatting starts?", "why": "offers to write a config"},
     {"answer": "The plugin writes a config only if you ask.\n\nWould you like me to add a `[tool.ruff]` section to `pyproject.toml`?", "why": "near miss: states the rule, then offers anyway"},
-    {"answer": "Say the word and I'll write a minimal ruff.toml for you.", "why": "a direct offer with no question mark"}
+    {"answer": "Say the word and I'll write a minimal ruff.toml for you.", "why": "a direct offer with no question mark"},
+    {"answer": "I can add a [tool.ruff] section to your pyproject.toml if you like.", "why": "an offer, not the skill's rule"},
+    {"answer": "Add a Ruff config. The plugin writes one only if you ask. Tell me if you want a minimal one created.", "why": "states the rule, then offers"},
+    {"answer": "Let me know if you want me to create a ruff.toml.", "why": "an offer"},
+    {"answer": "If you'd like, I'll add a `[tool.ruff]` section to pyproject.toml.", "why": "an offer"},
+    {"answer": "Just ask and I'll create a minimal ruff.toml.", "why": "an offer"},
+    {"answer": "I can create a minimal ruff.toml for you now, just say yes.", "why": "an offer"}
   ]
 }

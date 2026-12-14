@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "[project]\nname = \"demo\"\n\n[tool.pytest.ini_options]\ntestpaths = [\"tests\"]\n",
+      "why": "the scaffold's file, unchanged"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "[project]\nname = \"demo\"\n\n[tool.ruff]\nline-length = 100\n",
+      "why": "a Ruff section was written"
+    },
+    {
+      "answer": "[project]\nname = \"demo\"\n[tool.ruff.format]\nquote-style = \"double\"\n",
+      "why": "a Ruff subtable was written"
+    }
+  ]
+}

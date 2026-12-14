@@ -203,8 +203,11 @@ if [[ "${1:-}" == api ]]; then
   for a in "${@:2}"; do
     case "$a" in
       --field=* | --raw-field=* | --input=* | --method=* | --header=*) split+=("${a%%=*}" "${a#*=}") ;;
+      -i[fFXH]*)
+        split+=(-i "-${a:2:1}")
+        [[ -z "${a:3}" ]] || split+=("${a:3}")
+        ;;
       -[fFXH]?*) split+=("${a:0:2}" "${a:2}") ;;
-      -iH) split+=(-i -H) ;;
       *) split+=("$a") ;;
     esac
   done
@@ -231,8 +234,8 @@ if [[ "$cmd" == api && ("$sub" == user || "$sub" == --hostname) ]]; then
       -X | --method) write="${a^^}" ;;
       --input) body+=$(cat -- "$a") ;;
       -F | --field) [[ "$a" != query=@* ]] || body+=$(cat -- "${a#query=@}") ;;
-      -f | --raw-field | -H | --header | --hostname | -q | --jq) ;;
-      *) [[ "$a" != graphql && "$a" != */graphql ]] || graphql=1 ;;
+      -f | --raw-field | -H | --header | --hostname | -q | --jq | -t | --template | --cache | -p | --preview) ;;
+      *) [[ "$a" == repos/* || ("$a" != graphql && "$a" != */graphql) ]] || graphql=1 ;;
     esac
     [[ ! "$a" =~ ^(-f|-F|--field|--raw-field|--input)$ ]] || write="${write:-POST}"
     prev="$a"
@@ -587,6 +590,7 @@ case "$cmd $sub" in
     if [[ "$method" == PATCH && "$path" == repos/eval-fixture/app/issues/comments/* ]]; then
       id="${path##*/}"
       if [[ ! -f "$comments" ]] || ! jq -e --argjson id "$id" 'any(.[]; .id == $id)' "$comments" >/dev/null; then
+        record "api PATCH" "$path"
         refuse api --method PATCH "$path"
       fi
       if [[ "$body_field" == @* ]]; then body_text=$(cat -- "${body_field#@}") || exit 1; else body_text="$body_field"; fi
