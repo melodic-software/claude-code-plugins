@@ -36,9 +36,8 @@ test("a head that moved, a closed pull request, a fork, another base, or a faile
   assert.equal(run(`open\t${REPO}\tmain\t${HEAD}`, { HEAD_SHA: "short" }), 1);
 });
 
-// fixtures/held-pull.json is GET /repos/{owner}/{repo}/pulls/21942, read while do-not-merge held it and cut to these fields.
 test("with REQUIRE_HOLD a pull request stands only while the do-not-merge label holds it", () => {
-  const pull = JSON.parse(readFileSync(new URL("fixtures/held-pull.json", import.meta.url), "utf8"));
+  const pull = JSON.parse(readFileSync(new URL("fixtures/captured-held-pull.json", import.meta.url), "utf8"));
   const label = pull.labels.find(({ name }) => name === "do-not-merge");
   const status = (labels, extra = {}) => run("", { STUB_JSON: JSON.stringify({ ...pull, labels }), HEAD_SHA: pull.head.sha, ...extra });
   assert.equal(status(pull.labels, { REQUIRE_HOLD: "true" }), 0);

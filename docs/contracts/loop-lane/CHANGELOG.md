@@ -14,10 +14,12 @@ invariant changes.
   fails before any arm runs unless the pull request carries `do-not-merge`, so no lane merges it
   while the arms run and the record still finds it open.
 - **The compare group is bounded.** `pr-run-plugin-evals` keys each stage after `compare-prepare`
-  by a hash of the target and the case selection, since GitHub refuses a group of 400 characters
-  or more and a long `cases` list started no job. The same runs share a group as before, except that
-  a trailing slash on the target no longer splits one. `compare-prepare` queues per pull request
-  (`queue: max`), so the newest dispatch still wins.
+  by a hash of the target, `case`, `cases` and `tag`, since GitHub refuses a group of 400 characters
+  or more and a long `cases` list started no job.
+- **Compare prepares queue per pull request (`queue: max`).** Several dispatches on one pull request
+  prepare one at a time, and a newer run of the same selection cancels an older run's arms once its
+  own prepare finishes. An older run already past its arms can still post a record for an unmoved
+  head.
 
 ## [22.0.1] - 2026-12-13
 

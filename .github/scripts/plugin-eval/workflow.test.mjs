@@ -673,10 +673,10 @@ test("compare mode cancels a superseded run's stages by a bounded key of pr, tar
     assert.ok(long.length > 400);
     const key = group({ ...base, cases: long });
     assert.match(key, /^eval-compare-21322-[0-9a-f]{64}$/);
-    for (const same of [{ "head-sha": "b".repeat(40) }, { target: "plugins/testing/" }, { tag: "smoke" }, { cases: "", case: "c1 c2" }, { cases: "", tag: "c1 c2" }]) {
-      assert.equal(group({ ...base, ...same }), group(base), `${JSON.stringify(same)}: same pr, target and cases || case || tag`);
+    for (const same of [{ "head-sha": "b".repeat(40) }, { target: "plugins/testing/" }, { "cost-cap-usd": "7" }]) {
+      assert.equal(group({ ...base, ...same }), group(base), `${JSON.stringify(same)}: same pr, target, case, cases and tag`);
     }
-    for (const other of [{ cases: "c1" }, { cases: "c2 c1" }, { target: "plugins/review" }, { pr: "21323" }]) {
+    for (const other of [{ cases: "c1" }, { cases: "c2 c1" }, { tag: "smoke" }, { cases: "", case: "c1 c2" }, { cases: "", tag: "c1 c2" }, { target: "plugins/review" }, { pr: "21323" }]) {
       assert.notEqual(group({ ...base, ...other }), group(base), JSON.stringify(other));
     }
   } finally {
@@ -700,7 +700,7 @@ test("compare mode cancels a superseded run's stages by a bounded key of pr, tar
   assert.match(
     job("compare-prepare"),
     /\n {4}concurrency: \{ group: "eval-compare-prepare-\$\{\{ inputs\.pr \}\}", queue: max \}/,
-    "one pull request's prepares run in dispatch order, so an older run's arms never cancel a newer run's",
+    "one pull request's prepares run one at a time, so two runs of one selection join the arm groups in the order they queued",
   );
 });
 
