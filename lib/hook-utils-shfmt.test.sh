@@ -279,6 +279,24 @@ stub_shfmt "$d" 'kill -KILL $PPID'
 reason_is 'a lost exit status is not called a timeout' "shfmt's exit status never reached its reader" "$d"
 reason_is 'a lost exit status names status 254' 'inside the 5 s bound (status 254)' "$d"
 refused_with 'refused when the exit status never reaches the reader' "$d"
+d=$(stub_dir slow-jq timeout sleep cat)
+stub_shfmt "$d" 'cat >/dev/null; exit 1'
+printf '#!%s\ncat >/dev/null; sleep 1.5\n' "$BASH_BIN" >"$d/jq"
+chmod +x "$d/jq"
+reason_is 'a failed parse that used the whole bound reads no cause' 'shfmt rejected it but the parse used the whole 1 s bound' "$d" 1
+d=$(stub_dir no-timeout sleep cat jq)
+stub_shfmt "$d" 'cat >/dev/null
+case " $* " in
+  *" --to-json "*) sleep 0.2; exit 1 ;;
+  *" zsh "*) exit 0 ;;
+  *) sleep 1.2; echo "<standard input>:1:1: not bash" >&2; exit 1 ;;
+esac'
+out=$("$BASH_BIN" -c "$reader_child" -- "$_T_ROOT" 1 "$d" 2>&1)
+if [[ "$out" == *'shfmt rejects it as bash: <standard input>:1:1: not bash'* && "$out" != *'parses as zsh'* ]]; then
+  ok 'with no timeout command, a bash re-read that uses the rest of the bound skips the zsh probe'
+else
+  fail "a bash re-read past the bound with no timeout command: [$out]"
+fi
 # shellcheck disable=SC2016  # the child shell expands these
 out=$("$BASH_BIN" -c 'source "$1/lib/hook-bash-parse.sh"; hook::bash_parse_segments_shfmt "cat <<E; echo x" :' -- "$_T_ROOT" 2>&1)
 if [[ "$out" == *'shfmt rejects it as bash: '*'unclosed here-document'* ]]; then

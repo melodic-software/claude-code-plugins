@@ -103,8 +103,8 @@ if command -v timeout >/dev/null 2>&1; then
   if [[ -n "${EPOCHREALTIME:-}" ]]; then
     ms_since() { echo $(((10#${EPOCHREALTIME//[!0-9]/} - 10#${1//[!0-9]/}) / 1000)); }
     stub_dir="$(mktemp -d)"
-    printf '%s\n' '#!/usr/bin/env bash' 'cat >/dev/null' 'case " $* " in' '  *" --to-json "*) sleep 2.5; exit 1 ;;' \
-      '  *" zsh "*) exec sleep 20 ;;' '  *) sleep 0.5; echo "<standard input>:1:1: not bash" >&2; exit 1 ;;' 'esac' >"$stub_dir/shfmt"
+    printf '%s\n' '#!/usr/bin/env bash' 'cat >/dev/null' 'case " $* " in' '  *" --to-json "*) sleep 0.5; exit 1 ;;' \
+      '  *" zsh "*) exec sleep 20 ;;' '  *) sleep 2.5; echo "<standard input>:1:1: not bash" >&2; exit 1 ;;' 'esac' >"$stub_dir/shfmt"
     chmod +x "$stub_dir/shfmt"
     rc=0
     started=$EPOCHREALTIME
