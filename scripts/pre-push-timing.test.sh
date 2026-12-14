@@ -108,19 +108,24 @@ if [[ -z "${budget_ms:-}" ]]; then
   fail "the reference workload could not run, so the hook was not timed"
 elif ((hook_ms <= budget_ms)); then
   ok "the pre-push hook ran in ${hook_ms} ms, within its ${budget_ms} ms budget (reference ${ref_ms} ms, desk ${host_reference_desk_ms} ms)"
+  deadline_ms="$(host_reference::scale "$DEADLINE_DESK_MS" "$ref_ms")"
+  fits_deadline=0 what="print no budget warning"
+  if ((hook_ms <= deadline_ms)); then
+    fits_deadline=1 what="print no budget warning and leave no check to CI for time"
+  fi
   clean=0 warned=0 warned_out=""
   while ((clean * 2 <= ROUNDS && warned * 2 <= ROUNDS)); do
     push_at_hook_budget
-    if [[ "$out" == *"over the "*" ms hook budget"* || "$out" == *"is left to CI (over the "* ]]; then
+    if [[ "$out" == *"over the "*" ms hook budget"* ]] || { ((fits_deadline)) && [[ "$out" == *"is left to CI (over the "* ]]; }; then
       warned=$((warned + 1)) warned_out=$out
     else
       clean=$((clean + 1))
     fi
   done
   if ((clean > warned)); then
-    ok "with the hook's ${BUDGET_DESK_MS} ms budget, most pushes print no budget warning and leave no check to CI for time (${clean} clean, ${warned} warned)"
+    ok "with the hook's ${DEADLINE_DESK_MS} ms deadline (${deadline_ms} ms here), most pushes ${what} (${clean} clean, ${warned} warned)"
   else
-    fail "with the hook's ${BUDGET_DESK_MS} ms budget, most pushes within the ${budget_ms} ms budget warned or left a check to CI (${warned} of $((clean + warned))): $warned_out"
+    fail "with the hook's ${DEADLINE_DESK_MS} ms deadline (${deadline_ms} ms here), most pushes did not ${what} (${warned} of $((clean + warned))): $warned_out"
   fi
 elif ((ref_ms > host_reference_desk_ms)); then
   full_ms=$hook_ms

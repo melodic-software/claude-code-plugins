@@ -385,6 +385,13 @@ for state in missing stale fresh; do
   run_hook
   expect "a 3.5 s check is left to CI past the fixed 1500 ms deadline with a $state 10 ms host reference cache" 0 \
     "cheatsheet is left to CI (over the 1500 ms deadline)"
+  if [[ "$out" =~ checks\ took\ [0-9]+\ ms\ \(git\ state\ and\ fragment\ checks\ ([0-9]+)\ ms ]] && ((BASH_REMATCH[1] >= 1500)); then
+    ok "the 3.5 s check is stopped; the ${BASH_REMATCH[1]} ms before the checks started is what put this push over 3000 ms"
+  elif [[ "$out" == *"over the 3000 ms hook budget"* ]]; then
+    fail "a 3.5 s check stopped at 1500 ms should leave the push within the 3000 ms hook budget with a $state host reference cache: $out"
+  else
+    ok "a 3.5 s check stopped at 1500 ms leaves the push within the 3000 ms hook budget with a $state host reference cache"
+  fi
   after="$(cat "$cache" 2>/dev/null)"
   if [[ "$after" == "$before" ]] && { [[ "$state" != missing ]] || ! compgen -G "$f/.git/pre-push-host-reference*" >/dev/null; }; then
     ok "a push with a $state host reference cache writes no cache file"
