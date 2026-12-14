@@ -831,9 +831,9 @@ A single-PR merge-capable invocation dispatched by `source-control:babysit-loop`
 at **any** merge-capable tier, worker and autopilot alike, carries the lane's **partitioned head
 SHA** as its merge authorization, supplied in the invocation brief: the merge gate's
 `--expected-head` is that partitioned head, never a fresher head this invocation picked itself. The
-lane's partition checked exactly that head (not held as C5 untrusted provenance, at a merge-capable rung),
-and this skill's merge gate does not repeat the partition, so a worker push that moves the head off the pin
-is not a cue to re-pin. It is the end of this invocation's merge authority. The pinned gate's
+lane's partition checked exactly that head (not held as C5 untrusted provenance, at a merge-capable rung);
+its verdict covers that head only, so a worker push that moves the head off the pin is not a cue to
+re-pin. It is the end of this invocation's merge authority. The pinned gate's
 head-match refusal enforces the boundary deterministically; the invocation reports the new head and
 stops, and the lane reruns its partition on the post-push diff before any merge-capable
 re-invocation (`babysit-loop/SKILL.md`, Cycle shape step 3, "The verdict authorizes a head SHA, not

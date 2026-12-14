@@ -100,8 +100,8 @@ file.
   not compile as an ERE, or has no capture group. Check the first three by reading the value, never
   by compiling it, since compiling a large bounded repetition can exhaust memory.
   `parse-branch-issue.sh` applies the same limits: a layer that breaks any of the first five stops
-  resolution with a stderr note, printing no number rather than falling through to a lower
-  source; a pattern with no capture group can never yield a number either, so the script prints
+  resolution with a stderr note, printing no reference rather than falling through to a lower
+  source; a pattern with no capture group can never yield a reference either, so the script prints
   nothing and exits 1. It reads the work-item reference from the **last** capture group and prints it
   only when it is all digits or a tracker key such as `SW2-1234` ([config-resolution.md](../../../reference/config-resolution.md)).
 - **Alone** (no `subject_pattern=`): write or replace only the `branch_issue_pattern` key of the
