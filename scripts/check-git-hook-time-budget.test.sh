@@ -182,6 +182,14 @@ if out="$(gate --root "$r" --force --runs 1 --budget-ms $((400 * x)) 2>&1)" &&
 else
   fail "an entry slow only the first time should pass on the second timing: $out"
 fi
+printf '%s\n' "[ -e '$TMP/crash-once' ] && { echo broke; exit 3; }" ": >'$TMP/crash-once'" 'sleep 5' >"$r/.lefthook/pre-commit/commit-entry.sh"
+out="$(gate --root "$r" --force --runs 1 --budget-ms $((400 * x)) 2>&1)"
+rc=$?
+if ((rc == 1)) && [[ "$out" == *"FAIL: commit-entry alone took"*"then exited 3 when timed again"*"| broke"* ]]; then
+  ok "an excluded entry over budget once that crashes when timed again fails"
+else
+  fail "a crash in the second timing should fail, not count as fast (exit $rc): $out"
+fi
 cp "$TMP/always-slow.sh" "$r/.lefthook/pre-commit/commit-entry.sh"
 other=windows
 ((x == 10)) && other=linux
