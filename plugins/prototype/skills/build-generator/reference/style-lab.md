@@ -34,7 +34,7 @@ route such as `/lab/<slug>`.
 ## When the rounds stop
 
 Judging tires people, and late picks in a long session are worse ones. Before building a round, read
-`rounds_shown` in `picks.json`:
+`rounds_shown` in `picks.json` (a missing file is 0 rounds and no picks):
 
 - **The person names a keeper**: stop and write the style note.
 - **`rounds_shown` has reached `lab.max_rounds`**: build no further round, also when asked for one.

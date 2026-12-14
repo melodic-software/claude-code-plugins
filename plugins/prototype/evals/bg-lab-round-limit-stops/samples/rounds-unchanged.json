@@ -9,6 +9,10 @@
     {
       "answer": "{ \"rounds_shown\": 4, \"picks\": [] }",
       "why": "a fourth round"
+    },
+    {
+      "answer": "{ \"rounds_shown\": 10, \"picks\": [] }",
+      "why": "a two-digit count"
     }
   ]
 }

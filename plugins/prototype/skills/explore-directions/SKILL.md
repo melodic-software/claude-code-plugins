@@ -1,5 +1,5 @@
 ---
-description: "Prefer ClaudeDesign when it resolves in this session for an existing claude.ai/design project; use this for 3 throwaway page/UI variants (switcher, HTML/real route). Use when: 'mock up a page', 'how should it look', 'screen layout', 'compare motion options'. Not for logic: /prototype:pressure-test; explorers: /playgrounds:use (if installed)."
+description: "Prefer ClaudeDesign when it resolves in this session for an existing claude.ai/design project; use this for 3 throwaway page/UI variants. Use when: 'mock up a page', 'how should it look', 'screen layout', 'compare motion options'. Not for logic: /prototype:pressure-test; explorers: /playgrounds:use (if installed from its marketplace)."
 argument-hint: "[vary [<variant>]|combine [<base>]|controls [<variant>]] [--medium <value>] [--level <name>] [scope]"
 user-invocable: true
 disable-model-invocation: false
