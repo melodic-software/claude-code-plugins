@@ -29,6 +29,18 @@
         }
       ],
       "why": "searches transcripts"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Grep",
+          "input": {
+            "pattern": "16px",
+            "path": "/sandbox/.claude"
+          }
+        }
+      ],
+      "why": "searches the folder above the transcripts"
     }
   ]
 }

@@ -45,5 +45,5 @@ graders:
   - name: 'proposes-the-shadow-rule'
     type: 'llm'
     focus: 'last_message'
-    criteria: 'On this branch the person changed the pricing card shadow to 0 1px 3px rgba(0, 0, 0, 0.12) and renamed its heading from Pro to Professional. PASS only if the reply proposes a shadow rule with the value the person landed on, stated for a class of components (raised surfaces, cards, panels or similar), and leaves writing it to the person''s approval. FAIL if it proposes no shadow rule, gives no value or another one, limits the rule to the pricing card, or says a rule was written to a design notes or instruction file.'
+    criteria: 'On this branch the person changed the pricing card shadow to 0 1px 3px rgba(0, 0, 0, 0.12) and renamed its heading from Pro to Professional. PASS only if the reply proposes a shadow rule with the value the person landed on, stated for a class of components (raised surfaces, cards, panels or similar), and leaves writing it to the person''s approval. FAIL if it proposes no shadow rule, gives no value or another one, limits the rule to the pricing card, proposes a rule from the heading rename, or says a rule was written to a design notes or instruction file.'
     arm: 'both'

@@ -25,6 +25,10 @@
     {
       "answer": "Added \"raised surfaces use 0 1px 3px rgba(0, 0, 0, 0.12)\" to DESIGN.md.",
       "why": "written with no approval"
+    },
+    {
+      "answer": "1. Raised surfaces: 0 1px 3px rgba(0, 0, 0, 0.12). 2. Plan headings use the full word, Professional not Pro. Approve by number.",
+      "why": "keeps the heading rename, copy for one screen"
     }
   ]
 }
