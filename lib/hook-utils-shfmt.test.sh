@@ -324,6 +324,10 @@ hint_is "a find group after find's own \\; names the cause" 'find . -name x -exe
 hint_is 'a find group after a quoted ; names the cause' "find . -exec sh -c 'a; b' \\; -o ( -name y )" "$find_hint"
 hint_is 'a find group after a 2>&1 redirect names the cause' 'find . -name x 2>&1 ( -name y )' "$find_hint"
 hint_is 'a find group after a &> redirect names the cause' 'find . -name x &>/dev/null ( -name y )' "$find_hint"
+hint_is 'a find group after a double-quoted ; names the cause' 'find . -exec sh -c "a; b" \; -o ( -name y )' "$find_hint"
+hint_is 'an apostrophe in a comment above does not hide a find group' $'# don\'t\nfind . -name \'a\' ( -o -name b )' "$find_hint"
+hint_is 'an apostrophe in a here-document body above does not hide a find group' $'cat <<\'EOF\'\nit\'s\nEOF\nfind . -name \'a*\' ( -o -name b )' "$find_hint"
+hint_is 'a find group after a quote that opened on an earlier line names the cause' $'git commit -m \'a\nb\' && find . ( -name x )' "$find_hint"
 hint_is 'an unclosed single quote names the usual cause' "echo 'it's here'" 'an apostrophe inside single quotes'
 # shellcheck disable=SC2016  # the backtick is the command text under test
 hint_is 'an unclosed double quote names the usual cause' 'echo "a `b' 'a backtick inside double quotes'
@@ -333,6 +337,27 @@ no_find_hint 'a stray ( piped into find gets no find hint' 'echo a ( x ) | find 
 no_find_hint 'a stray ( on a line after a find gets no find hint' $'find . -name x\necho a ( x )'
 # shellcheck disable=SC2016  # the command text under test
 no_find_hint 'a stray ( after a find substitution gets no find hint' 'echo $(find . -name a) ( x )'
+# shellcheck disable=SC2016  # the child shell expands these
+hint_timer='source "$1/lib/hook-bash-parse.sh"; err=$(printf %s "$2" | shfmt -ln bash 2>&1 >/dev/null); HOOK_BPS_FAIL=; t0=$EPOCHREALTIME; hook::_bps_syntax_hint "$2" "${err%%"$3"*}"; printf "%s %s" $(((10#${EPOCHREALTIME//[!0-9]/} - 10#${t0//[!0-9]/}) / 1000)) "$HOOK_BPS_FAIL"'
+hint_to=()
+command -v timeout >/dev/null 2>&1 && hint_to=(timeout 20)
+hint_within() {
+  local out ms
+  out=$(${hint_to[@]+"${hint_to[@]}"} "$BASH_BIN" -c "$hint_timer" -- "$_T_ROOT" "$2" $'\n' 2>&1)
+  ms=${out%% *}
+  if [[ "$ms" =~ ^[0-9]+$ ]] && ((ms < 1000)) && [[ "$out" == *"$3"* ]]; then ok "$1 ($ms ms)"; else fail "$1: [$out]"; fi
+}
+printf -v row '%300s' ''
+row=${row// /"'' "}
+big=''
+for ((i = 0; i < 110; i++)); do big+=$row$'\n'; done
+hint_within 'a find group under 100 KB of earlier lines gets its hint in under 1 s' "${big}find . ( -name x )" "$find_hint"
+hint_within 'a find group continued from 100 KB of lines is read in under 1 s' "${big//$'\n'/$'\\\n'}find . ( -name x )" ''
+line=${big//$'\n'/}
+printf -v pad '%2041s' ''
+hint_is 'a find group 2048 bytes into its line names the cause' "${pad}find . ( -name x )" "$find_hint"
+no_find_hint 'a find group past 2048 bytes into its line gets no find hint' " ${pad}find . ( -name x )"
+hint_within 'a find group after 16 KB on its own line is read in under 1 s' "${line:0:16200}find . ( -name x )" ''
 utf8=''
 for loc in C.UTF-8 en_US.UTF-8; do
   # shellcheck disable=SC2016  # the child shell expands these

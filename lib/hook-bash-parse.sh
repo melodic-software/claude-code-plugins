@@ -327,16 +327,23 @@ hook::_bps_budget_left() {
 # Appends the usual cause of shfmt error $2 for command $1; returns 1 when it knows none.
 # shellcheck disable=SC2016  # the backticks are shfmt's own message text, not substitutions
 hook::_bps_syntax_hint() {
-  local LC_ALL=C __hu_sh_l __hu_sh_pre __hu_sh_cmd=''
+  local LC_ALL=C __hu_sh_l __hu_sh_c __hu_sh_i __hu_sh_n __hu_sh_pre __hu_sh_cmd=''
   local __hu_sh_find='(^|[[:space:];&|(])find[[:space:]][^;&|)]*$' __hu_sh_tok="^([^\\'\"]*)(\\\\.|'[^']*'|\"([^\"\\]|\\\\.)*\")"
   local -a __hu_sh_ln=()
   case "$2" in
     *'encountered `(`'*)
       [[ "$2" =~ ^[^:]*:([0-9]+):([0-9]+): ]] || return 1
-      __hu_sh_l=${BASH_REMATCH[1]}
+      __hu_sh_l=${BASH_REMATCH[1]} __hu_sh_c=${BASH_REMATCH[2]}
       mapfile -t -n "$__hu_sh_l" __hu_sh_ln <<<"$1"
-      __hu_sh_ln[__hu_sh_l - 1]=${__hu_sh_ln[__hu_sh_l - 1]:0:BASH_REMATCH[2]-1}
-      printf -v __hu_sh_pre '%s\n' "${__hu_sh_ln[@]}"
+      __hu_sh_i=$((__hu_sh_l - 1))
+      __hu_sh_ln[__hu_sh_i]=${__hu_sh_ln[__hu_sh_i]:0:__hu_sh_c-1}
+      __hu_sh_n=${#__hu_sh_ln[__hu_sh_i]}
+      while ((__hu_sh_i > 0 && __hu_sh_n <= 2048)) && [[ "${__hu_sh_ln[__hu_sh_i - 1]}" == *\\ ]]; do
+        __hu_sh_i=$((__hu_sh_i - 1))
+        __hu_sh_n=$((__hu_sh_n + ${#__hu_sh_ln[__hu_sh_i]} + 1))
+      done
+      ((__hu_sh_n <= 2048)) || return 1
+      printf -v __hu_sh_pre '%s\n' "${__hu_sh_ln[@]:__hu_sh_i}"
       while [[ "$__hu_sh_pre" =~ $__hu_sh_tok ]]; do
         __hu_sh_cmd+="${BASH_REMATCH[1]}x"
         __hu_sh_pre=${__hu_sh_pre:${#BASH_REMATCH[0]}}
