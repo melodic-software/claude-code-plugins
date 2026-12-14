@@ -329,7 +329,7 @@ else
   fail "a stray ( after a find word in another command: [$out]"
 fi
 # shellcheck disable=SC2016  # the child shell expands these
-out=$("$BASH_BIN" -c 'source "$1/lib/hook-bash-parse.sh"; hook::bash_parse_segments_shfmt "find . -name x; ls -d (a|b)*" :' -- "$_T_ROOT" 2>&1)
+out=$("$BASH_BIN" -c 'source "$1/lib/hook-bash-parse.sh"; hook::bash_parse_segments_shfmt "find . -name x; ls . (a|b)*" :' -- "$_T_ROOT" 2>&1)
 if [[ "$out" == *'parses as zsh'* && "$out" != *grouping* ]]; then
   ok 'a zsh glob after a find command still gets the zsh probe'
 else
