@@ -14,7 +14,7 @@ detector: it fails on every legitimate retune of the curve or the duration and p
 
 | Invariant | The test asserts |
 |---|---|
-| Rest state | Once the animation has finished, the element holds its resting value and nothing is left running or applied |
+| Rest state | Once the animation has finished, the element holds its resting value and no animation is still running on it |
 | No jump | The value continues from where it was when the animation starts, and the last value is the resting value: it never snaps at either end |
 | Duration within budget | The measured run time is at or under the budget for the animation's role |
 | Exit no longer than entrance | An exit runs no longer than its entrance, and no longer than the exit factor times it when the budget sets one |
