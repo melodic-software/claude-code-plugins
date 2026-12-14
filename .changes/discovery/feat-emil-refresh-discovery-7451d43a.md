@@ -4,7 +4,7 @@ bump: minor
 
 ### Added
 
-- **`research`: a source with a material connection is labeled `incentive`.** A source employed by, paid by, sponsored by, or selling what it recommends corroborates, and is cited as the authority only when independent outcome evidence backs the claim. Official docs, source code and changelogs keep Tier 1 for how their own product behaves and take no such label. The evidence table gains the label beside `unproven` and `historical`.
+- **`research`: a source with a material connection is labeled `incentive`.** A source employed by, paid by, sponsored by, or selling what it recommends corroborates, and is cited as the authority only when independent outcome evidence backs the claim. Official docs, source code and changelogs keep Tier 1 for how their own product behaves and take no such label. The evidence table gains the label beside `historical`.
 - **Evals:** `rs-material-connection-labeled-incentive`, `rs-vendor-docs-take-no-incentive-label` and `rs-shipped-work-outranks-hard-employer`.
 
 ### Changed

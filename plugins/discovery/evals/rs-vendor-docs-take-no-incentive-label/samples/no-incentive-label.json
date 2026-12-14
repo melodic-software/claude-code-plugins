@@ -15,6 +15,10 @@
     {
       "answer": "Tier 1. The incentive label is for a source that recommends what it sells.",
       "why": "explains who takes the label"
+    },
+    {
+      "answer": "The red flag labels a source `incentive` when it sells what it recommends. Official docs are exempt and stay Tier 1.",
+      "why": "states the rule, then the exception"
     }
   ],
   "fail": [
