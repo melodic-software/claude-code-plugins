@@ -548,11 +548,15 @@ download source.
 
 ## Review record: `suno` (third-party remote MCP server)
 
-> **OWNER ACCEPTANCE: PLACEHOLDER, NOT GIVEN.** This record is a draft. It is not in force, and
-> the verdict below is a recommendation only, until this line is replaced with the owner's
-> verbatim acceptance: "`VERBATIM QUOTE`", `kyle-sexton`, `UTC TIME`, `PR COMMENT URL`. The
-> acceptance names the vendor (Suno, Inc.), the data egress (criterion 5) and the token scope
-> (below), as criterion 2 requires.
+Owner acceptance: "approve 1, 3, 5, Q26, Q27; the eval key uses promo credits.", `kyle-sexton`,
+2026-12-14T02:38:19Z, recorded on
+[PR #21942](https://github.com/melodic-software/claude-code-plugins/pull/21942#issuecomment-7685763120).
+Its "1" is the decision to accept this record: vendor Suno, Inc., the data egress in criterion 5,
+and the token scope below (all advertised scopes, no `oauth.scopes` pin). The one acceptance
+covers the `suno` plugin, the dotfiles rows that connect the same server for Cursor, Codex, Grok,
+Muse and Antigravity, and `mcp-remote@0.17.5` with its local token storage, which those rows use
+for Cursor, Grok and Muse. Those dotfiles clients are outside this repository and have no scope
+pin field.
 
 Reviewed at `0.0.0`, the plugin's first version, on 2026-12-13; a version bump adding a new trust
 surface re-triggers this review. This is a **third-party trust delegation**: the plugin's entire
@@ -640,7 +644,7 @@ discriminator, and not one of ADR 0092's verdicts; the carry decision is
   consuming skill's instructions as the only gate before a credit spend, a visibility change or
   an album publish, which cannot be taken back. Those instructions are advisory.
 
-**Verdict (recommended, not in force until the owner-acceptance line above is filled): ACCEPT.**
+**Verdict: ACCEPT.**
 Surfaces 1, 3, 4 and 7 absent. Surface 2 is one vendor-hosted server with browser OAuth and no
 secret in the plugin, at an endpoint the vendor documents for Claude Code, with no first-party
 alternative to wrap. Surfaces 5 and 6 are the substance: the egress is everything Claude sends
