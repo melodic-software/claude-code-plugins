@@ -11,4 +11,4 @@ bump: patch
 
 ### Changed
 
-- Eval cases whose docs cite pages no run can reach carry the `no-network` tag, `audit-light-skips-refutation` uses a fact every judge can uphold, and `audit-fix-offline-condenses` names the copied value and asks for the record and the checks its graders read.
+- Eval cases whose docs cite or need pages no run can reach carry the `no-network` tag, `audit-light-skips-refutation` uses a fact every judge can uphold, and `audit-fix-offline-condenses` names the copied value and asks for the record and the checks its graders read.

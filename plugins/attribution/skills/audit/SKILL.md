@@ -47,8 +47,9 @@ external source owns, is model work against [`reference/rubric.md`](reference/ru
 
 `audit` never edits. Mutation rides only the explicit `fix` or `sweep` argument.
 
-In every action, open this skill's `reference/` and `context/` files with the Read tool, by absolute
-path under `${CLAUDE_SKILL_DIR}`, one file per call, never through `cd`, `cat`, `grep` or `sed` in a
+In every action, open this skill's `reference/` and `context/` files, and the plugin's own
+`${CLAUDE_PLUGIN_ROOT}/reference/` files, with the Read tool, by absolute path, one file per call and
+a large file in parts with `offset` and `limit`, never through `cd`, `cat`, `grep` or `sed` in a
 shell: a compound shell read of the plugin's folder can be refused, and the run then goes on without
 the rule it wanted.
 
@@ -163,8 +164,9 @@ the rule it wanted.
    `verification: skipped (<level>)`, and a restated-fact STANDS with no SURVIVES is never
    eligible for the relay.
 
-10. **Report.** Group by file. Per finding give the tier, the class, the location, the rubric
-    grades with their quoted evidence, and the source with the rung it came from. State the
+10. **Report.** Send it after step 11, with step 12's recommendations, as the run's last message.
+    Group by file. Per finding give the tier, the class, the location, the rubric grades with their
+    quoted evidence, and the source with the rung it came from. State the
     carve-out declines with counts, the stamp declines with reasons, the budget telemetry, and
     what the run did not cover. Name what cleared each examined file or passage that has no finding,
     in the rubric's terms (the quotation-context carve-out, quote-stripping, owned content). State
