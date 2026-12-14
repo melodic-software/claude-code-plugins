@@ -7,7 +7,8 @@
 \* repository; REPORT is .github/actions/pr-require-checks/report-ci-status/action.yml,
 \* RUN is .github/actions/pr-require-checks/aggregate-results/run.sh and ACTION
 \* its action.yml, in melodic-software/ci-workflows at
-\* 9c5bedfbfdbdfe733b9ce4cd7ca80c1574bd4cb8, the commit WF:7018 pins. REPORT
+\* 9c5bedfbfdbdfe733b9ce4cd7ca80c1574bd4cb8, the commit these line numbers were
+\* read at; WF now calls REPORT at `main`. REPORT
 \* calls aggregate-results through `$/`, so at that same commit (REPORT:119-123).
 \* Its contract and draft steps are continue-on-error (REPORT:94-105), so the
 \* step WF:7015-7049 concludes on the lanes alone, as the model's gate does.
