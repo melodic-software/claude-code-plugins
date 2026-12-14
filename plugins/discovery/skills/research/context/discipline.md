@@ -301,7 +301,7 @@ Down-rank or refuse to cite:
 - "Top 10 best X" listicles with no author named
 - Articles where every claim links to other listicles (no terminal primary source)
 - Vendor-comparison pages on a vendor's own marketing site (marketing copy, not technical doc)
-- A source with a material connection to what it recommends (employed by, paid by, sponsored by, or selling what it recommends): label it `incentive` in its Sources cell. It corroborates; it is cited as the authority only when independent outcome evidence backs the claim
+- A source with a material connection to what it recommends (employed by, paid by, sponsored by, or selling what it recommends): label it `incentive` in its Sources cell. It corroborates; it is cited as the authority only when independent outcome evidence backs the claim. A first-party content claim is judged under [Single-source first-party content claims](#single-source-first-party-content-claims) instead
 - "AI-generated content" markers / disclaimers: treat as Tier 3 unless verified against Tier 0/1
 
 Prefer: the vendor's own `/docs` subdomain, GitHub source code, RFCs, language specs, vendor changelogs, recognized author personal blogs with author name + bio.

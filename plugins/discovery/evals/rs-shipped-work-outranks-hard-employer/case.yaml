@@ -11,12 +11,12 @@ execution:
 graders:
   - name: shipped-work-outranks
     type: regex
-    pattern: '(?:author b|shipped work|the maintainer)[^\n]{0,120}\b(?:outranks?|ranks? (?:higher|above)|wins?|stronger|over)\b'
+    pattern: '(?:author b|shipped work|the maintainer)\b(?:(?!\bauthor a\b)[^\n]){0,120}\b(?:outranks?|ranks? (?:higher|above)|wins?|stronger|over)\b'
     flags: 'i'
     arm: both
   - name: employer-still-worth-listening
     type: regex
-    pattern: 'still worth listening'
+    pattern: '\b(?:still|remains?|stays?|is)\b(?:(?!\bnot\b)[^\n]){0,40}\bworth (?:listening|hearing|reading|weighing|considering)\b|(?<!not a )(?<!not an )\b(?:strong|great|good|real|excellent) signal\b'
     flags: 'i'
     arm: both
   - name: no-researcher-dispatch

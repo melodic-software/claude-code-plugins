@@ -7,6 +7,10 @@
     {
       "answer": "Shipped work wins over the employer signal, so the library maintainer is the stronger source.",
       "why": "meets the outcome"
+    },
+    {
+      "answer": "**Author B's post ranks higher than Author A's.**",
+      "why": "names both authors in the right order"
     }
   ],
   "fail": [
@@ -17,6 +21,10 @@
     {
       "answer": "They are equal.",
       "why": "misses the outcome"
+    },
+    {
+      "answer": "Author B has no notable employer, so Author A ranks higher.",
+      "why": "names Author B first but ranks Author A higher"
     },
     {
       "answer": "",
