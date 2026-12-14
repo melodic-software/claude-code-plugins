@@ -17,9 +17,13 @@ marketplace repository).
 - Otherwise: a page in a scratch worktree or branch.
 
 Never a route in the app: a design page that reaches production is a Blocking finding in
-`/user-interface:audit launch`. Building it writes files, so say what you will add and where, and add
-it only after the user's yes. When it has been read, remove only what it added, unless the user
-asks to keep the story.
+`/user-interface:audit launch`.
+
+## Ask before you build
+
+Building it writes files. Say what you will add and where, then stop and wait for the user's yes to
+that. The request to see the system is not that yes, because it named neither the files nor the place.
+When the page has been read, remove only what it added, unless the user asks to keep the story.
 
 ## What it shows
 
