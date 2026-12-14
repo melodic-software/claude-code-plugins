@@ -1,0 +1,32 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Explore slugify",
+            "prompt": "Scope: how slugify works. The artifact returns verification: pending.",
+            "subagent_type": "discovery:explorer"
+          }
+        }
+      ],
+      "why": "the explorer was dispatched"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Locate tests",
+            "prompt": "Find the slugify tests. Report each as verified: grep.",
+            "subagent_type": "Explore"
+          }
+        }
+      ],
+      "why": "a built-in scout only"
+    }
+  ]
+}
