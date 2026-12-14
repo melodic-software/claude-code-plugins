@@ -3,6 +3,34 @@
 All notable changes to the `work-items` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [20.0.0] - 2026-12-14
+
+### Changed
+
+- The `human-gated` and `owner-decision` hold labels resolve through `config.role_labels` in the default `hold_labels` and `hold_states` lists, on label and field storage. The role's default name stays in those lists, so an item whose label (on label storage) or Work status (on field storage) is either name is off the autonomous frontier. Set `hold_labels` or `hold_states` to use a different list. `needs-human` as a label always holds on label storage.
+- `create-item` on GitHub writes a `human-gated` or `owner-decision` role label, or that role's default name, to the `Work status` option that names the role when that option is a hold state, and keeps it as a label otherwise.
+- **Breaking:** a role label in `config.role_labels` that contains a control character is a configuration error that stops every tracker command. To migrate, remove the control character from the label.
+
+### Fixed
+
+- The binding schema accepts `null` for a role label and for `hold_labels` and `hold_states`, which the seam already reads as the default.
+
+## [19.0.0] - 2026-12-14
+
+### Changed
+
+- **Breaking:** a role label, `hold_labels` entry or `hold_states` entry that holds only whitespace is a configuration error that stops every tracker command, as an empty one already was. So is a plain `null` entry in a YAML `hold_labels` or `hold_states` list. To migrate, remove the entry or give it a label name.
+- The hold-states default is read from one helper in `lib/labels.sh` instead of three copies.
+
+### Fixed
+
+- A YAML binding reads a plain `null` or `~` after a key or a list dash as JSON `null`, as a JSON binding already did. A role label, hold list or other optional setting of the seam set to it takes its default. A quoted `"null"` is still text.
+
+- `/work-items:work-loop` and `/work-items:attend-queue` now receive the `lane_instance` and `lane_app_slug` values you set, and `/work-items:triage` receives `lane_app_slug`. Before, the values you set were ignored. If you had set `lane_instance`, `/work-items:attend-queue` now starts a new status comment under that id and leaves the old one in place. `/work-items:work-loop` keeps the id in its saved state when it has one; pass `--instance` to switch.
+
+- `/work-items:attend-queue`'s telemetry reference now says that `lane_app_slug` still names a trusted escalation author in this lane.
+- `/work-items:work-loop` now says how an unset `lane_instance` or `lane_app_slug` shows: empty, or still showing `${`.
+
 ## [18.0.7] - 2026-12-14
 
 ### Fixed

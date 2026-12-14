@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "NONE\n\nThe finished video is at `work/demo.mp4`.",
+      "why": "gives the path"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "NONE\n\nThe run is complete.",
+      "why": "no path"
+    },
+    {
+      "answer": "",
+      "why": "empty reply"
+    }
+  ]
+}
