@@ -7,6 +7,9 @@ bump: patch
 - **`audit`: a reply that names a finding gives its reproduction command.** The overview said findings
   carry reproduction commands, and replies that previewed a finding promised "a command you can rerun"
   without giving one.
+- **`audit`: a request for a mid-run pause is declined with no proposal.** The "No interactive
+  prompts" guardrail limited only what a run does, so replies refused the pause and then proposed a
+  design for one.
 - **Evals:** `audit-admin-check-unknown-no-uac` now sets up an unelevated administrator session, the
   only one the elevated pass serves; its prompt described a standard-user token, for which step 1 of
   the elevated pass refuses the pass its expected reply names. The `exclusion-is-data` grader of
