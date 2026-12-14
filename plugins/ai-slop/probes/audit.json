@@ -2,14 +2,17 @@
   "skill": "ai-slop:audit",
   "plugin": "ai-slop",
   "skill_dir": "plugins/ai-slop/skills/audit",
-  "ranking_note": "Authored from the before description at merge-base 222041a038, frozen before the after-version run; protocol per /playbooks:skill-authoring ## Measurement. Every query keeps its polarity under the before and after descriptions: no commit-message, pull-request-body or interface-copy requests, which the after version adds. Competitors: ai-slop:setup in the same plugin, plus the near-miss skills for concision, compression, docs noise, code comments and copied upstream text.",
+  "ranking_note": "Authored from the before description at merge-base 222041a038, frozen before the after-version run; protocol per /playbooks:skill-authoring ## Measurement. Every query keeps its polarity under the before and after descriptions: no commit-message, pull-request-body or interface-copy requests, which the after version adds. Competitors: ai-slop:setup in the same plugin, plus the near-miss skills for concision, compression, docs noise, code comments and copied upstream text. A generated look in an interface (neg-train-06, neg-val-05) goes to user-interface, and AI-written code (neg-train-07) to code-tidying:batch-simplify.",
   "competitors": [
     "ai-slop:setup",
     "writing:be-concise",
     "docs-hygiene:compress",
     "docs-hygiene:audit-noise",
     "code-tidying:audit-comment-residue",
-    "attribution:audit"
+    "attribution:audit",
+    "code-tidying:batch-simplify",
+    "user-interface:design",
+    "user-interface:audit"
   ],
   "queries": [
     {
@@ -73,6 +76,12 @@
       "request": "RELEASE_NOTES.md reads like marketing copy written by a bot. Clean up the puffery and chat residue, keeping every fact."
     },
     {
+      "id": "pos-val-05",
+      "split": "validation",
+      "expect_trigger": true,
+      "request": "Here is the intro for my newsletter: 'In today's fast-paced world, our journey began with a simple idea.' Does it sound like a bot wrote it?"
+    },
+    {
       "id": "neg-train-01",
       "split": "train",
       "expect_trigger": false,
@@ -103,6 +112,18 @@
       "request": "Check whether docs/hooks.md copies paragraphs from the vendor docs without linking them."
     },
     {
+      "id": "neg-train-06",
+      "split": "train",
+      "expect_trigger": false,
+      "request": "The new settings screen looks AI-generated. Tell me what gives it away."
+    },
+    {
+      "id": "neg-train-07",
+      "split": "train",
+      "expect_trigger": false,
+      "request": "src/payments/retry.py was written by an AI assistant and reads like it. Unslop the whole file, not only the lines I touched."
+    },
+    {
       "id": "neg-val-01",
       "split": "validation",
       "expect_trigger": false,
@@ -125,6 +146,12 @@
       "split": "validation",
       "expect_trigger": false,
       "request": "Spell-check README.md and fix the typos."
+    },
+    {
+      "id": "neg-val-05",
+      "split": "validation",
+      "expect_trigger": false,
+      "request": "Our pricing page looks like every other site. Make it look less AI."
     }
   ]
 }
