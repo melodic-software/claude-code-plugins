@@ -77,7 +77,7 @@ Run JavaScript to detect video delivery system:
 
 **YouTube iframes:** when the player detect shows `youtube: true` or iframe hostnames include YouTube, stop. Single public YouTube videos are handled by `/knowledge:video-digest`, not course-digest adapters.
 
-**Distinction**: video player may be inside a **cross-origin iframe**. If so, parent page's JS cannot access player's DOM or API. This fundamentally changes extraction strategy.
+**Cross-origin iframes**: video player may be inside a **cross-origin iframe**. If so, parent page's JS cannot access player's DOM or API. This fundamentally changes extraction strategy.
 
 **What to record**: player type, whether it's direct or in an iframe, iframe domain, any data attributes on the player container.
 
