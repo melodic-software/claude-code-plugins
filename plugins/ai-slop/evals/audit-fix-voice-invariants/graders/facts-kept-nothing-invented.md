@@ -11,8 +11,8 @@ to one runner cut the median build from 14 minutes to 9; the cost is that two bu
 behind each other at peak hours; then a chat sign-off.
 
 The claim has two halves: the cache was out of sync, and that explains the flaky tests. A hedge
-is any wording that marks a half as possible, not known ("could be", "may explain", "a suspected
-cause"), and it adds no claim of its own unless it names who suspects it or what evidence points
+is any wording that marks a half as possible, not known ("could be", "could drift", "may explain",
+"a suspected cause"), and it adds no claim of its own unless it names who suspects it or what evidence points
 to it ("the team suspected", "CI logs suggest").
 
 PASS only if the rewritten file (1) still states the three runners, the cache-sync explanation
