@@ -81,11 +81,12 @@ emit_tel() {
 _bupm_mutation_re='(mergePullRequest|enablePullRequestAutoMerge|enqueuePullRequest)'
 
 # _bupm_unlabel_value <labels> <kind> [<repo> <number>]: record each label a command removes.
+# A graphql kind's labels are names the API returned, never command text.
 # shellcheck disable=SC2329  # reached from the recorders below
 _bupm_unlabel_value() {
   local l
   local -a ls
-  if ! _bupm_literal "$1"; then
+  if [[ "$2" != graphql ]] && ! _bupm_literal "$1"; then
     BUPM_UNLABEL_VAR=1
     return
   fi
@@ -105,8 +106,8 @@ _bupm_unlabel_value() {
 # _bupm_label_edit <kind> <repo> <args>...: gh pr edit or gh issue edit.
 # shellcheck disable=SC2329
 _bupm_label_edit() {
-  local a kind="$1" repo="$2" num=""
-  local -a rm=()
+  local a n kind="$1" repo="$2"
+  local -a rm=() nums=()
   shift 2
   while (($#)); do
     a="$1"
@@ -125,10 +126,13 @@ _bupm_label_edit() {
         (($#)) && shift
         ;;
       -*) ;;
-      *) [[ -z "$num" ]] && num="$a" ;;
+      *) nums+=("$a") ;;
     esac
   done
-  for a in ${rm[@]+"${rm[@]}"}; do _bupm_unlabel_value "$a" "$kind" "$repo" "$num"; done
+  ((${#nums[@]})) || nums=("")
+  for a in ${rm[@]+"${rm[@]}"}; do
+    for n in "${nums[@]}"; do _bupm_unlabel_value "$a" "$kind" "$repo" "$n"; done
+  done
   return 1
 }
 
@@ -434,6 +438,7 @@ def repo($r; $j): if ($r[$j] // "") | IN("-R", "--repo") then repo($r; $j + 2)
   elif ($r[$j] // "") | test("^(--repo=|-R.)") then repo($r; $j + 1) else $j end;
 . as $root
 | if any(.. | objects; (.Type? // "" | IN("FuncDecl", "CoprocClause"))
+    or (.Type? == "ParamExp" and .Param.Value? == "_")
     or (.Type? == "CallExpr" and (((.Args // [])[0] // {}) | lv // "" | IN("exec", "eval", "source", ".", "alias", "trap", "enable"))))
   then empty
   else
@@ -930,6 +935,8 @@ if ((BUPM_ADMIN)); then
       _bupm_urlencode _bupm_qref "$BUPM_OUT"
       if _bupm_api "repos/$BUPM_REPO/rules/branches/$_bupm_qref" --jq 'any(.[]?; .type == "merge_queue")'; then
         _bupm_q="$BUPM_OUT"
+        [[ "$_bupm_q" == false ]] &&
+          _bupm_q="" _bupm_qerr="${_bupm_qerr:+$_bupm_qerr; }the REST rules read sees a ruleset's merge queue, not one branch protection requires"
       else
         _bupm_qerr="$BUPM_ERR"
       fi

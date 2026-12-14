@@ -43,7 +43,9 @@ for c in "gh api \`echo '$MR'\` -X PUT" "curl -X PUT \`echo 'https://api.github.
   "gh api -X PUT \`printf '%s' \"$MR\"\`" "echo '$MR' >f; gh api -X PUT \`cat f\`" \
   "{ echo '$MR'; } >f; gh api -X PUT \`cat f\`" "f() { echo '$MR'; }; gh api -X PUT \`f\`" \
   "git log -b '$MR'; gh api -X PUT \`cat n\`" "printf -v u '$MR'; gh api -X PUT \`echo \$u\`" \
-  "printf '%s' '$MR' | tee f; gh api -X PUT \`cat f\`" "gh pr checkout 7 -b '$MR'; gh api -X PUT \`git branch --show-current\`"; do
+  "printf '%s' '$MR' | tee f; gh api -X PUT \`cat f\`" "gh pr checkout 7 -b '$MR'; gh api -X PUT \`git branch --show-current\`" \
+  "printf '%s' '$MR'; gh api -X PUT \`echo \$_\`" "echo '$MR'; gh api -X PUT \`echo \${_}\`" \
+  "gh pr comment 7 -R o/r --body '$MR'; gh api -X PUT \`echo \$_\`"; do
   scenario none none green green
   run "merge text a substitution, file or function reuses: $c" "$c" 2
   assert_eq "merge text reused, $c -> no gh call" "" "$(calls)"
@@ -79,6 +81,8 @@ scenario none none green green
 echo '{"state":"open","head":{"sha":"abc123"},"base":{"ref":"main","repo":{"full_name":"acme/widgets"}}}' >"$FIX/pr.json"
 jq 'map(select(.type != "merge_queue"))' "$CAPTURED/rules-branches-merge-queue.json" >"$FIX/rules.json"
 run "--admin in a cloud session, no merge-queue rule" 'gh pr merge 42 -R acme/widgets --admin' 0 CLAUDE_CODE_REMOTE=true
+assert_contains "cloud --admin, no ruleset queue -> says it could not tell" "$OUT" "could not tell whether acme/widgets#42 merges into a branch that uses a merge queue"
+assert_contains "cloud --admin, no ruleset queue -> names what REST cannot see" "$OUT" "not one branch protection requires"
 
 scenario none none green green
 rm -f "$FIX/graphql_queue.json"
@@ -160,12 +164,32 @@ assert_contains "needs-human off a pull request through REST -> refused" "$ERR" 
 scenario none none green green
 run "do-not-merge through gh issue edit" 'gh issue edit 7 -R acme/widgets --remove-label do-not-merge' 2
 assert_eq "do-not-merge through gh issue edit -> no gh call" "" "$(calls)"
+scenario none none green green
+cp "$CAPTURED/issue-plain.json" "$FIX/issue_7.json"
+cp "$CAPTURED/issue-pull-request.json" "$FIX/issue_42.json"
+run "needs-human off an issue and a pull request in one gh issue edit" 'gh issue edit 7 42 -R acme/widgets --remove-label needs-human' 2
+assert_contains "issue and pull request -> reads the second number" "$(calls)" "repos/acme/widgets/issues/42"
+assert_contains "issue and pull request -> names the pull request" "$ERR" "gh pr checks 42 -R acme/widgets"
+scenario none none green green
+cp "$CAPTURED/issue-plain.json" "$FIX/issue_7.json"
+cp "$CAPTURED/issue-plain.json" "$FIX/issue_8.json"
+run "needs-human off two issues in one gh issue edit" 'gh issue edit 7 8 -R acme/widgets --remove-label needs-human' 0
+assert_contains "two issues -> reads the second number" "$(calls)" "repos/acme/widgets/issues/8"
 
 GQL_UNLABEL='gh api graphql -f query="mutation{removeLabelsFromLabelable(input:{labelableId:\"PR_x\",labelIds:[\"LA_1\"]}){clientMutationId}}"'
 scenario none none green green
 echo '{"data":{"nodes":[{"name":"do-not-merge"}]}}' >"$FIX/graphql_labels.json"
 run "GraphQL removeLabelsFromLabelable of do-not-merge" "$GQL_UNLABEL" 2
 assert_contains "GraphQL hold removal -> refused" "$ERR" "do-not-merge"
+GQL_UNLABEL2='gh api graphql -f query="mutation{removeLabelsFromLabelable(input:{labelableId:\"PR_x\",labelIds:[\"LA_1\",\"LA_2\"]}){clientMutationId}}"'
+scenario none none green green
+echo '{"data":{"nodes":[{"name":"pr-verify-failed"},{"name":"cost $"}]}}' >"$FIX/graphql_labels.json"
+run "GraphQL removal of pr-verify-failed beside a label name holding \$" "$GQL_UNLABEL2" 2
+assert_contains "GraphQL pr-verify-failed beside \$ -> refused" "$ERR" "removes the pr-verify-failed label"
+scenario none none green green
+echo '{"data":{"nodes":[{"name":"do-not-merge"},{"name":"a`b"}]}}' >"$FIX/graphql_labels.json"
+run "GraphQL removal of do-not-merge beside a label name holding a backtick" "$GQL_UNLABEL2" 2
+assert_contains "GraphQL do-not-merge beside a backtick -> refused" "$ERR" "removes, deletes or renames the hold label do-not-merge"
 
 scenario none none green green
 run_ps "PowerShell hold-label lift" 'gh pr edit 42 --remove-label do-not-merge' 2
@@ -205,6 +229,12 @@ cp "$CAPTURED/issue-plain.json" "$FIX/issue.json"
 run "needs-human off a number whose kind a rate limit hides" 'gh issue edit 7 -R acme/widgets --remove-label needs-human' 2 \
   RUNNER_TEMP= XDG_STATE_HOME="${SEAM_STATE%/*}"
 assert_contains "kind rate-limited -> says to retry" "$ERR" "rate-limit cool-down"
+scenario none none green green
+rm -f "$FIX/graphql_queue.json"
+run "--admin whose merge-queue read a rate limit hides" 'gh pr merge 42 -R acme/widgets --admin' 2 \
+  RUNNER_TEMP= XDG_STATE_HOME="${SEAM_STATE%/*}"
+assert_contains "--admin, rate-limited -> names the merge-queue read" "$ERR" "could not check whether acme/widgets#42 merges into a branch that uses a merge queue"
+assert_contains "--admin, rate-limited -> says to retry" "$ERR" "rate-limit cool-down"
 
 echo
 echo "merge-guard-d: $PASS passed, $FAIL failed"

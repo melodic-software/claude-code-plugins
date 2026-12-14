@@ -97,7 +97,11 @@ graphql)
 */actions/runs\?*) f=runs_list.json ;;
 */pulls\?*) f=pulls_list.json ;;
 */pulls/[0-9]*) f=pr.json ;;
-*/issues/[0-9]*) f=issue.json ;;
+*/issues/[0-9]*)
+  f=issue.json
+  n="${endpoint##*/issues/}"
+  [[ -f "$fix/issue_${n%%[/?]*}.json" ]] && f="issue_${n%%[/?]*}.json"
+  ;;
 *) echo "gh: Not Found (HTTP 404)" >&2; exit 1 ;;
 esac
 # Page n of a list is <fixture>_page<n>.json where the test wrote one; else the fixture.
