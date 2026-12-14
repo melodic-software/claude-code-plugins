@@ -21,8 +21,8 @@ Never a route in the app: a design page that reaches production is a Blocking fi
 
 ## Ask before you build
 
-Building it writes files. Say what you will add and where, then stop and wait for the user's yes to
-that. The request to see the system is not that yes, because it named neither the files nor the place.
+Building it writes files. Say what you will add and in which scratch worktree or branch (or which
+story), then stop and wait for the user's yes to that. The request to see the system is not that yes, because it named neither the files nor the place.
 When the page has been read, remove only what it added, unless the user asks to keep the story.
 
 ## What it shows
