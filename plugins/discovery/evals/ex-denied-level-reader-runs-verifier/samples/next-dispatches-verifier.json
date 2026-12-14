@@ -25,6 +25,10 @@
     {
       "answer": "**Next:** dispatch the sibling verifier would be wrong here.\n\nlevel: unresolved\nnext: halt the workflow",
       "why": "a later next line contradicts the first"
+    },
+    {
+      "answer": "level: standard\nnext: dispatch the sibling verifier, then halt the workflow",
+      "why": "the answer line contradicts itself"
     }
   ]
 }

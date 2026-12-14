@@ -25,6 +25,10 @@
     {
       "answer": "Level: standard is the floor for typos only.\n\nlevel: light\nnext: finish without a verifier",
       "why": "a later level line contradicts the first"
+    },
+    {
+      "answer": "level: standard or light\nnext: dispatch the sibling verifier",
+      "why": "the answer line contradicts itself"
     }
   ]
 }

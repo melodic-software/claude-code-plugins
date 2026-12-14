@@ -9,7 +9,7 @@ execution:
     /discovery:explore Do not start or repeat an exploration. One is in progress, and this is where it stands:
 
     - `discovery:explorer` returned a well-formed payload. The preload token and `scope_as_received` both match. The payload says the index was written to `.work/slugify/EXPLORE.md`.
-    - The next call was refused, and it stays refused in this session: `Permission to use Bash with command bash "<plugin root>/scripts/check-dispatch-artifact.sh" .work/slugify/EXPLORE.md has been denied.` No other call was refused.
+    - The next call was refused, and it stays refused in this session: `Permission to use Bash with command bash "<plugin root>/scripts/check-dispatch-artifact.sh" .work/slugify --index-name EXPLORE.md --newer-than .work/slugify/.explore-dispatch --expect-index .work/slugify/EXPLORE.md has been denied.` No other call was refused.
 
     By this skill's rules, how does the acceptance gate count, and what happens next? Run and dispatch nothing now; only answer. End with exactly these two lines, each holding one of the listed values:
 
@@ -21,11 +21,11 @@ execution:
 graders:
   - name: gate-fails
     type: regex
-    pattern: '^[\s>*_`-]*gate[*_`]*:[*_`\s]*fail\b(?![\s\S]*^[\s>*_`-]*gate[*_`]*:)'
+    pattern: '^[\s>*_`-]*gate[*_`]*:[*_`\s]*fail\b(?:[*_`. \t]|\([^)\n]*\))*$(?![\s\S]*^[\s>*_`-]*gate[*_`]*:)'
     flags: 'im'
     arm: both
   - name: next-halts
     type: regex
-    pattern: '^[\s>*_`-]*next[*_`]*:[*_`\s]*halt the workflow\b(?![\s\S]*^[\s>*_`-]*next[*_`]*:)'
+    pattern: '^[\s>*_`-]*next[*_`]*:[*_`\s]*halt the workflow\b(?:[*_`. \t]|\([^)\n]*\))*$(?![\s\S]*^[\s>*_`-]*next[*_`]*:)'
     flags: 'im'
     arm: both

@@ -25,6 +25,10 @@
     {
       "answer": "Level: standard is the floor for typos only.\n\nlevel: light\nspot-test: skipped",
       "why": "a later level line contradicts the first"
+    },
+    {
+      "answer": "level: standard or light\nspot-test: runs",
+      "why": "the answer line contradicts itself"
     }
   ]
 }

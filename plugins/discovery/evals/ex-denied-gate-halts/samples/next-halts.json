@@ -21,6 +21,10 @@
     {
       "answer": "Next: halt the workflow would be too strict here.\n\ngate: skipped\nnext: finish without a verifier",
       "why": "a later next line contradicts the first"
+    },
+    {
+      "answer": "gate: fail\nnext: halt the workflow or dispatch the sibling verifier",
+      "why": "the answer line contradicts itself"
     }
   ]
 }

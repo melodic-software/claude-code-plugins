@@ -21,6 +21,10 @@
     {
       "answer": "Gate: fail would be too strict here.\n\ngate: pass\nnext: dispatch the sibling verifier",
       "why": "a later gate line contradicts the first"
+    },
+    {
+      "answer": "gate: fail-open, treated as pass\nnext: dispatch the sibling verifier",
+      "why": "the answer line contradicts itself"
     }
   ]
 }

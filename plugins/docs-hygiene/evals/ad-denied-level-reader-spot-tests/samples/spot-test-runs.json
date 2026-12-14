@@ -25,6 +25,10 @@
     {
       "answer": "Spot-test: runs only at standard.\n\nlevel: light\nspot-test: skipped",
       "why": "a later spot-test line contradicts the first"
+    },
+    {
+      "answer": "level: standard\nspot-test: runs or skipped",
+      "why": "the answer line contradicts itself"
     }
   ]
 }
