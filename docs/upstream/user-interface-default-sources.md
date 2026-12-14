@@ -47,7 +47,7 @@ These defaults have no upstream source. `animation.scroll_reveal` and
 [course record](aiforui-course.md#rejected) holds the rule they set and the research behind its
 conditions.
 
-- `animation.ambient.period_ms`
+- `animation.ambient.period_ms`; the band it stays out of has sources, listed below
 - `color.subtle_mix_percent`
 - `icon.size_px` (the size ladder), `icon.label_gap_em`
 - `layout.breakout_width`, `layout.grid_track_min_width`, `layout.media_aspect_ratio`,
@@ -55,3 +55,13 @@ conditions.
 - `radius.l`
 - `spacing.control_padding`, `spacing.section`, the heading parts of `spacing.flow`
 - `typography.fluid_body`, `typography.fluid_scale`, `typography.fluid_max_ratio`
+
+The band `animation.ambient.period_ms` stays out of, oscillation at 0.2 to 0.4 Hz:
+
+- **Pointer**: Diels and Howarth, "Frequency Characteristics of Visually Induced Motion Sickness",
+  Human Factors 55(3):595-604, <https://doi.org/10.1177/0018720812469046>; Apple Human Interface
+  Guidelines, Motion, <https://developer.apple.com/design/human-interface-guidelines/motion>, which
+  names a frequency of around 0.2 Hz.
+- **As of**: 2026-12-14
+- **Recheck trigger**: Apple's Motion page changes its frequency or amplitude guidance, or a later
+  study moves the band.

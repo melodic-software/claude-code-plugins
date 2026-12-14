@@ -29,7 +29,11 @@ to take.
 - **Recheck trigger**: a new dated entry on the course's changelog page, or a changed "Updated"
   stamp on a skill page. Rechecks are owner-run because they need the login.
 - **Coverage limit**: a lesson video with captions was read through them. One without captions was
-  read from still frames, so anything only spoken there is unread.
+  read from still frames, so anything only spoken there is unread. **Recheck trigger**: the page
+  gains a transcript or captions.
+- **Unexamined controls**: two demo sliders that showed no value were not examined, one in the
+  short practical tips lesson (L8) and one on the landing page (O4). **Recheck trigger**: an
+  owner-run recheck opens either page with the login.
 - **Never stored**: install tokens, checkout and purchase URLs, prices, email addresses, account
   holder names and Discord invites; also the raw captures and screenshots.
 
