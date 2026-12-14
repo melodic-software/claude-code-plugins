@@ -148,6 +148,48 @@ dc_now() {
   dc_utc DC_NOW_ISO "$DC_NOW" iso
 }
 
+# dc_http_date_epoch <out_var> <value>: set out_var to the Unix time of an HTTP date, 0 before 1970. A value that is
+# not exactly one of the three forms returns 1 and leaves out_var alone: https://www.rfc-editor.org/rfc/rfc9110.html#section-5.6.7
+dc_http_date_epoch() {
+  local LC_ALL=C _hd_d='(Mon|Tue|Wed|Thu|Fri|Sat|Sun)' _hd_t='([0-9]{2}):([0-9]{2}):([0-9]{2})'
+  local _hd_mon='(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)' _hd_months=JanFebMarAprMayJunJulAugSepOctNovDec
+  local _hd_fix _hd_850 _hd_asc _hd_y _hd_m _hd_day _hd_h _hd_mi _hd_s _hd_now="" _hd_era _hd_yoe _hd_doy _hd_doe
+  _hd_fix="^$_hd_d, ([0-9]{2}) $_hd_mon ([0-9]{4}) $_hd_t GMT\$"
+  _hd_850="^(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday), ([0-9]{2})-$_hd_mon-([0-9]{2}) $_hd_t GMT\$"
+  _hd_asc="^$_hd_d $_hd_mon ( [0-9]|[0-9]{2}) $_hd_t ([0-9]{4})\$"
+  if [[ "$2" =~ $_hd_fix || "$2" =~ $_hd_850 ]]; then
+    _hd_day="${BASH_REMATCH[2]}" _hd_m="${BASH_REMATCH[3]}" _hd_y="${BASH_REMATCH[4]}"
+    _hd_h="${BASH_REMATCH[5]}" _hd_mi="${BASH_REMATCH[6]}" _hd_s="${BASH_REMATCH[7]}"
+  elif [[ "$2" =~ $_hd_asc ]]; then
+    _hd_m="${BASH_REMATCH[2]}" _hd_day="${BASH_REMATCH[3]# }" _hd_h="${BASH_REMATCH[4]}"
+    _hd_mi="${BASH_REMATCH[5]}" _hd_s="${BASH_REMATCH[6]}" _hd_y="${BASH_REMATCH[7]}"
+  else
+    return 1
+  fi
+  _hd_day=$((10#$_hd_day)) _hd_h=$((10#$_hd_h)) _hd_mi=$((10#$_hd_mi)) _hd_s=$((10#$_hd_s))
+  [[ $_hd_day -ge 1 && $_hd_day -le 31 && $_hd_h -le 23 && $_hd_mi -le 59 && $_hd_s -le 60 ]] || return 1
+  _hd_months="${_hd_months%%"$_hd_m"*}"
+  _hd_m=$((${#_hd_months} / 3 + 1))
+  if [[ ${#_hd_y} -eq 2 ]]; then
+    [[ -n "${DC_NOW:-}" ]] || dc_now
+    dc_utc _hd_now "$DC_NOW" iso
+    _hd_now=$((10#${_hd_now%%-*}))
+    _hd_y=$((_hd_now - _hd_now % 100 + 10#$_hd_y))
+    [[ $_hd_y -le $((_hd_now + 50)) ]] || _hd_y=$((_hd_y - 100))
+  fi
+  _hd_y=$((10#$_hd_y))
+  if [[ $_hd_y -lt 1970 ]]; then
+    printf -v "$1" 0
+    return 0
+  fi
+  _hd_y=$((_hd_y - (_hd_m <= 2)))
+  _hd_era=$((_hd_y / 400))
+  _hd_yoe=$((_hd_y - 400 * _hd_era))
+  _hd_doy=$(((153 * (_hd_m > 2 ? _hd_m - 3 : _hd_m + 9) + 2) / 5 + _hd_day - 1))
+  _hd_doe=$((365 * _hd_yoe + _hd_yoe / 4 - _hd_yoe / 100 + _hd_doy))
+  printf -v "$1" '%d' $((86400 * (146097 * _hd_era + _hd_doe - 719468) + 3600 * _hd_h + 60 * _hd_mi + _hd_s))
+}
+
 dc_sha256() {
   if command -v sha256sum >/dev/null 2>&1; then sha256sum | cut -d' ' -f1; else shasum -a 256 | cut -d' ' -f1; fi
 }
