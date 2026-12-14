@@ -48,15 +48,21 @@ It prints JSON:
 - `config`: the resolved settings. This skill does not read the routing from it: `routes` already
   carries it.
 - `project`: the project's design signals (`tokens`, `packages`, `components_json`, `storybook`,
-  `docs`, `mcp_servers`).
+  `docs`, `mcp_servers`, `design_doc_tokens`), and `stack`, the app stacks a routing row can ask for.
+  A `stack` entry says what the project is built on, not that it has a design system.
+  `design_doc_tokens` has one entry per `DESIGN.md` that carries its tokens as YAML: its `path`, the
+  top-level `keys` it sets, and `errors`. Read that file's values as the project's tokens. An entry
+  in `errors` (a key set twice) makes the file invalid: tell the user, and do not choose between the
+  two values. What each key may hold is in the specification "Project first" points at.
 - `installed`: the routing ids present here, or `null` with a `reason` when the `claude` CLI could
   not be read. On `null`, check the session's own skill listing for each id instead (a skill id
   carries a leading slash; drop the leading slash before matching), and treat a match on wording
   alone as a hint, not proof.
 - `reason`: read it whenever it is present. Beside a list (`own marketplace unresolved (<origin>);
   matched by name`), sibling plugins were matched by name only; tell the user once.
-- `uncertain`: a map from a routing id to the same-named third-party plugin that may hold it. Treat
-  those ids as not installed, and name them in that same disclosure.
+- `uncertain`: a map from a routing id to the same-named plugin from another marketplace that may hold
+  it. It can be present with no `reason`. Treat those ids as not installed, and name them to the user
+  once, with the plugin each one was found as.
 - `reachable`: for each installed id, `true`, `false`, or `null` when only an account, a key or the
   session can tell.
 
@@ -102,6 +108,7 @@ these hold:
   allows one.
 - Its `status` is not `deferred`.
 - It has no `style`, or the project is in that style (for example pixel art).
+- It has no `stack`, or `project.stack` lists it.
 - Its `reachable` is not `false`: a server that is listed but not connected is skipped.
 - Its `account` is `none`, or account-bound tools are enabled (now:
   `${user_config.account_tools_enabled}`; a token that arrives unexpanded means the key's default,
@@ -141,12 +148,20 @@ these:
 - Its `kind` is not `tool`, and it has a `pointer` to install from.
 - Its `status` is not `deferred`.
 - Its `platforms` include this machine's operating system.
-- It meets Step 4's `style` and `account` rules, so a `paid` row is offered only when no free row
-  covers the concern.
+- It meets Step 4's `style`, `stack` and `account` rules, so a `paid` row is offered only when no
+  free row covers the concern.
 - Its id is not one of the style-imposing tools Step 2 names, unless "Project first" allows one.
 
-A route the team file skipped is not in `routes`, so it is never offered. Make one offer per
-concern:
+A route the team file skipped is not in `routes`, so it is never offered. A row with a `stack` is
+offered here because Claude Code's own plugin suggestions do not cover it: the marketplace that lists
+a plugin declares when it is relevant, the official `expo` entry declares nothing, and the terminal
+shows a suggestion only from a marketplace an administrator allowed.
+
+- **Pointer**: [plugin relevance](https://code.claude.com/docs/en/plugins/relevance#enable-suggestions-in-managed-settings).
+  **As of**: 2026-12-13. **Recheck trigger**: the official `expo` entry declares relevance. Once
+  Claude Code's own suggestion covers the row, stop offering it here.
+
+Make one offer per concern:
 
 - Name the tool and say why it ranks above the route in use. When its `status` is `unconfirmed`,
   say it has not been installed and tested here.
@@ -198,8 +213,16 @@ These apply whatever the route, and the type files give the detail:
 
 When the project lacks a piece the design needs (a token file, a short design-system note, a
 consistent error style), offer to create it in the project's own format, and create it only after
-the user agrees. A design-system note, or a request to document the project's tokens and
-components for agents, follows `${CLAUDE_PLUGIN_ROOT}/reference/design-system-doc.md`.
+the user agrees. For the design system itself, read the file that matches:
+
+- A design-system note, or a request to document the project's tokens and components for agents:
+  `${CLAUDE_PLUGIN_ROOT}/reference/design-system-doc.md`.
+- No system, or only raw values, and the user wants one:
+  `${CLAUDE_PLUGIN_ROOT}/reference/design-system-setup.md`.
+- A system is there and the question is whether agents can rely on it:
+  `${CLAUDE_PLUGIN_ROOT}/reference/design-system-review.md`.
+- The system was just set up or changed, and the person wants to see all of it on one page:
+  [reference/system-specimen.md](reference/system-specimen.md).
 
 ## Order of work
 
@@ -207,6 +230,10 @@ Answer with **one or two skills, not five**. Name them, say in one line why, the
 Loading four skills at once spreads the agent's attention across four craft bars and it applies
 none of them properly: the same reason a skill covers one aspect of the interface instead of
 everything. Here a concern of this skill, run as its own pass, counts as one of them.
+
+After each pass, render the screen and look at it when the session has a browser tool, and run a
+pass that missed again before starting the next. With no browser tool, name the pass as visually
+unchecked and go on.
 
 [reference/order-of-work.md](reference/order-of-work.md) holds the single-screen loop, the two
 routing questions, the phases (Decide, Start here, Build, Refine, Check, Underneath), Overlaps,
@@ -220,6 +247,7 @@ which skill to run, the order for a whole screen, or what comes after a pass.
 - Direction set, CSS to write: /user-interface:write-css.
 - Direction set, an interface animation to build: /user-interface:write-animation.
 - A pass is built and needs judging before it ships: /user-interface:audit.
+- No word yet for an effect or a behavior: /user-interface:glossary.
 
 ## Gotchas
 
@@ -232,8 +260,7 @@ which skill to run, the order for a whole screen, or what comes after a pass.
 - `installed` lists only what detect can see. A plugin installed but disabled for this project does
   not count, so do not route to it; tell the user it is installed and off.
 - A `reason` beside a non-null `installed` list means detect could not resolve this plugin's own
-  marketplace and matched siblings by name, so a same-named plugin from elsewhere can pass; the
-  `uncertain` ids are the ones it could not tell apart.
+  marketplace and matched siblings by name, so a same-named plugin from elsewhere can pass.
 - A `null` in `reachable` means detect cannot tell, not that the tool is down. Route to the
   account-bound row as Step 4 says; if it then fails, fall back to the next row and say signing in
   may fix it.
