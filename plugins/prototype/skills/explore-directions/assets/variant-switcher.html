@@ -288,6 +288,8 @@
       show(i >= 0 ? i : current);
     });
 
+    window.addEventListener("hashchange", () => { if (!/[#&]vs-variant=/.test(location.hash)) remember(); });
+
     const saved = new URLSearchParams(location.hash.slice(1));
     const savedState = saved.get("vs-state");
     if ([...document.querySelectorAll("[data-screen-state]")].some((s) => s.dataset.screenState === savedState)) stateKey = savedState;

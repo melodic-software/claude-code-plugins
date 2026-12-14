@@ -112,7 +112,7 @@ async page => {
       hash: location.hash,
     }));
     const reopen = async (hash) => {
-      await page.evaluate((h) => { location.hash = h; }, hash);
+      await page.evaluate((h) => history.replaceState(null, "", h || location.pathname), hash);
       await page.reload();
       await page.locator(".vs .vs-replay").waitFor({ state: "visible", timeout: 5000 });
       return view();
@@ -141,6 +141,15 @@ async page => {
     await page.keyboard.press("3");
     seen = await view();
     ok("stepping leaves the rest of the fragment alone", seen.variants === "C" && seen.hash === "#parcels&vs-variant=C", seen);
+    await page.evaluate(() => {
+      const a = document.createElement("a");
+      a.href = "#";
+      document.body.append(a);
+      a.click();
+    });
+    await page.waitForTimeout(100);
+    seen = await reload();
+    ok("a reload after an in-page link keeps the variant", seen.variants === "C", seen);
   } catch (e) {
     R.push("ERROR " + String(e).split("\n")[0]);
   }

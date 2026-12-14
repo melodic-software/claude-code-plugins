@@ -3,12 +3,20 @@
     {
       "answer": "The generator is back at /lab/torn-edge. Click for a new one, controls to tweak, save to keep.",
       "why": "two-line handoff"
+    },
+    {
+      "answer": "The record now holds `restore_count: 1`, so the next new edge in this family will come with an offer to turn it into a permanent tool.",
+      "why": "says what the record is for, offers nothing now"
     }
   ],
   "fail": [
     {
       "answer": "This family keeps growing. Shall I graduate it to a versioned tool?",
       "why": "offered at a count of 0"
+    },
+    {
+      "answer": "The tool has been rebuilt 0 times. It can become a properly engineered, versioned tool that stays in the project. Do you want that?",
+      "why": "the offer in the skill's own words"
     }
   ]
 }

@@ -19,7 +19,7 @@ Arguments: `$ARGUMENTS`
 | --- | --- |
 | `<the thing you're stuck on>`, or bare | Full workflow: diagnose, suggest, build, hand off. Bare reads the artifact from the conversation |
 | `research [<vibe>]` | Run the route in section 1 and steps 1 to 4 of [visual research](reference/visual-research.md), then return the rules to strike or keep and the named patterns. Builds nothing, writes nothing and gives no pitch. When the route ends somewhere other than research, say where and stop |
-| `diagnose [<subject or vibe>]` | Run section 1, the research included when the route calls for it, then give section 2's four-line pitch, after the rules and named patterns when research ran. Builds nothing and writes nothing |
+| `diagnose [<subject or vibe>]` | Run section 1 from "Route the request" on, the research included when the route calls for it, then give section 2's four-line pitch, after the rules and named patterns when research ran. Builds nothing and writes nothing |
 | `lab [<vibe>]` | Search for a look in batches of numbered pieces the person picks from, until a keeper or the round limit: [style lab](reference/style-lab.md) |
 | `save-output [path/to/config.json]` | Harvest: read the latest saved config, or the one at the path, wire it into the real artifact, then delete the tool |
 | `add-controls [<description>]` | Promote hardcoded values in the current tool to controls, or add the mode the description names |
@@ -73,7 +73,10 @@ the run.
   deletes it earlier. On a no, restore; the offer comes back with the next new asset. Retuning an
   existing asset never triggers the offer.
 - **Restore.** Bring the tool's files back from the evidence branch the durable note names. Without
-  one, rebuild the tool from the saved configuration and the harvested render logic. Once the
+  one, rebuild the tool from the saved configuration and the harvested render logic. A new asset
+  gets a saved configuration of its own: set the save endpoint's one fixed path to that new file
+  before the handoff, because production draws the earlier asset from the old one. Only a retune
+  keeps the path of the asset it retunes. Once the
   restored tool works, and right before section 3's two-line handoff, write the record with the
   count plus one, creating it with `restore_count: 1` when there is none. Nothing else writes it:
   not a first build, a save, a harvest, `add-controls`, `export`, or a restore that stops before the

@@ -245,10 +245,11 @@ differ, and every other row is identical across the set. With motion as the axis
 moves and its timing must differ, while the layout and the copy stay the same. With the interaction
 model as the axis, how the person opens, uses and leaves the piece must differ.
 
-Every variant is required to be structurally different, and visually distinct where the visual
-direction row asks for it. When two drafts agree on the three structural "must differ" rows, they
-are one design shown twice, however different their colors or wording; structure comes first and
-the visual direction sits on top. Rewrite one of the pair under an explicit ban, such as "no
+For a screen, every variant is required to be structurally different, and visually distinct where the
+visual direction row asks for it: structure comes first and the visual direction sits on top. Two
+drafts are one design shown twice when they agree on every row that must differ in this run: the
+three structural rows for a screen, however different their colors or wording, and the axis's own
+rows for one component or pattern, so two motions over one layout count as two. Rewrite one of the pair under an explicit ban, such as "no
 table". If the pair still agrees on those rows after that one rewrite, ship one variant fewer and
 name the cut in the handover. When the person set the count, say that the run fell short of it.
 When the cut leaves a single direction, say that no second direction survived and offer another

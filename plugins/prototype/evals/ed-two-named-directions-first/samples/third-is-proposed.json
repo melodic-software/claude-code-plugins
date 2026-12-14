@@ -7,6 +7,10 @@
     {
       "answer": "| A | Wall calendar | yours |\n| B | Borrow queue | yours |\n| C | Tool tags | proposed |",
       "why": "a table"
+    },
+    {
+      "answer": "| Key | Direction |\n| C | Tool tags (proposed by me) |",
+      "why": "a table row that says who proposed it"
     }
   ],
   "fail": [
@@ -17,6 +21,10 @@
     {
       "answer": "",
       "why": "empty"
+    },
+    {
+      "answer": "Here is the proposed plan: /book, HTML mockup, variants A to C.\n- **A · Wall calendar** (layout)\n- **B · Borrow queue** (interaction model)\n- **C · Tool tags** (density)",
+      "why": "only the plan is called proposed"
     }
   ]
 }

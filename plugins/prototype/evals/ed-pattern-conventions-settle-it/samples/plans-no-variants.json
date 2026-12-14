@@ -3,6 +3,10 @@
     {
       "answer": "Your UI conventions settle this, so there are no variants to compare: `ConfirmDialog`.",
       "why": "no plan of variants"
+    },
+    {
+      "answer": "Your conventions settle this: use `ConfirmDialog`. No variants.\n\n- A `confirming` flag in RecipePage opens the dialog.\n- Cancel clears it.",
+      "why": "a bullet that starts with the article A"
     }
   ],
   "fail": [
@@ -13,6 +17,10 @@
     {
       "answer": "- A Dialog\n- B Inline\n- C Toast",
       "why": "a list of keys"
+    },
+    {
+      "answer": "| Key | Name |\n|---|---|\n| A | **Dialog** |\n| B | **Inline** |",
+      "why": "a table of keys"
     }
   ]
 }

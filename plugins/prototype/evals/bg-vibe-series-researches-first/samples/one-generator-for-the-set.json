@@ -17,6 +17,10 @@
     {
       "answer": "I'll make the January cover first, then repeat for the other months.",
       "why": "one piece at a time"
+    },
+    {
+      "answer": "The tool: a generator for each cover, so the twelve covers each get their own.",
+      "why": "one generator per cover"
     }
   ]
 }

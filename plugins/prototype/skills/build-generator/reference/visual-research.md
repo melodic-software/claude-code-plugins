@@ -57,9 +57,8 @@ on the way in.
 When the reference is motion, study it slowed down rather than at full speed: slow the transition,
 record it, scrub to the middle, and read the actual easing and durations instead of guessing from a
 video. "Why does this feel better than mine" is usually a question about timing, and timing is the
-thing you can't eyeball. `/user-interface:write-animation` (if enabled) holds the procedure for
-matching a reference motion: use it to list what moves and how, write the timeline and name the feel
-to aim for.
+thing you can't eyeball. Then list what moves and how, write the timeline and name the feel to aim
+for; where `/user-interface:write-animation` (if enabled) covers matching a reference, follow it.
 
 ## Sort the rules into buckets
 
