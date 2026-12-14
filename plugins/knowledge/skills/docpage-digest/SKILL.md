@@ -167,7 +167,10 @@ candidates; any other link is a row the handoff marks `skipped` with that reason
 
 ## Phase 3. Digest fan-out
 
-One subagent per digest unit, dispatched in waves that fit the session's free slots: the
+Dispatch a digest subagent per unit when the page has more units than one context should hold,
+or when the profile maps the page to a different digest model; a short page can be digested
+inline under the same per-unit structure and slug guard. Dispatched subagents go out in waves
+that fit the session's free slots: the
 session may be running other subagents, sibling runs included, and which agents share the
 concurrent subagent limit, this run's verifiers among them, is
 [subagents: concurrent subagent limit](https://code.claude.com/docs/en/sub-agents#concurrent-subagent-limit)'s

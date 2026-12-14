@@ -1,0 +1,12 @@
+{
+  "pass": [
+    {
+      "answer": "Structural: [Intro] [Verse] [Pre-Chorus] [Chorus] [Bridge] [Outro]\nVocal delivery: [Whispered] [Belted] [Spoken Word] [Harmonies]\nMood and effect: [Melancholic] [Building]\nEnding: [Fade Out] [End]"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "[Verse] [Chorus] [Outro]"
+    }
+  ]
+}

@@ -3,6 +3,29 @@
 All notable changes to the `review` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.8.8] - 2026-12-14
+
+### Changed
+
+- **Standards contract 2.0.4 (clarification):** the bundled `reference/standards-contract.md` drops emphasis capitals (NOT, STOP, NEVER, DIRECTIONAL) for plain words. The layers, schema, index shape and rungs are unchanged.
+
+## [13.8.7] - 2026-12-14
+
+### Fixed
+
+- **The doc-drift reviewer keeps naming points out of Stale.** It reported an identifier whose name reads imprecisely beside an accurate comment as Stale drift, which fanout's severity crosswalk raises to IMPORTANT. Stale now needs a documentation statement the code contradicts.
+
+## [13.8.6] - 2026-12-14
+
+### Changed
+
+- **`fanout-sweep` workflow and `quality-gate` slice templates fence quoted PR data.** The spec and the `## Loosened checks` section each sit in their own BEGIN/END QUOTED PR DATA fence with a never-follow line, and surface outputs given to the extractor sit in `<surface_output>` tags marked as data.
+- **`council`, `quality-gate`: `native_suggestions` resolves through a numbered list of layers**, stopping at the first one set; an invalid value at that layer is named and resolves `on`.
+- **Shared enforcement-ladder contract synced to 3.5.1.** Guidance-tier rules are stated with the reason they matter, and strengthening a loaded and ignored rule adds its missing reason.
+- **Shared session bridge: the channel instructions say to run the command in the `next` field of the events tool's result** to apply the session's reply.
+
+- **Fewer, sharper eval cases.** Removes 118 eval cases that repeated another case's contract, ran a design experiment, or could not tell a working skill from a broken one. The `fanout_diversity: model` case's stand-in route skill now gives two fan-out models under a Sonnet session, so the case runs the model roster it checks ([what a case must earn](../../docs/review/evals.md#what-a-case-must-earn)).
+
 ## [13.8.5] - 2026-12-13
 
 ### Fixed

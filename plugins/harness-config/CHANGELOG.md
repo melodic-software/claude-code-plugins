@@ -5,6 +5,63 @@ All notable changes to the `harness-config` plugin are documented here. Format f
 
 Versions 0.51.8 to 0.51.9 and 0.51.11 to 0.51.14 were reserved by parallel branches and never released.
 
+## [7.5.5] - 2026-12-14
+
+### Fixed
+
+- **`prerequisites.json`: the python3 entry detects only `python3`.** `audit-pass` and the restatement scan of `audit-instructions` call that name, so a machine with only `python` or `py` is now reported missing. The message names what stops and what still runs.
+
+## [7.5.4] - 2026-12-14
+
+### Fixed
+
+- **`setup`: a missing `python3` has a verdict and a remedy.** `check` reports FAIL scoped to `audit-pass` and `audit-instructions` and names what only degrades, `apply` gives install guidance, and the README Requirements list python3.
+- **`setup`: the per-script tool list is corrected.** `automode-entry-diff.sh` does not call python3, and the docs fetcher needs it to convert a page that serves HTML alone.
+
+## [7.5.3] - 2026-12-14
+
+### Changed
+
+- **`audit-instructions`: I10 fires on `haiku-5-5` targets.** The Haiku 5.5 guide lists the `reasoning_extraction` refusal category for that model.
+- **`audit-instructions`: I8-e is hedged on `opus-4-8` targets.** A forced status cadence there is reported as advice to try removing it and re-test, with no cadence cap proposed.
+- **`audit-instructions`: I6 names a pruning pass on each model change.** Its seed reruns over instruction files, auto-memory notes, skills and agent files, and the operator approves each removal.
+
+## [7.5.2] - 2026-12-14
+
+### Fixed
+
+- **`setup`: the per-script tool list says `finding-identity.sh validate-record` and `guarded-append` need python3.** Both subcommands exit naming python3 when it is absent (`guarded-append` validates each record first); the line listed only sort.
+
+## [7.5.1] - 2026-12-14
+
+### Changed
+
+- **`setup` probes `python3` at load time.** The check now has a pre-computed `python3` row, and `allowed-tools` grants only `command -v python3`, so the probe runs without a prompt. `assemble.sh` and `restatement-scan.py` need python3 to run. The skill still grants no way to run python3 itself.
+
+## [7.5.0] - 2026-12-14
+
+### Added
+
+- **`audit-instructions`: check I18-b flags conversation history rewritten between requests** on Fable 5.1 and 5.2, Opus 5.5, Sonnet 5.5 and Haiku 5.5, with its own finding id.
+
+- **`audit-instructions`: row I8-h flags a standing delegation mandate.** Its first arm, on every model, flags a required handoff to a subagent meant to improve the answer; its second, on Fable 5.2 only, proposes testing a standing delegate line and cutting it only where the model over-delegates. Delegation tied to parallel work, noisy output, an independent reviewer, a narrower tool set or a protected class is never flagged.
+- **`audit-instructions`: I28 arm 3 (`I28-c`) flags thoroughness wording used in place of an effort level** at `info`, model lane only. It recommends the effort level and leaves the line as a nudge; it never relays.
+
+### Changed
+
+- **`audit-instructions`: criteria follow the current Prompting best practices.** I6 remediation adds the reason first (and, for output-format prohibitions, what to do instead); I8 and I9 no longer flag ordered step lists or problem-method-answer worked examples; I20 adds the continuation and classification remedies for prefill; I23 flags a directive to stop or hand off on low context on every model, while its count-disclosure arm stays scoped to Fable 5 and 5.1; I28 restates its scope.
+- **`audit-prompting-postures`: each posture states which models it applies to.** P5, P11, P12 and P14 carry a model condition (P8 keeps its own); P13 applies on every model through two converging guides.
+- **`draft-auto-mode-rules`: Phase 2 asks for five things per rule**, adding why the entry exists; the condition the transcript shows moves to the `covered` line.
+- **`audit-instructions`, `audit-permission-grants`, `audit-permission-state`, `draft-auto-mode-rules`: `native_suggestions` resolves through a numbered list of layers**, stopping at the first one set; an invalid value at that layer is named and resolves `on`.
+- **Shared enforcement-ladder contract synced to 3.5.1 and detector-findings contract synced to 3.12.3.**
+
+- `audit-automation-gaps` Phase 4 drops the separate "Plan" step before implementing an approved candidate; the remaining steps are renumbered 1 to 6.
+- The bundled `detector-findings` contract copy is synced to 3.12.4.
+
+- **`audit-instructions`: I8-a records why its scope stays Opus 5** after the unhobbling post, and classifies a review phase inside a workflow run by reviewer independence, never as the end-of-work completion check. I28 cites the Claude Code best-practices framing for emphasis. Criteria 1.35.0.
+
+- **Fewer, sharper eval cases.** Removes 1 eval case that repeated another case's contract, ran a design experiment, or could not tell a working skill from a broken one ([what a case must earn](../../docs/review/evals.md#what-a-case-must-earn)).
+
 ## [7.4.6] - 2026-12-13
 
 ### Fixed

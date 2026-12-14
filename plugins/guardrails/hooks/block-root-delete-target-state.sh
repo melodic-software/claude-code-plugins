@@ -135,6 +135,8 @@ rdt_init_state() {
   RDT_HOMEC=""
   RDT_PROT=""
   RDT_PROT_A=()
+  RDT_PROT_A_HOME=-1
+  RDT_JSPC=""
   RDT_PROT_B=()
   RDT_PROT_AW=()
   RDT_PROT_BW=()

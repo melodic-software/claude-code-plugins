@@ -22,7 +22,7 @@ export function lastMessage(lines) {
   if (result) return result.result;
   for (const line of lines.toReversed()) {
     const content = line.type === "assistant" ? line.message?.content : null;
-    const texts = (Array.isArray(content) ? content : []).filter((part) => part?.type === "text").map((part) => String(part.text ?? ""));
+    const texts = (Array.isArray(content) ? content : []).filter((part) => part?.type === "text" && typeof part.text === "string").map((part) => part.text);
     if (texts.length) return texts.join("\n");
   }
   return null;

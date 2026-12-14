@@ -12,6 +12,21 @@ Ranked (recorded, no dispatch):
   memory-slice questions.
 - <https://code.claude.com/docs/en/self-hosted-environments>
   Second.
+- <https://platform.claude.com/docs/en/models/opus-5-5/migration-guide>
+  Opus 5.5 migration steps, the guide for a current model
+- <https://platform.claude.com/docs/en/models/fable-5-2/migration-guide>
+  Fable 5.2 and Mythos 5.2 migration steps, one shared guide
+- <https://platform.claude.com/docs/en/models/haiku-5-5/migration-guide>
+  Haiku 4.5 to 5.5 breaking changes and keeping earlier turns unchanged, which the Haiku 5.5 guide
+  points to
+- <https://platform.claude.com/docs/en/build-with-claude/effort-per-message>
+  The per-message effort mechanism and its platform availability, which the Haiku 5.5 guide's
+  effort section points to
+- <https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages>
+  Mid-conversation system messages and their platform availability, the route the Haiku 5.5 guide
+  gives for changes during a conversation
+- <https://platform.claude.com/docs/en/build-with-claude/preserved-thinking/change-tools-or-instructions>
+  Where mid-conversation changes to tools or instructions go, which the Haiku 5.5 guide points to
 
 Thinking (completes the set's custody map, troubleshooting first):
 
@@ -44,7 +59,7 @@ is a separate scope decision nobody has taken):
 
 Models:
 
-- <https://platform.claude.com/docs/en/about-claude/models/overview>
+- <https://platform.claude.com/docs/en/models/overview>
   The canonical model-fact freshness source; re-fetching this one page *is* the freshness check,
   where a release-notes corpus would grow monotonically and age entry by entry
 - <https://platform.claude.com/docs/en/about-claude/models/introducing-claude-fable-5-and-claude-mythos-5>

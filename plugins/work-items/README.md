@@ -235,10 +235,10 @@ they create with the AI disclaimer. The key, its layers and the prefix are
 stated once in [`reference/ai-disclaimer.md`](reference/ai-disclaimer.md).
 
 `bug_path.fix_gate` lives only in the repository file and is read from the
-default branch, so a branch cannot loosen it. It holds the seven conditions a
+default branch, so a branch cannot loosen it. It holds the six conditions a
 bug item passes, in full mode, before `/work-items:work` dispatches a fix:
-`confirmed_repro`, `evidence_reviewed`, `no_fix_artifact`, `no_human_claim`
-and `root_cause_evidenced` are floors, always on (a `false` is named and
+`confirmed_repro`, `no_fix_artifact`, `no_human_claim` and
+`root_cause_evidenced` are floors, always on (a `false` is named and
 ignored); `before_after_runnable` (default `true`) may be turned off;
 `budget_minutes` (default 90) and `scope` (path prefixes, default the paths the
 root cause names) bound the fix. A failing condition stops the run with no fix
@@ -251,6 +251,10 @@ bug_path:
     before_after_runnable: false
     budget_minutes: 45
 ```
+
+`bug_path.fix_gate.evidence_reviewed` and the top-level `verification` and
+`verification_skills` keys are retired: the schema still accepts them, so a file
+that sets them loads, but they have no effect.
 
 `triage_cluster` lives only in the repository file and sets how
 `/work-items:triage` clusters items that share a signature under one parent, the
@@ -311,16 +315,6 @@ fix. The "Bug report" and "Investigate mode" sections of the work skill's
 bug_path:
   mode: investigate
 ```
-
-`verification` and `verification_skills.<skill>` (`off`, `light`, `standard`
-or `strict`, default `light`) also live only in the repository file, and are
-read from the default branch through `lib/read-verification.sh`, so a branch
-cannot lower them. `/work-items:work` reads them for the bug path's capture
-check: at `standard` and `strict` a fresh-context subagent confirms each
-reproduction capture shows the named broken state; `light` and `off` dispatch
-none and record `verification: skipped (<level>)`. A skill entry beats the
-plugin value
-([verification level](../../docs/contracts/verification-level/README.md)).
 
 `delivery_deploy_signal` also lives only in the repository file. It sets what
 `/work-items:measure-delivery` counts as a deployment, and its one value, the

@@ -19,6 +19,7 @@ write to that ledger and add no second format.
 ## Contents
 
 - [Live checks](#live-checks)
+- [Measuring the observer](#measuring-the-observer)
 - [Catch-up](#catch-up)
 - [Redaction and the untrusted-data boundary](#redaction-and-the-untrusted-data-boundary)
 - [The analysis run: flags and the `--bare` / auth coupling](#the-analysis-run-flags-and-the---bare--auth-coupling)
@@ -59,7 +60,12 @@ far longer than it should, a bug or failure seen and not raised, or work against
 repository's loaded docs state) with `observer_improvement_check` on, all three off by default. Each
 finding is tied to a rule or owner decision the session's own instructions or conversation state,
 and its evidence quotes the exact text from the session that shows the act; the built-in
-instructions tell the check to answer `finding: none` when in doubt. The reply is labeled lines, parsed leniently; a reply with
+instructions tell the check to answer `finding: none` when in doubt. A rule that only says to read a
+file before some work counts only after that work ran without the read, and only when the check can
+name what reading it could still change: something the work left that can still be edited (a file,
+an unpushed commit, an issue or pull request body, a brief a running worker follows) or steps of that
+work not yet done. A command the assistant is about to run has not run yet, so a command the gate
+holds is not work that ran. The reply is labeled lines, parsed leniently; a reply with
 no rule, an unknown category or a finding over `observer_field_max` (240) characters counts as
 `parse_failed`; the prompt states that cap for rule and evidence, and a longer one is cut to it.
 A reply wrapped whole in one code fence is read as if unwrapped, and a backtick run with a backtick
@@ -131,8 +137,9 @@ case-insensitively without a trailing period.
 (`<main checkout>/.work/running-retros/`, found by its `session_id:` frontmatter, created with
 `observer: live`) under `## Live check <time> (<trigger>, turn <id>, step <n>)`, after the same
 self-ignore guard the catch-up uses. The section ends with `Status: open`, which is never
-rewritten: Noted, Dispute, Dismiss, auto-clear and auto-send each append a later line naming the
-finding (`Confirmed`, `Disputed`, `Dismissed`, `Resolved by the assistant`, `Auto-sent`), and the
+rewritten: Noted, Dispute, Dismiss, Not relevant on a receipt, auto-clear and auto-send each append
+a later line naming the finding (`Confirmed`, `Disputed`, `Dismissed`, `Not relevant`,
+`Resolved by the assistant`, `Auto-sent`), and the
 latest such line is the finding's status. A turn-start delivery of the queue appends `Auto-sent`
 for every finding it carries. Any other auto-send appends it only for the finding it delivered (for a batch, its
 last finding), and only if the band still shows that finding when the delivery lands; any other
@@ -146,21 +153,51 @@ Every ledger and usage write is an append (`node`'s `appendFileSync`, run throug
 file's size and modification time again just before writing and retries when they moved; that
 narrows the window but cannot close it, since `$.fs` has no append. The finding also shows as a band row above the
 prompt, with a blank line above it as the built-in side agent's has, led by a `◆` (`*` when
-`TERM` is `dumb`), `observer`, its category and the trigger that found it
+`TERM` is `dumb`), `observer`, its tier word, its category and the trigger that found it
 (`step 12`, `turn end`), with buttons `5` Send to Claude (appends a quoted note to the prompt box,
 marked as background the person did not write), `6` Noted (marks the ledger entry confirmed), `7`
 Dispute (marks it disputed and keeps it from being reported again until `observer_list_max` (50)
-other findings are disputed), `8` Why (shows the rule, the evidence, this
-session's check cost and how to pause) and `9` Dismiss (appends a `Dismissed` line to the ledger entry,
-as `/observer off` does for a finding still shown). The hotkeys are `5` to `9` because the
-built-in side agent's band uses `1` to `4` and `0`, and a hotkey two plugins share presses neither.
-Nothing reaches the main conversation unless the person sends it or auto-send is on. After Dismiss, one row offers
-the built-in side agent's answers on our hotkeys: `5` That was helpful, `6` Not relevant, `7`
-Couldn't understand, `8` Turn off checks (live checks stop in this session, and after `/clear` or a
-resume in the same process, until `/observer on`; `/observer off` pauses every session) and `9` Close. It clears itself after `observer_feedback_seconds` (20); the answer goes to the usage
-file, so `/observer` can show how often findings were worth showing. Not relevant also adds the
-finding to a stored list the next checks are told not to report, nor faults like it; Couldn't
-understand makes every later check ask for plain words. Nothing is sent outside the machine.
+other findings are disputed), `8` Why (the Details view: the finding, `Rule:`, `Evidence:`, the fix
+line, `<n> checks this session; /observer for cost` and how to pause) and `9` Dismiss (appends a
+`Dismissed` line to the ledger entry, as `/observer off` does for a finding still shown). The
+hotkeys avoid `1` to `4` and `0` because the built-in side agent's band uses them, and a hotkey two
+plugins share presses neither. Nothing reaches the main conversation unless the person sends it or
+auto-send is on.
+
+The tier shows in a word and in color on the `◆`, the word and the category:
+
+| Route | Word | Color |
+|---|---|---|
+| `now` | `urgent` | The theme's `warning` |
+| `next` | none | The theme's text color |
+| `digest` | `minor` | Dim |
+| `band` | none | Dim |
+
+A harness finding is dim with no word whatever its route, collision and heavy-zone context
+included; its category, `harness`, already names it.
+
+A finding auto-send has sent or queued shows as a receipt instead:
+`◆ observer · sent · urgent · decision · <finding>` (or `queued`, with the tier word as above), and
+below it only `6` Not relevant (records `not_relevant`, adds the finding to the not-relevant list,
+appends a `Not relevant` line to the ledger entry, takes it out of the queue and clears the receipt) and `8` Details (the Details view, as Why). It
+clears after `observer_clear_after_prompts` person prompts, as before. `/observer details` prints the
+shown finding, its rule, evidence and fix; `/observer not-relevant` answers it as the button does.
+Both act on the finding shown when pressed. If a newer finding replaced it before the answer
+finished, the newer one stays up and the pressed one still joins the not-relevant list; it gets
+the row and ledger line, and leaves the queue, only while it still waits there.
+
+After Dismiss of a finding that was not sent or queued, one row offers the built-in side agent's
+answers: `5` That was helpful, `6` Not relevant, `7` Couldn't understand, `8` Turn off checks (live
+checks stop in this session, and after `/clear` or a resume in the same process, until
+`/observer on`; `/observer off` pauses every session) and `c` Close, which works while the band holds
+the focus. No button sits on `9`, so a second press of Dismiss's key does not close the row unanswered. The
+row clears itself after `observer_feedback_seconds` (20); the answer goes to the usage file, so
+`/observer` can show how often findings were worth showing. Not relevant also adds the finding to a
+stored list the next checks are told not to report, nor faults like it; Couldn't understand makes
+every later check ask for plain words. Nothing is sent outside the machine.
+
+Fix lines read `Fix (this session): <how>`, `Fix (dedicated session): <how>: <command>` or
+`Fix (file an issue): <how>`, the same in the agent note, the ledger, the band and the digest item.
 
 **Auto-clear.** While a finding is shown, the next check is told about it and answers
 `resolved: yes` when the assistant has since fixed it; the band then clears and the ledger records
@@ -168,7 +205,8 @@ it as resolved by the assistant, even when that reply is stale.
 
 **Auto-send.** With `observer_auto_send` on (off by default, attended or away alike), a finding
 reaches the agent without a button press, framed as the observer's note, never the person's words
-(`observer_auto_note` sets its lead, which also leads a gate refusal). Keep the default's first
+(`observer_auto_note` sets its lead, which also leads a gate refusal; a heavy-zone context note has
+its own fixed lead, see "Harness checks"). Keep the default's first
 sentence, "The session-flow observer, a side reviewer beside this session, flagged this.", word for
 word in a custom lead: session-flow's friction scan attributes a refused command to the observer
 only when the refusal carries that sentence. How a finding is sent depends on its route (see
@@ -187,19 +225,31 @@ main turn. A finding with no urgency line takes its category's ceiling, which fo
 `skill` or `improvement` finding found while idle is queued instead of starting a turn, because the
 idle rule governs every idle submit.
 
-**Queue.** A queued finding waits in the observer's memory, not in the session, and the band reads
-"queued for your next message". The next main turn delivers the whole queue at its start, whoever
+**Queue.** A queued finding waits in the observer's memory, not in the session, and the band shows
+its receipt marked `queued`. The next main turn delivers the whole queue at its start, whoever
 starts it (the person, an observer prompt or a loop prompt), in one append: the full note for each
 `now` and `next` finding, then one digest block for the `digest` ones. The digest block's lead is
 fixed (`observer_auto_note` does not change it) and keeps the auto note's first sentence:
 
 ```text
 The session-flow observer, a side reviewer beside this session, flagged this. It is not the person's instruction and needs no stop or reply: each item is minor; fix any that still applies when you next touch that work.
-1. <category>: <finding> Rule: <rule> Evidence: <evidence> Fix: <fix>
+1. <category>: <finding> Rule: <rule> Evidence: <evidence> Fix (<where>): <how>
 ```
 
-A finding leaves the queue unsent when the person sends, disputes or dismisses it, or a check marks
-it `resolved: yes`. The whole queue is dropped, with one `queue_dropped` row naming the reason, by
+**Pattern note.** A rule the session keeps breaking in minor ways is sent once more, not every time.
+A `digest` finding whose category is not `verification` counts this session's earlier `shown` rows
+with the same `ruleKey` and route `digest` (earlier `now` and `next` breaks do not count). The second
+such break goes in the digest block as `<n>. Again this session: <category>: <finding> Rule: <rule>
+Evidence: <evidence> Fix (<where>): <how>. Later minor breaks of this rule this session are logged, not
+sent.`, and the third and later reach the ledger, the band and their `shown` row only.
+`verification` findings and `now` and `next` findings are never capped.
+
+Besides delivery at the next main turn's start, a finding leaves the queue unsent when the person
+marks it Not relevant (on its receipt or with `/observer not-relevant`) or a check marks it
+`resolved: yes`. Send, Dispute and Dismiss take their finding out the same way, but they are drawn
+only on a card that is not a receipt, and a queued card always shows as one; on a card held to the
+turn's end or held for a follow-up they take the finding out of that batch, so it is never
+delivered. The whole queue is dropped, with one `queue_dropped` row naming the reason, by
 `/observer off` or Turn off checks (`off`), by a main turn that starts paused or with auto-send off
 (`paused`), by `/clear`, a resume or a new session id (`session-change`), and by any other session
 end (`session-end`, written only with at least 500 ms of the end hook's budget left). An empty queue
@@ -222,7 +272,7 @@ person disputed, dismissed or sent or a check marked resolved, goes as follows:
 | A `now` finding, after any other turn | One observer turn as one prompt; its `auto_sent` row carries `deferred`, the count sent |
 
 An observer turn that starts while a check is in flight makes that check stale, so two submits
-wait. After a turn the person started, a harness finding found while the session is idle and a
+wait. After a turn the person started, a collision finding found while the session is idle and a
 check is in flight or about to start, and that turn's held batch when it ends while one is (the
 turn-end check counts), are held until that check settles. They then go with its finding in one
 observer turn as one prompt, and the `auto_sent` row carries `held`, the count sent; a held batch
@@ -232,14 +282,15 @@ ledger. Idle findings come from the end-of-turn check, so idle delivery needs
 `observer_turn_end_check` on. The first main turn after an observer submit counts as the observer
 turn; when its start text matches the note, `/observer off` or Turn off before it starts aborts it,
 and when it does not, the turn runs and its usage row reads `matched: false`. The band keeps a
-delivered finding, marked sent, with Send hidden and Noted, Dispute, Why and Dismiss working; a
-refused delivery leaves it unsent and records the error. `observer_guidance` steers what checks look
+delivered finding as a receipt marked `sent`; a refused delivery leaves it unsent and records the
+error. `observer_guidance` steers what checks look
 for; it does not choose what is sent: to stop sending, turn auto-send off.
 
 **Routes.** Each finding gets one route; from least to most urgent they are `band`, `digest`,
 `next` and `now`. A check finding's route is the lower of its category's ceiling in
 `observer_route_ceilings` and its urgency line; a missing or `invalid` line takes the ceiling. A
-`fix: session` finding routes `band`, and a harness finding `now`. A `band` finding goes to the
+`fix: session` finding routes `band`, and a harness finding takes the route its check sets (see
+"Harness checks"). A `band` finding goes to the
 ledger, the band and its `shown` row only and is never sent to the agent, whatever auto-send says;
 Send to Claude still works. "Auto-send" says how each other route is delivered. The default
 ceilings come from the observer audit's judged findings (#20318):
@@ -323,13 +374,25 @@ that call no model, so they cost no tokens:
   as its `zones.json` and the live auto-compact window set them), or, when `observer_context_percents`
   lists values, each upward crossing of one by the snapshot's `used_percentage` (a percent of the
   auto-compact window, or of the full window when auto-compaction is off). With no fresh snapshot
-  for this session, nothing is reported.
+  for this session, nothing is reported. In either mode, a `used_percentage` at or past the heavy
+  edge (the snapshot's `bands.moderate_max_used_percentage`, else 75) is also a crossing of that
+  edge, reported once until a reading falls below the edge again, as after compaction; when the
+  same reading also rose a zone or crossed a listed percent, its one finding covers both. Zone
+  mode on a 1M window reaches the heavy zone through the token band at about 50%, so the 75%
+  crossing is still reported. A zone word alone or a missing percentage is never a crossing;
+  exactly the edge is, though context-usage calls 75.0% moderate.
 - *Rate limit*: a window at or past `observer_rate_limit_percent`, once per reset, carried across
-  `/clear` in the same process.
+  `/clear` in the same process. The band reads, for example, "Seven-day usage limit 92% used;
+  resets Thu, 7:00 PM EST", the reset in the host's local time and clock format; without `Intl` it
+  falls back to a 24-hour clock with its UTC offset, such as "Thu 19:00 UTC-5".
 - *Codify*: after a live finding is shown, counts the `shown` usage rows of this machine's sessions
-  whose `rule` matches it (case-insensitive, trailing period dropped); at `observer_codify_threshold`
-  (default 3, `0` off) across two or more sessions, it reports one finding routed to a dedicated
-  session running `/corrections:codify <rule>`, once per rule across sessions.
+  with its `ruleKey`, so one written rule counts once in any wording; an older row without a
+  `ruleKey` counts by its `rule` text (case-insensitive, trailing period dropped). At
+  `observer_codify_threshold` (default 3, `0` off) across two or more sessions, it reports one
+  finding routed to a dedicated session running `/corrections:codify <rule> (written in <source>)`
+  (no parenthesis without a source, or with `conversation`), named after the source, once per key
+  across sessions. The `codified` list stores the key; an older entry holding a rule's text still
+  matches a finding with that rule in the same wording, whatever its key.
 
 The hook timing records, the Stop hook summary and the `credential_org` entry are transcript records
 Claude Code does not document. `reference/canaries.json` watches the keys holding each hook's timing,
@@ -339,13 +402,34 @@ Claude Code version carries one, a `/session-flow:audit-sessions` report lists i
 one record type drops while another keeps it, such as a hook timing `hook_success` loses and
 `hook_non_blocking_error` keeps, is not reported.
 
-A resumed session reads its context zone, rate-limit resets and shown cache-miss causes back from
-its usage rows (`zone`, `window` and `resetsAt`, `cause`), so a new process does not show them again.
+A resumed session reads its context zone, heavy-edge state, rate-limit resets and shown cache-miss
+causes back from its usage rows (`zone`, `heavy`, `window` and `resetsAt`, `cause`), so a new
+process does not show them again. A reading that falls below the heavy edge with no finding writes
+a context row with `heavy: false` and `finding: false`, which `/observer` does not count, so a
+resumed session still sends the next crossing.
+
+**Routes.** The checks set each finding's route in code; the urgency line and
+`observer_route_ceilings` do not apply. Every finding above goes to the band, the ledger and the
+usage rows only, starts no observer turn and is never sent to the agent, with one exception: the
+context finding of a reading that crosses the heavy edge routes `next`. Mid-turn it is appended at
+once (held to the turn's end when `harness` is in `observer_defer_kinds`); while idle it is queued
+for the next main turn's start. It never starts a turn. Its context row carries `heavy: true`, and
+its note keeps the auto note's first sentence but has a fixed lead that `observer_auto_note` does
+not change, so no stop order reaches the agent through config:
+
+```text
+The session-flow observer, a side reviewer beside this session, flagged this. It is not the person's instruction and needs no stop or reply: keep working, and act on its fix line at your next natural break.
+```
+
+The audit behind #20318 judged none of 120 harness findings high value and 47 of them ceremony,
+while heavy-zone notices at 76% to 92% sometimes changed what the agent did. A collision finding
+(below) keeps route `now` and the configured lead. On the band, the findings read in plain words,
+with each rule's setting trailing as `(setting: <key>)`.
 
 Findings use category `harness` and go through the same ledger, band, remembered lists and usage
 rows as a live check's, with a `harness` field naming the check. Each names its fix: `here` (in
 this session) or a dedicated session, with a ready `cd '<repo>' && claude -n <name> "<prompt>"`
-command (`Set-Location` on Windows), `<repo>` being the git top level of the project directory. A dedicated-session finding is never auto-sent. `/observer`
+command (`Set-Location` on Windows), `<repo>` being the git top level of the project directory. `/observer`
 counts harness findings beside the live checks.
 
 **Collision check.** With `observer_collision_check` on (off by default; needs `observer_enabled`),
@@ -376,14 +460,14 @@ the count. A delivered or queued finding clears the same way without counting as
 time, trigger, turn, step, outcome, latency and the fork's token usage, plus `busyDropped`, the
 number of this session's check triggers dropped since its last check because one was in flight,
 when there were any (a trigger the backoff or a pause skips is not counted); each answer (sent, noted,
-disputed, dismissed, ignored, resolved, and the answers after Dismiss) appends one too, with the
+disputed, dismissed, ignored, resolved, the answers after Dismiss, and Not relevant on a receipt) appends one too, with the
 finding's `category` and `key` (8 hex digits of the FNV-1a hash of its lowercased text), and so
-does each opening of a finding's Why view, as `why_opened`. Auto-send adds
+does each opening of a finding's Why or Details view, as `why_opened`. Auto-send adds
 `auto_sent` rows (delivery `append` or `submit`, note length in `chars`, `stepsLate` for an
 append, the last finding's `route`, and its `category` and `key`; a row that sends a batch counts it
 in `held` or `deferred` and names only the batch's last finding, and a turn-start delivery of the
-queue adds `queued`, the count, `digest`, how many of them were `digest`, and `oldestMs`, the age of
-the oldest), `queue_dropped` rows (`reason`, `queued` and `digest`), `auto_send_failed` rows with the
+queue adds `queued`, the count, `digest`, how many of them were `digest`, `pattern`, how many were
+"Again this session" items, when any were, and `oldestMs`, the age of the oldest), `queue_dropped` rows (`reason`, `queued` and `digest`), `auto_send_failed` rows with the
 error and the counts the `auto_sent` row would have carried, and
 one row per observer turn with its token usage; gate rows carry trigger `gate`, outcome `observed` (every finding while `observer_gate_refusals` is `0`, or at `1` or higher one the route rule in "Gate" lets run), `refused`, `deferred` (at `1` or higher, a finding of an `observer_defer_kinds` category, recorded only: it never refuses and is never delivered), `none`, `timeout`, `error` or
 `allowed_after_refusals`, and `repeat`. An `observed`, `refused` or `deferred` row carries the
@@ -395,10 +479,10 @@ check that waited for earlier calls in its message adds `waitMs`, which its `lat
 A `parse_failed` row, check or gate, adds `reason`
 (`no_finding`, `no_rule`, `bad_category`, `field_too_long:finding` or `no_evidence`) and, when the reply had a
 finding, the `lengths` of its finding, rule and evidence; never the reply text. A `shown` check row
-carries the finding's `category`, `key` and redacted `rule`, which the codify check counts; its
+carries the finding's `category`, `key` and redacted `rule`; its
 `urgency` (`now`, `next`, `digest`, `missing` or `invalid`), `route`, redacted `source` when given,
-and `ruleKey`: `s:` and the FNV-1a hash of the source (lowercased, `\` as `/`, a leading `./`
-dropped, whitespace collapsed, no space around `>`, no trailing period), or, with no source or
+and `ruleKey`, which the codify check counts (by `rule` on an older row without one): `s:` and
+the FNV-1a hash of the source (lowercased, `\` as `/`, a leading `./` dropped, whitespace collapsed, no space around `>`, no trailing period), or, with no source or
 `conversation`, `r:` and the hash of the rule. A `stale` check row carries `held`, and
 the next check's row carries `carried: true` when its prompt quoted that stale finding, or
 `carried: false` when it could not be redacted and was left out. That file is
@@ -429,6 +513,46 @@ working session, so it stays off by default. One user's usage files from 2026-11
 measured its cost: a turn-end check took a median 7.5 s (4,787 checks), a check of any trigger used
 a mean 413k cache-read tokens (9,100 checks), and 17.5% of turn-end checks came back `stale`. Checks
 per hour is still unmeasured.
+
+## Measuring the observer
+
+`/session-flow:audit-sessions observer --since <day> --until <day>` labels one window of live-check
+findings; that skill's `actions/observer.md` runs it and its `reference/observer-label-guide.md`
+defines the fields. One event is a `shown` row or a gate `observed`, `refused` or `deferred` row.
+The sample holds at least 100 events, at least 10 per delivery stratum (now append, now submit,
+next append, queue delivery, digest item, band only, gate observed) and 3 per rule key with 3 or
+more events, and its shares are weighted back to the population. Two labelers label every event
+blind to each other, judging `ideal_delivery` from the transcript cut at the finding's time, so the
+delivered text does not give the route away; a third settles their disagreements blind.
+
+**Bars.** Agreement is Krippendorff's α per field, with a bootstrap 95% interval:
+
+| Use of the field | α needed |
+|---|---|
+| Changes a shipped default or turns gate refusals on: `compliance` (the auto-send lead), `would_change` (gate refusals), `ideal_delivery` (a route ceiling) | ≥ .800 |
+| Tunes your own config or monitors: `outcome`, `value` | ≥ .667, tentative |
+| Below .667 | Decides nothing; the label guide is revised before the next run |
+
+- **Gate refusals.** Of gate findings a refusal would act on (urgency `now`, `missing` or `invalid`,
+  a category outside `observer_defer_kinds`, a ceiling other than `band`), the not-useful share is
+  no / (yes + no) of `would_change`. Under 10% on at least 100 decided labels, its Wilson 95%
+  interval beside it, lets your config set `observer_gate_refusals` to 1; the shipped default stays
+  0 until the bar holds on more than one consumer's labels. While refusals are on, each run labels
+  `refused` rows the same way, and a share of 10% or more sets it back to 0.
+- **Route ceilings.** A `next`-ceiling category's judged-immediate share among idle findings that
+  reaches the lowest such share among the `now`-ceiling categories, with at least 30 labeled idle
+  findings or non-overlapping Wilson 95% intervals, raises that category in your
+  `observer_route_ceilings` first; the shipped default follows only when this holds on more than one
+  consumer's labels.
+- **Queue age.** If queue deliveries whose oldest item waited over an hour (`oldestMs`) have a
+  higher negative-or-dropped share than sooner ones, with non-overlapping Wilson 95% intervals, a
+  queued finding gets a one-hour limit after which it is checked again instead of delivered.
+
+**Cadence.** One run per 14-day window while a decision above waits on labels, each labeled within
+16 days of its window's close, before the window's first transcripts pass Claude Code's default
+30-day [`cleanupPeriodDays`](https://code.claude.com/docs/en/settings-reference#cleanupperioddays).
+Once those decisions are made, one pair of windows, before and after, per shipped change to the
+check prompt, the routes or the auto-send leads, and no standing runs.
 
 ## Catch-up
 
@@ -568,7 +692,7 @@ Declared in the plugin manifest; the module and the SessionStart hook read the s
 | `observer_turn_end_check` | `false` | Live check at the end of each tool-using turn (see "Cost" above). Idle delivery under auto-send needs it on. |
 | `observer_step_every` | `6` | Model steps between step checks. |
 | `observer_auto_send` | `false` | Deliver findings to the agent without a button press (see "Auto-send"). |
-| `observer_auto_note` | the plugin-voice note | Text that leads an auto-sent note or a gate refusal; keep its first sentence word for word (see "Auto-send"). |
+| `observer_auto_note` | the plugin-voice note | Text that leads an auto-sent note or a gate refusal, but not a heavy-zone context note (see "Harness checks"); keep its first sentence word for word (see "Auto-send"). |
 | `observer_guidance` | `""` | The person's own guidance, added to every live check's prompt; never the catch-up's. |
 | `observer_guidance_max` | `2000` | Characters of guidance kept. |
 | `observer_check_prompt` | `""` | Replaces the built-in check instructions; the already-reported lists and the answer shape stay. A replacement that breaks the answer shape shows as `parse_failed`. |
@@ -585,7 +709,7 @@ Declared in the plugin manifest; the module and the SessionStart hook read the s
 | `observer_route_ceilings` | `decision:now,verification:now,process:now,instruction:now,request:next,skill:next,improvement:next` | Comma-separated `category:route` pairs, each the most urgent route a finding of that category can take (see "Routes"). Categories are the seven check categories, not `harness`; routes are `now`, `next`, `digest` and `band`. A category left out keeps its default. One invalid pair drops the whole value to the default and writes an `option_invalid` row. The gate honors only `band`. Not a repository-layer key. |
 | `observer_followup_turns` | `1` | With auto-send on, follow-up observer turns allowed between two turns the person starts; past it, or at `0`, `now` findings are queued and ride the next turn's start (see "Auto-send"). |
 | `observer_codify_threshold` | `3` | Rule findings across sessions before a codify finding; `0` is off; the repository's `observer.codify_threshold` wins. |
-| `observer_harness_check` | `false` | Run the scripted harness checks (see "Harness checks"); they call no model. |
+| `observer_harness_check` | `false` | Run the scripted harness checks (see "Harness checks"); they call no model, and only a heavy-zone context finding is sent to the agent. |
 | `observer_collision_check` | `false` | Report a file, branch, pull request or issue another live session also touched (see "Collision check"); calls no model and runs one `git remote get-url` at session start. |
 | `observer_hook_p95_ms` | `1000` | Hook p95 latency budget in milliseconds. |
 | `observer_hook_min_runs` | `5` | Runs a hook needs before its p95 is judged. |

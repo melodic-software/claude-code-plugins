@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.23.4] - 2026-12-14
+
+### Fixed
+
+- **An audit of one file reads the rubric entries before it judges.** `audit` and `fix` run `rubric-fanout.sh extract` when there is no fan-out, instead of applying the rubric from memory, which missed `rule-over-compression`, `rule-mechanism-free-claims` and `rule-figure-for-fact` findings.
+- **Rubric findings give the `rule-` id**, and every id when more than one entry matches a span, in a fan-out batch too.
+- **The `fix` report line carries `verification: skipped (<level>)` in those exact words**, with no markup inside them.
+
+## [0.23.3] - 2026-12-14
+
+### Changed
+
+- **A refused or denied `read-verification.sh` call resolves `standard`, not `light`.** When the session cannot run the reader it cannot tell whether the team set a level, so it keeps the same floor an invalid or unparsable level gets ([verification level](../../docs/contracts/verification-level/README.md)).
+
+## [0.23.2] - 2026-12-14
+
+### Changed
+
+- **Shared detector-findings contract synced to 3.12.3.** The coercive-emphasis and blanket-tool-default rows quote the current Prompting best practices "Tool usage" wording; no tier changes.
+
+- The bundled `detector-findings` contract copy is synced to 3.12.4; no other change to this plugin.
+
+- **Fewer, sharper eval cases.** Removes 2 eval cases that repeated another case's contract, ran a design experiment, or could not tell a working skill from a broken one ([what a case must earn](../../docs/review/evals.md#what-a-case-must-earn)).
+
 ## [0.23.1] - 2026-12-13
 
 ### Fixed

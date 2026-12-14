@@ -78,7 +78,9 @@ receives:
   the finding caps below), and the rule that every occurrence of a `cues.txt` cue in its
   batch ends as a finding or is covered by a `declined:` line, never silently dropped;
 - the finding shape: `- L<line> rule-<id>: "<the shortest verbatim quote that shows the tell>" --
-  <the reason in one clause>`, grouped under `## <path>` headings in the batch list's spelling,
+  <the reason in one clause>`, one line per matching id when more than one entry matches a span
+  (unless an entry hands the span to another rule), each line counting toward the caps below,
+  grouped under `## <path>` headings in the batch list's spelling,
   files without findings omitted, with `batch: <digest>`, `files_reviewed:`, and
   `files_with_findings:` lines at the top;
 - the boundary rules: skip fenced code, blockquotes, double-quoted spans, inline code, YAML

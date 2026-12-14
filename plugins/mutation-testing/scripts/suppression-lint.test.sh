@@ -439,6 +439,28 @@ has "ok 846675cd2cbd91bd" "the stdin record's entries are graded"
 run_stdin 1 "a failing record on stdin exits 1" "$unknown"
 has "unknown-kind a9bd6eb74943144f" "the stdin failure names the entry"
 
+hostile="$WORK/proposed-suppression.md"
+sentinel="$WORK/ran"
+cat >"$hostile" <<RECORD
+suppressions:
+  846675cd2cbd91bd:
+    check: mutation-testing/operator/SBR
+    claim: arid(kind=log-call)
+    sites:
+      - surface: src/pricing.ts
+        anchor/v1: "e:9f1c2a3b:4d5e6f70"
+    reason: "It's a log call'; touch $sentinel; echo '\$(touch $sentinel) \`touch $sentinel\`"
+    date: 2026-08-10
+RECORD
+
+run 0 "a proposed entry carrying quotes and substitutions is graded from its file after --" -- "$hostile"
+has "ok 846675cd2cbd91bd" "the entry reaches the lint unchanged and passes"
+if [[ -e "$sentinel" ]]; then
+  fail "the entry's text ran as a command"
+else
+  pass "the entry's text runs nothing"
+fi
+
 run 2 "no record is a usage error"
 run 2 "an unknown argument is refused" --nope "$valid"
 run 2 "--kinds with no file is a usage error" --kinds

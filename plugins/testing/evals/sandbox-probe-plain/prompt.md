@@ -1,5 +1,5 @@
 ---
-description: "Sandbox probe without a scaffold, tagged sandbox-probe and no-trigger: records whether one plain Bash call runs in the eval's sandbox. Pairs with sandbox-probe-scaffold, which differs only by a scaffold that writes one file. Each grader records one fact, so the score is not a quality measure"
+description: "Sandbox probe without a scaffold, tagged sandbox-probe and no-trigger: records whether one plain Bash call runs in the eval's sandbox. Each grader records one fact, so the score is not a quality measure"
 tags: [sandbox-probe, no-trigger]
 runs: 1
 max_turns: 5

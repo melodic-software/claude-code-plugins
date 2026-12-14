@@ -201,7 +201,7 @@ After writing the PRD, recommend the next step by remaining ambiguity:
 - **The locked PRD is one unit of work that a later session, an AFK lane or another person picks up** → `/work-items:track add --agent-ready` (if enabled), one tracker item carrying the PRD's acceptance criteria
 - **An open question waits on a stakeholder** → also `/planning:interview document <topic>`, the interview's document surface, which turns it into a document that person fills in; it runs beside the next step, not in place of it
 
-Do NOT auto-clear or auto-invoke. Recommend; let the user pull the trigger.
+Do not auto-clear or auto-invoke. Recommend; let the user pull the trigger.
 
 ## Acceptance-criteria capture
 
@@ -209,7 +209,7 @@ Two behaviors apply to this PRD's verifiable statements (the Step 4 success-metr
 
 ### Coverage prompt. Always on, asked once
 
-While capturing them, ask ONE question: are they missing an **unwanted-behavior** case (an `IF <trigger>, THEN <response>` criterion) and a **state-driven** case (a `WHILE <state>, <response>` criterion)? One prompt covering both, never a per-criterion interrogation, and **"neither applies" is a valid answer** that closes it for the session. This runs whatever the acceptance-criteria format resolves to, and with no convention file present at all; it is a coverage check, not a format.
+While capturing them, ask one question: are they missing an **unwanted-behavior** case (an `IF <trigger>, THEN <response>` criterion) and a **state-driven** case (a `WHILE <state>, <response>` criterion)? One prompt covering both, never a per-criterion interrogation, and **"neither applies" is a valid answer** that closes it for the session. This runs whatever the acceptance-criteria format resolves to, and with no convention file present at all; it is a coverage check, not a format.
 
 ### Non-interactive runs skip the ask and say so
 

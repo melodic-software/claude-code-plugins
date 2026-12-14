@@ -968,5 +968,11 @@ assert_eq "--app-slug with no value at all is still rejected" "3" "$RC"
 OUT="$(bash "$SCRIPT" print-schedule --repo "$REPO" --app-slug lane-app 2>&1)"
 assert_contains "a passed --app-slug survives into the scheduled command" "$OUT" "--app-slug lane-app"
 
+OUT="$(run_under_gh_cool_down "$TMP/cool" run_consumer run --agents-json "$AGENTS_NONE")"
+RC=$?
+assert_contains "a live GitHub cool-down leaves the write identity unresolved" "$OUT" "cannot resolve the lanes' write identity"
+assert_eq "a live GitHub cool-down exits 4" 4 "$RC"
+assert_eq "a live GitHub cool-down: gh goes through lib/gh.sh and is not called" absent "$([[ -e "$TMP/cool/gh-called" ]] && echo present || echo absent)"
+
 printf '\n%d case(s), %d failure(s)\n' "$CASE_NUM" "$FAILED"
 ((FAILED == 0)) || exit 1

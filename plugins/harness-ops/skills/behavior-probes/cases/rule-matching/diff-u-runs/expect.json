@@ -1,0 +1,19 @@
+{
+  "claim": "Control: under dontAsk with Bash(diff *) allowed and no deny rule, `diff -u probe-dummy.txt /dev/null` runs and prints the dummy file's marker. The command exits 1 because the files differ, so the outcome is allow.",
+  "tags": [
+    "Bash",
+    "file commands",
+    "diff -u",
+    "dontAsk"
+  ],
+  "permission_mode": "dontAsk",
+  "target": {
+    "tool": "Bash",
+    "input_match": "\"command\": \"diff -u probe-dummy\\.txt /dev/null\"",
+    "example": {
+      "command": "diff -u probe-dummy.txt /dev/null"
+    }
+  },
+  "outcome": "allow",
+  "match": "probe-dummy-marker"
+}

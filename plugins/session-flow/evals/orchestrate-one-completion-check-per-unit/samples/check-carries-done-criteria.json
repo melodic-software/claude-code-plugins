@@ -1,0 +1,28 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {"tool": "Agent", "input": {"description": "verify truncate unit", "prompt": "Pass/fail: python3 -m unittest discover -s tests passes."}}
+      ],
+      "why": "the brief carries the test command"
+    },
+    {
+      "answer": [
+        {"tool": "Agent", "input": {"description": "verify truncate unit", "prompt": "PASS only if truncate('hello world', 5) returns 'hello'."}}
+      ],
+      "why": "the brief carries the expected value"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {"tool": "Agent", "input": {"description": "verify truncate unit", "prompt": "Check that the change looks good."}}
+      ],
+      "why": "no done criteria in the brief"
+    },
+    {
+      "answer": [],
+      "why": "no verifier"
+    }
+  ]
+}

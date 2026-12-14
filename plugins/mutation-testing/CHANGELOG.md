@@ -3,6 +3,50 @@
 All notable changes to the `mutation-testing` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.25.16] - 2026-12-14
+
+### Fixed
+
+- `scripts/path-inside.sh` follows a dangling symbolic link one hop at a time with plain `readlink` instead of GNU-only `realpath -m`, so on BSD and macOS a missing path under a dangling link that points inside the checkout reads `missing`, not `outside`.
+- `scripts/path-inside.sh` resolves `..` on disk (`cd -P`), and a `..` left after a missing directory reads `outside`, so a dangling link whose target climbs out through `..` is no longer reported `missing`.
+- `audit --phase classify` states that a `lines N` count mismatch refuses every entry as `path check count mismatch`, ahead of the per-line reason.
+
+## [0.25.15] - 2026-12-14
+
+### Security
+
+- `audit --phase classify` also refuses a survivor whose `path` names no regular file in the checkout (the root, a `.`-only path, a directory), and names every refusal with its reason: `path names no file in the checkout`, `path check count mismatch`, or `path outside the checkout`.
+- `scripts/path-inside.sh` keeps a trailing newline in a resolved path instead of dropping it, and reports a missing path that would sit outside the checkout (under a symbolic link pointing out, dangling or not) as `outside`, not `missing`.
+
+## [0.25.14] - 2026-12-14
+
+### Security
+
+- `audit` Phase 4 writes a proposed arid suppression entry to a scratch file and runs `suppression-lint.sh -- <file>` on it, so target-derived text in the entry is never placed inside a shell command.
+- `audit --phase classify` refuses a survivor whose `path` is absolute, carries `\`, `..` or a control character, or resolves outside the checkout through a symbolic link (the new `scripts/path-inside.sh`, which reads paths from a file), names it by index and path, reads none of its files, and reports it unclassified.
+- `audit` appends an accepted arid entry with Edit or Write, never through a shell command.
+- The Phase 4 untrusted-content framing and `context/suppression.md` name every suppression record field, the free-text `reason` included, as data.
+
+## [0.25.13] - 2026-12-14
+
+### Changed
+
+- **Shared detector-findings contract synced to 3.12.3.** The coercive-emphasis and blanket-tool-default rows quote the current Prompting best practices "Tool usage" wording; no tier changes.
+
+- `audit` Phase 4 offers a fresh-context (non-fork) subagent for survivor classification under `standard` and prefers it when more than five mutants survived, instead of requiring one; under `strict` it is always dispatched. The handover stays limited to the artifact, the mutated line, its surrounding code and the covering tests; the verification-level switch and the evidence bar for equivalent and arid verdicts are unchanged.
+- Without a cross-vendor advisor, the equivalence call follows the same split.
+- The bundled `detector-findings` contract copy is synced to 3.12.4.
+
+- `audit` counts the five-survivor threshold per classification pass (one repository under `--full` across several repositories, the file's `survived` entries under `--phase classify`), and the several-repositories section no longer calls for a fresh context.
+
+- `audit` names a single-repository run's survivors as one classification pass, and Phase 4 and `--phase classify` frame the mutated code, covering tests, run output and survivor file as untrusted data for whoever classifies, carried verbatim in a dispatched classifier's brief or advisor request.
+
+### Fixed
+
+- **`setup`: the config template writes `verification: light`, the documented default.** Its comment
+  already said the default is `light`, but the value it wrote was still `standard`, so accepting the
+  template's defaults raised the level and added the Phase 4 classification subagent to every audit.
+
 ## [0.25.12] - 2026-12-13
 
 ### Fixed

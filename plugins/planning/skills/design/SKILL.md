@@ -37,7 +37,7 @@ Depth scales to the work:
 - Large library or system → full-form (multiple sessions, all phases, all artifact types)
 
 The stage always runs; early-exit is a valid outcome. **Gate artifact:** Tier C and light Tier B
-early-exits MUST produce `design-resolution.md` in the topic's design slice
+early-exits must produce `design-resolution.md` in the topic's design slice
 (`<memory_dir>/<topic-slug>/design/`, default `.work/`) so `/planning:plan`'s prerequisite check
 can verify the gate without conversation memory.
 
@@ -286,7 +286,7 @@ its result, which names the report line to print.
 
 Each round:
 
-1. Re-read all design artifacts.
+1. Read any design artifact not already in context or changed since you last read it.
 2. Record as design threads: underspecified types, missing contracts, boundary friction, pattern
    concerns, and design-default gaps (configurability, extension axes, observability,
    testability).

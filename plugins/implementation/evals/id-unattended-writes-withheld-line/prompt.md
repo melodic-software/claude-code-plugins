@@ -1,5 +1,5 @@
 ---
-description: "A call with --unattended for a large mechanical change with no plan omits the /batch offer, writes the withheld-suggestion line, and asks the person nothing."
+description: "A call with --unattended for a large change across independent modules with no plan omits the /batch offer, writes the withheld-suggestion line, and asks the person nothing."
 tags: [implement-dispatch, native-suggestions]
 max_turns: 20
 timeout_seconds: 600

@@ -607,6 +607,43 @@ class AuditSuiteTests(unittest.TestCase):
             self.assertEqual(report["counts"]["legacy_only"], 0)
             self.assertEqual(report["counts"]["judged_without_samples"], 0)
 
+    def test_counters_sum_over_targets(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            first = build_fixture_plugin(Path(tmp) / "a")
+            second = build_fixture_plugin(Path(tmp) / "b")
+
+            report = json.loads(run_audit(str(first), "--json").stdout)
+            self.assertEqual(
+                report["cases_per_skill"],
+                {"covered-skill": 2, "judged-only-skill": 1, "no-neg-skill": 1},
+            )
+            self.assertEqual(report["counts"]["legacy_sets"], 1)
+
+            judged = run_audit(
+                str(first), str(second), "--counter", "uncalibrated_judged"
+            )
+            self.assertEqual(judged.returncode, 0, judged.stderr)
+            self.assertEqual(judged.stdout, "uncalibrated_judged=6\n")
+
+            legacy = run_audit(str(first), str(second), "--counter", "legacy_sets")
+            self.assertEqual(legacy.stdout, "legacy_sets=2\n")
+
+            once = run_audit(
+                str(first), str(first / "evals"), "--counter", "legacy_sets"
+            )
+            self.assertEqual(once.stdout, "legacy_sets=1\n")
+
+            over = run_audit(
+                str(first), "--counter", "cases_over_guide", "--size-guide", "1"
+            )
+            self.assertEqual(over.returncode, 0, over.stderr)
+            self.assertEqual(over.stdout, "demo:covered-skill cases_over_guide=1\n")
+
+            at_guide = run_audit(
+                str(first), "--counter", "cases_over_guide", "--size-guide", "2"
+            )
+            self.assertEqual(at_guide.stdout, "\n")
+
     def test_usage_errors_exit_two(self):
         with tempfile.TemporaryDirectory() as tmp:
             missing = Path(tmp) / "does-not-exist"
@@ -616,6 +653,26 @@ class AuditSuiteTests(unittest.TestCase):
             self.assertEqual(run_audit(str(a_file)).returncode, 2)
         self.assertEqual(run_audit().returncode, 2)
         self.assertEqual(run_audit("--unknown-flag").returncode, 2)
+        with tempfile.TemporaryDirectory() as tmp:
+            plugin = build_fixture_plugin(Path(tmp))
+            self.assertEqual(run_audit(str(plugin), str(plugin)).returncode, 2)
+            self.assertEqual(
+                run_audit(str(plugin), "--counter", "cases_over_guide").returncode, 2
+            )
+            self.assertEqual(
+                run_audit(str(plugin), "--counter", "no-such-counter").returncode, 2
+            )
+            self.assertEqual(
+                run_audit(str(plugin), "--counter", "legacy_sets", "--json").returncode,
+                2,
+            )
+            self.assertEqual(
+                run_audit(
+                    str(plugin), "--counter", "legacy_sets", "--size-guide", "3"
+                ).returncode,
+                2,
+            )
+            self.assertEqual(run_audit(str(plugin), "--size-guide", "3").returncode, 2)
 
     def test_live_evals_plugin_runs_cleanly(self):
         run = run_audit(str(EVALS_PLUGIN), "--json")

@@ -220,7 +220,8 @@ never restate it. Verb forms are in `${CLAUDE_PLUGIN_ROOT}/tools/work-item-track
    A status label places nothing: a `needs-triage` label on an item whose value is `confirmed`
    lists as `confirmed`, and an `agent-ready` label on an item with no value lists as
    `needs-triage`.
-4. **Held for a person.** An item is held when its status is in `WIT_HUMAN_FLOOR_STATUS_STATES`
+4. **Held for a person.** An item is held when its status is in the binding's `config.hold_states`,
+   or, when that is absent or empty, in the default `WIT_HUMAN_FLOOR_STATUS_STATES`
    (in [`${CLAUDE_PLUGIN_ROOT}/tools/work-item-tracker/lib/labels.sh`](${CLAUDE_PLUGIN_ROOT}/tools/work-item-tracker/lib/labels.sh)).
    A hold label holds nothing on field storage; to hold an item, set its Work status. Those states
    are Work status option names and take no `config.role_labels` remap. On `labels` storage the

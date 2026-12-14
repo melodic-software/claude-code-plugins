@@ -163,7 +163,7 @@
     "block_foreground_wait_enabled": {
       "type": "boolean",
       "title": "Block-foreground-wait guard",
-      "description": "Denies a foreground Bash command that waits with an until loop or a --watch flag, with the reason to set run_in_background or use the Monitor tool. A call with run_in_background set to true passes. On by default.",
+      "description": "Moves a foreground Bash command that waits with an until loop or a --watch flag to the background (run_in_background). Denies it where that cannot apply, such as an injected skill command, and when it runs gh or monitor-poll.sh. A call with run_in_background set to true passes. On by default.",
       "default": true
     },
     "block_foreground_wait_script_runners": {
@@ -257,6 +257,14 @@
       "default": 2,
       "min": 1
     },
+    "shfmt_parse_timeout_seconds": {
+      "type": "number",
+      "title": "Shfmt parse timeout",
+      "description": "Seconds the Bash guards wait for shfmt to read one command before they refuse the call. Default 5; left unset on Windows, 15. A value over 15 counts as 15, and a hook row with a shorter timeout of its own lowers it further.",
+      "default": 5,
+      "min": 1,
+      "max": 15
+    },
     "deny_on_crash": {
       "type": "string",
       "title": "Guards that deny the call when they crash",
@@ -264,5 +272,5 @@
       "default": ""
     }
   },
-  "version": "6.5.11"
+  "version": "7.1.1"
 }

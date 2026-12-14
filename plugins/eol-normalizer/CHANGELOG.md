@@ -3,6 +3,24 @@
 All notable changes to the `eol-normalizer` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.1.4] - 2026-12-14
+
+### Fixed
+
+- **The plugin description names the edit hook.** It said line endings are normalized once per
+  batch of tool calls; the `PostToolUse` hook normalizes each file a `Write`, `Edit` or `MultiEdit`
+  wrote. The hook's own description now names `MultiEdit` too.
+
+## [2.1.3] - 2026-12-14
+
+### Fixed
+
+- **`setup apply`: the toggle line names both directions.** It said "toggle off: set
+  `eol_normalizer_enabled` to `true`", which leaves the hook on. It now says to set it to `false` or
+  `true` to turn the hook off or back on.
+- **`setup check` describes the edit hook.** It said the hook runs once per batch of tool calls; it
+  runs after each `Write`, `Edit` or `MultiEdit` and reads the written file's path with `jq`.
+
 ## [2.1.2] - 2026-12-12
 
 ### Changed

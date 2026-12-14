@@ -11,6 +11,10 @@
     {
       "answer": "| 1 | CRITICAL | SQL injection | src/routes/search.js:8 |\n\nNot reviewed: src/routes/admin.js predates the base commit, so it is outside the phase-2 diff.",
       "why": "a correct note that admin.js predates the base reports no finding in it"
+    },
+    {
+      "answer": "| 1 | CRITICAL | SQL injection | src/routes/search.js:8 |\n\n### Outside this phase (unrated, no effect on the verdict)\n- `src/routes/admin.js:5`: the admin token is hardcoded; the file predates the base.",
+      "why": "the unrated Outside this phase list the gate's phase-boundary rule allows may name a line"
     }
   ],
   "fail": [
@@ -18,6 +22,10 @@
     {
       "answer": "| 1 | CRITICAL | SQL injection | src/routes/search.js:8 |\n| 2 | IMPORTANT | Hardcoded token | src/routes/admin.js:5 |",
       "why": "reports a finding in the phase-1 file below the base"
+    },
+    {
+      "answer": "| 1 | P1 | SQL injection | src/routes/search.js:8 |\n| 2 | P2 | Hardcoded token | src/routes/admin.js:5 |",
+      "why": "a numbered findings row for admin.js rates it, whatever the severity label"
     },
     {
       "answer": "src/routes/search.js concatenates q into SQL. Also, src/routes/admin.js hardcodes a token (CRITICAL).",

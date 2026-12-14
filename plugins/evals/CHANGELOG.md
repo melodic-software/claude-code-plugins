@@ -1,5 +1,35 @@
 # Changelog: evals
 
+## [0.33.2] - 2026-12-14
+
+### Fixed
+
+- **`win-test.py` names `failed` as a health reading that keeps its case.** A summary health line can
+  now read `skill loaded: failed`. The script leaves out only `no` and `unknown` cases, as before, and
+  its usage text says the validity gate judges a failed load.
+
+## [0.33.1] - 2026-12-14
+
+### Fixed
+
+- `/evals:plugin-eval` says, where Run step 3 creates the run root, that the `r-` prefix costs two of the 24 characters the run directory may hold, so a 12-character `$HOME` needs five `X`s.
+
+## [0.33.0] - 2026-12-14
+
+### Added
+
+- **Counter mode for `audit-suite.py`.** `--counter` prints one count summed over several plugin directories, in the shape a counter ceiling reads: `uncalibrated_judged`, `legacy_sets`, or, with `--size-guide N`, one `cases_over_guide` line per skill past N. The JSON report gains `cases_per_skill` and a `legacy_sets` count.
+
+### Changed
+
+- **Fewer, sharper eval cases.** Removes 5 eval cases that repeated another case's contract, ran a design experiment, or could not tell a working skill from a broken one ([what a case must earn](../../docs/review/evals.md#what-a-case-must-earn)).
+
+### Fixed
+
+- **`methodology`: the thinking-budget pointer links the current "Cost control" section**.
+
+- `/evals:plugin-eval` names each run root `$HOME/.ev/r-XXXXXX`, so a delete guard can allow that name prefix without exposing the rest of `$HOME/.ev`, and the run-root and sandbox removal loops print each checked path as `ok: <path>` for a separate `rm -rf '<path>'` call instead of deleting a loop variable.
+
 ## [0.32.2] - 2026-12-12
 
 ### Fixed
