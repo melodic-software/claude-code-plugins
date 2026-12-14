@@ -48,7 +48,8 @@ POLL="$PLUGIN/skills/pull-request/scripts/monitor-poll.sh"
 EV_FIXTURES="$SCRIPT_DIR/fixtures"
 EV_BANNER_FIXTURE="$EV_FIXTURES/gh-event-listen-attach.stderr.txt"
 EV_CHECK_SUITE_FIXTURE="$EV_FIXTURES/gh-event-listen-check-suite.jsonl"
-export EV_BANNER_FIXTURE
+EV_LIMIT_FIXTURE="$EV_FIXTURES/gh-event-listen-subscription-limit.stderr.txt"
+export EV_BANNER_FIXTURE EV_LIMIT_FIXTURE
 
 ev_json() {
   jq -c --arg t "$1" '.type = $t' "$EV_CHECK_SUITE_FIXTURE"
@@ -83,6 +84,16 @@ if [[ "$1 $2" == "event listen" ]]; then
     ;;
   403)
     echo "gh: HTTP 403 Forbidden: Event Streams preview access required" >&2
+    exit 1
+    ;;
+  limit)
+    cat "$EV_LIMIT_FIXTURE" >&2
+    exit 1
+    ;;
+  attach-limit)
+    cat "$EV_BANNER_FIXTURE" >&2
+    sleep 0.2
+    cat "$EV_LIMIT_FIXTURE" >&2
     exit 1
     ;;
   hang)
@@ -438,6 +449,20 @@ out=$(STUB_EV_MODE=403 run_poll --safety-interval 60)
 assert_exit "HTTP 403 on gh event listen: falls back and exits 0" 0 "$?"
 assert_contains "HTTP 403 on gh event listen: watch completes" "$out" "PR #5 MERGED — watch complete"
 assert_not_contains "HTTP 403 on gh event listen: zero error output to callers" "$out" "403"
+assert_not_contains "HTTP 403 on gh event listen: not reported as the subscription limit" "$out" "EVENTS-LIMIT"
+
+out=$(STUB_EV_MODE=limit run_poll --safety-interval 60)
+assert_exit "subscription limit on attach: falls back and exits 0" 0 "$?"
+assert_contains "subscription limit on attach: watch completes" "$out" "PR #5 MERGED — watch complete"
+assert_contains "subscription limit on attach: one EVENTS-LIMIT line names the limit and the polling" "$out" \
+  "EVENTS-LIMIT — gh refused an event stream for the account's subscription limit; the watch polls every 0s"
+assert_eq "subscription limit on attach: the line prints once" 1 "$(grep -c EVENTS-LIMIT <<<"$out")"
+assert_not_contains "subscription limit on attach: gh's own text stays out of the watch" "$out" "HTTP 422"
+
+out=$(STUB_EV_MODE=attach-limit run_poll --safety-interval 60)
+assert_exit "subscription limit after attach: falls back and exits 0" 0 "$?"
+assert_contains "subscription limit after attach: the EVENTS-LIMIT line prints" "$out" "EVENTS-LIMIT — "
+assert_contains "subscription limit after attach: watch completes" "$out" "PR #5 MERGED — watch complete"
 
 EV_HANG="$TEST_TMPDIR/ev-hang"
 mkdir -p "$EV_HANG"
@@ -675,6 +700,12 @@ assert_contains "two PRs, one stream refused: PR 6 completes" "$out" "PR #6 MERG
 assert_not_contains "two PRs, one stream refused: zero error output to callers" "$out" "403"
 sleep 0.2
 assert_eq "two PRs, one stream refused: the attached stream is stopped" "gone" "$(all_gone "$EVMF/pid")"
+
+out=$(STUB_EV_MODE=silent STUB_EV_MODE_6=limit STUB_EV_PID="$EVMF/pid-limit" run_poll --pr 6 --safety-interval 60)
+assert_exit "two PRs, one stream refused for the limit: exits 0" 0 "$?"
+assert_contains "two PRs, one stream refused for the limit: the line names the refused PR" "$out" "PR #6 EVENTS-LIMIT — "
+sleep 0.2
+assert_eq "two PRs, one stream refused for the limit: the attached stream is stopped" "gone" "$(all_gone "$EVMF/pid-limit")"
 
 EVMR="$TEST_TMPDIR/ev-multi-race"
 mkdir -p "$EVMR"

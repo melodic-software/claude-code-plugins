@@ -33,7 +33,8 @@ reference/providers/github/pull-request/monitor.md "Poll checks over REST" in th
                       (clamped up to --interval if --interval is larger)
   --no-events         disable gh event listen and poll on --interval (same as MONITOR_POLL_EVENTS=0).
                       The watch also polls every PR on --interval when any PR's stream fails to
-                      attach or ends
+                      attach or ends, first printing one EVENTS-LIMIT line when gh refused a
+                      stream for the account's event subscription limit
   --baseline          re-arm only: the file a --snapshot run of this script wrote
   --snapshot          read the checks and the verdicts once, write them to this file under a marker line, then exit
   --cache-dir         keep each of this script's own reads' ETag and body (not the check reads, which
@@ -441,6 +442,9 @@ if ((EV_BASH_MAJOR >= 4)); then
 else
   EV_DRAIN_TIMEOUT=1
 fi
+# https://github.com/cli/cli/blob/v2.107.0/pkg/cmd/event/client/client.go#L34 (ErrSubscriptionLimit since gh 2.105.0)
+EV_LIMIT_TEXT='subscription limit may have been reached'
+ev_limited=0
 ev_active=0
 ev_fd_open=0
 ev_pids=""
@@ -514,6 +518,8 @@ ev_start() {
       ev_note_pid "${line#__PID__:}"
     elif [[ "$line" == __END__ ]]; then
       break
+    elif [[ "$line" == *"$EV_LIMIT_TEXT"* ]]; then
+      ev_note_limit
     elif [[ "$line" == *"Listening for events."* && "$attached" != *" $ev_pr "* ]]; then
       attached+="$ev_pr "
       n_attached=$((n_attached + 1))
@@ -530,7 +536,16 @@ ev_is_wakeup_line() {
   [[ "$1" == "{"* || "$1" == *"Listening for events."* ]]
 }
 
+ev_note_limit() {
+  [[ "$ev_limited" -eq 0 && "$line" == *"$EV_LIMIT_TEXT"* ]] || return 0
+  ev_limited=1
+  local p=""
+  [[ "$multi" -eq 1 ]] && p="PR #$ev_pr "
+  echo "${p}EVENTS-LIMIT — gh refused an event stream for the account's subscription limit; the watch polls every ${INTERVAL}s"
+}
+
 ev_note_line() {
+  ev_note_limit
   ev_is_wakeup_line "$line" || return 0
   ev_wake+=" $ev_pr"
   [[ "$line" == *"com.github.pull_request.review.submitted.v1"* ]] && ev_review+=" $ev_pr"
@@ -571,7 +586,10 @@ ev_wait() {
     if ((rc == 0)); then
       ev_split "$line"
       if [[ "$line" != __END__ ]]; then
-        ev_is_wakeup_line "$line" || continue
+        ev_is_wakeup_line "$line" || {
+          ev_note_limit
+          continue
+        }
         ev_note_line
         drained=0
         while ((drained < 50)); do

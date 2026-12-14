@@ -30,7 +30,8 @@ lib/gh.sh names) and read the pull request when the stream attaches and after ea
 head wait reads once more when its stream times out. queue re-attaches every 600 s, and the read
 after each attach is the safety read that sees the pull request leave the queue, which sends no
 event. Where no stream attaches (gh older than 2.105.0, or an account without GitHub Event
-Streams), they read every 10 s instead (queue: every 90 s). No event marks a workflow run's
+Streams), they read every 10 s instead (queue: every 90 s); when gh refused the stream for the
+account's event subscription limit, an EVENTS-LIMIT line on stderr says so. No event marks a workflow run's
 registration, so push-runs and ready-run read the run list, over REST like the head reads, where
 an unchanged answer is a 304 that costs no rate limit.
 
@@ -117,6 +118,10 @@ wait_events() {
       *"Listening for events."* | "{"*)
         limit=$(($1 + 10))
         "$2" && rc=0 && break
+        ;;
+      # https://github.com/cli/cli/blob/v2.107.0/pkg/cmd/event/client/client.go#L34 (ErrSubscriptionLimit since gh 2.105.0)
+      *"subscription limit may have been reached"*)
+        printf "ready-wait: EVENTS-LIMIT — gh refused the event stream for the account's subscription limit; reading on a timer instead\n" >&2
         ;;
       *) ;;
     esac

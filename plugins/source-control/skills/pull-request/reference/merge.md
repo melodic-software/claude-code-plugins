@@ -202,7 +202,7 @@ A non-zero exit from the read or the enqueue call is a hold: report the printed 
 run. One exception: when the error says the PR is already queued, the merge call won the race;
 re-run the script once, and a `queued` read is the result. A hold with auto-merge armed also tells
 the user that a later push could merge on `CI Status` alone and offers disarming auto-merge as their option; this phase does not disarm it. Never jump the
-queue. Only `queued` moves on to the poll in 4.2.1; `merged` moves on to 4.3.
+queue. Only `queued` moves on to the poll in 4.2.1; `merged` moves on to 4.3. A run that ends `queued` or held, which never reaches 4.5, deletes the event subscriptions of merged and closed PRs as 4.5 says before it reports.
 
 ## 4.3 Worktree transition and next-task setup
 
@@ -285,7 +285,7 @@ git branch              # merged branch gone (or left for the reaper), new branc
 
 If the latest run shows `failure`, flag it immediately as a possible regression on main. If it is still `in_progress`, note it and suggest checking back.
 
-**Event subscriptions.** Once the PR reads `MERGED`, delete the event subscriptions whose resource is this PR, one literal delete command per subscription ([GitHub](../../../reference/providers/github/pull-request/merge.md#delete-the-event-subscriptions-of-a-merged-or-closed-pr)), so the account's subscriptions do not pile up across PRs.
+**Event subscriptions.** Delete the event subscriptions of every merged or closed PR on the account, not only this one: list their IDs with the helper and delete each with its own literal delete command ([GitHub](../../../reference/providers/github/pull-request/merge.md#delete-the-event-subscriptions-of-merged-and-closed-prs)). A merge-queue PR whose session handed back `queued` and ended merges with nobody left to delete its subscriptions, so whichever session next ends a merge or monitor run clears them.
 
 Report: merge complete, transition successful, state verified.
 

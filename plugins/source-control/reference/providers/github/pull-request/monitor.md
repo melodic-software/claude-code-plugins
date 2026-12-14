@@ -75,8 +75,10 @@ when larger) for conversation-tab comments and commit statuses. The stream passe
 `gh event listen` on a pull request: `gh` reuses a subscription only for the same resource and
 event types (`gh event listen --help`), so a second set opens a second subscription on the PR and
 counts against the account's subscription limit. `SOURCE_CONTROL_PR_EVENT_TYPES` replaces the set. When `gh event` is absent, returns
-an error, fails to attach, or exits mid-watch, the script falls back silently to `--interval`
-(default 90) polling; raise `--interval <seconds>` only when the
+an error, fails to attach, or exits mid-watch, the script falls back to `--interval`
+(default 90) polling, silently except for one `EVENTS-LIMIT` line when gh's error names the
+subscription limit ("the subscription limit may have been reached", gh 2.105.0 to 2.107.0);
+raise `--interval <seconds>` only when the
 [API budget](../README.md#api-budget) arithmetic says so. `--once` exits 0 after the first poll that emits
 a line, for a background Bash run where the Monitor tool is unavailable. The first arming passes no `--baseline`; a re-arm
 passes `--baseline <file>`, the file this same script wrote in a snapshot run (`--snapshot <file>`:
