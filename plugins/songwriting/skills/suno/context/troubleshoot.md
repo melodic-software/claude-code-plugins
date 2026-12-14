@@ -33,7 +33,7 @@ Maps a symptom to its likely cause and a fix. Many failures are preventable on t
 | Naming artists directly (`like Drake`) | The song may not generate | Moderation (pointer below) | Use sound descriptors (`Toronto trap bounce`, `silk-smooth R&B falsetto`) |
 | Vocal descriptors in Style with an active Voice | The vocal doesn't sound like the Voice | Our rule, owned by [voices.md](voices.md#critical-rule-drop-conflicting-descriptors) | Drop gender and tone descriptors; let the Voice carry the timbre |
 | Same prompt regenerated 3+ times | Diminishing returns, repetitive output | Community-reported; Suno documents no cause | Raise Variety, or rotate synonyms. See [Output is repetitive](#output-is-repetitive--boring-after-several-creates) |
-| Settling without judging the takes | A better take is missed | Takes differ, and judging them spends nothing | Judge both songs a Create returns. Run another Create only when neither is a keeper and credits allow; for a local failure, [edit](#edit-before-regenerating) instead |
+| Settling without judging the takes | A better take is missed | Takes differ, and judging them spends nothing | Judge every take a Create returns. Run another Create only when no take is a keeper and credits allow; for a local failure, [edit](#edit-before-regenerating) instead |
 
 - **Pointer**: when a prompt names a real artist or person, or a song is blocked, fetch [Does Suno moderate songs?](https://help.suno.com/en/articles/3198209) (the list under "your songs may not generate if they include") live.
 
@@ -258,6 +258,6 @@ When the first Create misses, don't keep re-rolling the same prompt:
 
 1. Prefer a targeted edit over a full Create when the failure is local, because it keeps the rest of the song. Never present an edit as a credit saving.
 2. Read the plan and credits before each batch. When the next batch would exhaust the balance, stop or downshift: fewer Creates, then Max Mode off, then fewer image or video inputs. Never switch to a lighter model to save credits.
-3. Results land in the Library, two songs per Create.
+3. Results land in the Library; judge every take the Create returns.
 
 - **Pointer**: when sizing a batch, fetch [What is Suno MCP?](https://help.suno.com/en/articles/14551361) ("your plan and credits"), [Suno MCP](https://suno.com/mcp) ("Does it use my Suno credits?"), the [v6 FAQ](https://help.suno.com/en/articles/13924481) "Do v6 song generations cost more credits than v5.5 song generations did?" and [Suno pricing](https://suno.com/pricing) live; for stem splits, [Vocal remover](https://suno.com/tools/vocal-remover) ("How many credits does it use?").

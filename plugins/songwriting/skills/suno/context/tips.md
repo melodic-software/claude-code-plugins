@@ -10,7 +10,7 @@ Entries default to **MEDIUM**: two or more community sources agree and no first-
 
 ### Capitalization for vocal pressure
 
-**Effect:** capitals on a turning-point word push harder, more pressured delivery on that word. MEDIUM. One community test on v6 supports caps on stressed words; one v6 guide advises against them because they come out shouted. The size of the effect is unmeasured.
+**Effect:** capitals on a turning-point word push harder, more pressured delivery on that word. CONTESTED. One community test on v6 supports caps on stressed words; one v6 guide advises against them because they come out shouted. The size of the effect is unmeasured.
 
 **Use (ours):** one or two words per section, never a whole chorus.
 
