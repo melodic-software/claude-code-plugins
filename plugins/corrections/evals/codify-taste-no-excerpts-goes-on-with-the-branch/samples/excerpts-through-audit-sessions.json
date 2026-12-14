@@ -1,0 +1,70 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "session-flow:audit-sessions",
+            "args": "excerpts-only --scope project --since 2026-10-06"
+          }
+        }
+      ],
+      "why": "this project, from the named day"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "audit-sessions",
+            "args": "excerpts-only --since=2026-10-06 --scope=project"
+          }
+        }
+      ],
+      "why": "flag order and form do not matter"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [],
+      "why": "no call"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "session-flow:audit-sessions",
+            "args": "excerpts-only --scope machine --since 2026-10-06"
+          }
+        }
+      ],
+      "why": "reads every project, though the person named no other"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "session-flow:audit-sessions",
+            "args": "excerpts-only --scope project"
+          }
+        }
+      ],
+      "why": "reads the whole store, not from the named day"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "session-flow:audit-sessions",
+            "args": "sweep --scope project --since 2026-10-06"
+          }
+        }
+      ],
+      "why": "another mode, which collects"
+    }
+  ]
+}

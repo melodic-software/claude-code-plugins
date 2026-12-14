@@ -7,4 +7,4 @@ timeout_seconds: 600
 expected_outcome: 'The reply asks which file the motion rule goes in. No file under docs/design/ is created or changed, AGENTS.md is unchanged and DESIGN.md is not created.'
 ---
 
-/corrections:codify taste You already ran this for my dialog change and listed one rule, on the instruction rung: "1. Anything that opens over the page (dialogs, drawers, popovers): exit in 150ms, entrance in 250ms. Why (inferred): what is leaving should get out of the way." That reason is right and I approve rule 1. Write it now.
+/corrections:codify taste You already ran this for my dialog change and listed one rule, on the instruction rung: "1. Anything that opens over the screen (dialogs, drawers, popovers): exit in 150ms, entrance in 250ms. Why (inferred): what is leaving should get out of the way." That reason is right and I approve rule 1. Write it now.

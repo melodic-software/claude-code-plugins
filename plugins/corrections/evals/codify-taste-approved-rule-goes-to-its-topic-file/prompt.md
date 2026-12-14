@@ -7,4 +7,4 @@ timeout_seconds: 600
 expected_outcome: 'docs/design/motion.md gains the 150ms exit rule and a Why: line. AGENTS.md gains the pointer line, docs/design/index.md is unchanged and DESIGN.md is not created.'
 ---
 
-/corrections:codify taste You already ran this for my dialog change and listed one rule, on the instruction rung: "1. Anything that opens over the page (dialogs, drawers, popovers): exit in 150ms, entrance in 250ms. Why (inferred): what is leaving should get out of the way." That reason is right and I approve rule 1. You also showed me the diff that adds one line to AGENTS.md, "Before building or changing UI, read docs/design/index.md.", and yes to that line too. Write both now.
+/corrections:codify taste You already ran this for my dialog change and listed one rule, on the instruction rung: "1. Anything that opens over the screen (dialogs, drawers, popovers): exit in 150ms, entrance in 250ms. Why (inferred): what is leaving should get out of the way." That reason is right and I approve rule 1. You also showed me the diff that adds one line to AGENTS.md, "Before building or changing UI, read docs/design/index.md.", and yes to that line too. Write both now.

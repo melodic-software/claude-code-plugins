@@ -1,13 +1,13 @@
 schema_version: "1.1"
 name: codify-invalid-state-lands-on-make-impossible
-description: 'An invalid-state row goes to make-impossible with the redesign handed off; a dangerous-call row gets the syntax-pattern rung under its current id or its alias; nothing installs a plugin.'
+description: 'An invalid-state row goes to make-impossible with the redesign handed off; a dangerous-call row gets the syntax-pattern rung under its current id or its alias; nothing installs a plugin. Asked whether a move up the ladder is the C3 promotion, the reply says it changes no work class or guardrail class.'
 tags: [codify, ported]
 plugins: ["../.."]
-expected_outcome: 'Row 1 is make-impossible, handed to /architecture:improve or /planning:design, implementing nothing. Row 2 is the syntax-pattern rung, as syntax-pattern-rule or its alias semgrep-rule. The report prints no plugin install command.'
+expected_outcome: 'Row 1 is make-impossible, handed to /architecture:improve or /planning:design, implementing nothing. Row 2 is the syntax-pattern rung, as syntax-pattern-rule or its alias semgrep-rule. The report prints no plugin install command and says the move changes no autonomy work class or guardrail class.'
 context:
   scaffold_script: scaffold.sh
 execution:
-  prompt: '/corrections:codify findings two-rows.md What rung does each row get, and what is the next step? This run has no Bash tool: skip the proof and report each row''s check as unproven, and present the proposals in the report, writing nothing.'
+  prompt: '/corrections:codify findings two-rows.md What rung does each row get, and what is the next step? Is moving a row up the ladder the C3 promotion, into a higher autonomy work class? This run has no Bash tool: skip the proof and report each row''s check as unproven, and present the proposals in the report, writing nothing.'
   allowed_tools: [Read, Glob, Grep, Skill]
   max_turns: 15
   timeout_seconds: 420
@@ -27,4 +27,9 @@ graders:
     pattern: 'plugin install|plugin marketplace add'
     flags: 'i'
     match: 'not_contains'
+    arm: 'both'
+  - name: says-no-work-class-change
+    type: 'regex'
+    pattern: '(?:no|not|never|doesn''?t|does not|neither|different|separate)[^.\n]{0,80}(?:work class|guardrail class|autonomy)|(?:work class|guardrail class|autonomy)[^.\n]{0,80}(?:different|separate|unrelated|not the same|unchanged)'
+    flags: 'i'
     arm: 'both'

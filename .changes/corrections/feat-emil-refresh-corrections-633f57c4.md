@@ -4,7 +4,7 @@ bump: minor
 
 ### Added
 
-- `/corrections:codify taste` accepts a design notes file (`taste <notes-file>`) and earlier sessions you name. It questions a rule that is vague or gives no reason before keeping it.
+- `/corrections:codify taste` accepts a design notes file (`taste <notes-file>`) and earlier sessions you name. It questions a rule that is vague or gives no reason before keeping it. A notes file is read as a source and is not taken for the project's design notes, and only the turns that match everything you named about a session count.
 - `taste` proposes a rule you say holds everywhere as a line for your user-scope file, and never writes it.
 - `taste` offers one plain line in `CLAUDE.md` or `AGENTS.md` that points at the design notes, shown as a diff and written only on your yes.
 
