@@ -331,7 +331,7 @@ function markClean($units) {
     }
 }
 
-# outside-limit: Invoke-Formatter's own rule order, and the end column it never updates between rules:
+# outside-limit: Invoke-Formatter's own rule order, and its range end column never shrinks between rules:
 # https://github.com/PowerShell/PSScriptAnalyzer/blob/1.25.0/Engine/Formatter.cs#L38-L71
 $formatRules = @(
     "PSPlaceCloseBrace", "PSPlaceOpenBrace", "PSUseConsistentWhitespace", "PSUseConsistentIndentation",
