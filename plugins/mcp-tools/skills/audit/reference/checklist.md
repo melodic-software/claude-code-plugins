@@ -197,6 +197,13 @@ them.
 |---|-----------|-----------|----------|-----------------|
 | C21 | **A destructive tool has a preview counterpart**. A tool whose `readOnlyHint` is not true and whose `destructiveHint` is true (declared, or by C13's default) has a preview or dry-run counterpart, a separate tool or a mode of the same tool, that runs the same checks and changes nothing | OPINION | info | A read-only tool (`readOnlyHint: true`) or a non-destructive tool passes; `destructiveHint` counts only when `readOnlyHint` is false (MCP `ToolAnnotations`). Missing counterpart = info. A counterpart that skips checks the real call runs, or that can change state, does not count. The rule this mirrors is the `--dry-run` trait in "Writing the driver CLI" of the app-control control-skill contract (<https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/app-control/reference/control-skill.md#writing-the-driver-cli>): a dry run checks as a real run would, grants nothing, and is trusted only once a run was seen to change nothing |
 
+**Tool results record.** Our decision: tools we write return no base64-encoded data into the
+model's context. No criterion grades this, because its basis is one model's guide.
+
+- **Pointer**: for why, and for the guide's remedy, see
+  <https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-1#reduce-safeguard-false-positives>.
+- **Recheck trigger**: that section changes its fix, or a second model guide states the same rule.
+
 ## Scoring
 
 - **21 criteria** across 9 categories.
