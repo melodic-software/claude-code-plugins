@@ -100,15 +100,19 @@ rdt_job 'a state.json that is not JSON grants nothing' 2 "rm -rf '$RDT_JJ/job-ba
 printf -v rdt_pad '%70000s' ''
 printf '{\n  "pad": "%s",\n  "resumeSessionId": "%s"\n}\n' "$rdt_pad" "$RDT_SID" >"$RDT_JJ/job-big/state.json"
 rdt_job 'a state.json over 64 KiB grants nothing' 2 "rm -rf '$RDT_JJ/job-big/tmp/x'" "$RDT_JJ/job-big"
-mkdir -p "$RDT_JJ/job-tail/tmp/x" "$RDT_JJ/job-64k/tmp/x" "$RDT_JJ/job-mb/tmp/x"
+mkdir -p "$RDT_JJ/job-tail/tmp/x" "$RDT_JJ/job-tnul/tmp/x" "$RDT_JJ/job-64k/tmp/x" "$RDT_JJ/job-64k1/tmp/x" "$RDT_JJ/job-mb/tmp/x"
 printf '{\n  "resumeSessionId": "%s"\n}%s\n' "$RDT_SID" "$rdt_pad" >"$RDT_JJ/job-tail/state.json"
 rdt_job 'a state.json whose JSON ends inside 64 KiB but whose file runs past it grants nothing' 2 \
   "rm -rf '$RDT_JJ/job-tail/tmp/x'" "$RDT_JJ/job-tail"
+printf '{\n  "resumeSessionId": "%s"\n}\0%s\n' "$RDT_SID" "$rdt_pad" >"$RDT_JJ/job-tnul/state.json"
+rdt_job 'a state.json over 64 KiB with a NUL after its JSON grants nothing' 2 "rm -rf '$RDT_JJ/job-tnul/tmp/x'" "$RDT_JJ/job-tnul"
 rdt_head=$(printf '{\n  "resumeSessionId": "%s",\n  "pad": "' "$RDT_SID")
 printf -v rdt_pad '%*s' $((65536 - ${#rdt_head} - 4)) ''
 printf '%s%s"\n}\n' "$rdt_head" "$rdt_pad" >"$RDT_JJ/job-64k/state.json"
 assert_eq 'the 64 KiB state.json fixture is 65536 bytes' 65536 "$(wc -c <"$RDT_JJ/job-64k/state.json" | tr -d ' ')"
 rdt_job 'a state.json of exactly 64 KiB allowed' 0 "rm -rf '$RDT_JJ/job-64k/tmp/x'" "$RDT_JJ/job-64k"
+printf '%s%s "\n}\n' "$rdt_head" "$rdt_pad" >"$RDT_JJ/job-64k1/state.json"
+rdt_job 'a state.json one byte over 64 KiB grants nothing' 2 "rm -rf '$RDT_JJ/job-64k1/tmp/x'" "$RDT_JJ/job-64k1"
 rdt_e=$'\303\251'
 rdt_u8=""
 for rdt_l in C.UTF-8 C.utf8 en_US.UTF-8; do

@@ -233,8 +233,7 @@ rdt_read_line_to() {
 
 # shellcheck disable=SC2154  # HOOK_JQ_FIELDS and HOOK_JQ_FIELDS_NUL are hook::jq_fields', loaded by the hook
 rdt_read_state() {
-  IFS= read -r -d '' -n 65537 st 2>/dev/null <"$1"
-  ((${#st} <= 65536))
+  ! IFS= read -r -d '' -n 65537 st 2>/dev/null <"$1"
 }
 
 rdt_job_session() {
