@@ -72,7 +72,8 @@ Usage:
 
 With no paths, scans the repository's tracked files whose extension the
 prose_extensions config key lists (default md: git ls-files '*.md'). A directory
-target expands by the same list; a file named as a target is always scanned.
+target inside a repository expands by the same list, one outside it to *.md only;
+a file named as a target is always scanned.
 A --paths-file with no non-blank line scans nothing; it also reads --list-targets output.
 --list-targets ignores --offset/--limit; --show-config wins over it.
 Exit: 0 on audit; 2 on unknown arguments, unreadable --paths-file, no

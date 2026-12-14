@@ -135,8 +135,7 @@ assert_eq "prose_extensions applies to the bare listing" "$(join_lines ext_bare)
 $EXTREPO/sub/b.mdx"
 assert_eq "prose_extensions applies to a tracked directory" "$(join_lines ext_dir)" "$EXTREPO/a.md
 $EXTREPO/sub/b.mdx"
-assert_eq "prose_extensions applies to the filesystem walk" "$(join_lines ext_walk)" "$PLAIN/a.md
-$PLAIN/sub/b.mdx"
+assert_eq "prose_extensions does not widen the filesystem walk" "$(join_lines ext_walk)" "$PLAIN/a.md"
 
 OUTSIDE="$TEST_TMPDIR/outside"
 mkdir -p "$OUTSIDE/sub"

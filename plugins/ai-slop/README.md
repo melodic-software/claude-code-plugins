@@ -91,8 +91,9 @@ runs: under `light` and `off` its fix flow dispatches no semantic-diff subagent.
 or `--show-config`, so a branch cannot lower them
 ([verification level](../../docs/contracts/verification-level/README.md)).
 
-`prose_extensions` lists the file extensions a repository-wide scan and a directory target read,
-without the dot; the default is `md`, and an empty list keeps it. Every file is read as markdown, so
+`prose_extensions` lists the file extensions, without the dot, that a repository-wide scan and a
+directory target inside a repository read; the default is `md`, and an empty list keeps it. A
+directory outside a repository is read for `md` only. Every file is read as markdown, so
 adding `mdx` can report imports, JSX and expressions as prose. A file named as a target is scanned
 whatever its extension.
 
