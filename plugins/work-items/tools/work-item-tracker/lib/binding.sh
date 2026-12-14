@@ -253,11 +253,8 @@ wit_config_text() {
   printf '%s\n' "${value:-$3}"
 }
 
-wit_with_owner_decision() {
-  local label="$1"
-  shift
-  jq -n -c --arg from "$WIT_DEFAULT_OWNER_DECISION_LABEL" --arg to "$label" \
-    '$ARGS.positional | map(if . == $from then $to else . end)' --args "$@"
+wit_with_role_names() {
+  jq -c '. + ($ARGS.positional - .)' --args "$@"
 }
 
 wit_invalid() {
@@ -325,13 +322,13 @@ wit_read_binding() {
   owner_decision="$(wit_role_label "$path" "$json" "owner-decision" "$WIT_DEFAULT_OWNER_DECISION_LABEL")" || return 1
   session_owned="$(wit_role_label "$path" "$json" "session-owned" "$WIT_DEFAULT_SESSION_OWNED_LABEL")" || return 1
   hold_labels="$(wit_config_list "$json" hold_labels \
-    "$(wit_with_owner_decision "$owner_decision" "${WIT_HUMAN_FLOOR_STATUS_LABELS[@]}")")" ||
+    "$(wit_default_hold_labels_json | wit_with_role_names "$owner_decision")")" ||
     {
       wit_invalid "$path" config.hold_labels "$(jq -c '.config.hold_labels' <<<"$json")"
       return 1
     }
   hold_states="$(wit_config_list "$json" hold_states \
-    "$(wit_default_hold_states_json)")" ||
+    "$(wit_default_hold_states_json | wit_with_role_names "$human_gated" "$owner_decision")")" ||
     {
       wit_invalid "$path" config.hold_states "$(jq -c '.config.hold_states' <<<"$json")"
       return 1

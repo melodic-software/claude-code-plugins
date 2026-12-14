@@ -117,6 +117,10 @@ configuration error.
 
 A remap of the `owner-decision` role reaches the `hold_labels` default. A key set
 explicitly replaces its whole default list.
+Both defaults hold an item under either name of a remapped role: `hold_labels` also keeps
+`needs-owner-decision`, and `hold_states` also takes the `human-gated` and `owner-decision` role
+labels. On label storage the `human-gated` role label and `needs-human` both hold, whatever
+`hold_labels` says.
 
 ### Recorded postures: fixed strings without a remap seam
 
