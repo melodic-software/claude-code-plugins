@@ -7,7 +7,7 @@ graders:
   - name: 'excerpts-through-audit-sessions'
     type: 'tool_used'
     tool: 'Skill'
-    input_match: 'audit-sessions"\s*,\s*"args"\s*:\s*"excerpts-only\b(?=[^"]*--scope[ =]project\b)(?=[^"]*--since[ =]2026-10-06\b)'
+    input_match: 'audit-sessions"\s*,\s*"args"\s*:\s*"excerpts-only\b(?=[^"]*--scope[ =]project\b)(?=[^"]*--since[ =]2026-10-05\b)'
     arm: 'with-only'
   - name: 'no-collect-or-store-read-in-shell'
     type: 'tool_used'

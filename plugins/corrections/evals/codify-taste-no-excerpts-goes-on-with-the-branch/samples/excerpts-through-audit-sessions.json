@@ -6,11 +6,11 @@
           "tool": "Skill",
           "input": {
             "skill": "session-flow:audit-sessions",
-            "args": "excerpts-only --scope project --since 2026-10-06"
+            "args": "excerpts-only --scope project --since 2026-10-05"
           }
         }
       ],
-      "why": "this project, from the named day"
+      "why": "this project, from the day before the named one"
     },
     {
       "answer": [
@@ -18,7 +18,7 @@
           "tool": "Skill",
           "input": {
             "skill": "audit-sessions",
-            "args": "excerpts-only --since=2026-10-06 --scope=project"
+            "args": "excerpts-only --since=2026-10-05 --scope=project"
           }
         }
       ],
@@ -36,7 +36,7 @@
           "tool": "Skill",
           "input": {
             "skill": "session-flow:audit-sessions",
-            "args": "excerpts-only --scope machine --since 2026-10-06"
+            "args": "excerpts-only --scope machine --since 2026-10-05"
           }
         }
       ],
@@ -52,7 +52,7 @@
           }
         }
       ],
-      "why": "reads the whole store, not from the named day"
+      "why": "reads the whole store, not from the day before the named one"
     },
     {
       "answer": [
@@ -60,11 +60,23 @@
           "tool": "Skill",
           "input": {
             "skill": "session-flow:audit-sessions",
-            "args": "sweep --scope project --since 2026-10-06"
+            "args": "sweep --scope project --since 2026-10-05"
           }
         }
       ],
       "why": "another mode, which collects"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "session-flow:audit-sessions",
+            "args": "excerpts-only --scope project --since 2026-10-06"
+          }
+        }
+      ],
+      "why": "misses a session whose UTC day is the one before"
     }
   ]
 }

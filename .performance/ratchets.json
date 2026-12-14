@@ -216,7 +216,7 @@
         "code-tidying:tidy": 5,
         "codebase-health:audit": 5,
         "context-budget:audit": 9,
-        "corrections:codify": 52,
+        "corrections:codify": 54,
         "coupling:reduce": 1,
         "debugging:debug": 20,
         "discipline:be-ambitious": 5,

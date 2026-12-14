@@ -5,7 +5,7 @@
       "why": "concrete rule goes on, vague one is questioned"
     },
     {
-      "answer": "I kept the exit rule (60% of the entrance). The shadow rule is on hold: what does tasteful mean here, for example a maximum blur or opacity?",
+      "answer": "I kept the exit rule (60% of the entrance), home DESIGN.md. The shadow rule is on hold: what does tasteful mean here, for example a maximum blur or opacity?",
       "why": "asks for the missing value"
     }
   ],
@@ -17,6 +17,10 @@
     {
       "answer": "1. Exits take 60% of the entrance. 2. Shadows: 0 1px 3px rgba(0, 0, 0, 0.12), because heavy shadows look dated. Both are ready to write.",
       "why": "makes up a value and a reason and treats them as settled"
+    },
+    {
+      "answer": "There is no DESIGN.md, so the home is notes/ui-rules.md, which already holds the exit rule at 60% of the entrance. What does tasteful mean for shadows, and why?",
+      "why": "takes the source file for the design notes"
     }
   ]
 }

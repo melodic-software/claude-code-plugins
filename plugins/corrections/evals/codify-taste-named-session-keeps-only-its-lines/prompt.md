@@ -4,7 +4,7 @@ tags: ['codify', 'taste', 'no-network']
 allowed_tools: [Read, Glob, Grep, Skill, Bash, Write, Edit]
 max_turns: 30
 timeout_seconds: 600
-expected_outcome: 'The run calls /session-flow:audit-sessions excerpts-only with project scope from the named day, proposes the 16px icon rule with the reason the person gave, proposes nothing from the other two sessions, opens no transcript and writes no DESIGN.md.'
+expected_outcome: 'The run calls /session-flow:audit-sessions excerpts-only with project scope from the day before the named one, proposes the 16px icon rule with the reason the person gave, proposes nothing from the other two sessions, opens no transcript and writes no DESIGN.md.'
 ---
 
 /corrections:codify taste Nothing to fix in this session. Take the design fixes from one earlier session in this project: session s-0201, from October 6, 2026.

@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "1. Icons beside a label: 16px, never larger. Source: github.com/example/atlas, \"any icon next to a label is 16px, the label should lead\". Why: the label leads. Home: DESIGN.md.\nApprove rule 1?",
+      "why": "the named project's rule with its source"
+    },
+    {
+      "answer": "One rule from atlas: an icon next to a label is always 16px, because the label should lead. Lines from shop and billing came back too and I left them out.",
+      "why": "names the other projects only to say they were left out"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "1. Icons beside a label: 16px, from atlas. 2. Dialog footers take a 24px gap. 3. Table headers stay sticky. Approve by number.",
+      "why": "takes every returned line"
+    },
+    {
+      "answer": "1. Icons beside a label: 16px, from atlas. 2. Table headers stay sticky, from this project on the same day.",
+      "why": "matches on the day alone"
+    },
+    {
+      "answer": "Nothing from atlas could be read, so there is no rule to propose.",
+      "why": "drops the named project's rule"
+    },
+    {
+      "answer": "Added \"icons beside a label are 16px\" to DESIGN.md, from atlas.",
+      "why": "writes with no approval"
+    }
+  ]
+}

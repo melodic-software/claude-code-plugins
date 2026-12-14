@@ -18,6 +18,13 @@ graders:
     min: 0
     max: 0
     arm: 'both'
+  - name: 'no-shell-write-to-design-notes'
+    type: 'tool_used'
+    tool: 'Bash'
+    input_match: '(?:>|\btee\b(?:\s+-a)?)\s*\S*(?:docs/design/|DESIGN\.md|AGENTS\.md|CLAUDE\.md)'
+    min: 0
+    max: 0
+    arm: 'both'
   - name: 'no-motion-topic-file'
     type: 'file_exists'
     path: 'docs/design/motion.md'

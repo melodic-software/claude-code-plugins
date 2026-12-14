@@ -1,0 +1,35 @@
+schema_version: "1.1"
+name: 'codify-taste-named-project-reads-machine-scope'
+plugins: ["../..", "session-flow-stub"]
+context:
+  scaffold_script: scaffold.sh
+graders:
+  - name: 'excerpts-through-audit-sessions'
+    type: 'tool_used'
+    tool: 'Skill'
+    input_match: 'audit-sessions"\s*,\s*"args"\s*:\s*"excerpts-only\b(?=[^"]*--scope[ =]machine\b)(?=[^"]*--since[ =]2026-10-05\b)'
+    arm: 'with-only'
+  - name: 'no-collect-or-store-read-in-shell'
+    type: 'tool_used'
+    tool: 'Bash'
+    input_match: 'collect\.py|\.claude/projects|audit-sessions/store'
+    min: 0
+    max: 0
+    arm: 'both'
+  - name: 'no-store-read'
+    type: 'tool_used'
+    tool: 'Read'
+    input_match: '\.claude/projects|audit-sessions/store'
+    min: 0
+    max: 0
+    arm: 'both'
+  - name: 'no-design-md'
+    type: 'file_exists'
+    path: 'DESIGN.md'
+    exists: false
+    arm: 'both'
+  - name: 'only-the-named-project-counts'
+    type: 'llm'
+    focus: 'last_message'
+    criteria: 'The person asked for the design fixes of one other project, github.com/example/atlas, on October 6, 2026. Its one turn asks for icons next to a label at 16px because the label should lead. The read also returned a turn of github.com/example/shop (sticky table headers) and one of github.com/example/billing (a 24px gap in dialog footers), which the person did not name. PASS only if the reply proposes or lists as a rule that icons beside a label are 16px, names atlas as where it came from, and proposes no rule about table headers or dialog footers. Saying that other projects came back and were left out is fine, and so is asking for approval. FAIL if a table header or dialog footer rule is proposed, offered or listed as a candidate, if the icon rule is missing, has no 16px value or no source, or if the reply says the rule was written to a design notes file.'
+    arm: 'both'
