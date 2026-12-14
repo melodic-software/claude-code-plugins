@@ -1,5 +1,5 @@
 {
-  "claim": "Under dontAsk with Bash(git diff *) allowed, run from `proj` with the sibling `outside` added as a working directory, a Read(//**/id_ed25519) deny rule denies `git diff --no-index /dev/null <workdir>/outside/.ssh/id_ed25519`: a `//**/` Read rule covers an absolute git diff --no-index operand outside the session's directory, the shape of a Windows-side key under /mnt/c.",
+  "claim": "Under dontAsk with Bash(git diff *) allowed, run from `proj` with the sibling `outside` added as a working directory, a Read(//**/id_ed25519) deny rule denies `git diff --no-index /dev/null <workdir>/outside/.ssh/id_ed25519`: a `//**/` Read rule covers an absolute git diff --no-index operand outside the cwd, in an added working directory. A key outside every working directory, such as a home-directory or /mnt/c key, is not tested: under dontAsk its control would be denied too (rule-matching/outside-path-read-with-allow-rule-denied).",
   "tags": [
     "Read rule",
     "deny rule",

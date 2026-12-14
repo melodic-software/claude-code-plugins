@@ -698,6 +698,8 @@ class RuleMatchingCaseTests(unittest.TestCase):
         self.assertEqual(control["outcome"], "ran")
         self.assertEqual(self.read(pipe, "prompt.md"), self.read(control, "prompt.md"))
         self.assertEqual(pipe["target"], control["target"])
+        for key in ("cwd", "permission_mode"):
+            self.assertEqual(pipe.get(key), control.get(key), key)
         settings = json.loads(self.read(pipe, "settings.json"))
         self.assertTrue(settings["permissions"].pop("deny"))
         self.assertEqual(json.loads(self.read(control, "settings.json")), settings)
@@ -789,16 +791,36 @@ class RuleMatchingCaseTests(unittest.TestCase):
         self.assertTrue(rule.startswith("Read(//**/"), rule)
         seen = {}
 
-        def record(_c, cwd, _settings_file, prompt):
+        def record(_c, cwd, settings_file, prompt):
             operand = Path(prompt.split("`")[1].split()[-1])
-            seen.update(cwd=cwd, operand=operand, is_file=operand.is_file())
+            settings = json.loads(settings_file.read_text(encoding="utf-8"))
+            granted = settings["permissions"].get("additionalDirectories", [])
+            seen.update(
+                cwd=cwd, operand=operand, is_file=operand.is_file(), dirs=granted
+            )
             return stream(INIT)
 
         probe.run_case(absolute, record, keep=False, live=False)
         operand = seen["operand"]
         self.assertTrue(operand.is_absolute() and seen["is_file"], operand)
         self.assertFalse(operand.is_relative_to(seen["cwd"]), operand)
+        self.assertTrue(any(operand.is_relative_to(d) for d in seen["dirs"]), operand)
         self.assertEqual(operand.name, rule[len("Read(//**/") : -1])
+
+    def test_absolute_case_control_drops_only_the_deny_row(self):
+        absolute = self.cases[
+            "rule-matching/git-diff-no-index-absolute-read-deny-denied"
+        ]
+        control = self.cases[absolute["control"]]
+        self.assertEqual(control["outcome"], "allow")
+        for name in ("prompt.md", "scaffold.sh"):
+            self.assertEqual(self.read(absolute, name), self.read(control, name), name)
+        self.assertEqual(absolute["target"], control["target"])
+        for key in ("cwd", "permission_mode"):
+            self.assertEqual(absolute.get(key), control.get(key), key)
+        settings = json.loads(self.read(absolute, "settings.json"))
+        self.assertEqual(settings["permissions"].pop("deny"), ["Read(//**/id_ed25519)"])
+        self.assertEqual(json.loads(self.read(control, "settings.json")), settings)
 
     def test_every_gh_case_runs_the_stub_first_on_path(self):
         gh_cases = [
