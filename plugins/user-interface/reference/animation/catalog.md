@@ -611,8 +611,8 @@ is the `stagger-delay-from-child-position` recipe in `/user-interface:write-css`
 **Audit: Suggestion.** A list or grid stagger interval over `animation.stagger_ms.interval_max` (or
 over the project's own stagger); a last item that starts later than
 `animation.stagger_ms.max_total` after the first; a group entering all at once where a short stagger
-belongs. The larger offsets of a section entrance (behaviors.md `section-entrance`) are not this
-finding.
+belongs. The larger offsets of a section entrance (behaviors.md `section-entrance`) and the word
+offsets of a text reveal (`text-reveal`) are not this finding.
 
 ## Choreography: `choreography`
 

@@ -58,9 +58,11 @@ node "<plugin root>/scripts/count-raw-values.mjs" src
 ```
 
 It prints JSON and changes nothing: the number of `files` read, the ones `skipped` for their size,
-then `color`, `length`, `duration`, `easing` and `shadow`. Each kind holds its `total`, how many are
+`truncated`, then `color`, `length`, `duration`, `easing` and `shadow`. Each kind holds its `total`, how many are
 `unique`, and its `values`, each with a `count` and the `uses` it has: the property, attribute,
 variable or utility class it is written in. A number with no unit and a named color are not counted.
+When `truncated` is true the folder held more than one run reads: run it again on smaller folders and
+never quote the partial counts as the whole.
 With no shell or no `node`, search the source for the same five kinds yourself and say the counts are
 an estimate.
 

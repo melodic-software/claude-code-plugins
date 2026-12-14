@@ -9,7 +9,7 @@ import { walkFiles } from "./lib/walk.mjs";
  * Counts the colors, lengths, durations, easing curves and shadows written as literals in interface
  * source, each with the names it is assigned to. It reads text, so it needs no parser for the
  * project's stack, and it counts only a value some name takes: a property, an attribute, a variable
- * or a utility class. A number with no unit and a named color are not counted.
+ * or a utility class, whose values `_` joins. A number with no unit and a named color are not counted.
  *
  *   count-raw-values.mjs [PATH...]    a folder is searched for interface source, a file is always read
  */
@@ -17,19 +17,22 @@ const SOURCE = new Set([
   ".css", ".scss", ".sass", ".less", ".pcss", ".html", ".vue", ".svelte", ".astro", ".js", ".jsx", ".mjs", ".ts", ".tsx",
   ".razor", ".cshtml", ".xaml", ".axaml", ".xml", ".swift", ".kt", ".dart",
 ]);
+const ALPHA_FIRST = new Set([".xaml", ".axaml", ".xml"]);
 const MAX_BYTES = 1024 * 1024;
 const NAME = /(?<![\w.$-])(-{0,2}[A-Za-z_$@][\w$-]*)["'\]]?\s*[:=]/g;
 const LINKS = /^(?:href|src|id|for|to|action)$/i;
-const COLOR_FUNCTION = /\b(?:rgba?|hsla?|hwb|oklch|oklab|lch|lab|color)\((?:[^()]|\([^()]*\))*\)/gi;
-const HEX = /(?<![\w&])#(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3,4})(?![\w-])(?![^;{}"'`]*\{)/gi;
+const COLOR_FUNCTION = /(?<![A-Za-z0-9])(?:rgba?|hsla?|hwb|oklch|oklab|lch|lab|color)\((?:[^()]|\([^()]*\))*\)/gi;
+const HEX = /(?<![A-Za-z0-9&])#(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3,4})(?![A-Za-z0-9-])(?![^;{}"'`]*(?<![$#])\{)/gi;
 const EASING = /cubic-bezier\([^()]*\)/gi;
 const NUMBER = String.raw`(?:\d+\.?\d*|\.\d+)`;
-const DURATION = new RegExp(String.raw`(?<![\w.#$-])(${NUMBER})(m?s)\b`, "gi");
-const LENGTH = new RegExp(String.raw`(?<![\w.#$-])-?(${NUMBER})(px|rem|em|pt|dp|sp)\b`, "gi");
+const DURATION = new RegExp(String.raw`(?<![A-Za-z0-9.#$-])(${NUMBER})(m?s)(?![A-Za-z0-9])`, "gi");
+const LENGTH = new RegExp(String.raw`(?<![A-Za-z0-9.#$-])-?(${NUMBER})(px|rem|em|pt|dp|sp)(?![A-Za-z0-9])`, "gi");
 const SHADOW = /((?<![\w-])[\w-]*shadow[\w-]*["'\]]?\s*[:=]\s*["'`]?)((?:[^;{}"'`\n]*,\s*\n)*[^;{}"'`\n]*)/gi;
 
+const UTILITY_SHADOW = /(?<![A-Za-z0-9])((?:inset-|drop-)?shadow)-\[([^\]\s]*)\]/gi;
+
 const number = (text) => Number(Number(text).toFixed(6));
-const tidy = (text) => text.replace(/\s+/g, " ").trim();
+const tidy = (text) => text.replace(/[\s_]+/g, " ").trim();
 const blank = (text) => text.replace(/[^\n]/g, " ");
 const comparing = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
@@ -64,6 +67,11 @@ function literals(source) {
     if (!/\d(?:px|rem|em)\b/i.test(value) || /var\(/i.test(value)) return match;
     found.push({ kind: "shadow", value: tidy(value), use: name.match(/[\w-]+/)[0] });
     return name + blank(value);
+  });
+  text = text.replace(UTILITY_SHADOW, (match, name, value) => {
+    if (!/\d(?:px|rem|em)(?![A-Za-z0-9])/i.test(value) || /var\(/i.test(value)) return match;
+    found.push({ kind: "shadow", value: tidy(value), use: name });
+    return blank(match);
   });
   take("color", COLOR_FUNCTION, (m) => (/^[\w-]+\([\w\s.,%/+-]*\d[\w\s.,%/+-]*\)$/.test(m) ? tidy(m.toLowerCase()) : null));
   take("color", HEX, (m) => {
@@ -115,9 +123,10 @@ function oklab(value) {
   return place?.every(Number.isFinite) ? place : null;
 }
 
-/** Colors from the darkest, each followed by the nearest one left; the ones with no place come last. */
-function nearestFirst(values) {
-  const left = values.map((value) => ({ value, place: oklab(value) })).sort((a, b) => comparing(a.value, b.value));
+/** Colors from the darkest, each followed by the nearest one left; the ones with no place come last.
+ * `alphaFirst` holds the hex colors written #AARRGGBB. */
+function nearestFirst(values, alphaFirst) {
+  const left = values.map((value) => ({ value, place: oklab(alphaFirst.has(value) ? `#${value.slice(3)}` : value) })).sort((a, b) => comparing(a.value, b.value));
   const placed = left.filter((c) => c.place);
   const out = [];
   while (placed.length) {
@@ -134,16 +143,23 @@ const byText = (values) => values.sort(comparing);
 const KINDS = { color: nearestFirst, length: bySize, duration: bySize, easing: byText, shadow: byText };
 
 /** Per kind: the total, the number of distinct values, and each value with its count and its uses.
- * Near values are neighbors in the list; nothing is merged and no distance is called close. */
+ * Near values are neighbors in the list; nothing is merged and no distance is called close. A source is
+ * its text, or {text, alphaFirst} for a format that writes the alpha of a hex color first. */
 export function countRawValues(sources) {
   const tallies = Object.fromEntries(Object.keys(KINDS).map((kind) => [kind, new Map()]));
-  for (const { kind, value, use } of sources.flatMap(literals)) {
+  const alphaFirst = new Set();
+  const all = sources.flatMap((source) => {
+    const found = literals(source.text ?? source);
+    if (source.alphaFirst) for (const { value } of found) if (/^#.{8}$/.test(value)) alphaFirst.add(value);
+    return found;
+  });
+  for (const { kind, value, use } of all) {
     const uses = tallies[kind].get(value) ?? new Map();
     tallies[kind].set(value, uses.set(use, (uses.get(use) ?? 0) + 1));
   }
   return Object.fromEntries(
     Object.entries(KINDS).map(([kind, order]) => {
-      const values = order([...tallies[kind].keys()]).map((value) => {
+      const values = order([...tallies[kind].keys()], alphaFirst).map((value) => {
         const uses = [...tallies[kind].get(value)].sort((a, b) => b[1] - a[1] || comparing(a[0], b[0]));
         return { value, count: uses.reduce((n, [, times]) => n + times, 0), uses: Object.fromEntries(uses) };
       });
@@ -154,12 +170,17 @@ export function countRawValues(sources) {
 
 function main() {
   const { positionals } = parseArgs({ allowPositionals: true, options: {} });
+  let truncated = false;
+  const onLimit = () => {
+    truncated = true;
+  };
   const files = (positionals.length ? positionals : [process.cwd()]).flatMap((path) =>
-    statSync(path).isDirectory() ? [...walkFiles(path)].filter((f) => SOURCE.has(extname(f).toLowerCase()) && !/\.min\.\w+$/i.test(f)) : [path],
+    statSync(path).isDirectory() ? [...walkFiles(path, { onLimit })].filter((f) => SOURCE.has(extname(f).toLowerCase()) && !/\.min\.\w+$/i.test(f)) : [path],
   );
   const skipped = files.filter((f) => statSync(f).size > MAX_BYTES);
   const read = files.filter((f) => !skipped.includes(f));
-  console.log(JSON.stringify({ files: read.length, skipped, ...countRawValues(read.map((f) => readFileSync(f, "utf8"))) }));
+  const sources = read.map((f) => ({ text: readFileSync(f, "utf8"), alphaFirst: ALPHA_FIRST.has(extname(f).toLowerCase()) }));
+  console.log(JSON.stringify({ files: read.length, skipped, truncated, ...countRawValues(sources) }));
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {

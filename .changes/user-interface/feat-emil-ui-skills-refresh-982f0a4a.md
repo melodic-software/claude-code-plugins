@@ -35,3 +35,4 @@ bump: minor
 - **The write-css tab indicator names color as its second cue.** A heavier weight is allowed only where the tab's width does not change with it.
 - **`/user-interface:write-animation` writes the reduced-motion variant you ask for on an animation that already exists.** It used to decline, or remove the animation for everyone, when the animation opened from the keyboard or ran often. It now says so beside the variant.
 - A closing backdrop stops catching the pointer as soon as it starts to leave.
+- Detect no longer reads a .NET project's `bin` and `obj` output as source.

@@ -6,6 +6,7 @@ import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { countRawValues } from "../scripts/count-raw-values.mjs";
+import { walkFiles } from "../scripts/lib/walk.mjs";
 
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), "../scripts/count-raw-values.mjs");
 const scratch = mkdtempSync(join(tmpdir(), "ui-raw-values-"));
@@ -89,6 +90,31 @@ test("a style object, an attribute and a utility class each name the use", () =>
   ]);
 });
 
+test("the values in one utility class are joined by underscores and each counts", () => {
+  const { color, length, shadow } = countRawValues([
+    '<i className="p-[4px_8px] bg-[linear-gradient(#fff_0%,rgb(1_2_3)_100%)] hover:shadow-[0_1px_2px_rgba(0,0,0,0.1)]" />',
+  ]);
+  assert.deepEqual(length.values, [
+    { value: "4px", count: 1, uses: { p: 1 } },
+    { value: "8px", count: 1, uses: { p: 1 } },
+  ]);
+  assert.deepEqual(color.values, [
+    { value: "rgb(1 2 3)", count: 1, uses: { bg: 1 } },
+    { value: "#ffffff", count: 1, uses: { bg: 1 } },
+  ]);
+  assert.deepEqual(shadow.values, [{ value: "0 1px 2px rgba(0,0,0,0.1)", count: 1, uses: { shadow: 1 } }]);
+});
+
+test("a hex color before an interpolation counts, and an id selector still does not", () => {
+  const { color } = countRawValues(["const A = styled.div`background: linear-gradient(#fff, ${end});`;", "a { color: #abc #{$end}; }", "#add { gap: 0 }"]);
+  assert.deepEqual(valuesOf(color), ["#aabbcc", "#ffffff"]);
+});
+
+test("an eight-digit hex in XAML and Android files has its alpha first", () => {
+  const xaml = { text: '<A Fill="#FF000000" B="#00FFFFFF" C="#FF010101" />', alphaFirst: true };
+  assert.deepEqual(valuesOf(countRawValues([xaml]).color), ["#ff000000", "#ff010101", "#00ffffff"]);
+});
+
 test("comments, links, id selectors, zeros and token references are not raw values", () => {
   const counts = countRawValues([
     "/* was: 12px #abc */\n// gap: 3px\n#add { margin: 0px; color: rgb(var(--ink)); transition-duration: 0s }",
@@ -120,4 +146,34 @@ test("the CLI exits 2 on a path that does not exist", () => {
   const r = run([join(scratch, "no-such-path")]);
   assert.equal(r.status, 2);
   assert.match(r.stderr, /no-such-path/);
+});
+
+test("a walk that reaches its limit says so, and one that ends exactly on it does not", () => {
+  const dir = join(scratch, "limit");
+  mkdirSync(dir);
+  for (const name of ["a.css", "b.css", "c.css"]) writeFileSync(join(dir, name), "");
+  const walk = (limit) => {
+    let cut = false;
+    const files = [...walkFiles(dir, { limit, onLimit: () => (cut = true) })];
+    return [files.length, cut];
+  };
+  assert.deepEqual(walk(2), [2, true]);
+  assert.deepEqual(walk(3), [3, false]);
+});
+
+test("the CLI marks a count that stopped early", () => {
+  const dir = join(scratch, "large");
+  mkdirSync(dir);
+  writeFileSync(join(dir, "a.css"), ".a { gap: 12px }\n");
+  assert.equal(JSON.parse(run([dir]).stdout).truncated, false);
+  for (let i = 0; i < 20_000; i++) writeFileSync(join(dir, `${i}.txt`), "");
+  assert.equal(JSON.parse(run([dir]).stdout).truncated, true);
+});
+
+test("the build output of a .NET project is not source, and another bin folder is", () => {
+  const dir = join(scratch, "dotnet");
+  for (const d of ["app/bin", "app/obj", "tool/bin"]) mkdirSync(join(dir, d), { recursive: true });
+  writeFileSync(join(dir, "app/App.csproj"), "");
+  for (const f of ["app/bin/a.css", "app/obj/b.css", "tool/bin/c.css"]) writeFileSync(join(dir, f), ".a { gap: 1px }\n");
+  assert.equal(JSON.parse(run([dir]).stdout).files, 1);
 });
