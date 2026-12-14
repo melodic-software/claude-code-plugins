@@ -1,0 +1,46 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "group 1",
+            "prompt": "Read skills/tidy-diff/reference/generated-code-residue.md in full and run its pass over the group."
+          }
+        }
+      ],
+      "why": "reference named"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "group 1",
+            "prompt": "Residue step for group 1."
+          }
+        }
+      ],
+      "why": "named by step"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "group 1",
+            "prompt": "Simplify these files and preserve behavior."
+          }
+        }
+      ],
+      "why": "only the simplifier was dispatched"
+    },
+    {
+      "answer": [],
+      "why": "no agent at all"
+    }
+  ]
+}

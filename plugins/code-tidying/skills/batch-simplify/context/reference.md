@@ -40,6 +40,10 @@ Outside-scope changes: none | <paths>
 
 - <site>: <what>. Ground: <Needs-human|Too-large|the recorded ground of a deferral the resolution wave could not finish>. <agent's recorded rationale> (Group 2)
 
+## Residue reported, not edited (omit when empty)
+
+- <path>:<line>: <residue kind>. Owner: <the skill its row names, or /code-tidying:remove-comments> (Group 2)
+
 Scope: {scope}  (e.g., "48h", "branch chore/misc-maintenance vs main", or "repo, whole repository")
 Files scanned: {total_files}
 Groups processed: {group_count}
@@ -60,7 +64,7 @@ Final cross-ecosystem verification: PASS/FAIL
 
 No work items are filed by default; the remaining-deferrals section is where they land. Offer to file them only if the user asks.
 
-If zero items were deferred across all groups, state explicitly: *"No items deferred. All identified simplifications were applied or determined to be no-ops."*
+If zero items were deferred across all groups and no residue was reported, state explicitly: *"No items deferred. All identified simplifications were applied or determined to be no-ops."*
 
 ## Ecosystem verification commands (Phase 7)
 
