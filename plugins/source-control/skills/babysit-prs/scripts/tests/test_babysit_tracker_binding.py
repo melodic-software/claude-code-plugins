@@ -67,7 +67,7 @@ class HoldStates(unittest.TestCase):
 
     def test_a_null_or_empty_list_is_none(self) -> None:
         head = "tracker:\n  provider: github\n  config:\n    hold_states:"
-        for rest in (" null\n", " []\n", "\n"):
+        for rest in (" null\n", " Null\n", " NULL\n", " ~\n", " []\n", "\n"):
             with self.subTest(rest):
                 self.assertEqual(self.states(head + rest), ())
 

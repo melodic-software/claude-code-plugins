@@ -81,7 +81,7 @@ def _list(
         raise BindingError(f"{YAML_PATH}: tracker is not a mapping")
     key = f"tracker.config.{name}."
     if strict and (
-        found.get(key[:-1], "null") not in ("null", "~")
+        found.get(key[:-1], "null") not in ("null", "Null", "NULL", "~")
         or any(
             not k[len(key) :].isdigit() or not v.strip() or _CONTROL.search(v)
             for k, v in found.items()
