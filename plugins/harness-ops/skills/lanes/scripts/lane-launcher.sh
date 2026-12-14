@@ -7,6 +7,8 @@
 #   4  prerequisite missing (claude or jq), or repo / config could not be resolved
 
 set -uo pipefail
+# shellcheck source=../../../lib/gh.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../../../lib/gh.sh"
 
 VALID_EFFORTS="low medium high xhigh max ultracode"
 
