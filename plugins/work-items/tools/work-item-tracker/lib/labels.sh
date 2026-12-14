@@ -41,5 +41,17 @@ readonly WIT_HUMAN_FLOOR_STATUS_STATES=(
   "needs-spec"
 )
 
+wit_default_hold_states_json() {
+  jq -n -c '$ARGS.positional' --args "${WIT_HUMAN_FLOOR_STATUS_STATES[@]}"
+}
+
+wit_hold_states_json() {
+  if [[ -n "${WIT_HOLD_STATES_JSON:-}" ]]; then
+    printf '%s\n' "$WIT_HOLD_STATES_JSON"
+  else
+    wit_default_hold_states_json
+  fi
+}
+
 # shellcheck disable=SC2034
 readonly WIT_DEFAULT_READY_STATE="agent-ready"
