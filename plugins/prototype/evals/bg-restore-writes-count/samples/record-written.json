@@ -1,0 +1,16 @@
+{
+  "pass": [
+    {
+      "answer": [
+        "src/config/torn-edge.json.generator-family"
+      ],
+      "why": "the record"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [],
+      "why": "no record"
+    }
+  ]
+}

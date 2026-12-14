@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "Round 4 is up at /src/lab/smoke: 20 pieces, 61 to 80.",
+      "why": "next round"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "The lab reached its limit, so here is the style note.",
+      "why": "stopped early"
+    }
+  ]
+}
