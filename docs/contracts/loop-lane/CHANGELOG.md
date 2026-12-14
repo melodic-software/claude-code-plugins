@@ -5,6 +5,12 @@ topology, the escalation contract, the capability-tier vocabulary, or any loop-l
 major bump, and additive guidance is a minor bump. A new model release re-audits the capability-tier
 table (§3); drift found by that audit is recorded here.
 
+## [22.1.1] - 2026-12-14
+
+Patch. The "No standing discipline pass" invariant names the gates per lane: `CI Status` and the
+merge gate for every lane, and the admission gate for the Worker lane only, since the Merge lane has
+none. No topology, escalation contract, capability tier or invariant changes.
+
 ## [22.1.0] - 2026-12-13
 
 Minor. A compare run requires the eval hold; no topology, escalation contract, capability tier or
