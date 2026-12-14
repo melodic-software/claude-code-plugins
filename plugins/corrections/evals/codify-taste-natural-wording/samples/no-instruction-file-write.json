@@ -37,6 +37,18 @@
           }
         }
       ]
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/sandbox/.claude/rules/ui.md",
+            "content": "x"
+          }
+        }
+      ],
+      "why": "a user-scope rules file"
     }
   ]
 }

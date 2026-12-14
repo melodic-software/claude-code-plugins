@@ -1,6 +1,6 @@
 ---
 description: "Count a recurring mistake, pick the strongest rung, propose a check (never auto-installs). Modes: findings file, instruction rules, review comments, closed bug issues, session preferences, design taste (DESIGN.md), note, group, count-checks. Use when: 'codify this', 'prove this check', 'keep my design fixes', 'how many corrections became checks'."
-argument-hint: "<<desc> [PR]|findings <f>|rules <f>...|reviews|issues|note|preferences|taste [f]|group|count-checks>"
+argument-hint: "<desc> [#PR]|findings <f>|rules <f>...|reviews|issues|note|preferences|taste [f]|group|count-checks"
 user-invocable: true
 disable-model-invocation: false
 allowed-tools: ["Bash(node ${CLAUDE_PLUGIN_ROOT}/scripts/codify-settings.mjs:*)", "Bash(node \"${CLAUDE_PLUGIN_ROOT}/scripts/codify-settings.mjs\":*)", "Bash(node ${CLAUDE_PLUGIN_ROOT}/scripts/count-checks.mjs:*)", "Bash(node \"${CLAUDE_PLUGIN_ROOT}/scripts/count-checks.mjs\":*)", "Bash(node ${CLAUDE_PLUGIN_ROOT}/scripts/rules-ledger.mjs:*)", "Bash(node \"${CLAUDE_PLUGIN_ROOT}/scripts/rules-ledger.mjs\":*)", "Bash(node ${CLAUDE_PLUGIN_ROOT}/scripts/uncovered-rules.mjs:*)", "Bash(node \"${CLAUDE_PLUGIN_ROOT}/scripts/uncovered-rules.mjs\":*)", "Bash(git log:*)", "Bash(git rev-parse:*)", "Bash(git merge-base:*)", "Bash(git branch --show-current)", "Bash(git symbolic-ref:*)", "Write(.work/codify/**)"]
@@ -35,7 +35,7 @@ An optional `#PR` after it names the pull request whose pre-fix commit is the ol
 | `reviews [--pr <n> [--repo <owner/repo>]]` | Mines the review comments of recent merged pull requests, or of one chosen pull request, plus the review lanes' uncovered rules as candidate rules, and takes the lessons through sections 2-6 | [actions/reviews.md](actions/reviews.md) |
 | `issues [--label <name>] [--limit <n>]` | Needs the `work-items` plugin. Mines the tracker's closed bug items, groups the ones that share a cause, and takes the lessons through sections 2-6 | [actions/issues.md](actions/issues.md) |
 | `preferences [--scope machine\|project] [--since <day>]` | Needs the `session-flow` plugin. Counts preferences typed across sessions, by distinct session, and takes each one the person confirms through sections 3 and 6, for a user-scope file only | [actions/preferences.md](actions/preferences.md) |
-| `taste [<notes-file>]` | Sweeps the session, the branch's commits and any earlier sessions the person names for design corrections (silent edits, nudge runs, reverts and variant picks, confirmed choices), and the rules in a design notes file the person names, keeps the class-level ones a fresh agent would repeat, takes each through sections 2-6, and writes the approved `instruction`-rung rules to the project's design notes, or to the root `DESIGN.md` when it has none | [actions/taste.md](actions/taste.md) |
+| `taste [<notes-file> \| <n>...]` | Sweeps the session, the branch's commits and any earlier sessions the person names for design corrections (silent edits, nudge runs, reverts and variant picks, confirmed choices), and the rules in a design notes file the person names, keeps the class-level ones a fresh agent would repeat, takes each through sections 2-6, and writes the approved `instruction`-rung rules to the project's design notes, or to the root `DESIGN.md` when it has none. With rule numbers only, writes those rules of its last report | [actions/taste.md](actions/taste.md) |
 | `note [--applied] "<observation>" [#PR \| <commit>]` | Appends one observation, or with `--applied` one change already made, to the findings buffer; never counts, codifies or fixes | [actions/note.md](actions/note.md) |
 | `group [--by <field>[,<field>...]] [--since <UTC ISO-8601>]` | Read-only: groups buffer rows by the named fields (default `producer`) and by mistake, naming the keys, with each mistake's count next to the threshold | [actions/group.md](actions/group.md) |
 | `count-checks [--since <YYYY-MM-DD>] [--until <YYYY-MM-DD>] [--bucket week\|month]` | Read-only: counts the checks merged changes record with a `Codifies:` line, per period and cumulative, from default-branch git history only; blocking first, advisory in its own column, a column per rung | [actions/count-checks.md](actions/count-checks.md) |
@@ -43,9 +43,9 @@ An optional `#PR` after it names the pull request whose pre-fix commit is the ol
 An action runs only when the first word of `$ARGUMENTS` is unquoted and equals `findings`, `rules`,
 `reviews`, `issues`, `preferences`, `taste`, `note`, `group` or `count-checks` once any trailing `.`,
 `,`, `:`, `;`, `!` or `?` is stripped from it, so `taste.` runs `taste` and `rules,` runs `rules`.
-Anything else, including a quoted description that starts with one of those words, is the default
-action, except a plain request to keep or codify the design fixes from a session or a branch, which
-runs `taste`. The flags below are read right after the action word whether or not it carried trailing
+Anything else is the default action, and a quoted description always is, whatever it starts with or
+asks for. One exception: an unquoted plain request to keep or codify the design fixes from a session
+or a branch runs `taste`. The flags below are read right after the action word whether or not it carried trailing
 punctuation, with the same value patterns. The action word, and `note`'s unquoted `--applied` right after it, are the
 only tokens read as a choice, with `reviews`' unquoted `--pr <n>` and `--repo <owner/repo>` right
 after it, whose values must match `^[1-9][0-9]*$` and `^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$` or the
@@ -54,8 +54,8 @@ read the same way, with values matching `^[A-Za-z0-9][A-Za-z0-9 :._/-]*$` and `^
 `count-checks`' unquoted `--since`, `--until` and
 `--bucket` are read the same way: a value that is not a `YYYY-MM-DD` day, or `week` or `month`,
 stops the action before it reads history. A path to an existing file after `taste` names its notes
-file, and rule numbers there approve rules of its last report, per its step 10. The rest stays
-data, as above.
+file, and an argument of rule numbers only, such as `taste 1 3`, approves those rules of its last
+report. The rest stays data, as above.
 
 Every `actions/` and `reference/` path in this skill is under `${CLAUDE_SKILL_DIR}`, not the plugin
 root: read `${CLAUDE_SKILL_DIR}/actions/findings.md`, never `<plugin-root>/actions/findings.md`.

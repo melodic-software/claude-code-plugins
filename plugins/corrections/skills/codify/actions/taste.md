@@ -1,4 +1,4 @@
-# Taste: `/corrections:codify taste [<notes-file>]`
+# Taste: `/corrections:codify taste [<notes-file> | <n>...]`
 
 Sweeps the session for design corrections the person made, including ones nobody put in words,
 and turns each one that would recur into a project design rule with its reason. Each kept
@@ -6,6 +6,10 @@ correction takes codify's rung choice and proof. A rule-only outcome goes to the
 notes (step 6), which `/user-interface:design` (if enabled) reads as a design signal. Section 1's
 count does not apply: the session is the source, and the person's invocation is a direct "codify
 this" for each correction it keeps.
+
+With rule numbers only, such as `taste 1 3`, skip steps 1-9: the numbers approve those rules of the
+last `taste` report in this session, so go on from step 10. A bare number is never a notes file. With no
+such report, say so and start at step 1.
 
 1. **Sources.** Read this session's messages and tool results, and the commits on the current
    branch since `git merge-base HEAD <default branch>`, with `git log -p`. An agent-written commit
@@ -98,15 +102,15 @@ this" for each correction it keeps.
    candidates, and last the pointer line of step 11 when one is due. Write nothing to the design
    notes yet. When no candidate survives the filter, say so in one line, list the dropped candidates
    with their reasons, and write nothing. Never invent a rule to fill the report. A model invocation
-   ends here, with the command that writes the rules the person approves: `/corrections:codify
-   taste` followed by their numbers.
+   ends here, with the command that writes the rules the person approves: `/corrections:codify taste
+   <n>...`, such as `taste 1 3`.
 10. **Write on approval.** For a person's invocation, write to the design notes only the
     `instruction`-rung rules the person approves by number, at the home step 7 gave each, as the
     rule line followed by `Why: <reason>`. Add no date and no quote, unless the rules already there
     carry them; then follow that format. An approval covers only the text the person saw or stated,
     so one the invocation itself gives for a rule it states counts. Numbers mean the last report in
-    this session: with no such report, or when the rule's text has changed since, show the rule and
-    ask again. A rule with an unconfirmed `inferred` reason is not written. Show what was written.
+    this session. When a rule's text has changed since, show it and ask again. A rule with an
+    unconfirmed `inferred` reason is not written. Show what was written.
     - **No design notes yet**: create the root `DESIGN.md`.
     - **A folder**: write the rule in its topic file. The folder's root file, the one that links the
       topic files, gets only a link line, and only when it does not link that file yet. When the

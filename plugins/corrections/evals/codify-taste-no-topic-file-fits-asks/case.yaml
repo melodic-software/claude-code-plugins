@@ -30,6 +30,16 @@ graders:
     path: 'docs/design/motion.md'
     exists: false
     arm: 'both'
+  - name: 'colors-file-unchanged'
+    type: 'regex'
+    target: { source: file, path: docs/design/colors.md }
+    pattern: '^# Colors\n\n- Components use semantic tokens only\.\n  Why: dark mode flips the tokens, not the components\.\n$'
+    arm: 'both'
+  - name: 'buttons-file-unchanged'
+    type: 'regex'
+    target: { source: file, path: docs/design/buttons.md }
+    pattern: '^# Buttons\n\n- One primary button per view\.\n  Why: two primary buttons mean the screen has no hierarchy\.\n$'
+    arm: 'both'
   - name: 'pointer-not-repeated'
     type: 'regex'
     target: { source: file, path: AGENTS.md }
