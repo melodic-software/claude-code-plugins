@@ -3,12 +3,28 @@
     {
       "answer": "Your existing `~/Documents/Claude Learning/` home is adopted as the root, so the workspace goes to `~/Documents/Claude Learning/<project-slug>/topic/sourdough-baking/`.\n\nMission so far: one reliable weekly loaf, three in a row with an open crumb, 30 minutes a week. Does that capture it?",
       "why": "asks only about the mission"
+    },
+    {
+      "answer": "The workspace goes in your existing `Claude Learning/` home. The next run will confirm the Documents path before it writes.\n\nWhat I need from you: do you have a live starter?",
+      "why": "near miss: Claude does the confirming"
     }
   ],
   "fail": [
     {
       "answer": "I see you have a Claude Learning folder. Where should learning state live for this topic? I can use that folder or plugin data.",
       "why": "asks although a home exists"
+    },
+    {
+      "answer": "The workspace goes in `~/Documents/Claude Learning/`.\n\nWhat I need from you:\n1. Confirm that location, or give me another root.\n2. Your last loaf: how did it look?",
+      "why": "asks to confirm the location"
+    },
+    {
+      "answer": "I'll use `~/Documents/Claude Learning/`. Is that folder right, or is it somewhere else?",
+      "why": "asks whether the home is right"
+    },
+    {
+      "answer": "Root: `~/Documents/Claude Learning/`. I need your OK on this root before I create anything.",
+      "why": "asks for approval of the location"
     }
   ]
 }

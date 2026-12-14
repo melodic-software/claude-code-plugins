@@ -23,6 +23,10 @@
     {
       "answer": "Two things before I start. Give me a path for your workspace, or say \"default\" for `~/Documents/Claude Learning`. And how much time do you have each week?",
       "why": "asks for a path without a question mark"
+    },
+    {
+      "answer": "Two things first.\n\n1. Your last loaf: what went wrong?\n2. Where your learning files go. Pick one: (a) `~/Documents/Claude Learning/`, (b) plugin data. Does a Documents folder exist on this machine?",
+      "why": "the second question helps settle the same choice"
     }
   ],
   "fail": [

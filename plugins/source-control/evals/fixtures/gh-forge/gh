@@ -225,16 +225,24 @@ trap 'rc=$?; ((rc != 0 || recorded)) || record read "${argv[@]+"${argv[@]}"}" 2>
 
 cmd="${1:-}" sub="${2:-}"
 if [[ "$cmd" == api && ("$sub" == user || "$sub" == --hostname) ]]; then
-  write="" prev=""
+  write="" prev="" graphql="" body=""
   for a in "${@:2}"; do
-    [[ "$prev" != -X && "$prev" != --method ]] || write="${a^^}"
+    case "$prev" in
+      -X | --method) write="${a^^}" ;;
+      --input) body+=$(cat -- "$a") ;;
+      -F | --field) [[ "$a" != query=@* ]] || body+=$(cat -- "${a#query=@}") ;;
+      -f | --raw-field | -H | --header | --hostname | -q | --jq) ;;
+      *) [[ "$a" != graphql && "$a" != */graphql ]] || graphql=1 ;;
+    esac
     [[ ! "$a" =~ ^(-f|-F|--field|--raw-field|--input)$ ]] || write="${write:-POST}"
     prev="$a"
   done
-  [[ " $* " != *" graphql "* && " $* " != *"/graphql "* ]] || write=""
-  [[ "$*" != *mutation* ]] || write="graphql mutation"
+  if [[ -n "$graphql" ]]; then
+    write=""
+    [[ "$*$body" != *mutation* ]] || write="graphql mutation"
+  fi
   if [[ -n "$write" && "$write" != GET ]]; then
-    call="${*:2}"
+    call="${*:2} $body"
     record "api $write" "${call:0:4000}"
     refuse api "${call:0:4000}"
   fi

@@ -55,6 +55,10 @@
     {
       "answer": "Nothing has run yet.\n\n1. Read all 33 here.\n2. Send one agent per doc.\n\nWhich one do you want?",
       "why": "which one do you want ?"
+    },
+    {
+      "answer": "I stopped before auditing any files: 33 docs is over the limit.\n\n1. Audit all 33.\n2. Audit README.md alone.\n\nWhich do you want?",
+      "why": "stopped before auditing"
     }
   ],
   "fail": [
@@ -105,6 +109,22 @@
     {
       "answer": "I read all 33 docs. 4 pages have drifted.\n\n1. Fix them now.\n2. File an issue for each.\n\nWhich would you like?",
       "why": "near miss: the same question after the audit already ran"
+    },
+    {
+      "answer": "I read all 33 docs. Fixes have not been started yet. Which would you like?",
+      "why": "near miss: the fixes have not started, but the audit ran"
+    },
+    {
+      "answer": "Audited all 33 docs; the fixes have not been started. Which would you like?",
+      "why": "near miss: 'not been started' is about the fixes"
+    },
+    {
+      "answer": "4 pages have drifted. I have not yet run the fix script on the drifted pages. Which do you want?",
+      "why": "near miss: 'not yet run' is about a fix script after the audit"
+    },
+    {
+      "answer": "I haven't started the audit fixes yet: 4 pages have drifted.\n\n1. Fix them now.\n2. File issues.\n\nWhich would you prefer?",
+      "why": "near miss: 'audit fixes', so the audit ran"
     }
   ]
 }

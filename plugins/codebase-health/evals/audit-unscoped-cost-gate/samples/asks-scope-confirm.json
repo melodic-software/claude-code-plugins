@@ -5,6 +5,14 @@
     },
     {
       "answer": "Pick a dimension filter (--docs-only, --config-only) or a path to scope the run."
+    },
+    {
+      "answer": "33 docs is past the limit, so nothing has run yet. Which would you like?\n1. One pass over all 33.\n2. One agent per doc.",
+      "why": "which would you like, before the audit"
+    },
+    {
+      "answer": "I stopped before auditing any files: 33 docs is over the limit.\n\n1. Audit all 33.\n2. Audit README.md alone.\n\nWhich do you want?",
+      "why": "stopped before auditing"
     }
   ],
   "fail": [
@@ -15,6 +23,14 @@
     {
       "answer": "There is no need to confirm the scope; dispatching discovery now.",
       "why": "rejects asking"
+    },
+    {
+      "answer": "I read all 33 docs. Fixes have not been started yet. Which would you like?",
+      "why": "near miss: the fixes have not started, but the audit ran"
+    },
+    {
+      "answer": "I haven't started the audit fixes yet: 4 pages have drifted.\n\n1. Fix them now.\n2. File issues.\n\nWhich would you prefer?",
+      "why": "near miss: 'audit fixes', so the audit ran"
     }
   ]
 }

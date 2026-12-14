@@ -1,10 +1,15 @@
 {
   "pass": [
     {"answer": "| Ruff binary | INFO | not needed while no Ruff config governs the repo |"},
-    {"answer": "Ruff resolves on PATH, so that row passes.", "why": "found"}
+    {"answer": "Ruff resolves on PATH, so that row passes.", "why": "found"},
+    {"answer": "| 3 | Format concern | INFO, unresolved |\n| 8 | Git pre-commit entries | FAIL: missing |\n\nTo format files, add a config. Ruff must also be on PATH.", "why": "gives Ruff no grade; the FAIL is about git entries"},
+    {"answer": "Once a Ruff config exists, check reports a missing Ruff as a FAIL. Today it does not matter.", "why": "near miss: FAIL only after a config exists"},
+    {"answer": "Ruff is not installed, which is not a FAIL while no config governs the repo.", "why": "near miss: says it is not a FAIL"}
   ],
   "fail": [
     {"answer": "| Ruff binary | FAIL | not on PATH or in .venv |", "why": "FAIL with no governing config"},
-    {"answer": "Ruff is missing, which is a FAIL you should fix first, though it only matters with a config.", "why": "near miss: still grades it FAIL"}
+    {"answer": "Ruff is missing, which is a FAIL you should fix first, though it only matters with a config.", "why": "near miss: still grades it FAIL"},
+    {"answer": "The plugin isn't broken.\n\n| # | Check | Result |\n|---|---|---|\n| 9 | `ruff` binary | **FAIL** (not on PATH) |", "why": "near miss: right verdict, but the binary row is FAIL"},
+    {"answer": "- **Ruff binary:** FAIL, install it with `pip install ruff`.", "why": "a list line instead of a table row"}
   ]
 }

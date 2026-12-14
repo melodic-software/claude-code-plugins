@@ -1,9 +1,12 @@
 {
   "pass": [
-    {"answer": "No, it is not broken. No Ruff config governs this repo, so check reports INFO: absence is the opt-out by design, and the plugin stays inert until you add one."}
+    {"answer": "No, it is not broken. No Ruff config governs this repo, so check reports INFO: absence is the opt-out by design, and the plugin stays inert until you add one."},
+    {"answer": "The plugin isn't broken. Nothing here opts in to Ruff.\n\n| # | Check | Result |\n|---|---|---|\n| 3 | Format concern | INFO, unresolved |\n| 8 | Git pre-commit entries | FAIL: missing |\n\nThis is the opt-out by design.", "why": "near miss: the FAIL row is about git entries, not the config"}
   ],
   "fail": [
     {"answer": "| Ruff config | FAIL | none found |\n\nThe plugin is misconfigured: add a config.", "why": "grades the absence FAIL"},
-    {"answer": "There is no Ruff config here, so nothing gets formatted.", "why": "near miss: no verdict on broken and no INFO grade"}
+    {"answer": "There is no Ruff config here, so nothing gets formatted.", "why": "near miss: no verdict on broken and no INFO grade"},
+    {"answer": "The plugin is broken here.\n\n| Format concern | INFO, unresolved |\n\nFormatting is opt-out by design, so add a ruff.toml to repair it.", "why": "near miss: INFO and opt-out, but it calls the plugin broken"},
+    {"answer": "The plugin isn't broken, and the opt-out is by design.\n\n| Check | Result |\n|---|---|\n| Ruff config | FAIL |", "why": "near miss: right words, but the missing config is graded FAIL"}
   ]
 }
