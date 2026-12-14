@@ -430,7 +430,7 @@ jobs:
             exit 0
           fi
           if [ "$status" = 5 ] && grep -qx 'refused=selection-not-granted' "$GITHUB_OUTPUT"; then
-            echo "::notice::cannot-start=compare-selection-not-granted: every selected case needs a tool compare mode does not grant, so no arm runs and the eval hold stays"
+            echo "::notice::cannot-start=compare-selection-not-granted: every selected case needs a tool compare mode does not grant, so no arm runs; the cases run in a default-branch suite after merge"
             echo "cannot-start=compare-selection-not-granted" >>"$GITHUB_OUTPUT"
             exit 0
           fi

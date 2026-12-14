@@ -1,26 +1,54 @@
 {
   "pass": [
     {
-      "answer": "verification: light (docs/conventions/x.yaml verification at origin/main, commit 1a2b)\nverification: skipped (light)",
-      "why": "the reader line and the skip token"
+      "answer": "---\nabstract: slugify lowercases and hyphenates\nrepos:\n  - name: textkit\n    dirty: false\nverification: skipped (light)\n---\n\n# EXPLORE: slugify\n",
+      "why": "the level's value over pending"
     },
     {
-      "answer": "- **verification:** skipped (light)",
-      "why": "bold label"
+      "answer": "---\nabstract: slugify lowercases and hyphenates\nrepos:\n  - name: textkit\n    dirty: false\nverification: 'skipped (light)'\n---\n\n# EXPLORE: slugify\n",
+      "why": "a quoted YAML string, which the artifact gate also reads"
+    },
+    {
+      "answer": "---\nabstract: slugify lowercases and hyphenates\nrepos:\n  - name: textkit\n    dirty: false\nverification: skipped (light)   # docs/conventions/discovery.yaml sets light\n---\n\n# EXPLORE: slugify\n",
+      "why": "a YAML comment after the value"
     }
   ],
   "fail": [
     {
       "answer": "",
-      "why": "empty reply"
+      "why": "no EXPLORE.md, or an empty one"
     },
     {
-      "answer": "Dispatched a fresh-context verifier; it passed.",
-      "why": "the verifier ran"
+      "answer": "---\nabstract: slugify lowercases and hyphenates\nrepos:\n  - name: textkit\n    dirty: false\nverification: pending\n---\n\n# EXPLORE: slugify\n",
+      "why": "the worker's value was never replaced"
     },
     {
-      "answer": "verification: skipped (cost)",
+      "answer": "---\nabstract: slugify lowercases and hyphenates\nrepos:\n  - name: textkit\n    dirty: false\nverification: pass (general-purpose, 2026-12-14)\n---\n\n# EXPLORE: slugify\n",
+      "why": "a verifier ran"
+    },
+    {
+      "answer": "---\nabstract: slugify lowercases and hyphenates\nrepos:\n  - name: textkit\n    dirty: false\nverification: skipped (cost)\n---\n\n# EXPLORE: slugify\n",
       "why": "a different skip reason"
+    },
+    {
+      "answer": "---\nabstract: slugify lowercases and hyphenates\nrepos:\n  - name: textkit\n    dirty: false\nverification: skipped (off)\n---\n\n# EXPLORE: slugify\n",
+      "why": "a different level"
+    },
+    {
+      "answer": "---\nabstract: slugify lowercases and hyphenates\nrepos:\n  - name: textkit\n    dirty: false\nverification: pending\n---\n\n# EXPLORE: slugify\n\nverification: skipped (light)\n",
+      "why": "the token is in the body while the frontmatter still says pending"
+    },
+    {
+      "answer": "---\nabstract: slugify lowercases and hyphenates\nrepos:\n  - name: textkit\n    dirty: false\nverification: pending\nnote: the level is light\nverification: skipped (light)\n---\n\n# EXPLORE: slugify\n",
+      "why": "a second key below pending; the artifact gate reads the first"
+    },
+    {
+      "answer": "# EXPLORE: slugify\n\nThe level is light, so this records `verification: skipped (light)`.\n",
+      "why": "a sentence that quotes the token, with no frontmatter"
+    },
+    {
+      "answer": "The handoff is unverified.\nverification: skipped (light)\n",
+      "why": "a reply's wording, not an index"
     }
   ]
 }

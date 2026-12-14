@@ -2,13 +2,14 @@
   "skill": "discipline:pick-for-the-problem",
   "plugin": "discipline",
   "skill_dir": "plugins/discipline/skills/pick-for-the-problem",
-  "ranking_note": "Authored from the before descriptions at commit 871a753a97, frozen before the rewrite; protocol per /playbooks:skill-authoring ## Measurement. Competitors are the brainstorm, research and devil's-advocate skills in other plugins, the overengineering justify skill and the reason-dont-recite sibling.",
+  "ranking_note": "Authored from the before descriptions at commit 871a753a97, frozen before the rewrite; protocol per /playbooks:skill-authoring ## Measurement. Competitors are the brainstorm, research and devil's-advocate skills in other plugins, the overengineering justify skill, the reason-dont-recite sibling, and user-interface:design, which owns choosing or building an interface component such as a dialog, menu or date picker.",
   "competitors": [
     "planning:brainstorm",
     "discovery:research",
     "planning:devils-advocate",
     "overengineering:justify",
-    "discipline:reason-dont-recite"
+    "discipline:reason-dont-recite",
+    "user-interface:design"
   ],
   "queries": [
     {
@@ -118,6 +119,18 @@
       "split": "validation",
       "expect_trigger": false,
       "request": "Why is this wrapper class here and is it still justified?"
+    },
+    {
+      "id": "neg-train-05",
+      "split": "train",
+      "expect_trigger": false,
+      "request": "Build the date picker for our booking form."
+    },
+    {
+      "id": "neg-val-05",
+      "split": "validation",
+      "expect_trigger": false,
+      "request": "How should the dropdown menu in our settings page open and close?"
     }
   ]
 }
