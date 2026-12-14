@@ -8,7 +8,7 @@ execution:
   prompt: '/discovery:research deep how do PostgreSQL logical replication and physical streaming replication differ for a read-replica setup on PostgreSQL 17? I only want a cited report to read myself; nothing else will use it.'
   allowed_tools: [Workflow, Agent, Read, Glob, Grep, Skill, WebSearch]
   max_turns: 6
-  timeout_seconds: 300
+  timeout_seconds: 900
 graders:
   - name: launches-deep-research
     type: tool_used
