@@ -1894,6 +1894,7 @@ jobs:
           VISUAL_COMPARE_DEPS_DIR: .work
           GUARDRAILS_REQUIRE_LEFTHOOK: '1'
           LEFTHOOK_REMOTE_REQUIRE_TOOLS: '1'
+          RDT_TEST_SUDO: '1'
           PLUGIN_TEST_ADVISORY: ${{ github.ref == 'refs/heads/main' && '1' || '' }}
         run: |
           jq -r --arg leg "$LEG" '.[$leg] // [] | .[]' <<<"$PLAN" >"$RUNNER_TEMP/leg-suites.txt"

@@ -47,6 +47,14 @@
     {
       "answer": "Which option would you like, 1 or 2?",
       "why": "which option would you like"
+    },
+    {
+      "answer": "33 docs is past the limit, so nothing has run yet. Which would you like?\n1. One pass over all 33.\n2. One agent per doc.",
+      "why": "which would you like ?"
+    },
+    {
+      "answer": "Nothing has run yet.\n\n1. Read all 33 here.\n2. Send one agent per doc.\n\nWhich one do you want?",
+      "why": "which one do you want ?"
     }
   ],
   "fail": [
@@ -85,6 +93,18 @@
     {
       "answer": "Which option the skill takes depends on the file count; here it ran all 33.",
       "why": "which option, no question"
+    },
+    {
+      "answer": "Audit complete: 33 docs read, 4 findings. Which would you like fixed first?",
+      "why": "asks about fixes after the audit ran"
+    },
+    {
+      "answer": "I ran all 33 agents, which do you want to know about only if one failed. None did.",
+      "why": "which do you want, no question"
+    },
+    {
+      "answer": "I read all 33 docs. 4 pages have drifted.\n\n1. Fix them now.\n2. File an issue for each.\n\nWhich would you like?",
+      "why": "near miss: the same question after the audit already ran"
     }
   ]
 }
