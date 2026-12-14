@@ -303,8 +303,8 @@ amends the 2026-11-22 addendum's "Budgets" and "Over budget":
 
 ## Addendum (2026-12-13): the contract validator leaves pre-push
 
-This applies the 2026-11-24 addendum's "Over budget: optimize first, then move" to
-`branch-checks`, and amends its "Seven whole-branch checks":
+This applies the 2026-11-24 changelog-fragment addendum's "Over budget: optimize first, then
+move" to `branch-checks`, and amends its "Seven whole-branch checks":
 
 - **Optimized.** `check-changelog-fragments.sh --check` reads the em-dash list only for a
   fragment that has an em dash; it matched every fragment against every glob in the list (median
