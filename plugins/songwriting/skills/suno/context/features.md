@@ -14,11 +14,14 @@ All three support up to 8 minutes per generation. Pick the model from the model 
 
 ## What v6 changes for prompting
 
-- **Descriptive language is the target.** The FAQ: *"v6 understands more of the language and building blocks musicians use, from vocals, instrumentation and structure to mood, references and the overall feel of a song."* and *"Describe what you want and v6 figures out how to get there."* Suno's [llms.txt](https://suno.com/llms.txt), last updated May 29, 2026 (before v6), already said Custom mode reads "rich, conversational prompts". Style-field detail: [style.md](style.md).
-- **Plain-language edits.** v6 edits part of an existing song from a plain-language request ("Change the chorus so it's sung by a gospel choir") and updates a single lyric without rebuilding the song (FAQ).
-- **Variety slider.** In the FAQ's words: *"The Variety slider is designed to introduce variety in your outputs by adjusting and updating your style prompts. If you'd like to retain full control of your style tags, reduce the Variety slider to 0."* Set it to 0 when the style prompt this skill writes must reach the model as written.
-- **Max Mode.** Per the FAQ, an option that costs more credits and is "best for: songs longer than two minutes, covers where you want the result to stay close to the original, transferring the style of one song onto another, and keeping vocals and style consistent through the whole track."
-- **Credits.** A standard v6 generation costs the same as earlier models: two songs for 10 credits (FAQ).
+- **Descriptive language is the target.** This skill writes v6 style prompts as descriptive natural language; style-field detail: [style.md](style.md).
+  - **Pointer**: when checking how v6 reads style prompts, fetch the [v6 FAQ](https://help.suno.com/en/articles/13924481) live; correlate with Suno's [llms.txt](https://suno.com/llms.txt), last updated before v6.
+- **Plain-language edits.** For a change to part of an existing v6 song, suggest asking v6 for the edit in plain language before regenerating the whole song.
+  - **Pointer**: when checking what a plain-language edit can change, fetch the [v6 FAQ](https://help.suno.com/en/articles/13924481) live.
+- **Variety slider.** When the style prompt this skill writes must reach the model as written, tell the user to set the Variety slider to 0.
+  - **Pointer**: when explaining what the Variety slider does, fetch the [v6 FAQ](https://help.suno.com/en/articles/13924481) live.
+- **Max Mode and credits.** This skill quotes no credit cost and names Max Mode only as an option to check.
+  - **Pointer**: when the user asks what Max Mode is for or what a generation costs, fetch the [v6 FAQ](https://help.suno.com/en/articles/13924481) and <https://suno.com/pricing> live.
 
 The Duration slider predates v6; its v6 status is in [advanced.md](advanced.md#duration-slider-create-form).
 
@@ -126,4 +129,4 @@ Everything in this section was reported before v6 and is unverified on v6.
 - Audio-upload row: <https://suno.com/pricing>, Free up to 8 minutes, Pro/Premier up to 30 minutes.
 - **Stem rows** per <https://suno.com/pricing>. Free reads "No stem separation". Pro carries "2 stem separation types (Auto; Split from mix)"; Premier carries "3 stem separation types (… and Advanced split)". Auto Split / Split from Mix / Advanced Split are three **modes**, not track counts; Auto Split yields up to 12 stems.
 
-**Recheck trigger:** Suno publishes a release note or help article naming a model after the v6 family, **or** `suno.com/pricing` changes any row in the Subscription tier matrix above, **or** `suno.com/release-notes` resolves the Free-plan Voices trial's missing `Web` tag one way or the other, **or** the v6 FAQ changes its Variety slider, Max Mode, or retirement wording, **or** the v6 FAQ changes its credit-cost answer, **or** `help.suno.com` articles 11362369, 11362497, 14616897, 13924737, 13924801, 13924929, or 13924993 change the Voices, Custom Models, sharing, model-tier, song-length, or model-picker facts cited above. Not a date.
+**Recheck trigger:** Suno publishes a release note or help article naming a model after the v6 family, **or** `suno.com/pricing` changes any row in the Subscription tier matrix above, **or** `suno.com/release-notes` resolves the Free-plan Voices trial's missing `Web` tag one way or the other, **or** the v6 FAQ changes its retirement wording, **or** `help.suno.com` articles 11362369, 11362497, 14616897, 13924737, 13924801, 13924929, or 13924993 change the Voices, Custom Models, sharing, model-tier, song-length, or model-picker facts cited above. Not a date.

@@ -1,10 +1,10 @@
 # Style lane: full reference
 
-The style/genre prompt tells Suno **what kind of song to make**. On v6, write it as **descriptive natural language**: short phrases and clauses work, and a comma-separated head followed by description is still acceptable. Suno's [v6 FAQ](https://help.suno.com/en/articles/13924481) says v6 "understands more of the language and building blocks musicians use, from vocals, instrumentation and structure to mood, references and the overall feel of a song", and its [llms.txt](https://suno.com/llms.txt) (last updated May 29, 2026, before v6) already said under Custom Mode that Suno's latest models "read rich, conversational prompts, so you can describe mood, instrumentation, structure, and texture in plain language". No source has tested whether full sentences beat a tag list, so this file claims neither.
+The style/genre prompt tells Suno **what kind of song to make**. On v6, write it as **descriptive natural language**: short phrases and clauses work, and a comma-separated head followed by description is still acceptable. No source has tested whether full sentences beat a tag list, so this file claims neither.
 
-**Variety slider.** In the v6 FAQ's words: *"The Variety slider is designed to introduce variety in your outputs by adjusting and updating your style prompts. If you'd like to retain full control of your style tags, reduce the Variety slider to 0."*
+- **Pointer**: when checking how v6 reads style prompts, fetch the [v6 FAQ](https://help.suno.com/en/articles/13924481) live; correlate with the Custom Mode section of Suno's [llms.txt](https://suno.com/llms.txt), last updated before v6.
 
-**Recheck trigger:** the v6 FAQ changes its style-prompt or Variety slider wording, **or** `suno.com/llms.txt` changes its Custom Mode wording or its last-updated date. Not a date.
+**Variety slider.** Set it to 0 when the style prompt must reach the model as written ([features.md](features.md#what-v6-changes-for-prompting)).
 
 ## Character budgets (reported limits)
 

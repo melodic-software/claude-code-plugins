@@ -260,7 +260,7 @@ Stems, Sliders, Studio). Answer only the section the user asked about.
   `suno.com/blog`. v6's retirement of earlier models, describing mood, instrumentation, vocals
   and structure in natural language, Custom mode's separate style and lyrics fields,
   Custom Models and My Taste mechanics, Voices mechanics as its help article (last edited before
-  v6) states them, the Variety slider's FAQ wording, and Creative Slider
+  v6) states them, the Variety slider, and Creative Slider
   names and qualitative endpoints are all HIGH. Bracketed section and vocal labels are not: no
   Suno help page reviewed shows them. Character budgets are not officially published: third-party tester consensus only
   (MEDIUM-HIGH).
