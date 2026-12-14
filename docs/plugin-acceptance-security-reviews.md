@@ -590,8 +590,10 @@ discriminator, and not one of ADR 0092's verdicts; the carry decision is
     (`account-me`, `account-usage`, `account-upgrade`), song creation and editing (`audio-create`,
     covers, extensions, mashups, stems, `audio-edit`, `sounds-create`, `speech-create`), the
     library, playlists, workspaces, voices, custom models, MIDI and audio uploads, and Visuals
-    (images, video, sequences). There is no trash, delete or album-publish tool; `audio-settings`
-    publishes or unpublishes one song.
+    (images, video, sequences). There is no trash, delete or album-publish tool. Four writes are
+    visible to others: `audio-settings` publishes or unpublishes one song and sets `can_remix`
+    (whether other users may cover, extend or mash it up), `playlists-create` takes
+    `visibility: public`, and `audio-like` likes or dislikes any song by link.
   - `requiresUserInteraction`: none of the 62 entries in `plugins/suno/evals/mocks/suno/_tools.json`
     carries `_meta` or annotations. How it was captured: headless `claude -p` sessions with the
     plugin loaded, `--permission-mode dontAsk` and only `ToolSearch` allowed, loaded every
@@ -664,7 +666,8 @@ discriminator, and not one of ADR 0092's verdicts; the carry decision is
 - **Residual.** The plugin grants no tool permissions, so each Suno call goes through the
   consumer's own permission settings. A consumer who allows the tools without prompting leaves a
   consuming skill's instructions as the only gate before a credit spend, which Suno does not
-  refund, or a publish (a visibility change to public), which others can see at once. Those instructions are advisory.
+  refund, or a public-facing write (a song or playlist made public, remix rights granted, a like
+  or dislike), which others can see at once. Those instructions are advisory.
 
 **Verdict: ACCEPT.**
 Surfaces 1, 3, 4 and 7 absent. Surface 2 is one vendor-hosted server with browser OAuth and no
