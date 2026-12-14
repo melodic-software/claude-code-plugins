@@ -24,6 +24,7 @@ jobs:
       vars.FACTORY_LANES_REPO_ENABLED == 'true'
     cache-mode: none
     permissions:
+      actions: read
       contents: write
       id-token: write
       issues: write

@@ -63,11 +63,8 @@ playwright-cli run-code "async page => {
 
 ### Media emulation
 
-```bash
-playwright-cli run-code "async page => { await page.emulateMedia({ colorScheme: 'dark' }); }"
-playwright-cli run-code "async page => { await page.emulateMedia({ reducedMotion: 'reduce' }); }"
-playwright-cli run-code "async page => { await page.emulateMedia({ media: 'print' }); }"
-```
+Use the `set-*` and `clear-*` CLI commands, which cover color scheme, reduced motion, forced colors,
+contrast and print media: [commands.md](commands.md#emulation).
 
 ### Wait strategies
 

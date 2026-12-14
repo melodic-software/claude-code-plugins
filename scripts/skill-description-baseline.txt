@@ -197,7 +197,7 @@ plugins/playwright/skills/demo-video/SKILL.md 339
 plugins/playwright/skills/playwright/SKILL.md 326
 plugins/plugin-profiles/skills/profile/SKILL.md 339
 plugins/plugin-quality/skills/audit/SKILL.md 347
-plugins/prototype/skills/explore-directions/SKILL.md 343
+plugins/prototype/skills/explore-directions/SKILL.md 336
 plugins/prototype/skills/pressure-test/SKILL.md 348
 plugins/repo-fleet-hygiene/skills/audit/SKILL.md 336
 plugins/repo-hygiene/skills/clean/SKILL.md 344
