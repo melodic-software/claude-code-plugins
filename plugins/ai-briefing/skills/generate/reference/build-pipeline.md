@@ -32,7 +32,7 @@ This file documents the working pipeline schema + commands. For brand spec, slid
 | `lib/provider-logos.js` | Resolves bundled provider SVGs; missing optional assets downgrade to text-only headers without network access | n/a |
 | `lib/paths.js` | Resolves the build root and the per-profile state root every generated artifact is written under | n/a |
 | `lib/brand-overlay.js` | Overlays a schema-validated profile `brand.json` on the neutral engine defaults | n/a |
-| `lib/url-policy.js` |  | n/a |
+| `lib/url-policy.js` | URL scheme allowlist for deck links, and the validator's rule for links to leave out of reachability checks (citation-only hosts, private addresses, names that do not resolve) | n/a |
 | `lib/url-display.js` | Shared URL display formatter used by the HTML build and the validator | n/a |
 | `build-pptx.js` | pptxgenjs ESM. Provider-aware decorate(), 11 slide types | `../meetings/ai-meeting-{N}.pptx` |
 | `build-html.js` | Single-file HTML emitter. Inline base64 org logos + inline SVG provider logos via `currentColor`; keyboard section stepping, chip-strip navigation, hash deep-link, `?print=1` flag | `../meetings/ai-meeting-{N}.html` |
@@ -112,7 +112,7 @@ Scripts make pipeline **efficient**, not autonomous. Overseer (Claude or human) 
 
 | Gate | Script does | Overseer does |
 |---|---|---|
-| **Briefing → slides-data emit** | Parses markdown, partitions tiers, splits HIGH/MED, places clusters, fetches logos, validates schema | Reviews emitted `slides-data.js`: are tier assignments right? Are headline truncations preserving meaning? Should any item be promoted/demoted? Edit and re-run |
+| **Briefing → slides-data emit** | Parses markdown, partitions tiers, splits HIGH/MED, places clusters, resolves bundled logos, validates schema | Reviews emitted `slides-data.js`: are tier assignments right? Are headline truncations preserving meaning? Should any item be promoted/demoted? Edit and re-run |
 | **Patterns synthesis** | Emits stub `patterns` slide based on bucket presence | Reviews stub, replaces with curated cross-bucket themes the briefing actually surfaces, never a generic stub |
 | **Apolitical filter** | Doesn't filter. Passes everything through | Drops partisan-only items at briefing-emit time and re-validates at slides-emit (defense in depth) |
 | **Cross-provider clusters** | Routes "Legal", "Compute", "Real-world" H2 sections to dedicated slides | Decides if a sub-bullet inside another bucket should be promoted to a cluster slide (e.g., a Microsoft item that's actually a Musk-v-Altman co-defendant detail) |
