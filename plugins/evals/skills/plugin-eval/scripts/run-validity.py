@@ -225,7 +225,12 @@ one line per check, detail lines indented under it:
 
 The last line is `verdict: VALID` or `verdict: INVALID` with its reasons. A
 FAIL, or a check that could not run (UNCHECKED), makes the run INVALID; a WARN
-does not. A permission-denials FAIL names the calls it counted, each its arm,
+does not. When permission denials is the only check that failed, every trace
+was read, and each case it counted has a unique name of letters, digits, `.`,
+`_` and `-`, the INVALID line ends ` case-scoped: <case> ...` after its closing
+parenthesis: each run is its own session, so only those cases' scores are
+void and every other case may be read (compare-verdict.mjs voids just those
+cases). A permission-denials FAIL names the calls it counted, each its arm,
 its tool and its target (a path, a command or the denied hosts; a Glob with a
 path names its path and pattern), on one line
 (with-arm Glob `<path> <pattern>`): the target
@@ -284,6 +289,7 @@ REDACT_PY = os.path.join(
     "redact.py",
 )
 UNPRINTABLE = re.compile(r"[\s\x00-\x1f\x7f-\x9f]+")
+CASE_SCOPE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,80}\Z")
 
 FULL_SCORE = 1.0
 ARMS = ("with", "without")
@@ -3068,8 +3074,10 @@ def root_searches(calls, redactor):
     return ", ".join(shown)
 
 
-def check_denials(runs, roots, root, plugin_names=(), flags=frozenset()):
-    """flags holds own-copy-search-warns and count-unread-denials when set."""
+def check_denials(runs, roots, root, plugin_names=(), flags=frozenset(), scope=None):
+    """flags holds own-copy-search-warns and count-unread-denials when set. On a
+    FAIL with every trace read, scope (a list) gets the names of the cases whose
+    runs it counted."""
     own_copy_search_warns = "own-copy-search-warns" in flags
     count_unread = "count-unread-denials" in flags
     traced = [r for r in runs if r.trace is not None]
@@ -3379,6 +3387,8 @@ def check_denials(runs, roots, root, plugin_names=(), flags=frozenset()):
         )
         if warned:
             reason += " (warnings only, not counted: case %s)" % ", ".join(warned_cases)
+        if scope is not None and len(traced) == len(runs):
+            scope.extend(sorted({str(r.case.get(CASE_NAME)) for r in failed}))
         return FAIL, summary, details, reason + excused
     if warned and len(traced) == len(runs):
         return (
@@ -3699,6 +3709,26 @@ def check_ceiling(cases, arms):
     )
 
 
+def case_scope(checks, cases, denied_cases):
+    """The ` case-scoped: <names>` suffix when permission denials is the only
+    check that failed and every case it counted carries a unique plain name:
+    each run is its own session, so a denial in one case's run left every
+    other case's score untouched. Empty otherwise."""
+    failing = [
+        name for name, (status, _, _, _) in checks if status in (FAIL, UNCHECKED)
+    ]
+    names = [str(c.get(CASE_NAME)) for c in cases]
+    if (
+        failing != ["permission denials"]
+        or not denied_cases
+        or not all(
+            CASE_SCOPE_NAME.match(n) and names.count(n) == 1 for n in denied_cases
+        )
+    ):
+        return ""
+    return " case-scoped: %s" % " ".join(denied_cases)
+
+
 def main(argv=None):
     if sys.version_info < MIN_PYTHON:
         sys.stderr.write(
@@ -3776,6 +3806,7 @@ def main(argv=None):
         for index, row in enumerate(as_list(as_dict(case.get(CASE_ARMS)).get(arm)), 1)
     ]
     unresolved = [r for r in runs if r.trace is None]
+    denied_cases = []
 
     checks = [
         ("complete", check_complete(result, runs)),
@@ -3823,6 +3854,7 @@ def main(argv=None):
                     )
                     if on
                 ),
+                denied_cases,
             ),
         ),
         ("skill fired", check_fired(cases, runs, root, frozenset(args.measured_fire))),
@@ -3846,7 +3878,10 @@ def main(argv=None):
         print(line)
     print(bash_line(runs, arms))
     if reasons:
-        print("verdict: INVALID (%s)" % "; ".join(reasons))
+        print(
+            "verdict: INVALID (%s)%s"
+            % ("; ".join(reasons), case_scope(checks, cases, denied_cases))
+        )
         return 1
     print("verdict: VALID" + (" (warnings: %s)" % ", ".join(warned) if warned else ""))
     return 0
