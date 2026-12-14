@@ -4,4 +4,4 @@ bump: patch
 
 ### Fixed
 
-- **`setup` offers all five canonical role remaps.** The role-label pass named three roles; it now names `owner-decision` and `session-owned` with their defaults too, and warns for `session-owned` as well as `human-gated`, since `list-frontier --autonomous` keys on both.
+- **`setup` offers all five canonical role remaps, and keeps open items covered through one.** The role-label pass named three roles; it now names `owner-decision` and `session-owned` with their defaults too. Before a remap it lists the open items that carry the old label and, on a yes, adds the new label beside the old one until the binding change is on the default branch. An `owner-decision` remap also sets `config.hold_labels`.

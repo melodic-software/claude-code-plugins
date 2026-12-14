@@ -179,12 +179,22 @@ binding shape live in the plugin's
 3. **On a remap**, per role:
    - Verify the target label exists via the adapter's label listing; route creation through the
      repo's label-as-code owner under the same policy the schedule step applies, never create ad hoc.
-   - For `human-gated` or `session-owned`, warn before writing: the seam's `list-frontier --autonomous` exclusion
-     keys on these labels. The shipped seam resolves them from `config.role_labels`; a consumer-local
-     adapter must resolve the same keys, or the frontier filter and the skill will disagree about
-     what autonomous agents may pick up.
+   - List the open items that carry the old label. Readers match the label string, so an item left with
+     only the old one loses its role: `list-frontier --autonomous` stops excluding it (`human-gated`,
+     `session-owned`, `owner-decision`), the autonomous lanes skip it (`autonomous-eligible`), or `due`
+     misses it and `done` closes it without the recurring warning (`recurring-maintenance`). Show the
+     user that list and this order, and follow it only on a yes: add the new label beside the old one
+     on each item, write the binding, and remove the old label once the binding change is on the
+     default branch. Swapping the labels first exposes the item while the old binding is still read.
+     With items on the list and no yes, leave this role unmapped and say why.
+   - For `owner-decision`, also set `tracker.config.hold_labels` to the list in effect (the default is in
+     `label-taxonomy.md` "Hold lists and the wayfind prefix") plus the new label and
+     `needs-owner-decision`. Triage applies that default by name whatever the remap says, and a
+     `hold_labels` list already in the binding replaces the default, so a remap alone never reaches it.
+   - A consumer-local adapter must resolve the same keys as the shipped seam, or the frontier filter and
+     the skill will disagree about what autonomous agents may pick up.
 4. **Write the binding**: re-read `<home>/work-items.yaml` from disk immediately before writing
-   and merge only the `tracker.config.role_labels` key, the binding carries seam-required keys
+   and merge only the `tracker.config.role_labels` key (and the `hold_labels` list step 3 set), the binding carries seam-required keys
    (`provider`, `config.lease_ttl_hours`, …) that must survive untouched. Omit entries that keep
    their default rather than snapshotting defaults into the file.
 
