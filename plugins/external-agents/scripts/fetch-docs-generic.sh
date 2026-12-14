@@ -47,11 +47,12 @@ html_title() {
 }
 
 bundle_link() {
-  local origin="$1" path="$2" idx="$WORK/bundle-${#BUNDLES_K[@]}.txt" u p v
+  local origin="$1" path="$2" idx="$WORK/bundle-${#BUNDLES_K[@]}.txt" u p v G_IN_HAND="$G_IN_HAND"
   B_LINK=""
   if ! map_get BUNDLES "$origin" v; then
     v=none
-    if map_get HELD "$origin/llms.txt"; then H_RC=0 H_STATUS=""; else http_get "$origin/llms.txt" "$idx" "" "" ""; fi
+    G_IN_HAND=1
+    http_get_patient "$origin/llms.txt" "$idx" "" "" ""
     if [[ $H_RC -eq 0 && "$H_STATUS" =~ ^2[0-9][0-9]$ && "$H_CTYPE_LC" =~ $MD_OR_TEXT_CTYPE && -s "$idx" &&
       "$(landed "$origin/llms.txt" "$H_EFF")" == same ]]; then
       v="$idx"

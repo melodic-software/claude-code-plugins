@@ -361,7 +361,13 @@ http_get_patient() {
     http_get "$@"
     [[ $H_RC -eq 0 && ("$H_STATUS" == 429 || ("$H_STATUS" == 503 && -n "$H_RETRY_AFTER")) ]] || return 0
     [[ -z "$H_RETRY_AFTER" || -n "$G_HELD" ]] || G_RETRY_AFTER="$H_RETRY_AFTER"
-    [[ -z "$G_IN_HAND" ]] || return 0
+    if [[ -n "$G_IN_HAND" ]]; then
+      if retry_after_wait wait && [[ $wait -gt $RETRY_AFTER_CAP_S ]]; then
+        map_put HELD "$1" "$H_STATUS"
+        G_HELD=1
+      fi
+      return 0
+    fi
     told=0 refused=0
     if retry_after_wait wait; then
       told=$wait ms=$((wait * 1000))

@@ -1253,6 +1253,35 @@ generic_case rcg-html https://docs.test/guide/page
 assert_eq "retry: an HTML page in hand does not wait for its rate-limited markdown copy" "| 1" \
   "$(tr '\n' ' ' <"$src.log.sleep")| $(grep -c '/guide/page\.md$' "$src.log")"
 
+generic_served rcg-pinned
+printf '429\n429\n' >"$TEST_TMPDIR/served-rcg-pinned/page.statuses"
+printf 5 >"$TEST_TMPDIR/served-rcg-pinned/page.retry-after"
+FETCH_DOCS_ADDRESSES='docs.test=93.184.216.34' generic_case rcg-pinned --public-only https://docs.test/guide/page
+assert_eq "retry: with --public-only every repeated request is pinned to the checked address" "5 5 | 3 3" \
+  "$(tr '\n' ' ' <"$src.log.sleep")| $(wc -l <"$src.log" | tr -d ' ') $(
+    grep -c -- '^-q .*--noproxy \* --connect-to ::93\.184\.216\.34: ' "$src.log"
+  )"
+
+generic_served rcg-index-first
+printf 404 >"$TEST_TMPDIR/served-rcg-index-first/page.status"
+printf '%s\n' '# Docs' >"$TEST_TMPDIR/served-rcg-index-first/llms.txt"
+printf 429 >"$TEST_TMPDIR/served-rcg-index-first/llms.txt.status"
+printf 61 >"$TEST_TMPDIR/served-rcg-index-first/llms.txt.retry-after"
+generic_case rcg-index-first https://docs.test/guide/page https://docs.test/llms.txt
+assert_eq "retry: an llms.txt that gave a longer Retry-After as the index is not asked again as a page" "| 1" \
+  "$(tr '\n' ' ' <"$src.log.sleep")| $(grep -c '/llms\.txt$' "$src.log")"
+
+generic_served rcg-html-long
+html_page "$TEST_TMPDIR/served-rcg-html-long/page" 'Page' 'body'
+printf 'text/html' >"$TEST_TMPDIR/served-rcg-html-long/page.ctype"
+printf '%s\n' '- [Page](https://docs.test/guide/page/index.md): p' >"$TEST_TMPDIR/served-rcg-html-long/llms.txt"
+printf '%s\n' '# Page' >"$TEST_TMPDIR/served-rcg-html-long/index.md"
+printf 429 >"$TEST_TMPDIR/served-rcg-html-long/index.md.status"
+printf 61 >"$TEST_TMPDIR/served-rcg-html-long/index.md.retry-after"
+generic_case rcg-html-long https://docs.test/guide/page https://docs.test/guide/page/index.md
+assert_eq "retry: a markdown copy that gave a longer Retry-After is not asked again as a page" "| 1" \
+  "$(tr '\n' ' ' <"$src.log.sleep")| $(grep -c '/guide/page/index\.md$' "$src.log")"
+
 src="$TEST_TMPDIR/served-rc-generic"
 mkdir -p "$src"
 printf '%s\n' '# Page' 'body' >"$src/page"
