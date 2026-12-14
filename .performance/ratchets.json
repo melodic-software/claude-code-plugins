@@ -210,7 +210,7 @@
         "attribution:audit": 3,
         "attribution:setup": 4,
         "bugs:write": 1,
-        "code-tidying:batch-simplify": 1,
+        "code-tidying:batch-simplify": 3,
         "code-tidying:remove-comments": 19,
         "code-tidying:setup": 1,
         "code-tidying:tidy": 5,
