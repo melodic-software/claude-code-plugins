@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 
-export RUNNER_TEMP="${RUNNER_TEMP:-${TMPDIR:-/tmp}}"
-unset GHX_BIN
+# shellcheck source=gh-seam-test-helpers.sh
+source "$(dirname "${BASH_SOURCE[0]}")/gh-seam-test-helpers.sh"
 
 FAILED=0
 CASE_NUM=0
@@ -32,20 +32,4 @@ assert_not_contains() {
     *"$3"*) fail "$1" "absent: $3" "present" ;;
     *) pass "$1" ;;
   esac
-}
-
-run_under_gh_cool_down() {
-  local d=$1 p
-  shift
-  mkdir -p "$d/state/source-control" "$d/bin"
-  for p in core graphql search code_search; do
-    printf '%s test\n' "$(($(date -u +%s) + 600))" >"$d/state/source-control/cooldown-$p"
-  done
-  # shellcheck disable=SC2016 # literal stub text
-  printf '#!/bin/sh\necho "$*" >>"%s/gh-called"\n' "$d" >"$d/bin/gh"
-  chmod +x "$d/bin/gh"
-  (
-    unset RUNNER_TEMP GH_TOKEN GITHUB_TOKEN GH_HOST GHX_STATE_DIR GHX_COOLDOWN_FILE
-    XDG_STATE_HOME="$d/state" PATH="$d/bin:$PATH" "$@"
-  )
 }

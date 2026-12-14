@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -uo pipefail
-# shellcheck source=../lib/test-helpers.sh
-source "$(dirname "${BASH_SOURCE[0]}")/../lib/test-helpers.sh"
+# shellcheck source=../lib/gh-seam-test-helpers.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../lib/gh-seam-test-helpers.sh"
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 
 S="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/merge-hold.sh"
