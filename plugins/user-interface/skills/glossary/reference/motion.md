@@ -776,7 +776,7 @@ Genie effect takes its name from a macOS Dock setting.
 
 Wiggle is also the name of a platform symbol animation.
 
-- **Pointer**: when the platform's wiggle matters, fetch https://developer.apple.com/design/human-interface-guidelines/sf-symbols#Animations live.
+- **Pointer**: when the platform's wiggle matters, fetch the "Animations" section of https://developer.apple.com/design/human-interface-guidelines/sf-symbols live.
 
 Motion path names the web properties without stating which browsers support them.
 

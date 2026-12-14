@@ -153,13 +153,11 @@ these:
 - Its id is not one of the style-imposing tools Step 2 names, unless "Project first" allows one.
 
 A route the team file skipped is not in `routes`, so it is never offered. A row with a `stack` is
-offered here because Claude Code's own plugin suggestions do not cover it: the marketplace that lists
-a plugin declares when it is relevant, the official `expo` entry declares nothing, and the terminal
-shows a suggestion only from a marketplace an administrator allowed.
+offered here unless Claude Code's own plugin suggestion already covers that plugin for this project.
 
-- **Pointer**: [plugin relevance](https://code.claude.com/docs/en/plugins/relevance#enable-suggestions-in-managed-settings).
-  **As of**: 2026-12-13. **Recheck trigger**: the official `expo` entry declares relevance. Once
-  Claude Code's own suggestion covers the row, stop offering it here.
+- **Pointer**: when it matters whether Claude Code suggests the plugin itself, fetch
+  [plugin relevance](https://code.claude.com/docs/en/plugins/relevance#enable-suggestions-in-managed-settings)
+  live and read the plugin's own marketplace entry.
 
 Make one offer per concern:
 
