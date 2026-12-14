@@ -196,6 +196,8 @@ One sitting, under the discipline's "No polish" rule: it's scaffolding, not a pr
 3. **The target stays on screen.** If there's a reference, render the output beside it at the size
    it will ship at. Matching from memory across a tab switch is how "close enough" ships. Render
    generative output large, on one canvas: thumbnails hide the texture that makes or breaks it.
+   When the artifact ships in several contexts (each theme, each size the project ships, beside its
+   neighbors), render them all together, so a change that breaks one shows.
    A series, several pieces that ship together, is the exception, here and in steps 6 and 7:
    [A series](reference/visual-research.md#a-series).
 4. **Every judgment call is a live control.** If you'd otherwise hardcode a number you're not sure
@@ -209,12 +211,15 @@ One sitting, under the discipline's "No polish" rule: it's scaffolding, not a pr
    mode, or group controls per mode.
 6. **A new variation is one click.** For a generator, clicking the canvas draws a fresh seed and
    re-renders, and the seed is displayed somewhere visible (a seed you can read is a variation you
-   can talk about). Discrete sub-directions are mode tabs, each allowed its own controls.
+   can talk about). If seeing another variation takes a turn with the agent, the tool has failed at
+   its one job. Discrete sub-directions are mode tabs, each allowed its own controls.
 7. **Save writes a file.** One button persists the full current configuration as JSON in the
    project, plus the exported artifact data if that's separate, copies it to the clipboard, and
    shows the written path in the UI. The save endpoint writes one fixed path set on the server,
    never a path the request names; it exists only in the dev server, binds `127.0.0.1`, and
-   rejects a request whose `Origin` is not the tool's own. Production imports that file, so saving *is* shipping the
+   rejects a request whose `Origin` is not the tool's own. Without a dev server there is no endpoint:
+   Save copies the indented JSON to the clipboard, says so in the UI, and the person or the agent
+   writes it to the file the harvest reads. Production imports that file, so saving *is* shipping the
    decision; values eyeballed off a panel are how the shipped version drifts from the approved
    one. Add the rail of saved configs the
    [control panel](../../context/control-panel.md#earlier-settings-stay-one-click-away) describes.

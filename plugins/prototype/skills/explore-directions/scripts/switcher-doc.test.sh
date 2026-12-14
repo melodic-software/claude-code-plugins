@@ -14,7 +14,7 @@ bad() {
   fails=$((fails + 1))
 }
 asset_has() { grep -qE -- "$1" "$asset"; }
-doc_text=$(tr '\n' ' ' <"$doc")
+doc_text=$(tr -s '\n ' ' ' <"$doc")
 doc_has() { grep -qiE -- "$1" <<<"$doc_text"; }
 
 surfaces=$(sed -n 's/^ *--uif-surface: *\(#[0-9a-f]*\);.*/\1/p' "$asset" | tr '\n' ' ')
@@ -32,6 +32,16 @@ if doc_has 'floating dark pill|dark glass|not theme-aware'; then
   bad "switcher.md calls the switcher a fixed dark pill, which the asset is not"
 else
   ok "switcher.md does not call the switcher a fixed dark pill"
+fi
+if doc_has '#vs-variant=B&vs-state=empty' && doc_has 'a reload opens the same view' && asset_has 'history\.replaceState' && asset_has 'vs-variant=' && asset_has 'vs-state='; then
+  ok "switcher.md names the fragment keys the asset writes"
+else
+  bad "switcher.md and the asset disagree on the fragment that keeps the view"
+fi
+if doc_has 'lives in memory'; then
+  bad "switcher.md says the view lives in memory, but the fragment keeps it"
+else
+  ok "switcher.md does not say the view lives in memory"
 fi
 
 if ((fails)); then

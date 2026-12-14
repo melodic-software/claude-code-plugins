@@ -104,6 +104,43 @@ async page => {
       ok(`pressing ${label} shifts its color`, pressed.color !== hovered.color || pressed.background !== hovered.background, { hovered, pressed });
       ok(`pressing ${label} does not scale it`, pressed.transform === "none" && pressed.scale === "none", pressed);
     }
+
+    const view = () => page.evaluate(() => ({
+      variants: [...document.querySelectorAll("[data-variant]")].filter((v) => !v.hidden).map((v) => v.dataset.variant).join(),
+      current: document.querySelector(".vs-item[aria-current='true']").textContent,
+      state: document.querySelector('[data-variant="A"] [data-screen-state]:not([hidden])').dataset.screenState,
+      hash: location.hash,
+    }));
+    const reopen = async (hash) => {
+      await page.evaluate((h) => { location.hash = h; }, hash);
+      await page.reload();
+      await page.locator(".vs .vs-replay").waitFor({ state: "visible", timeout: 5000 });
+      return view();
+    };
+    const reload = async () => {
+      await page.reload();
+      await page.locator(".vs .vs-replay").waitFor({ state: "visible", timeout: 5000 });
+      return view();
+    };
+    let seen = await reopen("");
+    ok("with no fragment the first variant and its first state show", seen.variants === "A" && seen.state === "full", seen);
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("2");
+    seen = await view();
+    ok("the fragment names the current variant and state", seen.hash === "#vs-variant=B&vs-state=empty", seen);
+    seen = await reload();
+    ok("a reload opens on the variant last shown", seen.variants === "B" && seen.current === "B Split board", seen);
+    await page.keyboard.press("1");
+    seen = await view();
+    ok("a reload keeps the state last shown", seen.variants === "A" && seen.state === "empty", seen);
+    seen = await reload();
+    ok("a reload opens on the variant and state shown together", seen.variants === "A" && seen.state === "empty", seen);
+    seen = await reopen("#vs-variant=Z&vs-state=nope");
+    ok("unknown keys in the fragment show the first variant and state", seen.variants === "A" && seen.state === "full", seen);
+    await reopen("#parcels&vs-variant=B");
+    await page.keyboard.press("3");
+    seen = await view();
+    ok("stepping leaves the rest of the fragment alone", seen.variants === "C" && seen.hash === "#parcels&vs-variant=C", seen);
   } catch (e) {
     R.push("ERROR " + String(e).split("\n")[0]);
   }

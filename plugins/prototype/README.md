@@ -21,8 +21,8 @@ the project while you tune.
   transitions, or business rules. The result is a **pure logic module** behind a disposable shell;
   once the question is answered, the module moves into production and the shell is deleted.
 - **UI** is a design prototype: the open question is how something should look. The variants
-  differ in structure, not only in color, so you can compare them side by side, then merge the
-  winner into the page it belongs to.
+  differ in structure, not only in color, so you can flip between them at full size in one place,
+  then merge the winner into the page it belongs to.
 
 `pressure-test` and `explore-directions` auto-invoke on their own trigger phrases, or you can call
 them directly; `build-generator` runs only when you invoke it. If you're not sure

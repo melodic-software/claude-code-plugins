@@ -71,7 +71,8 @@ step named beside it:
 - **Modes:** discrete sub-directions worth switching between (which motif carries the piece; which
   corner of the tradition), built as step 6 says.
 - **Knobs:** every continuous value (scale, count, palette, weight, jitter, drift), each a live
-  control under step 4, with a good default.
+  control under step 4, with a good default. Motion controls form their own group (see
+  [The render contract](#the-render-contract)).
 
 ## The render contract
 
@@ -80,6 +81,13 @@ containing every parameter *and the seed*. All randomness comes from a seeded PR
 mulberry32) initialized from `config.seed`, never a bare `Math.random()` in the render path. Why:
 the save button is the whole point of the tool, and it's a lie if the saved config can't reproduce
 the exact image the user saved.
+
+When the output moves, `render` also takes the elapsed time, scaled by a Speed knob, and the pointer
+position if the piece reacts to it. Never advance by a fixed step per frame: a config plus a time
+must reproduce any frame, and a still export saves its time. Group the motion controls as Motion:
+Animate, Speed, and pointer strength when it reacts. Animate is the pause control; under reduced
+motion it starts off, on a frame that shows the piece well. For output that ships, follow the looping
+rule in `/user-interface:write-animation` (if enabled).
 
 ## Worked passes
 

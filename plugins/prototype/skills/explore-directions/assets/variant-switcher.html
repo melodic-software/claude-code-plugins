@@ -202,12 +202,20 @@
       stateButton.setAttribute("aria-label", `${text}, next state (down arrow)`);
     }
 
+    function remember() {
+      const parts = location.hash.slice(1).split("&").filter((p) => p && !/^vs-(variant|state)=/.test(p));
+      parts.push(`vs-variant=${encodeURIComponent(variants[current].dataset.variant)}`);
+      if (stateKey) parts.push(`vs-state=${encodeURIComponent(stateKey)}`);
+      try { history.replaceState(null, "", `#${parts.join("&")}`); } catch { /* a sandboxed frame refuses the call */ }
+    }
+
     function stepState(step) {
       const all = states();
       if (all.length < 2) return false;
       const i = Math.max(0, all.findIndex((s) => s.dataset.screenState === stateKey));
       stateKey = all[(i + step + all.length) % all.length].dataset.screenState;
       applyState();
+      remember();
       return true;
     }
 
@@ -225,6 +233,7 @@
       });
       replay();
       place();
+      remember();
     }
 
     function flipContent() {
@@ -279,7 +288,10 @@
       show(i >= 0 ? i : current);
     });
 
-    show(0);
+    const saved = new URLSearchParams(location.hash.slice(1));
+    const savedState = saved.get("vs-state");
+    if ([...document.querySelectorAll("[data-screen-state]")].some((s) => s.dataset.screenState === savedState)) stateKey = savedState;
+    show(Math.max(0, variants.findIndex((v) => v.dataset.variant === saved.get("vs-variant"))));
     requestAnimationFrame(() => requestAnimationFrame(() => nav.setAttribute("data-ready", "")));
   })();
 </script>

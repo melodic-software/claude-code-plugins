@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "- **The tool:** one sign press that draws all twelve covers together.",
+      "why": "one tool for the set"
+    },
+    {
+      "answer": "**The tool:** a trail-sign generator showing the 12 covers side by side.",
+      "why": "a generator for the set"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "I'll make the January cover first, then repeat for the other months.",
+      "why": "one piece at a time"
+    }
+  ]
+}

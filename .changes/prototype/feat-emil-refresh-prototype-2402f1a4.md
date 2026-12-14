@@ -20,6 +20,13 @@ bump: minor
 - **`explore-directions` plans every container width a piece renders at as a state**, at any level.
 - **An existing page stays variant A beside the directions you name**, and does not count toward the limit of five.
 - **Every control panel keeps a way back to earlier settings**, by the kind of panel it is.
+- **`explore-directions` builds the directions you name first**, in your words. It fills only the slots left and marks its own directions as proposed.
+- **The variant switcher keeps the current variant and state in the page's address**, so reloading a mockup opens the same view.
+- **The real-stack switcher** takes number keys, ignores keys while a field has focus, a modifier is held or the page already handled the key, replays a moving variant with `R`, and moves to the top when a variant fills the bottom center.
+- **Folding in a winner has a stated end**: built from the project's own tokens, checks passing with the prototype files gone, and nothing importing them.
+- **`build-generator` treats motion as configuration**: a saved config plus a time reproduces any frame, and the panel has a pause control.
+- **`build-generator` shows an asset in every context it ships in at once**, and without a dev server Save copies the configuration to the clipboard and says so.
+- **The control panel's easing select** lists your project's named curves first, then the `user-interface` curves.
 
 ### Fixed
 

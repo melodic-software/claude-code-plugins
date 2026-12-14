@@ -43,7 +43,11 @@ The bundled asset's contract; the real-stack switcher follows the table in [real
 - Clicking an item switches to it; exactly one item carries `aria-current="true"` at all times,
   and the highlight slides to it. The highlight takes its initial position without animating
   (`data-ready` is added after first paint).
-- What it shows lives in memory, since `file://` has no routing.
+- The current variant and state are kept in the page's URL fragment
+  (`#vs-variant=B&vs-state=empty`), written with `history.replaceState` and read on load, so a
+  reload opens the same view. With no fragment, an unknown key, or a page that refuses the call (a
+  sandboxed frame), the first variant shows. The content set, the data controls and the motion
+  speed stay in memory.
 - Switching re-mounts the variant (so entrance animations re-run); the replay key re-mounts without
   switching.
 
@@ -57,7 +61,7 @@ What the page around the bundled asset must do:
 - The asset takes the notes host page's light and dark tokens and hides when that page frames the
   mockup, whose command bar steps the variants; under that bar it also hides every element marked
   `data-harness-chrome`.
-- A `vs:show` event on `document` restores a view a reload loses: its `detail` is
+- A `vs:show` event on `document` restores a saved view and wins over the fragment: its `detail` is
   `{variant, state, content}`, each optional, and a part the page does not have is ignored.
 
 A real-stack switcher that adopts any of this behavior expresses it idiomatically: state instead
