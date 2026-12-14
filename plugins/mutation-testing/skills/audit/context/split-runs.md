@@ -26,7 +26,8 @@ SKILL.md holds unchanged except what each phase skips. `--phase` excludes `--exe
   the script (the post-merge lane grants neither) keeps the first step alone. An entry that
   fails either step is refused: none of its files are read, its disposition is `unclassified`,
   and the report names it with its index and its `path` quoted, as
-  `refused: path names no file in the checkout` when its line reads `missing`, and otherwise as
+  `refused: path names no file in the checkout` when its line reads `missing`,
+  `refused: path check count mismatch` when the `lines N` count differs, and otherwise as
   `refused: path outside the checkout`.
   It runs SKILL.md's Phase 4 over the remaining `survived` entries, with the same delegation choice and
   evidence bar, and returns each survivor's disposition and cause by its index in the file. The

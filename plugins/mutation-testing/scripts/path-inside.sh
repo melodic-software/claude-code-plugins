@@ -48,8 +48,17 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+physical_dir() {
+  local out
+  out="$(CDPATH='' cd -- "$1" 2>/dev/null && pwd -P && printf x)" || return 1
+  out="${out%x}"
+  PHYS="${out%$'\n'}"
+  [[ "$PHYS" != *[[:cntrl:]]* ]]
+}
+
 [[ ${#args[@]} -eq 2 ]] || die "need <checkout-root> <paths-file>; see --help"
-root_p="$(CDPATH='' cd -- "${args[0]}" 2>/dev/null && pwd -P)" || die "checkout root is not a directory: ${args[0]}"
+physical_dir "${args[0]}" || die "checkout root is not a directory: ${args[0]}"
+root_p="$PHYS"
 [[ -f "${args[1]}" && -r "${args[1]}" ]] || die "paths file is not readable: ${args[1]}"
 
 lexically_contained() {
@@ -69,15 +78,26 @@ lexically_contained() {
 }
 
 resolve() {
-  local t="$1" dir base
-  dir="$(CDPATH='' cd -- "$(dirname -- "$t")" 2>/dev/null && pwd -P)" || return 1
-  base="$(basename -- "$t")"
-  if [[ -L "$dir/$base" ]]; then
+  local t="$1" base out
+  base="${t##*/}"
+  physical_dir "${t%/*}" || return 1
+  RESOLVED="$PHYS/$base"
+  if [[ -L "$RESOLVED" ]]; then
     command -v realpath >/dev/null 2>&1 || return 1
-    realpath -- "$dir/$base" 2>/dev/null || return 1
-  else
-    printf '%s\n' "$dir/$base"
+    out="$(realpath -- "$RESOLVED" 2>/dev/null && printf x)" || return 1
+    out="${out%x}"
+    RESOLVED="${out%$'\n'}"
   fi
+  [[ "$RESOLVED" != *[[:cntrl:]]* ]]
+}
+
+existing_ancestor_inside() {
+  local d="${1%/*}"
+  while [[ -n "$d" && ! -d "$d" ]]; do
+    d="${d%/*}"
+  done
+  physical_dir "${d:-/}" || return 1
+  [[ "$PHYS" == "$root_p" || "$PHYS" == "$root_p"/* ]]
 }
 
 n=0
@@ -91,17 +111,18 @@ while IFS= read -r path || [[ -n "$path" ]]; do
   fi
   target="$root_p/$path"
   if [[ ! -e "$target" ]]; then
-    if [[ -L "$target" ]]; then
-      printf 'outside %d %s\n' "$n" "$path"
-    else
+    if [[ ! -L "$target" ]] && existing_ancestor_inside "$target"; then
       printf 'missing %d %s\n' "$n" "$path"
+    else
+      printf 'outside %d %s\n' "$n" "$path"
     fi
     bad=1
     continue
   fi
-  resolved="$(resolve "$target")" || resolved=""
+  resolved=""
+  ! resolve "$target" || resolved="$RESOLVED"
   case "$resolved" in
-    "$root_p"/*)
+    "$root_p" | "$root_p"/*)
       if [[ -f "$resolved" ]]; then
         printf 'inside %d %s\n' "$n" "$path"
       else
