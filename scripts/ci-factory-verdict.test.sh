@@ -126,8 +126,8 @@ run_case() {
   : >"$TMP_ROOT/sleep.log"
   rm -f "$TMP_ROOT/pr-files.json"
   if [[ ${CASE_LARGE_RELEASE:-} == true ]]; then
-    if ! jq -c '.[0].patch = ("x" * 225000) | .[:1], .[1:]' <<<"${CASE_FILES-[]}" >"$TMP_ROOT/pr-files.json" ||
-      [[ $(wc -c <"$TMP_ROOT/pr-files.json") -lt 225000 ]]; then
+    if ! jq -c '.[0].patch = ("x" * 2200000) | .[:1], .[1:]' <<<"${CASE_FILES-[]}" >"$TMP_ROOT/pr-files.json" ||
+      [[ $(wc -c <"$TMP_ROOT/pr-files.json") -lt 2200000 ]]; then
       fail "$label: missing large file pages"
       return
     fi
@@ -223,6 +223,8 @@ CASE_FAIL=files CASE_LARGE_RELEASE=true CASE_AUTHOR="melodic-release[bot]" CASE_
   "accepting skipped .github/workflows/factory-pr-pipeline.yml"
 CASE_FAIL=files CASE_LARGE_RELEASE=true CASE_AUTHOR="melodic-release[bot]" CASE_CHANGED=3 CASE_PR_DETAIL="$RELEASE_PR_VALID" CASE_COMMITS="$RELEASE_COMMITS_VALID" CASE_FILES="$NON_RELEASE_SAMPLE" run_case "large paginated response checks the last file" 1 pull_request "$SKIPPED_RUN" \
   "failed verified release-branch provenance or file allowlist check"
+CASE_AUTHOR="melodic-release[bot]" CASE_CHANGED=3 CASE_PR_DETAIL="" CASE_COMMITS="$RELEASE_COMMITS_VALID" CASE_FILES="$RELEASE_FILES_VALID" run_case "melodic-release[bot] PR with empty details fails closed" 1 pull_request "$SKIPPED_RUN" \
+  "could not verify melodic-release[bot] PR #42 provenance and files; refusing fail-closed."
 CASE_AUTHOR="melodic-release[bot]" CASE_CHANGED=3 CASE_PR_DETAIL="$RELEASE_PR_VALID" CASE_COMMITS="$RELEASE_COMMITS_VALID" CASE_FILES="$RELEASE_FILES_VALID" run_case "melodic-release[bot] release PR passes when Factory PR Pipeline conclusion is skipped" 0 pull_request "$SKIPPED_RUN" \
   "accepting skipped .github/workflows/factory-pr-pipeline.yml"
 CASE_PULL_AUTHOR="melodic-release[bot]" CASE_CHANGED=3 CASE_PR_DETAIL="$RELEASE_PR_VALID" CASE_COMMITS="$RELEASE_COMMITS_VALID" CASE_FILES="$RELEASE_FILES_VALID" run_case "melodic-release[bot] release PR passes in merge_group when Factory PR Pipeline is skipped" 0 merge_group "$SKIPPED_RUN" \
