@@ -87,7 +87,8 @@ class _ReaderSpecTrustMixin:
         default branch's `models.issue-status` (`with_hold_roles` over `roles`),
         read as the lane's merge check reads it (`issue_status`). False with no
         such block or an unset status, where its labels decide
-        (`briefed_issue`); a failed read raises `_UnreadableError`."""
+        (`briefed_issue`); a failed read, or no pipeline config on the
+        default branch, raises `_UnreadableError`."""
         ve = _ve()
         mp = ve.merge_policy
         text, at = self._default_branch_file(

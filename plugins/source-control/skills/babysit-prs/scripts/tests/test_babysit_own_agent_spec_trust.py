@@ -807,6 +807,34 @@ class ABriefedFilingNoOneHoldsIsTrusted(unittest.TestCase):
         self.assertIs(brief(config=self.HELD_STATUS_CONFIG), True)
         self.assertIs(brief(events=set_to("needs-human")), True)
 
+    def test_a_remapped_role_work_status_refuses_the_brief(self) -> None:
+        config = (
+            f"{STATUS_CONFIG}"
+            "    options:\n"
+            '      "1": decide\n'
+            '      "2": agent-ready\n'
+            "    labels:\n"
+            "      decide:\n"
+            "        - decide\n"
+            "      agent-ready:\n"
+            "        - agent-ready\n"
+            "    order:\n"
+            "      - decide\n"
+            "      - agent-ready\n"
+        )
+
+        def set_to(value: str) -> list[dict[str, Any]]:
+            return [field_event(APP), status_set(HUMAN, value=value)]
+
+        self.assertIs(
+            brief(config=config, events=set_to("decide"), binding=self.REMAPPED), False
+        )
+        self.assertIs(
+            brief(config=config, events=set_to("agent-ready"), binding=self.REMAPPED),
+            True,
+        )
+        self.assertIs(brief(config=config, events=set_to("decide")), True)
+
     def test_an_unreadable_work_status_refuses_the_brief(self) -> None:
         self.assertIs(brief(fail="events"), True)
         with self.assertRaises(ve._Unreadable):
