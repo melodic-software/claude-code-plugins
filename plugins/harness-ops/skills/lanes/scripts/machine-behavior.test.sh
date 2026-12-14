@@ -167,6 +167,10 @@ out="$(run --max-worktrees=three 2>&1)"
 rc=$?
 assert_eq "--max-worktrees rejects a non-integer" 3 "$rc"
 
+out="$(run_under_gh_cool_down "$TMP/cool" run --plugin harness-ops 2>&1)"
+assert_contains "a live GitHub cool-down degrades the gh identity" "$out" "gh-identity: unavailable"
+assert_eq "a live GitHub cool-down: gh goes through lib/gh.sh and is not called" absent "$([[ -e "$TMP/cool/gh-called" ]] && echo present || echo absent)"
+
 echo
 if ((FAILED)); then
   printf 'machine-behavior.test: FAIL — %d case(s) failed\n' "$FAILED" >&2

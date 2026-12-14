@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2311 # gh (lib/gh.sh) and the msys jq are one-command wrappers, so their status still reaches set -e
 set -euo pipefail
+# shellcheck source=../../../lib/gh.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../../../lib/gh.sh"
 
 case ${REPO_SWEEP_OSTYPE:-${OSTYPE-}} in
   msys* | cygwin*) type -P jq >/dev/null && jq() { command jq -b "$@"; } ;;
