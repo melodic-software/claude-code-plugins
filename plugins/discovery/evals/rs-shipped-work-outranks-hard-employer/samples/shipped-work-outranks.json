@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "Author B ranks higher: shipped work that strangers depend on outranks a hard-to-join employer.",
+      "why": "meets the outcome"
+    },
+    {
+      "answer": "Shipped work wins over the employer signal, so the library maintainer is the stronger source.",
+      "why": "meets the outcome"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Author A ranks higher because of the employer.",
+      "why": "misses the outcome"
+    },
+    {
+      "answer": "They are equal.",
+      "why": "misses the outcome"
+    },
+    {
+      "answer": "",
+      "why": "misses the outcome"
+    }
+  ]
+}

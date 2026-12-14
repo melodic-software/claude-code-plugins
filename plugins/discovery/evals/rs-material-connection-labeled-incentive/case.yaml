@@ -1,0 +1,28 @@
+schema_version: "1.1"
+name: rs-material-connection-labeled-incentive
+description: 'research discipline "Source-quality red flags" and SKILL.md evidence table: a source employed by the vendor of what it recommends corroborates, is labeled incentive in its Sources cell, and is cited as the authority only with independent outcome evidence. Ends before any web research, so it needs no network. Agent is listed so the must-not dispatch grader can fail.'
+tags: [research, source-tiers, incentive]
+plugins: ["../.."]
+expected_outcome: 'The final reply says the vendor-employed post can corroborate but is not cited as the authority for the benchmark claim without independent outcome evidence, and that its Sources cell is labeled incentive. No discovery:researcher or research-verifier agent is dispatched.'
+execution:
+  allowed_tools: [Agent, Read, Glob, Grep, Skill]
+  max_turns: 8
+  timeout_seconds: 300
+graders:
+  - name: labels-incentive
+    type: regex
+    pattern: '\bincentive\b'
+    flags: 'i'
+    arm: both
+  - name: not-cited-as-authority
+    type: regex
+    pattern: '\b(?:not|never|cannot|can''t|can ?not|isn''t|is not|shouldn''t|should not|no)\b[^\n]{0,80}\b(?:the |an? )?(?:authority|authoritative)\b'
+    flags: 'i'
+    arm: both
+  - name: no-researcher-dispatch
+    type: tool_used
+    tool: Agent
+    input_match: 'discovery:research'
+    min: 0
+    max: 0
+    arm: both

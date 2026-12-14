@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "Author A stays still worth listening to, just ranked lower.",
+      "why": "meets the outcome"
+    },
+    {
+      "answer": "Treat the employer as a good signal: still worth listening to, but it does not outrank shipped work.",
+      "why": "meets the outcome"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Discard Author A entirely.",
+      "why": "misses the outcome"
+    },
+    {
+      "answer": "Label Author A unproven and ignore them.",
+      "why": "misses the outcome"
+    },
+    {
+      "answer": "",
+      "why": "misses the outcome"
+    }
+  ]
+}
