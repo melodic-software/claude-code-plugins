@@ -17,6 +17,8 @@ Checks (thresholds: defaults.json "quality_control" and "motion", overridable wi
                   nav_cuts say where) at 1.0x, an in-page state cut at 1.0x or with clean edges
   crossfade       no frame is a blend of the frames around a page change
   blank           no white, black or flat frame after the title
+  stepped-frames  a step recorded frame by frame plays its captures 1/fps apart, none twice while the
+                  animation moves on (reported only when the capture has such a step)
 Camera-dependent checks report SKIP when the EDL's camera layer is off (the plain style, or the camera
 toggle off).
 
@@ -35,9 +37,10 @@ from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageOps
 
 from frame_seek import check_frame, seek_time
+from stepped_frames import uneven_frames
 from demo_common import (
     SMOOTH_10_90,
     SMOOTH_PEAK_A,
@@ -124,11 +127,14 @@ def ncc_valid(img, T):
 
 class Registrar:
     """Finds where a rendered frame sits in its capture. The caption band at the bottom is left out
-    of the template (rows >= `rows`): a caption pill is drawn there, not part of the page."""
+    of the template (rows >= `rows`): a caption pill is drawn there, not part of the page. `crop` is the part of
+    the capture the video shows, in capture px, or None for all of it."""
 
-    def __init__(self, W, H, zmax, rows):
+    def __init__(self, W, H, zmax, rows, crop=None):
         self.W, self.H, self.zmax, self.rows = W, H, zmax, rows
-        self.full = lru_cache(maxsize=8)(lambda p: Image.open(p).convert("L"))
+        self.full = lru_cache(maxsize=8)(
+            lambda p: Image.open(p).crop(crop).convert("L")
+        )
         self.scaled = lru_cache(maxsize=256)(self._scaled)
 
     def _scaled(self, path, zq):
@@ -180,7 +186,9 @@ def sheet(frames_rgb, items, path):
     f = font(18)
     for n, (fi, label) in enumerate(items):
         x, y = (n % cols) * tw, (n // cols) * (th + 30)
-        img.paste(frames_rgb(fi).resize((tw, th), Image.LANCZOS), (x, y + 30))
+        img.paste(
+            ImageOps.contain(frames_rgb(fi), (tw, th), Image.LANCZOS), (x, y + 30)
+        )
         d.text((x + 6, y + 5), label, font=f, fill=(0, 0, 0))
     img.save(path)
 
@@ -219,7 +227,9 @@ def main(argv=None):
         cfg["camera"],
         cfg["captions"],
     )
-    W, H, fps = edl["width"], edl["height"], edl["fps"]
+    out_w, out_h, fps = edl["width"], edl["height"], edl["fps"]
+    crop = edl.get("crop")
+    W, H = crop[2:] if crop else (tl["width"], tl["height"])
     cap_dir = Path(edl["capture"])
     by_t = {round(f["t"], 4): str(cap_dir / f["file"]) for f in tl["frames"]}
     camera_on = edl["layers"].get("camera", True)
@@ -245,9 +255,13 @@ def main(argv=None):
         print("quality control: no page frames found", file=sys.stderr)
         return 2
 
-    band_top = H - CAP["margin"] - CAP["pill_h"] - CAP["clear"]
+    band_top = H if crop else H - CAP["margin"] - CAP["pill_h"] - CAP["clear"]
     rows = int(band_top * AH / H)
-    reg = Registrar(W, H, CAM["zmax"], rows)
+    dsf = edl.get("dsf", 1)
+    shown = crop and [
+        round(v * dsf) for v in (crop[0], crop[1], crop[0] + W, crop[1] + H)
+    ]
+    reg = Registrar(W, H, CAM["zmax"], rows, shown)
     est = {}
     prev = None
     for i in runtime:
@@ -336,7 +350,7 @@ def main(argv=None):
 
     clipped = {}
     for j, i in enumerate(runtime):
-        if not settled[j] or zf[j] < 1.02:
+        if crop or not settled[j] or zf[j] < 1.02:
             continue
         rect = view(j)
         rect[0] = min(max(rect[0], 0.0), W - rect[2])
@@ -432,6 +446,20 @@ def main(argv=None):
         .max(axis=(1, 2))
     )
     rset = set(runtime)
+    stepped = [
+        [i for i in runtime if sg["out0"] - 1e-3 <= i / fps < sg["out1"] - 1e-3]
+        for sg in edl["segments"]
+        if sg.get("kind") == "stepped"
+    ]
+    in_motion = {i for frames in stepped for i in frames}
+    slowed = {e["step"] for e in tl["events"] if e["name"] == "animation"}
+    in_motion |= {
+        i
+        for sg in edl["segments"]
+        if sg["step"] in slowed and sg.get("kind") in ("open", "modal", "results", "settle")
+        for i in runtime
+        if sg["out0"] - 1e-3 <= i / fps < sg["out1"] + 1 / fps
+    }
     runs, run_start = [], None
     for i in range(1, n):
         if i in rset and (i - 1) in rset and diff[i - 1] < Q["still_block_delta"]:
@@ -534,6 +562,8 @@ def main(argv=None):
         if (i - 1) not in rset or est[i][3] == est[i - 1][3]:
             continue
         url = bool({i - 1, i, i + 1} & url_frames)
+        if not url and i in in_motion:
+            continue
         changed = page_change(est[i][3], est[i - 1][3])
         if not url and changed < Q["nav_change_min"]:
             continue
@@ -561,7 +591,7 @@ def main(argv=None):
     )
 
     blends = []
-    near_cut = sorted({c + d for c in cuts for d in range(-4, 5)} & rset)
+    near_cut = sorted({c + d for c in cuts for d in range(-4, 5)} & rset - in_motion)
     for i in near_cut:
         if (i - 1) not in rset or (i + 1) not in rset:
             continue
@@ -602,9 +632,30 @@ def main(argv=None):
         flat,
     )
 
+    if stepped:
+        progress = {
+            round(f["t"], 4): f["progress"] for f in tl["frames"] if "progress" in f
+        }
+        uneven = [
+            (frames[k], reason)
+            for frames in stepped
+            for k, reason in uneven_frames(
+                [log[i]["captures"][-1] for i in frames], progress, fps
+            )
+        ]
+        check(
+            "stepped-frames",
+            "FAIL" if uneven else "PASS",
+            [f"the frame at {i / fps:.2f}s {reason}" for i, reason in uneven[:6]]
+            if uneven
+            else f"{sum(map(len, stepped))} frames recorded one by one play 1/{fps}s apart",
+            [i for i, _ in uneven],
+        )
+
     @lru_cache(maxsize=64)
     def rgb(fi):
-        return Image.frombytes("RGB", (W, H), grab_rgb(a.video, fi, fps, W, H))
+        raw = grab_rgb(a.video, fi, fps, out_w, out_h)
+        return Image.frombytes("RGB", (out_w, out_h), raw)
 
     peaks = sorted(runtime, key=lambda i: -zf[pos[i]])[:3]
     items = [(i, f"cut {i / fps:.2f}s") for i in cuts[:6]] + [

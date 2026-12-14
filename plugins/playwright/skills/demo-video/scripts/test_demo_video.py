@@ -12,8 +12,10 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
+from crop_geometry import crop_box, crop_scale  # noqa: E402
 from frame_seek import check_frame, seek_time  # noqa: E402
 from ripple_geometry import HALO, SMALL_TARGET, ring  # noqa: E402
+from stepped_frames import uneven_frames  # noqa: E402
 
 try:
     import numpy as np
@@ -274,14 +276,269 @@ class DemoPipelineSmoke(unittest.TestCase):
         layers = json.loads(edl_path.read_text())['layers']
         self.assertEqual({k for k, v in layers.items() if v}, {'cursor', 'ripple'})
 
-    def variant_capture(self, name, edit):
-        """A copy of the fixture capture whose events pass through edit(events)."""
+    def variant_capture(self, name, edit, **top):
+        """A copy of the fixture capture whose events pass through edit(events), with `top` keys set beside them."""
         dst = self.tmp / name
         shutil.copytree(self.tmp / 'capture', dst)
         tl = json.loads((dst / 'timeline.json').read_text())
+        tl.update(top)
         edit(tl['events'])
         (dst / 'timeline.json').write_text(json.dumps(tl))
         return dst
+
+    def build(self, capture, name, *args):
+        """(result, the written EDL or None) of build_edl.py over `capture`."""
+        path = self.tmp / f'edl-{name}.json'
+        r = run('build_edl.py', capture, self.tmp / 'script.json', path, *args)
+        return r, json.loads(path.read_text()) if path.exists() else None
+
+    def render(self, name, *args):
+        """(the video, its render log's frames) of produce.py over the EDL build() wrote for `name`."""
+        out = self.tmp / f'{name}.mp4'
+        r = run('produce.py', self.tmp / f'edl-{name}.json', out, '--preset', 'veryfast', *args)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return out, json.loads(out.with_suffix('.render.json').read_text())['frames']
+
+    def frame_size(self, video):
+        out = subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height',
+                              '-of', 'csv=p=0', str(video)], capture_output=True, text=True, check=True).stdout
+        return [int(v) for v in out.strip().split(',')]
+
+    @staticmethod
+    def click_in_place(ev):
+        for e in ev:
+            if e['name'] in ('click', 'settled') and e['step'] == 'open-result':
+                e['url'] = 'file:///docs.html'
+
+    def test_a_component_crop_shapes_the_frame_and_passes_quality_control(self):
+        panel = [250, 222, 380, 150]
+
+        def edit(ev):
+            ev[:] = [e for e in ev if e.get('step') != 'get-started' or e['name'] == 'move']
+            ev.insert(0, {'name': 'crop', 't': 1000.5, 'box': panel})
+            self.click_in_place(ev)
+        capture = self.variant_capture('capture-crop', edit)
+        tl = json.loads((capture / 'timeline.json').read_text())
+        tl['frames'] = [f for f in tl['frames'] if f['t'] >= 1005.2]
+        (capture / 'timeline.json').write_text(json.dumps(tl))
+        r, edl = self.build(capture, 'crop')
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual((edl['width'], edl['height']), (380 + 2 * 48, 150 + 2 * 48))
+        self.assertEqual(edl['crop'], [202.0, 174.0, 476.0, 246.0])
+        self.assertEqual({k for k, v in edl['layers'].items() if v}, {'cursor', 'ripple'})
+        video, _ = self.render('crop')
+        self.assertEqual(self.frame_size(video), [476, 246])
+        r, report = self.quality_control(video, edl=self.tmp / 'edl-crop.json', name='quality-control-crop')
+        self.assertEqual(self.failed(report), set(), r.stdout)
+        self.assertEqual(next(c for c in report['checks'] if c['check'] == 'capture-match')['status'], 'PASS')
+
+    def test_a_crop_off_the_page_or_without_its_click_targets_is_refused(self):
+        def off_page(ev):
+            ev.insert(0, {'name': 'crop', 't': 1000.5, 'box': [700, 400, 400, 80]})
+        r, edl = self.build(self.variant_capture('capture-crop-off', off_page), 'crop-off')
+        self.assertEqual((r.returncode, edl), (1, None), r.stdout + r.stderr)
+        self.assertIn('crop component [700, 400, 400, 80] is not inside the 960x540 page; scroll it into view in the replay', r.stderr)
+
+        def elsewhere(ev):
+            ev.insert(0, {'name': 'crop', 't': 1000.5, 'box': [250, 222, 380, 150]})
+        r, edl = self.build(self.variant_capture('capture-crop-elsewhere', elsewhere), 'crop-elsewhere')
+        self.assertEqual((r.returncode, edl), (1, None), r.stdout + r.stderr)
+        self.assertIn('step get-started: its target is outside the crop', r.stderr)
+
+    def test_larger_output_needs_the_pixels_to_fill_it(self):
+        r, edl = self.build(self.tmp / 'capture', 'scale-refused', '--output-scale', '2')
+        self.assertEqual((r.returncode, edl), (1, None), r.stdout + r.stderr)
+        self.assertIn('1920x1080 output needs a capture at device scale 3.2 or more', r.stderr)
+        self.assertIn('DEMO_DSF=4', r.stderr)
+
+    def test_larger_output_renders_every_layer_at_its_size(self):
+        capture = self.variant_capture('capture-dsf4', lambda ev: None, dsf=4)
+        big = {}
+        for f in sorted((capture / 'frames').iterdir()):
+            data = f.read_bytes()
+            key = hashlib.md5(data).hexdigest()
+            if key not in big:
+                buf = io.BytesIO()
+                Image.open(io.BytesIO(data)).resize((W * 4, H * 4), Image.NEAREST).save(buf, 'PNG', compress_level=1)
+                big[key] = buf.getvalue()
+            f.write_bytes(big[key])
+        r, edl = self.build(capture, 'scale2', '--output-scale', '2')
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual((edl['width'], edl['height']), (W * 2, H * 2))
+        video, _ = self.render('scale2')
+        self.assertEqual(self.frame_size(video), [W * 2, H * 2])
+        r, report = self.quality_control(video, edl=self.tmp / 'edl-scale2.json', name='quality-control-scale2')
+        self.assertEqual(self.failed(report), set(), r.stdout)
+
+    def test_output_fps_comes_from_the_config(self):
+        cfg = self.tmp / 'fps.json'
+        cfg.write_text(json.dumps({'output': {'fps': 24}}))
+        r, edl = self.build(self.tmp / 'capture', 'fps', '--config', cfg)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(edl['fps'], 24)
+
+    def test_a_recorded_bow_reaches_the_drawn_cursor(self):
+        def edit(ev):
+            next(e for e in ev if e['name'] == 'move' and e['step'] == 'search')['bow'] = [0.2, 0.2]
+        r, edl = self.build(self.variant_capture('capture-bow', edit), 'bow', '--style', 'plain')
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual([m.get('bow') for m in edl['cursor']['moves']], [None, [0.2, 0.2], None])
+        _, frames = self.render('bow')
+        seg = next(s for s in edl['segments'] if s['step'] == 'search' and s['kind'] == 'move')
+        mid = min(frames, key=lambda f: abs(f['t_out'] - (seg['out0'] + seg['out1']) / 2))
+        (x0, y0), (x1, y1) = (200, 331), (440, 248)
+        off = abs((x1 - x0) * (y0 - mid['cursor'][1]) - (x0 - mid['cursor'][0]) * (y1 - y0)) / ((x1 - x0) ** 2 + (y1 - y0) ** 2) ** 0.5
+        self.assertGreater(off, 20)
+
+    def test_the_drawn_sprite_follows_the_page_s_cursor(self):
+        def edit(ev):
+            ev += [{'name': 'cursor', 't': 1000.1, 'kind': 'default'}, {'name': 'cursor', 't': 1003.0, 'kind': 'pointer'},
+                   {'name': 'cursor', 't': 1008.0, 'kind': 'text'}, {'name': 'cursor', 't': 1013.0, 'kind': 'grab'}]
+        r, edl = self.build(self.variant_capture('capture-kinds', edit), 'kinds', '--style', 'plain')
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        _, frames = self.render('kinds')
+        seen = {}
+        for f in frames:
+            if 'sprite' in f:
+                seen.setdefault(f['sprite'], []).append(f['src'][0])
+        self.assertEqual(set(seen), {'arrow', 'hand', 'text'})
+        self.assertTrue(all(1003.0 <= t < 1008.0 for t in seen['hand']))
+        self.assertTrue(all(1008.0 <= t < 1013.0 for t in seen['text']))
+
+    def test_a_slowed_step_plays_back_at_real_speed(self):
+        def edit(ev):
+            ev.append({'name': 'animation', 'step': 'search', 't': 1008.7, 't1': 1011.3})
+        r, edl = self.build(self.variant_capture('capture-slow', edit, animation_slow=10), 'slow')
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        _, plain = self.build(self.tmp / 'capture', 'not-slow')
+        seen = set()
+        for s, p in zip(edl['segments'], plain['segments']):
+            if s['step'] == 'search' and s['kind'] in ('open', 'results'):
+                seen.add(s['kind'])
+                self.assertAlmostEqual(s['out1'] - s['out0'], (s['src1'] - s['src0']) / 10, delta=1e-3)
+            elif s['kind'] == 'move':
+                self.assertAlmostEqual(s['out1'] - s['out0'], p['out1'] - p['out0'], delta=1e-3)
+        self.assertEqual(seen, {'open', 'results'})
+
+    def test_motion_in_a_slowed_step_is_not_judged_as_page_cuts(self):
+        dst = self.variant_capture('capture-slow-motion', self.click_in_place, animation_slow=10)
+        tl = json.loads((dst / 'timeline.json').read_text())
+        t = next(e['t'] for e in tl['events'] if e['name'] == 'click' and e['step'] == 'open-result')
+        end = t + 4.0
+        fading = []
+        for k in range(1, 6):
+            img = draw_page('docs', 'abc', True)
+            color = tuple(round(255 + (c - 255) * k / 5) for c in (0, 60, 120))
+            ImageDraw.Draw(img).rectangle([430, 280, 690, 380], fill=color)
+            img.save(dst / f'frames/m{k}.png')
+            at = t + k / 3
+            fading.append({'file': f'frames/m{k}.png', 't': at, 't0': at, 'digest': f'm{k}'})
+        last = fading[-1]
+        for e in tl['events']:
+            if e['name'] in ('settled', 'end') and e['t'] > t:
+                e['t'] = end if e['name'] == 'settled' else end + 2
+        tl['frames'] = [f for f in tl['frames'] if f['t'] <= t] + fading + [{**last, 't': end + k, 't0': end + k} for k in range(3)]
+        tl['events'].append({'name': 'animation', 'step': 'open-result', 't': t, 't1': end})
+        (dst / 'timeline.json').write_text(json.dumps(tl))
+        r, _ = self.build(dst, 'slow-motion')
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        video, _ = self.render('slow-motion')
+        r, report = self.quality_control(video, edl=self.tmp / 'edl-slow-motion.json', name='quality-control-slow-motion')
+        self.assertEqual(self.failed(report), set(), r.stdout)
+
+    def test_animate_on_a_navigating_step_is_refused(self):
+        def edit(ev):
+            ev.append({'name': 'animation', 'step': 'get-started', 't': 1004.1, 't1': 1005.3})
+        r, edl = self.build(self.variant_capture('capture-slow-nav', edit, animation_slow=10), 'slow-nav')
+        self.assertEqual((r.returncode, edl), (1, None), r.stdout + r.stderr)
+        self.assertIn('step get-started: animate on a navigating step shows nothing', r.stderr)
+
+    def hover_capture(self, name, hold):
+        def edit(ev):
+            ev[:] = [e for e in ev if e.get('step') != 'open-result' or e['name'] in ('move', 'click')]
+            for e in ev:
+                if e['name'] == 'click' and e['step'] == 'open-result':
+                    e['name'] = 'hover'
+                    e['hold'] = hold
+                    del e['url']
+        dst = self.variant_capture(name, edit)
+        tl = json.loads((dst / 'timeline.json').read_text())
+        last = next(f for f in reversed(tl['frames']) if f['t'] < 1014.75)
+        for f in tl['frames']:
+            if f['t'] >= 1014.75:
+                f.update(file=last['file'], digest=last['digest'])
+        (dst / 'timeline.json').write_text(json.dumps(tl))
+        return dst
+
+    def test_a_hover_step_holds_its_shot_with_no_ripple(self):
+        for hold, want in ((2.2, 2.2), (None, 1.5)):
+            with self.subTest(hold=hold):
+                name = f'hover-{want}'
+                r, edl = self.build(self.hover_capture(f'capture-{name}', hold), name)
+                self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+                held = next(s for s in edl['segments'] if s['step'] == 'open-result' and s['kind'] == 'hold')
+                self.assertAlmostEqual(held['out1'] - held['out0'], want, places=3)
+                self.assertEqual([c['t'] for c in edl['cursor']['clicks']], [1004.15, 1008.75])
+                rect = [k['rect'] for k in edl['camera'] if k['t'] <= held['out0']][-1]
+                self.assertLess(rect[2], W)
+        video, frames = self.render('hover-2.2')
+        self.assertFalse([f for f in frames if 'ripple' in f and f['t_out'] >= held['out0']])
+        r, report = self.quality_control(video, edl=self.tmp / 'edl-hover-2.2.json', name='quality-control-hover')
+        self.assertEqual(self.failed(report), set(), r.stdout)
+
+    def test_a_step_with_neither_click_nor_hover_is_refused(self):
+        def edit(ev):
+            ev[:] = [e for e in ev if not (e['name'] == 'click' and e['step'] == 'search')]
+        r, edl = self.build(self.variant_capture('capture-no-click', edit), 'no-click')
+        self.assertEqual((r.returncode, edl), (1, None), r.stdout + r.stderr)
+        self.assertIn('step search: no click event', r.stderr)
+
+    STEPPED = 13
+
+    def stepped_capture(self, name, drop=None):
+        """The fixture with its last step in place and recorded frame by frame: a panel slides in on an ease-out
+        curve over STEPPED frames at 30 fps. `drop` leaves that stepped frame out of the timeline."""
+        dst = self.variant_capture(name, self.click_in_place)
+        tl = json.loads((dst / 'timeline.json').read_text())
+        t = next(e['t'] for e in tl['events'] if e['name'] == 'click' and e['step'] == 'open-result')
+        stepped = []
+        for k in range(self.STEPPED):
+            u = k / (self.STEPPED - 1)
+            img = draw_page('docs', 'abc', True)
+            x = 640 - 100 * (1 - (1 - u) ** 3)
+            ImageDraw.Draw(img).rectangle([x, 300, x + 60, 360], fill=(30, 110, 230))
+            img.save(dst / f'frames/s{k:02d}.png')
+            stepped.append({'file': f'frames/s{k:02d}.png', 't': t + k / 30, 't0': t + k / 30, 'digest': f's{k}', 'progress': [u]})
+        rest = [{**f, 'file': stepped[-1]['file'], 'digest': stepped[-1]['digest']} for f in tl['frames'] if f['t'] >= t + self.STEPPED / 30]
+        tl['frames'] = [f for f in tl['frames'] if f['t'] < t] + [f for k, f in enumerate(stepped) if k != drop] + rest
+        tl['events'].append({'name': 'stepped', 'step': 'open-result', 't': t, 'fps': 30, 'frames': self.STEPPED})
+        (dst / 'timeline.json').write_text(json.dumps(tl))
+        return dst
+
+    def test_a_stepped_step_plays_one_captured_frame_per_output_frame(self):
+        r, edl = self.build(self.stepped_capture('capture-stepped'), 'stepped')
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        seg = next(s for s in edl['segments'] if s['kind'] == 'stepped')
+        video, frames = self.render('stepped')
+        shown = [f['captures'][0] for f in frames if seg['out0'] - 1e-3 <= f['t_out'] < seg['out1'] - 1e-3]
+        self.assertEqual(shown, [round(1014.75 + k / 30, 4) for k in range(self.STEPPED)])
+        r, report = self.quality_control(video, edl=self.tmp / 'edl-stepped.json', name='quality-control-stepped')
+        self.assertEqual(self.failed(report), set(), r.stdout)
+        self.assertEqual(next(c for c in report['checks'] if c['check'] == 'stepped-frames')['status'], 'PASS')
+
+    def test_a_dropped_stepped_frame_fails_quality_control(self):
+        r, _ = self.build(self.stepped_capture('capture-dropped', drop=5), 'dropped')
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        video, _ = self.render('dropped')
+        r, report = self.quality_control(video, edl=self.tmp / 'edl-dropped.json', name='quality-control-dropped')
+        self.assertEqual(self.failed(report), {'stepped-frames'}, r.stdout)
+
+    def test_a_stepped_step_recorded_at_another_frame_rate_is_refused(self):
+        cfg = self.tmp / 'fps60.json'
+        cfg.write_text(json.dumps({'output': {'fps': 60}}))
+        r, edl = self.build(self.stepped_capture('capture-stepped-fps'), 'stepped-fps', '--config', cfg)
+        self.assertEqual((r.returncode, edl), (1, None), r.stdout + r.stderr)
+        self.assertIn('recorded frame by frame at 30 fps, but output.fps is 60', r.stderr)
 
     def test_move_only_step_is_cursor_travel(self):
         def edit(ev):
@@ -598,6 +855,128 @@ class FrameSeekVideo(unittest.TestCase):
         self.assertNotIn('not enough image data', str(ctx.exception))
 
 
+class SteppedFrames(unittest.TestCase):
+    """The evenness check on a step recorded frame by frame; standard library only, so it runs on CI."""
+
+    def test_an_eased_curve_at_even_times_passes(self):
+        progress = {k / 30: [(k / 12) ** 3] for k in range(13)}
+        self.assertEqual(uneven_frames(sorted(progress), progress, 30), [])
+
+    def test_a_repeated_and_a_skipped_frame_are_named(self):
+        progress = {k / 30: [k / 12] for k in range(13)}
+        shown = sorted(progress)
+        shown[5] = shown[4]
+        self.assertEqual([i for i, _ in uneven_frames(shown, progress, 30)], [5, 6])
+
+    def test_a_frame_held_after_the_motion_ended_passes(self):
+        progress = {0.0: ['finished'], 1 / 30: ['finished']}
+        self.assertEqual(uneven_frames([0.0, 0.0, 1 / 30], progress, 30), [])
+
+
+class CropGeometry(unittest.TestCase):
+    """The component crop's box; standard library only, so it runs on CI."""
+    PW, PH, PAD = 1920, 1080, 48
+
+    def test_an_interior_component_gets_the_padding_on_every_side(self):
+        rect, w, h = crop_box([600, 400, 300, 120], self.PW, self.PH, self.PAD)
+        self.assertEqual((rect, w, h), ([552, 352, 396, 216], 396, 216))
+
+    def test_a_component_near_an_edge_stops_at_the_page(self):
+        rect, w, h = crop_box([10, 400, 301, 120], self.PW, self.PH, self.PAD)
+        self.assertEqual(rect[0], 0)
+        self.assertEqual(w, 360)
+        self.assertGreaterEqual(rect[0] + rect[2] - 311, self.PAD)
+
+    def test_an_odd_width_puts_the_surplus_on_the_open_side(self):
+        rect, w, _ = crop_box([self.PW - 301, 400, 301, 120], self.PW, self.PH, self.PAD)
+        self.assertEqual(w, 350)
+        self.assertEqual(rect[0] + rect[2], self.PW)
+        self.assertEqual(self.PW - 301 - rect[0], self.PAD + 1)
+
+    def test_a_full_width_component_on_an_odd_page_rounds_down_centered(self):
+        rect, w, _ = crop_box([0, 400, 1081, 120], 1081, self.PH, self.PAD)
+        self.assertEqual((w, rect[0], rect[2]), (1080, 0.5, 1080))
+
+    def test_every_position_and_scale_stays_inside_even_and_padded(self):
+        for scale in (1.0, 1.37, 2.0, 4.0):
+            for x in range(0, self.PW - 301, 97):
+                for y in range(0, self.PH - 121, 83):
+                    (rx, ry, rw, rh), w, h = crop_box([x, y, 301, 121], self.PW, self.PH, self.PAD, scale)
+                    at = (scale, x, y)
+                    self.assertTrue(rx >= 0 and ry >= 0 and rx + rw <= self.PW + 1e-6 and ry + rh <= self.PH + 1e-6, at)
+                    self.assertEqual((w % 2, h % 2), (0, 0), at)
+                    self.assertAlmostEqual(rw * h, rh * w, places=4)
+                    for edge, gap in ((rx, x - rx), (ry, y - ry), (self.PW - rx - rw, rx + rw - x - 301),
+                                      (self.PH - ry - rh, ry + rh - y - 121)):
+                        self.assertTrue(edge < 1e-6 or gap >= self.PAD / scale - 1e-6, at)
+
+    def test_the_scale_fills_the_page_size_and_never_exceeds_the_capture(self):
+        self.assertEqual(crop_scale([0, 0, 300, 120], self.PW, self.PH, self.PAD, 2), 2)
+        self.assertEqual(crop_scale([0, 0, 1216, 120], self.PW, self.PH, self.PAD, 2), 1.5)
+        self.assertEqual(crop_scale([0, 0, 1920, 1080], self.PW, self.PH, self.PAD, 2), 1)
+
+
+@unittest.skipUnless(HAVE_DEPS and shutil.which('node'), 'needs numpy, Pillow and node')
+class RecorderAgreement(unittest.TestCase):
+    """The recorder is JavaScript and the edit is Python: both sides of each shared rule give the same answer."""
+
+    def node(self, module, code, *args):
+        source = f'import * as m from {json.dumps((HERE / module).as_uri())};\n{code}'
+        return subprocess.run(['node', '--input-type=module', '-e', source, *map(str, args)], capture_output=True, text=True)
+
+    def test_the_cursor_path_is_the_same_point_in_both_languages(self):
+        from demo_common import cursor_point
+        cases = [[{'x': a, 'y': b}, {'x': c, 'y': d}, bow, u / 8]
+                 for a, b, c, d in ((595, 297, 200, 331), (0.5, -10.5, 300.5, 40), (-20, -30, -400.25, 12.5), (50.5, 60, 50.5, 60))
+                 for bow in ([0.045, 0.02], [-0.045, -0.02], [0, 0], None) for u in range(-1, 10)]
+        r = self.node('cursor_path.mjs', 'console.log(JSON.stringify(JSON.parse(process.argv[1]).map((c) => m.cursorPoint(...c))));',
+                      json.dumps(cases))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        for case, js in zip(cases, json.loads(r.stdout), strict=True):
+            x, y = cursor_point(*case)
+            self.assertAlmostEqual(x, js['x'], delta=1e-9, msg=case)
+            self.assertAlmostEqual(y, js['y'], delta=1e-9, msg=case)
+            if case[0] == case[1]:
+                self.assertAlmostEqual(x, case[0]['x'], delta=1e-9)
+        straight = cursor_point({'x': 0, 'y': 0}, {'x': 100, 'y': 50}, None, 0.25)
+        self.assertEqual(straight, (6.25, 3.125))
+
+    def test_the_bow_side_is_the_parity_of_the_floored_endpoints(self):
+        table = [([0.5, 0, 0, 0], 1), ([1.5, 0, 0, 0], -1), ([-0.5, 0, 0, 0], -1), ([-1.5, 0, 0, 0], 1), ([100.5, 200.5, 300.5, 400.5], 1)]
+        r = self.node('cursor_path.mjs', 'console.log(JSON.stringify(JSON.parse(process.argv[1]).map(([a, b, c, d]) => '
+                      'm.bowSide({ x: a, y: b }, { x: c, y: d }))));', json.dumps([c for c, _ in table]))
+        self.assertEqual(json.loads(r.stdout), [side for _, side in table], r.stderr)
+
+    def test_both_config_readers_take_an_override_and_refuse_unknown_keys(self):
+        from demo_common import load_config
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'c.json'
+            code = 'try { console.log(JSON.stringify(m.loadConfig(process.argv[1]))); } catch (e) { console.error(e.message); process.exit(1); }'
+            path.write_text('{"cursor": {"bow_start": 0}}')
+            r = self.node('demo_config.mjs', code, path)
+            self.assertEqual(json.loads(r.stdout), load_config(path), r.stderr)
+            self.assertEqual(json.loads(r.stdout)['cursor']['bow_start'], 0)
+            for bad, name in (('{"cursor": {"bowl": 1}}', 'bowl'), ('{"toString": {}}', 'toString')):
+                path.write_text(bad)
+                r = self.node('demo_config.mjs', code, path)
+                self.assertEqual(r.returncode, 1, r.stdout)
+                self.assertIn(name, r.stderr)
+                with self.assertRaises(SystemExit) as ctx:
+                    load_config(path)
+                self.assertIn(name, str(ctx.exception))
+
+    def test_the_animation_slow_factor_is_bounded_and_the_environment_wins(self):
+        code = ('try { console.log(m.animationSlow({ capture: { animation_slow: 10 } }, JSON.parse(process.argv[1]))); } '
+                'catch (e) { console.error(e.message); process.exit(1); }')
+        for env, want in (({}, '10'), ({'DEMO_ANIMATION_SLOW': '4'}, '4')):
+            r = self.node('demo_config.mjs', code, json.dumps(env))
+            self.assertEqual(r.stdout.strip(), want, r.stderr)
+        for bad in ('0', '0.5', 'fast', '1e7'):
+            r = self.node('demo_config.mjs', code, json.dumps({'DEMO_ANIMATION_SLOW': bad}))
+            self.assertEqual(r.returncode, 1, bad)
+            self.assertIn('DEMO_ANIMATION_SLOW', r.stderr)
+
+
 class RippleGeometry(unittest.TestCase):
     """The click ring produce.py draws; standard library only, so it runs on CI. Today's ring, unscaled, has
     stroke 3z and gap (3 + 9 grow)z."""
@@ -630,6 +1009,13 @@ class RippleGeometry(unittest.TestCase):
                     self.assertAlmostEqual(g.stroke, 3 * z)
                     for side in g.gaps:
                         self.assertAlmostEqual(side, (3 + 9 * grow) * z)
+
+    def test_a_larger_output_scales_the_ring_with_the_page(self):
+        g1 = ring(self.SMALL, 0.5, 1.0, self.FW, self.FH)
+        g2 = ring(tuple(2 * v for v in self.SMALL), 0.5, 2.0, 2 * self.FW, 2 * self.FH, zoom=1.0)
+        self.assertAlmostEqual(g2.stroke, 2 * g1.stroke)
+        for a, b in zip(g1.gaps, g2.gaps):
+            self.assertAlmostEqual(b, 2 * a)
 
     def test_a_small_target_near_an_edge_never_has_the_ring_over_it(self):
         w, h = self.SMALL[2:]

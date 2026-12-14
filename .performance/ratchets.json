@@ -154,7 +154,7 @@
         "plugins/mutation-testing/skills/audit/context/suppression.md": 1,
         "plugins/performance/skills/snapshot/SKILL.md": 1,
         "plugins/playwright/skills/demo-video/reference/replay-script.md": 1,
-        "plugins/playwright/skills/playwright/reference/running-code.md": 3,
+        "plugins/playwright/skills/playwright/reference/running-code.md": 4,
         "plugins/playwright/skills/playwright/reference/test-generation.md": 2,
         "plugins/user-interface/skills/write-css/reference/foundations.md": 6,
         "plugins/user-interface/skills/write-css/reference/interaction.md": 14,

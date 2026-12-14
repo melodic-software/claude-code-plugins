@@ -20,12 +20,13 @@ independent review of the prototype video, which set the acceptance rules this q
 | `stillness` | No still stretch (caption band masked) longer than the limit: `still_max` plus one frame, the span a run of still frames covers. A stretch in a hold that shows an outcome may also take that outcome's reading time (the EDL hold's `read`) | `quality_control.still_max` 1.5 s; `captions.seconds_per_word`, `captions.min_seconds` |
 | `motion` | Each move's peak zoom and pan speed and acceleration, from its measured 10-90% duration and total change | `motion.max_zoom_rate` 0.8/s, `max_zoom_accel` 4.0/s², `max_pan_speed` 0.5 frame widths/s, `max_pan_accel` 2.5/s², tolerance `quality_control.motion_tolerance`; the plan also keeps moves at or above `motion.min_move_duration` 0.55 s |
 | `nav-cuts` | Each page cut has the camera still across it. A cut that changes the URL is taken at 1.0x (zoom measured from the frames at or below the limit); an in-page state cut at 1.0x or with clean edges. The EDL's `nav_cuts` say only where the URL changes | `quality_control.nav_zoom_max`, `quality_control.nav_change_min` |
-| `crossfade` | No frame near a page change is a blend of its neighbors | `quality_control.crossfade_gain` |
+| `crossfade` | No frame near a page change is a blend of its neighbors. Inside the animated part of an `animate: true` or `demo.animate` step neither this check nor `nav-cuts` judges in-page changes, because consecutive frames differ there by design | `quality_control.crossfade_gain` |
 | `blank` | No flat, white or black frame after the title | `quality_control.blank_std`, `quality_control.white_luma` |
+| `stepped-frames` | Only with a step recorded by `demo.animate`: its frames play 1/`output.fps` apart in page time, and none repeats while the animation's sampled progress changes. The rule is on time, so an eased curve passes. | `output.fps` |
 | `capture-match` | Every page frame matches its capture | `quality_control.match_min` |
 
 Checks that depend on the camera report `SKIP` when the camera layer is off: in the plain style,
-or with `demo_camera` off in the produced style.
+with `demo_camera` off in the produced style, or in a component crop.
 
 Outputs in the quality-control directory: `quality-control.json` (every check, its detail, and the measured zoom per frame),
 `sheet-key-moments.png` (cuts, zoom peaks, the longest still) and, for each failing check,

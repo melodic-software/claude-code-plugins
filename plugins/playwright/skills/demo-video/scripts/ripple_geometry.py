@@ -17,24 +17,25 @@ SMALL_ZOOM_END = 1.1
 Ring = namedtuple("Ring", "stroke gaps line outer bbox")
 
 
-def small_scale(box, z):
+def small_scale(box, z, zoom):
     """Gap and stroke multiplier: SMALL_SCALE for a small box in an unzoomed shot, 1 from SMALL_ZOOM_END up."""
     if max(box[2], box[3]) / z >= SMALL_TARGET:
         return 1.0
-    k = min(max((SMALL_ZOOM_END - z) / (SMALL_ZOOM_END - 1.0), 0.0), 1.0)
+    k = min(max((SMALL_ZOOM_END - zoom) / (SMALL_ZOOM_END - 1.0), 0.0), 1.0)
     return 1.0 + (SMALL_SCALE - 1.0) * k
 
 
-def ring(box, grow, z, W, H):
-    """The ring around `box` (x, y, w, h in output px) at eased growth `grow` (0 to 1) and zoom `z`, in a W x H
-    frame, or None when none of it is on screen.
+def ring(box, grow, z, W, H, zoom=None):
+    """The ring around `box` (x, y, w, h in output px) at eased growth `grow` (0 to 1) and `z` output px per page
+    px, in a W x H frame, or None when none of it is on screen. `zoom` is the camera zoom, where it differs from z
+    (an output larger than the page).
 
     stroke: accent width. gaps: (left, top, right, bottom) from the box to the accent line. Each side shrinks
     only to keep its own band inside the frame, and never below the gap that keeps the halo off the box; past
     that the side crosses the frame edge and is clipped. line: the accent line's rectangle (x0, y0, x1, y1).
     outer: the band's bounds clipped to the frame. bbox: the band's unclipped bounds, for the render log.
     """
-    k = small_scale(box, z)
+    k = small_scale(box, z, zoom or z)
     stroke = 3.0 * z * k
     gap = (3 + 9 * grow) * z * k
     floor = (HALO - 0.5) * stroke + CLEAR

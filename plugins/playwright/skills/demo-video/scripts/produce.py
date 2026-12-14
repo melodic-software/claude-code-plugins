@@ -24,7 +24,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw
 
 import media_encode
-from demo_common import font, smooth
+from demo_common import cursor_point, font, smooth
 from ripple_geometry import HALO, ring
 
 ACCENT = (45, 140, 255)
@@ -33,9 +33,20 @@ INK = (17, 20, 28)
 RIPPLE = 0.3
 
 
-def ease_cubic(u):
-    u = min(max(u, 0.0), 1.0)
-    return 4 * u**3 if u < 0.5 else 1 - (-2 * u + 2) ** 3 / 2
+SPRITE_W, SPRITE_H = 26, 34
+ARROW = [(0, 0), (0, 22), (5.5, 17), (9.5, 26), (13, 24.5), (9, 16), (16, 16)]
+HAND = [
+    [(5, 0), (9, 16)],
+    [(9, 8), (13, 18)],
+    [(13, 9), (17, 18)],
+    [(17, 10), (20.5, 19)],
+    [(5, 13), (20.5, 25)],
+    [(0.5, 11), (4.5, 19)],
+    [(2, 14), (9, 21)],
+]
+IBEAM = [[(4, 0), (6, 22)], [(1, 0), (9, 2)], [(1, 20), (9, 22)]]
+HOTSPOT = {"arrow": (0, 0), "hand": (7, 0), "text": (5, 11)}
+SPRITE_OF = {"pointer": "hand", "text": "text"}
 
 
 class Renderer:
@@ -46,6 +57,9 @@ class Renderer:
         self.layers = {k: v and k not in off for k, v in edl["layers"].items()}
         cap = Path(edl["capture"])
         tl = json.loads((cap / "timeline.json").read_text())
+        self.page = (0.0, 0.0, float(tl["width"]), float(tl["height"]))
+        self.base = tuple(edl.get("crop") or self.page)
+        self.ui = edl.get("output_scale", 1)
         self.frames = [(f["t"], str(cap / f["file"])) for f in tl["frames"]]
         self.digests = [f.get("digest", f["file"]) for f in tl["frames"]]
         self.ftimes = [t for t, _ in self.frames]
@@ -55,10 +69,10 @@ class Renderer:
         self.cur = edl["cursor"]
         self.click_out = [self.out_of(c["t"]) for c in self.cur["clicks"]]
         cs = edl["caption_style"]
-        self.f_cap = font(cs["font_size"], cs.get("font"))
-        self.f_badge = font(23, cs.get("font"))
-        self.f_title = font(80, cs.get("font"))
-        self.f_sub = font(38, cs.get("font"))
+        self.f_cap, self.f_badge, self.f_title, self.f_sub = (
+            font(round(size * self.ui), cs.get("font"))
+            for size in (cs["font_size"], 23, 80, 38)
+        )
         self.load = lru_cache(maxsize=6)(self._load)
         self.view = lru_cache(maxsize=12)(self._view)
         self.cap_layers = {}
@@ -102,7 +116,7 @@ class Renderer:
 
     def rect_at(self, t_out):
         if not self.layers.get("camera"):
-            return (0.0, 0.0, float(self.W), float(self.H))
+            return self.base
         cam = self.cam
         for p, q in zip(cam, cam[1:]):
             if p["t"] <= t_out <= q["t"]:
@@ -129,13 +143,19 @@ class Renderer:
             if st < m["t"]:
                 break
             if st <= m["t1"]:
-                u = ease_cubic((st - m["t"]) / max(m["t1"] - m["t"], 1e-9))
-                return (
-                    m["from"]["x"] + (m["to"]["x"] - m["from"]["x"]) * u,
-                    m["from"]["y"] + (m["to"]["y"] - m["from"]["y"]) * u,
-                )
+                u = (st - m["t"]) / max(m["t1"] - m["t"], 1e-9)
+                return cursor_point(m["from"], m["to"], m.get("bow"), u)
             pos = (m["to"]["x"], m["to"]["y"])
         return pos
+
+    def sprite_at(self, st):
+        """The sprite for the cursor the page itself showed under the pointer at source time `st`."""
+        kind = None
+        for k in self.cur.get("kinds", []):
+            if k["t"] > st:
+                break
+            kind = k["kind"]
+        return SPRITE_OF.get(kind, "arrow")
 
     def _load(self, path):
         return Image.open(path).convert("RGB")
@@ -156,14 +176,14 @@ class Renderer:
         d = ImageDraw.Draw(img)
         t = self.e["title"]
         d.text(
-            (self.W / 2, self.H / 2 - 36),
+            (self.W / 2, self.H / 2 - 36 * self.ui),
             t["text"],
             font=self.f_title,
             fill=(255, 255, 255),
             anchor="mm",
         )
         d.text(
-            (self.W / 2, self.H / 2 + 52),
+            (self.W / 2, self.H / 2 + 52 * self.ui),
             t["subtitle"],
             font=self.f_sub,
             fill=(150, 200, 255),
@@ -173,24 +193,51 @@ class Renderer:
 
     @staticmethod
     @lru_cache(maxsize=64)
-    def cursor_sprite(q):
-        scale, S = q / 20.0, 4
-        pts = [(0, 0), (0, 22), (5.5, 17), (9.5, 26), (13, 24.5), (9, 16), (16, 16)]
-        k = scale * S
-        img = Image.new("RGBA", (int(22 * k), int(32 * k)), (0, 0, 0, 0))
+    def cursor_sprite(q, kind="arrow"):
+        """(image, (x, y) of its hotspot in the image) for a sprite of size q."""
+        S = 4
+        k = q / 20.0 * S
+        img = Image.new("RGBA", (int(SPRITE_W * k), int(SPRITE_H * k)), (0, 0, 0, 0))
         d = ImageDraw.Draw(img)
         off = 2 * k
-        d.polygon(
-            [(off + x * k + 1.2 * k, off + y * k + 1.6 * k) for x, y in pts],
-            fill=(0, 0, 0, 70),
+        if kind == "arrow":
+            d.polygon(
+                [(off + x * k + 1.2 * k, off + y * k + 1.6 * k) for x, y in ARROW],
+                fill=(0, 0, 0, 70),
+            )
+            d.polygon(
+                [(off + x * k, off + y * k) for x, y in ARROW],
+                fill=(255, 255, 255, 255),
+                outline=(0, 0, 0, 255),
+                width=max(1, int(1.5 * k)),
+            )
+        else:
+            hand = kind == "hand"
+            black, white = (0, 0, 0, 255), (255, 255, 255, 255)
+            under, over = (black, white) if hand else (white, black)
+            for grow, fill in ((1.2, under), (0, over)):
+                for (x0, y0), (x1, y1) in HAND if hand else IBEAM:
+                    d.rounded_rectangle(
+                        [
+                            off + (x0 - grow) * k,
+                            off + (y0 - grow) * k,
+                            off + (x1 + grow) * k,
+                            off + (y1 + grow) * k,
+                        ],
+                        radius=(min(x1 - x0, y1 - y0) / 2 + grow) * k if hand else 0,
+                        fill=fill,
+                    )
+            for x in (9, 13, 17) if hand else ():
+                d.line(
+                    [(off + x * k, off + 10 * k), (off + x * k, off + 17 * k)],
+                    fill=black,
+                    width=max(1, int(0.9 * k)),
+                )
+        hx, hy = HOTSPOT[kind]
+        return (
+            img.resize((img.width // S, img.height // S), Image.LANCZOS),
+            ((off + hx * k) / S, (off + hy * k) / S),
         )
-        d.polygon(
-            [(off + x * k, off + y * k) for x, y in pts],
-            fill=(255, 255, 255, 255),
-            outline=(0, 0, 0, 255),
-            width=max(1, int(1.5 * k)),
-        )
-        return img.resize((img.width // S, img.height // S), Image.LANCZOS), off / S
 
     def ripple(self, img, box, age, z):
         """A rounded ring growing outward from the clicked element's box, never over its label,
@@ -198,7 +245,7 @@ class Renderer:
         if not (0 <= age <= RIPPLE):
             return None
         u = age / RIPPLE
-        g = ring(box, smooth(u), z, self.W, self.H)
+        g = ring(box, smooth(u), z, self.W, self.H, z * self.base[2] / self.W)
         if g is None:
             return None
         stroke, (x0, y0, x1, y1), (ox0, oy0, ox1, oy1) = g.stroke, g.line, g.outer
@@ -233,8 +280,8 @@ class Renderer:
         if ci in self.cap_layers:
             return self.cap_layers[ci]
         c = self.e["captions"][ci]
-        _, _, w, h = c["box"]
-        S = 4
+        w, h = (round(v * self.ui) for v in c["box"][2:])
+        S, ui = 4, self.ui
         layer = Image.new("RGBA", (w * S, h * S), (0, 0, 0, 0))
         ImageDraw.Draw(layer).rounded_rectangle(
             [0, 0, w * S - 1, h * S - 1],
@@ -242,7 +289,7 @@ class Renderer:
             fill=tuple(self.e["caption_style"]["background"]) + (255,),
         )
         layer = layer.resize((w, h), Image.LANCZOS)
-        cy, r = h // 2, 19
+        cy, r = h // 2, round(19 * ui)
         badge = Image.new("RGBA", (2 * r * S, 2 * r * S), (0, 0, 0, 0))
         d = ImageDraw.Draw(badge)
         outcome = c["kind"] == "outcome"
@@ -259,7 +306,7 @@ class Renderer:
                 joint="curve",
             )
         badge = badge.resize((2 * r, 2 * r), Image.LANCZOS)
-        x0 = (h - 2 * r) // 2 + 2
+        x0 = (h - 2 * r) // 2 + round(2 * ui)
         layer.alpha_composite(badge, (x0, cy - r))
         d = ImageDraw.Draw(layer)
         fg = tuple(self.e["caption_style"]["text"]) + (255,)
@@ -268,7 +315,11 @@ class Renderer:
                 (x0 + r, cy + 1), c["badge"], font=self.f_badge, fill=fg, anchor="mm"
             )
         d.text(
-            (x0 + 2 * r + 14, cy + 1), c["text"], font=self.f_cap, fill=fg, anchor="lm"
+            (x0 + 2 * r + 14 * ui, cy + 1),
+            c["text"],
+            font=self.f_cap,
+            fill=fg,
+            anchor="lm",
         )
         self.cap_layers[ci] = layer
         return layer
@@ -351,11 +402,13 @@ class Renderer:
                 press = any(
                     oc is not None and 0 <= t_out - oc <= 0.1 for oc in self.click_out
                 )
-                spr, off = self.cursor_sprite(
-                    int(round(20 * 1.3 * z * (0.85 if press else 1.0)))
+                kind = self.sprite_at(st)
+                spr, (hx, hy) = self.cursor_sprite(
+                    int(round(20 * 1.3 * z * (0.85 if press else 1.0))), kind
                 )
-                img.paste(spr, (int(round(px - off)), int(round(py - off))), spr)
+                img.paste(spr, (int(round(px - hx)), int(round(py - hy))), spr)
                 log["cursor"] = [round(px, 1), round(py, 1)]
+                log["sprite"] = kind
         if self.layers.get("captions"):
             for ci, c in enumerate(self.e["captions"]):
                 if c["span"][0] <= t_out <= c["span"][1]:
@@ -368,7 +421,8 @@ class Renderer:
                         layer.putalpha(
                             layer.getchannel("A").point(lambda v, k=k: int(v * k))
                         )
-                    img.paste(layer, (c["box"][0], c["box"][1]), layer)
+                    at = tuple(round(v * self.ui) for v in c["box"][:2])
+                    img.paste(layer, at, layer)
                     log["caption"] = list(c["box"])
         return img, log
 

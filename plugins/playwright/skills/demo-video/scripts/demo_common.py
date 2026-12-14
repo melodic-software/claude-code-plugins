@@ -1,6 +1,6 @@
 """Shared pieces of the demo-video pipeline: the one config home (defaults.json plus an optional
 override file), content-ink analysis of a capture, the gutter test for a camera rect, the eased-move
-timing rule, the page-change measure and the caption pill geometry. build_edl.py, produce.py and quality_control.py import it."""
+timing rule, the cursor path, the page-change measure and the caption pill geometry. build_edl.py, produce.py and quality_control.py import it."""
 
 import json
 import math
@@ -47,6 +47,30 @@ def load_config(override=None):
 def smooth(u):
     u = min(max(u, 0.0), 1.0)
     return u * u * u * (u * (u * 6 - 15) + 10)
+
+
+def cursor_point(frm, to, bow, u):
+    """Where the cursor is at time share `u` of a move: cubic ease-in-out along a Bezier path whose handles sit
+    off the straight line by the signed fractions `bow` ([start, end]) of the travel; no bow is a straight line.
+    cursor_path.mjs holds the same expression for the recorder, operation for operation."""
+    u = min(max(u, 0.0), 1.0)
+    e = (
+        4 * u * u * u
+        if u < 0.5
+        else 1 - ((-2 * u + 2) * (-2 * u + 2) * (-2 * u + 2)) / 2
+    )
+    s = 1 - e
+    dx, dy = to["x"] - frm["x"], to["y"] - frm["y"]
+    b0, b1 = bow or (0, 0)
+    p1 = (frm["x"] + dx / 3 - b0 * dy, frm["y"] + dy / 3 + b0 * dx)
+    p2 = (frm["x"] + (2 * dx) / 3 - b1 * dy, frm["y"] + (2 * dy) / 3 + b1 * dx)
+    return tuple(
+        s * s * s * frm[k]
+        + 3 * s * s * e * p1[i]
+        + 3 * s * e * e * p2[i]
+        + e * e * e * to[k]
+        for i, k in enumerate(("x", "y"))
+    )
 
 
 @lru_cache(maxsize=16)

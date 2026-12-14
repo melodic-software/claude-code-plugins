@@ -21,8 +21,14 @@ Narration (--audio-dir DIR): per caption one clip, DIR/<step>[.outcome|.results]
 its words.json (the /speech:narrate output layout) or DIR/<step>[...].wav|.m4a. Leading silence is
 trimmed to the first word. A step's cursor travel or hold stretches until its clips fit.
 
+A replay that marks a component (demo.crop) gets a frame shaped by that component instead of the page: the crop
+stays fixed, and the title, camera and captions are off, since the component fills the frame.
+
+A step slowed for capture (demo.click with animate) plays its recorded motion back at real speed; a step recorded
+frame by frame (demo.animate) plays one captured frame per output frame.
+
 usage: build_edl.py CAPTURE_DIR SCRIPT.json OUT_EDL.json [--audio-dir DIR] [--style produced|plain]
-                    [--layers title=on,camera=off,...] [--config FILE] [--font FILE]
+                    [--layers title=on,camera=off,...] [--output-scale N] [--config FILE] [--font FILE]
 exit: 0 written, 1 the plan breaks a rule (each broken rule printed)
 """
 import argparse
@@ -33,11 +39,13 @@ from pathlib import Path
 
 import numpy as np
 
-from demo_common import (SMOOTH_PEAK_A, SMOOTH_PEAK_V, Ink, anchor_box, clip_duration, edge_ink, load_config, move_duration,
-                         page_change, pill_width, smooth)
+from crop_geometry import crop_box, crop_scale
+from demo_common import (SMOOTH_PEAK_A, SMOOTH_PEAK_V, Ink, anchor_box, clip_duration, cursor_point, edge_ink, load_config,
+                         move_duration, page_change, pill_width, smooth)
 
 LAYERS = ('title', 'camera', 'cursor', 'ripple', 'captions', 'narration')
 STYLE_OFF = {'produced': set(), 'plain': {'title', 'camera', 'captions'}}
+CROP_OFF = ('title', 'camera', 'captions')
 
 
 def parse_layers(style, spec, audio_dir=None):
@@ -202,12 +210,14 @@ def main(argv=None):
     ap.add_argument('--audio-dir')
     ap.add_argument('--style', choices=sorted(STYLE_OFF), default='produced')
     ap.add_argument('--layers', default='')
+    ap.add_argument('--output-scale', type=int, default=1,
+                    help='output px per page px: 2 renders a 1920x1080 page at 3840x2160 (default 1)')
     ap.add_argument('--config')
     ap.add_argument('--font')
     a = ap.parse_args(argv)
     cfg = load_config(a.config)
     P, CAM, MOT, CAP, NAR = cfg['pacing'], cfg['camera'], cfg['motion'], cfg['captions'], cfg['narration']
-    still = MOT['min_still_between_moves']
+    still, fps = MOT['min_still_between_moves'], cfg['output']['fps']
     layers = parse_layers(a.style, a.layers, a.audio_dir)
     cap = Path(a.capture).resolve()
     tl = json.loads((cap / 'timeline.json').read_text())
@@ -216,6 +226,30 @@ def main(argv=None):
     ev, frames = tl['events'], tl['frames']
     ftimes = [f['t'] for f in frames]
     full = [0.0, 0.0, float(W), float(H)]
+    errs = []
+
+    def refuse(problem, rules):
+        Path(a.out).unlink(missing_ok=True)
+        raise SystemExit(problem + ':\n  ' + '\n  '.join(rules))
+
+    out_scale = a.output_scale
+    if out_scale < 1:
+        refuse('output scale', [f'--output-scale must be 1 or more, got {out_scale}'])
+    crops = [e['box'] for e in ev if e['name'] == 'crop']
+    crop, out_w, out_h = None, W * out_scale, H * out_scale
+    if crops:
+        if len(crops) > 1:
+            refuse('crop', ['a replay crops to one component: call demo.crop once'])
+        if not contains(full, crops[0]):
+            refuse('crop', [f'crop component {crops[0]} is not inside the {W}x{H} page; scroll it into view in the replay'])
+        out_scale = crop_scale(crops[0], out_w, out_h, CAM['crop_padding'], dsf)
+        crop, out_w, out_h = crop_box(crops[0], W, H, CAM['crop_padding'], out_scale)
+        layers.update(dict.fromkeys(CROP_OFF, False))
+    elif out_scale > 1:
+        need = out_scale * (CAM['zmax'] if layers['camera'] else 1)
+        if dsf < need:
+            refuse('output scale', [f'{out_w}x{out_h} output needs a capture at device scale {need:g} or more (output scale x '
+                                    f'camera.zmax), got {dsf:g}; record again with DEMO_DSF={math.ceil(need)}'])
 
     def capture_at(t):
         return cap / frames[max(0, bisect.bisect_right(ftimes, t) - 1)]['file']
@@ -235,24 +269,42 @@ def main(argv=None):
     start_t = next(e['t'] for e in ev if e['name'] == 'start')
     end_t = next(e['t'] for e in ev if e['name'] == 'end')
     moves = [e for e in ev if e['name'] == 'move']
-    errs = []
     for s in order:
-        for need in ('move', 'click', 'settled'):
+        hover = first(s, 'hover')
+        if hover and first(s, 'click'):
+            errs.append(f'step {s}: mixes a hover with a click (a hover is a step of its own)')
+        for need in ('move',) if hover else ('move', 'click', 'settled'):
             if first(s, need) is None:
-                errs.append(f'step {s}: no {need} event (each step is a demo.click ... demo.settle)')
+                errs.append(f'step {s}: no {need} event (each step is a demo.click or demo.animate ... demo.settle, or one demo.hover)')
+        stepped = first(s, 'stepped')
+        if stepped and stepped['fps'] != fps:
+            errs.append(f"step {s}: recorded frame by frame at {stepped['fps']} fps, but output.fps is {fps}; record again with "
+                        'the same --config')
     if errs:
-        Path(a.out).unlink(missing_ok=True)
-        raise SystemExit('capture is not a demo replay:\n  ' + '\n  '.join(errs))
+        refuse('capture is not a demo replay', errs)
+    slow = tl.get('animation_slow', 1)
+    animated = {e['step'] for e in ev if e['name'] == 'animation'}
 
     infos = {s: script.get('steps', {}).get(s, {}) for s in order}
     steps = []
     for i, s in enumerate(order):
-        ck, st, typ = first(s, 'click'), last(s, 'settled'), first(s, 'type')
+        hover = first(s, 'hover')
+        ck, st, typ = (hover, {'t': hover['t']}, None) if hover else (first(s, 'click'), last(s, 'settled'), first(s, 'type'))
         mv = next((e for e in reversed(by[s]) if e['name'] == 'move' and e['t'] <= ck['t']), first(s, 'move'))
         nav = (ck.get('url') or '') != (st.get('url') or ck.get('url') or '')
-        steps.append({'id': s, 'mv': mv, 'ck': ck, 'st': st, 'typ': typ, 'navigates': nav,
+        steps.append({'id': s, 'mv': mv, 'ck': ck, 'st': st, 'typ': typ, 'navigates': nav, 'hover': hover,
+                      'stepped': first(s, 'stepped'),
                       'caption': infos[s].get('caption', s), 'outcome': infos[s].get('outcome'),
                       'target_box': ck['box'], 'block': ck.get('block')})
+
+    unseen = [s['id'] for s in steps if s['navigates'] and (s['id'] in animated or s['stepped'])]
+    if unseen:
+        refuse('animated navigation', [f'step {s}: animate on a navigating step shows nothing: the source between the press and the '
+                                       'settled page never reaches the video' for s in unseen])
+    if crop:
+        outside = [s['id'] for s in steps if not contains(crop, s['target_box'])]
+        if outside:
+            refuse('crop', [f'step {s}: its target is outside the crop {[round(v, 1) for v in crop]}' for s in outside])
 
     change_min = cfg['quality_control']['nav_change_min']
 
@@ -349,17 +401,22 @@ def main(argv=None):
     seg(start_t, steps[0]['mv']['t'], P['lead_in'], steps[0]['id'], 'lead')
     for k, stp in enumerate(steps):
         s, mv, ck, st, typ = stp['id'], stp['mv'], stp['ck'], stp['st'], stp['typ']
+
+        def real(src0, src1, paced, floor=0.0):
+            """Output seconds of a post-click segment: its pacing value, or its own length at real speed when
+            the step was slowed for capture."""
+            return max((src1 - src0) / slow if s in animated else paced, floor)
         seg(mv['t'], mv['t1'], max(P['move'], stp.get('travel', 0.0)), s, 'move')
         seg(mv['t1'], ck['t'], P['pre_click'], s, 'pre-click')
         if typ:
             typed = first(s, 'typed')
             ms = stp['modal_at']
             if ms is None:
-                seg(ck['t'], typ['t'], P['open_modal'], s, 'open')
+                seg(ck['t'], typ['t'], real(ck['t'], typ['t'], P['open_modal']), s, 'open')
             else:
                 frac = (ms - ck['t']) / max(typ['t'] - ck['t'], 1e-9)
-                seg(ck['t'], ms, P['open_modal'] * frac, s, 'open')
-                seg(ms, typ['t'], max(P['open_modal'] * (1 - frac), still + stp.get('type_move', 0.0)), s, 'modal')
+                seg(ck['t'], ms, real(ck['t'], ms, P['open_modal'] * frac), s, 'open')
+                seg(ms, typ['t'], real(ms, typ['t'], P['open_modal'] * (1 - frac), still + stp.get('type_move', 0.0)), s, 'modal')
             keys = [e['t'] for e in by[s] if e['name'] == 'key'] or [typ['t']]
             bounds = [typ['t']] + keys[1:] + [typed['t']]
             for k0, k1 in zip(bounds, bounds[1:]):
@@ -374,22 +431,32 @@ def main(argv=None):
             stp['exit_ease'] = out_d
             forbidden.append((press + 1e-3, st['t']))
         elif typ:
-            seg(typed['t'], st['t'], P['typed_to_settle'], s, 'results')
-        else:
-            seg(ck['t'], st['t'], P['typed_to_settle'], s, 'settle')
+            seg(typed['t'], st['t'], real(typed['t'], st['t'], P['typed_to_settle']), s, 'results')
+        elif stp['stepped']:
+            sp = stp['stepped']
+            mid = sp['t'] + 0.5 / fps
+            end = mid + sp['frames'] / fps
+            segments[-1]['src1'] = mid
+            seg(mid, end, sp['frames'] / fps, s, 'stepped')
+            seg(end, max(st['t'], end), P['typed_to_settle'], s, 'settle')
+        elif not stp['hover']:
+            seg(ck['t'], st['t'], real(ck['t'], st['t'], P['typed_to_settle']), s, 'settle')
         nxt_mv = steps[k + 1]['mv']['t'] if k + 1 < len(steps) else None
         lr = stp.get('land_rect')
         in_d = move_duration(full, lr, 0.0, W, MOT) if lr else 0.0
         stp['land_ease'] = in_d
-        if nxt_mv is None:
+        if stp['hover']:
+            dur = stp['hover'].get('hold') or P['hold']
+        elif nxt_mv is None:
             dur = (P['after_cut'] + in_d if stp['navigates'] else 0.0) + P['end_hold']
         elif stp['navigates']:
             dur = max(P['hold'], P['after_cut'] + in_d + 1.0)
         else:
-            dur = P['hold']
+            # A crop has no camera drift to break a still, so the settle before the hold counts against the limit.
+            dur = min(P['hold'], cfg['quality_control']['still_max'] - P['typed_to_settle']) if crop else P['hold']
         read = read_seconds(stp['outcome'], CAP) if stp['outcome'] and layers['captions'] else 0.0
         dur = max(dur, P['after_cut'] + in_d + read)
-        seg(st['t'], nxt_mv if nxt_mv else min(st['t'] + 1.5, end_t), dur, s, 'hold')
+        seg(st['t'], nxt_mv if nxt_mv else min(st['t'] + (dur if stp['hover'] else 1.5), end_t), dur, s, 'hold')
         segments[-1]['read'] = round(read, 4)
     for e in ev:
         if e['name'] == 'loading':
@@ -413,6 +480,8 @@ def main(argv=None):
         for j, sg in enumerate(segments):
             sg['out0'] = round(o, 4)
             o += sg['dur']
+            if j + 1 < len(segments) and segments[j + 1]['kind'] == 'stepped':
+                o = math.ceil(o * fps - 1e-6) / fps
             sg['out1'] = round(o, 4)
             jump = j > 0 and abs(sg['src0'] - segments[j - 1]['src1']) > 1e-3
             sg['transition_in'] = {'type': 'cut'} if jump else None
@@ -512,8 +581,6 @@ def main(argv=None):
 
     cuts = [sg['out0'] for sg in segments[1:] if sg['transition_in'] and sg['transition_in']['type'] == 'cut']
     nav_cuts = [hold_seg(k)['out0'] for k, stp in enumerate(steps) if stp['navigates']]
-
-    fps = 30
 
     def capture_idx(st):
         i = max(0, bisect.bisect_right(ftimes, st) - 1)
@@ -691,6 +758,7 @@ def main(argv=None):
             for c in cam:
                 if t_e + 1e-6 < c['t'] <= (nxt[0] if nxt else total) + 1e-6 and c['rect'] == r:
                     c['rect'] = tgt
+            r = tgt
     cam.sort(key=lambda c: c['t'])
 
     def rect_at(t):
@@ -709,9 +777,7 @@ def main(argv=None):
             if st < m['t']:
                 break
             if st <= m['t1']:
-                u = (st - m['t']) / max(m['t1'] - m['t'], 1e-9)
-                u = 4 * u ** 3 if u < 0.5 else 1 - (-2 * u + 2) ** 3 / 2
-                return (m['from']['x'] + (m['to']['x'] - m['from']['x']) * u, m['from']['y'] + (m['to']['y'] - m['from']['y']) * u)
+                return cursor_point(m['from'], m['to'], m.get('bow'), (st - m['t']) / max(m['t1'] - m['t'], 1e-9))
             pos = (m['to']['x'], m['to']['y'])
         return pos
 
@@ -802,7 +868,8 @@ def main(argv=None):
     edl = {
         'version': 1,
         'capture': str(cap),
-        'width': W, 'height': H, 'fps': 30, 'dsf': dsf,
+        'width': out_w, 'height': out_h, 'fps': fps, 'dsf': dsf,
+        'output_scale': round(out_scale, 6), 'crop': crop,
         'total': round(total, 4),
         'style': a.style,
         'layers': layers,
@@ -818,7 +885,8 @@ def main(argv=None):
         'camera': cam,
         'cursor': {
             'start': moves[0]['from'],
-            'moves': [{k: e[k] for k in ('t', 't1', 'from', 'to')} for e in moves],
+            'moves': [{k: e[k] for k in ('t', 't1', 'from', 'to', 'bow') if k in e} for e in moves],
+            'kinds': [{'t': e['t'], 'kind': e['kind']} for e in ev if e['name'] == 'cursor'],
             'clicks': [{'t': e['t'], 'x': e['x'], 'y': e['y'], 'box': e['box']} for e in ev if e['name'] == 'click'],
             'hidden_from': hidden_from,
         },

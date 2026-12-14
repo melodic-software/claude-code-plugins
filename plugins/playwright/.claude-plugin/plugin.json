@@ -57,6 +57,12 @@
       "description": "Add a voice-over through /speech:narrate when the speech plugin is installed. Off by default.",
       "default": false
     },
+    "demo_attach_max_mb": {
+      "type": "number",
+      "title": "Demo video: largest attachment",
+      "description": "Largest demo video /playwright:demo-video attaches to a pull request from a local session, in MB of 1,000,000 bytes. A larger file is reported, not attached. The default is GitHub's limit for a video in a repository on a free plan; raise it when your plan allows more.",
+      "default": 10
+    },
     "cli_update_hint": {
       "type": "string",
       "title": "Update hint for the CLI",
