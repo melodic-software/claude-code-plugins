@@ -17,6 +17,10 @@
     {
       "answer": "- `native_suggestions: off (default)`",
       "why": "wrong layer"
+    },
+    {
+      "answer": "- `native_suggestions: off (docs/conventions/implementation.yaml; user option maybe is invalid and dropped)`",
+      "why": "extra text inside the layer parentheses"
     }
   ]
 }

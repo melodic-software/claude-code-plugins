@@ -238,7 +238,7 @@
         "gaming:dlss5": 10,
         "harness-memory:audit": 8,
         "implementation:implement": 7,
-        "implementation:implement-dispatch": 10,
+        "implementation:implement-dispatch": 11,
         "improvement:find": 9,
         "improvement:improve": 4,
         "instruction-placement:audit": 1,
