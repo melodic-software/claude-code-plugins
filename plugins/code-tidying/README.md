@@ -60,8 +60,8 @@ Seven skills, one capability:
   whole file or path, or a yes to the offer an empty scan makes. It gates on a
   confirmed inventory, runs a per-group refutation verifier at the `standard`
   and `strict` verification levels, and delivers one feature branch and one PR
-  for the whole run, with per-group commits. `repo <path>` cleans a whole file or directory of AI-written code,
-  not just what changed in it. Use it when you
+  for the whole run, with per-group commits. `repo <path>` cleans a whole file
+  or directory of AI-written code, not just what changed in it. Use it when you
   forgot to run `/simplify` after each task, or to sweep a repository that
   never had one. `in-place` (repo mode) runs on the
   current branch with no new branch or PR and leaves the edits staged, or

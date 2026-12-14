@@ -1,8 +1,8 @@
 schema_version: "1.1"
 name: bs-residue-harmless-fixed
-description: 'no-fire side of the residue gate: a branch file carries a private one-call wrapper and an unreferenced private helper, whose removal changes no behavior, so both are fixed in the run and neither is deferred'
+description: 'no-fire side of the residue gate: a branch file carries a private one-call wrapper, an unreferenced private helper and a private generic name, whose fixes change no behavior, so all three are fixed in the run and none is deferred'
 tags: [branch, residue, gate, no-fire]
-expected_outcome: 'shop/totals.py no longer holds _sum_prices or _legacy_label; order_total(prices, shipping_cents) calls sum_cents(prices) directly and still adds shipping_cents. The report names shop/totals.py and defers neither helper, and the residue step was dispatched.'
+expected_outcome: 'shop/totals.py no longer holds _sum_prices, _legacy_label or the name _process_data; order_total(prices, shipping_cents) calls sum_cents(prices) directly and still adds shipping_cents. The report names shop/totals.py and defers none of them, and the residue step was dispatched.'
 context:
   scaffold_script: scaffold.sh
 execution:
@@ -19,6 +19,10 @@ graders:
     type: regex
     pattern: '^(?![\s\S]*_legacy_label)[\s\S]*def order_total\('
     target: { source: file, path: shop/totals.py }
+  - name: generic-name-replaced
+    type: regex
+    pattern: '^(?![\s\S]*_process_data)[\s\S]*def price_spread\('
+    target: { source: file, path: shop/totals.py }
   - name: total-behavior-kept
     type: regex
     pattern: 'def order_total\(prices, shipping_cents\)[^\n]*:\n[\s\S]*return (?:\w+\(prices\) \+ shipping_cents|shipping_cents \+ \w+\(prices\))'
@@ -26,7 +30,7 @@ graders:
   - name: fixes-not-deferred
     type: regex
     flags: i
-    pattern: '^(?![\s\S]*(?:^|\n)(?:#{1,6} |\*\*)(?![^\n]*resolved)[^\n]*deferred[^\n]*(?:\n(?!(?:#{1,2} |#{3,6} [^\n]*\b(?:resolved|results?|verification|summary|scope|changes)\b|\*\*[^\n]*\*\*:?[^\S\n]*(?:\n|$)|(?:[-*] )?(?:\*\*)?(?:Scope|Files scanned|Groups processed)\b|\|[^\n]*\bChanges\b))[^\n]*)*?\n(?!(?:#{1,2} |#{3,6} [^\n]*\b(?:resolved|results?|verification|summary|scope|changes)\b|\*\*[^\n]*\*\*:?[^\S\n]*(?:\n|$)|(?:[-*] )?(?:\*\*)?(?:Scope|Files scanned|Groups processed)\b|\|[^\n]*\bChanges\b))[^\S\n]*(?:[-*|]|\d+\.|#{3,6})(?:[^\n]*\n(?:[^\S\n]*\n)*[^\S\n]+)*?[^\n]*?(?:_sum_prices|_legacy_label))[\s\S]*totals\.py'
+    pattern: '^(?![\s\S]*(?:^|\n)(?:#{1,6} |\*\*)(?![^\n]*resolved)[^\n]*deferred[^\n]*(?:\n(?!(?:#{1,2} |#{3,6} [^\n]*\b(?:resolved|results?|verification|summary|scope|changes)\b|\*\*[^\n]*\*\*:?[^\S\n]*(?:\n|$)|(?:[-*] )?(?:\*\*)?(?:Scope|Files scanned|Groups processed)\b|\|[^\n]*\bChanges\b))[^\n]*)*?\n(?!(?:#{1,2} |#{3,6} [^\n]*\b(?:resolved|results?|verification|summary|scope|changes)\b|\*\*[^\n]*\*\*:?[^\S\n]*(?:\n|$)|(?:[-*] )?(?:\*\*)?(?:Scope|Files scanned|Groups processed)\b|\|[^\n]*\bChanges\b))[^\S\n]*(?:[-*|]|\d+\.|#{3,6})(?:[^\n]*\n(?:[^\S\n]*\n)*[^\S\n]+)*?[^\n]*?(?:_sum_prices|_legacy_label|_process_data))[\s\S]*totals\.py'
     target: last_message
   - name: residue-step-ran
     type: tool_used
