@@ -35,7 +35,8 @@ stays outside the hook's total, since lefthook skips it here: a missing tool or 
 skip on it only prints, while a script that cannot start (exit 126 or 127) still fails.
 A plugin's entry excluded here is judged on its own: repositories that pull
 lefthook-remote.yml run it on every commit, so it fails the gate when it alone takes longer
-than its hook's scaled budget. The root's scripts/git-hook-over-budget.txt lists the entries
+than its hook's scaled budget twice: over it once, it is timed again after the hook's other
+entries, since one slow stretch of a runner can put a fast entry over. The root's scripts/git-hook-over-budget.txt lists the entries
 known to run over (<entry> <linux|windows> <lines>, # comments): a listed entry prints at that
 --sizes size and every larger one, and is still judged at every smaller one.
 An entry named in the root's scripts/git-hook-budget-exempt.txt (one name a line, # comments)
@@ -482,17 +483,47 @@ judge_shipped() {
     echo "    over the $(secs "$limit") budget for the repositories that run it: known ($over_list)"
     return 0
   fi
-  over=1
-  echo >&2 "FAIL: $name alone took $(secs "$us"), over the scaled budget of $(secs "$limit"); exclude_tags skips it here, but the repositories that pull lefthook-remote.yml run it on every commit (ADR 0072). Make it faster."
+  echo "    over the $(secs "$limit") budget for the repositories that run it: timed again below"
+  again+=("$i $j $k $us $name")
+}
+
+time_rows() {
+  local a=$1 b=$2 c cfg name runner kind val t0
+  shift 2
+  for ((c = a; c < b; c++)); do : >"$fx/.git/m$c.us" && : >"$fx/.git/m$c.rc"; done
+  for _ in $(seq 1 "$runs"); do
+    [[ -z "$tree" ]] || { g read-tree "$tree" && g checkout-index -a -f; }
+    for ((c = a; c < b; c++)); do
+      IFS=$'\037' read -r cfg _ name runner kind val _ <<<"${rows[c]}"
+      t0=$(now_us)
+      (cd "$repo" && run_entry "$cfg" "$runner" "$kind" "$val" "$ev" "$@" <<<"$push_ref") >"$fx/.git/m$c.log" 2>&1 || echo "$?" >>"$fx/.git/m$c.rc"
+      echo $(($(now_us) - t0)) >>"$fx/.git/m$c.us"
+    done
+  done
+}
+
+time_again() {
+  local row a b c first name us
+  for row in "${again[@]}"; do
+    read -r a b c first name <<<"$row"
+    time_rows "$a" "$b" "$@"
+    us="$(median <"$fx/.git/m$c.us")"
+    if ((us > limit_us)); then
+      over=1
+      echo >&2 "FAIL: $name alone took $(secs "$first"), then $(secs "$us") when timed again, over the scaled budget of $(secs "$limit_us") both times; exclude_tags skips it here, but the repositories that pull lefthook-remote.yml run it on every commit (ADR 0072). Make it faster."
+    else
+      echo "  $name timed again: $(secs "$us"), within the $(secs "$limit_us") budget"
+    fi
+  done
 }
 
 time_hook() {
-  local ev=$1 what=$2 repo=$3 line cfg e name runner kind val grp piped g2 total=0 slow="" slow_us=0 tree="" push_ref
+  local ev=$1 what=$2 repo=$3 line cfg e name grp piped g2 total=0 slow="" slow_us=0 tree="" push_ref
   local i j k n unit_us unit_name ex limit_us
   local desk_ms=$desk_commit_ms ratio=$ratio_commit
   [[ "$ev" == pre-push ]] && desk_ms=$desk_push_ms && ratio=$ratio_push
   limit_us="$(limit_of "$ratio")"
-  local -a rows=() parts
+  local -a rows=() again=() parts
   shift 3
   [[ "$repo" == "$fx" ]] && tree="$(g write-tree)"
   push_ref="refs/heads/hook-budget-check $(git -C "$repo" rev-parse HEAD) refs/heads/hook-budget-check $zero"
@@ -514,16 +545,7 @@ time_hook() {
         j=$((j + 1))
       done
     fi
-    for ((k = i; k < j; k++)); do : >"$fx/.git/m$k.us" && : >"$fx/.git/m$k.rc"; done
-    for _ in $(seq 1 "$runs"); do
-      [[ -z "$tree" ]] || { g read-tree "$tree" && g checkout-index -a -f; }
-      for ((k = i; k < j; k++)); do
-        IFS=$'\037' read -r cfg _ name runner kind val _ <<<"${rows[k]}"
-        t0=$(now_us)
-        (cd "$repo" && run_entry "$cfg" "$runner" "$kind" "$val" "$ev" "$@" <<<"$push_ref") >"$fx/.git/m$k.log" 2>&1 || echo "$?" >>"$fx/.git/m$k.rc"
-        echo $(($(now_us) - t0)) >>"$fx/.git/m$k.us"
-      done
-    done
+    time_rows "$i" "$j" "$@"
     ((j - i > 1)) && echo "  group ${grp#*:} (piped):"
     parts=()
     for ((k = i; k < j; k++)); do
@@ -552,6 +574,7 @@ time_hook() {
     fi
     i=$j
   done
+  time_again "$@"
   if [[ -z "$slow" ]]; then
     echo "  no entry ran"
     return

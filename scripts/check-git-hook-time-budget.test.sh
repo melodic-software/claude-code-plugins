@@ -174,6 +174,15 @@ if ((rc == 1)) && [[ "$out" == *"FAIL: commit-entry alone took"*"repositories th
 else
   fail "the excluded entry should fail at 120 lines when its row starts at 400 (exit $rc): $out"
 fi
+cp "$r/.lefthook/pre-commit/commit-entry.sh" "$TMP/always-slow.sh"
+printf '%s\n' "[ -e '$TMP/slow-once' ] || { : >'$TMP/slow-once'; sleep 5; }" >"$r/.lefthook/pre-commit/commit-entry.sh"
+if out="$(gate --root "$r" --force --runs 1 --budget-ms $((400 * x)) 2>&1)" &&
+  [[ "$out" == *"commit-entry"*"timed again below"*"commit-entry timed again: "*"within the"* && "$out" != *FAIL:* ]]; then
+  ok "an excluded entry over budget once and within it when timed again passes"
+else
+  fail "an entry slow only the first time should pass on the second timing: $out"
+fi
+cp "$TMP/always-slow.sh" "$r/.lefthook/pre-commit/commit-entry.sh"
 other=windows
 ((x == 10)) && other=linux
 printf '%s\n' "commit-entry $other 120" >"$over"

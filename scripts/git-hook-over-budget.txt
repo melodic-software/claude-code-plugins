@@ -9,5 +9,5 @@ code-tidying-remote-comment-lint windows 120
 markdown-format-remote-format windows 120
 spelling-remote-lint windows 2000
 bash-format-remote-format windows 10000
-# Takes 2.3 s of a 2.35 s budget there; 10 files of 120 lines already take 1.6 s.
+# Takes 2.3 s of a 2.35 s budget there; one 120-line script already takes 1.6 s.
 powershell-format-remote-format windows 10000

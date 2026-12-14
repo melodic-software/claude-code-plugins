@@ -334,7 +334,9 @@ this repository's hook only: every repository that pulls `lefthook-remote.yml` s
 the gate timed it without judging it.
 
 - **Judged on its own.** A plugin job excluded here fails the hook budget gate when it alone takes
-  longer than its hook's scaled 3 s budget, at every size the gate runs.
+  longer than its hook's scaled 3 s budget, at every size the gate runs. A job over it once is timed
+  again after the others and fails only when over both times: one Windows job measured 79%, 83% and
+  103% of its budget in three CI runs of the same code.
 - **A floor, not the total.** The gate does not yet hold the sum of those jobs to 3 s, so a
   repository whose commit stages several file types can still go over with every job passing here.
 - **Formatting rules on.** This repository has no PSScriptAnalyzer settings, so the fixture timed the
