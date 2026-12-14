@@ -3,6 +3,12 @@
 All notable changes to the `implementation` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.3.2] - 2026-12-14
+
+### Fixed
+
+- With `native_suggestions` off, `/implementation:implement-dispatch` now names an invalid, dropped `native_suggestions` layer on its own line, so the Settings line stays exactly `native_suggestions: off (<layer>)`.
+
 ## [1.3.1] - 2026-12-14
 
 ### Changed
