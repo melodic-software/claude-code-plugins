@@ -2297,6 +2297,8 @@ for row in 'evals methodology split_policy' 'work-items attend-queue lane_app_sl
   render="plugins/$plugin/skills/$skill/SKILL.md: must render $key in skill content"
   unset_note="plugins/$plugin/skills/$skill/SKILL.md: must say that an empty $key, or one still showing \`\${\`, is unset"
   for body in "The value is \`\${user_config.$key}\` (empty, or still showing \`\${\`: unset)." \
+    "The value is \`\${user_config.$key}\` (empty, or still
+showing \`\${\`: unset)." \
     "The value is \`\${user_config.$key}\`." "Set \`$key\` first."; do
     reset_fixture
     make_plugin "$plugin" "$key"
@@ -2305,7 +2307,7 @@ for row in 'evals methodology split_policy' 'work-items attend-queue lane_app_sl
     out="$(run_fixture)"
     want_render=0 want_unset=0
     [[ "$body" == *user_config* ]] || want_render=1
-    [[ "$body" != *user_config* || "$body" == *"still showing"* ]] || want_unset=1
+    [[ "$body" != *user_config* || "${body//$'\n'/ }" == *"still showing"* ]] || want_unset=1
     if [[ "$(grep -cF "$render" <<<"$out")" == "$want_render" && "$(grep -cF "$unset_note" <<<"$out")" == "$want_unset" ]]; then
       ok "$skill body draws $want_render render and $want_unset unset failure(s) for $key: $body"
     else

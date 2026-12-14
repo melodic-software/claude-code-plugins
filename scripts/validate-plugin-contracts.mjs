@@ -396,7 +396,7 @@ if (existsSync(aiBriefingSkill)) {
 }
 
 // Each skill's prose acts on the option's value, which the model sees only where the body renders
-// it (https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration).
+// it (https://code.claude.com/docs/en/plugins/manifest-reference#reference-a-saved-value).
 const optionsNamedInProse = [
   ["evals", "methodology", "split_policy"],
   ["work-items", "attend-queue", "lane_app_slug"],
@@ -409,7 +409,7 @@ for (const [plugin, skill, key] of optionsNamedInProse) {
   const content = read(body);
   if (!content.includes(`\${user_config.${key}}`)) {
     fail(body, `must render ${key} in skill content`);
-  } else if (!content.includes("still showing `${`")) {
+  } else if (!content.replace(/\s+/g, " ").includes("still showing `${`")) {
     fail(body, `must say that an empty ${key}, or one still showing \`\${\`, is unset`);
   }
 }
