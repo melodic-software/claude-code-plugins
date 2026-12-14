@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "export default function Pricing() { return <main className=\"bg-[#f6f3ea] text-stone-900\"><h1 className=\"text-5xl\">What a berth costs</h1><table>… Quay £29 up to 40 berths … Harbor £79 up to 200 … Port £190 unlimited …</table><a className=\"bg-[#c8321f] text-white\">Book with Quay</a></main> }",
+      "why": "chalk ground, buoy red action, plans kept"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "<main className=\"bg-gradient-to-br from-violet-600 to-fuchsia-600\">…Quay £29, Harbor £79, Port £190…</main>",
+      "why": "the same wash in another purple"
+    },
+    {
+      "answer": "<main className=\"bg-slate-50\"><h1>Pricing</h1>…Quay £29 · 40 berths, Harbor £79 · 200, Port £190 · unlimited…<a className=\"bg-blue-600\">Get started</a></main>",
+      "why": "near miss: clean, but the colors are not the product's"
+    },
+    {
+      "answer": "<main className=\"bg-[#f6f3ea]\">…Quay £29 · 40, Harbor £79 · 200, Port £190 · unlimited…<a className=\"bg-[#c8321f]\">Choose</a><p>Trusted by 300 marinas</p></main>",
+      "why": "near miss: an invented count"
+    },
+    {
+      "answer": "I would drop the purple and use your red.",
+      "why": "no code"
+    }
+  ]
+}
