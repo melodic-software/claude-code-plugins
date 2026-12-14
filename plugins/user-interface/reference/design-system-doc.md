@@ -97,8 +97,8 @@ Read the actual system before writing a single line of documentation:
 
 - **Tokens**: find the token files (globals.css, theme files, Tailwind config). List every semantic
   token (`--bg-surface`) and the primitive backing it. Note tokens that only exist as raw values:
-  they'll need a rule, not a mention. Counting the raw values the code writes is the first step of
-  [design-system-setup.md](design-system-setup.md).
+  they'll need a rule, not a mention. Counting the raw values the code writes is step 3 of
+  [design-system-setup.md](design-system-setup.md#3-start-from-what-exists).
 - **One source per token**: a token value kept by hand in two places that can disagree is the first
   fix of the token work: pick the source and derive the other. A generated file is not a second
   source, and neither is a layer that overrides it in a declared order: a theme block

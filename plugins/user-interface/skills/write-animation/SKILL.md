@@ -41,6 +41,11 @@ Run them in order: steps 2 and 3 can end the run with no code, and that is a cor
 request to fix an animation that already exists takes "Fix an existing animation", below the steps,
 in place of steps 2 and 3.
 
+On a reduced-motion retrofit, a request to make an animation that already exists respect reduced
+motion, steps 2 and 3 are advisory: apply "Reduced motion" in
+[catalog.md](../../reference/animation/catalog.md) and write only the variant. When the animation
+fails the gate, say beside the variant that it should arguably go, and leave it in place.
+
 1. **Detect.** Write the userConfig values to
    `${CLAUDE_PLUGIN_DATA}/write-animation-user-config-${CLAUDE_SESSION_ID}.json` with the Write tool,
    never through a shell command, as one JSON object: `css_browser_target` =

@@ -142,7 +142,7 @@ The routes that get confused. Each pair is one question, not two skills to read.
 | `/user-interface:write-animation` / `/user-interface:audit performance` | Does it look wrong, or does it drop frames? | Looks wrong → `/user-interface:write-animation`. Drops frames → `/user-interface:audit performance`. |
 | `/user-interface:write-animation` / an `animation` capture | Do you know what the motion is doing? | No → the capture first. Yes → `/user-interface:write-animation`. |
 | `web-performance` / `/user-interface:write-animation` | Is the wait built in, or measured? | Built in (a delay, a long duration, a slow start) → `/user-interface:write-animation`, or `/user-interface:audit removal` when the motion should go. Measured (loading, frames, input delay) → `web-performance`. |
-| `/user-interface:audit review` / `opportunities` / `removal` | Is the motion bad, missing, or too much? | Bad → `review`. Missing → `opportunities`. Too much → `removal`. |
+| `/user-interface:audit motion` / `opportunities` / `removal` | Is the motion bad, missing, or too much? | Bad → `motion`. Missing → `opportunities`. Too much → `removal`. |
 | `color` / `shape-and-depth` | Is it the value, or what's built from it? | Palette, contrast, dark-mode values → `color`. Shadow, border, gradient, elevation → `shape-and-depth`. |
 | `typography` / `web-layout` | Is the text the subject, or one element in a layout? | Subject → `typography`. Element → `web-layout`. |
 | `component-api` / everything visual | Is the problem the props, or the pixels? | Props → `component-api`. Pixels → the matching visual skill. |
@@ -173,8 +173,8 @@ before starting the next.
   the smallest shared component, before finishing any one screen.
 - **Polishing an existing or generated app**, in this default order → `generic-defaults` (generated
   output only) → `/testing:run-e2e worst-case` (if enabled) → `layout-stability` → `touch` (when it
-  is used on a phone) → `/user-interface:audit motion` → `accessibility`, the floor.
-- **Cleaning up an app's motion** → `/user-interface:audit cleanup`, then
+  is used on a phone) → `/user-interface:audit tree motion` → `accessibility`, the floor.
+- **Cleaning up an app's motion** → `/user-interface:audit tree cleanup`, then
   `/user-interface:write-animation` for each opportunity the person said yes to, then
   `/user-interface:audit performance` on what it built.
 - **"Feels cheap"** → `layout-stability` first. It's the highest hit rate on that complaint. Only
@@ -203,7 +203,7 @@ The polish pass in these lines is the Refine pass, split by concern as Refine sa
 | It feels wrong on my phone | `touch` |
 | The animation is off | `/user-interface:write-animation` |
 | The motion across the whole app needs work | `/user-interface:audit tree cleanup` |
-| Where would motion help? | `/user-interface:audit opportunities` |
+| Where would motion help? | `/user-interface:audit tree opportunities` |
 | There is too much motion | `/user-interface:audit removal` |
 | The animation drops frames | `/user-interface:audit performance` |
 | It looks vibe-coded | `generic-defaults` |

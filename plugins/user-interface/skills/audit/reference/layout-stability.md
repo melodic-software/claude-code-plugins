@@ -43,7 +43,7 @@ Register the recorder before the page's own scripts run, so that it sees the fir
 - **Where the browser reports layout shifts** (test for the `layout-shift` entry type, never for the
   browser's name), observe those entries. Keep each one's time, score, the elements that moved with
   their boxes before and after, and whether the browser marked it as following recent input.
-  `/playwright:playwright` (if enabled) holds a recipe that does this.
+  The "Layout shifts" recipe in `/playwright:playwright` (if enabled) does this.
 - **Where it does not**, record the journey and step through the recording: the same element at a
   different place in two frames, with nothing the user did to move it, is a shift. Measure its box in
   both frames.

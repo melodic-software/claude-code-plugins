@@ -23,13 +23,14 @@ or touch user can reach it.
 
 Pick how it is presented by what the user is doing. Going deeper in a hierarchy is a push. A short
 task tied to the current screen is a sheet. Long, multi-step or immersive work gets a full screen or
-its own page. Always give a visible close control besides the swipe, and make Back close it. Tab
-switches are `view-swap` (`animation/behaviors.md`), not a presentation.
+its own page. Always give a visible close control besides the swipe, and make Back close it where the
+platform has one. Tab switches are `view-swap` (`animation/behaviors.md`), not a presentation.
 
 Sheets and drawers show one at a time. If an action inside a sheet needs another sheet, close the
 first and reopen it afterwards if needed. A short modal dialog (an alert, a confirmation, a brief
 result) may open on top of a sheet or dialog; on close, focus returns to the control that opened it.
-Never show more than one alert at once. In an app, the platform's own rule is in `types/app.md`.
+Never show more than one alert at once. In an app, the platform's own pattern wins
+where it differs.
 
 - **Pointer**: focus on opening and closing a dialog, WAI-ARIA Authoring Practices Guide, modal
   dialog pattern, "Keyboard Interaction",

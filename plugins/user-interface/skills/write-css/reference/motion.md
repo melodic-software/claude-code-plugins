@@ -303,7 +303,7 @@ Rules:
 - Both pages must include the rule.
 - View transitions, across pages or inside one, are for navigation and one-way changes, not a control
   the user can reverse: a running one is skipped, never retargeted (the `motion` concern,
-  "Interruption and exit").
+  "Interruption and exit"). The one exception is `theme-switch-that-crossfades-the-page`.
 - The default crossfade adds no movement and needs no reduced-motion guard. Put added slides inside
   `@media (prefers-reduced-motion: no-preference)`.
 - Where unsupported, the browser navigates as normal; write no fallback.
@@ -718,8 +718,7 @@ Rules:
 Why: one dash as long as the path slides into view, so a stroke looks drawn by hand with no script
 measuring it.
 
-Baseline: [`pathLength`](https://developer.mozilla.org/en-US/docs/Web/SVG/Reference/Attribute/pathLength#browser_compatibility),
-[`stroke-dashoffset`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/stroke-dashoffset#browser_compatibility).
+Baseline: [`stroke-dashoffset`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/stroke-dashoffset#browser_compatibility).
 
 Use it on any stroked shape: `circle`, `ellipse`, `line`, `path`, `polygon`, `polyline` or `rect`.
 
@@ -746,8 +745,9 @@ Use it on any stroked shape: `circle`, `ellipse`, `line`, `path`, `polygon`, `po
 
 Rules:
 
-- One `pathLength` on every shape lets shapes of different real lengths share one rule: the dash, gap
-  and offset are all read against it.
+- One [`pathLength`](https://developer.mozilla.org/en-US/docs/Web/SVG/Reference/Attribute/pathLength)
+  on every shape lets shapes of different real lengths share one rule: the dash, gap and offset are
+  all read against it.
 - To hide a line, the dash is the path length and the offset goes past it, strictly past with round
   or square caps: at an offset equal to the length a zero-length dash is left at the start, and the
   caps paint it as a dot. Make the gap at least the offset; with a shorter gap the next dash enters

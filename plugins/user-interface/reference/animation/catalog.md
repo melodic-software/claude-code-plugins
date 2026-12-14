@@ -556,7 +556,8 @@ from zero. Any of:
 
 - `@keyframes` or `animation:` on anything with an open and closed toggle (drawers, accordions,
   toggles, tabs, toasts);
-- a view transition driving a toggle, tab or open/close control inside its scope;
+- a view transition driving a toggle, tab or open/close control inside its scope, except the
+  whole-page theme crossfade that the `theming` concern's section 10 allows;
 - a key or identity that changes on the toggle, so the element remounts and replays its entrance
   even on a transition or a spring. Keep it mounted and change its state (`../types/web.md`, "Layout
   changes keep each element's identity"); one key per view in `behaviors.md` `view-swap` is correct;

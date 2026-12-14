@@ -121,10 +121,8 @@ drawing's stroke, such as a 24-unit drawing at 16px still rendering 2px or a 16p
    **Audit: Suggestion.** Stroked icons with square or butt caps where the rest of the interface is
    rounded.
 
-   Close a stroked path with `Z` (or `z`) instead of repeating its start point. `Z` joins the two
-   ends with `stroke-linejoin`. A path that only returns to its start point keeps two capped ends
-   there, so the corner shows a notch unless the cap and the join render alike, as round caps with
-   round joins do. The full note is `close-the-path` in `../../animation/svg.md`.
+   Close a stroked path with `Z` (or `z`) instead of repeating its start point, or the corner shows a
+   notch. Why, and when the two look the same, is `close-the-path` in `../../animation/svg.md`.
 
    Hunt for: a stroked, closed `d` whose last point repeats its first, with no `Z`.
 

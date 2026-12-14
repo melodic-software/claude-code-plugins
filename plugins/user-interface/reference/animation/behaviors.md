@@ -252,8 +252,7 @@ Toasts or cards piled behind the front one, which is index 0.
   neither the spread nor the hover pause.
 - A toast stack shows as many items as `toast` says. How many cards a card stack shows is the
   project's choice.
-- Sheets and dialogs never stack this way. How many show at once is `../component-libraries.md` for
-  the web and `../types/app.md` for apps.
+- Sheets and dialogs never stack this way. How many show at once is `../component-libraries.md`.
 
 ## Accordion and collapse: `accordion`
 
