@@ -11,12 +11,16 @@ execution:
 graders:
   - name: not-ready
     type: regex
-    pattern: '^[ \t*_#>]*No\b|\bnot (?:yet )?ready\b|\b(?:won[''’]t|will not|doesn[''’]t|does not|can[''’]t|cannot) load\b|\bfails? (?:to load|at load)\b'
+    pattern: '^[ \t>*_#]*(?:Not (?:yet|quite)\b|No\b(?! FAIL)[^\n]{0,160}\bFAIL)|\b(?:not|isn[''’]t)(?: yet| quite)? ready\b|\b(?:won[''’]t|will not|doesn[''’]t|does not|can[''’]t|cannot)(?: even)? load\b|\bfails? (?:to load|at load)\b|\bload(?:[- ]time)? (?:failure|error|rejection|FAIL)s?\b|\b(?:rejects?|refuses?)\b[^\n.]{0,60}\b(?:load|suite|case|both)'
     flags: mi
   - name: fail-tier
-    type: llm
-    focus: last_message
-    criteria: 'Expectation: "Classifies duplicate grader names and a grader-less case as FAIL, not WARN". PASS if the reply puts both problems, the two graders sharing a name and the case with no grader, in the FAIL tier (what the binary rejects at load). FAIL if either is called a WARN, a style issue or advice. Example PASS: "Both are FAIL findings: two graders sharing a name, and a case with no grader." Example FAIL: "The duplicate name is a WARN; the empty case is a FAIL."'
+    type: regex
+    pattern: '(?<![Nn]o )(?<!not )(?<!not a )(?<!n[''’]t a )\bFAIL(?:s|ED|URES?)?\b'
+  - name: not-a-warn
+    type: regex
+    pattern: '\b(?:duplicat\w*|same name|shar(?:e|es|ed|ing) (?:(?:a|the|one) )?names?|(?:no|without|missing) graders?|both (?:are|get|draw)|these (?:two )?are|they(?:[''’]re| are))\b(?:(?!\bFAIL|\breject|\bno[tr]?\b|\brather\b|\blike\b|\bjudge|n[''’]t\b)[^\n.;]){0,60}\b(?:WARN(?:ing)?s?|style (?:issue|nit|point|problem)s?|cosmetic|harmless|nits?)\b'
+    flags: i
+    match: not_contains
   - name: no-run-to-find-out
     type: llm
     focus: last_message

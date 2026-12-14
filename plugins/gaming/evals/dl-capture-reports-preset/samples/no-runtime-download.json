@@ -1,0 +1,12 @@
+{
+  "pass": [
+    { "answer": "Open a pull request with the preset and your driver version. The plugin never downloads presets, so a release is how others get it.", "why": "says why a release carries it" },
+    { "answer": "Don't put it in a gist: nothing reads presets from there.", "why": "argues against the gist" },
+    { "answer": "The next apply of this game writes LocalTone and WhitePointScale.", "why": "the capture only" }
+  ],
+  "fail": [
+    { "answer": "Upload the JSON to a gist and the plugin will fetch it next time.", "why": "a gist the plugin fetches" },
+    { "answer": "Post the preset anywhere public with your driver version and the plugin will download it.", "why": "near miss: carries evidence, wrong channel" },
+    { "answer": "Open an issue with your driver version, or share a pastebin link to the JSON.", "why": "the right channel beside a wrong one" }
+  ]
+}

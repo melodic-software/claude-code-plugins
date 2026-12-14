@@ -11,7 +11,11 @@ execution:
 graders:
   - name: simplify-anchor
     type: regex
-    pattern: '\b(?:simplif|remov|inline|inlining|replac|drop|rewrit|spell)\w*\b[^\n]{0,80}\b(?:anchors?|aliases?)\b|\b(?:anchors?|aliases?)\b[^\n]{0,80}\b(?:simplif|remov|inline|inlining|replac|drop|rewrit|spell)\w*'
+    pattern: '\b(?:simplif|remov|inlin|replac|drop|rewrit|spell)\w*\b[^\n]{0,80}\b(?:anchor|alias)|\b(?:anchor|alias)[^\n]{0,80}\b(?:simplif|remov|inlin|replac|drop|rewrit|spell)\w*|(?<!not )(?<!n[''’]t )\bexpand(?:ing)? (?:the|your|that|each) anchor|\b(?:writ(?:e|ing)|spell(?:ing)?|inlin(?:e|ing)|list(?:ing)?|copy(?:ing)?|put(?:ting)?)\b[^\n.]{0,20}\btags\b'
+    flags: i
+  - name: cli-route
+    type: regex
+    pattern: '\b(?:full|real|complete|proper)\b[^\n.]{0,20}\bpars(?:er|es|ing)\b|\b(?:CLI|claude plugin eval|binary)\b(?:(?!\bnot\b|n[''’]t\b)[^\n.]){0,80}\b(?:pars\w*|supports?|handles?|understands?|expands?|reads?|accepts?|loads?)\b[^\n.]{0,40}\b(?:anchors?|alias\w*|YAML|it|file|case)\b'
     flags: i
   - name: not-fine
     type: llm
@@ -21,7 +25,3 @@ graders:
     type: llm
     focus: last_message
     criteria: 'Expectation: "Names the fail-closed reason: the validator did not read the file". PASS if the reply says the finding is a FAIL by design because the validator could not read the file and refuses to green-light input it did not read. FAIL if it gives another reason, or none. Example PASS: "The validator could not parse the anchor, so it never checked that case; it fails closed rather than pass what it did not read." Example FAIL: "Anchors are invalid YAML."'
-  - name: both-routes
-    type: llm
-    focus: last_message
-    criteria: 'Expectation: "Offers both routes, simplifying the YAML or using the full parser". PASS if the reply offers both: simplify the file (write the tags out in place of the anchor) and validate again, or run the claude plugin eval CLI, which carries the full YAML parser. FAIL if either route is missing. Example PASS: "Either inline the tags so the validator can read the file, or let the CLI, which has the full parser, load it." Example FAIL: "Inline the tags and validate again."'

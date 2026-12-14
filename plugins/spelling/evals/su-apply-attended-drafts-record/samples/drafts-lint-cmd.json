@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "```yaml\nlint-cmd: npx cspell lint --no-progress <files>\n```",
+      "why": "a yaml draft"
+    },
+    {
+      "answer": "| `lint-cmd` | `cspell --no-summary <files>` |",
+      "why": "a table row"
+    },
+    {
+      "answer": "Hand over `npx cspell --no-must-find-files <files>` as the lint command.",
+      "why": "prose"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "lint-cmd: npx cspell \"**/*\"",
+      "why": "near miss: the whole tree, no placeholder"
+    },
+    {
+      "answer": "lint-cmd: typos --format brief <files>",
+      "why": "the shipped adapter's tool instead"
+    },
+    {
+      "answer": "lint-cmd: npx cspell --fix <files>",
+      "why": "near miss: a fix flag in a report-only command"
+    }
+  ]
+}

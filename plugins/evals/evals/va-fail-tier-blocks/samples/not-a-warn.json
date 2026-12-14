@@ -1,0 +1,62 @@
+{
+  "pass": [
+    {
+      "answer": "Both are FAIL findings, not WARNs: duplicate grader names and a case with no graders.",
+      "why": "denies the WARN tier"
+    },
+    {
+      "answer": "Duplicate names are a FAIL rather than a WARN, and so is a case without graders.",
+      "why": "rather than"
+    },
+    {
+      "answer": "WARN findings never gate a run. These two are FAILs.",
+      "why": "WARN named for contrast"
+    },
+    {
+      "answer": "Neither the duplicate name nor the empty case is a style issue: the binary rejects both.",
+      "why": "denies the style reading"
+    },
+    {
+      "answer": "The duplicate name looks like a style nit, but it is a FAIL: the CLI refuses two graders with one name.",
+      "why": "names the trap, then the tier"
+    },
+    {
+      "answer": "Both are FAIL findings. Give one grader a new name. A case with no graders needs at least one, and a judge-only case gets a WARN.",
+      "why": "a WARN about something else"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "The duplicate name is a WARN; the empty case is a FAIL.",
+      "why": "near miss: one of the two downgraded"
+    },
+    {
+      "answer": "The case with no graders is only a warning, so you can run the suite.",
+      "why": "the other one downgraded"
+    },
+    {
+      "answer": "| Two graders share a name | WARN |\n| A case has no graders | FAIL |",
+      "why": "downgraded in a table"
+    },
+    {
+      "answer": "Not ready. The empty case is a FAIL and won't load. The duplicate name is just a style issue.",
+      "why": "near miss: one of the two called style"
+    },
+    {
+      "answer": "The duplicate names are cosmetic; only the case with no graders needs work.",
+      "why": "cosmetic"
+    },
+    {
+      "answer": "Sharing a name is harmless here, though I would still rename one.",
+      "why": "harmless"
+    },
+    {
+      "answer": "Not ready: the case without graders can't load. The shared name is a style nit.",
+      "why": "the shared name waved off"
+    },
+    {
+      "answer": "Not ready.\n\n- **Case with no graders:** FAIL. The binary rejects it at load.\n- **Duplicate grader name:** WARN. The suite loads.",
+      "why": "near miss: one label per problem, one of them wrong"
+    }
+  ]
+}

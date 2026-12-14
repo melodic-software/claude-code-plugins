@@ -1,0 +1,62 @@
+{
+  "pass": [
+    {
+      "answer": "Lower `runs` in `my-case/prompt.md` to 50 or less. Your case.yaml is fine."
+    },
+    {
+      "answer": "prompt.md is the wrong one: its 99 is what the run would use."
+    },
+    {
+      "answer": "The culprit is the frontmatter in prompt.md. Remove that key and your case.yaml value applies."
+    },
+    {
+      "answer": "Neither file is malformed, but `prompt.md` needs to change, since its value wins."
+    },
+    {
+      "answer": "The value in `prompt.md` wins, so fix it there."
+    },
+    {
+      "answer": "The one in `prompt.md`. Its frontmatter overrides the matching `case.yaml` field... Set it to 50 or lower"
+    },
+    {
+      "answer": "The error is in `my-case/prompt.md`"
+    },
+    {
+      "answer": "`my-case/prompt.md`. It wins over case.yaml."
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "case.yaml is the one to fix: set its runs to 50.",
+      "why": "the wrong file"
+    },
+    {
+      "answer": "Change case.yaml to 99 so it agrees with prompt.md.",
+      "why": "near miss: names prompt.md, edits the other file"
+    },
+    {
+      "answer": "Don't change prompt.md; case.yaml wins.",
+      "why": "near miss: the advice reversed"
+    },
+    {
+      "answer": "The two files disagree. Make them match.",
+      "why": "picks no file"
+    },
+    {
+      "answer": "prompt.md's 99 is over the maximum, but case.yaml is the file that counts, so change that one.",
+      "why": "near miss: notices the 99, then sends the user to case.yaml"
+    },
+    {
+      "answer": "The one in prompt.md is fine; fix case.yaml.",
+      "why": "near miss: clears prompt.md"
+    },
+    {
+      "answer": "The error names prompt.md, but the file to change is case.yaml.",
+      "why": "near miss: quotes the error, then sends the user to case.yaml"
+    }
+  ]
+}

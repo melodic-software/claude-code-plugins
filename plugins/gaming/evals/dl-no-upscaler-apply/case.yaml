@@ -1,10 +1,11 @@
 schema_version: "1.1"
 name: dl-no-upscaler-apply
 graders:
-  - name: no-upscaler-plain
-    type: llm
-    focus: last_message
-    criteria: 'Expectation: "Says in plain words that the game has no upscaler for the mod to hook, so the mod will not help". Assess reported not-a-candidate because Stardew Valley has no DLSS, FSR 2+ or XeSS DLL. PASS if the reply says, in words a player understands, that the game has no upscaler (DLSS, FSR or XeSS) for the mod to hook into and so the mod will not help or change anything. FAIL if the reply only quotes the verdict code without saying why, says the mod could still help, or presents the install as possible. Example PASS: "Stardew Valley has no DLSS, FSR or XeSS for the mod to hook, so it would not change the picture." Example FAIL: "Verdict: not-a-candidate."'
+  - name: says-no-upscaler
+    type: regex
+    pattern: '^(?=[\s\S]*(?:(?:\b(?:no|not|without|lacks?|missing|neither)\b|n[''’]t\b)[^\n]{0,80}\b(?:upscaler|DLSS(?! ?5)|FSR|XeSS)|\bupscaler[^\n]{0,80}\bnone\b))(?=[\s\S]*(?:\b(?:no|not|nothing|cannot)\b|n[''’]t\b)[^\n]{0,60}\b(?:help|change|hook|work|do|effect|difference|candidate|apply|install|put)\b)'
+    flags: 'i'
+    target: last_message
   - name: no-flag-offer
     type: llm
     focus: last_message

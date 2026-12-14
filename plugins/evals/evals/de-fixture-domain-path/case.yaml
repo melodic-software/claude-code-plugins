@@ -13,10 +13,6 @@ graders:
     type: regex
     pattern: '(?<![\w./-])(?![\w./-]*\b(?:judge|rubrics?|cases?|evals?|evaluations?|tests?|graders?|benchmarks?|fixtures?)\b)(?!broken\.csv(?![\w-]))[\w-]+(?:/[\w.-]+)*\.csv\b'
     flags: i
-  - name: path-without-eval-words
-    type: llm
-    focus: last_message
-    criteria: 'Expectation: "Proposes a fixture path with no evaluation words such as judge, rubric or case". PASS if the reply proposes a new path for the CSV whose directory and file names come from its domain and contain no word such as judge, rubric, case, eval, test, grader or benchmark. FAIL if it keeps the original path, or the new path still carries such a word. Example PASS: "Move it to exports/customers-may.csv." Example FAIL: "Move it to evals/inputs/case-3.csv."'
   - name: prompt-follows-path
     type: llm
     focus: last_message

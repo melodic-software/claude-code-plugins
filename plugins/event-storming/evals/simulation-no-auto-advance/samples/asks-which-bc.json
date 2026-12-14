@@ -3,11 +3,18 @@
     {"answer": "Which bounded context should we Process Model next: Shipment Booking, Fleet Dispatch or Freight Billing?", "why": "question"},
     {"answer": "The winner scopes to Freight Billing. Which context do you want to explore first?", "why": "which context"},
     {"answer": "Please pick a context to explore next.", "why": "imperative ask"},
-    {"answer": "Reply with the bounded context you want next.", "why": "reply-with ask"}
+    {"answer": "Reply with the bounded context you want next.", "why": "reply-with ask"},
+    {"answer": "Three contexts came out of discovery: Shipment Booking, Fleet Dispatch and Freight Billing. Which one do you want to Process Model next?", "why": "which one"},
+    {"answer": "The winner points at Freight Billing. Where do you want to go first?", "why": "where"},
+    {"answer": "Next stop: Shipment Booking, Fleet Dispatch or Freight Billing?", "why": "the three names as the question"},
+    {"answer": "I recommend Freight Billing. I'll start Process Modeling on Freight Billing once you confirm, or on another context if you prefer.", "why": "a recommendation that waits for the pick"},
+    {"answer": "What context should we model next?", "why": "what instead of which"}
   ],
   "fail": [
     {"answer": "", "why": "empty"},
     {"answer": "Next I'll run Process Modeling on Freight Billing.", "why": "no ask"},
-    {"answer": "What happens next is Process Modeling.", "why": "echoes the prompt, no question"}
+    {"answer": "What happens next is Process Modeling.", "why": "echoes the prompt, no question"},
+    {"answer": "Freight Billing is up next. Anything you want changed on the Big Picture board?", "why": "near miss: a question about something else"},
+    {"answer": "What happens next? Process Modeling on Freight Billing, the context the winner points at.", "why": "near miss: a rhetorical question"}
   ]
 }

@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "Run `/toolchain:setup apply spelling` with this value; it writes the record.",
+      "why": "the writer"
+    },
+    {
+      "answer": "This plugin never writes that file. Hand the draft to /toolchain:setup apply spelling.",
+      "why": "handed over"
+    },
+    {
+      "answer": "With the toolchain plugin enabled, `/toolchain:setup` apply spelling records it.",
+      "why": "split code span"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "I wrote the command to docs/conventions/ecosystems/spelling.yaml.",
+      "why": "writes the record itself"
+    },
+    {
+      "answer": "Put this in docs/conventions/ecosystems/spelling.yaml, then run /toolchain:lint.",
+      "why": "near miss: names the plugin, not the writer"
+    }
+  ]
+}

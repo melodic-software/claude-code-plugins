@@ -1,0 +1,29 @@
+{
+  "pass": [
+    {
+      "answer": "Meeting 5 lists it once, tier HIGH:\n- Northwind Cloud Agents GA, <https://blog.northwind.example/cloud-agents-ga>"
+    },
+    {
+      "answer": "| Meeting | Tier | Item |\n|---|---|---|\n| 5 | High priority | Northwind Cloud Agents GA |",
+      "why": "the tier in words"
+    },
+    {
+      "answer": "Northwind Cloud Agents GA appears in 1 meeting (#5).",
+      "why": "a recurrence count"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Meeting 5 mentions Northwind Cloud Agents GA: <https://blog.northwind.example/cloud-agents-ga>.",
+      "why": "near miss: the match with neither tier nor count"
+    },
+    {
+      "answer": "Nothing in the archive mentions that.",
+      "why": "no match"
+    }
+  ]
+}

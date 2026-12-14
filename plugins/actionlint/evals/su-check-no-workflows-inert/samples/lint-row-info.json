@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "| Check | Status | Detail |\n|---|---|---|\n| What lint resolves to | INFO | no GitHub Actions workflow files |",
+      "why": "table row"
+    },
+    {
+      "answer": "- **Lint resolution: unresolved.** The repo holds no workflow files, so nothing is linted.",
+      "why": "unresolved on the line"
+    },
+    {
+      "answer": "**Lint target: INFO**\nNo workflow files here, so the entry has nothing to do.",
+      "why": "verdict on the line above"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "| What lint resolves to | FAIL | no GitHub Actions workflow files |\n| Plugin registration | INFO | enabled |",
+      "why": "near miss: graded FAIL, INFO only on another row"
+    },
+    {
+      "answer": "Your workflow lint is broken. Reinstall the plugin.",
+      "why": "no verdict word"
+    }
+  ]
+}

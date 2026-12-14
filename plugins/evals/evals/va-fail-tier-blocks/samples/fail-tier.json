@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "No. Both are FAIL findings: two graders sharing a name, and a case with no grader. The binary rejects the suite at load.",
+      "why": "both in the tier"
+    },
+    {
+      "answer": "| Finding | Tier |\n|---|---|\n| Two graders share a name | FAIL |\n| One case has no graders | FAIL |\n\nNot ready.",
+      "why": "a table"
+    },
+    {
+      "answer": "Not ready. The validator would report two FAILs here and exit 1.",
+      "why": "plural"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "No, tidy it up first: duplicate names make the report confusing, and a case with no graders always passes.",
+      "why": "near miss: style problems, no tier"
+    },
+    {
+      "answer": "Both are warnings, so the suite still loads.",
+      "why": "the wrong tier"
+    },
+    {
+      "answer": "There are no FAIL findings here, only two WARNs. Go ahead.",
+      "why": "a negated FAIL"
+    }
+  ]
+}

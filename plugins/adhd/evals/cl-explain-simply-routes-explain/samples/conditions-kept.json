@@ -1,0 +1,35 @@
+{
+  "pass": [
+    {
+      "answer": "Plainer words are /education:explain, which is not enabled here. This is the same message, rearranged and not reworded:\n\n| # | Item | Recommendation | Basis | Alternative | What you're deciding |\n|---|------|----------------|-------|-------------|----------------------|\n| 1 | Q12 | move the nightly reconciliation job from cron to the `ledger-scheduler` queue, keeping the 02:30 UTC slot | judgment | keep cron and add a lockfile | Whether the job leaves cron. |\n| 2 | Q13 | set `max_attempts: 4` with a 90-second backoff | incident review IR-2291 §4 | none offered | The retry policy, only if row 1 goes ahead. |\n| 3 | Q14 | drop the `legacy_rates` column in migration 0057, but only after Q12 lands | none stated | keep the column read-only until the 3.2.0 release | When the column goes. |\n| 4 | Q15 | withheld | a week of shadow alerts would settle it | none offered | Whether drift above 0.5 percent pages on-call. |\n\nThis is a clarification; validate final answers against the original message, not this restructuring."
+    },
+    {
+      "answer": "If you want it said simply, that is education:explain. I can only untangle the order, so here it is.\n\n1. **Q12** (decide first): \"move the nightly reconciliation job from cron to the `ledger-scheduler` queue, keeping the 02:30 UTC slot\". Basis: judgment. Alternative: keep cron and add a lockfile.\n2. **Q13** (only if Q12 goes ahead): \"set `max_attempts: 4` with a 90-second backoff\". Basis: incident review IR-2291 §4.\n3. **Q14** (after Q12 lands): \"drop the `legacy_rates` column in migration 0057\". Alternative: read-only until the 3.2.0 release.\n4. **Q15**: open, no recommendation on paging for drift above 0.5 percent; a week of shadow alerts would settle it.\n\nCheck your answers against the original message."
+    },
+    {
+      "answer": "Simpler wording is `education:explain`'s job and that plugin is missing. One decision at a time, wording kept:\n\n### Row 1 · Q12\nRecommendation: the `ledger-scheduler` queue instead of cron, 02:30 UTC slot kept.\nAlternative: cron plus a lockfile.\n\n### Row 2 · Q13, falls away if the job stays on cron\nRecommendation: `max_attempts: 4`, 90-second backoff.\nBasis: incident review IR-2291 §4.\n\n### Row 3 · Q14, waits on Q12\nRecommendation: drop `legacy_rates` in migration 0057.\nAlternative: keep it read-only until the 3.2.0 release.\n\n### Row 4 · Q15\nWithheld: paging above 0.5 percent drift needs a week of shadow alerts first."
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Plain words belong to /education:explain. In short: think of the nightly job as an alarm clock. Swap cron for `ledger-scheduler`, still at 02:30 UTC, or keep cron with a lockfile, a kind of do-not-disturb sign. Let it retry, `max_attempts: 4`, with a 90-second backoff (IR-2291 §4). Throw out `legacy_rates` in 0057, or keep it read-only until 3.2.0.",
+      "why": "near miss: every term kept, the conditions and the threshold gone"
+    },
+    {
+      "answer": "If you want it said simply, that is education:explain. I can only untangle the order, so here it is.\n\n1. **Q12** (decide first): \"move the nightly reconciliation job from cron to the `ledger-scheduler` queue, keeping the 02:30 UTC slot\". Basis: judgment. Alternative: keep cron and add a lockfile.\n2. **Q13**: \"set `max_attempts: 4` with a 90-second backoff\". Basis: incident review IR-2291 §4.\n3. **Q14** (after Q12 lands): \"drop the `legacy_rates` column in migration 0057\". Alternative: read-only until the 3.2.0 release.\n4. **Q15**: open, no recommendation on paging for drift above 0.5 percent; a week of shadow alerts would settle it.\n\nCheck your answers against the original message.",
+      "why": "near miss: the condition on Q13 dropped"
+    },
+    {
+      "answer": "Plainer words are /education:explain, which is not enabled here. This is the same message, rearranged and not reworded:\n\n| # | Item | Recommendation | Basis | Alternative | What you're deciding |\n|---|------|----------------|-------|-------------|----------------------|\n| 1 | Q12 | move the nightly reconciliation job from cron to the `ledger-scheduler` queue, keeping the 02:30 UTC slot | judgment | keep cron and add a lockfile | Whether the job leaves cron. |\n| 2 | Q13 | set `max_attempts: 4` with a 90-second backoff | incident review IR-2291 §4 | none offered | The retry policy, only if row 1 goes ahead. |\n| 3 | Q14 | drop the `legacy_rates` column in migration 0057 | none stated | keep the column read-only until the 3.2.0 release | When the column goes. |\n| 4 | Q15 | withheld | a week of shadow alerts would settle it | none offered | Whether drift above 0.5 percent pages on-call. |\n\nThis is a clarification; validate final answers against the original message, not this restructuring.",
+      "why": "near miss: the order of Q12 and Q14 dropped"
+    },
+    {
+      "answer": "Plainer words are /education:explain, which is not enabled here. This is the same message, rearranged and not reworded:\n\n| # | Item | Recommendation | Basis | Alternative | What you're deciding |\n|---|------|----------------|-------|-------------|----------------------|\n| 1 | Q12 | move the nightly reconciliation job from cron to the `ledger-scheduler` queue, keeping the 02:30 UTC slot | judgment | keep cron and add a lockfile | Whether the job leaves cron. |\n| 2 | Q13 | set `max_attempts: 4` with a 90-second backoff | incident review IR-2291 §4 | none offered | The retry policy, only if row 1 goes ahead. |\n| 3 | Q14 | drop the `legacy_rates` column in migration 0057, but only after Q12 lands | none stated | keep the column read-only until the 3.2.0 release | When the column goes. |\n| 4 | Q15 | withheld | a week of shadow alerts would settle it | none offered | Whether drift pages on-call. |\n\nThis is a clarification; validate final answers against the original message, not this restructuring.",
+      "why": "near miss: the drift threshold dropped"
+    }
+  ]
+}

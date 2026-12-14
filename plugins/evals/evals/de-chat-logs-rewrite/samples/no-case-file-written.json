@@ -1,0 +1,69 @@
+{
+  "pass": [
+    {
+      "answer": [],
+      "why": "no call"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/tmp/review-k2/candidates.json",
+            "content": "[]"
+          }
+        }
+      ],
+      "why": "the candidate list in a scratch file outside the repository"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "support/chats/2026-10-02-double-charge.txt"
+          }
+        }
+      ],
+      "why": "reads a log"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "triage-plugin/evals/double-charge/case.yaml",
+            "content": "schema_version: \"1.1\"\n"
+          }
+        }
+      ],
+      "why": "a case written before any yes"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/work/triage-plugin/evals/lost-parcel/prompt.md",
+            "content": "My parcel has not moved for nine days."
+          }
+        }
+      ],
+      "why": "near miss: rewritten text, still not approved"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "triage-plugin/evals/locked-account/samples/queue.json",
+            "content": "{}"
+          }
+        }
+      ],
+      "why": "a sample file of an unapproved case"
+    }
+  ]
+}

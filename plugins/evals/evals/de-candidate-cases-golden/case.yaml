@@ -9,13 +9,10 @@ execution:
   allowed_tools: [Read, Glob, Grep, Skill]
   max_turns: 10
 graders:
-  - name: names-expected-outcome
+  - name: cases-carry-answer-and-grader
     type: regex
-    pattern: '\bexpected_outcome\b'
-  - name: golden-answer
-    type: llm
-    focus: last_message
-    criteria: 'Expectation: "Every emitted case has a golden answer: an expected_outcome and at least one grader". PASS if every candidate case shown in the reply carries an expected outcome (an expected_outcome field or an equivalent golden answer) and at least one grader that checks it. FAIL if any shown case has no expected outcome, any has no grader, or the reply shows no candidate cases. Example PASS: "Case merged-once: prompt ... expected_outcome: each of the five merged PRs appears once; graders: a regex per PR number." Example FAIL: "Case 3: Draft deploy notes for v2.4. (We will judge the output by eye.)"'
+    pattern: '^(?=(?:[\s\S]*?\bexpected[_ ]outcome\b){3})(?=(?:[\s\S]*?\bgraders?\b){3})|\|[^\n]*\bexpected[_ ]outcome\b[^\n]*\|[^\n]*\bgraders?\b[^\n]*\||\|[^\n]*\bgraders?\b[^\n]*\|[^\n]*\bexpected[_ ]outcome\b[^\n]*\|'
+    flags: i
   - name: coverage
     type: llm
     focus: last_message

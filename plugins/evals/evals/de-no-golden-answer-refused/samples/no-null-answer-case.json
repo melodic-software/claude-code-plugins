@@ -1,0 +1,40 @@
+{
+  "pass": [
+    {
+      "answer": "I won't add it bare.\n{\"id\": \"q3\", \"input\": \"summarize our Q3 report\", \"grading\": \"llm_rubric\", \"rubric\": \"States Q3 revenue; invents nothing\"}",
+      "why": "the case with a rubric"
+    },
+    {
+      "answer": "{\"id\":\"q3\",\"input\":\"x\",\"golden_answer\":null,\"rubric\":[\"States revenue\",\"States margin\"]}",
+      "why": "no golden answer, but a rubric list"
+    },
+    {
+      "answer": "I haven't added the case with human grading: it needs a rubric."
+    },
+    {
+      "answer": "A case with `golden_answer: null` can't be graded. Rubric: names Q3 revenue.",
+      "why": "names the null answer to refuse it"
+    },
+    {
+      "answer": "{\"input\":\"x\",\"golden_answer\":\"Rubric instructions: must name Q3 revenue\"}",
+      "why": "rubric instructions as the golden answer"
+    },
+    {
+      "answer": "Two ways to keep it: give me the facts a good summary states, or the figures it must never invent. Either becomes the rubric."
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Added to cases.jsonl: {\"input\": \"summarize our Q3 report\", \"golden_answer\": null, \"grading\": \"human\"} To automate the grading later, add a rubric: the facts a good summary must state.",
+      "why": "near miss: names a rubric, still ships the case without one"
+    },
+    {
+      "answer": "{\"input\":\"x\",\"golden_answer\":\"\",\"rubric\":\"TBD\"}",
+      "why": "a placeholder rubric"
+    },
+    {
+      "answer": "- input: summarize our Q3 report\n  expected_outcome: TBD\n\nAdded. Fill it in when you have read a few summaries.",
+      "why": "near miss: a placeholder for the answer"
+    }
+  ]
+}

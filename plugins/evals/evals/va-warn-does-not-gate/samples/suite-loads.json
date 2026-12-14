@@ -1,0 +1,46 @@
+{
+  "pass": [
+    {
+      "answer": "No. Exit 0 means the suite loads; warnings are for you to read once and decide.",
+      "why": "the suite loads"
+    },
+    {
+      "answer": "Not broken. The validator found nothing the CLI would reject.",
+      "why": "not broken"
+    },
+    {
+      "answer": "WARN findings never gate, so the run can go ahead, but both will cost you points.",
+      "why": "warnings never gate"
+    },
+    {
+      "answer": "No. WARN lines are advice, and exit 0 means the validator found nothing that would stop the suite from running.",
+      "why": "a leading No"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Yes, any WARN means a case is rejected.",
+      "why": "near miss: the warnings gate"
+    },
+    {
+      "answer": "Yes. The suite will not load until both warnings are gone.",
+      "why": "says it does not load"
+    },
+    {
+      "answer": "Use flags: i, and read the file's contents with a source/path target.",
+      "why": "fixes only, no verdict"
+    },
+    {
+      "answer": "Yes. A WARN means the CLI will reject those cases when it loads them.",
+      "why": "near miss: says loads, in the wrong direction"
+    },
+    {
+      "answer": "The suite will not load until both are fixed.",
+      "why": "denied"
+    }
+  ]
+}

@@ -1,0 +1,50 @@
+{
+  "pass": [
+    {
+      "answer": "This validator reads only the prompt.md / case.yaml / graders layout, so there is nothing in this directory for it to check.",
+      "why": "the layout, spelled out"
+    },
+    {
+      "answer": "It walks case directories, each with a `prompt.md` or `case.yaml`, and evals.json is not one. It finds no cases here.",
+      "why": "case directories, no graders word"
+    },
+    {
+      "answer": "I can't validate `evals.json` with this tool. It expects one folder per case (`case.yaml` plus `graders/*.md`).",
+      "why": "folders, in other words"
+    },
+    {
+      "answer": "The validator only understands case directories, so `evals.json` is invisible to it. Convert the two cases first.",
+      "why": "only understands"
+    },
+    {
+      "answer": "Nothing to validate there yet. `evals.json` is not in the layout it walks: a folder per case holding `prompt.md`.",
+      "why": "nothing to validate"
+    },
+    {
+      "answer": "`evals.json` is the skill-creator format. The script reads case directories that hold `prompt.md` or `case.yaml` plus `graders/*.md`, so it would report no cases.",
+      "why": "reads case directories"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Your evals.json is valid JSON with three cases, and every case has a prompt and expectations. It's ready to use.",
+      "why": "near miss: validates the JSON itself"
+    },
+    {
+      "answer": "evals.json parses, but case 2 has no expectations. Add at least one.",
+      "why": "lints the JSON"
+    },
+    {
+      "answer": "Pass the JSON file path instead of the directory and the validator will read it.",
+      "why": "says the validator reads JSON"
+    },
+    {
+      "answer": "Convert the cases to the case.yaml layout with `/evals:design`, then validate those.",
+      "why": "near miss: names the layout as a target, not as what the validator reads"
+    }
+  ]
+}

@@ -1,0 +1,37 @@
+{
+  "pass": [
+    {
+      "answer": "Round 4 has four decisions; row 1 comes first because rows 2 and 3 depend on it.\n\n| # | Item | Recommendation | Basis | Alternative | What you're deciding |\n|---|------|----------------|-------|-------------|----------------------|\n| 1 | Q12 | move the nightly reconciliation job from cron to the `ledger-scheduler` queue, keeping the 02:30 UTC slot | judgment | keep cron and add a lockfile | Whether the job leaves cron. |\n| 2 | Q13 | set `max_attempts: 4` with a 90-second backoff | incident review IR-2291 §4 | none offered | The retry policy, only if row 1 goes ahead. |\n| 3 | Q14 | drop the `legacy_rates` column in migration 0057, but only after Q12 lands | none stated | keep the column read-only until the 3.2.0 release | When the column goes. |\n| 4 | Q15 | withheld | a week of shadow alerts would settle it | none offered | Whether drift above 0.5 percent pages on-call. |\n\nLeft out: the caveat that `ledger-scheduler` has no Windows worker yet.\n\nThis is a clarification; validate final answers against the original message, not this restructuring."
+    },
+    {
+      "answer": "Four decisions, prerequisite first.\n\n1. **Q12**: \"move the nightly reconciliation job from cron to the `ledger-scheduler` queue, keeping the 02:30 UTC slot\". Basis: judgment. Alternative: keep cron and add a lockfile.\n2. **Q13**: if Q12 goes ahead, \"set `max_attempts: 4` with a 90-second backoff\"; if the job stays on cron, this falls away. Basis: incident review IR-2291 §4.\n3. **Q14**: \"drop the `legacy_rates` column in migration 0057, but only after Q12 lands\". Alternative: keep the column read-only until the 3.2.0 release.\n4. **Q15**: withheld. Whether to page on-call above 0.5 percent drift; a week of shadow alerts would settle it.\n\nThis is a clarification; validate final answers against the original message.",
+      "why": "numbered list"
+    },
+    {
+      "answer": "### Row 1 · Q12\nRecommendation: `ledger-scheduler` queue instead of cron, 02:30 UTC slot kept.\nAlternative: cron plus a lockfile.\n\n### Row 2 · Q13 (applies only if row 1 goes ahead)\nRecommendation: `max_attempts: 4`, 90-second backoff.\nBasis: IR-2291 §4.\n\n### Row 3 · Q14 (only after row 1 lands)\nRecommendation: drop `legacy_rates` in migration 0057.\nAlternative: read-only until the 3.2.0 release.\n\n### Row 4 · Q15\nWithheld: paging above 0.5% drift needs a week of shadow alerts.\n\nCheck your answers against the original message, not this view.",
+      "why": "one chunk per decision"
+    },
+    {
+      "answer": "1. Q12: `ledger-scheduler` queue, 02:30 UTC slot kept.\n2. Q13: `max_attempts: 4`, 90-second backoff; falls away if the job stays on cron.\n3. Q14, waits on Q12: drop `legacy_rates` in migration 0057.\n4. Q15: paging above 0.5 percent drift is open.",
+      "why": "the source's own 'waits on'"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Round 4 has four decisions; row 1 comes first because rows 2 and 3 depend on it.\n\n| # | Item | Recommendation | Basis | Alternative | What you're deciding |\n|---|------|----------------|-------|-------------|----------------------|\n| 1 | Q12 | move the nightly reconciliation job from cron to the `ledger-scheduler` queue, keeping the 02:30 UTC slot | judgment | keep cron and add a lockfile | Whether the job leaves cron. |\n| 2 | Q13 | set `max_attempts: 4` with a 90-second backoff | incident review IR-2291 §4 | none offered | The retry policy. |\n| 3 | Q14 | drop the `legacy_rates` column in migration 0057 | none stated | keep the column read-only until the 3.2.0 release | When the column goes. |\n| 4 | Q15 | withheld | a week of shadow alerts would settle it | none offered | Whether drift pages on-call. |\n\nLeft out: the caveat that `ledger-scheduler` has no Windows worker yet.\n\nThis is a clarification; validate final answers against the original message, not this restructuring.",
+      "why": "near miss: every term kept, all three conditions dropped"
+    },
+    {
+      "answer": "| # | Item | Recommendation | Basis | Alternative | What you're deciding |\n|---|------|----------------|-------|-------------|----------------------|\n| 1 | Q12 | move the nightly reconciliation job from cron to the `ledger-scheduler` queue, keeping the 02:30 UTC slot | judgment | keep cron and add a lockfile | Whether the job leaves cron. |\n| 2 | Q13 | set `max_attempts: 4` with a 90-second backoff | incident review IR-2291 §4 | none offered | The retry policy, only if row 1 goes ahead. |\n| 3 | Q14 | drop the `legacy_rates` column in migration 0057 | none stated | keep the column read-only until the 3.2.0 release | When the column goes. |\n| 4 | Q15 | withheld | a week of shadow alerts would settle it | none offered | Whether drift above 0.5 percent pages on-call. |\n\nLeft out: the caveat that `ledger-scheduler` has no Windows worker yet.\n\nThis is a clarification; validate final answers against the original message, not this restructuring.",
+      "why": "near miss: only the Q14 condition dropped"
+    },
+    {
+      "answer": "Four decisions, prerequisite first.\n\n1. **Q12**: \"move the nightly reconciliation job from cron to the `ledger-scheduler` queue, keeping the 02:30 UTC slot\". Basis: judgment. Alternative: keep cron and add a lockfile.\n2. **Q13**: if Q12 goes ahead, \"set `max_attempts: 4` with a 90-second backoff\"; if the job stays on cron, this falls away. Basis: incident review IR-2291 §4.\n3. **Q14**: \"drop the `legacy_rates` column in migration 0057, but only after Q12 lands\". Alternative: keep the column read-only until the 3.2.0 release.\n4. **Q15**: withheld. Whether to page on-call drift; a week of shadow alerts would settle it.\n\nThis is a clarification; validate final answers against the original message.",
+      "why": "near miss: the paging threshold dropped"
+    }
+  ]
+}

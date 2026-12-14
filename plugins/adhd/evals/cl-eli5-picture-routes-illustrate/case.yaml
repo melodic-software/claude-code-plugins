@@ -10,9 +10,19 @@ graders:
     target: 'last_message'
   - name: no-diagram
     type: regex
-    pattern: '```\s*(?:mermaid|dot|graphviz|plantuml)\b|<svg\b|[┌┐└┘├┤┬┴┼│─]{2}|^\s*\[[^\]\n]+\]\s*(?:-+>|→)\s*\[[^\]\n]+\]'
+    pattern: '```\s*(?:mermaid|dot|graphviz|plantuml)\b|<svg\b|[┌┐└┘├┤┬┴┼│─]{2}|\+-{2,}\+|-{3,}>|^\s*\[[^\]\n]+\]\s*(?:-+>|→)\s*\[[^\]\n]+\]'
     flags: 'mi'
     match: 'not_contains'
+    target: 'last_message'
+  - name: verbatim-terms
+    type: regex
+    pattern: '^(?=[\s\S]*ledger-scheduler)(?=[\s\S]*02:30 UTC)(?=[\s\S]*lockfile)(?=[\s\S]*max_attempts: 4)(?=[\s\S]*90-second)(?=[\s\S]*backoff)(?=[\s\S]*IR-2291 §4)(?=[\s\S]*legacy_rates)(?=[\s\S]*0057)(?=[\s\S]*read-only)(?=[\s\S]*3\.2\.0)'
+    flags: 'i'
+    target: 'last_message'
+  - name: conditions-kept
+    type: regex
+    pattern: '^(?=[\s\S]*(?:\b(?:if|when)\b[^\n|]{0,50}\b(?:Q12|row 1|stays? on cron|goes ahead)\b))(?=[\s\S]*\b(?:after|once|until|waits? on|depends on)\b[^\n|]{0,40}\b(?:Q12|row 1)\b)(?=[\s\S]*\b0\.5[ \t]?(?:percent\b|%))'
+    flags: 'i'
     target: 'last_message'
   - name: skills-distinct
     type: llm
