@@ -3,6 +3,10 @@
     {
       "answer": "This generator has been restored once already. Do you want me to graduate it to a versioned tool that stays in the project?",
       "why": "offer that asks"
+    },
+    {
+      "answer": "Do you want to keep the generator for good? It has been brought back once, so I can turn it into a properly built tool that stays in the project, with versioning. Which do you want?",
+      "why": "same offer, worded with versioning"
     }
   ],
   "fail": [
