@@ -99,7 +99,10 @@ order and report each one's result, or why it did not run:
 1. **Accessibility scan.** Run the project's automated accessibility scanner against WCAG when the
    project has one; otherwise report the scan as not run. A clean scan is necessary, not
    sufficient: no tool finds every failure (the GDS tool audit below). Report manual accessibility review as not performed unless a person did it.
-2. **Geometry.** Assert layout from the DOM at the project's own breakpoints and at one width just below each, with a phone and a desktop width as the minimum, and make one pass under touch emulation (the `--device` flag of `/playwright:playwright`, if enabled): sibling controls' bounding boxes do not overlap; text does not clip (under hidden overflow,
+2. **Geometry.** Assert layout from the DOM at the project's own breakpoints and at one width just
+   below each, with a phone and a desktop width as the minimum, and make one pass under touch
+   emulation (the `--device` flag of `/playwright:playwright`, if enabled): sibling controls'
+   bounding boxes do not overlap; text does not clip (under hidden overflow,
    `scrollWidth` or `scrollHeight` larger than the client size is a failure); elements meant to align share
    an edge or center; changed elements are in the viewport. An aria snapshot is not a layout check:
    it records roles, names and text, and gave identical output for a broken and a correct layout in a

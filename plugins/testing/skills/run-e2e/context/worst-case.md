@@ -187,7 +187,8 @@ Check the worst-case data in each, at the component's real container width first
   scaling the viewport (half the width at the same device scale) or raising the root font size;
   the report names which approximation was used.
 - **Dark mode and right-to-left**, when the product supports them.
-- **Touch**: emulate a touch device ([e2e.md](e2e.md), "Inspect the render", step 2), where nothing hovers, and confirm that every action shown only on hover can still be reached.
+- **Touch**: emulate a touch device ([e2e.md](e2e.md), "Inspect the render", step 2), where nothing
+  hovers, and confirm that every action shown only on hover can still be reached.
 
 Each finding says whether it was seen in a render or inferred from the code.
 
@@ -238,8 +239,8 @@ Decide per field:
 
 1. **What broke**, worst first: severity (**Broken**: unreadable content, an unreachable action or
    wrong data; **Ugly**: readable but visibly wrong; **Fragile**: one realistic step from breaking,
-   such as no limit or no fallback), field, worst-case value, environment, what happens, the cause, the fix
-   with its `file:line`, and seen or inferred.
+   such as no limit or no fallback), field, worst-case value, environment, what happens, the cause,
+   the fix with its `file:line`, and seen or inferred.
 2. **Decisions for you**: breaks with more than one right answer, each with a recommendation.
 3. **What held up**: the worst cases the target already handles.
 
