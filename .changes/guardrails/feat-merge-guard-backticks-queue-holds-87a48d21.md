@@ -6,6 +6,7 @@ bump: minor
 
 - The merge guard judges a backtick against the merge text it could hide: merge text that a top-level `printf` or `echo` prints, or that the `--body` or `-b` of one `gh pr` or `gh issue` comment, create, edit or review posts, in quotes, no longer blocks beside a live backtick when every other command in the call is a literal `echo`, `printf`, `cat`, `date`, `true` or `cd`. Any other command, an assignment, a redirect, an expansion such as `$name` or `$'...'`, a function or a loop keeps it blocked, and so does text inside a substitution or a pipe.
 - The merge guard reads a removed label the way `gh` does, as a comma-separated value that may start with a line break or hold double quotes, so `--remove-label '"pr-verify-failed"'` is blocked too.
+- The merge guard finds the `gh` group and subcommand past any flags written before them, as `gh` does, so `gh pr --squash=true merge 42`, `gh -R o/r pr merge 42` and `gh issue --remove-label do-not-merge edit 42` are judged as the plain form is. A leading flag whose arity it does not know is read both with and without a value, and a `gh pr` flag built from an expansion before the subcommand is blocked. A trailing `-R` with no value no longer hangs the guard.
 
 ### Added
 

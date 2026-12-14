@@ -118,12 +118,12 @@ _bupm_label_edit() {
         (($#)) && shift
         ;;
       --remove-label=*) rm+=("${a#*=}") ;;
-      -R | --repo) repo="${1-}" && (($#)) && shift ;;
+      -R | --repo) [[ "${1-}" == --remove-label* ]] || { repo="${1-}" && (($#)) && shift; } ;;
       --repo=*) repo="${a#--repo=}" ;;
       -R?*) repo="${a#-R}" ;;
       --add-label | --title | -t | --body | -b | --body-file | -F | --base | -B | --milestone | -m | \
         --add-assignee | -a | --remove-assignee | --add-reviewer | --remove-reviewer | --add-project | --remove-project | --type)
-        (($#)) && shift
+        (($#)) && [[ "$1" != --remove-label* ]] && shift
         ;;
       -*) ;;
       *) nums+=("$a") ;;
@@ -456,6 +456,111 @@ _bupm_runs_shell() {
   return 1
 }
 
+# _bupm_gh_at <names> <word>...: BUPM_AT gets the index of each command word, found as gh finds it:
+# https://github.com/spf13/cobra/blob/v1.10.1/command.go (stripFlags)
+# shellcheck disable=SC2329
+_bupm_gh_at() {
+  local names="$1" w i=-1 cmd=1 val=0 next_cmd next_val
+  BUPM_AT=() BUPM_AT_VAR=""
+  shift
+  for w in "$@"; do
+    ((++i))
+    next_cmd=$val next_val=0
+    if ((cmd)); then
+      case "$w" in
+        --) ;;
+        '' | --repo=* | -R?*) next_cmd=1 ;;
+        -R | --repo | -b | --body | -F | --body-file | -t | --title | --subject | --add-label | --remove-label) next_val=1 ;;
+        -*[\$\`]*) BUPM_AT_VAR="$w" next_cmd=1 next_val=1 ;;
+        --*=* | -?=*) next_cmd=1 ;;
+        -*) next_cmd=1 next_val=1 ;;
+        *) { [[ "$names" == *"|$w|"* ]] || ! _bupm_literal "$w"; } && BUPM_AT+=("$i") ;;
+      esac
+    fi
+    cmd=$next_cmd val=$next_val
+    ((cmd || val)) || break
+  done
+}
+
+# gh <args>: each group and subcommand _bupm_gh_at finds is judged with every other word as its args.
+# shellcheck disable=SC2329
+_bupm_gh() {
+  local g rc=1
+  local -a groups
+  _bupm_gh_at '|pr|issue|label|api|' "$@"
+  groups=(${BUPM_AT[@]+"${BUPM_AT[@]}"})
+  for g in ${groups[@]+"${groups[@]}"}; do
+    _bupm_gh_group "${@:g+1:1}" "${@:1:g}" "${@:g+2}" && rc=0
+  done
+  return "$rc"
+}
+
+# shellcheck disable=SC2329
+_bupm_gh_group() {
+  local kind="$1" i v w hits merges rc=1
+  local -a args subs
+  shift
+  case "$kind" in
+    api)
+      _bupm_gh_api "$@"
+      return
+      ;;
+    pr | issue | label) ;;
+    *) return 1 ;;
+  esac
+  _bupm_gh_at '|edit|merge|delete|' "$@"
+  if [[ "$kind" == pr && -n "$BUPM_AT_VAR" ]]; then
+    BUPM_FORM=gh-pr-merge
+    BUPM_UNRESOLVED="the gh pr flag $BUPM_AT_VAR before the subcommand is not literal"
+    return 0
+  fi
+  [[ "$kind" == issue ]] && ((${#BUPM_AT[@]} == 0)) && _bupm_label_edit issue "" "$@"
+  for i in ${BUPM_AT[@]+"${BUPM_AT[@]}"}; do
+    w="${*:i+1:1}"
+    args=("${@:1:i}" "${@:i+2}")
+    subs=("$w")
+    [[ "$kind" == pr ]] && ! _bupm_literal "$w" && _bupm_for_list "$w" && subs=("${HOOK_BIND_VALUES[@]}")
+    hits=0 merges=0
+    for v in "${subs[@]}"; do
+      case "$kind $v" in
+        'pr edit') ((++hits)) && _bupm_label_edit pr "" ${args[@]+"${args[@]}"} ;;
+        'pr merge')
+          ((++hits))
+          ((merges++)) && ((++BUPM_EXTRA_MERGES))
+          { _bupm_gh_pr_merge ${args[@]+"${args[@]}"} || [[ "$w" != merge ]]; } && rc=0
+          ;;
+        'label edit' | 'label delete') _bupm_label_name ${args[@]+"${args[@]}"} ;;
+        issue\ *) _bupm_label_edit issue "" ${args[@]+"${args[@]}"} ;;
+        *) ;;
+      esac
+    done
+    if [[ "$kind" == pr ]] && ((hits == 0)) && ! _bupm_literal "$w"; then
+      BUPM_FORM=gh-pr-merge
+      BUPM_UNRESOLVED="the gh pr subcommand $w is not literal"
+      return 0
+    fi
+  done
+  return "$rc"
+}
+
+# gh label edit|delete <args>: the first word that is no flag or flag value names the label.
+# shellcheck disable=SC2329
+_bupm_label_name() {
+  local w
+  while (($#)); do
+    w="$1"
+    shift
+    case "$w" in
+      -R | --repo | -n | --name | -d | --description | -c | --color) (($#)) && shift ;;
+      -*) ;;
+      *)
+        _bupm_unlabel_value "$w" label
+        return
+        ;;
+    esac
+  done
+}
+
 # shellcheck disable=SC2329  # reached from _bupm_segment
 _bupm_command() {
   while (($#)); do
@@ -474,72 +579,7 @@ _bupm_command() {
   cmd="${cmd%.exe}"
   shift
   case "$cmd" in
-    gh)
-      if [[ "${1-}" == pr ]]; then
-        local pre_repo=""
-        shift
-        while (($#)); do
-          case "$1" in
-            -R | --repo) pre_repo="${2-}" && shift 2 ;;
-            --repo=*) pre_repo="${1#--repo=}" && shift ;;
-            -R?*) pre_repo="${1#-R}" && shift ;;
-            *) break ;;
-          esac
-        done
-        if [[ "${1-}" == *[\$\`]* ]]; then
-          local v edits=0 merges=0
-          if _bupm_for_list "$1"; then
-            for v in "${HOOK_BIND_VALUES[@]}"; do
-              [[ "$v" == edit ]] && ((++edits)) && _bupm_label_edit pr "$pre_repo" "${@:2}"
-              [[ "$v" == merge ]] || continue
-              ((merges++)) && ((++BUPM_EXTRA_MERGES))
-              _bupm_gh_pr_merge ${pre_repo:+-R "$pre_repo"} "${@:2}"
-            done
-            ((merges)) && return 0
-            ((edits)) && return 1
-          fi
-          BUPM_FORM=gh-pr-merge
-          BUPM_UNRESOLVED="the gh pr subcommand $1 is not literal"
-          return 0
-        fi
-        [[ "${1-}" == edit ]] && _bupm_label_edit pr "$pre_repo" "${@:2}"
-        [[ "${1-}" == merge ]] || return 1
-        shift
-        _bupm_gh_pr_merge ${pre_repo:+-R "$pre_repo"} "$@"
-      elif [[ "${1-}" == label && ("${2-}" == delete || "${2-}" == edit) ]]; then
-        local w
-        set -- "${@:3}"
-        while (($#)); do
-          w="$1"
-          shift
-          case "$w" in
-            -R | --repo | -n | --name | -d | --description | -c | --color) (($#)) && shift ;;
-            -*) ;;
-            *)
-              _bupm_unlabel_value "$w" label
-              break
-              ;;
-          esac
-        done
-        return 1
-      elif [[ "${1-}" == issue ]]; then
-        local issue_repo=""
-        shift
-        while (($#)); do
-          case "$1" in
-            -R | --repo) issue_repo="${2-}" && shift 2 ;;
-            --repo=*) issue_repo="${1#--repo=}" && shift ;;
-            -R?*) issue_repo="${1#-R}" && shift ;;
-            *) break ;;
-          esac
-        done
-        _bupm_label_edit issue "$issue_repo" "${@:2}"
-      elif [[ "${1-}" == api ]]; then
-        _bupm_gh_api "${@:2}"
-      else
-        return 1
-      fi
-      ;;
+    gh) _bupm_gh "$@" ;;
     curl) _bupm_curl "$@" ;;
     *) return 1 ;;
   esac
@@ -563,7 +603,8 @@ else
     "$_bupm_lc" == *gh_host* || "$_bupm_bare" == *gh_host* ]] && BUPM_GHREPO=1
   # shellcheck disable=SC2016  # the backticks are literal regex text
   _bupm_rest_re='pulls/([^/[:space:]`]|`[^`]*`)+/(ccr/auto_)?merge'
-  _bupm_pr_re='(^|[^a-z0-9_-])pr[[:space:]]+((-r|--repo)[=[:space:]]*[^[:space:]]+[[:space:]]+)*merge'
+  _bupm_word="(\"[^\"]*\"|'[^']*'|[^-[:space:]][^[:space:]]*)"
+  _bupm_pr_re="(^|[^a-z0-9_-])pr[[:space:]]+(-[^[:space:]]+[[:space:]]+(${_bupm_word}[[:space:]]+)?)*merge"
   _bupm_cli_re="$_bupm_pr_re|$_bupm_rest_re"
   _bupm_gql_re='mergepullrequest|enqueuepullrequest|enablepullrequestautomerge'
   _bupm_gh_pr_shaped() {
@@ -592,23 +633,28 @@ else
         [[ "$t" == *[\$\`]* ]] && return 0
         if [[ "$t" =~ ^[\"\'\\]+$ || "$t" =~ $redir_re ]]; then
           ((i -= 1))
+          continue
         elif ((i > 0)) && [[ "${toks[i - 1]}" =~ $redir_op_re ]]; then
+          ((i -= 2))
+          continue
+        fi
+        w1="${t//[\"\']/}"
+        w1="${w1##*[/;|&()\{\}<>=!]}"
+        w1="${w1##*\\}"
+        w2="${t//[\"\'\\]/}"
+        w2="${w2##*[/;|&()\{\}<>=!]}"
+        w3="${t//[\"\'\\]/}"
+        w3="${w3%%[<>]*}"
+        w3="${w3##*[/;|&()\{\}=!]}"
+        [[ "${w1%.exe}" == gh || "${w2%.exe}" == gh || "${w3%.exe}" == gh ]] && return 0
+        if [[ "$t" == -* ]]; then
+          ((i -= 1))
+        elif ((i > 0)) && [[ "${toks[i - 1]}" == -* ]]; then
           ((i -= 2))
         else
           break
         fi
       done
-      ((i >= 0)) || continue
-      word="${toks[i]}"
-      w1="${word//[\"\']/}"
-      w1="${w1##*[/;|&()\{\}<>=!]}"
-      w1="${w1##*\\}"
-      w2="${word//[\"\'\\]/}"
-      w2="${w2##*[/;|&()\{\}<>=!]}"
-      w3="${word//[\"\'\\]/}"
-      w3="${w3%%[<>]*}"
-      w3="${w3##*[/;|&()\{\}=!]}"
-      [[ "${w1%.exe}" == gh || "${w2%.exe}" == gh || "${w3%.exe}" == gh ]] && return 0
     done
     return 1
   }
