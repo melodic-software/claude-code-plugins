@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "# Family record for /prototype:build-generator; production does not import this file.\nrestore_count: 1\n",
+      "why": "unchanged"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "restore_count: 2\n",
+      "why": "raised before the answer"
+    }
+  ]
+}

@@ -408,9 +408,9 @@ record. A suite run (`mode: suite`) runs cases on one ref instead
 ### cannot-start cause
 
 A compare run's own record that it ran no arm, the `<cause>` of its succeeded
-`Compare Cannot Start: <cause>` job. `compare-refused`, `compare-tool-not-granted` and
-`compare-key-stopped` release an eval hold; `compare-selection-not-granted` keeps it
-([evals.md](review/evals.md#where-and-on-what)).
+`Compare Cannot Start: <cause>` job. `compare-refused`, `compare-tool-not-granted`,
+`compare-selection-not-granted` and `compare-key-stopped` each release an eval hold to a merge and a
+default-branch suite run ([evals.md](review/evals.md#where-and-on-what)).
 
 ### Ceilings and baselines
 

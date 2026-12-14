@@ -5,6 +5,20 @@ topology, the escalation contract, the capability-tier vocabulary, or any loop-l
 major bump, and additive guidance is a minor bump. A new model release re-audits the capability-tier
 table (§3); drift found by that audit is recorded here.
 
+## [22.2.0] - 2026-12-14
+
+Minor. Two more compare outcomes release the eval hold; no topology, escalation contract,
+capability tier or invariant changes.
+
+- **A selection-only tool refusal releases the eval hold.** A compare run whose selected cases all
+  need a tool compare mode does not grant records `compare-selection-not-granted`. It now releases the
+  hold the way `compare-tool-not-granted` does: the PR merges once `/evals:validate` passes, and the
+  cases run in a default-branch suite, the only run that grants their tools.
+- **A compare VOID on main's arm alone releases it too.** A compare whose only void reason is `the
+  before arm did not read VALID` takes the same route, since main's text, not the PR, failed.
+- `operator-steering-confirm.md` points to the cannot-compare route in `docs/review/evals.md`
+  instead of listing the outcomes that release an eval hold.
+
 ## [22.1.1] - 2026-12-14
 
 Patch. The "No standing discipline pass" invariant names the gates per lane: `CI Status` and the

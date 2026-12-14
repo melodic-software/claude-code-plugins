@@ -3,6 +3,18 @@
 All notable changes to the `testing` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [10.2.2] - 2026-12-14
+
+### Changed
+
+- The bundled detector-findings contract lists `ai-slop/audit/rule-title-case` and the "not just X, it's Y" form of `ai-slop/audit/rule-negative-parallelism`.
+
+## [10.2.1] - 2026-12-14
+
+### Fixed
+
+- **A worst-case request to `/testing:run-e2e` that names no target now has an answer.** The run takes the component, screen or route the current change or conversation is about and asks when that leaves none or several. With `--unattended` it takes each one the diff touches and names them in the report, or stops and says so when there are none or there is no base ref.
+
 ## [10.2.0] - 2026-12-14
 
 ### Added

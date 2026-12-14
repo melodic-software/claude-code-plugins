@@ -20,14 +20,20 @@ request.
   rewritten with `Invoke-Formatter -Range` and re-staged; the rewritten paths print on stdout.
   Each range is formatted inside the top-level statements that hold it, so a one-line change to a
   3,000-line script costs about what the enclosing function costs, and lines the commit leaves
-  alone keep their formatting. A file that does not parse is formatted whole, still limited to the
+  alone keep their formatting. One run of added lines that covers several statements is formatted
+  as one block, the comments between them included, and one formatter call per file first finds
+  the statements that need a rewrite, so a commit that is already formatted costs one call a file. A file that does not parse is formatted whole, still limited to the
   added lines. A file that is partly staged is refused untouched (`<path>: partly staged; format it
   or stage it fully, then commit`), because re-staging a rewrite would stage its unstaged hunks
   too. It reports no finding. `Invoke-Formatter` applies only the formatting rules your settings
   file configures. The formatter sees only pwsh's own modules (`$PSHOME/Modules`): PSScriptAnalyzer
   looks up every command name, and a name it cannot resolve otherwise searches every installed
   module, about 60 to 115 ms each. So a command from another installed module is not case-corrected
-  or alias-expanded at commit; CI linting still reports it. It replaces the `powershell-check` entry
+  or alias-expanded at commit; CI linting still reports it. In place of `PATH` the formatter sees a
+  temporary directory of empty files named after the programs on `PATH` that the staged scripts
+  mention, so a program such as `date` is still told apart from `Get-Date` without a search of
+  every `PATH` directory for each name. `PATH` is left as it is when the settings file sets
+  `CustomRulePath`. It replaces the `powershell-check` entry
   of earlier releases; a decline of that
   entry carries to it.
 - **No pre-commit lint.** The `lint` script still exists for a manual
