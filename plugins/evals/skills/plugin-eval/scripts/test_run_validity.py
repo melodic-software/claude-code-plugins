@@ -4762,6 +4762,60 @@ class RunValidityTest(unittest.TestCase):
         self.assertVerdict(proc, "VALID", 0)
         self.assertNotIn("unfired:", proc.stdout)
 
+    def slash_dispatch(self, skills):
+        """Case 2 slash-invokes suite:methodology and requires only a Skill call
+        to suite:other, which its with-arm run missed; the run's kept trace
+        loads the given skills."""
+        result = self.suite_with_guard(2, '"skill"\\s*:\\s*"claude-api"')
+        (self.dir / "suite" / "skills" / "other").mkdir(parents=True)
+        case = result["cases"][2]
+        case["promptMarkdown"] = "/suite:methodology check this"
+        case["graders"] = [
+            {
+                "name": "dispatched",
+                "type": "tool_used",
+                "config": {
+                    "tool": "Skill",
+                    "min": 1,
+                    "input_match": '"skill"\\s*:\\s*"(?:suite:)?other"',
+                },
+            }
+        ]
+        trace = self.dir / "slash.jsonl"
+        trace.write_text(
+            json.dumps(
+                {
+                    "type": "system",
+                    "subtype": "init",
+                    "model": "claude-opus-5-5",
+                    "tools": ["Skill"],
+                    "skills": skills,
+                }
+            )
+            + '\n{"type":"result","subtype":"success","is_error":false,"permission_denials":[]}\n',
+            encoding="utf-8",
+        )
+        run = case["arms"]["with"][0]
+        run["graders"] = [{"name": "dispatched", "passed": False}]
+        run["tracePath"] = str(trace)
+        return result
+
+    def test_a_missed_same_plugin_dispatch_after_the_slash_skill_fired_is_not_unfired(
+        self,
+    ):
+        result = self.slash_dispatch(["suite:methodology", "suite:other"])
+        proc = self.run_script(self.write(result), "--runs", "1")
+        self.assertNotIn("unfired:", proc.stdout)
+        self.assertVerdict(proc, "VALID", 0)
+
+    def test_a_missed_same_plugin_dispatch_when_the_slash_skill_did_not_load_is_unfired(
+        self,
+    ):
+        result = self.slash_dispatch(["suite:other"])
+        proc = self.run_script(self.write(result), "--runs", "1")
+        self.assertVerdict(proc, "INVALID", 1)
+        self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
+
     def test_an_own_skill_grader_that_also_matches_args_stays_the_fired_check(self):
         result = self.suite_with_guard(2, '"skill"\\s*:\\s*"claude-api"')
         case = result["cases"][2]
