@@ -41,6 +41,10 @@ readonly WIT_HUMAN_FLOOR_STATUS_STATES=(
   "needs-spec"
 )
 
+wit_default_hold_labels_json() {
+  jq -n -c '$ARGS.positional' --args "${WIT_HUMAN_FLOOR_STATUS_LABELS[@]}"
+}
+
 wit_default_hold_states_json() {
   jq -n -c '$ARGS.positional' --args "${WIT_HUMAN_FLOOR_STATUS_STATES[@]}"
 }
@@ -51,6 +55,16 @@ wit_hold_states_json() {
   else
     wit_default_hold_states_json
   fi
+}
+
+wit_hold_role_names() {
+  local gated="${WIT_HUMAN_GATED_LABEL:-$WIT_DEFAULT_HUMAN_GATED_LABEL}"
+  local owner="${WIT_OWNER_DECISION_LABEL:-$WIT_DEFAULT_OWNER_DECISION_LABEL}"
+  case "$1" in
+    "$gated" | "$WIT_DEFAULT_HUMAN_GATED_LABEL") printf '%s\n' "$gated" "$WIT_DEFAULT_HUMAN_GATED_LABEL" ;;
+    "$owner" | "$WIT_DEFAULT_OWNER_DECISION_LABEL") printf '%s\n' "$owner" "$WIT_DEFAULT_OWNER_DECISION_LABEL" ;;
+    *) printf '%s\n' "$1" ;;
+  esac
 }
 
 # shellcheck disable=SC2034
