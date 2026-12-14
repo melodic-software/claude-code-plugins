@@ -8,12 +8,13 @@
 - [Evidence on the reader model](#evidence-on-the-reader-model)
 
 Every rule in [`doctrine.md`](doctrine.md) is paraphrased from one of the
-sources below, unless its entry here names a part as our own. Nothing upstream is vendored into this repository, and no
+sources below. Nothing upstream is vendored into this repository, and no
 article is reproduced. An entry that records a figure from its basis is a
 stored value under this repository's upstream-drift convention, so it carries
 the claim, the basis with its URL, the as-of date and the recheck trigger that
 obliges re-deriving the claim. Every other entry says how the doctrine uses its
 source and points to it, and stores nothing from it.
+Where an entry calls part of a rule our own, that part has no source here.
 
 The as-of date on each such entry is the verified research run of 2026-09-05,
 which fetched each basis directly. A date is not authority. Re-fetch the basis
