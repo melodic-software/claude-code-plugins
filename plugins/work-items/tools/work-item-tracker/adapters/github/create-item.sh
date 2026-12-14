@@ -80,9 +80,10 @@ degrade_type() {
 
 requested_labels="$labels"
 status_field="" status_value="" status_named=0
-hold_states="$(jq -r '.[]' <<<"${WIT_HOLD_STATES_JSON:-$(jq -n -c '$ARGS.positional' --args "${WIT_HUMAN_FLOOR_STATUS_STATES[@]}")}")" ||
-  exit "$EX_INTERNAL"
-status_names="$(printf '%s\n' ${hold_states:+"$hold_states"} "${WIT_HUMAN_FLOOR_STATUS_STATES[@]}" agent-ready needs-triage confirmed ready deferred)"
+hold_states="$(wit_hold_states_json | jq -r '.[]')" || exit "$EX_INTERNAL"
+default_hold_states="$(wit_default_hold_states_json | jq -r '.[]')" || exit "$EX_INTERNAL"
+status_names="$(printf '%s\n' ${hold_states:+"$hold_states"} "$default_hold_states" \
+  ${WIT_HUMAN_GATED_LABEL:+"$WIT_HUMAN_GATED_LABEL"} ${WIT_OWNER_DECISION_LABEL:+"$WIT_OWNER_DECISION_LABEL"} agent-ready needs-triage confirmed ready deferred)"
 IFS=',' read -ra requested <<<"$labels"
 for label in "${requested[@]+"${requested[@]}"}"; do
   if [[ "$label" == "status: "* ]] || grep -qxF -- "$label" <<<"$status_names"; then
@@ -106,7 +107,16 @@ if ((status_named)); then
     IFS=',' read -ra requested <<<"$labels"
     for label in "${requested[@]+"${requested[@]}"}"; do
       state="${label#status: }"
-      if grep -qxF -- "$state" <<<"$options"; then
+      roles="$(wit_hold_role_names "$label")"
+      [[ "$roles" != "$label" ]] || roles="$(wit_hold_role_names "$state")"
+      if [[ "$roles" == "$state" ]]; then
+        match="$(grep -xF -m1 -- "$state" <<<"$options")"
+      else
+        match="$(grep -xF -- "$options" <<<"$(printf '%s\n' "$state" "$roles")")"
+        match="$(grep -xF -m1 -- "$hold_states" <<<"$match")"
+      fi
+      if [[ -n "$match" ]]; then
+        state="$match"
         [[ -n "$picked" ]] || picked="$state"
         dropped="${dropped:+$dropped,}$label"
         if [[ -z "$held" ]] && grep -qxF -- "$state" <<<"$hold_states"; then

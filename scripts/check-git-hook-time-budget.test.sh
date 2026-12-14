@@ -107,6 +107,34 @@ else
   fail "the pre-push range should hold the one fixture file whatever the change's size, held: $(cat "$r/rec/range" 2>/dev/null)"
 fi
 
+r="$TMP/branchchecks"
+make_root "$r" ':' "${RECORD_RANGE//wide/branchchecks}
+printf '%s\\n' \"\$PRE_PUSH_BRANCH_CHECKS_DEADLINE_MS\" >'$r/rec/deadline'"
+mkdir -p "$r/scripts"
+printf '%s\n' '#!/usr/bin/env bash' 'default_deadline_ms=1200' 'exit 0' >"$r/scripts/pre-push-branch-checks.sh"
+g "$r" add -A
+g "$r" commit -q -m "a root with the branch checks script"
+gate --root "$r" --force --runs 1 >/dev/null 2>&1
+if [[ "$(cat "$r/rec/range" 2>/dev/null)" == 11 ]] && [[ "$(g "$r" diff --name-only)" == "" ]]; then
+  ok "where the root has the branch checks script, the fixture commit also changes it, so the push runs every whole-branch check"
+else
+  fail "the fixture commit should add scripts/pre-push-branch-checks.sh to the 10 fixture files and leave the root untouched, held: $(cat "$r/rec/range" 2>/dev/null)"
+fi
+if [[ "$(cat "$r/rec/deadline" 2>/dev/null)" == 1200 ]]; then
+  ok "the gate gives the branch checks that script's own default deadline, scaled by the push ratio"
+else
+  fail "at ratio 1 the deadline should be the script's default_deadline_ms of 1200, held: $(cat "$r/rec/deadline" 2>/dev/null)"
+fi
+printf '%s\n' '#!/usr/bin/env bash' 'exit 0' >"$r/scripts/pre-push-branch-checks.sh"
+g "$r" commit -q -am "the branch checks script without its deadline line"
+out="$(gate --root "$r" --force --runs 1 2>&1)"
+rc=$?
+if ((rc == 2)) && [[ "$out" == *"has no default_deadline_ms=<ms> line"* ]]; then
+  ok "a branch checks script with no default deadline line stops the gate instead of judging against the budget"
+else
+  fail "the gate should exit 2 when HEAD's branch checks script has no default_deadline_ms line (exit $rc): $out"
+fi
+
 r="$TMP/ownroot"
 make_root "$r" ':' ':'
 mkdir -p "$r/scripts"

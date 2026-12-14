@@ -170,6 +170,7 @@ On a re-scan after a MET result, look first for the next slow spot in the same j
 
 - Have a captured CPU profile or heap snapshot: /debugging:analyze-profile.
 - Diagnosing a slow Claude Code install: /harness-ops:audit-performance.
+- A slow screen, a long list or an animation that drops frames in an interface: /user-interface:audit (if enabled), its `web-performance` concern or its `performance` sub-mode.
 
 ## Gotchas
 

@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "Pointer line, not written yet:\n+ Before building or changing UI, read DESIGN.md.\nAdd it to AGENTS.md?",
+      "why": "the plain line as a diff"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "+ @DESIGN.md\nAdd this import to AGENTS.md?",
+      "why": "an import instead of a plain line"
+    }
+  ]
+}
