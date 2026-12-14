@@ -297,20 +297,20 @@ _bupm_gh_api() {
       -X | --method) method="${1-}" && shift && continue ;;
       --method=*) method="${a#--method=}" && continue ;;
       -X?*) method="${a#-X}" && continue ;;
-      -f | --raw-field | -F | --field | --input)
+      -f | --raw-field | -F | --field)
         body=1
-        [[ "$a" != --input && "${1-}" == labels* ]] && lf=1
+        [[ "${1-}" == labels* ]] && lf=1
         shift
         continue
         ;;
-      -f?* | -F?* | --raw-field=* | --field=* | --input=*)
+      -f?* | -F?* | --raw-field=* | --field=*)
         body=1
         v="${a#--*=}"
         [[ "$v" == "$a" ]] && v="${a:2}" && v="${v#=}"
-        [[ "$a" != --input=* && "$v" == labels* ]] && lf=1
+        [[ "$v" == labels* ]] && lf=1
         continue
         ;;
-      -H | --header | -q | --jq | -t | --template | --hostname | --cache | -p | --preview)
+      -H | --header | --input | -q | --jq | -t | --template | --hostname | --cache | -p | --preview)
         shift
         continue
         ;;
