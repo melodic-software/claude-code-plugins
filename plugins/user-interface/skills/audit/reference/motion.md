@@ -66,9 +66,9 @@ used more than `animation.skip_frequency` times a day ("Should it animate"), a o
 visibly stretches corners, shadow, border or children ("Properties"), scale from zero
 ("Physicality"), a duration over its role, an exit's length and a marketing transition over
 `animation.duration_ms.ceiling` ("Duration"), a keyframe animation that restarts on a toggle or a
-rapid trigger, a view transition or a changed key that does the same, and a transition declared only
-in a state selector ("Interruption and exit"), movement with no reduced-motion handling ("Reduced
-motion"), near-identical curves or durations and unexplained bounce in a tree-scope audit
+rapid trigger, a view transition or a changed key that does the same, a transition declared only
+in a state selector, and state, focus or data decided by an animation's end ("Interruption and
+exit"), movement with no reduced-motion handling ("Reduced motion"), near-identical curves or durations and unexplained bounce in a tree-scope audit
 ("Personality"), and every ease-in finding, an exit that is not a permanent one included ("Easing";
 its **permanent exit** paragraph, before the numbered list, says which exits are). In performance.md: an animated layout property, and a property that only repaints
 when it changes on every frame of a drag, a scroll or a loop ("Swap down a tier", which exempts a
@@ -97,6 +97,7 @@ paint").
     properties, origin (where it scales or moves from a point) and reduced-motion form.
   - For a whole-app scope list at most `animation.opportunities_max`, and fewer for a single view.
     Name what was left out in one line. Zero suggestions is a valid result.
+  - Judge the suggestions together with the motion already there (catalog.md "Name the purpose").
   - Look at these places, and report each as suggested or cleared: a control that does not respond
     to a press (behaviors.md `press`); a destructive action with neither confirmation nor undo
     (`hold-to-confirm`, always with a keyboard path that needs no held key); content that replaces
@@ -130,7 +131,8 @@ paint").
      interruption again after the change.
 - **`removal`**: which existing animations should go. The burden of proof reverses: "it's already
   there" and "it looks nice" are not defenses. Walk every animation through catalog.md "Should it
-  animate" and "Name the purpose", and record the rule that decided it. Look first at in-app route
+  animate" and "Name the purpose", and record the rule that decided it. Then judge the kept ones
+  together, a page or flow at a time. Look first at in-app route
   changes, rows that move on hover, charts that redraw, numbers that count up, and table rows that
   animate in on load (catalog.md "Page load"). A route change passes the frequency gate before any
   page role applies. Each verdict is one of:

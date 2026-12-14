@@ -371,8 +371,8 @@ at that tag, and while it is open it blocks the launch whatever the tag is.
   Suggestion there and does not block); `transition: all`, or a utility class that compiles to it or
   to a broad property list (`performance.md` "No `transition: all`: `transition-all`").
 - `web-performance`: `setState` per frame in a scroll, drag, or rAF handler ("9. Nothing re-renders
-  per frame"); 1,000+ row list rendered directly ("3. Virtualize long lists"); blog, docs, or
-  changelog fetched at request time ("6. Content routes are static").
+  per frame"); a bounded list that can reach more than `performance.virtualize_min_items` rows,
+  rendered directly ("3. Virtualize long lists"); blog, docs, or changelog fetched at request time ("6. Content routes are static").
 - `states`: a list that renders `null` when empty ("2. Empty states exist and teach"); a failed
   request that renders nothing, or "Something went wrong" ("3. Failed requests render something
   useful"); a wait over `states.wait_indicator_ms` with no indicator (rule 4 of `states.md`).

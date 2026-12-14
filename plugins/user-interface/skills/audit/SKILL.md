@@ -199,9 +199,10 @@ rule in one of the concern spokes, name the concern so the fix is grounded, not 
 numbers in a finding come from the resolved config and the project's tokens, not from this example.
 
 Then `## Principles` (the findings against `principles.md`), `## Suppressed` (findings a convention
-or the config overrides, with the reason), `## Feel check` for what code cannot settle, and
-`## Needs a device`: which fixes you could verify from code and which the user must confirm on
-hardware, with what to look for ("open the drawer on an iPhone and confirm the bottom padding
+or the config overrides, with the reason), `## Feel check` for what code cannot settle (for
+`web-layout`, the blur check of the hierarchy in its spoke's section 2), and `## Needs a device`:
+which fixes you could verify from code and which the user must confirm on hardware, with what to look
+for ("open the drawer on an iPhone and confirm the bottom padding
 clears the home indicator"). In a run without `--fix`, those fixes are the findings' proposed ones.
 
 ## What earns approval

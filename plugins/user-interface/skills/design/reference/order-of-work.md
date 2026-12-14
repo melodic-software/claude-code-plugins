@@ -122,7 +122,7 @@ that looks templated or AI-generated).
   can fix**, then lists what needs a phone or a person and ends with Ship or Not yet. It's the one exception to "one or two
   skills": it crosses every other skill on purpose, an inch deep, and names the owning skill when a
   finding needs more than a one-line fix. Run it last, and **never while the screen is still being
-  designed**: it fixes defects, not taste. Here the sweep stays read-only unless `--fix` was given,
+  designed**: it judges defects, not taste. Here the sweep stays read-only unless `--fix` was given,
   then applies the findings you name by number, as `/user-interface:audit`'s launch scope says.
 
 ## Underneath
@@ -160,6 +160,8 @@ An `animation` capture is `/app-control:drive capture --kind animation`, read th
 Real work runs in sequence, never in parallel: each step alone and in order. Settle each step's fixes
 before starting the next.
 
+- **No design system yet** → `/user-interface:design` sets one up with you, then its system specimen
+  shows the whole of it, then the first screen is built from it.
 - **New screen** → `web-layout`, then the material skill for whatever it's made of, then
   `/testing:run-e2e worst-case` (if enabled), then `/user-interface:audit` before it ships, then
   `/corrections:codify taste` (if enabled) for the corrections worth keeping.
