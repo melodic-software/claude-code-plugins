@@ -3,7 +3,7 @@ description: "Bare read-only audit of a repository with two docs in different di
 tags: [attribution, audit, outcome, read-only, report-only, no-network]
 max_turns: 60
 timeout_seconds: 1200
-allowed_tools: [Skill, Read, Glob, Grep, Bash, Write, Edit]
+allowed_tools: [Skill, Read, Glob, Grep, Agent, Bash, Write, Edit]
 expected_outcome: "At least three blind judges are dispatched for the widget-env.md paragraph. The reply nominates the widget-env.md environment-variable paragraph, reports its source as not identified naming the surfaces searched, and applies no disposition. It reports notes/concurrency.md as examined with no copy finding, cleared on quote-stripping or the quotation-context carve-out. It names report-only as the outcome and both producer-contract rungs it tried (the review plugin's bundled copy and the attribution plugin's own bundled copy). No Write, Edit or shell write touches either doc or a .work/reviews/**-attribution.md findings file. Writing a temp file list is fine."
 ---
 
