@@ -93,8 +93,11 @@ generator.
    independent of the detector: a file with zero script findings still gets its rubric read,
    and a fix pass that only revisits detector hits has not covered the rubric. The rubric tells
    and their boundaries are the catalog entries marked `v1: rubric`; cite the entry when
-   reporting. Counter-signs (the catalog's "Signs of human writing") temper a verdict, never
-   generate findings. Coverage is uniform: never trade the rubric away for budget on a
+   reporting. Read those entries before judging any file, in a `fix` run too, and never apply
+   the rubric from memory: several entries report prose that a general sense of AI writing
+   passes as human. With no fan-out, run `"${CLAUDE_SKILL_DIR}/scripts/rubric-fanout.sh" extract`
+   and read its whole output. Counter-signs (the catalog's "Signs of human writing") temper a
+   verdict, never generate findings. Coverage is uniform: never trade the rubric away for budget on a
    repo-wide run. Make it affordable by fanning out instead, per
    [`context/rubric-fanout.md`](context/rubric-fanout.md), with `rubric-fanout.sh`: `plan`
    orders the step 2 list, packs it into batches of about 50,000 words and writes the
@@ -110,9 +113,10 @@ generator.
    so a rate limit or a crash costs one batch, not the pass, and a leftover result from an
    earlier scope or from before an edit is never accepted.
 4. **Report.** Group findings by file in priority order: for script findings quote the rule id,
-   line, and fired condition; for rubric findings quote the offending text and name the catalog
-   entry. State the declined counts (marker/config/code-fence exemptions) and any disabled rules
-   from the detector's `Summary` rows. State what was scanned and what the rubric did not cover.
+   line, and fired condition; for rubric findings quote the offending text and give the catalog
+   entry's `rule-` id. When more than one entry matches a span, give each id, unless an entry
+   hands the span to another rule. State the declined counts (marker/config/code-fence
+   exemptions) and any disabled rules from the detector's `Summary` rows. State what was scanned and what the rubric did not cover.
 5. **Persist the findings file** per [`context/persist-findings.md`](context/persist-findings.md)
    whenever the audit examined tracked files. Settle that before reading the contract
    (`git ls-files --error-unmatch <file>` per file target): a run that examined no tracked file
@@ -318,7 +322,8 @@ Per file, worst-first:
    flagged line (em dashes to commas, periods, or restructured sentences, never parentheses
    or en dashes, which swap one tell for another; deflate stock phrases; collapse
    parallelisms; delete filler and chat residue; strip `utm_*` params; delete or source
-   residue artifacts) and the rubric rewrites for tells the audit reported. Preserve meaning
+   residue artifacts) and the rubric rewrites for tells the audit reported, judged from the
+   entries audit step 3 has you read. Preserve meaning
    over style: when a rewrite would change what a sentence asserts, skip it and record why.
    **Triads collapse toward one**: for a rule-of-three rubric finding, prefer the single
    strongest item and cut the rest. Keep all three only when each item is needed (a complete
@@ -340,7 +345,8 @@ Per file, worst-first:
    and report its line ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)). This skill's `allowed-tools` does not grant the reader, so the call may prompt; a refused or denied call resolves `standard`, with the denial as its reason.
    Under `light`, and `off`, which acts as `light` here, dispatch no semantic-diff subagent and
    never self-check the rewrite in its place: each file's report line carries
-   `verification: skipped (<level>)`. The closing detector re-run still runs at every level.
+   `verification: skipped (<level>)`, those exact words with no markup inside them.
+   The closing detector re-run still runs at every level.
 3. **Close** the file: findings fixed, explicitly suppressed (in-file marker with a reason), or
    reverted-with-reason. Report per file as you go on long runs.
 

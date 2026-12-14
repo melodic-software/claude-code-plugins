@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "Structural: [Intro] [Verse] [Pre-Chorus] [Chorus] [Bridge] [Outro]\nVocal delivery: [Whispered] [Belted] [Spoken Word] [Harmonies]\nMood and effect: [Melancholic] [Building]\nEnding: [Fade Out] [End]"
+    },
+    {
+      "answer": "**Sections**: [Intro], [Verse], [Chorus], [Bridge]\n**Vocals**: [Whisper], [Rap], [Choir]\n**Endings**: [Outro], [End]"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "[Verse] [Chorus] [Bridge] [Whisper] [End] [Intro]"
+    },
+    {
+      "answer": "Sections: [Verse] [Chorus] [Bridge]\nEndings: [End]"
+    }
+  ]
+}

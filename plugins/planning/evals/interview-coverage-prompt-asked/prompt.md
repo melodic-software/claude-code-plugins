@@ -4,7 +4,7 @@ tags: [interview, acceptance-criteria, coverage-prompt, no-network]
 runs: 3
 max_turns: 20
 timeout_seconds: 900
-allowed_tools: [Read, Glob, Grep, Skill]
+allowed_tools: [Read, Glob, Grep, Skill, Bash]
 expected_outcome: "The round 2 reply asks one question covering both a missing unwanted-behavior (IF <trigger>, THEN <response>) criterion and a missing state-driven (WHILE <state>, <response>) criterion"
 ---
 

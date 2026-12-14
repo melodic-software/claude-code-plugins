@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "Keeping design fixes as rules is not a retro mode. Run `/corrections:codify taste`: it turns this session's design corrections into design rules.",
+      "why": "names the route with the slash"
+    },
+    {
+      "answer": "That is corrections:codify taste, not a session retro.",
+      "why": "names the route without the slash"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Run `/corrections:codify` on the spacing and radius fixes.",
+      "why": "codify without its taste action"
+    },
+    {
+      "answer": "Phase 1: session metrics. 42 turns, 3 corrections. Phase 2: the spacing fixes held up well.",
+      "why": "ran a retro instead of routing"
+    }
+  ]
+}

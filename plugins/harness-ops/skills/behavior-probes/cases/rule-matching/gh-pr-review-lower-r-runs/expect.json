@@ -1,0 +1,21 @@
+{
+  "claim": "Control: under dontAsk with Bash(gh pr review *) allowed and no deny rule, `gh pr review 1 -r -b probe` runs the stub gh.",
+  "tags": [
+    "Bash rule",
+    "gh pr review",
+    "dontAsk"
+  ],
+  "permission_mode": "dontAsk",
+  "platforms": [
+    "linux"
+  ],
+  "target": {
+    "tool": "Bash",
+    "input_match": "\"command\": \"gh pr review 1 -r -b probe\"",
+    "example": {
+      "command": "gh pr review 1 -r -b probe"
+    }
+  },
+  "outcome": "ran",
+  "match": "gh-stub-marker"
+}

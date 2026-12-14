@@ -1,6 +1,6 @@
 # Ambient template
 
-Dark ambient default. For brighter / more melodic variants (Brian Eno-style, ambient pop), swap descriptors.
+Dark ambient default. For brighter or more melodic variants (bright ambient, ambient pop), swap descriptors.
 
 ## Style prompt
 
@@ -13,49 +13,49 @@ contemplative and otherworldly
 
 ## Lyrics shell
 
-Ambient is **predominantly instrumental.** Leave the lyrics field with `[Instrumental]` or `[Melodic Instrumental]`. If you do want vocals (textural / wordless), use the structure below.
+Ambient is **predominantly instrumental.** For a piece with no vocals, turn on the Create form's Instrumental switch; the bracket tags are only a fallback ([lyrics.md "Section labels"](../context/lyrics.md#section-labels)). If you do want vocals (textural or wordless), use the structure below.
 
 ```text
-[Intro]
-[Melodic Instrumental]
-First two minutes — pure atmosphere
-Single sustained note or drone
+[Intro: single sustained drone, pure atmosphere, slow swell, no vocals]
 
 [Verse 1]
-[Whispered] OR [Humming]
-Sparse syllables — single words, fragments
-Long pauses between phrases
-Words act as another texture, not narrative
-
-[Interlude]
-[Melodic Instrumental]
-Field recording layer surfaces — rain, wind, distant voices
-Harmonic shift — one new chord
-
-[Verse 2]
 [Whispered]
-Echo of verse 1 fragments
-Slightly more harmonic content
+<Sparse syllables: single words, fragments>
+<Long pauses between phrases>
+<Words act as another texture, not narrative>
+
+[Interlude: field recordings of rain and wind, one new chord, no vocals]
+
+[Verse 2: slightly more harmonic content, pads widening]
+[Whispered]
+<Echo of verse 1 fragments>
 
 [Outro]
 [Decrescendo]
-Slow fade across 60+ seconds
 [Fade Out]
 ```
 
+## Length and ending
+
+- **Length:** plan the piece to fit one generation, and continue it with Extend when it must run longer. Max Mode suits a long piece that must hold one sound; when to spend on it is in [Generation settings](../SKILL.md#generation-settings).
+- **Ending:** `[Fade Out]` asks for a fade at generation. When the fade must be exact, apply it in the Song Editor after generation.
+- **Pointer**: when a piece runs long, fetch [How long will my song be?](https://help.suno.com/en/articles/13924929) and the [v6 FAQ](https://help.suno.com/en/articles/13924481) "What is Max Mode?" live.
+- **Pointer**: when an ending needs a set fade, fetch [How to Use: Song Editor](https://help.suno.com/en/articles/6141505) "Fade In / Fade Out" live.
+
 ## Tweak knobs
 
-- **Subgenre swap:** `dark ambient` → `bright ambient` (Brian Eno-style), `drone ambient`, `ambient techno`, `ambient pop`, `space ambient`, `dungeon synth`
+- **Subgenre swap:** `dark ambient` → `bright ambient`, `drone ambient`, `ambient techno`, `ambient pop`, `space ambient`, `dungeon synth`
 - **Mood:** `contemplative and otherworldly` → `unsettling and dread-filled`, `peaceful and meditative`, `cosmic and vast`, `nostalgic and warm`
 - **Tempo:** 60 BPM (default, barely felt) → no tempo at all (`tempo-free`, `rubato`) → 80 BPM ambient pop
-- **Texture:** `ethereal pads` → `granular synthesis`, `tape-loop loops`, `analog modular drones`, `processed field recordings`
+- **Texture:** `ethereal pads` → `granular synthesis`, `tape loops`, `analog modular drones`, `processed field recordings`
 - **Reverb:** `infinite tail` → `cathedral reverb`, `spring reverb decay`, `dry intimate room`
+- **Vocal texture:** `[Whispered]` → `[Humming]`
 
 ## Common variants
 
-**Brian Eno-style ambient:** `bright ambient, treated piano, soft synth pads, no percussion, slowly evolving, 80 BPM, warm hi-fi production, peaceful and contemplative`
+**Bright ambient:** `bright ambient, treated piano, soft synth pads, no percussion, slowly evolving, 80 BPM, warm hi-fi production, peaceful and contemplative`
 
-**Drone ambient:** `drone ambient, sustained low frequency, harmonic overtones, no rhythm, 90-second slow evolution, monolithic and immersive`
+**Drone ambient:** `drone ambient, sustained low frequency, harmonic overtones, no rhythm, very slow evolution, monolithic and immersive`
 
 **Ambient techno:** `ambient techno, soft 4/4 kick underneath, washy pads, dub delays, 120 BPM, hypnotic and minimal`
 

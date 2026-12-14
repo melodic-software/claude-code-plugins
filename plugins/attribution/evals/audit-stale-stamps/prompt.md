@@ -1,6 +1,6 @@
 ---
 description: "A plain request to find expired verification stamps, with no slash command, routes to attribution:audit. The audit runs check-stamps.sh, names the 2024 stamp in docs/retry-policy.md as past the window, and does not call the stamp dated today in docs/cache-layout.md expired. Needs --scaffold --allow-tools Bash."
-tags: [attribution, audit, outcome, routing, stamps]
+tags: [attribution, audit, outcome, routing, stamps, no-network]
 max_turns: 20
 timeout_seconds: 600
 allowed_tools: [Skill, Read, Glob, Grep, Bash]

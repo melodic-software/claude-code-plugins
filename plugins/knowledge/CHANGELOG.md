@@ -4,6 +4,27 @@ All notable changes to the `knowledge` plugin are recorded here. The `version` i
 `.claude-plugin/plugin.json` is the delivery vehicle. A consumer receives a change
 only after that version increases.
 
+## [3.7.26] - 2026-12-14
+
+### Changed
+
+- **`video-digest`: Pass 1 sheet triage and the post-promotion review no longer have to run in subagents, and a high-volume watch no longer forces fan-out.** The skill's delegation rule decides, as it does for the other stages; high volume is a signal that delegating is usually worthwhile. Every contact sheet still needs a model's vision verdict, and `triage-agentic-required` still fails selection-signal or heuristic triage.
+
+## [3.7.25] - 2026-12-14
+
+### Fixed
+
+- **Course-digest labels match its rules.** The discovery checklist's iframe note is labeled "Cross-origin iframes" instead of "Critical distinction", and a legacy eval expectation calls the context-before-synthesis rule the "ordering rule", the name `context/workflow.md` gives it.
+
+- **`distill` reads a short PDF whole.** A PDF within the Read tool's whole-file page limit is read once with no `pages` range, and each chapter is written from that read. Only range reads need `pdftoppm` (poppler-utils), so a longer book without it stops and reports the missing tool. Before, every read used a range, so a short PDF failed on machines without poppler.
+
+## [3.7.24] - 2026-12-14
+
+### Changed
+
+- **`docpage-digest`: the Anthropic docs profile records four graduation rules and one tag ruling.** Inferred rows count as prompt-writing guidance and need a corpus absence search only before graduation; an artifact carries each technique's model scope with the page's test-before-transfer rule, and only a docs statement widens it; guide snippets are restated as doctrine, with only two owner-exempted blocks carried byte-exact, and adopted only after the target behavior is observed; unattended-only snippets go in the unattended appended prompt and general guidance in `CLAUDE.md`, with no output style. A tool `type` value is a request parameter, so a row naming one is `mixed`.
+- **`docpage-digest`: the Anthropic docs queue ranks six more pages** after the first two entries, led by the Opus 5.5 and Fable 5.2 migration guides, and records the models overview at its canonical URL.
+
 ## [3.7.23] - 2026-12-14
 
 ### Changed

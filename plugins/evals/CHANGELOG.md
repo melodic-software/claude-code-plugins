@@ -1,5 +1,19 @@
 # Changelog: evals
 
+## [0.33.2] - 2026-12-14
+
+### Fixed
+
+- **`win-test.py` names `failed` as a health reading that keeps its case.** A summary health line can
+  now read `skill loaded: failed`. The script leaves out only `no` and `unknown` cases, as before, and
+  its usage text says the validity gate judges a failed load.
+
+## [0.33.1] - 2026-12-14
+
+### Fixed
+
+- `/evals:plugin-eval` says, where Run step 3 creates the run root, that the `r-` prefix costs two of the 24 characters the run directory may hold, so a 12-character `$HOME` needs five `X`s.
+
 ## [0.33.0] - 2026-12-14
 
 ### Added
