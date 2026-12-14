@@ -550,7 +550,11 @@ class RenderedVideo(PipelineCase):
         r, edl = self.build(capture, "scale2", "--output-scale", "2")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertEqual((edl["width"], edl["height"]), (W * 2, H * 2))
-        video, _ = self.render("scale2")
+        video, frames = self.render("scale2")
+        self.assertEqual(
+            {tuple(f["caption"]) for f in frames if "caption" in f},
+            {tuple(round(v * 2) for v in c["box"]) for c in edl["captions"]},
+        )
         self.assertEqual(self.frame_size(video), [W * 2, H * 2])
         r, report = self.quality_control(
             video, edl=self.tmp / "edl-scale2.json", name="quality-control-scale2"

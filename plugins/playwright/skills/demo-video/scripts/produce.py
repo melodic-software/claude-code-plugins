@@ -17,6 +17,7 @@ import bisect
 import json
 import os
 import subprocess
+from collections.abc import Iterator
 from functools import lru_cache
 from multiprocessing import Pool
 from pathlib import Path
@@ -424,7 +425,7 @@ class Renderer:
                         )
                     at = tuple(round(v * self.ui) for v in c["box"][:2])
                     img.paste(layer, at, layer)
-                    log["caption"] = list(c["box"])
+                    log["caption"] = [*at, *layer.size]
         return img, log
 
 
@@ -439,6 +440,18 @@ def _init(edl, off):
 def _render(fi):
     img, log = R.frame(fi)
     return img.tobytes(), log
+
+
+DRAW_CHUNK = 6
+
+
+def draw_in_windows(pool: Any, nframes: int, jobs: int) -> Iterator[tuple[bytes, Any]]:
+    """Each frame's (pixels, log) in order, one window of frames at a time. A single imap over every frame would
+    keep all the finished ones in memory while the encoder catches up; a window bounds how many can wait."""
+    window = DRAW_CHUNK * jobs
+    for first in range(0, nframes, window):
+        batch = range(first, min(first + window, nframes))
+        yield from pool.imap(_render, batch, chunksize=DRAW_CHUNK)
 
 
 def main(argv=None):
@@ -483,12 +496,9 @@ def main(argv=None):
     proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
     logs = []
     with Pool(a.jobs, initializer=_init, initargs=(edl, off)) as pool:
-        window = 6 * a.jobs
-        for first in range(0, nframes, window):
-            batch = range(first, min(first + window, nframes))
-            for buf, log in pool.imap(_render, batch, chunksize=6):
-                proc.stdin.write(buf)
-                logs.append(log)
+        for buf, log in draw_in_windows(pool, nframes, a.jobs):
+            proc.stdin.write(buf)
+            logs.append(log)
     proc.stdin.close()
     if proc.wait():
         raise SystemExit("ffmpeg video encode failed")

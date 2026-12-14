@@ -309,6 +309,13 @@ def main(argv=None):
     if crops:
         if len(crops) > 1:
             refuse("crop", ["a replay crops to one component: call demo.crop once"])
+        if min(crops[0][2:]) <= 0:
+            refuse(
+                "crop",
+                [
+                    f"crop component {crops[0]} has no size; call demo.crop while the component is open in the replay"
+                ],
+            )
         if not contains(full, crops[0]):
             refuse(
                 "crop",

@@ -46,6 +46,20 @@ class EditPlan(pipeline.PipelineCase):
         self.assertEqual((r.returncode, edl), (1, None), r.stdout + r.stderr)
         self.assertIn("step get-started: its target is outside the crop", r.stderr)
 
+    def test_a_crop_to_a_collapsed_component_is_refused(self) -> None:
+        for box in ([250, 222, 0, 150], [250, 222, 380, 0]):
+            with self.subTest(box=box):
+                name = f"crop-{box[2]}x{box[3]}"
+
+                def collapsed(ev: Any, box: list[int] = box) -> None:
+                    ev.insert(0, {"name": "crop", "t": 1000.5, "box": box})
+
+                r, edl = self.build(
+                    self.variant_capture(f"capture-{name}", collapsed), name
+                )
+                self.assertEqual((r.returncode, edl), (1, None), r.stdout + r.stderr)
+                self.assertIn(f"crop component {box} has no size", r.stderr)
+
     def test_larger_output_needs_the_pixels_to_fill_it(self):
         r, edl = self.build(
             self.tmp / "capture", "scale-refused", "--output-scale", "2"

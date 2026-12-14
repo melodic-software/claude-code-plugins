@@ -44,6 +44,7 @@ class HoverStep(pipeline.PipelineCase):
         return dst
 
     def test_a_hover_step_holds_its_shot_with_no_ripple(self):
+        hold_starts: dict[str, float] = {}
         for hold, want in ((2.2, 2.2), (None, 1.5)):
             with self.subTest(hold=hold):
                 name = f"hover-{want}"
@@ -54,6 +55,7 @@ class HoverStep(pipeline.PipelineCase):
                     for s in edl["segments"]
                     if s["step"] == "open-result" and s["kind"] == "hold"
                 )
+                hold_starts[name] = held["out0"]
                 self.assertAlmostEqual(held["out1"] - held["out0"], want, places=3)
                 self.assertEqual(
                     [c["t"] for c in edl["cursor"]["clicks"]], [1004.15, 1008.75]
@@ -61,8 +63,9 @@ class HoverStep(pipeline.PipelineCase):
                 rect = [k["rect"] for k in edl["camera"] if k["t"] <= held["out0"]][-1]
                 self.assertLess(rect[2], pipeline.W)
         video, frames = self.render("hover-2.2")
+        hold_start = hold_starts["hover-2.2"]
         self.assertFalse(
-            [f for f in frames if "ripple" in f and f["t_out"] >= held["out0"]]
+            [f for f in frames if "ripple" in f and f["t_out"] >= hold_start]
         )
         r, report = self.quality_control(
             video, edl=self.tmp / "edl-hover-2.2.json", name="quality-control-hover"

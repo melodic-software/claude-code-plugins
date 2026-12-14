@@ -28,6 +28,11 @@ class RecorderAgreement(unittest.TestCase):
             text=True,
         )
 
+    def answer(self, module: str, code: str, *args: object) -> Any:
+        r = self.node(module, code, *args)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return json.loads(r.stdout)
+
     def test_the_cursor_path_is_the_same_point_in_both_languages(self):
         from demo_common import cursor_point
 
@@ -42,13 +47,12 @@ class RecorderAgreement(unittest.TestCase):
             for bow in ([0.045, 0.02], [-0.045, -0.02], [0, 0], None)
             for u in range(-1, 10)
         ]
-        r = self.node(
+        got = self.answer(
             "cursor_path.mjs",
             "console.log(JSON.stringify(JSON.parse(process.argv[1]).map((c) => m.cursorPoint(...c))));",
             json.dumps(cases),
         )
-        self.assertEqual(r.returncode, 0, r.stderr)
-        for case, js in zip(cases, json.loads(r.stdout), strict=True):
+        for case, js in zip(cases, got, strict=True):
             x, y = cursor_point(*case)
             self.assertAlmostEqual(x, js["x"], delta=1e-9, msg=case)
             self.assertAlmostEqual(y, js["y"], delta=1e-9, msg=case)
@@ -65,13 +69,13 @@ class RecorderAgreement(unittest.TestCase):
             ([-1.5, 0, 0, 0], 1),
             ([100.5, 200.5, 300.5, 400.5], 1),
         ]
-        r = self.node(
+        got = self.answer(
             "cursor_path.mjs",
             "console.log(JSON.stringify(JSON.parse(process.argv[1]).map(([a, b, c, d]) => "
             "m.bowSide({ x: a, y: b }, { x: c, y: d }))));",
             json.dumps([c for c, _ in table]),
         )
-        self.assertEqual(json.loads(r.stdout), [side for _, side in table], r.stderr)
+        self.assertEqual(got, [side for _, side in table])
 
     def test_the_bow_stays_on_the_page(self):
         table = [
@@ -80,18 +84,18 @@ class RecorderAgreement(unittest.TestCase):
             ([200, 500, 1401, 500], [-0.045, -0.02]),
             ([200, 500, 1400, 500], [0.045, 0.02]),
         ]
-        r = self.node(
+        got = self.answer(
             "cursor_path.mjs",
             "console.log(JSON.stringify(JSON.parse(process.argv[1]).map(([a, b, c, d]) => "
             "m.bowInside({ x: a, y: b }, { x: c, y: d }, [0.045, 0.02], 1920, 1080))));",
             json.dumps([c for c, _ in table]),
         )
-        self.assertEqual(json.loads(r.stdout), [bow for _, bow in table], r.stderr)
-        r = self.node(
+        self.assertEqual(got, [bow for _, bow in table])
+        got = self.answer(
             "cursor_path.mjs",
             "console.log(JSON.stringify(m.bowInside({ x: 10, y: 2 }, { x: 1800, y: 2 }, [0.045, 0.02], 1920, 4)));",
         )
-        self.assertEqual(json.loads(r.stdout), [0, 0], r.stderr)
+        self.assertEqual(got, [0, 0])
 
     def test_both_config_readers_take_an_override_and_refuse_unknown_keys(self):
         from demo_common import load_config
@@ -100,9 +104,9 @@ class RecorderAgreement(unittest.TestCase):
             path = Path(tmp) / "c.json"
             code = "try { console.log(JSON.stringify(m.loadConfig(process.argv[1]))); } catch (e) { console.error(e.message); process.exit(1); }"
             path.write_text('{"cursor": {"bow_start": 0}}')
-            r = self.node("demo_config.mjs", code, path)
-            self.assertEqual(json.loads(r.stdout), load_config(path), r.stderr)
-            self.assertEqual(json.loads(r.stdout)["cursor"]["bow_start"], 0)
+            got = self.answer("demo_config.mjs", code, path)
+            self.assertEqual(got, load_config(path))
+            self.assertEqual(got["cursor"]["bow_start"], 0)
             for bad, name in (
                 ('{"cursor": {"bowl": 1}}', "bowl"),
                 ('{"toString": {}}', "toString"),
