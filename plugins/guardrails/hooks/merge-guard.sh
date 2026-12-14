@@ -60,9 +60,7 @@ BUPM_UNLABEL_GQL=0
 BUPM_ADMIN=0
 BUPM_ADMIN_VAR=""
 BUPM_LABELS_CLEAR=""
-BUPM_WRAP=0
 BUPM_LIFTS=()
-BUPM_EXEMPT=()
 BUPM_SEG_LEN=()
 BUPM_SEG_WORDS=()
 
@@ -83,13 +81,16 @@ _bupm_mutation_re='(mergePullRequest|enablePullRequestAutoMerge|enqueuePullReque
 # A graphql kind's labels are names the API returned, never command text.
 # shellcheck disable=SC2329  # reached from the recorders below
 _bupm_unlabel_value() {
-  local l
+  local l v
   local -a ls
   if [[ "$2" != graphql ]] && ! _bupm_literal "$1"; then
     BUPM_UNLABEL_VAR=1
     return
   fi
-  IFS=, read -ra ls <<<"${1,,}"
+  # gh parses the value as CSV: https://github.com/spf13/pflag/blob/v1.0.10/string_slice.go
+  v="${1,,}"
+  v="${v//\"/}"
+  IFS=, read -ra ls <<<"${v//[$'\r\n']/,}"
   for l in ${ls[@]+"${ls[@]}"}; do
     l="${l#"${l%%[![:space:]]*}"}"
     l="${l%"${l##*[![:space:]]}"}"
@@ -379,136 +380,53 @@ _bupm_segment() {
   BUPM_SEG_WORDS+=("$@")
   ((BUPM_MERGES == 0)) && _bupm_is_cd "$@" && BUPM_CD=1
   _bupm_runs_shell "$@" && BUPM_SHELL=1
-  [[ "$TOOL_NAME" != PowerShell ]] && _bupm_text_words "$@"
   _bupm_command "$@" && ((++BUPM_MERGES))
   return 0
 }
 
-# shellcheck disable=SC2329  # reached from _bupm_segment
-_bupm_text_words() {
-  local -a q=(${HOOK_SEG_WORD_QUOTED[@]+"${HOOK_SEG_WORD_QUOTED[@]}"})
-  local -a w=("$@")
-  local i=0 n=$# c
-  while ((i < n)); do
-    case "${w[i]}" in
-      '{' | '}' | '!' | then | do | else | elif | if | while | until | command | builtin | time | exec | nohup | -p | --) ((i++)) ;;
-      *)
-        [[ "${w[i]}" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] || break
-        ((i++))
-        ;;
-    esac
-  done
-  ((i < n)) || return 0
-  c="${w[i]##*/}"
-  c="${c,,}"
-  case "${c%.exe}" in
-    env | timeout | xargs | nice | ionice | stdbuf | setsid | flock | chrt | taskset | parallel | watch | script | strace | ltrace | unbuffer | find | busybox | doas | sudo | su | ssh)
-      BUPM_WRAP=1
-      return 0
-      ;;
-    *) ;;
-  esac
-  local text=0 body=0 j=$((i + 2))
-  [[ "${q[i]-}" == 0 && ("$c" == printf || "$c" == echo) ]] && text=1
-  if [[ "$c" == gh && ("${w[i + 1]-}" == pr || "${w[i + 1]-}" == issue) ]]; then
-    while [[ "${w[j]-}" == -R || "${w[j]-}" == --repo ]]; do j=$((j + 2)); done
-    [[ "${w[j]-}" =~ ^(--repo=|-R.) ]] && ((j++))
-    case "${w[j]-}" in comment | create | edit | merge | review) body=1 ;; *) ;; esac
-  fi
-  for ((j = i + 1; j < n; j++)); do
-    if ((text)) && [[ "${q[j]-}" == 2 ]] && _bupm_literal "${w[j]}"; then
-      BUPM_EXEMPT+=("${w[j]}")
-    elif ((body)) && [[ "${w[j]}" == --body || "${w[j]}" == -b || "${w[j]}" == --subject ]] &&
-      ((j + 1 < n)) && [[ "${q[j + 1]-}" == 2 ]] && _bupm_literal "${w[j + 1]}"; then
-      BUPM_EXEMPT+=("${w[j + 1]}")
-      ((j++))
-    fi
-  done
-  return 0
-}
-
 # shellcheck disable=SC2016  # jq program, not a shell expansion
-_bupm_exempt_jq='def lv: if ((.Parts // []) | length) == 1 and .Parts[0].Type == "Lit" then .Parts[0].Value else null end;
-def fq: ((.Parts // []) | length) == 1 and (.Parts[0]
-  | (.Type == "SglQuoted" and (.Dollar | not))
-    or (.Type == "DblQuoted" and all(.Parts[]?; .Type == "Lit" and (.Value | test("[\\\\$`]") | not))));
-def span: "\(.Pos.Offset) \(.End.Offset)";
-def uq: if all((.Parts // [])[]; .Type == "Lit" or (.Type == "SglQuoted" and (.Dollar | not))
-    or (.Type == "DblQuoted" and all(.Parts[]?; .Type == "Lit")))
-  then [(.Parts // [])[] | if .Type == "SglQuoted" then .Value else ([.Value // (.Parts[]?.Value)] | join("")) | gsub("\\\\(?<c>.)"; .c) end] | join("")
-  else null end;
-def cw: (.Args // []) | map(uq) | . as $w
-  | ([range(0; length) | select(($w[.] // "") | IN("command", "builtin", "nohup", "-p", "--") | not)] | first) as $i
-  | if $i == null then "" else $w[$i] end;
-def repo($r; $j): if ($r[$j] // "") | IN("-R", "--repo") then repo($r; $j + 2)
-  elif ($r[$j] // "") | test("^(--repo=|-R.)") then repo($r; $j + 1) else $j end;
-. as $root
-| [.. | objects | select(.Type? == "CallExpr") | cw] as $cws
-| ([.. | objects | select(.Type? == "CallExpr") | (.Args // [])[] | uq | select(. != null)
-    | ascii_downcase | sub(".*/"; "") | sub("\\.exe$"; "")
-    | select(IN("gh", "curl", "wget", "xh", "http", "https", "git", "hub"))] | length) as $net
-| if any(.. | objects; (.Type? // "" | IN("FuncDecl", "CoprocClause", "DeclClause"))
-    or (.Type? == "ParamExp" and (.Param.Value? == "_" or .Excl == true or .Exp.Op? == "@")))
-    or any($cws[]; . == null or IN("exec", "eval", "source", ".", "alias", "trap", "enable",
-      "declare", "typeset", "local", "export", "readonly", "set", "shopt", "compgen"))
-  then empty
-  else
-    paths(objects and .Type? == "CallExpr") as $p
-    | select([range(0; $p | length) as $k | {o: ($root | getpath($p[:$k])), n: $p[$k]}]
-        | all(.[]; (.o | type) != "object"
-          or (((.o.Type? // "") | IN("CmdSubst", "ProcSubst", "ArithmExp", "ArithmCmd") | not)
-            and ((.o.Redirs // []) | length) == 0
-            and ((.o.Type? == "BinaryCmd" and (.o.Op | IN("|", "|&")) and .n == "X") | not))))
-    | ($root | getpath($p) | .Args // []) as $a
-    | ([range(0; $a | length) | select(($a[.] | lv // "") | IN("command", "builtin", "nohup", "-p", "--") | not)] | first) as $i
-    | select($i != null)
-    | ($a[$i] | lv) as $c
-    | if $c == "printf" or $c == "echo" then
-        select(all($a[$i + 1:][]; (lv // "") | startswith("-v") | not)) | $a[$i + 1:][] | select(fq) | span
-      elif $c == "gh" and $net == 1 then
-        ($a[$i + 1:] | map(lv)) as $r
-        | select(($r[0] // "") | IN("pr", "issue"))
-        | select(($r[repo($r; 1)] // "") | IN("comment", "create", "edit", "merge", "review"))
-        | range($i + 1; ($a | length) - 1) as $k
-        | select(($a[$k] | lv // "") | IN("--body", "-b", "--subject"))
-        | $a[$k + 1] | select(fq) | span
-      else empty end
-  end'
+_bupm_exempt_jq='def lit: (.Parts // []) | if length == 1 and .[0].Type == "Lit" then .[0].Value else null end;
+def quoted: (.Parts // []) | if length != 1 then null elif .[0].Type == "SglQuoted" then .[0].Value // ""
+  elif .[0].Type == "DblQuoted" and all(.[0].Parts[]?; .Type == "Lit" and (.Value | test("[\\\\$]") | not))
+  then [.[0].Parts[]?.Value] | join("") else null end;
+def format: (.Parts // [])[0] // {} | if .Type == "Lit" then .Value | test("^[%A-Za-z0-9]")
+  else .Value // .Parts[0]?.Value // "" | test("^[^-]") end;
+def harmless: (.Args[0] | lit) as $w
+  | ($w | IN("echo", "cat", "date", "true", "cd")) or ($w == "printf" and (.Args[1] // {} | format));
+def plain: quoted as $q | if $q != null then $q | startswith("-") | not
+  else lit // "" | IN("--body", "-b", "--title", "-t", "--repo", "-R", "--comment") or test("^[A-Za-z0-9][A-Za-z0-9_./:-]*$") end;
+def top: .Cmd // {} | if .Type == "CallExpr" then . elif .Type == "BinaryCmd" and (.Op | IN("&&", "||")) then (.X, .Y) | top
+  elif .Type == "Subshell" or .Type == "Block" then .Stmts[] | top else empty end;
+def posted: .Args as $a | ($a | map(lit)) as $w
+  | select($w[0] == "gh" and ($w[1] | IN("pr", "issue")) and ($w[2] | IN("comment", "create", "edit", "review")))
+  | first(range(3; $a | length) | select($w[.] | IN("--body", "-b"))) as $k
+  | select(all($a[3:$k][], $a[$k + 2:][]; plain)) | $a[$k + 1];
+select(all(.. | objects; (.Dollar or .Redirs or .Assigns | not) and (.Type == null
+    or (.Type | IN("File", "CallExpr", "BinaryCmd", "Subshell", "Block", "Lit", "SglQuoted", "DblQuoted", "CmdSubst")))))
+| [.. | objects | select(.Type == "CallExpr") | select(harmless | not)] as $other
+| [.Stmts[] | top] as $top
+| if $other == [] then $top[] | select(.Args[0] | lit | IN("echo", "printf")) | .Args[1:][]
+  elif ($other | length) == 1 then $top[] | select(harmless | not) | posted else empty end
+| select(quoted != null) | "\(.Pos.Offset) \(.End.Offset)"'
 
-# shellcheck disable=SC2329  # reached from the backtick test
-_bupm_exempt_spans() {
-  local -a to=()
-  _bupm_spans=""
-  hash shfmt 2>/dev/null || { [[ -x "${HOME:-}/.local/bin/shfmt" ]] && hash -p "$HOME/.local/bin/shfmt" shfmt; } || return 1
-  command -v timeout >/dev/null 2>&1 && to=(timeout "${HOOK_BPS_TIMEOUT:-5}")
-  _bupm_spans=$(
-    set -o pipefail
-    printf '%s' "$COMMAND" | ${to[@]+"${to[@]}"} shfmt -ln bash --to-json 2>/dev/null | jq -r "$_bupm_exempt_jq" 2>/dev/null
-  ) || return 1
-  [[ -n "$_bupm_spans" ]]
-}
-
-# Blank each span whose word the segment walk also read as printed or posted text.
+# Blanks in _bupm_t each word that only prints or posts text; fails when there is none.
 # shellcheck disable=SC2329  # invoked through hook::_c_locale
 _bupm_blank_exempt() {
-  local s e w i hit pad
-  local -a left=("${BUPM_EXEMPT[@]}")
+  local s e pad sh spans
+  local -a to=()
   _bupm_t="$COMMAND"
+  hash shfmt 2>/dev/null || { [[ -x "${HOME:-}/.local/bin/shfmt" ]] && hash -p "$HOME/.local/bin/shfmt" shfmt; } || return 1
+  sh=$(hash -t shfmt) || return 1
+  command -v timeout >/dev/null 2>&1 && to=(timeout "${HOOK_BPS_TIMEOUT:-5}")
+  spans=$(
+    set -o pipefail
+    printf '%s' "$COMMAND" | ${to[@]+"${to[@]}"} "$sh" -ln bash --to-json 2>/dev/null | jq -r "$_bupm_exempt_jq" 2>/dev/null
+  ) || return 1
+  [[ -n "$spans" ]] || return 1
   while read -r s e; do
-    [[ "$s" =~ ^[0-9]+$ && "$e" =~ ^[0-9]+$ ]] || continue
-    ((e - s >= 2)) || continue
-    w="${COMMAND:s+1:e-s-2}"
-    hit=0
-    for i in "${!left[@]}"; do
-      [[ "${left[i]}" == "$w" ]] || continue
-      unset 'left[i]'
-      hit=1
-      break
-    done
-    ((hit)) || continue
     printf -v pad '%*s' $((e - s)) ''
     _bupm_t="${_bupm_t:0:s}$pad${_bupm_t:e}"
-  done <<<"$_bupm_spans"
+  done <<<"${spans//$'\r'/}"
 }
 
 # shellcheck disable=SC2329  # reached from _bupm_segment
@@ -649,7 +567,7 @@ else
   _bupm_cli_re="$_bupm_pr_re|$_bupm_rest_re"
   _bupm_gql_re='mergepullrequest|enqueuepullrequest|enablepullrequestautomerge'
   _bupm_gh_pr_shaped() {
-    local text="${1-$_bupm_joined}" seen="" m lead before word w1 w2 w3 t i toks
+    local text="$1" seen="" m lead before word w1 w2 w3 t i toks
     local redir_re='^[0-9]*&?[<>]+&?[^[:space:]]+$' redir_op_re='^[0-9]*&?[<>]+&?$'
     while [[ "$text" =~ $_bupm_pr_re ]]; do
       m="${BASH_REMATCH[0]}"
@@ -747,16 +665,15 @@ else
   hook::_c_locale _bupm_strip_bodies
   _bupm_joined="${_bupm_text,,}"
   _bupm_joined="${_bupm_joined//$'\\\n'/}"
-  _bupm_bt_joined="$_bupm_joined"
-  if ((${#BUPM_EXEMPT[@]} && HOOK_BPS_BACKQUOTES > 0 && ! BUPM_SHELL && ! BUPM_WRAP && ! _bupm_body_bt)) &&
-    [[ "$_bupm_text" == "$COMMAND" ]] && _bupm_exempt_spans; then
-    hook::_c_locale _bupm_blank_exempt
-    _bupm_bt_joined="${_bupm_t,,}"
-    _bupm_bt_joined="${_bupm_bt_joined//$'\\\n'/}"
-  fi
+  _bupm_merge_shaped() { [[ "$1" =~ $_bupm_rest_re|$_bupm_gql_re ]] || _bupm_gh_pr_shaped "$1"; }
+  _bupm_only_exempt() {
+    hook::_c_locale _bupm_blank_exempt || return 1
+    _bupm_t="${_bupm_t,,}"
+    ! _bupm_merge_shaped "${_bupm_t//$'\\\n'/}"
+  }
   if [[ "$TOOL_NAME" != PowerShell ]] &&
     { ((HOOK_BPS_BACKQUOTES > 0)) || { ((BUPM_SHELL || _bupm_body_bt)) && [[ "$_bupm_text" == *'`'* ]]; }; } &&
-    { [[ "$_bupm_bt_joined" =~ $_bupm_rest_re|$_bupm_gql_re ]] || _bupm_gh_pr_shaped "$_bupm_bt_joined"; }; then
+    _bupm_merge_shaped "$_bupm_joined" && ! _bupm_only_exempt; then
     BUPM_BT=1
     BUPM_FORM=backtick
   elif [[ "$TOOL_NAME" != PowerShell && "$_bupm_text" == *$'\\\n'* && "$_bupm_joined" =~ $_bupm_cli_re ]]; then

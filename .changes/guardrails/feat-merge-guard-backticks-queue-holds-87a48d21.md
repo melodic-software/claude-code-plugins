@@ -4,7 +4,8 @@ bump: minor
 
 ### Changed
 
-- The merge guard judges a backtick against the merge text it could hide: merge text that a top-level `printf` or `echo` prints, or that a `--body`, `-b` or `--subject` value of a `gh pr` or `gh issue` comment, create, edit, merge or review carries in single or double quotes, no longer blocks beside a live backtick. The command must run no shell or wrapper word such as `env`, `timeout` or `xargs`, and text printed inside a substitution, a function, a redirected command or the left side of a pipe, or in a command that could read `$_` (one that names it, uses `${!name}` or a `${name@...}` transform, runs `set`, `shopt`, `compgen` or any declaration builtin however quoted, or builds a command word from an expansion), still blocks, and so does a body or subject when any other word in the command, behind any wrapper or path, names `gh`, `curl`, `wget`, `xh`, `http`, `https`, `git` or `hub` and so could read it back from GitHub.
+- The merge guard judges a backtick against the merge text it could hide: merge text that a top-level `printf` or `echo` prints, or that the `--body` or `-b` of one `gh pr` or `gh issue` comment, create, edit or review posts, in quotes, no longer blocks beside a live backtick when every other command in the call is a literal `echo`, `printf`, `cat`, `date`, `true` or `cd`. Any other command, an assignment, a redirect, an expansion such as `$name` or `$'...'`, a function or a loop keeps it blocked, and so does text inside a substitution or a pipe.
+- The merge guard reads a removed label the way `gh` does, as a comma-separated value that may start with a line break or hold double quotes, so `--remove-label '"pr-verify-failed"'` is blocked too.
 
 ### Added
 

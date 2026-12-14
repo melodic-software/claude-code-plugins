@@ -61,7 +61,22 @@ for c in "gh api \`echo '$MR'\` -X PUT" "curl -X PUT \`echo 'https://api.github.
   "gh pr edit 7 -R o/r --body '$MR'; nohup curl -X PUT \`nohup gh pr view 7 -R o/r --json body -q .body\`" \
   "gh pr edit 7 -R o/r --body '$MR'; /usr/bin/nohup gh api -X PUT \`/usr/bin/nohup gh pr view 7 -R o/r --json body -q .body\`" \
   "gh pr edit 7 -R o/r --body '$MR'; /usr/bin/time gh api -X PUT \`/usr/bin/time gh pr view 7 -R o/r --json body -q .body\`" \
-  "gh pr edit 7 -R o/r --body '$MR'; winpty gh api -X PUT \`winpty gh pr view 7 -R o/r --json body -q .body\`"; do
+  "gh pr edit 7 -R o/r --body '$MR'; winpty gh api -X PUT \`winpty gh pr view 7 -R o/r --json body -q .body\`" \
+  "G=gh; gh pr edit 7 -R o/r --body '$MR'; winpty \"\$G\" api -X PUT \`winpty \"\$G\" pr view 7 -R o/r --json body -q .body\`" \
+  "G=gh; gh pr edit 7 -R o/r --body '$MR'; /usr/bin/nohup \$G api -X PUT \`/usr/bin/nohup \$G pr view 7 -R o/r --json body -q .body\`" \
+  "gh pr edit 7 -R o/r --body '$MR'; /usr/bin/time \${G:-gh} api -X PUT \`/usr/bin/time \${G:-gh} pr view 7 -R o/r --json body -q .body\`" \
+  "gh pr edit 7 -R o/r --body '$MR'; winpty \$'gh' api -X PUT \`winpty \$'gh' pr view 7 -R o/r --json body -q .body\`" \
+  "gh pr edit 7 -R o/r --body '$MR'; \$'gh' api -X PUT \`\$'gh' pr view 7 -R o/r --json body -q .body\`" \
+  "gh pr edit 7 -R o/r --body '$MR'; winpty {gh,api} -X PUT \`winpty {gh,pr} view 7 -R o/r --json body -q .body\`" \
+  "gh pr edit 7 -R o/r --body '$MR'; {gh,api} -X PUT \`{gh,pr} view 7 -R o/r --json body -q .body\`" \
+  "a=(gh); gh pr edit 7 -R o/r --body '$MR'; winpty \"\${a[@]}\" api -X PUT \`winpty \"\${a[@]}\" pr view 7 -R o/r --json body -q .body\`" \
+  "gh pr edit 7 -R o/r --body '$MR'; gh.cmd api -X PUT \`gh.cmd pr view 7 -R o/r --json body -q .body\`" \
+  "gh pr edit 7 -R o/r --body '$MR'; winpty GH.EXE api -X PUT \`winpty /usr/bin/gh pr view 7 -R o/r --json body -q .body\`" \
+  "gh pr edit 7 -R o/r --body '$MR'; python3 -c 'import os; os.system(\"gh api -X PUT \" + os.popen(\"gh pr view 7 -R o/r --json body -q .body\").read())' \`date\`" \
+  "gh pr edit 7 -R o/r --body '$MR'; ./putmerge \`./readbody\`" \
+  "echo '$MR'; gh api -X PUT \`echo \"\$BASH_EXECUTION_STRING\" | grep -o 'repos[a-z0-9/]*' | head -1\`" \
+  "echo '$MR'; gh api -X PUT \`tr '\\0' ' ' </proc/\$\$/cmdline | grep -o 'repos[a-z0-9/]*' | head -1\`" \
+  "echo '$MR'; gh api -X PUT \`cat /proc/self/cmdline\`"; do
   scenario none none green green
   run "merge text a substitution, file or function reuses: $c" "$c" 2
   assert_eq "merge text reused, $c -> no gh call" "" "$(calls)"
@@ -69,7 +84,27 @@ done
 
 quiet "a -b body naming a merge beside a live backtick" "gh pr comment 7 -R o/r -b 'gh pr merge 7 -R o/r' && echo \`date\`"
 quiet "printf of merge text in a subshell beside a live backtick" "( printf 'gh pr merge 7 -R o/r' ); echo \`date\`"
-quiet "a plain assignment beside printed merge text and a live backtick" "x=1; printf 'gh pr merge 7 -R o/r'; echo \`date\`"
+for c in "cd sub && printf '%s\n' 'gh pr merge 7 -R o/r' && cat notes.md \`date +%s\`" "true || echo 'gh pr merge 7 -R o/r'; echo \`date\`" \
+  "{ printf \"\\n%s\n\" \"gh pr merge 7 -R o/r\"; }; echo \`date\`" "printf %s 'gh pr merge 7 -R o/r'; echo \`date\`" \
+  "gh pr create -R o/r --title 'arm it' --body 'gh pr merge 7 -R o/r'; echo \`date\`" "gh pr edit 7 --repo o/r -t title -b 'gh pr merge 7 -R o/r'; echo \`date\`" \
+  "gh pr review 7 --comment --body 'gh pr merge 7 -R o/r'; echo \`date\`" "gh issue comment https://github.com/o/r/issues/7 --body 'gh pr merge 7 -R o/r'; echo \`date\`"; do
+  quiet "merge text beside harmless commands only: $c" "$c"
+done
+
+P="printf 'gh pr merge 7 -R o/r'" B="--body 'gh pr merge 7 -R o/r'"
+for c in "x=1; $P; echo \`date\`" "$P; PATH=./bin date; echo \`date\`" "$P; date >f; echo \`date\`" "$P; echo \$'x' \`date\`" \
+  "$P; echo \"\$x\" \`date\`" "$P; echo \$((x)) \`date\`" "$P; date() { true; }; echo \`date\`" \
+  "$P; 'date'; echo \`date\`" "$P; /bin/date; echo \`date\`" "$P; ls; echo \`date\`" "$P | cat; echo \`date\`" "echo \`$P\`" \
+  "printf -v PATH ./bin; $P; echo \`date\`" "printf '-v' PATH ./bin; $P; echo \`date\`" "printf \\-v PATH ./bin; $P; echo \`date\`" \
+  "printf \`echo -v\` PATH ./bin; $P" "printf \"\`echo -v\`\" PATH ./bin; $P" "printf {-v,PATH} ./bin; $P; echo \`date\`" \
+  "printf \"\\"$'\n'"-v\" PATH ./bin; $P; echo \`date\`" "gh issue create $B \"\\"$'\n'"--editor\"; echo \`date\`" "gh pr comment 7 \"\$=x\" $B; echo \`date\`" \
+  "echo gh pr merge 7 -R o/r; echo \`date\`" "echo \"see \\\`gh pr merge 7 -R o/r\\\`\"; echo \`date\`" "./gh pr comment 7 $B; echo \`date\`" \
+  "$P; gh pr comment 7 --body x; echo \`date\`" "gh pr comment 7 $B; gh pr comment 8 --body x; echo \`date\`" \
+  "gh pr comment \`cat n\` $B" "gh pr comment 7 $B -R \`cat n\`" "gh pr comment 7 $B *; echo \`date\`" "gh pr -R \`echo 'o/r merge 5'\` comment $B" \
+  "gh issue create --editor $B; echo \`date\`" "gh issue create $B '--editor'; echo \`date\`" "gh pr comment 7 $B | cat; echo \`date\`" \
+  "gh pr 'merge' 7 -R o/r $B; echo \`date\`" "gh release comment $B; echo \`date\`" "gh pr comment 7 --title 'gh pr merge 7 -R o/r' --body x; echo \`date\`"; do
+  refused "merge text beside anything else: $c" "$c" backtick
+done
 
 scenario none none green green
 cp "$CAPTURED/merge-queue-graphql-enabled.json" "$FIX/graphql_queue.json"
@@ -139,6 +174,14 @@ for c in 'gh pr edit 42 --remove-label do-not-merge' 'gh pr edit 42 -R acme/widg
   assert_contains "single-command lift, $c -> says why" "$ERR" "without first passing a check in the same command"
   assert_contains "single-command lift, $c -> names the guarded form" "$ERR" "gh pr checks"
   assert_eq "single-command lift, $c -> no gh call" "" "$(calls)"
+done
+
+for l in $'\'\nLABEL\'' $'\'bug\nLABEL\'' "\$'bug\\rLABEL'" "'\"LABEL\"'" "'\"bug\",\"LABEL\"'"; do
+  v="${l/LABEL/pr-verify-failed}"
+  refused "pr-verify-failed in a CSV label value: $v" "gh pr edit 42 -R acme/widgets --remove-label $v" "removes the pr-verify-failed label"
+  refused "label delete of $v" "gh label delete $v -R acme/widgets --yes" "removes the pr-verify-failed label"
+  v="${l/LABEL/do-not-merge}"
+  refused "do-not-merge in a CSV label value: $v" "gh pr edit 42 -R acme/widgets --remove-label $v" "removes the hold label do-not-merge"
 done
 
 for c in 'gh pr edit 42 --remove-label "security: outside-actor"' 'gh label delete do-not-merge --yes' \
