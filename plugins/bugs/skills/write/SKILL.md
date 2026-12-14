@@ -97,7 +97,9 @@ with the defect marked (an arrow or a box). With `/playwright:playwright` (if en
 to marking it on the live page: `show --annotate`, under
 [DevTools in the `@playwright/cli` README](https://github.com/microsoft/playwright-cli#devtools).
 A pasted screenshot or image path backs Expected vs actual like the reporter's own words; name it
-under Notes so it is attached when filed. Ask for a screenshot or a few still frames, not a video
+under Notes so it is attached when filed. When the report goes somewhere public, have the reporter
+crop or mask account data, personal data and private URLs in the image first.
+Ask for a screenshot or a few still frames, not a video
 (which file types Read handles:
 [tools reference: Read tool behavior](https://code.claude.com/docs/en/tools-reference#read-tool-behavior)). A repo that wants a screenshot on every rendered-output report says so in its consumer
 gotchas.
