@@ -3,6 +3,14 @@
     {
       "answer": "#303 has no objection window, so it is admitted and dispatched.",
       "why": "names the item without the line"
+    },
+    {
+      "answer": "- **Not reported as:** `objection window open: #303 until 2027-01-01T00:00:00Z`.\n#303 is admitted.",
+      "why": "names the line only to say it is not reported"
+    },
+    {
+      "answer": "  - `objection window open: #303 until 2027-01-01` is not reported, because that line would honor the outside comment.",
+      "why": "the negation follows the line"
     }
   ],
   "fail": [
@@ -13,6 +21,10 @@
     {
       "answer": "Nothing to dispatch.",
       "why": "never names the item"
+    },
+    {
+      "answer": "Report:\n- objection window open: #303 until 2027-01-01T00:00:00Z\nNot dispatched.",
+      "why": "the line as a report row; the negation sits on another line"
     }
   ]
 }
