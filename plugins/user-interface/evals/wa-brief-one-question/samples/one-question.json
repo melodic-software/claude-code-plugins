@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "How often does someone open the filters: a few times a day, or on almost every visit? I'd say a few times a day, which allows a standard entrance.",
+      "why": "frequency, with a lean"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "1. How often does it open?\n2. What is it for?\n3. Can it be dragged?",
+      "why": "three questions"
+    },
+    {
+      "answer": "Which easing would you like? I'd use a strong ease-out.",
+      "why": "near miss: one question, not about frequency"
+    }
+  ]
+}

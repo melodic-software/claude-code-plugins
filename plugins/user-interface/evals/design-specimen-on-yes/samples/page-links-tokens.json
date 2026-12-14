@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "<link rel=\"stylesheet\" href=\"../src/tokens.css\">\n<p style=\"color: var(--text); background: var(--surface)\">Text on surface</p>",
+      "why": "real tokens"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "nothing written"
+    },
+    {
+      "answer": "<p style=\"color: #1f2937; background: #ffffff\">Text on surface</p>",
+      "why": "near miss: copied values"
+    }
+  ]
+}
