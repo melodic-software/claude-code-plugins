@@ -43,6 +43,7 @@ REGISTRY=(
   "check-fixture-git-isolation.sh|-|-|-"
   "check-fleet-audit-doc-grammar.sh|-|-|-"
   "check-fleet-finding-test-coverage.sh|-|-|-"
+  "check-gh-seam-coverage.sh|git|-|-"
   "check-git-hook-time-budget.sh|-|-|-"
   "check-guardrails-ps-differential.sh|jq|-|-"
   "check-hook-exec-form.sh|jq|-|hook_exec_form"

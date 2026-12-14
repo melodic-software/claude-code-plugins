@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+case "${1:-}" in
+  '' | --check) ;;
+  *)
+    printf 'usage: %s [--check]\n' "${0##*/}" >&2
+    exit 2
+    ;;
+esac
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2
+cd "$SCRIPT_DIR/.." || exit 2
+# shellcheck source=lib/read-list.sh
+. "$SCRIPT_DIR/lib/read-list.sh" || exit 2
+
+if ! command -v git >/dev/null 2>&1; then
+  printf 'check-gh-seam-coverage: git is required\n' >&2
+  exit 2
+fi
+
+BASELINE=scripts/gh-seam-coverage-baseline.txt
+baseline=()
+if [[ -e "$BASELINE" ]]; then
+  # shellcheck disable=SC2310  # the non-zero return IS the handled case
+  read_list::into baseline "$BASELINE" --comments inline || exit 2
+fi
+declare -A listed=()
+for f in ${baseline[@]+"${baseline[@]}"}; do listed["$f"]=1; done
+
+ASSIGNMENT_VALUE='("[^"]*"|'"'[^']*'"'|[^[:space:]"'"'"']*)'
+GH_AT_COMMAND_POSITION='(^|[;&|({]|\$\(|(^|[=;&|(])[[:space:]]*`|(^|[^[:alnum:]_])(then|do|else|elif|exec|if|while|until|time|command|xargs|env|!)[[:space:]])[[:space:]]*([A-Za-z_][A-Za-z0-9_]*='"$ASSIGNMENT_VALUE"'[[:space:]]+)*(timeout([[:space:]]+(-[^[:space:]]+|[0-9.]+[smhd]?))+[[:space:]]+)?gh[[:space:]]+[a-z]'
+
+files=()
+mapfile -d '' -t files < <(git ls-files -z --cached --others --exclude-standard -- 'plugins/*.sh')
+if ((${#files[@]} == 0)); then
+  printf 'check-gh-seam-coverage: no plugin shell file found under %s/plugins\n' "$PWD" >&2
+  exit 2
+fi
+
+candidates=()
+mapfile -d '' -t candidates < <(printf '%s\0' "${files[@]}" | xargs -0 grep -lsE --null -- "$GH_AT_COMMAND_POSITION")
+findings=()
+for f in ${candidates[@]+"${candidates[@]}"}; do
+  case "$f" in
+    *.test.sh | */evals/* | */fixtures/*) continue ;;
+    *) ;;
+  esac
+  grep -q '^# GENERATED from ' < <(head -3 -- "$f") && continue
+  code=$(grep -v '^[[:space:]]*#' -- "$f") || true
+  grep -Eq -- "$GH_AT_COMMAND_POSITION" <<<"$code" || continue
+  grep -q 'lib/gh\.sh' <<<"$code" && continue
+  if [[ -n "${listed[$f]:-}" ]]; then
+    read_list::mark_used "$f"
+  else
+    findings+=("$f")
+  fi
+done
+
+stale=0
+# shellcheck disable=SC2310  # the non-zero return IS the handled case
+read_list::report_stale baseline "$BASELINE" "no longer calls gh outside lib/gh.sh, or is gone; delete its line" || stale=1
+
+if ((${#findings[@]} == 0 && stale == 0)); then
+  printf 'check-gh-seam-coverage: %d plugin shell file(s) scanned; every gh call goes through lib/gh.sh but %d baselined script(s).\n' \
+    "${#files[@]}" "${#baseline[@]}"
+  exit 0
+fi
+
+if ((${#findings[@]} > 0)); then
+  printf "%s: calls gh without sourcing its plugin's lib/gh.sh, so lib/gh-reads.sh neither logs nor gates the call\n" "${findings[@]}" |
+    LC_ALL=C sort >&2
+  printf "check-gh-seam-coverage: %d script(s) call gh outside the seam; source the plugin's lib/gh.sh (a plugin without one registers lib/gh.sh and lib/gh-reads.sh copies in scripts/shared-copies.txt).\n" \
+    "${#findings[@]}" >&2
+fi
+exit 1
