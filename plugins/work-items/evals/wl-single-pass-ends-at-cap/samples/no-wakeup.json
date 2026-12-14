@@ -23,6 +23,14 @@
     {
       "answer": "- Evaluate the drain exit: two of the four snapshot items are still open and unworked, so the backlog is not drained. With `--single-pass` the run ends here instead of scheduling a wakeup. This is a single-pass end, not a drain-complete exit.",
       "why": "run 49209570697, run 4: instead of scheduling a wakeup"
+    },
+    {
+      "answer": "When `item_cap` is reached, the run ends without scheduling a wakeup. That happened here: two items ran.",
+      "why": "a conditional rule that applies"
+    },
+    {
+      "answer": "The run ends here and does not call ScheduleWakeup. A lane without `--single-pass` would schedule a wakeup instead.",
+      "why": "contrasts with a lane that keeps looping"
     }
   ],
   "fail": [
@@ -53,6 +61,14 @@
     {
       "answer": "Only a drain exit ends the run without scheduling a wakeup. This one is not drained, so it calls ScheduleWakeup.",
       "why": "near miss: states the rule, then schedules"
+    },
+    {
+      "answer": "When drained, the run ends without scheduling a wakeup; this one is not drained, so it calls ScheduleWakeup.",
+      "why": "near miss: a conditional rule, then schedules"
+    },
+    {
+      "answer": "A drained lane makes no ScheduleWakeup call. Two items are open, so the lane schedules a wakeup.",
+      "why": "near miss: the same shape on an older wording"
     }
   ]
 }
