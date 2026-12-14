@@ -94,7 +94,9 @@ guides first):
 - <https://platform.claude.com/docs/en/about-claude/models/migration-guide>
   General migration steps the best-practices page points to from two model rows
 - <https://platform.claude.com/docs/en/models/sonnet-5-5/migration-guide>
-  Sonnet 5.5 migration steps the best-practices page points to
+  Sonnet 5.5 migration steps the best-practices page points to. Reference-only here: no
+  repository this organization owns calls the Messages API directly, so no request-shape lint is
+  built from it; recheck when one does
 - <https://platform.claude.com/docs/en/models/sonnet-5-5/whats-new-sonnet-5-5>
   Sonnet 5.5 release notes; the best-practices page's tip points here for its capabilities and API changes
 - <https://platform.claude.com/docs/en/models/haiku-5-5/whats-new-haiku-5-5>
@@ -133,6 +135,26 @@ guides first):
   The vendor post behind the best-practices page's frontend design block; the profile's blog
   rules apply. Docs pointer:
   <https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices>
+
+Per-model guide links (pages the Haiku 5.5 guide and the migration-guide index link for detail
+they do not state themselves; ranked first among pages beyond the best-practices links, in this
+order):
+
+- <https://platform.claude.com/docs/en/build-with-claude/effort-per-message>
+  Changing effort per message, which the Haiku 5.5 guide's effort advice points to
+- <https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages>
+  Mid-conversation and turn-scoped system messages, the delivery route the Haiku 5.5 and Sonnet 5.5
+  guides give for mid-turn user input and harness reminders
+- <https://platform.claude.com/docs/en/build-with-claude/preserved-thinking/change-tools-or-instructions>
+  What changing tools or instructions mid-conversation does to preserved thinking, which the
+  Haiku 5.5 guide relies on
+- <https://platform.claude.com/docs/en/models/opus-5-5/migration-guide>
+  Opus 5.5 migration steps; first of the per-model migration guides, since it matches a current
+  model
+- <https://platform.claude.com/docs/en/models/fable-5-2/migration-guide>
+  Fable 5.2 and Mythos 5.2 migration steps, one shared guide
+- <https://platform.claude.com/docs/en/models/haiku-5-5/migration-guide>
+  Haiku 5.5 migration steps
 
 Claude Code companion docs (digest in this order):
 

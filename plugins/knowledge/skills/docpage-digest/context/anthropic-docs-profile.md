@@ -265,6 +265,9 @@ graduation-time verification cycle, never as a bare edit.
     triggers `mixed`. A field in the request body of an Anthropic-served endpoint is a request
     parameter even where the page places that endpoint outside the Claude Platform API. Worked
     example: the routines page's `/fire` request field `text`, so a row naming `text` is `mixed`.
+  - **A tool `type` value is a request parameter.** It is sent in the request's `tools` array, so a
+    row naming one is `mixed`. Worked example: the Opus 4.8 guide's computer-use row naming
+    `computer_20251124` and `computer_toolset_20260801`.
   - **A named Agent SDK option or callback is an SDK call.** An option or callback reaches the
     SDK only through a call, so a row naming one is `mixed`. Worked examples: the `settingSources`
     and `managedSettings` options (managed-settings page), and the `canUseTool` callback
@@ -428,6 +431,22 @@ model-delta audit class), corpus graduation (a knowledge-corpus repository), or 
 synthesis (a cross-model artifact spanning units and slices the per-unit digest fan-out cannot
 reach: not per-model, not an audit rule row, not graduation of one slice; its host is
 undecided). The handoff records the candidate target per finding; the interview decides.
+
+Three rules govern what a graduated artifact may do with a slice's rows:
+
+- **Inferred rows.** A row marked `unverified-inference` counts as prompt-writing guidance, with
+  the marker and the row citation carried into any artifact built on it, and is never stated as a
+  harness fact. Graduating it into a corpus needs one standard-corpus absence search first; a
+  targeted eval is owed only for an artifact the owner chooses to build on the row.
+- **Model scope.** An artifact carries each technique's model scope as the page states it, with the
+  page's test-before-transfer rule. Only a docs statement widens a scope; a local eval result is
+  recorded beside the technique and widens nothing.
+- **Snippets.** A guide's prompt snippet is recorded as a per-model doctrine fragment, restated in
+  this repository's style without the page's all-caps emphasis, and enters a live prompt only after
+  the behavior it targets is observed on that surface. An audit row that flags existing text is
+  preferred over a new standing instruction. A guide's "in testing" effect graduates as a pointer
+  to the sentence that states it, restating no figure. A block the page says to add exactly as
+  written is carried byte-exact.
 
 ## Hedge preservation, and the residual-risk footer
 
