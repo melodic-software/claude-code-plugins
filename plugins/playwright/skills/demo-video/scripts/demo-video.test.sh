@@ -25,4 +25,4 @@ if ((${#missing[@]} > 0)); then
   exit 0
 fi
 
-exec python3 -m unittest test_demo_video -q
+exec python3 -m unittest discover -s . -p 'test_*.py' -q
