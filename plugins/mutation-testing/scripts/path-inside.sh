@@ -17,7 +17,8 @@ Usage:
   <paths-file>     one path per line; line N is reported as N
 
 Prints `inside N <path>`, `outside N <path>` or `missing N <path>` per line, then `lines N`.
-A line holding any control character, a carriage return included, is outside.
+A line holding any control character, a carriage return included, is outside; a path inside the
+checkout that resolves to no regular file (the root, a directory) is missing.
 Exit 0 = every path is inside; 1 = a path is outside or missing; 2 = usage error.
 EOF
 }
@@ -100,7 +101,14 @@ while IFS= read -r path || [[ -n "$path" ]]; do
   fi
   resolved="$(resolve "$target")" || resolved=""
   case "$resolved" in
-    "$root_p"/*) printf 'inside %d %s\n' "$n" "$path" ;;
+    "$root_p"/*)
+      if [[ -f "$resolved" ]]; then
+        printf 'inside %d %s\n' "$n" "$path"
+      else
+        printf 'missing %d %s\n' "$n" "$path"
+        bad=1
+      fi
+      ;;
     *)
       printf 'outside %d %s\n' "$n" "$path"
       bad=1

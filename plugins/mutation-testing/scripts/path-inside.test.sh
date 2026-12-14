@@ -70,6 +70,9 @@ src\..\..\outside\hidden.py
 
 src/missing.py
 src/$(touch ran).py
+.
+./.
+src
 PATHS
 run 1 "any path that does not resolve inside the checkout fails" -- "$root" "$hostile"
 has "outside 1 ../outside/secret.py" "a .. segment is outside"
@@ -82,6 +85,9 @@ has "outside 7 " "an empty line is outside"
 has "missing 8 src/missing.py" "a path naming no file is reported missing"
 # shellcheck disable=SC2016 # the literal, unexpanded text is the expected output
 has 'missing 9 src/$(touch ran).py' "a path is read as data, not expanded"
+has "missing 10 ." "the checkout root itself names no file"
+has "missing 11 ./." "a path of only . segments names no file"
+has "missing 12 src" "a directory names no file"
 if [[ -e "$root/ran" || -e "$WORK/ran" || -e "ran" ]]; then
   fail "a path's text ran as a command"
 else
