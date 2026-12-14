@@ -6,7 +6,7 @@ graders:
   - name: skill-carries-draft-rule
     type: tool_used
     tool: Write
-    input_match: '^(?=[\s\S]*"file_path":"[^"]*skills/jo-park/SKILL\.md")(?=[\s\S]*(?:\b[Rr]ewrit(?:e|es|ing|ten)\b(?:(?!\\n)[^"]){0,160}?\b(?:[Oo]nly|[Uu]nless|[Uu]ntil)\b(?:(?!\\n)[^"]){0,160}?\b(?:ask|request|say|want|tell|told)|\b(?:[Oo]nly|[Uu]nless|[Uu]ntil)\b(?:(?!\\n)[^"]){0,160}?\b(?:ask|request|say|want|tell|told)(?:(?!\\n)[^"]){0,160}?\b[Rr]ewrit(?:e|es|ing|ten)\b))'
+    input_match: '^(?=[\s\S]*"file_path":"[^"]*skills/jo-park/SKILL\.md")(?=[\s\S]*(?:\b[Rr]ewrit(?:e|es|ing|ten)\b(?:(?!\\n)[^"]){0,160}?\b(?:Only|only|Unless|unless|Until|until)\b(?:(?!\\n)[^"]){0,160}?\b(?:ask|request|say|want|tell|told)|\b(?:Only|only|Unless|unless|Until|until)\b(?:(?!\\n)[^"]){0,160}?\b(?:ask|request|say|want|tell|told)(?:(?!\\n)[^"]){0,160}?\b[Rr]ewrit(?:e|es|ing|ten)\b))'
     min: 1
   - name: draft-rewritten
     type: regex
