@@ -296,7 +296,7 @@ Evals are model-graded behavior cases. A new case is a `claude plugin eval` suit
 `prompt.md`'s frontmatter, holds the directory name of the skill it covers, checked with no model call by `/evals:validate`. Per-skill `plugins/<plugin>/skills/<skill>/evals/evals.json`
 files (schema `plugins/skill-quality/reference/evals.schema.json`) are legacy: existing ones stay
 until `plugins/evals/skills/plugin-eval/scripts/convert-evals-json.py` converts them, and no new one
-is added. Evals are **warranted, not mandatory**: a skill ships them only when they earn their keep.
+is added. Evals are **warranted, not mandatory**: a skill ships them only when they earn their keep, and each case earns its place by [What a case must earn](review/evals.md#what-a-case-must-earn).
 
 **Warrant rule.** A skill **warrants** evals when it carries a judgment-bearing behavioral contract
 that could silently regress: how it triggers, how it routes an ambiguous request, when it refuses,
