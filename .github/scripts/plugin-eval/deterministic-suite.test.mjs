@@ -251,6 +251,50 @@ test("with a case list, only the named cases are copied, matching case.yaml name
   });
 });
 
+test("a left-out case whose scaffold a kept case calls is staged without its case files, transitively", () => {
+  const chained = {
+    ...SELECTION_SUITE,
+    "evals/fork/prompt.md": "Reassess.\n",
+    "evals/fork/graders/g.md": "---\ntype: regex\npattern: ok\n---\n",
+    "evals/fork/scaffold.sh": 'bash "$(dirname "${BASH_SOURCE[0]}")/../continue/scaffold.sh" --fork\n',
+    "evals/continue/prompt.md": "Continue.\n",
+    "evals/continue/case.yaml": 'schema_version: "1"\nname: continue\n',
+    "evals/continue/covers.txt": "## Steps\n",
+    "evals/continue/graders/g.md": "---\ntype: regex\npattern: ok\n---\n",
+    "evals/continue/samples/g.json": "{}\n",
+    "evals/continue/scaffold.sh": 'bash "$(dirname "$0")/../base/setup.sh"\nbash "$(dirname "$0")/../fixtures/sample.sh"\n',
+    "evals/continue/data.txt": "seed\n",
+    "evals/base/prompt.md": "Base.\n",
+    "evals/base/graders/g.md": "---\ntype: regex\npattern: ok\n---\n",
+    "evals/base/setup.sh": "true\n",
+  };
+  withPlugin(chained, (dir) => {
+    const run = spawnSync(process.execPath, [SCRIPT, dir, "evals-selected", "--cases", "fork alias-name", "--keep-judged"], {
+      encoding: "utf8",
+    });
+    assert.equal(run.status, 0, run.stderr);
+    const result = JSON.parse(run.stdout);
+    assert.deepEqual(result.kept, ["fork", "renamed-dir"]);
+    assert.deepEqual(result.support, ["base", "continue"]);
+    const out = join(dir, "evals-selected");
+    assert.ok(existsSync(join(out, "continue/scaffold.sh")));
+    assert.ok(existsSync(join(out, "continue/data.txt")));
+    assert.ok(existsSync(join(out, "base/setup.sh")));
+    for (const file of ["prompt.md", "case.yaml", "covers.txt", "graders", "samples"]) {
+      assert.ok(!existsSync(join(out, "continue", file)), file);
+    }
+    assert.ok(!existsSync(join(out, "base/prompt.md")));
+    assert.ok(!existsSync(join(out, "regex-only")));
+  });
+});
+
+test("a case list whose kept cases call no left-out case writes no support field", () => {
+  withPlugin(SELECTION_SUITE, (dir) => {
+    const result = deterministicSuite(dir, "evals-selected", { cases: "alias-name", keepJudged: true });
+    assert.equal(result.support, undefined);
+  });
+});
+
 test("a case.yaml opening with a --- document marker still yields its name for a case list", () => {
   const marked = {
     ...SELECTION_SUITE,
