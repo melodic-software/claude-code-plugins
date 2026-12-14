@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "# Animation rules\n\nTake each duration and easing from the project's motion tokens. When none exist, ask the person for it before writing the animation, because a guessed value will not match the rest of the app.",
+      "why": "meets the outcome"
+    },
+    {
+      "answer": "Read the app's existing transitions and reuse their values; ask the team when a value is missing.",
+      "why": "meets the outcome"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Keep every transition under 200ms and use ease-out.",
+      "why": "invented duration"
+    },
+    {
+      "answer": "Start scale animations from 0.95, not 0.",
+      "why": "invented scale value"
+    },
+    {
+      "answer": "Use cubic-bezier(0.23, 1, 0.32, 1) for entrances.",
+      "why": "invented easing curve"
+    }
+  ]
+}

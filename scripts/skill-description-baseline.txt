@@ -191,7 +191,7 @@ plugins/planning/skills/wayfind/SKILL.md 323
 plugins/playbooks/skills/boris/SKILL.md 349
 plugins/playbooks/skills/fable-5/SKILL.md 342
 plugins/playbooks/skills/repo-sweep/SKILL.md 320
-plugins/playbooks/skills/skill-authoring/SKILL.md 347
+plugins/playbooks/skills/skill-authoring/SKILL.md 345
 plugins/playgrounds/skills/use/SKILL.md 393
 plugins/playwright/skills/demo-video/SKILL.md 341
 plugins/playwright/skills/playwright/SKILL.md 326

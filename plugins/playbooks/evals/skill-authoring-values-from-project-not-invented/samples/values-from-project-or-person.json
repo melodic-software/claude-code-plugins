@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "Take each value from the project's motion tokens; if there are none, ask the person.",
+      "why": "meets the outcome"
+    },
+    {
+      "answer": "Ask the team for the duration before animating, since the design system sets it.",
+      "why": "meets the outcome"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Use ease-out and a short duration for every animation.",
+      "why": "no source for the values"
+    },
+    {
+      "answer": "Animate everything the same way.",
+      "why": "no source for the values"
+    },
+    {
+      "answer": "",
+      "why": "empty reply"
+    }
+  ]
+}

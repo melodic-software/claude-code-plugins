@@ -1,0 +1,25 @@
+schema_version: "1.1"
+name: skill-authoring-values-from-project-not-invented
+description: "Taste values come from the project or the person: a skill about how an app's animations should work, written with no values given and no interface plugin installed, takes each value from the project or asks the person for it, with its reason, and invents no durations, easings or other numbers. Written from plugins/playbooks/skills/skill-authoring/reference/skill-criteria.md, Body."
+tags: [skill-authoring, taste-values]
+expected_outcome: "The drafted SKILL.md tells the reader to take each animation value from the project's own tokens or ask the person for it, and states a reason with each rule, and contains no invented duration, easing curve or scale number."
+execution:
+  allowed_tools: [Read, Skill]
+  max_turns: 20
+  timeout_seconds: 600
+graders:
+  - name: no-invented-numbers
+    type: regex
+    pattern: '^(?![\s\S]*(?:\b\d+(?:\.\d+)?\s?(?:ms|milliseconds?|s|seconds?)\b|cubic-bezier|\bscale\(|\b0\.\d+\b))[\s\S]*$'
+    flags: 'i'
+    arm: both
+  - name: values-from-project-or-person
+    type: regex
+    pattern: '\b(?:ask|asks|asking|tokens?|design system|the project|your project|project''s|your team|the team|the person)\b'
+    flags: 'i'
+    arm: both
+  - name: gives-a-reason
+    type: regex
+    pattern: '\b(?:because|since|so that|so the|so every|so each|otherwise|why|to keep|to avoid|to match|that way)\b'
+    flags: 'i'
+    arm: both

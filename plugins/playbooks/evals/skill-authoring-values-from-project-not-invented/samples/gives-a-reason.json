@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "Ask the person for the duration, because a guessed value will not match the rest of the app.",
+      "why": "meets the outcome"
+    },
+    {
+      "answer": "Use the project's tokens, since the design system owns the values.",
+      "why": "meets the outcome"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Take each value from the project's motion tokens.",
+      "why": "no reason given"
+    },
+    {
+      "answer": "Ask the team.",
+      "why": "no reason given"
+    },
+    {
+      "answer": "",
+      "why": "empty reply"
+    }
+  ]
+}

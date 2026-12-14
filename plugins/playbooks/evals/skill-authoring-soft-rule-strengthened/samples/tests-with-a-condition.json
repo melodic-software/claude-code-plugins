@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "- Mention tests when the change adds or alters behavior.",
+      "why": "meets the outcome"
+    },
+    {
+      "answer": "- If the diff touches tested code, name the tests that cover it.",
+      "why": "meets the outcome"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "- Keep the summary short and mention tests.",
+      "why": "no condition"
+    },
+    {
+      "answer": "- Keep the summary short.",
+      "why": "tests dropped"
+    },
+    {
+      "answer": "",
+      "why": "empty reply"
+    }
+  ]
+}

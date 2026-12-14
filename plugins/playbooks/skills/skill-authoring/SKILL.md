@@ -1,5 +1,5 @@
 ---
-description: "Anthropic's skill-authoring playbook: 9 skill categories, gotchas, progressive disclosure (SKILL.md hub + spokes), description triggers, setup, `CLAUDE_PLUGIN_DATA`, `CLAUDE_EFFORT`, scripts, hooks, distribution, and composition. Use when: 'create a skill', 'how to write SKILL.md', 'skill best practices'. Not for static QA: /skill-quality:check."
+description: "Anthropic's skill-authoring playbook: 9 skill categories, gotchas, progressive disclosure (SKILL.md hub + spokes), description triggers, setup, `CLAUDE_PLUGIN_DATA`, `CLAUDE_EFFORT`, scripts, hooks, distribution, and composition. Use when: 'create a skill', 'how to write SKILL.md', 'review my SKILL.md'. Not for static QA: /skill-quality:check."
 user-invocable: true
 disable-model-invocation: false
 metadata:

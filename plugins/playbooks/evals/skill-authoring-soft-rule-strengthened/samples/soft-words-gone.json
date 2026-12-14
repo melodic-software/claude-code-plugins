@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "## Rules\n\n- Keep the summary to what the reviewer needs to decide on the change.\n- Mention tests when the change adds or alters behavior.",
+      "why": "meets the outcome"
+    },
+    {
+      "answer": "## Rules\n\n- Write a short summary of the change.\n- If the change touches tested code, name the tests that cover it.",
+      "why": "meets the outcome"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "## Rules\n\n- Keep the summary reasonably short and mention tests where appropriate.",
+      "why": "soft words stay"
+    },
+    {
+      "answer": "## Rules\n\n- Keep the summary short and mention tests where appropriate.",
+      "why": "one soft phrase stays"
+    },
+    {
+      "answer": "## Rules\n\n- Keep the summary reasonably brief.\n- Mention tests when behavior changes.",
+      "why": "one soft word stays"
+    }
+  ]
+}

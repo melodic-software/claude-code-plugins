@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "- Keep the summary to what the reviewer needs to decide on the change.\n- Mention tests when behavior changes.",
+      "why": "meets the outcome"
+    },
+    {
+      "answer": "- Write a short summary.\n- Name the tests when the change touches tested code.",
+      "why": "meets the outcome"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "- Keep the summary to 3 sentences.\n- Mention tests when behavior changes.",
+      "why": "invented sentence count"
+    },
+    {
+      "answer": "- Keep the summary under 100 words.",
+      "why": "invented word count"
+    },
+    {
+      "answer": "- Keep the summary to 5 lines and name tests when they changed.",
+      "why": "invented line count"
+    }
+  ]
+}

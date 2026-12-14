@@ -133,6 +133,10 @@ except the pointer swap that **Cutting text** exempts ([Measurement](#measuremen
   tracer bullet, a loop that goes red) over a spelled-out description. Keep a chosen term only
   when a with-and-without comparison (`/evals:plugin-eval --baseline`) shows it moves behavior.
   The doctrine lives in `/docs-hygiene:write-for-agents` ("Leading words").
+- **Word each rule precisely.** A soft word in a rule the skill needs ("reasonably", "where
+  appropriate") is replaced by the condition or boundary it stands for, or by a number only where
+  the requirement itself fixes one; the rule is not cut for being soft. How:
+  `/docs-hygiene:write-for-agents` (if enabled), "Be strict with precise words" and "The no-op test".
 - **Contract sections stay explicit.** A section that defines a contract (an argument grammar,
   mode selection, when to ask instead of proceed, a stop or destructive-action gate) keeps each
   rule and its reason. Tighten its prose only with an eval case behind every edge the cut
