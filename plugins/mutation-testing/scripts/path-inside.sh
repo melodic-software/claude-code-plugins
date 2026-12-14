@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# Resolve each repository-relative path in a file against a checkout root, symbolic links
-# included, and say whether it stays inside. Paths are read from the file as data, never from
-# argv, so a path's text is never part of a command.
 # Exit 0 = every path resolves inside the root.
 # Exit 1 = at least one path is outside or names no file.
 # Exit 2 = usage error, or an unreadable root or paths file.
@@ -58,6 +55,7 @@ lexically_contained() {
   [[ -n "$p" ]] || return 1
   case "$p" in
     /* | ~* | *\\*) return 1 ;;
+    *) ;;
   esac
   [[ "$p" =~ ^[A-Za-z]: ]] && return 1
   local -a segs

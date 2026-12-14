@@ -19,7 +19,7 @@ SKILL.md holds unchanged except what each phase skips. `--phase` excludes `--exe
   `~`, no `\` anywhere, no drive letter such as `C:`, and no `..` segment. Then symbolic links:
   run `mktemp -d`, Write the paths that passed, one per line in file order, to `paths.txt` in the
   directory it prints, and run
-  `bash "${CLAUDE_PLUGIN_ROOT}/scripts/path-inside.sh" -- <checkout root> <that file>`; only a
+  `bash "<plugin-root>/scripts/path-inside.sh" -- <checkout root> <that file>`; only a
   line it reports `inside` passes. Remove that directory once the script has run. A run whose
   tools cannot write the file or run the script (the post-merge lane grants neither) keeps the
   first step alone. An entry that fails either step is refused:

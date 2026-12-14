@@ -32,6 +32,8 @@ The user config layer, rendered from this plugin's `userConfig` (empty or a lite
 - `operators`: `${user_config.operators}`
 - `max_mutants`: `${user_config.max_mutants}`
 
+Replace `<plugin-root>` = `${CLAUDE_PLUGIN_ROOT}` in `context/` commands ([manifest reference](https://code.claude.com/docs/en/plugins/manifest-reference#where-each-variable-resolves)).
+
 ## Argument parsing
 
 - **Scope** (optional): a path limiting which changed files are considered. Default: every changed

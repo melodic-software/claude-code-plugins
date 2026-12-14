@@ -65,7 +65,7 @@ cat >"$hostile" <<'PATHS'
 /etc/hostname
 src/escape/secret.py
 src/leak.py
-src\..\..\outside\secret.py
+src\..\..\outside\hidden.py
 ~/secret.py
 
 src/missing.py
@@ -76,7 +76,7 @@ has "outside 1 ../outside/secret.py" "a .. segment is outside"
 has "outside 2 /etc/hostname" "an absolute path is outside"
 has "outside 3 src/escape/secret.py" "a symlinked directory pointing out is outside"
 has "outside 4 src/leak.py" "a symlinked file pointing out is outside"
-has 'outside 5 src\..\..\outside\secret.py' "a backslash path is outside"
+has 'outside 5 src\..\..\outside\hidden.py' "a backslash path is outside"
 has "outside 6 ~/secret.py" "a home-relative path is outside"
 has "outside 7 " "an empty line is outside"
 has "missing 8 src/missing.py" "a path naming no file is reported missing"
