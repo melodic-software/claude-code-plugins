@@ -10,7 +10,8 @@ Bridge decision first.
 
 What's the song's shape so far?
 - V/Refrain × 3-4 → bridge optional
-- V/Ch/V/Ch → not strict ("four times is a lot" risk → distill or bridge)
+- V/Ch/V/Ch → complete as it stands ("the lyric ends here nicely"); add a bridge only for a missing angle the song still needs (Step 2)
+- V/V/Ch/V/V/Ch → "four times is a lot" risk → distill two verses into one, or turn one into a bridge
 - V/Ch/V/Ch/V/Ch → almost always wants a bridge or AABA reshape
 - V/Ch/V/Ch/Br/Ch → bridge is structural; let's design it
 - AABA → B section is the bridge

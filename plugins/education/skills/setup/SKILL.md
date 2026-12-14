@@ -22,7 +22,8 @@ starts. The plugin has two kinds of configuration:
   `/education:teach` runs, and the page builders weigh `branding` against those files when they
   render a page, so `check` reports neither.
 - **One tracked consumer file**: `docs/conventions/education.yaml`, the repository layer for
-  `explain_starting_rung` (keys, values and layers:
+  `explain_starting_rung`, and the only place to set `verification` and `verification_skills`
+  (keys, values and layers:
   [`${CLAUDE_PLUGIN_ROOT}/reference/config.md`](${CLAUDE_PLUGIN_ROOT}/reference/config.md);
   schema: `${CLAUDE_PLUGIN_ROOT}/schemas/education.schema.json`). A value set there wins over the
   user's `userConfig` value.
@@ -128,9 +129,9 @@ Report a PASS/INFO/WARN table. Write nothing.
    outside the key's list, empty or null. It refuses with one line, exits 1 and leaves the file
    untouched when a command-line key is outside the schema or given twice, a command-line value is
    outside the key's list, or the existing file sets a key twice (`key : v` counts as `key: v`),
-   holds a map or list in any form (`[]`, `[peer]`, `{level: peer}` or an indented block), holds an
-   empty quoted string, names a key the schema does not list twice or with a map or list, or does
-   not parse. Any other unknown key is named in one warning and its line kept as written. It writes
+   holds a map or list where a key takes one string (`[]`, `[peer]`, `{level: peer}` or an indented
+   block; `verification_skills` takes an indented map), holds an empty quoted string, names a key
+   the schema does not list twice or with a map or list, or does not parse. Any other unknown key is named in one warning and its line kept as written. It writes
    the file only at `<git toplevel>/docs/conventions/education.yaml`: it resolves a symlinked root first, then
    refuses a root that is `$HOME` or an ancestor of it, a symlinked `docs`,
    `docs/conventions` or target, a `docs/conventions` that resolves outside the repository, and a
