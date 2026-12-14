@@ -9,7 +9,7 @@
 [ "${BASH_VERSINFO:-0}" -ge 4 ] 2>/dev/null || { case ${1:-} in --gate | --record | --config) exit 0 ;; --budget) echo 'remaining=unknown (bash older than 4)' && exit 0 ;; *) exec "${GHX_BIN:-gh}" "$@" ;; esac }
 set -u
 
-reads_version=8
+reads_version=9
 max_reset=$((1000000000000 - 1))
 all_pools='core graphql search code_search'
 
@@ -244,11 +244,12 @@ cfg_bits() {
   return 0
 }
 cfg_load() {
-  local root c='' sig bits home k v l s
+  local root c='' sig bits home k v l s resolver=${self%/*}/resolve-convention-home.sh
   cw=''
   for k in $cfg_keys; do cfg_set "$k" "${cfd[$k]}" default ''; done
   awkp=${self%/*}/yaml-subset.awk
   [[ -r $awkp ]] || awkp=''
+  [[ -r $resolver ]] || resolver=''
   root=${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null)}
   if [[ -n $root && -d $root ]]; then
     s=${GHX_STATE_DIR:-${cfd[state_dir]}}
@@ -260,15 +261,16 @@ cfg_load() {
       done < <(tail -n +2 "$c")
     else
       home=docs/conventions
-      if [[ -r ${self%/*}/resolve-convention-home.sh ]]; then
-        s=$("$BASH" "${self%/*}/resolve-convention-home.sh" --root "$root" 2>/dev/null)
+      if [[ -n $resolver ]]; then
+        s=$("$BASH" "$resolver" --root "$root" 2>/dev/null)
         case $? in 0) home=$s ;; 4 | 5) home=- ;; *) ;; esac
       fi
       if [[ $home != - ]]; then
         cfg_file team "$root/$home/github-access.yaml"
         cfg_file personal "$root/$home/github-access.local.yaml"
       fi
-      if [[ -n $c ]] && cfg_bits "$root" "$home" '' && mkdir -p "${c%/*}" 2>/dev/null; then
+      # Every plugin's copy trusts this cache, so only a copy that can read the settings writes it.
+      if [[ -n $c && -n $awkp && -n $resolver ]] && cfg_bits "$root" "$home" '' && mkdir -p "${c%/*}" 2>/dev/null; then
         {
           printf '#v%s %s %s\n' "$reads_version" "$cb" "$home"
           printf '%s' "$cw"
@@ -336,9 +338,9 @@ classify "$@"
 repohost() {
   local h=${1%%/*}
   if [[ $1 == *://* || $1 == git@* ]]; then
-    h=${1#*://} h=${h%%/*} h=${h##*@} h=${h%%:*} h=${h#www.}
+    h=${1#*://} h=${h%%/*} h=${h##*@} h=${h%%:*}
   elif [[ $1 != */*/* ]]; then return 0; fi
-  [[ -z $h ]] || host=$h
+  [[ -z $h ]] || host=${h#www.}
 }
 host=${GH_HOST:-github.com} hv=''
 for w in "$@"; do

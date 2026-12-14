@@ -1316,10 +1316,16 @@ lib/gh.sh plugins/code-tidying/lib/gh.sh
 lib/gh-reads.sh plugins/code-tidying/lib/gh-reads.sh
 lib/gh.sh plugins/coupling/lib/gh.sh
 lib/gh-reads.sh plugins/coupling/lib/gh-reads.sh
+lib/yaml-subset.awk plugins/coupling/lib/yaml-subset.awk
+lib/resolve-convention-home.sh plugins/coupling/lib/resolve-convention-home.sh
 lib/gh.sh plugins/kindle-dedrm/lib/gh.sh
 lib/gh-reads.sh plugins/kindle-dedrm/lib/gh-reads.sh
+lib/yaml-subset.awk plugins/kindle-dedrm/lib/yaml-subset.awk
+lib/resolve-convention-home.sh plugins/kindle-dedrm/lib/resolve-convention-home.sh
 lib/gh.sh plugins/repo-hygiene/lib/gh.sh
 lib/gh-reads.sh plugins/repo-hygiene/lib/gh-reads.sh
+lib/yaml-subset.awk plugins/repo-hygiene/lib/yaml-subset.awk
+lib/resolve-convention-home.sh plugins/repo-hygiene/lib/resolve-convention-home.sh
 lib/gh-seam-test-helpers.sh plugins/harness-ops/lib/gh-seam-test-helpers.sh
 lib/gh-seam-test-helpers.sh plugins/playbooks/lib/gh-seam-test-helpers.sh
 lib/gh-seam-test-helpers.sh plugins/work-items/lib/gh-seam-test-helpers.sh
