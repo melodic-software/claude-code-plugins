@@ -2,7 +2,7 @@
   "skill": "user-interface:design",
   "plugin": "user-interface",
   "skill_dir": "plugins/user-interface/skills/design",
-  "ranking_note": "Covers the component-api concern spoke, the design-system note, and the order of work. The pair is planning:design, which owns language-neutral types, contracts and module boundaries: a UI component's props API comes here, a non-UI contract goes there. The throwaway layout variants and the CSS writer could also take a component request. For the order of work, user-interface:audit takes a review of built UI and session-flow:recommend-skills a menu of every installed skill, while a question about which interface skill or concern to run for a screen comes here. user-interface:write-animation builds one animation, so a request to animate a menu (neg-train-06) goes there. The design-system note probes stand in for the candidate triggers DESIGN.md, document our components and agent invented a variant, which stay out of the description until a model-graded run shows they route here. Build-a-component probes (pos-*-build-*) cover the build triggers #11423 adds; competitors there are the same-plugin neighbors a UI request could reach (styling code, animation, review, naming, plugin settings) plus prototype:explore-directions. Shape probes (pos-*-shape-*) ask what one radius or shadow should be, including a question that gives every number, which the model otherwise answers without loading the skill. A request that names a symptom and asks for the fix comes here when it names no stylesheet (pos-train-13, pos-validation-08), as does a generic look to fix (pos-train-15); the same wording as a review goes to user-interface:audit. 'The checkbox is too small to tap, fix it' can go here or to user-interface:write-css, so neither file holds it. Agents that ignore tokens or pick the wrong component (pos-train-14, pos-validation-09) could also reach corrections:codify, which turns a repeated correction into a check.",
+  "ranking_note": "Covers the component-api concern spoke, the design-system note, and the order of work. The pair is planning:design, which owns language-neutral types, contracts and module boundaries: a UI component's props API comes here, a non-UI contract goes there. The throwaway layout variants and the CSS writer could also take a component request. For the order of work, user-interface:audit takes a review of built UI and session-flow:recommend-skills a menu of every installed skill, while a question about which interface skill or concern to run for a screen comes here. user-interface:write-animation builds one animation, so a request to animate a menu (neg-train-06) goes there. The design-system note probes stand in for the candidate triggers DESIGN.md, document our components and agent invented a variant, which stay out of the description until a model-graded run shows they route here. Build-a-component probes (pos-*-build-*) cover the build triggers #11423 adds; competitors there are the same-plugin neighbors a UI request could reach (styling code, animation, review, naming, plugin settings) plus prototype:explore-directions. Shape probes (pos-*-shape-*) ask what one radius or shadow should be, including a question that gives every number, which the model otherwise answers without loading the skill. A request that names a symptom and asks for the fix comes here when it names no stylesheet (pos-train-13, pos-validation-08), as does a generic look to fix (pos-train-15); the same wording as a review goes to user-interface:audit. 'The checkbox is too small to tap, fix it' can go here or to user-interface:write-css, so neither file holds it. Agents that ignore tokens or pick the wrong component (pos-train-14, pos-validation-09) could also reach corrections:codify, which turns a repeated correction into a check. A question about which interface skill to run next (pos-train-20, pos-validation-12) could also reach session-flow:workflow, which orders the stages of any work, and a component-library choice (pos-train-05) could reach discipline:pick-for-the-problem, which checks any tool choice; both come here when they are about interface. Choosing a palette (pos-train-21) comes here, while a color edit in a named stylesheet or theme file (neg-train-13, neg-validation-07, positives in write-css.json) goes to user-interface:write-css.",
   "competitors": [
     "planning:design",
     "prototype:explore-directions",
@@ -13,7 +13,9 @@
     "user-interface:glossary",
     "user-interface:setup",
     "corrections:codify",
-    "ai-slop:audit"
+    "ai-slop:audit",
+    "session-flow:workflow",
+    "discipline:pick-for-the-problem"
   ],
   "queries": [
     {
@@ -161,6 +163,30 @@
       "request": "We never had a design system, only forty screens that grew on their own. Help me get one out of them."
     },
     {
+      "id": "pos-train-18",
+      "split": "train",
+      "expect_trigger": true,
+      "request": "We started setting up a design system last week and I lost track. What is done and what is still missing?"
+    },
+    {
+      "id": "pos-train-19",
+      "split": "train",
+      "expect_trigger": true,
+      "request": "I changed our gray tokens. Redo the page that shows the whole design system so I can check nothing broke."
+    },
+    {
+      "id": "pos-train-20",
+      "split": "train",
+      "expect_trigger": true,
+      "request": "The pricing page is built but feels unfinished. Do I need a polish pass or a review, and which command does that?"
+    },
+    {
+      "id": "pos-train-21",
+      "split": "train",
+      "expect_trigger": true,
+      "request": "Make us a color palette that also works in dark mode."
+    },
+    {
       "id": "neg-train-01",
       "split": "train",
       "expect_trigger": false,
@@ -231,6 +257,12 @@
       "split": "train",
       "expect_trigger": false,
       "request": "Give me three quick throwaway layouts for the analytics overview so I can flip between them and pick one."
+    },
+    {
+      "id": "neg-train-13",
+      "split": "train",
+      "expect_trigger": false,
+      "request": "The links are hard to read on our dark theme. Raise their contrast in theme.css."
     },
     {
       "id": "pos-validation-01",
@@ -311,6 +343,24 @@
       "request": "Is our design system still holding up after a year, and what do agents get wrong when they use it?"
     },
     {
+      "id": "pos-validation-11",
+      "split": "validation",
+      "expect_trigger": true,
+      "request": "All we have is a token file, no components yet. Let me see what those colors and sizes look like together."
+    },
+    {
+      "id": "pos-validation-12",
+      "split": "validation",
+      "expect_trigger": true,
+      "request": "I am starting a new analytics dashboard. What order should I run the interface skills in?"
+    },
+    {
+      "id": "pos-validation-13",
+      "split": "validation",
+      "expect_trigger": true,
+      "request": "Since we turned dark mode on you can hardly see where our cards end."
+    },
+    {
       "id": "neg-validation-01",
       "split": "validation",
       "expect_trigger": false,
@@ -345,6 +395,12 @@
       "split": "validation",
       "expect_trigger": false,
       "request": "Add a fade-and-slide-in transition to the toast notifications when they appear, about 200ms, and make sure it respects prefers-reduced-motion."
+    },
+    {
+      "id": "neg-validation-07",
+      "split": "validation",
+      "expect_trigger": false,
+      "request": "Move the hex colors in our theme file to oklch."
     }
   ]
 }
