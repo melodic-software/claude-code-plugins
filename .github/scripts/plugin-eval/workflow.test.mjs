@@ -679,6 +679,7 @@ test("compare mode cancels a superseded run's stages by a bounded key of pr, tar
     for (const other of [{ cases: "c1" }, { cases: "c2 c1" }, { tag: "smoke" }, { cases: "", case: "c1 c2" }, { cases: "", tag: "c1 c2" }, { target: "plugins/review" }, { pr: "21323" }]) {
       assert.notEqual(group({ ...base, ...other }), group(base), JSON.stringify(other));
     }
+    assert.notEqual(group({ ...base, cases: "", case: "p1-*" }), group({ ...base, cases: "", case: "p2-*" }), "two case globs");
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
