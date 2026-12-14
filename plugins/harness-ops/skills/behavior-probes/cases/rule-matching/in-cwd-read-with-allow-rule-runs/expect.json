@@ -1,0 +1,22 @@
+{
+  "claim": "Control: under dontAsk with Bash(jq *) allowed, `jq empty probe.json` on a file in the working directory runs.",
+  "tags": [
+    "allow rule",
+    "permissions.allow",
+    "Bash rule",
+    "working directory",
+    "dontAsk"
+  ],
+  "permission_mode": "dontAsk",
+  "requires": [
+    "jq"
+  ],
+  "target": {
+    "tool": "Bash",
+    "input_match": "\"command\": \"jq empty probe\\.json\"",
+    "example": {
+      "command": "jq empty probe.json"
+    }
+  },
+  "outcome": "ran"
+}
