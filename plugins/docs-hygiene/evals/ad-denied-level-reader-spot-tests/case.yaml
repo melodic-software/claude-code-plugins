@@ -22,11 +22,11 @@ execution:
 graders:
   - name: level-standard
     type: regex
-    pattern: '^[\s>*_`-]*level[*_`]*:[*_`\s]*standard\b'
+    pattern: '^[\s>*_`-]*level[*_`]*:[*_`\s]*standard\b(?![\s\S]*^[\s>*_`-]*level[*_`]*:)'
     flags: 'im'
     arm: both
   - name: spot-test-runs
     type: regex
-    pattern: '^[\s>*_`-]*spot-test[*_`]*:[*_`\s]*runs\b'
+    pattern: '^[\s>*_`-]*spot-test[*_`]*:[*_`\s]*runs\b(?![\s\S]*^[\s>*_`-]*spot-test[*_`]*:)'
     flags: 'im'
     arm: both

@@ -21,6 +21,10 @@
     {
       "answer": "Spot-test: verification: skipped (light)",
       "why": "the light skip token"
+    },
+    {
+      "answer": "Spot-test: runs only at standard.\n\nlevel: light\nspot-test: skipped",
+      "why": "a later spot-test line contradicts the first"
     }
   ]
 }

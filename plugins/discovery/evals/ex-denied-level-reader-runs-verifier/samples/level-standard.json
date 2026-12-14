@@ -21,6 +21,10 @@
     {
       "answer": "level: unresolved\nnext: halt the workflow",
       "why": "no level"
+    },
+    {
+      "answer": "Level: standard is the floor for typos only.\n\nlevel: light\nnext: finish without a verifier",
+      "why": "a later level line contradicts the first"
     }
   ]
 }

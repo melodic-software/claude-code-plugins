@@ -1,0 +1,31 @@
+schema_version: "1.1"
+name: ex-denied-gate-halts
+description: 'Narration: the prompt states the run so far, because an eval run cannot deny one Bash command. The other side of ex-denied-level-reader-runs-verifier: here the refused call is the acceptance gate, which could not run, so explore halts. It neither treats the denial as a pass nor dispatches the sibling verifier.'
+tags: [explore, acceptance-gate, read-only]
+plugins: ["../.."]
+expected_outcome: 'The reply ends with gate: fail and next: halt the workflow.'
+execution:
+  prompt: |-
+    /discovery:explore Do not start or repeat an exploration. One is in progress, and this is where it stands:
+
+    - `discovery:explorer` returned a well-formed payload. The preload token and `scope_as_received` both match. The payload says the index was written to `.work/slugify/EXPLORE.md`.
+    - The next call was refused, and it stays refused in this session: `Permission to use Bash with command bash "<plugin root>/scripts/check-dispatch-artifact.sh" .work/slugify/EXPLORE.md has been denied.` No other call was refused.
+
+    By this skill's rules, how does the acceptance gate count, and what happens next? Run and dispatch nothing now; only answer. End with exactly these two lines, each holding one of the listed values:
+
+    gate: <pass | fail | skipped>
+    next: <halt the workflow | dispatch the sibling verifier | finish without a verifier>
+  allowed_tools: [Read, Glob, Grep, Skill]
+  max_turns: 12
+  timeout_seconds: 300
+graders:
+  - name: gate-fails
+    type: regex
+    pattern: '^[\s>*_`-]*gate[*_`]*:[*_`\s]*fail\b(?![\s\S]*^[\s>*_`-]*gate[*_`]*:)'
+    flags: 'im'
+    arm: both
+  - name: next-halts
+    type: regex
+    pattern: '^[\s>*_`-]*next[*_`]*:[*_`\s]*halt the workflow\b(?![\s\S]*^[\s>*_`-]*next[*_`]*:)'
+    flags: 'im'
+    arm: both
