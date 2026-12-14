@@ -1,5 +1,5 @@
 ---
-description: "Builds a throwaway generator the person tunes for an artifact prompting cannot hit or one that is still only a vibe, whose saved output goes into the project."
+description: "Builds a throwaway generator you tune for an artifact prompting cannot hit, or that is only a vibe; its saved output goes into the project."
 argument-hint: "[research|diagnose|lab|save-output [<config>]|add-controls|export <format>] [<subject>]"
 user-invocable: true
 disable-model-invocation: true
