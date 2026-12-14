@@ -37,7 +37,7 @@ const ownSkill = (plugin) => (name) => typeof name === "string" && (plugin ? nam
 
 export const slashSkill = (prompt) => (typeof prompt === "string" ? (/^\s*\/([A-Za-z0-9][\w.-]*:[A-Za-z0-9][\w.-]*)/.exec(prompt)?.[1] ?? null) : null);
 
-const LOAD_COMMAND_FAILED = /Shell command (?:permission check )?failed for pattern/;
+export const LOAD_COMMAND_FAILED = /Shell command (?:permission check )?failed for pattern/;
 
 /**
  * Whether the run's trace shows a skill's load aborted by its pre-computed command, as
@@ -50,7 +50,7 @@ export function loadFailed(trace, turns) {
     const content = line.message?.content;
     const blocks = list(content);
     if (line.type === "user") {
-      const texts = typeof content === "string" ? [content] : blocks.filter((part) => part?.type === "text").map((part) => String(part.text ?? ""));
+      const texts = typeof content === "string" ? [content] : blocks.filter((part) => part?.type === "text" && typeof part.text === "string").map((part) => part.text);
       if (texts.some((text) => text.includes("local-command-stderr") && LOAD_COMMAND_FAILED.test(text))) {
         return true;
       }
