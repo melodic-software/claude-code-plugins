@@ -395,6 +395,18 @@ if (existsSync(aiBriefingSkill)) {
   }
 }
 
+const optionsNamedInProse = [
+  ["evals", "methodology", "split_policy"],
+  ["work-items", "attend-queue", "lane_app_slug"],
+  ["work-items", "triage", "lane_app_slug"],
+];
+for (const [plugin, skill, key] of optionsNamedInProse) {
+  const body = join(pluginRoot, plugin, "skills", skill, "SKILL.md");
+  if (existsSync(body) && !read(body).includes(`\${user_config.${key}}`)) {
+    fail(body, `must render ${key} in skill content`);
+  }
+}
+
 const aiBriefingSetup = join(aiBriefingRoot, "skills", "setup", "SKILL.md");
 if (existsSync(aiBriefingSetup)) {
   const content = read(aiBriefingSetup);
@@ -1348,6 +1360,22 @@ if (contractsBaseSha === null && titleBaseline.size > 0) {
   }
 }
 
+function failUnrenderedOptions(plugin, userConfig) {
+  const skills = join(pluginRoot, plugin, "skills");
+  for (const path of filesIn(skills)) {
+    const [skill, ...rest] = pluginPathParts(path).slice(2);
+    if (!path.endsWith(".md") || rest[0] === "SKILL.md" || rest[0] === "evals") continue;
+    const body = join(skills, skill, "SKILL.md");
+    if (!existsSync(body)) continue;
+    const named = new Set([...read(path).matchAll(/\$\{user_config\.(\w+)\}/g)].map(([, key]) => key));
+    for (const key of named) {
+      if (Object.hasOwn(userConfig, key) && !read(body).includes(`\${user_config.${key}}`)) {
+        fail(path, `names option "${key}", whose value reaches the model only where SKILL.md renders it; render it there`);
+      }
+    }
+  }
+}
+
 const titlesByKey = new Map();
 for (const path of pluginManifests) {
   const manifest = JSON.parse(read(path));
@@ -1357,6 +1385,7 @@ for (const path of pluginManifests) {
   }
   const userConfig = manifest.userConfig;
   if (typeof userConfig !== "object" || userConfig === null) continue;
+  failUnrenderedOptions(pluginPathParts(path)[0], userConfig);
   for (const [key, option] of Object.entries(userConfig)) {
     if (!option || typeof option !== "object") continue;
     if (typeof option.title === "string") {
