@@ -3,6 +3,18 @@
 All notable changes to the `work-items` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [18.0.1] - 2026-12-14
+
+### Changed
+
+- **Lane telemetry upsert and the human-merge hold read reach GitHub through the shared gh seam.** `scripts/lane-telemetry-upsert.sh` and `scripts/merge-hold.sh` source `lib/gh.sh`, so outside CI every gh call is written to the call log and held while the machine-wide rate-limit cool-down is active (exit 75, gh not called). A held upsert writes nothing and fails; a held hold read exits 11, so a hold is not ruled out.
+
+### Fixed
+
+- **`create-item` on the GitHub adapter honors the binding's `config.hold_states`.** It picked the held Work status, and recognized bare status names, from the built-in `WIT_HUMAN_FLOOR_STATUS_STATES` alone, while the binding and the frontier let `config.hold_states` replace that list. A configured hold state now wins the Work status value and counts as a status name. The tracker seam's "Held for a person" rule and the work-loop drain's human-gated definition now name `config.hold_states`, with `WIT_HUMAN_FLOOR_STATUS_STATES` as the default when it is absent or empty.
+
+- morning-brief: each Log Analytics workspace's Usage-table peak is read through core `az rest` against the Logs query API instead of the `log-analytics` az extension, so the `Log Analytics <workspace>` lines read with dynamic extension install off instead of always printing `UNREADABLE`. A workspace whose `customerId` is not a GUID is `UNREADABLE` and never put in the query URL, and a partial result (an `error` such as `PartialError` beside the tables) is `UNREADABLE` rather than a peak. An `--azure-json` `laUsage` entry now holds the API's `tables` response.
+
 ## [18.0.0] - 2026-12-14
 
 ### Changed

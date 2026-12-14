@@ -3,6 +3,15 @@
 All notable changes to the `bash-format` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [5.1.6] - 2026-12-14
+
+### Fixed
+
+- **The manifest, README and `setup` describe the edit hook.** They said shfmt runs once per batch of
+  tool calls; the `PostToolUse` hook runs after each `Write` or `Edit` of a `.sh` or `.bash` file.
+  The plugin and `bash_format_enabled` descriptions, the README intro and options row, the `setup`
+  skill and the eval graders and samples that quote it now say so.
+
 ## [5.1.5] - 2026-12-14
 
 ### Changed

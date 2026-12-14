@@ -202,7 +202,7 @@ Sources: sunoaiwiki, ["How to Specify Chord Progressions in Suno AI"](https://su
 5. Lyrics field with section structure and the actual lyrics.
 6. Generate per [Generation count](#before-any-recipe).
 7. Refine the keeper as in Recipe 1, step 6.
-8. (Optional) For a release, build an album from a playlist ([14227457](https://help.suno.com/en/articles/14227457) "Migrating a Playlist to an Album"). Publish only when the user names it ([the hub](../SKILL.md#acting-in-suno)).
+8. (Optional) For a release, build an album from a playlist ([14227457](https://help.suno.com/en/articles/14227457) "Migrating a Playlist to an Album"). Publish through a Suno tool only when the live tool list shows one for it; otherwise publishing is a suno.com step the user takes ([no-tool rule](../SKILL.md#detecting-the-tools); [14227585](https://help.suno.com/en/articles/14227585)).
 
 ## Recipe 8a: Demo as Custom Model training data
 

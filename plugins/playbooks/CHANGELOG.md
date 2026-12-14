@@ -4,6 +4,19 @@ All notable changes to the `playbooks` plugin are recorded here. The `version` i
 `.claude-plugin/plugin.json` is the delivery vehicle. A consumer receives a change
 only after that version increases.
 
+## [0.37.26] - 2026-12-14
+
+### Changed
+
+- **`skill-authoring`: cutting older prescriptive text from a skill run on Claude Fable is judged by a blinded ablation**, with step 6 still the ship bar, and skill edits happen only in a reviewed change, never mid-task.
+- **Model-adaptation chapters record four decisions.** Opus 5: every code edit, including the fix of a slip, is always said. Sonnet 5.5: an adopted verification paragraph comes with a no-install line where installs are unwanted; a crop is tried with ImageMagick through Bash, naming the input format, before any crop tool is built; and the migration guide is reference-only, since no owned code sends Messages API requests.
+
+## [0.37.25] - 2026-12-14
+
+### Changed
+
+- **`repo-sweep`: the sweep scripts reach GitHub through the shared gh seam.** `guard.sh`, `history.sh`, `state.sh` and `tick.sh` source the plugin's new `lib/gh.sh` and `lib/gh-reads.sh` copies, so outside CI every gh call is written to the call log and held while the machine-wide rate-limit cool-down is active (exit 75, gh not called). `history.sh` falls back to commit trailers on a held read, as it does when gh is unavailable; the other three exit 75.
+
 ## [0.37.24] - 2026-12-14
 
 ### Changed

@@ -3,6 +3,15 @@
 All notable changes to the `repo-hygiene` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.0.1] - 2026-12-14
+
+### Fixed
+
+- The shared bash parser runs a shfmt found only in ~/.local/bin under its
+  timeout, instead of reporting a failed timeout call as a parse error.
+
+- A shfmt refusal says to escape `find`'s grouping parentheses only when the `(` shfmt stops at belongs to a `find` command. A `(` in another command on the same line, as in `find . -name x; ls -d (a|b)*`, gets the zsh check again.
+
 ## [2.0.0] - 2026-12-14
 
 ### Changed

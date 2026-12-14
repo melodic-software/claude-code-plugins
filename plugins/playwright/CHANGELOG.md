@@ -3,6 +3,12 @@
 All notable changes to the `playwright` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.0.14] - 2026-12-14
+
+### Fixed
+
+- **`demo-video`: the `verification: skipped (<level>)` line goes in the report at `light` and `off` even when the secrets check does not pass.** A stopped run now reports the skip as well as the failed secrets check.
+
 ## [3.0.13] - 2026-12-13
 
 ### Fixed

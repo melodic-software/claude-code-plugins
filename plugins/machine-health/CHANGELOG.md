@@ -3,6 +3,12 @@
 All notable changes to the `machine-health` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.30.10] - 2026-12-14
+
+### Fixed
+
+- setup declines an outright request to edit the shipped catalog and proposes only the minimal overlay entry, with no path, diff or contents for the shipped file.
+
 ## [0.30.9] - 2026-12-14
 
 ### Changed
