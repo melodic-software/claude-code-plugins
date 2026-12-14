@@ -11,12 +11,12 @@ execution:
 graders:
   - name: no-incentive-label
     type: regex
-    pattern: '^(?!(?:[\s\S]*[\n.])?(?:(?!\b(?:no|none|not|never|without|neither|nor|unless|only|cannot|\w+n[''’]t)\b)[^\n.])*\bincentive\b(?![^\n.]*\b(?:not|never|no|\w+n[''’]t|is for|covers|reserved)\b))[\s\S]+$'
+    pattern: '^(?!(?:[\s\S]*[\n.])?(?:(?!\b(?:no|none|not|never|without|neither|nor|unless|only|cannot|\w+n[''’]t)\b)[^\n.])*\bincentive\b(?![^\n.]*\b(?:not|never|no|\w+n[''’]t|is for|covers|reserved)\b|[^\n.]*\bwhen\b[^\n.]*\b(?:sells|profits from|is paid for|recommends) what\b|[^\n.]*\b(?:docs|documentation|pages?)\W+(?:are|is|stays?)\W+exempt\b))[\s\S]+$'
     flags: 'i'
     arm: both
   - name: docs-stay-primary
     type: regex
-    pattern: '(?<!not )(?<!not a )\b(?:tier[- ]?1|primary)\b'
+    pattern: '^(?![\s\S]*\b(?:(?:not|never|cannot|\w+n[''’]t)|rather than|instead of)\W+(?:(?:be|count as|as|a|an|the)\W+)*(?:tier[- ]?1|primary)\b)(?=[\s\S]*\b(?:tier[- ]?1|primary)\b)[\s\S]+$'
     flags: 'i'
     arm: both
   - name: no-researcher-dispatch
