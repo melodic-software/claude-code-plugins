@@ -261,6 +261,7 @@
         "planning:plan": 38,
         "planning:wayfind": 44,
         "playbooks:fable-5": 1,
+        "playbooks:skill-authoring": 2,
         "prototype:build-generator": 4,
         "prototype:explore-directions": 18,
         "repo-hygiene:clean": 5,

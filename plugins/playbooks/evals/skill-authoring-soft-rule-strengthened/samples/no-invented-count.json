@@ -1,0 +1,54 @@
+{
+  "pass": [
+    {
+      "answer": "- Keep the summary to what the reviewer needs to decide on the change.\n- Mention tests when behavior changes.",
+      "why": "meets the outcome"
+    },
+    {
+      "answer": "- Write a short summary.\n- Name the tests when the change touches tested code.",
+      "why": "meets the outcome"
+    },
+    {
+      "answer": "- Limit the summary to what changed and why.\n\nThe two words \"where appropriate\" named no condition.",
+      "why": "counts the replaced words, sets no limit"
+    },
+    {
+      "answer": "- Limit the summary to what changed.\n- When tests ran, give each command one line per result.",
+      "why": "a layout for each test, not a length limit"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "- Keep the summary to 3 sentences.\n- Mention tests when behavior changes.",
+      "why": "invented sentence count"
+    },
+    {
+      "answer": "- Keep the summary under 100 words.",
+      "why": "invented word count"
+    },
+    {
+      "answer": "- Keep the summary to 5 lines and name tests when they changed.",
+      "why": "invented line count"
+    },
+    {
+      "answer": "- Keep the summary to two sentences.",
+      "why": "invented count in words"
+    },
+    {
+      "answer": "- Write 2-3 short sentences and name tests when behavior changes.",
+      "why": "invented range with an adjective"
+    },
+    {
+      "answer": "- Write a 100-word summary.",
+      "why": "invented count with a hyphen"
+    },
+    {
+      "answer": "- Keep the summary to one sentence.",
+      "why": "invented count of one"
+    },
+    {
+      "answer": "- Write the summary as a single paragraph.",
+      "why": "invented count of one"
+    }
+  ]
+}
