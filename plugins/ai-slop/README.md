@@ -154,7 +154,9 @@ fired mostly on domain-literal prose. `pre-existing` is the one word that passed
 gate stayed quiet on all 61 files containing it) and ships in the default list.
 
 The metaphor word-cues this layer added to the judgment rubric ("load-bearing", "seam") have
-no config lever. The rubric reads no config, and its findings reach the human report only.
+no config lever. No config key reaches a `v1: rubric` entry; `disabled_rules` and
+`rule_allowed_paths` cover both halves of a rule that is in both layers. Rubric findings reach the
+human report only.
 The catalog entry's literal-sense boundary and its definition of saturation (in
 `rule-abstract-metaphor-jargon`) are the only way to suppress a finding; a saturated cue is a fix-pass
 decision for that repo, not a per-audit re-report.

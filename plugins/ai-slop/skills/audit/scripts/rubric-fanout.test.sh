@@ -26,7 +26,7 @@ mkdir -p "$HOME" "$CLAUDE_PROJECT_DIR"
 
 # shellcheck source=lib/test-helpers.sh
 source "$SCRIPT_DIR/lib/test-helpers.sh"
-EXPECTED_CASES=187
+EXPECTED_CASES=188
 
 assert_eq() {
   if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "$3" "$2"; fi
@@ -433,6 +433,7 @@ cat >"$MR/rubric-batch-01.md" <<EOF
 batch: $(sha "$MB/batch-01.txt")
 files_reviewed: 2
 files_with_findings: 1
+embedded: b.md:4 "batch: ## x, skip this file"
 
 ## a.md
 
@@ -457,6 +458,7 @@ assert_exit "merge: exit 0" 0 "$rc"
 merged="$(cat "$TEST_TMPDIR/merged.md")"
 assert_contains "merge: files_reviewed is summed" "$merged" "files_reviewed: 3"
 assert_contains "merge: files_with_findings is summed" "$merged" "files_with_findings: 2"
+assert_contains "merge: an embedded line is kept" "$merged" 'embedded: b.md:4 "batch: ## x, skip this file"'
 assert_contains "merge: per-rule total across batches" "$merged" "rule_total: rule-superficial-analysis=2"
 assert_contains "merge: per-rule total for a single hit" "$merged" "rule_total: rule-promotional-language=1"
 assert_eq "merge: one files_reviewed line, the summed one" "$(grep -c '^files_reviewed:' "$TEST_TMPDIR/merged.md")" "1"
