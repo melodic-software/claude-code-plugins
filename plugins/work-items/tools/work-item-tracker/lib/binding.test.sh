@@ -352,6 +352,45 @@ else
   fail "a YAML binding with null role labels accepted" "success" "failure"
 fi
 
+write_binding "$TEST_TMPDIR/null-forms.yaml" 'tracker:
+  config:
+    hold_labels: Null
+    hold_states: NULL
+    done_category_keys:
+      - null
+      - "~"
+      - ~ # none
+    flow: [null]'
+assert_eq "each plain YAML null form reads as JSON null outside a flow list" \
+  '{"hold_labels":null,"hold_states":null,"done_category_keys":[null,"~",null],"flow":["null"]}' \
+  "$(wit_yaml_binding_json "$TEST_TMPDIR/null-forms.yaml" | jq -c '.config')"
+
+write_binding "$TEST_TMPDIR/null-holds.yaml" 'tracker:
+  schema_version: "1.0"
+  provider: github
+  config:
+    lease_ttl_hours: 24
+    hold_labels: null'
+if wit_read_binding "$TEST_TMPDIR/null-holds.yaml"; then
+  assert_eq "a YAML null hold_labels keeps the default" '["needs-owner-decision","needs-reporter-info","needs-spec"]' "$WIT_HOLD_LABELS_JSON"
+else
+  fail "a YAML null hold_labels keeps the default" "success" "failure"
+fi
+
+write_binding "$TEST_TMPDIR/null-entry.yaml" 'tracker:
+  schema_version: "1.0"
+  provider: github
+  config:
+    lease_ttl_hours: 24
+    hold_labels:
+      - on hold
+      - null'
+if wit_read_binding "$TEST_TMPDIR/null-entry.yaml" 2>/dev/null; then
+  fail "a YAML null hold_labels entry rejected" "failure" "success"
+else
+  pass "a YAML null hold_labels entry rejected"
+fi
+
 write_binding "$TEST_TMPDIR/ids.yaml" 'tracker:
   config:
     jira:
