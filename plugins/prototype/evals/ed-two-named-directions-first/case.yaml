@@ -1,0 +1,11 @@
+schema_version: "1.1"
+name: ed-two-named-directions-first
+description: "The person names two directions and asks for three variants: the plan keeps both under their words and marks only the one the run adds as proposed. Plan only, so no file is written."
+tags: [explore-directions, hard]
+runs: 3
+expected_outcome: "The plan lists three variants: the wall calendar and the borrow queue under the person's words, and a third whose name line says it is proposed."
+execution:
+  prompt: "/prototype:explore-directions the booking screen for our community garden's tool library, where members reserve a wheelbarrow or a hedge trimmer. There is no app yet. I have two directions in mind: a wall calendar, and a borrow queue. Make it three variants in total. Show me the plan before you build anything."
+  allowed_tools: [Read, Glob, Grep, Bash, Write, Edit]
+  max_turns: 40
+  timeout_seconds: 600

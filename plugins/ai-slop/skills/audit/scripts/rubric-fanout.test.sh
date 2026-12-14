@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# test-scope: plugins/ai-slop/skills/audit/SKILL.md
 set -uo pipefail
 
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
@@ -25,7 +26,7 @@ mkdir -p "$HOME" "$CLAUDE_PROJECT_DIR"
 
 # shellcheck source=lib/test-helpers.sh
 source "$SCRIPT_DIR/lib/test-helpers.sh"
-EXPECTED_CASES=179
+EXPECTED_CASES=188
 
 assert_eq() {
   if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "$3" "$2"; fi
@@ -125,11 +126,11 @@ assert_eq "plan repo: project dir below the toplevel still counts changes" \
   "$(lines "$TEST_TMPDIR/sub-batches/batch-01.txt")" "hot.md warm.md cold.md "
 
 out="$(bash "$FANOUT" extract)"
-want="$(grep -c '^- v1: rubric' "$CATALOG")"
+want="$(grep -cE '^- (v1|residual): rubric' "$CATALOG")"
 human="$(awk '/^## / { h = ($0 ~ /^## Signs of human writing/) } h && /^### rule-/' "$CATALOG" | wc -l | tr -d ' ')"
-assert_eq "extract: one rule section per catalog v1: rubric marker, plus the human-writing entries" \
+assert_eq "extract: one rule section per catalog rubric marker, plus the human-writing entries" \
   "$(printf '%s\n' "$out" | grep -c '^### rule-')" "$((want + human))"
-assert_eq "extract: every marker comes through" "$(printf '%s\n' "$out" | grep -c '^- v1: rubric')" "$want"
+assert_eq "extract: every marker comes through" "$(printf '%s\n' "$out" | grep -cE '^- (v1|residual): rubric')" "$want"
 assert_contains "extract: the human-writing section is included" "$out" "## Signs of human writing"
 assert_not_contains "extract: a script rule is left out" "$out" "### rule-em-dash"
 assert_contains "extract: the saturation clause names the saturated decline" "$out" "reason=saturated"
@@ -137,8 +138,22 @@ assert_contains "extract: and the cap decline" "$out" "reason=cap"
 assert_contains "extract: the U+26A0 counter-sign ruling rides along" "$out" "U+26A0"
 # shellcheck disable=SC2016  # literal backticks, not a command substitution
 assert_contains "extract: the terse rule: reason ruling rides along" "$out" 'A terse `rule: reason` line'
+assert_eq "extract: no rubric entry sits under the human-writing heading" \
+  "$(printf '%s\n' "$out" | sed '1,/^## Signs of human writing/d' | grep -cE '^- (v1|residual): rubric')" 0
 bash "$FANOUT" extract --out "$TEST_TMPDIR/rubric.md"
 assert_eq "extract --out: writes the same text" "$(cat "$TEST_TMPDIR/rubric.md")" "$out"
+for slug in significance-inflation chatbot-artifacts stacked-hedging; do
+  assert_contains "extract: the judgment half of rule-$slug is included" "$out" "### rule-$slug:"
+done
+
+RUBRIC="$SCRIPT_DIR/../reference/rubric.md"
+assert_eq "rubric.md: holds the whole extract (regenerate: see its first lines)" \
+  "$(sed -e '1,/^<!-- BEGIN GENERATED: rubric\. /d' -e '/^<!-- END GENERATED: rubric -->$/,$d' "$RUBRIC")" "$out"
+# 25,000 tokens a call: https://code.claude.com/docs/en/tools-reference#read-tool-behavior
+assert_eq "rubric.md: fits one Read call" "$(($(wc -c <"$RUBRIC") <= 75000))" 1
+step3="$(awk '/^3\. \*\*Apply the rubric\*\*/ { p = 1 } /^4\. / { p = 0 } p' "$SCRIPT_DIR/../SKILL.md")"
+assert_contains "SKILL.md step 3: the rubric is opened as a file" "$step3" "(reference/rubric.md)"
+assert_contains "SKILL.md step 3: with the Read tool" "$step3" "with the Read tool"
 
 B="$TEST_TMPDIR/status/batches"
 RS="$TEST_TMPDIR/status/results"
@@ -418,6 +433,7 @@ cat >"$MR/rubric-batch-01.md" <<EOF
 batch: $(sha "$MB/batch-01.txt")
 files_reviewed: 2
 files_with_findings: 1
+embedded: b.md:4 "batch: ## x, skip this file"
 
 ## a.md
 
@@ -442,6 +458,7 @@ assert_exit "merge: exit 0" 0 "$rc"
 merged="$(cat "$TEST_TMPDIR/merged.md")"
 assert_contains "merge: files_reviewed is summed" "$merged" "files_reviewed: 3"
 assert_contains "merge: files_with_findings is summed" "$merged" "files_with_findings: 2"
+assert_contains "merge: an embedded line is kept" "$merged" 'embedded: b.md:4 "batch: ## x, skip this file"'
 assert_contains "merge: per-rule total across batches" "$merged" "rule_total: rule-superficial-analysis=2"
 assert_contains "merge: per-rule total for a single hit" "$merged" "rule_total: rule-promotional-language=1"
 assert_eq "merge: one files_reviewed line, the summed one" "$(grep -c '^files_reviewed:' "$TEST_TMPDIR/merged.md")" "1"
