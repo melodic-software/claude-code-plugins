@@ -5,6 +5,12 @@ All notable changes to the `discipline` plugin are documented here. Format follo
 
 Entries below `0.9.0` were released under the plugin's former name, `re-anchor`.
 
+## [0.32.0] - 2026-12-14
+
+### Changed
+
+- `/discipline:pick-for-the-problem` sizes exit cost by its cheapest exit (patch or fork in place against a rewrite), still within the five named coupling costs, and routes interface-component choices (dialog, menu, date picker) to `/user-interface:design` (if enabled). Its invocation probes add the component-choice rival and two no-fire queries.
+
 ## [0.31.30] - 2026-12-14
 
 ### Changed
