@@ -3,6 +3,25 @@
 All notable changes to the `machine-health` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.30.9] - 2026-12-14
+
+### Changed
+
+- **`setup` reports writes from their result instead of re-reading after each one.** `Set-ApprovalState` returns `Changed` for the target file and the Edit or Write tool result confirms an overlay edit, so `apply` and `picks` report that. `picks` still re-reads `mutes.json` and `approvals.json` after an error that can leave earlier picks written.
+- **`audit` states the scheduled run's time limit.** A `--scheduled` run under the Task Scheduler wrapper is killed at the wrapper's `-TimeoutSeconds` (default 5400 s, 90 minutes); the skill now says so, so the research step can be planned to finish inside it.
+
+### Fixed
+
+- **`audit`: the removal and demotion proposals read their streaks from reports.** `SKILL.md`,
+  `reference/shared/discovery-guide.md`, `reference/windows/check-catalog.md` and the catalog schema
+  said each crash increments `crash_count` and that `identical_streak` counts identical outputs, but
+  no script updates either field, so a check that kept crashing never reached the removal proposal.
+  They now say to read 3 consecutive crashes from the last reports under `<OutputBase>/reports/`,
+  and 4 identical outputs from `state/history.jsonl` and the last reports. The thresholds are
+  unchanged and both fields stay required.
+
+- `winget-upgrades` no longer counts packages held on purpose as apps behind. An upgrade is held when a winget pin names it (a Gating pin only when the available version is outside its range), or when a package-lock outcome file (`%LOCALAPPDATA%\package-sync\user-packages.json`, `%ProgramData%\provisioning\task-output\machine-packages.json`) locks it and it is installed at or past that lock. Held upgrades are listed in `detail.held_upgrades` and their own appendix block, and they no longer raise the more-than-10 `WARN` or the count trend to `CRIT`. A KEV name-match still reports `WARN` for any package, held or not. When pin or lock data cannot be read, every upgrade counts as behind, `notes` says why, and `upgrades_count` is left out of the trend for that run.
+
 ## [0.30.8] - 2026-12-09
 
 ### Added

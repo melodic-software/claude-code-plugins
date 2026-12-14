@@ -3,6 +3,12 @@
 All notable changes to the `harness-memory` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.8.2] - 2026-12-14
+
+### Changed
+
+- **`audit`: an instruction's stated reason is kept.** The C2 criteria keep a line giving why another instruction matters, because the reason lets Claude apply the rule to cases the text does not list.
+
 ## [2.8.1] - 2026-12-10
 
 ### Fixed

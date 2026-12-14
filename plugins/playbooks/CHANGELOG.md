@@ -4,6 +4,23 @@ All notable changes to the `playbooks` plugin are recorded here. The `version` i
 `.claude-plugin/plugin.json` is the delivery vehicle. A consumer receives a change
 only after that version increases.
 
+## [0.37.24] - 2026-12-14
+
+### Changed
+
+- **`skill-authoring`: each multi-line example sits apart from the instructions**, in its own fenced block or `<example>` tags.
+- **`fable-5` orchestration: each block pasted into a spec goes in its own descriptive tag**, with the spec's parts outside them, so the worker can tell instructions from material.
+- **Opus 5 model adaptation: the playbook's adversarial self-review floor still applies**, since it is concrete test actions rather than a carried-over self-check line.
+- **Prompt caching: request assembly ends the request on a user turn**, with a pointer to migrating away from prefilled responses.
+
+- The fable-5 verification chapter's last-10-percent list no longer asks you to confirm that the adversarial pass ran; the adversarial self-review rule itself is unchanged.
+- The Opus 5.5 adaptation chapter now carries the Opus 5 rule to remove instructed self-check lines from prompts you author; architected fresh-context or cross-vendor review and the security, destructive-operation, managed-upstream-file, and merge gates stay.
+- The fable-5 reasoning-moves chapter and core doctrine no longer require the competing-hypotheses slate or premortem narratives to be written out; each contender still carries confirm and kill conditions and leaves only on a kill.
+- The fable-5 playbook drops the scheduled checks run at every pause or subtask boundary (re-surfacing the top-level goal, the critical-path check, and the single named biggest risk); the recovery chapter's altitude change still fires when you are stuck.
+- The pre-registered-prediction rule in the fable-5 core doctrine and calibration chapter now applies to experiments meant to tell hypotheses apart (and, in the calibration chapter, to plan-step checks), not to every action with observable output.
+
+- **Fewer, sharper eval cases.** Removes 2 eval cases that repeated another case's contract, ran a design experiment, or could not tell a working skill from a broken one ([what a case must earn](../../docs/review/evals.md#what-a-case-must-earn)).
+
 ## [0.37.23] - 2026-12-13
 
 ### Fixed
