@@ -556,9 +556,11 @@ a skill-invoked shell script) takes the value through non-sensitive `${user_conf
 in skill or agent content, an explicit argument, or a component field that substitutes it. The
 custom environment variable is retired when the migration lands.
 
-Every hook has its own `<name>_enabled` setting at the user layer and the repository layer, never a
-custom env channel; [hook-enablement](contracts/hook-enablement/README.md) owns the key, its layers
-and their precedence. `enabledPlugins` turns the whole plugin on or off.
+Every hook except the gates that confine a subagent has its own `<name>_enabled` setting, never a
+custom env channel. [hook-enablement](contracts/hook-enablement/README.md) owns the key, its user and
+repository layers and their precedence; for a security guard, a repository value can only turn the
+guard on. Some hooks, the `guardrails` guards among them, read only the user's value today.
+`enabledPlugins` turns the whole plugin on or off.
 
 A mod follows the same ownership. Its `register` receives the plugin's `userConfig` values as
 `options`, read from `pluginConfigs` in user settings or in managed settings for an organization.

@@ -7,8 +7,9 @@ instance rows is a minor bump; docs-only clarification is a patch.
 ## [1.2.2] - 2026-12-14
 
 Docs-only, patch. The adopters table drops the disk-hygiene `setup:check` and gate-classifier rows,
-whose issues are closed, and the Gate / classifier row cites #465 and #499 as fixed examples. The
-core contract, every taxonomy row's conformance bar, and the enforceability verdict are unchanged.
+whose issues are closed (#385 as not planned, the others as completed), and the Gate / classifier
+row cites #465 and #499 as fixed examples. The core contract, every taxonomy row's conformance bar,
+and the enforceability verdict are unchanged.
 
 ## [1.2.1] - 2026-12-08
 

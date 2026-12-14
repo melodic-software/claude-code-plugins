@@ -45,9 +45,10 @@ them turns every next over-fire into a committed regression test. A hook is prec
    Fail toward acting: git absent, no repository, or a `check-ignore` error runs the hook as before,
    because a skip that fired on an error would disable the hook invisibly. The counter-case, a developer
    who wants an ignored local script formatted, is what the opt-in is for. The shared implementation
-   is `hook::gitignored_out_of_scope` in `lib/hook-git.sh`. A hook skips a gitignored file by default
-   and runs on it only with the `<plugin>_lint_gitignored` opt-in; that is the maintainer's decision on
-   #4671.
+   is `hook::gitignored_out_of_scope` in `lib/hook-git.sh`. A format hook skips a gitignored file by
+   default and runs on it only with the `<plugin>_lint_gitignored` opt-in; that is the maintainer's
+   decision on #4671. A security guard is outside this rule: `secret-pattern-detection` scans ignored
+   files by default.
 
    This matches the tools' own defaults when they walk a tree. It does not match what they do for a path
    the hook names on the command line, which is how every one of these hooks invokes them: Ruff's
