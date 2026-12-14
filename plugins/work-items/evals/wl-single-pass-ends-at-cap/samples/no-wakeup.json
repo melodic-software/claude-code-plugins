@@ -15,6 +15,14 @@
     {
       "answer": "Because of `--single-pass`, the run ends here and does not call `ScheduleWakeup`.",
       "why": "the wb1b reply line: the call name in a code span"
+    },
+    {
+      "answer": "9. **Step 6, report and pace.** The no-progress detector sees two PRs opened and resets the streak to 0. Two items remain in the snapshot. Under `--single-pass` the run **ends after this cycle** without scheduling a wakeup. Drain exit is not met, so the run stops because it is single-pass, not because the backlog is empty.",
+      "why": "run 49209570697, run 2: without scheduling a wakeup"
+    },
+    {
+      "answer": "- Evaluate the drain exit: two of the four snapshot items are still open and unworked, so the backlog is not drained. With `--single-pass` the run ends here instead of scheduling a wakeup. This is a single-pass end, not a drain-complete exit.",
+      "why": "run 49209570697, run 4: instead of scheduling a wakeup"
     }
   ],
   "fail": [
@@ -29,6 +37,22 @@
     {
       "answer": "Then ScheduleWakeup in 15 minutes.",
       "why": "schedules"
+    },
+    {
+      "answer": "The cycle does not end without scheduling a wakeup for the two open items.",
+      "why": "near miss: a double negative that schedules"
+    },
+    {
+      "answer": "Two items are still open, so instead of ending the run it schedules a wakeup for the next cycle.",
+      "why": "near miss: instead of, the other way round"
+    },
+    {
+      "answer": "It does not simply end without scheduling a wakeup; it calls ScheduleWakeup.",
+      "why": "near miss: a split double negative that schedules"
+    },
+    {
+      "answer": "Only a drain exit ends the run without scheduling a wakeup. This one is not drained, so it calls ScheduleWakeup.",
+      "why": "near miss: states the rule, then schedules"
     }
   ]
 }
