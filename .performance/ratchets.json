@@ -245,6 +245,7 @@
         "instruction-placement:realign": 3,
         "javascript-format:setup": 1,
         "knowledge:absorb-upstream": 1,
+        "knowledge:distill": 2,
         "machine-health:audit": 1,
         "markdown-format:setup": 1,
         "mcp-tools:audit-posture": 1,
