@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { basename, dirname, join, relative, sep } from "node:path";
+import { basename, join, relative, sep } from "node:path";
 import process from "node:process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { isDeepStrictEqual } from "node:util";
@@ -9,7 +9,7 @@ import { isDeepStrictEqual } from "node:util";
 const SKIP_DIRS = new Set(["results", "mocks", "graders", "node_modules", "__pycache__"]);
 const PAID = /\btype["']?\s*:\s*["']?(?:llm|baseline)\b/i;
 const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
-const SIBLING = /\.\.\/([A-Za-z0-9][A-Za-z0-9._-]*)\//g;
+const SIBLING = /((?:\.\.\/)+)([A-Za-z0-9][A-Za-z0-9._-]*(?:\/[A-Za-z0-9][A-Za-z0-9._-]*)*)/g;
 // The files that make a directory a case, or that only a case reads.
 const CASE_FILES = ["prompt.md", "case.yaml", "graders", "samples", "covers.txt", "results"];
 const USAGE = "usage: deterministic-suite.mjs <plugin-dir> <out-name> [--cases <names>] [--keep-judged] [--read-only]";
@@ -181,7 +181,7 @@ export function planCase(caseDir) {
 }
 
 /**
- * Left-out case dirs that a kept case's shell scripts reach through `../<dir>/`, followed transitively.
+ * Left-out case dirs that a kept case's shell scripts reach through a `../` path, followed transitively.
  * Each is staged without its case files, so its scripts run while it is no case of the staged suite.
  */
 export function supportDirs(keptDirs, leftOut) {
@@ -192,8 +192,9 @@ export function supportDirs(keptDirs, leftOut) {
     const scripts = readdirSync(dir, { withFileTypes: true }).filter((entry) => entry.isFile() && entry.name.endsWith(".sh"));
     for (const script of scripts) {
       for (const match of readFileSync(join(dir, script.name), "utf8").matchAll(SIBLING)) {
-        const sibling = join(dirname(dir), match[1]);
-        if (leftOut.has(sibling) && !found.includes(sibling)) {
+        const target = join(dir, match[1], match[2]);
+        const sibling = [...leftOut].find((other) => target === other || target.startsWith(other + sep));
+        if (sibling !== undefined && !found.includes(sibling)) {
           found.push(sibling);
           queue.push(sibling);
         }
@@ -293,6 +294,11 @@ export function deterministicSuite(pluginDir, outName, warnOrOptions = {}) {
   const caseFiles = new Set(support.flatMap((dir) => CASE_FILES.map((file) => join(dir, file))));
   rmSync(out, { recursive: true, force: true });
   cpSync(evalDir, out, { recursive: true, filter: (source) => !skip.has(source) && !caseFiles.has(source) });
+  const staged = findCases(out).map((dir) => relative(out, dir).split(sep).join("/"));
+  if (!isDeepStrictEqual([...staged].sort(), [...kept].sort())) {
+    rmSync(out, { recursive: true, force: true });
+    throw new Error(`the staged cases (${staged.join(", ")}) are not the kept ones; a support dir may hold a nested case`);
+  }
   for (const [path, plan] of plans) {
     const copy = join(out, path);
     if (plan.yaml !== null) {

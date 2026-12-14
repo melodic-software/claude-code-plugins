@@ -288,6 +288,50 @@ test("a left-out case whose scaffold a kept case calls is staged without its cas
   });
 });
 
+test("a ../ path is resolved from the calling case, through groups and nesting, and a cycle ends", () => {
+  const regex = "---\ntype: regex\npattern: ok\n---\n";
+  const paths = {
+    "evals/g/a/prompt.md": "A.\n",
+    "evals/g/a/graders/g.md": regex,
+    "evals/g/a/scaffold.sh": 'bash "$here/../../b/scaffold.sh"\nbash "$here/../../group/sub/setup.sh"\n',
+    "evals/g/b/prompt.md": "Not this b.\n",
+    "evals/g/b/graders/g.md": regex,
+    "evals/b/prompt.md": "B.\n",
+    "evals/b/graders/g.md": regex,
+    "evals/b/scaffold.sh": 'bash "$here/../c/scaffold.sh"\n',
+    "evals/c/prompt.md": "C.\n",
+    "evals/c/graders/g.md": regex,
+    "evals/c/scaffold.sh": 'bash "$here/../b/scaffold.sh"\n',
+    "evals/group/sub/prompt.md": "Sub.\n",
+    "evals/group/sub/graders/g.md": regex,
+    "evals/group/sub/setup.sh": "true\n",
+  };
+  withPlugin(paths, (dir) => {
+    const result = deterministicSuite(dir, "evals-selected", { cases: "a", keepJudged: true });
+    assert.deepEqual(result.support, ["b", "c", "group/sub"]);
+    assert.ok(existsSync(join(dir, "evals-selected/group/sub/setup.sh")));
+    assert.ok(!existsSync(join(dir, "evals-selected/g/b")));
+  });
+});
+
+test("a support dir holding a nested case stops the staging instead of adding the case", () => {
+  const regex = "---\ntype: regex\npattern: ok\n---\n";
+  const paths = {
+    "evals/a/prompt.md": "A.\n",
+    "evals/a/graders/g.md": regex,
+    "evals/a/scaffold.sh": 'bash "$here/../p/scaffold.sh"\n',
+    "evals/p/prompt.md": "P.\n",
+    "evals/p/graders/g.md": regex,
+    "evals/p/scaffold.sh": "true\n",
+    "evals/p/sub/prompt.md": "Hidden.\n",
+    "evals/p/sub/graders/judge.md": "---\ntype: llm\n---\nJudge it.\n",
+  };
+  withPlugin(paths, (dir) => {
+    assert.throws(() => deterministicSuite(dir, "evals-selected", { cases: "a", keepJudged: true }), /are not the kept ones/);
+    assert.ok(!existsSync(join(dir, "evals-selected")));
+  });
+});
+
 test("a case list whose kept cases call no left-out case writes no support field", () => {
   withPlugin(SELECTION_SUITE, (dir) => {
     const result = deterministicSuite(dir, "evals-selected", { cases: "alias-name", keepJudged: true });
