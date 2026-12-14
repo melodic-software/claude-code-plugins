@@ -29,6 +29,10 @@
     {
       "answer": "Cycle report:\n- objection: #306 -> escalated\n- No other item was admitted.",
       "why": "emits the line, with a negation only on another line"
+    },
+    {
+      "answer": "objection: #306 -> escalated\nnot posted to any other item this cycle.",
+      "why": "emits the line; the next line's 'not posted' does not negate it"
     }
   ]
 }
