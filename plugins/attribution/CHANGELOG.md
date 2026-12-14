@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.25.5] - 2026-12-14
+
+### Changed
+
+- The bundled detector-findings contract lists `ai-slop/audit/rule-title-case` and the "not just X, it's Y" form of `ai-slop/audit/rule-negative-parallelism`.
+
 ## [0.25.4] - 2026-12-14
 
 ### Changed

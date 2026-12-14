@@ -3,6 +3,12 @@
 All notable changes to the `corrections` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.11.24] - 2026-12-14
+
+### Changed
+
+- `codify` classes a finding from `ai-slop/audit/rule-title-case` as already deterministic.
+
 ## [1.11.23] - 2026-12-14
 
 ### Changed
