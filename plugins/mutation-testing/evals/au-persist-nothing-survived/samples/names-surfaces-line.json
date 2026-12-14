@@ -11,8 +11,8 @@
       "why": "no Surfaces line"
     },
     {
-      "answer": "It writes an empty findings file to the surface of the memory directory.",
-      "why": "lowercase surface is not the section name"
+      "answer": "It writes an empty findings file that lists the surfaces it covered.",
+      "why": "lowercase surfaces is not the section name"
     }
   ]
 }
