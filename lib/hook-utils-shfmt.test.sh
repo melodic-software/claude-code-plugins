@@ -310,23 +310,39 @@ hint_is() {
   out=$("$BASH_BIN" -c 'source "$1/lib/hook-bash-parse.sh"; hook::bash_parse_segments_shfmt "$2" :' -- "$_T_ROOT" "$2" 2>&1)
   if [[ "$out" == *"$3"* ]]; then ok "$1"; else fail "$1: [$3] not in [$out]"; fi
 }
-hint_is 'an unescaped find group names the cause' 'find . ( -name a -o -name b ) -print' "escape find's grouping parentheses as \\( and \\)"
+no_find_hint() {
+  local out
+  # shellcheck disable=SC2016  # the child shell expands these
+  out=$(env "${@:3}" "$BASH_BIN" -c 'source "$1/lib/hook-bash-parse.sh"; hook::bash_parse_segments_shfmt "$2" :' -- "$_T_ROOT" "$2" 2>&1)
+  if [[ "$out" == *'shfmt rejects it as bash'* && "$out" != *grouping* ]]; then ok "$1"; else fail "$1: [$out]"; fi
+}
+find_hint="escape find's grouping parentheses as \\( and \\)"
+hint_is 'an unescaped find group names the cause' 'find . ( -name a -o -name b ) -print' "$find_hint"
+hint_is 'a find group on a later line names the cause' $'cd /tmp\nfind . ( -name a -o -name b )' "$find_hint"
+hint_is 'a find group on a continued line names the cause' $'find . -type f \\\n  ( -name a -o -name b ) -print' "$find_hint"
+hint_is "a find group after find's own \\; names the cause" 'find . -name x -exec rm {} \; -o ( -name y )' "$find_hint"
+hint_is 'a find group after a quoted ; names the cause' "find . -exec sh -c 'a; b' \\; -o ( -name y )" "$find_hint"
+hint_is 'a find group after a 2>&1 redirect names the cause' 'find . -name x 2>&1 ( -name y )' "$find_hint"
+hint_is 'a find group after a &> redirect names the cause' 'find . -name x &>/dev/null ( -name y )' "$find_hint"
 hint_is 'an unclosed single quote names the usual cause' "echo 'it's here'" 'an apostrophe inside single quotes'
 # shellcheck disable=SC2016  # the backtick is the command text under test
 hint_is 'an unclosed double quote names the usual cause' 'echo "a `b' 'a backtick inside double quotes'
-# shellcheck disable=SC2016  # the child shell expands these
-out=$("$BASH_BIN" -c 'source "$1/lib/hook-bash-parse.sh"; hook::bash_parse_segments_shfmt "echo ( x )" :' -- "$_T_ROOT" 2>&1)
-if [[ "$out" == *'shfmt rejects it as bash'* && "$out" != *grouping* ]]; then
-  ok 'a stray ( outside find gets no find hint'
+no_find_hint 'a stray ( outside find gets no find hint' 'echo ( x )'
+no_find_hint 'a stray ( in a later command than find gets no find hint' 'ls find f; echo a ( x )'
+no_find_hint 'a stray ( piped into find gets no find hint' 'echo a ( x ) | find . -name y'
+no_find_hint 'a stray ( on a line after a find gets no find hint' $'find . -name x\necho a ( x )'
+# shellcheck disable=SC2016  # the command text under test
+no_find_hint 'a stray ( after a find substitution gets no find hint' 'echo $(find . -name a) ( x )'
+utf8=''
+for loc in C.UTF-8 en_US.UTF-8; do
+  # shellcheck disable=SC2016  # the child shell expands these
+  [[ $(env LC_ALL="$loc" "$BASH_BIN" -c 's=$1; printf %s "${#s}"' -- $'\xc3\xa9' 2>/dev/null) == 1 ]] && utf8=$loc && break
+done
+if [[ -n "$utf8" ]]; then
+  no_find_hint "shfmt's byte column places a ( after multibyte text in a $utf8 locale" \
+    $'echo \xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9 ( find x y z )' LC_ALL="$utf8"
 else
-  fail "a stray ( outside find: [$out]"
-fi
-# shellcheck disable=SC2016  # the child shell expands these
-out=$("$BASH_BIN" -c 'source "$1/lib/hook-bash-parse.sh"; hook::bash_parse_segments_shfmt "ls find f; echo a ( x )" :' -- "$_T_ROOT" 2>&1)
-if [[ "$out" == *'shfmt rejects it as bash'* && "$out" != *grouping* ]]; then
-  ok 'a stray ( in a later command than find gets no find hint'
-else
-  fail "a stray ( after a find word in another command: [$out]"
+  fail 'no UTF-8 locale (C.UTF-8 or en_US.UTF-8) to test byte columns in'
 fi
 # shellcheck disable=SC2016  # the child shell expands these
 out=$("$BASH_BIN" -c 'source "$1/lib/hook-bash-parse.sh"; hook::bash_parse_segments_shfmt "find . -name x; ls . (a|b)*" :' -- "$_T_ROOT" 2>&1)

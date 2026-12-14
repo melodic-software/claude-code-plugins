@@ -82,7 +82,8 @@ EMPTY_SECTION_RE = re.compile(
     r"(?:(?:none|nothing|n/?a)\b|\([ \t]*(?:none|nothing|n/?a)[ \t]*\.?[ \t]*\)|"
     r"no(?:[ \t]+\w+){0,2}[ \t]+(?:needed|required|pending)\b|"
     r"no(?:[ \t]+\w+){1,3}[ \t]+(?:is|are)[ \t]+waiting[ \t]+on[ \t]+you"
-    r"(?:[ \t]+right[ \t]+now)?[ \t]*(?:[.!]|$)|no[ \t.!]*$)"
+    r"(?:[ \t]+right[ \t]+now)?[ \t]*(?:[.!]|$|(?:[,(—–]|-+)"
+    r"(?![^\n]*\b(?:but|though|however|yet|yours|approve|merge|run|after)\b))|no[ \t.!]*$)"
     r"(?![^\n]*\b(?:until|unless|then|once|except)\b)",
     re.I,
 )
