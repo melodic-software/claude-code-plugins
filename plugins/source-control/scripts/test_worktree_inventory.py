@@ -1,3 +1,5 @@
+# test-scope: plugins/source-control/scripts/worktree-root-legacy.sh
+# test-scope: plugins/source-control/scripts/worktree-root-resolve.sh
 """Private repository fixtures for report-only worktree inventory."""
 
 import hashlib
@@ -86,10 +88,13 @@ class WindowsInventoryTest(Fixture):
             self.fail("Git for Windows is required")
         candidates = [p / "bin/bash.exe" for p in Path(git).resolve().parents]
         candidates.append(Path(os.environ["ProgramFiles"]) / "Git/bin/bash.exe")
-        self.bash = next(
+        valid = (
             p for p in candidates if p.is_file() and p.with_name("git.exe").is_file()
         )
-        self.assertTrue(self.bash.is_file())
+        bash = next(valid, None)
+        if bash is None:
+            self.fail("Git for Windows bash.exe not found")
+        self.bash = bash
         self.args = ["--report-only", "--git-bash", str(self.bash)]
 
     def preview(self, status=0, args=None):
@@ -110,6 +115,9 @@ class WindowsInventoryTest(Fixture):
         self.assertFalse(self.state.exists())
         if status:
             self.assertEqual(proc.stdout, b"")
+            if status == 2:
+                self.assertIn(b"--report-only", proc.stderr)
+                self.assertNotIn(bytes(self.home), proc.stderr)
             return {}
         self.assertEqual(proc.stderr, b"")
         self.assertEqual(len(proc.stdout.splitlines()), 1)

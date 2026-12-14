@@ -530,19 +530,19 @@ def main() -> int:
     args = sys.argv[1:]
     bash = None
     if sys.platform == "win32":
+        bash = Path(args[2]) if len(args) == 3 and args[1] == "--git-bash" else None
         if (
-            len(args) != 3
-            or args[1] != "--git-bash"
+            bash is None
             or not os.environ.get("SystemRoot")
-        ):
-            return 2
-        bash = Path(args[2])
-        if (
-            not bash.is_absolute()
+            or not bash.is_absolute()
             or bash.name.lower() != "bash.exe"
             or not bash.is_file()
             or not bash.with_name("git.exe").is_file()
         ):
+            print(
+                "Requires SystemRoot and --report-only --git-bash <path to Git for Windows bash.exe>",
+                file=sys.stderr,
+            )
             return 2
         args = args[:1]
     if (
