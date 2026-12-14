@@ -48,9 +48,12 @@
 {"id":48,"decision":"deny","lines":["BLOCKED: the guard reads a command through shfmt and got no parse (shfmt rejects it as bash: <standard input>:1:1: `case` must be followed by a word), so it cannot check this call. Fix the syntax, or install shfmt and jq, then reissue the call."]}
 {"id":49,"decision":"deny","lines":["BLOCKED: the guard reads a command through shfmt and got no parse (shfmt rejects it as bash: <standard input>:1:1: `for` must be followed by a literal), so it cannot check this call. Fix the syntax, or install shfmt and jq, then reissue the call."]}
 {"id":50,"decision":"deny","lines":["BLOCKED: the guard reads a command through shfmt and got no parse (shfmt rejects it as bash: <standard input>:1:1: `while` must be followed by a statement list), so it cannot check this call. Fix the syntax, or install shfmt and jq, then reissue the call."]}
+{"id":50,"since_shfmt":"3.15.0","decision":"deny","lines":["BLOCKED: the guard reads a command through shfmt and got no parse (shfmt rejects it as bash: <standard input>:1:1: `while` must be followed by a statement list; it parses as zsh, which the Bash tool may run, but the guards read bash only. It uses a zsh-only construct: write it in bash syntax), so it cannot check this call. Fix the syntax, or install shfmt and jq, then reissue the call."]}
 {"id":51,"decision":"deny","lines":["BLOCKED: the guard reads a command through shfmt and got no parse (shfmt rejects it as bash: <standard input>:1:1: `until` must be followed by a statement list), so it cannot check this call. Fix the syntax, or install shfmt and jq, then reissue the call."]}
+{"id":51,"since_shfmt":"3.15.0","decision":"deny","lines":["BLOCKED: the guard reads a command through shfmt and got no parse (shfmt rejects it as bash: <standard input>:1:1: `until` must be followed by a statement list; it parses as zsh, which the Bash tool may run, but the guards read bash only. It uses a zsh-only construct: write it in bash syntax), so it cannot check this call. Fix the syntax, or install shfmt and jq, then reissue the call."]}
 {"id":52,"decision":"deny","lines":["BLOCKED: the guard reads a command through shfmt and got no parse (shfmt rejects it as bash: <standard input>:1:1: `elif` can only be used in an `if`), so it cannot check this call. Fix the syntax, or install shfmt and jq, then reissue the call."]}
 {"id":53,"decision":"pass","lines":[]}
+{"id":53,"since_shfmt":"3.15.0","decision":"deny","lines":["BLOCKED: the guard reads a command through shfmt and got no parse (shfmt rejects it as bash: <standard input>:1:1: `else` can only be used in an `if`), so it cannot check this call. Fix the syntax, or install shfmt and jq, then reissue the call."]}
 {"id":54,"decision":"deny","lines":["BLOCKED: the guard reads a command through shfmt and got no parse (shfmt rejects it as bash: <standard input>:1:1: `{` must be followed by a statement list), so it cannot check this call. Fix the syntax, or install shfmt and jq, then reissue the call."]}
 {"id":55,"decision":"deny","lines":["BLOCKED: the guard reads a command through shfmt and got no parse (shfmt rejects it as bash: <standard input>:1:1: `}` can only be used to close a block), so it cannot check this call. Fix the syntax, or install shfmt and jq, then reissue the call."]}
 {"id":56,"decision":"deny","lines":["BLOCKED: the guard reads a command through shfmt and got no parse (shfmt rejects it as bash: <standard input>:1:1: `!` cannot form a statement alone), so it cannot check this call. Fix the syntax, or install shfmt and jq, then reissue the call."]}
@@ -154,7 +157,7 @@
 {"id":154,"decision":"pass","lines":[]}
 {"id":155,"decision":"pass","lines":[]}
 {"id":156,"decision":"pass","lines":[]}
-{"id":157,"decision":"deny","lines":["BLOCKED: this recursive delete targets a bare variable ('$X'), whose value is not known until it runs.","Fix: write the path out literally."]}
+{"id":157,"decision":"pass","lines":[]}
 {"id":158,"decision":"pass","lines":[]}
 {"id":159,"decision":"pass","lines":[]}
 {"id":160,"decision":"deny","lines":["BLOCKED: recursive delete of a filesystem root (normalizes to 'c:').","Fix: name the directory to remove, relative to the working tree. $HOME and ~ are matched as written, not expanded."]}

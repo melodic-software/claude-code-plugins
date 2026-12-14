@@ -41,7 +41,7 @@ fi
 mkdir -p "$TEST_TMPDIR/home" "$TEST_TMPDIR/tmp" "$TEST_TMPDIR/data" "$TEST_TMPDIR/bin"
 printf '#!/usr/bin/env bash\nexit 1\n' >"$TEST_TMPDIR/bin/gh"
 chmod +x "$TEST_TMPDIR/bin/gh"
-native() { if [[ "$PLATFORM" == win32 ]]; then cygpath -m "$1"; else printf '%s' "$1"; fi; }
+native() { if [[ "$PLATFORM" == win32 ]]; then cygpath -m -l "$1"; else printf '%s' "$1"; fi; }
 for repo in plain conv; do
   git -C "$TEST_TMPDIR" init -q -b main "$repo"
 done
@@ -139,7 +139,9 @@ declare -A WANT=()
 if [[ -z "$CAPTURE" ]]; then
   while IFS= read -r rec; do
     WANT["$(jq -r .id <<<"$rec")"]="$rec"
-  done <"$EXPECTED"
+  done < <(jq -c --arg v "$(shfmt --version)" '
+    def ver: ltrimstr("v") | split(".") | map(tonumber);
+    select((.since_shfmt // "0" | ver) <= ($v | ver)) | del(.since_shfmt)' <"$EXPECTED")
 fi
 
 while IFS= read -r case_json; do
