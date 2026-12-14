@@ -254,7 +254,7 @@ SENTCASE="$TEST_TMPDIR/sentence-case.md"
 cat >"$SENTCASE" <<'EOF'
 # Release notes
 
-## Reading the `Retry Policy` output
+## Reading the `Retry Policy`
 ## The HTTP API
 ## Deploying with GitHub Actions
 ## Installing Postgres
@@ -264,7 +264,7 @@ cat >"$SENTCASE" <<'EOF'
 ## Overview (Optional)
 ## Running in Docker on staging
 ## Rollback?
-## The "Key Features" section
+## The "Key Features"
 
 The job runs on GitHub Actions, and the report goes to Postgres at night.
 A Paragraph In Title Case is not a heading.

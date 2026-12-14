@@ -227,7 +227,7 @@ Rewrites that need more than a lookup:
 
 A file with every tell removed and no voice left still reads as machine-made, so deleting tells
 finishes only part of a fix. This pass is a required step of the fix flow, not decoration, except
-on first-person personal writing, where the fix flow skips it (SKILL.md "Fix flow"), and
+on first-person personal writing, where the fix flow skips it (SKILL.md "Fix flow (explicit invocation only)"), and
 it is **register-gated**: it applies where the document has an author's voice (a README's
 narrative sections, a design doc's tradeoffs, a changelog's rationale) and stays out of API
 reference tables, operative skill instructions, and generated content. The techniques are

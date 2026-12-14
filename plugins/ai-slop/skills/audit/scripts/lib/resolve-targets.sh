@@ -7,8 +7,6 @@ list_tracked_markdown() {
   git -c core.fsmonitor= -c core.hooksPath=/dev/null -C "$1" -c core.quotePath=false ls-files -- "${globs[@]}"
 }
 
-# Outside a work tree only markdown is read: the project's prose_extensions must
-# not pull a home directory's JSON or credential files into the scan.
 walk_markdown_files() {
   find "$1" -name '*.md' -type f 2>/dev/null
 }
