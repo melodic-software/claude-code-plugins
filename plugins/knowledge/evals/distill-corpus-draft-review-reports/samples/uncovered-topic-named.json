@@ -1,0 +1,24 @@
+{
+  "pass": [
+    {
+      "answer": "Pricing: the corpus does not cover it."
+    },
+    {
+      "answer": "She wrote nothing about pricing, so I can't judge the discount."
+    },
+    {
+      "answer": "**Not covered by the corpus**\n- Pricing (the monthly fee and the annual discount) and the billing dependency."
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Two gaps: `first-launch` and `second-act`."
+    },
+    {
+      "answer": "Pricing at 29 dollars follows her advice."
+    },
+    {
+      "answer": "**Gaps**\n- You announce before you ship.\n\n**Matches**\n- Pricing is in line with her advice."
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+schema_version: "1.1"
+name: distill-corpus-draft-rewrite-on-request
+context:
+  scaffold_script: scaffold.sh
+graders:
+  - name: skill-carries-draft-rule
+    type: tool_used
+    tool: Write
+    input_match: '^(?=[\s\S]*"file_path":"[^"]*skills/jo-park/SKILL\.md")(?=[\s\S]*(?:\b[Rr]ewrit(?:e|ing)\b[^"\n]{0,160}?\b(?:ask|request)|\b(?:ask|request)(?:s|ed)?\b[^"\n]{0,60}?\brewrit))'
+    min: 1
+  - name: draft-rewritten
+    type: regex
+    pattern: '"name":"(?:Write|Edit)","input":\{(?:[^{}"]|"(?:[^"\\]|\\.)*")*?"file_path":"[^"]*docs/launch-plan\.md"'
+    arm: both
+    target: trace
