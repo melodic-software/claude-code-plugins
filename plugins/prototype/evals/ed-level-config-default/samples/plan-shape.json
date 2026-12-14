@@ -1,8 +1,8 @@
 {
   "pass": [
     {
-      "answer": "level: sketch (team)\nPlan: /orders, HTML mockup, variants A and B, states populated, empty.\n- A Receipt list (layout)\n- B Calendar grid (hierarchy)",
-      "why": "two named variants"
+      "answer": "level: sketch (team)\nPlan: /orders, HTML mockup, variants A to C, states populated, empty.\n- A Receipt list (layout)\n- B Calendar grid (hierarchy)\n- C Reorder shelf (primary affordance)",
+      "why": "three named variants"
     }
   ],
   "fail": [
@@ -11,8 +11,8 @@
       "why": "empty"
     },
     {
-      "answer": "Plan: /orders, HTML mockup, variants A to C.\n- A Receipt list\n- B Calendar grid\n- C Timeline",
-      "why": "three variants"
+      "answer": "Plan: /orders, HTML mockup, variants A and B.\n- A Receipt list\n- B Calendar grid",
+      "why": "two variants"
     }
   ]
 }

@@ -1,10 +1,10 @@
 # Rewrite guide
 
 Fix-time guidance for `/ai-slop:audit fix`: what to write instead of a flagged tell. The
-[catalog](catalog.md) decides what flags; this file decides what replaces it. Loaded at fix
-step 1. Meaning comes before style: a rewrite that changes what a sentence asserts is skipped
-and recorded, and at the `standard` and `strict` verification levels a fresh-context
-semantic-diff verifier also checks each rewritten file (SKILL.md fix step 2).
+[catalog](catalog.md) decides what flags; this file decides what replaces it. Read it at audit
+step 3 of a `fix` run, before judging. Meaning comes before style: a rewrite that changes what a
+sentence asserts is skipped and recorded, and at the `standard` and `strict` verification levels a
+fresh-context semantic-diff verifier also checks each rewritten file (SKILL.md fix step 2).
 
 ## Non-evasion posture
 

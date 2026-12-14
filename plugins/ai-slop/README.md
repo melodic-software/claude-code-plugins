@@ -32,10 +32,10 @@ Two layers:
    (zero-tolerance by default), emoji formatting, AI vocabulary density, negative parallelisms,
    chatbot phrases, filler phrases, stacked hedging, citation artifacts, title-case headings, and more.
 2. A judgment rubric applied by the skill for tells no script can rule on: superficial analysis,
-   promotional tone, vague attribution, elegant variation, false ranges, colon crutches,
+   promotional tone, vague attribution, false ranges, colon crutches,
    abstract metaphor jargon, figures of speech standing in for facts, over-compressed prose,
-   mechanism-free claims. (Significance inflation ships as a *script* rule, not a rubric tell,
-   because its stock-phrase core is mechanical.)
+   mechanism-free claims. Significance inflation, chatbot phrases and stacked hedging are in both
+   layers: the script reports their stock phrases, and the rubric reports what it cannot match.
 
 The rule inventory in [`skills/audit/reference/catalog.md`](skills/audit/reference/catalog.md) is
 distilled from Wikipedia's
@@ -166,7 +166,9 @@ fired mostly on domain-literal prose. `pre-existing` is the one word that passed
 gate stayed quiet on all 61 files containing it) and ships in the default list.
 
 The metaphor word-cues this layer added to the judgment rubric ("load-bearing", "seam") have
-no config lever. The rubric reads no config, and its findings reach the human report only.
+no config lever. No per-rule config key reaches a `v1: rubric` entry; `disabled_rules` and
+`rule_allowed_paths` cover both halves of a rule that is in both layers. Rubric findings reach the
+human report only.
 The catalog entry's literal-sense boundary and its definition of saturation (in
 `rule-abstract-metaphor-jargon`) are the only way to suppress a finding; a saturated cue is a fix-pass
 decision for that repo, not a per-audit re-report.
