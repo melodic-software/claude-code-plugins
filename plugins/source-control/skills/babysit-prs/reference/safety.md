@@ -1000,9 +1000,9 @@ that path is this narrow:
   resolution, never what the wrappers permit, which is exactly why the severity refusal above
   still lands on it.
 - **Never anything else.** It does not widen what counts as genuinely "addressed", never applies
-  to a PR outside the rung partition (C5 untrusted-provenance, or any other PR the partition
-  withheld), and never substitutes for escalation when the resolution is unresolved or the
-  resolver is uncertain.
+  to a PR outside the rung partition (C5 untrusted-provenance, or any other PR outside the
+  merge-eligible set), and never substitutes for escalation when the resolution is unresolved or
+  the resolver is uncertain.
 
 ## Autopilot Merge Tier: Enabled-Path Mechanics
 
