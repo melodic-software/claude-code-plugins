@@ -41,13 +41,13 @@ load_hub prd
 assert_gate 'check the request against the trigger conditions'
 assert_gate 'If it matches a skip condition, stop and tell the user'
 assert_gate 'never silently overwrite it'
-assert_gate 'Do NOT auto-clear or auto-invoke.'
-assert_gate 'ask ONE question'
+assert_gate 'Do not auto-clear or auto-invoke.'
+assert_gate 'ask one question'
 
 load_hub design
 assert_gate 'Never autonomously decide design.'
 assert_gate 'is withheld, recorded as a `deferred` thread'
-assert_gate 'MUST produce `design-resolution.md`'
+assert_gate 'must produce `design-resolution.md`'
 assert_gate '## Handoff gate (`handoff` action)'
 assert_gate 'This skill carries no gate criteria of its own'
 

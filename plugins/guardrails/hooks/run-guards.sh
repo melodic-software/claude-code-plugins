@@ -97,6 +97,12 @@ while (($#)); do
       _GUARD_SAID="${2-}"
       shift 2
       ;;
+    --parse-timeout-cap)
+      [[ "${2-}" =~ ^[1-9][0-9]*$ ]] || exit 70
+      hook::bps_cap_timeout "$2"
+      RUN_GUARDS_OPTS+=("$1" "$2")
+      shift 2
+      ;;
     --bps-seeded)
       RUN_GUARDS_SEEDED=1
       RUN_GUARDS_OPTS+=("$1")

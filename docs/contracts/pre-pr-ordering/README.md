@@ -30,6 +30,12 @@ What outcome verification adds is the *result-versus-intent* judgment with evide
 judgment is only true of the final artifact. So "does it work" stays first; "did it achieve what
 we set out to do" stays last.
 
+The same reasoning places the fresh-context review. A fresh-context reviewer at step 2 judges a
+diff that steps 4–6 then change, so at the `standard` verification level step 2 is the author's
+self-review and step 7 is one fresh-context completion check that reviews the final diff for
+defects and checks the outcome against intent. `strict` keeps a fresh-context reviewer at step 2
+as well.
+
 The skill that renders the verdict, the skill that lists the sequence, and the plugin that opens
 the PR all follow this order: `verification`'s own chaining table triggers on "review gate passes
 (no blocking findings)" and *then* suggests `/verification:confirm`, and suggests the PR flow only

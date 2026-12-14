@@ -7,6 +7,18 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 Versions 0.6.38 and 0.6.40 were reserved by parallel changes and never published.
 
+## [2.3.9] - 2026-12-14
+
+### Changed
+
+- **`audit`: `native_suggestions` resolves through a numbered list of layers**, stopping at the first one set; an invalid value at that layer is named and resolves `on`.
+
+- `/context-budget:audit fix` and `/context-budget:setup` describe the guardrails settings-write checkpoint as a deny: where guardrails is enabled, the skill prints the approved project-settings edit for the operator to apply.
+
+### Fixed
+
+- `audit` again says the settings-write checkpoint is not a guarantee: `disableAllHooks` turns it off, and it lets the write through if the hook itself fails.
+
 ## [2.3.8] - 2026-12-09
 
 ### Fixed

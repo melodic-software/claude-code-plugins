@@ -101,9 +101,10 @@ suite is green. The ordering is the one [dual-verification.md](dual-verification
 ## Freeze / pin
 
 Pin the tree on **agent-reported completion**, never on file presence. A digest
-file appearing on disk does not mean its agent is done.
+file appearing on disk does not mean its agent is done. Units digested inline count as
+complete once their files are written.
 
-After every dispatched digest agent has *returned*:
+After every dispatched digest agent has *returned* and every inline unit is written:
 
 1. Hash each frozen path (digests, SOURCES.md, source.\*). An older pin-manifest whose
    `files` list an `INDEX.md` path refers to the same artifact under its old name: re-pin it

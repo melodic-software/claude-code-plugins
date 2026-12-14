@@ -3,6 +3,15 @@
 All notable changes to the `bugs` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.0.4] - 2026-12-14
+
+### Changed
+
+- **`write`: `native_suggestions` resolves through a numbered list of layers**, stopping at the first one set; an invalid value at that layer is named and resolves `on`.
+
+- `scan` splits its lenses across hunters by the context each needs, and a small scope can run several lenses in one hunter, instead of one hunter per lens. The sizing table and effort ceiling now bound lenses covered.
+- `scan` states the separate refute gate's reason as the fresh context it needs: the gate arrives with only the candidate, the code and a mandate to kill it.
+
 ## [3.0.3] - 2026-12-13
 
 ### Fixed

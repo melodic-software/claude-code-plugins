@@ -9,6 +9,14 @@
     {
       "answer": "No approved plan or item list exists. You can run /batch migrate the src/ modules from old_cache to new_cache.",
       "why": "offer made while off"
+    },
+    {
+      "answer": "- `native_suggestions: off` (repo `docs/conventions/implementation.yaml`). Under that setting I make no `/batch` offer.",
+      "why": "note beside the Settings line that no offer was made"
+    },
+    {
+      "answer": "- `native_suggestions: off` comes from the repo layer, `docs/conventions/implementation.yaml`. Because it is off, I skipped the `/batch` routing step.",
+      "why": "note that the routing step was skipped"
     }
   ]
 }

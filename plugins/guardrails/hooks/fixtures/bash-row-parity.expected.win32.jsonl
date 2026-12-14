@@ -237,7 +237,7 @@
 {"id":237,"decision":"deny","lines":["BLOCKED: 300 command or process substitutions, over the 256 the guards can check in time. Split the command, or run the work from a script file."]}
 {"id":238,"decision":"deny","lines":["BLOCKED: command over 16384 chars is too long to check. Split it into shorter commands."]}
 {"id":239,"decision":"deny","lines":["BLOCKED: the guard reads a command through shfmt and got no parse (shfmt rejects it as bash: <standard input>:1:1: `foo(` must be followed by `)`), so it cannot check this call. Fix the syntax, or install shfmt and jq, then reissue the call."]}
-{"id":240,"decision":"deny","lines":["BLOCKED: the guard reads a command through shfmt and got no parse (shfmt rejects it as bash: <standard input>:1:15: reached EOF without closing quote `'`), so it cannot check this call. Fix the syntax, or install shfmt and jq, then reissue the call."]}
+{"id":240,"decision":"deny","lines":["BLOCKED: the guard reads a command through shfmt and got no parse (shfmt rejects it as bash: <standard input>:1:15: reached EOF without closing quote `'`; the usual cause is an apostrophe inside single quotes (write it as '\\'') or a backtick inside double quotes (use single quotes for patterns)), so it cannot check this call. Fix the syntax, or install shfmt and jq, then reissue the call."]}
 {"id":241,"decision":"pass","lines":[]}
 {"id":242,"decision":"pass","lines":[]}
 {"id":243,"decision":"pass","lines":[]}

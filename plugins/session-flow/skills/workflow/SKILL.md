@@ -64,7 +64,7 @@ Read `$ARGUMENTS` whole: its first word is the mode and, when the mode is `conti
 | `continue` | **Continuation** | Load `context/continuation.md`, end-of-phase continuation-mechanism router; recommend one mechanism, do not execute it |
 | `continue auto` | **Continuation (autonomous)** | The `continue` mode plus its one modifier. Consume the second token before dispatching, or this row is unreachable and `auto` silently degrades to suggest-only. Same router, plus the per-invocation license to execute the mechanism it routes to. Authorizes this invocation only, never a standing mode, and never a substitute for a routed skill's own hard gate |
 
-**The verification level, on every route into `context/pre-pr.md`** (this `pre-pr` row, `wrap-up`'s pre-PR step, or a sibling plugin that routes here): before its step 2, run `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin session-flow --skill workflow --file docs/conventions/session-flow.yaml` once in the session and report its line; step 2 reads that level.
+**The verification level, on every route into `context/pre-pr.md`** (this `pre-pr` row, `wrap-up`'s pre-PR step, or a sibling plugin that routes here): before its step 2, run `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin session-flow --skill workflow --file docs/conventions/session-flow.yaml` once in the session and report its line; steps 2 and 7 read that level.
 
 **The retro offer, on the `wrap-up` route**: `retro_offer` is `${user_config.retro_offer}`. A surviving literal placeholder, or any value other than `off`, means `offer`. `off`: `context/wrap-up.md` offers no retro.
 
@@ -113,8 +113,8 @@ Check conversation context for evidence of completed stages:
 - Is the plan one ticket, or have its tickets been published? → Stage 7 satisfied
 - Has code been written via Write/Edit? → Stage 8 in progress or done
 - Have tests been run? → Stage 9 done
-- Has a fresh-context reviewer returned on the diff, after the self-review (self-review alone under `light`/`off`, with the skip token)? → Stage 10 done
-- Has a fresh-context verifier returned a verdict on the outcome against intent, with evidence (the author's own check alone under `light`/`off`, with the skip token)? → Stage 11 done
+- Has the self-review of the diff run (plus a returned fresh-context reviewer under `strict`; the skip token under `light`/`off`)? → Stage 10 done
+- Has one fresh-context completion check returned a verdict on the final diff's defects and the outcome against intent, with evidence (the author's own check alone under `light`/`off`, with the skip token; none for a prose or comment edit that changes no behavior, except under `strict`)? → Stage 11 done
 - Is there a PR? → PR lifecycle in progress
 
 Verify a stage from its artifact or output, a plan file, cited sources, green test output, not
@@ -276,8 +276,8 @@ the menu. When a request could be either, "what comes next" is a stage question 
 
 ## Key principles (always apply, regardless of mode)
 
-- **Verification rigor is size-independent**. A one-line config change gets the same rigor as a
-  multi-file feature (`context/philosophy.md`)
+- **Verification scales to what the change can break**, not its size; research stays mandatory
+  for a claim the work depends on (`context/philosophy.md`)
 - **This skill navigates; stages execute elsewhere**. Route to the stage work once position is
   known, don't re-run it here
 - **Verify stage completion from artifacts**. A stage is done when its output exists, not when it
