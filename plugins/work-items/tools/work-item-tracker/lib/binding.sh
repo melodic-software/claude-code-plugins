@@ -241,7 +241,7 @@ wit_role_label() {
 wit_config_list() {
   jq -c -e --arg k "$2" --argjson default "$3" '.config[$k]
     | if . == null or . == [] then $default
-      elif type == "array" and all(.[]; type == "string" and test("[^[:space:]]")) then .
+      elif type == "array" and all(.[]; type == "string" and test("[^[:space:]]") and (test("[[:cntrl:]]") | not)) then .
       else false end' <<<"$1" 2>/dev/null
 }
 
@@ -256,7 +256,24 @@ wit_config_text() {
 wit_with_role_names() {
   local names
   names="$(printf '%s\n' "$@" | jq -R . | jq -sc .)" || return 1
-  jq -c --argjson names "$names" '. + ($names - .)'
+  jq -c --argjson names "$names" '. + (reduce $names[] as $n ([]; if any(.[]; . == $n) then . else . + [$n] end) - .)'
+}
+
+wit_default_list() {
+  local list
+  list="$("$@")" && [[ -n "$list" ]] || {
+    printf 'work-item-tracker: could not build the default hold lists\n' >&2
+    return 1
+  }
+  printf '%s\n' "$list"
+}
+
+wit_default_hold_labels_with() {
+  wit_default_hold_labels_json | wit_with_role_names "$@"
+}
+
+wit_default_hold_states_with() {
+  wit_default_hold_states_json | wit_with_role_names "$@"
 }
 
 wit_invalid() {
@@ -283,7 +300,7 @@ wit_storage_root() {
 
 wit_read_binding() {
   local path="$1" json version provider ttl storage human_gated autonomous_eligible recurring_maintenance container minutes
-  local owner_decision hold_labels hold_states wayfind session_owned
+  local owner_decision hold_labels hold_states wayfind session_owned default_labels default_states
   json="$(wit_effective_binding_json "$path")" || return 1
   version="$(jq -r '.schema_version // empty' <<<"$json")"
   [[ "$version" == 1.* ]] || {
@@ -323,14 +340,14 @@ wit_read_binding() {
     }
   owner_decision="$(wit_role_label "$path" "$json" "owner-decision" "$WIT_DEFAULT_OWNER_DECISION_LABEL")" || return 1
   session_owned="$(wit_role_label "$path" "$json" "session-owned" "$WIT_DEFAULT_SESSION_OWNED_LABEL")" || return 1
-  hold_labels="$(wit_config_list "$json" hold_labels \
-    "$(wit_default_hold_labels_json | wit_with_role_names "$owner_decision")")" ||
+  default_labels="$(wit_default_list wit_default_hold_labels_with "$owner_decision")" || return 1
+  default_states="$(wit_default_list wit_default_hold_states_with "$human_gated" "$owner_decision")" || return 1
+  hold_labels="$(wit_config_list "$json" hold_labels "$default_labels")" ||
     {
       wit_invalid "$path" config.hold_labels "$(jq -c '.config.hold_labels' <<<"$json")"
       return 1
     }
-  hold_states="$(wit_config_list "$json" hold_states \
-    "$(wit_default_hold_states_json | wit_with_role_names "$human_gated" "$owner_decision")")" ||
+  hold_states="$(wit_config_list "$json" hold_states "$default_states")" ||
     {
       wit_invalid "$path" config.hold_states "$(jq -c '.config.hold_states' <<<"$json")"
       return 1

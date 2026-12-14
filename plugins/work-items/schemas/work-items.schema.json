@@ -188,13 +188,13 @@
             },
             "hold_labels": {
               "type": ["array", "null"],
-              "items": { "type": "string", "pattern": "\\S" },
-              "description": "Labels that keep an item off the autonomous frontier on labels storage; on Work status field storage they hold nothing. Absent, null or empty: needs-owner-decision, needs-reporter-info, needs-spec, and the owner-decision role label."
+              "items": { "type": "string", "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*[^\\s\\u0000-\\u001f\\u007f-\\u009f][^\\u0000-\\u001f\\u007f-\\u009f]*$" },
+              "description": "Labels that keep an item off the autonomous frontier on labels storage; on Work status field storage they hold nothing. Absent, null or empty: needs-owner-decision, needs-reporter-info, needs-spec, and the owner-decision role label. An empty, whitespace-only or control-character entry is a configuration error."
             },
             "hold_states": {
               "type": ["array", "null"],
-              "items": { "type": "string", "pattern": "\\S" },
-              "description": "Work status field states that keep an item off the autonomous frontier. Absent, null or empty: needs-human, needs-owner-decision, needs-reporter-info, needs-spec, and the human-gated and owner-decision role labels."
+              "items": { "type": "string", "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*[^\\s\\u0000-\\u001f\\u007f-\\u009f][^\\u0000-\\u001f\\u007f-\\u009f]*$" },
+              "description": "Work status field states that keep an item off the autonomous frontier. Absent, null or empty: needs-human, needs-owner-decision, needs-reporter-info, needs-spec, and the human-gated and owner-decision role labels. An empty, whitespace-only or control-character entry is a configuration error."
             },
             "merge_hold_labels": {
               "type": "array",

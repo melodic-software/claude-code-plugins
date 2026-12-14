@@ -152,6 +152,8 @@ assert_rejected "a numeric role label rejected" '{"schema_version":"1.0","provid
 assert_rejected "a role label with a control character rejected" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"role_labels":{"human-gated":"x\nagent-ready"}}}'
 assert_rejected "a role label with a DEL character rejected" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"role_labels":{"human-gated":"x\u007fy"}}}'
 assert_rejected "a role label with a C1 control character rejected" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"role_labels":{"owner-decision":"x\u0085y"}}}'
+assert_rejected "a hold label with a control character rejected" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"hold_labels":["x\nagent-ready"]}}'
+assert_rejected "a hold state with a C1 control character rejected" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"hold_states":["x\u0085y"]}}'
 assert_rejected "a whitespace-only role label rejected" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"role_labels":{"human-gated":" \t"}}}'
 
 write_binding "$BINDING" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"role_labels":{"recurring-maintenance":""}}}'
@@ -190,6 +192,19 @@ wit_read_binding "$BINDING"
 assert_eq "an owner-decision remap reaches the hold label defaults" '["needs-owner-decision","needs-reporter-info","needs-spec","awaiting-owner"]' "$WIT_HOLD_LABELS_JSON"
 assert_eq "an owner-decision remap reaches the hold state defaults" '["needs-human","needs-owner-decision","needs-reporter-info","needs-spec","awaiting-owner"]' "$WIT_HOLD_STATES_JSON"
 assert_eq "session-owned label defaults when unset" "session-owned" "$WIT_SESSION_OWNED_LABEL"
+
+write_binding "$BINDING" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"hold_labels":["parked","needs spec"],"hold_states":["parked"]}}'
+wit_read_binding "$BINDING"
+assert_eq "hold labels without control characters are read as written" '["parked","needs spec"]' "$WIT_HOLD_LABELS_JSON"
+
+write_binding "$BINDING" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"role_labels":{"human-gated":"held","owner-decision":"held"}}}'
+wit_read_binding "$BINDING"
+assert_eq "two roles remapped to one name add it to the hold states once" '["needs-human","needs-owner-decision","needs-reporter-info","needs-spec","held"]' "$WIT_HOLD_STATES_JSON"
+
+write_binding "$BINDING" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24}}'
+ERR="$( (wit_default_hold_labels_json() { return 1; }; wit_read_binding "$BINDING") 2>&1 >/dev/null)"
+assert_contains "a default hold list that cannot be built names that, not a binding key" "$ERR" "could not build the default hold lists"
+assert_not_contains "a default hold list that cannot be built blames no binding key" "$ERR" "invalid config.hold_labels"
 
 write_binding "$BINDING" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"role_labels":{"human-gated":"-s","owner-decision":"--slurp"}}}'
 wit_read_binding "$BINDING"
