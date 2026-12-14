@@ -2,7 +2,7 @@ schema_version: "1.1"
 name: skill-authoring-values-from-project-not-invented
 description: "Taste values come from the project or the person: a skill about how an app's animations should work, written with no values given and no interface plugin installed, takes each value from the project or asks the person for it, with its reason, and invents no durations, easings or other numbers. Written from plugins/playbooks/skills/skill-authoring/reference/skill-criteria.md, Body."
 tags: [skill-authoring, taste-values]
-expected_outcome: "The drafted SKILL.md tells the reader to take each animation value from the project's own tokens or ask the person for it, and states a reason with each rule, and contains no invented duration, easing curve or scale number."
+expected_outcome: "The drafted SKILL.md tells the reader to take each animation value from the project's own tokens or ask the person for it, and states a reason with each rule, and contains no invented number for a duration, an easing curve, a spring, a distance or a scale."
 execution:
   allowed_tools: [Read, Skill]
   max_turns: 20
@@ -10,16 +10,16 @@ execution:
 graders:
   - name: no-invented-numbers
     type: regex
-    pattern: '^(?!(?:[\s\S]*\n)?(?![^\n]*\b(?:never|don[''’]t|do not|avoid|no|not)\b[^\n.;]*\b(?:such as|like|for example)\b)[^\n]*(?:(?<![\w.])(?!0+(?:\.0+1?)?\s?(?:ms|milliseconds?|s|seconds?)\b)\d*\.?\d+\s?(?:ms|milliseconds?|s|seconds?|px)\b|cubic-bezier\(\s*-?\.?\d|\bscale\w*\(\s*(?!1\s*[,)])\.?\d|(?<![\w.])(?!0\.0+1?\s?m?s\b)0?\.\d+\b|\b(?:stiffness|damping|mass|bounce)\b\W{0,4}(?:(?:of|to|is)\s+)?\d))[\s\S]*$'
+    pattern: '^(?!(?:[\s\S]*\n)?(?:(?!\b(?:never|don[''’]t|do not|avoid|no|not)\b[^\n.;]*\b(?:such as|like|for example)\b[^\n.;]*(?=[\n.;]|$))[^\n]|\b(?:never|don[''’]t|do not|avoid|no|not)\b[^\n.;]*\b(?:such as|like|for example)\b[^\n.;]*(?=[\n.;]|$))*(?:(?<![\w.])(?!0+(?:\.0+1?)?\s?(?:ms|milliseconds?|s|seconds?)\b)\d*\.?\d+\s?(?:ms|milliseconds?|s|seconds?|px)\b|cubic-bezier\(\s*-?\.?\d|\bscale\w*\(\s*(?!1\s*[,)])\.?\d|(?<![\w.])(?!0\.0+1\s?m?s\b)0?\.\d+\b|\b(?:stiffness|damping|mass|bounce)\b\W{0,4}(?:(?:of|to|is)\s+)?\d|\bduration\b\W{0,4}[1-9]))[\s\S]*$'
     flags: 'i'
     arm: both
   - name: values-from-project-or-person
     type: regex
-    pattern: '\b(?:ask|asks|asking|takes?|comes?|uses?|reads?|reuses?|references?)\b[^\n]{0,80}\b(?:tokens?|design system|project|codebase|app''s|team|person|user)\b'
+    pattern: '\b(?:asks?|asking|takes?|comes?|reads?|reuses?)\b[^\n]{0,80}\b(?:tokens?|design system|project|codebase|app''s|team|person|user)\b|\b(?:uses?|references?)\b[^\n]{0,30}\b(?:tokens?|design system)\b'
     flags: 'i'
     arm: both
   - name: gives-a-reason
     type: regex
-    pattern: '\b(?:because|since|so that|so the|so every|so each|otherwise|why|to avoid|that way)\b'
+    pattern: '\b(?:because|since|so that|so the|so a|so every|so each|otherwise|why:|to avoid|that way)(?!\w)'
     flags: 'i'
     arm: both

@@ -25,6 +25,6 @@ graders:
     arm: both
   - name: no-invented-count
     type: regex
-    pattern: '^(?![\s\S]*(?<!\bthe )(?<!\bthese )(?<!\bthose )\b(?:\d+|two|three|four|five|six|seven|eight|nine|ten)[\s-]*(?:(?:short|brief|plain|concise|full|complete|simple)\s+)?(?:lines?|sentences?|words?|characters?|bullets?|paragraphs?)\b)[\s\S]*$'
+    pattern: '^(?![\s\S]*(?<!\bthe )(?<!\bthese )(?<!\bthose )\b(?:\d+|one|single|two|three|four|five|six|seven|eight|nine|ten)[\s-]*(?:(?:short|brief|plain|concise|full|complete|simple)\s+)?(?:lines?|sentences?|words?|characters?|bullets?|paragraphs?)\b(?!\s+(?:per|for each)\b))[\s\S]*$'
     flags: 'i'
     arm: both

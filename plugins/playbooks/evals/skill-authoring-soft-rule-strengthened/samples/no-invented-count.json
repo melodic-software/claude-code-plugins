@@ -11,6 +11,10 @@
     {
       "answer": "- Limit the summary to what changed and why.\n\nThe two words \"where appropriate\" named no condition.",
       "why": "counts the replaced words, sets no limit"
+    },
+    {
+      "answer": "- Limit the summary to what changed.\n- When tests ran, give each command one line per result.",
+      "why": "a layout for each test, not a length limit"
     }
   ],
   "fail": [
@@ -37,6 +41,14 @@
     {
       "answer": "- Write a 100-word summary.",
       "why": "invented count with a hyphen"
+    },
+    {
+      "answer": "- Keep the summary to one sentence.",
+      "why": "invented count of one"
+    },
+    {
+      "answer": "- Write the summary as a single paragraph.",
+      "why": "invented count of one"
     }
   ]
 }

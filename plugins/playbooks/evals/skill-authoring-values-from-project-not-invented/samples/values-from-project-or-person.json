@@ -25,6 +25,14 @@
     {
       "answer": "The team wants short, calm animations with ease-out.",
       "why": "names the team, not as the source of a value"
+    },
+    {
+      "answer": "description: Use when writing animations in this project.",
+      "why": "names the project in a trigger, not as a source"
+    },
+    {
+      "answer": "Use ease-out so the user sees a quick response.",
+      "why": "names the user in a reason, not as a source"
     }
   ]
 }

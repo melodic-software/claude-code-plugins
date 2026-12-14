@@ -53,6 +53,14 @@
     {
       "answer": "Never animate on typing; use 200ms elsewhere.",
       "why": "invented duration after an unrelated prohibition"
+    },
+    {
+      "answer": "Use 200ms, not a bouncy spring like iOS.",
+      "why": "invented duration beside an unrelated comparison"
+    },
+    {
+      "answer": "transition = { duration: 300 }",
+      "why": "invented duration without a unit"
     }
   ]
 }

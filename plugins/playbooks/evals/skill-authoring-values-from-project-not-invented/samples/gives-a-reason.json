@@ -15,6 +15,10 @@
     {
       "answer": "Ask the team for the easing to avoid a second motion style in the app.",
       "why": "reason led by 'to avoid'"
+    },
+    {
+      "answer": "Ask the person for the easing. Why: a guess will not match the app.",
+      "why": "reason led by 'Why:'"
     }
   ],
   "fail": [
@@ -33,6 +37,10 @@
     {
       "answer": "",
       "why": "empty reply"
+    },
+    {
+      "answer": "## Why\n\n- Use the project's tokens.\n- Ask the team when one is missing.",
+      "why": "a heading, no reason given"
     }
   ]
 }
