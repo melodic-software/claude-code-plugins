@@ -699,6 +699,38 @@ assert_contains "two PRs, one stream drops: PR 6, whose stream stayed up, still 
 sleep 0.2
 assert_eq "two PRs, one stream drops: the other stream is stopped" "gone" "$(all_gone "$EVMD/pid")"
 
+EVME="$TEST_TMPDIR/ev-multi-ended"
+mkdir -p "$EVME/feed"
+mkfifo "$EVME/feed/5" "$EVME/feed/6"
+exec 4<>"$EVME/feed/5" 5<>"$EVME/feed/6"
+echo 99 >"$EVME/merge_at"
+echo 99 >"$EVME/merge_at.6"
+(cd "$OUTSIDE" && PATH="$STUB_DIR:$PATH" \
+  GH_STUB_COUNT="$EVME/count" \
+  STUB_EV_MODE=feed \
+  STUB_EV_FEED_DIR="$EVME/feed" \
+  STUB_EV_PID="$EVME/pid" \
+  STUB_MERGE_FILE="$EVME/merge_at" \
+  timeout 20 bash "$POLL" --pr 5,6 --interval 60 --safety-interval 60 --checkout "$CHECKOUT" >"$EVME/out" 2>&1) &
+mp_pid=$!
+wait_count "$EVME/count.6" 1
+echo 2 >"$EVME/merge_at"
+ev_json "com.github.pull_request.state.changed.v1" >&4
+wait_count "$EVME/count" 2
+sleep 0.5
+printf '__EOF__\n' >&4
+sleep 0.5
+echo 2 >"$EVME/merge_at.6"
+ev_json "com.github.pull_request.state.changed.v1" >&5
+wait "$mp_pid"
+rc=$?
+exec 4>&- 5>&-
+assert_exit "two PRs, a merged PR's stream ends (its subscription deleted): the other PR's event still wakes the watch" 0 "$rc"
+assert_contains "two PRs, a merged PR's stream ends: PR 6 completes on its event" "$(cat "$EVME/out")" \
+  "PR #6 MERGED — watch complete"
+sleep 0.2
+assert_eq "two PRs, a merged PR's stream ends: every gh event listen is cleaned up on exit" "gone" "$(all_gone "$EVME/pid")"
+
 EVMF="$TEST_TMPDIR/ev-multi-fail"
 mkdir -p "$EVMF"
 out=$(STUB_EV_MODE=silent STUB_EV_MODE_6=403 STUB_EV_PID="$EVMF/pid" run_poll --pr 6 --safety-interval 60)

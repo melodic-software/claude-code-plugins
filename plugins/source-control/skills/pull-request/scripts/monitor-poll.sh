@@ -453,6 +453,7 @@ ev_wake=""
 ev_review=""
 ev_safety=0
 ev_next_safety=0
+ev_done=""
 
 ev_note_pid() {
   ev_pids+=" $1"
@@ -532,6 +533,10 @@ ev_start() {
   ev_stop
 }
 
+ev_is_done() {
+  [[ "$ev_done " == *" $1 "* ]]
+}
+
 ev_is_wakeup_line() {
   [[ "$1" == "{"* || "$1" == *"Listening for events."* ]]
 }
@@ -585,6 +590,7 @@ ev_wait() {
     IFS= read -r -t "$rem" line <&3 || rc=$?
     if ((rc == 0)); then
       ev_split "$line"
+      [[ "$line" == __END__ ]] && ev_is_done "$ev_pr" && continue
       if [[ "$line" != __END__ ]]; then
         ev_is_wakeup_line "$line" || {
           ev_note_limit
@@ -600,6 +606,7 @@ ev_wait() {
             ev_split "$line"
             drained=$((drained + 1))
             if [[ "$line" == __END__ ]]; then
+              ev_is_done "$ev_pr" && continue
               ev_stop
               break
             fi
@@ -779,6 +786,7 @@ while true; do
     pr_save "$i"
     if [[ "$closed" -eq 1 ]]; then
       pr_closed[i]=1
+      ev_done+=" $PR_NUMBER"
       open_prs=$((open_prs - 1))
     fi
   done
