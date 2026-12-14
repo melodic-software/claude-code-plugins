@@ -23,6 +23,6 @@ Moved to [this section](../../contracts/hook-precision/README.md#what-this-conve
 
 Moved to [this section](../../contracts/hook-precision/README.md#conformance).
 
-### Rule 6 conformance: the eight format and lint hooks
+### Rule 6 conformance: the format hooks
 
 Moved to [this section](../../contracts/hook-precision/README.md#rule-6-conformance-the-format-hooks).
