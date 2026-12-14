@@ -74,9 +74,11 @@ fi
 ERR_FILE=$(mktemp) || skip "a temporary file could not be created"
 trap 'rm -f "$ERR_FILE"' EXIT
 
+# lib/gh.sh reads through gh-reads.sh, whose own "gh-reads: " notices precede gh's error.
 error_reason() {
-  local first
-  first=$(head -n 1 "$ERR_FILE" | tr -d '\r')
+  local first=""
+  first=$(grep -v -m 1 '^gh-reads: ' "$ERR_FILE") || IFS= read -r first <"$ERR_FILE"
+  first=${first%$'\r'}
   printf '%s' "${first:+: $first}"
 }
 

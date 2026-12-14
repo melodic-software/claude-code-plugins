@@ -15,7 +15,11 @@ mkdir -p "$STUB_DIR"
 cat >"$STUB_DIR/gh" <<'STUB_EOF'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >>"$STUB_LOG"
-[[ -z "${STUB_FAIL:-}" ]] || { printf 'HTTP 502: Bad Gateway\n' >&2; exit 1; }
+case "${STUB_FAIL:-}" in
+  '') ;;
+  silent) exit 1 ;;
+  *) printf 'gh-reads: a notice before the error\nHTTP 502: Bad Gateway\n' >&2; exit 1 ;;
+esac
 [[ "$1 $2" == "pr list" && " $* " == *" --state open "* && " $* " == *" number,headRefName,headRepository,changedFiles,files "* ]] || exit 99
 cat "$STUB_JSON"
 STUB_EOF
@@ -82,7 +86,10 @@ assert_contains "a list as long as the limit is named partial" "$(cat "$TEST_TMP
 out=$(STUB_FAIL=1 bash "$SCRIPT" --dir "$REPO" --base main 2>"$TEST_TMPDIR/err")
 assert_exit "a failed list read fails open" 0 "$?"
 assert_eq "a failed list read lists nothing" "" "$out"
-assert_contains "a failed list read names itself and gh's error" "$(cat "$TEST_TMPDIR/err")" "skipped: the open pull request list could not be read: HTTP 502: Bad Gateway"
+assert_contains "a failed list read names itself and gh's error, past gh-reads notices" "$(cat "$TEST_TMPDIR/err")" "skipped: the open pull request list could not be read: HTTP 502: Bad Gateway"
+
+STUB_FAIL=silent bash "$SCRIPT" --dir "$REPO" --base main >/dev/null 2>"$TEST_TMPDIR/err"
+assert_eq "a silent failed read ends at the reason" "open-pr-overlap: skipped: the open pull request list could not be read" "$(cat "$TEST_TMPDIR/err")"
 
 echo 'not json' >"$STUB_JSON"
 out=$(bash "$SCRIPT" --dir "$REPO" --base main 2>"$TEST_TMPDIR/err")
