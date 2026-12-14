@@ -55,6 +55,8 @@ test("without a result event the last assistant text is the reply, its text part
   const parts = { type: "assistant", message: { content: [{ type: "text", text: "a" }, { type: "text", text: "b" }] } };
   assert.equal(lastMessage([said("early"), parts, tool]), "a\nb");
   assert.equal(lastMessage([tool]), null);
+  const unreadable = { type: "assistant", message: { content: [{ type: "text", text: {} }, { type: "text" }] } };
+  assert.equal(lastMessage([said("early"), unreadable]), "early", "a text block without string text is no reply");
 });
 
 test("a clean result writes one line per run with the reply, and prints no reply", () => {
