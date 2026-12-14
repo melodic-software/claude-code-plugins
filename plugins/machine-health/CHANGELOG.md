@@ -3,6 +3,12 @@
 All notable changes to the `machine-health` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.30.12] - 2026-12-14
+
+### Changed
+
+- **The audit's macOS and Linux stub note drops its capitalized `STOP`.** The next line already says to write an UNKNOWN-severity report and exit, so the note carries no emphasis of its own.
+
 ## [0.30.11] - 2026-12-14
 
 ### Fixed
