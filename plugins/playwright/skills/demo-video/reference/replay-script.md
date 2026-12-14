@@ -58,7 +58,7 @@ scale, default 2), `DEMO_SLOW` (real-time stretch of cursor travel, default 3),
 `DEMO_ANIMATION_SLOW` (how much slower page animations run in an `animate: true` step; default
 `capture.animation_slow` in `scripts/defaults.json`). `record.mjs --config FILE` takes the same override
 file as `build_edl.py`; give both the same one. Pointer: how the browser slows declarative animations,
-[Animation.setPlaybackRate](https://chromedevtools.github.io/devtools-protocol/tot/Animation/#method-setPlaybackRate)
+[Animation.setPlaybackRate](https://chromedevtools.github.io/devtools-protocol/tot/Animation/)
 (an experimental domain: read it live).
 
 What each call writes, field by field: [capture-files.md](capture-files.md).
