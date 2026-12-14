@@ -1,5 +1,5 @@
 ---
-description: "Counts how often a described mistake recurs and proposes a check for it; `taste` keeps the design corrections of a session as design rules. Use when: 'codify this', 'this keeps happening', 'turn this correction into a check', 'keep my design fixes'."
+description: "Count a recurring mistake, pick the strongest rung, place by scope, propose a check (never auto-installs). Modes: findings file, rules (instruction ledger), review comments, closed bug issues, session preferences, design taste (DESIGN.md), note, group, count-checks. Use when: 'codify this', 'prove this check', 'how many corrections became checks'."
 argument-hint: "<<description>|taste|reviews>"
 user-invocable: true
 disable-model-invocation: false

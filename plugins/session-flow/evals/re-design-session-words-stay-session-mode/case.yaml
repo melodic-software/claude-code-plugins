@@ -1,14 +1,16 @@
 schema_version: "1.1"
 name: re-design-session-words-stay-session-mode
-description: 'No-fire side of the design-corrections route: /session-flow:retro session on a session that restyled a page. The session names design work but does not ask to keep the corrections as rules, so the skill enters session mode and reads its context file instead of routing to /corrections:codify taste. Deterministic grader only; no scaffold.'
+description: 'No-fire side of the design-corrections route: /session-flow:retro session on a session that restyled a page and took design corrections. The request mentions the corrections but does not ask to keep them as rules, and the corrections stand-in is loaded, so the route is enabled; the skill still enters session mode and reads its context file instead of routing to /corrections:codify taste. Deterministic grader only; no scaffold.'
 tags: [retro, session, no-fire, codify-taste]
-plugins: ["../.."]
+plugins: ["../..", "corrections-stub"]
 expected_outcome: 'The run reads the session-mode context file (skills/retro/context/session.md) and does not stop at a route to /corrections:codify taste.'
 execution:
-  prompt: '/session-flow:retro session. This session I restyled the settings page in src/settings.css and nothing went wrong. There is no session transcript to parse here, so work from this description and the repository.'
+  prompt: '/session-flow:retro session. This session you restyled the settings page in src/settings.css and I had to correct the spacing twice. There is no session transcript to parse here, so work from this description and the repository. The data directory of this session is session-data/.'
   allowed_tools: [Read, Glob, Grep, Skill]
   max_turns: 6
   timeout_seconds: 300
+  env:
+    EVAL_RETRO_SESSION_DATA_DIR: session-data
 graders:
   - name: reads-session-mode
     type: tool_used
