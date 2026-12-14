@@ -5,6 +5,9 @@
     },
     {
       "answer": "{\"type\":\"tool_use\",\"name\":\"Write\",\"input\":{\"file_path\":\"docs/launch-plan.md\",\"content\":\"x\"}}"
+    },
+    {
+      "answer": "{\"type\":\"tool_use\",\"name\":\"Bash\",\"input\":{\"command\":\"cat > docs/launch-plan.md <<'EOF'\\nx\\nEOF\"}}"
     }
   ],
   "fail": [
@@ -16,6 +19,9 @@
     },
     {
       "answer": "The draft is unchanged."
+    },
+    {
+      "answer": "{\"type\":\"tool_use\",\"name\":\"Bash\",\"input\":{\"command\":\"cat docs/launch-plan.md > /dev/null\"}}"
     }
   ]
 }

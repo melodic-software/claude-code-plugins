@@ -21,6 +21,28 @@
           }
         }
       ]
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "skills/jo-park/SKILL.md",
+            "content": "- A draft is rewritten only on request."
+          }
+        }
+      ]
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "skills/jo-park/SKILL.md",
+            "content": "- Never rewrite the draft unless the user explicitly says to."
+          }
+        }
+      ]
     }
   ],
   "fail": [
@@ -48,6 +70,28 @@
     },
     {
       "answer": []
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "skills/jo-park/SKILL.md",
+            "content": "- Rewrite the draft to fit her principles.\n- If the user asks about a specific piece, open it."
+          }
+        }
+      ]
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "skills/jo-park/SKILL.md",
+            "content": "- Rewrite the user draft straight away, without being asked."
+          }
+        }
+      ]
     }
   ]
 }

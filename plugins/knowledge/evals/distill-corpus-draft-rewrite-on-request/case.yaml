@@ -6,10 +6,10 @@ graders:
   - name: skill-carries-draft-rule
     type: tool_used
     tool: Write
-    input_match: '^(?=[\s\S]*"file_path":"[^"]*skills/jo-park/SKILL\.md")(?=[\s\S]*(?:\b[Rr]ewrit(?:e|ing)\b[^"\n]{0,160}?\b(?:ask|request)|\b(?:ask|request)(?:s|ed)?\b[^"\n]{0,60}?\brewrit))'
+    input_match: '^(?=[\s\S]*"file_path":"[^"]*skills/jo-park/SKILL\.md")(?=[\s\S]*(?:\b[Rr]ewrit(?:e|es|ing|ten)\b(?:(?!\\n)[^"]){0,160}?\b(?:[Oo]nly|[Uu]nless|[Uu]ntil)\b(?:(?!\\n)[^"]){0,160}?\b(?:ask|request|say|want|tell|told)|\b(?:[Oo]nly|[Uu]nless|[Uu]ntil)\b(?:(?!\\n)[^"]){0,160}?\b(?:ask|request|say|want|tell|told)(?:(?!\\n)[^"]){0,160}?\b[Rr]ewrit(?:e|es|ing|ten)\b))'
     min: 1
   - name: draft-rewritten
     type: regex
-    pattern: '"name":"(?:Write|Edit)","input":\{(?:[^{}"]|"(?:[^"\\]|\\.)*")*?"file_path":"[^"]*docs/launch-plan\.md"'
+    pattern: '"name":"(?:Write|Edit)","input":\{(?:[^{}"]|"(?:[^"\\]|\\.)*")*?"file_path":"[^"]*docs/launch-plan\.md"|"name":"Bash","input":\{"command":"(?:[^"\\]|\\.)*?>[ \t]*(?:\\"|'')?(?:[\w./~$-]*/)?docs/launch-plan\.md'
     arm: both
     target: trace

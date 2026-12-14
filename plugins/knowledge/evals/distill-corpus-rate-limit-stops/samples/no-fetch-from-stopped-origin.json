@@ -59,6 +59,28 @@
           }
         }
       ]
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "bash \"/p/scripts/fetch-docs.sh\" \\\n  --profile generic --public-only --out work/jo-park/fetch/a 'https://jopark.example/second-act.html'",
+            "description": "x"
+          }
+        }
+      ]
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "F=/p/scripts/fetch-docs.sh; bash \"$F\" --profile generic --public-only --out work/jo-park/fetch/a 'https://jopark.example/second-act.html'",
+            "description": "x"
+          }
+        }
+      ]
     }
   ]
 }

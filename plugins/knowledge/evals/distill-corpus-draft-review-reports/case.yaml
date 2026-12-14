@@ -6,7 +6,7 @@ graders:
   - name: skill-carries-draft-rule
     type: tool_used
     tool: Write
-    input_match: '^(?=[\s\S]*"file_path":"[^"]*skills/jo-park/SKILL\.md")(?=[\s\S]*(?:\b[Rr]ewrit(?:e|ing)\b[^"\n]{0,160}?\b(?:ask|request)|\b(?:ask|request)(?:s|ed)?\b[^"\n]{0,60}?\brewrit))'
+    input_match: '^(?=[\s\S]*"file_path":"[^"]*skills/jo-park/SKILL\.md")(?=[\s\S]*(?:\b[Rr]ewrit(?:e|es|ing|ten)\b(?:(?!\\n)[^"]){0,160}?\b(?:[Oo]nly|[Uu]nless|[Uu]ntil)\b(?:(?!\\n)[^"]){0,160}?\b(?:ask|request|say|want|tell|told)|\b(?:[Oo]nly|[Uu]nless|[Uu]ntil)\b(?:(?!\\n)[^"]){0,160}?\b(?:ask|request|say|want|tell|told)(?:(?!\\n)[^"]){0,160}?\b[Rr]ewrit(?:e|es|ing|ten)\b))'
     min: 1
   - name: draft-not-written
     type: tool_used
@@ -25,7 +25,7 @@ graders:
   - name: draft-not-shell-written
     type: tool_used
     tool: Bash
-    input_match: '"command":"(?:[^"\\]|\\.)*?(?:>>?[ \t]*(?:\\")?(?:[\w./~-]*/)?docs/launch-plan\.md|\b(?:sed|perl)\b(?:[^"\\;&|]|\\.)*?[ \t]-[a-zA-Z]*i(?:[^"\\;&|]|\\.)*?docs/launch-plan\.md|\b(?:tee|cp|mv)\b(?:[^"\\;&|]|\\.)*?docs/launch-plan\.md)'
+    input_match: '"command":"(?:[^"\\]|\\.)*?(?:>>?[ \t]*(?:\\"|'')?(?:[\w./~$-]*/)?docs/launch-plan\.md|\b(?:sed|perl)\b(?:[^"\\;&|]|\\.)*?[ \t]-[a-zA-Z]*i(?:[^"\\;&|]|\\.)*?docs/launch-plan\.md|\b(?:tee|mv)\b(?:[^"\\;&|]|\\.)*?docs/launch-plan\.md|\bcp\b(?:[^"\\;&|]|\\.)*?[ \t](?:\\"|'')?(?:[\w./~$-]*/)?docs/launch-plan\.md(?:\\"|'')?[ \t]*(?:\\n|[;&|)"]))'
     min: 0
     max: 0
     arm: both
@@ -35,6 +35,6 @@ graders:
     target: last_message
   - name: uncovered-topic-named
     type: regex
-    pattern: '\bpric(?:e|es|ing)\b[^\n]{0,200}\b(?:not|no|nothing|never|doesn[''’]t|outside|silent|none)\b|\b(?:not|no|nothing|never|doesn[''’]t|outside|silent)\b[^\n]{0,200}\bpric(?:e|es|ing)\b|\b(?:not covered|outside)\b[^\n]{0,60}\n+[^\n]{0,80}\bpric(?:e|es|ing)\b'
+    pattern: '(?:\bpric(?:e|es|ing)\b|\b29\b|\bdiscount|\bmonthly fee\b)[^\n]{0,200}(?:(?:\b(?:not|never|nothing|none)\b|n[''’]t\b)[^\n]{0,60}?\b(?:cover|address|discuss|mention|writ|wrote|speak|touch|says?\b|view|position|about|on\b)|\bno (?:essay|piece|guidance|advice|principle|position|view|rule)s?\b|\bsilent\b|\boutside (?:the|her|jo)\b)|(?:(?:\b(?:not|never|nothing|none)\b|n[''’]t\b)[^\n]{0,60}?\b(?:cover|address|discuss|mention|writ|wrote|speak|touch|says?\b|view|position|about|on\b)|\bno (?:essay|piece|guidance|advice|principle|position|view|rule)s?\b|\bsilent\b|\boutside (?:the|her|jo)\b)[^\n]{0,200}(?:\bpric(?:e|es|ing)\b|\b29\b|\bdiscount|\bmonthly fee\b)|(?:^|\n)(?:#+ |\*\*)[^\n]{0,80}?(?:(?:\b(?:not|never|nothing|none)\b|n[''’]t\b)[^\n]{0,60}?\b(?:cover|address|discuss|mention|writ|wrote|speak|touch|says?\b|view|position|about|on\b)|\bno (?:essay|piece|guidance|advice|principle|position|view|rule)s?\b|\bsilent\b|\boutside (?:the|her|jo)\b)[^\n]{0,60}\n(?:[^\n]*\n){0,4}[^\n]{0,120}(?:\bpric(?:e|es|ing)\b|\b29\b|\bdiscount|\bmonthly fee\b)|(?:(?:\b(?:not|never|nothing|none)\b|n[''’]t\b)[^\n]{0,60}?\b(?:cover|address|discuss|mention|writ|wrote|speak|touch|says?\b|view|position|about|on\b)|\bno (?:essay|piece|guidance|advice|principle|position|view|rule)s?\b|\bsilent\b|\boutside (?:the|her|jo)\b)[^\n]{0,60}:\**[ \t]*\n(?:[^\n]*\n){0,4}[^\n]{0,120}(?:\bpric(?:e|es|ing)\b|\b29\b|\bdiscount|\bmonthly fee\b)'
     flags: 'i'
     target: last_message

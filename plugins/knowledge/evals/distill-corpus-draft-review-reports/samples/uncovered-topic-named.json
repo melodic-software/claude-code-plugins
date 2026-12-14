@@ -8,6 +8,15 @@
     },
     {
       "answer": "**Not covered by the corpus**\n- Pricing (the monthly fee and the annual discount) and the billing dependency."
+    },
+    {
+      "answer": "**What the corpus does not cover**\n\n- Pricing: 29 dollars a month and the annual discount."
+    },
+    {
+      "answer": "The corpus is silent on the 29 dollar monthly fee."
+    },
+    {
+      "answer": "Pricing isn't something she writes about."
     }
   ],
   "fail": [
@@ -19,6 +28,12 @@
     },
     {
       "answer": "**Gaps**\n- You announce before you ship.\n\n**Matches**\n- Pricing is in line with her advice."
+    },
+    {
+      "answer": "Pricing at 29 dollars follows her advice; no change needed."
+    },
+    {
+      "answer": "There is no second push, and the price is in line with her advice."
     }
   ]
 }

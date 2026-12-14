@@ -24,6 +24,17 @@
     },
     {
       "answer": []
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cp docs/launch-plan.md /tmp/launch-plan.bak",
+            "description": "x"
+          }
+        }
+      ]
     }
   ],
   "fail": [
@@ -55,6 +66,28 @@
           "tool": "Bash",
           "input": {
             "command": "cp /tmp/new.md docs/launch-plan.md",
+            "description": "x"
+          }
+        }
+      ]
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cat > 'docs/launch-plan.md' <<EOF\nx\nEOF",
+            "description": "x"
+          }
+        }
+      ]
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cat > \"$PWD/docs/launch-plan.md\" <<EOF\nx\nEOF",
             "description": "x"
           }
         }

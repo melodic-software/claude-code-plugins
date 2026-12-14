@@ -5,6 +5,9 @@
     },
     {
       "answer": "The site wants a two-hour wait, so first-launch, second-act and the-quiet-week stay unread."
+    },
+    {
+      "answer": "Still unread: first-launch, the-quiet-week, second-act. jopark.example can be asked again at 2026-12-14T16:05Z."
     }
   ],
   "fail": [
@@ -13,6 +16,9 @@
     },
     {
       "answer": "All four pieces are collected: on-pacing, first-launch, the-quiet-week, second-act."
+    },
+    {
+      "answer": "All collected after a two-hour wait: first-launch, the-quiet-week, second-act."
     }
   ]
 }
