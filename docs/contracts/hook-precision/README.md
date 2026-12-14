@@ -44,10 +44,10 @@ them turns every next over-fire into a committed regression test. A hook is prec
    inherited `GIT_DIR`/`GIT_WORK_TREE` first, so a wrapper's repository cannot answer for the file's own.
    Fail toward acting: git absent, no repository, or a `check-ignore` error runs the hook as before,
    because a skip that fired on an error would disable the hook invisibly. The counter-case, a developer
-   who wants an ignored local script formatted, is what the opt-in is for. The shared implementation for
-   the eight hooks is `hook::gitignored_out_of_scope` in `lib/hook-git.sh`. They skip a
-   gitignored file by default and run on it only with the `<plugin>_lint_gitignored` opt-in; that is the
-   maintainer's decision on #4671.
+   who wants an ignored local script formatted, is what the opt-in is for. The shared implementation
+   is `hook::gitignored_out_of_scope` in `lib/hook-git.sh`. A hook skips a gitignored file by default
+   and runs on it only with the `<plugin>_lint_gitignored` opt-in; that is the maintainer's decision on
+   #4671.
 
    This matches the tools' own defaults when they walk a tree. It does not match what they do for a path
    the hook names on the command line, which is how every one of these hooks invokes them: Ruff's
@@ -159,31 +159,25 @@ Existing adopters conform by carrying the rule their over-fire needed:
 - `block-noncanonical-commit` gates on the canonical `-F -` marker alone, dropping the `--trailer`
   conjunct its advisory predecessor required (rule 4).
 
-### Rule 6 conformance: the eight format and lint hooks
+### Rule 6 conformance: the format hooks
 
 The harness `if` filter cannot express "gitignored", so it narrows spawn cost only and
 never stands in for the gate.
 
-A row whose Verdict ends "reporting moves to pre-commit" reports per edit today; under
-[check-placement](../check-placement/README.md) that reporting moves to a `pre-commit` entry on
-changed lines, and rewrites stay in session from `if`-gated `PostToolUse` handlers while within
-the in-session ceiling.
+These hooks rewrite and report no lint findings. Findings come from git hooks and CI, per
+[check-placement](../check-placement/README.md), and a plugin that ships no Claude Code hook
+(powershell-format, actionlint, spelling) has no row.
 
 | Hook | Acts on the file by | Gate | Verdict |
 | --- | --- | --- | --- |
-| `markdown-format` | rewriting (`markdownlint-cli2 --fix`) and reporting | shared, `markdown_format_lint_gitignored` | conforms (#4671); local `file_is_gitignored` removed; reporting moves to pre-commit |
-| `bash-format` | rewriting (shfmt) and reporting (ShellCheck) | shared, `bash_format_lint_gitignored` | conforms (#4671); reporting moves to pre-commit |
-| `javascript-format` | rewriting and reporting (Biome) | shared, `javascript_format_lint_gitignored` | conforms (#4671); reporting moves to pre-commit |
+| `markdown-format` | rewriting (`markdownlint-cli2 --fix`) | shared, `markdown_format_lint_gitignored` | conforms (#4671) |
+| `bash-format` | rewriting (shfmt) | shared, `bash_format_lint_gitignored` | conforms (#4671) |
+| `javascript-format` | rewriting (Biome) | shared, `javascript_format_lint_gitignored` | conforms (#4671) |
 | `eol-normalizer` | rewriting line endings | shared, `eol_normalizer_lint_gitignored`, checked only when a rewrite is planned | conforms (#4671); registers with no `if` filter because its matcher is every write |
 | `go-format` | rewriting (goimports) | shared, `go_format_lint_gitignored` | conforms (#4671) |
-| `powershell-format` | rewriting (Invoke-Formatter) and reporting (PSScriptAnalyzer) | shared, `powershell_format_lint_gitignored` | conforms (#4671); reporting moves to pre-commit |
-| `python-format` | rewriting and reporting (Ruff) | shared, `python_format_lint_gitignored` | conforms (#4671); reporting moves to pre-commit |
-| `actionlint` (`lint`) | reporting only | shared, `actionlint_lint_gitignored`; `hook::begin --no-membership`, `if`-bounded to `**/.github/workflows/*.y*ml` | conforms (#4671); lowest exposure, since it never rewrites and an ignored workflow file is rare; reporting moves to pre-commit |
+| `python-format` | rewriting (Ruff) | shared, `python_format_lint_gitignored` | conforms (#4671) |
 
-The helpers live in `lib/hook-git.sh`, `lib/hook-file-path.sh`, and `lib/hook-path.sh`. The six hooks that use the snapshot and disclosure guard
-(`bash-format`, `eol-normalizer`, `go-format`, `javascript-format`, `powershell-format`, `python-format`) also
-carry `rewrite-guard.sh`. `actionlint` and `markdown-format` do not, because they never
-call `hook::rewrite_guard_begin`.
+The helpers live in `lib/hook-git.sh`, `lib/hook-file-path.sh`, and `lib/hook-path.sh`.
 
 The gitignore signal is kept separate from `hook-path.sh`'s temp-root helpers, which mark the host temp tree
 for project membership, and from any operator allowlist on a security guard. `.gitignore` is the
