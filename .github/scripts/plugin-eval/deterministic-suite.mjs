@@ -38,7 +38,7 @@ def precomputed_skill(case_dir, plugin_dir, data):
             block, body = module.split_markdown(module.read_text(prompt_path))
             prompt = body.strip() or prompt
             front = module.parse_yaml(block) if block is not None else None
-        except module.ParseError:
+        except (module.ParseError, OSError, ValueError):
             front = None
         if isinstance(front, dict) and isinstance(front.get("tags"), list):
             tags = front["tags"] + tags
@@ -269,9 +269,11 @@ export function deterministicSuite(pluginDir, outName, warnOrOptions = {}) {
     const path = relative(evalDir, caseDir).split(sep).join("/");
     const need = needs[index];
     if (need?.tools.length) {
-      const why = need.skill
-        ? `skills/${need.skill}/SKILL.md has a pre-computed line, which loads only with Bash`
-        : `a tool_used grader needs ${need.tools.join(", ")}`;
+      const graded = need.tools.filter((tool) => !need.skill || tool !== "Bash");
+      const why = [
+        ...(need.skill ? [`skills/${need.skill}/SKILL.md has a pre-computed line, which loads only with Bash`] : []),
+        ...(graded.length ? [`a tool_used grader needs ${graded.join(", ")}`] : []),
+      ].join(", and ");
       warn(`deterministic-suite: ${path} dropped: ${why}, which a run with no --allow-tools grant never offers, so the case cannot pass`);
       ungranted[path] = need.tools;
       dropped.push(path);

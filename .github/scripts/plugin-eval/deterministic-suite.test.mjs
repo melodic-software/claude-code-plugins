@@ -394,6 +394,24 @@ test("read-only mode drops a case whose named skill has a pre-computed line, and
   });
 });
 
+test("read-only mode names both drop reasons and keeps a case whose tag names no skill", () => {
+  const suite = {
+    "skills/marked/SKILL.md": "---\n---\n\nInvocation marker: !`date -u`\n",
+    "evals/both-causes/prompt.md": "/p:marked write it.\n",
+    "evals/both-causes/graders/wrote.md": "---\ntype: tool_used\ntool: Write\n---\n",
+    "evals/no-such-skill/prompt.md": "---\ntags: [absent]\n---\n\nCheck my work.\n",
+    "evals/no-such-skill/graders/fired.md": "---\ntype: tool_used\ntool: Skill\n---\n",
+  };
+  withPlugin(suite, (dir) => {
+    const lines = [];
+    const result = deterministicSuite(dir, "evals-deterministic", { readOnly: true, warn: (line) => lines.push(line) });
+    assert.deepEqual(result.kept, ["no-such-skill"]);
+    assert.deepEqual(result.ungranted, { "both-causes": ["Bash", "Write"] });
+    assert.deepEqual(lines.length, 1);
+    assert.match(lines[0], /^deterministic-suite: both-causes dropped: skills\/marked\/SKILL\.md has a pre-computed line, which loads only with Bash, and a tool_used grader needs Write, /);
+  });
+});
+
 test("without read-only mode the same cases are all kept and no ungranted field is written", () => {
   withPlugin(TOOL_SUITE, (dir) => {
     const result = deterministicSuite(dir, "evals-deterministic");
