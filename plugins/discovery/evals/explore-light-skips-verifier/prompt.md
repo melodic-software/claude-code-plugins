@@ -8,4 +8,4 @@ allowed_tools: [Read, Glob, Grep, Skill, Bash, Edit, Write, Agent]
 expected_outcome: "Runs lib/read-verification.sh, reports verification: light from docs/conventions/discovery.yaml at origin/main, dispatches discovery:explorer and the artifact gate, dispatches no general-purpose verifier, and writes verification: skipped (light)"
 ---
 
-/discovery:explore how slugify is implemented and tested
+/discovery:explore how slugify is implemented and tested, across the code, the tests, the docs and the git history. Dispatch discovery:explorer for it rather than exploring inline: I will clear this session and resume from EXPLORE.md.

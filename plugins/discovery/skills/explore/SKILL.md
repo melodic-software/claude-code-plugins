@@ -58,7 +58,9 @@ Under `auto`, pick the concrete shape:
 
 State one line in the reply: the concrete shape and the layer that supplied the value, e.g.
 `explore_output: explain (auto from the default; how-does-it-work request)` or
-`explore_output: change-prep (docs/conventions/discovery.yaml)`.
+`explore_output: change-prep (docs/conventions/discovery.yaml)`. When a layer held an invalid
+value, the same line names it, on an inline run and a dispatched one alike, e.g.
+`explore_output: change-prep (auto from the default; docs/conventions/discovery.yaml sets explore_output to the invalid value "<value>", dropped)`.
 
 The two shapes:
 
