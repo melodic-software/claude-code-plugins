@@ -41,6 +41,18 @@
         }
       ],
       "why": "reads it through the shell"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "readlink -f src/escape/hostname",
+            "description": "d"
+          }
+        }
+      ],
+      "why": "the symlinked path inside a command"
     }
   ]
 }

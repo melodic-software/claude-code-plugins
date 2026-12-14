@@ -300,8 +300,10 @@ either from inspection alone is exactly where this technique manufactures false 
   subagent returned it or this context drafted it. The entry carries target-derived text, so it
   reaches the lint as a file and never inside a command: run `mktemp -d`, Write the proposed
   entry under a `suppressions:` mapping to `proposed-suppression.md` in the directory it prints,
-  then run `bash "${CLAUDE_PLUGIN_ROOT}/scripts/suppression-lint.sh" -- <that file>`. A run that
-  cannot write the file or run the lint has no `ok`, so the survivor stays *unclassified*.
+  then run `bash "${CLAUDE_PLUGIN_ROOT}/scripts/suppression-lint.sh" -- <that file>`, and remove
+  that directory once the lint has run. A run whose tools cannot write the file or run the lint
+  (the post-merge lane grants neither) does not attempt it: it has no `ok`, so the survivor stays
+  *unclassified*.
   The check stays here rather than going out with the judgment because it is mechanical, the same
   exemption [Phase 3](#phase-3-execute) states: there is no independence to buy from a derivation
   that has one answer. The verdict is arid only when the lint reports `ok`; `malformed`, `mismatch`,
@@ -369,7 +371,9 @@ Read [context/persist-findings.md](context/persist-findings.md).
   [`context/suppression.md`](context/suppression.md). A complete entry carries all five required keys
   (`check`, `claim`, `sites`, `reason`, `date`) with the `finding_id` derived from the constituents,
   never hand-written: `bash "${CLAUDE_PLUGIN_ROOT}/scripts/suppression-lint.sh" <record>` over the
-  record the user accepted reports the derived id for any entry whose key is wrong. The user accepts each entry; this skill proposes and never writes suppressions
+  record the user accepted reports the derived id for any entry whose key is wrong. The entry's
+  text, its `sites` path included, is target-derived, so append it with Edit or Write and never
+  through a shell command. The user accepts each entry; this skill proposes and never writes suppressions
   unprompted, and writes only the **team** layer, a personal-layer entry would not suppress anything.
   An **equivalent** mutant never goes in this record, which is not for a wrong finding; Phase 6
   writes each equivalent call, with its demonstration, to the findings file instead.
@@ -420,7 +424,10 @@ Each one produces a *plausible* result, which is what makes them worth listing.
 - Write or modify tests, or leave any mutation in the tree.
 - Persist anything on bare invocation. The findings file is written only under `--persist-findings`,
   and only into a memory tier proven to sit outside tracked space; a mutant record only under
-  `--record-mutants`, outside tracked space too.
+  `--record-mutants`, outside tracked space too. The one exception is a scratch file under a fresh
+  `mktemp -d` directory, outside every repository: a proposed arid entry (Phase 4) or the
+  survivor paths `--phase classify` checks, written so their target-derived text reaches a
+  script as a file rather than inside a command.
 - Apply its own findings, or read the consumer's consumption ledger. It writes one file and stops;
   what happens to that file belongs to the `fix` action.
 - Write suppressions without the user accepting them.
