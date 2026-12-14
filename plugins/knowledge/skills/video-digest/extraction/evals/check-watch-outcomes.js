@@ -471,7 +471,7 @@ function pushTriageManifestChecks(checks, slice) {
       triageAgenticErrors.length === 0
         ? "agentic model on all sheets"
         : triageAgenticErrors.slice(0, 2).join("; "),
-    expected: "no selection-signals/heuristic triage; subagent vision per sheet",
+    expected: "no selection-signals/heuristic triage; vision verdict per sheet",
     severity: "fail",
   });
 

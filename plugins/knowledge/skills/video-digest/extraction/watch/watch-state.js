@@ -410,7 +410,7 @@ ${state.tempSession ? `- Frames temp: \`${normalizePortableTempPath(state.tempSe
 
 ## Vision pipeline (one pass)
 
-- Triage: one subagent per contact sheet → \`key-frames/triage/batches/sheet_NNN.json\` (agentic \`model\` on every sheet)
+- Triage: a vision verdict per contact sheet → \`key-frames/triage/batches/sheet_NNN.json\` (agentic \`model\` on every sheet)
 - Merge: \`merge-triage-json.js\` → \`validate-triage-json.js\` → \`render-triage-log.js\`
 - Promote: agent writes \`key-frames/promotion-decisions.json\` from PNG reads → \`vision-gated-promote.js\`
 - Audit: \`key-frame-quality-audit.json\` with honest pass/fail → delete failures

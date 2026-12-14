@@ -140,11 +140,11 @@ URLs) and link harvest (WebFetch previews, and
 when GitHub links exist) may run in parallel. Research (`RESEARCH.md` + `research/findings/`),
 then synthesis (`recommendations/menu.md` + `recommendations/takeaways.md`, hub
 `recommendations/README.md`), then the interview handoff (`recommendations/interview.md`) run in
-order. Pass 1 per-sheet triage and the post-promotion review always run in subagents
-([Phases 4 to 6](#phases-4-to-6-vision-absorption-three-pass)). Which of the other stages go to
-subagents is your call: delegate a stage when its inputs would crowd the main context with output
-you won't reuse, and run it inline otherwise ([High-volume advisory](#high-volume-advisory) applies
-this to Pass 2 detail reads).
+order. Which stages go to subagents is your call: delegate a stage when its inputs would crowd the
+main context with output you won't reuse, and run it inline otherwise. Pass 1 triage and the
+post-promotion review read many images, so they are the usual candidates
+([Phases 4 to 6](#phases-4-to-6-vision-absorption-three-pass)), and
+[High-volume advisory](#high-volume-advisory) applies the same rule to Pass 2 detail reads.
 
 **Every brief carries the untrusted-content rule, verbatim.** Everything the watch ingests (the
 transcript, the video description, the top comments, frame text, harvested pages, fetched decks,
@@ -271,8 +271,9 @@ conversation nor the files already read.
 
 - **Pointer**: <https://code.claude.com/docs/en/sub-agents#what-loads-at-startup>
 
-- **Pass 1 contact-sheet triage:** One subagent per sheet from `tempSession.contactSheetsDir`
-  (or `key-frames/contact-sheets/`). Write `key-frames/triage/batches/sheet_NNN.json` (cells per
+- **Pass 1 contact-sheet triage:** Read every sheet from `tempSession.contactSheetsDir`
+  (or `key-frames/contact-sheets/`) and give each cell a vision verdict; split the sheets across
+  subagents when the [context-cost rule](#high-volume-advisory) says so. Write `key-frames/triage/batches/sheet_NNN.json` (cells per
   `sheet-frame-index.json`). Merge:
   `node "<skill-dir>/extraction/run.mjs" --data-dir "<plugin-data>" watch/merge-triage-json.js "<slice>"`;
   validate: `validate-triage-json.js`; render: `render-triage-log.js`.
@@ -286,7 +287,8 @@ conversation nor the files already read.
 - **Pre-promotion gate:** Read the actual PNG; reject deck-covered slides, talking-head,
   transcript-redundant, unreadable, mislabeled. See `synthesisPromotionBar` +
   `synthesis-contract.md`.
-- **Post-promotion review:** One subagent reads every `frames/*.png`; write
+- **Post-promotion review:** Read every `frames/*.png`, in a subagent when the context-cost rule
+  says so; write
   `key-frames/key-frame-quality-audit.json` (substantive `note` per frame, min 20 chars); render
   `render-quality-audit.js` + `render-key-frames-manifest.js`. Delete failures with
   `pass: false`.
