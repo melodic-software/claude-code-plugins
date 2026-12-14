@@ -159,10 +159,10 @@ Known results at the sync commit (a run that shows only these has found nothing 
 When a covered file in `sync.yaml` changes, read the change against the model: a moved marker, a
 changed `needs` or a changed Aggregate lane results input means the model may change. The
 ci-workflows composite is called at `main`, so `sync.yaml` does not see its changes: before relying
-on a result, list the commits to it since the last sync
-(`gh api 'repos/melodic-software/ci-workflows/commits?path=.github/actions/pr-require-checks&since=<sync commit date>'`).
-For each change found, read `report-ci-status/action.yml`, `run.sh` and
-`aggregate-results/action.yml` at that commit
+on a result, list what changed in it since the ci-workflows commit the model's header names
+(`gh api 'repos/melodic-software/ci-workflows/compare/<header commit>...main' --jq '.files[].filename | select(startswith(".github/actions/pr-require-checks/"))'`).
+When any file is listed, read `report-ci-status/action.yml`, `run.sh` and
+`aggregate-results/action.yml` at the current `main` commit
 (`gh api -H 'Accept: application/vnd.github.raw' 'repos/melodic-software/ci-workflows/contents/.github/actions/pr-require-checks/aggregate-results/run.sh?ref=<sha>'`)
 and re-cite the changed lines in the model's comments. The names the model reads, for a search of
 new code that touches the same state: in `WF`, the `ci-lanes` context, the `mark-lanes` job, the

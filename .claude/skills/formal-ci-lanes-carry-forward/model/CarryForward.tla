@@ -4,7 +4,8 @@
 \* body edit) whose `CI Status` job carries the recorded verdict forward.
 \*
 \* Line numbers: WF is .github/workflows/pr-require-checks.yml in this
-\* repository; REPORT is .github/actions/pr-require-checks/report-ci-status/action.yml,
+\* repository at 726f82db25b4e98cc90dd1454f9bd82bcf6efbdd (sync.yaml's commit);
+\* REPORT is .github/actions/pr-require-checks/report-ci-status/action.yml,
 \* RUN is .github/actions/pr-require-checks/aggregate-results/run.sh and ACTION
 \* its action.yml, in melodic-software/ci-workflows at
 \* 9c5bedfbfdbdfe733b9ce4cd7ca80c1574bd4cb8, the commit these line numbers were
