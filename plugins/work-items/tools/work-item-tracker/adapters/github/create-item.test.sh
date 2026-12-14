@@ -181,6 +181,13 @@ EOF
     "-f labels[]=status: gated"
   assert_eq "create-item writes no field value for that prefixed role label" "absent" "$([[ -f "$STUB/field.json" ]] && echo present || echo absent)"
   rm -f "$STUB/calls.log"
+  OUT="$(WIT_HUMAN_GATED_LABEL=gated WIT_HOLD_STATES_JSON='["needs-human","gated"]' GH_STUB_FIELDS='48484079 ready\n48484079 gated\n' run_create --title t --body b --labels status:\ needs-human --repo o/r)"
+  assert_eq "create-item writes a prefixed default human-gated label as the remapped option" "gated" "$(jq -r '.issue_field_values[0].value' "$STUB/field.json")"
+  rm -f "$STUB/field.json" "$STUB/calls.log"
+  OUT="$(WIT_HUMAN_GATED_LABEL=gated WIT_HOLD_STATES_JSON='["parked"]' GH_STUB_FIELDS='48484079 ready\n48484079 gated\n' run_create --title t --body b --labels status:\ needs-human --repo o/r)"
+  assert_contains "create-item keeps a prefixed default human-gated label when no role option holds" "$(<"$STUB/calls.log")" \
+    "-f labels[]=status: needs-human"
+  rm -f "$STUB/calls.log"
   OUT="$(WIT_HUMAN_GATED_LABEL=gated WIT_HOLD_STATES_JSON='["needs-human"]' GH_STUB_FIELDS='48484079 ready\n48484079 gated\n' run_create --title t --body b --labels gated --repo o/r)"
   assert_contains "create-item keeps a role label matching an option that is no configured hold state" "$(<"$STUB/calls.log")" \
     "-f labels[]=gated"
