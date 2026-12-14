@@ -30,7 +30,7 @@ Our framework: cover genre, mood, instrumentation, vocals, BPM and production. T
 
 Good: `nu-disco`, `dream-pop`, `Nashville country`, `boom bap hip-hop`, `vapor-soul`, `Berlin minimal techno`, `bossa nova jazz`, `neo-soul`, `post-punk revival`, `K-pop ballad`
 
-**Lead with one anchor genre; add at most one accent.** Three or more stacked genres is the pitfall. MEDIUM: two community guides, observed pre-v6; sources in [power-tips.md](power-tips.md#genre-fusion-anchor-and-accent). For a precisely written fusion, use the flagship model; for open-ended blending or surprise, use the exploratory model ([Generation settings](../SKILL.md#generation-settings)).
+**Lead with one anchor genre; add at most one accent.** Three or more stacked genres is the pitfall. MEDIUM, observed pre-v6; rung and sources in [power-tips.md](power-tips.md#genre-fusion-anchor-and-accent). For a precisely written fusion, use the flagship model; for open-ended blending or surprise, use the exploratory model ([Generation settings](../SKILL.md#generation-settings)).
 
 - **Pointer**: when the user wants a deliberate blend, fetch [What's new in v6?](https://help.suno.com/en/articles/13924801) live for the exploratory model's role, the [v6 FAQ](https://help.suno.com/en/articles/13924481) "What can I now do with v6 that I couldn't before?" (its item on creating from a mix of inspirations), and the glossary's [Tips for Using Musical Terms in Prompts](https://help.suno.com/en/articles/9010177#tips_for_using_musical_terms_in_prompts) for a blend example.
 

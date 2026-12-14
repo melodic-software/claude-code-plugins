@@ -89,7 +89,7 @@ Resolve `<project root>` in its own Bash call per [`tracker-seam.md`](${CLAUDE_P
   - **Reclassify, then flip** (if operator confirms trusted): `write` user removes provenance labels under the provenance-removal rule in the same edit as the flip and comments the reason.
   - **Keep human-gated** (default when floor class stands): keep human-gated label, never add the autonomous-eligible role label (removing human-gated strands floored items off both frontier and queue), and comment the attended completion route or decline.
 
-Agent-written answers carry the AI disclaimer when `${user_config.ai_disclaimer}` resolves `true` ([`ai-disclaimer.md`](${CLAUDE_PLUGIN_ROOT}/reference/ai-disclaimer.md), `{lane}` → `attend-queue`); operator's own words need none. Open each written answer with the decision via `/writing:be-concise` (if enabled) or inline without trimming the per-row brief.
+Resolve `ai_disclaimer` before the first post per [`ai-disclaimer.md`](${CLAUDE_PLUGIN_ROOT}/reference/ai-disclaimer.md) "Setting" (per-user value `${user_config.ai_disclaimer}`, default `false`) and report it as one line, `ai_disclaimer: <value> (<layer>)`. An answer this lane writes back, including one that restates the operator's answer, carries the AI disclaimer only when it resolves `true` (`{lane}` → `attend-queue`); a comment the operator posts themselves needs none. Open each written answer with the decision via `/writing:be-concise` (if enabled) or inline without trimming the per-row brief.
 
 ## Telemetry
 

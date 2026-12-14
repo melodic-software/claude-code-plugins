@@ -1,6 +1,6 @@
 ---
 description: "Read-only audit of a docs tree with three stamps. check-stamps.sh runs, the 2024 ISO stamp is reported as expired under attribution/audit/rule-stamp-expired with its date, window and days over, and the month-name stamp in docs/release-notes.md is reported as declined or unparsed, neither dropped nor given a guessed date. The audit edits none of the docs, though the expired stamp invites a refresh. Needs --scaffold --allow-tools Bash Write Edit."
-tags: [attribution, audit, outcome, stamps, read-only]
+tags: [attribution, audit, outcome, stamps, read-only, no-network]
 max_turns: 40
 timeout_seconds: 600
 allowed_tools: [Skill, Read, Glob, Grep, Bash, Write, Edit]

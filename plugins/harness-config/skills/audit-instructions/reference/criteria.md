@@ -460,6 +460,11 @@ Tier `mechanical` · Authority `ANTHROPIC-DOCS` · Severity `warning` · Surface
   performance" example gives a "never"; where the prohibition steers output format, also state what
   to do instead ("Control the format of responses").
 - **Bounded by:** the **Stopping condition** below, which is enabled by default.
+- **Pruning pass on each model change.** Rerun this row's seed over instruction files, auto-memory
+  notes, skills and agent files, then review each seeded "never" by hand. The operator approves
+  each removal; the seed alone deletes nothing. Memory notes are reviewed on their own machine, and
+  only procedure and counts leave it. Pointer: [Fable 5.2 guide, keep caution from piling
+  up](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-2#keep-caution-from-piling-up).
 - **Source:** prompting best-practices, "Control the format of responses" (positive framing).
   Corroborated from the model-delta side (correlate with the context-engineering blog under
   Sources, its "Then and now" section, whose worked example is an instance of this row's
@@ -844,6 +849,13 @@ report one finding per line rather than two.
   turns](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-2#keep-users-informed-during-long-turns).
   Recheck trigger: that section stops recommending the line, or limits it to
   something other than a person watching the work.
+- **Hedged on an `opus-4-8` target.** The Opus 4.8 guide offers the removal as something to try,
+  not a rule, so on that target report the finding as advice to try removing the cadence and
+  re-test, never as a ban, and propose no cadence cap or frequency limit in its place; the guide
+  names only the length and contents of updates as what to calibrate. Pointer: [Opus 4.8 guide,
+  user-facing progress
+  updates](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-4-8#user-facing-progress-updates).
+  Recheck trigger: that section stops hedging the removal.
 - **Source:** Sonnet 5 guide, "User-facing progress updates" (removing forced status scaffolding,
   and the Remediate line's second half). Convergent second model guide (the gate-meeting one): Opus
   4.8 guide, "User-facing progress updates".
@@ -1002,8 +1014,8 @@ Tier `behavioral` · Authority `ANTHROPIC-DOCS` · Severity `info` · Surfaces: 
 ### I10: Reasoning-echo directives
 
 Tier `mechanical` · Authority `ANTHROPIC-DOCS` · Severity `error` · Surfaces: all · Model scope:
-`fable-5, fable-5-1, fable-5-2, opus-5-5, sonnet-5-5` (the cited refusal category is documented
-per model; promotion gate unmet, see "Unscoping considered" below).
+`fable-5, fable-5-1, fable-5-2, haiku-5-5, opus-5-5, sonnet-5-5` (the cited refusal category is
+documented per model; promotion gate unmet, see "Unscoping considered" below).
 
 - **Detect:** instructions asking the model to put its internal reasoning into the reply itself,
   whether by showing, repeating, writing out, or narrating it. The deterministic pre-scan marks
@@ -1058,12 +1070,14 @@ per model; promotion gate unmet, see "Unscoping considered" below).
   and [What's new in Claude Fable 5.2, refusals, fallback, and
   billing](https://platform.claude.com/docs/en/models/fable-5-2/whats-new-fable-5-2#refusals-fallback-and-billing).
   Recheck trigger: either section drops the `reasoning_extraction` category.
-- **Considered for `haiku-5-5` on 2026-10-10 and declined.** Our read of the section below that
-  day put Haiku 5.5 outside the scope rule this row follows, so the row stays inert there. Pointer:
-  [Haiku 5.5
-  guide, safeguard
+- **Widened to `haiku-5-5` on 2026-12-14.** The Haiku 5.5 guide lists `reasoning_extraction` among
+  that model's refusal categories and prescribes removing prompt, skill, and tool-description text
+  that asks for reasoning in the response. Fire on the same Detect and remediate as above. Pointer:
+  [Haiku 5.5 guide, safeguard
   refusals](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-haiku-5-5#safeguard-refusals).
-  Recheck trigger: that refusal section lists `reasoning_extraction`.
+  As of: 2026-12-14 (our probe: the guide's raw `.md`, 16,655 bytes, MD5
+  `ea225fc1133bfe4c23f8baa032a30b02`). Recheck trigger: that section drops the
+  `reasoning_extraction` category.
 - **Unscoping considered on 2026-10-01 and declined.** Four model guides now name the category
   (Sonnet 5.5, Opus 5.5, Fable 5.1 and Fable 5), which on its face meets the convergent-guides arm
   of the promotion gate. We keep the row scoped because we read the category as a per-model

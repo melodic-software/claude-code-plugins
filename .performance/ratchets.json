@@ -249,7 +249,7 @@
         "markdown-format:setup": 1,
         "mcp-tools:audit-posture": 1,
         "multi-agent:route": 6,
-        "mutation-testing:audit": 13,
+        "mutation-testing:audit": 14,
         "mutation-testing:setup": 6,
         "naming:name-it-better": 2,
         "pixel-art:animate": 6,

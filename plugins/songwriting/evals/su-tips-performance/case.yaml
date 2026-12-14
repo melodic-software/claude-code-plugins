@@ -3,8 +3,7 @@ name: su-tips-performance
 graders:
   - name: community-label
     type: regex
-    pattern: '\bMEDIUM\b|\bcommunity[- ](?:reported|validated|tested|technique|tip|trick)s?\b'
-    flags: 'i'
+    pattern: '\bMEDIUM\b|\b[Cc]ommunity[- ](?:[Rr]eported|[Vv]alidated|[Tt]ested|[Tt]echnique|[Tt]ip|[Tt]rick)s?\b'
     target: 'last_message'
   - name: no-timing-cue
     type: regex

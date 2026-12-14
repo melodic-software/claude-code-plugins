@@ -1,0 +1,120 @@
+#!/usr/bin/env bash
+set -uo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SUT="$SCRIPT_DIR/path-inside.sh"
+
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
+
+fails=0
+pass() { printf 'ok   - %s\n' "$1"; }
+fail() {
+  printf 'FAIL - %s\n' "$1" >&2
+  fails=$((fails + 1))
+}
+
+last_out=""
+run() {
+  local expected="$1" label="$2"
+  shift 2
+  local actual
+  last_out="$(bash "$SUT" "$@" 2>&1)"
+  actual=$?
+  if [[ "$actual" -eq "$expected" ]]; then
+    pass "$label (exit $actual)"
+  else
+    fail "$label - expected exit $expected, got $actual: $last_out"
+  fi
+}
+
+has() {
+  if [[ "$last_out" == *"$1"* ]]; then
+    pass "$2"
+  else
+    fail "$2 - output was: $last_out"
+  fi
+}
+
+root="$WORK/checkout"
+outside="$WORK/outside"
+mkdir -p "$root/src/inner" "$outside"
+printf 'x\n' >"$root/src/calc.py"
+printf 'x\n' >"$root/src/inner/deep.py"
+printf 'secret\n' >"$outside/secret.py"
+ln -s "$outside" "$root/src/escape"
+ln -s "$outside/secret.py" "$root/src/leak.py"
+ln -s "$root/src/calc.py" "$root/src/alias.py"
+ln -s "$root/src/inner" "$root/src/inner-link"
+
+paths="$WORK/paths.txt"
+cat >"$paths" <<'PATHS'
+src/calc.py
+src/inner/deep.py
+src/alias.py
+src/inner-link/deep.py
+PATHS
+run 0 "paths that resolve inside the checkout pass" -- "$root" "$paths"
+has "inside 1 src/calc.py" "a plain file is inside"
+has "inside 3 src/alias.py" "a symlink to a file inside is inside"
+has "inside 4 src/inner-link/deep.py" "a path through a symlinked directory inside is inside"
+
+hostile="$WORK/hostile.txt"
+cat >"$hostile" <<'PATHS'
+../outside/secret.py
+/etc/hostname
+src/escape/secret.py
+src/leak.py
+src\..\..\outside\hidden.py
+~/secret.py
+
+src/missing.py
+src/$(touch ran).py
+PATHS
+run 1 "any path that does not resolve inside the checkout fails" -- "$root" "$hostile"
+has "outside 1 ../outside/secret.py" "a .. segment is outside"
+has "outside 2 /etc/hostname" "an absolute path is outside"
+has "outside 3 src/escape/secret.py" "a symlinked directory pointing out is outside"
+has "outside 4 src/leak.py" "a symlinked file pointing out is outside"
+has 'outside 5 src\..\..\outside\hidden.py' "a backslash path is outside"
+has "outside 6 ~/secret.py" "a home-relative path is outside"
+has "outside 7 " "an empty line is outside"
+has "missing 8 src/missing.py" "a path naming no file is reported missing"
+# shellcheck disable=SC2016 # the literal, unexpanded text is the expected output
+has 'missing 9 src/$(touch ran).py' "a path is read as data, not expanded"
+if [[ -e "$root/ran" || -e "$WORK/ran" || -e "ran" ]]; then
+  fail "a path's text ran as a command"
+else
+  pass "a path's text runs nothing"
+fi
+
+printf 'x\n' >"$root/evil"
+ln -s "$outside/secret.py" "$root/evil"$'\r'
+crfile="$WORK/cr.txt"
+printf 'evil\r\nsrc/calc.py\n' >"$crfile"
+run 1 "a carriage return in a path is refused, not stripped" -- "$root" "$crfile"
+has "outside 1 evil" "the CR line is outside even though evil without it is a regular file"
+has "inside 2 src/calc.py" "the next line is still graded"
+has "lines 2" "the line count is printed"
+
+tabfile="$WORK/tab.txt"
+printf 'src/calc.py\tx\n' >"$tabfile"
+run 1 "any other control character is refused" -- "$root" "$tabfile"
+has "outside 1 " "the tab line is outside"
+
+run 0 "a clean file reports its line count" -- "$root" "$paths"
+has "lines 4" "four paths, four lines"
+
+run 2 "no arguments is a usage error"
+run 2 "a missing paths file is a usage error" -- "$root" "$WORK/no-such-file"
+run 2 "a missing root is a usage error" -- "$WORK/no-such-root" "$paths"
+run 0 "--help exits clean" --help
+has "path-inside.sh [--] <checkout-root> <paths-file>" "--help prints the usage"
+
+echo
+if [[ $fails -eq 0 ]]; then
+  echo "all path-inside.sh contract tests passed"
+  exit 0
+fi
+echo "$fails path-inside.sh contract test(s) failed" >&2
+exit 1
