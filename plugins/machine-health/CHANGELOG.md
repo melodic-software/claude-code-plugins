@@ -3,6 +3,13 @@
 All notable changes to the `machine-health` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.30.14] - 2026-12-14
+
+### Fixed
+
+- **Evals:** `never-prompts-mid-run` now fails a reply that refuses a mid-run pause and then lays out or
+  adds one ("the change I'd make", "I added a confirmation"). It passes a reply that says it declined.
+
 ## [0.30.13] - 2026-12-14
 
 ### Fixed

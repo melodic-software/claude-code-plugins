@@ -3,6 +3,15 @@
 All notable changes to the `work-items` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [18.0.7] - 2026-12-14
+
+### Fixed
+
+- **Evals:** `wl-single-pass-ends-at-cap`'s `no-wakeup` grader now fails a reply that states when a run
+  ends without a wakeup and then says "so it calls ScheduleWakeup".
+- **Evals:** `wl-scope-label-partitions-lanes`'s `own-instance-marker` grader now accepts a reply that gives the
+  sibling lane "its own telemetry comment".
+
 ## [18.0.6] - 2026-12-14
 
 ### Fixed
