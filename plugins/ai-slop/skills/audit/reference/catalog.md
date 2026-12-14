@@ -978,7 +978,7 @@ either layer, and those rows say so.
   load-bearing wall, and a load-bearing invariant or instruction named as such deliberately in
   architecture prose are all terms of art, not tells. The tell is the reflexive metaphor where
   a plainer word served ("this comment is load-bearing" for "this comment matters"). These cues
-  carry no config lever: no config key reaches a `v1: rubric` entry. The boundary text here and
+  carry no config lever: no per-rule config key reaches a `v1: rubric` entry. The boundary text here and
   the saturation rule below are the only way to suppress a finding.
 - **Seam examples.** Declined as a term of art: "introduce a seam at the constructor so the
   test can substitute the clock", a Feathers seam in testing prose. Reported: "the seam

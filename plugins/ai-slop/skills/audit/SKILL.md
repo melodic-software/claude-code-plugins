@@ -94,7 +94,7 @@ generator.
    independent of the detector: a file with zero script findings still gets its rubric read,
    and a fix pass that only revisits detector hits has not covered the rubric. The rubric tells
    and their boundaries are the catalog entries marked `v1: rubric` or `residual: rubric`; cite
-   the entry when reporting. With no fan-out, open
+   the entry when reporting. With no fan-out, and in every `fix` run, open
    [`${CLAUDE_SKILL_DIR}/reference/rubric.md`](reference/rubric.md), which holds those entries and
    then the counter-signs, with the Read tool and read it to the end before judging any file.
    Never print it, or `rubric-fanout.sh extract`, through a shell, which can cut the text
