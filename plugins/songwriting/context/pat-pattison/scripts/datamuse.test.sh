@@ -4,7 +4,7 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/datamuse.sh"
 
-unset LIMIT
+unset LIMIT DATAMUSE_API_KEY
 
 FAILED=0
 CASE_NUM=0
@@ -20,7 +20,6 @@ fail() {
 assert_eq() { if [[ "$3" == "$2" ]]; then pass "$1"; else fail "$1" "$2" "$3"; fi; }
 assert_contains() { if [[ "$2" == *"$3"* ]]; then pass "$1"; else fail "$1" "contains: $3" "$2"; fi; }
 assert_not_contains() { if [[ "$2" != *"$3"* ]]; then pass "$1"; else fail "$1" "absent: $3" "$2"; fi; }
-assert_nonzero() { if [[ "$2" -ne 0 ]]; then pass "$1"; else fail "$1" "nonzero exit" "exit $2"; fi; }
 
 if [[ ! -f "$SCRIPT" ]]; then
   printf 'FAIL: datamuse.sh not found at %s\n' "$SCRIPT" >&2
@@ -69,19 +68,36 @@ cat "$body"
 STUB
 chmod +x "$STUB_BIN/curl"
 
+cat >"$STUB_BIN/date" <<'STUB'
+#!/usr/bin/env bash
+printf '%s\n' "$DATAMUSE_STUB_TODAY"
+STUB
+chmod +x "$STUB_BIN/date"
+
 if ! grep -q "^$STUB_BIN/curl$" < <(PATH="$STUB_BIN:$PATH" command -v curl); then
   printf 'FAIL: the curl stub does not shadow the real curl; the suite would hit the network\n' >&2
   exit 1
 fi
 
 STUB_EXIT=0
+STUB_TODAY=20261213
+API_KEY=""
+KEY_SET=0
 
 reset_stub() {
   rm -rf "$STUB_DATA"
   mkdir -p "$STUB_DATA"
   : >"$REQUEST_LOG"
   STUB_EXIT=0
+  STUB_TODAY=20261213
+  API_KEY=""
+  KEY_SET=0
   printf '%s' "${1:-[]}" >"$STUB_DATA/default.json"
+}
+
+set_key() {
+  API_KEY="$1"
+  KEY_SET=1
 }
 
 set_body() { printf '%s' "$2" >"$STUB_DATA/$1.json"; }
@@ -90,26 +106,34 @@ RC=0
 OUT=""
 ERR=""
 
-run_datamuse() {
+run_datamuse_with() {
+  local extra="$1"
+  shift
   RC=0
-  PATH="$STUB_BIN:$PATH" DATAMUSE_STUB_DATA="$STUB_DATA" DATAMUSE_STUB_EXIT="$STUB_EXIT" \
-    bash "$SCRIPT" "$@" >"$STDOUT_FILE" 2>"$STDERR_FILE" || RC=$?
+  local -a env_args=(
+    "PATH=$STUB_BIN:$PATH"
+    "DATAMUSE_STUB_DATA=$STUB_DATA"
+    "DATAMUSE_STUB_EXIT=$STUB_EXIT"
+    "DATAMUSE_STUB_TODAY=$STUB_TODAY"
+  )
+  if [[ -n "$extra" ]]; then env_args+=("$extra"); fi
+  if [[ $KEY_SET -eq 1 ]]; then env_args+=("DATAMUSE_API_KEY=$API_KEY"); fi
+  env "${env_args[@]}" bash "$SCRIPT" "$@" >"$STDOUT_FILE" 2>"$STDERR_FILE" || RC=$?
   OUT="$(cat "$STDOUT_FILE")"
   ERR="$(cat "$STDERR_FILE")"
 }
+
+run_datamuse() { run_datamuse_with "" "$@"; }
 
 run_datamuse_limit() {
   local limit="$1"
   shift
-  RC=0
-  PATH="$STUB_BIN:$PATH" DATAMUSE_STUB_DATA="$STUB_DATA" DATAMUSE_STUB_EXIT="$STUB_EXIT" \
-    LIMIT="$limit" bash "$SCRIPT" "$@" >"$STDOUT_FILE" 2>"$STDERR_FILE" || RC=$?
-  OUT="$(cat "$STDOUT_FILE")"
-  ERR="$(cat "$STDERR_FILE")"
+  run_datamuse_with "LIMIT=$limit" "$@"
 }
 
 requests() { cat "$REQUEST_LOG"; }
 request_count() { grep -c . "$REQUEST_LOG"; }
+stderr_lines() { grep -c . "$STDERR_FILE"; }
 requests_matching() { grep -c -F -e "$1" "$REQUEST_LOG"; }
 row() { sed -n "${1}p" "$STDOUT_FILE"; }
 row_count() { grep -c . "$STDOUT_FILE"; }
@@ -173,7 +197,7 @@ assert_eq "a sparse entry defaults score and syllables to 0 and tags to empty" \
   "slowly${TAB}0${TAB}0${TAB}" "$(row 3)"
 assert_not_contains "no JSON null leaks into the TSV" "$OUT" "null"
 assert_eq "one request per invocation" "1" "$(request_count)"
-assert_eq "curl is invoked with -sS" "1" "$(requests_matching '-sS')"
+assert_eq "curl is invoked with -fsS so HTTP errors fail" "1" "$(requests_matching '-fsS')"
 assert_contains "the rhyme relation is requested" "$(requests)" "rel_rhy=lonely"
 assert_contains "metadata flag md=s is requested" "$(requests)" "md=s"
 assert_contains "the default limit is 25" "$(requests)" "max=25"
@@ -236,27 +260,35 @@ assert_eq "empty result set writes nothing to stdout" "" "$OUT"
 reset_stub "$RHYME_JSON"
 STUB_EXIT=6
 run_datamuse rhyme lonely
-assert_eq "a nonzero curl exit propagates through the pipe" "6" "$RC"
+assert_eq "a transport failure exits 4" "4" "$RC"
 assert_eq "and no rows reach stdout" "0" "$(row_count)"
-assert_contains "the transport error reaches stderr" "$ERR" "stubbed transport failure"
+assert_eq "a transport failure prints exactly one stderr line" "1" "$(stderr_lines)"
+assert_contains "the stderr line names the curl exit" "$ERR" "request failed (curl exit 6)"
+
+reset_stub "$RHYME_JSON"
+STUB_EXIT=22
+run_datamuse rhyme lonely
+assert_eq "an HTTP error (curl -f exit 22) exits 4" "4" "$RC"
+assert_eq "an HTTP error prints exactly one stderr line" "1" "$(stderr_lines)"
 
 reset_stub
 STUB_EXIT=7
 set_body near '[]'
 set_body cons '[]'
 run_datamuse family stranger
-assert_nonzero "family fails when its first request fails" "$RC"
+assert_eq "family exits 4 when its first request fails" "4" "$RC"
 assert_eq "and family emits no rows" "0" "$(row_count)"
 
 reset_stub 'not json at all'
 run_datamuse rhyme lonely
-assert_nonzero "malformed JSON fails loudly" "$RC"
+assert_eq "malformed JSON exits 4" "4" "$RC"
 assert_eq "malformed JSON emits no partial TSV" "0" "$(row_count)"
-assert_contains "the parser error reaches stderr" "$ERR" "jq"
+assert_eq "malformed JSON prints exactly one stderr line" "1" "$(stderr_lines)"
+assert_contains "the stderr line names the unparsable reply" "$ERR" "unparsable reply"
 
 reset_stub '{"word":"only","score":1097}'
 run_datamuse rhyme lonely
-assert_nonzero "a JSON object where an array is expected fails" "$RC"
+assert_eq "a JSON object where an array is expected exits 4" "4" "$RC"
 assert_eq "and emits no rows" "0" "$(row_count)"
 
 reset_stub
@@ -297,6 +329,89 @@ assert_eq "family under a LIMIT override -> exit 0" "0" "$RC"
 assert_contains "family passes LIMIT to the near-rhyme request" "$(requests)" "rel_nry=stranger&md=s&max=40"
 assert_contains "family passes LIMIT to the consonance request" "$(requests)" "rel_cns=stranger&md=s&max=40"
 assert_eq "one side empty still yields the other side's rows" "1" "$(row_count)"
+
+reset_stub "$RHYME_JSON"
+run_datamuse rhyme lonely
+assert_eq "no key before 2027-02-01 -> exit 0" "0" "$RC"
+assert_eq "no key before 2027-02-01 still requests" "1" "$(request_count)"
+
+reset_stub "$RHYME_JSON"
+STUB_TODAY=20270131
+run_datamuse rhyme lonely
+assert_eq "no key on 2027-01-31 -> exit 0" "0" "$RC"
+
+for day in 20270201 20280615; do
+  reset_stub "$RHYME_JSON"
+  STUB_TODAY=$day
+  run_datamuse rhyme lonely
+  assert_eq "no key on $day exits 3" "3" "$RC"
+  assert_eq "no key on $day issues no request" "0" "$(request_count)"
+  assert_eq "no key on $day writes nothing to stdout" "" "$OUT"
+  assert_eq "no key on $day prints exactly one stderr line" "1" "$(stderr_lines)"
+  assert_contains "the stderr line names the variable" "$ERR" "DATAMUSE_API_KEY is not set"
+done
+
+reset_stub "$RHYME_JSON"
+STUB_TODAY=20270201
+set_key ""
+run_datamuse rhyme lonely
+assert_eq "an empty key once required exits 3" "3" "$RC"
+
+SECRET_KEY="dmk_Secret-Value.123"
+reset_stub "$RHYME_JSON"
+STUB_TODAY=20270201
+set_key "$SECRET_KEY"
+run_datamuse rhyme lonely
+assert_eq "a well-formed key once required -> exit 0" "0" "$RC"
+assert_eq "a well-formed key once required still requests" "1" "$(request_count)"
+assert_not_contains "the key is never a curl argument" "$(requests)" "$SECRET_KEY"
+assert_not_contains "the key never reaches stdout" "$OUT" "$SECRET_KEY"
+assert_not_contains "the key never reaches stderr" "$ERR" "$SECRET_KEY"
+
+reset_stub "$RHYME_JSON"
+STUB_TODAY=20270201
+set_key "$SECRET_KEY"
+STUB_EXIT=6
+run_datamuse rhyme lonely
+assert_eq "a failed request with a key exits 4" "4" "$RC"
+assert_not_contains "a failed request does not print the key" "$ERR" "$SECRET_KEY"
+
+for bad in "has space" "semi;colon" "$(printf 'line\nbreak')"; do
+  reset_stub "$RHYME_JSON"
+  set_key "$bad"
+  run_datamuse rhyme lonely
+  assert_eq "a malformed key exits 3" "3" "$RC"
+  assert_eq "a malformed key issues no request" "0" "$(request_count)"
+  assert_eq "a malformed key prints exactly one stderr line" "1" "$(stderr_lines)"
+  assert_contains "the stderr line says malformed" "$ERR" "DATAMUSE_API_KEY is malformed"
+  assert_not_contains "the malformed key is not echoed" "$ERR" "${bad%% *}"
+done
+
+reset_stub "$RHYME_JSON"
+set_key "$(printf 'x%.0s' {1..257})"
+run_datamuse rhyme lonely
+assert_eq "a key over 256 characters exits 3" "3" "$RC"
+
+reset_stub
+set_body near '[{"word":"danger","score":500,"numSyllables":2,"tags":["n"]}]'
+set_body cons 'not json'
+run_datamuse family stranger
+assert_eq "family with an unparsable second reply exits 4" "4" "$RC"
+assert_eq "and family emits no rows" "0" "$(row_count)"
+assert_eq "and prints exactly one stderr line" "1" "$(stderr_lines)"
+
+reset_stub
+STUB_TODAY=20270201
+run_datamuse --help
+assert_eq "--help needs no key once required" "0" "$RC"
+assert_contains "--help documents exit code 3" "$ERR" "3  API key missing"
+assert_contains "--help documents exit code 4" "$ERR" "4  request failed"
+assert_contains "--help documents DATAMUSE_API_KEY" "$ERR" "DATAMUSE_API_KEY=<key>"
+
+reset_stub
+STUB_TODAY=20270201
+run_datamuse rhyme
+assert_eq "a usage error stays exit 1 when the key is missing" "1" "$RC"
 
 [[ $FAILED -eq 0 ]] || exit 1
 echo "All cases passed ($CASE_NUM)."
