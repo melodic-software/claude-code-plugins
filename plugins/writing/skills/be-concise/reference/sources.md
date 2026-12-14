@@ -8,7 +8,7 @@
 - [Evidence on the reader model](#evidence-on-the-reader-model)
 
 Every rule in [`doctrine.md`](doctrine.md) is paraphrased from one of the
-sources below. Nothing upstream is vendored into this repository, and no
+sources below, unless its entry here names a part as our own. Nothing upstream is vendored into this repository, and no
 article is reproduced. An entry that records a figure from its basis is a
 stored value under this repository's upstream-drift convention, so it carries
 the claim, the basis with its URL, the as-of date and the recheck trigger that
@@ -123,10 +123,13 @@ expert readers prefer plain language.
 
 ### Microcontent (Loranger and Nielsen, 2017)
 
-Our use: property 1 cites this article for the announcement bullet: a headline
-or opening line has to stand on its own when the rest of the text is not
-available, and is phrased as a benefit to the reader or as addressing the
-reader's need. It takes no wording from the article beyond those few words.
+Our use: property 1 cites this article for the announcement bullet: headline
+text has to stand on its own when the rest of the text is not available, and an
+email subject line is phrased as a benefit to the reader or as addressing the
+reader's need. We apply both to the first line of an announcement; the
+"why would a stranger care?" test, the how-it-was-made opening and moving
+author-only figures lower are our own. It takes no wording from the article
+beyond those few words.
 
 - **Pointer**: when checking the announcement bullet against its source, fetch
   [Microcontent: How to Write Headlines, Page Titles, and Subject Lines](https://www.nngroup.com/articles/microcontent-how-to-write-headlines-page-titles-and-subject-lines/)
