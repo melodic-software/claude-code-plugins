@@ -134,6 +134,66 @@ class InventoryTest(unittest.TestCase):
         self.invoke(4)
         self.read(False)
 
+    def test_grouping_directories_have_a_separate_budget(self):
+        group = self.root / ".scratch"
+        group.mkdir()
+        for index in range(4097):
+            (group / str(index)).mkdir()
+        self.invoke()
+        self.assertEqual([r["path"] for r in self.read()["rows"]], [str(self.link)])
+        api = runpy.run_path(str(PROGRAM))
+        with patch.dict(api["Inventory"].visit.__globals__, SCAN_LIMIT=3):
+            scan = api["Inventory"]()
+            with self.assertRaisesRegex(api["IncompleteError"], "scan-limit"):
+                scan.visit(group)
+            self.assertIn("scan-limit", scan.issues)
+
+    def test_internal_file_links_do_not_hide_checkouts(self):
+        packages = self.root / ".npm-seed" / "node_modules"
+        commands = packages / ".bin"
+        commands.mkdir(parents=True)
+        (packages / "tool").write_text("untouched")
+        alias = commands / "tool"
+        alias.symlink_to("../tool")
+        self.invoke()
+        self.assertEqual(len(self.read()["rows"]), 1)
+        self.assertEqual((packages / "tool").read_text(), "untouched")
+        (self.home / "outside").write_text("untouched")
+        for target in (
+            "../missing",
+            "../missing/tool",
+            "../.bin",
+            "../tool/",
+            "../tool/.",
+            "../../../../outside",
+        ):
+            alias.unlink()
+            alias.symlink_to(target)
+            self.invoke(4)
+            self.assertIn("symlink-skipped", self.read(False)["issues"])
+
+    def test_only_the_optional_maintenance_include_may_be_absent(self):
+        folder = self.home / ".config/git"
+        folder.mkdir(parents=True)
+        maintenance = folder / "maintenance.inc"
+        self.git("config", "--global", "include.path", "~/.config/git/maintenance.inc")
+        self.invoke()
+        self.assertEqual(len(self.read()["rows"]), 1)
+        self.git(
+            "config", "--file", maintenance, "worktreeroot.path", self.home / "absent"
+        )
+        self.invoke(4)
+        self.read(False)
+        maintenance.unlink()
+        self.git("config", "--global", "include.path", "~/.config/git/other.inc")
+        self.invoke(4)
+        self.assertIn("invalid-root-or-include", self.read(False)["issues"])
+        (folder / "other.inc").write_text(
+            "[include]\npath = ~/.config/git/maintenance.inc\n"
+        )
+        self.invoke(4)
+        self.assertIn("invalid-root-or-include", self.read(False)["issues"])
+
     def test_old_or_extra_modes_never_start(self):
         for args in [(), ("--cleanup-only",), ("--report-only", "--root", "/")]:
             self.invoke(2, args)

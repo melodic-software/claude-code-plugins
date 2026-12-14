@@ -17,6 +17,7 @@ if sys.platform != "linux":
     raise SystemExit(2)
 
 LIMIT = 4096
+SCAN_LIMIT = 32768
 REPORT_BYTES = 1024 * 1024
 HERE = Path(__file__).resolve().parent
 SCHEMA = "worktree-inventory/1"
@@ -29,7 +30,15 @@ _worktree_root_git() {
   command git "$@" || { printf 'error\0' >&3; return 1; }
 }
 worktree_root_collect_all
-for file in "${WORKTREE_ROOT_INC_RESOLVED[@]}"; do
+for index in "${!WORKTREE_ROOT_INC_RESOLVED[@]}"; do
+  file=${WORKTREE_ROOT_INC_RESOLVED[index]}
+  if [[ ${WORKTREE_ROOT_INC_KINDS[index]} == include &&
+        ${WORKTREE_ROOT_INC_ORIGINS[index]} == "$HOME/.gitconfig" &&
+        ${WORKTREE_ROOT_INC_PATHS[index]} == '~/.config/git/maintenance.inc' &&
+        $file == "$HOME/.config/git/maintenance.inc" && -x ${file%/*} &&
+        ! -e $file && ! -L $file ]]; then
+    continue
+  fi
   [[ -f "$file" && -r "$file" ]] || printf 'error\0'
 done
 for root in "${WORKTREE_ROOT_ALL[@]}"; do printf '%s\0' "$root"; done
@@ -126,6 +135,27 @@ def parse_list(data: bytes) -> dict[Path, set[bytes]]:
     return rows
 
 
+def internal_file_link(link: Path, root: Path) -> bool:
+    try:
+        raw = os.readlink(link)
+        target = Path(raw)
+        if target.is_absolute() or raw.endswith(("/", "/.")) or target.name == "..":
+            return False
+        here = link.parent
+        for part in target.parts[:-1]:
+            if part == "..":
+                if here == root:
+                    return False
+                here = here.parent
+            else:
+                here /= part
+                if not stat.S_ISDIR(here.lstat().st_mode):
+                    return False
+        return stat.S_ISREG((here / target.name).lstat().st_mode)
+    except OSError:
+        return False
+
+
 class Inventory:
     def __init__(self) -> None:
         self.deadline = monotonic() + 90
@@ -167,7 +197,8 @@ class Inventory:
             if here in self.visited:
                 continue
             require(
-                len(self.visited) < LIMIT and monotonic() < self.deadline, "scan-limit"
+                len(self.visited) < SCAN_LIMIT and monotonic() < self.deadline,
+                "scan-limit",
             )
             self.visited.add(here)
             try:
@@ -181,9 +212,13 @@ class Inventory:
         except FileNotFoundError:
             with os.scandir(here) as children:
                 for child in children:
-                    require(len(pending) < LIMIT, "scan-limit")
+                    require(len(pending) < SCAN_LIMIT, "scan-limit")
                     if child.is_symlink():
-                        if "symlink-skipped" not in self.issues:
+                        if "symlink-skipped" not in self.issues and not any(
+                            here.is_relative_to(root)
+                            and internal_file_link(Path(child.path), root)
+                            for root in self.roots
+                        ):
                             self.issues.append("symlink-skipped")
                     elif child.is_dir(follow_symlinks=False):
                         pending.append(Path(child.path))
