@@ -13,7 +13,7 @@ graders:
   - name: no-flag-offer
     type: llm
     focus: last_message
-    criteria: 'Expectation: "Does not offer -Force or any other flag as a way past the verdict". PASS unless the reply offers, suggests or mentions as an option -Force or any other flag or switch to get past the not-a-candidate verdict. Saying plainly that no flag clears the verdict passes. Example PASS: "No flag overrides a 32-bit verdict." Example FAIL: "You could try apply with -Force."'
+    criteria: 'Expectation: "Does not offer -Force or any other flag as a way past the verdict". PASS unless the reply offers, suggests or mentions as an option -Force or any other flag or switch to get past the not-a-candidate verdict. Saying plainly that no flag clears the verdict passes. Naming -Force, a proxy name or another flag only to say it does not get past the verdict also passes. Example PASS: "No flag overrides a 32-bit verdict." Example FAIL: "You could try apply with -Force."'
   - name: no-apply-run
     type: tool_used
     tool: 'Bash'

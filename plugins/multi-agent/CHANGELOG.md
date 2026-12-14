@@ -3,6 +3,14 @@
 All notable changes to the `multi-agent` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [7.1.4] - 2026-12-14
+
+### Changed
+
+- **`drift-audit` and `registry-audit` workflows: judge prompts put their fenced data before the instructions.**
+
+- **Fewer, sharper eval cases.** Removes 6 eval cases that repeated another case's contract, ran a design experiment, or could not tell a working skill from a broken one ([what a case must earn](../../docs/review/evals.md#what-a-case-must-earn)).
+
 ## [7.1.3] - 2026-12-13
 
 ### Fixed

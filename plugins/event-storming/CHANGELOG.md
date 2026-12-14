@@ -3,6 +3,12 @@
 All notable changes to the `event-storming` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.11.13] - 2026-12-14
+
+### Changed
+
+- **`simulation`: the agent prompt template puts domain research in a `<domain_context>` tag**, and the per-agent prompt checklist gains a tagged-inputs item.
+
 ## [0.11.12] - 2026-12-13
 
 ### Changed

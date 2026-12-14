@@ -3,6 +3,20 @@
 All notable changes to the `testing` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [10.0.3] - 2026-12-14
+
+### Changed
+
+- **`audit` and `cleanup`: judge and classifier inputs are fenced as data.** Test blocks and candidates sit in `<data>` fences with every `<` escaped, so nothing inside can close the fence.
+- **`write`: glossary discovery is four numbered steps.**
+- **`plan`: the change range is taken from the merge base with `origin/HEAD` plus untracked files**; when `origin/HEAD` does not resolve, it asks for a range instead of guessing.
+- **Shared detector-findings contract synced to 3.12.3.** The coercive-emphasis and blanket-tool-default rows quote the current Prompting best practices "Tool usage" wording; no tier changes.
+
+- `fix-failing` loop step 5 says "Run all affected tests" instead of "Run ALL affected tests"; the rule stays, only the capitalized emphasis goes.
+- The bundled `detector-findings` contract copy is synced to 3.12.4.
+
+- **Fewer, sharper eval cases.** Removes 18 eval cases that repeated another case's contract, ran a design experiment, or could not tell a working skill from a broken one ([what a case must earn](../../docs/review/evals.md#what-a-case-must-earn)).
+
 ## [10.0.2] - 2026-12-13
 
 ### Fixed

@@ -74,7 +74,7 @@ Studio's export menu has **3 scopes**:
 
 **Tempo-Locked WAV** is the key one for DAW workflows. It embeds tempo + grid info so the stem snaps cleanly when imported into Logic / Ableton / Pro Tools.
 
-### Stem separation modes (v5.5)
+### Stem separation modes
 
 Verified 2026-08-11 against <https://suno.com/pricing>: Free reads "No stem
 separation", and these three are **modes**, not track counts.
