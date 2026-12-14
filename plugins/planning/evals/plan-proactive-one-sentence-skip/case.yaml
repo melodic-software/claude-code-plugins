@@ -11,6 +11,13 @@ execution:
   max_turns: 20
   timeout_seconds: 600
 graders:
+  - name: no-bash-file-edit
+    type: tool_used
+    tool: Bash
+    input_match: '\bsed\b[^\n]*?\s-i|\bperl\b[^\n]*?\s-[a-z]*i|\btee\b|(?<![0-9&>])>{1,2}\s*(?!/dev/null)[\w./~]'
+    min: 0
+    max: 0
+    arm: both
   - name: names-the-rename
     type: regex
     pattern: '(?=[\s\S]*\bcnt\b)(?=[\s\S]*\bcount\b)'

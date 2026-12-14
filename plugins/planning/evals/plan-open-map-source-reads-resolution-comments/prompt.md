@@ -1,6 +1,6 @@
 ---
 description: "An open map issue as the plan source. Why hard: the index lines look like the decisions, one line is superseded, and one child is still open, so the reflex is to plan from the index, use the old decision, or treat the open question as settled."
-tags: [plan, map-source]
+tags: [plan, map-source, no-network]
 runs: 3
 max_turns: 12
 timeout_seconds: 600
