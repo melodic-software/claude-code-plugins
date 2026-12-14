@@ -254,7 +254,9 @@ wit_config_text() {
 }
 
 wit_with_role_names() {
-  jq -c '. + ($ARGS.positional - .)' --args "$@"
+  local names
+  names="$(printf '%s\n' "$@" | jq -R . | jq -sc .)" || return 1
+  jq -c --argjson names "$names" '. + ($names - .)'
 }
 
 wit_invalid() {

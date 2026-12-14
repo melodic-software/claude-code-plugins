@@ -107,7 +107,8 @@ if ((status_named)); then
     IFS=',' read -ra requested <<<"$labels"
     for label in "${requested[@]+"${requested[@]}"}"; do
       state="${label#status: }"
-      roles="$(wit_hold_role_names "$state")"
+      roles="$(wit_hold_role_names "$label")"
+      [[ "$roles" != "$label" ]] || roles="$(wit_hold_role_names "$state")"
       if [[ "$roles" == "$state" ]]; then
         match="$(grep -xF -m1 -- "$state" <<<"$options")"
       else
