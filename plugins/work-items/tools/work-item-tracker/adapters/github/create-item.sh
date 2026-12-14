@@ -79,7 +79,7 @@ degrade_type() {
 }
 
 requested_labels="$labels"
-status_field="" status_value="" status_named=0 hold_label=""
+status_field="" status_value="" status_named=0 hold_label="" hold_kept=0
 hold_states="$(wit_hold_states_json | jq -r '.[]')" || exit "$EX_INTERNAL"
 default_hold_states="$(wit_default_hold_states_json | jq -r '.[]')" || exit "$EX_INTERNAL"
 status_names="$(printf '%s\n' ${hold_states:+"$hold_states"} "$default_hold_states" \
@@ -131,6 +131,7 @@ if ((status_named)); then
       gated="${WIT_HUMAN_GATED_LABEL:-$WIT_DEFAULT_HUMAN_GATED_LABEL}"
       if ! grep -qxF -- "$gated" <<<"${kept//,/$'\n'}"; then
         hold_label="$gated"
+        grep -qixF -- "$gated" <<<"${kept//,/$'\n'}" && hold_kept=1
         kept="${kept:+$kept,}$gated"
       fi
     fi
@@ -173,7 +174,21 @@ if ((native)) && [[ -n "$parent" ]]; then
   fi
 fi
 
+# gh issue create refuses a --label the repository lacks, where POST /issues
+# creates it, so the native create first makes sure the hold label exists.
+ensure_hold_label() {
+  local encoded
+  encoded="$(jq -rn --arg label "$hold_label" '$label | @uri')" || exit "$EX_INTERNAL"
+  wit_gh_capture read api "repos/$target_repo/labels/$encoded" && return 0
+  wit_gh_capture write api --method POST "repos/$target_repo/labels" -f "name=$hold_label" && return 0
+  wit_gh_capture read api "repos/$target_repo/labels/$encoded" && return 0
+  printf 'create-item: could not find or make %s, the label that holds the item until its Work status is written (%s); created nothing\n' \
+    "$hold_label" "${WIT_GH_ERR:0:300}" >&2
+  exit "$(wit_map_gh_error "$WIT_GH_ERR")"
+}
+
 if ((native)); then
+  [[ -z "$hold_label" ]] || ensure_hold_label
   args=(issue create -R "$target_repo" --title "$title" --body "$body")
   [[ -z "$type" ]] || args+=(--type "$type")
   IFS=',' read -ra label_list <<<"$labels"
@@ -248,7 +263,7 @@ if [[ -n "$status_value" ]]; then
       wit_emit_item "${target_repo%%/*}" "${target_repo##*/}" "$number"
       exit "$EX_INTERNAL"
     fi
-  elif [[ -n "$hold_label" ]]; then
+  elif [[ -n "$hold_label" ]] && ((! hold_kept)); then
     encoded="$(jq -rn --arg label "$hold_label" '$label | @uri')" || exit "$EX_INTERNAL"
     if ! wit_gh_capture write api --method DELETE "repos/$target_repo/issues/$number/labels/$encoded"; then
       printf 'create-item: set the Work status of %s#%s to %s but could not remove %s, the label it was created with to hold it (%s)\n' \

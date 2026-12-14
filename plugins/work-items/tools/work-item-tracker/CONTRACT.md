@@ -332,10 +332,12 @@ when the value it could not write is a hold state, printing the created item; wh
 that label write fails too, it prints the created item and exits `1`, never the retryable `8`, so a
 retry cannot file a duplicate. When a requested status is a hold state, it creates the item with
 the human-gated role label as well, so the item is held from creation, and removes that label once
-the Work status is written (a failed removal is a warning; a requested human-gated label stays).
-After a failed hold-state write the label stays, holding the item while its Work status is unset,
-and it exits before any native-status write: the person who sets the Work status by hand sets that
-too. A caller that gets exit `1` with
+the Work status is written. A failed removal is a warning. A requested human-gated label that is no
+Work status option, in any letter case, stays. Before the native create, which refuses a label the
+repository lacks, it reads that label and makes it when missing; when it can do neither it creates
+nothing and exits non-zero. After a failed hold-state write the label stays, holding the item while
+its Work status is unset, and it exits before any native-status write: the person who sets the Work
+status by hand sets that too, and removes the human-gated label unless the item was asked to carry it. A caller that gets exit `1` with
 a printed item reports that item and does not create it again.
 
 `create-item --parent <id>` creates nothing when the parent already has a child with the same

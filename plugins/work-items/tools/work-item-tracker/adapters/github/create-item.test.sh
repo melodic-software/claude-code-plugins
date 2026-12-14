@@ -104,7 +104,21 @@ api)
       exit 1
     fi
     ;;
+  *"--method POST repos/o/r/labels -f name="*)
+    if [[ -n "${GH_STUB_LABEL_CREATE_ERR:-}" ]]; then
+      printf '%s\n' "$GH_STUB_LABEL_CREATE_ERR" >&2
+      exit 1
+    fi
+    printf '{}\n'
+    ;;
   *"--method POST"*) printf '42\n' ;;
+  "api repos/o/r/labels/"*)
+    if [[ -n "${GH_STUB_LABEL_MISSING:-}" ]]; then
+      printf 'gh: Not Found (HTTP 404)\n' >&2
+      exit 1
+    fi
+    printf '{}\n'
+    ;;
   *"/labels?"*) printf '%b' "${GH_STUB_LABELS-type: bug\ntype: feature\ntype: task\n}" ;;
   *"repos/{owner}/{repo}"*) printf 'o/r\n' ;;
   *"--jq .full_name") printf '%s\n' "${2#repos/}" ;;
@@ -241,6 +255,24 @@ EOF
   assert_contains "create-item still holds the item with the human-gated label when both later writes fail" "$(<"$STUB/calls.log")" \
     "api --method POST repos/o/r/issues -f title=t -f body=b -f labels[]=a -f labels[]=gated --jq .number"
   rm -f "$STUB/calls.log"
+  OUT="$(GH_STUB_VERSION=2.94.0 GH_STUB_FIELDS='48484079 needs-human\n' run_create --title t --body b --labels a,needs-human --repo o/r)"
+  CALLS="$(<"$STUB/calls.log")"
+  assert_contains "create-item on the native path checks the hold label exists" "$CALLS" "api repos/o/r/labels/needs-human"
+  assert_contains "create-item on the native path creates a held item with the hold label" "$CALLS" "issue create -R o/r --title t --body b --label a --label needs-human"
+  assert_not_contains "create-item on the native path makes no label that exists" "$CALLS" "--method POST repos/o/r/labels"
+  OUT="$(GH_STUB_LABEL_MISSING=1 GH_STUB_VERSION=2.94.0 GH_STUB_FIELDS='48484079 needs-human\n' run_create --title t --body b --labels a,needs-human --repo o/r)"
+  assert_eq "create-item on the native path makes a missing hold label, then creates the item" "github:o/r#42" "$(jq -r '.id' <<<"$OUT")"
+  assert_contains "create-item on the native path makes the missing hold label" "$(<"$STUB/calls.log")" "api --method POST repos/o/r/labels -f name=needs-human"
+  OUT="$(GH_STUB_LABEL_MISSING=1 GH_STUB_LABEL_CREATE_ERR='gh: Server Error (HTTP 502)' GH_STUB_VERSION=2.94.0 GH_STUB_FIELDS='48484079 needs-human\n' run_create --title t --body b --labels a,needs-human --repo o/r 2>"$STUB/err")"
+  rc=$?
+  assert_eq "create-item that cannot make the hold label exits non-zero" "1" "$((rc != 0))"
+  assert_eq "create-item that cannot make the hold label prints no item" "" "$OUT"
+  assert_not_contains "create-item that cannot make the hold label creates nothing" "$(<"$STUB/calls.log")" "issue create"
+  assert_contains "create-item says it created nothing" "$(<"$STUB/err")" "could not find or make needs-human"
+  OUT="$(GH_STUB_VERSION=2.94.0 GH_STUB_FIELDS='48484079 ready\n' run_create --title t --body b --labels a,status:\ ready --repo o/r)"
+  assert_not_contains "create-item with no hold state reads no hold label" "$(<"$STUB/calls.log")" "repos/o/r/labels/"
+  OUT="$(GH_STUB_VERSION=2.45.0 GH_STUB_FIELDS='48484079 needs-human\n48484079 needs-owner-decision\n' run_create --title t --body b --labels a,Needs-Human,needs-owner-decision --repo o/r)"
+  assert_not_contains "create-item removes no hold label the caller asked for in another case" "$(<"$STUB/calls.log")" "--method DELETE"
   OUT="$(GH_STUB_VERSION=2.45.0 GH_STUB_FIELDS='48484079 needs-human\n' GH_STUB_DEL_LABEL_ERR='gh: Server Error (HTTP 502)' run_create --title t --body b --labels a,needs-human --repo o/r 2>"$STUB/err")"
   assert_eq "create-item exits 0 when only the hold label removal fails" "0" "$?"
   assert_contains "create-item names the hold label it could not remove" "$(<"$STUB/err")" "could not remove needs-human"
