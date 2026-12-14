@@ -176,6 +176,11 @@ EOF
     "-f labels[]=gated"
   assert_eq "create-item writes no field value for that role label" "absent" "$([[ -f "$STUB/field.json" ]] && echo present || echo absent)"
   rm -f "$STUB/calls.log"
+  OUT="$(WIT_HUMAN_GATED_LABEL='status: gated' WIT_HOLD_STATES_JSON='["needs-human","status: gated"]' GH_STUB_FIELDS='48484079 ready\n48484079 gated\n' run_create --title t --body b --labels status:\ gated --repo o/r)"
+  assert_contains "create-item keeps a prefixed role label whose bare option is no hold state" "$(<"$STUB/calls.log")" \
+    "-f labels[]=status: gated"
+  assert_eq "create-item writes no field value for that prefixed role label" "absent" "$([[ -f "$STUB/field.json" ]] && echo present || echo absent)"
+  rm -f "$STUB/calls.log"
   OUT="$(WIT_HUMAN_GATED_LABEL=gated WIT_HOLD_STATES_JSON='["needs-human"]' GH_STUB_FIELDS='48484079 ready\n48484079 gated\n' run_create --title t --body b --labels gated --repo o/r)"
   assert_contains "create-item keeps a role label matching an option that is no configured hold state" "$(<"$STUB/calls.log")" \
     "-f labels[]=gated"
