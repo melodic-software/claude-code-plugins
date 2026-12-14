@@ -1364,12 +1364,32 @@ class RunValidityTest(unittest.TestCase):
         proc, _ = self.bash_trace("sb-protected/out/trace.jsonl", [(True, text, clean)])
         self.assertIn("check session started: PASS", proc.stdout)
 
+    def test_a_read_only_github_workflows_write_in_the_workspace_passes(self):
+        for name, text, command in (
+            (
+                "sb-workflows-sed",
+                "Exit code 1\nsed: couldn't open temporary file"
+                " .github/workflows/scripts/sedeh7CgY: Read-only file system",
+                "sed -i 's/a/b/' .github/workflows/scripts/pick-label.sh",
+            ),
+            (
+                "sb-workflows-python",
+                "Exit code 1\nOSError: [Errno 30] Read-only file system:"
+                " '.github/workflows/scripts/pick-label.sh'",
+                "python3 - <<'E'\nopen('.github/workflows/scripts/pick-label.sh','w')\nE",
+            ),
+        ):
+            proc, _ = self.bash_trace(name + "/out/trace.jsonl", [(True, text, command)])
+            self.assertIn("check session started: PASS", proc.stdout, name)
+
     def test_a_read_only_unprotected_path_beside_a_protected_one_is_invalid(self):
         for name, path in (
             ("sb-protected-and-not", "dist/app.js"),
             ("sb-claude-lookalike", ".claude-notes"),
             ("sb-claude-unprotected", ".claude/cache/out.json"),
             ("sb-git-lookalike", ".git/ORIG_HEAD.lock"),
+            ("sb-github-unprotected", ".github/scripts/build.sh"),
+            ("sb-workflows-lookalike", ".github/workflows-old/ci.yml"),
         ):
             text = (
                 "Exit code 1\n"

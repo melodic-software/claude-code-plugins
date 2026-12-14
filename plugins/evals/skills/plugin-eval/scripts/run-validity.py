@@ -427,7 +427,7 @@ SANDBOX_PROTECTED = tuple(
         " .claude/agents .claude/commands .claude/hooks .claude/workflows"
         " .claude/scheduled_tasks.json .claude/.cc-writes .mcp.json .bashrc"
         " .bash_profile .profile .zshrc .zprofile .gitconfig .vscode .idea"
-        " .git/hooks .git/config"
+        " .git/hooks .git/config .github/workflows"
     ).split()
 )
 MIN_BASH_CALLS = 2
@@ -972,7 +972,9 @@ def sandbox_protected(path):
     """True when a relative path, so one in the workspace, is one
     SANDBOX_PROTECTED names or lies inside one: the shell sandbox write-protects
     those by design (https://code.claude.com/docs/en/sandboxing#protected-paths;
-    .claude/.cc-writes per https://github.com/anthropics/claude-code/issues/79945),
+    .claude/.cc-writes per https://github.com/anthropics/claude-code/issues/79945;
+    .github/workflows as the eval sandbox refuses it while the same run's Bash
+    commits, per https://github.com/melodic-software/claude-code-plugins/issues/19645),
     so a read-only refusal there is the sandbox working."""
     if rooted(path):
         return False
