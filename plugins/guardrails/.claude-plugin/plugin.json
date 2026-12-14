@@ -163,7 +163,7 @@
     "block_foreground_wait_enabled": {
       "type": "boolean",
       "title": "Block-foreground-wait guard",
-      "description": "Denies a foreground Bash command that waits with an until loop or a --watch flag, with the reason to set run_in_background or use the Monitor tool. A call with run_in_background set to true passes. On by default.",
+      "description": "Moves a foreground Bash command that waits with an until loop or a --watch flag to the background (run_in_background). Denies it where that cannot apply, such as an injected skill command, and when it runs gh or monitor-poll.sh. A call with run_in_background set to true passes. On by default.",
       "default": true
     },
     "block_foreground_wait_script_runners": {
@@ -272,5 +272,5 @@
       "default": ""
     }
   },
-  "version": "6.5.11"
+  "version": "7.0.0"
 }

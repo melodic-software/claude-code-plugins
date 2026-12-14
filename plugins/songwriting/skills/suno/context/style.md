@@ -1,25 +1,30 @@
 # Style lane: full reference
 
-The style/genre prompt tells Suno **what kind of song to make**. v5/v5.5 expanded this field from ~200 chars (v4) to ~1,000 chars, and adherence to nuanced descriptors improved dramatically. Treat the style prompt as a layered tag list, not a sentence.
+The style/genre prompt tells Suno **what kind of song to make**. On v6, write it as **descriptive natural language**: short phrases and clauses work, and a comma-separated head followed by description is still acceptable. No source has tested whether full sentences beat a tag list, so this file claims neither.
+
+- **Pointer**: when checking how v6 reads style prompts, fetch the [v6 FAQ](https://help.suno.com/en/articles/13924481) live; correlate with the Custom Mode section of Suno's [llms.txt](https://suno.com/llms.txt), last updated before v6.
+
+**Variety slider.** Set it to 0 when the style prompt must reach the model as written ([features.md](features.md#what-v6-changes-for-prompting)).
 
 ## Character budgets (reported limits)
 
 | Field | Limit | Notes |
 |-------|-------|-------|
-| Style prompt (v5/v5.5) | **~1,000 chars** | Late-prompt attention may decay; silent truncation is unverified. Front-load critical content. |
-| Style prompt (v4 legacy) | ~200 chars | Out of scope for this skill, noted for orientation |
-| Lyrics | **5,000-char hard cap** (v4.5/v5/v5.5) | 3,000 was the v4-era cap. Quality sweet spot stays **~3,000** (line counts: [lyrics.md](lyrics.md#best-practices)). Past that Suno rushes, skips sections, or cuts output short. |
-| Title | **~100 chars** | Up from ~80 in v4. Minimal or no known effect on musical output; community reports differ |
+| Style prompt | **~1,000 chars** | Reported before v6; unverified on v6. Late-prompt attention may decay; silent truncation is unverified. Front-load critical content. |
+| Lyrics | **5,000-char hard cap** (reported before v6; unverified on v6) | Quality sweet spot stays **~3,000** (line counts: [lyrics.md](lyrics.md#best-practices)). Past that Suno rushes, skips sections, or cuts output short. |
+| Title | **~100 chars** | Minimal or no known effect on musical output; community reports differ |
 | Exclude (Custom mode Advanced Options) | Free-text box | Same vocabulary as inline negatives |
 
-**Re-verified 2026-07-18.** Current third-party testers agree the lyrics hard cap is **5,000 chars on v4.5/v5/v5.5**; 3,000 was the v4-and-earlier cap. ~3,000 remains the practical quality budget, not a hard cap. No official Suno page states field limits. Sources: [hookgenius character limits](https://hookgenius.app/learn/suno-character-limits/), [aimusicapi cheat sheet, 2026-07-03](https://aimusicapi.ai/en/blog/suno-ai-prompt-character-limits).
+Third-party testers agreed on a **5,000-char** lyrics hard cap for the models before v6; no v6 test of the limits was found. ~3,000 remains the practical quality budget, not a hard cap. No official Suno page states field limits. Sources: [hookgenius character limits](https://hookgenius.app/learn/suno-character-limits/), [aimusicapi cheat sheet, 2026-07-03](https://aimusicapi.ai/en/blog/suno-ai-prompt-character-limits).
 
-**Recheck trigger:** hookgenius or the aimusicapi cheat sheet revises the lyrics hard cap or quality-threshold figures above, **or** an official Suno page states style-prompt / lyrics / title character limits directly. Not a date.
+**Recheck trigger:** hookgenius or the aimusicapi cheat sheet revises the lyrics hard cap or quality-threshold figures above or tests them on v6, **or** an official Suno page states style-prompt / lyrics / title character limits directly. Not a date.
 
-## The 6-layer formula
+## The six layers
 
-Lay the prompt out in this order. That early tags weigh more is rated LOW-MEDIUM, for terse
-comma-separated prompts only ([power-tips.md](power-tips.md)).
+Cover all six layers below. They are a **checklist of what to include, not a required format or
+order**: each layer can be a phrase, a clause, or a term in a comma-separated head. That earlier
+terms weigh more is rated LOW-MEDIUM, for terse comma-separated prompts only
+([power-tips.md](power-tips.md)).
 
 ### Layer 1: Genre / subgenre
 
@@ -57,15 +62,15 @@ Good: `breathy`, `raspy`, `intimate`, `belted`, `airy`, `warm`, `nasal`, `chesty
 
 Bad (zero effect): `amazing`, `epic`, `beautiful`, `incredible`, `perfect`, `stunning`
 
-**v5.5 caveat:** when using Voices or Custom Models, **drop gender/tone descriptors entirely**. They conflict with the personalization layer.
+**Voices / Custom Models caveat:** when using Voices or Custom Models, **drop gender/tone descriptors entirely**. They conflict with the personalization layer.
 
 ### Layer 5: BPM (numeric)
 
-**Numbers beat descriptors.** Numeric BPM adherence is reported as high on v5.5 and better than on v4; no source publishes a rate, so state none. Descriptors like "fast" drift ±20 BPM.
+**Numbers beat descriptors.** Numeric BPM adherence was reported as high on the models before v6; no source publishes a rate, and none was found for v6, so state none. Descriptors like "fast" drift ±20 BPM.
 
 **Recheck trigger:** a first-party Suno page or a community source states a measured BPM adherence rate together with its method. Not a date.
 
-Syntax: `128 BPM`, `95 BPM`, `174 BPM`. Place after instrumentation/vocals, before production.
+Syntax: `128 BPM`, `95 BPM`, `174 BPM`, as a term or inside a clause (`a steady 95 BPM groove`).
 
 | Genre sweet spot | BPM |
 |------------------|-----|
@@ -97,9 +102,9 @@ The final layer paints the **acoustic environment**, what makes a track sound "p
 - **Layering**: `layered whispers`, `filtered percussion swell`, `ambient pads underneath`
 - **Tonal character**: `dusty`, `sub-bass`, `glassy`, `warm`, `analog warmth`, `gritty`, `polished`
 
-## Tag count sweet spot
+## Descriptor count sweet spot
 
-**5-8 distinct tags** is the working range:
+**5-8 distinct descriptors** is the working range, whether written as terms or clauses:
 
 - Fewer than 4 → output is generic
 - 5-8 → coherent, recognizable style
@@ -120,7 +125,7 @@ The `no X` syntax is community-attested. No source establishes that negatives mu
 
 **Exclude field (Custom mode Advanced Options):** a separate free-text box for unwanted elements. Use the same vocabulary. The Exclude field has stronger effect than inline negatives in some cases. Try both if one fails.
 
-**Highest-signal v5.5 negatives:**
+**Highest-signal negatives (reported before v6):**
 
 - `no autotune`: pushes toward raw, organic vocals
 - `no reverb wash`: pushes toward dry, present mix
@@ -144,16 +149,23 @@ The `no X` syntax is community-attested. No source establishes that negatives mu
 
 ## Working examples
 
-**Pop:**
+**Pop (descriptive):**
 
 ```text
-synth-pop, 80s-inspired, euphoric and nostalgic,
-shimmering analog synths, warm Moog bass, punchy drum machine,
-ethereal female vocals with reverb tail, 118 BPM,
-polished radio-ready production, no autotune
+Euphoric, nostalgic 80s-inspired synth-pop. Shimmering analog synths ride a warm Moog bass and a
+punchy drum machine, with an ethereal female vocal trailing reverb. 118 BPM, polished radio-ready
+production, no autotune.
 ```
 
-Char count: ~210. Plenty of headroom.
+Char count: ~230. Plenty of headroom.
+
+**Pop (comma-separated head, then description):**
+
+```text
+synth-pop, 80s-inspired, 118 BPM. Euphoric and nostalgic, shimmering analog synths over warm Moog
+bass and a punchy drum machine, ethereal female vocal with a reverb tail, polished radio-ready
+production, no autotune
+```
 
 **Indie folk:**
 

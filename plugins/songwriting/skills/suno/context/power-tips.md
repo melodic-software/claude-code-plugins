@@ -13,7 +13,7 @@
 - [The "describe this song" technique](#the-describe-this-song-technique)
 - [Empirical Custom Model trick](#empirical-custom-model-trick)
 - [Bonus: rotating prompt synonyms across regenerations](#bonus-rotating-prompt-synonyms-across-regenerations)
-- [v5.5-specific empirical findings (post-March 2026)](#v55-specific-empirical-findings-post-march-2026)
+- [Findings reported before v6 (re-test on v6)](#findings-reported-before-v6-re-test-on-v6)
 - [Confidence note](#confidence-note)
 
 Techniques here are community-reported and **not Suno-documented**. Exact magnitudes vary by prompt.
@@ -32,15 +32,15 @@ Pair with `tips.md` (lyric-side performance tricks) and `lyrics.md` "Per-section
 - **Middle-tag softening (roughly 4-7): still unsourced, in either direction.** The post above says nothing about middle positions, and nothing else found does either. This half stays an untested rule of thumb; do not let the sourcing of the first half carry it.
 - **Grouping negatives at the end is an organizational convention.** No source establishes that end-placement changes exclusion weight; the `no X` syntax itself is community-attested. Searched for directly: no source addresses placement at all.
 
-**Era caveat, and it changes the reading.** That post is from 2024 (v3/v4 era), and the front-loading it supports is about terse comma-separated token lists, not the conversational prompts this skill targets for v5.5. Treat front-loading as attested for the terse comma-separated form and **unverified for v5.5 conversational prompts**.
+**Era caveat, and it changes the reading.** That post is from 2024 (v3/v4 era), and the front-loading it supports is about terse comma-separated token lists, not the descriptive natural-language prompts this skill targets for v6. Treat front-loading as attested for the terse comma-separated form and **unverified for v6 descriptive prompts**.
 
-- **Pointer**: when deciding whether front-loading carries over to v5.5 conversational prompts, fetch [the archived capture of help.suno.com article 5782849](https://web.archive.org/web/20260902202656/https://help.suno.com/en/articles/5782849), Suno's v4.5 prompting guidance, as the correlate note; no docs page covers v5.x style-prompt ordering.
+- **Pointer**: when deciding whether front-loading carries over to v6 descriptive prompts, fetch the [v6 FAQ](https://help.suno.com/en/articles/13924481) for how v6 reads style prompts, and [the archived capture of help.suno.com article 5782849](https://web.archive.org/web/20260902202656/https://help.suno.com/en/articles/5782849), Suno's pre-v6 prompting guidance, as the correlate note; no docs page covers v6 style-prompt ordering.
 
 Practical: if mood matters more than genre for a specific song, lead with mood. If a single instrument is the song's signature, name it before the genre. Cheap to try.
 
 **Also first-party on ordering:** [how-to-make-beats](https://web.archive.org/web/20260420183956/https://suno.com/hub/how-to-make-beats) (live `suno.com/hub/how-to-make-beats` 404s as of 2026-08-21; this April 2026 snapshot still carries the quote), fetched 2026-08-12. Suno *"reads prompts as structured instructions. A clear hierarchy matters … A strong prompt follows this order: tempo, genre, rhythm style, instruments, and mood."* That prescribes an ordering of descriptor **categories** and is scoped to beat-making, so it corroborates "order is meaningful" without speaking to per-tag weight.
 
-**Recheck trigger:** Suno documents style-prompt ordering for v5 or later, **or** an r/SunoAI thread dated to the v5.x era tests front-loading on conversational prompts, **or** a re-read finds the cited post no longer carrying its Key Insight 1. Not a date.
+**Recheck trigger:** Suno documents style-prompt ordering for v6 descriptive prompts, **or** an r/SunoAI thread dated to the v6 era tests front-loading on v6 descriptive prompts, **or** a re-read finds the cited post no longer carrying its Key Insight 1. Not a date.
 
 ## Genre fusion: anchor and accent
 
@@ -76,7 +76,7 @@ Verified 2026-08-12; each web page below fetched live by `curl` (bodies arrived 
 - r/SunoAI [*"Expanded Insight and Guidance on Suno Style Prompt Writing"*](https://www.reddit.com/r/SunoAI/comments/1h4zc7e/expanded_insight_and_guidance_on_suno_style/), 13 votes / 28 comments: "Key Insight 1: Order Matters"; first descriptors set the stage, later ones add flavor. **2024, v3/v4 era.**
 - r/SunoAI [*"Style order"*](https://www.reddit.com/r/SunoAI/comments/1g5qzes/style_order/), 1 vote / 2 comments: a single-run comma-swap anecdote, **and** a reply asserting no particular order is needed. Cited for the split and for the test design it suggests, not for a verdict.
 
-**Not officially documented.** `help.suno.com` articles [5782849](https://web.archive.org/web/20260902202656/https://help.suno.com/en/articles/5782849) (1,177 chars, whole) and [5782977](https://web.archive.org/web/20250513204947/https://help.suno.com/en/articles/5782977) (805 chars, whole) were read verbatim on 2026-08-12 (the live URLs now return 404; the links are archived captures) and neither addresses genre order or fusion; 5782849 bears on v4.5+ prompt style instead (see the era caveat under "Tag order"). That absence is scoped to those two pages, not to Suno's documentation as a whole.
+**Not officially documented.** `help.suno.com` articles [5782849](https://web.archive.org/web/20260902202656/https://help.suno.com/en/articles/5782849) (1,177 chars, whole) and [5782977](https://web.archive.org/web/20250513204947/https://help.suno.com/en/articles/5782977) (805 chars, whole) were read verbatim on 2026-08-12 (the live URLs now return 404; the links are archived captures) and neither addresses genre order or fusion; 5782849 bears on pre-v6 prompt style instead (see the era caveat under "Tag order"). That absence is scoped to those two pages, not to Suno's documentation as a whole.
 
 **Recheck trigger:** Suno's help center or blog publishes guidance on style-prompt ordering or genre blending; **or** a second independent community source states genre-order weighting, which would meet the ladder's Reddit-consensus clause; **or** anyone publishes a repeated or seed-controlled order comparison, which would settle the position question the anecdote above cannot; **or** a read-time re-fetch finds any source above no longer carrying its quoted text; **or** the sunopromptpro.com guide, or an archived capture of it, comes back live, which restores it as a link. Not a date.
 
@@ -242,15 +242,9 @@ After 3-4 regenerations on identical prompt, output diminishes (community-report
 
 Same intent, different wording. Often unblocks stuck regenerations.
 
-## v5.5-specific empirical findings (post-March 2026)
+## Findings reported before v6 (re-test on v6)
 
-These are tips discovered after v5.5 release. Several contradict earlier-era advice, flagged where applicable.
-
-### v5.5 = personalization layer over v5 audio engine
-
-v5.5 is not a new audio model; it's v5's audio engine + Voices/Custom Models/My Taste personalization layers stacked on top.
-
-Practical implication: **detailed prompts override My Taste**; vague prompts let it dominate. If output feels repetitive across sessions, prompt more verbosely to neutralize My Taste's silent biasing.
+Community reports from the models v6 retired. None has been re-tested on v6: treat each as a lead to re-test, not as v6 behavior.
 
 ### Voice Audio Influence: raise it when resemblance is poor
 
@@ -264,9 +258,9 @@ Full detail in [voices.md](voices.md#audio-influence-with-an-active-voice).
 
 **Single clip with intentional dynamic variety beats multiple flat-dynamic clips.** Suno's auto-windowing picks the most-frequent dynamic from training material; a single varied clip exposes your full range to the picker.
 
-### Delivery tags are now per-section local in v5.5
+### Delivery tags act per section
 
-`[Whispered]`, `[Belted]`, `[Falsetto]`, `[Humming]`, `[Scream]`, `[Ad-lib]`, `[Call and Response]` reshape the cloned voice within the section they appear in. They no longer apply globally.
+`[Whispered]`, `[Belted]`, `[Falsetto]`, `[Humming]`, `[Scream]`, `[Ad-lib]`, `[Call and Response]` reshape the cloned voice within the section they appear in. They do not apply globally.
 
 This enables **single-voice album-arc dynamics**: same Voice clone, different delivery character per song or per section, just by adding the right delivery tag inside the section.
 
@@ -284,7 +278,7 @@ Advanced creators with verbose prompting see no difference. Casual users with te
 
 For maximum diversity: prompt verbosely or temporarily disable My Taste in settings (if exposed).
 
-### Replace Section is the v5.5 economy workflow
+### Replace Section as the economy workflow
 
 The cost-effective workflow shifted from "regenerate the whole song until perfect" to:
 
@@ -295,19 +289,13 @@ The cost-effective workflow shifted from "regenerate the whole song until perfec
 
 Cheaper credits, better outputs, less wheel-spinning. New default.
 
-### v4.5 × v5.5 Cover hybrid
-
-Generate creatively in v4.5 Plus first → then `Cover Song` → v5.5 with style field nearly empty + Audio Influence ~30% (community-derived; not officially confirmed).
-
-**Why this works:** v4.5 has more creative variety on initial generation; v5.5 has cleaner voice quality. Hybrid extracts strengths of both.
-
 ### Persona extraction from existing songs
 
 Three-dot menu on any song → `Create` → `Make Persona` → select 30s vocal window.
 
 Enables **album-vocal continuity across genre-diverse tracks**: same vocal character on a synth-pop song and an acoustic ballad and a hip-hop track.
 
-### Studio "Remove FX" per-stem (v5.5)
+### Studio "Remove FX" per-stem
 
 In Suno Studio with Auto Split stems: right-click an individual stem → `Remove FX` (see [studio.md](studio.md#remove-fx)). Strips processing from just that stem (e.g., strip reverb from vocals only) before DAW export.
 
@@ -319,13 +307,11 @@ If a generated track has subtle tempo drift, in Studio: Transport Bar → tempo 
 
 ### 3.4K sibilance characteristic
 
-v5.5 outputs frequently have sibilance buildup around 3.4kHz. **Aggressive de-essing post-export is often required** for vocal-clarity-critical work.
-
-Some creators retain v4.5 Plus access for vocal-critical work and use v5.5 for instrumental-critical work, picking the model based on whether the vocal needs to sit clean.
+Outputs from the models before v6 frequently had sibilance buildup around 3.4kHz. **Aggressive de-essing post-export was often required** for vocal-clarity-critical work. Check v6 output before assuming the same.
 
 ### Legacy Editor for Extend (workaround)
 
-The new Editor's Extend function often produces glitchy output in v5.5. Workaround: switch to Legacy Editor via the `...` menu, run Extend there, get reliable output.
+The new Editor's Extend function was reported to produce glitchy output on the models before v6. Workaround: switch to Legacy Editor via the `...` menu, run Extend there, get reliable output.
 
 No source records Suno acknowledging this; drop the workaround once Extend in the new Editor runs clean.
 

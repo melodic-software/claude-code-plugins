@@ -467,7 +467,7 @@ For each security finding:
    - **Not applicable** → document why
 4. **Every finding must have an explicit classification.** No unclassified findings before merge
 
-**When a security check run shows `FAILURE`:** the PR is not necessarily broken; the scanner found something to evaluate. The failure is the *trigger* for triage, not an automatic merge block. After classification, include the disposition in the readiness verdict (Gate 3 in [readiness.md](readiness.md)).
+**When a security check run shows `FAILURE`:** triage it as above; the classification does not clear the check, and Gate 2 ([readiness.md](readiness.md)) holds the merge until it passes or `merge_guard_ignored_checks` names it. Record the disposition in the readiness verdict (Gate 3 in [readiness.md](readiness.md)).
 
 ## 3.2 CI failure resolution (research-gated)
 

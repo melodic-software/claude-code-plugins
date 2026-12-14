@@ -34,7 +34,7 @@ Static reference catalog of genres organized by 12-family tree. Used by the `/so
 ### How to use this catalog with the skill
 
 - `/songwriting:suno genre <name>`: if a template exists, load it; otherwise return the row from this file as a synthesized starter.
-- `/songwriting:suno prompt <intent>`: when a vibe is given, scan the Vibe-to-genre map at the bottom, pick 1-2 candidates, then pull the row to fill the 6-layer formula.
+- `/songwriting:suno prompt <intent>`: when a vibe is given, scan the Vibe-to-genre map at the bottom, pick 1-2 candidates, then pull the row to cover the six layers.
 - Combine families to build a fusion (see Fusion patterns at the bottom).
 
 ---
@@ -546,6 +546,6 @@ For each mood/vibe, 6-8 fitting genres ordered by descriptor density (first = mo
   `../templates/edm.md`, `../templates/jazz.md`, `../templates/classical.md`,
   `../templates/folk.md`, `../templates/metal.md`, `../templates/ambient.md`,
   `../templates/lofi.md`, and `../templates/rnb.md`
-- 6-layer formula and confidence policy: parent `../SKILL.md` "Load-bearing fundamentals"
+- Six-layer checklist and confidence policy: parent `../SKILL.md` "Load-bearing fundamentals"
 - Style-prompt construction details: `style.md`
 - Live research recipes for niche genres: `research-recipes.md`

@@ -490,8 +490,9 @@ export const register: Register = (on, options) => {
     }
     if (arg === 'details') return { text: m.card === null ? NO_CARD : detailLines(m.card.finding).join('\n') }
     if (arg === 'not-relevant') {
-      if (m.card === null) return { text: NO_CARD }
-      await run($, { kind: 'not-relevant', notRelevant: await list($, 'notRelevant') })
+      const card = m.card
+      if (card === null) return { text: NO_CARD }
+      await run($, { kind: 'not-relevant', card, notRelevant: await list($, 'notRelevant') })
       return { text: 'Marked not relevant; later checks will not report it or faults like it.' }
     }
     if (arg !== '') return { text: USAGE }
@@ -642,7 +643,7 @@ export const register: Register = (on, options) => {
           dispute: async () => run($, { kind: 'dispute', disputed: await list($, 'disputed') }),
           why: () => void run($, { kind: 'why' }),
           dismiss: () => run($, { kind: 'dismiss' }),
-          notRelevant: async () => run($, { kind: 'not-relevant', notRelevant: await list($, 'notRelevant') }),
+          notRelevant: async () => run($, { kind: 'not-relevant', card, notRelevant: await list($, 'notRelevant') }),
         })}
         {theirs}
       </Box>

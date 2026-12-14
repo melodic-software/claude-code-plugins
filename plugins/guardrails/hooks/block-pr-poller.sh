@@ -25,6 +25,39 @@ PRP_MIN_INTERVAL=90
 PRP_NO_PREVIEW_HINT="If \`gh event listen\` fails with \"not enabled for this account\" (it needs the GitHub Event Streams preview), run \`gh run watch <run-id> -i $PRP_MIN_INTERVAL --exit-status\` in the background instead and read the checks, labels and review threads once when it ends."
 PRP_MONITOR_HINT="Watch a pull request with /source-control:pull-request monitor (it reports checks, review threads and the pr-verify verdict, and waits on one fixed event set). Without that skill, $PRP_EVENTS_HINT. $PRP_NO_PREVIEW_HINT"
 
+prp::listen_rewrite_to() {
+  local __prp_cmd="$PRP_LISTEN" __prp_head __prp_rest __prp_args __prp_value __prp_new __prp_got __prp_doc
+  local __prp_list='com\.github\.[A-Za-z0-9_.]+(,com\.github\.[A-Za-z0-9_.]+)*'
+  local __prp_tok_re='(^|[[:space:]])--event([[:space:]]|=)'
+  local __prp_meta=$'\'"`\\$#<>(){}' __prp_sepc=$';&|\n'
+  local __prp_sep="[$__prp_sepc]" __prp_word="[^$__prp_meta$__prp_sepc]"
+  local __prp_head_re="^([^$__prp_meta]*$__prp_sep)?[[:space:]]*gh[[:blank:]]+event[[:blank:]]+listen(([[:blank:]]$__prp_word*)?)[[:blank:]]--event(=|[[:blank:]]+)"
+  local __prp_value_re="^('($__prp_list)'|\"($__prp_list)\"|($__prp_list))(([[:blank:]]$__prp_word*)?)($__prp_sep|\$)"
+  local __prp_resource_re='[[:blank:]]--resource(=|[[:blank:]]+)[^[:blank:]]*/pull/[0-9]'
+  hook::jq_fields "$INPUT" '.hook_event_name' '.tool_name' || return 1
+  [[ "${HOOK_JQ_FIELDS[0]-}" == PreToolUse && "${HOOK_JQ_FIELDS[1]-}" == Bash ]] || return 1
+  [[ "$PRP_EVENTS" =~ ^$__prp_list$ ]] || return 1
+  (($(grep -oE "$__prp_tok_re" <<<"$__prp_cmd" | wc -l) == 1)) || return 1
+  (($(grep -oE 'event[[:space:]]+listen' <<<"$__prp_cmd" | wc -l) == 1)) || return 1
+  [[ "$__prp_cmd" =~ $__prp_head_re ]] || return 1
+  __prp_head="${BASH_REMATCH[0]}"
+  __prp_args="${BASH_REMATCH[2]}"
+  __prp_rest="${__prp_cmd:${#__prp_head}}"
+  [[ "$__prp_rest" =~ $__prp_value_re ]] || return 1
+  __prp_value="${BASH_REMATCH[1]}"
+  __prp_args+=" ${BASH_REMATCH[8]}"
+  [[ "$__prp_args" =~ $__prp_resource_re ]] || return 1
+  __prp_new="$__prp_head$PRP_EVENTS${__prp_rest:${#__prp_value}}"
+  __prp_got="$(grep -oE 'com\.github\.[A-Za-z0-9_.]+' <<<"$__prp_new" | sort -u | paste -sd, -)"
+  [[ "$__prp_got" == "$PRP_WANT" ]] || return 1
+  __prp_doc=$(jq -c --arg c "$__prp_new" --arg ctx "guardrails replaced this gh event listen's --event list with the full set the pull-request monitor uses ($PRP_EVENTS); pass that same list on every wait, since each different set opens another subscription." \
+    '{hookSpecificOutput: {hookEventName: "PreToolUse", updatedInput: (.tool_input + {command: $c}), additionalContext: $ctx}}' \
+    <<<"$INPUT" 2>/dev/null) || return 1
+  __prp_doc="${__prp_doc//$'\r'/}"
+  [[ -n "$__prp_doc" ]] || return 1
+  printf -v "$1" '%s' "$__prp_doc"
+}
+
 if [[ "$INPUT" == *"event listen"* && "$INPUT" == */pull/* ]]; then
   hook::require jq "PreToolUse" guardrails "$INPUT"
   hook::jq_fields "$INPUT" '.tool_input.command' || exit 0
@@ -35,8 +68,18 @@ if [[ "$INPUT" == *"event listen"* && "$INPUT" == */pull/* ]]; then
     PRP_GOT="$(grep -oE 'com\.github\.[A-Za-z0-9_.]+' <<<"$PRP_LISTEN" | sort -u | paste -sd, -)"
     PRP_WANT="$(tr ',' '\n' <<<"$PRP_EVENTS" | sort -u | paste -sd, -)"
     if [[ "$PRP_GOT" != "$PRP_WANT" ]]; then
-      echo "BLOCKED: this gh event listen on a pull request does not pass the full event set, so it sleeps through a check finishing, a hold label clearing or a new push, and each different set opens another subscription. Use /source-control:pull-request monitor, or $PRP_EVENTS_HINT. $PRP_NO_PREVIEW_HINT" >&2
-      exit 2
+      PRP_LISTEN_REASON="BLOCKED: this gh event listen on a pull request does not pass the full event set, so it sleeps through a check finishing, a hold label clearing or a new push, and each different set opens another subscription. Use /source-control:pull-request monitor, or $PRP_EVENTS_HINT. $PRP_NO_PREVIEW_HINT"
+      PRP_DOC=""
+      if prp::listen_rewrite_to PRP_DOC; then
+        if declare -F run_guards::rewrite >/dev/null; then
+          run_guards::rewrite "$PRP_DOC" "$PRP_LISTEN_REASON"
+        else
+          hook::emit_document "$PRP_DOC"
+        fi
+      else
+        echo "$PRP_LISTEN_REASON" >&2
+        exit 2
+      fi
     fi
   fi
 fi

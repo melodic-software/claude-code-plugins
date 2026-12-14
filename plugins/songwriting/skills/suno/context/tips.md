@@ -2,6 +2,8 @@
 
 Techniques here are **MEDIUM confidence**: multi-source consensus across community guides, YouTube tutorials, Reddit threads, but **not officially documented by Suno**. Effects are real (everyone agrees they work); exact magnitudes are folk wisdom.
 
+**Source standing.** Every source cited here predates v6: these are community findings from the retired models, unverified on v6.
+
 Surface as **opt-in suggestions**, not commands. Default to HIGH-confidence techniques in `style.md` and `lyrics.md`.
 
 **An individual entry may flag itself lower than this header, and that flag wins.** The timing-cue entry below is LOW-MEDIUM; the rung is defined in the confidence ladder in `SKILL.md`.
@@ -109,7 +111,7 @@ Small variation in the second line (parenthetical, ad-lib, descriptor) sounds mo
 
 ### Inline backing vocals / FX
 
-Where effect tags and inline backing cues go: [lyrics.md](lyrics.md#brackets-vs-parentheses-the-v55-distinction).
+Where effect tags and inline backing cues go: [lyrics.md](lyrics.md#brackets-vs-parentheses).
 
 ### Timing cues
 
@@ -142,7 +144,7 @@ This guidance is **community-empirical, not officially documented by Suno**:
 
 ### Front-load the highest-priority tag
 
-Genre first; mood second; everything else after. That the first tag carries the most weight is rated LOW-MEDIUM, for terse comma-separated prompts only ([power-tips.md](power-tips.md)).
+For a terse comma-separated prompt, try leading with genre, then mood; this is a suggestion, not a required order (descriptive v6 prompts cover the six layers in any order, see [style.md](style.md)). That the first tag carries the most weight is rated LOW-MEDIUM, for terse comma-separated prompts only ([power-tips.md](power-tips.md)).
 
 ### Use sound descriptors instead of artist names
 
@@ -217,4 +219,4 @@ If after 5 regenerations and 3 variable changes the output still misses, the und
 - "aggressive lullaby": pick energetic or soft
 - "ambient drum'n'bass": pick still or fast
 
-Rebuild the prompt from the 6-layer formula. Sometimes the issue isn't the prompt's wording. The user is asking for something incoherent.
+Rebuild the prompt around the six layers. Sometimes the issue isn't the prompt's wording. The user is asking for something incoherent.
