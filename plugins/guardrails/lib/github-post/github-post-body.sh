@@ -50,11 +50,18 @@ ghpost::reset() {
 
 ghpost::_lead_to() {
   local -n __ghp_lead="$1"
+  local cmd=0
   shift
   __ghp_lead=0
   while (($#)); do
+    if ((cmd)) && [[ "$1" == -[!-]* && "$1" == *[vV]* ]]; then
+      __ghp_lead=$((__ghp_lead + $#))
+      return 0
+    fi
+    [[ "$1" == -* ]] || cmd=0
     case "$1" in
-      '{' | '}' | '!' | then | do | else | elif | if | while | until | command | builtin | time | exec | nohup | sudo | doas | env | nice | timeout | --) ;;
+      command) cmd=1 ;;
+      '{' | '}' | '!' | then | do | else | elif | if | while | until | builtin | time | exec | nohup | sudo | doas | env | nice | timeout | --) ;;
       -u | -g | -C | -D)
         if (($# > 1)); then
           shift
