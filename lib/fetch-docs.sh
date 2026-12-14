@@ -48,10 +48,10 @@ Usage:
 A 429, or a 503 with Retry-After, is asked again at most 3 times per page, waiting the time
 Retry-After gives or, without a usable one, a jittered backoff of up to 1, 2 and 4 s. The script
 gives up when the retries are used, or at once when the wait is over 60 s or over what
---max-retry-wait leaves; a URL that gave a Retry-After is then not asked again in the run, and later
-requests to that origin are not repeated. An HTML page already read never waits for its markdown
-copy. The page's record keeps the raw header as retry_after and the seconds waited as
-retry_wait_seconds.
+--max-retry-wait leaves; that URL is then not asked again in the run, and later requests to that
+origin are not repeated. An HTML page already read never waits for its markdown copy. The page's
+record keeps the raw header as retry_after, the one with the longest wait when the script gave up on
+several of its URLs, and the seconds waited as retry_wait_seconds.
 
 Exit: 0 manifest written; 2 fatal (including an unknown profile).
 EOF
@@ -348,39 +348,58 @@ retry_after_wait() {
   printf -v "$1" '%d' "$_ra_s"
 }
 
+# request_key <out_var> <url>: the URL as the server sees it, so each spelling of one URL shares one record.
+request_key() {
+  local _rk_u="${2%%#*}" _rk_o _rk_p
+  if [[ "$_rk_u" =~ ^([A-Za-z]+://[^/?]+)(.*)$ ]]; then
+    _rk_p="${BASH_REMATCH[2]}"
+    dc_lower _rk_o "${BASH_REMATCH[1]}"
+    _rk_u="${_rk_o%:443}${_rk_p:-/}"
+  fi
+  printf -v "$1" '%s' "$_rk_u"
+}
+
+# G_HELD is the longest wait, in seconds, of the URLs the page's record has held; a shorter one never replaces its header.
+note_retry_after() {
+  if [[ -n "$2" && (-z "$G_HELD" || $1 -ge $G_HELD) ]]; then G_RETRY_AFTER="$2"; fi
+}
+
+hold() {
+  map_put HELD "$1" "$H_STATUS $2 $H_RETRY_AFTER"
+  [[ -n "$G_HELD" && $G_HELD -gt $2 ]] || G_HELD="$2"
+}
+
 http_get_patient() {
-  local origin="" wait ms told refused held
-  [[ ! "$1" =~ ^(https://[^/?#]+) ]] || origin="${BASH_REMATCH[1]}"
-  if map_get HELD "$1" held; then
+  local key origin="" wait ms told parsed refused held after
+  request_key key "$1"
+  [[ ! "$key" =~ ^(https://[^/?]+) ]] || origin="${BASH_REMATCH[1]}"
+  if map_get HELD "$key" held; then
+    read -r held told after <<<"$held"
+    note_retry_after "$told" "$after"
     H_RC=0 H_STATUS="$held" H_EFF="$1" H_CTYPE="" H_CTYPE_LC=""
     return 0
   fi
   while :; do
     http_get "$@"
     [[ $H_RC -eq 0 && ("$H_STATUS" == 429 || ("$H_STATUS" == 503 && -n "$H_RETRY_AFTER")) ]] || return 0
-    [[ -z "$H_RETRY_AFTER" || -n "$G_HELD" ]] || G_RETRY_AFTER="$H_RETRY_AFTER"
+    told=0 parsed=0 refused=0
+    if retry_after_wait wait; then told=$wait parsed=1; fi
+    note_retry_after "$told" "$H_RETRY_AFTER"
     if [[ -n "$G_IN_HAND" ]]; then
-      if retry_after_wait wait && [[ $wait -gt $RETRY_AFTER_CAP_S ]]; then
-        map_put HELD "$1" "$H_STATUS"
-        G_HELD=1
-      fi
+      [[ $told -le $RETRY_AFTER_CAP_S ]] || hold "$key" "$told"
       return 0
     fi
-    told=0 refused=0
-    if retry_after_wait wait; then
-      told=$wait ms=$((wait * 1000))
-      if [[ $wait -gt $RETRY_AFTER_CAP_S ]] || ! wait_fits "$ms"; then refused=1; fi
+    if [[ $parsed -eq 1 ]]; then
+      ms=$((wait * 1000))
+      [[ $wait -le $RETRY_AFTER_CAP_S ]] || refused=1
     else
       ms=$((500 * 2 ** G_RETRIES))
       ms=$((ms + RANDOM % (ms + 1)))
       printf -v wait '%d.%03d' $((ms / 1000)) $((ms % 1000))
-      wait_fits "$ms" || refused=1
     fi
+    wait_fits "$ms" || refused=1
     if [[ $refused -eq 1 || $G_RETRIES -ge $RETRY_MAX ]] || map_get SPENT "$origin"; then
-      if [[ $told -gt 0 ]]; then
-        map_put HELD "$1" "$H_STATUS"
-        G_HELD=1
-      fi
+      hold "$key" "$told"
       map_get SPENT "$origin" || map_put SPENT "$origin" 1
       return 0
     fi

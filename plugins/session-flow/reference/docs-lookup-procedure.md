@@ -32,7 +32,8 @@ bash "<scripts>/fetch-docs.sh" --cache --profile <profile> --out "$out" <slug-or
 - Record `url`, `validated`, `age_seconds`, `format` and `cache_key` for your answer's
   currency line. `stale: true` means the fetch failed and cached bytes stood in: say so, with
   the age.
-- `retry_after` is the raw `Retry-After` header of the last 429 or 503 answer that carried one, and
+- `retry_after` is the raw `Retry-After` header of the last 429 or 503 answer that carried one, or
+  the longest one when the script gave up on several addresses of the page, and
   `retry_wait_seconds` the total seconds the script waited before asking again; each is null when
   there was none. One page can wait up to 3 minutes, so give the Bash call a longer timeout, or
   `--max-retry-wait <seconds>` to bound the waits of the whole call.

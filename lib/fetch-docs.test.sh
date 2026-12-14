@@ -60,7 +60,8 @@ while [[ $# -gt 0 ]]; do
     ;;
   esac
 done
-name="${url##*/}"
+name="${url%%#*}"
+name="${name##*/}"
 src="$CURL_SHIM_SRC/$name"
 if [[ -f "$src.partial" ]]; then
   cp "$src.partial" "$out"
@@ -1211,6 +1212,7 @@ assert_eq "retry: the generic profile never asks a URL again that gave a longer 
 generic_case() {
   src="$TEST_TMPDIR/served-$1"
   shift
+  : >"$src.log"
   : >"$src.log.sleep"
   env -u FETCH_DOCS_FIXTURE_DIR PATH="$SHIM:$PATH" CURL_SHIM_LOG="$src.log" CURL_SHIM_SRC="$src" FETCH_DOCS_CLAUDE_BIN="$CLAUDE_STUB" \
     bash "$SCRIPT" --profile generic --out "$src.out" "$@"
@@ -1281,6 +1283,34 @@ printf 61 >"$TEST_TMPDIR/served-rcg-html-long/index.md.retry-after"
 generic_case rcg-html-long https://docs.test/guide/page https://docs.test/guide/page/index.md
 assert_eq "retry: a markdown copy that gave a longer Retry-After is not asked again as a page" "| 1" \
   "$(tr '\n' ' ' <"$src.log.sleep")| $(grep -c '/guide/page/index\.md$' "$src.log")"
+
+for raw in '' 0; do
+  generic_served "rcg-giveup-${raw:-none}"
+  printf 429 >"$TEST_TMPDIR/served-rcg-giveup-${raw:-none}/page.status"
+  [[ -z "$raw" ]] || printf '%s' "$raw" >"$TEST_TMPDIR/served-rcg-giveup-${raw:-none}/page.retry-after"
+  generic_case "rcg-giveup-${raw:-none}" https://docs.test/guide/page
+  assert_eq "retry: a generic page given up on with Retry-After [$raw] is not asked a fifth time" "3 4" \
+    "$(wc -l <"$src.log.sleep" | tr -d ' ') $(grep -c '/guide/page$' "$src.log")"
+done
+
+for url in 'https://docs.test/llms.txt#top' 'https://Docs.test/llms.txt' 'HTTPS://docs.test:443/llms.txt'; do
+  generic_case rcg-index "$url"
+  assert_eq "retry: $url is held as the origin's llms.txt" 1 "$(grep -cE '/llms\.txt(#top)?$' "$src.log")"
+done
+
+generic_served rcg-longer-copy
+printf '%s\n' '# Page' >"$TEST_TMPDIR/served-rcg-longer-copy/page.md"
+printf 429 >"$TEST_TMPDIR/served-rcg-longer-copy/page.status"
+printf 20 >"$TEST_TMPDIR/served-rcg-longer-copy/page.retry-after"
+printf 429 >"$TEST_TMPDIR/served-rcg-longer-copy/page.md.status"
+printf 900 >"$TEST_TMPDIR/served-rcg-longer-copy/page.md.retry-after"
+generic_case rcg-longer-copy https://docs.test/guide/page
+assert_eq "retry: a longer Retry-After on the markdown copy replaces the shorter one of the page" 900 \
+  "$(jq -r '.pages[0].retry_after' "$src.out/manifest.json")"
+
+generic_case rcg-index-first https://docs.test/guide/page https://docs.test/llms.txt
+assert_eq "retry: a page that is held from an earlier request records the header it gave" "unread http-429 61" \
+  "$(jq -r '.pages[1] | "\(.state) \(.reason) \(.retry_after)"' "$src.out/manifest.json")"
 
 src="$TEST_TMPDIR/served-rc-generic"
 mkdir -p "$src"
