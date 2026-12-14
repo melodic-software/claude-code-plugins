@@ -28,7 +28,7 @@ You have a generated song or an uploaded demo. Now what?
 | Have a vocal, want the band | **Add Instrumental** | Pricing row "Add instrumental"; no help.suno.com page read covers it |
 | Start over from the same text inputs | **Reuse Prompt** | [2417409](https://help.suno.com/en/articles/2417409) for what it prefills; [2551041](https://help.suno.com/en/articles/2551041) when the source song is someone else's |
 
-- **Edit Lyrics makes new takes beside the original**, never an in-place change, and the music can shift with the words. Listen before keeping one.
+- **Check what Edit Lyrics created before keeping a take**: read [15021953](https://help.suno.com/en/articles/15021953) live for what it creates and keeps, and listen, since the music can shift with the words.
 - **Song length.** Get the full length from one generation first. Use Extend only for a new ending or to go past the single-generation maximum ([13924929](https://help.suno.com/en/articles/13924929) "How long will my song be?").
 - **Max Mode** for a cover that must stay close or vocals that must stay steady through a long song, weighed against credits: per [the hub](../SKILL.md#generation-settings).
 - **Plan gates.** Several of these tools are plan-gated. Read the plan live through the MCP, or check the pricing "Compare Suno plans" table.

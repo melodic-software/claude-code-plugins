@@ -66,7 +66,7 @@ Maps a symptom to its likely cause and a fix. Many failures are preventable on t
 
 When most of the song works, repair it instead of regenerating, so the rest of the song is kept. Editing tools are plan-gated (triage step 3); this skill makes no claim about what an edit costs.
 
-- **Words changed across the song:** the whole-song Edit Lyrics. It makes new versions and keeps the original; never describe it as editing the song in place. [15021953](https://help.suno.com/en/articles/15021953) and the [Edit lyrics release note](https://suno.com/release-notes/edit-lyrics) disagree on whether the rest of the music stays the same, so check the new versions against the original.
+- **Words changed across the song:** the whole-song Edit Lyrics. Describe what it created from the call's result. [15021953](https://help.suno.com/en/articles/15021953) and the [Edit lyrics release note](https://suno.com/release-notes/edit-lyrics) disagree on whether the rest of the music stays the same, so check the new versions against the original.
 - **One word or line on v6:** the single-lyric update in [13924481](https://help.suno.com/en/articles/13924481) "What can I now do with v6 that I couldn't before?".
 - **One passage:** Replace Section, or the Song Editor's section edit.
 - **Unclear diction or a muddy mix in an otherwise right song:** see [Right song, muddy mix or unclear words](#right-song-muddy-mix-or-unclear-words).

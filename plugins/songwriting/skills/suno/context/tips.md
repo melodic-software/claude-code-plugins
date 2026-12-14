@@ -157,7 +157,7 @@ What a Custom Model takes and who can build one: [11362497](https://help.suno.co
 
 - Replace one section: [3271873](https://help.suno.com/en/articles/3271873) "Can I replace a section of a song?", and the Song Editor's [6141505](https://help.suno.com/en/articles/6141505) "Replace a Section".
 - Plain-language section edits and single-lyric swaps: [13924481](https://help.suno.com/en/articles/13924481) "What can I now do with v6 that I couldn’t before?".
-- Whole-song Edit Lyrics, which makes new songs from this one, keeps the original, and may shift the music: [15021953](https://help.suno.com/en/articles/15021953) "How do I edit the lyrics in an existing song?".
+- Whole-song Edit Lyrics, which may shift the music (what it creates and keeps: the pointer, read live): [15021953](https://help.suno.com/en/articles/15021953) "How do I edit the lyrics in an existing song?".
 
 With Suno's tools connected, run the section edit yourself when the tool list has one ([Acting in Suno](../SKILL.md#acting-in-suno)).
 

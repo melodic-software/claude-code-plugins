@@ -283,7 +283,7 @@ Nothing below is needed to write a prompt. It is the maintainer surface for this
 - **Do the human-only steps.** With Suno's tools present, the agent does what the live tool list
   covers; the rest (such as recording and verifying a Voice) stays with the user, described.
 - **Regenerate first.** It tries the narrowest edit (one lyric, one section, the whole song's words)
-  before a new Create. Edit Lyrics makes new songs and keeps the original; it never edits in place.
+  before a new Create. What Edit Lyrics creates and keeps: [15021953](https://help.suno.com/en/articles/15021953), read live.
 
 ## Next
 
