@@ -125,7 +125,7 @@ run_case() {
   : >"$TMP_ROOT/log"
   : >"$TMP_ROOT/sleep.log"
   rm -f "$TMP_ROOT/pr-files.json"
-  if [[ ${CASE_LARGE_RELEASE:-} == true ]]; then
+  if [[ ${CASE_LARGE_FILES:-} == true ]]; then
     if ! jq -c '.[0].patch = ("x" * 2200000) | .[:1], .[1:]' <<<"${CASE_FILES-[]}" >"$TMP_ROOT/pr-files.json" ||
       [[ $(wc -c <"$TMP_ROOT/pr-files.json") -lt 2200000 ]]; then
       fail "$label: missing large file pages"
@@ -198,6 +198,8 @@ run_case "other PR number in pull_requests fails closed" 1 pull_request "$OTHER_
   "no .github/workflows/factory-pr-pipeline.yml run started"
 CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":"package-lock.json"}]' run_case "dependabot auto-tier PR passes when no pipeline run exists" 0 pull_request "$EMPTY_RUNS" \
   "verified auto-tier"
+CASE_FAIL=files CASE_LARGE_FILES=true CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":"package-lock.json"}]' run_case "dependabot auto-tier PR with a large lockfile patch passes" 0 pull_request "$EMPTY_RUNS" \
+  "verified auto-tier"
 CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":"package-lock.json"}]' run_case "dependabot auto-tier PR passes when Factory PR Pipeline conclusion is skipped" 0 pull_request "$SKIPPED_RUN" \
   "accepting skipped .github/workflows/factory-pr-pipeline.yml"
 CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":"package-lock.json"}]' CASE_CHECKS="$FAILED_CHECKS" run_case "dependabot auto-tier PR still fails closed when Factory PR Pipeline failed without passing verdict" 1 pull_request "$FAILED_RUN" \
@@ -219,9 +221,9 @@ CASE_AUTHOR="melodic-release[bot]" CASE_CHANGED=3 CASE_PR_DETAIL="$RELEASE_PR_VA
 # File names and statuses from https://github.com/melodic-software/claude-code-plugins/pull/21869/files
 RELEASE_SAMPLE='[{"filename":".changes/session-flow/test-21862-observer-defaults-canaries-00e53096.md","status":"removed"},{"filename":"plugins/session-flow/.claude-plugin/plugin.json","status":"modified"},{"filename":"plugins/session-flow/CHANGELOG.md","status":"modified"}]'
 NON_RELEASE_SAMPLE=$(jq -c '.[-1].filename = "plugins/session-flow/hooks/run.sh"' <<<"$RELEASE_SAMPLE")
-CASE_FAIL=files CASE_LARGE_RELEASE=true CASE_AUTHOR="melodic-release[bot]" CASE_CHANGED=3 CASE_PR_DETAIL="$RELEASE_PR_VALID" CASE_COMMITS="$RELEASE_COMMITS_VALID" CASE_FILES="$RELEASE_SAMPLE" run_case "large paginated release response passes" 0 pull_request "$SKIPPED_RUN" \
+CASE_FAIL=files CASE_LARGE_FILES=true CASE_AUTHOR="melodic-release[bot]" CASE_CHANGED=3 CASE_PR_DETAIL="$RELEASE_PR_VALID" CASE_COMMITS="$RELEASE_COMMITS_VALID" CASE_FILES="$RELEASE_SAMPLE" run_case "large paginated release response passes" 0 pull_request "$SKIPPED_RUN" \
   "accepting skipped .github/workflows/factory-pr-pipeline.yml"
-CASE_FAIL=files CASE_LARGE_RELEASE=true CASE_AUTHOR="melodic-release[bot]" CASE_CHANGED=3 CASE_PR_DETAIL="$RELEASE_PR_VALID" CASE_COMMITS="$RELEASE_COMMITS_VALID" CASE_FILES="$NON_RELEASE_SAMPLE" run_case "large paginated response checks the last file" 1 pull_request "$SKIPPED_RUN" \
+CASE_FAIL=files CASE_LARGE_FILES=true CASE_AUTHOR="melodic-release[bot]" CASE_CHANGED=3 CASE_PR_DETAIL="$RELEASE_PR_VALID" CASE_COMMITS="$RELEASE_COMMITS_VALID" CASE_FILES="$NON_RELEASE_SAMPLE" run_case "large paginated response checks the last file" 1 pull_request "$SKIPPED_RUN" \
   "failed verified release-branch provenance or file allowlist check"
 CASE_AUTHOR="melodic-release[bot]" CASE_CHANGED=3 CASE_PR_DETAIL="" CASE_COMMITS="$RELEASE_COMMITS_VALID" CASE_FILES="$RELEASE_FILES_VALID" run_case "melodic-release[bot] PR with empty details fails closed" 1 pull_request "$SKIPPED_RUN" \
   "could not verify melodic-release[bot] PR #42 provenance and files; refusing fail-closed."

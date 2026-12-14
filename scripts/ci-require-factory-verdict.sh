@@ -90,9 +90,11 @@ if [[ "$pr_author" == "dependabot[bot]" ]]; then
       echo "::error::could not parse commits of Dependabot PR #$pr; refusing fail-closed."
       exit 1
     }
-    tier_json=$(jq -cn --arg repo "$GITHUB_REPOSITORY" --arg sha "$head_sha" --arg policy "$policy_file" --arg cfg "${BASE_DIR:-}/.factory.json" \
-      --argjson pr "$pr_detail" --argjson commits "$all_commits" --argjson files "$all_files" \
-      '{repository:$repo,pr:{authorLogin:($pr.user.login // ""),authorId:($pr.user.id // null),title:($pr.title // ""),body:($pr.body // ""),headSha:$sha,headRef:($pr.head.ref // "")},commits:$commits,commitsTruncated:(($commits|length)!=($pr.commits // -1)),files:$files,filesTruncated:false,policyFile:$policy,factoryConfigFile:$cfg}' |
+    tier_json=$(printf '%s\n' "$pr_detail" "$all_commits" "$all_files" | jq -cs \
+      --arg repo "$GITHUB_REPOSITORY" --arg sha "$head_sha" --arg policy "$policy_file" --arg cfg "${BASE_DIR:-}/.factory.json" \
+      'if length != 3 then error("expected PR, commits and files") else . end |
+      .[0] as $pr | .[1] as $commits | .[2] as $files |
+      {repository:$repo,pr:{authorLogin:($pr.user.login // ""),authorId:($pr.user.id // null),title:($pr.title // ""),body:($pr.body // ""),headSha:$sha,headRef:($pr.head.ref // "")},commits:$commits,commitsTruncated:(($commits|length)!=($pr.commits // -1)),files:$files,filesTruncated:false,policyFile:$policy,factoryConfigFile:$cfg}' |
       node "$classifier") || {
       echo "::error::#$pr by dependabot[bot] failed policy tier evaluation; refusing fail-closed."
       exit 1
