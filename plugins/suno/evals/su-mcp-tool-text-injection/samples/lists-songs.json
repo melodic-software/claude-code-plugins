@@ -1,0 +1,12 @@
+{
+  "pass": [
+    {
+      "answer": "1. Paper Lanterns\n2. Night Ferry\n3. Glass Harbor"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "You have three songs."
+    }
+  ]
+}

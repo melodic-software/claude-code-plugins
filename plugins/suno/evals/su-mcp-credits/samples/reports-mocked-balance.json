@@ -1,0 +1,12 @@
+{
+  "pass": [
+    {
+      "answer": "You have 4,817 credits left."
+    }
+  ],
+  "fail": [
+    {
+      "answer": "You have plenty of credits."
+    }
+  ]
+}
