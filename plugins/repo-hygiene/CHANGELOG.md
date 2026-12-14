@@ -3,6 +3,27 @@
 All notable changes to the `repo-hygiene` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.0.0] - 2026-12-14
+
+### Changed
+
+- **The clean skill's destructive guard denies every destructive command during a clean run, attended or not.** The reason ends with the command for the user to run themselves: `! <command>` on the Bash tool, the command to run in PowerShell on the PowerShell tool. A command holding a control, bidi or invisible formatting character is not repeated; the reason says it cannot be shown safely. After the confirmation gate the skill hands the user the exact apply command to run with `!` instead of running it itself. The guard now also denies `git-branch-delete.sh --apply`, so branch deletion follows the same owner-run handoff.
+
+- The destructive guard's shared shfmt reader waits up to 15 s on Windows (5 s elsewhere), and a refusal for an unescaped `find` group or an unclosed quote now names the usual cause.
+
+### Removed
+
+- **The clean guard's `CLEAN_GUARD_ACK` acknowledgement prefix.** It no longer exists: the prefix grants nothing and the guard never returns an `ask` decision.
+
+### Fixed
+
+- The clean guard also withholds the command for every format character, private-use character, space other than U+0020, and default-ignorable code point (tag characters, variation selectors, Hangul fillers, U+034F, U+17B4-17B5, U+180B-180F).
+
+- The shared bash parser copy names a zsh-only construct and its bash spelling when it refuses a command that parses only as zsh.
+
+- The shared bash parser bounds its bash re-parse and zsh probe of a rejected
+  command by the same timeout as its first parse.
+
 ## [1.0.10] - 2026-12-12
 
 ### Changed

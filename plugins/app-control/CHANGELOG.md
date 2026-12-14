@@ -3,6 +3,14 @@
 All notable changes to the `app-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.34.1] - 2026-12-14
+
+### Changed
+
+- `map refresh` sends the source questions through read-only `app-control:source-reader` agents grouped per reader as the features' sources allow, running readers in parallel up to the session's subagent limit, in place of one agent per feature file in fixed waves of six. Every feature file is still read, and the before-and-after tree check is unchanged.
+
+- **Fewer, sharper eval cases.** Removes 5 eval cases that repeated another case's contract, ran a design experiment, or could not tell a working skill from a broken one ([what a case must earn](../../docs/review/evals.md#what-a-case-must-earn)).
+
 ## [0.34.0] - 2026-12-09
 
 ### Changed

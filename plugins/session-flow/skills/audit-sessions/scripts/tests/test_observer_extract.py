@@ -747,6 +747,20 @@ class PacketsTest(Case):
         self.assertNotIn(AWS_EXAMPLE_KEY, texts)
         self.assertIn("Next, use <redacted:aws-access-token> for the docs.", texts)
 
+    def test_a_secret_cut_by_the_length_limit_is_redacted_first(self) -> None:
+        pad = "x" * (observer_extract.TEXT_MAX - 10)
+        leaked = [
+            human("10:05:00", f"{pad} {AWS_EXAMPLE_KEY} tail")
+            if e.get("timestamp") == ts("10:05:00")
+            else e
+            for e in TRANSCRIPT
+        ]
+        write_jsonl(self.projects / "-repo" / f"{SID}.jsonl", leaked)
+        full, cut = self.packets()
+        texts = json.dumps([*full.values(), *cut.values()])
+        self.assertNotIn(AWS_EXAMPLE_KEY[:8], texts)
+        self.assertIn(pad, texts)
+
     def test_a_held_note_never_released_shows_in_no_packet(self) -> None:
         unreleased = [e for e in TRANSCRIPT if e.get("uuid") != "u-f"]
         write_jsonl(self.projects / "-repo" / f"{SID}.jsonl", unreleased)

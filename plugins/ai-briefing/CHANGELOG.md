@@ -3,6 +3,12 @@
 All notable changes to the `ai-briefing` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.0.18] - 2026-12-14
+
+### Fixed
+
+- **`generate`: the apolitical filter always applies.** Step 6 drops partisan-only items and keeps industry-wide controversy for every audience; a profile changes only the framing and ranking lens, never the filter.
+
 ## [2.0.17] - 2026-12-08
 
 ### Fixed

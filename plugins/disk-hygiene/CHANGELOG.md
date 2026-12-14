@@ -3,6 +3,22 @@
 All notable changes to the `disk-hygiene` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.0.0] - 2026-12-14
+
+### Changed
+
+- **`clean`: the OS-managed volume-root flow is a numbered three-step list**, followed by the rule that one run directory, one snapshot and one report cover every selected subtree.
+
+- **The destructive guard never asks; it denies and hands the owner the command.** The exact engine `apply` and `handoff-apply` calls, the PowerShell deletion spellings while a run is open, an engine-gate read-only supporting command that names the engine, and an engine-gate watchdog timeout now get `permissionDecision: "deny"` in every permission mode, where they used to get `ask`. Each reason keeps its explanation (the tier, count and every path for `apply` and `handoff-apply`) and ends with the command for the owner to run themselves: `! <command>` for Bash, the bare command for PowerShell. A command holding a control, bidi or invisible formatting character is not repeated; the reason says it cannot be shown safely. A removal approval no longer waits on a prompt nobody answers in an unattended session. `/disk-hygiene:clean` now shows the tier's paths and hands the owner the `!`-prefixed `apply` or `handoff-apply` command instead of running it.
+
+### Removed
+
+- The `ask` decision value: the portable `destructive_guard_core.py` CLI and the guard decision log report only `allow` or `deny` (plus the log's `none` and `not-run`).
+
+### Fixed
+
+- `owner_run_tail` withholds the command when any character is Unicode category Cc, Cf, Co, Cn, Cs, Zl, Zp or Zs (tab and U+0020 excepted) or a default-ignorable code point (tag characters, variation selectors, Hangul fillers, U+034F, U+17B4-17B5, U+180B-180F).
+
 ## [2.1.6] - 2026-12-12
 
 ### Changed

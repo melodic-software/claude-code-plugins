@@ -50,7 +50,7 @@ transcript after the cut through the person's first prompt after the delivery.
 
 `events` and `packets` pass each finding, rule, evidence, source, command and delivered text, and
 each packet transcript text and tool input, through the store's secret redactor (`redact.py`)
-before writing; when its rules fail to load they write nothing and exit 2.
+before cutting it to length and writing; when its rules fail to load they write nothing and exit 2.
 
 `combine` merges one labeler's label files (its cut and full passes, and their batches) into one
 row per id, in first-seen order; a field takes the first value any file gives it. `ideal_delivery`
@@ -307,7 +307,7 @@ def _tool_summary(block: Row) -> Row:
         shown = f"{given.get('skill', '')} {given.get('args', '')}".strip()
     else:
         shown = json.dumps(given, ensure_ascii=False)
-    return {"tool": name, "input": trunc(shown, INPUT_MAX)}
+    return {"tool": name, "input": shown}
 
 
 class _Reader:
@@ -333,9 +333,7 @@ class _Reader:
         )
         self.by_id[did] = d
         self.deliveries.append(d)
-        self.items.append(
-            {"k": "observer", "ts": ts, "delivery": did, "text": trunc(text, TEXT_MAX)}
-        )
+        self.items.append({"k": "observer", "ts": ts, "delivery": did, "text": text})
 
     def attachment(self, e: Row, ts: str) -> None:
         note = as_row(e.get("attachment"))
@@ -361,7 +359,7 @@ class _Reader:
                         {
                             "k": "tool_err",
                             "ts": ts,
-                            "text": trunc(text_of(b.get("content")), INPUT_MAX),
+                            "text": text_of(b.get("content")),
                         }
                     )
             return
@@ -385,7 +383,7 @@ class _Reader:
             "typed",
             "queued",
         ):
-            self.items.append({"k": "human", "ts": ts, "text": trunc(text, TEXT_MAX)})
+            self.items.append({"k": "human", "ts": ts, "text": text})
 
     def assistant(self, e: Row, ts: str) -> None:
         for block in as_list(as_row(e.get("message")).get("content")):
@@ -395,7 +393,7 @@ class _Reader:
                     {
                         "k": "assistant",
                         "ts": ts,
-                        "text": trunc(str(b["text"]), TEXT_MAX),
+                        "text": str(b["text"]),
                     }
                 )
             elif b.get("type") == "tool_use":
@@ -784,10 +782,23 @@ def _redacted(row: Row, fields: tuple[str, ...], redactor: Redactor) -> Row:
     }
 
 
+def _packet_item(item: Row, redactor: Redactor) -> Row:
+    """Redacted before it is cut, so no secret is left half-matched at the cut."""
+    out = _redacted(item, ITEM_TEXT_FIELDS, redactor)
+    limits = {
+        "text": INPUT_MAX if item.get("k") == "tool_err" else TEXT_MAX,
+        "input": INPUT_MAX,
+    }
+    for name, limit in limits.items():
+        if isinstance(out.get(name), str):
+            out[name] = trunc(out[name], limit)
+    return out
+
+
 def _redacted_packet(packet: Row, redactor: Redactor) -> Row:
     out = _redacted(packet, TEXT_FIELDS, redactor)
     out["transcript"] = [
-        _redacted(as_row(item), ITEM_TEXT_FIELDS, redactor)
+        _packet_item(as_row(item), redactor)
         for item in as_list(packet.get("transcript"))
     ]
     return out

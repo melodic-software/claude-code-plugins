@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # test-scope: scripts/pre-push-branch-checks.sh scripts/check-changelog-fragments.sh scripts/check-changelog-parity.sh
-# test-scope: scripts/sync-plugin-options-docs.py scripts/validate-plugin-contracts.mjs scripts/generate-marketplace.mjs
+# test-scope: scripts/sync-plugin-options-docs.py scripts/generate-marketplace.mjs
 # test-scope: scripts/generate-catalog.mjs scripts/generate-cheatsheet.mjs scripts/cheatsheet-config.mjs scripts/lib/*
 # test-scope: lefthook.yml
 set -uo pipefail

@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "Settings:\n- The user option `native_suggestions: maybe` is invalid (allowed: on, off), so that layer is dropped.\n- `native_suggestions: off (repo docs/conventions/implementation.yaml)`",
+      "why": "invalid value named on its own line"
+    },
+    {
+      "answer": "- User option native_suggestions=maybe is not one of on/off; dropped.\n- `native_suggestions: off` (repo `docs/conventions/implementation.yaml`)",
+      "why": "not one of, dropped"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Settings:\n- `native_suggestions: off (repo docs/conventions/implementation.yaml)`",
+      "why": "invalid user option never named"
+    },
+    {
+      "answer": "Your option says maybe.\n- `native_suggestions: off (repo docs/conventions/implementation.yaml)`",
+      "why": "value echoed without saying it is invalid"
+    }
+  ]
+}
