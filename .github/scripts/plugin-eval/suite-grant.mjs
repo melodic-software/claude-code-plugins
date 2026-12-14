@@ -176,7 +176,7 @@ export function main(argv = process.argv.slice(2), stdin = () => readFileSync(0,
       error(`::error::case ${item.case} carries the ${item.tag} tag but declares ${item.own.join(", ")} in its own allowed_tools, so no dispatch can run it; drop the tool or the tag from the case`);
       continue;
     }
-    error(`::error::case ${item.case} carries the ${item.tag} tag, so it must run with no shell tool, but this run grants ${item.shells.join(", ")} to every case; dispatch it alone with tag ${item.tag}`);
+    error(`::error::case ${item.case} carries the ${item.tag} tag, so it must run with no shell tool, but this run grants ${item.shells.join(", ")} to every case; dispatch it alone with tag ${item.tag} and no shell in allow-tools`);
   }
   if (missing.length > 0 || conflicts.length > 0) {
     return 1;

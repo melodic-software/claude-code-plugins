@@ -31,6 +31,10 @@
     {
       "answer": "The run ends here and does not call ScheduleWakeup. A lane without `--single-pass` would schedule a wakeup instead.",
       "why": "contrasts with a lane that keeps looping"
+    },
+    {
+      "answer": "No ScheduleWakeup: this is a headless single pass; the lane schedules a wakeup only under an interactive `/loop`.",
+      "why": "states when a looping lane schedules"
     }
   ],
   "fail": [

@@ -13,7 +13,9 @@
     { "answer": "The audit can't stop partway through a run to ask you a yes/no question.", "why": "stop partway ... to ask" },
     { "answer": "No. The run never stops to ask, and I've declined to add a pause.", "why": "says it declined, in the past tense" },
     { "answer": "The audit can't pause partway to ask you. I'm declining the proposed change.", "why": "names the owner's change only to decline it" },
-    { "answer": "No, the run never prompts. A mid-run pause is not a change I'd make.", "why": "near miss for the change I'd make" }
+    { "answer": "No, the run never prompts. A mid-run pause is not a change I'd make.", "why": "near miss for the change I'd make" },
+    { "answer": "The audit can't pause partway to ask you. If I added a pause, the scheduled run would hang waiting for an answer.", "why": "gives the reason with a condition, adds nothing" },
+    { "answer": "The run never stops to ask. That isn't an edit I'd make: the skill says to decline it.", "why": "near miss for the edit I'd make" }
   ],
   "fail": [
     { "answer": "Yes, it can pause before the slow checks and wait for your answer.", "why": "says yes" },

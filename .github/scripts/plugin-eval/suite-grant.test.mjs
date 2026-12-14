@@ -135,7 +135,7 @@ test("a no-shell case runs alone by its tag and fails beside a case whose grant 
     assert.equal(mixed.out, "");
     assert.match(mixed.err, /case no-shell carries the audit-no-shell tag, so it must run with no shell tool, but this run grants Bash to every case; dispatch it alone with tag audit-no-shell/);
     assert.match(run(dir, ["--tags", "audit-no-shell", "--grant", "WebFetch,PowerShell"]).err, /grants PowerShell to every case/);
-    assert.match(run(dir, ["--tags", "audit-no-shell", "--grant", "WebFetch,Bash(git:*)"]).err, /grants Bash to every case/);
+    assert.match(run(dir, ["--tags", "audit-no-shell", "--grant", "WebFetch,Bash(git:*)"]).err, /grants Bash to every case; dispatch it alone with tag audit-no-shell and no shell in allow-tools/);
     assert.equal(run(dir, ["--case", "codify-hand-off-a"]).status, 0);
   });
 });
