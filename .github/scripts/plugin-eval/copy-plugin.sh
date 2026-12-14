@@ -32,8 +32,7 @@ dest="$root/$(basename "$src")"
 mkdir -p "$root"
 copy "$src"
 # A case may load a sibling plugin, which loads only when the eval runs from the copies' parent,
-# so the siblings the staged suite's cases load are copied beside this plugin and listed in
-# $dest.siblings for the run scripts.
+# so the siblings are copied beside this plugin and listed in $dest.siblings for the run scripts.
 rm -f "$dest.siblings"
 if [[ -d "$src/$suite" ]]; then
   siblings=$(python3 -I -c '

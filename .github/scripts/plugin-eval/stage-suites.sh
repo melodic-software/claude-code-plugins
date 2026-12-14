@@ -50,8 +50,6 @@ while IFS= read -r plugin; do
     eval_dir=evals-selected
   fi
   if [ "${CALIBRATE:-}" = true ]; then
-    # The generated suite carries no plugins entry and loads only its own empty plugin, so it
-    # needs neither this plugin's copy nor the siblings a source case loads.
     out="${CALIBRATE_ROOT:-$HOME/.ep-calibrate}/$(basename "$plugin")"
     rm -rf "${out:?}"
     build=(--suite "$dir/$eval_dir" --out "$out")

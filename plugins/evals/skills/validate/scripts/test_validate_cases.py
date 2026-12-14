@@ -1466,9 +1466,6 @@ class SiblingPlugins(ValidatorTestCase):
         self.assert_clean(self.plugins_case('["../../../demo"]'))
         self.assertEqual([], self.siblings())
 
-    # A suite that loads a sibling runs from a parent holding copies of the
-    # plugin and the sibling, where only a relative entry that climbs to the
-    # parent and ends in the sibling's own plain directory name still names it.
     @unittest.skipIf(os.name == "nt", "a directory symlink needs a privilege")
     def test_sibling_reached_through_a_symlink_fails(self):
         os.symlink("partner", str(self.plugins / "alias"), target_is_directory=True)
