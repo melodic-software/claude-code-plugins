@@ -193,7 +193,7 @@ plugins/playbooks/skills/fable-5/SKILL.md 342
 plugins/playbooks/skills/repo-sweep/SKILL.md 320
 plugins/playbooks/skills/skill-authoring/SKILL.md 345
 plugins/playgrounds/skills/use/SKILL.md 393
-plugins/playwright/skills/demo-video/SKILL.md 341
+plugins/playwright/skills/demo-video/SKILL.md 339
 plugins/playwright/skills/playwright/SKILL.md 326
 plugins/plugin-profiles/skills/profile/SKILL.md 339
 plugins/plugin-quality/skills/audit/SKILL.md 347

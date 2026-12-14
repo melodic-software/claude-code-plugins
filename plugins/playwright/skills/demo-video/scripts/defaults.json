@@ -20,10 +20,24 @@
     "landing_zoom": 1.3,
     "drift": 1.06,
     "safe_margin": 48,
+    "crop_padding": 48,
     "gutter_band": 6,
     "edge_ink": 4.0,
     "word_gap": 14,
     "search_step": 4
+  },
+  "cursor": {
+    "bow_start": 0.045,
+    "bow_end": 0.02
+  },
+  "capture": {
+    "animation_slow": 10
+  },
+  "output": {
+    "fps": 30
+  },
+  "stills": {
+    "count": 3
   },
   "motion": {
     "max_zoom_rate": 0.8,
