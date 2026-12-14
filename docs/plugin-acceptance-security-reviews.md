@@ -545,3 +545,32 @@ confined to the plugin data directory and a fresh output folder; 5 two typed, ch
 downloads; 6 an MIT upstream taken at a pin. **Recheck trigger:** a lane or CI job that runs the
 model checker, a new actor class that can open pull requests here, or a release that adds a
 download source.
+
+## Review record: `songwriting` Datamuse egress (PENDING, 2026-12-14)
+
+Reviewed at `3.0.18` plus pull request #21959, scoped to data egress (5), the surface the Datamuse
+calls touch. `songwriting` has no earlier record. The other criteria are listed only to place this
+one.
+
+- **Code execution (1).** No hooks, no `bin/`. `context/pat-pattison/scripts/datamuse.sh` runs
+  only when a skill or the user calls it through Bash.
+- **MCP servers (2).** None at this version.
+- **Consumer config (3).** One environment variable, `DATAMUSE_API_KEY`, optional, read from the
+  environment only. The script checks its shape (1 to 256 URL-safe characters). It never stores,
+  prints or logs the key, and never passes it as an argument. No `userConfig`.
+- **Data egress (5).** `datamuse.sh` is the plugin's only outbound call: an https GET to
+  `api.datamuse.com/words` per lookup (two for `family`). Each query carries the word or phrase
+  being rhymed or counted, which can be a fragment of the user's lyric, plus fixed parameters
+  (`md=s`, `max`). Datamuse's terms and limits are at <https://www.datamuse.com/api/>. Nothing else
+  leaves the machine, and there is no telemetry. The key is read and checked, but not sent: the API
+  page requires a key from 2027-02-01 and names no way to send it. #21957 adds the transport, and
+  limits it to stdin or a config file, never argv. On a missing key (from 2027-02-01) the script
+  exits 3; on a failed request it exits 4. Either way it prints one line to stderr, and the callers
+  fall back to labeled hand counts or internal generation, so the plugin works with no egress at
+  all.
+- **Provenance & third-party trust (6).** First-party code calling a third-party read-only API. The
+  trust delegated is the query text itself, sent to Datamuse.
+- **Main-thread / PATH (7).** None; no `settings.json` `agent`, no `bin/`.
+
+**Verdict: PENDING** the owner's yes on #21959. **Recheck trigger:** #21957 sending the key, a new
+outbound host, or Datamuse terms that change what a query may carry.
