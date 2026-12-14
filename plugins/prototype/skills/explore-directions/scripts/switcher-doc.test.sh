@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # test-scope: plugins/prototype/skills/explore-directions/assets/variant-switcher.html plugins/prototype/skills/explore-directions/reference/switcher.md
-set -euo pipefail
+set -uo pipefail
 
-here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-skill=$(cd "$here/.." && pwd)
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd) || exit 1
+skill=$(cd "$here/.." && pwd) || exit 1
 asset="$skill/assets/variant-switcher.html"
 doc="$skill/reference/switcher.md"
 

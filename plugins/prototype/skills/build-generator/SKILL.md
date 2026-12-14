@@ -1,6 +1,6 @@
 ---
 description: "Builds a throwaway generator the person tunes for an artifact prompting cannot hit or one that is still only a vibe, whose saved output goes into the project."
-argument-hint: "[research [<vibe>]|diagnose [<subject or vibe>]|lab [<vibe>]|save-output [path/to/config.json]|add-controls [<description>]|export <format>] [<subject>]"
+argument-hint: "[research|diagnose|lab|save-output [<config>]|add-controls|export <format>] [<subject>]"
 user-invocable: true
 disable-model-invocation: true
 metadata:
@@ -10,7 +10,7 @@ metadata:
 
 # Build generator
 
-**Arguments.** `[research [<vibe>]|diagnose [<subject or vibe>]|lab [<vibe>]|save-output [path/to/config.json]|add-controls [<description>]|export <format>] [<subject>]`. e.g.,
+**Arguments.** `[research|diagnose|lab|save-output [<config>]|add-controls|export <format>] [<subject>]`, in full `[research [<vibe>]|diagnose [<subject or vibe>]|lab [<vibe>]|save-output [path/to/config.json]|add-controls [<description>]|export <format>] [<subject>]`. e.g.,
 /prototype:build-generator torn paper edge for the report cover
 
 Arguments: `$ARGUMENTS`
