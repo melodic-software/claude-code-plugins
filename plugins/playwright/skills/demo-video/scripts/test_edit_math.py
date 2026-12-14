@@ -1,5 +1,5 @@
 """The pure arithmetic behind an edit: frame seeking, even stepped frames, segment cuts, the crop box and the
-click ring. Standard library only, so every test runs on CI."""
+click ring. Standard library only."""
 
 import unittest
 from collections.abc import Sequence
