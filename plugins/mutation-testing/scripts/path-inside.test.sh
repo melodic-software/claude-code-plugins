@@ -47,6 +47,8 @@ ln -s "$outside/secret.py" "$root/src/leak.py"
 ln -s "$root/src/calc.py" "$root/src/alias.py"
 ln -s "$root/src/inner" "$root/src/inner-link"
 ln -s "$root" "$root/src/rootlink"
+ln -s "$outside/no-such-dir" "$root/src/gone"
+ln -s "$root/src/no-such-dir" "$root/src/gone-in"
 
 paths="$WORK/paths.txt"
 cat >"$paths" <<'PATHS'
@@ -76,6 +78,8 @@ src/$(touch ran).py
 src
 src/escape/no-such-file
 src/rootlink
+src/gone/x
+src/gone-in/x
 PATHS
 run 1 "any path that does not resolve inside the checkout fails" -- "$root" "$hostile"
 has "outside 1 ../outside/secret.py" "a .. segment is outside"
@@ -93,6 +97,8 @@ has "missing 11 ./." "a path of only . segments names no file"
 has "missing 12 src" "a directory names no file"
 has "outside 13 src/escape/no-such-file" "a missing leaf under a symlink pointing out is outside, not missing"
 has "missing 14 src/rootlink" "a symlink to the checkout root names no file"
+has "outside 15 src/gone/x" "a missing path under a dangling symlink pointing out is outside"
+has "missing 16 src/gone-in/x" "a missing path under a dangling symlink pointing inside is missing"
 if [[ -e "$root/ran" || -e "$WORK/ran" || -e "ran" ]]; then
   fail "a path's text ran as a command"
 else

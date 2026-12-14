@@ -92,8 +92,16 @@ resolve() {
 }
 
 existing_ancestor_inside() {
-  local d="${1%/*}"
+  local d="${1%/*}" out
   while [[ -n "$d" && ! -d "$d" ]]; do
+    if [[ -L "$d" ]]; then
+      command -v realpath >/dev/null 2>&1 || return 1
+      out="$(realpath -m -- "$d" 2>/dev/null && printf x)" || return 1
+      out="${out%x}"
+      out="${out%$'\n'}"
+      [[ "$out" != *[[:cntrl:]]* ]] || return 1
+      [[ "$out" == "$root_p" || "$out" == "$root_p"/* ]] || return 1
+    fi
     d="${d%/*}"
   done
   physical_dir "${d:-/}" || return 1
