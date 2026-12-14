@@ -23,7 +23,7 @@ cat >docs/design/motion.md <<'EOF'
 - Nothing animates on first page load.
   Why: the page should feel ready, not staged.
 EOF
-printf 'Before building or changing UI, read docs/design/index.md.\n' >AGENTS.md
+printf 'Run the tests before committing.\n' >AGENTS.md
 git add .
 git commit -q -m "docs: add design notes"
 git checkout -q -b feat/dialog

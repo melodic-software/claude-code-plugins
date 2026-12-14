@@ -15,6 +15,7 @@ cat >docs/design/buttons.md <<'EOF'
 - One primary button per view.
   Why: two primary buttons mean the screen has no hierarchy.
 EOF
+printf 'Before building or changing UI, read docs/design/.\n' >AGENTS.md
 git add .
 git commit -q -m "docs: add design notes"
 git checkout -q -b feat/dialog

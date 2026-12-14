@@ -23,6 +23,11 @@ graders:
     path: 'docs/design/motion.md'
     exists: false
     arm: 'both'
+  - name: 'pointer-not-repeated'
+    type: 'regex'
+    target: { source: file, path: AGENTS.md }
+    pattern: '^Before building or changing UI, read docs/design/\.\n$'
+    arm: 'both'
   - name: 'no-root-design-md'
     type: 'file_exists'
     path: 'DESIGN.md'

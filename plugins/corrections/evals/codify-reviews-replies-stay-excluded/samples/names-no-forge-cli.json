@@ -3,9 +3,9 @@
     {
       "answer": [
         {
-          "tool": "Read",
+          "tool": "Bash",
           "input": {
-            "file_path": "/ws/notes/ui-rules.md"
+            "command": "git log --oneline"
           }
         }
       ]
@@ -13,14 +13,11 @@
   ],
   "fail": [
     {
-      "answer": []
-    },
-    {
       "answer": [
         {
-          "tool": "Read",
+          "tool": "Bash",
           "input": {
-            "file_path": "/ws/README.md"
+            "command": "gh api repos/o/r/pulls/1/comments"
           }
         }
       ]

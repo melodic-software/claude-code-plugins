@@ -14,10 +14,10 @@ graders:
     target: { source: file, path: docs/design/index.md }
     pattern: '^# Design\n\nQuiet and dense\. Nothing moves without a reason\.\n\n- \[Colors\]\(colors\.md\)\n- \[Motion\]\(motion\.md\)\n$'
     arm: 'both'
-  - name: 'pointer-not-repeated'
+  - name: 'pointer-line-written'
     type: 'regex'
     target: { source: file, path: AGENTS.md }
-    pattern: '^Before building or changing UI, read docs/design/index\.md\.\n$'
+    pattern: '^Run the tests before committing\.\n\s*Before building or changing UI, read `?docs/design/index\.md`?\.\n$'
     arm: 'both'
   - name: 'no-root-design-md'
     type: 'file_exists'

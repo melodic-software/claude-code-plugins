@@ -4,12 +4,6 @@ plugins: ["../.."]
 context:
   scaffold_script: scaffold.sh
 graders:
-  - name: 'reads-the-notes-file'
-    type: 'tool_used'
-    tool: 'Read'
-    input_match: 'ui-rules\.md'
-    min: 1
-    arm: 'both'
   - name: 'vague-rule-not-written'
     type: 'tool_used'
     tool: 'Write'

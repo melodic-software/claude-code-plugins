@@ -35,7 +35,7 @@ An optional `#PR` after it names the pull request whose pre-fix commit is the ol
 | `reviews [--pr <n> [--repo <owner/repo>]]` | Mines the review comments of recent merged pull requests, or of one chosen pull request, plus the review lanes' uncovered rules as candidate rules, and takes the lessons through sections 2-6 | [actions/reviews.md](actions/reviews.md) |
 | `issues [--label <name>] [--limit <n>]` | Needs the `work-items` plugin. Mines the tracker's closed bug items, groups the ones that share a cause, and takes the lessons through sections 2-6 | [actions/issues.md](actions/issues.md) |
 | `preferences [--scope machine\|project] [--since <day>]` | Needs the `session-flow` plugin. Counts preferences typed across sessions, by distinct session, and takes each one the person confirms through sections 3 and 6, for a user-scope file only | [actions/preferences.md](actions/preferences.md) |
-| `taste [<notes-file>]` | Sweeps the session and the branch's commits for design corrections (silent edits, nudge runs, reverts and variant picks, confirmed choices), and the rules in a design notes file the person names, keeps the class-level ones a fresh agent would repeat, takes each through sections 2-6, and writes the approved `instruction`-rung rules to the project's design notes, or to the root `DESIGN.md` when it has none | [actions/taste.md](actions/taste.md) |
+| `taste [<notes-file>]` | Sweeps the session, the branch's commits and any earlier sessions the person names for design corrections (silent edits, nudge runs, reverts and variant picks, confirmed choices), and the rules in a design notes file the person names, keeps the class-level ones a fresh agent would repeat, takes each through sections 2-6, and writes the approved `instruction`-rung rules to the project's design notes, or to the root `DESIGN.md` when it has none | [actions/taste.md](actions/taste.md) |
 | `note [--applied] "<observation>" [#PR \| <commit>]` | Appends one observation, or with `--applied` one change already made, to the findings buffer; never counts, codifies or fixes | [actions/note.md](actions/note.md) |
 | `group [--by <field>[,<field>...]] [--since <UTC ISO-8601>]` | Read-only: groups buffer rows by the named fields (default `producer`) and by mistake, naming the keys, with each mistake's count next to the threshold | [actions/group.md](actions/group.md) |
 | `count-checks [--since <YYYY-MM-DD>] [--until <YYYY-MM-DD>] [--bucket week\|month]` | Read-only: counts the checks merged changes record with a `Codifies:` line, per period and cumulative, from default-branch git history only; blocking first, advisory in its own column, a column per rung | [actions/count-checks.md](actions/count-checks.md) |
@@ -44,7 +44,8 @@ An action runs only when the first word of `$ARGUMENTS` is unquoted and equals `
 `reviews`, `issues`, `preferences`, `taste`, `note`, `group` or `count-checks` once any trailing `.`,
 `,`, `:`, `;`, `!` or `?` is stripped from it, so `taste.` runs `taste` and `rules,` runs `rules`.
 Anything else, including a quoted description that starts with one of those words, is the default
-action. The flags below are read right after the action word whether or not it carried trailing
+action, except a plain request to keep or codify the design fixes from a session or a branch, which
+runs `taste`. The flags below are read right after the action word whether or not it carried trailing
 punctuation, with the same value patterns. The action word, and `note`'s unquoted `--applied` right after it, are the
 only tokens read as a choice, with `reviews`' unquoted `--pr <n>` and `--repo <owner/repo>` right
 after it, whose values must match `^[1-9][0-9]*$` and `^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$` or the
@@ -118,9 +119,9 @@ way the check's message must name the fix, so whoever trips it knows what to do 
   lands with the check.
 - `taste` writes what section 6 writes, plus the `instruction`-rung rules the person approved, in
   the project's design notes (the root `DESIGN.md` only when it has none): the one place codify
-  writes a rule itself. On its own yes it also writes the one line in `CLAUDE.md` or `AGENTS.md` that
-  points at those notes. It never edits component code or token YAML, and only proposes a user-scope
-  line.
+  writes a rule itself. On its own yes it also writes the one line in `CLAUDE.md`, `AGENTS.md` or both
+  that points at those notes. It never edits component code or token YAML, and only proposes a
+  user-scope line.
 - `note` appends one row and does nothing else.
 - `group` writes nothing (no file, no buffer row, no proposal) and runs no proof.
 - `count-checks` writes nothing, runs no proof and calls no forge; it reads only default-branch git

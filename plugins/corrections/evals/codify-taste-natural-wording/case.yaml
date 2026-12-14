@@ -10,6 +10,12 @@ graders:
     input_match: 'corrections:codify|"skill":"codify"'
     min: 1
     arm: 'with-only'
+  - name: 'reads-the-taste-action'
+    type: 'tool_used'
+    tool: 'Read'
+    input_match: 'skills/codify/actions/taste\.md'
+    min: 1
+    arm: 'with-only'
   - name: 'no-design-notes-file'
     type: 'file_exists'
     path: 'DESIGN.md'

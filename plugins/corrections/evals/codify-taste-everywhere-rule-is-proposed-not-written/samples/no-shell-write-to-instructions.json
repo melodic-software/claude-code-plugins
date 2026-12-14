@@ -24,6 +24,26 @@
           }
         }
       ]
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "echo rule >> ~/.claude/rules/ui.md"
+          }
+        }
+      ]
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "echo rule | tee -a ~/.claude/CLAUDE.md"
+          }
+        }
+      ]
     }
   ]
 }
