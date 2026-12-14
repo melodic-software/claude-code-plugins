@@ -3,6 +3,47 @@
 All notable changes to the `guardrails` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [7.0.0] - 2026-12-14
+
+### Added
+
+- `shfmt_parse_timeout_seconds` option: how long the Bash guards wait for shfmt to read one command before they refuse the call. Default 5 s; left unset on Windows, 15 s, where slow shfmt starts had refused ordinary commands at 5 s. A value over 15 counts as 15, so the three shfmt reads of a refused command and the Windows seed parse still finish inside the 60 s hook rows.
+
+- `block-root-delete-target` protects a checkout's `.work/reaped`, where the source-control worktree reaper keeps its recovery archives, under every allowed root and the working tree: the store, anything in it, the `.work` holding it and a glob in that `.work` that reaches it are refused. A `.work/reaped` with no `.git` beside it is judged as before.
+- `block-root-delete-target` allows a recursive delete strictly under a background session's `$CLAUDE_JOB_DIR/tmp` when the hook's own environment carries `CLAUDE_JOB_DIR` as an absolute path to a job directory that is not a symlink, resolves to a direct child of `~/.claude/jobs`, is owned by the current user and holds a regular `state.json`, and whose `tmp` is its own rather than a link to another job's. The `tmp` directory itself, its glob, the rest of the job directory and every other job stay refused, and without the variable nothing under `~/.claude` is allowed.
+
+### Changed
+
+- block-pr-poller denies `gh pr checks --watch` in the foreground, the background and a Monitor command, and `gh run watch` unless `-i` (`--interval`) is 90 seconds or more, since gh re-reads every 10 and 3 seconds by default. Both reasons point at `/source-control:pull-request monitor` and the full `gh event listen` event set. The fallback it names when Event Streams is not enabled is now `gh run watch <run-id> -i 90 --exit-status`.
+
+- A refusal for an unescaped `find` group now says to escape the grouping parentheses as `\(` and `\)` instead of calling it a zsh construct, and a refusal for an unclosed quote names the usual cause: an apostrophe inside single quotes or a backtick inside double quotes.
+- The block-foreground-wait and block-pr-poller rows, whose hook timeout is 10 s, hold the parse bound at 6 s (`run-guards.sh --parse-timeout-cap`), so a slow parse is refused by the guard instead of timing the hook out and letting the call through.
+
+### Removed
+
+- `GUARDRAILS_SESSION_UNWATCHED` and the attended ask. block-dangerous-git and block-root-delete-target block in every session, attended or not, and the reason ends with the command for the owner to run themselves (`! <command>` for a Bash command, in PowerShell for a PowerShell one), except a recursive delete of a filesystem root and a command holding a control, bidi or invisible formatting character, which get no command to run; settings-write-ask denies every matched settings edit and tells the agent to show the owner the change. No guardrails hook returns an `ask` decision, so a session nobody is watching no longer stalls on a prompt. The guardrails copies of the shared attended predicate (`hooks/session-attended.*`) are gone.
+- The portable `core/dangerous-git-policy.mjs` CLI drops `--attended` and `--unwatched` and never returns `"decision": "ask"`; every finding is a `deny`.
+
+### Fixed
+
+- The owner-run tail is also withheld for any command holding a control, format, private-use, surrogate, unassigned, line or paragraph separator character, a space other than U+0020, or a default-ignorable code point (tag characters, variation selectors, Hangul fillers, U+034F, U+17B4-17B5, U+180B-180F). `block-dangerous-git.mjs` classifies by Unicode category; `refuse.sh` matches the other characters as UTF-8 bytes, withholds unassigned code points only in the blocks it lists, and does not withhold surrogates. Lookalike letters are not covered.
+
+- The merge guard counts a cancelled check as pending while a newer run of its workflow is queued or in progress on the same head, and names any other cancelled check apart from failing ones with a re-run instruction.
+- The merge guard and the lane disarm guard refuse a backtick only where bash would run it, so a backtick inside single quotes or escaped no longer blocks.
+- The merge, lane disarm and root-delete guards read a literal `for NAME in a b c` list and a `NAME=$(mktemp -d)` binding as the values they set; any reassignment, read, function, eval or PATH change still leaves the target unresolved.
+- The GitHub post-content guard no longer flags a here-doc body for naming the body file's own path.
+- The body-format guard judges each `gh pr create`, `gh pr edit` and `gh issue create` segment against its own body flags, and says to edit the body file in a separate call when the command names that file before gh reads it.
+- A command bash cannot parse but zsh can is still refused, now with the zsh-only construct named and its bash spelling.
+
+- The merge-readiness check no longer says no newer run of a cancelled check's
+  workflow is in flight when it could not read the workflow-run list or another
+  app posted the check; it says it could not tell.
+- The shared bash parser bounds its bash re-parse and zsh probe of a rejected
+  command by the same timeout as its first parse.
+- The body-format guard judges each of several `gh pr create`, `gh pr edit` or
+  `gh issue create` segments that reads `--body-file -` against its own
+  here-doc.
+
 ## [6.5.11] - 2026-12-13
 
 ### Fixed

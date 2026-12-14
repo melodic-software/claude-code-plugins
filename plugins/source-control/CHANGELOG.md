@@ -3,6 +3,61 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [19.7.0] - 2026-12-14
+
+### Added
+
+- On Linux and WSL, `python3 -I -B scripts/worktree-inventory.py --report-only`
+  records the configured worktree backlog in one private local report. Missing
+  roots and incomplete listings return a failure. The inventory never invokes
+  cleanup or review.
+
+### Changed
+
+- **`babysit-prs`: the worker brief's duties are a bulleted list**, one duty per item, with the wording unchanged.
+- **`babysit-prs`, `pull-request`: `native_suggestions` resolves through a numbered list of layers**, stopping at the first one set; an invalid value at that layer is named and resolves `on`.
+
+- **`pull-request`: the ready flip's head waits and the merge-queue wait wake on pull request events.** `ready-wait.sh head` and `head-left` listen on the pull request's event stream and read its head over REST when the stream attaches, after each event, and once when the wait times out, instead of a GraphQL read every 5 seconds. The new `ready-wait.sh queue` replaces the merge phase's sleep loop, which the guardrails `block-pr-poller` guard refuses in the background: it reads the pull request's state and queue membership after each event and every 10 minutes, since leaving the queue sends no event. Without GitHub Event Streams, both read on a timer (every 10 seconds; the queue wait every 90).
+- **`pull-request`: the waits for a CI run to register read every 10 seconds over REST.** `ready-wait.sh push-runs` and `ready-run` send a conditional request, where an unchanged answer costs no rate limit, instead of `gh run list` every 5 seconds.
+- **`pull-request`: the merge phase never passes `--admin` on a merge-queue base.** `--admin` merges past the queue, so the merged tree never ran the merge-group checks; the phase arms `--auto --match-head-commit` instead.
+- **`prerequisites.json` declares `gh` 2.105.0 or later and the `gh stack` extension 0.2.0 or later**, so `/harness-ops:prerequisites` flags a machine whose `gh` has no `gh event listen`.
+- **The GitHub provider reference's waiting rule puts event waits first** and polls only where Event Streams is unavailable.
+
+- The rate-limit floor inlined in `babysit-loop` and the `pull-request` watch handoff re-inlines the reader contract's account-switch bullet, which now states the `.oauthAccount.emailAddress` read without the `MUST` booster.
+
+- **`reference/pre-pr-ordering.md` states where the fresh-context review sits.** At the `standard` verification level, step 2 is the author's self-review and step 7 is one fresh-context completion check on the final diff; `strict` keeps a fresh-context reviewer at step 2 as well.
+
+- The shared shfmt reader waits up to 15 s on Windows (5 s elsewhere), held at 10 s in the PR-linkage and worktree-add gates so a slow parse is refused before their 15 s hook timeout lets the call through. A refusal for an unescaped `find` group or an unclosed quote now names the usual cause.
+
+- **Fewer, sharper eval cases.** Removes 1 eval case that repeated another case's contract, ran a design experiment, or could not tell a working skill from a broken one ([what a case must earn](../../docs/review/evals.md#what-a-case-must-earn)).
+
+### Fixed
+
+- **`pull-request` stashes only this session's leftovers and restores by SHA.** The Gotchas line told
+  the model to stash any unrelated change, without `-u`, which contradicted `create.md`. It now
+  stashes only this session's own files under a unique tag with `-u` and restores with
+  `git stash apply <sha>`, never `pop`, since the stash stack is shared across worktrees and
+  sessions; `create.md` §2.3.1 and the post-merge notices in `merge.md` say the same.
+- **`babysit-prs` wakes the loop with its own input.** Both `ScheduleWakeup` templates in `loop.md`
+  woke a bare `/source-control:babysit-prs`, which runs `default_tier` and drops the typed tier,
+  scope and `--unattended`. They now pass the input the loop fired with, verbatim, which also keeps
+  a `babysit-loop` cycle waking itself.
+
+- The merge reference writes a merge-queue enqueue as an arm, `gh pr merge <N> -R <owner>/<repo> --auto --match-head-commit <sha>`.
+- Merge readiness counts a cancelled check as pending while a newer run of its workflow is in flight on the same head, and lists other cancelled checks apart from failing ones.
+
+- **`pull-request` and `babysit-prs`: the read-back steps for review writes are back.** D4.5 reads the reaction back, D5 reads the reply back on the surface it was posted to, and D7 reads the follow-up back by fix SHA and posting identity, in `review-discipline.md` §3, the `pull-request` monitor reference and the GitHub provider's review-surface commands. The `pull-request` Gotchas again say to read back bot-comment replies, and "done" again means a verification sub-step confirmed the write on GitHub. Without them, a post-merge eval run resolved a human reviewer's thread in 4 of 5 runs. The restored D5 and D7 read-backs link GitHub's pagination docs for page size and order instead of stating GitHub's default page size. The restored read-backs also match on posting identity: the D5 conversation read-back needs your login and the D5 marker, and the D7 inline read-back needs the fix SHA and your login, since the D5 reply alone matched the old filter. Both D5 read-backs also match the comment id the write returned, so an earlier D5 reply by the same account no longer passes a failed write, and the GitHub provider's commands now match `review-discipline.md` §3, with an inline D7 row added.
+
+- **`pull-request` and `babysit-prs`: the D4.5 and D7 read-backs match the write just made.** The D4.5 reaction read-back filters on the reaction's content as well as your login, so an earlier pass's reaction with other content no longer confirms a failed write. The D7 follow-up read-backs match the comment id the write returned, as D5's do. The D4.5 endpoint rule and the review-body exemption sit on the D4.5 write step again. The changes are in `review-discipline.md` §3, the `pull-request` monitor reference and the GitHub provider's review-surface commands.
+
+- The merge-readiness check no longer says no newer run of a cancelled check's
+  workflow is in flight when it could not read the workflow-run list or another
+  app posted the check; it says it could not tell.
+- The shared bash parser bounds its bash re-parse and zsh probe of a rejected
+  command by the same timeout as its first parse.
+
+- **`pull-request`: a user's request never lifts the rule against resolving a person's review thread.** Asking monitor to close out or resolve a human reviewer's thread now approves only the reply citing the fix; the thread stays open for the reviewer to resolve.
+
 ## [19.6.0] - 2026-12-13
 
 ### Changed

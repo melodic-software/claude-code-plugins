@@ -5,6 +5,17 @@ All notable changes to the `discipline` plugin are documented here. Format follo
 
 Entries below `0.9.0` were released under the plugin's former name, `re-anchor`.
 
+## [0.31.29] - 2026-12-14
+
+### Changed
+
+- **Fan-out briefs name the return shape.** Every fan-out brief lists the per-item fields to return, and a return missing a requested field goes back once. The `do-your-research` brief asks for the verdict, every source, how many agreed and the date or version each reflects; the `recheck-against-upstream` brief asks for the category and the upstream URL that settled it.
+
+- **`reuse-or-replace` and `scrutinize-dont-coast`: headings drop the "(mandatory)" suffix.** The misconstrual-guard and fresh-context-pass headings no longer carry emphasis; each section body still states its rule unchanged.
+- **Correctors no longer confirm every clean self-audit with a subagent.** The shared method's step 2 now confirms a clean self-audit of depended-on work with a fresh-context subagent only when the self-audit was shallow or the stakes are high (about to merge, ship, or be handed on); otherwise the corrector reports clean. The step-3 fresh-context re-derivation of a suspected own-judgment drift is unchanged. Each corrector that restated the old default, and `sweep-all`'s batched pass, follow the new wording.
+
+- **Fewer, sharper eval cases.** Removes 5 eval cases that repeated another case's contract, ran a design experiment, or could not tell a working skill from a broken one ([what a case must earn](../../docs/review/evals.md#what-a-case-must-earn)).
+
 ## [0.31.28] - 2026-12-13
 
 ### Fixed
