@@ -504,7 +504,7 @@ t_start=$SECONDS
   GH_STUB_COUNT="$EV4/count" \
   STUB_EV_MODE=feed \
   STUB_EV_FEED="$EV4/feed" \
-  STUB_MERGE_AT=3 \
+  STUB_MERGE_AT=4 \
   timeout 15 bash "$POLL" --pr 5 --interval 1 --safety-interval 60 --checkout "$CHECKOUT" >"$EV4/out" 2>&1) &
 mp_pid=$!
 wait_count "$EV4/count" 1
