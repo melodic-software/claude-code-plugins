@@ -52,6 +52,10 @@ e.g., `/testing:run-e2e`, `/testing:run-e2e the login flow`, `/testing:run-e2e n
   A plain-language request with no action token that asks whether long, large, empty or otherwise
   extreme data breaks a screen ("do long names break it") is this action too, without `--keep`:
   take the screen it names as `<target>`.
+  When either form names no screen, take the one the current change or conversation is about; when
+  that leaves none or more than one, ask which. An `--unattended` run instead takes every screen the
+  diff from the base touches and names them in the report; with no such screen or no base ref, it
+  stops and says so.
 - `map`, optional: the action, only as the first token left once `--unattended` is out; its own
   tokens follow it in any order, and the `app=`, `base=` and `trusted-root=` rule above does not
   apply. It drives every feature of the control skill, with no base ref and no `affected` call, and
