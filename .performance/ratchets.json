@@ -185,7 +185,7 @@
       "command": "python3 plugins/evals/skills/audit/scripts/audit-suite.py plugins/*/ --counter uncalibrated_judged",
       "field": "uncalibrated_judged",
       "goal": "Judged graders count only after calibration (docs/review/evals.md, \"What a case must earn\"): no new judged grader lands without labeled samples, and the count falls as graders are calibrated, replaced or pruned.",
-      "ceiling": 1336
+      "ceiling": 1335
     },
     {
       "name": "evals-legacy-sets",
@@ -262,10 +262,9 @@
         "playbooks:fable-5": 1,
         "prototype:explore-directions": 16,
         "repo-hygiene:clean": 5,
-        "review:code-review": 62,
-        "review:council": 5,
-        "review:fanout": 51,
-        "review:quality-gate": 3,
+        "review:code-review": 23,
+        "review:council": 1,
+        "review:quality-gate": 1,
         "review:security-review": 23,
         "session-flow:handoff": 2,
         "session-flow:retro": 3,
