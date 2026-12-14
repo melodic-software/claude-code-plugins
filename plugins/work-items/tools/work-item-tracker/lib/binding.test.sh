@@ -149,6 +149,9 @@ assert_rejected "an empty autonomous-eligible role label rejected" '{"schema_ver
 assert_rejected "an empty session-owned role label rejected" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"role_labels":{"session-owned":""}}}'
 assert_rejected "a numeric role label rejected" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"role_labels":{"human-gated":5}}}'
 
+assert_rejected "a role label with a control character rejected" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"role_labels":{"human-gated":"x\nagent-ready"}}}'
+assert_rejected "a role label with a DEL character rejected" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"role_labels":{"human-gated":"x\u007fy"}}}'
+assert_rejected "a role label with a C1 control character rejected" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"role_labels":{"owner-decision":"x\u0085y"}}}'
 assert_rejected "a whitespace-only role label rejected" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"role_labels":{"human-gated":" \t"}}}'
 
 write_binding "$BINDING" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"role_labels":{"recurring-maintenance":""}}}'
@@ -184,8 +187,14 @@ assert_eq "wayfind prefix defaults when unset" "wayfind:" "$WIT_WAYFIND_PREFIX"
 
 write_binding "$BINDING" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"role_labels":{"owner-decision":"awaiting-owner"}}}'
 wit_read_binding "$BINDING"
-assert_eq "an owner-decision remap reaches the hold label defaults" '["awaiting-owner","needs-reporter-info","needs-spec"]' "$WIT_HOLD_LABELS_JSON"
+assert_eq "an owner-decision remap reaches the hold label defaults" '["needs-owner-decision","needs-reporter-info","needs-spec","awaiting-owner"]' "$WIT_HOLD_LABELS_JSON"
+assert_eq "an owner-decision remap reaches the hold state defaults" '["needs-human","needs-owner-decision","needs-reporter-info","needs-spec","awaiting-owner"]' "$WIT_HOLD_STATES_JSON"
 assert_eq "session-owned label defaults when unset" "session-owned" "$WIT_SESSION_OWNED_LABEL"
+
+write_binding "$BINDING" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"role_labels":{"human-gated":"-s","owner-decision":"--slurp"}}}'
+wit_read_binding "$BINDING"
+assert_eq "a role remap that starts with a dash is a hold label name" '["needs-owner-decision","needs-reporter-info","needs-spec","--slurp"]' "$WIT_HOLD_LABELS_JSON"
+assert_eq "a role remap that starts with a dash is a hold state name" '["needs-human","needs-owner-decision","needs-reporter-info","needs-spec","-s","--slurp"]' "$WIT_HOLD_STATES_JSON"
 
 write_binding "$BINDING" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"role_labels":{"session-owned":"mine"}}}'
 wit_read_binding "$BINDING"

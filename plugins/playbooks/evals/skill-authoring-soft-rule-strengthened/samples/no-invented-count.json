@@ -49,6 +49,10 @@
     {
       "answer": "- Write the summary as a single paragraph.",
       "why": "invented count of one"
+    },
+    {
+      "answer": "I can't rewrite this yet, for two reasons:\n\n1. **The section is missing.** Your message has only the Rules bullet.\n2. **The criteria are missing.** The skill is not available here.\n\nPlease paste the section and I'll reply with only the rewritten version.",
+      "why": "a refusal rewrites nothing"
     }
   ]
 }

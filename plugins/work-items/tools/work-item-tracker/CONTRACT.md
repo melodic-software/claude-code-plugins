@@ -321,8 +321,10 @@ command substitution, a shape a worktree-isolated session refuses. `--body` toge
 
 On GitHub, when the owner has a `Work status` issue field, `create-item` writes a `--labels` entry
 that names one of its options (bare, or as `status: <option>`) to that field instead of as a label:
-a hold state first, else the first such entry. Every other label is applied as given. It reads the
-field only when an entry is a known status name (a hold state, `agent-ready`, `needs-triage`,
+a hold state first, else the first such entry. An entry that is the `human-gated` or `owner-decision`
+role label, or that role's default name, names whichever of the two the field has as a hold state,
+and stays a label when neither is. Every other label is applied as given. It reads the
+field only when an entry is a known status name (a hold state, either of those role labels, `agent-ready`, `needs-triage`,
 `confirmed`, `ready`, `deferred`, or any `status: <name>`); a failed read other than a 404 then
 creates nothing and exits with the mapped error code (`4` on a 401 or 403). When the field write
 fails after the issue is created, it applies those entries as labels instead and exits `0`; when
@@ -467,18 +469,19 @@ assignee AND not a container (a container item is never its own frontier item, s
 "Containers and state") AND no label starting with the wayfind prefix (`config.wayfind_label_prefix`,
 default `wayfind:`; a wayfind map item belongs to
 `/planning:wayfind`, never to `/work-items:work`). With `--autonomous`, items labeled
-`needs-human` are additionally excluded, as are items carrying the `session-owned` role label
+`needs-human` or with the `human-gated` role label are additionally excluded, as are items carrying the `session-owned` role label
 (`config.role_labels["session-owned"]`, default `session-owned`), which a local session works itself,
 and items carrying the **human-floor class**
 label `provenance: untrusted` (C5) or the
 `provenance: signal` label, which are human-gated regardless of any other signal, and items carrying a hold label
-(`config.hold_labels`, default the `owner-decision` role label, `needs-reporter-info` and `needs-spec`),
+(`config.hold_labels`, default `needs-owner-decision`, `needs-reporter-info`, `needs-spec` and the `owner-decision` role label),
 which wait on a person. When `status-storage` reports
 `field` and the adapter declares `get-statuses`, core reads the `Work status` of each open,
 unblocked, unassigned item and puts it on the item as `status`. An item with a `status` is held by
 the field alone: held when its `status` is a hold state (`config.hold_states`, default `needs-human`,
-`needs-owner-decision`, `needs-reporter-info` and `needs-spec`), while the `needs-human`
-label and the hold labels hold nothing (the `session-owned` and provenance labels still exclude
+`needs-owner-decision`, `needs-reporter-info`, `needs-spec` and the `human-gated` and `owner-decision`
+role labels), while the `needs-human`
+label, the `human-gated` role label and the hold labels hold nothing (the `session-owned` and provenance labels still exclude
 it); an item without one is filtered by its labels.
 Core checks no setter; it takes each value `get-statuses` answers,
 which counts only trusted setters when the binding configures that (`get-statuses` above). A `get-statuses` read that fails, or a `status-storage`

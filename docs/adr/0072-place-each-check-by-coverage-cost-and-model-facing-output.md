@@ -364,3 +364,11 @@ whole 3 s left no time for the scan and the push went over.
   checks alone. A 2000 ms deadline would leave 21 over and 2500 ms would leave 41.
 - **Cost.** 76 of those 146 pushes ran `branch-checks` past 1500 ms, so about half the pushes from a
   host that busy leave at least one check to CI.
+- **The gate runs the checks.** The hook budget gate's push fixture changed no path that turns a
+  whole-branch check on, so the gate timed `branch-checks` with every check skipped (49 to 83 ms in
+  CI) and could not see one grow. Its fixture commit now also adds a blank line to
+  `scripts/pre-push-branch-checks.sh`, which turns on all five, and the gate sets the deadline to
+  the hook's own 1500 ms default times its push reference ratio. A check that would be stopped on a
+  push, in any of the gate's runs, prints that it is left to CI, which fails the gate in CI. The
+  gate's push total now includes the checks; on Windows the hook runs none of them, so only the
+  Linux gate gains this.

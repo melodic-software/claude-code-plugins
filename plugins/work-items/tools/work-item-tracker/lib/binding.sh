@@ -233,7 +233,7 @@ wit_role_label() {
   jq -e '.config.role_labels | . == null or type == "object"' <<<"$json" >/dev/null 2>&1 ||
     wit_invalid "$path" config.role_labels "$(jq -c '.config.role_labels' <<<"$json" 2>/dev/null)" || return 1
   jq -r -e --arg role "$role" --arg default "$4" '.config.role_labels[$role]
-    | if . == null then $default elif type == "string" and test("[^[:space:]]") then . else error("not a label") end' \
+    | if . == null then $default elif type == "string" and test("[^[:space:]]") and (test("[[:cntrl:]]") | not) then . else error("not a label") end' \
     <<<"$json" 2>/dev/null ||
     wit_invalid "$path" "config.role_labels.$role" "$(jq -c --arg role "$role" '.config.role_labels[$role]' <<<"$json" 2>/dev/null)"
 }
@@ -253,11 +253,10 @@ wit_config_text() {
   printf '%s\n' "${value:-$3}"
 }
 
-wit_with_owner_decision() {
-  local label="$1"
-  shift
-  jq -n -c --arg from "$WIT_DEFAULT_OWNER_DECISION_LABEL" --arg to "$label" \
-    '$ARGS.positional | map(if . == $from then $to else . end)' --args "$@"
+wit_with_role_names() {
+  local names
+  names="$(printf '%s\n' "$@" | jq -R . | jq -sc .)" || return 1
+  jq -c --argjson names "$names" '. + ($names - .)'
 }
 
 wit_invalid() {
@@ -325,13 +324,13 @@ wit_read_binding() {
   owner_decision="$(wit_role_label "$path" "$json" "owner-decision" "$WIT_DEFAULT_OWNER_DECISION_LABEL")" || return 1
   session_owned="$(wit_role_label "$path" "$json" "session-owned" "$WIT_DEFAULT_SESSION_OWNED_LABEL")" || return 1
   hold_labels="$(wit_config_list "$json" hold_labels \
-    "$(wit_with_owner_decision "$owner_decision" "${WIT_HUMAN_FLOOR_STATUS_LABELS[@]}")")" ||
+    "$(wit_default_hold_labels_json | wit_with_role_names "$owner_decision")")" ||
     {
       wit_invalid "$path" config.hold_labels "$(jq -c '.config.hold_labels' <<<"$json")"
       return 1
     }
   hold_states="$(wit_config_list "$json" hold_states \
-    "$(wit_default_hold_states_json)")" ||
+    "$(wit_default_hold_states_json | wit_with_role_names "$human_gated" "$owner_decision")")" ||
     {
       wit_invalid "$path" config.hold_states "$(jq -c '.config.hold_states' <<<"$json")"
       return 1
