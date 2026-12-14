@@ -7,7 +7,7 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { summarize, verdicts } from "./summarize.mjs";
+import { loadFailed, summarize, verdicts } from "./summarize.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const fixture = (name) => join(HERE, "fixtures", name);
@@ -71,6 +71,72 @@ test("with no kept trace the health line says so rather than reporting zero", ()
     console.log(summarize(${JSON.stringify(doc)}, { base: ${JSON.stringify(join(HERE, "fixtures"))} }).text);
   `], { encoding: "utf8" });
   assert.match(out.stdout, /skill loaded: unknown \(no kept trace lists skills\); no kept trace of 2 runs/);
+});
+
+const INIT = { type: "system", subtype: "init", skills: ["testing:write"] };
+const CALL = { type: "assistant", message: { content: [{ type: "tool_use", id: "t1", name: "Skill", input: { skill: "testing:write" } }] } };
+const READ = { type: "assistant", message: { content: [{ type: "tool_use", id: "t1", name: "Read", input: {} }] } };
+const answer = (content) => ({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "t1", content }] } });
+const REFUSED = 'Shell command permission check failed for pattern "!`date -u`": Permission to use Bash has been denied.';
+const FAILED = 'Shell command failed for pattern "!`date -u`": [stderr]';
+const LOADS = [
+  ["a refused command in a Skill call's result", true, 3, [INIT, CALL, answer(`<tool_use_error>${REFUSED}</tool_use_error>`)]],
+  ["a failed command in a Skill call's block result", true, 3, [INIT, CALL, answer([{ type: "text", text: FAILED }])]],
+  ["a slash-invoked skill's refused command", true, 2, [INIT, { type: "user", message: { content: `<local-command-stderr>${REFUSED}</local-command-stderr>` } }]],
+  ["a slash-invoked skill's failed command in a text block", true, 2, [INIT, { type: "user", message: { content: [{ type: "text", text: `<local-command-stderr>${FAILED}</local-command-stderr>` }] } }]],
+  ["a 0-turn run whose result is the abort", true, 0, [INIT, { type: "result", result: REFUSED }]],
+  ["a 0-turn run whose last assistant text is the abort", true, 0, [INIT, { type: "assistant", message: { content: [{ type: "text", text: `\n${FAILED}` }] } }]],
+  ["a Skill call that loaded", false, 3, [INIT, CALL, answer("Launching skill: testing:write")]],
+  ["a Read result that quotes the text", false, 3, [INIT, READ, answer(REFUSED)]],
+  ["a run with turns whose reply quotes the text", false, 2, [INIT, { type: "result", result: REFUSED }]],
+  ["a 0-turn run whose reply only mentions the text", false, 0, [INIT, { type: "result", result: `It said: ${REFUSED}` }]],
+  ["a user line that quotes the text with no command stderr", false, 2, [INIT, { type: "user", message: { content: REFUSED } }]],
+];
+
+test("loadFailed reads each trace as run-validity.py's load_failure does", () => {
+  const program = `
+import importlib.util, json, sys
+spec = importlib.util.spec_from_file_location("run_validity", sys.argv[1])
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+def failed(turns, trace):
+    run = module.Run({}, "with", 1, {"turns": turns}, "")
+    run.trace = trace
+    return module.load_failure(run) is not None
+print(json.dumps([failed(*item) for item in json.load(sys.stdin)]))
+`;
+  const script = join(HERE, "../../../plugins/evals/skills/plugin-eval/scripts/run-validity.py");
+  const out = spawnSync("python3", ["-I", "-c", program, script], { input: JSON.stringify(LOADS.map(([, , turns, trace]) => [turns, trace])), encoding: "utf8" });
+  assert.equal(out.status, 0, out.stderr);
+  const validity = JSON.parse(out.stdout);
+  LOADS.forEach(([what, want, turns, trace], index) => {
+    assert.equal(loadFailed(trace, turns), want, what);
+    assert.equal(validity[index], want, `run-validity.py: ${what}`);
+  });
+});
+
+test("a with-arm run whose load-time command was refused reads failed on the health line, and no verdict moves", () => {
+  const dir = mkdtempSync(join(tmpdir(), "summarize-"));
+  try {
+    const write = (name, trace) => writeFileSync(join(dir, name), trace.map((line) => `${JSON.stringify(line)}\n`).join(""));
+    write("refused.jsonl", LOADS[0][3]);
+    write("loaded.jsonl", [INIT, CALL, answer("Launching skill: testing:write")]);
+    write("unlisted.jsonl", [{ ...INIT, skills: [] }, ...LOADS[0][3].slice(1)]);
+    const doc = JSON.parse(readFileSync(fixture("scored.json"), "utf8"));
+    const summary = (...traces) => {
+      doc.cases[0].arms.with = traces.map((tracePath) => ({ ...doc.cases[0].arms.with[0], tracePath, turns: 3 }));
+      return summarize(doc, { plugin: "testing", base: dir });
+    };
+    const refused = summary("refused.jsonl", "refused.jsonl");
+    assert.match(refused.text, /^- writes-a-test: skill loaded: failed; its pre-computed command failed in 2 of 2 runs with a kept trace; fired in 2 of 2 runs with a kept trace \(2 runs\)$/m);
+    assert.match(summary("refused.jsonl", "loaded.jsonl").text, /skill loaded: failed; its pre-computed command failed in 1 of 2 runs/);
+    assert.match(summary("unlisted.jsonl").text, /skill loaded: no; its pre-computed command failed in 1 of 1 runs/);
+    const loaded = summary("loaded.jsonl", "loaded.jsonl");
+    assert.match(loaded.text, /^- writes-a-test: skill loaded: yes; fired in 2 of 2 runs with a kept trace \(2 runs\)$/m);
+    assert.deepEqual([refused.result, refused.annotation], [loaded.result, loaded.annotation]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("a two-arm case with no delta and no flagged run is NOT COMPARABLE", () => {

@@ -4,6 +4,8 @@ import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
+import { lastMessage } from "./last-messages.mjs";
+
 const PASS = "PASS";
 const FAIL = "FAIL";
 const NOT_COMPARABLE = "NOT COMPARABLE";
@@ -35,10 +37,40 @@ const ownSkill = (plugin) => (name) => typeof name === "string" && (plugin ? nam
 
 export const slashSkill = (prompt) => (typeof prompt === "string" ? (/^\s*\/([A-Za-z0-9][\w.-]*:[A-Za-z0-9][\w.-]*)/.exec(prompt)?.[1] ?? null) : null);
 
+const LOAD_COMMAND_FAILED = /Shell command (?:permission check )?failed for pattern/;
+
+/**
+ * Whether the run's trace shows a skill's load aborted by its pre-computed command, as
+ * run-validity.py's load_failure reads it: a tool_result answering any call but a Skill call
+ * only quotes the text, and so does the last message of a run that took a turn.
+ */
+export function loadFailed(trace, turns) {
+  const skillCalls = new Set();
+  for (const line of trace) {
+    const content = line.message?.content;
+    const blocks = list(content);
+    if (line.type === "user") {
+      const texts = typeof content === "string" ? [content] : blocks.filter((part) => part?.type === "text").map((part) => String(part.text ?? ""));
+      if (texts.some((text) => text.includes("local-command-stderr") && LOAD_COMMAND_FAILED.test(text))) {
+        return true;
+      }
+    }
+    for (const part of blocks) {
+      if (part?.type === "tool_use" && part.name === "Skill") {
+        skillCalls.add(part.id);
+      } else if (part?.type === "tool_result" && skillCalls.has(part.tool_use_id) && LOAD_COMMAND_FAILED.test(JSON.stringify(part.content) ?? "")) {
+        return true;
+      }
+    }
+  }
+  return turns === 0 && (lastMessage(trace) ?? "").trimStart().search(LOAD_COMMAND_FAILED) === 0;
+}
+
 export function health(runs, { plugin, base, invoked = null }) {
   const own = ownSkill(plugin);
   let kept = 0;
   let fired = 0;
+  let failed = 0;
   let loaded = null;
   for (const run of runs) {
     const path = typeof run?.tracePath === "string" && run.tracePath ? (isAbsolute(run.tracePath) ? run.tracePath : resolve(base, run.tracePath)) : "";
@@ -47,6 +79,9 @@ export function health(runs, { plugin, base, invoked = null }) {
       continue;
     }
     kept += 1;
+    if (loadFailed(trace, run.turns)) {
+      failed += 1;
+    }
     const skills = trace.find((line) => line.type === "system" && line.subtype === "init")?.skills;
     if (Array.isArray(skills)) {
       loaded = loaded === true || skills.some(own);
@@ -61,7 +96,7 @@ export function health(runs, { plugin, base, invoked = null }) {
       fired += 1;
     }
   }
-  return { kept, loaded, fired };
+  return { kept, loaded, fired, failed };
 }
 
 const CONTEXT_BLOCK = /^context:\s*(?:#.*)?$/;
@@ -179,10 +214,11 @@ export function summarize(result, { plugin, base, redact = false, caseYaml = cas
       const runs = list(c?.arms?.with);
       const invoked = slashSkill(c?.promptMarkdown);
       const h = health(runs, { plugin: owner, base, invoked });
-      const loaded = h.loaded === null ? "unknown (no kept trace lists skills)" : h.loaded ? "yes" : "no";
+      const loaded = h.loaded === null ? "unknown (no kept trace lists skills)" : !h.loaded ? "no" : h.failed ? "failed" : "yes";
+      const aborted = h.failed ? `; its pre-computed command failed in ${h.failed} of ${h.kept} runs with a kept trace` : "";
       const how = invoked && ownSkill(owner)(invoked) ? `; the prompt slash-invokes ${redact ? "a plugin skill" : cell(invoked)}` : "";
       const fired = h.kept === 0 ? `no kept trace of ${runs.length} runs` : `fired in ${h.fired} of ${h.kept} runs with a kept trace (${runs.length} runs${how})`;
-      return `- ${cell(rows[index].name)}: skill loaded: ${loaded}; ${fired}`;
+      return `- ${cell(rows[index].name)}: skill loaded: ${loaded}${aborted}; ${fired}`;
     }),
     "",
   ];
