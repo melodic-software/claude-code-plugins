@@ -267,7 +267,7 @@ owner and from this skill's rules.
 
 ## Guardrails
 
-- **Max total runtime:** 15 minutes for the checks. Partial results mark missing checks `UNKNOWN` with reason `"timeout"`. A `--scheduled` run with research may take up to the monthly wrapper's time limit.
+- **Max total runtime:** 15 minutes for the checks. Partial results mark missing checks `UNKNOWN` with reason `"timeout"`. A `--scheduled` run under the Task Scheduler wrapper is killed at the wrapper's `-TimeoutSeconds` (default 5400 s, 90 minutes, `skills/setup/templates/monthly-run.ps1`); plan the research step to finish inside it.
 - **Per-check timeout:** 90 seconds.
 - **No interactive prompts.** The run, its orchestrator and its checks never prompt. This runs unattended on a schedule; a stalled prompt would hang the scheduled job. The [elevated pass](#elevated-pass) asks its yes in the session, after the run.
 - **No retry loops on failure.** One attempt per check, one attempt per remediation. `reference/shared/remediation-philosophy.md` carries the one-attempt rationale for remediations; checks stay one-attempt for the same reason. A flaky check should read as flaky, not as eventually-fine.
