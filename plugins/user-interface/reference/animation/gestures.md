@@ -32,6 +32,10 @@ Contents: `respond-at-once`, `direct-manipulation`, `linked-progress`, `interrup
   snapping its center to the pointer breaks the illusion.
 - While tracking, position maps straight from the pointer: no spring and no transition. Either one
   makes the element trail the hand; physics starts at release.
+- A click on a slider's track may glide the handle to the clicked point on `out`, within
+  `animation.duration_ms.small`; the value commits in the same input event. Dragging the handle still
+  tracks 1:1, the arrow, Page, Home and End keys never animate, and under reduced motion the handle
+  jumps.
 - Keep a short history of recent positions and times, not just the current point: release needs a
   velocity.
 
@@ -69,6 +73,8 @@ preserve velocity when interrupted.
 - Gestures the user can interrupt mid-motion
 - Elements meant to feel physical/alive (Dynamic Island-style morphs)
 - Playful, organic interfaces
+- A prominent change of position, size or shape in a key component. Color and opacity stay on a plain
+  transition, or on a spring that does not overshoot.
 
 **Configuration: prefer a duration and a bounce** where the project's spring library takes both,
 over mass, stiffness and damping: they are far easier to reason about, and the physics form is
@@ -86,6 +92,18 @@ Whatever form the library takes, think in two parameters:
 - **Response** is roughly how quickly the value reaches its target, in seconds. It is not a
   duration: the settle time emerges from the parameters.
 
+**Tuning.** Start from no overshoot. When a spring feels loose or wobbles, raise the damping first,
+toward a ratio of 1.0 and not past it: beyond 1.0 there is no overshoot left to remove, and the
+spring only settles more slowly. At a fixed damping, more mass or more stiffness lowers the ratio
+and brings the overshoot back:
+
+```text
+dampingRatio = damping / (2 * sqrt(stiffness * mass))
+```
+
+Change one parameter at a time, in large steps and then small ones, and record the motion again
+after each change (`catalog.md`, "Feel check").
+
 | Interaction | Damping | Response (`animation.spring.response_s`) |
 |---|---|---|
 | Default interface motion | 1.0 | `animation.spring.response_s` range |
@@ -94,9 +112,11 @@ Whatever form the library takes, think in two parameters:
 | Rotation | 0.8 | high end of `animation.spring.response_s` |
 | Drawer or sheet released from a drag | 0.8 | low end of `animation.spring.response_s` |
 | Drawer or sheet opened by a control | 1.0 | low end of `animation.spring.response_s` |
+| Returning to rest after the pointer leaves (`behaviors.md` `pointer-follow-reset`) | above 1.0 | none: slower than the spring that follows the pointer |
 
 - Overshoot on something the user flicked feels right; overshoot on a menu that simply opened feels
   wrong.
+- The return to rest is the one case past a ratio of 1.0, because there the slow settle is the point.
 - Libraries parameterize springs differently (damping and response, bounce and duration, or mass,
   stiffness and damping). Look up how the project's library maps to these two parameters before
   writing values.
@@ -120,6 +140,11 @@ Do not snap to the boundary nearest the release point. Project where the momentu
 element, then snap to the target nearest that projected point; this is what makes a flick throw.
 Decide whether to commit or return from the velocity's direction at release, not from position
 alone.
+
+- Project only for an element that has snap targets or is being thrown. An element the user simply
+  moves stops where the finger lifts.
+- A strong flick may skip snap points. Where every resting height shows content the user must see, or
+  the person asks for it, a flick advances one point at most.
 
 Illustration (pseudocode, adapt to the stack; the deceleration rate is
 `animation.gesture.deceleration_rate` for a normal scroll feel, and lower than
@@ -150,9 +175,8 @@ rubberband(overshoot, dimension, c) = (overshoot * dimension * c) / (dimension +
   element.
 - **Multi-touch protection**: ignore extra touch points after the drag begins, or switching fingers
   makes the element jump.
-- **Dismiss on a flick**: a release faster than `animation.gesture.velocity_threshold` (px/ms)
-  dismisses a small element such as a toast, whatever the distance. A large surface such as a
-  drawer needs a higher threshold; tune it on a device.
+- **Dismiss on a flick**, whatever the distance. The speed that counts as one, for a small element and
+  for a large surface, is `behaviors.md` `drag-to-dismiss`.
 - **Set the moving value on the element itself.** Driving it through an inherited value on a parent
   makes every child recompute each frame (`performance.md`).
 - **Settle with a spring**, so an interrupted drag keeps its velocity.
@@ -160,9 +184,16 @@ rubberband(overshoot, dimension, c) = (overshoot * dimension * c) / (dimension +
 ## Gesture intent: `gesture-intent`
 
 - **Tap**: highlight on touch-down, commit on touch-up, with `animation.gesture.slop_px` of slack
-  around the target, and cancel when the pointer is dragged away.
-- **Drag or swipe**: require a small movement (`animation.gesture.slop_px`) before committing to a
-  direction, then track 1:1.
+  around the target, and cancel when the pointer is dragged away. With a mouse, whether the click
+  cancels is the platform's own behavior.
+- **Drag or swipe**: require a small movement before committing to a direction, then track 1:1:
+  `animation.gesture.slop_px` by touch or pen, `animation.gesture.slop_px_fine` with a mouse.
+- **A scroller inside a sheet**: momentum left over from a scroll never moves the sheet. A fresh
+  touch that starts with the content at its scroll edge may drag the sheet at once. Whether a scroll
+  already under way can turn into a drag within the same touch follows the platform.
+- **Inner controls keep their own gestures**: one that handles its own drag or selection (a slider, a
+  text field, a nested scroller) never starts the surface's drag. A pull becomes the surface's drag
+  only when every scrollable ancestor sits at its edge in that direction.
 - Recognize every plausible gesture in parallel from the first movement and drop the losers once
   intent is clear. Avoid recognizers that report only a final swipe; they discard the continuous
   tracking feedback needs.
