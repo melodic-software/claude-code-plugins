@@ -257,9 +257,10 @@ call aimed only at another plugin's skill is scored as behavior. So is a require
 call whose input match names another skill of the same plugin and not the skill
 the prompt opens by slash-invoking (a dispatch), in a run whose init line lists
 that skill and whose trace shows no failed pre-computed command; a run left with
-only dispatch graders counts as fired. Calls are probed with no args, empty args
-and the slash command's own args, so a dispatch grader bound to other args stays
-in the check. A case is a no-trigger control, and exempt, when its tags (prompt.md or
+only dispatch graders counts as fired when its row holds a true or false result
+for every required grader. Calls are probed by full name, short name and slash
+form, with no args, empty args and the slash command's own args, so a dispatch
+grader bound to other args stays in the check. A case is a no-trigger control, and exempt, when its tags (prompt.md or
 case.yaml) or description mark it one, or it has a max-0 Skill grader with no input_match (or one
 aimed at the plugin's own skills) and no grader requiring a call. A case is an
 invocation probe when its tags include `invocation-probe`, as
@@ -3578,7 +3579,10 @@ def check_fired(cases, runs, root, measured_fire=frozenset()):
                 names = [n for n in requiring if n not in dispatch]
             verdicts = [results[n].get(GRADER_PASSED) for n in names if n in results]
             if not names and all(n in results for n in requiring):
-                verdicts = [True]
+                graded = all(
+                    isinstance(results[n].get(GRADER_PASSED), bool) for n in requiring
+                )
+                verdicts = [True] if graded else [None]
             if not verdicts:
                 unread.append("%s: no skill-fired grader result" % r.where)
             elif probe:

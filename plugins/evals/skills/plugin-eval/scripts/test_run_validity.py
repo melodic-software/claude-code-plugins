@@ -26,12 +26,12 @@ structural lines of its kept traces, with no answer text:
                         pre-computed command, its ids replaced by placeholders;
                         slash-invoked.jsonl is rebuilt from a recorded run
                         (Claude Code 2.1.347) of `/suite:methodology check
-                        this` against a two-skill plugin `suite`, which has
-                        no user line: its init line kept to type, subtype,
-                        claude_code_version, model, the Bash and Skill tools
-                        and the plugin's skills; its text reply "ok"; and its
-                        result's type, subtype, is_error, num_turns and
-                        permission_denials
+                        this` against a two-skill plugin `suite`; the
+                        recording has no user line. It keeps the init line's
+                        type, subtype, claude_code_version, model, the Bash
+                        and Skill tools and the plugin's skills; the recorded
+                        text reply "ok"; and the result's type, subtype,
+                        is_error, num_turns and permission_denials
 
 The other tests copy a fixture into a temporary directory and change one field.
 
@@ -4988,8 +4988,62 @@ class RunValidityTest(unittest.TestCase):
         result["cases"][2]["arms"]["with"][0]["graders"] = []
         proc = self.run_script(self.write(result), "--runs", "1")
         self.assertIn("check skill fired: UNCHECKED", proc.stdout)
-        self.assertIn("no skill-fired grader result", proc.stdout)
-        self.assertNotIn("check skill fired: PASS", proc.stdout)
+        self.assertIn(
+            "case noise-before-gain, with-arm run 1: no skill-fired grader result",
+            proc.stdout,
+        )
+
+    def two_dispatches(self, rows: list[dict[str, Any]]) -> str:
+        """slash_dispatch with a second dispatch grader, to suite:third, and the
+        given grader rows."""
+        result = self.slash_dispatch(None)
+        (self.dir / "suite" / "skills" / "third").mkdir(parents=True)
+        case = result["cases"][2]
+        case["graders"].append(
+            {
+                "name": "third",
+                "type": "tool_used",
+                "config": {
+                    "tool": "Skill",
+                    "min": 1,
+                    "input_match": '"skill"\\s*:\\s*"(?:suite:)?third"',
+                },
+            }
+        )
+        case["arms"]["with"][0]["graders"] = rows
+        return self.run_script(self.write(result), "--runs", "1").stdout
+
+    def test_a_slash_fired_run_missing_one_dispatch_result_is_unchecked(self):
+        out = self.two_dispatches([{"name": "dispatched", "passed": False}])
+        self.assertIn("check skill fired: UNCHECKED", out)
+        self.assertIn(
+            "case noise-before-gain, with-arm run 1: no skill-fired grader result", out
+        )
+
+    def test_a_slash_fired_run_with_both_dispatch_results_is_fired(self):
+        out = self.two_dispatches(
+            [
+                {"name": "dispatched", "passed": False},
+                {"name": "third", "passed": False},
+            ]
+        )
+        self.assertNotIn("unfired:", out)
+        self.assertIn("check skill fired: PASS", out)
+
+    def ungraded(self, row: dict[str, Any]) -> subprocess.CompletedProcess[str]:
+        result = self.slash_dispatch(None)
+        result["cases"][2]["arms"]["with"][0]["graders"] = [row]
+        return self.run_script(self.write(result), "--runs", "1")
+
+    def test_a_slash_fired_run_with_a_null_dispatch_result_is_unfired(self):
+        proc = self.ungraded({"name": "dispatched", "passed": None})
+        self.assertVerdict(proc, "INVALID", 1)
+        self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
+
+    def test_a_slash_fired_run_with_a_dispatch_row_missing_passed_is_unfired(self):
+        proc = self.ungraded({"name": "dispatched"})
+        self.assertVerdict(proc, "INVALID", 1)
+        self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
 
     def test_a_missed_call_naming_the_slash_skill_in_slash_form_is_unfired(self):
         result = self.slash_dispatch(
@@ -4999,7 +5053,7 @@ class RunValidityTest(unittest.TestCase):
         self.assertVerdict(proc, "INVALID", 1)
         self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
 
-    def test_a_missed_call_naming_the_slash_skill_with_an_optional_slash_is_unfired(
+    def test_a_missed_alternation_naming_the_slash_skill_with_an_optional_slash_is_unfired(
         self,
     ):
         result = self.slash_dispatch(
