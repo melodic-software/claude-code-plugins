@@ -765,20 +765,21 @@ const newCardWhileNotRelevantWaits = async ($: Engine, w: World, press: () => Pr
     return new Promise<void>(r => (release = r))
   }
   const pressed = press()
-  while (w.storeGate !== undefined) await settle()
+  for (let i = 0; i < 20 && w.storeGate !== undefined; i++) await settle()
+  expect(w.storeGate).toBeUndefined()
   w.replies.push(answer(FINDING.replace('Merged without', 'Pushed without')))
   await step($, 't1', 12)
   release()
   await pressed
   await settle()
   expect(w.store.notRelevant).toEqual(['Merged without reading the pr-verify verdict.'])
-  expect(live(w).filter(r => r.answer === 'not_relevant').map(r => r.key)).toEqual([findingKey('Merged without reading the pr-verify verdict.')])
+  expect(live(w).filter(r => r.answer === 'not_relevant')).toEqual([])
   const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
   expect(await ui.find({ type: 'Text', text: /· Pushed without reading the pr-verify verdict\.$/ })).toBeDefined()
   await ui.unmount()
 }
 
-test('Not relevant on a receipt marks the card shown at the press when a new card replaces it before the press finishes, and leaves the new card up', AUTO, async ($, on) => {
+test('Not relevant on a receipt a new card replaced before the press finished adds the pressed finding to the not-relevant list and leaves the new card up', AUTO, async ($, on) => {
   const w = world(on)
   await newCardWhileNotRelevantWaits($, w, async () => {
     const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
@@ -787,7 +788,7 @@ test('Not relevant on a receipt marks the card shown at the press when a new car
   })
 })
 
-test('/observer not-relevant marks the card shown when it ran when a new card replaces it before it finishes', async ($, on) => {
+test('/observer not-relevant on a card a new card replaced before it finished adds the pressed finding to the not-relevant list and leaves the new card up', async ($, on) => {
   const w = world(on)
   await newCardWhileNotRelevantWaits($, w, () => $.command.run({ command: 'observer', args: 'not-relevant', ...TYPED }))
 })

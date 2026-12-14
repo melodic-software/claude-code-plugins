@@ -592,7 +592,11 @@ test('not-relevant on a card records not_relevant with about, adds it to the not
   ])
 })
 
-test('not-relevant on a card a newer card replaced before the press finished marks the pressed card and leaves the newer card up', () => {
+test('not-relevant on a card no longer shown or batched, such as a second press or one a prompt cleared, only adds it to the not-relevant list', () => {
+  expect(step(on(), { kind: 'not-relevant', card: card(), notRelevant: [] }, opts())).toEqual({ state: on(), effects: [{ kind: 'store', key: 'notRelevant', value: ['Merged without the verdict.'] }] })
+})
+
+test('not-relevant on a queued card a newer card replaced before the press finished answers the pressed card and leaves the newer card up', () => {
   const pressed = card({ queued: true })
   const shown = card({ id: 2, finding: { ...F, finding: 'Pushed without the verdict.' } })
   const r = step(on({ card: shown, queued: [pressed] }), { kind: 'not-relevant', card: pressed, notRelevant: [] }, opts())

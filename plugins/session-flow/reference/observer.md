@@ -182,8 +182,9 @@ below it only `6` Not relevant (records `not_relevant`, adds the finding to the 
 appends a `Not relevant` line to the ledger entry, takes it out of the queue and clears the receipt) and `8` Details (the Details view, as Why). It
 clears after `observer_clear_after_prompts` person prompts, as before. `/observer details` prints the
 shown finding, its rule, evidence and fix; `/observer not-relevant` answers it as the button does.
-Both mark the finding shown when pressed; a newer finding that replaced it before the answer
-finished stays up.
+Both act on the finding shown when pressed. If a newer finding replaced it before the answer
+finished, the newer one stays up and the pressed one still joins the not-relevant list; it gets
+the row and ledger line, and leaves the queue, only while it still waits there.
 
 After Dismiss of a finding that was not sent or queued, one row offers the built-in side agent's
 answers: `5` That was helpful, `6` Not relevant, `7` Couldn't understand, `8` Turn off checks (live

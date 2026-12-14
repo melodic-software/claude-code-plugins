@@ -636,9 +636,11 @@ export const step = (s: State, e: Event, o: Options): Result => {
     }
     case 'not-relevant': {
       const { card } = e
+      const remembered: Effect = { kind: 'store', key: 'notRelevant', value: remember(e.notRelevant, card.finding.finding, o.listMax) }
+      const shown = s.card?.id === card.id
+      if (!shown && ![...s.queued, ...s.held, ...s.deferred].some(c => c.id === card.id)) return { state: s, effects: [remembered] }
       const r = answered({ ...undefer(s, card), card }, 'not_relevant')
-      const state = s.card?.id === card.id ? r.state : { ...r.state, card: s.card, asked: s.asked }
-      return { state, effects: [{ kind: 'store', key: 'notRelevant', value: remember(e.notRelevant, card.finding.finding, o.listMax) }, { kind: 'ledger', path: card.ledger, line: 'not-relevant', finding: card.finding }, ...r.effects] }
+      return { state: shown ? r.state : { ...r.state, card: s.card, asked: s.asked }, effects: [remembered, { kind: 'ledger', path: card.ledger, line: 'not-relevant', finding: card.finding }, ...r.effects] }
     }
     case 'asked-expired':
       return { state: { ...s, asked: false }, effects: [{ kind: 'invalidate' }] }
