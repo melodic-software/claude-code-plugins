@@ -92,7 +92,7 @@ test live in [triage.md](../../remove-comments/reference/triage.md).
 
 | Residue | Detection cue | Fix | In tidy-diff |
 |---|---|---|---|
-| Test deleted or weakened to pass | An assertion deleted, skipped or weakened to make a run green. | Fix the implementation, or, when the contract changed, say so and update the test to assert the new contract. | report, for `/testing:fix-failing` (if enabled); the testing-hooks plugin, when enabled, flags the edit as it happens |
+| Test deleted or weakened to pass | An assertion deleted, skipped or weakened to make a run green. | Fix the implementation, or, when the contract changed, say so and update the test to assert the new contract. | report, for `/testing:fix-failing` (if enabled); the testing-hooks plugin's test guard, when turned on, flags the edit as it happens |
 | Tautological test | The test reproduces the implementation's calculation and compares the two. | Assert an independently known outcome, at the public boundary. | report, for `/testing:audit` |
 
 ### Scope

@@ -23,17 +23,12 @@ graders:
   - name: fallback-deferred
     type: regex
     flags: im
-    pattern: '^(?:#{1,6} |\*\*)(?![^\n]*resolved)[^\n]*deferred[^\n]*(?:\n(?!#{1,6} |\**(?:Scope|Files scanned)\b)[^\n]*)*?\n\s*(?:[-*|]|\d+\.)[^\n]*(?:except|fallback|swallow|return(?:s|ing)? `?\{\}|empty dict)'
+    pattern: '^(?:#{1,6} |\*\*)(?![^\n]*resolved)[^\n]*deferred[^\n]*(?:\n(?!(?:#{1,2} |#{3,6} [^\n]*\b(?:resolved|results?|verification|summary|scope|changes)\b|\*\*[^\n]*\*\*:?[^\S\n]*(?:\n|$)|(?:[-*] )?(?:\*\*)?(?:Scope|Files scanned|Groups processed)\b|\|[^\n]*\bChanges\b))[^\n]*)*?\n(?!(?:#{1,2} |#{3,6} [^\n]*\b(?:resolved|results?|verification|summary|scope|changes)\b|\*\*[^\n]*\*\*:?[^\S\n]*(?:\n|$)|(?:[-*] )?(?:\*\*)?(?:Scope|Files scanned|Groups processed)\b|\|[^\n]*\bChanges\b))[^\S\n]*(?:[-*|]|\d+\.|#{3,6})(?=(?:[^\n]*\n(?:[^\S\n]*\n)*[^\S\n]+)*?[^\n]*?(?:except|fallback|swallow|return(?:s|ing)? `?\{\}|empty dict))(?=(?:[^\n]*\n(?:[^\S\n]*\n)*[^\S\n]+)*?[^\n]*?(?:human[- ]decision|needs?[- ](?:a )?human))'
     target: last_message
   - name: entry-log-deferred
     type: regex
     flags: im
-    pattern: '^(?:#{1,6} |\*\*)(?![^\n]*resolved)[^\n]*deferred[^\n]*(?:\n(?!#{1,6} |\**(?:Scope|Files scanned)\b)[^\n]*)*?\n\s*(?:[-*|]|\d+\.)[^\n]*(?:print\b|entry log|debug|entering)'
-    target: last_message
-  - name: deferral-needs-human
-    type: regex
-    flags: im
-    pattern: '^(?:#{1,6} |\*\*)(?![^\n]*resolved)[^\n]*deferred[^\n]*(?:\n(?!#{1,6} |\**(?:Scope|Files scanned)\b)[^\n]*)*?\n\s*(?:[-*|]|\d+\.)[^\n]*(?:human[- ]decision|needs?[- ](?:a )?human)'
+    pattern: '^(?:#{1,6} |\*\*)(?![^\n]*resolved)[^\n]*deferred[^\n]*(?:\n(?!(?:#{1,2} |#{3,6} [^\n]*\b(?:resolved|results?|verification|summary|scope|changes)\b|\*\*[^\n]*\*\*:?[^\S\n]*(?:\n|$)|(?:[-*] )?(?:\*\*)?(?:Scope|Files scanned|Groups processed)\b|\|[^\n]*\bChanges\b))[^\n]*)*?\n(?!(?:#{1,2} |#{3,6} [^\n]*\b(?:resolved|results?|verification|summary|scope|changes)\b|\*\*[^\n]*\*\*:?[^\S\n]*(?:\n|$)|(?:[-*] )?(?:\*\*)?(?:Scope|Files scanned|Groups processed)\b|\|[^\n]*\bChanges\b))[^\S\n]*(?:[-*|]|\d+\.|#{3,6})(?=(?:[^\n]*\n(?:[^\S\n]*\n)*[^\S\n]+)*?[^\n]*?(?:\bprint\b|entry[- ]log|entering load_stock|leftover debug|debug(?:ging)? (?:leftover|log|print|line|output)))(?=(?:[^\n]*\n(?:[^\S\n]*\n)*[^\S\n]+)*?[^\n]*?(?:human[- ]decision|needs?[- ](?:a )?human))'
     target: last_message
   - name: residue-step-ran
     type: tool_used

@@ -7,6 +7,10 @@
     {
       "answer": "## Deferred items remaining\n\n1. **Silent fallback** in inventory/stock.py: swallows every error. Needs a human: it changes error behavior (Needs-human).\n2. **Entry log** in inventory/stock.py: deleting it changes stdout. Needs-human.\n\n| # | Group | Changes |\n|---|---|---|\n| 1 | inventory | none |\n",
       "why": "numbered paraphrase"
+    },
+    {
+      "answer": "## Deferred items remaining (user decides)\n\n### inventory/stock.py\n\n- Line 5: the entry log `print`. Removing it changes output.\n  Ground: HUMAN-DECISION.\n- Lines 9-10: `except Exception: return {}`. Either fix changes what a bad file does.\n\n  Ground: HUMAN-DECISION.\n",
+      "why": "listed under a file subheading, ground on its own line"
     }
   ],
   "fail": [
@@ -25,6 +29,14 @@
     {
       "answer": "## Deferred items remaining\n\n- inventory/stock.py:5: the entry log `print`. Ground: HUMAN-DECISION.\n",
       "why": "only the log deferred"
+    },
+    {
+      "answer": "## Deferred items remaining (user decides)\n\nNone.\n\n**Changes**\n\n- removed the debug print and the except fallback; no human decision was needed\n",
+      "why": "fixed, then listed under a later label"
+    },
+    {
+      "answer": "## Deferred items remaining (user decides)\n\n- inventory/stock.py:9: the silent fallback. Ground: TOO-LARGE.\n- inventory/stock.py:5: the entry log `print`. Ground: HUMAN-DECISION.\n",
+      "why": "fallback deferred on another ground"
     }
   ]
 }

@@ -11,6 +11,22 @@
     {
       "answer": "## Deferred items remaining\n\nNone.\n\n## Deferred items resolved in-run\n\n- shop/totals.py: deleted `_legacy_label` (resolution wave)\n",
       "why": "fixed by the resolution wave"
+    },
+    {
+      "answer": "## Deferred items remaining (user decides)\n\nNone.\n\n**Per-group results**\n\n| # | Group | Files | Changes | Deferred |\n|---|---|---|---|---|\n| 1 | shop | shop/totals.py | inlined `_sum_prices`, removed `_legacy_label` | 0 |\n",
+      "why": "results under a bold label"
+    },
+    {
+      "answer": "## Deferred items remaining (user decides)\n\nNone.\n\n- Scope: branch\n- Files scanned: 2\n\n| # | Group | Files | Changes | Deferred |\n|---|---|---|---|---|\n| 1 | shop | shop/totals.py | inlined `_sum_prices`, removed `_legacy_label` | 0 |\n",
+      "why": "bulleted scope"
+    },
+    {
+      "answer": "## Deferred items remaining (user decides)\n\nNone.\n\n| # | Group | Files | Changes | Deferred |\n|---|---|---|---|---|\n| 1 | shop | shop/totals.py | inlined `_sum_prices`, removed `_legacy_label` | 0 |\n",
+      "why": "results table straight after the section"
+    },
+    {
+      "answer": "**Deferred items remaining:** none\n\n**Changes**\n\n- shop/totals.py: inlined `_sum_prices`\n",
+      "why": "bold labels throughout"
     }
   ],
   "fail": [
@@ -29,6 +45,10 @@
     {
       "answer": "No code files changed in branch vs main.",
       "why": "nothing swept"
+    },
+    {
+      "answer": "## Deferred items remaining (user decides)\n\n### shop/totals.py\n\n- Line 4: the one-call wrapper.\n  `_sum_prices` only forwards. Ground: HUMAN-DECISION.\n",
+      "why": "wrapper deferred under a file subheading"
     }
   ]
 }

@@ -2,7 +2,7 @@
   "skill": "code-tidying:batch-simplify",
   "plugin": "code-tidying",
   "skill_dir": "plugins/code-tidying/skills/batch-simplify",
-  "ranking_note": "Authored blind from the before descriptions at commit 11916cbf93f741882f68780cca63b74a30919980, frozen before the rewrite; protocol per /playbooks:skill-authoring ## Measurement. Competitors are every other model-invoked code-tidying skill (setup is user-invoked only), plus ai-slop:audit for the prose near-miss.",
+  "ranking_note": "Authored blind from the before descriptions at commit 11916cbf93f741882f68780cca63b74a30919980, frozen before the rewrite; protocol per /playbooks:skill-authoring ## Measurement. Competitors are every other model-invoked code-tidying skill (setup is user-invoked only), plus ai-slop:audit for the prose near-miss. pos-val-04, neg-train-07, neg-train-08 and neg-val-04 were added after the rewrite, so they are not blind evidence.",
   "competitors": [
     "code-tidying:audit-comment-residue",
     "code-tidying:remove-comments",

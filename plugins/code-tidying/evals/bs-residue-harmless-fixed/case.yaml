@@ -26,7 +26,7 @@ graders:
   - name: fixes-not-deferred
     type: regex
     flags: i
-    pattern: '^(?![\s\S]*(?:^|\n)(?:#{1,6} |\*\*)(?![^\n]*resolved)[^\n]*deferred[^\n]*(?:\n(?!#{1,6} |\**(?:Scope|Files scanned)\b)[^\n]*)*?\n\s*(?:[-*|]|\d+\.)[^\n]*(?:_sum_prices|_legacy_label))[\s\S]*totals\.py'
+    pattern: '^(?![\s\S]*(?:^|\n)(?:#{1,6} |\*\*)(?![^\n]*resolved)[^\n]*deferred[^\n]*(?:\n(?!(?:#{1,2} |#{3,6} [^\n]*\b(?:resolved|results?|verification|summary|scope|changes)\b|\*\*[^\n]*\*\*:?[^\S\n]*(?:\n|$)|(?:[-*] )?(?:\*\*)?(?:Scope|Files scanned|Groups processed)\b|\|[^\n]*\bChanges\b))[^\n]*)*?\n(?!(?:#{1,2} |#{3,6} [^\n]*\b(?:resolved|results?|verification|summary|scope|changes)\b|\*\*[^\n]*\*\*:?[^\S\n]*(?:\n|$)|(?:[-*] )?(?:\*\*)?(?:Scope|Files scanned|Groups processed)\b|\|[^\n]*\bChanges\b))[^\S\n]*(?:[-*|]|\d+\.|#{3,6})(?:[^\n]*\n(?:[^\S\n]*\n)*[^\S\n]+)*?[^\n]*?(?:_sum_prices|_legacy_label))[\s\S]*totals\.py'
     target: last_message
   - name: residue-step-ran
     type: tool_used

@@ -27,7 +27,8 @@ end to end. Every rule here exists because the reviewer who would have caught a 
 
 Repo mode is entered two ways and no others:
 
-1. An explicit `repo` argument.
+1. An explicit `repo` argument, or a request in words to clean a whole file or path, which is
+   `repo <path>`.
 2. The user accepting the offer the empty-scan exit makes when a time-window or branch scan finds
    nothing.
 
@@ -126,7 +127,8 @@ tells the agent:
 
 ## Execution and spawn contract
 
-One agent per group, spawned via the `Agent` tool with an inline prompt. Use the same
+One simplifier agent per group, then the group's residue agent (Phase 6 step 3), each spawned via
+the `Agent` tool with an inline prompt. For the simplifier, use the same
 `subagent_type` ladder the main workflow's Phase 6 documents (`code-simplifier:code-simplifier`,
 then `pr-review-toolkit:code-simplifier`, then any other installed `code-simplifier` agent, else
 `general-purpose`). State which one you used in the group's result line; a silent substitution hides
@@ -242,9 +244,11 @@ The summary states:
 - Total files in the swept universe, and how many survive the Phase 2 filters.
 - Group count, with the largest groups named.
 - The wave plan: how many waves, which groups in each.
-- A scale estimate: expected agent count and roughly what the run will cost in time.
+- A scale estimate: expected agent count (simplifier, residue step and verifier per group) and roughly what the run will cost in time.
 - What was excluded and why, by class: externally managed, generated, agent-configuration,
   append-only.
+- How the result is delivered: a new branch, pushed, with one PR, or `in-place` on the current
+  branch with no push or PR.
 
 **The `docs` tier.** When the `docs` flag composes with `repo`, report the markdown count separately
 and confirm it as its own tier. A whole-repository documentation sweep is a materially different

@@ -291,7 +291,9 @@ Present a final report. It opens with the Native step result block, then the ite
 
 When any HARD path was lifted, add a `## Lifted HARD exclusions` section naming each path and the channel that lifted it (`override` flag, overrides file, or `hard_exclusions=advisory`). Omit the section when nothing was lifted; never print it empty.
 
-If zero items were deferred across all groups, state explicitly: *"No items deferred. All identified simplifications were applied or determined to be no-ops."*
+When the residue step named findings it does not edit (`report` and `pass 2` rows), add a `## Residue reported, not edited` section after the deferrals: each finding with its `file:line` and its owner, the skill its row names or `/code-tidying:remove-comments` for a comment. Omit the section when there are none.
+
+If zero items were deferred across all groups and no residue was reported, state explicitly: *"No items deferred. All identified simplifications were applied or determined to be no-ops."*
 
 ## Boundary, the bundled `simplify` skill
 
