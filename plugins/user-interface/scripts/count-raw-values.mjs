@@ -22,7 +22,7 @@ const MAX_BYTES = 1024 * 1024;
 const NAME = /(?<![\w.$-])(-{0,2}[A-Za-z_$@][\w$-]*)["'\]]?\s*[:=]/g;
 const LINKS = /^(?:href|src|id|for|to|action)$/i;
 const COLOR_FUNCTION = /(?<![A-Za-z0-9])(?:rgba?|hsla?|hwb|oklch|oklab|lch|lab|color)\((?:[^()]|\([^()]*\))*\)/gi;
-const HEX = /(?<![A-Za-z0-9&])#(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3,4})(?![A-Za-z0-9-])(?![^;{}"'`]*(?<![$#])\{)/gi;
+const HEX = /(?<![A-Za-z0-9&])#(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3,4})(?![A-Za-z0-9-])(?![^;{}"'`]{0,500}(?<![$#])\{)/gi;
 const EASING = /cubic-bezier\([^()]*\)/gi;
 const NUMBER = String.raw`(?:\d+(?:\.\d*)?|\.\d+)`;
 const DURATION = new RegExp(String.raw`(?<![A-Za-z0-9.#$-])(${NUMBER})(m?s)(?![A-Za-z0-9])`, "gi");
