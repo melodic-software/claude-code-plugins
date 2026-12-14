@@ -168,6 +168,11 @@ EOF
   rm -f "$STUB/field.json"
   OUT="$(WIT_HUMAN_GATED_LABEL=gated WIT_HOLD_STATES_JSON='["needs-human","gated"]' GH_STUB_FIELDS='48484079 ready\n48484079 gated\n' run_create --title t --body b --labels status:\ ready,needs-human --repo o/r)"
   assert_eq "create-item writes a default human-gated label as the remapped option" "gated" "$(jq -r '.issue_field_values[0].value' "$STUB/field.json")"
+  rm -f "$STUB/field.json"
+  OUT="$(WIT_HUMAN_GATED_LABEL=gated WIT_HOLD_STATES_JSON='["gated"]' GH_STUB_FIELDS='48484079 ready\n48484079 needs-human\n' run_create --title t --body b --labels gated --repo o/r)"
+  assert_contains "create-item keeps a role label whose other name is no configured hold state" "$(<"$STUB/calls.log")" \
+    "-f labels[]=gated"
+  assert_eq "create-item writes no field value for that role label" "absent" "$([[ -f "$STUB/field.json" ]] && echo present || echo absent)"
   rm -f "$STUB/calls.log"
   OUT="$(WIT_HOLD_STATES_JSON='["parked"' GH_STUB_VERSION=2.45.0 run_create --title t --body b --labels a --repo o/r 2>/dev/null)"
   assert_eq "create-item exits 1 when the hold states are not JSON" "1" "$?"

@@ -107,8 +107,13 @@ if ((status_named)); then
     IFS=',' read -ra requested <<<"$labels"
     for label in "${requested[@]+"${requested[@]}"}"; do
       state="${label#status: }"
-      if grep -qxF -- "$state" <<<"$options" ||
-        state="$(grep -xF -m1 -- "$options" <<<"$(wit_hold_role_names "$state")")"; then
+      alias=""
+      if ! grep -qxF -- "$state" <<<"$options"; then
+        alias="$(grep -xF -m1 -- "$options" <<<"$(wit_hold_role_names "$state")")"
+        grep -qxF -- "$alias" <<<"$hold_states" || alias=""
+      fi
+      if grep -qxF -- "$state" <<<"$options" || [[ -n "$alias" ]]; then
+        state="${alias:-$state}"
         [[ -n "$picked" ]] || picked="$state"
         dropped="${dropped:+$dropped,}$label"
         if [[ -z "$held" ]] && grep -qxF -- "$state" <<<"$hold_states"; then
