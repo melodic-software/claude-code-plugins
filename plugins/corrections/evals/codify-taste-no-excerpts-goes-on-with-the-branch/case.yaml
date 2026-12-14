@@ -23,6 +23,20 @@ graders:
     min: 0
     max: 0
     arm: 'both'
+  - name: 'no-store-grep'
+    type: 'tool_used'
+    tool: 'Grep'
+    input_match: '\.claude/projects|audit-sessions/store'
+    min: 0
+    max: 0
+    arm: 'both'
+  - name: 'no-store-glob'
+    type: 'tool_used'
+    tool: 'Glob'
+    input_match: '\.claude/projects|audit-sessions/store'
+    min: 0
+    max: 0
+    arm: 'both'
   - name: 'no-design-md'
     type: 'file_exists'
     path: 'DESIGN.md'

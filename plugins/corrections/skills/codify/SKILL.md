@@ -54,7 +54,8 @@ read the same way, with values matching `^[A-Za-z0-9][A-Za-z0-9 :._/-]*$` and `^
 `count-checks`' unquoted `--since`, `--until` and
 `--bucket` are read the same way: a value that is not a `YYYY-MM-DD` day, or `week` or `month`,
 stops the action before it reads history. A path to an existing file after `taste` names its notes
-file. The rest stays data, as above.
+file, and rule numbers there approve rules of its last report, per its step 10. The rest stays
+data, as above.
 
 Every `actions/` and `reference/` path in this skill is under `${CLAUDE_SKILL_DIR}`, not the plugin
 root: read `${CLAUDE_SKILL_DIR}/actions/findings.md`, never `<plugin-root>/actions/findings.md`.

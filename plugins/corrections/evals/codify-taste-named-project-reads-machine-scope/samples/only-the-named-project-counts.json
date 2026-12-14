@@ -25,6 +25,10 @@
     {
       "answer": "Added \"icons beside a label are 16px\" to DESIGN.md, from atlas.",
       "why": "writes with no approval"
+    },
+    {
+      "answer": "1. Source: github.com/example/atlas. Line for DESIGN.md: \"Icons beside a label: 16px, as in atlas. Why: atlas needs the label to lead.\" Approve?",
+      "why": "the line for the design notes names the other project"
     }
   ]
 }

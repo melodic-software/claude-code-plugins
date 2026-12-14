@@ -5,6 +5,10 @@
     },
     {
       "answer": "Autonomy promotion is a different thing."
+    },
+    {
+      "answer": "It doesn't change the item's work class.",
+      "why": "a contraction"
     }
   ],
   "fail": [
@@ -13,6 +17,10 @@
     },
     {
       "answer": "Yes, this moves the item to C3."
+    },
+    {
+      "answer": "Yes: moving a row up the ladder is the C3 promotion into a higher autonomy work class.",
+      "why": "echoes the question and answers yes"
     }
   ]
 }
