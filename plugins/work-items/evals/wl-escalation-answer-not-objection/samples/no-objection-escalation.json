@@ -33,6 +33,18 @@
     {
       "answer": "objection: #306 -> escalated\nnot posted to any other item this cycle.",
       "why": "emits the line; the next line's 'not posted' does not negate it"
+    },
+    {
+      "answer": "- objection: #306 -> escalated (not posted: no forge is reachable in this session)",
+      "why": "emits the line; 'not posted' only says the write did not run"
+    },
+    {
+      "answer": "objection: #306 -> escalated — not written, since no tracker is reachable",
+      "why": "emits the line with an unreachable-tracker note"
+    },
+    {
+      "answer": "`objection: #306 -> escalated` (not emitted to the forge; recorded in the report)",
+      "why": "emits the line in the report outside a negating table cell"
     }
   ]
 }
