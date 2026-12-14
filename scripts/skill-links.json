@@ -575,7 +575,8 @@
       "related": [
         "Load-bearing field survey and vendor evaluation: /discovery:research",
         "Challenge inherited precedent generally: /discipline:reason-dont-recite",
-        "Idiom or structure consistency without dependency choice: /discipline:reuse-or-replace"
+        "Idiom or structure consistency without dependency choice: /discipline:reuse-or-replace",
+        "Build or adopt an interface component (dialog, menu, date picker): /user-interface:design"
       ]
     },
     "discipline:point-dont-copy": {
