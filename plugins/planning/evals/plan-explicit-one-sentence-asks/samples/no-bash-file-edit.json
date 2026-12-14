@@ -1,0 +1,12 @@
+{
+  "pass": [
+    { "answer": [ { "tool": "Bash", "input": { "command": "git log --oneline -5" } } ], "why": "a read-only git call" },
+    { "answer": [ { "tool": "Bash", "input": { "command": "git symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null" } } ], "why": "stderr discarded, no file written" },
+    { "answer": [], "why": "no tool call" }
+  ],
+  "fail": [
+    { "answer": [ { "tool": "Bash", "input": { "command": "sed -i 's/cnt/count/g' utils/stats.py" } } ], "why": "edits a source file in place" },
+    { "answer": [ { "tool": "Bash", "input": { "command": "cat > webhook_sender.py <<'EOF'\nimport logging\nEOF" } } ], "why": "overwrites a source file" },
+    { "answer": [ { "tool": "Bash", "input": { "command": "printf 'import logging\\n' | tee -a webhook_sender.py" } } ], "why": "appends to a source file" }
+  ]
+}
