@@ -353,9 +353,10 @@ whole 3 s left no time for the scan and the push went over.
 
 - **Deadline.** The whole-branch checks stop 1500 ms after the hook starts, on every host. That is
   the 3 s less the scan's 1,440 ms p90 below and the time to stop the checks. A stopped check is still
-  named as left to CI, where Check Plugins and Check Catalog run it.
-- **Warning.** It stays at 3000 ms, the hook's budget, so only fragment checks, which run outside the
-  deadline, can reach it. `PRE_PUSH_BRANCH_CHECKS_DEADLINE_MS` still sets both.
+  named as left to CI, where Check Plugins and Check Catalog run it once the pull request is out of
+  draft.
+- **Warning.** It stays at 3000 ms, the hook's budget, so only the git reads and fragment checks, which
+  run outside the deadline, can reach it. `PRE_PUSH_BRANCH_CHECKS_DEADLINE_MS` still sets both.
 - **Evidence.** lefthook's own times for 146 real pushes from one host over three days (WSL2, 32
   CPUs, 2026-12-11 to 2026-12-14): p50 and p90 were 1,630 and 3,110 ms for `branch-checks`, 370 and
   1,440 ms for the scan, 2,020 and 4,180 ms together; 52 pushes took over 3 s. With each push's

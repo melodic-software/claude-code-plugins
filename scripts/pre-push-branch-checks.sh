@@ -27,7 +27,6 @@ self="${0##*/}"
 remote="${1:-origin}"
 zero=0000000000000000000000000000000000000000
 hook_budget_ms=3000
-# The guardrails content scan runs after this hook and shares the 3 s (ADR 0072, 2026-12-14).
 default_deadline_ms=1500
 budget_ms="${PRE_PUSH_BRANCH_CHECKS_DEADLINE_MS:-}"
 if [[ "$budget_ms" =~ ^[0-9]+$ ]]; then
