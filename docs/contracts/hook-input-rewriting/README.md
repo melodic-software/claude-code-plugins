@@ -89,15 +89,27 @@ Each keeps the reasons above in check:
 
 `run-guards.sh` carries the rewrite only when it is the one rewrite on the row, the run exits 0, and
 no guard returned `deny` or `ask`. In every other case it refuses with the guard's own reason.
-Neither guard rewrites a Monitor call (block-foreground-wait passes it; block-pr-poller refuses a
-partial listen), and each refuses on `PreSkillShellCommand` and on any shape it cannot change with
-certainty.
+On the Monitor event neither guard rewrites: block-foreground-wait passes a Monitor call and
+block-pr-poller refuses a partial listen. A Monitor command also reaches the `Bash|PowerShell` row
+as a Bash call, where block-pr-poller may return the full `--event` set; a `Bash` matcher's
+`updatedInput` has no effect on a Monitor command
+([hooks: Match Monitor commands](https://code.claude.com/docs/en/hooks#match-monitor-commands)), and
+block-pr-poller on the `Monitor` row still refuses the call. Each guard refuses on
+`PreSkillShellCommand` and on any shape it cannot change with certainty.
 
 `run-guards.sh` settles only the guards on one hooks.json row, and every row judges the call as
-sent. So a guard does not rewrite a call into one that a guard on another row would refuse:
-block-foreground-wait refuses a wait whose command runs `gh`, because block-pr-poller, on the
-`Bash|PowerShell` row, lets a foreground sleep loop that polls a pull request through and refuses
-the same loop in the background.
+sent. Two guards in this marketplace read `run_in_background` on another row, and
+block-foreground-wait refuses, rather than moves, a wait that either would refuse once moved:
+
+- a command that runs `gh`, because block-pr-poller, on the `Bash|PowerShell` row, lets a
+  foreground sleep loop that polls a pull request through and refuses the same loop in the
+  background;
+- a command that names `monitor-poll.sh`, because source-control's
+  `monitor-poll-background-gate` refuses that script in the background without `--once`.
+
+`block-foreground-wait.test.sh` runs both guards on every moved call. No test covers any other
+guard, in this marketplace or outside it, so a guard that refuses a background call it lets through
+in the foreground can be passed by the move.
 
 - **Pointer**: when checking how auto mode treats a changed call, fetch
   [hooks: PreToolUse `updatedInput` in auto mode](https://code.claude.com/docs/en/hooks#pretooluse-updatedinput-in-auto-mode)

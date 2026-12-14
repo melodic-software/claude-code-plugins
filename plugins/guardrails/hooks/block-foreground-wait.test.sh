@@ -2,6 +2,7 @@
 
 # shellcheck disable=SC2016  # command strings are literal test input, never expanded here
 # test-scope: plugins/guardrails/hooks/hooks.json plugins/guardrails/.claude-plugin/plugin.json
+# test-scope: plugins/source-control/hooks/monitor-poll-background-gate.sh
 set -uo pipefail
 
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -94,8 +95,9 @@ pre_payload() {
   jq -cn --arg c "$1" '{hook_event_name:"PreToolUse",tool_name:"Bash",tool_input:{command:$c,description:"wait",timeout:60000}}'
 }
 REWRITE_CTX='guardrails moved this wait to the background.'
+MPB_GATE="$HOOK_DIR/../../source-control/hooks/monitor-poll-background-gate.sh"
 rewrite() {
-  local label="$1" command="$2" payload via
+  local label="$1" command="$2" payload via moved
   shift 2
   payload=$(pre_payload "$command")
   for via in direct dispatched; do
@@ -110,9 +112,11 @@ rewrite() {
     assert_absent "$label ($via): no refusal field" "$GUARD_OUT" "_guardrailsRewriteRefusal"
     assert_silent "$label ($via): nothing on stderr" "$GUARD_ERR"
   done
-  guard_invoke --via dispatched --hook "$HOOK_DIR/block-pr-poller.sh" \
-    --payload "$(jq -c '{hook_event_name:"PreToolUse",tool_name:"Bash",tool_input:.hookSpecificOutput.updatedInput}' <<<"$GUARD_OUT")"
+  moved=$(jq -c '{hook_event_name:"PreToolUse",tool_name:"Bash",tool_input:.hookSpecificOutput.updatedInput}' <<<"$GUARD_OUT")
+  guard_invoke --via dispatched --hook "$HOOK_DIR/block-pr-poller.sh" --payload "$moved"
   assert_exit "$label: block-pr-poller passes the moved call" 0 "$GUARD_RC" "$GUARD_ERR"
+  guard_invoke --via direct --hook "$MPB_GATE" --payload "$moved"
+  assert_exit "$label: source-control's monitor-poll-background-gate passes the moved call" 0 "$GUARD_RC" "$GUARD_ERR"
 }
 refuse_pre() {
   local reason="$1" label="$2" command="$3" via
@@ -130,14 +134,15 @@ rewrite "until on a background task's output file" "until grep -q done /tmp/task
 rewrite "--watch" 'NODE_ENV=test npx jest --watch'
 rewrite "a Monitor call's Bash twin is indistinguishable from a foreground call" "$(jq -r '.tool_input.command' <"$HOOK_DIR/fixtures/monitor-until-bash-twin-payload.json")"
 GH_TAIL='It runs gh, so guardrails does not move it to the background. To wait on a pull request, use /source-control:pull-request monitor: block-pr-poller refuses a sleep loop that polls one in the background or in Monitor.'
-refuse_gh() {
-  local reason="$1" label="$2" command="$3" via
+refuse_kept() {
+  local tail="$1" reason="$2" label="$3" command="$4" via
   refuse_pre "$reason" "$label" "$command"
   for via in direct dispatched; do
     guard_invoke --via "$via" --payload "$(pre_payload "$command")"
-    assert_contains "$label ($via): says why it was not moved" "$GUARD_ERR" "$GH_TAIL"
+    assert_contains "$label ($via): says why it was not moved" "$GUARD_ERR" "$tail"
   done
 }
+refuse_gh() { refuse_kept "$GH_TAIL" "$@"; }
 PR_VIEW_POLL='until gh pr view 42 -R acme/widgets --json state | grep -q MERGED; do sleep 60; done'
 PR_API_POLL='until gh api repos/acme/widgets/pulls/42 --jq .merged | grep -q true; do sleep 60; done'
 PR_CHECKS_POLL='until gh pr checks 42 -R acme/widgets; do sleep 60; done'
@@ -154,6 +159,12 @@ for poll in "$PR_VIEW_POLL" "$PR_API_POLL" "$PR_CHECKS_POLL"; do
     --payload "$(jq -c '.tool_input.run_in_background = true' <<<"$(pre_payload "$poll")")"
   assert_exit "block-pr-poller refuses the moved call, which is why this guard keeps it: $poll" 2 "$GUARD_RC"
 done
+MPOLL_TAIL='It runs monitor-poll.sh, so guardrails does not move it to the background, where source-control refuses that script without --once. To wait on a pull request, use /source-control:pull-request monitor.'
+MPOLL_WAIT='until bash "/plugins/source-control/skills/pull-request/scripts/monitor-poll.sh" --pr 42 --repo acme/widgets; do sleep 30; done'
+refuse_kept "$MPOLL_TAIL" "$REASON_UNTIL" "a wait that runs monitor-poll.sh: refused, not moved past source-control's background gate" "$MPOLL_WAIT"
+refuse_kept "$MPOLL_TAIL" "$REASON_UNTIL" "monitor-poll.sh named bare: refused" 'until monitor-poll.sh --pr 42; do sleep 30; done'
+guard_invoke --via direct --hook "$MPB_GATE" --payload "$(jq -c '.tool_input.run_in_background = true' <<<"$(pre_payload "$MPOLL_WAIT")")"
+assert_exit "source-control's monitor-poll-background-gate refuses the moved call, which is why this guard keeps it" 2 "$GUARD_RC"
 refuse_pre "$REASON_UNTIL" "background tasks switched off: refused" 'until test -f x; do sleep 1; done' \
   -- CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1
 refuse_pre "$REASON_WATCH" "background tasks switched off: --watch refused" 'gh run view 99 --watch' \
