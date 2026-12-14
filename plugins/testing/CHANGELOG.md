@@ -3,6 +3,16 @@
 All notable changes to the `testing` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [10.1.0] - 2026-12-14
+
+### Added
+
+- `/testing:write` routes animation and transition tests to a new motion context: invariant assertions for rest state, no jump, duration within the project's budget, exit no longer than entrance and reduced motion removing movement. A frame-value baseline is allowed only as a temporary pin.
+
+### Changed
+
+- `/testing:run-e2e worst-case` says two lines is usually fine for a wrapped name and four means the column is too narrow, so widen the column rather than cut the name.
+
 ## [10.0.3] - 2026-12-14
 
 ### Changed

@@ -145,7 +145,7 @@ No page read (11362369, 11362433, suno.com/voices, 13924481) documents choosing 
 
 ## Personas
 
-Pick a Persona for the sound and a Voice for who sings; do not treat them as the same thing. Check a Persona's visibility before sharing it, and make a Persona public only when the request names that action.
+Pick a Persona for the sound and a Voice for who sings; do not treat them as the same thing. Check a Persona's visibility before sharing it; make a Persona public through a Suno tool only when the live tool list shows one for it; otherwise it is a suno.com step for the user ([no-tool rule](../SKILL.md#detecting-the-tools)).
 
 - **Pointer**: when creating a Persona or checking its visibility, fetch <https://help.suno.com/en/articles/3484161> "Create a Persona" live.
 - **Pointer**: when finding where Style Personas are picked in Create, fetch <https://help.suno.com/en/articles/11362433> "Does Voices replace Personas?" live.

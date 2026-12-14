@@ -3,6 +3,12 @@
 All notable changes to the `event-storming` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.11.14] - 2026-12-14
+
+### Fixed
+
+- **`methodology`: the eight-option goal question is asked in the reply.** It has more options than one `AskUserQuestion` question takes.
+
 ## [0.11.13] - 2026-12-14
 
 ### Changed
