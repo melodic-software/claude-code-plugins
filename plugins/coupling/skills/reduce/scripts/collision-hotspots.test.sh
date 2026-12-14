@@ -13,6 +13,8 @@ FAILED=0
 CASE_NUM=0
 # shellcheck source=test-helpers.sh
 source "$SCRIPT_DIR/test-helpers.sh"
+# shellcheck source=../../../lib/gh-seam-test-helpers.sh
+source "$SCRIPT_DIR/../../../lib/gh-seam-test-helpers.sh"
 
 for tool in git jq; do
   if ! command -v "$tool" >/dev/null 2>&1; then
@@ -123,6 +125,7 @@ NOGH="$TEST_TMPDIR/nogh"
 mkdir -p "$NOGH"
 ln -s "$GIT_BIN" "$NOGH/git"
 ln -s "$JQ_BIN" "$NOGH/jq"
+ln -s "$(command -v dirname)" "$NOGH/dirname"
 
 export STUB_GH_LOG="$TEST_TMPDIR/gh.log"
 export STUB_GH_URL="$REMOTE"
@@ -276,12 +279,20 @@ W="$(fresh_clone)"
 OUT="$(cd "$W" && PATH="$NOGH" "$BASH" "$SCRIPT" --prs 50 2>&1)"
 RC=$?
 assert_exit "missing gh exits 2" 2 "$RC"
-assert_contains "missing gh names co-change mining" "$OUT" "co-change"
+assert_contains "missing gh names co-change mining" "$OUT" "gh not found; rank co-change"
 
 W="$(fresh_clone)"
 OUT="$(cd "$W" && STUB_GH_FAIL=1 STUB_GH_JSON="$LISTING" PATH="$BIN:$PATH" bash "$SCRIPT" --prs 50 2>&1)"
 RC=$?
 assert_exit "a failed gh read exits 2" 2 "$RC"
+
+W="$(fresh_clone)"
+OUT="$(cd "$W" && run_under_gh_cool_down "$TEST_TMPDIR/cool" bash "$SCRIPT" --prs 50 2>&1)"
+RC=$?
+assert_exit "a live GitHub cool-down exits 2" 2 "$RC"
+assert_contains "a live GitHub cool-down names co-change mining" "$OUT" "gh repo view failed; rank co-change"
+assert_eq "a live GitHub cool-down: gh goes through lib/gh.sh and is not called" absent \
+  "$([[ -e "$TEST_TMPDIR/cool/gh-called" ]] && echo present || echo absent)"
 
 W="$(fresh_clone)"
 for args in "--prs abc" "--prs 0" "" "--prs 5 --max-pairs 0" "--prs 5 --repo bad" "--prs 5 --repo a/b/c" "--prs 5 --bogus" "--prs 5 --exclude"; do

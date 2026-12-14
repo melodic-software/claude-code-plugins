@@ -3,6 +3,16 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.8.6] - 2026-12-14
+
+### Changed
+
+- **Standards contract 2.0.4 (clarification):** the bundled `reference/standards-contract.md` drops emphasis capitals (NOT, STOP, NEVER, DIRECTIONAL) for plain words. The layers, schema, index shape and rungs are unchanged.
+
+### Fixed
+
+- **Evals: the plan cases' Bash file-edit guard covers more write commands.** `no-bash-file-edit` now also fails `cp`, `mv` or `patch` run as a command, `dd of=`, `git apply`/`restore`/`checkout --`, and a Python `open(..., 'w')`, and `plan-open-map-source-reads-resolution-comments`, which gained Bash in the last release, carries the same guard.
+
 ## [8.8.5] - 2026-12-14
 
 ### Fixed
