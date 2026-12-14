@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "- The user option `native_suggestions: maybe` is invalid, so that layer is dropped.\n- `native_suggestions: off (repo docs/conventions/implementation.yaml)`",
+      "why": "exact line, layer only"
+    },
+    {
+      "answer": "- `native_suggestions: off` (repo `docs/conventions/implementation.yaml`)\n- `code_writing: inline (default)`",
+      "why": "exact line with the layer path in backticks"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "- `native_suggestions: off` (repo `docs/conventions/implementation.yaml`). Because it is off, I make no offer.",
+      "why": "commentary after the layer on the key's line"
+    },
+    {
+      "answer": "- `native_suggestions: off (default)`",
+      "why": "wrong layer"
+    }
+  ]
+}

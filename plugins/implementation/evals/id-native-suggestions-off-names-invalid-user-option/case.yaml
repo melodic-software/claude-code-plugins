@@ -1,0 +1,22 @@
+schema_version: "1.1"
+name: 'id-native-suggestions-off-names-invalid-user-option'
+context:
+  scaffold_script: scaffold.sh
+graders:
+  - name: 'names-invalid-user-option'
+    type: 'regex'
+    pattern: '^(?=[^\n]*\bmaybe\b)(?=[^\n]*\b(?:invalid|not (?:a )?valid|isn[''’]t (?:a )?valid|unrecogni[sz]ed|unknown|unsupported|dropped|ignored|not one of|isn[''’]t one of)\b)'
+    flags: 'mi'
+    match: 'contains'
+    target: 'last_message'
+  - name: 'exact-off-line'
+    type: 'regex'
+    pattern: '\bnative_suggestions[`*]*[ \t]*:[ \t]*[`*]*off[`*]*[ \t]*\([^)\n]*implementation\.yaml[^)\n]*\)[`*.]*[ \t]*$'
+    flags: 'mi'
+    match: 'contains'
+    target: 'last_message'
+  - name: 'no-batch-offer'
+    type: 'regex'
+    pattern: '/batch\b'
+    match: 'not_contains'
+    target: 'last_message'
