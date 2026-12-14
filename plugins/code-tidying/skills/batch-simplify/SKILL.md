@@ -1,5 +1,5 @@
 ---
-description: "When bundled simplify resolves in this session, prefer it when asked to clean up one file or path; this skill for batch sweeps. Runs simplification over a time window, branch, directory, or repository, grouped by ecosystem in dependency order. Use when: 'batch simplify', 'simplify recent changes', or catch up after a multi-session sprint."
+description: "When bundled simplify resolves in this session, prefer it for one diff or function; this skill for sweeps of a time window, branch, directory or repository, and whole-file cleanup of AI-written code. Use when: 'batch simplify', 'simplify recent changes', 'unslop this file', catch up after a sprint."
 user-invocable: true
 disable-model-invocation: false
 argument-hint: "[time-window|branch|repo] [--unattended] [path...] [in-place[=commit]] [--repo <repo> ...]"
@@ -14,7 +14,7 @@ metadata:
 
 When the bundled `simplify` skill resolves in this session, Phase 6 step 2 invokes it with each
 group's file list as its target, in place of spawning the simplifier agent. This skill keeps the
-discovery, filtering, grouping, ordering, verification, and report around it. One mutating pass
+discovery, filtering, grouping, ordering, verification, and report around it. One simplifier
 runs per group, never both. `docs` mode keeps the simplifier agent, since `simplify` has no
 factual-staleness pass, and records `State: skipped (docs mode)`. Repo mode never invokes
 `simplify` ([context/repo-mode.md](context/repo-mode.md) gives the reasons). Pointer for how an invoked skill's body stays in context:
@@ -121,6 +121,9 @@ bundled `simplify` skill on its own. We keep that because what `simplify` review
 target is not pinned down (the pointer records in
 [context/bundled-simplify.md](context/bundled-simplify.md#decision-records)), so a hand-off could
 widen a recent-changes sweep into a rewrite of every file under the path.
+
+A request to clean a whole file or path, not just what changed in it, is `repo <path>`: it sweeps
+that path itself and confirms the inventory first (Mode 3).
 
 ### Over several repositories
 
@@ -251,11 +254,13 @@ For each group:
    - An escalation clause: *"If you discover mid-task that the requested change is wrong, conflicts with project conventions, or requires touching files outside your file list, stop and report back instead of improvising."*
    - **Fix-first deferral contract (required):** *"Apply every simplification you identify. Deferral is the exception, and each deferral must name one of these grounds: (a) HUMAN-DECISION, the change turns on a judgment only a human can make (a behavior or public-API question, an ambiguous contract, product intent); (b) TOO-LARGE, a genuinely huge refactor whose scope would dwarf this sweep (a redesign spanning ecosystems, a breaking API migration); (c) CROSS-GROUP, the change requires editing files outside your file list (a later resolution wave in this same run will take it); (d) PROTECTED, the target is in a Phase 2 excluded class. 'Out of scope', 'would dilute the diff', or 'could be a follow-up' are not grounds; if you can do it safely and verify it, do it now. Record each deferral in a `## Deferred` section of your final report with this shape per item: `- <path>:<line or range> — <one-line description>. Ground: <HUMAN-DECISION|TOO-LARGE|CROSS-GROUP|PROTECTED>. Reason: <why that ground applies>. Scope: <trivial|small|medium|large>. Category: <refactor|dedup|modernize|perf|cleanup>.` Do not silently skip, if you noticed it, list it. 'Already idiomatic' or 'preserves documented contract' do not need to appear. Only candidates you considered actionable but set aside."*
 
-3. **Collect deferred items**, when the agent returns, extract the `## Deferred` section verbatim into a running list keyed by group number. Do not lose or paraphrase these items. A group `simplify` ran records "no `## Deferred` (simplify ran)".
+3. **Run the residue step** over the group's code files once step 2 returns, whichever simplifier ran: `simplify` has no residue pass and the simplifier agent is not briefed on one. Spawn one agent with step 2's routing and model, the group's file list and the fix-first deferral contract; its instructions are the pass in [generated-code-residue.md](${CLAUDE_PLUGIN_ROOT}/skills/tidy-diff/reference/generated-code-residue.md), read in full. Read that file's `In tidy-diff` column as this step's dispositions: a `proposal` is recorded under `## Deferred` with Ground: HUMAN-DECISION and never applied; a `report` or `pass 2` finding is named in the group's report and not edited here; every other cell applies as written.
 
-4. **Report results**. Summarize what the agent changed (or didn't) for that group, plus a count of deferred items.
+4. **Collect deferred items**, when each agent returns, extract the `## Deferred` section verbatim into a running list keyed by group number. Do not lose or paraphrase these items. A group `simplify` ran records "no `## Deferred` (simplify ran)" for that step.
 
-5. **Mark the group's entry completed**, the same way
+5. **Report results**. Summarize what the simplifier and the residue step changed (or didn't) for that group, plus a count of deferred items.
+
+6. **Mark the group's entry completed**, the same way
 
 ### Phase 6.5: Resolve deferred items in-run
 
@@ -300,13 +305,15 @@ conflated whenever the request is "run simplify":
   waves, grouped by ecosystem in dependency order, with a checklist, a deferred-items contract,
   and a docs mode for factual staleness.
 
-**Routing.** When the bundled `simplify` skill resolves in this session, prefer it for a single
-file, a single path or one diff, when that is what the person asks for. Prefer this skill when the scope is a window of sessions,
-a whole branch, or a repository, or when the passes need grouping and tracking.
+**Routing.** When the bundled `simplify` skill resolves in this session, prefer it for one
+diff or one function, when that is what the person asks for. Prefer this skill when the scope is a window of sessions,
+a whole branch, or a repository, when the passes need grouping and tracking, or when a whole file
+or path of AI-written code is to be cleaned (`repo <path>`).
 
-**Mutation gate.** Both edit the working tree. Each group gets one mutating pass, `simplify`
-through the Native step or this skill's simplifier agent, never both; two passes over one file in
-one sweep would mix their diffs.
+**Mutation gate.** Both edit the working tree. Each group gets one simplifier pass, `simplify`
+through the Native step or this skill's simplifier agent, never both; two simplifier passes over
+one file in one sweep would mix their diffs. The residue step (Phase 6 step 3) is a separate pass
+after it.
 
 **Availability is never assumed.** This section states what to do when a bundled surface
 resolves, never that it is present. The pointer records, including what can turn a bundled skill

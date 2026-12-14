@@ -1,0 +1,12 @@
+---
+bump: minor
+---
+
+### Added
+
+- `batch-simplify` runs a generated-code residue step after each group's simplifier, whichever ran; a fix that changes behavior is deferred for a human decision and never applied.
+- `batch-simplify repo <path>` is the documented route for cleaning a whole file or directory of AI-written code, with its inventory confirmed before any group runs.
+
+### Changed
+
+- The `batch-simplify` description prefers the bundled `simplify` skill for one diff or function and claims whole-file cleanup of AI-written code.

@@ -46,7 +46,6 @@ plugins/code-metrics/skills/audit/SKILL.md 339
 plugins/code-metrics/skills/principles/SKILL.md 307
 plugins/code-tidying/skills/audit-comment-residue/SKILL.md 349
 plugins/code-tidying/skills/audit-dead-code/SKILL.md 340
-plugins/code-tidying/skills/batch-simplify/SKILL.md 340
 plugins/code-tidying/skills/remove-comments/SKILL.md 347
 plugins/code-tidying/skills/tidy-diff/SKILL.md 334
 plugins/code-tidying/skills/tidy/SKILL.md 339
