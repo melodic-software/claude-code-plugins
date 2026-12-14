@@ -330,6 +330,13 @@ EOF
   assert_contains "create-item names the failed hold label read" "$(<"$STUB/err")" "could not read needs-human (gh: Server Error (HTTP 502))"
   OUT="$(WORK_ITEM_TRACKER_BINDING="$TRUST_BINDING" GH_STUB_LABEL_READ_ERR='gh: Server Error (HTTP 502)' GH_STUB_VERSION=2.94.0 GH_STUB_FIELDS='48484079 needs-human\n' run_create --title t --body b --labels a,needs-human --repo o/r 2>"$STUB/err")"
   assert_contains "create-item under status_trust says the item is held only for a trusted token when it cannot read the hold label" "$(<"$STUB/err")" "only when this token is a trusted actor under status_trust"
+  rm -f "$STUB/calls.log"
+  OUT="$(WIT_HUMAN_GATED_LABEL=gated GH_STUB_LABEL_READ_ERR='gh: Server Error (HTTP 502)' GH_STUB_VERSION=2.94.0 GH_STUB_FIELDS='48484079 needs-owner-decision\n' GH_STUB_FIELD_WRITE_ERR='gh: Server Error (HTTP 502)' run_create --title t --body b --labels a,needs-owner-decision --repo o/r 2>"$STUB/err")"
+  rc=$?
+  assert_eq "create-item exits 1 when it cannot read the hold label and the Work status write fails" "1" "$rc"
+  assert_contains "create-item applies the hold label it could not read once the Work status write fails" "$(<"$STUB/calls.log")" \
+    "api --method POST repos/o/r/issues/42/labels -f labels[]=needs-owner-decision -f labels[]=gated"
+  assert_contains "create-item names the hold label among the labels it applies after a failed Work status write" "$(<"$STUB/err")" "applying needs-owner-decision,gated as labels"
   OUT="$(GH_STUB_VERSION=2.45.0 GH_STUB_FIELDS='48484079 needs-human\n' GH_STUB_DEL_LABEL_ERR='gh: Server Error (HTTP 502)' run_create --title t --body b --labels a,needs-human --repo o/r 2>"$STUB/err")"
   assert_eq "create-item exits 0 when only the hold label removal fails" "0" "$?"
   assert_contains "create-item names the hold label it could not remove" "$(<"$STUB/err")" "could not remove needs-human"

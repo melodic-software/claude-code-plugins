@@ -79,7 +79,7 @@ degrade_type() {
 }
 
 requested_labels="$labels"
-status_field="" status_value="" status_named=0 hold_label="" keep_hold=0
+status_field="" status_value="" status_named=0 hold_label="" keep_hold=0 unsecured_hold=""
 hold_states="$(wit_hold_states_json | jq -r '.[]')" || exit "$EX_INTERNAL"
 default_hold_states="$(wit_default_hold_states_json | jq -r '.[]')" || exit "$EX_INTERNAL"
 status_names="$(printf '%s\n' ${hold_states:+"$hold_states"} "$default_hold_states" \
@@ -189,6 +189,7 @@ ensure_hold_label() {
   printf 'create-item: could not %s %s (%s); creating the item without it, %s\n' \
     "$failed" "$hold_label" "${err:0:300}" "$held_by" >&2
   labels="$(tr ',' '\n' <<<"$labels" | grep -vxF -- "$hold_label" | paste -sd, -)"
+  unsecured_hold="$hold_label"
   hold_label=""
 }
 
@@ -249,16 +250,18 @@ if [[ -n "$status_value" ]]; then
     exit "$EX_INTERNAL"
   if ! wit_gh_capture write api -X POST -H "X-GitHub-Api-Version: 2026-03-10" \
     "repos/$target_repo/issues/$number/issue-field-values" --input - <<<"$field_body"; then
+    applied="$dropped"
+    [[ -z "$unsecured_hold" ]] || applied="${applied:+$applied,}$unsecured_hold"
     printf 'create-item: created %s#%s but could not set its Work status to %s (%s); applying %s as labels\n' \
-      "$target_repo" "$number" "$status_value" "${WIT_GH_ERR:0:300}" "$dropped" >&2
+      "$target_repo" "$number" "$status_value" "${WIT_GH_ERR:0:300}" "$applied" >&2
     label_args=()
-    IFS=',' read -ra dropped_list <<<"$dropped"
+    IFS=',' read -ra dropped_list <<<"$applied"
     for label in "${dropped_list[@]}"; do
       label_args+=(-f "labels[]=$label")
     done
     if ! wit_gh_capture write api --method POST "repos/$target_repo/issues/$number/labels" "${label_args[@]}"; then
       printf 'create-item: could not apply %s as labels either (%s); set the Work status of %s#%s by hand and do not retry the create\n' \
-        "$dropped" "${WIT_GH_ERR:0:300}" "$target_repo" "$number" >&2
+        "$applied" "${WIT_GH_ERR:0:300}" "$target_repo" "$number" >&2
       wit_emit_item "${target_repo%%/*}" "${target_repo##*/}" "$number"
       exit "$EX_INTERNAL"
     fi
