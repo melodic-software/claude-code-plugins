@@ -12,7 +12,7 @@ from stepped_frames import uneven_frames
 
 
 class FrameSeek(unittest.TestCase):
-    """The seek time and short-read check quality_control.py's rgb() uses; standard library only, so they run on CI."""
+    """The seek time and short-read check quality_control.py's rgb() uses; standard library only."""
 
     def test_seek_time_pins_the_first_and_last_frame(self):
         self.assertEqual(seek_time(0, 30), "0.0000")
@@ -37,7 +37,7 @@ class FrameSeek(unittest.TestCase):
 
 
 class SteppedFrames(unittest.TestCase):
-    """The evenness check on a step recorded frame by frame; standard library only, so it runs on CI."""
+    """The evenness check on a step recorded frame by frame; standard library only."""
 
     def test_an_eased_curve_at_even_times_passes(self):
         progress = {k / 30: [(k / 12) ** 3] for k in range(13)}
@@ -55,7 +55,7 @@ class SteppedFrames(unittest.TestCase):
 
 
 class SegmentCut(unittest.TestCase):
-    """Cutting a loading or navigation window out of a segment; standard library only, so it runs on CI."""
+    """Cutting a loading or navigation window out of a segment; standard library only."""
 
     def test_a_paced_segment_keeps_its_duration_across_the_parts(self):
         self.assertEqual(
@@ -86,7 +86,7 @@ class SegmentCut(unittest.TestCase):
 
 
 class CropGeometry(unittest.TestCase):
-    """The component crop's box; standard library only, so it runs on CI."""
+    """The component crop's box; standard library only."""
 
     PW, PH, PAD = 1920, 1080, 48
 
@@ -150,7 +150,7 @@ class CropGeometry(unittest.TestCase):
 
 
 class RippleGeometry(unittest.TestCase):
-    """The click ring produce.py draws; standard library only, so it runs on CI. Today's ring, unscaled, has
+    """The click ring produce.py draws; standard library only. Today's ring, unscaled, has
     stroke 3z and gap (3 + 9 grow)z."""
 
     FW, FH = 1920, 1080

@@ -1,3 +1,4 @@
+import atexit
 import hashlib
 import io
 import json
@@ -390,6 +391,25 @@ def rewrite(src: Path, dst: Path, fn: Any) -> None:
     )
 
 
+_BASE: list[Path] = []
+
+
+def base_plan() -> Path:
+    """A directory holding the drawn capture, its script and the plan built from them, made once per process."""
+    if not _BASE:
+        base = Path(tempfile.mkdtemp(prefix="demo-video-base-"))
+        if not os.environ.get("DEMO_VIDEO_KEEP"):
+            atexit.register(shutil.rmtree, base, ignore_errors=True)
+        make_capture(base / "capture")
+        (base / "script.json").write_text(json.dumps(SCRIPT))
+        r = run(
+            "build_edl.py", base / "capture", base / "script.json", base / "edl.json"
+        )
+        assert r.returncode == 0, r.stdout + r.stderr
+        _BASE.append(base)
+    return _BASE[0]
+
+
 class PipelineCase(unittest.TestCase):
     """A drawn capture, its script and the plan built from them, with the pipeline's stages as helpers."""
 
@@ -399,11 +419,11 @@ class PipelineCase(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.tmp = Path(tempfile.mkdtemp(prefix="demo-video-"))
-        make_capture(cls.tmp / "capture")
-        (cls.tmp / "script.json").write_text(json.dumps(SCRIPT))
+        base = base_plan()
+        shutil.copytree(base / "capture", cls.tmp / "capture")
+        for name in ("script.json", "edl.json"):
+            shutil.copy(base / name, cls.tmp / name)
         cls.edl = cls.tmp / "edl.json"
-        r = run("build_edl.py", cls.tmp / "capture", cls.tmp / "script.json", cls.edl)
-        assert r.returncode == 0, r.stdout + r.stderr
 
     @classmethod
     def tearDownClass(cls) -> None:

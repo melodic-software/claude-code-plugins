@@ -76,6 +76,9 @@ await context.addInitScript(() => {
     document.head.appendChild(s);
   });
 });
+const events = [];
+const now = () => Date.now() / 1000;
+let cursorKind = null;
 await context.exposeBinding('__demoCursor', (_, kind) => {
   const known = kind === 'pointer' || kind === 'text' ? kind : 'default';
   if (known === cursorKind) return;
@@ -109,13 +112,10 @@ await cdp.send('Animation.enable');
 const setPlaybackRate = (playbackRate) => cdp.send('Animation.setPlaybackRate', { playbackRate });
 
 const frames = [];
-const events = [];
-const now = () => Date.now() / 1000;
 const mark = (name, extra = {}) => events.push({ name, t: now(), ...extra });
 let n = 0;
 let capturing = false;
 let grabber = null;
-let cursorKind = null;
 let clocked = false;
 let span = null;
 
