@@ -91,14 +91,14 @@ while IFS= read -r -d '' entry; do
 done < <(git -C "$REPO" ls-tree -r -z "$after" -- "plugins/$PLUGIN")
 whole=$(node "$here/deterministic-suite.mjs" "$suite/plugins/$PLUGIN" evals-measurable --read-only)
 if jq -e '(.kept | length) == 0 and (.ungranted | length) > 0' <<<"$whole" >/dev/null; then
-  echo "::error::every deterministic case in plugins/$PLUGIN has a tool_used grader that needs a tool compare mode does not grant ($(jq -r '[.ungranted[][]] | unique | join(", ")' <<<"$whole")), so no arm could measure the plugin"
+  echo "::error::every deterministic case in plugins/$PLUGIN needs a tool compare mode does not grant, for a tool_used grader or a skill's pre-computed line ($(jq -r '[.ungranted[][]] | unique | join(", ")' <<<"$whole")), so no arm could measure the plugin"
   echo "refused=tool-not-granted" >>"$GITHUB_OUTPUT"
   exit 4
 fi
 if [[ ${#selection[@]} -gt 0 ]]; then
   split=$(node "$here/deterministic-suite.mjs" "$suite/plugins/$PLUGIN" evals-measurable "${selection[@]}" --read-only)
   if jq -e '(.kept | length) == 0 and (.ungranted | length) == (.selected | length)' <<<"$split" >/dev/null; then
-    echo "::error::every selected case has a tool_used grader that needs a tool compare mode does not grant ($(jq -r '[.ungranted[][]] | unique | join(", ")' <<<"$split")), while the suite has cases it can measure; select those"
+    echo "::error::every selected case needs a tool compare mode does not grant, for a tool_used grader or a skill's pre-computed line ($(jq -r '[.ungranted[][]] | unique | join(", ")' <<<"$split")), while the suite has cases it can measure; select those"
     echo "refused=selection-not-granted" >>"$GITHUB_OUTPUT"
     exit 5
   fi

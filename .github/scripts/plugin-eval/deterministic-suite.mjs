@@ -23,7 +23,34 @@ import importlib.util, json, os, sys
 spec = importlib.util.spec_from_file_location("validate_cases", sys.argv[1])
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
-def needs(case_dir):
+def precomputed_skill(case_dir, plugin_dir, data):
+    # The skill a case names (slash prompt or tags, as validate-cases.py reads them) whose SKILL.md
+    # has a pre-computed line: it runs through Bash, so the skill never loads without a Bash grant.
+    prompt, tags = "", []
+    if isinstance(data, dict):
+        tags = data.get("tags") if isinstance(data.get("tags"), list) else []
+        execution = data.get("execution")
+        if isinstance(execution, dict) and isinstance(execution.get("prompt"), str):
+            prompt = execution["prompt"].strip()
+    prompt_path = os.path.join(case_dir, "prompt.md")
+    if os.path.isfile(prompt_path):
+        try:
+            block, body = module.split_markdown(module.read_text(prompt_path))
+            prompt = body.strip() or prompt
+            front = module.parse_yaml(block) if block is not None else None
+        except module.ParseError:
+            front = None
+        if isinstance(front, dict) and isinstance(front.get("tags"), list):
+            tags = front["tags"] + tags
+    for skill in module.skills_named(prompt, tags):
+        try:
+            text = module.read_text(os.path.join(plugin_dir, "skills", skill, "SKILL.md"))
+        except (OSError, ValueError):
+            continue
+        if module.PRECOMPUTED.search(text):
+            return skill
+    return None
+def needs(case_dir, plugin_dir):
     path = os.path.join(case_dir, "case.yaml")
     data = None
     if os.path.isfile(path):
@@ -31,8 +58,9 @@ def needs(case_dir):
         try:
             data = module.parse_yaml(text[3:] if text.startswith("---") else text)
         except module.ParseError:
-            return []
-    tools = set()
+            return {"tools": [], "skill": None}
+    skill = precomputed_skill(case_dir, plugin_dir, data)
+    tools = {"Bash"} if skill else set()
     for _, options, _ in module.collect_graders(case_dir, case_dir, data if isinstance(data, dict) else None, []):
         tool = options.get("tool") if isinstance(options, dict) and options.get("type") == "tool_used" else None
         # A mocked MCP tool needs no grant.
@@ -43,8 +71,8 @@ def needs(case_dir):
                 tools.add(tool)
         except module.Unmirrored:
             pass
-    return sorted(tools)
-print(json.dumps([needs(case_dir) for case_dir in json.load(sys.stdin)]))
+    return {"tools": sorted(tools), "skill": skill}
+print(json.dumps([needs(case_dir, plugin_dir) for case_dir, plugin_dir in json.load(sys.stdin)]))
 `;
 
 export function evalDirOf(pluginDir) {
@@ -89,8 +117,12 @@ export function runValidator(program, input) {
 
 const parseYaml = (texts) => runValidator(PARSE, texts);
 
-/** Per case dir, the tools outside the read-only set that a tool_used grader fails without. */
-export const ungrantedTools = (caseDirs) => (caseDirs.length ? runValidator(UNGRANTED, caseDirs) : []);
+/**
+ * Per case dir, the tools outside the read-only set that a tool_used grader fails without, plus Bash
+ * when the skill the case names has a pre-computed line (`skill`).
+ */
+export const ungrantedTools = (caseDirs, pluginDir) =>
+  caseDirs.length ? runValidator(UNGRANTED, caseDirs.map((dir) => [dir, pluginDir])) : [];
 
 export function graderItems(lines) {
   const header = lines.findIndex((line) => /^graders[ \t]*:[ \t]*(?:#.*)?\r?$/.test(line));
@@ -232,12 +264,16 @@ export function deterministicSuite(pluginDir, outName, warnOrOptions = {}) {
   const stripped = {};
   const ungranted = {};
   const plans = new Map();
-  const needs = readOnly ? ungrantedTools(chosenCases) : [];
+  const needs = readOnly ? ungrantedTools(chosenCases, pluginDir) : [];
   for (const [index, caseDir] of chosenCases.entries()) {
     const path = relative(evalDir, caseDir).split(sep).join("/");
-    if (needs[index]?.length) {
-      warn(`deterministic-suite: ${path} dropped: a tool_used grader needs ${needs[index].join(", ")}, which a run with no --allow-tools grant never offers, so the grader cannot pass`);
-      ungranted[path] = needs[index];
+    const need = needs[index];
+    if (need?.tools.length) {
+      const why = need.skill
+        ? `skills/${need.skill}/SKILL.md has a pre-computed line, which loads only with Bash`
+        : `a tool_used grader needs ${need.tools.join(", ")}`;
+      warn(`deterministic-suite: ${path} dropped: ${why}, which a run with no --allow-tools grant never offers, so the case cannot pass`);
+      ungranted[path] = need.tools;
       dropped.push(path);
       continue;
     }
