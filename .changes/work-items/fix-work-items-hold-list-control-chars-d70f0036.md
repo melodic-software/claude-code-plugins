@@ -8,6 +8,6 @@ bump: major
 
 ### Fixed
 
-- When the hold-state field write fails, `create-item` on GitHub also applies the human-gated role label before it exits `1`, so the created item stays held.
+- On GitHub, `create-item` creates an item whose requested status is a hold state with the human-gated role label too, so the item is held from creation even when the later Work status and label writes fail, and removes that label once the Work status is written.
 - When both hold roles are remapped to one label, the default `hold_states` lists it once.
 - When the default hold lists cannot be built, the tracker names that, not `config.hold_labels` or `config.hold_states`.

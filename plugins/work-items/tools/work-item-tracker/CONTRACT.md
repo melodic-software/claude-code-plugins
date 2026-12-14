@@ -330,9 +330,12 @@ creates nothing and exits with the mapped error code (`4` on a 401 or 403). When
 fails after the issue is created, it applies those entries as labels instead and exits `0`, or `1`
 when the value it could not write is a hold state, printing the created item; when
 that label write fails too, it prints the created item and exits `1`, never the retryable `8`, so a
-retry cannot file a duplicate. After a failed hold-state write it also applies the human-gated role
-label, which holds the item while its Work status is unset, and exits before any native-status
-write: the person who sets the Work status by hand sets that too. A caller that gets exit `1` with
+retry cannot file a duplicate. When a requested status is a hold state, it creates the item with
+the human-gated role label as well, so the item is held from creation, and removes that label once
+the Work status is written (a failed removal is a warning; a requested human-gated label stays).
+After a failed hold-state write the label stays, holding the item while its Work status is unset,
+and it exits before any native-status write: the person who sets the Work status by hand sets that
+too. A caller that gets exit `1` with
 a printed item reports that item and does not create it again.
 
 `create-item --parent <id>` creates nothing when the parent already has a child with the same

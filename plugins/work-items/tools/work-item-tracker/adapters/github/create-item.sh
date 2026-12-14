@@ -79,7 +79,7 @@ degrade_type() {
 }
 
 requested_labels="$labels"
-status_field="" status_value="" status_named=0
+status_field="" status_value="" status_named=0 hold_label=""
 hold_states="$(wit_hold_states_json | jq -r '.[]')" || exit "$EX_INTERNAL"
 default_hold_states="$(wit_default_hold_states_json | jq -r '.[]')" || exit "$EX_INTERNAL"
 status_names="$(printf '%s\n' ${hold_states:+"$hold_states"} "$default_hold_states" \
@@ -127,6 +127,13 @@ if ((status_named)); then
       fi
     done
     status_value="${held:-$picked}"
+    if [[ -n "$held" ]]; then
+      gated="${WIT_HUMAN_GATED_LABEL:-$WIT_DEFAULT_HUMAN_GATED_LABEL}"
+      if ! grep -qxF -- "$gated" <<<"${kept//,/$'\n'}"; then
+        hold_label="$gated"
+        kept="${kept:+$kept,}$gated"
+      fi
+    fi
     labels="$kept"
   fi
 fi
@@ -225,21 +232,13 @@ if [[ -n "$status_value" ]]; then
     printf 'create-item: created %s#%s but could not set its Work status to %s (%s); applying %s as labels\n' \
       "$target_repo" "$number" "$status_value" "${WIT_GH_ERR:0:300}" "$dropped" >&2
     label_args=()
-    sent="$dropped"
     IFS=',' read -ra dropped_list <<<"$dropped"
     for label in "${dropped_list[@]}"; do
       label_args+=(-f "labels[]=$label")
     done
-    if [[ -n "$held" ]]; then
-      gated="${WIT_HUMAN_GATED_LABEL:-$WIT_DEFAULT_HUMAN_GATED_LABEL}"
-      grep -qxF -- "$gated" <<<"${dropped//,/$'\n'}" || {
-        label_args+=(-f "labels[]=$gated")
-        sent="$dropped,$gated"
-      }
-    fi
     if ! wit_gh_capture write api --method POST "repos/$target_repo/issues/$number/labels" "${label_args[@]}"; then
       printf 'create-item: could not apply %s as labels either (%s); set the Work status of %s#%s by hand and do not retry the create\n' \
-        "$sent" "${WIT_GH_ERR:0:300}" "$target_repo" "$number" >&2
+        "$dropped" "${WIT_GH_ERR:0:300}" "$target_repo" "$number" >&2
       wit_emit_item "${target_repo%%/*}" "${target_repo##*/}" "$number"
       exit "$EX_INTERNAL"
     fi
@@ -248,6 +247,12 @@ if [[ -n "$status_value" ]]; then
         "$target_repo" "$number" "$held" >&2
       wit_emit_item "${target_repo%%/*}" "${target_repo##*/}" "$number"
       exit "$EX_INTERNAL"
+    fi
+  elif [[ -n "$hold_label" ]]; then
+    encoded="$(jq -rn --arg label "$hold_label" '$label | @uri')" || exit "$EX_INTERNAL"
+    if ! wit_gh_capture write api --method DELETE "repos/$target_repo/issues/$number/labels/$encoded"; then
+      printf 'create-item: set the Work status of %s#%s to %s but could not remove %s, the label it was created with to hold it (%s)\n' \
+        "$target_repo" "$number" "$status_value" "$hold_label" "${WIT_GH_ERR:0:300}" >&2
     fi
   fi
 fi
