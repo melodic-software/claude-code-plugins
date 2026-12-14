@@ -89,10 +89,16 @@ resume paste injects `resume.md` again.
 `agent_brief_check_enabled` turns the agent brief-check hook on or off. Before each `Agent` spawn,
 `hooks/agent-brief-check.mjs` reads `tool_input.prompt` and, when it finds no cue for one or more
 brief parts `/session-flow:orchestrate` imperative 2 asks for, adds one advisory note naming them.
-Its cues are keyword matches, so a part can be present in other words and still be named. It never
-denies a spawn, and a non-`Agent` call passes untouched. With `HOOK_TELEMETRY_SINK` set, each
-verdict sends one [hook-telemetry](../../../docs/contracts/hook-telemetry/README.md) envelope
-(`hook` `agent-brief-check`) carrying the missing part ids and the prompt length, never the prompt.
+Its cues are keyword matches, so a part can be present in other words and still be named. It adds
+no note when `tool_input.subagent_type` names a plugin agent (`<plugin>:<agent>`) and the prompt is
+a labeled envelope: every non-blank line is a `Label: value` field, at least four of them. That
+agent's definition owns its outcome gate, stop rules and return shape, and contracts such as
+discovery's dispatch envelope keep them out of the prompt. Built-in agent types and prose prompts
+are always checked. It never denies a spawn, and a non-`Agent` call passes untouched. With
+`HOOK_TELEMETRY_SINK` set, each verdict sends one
+[hook-telemetry](../../../docs/contracts/hook-telemetry/README.md) envelope (`hook`
+`agent-brief-check`) carrying the missing part ids and the prompt length, never the prompt, plus
+`skipped: labeled-envelope` when the envelope rule withheld the note.
 The hook resolves the key through `lib/hook-enabled.mjs`.
 
 `resume` keeps a worker across related units, as imperative 4 of the orchestration brief says.

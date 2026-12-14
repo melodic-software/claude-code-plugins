@@ -11,6 +11,9 @@ const IDLE_MS = 2000
 const CORRELATION_KEYS = ['session_id', 'prompt_id', 'tool_use_id', 'agent_id']
 const PLAIN_ID = /^[A-Za-z0-9._-]+$/
 const AGENT_TYPE = /^[A-Za-z0-9._:-]{1,128}$/
+const PLUGIN_AGENT = /^[A-Za-z0-9._-]+:[A-Za-z0-9._-]+$/
+const LABELED_LINE = /^[A-Z][A-Za-z0-9-]*(?: [A-Za-z0-9-]+){0,2}:\s+\S/
+const MIN_LABELED_LINES = 4
 
 export const PARTS = [
   {
@@ -54,10 +57,19 @@ export function contextFor(missing) {
     'If the result shows the gap, add the missing parts to the next message to this worker or to the next brief.'
 }
 
+export function isLabeledEnvelope(subagentType, prompt) {
+  if (typeof subagentType !== 'string' || !PLUGIN_AGENT.test(subagentType)) return false
+  const lines = String(prompt ?? '').split(/\r?\n/).map(line => line.trim()).filter(Boolean)
+  return lines.length >= MIN_LABELED_LINES && lines.every(line => LABELED_LINE.test(line))
+}
+
 export function decide(payload) {
   if (payload?.tool_name !== 'Agent') return null
-  const prompt = payload.tool_input?.prompt
-  const missing = missingParts(typeof prompt === 'string' ? prompt : '')
+  const prompt = typeof payload.tool_input?.prompt === 'string' ? payload.tool_input.prompt : ''
+  const missing = missingParts(prompt)
+  if (missing.length > 0 && isLabeledEnvelope(payload.tool_input?.subagent_type, prompt)) {
+    return { missing, context: null, skipped: 'labeled-envelope' }
+  }
   return { missing, context: contextFor(missing) }
 }
 
@@ -82,6 +94,7 @@ export function envelope(payload, verdict, durationMs) {
     prompt_chars: typeof prompt === 'string' ? prompt.length : 0,
   }
   if (typeof agentType === 'string' && AGENT_TYPE.test(agentType)) env.data.subagent_type = agentType
+  if (verdict.skipped) env.data.skipped = verdict.skipped
   return env
 }
 

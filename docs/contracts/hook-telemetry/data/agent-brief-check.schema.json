@@ -24,6 +24,10 @@
     "subagent_type": {
       "type": "string",
       "description": "`tool_input.subagent_type` when it is a plain id (letters, digits, `.`, `_`, `:`, `-`; at most 128 characters); omitted otherwise."
+    },
+    "skipped": {
+      "type": "string",
+      "description": "\"labeled-envelope\" when parts had no cue but the hook added no note: `subagent_type` names a plugin agent (`<plugin>:<agent>`, whose definition owns its outcome gate, stop rules and return shape) and every non-blank prompt line is a `Label: value` field, at least four of them. `verdict` and `missing` still report the cue match. Omitted otherwise."
     }
   }
 }
