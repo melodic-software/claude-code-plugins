@@ -97,7 +97,7 @@ order. Keys and allowed values are in [`reference/team.schema.json`](reference/t
 | `css.focus_ring.offset_px` | `2` | px between an element and its focus ring |
 | `css.focus_ring.width` | `max(2px, 0.08em)` | a CSS length: the focus ring's width |
 | `css.image_outline.opacity` | `0.1` | 0 to 1: the outline around an image |
-| `css.elevation.light.raised`, `.raised_hover`; `css.elevation.dark.raised`, `.raised_hover` | a whole `box-shadow` value each, in `defaults.yaml` | a CSS `box-shadow` value: a raised surface at rest and hovered, per theme |
+| `css.elevation.light.raised`, `.raised_hover`; `css.elevation.dark.raised`, `.raised_hover` | a whole `box-shadow` value each, in `defaults.yaml` | a CSS `box-shadow` value: a raised card or panel at rest and hovered, per theme |
 | `animation.easing.out`, `.in`, `.in_out`, `.drawer`, `.spring_stand_in`; `animation.easing_library.out.*`, `.in_out.*` | four cubic Bezier control points each, in `defaults.yaml` | a list of four numbers |
 | `animation.duration_ms.press`, `.hover`, `.small`, `.medium`, `.large`, `.drawer`, `.page` | `160`, `150`, `200`, `250`, `300`, `300`, `400` | milliseconds: the value a recipe writes for the role, and the longest the role allows |
 | `animation.duration_ms.hold` | `2000` | milliseconds: how long a hold-to-confirm control is held, and so how long its fill runs |
