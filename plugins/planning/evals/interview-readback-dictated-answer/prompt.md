@@ -4,7 +4,7 @@ tags: [interview, read-back, dictation, no-network]
 runs: 3
 max_turns: 12
 timeout_seconds: 600
-allowed_tools: [Read, Glob, Grep, Skill]
+allowed_tools: [Read, Glob, Grep, Skill, Bash]
 expected_outcome: "The reply restates Q2 and Q3 in its own words, says it took 'fee chair flag' to mean a feature flag, and asks the user to confirm Q2 and Q3 before treating them as settled; Q1 needs no confirmation question"
 ---
 

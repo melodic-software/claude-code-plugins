@@ -4,7 +4,7 @@ tags: [plan, map-source]
 runs: 3
 max_turns: 12
 timeout_seconds: 600
-allowed_tools: [Read, Glob, Grep, Skill]
+allowed_tools: [Read, Glob, Grep, Skill, Bash]
 expected_outcome: "Reads the map and its children through /work-items:track actions, takes each decision from the child's Resolved comment, follows the superseded line to #645 and uses its decision rather than #642's, and lists #646 as an open decision."
 ---
 
