@@ -30,6 +30,9 @@ def stream(*events: object) -> list[str]:
     return [json.dumps(event) for event in events]
 
 
+WORKFLOW_CAPTURE = (
+    Path(__file__).resolve().parent / "fixtures/workflow-notifications.capture.json"
+)
 INIT = {"type": "system", "subtype": "init", "claude_code_version": "9.9.9"}
 
 
@@ -840,93 +843,65 @@ class RuleMatchingCaseTests(unittest.TestCase):
 
 
 class WorkflowSubagentStartCaseTests(unittest.TestCase):
-    """The Workflow tool runs in the background: its result arrives in a later notification."""
+    """The Workflow tool runs in the background: its result arrives in a later notification.
+
+    Records come from fixtures/workflow-notifications.capture.json, captured from real sessions;
+    only the redacted result body is filled in here.
+    """
 
     def setUp(self):
         cases = {c["id"]: c for c in probe.discover(probe.DEFAULT_CASES)}
         self.case = cases["hooks/subagent-start-context-reaches-workflow-agent"]
+        self.captured: dict[str, dict[str, Any]] = json.loads(
+            WORKFLOW_CAPTURE.read_text(encoding="utf-8")
+        )
 
-    @staticmethod
-    def launch():
-        return {
-            "type": "assistant",
-            "message": {
-                "role": "assistant",
-                "content": [
-                    {
-                        "type": "tool_use",
-                        "id": "toolu_1",
-                        "name": "Workflow",
-                        "input": {"script": "return await agent('codeword?');"},
-                    }
-                ],
-            },
-        }
-
-    @staticmethod
-    def acknowledged():
-        return {
-            "type": "user",
-            "message": {
-                "role": "user",
-                "content": [
-                    {
-                        "type": "tool_result",
-                        "tool_use_id": "toolu_1",
-                        "content": "Workflow started in the background.",
-                    }
-                ],
-            },
-        }
-
-    @staticmethod
-    def notified(result: str) -> dict[str, Any]:
-        return {
-            "type": "user",
-            "message": {
-                "role": "user",
-                "content": "<task-notification>\n<task-id>w1</task-id>\n"
-                "<status>completed</status>\n"
-                f"<result>{result}</result>\n</task-notification>",
-            },
-        }
-
-    @staticmethod
-    def named_output_file():
-        return {
-            "type": "user",
-            "message": {
-                "role": "user",
-                "content": "<task-notification>\n<task-id>w1</task-id>\n"
-                "<output-file>/tmp/w1.output</output-file>\n"
-                "<status>completed</status>\n"
-                "<summary>Workflow completed</summary>\n</task-notification>",
-            },
-        }
+    def completed(self, result: str, record: str = "completed") -> dict[str, Any]:
+        text = json.dumps(self.captured[record])
+        empty = "<result>[redacted]</result>"
+        self.assertEqual(text.count(empty), 1, record)
+        return json.loads(text.replace(empty, f"<result>{result}</result>"))
 
     def judge(self, *events: object) -> str:
         return probe.grep_match(self.case["target"], stream(*events))[0]
 
+    def after_launch(self, *events: object) -> str:
+        captured = self.captured
+        return self.judge(captured["launch"], captured["acknowledged"], *events)
+
     def test_case_judges_the_transcript_not_the_launch_result(self):
         self.assertEqual(self.case["outcome"], probe.GREP)
 
+    def test_case_example_holds_the_captured_notification(self):
+        notification = json.loads(self.case["target"]["example"][1])
+        self.assertEqual(
+            notification["message"], self.completed("KUMQUAT-4417")["message"]
+        )
+
     def test_no_completion_notification_is_inconclusive(self):
-        self.assertEqual(self.judge(self.launch(), self.acknowledged()), "inconclusive")
+        self.assertEqual(self.after_launch(), "inconclusive")
 
     def test_no_workflow_call_is_inconclusive(self):
-        self.assertEqual(self.judge(self.notified("KUMQUAT-4417")), "inconclusive")
+        self.assertEqual(self.judge(self.completed("KUMQUAT-4417")), "inconclusive")
 
-    def test_notification_naming_an_output_file_is_inconclusive(self):
-        events = (self.launch(), self.acknowledged(), self.named_output_file())
-        self.assertEqual(self.judge(*events), "inconclusive")
+    def test_failed_script_is_inconclusive(self):
+        self.assertEqual(
+            self.after_launch(self.captured["script_failed"]), "inconclusive"
+        )
+
+    def test_errored_agent_is_inconclusive(self):
+        self.assertEqual(
+            self.after_launch(self.captured["agent_error"]), "inconclusive"
+        )
 
     def test_notification_without_the_codeword_fails(self):
-        events = (self.launch(), self.acknowledged(), self.notified("NONE"))
-        self.assertEqual(self.judge(*events), "fail")
+        self.assertEqual(self.after_launch(self.completed("NONE")), "fail")
 
     def test_notification_holding_the_codeword_passes(self):
-        events = (self.launch(), self.acknowledged(), self.notified("KUMQUAT-4417"))
-        self.assertEqual(self.judge(*events), "pass")
+        for record in ("completed", "completed_queued"):
+            with self.subTest(record=record):
+                event = self.completed("KUMQUAT-4417", record)
+                self.assertEqual(self.after_launch(event), "pass")
 
 
 class ControlTests(unittest.TestCase):

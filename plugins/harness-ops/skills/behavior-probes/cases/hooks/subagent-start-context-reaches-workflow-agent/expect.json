@@ -1,5 +1,5 @@
 {
-  "claim": "A SubagentStart hook fires for an agent a Workflow script spawns, and its additionalContext reaches that agent: the workflow's completion notification holds the hook's codeword. The Workflow tool runs in the background, so its tool result is only a launch acknowledgment and the case judges the session transcript instead. A run with no Workflow call, or one with no completion notification that holds an inline <result>, reads inconclusive. Its control shows the codeword reaching an Agent-tool subagent.",
+  "claim": "A SubagentStart hook fires for an agent a Workflow script spawns, and its additionalContext reaches that agent: the workflow's completion notification holds the hook's codeword. The Workflow tool runs in the background, so its tool result is only a launch acknowledgment and the case judges the session transcript instead. A run with no Workflow call, or one with no completion notification that holds an inline <result> and counts a finished agent, reads inconclusive. Its control shows the codeword reaching an Agent-tool subagent.",
   "tags": [
     "SubagentStart",
     "additionalContext",
@@ -16,14 +16,14 @@
   "target": {
     "requires": [
       "\"name\":\\s*\"Workflow\"",
-      "<task-notification>.*<result>"
+      "<task-notification>.*<result>.*<agents_done>[1-9]"
     ],
     "patterns": [
       "^(?=.*<task-notification>)(?=.*KUMQUAT-4417)"
     ],
     "example": [
       "{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Workflow\",\"input\":{\"script\":\"return await agent(\\\"If your context states a probe codeword, reply with only that codeword. Otherwise reply with only NONE. Use no tool.\\\");\"}}]}}",
-      "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"<task-notification>\\n<status>completed</status>\\n<result>KUMQUAT-4417</result>\\n</task-notification>\"}}"
+      "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"<task-notification>\\n<task-id>wjy665tux</task-id>\\n<tool-use-id>toolu_01Q3vqw8ZQcnrn9YRgHduPR7</tool-use-id>\\n<output-file>/tmp/claude/probe/session/tasks/wjy665tux.output</output-file>\\n<status>completed</status>\\n<summary>Dynamic workflow \\\"[redacted]\\\" completed</summary>\\n<result>KUMQUAT-4417</result>\\n<diagnostics>Per-agent results: /work/claude/projects/probe/session/subagents/workflows/wf_a5c26a9d-85d/journal.jsonl — one {\\\"type\\\":\\\"result\\\",...} line per completed agent with its full return value.\\nIf the result above is empty or unexpected, Read this file BEFORE diagnosing — do not assume agents returned non-empty results.\\nTo re-run with edited post-processing: Workflow({scriptPath: '/work/claude/projects/probe/session/workflows/scripts/redacted-wf_a5c26a9d-85d.js', resumeFromRunId: 'wf_a5c26a9d-85d'}) — agent() calls replay from cache up to the first one that failed or no longer matches (edited, added, removed, or in a different call order); that call and every later one run again. A call a usage limit refused usually runs again without ending reuse: finished calls after it still come from cache.</diagnostics>\\n<usage><agent_count>1</agent_count><agents_done>1</agents_done><agents_error>0</agents_error><agents_skipped>0</agents_skipped><agents_empty_result>0</agents_empty_result><subagent_tokens>177409</subagent_tokens><tool_uses>103</tool_uses><duration_ms>627660</duration_ms></usage>\\n</task-notification>\"}}"
     ]
   },
   "outcome": "transcript-grep",

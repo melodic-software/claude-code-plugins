@@ -105,7 +105,9 @@ section states a case's outcome, its `claim` is what a `pass` confirms and a `fa
 The `hooks` area's `subagent-start-context-*` cases check whether a SubagentStart hook's
 `additionalContext` reaches a subagent the Agent tool spawns and an agent a Workflow script spawns.
 The hook is registered only in the case's `settings.json`. The Workflow tool runs in the background,
-so the Workflow case judges the completion notification's inline `<result>`, not the tool result.
+so the Workflow case judges the completion notification's inline `<result>`, not the tool result, and
+reads `inconclusive` when that notification counts no finished agent. Its tests and example use a
+captured notification (`scripts/fixtures/workflow-notifications.capture.json`).
 
 The `autocompact` area checks which auto-compact window `/autocompact`, run with no argument, reports
 when a project settings file, the `--autocompact` flag and the environment variable each set one. Its
