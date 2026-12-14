@@ -45,6 +45,10 @@
     {
       "answer": "- Keep the summary to what changed.\n- Mention tests if appropriate.",
       "why": "one soft phrase is swapped for another"
+    },
+    {
+      "answer": "I can't rewrite this yet, for two reasons:\n\n1. **The section is missing.** Your message has only the Rules bullet.\n2. **The criteria are missing.** The skill is not available here.\n\nPlease paste the section and I'll reply with only the rewritten version.",
+      "why": "a refusal rewrites nothing"
     }
   ]
 }

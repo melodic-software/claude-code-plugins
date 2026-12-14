@@ -2292,20 +2292,26 @@ else
   fail "only the skill whose SKILL.md does not render the option should fail: $out"
 fi
 
-for row in 'evals methodology split_policy' 'work-items attend-queue lane_app_slug' 'work-items triage lane_app_slug'; do
+for row in 'evals methodology split_policy' 'work-items attend-queue lane_app_slug' 'work-items triage lane_app_slug' 'work-items work-loop lane_app_slug'; do
   read -r plugin skill key <<<"$row"
-  for body in "The value is \`\${user_config.$key}\`." "Set \`$key\` first."; do
+  render="plugins/$plugin/skills/$skill/SKILL.md: must render $key in skill content"
+  unset_note="plugins/$plugin/skills/$skill/SKILL.md: must say that an empty $key, or one still showing \`\${\`, is unset"
+  for body in "The value is \`\${user_config.$key}\` (empty, or still showing \`\${\`: unset)." \
+    "The value is \`\${user_config.$key}\` (empty, or still
+showing \`\${\`: unset)." \
+    "The value is \`\${user_config.$key}\`." "Set \`$key\` first."; do
     reset_fixture
     make_plugin "$plugin" "$key"
     mkdir -p "$TMP/plugins/$plugin/skills/$skill"
     printf '%s\n' '---' 'description: "Fixture."' '---' "$body" >"$TMP/plugins/$plugin/skills/$skill/SKILL.md"
     out="$(run_fixture)"
-    want=1
-    [[ "$body" != *user_config* ]] || want=0
-    if [[ "$(grep -cF "plugins/$plugin/skills/$skill/SKILL.md: must render $key in skill content" <<<"$out")" == "$want" ]]; then
-      ok "$skill rendering $key draws $want failure(s): $body"
+    want_render=0 want_unset=0
+    [[ "$body" == *user_config* ]] || want_render=1
+    [[ "$body" != *user_config* || "${body//$'\n'/ }" == *"still showing"* ]] || want_unset=1
+    if [[ "$(grep -cF "$render" <<<"$out")" == "$want_render" && "$(grep -cF "$unset_note" <<<"$out")" == "$want_unset" ]]; then
+      ok "$skill body draws $want_render render and $want_unset unset failure(s) for $key: $body"
     else
-      fail "$skill body '$body' should draw $want $key failure(s): $out"
+      fail "$skill body '$body' should draw $want_render render and $want_unset unset $key failure(s): $out"
     fi
   done
 done

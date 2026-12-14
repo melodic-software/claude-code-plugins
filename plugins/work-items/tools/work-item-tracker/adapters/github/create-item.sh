@@ -112,7 +112,8 @@ if ((status_named)); then
       if [[ "$roles" == "$state" ]]; then
         match="$(grep -xF -m1 -- "$state" <<<"$options")"
       else
-        match="$(printf '%s\n' "$state" "$roles" | grep -xF -- "$options" | grep -xF -m1 -- "$hold_states")"
+        match="$(grep -xF -- "$options" <<<"$(printf '%s\n' "$state" "$roles")")"
+        match="$(grep -xF -m1 -- "$hold_states" <<<"$match")"
       fi
       if [[ -n "$match" ]]; then
         state="$match"
