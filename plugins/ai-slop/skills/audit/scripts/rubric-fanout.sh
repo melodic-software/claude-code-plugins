@@ -499,7 +499,7 @@ cmd_extract() {
     /^## / { flush(); human = ($0 ~ /^## Signs of human writing[[:space:]]*$/) }
     /^### / { flush(); if (!human && $0 ~ /^### rule-/) inrule = 1 }
     human { print; next }
-    inrule { buf = buf $0 "\n"; if ($0 ~ /^- v1: rubric[[:space:]]*$/) rubric = 1 }
+    inrule { buf = buf $0 "\n"; if ($0 ~ /^- (v1|residual): rubric([[:space:]]|$)/) rubric = 1 }
     END { flush() }'
   if [[ -n "$out" ]]; then
     awk "$prog" "$CATALOG" >"$out" || die "extract: cannot write $out"

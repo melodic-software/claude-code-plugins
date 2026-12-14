@@ -25,7 +25,7 @@ mkdir -p "$HOME" "$CLAUDE_PROJECT_DIR"
 
 # shellcheck source=lib/test-helpers.sh
 source "$SCRIPT_DIR/lib/test-helpers.sh"
-EXPECTED_CASES=179
+EXPECTED_CASES=186
 
 assert_eq() {
   if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "$3" "$2"; fi
@@ -125,11 +125,11 @@ assert_eq "plan repo: project dir below the toplevel still counts changes" \
   "$(lines "$TEST_TMPDIR/sub-batches/batch-01.txt")" "hot.md warm.md cold.md "
 
 out="$(bash "$FANOUT" extract)"
-want="$(grep -c '^- v1: rubric' "$CATALOG")"
+want="$(grep -cE '^- (v1|residual): rubric' "$CATALOG")"
 human="$(awk '/^## / { h = ($0 ~ /^## Signs of human writing/) } h && /^### rule-/' "$CATALOG" | wc -l | tr -d ' ')"
-assert_eq "extract: one rule section per catalog v1: rubric marker, plus the human-writing entries" \
+assert_eq "extract: one rule section per catalog rubric marker, plus the human-writing entries" \
   "$(printf '%s\n' "$out" | grep -c '^### rule-')" "$((want + human))"
-assert_eq "extract: every marker comes through" "$(printf '%s\n' "$out" | grep -c '^- v1: rubric')" "$want"
+assert_eq "extract: every marker comes through" "$(printf '%s\n' "$out" | grep -cE '^- (v1|residual): rubric')" "$want"
 assert_contains "extract: the human-writing section is included" "$out" "## Signs of human writing"
 assert_not_contains "extract: a script rule is left out" "$out" "### rule-em-dash"
 assert_contains "extract: the saturation clause names the saturated decline" "$out" "reason=saturated"
@@ -139,6 +139,20 @@ assert_contains "extract: the U+26A0 counter-sign ruling rides along" "$out" "U+
 assert_contains "extract: the terse rule: reason ruling rides along" "$out" 'A terse `rule: reason` line'
 bash "$FANOUT" extract --out "$TEST_TMPDIR/rubric.md"
 assert_eq "extract --out: writes the same text" "$(cat "$TEST_TMPDIR/rubric.md")" "$out"
+for slug in significance-inflation chatbot-artifacts stacked-hedging; do
+  assert_contains "extract: the judgment half of rule-$slug is included" "$out" "### rule-$slug:"
+done
+
+# A single-file audit reads reference/rubric.md with the Read tool. Printed through a shell, the
+# rubric passed 10,000 characters, and a call that failed for another reason cut its middle out.
+RUBRIC="$SCRIPT_DIR/../reference/rubric.md"
+assert_eq "rubric.md: holds the whole extract (regenerate: see its first lines)" \
+  "$(sed '1,/^<!-- rubric-fanout.sh extract -->$/d' "$RUBRIC")" "$out"
+# Read returns at most 25,000 tokens a call; 3 bytes a token is a low estimate for English prose.
+assert_eq "rubric.md: fits one Read call" "$(($(wc -c <"$RUBRIC") <= 75000))" 1
+step3="$(awk '/^3\. \*\*Apply the rubric\*\*/ { p = 1 } /^4\. / { p = 0 } p' "$SCRIPT_DIR/../SKILL.md")"
+assert_contains "SKILL.md step 3: the rubric is opened as a file" "$step3" "(reference/rubric.md)"
+assert_contains "SKILL.md step 3: with the Read tool" "$step3" "with the Read tool"
 
 B="$TEST_TMPDIR/status/batches"
 RS="$TEST_TMPDIR/status/results"
