@@ -92,7 +92,10 @@ when 2-4 named options exist (e.g. "which `flush()`? There are 3 in the repo: â€
 | Fix location | (do not ask. Derive from the survey; if unknown, use the placeholder) |
 | Title | (do not ask. Derive from symptom + symbol) |
 
-When the defect is visual and no screenshot came with the description, ask the reporter for one.
+When the defect is visual and no screenshot came with the description, ask the reporter for one
+with the defect marked (an arrow or a box). When the playwright plugin is enabled, point to marking it on the live page through
+`/playwright:playwright` (if enabled): `show --annotate` in the
+[`@playwright/cli` README](https://github.com/microsoft/playwright-cli#readme).
 A pasted screenshot or image path backs Expected vs actual like the reporter's own words; name it
 under Notes so it is attached when filed. Ask for a screenshot or a few still frames, not a video
 (which file types Read handles:
