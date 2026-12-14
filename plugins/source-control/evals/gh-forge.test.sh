@@ -110,7 +110,6 @@ assert_eq "api graphql: the resolved thread reads resolved afterwards" "true,fal
 run_gh "$THREADED" api graphql -f 'query=mutation{deleteRepository}' >/dev/null 2>&1
 assert_exit "api graphql: any other query is refused" 1 "$?"
 
-# gh-reads.sh sends "api -i graphql", with -H before the endpoint too when it holds an ETag.
 out=$(run_gh "$THREADED" api -i graphql -f 'query=query { isInMergeQueue }' --jq .data.repository.pullRequest.isInMergeQueue 2>&1)
 assert_eq "api -i graphql: the queue read is served" "false" "$out"
 assert_eq "api -i graphql: recorded as a read" "read graphql" "$(tail -n 1 "$CALLS" | jq -r '"\(.command) \(.args[1])"')"

@@ -198,8 +198,6 @@ record() {
     --args -- "$@" >>"$forge/calls.jsonl"
 }
 
-# lib/gh-reads.sh puts `-i` and `-H` before the endpoint; move them behind it, so `api -i graphql` reads as `api graphql`.
-# First split a value joined to its flag (`-XPATCH`, `--field=query=...`), so every later match sees one spelling.
 if [[ "${1:-}" == api ]]; then
   split=()
   for a in "${@:2}"; do
@@ -226,7 +224,6 @@ recorded=0 argv=("$@")
 trap 'rc=$?; ((rc != 0 || recorded)) || record read "${argv[@]+"${argv[@]}"}" 2>/dev/null; exit "$rc"' EXIT
 
 cmd="${1:-}" sub="${2:-}"
-# The `api user` and `api --hostname` arms below serve reads only: record and refuse a write before they see it.
 if [[ "$cmd" == api && ("$sub" == user || "$sub" == --hostname) ]]; then
   write="" prev=""
   for a in "${@:2}"; do
