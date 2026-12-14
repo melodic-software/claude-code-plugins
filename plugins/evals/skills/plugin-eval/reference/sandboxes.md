@@ -180,9 +180,10 @@ e=$(realpath "$HOME/.ev"); for d in '<run-root>'; do d=${d%/}; r=$(realpath "$d"
 ```
 
 Then check each path. A `not a directory directly under` skip is a deliberate refusal: remove
-nothing for it. A `chmod cannot open it` skip, or a path printed `ok:` that still exists after its
-`rm -rf`, was left behind: print the loop with it for the user, and note that a directory
-`chmod` cannot enter still needs `sudo rm -rf`. A `holds no claude-eval-* sandbox` skip is a run
+nothing for it. A `chmod cannot open it` skip, a path printed `ok:` that still exists after its
+`rm -rf`, or one the loop printed neither as `ok:` nor as skipped, was left behind: print the loop
+with it for the user, and note that a directory `chmod` cannot enter still needs `sudo rm -rf`. A
+`holds no claude-eval-* sandbox` skip is a run
 that stopped before its first case started: `rmdir '<run-root>'` removes it when it is empty;
 otherwise list its contents for the user and remove nothing. Never remove `$HOME/.ev` itself or a
 glob over its children, which holds other runs' roots.
