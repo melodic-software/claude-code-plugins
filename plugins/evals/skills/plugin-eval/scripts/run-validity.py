@@ -257,7 +257,9 @@ call aimed only at another plugin's skill is scored as behavior. So is a require
 call whose input match names another skill of the same plugin and not the skill
 the prompt opens by slash-invoking (a dispatch), in a run whose init line lists
 that skill and whose trace shows no failed pre-computed command; a run left with
-only dispatch graders counts as fired. A case is a no-trigger control, and exempt, when its tags (prompt.md or
+only dispatch graders counts as fired. Calls are probed with no args, empty args
+and the slash command's own args, so a dispatch grader bound to other args stays
+in the check. A case is a no-trigger control, and exempt, when its tags (prompt.md or
 case.yaml) or description mark it one, or it has a max-0 Skill grader with no input_match (or one
 aimed at the plugin's own skills) and no grader requiring a call. A case is an
 invocation probe when its tags include `invocation-probe`, as
@@ -3453,19 +3455,31 @@ def slash_skill(case, root):
     return found.group(1) if found.group(1).startswith(plugin + ":") else None
 
 
-def skill_inputs(skill):
-    """The Skill call inputs that name a plugin skill, with and without args, in
-    both JSON spacings."""
+def slash_args(case):
+    """The text after the slash command that opens the case's prompt."""
+    prompt = case.get(CASE_PROMPT_TEXT)
+    found = SLASH_SKILL.match(prompt) if isinstance(prompt, str) else None
+    return prompt[found.end() :].strip() if found else ""
+
+
+def skill_inputs(skill, args=""):
+    """The Skill call inputs that name a plugin skill: with no args, empty args
+    and the slash command's own args, in both JSON spacings."""
     short = skill.split(":", 1)[1]
+    calls = [{"skill": name} for name in (skill, short)]
+    calls += [
+        {"skill": call["skill"], "args": given}
+        for call in calls[:2]
+        for given in dict.fromkeys(("", args))
+    ]
     return [
         json.dumps(call, separators=separators)
-        for name in (skill, short)
-        for call in ({"skill": name}, {"skill": name, "args": ""})
+        for call in calls
         for separators in ((", ", ": "), (",", ":"))
     ]
 
 
-def names_skill(pattern, skill):
+def names_skill(pattern, skill, args=""):
     """True when the pattern matches a call to the skill; a missing or invalid
     pattern counts as naming it."""
     if pattern is None:
@@ -3474,10 +3488,10 @@ def names_skill(pattern, skill):
         found = re.compile(pattern)
     except re.error:
         return True
-    return any(found.search(text) for text in skill_inputs(skill))
+    return any(found.search(text) for text in skill_inputs(skill, args))
 
 
-def targets_other_skill(pattern, invoked, root):
+def targets_other_skill(pattern, invoked, root, args=""):
     """True when the pattern matches a call to a skill of this plugin other than
     the invoked one."""
     try:
@@ -3490,7 +3504,7 @@ def targets_other_skill(pattern, invoked, root):
         found.search(text)
         for name in names
         if "%s:%s" % (plugin, name) != invoked
-        for text in skill_inputs("%s:%s" % (plugin, name))
+        for text in skill_inputs("%s:%s" % (plugin, name), args)
     )
 
 
@@ -3501,14 +3515,15 @@ def dispatch_graders(case, requiring, root):
     invoked = slash_skill(case, root)
     if invoked is None:
         return None, set()
+    args = slash_args(case)
     defs = {g.get(GRADER_NAME): g for g in as_list(case.get(CASE_GRADER_DEFS))}
     dispatch = set()
     for name in requiring:
         if name not in defs:
             continue
         pattern = grader_input_match(case, defs[name], root)
-        if not names_skill(pattern, invoked) and targets_other_skill(
-            pattern, invoked, root
+        if not names_skill(pattern, invoked, args) and targets_other_skill(
+            pattern, invoked, root, args
         ):
             dispatch.add(name)
     return invoked, dispatch

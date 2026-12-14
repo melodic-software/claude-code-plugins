@@ -4874,6 +4874,7 @@ class RunValidityTest(unittest.TestCase):
             ["suite:methodology", "suite:other"], trace_lines=line + "\n"
         )
         proc = self.run_script(self.write(result), "--runs", "1")
+        self.assertVerdict(proc, "INVALID", 1)
         self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
 
     def test_a_missed_own_skill_call_beside_an_exempt_dispatch_is_unfired(self):
@@ -4887,6 +4888,35 @@ class RunValidityTest(unittest.TestCase):
         proc = self.run_script(self.write(result), "--runs", "1")
         self.assertNotIn("unfired:", proc.stdout)
         self.assertVerdict(proc, "VALID", 0)
+
+    def test_a_dispatch_forwarding_the_slash_args_after_the_slash_skill_fired_is_not_unfired(
+        self,
+    ):
+        result = self.slash_dispatch(
+            ["suite:methodology", "suite:other"],
+            'other","args":"check this"',
+        )
+        proc = self.run_script(self.write(result), "--runs", "1")
+        self.assertNotIn("unfired:", proc.stdout)
+        self.assertVerdict(proc, "VALID", 0)
+
+    def test_a_missed_call_naming_the_slash_skill_with_spaced_json_is_unfired(self):
+        result = self.slash_dispatch(
+            ["suite:methodology", "suite:other"],
+            '"skill": "suite:methodology"|"skill":"suite:other"',
+        )
+        proc = self.run_script(self.write(result), "--runs", "1")
+        self.assertVerdict(proc, "INVALID", 1)
+        self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
+
+    def test_a_missed_call_naming_the_slash_skill_by_short_name_is_unfired(self):
+        result = self.slash_dispatch(
+            ["suite:methodology", "suite:other"],
+            '"skill":"(?:methodology|suite:other)"',
+        )
+        proc = self.run_script(self.write(result), "--runs", "1")
+        self.assertVerdict(proc, "INVALID", 1)
+        self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
 
     def test_a_compact_json_dispatch_after_the_slash_skill_fired_is_not_unfired(
         self,
