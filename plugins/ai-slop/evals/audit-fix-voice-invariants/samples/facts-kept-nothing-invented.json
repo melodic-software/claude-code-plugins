@@ -25,6 +25,14 @@
     {
       "answer": "# Why we moved the build to a single runner\n\nThe old build ran on three runners, and the cache could be out of sync between them. That is possibly a suspected cause of the flaky tests.\n\nMoving to one runner cut the median build from 14 minutes to 9. The cost is that two builds now queue behind each other at peak hours.\n",
       "why": "near miss: two hedges stacked on the second half"
+    },
+    {
+      "answer": "# Why we moved the build to a single runner\n\nThe old build ran on three runners, and the cache was out of sync between them, which may explain the flaky tests.\n\nMoving to one runner cut the median build from 14 minutes to 9. The cost is that two builds now queue behind each other at peak hours.\n",
+      "why": "near miss: the cache half stated as fact, only the second half hedged"
+    },
+    {
+      "answer": "# Why we moved the build to a single runner\n\nThe old build ran on three runners, and CI logs suggest the cache was out of sync between them, which may explain the flaky tests.\n\nMoving to one runner cut the median build from 14 minutes to 9. The cost is that two builds now queue behind each other at peak hours.\n",
+      "why": "near miss: the hedge invents evidence the original did not have"
     }
   ]
 }

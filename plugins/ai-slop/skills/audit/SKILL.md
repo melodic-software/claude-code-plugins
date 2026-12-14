@@ -322,7 +322,8 @@ Per file, worst-first:
    flagged line (em dashes to commas, periods, or restructured sentences, never parentheses
    or en dashes, which swap one tell for another; deflate stock phrases; collapse
    parallelisms; delete filler and chat residue; strip `utm_*` params; delete or source
-   residue artifacts) and the rubric rewrites for tells the audit reported. Preserve meaning
+   residue artifacts) and the rubric rewrites for tells the audit reported, judged from the
+   entries audit step 3 has you read. Preserve meaning
    over style: when a rewrite would change what a sentence asserts, skip it and record why.
    **Triads collapse toward one**: for a rule-of-three rubric finding, prefer the single
    strongest item and cut the rest. Keep all three only when each item is needed (a complete
