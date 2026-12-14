@@ -71,8 +71,8 @@ _FETCH_MAX = 16_000_000
 
 _FETCHER = Path(__file__).resolve().parents[3] / "scripts" / "fetch-docs.sh"
 _FETCH_TIMEOUT = 300
-# Leaves the index and the page their 120 s of curl each inside _FETCH_TIMEOUT.
-_FETCH_RETRY_WAIT = 60
+_FETCH_REQUEST_MAX = 120
+_FETCH_RETRY_WAIT = _FETCH_TIMEOUT - 2 * _FETCH_REQUEST_MAX
 
 
 def _which(name: str) -> str | None:

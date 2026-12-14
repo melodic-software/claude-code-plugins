@@ -48,10 +48,12 @@ Usage:
                      not a read page
 
 A 429, or a 503 with Retry-After, is asked again at most 3 times per page, waiting the time
-Retry-After gives or, without a usable one, a jittered backoff of up to 1, 2 and 4 s. A URL whose
-Retry-After is over 60 s, or over what --max-retry-wait leaves, is not asked again in the run. After
-a page given up on, later requests to that origin are not repeated. The page's record keeps the raw
-header as retry_after and the seconds waited as retry_wait_seconds.
+Retry-After gives or, without a usable one, a jittered backoff of up to 1, 2 and 4 s. The script
+gives up when the retries are used, or at once when the wait is over 60 s or over what
+--max-retry-wait leaves; a URL that gave a Retry-After is then not asked again in the run, and later
+requests to that origin are not repeated. An HTML page already read never waits for its markdown
+copy. The page's record keeps the raw header as retry_after and the seconds waited as
+retry_wait_seconds.
 
 Exit: 0 manifest written; 2 fatal (including an unknown profile).
 EOF
@@ -232,7 +234,7 @@ with_timeout() {
 reset_g() {
   G_SOURCE="" G_STATE=unread G_REASON="" G_STATUS="" G_CTYPE="" G_AT="" G_VALIDATED="" G_AGE="" G_KEY=""
   G_FORMAT="" G_TITLE="" G_QUAR="" G_VALIDATORS="" G_TITLE_HINT="" G_STALE="" G_DATE="" G_CACHE_ERR=""
-  G_RETRY_AFTER="" G_RETRY_MS="" G_RETRIES=0
+  G_RETRY_AFTER="" G_RETRY_MS="" G_RETRIES=0 G_HELD="" G_IN_HAND=""
 }
 
 # shellcheck disable=SC2016 # Python source, not shell
@@ -349,7 +351,7 @@ retry_after_wait() {
 }
 
 http_get_patient() {
-  local origin="" wait ms refused held
+  local origin="" wait ms told refused held
   [[ ! "$1" =~ ^(https://[^/?#]+) ]] || origin="${BASH_REMATCH[1]}"
   if map_get HELD "$1" held; then
     H_RC=0 H_STATUS="$held" H_EFF="$1" H_CTYPE="" H_CTYPE_LC=""
@@ -358,23 +360,24 @@ http_get_patient() {
   while :; do
     http_get "$@"
     [[ $H_RC -eq 0 && ("$H_STATUS" == 429 || ("$H_STATUS" == 503 && -n "$H_RETRY_AFTER")) ]] || return 0
-    [[ -z "$H_RETRY_AFTER" ]] || G_RETRY_AFTER="$H_RETRY_AFTER"
-    refused=0
+    [[ -z "$H_RETRY_AFTER" || -n "$G_HELD" ]] || G_RETRY_AFTER="$H_RETRY_AFTER"
+    [[ -z "$G_IN_HAND" ]] || return 0
+    told=0 refused=0
     if retry_after_wait wait; then
-      ms=$((wait * 1000))
-      if [[ $wait -gt $RETRY_AFTER_CAP_S ]] || ! wait_fits "$ms"; then
-        map_put HELD "$1" "$H_STATUS"
-        refused=1
-      fi
+      told=$wait ms=$((wait * 1000))
+      if [[ $wait -gt $RETRY_AFTER_CAP_S ]] || ! wait_fits "$ms"; then refused=1; fi
     else
       ms=$((500 * 2 ** G_RETRIES))
       ms=$((ms + RANDOM % (ms + 1)))
       printf -v wait '%d.%03d' $((ms / 1000)) $((ms % 1000))
       wait_fits "$ms" || refused=1
     fi
-    ! map_get SPENT "$origin" || return 0
-    if [[ $refused -eq 1 || $G_RETRIES -ge $RETRY_MAX ]]; then
-      map_put SPENT "$origin" 1
+    if [[ $refused -eq 1 || $G_RETRIES -ge $RETRY_MAX ]] || map_get SPENT "$origin"; then
+      if [[ $told -gt 0 ]]; then
+        map_put HELD "$1" "$H_STATUS"
+        G_HELD=1
+      fi
+      map_get SPENT "$origin" || map_put SPENT "$origin" 1
       return 0
     fi
     G_RETRIES=$((G_RETRIES + 1))

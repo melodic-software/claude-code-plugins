@@ -118,7 +118,10 @@ wfmt="${wfmt//%\{url_effective\}/$url}"
 printf '%s' "${wfmt//%\{content_type\}/text/markdown}"
 EOF
 chmod +x "$SHIM/curl"
-printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" >>"$CURL_SHIM_LOG.sleep"\n' >"$SHIM/sleep"
+cat >"$SHIM/sleep" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >>"$CURL_SHIM_LOG.sleep"
+EOF
 chmod +x "$SHIM/sleep"
 net() { env -u FETCH_DOCS_FIXTURE_DIR PATH="$SHIM:$PATH" CURL_SHIM_LOG="$TEST_TMPDIR/curl.log" FETCH_DOCS_ADDRESSES="$1" bash "$SCRIPT" "$2"; }
 

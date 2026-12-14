@@ -2547,21 +2547,6 @@ class TestDocsCrosscheck(unittest.TestCase):
         self.assertEqual((body, error), ("# Commands\n", None))
         return extra
 
-    def test_the_fetcher_can_wait_and_still_fetch_inside_the_call_limit(self) -> None:
-        with (
-            mock.patch.object(self.dc, "_bash", return_value="bash"),
-            mock.patch.object(
-                self.dc.subprocess, "run", side_effect=OSError
-            ) as fetcher,
-        ):
-            self.dc.fetch_text("anthropic", self.dc.COMMANDS_URL)
-        cmd = fetcher.call_args.args[0]
-        waits = int(cmd[cmd.index("--max-retry-wait") + 1])
-        index_and_page = 2 * 120  # fetch-docs.sh gives curl --max-time 120
-        self.assertLessEqual(
-            waits + index_and_page, fetcher.call_args.kwargs["timeout"]
-        )
-
     def test_a_stale_cache_serve_carries_stale_and_its_reason(self) -> None:
         extra = self._fetch_cached(
             {"age_seconds": 90000, "stale": True, "reason": "fetch-failed"}

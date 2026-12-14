@@ -1208,6 +1208,51 @@ assert_eq "retry: the generic profile never asks a URL again that gave a longer 
     grep -c '/guide/page$' "$src.log"
   ) $(grep -c '/guide/page\.md$' "$src.log")"
 
+generic_case() {
+  src="$TEST_TMPDIR/served-$1"
+  shift
+  : >"$src.log.sleep"
+  env -u FETCH_DOCS_FIXTURE_DIR PATH="$SHIM:$PATH" CURL_SHIM_LOG="$src.log" CURL_SHIM_SRC="$src" FETCH_DOCS_CLAUDE_BIN="$CLAUDE_STUB" \
+    bash "$SCRIPT" --profile generic --out "$src.out" "$@"
+}
+generic_served() {
+  mkdir -p "$TEST_TMPDIR/served-$1"
+  printf '%s\n' '# Page' 'body' >"$TEST_TMPDIR/served-$1/page"
+}
+generic_served rcg-spent
+printf 429 >"$TEST_TMPDIR/served-rcg-spent/page.status"
+printf 20 >"$TEST_TMPDIR/served-rcg-spent/page.retry-after"
+generic_case rcg-spent https://docs.test/guide/page
+assert_eq "retry: a generic page that used every attempt is not asked a fifth time before its Retry-After" "20 20 20 | 4" \
+  "$(tr '\n' ' ' <"$src.log.sleep")| $(grep -c '/guide/page$' "$src.log")"
+
+mkdir -p "$TEST_TMPDIR/served-rcg-index"
+printf '%s\n' '# Docs' >"$TEST_TMPDIR/served-rcg-index/llms.txt"
+printf 429 >"$TEST_TMPDIR/served-rcg-index/llms.txt.status"
+printf 900 >"$TEST_TMPDIR/served-rcg-index/llms.txt.retry-after"
+generic_case rcg-index https://docs.test/llms.txt
+assert_eq "retry: a held llms.txt is not asked again as the origin's index" 1 "$(grep -c '/llms\.txt$' "$src.log")"
+
+generic_served rcg-sibling
+printf '%s\n' '# Page' >"$TEST_TMPDIR/served-rcg-sibling/page.md"
+printf 429 >"$TEST_TMPDIR/served-rcg-sibling/page.status"
+printf 900 >"$TEST_TMPDIR/served-rcg-sibling/page.retry-after"
+printf 429 >"$TEST_TMPDIR/served-rcg-sibling/page.md.status"
+printf 5 >"$TEST_TMPDIR/served-rcg-sibling/page.md.retry-after"
+generic_case rcg-sibling https://docs.test/guide/page
+assert_eq "retry: a longer Retry-After stays recorded when the markdown copy answers with a shorter one" 900 \
+  "$(jq -r '.pages[0].retry_after' "$src.out/manifest.json")"
+
+generic_served rcg-html
+html_page "$TEST_TMPDIR/served-rcg-html/page" 'Page' 'body'
+printf 'text/html' >"$TEST_TMPDIR/served-rcg-html/page.ctype"
+printf '%s\n' '# Page' >"$TEST_TMPDIR/served-rcg-html/page.md"
+printf 429 >"$TEST_TMPDIR/served-rcg-html/page.md.status"
+printf 60 >"$TEST_TMPDIR/served-rcg-html/page.md.retry-after"
+generic_case rcg-html https://docs.test/guide/page
+assert_eq "retry: an HTML page in hand does not wait for its rate-limited markdown copy" "| 1" \
+  "$(tr '\n' ' ' <"$src.log.sleep")| $(grep -c '/guide/page\.md$' "$src.log")"
+
 src="$TEST_TMPDIR/served-rc-generic"
 mkdir -p "$src"
 printf '%s\n' '# Page' 'body' >"$src/page"
