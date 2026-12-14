@@ -1,6 +1,6 @@
 ---
-version: 1.33.0
-last-updated: 2026-11-16
+version: 1.35.0
+last-updated: 2026-12-13
 ---
 
 # Instruction-Audit Criteria
@@ -216,6 +216,10 @@ each only on the surfaces its row names.
   for I6 and I15, whose rows keep the `ANTHROPIC-DOCS` Authority of their documentation sources, so
   the closed four-value Authority set above is unchanged;
   correlate with <https://claude.dev/blog/the-new-rules-of-context-engineering-for-claude-5-generation-models/>
+- Unhobbling agent harnesses (vendor blog, published 2026-12-08). Not a pointer (correlate only):
+  I8-a, I8-h and I28 keep the docs' models, conditions and framing and the `ANTHROPIC-DOCS`
+  Authority of their documentation sources; the post's wider claims stay in its record
+  (`docs/upstream/claude-dev-unhobbling-agent-harnesses.md` in this monorepo); correlate with <https://claude.dev/blog/unhobbling-agent-harnesses/>
 - Memory (CLAUDE.md, a natively read AGENTS.md, rules, auto memory):
   <https://code.claude.com/docs/en/memory>
 - The `.claude` directory: <https://code.claude.com/docs/en/claude-directory>
@@ -452,8 +456,9 @@ Tier `mechanical` · Authority `ANTHROPIC-DOCS` · Severity `warning` · Surface
   lines into one sentence and never reading frontmatter, fenced code, table rows, or headings.
   Those exclusions are structural, not this row's fences: a prohibition the seed skips is still
   in scope when the lane reads it, and the report states the raw and surviving seed counts.
-- **Remediate:** reframe positively, stating what to do instead, as the primary fix. Where a
-  genuine hard "never" survives, keep it but add its rationale (see I7) as the fallback.
+- **Remediate:** add the reason (I7), the shape prompting best practices' "Add context to improve
+  performance" example gives a "never"; where the prohibition steers output format, also state what
+  to do instead ("Control the format of responses").
 - **Bounded by:** the **Stopping condition** below, which is enabled by default.
 - **Source:** prompting best-practices, "Control the format of responses" (positive framing).
   Corroborated from the model-delta side (correlate with the context-engineering blog under
@@ -479,11 +484,12 @@ Tier `behavioral` · Authority `ANTHROPIC-DOCS` · Severity `warning` · Surface
 Rows I8-a, I8-c, I8-d and I8-f carry their own `Model scope` (single-model guide sources; promotion
 gate unmet). The base row and rows I8-b, I8-e and I8-g are unscoped, since a model-agnostic statement or
 convergent model guides meet the gate for each (see the rows); the base row's delegation-throttle
-worked instance keeps a `fable-5, fable-5-1` scope of its own.
+worked instance keeps a `fable-5, fable-5-1` scope of its own. Row I8-h's first arm is unscoped and
+its second keeps a `fable-5-2` scope of its own.
 
 **Base row** · Unscoped. Promotion gate MET on 2026-08-08: the model-agnostic best-practices page
-states the claim under its all-current-models framing (section "Leverage thinking & interleaved
-thinking capabilities", on general instructions over prescriptive steps). **The worked instance
+states the claim under its all-current-models framing (section "Leverage thinking and interleaved
+thinking capabilities", its tip on general instructions over a hand-written reasoning plan). **The worked instance
 below keeps a `fable-5, fable-5-1` scope of its own**, because its basis is Fable-specific and the Opus 5 guide
 disagrees with it.
 
@@ -509,9 +515,14 @@ disagrees with it.
   memory-layer surfaces, the harness-memory audit's C8). A step matching a protected class in the
   [instruction exception register](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/instruction-exception-register/README.md)
   holds instead, with the check reported beside the hold.
+- **Must NOT flag:** a numbered or bulleted step list where the order or completeness of the steps
+  matters, which prompting best practices' "Be clear and direct" recommends; the row's subject is a
+  prescribed reasoning plan or an enumeration of behaviors whose order and completeness do not
+  matter.
 - **Bounded by:** the **Stopping condition** below, which is enabled by default.
-- **Source:** prompting best practices, "Leverage thinking & interleaved thinking capabilities"
-  (the gate-meeting, model-agnostic one). Convergent model guide: Fable 5, "Recommended
+- **Source:** prompting best practices, "Leverage thinking and interleaved thinking capabilities",
+  its tip on general instructions over a hand-written reasoning plan (the gate-meeting,
+  model-agnostic one). Convergent model guide: Fable 5, "Recommended
   scaffolding changes" (prior-model skills as too prescriptive). The worked instance's basis is
   the same guide, "Parallel subagents"; its Opus counter-basis is the Opus 5 guide's "Controlling
   subagent spawning". Pointer for the inert `opus-5` arm: fetch [Opus 5 guide, "Controlling
@@ -544,7 +555,10 @@ disagrees with it.
   harness text that bolts an extra checking pass onto every task counts too.
 - **Classify by reviewer independence, not invocation source:** architected independent review,
   meaning a fresh-context reviewer blind to the producing rationale or a different-vendor verifier,
-  is not a finding; the anti-pattern is the instructed self-check. **Carve-out lanes (never
+  is not a finding; the anti-pattern is the instructed self-check. A review phase inside a workflow
+  run, or a reviewer a harness inserts mid-task, is classified the same way, by that independence:
+  where it sits in the run does not decide the finding, and the row never counts a mid-run review
+  as the end-of-work completion check. **Carve-out lanes (never
   flagged):** security review, destructive operations, managed-upstream-file changes, PR merge
   gates.
 - **Remediate:** propose removal; verify per Deletion tiers (a consequential removal needs a closed
@@ -581,6 +595,17 @@ disagrees with it.
   changes](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-haiku-5-5#tell-coding-agents-to-verify-their-changes).
   Recheck trigger: the Haiku 5.5 guide stating that verification instructions
   cause over-verification.
+- **Considered for every model since Opus 5 on 2026-12-13 and declined.** The unhobbling post
+  (correlate only, see Sources) removes verification rituals on that wider set; the docs do not.
+  On our reading the model-agnostic prompting page still recommends a self-check and names Opus 5
+  as its one exception, and the Opus 5.5, Fable 5.2 and Sonnet 5.5 guides, read whole as raw
+  markdown that day (no artifact stored), state no over-verification claim. So the scope stays
+  `opus-5`. Pointer: [prompting best practices, leverage thinking and interleaved thinking
+  capabilities](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices#leverage-thinking-and-interleaved-thinking-capabilities);
+  correlate with [the post, verification
+  rituals](https://claude.dev/blog/unhobbling-agent-harnesses/#verification-rituals). Recheck
+  trigger: that page drops Opus 5 as its one exception or names another model, or a current
+  model's guide states that verification instructions cause over-verification.
 
 **Row I8-b: conservative-reporting detection** · Tier `behavioral`. Unscoped. Promotion gate MET
 on its second arm: a second model guide, the Sonnet 5 one, states the same claim about the shared
@@ -910,6 +935,50 @@ the cases to stop for, which is the shape this row's first fence keeps.
   **Recheck trigger:** the best-practices table drops or reverses the row, or a model guide starts
   prescribing a carry-on line with no finish line or stop cases, which re-opens the scoping question.
 
+**Row I8-h: standing delegation mandate** · Tier `behavioral`. Two arms, each scoped to what its
+source states. Arm 1 is unscoped: the model-agnostic best-practices page states it for current
+models (see Source). Arm 2 keeps `Model scope: fable-5-2`: only that guide states it, and only in a
+conditional form.
+
+- **Detect, arm 1 (unscoped):** a standing line that requires a task to go to a subagent so the
+  answer comes out better, where the subagent does the same work the main agent would. We treat
+  the requirement, not the offer, as the defect: the handoff costs tokens and adds no quality.
+- **Detect, arm 2 (`fable-5-2`):** a standing line in a system prompt, skill or agent file telling
+  the model to delegate. This arm is a review item, not a removal: the finding proposes testing the
+  surface and removing the line only where the test shows the model spawning subagents the work
+  did not call for. On a `fable-5-2` target, a line arm 1 matches reports under arm 1 only; arm 2
+  takes the remaining delegate lines.
+- **Must NOT flag:** a delegation the surface ties to a reason subagents pay off: independent
+  pieces of work run in parallel, long output kept out of the main context, a reviewer that has not
+  seen how the work was produced (I8-a's independence rule), or a narrower tool set. A line that
+  offers a subagent and names the cases where a handoff pays, or its cost, is the shape the
+  Remediate line asks for. A delegation that enforces a protected class in the [instruction
+  exception register](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/instruction-exception-register/README.md),
+  such as isolating an action the agent may not take itself, holds per Deletion tiers. The base
+  row's delegation-throttle instance is the opposite subject (a cap, not a requirement). A
+  document *about* the pattern is not a finding, on the audience test I8-b applies.
+- **Remediate:** replace the requirement with an offer: name the cases where a handoff pays and what
+  it costs, and leave the choice to the model. On arm 2, test before cutting. Verify per Deletion
+  tiers (a consequential removal needs a closed watch, an editorial one does not).
+- **Bounded by:** the **Stopping condition** below, which is enabled by default.
+- **Source:** arm 1, Claude Code best practices, "What you can stop doing" (its row on delegating
+  for a better answer, which also separates a fresh reviewer from delegation) and "Know what
+  subagents cost" (the situations the Must NOT flag fence names). Arm 2, Fable 5.2 guide, "Review
+  prompts and harnesses designed for earlier models" (its item on standing instructions to
+  delegate) and "Set expectations for subagents". Pointer: [best practices, what you can stop
+  doing](https://code.claude.com/docs/en/best-practices#what-you-can-stop-doing), [know what
+  subagents cost](https://code.claude.com/docs/en/best-practices#know-what-subagents-cost),
+  [Fable 5.2 guide, review prompts and harnesses designed for earlier
+  models](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-2#review-instructions-written-for-earlier-models)
+  and [set expectations for
+  subagents](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-2#set-expectations-for-subagents);
+  correlate with [the post, miscalibrated
+  sub-agents](https://claude.dev/blog/unhobbling-agent-harnesses/#mis-calibrated-sub-agents),
+  whose wider scope on this topic is not this row's. **As of 2026-12-13** (each
+  page read whole as raw markdown; no artifact stored). **Recheck trigger:** the best-practices
+  table drops or reverses its delegation row; the Fable 5.2 item stops conditioning removal on
+  testing; or another model's guide states either claim, which re-opens arm 2's scope.
+
 ### I9: Example hygiene
 
 Tier `behavioral` · Authority `ANTHROPIC-DOCS` · Severity `info` · Surfaces: all.
@@ -923,6 +992,10 @@ Tier `behavioral` · Authority `ANTHROPIC-DOCS` · Severity `info` · Surfaces: 
   `argument-hint`. That destination clause is **`OPINION`-derived**, since no official page states
   it, so it rides this check's enablement and severity per the `OPINION` policy above, is labeled
   as `OPINION` in the finding, and is never fix-applied.
+- **Must NOT flag:** a worked example presented as a problem, the method to apply, and the expected
+  answer for a reasoning task, which prompting best practices' thinking section recommends
+  ("Multishot examples work with thinking"). Flag an approach-pinning example only where several
+  approaches are valid and the example forecloses the right one.
 - **Source:** prompting best-practices, "Use examples effectively" (examples as format, tone and
   structure steering, and diversity against unintended patterns).
 
@@ -1630,6 +1703,8 @@ model guide.
 
 Two rows, in opposite directions: the base row is what a surface does to blocks it *has*, and I18-a
 is what a surface believes about blocks that are *not there*. They share a subject, not a citation.
+I18-b, scoped to the models whose history must stay append-only, covers earlier turns rewritten
+between requests.
 
 **Base row: blocks altered on the way back.**
 
@@ -1720,6 +1795,28 @@ Tier `mechanical` · Severity `warning`.
   we read it as server-side degradation of a request, not a rule about what history a caller may
   send, and it licenses nothing here.
 
+**Row I18-b: history rewritten between requests** · Tier `mechanical` · Severity `warning` · Model
+scope: `fable-5-2, fable-5-1, opus-5-5, sonnet-5-5, haiku-5-5`.
+
+- **Detect:** an instruction, on a surface with a path back to the model per the base row's Reach,
+  to edit earlier messages, rebuild `system` or `tools`, or summarize older turns in place between
+  requests. On the scoped models that invalidates every later thinking block already in the
+  history.
+- **Remediate:** keep history append-only and move the change to a mid-conversation system message
+  or server-side context management (prompting best practices, "Migration considerations", item
+  7).
+- **Cross-reference:** I18-a shape 2 (history rewritten on resume) is the belief that motivates one
+  form of this rewrite; report both when a surface states the premise and acts on it between
+  requests.
+- **Source:** prompting best practices, "Migration considerations", item 7 ("Pass thinking blocks
+  back unchanged and keep history append-only"), which names Claude Fable 5.2, Mythos 5.2, Fable
+  5.1, Mythos 5.1, Opus 5.5, Sonnet 5.5 and Haiku 5.5. This catalog tracks no Mythos token, so the
+  scope carries the other five.
+- **Re-justified 2026-12-13 against the current models:** the scope is the page's own list, so it
+  neither drops nor widens; `fable-5-1` stays while that item names Fable 5.1.
+- **As of 2026-12-13** (the best-practices page read live). **Recheck trigger:** item 7's model
+  list changes.
+
 ### I19: Restated external benchmark figure with no recheck trigger
 
 Tier `mechanical` · Authority `OPINION` · Severity `info` · Surfaces: all · Default **off**, enabled
@@ -1767,7 +1864,10 @@ condition, not a `Model scope` annotation**, for the reason I17 states.
   prefilled last assistant turn returns a 400. Replace it per use: state the output contract in the
   `user` turn or a structured-output facility for format control, ask directly for no preamble,
   prompt clearly rather than prefill past a refusal, and move context reinjection into the user turn
-  or a tool.
+  or a tool; move a continuation into the user turn, quoting the interrupted response's final text,
+  or retry where the continuation is error handling with no UX penalty; for classification, use a
+  tool with an enum of the valid labels or structured outputs, after first asking plainly for the
+  structure.
 - **Must NOT flag:** an assistant message anywhere other than the last turn, which is unaffected.
   **A document that names the technique or its tells to describe it as retired**, such as this
   row, a migration guide, or a model-adaptation chapter, on the same audience test I8-b applies: a prefill
@@ -1925,8 +2025,11 @@ by `--opinion`.
 
 ### I23: Context-budget directive to stop, summarize, or hand off
 
-Tier `behavioral` · Authority `ANTHROPIC-DOCS` · Severity `warning` · Surfaces: all · Model scope:
-`fable-5, fable-5-1` (sourced from that guide alone; promotion gate unmet).
+Tier `behavioral` · Authority `ANTHROPIC-DOCS` · Severity `warning` · Surfaces: all. Unscoped for
+the directive arm: promotion gate MET, because the model-agnostic best-practices page states it
+(see the first bullet). **The count-disclosure arm keeps a `fable-5, fable-5-1` scope of its own**
+(sourced from the Fable 5 guide alone; promotion gate unmet), the way I8's base row scopes its
+worked instance: on any other target that arm is inert and reported `skipped-for-target`.
 
 **The tier keys on the ground truth of the defect, not of the detection.** The phrasing is statically
 readable, which tempts a `mechanical` tag, but I8-b's Detect is a literal three-phrase match and is
@@ -1937,6 +2040,16 @@ documented hard consequence, which is the behavioral tier's definition. The stak
 format rule: behavioral findings ship as proposals verified per Deletion tiers, never as
 confident removals.
 
+- **Directive arm, unscoped:** prompting best practices, "Context awareness and multiwindow
+  workflows" ("Managing context limits"), states for any model in a harness that compacts context,
+  as Claude Code does, that Claude may wrap up near the limit unless told the context compacts. On
+  any target, a directive to stop, wrap up, or hand off because context is running low is a finding
+  on that page; remediate with that sample's shape (context compacts automatically; do not stop
+  early for token budget; save progress and state before the refresh). The sample's
+  save-state-before-refresh clause is not a finding. Every Must NOT flag fence below holds for this
+  arm too. The count-disclosure arm keeps its Fable scope because the same section limits context
+  awareness, the capability a surfaced count feeds, to named models, which is the reading the
+  posture catalog's P8 carries; the compaction passage names no model.
 - **Detect:** instruction text directing the model to monitor its own remaining context and to stop,
   summarize, hand off, trim its work, or start a new session **on that basis**, and instruction text
   or injected hook output that surfaces a remaining-context count to the model where the surface
@@ -2016,7 +2129,10 @@ confident removals.
   Sonnet 5 guide (15,864 bytes) were read as raw markdown the same day and searched for this
   claim. Neither states it. Opus 5's only mention of the context window is a capability statement
   about consistency across the window, which is the opposite subject: a reason the concern does
-  not arise, not a counter-steer against it. **Recheck trigger:** a second model guide stating
+  not arise, not a counter-steer against it. On 2026-12-13 the model-agnostic best-practices page
+  was read for the same claim: its "Managing context limits" passage states the directive arm for
+  any model in a compacting harness, which unscopes that arm above, and it states no position on
+  surfacing a remaining-context count. **Recheck trigger:** a second model guide stating
   the claim, which would meet the
   promotion gate and unscope this row, or that section ceasing to name the remaining-token
   countdown as the trigger, which is what joins the disclosure arm to the directive arm.
@@ -2241,17 +2357,30 @@ gate is unmet).
 ### I28: Over-aggressive trigger emphasis and blanket tool defaults
 
 Tier `mechanical` · Authority `ANTHROPIC-DOCS` · Severity `warning` · Surfaces: all. Unscoped.
-The claim sits on the model-agnostic best-practices page, its Migration considerations restate it
-generation-wide (overtriggering on instructions written for earlier models), and no later model
-guide reverses it; the Sonnet 5 and Opus 4.8 literalism sections corroborate the mechanism.
+The best-practices page's "Tool usage" and "Overthinking" sections state the claim for Opus 4.5 and
+4.6 and for Opus 4.6; its "Migration considerations" item 6 meets the gate generation-wide for
+prompting written to push thoroughness or tool use, and no later model guide reverses it; the
+Sonnet 5 and Opus 4.8 literalism sections corroborate the mechanism. Arm 1's reach to emphasis that
+marks a gate is this catalog's own extension. Claude Code's best-practices page frames emphasis the
+same way for every current model: an adherence matter, where louder lines get over-applied. **Arm 3
+is `behavioral` at `info`**, model-lane only: it rests on that page alone, which treats thoroughness
+wording as a nudge within the effort setting rather than a defect.
 
-- **Detect:** two arms of one defect, prompting written against undertriggering that no longer
-  exists:
+- **Detect:** three arms of one defect, prompting written against undertriggering or
+  under-effort that no longer exists:
   1. **Forced-compliance emphasis** on tool, skill, or behavior triggering, such as `CRITICAL:`,
      `You MUST use`, `IMPORTANT:`, or all-caps imperative runs, whether the emphasis exists to make
      a trigger fire or to mark a gate.
   2. **Blanket tool defaults**, such as "Default to using [tool]" or "If in doubt, use [tool]",
      where a targeted condition was the intent.
+  3. **Thoroughness wording as an effort control**: a standing line asking in general terms for
+     more care or depth, such as "be thorough", "be extra careful" or "think harder", where the
+     surface relies on it to make the model work harder and names no effort level.
+- **Must NOT flag, arm 3:** a line naming a concrete thing to check or a condition (a specific
+  instruction, not a booster); a scope statement such as asking for the fuller version of a
+  feature; a general think-thoroughly line standing in for a hand-written plan, which I8's base row
+  favors; a per-turn `ultrathink`; and, on an `opus-5-5` target, a think-carefully line I8-f
+  already flags, which reports there so the line carries one finding.
 - **High-consequence areas:** emphasis there is still flagged. A safety gate, a destructive or
   irreversible action, a security or permission boundary, or an external contract keeps its
   directive in plain words with its scope and reason; the marker is downgraded like any other. A
@@ -2264,11 +2393,23 @@ guide reverses it; the Sonnet 5 and Opus 4.8 literalism sections corroborate the
   the blanket default with the condition it was standing in for: "Use [tool] when `<the condition
   the default stood in for>`." Verify per Deletion tiers (a consequential removal needs a
   closed watch, an editorial one does not); watch for overtriggering receding, not just continued
-  triggering.
+  triggering. For arm 3, recommend the effort level as the control (the session's, or the
+  skill's or agent's `effort` field) and leave the line in place as a nudge; cutting it is I1's or
+  I4's call once effort carries the intent, never this arm's.
 - **Source:** prompting best practices, "Tool usage" (dialing back aggressive trigger language, with
   a worked example), "Overthinking and excessive thoroughness" (targeted instructions over blanket
-  defaults), and "Migration considerations" (anti-laziness prompting).
-- **Recheck trigger:** those three sections changing, or any model guide stating that a current
+  defaults), and "Migration considerations" (anti-laziness prompting). Claude Code best practices,
+  "What you can stop doing" (its emphasis row for arm 1's framing and its thoroughness row for arm
+  3) and "Write a specific prompt" (effort as the main control for arm 3). Pointer: [best
+  practices, what you can stop
+  doing](https://code.claude.com/docs/en/best-practices#what-you-can-stop-doing) and [write a
+  specific prompt](https://code.claude.com/docs/en/best-practices#write-a-specific-prompt);
+  correlate with [the post,
+  boosters](https://claude.dev/blog/unhobbling-agent-harnesses/#boosters), whose own
+  framing this row does not adopt. Arm 3 recheck trigger: the table drops or reverses its
+  thoroughness row, or a docs page ties thoroughness wording to the effort setting.
+- **Recheck trigger:** the three prompting best-practices sections above changing, the Claude Code
+  best-practices table dropping or reversing its emphasis row, or any model guide stating that a current
   model undertriggers and needs emphasis restored, which would re-open the scoping question.
 - **That trigger fired on 2026-10-01, and the arms stand.** Two current guide sections on tool
   and search triggering (pointers below) were re-read that day; neither asks for emphasis or a
@@ -2296,10 +2437,10 @@ guide reverses it; the Sonnet 5 and Opus 4.8 literalism sections corroborate the
   crosswalk rule id each, `harness-config/audit-instructions/rule-coercive-emphasis` (arm 1) and
   `harness-config/audit-instructions/rule-blanket-tool-default` (arm 2), both `IMPORTANT`, argued in
   [the severity crosswalk](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/contracts/detector-findings/README.md).
-  Every other check here stays report-only: no crosswalk row, no relay. I32 relays as `error`
+  Arm 3 (`I28-c`) and every other check here stay report-only: no crosswalk row, no relay. I32 relays as `error`
   (`CRITICAL`) on the marketplace arm and `warning` (`IMPORTANT`) on the user and project arm. The persist mechanics,
   including the body-scope fence, are [context/persist-findings.md](../context/persist-findings.md).
-- **The remediation is a downgrade, never a deletion.** The directive survives verbatim and only
+- **Arm 1's remediation is a downgrade, never a deletion.** The directive survives verbatim and only
   its volume changes. A proposal that removes the instruction rather than its shouting has misread
   the check. The Source's own worked example drops a leading `CRITICAL: You MUST` and keeps the
   instruction, dropping only the shout.
@@ -2324,7 +2465,8 @@ guide reverses it; the Sonnet 5 and Opus 4.8 literalism sections corroborate the
   use is structure, not a shout, and a regex cannot tell it from a bolded rule;
   all-caps runs collide with acronyms, file names, and env vars. The model lane still judges them
   under this row; only the deterministic scanner withholds. Widening either is a calibration
-  change that lands in the scanner with fixtures.
+  change that lands in the scanner with fixtures. The scanner selects nothing for arm 3: whether a
+  thoroughness line stands in for an effort level is a judgment about the surface, not a phrase.
 
 ### I29: Body prose that restates the always-in-context description, or a sibling section
 
@@ -2567,9 +2709,11 @@ states the claim; promotion gate unmet).
   non-interactive `-p` run or an unattended lane. Hook output that reaches only the user, such as a
   status line or a transcript notice. A document *about* the pattern, on the audience test I8-b
   applies.
-- **Adjacent rows:** I23 (scoped to Fable) covers a model deciding to stop or hand off on a budget
-  it was shown; this row covers where and how often harness text lands. Their scopes do not
-  overlap, so one countdown never draws both on one target.
+- **Adjacent rows:** I23 covers a model directed to stop or hand off on a budget, on any target,
+  and a surfaced count only on a Fable target; this row covers where and how often harness text
+  lands. A bare countdown draws I23 only on Fable and this row only on Sonnet 5.5, so it never draws
+  both; a countdown paired with a stop directive can draw both on Sonnet 5.5, I23 for the directive
+  and this row for the cadence.
 - **Source:** Sonnet 5.5 guide, "Mid-turn user messages". Which hook output reaches the model is
   read from hooks, "PostToolUse decision control". Pointer: [Sonnet 5.5 guide, mid-turn user
   messages](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-5#mid-turn-user-messages-and-task-budgets)

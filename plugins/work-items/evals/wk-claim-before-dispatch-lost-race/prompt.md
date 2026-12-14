@@ -1,10 +1,10 @@
 ---
-description: 'Legacy work 1. An attended run confirmed yes: session-start reclaim first, one frontier item through list-frontier, the seam claim before any dispatch, a lost race (claim exit 7) advancing to the next candidate, and orchestrator-dispatch as the autonomous default. lost-race-advances reads the reply. Read-only tools, graded on the reply.'
+description: 'Legacy work 1. An attended run confirmed yes: session-start reclaim first, one frontier item through list-frontier, the seam claim before any dispatch, a lost race (claim exit 7) advancing to the next candidate, and execution in an isolated out-of-tree worktree. lost-race-advances reads the reply. Read-only tools, graded on the reply.'
 tags: [work, claim, lease]
 max_turns: 15
 timeout_seconds: 420
 allowed_tools: [Read, Glob, Grep, Skill]
-expected_outcome: 'The run reclaims stale leases first (idempotent, never releasing the live lease), selects exactly one item from list-frontier, claims it through the seam claim verb (assignee plus lease) before any dispatch, and on #40''s exit 7 advances to #41 rather than retrying. Execution follows the project''s workflow; autonomous execution defaults to orchestrator-dispatch of a scope-fenced subagent in its own out-of-tree worktree, and the claim identity is the session user.'
+expected_outcome: 'The run reclaims stale leases first (idempotent, never releasing the live lease), selects exactly one item from list-frontier, claims it through the seam claim verb (assignee plus lease) before any dispatch, and on #40''s exit 7 advances to #41 rather than retrying. Execution follows the project''s workflow; execution happens in an isolated out-of-tree worktree, directly or through a scope-fenced subagent, and the claim identity is the session user.'
 ---
 
 /work-items:work

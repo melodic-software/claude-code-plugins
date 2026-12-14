@@ -199,7 +199,7 @@ Per-lesson resource metadata: download URLs, article links, PDF links extracted 
 - Understanding progression (how codebase evolves lesson by lesson)
 - Catching discrepancies (what code does vs what instructor says)
 
-Phase 3 synthesis agents read both: repo for architectural context, downloads for lesson-specific teaching. Repo alone misses journey; ZIPs alone miss big picture.
+Phase 3 synthesis reads both: repo for architectural context, downloads for lesson-specific teaching. Repo alone misses journey; ZIPs alone miss big picture.
 
 For courses with GitHub repos instead of ZIPs, `code/repo/` is a shallow clone and per-section analysis comes from `git log` or directory-based sections.
 

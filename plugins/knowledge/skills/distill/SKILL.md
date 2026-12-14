@@ -7,7 +7,7 @@ disable-model-invocation: false
 
 # Distill a book or web corpus into a skill
 
-Transform technical books, or a person's or company's published web corpus, into structured skill reference files that provide the why behind decisions during development. This is a multi-session process. Each session handles ~3 chapters, or one batch of 10 to 15 pieces for a web corpus ([reference/web-corpus.md](reference/web-corpus.md)). The skill produces concept-organized reference files with author attribution, suitable for progressive disclosure in Claude Code skills.
+Transform technical books, or a person's or company's published web corpus, into structured skill reference files that provide the why behind decisions during development. This is a multi-session process. Each session works chapter by chapter until context pressure shows, or handles one batch of 10 to 15 pieces for a web corpus ([reference/web-corpus.md](reference/web-corpus.md)). The skill produces concept-organized reference files with author attribution, suitable for progressive disclosure in Claude Code skills.
 
 Write the files into the **target skill** named at invocation, an existing skill to extend or a new one, at `<session-root>/.claude/skills/<target-slug>/`. `<session-root>` follows the knowledge plugin's one rule, `${CLAUDE_PLUGIN_ROOT}/reference/work-root.md`, with no `library_dir` join; resolve it once from the session's working directory with `node "${CLAUDE_PLUGIN_ROOT}/scripts/work-root.mjs"`. **Slugify the target name** (lowercase alphanumerics and hyphens only; strip `/`, `\`, and `..`) before building any path, and verify the resolved directory stays under `<session-root>/.claude/skills/` before writing.
 
@@ -38,7 +38,7 @@ This tool is a neutral distiller: it applies a method, it does not judge what yo
 
 - "New skill or extend existing?" → If the book's discipline matches an existing skill (e.g., a testing book matches a testing skill), extend it. Otherwise create a new skill
 - "One file per chapter or per concept?" → Per concept. Chapters often split across concepts or overlap
-- "How many sessions will this take?" → Roughly: total chapters / 3, plus 1-2 sessions for merges, SKILL.md update, and polish
+- "How many sessions will this take?" → As many as context pressure dictates (image-heavy PDFs fill context fastest), plus 1-2 sessions for merges, SKILL.md update, and polish
 - "PDF or EPUB?" → PDF is read with the Read tool (`pages: "1-20"`, within the limit the pointer under "Reading a chapter (PDF)" names). EPUB requires unzipping and text extraction. PDF is simpler
 - "How do I resume across sessions?" → The continuation prompt (generated at session end) tells the next session exactly where to pick up
 - "Book or web corpus?" → A PDF or EPUB file you hold runs the phases below as written. A person's or company's published essays, blog, talk transcripts, newsletter or docs run as a web corpus: Phase 1.2 settles its scope, and its collect, extract and cluster steps replace Phase 2 and Phase 3 ([reference/web-corpus.md](reference/web-corpus.md))
@@ -108,15 +108,13 @@ Save a progress file under `${CLAUDE_PLUGIN_DATA}/{project-slug}/{target-skill-s
 
 ### 1.5 Session budget
 
-Plan ~3 chapters per session. For image-heavy books (diagrams, code screenshots), budget 2 chapters. Embedded PDF images accumulate in the context window and degrade quality.
+Work chapter by chapter until context pressure shows (embedded PDF images accumulate fastest), then write the continuation prompt; the progress file makes any stopping point resumable.
 
 ## Phase 2. Chapter-by-chapter distillation
 
 This is the core loop. Repeat for every chapter in the file plan.
 
 ### The read-write pipeline
-
-This is the single most important rule in the entire process:
 
 > Read one chapter. Write its file immediately. Then read the next chapter.
 
@@ -171,7 +169,7 @@ Target 60-160 lines per file, so the target skill can load one concept whole wit
 
 ### Session end
 
-When approaching ~3 chapters completed (or when PDF image accumulation degrades quality), stop and generate a **continuation prompt**. Context, completed-so-far, next-up (with exact PDF page ranges), PDF page map, and resume instructions. Fill-in template in [context/templates.md](context/templates.md) "Continuation prompt" ("Continuation prompt for EPUB" for an EPUB, "Web corpus continuation prompt" for a web corpus).
+When context pressure shows (embedded PDF images accumulate fastest), stop and generate a **continuation prompt**. Context, completed-so-far, next-up (with exact PDF page ranges), PDF page map, and resume instructions. Fill-in template in [context/templates.md](context/templates.md) "Continuation prompt" ("Continuation prompt for EPUB" for an EPUB, "Web corpus continuation prompt" for a web corpus).
 
 ## Phase 3. Shared file merges
 
@@ -203,15 +201,9 @@ Add entries for all new files. Each entry maps query keywords to the reference f
 | {keywords matching real developer questions} | [{file}](reference/{file}) |
 ```
 
-Audit the routing table by testing 10+ real questions against it. For each question, verify it routes to the correct file. Add missing keywords.
-
 ### Quick decision guide
 
 Add the new author's key decision frameworks. These should be common questions answerable in one line. No file load needed.
-
-### Verify links
-
-Check that every `[file](reference/<file>.md)` link in SKILL.md resolves to an actual file.
 
 ### Web corpus target
 
@@ -222,7 +214,7 @@ When the target skill is one person's or company's corpus, its SKILL.md takes th
 ## Phase 5. Quality polish
 
 - **Cross-reference check**. Verify all markdown links across all files resolve
-- **Routing table stress test**. Ask 10+ real developer questions and verify routing
+- **Routing table stress test**. Ask 10+ real developer questions, verify each routes to the correct file, and add missing keywords
 - **Quick decision guide completeness**. Every common "should I...?" question should be answerable without loading a file
 - **Web corpus test**. Open a fresh session with the skill loaded, and ask:
   - Three broad questions you know the answer to from the corpus. Pass: it leads with their position and cites the right slugs.

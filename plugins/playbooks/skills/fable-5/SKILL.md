@@ -43,7 +43,7 @@ The distillation of every chapter, grouped in operating-loop order. Each line is
 - Grade every claim session-verified or recall-grade. Recall-grade includes delegated-worker returns, prior-session artifacts, and any file you edited since last reading it. Never write an exact identifier from recall alone. A compiler-caught name is the only exception; config keys, CLI flags, and other stringly-typed names never qualify.
 - Check/skip by precedence: already-settled exits the matrix; silent failure always checks; gating-and-expensive over the 2-call cost cap → downgrade the claim to unverified or escalate, never proceed as if verified.
 - Trust no count or zero-hit result until you have ruled out output caps and validated the probe against a known-present example.
-- Pre-register a prediction before any action with observable output, no expectation means surprise is undetectable.
+- Before an experiment meant to tell hypotheses apart, pre-register what each one predicts; no expectation means surprise is undetectable.
 - Settled means settled: reopen a session-verified, untouched fact only on contradicting evidence, never data-free doubt.
 - A behavioral claim about Claude is a fact about the surface documenting it, and it transfers to the surface you are running on only after a per-claim check. Never on vendor authority alone, which is what makes a scope slip invisible. Docs for your own surface clear that check where they stand; a claim from another surface (consumer apps, the raw API) is a hypothesis until checked, and a dated archive entry is scoped to its date on top of that.
 - Channel grades a source independently of vendor: the reference page that owns a term defines it, and a vendor blog post corroborates. Cite the owning page and read it even when the post looks complete, a post is written once and never revised, and what it omits is invisible from inside it.
@@ -51,9 +51,8 @@ The distillation of every chapter, grouped in operating-loop order. Each line is
 
 ### Thinking. Reasoning-moves
 
-- Hold competing explanations as a written slate with confirm/kill conditions attached; a contender leaves only when its kill condition fires, never by fading. And belief moves only on new observations, never on rehearsal, repetition, or confident restatement.
+- Hold competing explanations as a slate, each with confirm and kill conditions; a contender leaves only when its kill condition fires, never by fading. And belief moves only on new observations, never on rehearsal, repetition, or confident restatement.
 - Before committing to a design: run the premortem as fact ("this shipped and failed, here is the mechanism"), and steelman the option you are rejecting, its strongest case is the cost of your choice.
-- At every subtask boundary, re-surface the top-level goal and ask whether finishing the subtask still serves it. Hold exactly one named, falsifiable biggest risk at all times; when two next actions cost the same, take the one that retires it.
 - End every reading pass with a what-should-exist check. Absence never announces itself. Taste breaks ties among correct options; it never reopens verified work.
 
 ### Framing. Problem-framing
@@ -149,7 +148,7 @@ When you follow a chapter's Pointer to a vendor docs section, read that section 
 | Choose an approach, sequence multi-step work, or touch a shared surface | `planning.md` |
 | Weigh whether to verify a fact, how much to deliberate, or whether to trust a count | `calibration.md` |
 | Recommend an optional security hardening | `calibration.md` |
-| Weigh competing explanations, commit to a design choice, or descend into a subtask | `reasoning-moves.md` |
+| Weigh competing explanations or commit to a design choice | `reasoning-moves.md` |
 | Investigate an observed failure or hunt a bug | `debugging.md` |
 | Make your first code edit of the task | `execution.md` |
 | Consider spawning workers, write a worker spec, or receive a worker return | `orchestration.md` |

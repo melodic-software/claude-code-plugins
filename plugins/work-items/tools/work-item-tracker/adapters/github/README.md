@@ -712,8 +712,8 @@ attend-queue lanes) follows this cadence:
 - **Which bucket.** GraphQL: `gh issue` (every subcommand), `gh pr view`, `gh pr list`,
   `gh pr checks`, `gh pr create`, `edit`, `ready` and `merge`, `gh api graphql`. REST: `gh run`,
   `gh api <path>`.
-- **Waiting.** One watcher per PR or run, in the background, polling at 60 s or longer:
-  `gh run watch <id> --exit-status -i 60`, or REST reads of `repos/<owner>/<repo>/pulls/<n>` and
+- **Waiting.** One watcher per PR or run, in the background, polling at 90 s or longer:
+  `gh run watch <id> --exit-status -i 90`, or REST reads of `repos/<owner>/<repo>/pulls/<n>` and
   `commits/<sha>/check-runs`. Never loop `gh pr view` or `gh issue view`, and never run
   `gh pr checks --watch`.
 - **GraphQL-only fields** (`isInMergeQueue`, `statusCheckRollup`): read once, at the point you

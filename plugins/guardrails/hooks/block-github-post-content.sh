@@ -101,6 +101,29 @@ if ((_bgpc_secrets)); then
   ((_bgpc_hit)) && block_secret "$GHPOST_POST" "${_bgpc_labels:-a secret pattern}"
 fi
 
+_bgpc_strip_to() {
+  local -n __bgpc_o="$1"
+  local t="$2" f="$3" out="" pre q
+  local re_target='(open\([[:space:]]*|>>?[[:space:]]*)(["'"'"']?)$'
+  while [[ "$t" == *"$f"* ]]; do
+    pre="${t%%"$f"*}"
+    t="${t#*"$f"}"
+    q=""
+    if [[ "$pre" =~ $re_target ]]; then
+      q="${BASH_REMATCH[2]}"
+    else
+      out+="$pre$f"
+      continue
+    fi
+    if [[ -n "$q" && "${t:0:1}" == "$q" ]] || [[ -z "$q" && "${t:0:1}" != [A-Za-z0-9._/~-] ]]; then
+      out+="$pre<body-file>"
+    else
+      out+="$pre$f"
+    fi
+  done
+  __bgpc_o="$out$t"
+}
+
 if ((_bgpc_paths)); then
   hpp::resolve_scan_root "${CLAUDE_PROJECT_DIR:-}"
   _bgpc_viol=""
@@ -139,7 +162,30 @@ if ((_bgpc_paths)); then
     esac
     _bgpc_texts+=("$_bgpc_t")
   done
-  for _bgpc_t in ${_bgpc_texts[@]+"${_bgpc_texts[@]}"} ${GHPOST_HEREDOCS[@]+"${GHPOST_HEREDOCS[@]}"}; do
+  _bgpc_fsp=()
+  for _bgpc_f in ${GHPOST_FILES[@]+"${GHPOST_FILES[@]}"}; do
+    [[ "$_bgpc_f" == */* ]] || continue
+    _bgpc_fsp+=("$_bgpc_f")
+    _bgpc_r=""
+    case "$_bgpc_f" in
+      \~/*) _bgpc_r="${_bgpc_f#\~/}" ;;
+      "\$HOME/"*) _bgpc_r="${_bgpc_f#\$HOME/}" ;;
+      "\${HOME}/"*) _bgpc_r="${_bgpc_f#\$\{HOME\}/}" ;;
+      *) [[ -n "${HOME:-}" && "$HOME" != / && "$_bgpc_f" == "$HOME/"* ]] && _bgpc_r="${_bgpc_f#"$HOME"/}" ;;
+    esac
+    [[ -n "$_bgpc_r" ]] || continue
+    _bgpc_fsp+=(\~/"$_bgpc_r" "\$HOME/$_bgpc_r" "\${HOME}/$_bgpc_r")
+    [[ -n "${HOME:-}" && "$HOME" != / ]] && _bgpc_fsp+=("$HOME/$_bgpc_r")
+  done
+  ((GHPOST_STDIN)) && _bgpc_fsp=()
+  _bgpc_hds=()
+  for _bgpc_t in ${GHPOST_HEREDOCS[@]+"${GHPOST_HEREDOCS[@]}"}; do
+    for _bgpc_f in ${_bgpc_fsp[@]+"${_bgpc_fsp[@]}"}; do
+      _bgpc_strip_to _bgpc_t "$_bgpc_t" "$_bgpc_f"
+    done
+    _bgpc_hds+=("$_bgpc_t")
+  done
+  for _bgpc_t in ${_bgpc_texts[@]+"${_bgpc_texts[@]}"} ${_bgpc_hds[@]+"${_bgpc_hds[@]}"}; do
     _bgpc_t="${_bgpc_t//\/home\/runner\//<runner>/}"
     _bgpc_t="${_bgpc_t//\/Users\/runner\//<runner>/}"
     _bgpc_t="${_bgpc_t//Users\\runneradmin\\/<runner>\\}"

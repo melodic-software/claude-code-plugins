@@ -185,7 +185,7 @@
       "command": "python3 plugins/evals/skills/audit/scripts/audit-suite.py plugins/*/ --counter uncalibrated_judged",
       "field": "uncalibrated_judged",
       "goal": "Judged graders count only after calibration (docs/review/evals.md, \"What a case must earn\"): no new judged grader lands without labeled samples, and the count falls as graders are calibrated, replaced or pruned.",
-      "ceiling": 1334
+      "ceiling": 1333
     },
     {
       "name": "evals-legacy-sets",
@@ -198,11 +198,11 @@
       "name": "evals-cases-over-guide",
       "command": "python3 plugins/evals/skills/audit/scripts/audit-suite.py plugins/*/ --counter cases_over_guide --size-guide 8",
       "field": "cases_over_guide",
-      "goal": "A skill past 8 eval cases needs a reason (docs/review/evals.md, \"What a case must earn\"): each such skill is held at its count, so a new case past it removes another or raises that skill's ceiling in a reviewed line.",
+      "goal": "A skill past 8 eval cases needs a reason (docs/review/evals.md, \"What a case must earn\"): each such skill's excess over 8 is held at its current value, so a new case past it removes another or raises that skill's ceiling in a reviewed line.",
       "ceilings": {
         "actionlint:setup": 2,
         "adhd:clarify": 3,
-        "adhd:shape": 2,
+        "adhd:shape": 3,
         "ai-slop:audit": 4,
         "app-control:drive": 26,
         "app-control:map": 24,
@@ -262,13 +262,13 @@
         "playbooks:fable-5": 1,
         "prototype:explore-directions": 16,
         "repo-hygiene:clean": 5,
-        "review:code-review": 22,
+        "review:code-review": 23,
         "review:council": 1,
         "review:quality-gate": 1,
         "review:security-review": 23,
         "session-flow:handoff": 2,
         "session-flow:retro": 3,
-        "session-flow:workflow": 5,
+        "session-flow:workflow": 8,
         "skill-quality:check": 5,
         "source-control:pull-request": 29,
         "source-control:worktree": 3,
@@ -293,7 +293,7 @@
         "work-items:ship": 9,
         "work-items:track": 5,
         "work-items:triage": 50,
-        "work-items:work": 32,
+        "work-items:work": 31,
         "work-items:work-loop": 35,
         "writing:be-concise": 3,
         "x:read": 19

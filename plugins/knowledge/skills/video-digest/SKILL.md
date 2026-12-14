@@ -219,7 +219,7 @@ the one slice that matches; when a bare id has several ranged slices, it exits 1
 slugs. If the companion phase is
 unmarked, run Phase 0b first.
 
-**Handoff ritual** (context pressure or session end):
+**Handoff ritual.** The context window compacts automatically, so context use alone does not end a watch. Under context pressure, do steps 1-2 so state survives compaction, then continue. Do step 3 only at session end or when the user asks to stop.
 
 1. Update `watch.json` phase markers with timestamps
 2. Write `continuation-prompt.md` (completed phases, next phase, frame-selection state, known issues)

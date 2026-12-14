@@ -11,7 +11,6 @@ DISPATCH="$HOOK_DIR/run-guards.sh"
 # shellcheck source=guardrails-test-helpers.sh
 source "$HOOK_DIR/guardrails-test-helpers.sh"
 export CLAUDE_CODE_SESSION_ATTENDED=0
-unset GUARDRAILS_SESSION_UNWATCHED
 jq_crlf_free
 
 export CLAUDE_PLUGIN_ROOT="$HOOK_DIR/.."
@@ -164,18 +163,20 @@ att_run() {
     block-root-delete-target.sh block-credential-read.sh <<<"$p" 2>"$TEST_TMPDIR/err") || RC=$?
   ERR=$(cat "$TEST_TMPDIR/err")
 }
-att_run 1 'git reset --hard'
-assert_exit "attended: git reset --hard exits 0 to ask" 0 "$RC"
-assert_eq "attended: git reset --hard asks" ask "$(hsd permissionDecision)"
-assert_contains "attended: the ask names the form" "$(hsd permissionDecisionReason)" "git reset --hard discards uncommitted work"
+for rg_att in 1 0; do
+  att_run "$rg_att" 'git reset --hard'
+  assert_exit "attended=$rg_att: git reset --hard denies" 2 "$RC"
+  assert_absent "attended=$rg_att: no ask document" "$OUT" '"ask"'
+  assert_contains "attended=$rg_att: the reason names the form" "$ERR" "git reset --hard discards uncommitted work"
+done
 att_run 1 'git reset --hard && rm -rf /'
-assert_eq "attended: two refusing guards ask once" ask "$(hsd permissionDecision)"
-assert_contains "attended: the joined reason names the delete too" "$(hsd permissionDecisionReason)" "filesystem root"
+assert_exit "attended: two refusing guards deny" 2 "$RC"
+assert_contains "attended: the reason names the git refusal" "$ERR" "git reset --hard discards uncommitted work"
+assert_contains "attended: the reason names the delete too" "$ERR" "filesystem root"
 att_run 1 'git reset --hard; git commit --no-verify -m x'
-assert_exit "attended: a guard that denies outright still denies" 2 "$RC"
-att_run 0 'git reset --hard'
-assert_exit "unattended: git reset --hard denies" 2 "$RC"
-assert_absent "unattended: no ask document" "$OUT" '"ask"'
+assert_exit "a mixed refusal denies" 2 "$RC"
+assert_contains "a mixed refusal names the git reset refusal" "$ERR" "git reset --hard discards uncommitted work"
+assert_contains "a mixed refusal names the --no-verify refusal too" "$ERR" "skips the hooks on this git commit"
 rg_many=""
 for ((rg_i = 1; rg_i <= 600; rg_i++)); do rg_many+=" a$rg_i"; done
 rg_cds=""
@@ -216,9 +217,9 @@ for rg_stack in default 1024; do
   assert_contains "alias chain past the budget, $rg_stack stack: the reason is on stderr" "$ERR" "over 128 re-expansions"
 done
 att_run 1 'rm -rf "$X"; rm -rf /etc/foo'
-assert_eq "attended row: two asking segments ask" ask "$(hsd permissionDecision)"
-assert_contains "attended row: the reason names the bare variable" "$(hsd permissionDecisionReason)" "bare variable"
-assert_contains "attended row: the reason names the outside-tree delete" "$(hsd permissionDecisionReason)" "/etc/foo"
+assert_exit "attended row: two refused segments deny" 2 "$RC"
+assert_contains "attended row: the reason names the bare variable" "$ERR" "bare variable"
+assert_contains "attended row: the reason names the outside-tree delete" "$ERR" "/etc/foo"
 att_run 1 'git status'
 assert_exit "attended: an unrelated command passes" 0 "$RC"
 assert_silent "attended: an unrelated command prints nothing" "$OUT$ERR"
@@ -348,14 +349,14 @@ att_seed() {
 }
 if [[ -n "$LS_LIST" && -x "$SHIM/jq" ]]; then
   att_seed "" 'git reset --hard' 'git reset --hard' "$LS_LIST"
-  assert_eq "a forged seed without --bps-seeded is ignored: reset --hard still asks" ask "$(hsd permissionDecision)"
+  assert_exit "a forged seed without --bps-seeded is ignored: reset --hard still denies" 2 "$RC"
   : >"$SPAWN_LOG"
   att_seed --bps-seeded 'git status' 'git status' "$(seed_list 'git status')"
   assert_eq "a seeded call allows as before" "" "$(hsd permissionDecision)"
   assert_eq "a seeded call runs no jq in bash (no parse)" "" "$(cat "$SPAWN_LOG")"
   : >"$SPAWN_LOG"
   att_seed --bps-seeded 'git reset --hard' 'git status' "$(seed_list 'git status')"
-  assert_eq "a seed keyed to other text is not used: reset --hard asks" ask "$(hsd permissionDecision)"
+  assert_exit "a seed keyed to other text is not used: reset --hard denies" 2 "$RC"
   assert_eq "a seed keyed to other text: bash parses (one jq)" "jq" "$(cat "$SPAWN_LOG")"
 else
   bad "need the seed list and the jq shim to test --bps-seeded"
@@ -1177,6 +1178,38 @@ assert_eq "unprimed over the ceiling: no guard runs after the block" "0" "$(grep
 over_run "$PAYLOAD" --max-command-len 16k "$TEST_TMPDIR/allow.sh"
 assert_eq "a --max-command-len that is not a whole number runs no guard" "" "$(cat "$SEEN")"
 assert_contains "a --max-command-len that is not a whole number is reported" "$OUT$ERR" "run-guards"
+
+stub bound.sh 'printf "bound=%s\n" "$HOOK_BPS_TIMEOUT" >>"'"$SEEN"'"'
+over_run "$PAYLOAD" --parse-timeout-cap 3 "$TEST_TMPDIR/bound.sh"
+assert_eq "--parse-timeout-cap lowers the shfmt parse bound the guards read" "bound=3" "$(cat "$SEEN")"
+over_run "$PAYLOAD" --parse-timeout-cap 0 "$TEST_TMPDIR/bound.sh"
+assert_eq "a --parse-timeout-cap that is not a positive whole number runs no guard" "" "$(cat "$SEEN")"
+BPS_MAX=$(sed -n 's/^HOOK_BPS_TIMEOUT_MAX=\([0-9]*\)$/\1/p' "$HOOK_DIR/hook-bash-parse.sh")
+if [[ "$BPS_MAX" =~ ^[1-9][0-9]*$ ]]; then
+  ok "hook-bash-parse.sh declares HOOK_BPS_TIMEOUT_MAX=$BPS_MAX"
+else
+  bad "hook-bash-parse.sh declares no HOOK_BPS_TIMEOUT_MAX"
+fi
+while IFS=$'\t' read -r row_name row_timeout row_cap; do
+  row_cap=${row_cap:-$BPS_MAX}
+  if ((row_cap + 4 <= row_timeout)); then
+    ok "$row_name: a parse bound of $row_cap s leaves 4 s of its $row_timeout s timeout"
+  else
+    bad "$row_name: a parse bound of $row_cap s does not leave 4 s of its $row_timeout s timeout; pass --parse-timeout-cap"
+  fi
+done < <(jq -r '.hooks | to_entries[] | .key as $ev | .value[] | .matcher as $m | .hooks[]
+  | select((.args // []) | any(endswith("/run-guards.sh")))
+  | [($ev + " " + ($m // "*")), (.timeout // 600), ((.args | index("--parse-timeout-cap")) as $i | if $i == null then "" else .args[$i + 1] end)]
+  | @tsv' "$HOOKS_JSON" | tr -d '\r')
+while IFS=$'\t' read -r row_name row_timeout; do
+  if ((3 * BPS_MAX + 5 + 4 <= row_timeout)); then
+    ok "$row_name: a refused command's three shfmt reads (parse, bash re-read, zsh probe) at the $BPS_MAX s maximum and the 5 s Windows seed parse fit its $row_timeout s timeout"
+  else
+    bad "$row_name: three reads at the $BPS_MAX s maximum and the seed parse do not fit its $row_timeout s timeout; lower HOOK_BPS_TIMEOUT_MAX"
+  fi
+done < <(jq -r '.hooks | to_entries[] | .key as $ev | .value[] | .matcher as $m | .hooks[]
+  | select((.args // []) | (any(endswith("/run-guards.sh")) and (index("--parse-timeout-cap") == null)))
+  | [($ev + " " + ($m // "*")), (.timeout // 600)] | @tsv' "$HOOKS_JSON" | tr -d '\r')
 
 BASH_ROW=$(jq -r '.hooks.PreToolUse[] | select(.matcher == "Bash|PowerShell") | .hooks[] | if (.args | type) == "array" then (.args | map(tostring) | join(" ")) else .command end' "$HOOKS_JSON")
 read -r -a BASH_ROW_TOKS <<<"$BASH_ROW"

@@ -18,7 +18,7 @@ const score = (draft, n) => ({ draft, goal_fit: n, blast_radius: n, test_strateg
 function defaultReply(prompt, opts) {
   if (opts.label.startsWith('draft:')) return { plan: 'plan from ' + opts.label, key_ideas: ['idea ' + opts.label] }
   if (opts.label.startsWith('judge:')) {
-    const letters = [...prompt.matchAll(/^### Draft ([A-Z])$/gm)].map(m => m[1])
+    const letters = [...prompt.matchAll(/<draft id="([A-Z])">/g)].map(m => m[1])
     return { scores: letters.map(l => score(l, l === 'B' ? 5 : 3)), dissent: 'concern from ' + opts.label }
   }
   if (opts.label === 'synthesize') return { plan: 'final plan', grafted: [{ idea: 'x', from: 'A' }], dissent: ['open trade-off'] }
@@ -122,7 +122,7 @@ test('the judges pick the winner and the result carries scores, grafts and disse
   assert.ok(result.dissent.includes('open trade-off'))
   assert.ok(result.dissent.includes('concern from judge:1'))
   for (const c of calls) assert.ok(c.prompt.includes('add caching') && c.prompt.includes('ctx'))
-  assert.ok(synth(calls).prompt.includes('### Winning draft B'))
+  assert.ok(synth(calls).prompt.includes('<winning_draft id="B">'))
 })
 
 test('null drafts are filtered and named', async () => {
@@ -131,7 +131,7 @@ test('null drafts are filtered and named', async () => {
   })
   assert.deepEqual(result.nulls.drafts, ['reuse-first'])
   assert.deepEqual(result.drafts.map(d => d.angle), ['mvp-first', 'risk-first', 'testability-first'])
-  assert.ok(!judges(calls)[0].prompt.includes('### Draft D'))
+  assert.ok(!judges(calls)[0].prompt.includes('<draft id="D">'))
 })
 
 test('every draft null returns an error and runs no judge', async () => {

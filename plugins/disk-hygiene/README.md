@@ -60,8 +60,9 @@ only the entries captured in the snapshot, except the Git metadata contents `han
   documented cleanup/GC command. A dry-run result is evidence for the report, never authorization for
   this engine to remove it. A registry match follows `skills/clean/reference/managed-state-report.md`.
 - The skill-scoped guard is a fail-closed allowlist. It permits only canonical bundled scan/preview
-  calls made from literal shell words, returns `ask` for the two exact mutating shapes, `apply` and
-  `handoff-apply`, and denies every other Bash command. Brace, tilde, parameter, command, arithmetic, process, word-splitting,
+  calls made from literal shell words, denies the two exact mutating shapes, `apply` and
+  `handoff-apply`, with the command for the owner to run themselves with the `!` prefix, and denies
+  every other Bash command. Brace, tilde, parameter, command, arithmetic, process, word-splitting,
   filename, redirection, and operator syntax is rejected before argument parsing.
 - Deletion walks the validated snapshot bottom-up. New entries are not traversed; they make the
   directory non-empty and therefore skipped. The one exception is Linux `handoff-apply`, which
@@ -233,11 +234,10 @@ outcome. Which rows set the key and why:
   live.
 
 Of the no-Python rows, the plugin-level gate row is the only fail-open. Those are the commands the guard would
-have deferred on had it run; the watchdog asks on them because a missed deadline is transient, but a
-missing interpreter is not, and an `ask` on every `PowerShell(*& $*)` call of every session would
-stop work, and fail the call outright in a run with no one to answer a prompt
-([Turn off permission prompts in unattended runs](https://code.claude.com/docs/en/headless#turn-off-permission-prompts-in-unattended-runs)), on a
-host whose only fault is having no Python. The
+have deferred on had it run; the watchdog denies them, naming the command for the owner, because a
+missed deadline is transient, but a missing interpreter is not, and a denial on every
+`PowerShell(*& $*)` call of every session would stop work on a host whose only fault is having no
+Python. The
 residual is an engine reached without its file name appearing in the payload, the identity class the
 guard itself documents. For the no-Python rows the Stop detector stays as the end-of-turn backstop
 and repeats a summary of the same report. The last row has no backstop inside the plugin;
@@ -275,7 +275,7 @@ Pass `--command-stdin` instead of `--command` to read the raw command from stdin
 JSON object:
 
 ```json
-{"decision":"allow|ask|deny","rule":"...","reason":"...","deferred":false,"mode":"belt","tool":"Bash","command_kind":null}
+{"decision":"allow|deny","rule":"...","reason":"...","deferred":false,"mode":"belt","tool":"Bash","command_kind":null}
 ```
 
 ## Reading guard decisions after the fact
@@ -291,10 +291,10 @@ One JSON object per line, so `tail`, `grep`, and any JSON-aware reader all work 
 purpose-built tool:
 
 ```json
-{"schema_version":"1.0","timestamp":"2026-09-07T18:22:41.907Z","hook":"destructive-guard","decision":"ask","rule":"exact-engine-apply","tool":"Bash","mode":"engine-gate","command":"python3 <engine> apply --execute ...","reason":"disk-hygiene is ready to apply one exact, previewed tier..."}
+{"schema_version":"1.0","timestamp":"2026-09-07T18:22:41.907Z","hook":"destructive-guard","decision":"deny","rule":"exact-engine-apply","tool":"Bash","mode":"engine-gate","command":"python3 <engine> apply --execute ...","reason":"disk-hygiene is ready to apply one exact, previewed tier..."}
 ```
 
-`decision` is one of `allow`, `ask`, `deny`, `none` (the guard ran and issued no
+`decision` is one of `allow`, `deny`, `none` (the guard ran and issued no
 `permissionDecision`), or `not-run`. `rule` names the branch that fired, so a denial because
 execution is switched off (`kill-switch-disabled-apply`) is distinguishable from a denial because
 the command was not an exact engine invocation (`not-exact-engine-command`). The `not-run` records
@@ -506,11 +506,9 @@ installed. The measurements below carry the conditions they were taken under.
 
 - **Code execution:** the plugin runs bundled, standard-library Python. The skill-scoped PreToolUse
   guard denies every unknown Bash command, permits only canonical bundled scan/preview calls, and
-  returns a hook-issued `ask` for the canonical engine `apply` and `handoff-apply` calls (same
-  `permissionDecision: "ask"` as the PowerShell deletion lane; how each permission mode treats it:
-  [PreToolUse decision control](https://code.claude.com/docs/en/hooks#pretooluse-decision-control),
-  [auto mode](https://code.claude.com/docs/en/permission-modes#eliminate-prompts-with-auto-mode)
-  and [dontAsk mode](https://code.claude.com/docs/en/permission-modes#allow-only-pre-approved-tools-with-dontask-mode)).
+  denies the canonical engine `apply` and `handoff-apply` calls in every permission mode, as the
+  PowerShell deletion lane does its spellings, with a reason ending in the command for the owner to
+  run themselves.
   The guard rejects shell expansion and operator syntax instead of validating only the
   post-split argument vector; script identity follows the host path rules and remains
   case-sensitive on POSIX. No `eval`, dynamic shell construction, or downloads are used. Paths cross

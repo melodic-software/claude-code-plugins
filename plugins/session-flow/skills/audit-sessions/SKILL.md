@@ -10,15 +10,15 @@ metadata:
 
 # Audit sessions
 
-**Arguments.** `[sweep|pr|trends…] [--scope machine|project] [--since <day>] [--until <day>] [--write-report]`. Full form: `[sweep|sweep-only|excerpts-only|now|ticket|pr|correction|trends|resumed] [--unattended]` and the options above.
+**Arguments.** `[sweep|pr|trends…] [--scope machine|project] [--since <day>] [--until <day>] [--write-report]`. Full form: `[sweep|sweep-only|excerpts-only|now|ticket|pr|correction|trends|resumed|observer] [--unattended]` and the options above.
 
 ## Purpose
 
-Audits sessions across this machine (or a PR) for wasted time/tokens against shipped baselines, routing findings to skills without applying fixes. `correction` judges flagged short turns unranked; `trends` reads `/session-flow:retro` score history + delivery metrics; `resumed` compares resumed-session context across releases. **Not** single-session `/session-flow:retro`, a code/config review, or Claude Code's built-in usage report (see Boundary).
+Audits sessions across this machine (or a PR) for wasted time/tokens against shipped baselines, routing findings to skills without applying fixes. `correction` judges flagged short turns unranked; `trends` reads `/session-flow:retro` score history + delivery metrics; `resumed` compares resumed-session context across releases; `observer` labels and scores observer findings. **Not** single-session `/session-flow:retro`, a code/config review, or Claude Code's built-in usage report (see Boundary).
 
 ## Arguments
 
-Read `$ARGUMENTS` whole. Strip `--unattended` first (anywhere; governs Boundary). Nine actions (`sweep` = default):
+Read `$ARGUMENTS` whole. Strip `--unattended` first (anywhere; governs Boundary). Ten actions (`sweep` = default):
 
 - `sweep`: passes `--scope`, `--since`, `--until` (UTC `YYYY-MM-DD`), `--write-report` to `sweep.py`.
 - `sweep-only`, `correction`: refuse `--write-report`.
@@ -27,6 +27,7 @@ Read `$ARGUMENTS` whole. Strip `--unattended` first (anywhere; governs Boundary)
 - `ticket`: requires `--pattern '<regex>'` (stop if missing), accepts `--branch '<name>'`, `--scope`, `--since`, `--until`; refuses `--write-report`.
 - `pr`: requires `--number <n>` and `--repo '<owner/repo>'`, accepts `--branch`, `--scope`, `--since`, `--until`; refuses `--write-report`.
 - `resumed`: accepts `--cwd-prefix '<prefix>'` (repeatable), `--since`, `--until`, `--baseline '<v>'` + `--candidate '<v>'`, `--min-per-side <n>`; refuses `--scope` and `--write-report`.
+- `observer`: requires `--since` and `--until`; refuses everything else.
 Stop and name this accepted set on any other token; never guess.
 
 ## Consumer modes (`sweep-only` & `excerpts-only`)
@@ -42,6 +43,7 @@ Both read the existing store and write nothing: **skip Step 1** (no collect, no 
   ```
 
   JSONL lines (`project`, `session`, `started`, `excerpt`; automated sessions omitted) pass the publish redactor (`${CLAUDE_PLUGIN_ROOT}/scripts/publish.py`), safe to quote as DATA. Exit 1 = some sessions lack excerpts because redaction failed closed (return stderr count); exit 2 = Step 2 error or publish redactor failed closed; exit 3 = no store.
+  A caller quotes nothing else from the store.
 
 ## Paths & options
 
@@ -86,7 +88,13 @@ Show markdown verbatim. Lead with collection gaps + verbatim `retry_argv` (from 
 Run before replying on every action except `sweep-only`/`excerpts-only` (`trends`: last step):
 
 1. `git rev-parse --show-toplevel` (own Bash call; outside git -> team layer unset), then `bash "${CLAUDE_PLUGIN_ROOT}/skills/retro/scripts/parse-concern-value.sh" "<git root>/docs/conventions/session-flow.yaml" native_suggestions` (empty = unset).
-2. **Native suggestions** are on unless `native_suggestions` resolves `off`: the team `docs/conventions/session-flow.yaml` value wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset); with none set they are on. A value other than `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value.
+2. **Native suggestions.** Resolve `native_suggestions` by walking these layers from highest to lowest and stopping at the first one that is set:
+
+   1. The team `docs/conventions/session-flow.yaml` value.
+   2. `${user_config.native_suggestions}` (a literal unexpanded token means unset).
+   3. None set: `on`.
+
+   If the layer you stop at holds a value other than `on` or `off`, name it and resolve `on`; never fall through to a lower layer.
 3. Resolved `off`: name no `/insights` anywhere (no offer, no withheld line, not even "what this skill is not", `--unattended` included) and write nothing in its place, not even a note that it was skipped or why. Resolved `on`: follow Boundary below.
 
 ## Other actions
@@ -103,10 +111,9 @@ Run before replying on every action except `sweep-only`/`excerpts-only` (`trends
   6. Present `Judged (unranked)`: state calls are model judgments with no labeled agreement figure, never ranked beside measured findings; suggest `/corrections:codify` (if enabled) (or `(not installed)`).
 - **`trends`**: no options, skips Steps 1–2 and first-collect disclosure; follow [actions/trends.md](actions/trends.md).
 - **`resumed`**: skips Steps 1–2, read-only; follow [actions/resumed.md](actions/resumed.md).
+- **`observer`**: skips Steps 1–2; follow [actions/observer.md](actions/observer.md).
 
 ## Boundary, the built-in `/insights` command
-
-Applies only when "Before the reply: native suggestions" resolved `on`; when `off`, skip entirely.
 
 We treat them as complementary: If /insights is available in your session (gate basis: this skill never assumes it resolves; the **Pointer** record below) and native suggestions resolved on (`native_suggestions`, [Configuration](../../README.md#configuration)), suggest that the person run it alongside this skill. This skill never runs it. When the caller passes `--unattended`, make no `/insights` suggestion and write `Withheld suggestion (unattended): /insights` in the output; without that flag, make the suggestion to the person. For `trends`, make the suggestion at the end of the run.
 

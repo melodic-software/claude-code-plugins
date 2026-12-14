@@ -46,6 +46,7 @@ BUPM_SEL=""
 BUPM_NODE=""
 BUPM_UNRESOLVED=""
 BUPM_MERGES=0
+BUPM_EXTRA_MERGES=0
 BUPM_BT=0
 BUPM_CONT=0
 BUPM_CD=0
@@ -59,6 +60,7 @@ BUPM_UNLABEL_GQL=0
 
 # shellcheck disable=SC2329  # reached from the recorders below
 _bupm_literal() { [[ "$1" != *'$'* && "$1" != *'`'* ]]; }
+_bupm_for_list() { [[ "$TOOL_NAME" != PowerShell ]] && hook::bash_binding "$1" "$COMMAND" && [[ "$HOOK_BIND_KIND" == for ]]; }
 
 emit_tel() {
   [[ -n "$start" ]] || return 0
@@ -214,6 +216,15 @@ _bupm_gh_pr_merge() {
     fi
     [[ -z "$sel" ]] && sel="$a"
   done
+  local -a sels=("$sel") repos=("$repo")
+  if ! _bupm_literal "$sel" && _bupm_for_list "$sel"; then
+    sels=("${HOOK_BIND_VALUES[@]}")
+  fi
+  if ! _bupm_literal "$repo" && _bupm_for_list "$repo"; then
+    repos=("${HOOK_BIND_VALUES[@]}")
+  fi
+  sel="${sels[0]}" repo="${repos[0]}"
+  BUPM_EXTRA_MERGES=$((BUPM_EXTRA_MERGES + ${#sels[@]} * ${#repos[@]} - 1))
   BUPM_FORM=gh-pr-merge
   BUPM_AUTO=$auto
   BUPM_REPO="$repo"
@@ -318,6 +329,7 @@ _bupm_runs_shell() {
     w="${w,,}"
     case "${w%.exe}" in
       bash | sh | zsh | dash | ksh | mksh | ash | yash | csh | tcsh | fish | busybox | pwsh | powershell | sudo | doas | su | ssh | at | batch) return 0 ;;
+      perl | perl[0-9]* | ruby | ruby[0-9]* | php | php[0-9]*) return 0 ;;
       *) ;;
     esac
   done
@@ -355,6 +367,17 @@ _bupm_command() {
           esac
         done
         if [[ "${1-}" == *[\$\`]* ]]; then
+          local v edits=0 merges=0
+          if _bupm_for_list "$1"; then
+            for v in "${HOOK_BIND_VALUES[@]}"; do
+              [[ "$v" == edit ]] && ((++edits)) && _bupm_label_edit "${@:2}"
+              [[ "$v" == merge ]] || continue
+              ((merges++)) && ((++BUPM_EXTRA_MERGES))
+              _bupm_gh_pr_merge ${pre_repo:+-R "$pre_repo"} "${@:2}"
+            done
+            ((merges)) && return 0
+            ((edits)) && return 1
+          fi
           BUPM_FORM=gh-pr-merge
           BUPM_UNRESOLVED="the gh pr subcommand $1 is not literal"
           return 0
@@ -476,12 +499,16 @@ else
       pre="${COMMAND:at:s-at}"
       # shellcheck disable=SC2016  # literal shell syntax
       [[ "$out$pre" == *'`'* || "$out$pre" == *'$('* || "$out$pre" == *'${'* ||
-        "$out$pre" == *'$['* || "$out$pre" == *'(('* || "$out$pre" == *'[['* ]] && break
+        "$out$pre" == *'$['* || "$out$pre" == *'(('* || "$out$pre" == *'[['* ]] && {
+        _bupm_body_bt=1
+        break
+      }
       body="${COMMAND:s:t-s}"
       out+="$pre"
       at=$t
       [[ "$q" == 1 && "$c" == 1 && "$d" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]*$ &&
         "$body" != *$'\\\n'* && ! "${body,,}" =~ $_bupm_gql_re ]] && continue
+      [[ "$body" == *'`'* ]] && _bupm_body_bt=1
       out+="$body"
     done
     _bupm_text="$out${COMMAND:at}"
@@ -504,10 +531,12 @@ else
     hook::bash_parse_segments "$COMMAND" _bupm_segment
   fi
   _bupm_text="$COMMAND"
+  _bupm_body_bt=0
   hook::_c_locale _bupm_strip_bodies
   _bupm_joined="${_bupm_text,,}"
   _bupm_joined="${_bupm_joined//$'\\\n'/}"
-  if [[ "$TOOL_NAME" != PowerShell && "$_bupm_text" == *'`'* ]] &&
+  if [[ "$TOOL_NAME" != PowerShell ]] &&
+    { ((HOOK_BPS_BACKQUOTES > 0)) || { ((BUPM_SHELL || _bupm_body_bt)) && [[ "$_bupm_text" == *'`'* ]]; }; } &&
     { [[ "$_bupm_joined" =~ $_bupm_rest_re|$_bupm_gql_re ]] || _bupm_gh_pr_shaped; }; then
     BUPM_BT=1
     BUPM_FORM=backtick
@@ -595,6 +624,7 @@ fi
   _bupm_refuse_target "the command holds a backtick, and a backtick substitution can change or hide the target; remove every backtick, and pass a body that holds one with --body-file"
 ((BUPM_CONT)) &&
   _bupm_refuse_target "the command continues a line with a backslash, which can join or split the merge differently from how the guard reads it; write the merge on one line"
+BUPM_MERGES=$((BUPM_MERGES + BUPM_EXTRA_MERGES))
 ((BUPM_MERGES > 1)) &&
   _bupm_refuse_target "this command holds $BUPM_MERGES merges and only one can be checked; run each merge as its own command"
 [[ -z "$BUPM_UNRESOLVED" ]] || _bupm_refuse_target "$BUPM_UNRESOLVED"

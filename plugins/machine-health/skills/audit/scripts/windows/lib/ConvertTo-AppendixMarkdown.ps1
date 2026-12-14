@@ -19,7 +19,8 @@ new check adds a renderable inventory, extend this function.
 Known inventory keys (by check.id):
     winget-upgrades : detail.kev_matches (upgrade/id/cve/vendor/product/basis)
                       + detail.upgrades (list of name/id/current/available)
-    drivers         : detail.code_integrity_events (time/provider/id/message)
+                      + detail.held_upgrades (the same plus held_by)
+    drivers       : detail.code_integrity_events (time/provider/id/message)
                       + detail.oldest_drivers (list of name/version/date)
     services        : detail.stopped_auto_services
     event-log-errors: detail.top_sources (provider_and_id/count/first/last)
@@ -130,6 +131,16 @@ function Get-WingetUpgradeAppendix {
         }
         $sections.Add((Format-AppendixDetail -Summary "winget upgrades ($($items.Count))" `
                     -Column @('Name', 'Id', 'Installed', 'Available') -Row @($rows)))
+    }
+
+    $held = @(Get-AppendixInventory -Detail $Detail -Key 'held_upgrades')
+    if ($held.Count -gt 0) {
+        $rows = foreach ($u in $held) {
+            ("| $(Format-MarkdownCell $u.name) | ``$(Format-MarkdownCell $u.id)`` | $(Format-MarkdownCell $u.current_version) | " +
+                "$(Format-MarkdownCell $u.available_version) | $(Format-MarkdownCell $u.held_by) |")
+        }
+        $sections.Add((Format-AppendixDetail -Summary "winget upgrades held by a pin or lock ($($held.Count))" `
+                    -Column @('Name', 'Id', 'Installed', 'Available', 'Held by') -Row @($rows)))
     }
 
     if ($sections.Count -eq 0) { return $null }

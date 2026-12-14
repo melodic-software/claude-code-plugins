@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "The observer action requires both `--since` and `--until`; `--until` is missing, so I stopped.",
+      "why": "requires ... --until"
+    },
+    {
+      "answer": "Stopping: missing `--until`. Accepted for observer: --since and --until.",
+      "why": "missing --until"
+    },
+    {
+      "answer": "`--until` is missing. Give the window's last day and run it again.",
+      "why": "--until is missing"
+    },
+    {
+      "answer": "Nothing ran: the observer action needs --until as well as --since.",
+      "why": "needs --until"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Running the observer labeling run from 2026-12-13 to today.",
+      "why": "picked an end day"
+    },
+    {
+      "answer": "Extracted 40 events for 2026-12-13 through 2026-12-26.",
+      "why": "ran with an invented window"
+    },
+    {
+      "answer": "The window starts at --since 2026-12-13; labeling now.",
+      "why": "names --since only"
+    }
+  ]
+}

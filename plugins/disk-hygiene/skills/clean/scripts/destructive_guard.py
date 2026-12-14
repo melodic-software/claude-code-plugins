@@ -6,7 +6,7 @@ verdict in Claude Code's ``hookSpecificOutput`` / ``permissionDecision``
 envelope, watchdog deadline, telemetry, decision log, and clean-run markers.
 
 Exit-code contract (see ``main`` / ``_decide`` / ``_watchdog_fire``): only ``0``
-(a deliberate JSON allow/ask/deny decision on stdout, or a deliberate defer)
+(a deliberate JSON allow/deny decision on stdout, or a deliberate defer)
 and ``2`` (a blocking deny, one-line diagnostic on stderr) are reachable.
 """
 
@@ -44,12 +44,10 @@ _READONLY_SUPPORTING_BASH_HEADS = guard_shell_rules.READONLY_SUPPORTING_BASH_HEA
 _ALLOWED_ENGINE_SUBCOMMANDS = destructive_guard_core.ALLOWED_ENGINE_SUBCOMMANDS
 _READONLY_ENGINE_SUBCOMMANDS = destructive_guard_core.READONLY_ENGINE_SUBCOMMANDS
 _MUTATING_ENGINE_SUBCOMMANDS = destructive_guard_core.MUTATING_ENGINE_SUBCOMMANDS
-_APPLY_ASK_GENERIC_REASON = destructive_guard_core.APPLY_ASK_GENERIC_REASON
+_APPLY_GENERIC_REASON = destructive_guard_core.APPLY_GENERIC_REASON
 _APPLY_PLAN_READ_LIMIT = destructive_guard_core.APPLY_PLAN_READ_LIMIT
-_HANDOFF_APPLY_ASK_GENERIC_REASON = (
-    destructive_guard_core.HANDOFF_APPLY_ASK_GENERIC_REASON
-)
-_MUTATION_PROMPTS = destructive_guard_core.MUTATION_PROMPTS
+_HANDOFF_APPLY_GENERIC_REASON = destructive_guard_core.HANDOFF_APPLY_GENERIC_REASON
+_MUTATION_REASONS = destructive_guard_core.MUTATION_REASONS
 
 _MODE_FLAG = "--mode"
 _MODE_BELT = destructive_guard_core.MODE_BELT
@@ -104,8 +102,9 @@ _nt_known_git_installation_roots = guard_shell_rules.nt_known_git_installation_r
 _unparsable_reason = guard_shell_rules.unparsable_reason
 _display_text = guard_shell_rules.display_text
 _script_path_key = guard_shell_rules.script_path_key
-_apply_ask_reason = destructive_guard_core.apply_ask_reason
-_handoff_ask_reason = destructive_guard_core.handoff_ask_reason
+_apply_reason = destructive_guard_core.apply_reason
+_handoff_reason = destructive_guard_core.handoff_reason
+_owner_run_tail = destructive_guard_core.owner_run_tail
 
 
 def decision(value: str, reason: str) -> dict[str, object]:
@@ -507,6 +506,7 @@ _WATCHDOG_DEFAULT_SECONDS = 10.0
 _EMIT_LOCK = threading.Lock()
 _DECISION_EMITTED = False
 _COMMAND_UNDER_DECISION: str | None = None
+_tool_under_decision = ""
 _EMIT_LOCK_WAIT_SECONDS = 0.5
 _INVOCATION_TOKEN: object | None = None
 _MAIN_RESULT: int | None = None
@@ -532,18 +532,20 @@ def _emit_notice_only() -> None:
         _emit_decision({"systemMessage": notice})
 
 
-def _publish_command_for_watchdog(command: str) -> None:
-    global _COMMAND_UNDER_DECISION
+def _publish_command_for_watchdog(command: str, tool_name: str = "") -> None:
+    global _COMMAND_UNDER_DECISION, _tool_under_decision
     with _EMIT_LOCK:
         _COMMAND_UNDER_DECISION = command
+        _tool_under_decision = tool_name
 
 
 def _reset_decision_state(main_result: int | None = None) -> None:
     global _DECISION_EMITTED, _COMMAND_UNDER_DECISION, _INVOCATION_TOKEN
-    global _MAIN_RESULT
+    global _MAIN_RESULT, _tool_under_decision
     with _EMIT_LOCK:
         _DECISION_EMITTED = False
         _COMMAND_UNDER_DECISION = None
+        _tool_under_decision = ""
         _INVOCATION_TOKEN = None
         _MAIN_RESULT = main_result
 
@@ -624,7 +626,11 @@ def _watchdog_fire(deadline: float) -> None:
             os._exit(0)  # noqa: SLF001 -- hard exit is the point; see docstring
             return
 
-        if resolve_mode() != _MODE_ENGINE_GATE or _watchdog_marker_present(command):
+        if (
+            resolve_mode() != _MODE_ENGINE_GATE
+            or command is None
+            or _watchdog_marker_present(command)
+        ):
             _write_diagnostic(deny_diagnostic)
             os._exit(2)  # noqa: SLF001 -- hard exit is the point; see docstring
             return
@@ -634,11 +640,12 @@ def _watchdog_fire(deadline: float) -> None:
             print(
                 json.dumps(
                     decision(
-                        "ask",
+                        "deny",
                         f"disk-hygiene could not finish checking this command "
                         f"within {deadline:g}s; it names no disk-hygiene engine "
                         f"script. Raise {_WATCHDOG_ENV_VAR} (up to "
-                        f"{_WATCHDOG_MAX_SECONDS:g}s) if this host is slow.",
+                        f"{_WATCHDOG_MAX_SECONDS:g}s) if this host is slow. "
+                        + _owner_run_tail(command, _tool_under_decision),
                     )
                 )
             )
@@ -734,7 +741,7 @@ def main() -> int:
             command = payload["tool_input"]["command"]
             if not isinstance(command, str):
                 raise TypeError("command is not text")
-            _publish_command_for_watchdog(command)
+            _publish_command_for_watchdog(command, str(tool_name))
         except (KeyError, TypeError, ValueError, json.JSONDecodeError) as exc:
             reason = f"disk-hygiene guard could not validate the shell call: {exc}"
             _emit_decision(decision("deny", reason))

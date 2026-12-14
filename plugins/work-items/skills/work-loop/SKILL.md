@@ -27,7 +27,7 @@ Self-paced worker drain loop over one repository's backlog: claims items and aut
 
 ## Loop-lane contract (cited, never restated)
 
-Shared cross-lane contracts live in `docs/contracts/loop-lane/README.md` (three-session topology, merge ladder, escalation contract, capability tiers resolved by runtime alias only, stop shapes, `/loop` expiry, cycle budget, telemetry, no-progress counter semantics, headless-config floor, provider backoff exit 8, snapshot drain exit).
+Shared cross-lane contracts live in the [loop-lane convention](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/loop-lane/README.md) (three-session topology, merge ladder, escalation contract, capability tiers resolved by runtime alias only, stop shapes, `/loop` expiry, cycle budget, telemetry, no-progress counter semantics, headless-config floor, provider backoff exit 8, snapshot drain exit).
 
 ## Launch, pacing, and session budget
 
@@ -87,7 +87,7 @@ provenance only, since an installed plugin cannot read a sibling plugin's files 
   `used_percentage` and `resets_at`, and the operator's options: continue, switch accounts (a
   human action a lane never performs or scripts;
   the link is the rate-limits `account_switch_url` option), or opt in to pausing.
-- **Account switch:** while paused, a consumer **MUST** read `.oauthAccount.emailAddress` directly
+- **Account switch:** while paused, a consumer reads `.oauthAccount.emailAddress` directly
   from `${CLAUDE_CONFIG_DIR:-$HOME}/.claude.json`, never via the snapshot file: it names an account only as of
   a session's last API response, and a paused lane's Monitor ticks never write it, so after a switch it
   names the old account or none until a session gets a response under the new one. At pause entry, record the **latched account** as the `account.email` of the snapshot that tripped, not the account
@@ -115,7 +115,7 @@ An opted-in trip latches `rate_limit_latch` in durable state (preventing cap ram
 2. **Intake sweep.** Invoke `/work-items:triage` via Skill in autonomous-lane mode (launch-prompt standing rules satisfy the direction gate; apply AI disclaimer when `${user_config.ai_disclaimer}` resolves `true` per [`ai-disclaimer.md`](${CLAUDE_PLUGIN_ROOT}/reference/ai-disclaimer.md)). Workflow-bot advisories route to the human-gated role label with a `kind=routed-advisory` escalation comment + step-5 record write. **By default the sweep never applies the autonomous-eligible role label**: delegable/decision-defaulted/stub outcomes get the human-gated role label + `kind=escalated` swap proposal per [`triage/context/apply-outcome.md`](${CLAUDE_PLUGIN_ROOT}/skills/triage/context/apply-outcome.md) ("Work-loop intake sweep: propose, never admit"), unless the launch prompt explicitly opts in.
 3. **Admission gate.** Drop in-flight candidates and items held by [reference/objection-window.md](reference/objection-window.md) (which escalates objected items), then admit survivors via the fail-closed gate below.
 4. **Execute.** Sort admitted items (no extra read beyond Priority field per [reference/snapshot-reads.md](reference/snapshot-reads.md)): first by `work_priority_order` (per `/work-items:work` "Selection Priority"), then by `created_at` (`oldest-first` ascending / `newest-first` descending; null/absent after timestamped), then by item number in the same direction. Invoke `/work-items:work` via Skill up to `item_cap`, passing the admitted item id and stating the admission gate passed (autonomous invocation). Loop deltas only:
-   - **Worker-side worktree provisioning** (owned by `/work-items:work` / `/implementation:implement-dispatch` (if enabled)): orchestrator never calls `/source-control:worktree create` (if enabled) or `EnterWorktree` ([EnterWorktree](https://code.claude.com/docs/en/tools-reference#enterworktree-tool-behavior)).
+   - **Implementer-side worktree provisioning** (orchestrator or worker; owned by `/work-items:work` / `/implementation:implement-dispatch` (if enabled)): orchestrator never calls `/source-control:worktree create` (if enabled) or `EnterWorktree` ([EnterWorktree](https://code.claude.com/docs/en/tools-reference#enterworktree-tool-behavior)).
    - **Dispatch discipline:** worker briefs enumerate required skills and enforce an open-ended escalation duty: escalate any decision that belongs to the operator (e.g. contract, security-posture, enforcement-scope, issue-goal changes; never a closed list).
    - **Quality signal:** read verdict + identifiers from [`pipeline-shape.md`](${CLAUDE_PLUGIN_ROOT}/reference/pipeline-shape.md) return payload for clean/dirty accounting.
 5. **Escalate.** Apply resolved human-gated role label (`config.role_labels`, never literal) + machine-marked comment per [`escalation-marker.md`](${CLAUDE_PLUGIN_ROOT}/reference/escalation-marker.md) (`lane=work-loop`, `kind=escalated|routed-advisory`). **Immediately before posting the comment**, write `.claude/lane-escalations/<UTC-stamp>-<item>-work-loop.json` (`YYYYMMDDTHHMMSSZ`) via the **Write tool** (never shell redirect, for [`PostToolUse`](https://code.claude.com/docs/en/hooks#posttooluse) hooks):
@@ -137,7 +137,7 @@ Hard gates:
 - **Provenance hold:** `provenance: signal` or `provenance: untrusted` → escalate via step 5 (`kind=escalated`), never dispatch.
 - **Provenance-removal hold:** for both `provenance: untrusted` and `provenance: signal`, run adapter "Label-removal provenance" (pass labels via `jq --arg`, validate login before permission API read). If latest removal came from below `write` (triage/read/`none`/unread), escalate via step 5 (`kind=escalated`) naming label, actor, permission, and both fixes (a `write` user re-applies and removes the label to clear, or re-applies and leaves it on; role-label flip alone does not clear). Failed/empty timeline, a removal event with no usable actor login, or unsupported binding fails closed for this cycle without label edits: `provenance-removal check failed: #<item> (<reason>)` (not progress).
 - **Path/topic hard gate:** dependency SHA pins, checksum/pin recomputation, or inviolable `CLAUDE.md` ground-rule surfaces → human-gated (escalate, never edit).
-- **Security-surface work:** always routes to the frontier capability tier (per convention).
+- **Security-surface work:** always routes to the frontier capability tier ([capability tiers](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/loop-lane/capability-tiers.md) defines security-surface work).
 
 ## Adaptive item cap
 

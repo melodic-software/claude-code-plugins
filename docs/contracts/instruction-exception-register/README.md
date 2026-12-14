@@ -48,11 +48,20 @@ the instruction is absent at the moment it was needed, not how the sentence is w
 "never force-push a shared branch" is a protected rail; a paragraph preferring one git subcommand
 over another is style.
 
+**A keep-list from outside guidance maps onto the classes; it never becomes a second list.** When
+guidance that removes structure names what to keep, each item is recognized under a Gate 0 class
+by consequence: a required approval, an owner policy that bounds what an agent decides, a hard
+limit kept as a backstop (a spend cap, a timeout), and a security control (a deny rule, a
+permission boundary) are `agent-authority`, or the class the boundary protects. A prescribed step
+kept because its order or completeness matters is not a class here: the instruction-audit catalog
+keeps it with a fence on the row that would flag it, as it keeps a reviewer independent of the
+work it checks.
+
 ## Who consumes this
 
 | Consumer | How it uses the register |
 |---|---|
-| `harness-config:audit-instructions` | Deletion-class criteria (I1, I4, I5, and I8's enforced-step route) hold back a candidate matching a protected class and report the hold rather than proposing the cut |
+| `harness-config:audit-instructions` | Deletion-class criteria (I1, I4, I5, I8's enforced-step route, and the I8 rows whose removals verify per its Deletion tiers) hold back a candidate matching a protected class and report the hold rather than proposing the cut |
 | `harness-memory:audit` | C8 holds a memory-layer instruction matching a protected class when a deterministic check enforces it, reporting the hold and the check rather than flagging the prose for deletion |
 | `harness-config:unhobble` | The bare-baseline experiment may strip a protected rule during the run, since the strip is reversible and branch-local, but Phase 4 restores it regardless of whether the ledger logged a stumble against it. A protected rule is never left deleted on the evidence of "no stumble was observed", and it never enters a deletion watch. A consequential rule outside the register is deletable only when a closed watch has zero attributed rows |
 | `review:security-review` | The instruction-surface lens reads the register on any diff that deletes, narrows, or softens a standing instruction, and its skip gate may not wave such a diff through as prose-only. This is the review half of a guardrail deletion: the holds above act only inside the trimming skills listed above, while a deletion by hand or by any other route meets this lens when its pull request is reviewed (#3566) |

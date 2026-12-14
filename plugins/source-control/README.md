@@ -158,7 +158,8 @@ team file). Re-runnable to reconfigure.
 ### Prerequisite check
 
 `node "<plugin root>/lib/prerequisites.mjs" check "<plugin root>"` reports whether
-`jq` resolves for the plugin's hooks, with the install route from `prerequisites.json` when it
+`jq` resolves for the plugin's hooks, and `gh` 2.105.0 or later (for `gh event listen`) and the
+`gh stack` extension for its skills, with the install route from `prerequisites.json` when one
 does not. It never installs.
 
 ## Hooks

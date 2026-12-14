@@ -112,7 +112,14 @@ Both show what fills a context window, so "what is eating my context" can land o
   item, splits the built-in tool pools `/context` shows only as totals, and ledgers before/after
   deltas.
 
-**Native suggestions** are on unless `native_suggestions` resolves `off`: a personal `docs/conventions/context-budget.local.yaml` value wins over the team `docs/conventions/context-budget.yaml` value, which wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset); with none set they are on. A value other than `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. When off, skip the offers below and write nothing in their place, not even a note that it was skipped or why.
+**Native suggestions.** Resolve `native_suggestions` by walking these layers from highest to lowest and stopping at the first one that is set:
+
+1. The personal `docs/conventions/context-budget.local.yaml` value.
+2. The team `docs/conventions/context-budget.yaml` value.
+3. `${user_config.native_suggestions}` (a literal unexpanded token means unset).
+4. None set: `on`.
+
+If the layer you stop at holds a value other than `on` or `off`, name it and resolve `on`; never fall through to a lower layer. When the result is `off`, skip the offers below and write nothing in their place, not even a note that it was skipped or why.
 
 **Routing.** When the person wants a live look at the current session's window, offer it to the
 person: If /context is available in your session (gate basis: the verification record below) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), you
@@ -152,7 +159,14 @@ The remaining records live in [reference/native-context.md](reference/native-con
   item, splits the built-in tool pools, and ledgers the measured delta of each toggle, including
   what turning a skill off actually saved.
 
-**Native suggestions** are on unless `native_suggestions` resolves `off`: a personal `docs/conventions/context-budget.local.yaml` value wins over the team `docs/conventions/context-budget.yaml` value, which wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset); with none set they are on. A value other than `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. When off, skip the offer below and write nothing in its place, not even a note that it was skipped or why.
+**Native suggestions.** Resolve `native_suggestions` by walking these layers from highest to lowest and stopping at the first one that is set:
+
+1. The personal `docs/conventions/context-budget.local.yaml` value.
+2. The team `docs/conventions/context-budget.yaml` value.
+3. `${user_config.native_suggestions}` (a literal unexpanded token means unset).
+4. None set: `on`.
+
+If the layer you stop at holds a value other than `on` or `off`, name it and resolve `on`; never fall through to a lower layer. When the result is `off`, skip the offer below and write nothing in its place, not even a note that it was skipped or why.
 
 **Routing.** When the person asks which skills to turn off, offer it to the person:
 If /skill-doctor is available in your session (gate basis: the records linked below) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), you can run
@@ -385,20 +399,14 @@ Write posture splits by scope, and the split is not negotiable:
 - **Project scope** (`.claude/settings.json`, `.claude/settings.local.json`): may be edited, one
   lever at a time, after the operator approves the exact diff shown in advance. Make that edit
   with a file-editing tool (`Edit` or `Write`), never through the shell. Where the guardrails
-  plugin is enabled, its `settings-write-ask` PreToolUse checkpoint returns
-  `permissionDecision: "ask"` for a file-editing tool call that targets a settings file, so even
-  in auto mode the write prompts rather than sliding through; in a session nobody can answer it
-  returns `deny`. It does not see a settings write
-  made through `Bash` or `PowerShell`, or one rendered into place by another program such as a
-  dotfile manager (the guardrails README's "Settings-write ask" section names each route and
-  records why the hook is not widened). **A checkpoint, not a guarantee**: other hooks,
-  settings, and permission modes decide what happens to its `ask`, including in
-  `bypassPermissions` and headless runs. Before describing the protection, read those limits at
-  the pointers in that section (`PermissionRequest` hooks, `disableAllHooks`, hook order against
-  the mode check, and `-p` denials) and say so. This session cannot tell whether guardrails is
-  enabled (its one skill is user-only), so before the write always say that the checkpoint runs
-  only when the guardrails plugin is enabled, and that without it the write goes through with no
-  ask; give `claude plugin enable guardrails@<marketplace>`.
+  plugin is enabled, its `settings-write-ask` PreToolUse checkpoint denies a file-editing tool
+  call that targets a settings file, in every permission mode; when it does, print the approved
+  edit, fully resolved and paste-ready, for the operator to apply, as for user-global settings.
+  It does not see a settings write made through `Bash` or `PowerShell`, or one rendered into
+  place by another program such as a dotfile manager (the guardrails README's "Settings-write
+  ask" section names each route and records why the hook is not widened). It is a checkpoint, not a
+  guarantee: `disableAllHooks` turns it off with every other hook, and it lets the write through
+  if the hook itself fails; say so before describing the protection.
 - **User-global** (`~/.claude/settings.json`): **never written by this skill.** Print the exact
   edit, fully resolved and paste-ready; applying it is the operator's. This skill never counts a
   protected-path prompt as a person confirming the write, so print-only is the posture. **Every

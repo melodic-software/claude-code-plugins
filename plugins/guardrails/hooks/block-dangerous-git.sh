@@ -75,7 +75,7 @@ block() {
   local form="$1"
   allowed "$form" && return 0
   emit_tel "blocked" "$form"
-  hook::refuse "$2 $3; or the user adds $form to block_dangerous_git_allow."
+  hook::refuse_queue "$2 $3; or the user adds $form to block_dangerous_git_allow."
 }
 
 # shellcheck disable=SC2329  # reached via the hook::bash_parse_segments callback chain

@@ -85,13 +85,16 @@ ghq list -p | bash ${CLAUDE_PLUGIN_ROOT}/skills/clean/scripts/git-branch-audit.s
   `git checkout --`, recursive `Remove-Item`, bare `git branch -D`/`-d`/`--delete`,
   `git push --delete` and `git push origin :ref` (also `+:ref`), the clean scripts when the
   command contains `--apply`, and `git worktree remove` with a force flag. A
-  dry-run (including a dry-run push) is not blocked. The confirmed command runs
-  only through the skill's own gate, and the ack-prefixed spelling is the
-  documented way to run a bare `git branch -D` during a clean session. The guard
+  dry-run (including a dry-run push) is not blocked. Every block is a deny, attended or not.
+  On the Bash tool it ends with the `!` command for the user to run once they have
+  confirmed the dry-run; on the PowerShell tool it ends with the plain command to run
+  in their own PowerShell session; any other tool gets no command. A command holding
+  a control, format, private-use or default-ignorable character, or a space other
+  than U+0020, is not repeated; lookalike letters are not covered. The guard
   is a best-effort net over command words, not a security boundary; on the Bash tool destructive
-  text inside one quoted argument does not match. The skill deletes local
-  branches with `git-branch-delete.sh` after the confirmation gate, which uses
-  `git update-ref -d` and so does not go through the branch patterns. Kill switch: the `clean_destructive_guard_enabled`
+  text inside one quoted argument does not match. Local branches are deleted
+  with `git-branch-delete.sh`, which uses `git update-ref -d`; the guard denies
+  its `--apply` form, so after the confirmation gate the user runs it with `!`. Kill switch: the `clean_destructive_guard_enabled`
   userConfig option set to `false` (`/plugin configure repo-hygiene@<marketplace>`, or
   `claude plugin install repo-hygiene@<marketplace> --config clean_destructive_guard_enabled=false`),
   both user-scoped. To disable per repository, disable the plugin in that project's

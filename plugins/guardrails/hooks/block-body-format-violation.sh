@@ -46,6 +46,7 @@ _BFV_LOCAL_REL="docs/conventions/source-control.local.yaml"
 _BFV_FORM=""
 _BFV_TARGET=""
 _BFV_BODY=""
+_BFV_BODY_FILE=""
 
 emit_tel() {
   [[ -n "$start" ]] || return 0
@@ -108,21 +109,29 @@ _bfv_body_from_word() {
   return 0
 }
 
-_bfv_body() {
-  local i n=${#GHPOST_TEXTS[@]} w kind="" val="" given=0
-  for ((i = 0; i < n; i++)); do
+_bfv_body_flag() {
+  local i end=$(($1 + $2)) w
+  _BFV_KIND="" _BFV_VAL="" _BFV_GIVEN=0
+  for ((i = $1; i < end; i++)); do
     w="${GHPOST_TEXTS[i]}"
     case "$w" in
-      --body | -b) kind=word val="${GHPOST_TEXTS[i + 1]-}" given=$((i + 1 < n)) ;;
-      --body=*) kind=word val="${w#--body=}" given=1 ;;
-      -b?*) kind=word val="${w#-b}" ;;
-      --body-file | -F) kind=file val="${GHPOST_TEXTS[i + 1]-}" ;;
-      --body-file=*) kind=file val="${w#--body-file=}" ;;
-      -F?*) kind=file val="${w#-F}" ;;
+      --body | -b) _BFV_KIND=word _BFV_VAL="${GHPOST_TEXTS[i + 1]-}" _BFV_GIVEN=$((i + 1 < end)) ;;
+      --body=*) _BFV_KIND=word _BFV_VAL="${w#--body=}" _BFV_GIVEN=1 ;;
+      -b?*) _BFV_KIND=word _BFV_VAL="${w#-b}" ;;
+      --body-file | -F) _BFV_KIND=file _BFV_VAL="${GHPOST_TEXTS[i + 1]-}" ;;
+      --body-file=*) _BFV_KIND=file _BFV_VAL="${w#--body-file=}" ;;
+      -F?*) _BFV_KIND=file _BFV_VAL="${w#-F}" ;;
       *) continue ;;
     esac
-    break
+    return 0
   done
+}
+
+_BFV_HD=""
+
+_bfv_body() {
+  _bfv_body_flag 0 "${#GHPOST_TEXTS[@]}"
+  local kind="$_BFV_KIND" val="$_BFV_VAL" given="$_BFV_GIVEN"
   [[ -n "$kind" ]] || return 1
   if [[ -z "$val" ]]; then
     [[ "$kind" == word && "$_BFV_FORM" == issue-create ]] && ((given)) || return 1
@@ -134,10 +143,15 @@ _bfv_body() {
     _bfv_body_from_word "$val"
     return
   fi
+  [[ "$val" != - ]] && _BFV_BODY_FILE="$val"
   if [[ "$val" == - ]]; then
+    [[ "$_BFV_HD" == [0-9]*:* ]] || return 1
     ghpost::heredocs
-    ((${#GHPOST_HEREDOCS[@]} == 1)) || return 1
-    _BFV_BODY="${GHPOST_HEREDOCS[0]%$'\n'}"
+    local h="${_BFV_HD%%:*}" e
+    ((h < ${#GHPOST_HEREDOCS[@]} && ${#GHPOST_HEREDOCS[@]} == GHPOST_HD_SEEN)) || return 1
+    e="${HOOK_HEREDOC_BODIES[h]#* * * * }"
+    [[ "$e" == "${_BFV_HD#*:}" ]] || return 1
+    _BFV_BODY="${GHPOST_HEREDOCS[h]%$'\n'}"
     _BFV_BODY="${_BFV_BODY%"${_BFV_BODY##*$'\n'}"}"
     return 0
   fi
@@ -153,15 +167,31 @@ _bfv_bash() {
   local re_cd='(^|[;&|({]|'$'\n'')[[:space:]]*((builtin|command)[[:space:]]+)?(cd|pushd|popd)([[:space:]]|$)'
   [[ "$COMMAND" =~ $re_cd ]] && exit 0
   ghpost::collect "$COMMAND" "$_BFV_CWD" "$TOOL_NAME"
-  case "$GHPOST_POST" in
-    gh-pr-create) _BFV_FORM=pr-create ;;
-    gh-pr-edit) _BFV_FORM=pr-edit ;;
-    gh-issue-create) _BFV_FORM=issue-create ;;
-    *) exit 0 ;;
-  esac
-  local re_repo='(^|[[:space:]])(-R|--repo)(=|[[:space:]]+)?([^[:space:];&|)]+)'
-  if [[ "$COMMAND" =~ $re_repo ]]; then
-    local r="${BASH_REMATCH[4]}"
+  local k form
+  local -a judged=()
+  for k in "${!GHPOST_SEG_FORM[@]}"; do
+    case "${GHPOST_SEG_FORM[k]}" in
+      gh-pr-create | gh-pr-edit | gh-issue-create) judged+=("$k") ;;
+      *) ;;
+    esac
+  done
+  ((${#judged[@]})) || exit 0
+  [[ "${GUARDRAILS_BFV_PARENT-}" == "$PPID" ]] || unset GUARDRAILS_BFV_SEGMENT
+  if [[ -z "${GUARDRAILS_BFV_SEGMENT:-}" ]] && ((${#judged[@]} > 1)); then
+    for k in "${judged[@]}"; do
+      GUARDRAILS_BFV_SEGMENT=$k GUARDRAILS_BFV_PARENT=$BASHPID bash "${BASH_SOURCE[0]}" <<<"$INPUT" || exit 2
+    done
+    exit 0
+  fi
+  k="${GUARDRAILS_BFV_SEGMENT:-${judged[0]}}"
+  [[ " ${judged[*]} " == *" $k "* ]] || exit 2
+  form="${GHPOST_SEG_FORM[k]}"
+  _BFV_FORM="${form#gh-}"
+  _BFV_HD="${GHPOST_SEG_HD[k]-}"
+  GHPOST_TEXTS=("${GHPOST_TEXTS[@]:GHPOST_SEG_START[k]:GHPOST_SEG_LEN[k]}")
+  local r="${GHPOST_SEG_REPO[k]-}" re_repo='(^|[[:space:]])(-R|--repo)(=|[[:space:]]+)?([^[:space:];&|)]+)'
+  [[ -z "$r" && " ${GHPOST_TEXTS[*]} " =~ $re_repo ]] && r="${BASH_REMATCH[4]}"
+  if [[ -n "$r" ]]; then
     r="${r//[\"\']/}"
     _bfv_slug_to _BFV_TARGET "$r" || exit 0
   fi
@@ -407,6 +437,57 @@ _bfv_issue_kinds() {
 
 _BFV_PROBLEMS=()
 
+# shellcheck disable=SC2329  # called from _bfv_stale_seg, a hook::bash_parse_segments callback
+_bfv_names_file() {
+  local w="$1" f="$_BFV_BODY_FILE" pre post
+  while [[ "$w" == *"$f"* ]]; do
+    pre="${w%%"$f"*}"
+    post="${w#*"$f"}"
+    pre="${pre%./}"
+    [[ (-z "$pre" || "$pre" =~ [^A-Za-z0-9._/-]$) && (-z "$post" || "$post" =~ ^[^A-Za-z0-9._/-]) ]] && return 0
+    w="$post"
+  done
+  return 1
+}
+
+# hook::bash_parse_segments callback: notes a segment that names the body file before the gh command that reads it.
+# shellcheck disable=SC2329  # invoked through hook::bash_parse_segments
+_bfv_stale_seg() {
+  ((_BFV_STALE_END || _BFV_STALE_HIT)) && return 0
+  local w first=""
+  for w in ${HOOK_SEG_REDIR_TARGET[@]+"${HOOK_SEG_REDIR_TARGET[@]}"}; do
+    _bfv_names_file "$w" && _BFV_STALE_HIT=1 && return 0
+  done
+  for w in "$@"; do
+    [[ "$w" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] && continue
+    first="${w##*/}"
+    break
+  done
+  first="${first,,}"
+  if [[ "${first%.exe}" == gh ]]; then
+    for w in "$@"; do
+      _bfv_names_file "$w" && _BFV_STALE_END=1
+    done
+    return 0
+  fi
+  for w in "$@"; do
+    _bfv_names_file "$w" && _BFV_STALE_HIT=1 && return 0
+  done
+}
+
+_bfv_stale_first() {
+  [[ -n "$_BFV_BODY_FILE" && "$COMMAND" == *"$_BFV_BODY_FILE"*"$_BFV_BODY_FILE"* ]] || return 0
+  _BFV_STALE_END=0 _BFV_STALE_HIT=0
+  if hook::bash_parse_segments "$COMMAND" _bfv_stale_seg >/dev/null 2>&1; then
+    ((_BFV_STALE_HIT)) || return 0
+  else
+    local pre="${COMMAND%%"$_BFV_BODY_FILE"*}" re_flag='(--body-file|-F)[=[:space:]]*["'\'']?$'
+    [[ "$pre" =~ $re_flag ]] && return 0
+  fi
+  printf 'BLOCKED: this command also names its --body-file %s before gh reads it, and this hook reads that file now, before the command runs, so it judged the content the file holds now.\n' "$_BFV_BODY_FILE"
+  printf 'Fix: edit the file in a separate call, then run the gh command alone. The content it holds now has these problems:\n'
+}
+
 if [[ "$_BFV_FORM" == issue-create ]]; then
   _bfv_gate issue_body_format_gate
   _bfv_issue_kinds || exit 0
@@ -427,6 +508,7 @@ if [[ "$_BFV_FORM" == issue-create ]]; then
     fi
   done
   {
+    _bfv_stale_first
     printf 'BLOCKED: this issue body matches none of the issue kinds %s declares (%s: %s).\n' "$_BFV_SELF" "$_BFV_ISSUE_SRC" "${_BFV_KINDS[*]}"
     _bfv_list="${_BFV_KIND_HEADS[$_bfv_best]%$'\n'}"
     printf 'Closest kind, %s, requires: %s.\n' "$_bfv_best" "${_bfv_list//$'\n'/, }"
@@ -495,6 +577,7 @@ if ((${#_BFV_PROBLEMS[@]} == 0)); then
 fi
 
 {
+  _bfv_stale_first
   printf 'BLOCKED: this pull request body breaks the body format %s declares:\n' "$_BFV_SELF"
   if [[ -n "$_BFV_SECTIONS_SRC" ]]; then
     _bfv_list=""

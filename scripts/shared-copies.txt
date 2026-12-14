@@ -1099,7 +1099,6 @@ lib/config-root.sh plugins/event-storming/lib/config-root.sh
 lib/yaml-subset.awk plugins/event-storming/lib/yaml-subset.awk
 lib/resolve-convention-home.sh plugins/event-storming/lib/resolve-convention-home.sh
 lib/parse-concern-value.sh plugins/event-storming/lib/parse-concern-value.sh
-lib/read-verification.sh plugins/work-items/lib/read-verification.sh
 lib/config-root.sh plugins/work-items/lib/config-root.sh
 lib/yaml-subset.awk plugins/work-items/lib/yaml-subset.awk
 lib/read-verification.sh plugins/codebase-health/lib/read-verification.sh
@@ -1264,6 +1263,8 @@ lib/opt-value.sh plugins/harness-config/lib/opt-value.sh
 lib/opt-value.sh plugins/harness-ops/lib/opt-value.sh
 lib/merge-readiness.sh plugins/guardrails/hooks/merge-readiness.sh
 lib/merge-readiness.sh plugins/source-control/skills/pull-request/scripts/merge-readiness.sh
+lib/merge-readiness-threads.sh plugins/guardrails/hooks/merge-readiness-threads.sh
+lib/merge-readiness-threads.sh plugins/source-control/skills/pull-request/scripts/merge-readiness-threads.sh
 lib/merge-hold-labels.json plugins/guardrails/hooks/merge-hold-labels.json
 lib/merge-hold-labels.json plugins/source-control/skills/pull-request/scripts/merge-hold-labels.json
 lib/yaml-subset.awk plugins/source-control/skills/pull-request/scripts/yaml-subset.awk
@@ -1271,9 +1272,6 @@ lib/pr-verify-run.jq plugins/guardrails/hooks/pr-verify-run.jq
 lib/pr-verify-run.jq plugins/source-control/skills/pull-request/scripts/pr-verify-run.jq
 lib/merge-guard-option.mjs plugins/source-control/skills/pull-request/scripts/merge-guard-option.mjs
 lib/plugin-options.mjs plugins/source-control/skills/pull-request/scripts/plugin-options.mjs
-lib/session-attended.env plugins/guardrails/hooks/session-attended.env
-lib/session-attended.sh plugins/guardrails/hooks/session-attended.sh
-lib/session-attended.mjs plugins/guardrails/hooks/session-attended.mjs
 lib/session-attended.env plugins/session-flow/hooks/session-attended.env
 lib/session-attended.sh plugins/session-flow/hooks/session-attended.sh
 lib/session-attended.env plugins/fleet/hooks/session-attended.env

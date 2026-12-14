@@ -164,7 +164,7 @@ Good: The summary says what changed and why, and nothing else. Name each test co
       with its pass and fail counts.
 ```
 
-- **Pointer**: why prose-length caps are left out,
+- **Pointer**: measured basis on Fable 5.2 (on other models this is a house preference: a cap the requirement does not fix is an imprecise proxy),
   [Prompting Claude Fable 5.2: review instructions written for earlier models](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-2#review-instructions-written-for-earlier-models).
 
 Strict means precise, not loud. State each rule in plain words with its scope and reason, and
