@@ -34,7 +34,10 @@ bash "<scripts>/fetch-docs.sh" --cache --profile <profile> --out "$out" <slug-or
   the age.
 - `retry_after` is the raw `Retry-After` header of the last 429 or 503 answer that carried one, and
   `retry_wait_seconds` the total seconds the script waited before asking again; each is null when
-  there was none. One page can wait up to 3 minutes, so give the Bash call a longer timeout.
+  there was none. One page can wait up to 3 minutes, so give the Bash call a longer timeout, or
+  `--max-retry-wait <seconds>` to bound the waits of the whole call.
+- A `Retry-After` over 60 seconds is recorded, not waited, and the script does not ask that URL
+  again. Do not fetch the page again before that time has passed.
 - Record `ref` as `<cache_key>-<sha256>` from the same record. Every command below takes
   `<ref>`, which pins the entry the currency line describes; a bare `cache_key` resolves to
   whatever another session fetched last. If a pinned `ref` misses (the entry was pruned), fetch

@@ -14,7 +14,7 @@ fetch-docs.sh: fetch a publisher's docs pages verbatim and write a manifest.
 Usage:
   fetch-docs.sh --out <dir> [--manifest <file>] [--profile <name>] [--index-url <url>] [--follow <depth>]
                 [--max-page-bytes <n>] [--cache [--max-age <seconds>] [--cache-dir <dir>]] [--public-only]
-                [--expect <marker>] [--render-fallback]
+                [--expect <marker>] [--render-fallback] [--max-retry-wait <seconds>]
                 (--discover | [--mode full|search] <slug|url>...)
 
   --out <dir>        directory for the page files (<slug>.md) and the index (llms.txt)
@@ -37,6 +37,8 @@ Usage:
   --render-fallback  generic profile only: when docs-cache renderer is firecrawl, render
                      fetch-failed, http-403, http-429, unexpected-content-type or no-content
                      pages via firecrawl scrape and cache as format rendered
+  --max-retry-wait <s>  wait at most <s> seconds in all, over the whole run, before asking again
+                     (default: no such limit); for a caller that stops this script after a set time
   <slug|url>         a page slug (settings-reference) or an origin URL the index lists
                      (its raw suffix optional, a #fragment ignored);
                      for --profile generic, any https URL (its slug is host/path); X's
@@ -44,9 +46,10 @@ Usage:
                      not a read page
 
 A 429, or a 503 with Retry-After, is asked again at most 3 times per page, waiting the time
-Retry-After gives (at most 60 s each) or, without a usable one, a jittered backoff of up to 1, 2
-and 4 s. After a page that used all 3 in vain, later requests to that origin are not repeated. The
-page's record keeps the raw header as retry_after and the seconds waited as retry_wait_seconds.
+Retry-After gives or, without a usable one, a jittered backoff of up to 1, 2 and 4 s. A URL whose
+Retry-After is over 60 s, or over what --max-retry-wait leaves, is not asked again in the run. After
+a page given up on, later requests to that origin are not repeated. The page's record keeps the raw
+header as retry_after and the seconds waited as retry_wait_seconds.
 
 Exit: 0 manifest written; 2 fatal (including an unknown profile).
 EOF
@@ -64,6 +67,8 @@ MANIFEST=""
 DISCOVER=0
 RETRY_AFTER_CAP_S=60
 RETRY_MAX=3
+MAX_RETRY_WAIT=""
+RUN_RETRY_MS=0
 MODE=full
 CACHE=0
 MAX_AGE=""
@@ -81,7 +86,7 @@ while [[ $# -gt 0 ]]; do
       usage
       exit 0
       ;;
-    --out | --manifest | --profile | --index-url | --follow | --mode | --max-age | --max-page-bytes | --cache-dir | --expect)
+    --out | --manifest | --profile | --index-url | --follow | --mode | --max-age | --max-page-bytes | --cache-dir | --expect | --max-retry-wait)
       [[ $# -ge 2 ]] || die "$1 needs a value"
       case "$1" in
         --out) OUT="$2" ;;
@@ -100,6 +105,10 @@ while [[ $# -gt 0 ]]; do
         --max-page-bytes)
           [[ "$2" =~ ^[1-9][0-9]{0,17}$ ]] || die "--max-page-bytes needs a positive integer"
           MAX_PAGE="$2"
+          ;;
+        --max-retry-wait)
+          [[ "$2" =~ ^(0|[1-9][0-9]{0,8})$ ]] || die "--max-retry-wait needs a non-negative integer"
+          MAX_RETRY_WAIT="$2"
           ;;
         --cache-dir)
           [[ -n "$2" ]] || die "--cache-dir needs a value"
@@ -251,7 +260,7 @@ for ip in ips:
 print(",".join(out))
 '
 # shellcheck disable=SC2034 # read and written by name in map_get and map_put
-PINS_K=() PINS_V=() SPENT_K=() SPENT_V=()
+PINS_K=() PINS_V=() SPENT_K=() SPENT_V=() HELD_K=() HELD_V=()
 
 pin() {
   local rc=0 v
@@ -323,7 +332,7 @@ http_get() {
 retry_after_wait() {
   local _ra_s _ra_ref
   if [[ "$H_RETRY_AFTER" =~ ^[0-9]+$ ]]; then
-    _ra_s=$RETRY_AFTER_CAP_S
+    _ra_s=$((RETRY_AFTER_CAP_S + 1))
     [[ ${#H_RETRY_AFTER} -gt 9 ]] || _ra_s=$((10#$H_RETRY_AFTER))
   elif dc_http_date_epoch _ra_s "$H_RETRY_AFTER"; then
     if ! dc_http_date_epoch _ra_ref "$H_DATE"; then
@@ -334,33 +343,46 @@ retry_after_wait() {
   else
     return 1
   fi
-  printf -v "$1" '%d' $((_ra_s < RETRY_AFTER_CAP_S ? _ra_s : RETRY_AFTER_CAP_S))
+  printf -v "$1" '%d' "$_ra_s"
 }
 
 http_get_patient() {
-  local origin="" wait ms
+  local origin="" wait ms refused held
   [[ ! "$1" =~ ^(https://[^/?#]+) ]] || origin="${BASH_REMATCH[1]}"
+  if map_get HELD "$1" held; then
+    H_RC=0 H_STATUS="$held" H_EFF="$1" H_CTYPE="" H_CTYPE_LC=""
+    return 0
+  fi
   while :; do
     http_get "$@"
     [[ $H_RC -eq 0 && ("$H_STATUS" == 429 || ("$H_STATUS" == 503 && -n "$H_RETRY_AFTER")) ]] || return 0
     [[ -z "$H_RETRY_AFTER" ]] || G_RETRY_AFTER="$H_RETRY_AFTER"
+    refused=0
+    if retry_after_wait wait; then
+      ms=$((wait * 1000))
+      if [[ $wait -gt $RETRY_AFTER_CAP_S ]] || ! wait_fits "$ms"; then
+        map_put HELD "$1" "$H_STATUS"
+        refused=1
+      fi
+    else
+      ms=$((500 * 2 ** G_RETRIES))
+      ms=$((ms + RANDOM % (ms + 1)))
+      printf -v wait '%d.%03d' $((ms / 1000)) $((ms % 1000))
+      wait_fits "$ms" || refused=1
+    fi
     ! map_get SPENT "$origin" || return 0
-    if [[ $G_RETRIES -ge $RETRY_MAX ]]; then
+    if [[ $refused -eq 1 || $G_RETRIES -ge $RETRY_MAX ]]; then
       map_put SPENT "$origin" 1
       return 0
     fi
     G_RETRIES=$((G_RETRIES + 1))
-    if retry_after_wait wait; then
-      ms=$((wait * 1000))
-    else
-      ms=$((500 * 2 ** (G_RETRIES - 1)))
-      ms=$((ms + RANDOM % (ms + 1)))
-      printf -v wait '%d.%03d' $((ms / 1000)) $((ms % 1000))
-    fi
     sleep "$wait"
     G_RETRY_MS=$((${G_RETRY_MS:-0} + ms))
+    RUN_RETRY_MS=$((RUN_RETRY_MS + ms))
   done
 }
+
+wait_fits() { [[ -z "$MAX_RETRY_WAIT" || $((RUN_RETRY_MS + $1)) -le $((MAX_RETRY_WAIT * 1000)) ]]; }
 
 failure_reason() {
   case "$H_RC" in

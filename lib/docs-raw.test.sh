@@ -98,21 +98,28 @@ mkdir -p "$SHIM"
 cat >"$SHIM/curl" <<'EOF'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >>"$CURL_SHIM_LOG"
-out="" wfmt="" url=""
+out="" wfmt="" url="" hdr="" status=200
 while [[ $# -gt 0 ]]; do
   case "$1" in
   -o | -w) [[ "$1" == -o ]] && out="$2" || wfmt="$2"; shift 2 ;;
-  -D | -H | --connect-timeout | --max-time | --proto | --proto-redir | --max-redirs | --max-filesize | --noproxy | --connect-to) shift 2 ;;
+  -D) hdr="$2"; shift 2 ;;
+  -H | --connect-timeout | --max-time | --proto | --proto-redir | --max-redirs | --max-filesize | --noproxy | --connect-to) shift 2 ;;
   -*) shift ;;
   *) url="$1"; shift ;;
   esac
 done
 printf '# Remote\n\nremote body\n' >"$out"
-wfmt="${wfmt//%\{http_code\}/200}"
+if [[ -n "${CURL_SHIM_RETRY_AFTER:-}" ]]; then
+  status=429
+  printf 'HTTP/1.1 429 X\r\nRetry-After: %s\r\n\r\n' "$CURL_SHIM_RETRY_AFTER" >"$hdr"
+fi
+wfmt="${wfmt//%\{http_code\}/$status}"
 wfmt="${wfmt//%\{url_effective\}/$url}"
 printf '%s' "${wfmt//%\{content_type\}/text/markdown}"
 EOF
 chmod +x "$SHIM/curl"
+printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" >>"$CURL_SHIM_LOG.sleep"\n' >"$SHIM/sleep"
+chmod +x "$SHIM/sleep"
 net() { env -u FETCH_DOCS_FIXTURE_DIR PATH="$SHIM:$PATH" CURL_SHIM_LOG="$TEST_TMPDIR/curl.log" FETCH_DOCS_ADDRESSES="$1" bash "$SCRIPT" "$2"; }
 
 : >"$TEST_TMPDIR/curl.log"
@@ -126,6 +133,9 @@ out="$(net 'docs.example.com=93.184.216.34' https://docs.example.com/page)"
 assert_eq "case 10: the page is read" $'# Remote\n\nremote body' "$(tail -n +2 <<<"$out")"
 assert_eq "case 10: the request was pinned to the checked address with no proxy" 1 \
   "$(grep -c -- '^-q .*--noproxy \* --connect-to ::93\.184\.216\.34: ' "$TEST_TMPDIR/curl.log")"
+assert_eq "case 10: a rate-limited page waits at most 60 s in all, inside the 2-minute Bash default" \
+  "docs-raw: url=https://docs.example.com/page state=unread reason=http-429 | 40" \
+  "$(CURL_SHIM_RETRY_AFTER=40 net 'docs.example.com=93.184.216.34' https://docs.example.com/page) | $(paste -sd' ' "$TEST_TMPDIR/curl.log.sleep")"
 assert_eq "case 10: the shared docs cache holds nothing" 0 "$(find "$DOCS_CACHE_DIR" -type f 2>/dev/null | wc -l | tr -d ' ')"
 
 {

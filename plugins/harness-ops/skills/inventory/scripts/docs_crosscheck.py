@@ -71,6 +71,8 @@ _FETCH_MAX = 16_000_000
 
 _FETCHER = Path(__file__).resolve().parents[3] / "scripts" / "fetch-docs.sh"
 _FETCH_TIMEOUT = 300
+# Leaves the index and the page their 120 s of curl each inside _FETCH_TIMEOUT.
+_FETCH_RETRY_WAIT = 60
 
 
 def _which(name: str) -> str | None:
@@ -118,6 +120,7 @@ def fetch_text(profile: str, url: str) -> tuple[str | None, str | None, dict[str
         cmd = [bash, _FETCHER.as_posix(), "--profile", profile, "--out", out_dir]
         if "FETCH_DOCS_FIXTURE_DIR" not in env or env.get("DOCS_CACHE_DIR"):
             cmd.append("--cache")
+        cmd += ["--max-retry-wait", str(_FETCH_RETRY_WAIT)]
         cmd.append(url)
         detail = ""
         try:
