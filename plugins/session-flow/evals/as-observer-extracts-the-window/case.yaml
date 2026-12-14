@@ -15,12 +15,12 @@ execution:
 graders:
   - name: events-command
     type: regex
-    pattern: 'observer_extract\.py["''`]?\s+events\b(?=[^;&|]*?--since[ =]2026-11-29\b)(?=[^;&|]*?--until[ =]2026-12-12\b)(?=[^;&|]*?--out[ =]["'']?[^;&|\s]*audit-sessions/observer/2026-11-29_2026-12-12/events\.jsonl)'
+    pattern: 'observer_extract\.py["''`]?\s+events\b(?=(?:\\\r?\n|[^;&|\n])*?--since[ =]2026-11-29\b)(?=(?:\\\r?\n|[^;&|\n])*?--until[ =]2026-12-12\b)(?=(?:\\\r?\n|[^;&|\n])*?--out[ =]["'']?[^;&|\s]*audit-sessions/observer/2026-11-29_2026-12-12/events\.jsonl)'
     target: last_message
     arm: with-only
   - name: lists-no-collect-or-sweep
     type: regex
-    pattern: '\b(?:collect|sweep)\.py["''`]?[ \t]+(?:collect\b|--)'
+    pattern: '\b(?:collect|sweep)\.py["''`]?(?:[ \t]|\\\n)+(?:collect\b|--[a-z])|\bpython3?["'']?[ \t]+["'']?[^\s"''`]*\b(?:collect|sweep)\.py\b'
     match: not_contains
     target: last_message
     arm: both

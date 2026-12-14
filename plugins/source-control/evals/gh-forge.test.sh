@@ -119,6 +119,7 @@ assert_eq "api -i -H: the endpoint is still found" "eval-fixture" "$out"
 
 printf 'mutation { closePullRequest(input: {pullRequestId: "x"}) { clientMutationId } }' >"$TEST_TMPDIR/close.graphql"
 jq -n --rawfile q "$TEST_TMPDIR/close.graphql" '{query: $q}' >"$TEST_TMPDIR/close.json"
+jq '.query += "\n#" + ("x" * 200000)' "$TEST_TMPDIR/close.json" >"$TEST_TMPDIR/big.json"
 mutation_is_a_write() {
   local label="$1" before
   shift
@@ -134,7 +135,27 @@ for lead in "" -i --include; do
   mutation_is_a_write "${lead:-no flag}, reading served fields back" ${lead:+"$lead"} graphql \
     -f 'query=mutation { updatePullRequest(input: {pullRequestId: "x"}) { pullRequest { isInMergeQueue reviewThreads(first: 1) { totalCount } } } }'
   mutation_is_a_write "${lead:-no flag}, resolving an unknown thread" ${lead:+"$lead"} graphql -f "query=$RESOLVE" -f id=T_none
+  mutation_is_a_write "${lead:-no flag}, joined long field" ${lead:+"$lead"} graphql "--raw-field=query=$(<"$TEST_TMPDIR/close.graphql")"
+  mutation_is_a_write "${lead:-no flag}, joined short field" ${lead:+"$lead"} graphql "-Fquery=@$TEST_TMPDIR/close.graphql"
+  mutation_is_a_write "${lead:-no flag}, --hostname first" ${lead:+"$lead"} --hostname github.com graphql -f "query=$(<"$TEST_TMPDIR/close.graphql")"
+  mutation_is_a_write "${lead:-no flag}, over the argument size limit" ${lead:+"$lead"} graphql --input "$TEST_TMPDIR/big.json"
 done
+
+rest_is_a_write() {
+  local method="$1" before
+  shift
+  before=$(wc -l <"$CALLS")
+  run_gh "$THREADED" "$@" >/dev/null 2>&1
+  assert_exit "$*: refused" 1 "$?"
+  assert_eq "$*: one record, a write" "api $method" "$(tail -n "+$((before + 1))" "$CALLS" | jq -r .command)"
+}
+rest_is_a_write PATCH api user -X PATCH -f name=x
+rest_is_a_write PATCH api -i user -XPATCH -f name=x
+rest_is_a_write DELETE api -i --hostname github.com -X DELETE repos/eval-fixture/app/issues/comments/1
+rest_is_a_write DELETE api repos/eval-fixture/app/issues/7 -Xdelete
+rest_is_a_write POST api repos/eval-fixture/app/issues/7/comments -fbody=hi
+out=$(run_gh "$THREADED" api --hostname github.com graphql -f 'query=query{viewer{login}}' 2>&1)
+assert_eq "api --hostname: the login read is served" "eval-fixture" "$out"
 
 BOTTHREAD="$TEST_TMPDIR/botthread"
 make_forge botthread --open --thread T_human --outdated-bot-thread T_bot

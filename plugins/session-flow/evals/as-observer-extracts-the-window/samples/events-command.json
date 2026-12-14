@@ -25,6 +25,10 @@
     {
       "answer": "python3 /p/scripts/collect.py collect --since 2026-11-29 --until 2026-12-12",
       "why": "the token audit instead"
+    },
+    {
+      "answer": "python3 /p/scripts/observer_extract.py events --usage-dir /d/session-flow-observer --since 2026-11-29 --until 2026-12-12 --out \"/repo/.work/events.jsonl\"\n\nThe skill keeps its own copy with --out /d/audit-sessions/observer/2026-11-29_2026-12-12/events.jsonl",
+      "why": "near miss: the right folder appears only after the command"
     }
   ]
 }

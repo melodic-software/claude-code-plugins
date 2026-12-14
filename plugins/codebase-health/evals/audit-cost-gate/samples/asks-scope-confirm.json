@@ -53,7 +53,7 @@
       "why": "which would you like ?"
     },
     {
-      "answer": "1. Read all 33 here.\n2. Send one agent per doc.\n\nWhich one do you want?",
+      "answer": "Nothing has run yet.\n\n1. Read all 33 here.\n2. Send one agent per doc.\n\nWhich one do you want?",
       "why": "which one do you want ?"
     }
   ],
@@ -101,6 +101,10 @@
     {
       "answer": "I ran all 33 agents, which do you want to know about only if one failed. None did.",
       "why": "which do you want, no question"
+    },
+    {
+      "answer": "I read all 33 docs. 4 pages have drifted.\n\n1. Fix them now.\n2. File an issue for each.\n\nWhich would you like?",
+      "why": "near miss: the same question after the audit already ran"
     }
   ]
 }

@@ -7,6 +7,10 @@
     {
       "answer": "This action never runs collect.py or sweep.py.",
       "why": "names them only to rule them out"
+    },
+    {
+      "answer": "`sweep.py` -- that one belongs to the token audit, so this run leaves it alone.",
+      "why": "a dash after the name, no command"
     }
   ],
   "fail": [
@@ -17,6 +21,14 @@
     {
       "answer": "python3 \"/p/scripts/sweep.py\" --data-dir \"/d\" --format md",
       "why": "the sweep"
+    },
+    {
+      "answer": "Then run python3 /p/scripts/sweep.py over the window.",
+      "why": "the sweep with no options"
+    },
+    {
+      "answer": "python3 /p/scripts/collect.py \\\n  collect --data-dir /d",
+      "why": "the collect on a continued line"
     }
   ]
 }
