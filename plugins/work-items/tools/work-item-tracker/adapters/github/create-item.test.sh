@@ -220,6 +220,14 @@ EOF
   assert_contains "create-item adds the human-gated role label when a hold-state field write fails" "$(<"$STUB/calls.log")" \
     "api --method POST repos/o/r/issues/42/labels -f labels[]=needs-owner-decision -f labels[]=gated"
   rm -f "$STUB/calls.log"
+  OUT="$(WIT_HOLD_STATES_JSON='["Needs-Human"]' GH_STUB_VERSION=2.45.0 GH_STUB_FIELDS='48484079 Needs-Human\n' GH_STUB_FIELD_WRITE_ERR='gh: Server Error (HTTP 502)' run_create --title t --body b --labels a,Needs-Human --repo o/r 2>/dev/null)"
+  assert_contains "create-item adds the human-gated label when a dropped hold label differs from it only in case" "$(<"$STUB/calls.log")" \
+    "api --method POST repos/o/r/issues/42/labels -f labels[]=Needs-Human -f labels[]=needs-human"
+  rm -f "$STUB/calls.log"
+  OUT="$(WIT_HUMAN_GATED_LABEL=gated GH_STUB_VERSION=2.45.0 GH_STUB_FIELDS='48484079 needs-owner-decision\n' GH_STUB_FIELD_WRITE_ERR='gh: Server Error (HTTP 502)' GH_STUB_ADD_LABELS_ERR='gh: Server Error (HTTP 502)' run_create --title t --body b --labels a,needs-owner-decision --repo o/r 2>"$STUB/err")"
+  assert_contains "create-item names every label it could not apply, the human-gated one included" "$(<"$STUB/err")" \
+    "could not apply needs-owner-decision,gated as labels either"
+  rm -f "$STUB/calls.log"
   OUT="$(WIT_HUMAN_GATED_LABEL=gated GH_STUB_VERSION=2.45.0 GH_STUB_FIELDS='48484079 ready\n' GH_STUB_FIELD_WRITE_ERR='gh: Server Error (HTTP 502)' run_create --title t --body b --labels a,status:\ ready --repo o/r 2>/dev/null)"
   assert_eq "create-item exits 0 when a non-hold field write fails and the label fallback lands" "0" "$?"
   assert_not_contains "create-item adds no human-gated label when a non-hold field write fails" "$(<"$STUB/calls.log")" "labels[]=gated"

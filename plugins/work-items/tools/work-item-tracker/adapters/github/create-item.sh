@@ -225,17 +225,21 @@ if [[ -n "$status_value" ]]; then
     printf 'create-item: created %s#%s but could not set its Work status to %s (%s); applying %s as labels\n' \
       "$target_repo" "$number" "$status_value" "${WIT_GH_ERR:0:300}" "$dropped" >&2
     label_args=()
+    sent="$dropped"
     IFS=',' read -ra dropped_list <<<"$dropped"
     for label in "${dropped_list[@]}"; do
       label_args+=(-f "labels[]=$label")
     done
     if [[ -n "$held" ]]; then
       gated="${WIT_HUMAN_GATED_LABEL:-$WIT_DEFAULT_HUMAN_GATED_LABEL}"
-      grep -qixF -- "$gated" <<<"${dropped//,/$'\n'}" || label_args+=(-f "labels[]=$gated")
+      grep -qxF -- "$gated" <<<"${dropped//,/$'\n'}" || {
+        label_args+=(-f "labels[]=$gated")
+        sent="$dropped,$gated"
+      }
     fi
     if ! wit_gh_capture write api --method POST "repos/$target_repo/issues/$number/labels" "${label_args[@]}"; then
       printf 'create-item: could not apply %s as labels either (%s); set the Work status of %s#%s by hand and do not retry the create\n' \
-        "$dropped" "${WIT_GH_ERR:0:300}" "$target_repo" "$number" >&2
+        "$sent" "${WIT_GH_ERR:0:300}" "$target_repo" "$number" >&2
       wit_emit_item "${target_repo%%/*}" "${target_repo##*/}" "$number"
       exit "$EX_INTERNAL"
     fi
