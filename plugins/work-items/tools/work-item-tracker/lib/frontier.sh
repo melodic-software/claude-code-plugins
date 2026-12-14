@@ -15,7 +15,7 @@ wit_filter_frontier() {
   local status_json floor_json states_json
   status_json="${WIT_HOLD_LABELS_JSON:-$(jq -n -c '$ARGS.positional' --args "${WIT_HUMAN_FLOOR_STATUS_LABELS[@]}")}"
   floor_json="$(jq -n -c '$ARGS.positional' --args "${WIT_HUMAN_FLOOR_PROVENANCE_LABELS[@]}")"
-  states_json="${WIT_HOLD_STATES_JSON:-$(jq -n -c '$ARGS.positional' --args "${WIT_HUMAN_FLOOR_STATUS_STATES[@]}")}"
+  states_json="$(wit_hold_states_json)"
   jq -c --arg auto "$autonomous" --arg human_gated "$human_gated" --arg container "$container" \
     --arg wayfind "${WIT_WAYFIND_PREFIX:-$WIT_WAYFIND_LABEL_PREFIX}" \
     --arg session_owned "${WIT_SESSION_OWNED_LABEL:-$WIT_DEFAULT_SESSION_OWNED_LABEL}" --argjson floor "$floor_json" --argjson states "$states_json" \

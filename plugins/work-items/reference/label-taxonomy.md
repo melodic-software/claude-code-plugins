@@ -65,7 +65,7 @@ strings in every provider query and core-side label comparison for that invocati
 mapping across invocations: the tracked binding may change between them. An absent file or absent
 entry falls back to the documented default **silently**, because `/work-items:setup` deliberately omits
 entries that keep their default, so a conforming binding must not produce a standing warning every
-lane pass. A present malformed, empty, or non-string entry is a configuration error, not permission to
+lane pass. A present malformed, empty, whitespace-only, or non-string entry is a configuration error, not permission to
 fall back silently. Two constraints on remapping:
 
 - **`human-gated` and `session-owned` are shared with the seam.** `list-frontier --autonomous`

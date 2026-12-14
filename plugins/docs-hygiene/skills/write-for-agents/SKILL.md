@@ -153,7 +153,7 @@ rationale in two or three sentences or the evidence as a list.
 ## Be strict with precise words
 
 Words like "reasonably", "tasteful" and "where appropriate" are too soft to force the agent to
-follow them, so it falls back to its defaults: those sentences don't change behavior. State the
+follow them, so it falls back to its defaults: those sentences don't change behavior. In a one-off reply the person corrects a loose word. A skill or rule file runs again and again with nobody correcting it, so each soft word becomes whatever the agent defaults to, on every run. State the
 condition or the boundary instead, which narrows the answers the agent has to choose from. State a
 number only where the requirement itself fixes one (a field limit, a count a parser checks), not as
 a cap on prose length. An example of the form:

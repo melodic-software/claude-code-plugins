@@ -2272,4 +2272,42 @@ else
 fi
 rm -f "$TMP/scripts/docs-anchor-baseline.txt"
 
+UNRENDERED='names option "alpha_lane", whose value reaches the model only where SKILL.md renders it'
+write_option_skill() {
+  mkdir -p "$TMP/plugins/alpha/skills/$1/reference" "$TMP/plugins/alpha/skills/$1/evals/one"
+  printf '%s\n' '---' 'description: "Fixture."' '---' "$2" >"$TMP/plugins/alpha/skills/$1/SKILL.md"
+  printf '%s\n' "--instance '\${user_config.alpha_lane}' --other '\${user_config.KEY}'" \
+    >"$TMP/plugins/alpha/skills/$1/reference/run.md"
+  printf '%s\n' '\${user_config.alpha_lane}' >"$TMP/plugins/alpha/skills/$1/evals/one/prompt.md"
+}
+reset_fixture
+make_plugin alpha alpha_lane
+write_option_skill rendered 'The lane is `${user_config.alpha_lane}`.'
+write_option_skill named 'Set `alpha_lane` first.'
+out="$(run_fixture)"
+if [[ "$(grep -cF "$UNRENDERED" <<<"$out")" == 1 ]] &&
+  grep -qF "plugins/alpha/skills/named/reference/run.md: $UNRENDERED" <<<"$out"; then
+  ok "an option a reference file names fails unless its own SKILL.md renders the value"
+else
+  fail "only the skill whose SKILL.md does not render the option should fail: $out"
+fi
+
+for row in 'evals methodology split_policy' 'work-items attend-queue lane_app_slug' 'work-items triage lane_app_slug'; do
+  read -r plugin skill key <<<"$row"
+  for body in "The value is \`\${user_config.$key}\`." "Set \`$key\` first."; do
+    reset_fixture
+    make_plugin "$plugin" "$key"
+    mkdir -p "$TMP/plugins/$plugin/skills/$skill"
+    printf '%s\n' '---' 'description: "Fixture."' '---' "$body" >"$TMP/plugins/$plugin/skills/$skill/SKILL.md"
+    out="$(run_fixture)"
+    want=1
+    [[ "$body" != *user_config* ]] || want=0
+    if [[ "$(grep -cF "plugins/$plugin/skills/$skill/SKILL.md: must render $key in skill content" <<<"$out")" == "$want" ]]; then
+      ok "$skill rendering $key draws $want failure(s): $body"
+    else
+      fail "$skill body '$body' should draw $want $key failure(s): $out"
+    fi
+  done
+done
+
 test_harness::report

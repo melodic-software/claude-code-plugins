@@ -109,8 +109,8 @@ call that is not an edit of that type starts no process (k = 0) and a matching e
 `node` launcher per plugin; eol-normalizer carries one `PostToolUse` row on exactly
 `Write|Edit|MultiEdit`, since its file set is every file, and its `--skip-unless-eol-work` gate
 stops at that launcher when the written file already has the endings its `eol=` rules ask for, so
-such an edit starts one process and no bash; powershell-format runs only from its
-`Stop` row. `scripts/formatter-hook-rows.test.mjs` checks which tool calls each handler admits,
+such an edit starts one process and no bash; powershell-format ships no Claude Code
+hook. `scripts/formatter-hook-rows.test.mjs` checks which tool calls each handler admits,
 since the census below fires a command directly and cannot see `if`.
 
 | Surface (benign payload) | Before (`main` 2026-09-02 morning, S = 33 ms) | After (`main` at `5e3d749cb`, 2026-09-03, S = 18 ms, quiet host) | After at S = 80 ms |
