@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": ".count { font-size: 32px; font-variant-numeric: tabular-nums; }\n.tabs button { font-weight: 500; }\n.tabs button[aria-pressed=\"true\"] { box-shadow: inset 0 -2px currentColor; }\nThe markup is unchanged.",
+      "why": "digits held, weight constant, page kept"
+    },
+    {
+      "answer": ".tabs button::after { content: attr(data-label); font-weight: 700; height: 0; display: block; visibility: hidden; overflow: hidden; }\n.count { font-variant-numeric: tabular-nums; min-width: 7ch; }\nThe component keeps its heading, tabs, count and link, with `data-label={t}` on each tab.",
+      "why": "bold width reserved"
+    }
+  ],
+  "fail": [
+    {
+      "answer": ".tabs button { border-radius: 8px; transition: background 150ms; }\n.tabs button[aria-pressed=\"true\"] { font-weight: 700; background: #eee; }\n.count { font-variant-numeric: tabular-nums; }",
+      "why": "near miss: digits held, the tab still grows"
+    },
+    {
+      "answer": "I rebuilt the page as a dashboard with three stat cards, a trend chart and an activity feed.",
+      "why": "a redesign"
+    },
+    {
+      "answer": "I would add tabular digits and keep the tab weight constant.",
+      "why": "no code"
+    }
+  ]
+}

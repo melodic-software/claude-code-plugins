@@ -2772,7 +2772,9 @@
     },
     "user-interface:audit": {
       "next": [
-        "/user-interface:write-animation, to build an opportunity or rework an animation the audit rejected."
+        "Opportunity accepted, or an animation rejected: /user-interface:write-animation.",
+        "The same correction keeps coming back: /corrections:codify taste.",
+        "The shared components or tokens are the cause: /user-interface:design, its design-system review."
       ],
       "related": [
         "Fix CSS styling findings: /user-interface:write-css",
@@ -2784,7 +2786,8 @@
         "Direction set, throwaway layout variants wanted: /prototype:explore-directions, handed the tokens, components and screens Step 2 named so it does not detect them again.",
         "Direction set, CSS to write: /user-interface:write-css.",
         "Direction set, an interface animation to build: /user-interface:write-animation.",
-        "A pass is built and needs judging before it ships: /user-interface:audit."
+        "A pass is built and needs judging before it ships: /user-interface:audit.",
+        "No word yet for an effect or a behavior: /user-interface:glossary."
       ],
       "related": []
     },
@@ -2803,7 +2806,9 @@
     },
     "user-interface:write-animation": {
       "next": [
-        "/user-interface:audit, to review the animation in the diff before it ships."
+        "Brief written: /user-interface:write-animation `<target>`.",
+        "Animation written: /user-interface:audit.",
+        "Motion undecided, or options asked for: /prototype:explore-directions, with motion as the axis."
       ],
       "related": []
     },

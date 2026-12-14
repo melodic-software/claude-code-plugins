@@ -40,7 +40,10 @@ function mcpStatus(text) {
   return status;
 }
 
-export function installed(rows, { pluginRoot, home, projectDir, projectMcpServers, pluginList, mcpList }) {
+/** `vendorCopies` maps a qualified detect to the other ids its own vendor publishes the plugin under,
+ * any of which counts as installed. The same plugin name from any other marketplace but this plugin's
+ * own, whose plugins have rows of their own, is uncertain. */
+export function installed(rows, { pluginRoot, home, projectDir, projectMcpServers, pluginList, mcpList, vendorCopies = {} }) {
   const pluginText = pluginList();
   if (pluginText instanceof Error) return { installed: null, reason: pluginText.message };
   let plugins, own;
@@ -58,8 +61,10 @@ export function installed(rows, { pluginRoot, home, projectDir, projectMcpServer
   const server = (row) => servers.find((s) => s === row.detect || s.endsWith(`:${row.detect}`));
   const skillDirs = [join(home, ".claude/skills"), join(projectDir, ".claude/skills")];
   const resolved = own && !NO_MARKETPLACE.includes(own);
-  const names = new Set([...plugins].filter((id) => typeof id === "string").map((id) => id.slice(0, id.lastIndexOf("@"))));
-  const qualified = new Map(rows.filter((r) => r.detect.includes("@")).map((r) => [r.detect.slice(0, r.detect.lastIndexOf("@")), r.detect]));
+  const nameOf = (id) => id.slice(0, id.lastIndexOf("@"));
+  const ids = [...plugins].filter((id) => typeof id === "string");
+  const names = new Set(ids.map(nameOf));
+  const qualified = new Map(rows.filter((r) => r.detect.includes("@")).map((r) => [nameOf(r.detect), r.detect]));
   const uncertain = {};
   const barePlugin = (row) => row.kind === "plugin" || (row.kind === "skill" && /^\/[^:]+:/.test(row.id));
   const byName = (row) => {
@@ -68,9 +73,16 @@ export function installed(rows, { pluginRoot, home, projectDir, projectMcpServer
     uncertain[row.id] = `${row.detect} also used by ${qualified.get(row.detect)}`;
     return false;
   };
+  const byId = (row) => {
+    if ([row.detect, ...(vendorCopies[row.detect] ?? [])].some((id) => plugins.has(id))) return true;
+    const name = nameOf(row.detect);
+    const other = ids.find((id) => nameOf(id) === name && !(resolved && id === `${name}@${own}`));
+    if (other) uncertain[row.id] = `${name} is installed as ${other}, not ${row.detect}`;
+    return false;
+  };
 
   const present = (row) => {
-    if (row.detect.includes("@")) return plugins.has(row.detect);
+    if (row.detect.includes("@")) return byId(row);
     if (barePlugin(row)) return resolved ? plugins.has(`${row.detect}@${own}`) : byName(row);
     if (row.kind === "mcp") return server(row) !== undefined;
     if (row.kind === "skill") return skillDirs.some((d) => isDir(join(d, row.detect)));
