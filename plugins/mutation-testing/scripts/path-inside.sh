@@ -16,7 +16,8 @@ Usage:
   <checkout-root>  the checkout the paths must stay inside
   <paths-file>     one path per line; line N is reported as N
 
-Prints `inside N <path>`, `outside N <path>` or `missing N <path>` per line.
+Prints `inside N <path>`, `outside N <path>` or `missing N <path>` per line, then `lines N`.
+A line holding any control character, a carriage return included, is outside.
 Exit 0 = every path is inside; 1 = a path is outside or missing; 2 = usage error.
 EOF
 }
@@ -82,8 +83,7 @@ n=0
 bad=0
 while IFS= read -r path || [[ -n "$path" ]]; do
   n=$((n + 1))
-  path="${path%$'\r'}"
-  if ! lexically_contained "$path"; then
+  if [[ "$path" == *[[:cntrl:]]* ]] || ! lexically_contained "$path"; then
     printf 'outside %d %s\n' "$n" "$path"
     bad=1
     continue
@@ -108,4 +108,5 @@ while IFS= read -r path || [[ -n "$path" ]]; do
   esac
 done <"${args[1]}"
 
+printf 'lines %d\n' "$n"
 exit "$bad"

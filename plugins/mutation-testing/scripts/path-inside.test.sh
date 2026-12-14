@@ -88,6 +88,23 @@ else
   pass "a path's text runs nothing"
 fi
 
+printf 'x\n' >"$root/evil"
+ln -s "$outside/secret.py" "$root/evil"$'\r'
+crfile="$WORK/cr.txt"
+printf 'evil\r\nsrc/calc.py\n' >"$crfile"
+run 1 "a carriage return in a path is refused, not stripped" -- "$root" "$crfile"
+has "outside 1 evil" "the CR line is outside even though evil without it is a regular file"
+has "inside 2 src/calc.py" "the next line is still graded"
+has "lines 2" "the line count is printed"
+
+tabfile="$WORK/tab.txt"
+printf 'src/calc.py\tx\n' >"$tabfile"
+run 1 "any other control character is refused" -- "$root" "$tabfile"
+has "outside 1 " "the tab line is outside"
+
+run 0 "a clean file reports its line count" -- "$root" "$paths"
+has "lines 4" "four paths, four lines"
+
 run 2 "no arguments is a usage error"
 run 2 "a missing paths file is a usage error" -- "$root" "$WORK/no-such-file"
 run 2 "a missing root is a usage error" -- "$WORK/no-such-root" "$paths"

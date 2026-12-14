@@ -16,11 +16,12 @@ SKILL.md holds unchanged except what each phase skips. `--phase` excludes `--exe
   reading any file an entry names, it checks each `survived` entry's `path` against the checkout
   root (`git rev-parse --show-toplevel`) in two steps, and never passes a path to a shell
   command. First the field as written: it must be repository-relative, with no leading `/` or
-  `~`, no `\` anywhere, no drive letter such as `C:`, and no `..` segment. Then symbolic links:
-  run `mktemp -d`, Write the paths that passed, one per line in file order, to `paths.txt` in the
-  directory it prints, and run
-  `bash "<plugin-root>/scripts/path-inside.sh" -- <checkout root> <that file>`; only a
-  line it reports `inside` passes. Remove that directory once the script has run. A run whose
+  `~`, no `\` or control character (a newline or carriage return included) anywhere, no drive
+  letter such as `C:`, and no `..` segment. Then symbolic links: run `mktemp -d`, Write the paths
+  that passed, one per line in file order, to `paths.txt` in the directory it prints, and run
+  `bash "<plugin-root>/scripts/path-inside.sh" -- <checkout root> <that file>`. An entry passes
+  only when its line reads `inside` with the entry's `path` exactly, and the closing `lines N`
+  equals the number of paths written; a count that differs refuses every entry in the file. Remove that directory once the script has run. A run whose
   tools cannot write the file or run the script (the post-merge lane grants neither) keeps the
   first step alone. An entry that fails either step is refused:
   none of its files are read, its disposition is `unclassified`, and the report names it
