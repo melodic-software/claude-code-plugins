@@ -338,12 +338,12 @@ no_find_hint 'a stray ( on a line after a find gets no find hint' $'find . -name
 # shellcheck disable=SC2016  # the command text under test
 no_find_hint 'a stray ( after a find substitution gets no find hint' 'echo $(find . -name a) ( x )'
 # shellcheck disable=SC2016  # the child shell expands these
-hint_timer='source "$1/lib/hook-bash-parse.sh"; err=$(printf %s "$2" | shfmt -ln bash 2>&1 >/dev/null); HOOK_BPS_FAIL=; t0=$EPOCHREALTIME; hook::_bps_syntax_hint "$2" "${err%%"$3"*}"; printf "%s %s" $(((10#${EPOCHREALTIME//[!0-9]/} - 10#${t0//[!0-9]/}) / 1000)) "$HOOK_BPS_FAIL"'
+hint_timer='source "$1/lib/hook-bash-parse.sh"; c=$(cat); err=$(printf %s "$c" | shfmt -ln bash 2>&1 >/dev/null); HOOK_BPS_FAIL=; t0=$EPOCHREALTIME; hook::_bps_syntax_hint "$c" "${err%%"$2"*}"; printf "%s %s" $(((10#${EPOCHREALTIME//[!0-9]/} - 10#${t0//[!0-9]/}) / 1000)) "$HOOK_BPS_FAIL"'
 hint_to=()
 command -v timeout >/dev/null 2>&1 && hint_to=(timeout 20)
 hint_within() {
   local out ms
-  out=$(${hint_to[@]+"${hint_to[@]}"} "$BASH_BIN" -c "$hint_timer" -- "$_T_ROOT" "$2" $'\n' 2>&1)
+  out=$(printf %s "$2" | ${hint_to[@]+"${hint_to[@]}"} "$BASH_BIN" -c "$hint_timer" -- "$_T_ROOT" $'\n' 2>&1)
   ms=${out%% *}
   if [[ "$ms" =~ ^[0-9]+$ ]] && ((ms < 1000)) && [[ "$out" == *"$3"* ]]; then ok "$1 ($ms ms)"; else fail "$1: [$out]"; fi
 }
@@ -358,6 +358,8 @@ printf -v pad '%2041s' ''
 hint_is 'a find group 2048 bytes into its line names the cause' "${pad}find . ( -name x )" "$find_hint"
 no_find_hint 'a find group past 2048 bytes into its line gets no find hint' " ${pad}find . ( -name x )"
 hint_within 'a find group after 16 KB on its own line is read in under 1 s' "${line:0:16200}find . ( -name x )" ''
+printf -v cont '%200000s' ''
+hint_within 'a find group continued from 200,000 short lines stops its walk at 2 KB in under 1 s' "${cont// /$'\\\n'}find . ( -name x )" ''
 utf8=''
 for loc in C.UTF-8 en_US.UTF-8; do
   # shellcheck disable=SC2016  # the child shell expands these
