@@ -3473,13 +3473,15 @@ def slash_args(case: dict[str, Any]) -> str:
 
 
 def skill_inputs(skill: str, args: str = "") -> list[str]:
-    """The Skill call inputs that name a plugin skill: with no args, empty args
-    and the slash command's own args, in both JSON spacings."""
+    """The Skill call inputs that name a plugin skill, by its full name, short
+    name or slash form: with no args, empty args and the slash command's own
+    args, in both JSON spacings."""
     short = skill.split(":", 1)[1]
-    calls: list[dict[str, str]] = [{"skill": name} for name in (skill, short)]
+    names = (skill, short, "/" + skill)
+    calls: list[dict[str, str]] = [{"skill": name} for name in names]
     calls += [
-        {"skill": call["skill"], "args": given}
-        for call in calls[:2]
+        {"skill": name, "args": given}
+        for name in names
         for given in dict.fromkeys(("", args))
     ]
     return [
@@ -3572,10 +3574,10 @@ def check_fired(cases, runs, root, measured_fire=frozenset()):
                 continue
             results = {g.get(GRADER_NAME): g for g in as_list(r.row.get(RUN_GRADERS))}
             names = requiring
-            if dispatch and slash_fired(r, invoked):
+            if invoked is not None and dispatch and slash_fired(r, invoked):
                 names = [n for n in requiring if n not in dispatch]
             verdicts = [results[n].get(GRADER_PASSED) for n in names if n in results]
-            if not names:
+            if not names and all(n in results for n in requiring):
                 verdicts = [True]
             if not verdicts:
                 unread.append("%s: no skill-fired grader result" % r.where)
