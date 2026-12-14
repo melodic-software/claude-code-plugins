@@ -257,6 +257,7 @@ refused "printed flag text before a bash -c merge, with a backtick" "echo \"pr -
 refused "printed flag text before an xargs merge, with a backtick" 'echo "pr -x " ; xargs gh pr merge -R o/r <<< `echo 5` ; echo " merge"' backtick
 refused "a lone - as the -R value, wrapped, with a backtick" 'env gh pr -R - merge 5 `echo`' backtick
 refused "a lone - as the -R value, wrapped, with a line continuation" $'env gh pr -R - \\\nmerge 5' "continues a line with a backslash"
+refused "a flag before merge, wrapped, with a line continuation" $'env gh pr --squash \\\nmerge 5' "continues a line with a backslash"
 for c in 'gh pr --add-label do-not-merge edit 42' 'gh pr --remove-label bug edit 42' 'gh issue --remove-label bug edit 7 -R o/r' \
   'gh pr -R "$R" view 42 --json mergeable' 'gh pr --repo="$R" view 42 --json mergeable' 'gh pr -R"$R" view 42 --json mergeable' \
   'gh pr --comments=true view merge' 'gh pr -c=true view merge' 'gh pr --help view merge' 'gh pr --body merge view 42' 'gh label -R o/r list --search needs-human' 'gh pr --state merged list' 'gh pr -- merge 42'; do
