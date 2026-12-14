@@ -735,7 +735,7 @@ function writeWatchOutcomeReport(sliceDir, checks, pass) {
     "",
     "- **Extraction** (bulk frames + contact sheets in temp) is separate from **curation** (synthesis key frames).",
     "- A long conference fails if sheet triage, session coverage, or densification alignment is shallow.",
-    "- Re-run vision with full sheet fan-out before marking `watch.json` complete.",
+    "- Re-triage every incomplete sheet before marking `watch.json` complete.",
     "",
   ];
   fs.writeFileSync(reportPath, lines.join("\n"));

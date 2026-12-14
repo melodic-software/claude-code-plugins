@@ -55,7 +55,7 @@ Tick only after verification evidence. Criteria SSOT: `quality-gates.md` (the `/
 ## Phase 4: Vision pass 1 (contact-sheet triage)
 
 - [ ] **4.0** `tempSession.contactSheetsDir` verified. Verify: list `sheet_*.jpg` count = {{CONTACT_SHEET_COUNT}}
-- [ ] **4.1** High-volume fan-out used when `highVolume=true`. Verify: every sheet has a vision verdict (no band-sample shortcut)
+- [ ] **4.1** Every sheet triaged when `highVolume=true`. Verify: every sheet has a vision verdict (no band-sample shortcut)
 
 ### Per-sheet triage (every sheet, blocking)
 
