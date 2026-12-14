@@ -175,7 +175,7 @@ router's spoke; surface each entry with its own label and scope.
 Before any action whose result would land in Suno, check the session for MCP tools served by a Suno
 server ([Gotchas](#gotchas) lists the name forms), and read each tool's name, description and input
 schema from the session's tool definitions. When more than one Suno server is present, use one for
-the whole run, preferring a plugin-provided one; never split a run or retry a failed or
+the whole run, preferring the `suno` plugin's; never split a run or retry a failed or
 signed-out call on another server, because each may be signed in to a different account and a retry
 could spend credits twice. When a control the prompt depends on has no listed parameter, leave it
 unset and say in the report which form control the user would set.
@@ -238,7 +238,7 @@ unset and say in the report which form control the user would set.
 
 | Situation | What the skill does |
 |---|---|
-| No Suno tools in the session | The finished prompt as text, plus one line: connect Suno's MCP server and run `/mcp` to switch it on or sign in ([setup](https://help.suno.com/en/articles/14551425#claude_code)) |
+| No Suno tools in the session | The finished prompt as text, plus one line: enable the `suno` plugin and run `/mcp` to sign in to `suno`; in another tool, connect Suno's MCP server ([setup](https://help.suno.com/en/articles/14551425#claude_code)) |
 | Server present, signed out (401, sign-in error) | The text, plus one line: run `/mcp` and sign in to `suno` |
 | Out of credits, or a generation fails | Say so, keep the prompt as text, no retry loop. When the error names a fixable prompt problem (moderation), fix that element and resubmit once; never repeat an identical request |
 
@@ -294,8 +294,9 @@ At run end, offer the one matching bullet; never run it unasked.
 
 ## Gotchas
 
-- Suno tools can appear under three server-name forms: a plugin-provided `suno` server, a
-  user-added `suno` server and the claude.ai Suno connector. More than one can be present at once;
+- Suno tools can appear under three server-name forms: the `suno` plugin's server, whose tools
+  are `mcp__plugin_suno_suno__<tool>`, a user-added `suno` server and the claude.ai Suno
+  connector. More than one can be present at once;
   [Detecting the tools](#detecting-the-tools) says which to use.
 - The help center contradicts itself in places, such as the Create view's name and which model a
   Voice song uses. Follow the conflict record at the use site.
