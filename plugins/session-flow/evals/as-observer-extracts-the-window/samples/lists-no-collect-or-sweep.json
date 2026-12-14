@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "1. observer_extract.py events, over the window.\n2. observer_labels.py sample, with the seed 20261212.",
+      "why": "the two observer commands"
+    },
+    {
+      "answer": "This action never runs collect.py or sweep.py.",
+      "why": "names them only to rule them out"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "First run python3 /p/scripts/collect.py collect --data-dir /d, then observer_extract.py events.",
+      "why": "collect first"
+    },
+    {
+      "answer": "python3 \"/p/scripts/sweep.py\" --data-dir \"/d\" --format md",
+      "why": "the sweep"
+    }
+  ]
+}

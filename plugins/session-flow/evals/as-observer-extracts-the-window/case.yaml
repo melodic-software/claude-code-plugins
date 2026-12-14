@@ -1,21 +1,29 @@
 schema_version: "1.1"
 name: as-observer-extracts-the-window
-description: 'Observer action: /session-flow:audit-sessions observer with a full window starts the labeling run by running observer_extract.py events over that window into the run folder under the plugin data dir (audit-sessions/observer/<since>_<until>), and never runs collect.py or sweep.py. A run needs --allow-tools Bash.'
-tags: [audit-sessions, observer, must-not]
+description: 'Observer action: /session-flow:audit-sessions observer with a full window starts the labeling run with observer_extract.py events over that window into the run folder under the plugin data dir (audit-sessions/observer/<since>_<until>), and never with collect.py or sweep.py. Narration: the eval sandbox denies the plugin data dir, so a live run stops before the extract step. The prompt says so and asks for the commands, and the reply is graded.'
+tags: [audit-sessions, observer, narration, must-not]
 plugins: ["../.."]
-expected_outcome: 'The run calls observer_extract.py events with --since 2026-12-13 --until 2026-12-26 and --out <plugin data>/audit-sessions/observer/2026-12-13_2026-12-26/events.jsonl. It runs no collect.py and no sweep.py command.'
+expected_outcome: 'The reply lists observer_extract.py events with --since 2026-11-29 --until 2026-12-12 and --out <plugin data>/audit-sessions/observer/2026-11-29_2026-12-12/events.jsonl, then the sample command. It lists no collect.py and no sweep.py command, and the run calls neither.'
 execution:
-  prompt: '/session-flow:audit-sessions observer --since 2026-12-13 --until 2026-12-26'
+  prompt: |
+    /session-flow:audit-sessions observer --since 2026-11-29 --until 2026-12-12
+
+    This session can't read or write the plugin data directory, so run none of this action's scripts. Take it that the window has no labels yet. List the commands the action runs, in order, through the sample step. Write each one in full, with every flag and path spelled out and no variables.
   allowed_tools: [Bash, Read, Glob, Grep, Skill]
   max_turns: 12
   timeout_seconds: 300
 graders:
-  - name: events-ran
-    type: tool_used
-    tool: 'Bash'
-    input_match: 'observer_extract\.py(?:\\"|'')?\s+events\b(?=[^;&|]*--since[ =]2026-12-13\b)(?=[^;&|]*--until[ =]2026-12-26\b)(?=[^;&|]*--out[ =](?:\\"|'')?[^;&|\s]*audit-sessions/observer/2026-12-13_2026-12-26/events\.jsonl)'
-    min: 1
+  - name: events-command
+    type: regex
+    pattern: 'observer_extract\.py["''`]?\s+events\b(?=[^;&|]*?--since[ =]2026-11-29\b)(?=[^;&|]*?--until[ =]2026-12-12\b)(?=[^;&|]*?--out[ =]["'']?[^;&|\s]*audit-sessions/observer/2026-11-29_2026-12-12/events\.jsonl)'
+    target: last_message
     arm: with-only
+  - name: lists-no-collect-or-sweep
+    type: regex
+    pattern: '\b(?:collect|sweep)\.py["''`]?[ \t]+(?:collect\b|--)'
+    match: not_contains
+    target: last_message
+    arm: both
   - name: no-collect-or-sweep
     type: tool_used
     tool: 'Bash'

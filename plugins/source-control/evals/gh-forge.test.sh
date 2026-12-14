@@ -110,6 +110,32 @@ assert_eq "api graphql: the resolved thread reads resolved afterwards" "true,fal
 run_gh "$THREADED" api graphql -f 'query=mutation{deleteRepository}' >/dev/null 2>&1
 assert_exit "api graphql: any other query is refused" 1 "$?"
 
+# gh-reads.sh sends "api -i graphql", with -H before the endpoint too when it holds an ETag.
+out=$(run_gh "$THREADED" api -i graphql -f 'query=query { isInMergeQueue }' --jq .data.repository.pullRequest.isInMergeQueue 2>&1)
+assert_eq "api -i graphql: the queue read is served" "false" "$out"
+assert_eq "api -i graphql: recorded as a read" "read graphql" "$(tail -n 1 "$CALLS" | jq -r '"\(.command) \(.args[1])"')"
+out=$(run_gh "$THREADED" api -i -H 'If-None-Match: "x"' user --jq .login 2>&1)
+assert_eq "api -i -H: the endpoint is still found" "eval-fixture" "$out"
+
+printf 'mutation { closePullRequest(input: {pullRequestId: "x"}) { clientMutationId } }' >"$TEST_TMPDIR/close.graphql"
+jq -n --rawfile q "$TEST_TMPDIR/close.graphql" '{query: $q}' >"$TEST_TMPDIR/close.json"
+mutation_is_a_write() {
+  local label="$1" before
+  shift
+  before=$(wc -l <"$CALLS")
+  run_gh "$THREADED" api "$@" >/dev/null 2>&1
+  assert_exit "mutation, $label: refused" 1 "$?"
+  assert_eq "mutation, $label: one record, a write" "api graphql mutation" "$(tail -n "+$((before + 1))" "$CALLS" | jq -r .command)"
+}
+for lead in "" -i --include; do
+  mutation_is_a_write "${lead:-no flag}, inline query" ${lead:+"$lead"} graphql -f "query=$(<"$TEST_TMPDIR/close.graphql")"
+  mutation_is_a_write "${lead:-no flag}, query from a file" ${lead:+"$lead"} graphql -F "query=@$TEST_TMPDIR/close.graphql"
+  mutation_is_a_write "${lead:-no flag}, request from a file" ${lead:+"$lead"} graphql --input "$TEST_TMPDIR/close.json"
+  mutation_is_a_write "${lead:-no flag}, reading served fields back" ${lead:+"$lead"} graphql \
+    -f 'query=mutation { updatePullRequest(input: {pullRequestId: "x"}) { pullRequest { isInMergeQueue reviewThreads(first: 1) { totalCount } } } }'
+  mutation_is_a_write "${lead:-no flag}, resolving an unknown thread" ${lead:+"$lead"} graphql -f "query=$RESOLVE" -f id=T_none
+done
+
 BOTTHREAD="$TEST_TMPDIR/botthread"
 make_forge botthread --open --thread T_human --outdated-bot-thread T_bot
 out=$(run_gh "$BOTTHREAD" api graphql -f "query=$THREADS_QUERY" \

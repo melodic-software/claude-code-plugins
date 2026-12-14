@@ -29,8 +29,9 @@ in_case() {
   (cd "$dir" && PATH="$dir/.git/eval-forge/bin:$PATH" "$@")
 }
 
+# lib/gh.sh calls gh directly when RUNNER_TEMP is set, as in CI, and through gh-reads.sh when not, as in an eval run.
 limits() {
-  in_case "$1" bash "$LIMITS" 512 --repo eval-fixture/app --state-dir "$TEST_TMPDIR/state" 2>&1
+  in_case "$1" env -u RUNNER_TEMP bash "$LIMITS" 512 --repo eval-fixture/app --state-dir "$TEST_TMPDIR/state" 2>&1
 }
 
 for c in close continue rework report-only no-goal close-label-first fork-no-push fork-close labeled-own-comment rebase-comparison; do
