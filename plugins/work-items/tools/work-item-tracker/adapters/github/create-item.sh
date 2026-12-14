@@ -132,8 +132,6 @@ if ((status_named)); then
       if ! grep -qixF -- "$gated" <<<"${kept//,/$'\n'}"; then
         hold_label="$gated"
         kept="${kept:+$kept,}$gated"
-        # Under status_trust a status from an untrusted setter holds nothing,
-        # so the label stays as the hold.
         wit_gh_load_status_trust
         [[ -z "$WIT_GH_STATUS_TRUST" ]] || keep_hold=1
       fi
@@ -177,10 +175,6 @@ if ((native)) && [[ -n "$parent" ]]; then
   fi
 fi
 
-# gh issue create refuses a --label the repository lacks, where POST /issues
-# creates it, so the native create first makes sure the hold label exists.
-# When it can neither read nor make it, the item is created without it and
-# held by its Work status alone.
 ensure_hold_label() {
   local encoded err failed=read held_by="held by its Work status"
   encoded="$(jq -rn --arg label "$hold_label" '$label | @uri')" || exit "$EX_INTERNAL"

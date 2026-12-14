@@ -208,7 +208,11 @@ wit_read_binding "$BINDING"
 assert_eq "two roles remapped to one name add it to the hold states once" '["needs-human","needs-owner-decision","needs-reporter-info","needs-spec","held"]' "$WIT_HOLD_STATES_JSON"
 
 write_binding "$BINDING" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24}}'
-ERR="$( (wit_default_hold_labels_json() { return 1; }; wit_read_binding "$BINDING") 2>&1 >/dev/null)"
+ERR="$( (
+  # shellcheck disable=SC2329  # wit_read_binding calls the stub
+  wit_default_hold_labels_json() { return 1; }
+  wit_read_binding "$BINDING"
+) 2>&1 >/dev/null)"
 assert_contains "a default hold list that cannot be built names that, not a binding key" "$ERR" "could not build the default hold lists"
 assert_not_contains "a default hold list that cannot be built blames no binding key" "$ERR" "invalid config.hold_labels"
 
