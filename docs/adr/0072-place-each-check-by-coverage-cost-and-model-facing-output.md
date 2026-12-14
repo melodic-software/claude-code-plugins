@@ -368,6 +368,6 @@ whole 3 s left no time for the scan and the push went over.
   whole-branch check on, so the gate timed `branch-checks` with every check skipped (49 to 83 ms in
   CI) and could not see one grow. Its fixture commit now also adds a blank line to
   `scripts/pre-push-branch-checks.sh`, which turns on all five, and the gate sets the deadline to
-  1500 ms times its push reference ratio. A check that would be stopped on a push prints that it is
-  left to CI, which fails the gate in CI. The gate's push total now includes the checks; on Windows
+  the hook's own 1500 ms default times its push reference ratio. A check that would be stopped on a
+  push, in any of the gate's runs, prints that it is left to CI, which fails the gate in CI. The gate's push total now includes the checks; on Windows
   the hook runs none of them, so only the Linux gate gains this.

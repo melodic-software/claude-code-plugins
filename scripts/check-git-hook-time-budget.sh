@@ -30,8 +30,10 @@ a shared clone of the real checkout, so its entries pay for the repository's siz
 not for the change's: HEAD checked out with origin/main pointed at it, one fixture
 commit adding the 10 files on top, pushed as a new non-default branch. Where the root has
 scripts/pre-push-branch-checks.sh, that commit also adds a blank line to it, so the hook
-runs every whole-branch check, under a deadline of 1500 ms scaled by the push reference
-ratio: a check that would be stopped on a push then fails the gate in CI. An entry the root
+runs every whole-branch check, under that script's default_deadline_ms (else the
+budget) scaled by the push reference ratio: a check that would be stopped on a push then
+fails the gate in CI. An entry's log holds every run's output, so a check stopped in any
+run counts. An entry the root
 lefthook.yml names, by its own or its group's name (tags are not read), under that hook's
 exclude_tags still runs and prints its time, so the plugin's other consumers see it, but
 stays outside the hook's total, since lefthook skips it here: a missing tool or a pre-push
@@ -343,7 +345,8 @@ else
   ref_line="reference workload: $((parts_ms[0] + parts_ms[1] + parts_ms[2])) ms: pwsh ${parts_ms[0]} ms (desk $h_pwsh), starts ${parts_ms[1]} ms (desk $h_starts), files ${parts_ms[2]} ms (desk $h_files), median of 5 each; spawn S ${parts_ms[3]} ms (desk $h_spawn); $platform desk"
 fi
 limit_of() { awk -v b="$budget_ms" -v r="$1" 'BEGIN { printf "%.0f", b * 1000 * r }'; }
-PRE_PUSH_BRANCH_CHECKS_DEADLINE_MS="$(awk -v r="$ratio_push" 'BEGIN { printf "%.0f", 1500 * r }')"
+deadline_ms="$(sed -n 's/^default_deadline_ms=\([0-9][0-9]*\)$/\1/p' "$ROOT/scripts/pre-push-branch-checks.sh" 2>/dev/null | head -n 1)"
+PRE_PUSH_BRANCH_CHECKS_DEADLINE_MS="$(awk -v d="${deadline_ms:-$budget_ms}" -v r="$ratio_push" 'BEGIN { printf "%.0f", d * r }')"
 export PRE_PUSH_BRANCH_CHECKS_DEADLINE_MS
 tracer="$(awk '/^TracerPid:/ { print $2 }' /proc/$$/status 2>/dev/null)"
 g() { git -C "$fx" -c user.name=fixture -c user.email=fixture@example.invalid -c commit.gpgsign=false "$@"; }
@@ -493,13 +496,13 @@ judge_shipped() {
 time_rows() {
   local a=$1 b=$2 c cfg name runner kind val t0
   shift 2
-  for ((c = a; c < b; c++)); do : >"$fx/.git/m$c.us" && : >"$fx/.git/m$c.rc"; done
+  for ((c = a; c < b; c++)); do : >"$fx/.git/m$c.us" && : >"$fx/.git/m$c.rc" && : >"$fx/.git/m$c.log"; done
   for _ in $(seq 1 "$runs"); do
     [[ -z "$tree" ]] || { g read-tree "$tree" && g checkout-index -a -f; }
     for ((c = a; c < b; c++)); do
       IFS=$'\037' read -r cfg _ name runner kind val _ <<<"${rows[c]}"
       t0=$(now_us)
-      (cd "$repo" && run_entry "$cfg" "$runner" "$kind" "$val" "$ev" "$@" <<<"$push_ref") >"$fx/.git/m$c.log" 2>&1 || echo "$?" >>"$fx/.git/m$c.rc"
+      (cd "$repo" && run_entry "$cfg" "$runner" "$kind" "$val" "$ev" "$@" <<<"$push_ref") >>"$fx/.git/m$c.log" 2>&1 || echo "$?" >>"$fx/.git/m$c.rc"
       echo $(($(now_us) - t0)) >>"$fx/.git/m$c.us"
     done
   done
@@ -614,7 +617,7 @@ for n in $sizes; do
   p checkout -q --detach "$head_sha" || exit 2
   write_fixture "$pp/repo/hook-budget-fixture" "$n"
   p add hook-budget-fixture || exit 2
-  if [[ -f "$pp/repo/scripts/pre-push-branch-checks.sh" ]]; then
+  if [[ -f "$pp/repo/scripts/pre-push-branch-checks.sh" && ! -L "$pp/repo/scripts/pre-push-branch-checks.sh" ]]; then
     printf '\n' >>"$pp/repo/scripts/pre-push-branch-checks.sh" && p add scripts/pre-push-branch-checks.sh || exit 2
   fi
   p commit -q -m "hook budget fixture, $n lines a file" || exit 2
