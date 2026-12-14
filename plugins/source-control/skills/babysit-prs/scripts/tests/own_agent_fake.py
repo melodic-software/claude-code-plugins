@@ -17,6 +17,7 @@ from unittest import mock
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 import babysit_postmerge as postmerge
+import babysit_tracker_binding as tracker_binding
 import babysit_verify_evidence as ve
 
 GITHUB_ROOT = pathlib.Path(__file__).resolve().parents[6] / ".github"
@@ -118,7 +119,9 @@ class FakeGitHub:
         comments: list[dict[str, Any]] | None = None,
         issue_events: list[dict[str, Any]] | None = None,
         briefed: list[dict[str, Any]] | None = None,
+        binding: str | None = None,
     ):
+        self.binding = binding
         self.briefed = briefed or []
         self.comments = comments or []
         self.issue_events = issue_events or []
@@ -223,6 +226,16 @@ class FakeGitHub:
                 return ok(ACTORS)
             if a.startswith(f"repos/{REPO}/contents/{ve.RECURRING_SCHEDULE_PATH}?"):
                 return ok({"items": []})
+        if f"repos/{REPO}/contents/{tracker_binding.YAML_PATH}" in args:
+            if self.fail == "binding":
+                return subprocess.CompletedProcess(
+                    args, 1, "", "gh: Server Error (HTTP 502)"
+                )
+            if self.binding is None:
+                return subprocess.CompletedProcess(
+                    args, 1, "", "gh: Not Found (HTTP 404)"
+                )
+            return subprocess.CompletedProcess(args, 0, self.binding, "")
         team = f"repos/{REPO}/contents/{ve.merge_policy.repo_config.YAML_CONFIG_PATH}?"
         if any(a.startswith(team) for a in args):
             return subprocess.CompletedProcess(args, 1, "", "gh: Not Found (HTTP 404)")
@@ -259,6 +272,7 @@ def judge(
     comments: list[dict[str, Any]] | None = None,
     issue_events: list[dict[str, Any]] | None = None,
     briefed: list[dict[str, Any]] | None = None,
+    binding: str | None = None,
 ) -> tuple[bool, FakeGitHub]:
     names = ["source: improvement"] if labels is None else labels
     issue = {
@@ -282,6 +296,7 @@ def judge(
         comments,
         issue_events,
         briefed,
+        binding,
     )
     with (
         mock.patch.dict("os.environ", {}, clear=False) as env,

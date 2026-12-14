@@ -6730,7 +6730,7 @@ class LaneRequiresAVerdict(unattended.Unattended):
                     {
                         "attempts": 2,
                         "holds": ("do-not-merge", "needs-human"),
-                        "issue_holds": ("needs-human",),
+                        "issue_holds": ("needs-human", "needs-owner-decision"),
                     },
                 )
 

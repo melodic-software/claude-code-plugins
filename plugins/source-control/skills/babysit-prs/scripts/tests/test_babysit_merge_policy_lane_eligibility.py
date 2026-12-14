@@ -347,18 +347,100 @@ class IssueHoldLabels(fixtures.LaneEligibilityBaseMixin, unittest.TestCase):
         self.assertEqual(config.issue_holds, ISSUE_HOLDS)
         self.assertEqual(policy.issue_hold_labels(config, "awaiting"), ISSUE_HOLDS)
 
-    def test_without_the_list_the_human_gated_label_holds(self) -> None:
+    ROLES = ("awaiting", "needs-human", "decide", "needs-owner-decision")
+
+    def test_without_the_list_the_hold_role_names_hold(self) -> None:
         config_fake(self, LANE_PIPELINE)
         config = policy.read_config_at(REPO, SHA)
         self.assertEqual(config.issue_holds, ())
-        self.assertEqual(policy.issue_hold_labels(config, "awaiting"), ("awaiting",))
-        self.assertEqual(policy.issue_hold_labels(config, None), ())
-        issue = self.issue_node(labels=["Awaiting"])
-        self.assertEqual(
-            policy.issue_hold_refusal(issue, ("awaiting",)),
-            "closing-issue-held:awaiting",
+        self.assertEqual(policy.issue_hold_labels(config, self.ROLES), self.ROLES)
+        holds = policy.issue_hold_labels(config, self.ROLES)
+        for label in ("Awaiting", "needs-human", "Decide", "needs-owner-decision"):
+            with self.subTest(label):
+                self.assertEqual(
+                    policy.issue_hold_refusal(self.issue_node(labels=[label]), holds),
+                    f"closing-issue-held:{label.casefold()}",
+                )
+        self.assertIsNone(
+            policy.issue_hold_refusal(self.issue_node(labels=["needs-review"]), holds)
         )
-        self.assertIsNone(policy.issue_hold_refusal(issue, ("needs-human",)))
+
+    def test_unresolved_hold_roles_refuse_even_with_the_list(self) -> None:
+        for text in (
+            LANE_PIPELINE,
+            LANE_PIPELINE
+            + "activities:\n  resolve-issue:\n    applies-when:\n"
+            + "      labels-absent: [needs-human]\n",
+        ):
+            config_fake(self, text)
+            config = policy.read_config_at(REPO, SHA)
+            for roles in (None, ()):
+                with self.subTest(text=text[-30:], roles=roles):
+                    holds = policy.issue_hold_labels(config, roles)
+                    self.assertEqual(holds, ())
+                    self.assertEqual(
+                        policy.issue_hold_refusal(self.issue_node(labels=[]), holds),
+                        "closing-issue-holds-unresolved",
+                    )
+
+    def test_a_remapped_owner_decision_work_status_holds(self) -> None:
+        config = policy.IssueStatusConfig(
+            field_id=48484079,
+            options=(("1", "decide"), ("2", "agent-ready"), ("3", "needs-spec")),
+            labels=(
+                ("decide", ("decide",)),
+                ("agent-ready", ("agent-ready",)),
+                ("needs-spec", ("needs-spec",)),
+            ),
+            order=("decide", "needs-spec", "agent-ready"),
+        )
+        widened = policy.with_hold_roles(config, self.ROLES)
+        self.assertEqual(
+            widened.hold_states, (*policy.HOLD_STATES, "awaiting", "decide")
+        )
+        states = {41: "decide", 42: "agent-ready", 43: "needs-spec"}
+
+        class FieldReads(policy.IssueStatusReader):
+            def __call__(self, number: int) -> str | None:
+                return states[number]
+
+        reader = FieldReads(REPO, widened)
+        issue = self.issue_node(labels=[])
+        holds = self.ROLES
+        self.assertEqual(
+            policy.issue_hold_refusal({**issue, "number": 41}, holds, reader),
+            "closing-issue-held:decide",
+        )
+        self.assertIsNone(
+            policy.issue_hold_refusal({**issue, "number": 42}, holds, reader)
+        )
+        self.assertEqual(
+            policy.issue_hold_refusal({**issue, "number": 43}, holds, reader),
+            "closing-issue-held:needs-spec",
+        )
+        unwidened = FieldReads(REPO, config)
+        self.assertIsNone(
+            policy.issue_hold_refusal({**issue, "number": 41}, holds, unwidened)
+        )
+
+    def test_a_listed_hold_states_block_keeps_its_own_list(self) -> None:
+        config = policy.IssueStatusConfig(
+            field_id=48484079,
+            options=(("1", "decide"),),
+            labels=(("decide", ("decide",)),),
+            order=("decide",),
+            hold_states=("parked",),
+        )
+        self.assertIs(policy.with_hold_roles(config, self.ROLES), config)
+        self.assertIsNone(policy.with_hold_roles(None, self.ROLES))
+        default = policy.IssueStatusConfig(
+            field_id=48484079, options=(), labels=(), order=("x",)
+        )
+        self.assertIs(policy.with_hold_roles(default, None), default)
+        self.assertIs(
+            policy.with_hold_roles(default, ("needs-human", "needs-owner-decision")),
+            default,
+        )
 
     def test_with_a_work_status_reader_a_mapped_hold_label_holds_nothing(self) -> None:
         config = policy.IssueStatusConfig(

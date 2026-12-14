@@ -16,6 +16,7 @@ from typing import Any
 from babysit_classify import normalize_login_set
 from babysit_merge_constants import (
     HOLD_LABELS_SECTION,
+    HOLD_ROLES_SECTION,
     HUMAN_GATED_SECTION,
     MERGE_HOLD_LABELS,
     UNARMED_STATUS_CONTEXT,
@@ -43,6 +44,38 @@ def human_gated_label(repo: str) -> str:
     return label
 
 
+def hold_role_labels(repo: str) -> tuple[str, ...]:
+    """The issue hold role names for `repo`, as the tracker seam holds them:
+    the human-gated and owner-decision role labels the tracker binding maps
+    (`human_gated_label` and its owner-decision twin), each with its role's
+    default name. Shared across a run's gate processes like
+    `human_gated_label`; a failed read other than a 404 raises
+    `PostMergeReadError` and is never shared."""
+    bm = _bm()
+    cached = bm.run_cache.get(HOLD_ROLES_SECTION, repo, bm.run_cache.MAX_AGE)
+    if (
+        isinstance(cached, list)
+        and cached
+        and all(isinstance(x, str) and x for x in cached)
+    ):
+        return tuple(cached)
+    owner, name = repo.split("/", 1)
+    pm = bm.postmerge
+    decision = pm._role_label(
+        owner,
+        name,
+        strict=True,
+        role=pm.OWNER_DECISION_ROLE,
+        default=pm.DEFAULT_OWNER_DECISION_LABEL,
+    )
+    labels = bm.merge_policy.hold_role_names(
+        (human_gated_label(repo), pm.DEFAULT_ROLE_LABEL),
+        (decision, pm.DEFAULT_OWNER_DECISION_LABEL),
+    )
+    bm.run_cache.put(HOLD_ROLES_SECTION, repo, list(labels))
+    return labels
+
+
 def hold_labels(repo: str) -> tuple[str, ...]:
     """The merge-hold labels for `repo`: `MERGE_HOLD_LABELS` and the tracker
     binding's `config.merge_hold_labels` (`merge_policy.merge_hold_labels`).
@@ -66,11 +99,13 @@ def merge_hold_label(
 ) -> str | None:
     """The first of `holds` (`hold_labels`) among `labels`, matched
     case-insensitively. An autonomous merge passes the resolved `human_gated`
-    label, which holds it too: autonomous sessions must not resolve what
-    carries it. An attended merge, the person that label asks for, passes
-    None."""
+    label, which holds it too, as does that role's default name, as the
+    tracker seam holds both: autonomous sessions must not resolve what
+    carries either. An attended merge, the person that label asks for,
+    passes None."""
     names = {str(name).casefold() for name in labels}
-    holds = (*holds, *((human_gated,) if human_gated else ()))
+    gated = (human_gated, _bm().merge_policy.DEFAULT_HUMAN_GATED_LABEL)
+    holds = (*holds, *(gated if human_gated else ()))
     return next((label for label in holds if label.casefold() in names), None)
 
 
@@ -201,6 +236,7 @@ __all__ = [
     "_refuse_merge",
     "build_settle",
     "hold_labels",
+    "hold_role_labels",
     "human_gated_label",
     "is_ai_review_check",
     "is_unarmed_status",

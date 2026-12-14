@@ -6,7 +6,7 @@ import importlib
 import re
 import sys
 from collections.abc import Callable, Collection, Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from types import ModuleType
 from typing import Any
@@ -145,16 +145,43 @@ def trust_refusal(
     return None
 
 
+def hold_role_names(*roles: Iterable[str]) -> tuple[str, ...]:
+    """The names in `roles` (each a role's mapped label and default name), in
+    order, the first of each case-insensitive spelling kept."""
+    seen: set[str] = set()
+    names: list[str] = []
+    for name in (n for role in roles for n in role):
+        if name and name.casefold() not in seen:
+            seen.add(name.casefold())
+            names.append(name)
+    return tuple(names)
+
+
 def issue_hold_labels(
-    config: PipelineConfig, human_gated: str | None
+    config: PipelineConfig, roles: Collection[str] | None
 ) -> tuple[str, ...]:
     """The labels that hold a lane pull request through its linked issue:
-    the config's `issue_holds` (`ISSUE_HOLDS_KEY`), else the resolved
-    `human_gated` role label. Empty when neither resolves, which
-    `issue_hold_refusal` refuses."""
-    if config.issue_holds:
-        return config.issue_holds
-    return (human_gated,) if human_gated else ()
+    the config's `issue_holds` (`ISSUE_HOLDS_KEY`), else `roles`, the hold
+    role names (`hold_role_labels`: the human-gated and owner-decision role
+    labels, each with its default name). Empty when `roles` did not resolve,
+    even with `issue_holds`, since the Work status holds on `roles` too
+    (`with_hold_roles`); `issue_hold_refusal` refuses empty holds."""
+    if not roles:
+        return ()
+    return config.issue_holds or tuple(roles)
+
+
+def with_hold_roles(
+    status: IssueStatusConfig | None, roles: Collection[str] | None
+) -> IssueStatusConfig | None:
+    """`status` whose default hold states (`HOLD_STATES`, the block naming no
+    `hold-states`) also hold on `roles`, as the tracker seam's default
+    `hold_states` holds on the role names. A block that lists its own
+    `hold-states` keeps them, unless it lists exactly the defaults."""
+    if status is None or not roles or tuple(status.hold_states) != _p().HOLD_STATES:
+        return status
+    holds = hold_role_names(status.hold_states, roles)
+    return status if holds == status.hold_states else replace(status, hold_states=holds)
 
 
 def issue_hold_refusal(
@@ -464,7 +491,9 @@ __all__ = (
     "_untrusted",
     "_untrusted_removed_by_non_human",
     "trust_refusal",
+    "hold_role_names",
     "issue_hold_labels",
+    "with_hold_roles",
     "issue_hold_refusal",
     "FIELD_VALUE_PAGE",
     "ISSUE_STATUS_QUERY",

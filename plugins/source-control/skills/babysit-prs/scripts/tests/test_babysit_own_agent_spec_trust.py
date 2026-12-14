@@ -752,6 +752,27 @@ class ABriefedFilingNoOneHoldsIsTrusted(unittest.TestCase):
         bad = record_comment() | {"body": f"{ve.ADMISSION_RECORD_MARKER}\n{{}}"}
         self.assertIs(brief(briefed=[bad, record_comment()]), False)
 
+    REMAPPED = (
+        "tracker:\n"
+        "  schema_version: '1.0'\n"
+        "  provider: github\n"
+        "  config:\n"
+        "    role_labels:\n"
+        "      human-gated: awaiting\n"
+        "      owner-decision: decide\n"
+    )
+
+    def test_a_remapped_hold_role_label_holds_the_brief(self) -> None:
+        for label in ("awaiting", "Decide"):
+            with self.subTest(label):
+                self.assertIs(brief(labels=[label], binding=self.REMAPPED), False)
+        self.assertIs(brief(labels=["needs-review"], binding=self.REMAPPED), True)
+        self.assertIs(brief(labels=["decide"]), True)
+
+    def test_an_unreadable_binding_refuses_the_brief(self) -> None:
+        with self.assertRaises(ve._Unreadable):
+            brief(fail="binding")
+
 
 @needs_node
 class TheGateAndPrVerifyAgreeOnABrief(unittest.TestCase):

@@ -57,8 +57,17 @@ class _ReaderSpecTrustMixin:
                         f"#{number}: the issue's comments could not be read"
                     )
                 node = node | {"comments": comments}
+            roles = self._hold_roles
+            if roles is None:
+                try:
+                    roles = ve.hold_roles(self.repo)
+                except ve.postmerge.PostMergeReadError as exc:
+                    raise _UnreadableError(
+                        f"#{number}: hold role labels: {exc}"
+                    ) from exc
+                self._hold_roles = roles
             self._briefed_issues[number] = (
-                ve.briefed_issue(node, app_id),
+                ve.briefed_issue(node, app_id, roles),
                 tuple(taken),
             )
         briefed, read_at = self._briefed_issues[number]

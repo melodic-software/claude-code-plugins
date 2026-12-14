@@ -168,6 +168,7 @@ def close_capped(*args: Any, **kwargs: Any) -> dict[str, Any]:
         return {"closed": False, "reason": f"held: {hold}"}
     head = _inputs_head(req.inputs)
     label = bm.human_gated_label(req.repo)
+    roles = bm.hold_role_labels(req.repo)
     owner, _, name = req.repo.partition("/")
     admission = bm.postmerge._role_label(
         owner,
@@ -185,9 +186,15 @@ def close_capped(*args: Any, **kwargs: Any) -> dict[str, Any]:
         head,
         attempts=req.config.verify_cap_attempts,
         holds=("do-not-merge", label),
-        issue_holds=bm.merge_policy.issue_hold_labels(req.config, label),
+        issue_holds=bm.merge_policy.issue_hold_labels(req.config, roles),
         **(
-            {"issue_status": req.config.issue_status} if req.config.issue_status else {}
+            {
+                "issue_status": bm.merge_policy.with_hold_roles(
+                    req.config.issue_status, roles
+                )
+            }
+            if req.config.issue_status
+            else {}
         ),
         **(
             {"admission": admission}

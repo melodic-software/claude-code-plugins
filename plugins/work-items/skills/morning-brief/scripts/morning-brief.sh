@@ -725,7 +725,6 @@ status_model() {
 # shellcheck disable=SC2016  # jq program, not shell
 STATUS_DEFS='
   def fold: ascii_downcase;
-  def holds: $m["hold-states"] // [] | if length == 0 then ["needs-human", "needs-owner-decision", "needs-reporter-info", "needs-spec"] else . end;
   def ready: $m["ready-state"] // "" | if . == "" then "agent-ready" else . end;
   def mapped: if . == null or IN($m.options[]) then . else error("Work status `\(.)` is no option of the model") end;
   def status_label($state): $m.labels[if $state == null then ($m.order // [] | last // "needs-triage") else $state end][0];
