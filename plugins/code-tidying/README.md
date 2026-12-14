@@ -53,11 +53,15 @@ Seven skills, one capability:
   Per-group verification and a fix-first deferral contract throughout:
   deferrals are resolved in the same run rather than filed as issues, and only
   items needing a human decision or a genuinely huge refactor survive to the
-  report. The whole-repository mode is explicit-entry only, gates on a
-  confirmed inventory, runs a mandatory per-group refutation verifier, and
-  delivers one feature branch and one PR for the whole run, with per-group
-  commits. Use it when you forgot to run `/simplify` after each task, or to
-  sweep a repository that never had one. `in-place` (repo mode) runs on the
+  report. After each group's simplifier, a separate residue step runs
+  `tidy-diff`'s generated-code residue pass; a fix that changes behavior is
+  deferred for a human decision, never applied. The whole-repository mode is
+  explicit-entry only, gates on a confirmed inventory, runs a mandatory
+  per-group refutation verifier, and delivers one feature branch and one PR for
+  the whole run, with per-group commits. `repo <path>` cleans a whole file or
+  directory of AI-written code, not just what changed in it. Use it when you
+  forgot to run `/simplify` after each task, or to sweep a repository that
+  never had one. `in-place` (repo mode) runs on the
   current branch with no new branch or PR and leaves the edits staged, or
   `in-place=commit` makes one commit.
 - **`/code-tidying:tidy-diff`**. Tidies one change's own lines before its
