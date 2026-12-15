@@ -30,7 +30,8 @@ paths this step staged (`git restore --staged --pathspec-from-file=<list> --path
 list holding only the paths that had no staged change before), leave the work in the working tree,
 and state the hook's message in the save-point. Never push.
 
-Write the list file beside the save-point (`.work/handoffs/` by default), because a temp directory
+Write the list file in the save-point folder (`.work/handoffs/` by default), also when the handoff is
+prompt-only, because a temp directory
 can refuse the write. Run the save-point's self-ignore guard first, so the file never shows as
 untracked, and delete the file once the commit or the unstage is done.
 
