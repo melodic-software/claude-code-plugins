@@ -90,10 +90,8 @@ if [[ "$pr_author" == "dependabot[bot]" ]]; then
       echo "::error::could not parse commits of Dependabot PR #$pr; refusing fail-closed."
       exit 1
     }
-    cfg_path=""
-    if [[ -s "${BASE_DIR:-}/automation.json" ]]; then
-      cfg_path="${BASE_DIR:-}/automation.json"
-    elif [[ -s "${BASE_DIR:-}/.factory.json" ]]; then
+    cfg_path="${BASE_DIR:-}/automation.json"
+    if [[ ! -s "$cfg_path" && -s "${BASE_DIR:-}/.factory.json" ]]; then
       cfg_path="${BASE_DIR:-}/.factory.json"
     fi
     tier_json=$(printf '%s\n' "$pr_detail" "$all_commits" "$all_files" | jq -cs \
