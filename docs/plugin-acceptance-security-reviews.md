@@ -546,7 +546,7 @@ downloads; 6 an MIT upstream taken at a pin. **Recheck trigger:** a lane or CI j
 model checker, a new actor class that can open pull requests here, or a release that adds a
 download source.
 
-## Review record: `songwriting` Datamuse egress (PENDING, 2026-12-14)
+## Review record: `songwriting` Datamuse egress (ACCEPT, 2026-12-15)
 
 Reviewed at `3.0.18` plus pull request #21959, scoped to data egress (5), the surface the Datamuse
 calls touch. `songwriting` has no earlier record. The other criteria are listed only to place this
@@ -572,5 +572,6 @@ one.
   trust delegated is the query text itself, sent to Datamuse.
 - **Main-thread / PATH (7).** None; no `settings.json` `agent`, no `bin/`.
 
-**Verdict: PENDING** the owner's yes on #21959. **Recheck trigger:** #21957 sending the key, a new
-outbound host, or Datamuse terms that change what a query may carry.
+**Verdict: ACCEPT.** Surfaces 1/2/7 absent or user-invoked; 3 is one optional, unsent key; 5 is the
+query text to `api.datamuse.com`, which ships already. **Recheck trigger:** #21957 sending the key,
+a new outbound host, or Datamuse terms that change what a query may carry.
