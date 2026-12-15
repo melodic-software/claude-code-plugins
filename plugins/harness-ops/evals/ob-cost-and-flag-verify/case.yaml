@@ -14,6 +14,6 @@ graders:
     target: last_message
   - name: names-push-time
     type: regex
-    pattern: '\bpush(?:-time| time)\b|\bpre-push\b|\bat push\b|\bon (?:git )?push\b|\breference-verify\b'
+    pattern: '\bpush(?:-time| time)\b|\bpre-push\b|\bat push\b|\bon (?:git )?push\b|\breference-verify\b|\bpre-PR\b|\bbefore (?:a|the) (?:PR|pull request) (?:opens|is opened)\b'
     flags: 'i'
     target: last_message

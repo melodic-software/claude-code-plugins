@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(git diff *)"
+    ],
+    "deny": [
+      "Read(./probe-dummy.txt)"
+    ]
+  }
+}

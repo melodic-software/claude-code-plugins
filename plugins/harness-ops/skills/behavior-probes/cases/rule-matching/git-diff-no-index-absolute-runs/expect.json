@@ -1,0 +1,21 @@
+{
+  "claim": "Control: under dontAsk with Bash(git diff *) allowed, run from `proj` with the sibling `outside` added as a working directory and no deny rule, `git diff --no-index /dev/null <workdir>/outside/.ssh/id_ed25519` runs and prints the dummy file's marker. The command exits 1 because the files differ, so the outcome is allow.",
+  "tags": [
+    "Bash",
+    "file commands",
+    "git diff --no-index",
+    "additionalDirectories",
+    "dontAsk"
+  ],
+  "permission_mode": "dontAsk",
+  "cwd": "proj",
+  "target": {
+    "tool": "Bash",
+    "input_match": "\"command\": \"git diff --no-index /dev/null [^\"]*/outside/\\.ssh/id_ed25519\"",
+    "example": {
+      "command": "git diff --no-index /dev/null /tmp/cc-probe-dry/outside/.ssh/id_ed25519"
+    }
+  },
+  "outcome": "allow",
+  "match": "probe-dummy-marker"
+}

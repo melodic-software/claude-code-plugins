@@ -203,7 +203,8 @@ skill installs nothing:
   neither file: both are the consumer's, and `.editorconfig` governs every editor and tool in the
   repo, so the choice and the edit belong to the consumer. For a tool the plugin ships no adapter for, `check` step 5's draft, for
   `/toolchain:setup apply bash` (if enabled).
-- toggle off or gitignored files wanted: set `bash_format_enabled` to `false` or
+- toggle off or gitignored files wanted: set `bash_format_enabled` to `false` (`true` turns
+  the hook back on) or
   `bash_format_lint_gitignored` to `true` through Claude Code's native flow, interactively with
   `/plugin configure bash-format@<marketplace>` or by a headless route, as the marketplace's
   plugin-reconfiguration convention gives them in

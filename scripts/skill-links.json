@@ -575,7 +575,8 @@
       "related": [
         "Load-bearing field survey and vendor evaluation: /discovery:research",
         "Challenge inherited precedent generally: /discipline:reason-dont-recite",
-        "Idiom or structure consistency without dependency choice: /discipline:reuse-or-replace"
+        "Idiom or structure consistency without dependency choice: /discipline:reuse-or-replace",
+        "Build or adopt an interface component (dialog, menu, date picker): /user-interface:design"
       ]
     },
     "discipline:point-dont-copy": {
@@ -2424,15 +2425,16 @@
       ]
     },
     "songwriting:revise": {
-      "next": [],
+      "next": [
+        "locked or changed lyric to hear in Suno: /songwriting:suno."
+      ],
       "related": [
         "Blank page, seed, or stuck fragment: /songwriting:workflow",
         "Rhyme craft dimension: /songwriting:rhyme",
         "Scansion and stability craft dimension: /songwriting:meter-prosody",
         "Song structure and form craft dimension: /songwriting:song-form",
         "Sensory imagery and cliche repair: /songwriting:object-writing",
-        "Metaphor repair: /songwriting:metaphor",
-        "Format finished lyrics for Suno: /songwriting:suno"
+        "Metaphor repair: /songwriting:metaphor"
       ]
     },
     "songwriting:metaphor": {
@@ -2504,13 +2506,17 @@
       ]
     },
     "songwriting:suno": {
-      "next": [],
-      "related": [
-        "Craft or revise lyrics before Suno formatting: /songwriting:workflow"
-      ]
+      "next": [
+        "lyric still needs craft work: /songwriting:revise.",
+        "new song to start: /songwriting:workflow."
+      ],
+      "related": []
     },
     "songwriting:workflow": {
-      "next": [],
+      "next": [
+        "draft in hand: /songwriting:revise.",
+        "locked lyric to hear sung: /songwriting:suno."
+      ],
       "related": [
         "Rhyme choice and worksheets: /songwriting:rhyme",
         "Sensory object writing, cliches, and POV: /songwriting:object-writing",
@@ -2520,7 +2526,7 @@
         "Co-write rules, titles, and line dumps: /songwriting:co-write",
         "Draft diagnosis, audit, and rewrites: /songwriting:revise",
         "Daily practice curriculum: /songwriting:practice",
-        "Suno v6 prompt formatting: /songwriting:suno"
+        "Suno prompts and songs made in Suno: /songwriting:suno"
       ]
     },
     "source-control:babysit-loop": {
@@ -2766,7 +2772,9 @@
     },
     "user-interface:audit": {
       "next": [
-        "/user-interface:write-animation, to build an opportunity or rework an animation the audit rejected."
+        "Opportunity accepted, or an animation rejected: /user-interface:write-animation.",
+        "The same correction keeps coming back: /corrections:codify taste.",
+        "The shared components or tokens are the cause: /user-interface:design, its design-system review."
       ],
       "related": [
         "Fix CSS styling findings: /user-interface:write-css",
@@ -2778,7 +2786,8 @@
         "Direction set, throwaway layout variants wanted: /prototype:explore-directions, handed the tokens, components and screens Step 2 named so it does not detect them again.",
         "Direction set, CSS to write: /user-interface:write-css.",
         "Direction set, an interface animation to build: /user-interface:write-animation.",
-        "A pass is built and needs judging before it ships: /user-interface:audit."
+        "A pass is built and needs judging before it ships: /user-interface:audit.",
+        "No word yet for an effect or a behavior: /user-interface:glossary."
       ],
       "related": []
     },
@@ -2797,7 +2806,9 @@
     },
     "user-interface:write-animation": {
       "next": [
-        "/user-interface:audit, to review the animation in the diff before it ships."
+        "Brief written: /user-interface:write-animation `<target>`.",
+        "Animation written: /user-interface:audit.",
+        "Motion undecided, or options asked for: /prototype:explore-directions, with motion as the axis."
       ],
       "related": []
     },

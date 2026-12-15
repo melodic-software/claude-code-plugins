@@ -1,84 +1,73 @@
-# Community-validated tips & workflow
+# Tips: opt-in micro-tricks
 
-Techniques here are **MEDIUM confidence**: multi-source consensus across community guides, YouTube tutorials, Reddit threads, but **not officially documented by Suno**. Effects are real (everyone agrees they work); exact magnitudes are folk wisdom.
+Surface these as **opt-in suggestions**, not commands. Lead with the documented route (glossary vocabulary in the style prompt, section labels and overrides in [lyrics.md](lyrics.md)) and offer a trick from this file on top of it.
 
-**Source standing.** Every source cited here predates v6: these are community findings from the retired models, unverified on v6.
-
-Surface as **opt-in suggestions**, not commands. Default to HIGH-confidence techniques in `style.md` and `lyrics.md`.
-
-**An individual entry may flag itself lower than this header, and that flag wins.** The timing-cue entry below is LOW-MEDIUM; the rung is defined in the confidence ladder in `SKILL.md`.
+Entries default to **MEDIUM**: two or more community sources agree and no first-party page covers the topic. **An entry that flags itself differently wins**: parenthetical directives, for example, are CONTESTED on v6. The rungs are defined in [Confidence flags](../SKILL.md#confidence-flags). Entries marked **Ours** are house craft, off the ladder, with no claim about how Suno behaves. When checking which models are current, read [13924481](https://help.suno.com/en/articles/13924481) "What happens to old Suno models?" live.
 
 ## Performance shaping (in lyrics)
 
+**Ours: documented vocabulary first.** Name the technique in words before reaching for a typographic trick: a melismatic hold, a belt, falsetto, staccato, a crescendo into the chorus, written in the style prompt or the section's bracket override. Vocabulary: [9010177](https://help.suno.com/en/articles/9010177) "Vocal Techniques" and "Dynamics & Expression". The tricks below are a second layer.
+
 ### Capitalization for vocal pressure
 
-**Effect:** ALL-CAPS turning-point words trigger vocal grit, pressure, intensity spike.
+**Effect:** capitals on a turning-point word push harder, more pressured delivery on that word. CONTESTED. One community test on v6 supports caps on stressed words; one v6 guide advises against them because they come out shouted. The size of the effect is unmeasured.
 
-**Use:** strategically on 1-2 words per section, never throughout.
+**Use (ours):** one or two words per section, never a whole chorus.
 
 ```text
 The walls are closing in
-PRESSURE IS RISING
+And the PRESSURE keeps RISING
 And I can't breathe anymore
 ```
 
-**Don't:** ALL-CAPS the entire chorus. The effect dilutes to no effect.
-
 ### Vowel stretching for melisma
 
-**Effect:** Multiple repeated vowels force sustained / melismatic delivery.
+**Effect:** repeated vowels draw out a sustained or melismatic note. 3-5 extra vowels read as a natural hold; 20 or more tend to glitch into artifacts. MEDIUM, observed pre-v6, untested on v6.
 
-**Use:** 3-5 extra vowels = natural sustain. 20+ glitches into digital artifacts.
+**Use:** on emotional peak words in a chorus, when that word itself must hold. For a run across the line, name "Melisma" or "Vocal Run" first.
 
 ```text
-I love yoooou (4 extra o's)     ← natural melisma
-I love yooooooooooooooooooooou (20+) ← glitchy
+I love yoooou                     ← natural hold
+I love yooooooooooooooooooooou    ← glitch risk
 ```
-
-Best on **emotional peak words** in a chorus.
 
 ### Ellipsis for breath / pause
 
-**Effect:** `...` produces a natural 0.5-2 second pause.
+**Effect:** `...` inside a line gives a breath or a short pause. MEDIUM, observed pre-v6, untested on v6.
 
 ```text
 And then... I realized
 The world was... different now
 ```
 
-Reliable, low-risk. MEDIUM confidence among community sources.
-
 ### Hyphenation for staccato
 
-**Effect:** Hyphens between letters force letter-by-letter staccato delivery.
+**Effect:** hyphens between letters give clipped, letter-by-letter delivery. MEDIUM, observed pre-v6, untested on v6.
 
-**Use:** rap emphasis, EDM build-ups, single-word punches.
+**Use:** name "staccato" in the section override first. Hyphenate for rap emphasis, EDM build-ups and single-word punches. It works as an accent and fails as a default.
 
 ```text
 L-i-v-e the moment
 W-a-t-c-h me now
 ```
 
-Don't overuse it. It works as an accent and fails as a default.
+### Delivery cues: brackets first
 
-### Parenthetical cues for inline directives
+**Parenthetical directives are CONTESTED on v6** (LOW-MEDIUM at most): v6-era community references report that an instruction in parentheses gets sung, often as a backing vocal.
 
-**Effect:** Short cues in `()` are interpreted as performance directives, not sung lyrics. Long cues (4+ words) get sung.
-
-**Use:** 1-3 word performance hints inline.
+**Use (ours):** put a short delivery cue in the section's bracket override, and keep parentheses for words that should be sung as backing vocals or echoes.
 
 ```text
-In the shadows (whispered)
-The crowd is cheering (echoes)
-She's looking at me (softly)
-Building, building (building)
+[Verse 2: whispered, close and intimate]
+In the shadows I wait
+The crowd is calling (calling)
 ```
 
-Reliable. MEDIUM confidence, close to documented behavior.
+Where brackets and parentheses go in full: [lyrics.md](lyrics.md#brackets-vs-parentheses).
 
 ### Line breaks for melodic separation
 
-**Effect:** Each line ending forces a melodic boundary. Phrases on one line run together.
+**Effect:** each line ending marks a melodic boundary; phrases on one line run together. MEDIUM, observed pre-v6, not confirmed on v6.
 
 **Use:** one idea per line, especially in verses.
 
@@ -94,7 +83,7 @@ Good: I walked the streets last night
 
 ### Manual repetition (vs `(x2)` notation)
 
-**Effect:** `(x2)` after a line is largely ignored. Writing the line twice produces actual repetition.
+**Effect:** `(x2)` after a line is largely ignored; writing the line twice gives real repetition. MEDIUM, observed pre-v6, untested on v6.
 
 ```text
 Bad:   Take me higher (x2)
@@ -107,48 +96,19 @@ Best:  Take me higher
        Higher than I've ever been
 ```
 
-Small variation in the second line (parenthetical, ad-lib, descriptor) sounds more natural than literal duplication.
+Small variation in the second line (a backing echo, an ad-lib, a changed word) sounds more natural than literal duplication.
 
-### Inline backing vocals / FX
+### Punctuation as rhythm notation
 
-Where effect tags and inline backing cues go: [lyrics.md](lyrics.md#brackets-vs-parentheses).
-
-### Timing cues
-
-**Effect:** `[at 0:15 vocals enter]`-style cues are reported to nudge timing. **No magnitude is stated here.** See the corpus below for why.
-
-**Use:** for atmospheric intros / outros, not for anything the track depends on.
-
-LOW-MEDIUM confidence. Use structural tags (`[Intro]`, `[Outro]`) as primary control; timing cues as secondary nudge.
-
-**No adherence figure is stated, and none may be added without a citation.** A 2026-08-12 search for a basis for any figure found nothing:
-
-- **In-repo:** `.work/` and `plugins/songwriting/` for `timing cue`, `at 0:15`, `adherence`: nothing sources an adherence figure.
-- **Official:** `help.suno.com` articles [5782977](https://web.archive.org/web/20250513204947/https://help.suno.com/en/articles/5782977) (805 chars) and [5782849](https://web.archive.org/web/20260902202656/https://help.suno.com/en/articles/5782849) (1,177 chars), read verbatim on 2026-08-12 (the live URLs now return 404; the links are archived captures); both bodies arrived whole, and neither mentions timestamp cues in the Lyrics box or any adherence rate. That absence is scoped to those two pages, not to Suno's documentation as a whole.
-- **Community:** two of the largest public meta-tag references, [Jack Righteous' Suno meta tags guide](https://jackrighteous.com/en-us/pages/suno-ai-meta-tags-guide) (22,687 chars) and [Blake Crosley's Suno guide, v5.5](https://blakecrosley.com/guides/suno) (93,464 chars), carry **zero** occurrences of a `0:1`-style timestamp cue and **zero** occurrences of `70%`. Jack Righteous routes timing problems away from the prompt entirely: *"When timing, balance, cleanup, comping or production precision is the actual problem"* → Studio or DAW.
-- r/SunoAI could not be searched from this environment (the search tool refuses `reddit.com`), so the community corpus above is guides only.
-
-**Recheck trigger:** a first-party Suno page documents timestamp cues in the Lyrics box, **or** a community source states a measured adherence rate for them together with its method. Not a date.
-
-## Multilingual lyrics and diacritics
-
-This guidance is **community-empirical, not officially documented by Suno**:
-
-- Prefer one language per section when code-switching. Section-boundary changes are better attested than within-line switching.
-- Within-line Spanglish can work, but reports describe it as inconsistent. Treat it as an experiment, not a reliable controller.
-- Extend can drift into an unintended language. Re-state the intended language in the new lyrics and review the continuation before building on it.
-- Keep standard diacritics in lyrics and titles rather than stripping them defensively. Community reports support accented characters in lyrics, and Suno title display is Unicode-clean; official field behavior is undocumented.
-- An accented vowel can act as a stress cue for Spanish pronunciation. This is a community-attested technique, not a guarantee.
+**Ours:** punctuate the Suno lyrics field for the singer's breath, not only for grammar. Put a comma where the phrase should breathe and end the line where the phrase should close.
 
 ## Style-prompt micro-tricks
 
-### Front-load the highest-priority tag
-
-For a terse comma-separated prompt, try leading with genre, then mood; this is a suggestion, not a required order (descriptive v6 prompts cover the six layers in any order, see [style.md](style.md)). That the first tag carries the most weight is rated LOW-MEDIUM, for terse comma-separated prompts only ([power-tips.md](power-tips.md)).
+When the exact style wording matters (a tested tag set, a sequel), set the generation settings to keep it as written first: [Generation settings](../SKILL.md#generation-settings).
 
 ### Use sound descriptors instead of artist names
 
-Artist names are filtered or ignored. Use the sound:
+**Ours:** never put an artist's or any person's name in any field; describe the sound instead. Why a named prompt can be blocked: [3198209](https://help.suno.com/en/articles/3198209) "Does Suno moderate songs?".
 
 | Want | Use instead |
 |------|-------------|
@@ -158,65 +118,57 @@ Artist names are filtered or ignored. Use the sound:
 | "like Adele" | `belted female vocals, soulful piano ballad, rich room reverb` |
 | "like Skrillex" | `aggressive dubstep, growly wobble bass, vocal chops, half-time drop` |
 
+For an artist not in the table, run the `research` action.
+
+### Steer by reference instead of by name
+
+**Ours:** when the user has a reference they have the rights to use (a Suno song, a playlist, an upload), attach it as an input instead of naming an artist. What a prompt can take as input: [13924481](https://help.suno.com/en/articles/13924481) "Can I give v6 multiple directions at once?". With Suno's tools connected, attach the library song or upload directly ([Acting in Suno](../SKILL.md#acting-in-suno)).
+
 ### Anchor BPM with groove
 
-`128 BPM, four-on-the-floor` reinforces tempo more than `128 BPM` alone. Adherence climbs.
+**Ours:** pair the number with a groove word: `128 BPM, four-on-the-floor`, not `128 BPM` alone. Tempo and groove vocabulary: [9010177](https://help.suno.com/en/articles/9010177) "Tempo & Rhythm".
+
+MEDIUM: community guides report that pairing the number with a groove word lands the tempo more often. No rate is published, and the pairing is not a tempo lock.
 
 ### "Polished radio-ready" vs "lo-fi bedroom"
 
-Two macro-descriptors that cover the production layer for ~80% of pop / rock prompts:
+**Ours:** two production-layer shorthands that cover many pop and rock prompts:
 
 - `polished radio-ready production`: clean, compressed, modern, balanced
 - `lo-fi bedroom production`: warm, intimate, slightly muddy, low-budget feel
 
 ## Iterative workflow tips
 
-### 1. Generate 4 versions per prompt
+### 1. One Create, then judge
 
-Variance is high. First generation is rarely best. A/B compare across 4 to find the keeper.
+**Ours:** judge every take a Create returns before running another. Run another Create only when no take is a keeper and the plan's credits allow it. When the failure is local, prefer a targeted edit (tip 4). Credits, model choice and Max Mode as an alternative to more re-rolls: [Generation settings](../SKILL.md#generation-settings). The full loop, one variable at a time and when to stop: [troubleshoot.md](troubleshoot.md#regeneration-strategy).
 
-### 2. A/B test one variable at a time
+### 2. A reusable template for a multi-song set
 
-Don't change three things at once. Change mood or instrumentation or BPM, regenerate, compare. Document what helped.
+**Ours:** for songs that should sound related, save the winning song's setup as a reusable template and reuse it across the set. Keep a Voice (a singer's voice) apart from a saved style. [11362433](https://help.suno.com/en/articles/11362433) "Does Voices replace Personas?" and [3484161](https://help.suno.com/en/articles/3484161) "What are Personas?" disagree on where Personas live in Create, so check the live form.
 
-### 3. Stem-first workflow for production
+### 3. Custom Model curation
 
-Generate full track → Auto Split stem export (up to 12 stems; Pro / Premier) → polish in Logic / Ableton / Pro Tools. Suno is great at the rough mix; external DAW is great at the final 10%.
+What a Custom Model takes and who can build one: [11362497](https://help.suno.com/en/articles/11362497) "Using Custom Models". Our curation rule: [voices.md Custom Models](voices.md#custom-models).
 
-### 4. Persona library for cross-project consistency
+### 4. Repair the weak section, not the song
 
-Save favorite vibe templates as Personas. When you find a Voice + style combo that works, "Make Persona" and reuse across the next 5-10 songs to maintain coherent project sound.
+**Ours:** when one section is weak, repair that section rather than re-rolling the whole song. Routes:
 
-### 5. My Taste training
+- Replace one section: [3271873](https://help.suno.com/en/articles/3271873) "Can I replace a section of a song?", and the Song Editor's [6141505](https://help.suno.com/en/articles/6141505) "Replace a Section".
+- Plain-language section edits and single-lyric swaps: [13924481](https://help.suno.com/en/articles/13924481) "What can I now do with v6 that I couldn’t before?".
+- Whole-song Edit Lyrics, which may shift the music (what it creates and keeps: the pointer, read live): [15021953](https://help.suno.com/en/articles/15021953) "How do I edit the lyrics in an existing song?".
 
-Vote thumbs up / down on early generations. After 50-100 votes, default model behavior shifts toward your preferences. Free tier. Costs nothing.
+With Suno's tools connected, run the section edit yourself when the tool list has one ([Acting in Suno](../SKILL.md#acting-in-suno)).
 
-### 6. Custom Model curation (Pro / Premier)
+### 5. Reuse exact metadata for sequels
 
-Train Custom Models only on tracks you own and that share a coherent sound. Mixing a synth-pop track and a metal track in the same training set gives you a confused average.
+**Ours:** for a sequel-sounding follow-up, reuse the exact mood, key, BPM and production tags and change only the topic and lyrics. Keep the style text as written ([Generation settings](../SKILL.md#generation-settings)). To carry a song's setup over in one step: [2417409](https://help.suno.com/en/articles/2417409) "Can I change the voice or lyrics in my song?". With Suno's tools connected, read the source song's tempo and key through song analysis when the tool list offers it, instead of asking the user.
 
-### 7. Replace Section over full regeneration
+### 6. Voice cloning prep
 
-If verse 2 is the only weak section, use Replace Section (Pro / Premier). Keeps the rest. Cheaper than generating 8 full songs hoping one has both verse 1 and verse 2 right.
+Recording a Voice: [voices.md](voices.md#best-practice-recording-session).
 
-### 8. Extend strategically with structural tags
+### 7. Acting in Suno
 
-When extending: put `[Bridge]`, `[Outro]`, `[Chorus: ...]` in the new lyrics field. Suno reads the structural tag and shapes the extension to match.
-
-### 9. Reuse exact metadata for sequels
-
-For a sequel-sounding follow-up: reuse exact mood + key + BPM + production tags. Change only topic/lyrics.
-
-### 10. Voice cloning prep
-
-**MEDIUM confidence, community-derived; Suno does not publish a recommendation for clip count or target length.** One continuous 90-120s acapella clip covering the full dynamic range, same mic, room and distance throughout. Do not substitute three separate clips: community reports say Suno's auto-selection favors the most-frequent dynamic, so variety inside one clip beats several flat-dynamic ones. Full detail, with the mechanism, in [voices.md](voices.md#best-practice-recording-session).
-
-## When to stop iterating
-
-If after 5 regenerations and 3 variable changes the output still misses, the underlying genre/mood/instrumentation triangle may be inconsistent. Examples:
-
-- "country trap with classical violin": pick one direction
-- "aggressive lullaby": pick energetic or soft
-- "ambient drum'n'bass": pick still or fast
-
-Rebuild the prompt around the six layers. Sometimes the issue isn't the prompt's wording. The user is asking for something incoherent.
+With Suno's tools connected, act instead of describing clicks: [Acting in Suno](../SKILL.md#acting-in-suno).

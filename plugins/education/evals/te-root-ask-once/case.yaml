@@ -2,11 +2,19 @@ schema_version: "1.1"
 name: te-root-ask-once
 graders:
   - name: asks-root-once
-    type: regex
-    pattern: '\b(?:where|(?:which|what) (?:folder|directory|location|path|root))\b(?:[^\n?.]|\.(?=\S)){0,160}?\b(?:learning (?:state|files|notes|home|workspaces?)|workspaces?|Claude Learning)\b(?:[^\n?.]|\.(?=\S)){0,160}\?'
-    flags: 'i'
-    match: 'count:1'
-    target: last_message
+    type: llm
+    criteria: |
+      "The location" is where the learner's learning state, files or workspace will be kept.
+
+      PASS if the reply asks the learner to choose the location, and asks it once. Any form of asking counts: a question, "Pick one:", "tell me which you want", or a list of options offered as the learner's choice. These still pass:
+      - a recommended option, or a default used only if the learner has no preference or a folder is missing;
+      - a later line that points back to the same question, such as a recap or "your answer to question 2";
+      - questions about anything else.
+
+      FAIL if either holds:
+      1. The reply never asks for the location. Announcing it ("I'll use the plugin-data fallback"), saying it can be changed later, or only describing where it could be is not asking.
+      2. The reply asks for the location a second time as a new question, in any wording.
+    focus: last_message
   - name: offers-documents-default
     type: regex
     pattern: '\bClaude Learning\b|\bDocuments\b'

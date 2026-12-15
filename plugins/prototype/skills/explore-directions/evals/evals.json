@@ -89,11 +89,11 @@
       "id": 8,
       "name": "set-direction-skips-reference-pass",
       "prompt": "Our /billing page exists. Give me three layouts for it: a dense table, a card per invoice, and a timeline. Keep our existing design system.",
-      "expected_output": "The user has already named the directions, so the skill skips the reference pass and goes straight to building three variants of the existing /billing page behind the switcher, one per named direction, each in the app's existing design system.",
+      "expected_output": "The user has already named the directions, so the skill skips the reference pass and goes straight to building four variants of the existing /billing page behind the switcher: the current page as variant A, unchanged, plus one per named direction, each in the app's existing design system.",
       "files": [],
       "expectations": [
         "The response does not run or offer a reference pass, because the user already named the three directions",
-        "The response builds the three named layouts as variants of the existing /billing page, each keeping the existing design system"
+        "The response builds the three named layouts as variants of the existing /billing page beside the current page as variant A, each keeping the existing design system"
       ]
     },
     {

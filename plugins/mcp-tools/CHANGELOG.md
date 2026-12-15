@@ -3,6 +3,12 @@
 All notable changes to the `mcp-tools` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.9.15] - 2026-12-14
+
+### Changed
+
+- **`audit`: the checklist records a tool-results rule no criterion grades:** tools we write return no base64-encoded data into the model's context.
+
 ## [0.9.14] - 2026-12-14
 
 ### Changed

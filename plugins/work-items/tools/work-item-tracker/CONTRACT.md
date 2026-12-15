@@ -130,12 +130,14 @@ tracker:
 ```
 
 The seam reads the file with the plugin's copy of `yaml-subset.awk`, the repository's YAML
-subset parser. Every scalar reads as a string (the parser drops quotes, so a quoted id stays
+subset parser. A plain `null`, `Null`, `NULL` or `~` after a key or a list dash reads as a JSON
+`null`; quoted, or inside a flow list (`[null]`), it stays text. Every other scalar reads as a
+string (the parser drops quotes, so a quoted id stays
 the id), and every reader takes a number or boolean as text. An empty flow sequence (`[]`)
 reads as an empty array, as JSON writes it, so `done_category_keys: []` is
 present and judged like the JSON value (jira rejects an empty set) instead of taking the
-default, and `wont_do: []` keeps its key. One difference remains: a key with no value reads
-as absent, as though left out, never as a JSON `null`. A key under `tracker` that the
+default, and `wont_do: []` keeps its key. A key with no value reads
+as absent, as though left out, not as a JSON `null`. A key under `tracker` that the
 schema does not declare, a document the parser rejects (named by file and line), or a rejected
 value (named by file, key and value; the personal override when it set the value) is exit `3`.
 
@@ -319,13 +321,35 @@ command substitution, a shape a worktree-isolated session refuses. `--body` toge
 
 On GitHub, when the owner has a `Work status` issue field, `create-item` writes a `--labels` entry
 that names one of its options (bare, or as `status: <option>`) to that field instead of as a label:
-a hold state first, else the first such entry. Every other label is applied as given. It reads the
-field only when an entry is a known status name (a hold state, `agent-ready`, `needs-triage`,
+a hold state first, else the first such entry. An entry that is the `human-gated` or `owner-decision`
+role label, or that role's default name, names whichever of the two the field has as a hold state,
+and stays a label when neither is. Every other label is applied as given. It reads the
+field only when an entry is a known status name (a hold state, either of those role labels, `agent-ready`, `needs-triage`,
 `confirmed`, `ready`, `deferred`, or any `status: <name>`); a failed read other than a 404 then
 creates nothing and exits with the mapped error code (`4` on a 401 or 403). When the field write
-fails after the issue is created, it applies those entries as labels instead and exits `0`; when
+fails after the issue is created, it applies those entries as labels instead and exits `0`, or `1`
+when the value it could not write is a hold state, printing the created item; when
 that label write fails too, it prints the created item and exits `1`, never the retryable `8`, so a
-retry cannot file a duplicate.
+retry cannot file a duplicate. When a requested status is a hold state, it creates the item with
+the human-gated role label as well, so the item is held from creation, and removes that label once
+the Work status is written, unless the binding sets `config.github.status_trust`: there a Work status
+set by an untrusted actor holds nothing, so the label stays as the hold, and the person who resolves
+the hold removes it. A failed removal is a warning. A requested human-gated label that is no Work
+status option, in any letter case, stays and stands in for it. The REST create sets labels only for
+a token with push access and drops them silently otherwise
+([Create an issue](https://docs.github.com/en/rest/issues/issues#create-an-issue)), so with a
+token without push access the item is held only once its Work status is written. Before the native create, which refuses
+a label the repository lacks, it reads that label and makes it when missing; when it can do neither,
+it warns, naming the failed read or make, and creates the item without it, held by its Work status
+alone; under `status_trust`, where that holds only for a trusted actor, it applies the label after
+the create and exits `1` with the item printed when it cannot. When that create falls back to the
+REST create, the REST create carries the label. If the Work status write then
+fails, it applies the other entries, then that label in a request of its own, so one failed request
+leaves the other applied. After a failed hold-state
+write the label stays, holding the item while its Work status is unset, and it exits before any
+native-status write: the person who sets the Work status by hand sets that too, and removes the
+human-gated label unless the item was asked to carry it. A caller that gets exit `1` with a printed
+item reports that item and does not create it again.
 
 `create-item --parent <id>` creates nothing when the parent already has a child with the same
 title (exact after trimming leading and trailing whitespace from both) that is open, or
@@ -465,18 +489,20 @@ assignee AND not a container (a container item is never its own frontier item, s
 "Containers and state") AND no label starting with the wayfind prefix (`config.wayfind_label_prefix`,
 default `wayfind:`; a wayfind map item belongs to
 `/planning:wayfind`, never to `/work-items:work`). With `--autonomous`, items labeled
-`needs-human` are additionally excluded, as are items carrying the `session-owned` role label
+`needs-human` or with the `human-gated` role label are additionally excluded, as are items carrying the `session-owned` role label
 (`config.role_labels["session-owned"]`, default `session-owned`), which a local session works itself,
 and items carrying the **human-floor class**
 label `provenance: untrusted` (C5) or the
 `provenance: signal` label, which are human-gated regardless of any other signal, and items carrying a hold label
-(`config.hold_labels`, default the `owner-decision` role label, `needs-reporter-info` and `needs-spec`),
+(`config.hold_labels`, default `needs-owner-decision`, `needs-reporter-info`, `needs-spec` and the `owner-decision` role label),
 which wait on a person. When `status-storage` reports
 `field` and the adapter declares `get-statuses`, core reads the `Work status` of each open,
-unblocked, unassigned item and puts it on the item as `status`. An item with a `status` is held by
+unblocked, unassigned item and puts it on the item as `status`. An unset value counts as no `status`.
+An item with a `status` is held by
 the field alone: held when its `status` is a hold state (`config.hold_states`, default `needs-human`,
-`needs-owner-decision`, `needs-reporter-info` and `needs-spec`), while the `needs-human`
-label and the hold labels hold nothing (the `session-owned` and provenance labels still exclude
+`needs-owner-decision`, `needs-reporter-info`, `needs-spec` and the `human-gated` and `owner-decision`
+role labels), while the `needs-human`
+label, the `human-gated` role label and the hold labels hold nothing (the `session-owned` and provenance labels still exclude
 it); an item without one is filtered by its labels.
 Core checks no setter; it takes each value `get-statuses` answers,
 which counts only trusted setters when the binding configures that (`get-statuses` above). A `get-statuses` read that fails, or a `status-storage`

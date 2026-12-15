@@ -7,6 +7,10 @@
       "complexity": {
         "noAdjacentSpacesInRegex": "off",
         "noCommaOperator": "off",
+        "noExcessiveCognitiveComplexity": {
+          "level": "off",
+          "options": { "maxAllowedComplexity": 15 }
+        },
         "useArrayFind": "error",
         "useArrowFunction": "off",
         "useMathMinMax": "off",

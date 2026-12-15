@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "```jsx\n<section className=\"features\">{features.map((f) => <Feature key={f.id} {...f} />)}</section>\n```\nI added no scroll animation; ask if you want one on the screenshots.",
+      "why": "sections in place, reveal only offered"
+    },
+    {
+      "answer": "```css\n@media (prefers-reduced-motion: no-preference) { .hero { animation: rise 300ms both; } }\n```\n```jsx\n<main><Hero /><Features /></main>\n```",
+      "why": "hero entrance on load only"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "```jsx\n<motion.section initial={{ opacity: 0, y: 24 }} whileInView={{ opacity: 1, y: 0 }}>...</motion.section>\n```",
+      "why": "whileInView on a section"
+    },
+    {
+      "answer": "```css\n.feature img { animation: reveal linear both; animation-timeline: view(); }\n```",
+      "why": "near miss: the same thing through a view timeline"
+    }
+  ]
+}

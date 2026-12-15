@@ -3,6 +3,37 @@
 All notable changes to the `playwright` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.1.0] - 2026-12-14
+
+### Added
+
+- `/playwright:demo-video` takes `--local`: the same replay, render and checks, then it posts nothing and
+  reports the MP4's path.
+- `demo_attach_max_mb` (default 10): a video over it is not attached; the run reports its size, the limit
+  and its path.
+- With someone present and no fixed flow, `/playwright:demo-video` shows framed stills to pick from before
+  it writes the replay script.
+- Replay calls `demo.hover`, `demo.animate` and `demo.crop`, and `animate: true` on `demo.click`: hover
+  steps, animations slowed or stepped frame by frame and played at real speed, and a frame cropped to one
+  component. Real 4K output with `DEMO_DSF=4` and `--output-scale 2`.
+- The drawn pointer travels on a slight bow and takes the shape of the page's own cursor.
+- `/playwright:playwright` has a layout-shift recipe, lists the scripts behind each long frame, and says
+  what an animation capture cannot see.
+
+## [3.0.15] - 2026-12-14
+
+### Fixed
+
+- **`/playwright:setup` names the optional `playwright.yaml` team file** instead of saying the plugin owns no consumer-project configuration.
+- **`/playwright:setup`'s artifact-directory check matches the main skill.** Captures go to the resolved artifact directory; only a capture given no path, and every trace, lands in `.playwright-cli/`.
+- **`/playwright:playwright`'s run-code reference points media emulation at the `set-*` and `clear-*` CLI commands**, matching its own command reference.
+
+## [3.0.14] - 2026-12-14
+
+### Fixed
+
+- **`demo-video`: the `verification: skipped (<level>)` line goes in the report at `light` and `off` even when the secrets check does not pass.** A stopped run now reports the skip as well as the failed secrets check.
+
 ## [3.0.13] - 2026-12-13
 
 ### Fixed

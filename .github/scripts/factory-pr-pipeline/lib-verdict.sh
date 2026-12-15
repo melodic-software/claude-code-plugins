@@ -15,7 +15,7 @@ resolve_verdict_from_run() {
 
   jobs_json="$(gh api --paginate "repos/$repo/actions/runs/$run_id/jobs?per_page=100")"
   verdict_job_conclusion="$(jq -rs '
-    [ .[] | .jobs // [] | .[] | select(.name == "PR Pipeline / Publish Pipeline Verdict" and .status == "completed") ]
+    [ .[] | .jobs // [] | .[] | select(.name == "Review Pull Request / Publish Pipeline Verdict" and .status == "completed") ]
     | sort_by(.id) | last | .conclusion // "missing"' <<<"$jobs_json")"
   if [[ "$verdict_job_conclusion" != "success" ]]; then
     printf 'fail\n'
@@ -24,7 +24,7 @@ resolve_verdict_from_run() {
 
   if [[ "$suite_id" =~ ^[1-9][0-9]*$ ]]; then
     local checks_json check_conclusion
-    checks_json="$(gh api "repos/$repo/check-suites/$suite_id/check-runs?check_name=PR%20Pipeline%20%2F%20Publish%20Pipeline%20Verdict&per_page=20")"
+    checks_json="$(gh api "repos/$repo/check-suites/$suite_id/check-runs?check_name=Review%20Pull%20Request%20%2F%20Publish%20Pipeline%20Verdict&per_page=20")"
     check_conclusion="$(jq -r '[.check_runs // [] | .[] | select(.app.slug == "github-actions" and .status == "completed")] | sort_by(.id) | last | .conclusion // "missing"' <<<"$checks_json")"
     if [[ "$check_conclusion" != "success" ]]; then
       printf 'fail\n'
@@ -34,7 +34,7 @@ resolve_verdict_from_run() {
 
   artifacts_json="$(gh api --paginate "repos/$repo/actions/runs/$run_id/artifacts?per_page=100")"
   artifact_id="$(jq -rs \
-    --arg name "factory-telemetry-pr-pipeline-${pr_number}-${run_attempt}" \
+    --arg name "automation-otel-review-${pr_number}-${run_id}-${run_attempt}" \
     --argjson run_id "$run_id" '
     [ .[] | .artifacts // [] | .[]
       | select(.name == $name and .expired == false and ((.workflow_run.id // 0) == $run_id)) ]
@@ -51,17 +51,11 @@ resolve_verdict_from_run() {
     return 0
   fi
   if ! telemetry_jsonl="$(unzip -p "$tmp_dir/artifact.zip" telemetry.jsonl 2>/dev/null)" || [[ -z "$telemetry_jsonl" ]]; then
-    if ! telemetry_jsonl="$(unzip -p "$tmp_dir/artifact.zip" factory-pr-pipeline-telemetry.jsonl 2>/dev/null)"; then
-      rm -rf "$tmp_dir"
-      printf 'hold\n'
-      return 0
-    fi
-  fi
-  rm -rf "$tmp_dir"
-  [[ -n "$telemetry_jsonl" ]] || {
+    rm -rf "$tmp_dir"
     printf 'hold\n'
     return 0
-  }
+  fi
+  rm -rf "$tmp_dir"
 
   local verified
   # shellcheck disable=SC2016
@@ -70,22 +64,26 @@ resolve_verdict_from_run() {
     --arg attempt "$run_attempt" \
     --arg pr "$pr_number" '
     (any(.[];
-      .kind == "lane-outcome"
-      and .lane == "pr-pipeline"
-      and .stage == "pr-pipeline"
-      and ((.runId // "") | tostring) == $run_id
-      and ((.runAttempt // "") | tostring) == $attempt
-      and .entityKind == "pr"
-      and ((.entityId // "") | tostring) == $pr
-      and .outcome == "success")
+      .schemaVersion == 1
+      and .eventType == "stage.completed"
+      and .stage == "review"
+      and .status == "completed"
+      and ((.workItemRef.id // "") | tostring) == $pr
+      and ((.runRef.id // "") | tostring) == $run_id
+      and ((.runRef.attempt // "") | tostring) == $attempt
+      and .dispatchMetadata.capability == "pull-request-review"
+      and .dispatchMetadata.outcome == "success"
+      and .dispatchMetadata.entityKind == "pr"
+      and ((.dispatchMetadata.entityId // "") | tostring) == $pr
+      and ((.dispatchMetadata.runId // "") | tostring) == $run_id
+      and ((.dispatchMetadata.runAttempt // "") | tostring) == $attempt)
     and any(.[];
       (.resourceSpans[0].scopeSpans[0].spans[0].attributes // []) as $attrs
-      | (($attrs[] | select(.key == "cicd.pipeline.name") | .value.stringValue) == "factory-pr-pipeline")
-      and (($attrs[] | select(.key == "cicd.pipeline.task.name") | .value.stringValue) == "publish-pipeline-verdict")
+      | (($attrs[] | select(.key == "automation.stage") | .value.stringValue) == "review")
+      and (($attrs[] | select(.key == "automation.capability") | .value.stringValue) == "pull-request-review")
+      and (($attrs[] | select(.key == "automation.status") | .value.stringValue) == "pass")
       and (($attrs[] | select(.key == "cicd.pipeline.run.id") | .value.stringValue) == $run_id)
-      and (($attrs[] | select(.key == "cicd.pipeline.task.run.result") | .value.stringValue) == "success")
-      and (($attrs[] | select(.key == "factory.entity.kind") | .value.stringValue) == "pr")
-      and (($attrs[] | select(.key == "factory.entity.id") | .value.stringValue) == $pr)))
+      and ((.resourceSpans[0].scopeSpans[0].spans[0].status.code // 0) == 1)))
     | tostring' <<<"$telemetry_jsonl" 2>/dev/null || printf 'false\n')"
 
   if [[ "$verified" == "true" ]]; then

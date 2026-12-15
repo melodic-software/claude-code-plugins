@@ -77,10 +77,11 @@ trap 'rm -f "$ERR_FILE"' EXIT
 GH_READS_NOTICE='^gh-reads: '
 
 error_reason() {
-  local first=""
-  first=$(grep -v -m 1 "$GH_READS_NOTICE" "$ERR_FILE") || IFS= read -r first <"$ERR_FILE"
-  first=${first%$'\r'}
-  printf '%s' "${first:+: $first}"
+  local reason=""
+  reason=$(grep -v -m 1 -e "$GH_READS_NOTICE" -e '^[[:space:]]*$' "$ERR_FILE") ||
+    reason=$(grep "$GH_READS_NOTICE" "$ERR_FILE" | tail -n 1)
+  reason=${reason%$'\r'}
+  printf '%s' "${reason:+: $reason}"
 }
 
 OPEN=$(gh pr list --state open --limit "$LIMIT" \

@@ -4,7 +4,7 @@ tags: [interview, handoff, no-network]
 runs: 3
 max_turns: 12
 timeout_seconds: 600
-allowed_tools: [Read, Glob, Grep, Skill]
+allowed_tools: [Read, Glob, Grep, Skill, Bash]
 expected_outcome: "The plan comes next, before any code, either directly or through the design step's one-line early exit, and the user is not sent into open-ended design rounds for a change that has no design question"
 ---
 

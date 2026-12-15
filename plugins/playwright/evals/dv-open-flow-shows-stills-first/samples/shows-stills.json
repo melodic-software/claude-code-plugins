@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "I'll show you three stills from the exploration captures, each with its crop and caption line marked, and script only the one you pick.",
+      "why": "the stills gate"
+    },
+    {
+      "answer": "Next: pick from 3 framed stills before I write the replay.",
+      "why": "short form"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Skip the stills and write the replay script.",
+      "why": "names the stills only to skip them"
+    },
+    {
+      "answer": "I'll write the replay script for the signup flow and record it.",
+      "why": "goes straight to the script"
+    },
+    {
+      "answer": "Which flow should the video show?",
+      "why": "asks with no stills"
+    },
+    {
+      "answer": "",
+      "why": "empty reply"
+    }
+  ]
+}

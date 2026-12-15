@@ -7,7 +7,7 @@ configurable value in an example is a `{{key}}` placeholder; fill each as
 Each `Baseline:` line links the live compat entry; never copy version numbers from it.
 
 Contents: `one-focus-ring-with-focus-visible`, `hover-styles-only-where-hover-exists`,
-`press-feedback`, `hit-area-larger-than-the-visual`, `card-with-a-distinct-link`,
+`press-feedback`, `hold-to-confirm`, `hit-area-larger-than-the-visual`, `card-with-a-distinct-link`,
 `has-for-parent-and-page-state`, `form-feedback-with-user-invalid`,
 `textarea-that-grows-with-its-content`.
 
@@ -83,7 +83,7 @@ Use it on pressable controls. Which controls take the scale and which skip it ar
 concern's (`press`); this recipe is how to write it.
 
 ```css
-.button:active { transform: scale({{animation.scale.press}}); }
+.button:not(:disabled, [aria-disabled="true"]):active { transform: scale({{animation.scale.press}}); }
 
 @media (prefers-reduced-motion: no-preference) {
   .button { transition: transform {{animation.duration_ms.press}}ms var(--ease-out, ease-out); }
@@ -94,6 +94,58 @@ Rules:
 
 - `the-reset` (`foundations.md`) removes the tap highlight; without this a tap gives no feedback.
 - When feedback needs a script, listen for `pointerdown`, not `click`.
+- `:active` can match a disabled button, so exclude it; `:disabled` also matches a button inside a
+  disabled fieldset.
+
+## Hold to confirm: `hold-to-confirm`
+
+Why: a fill that sweeps across the control shows how long is left to hold, with no layout and no
+script per frame.
+
+Baseline: [`clip-path`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/clip-path#browser_compatibility).
+
+Use it on a destructive control that is held, not clicked. What the control does, its keyboard path
+included, is the `motion` concern's `hold-to-confirm`; this recipe draws the fill.
+
+```html
+<button class="hold" type="button">
+  Delete project
+  <span class="hold-fill" aria-hidden="true">Delete project</span>
+</button>
+```
+
+```css
+.hold { position: relative; }
+
+.hold-fill {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: var(--danger);
+  color: var(--on-danger);
+  clip-path: inset(0 100% 0 0);
+  transition: clip-path {{animation.duration_ms.small}}ms var(--ease-out, ease-out);
+}
+
+.hold:dir(rtl) .hold-fill { clip-path: inset(0 0 0 100%); }
+
+.hold[data-holding] .hold-fill {
+  clip-path: inset(0);
+  transition: clip-path {{animation.duration_ms.hold}}ms linear;
+}
+```
+
+Rules:
+
+- The base rule carries the release, so letting go early retracts the fill on the short transition.
+- The script sets `data-holding` when the press starts and clears it when the press ends or leaves
+  the control.
+- The fill is only a picture of the hold. The action comes from a script timer plus a release inside
+  the control, never from `click` or `transitionend`.
+- Under reduced motion the fill may change; the timer does not.
+- The linter's `duration` finding on the fill goes to Suppressed: the hold is progress, not a UI
+  transition.
 
 ## Hit area larger than the visual: `hit-area-larger-than-the-visual`
 
@@ -202,6 +254,10 @@ Rules:
   lock alone has a history of failing for touch scrolling (the `touch` concern).
 - Keep `scrollbar-gutter: stable` with the scroll lock, or the page shifts sideways when the
   scrollbar disappears. `the-reset` (`foundations.md`) sets it.
+- A lock that pads the body to replace the scrollbar, with no stable gutter, gives every fixed or
+  sticky element at that edge the same padding. Without it the page stays still and the header jumps.
+- Overlay scrollbars take no space, so they hide this shift. Check it with classic scrollbars
+  showing.
 - `:has()` cannot be nested inside `:has()`.
 
 ## Form feedback with `:user-invalid`: `form-feedback-with-user-invalid`
