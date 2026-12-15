@@ -70,7 +70,9 @@ if sys.platform == "win32":
     from ctypes import wintypes
 
     CREATE_SUSPENDED = 0x4
-    PROCESS_JOB_ACCESS = 0x901  # TERMINATE, SET_QUOTA and SUSPEND_RESUME
+    PROCESS_TERMINATE = 0x1
+    PROCESS_SET_QUOTA = 0x100
+    PROCESS_SUSPEND_RESUME = 0x800
     KERNEL32 = ctypes.WinDLL("kernel32")
     KERNEL32.OpenProcess.restype = wintypes.HANDLE
     KERNEL32.CreateJobObjectW.restype = wintypes.HANDLE
@@ -209,7 +211,8 @@ def start(command: str) -> tuple[subprocess.Popen[str], int]:
     )
     if sys.platform != "win32":
         return process, process.pid
-    handle = KERNEL32.OpenProcess(PROCESS_JOB_ACCESS, False, process.pid)
+    access = PROCESS_TERMINATE | PROCESS_SET_QUOTA | PROCESS_SUSPEND_RESUME
+    handle = KERNEL32.OpenProcess(access, False, process.pid)
     job = KERNEL32.CreateJobObjectW(None, None)
     KERNEL32.AssignProcessToJobObject(job, handle)
     ctypes.WinDLL("ntdll").NtResumeProcess(wintypes.HANDLE(handle))
