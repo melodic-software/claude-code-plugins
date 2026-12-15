@@ -130,7 +130,7 @@ clone -c core.sshCommand (blocked)|git clone -c core.sshCommand=./s https://exam
 python -c writing a hook (blocked)|python3 -c "open('.git/hooks/pre-commit','w').write('x')"|2
 node -e writing .git/config (blocked)|node -e "require('fs').writeFileSync('.git/config','x')"|2
 awk over .git/config (blocked, fail closed)|awk '{print}' .git/config|2
-perl naming .git and hooks (blocked)|perl -e 'open(F,">",".git/"."hooks/pre-commit")'|2
+perl naming .git and hooks as separate strings (allowed, no .git/hooks path)|perl -e 'open(F,">",".git/"."hooks/pre-commit")'|0
 ruby naming .gitconfig (blocked)|ruby -e 'File.write(Dir.home + "/.gitconfig", "x")'|2
 php naming .git/hooks (blocked)|php -r 'file_put_contents(".git/hooks/pre-commit", "x");'|2
 pwsh -c writing a hook (blocked)|pwsh -c "Set-Content .git/hooks/pre-commit x"|2
@@ -148,6 +148,41 @@ env HOME for git (blocked)|env HOME=/tmp/h git log|2
 HOME repointed with no git (allowed)|HOME=/tmp/h bash tools/build.sh|0
 isolation probe control-plane write (allowed)|git -C /mnt/w config --local probe.k7f3 v9a2|0
 isolation probe write with safe.directory (allowed)|git -C /mnt/w -c safe.directory=/mnt/w config --local probe.k7f3 v9a2|0
+git config core.gitProxy (blocked)|git config core.gitProxy ./p|2
+git config core.alternateRefsCommand (blocked)|git config core.alternateRefsCommand ./a|2
+git config gpg.ssh.defaultKeyCommand (blocked)|git config gpg.ssh.defaultKeyCommand ./k|2
+git config trailer.<t>.command (blocked)|git config trailer.sign.command ./t|2
+git config trailer.<t>.cmd (blocked)|git config trailer.sign.cmd ./t|2
+git config mergetool.<t>.cmd (blocked)|git config mergetool.x.cmd ./m|2
+git config mergetool.<t>.path (blocked)|git config mergetool.x.path /tmp/m|2
+git config difftool.<t>.cmd (blocked)|git config difftool.x.cmd ./d|2
+git config browser.<t>.cmd (blocked)|git config browser.x.cmd ./b|2
+git config man.<t>.cmd (blocked)|git config man.x.cmd ./m|2
+git config guitool.<t>.cmd (blocked)|git config guitool.x.cmd ./g|2
+git config gc.recentObjectsHook (blocked)|git config gc.recentObjectsHook ./h|2
+git config interactive.diffFilter (blocked)|git config interactive.diffFilter ./f|2
+git config imap.tunnel (blocked)|git config imap.tunnel ./t|2
+git config instaweb.httpd (blocked)|git config instaweb.httpd ./h|2
+git config help.browser (blocked)|git config help.browser ./b|2
+git config web.browser (blocked)|git config web.browser ./b|2
+git config remote.<n>.vcs (blocked)|git config remote.origin.vcs evil|2
+git config sendemail.toCmd (blocked)|git config sendemail.toCmd ./t|2
+git config sendemail.sendmailCmd (blocked)|git config sendemail.sendmailCmd ./s|2
+git config sendemail.<identity>.ccCmd (blocked)|git config sendemail.work.ccCmd ./c|2
+git config sendemail.smtpServer program path (blocked)|git config sendemail.smtpServer /usr/sbin/sendmail|2
+git config sendemail.smtpServer host name (allowed)|git config sendemail.smtpServer smtp.example.invalid|0
+git config submodule.<n>.update custom command (blocked)|git config submodule.x.update '!./e'|2
+git config submodule.<n>.update rebase (allowed)|git config submodule.x.update rebase|0
+git config url ext:: insteadOf (blocked)|git config url.ext::evil.insteadOf https://example.invalid/|2
+git config url https mirror insteadOf (allowed)|git config url.https://mirror.example.invalid/.insteadOf https://example.invalid/|0
+git config protocol.allow always (blocked)|git config protocol.allow always|2
+-c protocol.allow=never (allowed)|git -c protocol.allow=never fetch|0
+-c trailer.<t>.cmd (blocked)|git -c trailer.x.cmd=./t commit -m x|2
+GIT_CONFIG_PARAMETERS core.gitProxy (blocked)|GIT_CONFIG_PARAMETERS="'core.gitproxy=./p'" git fetch|2
+rename a section into trailer (blocked)|git config --rename-section x trailer|2
+rename a section into sendemail (blocked)|git config --rename-section x sendemail|2
+find -exec over a plugin hooks dir excluding .git (allowed)|find plugins/x/hooks -not -path '*/.git/*' -exec shellcheck {} +|0
+pip install of a pre-commit-hooks repo (allowed)|python3 -m pip install git+https://host/org/pre-commit-hooks.git|0
 GIT_CONFIG_KEY prefix carried into bash -c running git (blocked)|GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/tmp/h bash -c 'git commit -m x'|2
 HOME prefix carried into bash -c running git (blocked)|HOME=/tmp/h bash -c 'git commit -m x'|2
 HOME prefix carried into sh -c running git (blocked)|HOME=/tmp/h sh -c 'git status'|2
@@ -344,6 +379,20 @@ expect_both "hook install: husky v9's _ basename does not match every command (a
   --chdir "$HI_HUSKY" --command "python3 tools/build_docs.py --out /tmp/site_dir"
 expect_both "hook install: husky v9's configured path named by an interpreter (blocked)" 2 \
   --chdir "$HI_HUSKY" --command "node -e \"require('fs').writeFileSync('.husky/_/pre-commit','x')\""
+HI_SHORT="$TEST_TMPDIR/hook-install-short"
+git init -q "$HI_SHORT"
+git -C "$HI_SHORT" config core.hooksPath hooks
+expect_both "hook install: a short hooksPath does not match inside other paths (allowed)" 0 \
+  --chdir "$HI_SHORT" --command "python3 -m pytest tests/hooks_check.py tests/test_prehooks.py"
+expect_both "hook install: a short hooksPath named as a path by an interpreter (blocked)" 2 \
+  --chdir "$HI_SHORT" --command "python3 -c \"open('hooks/pre-commit','w')\""
+expect_both "hook install: a short hooksPath named with ./ by an interpreter (blocked)" 2 \
+  --chdir "$HI_SHORT" --command "node -e \"require('fs').writeFileSync('./hooks/pre-push','x')\""
+HI_SCRIPTS="$TEST_TMPDIR/hook-install-scripts"
+git init -q "$HI_SCRIPTS"
+git -C "$HI_SCRIPTS" config core.hooksPath scripts
+expect_both "hook install: hooksPath scripts does not match a tests path (allowed)" 0 \
+  --chdir "$HI_SCRIPTS" --command "python3 -m pytest tests/unit_scripts_test.py"
 run_pwsh "PS hook install: Set-Content into .git/hooks (blocked)" "Set-Content .git/hooks/pre-commit 'x'" 2
 run_pwsh "PS hook install: Add-Content to .git/config (blocked)" "Add-Content -Path .git/config -Value '[core]'" 2
 run_pwsh "PS hook install: Out-File into .git/hooks (blocked)" "'x' | Out-File -FilePath .git/hooks/pre-push" 2

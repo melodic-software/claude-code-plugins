@@ -23,11 +23,17 @@ hook_config_key() {
 # Keys whose value git runs as a command: https://git-scm.com/docs/git-config
 command_config_key() {
   case "$1" in
-    core.sshcommand | core.pager | core.editor | core.askpass | sequence.editor | diff.external | \
-      credential.helper | gpg.program | uploadpack.packobjectshook) return 0 ;;
+    core.sshcommand | core.pager | core.editor | core.askpass | core.gitproxy | core.alternaterefscommand | \
+      sequence.editor | diff.external | credential.helper | gpg.program | gpg.ssh.defaultkeycommand | \
+      uploadpack.packobjectshook | gc.recentobjectshook | interactive.difffilter | imap.tunnel | \
+      instaweb.browser | instaweb.httpd | help.browser | web.browser | sendemail.tocmd | sendemail.cccmd | \
+      sendemail.headercmd | sendemail.sendmailcmd) return 0 ;;
     diff.*.textconv | diff.*.command | merge.*.driver | filter.*.clean | filter.*.smudge | \
       filter.*.process | credential.*.helper | gpg.*.program | pager.* | remote.*.uploadpack | \
-      remote.*.receivepack) return 0 ;;
+      remote.*.receivepack | remote.*.vcs | trailer.*.command | trailer.*.cmd | mergetool.*.cmd | \
+      mergetool.*.path | difftool.*.cmd | difftool.*.path | browser.*.cmd | browser.*.path | man.*.cmd | \
+      man.*.path | guitool.*.cmd | sendemail.*.tocmd | sendemail.*.cccmd | sendemail.*.headercmd | \
+      sendemail.*.sendmailcmd) return 0 ;;
     *) return 1 ;;
   esac
 }
@@ -45,8 +51,11 @@ hook_config_pair() {
         *) return 0 ;;
       esac
       ;;
-    alias.*) [[ "$v" == '!'* || "$v" == '?' ]] ;;
+    alias.* | submodule.*.update) [[ "$v" == '!'* || "$v" == '?' ]] ;;
     protocol.ext.allow) [[ "$v" != never ]] ;;
+    protocol.allow) [[ "$v" == always || "$v" == '?' ]] ;;
+    url.ext::*.insteadof | url.ext::*.pushinsteadof) return 0 ;;
+    sendemail.smtpserver | sendemail.*.smtpserver) [[ "$v" == */* || "$v" == '?' ]] ;;
     *)
       command_config_key "$k" || return 1
       case "$v" in
@@ -58,7 +67,7 @@ hook_config_pair() {
 }
 
 # shellcheck disable=SC2034  # read by block-no-verify.sh
-CONFIG_SECTIONS_ERE='^(core|hook|include|init|sequence|diff|merge|filter|credential|gpg|pager|alias|remote|uploadpack|protocol)(\.|$)'
+CONFIG_SECTIONS_ERE='^(core|hook|include|init|sequence|diff|merge|filter|credential|gpg|pager|alias|remote|uploadpack|protocol|trailer|mergetool|difftool|browser|man|guitool|gc|interactive|imap|instaweb|help|web|sendemail|submodule|url)(\.|$)'
 GIT_PATH_ERE='\.git[\\/]+(hooks|config)|\.gitconfig|\.config[\\/]+git[\\/]+config|\.githooks|\.husky|git-common-dir|git-path[[:space:]]+(hooks|config)'
 HOME_REPOINT=0
 SEG_HOME_REPOINT=0
@@ -415,6 +424,21 @@ write_target() {
   esac
 }
 
+repo_hooks_path_named() {
+  local lc="$1" p esc
+  local pre=$'(^|[[:space:]\'"=(,])(\\./)?' post=$'(/|$|[[:space:]\'"),;])'
+  repo_hooks_dir_read
+  [[ -n "$REPO_HOOKS_DIR" ]] || return 1
+  for p in "${REPO_HOOKS_DIR,,}" "${REPO_HOOKS_REL,,}"; do
+    [[ -n "$p" ]] || continue
+    esc="${p//\\/\\\\}"
+    esc="${esc//./\\.}"
+    esc="${esc//+/\\+}"
+    [[ "$lc" =~ ${pre}${esc}${post} ]] && return 0
+  done
+  return 1
+}
+
 opaque_writer_check() {
   local cmd="$1" a lc
   shift
@@ -432,11 +456,7 @@ opaque_writer_check() {
     *) return 0 ;;
   esac
   lc="${COMMAND,,}"
-  [[ "$lc" =~ $GIT_PATH_ERE ]] ||
-    [[ "$lc" =~ (^|[^[:alnum:]_])\.git([^[:alnum:]_]|$) && "$lc" == *hooks* ]] ||
-    { repo_hooks_dir_read && [[ -n "$REPO_HOOKS_DIR" && ("$lc" == *"${REPO_HOOKS_DIR,,}"* ||
-      "$lc" == *"${REPO_HOOKS_REL,,}"*) ]]; } ||
-    return 0
+  [[ "$lc" =~ $GIT_PATH_ERE ]] || repo_hooks_path_named "$lc" || return 0
   block "hooks-dir-write" \
     "BLOCKED: $cmd runs code this hook cannot follow, in a command that names a git hooks directory or config file. Write hooks with the repository's hook manager (lefthook install) and config with git config, or ask the user."
 }
