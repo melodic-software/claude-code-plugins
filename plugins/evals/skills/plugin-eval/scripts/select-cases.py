@@ -89,6 +89,8 @@ validate_cases = _load_module("evals_validate_cases", VALIDATE_CASES_PY)
 select_mapping = _load_module("evals_select_mapping", SELECT_MAPPING_PY)
 eval_visibility = _load_module("evals_eval_visibility", EVAL_VISIBILITY_PY)
 
+NO_SIBLINGS: FrozenSet[str] = frozenset()
+
 CaseInfo = collections.namedtuple(
     "CaseInfo",
     (
@@ -106,8 +108,9 @@ CaseInfo = collections.namedtuple(
         "unread_graders",
         "prompt",
         "covers",
+        "siblings",
     ),
-    defaults=(None,),
+    defaults=(None, NO_SIBLINGS),
 )
 
 
@@ -277,6 +280,35 @@ def _case_is_judged_only(case_dir):
     return (yaml_left + len(md_files) - len(paid_files)) == 0
 
 
+def case_siblings(
+    eval_dir: str, case_dir: str, yaml_data: object, prompt_fm: object
+) -> FrozenSet[str]:
+    """Names of the sibling plugins a case loads beside its own, as the
+    validator resolves its `plugins` entries. A sibling is in the case's
+    session as fully as its own plugin, so a bare skill or agent name may
+    name either one, and the sibling's own-case rules reach the case."""
+    found = cast(
+        Optional[Tuple[object, str]],
+        validate_cases.case_plugins(
+            yaml_data if isinstance(yaml_data, dict) else None,
+            prompt_fm if isinstance(prompt_fm, dict) else None,
+        ),
+    )
+    value = found[0] if found else None
+    if not isinstance(value, list):
+        return frozenset()
+    root = cast(Optional[Path], validate_cases.sibling_root(eval_dir))
+    names: Set[str] = set()
+    for entry in cast(List[object], value):
+        if isinstance(entry, str):
+            sibling = cast(
+                Optional[Path], validate_cases.sibling_plugin(root, case_dir, entry)
+            )
+            if sibling:
+                names.add(sibling.name)
+    return frozenset(names)
+
+
 def load_case(repo_root, plugin, eval_dir, case_dir):
     """Load one eval case into a CaseInfo record."""
     rel_from_eval = os.path.relpath(case_dir, eval_dir).replace(os.sep, "/")
@@ -330,23 +362,32 @@ def load_case(repo_root, plugin, eval_dir, case_dir):
     if not name:
         name = os.path.basename(case_dir)
 
+    siblings = case_siblings(
+        cast(str, eval_dir),
+        cast(str, case_dir),
+        cast(object, yaml_data),
+        cast(object, prompt_fm),
+    )
     graders = validate_cases.collect_graders(case_dir, rel_from_eval, yaml_data, [])
     prompt_file = "prompt.md" if os.path.isfile(prompt_path) else "case.yaml"
     refs = case_skills.references(prompt, prompt_file, tag_sources, graders)
-    skills = case_skills.skills_under_test(
-        prompt, prompt_file, tag_sources, graders, plugin
-    )
-    skill_prefixes = {
-        case_skills.resolve(ref, plugin)
-        for ref in refs
-        if ref.kind == "skill" and ref.prefix
-    }
-    agents = {case_skills.resolve(ref, plugin) for ref in refs if ref.kind == "agent"}
-    agent_prefixes = {
-        case_skills.resolve(ref, plugin)
-        for ref in refs
-        if ref.kind == "agent" and ref.prefix
-    }
+
+    def resolved(kind: str, prefix_only: bool = False) -> Set[Tuple[str, str]]:
+        found: Set[Tuple[str, str]] = set()
+        for ref in cast(List[Any], refs):
+            if ref.kind == kind and (ref.prefix or not prefix_only):
+                owners: Tuple[str, ...] = (
+                    (cast(str, plugin), *siblings)
+                    if ref.plugin is None
+                    else (ref.plugin,)
+                )
+                found.update((owner, ref.name) for owner in owners)
+        return found
+
+    skills = resolved("skill")
+    skill_prefixes = resolved("skill", prefix_only=True)
+    agents = resolved("agent")
+    agent_prefixes = resolved("agent", prefix_only=True)
 
     has_skill_grader = False
     unread_graders = []
@@ -389,6 +430,7 @@ def load_case(repo_root, plugin, eval_dir, case_dir):
         unread_graders=tuple(unread_graders),
         prompt=prompt,
         covers=covers,
+        siblings=siblings,
     )
 
 
@@ -806,7 +848,9 @@ def select_cases(repo_root, diff_base, merge_base, refusals=True):
             c for c in all_cases if select_mapping._case_covers_skill(c, skill_key)
         ]
         trigger_cases = [
-            c for c in cases_by_plugin.get(plugin, []) if c.is_trigger_or_no_fire
+            c
+            for c in all_cases
+            if c.is_trigger_or_no_fire and (c.plugin == plugin or plugin in c.siblings)
         ]
         changes = {
             path: case_covers.merge_groups(groups)

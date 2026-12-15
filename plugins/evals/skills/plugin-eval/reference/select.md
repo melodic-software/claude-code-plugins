@@ -54,6 +54,12 @@ a skill token's change of form (`plugin:skill` against `/plugin:skill`; a token 
 has the slash or its plugin part names a repository plugin, so a different skill still counts),
 and each decided-term swap. Any other wording change keeps the rule above.
 
+A case that loads a sibling plugin (a `plugins` entry such as `../../../songwriting` that
+`/evals:validate` passes) has that plugin in its session as fully as its own, so the sibling's
+rules reach it: a bare skill or agent name in the case names a skill of either plugin, and a
+`description` or `when_to_use` cut in the sibling runs the case when it is a triggering or no-fire
+case. Such a case is listed under its own plugin, usually as `suite-only:`.
+
 ## Run it
 
 ```bash

@@ -1152,6 +1152,12 @@ def check_plugins(case_dir, root, eval_dir, value, case, path, findings):
                 "symlink, named by a relative path that climbs to their shared "
                 "parent and no further through no symlink"
             )
+        elif PurePath(entry).anchor:
+            message = (
+                "it is an absolute path, which names the plugin in this checkout "
+                "only, so it does not resolve in CI's copy of the plugin; name it "
+                "relative to the case's directory"
+            )
         elif target == real_root or (
             target != real_case and _within(real_case, target)
         ):

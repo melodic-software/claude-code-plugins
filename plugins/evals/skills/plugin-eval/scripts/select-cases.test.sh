@@ -16,4 +16,5 @@ rc=0
 "$PYTHON" "$SCRIPT_DIR/test_select_cases_mapping.py" || rc=$?
 "$PYTHON" "$SCRIPT_DIR/test_select_cases_compare.py" || rc=$?
 "$PYTHON" "$SCRIPT_DIR/test_select_cases_covers.py" || rc=$?
+"$PYTHON" "$SCRIPT_DIR/test_select_cases_siblings.py" || rc=$?
 exit "$rc"
