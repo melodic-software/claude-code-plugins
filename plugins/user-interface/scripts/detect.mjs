@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { readLayers, resolve } from "./lib/config-cascade.mjs";
 import { installed } from "./lib/installed.mjs";
 import { validate } from "./lib/routing-validate.mjs";
+import { walkFiles } from "./lib/walk.mjs";
 import { parse as parseYaml } from "./lib/yaml-subset.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -21,10 +22,18 @@ const PACKAGES = [
   "react-bootstrap", "vuetify", "tailwindcss", "daisyui", "styled-components", "@emotion/react",
   "chalk", "kleur", "picocolors", "ink", "@clack/prompts", "@inquirer/prompts", "ora", "boxen", "cli-table3", "blessed", "figlet",
 ];
+/** The stacks a routing row's `stack` may name, each the name of the package a project on it depends on. */
+const STACKS = ["expo"];
+/** Expo also publishes its plugin from its own marketplace: https://docs.expo.dev/skills/ */
+const VENDOR_COPIES = { "expo@claude-plugins-official": ["expo@expo-plugins"] };
 const TOKEN_FILE = /(^|[.-])tokens?\.json$|\.tokens$|^style-dictionary\.config\./i;
 const TOKEN_DIRS = ["", "tokens", "design", "styles", "src/styles"];
 const DOC_FILE = /^(design|design-system|styleguide|style-guide)\.md$/i;
 const DOC_DIRS = ["", "docs"];
+/** The top-level keys of https://github.com/google-labs-code/design.md/blob/main/docs/spec.md#schema
+ * (as of 2026-12-13; recheck when that spec's version leaves alpha). */
+const DESIGN_DOC_TOKENS = ["colors", "typography", "rounded", "spacing", "motion", "components"];
+const DESIGN_DOC_KEYS = ["version", "name", "description", "omitted", ...DESIGN_DOC_TOKENS];
 const BROWSERSLIST_FILES = [".browserslistrc", "browserslist"];
 const BROWSERSLIST_MAX_BYTES = 64 * 1024;
 const STYLELINT_CONFIG = /^(\.stylelintrc(\.(json|ya?ml|js|cjs|mjs))?|stylelint\.config\.(js|cjs|mjs|ts|cts|mts))$/;
@@ -33,8 +42,6 @@ const ESLINT_CSS = ["@eslint/css", "eslint-plugin-css"];
 const CSS_IN_JS = ["styled-components", "@emotion/react", "@emotion/styled", "@vanilla-extract/css", "@stitches/react", "@linaria/core", "@pandacss/dev"];
 const STYLE_EXT = { ".css": "css", ".scss": "scss", ".sass": "sass", ".less": "less", ".styl": "stylus" }; // spellchecker:disable-line
 const COMPONENT_EXT = { ".vue": "vue", ".svelte": "svelte", ".astro": "astro" };
-const SKIP_DIRS = new Set(["node_modules", "dist", "build", "coverage", "out"]);
-const MAX_ENTRIES = 20_000;
 
 const { values: opts } = parseArgs({
   options: {
@@ -105,32 +112,62 @@ function hasStyleBlock(file) {
 
 function styleFiles(deps) {
   const kinds = new Set(deps.some((d) => CSS_IN_JS.includes(d)) ? ["css-in-js"] : []);
-  const stack = [opts.project];
-  let seen = 0;
-  while (stack.length && seen < MAX_ENTRIES) {
-    let entries;
-    const dir = stack.pop();
-    try {
-      entries = readdirSync(dir, { withFileTypes: true });
-    } catch {
-      continue;
-    }
-    for (const e of entries) {
-      if (++seen > MAX_ENTRIES) break;
-      const path = join(dir, e.name);
-      const lower = e.name.toLowerCase();
-      if (e.isDirectory()) {
-        if (!lower.startsWith(".") && !SKIP_DIRS.has(lower)) stack.push(path);
-        continue;
-      }
-      if (!e.isFile()) continue;
-      const ext = extname(lower);
-      if (STYLE_EXT[ext]) kinds.add(STYLE_EXT[ext]);
-      else if (lower.endsWith(".css.ts")) kinds.add("css-in-js");
-      else if (COMPONENT_EXT[ext] && !kinds.has(COMPONENT_EXT[ext]) && hasStyleBlock(path)) kinds.add(COMPONENT_EXT[ext]);
-    }
+  for (const path of walkFiles(opts.project)) {
+    const lower = path.toLowerCase();
+    const ext = extname(lower);
+    if (STYLE_EXT[ext]) kinds.add(STYLE_EXT[ext]);
+    else if (lower.endsWith(".css.ts")) kinds.add("css-in-js");
+    else if (COMPONENT_EXT[ext] && !kinds.has(COMPONENT_EXT[ext]) && hasStyleBlock(path)) kinds.add(COMPONENT_EXT[ext]);
   }
   return [...kinds].sort();
+}
+
+/** A markdown document's front matter and each of its ```yaml blocks, as lists of lines. */
+function yamlBlocks(text) {
+  const lines = text.replace(/^\uFEFF/, "").split(/\r?\n/);
+  const close = lines[0] === "---" ? lines.indexOf("---", 1) : -1;
+  const blocks = close > 0 ? [lines.slice(1, close)] : [];
+  let fence = null;
+  for (const line of lines.slice(close + 1)) {
+    const [, run, info] = line.match(/^ {0,3}(`{3,}(?!.*`)|~{3,})(.*)$/) ?? [];
+    if (fence) {
+      if (run?.startsWith(fence.run) && !info.trim()) fence = null;
+      else fence.body.push(line);
+    } else if (run) {
+      fence = { run, body: [] };
+      if (/^yaml(\s|$)/i.test(info.trim())) blocks.push(fence.body);
+    }
+  }
+  return blocks;
+}
+
+/** A yaml block's top-level keys in order, or null when a line at the left margin is not one. */
+function topLevelKeys(lines) {
+  const keys = [];
+  for (const line of lines) {
+    if (/^(\s|#|-|$)/.test(line)) continue;
+    const key = line.match(/^(["']?)([\w-]+)\1\s*:(\s|$)/)?.[2];
+    if (!key) return null;
+    keys.push(key);
+  }
+  return keys;
+}
+
+/** The token YAML each DESIGN.md holds. The spec merges every block; counting only a block whose
+ * keys are all in its schema is this script's own guard against unrelated yaml examples. */
+function designDocTokens(docs) {
+  return docs.flatMap((path) => {
+    const file = join(opts.project, path);
+    if (!/(^|\/)design\.md$/i.test(path) || !isFile(file) || escapesProject(file)) return [];
+    const found = yamlBlocks(readFileSync(file, "utf8"))
+      .map(topLevelKeys)
+      .filter((keys) => keys?.every((k) => DESIGN_DOC_KEYS.includes(k)))
+      .flat();
+    if (!found.some((k) => DESIGN_DOC_TOKENS.includes(k))) return [];
+    const keys = [...new Set(found)];
+    const twice = keys.filter((k) => found.indexOf(k) !== found.lastIndexOf(k));
+    return [{ path, keys, errors: twice.map((k) => `duplicate top-level key ${k}`) }];
+  });
 }
 
 function projectSignals() {
@@ -138,16 +175,19 @@ function projectSignals() {
   const pkg = isMapping(json) ? json : {};
   const deps = Object.keys({ ...pkg.dependencies, ...pkg.devDependencies, ...pkg.peerDependencies });
   const match = (d) => PACKAGES.some((p) => (p.endsWith("/") ? d.startsWith(p) : d === p));
+  const docs = DOC_DIRS.flatMap((d) => filesIn(d, DOC_FILE));
   return {
     tokens: TOKEN_DIRS.flatMap((d) => filesIn(d, TOKEN_FILE)),
     packages: deps.filter(match).sort(),
     components_json: existsSync(join(opts.project, "components.json")),
     storybook: isDir(join(opts.project, ".storybook")),
-    docs: DOC_DIRS.flatMap((d) => filesIn(d, DOC_FILE)),
+    docs,
     mcp_servers: Object.keys(readJson(join(opts.project, ".mcp.json"))?.mcpServers ?? {}).sort(),
     browserslist: browserslist(pkg),
     lint: lint(pkg, deps),
     style_files: styleFiles(deps),
+    stack: STACKS.filter((s) => deps.includes(s)),
+    design_doc_tokens: designDocTokens(docs),
   };
 }
 
@@ -430,7 +470,7 @@ const lists = {
   pluginList: once(() => fromFileOr(opts["plugin-list-json"], ["plugin", "list", "--json"])),
   mcpList: once(() => fromFileOr(opts["mcp-list"], ["mcp", "list"])),
 };
-const detectRows = (rows) => installed(rows, { pluginRoot: ROOT, home: opts.home, projectDir: opts.project, projectMcpServers: project.mcp_servers, ...lists });
+const detectRows = (rows) => installed(rows, { pluginRoot: ROOT, home: opts.home, projectDir: opts.project, projectMcpServers: project.mcp_servers, vendorCopies: VENDOR_COPIES, ...lists });
 const presence = (rows) => {
   const { installed: ids } = detectRows(rows.map((r, i) => ({ ...r, id: `${r.id}\u0000${i}` })));
   return rows.map((r, i) => (ids ? ids.includes(`${r.id}\u0000${i}`) : null));

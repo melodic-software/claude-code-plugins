@@ -3,6 +3,12 @@
 All notable changes to the `powershell-format` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [4.0.4] - 2026-12-15
+
+### Fixed
+
+- The pre-commit format check no longer refuses a commit with "Invalid Range" when a formatting rule makes the last of the changed lines shorter, such as an indented line added at the top level or a line that ends in a semicolon.
+
 ## [4.0.3] - 2026-12-14
 
 ### Changed

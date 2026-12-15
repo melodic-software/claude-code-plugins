@@ -18,8 +18,8 @@ test("a Claude step with leg-timeout-minutes states the same minutes in its prea
         const where = `${file}#${id} "${step.name}"`;
         const preamble = String(step.with.preamble ?? "").trimEnd();
         assert.ok(preamble, `${where}: no preamble`);
-        const stated = /\b(\d+) minutes?\b/.exec(preamble)?.[1];
-        assert.equal(stated, String(leg), `${where}: preamble minutes`);
+        const stated = [...preamble.matchAll(/\bturns and (\d+) minutes?\b/g)].map((match) => match[1]);
+        assert.deepEqual(stated, [String(leg)], `${where}: preamble timeout minutes`);
         checked++;
       }
     }

@@ -1,5 +1,29 @@
 # Changelog: session-flow plugin
 
+## [11.7.2] - 2026-12-15
+
+### Fixed
+
+- An observer receipt (a finding auto-send has sent or queued) now offers `9` Dismiss beside `6` Not relevant and `8` Details. Dismiss clears the receipt, records `dismissed` and appends a `Dismissed` ledger line without adding the finding to the not-relevant list, so a still-relevant warning such as a context crossing can be cleared without marking it not relevant; a context, usage-limit, loop or collision finding shows again the next time its check reports it.
+
+## [11.7.1] - 2026-12-15
+
+### Changed
+
+- **The observer's heavy-zone context note reassures the agent when auto-compaction is on.** When the context snapshot's basis is the auto-compact window, the note's second line says context use is no reason to stop or trim the task, and leaves any compact, clear or handoff choice to the fix line's natural break. With auto-compaction off or unknown the note is unchanged.
+
+## [11.7.0] - 2026-12-15
+
+### Added
+
+- **`continue-in-background`: unattended launches pass an appended system prompt.** `claude --bg` now adds `--append-system-prompt-file` with `reference/unattended-appended-prompt.md`. On Claude Fable 5 and Fable 5.1 it says to take reversible steps that follow from the request without asking (permission rules, the merge policy and the stop list still decide) and to finish promised work before ending a turn; other models skip those two paragraphs. On Claude Fable 5 models it also says to pause only for a destructive action, a scope change or input only the person can give, and check each phase with a fresh-context verifier.
+
+## [11.6.4] - 2026-12-14
+
+### Changed
+
+- The stage map lets an interface audit go straight to `/corrections:codify`, because a correction that becomes a check has no change of its own to verify.
+
 ## [11.6.3] - 2026-12-14
 
 ### Changed

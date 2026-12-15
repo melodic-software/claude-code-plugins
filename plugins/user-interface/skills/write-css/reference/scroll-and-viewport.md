@@ -11,10 +11,12 @@ Each `Baseline:` line links the live compat entry; never copy version numbers fr
 - [Carousel on native scroll: `carousel-on-native-scroll`](#carousel-on-native-scroll-carousel-on-native-scroll)
 - [Scroll area between a fixed header and footer: `scroll-area-between-a-fixed-header-and-footer`](#scroll-area-between-a-fixed-header-and-footer-scroll-area-between-a-fixed-header-and-footer)
 - [Styles that apply only when a scroller overflows: `styles-that-apply-only-when-a-scroller-overflows`](#styles-that-apply-only-when-a-scroller-overflows-styles-that-apply-only-when-a-scroller-overflows)
+- [Progress line that follows scroll: `progress-line-that-follows-scroll`](#progress-line-that-follows-scroll-progress-line-that-follows-scroll)
 - [Anchor targets that clear a sticky header: `anchor-targets-that-clear-a-sticky-header`](#anchor-targets-that-clear-a-sticky-header-anchor-targets-that-clear-a-sticky-header)
 - [No rubber-band bounce on desktop: `no-rubber-band-bounce-on-desktop`](#no-rubber-band-bounce-on-desktop-no-rubber-band-bounce-on-desktop)
 - [Content clear of the notch: `content-clear-of-the-notch`](#content-clear-of-the-notch-content-clear-of-the-notch)
 - [Full height that browser chrome cannot cover: `full-height-that-browser-chrome-cannot-cover`](#full-height-that-browser-chrome-cannot-cover-full-height-that-browser-chrome-cannot-cover)
+- [Bottom bar that follows the keyboard: `bottom-bar-that-follows-the-keyboard`](#bottom-bar-that-follows-the-keyboard-bottom-bar-that-follows-the-keyboard)
 - [Gesture surface that claims only its axis: `gesture-surface-that-claims-only-its-axis`](#gesture-surface-that-claims-only-its-axis-gesture-surface-that-claims-only-its-axis)
 - [Nothing wider than the viewport: `nothing-wider-than-the-viewport`](#nothing-wider-than-the-viewport-nothing-wider-than-the-viewport)
 - [Scrollbars styled only inside small scrollers: `scrollbars-styled-only-inside-small-scrollers`](#scrollbars-styled-only-inside-small-scrollers-scrollbars-styled-only-inside-small-scrollers)
@@ -26,7 +28,8 @@ Why: the carousel is a real scroll container, so swipe, trackpad, keyboard and m
 any script loads.
 
 Baseline: [`scroll-snap-type`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/scroll-snap-type#browser_compatibility),
-[`::scroll-button()`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/::scroll-button#browser_compatibility).
+[`::scroll-button()`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/::scroll-button#browser_compatibility),
+[`scrollend`](https://developer.mozilla.org/en-US/docs/Web/API/Element/scrollend_event#browser_compatibility).
 
 Use it for any horizontal row of cards.
 
@@ -63,12 +66,28 @@ never the page.
 ```js
 const carousel = document.querySelector(".carousel");
 const [prev, next] = document.querySelectorAll("[data-carousel-dir]");
-const sign = getComputedStyle(carousel).direction === "rtl" ? -1 : 1;
+const rtl = getComputedStyle(carousel).direction === "rtl";
+const slides = [...carousel.children];
+
+// How far a slide sits from its snapped position, measured now.
+const offset = (slide) => {
+  const box = carousel.getBoundingClientRect();
+  const item = slide.getBoundingClientRect();
+  const pad = parseFloat(getComputedStyle(carousel).scrollPaddingInlineStart) || 0;
+  return rtl ? item.right - box.right + pad : item.left - box.left - pad;
+};
+
+const nearest = () => slides.reduce(
+  (best, slide, i) => (Math.abs(offset(slide)) < Math.abs(offset(slides[best])) ? i : best), 0);
+
+let index = nearest();
 
 const step = (dir) => {
-  const card = carousel.firstElementChild.getBoundingClientRect().width;
-  carousel.scrollBy({ left: sign * dir * card });
+  index = Math.min(Math.max(index + dir, 0), slides.length - 1);
+  carousel.scrollBy({ left: offset(slides[index]) });
 };
+
+const settled = () => { index = nearest(); };
 
 const sync = () => {
   const max = carousel.scrollWidth - carousel.clientWidth;
@@ -76,6 +95,16 @@ const sync = () => {
   prev.disabled = scrolled <= 1;
   next.disabled = scrolled >= max - 1;
 };
+
+if ("onscrollend" in window) {
+  carousel.addEventListener("scrollend", settled);
+} else {
+  let timer;
+  carousel.addEventListener("scroll", () => {
+    clearTimeout(timer);
+    timer = setTimeout(settled, 150);
+  }, { passive: true });
+}
 
 prev.addEventListener("click", () => step(-1));
 next.addEventListener("click", () => step(1));
@@ -87,6 +116,10 @@ Rules:
 
 - Never move slides with `transform`, and never handle wheel or touch events yourself.
 - Match `scroll-padding-inline` to `padding-inline` so a snapped card lines up with page content.
+- Each press steps the pending `index`, never the live scroll offset: a new scroll aborts the one
+  still running, so stepping from the offset loses presses. The index is read again from the page
+  once scrolling settles, which also covers a swipe.
+- Check by hand: press next three times quickly; the carousel moves three slides.
 - CSS-drawn arrows and dots (`::scroll-button()`, `::scroll-marker`) can replace the script only
   where the target supports them; check their compat entries first.
 
@@ -139,19 +172,35 @@ Rules:
 Why: a scroll timeline only runs when there is something to scroll, so the edges fade only then,
 replacing a `ResizeObserver` comparing `scrollWidth` with `clientWidth`.
 
-Baseline: [`animation-timeline`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/animation-timeline#browser_compatibility).
+Baseline: [`animation-timeline`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/animation-timeline#browser_compatibility),
+[`mask-composite`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/mask-composite#browser_compatibility).
 
-Use it on any row that may or may not fit: tabs, a toolbar, a table wrapper.
-
-A fade over a scrollable list restricts the viewable area and cuts off content the user is
-scrolling to read. A fade on a scroller is allowed only on these terms:
+Use it on a row of items that may or may not fit, such as tabs, chips or a toolbar. A fade is allowed
+only on these five terms:
 
 - Never fade a scroller statically. The fade exists only while there is more to scroll.
 - Clear each edge where no content remains: the start edge is sharp at the start, the end edge at
   the end.
 - Never make the fade the only scroll cue. Keep a scrollbar, a partly visible next item or an
-  arrow beside it.
-- Keep focus rings outside the masked band, so a focused item at the edge is not faded with it.
+  arrow beside it. With the scrollbar hidden, that cue keeps 3:1 contrast against the colors next
+  to it.
+- Keep focus rings out of the fade. Mask only the two bands, never the whole box with one gradient,
+  which cuts off the scroller's own focus outline. When the scroller snaps or holds focusable items,
+  set `scroll-padding` to the fade length, so an item scrolled into view stops clear of the band.
+- Use an edge shadow instead of a fade when the content has to stay legible up to the edge (a list
+  to read, long text, a table, a form), or when fixed chrome bounds the scroller (a dialog's header
+  and footer, a sticky table header). A fade there cuts off what the user is scrolling to read. A
+  fade suits a row of items, a background that is not one solid color, and a scroller with no
+  visible boundary. When neither side applies, a vertical scroller takes the shadow and a row takes
+  the fade.
+
+How to build the shadow, and the choice in more detail:
+
+- **Pointer**: Chrome for Developers, "Scrollability affordance hints", "Choosing between a shadow
+  and a fade",
+  <https://developer.chrome.com/docs/modern-web-guidance/guides/ui-atoms/scrollability-affordance-hints>.
+- **Pointer**: WCAG 2.2, Understanding Success Criterion 1.4.11 Non-text Contrast,
+  <https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html>.
 
 Register the two lengths and give the keyframes different ends, so only the side that still has
 content fades:
@@ -177,16 +226,16 @@ content fades:
 
 .scroller-edges {
   overflow-x: auto;
+  scroll-padding-inline: {{css.edge_fade.length}};
   animation: edges linear;
   animation-timeline: scroll(self inline);
-  mask-image: linear-gradient(
-    to right,
-    transparent,
-    oklch(0 0 none) var(--fade-start),
-    oklch(0 0 none) calc(100% - var(--fade-end)),
-    transparent
-  );
+  mask:
+    linear-gradient(oklch(0 0 none), oklch(0 0 none)) no-clip subtract,
+    linear-gradient(to right, oklch(0 0 none), transparent) left / var(--fade-start) 100% no-repeat no-clip,
+    linear-gradient(to left, oklch(0 0 none), transparent) right / var(--fade-end) 100% no-repeat no-clip;
 }
+
+.scroller-edges:dir(rtl) { mask-size: auto, var(--fade-end) 100%, var(--fade-start) 100%; }
 ```
 
 Rules:
@@ -196,8 +245,90 @@ Rules:
 - Any value can go in the keyframes, keywords included, such as flipping a row to `row-reverse`
   when it overflows.
 - Write no fallback. Without scroll timelines the row scrolls without the fade.
-- Gradient directions have no logical keyword, so `to right` stays physical: for right-to-left
-  text, repeat the `mask-image` with `to left` in a `:dir(rtl)` rule.
+- The first mask layer keeps everything, and the other two take one band away from it. `no-clip` is
+  what lets the scroller's own outline show past its border box.
+- Mask positions and gradient directions have no logical keyword, so the bands stay physical, and the
+  `:dir(rtl)` rule swaps their lengths.
+
+## Progress line that follows scroll: `progress-line-that-follows-scroll`
+
+Why: the browser ties the line to the scroll position itself, with no scroll listener and no
+component state.
+
+Baseline: [`animation-timeline`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/animation-timeline#browser_compatibility),
+[`animation-range`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/animation-range#browser_compatibility).
+
+Use it for a line that fills beside an article as it is read, or for a bar that shows how far down
+the page the reader is.
+
+```html
+<div class="reading-progress" aria-hidden="true"></div>
+
+<div class="article">
+  <div class="article-line" aria-hidden="true"></div>
+  <div>…</div>
+</div>
+```
+
+```css
+.article { display: flex; }
+
+/* Decoration: finished by default */
+.article-line {
+  inline-size: {{css.border_px.strong}}px;
+  background: currentColor;
+  transform-origin: top;
+}
+
+/* Information: hidden by default */
+.reading-progress {
+  display: none;
+  position: fixed;
+  inset-block-start: 0;
+  inset-inline: 0;
+  block-size: {{css.border_px.strong}}px;
+  background: currentColor;
+  transform-origin: left;
+}
+
+.reading-progress:dir(rtl) { transform-origin: right; }
+
+@keyframes fill-down {
+  from { scale: 1 0; }
+}
+
+@keyframes fill-across {
+  from { scale: 0 1; }
+}
+
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .article-line {
+      animation: fill-down linear both;
+      animation-timeline: view();
+      animation-range: entry-crossing;
+    }
+
+    .reading-progress {
+      display: block;
+      animation: fill-across linear both;
+      animation-timeline: scroll(root);
+    }
+  }
+}
+```
+
+Rules:
+
+- `linear` keeps the line level with the scroll position. Any other curve makes it run ahead or
+  trail.
+- `entry-crossing` runs from the moment the line's start edge meets the bottom of the viewport until
+  its end edge does, so the fill keeps pace with the content entering the screen.
+- `both` holds the empty line before the range and the finished one after it.
+- The two fallbacks differ on purpose. A decorative line without support is drawn in full. A progress
+  indicator carries information, so it is never shown finished: it stays hidden, or a scroll listener
+  writes one transform per frame, never component state (the `web-performance` concern, "Nothing
+  re-renders per frame").
 
 ## Anchor targets that clear a sticky header: `anchor-targets-that-clear-a-sticky-header`
 
@@ -252,7 +383,8 @@ Rules:
 - Use the `-y` longhand. `overscroll-behavior-x: none` also turns off swipe to go back.
 - Give inner scroll containers, such as a sheet, a chat list or a sidebar,
   `overscroll-behavior: contain`. They keep their own bounce and stop the page behind them moving.
-  Never use a `touchmove` listener with `preventDefault()` for this.
+  Never use a `touchmove` listener with `preventDefault()` for this. The one place such a listener
+  belongs is a sheet being dragged: `gesture-surface-that-claims-only-its-axis`.
 - The coarse-pointer reset is for a scrolling document, where pull-to-refresh is welcome on a
   phone. An app shell with its own scroll areas, a drawer the user drags down or a canvas keeps
   `none` at every pointer type, and leaves out the `@media (any-pointer: coarse)` block.
@@ -333,6 +465,53 @@ Rules:
 - **As of**: 2026-10-29
 - **Recheck trigger**: Tailwind renames these classes or changes the unit one compiles to.
 
+## Bottom bar that follows the keyboard: `bottom-bar-that-follows-the-keyboard`
+
+Why: where the browser ignores `interactive-widget`, the keyboard covers whatever is pinned to the
+bottom.
+
+Baseline: [`interactive-widget`](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/meta/name/viewport#browser_compatibility),
+[`VisualViewport`](https://developer.mozilla.org/en-US/docs/Web/API/VisualViewport#browser_compatibility).
+
+Use it on a fixed composer, form footer or bottom sheet with an input, while the browser target
+includes a browser that ignores the tag.
+
+```css
+.composer {
+  position: fixed;
+  inset-inline: 0;
+  inset-block-end: var(--keyboard-inset, 0px);
+}
+```
+
+```js
+function followKeyboard(element) {
+  const viewport = window.visualViewport;
+  if (!viewport) return () => {};
+  const update = () => {
+    if (viewport.scale > 1) return; // pinch zoom shrinks the visual viewport too
+    const covered = Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop);
+    element.style.setProperty("--keyboard-inset", `${covered}px`);
+  };
+  viewport.addEventListener("resize", update);
+  viewport.addEventListener("scroll", update);
+  update();
+  return () => {
+    viewport.removeEventListener("resize", update);
+    viewport.removeEventListener("scroll", update);
+  };
+}
+```
+
+Rules:
+
+- Keep the meta tag. Where it works the difference is zero and the script moves nothing.
+- Skip the update while the page is pinch-zoomed, or zoom reads as a keyboard.
+- Call the returned function when the sheet or composer closes.
+- Put no transition on the offset: it would trail the keyboard.
+- Cap a sheet's height at `calc(100dvh - var(--keyboard-inset, 0px))`, so its top stays on screen.
+- Check it on a phone (the `touch` concern, "7. Verify on hardware").
+
 ## Gesture surface that claims only its axis: `gesture-surface-that-claims-only-its-axis`
 
 Why: `touch-action` tells the browser which pans it keeps, so a swipe on a carousel or a drag on a
@@ -348,10 +527,22 @@ sheet, a slider, a canvas.
   touch-action: pan-y; /* the carousel handles horizontal; the browser keeps vertical */
 }
 .drag-surface {
-  touch-action: none;  /* a custom gesture (a drag-to-dismiss sheet, a slider, a canvas) owns every axis */
+  touch-action: none;  /* a custom gesture (a slider, a canvas, a sheet with nothing inside it that scrolls) owns every axis */
 }
 .vertical-sheet-handle {
   touch-action: pan-x; /* the sheet handles vertical drags; horizontal stays with the browser */
+}
+```
+
+A bottom sheet whose content scrolls switches at the scroll edge:
+
+```css
+.sheet-content {
+  overflow-y: auto;
+  touch-action: pan-x pan-y; /* scrolled away from the top: the browser scrolls */
+}
+.sheet-content[data-at-top] {
+  touch-action: pan-x pan-down; /* at the top: the sheet takes the downward pull, the browser still scrolls the content */
 }
 ```
 
@@ -363,6 +554,16 @@ Rules:
 - An element that needs both axes (a map, a canvas) takes `none` only once a tap activates it,
   unless `touch.both_axes_activation` is `always-active`: the touch concern's rule "Elements that
   need both axes tap to activate".
+- A bottom sheet whose content scrolls never takes `none` on the scroller or on anything inside it.
+  At the scroll edge it claims only the dismiss direction, as above. Set the attribute when the
+  scroll position reaches or leaves the edge: a change made during a gesture has no effect on that
+  gesture.
+- `pan-down` names the scroll direction, so the finger moves up. Where the browser target includes a
+  browser without it
+  ([`touch-action`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/touch-action#browser_compatibility)),
+  add a non-passive `touchmove` listener that calls `preventDefault()` only while the sheet is being
+  dragged, and remove it when the sheet closes. This is the one exception to the rule against that
+  listener in `no-rubber-band-bounce-on-desktop`.
 - A carousel on native scroll needs none of this: `carousel-on-native-scroll`.
 
 ## Nothing wider than the viewport: `nothing-wider-than-the-viewport`

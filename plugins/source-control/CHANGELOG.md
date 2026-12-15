@@ -3,6 +3,31 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [19.8.7] - 2026-12-15
+
+### Fixed
+
+- Update remaining `babysit-prs` and `babysit-loop` demotion workflow references to `file-demotion-issues.yml`.
+
+## [19.8.6] - 2026-12-15
+
+### Changed
+
+- **`babysit-prs`:** the independent-resolution ledger says what to do with a finding answered `INTENTIONAL`: this dispatch cannot resolve it, so never pass it as `incorrect`, leave the thread unresolved and report it.
+
+### Fixed
+
+- **`babysit-prs`: both hold roles hold a lane merge by both names**: when `resolve-issue` lists no `labels-absent`, a closing issue holds a lane merge on the human-gated and owner-decision role labels under their mapped names and their defaults (`needs-human`, `needs-owner-decision`). A Work status holds it wherever the tracker seam holds one, besides the merge config's own `hold-states`: on the binding's `hold_states`, or, when the binding lists none, on the defaults and both mapped role names. A binding `hold_states` that cannot be read, or that the seam rejects, refuses the merge. The same names hold the capped-close and escalation re-reads. A tracker binding that cannot be read still refuses the merge with `closing-issue-holds-unresolved`. A `labels-absent` list that `resolve-issue` sets is used as written, with no role names added.
+- **`babysit-prs`: an unset Work status leaves the hold to the labels**: a closing issue whose Work status is unset is held by any hold label, including one `models.issue-status` maps, as the tracker seam's autonomous frontier reads it. With the Work status set, a mapped label still holds nothing.
+- **`babysit-prs`: `needs-human` holds a pull request under a human-gated remap**: the merge gate and adoption hold on the mapped human-gated label and on `needs-human`.
+- **`babysit-prs`: a hold role label keeps a briefed filing out of spec**: a lanes App filing that carries either hold role label, by its mapped name, is not trusted as spec. A tracker binding that cannot be read leaves the brief unread. With `models.issue-status`, a filing whose Work status is a hold state is not trusted as spec either, and a Work status that cannot be read leaves the brief unread.
+
+## [19.8.5] - 2026-12-14
+
+### Fixed
+
+- `/source-control:babysit-loop` now receives the `lane_instance` and `lane_app_slug` values you set, and `/source-control:setup` receives your three `setup_inference_*` values. Before, the values you set were ignored. If you had set `lane_instance`, the lane now starts a new status comment under that id and leaves the old one, with its saved loop state, in place.
+
 ## [19.8.4] - 2026-12-14
 
 ### Fixed

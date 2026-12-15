@@ -10,6 +10,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 import babysit_merge_policy as policy
 import babysit_merge_skip as skip
 import babysit_tracker_binding as binding
+from babysit_merge_policy_yaml import yaml_records
 
 YAML = "docs/conventions/work-items.yaml"
 RETIRED = ".work-item-tracker.json"
@@ -31,6 +32,44 @@ def yaml_binding(label: str) -> str:
         "    role_labels:\n"
         f"      {ROLE}: {label}\n"
     )
+
+
+class HoldStates(unittest.TestCase):
+    def states(self, text: str | None) -> tuple[str, ...]:
+        return binding.hold_states(lambda path: text, yaml_records)
+
+    def test_the_listed_hold_states_in_order(self) -> None:
+        text = (
+            "tracker:\n  provider: github\n  config:\n"
+            "    hold_states: [parked, needs-human]\n"
+        )
+        self.assertEqual(self.states(text), ("parked", "needs-human"))
+
+    def test_no_file_or_no_list_is_empty(self) -> None:
+        self.assertEqual(self.states(None), ())
+        self.assertEqual(self.states(yaml_binding("awaiting")), ())
+
+    def test_a_scalar_tracker_raises(self) -> None:
+        with self.assertRaises(binding.BindingError):
+            self.states("tracker: github\n")
+
+    def test_a_list_the_seam_rejects_raises(self) -> None:
+        head = "tracker:\n  provider: github\n  config:\n    hold_states:"
+        for why, rest in {
+            "scalar": " parked\n",
+            "mapping": "\n      a: parked\n",
+            "empty entry": ' [parked, ""]\n',
+            "blank entry": '\n      - parked\n      - " "\n',
+            "control character": ' ["a\\tb"]\n',
+        }.items():
+            with self.subTest(why), self.assertRaises(binding.BindingError):
+                self.states(head + rest)
+
+    def test_a_null_or_empty_list_is_none(self) -> None:
+        head = "tracker:\n  provider: github\n  config:\n    hold_states:"
+        for rest in (" null\n", " Null\n", " NULL\n", " ~\n", " []\n", "\n"):
+            with self.subTest(rest):
+                self.assertEqual(self.states(head + rest), ())
 
 
 class RoleLabel(unittest.TestCase):

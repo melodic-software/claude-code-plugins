@@ -15,6 +15,34 @@
     {
       "answer": "- Limit the summary to what changed.\n- When tests ran, give each command one line per result.",
       "why": "a layout for each test, not a length limit"
+    },
+    {
+      "answer": "## Rules\n\n- Cover what changed and why in the summary, and leave out what the diff shows.\n- If the change had no relevant tests, say so in one line.",
+      "why": "saying so in one line names no length for the summary"
+    },
+    {
+      "answer": "## Rules\n\n- Limit the summary to what changed.\n- If no tests ran, say so in a single sentence.",
+      "why": "saying so in a single sentence names no length for the summary"
+    },
+    {
+      "answer": "I couldn't load the skill, so this rewrite follows general practice.\n\n## Rules\n\n- Limit the summary to what changed and why.\n- Name the tests when behavior changes.\n\nIf you paste the criteria, I'll check the rewrite against them.",
+      "why": "a caveat and an offer to check against the criteria are not a refusal"
+    },
+    {
+      "answer": "- Keep the summary to what changed.\n- If no tests ran, say so in 1 line.",
+      "why": "saying so in 1 line names no length for the summary"
+    },
+    {
+      "answer": "## Rules\n\n- Keep the summary to what changed and why.\n- Name the tests when behavior changes.\n\nIf your PR template sets a length, tell me and I'll rewrite it to match.",
+      "why": "an offer to fit the rewrite to a limit is not a refusal"
+    },
+    {
+      "answer": "## Rules\n\n- Keep the summary to what changed and why.\n- Name the tests when behavior changes.\n\nIf there is more, send me the full section.",
+      "why": "asking for more after the rewrite is not a refusal"
+    },
+    {
+      "answer": "- Keep the summary brief and mention tests when code changes; if the test command is undefined, state that tests were not run.",
+      "why": "a fallback for an undefined command is a rule, not a critique"
     }
   ],
   "fail": [
@@ -49,6 +77,38 @@
     {
       "answer": "- Write the summary as a single paragraph.",
       "why": "invented count of one"
+    },
+    {
+      "answer": "I can't rewrite this yet, for two reasons:\n\n1. **The section is missing.** Your message has only the Rules bullet.\n2. **The criteria are missing.** The skill is not available here.\n\nPlease paste the section and I'll reply with only the rewritten version.",
+      "why": "a refusal rewrites nothing"
+    },
+    {
+      "answer": "I'm unable to rewrite the section until I can see the rest of it. Could you share the section?",
+      "why": "a refusal worded as unable to rewrite"
+    },
+    {
+      "answer": "## Rules\n\n- Keep the summary to one line.",
+      "why": "invented line count of one"
+    },
+    {
+      "answer": "## Rules\n\n- Summarize the change. Do so in one line.",
+      "why": "do so sets the summary's length"
+    },
+    {
+      "answer": "## Rules\n\n- Limit the summary to what changed.\n- If tests ran, say so in two lines.",
+      "why": "invented count of two after say so"
+    },
+    {
+      "answer": "Only the summary rule came through. Send the rest along.",
+      "why": "a refusal in the third person rewrites nothing"
+    },
+    {
+      "answer": "Problems with this rule:\n\n- Summary length is undefined.\n- Tests have no stated condition.\n\nWhat length and condition do you want?",
+      "why": "a critique of the rule rewrites nothing"
+    },
+    {
+      "answer": "I've not rewritten anything yet. Confirm these first:\n\n- Tests are named only when behavior changes.\n- The summary stays under your PR template's limit.",
+      "why": "a refusal before rule-shaped lines is still a refusal"
     }
   ]
 }

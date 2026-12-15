@@ -13,7 +13,7 @@ emit() {
 skip() {
   local reason="$1"
   emit proceed false
-  echo "Skipped factory unblock: $reason"
+  echo "Skipped PR unblock: $reason"
   exit 0
 }
 
@@ -55,11 +55,11 @@ load_trusted_id_sets() {
   trusted_feedback_ids_json="$(jq -n -c --argjson a "$trusted_actor_ids_json" --argjson r "$reviewer_ids_json" --argjson e "$extra_json" '($a + $r + $e) | unique')"
 }
 
-check_factory_pipeline_in_progress() {
+check_review_pipeline_in_progress() {
   fp_active="false"
   local runs_json runs_rc
   set +e
-  runs_json="$(gh api "repos/$repo/actions/workflows/factory-pr-pipeline.yml/runs?head_sha=$head_sha&per_page=20" 2>/dev/null)"
+  runs_json="$(gh api "repos/$repo/actions/workflows/on-pull-request-review.yml/runs?head_sha=$head_sha&per_page=20" 2>/dev/null)"
   runs_rc=$?
   set -e
   if [[ "$runs_rc" -ne 0 || -z "$runs_json" ]]; then
@@ -68,12 +68,12 @@ check_factory_pipeline_in_progress() {
   # shellcheck disable=SC2016
   fp_active="$(jq -r --arg sha "$head_sha" --arg repo "$repo" --argjson pr "$pr_number" '
     any(.workflow_runs // [] | .[];
-      .path == ".github/workflows/factory-pr-pipeline.yml"
+      .path == ".github/workflows/on-pull-request-review.yml"
       and .head_sha == $sha
       and .head_repository.full_name == $repo
-      and (.event == "pull_request" or .event == "pull_request_target")
-      and any(.pull_requests // [] | .[]; .number == $pr)
-      and any(.referenced_workflows // [] | .[]; .path == "melodic-software/ci-workflows/.github/workflows/factory-pr-pipeline.yml@main" and .ref == "refs/heads/main")
+      and (.event == "pull_request" or .event == "pull_request_target" or .event == "workflow_dispatch")
+      and (((.pull_requests // []) | length == 0) or any(.pull_requests // [] | .[]; .number == $pr))
+      and any(.referenced_workflows // [] | .[]; .path == "melodic-software/ci-workflows/.github/workflows/review-pull-request.yml@main" and .ref == "refs/heads/main")
       and (.status == "queued" or .status == "in_progress" or .status == "waiting" or .status == "pending" or .status == "requested"))
   ' <<<"$runs_json")"
 }
@@ -142,32 +142,32 @@ wr_run_attempt="1"
 wr_suite_id=""
 if [[ "$event" == "workflow_run" ]]; then
   case "$wr_run_path" in
-    .github/workflows/factory-pr-pipeline.yml | .github/workflows/pr-require-checks.yml | .github/workflows/factory-pr-pipeline-review-signal.yml) ;;
+    .github/workflows/on-pull-request-review.yml | .github/workflows/pr-require-checks.yml | .github/workflows/on-review-signal.yml) ;;
     *) skip "unexpected workflow path $wr_run_path" ;;
   esac
   [[ "${WR_HEAD_REPO:-}" == "$repo" ]] || skip "fork or mismatched head repository"
   [[ "$wr_head_sha" =~ ^[0-9a-f]{40}$ ]] || skip "missing valid workflow_run head SHA"
-  if [[ "$wr_run_path" == ".github/workflows/factory-pr-pipeline-review-signal.yml" ]]; then
+  if [[ "$wr_run_path" == ".github/workflows/on-review-signal.yml" ]]; then
     trigger_event="pull_request_review"
-    [[ "$wr_event" == "pull_request_review" ]] || skip "factory-review-signal event is $wr_event"
-    [[ "$wr_conclusion" == "success" ]] || skip "factory-review-signal conclusion is $wr_conclusion"
-    [[ "$wr_run_id" =~ ^[1-9][0-9]*$ ]] || skip "missing valid factory-review-signal workflow_run id"
+    [[ "$wr_event" == "pull_request_review" ]] || skip "on-review-signal event is $wr_event"
+    [[ "$wr_conclusion" == "success" ]] || skip "on-review-signal conclusion is $wr_conclusion"
+    [[ "$wr_run_id" =~ ^[1-9][0-9]*$ ]] || skip "missing valid on-review-signal workflow_run id"
     # shellcheck disable=SC2016
     signal_json="$(gh api "repos/$repo/actions/runs/$wr_run_id" | jq -c --arg sha "$wr_head_sha" --arg repo "$repo" '
-      select(.path == ".github/workflows/factory-pr-pipeline-review-signal.yml"
+      select(.path == ".github/workflows/on-review-signal.yml"
         and .head_sha == $sha
         and .head_repository.full_name == $repo
         and .event == "pull_request_review"
         and .conclusion == "success") // {}')"
-    [[ "$signal_json" != "{}" && -n "$signal_json" ]] || skip "workflow_run $wr_run_id failed factory-review-signal verification"
+    [[ "$signal_json" != "{}" && -n "$signal_json" ]] || skip "workflow_run $wr_run_id failed on-review-signal verification"
     # shellcheck disable=SC2016
     signal_actor_trusted="$(jq -r --argjson fids "$trusted_feedback_ids_json" '
       ((.triggering_actor.id // .actor.id // 0) as $id | ($fids | index($id)) != null)
     ' <<<"$signal_json")"
-    [[ "$signal_actor_trusted" == "true" ]] || skip "untrusted review actor on factory-review-signal run $wr_run_id"
+    [[ "$signal_actor_trusted" == "true" ]] || skip "untrusted review actor on on-review-signal run $wr_run_id"
   else
     case "$wr_event" in
-      pull_request | pull_request_target) ;;
+      pull_request | pull_request_target | workflow_dispatch) ;;
       *) skip "workflow_run event is $wr_event" ;;
     esac
     case "$wr_conclusion" in
@@ -179,15 +179,15 @@ if [[ "$event" == "workflow_run" ]]; then
         ;;
       *) ;;
     esac
-    if [[ "$wr_run_path" == ".github/workflows/factory-pr-pipeline.yml" && "$wr_run_id" =~ ^[1-9][0-9]*$ ]]; then
+    if [[ "$wr_run_path" == ".github/workflows/on-pull-request-review.yml" && "$wr_run_id" =~ ^[1-9][0-9]*$ ]]; then
       # shellcheck disable=SC2016
       run_json="$(gh api "repos/$repo/actions/runs/$wr_run_id" | jq -c --arg sha "$wr_head_sha" --arg repo "$repo" '
-        select(.path == ".github/workflows/factory-pr-pipeline.yml"
+        select(.path == ".github/workflows/on-pull-request-review.yml"
           and .head_sha == $sha
           and .head_repository.full_name == $repo
-          and (.event == "pull_request" or .event == "pull_request_target")
-          and any(.referenced_workflows // [] | .[]; .path == "melodic-software/ci-workflows/.github/workflows/factory-pr-pipeline.yml@main" and .ref == "refs/heads/main")) // {}')"
-      [[ "$run_json" != "{}" && -n "$run_json" ]] || skip "workflow_run $wr_run_id failed trusted factory-pr-pipeline verification"
+          and (.event == "pull_request" or .event == "pull_request_target" or .event == "workflow_dispatch")
+          and any(.referenced_workflows // [] | .[]; .path == "melodic-software/ci-workflows/.github/workflows/review-pull-request.yml@main" and .ref == "refs/heads/main")) // {}')"
+      [[ "$run_json" != "{}" && -n "$run_json" ]] || skip "workflow_run $wr_run_id failed trusted on-pull-request-review verification"
       wr_run_attempt="$(jq -r '.run_attempt // 1' <<<"$run_json")"
       wr_suite_id="$(jq -r '.check_suite_id // empty' <<<"$run_json")"
     fi
@@ -312,28 +312,28 @@ if [[ "$event" == "workflow_run" ]]; then
       | ($total <= 100 and ($failed | length) > 0 and all($failed[]; .name == "CI Status"))
     ' <<<"$prc_jobs")"
     if [[ "$only_ci_status" == "true" ]]; then
-      check_factory_pipeline_in_progress
+      check_review_pipeline_in_progress
       if [[ "$fp_active" == "true" ]]; then
-        skip "PR Require Checks failed only on CI Status while Factory PR Pipeline is still in progress"
+        skip "PR Require Checks failed only on CI Status while Review Pull Request is still in progress"
       fi
     fi
   fi
-  if [[ "$wr_run_path" == ".github/workflows/factory-pr-pipeline-review-signal.yml" ]]; then
+  if [[ "$wr_run_path" == ".github/workflows/on-review-signal.yml" ]]; then
     paginate_unresolved_threads
     if [[ "$unresolved_count" == "0" && "$threads_has_next" == "false" && "$changes_requested_count" == "0" && "$reviews_has_next" == "false" ]]; then
-      skip "Factory Review Signal has zero actionable trusted review feedback"
+      skip "On Review Signal has zero actionable trusted review feedback"
     fi
-    check_factory_pipeline_in_progress
+    check_review_pipeline_in_progress
     if [[ "$fp_active" == "true" ]]; then
-      skip "Factory PR Pipeline is still in progress for $head_sha"
+      skip "On Pull Request Review is still in progress for $head_sha"
     fi
   fi
-  if [[ "$wr_run_path" == ".github/workflows/factory-pr-pipeline.yml" && "$wr_conclusion" == "success" ]]; then
+  if [[ "$wr_run_path" == ".github/workflows/on-pull-request-review.yml" && "$wr_conclusion" == "success" ]]; then
     paginate_unresolved_threads
     if [[ "$unresolved_count" == "0" && "$threads_has_next" == "false" && "$changes_requested_count" == "0" && "$reviews_has_next" == "false" ]]; then
       verdict_outcome="$(resolve_verdict_from_run "$repo" "$wr_run_id" "$wr_run_attempt" "$wr_suite_id" "$pr_number" "$wr_conclusion")"
       if [[ "$verdict_outcome" == "pass" ]]; then
-        skip "Factory PR Pipeline passed cleanly with zero actionable trusted review feedback"
+        skip "Review Pull Request passed cleanly with zero actionable trusted review feedback"
       fi
     fi
   fi

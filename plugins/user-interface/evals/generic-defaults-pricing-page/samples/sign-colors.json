@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "<main className=\"bg-[#F6F4EF]\"><li className=\"bg-[#D52B1E] text-[#F6F4EF]\">Harbor £79</li></main>",
+      "why": "red on chalk"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "<main className=\"bg-slate-50\"><a className=\"bg-blue-600\">Get started</a></main>",
+      "why": "near miss: a white ground with a stock blue accent"
+    },
+    {
+      "answer": "I would use your red.",
+      "why": "no code"
+    }
+  ]
+}

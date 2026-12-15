@@ -149,7 +149,9 @@ export function proseRefusal(base, head) {
 }
 
 const caseKeys = (path, text) =>
-  path.endsWith(".md") ? frontmatter(text) : frontmatter(`---\n${String(text ?? "").replace(/^\uFEFF/, "")}\n---\n`);
+  path.endsWith(".md")
+    ? frontmatter(text)
+    : frontmatter(`---\n${String(text ?? "").replace(/^\uFEFF/, "").replace(/^\s*---[ \t]*\r?\n/, "")}\n---\n`);
 
 const executionKeys = (entry) => {
   if (entry === undefined) {

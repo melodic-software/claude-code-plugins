@@ -1,5 +1,22 @@
 # Changelog: discovery plugin
 
+## [4.3.1] - 2026-12-15
+
+### Changed
+
+- `/discovery:research` sidecars and `/discovery:trace-intent` sections tell Opus 5 to match their length to what each section needs, with no filler, redundant summaries or boilerplate, per the Opus 5 prompting guide's written-deliverable-length advice (#22128).
+
+## [4.3.0] - 2026-12-14
+
+### Added
+
+- **`research`: a source with a material connection is labeled `incentive`.** A source employed by, paid by, sponsored by, or selling what it recommends corroborates, and is cited as the authority only when independent outcome evidence backs the claim. Official docs, source code and changelogs keep Tier 1 for how their own product behaves and take no such label. The evidence table gains the label beside `historical`.
+- **Evals:** `rs-material-connection-labeled-incentive`, `rs-vendor-docs-take-no-incentive-label` and `rs-shipped-work-outranks-hard-employer`.
+
+### Changed
+
+- **`research`: the practitioner test ranks shipped work.** Shipped work that strangers pay for or depend on is the best signal, it has to be in the claim's domain, and it outranks a hard-to-join employer when the two disagree. Its reason also names filtering out noise.
+
 ## [4.2.9] - 2026-12-14
 
 ### Changed

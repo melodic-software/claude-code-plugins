@@ -1,0 +1,148 @@
+name: On Command Label
+
+on:
+  issues:
+    types: [labeled]
+  workflow_dispatch:
+    inputs:
+      issue-number:
+        description: Positive integer issue number for command dispatch.
+        required: true
+        type: string
+      command-label:
+        description: Command label to run (needs-exploration, needs-research, or needs-simplification).
+        required: false
+        type: choice
+        options: [needs-exploration, needs-research, needs-simplification]
+        default: needs-exploration
+
+permissions: {}
+
+concurrency:
+  group: on-command-label-${{ inputs['issue-number'] || github.event.issue.number || github.run_id }}-${{ inputs['command-label'] || github.event.label.name || 'dispatch' }}
+  cancel-in-progress: false
+
+jobs:
+  verify-trigger:
+    name: Verify Trigger
+    if: >-
+      (vars.AUTOMATION_LANES_ENABLED == 'true' || (vars.AUTOMATION_LANES_ENABLED == '' && vars.FACTORY_LANES_ENABLED == 'true')) &&
+      (vars.AUTOMATION_LANES_REPO_ENABLED == 'true' || (vars.AUTOMATION_LANES_REPO_ENABLED == '' && vars.FACTORY_LANES_REPO_ENABLED == 'true')) &&
+      ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'issues' &&
+      github.event.action == 'labeled' &&
+      contains(fromJSON('["needs-exploration","needs-research","needs-simplification"]'), github.event.label.name) &&
+      (github.event.sender.type == 'User' ||
+      format('{0}', github.event.sender.id) == vars.AUTOMATION_LANES_APP_SENDER_ID ||
+      format('{0}', github.event.sender.id) == vars.FACTORY_LANES_APP_SENDER_ID)))
+    cache-mode: none
+    permissions:
+      actions: read
+      contents: read
+      issues: read
+    uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main
+    with:
+      runner: ubuntu-24.04
+      app-label: needs-exploration,needs-research,needs-simplification
+      config-path: automation.json
+
+  explore:
+    name: Explore
+    needs: [verify-trigger]
+    if: >-
+      !cancelled() &&
+      needs.verify-trigger.outputs.proceed == 'true' &&
+      (vars.AUTOMATION_LANES_ENABLED == 'true' || (vars.AUTOMATION_LANES_ENABLED == '' && vars.FACTORY_LANES_ENABLED == 'true')) &&
+      (vars.AUTOMATION_LANES_REPO_ENABLED == 'true' || (vars.AUTOMATION_LANES_REPO_ENABLED == '' && vars.FACTORY_LANES_REPO_ENABLED == 'true')) &&
+      ((github.event_name == 'workflow_dispatch' && inputs['command-label'] == 'needs-exploration') ||
+      (github.event_name == 'issues' && github.event.label.name == 'needs-exploration'))
+    cache-mode: none
+    permissions:
+      contents: read
+      id-token: write
+      issues: write
+    uses: melodic-software/ci-workflows/.github/workflows/explore.yml@main
+    with:
+      agent-runner: ubuntu-24.04
+      control-runner: ubuntu-24.04
+      issue-number: ${{ inputs['issue-number'] || format('{0}', github.event.issue.number) }}
+      command-label: needs-exploration
+      role: automations
+      config-path: automation.json
+      broker-url: ${{ vars.LANES_BROKER_URL }}
+      broker-audience: ${{ vars.LANES_BROKER_AUDIENCE }}
+      traceparent: ${{ needs.verify-trigger.outputs.traceparent }}
+    secrets:
+      CLAUDE_API_KEY: ${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}
+      FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
+      CUSTOM_AGENT_TOKEN: ${{ secrets.CUSTOM_AGENT_TOKEN }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+
+  research:
+    name: Research
+    needs: [verify-trigger]
+    if: >-
+      !cancelled() &&
+      needs.verify-trigger.outputs.proceed == 'true' &&
+      (vars.AUTOMATION_LANES_ENABLED == 'true' || (vars.AUTOMATION_LANES_ENABLED == '' && vars.FACTORY_LANES_ENABLED == 'true')) &&
+      (vars.AUTOMATION_LANES_REPO_ENABLED == 'true' || (vars.AUTOMATION_LANES_REPO_ENABLED == '' && vars.FACTORY_LANES_REPO_ENABLED == 'true')) &&
+      ((github.event_name == 'workflow_dispatch' && inputs['command-label'] == 'needs-research') ||
+      (github.event_name == 'issues' && github.event.label.name == 'needs-research'))
+    cache-mode: none
+    permissions:
+      contents: read
+      id-token: write
+      issues: write
+    uses: melodic-software/ci-workflows/.github/workflows/research.yml@main
+    with:
+      agent-runner: ubuntu-24.04
+      control-runner: ubuntu-24.04
+      issue-number: ${{ inputs['issue-number'] || format('{0}', github.event.issue.number) }}
+      command-label: needs-research
+      role: automations
+      config-path: automation.json
+      broker-url: ${{ vars.LANES_BROKER_URL }}
+      broker-audience: ${{ vars.LANES_BROKER_AUDIENCE }}
+      traceparent: ${{ needs.verify-trigger.outputs.traceparent }}
+    secrets:
+      CLAUDE_API_KEY: ${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}
+      FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
+      CUSTOM_AGENT_TOKEN: ${{ secrets.CUSTOM_AGENT_TOKEN }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+
+  simplify-code:
+    name: Simplify Code
+    needs: [verify-trigger]
+    if: >-
+      !cancelled() &&
+      needs.verify-trigger.outputs.proceed == 'true' &&
+      (vars.AUTOMATION_LANES_ENABLED == 'true' || (vars.AUTOMATION_LANES_ENABLED == '' && vars.FACTORY_LANES_ENABLED == 'true')) &&
+      (vars.AUTOMATION_LANES_REPO_ENABLED == 'true' || (vars.AUTOMATION_LANES_REPO_ENABLED == '' && vars.FACTORY_LANES_REPO_ENABLED == 'true')) &&
+      ((github.event_name == 'workflow_dispatch' && inputs['command-label'] == 'needs-simplification') ||
+      (github.event_name == 'issues' && github.event.label.name == 'needs-simplification'))
+    cache-mode: none
+    permissions:
+      contents: read
+      id-token: write
+    uses: melodic-software/ci-workflows/.github/workflows/simplify-code.yml@main
+    with:
+      agent-runner: ubuntu-24.04
+      control-runner: ubuntu-24.04
+      scope: issue
+      targets: ${{ inputs['issue-number'] || format('{0}', github.event.issue.number) }}
+      role: automations
+      config-path: automation.json
+      broker-url: ${{ vars.LANES_BROKER_URL }}
+      broker-audience: ${{ vars.LANES_BROKER_AUDIENCE }}
+      traceparent: ${{ needs.verify-trigger.outputs.traceparent }}
+    secrets:
+      CLAUDE_API_KEY: ${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}
+      FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
+      CUSTOM_AGENT_TOKEN: ${{ secrets.CUSTOM_AGENT_TOKEN }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
