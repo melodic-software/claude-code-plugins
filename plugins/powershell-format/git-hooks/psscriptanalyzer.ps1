@@ -339,7 +339,6 @@ $formatRules = @(
     "PSAvoidUsingDoubleQuotesForConstantString", "PSAvoidSemicolonsAsLineTerminators",
     "PSAvoidExclaimOperator", "PSAvoidTrailingWhitespace"
 )
-# Each pass of these leaves fewer findings. PSAlignAssignmentStatement can move a line further right every time.
 $repeatRules = @("PSUseConsistentWhitespace", "PSAvoidUsingCmdletAliases", "PSAvoidExclaimOperator")
 
 function formatLines([string]$text, [int]$first, [int]$last, $with) {
