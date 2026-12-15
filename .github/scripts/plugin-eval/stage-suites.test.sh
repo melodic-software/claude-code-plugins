@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/scripts/plugin-eval/stage-suites.sh .github/scripts/plugin-eval/copy-plugin.sh .github/workflows/pr-run-plugin-evals-leg.yml plugins/evals/skills/plugin-eval/scripts/calibrate-judge.py plugins/evals/skills/plugin-eval/scripts/fixtures/calibrate-judge/suite/capital-city/graders/*.md plugins/evals/skills/plugin-eval/scripts/fixtures/calibrate-judge/suite/capital-city/samples/*.json
+# test-scope: .github/scripts/plugin-eval/stage-suites.sh .github/scripts/plugin-eval/copy-plugin.sh .github/workflows/pr-run-plugin-evals-leg.yml plugins/evals/skills/plugin-eval/scripts/calibrate-judge.py plugins/evals/skills/plugin-eval/scripts/fixtures/calibrate-judge/suite/capital-city/graders/*.md plugins/evals/skills/plugin-eval/scripts/fixtures/calibrate-judge/suite/capital-city/samples/*.json plugins/evals/skills/plugin-eval/scripts/fixtures/calibrate-judge/suite/capital-city/prompt.md
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
@@ -133,7 +133,7 @@ fi
 out="$(stage_sib env DETERMINISTIC=false CASES="" CALIBRATE=true CASE="" TAGS="")"
 rc=$?
 generated=$(find "$TMP_ROOT/calibrate-sib/demo/evals" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | wc -l)
-if [[ $rc -eq 0 && "$generated" -eq 4 && ! -e "$TMP_ROOT/calibrate-sib/demo.siblings" && ! -e "$TMP_ROOT/calibrate-sib/partner" ]] &&
+if [[ $rc -eq 0 && "$generated" -eq 4 && ! -e "$COPIES/demo.siblings" && ! -e "$COPIES/partner" ]] &&
   ! grep -rq '^plugins' "$TMP_ROOT/calibrate-sib/demo/evals" &&
   grep -qxF "$TMP_ROOT/calibrate-sib/demo"$'\t'evals "$TMP_ROOT/output"; then
   ok "calibrate mode builds a suite that loads no plugin from a case that loads a sibling, so it stages no sibling"

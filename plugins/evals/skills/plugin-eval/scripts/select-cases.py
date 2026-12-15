@@ -89,6 +89,8 @@ validate_cases = _load_module("evals_validate_cases", VALIDATE_CASES_PY)
 select_mapping = _load_module("evals_select_mapping", SELECT_MAPPING_PY)
 eval_visibility = _load_module("evals_eval_visibility", EVAL_VISIBILITY_PY)
 
+NO_SIBLINGS: FrozenSet[str] = frozenset()
+
 CaseInfo = collections.namedtuple(
     "CaseInfo",
     (
@@ -106,8 +108,9 @@ CaseInfo = collections.namedtuple(
         "unread_graders",
         "prompt",
         "covers",
+        "siblings",
     ),
-    defaults=(None,),
+    defaults=(None, NO_SIBLINGS),
 )
 
 
@@ -330,12 +333,25 @@ def load_case(repo_root, plugin, eval_dir, case_dir):
     if not name:
         name = os.path.basename(case_dir)
 
+    siblings: FrozenSet[str] = frozenset(
+        sibling.name
+        for sibling in cast(
+            Set[Path],
+            validate_cases.case_siblings(
+                validate_cases.sibling_root(eval_dir), case_dir
+            ),
+        )
+    )
     graders = validate_cases.collect_graders(case_dir, rel_from_eval, yaml_data, [])
     prompt_file = "prompt.md" if os.path.isfile(prompt_path) else "case.yaml"
     refs = case_skills.references(prompt, prompt_file, tag_sources, graders)
+
     skills = case_skills.skills_under_test(
         prompt, prompt_file, tag_sources, graders, plugin
     )
+    for ref in refs:
+        if ref.kind == "skill" and ref.plugin is None:
+            skills.update(case_skills.resolve(ref, sibling) for sibling in siblings)
     skill_prefixes = {
         case_skills.resolve(ref, plugin)
         for ref in refs
@@ -389,6 +405,7 @@ def load_case(repo_root, plugin, eval_dir, case_dir):
         unread_graders=tuple(unread_graders),
         prompt=prompt,
         covers=covers,
+        siblings=siblings,
     )
 
 
@@ -806,7 +823,9 @@ def select_cases(repo_root, diff_base, merge_base, refusals=True):
             c for c in all_cases if select_mapping._case_covers_skill(c, skill_key)
         ]
         trigger_cases = [
-            c for c in cases_by_plugin.get(plugin, []) if c.is_trigger_or_no_fire
+            c
+            for c in all_cases
+            if c.is_trigger_or_no_fire and (c.plugin == plugin or plugin in c.siblings)
         ]
         changes = {
             path: case_covers.merge_groups(groups)

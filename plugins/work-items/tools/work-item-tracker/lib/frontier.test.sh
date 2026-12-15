@@ -222,6 +222,11 @@ UNSET='{"schema_version":"1.0","items":[
   {"id":"github:o/r#3","state":"open","assignees":[],"labels":["agent-ready"],"blocked_by_count":0,"status":null}]}'
 assert_eq "an unset field status leaves the labels to decide the hold" \
   "github:o/r#3" "$(frontier_ids true <<<"$UNSET")"
+UNSET_REMAPPED='{"schema_version":"1.0","items":[
+  {"id":"github:o/r#1","state":"open","assignees":[],"labels":["gated"],"blocked_by_count":0,"status":null},
+  {"id":"github:o/r#2","state":"open","assignees":[],"labels":["area: ci"],"blocked_by_count":0,"status":null}]}'
+assert_eq "an unset field status is held by the remapped human-gated label alone" \
+  "github:o/r#2" "$(frontier_ids true gated <<<"$UNSET_REMAPPED")"
 
 LABELED='{"schema_version":"1.0","truncated":true,"items":[
   {"id":"github:o/r#1","labels":["area: ci"]},

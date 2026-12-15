@@ -35,9 +35,13 @@ def _read_lane_eligibility(state: _AssessState) -> Any:
             skip = {_p()._login_key(state.inputs["identity"]), "dependabot"}
             trusted = _p().trusted_actors(state.repo, head, exclude=skip)
     state.inputs["trusted_humans"] = trusted[1]
-    state.inputs["issue_holds"] = _p().issue_hold_labels(state.config, opts.human_gated)
+    state.inputs["issue_holds"] = _p().issue_hold_labels(state.config, opts.hold_roles)
     state.inputs["issue_status"] = _p().issue_status_reader(
-        state.repo, state.config.issue_status, state.default
+        state.repo,
+        _p().with_hold_roles(
+            state.config.issue_status, opts.hold_roles, opts.hold_states
+        ),
+        state.default,
     )
     pr_head = str(_p().json_object(state.pr.get("head")).get("sha") or "")
     return _p().lane_eligibility(

@@ -31,6 +31,8 @@ The suite is executed by run-validity.test.sh, which run-plugin-tests.sh
 discovers. Run it directly with: python3 test_run_validity.py
 """
 
+from __future__ import annotations
+
 import copy
 import importlib.util
 import json

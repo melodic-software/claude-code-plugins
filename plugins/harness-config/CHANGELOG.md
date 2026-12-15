@@ -5,6 +5,12 @@ All notable changes to the `harness-config` plugin are documented here. Format f
 
 Versions 0.51.8 to 0.51.9 and 0.51.11 to 0.51.14 were reserved by parallel branches and never released.
 
+## [7.5.9] - 2026-12-15
+
+### Changed
+
+- **`setup`:** the tool list names `sha256sum` or `shasum`, which the `audit-pass` digest and finding-identity scripts stop without. The README requirements name them too.
+
 ## [7.5.8] - 2026-12-14
 
 ### Removed

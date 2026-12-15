@@ -118,6 +118,7 @@ HOLD_STATES = (
 
 
 READY_STATE = "agent-ready"
+DEFAULT_HUMAN_GATED_LABEL = "needs-human"
 
 
 @dataclass(frozen=True)
@@ -204,6 +205,7 @@ __all__ = (
     "QUEUE_EJECTION_INFRA_CAUSES",
     "PipelineConfig",
     "HOLD_STATES",
+    "DEFAULT_HUMAN_GATED_LABEL",
     "READY_STATE",
     "IssueStatusConfig",
     "ISSUE_STATUS_KEY",
