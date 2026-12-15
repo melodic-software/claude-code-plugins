@@ -91,3 +91,15 @@
 {"set":"refused","label":"a pr-verify-failed delete after a flag from an expansion","command":"gh \"$F\" label delete pr-verify-failed --yes","reason":"removes the pr-verify-failed label"}
 {"set":"group-quiet","command":"gh \"$F\" pr view 42 --json mergeable"}
 {"set":"group-quiet","command":"gh \"$F\" issue list --label needs-human"}
+{"set":"refused","label":"api group from an expansion, hold label off a pull request","command":"gh \"$K\" -X DELETE repos/acme/widgets/issues/42/labels/do-not-merge","reason":"removes the hold label do-not-merge"}
+{"set":"refused","label":"api group from an expansion, needs-human whose kind cannot be read","command":"gh \"$K\" -X DELETE repos/acme/widgets/issues/42/labels/needs-human","reason":"REST or curl removal of needs-human"}
+{"set":"refused","label":"api group from an expansion, pr-verify-failed","command":"gh \"$K\" -X DELETE repos/acme/widgets/issues/42/labels/pr-verify-failed","reason":"removes the pr-verify-failed label"}
+{"set":"refused","label":"api group from an expansion, label delete","command":"gh \"$K\" -X DELETE repos/acme/widgets/labels/needs-human","reason":"the hold label needs-human"}
+{"set":"refused","label":"api group from an expansion, whole label set","command":"gh \"$K\" -X DELETE repos/acme/widgets/issues/42/labels","reason":"clears or replaces every label"}
+{"set":"refused","label":"api group from an expansion, label-set PATCH","command":"gh \"$K\" -X PATCH repos/acme/widgets/issues/42 -f 'labels[]=bug'","reason":"clears or replaces every label"}
+{"set":"refused","label":"api group from an expansion, a header that names a group","command":"gh \"$K\" -H pr -X DELETE repos/acme/widgets/labels/needs-human","reason":"the hold label needs-human"}
+{"set":"refused","label":"api group from an expansion, label-clearing mutation","command":"gh \"$K\" graphql -f query='mutation{clearLabelsFromLabelable(input:{labelableId:\"PR_x\"}){clientMutationId}}'","reason":"clears or replaces every label"}
+{"set":"refused","label":"a for list that holds a flag before the group","command":"for k in -R; do gh $k acme/widgets pr merge 42; done","reason":"the gh command word"}
+{"set":"group-quiet","command":"gh \"$K\" repos/acme/widgets/issues/42/labels"}
+{"set":"group-quiet","command":"gh \"$K\" -X DELETE repos/acme/widgets/issues/42/labels/bug"}
+{"set":"group-quiet","command":"gh \"$K\" repos/acme/widgets/labels/needs-human"}

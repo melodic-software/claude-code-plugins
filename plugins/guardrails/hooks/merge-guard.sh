@@ -84,8 +84,12 @@ _bupm_mutation_re='(mergePullRequest|enablePullRequestAutoMerge|enqueuePullReque
 # _bupm_rest_path <path> <method> [<labels field>] [<host>]: record a REST merge or cloud auto-merge PUT.
 # shellcheck disable=SC2329
 _bupm_rest_path() {
-  local p="$1" m="${2^^}" host="${4-}" full odd=0 s n=0 route_re='^repos/.+/pulls/[^/]+/(merge|ccr/auto_merge)$'
+  local p="$1" alt="$1" m="${2^^}" host="${4-}" full odd=0 s n=0 route_re='^repos/.+/pulls/[^/]+/(merge|ccr/auto_merge)$'
   local -a segs
+  _bupm_unport "$p" && alt="$_bupm_unported"
+  # A # fragment never reaches GitHub: https://www.rfc-editor.org/rfc/rfc3986#section-3.5
+  alt="${alt%%#*}"
+  [[ "$alt" == "$p" ]] || { _bupm_rest_path "$alt" "${@:2}" && return 0; }
   if [[ "${p,,}" =~ ^https?://api\.github\.com/ ]]; then
     host=github.com
     p="${p:${#BASH_REMATCH[0]}-1}"
@@ -319,11 +323,8 @@ _bupm_gh_api() {
     esac
     [[ -z "$endpoint" ]] && endpoint="$a"
   done
-  if [[ "$endpoint" == graphql || "$endpoint" == /graphql ]]; then
-    _bupm_graphql "${all[@]}"
-    return
-  fi
-  ! _bupm_literal "$endpoint" && _bupm_graphql "${all[@]}" && return 0
+  { ! _bupm_literal "$endpoint" || [[ "${endpoint,,}" =~ ^(https?://api\.github\.com(:[0-9]*)?)?/?graphql([?#]|$) ]]; } &&
+    _bupm_graphql "${all[@]}" && return 0
   [[ -z "$method" ]] && ((body)) && method=POST
   _bupm_rest_path "$endpoint" "$method" "$lf"
 }
@@ -332,7 +333,7 @@ _bupm_gh_api() {
 # shellcheck disable=SC2329
 _bupm_curl() {
   local -a all=("$@")
-  local a method="" url="" upload=0 lf=0 data=0 get=0 var=0
+  local a method="" url="" ported="" upload=0 lf=0 data=0 get=0 var=0
   while (($#)); do
     [[ "$1" == *'"labels"'* || "$1" == labels=* ]] && lf=1
     _bupm_literal "$1" || var=1
@@ -349,25 +350,23 @@ _bupm_curl() {
       *) ;;
     esac
     [[ "${a,,}" == *api.github.com/* && -z "$url" ]] && url="$a"
+    [[ -z "$ported" ]] && _bupm_unport "$a" && ported="$_bupm_unported"
   done
   [[ -z "$method" ]] && ((upload)) && method=PUT
   [[ -z "$method" ]] && ((data && ! get)) && method=POST
   if [[ -z "$url" ]]; then
-    ((var)) || return 1
-    _bupm_graphql "${all[@]}" && return 0
-    { [[ "${method^^}" == DELETE ]] || ! _bupm_literal "$method"; } && BUPM_UNLABEL_PATH_VAR=1
-    { [[ "${method^^}" == PUT ]] || ! _bupm_literal "$method"; } && [[ "$_bupm_joined" =~ $_bupm_rest_re ]] || return 1
-    BUPM_FORM="rest-merge"
-    BUPM_UNRESOLVED="a curl argument is not literal, and the command holds a merge route"
-    return 0
+    ((var)) && _bupm_graphql "${all[@]}" && return 0
+    ((var)) && { [[ "${method^^}" == DELETE ]] || ! _bupm_literal "$method"; } && BUPM_UNLABEL_PATH_VAR=1
+    if ((var)) && { [[ "${method^^}" == PUT ]] || ! _bupm_literal "$method"; } && [[ "$_bupm_joined" =~ $_bupm_rest_re ]]; then
+      BUPM_FORM="rest-merge" BUPM_UNRESOLVED="a curl argument is not literal, and the command holds a merge route"
+      return 0
+    fi
+    url="$ported"
   fi
   a="${url,,}"
   a="${a%%api.github.com/*}"
   url="${url:${#a}+14}"
-  if [[ "${url%%\?*}" =~ ^/graphql/?$ ]]; then
-    _bupm_graphql "${all[@]}"
-    return
-  fi
+  [[ "${url%%[?#]*}" =~ ^/graphql/?$ ]] && _bupm_graphql "${all[@]}" && return 0
   _bupm_rest_path "$url" "$method" "$lf" github.com
 }
 
@@ -530,6 +529,7 @@ _bupm_gh_group() {
     *)
       _bupm_literal "$kind" && return 1
       [[ "$_bupm_joined" =~ $_bupm_cli_re|$_bupm_gql_re ]] && merges=1
+      _bupm_gh_api "$@" && merges=1
       _bupm_gh_at '|pr|issue|label|api|' "$@"
       subs=(${BUPM_AT[@]+"${BUPM_AT[@]}"}) hits=0
       for i in ${subs[@]+"${subs[@]}"}; do

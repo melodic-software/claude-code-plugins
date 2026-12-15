@@ -47,6 +47,16 @@ _bupm_gh_repo() {
   _bupm_rrepo="$v"
 }
 
+# _bupm_unport <word>: _bupm_unported gets the word without the port after api.github.com; fails when there is none.
+# https://www.rfc-editor.org/rfc/rfc3986#section-3.2.3
+_bupm_unport() {
+  local l="${1,,}" m
+  [[ "$l" =~ api\.github\.com:[0-9]*/ ]] || return 1
+  m="${BASH_REMATCH[0]}"
+  l="${l%%"$m"*}"
+  _bupm_unported="${1:0:${#l}}api.github.com/${1:${#l}+${#m}}"
+}
+
 _bupm_unlabel_value() {
   local l v
   local -a ls

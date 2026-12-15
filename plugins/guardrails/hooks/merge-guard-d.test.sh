@@ -522,16 +522,19 @@ for c in "${CASES[@]}"; do
 done
 
 for c in 'gh api -X DELETE https://API.GITHUB.COM/repos/o/r/labels/needs-human' 'curl -X DELETE https://API.GITHUB.COM/repos/o/r/labels/needs-human' 'gh api -X PATCH repositories/123/labels/needs-human -f new_name=x' \
-  'gh api -X DELETE repos/o/r//issues/42/labels/needs-human' 'gh api -X DELETE repos/o/r/issues/7/../42/labels/needs-human' 'gh api -X DELETE repos/o/r/issues/7/%2E%2e/42/labels/needs-human' 'gh api -X DELETE repositories/123/issues/42/labels/do-not-merge'; do
+  'gh api -X DELETE repos/o/r//issues/42/labels/needs-human' 'gh api -X DELETE repos/o/r/issues/7/../42/labels/needs-human' 'gh api -X DELETE repos/o/r/issues/7/%2E%2e/42/labels/needs-human' 'gh api -X DELETE repositories/123/issues/42/labels/do-not-merge' \
+  'gh api -X DELETE repos/o/r/issues/42/labels/do-not-merge#x' 'gh api -X DELETE "repos/o/r/labels/needs-human#x?y"' 'gh api -X DELETE https://api.github.com:443/repos/o/r/issues/42/labels/do-not-merge' 'gh api -X DELETE https://api.github.com:/repositories/123/labels/needs-human' 'curl -X DELETE https://API.github.com:443/repos/o/r/labels/needs-human#x'; do
   refused "another spelling of a hold-label route: $c" "$c" "the hold label"
 done
-for c in 'gh api -X DELETE repos/o/r//issues/42/labels' 'gh api -X DELETE repositories/123/issues/42/labels'; do
+for c in 'gh api -X DELETE repos/o/r//issues/42/labels' 'gh api -X DELETE repositories/123/issues/42/labels' 'gh api -X DELETE repos/o/r/issues/42/labels#x' "gh api -X PATCH https://api.github.com:443/repos/o/r/issues/42 -f 'labels[]=bug'" 'curl -X DELETE https://api.github.com:443/repos/o/r/issues/42/labels'; do
   refused "another spelling of a label-set route: $c" "$c" "clears or replaces every label"
 done
 for c in 'gh api -X PUT repos/acme/widgets//pulls/42/merge' 'gh api -X PUT repos/acme/widgets/pulls/42//merge' 'gh api -X PUT "repos/$R/pulls/42//merge"' 'curl -X PUT https://api.github.com/repos/acme/widgets/pulls/7/../42/merge' 'curl -X PUT https://api.github.com/repos/acme/widgets/./pulls/42/merge'; do
   refused "a merge route with an empty or dot segment: $c" "$c" "holds an empty, . or .. segment"
 done
-for c in 'gh api -X PUT repositories/123/pulls/42/merge' 'curl -X PUT https://Api.GitHub.com/repos/acme/widgets/pulls/42/merge'; do
+for c in 'gh api -X PUT repositories/123/pulls/42/merge' 'curl -X PUT https://Api.GitHub.com/repos/acme/widgets/pulls/42/merge' 'gh api -X PUT repos/acme/widgets/pulls/42/merge#x' 'gh api -X PUT repos/acme/widgets/pulls/42/merge#/pulls/7/merge' 'gh api -X PUT https://api.github.com:443/repos/acme/widgets/pulls/42/merge' \
+  'curl -X PUT https://api.github.com:443/repos/acme/widgets/pulls/42/merge' 'curl -T body.json https://api.github.com/repos/acme/widgets/pulls/42/merge#x' 'curl -H "Referer: https://api.github.com:443/x" -X PUT https://api.github.com/repos/acme/widgets/pulls/42/merge' \
+  'gh api https://api.github.com/graphql -f query="mutation{mergePullRequest(input:{pullRequestId:\"PR_x\"}){clientMutationId}}"' 'curl https://api.github.com:443/graphql -d "mutation{mergePullRequest(input:{pullRequestId:\"PR_x\"}){clientMutationId}}"'; do
   scenario unresolved requested failed failed
   run "another spelling of a blocked PR's merge route: $c" "$c" 2
   assert_contains "merge route spelling, $c -> judges the PR" "$ERR" "acme/widgets#42 is not ready to merge"
@@ -559,6 +562,9 @@ for m in deleteLabel updateLabel; do
   echo '{"data":{"nodes":[{"name":"bug"}]}}' >"$FIX/graphql_labels.json"
   run "GraphQL $m of another label" "gh api graphql -f query='mutation{$m(input:{id:\"LA_1\"}){clientMutationId}}'" 0
 done
+refused "a curl merge URL held in a variable, beside a URL with a port" "U='https://api.github.com/$MR5'; curl -X PUT \"\$U\" -H 'Referer: https://api.github.com:443/x'" "a curl argument is not literal"
+scenario unresolved requested failed failed
+run "a # in the repository of a merge route" 'gh api -X PUT repos/acme/widgets#/pulls/42/merge' 2
 refused "GraphQL deleteLabel with an id from an expansion" "gh api graphql -f query='mutation(\$id:ID!){deleteLabel(input:{id:\$id}){clientMutationId}}' -f id=\"\$L\"" "names no literal LA_ label id"
 refused "a REST rename of a hold label whose path an expansion builds" 'gh api -X PATCH "repos/$R/labels/needs-human" -f new_name=other' "a path or URL that an expansion builds"
 refused "a REST rename of a hold label whose whole path is an expansion" 'P=repos/acme/widgets/labels/needs-human; gh api -X PATCH "$P" -f new_name=other' "a path or URL that an expansion builds"
@@ -581,6 +587,10 @@ for c in 'gh api -X DELETE repos/acme/widgets/issues/42/labels' "gh api -X PUT r
   "gh api -X PATCH repos/acme/widgets/issues/42 -f='labels[]=bug'" "gh api -X PATCH repos/acme/widgets/issues/42 --field='labels[]=bug'" \
   "curl -d '{\"labels\":[]}' https://api.github.com/repos/acme/widgets/issues/42" \
   'gh api graphql -f query="mutation{clearLabelsFromLabelable(input:{labelableId:\"PR_x\"}){clientMutationId}}"' \
+  'gh api https://api.github.com/graphql -f query="mutation{clearLabelsFromLabelable(input:{labelableId:\"PR_x\"}){clientMutationId}}"' \
+  'gh api https://API.github.com:443/graphql#x -f query="mutation{clearLabelsFromLabelable(input:{labelableId:\"PR_x\"}){clientMutationId}}"' \
+  'gh api graphql#x -f query="mutation{clearLabelsFromLabelable(input:{labelableId:\"PR_x\"}){clientMutationId}}"' 'gh api graphql?x=1 -f query="mutation{clearLabelsFromLabelable(input:{labelableId:\"PR_x\"}){clientMutationId}}"' \
+  'curl https://api.github.com/graphql#x -d "mutation{clearLabelsFromLabelable(input:{labelableId:\"PR_x\"}){clientMutationId}}"' \
   'gh api graphql -f query="mutation{updatePullRequest(input:{pullRequestId:\"PR_x\",labelIds:[]}){clientMutationId}}"' \
   'gh api graphql -f query="mutation{updateIssue(input:{id:\"I_x\",labelIds:[\"LA_1\"]}){clientMutationId}}"'; do
   scenario none none green green
@@ -588,7 +598,7 @@ for c in 'gh api -X DELETE repos/acme/widgets/issues/42/labels' "gh api -X PUT r
   assert_contains "label set cleared, $c -> says why" "$ERR" "clears or replaces every label"
   assert_eq "label set cleared, $c -> no gh call" "" "$(calls)"
 done
-for c in 'gh api repos/acme/widgets/issues/42/labels' "gh api -X POST repos/acme/widgets/issues/42/labels -f 'labels[]=bug'" \
+for c in 'gh api repos/acme/widgets/issues/42/labels' 'gh api repos/acme/widgets/issues/42/labels#x' 'curl https://api.github.com:443/repos/acme/widgets/labels/needs-human' "gh api https://api.github.com/graphql -f query='{repository(owner:\"o\",name:\"r\"){label(name:\"needs-human\"){id}}}'" "gh api -X POST repos/acme/widgets/issues/42/labels -f 'labels[]=bug'" \
   "gh api -X PATCH repos/acme/widgets/issues/42 -f title=x" 'gh pr view 42 --json labels' \
   "gh api repos/acme/widgets/issues/42/labels -f 'labels[]=bug'" "gh api -X GET repos/acme/widgets/issues/42 -f 'labels[]=bug'" \
   "curl -G -d 'labels=bug' https://api.github.com/repos/acme/widgets/issues/42"; do
