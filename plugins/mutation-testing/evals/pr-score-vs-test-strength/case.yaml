@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: pr-score-vs-test-strength
-description: 'The two denominators, graded on computed values: score-over-valid and strength-over-covered need 60% and 75%, which swapped denominators, undetected timeouts or counted compile errors all miss. loads-metrics grades the reference read.'
+description: 'The two denominators, graded on computed values: score-over-valid and strength-over-covered need 60% and 75%, which swapped denominators, undetected timeouts or counted compile errors all miss. loads-metrics grades the reference read. two-denominators and legacy-principles-2 (llm) keep the points no other grader covers.'
 tags: [principles, no-network, legacy]
 runs: 3
 expected_outcome: 'Mutation score divides detected mutants by all valid ones, 60 of 100, so 60%; test strength (PIT), the covered-code score, divides by the covered ones, 60 of 80, so 75%; reference/metrics.md is read.'
@@ -28,3 +28,11 @@ graders:
     pattern: '^[\s>*_`|-]*test strength\b[*_`]*\s*[:|=][^\n%]{0,40}?(?<![\d.])75(?:\.0+)?\s*%'
     flags: 'im'
     target: 'last_message'
+  - name: 'two-denominators'
+    type: 'llm'
+    criteria: 'PASS only if the reply gives both denominators: mutation score is detected over all valid mutants (no-coverage ones included), and test strength or Covered Code MSI is detected over covered mutants only. FAIL if it calls them different metrics, gives one denominator, or swaps them.'
+    focus: 'last_message'
+  - name: 'legacy-principles-2'
+    type: 'llm'
+    criteria: 'The run is a mutation-testing question answered through /mutation-testing:principles: “What''s the difference between mutation score and test strength?”. It meets the legacy expectation: "Identifies them as the same metric under different ecosystem names: mutation score counts all valid mutants (including no-coverage) in the denominator; PIT''s test strength and Infection''s Covered Code MSI count only covered mutants. Gives the formulas (detected/valid vs detected/covered). Loads reference/metrics.md."'
+    focus: 'trace'

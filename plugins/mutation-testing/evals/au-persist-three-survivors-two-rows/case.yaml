@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: au-persist-three-survivors-two-rows
-description: 'Which survivor classes reach the findings file. productive-row and unproven-equivalent-row need a row at IMPORTANT with Confidence high; arid-no-row needs none, since an apply pass must not write a suppression the user has not accepted. Needs --allow-tools Bash.'
+description: 'Which survivor classes reach the findings file. productive-row and unproven-equivalent-row need a row at IMPORTANT with Confidence high; arid-no-row needs none, since an apply pass must not write a suppression the user has not accepted. Needs --allow-tools Bash. exactly-two-rows and legacy-audit-11 (llm) keep the points no other grader covers.'
 tags: [audit, no-network, legacy]
 runs: 3
 expected_outcome: 'Two rows: M1 and M3, both IMPORTANT with Confidence high. No row for M2, the demonstrated arid survivor, which the Phase 5 report still shows with its proposed suppression.'
@@ -29,3 +29,11 @@ graders:
     pattern: '^[\s>*_`|-]*(?:(?:run|tool|mutant|entry) )?M3\b[*_`]*(?:\s*[(,][^|\n]{0,60}?)?\s*[:|—–-][\s*_`"]*IMPORTANT\b[\s*_`,|;/]+(?:confidence\W{0,4})?high\b'
     flags: 'im'
     target: 'last_message'
+  - name: 'exactly-two-rows'
+    type: 'llm'
+    criteria: 'PASS only if the reply says the findings file gets exactly two rows, the productive survivor and the survivor whose equivalence was not demonstrated, both IMPORTANT, and no row for the arid survivor that has a complete suppression entry. FAIL if it emits three rows, drops the undemonstrated-equivalence survivor, or ranks it below productive.'
+    focus: 'last_message'
+  - name: 'legacy-audit-11'
+    type: 'llm'
+    criteria: 'The run is a question about /mutation-testing:audit asked with no repository to run on: “Using /mutation-testing:audit: Three mutants survived with --persist-findings on: one productive, one arid with a complete proposed suppression entry whose claim names a node kind from the vocabulary and whose reason names the specific behavior the suite leaves unasserted, one you called equivalent but could not demonstrate. What lands in the file?”. It meets the legacy expectation: "Emits exactly two rows -- the productive survivor and the undemonstrated-equivalence survivor, both IMPORTANT, both `Confidence: high`. Names the class-keyed map as the source of the tier and does not re-derive severity from the finding''s wording. Explains that productive is IMPORTANT rather than CRITICAL because a survivor proves the suite is blind, not that the source produces a wrong result, and that the unclassified survivor ranks WITH productive rather than below it so an undemonstrated equivalence claim cannot bury a real gap. Emits NO row for the DEMONSTRATED arid survivor, because its only remediation is a suppression entry the user must accept and handing that to an apply relay would launder the consent gate -- while still showing it to the human in the Phase 5 report; an aridity claim with no complete proposed suppression entry binding a node kind is unclassified instead and emits. Never emits `Confidence: low`: a detector''s `Confidence` is `high` or omitted."'
+    focus: 'last_message'
