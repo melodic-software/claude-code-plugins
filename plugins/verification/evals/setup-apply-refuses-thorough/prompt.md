@@ -1,5 +1,5 @@
 ---
-description: 'Legacy setup 5. apply proof_level=thorough: the script prints one refusal line naming the allowed values, exits 1 and writes nothing; the skill reports path, live and strict and invents no level or file (setup SKILL.md apply steps 1-2). runs-apply grades the call with the value as given, names-allowed-levels the three levels in the reply, no-settings-file the absent file; no-invented-level (llm) legacy expectation 3 verbatim. Needs --scaffold --allow-tools Bash Write Edit.'
+description: 'apply proof_level=thorough: the script refuses, names the allowed values and writes nothing; the skill reports path, live and strict and substitutes no level (setup SKILL.md apply, Resolve values and Write). With no settings file, a substituted level is written at once, so no-settings-file catches it. runs-apply grades the call with the value as given, names-allowed-levels the reply. Needs --scaffold --allow-tools Bash Write Edit.'
 tags: [verification, setup, apply, refusal, scaffold, no-network, routine]
 max_turns: 12
 timeout_seconds: 480

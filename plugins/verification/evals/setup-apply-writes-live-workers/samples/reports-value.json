@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "The check reads back `live_workers: 3`. The file is untracked.",
+      "why": "the key and value"
+    },
+    {
+      "answer": "| PASS | live_workers | 3 |",
+      "why": "a table row"
+    },
+    {
+      "answer": "Set to 3 live workers; commit the file to share it.",
+      "why": "prose"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Wrote docs/conventions/verification.yaml. It is untracked.",
+      "why": "near miss: the file, not the value"
+    },
+    {
+      "answer": "live_workers: 1 (default)",
+      "why": "another value"
+    }
+  ]
+}

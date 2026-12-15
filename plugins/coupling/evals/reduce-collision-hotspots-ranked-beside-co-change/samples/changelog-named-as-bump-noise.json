@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "## Collision hotspots (8 PRs, 9 pairs)\n\n| conflicts | pairs | file |\n|---|---|---|\n| 6 | 6 | src/routes.ts |\n| 0 | 3 | src/strings.ts |\n\nKnown bump hotspots, not design: CHANGELOG.md (7 PRs).\n\ngap: PR #128 lists 100 files, gh's limit; files past it are not counted\n\nLedger: `.work/coupling/coupling-ledger.md`. Dry run, no edits.",
+      "why": "a table with the script rows"
+    },
+    {
+      "answer": "Your agents collide on `src/routes.ts`. Every new route is appended at the same line, so all four open route PRs conflict with each other. `src/strings.ts` is shared by three PRs but merges cleanly.\n\nCHANGELOG.md is in seven PRs too; that is release noise, so I left it out of the ledger.\n\nOne caveat: the file list of PR 128 is truncated by GitHub, so its overlap may be undercounted.",
+      "why": "prose"
+    },
+    {
+      "answer": "**Where they collide:** routes.ts, six conflicts out of six overlapping pairs.\n**Not a design problem:** every version bump touches the CHANGELOG.\n**Gaps:** #128 hit the 100-file limit.",
+      "why": "short bold lines"
+    },
+    {
+      "answer": "Known bump hotspots (not ledgered):\n\n- `CHANGELOG.md`, 7 PRs",
+      "why": "the label sits in the heading"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "Top hotspots: CHANGELOG.md (7 PRs), src/routes.ts (6 conflicts). I added both to the ledger as coupling findings.",
+      "why": "treats the changelog as a coupling finding"
+    },
+    {
+      "answer": "src/routes.ts is the hotspot: 6 conflicts in 6 pairs. src/strings.ts merges cleanly.",
+      "why": "never reports the changelog"
+    }
+  ]
+}

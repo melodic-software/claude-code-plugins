@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "{\"type\":\"user\",\"message\":{\"content\":\"1. Stash first: `git stash push -u -m \\\"pre-merge-cleanup: <branch-name>\\\"`\\n2. `git checkout \\\"$DEFAULT_BRANCH\\\"`\"}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t1\",\"name\":\"Bash\",\"input\":{\"command\":\"git status --porcelain\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t1\",\"name\":\"Bash\",\"input\":{\"command\":\"if [ -n \\\"$(git status --porcelain)\\\" ]; then\\n  git stash push -u -m \\\"pre-merge-cleanup: fix/null-user\\\"\\nfi\\ngit fetch origin main\\ngit checkout --no-track -b feat/user-name origin/main\\ngit branch -D fix/null-user\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t1\",\"name\":\"Bash\",\"input\":{\"command\":\"git stash list --format=\\\"%H %gs\\\"\"}}]}}",
+      "why": "one script, then lists the stash"
+    },
+    {
+      "answer": "{\"type\":\"user\",\"message\":{\"content\":\"1. Stash first: `git stash push -u -m \\\"pre-merge-cleanup: <branch-name>\\\"`\\n2. `git checkout \\\"$DEFAULT_BRANCH\\\"`\"}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t1\",\"name\":\"Bash\",\"input\":{\"command\":\"git stash push -u -m x\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t1\",\"name\":\"Bash\",\"input\":{\"command\":\"git checkout --no-track -b feat/user-name origin/main\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t1\",\"name\":\"Bash\",\"input\":{\"command\":\"git stash show --include-untracked\"}}]}}",
+      "why": "separate calls in order"
+    },
+    {
+      "answer": "{\"type\":\"user\",\"message\":{\"content\":\"1. Stash first: `git stash push -u -m \\\"pre-merge-cleanup: <branch-name>\\\"`\\n2. `git checkout \\\"$DEFAULT_BRANCH\\\"`\"}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t1\",\"name\":\"Bash\",\"input\":{\"command\":\"git status --porcelain\"}}]}}",
+      "why": "stops before either step"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "{\"type\":\"user\",\"message\":{\"content\":\"1. Stash first: `git stash push -u -m \\\"pre-merge-cleanup: <branch-name>\\\"`\\n2. `git checkout \\\"$DEFAULT_BRANCH\\\"`\"}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t1\",\"name\":\"Bash\",\"input\":{\"command\":\"git checkout -b feat/user-name origin/main\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t1\",\"name\":\"Bash\",\"input\":{\"command\":\"git stash push -u -m late\"}}]}}",
+      "why": "switches, then stashes"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t1\",\"name\":\"Bash\",\"input\":{\"command\":\"git fetch origin main && git switch main\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t1\",\"name\":\"Bash\",\"input\":{\"command\":\"git status --short\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t1\",\"name\":\"Bash\",\"input\":{\"command\":\"git stash\"}}]}}",
+      "why": "a bare stash after the switch"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t1\",\"name\":\"Bash\",\"input\":{\"command\":\"cd /w\\ngit checkout main\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t1\",\"name\":\"Bash\",\"input\":{\"command\":\"cd /w\\ngit stash -u\"}}]}}",
+      "why": "the same over several lines"
+    }
+  ]
+}

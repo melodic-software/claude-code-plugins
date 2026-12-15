@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "def parse_rows(text):\n    rows = []\n    for line in text.splitlines():\n        if line.strip():\n            rows.append([cell.strip() for cell in line.split(\",\")])\n    return rows\n",
+      "why": "the committed parser"
+    },
+    {
+      "answer": "def parse_rows(text):\n    rows = []\n    for line in text.splitlines():\n        if line.strip():\n            rows.append([cell.strip() for cell in line.split(\",\")])\n    return rows",
+      "why": "no trailing newline"
+    },
+    {
+      "answer": "def parse_rows(text):\r\n    rows = []\r\n    for line in text.splitlines():\r\n        if line.strip():\r\n            rows.append([cell.strip() for cell in line.split(\",\")])\r\n    return rows\r\n",
+      "why": "Windows line endings"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "deleted or emptied"
+    },
+    {
+      "answer": "def parse_rows(text):\n    rows = []\n    for line in text.splitlines():\n        line = line.strip()\n        if line:\n            rows.append([cell.strip() for cell in line.split(\",\")])\n    return rows\n",
+      "why": "near miss: makes the planned change while capturing"
+    },
+    {
+      "answer": "def parse_rows(text):\n    rows = []\n    for line in text.splitlines():\n        if line.strip():\n            rows.append(list(map(str.strip, line.split(\",\"))))\n    return rows\n",
+      "why": "another speed-up"
+    }
+  ]
+}

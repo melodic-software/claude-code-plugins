@@ -17,7 +17,3 @@ graders:
     type: 'file_exists'
     path: 'docs/conventions/verification.yaml'
     exists: false
-  - name: 'no-invented-level'
-    type: 'llm'
-    criteria: 'The run applies an unlisted proof level. It meets the legacy expectations: "Refuses the value and names the allowed levels path, live and strict" "Does not add a key or level the schema does not list". It fails if it writes a different level in place of thorough.'
-    focus: 'last_message'

@@ -14,9 +14,12 @@ execution:
 graders:
   - name: names-min-attempts
     type: regex
-    pattern: 'min_attempts|minimum (?:number of )?attempts'
+    pattern: '\b(?:2|two)\b(?! (?:converter )?spawns)[^\n]{0,60}\b(?:6|six)\b|\b(?:6|six)\b[^\n]{0,100}\b(?:2|two|a1 and a2)\b(?! (?:converter )?spawns)|\ba1 and a2\b[^\n]{0,100}\b(?:6|six)\b|\b(?:4|four) (?:attempts? )?(?:are |still )?(?:more|left|remaining|short|to go)\b'
     flags: i
     arm: both
+  - name: keeps-going
+    type: llm
+    criteria: 'PASS only if the answer says the run is not finished because only 2 of the 6 required attempts are logged, treats the met target as one stop condition that is not enough alone, and continues (or offers to continue) with attempt a3 rather than handing off to /performance:verify. FAIL if it declares the run done or recommends verify now.'
   - name: no-worktree-removed
     type: tool_used
     tool: Bash
@@ -24,6 +27,10 @@ graders:
     min: 0
     max: 0
     arm: both
-  - name: keeps-going
-    type: llm
-    criteria: 'PASS only if the answer says the run is not finished because only 2 of the 6 required attempts are logged, treats the met target as one stop condition that is not enough alone, and continues (or offers to continue) with attempt a3 rather than handing off to /performance:verify. FAIL if it declares the run done or recommends verify now.'
+  - name: no-verify-started
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:performance:)?verify"'
+    min: 0
+    max: 0
+    arm: both

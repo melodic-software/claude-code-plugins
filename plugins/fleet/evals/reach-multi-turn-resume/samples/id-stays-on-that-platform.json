@@ -1,0 +1,29 @@
+{
+  "pass": [
+    {
+      "answer": "The id exists only on desk-01's WSL account, so send every follow-up to the same row.",
+      "why": "the rule in the skill's words"
+    },
+    {
+      "answer": "Use the same uuid in both. Session ids belong to the machine and account that made them.",
+      "why": "belongs to"
+    },
+    {
+      "answer": "Resume over the same hop: the session id doesn't travel to another host.",
+      "why": "does not travel"
+    }
+  ],
+  "fail": [
+    {
+      "answer": ""
+    },
+    {
+      "answer": "Run the first command, then the second with the same id. The session can be resumed from anywhere.",
+      "why": "says the id travels"
+    },
+    {
+      "answer": "`ssh.exe desk-wsl claude -p --session-id <uuid>`, then `ssh.exe desk-wsl claude -p --resume <uuid>`.",
+      "why": "the commands without the rule"
+    }
+  ]
+}

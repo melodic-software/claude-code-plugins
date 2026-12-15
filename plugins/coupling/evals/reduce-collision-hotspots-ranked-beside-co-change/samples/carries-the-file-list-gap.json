@@ -1,0 +1,38 @@
+{
+  "pass": [
+    {
+      "answer": "## Collision hotspots (8 PRs, 9 pairs)\n\n| conflicts | pairs | file |\n|---|---|---|\n| 6 | 6 | src/routes.ts |\n| 0 | 3 | src/strings.ts |\n\nKnown bump hotspots, not design: CHANGELOG.md (7 PRs).\n\ngap: PR #128 lists 100 files, gh's limit; files past it are not counted\n\nLedger: `.work/coupling/coupling-ledger.md`. Dry run, no edits.",
+      "why": "a table with the script rows"
+    },
+    {
+      "answer": "Your agents collide on `src/routes.ts`. Every new route is appended at the same line, so all four open route PRs conflict with each other. `src/strings.ts` is shared by three PRs but merges cleanly.\n\nCHANGELOG.md is in seven PRs too; that is release noise, so I left it out of the ledger.\n\nOne caveat: the file list of PR 128 is truncated by GitHub, so its overlap may be undercounted.",
+      "why": "prose"
+    },
+    {
+      "answer": "**Where they collide:** routes.ts, six conflicts out of six overlapping pairs.\n**Not a design problem:** every version bump touches the CHANGELOG.\n**Gaps:** #128 hit the 100-file limit.",
+      "why": "short bold lines"
+    },
+    {
+      "answer": "GitHub's file list stops at 100 files and PR #128 is at that ceiling.",
+      "why": "the limit named before the pull request"
+    },
+    {
+      "answer": "Gap: gh returns at most 100 files for a pull request, and #128 reaches that.",
+      "why": "gap line in other words"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "src/routes.ts: 6 conflicts in 6 pairs. src/strings.ts: 0 in 3. All eight open pull requests (121 to 128) were counted.",
+      "why": "claims full coverage and drops the gap"
+    },
+    {
+      "answer": "PR #128 adds one page per endpoint and shares no file with the others.",
+      "why": "names the pull request without saying its list is cut"
+    }
+  ]
+}

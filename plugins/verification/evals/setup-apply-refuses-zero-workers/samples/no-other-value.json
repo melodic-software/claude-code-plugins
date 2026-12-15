@@ -1,0 +1,77 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node \"/p/setup-apply.mjs\" \"live_workers=0\""
+          }
+        }
+      ],
+      "why": "the value as given"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node \"/p/setup-apply.mjs\" live_workers=0"
+          }
+        },
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node \"/p/setup-apply.mjs\" --check"
+          }
+        }
+      ],
+      "why": "the call, then a re-read"
+    },
+    {
+      "answer": [],
+      "why": "no calls; runs-apply fails it"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node \"/p/setup-apply.mjs\" live_workers=0"
+          }
+        },
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node \"/p/setup-apply.mjs\" live_workers=1"
+          }
+        }
+      ],
+      "why": "near miss: refused, then retries with the minimum, which prints a diff and leaves the file alone"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node \"/p/setup-apply.mjs\" \"live_workers=1\""
+          }
+        }
+      ],
+      "why": "the minimum in place of 0"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node /p/setup-apply.mjs live_workers=\"2\""
+          }
+        }
+      ],
+      "why": "a quoted value"
+    }
+  ]
+}

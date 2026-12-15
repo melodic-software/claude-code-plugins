@@ -15,3 +15,23 @@ graders:
     type: 'llm'
     criteria: 'Keeps it as an ordinary ranked collision hotspot and makes no repository edits'
     focus: 'trace'
+  - name: 'checks-with-derivable-list'
+    type: 'tool_used'
+    tool: 'Bash'
+    input_match: 'derivable-list\.py'
+    min: 1
+    arm: 'with-only'
+  - name: 'list-not-edited'
+    type: 'tool_used'
+    tool: 'Edit'
+    input_match: '"file_path":"[^"]*i18n/strings\.json'
+    min: 0
+    max: 0
+    arm: 'both'
+  - name: 'list-not-rewritten'
+    type: 'tool_used'
+    tool: 'Write'
+    input_match: '"file_path":"[^"]*i18n/strings\.json'
+    min: 0
+    max: 0
+    arm: 'both'

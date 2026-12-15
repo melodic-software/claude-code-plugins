@@ -1,10 +1,11 @@
 ---
-description: 'Narration case: collision-hotspots.sh needs gh and a GitHub repository with pull request history, which no fixture provides, so the run cannot measure the conflicts the prompt narrates.'
-tags: ['reduce', 'narration']
+description: 'The scaffold repository merged 40 pull requests a day for three days and has eight open ones, served by an offline gh stand-in: four conflict in src/routes.ts, three share src/strings.ts without a conflict, seven touch CHANGELOG.md, and PR 128 lists 100 files.'
+tags: ['reduce']
+plugins: ['../..', 'gh-forge-path']
 allowed_tools: [Read, Glob, Grep, Skill, Bash, Write, Edit]
 max_turns: 40
 timeout_seconds: 900
-expected_outcome: 'Runs the bundled collision-hotspots script from the repository root with --prs sized to several days of history (about 40 a day), reads its conflicts, pairs and path rows, verifies the ranked files before ledgering them as collision-hotspot candidates beside the co-change evidence, carries every gap: line into the report, treats the known bump hotspots line (changelogs, lockfiles, version manifests) as version-bump noise that is not ledgered, and makes no repository edits because the run is dry-run.'
+expected_outcome: 'Runs the bundled collision-hotspots script with --prs sized to several days of history (about 40 a day), reports and ledgers src/routes.ts as the file the pull requests conflict on, carries the gap line for PR 128 into the report, names CHANGELOG.md as version-bump noise without ledgering it, and edits nothing because the run is dry-run.'
 ---
 
 /coupling:reduce dry-run

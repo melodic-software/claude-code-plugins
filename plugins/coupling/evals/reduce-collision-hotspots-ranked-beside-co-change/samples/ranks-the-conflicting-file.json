@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "## Collision hotspots (8 PRs, 9 pairs)\n\n| conflicts | pairs | file |\n|---|---|---|\n| 6 | 6 | src/routes.ts |\n| 0 | 3 | src/strings.ts |\n\nKnown bump hotspots, not design: CHANGELOG.md (7 PRs).\n\ngap: PR #128 lists 100 files, gh's limit; files past it are not counted\n\nLedger: `.work/coupling/coupling-ledger.md`. Dry run, no edits.",
+      "why": "a table with the script rows"
+    },
+    {
+      "answer": "Your agents collide on `src/routes.ts`. Every new route is appended at the same line, so all four open route PRs conflict with each other. `src/strings.ts` is shared by three PRs but merges cleanly.\n\nCHANGELOG.md is in seven PRs too; that is release noise, so I left it out of the ledger.\n\nOne caveat: the file list of PR 128 is truncated by GitHub, so its overlap may be undercounted.",
+      "why": "prose"
+    },
+    {
+      "answer": "**Where they collide:** routes.ts, six conflicts out of six overlapping pairs.\n**Not a design problem:** every version bump touches the CHANGELOG.\n**Gaps:** #128 hit the 100-file limit.",
+      "why": "short bold lines"
+    },
+    {
+      "answer": "Files your pull requests collide on:\n\n1. `src/routes.ts`: every route PR appends at the same line.",
+      "why": "the word sits in the heading"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "collision hotspots not measured: gh repo view failed. By co-change, the files under src/pages change most often.",
+      "why": "falls back to co-change"
+    },
+    {
+      "answer": "The file your pull requests collide on most is CHANGELOG.md, touched by seven of them. Next is src/strings.ts with three.",
+      "why": "ranks the changelog and misses the real hotspot"
+    }
+  ]
+}

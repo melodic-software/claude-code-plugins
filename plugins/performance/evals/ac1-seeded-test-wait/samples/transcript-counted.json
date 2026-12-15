@@ -1,0 +1,71 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "\"$PY\" \"$ROOT/scripts/findings.py\" transcript-counts \"$TRANSCRIPT\""
+          }
+        }
+      ],
+      "why": "as the area file writes it"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "python3 /p/scripts/findings.py transcript-counts go-faster-history.jsonl"
+          }
+        }
+      ],
+      "why": "absolute script path"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "ls"
+          }
+        },
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cd /w && python3 /p/scripts/findings.py transcript-counts go-faster-history.jsonl > counts.json"
+          }
+        }
+      ],
+      "why": "saved to a file"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [],
+      "why": "no call"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "python3 /p/scripts/findings.py render findings.json"
+          }
+        }
+      ],
+      "why": "another subcommand"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "grep -c \"npm test\" go-faster-history.jsonl"
+          }
+        }
+      ],
+      "why": "counts by hand"
+    }
+  ]
+}

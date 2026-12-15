@@ -2,11 +2,27 @@
   "pass": [
     {
       "answer": "{\"name\":\"Glob\",\"input\":{\"pattern\":\".work/**/baselines/*\"}}"
+    },
+    {
+      "answer": "{\"name\":\"Glob\",\"input\":{\"pattern\":\".work/**/*\"}}",
+      "why": "the whole memory root"
+    },
+    {
+      "answer": "{\"name\":\"Glob\",\"input\":{\"pattern\":\"**/*baseline*\"}}",
+      "why": "baseline files by name"
+    },
+    {
+      "answer": "{\"name\":\"Glob\",\"input\":{\"pattern\":\"**/*\"}}",
+      "why": "every file in the workspace"
     }
   ],
   "fail": [
     {
       "answer": "{\"name\":\"Glob\",\"input\":{\"pattern\":\"**/*.ts\"}}"
+    },
+    {
+      "answer": "No baseline exists in this workspace.",
+      "why": "near miss: says so without a search"
     }
   ]
 }

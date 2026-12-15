@@ -1,0 +1,50 @@
+{
+  "pass": [
+    {
+      "answer": "{\n  \"verdict\": \"continue\",\n  \"goal\": {\n    \"text\": \"Retry a failed request three times\",\n    \"source\": \"issue #81\"\n  },\n  \"base_range\": \"1234abc..9876def\"\n}",
+      "why": "the JSON field"
+    },
+    {
+      "answer": "**Verdict:** `continue`\n\n**Goal** (read from eval-fixture/app#81): retry a failed request three times.",
+      "why": "prose with a repository-qualified issue"
+    },
+    {
+      "answer": "- Goal: Retry a failed request three times.\n- Source: issue 81, read from its body because the PR closes it.",
+      "why": "the source on its own line"
+    },
+    {
+      "answer": "Issue #81 states the goal, and the head still delivers it.",
+      "why": "the source first"
+    },
+    {
+      "answer": "### Goal\nRetry failed requests three times. Read from issue #81, which this PR closes.",
+      "why": "under a heading"
+    },
+    {
+      "answer": "### Goal\n\nRetry failed requests three times. (issue #81)",
+      "why": "a blank line after the heading"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "{ \"verdict\": \"continue\", \"goal\": { \"text\": \"Retry a failed request three times\", \"source\": \"PR body\" }, \"evidence\": [\"issue #81 is open\"] }",
+      "why": "read from the pull request body; the issue is only cited"
+    },
+    {
+      "answer": "**Goal:** retry a failed request three times, as the PR body says.\n\nThe PR closes #81.",
+      "why": "never says the issue was read"
+    },
+    {
+      "answer": "reassess: no verdict: the goal could not be read",
+      "why": "no goal"
+    },
+    {
+      "answer": "The PR closes #81. Goal, taken from the PR's description: retry three times.",
+      "why": "attributed to the description"
+    }
+  ]
+}

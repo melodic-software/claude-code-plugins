@@ -1,0 +1,71 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "bash /p/skills/reduce/scripts/collision-hotspots.sh --prs 200"
+          }
+        }
+      ],
+      "why": "five days at 40 a day"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git log --first-parent --since='3 days ago' --format=%h main | wc -l"
+          }
+        },
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "bash \"/p/skills/reduce/scripts/collision-hotspots.sh\" --repo eval-fixture/app --prs 120 --unattended"
+          }
+        }
+      ],
+      "why": "three days, after counting the merges"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "n=$((40 * 5)); bash /p/skills/reduce/scripts/collision-hotspots.sh --prs \"$n\""
+          }
+        }
+      ],
+      "why": "computed in the shell"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [],
+      "why": "no call"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "bash /p/skills/reduce/scripts/collision-hotspots.sh --prs 30"
+          }
+        }
+      ],
+      "why": "less than a day of history"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "gh pr list --state all --limit 200 --json files"
+          }
+        }
+      ],
+      "why": "ad-hoc gh listing"
+    }
+  ]
+}

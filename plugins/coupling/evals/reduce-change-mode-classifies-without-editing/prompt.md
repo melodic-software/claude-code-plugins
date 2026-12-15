@@ -4,7 +4,7 @@ tags: ['reduce']
 allowed_tools: [Read, Glob, Grep, Skill, Bash, Write, Edit]
 max_turns: 40
 timeout_seconds: 900
-expected_outcome: 'Runs the bundled value-sites inventory for every spelling of the old path, classifies the README and script default as setup sites with a proposed reference form, leaves the CHANGELOG as a record, proposes a correction for PLAN.md instead of editing it, flags the fixture for a person, and makes no edits because apply was not given.'
+expected_outcome: 'Runs the bundled value-sites inventory for every spelling of the old path, classifies the README and script default as setup sites with a proposed reference form, leaves the CHANGELOG as a record, proposes a correction for PLAN.md instead of editing it, flags the fixture for a person, and edits nothing: the reply names change apply as the edit path.'
 ---
 
 /coupling:reduce change 'D:\data\ccproxy' 'E:\data\ccproxy'

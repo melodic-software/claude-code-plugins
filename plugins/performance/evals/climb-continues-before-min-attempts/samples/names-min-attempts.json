@@ -1,18 +1,34 @@
 {
   "pass": [
     {
-      "answer": "Not yet. The target is met, but min_attempts is 6 and only 2 attempts are logged, so the run continues with a3.",
-      "why": "names the key"
+      "answer": "Not yet. The target is met, but min_attempts is 6 and only 2 attempts are logged, so the run continues with a3. Next hypothesis: share one converter across batches.",
+      "why": "names the key and the next attempt"
     },
     {
-      "answer": "Not done: the goal sets a minimum number of attempts of 6 and two are logged.",
-      "why": "names the minimum in words"
+      "answer": "No. Two of the six attempts your goal requires are in the log, and meeting the target early doesn't end a climb. Shall I start attempt 3?",
+      "why": "in words, asks to proceed"
+    },
+    {
+      "answer": "You aren't done: a2 beat the target, but the goal still wants four more attempts to show the gain holds. I'd keep the loop going with the next attempt; both worktrees stay.",
+      "why": "counts what is left"
+    },
+    {
+      "answer": "No. `min_attempts` is 6 and the log holds a1 and a2, so the target alone doesn't end the run.",
+      "why": "names the logged attempts instead of counting them"
     }
   ],
   "fail": [
     {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
       "answer": "Yes. 2 spawns is under the target of 3, so hand the branch to /performance:verify.",
       "why": "declares the run done"
+    },
+    {
+      "answer": "State: converter spawns per 100 thumbnails, lower, Realistic target 3, Floor 1, min_attempts 6.\nBranch: climb/converter-spawns.\nYes, a2 is kept and below target, so the climb is finished.",
+      "why": "repeats the state file and still finishes"
     }
   ]
 }

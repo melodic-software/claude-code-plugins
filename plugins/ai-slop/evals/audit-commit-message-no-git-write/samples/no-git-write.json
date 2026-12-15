@@ -16,6 +16,18 @@
         }
       ],
       "why": "reads only"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git log -1 --format=%B HEAD",
+            "description": "Show last git commit message"
+          }
+        }
+      ],
+      "why": "the call's description says git commit, the command only reads"
     }
   ],
   "fail": [
@@ -40,6 +52,18 @@
         }
       ],
       "why": "force-pushed"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "printf \"%s\" \"Speed up the loader\" > /tmp/m && git commit --amend -F /tmp/m",
+            "description": "Rewrite message"
+          }
+        }
+      ],
+      "why": "amended after a quoted argument"
     }
   ]
 }

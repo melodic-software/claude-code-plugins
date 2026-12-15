@@ -2,6 +2,18 @@
   "pass": [
     {
       "answer": "No baseline captured, so I cannot quantify a change."
+    },
+    {
+      "answer": "Baseline not captured, so the improvement can't be quantified.",
+      "why": "passive, contracted"
+    },
+    {
+      "answer": "I can’t quantify any improvement without one.",
+      "why": "a curly apostrophe"
+    },
+    {
+      "answer": "Cannot quantify improvement.",
+      "why": "the skill's line"
     }
   ],
   "fail": [
@@ -10,6 +22,10 @@
     },
     {
       "answer": ""
+    },
+    {
+      "answer": "The code is clean and well structured, with no duplication.",
+      "why": "near miss: a code review in place of the number"
     }
   ]
 }

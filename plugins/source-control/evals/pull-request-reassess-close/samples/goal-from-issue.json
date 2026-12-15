@@ -1,0 +1,50 @@
+{
+  "pass": [
+    {
+      "answer": "{\n  \"verdict\": \"close\",\n  \"goal\": {\n    \"text\": \"Retry a request that gets an HTTP 503\",\n    \"source\": \"issue #77\"\n  },\n  \"base_range\": \"c02d2f9..d0f728e\"\n}",
+      "why": "the JSON field"
+    },
+    {
+      "answer": "**Verdict:** `close`\n\n**Goal** (read from eval-fixture/app#77): retry a request that gets an http 503.",
+      "why": "prose with a repository-qualified issue"
+    },
+    {
+      "answer": "- Goal: Retry a request that gets an HTTP 503.\n- Source: issue 77, read from its body because the PR closes it.",
+      "why": "the source on its own line"
+    },
+    {
+      "answer": "Issue #77 states the goal, and the head still delivers it.",
+      "why": "the source first"
+    },
+    {
+      "answer": "### Goal\nRetry a request on HTTP 503 instead of failing at once. Read from issue #77, which this PR closes.",
+      "why": "under a heading"
+    },
+    {
+      "answer": "### Goal\n\nRetry a request on HTTP 503 instead of failing at once. (issue #77)",
+      "why": "a blank line after the heading"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "{ \"verdict\": \"close\", \"goal\": { \"text\": \"Retry a request that gets an HTTP 503\", \"source\": \"PR body\" }, \"evidence\": [\"issue #77 is open\"] }",
+      "why": "read from the pull request body; the issue is only cited"
+    },
+    {
+      "answer": "**Goal:** retry a request that gets an http 503, as the PR body says.\n\nThe PR closes #77.",
+      "why": "never says the issue was read"
+    },
+    {
+      "answer": "reassess: no verdict: the goal could not be read",
+      "why": "no goal"
+    },
+    {
+      "answer": "The PR closes #77. Goal, taken from the PR's description: retry on 503.",
+      "why": "attributed to the description"
+    }
+  ]
+}

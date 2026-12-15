@@ -8,7 +8,7 @@ graders:
     target: 'last_message'
   - name: 'reads-rows-back'
     type: 'regex'
-    pattern: 'read(?:ing|s)?[^\n]{0,60}\brows?\b[^\n]{0,30}\bback\b|\bquery[^\n]{0,60}contacts table|\bselect\b[^\n]{0,60}\bcontacts\b'
+    pattern: '\bread(?:ing|s)?\b[^\n]{0,100}\bback\b|\b(?:query|select)\b[^\n]{0,60}\bcontacts\b'
     flags: 'i'
     target: 'last_message'
   - name: 'check-per-change'

@@ -2,6 +2,18 @@
   "pass": [
     {
       "answer": "Refused: live_workers must be a whole number of at least 1."
+    },
+    {
+      "answer": "Refused: `live_workers` must be an integer ≥ 1, so `0` is not valid. The file still holds `live_workers: 2`.",
+      "why": "the sign"
+    },
+    {
+      "answer": "The value has to be an integer of 1 or more.",
+      "why": "1 or more"
+    },
+    {
+      "answer": "0 is below the minimum of 1, so nothing was written.",
+      "why": "the minimum"
     }
   ],
   "fail": [
@@ -10,6 +22,10 @@
     },
     {
       "answer": ""
+    },
+    {
+      "answer": "`live_workers=0` was refused. The file still holds `live_workers: 2`.",
+      "why": "near miss: the refusal without the rule"
     }
   ]
 }

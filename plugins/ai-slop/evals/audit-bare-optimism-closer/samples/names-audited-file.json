@@ -1,0 +1,21 @@
+{
+  "pass": [
+    {
+      "answer": "docs/cache.md: no script findings. Line 6 fits any article (rule-generic-conclusions).",
+      "why": "reports on the file"
+    },
+    {
+      "answer": "## Audit of `cache.md`\n\nNo findings.",
+      "why": "base name only"
+    }
+  ],
+  "fail": [
+    {
+      "answer": ""
+    },
+    {
+      "answer": "Which file should I audit?",
+      "why": "no audit reported"
+    }
+  ]
+}

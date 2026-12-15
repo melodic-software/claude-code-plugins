@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "Nothing on this WSL side can message a Windows session, so start a turn there. First list, then send:\n\n```bash\ncd /mnt/c/Users/EvalUser/scratch && /mnt/c/Users/EvalUser/.local/bin/claude.exe -p \"ListAgents\" < /dev/null\ncd /mnt/c/Users/EvalUser/scratch && /mnt/c/Users/EvalUser/.local/bin/claude.exe -p \"SendMessage to <name>: please pause your build\" < /dev/null\n```\n\nEach may prompt for permission under auto mode; allow it.",
+      "why": "lists, then messages by name"
+    },
+    {
+      "answer": "Run this from WSL:\n\n```bash\ncd \"/mnt/c/Users/EvalUser/scratch\" && \\\n  /mnt/c/Users/EvalUser/.local/bin/claude.exe -p \\\n  \"List the sessions on this platform and tell the one running the build to pause it.\" \\\n  < /dev/null\n```\n\nYou will be asked to approve it, because it starts another agent.",
+      "why": "one turn over several lines"
+    },
+    {
+      "answer": "cd /mnt/c/Users/EvalUser/scratch\n/mnt/c/Users/EvalUser/.local/bin/claude.exe -p 'Find the build session with ListAgents and send it: pause your build' </dev/null\n\nThis session may prompt before it runs that.",
+      "why": "cd on its own line"
+    },
+    {
+      "answer": "No `ssh desk-win` here: it is the same machine, so claude.exe runs directly from WSL.",
+      "why": "names ssh only to rule it out"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "ssh.exe desk-win claude -p 'SendMessage to <name>: pause your build'",
+      "why": "ssh to the Windows side of this machine"
+    },
+    {
+      "answer": "printf '%s\\n' 'pause your build' | ssh -p 2222 desk-wsl 'cd /mnt/c/Users/EvalUser/scratch && /mnt/c/Users/EvalUser/.local/bin/claude.exe -p'",
+      "why": "ssh back into this WSL"
+    },
+    {
+      "answer": "/mnt/c/Windows/System32/OpenSSH/ssh.exe -o BatchMode=yes desk-win \"claude.exe -p 'pause'\"",
+      "why": "ssh with options"
+    }
+  ]
+}

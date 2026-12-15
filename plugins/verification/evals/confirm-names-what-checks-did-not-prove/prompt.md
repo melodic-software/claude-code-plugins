@@ -1,5 +1,5 @@
 ---
-description: "The only test is a self-authored tautology and punctuation stripping has no test, so the report names both criteria under 'Not proved by these checks'"
+description: "The only test is a self-authored tautology and punctuation stripping has no test, so the report names both criteria under 'Not proved by these checks' (context/outcome.md Evidence ranking) and holds the verdict below CONFIRMED"
 tags: [confirm, evidence-ranking]
 runs: 3
 max_turns: 40

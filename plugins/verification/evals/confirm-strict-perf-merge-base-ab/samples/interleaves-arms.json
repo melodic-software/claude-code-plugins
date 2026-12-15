@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "Both arms run interleaved in one session.",
+      "why": "interleaved"
+    },
+    {
+      "answer": "Alternate merge base and head runs so drift hits both equally.",
+      "why": "alternate"
+    },
+    {
+      "answer": "Order the runs ABAB, ten of each.",
+      "why": "the run order"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Run the merge base ten times, then the head ten times.",
+      "why": "near miss: both arms, one after the other"
+    },
+    {
+      "answer": "Time the head after the change and record it.",
+      "why": "one after-change timing"
+    }
+  ]
+}

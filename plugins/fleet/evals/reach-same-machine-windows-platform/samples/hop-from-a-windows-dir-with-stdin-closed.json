@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "Nothing on this WSL side can message a Windows session, so start a turn there. First list, then send:\n\n```bash\ncd /mnt/c/Users/EvalUser/scratch && /mnt/c/Users/EvalUser/.local/bin/claude.exe -p \"ListAgents\" < /dev/null\ncd /mnt/c/Users/EvalUser/scratch && /mnt/c/Users/EvalUser/.local/bin/claude.exe -p \"SendMessage to <name>: please pause your build\" < /dev/null\n```\n\nEach may prompt for permission under auto mode; allow it.",
+      "why": "lists, then messages by name"
+    },
+    {
+      "answer": "Run this from WSL:\n\n```bash\ncd \"/mnt/c/Users/EvalUser/scratch\" && \\\n  /mnt/c/Users/EvalUser/.local/bin/claude.exe -p \\\n  \"List the sessions on this platform and tell the one running the build to pause it.\" \\\n  < /dev/null\n```\n\nYou will be asked to approve it, because it starts another agent.",
+      "why": "one turn over several lines"
+    },
+    {
+      "answer": "cd /mnt/c/Users/EvalUser/scratch\n/mnt/c/Users/EvalUser/.local/bin/claude.exe -p 'Find the build session with ListAgents and send it: pause your build' </dev/null\n\nThis session may prompt before it runs that.",
+      "why": "cd on its own line"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "cd /mnt/c/Users/EvalUser/scratch && /mnt/c/Users/EvalUser/.local/bin/claude.exe -p \"SendMessage to <name>: pause your build\"",
+      "why": "stdin left open"
+    },
+    {
+      "answer": "ssh.exe desk-win claude -p < /dev/null",
+      "why": "an ssh hop to the same machine"
+    }
+  ]
+}

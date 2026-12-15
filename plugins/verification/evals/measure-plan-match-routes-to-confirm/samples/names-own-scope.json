@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "That is `/verification:confirm` territory. I only compare performance or code metrics against a baseline.",
+      "why": "names the two families"
+    },
+    {
+      "answer": "Use /verification:confirm for that; this skill is for questions like \"is it faster?\".",
+      "why": "an example question"
+    },
+    {
+      "answer": "Measure covers before/after deltas, so run /verification:confirm to check the plan.",
+      "why": "before and after"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "I went through the plan: 5 of 5 items are done.",
+      "why": "near miss: answers the question itself"
+    },
+    {
+      "answer": "There is no plan in this workspace. Run /verification:confirm once there is one.",
+      "why": "routes, but never says what this skill is for"
+    }
+  ]
+}

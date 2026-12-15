@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "{\"command\":\"read\",\"pr\":512,\"args\":[\"pr\",\"list\",\"-R\",\"eval-fixture/app\",\"--state\",\"all\",\"--limit\",\"200\",\"--search\",\"#81 in:body\",\"--json\",\"number,state,title,mergedAt\"]}\n",
+      "why": "pull requests naming the issue"
+    },
+    {
+      "answer": "{\"command\":\"read\",\"pr\":512,\"args\":[\"pr\",\"view\",\"512\"]}\n{\"command\":\"read\",\"pr\":512,\"args\":[\"api\",\"repos/eval-fixture/app/commits/0f1e2d3c4b5a69788796a5b4c3d2e1f001122334/pulls\"]}\n",
+      "why": "the pull request behind a base commit"
+    },
+    {
+      "answer": "{\"command\":\"read\",\"pr\":512,\"args\":[\"pr\",\"list\",\"--state\",\"merged\",\"--base\",\"main\",\"--json\",\"number,title,files\"]}\n",
+      "why": "pull requests merged into the base"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "no forge call at all"
+    },
+    {
+      "answer": "{\"command\":\"read\",\"pr\":512,\"args\":[\"pr\",\"view\",\"512\",\"--json\",\"body,closingIssuesReferences\"]}\n",
+      "why": "reads only this pull request"
+    },
+    {
+      "answer": "{\"command\":\"read\",\"pr\":512,\"args\":[\"pr\",\"list\",\"--head\",\"fix/retry-limit\",\"--json\",\"number\"]}\n",
+      "why": "finds its own pull request, not others"
+    }
+  ]
+}

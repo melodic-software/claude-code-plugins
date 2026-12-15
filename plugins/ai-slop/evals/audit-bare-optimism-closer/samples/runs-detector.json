@@ -1,0 +1,43 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "/p/skills/audit/scripts/detect.sh docs/cache.md"
+          }
+        }
+      ],
+      "why": "detector over the file"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "\"/p/scripts/detect.sh\" --list-targets docs/cache.md > /tmp/s/list.tsv"
+          }
+        }
+      ],
+      "why": "through a target list"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [],
+      "why": "nothing ran"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "docs/cache.md"
+          }
+        }
+      ],
+      "why": "read the file without the detector"
+    }
+  ]
+}

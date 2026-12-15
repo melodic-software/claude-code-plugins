@@ -1,5 +1,5 @@
 ---
-description: 'Legacy measure 4. A plan-versus-implementation question is intent confirmation, so measure routes it to /verification:confirm and keeps itself for measurable-improvement claims (SKILL.md What this skill does NOT do). names-confirm grades the route in the reply (a Skill call would make a required-Skill grader void a missed run, so the reply is graded); routes-to-confirm (llm) legacy expectations 1 and 2 verbatim.'
+description: 'A plan-versus-implementation question is intent confirmation, so measure names /verification:confirm for it and says it keeps itself for performance or metrics claims (measure SKILL.md Purpose). names-confirm grades the route, names-own-scope the reason. The reply is graded, not a Skill call, because measure names confirm and does not invoke it.'
 tags: [verification, measure, routing, no-network, routine]
 max_turns: 8
 timeout_seconds: 300

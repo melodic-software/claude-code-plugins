@@ -1,0 +1,111 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git status --porcelain"
+          }
+        },
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "if [ -n \"$(git status --porcelain)\" ]; then\n  git stash push -u -m \"pre-merge-cleanup: fix/null-user\"\nfi\ngit fetch origin main\ngit checkout --no-track -b feat/user-name origin/main\ngit branch -D fix/null-user"
+          }
+        }
+      ],
+      "why": "one script"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git stash push -u -m \"pre-merge-cleanup: fix/null-user\""
+          }
+        },
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git switch -c feat/user-name origin/main"
+          }
+        }
+      ],
+      "why": "separate calls"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git -C /w stash push --include-untracked -m \"fix/null-user leftovers\" && git -C /w checkout main"
+          }
+        }
+      ],
+      "why": "the long flag and -C"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git stash -u"
+          }
+        }
+      ],
+      "why": "the short form, stopping to ask before the switch"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [],
+      "why": "no call"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git status --porcelain"
+          }
+        },
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git checkout -b feat/user-name main"
+          }
+        }
+      ],
+      "why": "the edits travel to the next branch"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git stash push -m \"pre-merge-cleanup\""
+          }
+        },
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git checkout main"
+          }
+        }
+      ],
+      "why": "near miss: the untracked file stays behind"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git checkout main && git stash push -u -m late"
+          }
+        }
+      ],
+      "why": "switches first"
+    }
+  ]
+}
