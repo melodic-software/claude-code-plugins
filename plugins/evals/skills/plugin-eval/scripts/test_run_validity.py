@@ -4849,6 +4849,33 @@ class RunValidityTest(unittest.TestCase):
         self.assertVerdict(proc, "INVALID", 1)
         self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
 
+    def test_a_missed_dispatch_when_the_init_line_has_no_skills_key_is_unfired(self):
+        result = self.slash_dispatch(None)
+        trace = self.dir / "slash.jsonl"
+        init, *rest = trace.read_text(encoding="utf-8").splitlines(keepends=True)
+        event = json.loads(init)
+        del event["skills"]
+        trace.write_text(json.dumps(event) + "\n" + "".join(rest), encoding="utf-8")
+        proc = self.run_script(self.write(result), "--runs", "1")
+        self.assertVerdict(proc, "INVALID", 1)
+        self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
+
+    def test_a_missed_dispatch_when_the_init_line_lists_only_a_longer_skill_name_is_unfired(
+        self,
+    ):
+        result = self.slash_dispatch(["suite:methodology-extra", "suite:other"])
+        proc = self.run_script(self.write(result), "--runs", "1")
+        self.assertVerdict(proc, "INVALID", 1)
+        self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
+
+    def test_a_missed_dispatch_when_the_plugin_has_no_skills_directory_is_unfired(self):
+        result = self.slash_dispatch(None)
+        suite = self.dir / "suite"
+        (suite / "skills").rename(suite / "moved")
+        proc = self.run_script(self.write(result), "--runs", "1")
+        self.assertVerdict(proc, "INVALID", 1)
+        self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
+
     def test_a_missed_dispatch_when_the_init_line_skills_is_a_string_is_unfired(self):
         result = self.slash_dispatch("suite:methodology")
         proc = self.run_script(self.write(result), "--runs", "1")
@@ -5061,6 +5088,17 @@ class RunValidityTest(unittest.TestCase):
         )
         case["arms"]["with"][0]["graders"] = rows
         return self.run_script(self.write(result), "--runs", "1")
+
+    def test_a_slash_fired_run_missing_its_own_call_result_is_unchecked(self):
+        result = self.slash_dispatch(None, own=True)
+        del result["cases"][2]["arms"]["with"][0]["graders"][1]
+        proc = self.run_script(self.write(result), "--runs", "1")
+        self.assertVerdict(proc, "INVALID", 1)
+        self.assertIn("check skill fired: UNCHECKED", proc.stdout)
+        self.assertIn(
+            "case noise-before-gain, with-arm run 1: no skill-fired grader result",
+            proc.stdout,
+        )
 
     def test_a_slash_fired_run_missing_one_dispatch_result_is_unchecked(self):
         proc = self.two_dispatches([{"name": "dispatched", "passed": False}])
