@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { tempDir } from "../../../lib/test-tmp.mjs";
 import { contractAtPin } from "../lib/ci-workflows-at-pin.mjs";
+import { selectPin } from "../lib/model-credential.mjs";
 import {
   LOCAL_CLASSIFIER,
   erroredTraces,
@@ -183,8 +184,9 @@ test("the CLI reads the probe and the errored runs, and writes the leg's duratio
   assert.equal(run("nope").status, 2);
 });
 
-test("LOCAL_CLASSIFIER matches ci-workflows run-claude-cli contract on SPEND_LIMIT, rejected(401/402/403), LIMITED, and CLEAN", async () => {
-  const upstream = await contractAtPin("main");
+test("LOCAL_CLASSIFIER matches pinned ci-workflows run-claude-cli contract on SPEND_LIMIT, rejected(401/402/403), LIMITED, and CLEAN", async () => {
+  const legWorkflow = readFileSync(new URL("../../workflows/pr-run-plugin-evals-leg.yml", import.meta.url), "utf8");
+  const upstream = await contractAtPin(selectPin(legWorkflow));
   const fixtures = [
     ["SPEND_LIMIT", SPEND_LIMIT, 1],
     ["rejected-401", rejected(401), 1],

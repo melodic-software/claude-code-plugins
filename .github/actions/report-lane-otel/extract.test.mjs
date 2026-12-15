@@ -123,24 +123,36 @@ test("drops secret-like credential values, prefers log-file usage, and classifie
     const logFile = join(work, "leg.jsonl");
     writeFileSync(logFile, `${JSON.stringify({ usage: { input_tokens: 99, output_tokens: 11, cache_read_input_tokens: 7, cache_creation_input_tokens: 5 } })}\n`);
 
+    const capturedFailure = (overrides) => [
+      {
+        ...structuredClone(CAPTURED_CLAUDE_RESULT),
+        is_error: true,
+        subtype: "error_during_execution",
+        api_error_status: null,
+        ...overrides,
+      },
+    ];
+    const apiErrorEnvelope = (errorType) =>
+      `API Error: {"type":"error","error":{"type":"${errorType}","message":"synthetic failure derived from captured Claude result"}}`;
+
     const cases = [
-      ["status-401", [{ type: "result", subtype: "error_during_execution", api_error_status: 401 }], "", "auth"],
-      ["status-402", [{ type: "result", subtype: "error_during_execution", api_error_status: 402 }], "", "auth"],
-      ["status-403", [{ type: "result", subtype: "error_during_execution", api_error_status: 403 }], "", "auth"],
-      ["status-429", [{ type: "result", subtype: "error_during_execution", api_error_status: 429 }], "", "rate-limit"],
-      ["status-500", [{ type: "result", subtype: "error_during_execution", api_error_status: 500 }], "", "overloaded"],
-      ["status-503", [{ type: "result", subtype: "error_during_execution", api_error_status: 503 }], "", "overloaded"],
-      ["status-400", [{ type: "result", subtype: "error_during_execution", api_error_status: 400 }], "", "other"],
-      ["error-max-turns", [{ type: "result", subtype: "error_max_turns", num_turns: 12 }], "", "max-turns"],
-      ["success-over-max-turns", [{ type: "result", subtype: "success", num_turns: 11 }], "10", "max-turns"],
-      ["success-within-max-turns", [{ type: "result", subtype: "success", num_turns: 10 }], "10", "other"],
-      ["err-authentication", [{ type: "result", subtype: "error_during_execution", errors: [{ type: "authentication_error" }] }], "", "auth"],
-      ["err-billing", [{ type: "result", subtype: "error_during_execution", errors: ['{"type":"billing_error"}'] }], "", "auth"],
-      ["err-permission", [{ type: "result", subtype: "error_during_execution", errors: [{ type: "permission_error" }] }], "", "auth"],
-      ["err-rate-limit", [{ type: "result", subtype: "error_during_execution", errors: [{ type: "rate_limit_error" }] }], "", "rate-limit"],
-      ["err-overloaded", [{ type: "result", subtype: "error_during_execution", errors: [{ type: "overloaded_error" }] }], "", "overloaded"],
-      ["err-timeout", [{ type: "result", subtype: "error_during_execution", errors: [{ type: "timeout_error" }] }], "", "overloaded"],
-      ["err-api", [{ type: "result", subtype: "error_during_execution", errors: [{ type: "api_error" }] }], "", "overloaded"],
+      ["status-401", capturedFailure({ api_error_status: 401 }), "", "auth"],
+      ["status-402", capturedFailure({ api_error_status: 402 }), "", "auth"],
+      ["status-403", capturedFailure({ api_error_status: 403 }), "", "auth"],
+      ["status-429", capturedFailure({ api_error_status: 429 }), "", "rate-limit"],
+      ["status-500", capturedFailure({ api_error_status: 500 }), "", "overloaded"],
+      ["status-503", capturedFailure({ api_error_status: 503 }), "", "overloaded"],
+      ["status-400", capturedFailure({ api_error_status: 400 }), "", "other"],
+      ["error-max-turns", capturedFailure({ subtype: "error_max_turns", num_turns: 12 }), "", "max-turns"],
+      ["success-over-max-turns", capturedFailure({ subtype: "success", num_turns: 11 }), "10", "max-turns"],
+      ["success-within-max-turns", capturedFailure({ subtype: "success", num_turns: 10 }), "10", "other"],
+      ["err-authentication", capturedFailure({ errors: [apiErrorEnvelope("authentication_error")] }), "", "auth"],
+      ["err-billing", capturedFailure({ errors: [apiErrorEnvelope("billing_error")] }), "", "auth"],
+      ["err-permission", capturedFailure({ errors: [apiErrorEnvelope("permission_error")] }), "", "auth"],
+      ["err-rate-limit", capturedFailure({ errors: [apiErrorEnvelope("rate_limit_error")] }), "", "rate-limit"],
+      ["err-overloaded", capturedFailure({ errors: [apiErrorEnvelope("overloaded_error")] }), "", "overloaded"],
+      ["err-timeout", capturedFailure({ errors: [apiErrorEnvelope("timeout_error")] }), "", "overloaded"],
+      ["err-api", capturedFailure({ errors: [apiErrorEnvelope("api_error")] }), "", "overloaded"],
       ["empty-messages", [], "", "other"],
     ];
     for (const [name, payload, maxTurns, expectedClass] of cases) {
