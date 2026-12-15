@@ -1,8 +1,7 @@
 # Objection window at admission
 
 A rung of the admission gate in [`../SKILL.md`](../SKILL.md), run after the in-flight precondition
-and before the hard gates. It applies to a candidate carrying an objection window comment, and to one
-whose comments could not all be read.
+and before the hard gates. It applies only to a candidate carrying an objection window comment.
 
 Triage posts an "Objection window until `<UTC>`" comment when a consumer turned the window on
 (`/work-items:triage`'s `triage_objection_window_hours`, resolved there with its layer reported).
@@ -12,11 +11,7 @@ window comment"). A comment is a window comment only when that marker is its fir
 text anywhere else in a comment is ignored. Read the newest window comment from the seam's
 configured write identity; one from any other author is ignored, so the candidate has no window. The gate reads the end time from the
 marker, so a setting changed later does not move a window already posted. The lane never waits on
-a window. A comment read that fails, or that does not return every comment, shows no marker without
-showing there is none: skip the candidate this cycle, with no dispatch, escalation or label change,
-and list it in the cycle report as `objection window unread: #<item>` with the read's error. It stays
-actionable work in view for the no-progress detector, so a read that keeps failing while
-nothing else moves reaches the stall escalation. Check in this order:
+a window. Check in this order:
 
 1. **Human objection**, open window or not: a comment posted after the marker by a person, and not
    already answered by a later `lane=work-loop` escalation marker on the item. An escalation
