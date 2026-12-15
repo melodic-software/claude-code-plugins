@@ -367,15 +367,35 @@ def _redact_leaves(value: object) -> object:
 
 
 _SHELL_WORD = r"""(?:'[^']*'|"(?:[^"\\]|\\.)*"|\\.|[^\s'"\\])+"""
-_SAME_COMMAND = r"[^\n;&|]{0,300}?"
+_SAME_COMMAND = r"""(?:'[^']*'|"(?:[^"\\]|\\.)*"|\\.|[^\n;&|'"\\])*"""
 _FLAG_CREDENTIAL_RE = re.compile(
-    rf"(\bsshpass\b{_SAME_COMMAND}\s-p\s*"
-    rf"|\b(?:docker|podman)\b{_SAME_COMMAND}\slogin\b{_SAME_COMMAND}\s-p[\s=]*"
-    r"|\s--(?:[\w-]{1,30}-)?(?:password|token|otp)[\s=]+"
-    rf"|\bcurl\b{_SAME_COMMAND}\s(?:-[a-zA-Z]{{0,10}}u\s*|--(?:proxy-)?user[\s=]+))"
-    + _SHELL_WORD,
+    r"(\s--(?:(?:[\w-]{1,30}-)?(?:password|token|otp)|proxy-user)[\s=]+)" + _SHELL_WORD,
     re.S,
 )
+_CREDENTIAL_TOOL_RE = re.compile(
+    rf"\b(curl|sshpass|docker|podman)\b{_SAME_COMMAND}", re.S
+)
+_CURL_CREDENTIAL_RE = re.compile(
+    r"(\s(?:-[aBfgGiIjJklLMnNOpqRsSvVZ0-9#]{0,10}[uU]\s*|--user[\s=]+))" + _SHELL_WORD,
+    re.S,
+)
+_SHORT_PASSWORD_RE = re.compile(r"(\s-p[\s=]*)" + _SHELL_WORD, re.S)
+_HIDDEN = r"\1<redacted:flag-credential>"
+_CONTINUED_LINE_RE = re.compile(r"(?<!\\)((?:\\\\)*)\\\n")
+
+
+def join_continued(command: str) -> str:
+    """The command with each continued line joined the way bash joins it."""
+    return _CONTINUED_LINE_RE.sub(r"\1", command)
+
+
+def _hide_tool_credentials(match: re.Match[str]) -> str:
+    tool, text = match[1], match[0]
+    if tool == "curl":
+        return _CURL_CREDENTIAL_RE.sub(_HIDDEN, text)
+    if tool != "sshpass" and not re.search(r"\slogin\b", text):
+        return text
+    return _SHORT_PASSWORD_RE.sub(_HIDDEN, text)
 
 
 def describe_tool(name: object, tool_input: object) -> str:
@@ -383,12 +403,9 @@ def describe_tool(name: object, tool_input: object) -> str:
     if isinstance(tool_input, dict) and isinstance(tool_input.get("file_path"), str):
         return f"{tool} {redact(tool_input['file_path'])}"
     if isinstance(tool_input, dict) and isinstance(tool_input.get("command"), str):
-        return redact(
-            _FLAG_CREDENTIAL_RE.sub(
-                r"\1<redacted:flag-credential>",
-                tool_input["command"].replace("\\\n", " "),
-            )
-        )
+        command = join_continued(tool_input["command"])
+        command = _CREDENTIAL_TOOL_RE.sub(_hide_tool_credentials, command)
+        return redact(_FLAG_CREDENTIAL_RE.sub(_HIDDEN, command))
     return redact(f"{tool} {json.dumps(_redact_leaves(tool_input), sort_keys=True)}")
 
 

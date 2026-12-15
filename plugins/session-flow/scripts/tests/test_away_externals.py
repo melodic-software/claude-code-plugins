@@ -40,6 +40,22 @@ def test_externals_subagent(ctx):
     assert "ls -la" not in externals
 
 
+def test_a_subagent_file_finished_before_the_absence_is_not_read(ctx):
+    target = ctx.install_transcript()
+    ctx.start()
+    command = {"command": "git push origin from-a-file-finished-earlier"}
+    finished = target.with_suffix("") / "subagents" / "agent-old.jsonl"
+    write_jsonl(
+        finished, [tool_use("s0", "2099-01-01T00:02:00Z", "st0", "Bash", command)]
+    )
+    ctx.hook("UserPromptSubmit", "user_prompt_loop")
+    assert ctx.cli("refresh").returncode == 0
+    assert "finished-earlier" in ctx.report().read_text(encoding="utf-8")
+    os.utime(finished, (946684800, 946684800))
+    assert ctx.cli("refresh").returncode == 0
+    assert "finished-earlier" not in ctx.report().read_text(encoding="utf-8")
+
+
 def test_externals_mcp(ctx):
     externals = block(refreshed(ctx), "externals")
     assert "mcp__tracker__create_issue" in externals
@@ -149,6 +165,10 @@ def test_externals_say_they_come_from_known_patterns(ctx):
         ("ssh host systemctl restart app", True),
         ("scp build.tgz host:/srv", True),
         ('bash -c "ssh host reboot"', True),
+        ("# a note \\\nssh host reboot", True),
+        ("# a note\\\nssh host reboot", True),
+        ("echo a\\\\\nssh host reboot", True),
+        ("gh pr mer\\\nge 5", True),
         ("rsync -a dist/ host:/srv", True),
         ('rsync -a dist/ "${HOST}:/srv"', True),
         ("rsync -a dist/ /srv", False),
@@ -172,6 +192,9 @@ def test_is_external(command, external):
         "git" + " --ab" * 40,
         "git" + " -c" * 60,
         "curl -s " * 400,
+        "rsync " * 2600,
+        "docker login " * 1200,
+        "curl -u 'a" + " curl \\" * 400,
     ],
 )
 def test_a_repetitive_command_is_classified_quickly(command):
@@ -185,25 +208,43 @@ def test_a_repetitive_command_is_classified_quickly(command):
 @pytest.mark.parametrize(
     "command",
     [
-        "sshpass -p hunterpw ssh admin@host",
-        "sshpass -phunterpw scp a host:/b",
-        "docker login -u bob -p hunterpw && docker push o/r:1",
-        "docker login --password hunterpw reg && docker push o/r:1",
-        "docker login \\\n  -u bob \\\n  -p hunterpw && docker push o/r:1",
-        "docker --config /c login -u bob -p hunterpw",
-        "sshpass -v -p 'first 'hunterpw ssh admin@host",
-        "cargo publish --token hunterpw",
-        "cargo publish --token \\\n  hunterpw",
-        'cargo publish --token=first"hunterpw"',
-        "npm publish --auth-token hunterpw",
-        "curl --proxy-user admin:hunterpw -d a=1 https://example.invalid",
-        "curl -su 'admin:first hunterpw' -d a=1 https://example.invalid",
-        "npm publish --otp=hunterpw",
-        "curl -su admin:hunterpw -sd a=1 https://example.invalid",
-        "curl -sSu 'admin:hunterpw' -T f https://example.invalid",
+        "sshpass -p {pw} ssh admin@host",
+        "sshpass -p{pw} scp a host:/b",
+        "docker login -u bob -p {pw} && docker push o/r:1",
+        "docker login --password {pw} reg && docker push o/r:1",
+        "docker login \\\n  -u bob \\\n  -p {pw} && docker push o/r:1",
+        "docker --config /c login -u bob -p {pw}",
+        "sshpass -v -p 'first '{pw} ssh admin@host",
+        "cargo publish --token {pw}",
+        "cargo publish --token \\\n  {pw}",
+        'cargo publish --token=first"{pw}"',
+        "npm publish --auth-token {pw}",
+        "curl --proxy-user admin:{pw} -d a=1 https://example.invalid",
+        "curl -su 'admin:first {pw}' -d a=1 https://example.invalid",
+        "npm publish --otp={pw}",
+        "curl -su admin:{pw} -sd a=1 https://example.invalid",
+        "curl -sSu 'admin:{pw}' -T f https://example.invalid",
+        "curl -U admin:{pw} -d a=1 https://example.invalid",
+        "curl -u a:b --proxy-user c:{pw} -d a=1 https://example.invalid",
+        "curl -u a:b -U c:{pw} -d a=1 https://example.invalid",
+        "curl 'https://example.invalid/?a=1&b=2' -su admin:{pw} -d a=1",
+        "npm publish --otp first\\\n{pw}",
     ],
 )
 def test_a_credential_passed_by_flag_stays_out_of_the_report(command):
-    shown = away.describe_tool("Bash", {"command": command})
-    assert "hunterpw" not in shown
+    filler = "zqzq"
+    shown = away.describe_tool("Bash", {"command": command.replace("{pw}", filler)})
+    assert filler not in shown
     assert command.split()[0] in shown
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "curl -XPUT https://example.invalid",
+        "docker run -p 8080:80 o/r:1",
+        "docker login --password-stdin reg",
+    ],
+)
+def test_a_flag_that_carries_no_credential_stays_readable(command):
+    assert away.describe_tool("Bash", {"command": command}) == command

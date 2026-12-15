@@ -374,8 +374,8 @@ def is_external(use: ToolUse) -> bool:
     command = use.input.get("command") if isinstance(use.input, dict) else None
     if not isinstance(command, str):
         return False
-    joined = command.replace("\\\n", " ")
-    return any(pattern.search(joined) for pattern in EXTERNAL_PATTERNS)
+    forms = {command, away.join_continued(command)}
+    return any(pattern.search(form) for pattern in EXTERNAL_PATTERNS for form in forms)
 
 
 def _repo_of(path: str) -> str | None:
