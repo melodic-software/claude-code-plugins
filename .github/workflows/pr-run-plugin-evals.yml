@@ -518,7 +518,7 @@ jobs:
     permissions:
       contents: read
       actions: read
-    uses: ./.github/workflows/maintenance-measure-skill-edit-pass.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+    uses: ./.github/workflows/_measure-skill-edit-pass.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
     with:
       plugin: ${{ needs.compare-prepare.outputs.plugin }}
       tags: ${{ inputs.tag }}
@@ -548,7 +548,7 @@ jobs:
     permissions:
       contents: read
       actions: read
-    uses: ./.github/workflows/maintenance-measure-skill-edit-pass.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+    uses: ./.github/workflows/_measure-skill-edit-pass.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
     with:
       plugin: ${{ needs.compare-prepare.outputs.plugin }}
       tags: ${{ inputs.tag }}

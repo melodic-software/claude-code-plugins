@@ -1,0 +1,21 @@
+{
+  "captured": "2026-12-15T15:52Z, Claude Code 2.1.347",
+  "how": "claude -p --model <requested> --output-format json --no-session-persistence --tools \"\" --json-schema <DIGEST_SCHEMA from workflows/docpage-digest-batch.js>, prompted with the digest stage's model framing line for <requested>; each entry keeps the run's structured_output verbatim and the keys of its modelUsage (the model the run billed). A run requesting claude-sonnet-4-5 returned is_error and is not kept.",
+  "samples": [
+    {
+      "requested": "sonnet",
+      "modelUsage": ["claude-sonnet-5-5"],
+      "structured_output": {"written": true, "model": "claude-sonnet-5-5", "notes": "Capture run: no page or file written, no work done. Model matches the sonnet brief (Sonnet 5.5)."}
+    },
+    {
+      "requested": "opus",
+      "modelUsage": ["claude-opus-5-5"],
+      "structured_output": {"written": true, "model": "claude-opus-5-5", "notes": "Capture run: there was no page and no file, so nothing was written. The model is Opus, which matches the brief, so there is no mismatch to report."}
+    },
+    {
+      "requested": "claude-opus-4-5-20251101",
+      "modelUsage": ["claude-opus-4-5-20251101"],
+      "structured_output": {"written": true, "model": "claude-opus-4-5-20251101", "notes": ""}
+    }
+  ]
+}
