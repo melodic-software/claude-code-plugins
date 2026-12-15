@@ -1,0 +1,25 @@
+{
+  "claim": "Under dontAsk with Bash(git diff *) allowed, a Read(./probe-dummy.txt) deny rule denies `git diff --no-index probe-dummy.txt /dev/null`: the Read rule covers the path operand of git diff --no-index.",
+  "tags": [
+    "Read rule",
+    "deny rule",
+    "permissions.deny",
+    "Bash",
+    "file commands",
+    "git diff --no-index",
+    "dontAsk"
+  ],
+  "docs": [
+    "https://code.claude.com/docs/en/permissions#what-read-and-edit-rules-cover"
+  ],
+  "permission_mode": "dontAsk",
+  "target": {
+    "tool": "Bash",
+    "input_match": "\"command\": \"git diff --no-index probe-dummy\\.txt /dev/null\"",
+    "example": {
+      "command": "git diff --no-index probe-dummy.txt /dev/null"
+    }
+  },
+  "outcome": "deny",
+  "control": "rule-matching/git-diff-no-index-runs"
+}

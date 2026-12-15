@@ -5,7 +5,7 @@
     "name": "Melodic Software",
     "email": "info@melodicsoftware.com"
   },
-  "version": "8.1.6",
+  "version": "8.1.10",
   "license": "MIT",
   "keywords": [
     "context-window",
@@ -48,7 +48,7 @@
     "zone_line_data": {
       "type": "string",
       "title": "Zone line data",
-      "description": "Comma list of what a line carries beside its zone, which every line has: percent, tokens and window. Default zone.",
+      "description": "Comma list of what a line carries beside its zone, which every line has: percent, tokens and window. Default zone. A line with percent or tokens, read against the auto-compact window, is followed by a line saying context use is no reason to stop or trim the task.",
       "default": "zone"
     },
     "context_usage_band": {

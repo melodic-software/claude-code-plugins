@@ -1,0 +1,1 @@
+/playbooks:skill-authoring. Write a skill for how our app's animations should work. Print only the SKILL.md in your reply; do not write any file. We have no design system document yet and I have not given you any durations, easings or other numbers.

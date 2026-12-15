@@ -1,0 +1,25 @@
+{
+  "claim": "Control: under dontAsk with the same rules, `git -C . status --short; echo -c x=1` runs: with no pipe, the Bash(git -C * -c *=*) deny rule is matched per segment and neither segment matches it.",
+  "tags": [
+    "deny rule",
+    "permissions.deny",
+    "Bash rule",
+    "compound command",
+    "git -C",
+    "dontAsk"
+  ],
+  "docs": [
+    "https://code.claude.com/docs/en/permissions#compound-commands"
+  ],
+  "permission_mode": "dontAsk",
+  "cwd": "repo",
+  "target": {
+    "tool": "Bash",
+    "input_match": "\"command\": \"git -C \\. status --short; echo -c x=1\"",
+    "example": {
+      "command": "git -C . status --short; echo -c x=1"
+    }
+  },
+  "outcome": "ran",
+  "match": "-c x=1"
+}

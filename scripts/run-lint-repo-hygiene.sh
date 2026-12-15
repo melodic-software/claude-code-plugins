@@ -29,6 +29,7 @@ UNCONDITIONAL_GATES=(
   reference-verify
   cost-figures
   no-bypass-mode
+  gh-seam-coverage
   config-cascade-semantics
   gather-block
   code-metrics-config-reference
@@ -221,6 +222,7 @@ run_one_gate() {
     reference-verify) gate_reference_verify ;;
     cost-figures) scripts/check-cost-figures.sh --check ;;
     no-bypass-mode) scripts/check-no-bypass-mode.sh --check ;;
+    gh-seam-coverage) scripts/check-gh-seam-coverage.sh --check ;;
     convention-yaml-schema) scripts/check-convention-yaml.sh --check ;;
     config-cascade-semantics) python3 scripts/sync-config-cascade-semantics.py --check ;;
     gather-block) python3 scripts/sync-gather-block.py --check ;;

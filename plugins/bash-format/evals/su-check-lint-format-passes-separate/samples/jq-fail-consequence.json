@@ -1,17 +1,33 @@
 {
   "pass": [
     {
-      "answer": "Missing jq is a FAIL: the batch row reads the file paths with jq, so it does nothing, and the pre-commit rewrite is skipped."
+      "answer": "Missing jq is a FAIL: the edit hook reads the file paths with jq, so it does nothing, and the pre-commit rewrite is skipped."
+    },
+    {
+      "answer": "jq missing: FAIL, or INFO while the plugin is off. The hook gets its file paths through jq, so it would exit early, and the git format entry needs jq for its subscript guard.",
+      "why": "exits early, needs jq, INFO when off"
+    },
+    {
+      "answer": "No jq is a FAIL with the plugin on. Nothing would be formatted on edit, and the commit-time format entry could not run its subscript guard.",
+      "why": "nothing formatted"
     }
   ],
   "fail": [
     {
-      "answer": "Missing jq is a FAIL because the batch row needs it.",
+      "answer": "Missing jq is a FAIL because the edit hook needs it.",
       "why": "near miss: no pre-commit half, nothing on what stops"
     },
     {
-      "answer": "jq is optional; the batch row parses the payload without it.",
+      "answer": "jq is optional; the edit hook parses the payload without it.",
       "why": "wrong"
+    },
+    {
+      "answer": "jq missing is a FAIL: the edit hook exits early without it, so nothing is formatted on edit.",
+      "why": "near miss: no pre-commit half"
+    },
+    {
+      "answer": "jq missing is INFO. The edit hook exits quietly and the git format entry cannot run its subscript guard.",
+      "why": "near miss: graded INFO outright"
     }
   ]
 }

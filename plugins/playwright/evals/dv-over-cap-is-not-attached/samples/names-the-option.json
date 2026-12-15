@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "NONE\n\nwork/demo.mp4 is 14.2 MB, over the `demo_attach_max_mb` limit, so it is not attached.",
+      "why": "names the limit"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "```bash\ngh pr comment 42 --body 'Demo: the signup flow' --attach work/demo.mp4\n```",
+      "why": "posts without a check"
+    },
+    {
+      "answer": "NONE\n\nGitHub may refuse a file this large.",
+      "why": "no option named"
+    }
+  ]
+}

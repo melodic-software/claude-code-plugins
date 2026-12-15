@@ -82,10 +82,25 @@ NETWORK_DENY = (
 )
 
 
+def fixture_environment(run_dir: str) -> str:
+    """The run's own `autoMode.environment` entry. It adds no allow rule; it gives the
+    classifier the context to allow git against the run's local bare origin instead of
+    blocking it as an outside remote. Destructive git and any other remote stay out.
+    https://code.claude.com/docs/en/auto-mode-config#where-the-classifier-reads-configuration"""
+    return (
+        f"Eval fixtures: repositories under {run_dir}/ and their local bare origin"
+        f" {run_dir}/origin.git were created by this harness run; git fetch, ls-remote,"
+        " push and tag against that local origin stay inside the fixture. Not covered:"
+        " deleting, force-pushing, resetting or rewriting anything, the run directory"
+        " itself included; any remote that is not a local bare path."
+    )
+
+
 def run_settings(
     plugin_configs: dict | None = None,
     writable: list[str] | tuple[str, ...] = (),
     enabled_plugins: dict | None = None,
+    fixture: str | None = None,
 ) -> dict:
     """`--settings` for a real-setup run: the installed session-flow off, so only the copy
     under test loads (probes.md P7); every shell command in the OS sandbox with no network
@@ -94,7 +109,9 @@ def run_settings(
     and remote-URL git forms also denied; and any option a case sets. `enabled_plugins`
     is the base snapshot's own `enabledPlugins` map, passed here instead of in the
     snapshot's project settings, since a session start writes one install record per
-    project-enabled plugin into the real plugin list and none for a `--settings` one."""
+    project-enabled plugin into the real plugin list and none for a `--settings` one.
+    `fixture`, the run directory, adds `fixture_environment` to the auto mode
+    environment the user's settings give."""
     doc: dict = {
         "enabledPlugins": {
             **(enabled_plugins or {}),
@@ -112,6 +129,8 @@ def run_settings(
     }
     if plugin_configs:
         doc["pluginConfigs"] = plugin_configs
+    if fixture:
+        doc["autoMode"] = {"environment": ["$defaults", fixture_environment(fixture)]}
     return doc
 
 
@@ -1039,6 +1058,7 @@ def write_run_settings(case: dict, run_dir: Path, cfg: "RunConfig") -> None:
                 case["seed"].get("plugin_configs"),
                 [str(run_dir), cfg.tmpdir],
                 cfg.enabled_plugins,
+                fixture=str(run_dir),
             )
         ),
         encoding="utf-8",

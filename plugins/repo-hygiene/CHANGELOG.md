@@ -3,6 +3,42 @@
 All notable changes to the `repo-hygiene` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.0.2] - 2026-12-14
+
+### Changed
+
+- **`clean`: the branch and stash audits reach GitHub through the shared gh seam.** `git-branch-audit.sh` and `lib/clean-common.sh` source the plugin's new `lib/gh.sh` and `lib/gh-reads.sh` copies, so outside CI every gh call is written to the call log and held while the machine-wide rate-limit cool-down is active (exit 75, gh not called). On a held call the pull-request map reads `PRDataUnavailable` and a remote branch reads `UNKNOWN`, as on any failed read. The copies come with `lib/yaml-subset.awk` and `lib/resolve-convention-home.sh`, so the seam follows the repository's `github-access` settings.
+
+## [2.0.1] - 2026-12-14
+
+### Fixed
+
+- The shared bash parser runs a shfmt found only in ~/.local/bin under its
+  timeout, instead of reporting a failed timeout call as a parse error.
+
+- A shfmt refusal says to escape `find`'s grouping parentheses only when the `(` shfmt stops at belongs to a `find` command. A `(` in another command on the same line, as in `find . -name x; ls -d (a|b)*`, gets the zsh check again.
+
+## [2.0.0] - 2026-12-14
+
+### Changed
+
+- **The clean skill's destructive guard denies every destructive command during a clean run, attended or not.** The reason ends with the command for the user to run themselves: `! <command>` on the Bash tool, the command to run in PowerShell on the PowerShell tool. A command holding a control, bidi or invisible formatting character is not repeated; the reason says it cannot be shown safely. After the confirmation gate the skill hands the user the exact apply command to run with `!` instead of running it itself. The guard now also denies `git-branch-delete.sh --apply`, so branch deletion follows the same owner-run handoff.
+
+- The destructive guard's shared shfmt reader waits up to 15 s on Windows (5 s elsewhere), and a refusal for an unescaped `find` group or an unclosed quote now names the usual cause.
+
+### Removed
+
+- **The clean guard's `CLEAN_GUARD_ACK` acknowledgement prefix.** It no longer exists: the prefix grants nothing and the guard never returns an `ask` decision.
+
+### Fixed
+
+- The clean guard also withholds the command for every format character, private-use character, space other than U+0020, and default-ignorable code point (tag characters, variation selectors, Hangul fillers, U+034F, U+17B4-17B5, U+180B-180F).
+
+- The shared bash parser copy names a zsh-only construct and its bash spelling when it refuses a command that parses only as zsh.
+
+- The shared bash parser bounds its bash re-parse and zsh probe of a rejected
+  command by the same timeout as its first parse.
+
 ## [1.0.10] - 2026-12-12
 
 ### Changed

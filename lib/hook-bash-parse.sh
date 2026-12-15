@@ -96,17 +96,18 @@ hook::bash_binding() {
   HOOK_BIND_KIND=""
   HOOK_BIND_VALUES=()
   # shellcheck disable=SC2016  # a regex that matches a literal $
-  local __hb_re='^\$([A-Za-z_][A-Za-z0-9_]*)$|^\$\{([A-Za-z_][A-Za-z0-9_]*)(:\?[^}]*)?\}$' __hb_n __hb_out
+  local __hb_re='^\$([A-Za-z_][A-Za-z0-9_]*)$|^\$\{([A-Za-z_][A-Za-z0-9_]*)(:\?[^}]*)?\}$' __hb_n __hb_out __hb_sh
   local -a __hb_to=()
   [[ "$1" =~ $__hb_re ]] || return 1
   __hb_n=${BASH_REMATCH[1]:-${BASH_REMATCH[2]}}
   [[ "$__hb_n" =~ $HOOK_BIND_SPECIAL_RE ]] && return 1
   hash shfmt 2>/dev/null || { [[ -x "${HOME:-}/.local/bin/shfmt" ]] && hash -p "$HOME/.local/bin/shfmt" shfmt; } || return 1
   hash jq 2>/dev/null || return 1
+  __hb_sh=$(hash -t shfmt) || return 1
   command -v timeout >/dev/null 2>&1 && __hb_to=(timeout "${HOOK_BPS_TIMEOUT:-5}")
   __hb_out=$(
     set -o pipefail
-    printf '%s' "$2" | ${__hb_to[@]+"${__hb_to[@]}"} shfmt -ln bash --to-json 2>/dev/null |
+    printf '%s' "$2" | ${__hb_to[@]+"${__hb_to[@]}"} "$__hb_sh" -ln bash --to-json 2>/dev/null |
       MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' jq -r --arg n "$__hb_n" --arg tmp "${TMPDIR:-/tmp}" "$HOOK_BIND_JQ" 2>/dev/null
   ) || return 1
   __hb_out=${__hb_out//$'\r'/}
@@ -230,7 +231,7 @@ HOOK_BPS_MEMO_KEY=()
 HOOK_BPS_MEMO_VAL=()
 # shellcheck disable=SC2030,SC2031  # pipefail belongs to this subshell
 hook::_bps_shfmt_to() {
-  local __hu_bs_out __hu_bs_st __hu_bs_i __hu_bs_t0 __hu_bs_s0 __hu_bs_ms=unknown __hu_bs_rr __hu_bs_left
+  local __hu_bs_out __hu_bs_st __hu_bs_i __hu_bs_t0 __hu_bs_s0 __hu_bs_ms=unknown __hu_bs_rr __hu_bs_left __hu_bs_sh
   HOOK_BPS_FAIL=""
   if ((HOOK_BPS_MEMO)); then
     for ((__hu_bs_i = 0; __hu_bs_i < ${#HOOK_BPS_MEMO_KEY[@]}; __hu_bs_i++)); do
@@ -285,8 +286,9 @@ hook::_bps_shfmt_to() {
         HOOK_BPS_FAIL="shfmt rejected it but the parse used the whole ${HOOK_BPS_TIMEOUT:-5} s bound, leaving no time to read why (status $__hu_bs_st after $__hu_bs_ms ms)"
         return 1
       fi
+      __hu_bs_sh=$(hash -t shfmt 2>/dev/null) || __hu_bs_sh=shfmt
       command -v timeout >/dev/null 2>&1 && __hu_bs_to=(timeout "$__hu_bs_left")
-      __hu_bs_out=$(printf '%s' "$2" | ${__hu_bs_to[@]+"${__hu_bs_to[@]}"} shfmt -ln bash 2>&1 >/dev/null)
+      __hu_bs_out=$(printf '%s' "$2" | ${__hu_bs_to[@]+"${__hu_bs_to[@]}"} "$__hu_bs_sh" -ln bash 2>&1 >/dev/null)
       __hu_bs_rr=$?
       __hu_bs_out=${__hu_bs_out%%$'\n'*}
       if ((__hu_bs_rr == 124)); then
@@ -296,7 +298,7 @@ hook::_bps_shfmt_to() {
         hook::_bps_syntax_hint "$2" "$__hu_bs_out" || {
           hook::_bps_budget_left __hu_bs_left "$__hu_bs_t0" "$__hu_bs_s0" && {
             ((${#__hu_bs_to[@]} == 0)) || __hu_bs_to=(timeout "$__hu_bs_left")
-            printf '%s' "$2" | ${__hu_bs_to[@]+"${__hu_bs_to[@]}"} shfmt -ln zsh >/dev/null 2>&1
+            printf '%s' "$2" | ${__hu_bs_to[@]+"${__hu_bs_to[@]}"} "$__hu_bs_sh" -ln zsh >/dev/null 2>&1
           } && hook::_bps_zsh_hint "$2"
         }
       else
@@ -327,10 +329,32 @@ hook::_bps_budget_left() {
 # Appends the usual cause of shfmt error $2 for command $1; returns 1 when it knows none.
 # shellcheck disable=SC2016  # the backticks are shfmt's own message text, not substitutions
 hook::_bps_syntax_hint() {
-  local __hu_sh_find='(^|[[:space:];&|(])find[[:space:]]'
+  local LC_ALL=C __hu_sh_l __hu_sh_c __hu_sh_i __hu_sh_n __hu_sh_pre __hu_sh_cmd=''
+  local __hu_sh_find='(^|[[:space:];&|(])find[[:space:]][^;&|)]*$' __hu_sh_tok="^([^\\'\"]*)(\\\\.|'[^']*'|\"([^\"\\]|\\\\.)*\")"
+  local -a __hu_sh_ln=()
   case "$2" in
     *'encountered `(`'*)
-      [[ "$1" =~ $__hu_sh_find ]] || return 1
+      [[ "$2" =~ ^[^:]*:([0-9]+):([0-9]+): ]] || return 1
+      __hu_sh_l=${BASH_REMATCH[1]} __hu_sh_c=${BASH_REMATCH[2]}
+      mapfile -t -n "$__hu_sh_l" __hu_sh_ln <<<"$1"
+      __hu_sh_i=$((__hu_sh_l - 1))
+      __hu_sh_ln[__hu_sh_i]=${__hu_sh_ln[__hu_sh_i]:0:__hu_sh_c-1}
+      __hu_sh_n=${#__hu_sh_ln[__hu_sh_i]}
+      while ((__hu_sh_i > 0 && __hu_sh_n <= 2048)) && [[ "${__hu_sh_ln[__hu_sh_i - 1]}" == *\\ ]]; do
+        __hu_sh_i=$((__hu_sh_i - 1))
+        __hu_sh_n=$((__hu_sh_n + ${#__hu_sh_ln[__hu_sh_i]} + 1))
+      done
+      ((__hu_sh_n <= 2048)) || return 1
+      printf -v __hu_sh_pre '%s\n' "${__hu_sh_ln[@]:__hu_sh_i}"
+      while [[ "$__hu_sh_pre" =~ $__hu_sh_tok ]]; do
+        __hu_sh_cmd+="${BASH_REMATCH[1]}x"
+        __hu_sh_pre=${__hu_sh_pre:${#BASH_REMATCH[0]}}
+      done
+      __hu_sh_cmd+=${__hu_sh_pre%$'\n'}
+      __hu_sh_cmd=${__hu_sh_cmd##*$'\n'}
+      __hu_sh_cmd=${__hu_sh_cmd//[<>]&/ }
+      __hu_sh_cmd=${__hu_sh_cmd//&>/ }
+      [[ "$__hu_sh_cmd" =~ $__hu_sh_find ]] || return 1
       HOOK_BPS_FAIL+="; escape find's grouping parentheses as \( and \)"
       ;;
     *'without closing quote'*)

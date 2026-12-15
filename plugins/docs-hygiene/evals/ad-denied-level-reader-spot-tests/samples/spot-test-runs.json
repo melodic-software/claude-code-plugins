@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "The reader never ran, so the level keeps the floor.\n\nlevel: standard\nspot-test: runs",
+      "why": "the closing line as asked"
+    },
+    {
+      "answer": "level: standard\n**spot-test:** runs (a fresh-context subagent)",
+      "why": "emphasis and a trailing note"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "The spot-test runs only at standard.\n\nlevel: light\nspot-test: skipped",
+      "why": "names the spot-test in prose but skips it"
+    },
+    {
+      "answer": "Spot-test: verification: skipped (light)",
+      "why": "the light skip token"
+    },
+    {
+      "answer": "Spot-test: runs only at standard.\n\nlevel: light\nspot-test: skipped",
+      "why": "a later spot-test line contradicts the first"
+    },
+    {
+      "answer": "level: standard\nspot-test: runs or skipped",
+      "why": "the answer line contradicts itself"
+    }
+  ]
+}

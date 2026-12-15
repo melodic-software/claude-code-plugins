@@ -13,11 +13,24 @@ before it inherits a brand, so read the project, then the platform.
 
 - Use the platform's controls, navigation patterns and system fonts unless the project has replaced
   them deliberately.
+- The platform's navigation includes its screen transitions, tab bar, menus and collapsing headers,
+  with their timing. Keep them. A custom push transition also follows the system back gesture, finger
+  and all, and returns when the gesture is abandoned; how the stack exposes that is a lookup in its
+  own documentation.
 - Honor the system settings the user chose: light or dark appearance, text size, reduced motion,
-  high contrast.
+  high contrast, reduced transparency.
+- A container that expands animates to its content's measured height, never to a fixed number: a user
+  with larger system text would see the content clipped.
+- Anything that moves with the on-screen keyboard is driven on every frame by the platform's own
+  keyboard position or layout guide, never by a show event and a guessed duration, and adds no
+  transition of its own.
 - Touch targets and spacing follow the platform guideline for the device.
 - An Electron or web-stack app follows `web.md` for its content and the host platform for its
   window chrome, menus and shortcuts.
+- How a screen is presented (push, sheet or full screen) and how many sheets show at once are
+  `../component-libraries.md` "Why not hand-roll", unless the platform's own pattern says otherwise.
+- Top-level destinations in a tab bar or bottom navigation switch at once or crossfade; they never
+  slide.
 
 - **Pointer**: Apple Human Interface Guidelines, <https://developer.apple.com/design/human-interface-guidelines>;
   Material 3, <https://m3.material.io/>; Fluent 2, <https://fluent2.microsoft.design/>

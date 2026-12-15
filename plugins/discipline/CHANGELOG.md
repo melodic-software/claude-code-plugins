@@ -5,6 +5,29 @@ All notable changes to the `discipline` plugin are documented here. Format follo
 
 Entries below `0.9.0` were released under the plugin's former name, `re-anchor`.
 
+## [0.32.0] - 2026-12-14
+
+### Changed
+
+- `/discipline:pick-for-the-problem` sizes exit cost by its cheapest exit (patch or fork in place against a rewrite), still within the five named coupling costs, and routes interface-component choices (dialog, menu, date picker) to `/user-interface:design` (if enabled). Its invocation probes add the component-choice rival and two no-fire queries.
+
+## [0.31.30] - 2026-12-14
+
+### Changed
+
+- The shared docs lookup (`fetch-docs.sh`, `docs-cache.sh` and its procedure, where this plugin carries them) honors `Retry-After`. A page answered with HTTP 429, or 503 with `Retry-After`, is asked again at most 3 times: after the time the header gives, in seconds or as an HTTP date, or after a short jittered backoff when the header is missing or unreadable. A page whose `Retry-After` is over 60 seconds is not asked again in that run. `--max-retry-wait <seconds>` bounds the waits of a whole run. The manifest record of each page adds `retry_after`, the raw header, and `retry_wait_seconds`, the total seconds waited.
+
+## [0.31.29] - 2026-12-14
+
+### Changed
+
+- **Fan-out briefs name the return shape.** Every fan-out brief lists the per-item fields to return, and a return missing a requested field goes back once. The `do-your-research` brief asks for the verdict, every source, how many agreed and the date or version each reflects; the `recheck-against-upstream` brief asks for the category and the upstream URL that settled it.
+
+- **`reuse-or-replace` and `scrutinize-dont-coast`: headings drop the "(mandatory)" suffix.** The misconstrual-guard and fresh-context-pass headings no longer carry emphasis; each section body still states its rule unchanged.
+- **Correctors no longer confirm every clean self-audit with a subagent.** The shared method's step 2 now confirms a clean self-audit of depended-on work with a fresh-context subagent only when the self-audit was shallow or the stakes are high (about to merge, ship, or be handed on); otherwise the corrector reports clean. The step-3 fresh-context re-derivation of a suspected own-judgment drift is unchanged. Each corrector that restated the old default, and `sweep-all`'s batched pass, follow the new wording.
+
+- **Fewer, sharper eval cases.** Removes 5 eval cases that repeated another case's contract, ran a design experiment, or could not tell a working skill from a broken one ([what a case must earn](../../docs/review/evals.md#what-a-case-must-earn)).
+
 ## [0.31.28] - 2026-12-13
 
 ### Fixed

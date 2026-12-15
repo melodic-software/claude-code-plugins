@@ -1,4 +1,4 @@
-"""Linux backlog inventory. No cleanup, classification, remote access or verdicts."""
+"""Read-only backlog inventory. No cleanup, classification, remote access or verdicts."""
 
 import hashlib
 import json
@@ -12,8 +12,8 @@ from pathlib import Path
 from time import monotonic
 from typing import TypedDict
 
-if sys.platform != "linux":
-    print("Worktree inventory requires Linux or WSL", file=sys.stderr)
+if sys.platform not in ("linux", "win32"):
+    print("Worktree inventory requires Linux or Windows", file=sys.stderr)
     raise SystemExit(2)
 
 LIMIT = 4096
@@ -30,10 +30,12 @@ _worktree_root_git() {
   command git "$@" || { printf 'error\0' >&3; return 1; }
 }
 worktree_root_collect_all
+origin="$HOME/.gitconfig"
+if [[ $OSTYPE == msys* || $OSTYPE == cygwin* ]]; then origin=$(cygpath -m "$origin"); fi
 for index in "${!WORKTREE_ROOT_INC_RESOLVED[@]}"; do
   file=${WORKTREE_ROOT_INC_RESOLVED[index]}
   if [[ ${WORKTREE_ROOT_INC_KINDS[index]} == include &&
-        ${WORKTREE_ROOT_INC_ORIGINS[index]} == "$HOME/.gitconfig" &&
+        ${WORKTREE_ROOT_INC_ORIGINS[index]} == "$origin" &&
         ${WORKTREE_ROOT_INC_PATHS[index]} == '~/.config/git/maintenance.inc' &&
         $file == "$HOME/.config/git/maintenance.inc" && -x ${file%/*} &&
         ! -e $file && ! -L $file ]]; then
@@ -61,11 +63,44 @@ def require(condition: object, reason: str) -> None:
         raise IncompleteError(reason)
 
 
+def local_windows_path(path: Path) -> None:
+    require(
+        path.is_absolute()
+        and re.fullmatch(r"[A-Za-z]:", path.drive)
+        and not any(":" in p for p in path.parts[1:]),
+        "invalid-local-path",
+    )
+
+
+def direct(info: os.stat_result) -> bool:
+    return not (
+        getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+    )
+
+
+def direct_directory(path: Path) -> None:
+    if sys.platform == "win32":
+        local_windows_path(path)
+    for parent in (*reversed(path.parents), path):
+        info = parent.lstat()
+        require(stat.S_ISDIR(info.st_mode) and direct(info), "invalid-directory")
+
+
 def read_line(path: Path) -> str:
-    with os.fdopen(
-        os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb"
-    ) as f:
-        require(stat.S_ISREG(os.fstat(f.fileno()).st_mode), "invalid-metadata")
+    flags = os.O_RDONLY
+    if sys.platform == "win32":
+        before = path.lstat()
+        require(stat.S_ISREG(before.st_mode) and direct(before), "invalid-metadata")
+    else:
+        flags |= os.O_NOFOLLOW | os.O_NONBLOCK
+    with os.fdopen(os.open(path, flags), "rb") as f:
+        info = os.fstat(f.fileno())
+        current = path.lstat()
+        require(
+            stat.S_ISREG(info.st_mode)
+            and (info.st_dev, info.st_ino) == (current.st_dev, current.st_ino),
+            "invalid-metadata",
+        )
         data = f.read(8193)
     require(
         len(data) <= 8192 and data.endswith(b"\n") and b"\0" not in data,
@@ -75,6 +110,8 @@ def read_line(path: Path) -> str:
 
 
 def locate(base: Path, value: str) -> Path:
+    if sys.platform == "win32":
+        direct_directory(base / value)
     path = (base / value).resolve(strict=True)
     require(path.is_dir(), "invalid-gitdir")
     return path
@@ -82,7 +119,9 @@ def locate(base: Path, value: str) -> Path:
 
 def store_for(checkout: Path) -> tuple[Path, Path | None]:
     marker = checkout / ".git"
-    if stat.S_ISDIR(marker.lstat().st_mode):
+    info = marker.lstat()
+    require(direct(info), "invalid-marker")
+    if stat.S_ISDIR(info.st_mode):
         return marker, None
     text = read_line(marker)
     require(text.startswith("gitdir: "), "invalid-gitfile")
@@ -95,18 +134,22 @@ def store_for(checkout: Path) -> tuple[Path, Path | None]:
 def registrations(common: Path) -> dict[Path, Path]:
     folder = common / "worktrees"
     try:
-        mode = folder.lstat().st_mode
+        info = folder.lstat()
     except FileNotFoundError:
         return {}
-    require(stat.S_ISDIR(mode), "invalid-store")
+    require(stat.S_ISDIR(info.st_mode) and direct(info), "invalid-store")
     entries: dict[Path, Path] = {}
     for admin in folder.iterdir():
+        info = admin.lstat()
         require(
-            len(entries) < LIMIT and stat.S_ISDIR(admin.lstat().st_mode),
+            len(entries) < LIMIT and stat.S_ISDIR(info.st_mode) and direct(info),
             "invalid-store",
         )
         marker = admin / read_line(admin / "gitdir")
         require(marker.name == ".git", "invalid-backlink")
+        if sys.platform == "win32":
+            direct_directory(marker.parent)
+            require(direct(marker.lstat()), "invalid-backlink")
         path = marker.parent.resolve()
         require(path not in entries, "duplicate-registration")
         entries[path] = admin
@@ -157,10 +200,12 @@ def internal_file_link(link: Path, root: Path) -> bool:
 
 
 class Inventory:
-    def __init__(self) -> None:
+    def __init__(self, bash: Path | None = None) -> None:
+        self.bash = bash
         self.deadline = monotonic() + 90
         self.roots: list[Path] = []
         self.visited: set[Path] = set()
+        self.checkouts: set[Path] = set()
         self.stores: dict[Path, dict[Path, Path | None]] = {}
         self.rows: list[Row] = []
         self.issues: list[str] = []
@@ -169,19 +214,24 @@ class Inventory:
     def run(self, *args: str | Path) -> bytes:
         remaining = self.deadline - monotonic()
         require(remaining > 0, "time-limit")
+        env = {
+            "HOME": os.environ["HOME"],
+            "PATH": os.environ["PATH"],
+            "XDG_CONFIG_HOME": os.environ.get("XDG_CONFIG_HOME", ""),
+            "GIT_NO_LAZY_FETCH": "1",
+            "GIT_CONFIG_NOSYSTEM": "1",
+            "GIT_ALLOW_PROTOCOL": "",
+            "GIT_OPTIONAL_LOCKS": "0",
+            "GIT_TERMINAL_PROMPT": "0",
+        }
+        cwd = "/"
+        if self.bash is not None:
+            cwd = os.environ["SYSTEMROOT"]
+            env.update(SYSTEMROOT=cwd, USERPROFILE=os.environ["HOME"])
         result = subprocess.run(
             args,
-            cwd="/",
-            env={
-                "HOME": os.environ["HOME"],
-                "PATH": os.environ["PATH"],
-                "XDG_CONFIG_HOME": os.environ.get("XDG_CONFIG_HOME", ""),
-                "GIT_NO_LAZY_FETCH": "1",
-                "GIT_CONFIG_NOSYSTEM": "1",
-                "GIT_ALLOW_PROTOCOL": "",
-                "GIT_OPTIONAL_LOCKS": "0",
-                "GIT_TERMINAL_PROMPT": "0",
-            },
+            cwd=cwd,
+            env=env,
             stdin=subprocess.DEVNULL,
             capture_output=True,
             timeout=min(10, remaining),
@@ -207,12 +257,18 @@ class Inventory:
                 self.issue(error)
 
     def visit_one(self, here: Path, pending: list[Path]) -> None:
+        if self.bash is not None:
+            require(direct(here.lstat()), "reparse-point")
         try:
             (here / ".git").lstat()
         except FileNotFoundError:
             with os.scandir(here) as children:
                 for child in children:
                     require(len(pending) < SCAN_LIMIT, "scan-limit")
+                    if self.bash is not None:
+                        require(
+                            direct(child.stat(follow_symlinks=False)), "reparse-point"
+                        )
                     if child.is_symlink():
                         if "symlink-skipped" not in self.issues and not any(
                             here.is_relative_to(root)
@@ -224,12 +280,32 @@ class Inventory:
                         pending.append(Path(child.path))
             return
         common, admin = store_for(here)
+        self.checkouts.add(here)
         self.stores.setdefault(common, {})[here] = admin
+
+    def nested_link(self, path: Path, admin: Path | None) -> bool:
+        if (
+            admin is None
+            or path in self.visited
+            or not any(parent in self.checkouts for parent in path.parents)
+            or any(part.casefold() in {".git", ".."} for part in path.parts)
+        ):
+            return False
+        marker = path / ".git"
+        try:
+            direct_directory(path)
+            return (
+                read_line(admin / "gitdir") == marker.as_posix()
+                and read_line(marker) == f"gitdir: {admin.as_posix()}"
+                and read_line(admin / "commondir") == "../.."
+            )
+        except (OSError, IncompleteError):
+            return False
 
     def inspect(self, common: Path, observed: dict[Path, Path | None]) -> None:
         entries = registrations(common)
         data = self.run(
-            "git",
+            self.bash.with_name("git.exe") if self.bash else "git",
             "--git-dir",
             common,
             "-c",
@@ -254,10 +330,22 @@ class Inventory:
                 continue
             if not any(path.is_relative_to(root) for root in self.roots):
                 if path != main:
+                    if self.bash is not None:
+                        require(
+                            b"prunable" not in flags
+                            and store_for(path) == (common, entries[path]),
+                            "invalid-outside-registration",
+                        )
                     self.outside += 1
                 continue
             require(len(self.rows) < LIMIT, "row-limit")
-            if path not in observed or entries.get(path) != observed[path]:
+            paired = (
+                entries.get(path) == observed[path]
+                if path in observed
+                else b"prunable" not in flags
+                and self.nested_link(path, entries.get(path))
+            )
+            if not paired:
                 self.issues.append("unpaired-path")
                 continue
             if b"prunable" in flags:
@@ -274,14 +362,18 @@ class Inventory:
 
     def collect(self) -> None:
         raw = self.run(
-            "bash", "-c", ROOTS, "inventory", HERE / "worktree-root-resolve.sh"
+            self.bash or "bash",
+            "-c",
+            ROOTS,
+            "inventory",
+            (HERE / "worktree-root-resolve.sh").as_posix(),
         )
         require(raw.endswith(b"\0"), "no-roots")
         for value in dict.fromkeys(raw[:-1].split(b"\0")):
             root = Path(os.fsdecode(value))
             if (
                 not root.is_absolute()
-                or root == Path("/")
+                or root == root.parent
                 or root in Path.home().parents
                 or root == Path.home()
             ):
@@ -289,6 +381,8 @@ class Inventory:
                 continue
             self.roots.append(root)
             try:
+                if self.bash is not None:
+                    direct_directory(root)
                 require(
                     root.resolve(strict=True) == root and root.is_dir(), "invalid-root"
                 )
@@ -305,6 +399,8 @@ class Inventory:
                 subprocess.TimeoutExpired,
             ) as error:
                 self.issue(error)
+        if self.bash is not None:
+            return
         for root in self.roots:
             if not any(Path(row["path"]).is_relative_to(root) for row in self.rows):
                 self.issues.append("no-checkouts")
@@ -316,6 +412,8 @@ class Inventory:
 
 
 def open_state(folder: Path) -> int:
+    if sys.platform != "linux":
+        raise IncompleteError("unsupported-publication")
     require(
         folder.is_absolute()
         and ".git" not in folder.parts
@@ -348,6 +446,8 @@ def open_state(folder: Path) -> int:
 
 
 def verify_previous(fd: int, name: str) -> bool:
+    if sys.platform != "linux":
+        raise IncompleteError("unsupported-publication")
     try:
         old = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fd)
     except FileNotFoundError:
@@ -372,6 +472,8 @@ def verify_previous(fd: int, name: str) -> bool:
 
 
 def publish(inventory: Inventory) -> None:
+    if sys.platform != "linux":
+        raise IncompleteError("unsupported-publication")
     import fcntl
 
     state = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state")
@@ -429,11 +531,54 @@ def publish(inventory: Inventory) -> None:
         os.close(fd)
 
 
+def windows_report(inventory: Inventory) -> int:
+    if inventory.issues or not inventory.roots:
+        print("Worktree inventory incomplete", file=sys.stderr)
+        return 4
+    print(
+        json.dumps(
+            {
+                "schema": SCHEMA,
+                "mode": "report-only",
+                "complete": True,
+                "time": datetime.now(timezone.utc).isoformat(timespec="microseconds"),
+                "roots": len(inventory.roots),
+                "stores": len(inventory.stores),
+                "observed": len(inventory.rows),
+                "locked": sum(row["locked"] for row in inventory.rows),
+                "outside": inventory.outside,
+                "issues": 0,
+                "removed": 0,
+                "would": 0,
+            }
+        )
+    )
+    return 0
+
+
 def main() -> int:
+    args = sys.argv[1:]
+    bash = None
+    if sys.platform == "win32":
+        bash = Path(args[2]) if len(args) == 3 and args[1] == "--git-bash" else None
+        if (
+            bash is None
+            or not os.environ.get("SYSTEMROOT")
+            or not bash.is_absolute()
+            or bash.name.lower() != "bash.exe"
+            or not bash.is_file()
+            or not bash.with_name("git.exe").is_file()
+        ):
+            print(
+                "Requires SystemRoot and --report-only --git-bash <path to Git for Windows bash.exe>",
+                file=sys.stderr,
+            )
+            return 2
+        args = args[:1]
     if (
         not Path(os.getenv("HOME", "")).is_absolute()
         or not os.getenv("PATH")
-        or sys.argv[1:] != ["--report-only"]
+        or args != ["--report-only"]
         or os.getenv("WORKTREE_REAP_SCRIPTS")
     ):
         print(
@@ -441,11 +586,13 @@ def main() -> int:
         )
         return 2
     os.umask(0o077)
-    inventory = Inventory()
+    inventory = Inventory(bash)
     try:
         inventory.collect()
     except (IncompleteError, OSError, RuntimeError, subprocess.TimeoutExpired) as error:
         inventory.issue(error)
+    if inventory.bash is not None:
+        return windows_report(inventory)
     try:
         publish(inventory)
     except (IncompleteError, OSError, ValueError, RuntimeError, AttributeError):

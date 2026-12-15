@@ -1,5 +1,49 @@
 # Changelog: docs-hygiene plugin
 
+## [5.1.1] - 2026-12-15
+
+### Changed
+
+- `/docs-hygiene:write-for-humans` tells Opus 5 to size each document to the task, with no filler sections, redundant summaries or boilerplate, per the Opus 5 prompting guide's written-deliverable-length advice (#22128).
+
+## [5.1.0] - 2026-12-14
+
+### Changed
+
+- **The compress fan-out rule "Never add words" drops its "Ever." booster.** The rule's force is unchanged; the emphasis added no instruction.
+
+- `/docs-hygiene:write-for-humans` adds a fourth check: a note announcing automatic behavior says what starts it, when it stops, what the reader can change, and where. An AI-sounding draft now routes to `/ai-slop:audit` (if enabled) instead of this skill's description.
+- `/docs-hygiene:write-for-agents` states why a skill or rule file needs more precise words than a one-off reply.
+
+### Fixed
+
+- The derivability follow-up list no longer names the harness-config checklist templates, which were removed.
+
+## [5.0.33] - 2026-12-14
+
+### Changed
+
+- The bundled detector-findings contract lists `ai-slop/audit/rule-title-case` and the "not just X, it's Y" form of `ai-slop/audit/rule-negative-parallelism`.
+
+## [5.0.32] - 2026-12-14
+
+### Changed
+
+- **A refused or denied `read-verification.sh` call resolves `standard`, not `light`.** When the session cannot run the reader it cannot tell whether the team set a level, so it keeps the same floor an invalid or unparsable level gets ([verification level](../../docs/contracts/verification-level/README.md)).
+
+## [5.0.31] - 2026-12-14
+
+### Changed
+
+- **`write-for-agents`: the length-cap pointer says its measured basis is Fable 5.2**; on other models the rule is a house preference.
+- **Shared detector-findings contract synced to 3.12.3.** The coercive-emphasis and blanket-tool-default rows quote the current Prompting best practices "Tool usage" wording; no tier changes.
+
+- The bundled `detector-findings` contract copy is synced to 3.12.4; no other change to this plugin.
+
+- The rate-limit floor inlined in `extract-ssot`'s orchestrated mode re-inlines the reader contract's account-switch bullet, which now states the `.oauthAccount.emailAddress` read without the `MUST` booster.
+
+- **Fewer, sharper eval cases.** Removes 2 eval cases that repeated another case's contract, ran a design experiment, or could not tell a working skill from a broken one ([what a case must earn](../../docs/review/evals.md#what-a-case-must-earn)).
+
 ## [5.0.30] - 2026-12-13
 
 ### Fixed

@@ -1,11 +1,11 @@
 # Jazz template
 
-Smooth jazz / vocal jazz default. Standards-leaning ballad in Bb major.
+Vocal jazz default: a standards-leaning ballad in Bb major.
 
 ## Style prompt
 
 ```text
-smooth jazz, upright bass walk, brushed drums,
+vocal jazz ballad, upright bass walk, brushed drums,
 breathy tenor sax solo, intimate male crooner,
 90 BPM swing feel, Bb major,
 vintage tube warmth, no electronic elements
@@ -14,48 +14,50 @@ vintage tube warmth, no electronic elements
 ## Lyrics shell
 
 ```text
-[Intro]
-[Piano Solo]
-Brief solo intro — 8 bars
+[Intro: piano solo, brief, soft brushes, no vocals]
 
 [Verse 1]
-Standards-style imagery — moonlight, longing, memory
-Internal rhyme but conversational
-Long phrases — jazz vocals breathe through them
+<Standards-style imagery: moonlight, longing, memory>
+<Internal rhyme but conversational>
+<Long phrases: jazz vocals breathe through them>
 
 [Chorus]
-Title phrase, melodic, swing-friendly
-Repeat with melodic variation
-Land on the title word
+<Title phrase, melodic, swing-friendly>
+<Repeat with melodic variation>
+<Land on the title word>
 
-[Saxophone Solo]
-[Instrumental]
-8-16 bars over the chorus changes
+[Saxophone Solo: breathy tenor over the chorus changes, no vocals]
 
 [Verse 2]
-Develop the imagery from verse 1
-Slightly more vulnerable
+<Develop the imagery from verse 1>
+<Slightly more vulnerable>
 
 [Chorus]
-Chorus lyrics written out in full
+<Chorus lyrics written out in full>
 
-[Bridge]
-Key change up a half step
-New melodic section
+[Bridge: contrasting key area, new melody, sparse comping]
+<Bridge lyrics>
 
-[Chorus]
-Final chorus — vocal ad-libs over the top
+[Chorus: key change up a half step, vocal ad-libs over the top]
+<Chorus lyrics written out in full>
 [Outro]
 [Fade Out]
 ```
 
+## Changes and ending
+
+- **From chord changes:** when the user has the changes or a melody as a MIDI file, upload it in Create and send this template's style prompt for the instruments and feel; the lyrics shell stays out of that route. With Suno's tools connected, the agent uploads the file when the tool list offers a MIDI upload.
+- **Ending:** `[Fade Out]` asks for a fade at generation. When the fade must be exact, apply it in the Song Editor after generation.
+- **Pointer**: when the user has MIDI, fetch [Using MIDI files in Create](https://help.suno.com/en/articles/14594177#how_to_upload_a_midi_file) "How to upload a MIDI file", "Who this is for" and "Tips for better results" live.
+- **Pointer**: when an ending needs a set fade, fetch [How to Use: Song Editor](https://help.suno.com/en/articles/6141505) "Fade In / Fade Out" live.
+
 ## Tweak knobs
 
-- **Subgenre swap:** `smooth jazz` → `bebop`, `cool jazz`, `vocal jazz`, `bossa nova`, `gypsy jazz`, `acid jazz`
+- **Subgenre swap:** `vocal jazz ballad` → `smooth jazz`, `bebop`, `cool jazz`, `bossa nova`, `jazz manouche` (gypsy jazz), `acid jazz`
 - **Lead instrument:** `tenor sax` → `trumpet`, `piano`, `vibraphone`, `clarinet`, `guitar`
-- **Vocal:** `intimate male crooner` → `breathy female contralto`, `Sinatra-style baritone`, `Ella-style scat`
-- **Tempo:** 90 (ballad) → 120 (medium swing) → 180 (uptempo bebop)
-- **Key:** Bb major (jazz standard default) → F major → Eb minor (modal)
+- **Vocal:** `intimate male crooner` → `breathy female contralto`, `crooning baritone`, `scat-singing female vocal`
+- **Tempo:** 90 (ballad) → 120 (medium swing) → 240 (uptempo bebop)
+- **Key:** Bb major (jazz standard default) → F major → C Dorian (modal)
 
 ## Common variants
 

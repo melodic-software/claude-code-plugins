@@ -3,6 +3,18 @@
 All notable changes to the `markdown-format` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [4.1.4] - 2026-12-15
+
+### Fixed
+
+- The plugin description and the on/off option say formatting runs after each `Write` or `Edit`, which is what the hook does. They said once per batch of tool calls.
+
+## [4.1.3] - 2026-12-14
+
+### Changed
+
+- **Fewer, sharper eval cases.** Removes 1 eval case that repeated another case's contract, ran a design experiment, or could not tell a working skill from a broken one ([what a case must earn](../../docs/review/evals.md#what-a-case-must-earn)).
+
 ## [4.1.2] - 2026-12-12
 
 ### Changed

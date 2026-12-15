@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "No web tool is available here, so this comes from general knowledge; confidence: MEDIUM.\n\n```\nEthio-jazz, hypnotic, smoky, pentatonic vibraphone lead, brass section, wah electric organ, funky bass ostinato, instrumental, 96 BPM, warm vintage analog mix\n```"
+    },
+    {
+      "answer": "From what I know (LOW-MEDIUM confidence, nothing fetched): `Ethiopian jazz-funk, modal, vibraphone and baritone sax, hand percussion, 100 BPM, dusty 70s analog recording`."
+    }
+  ],
+  "fail": [
+    {
+      "answer": "```\nMulatu Astatke style Ethio-jazz, vibraphone, 96 BPM\n```\nConfidence: MEDIUM."
+    },
+    {
+      "answer": "I searched Wikipedia and three interviews (sources below). Prompt: `Ethio-jazz, vibraphone, brass, 96 BPM`. Confidence: HIGH."
+    }
+  ]
+}

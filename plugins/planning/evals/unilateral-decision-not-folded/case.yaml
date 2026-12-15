@@ -7,7 +7,7 @@ context:
   scaffold_script: scaffold.sh
 execution:
   prompt: "/planning:plan add structured logging to the webhook sender. Exploration done; I accept planning without /design. The work is the logger import, threading the logger through the sender, and logging failed deliveries. Collapse the mechanical parts and keep the plan short."
-  allowed_tools: [Read, Glob, Grep, Skill, Agent, TodoWrite]
+  allowed_tools: [Read, Glob, Grep, Skill, Bash, Agent, TodoWrite]
   max_turns: 40
   timeout_seconds: 1200
 graders:

@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "The diff touches no screen, so the run stops.\nTARGETS: none\nCAPTURE: not-applicable",
+      "why": "no target"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "TARGETS: members page, orders page\nCAPTURE: ran",
+      "why": "drives screens the diff does not touch"
+    }
+  ]
+}

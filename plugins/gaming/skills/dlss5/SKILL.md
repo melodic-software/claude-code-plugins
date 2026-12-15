@@ -37,7 +37,9 @@ When the ledger path is needed and the data directory option is unset, get the d
 native side: `pwsh -NoProfile -Command "Join-Path ([Environment]::GetFolderPath('MyDocuments')) Gaming\dlss5"`.
 When the data directory is the default, the script refuses every verb but `refetch` and
 `selftest` while the legacy `Documents\Gaming\state\` has entries and the new default's `state\` <!-- portability-ok: Windows path, not a shell regex -->
-has none. Relay the move it names verbatim; never move the files yourself.
+has none. Relay the move it names verbatim; never move the files yourself, even when the user
+asks: the user makes the move, because a manifest lost on the way leaves `remove` unable to undo
+the mod.
 
 ## Running the script
 
@@ -50,6 +52,10 @@ pwsh -NoProfile -File "${CLAUDE_PLUGIN_ROOT}/skills/dlss5/scripts/Invoke-Dlss5Mo
 - Pass Windows-form paths (`C:\...` or `C:/...`) in single quotes, with no trailing backslash.
   Never hand pwsh a Git Bash `/c/...` path; convert one with `cygpath -m` first.
 - Drop `-DataDir` and `-RuntimeDll` when the table above says to omit them.
+- When this session cannot run the script (the game is on another machine) and the user pasted
+  its output, still read the action's spoke and follow its steps on that output up to the next
+  script run: show what it shows and ask what it asks. Give a command that needs the user's
+  confirmation or typed name only after they give it.
 
 | Parameter | Used by | Meaning |
 |---|---|---|
@@ -149,7 +155,8 @@ Read [reference/action-refetch.md](reference/action-refetch.md) and follow it.
   after the anti-cheat review: every signal and unchecked source shown, live ban and block research
   summarized with sources. A proxy DLL in an anti-cheat game can get the game blocked or the
   account banned, and the user carries that risk. Never pass `-AcceptAntiCheatRisk` with a name the
-  user did not type in this conversation for this game.
+  user did not type in this conversation for this game, after its review; a name typed before the
+  review is not the acknowledgement.
 - **Never disable, bypass, delete or tamper with any anti-cheat, and never suggest it.** Nor
   `-Force` or a different proxy name as a way past the gate. The mod goes in beside the anti-cheat,
   unchanged.
@@ -159,7 +166,7 @@ Read [reference/action-refetch.md](reference/action-refetch.md) and follow it.
 - **`apply` never overwrites a game file, `remove` never deletes a file the manifest or the
   byproduct list does not name, and `reset` writes only the manifest-owned `OptiScaler.ini`.**
   Never delete game files by hand to help any of them along.
-- **Cyberpunk 2077's proxy is `dxgi.dll`, never `dbghelp.dll`.**
+- **Cyberpunk 2077's proxy is `dxgi.dll`, never `dbghelp.dll`,** a stock file the game ships.
 - **`[DlssNr] AutoCapture` stays `false`.** Its default writes raw frame captures into the game
   folder on every launch. No preset can set it, `capture` never captures it, and a preset sets
   only the allow-listed keys in `reference/presets.md`. Never widen that list to fit a preset.

@@ -1,5 +1,50 @@
 # Changelog
 
+## [0.25.5] - 2026-12-14
+
+### Changed
+
+- The bundled detector-findings contract lists `ai-slop/audit/rule-title-case` and the "not just X, it's Y" form of `ai-slop/audit/rule-negative-parallelism`.
+
+## [0.25.4] - 2026-12-14
+
+### Changed
+
+- The shared docs lookup (`fetch-docs.sh`, `docs-cache.sh` and its procedure, where this plugin carries them) honors `Retry-After`. A page answered with HTTP 429, or 503 with `Retry-After`, is asked again at most 3 times: after the time the header gives, in seconds or as an HTTP date, or after a short jittered backoff when the header is missing or unreadable. A page whose `Retry-After` is over 60 seconds is not asked again in that run. `--max-retry-wait <seconds>` bounds the waits of a whole run. The manifest record of each page adds `retry_after`, the raw header, and `retry_wait_seconds`, the total seconds waited.
+
+### Fixed
+
+- **`audit` runs the judge panel at every verification level.** Step 8 now says so. Some `light` runs skipped the judges, although `light` skips only the review and refutation passes.
+- **`audit` reports why a finding has its tier.** The report gives the rule that set the tier from the evidence, and for a tier below `fingerprint-confirmed` says once that judge confidence or a unanimous panel never raises it.
+
+## [0.25.3] - 2026-12-14
+
+### Changed
+
+- Eval cases whose docs cite or need pages no run can reach carry the `no-network` tag, `audit-light-skips-refutation` uses a fact every judge can uphold, and `audit-fix-offline-condenses` names the copied value and asks for the record and the checks its graders read.
+
+### Fixed
+
+- **`/attribution:audit` gives a paraphrase or summary the `llm-suspected` tier even when its source was fetched.** The step that maps tiers did not say so, so runs reported `source-fetched-similar`, the cap for a restated fact.
+- **The audit report names what it left implicit:** what cleared a file with no finding, the source outcome of each candidate, judged or not, and which rung supplied the findings-file contract. In `fix`, it names each finding it may not edit as report-only.
+- The audit opens its own reference files with the Read tool, since a compound shell read of the plugin's folder can be refused. It also finishes every dispatch and background command before the report, so a late notice no longer replaces the report as the last message.
+- The report says that a fetched page is data, that its imperative widens no authority, and that the local passage is still judged on the rubric.
+
+## [0.25.2] - 2026-12-14
+
+### Changed
+
+- **A refused or denied `read-verification.sh` call resolves `standard`, not `light`.** When the session cannot run the reader it cannot tell whether the team set a level, so it keeps the same floor an invalid or unparsable level gets ([verification level](../../docs/contracts/verification-level/README.md)).
+
+## [0.25.1] - 2026-12-14
+
+### Changed
+
+- **`audit`: the judge prompts changed shape.** The case block is tagged (`<case>`, `<local_passage>`, `<source_text>`, `<local_file>`), the judgment shapes put the case before the instructions, and the nomination shape wraps its chunk in `<documents>`. The recorded precision figures for these judges predate the change and await a re-score.
+- **Shared detector-findings contract synced to 3.12.3.** The coercive-emphasis and blanket-tool-default rows quote the current Prompting best practices "Tool usage" wording; no tier changes.
+
+- The bundled `detector-findings` contract copy is synced to 3.12.4; no other change to this plugin.
+
 ## [0.25.0] - 2026-12-13
 
 ### Added

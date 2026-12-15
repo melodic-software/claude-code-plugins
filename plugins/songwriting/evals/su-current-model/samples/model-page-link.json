@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "Use Suno's current flagship model for a finished song; the names change, so check Suno's live model page before you pick: https://help.suno.com/en/articles/13924737. Older models have been retired."
+    },
+    {
+      "answer": "Pick by role: https://help.suno.com/en/articles/13924993"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Use v5.5, it's the newest."
+    },
+    {
+      "answer": "See https://suno.com/blog/v5-5"
+    }
+  ]
+}

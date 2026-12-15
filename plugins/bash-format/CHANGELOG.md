@@ -3,6 +3,29 @@
 All notable changes to the `bash-format` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [5.1.7] - 2026-12-15
+
+### Changed
+
+- **`setup`:** the apply step says which value turns the hook back on, not only which turns it off.
+
+## [5.1.6] - 2026-12-14
+
+### Fixed
+
+- **The manifest, README and `setup` describe the edit hook.** They said shfmt runs once per batch of
+  tool calls; the `PostToolUse` hook runs after each `Write` or `Edit` of a `.sh` or `.bash` file.
+  The plugin and `bash_format_enabled` descriptions, the README intro and options row, the `setup`
+  skill and the eval graders and samples that quote it now say so.
+
+## [5.1.5] - 2026-12-14
+
+### Changed
+
+- **`setup`: "Read it first" opens with reading the hook script with the Read tool before any probe.**
+
+- **Fewer, sharper eval cases.** Removes 1 eval case that repeated another case's contract, ran a design experiment, or could not tell a working skill from a broken one ([what a case must earn](../../docs/review/evals.md#what-a-case-must-earn)).
+
 ## [5.1.4] - 2026-12-13
 
 ### Fixed

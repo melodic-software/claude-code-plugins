@@ -13,7 +13,7 @@
 - [3.0.6 Multi-PR scan (after readiness-pass, merge, or close)](#306-multi-pr-scan-after-readiness-pass-merge-or-close)
 - [3.1 Monitoring loop (per-push)](#31-monitoring-loop-per-push)
 - [3.1.5 Security scan evaluation (mandatory)](#315-security-scan-evaluation-mandatory)
-- [3.2 CI failure resolution (research-gated)](#32-ci-failure-resolution-research-gated)
+- [3.2 CI failure resolution (evidence-backed)](#32-ci-failure-resolution-evidence-backed)
 - [3.3 PR comment evaluation (workflow-gated)](#33-pr-comment-evaluation-workflow-gated)
 - [3.4 Final monitoring report (readiness-gated)](#34-final-monitoring-report-readiness-gated)
 - [3.5 Monitor integration](#35-monitor-integration)
@@ -467,9 +467,9 @@ For each security finding:
    - **Not applicable** → document why
 4. **Every finding must have an explicit classification.** No unclassified findings before merge
 
-**When a security check run shows `FAILURE`:** the PR is not necessarily broken; the scanner found something to evaluate. The failure is the *trigger* for triage, not an automatic merge block. After classification, include the disposition in the readiness verdict (Gate 3 in [readiness.md](readiness.md)).
+**When a security check run shows `FAILURE`:** triage it as above; the classification does not clear the check, and Gate 2 ([readiness.md](readiness.md)) holds the merge until it passes or `merge_guard_ignored_checks` names it. Record the disposition in the readiness verdict (Gate 3 in [readiness.md](readiness.md)).
 
-## 3.2 CI failure resolution (research-gated)
+## 3.2 CI failure resolution (evidence-backed)
 
 **Goal: no fix on a guessed cause.** For each failed check:
 

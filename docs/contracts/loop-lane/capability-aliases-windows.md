@@ -13,10 +13,10 @@ independent second opinion, not the original author or reviewer re-affirming its
 the *only* one this contract imposes, and there is deliberately **no** routine per-cycle independent
 review of ordinary loop output. The rationale: independence is the substitute for a *human
 decision*, and the ordinary path takes none. Its correctness rests on deterministic gates, the
-merge gate, CI, and the admission gate, which are unbiased by construction, so a reviewer
-spending a frontier-tier dispatch every cycle would re-check machine-checkable facts and buy no
-independence that is not already there. The one path that does carry the requirement is precisely
-the one where no gate can decide and an agent's judgment stands in for a person's. A lane's conflict
+merge gate, CI, and, for the Worker lane, the admission gate, which are unbiased by construction,
+so a reviewer spending a frontier-tier dispatch every cycle would re-check machine-checkable facts
+and buy no independence that is not already there. The one path that does carry the requirement is
+precisely the one where no gate can decide and an agent's judgment stands in for a person's. A lane's conflict
 path is not a second instance: it dispatches a fresh conflict *worker* to resolve, which is a
 resolution role rather than a second opinion ratifying a decision a human would otherwise make. This
 is the boundary's stated justification, so the boundary is revisited when that premise changes: a

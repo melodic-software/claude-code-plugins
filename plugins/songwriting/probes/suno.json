@@ -2,14 +2,17 @@
   "skill": "songwriting:suno",
   "plugin": "songwriting",
   "skill_dir": "plugins/songwriting/skills/suno",
-  "ranking_note": "Authored from the before descriptions at commit 11a25e8bb3, frozen before the rewrite; protocol per /playbooks:skill-authoring ## Measurement. Competitors are the sibling songwriting skills the near-miss negatives aim at; one or two negatives are adjacent non-songwriting requests.",
+  "ranking_note": "Authored from the before descriptions at commit a1838a6088, frozen before the rewrite; protocol per /playbooks:skill-authoring ## Measurement. Competitors are the sibling songwriting skills the near-miss negatives aim at, plus the retro-audio music and sfx skills and speech narrate, whose audio requests share the new act verbs; one or two negatives are adjacent non-songwriting requests.",
   "competitors": [
     "songwriting:song-form",
     "songwriting:revise",
     "songwriting:rhyme",
     "songwriting:workflow",
     "songwriting:meter-prosody",
-    "songwriting:co-write"
+    "songwriting:co-write",
+    "retro-audio:music",
+    "retro-audio:sfx",
+    "speech:narrate"
   ],
   "queries": [
     {
@@ -52,7 +55,7 @@
       "id": "pos-val-02",
       "split": "validation",
       "expect_trigger": true,
-      "request": "What's new in Suno 5.5 that I should be using?"
+      "request": "What changed in Suno's newest model that I should be using?"
     },
     {
       "id": "pos-val-03",

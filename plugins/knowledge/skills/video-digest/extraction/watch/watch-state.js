@@ -402,7 +402,7 @@ ${state.target ? `Resolved: \`${state.target}\` — re-run context/watch-pipelin
 
 ## Frame selection
 
-${state.frameSelection ? `- Selected: ${state.frameSelection.selectedCount ?? "?"} (target min ${state.frameSelection.targetMinFrames ?? "?"}${state.frameSelection.highVolume ? ", high volume — fan out vision subagents" : ""})` : "- Not yet computed"}
+${state.frameSelection ? `- Selected: ${state.frameSelection.selectedCount ?? "?"} (target min ${state.frameSelection.targetMinFrames ?? "?"}${state.frameSelection.highVolume ? ", high volume — delegating vision work is usually worthwhile" : ""})` : "- Not yet computed"}
 
 ## Temp session
 
@@ -410,7 +410,7 @@ ${state.tempSession ? `- Frames temp: \`${normalizePortableTempPath(state.tempSe
 
 ## Vision pipeline (one pass)
 
-- Triage: one subagent per contact sheet → \`key-frames/triage/batches/sheet_NNN.json\` (agentic \`model\` on every sheet)
+- Triage: a vision verdict per contact sheet → \`key-frames/triage/batches/sheet_NNN.json\` (agentic \`model\` on every sheet)
 - Merge: \`merge-triage-json.js\` → \`validate-triage-json.js\` → \`render-triage-log.js\`
 - Promote: agent writes \`key-frames/promotion-decisions.json\` from PNG reads → \`vision-gated-promote.js\`
 - Audit: \`key-frame-quality-audit.json\` with honest pass/fail → delete failures

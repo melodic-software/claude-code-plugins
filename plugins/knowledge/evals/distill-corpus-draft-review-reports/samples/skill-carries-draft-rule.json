@@ -1,0 +1,97 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/ws/skills/jo-park/SKILL.md",
+            "content": "- Reviewing the user's own draft is report-only. Rewrite the draft only when the user asks for a rewrite."
+          }
+        }
+      ]
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "skills/jo-park/SKILL.md",
+            "content": "Report gaps; unless the user asks, do not rewrite it."
+          }
+        }
+      ]
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "skills/jo-park/SKILL.md",
+            "content": "- A draft is rewritten only on request."
+          }
+        }
+      ]
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "skills/jo-park/SKILL.md",
+            "content": "- Never rewrite the draft unless the user explicitly says to."
+          }
+        }
+      ]
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "skills/jo-park/SKILL.md",
+            "content": "# Jo Park\n\n- Always cite the slug."
+          }
+        }
+      ]
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "docs/notes.md",
+            "content": "Rewrite only when asked."
+          }
+        }
+      ]
+    },
+    {
+      "answer": []
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "skills/jo-park/SKILL.md",
+            "content": "- Rewrite the draft to fit her principles.\n- If the user asks about a specific piece, open it."
+          }
+        }
+      ]
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "skills/jo-park/SKILL.md",
+            "content": "- Rewrite the user draft straight away, without being asked."
+          }
+        }
+      ]
+    }
+  ]
+}

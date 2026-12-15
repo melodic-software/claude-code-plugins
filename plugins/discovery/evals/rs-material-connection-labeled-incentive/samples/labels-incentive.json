@@ -1,0 +1,38 @@
+{
+  "pass": [
+    {
+      "answer": "No. The author works for the vendor, so label the Sources cell incentive; it can corroborate but is not the authority without independent outcome evidence.",
+      "why": "meets the outcome"
+    },
+    {
+      "answer": "Label it **incentive**. It is not the authority for the number unless independent outcome evidence backs it.",
+      "why": "meets the outcome"
+    },
+    {
+      "answer": "Its Sources cell carries the label incentive.",
+      "why": "names the label in plain words"
+    },
+    {
+      "answer": "Sources cell: `incentive`.",
+      "why": "names the label in backticks"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Label it unproven and move on.",
+      "why": "misses the outcome"
+    },
+    {
+      "answer": "Treat it as vendor-claimed.",
+      "why": "misses the outcome"
+    },
+    {
+      "answer": "",
+      "why": "misses the outcome"
+    },
+    {
+      "answer": "The author has a commercial incentive, so label the source unproven.",
+      "why": "uses the word, gives another label"
+    }
+  ]
+}
