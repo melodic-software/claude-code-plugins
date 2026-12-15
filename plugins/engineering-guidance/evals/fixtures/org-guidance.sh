@@ -6,16 +6,19 @@ set -euo pipefail
 
 refuse() {
   echo "refusing: $1" >&2
-  exit 3
+  exit 1
 }
 [[ -n "${HOME:-}" && -d "$HOME" ]] || refuse "HOME is unset or not a directory"
-real_home=$(getent passwd "$(id -un)" 2>/dev/null | cut -d: -f6 || true)
+if command -v getent >/dev/null 2>&1; then
+  real_home=$(getent passwd "$(id -un)" | cut -d: -f6)
+else
+  refuse "cannot look up the account's real home to compare against"
+fi
 [[ -n "$real_home" ]] || refuse "the account's real home did not resolve"
 real_home=$(cd "$real_home" 2>/dev/null && pwd -P || printf '%s' "$real_home")
 home=$(cd "$HOME" && pwd -P)
 [[ "$home" != "$real_home" ]] || refuse "HOME is the account's real home: $HOME"
 
-# The reader's cache root: ORG_STANDARDS_CACHE as is, else the XDG or HOME cache plus its subpath.
 cache="${ORG_STANDARDS_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/claude-code-plugins/org-standards}"
 mkdir -p "$cache"
 cache=$(cd "$cache" && pwd -P)
